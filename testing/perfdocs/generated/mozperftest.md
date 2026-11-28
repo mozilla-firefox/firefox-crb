@@ -846,7 +846,7 @@ Performance tests from the 'testing/performance' folder.
 :owner: Performance Team
 :name: BBC Link
 
-**Measures time to load BBC homepage**
+**Measures time to load a BBC page opened from a homepage link**
 ::::
 
 ::::{dropdown} Facebook
@@ -886,7 +886,7 @@ Performance tests from the 'testing/performance' folder.
 :owner: Performance Team
 :name: Politico Link
 
-**Measures time to load Politico homepage**
+**Measures time to load a Politico page opened from a homepage link**
 ::::
 
 ::::{dropdown} YouTube Link
@@ -906,7 +906,7 @@ Performance tests from the 'testing/performance' folder.
 :owner: Performance Team
 :name: pageload
 
-**Measures time to load mozilla page**
+**Measures time to load the page given by browsertime.url**
 ::::
 
 ::::{dropdown} perfstats
@@ -916,7 +916,7 @@ Performance tests from the 'testing/performance' folder.
 :owner: Performance Team
 :name: perfstats
 
-**Collect perfstats for the given site**
+**Collect perfstats for a fixed list of sites, cold then warm**
 
 This test launches browsertime with the perfStats option (will collect low-overhead timings, see Bug 1553254). The test currently runs a short user journey. A selection of popular sites are visited, first as cold pageloads, and then as warm.
 ::::

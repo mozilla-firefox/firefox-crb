@@ -1470,8 +1470,8 @@ class displaylist_mutate(PageloaderTest):
 @register_test()
 class rasterflood_svg(PageloaderTest):
     """
-    Test modifying single items in a large display list. Measure transaction speed
-    to the compositor.
+    Test expensive SVG rasterization (filtered, rotating, resizing shapes)
+    over many animation frames.
     """
 
     tpmanifest = "${talos}/tests/gfx/rasterflood_svg.manifest"
@@ -1522,7 +1522,7 @@ class rasterflood_gradient(PageloaderTest):
 @register_test()
 class about_preferences_basic(PageloaderTest):
     """
-    Base class for about_preferences test
+    Measures the load time of the about:preferences categories.
     """
 
     tpmanifest = "${talos}/tests/about-preferences/about_preferences_basic.manifest"
