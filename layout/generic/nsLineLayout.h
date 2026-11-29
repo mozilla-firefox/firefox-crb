@@ -738,7 +738,18 @@ class nsLineLayout {
   void RelativePositionFrames(PerSpanData* psd,
                               mozilla::OverflowAreas& aOverflowAreas);
 
-  bool TrimTrailingWhiteSpaceIn(PerSpanData* psd, nscoord* aDeltaISize);
+  // Tracks which trailing adjustments have found their frame while walking
+  // back from the end of the line: trailing whitespace, and the letter-spacing
+  // after the last remaining character.
+  struct TrimState {
+    bool mWhitespaceDone = false;
+    bool mLetterSpacingDone = false;
+  };
+
+  // Returns true once both adjustments are done. *aDeltaISize is the total
+  // inline size trimmed from frames within psd.
+  bool TrimTrailingWhiteSpaceIn(PerSpanData* psd, nscoord* aDeltaISize,
+                                TrimState& aState);
 
   struct JustificationComputationState;
 

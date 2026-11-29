@@ -177,8 +177,18 @@ class nsTextFrame : public nsIFrame {
       return mTextRun->GetAppUnitsPerDevUnit();
     }
 
-    bool GetSpacingInternal(Range aRange, Spacing* aSpacing,
-                            bool aIgnoreTabs) const;
+    // If aTrimmedAtEnd is non-null, it is incremented by the amount of
+    // letter-spacing that was omitted because of the end-of-line position.
+    bool GetSpacingInternal(Range aRange, Spacing* aSpacing, bool aIgnoreTabs,
+                            nscoord* aTrimmedAtEnd = nullptr) const;
+
+    // Returns the letter-spacing that is dropped from the end of the cluster
+    // preceding aEnd (a skipped offset) when that is at the end of a line.
+    nscoord GetTrimmedLetterSpacingAtEnd(uint32_t aEnd);
+
+    // The (maximum) amount of letter-spacing that may be trimmed at the end of
+    // a line, according to the letter-spacing model in use.
+    nscoord TrimmableLetterSpacingAtEnd() const;
 
     /**
      * Compute the justification information in given DOM range, return
@@ -289,6 +299,12 @@ class nsTextFrame : public nsIFrame {
     const bool mReflowing;
     const nsTextFrame::TextRunType mWhichTextRun;
     uint32_t mStartOfLineOffset = UINT32_MAX;
+    uint32_t mEndOfLineOffset = UINT32_MAX;
+
+    void InitEndOfLineOffset();
+    // Returns aEnd, or the offset of the preformatted newline that ends the
+    // text, which never receives letter-spacing.
+    uint32_t ExcludeTerminalNewline(uint32_t aEnd) const;
   };
 
   explicit nsTextFrame(ComputedStyle* aStyle, nsPresContext* aPresContext,
@@ -514,6 +530,11 @@ class nsTextFrame : public nsIFrame {
     nscoord mDeltaWidth;
   };
   TrimOutput TrimTrailingWhiteSpace(DrawTarget* aDrawTarget);
+
+  // Called for the last frame on a line that has visible content (after
+  // trailing whitespace has been trimmed) to drop the letter-spacing after its
+  // final character. Returns the amount to subtract from the frame's width.
+  nscoord TrimTrailingLetterSpacing(DrawTarget* aDrawTarget);
   RenderedText GetRenderedText(
       uint32_t aStartOffset = 0, uint32_t aEndOffset = UINT32_MAX,
       TextOffsetType aOffsetType = TextOffsetType::OffsetsInContentText,
