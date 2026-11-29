@@ -41,8 +41,7 @@ static nsSize ComputeDesiredDisplaySizeForAnimation(nsIFrame* aContainerFrame) {
 }
 
 /* static */
-MatrixScales ChooseScale(nsIFrame* aContainerFrame,
-                         nsDisplayItem* aContainerItem,
+MatrixScales ChooseScale(nsIFrame* aContainerFrame, bool aIsFrameTransform,
                          const nsRect& aVisibleRect, float aXScale,
                          float aYScale, const Matrix& aTransform2d,
                          bool aCanDraw2D, bool* aOutDegenerate) {
@@ -53,8 +52,7 @@ MatrixScales ChooseScale(nsIFrame* aContainerFrame,
       !aContainerFrame->HasPerspective()) {
     // If the container's transform is animated off main thread, fix a suitable
     // scale size for animation
-    if (aContainerItem &&
-        aContainerItem->GetType() == DisplayItemType::TYPE_TRANSFORM &&
+    if (aIsFrameTransform &&
         // FIXME: What we need is only transform, rotate, and scale, not
         // translate, so it's be better to use a property set, instead of
         // display item type here.
@@ -159,7 +157,11 @@ StackingContextHelper::StackingContextHelper(
       nsRect r = LayoutDevicePixel::ToAppUnits(
           LayoutDeviceRect(LayoutDevicePoint(), aBoundsSize), apd);
       bool degenerate = false;
-      mScale = ChooseScale(aContainerFrame, aContainerItem, r,
+      const bool isFrameTransform =
+          aParams.mIsFrameTransform ||
+          (aContainerItem &&
+           aContainerItem->GetType() == DisplayItemType::TYPE_TRANSFORM);
+      mScale = ChooseScale(aContainerFrame, isFrameTransform, r,
                            aParentSC.mScale.xScale, aParentSC.mScale.yScale,
                            transform2d,
                            /* aCanDraw2D = */ true, &degenerate);
@@ -182,10 +184,13 @@ StackingContextHelper::StackingContextHelper(
           transform2d * aParentSC.mSnappingSurfaceTransform;
     }
 
-  } else if (aContainerItem &&
-             aContainerItem->GetType() == DisplayItemType::TYPE_ASYNC_ZOOM &&
-             aContainerItem->Frame()) {
-    float resolution = aContainerItem->Frame()->PresShell()->GetResolution();
+  } else if ((aContainerItem &&
+              aContainerItem->GetType() == DisplayItemType::TYPE_ASYNC_ZOOM &&
+              aContainerItem->Frame()) ||
+             (aParams.mIsAsyncZoom && aContainerFrame)) {
+    nsIFrame* zoomFrame =
+        aContainerItem ? aContainerItem->Frame() : aContainerFrame;
+    float resolution = zoomFrame->PresShell()->GetResolution();
     gfx::Matrix transform = gfx::Matrix::Scaling(resolution, resolution);
 
     mInheritedTransform = transform * aParentSC.mInheritedTransform;
