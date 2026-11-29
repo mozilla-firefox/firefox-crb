@@ -30,12 +30,12 @@ import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import mozilla.components.compose.base.button.IconButton
+import mozilla.components.compose.base.menu.DropdownMenu
+import mozilla.components.compose.base.menu.MenuItem
 import mozilla.components.feature.tab.collections.TabCollection
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R
 import org.mozilla.fenix.R.string
-import org.mozilla.fenix.compose.ContextualMenu
-import org.mozilla.fenix.compose.MenuItem
 import org.mozilla.fenix.compose.list.ExpandableListHeader
 import org.mozilla.fenix.home.fake.FakeHomepagePreview
 import org.mozilla.fenix.theme.FirefoxTheme
@@ -137,8 +137,8 @@ fun Collection(
                                 contentDescription = null,
                             )
 
-                            ContextualMenu(
-                                showMenu = isMenuExpanded,
+                            DropdownMenu(
+                                expanded = isMenuExpanded,
                                 menuItems = menuItems,
                                 onDismissRequest = { isMenuExpanded = false },
                             )
