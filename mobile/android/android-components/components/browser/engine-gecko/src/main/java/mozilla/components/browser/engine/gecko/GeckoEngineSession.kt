@@ -1129,7 +1129,7 @@ class GeckoEngineSession(
     /** NavigationDelegate implementation for forwarding callbacks to observers of the session. */
     @Suppress("CognitiveComplexMethod")
     private fun createNavigationDelegate() =
-        object : GeckoSession.NavigationDelegate {
+        object : NavigationDelegate {
             override fun onLocationChange(
                 session: GeckoSession,
                 url: String?,
