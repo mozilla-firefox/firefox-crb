@@ -24,6 +24,11 @@ created under their own account with a chance to review and adjust.
    and `component` URL params.
    - If it returns `UNKNOWN`, pick the closest sensible component rather than
      leaving it blank.
+   - Then look for an existing bug, and tell the user about a match instead of
+     opening the form. Search comment text as well as summaries
+     (`/rest/bug?product=<P>&longdesc=<words>&longdesc_type=allwords`): error
+     messages usually appear only in comment 0, and quicksearch matches only
+     open bugs' summaries.
 
 2. **Choose the bug type** (per Mozilla's task/defect/enhancement guide):
    - `defect` — shipping software is not behaving as expected: a regression, a crash, an error.
