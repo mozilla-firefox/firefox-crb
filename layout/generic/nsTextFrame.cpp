@@ -1993,6 +1993,11 @@ static nscoord ResolveLetterSpacing(nsIFrame* aFrame,
       [&] { return aFrame->StyleFont()->mSize.ToAppUnits(); });
 }
 
+static bool CanTrimLetterSpacingAtEnd(const nsIFrame* aFrame) {
+  return StaticPrefs::layout_css_letter_spacing_trim_end() &&
+         !aFrame->Style()->IsTextCombined() && !aFrame->IsInSVGTextSubtree();
+}
+
 // Divides letter-spacing between the sides of a character according to the
 // letter-spacing model in use:
 //   0 - Gecko legacy model, spacing added to trailing side of letter
@@ -4162,9 +4167,9 @@ static bool HasCJKGlyphRun(const gfxTextRun* aTextRun) {
   return false;
 }
 
-bool nsTextFrame::PropertyProvider::GetSpacingInternal(Range aRange,
-                                                       Spacing* aSpacing,
-                                                       bool aIgnoreTabs) const {
+bool nsTextFrame::PropertyProvider::GetSpacingInternal(
+    Range aRange, Spacing* aSpacing, bool aIgnoreTabs,
+    nscoord* aTrimmedAtEnd) const {
   MOZ_ASSERT(IsInBounds(mStart, mLength, aRange), "Range out of bounds");
 
   std::memset(aSpacing, 0, aRange.Length() * sizeof(*aSpacing));
@@ -4262,7 +4267,13 @@ bool nsTextFrame::PropertyProvider::GetSpacingInternal(Range aRange,
           char32_t baseChar =
               mCharacterDataBuffer.ScalarValueAt(iter.GetOriginalOffset());
           if (!intl::UnicodeProperties::IsCursiveScript(baseChar)) {
-            aSpacing[runOffsetInSubstring + i].mAfter += after;
+            if (run.GetSkippedOffset() + i + 1 == mEndOfLineOffset) {
+              if (aTrimmedAtEnd) {
+                *aTrimmedAtEnd += after;
+              }
+            } else {
+              aSpacing[runOffsetInSubstring + i].mAfter += after;
+            }
           }
         }
         if (mWordSpacing && IsCSSWordSpacingSpace(mCharacterDataBuffer,
@@ -4557,6 +4568,65 @@ bool nsTextFrame::PropertyProvider::GetSourceText(Range aRange,
   return true;
 }
 
+nscoord nsTextFrame::PropertyProvider::TrimmableLetterSpacingAtEnd() const {
+  if (!mLetterSpacing || !CanTrimLetterSpacingAtEnd(mFrame)) {
+    return 0;
+  }
+  return SplitLetterSpacing(mLetterSpacing, mTextRun->IsRightToLeft()).second;
+}
+
+uint32_t nsTextFrame::PropertyProvider::ExcludeTerminalNewline(
+    uint32_t aEnd) const {
+  if (aEnd > mStart.GetSkippedOffset() &&
+      mTextStyle->NewlineIsSignificant(mFrame) &&
+      mTextRun->CharIsNewline(aEnd - 1)) {
+    return aEnd - 1;
+  }
+  return aEnd;
+}
+
+nscoord nsTextFrame::PropertyProvider::GetTrimmedLetterSpacingAtEnd(
+    uint32_t aEnd) {
+  if (!TrimmableLetterSpacingAtEnd()) {
+    return 0;
+  }
+  aEnd = ExcludeTerminalNewline(aEnd);
+  if (aEnd <= mStart.GetSkippedOffset()) {
+    return 0;
+  }
+  const uint32_t savedEnd = mEndOfLineOffset;
+  mEndOfLineOffset = aEnd;
+  // The range has to start at the beginning of the cluster/ligature so that
+  // the base character can be found.
+  const uint32_t floor = mStart.GetSkippedOffset();
+  uint32_t first = aEnd - 1;
+  while (first > floor && !(mTextRun->IsClusterStart(first) &&
+                            mTextRun->IsLigatureGroupStart(first))) {
+    --first;
+  }
+  AutoTArray<Spacing, 8> spacing;
+  spacing.SetLength(aEnd - first);
+  nscoord trimmed = 0;
+  GetSpacingInternal(Range(first, aEnd), spacing.Elements(), true, &trimmed);
+  mEndOfLineOffset = savedEnd;
+  return trimmed;
+}
+
+void nsTextFrame::PropertyProvider::InitEndOfLineOffset() {
+  if (!mFrame->HasAnyStateBits(TEXT_END_OF_LINE) ||
+      mFrame->HasAnyStateBits(TEXT_HYPHEN_BREAK) ||
+      !TrimmableLetterSpacingAtEnd()) {
+    return;
+  }
+  // This must match the end of the text considered by
+  // TrimTrailingLetterSpacing.
+  nsTextFrame::TrimmedOffsets trimmed =
+      mFrame->GetTrimmedOffsets(mCharacterDataBuffer);
+  gfxSkipCharsIterator end(mStart);
+  end.SetOriginalOffset(trimmed.GetEnd());
+  mEndOfLineOffset = ExcludeTerminalNewline(end.GetSkippedOffset());
+}
+
 void nsTextFrame::PropertyProvider::InitializeForDisplay(bool aTrimAfter) {
   nsTextFrame::TrimmedOffsets trimmed = mFrame->GetTrimmedOffsets(
       mCharacterDataBuffer,
@@ -4567,6 +4637,7 @@ void nsTextFrame::PropertyProvider::InitializeForDisplay(bool aTrimAfter) {
   if (mFrame->HasAnyStateBits(TEXT_START_OF_LINE)) {
     mStartOfLineOffset = mStart.GetSkippedOffset();
   }
+  InitEndOfLineOffset();
   SetupJustificationSpacing(true);
 }
 
@@ -4578,6 +4649,7 @@ void nsTextFrame::PropertyProvider::InitializeForMeasure() {
   if (mFrame->HasAnyStateBits(TEXT_START_OF_LINE)) {
     mStartOfLineOffset = mStart.GetSkippedOffset();
   }
+  InitEndOfLineOffset();
   SetupJustificationSpacing(false);
 }
 
@@ -10136,9 +10208,16 @@ void nsTextFrame::AddInlineMinISizeForFlow(gfxContext* aRenderingContext,
           nscoord wsWidth = NSToCoordCeilClamped(
               textRun->GetAdvanceWidth(Range(trimStart, wordEnd), &provider));
           aData->mTrailingWhitespace = std::max(0, wsWidth);
+          if (trimStart > wordStart) {
+            aData->mTrailingWhitespace = NSCoordSaturatingAdd(
+                aData->mTrailingWhitespace,
+                provider.GetTrimmedLetterSpacingAtEnd(trimStart));
+          }
         }
       } else {
-        aData->mTrailingWhitespace = 0;
+        aData->mTrailingWhitespace =
+            preformattedTab ? 0
+                            : provider.GetTrimmedLetterSpacingAtEnd(wordEnd);
       }
     }
 
@@ -10179,7 +10258,10 @@ void nsTextFrame::AddInlineMinISizeForFlow(gfxContext* aRenderingContext,
       } else if (wordEnd < flowEndInTextRun && hyphenating &&
                  gfxTextRun::IsOptionalHyphenBreak(
                      hyphBuffer[wordEnd - start])) {
-        aData->OptionallyBreak(NSToCoordRound(provider.GetHyphenWidth()));
+        // The last character is not at the end of the line; the hyphen is.
+        aData->mTrailingWhitespace = 0;
+        aData->OptionallyBreak(NSToCoordRound(
+            provider.GetHyphenWidth() - provider.TrimmableLetterSpacingAtEnd()));
       } else {
         aData->OptionallyBreak();
       }
@@ -10459,9 +10541,16 @@ void nsTextFrame::AddInlinePrefISizeForFlow(gfxContext* aRenderingContext,
           nscoord wsWidth = NSToCoordCeilClamped(
               textRun->GetAdvanceWidth(Range(trimStart, lineEnd), &provider));
           aData->mTrailingWhitespace = std::max(0, wsWidth);
+          if (trimStart > lineStart) {
+            aData->mTrailingWhitespace = NSCoordSaturatingAdd(
+                aData->mTrailingWhitespace,
+                provider.GetTrimmedLetterSpacingAtEnd(trimStart));
+          }
         }
       } else {
-        aData->mTrailingWhitespace = 0;
+        aData->mTrailingWhitespace =
+            preformattedTab ? 0
+                            : provider.GetTrimmedLetterSpacingAtEnd(lineEnd);
       }
     }
     runAdvance = 0;
@@ -11248,11 +11337,14 @@ void nsTextFrame::ReflowText(nsLineLayout& aLineLayout, nscoord aAvailableWidth,
   } else if (!aLineLayout.LineIsBreakable()) {
     suppressBreak = gfxTextRun::eSuppressInitialBreak;
   }
+  // If the text ends the line, the letter-spacing after its last character
+  // will be trimmed, so it does not need to fit.
+  const nscoord trimmableLetterSpacing = provider.TrimmableLetterSpacingAtEnd();
   uint32_t transformedCharsFit = mTextRun->BreakAndMeasureText(
       transformedOffset, transformedLength, HasAnyStateBits(TEXT_START_OF_LINE),
-      availWidth, provider, suppressBreak, boundingBoxType, aDrawTarget,
-      textStyle->WordCanWrap(this), textStyle->WhiteSpaceCanWrap(this),
-      isBreakSpaces,
+      availWidth + trimmableLetterSpacing, provider, suppressBreak,
+      boundingBoxType, aDrawTarget, textStyle->WordCanWrap(this),
+      textStyle->WhiteSpaceCanWrap(this), isBreakSpaces,
       // The following are output parameters:
       canTrimTrailingWhitespace || whitespaceCanHang ? &trimmableWS : nullptr,
       textMetrics, usedHyphenation, transformedLastBreak,
@@ -11357,7 +11449,9 @@ void nsTextFrame::ReflowText(nsLineLayout& aLineLayout, nscoord aAvailableWidth,
   if (!brokeText && lastBreak >= 0) {
     // Since everything fit and no break was forced,
     // record the last break opportunity
-    NS_ASSERTION(textMetrics.mAdvanceWidth - trimmableWS.mAdvance <= availWidth,
+    NS_ASSERTION(textMetrics.mAdvanceWidth - trimmableWS.mAdvance -
+                         trimmableLetterSpacing <=
+                     availWidth,
                  "If the text doesn't fit, and we have a break opportunity, "
                  "why didn't MeasureText use it?");
     MOZ_ASSERT(lastBreak >= offset, "Strange break position");
@@ -11539,7 +11633,11 @@ void nsTextFrame::ReflowText(nsLineLayout& aLineLayout, nscoord aAvailableWidth,
   // at most one space so there's no way for trimmable width from a previous
   // frame to accumulate with trimmable width from this frame.)
   if (transformedCharsFit > 0) {
-    aLineLayout.SetTrimmableISize(NSToCoordFloor(trimmableWS.mAdvance));
+    gfxFloat trimmable = trimmableWS.mAdvance;
+    if (!usedHyphenation && trimmableWS.mCount < transformedCharsFit) {
+      trimmable += trimmableLetterSpacing;
+    }
+    aLineLayout.SetTrimmableISize(NSToCoordFloor(trimmable));
     AddStateBits(TEXT_HAS_NONCOLLAPSED_CHARACTERS);
   }
   bool breakAfter = forceBreakAfter;
@@ -11740,6 +11838,34 @@ nsTextFrame::TrimOutput nsTextFrame::TrimTrailingWhiteSpace(
   printf(": trim => %d\n", result.mDeltaWidth);
 #endif
   return result;
+}
+
+nscoord nsTextFrame::TrimTrailingLetterSpacing(DrawTarget* aDrawTarget) {
+  if (!GetTextRun(nsTextFrame::eInflated) || !GetContentLength() ||
+      HasAnyStateBits(TEXT_HYPHEN_BREAK) || !CanTrimLetterSpacingAtEnd(this)) {
+    return 0;
+  }
+
+  const nsStyleText* textStyle = StyleText();
+  if (!ResolveLetterSpacing(this, *textStyle)) {
+    return 0;
+  }
+
+  gfxSkipCharsIterator start =
+      EnsureTextRun(nsTextFrame::eInflated, aDrawTarget);
+  NS_ENSURE_TRUE(mTextRun, 0);
+
+  AddStateBits(TEXT_END_OF_LINE);
+
+  const auto& characterDataBuffer = CharacterDataBuffer();
+  TrimmedOffsets trimmed = GetTrimmedOffsets(characterDataBuffer);
+  gfxSkipCharsIterator endIter = start;
+  uint32_t trimmedEnd = endIter.ConvertOriginalToSkipped(trimmed.GetEnd());
+
+  PropertyProvider provider(
+      mTextRun, textStyle, characterDataBuffer, this, start, GetContentLength(),
+      nullptr, 0, nsTextFrame::eInflated, HasAnyStateBits(TEXT_START_OF_LINE));
+  return provider.GetTrimmedLetterSpacingAtEnd(trimmedEnd);
 }
 
 OverflowAreas nsTextFrame::RecomputeOverflow(nsIFrame* aBlockFrame,
