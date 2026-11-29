@@ -3,6 +3,7 @@ name: bug-filing
 description: File a Bugzilla bug for Firefox/Gecko work, draft a bug summary and description, or attach a file to an existing bug. Use when the user asks to file a bug, wants a bug summary/description for a change, needs to report a defect/enhancement/task, or wants a file (e.g. a screenshot or testcase) attached to a bug. Determines the product and component with `mach file-info`, drafts the summary and description, and opens a prefilled enter_bug.cgi form in the browser for the user to submit.
 allowed-tools:
   - Bash(./mach file-info:*)
+  - WebFetch(domain:bugzilla.mozilla.org)
   - Bash(python3 .agents/skills/bug-filing/file-bug.py:*)
   - Bash(python3 .claude/skills/bug-filing/file-bug.py:*)
 ---
@@ -24,6 +25,10 @@ created under their own account with a chance to review and adjust.
    and `component` URL params.
    - If it returns `UNKNOWN`, pick the closest sensible component rather than
      leaving it blank.
+   - Then look for an existing bug, and tell the user about a match instead of
+     opening the form. Quicksearch matches only open bugs' summaries, so also
+     search comment text, where error messages usually are:
+     `https://bugzilla.mozilla.org/rest/bug?product=<P>&longdesc=<words>&longdesc_type=allwords&include_fields=id,summary,status,resolution&limit=20`
 
 2. **Choose the bug type** (per Mozilla's task/defect/enhancement guide):
    - `defect` — shipping software is not behaving as expected: a regression, a crash, an error.
