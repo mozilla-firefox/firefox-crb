@@ -82,7 +82,7 @@ class CanvasDrawEventRecorder final : public gfx::DrawEventRecorderPrivate,
     virtual bool InitTranslator(
         TextureType aTextureType, TextureType aWebglTextureType,
         gfx::BackendType aBackendType,
-        ipc::MutableSharedMemoryHandle&& aReadHandle,
+        ipc::MutableSharedMemoryHandle&& aHeaderHandle,
         nsTArray<ipc::ReadOnlySharedMemoryHandle>&& aBufferHandles,
         CrossProcessSemaphoreHandle&& aReaderSem,
         CrossProcessSemaphoreHandle&& aWriterSem) = 0;

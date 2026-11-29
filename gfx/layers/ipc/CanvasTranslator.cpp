@@ -128,7 +128,8 @@ void CanvasTranslator::Shutdown() {
 
 mozilla::ipc::IPCResult CanvasTranslator::RecvInitTranslator(
     TextureType aTextureType, TextureType aWebglTextureType,
-    gfx::BackendType aBackendType, ipc::MutableSharedMemoryHandle&& aReadHandle,
+    gfx::BackendType aBackendType,
+    ipc::MutableSharedMemoryHandle&& aHeaderHandle,
     nsTArray<ipc::ReadOnlySharedMemoryHandle>&& aBufferHandles,
     CrossProcessSemaphoreHandle&& aReaderSem,
     CrossProcessSemaphoreHandle&& aWriterSem) {
@@ -141,7 +142,7 @@ mozilla::ipc::IPCResult CanvasTranslator::RecvInitTranslator(
   mBackendType = aBackendType;
   mOtherChildID = OtherChildID();
 
-  mHeaderShmem = aReadHandle.Map();
+  mHeaderShmem = aHeaderHandle.Map();
   if (!mHeaderShmem) {
     Deactivate();
     return IPC_FAIL(this, "Failed to map canvas header shared memory.");

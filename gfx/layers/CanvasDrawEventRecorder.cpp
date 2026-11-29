@@ -47,6 +47,16 @@ CanvasDrawEventRecorder::CanvasDrawEventRecorder(
 
 CanvasDrawEventRecorder::~CanvasDrawEventRecorder() { MOZ_ASSERT(!mWorkerRef); }
 
+// Clone the handle for IPC and close the local handle used for sharing.
+// The recorder keeps the semaphore itself for waiting and signaling.
+static CrossProcessSemaphoreHandle CreateSemaphoreAndCloneHandle(
+    const char* aName, UniquePtr<CrossProcessSemaphore>& aSemaphore) {
+  aSemaphore.reset(CrossProcessSemaphore::Create(aName, 0));
+  auto handle = aSemaphore->CloneHandle();
+  aSemaphore->CloseHandle();
+  return handle;
+}
+
 bool CanvasDrawEventRecorder::Init(TextureType aTextureType,
                                    TextureType aWebglTextureType,
                                    gfx::BackendType aBackendType,
@@ -61,6 +71,8 @@ bool CanvasDrawEventRecorder::Init(TextureType aTextureType,
     return false;
   }
 
+  // On success, mHeaderShmem takes ownership of the mapping that backs
+  // mHeader so the pointer remains valid after Init returns.
   mHeader = header->shmem.DataAs<Header>();
   mHeader->eventCount = 0;
   mHeader->writerWaitCount = 0;
@@ -71,38 +83,38 @@ bool CanvasDrawEventRecorder::Init(TextureType aTextureType,
   // Send the current buffer first and the spare second. The translator uses
   // the first handle as its current buffer and queues the second for reuse.
   AutoTArray<ipc::ReadOnlySharedMemoryHandle, 2> bufferHandles;
-  auto buffer = CreateAndMapShmem(mDefaultBufferSize);
-  if (NS_WARN_IF(buffer.isNothing())) {
+  auto currentBuffer = CreateAndMapShmem(mDefaultBufferSize);
+  if (NS_WARN_IF(currentBuffer.isNothing())) {
     return false;
   }
-  mCurrentBuffer = CanvasBuffer(std::move(buffer->shmem));
-  bufferHandles.AppendElement(std::move(buffer->handle).ToReadOnly());
+  mCurrentBuffer = CanvasBuffer(std::move(currentBuffer->shmem));
+  bufferHandles.AppendElement(std::move(currentBuffer->handle).ToReadOnly());
 
-  buffer = CreateAndMapShmem(mDefaultBufferSize);
-  if (NS_WARN_IF(buffer.isNothing())) {
+  auto spareBuffer = CreateAndMapShmem(mDefaultBufferSize);
+  if (NS_WARN_IF(spareBuffer.isNothing())) {
     return false;
   }
-  mRecycledBuffers.emplace(std::move(buffer->shmem), 0);
-  bufferHandles.AppendElement(std::move(buffer->handle).ToReadOnly());
+  mRecycledBuffers.emplace(std::move(spareBuffer->shmem), 0);
+  bufferHandles.AppendElement(std::move(spareBuffer->handle).ToReadOnly());
 
-  mWriterSemaphore.reset(CrossProcessSemaphore::Create("CanvasRecorder", 0));
-  auto writerSem = mWriterSemaphore->CloneHandle();
-  mWriterSemaphore->CloseHandle();
-  if (!IsHandleValid(writerSem)) {
-    return false;
-  }
-
-  mReaderSemaphore.reset(CrossProcessSemaphore::Create("CanvasTranslator", 0));
-  auto readerSem = mReaderSemaphore->CloneHandle();
-  mReaderSemaphore->CloseHandle();
-  if (!IsHandleValid(readerSem)) {
+  auto writerSemaphoreHandle =
+      CreateSemaphoreAndCloneHandle("CanvasRecorder", mWriterSemaphore);
+  if (!IsHandleValid(writerSemaphoreHandle)) {
     return false;
   }
 
-  if (!mHelpers->InitTranslator(aTextureType, aWebglTextureType, aBackendType,
-                                std::move(header->handle),
-                                std::move(bufferHandles), std::move(readerSem),
-                                std::move(writerSem))) {
+  auto readerSemaphoreHandle =
+      CreateSemaphoreAndCloneHandle("CanvasTranslator", mReaderSemaphore);
+  if (!IsHandleValid(readerSemaphoreHandle)) {
+    return false;
+  }
+
+  // The translator needs a writable header to publish its progress and
+  // state. It reads events through the read-only buffer handles.
+  if (!mHelpers->InitTranslator(
+          aTextureType, aWebglTextureType, aBackendType,
+          std::move(header->handle), std::move(bufferHandles),
+          std::move(readerSemaphoreHandle), std::move(writerSemaphoreHandle))) {
     return false;
   }
 

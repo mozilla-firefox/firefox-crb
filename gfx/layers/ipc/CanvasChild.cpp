@@ -43,7 +43,7 @@ class RecorderHelpers final : public CanvasDrawEventRecorder::Helpers {
   bool InitTranslator(
       TextureType aTextureType, TextureType aWebglTextureType,
       gfx::BackendType aBackendType,
-      ipc::MutableSharedMemoryHandle&& aReadHandle,
+      ipc::MutableSharedMemoryHandle&& aHeaderHandle,
       nsTArray<ipc::ReadOnlySharedMemoryHandle>&& aBufferHandles,
       CrossProcessSemaphoreHandle&& aReaderSem,
       CrossProcessSemaphoreHandle&& aWriterSem) override {
@@ -52,7 +52,7 @@ class RecorderHelpers final : public CanvasDrawEventRecorder::Helpers {
       return false;
     }
     return mCanvasChild->SendInitTranslator(
-        aTextureType, aWebglTextureType, aBackendType, std::move(aReadHandle),
+        aTextureType, aWebglTextureType, aBackendType, std::move(aHeaderHandle),
         std::move(aBufferHandles), std::move(aReaderSem),
         std::move(aWriterSem));
   }
