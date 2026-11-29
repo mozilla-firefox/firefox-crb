@@ -16,24 +16,26 @@ import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.espresso.matcher.ViewMatchers.withParent
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.uiautomator.UiSelector
-import org.hamcrest.Matchers
 import org.hamcrest.Matchers.allOf
 import org.mozilla.fenix.R
 import org.mozilla.fenix.helpers.Constants.TAG
+import org.mozilla.fenix.helpers.DataGenerationHelper.getStringResource
 import org.mozilla.fenix.helpers.MatcherHelper.assertUIObjectExists
-import org.mozilla.fenix.helpers.MatcherHelper.itemWithResIdContainingText
+import org.mozilla.fenix.helpers.MatcherHelper.itemContainingText
+import org.mozilla.fenix.helpers.MatcherHelper.itemWithDescription
+import org.mozilla.fenix.helpers.MatcherHelper.itemWithText
 import org.mozilla.fenix.helpers.TestAssetHelper.waitingTime
 import org.mozilla.fenix.helpers.TestAssetHelper.waitingTimeShort
 import org.mozilla.fenix.helpers.TestHelper.mDevice
-import org.mozilla.fenix.helpers.TestHelper.packageName
 import org.mozilla.fenix.helpers.click
+import org.mozilla.fenix.library.recentlyclosed.ui.RECENTLY_CLOSED_LIST_TEST_TAG
 
 /** Implementation of Robot Pattern for the recently closed tabs menu. */
 class RecentlyClosedTabsRobot {
 
     fun waitForListToExist() {
         Log.i(TAG, "waitForListToExist: Waiting for $waitingTime ms for recently closed tabs list to exist")
-        mDevice.findObject(UiSelector().resourceId("$packageName:id/recently_closed_list")).waitForExists(waitingTime)
+        mDevice.findObject(UiSelector().resourceId(RECENTLY_CLOSED_LIST_TEST_TAG)).waitForExists(waitingTime)
         Log.i(TAG, "waitForListToExist: Waited for $waitingTime ms for recently closed tabs list to exist")
     }
 
@@ -60,13 +62,7 @@ class RecentlyClosedTabsRobot {
             TAG,
             "verifyEmptyRecentlyClosedTabsList: Trying to verify that the empty recently closed tabs list is visible",
         )
-        onView(
-                allOf(
-                    withId(R.id.recently_closed_empty_view),
-                    withText(R.string.recently_closed_empty_message),
-                )
-            )
-            .check(matches(withEffectiveVisibility(Visibility.VISIBLE)))
+        assertUIObjectExists(itemWithText(getStringResource(R.string.recently_closed_empty_message)))
         Log.i(TAG, "verifyEmptyRecentlyClosedTabsList: Verified that the empty recently closed tabs list is visible")
     }
 
@@ -77,22 +73,28 @@ class RecentlyClosedTabsRobot {
             TAG,
             "verifyRecentlyClosedTabsUrl: Trying to verify that the recently closed tab with url: $expectedUrl is visible",
         )
-        onView(
-                allOf(
-                    withId(R.id.url),
-                    withEffectiveVisibility(Visibility.VISIBLE),
-                )
-            )
-            .check(matches(withText(Matchers.containsString(expectedUrl.toString()))))
+        assertUIObjectExists(itemContainingText(expectedUrl.toString()))
         Log.i(
             TAG,
             "verifyRecentlyClosedTabsUrl: Verified that the recently closed tab with url: $expectedUrl is visible",
         )
     }
 
+    fun longTapSelectRecentlyClosedItem(url: Uri) {
+        Log.i(TAG, "longTapSelectRecentlyClosedItem: Trying to long click the recently closed tab with url: $url")
+        itemContainingText(url.toString()).also {
+            it.waitForExists(waitingTime)
+            it.longClick()
+        }
+        Log.i(TAG, "longTapSelectRecentlyClosedItem: Long clicked the recently closed tab with url: $url")
+    }
+
     fun clickDeleteRecentlyClosedTabs() {
         Log.i(TAG, "clickDeleteRecentlyClosedTabs: Trying to click the recently closed tab item delete button")
-        recentlyClosedTabDeleteButton().click()
+        recentlyClosedTabDeleteButton().also {
+            it.waitForExists(waitingTime)
+            it.click()
+        }
         Log.i(TAG, "clickDeleteRecentlyClosedTabs: Clicked the recently closed tab item delete button")
     }
 
@@ -174,19 +176,9 @@ class RecentlyClosedTabsRobot {
     }
 }
 
-private fun recentlyClosedTabsPageTitle(title: String) =
-    itemWithResIdContainingText(
-        resourceId = "$packageName:id/title",
-        text = title,
-    )
+private fun recentlyClosedTabsPageTitle(title: String) = itemContainingText(title)
 
-private fun recentlyClosedTabDeleteButton() =
-    onView(
-        allOf(
-            withId(R.id.overflow_menu),
-            withEffectiveVisibility(Visibility.VISIBLE),
-        )
-    )
+private fun recentlyClosedTabDeleteButton() = itemWithDescription(getStringResource(R.string.history_delete_item))
 
 private fun openInNewTabOption() = onView(withText("Open in new tab"))
 
