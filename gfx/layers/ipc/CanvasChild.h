@@ -86,20 +86,26 @@ class CanvasChild final : public PCanvasChild, public SupportsWeakPtr {
   }
 
   /**
-   * Ensures that we have sent a begin transaction event, since the last
-   * end transaction.
-   * @returns false on failure to begin transaction
+   * Open a canvas transaction for upcoming operations.
+   *
+   * Reuse an active transaction. When opening a new one, mark it active
+   * locally and record a begin event if a recorder is available.
    */
-  bool EnsureBeginTransaction();
+  void EnsureBeginTransaction();
 
   /**
-   * Send an end transaction event to indicate the end of events for this frame.
+   * Finish recording the current canvas transaction.
+   *
+   * Record an end event for an active transaction. If there is no active
+   * transaction, schedule buffer cleanup when the recorder first goes idle.
    */
   void EndTransaction();
 
   /**
-   * @returns true if the canvas IPC classes have not been used for some time
-   *          and can be cleaned up.
+   * Check whether this canvas actor can be cleaned up.
+   *
+   * @returns true if this actor is deactivated, has no recorder, or is the
+   *          sole owner of its recorder and has no registered textures.
    */
   bool ShouldBeCleanedUp() const;
 
@@ -136,28 +142,35 @@ class CanvasChild final : public PCanvasChild, public SupportsWeakPtr {
       const RemoteTextureOwnerId aTextureOwnerId);
 
   /**
-   * The DrawTargetRecording backing the surface has not been modified since the
-   * previous use, so it is safe to reattach the snapshot for readback.
+   * Reattach a snapshot so readback can use the texture's snapshot buffer.
+   *
+   * Call this when the backing draw target is unchanged since the snapshot
+   * was last used.
    */
   void AttachSurface(const RefPtr<gfx::SourceSurface>& aSurface);
 
   /**
-   * Detach a returned snapshot or one whose draw target is about to change.
-   * If requested, preserve cached data before its shared memory is reused.
+   * Detach a snapshot from the texture's current snapshot buffer.
+   *
+   * If requested, preserve cached pixels before the buffer can be overwritten.
    */
   void DetachSurface(const RefPtr<gfx::SourceSurface>& aSurface,
                      bool aInvalidate = false);
 
   /**
-   * Get DataSourceSurface from the translated equivalent version of aSurface in
-   * the GPU process.
+   * Read back a recorded surface's pixels for CPU access.
+   *
+   * Use the texture's snapshot shared memory for an attached snapshot if
+   * the buffer exists and is large enough. Otherwise, use a separate
+   * readback buffer. Once the snapshot path is selected, a failure returns
+   * nullptr.
+   *
    * @param aTextureOwnerId the source TextureData to read from
-   * @param aSurface the SourceSurface in this process for which we need a
-   *                 DataSourceSurface
-   * @param aDetached whether the surface is old
-   * @param aMayInvalidate whether the data may be invalidated by future changes
-   * @returns a DataSourceSurface created from data for aSurface retrieve from
-   *          GPU process
+   * @param aSurface the recorded SourceSurface in this process
+   * @param aDetached whether the surface is detached from the current snapshot
+   * @param[out] aMayInvalidate whether the returned surface's pixels may be
+   *        overwritten when its snapshot shared memory is reused
+   * @returns the readback surface, or nullptr on failure
    */
   already_AddRefed<gfx::DataSourceSurface> GetDataSurface(
       const RemoteTextureOwnerId aTextureOwnerId,
@@ -165,6 +178,9 @@ class CanvasChild final : public PCanvasChild, public SupportsWeakPtr {
 
   bool RequiresRefresh(const RemoteTextureOwnerId aTextureOwnerId) const;
 
+  // Make a released readback buffer available for reuse.
+  //
+  // Update availability only if the released mapping is still current.
   void ReturnDataSurfaceShmem(
       std::shared_ptr<ipc::ReadOnlySharedMemoryMapping>&& aDataSurfaceShmem);
 
@@ -182,12 +198,46 @@ class CanvasChild final : public PCanvasChild, public SupportsWeakPtr {
   ~CanvasChild() final;
 
   size_t SizeOfDataSurfaceShmem(gfx::IntSize, gfx::SurfaceFormat aFormat);
-  bool ShouldGrowDataSurfaceShmem(size_t aSizeRequired);
+
+  // Check whether readback needs a new buffer.
+  //
+  // Replace the current buffer when it is unavailable or too small.
+  bool NeedsNewDataSurfaceShmem(size_t aSizeRequired);
+
+  // Ensure a readback buffer of the required size is available.
+  //
+  // Reuse the current mapping when possible. Return false for a zero size or
+  // if a replacement buffer cannot be installed.
   bool EnsureDataSurfaceShmem(size_t aSizeRequired);
-  bool EnsureDataSurfaceShmem(gfx::IntSize aSize, gfx::SurfaceFormat aFormat);
+
+  // Install a new shared-memory buffer for surface readback.
+  //
+  // Record a replay pause before sending the writable handle to the translator.
+  // Make the local read-only mapping current once the IPC send succeeds.
+  bool AllocateAndSendDataSurfaceShmem(size_t aSizeRequired);
+
+  // Read a texture snapshot directly from its shared-memory buffer.
+  //
+  // Wait for the translator to prepare the pixels before wrapping the
+  // mapping. The returned surface keeps the mapping alive, but the
+  // translator may overwrite its pixels when it reuses the buffer.
+  already_AddRefed<gfx::DataSourceSurface> ReadFromSnapshotShmem(
+      RemoteTextureOwnerId aTextureOwnerId,
+      const std::shared_ptr<ipc::ReadOnlySharedMemoryMapping>& aSnapshotShmem,
+      int32_t aStride, const gfx::IntSize& aSize, gfx::SurfaceFormat aFormat,
+      bool& aMayInvalidate);
 
   static void ReleaseDataShmemHolder(void* aClosure);
 
+  // Schedule cleanup of unused recording buffers after an idle period.
+  //
+  // Mark the actor dormant before arming the one-shot timer. Subsequent
+  // empty transactions leave the timer in place.
+  void ScheduleDropFreeBuffersWhenDormant();
+
+  // Release unused recording buffers if the actor is still dormant.
+  //
+  // Also notify the translator so it can cache its current snapshots.
   void DropFreeBuffersWhenDormant();
 
   static const uint32_t kCacheDataSurfaceThreshold = 10;

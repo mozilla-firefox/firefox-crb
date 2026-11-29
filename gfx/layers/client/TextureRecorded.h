@@ -15,9 +15,7 @@ namespace layers {
 class RecordedTextureData final : public TextureData {
  public:
   RecordedTextureData(already_AddRefed<CanvasChild> aCanvasChild,
-                      gfx::IntSize aSize, gfx::SurfaceFormat aFormat,
-                      TextureType aTextureType,
-                      TextureType aWebglTextureType = TextureType::Unknown);
+                      gfx::IntSize aSize, gfx::SurfaceFormat aFormat);
 
   void FillInfo(TextureData::Info& aInfo) const final;
 
@@ -37,8 +35,13 @@ class RecordedTextureData final : public TextureData {
 
   void EndDraw() final;
 
+  // Release the caller's reference to the borrowed draw target.
   void ReturnDrawTarget(already_AddRefed<gfx::DrawTarget> aDT) final;
 
+  // Return a snapshot of the recorded texture for reading.
+  //
+  // Reuse the wrapper while it still represents the current draw target
+  // contents. Otherwise, wrap the cached snapshot or take a new one.
   already_AddRefed<gfx::SourceSurface> BorrowSnapshot() final;
 
   void ReturnSnapshot(already_AddRefed<gfx::SourceSurface> aSnapshot) final;
@@ -63,6 +66,10 @@ class RecordedTextureData final : public TextureData {
  protected:
   friend class gfx::DrawTargetRecording;
 
+  // Prepare the recorded texture for a write to its draw target.
+  //
+  // Drop the cached snapshot and detach its wrapper. A wrapper still held by
+  // a caller may need a copy of its cached pixels before buffer reuse.
   void DrawTargetWillChange();
 
  private:
@@ -70,6 +77,10 @@ class RecordedTextureData final : public TextureData {
 
   ~RecordedTextureData() override;
 
+  // Detach the snapshot wrapper and release the texture's reference to it.
+  //
+  // If aInvalidate is set, preserve cached pixels for callers that still
+  // hold the wrapper when its backing buffer may be overwritten.
   void DetachAndReleaseSnapshotWrapper(bool aInvalidate = false);
 
   RefPtr<CanvasChild> mCanvasChild;

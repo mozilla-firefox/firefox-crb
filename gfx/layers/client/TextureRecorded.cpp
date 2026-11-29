@@ -13,8 +13,7 @@ namespace layers {
 
 RecordedTextureData::RecordedTextureData(
     already_AddRefed<CanvasChild> aCanvasChild, gfx::IntSize aSize,
-    gfx::SurfaceFormat aFormat, TextureType aTextureType,
-    TextureType aWebglTextureType)
+    gfx::SurfaceFormat aFormat)
     : mRemoteTextureOwnerId(RemoteTextureOwnerId::GetNext()),
       mCanvasChild(aCanvasChild),
       mSize(aSize),
@@ -44,9 +43,7 @@ void RecordedTextureData::FillInfo(TextureData::Info& aInfo) const {
 void RecordedTextureData::InvalidateContents() { mInvalidContents = true; }
 
 bool RecordedTextureData::Lock(OpenMode aMode) {
-  if (!mCanvasChild->EnsureBeginTransaction()) {
-    return false;
-  }
+  mCanvasChild->EnsureBeginTransaction();
 
   if (!mDT && mDrawTargetCreationAttempted) {
     // A failed creation attempt is final for this texture.
@@ -82,10 +79,7 @@ bool RecordedTextureData::Lock(OpenMode aMode) {
 
 void RecordedTextureData::DetachAndReleaseSnapshotWrapper(bool aInvalidate) {
   if (mSnapshotWrapper) {
-    // If the snapshot only has one ref, then we don't need to worry about
-    // copying before invalidation since it is about to be deleted. Otherwise,
-    // we need to ensure any internal data is appropriately copied before
-    // shmems are potentially overwritten if there are still existing users.
+    // Only request a copy if another reference will keep the wrapper alive.
     mCanvasChild->DetachSurface(mSnapshotWrapper,
                                 aInvalidate && !mSnapshotWrapper->hasOneRef());
     mSnapshotWrapper = nullptr;
@@ -108,9 +102,7 @@ void RecordedTextureData::Unlock() {
 
 already_AddRefed<gfx::DrawTarget> RecordedTextureData::BorrowDrawTarget() {
   if (mLockedMode & OpenMode::OPEN_WRITE) {
-    // The snapshot will be invalidated.
-    mSnapshot = nullptr;
-    DetachAndReleaseSnapshotWrapper(true);
+    DrawTargetWillChange();
   }
   return do_AddRef(mDT);
 }
@@ -127,9 +119,7 @@ void RecordedTextureData::EndDraw() {
 }
 
 void RecordedTextureData::DrawTargetWillChange() {
-  // The DrawTargetRecording will be modified, so ensure that possibly the last
-  // reference to a snapshot is discarded so that it does not inadvertently
-  // force a copy.
+  // Dropping our snapshot reference can avoid a copy on the next draw.
   mSnapshot = nullptr;
   DetachAndReleaseSnapshotWrapper(true);
 }
@@ -148,10 +138,10 @@ already_AddRefed<gfx::SourceSurface> RecordedTextureData::BorrowSnapshot() {
     return nullptr;
   }
 
-  RefPtr<gfx::SourceSurface> wrapper = mCanvasChild->WrapSurface(
+  // Prefer the snapshot already recorded for readback at the end of drawing.
+  mSnapshotWrapper = mCanvasChild->WrapSurface(
       mSnapshot ? mSnapshot : mDT->Snapshot(), mRemoteTextureOwnerId);
-  mSnapshotWrapper = wrapper;
-  return wrapper.forget();
+  return do_AddRef(mSnapshotWrapper);
 }
 
 void RecordedTextureData::ReturnDrawTarget(
