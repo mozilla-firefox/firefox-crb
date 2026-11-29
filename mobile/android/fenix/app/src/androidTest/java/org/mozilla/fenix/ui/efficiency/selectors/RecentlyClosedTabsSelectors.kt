@@ -28,18 +28,17 @@ object RecentlyClosedTabsSelectors : SelectorContainer {
     // is reachable/assertable in the populated state too.
     val EMPTY_RECENTLY_CLOSED_TABS_LIST =
         Selector(
-            strategy = SelectorStrategy.ESPRESSO_BY_ID,
-            value = "recently_closed_empty_view",
+            strategy = SelectorStrategy.UIAUTOMATOR_WITH_TEXT,
+            value = getStringResource(R.string.recently_closed_empty_message),
             description = "Empty recently closed tabs view",
             groups = setOf(Group.EMPTY_RECENTLY_CLOSED_TABS_LIST),
         )
 
     @Suppress("FunctionName")
-    fun RECENTLY_CLOSED_ITEM(title: String = "") =
+    fun RECENTLY_CLOSED_ITEM(title: String) =
         Selector(
-            strategy = SelectorStrategy.UIAUTOMATOR_WITH_RES_ID_AND_TEXT,
-            value = "title",
-            secondaryValue = title,
+            strategy = SelectorStrategy.UIAUTOMATOR_WITH_TEXT_CONTAINS,
+            value = title,
             description = "Recently closed tab item with title: $title",
         )
 
@@ -53,8 +52,8 @@ object RecentlyClosedTabsSelectors : SelectorContainer {
 
     val ITEM_DELETE_BUTTON =
         Selector(
-            strategy = SelectorStrategy.UIAUTOMATOR_WITH_RES_ID,
-            value = "overflow_menu",
+            strategy = SelectorStrategy.UIAUTOMATOR_WITH_DESCRIPTION_CONTAINS,
+            value = getStringResource(R.string.history_delete_item),
             description = "Recently closed tab item delete button",
         )
 
