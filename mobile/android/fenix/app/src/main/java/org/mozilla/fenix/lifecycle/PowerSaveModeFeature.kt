@@ -32,7 +32,9 @@ import org.mozilla.fenix.utils.Settings
  * comparing against [Settings.lastKnownPowerSaveMode] when the app next starts. That value is persisted, so a change
  * made while the app process was not running is detected the same way.
  *
- * @param context [Context] used to register the power save mode broadcast receiver.
+ * The battery is only monitored while the battery trigger can turn Power Saving Mode on, as its broadcast is frequent.
+ *
+ * @param context [Context] used to register the power save mode and battery broadcast receivers.
  * @param appStore [AppStore] holding the Power Saving Mode state the rest of the app observes.
  * @param settings Holds the Power Saving Mode preferences and the last observed power save mode state.
  * @param powerManagerInfoProvider Provides the current power save mode state.
@@ -46,6 +48,11 @@ class PowerSaveModeFeature(
 
     @VisibleForTesting internal var isRegistered = false
 
+    @VisibleForTesting internal var isBatteryReceiverRegistered = false
+
+    /** The latest battery state, only known while [isBatteryReceiverRegistered]. */
+    private var batteryState: BatteryState? = null
+
     private val powerSaveModeChangedReceiver by lazy {
         object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
@@ -55,27 +62,55 @@ class PowerSaveModeFeature(
         }
     }
 
+    private val batteryChangedReceiver by lazy {
+        object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                batteryState = BatteryState.fromIntent(intent)
+                updatePowerSavingModeState()
+            }
+        }
+    }
+
     /**
-     * Whether Power Saving Mode is currently active: it must be allowed, and either turned on manually or following the
-     * OS power save (battery saver) mode, which is on.
+     * Whether Power Saving Mode is currently active: it must be allowed, and either turned on manually or turned on
+     * automatically with one of its enabled triggers detected.
      */
     private val isPowerSavingModeActive: Boolean
         get() {
             if (!settings.powerSavingModeAllowed) return false
             return settings.powerSavingModeManuallyEnabled ||
-                (settings.powerSavingModeAutoEnabled && powerManagerInfoProvider.isPowerSaveMode())
+                (settings.powerSavingModeAutoEnabled && (isLowPowerTriggered || isBatteryTriggered))
         }
+
+    private val isLowPowerTriggered: Boolean
+        get() = settings.powerSavingModeLowPowerTriggerEnabled && powerManagerInfoProvider.isPowerSaveMode()
+
+    private val isBatteryTriggered: Boolean
+        get() {
+            val state = batteryState ?: return false
+            return !state.isPluggedIn && state.level <= settings.powerSavingModeBatteryThreshold
+        }
+
+    private val shouldMonitorBattery: Boolean
+        get() =
+            settings.powerSavingModeAllowed &&
+                settings.powerSavingModeAutoEnabled &&
+                settings.powerSavingModeBatteryTriggerEnabled
 
     private val powerSavingModePreferenceKeys by lazy {
         setOf(
             context.getPreferenceKey(R.string.pref_key_power_saving_mode_allowed),
             context.getPreferenceKey(R.string.pref_key_power_saving_mode_auto_enabled),
             context.getPreferenceKey(R.string.pref_key_power_saving_mode_manually_enabled),
+            context.getPreferenceKey(R.string.pref_key_power_saving_mode_low_power_trigger),
+            context.getPreferenceKey(R.string.pref_key_power_saving_mode_battery_trigger),
+            context.getPreferenceKey(R.string.pref_key_power_saving_mode_battery_threshold),
         )
     }
 
     private val preferenceChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key in powerSavingModePreferenceKeys) {
+            updateBatteryMonitoring()
             updatePowerSavingModeState()
         }
     }
@@ -95,6 +130,7 @@ class PowerSaveModeFeature(
 
         // Catches a change that happened while nothing was registered.
         maybeRecordPowerSaveModeChange()
+        updateBatteryMonitoring()
         updatePowerSavingModeState()
     }
 
@@ -103,6 +139,31 @@ class PowerSaveModeFeature(
             context.unregisterReceiver(powerSaveModeChangedReceiver)
             settings.preferences.unregisterOnSharedPreferenceChangeListener(preferenceChangeListener)
             isRegistered = false
+        }
+        stopBatteryMonitoring()
+    }
+
+    private fun updateBatteryMonitoring() {
+        if (!shouldMonitorBattery) {
+            stopBatteryMonitoring()
+        } else if (!isBatteryReceiverRegistered) {
+            isBatteryReceiverRegistered = true
+            // The broadcast is sticky, so registering returns the current battery state.
+            val stickyIntent =
+                context.registerReceiverCompat(
+                    batteryChangedReceiver,
+                    IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+                    ContextCompat.RECEIVER_NOT_EXPORTED,
+                )
+            batteryState = BatteryState.fromIntent(stickyIntent)
+        }
+    }
+
+    private fun stopBatteryMonitoring() {
+        if (isBatteryReceiverRegistered) {
+            context.unregisterReceiver(batteryChangedReceiver)
+            isBatteryReceiverRegistered = false
+            batteryState = null
         }
     }
 
