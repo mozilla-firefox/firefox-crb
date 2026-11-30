@@ -53,6 +53,17 @@ widget-studio-move-to-sidebar-button =
   .label = Move to sidebar
   .aria-label = Move “{ $name }” to sidebar
 
+## Menu of a widget card in the widgets sidebar.
+
+# Opens the composer to change the widget's prompt.
+widget-studio-card-menu-edit = Edit
+# Moves the widget to the homepage.
+widget-studio-card-menu-move-to-homepage = Move to homepage
+# Moves the widget off the homepage and shows it in full in the sidebar.
+widget-studio-card-menu-move-to-sidebar = Move to sidebar
+
+##
+
 # Opens Mozilla Connect to share feedback about custom widgets.
 widget-studio-menu-share-feedback = Share Feedback
 
