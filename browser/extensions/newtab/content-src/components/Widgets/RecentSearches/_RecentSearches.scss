@@ -222,6 +222,8 @@
     }
 
     .recent-searches-row-time {
+      // The deemphasized color is too low contrast on the hover background.
+      color: var(--button-text-color);
       opacity: 1;
       position: static;
     }
