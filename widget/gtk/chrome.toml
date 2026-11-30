@@ -1,0 +1,6 @@
+[DEFAULT]
+support-files = [
+  "file_gtk_im_context_emulator_base.js",
+]
+
+["test_gtk_ime_basic.html"]
