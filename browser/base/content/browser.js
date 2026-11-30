@@ -3746,76 +3746,12 @@ function middleMousePaste(event) {
   }
 }
 
-// Note that this is also called from non-browser windows on OSX, which do
-// share menu items but not much else. See nonbrowser-mac.js.
-var BrowserOffline = {
-  _inited: false,
-
-  // BrowserOffline Public Methods
-  init() {
-    if (!this._uiElement) {
-      this._uiElement = document.getElementById("cmd_toggleOfflineStatus");
-    }
-
-    Services.obs.addObserver(this, "network:offline-status-changed");
-
-    this._updateOfflineUI(Services.io.offline);
-
-    this._inited = true;
-  },
-
-  uninit() {
-    if (this._inited) {
-      Services.obs.removeObserver(this, "network:offline-status-changed");
-    }
-  },
-
-  toggleOfflineStatus() {
-    var ioService = Services.io;
-
-    if (!ioService.offline && !this._canGoOffline()) {
-      this._updateOfflineUI(false);
-      return;
-    }
-
-    ioService.offline = !ioService.offline;
-  },
-
-  // nsIObserver
-  observe(aSubject, aTopic) {
-    if (aTopic != "network:offline-status-changed") {
-      return;
-    }
-
-    // This notification is also received because of a loss in connectivity,
-    // which we ignore by updating the UI to the current value of io.offline
-    this._updateOfflineUI(Services.io.offline);
-  },
-
-  // BrowserOffline Implementation Methods
-  _canGoOffline() {
-    try {
-      var cancelGoOffline = Cc["@mozilla.org/supports-PRBool;1"].createInstance(
-        Ci.nsISupportsPRBool
-      );
-      Services.obs.notifyObservers(cancelGoOffline, "offline-requested");
-
-      // Something aborted the quit process.
-      if (cancelGoOffline.data) {
-        return false;
-      }
-    } catch (ex) {}
-
-    return true;
-  },
-
-  _uiElement: null,
-  _updateOfflineUI(aOffline) {
-    var offlineLocked = Services.prefs.prefIsLocked("network.online");
-    this._uiElement.toggleAttribute("disabled", !!offlineLocked);
-    this._uiElement.toggleAttribute("checked", aOffline);
-  },
-};
+ChromeUtils.defineLazyGetter(this, "BrowserOffline", () => {
+  let { BrowserOffline } = ChromeUtils.importESModule(
+    "moz-src:///browser/modules/BrowserOffline.sys.mjs"
+  );
+  return BrowserOffline.forWindow(window);
+});
 
 function CanCloseWindow() {
   // Avoid redundant calls to canClose from showing multiple
