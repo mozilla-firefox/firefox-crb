@@ -1663,23 +1663,51 @@ class SettingsTest {
     }
 
     @Test
-    fun `GIVEN Power Saving Mode is enabled manually WHEN it is set to follow the OS THEN it is no longer enabled manually`() {
-        settings.powerSavingModeManuallyEnabled = true
-
-        settings.powerSavingModeAutoEnabled = true
-
-        assertTrue(settings.powerSavingModeAutoEnabled)
-        assertFalse(settings.powerSavingModeManuallyEnabled)
+    fun `GIVEN a fresh profile WHEN reading the Power Saving Mode triggers THEN only the low-power trigger is on at the default threshold`() {
+        assertTrue(settings.powerSavingModeLowPowerTriggerEnabled)
+        assertFalse(settings.powerSavingModeBatteryTriggerEnabled)
+        assertEquals(Settings.DEFAULT_POWER_SAVING_MODE_BATTERY_THRESHOLD, settings.powerSavingModeBatteryThreshold)
     }
 
     @Test
-    fun `GIVEN Power Saving Mode follows the OS WHEN it is enabled manually THEN it no longer follows the OS`() {
-        settings.powerSavingModeAutoEnabled = true
+    fun `GIVEN only one Power Saving Mode trigger is on WHEN it is turned off THEN it stays on`() {
+        assertFalse(settings.canDisablePowerSavingModeLowPowerTrigger)
+        settings.powerSavingModeLowPowerTriggerEnabled = false
+        assertTrue(settings.powerSavingModeLowPowerTriggerEnabled)
 
-        settings.powerSavingModeManuallyEnabled = true
+        settings.powerSavingModeBatteryTriggerEnabled = true
+        settings.powerSavingModeLowPowerTriggerEnabled = false
 
-        assertTrue(settings.powerSavingModeManuallyEnabled)
-        assertFalse(settings.powerSavingModeAutoEnabled)
+        assertFalse(settings.canDisablePowerSavingModeBatteryTrigger)
+        settings.powerSavingModeBatteryTriggerEnabled = false
+        assertTrue(settings.powerSavingModeBatteryTriggerEnabled)
+    }
+
+    @Test
+    fun `GIVEN both Power Saving Mode triggers are on WHEN either is turned off THEN only that one is turned off`() {
+        settings.powerSavingModeBatteryTriggerEnabled = true
+        assertTrue(settings.canDisablePowerSavingModeLowPowerTrigger)
+        assertTrue(settings.canDisablePowerSavingModeBatteryTrigger)
+
+        settings.powerSavingModeLowPowerTriggerEnabled = false
+
+        assertFalse(settings.powerSavingModeLowPowerTriggerEnabled)
+        assertTrue(settings.powerSavingModeBatteryTriggerEnabled)
+
+        settings.powerSavingModeLowPowerTriggerEnabled = true
+        settings.powerSavingModeBatteryTriggerEnabled = false
+
+        assertTrue(settings.powerSavingModeLowPowerTriggerEnabled)
+        assertFalse(settings.powerSavingModeBatteryTriggerEnabled)
+    }
+
+    @Test
+    fun `WHEN the Power Saving Mode battery threshold is set out of range THEN it is clamped`() {
+        settings.powerSavingModeBatteryThreshold = -5
+        assertEquals(Settings.MIN_POWER_SAVING_MODE_BATTERY_THRESHOLD, settings.powerSavingModeBatteryThreshold)
+
+        settings.powerSavingModeBatteryThreshold = 150
+        assertEquals(Settings.MAX_POWER_SAVING_MODE_BATTERY_THRESHOLD, settings.powerSavingModeBatteryThreshold)
     }
 
     @Test

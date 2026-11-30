@@ -112,6 +112,10 @@ class Settings(
         private const val ALLOWED_INT = 2
         private const val INACTIVE_TAB_MINIMUM_TO_SHOW_AUTO_CLOSE_DIALOG = 20
 
+        const val DEFAULT_POWER_SAVING_MODE_BATTERY_THRESHOLD = 10
+        const val MIN_POWER_SAVING_MODE_BATTERY_THRESHOLD = 1
+        const val MAX_POWER_SAVING_MODE_BATTERY_THRESHOLD = 99
+
         const val THIRTY_SECONDS_MS = 30 * 1000L
         const val FOUR_HOURS_MS = 60 * 60 * 4 * 1000L
         const val ONE_MINUTE_MS = 60 * 1000L
@@ -3616,47 +3620,91 @@ class Settings(
         set(value) {
             powerSavingModeAllowedPreference = value
             if (!value) {
-                powerSavingModeAutoPreference = false
-                powerSavingModeManuallyPreference = false
+                powerSavingModeAutoEnabled = false
+                powerSavingModeManuallyEnabled = false
             }
         }
 
-    private var powerSavingModeAutoPreference by
+    /**
+     * Indicates if Power Saving Mode should turn on automatically whenever one of its enabled triggers is detected: see
+     * [powerSavingModeLowPowerTriggerEnabled] and [powerSavingModeBatteryTriggerEnabled].
+     */
+    var powerSavingModeAutoEnabled by
         booleanPreference(
             key = appContext.getPreferenceKey(R.string.pref_key_power_saving_mode_auto_enabled),
             default = false,
         )
 
-    private var powerSavingModeManuallyPreference by
+    /** Indicates if Power Saving Mode is enabled manually, regardless of any automatic trigger. */
+    var powerSavingModeManuallyEnabled by
         booleanPreference(
             key = appContext.getPreferenceKey(R.string.pref_key_power_saving_mode_manually_enabled),
             default = false,
         )
 
+    private var powerSavingModeLowPowerTriggerPreference by
+        booleanPreference(
+            key = appContext.getPreferenceKey(R.string.pref_key_power_saving_mode_low_power_trigger),
+            default = true,
+        )
+
+    private var powerSavingModeBatteryTriggerPreference by
+        booleanPreference(
+            key = appContext.getPreferenceKey(R.string.pref_key_power_saving_mode_battery_trigger),
+            default = false,
+        )
+
     /**
-     * Indicates if Power Saving Mode should turn on automatically whenever the OS reports that power save (battery
-     * saver) mode is active. Mutually exclusive with [powerSavingModeManuallyEnabled], which is turned off whenever
-     * this is turned on.
+     * Indicates if automatic Power Saving Mode should turn on while the OS power save (battery saver) mode is on. At
+     * least one trigger always stays enabled, so turning this off is ignored unless
+     * [canDisablePowerSavingModeLowPowerTrigger].
      */
-    var powerSavingModeAutoEnabled: Boolean
-        get() = powerSavingModeAutoPreference
+    var powerSavingModeLowPowerTriggerEnabled: Boolean
+        get() = powerSavingModeLowPowerTriggerPreference
         set(value) {
-            powerSavingModeAutoPreference = value
-            if (value) {
-                powerSavingModeManuallyPreference = false
+            if (value || canDisablePowerSavingModeLowPowerTrigger) {
+                powerSavingModeLowPowerTriggerPreference = value
             }
         }
 
     /**
-     * Indicates if Power Saving Mode is enabled manually, regardless of the OS power save (battery saver) mode.
-     * Mutually exclusive with [powerSavingModeAutoEnabled], which is turned off whenever this is turned on.
+     * Indicates if automatic Power Saving Mode should turn on while the device is not charging and its battery level is
+     * at or below [powerSavingModeBatteryThreshold]. At least one trigger always stays enabled, so turning this off is
+     * ignored unless [canDisablePowerSavingModeBatteryTrigger].
      */
-    var powerSavingModeManuallyEnabled: Boolean
-        get() = powerSavingModeManuallyPreference
+    var powerSavingModeBatteryTriggerEnabled: Boolean
+        get() = powerSavingModeBatteryTriggerPreference
         set(value) {
-            powerSavingModeManuallyPreference = value
-            if (value) {
-                powerSavingModeAutoPreference = false
+            if (value || canDisablePowerSavingModeBatteryTrigger) {
+                powerSavingModeBatteryTriggerPreference = value
             }
+        }
+
+    /** Indicates if [powerSavingModeLowPowerTriggerEnabled] can be turned off, i.e. another trigger is enabled. */
+    val canDisablePowerSavingModeLowPowerTrigger: Boolean
+        get() = powerSavingModeBatteryTriggerPreference
+
+    /** Indicates if [powerSavingModeBatteryTriggerEnabled] can be turned off, i.e. another trigger is enabled. */
+    val canDisablePowerSavingModeBatteryTrigger: Boolean
+        get() = powerSavingModeLowPowerTriggerPreference
+
+    private var powerSavingModeBatteryThresholdPreference by
+        intPreference(
+            key = appContext.getPreferenceKey(R.string.pref_key_power_saving_mode_battery_threshold),
+            default = DEFAULT_POWER_SAVING_MODE_BATTERY_THRESHOLD,
+        )
+
+    /**
+     * The battery level, in percent, at or below which [powerSavingModeBatteryTriggerEnabled] applies. Values are
+     * clamped to [MIN_POWER_SAVING_MODE_BATTERY_THRESHOLD]..[MAX_POWER_SAVING_MODE_BATTERY_THRESHOLD].
+     */
+    var powerSavingModeBatteryThreshold: Int
+        get() = powerSavingModeBatteryThresholdPreference
+        set(value) {
+            powerSavingModeBatteryThresholdPreference =
+                value.coerceIn(
+                    MIN_POWER_SAVING_MODE_BATTERY_THRESHOLD,
+                    MAX_POWER_SAVING_MODE_BATTERY_THRESHOLD,
+                )
         }
 }
