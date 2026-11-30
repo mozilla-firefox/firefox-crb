@@ -454,6 +454,7 @@ class Core(
                     permissionStorage.permissionsStorage,
                     IntentReceiverActivity::class.java,
                     notificationsDelegate = context.components.notificationsDelegate,
+                    launchIntentProvider = WebAppNotificationLaunchIntentProvider(webAppManifestStorage)::invoke,
                 )
 
                 MediaSessionFeature(context, MediaSessionService::class.java, this).start()
