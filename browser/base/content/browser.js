@@ -3152,35 +3152,6 @@ function updateToggleControlLabel(control) {
   control.setAttribute("label", control.getAttribute(`label-${prefix}checked`));
 }
 
-// Propagates Win10's tablet mode into the browser CSS. (Win11's tablet mode is
-// more like non-tablet mode and has no need for this.)
-var Win10TabletModeUpdater = {
-  init() {
-    if (AppConstants.platform == "win") {
-      this.update(WindowsUIUtils.inWin10TabletMode);
-      Services.obs.addObserver(this, "tablet-mode-change");
-    }
-  },
-
-  uninit() {
-    if (AppConstants.platform == "win") {
-      Services.obs.removeObserver(this, "tablet-mode-change");
-    }
-  },
-
-  observe(subject, topic, data) {
-    this.update(data == "win10-tablet-mode");
-  },
-
-  update(isInTabletMode) {
-    if (isInTabletMode) {
-      document.documentElement.setAttribute("win10-tablet-mode", "true");
-    } else {
-      document.documentElement.removeAttribute("win10-tablet-mode");
-    }
-  },
-};
-
 function displaySecurityInfo() {
   BrowserCommands.pageInfo(null, "securityTab");
 }
