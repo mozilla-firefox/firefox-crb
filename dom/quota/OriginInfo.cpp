@@ -27,7 +27,7 @@ namespace mozilla::dom::quota {
 // to it, and even besides that if the extension is currently disabled (and so
 // no WebExtensionPolicy instance would actually exist) its stored data
 // shouldn't be cleared until the extension is uninstalled and so here we
-// resort to check the origin scheme instead to initialize mIsExtension.
+// resort to check the origin scheme instead to initialize mIsNonEvictable.
 OriginInfo::OriginInfo(GroupInfo* aGroupInfo, const nsACString& aOrigin,
                        const nsACString& aStorageOrigin, bool aIsPrivate,
                        bool aIsEncrypted, const ClientUsageArray& aClientUsages,
@@ -43,7 +43,8 @@ OriginInfo::OriginInfo(GroupInfo* aGroupInfo, const nsACString& aOrigin,
       mIsEncrypted(aIsEncrypted),
       mAccessed(false),
       mPersisted(aPersisted),
-      mIsExtension(StringBeginsWith(aOrigin, "moz-extension://"_ns)),
+      mIsNonEvictable(StringBeginsWith(aOrigin, "moz-extension://"_ns) ||
+                      StringBeginsWith(aOrigin, "moz-ai://"_ns)),
       mDirectoryExists(aDirectoryExists),
       mClientUsages(aClientUsages),
       mUsage(aUsage) {
