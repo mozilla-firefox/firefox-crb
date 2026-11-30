@@ -44,16 +44,15 @@ bool JOG::HasCategory(const nsACString& aCategoryName) {
   return gCategories && gCategories->Contains(aCategoryName);
 }
 
-static Maybe<bool> sFoundAndLoadedJogfile;
+Atomic<bool> mFoundAndLoadedJogfile;
 
 // static
 bool JOG::EnsureRuntimeMetricsRegistered(bool aForce) {
-  MOZ_ASSERT(NS_IsMainThread());
-
-  if (sFoundAndLoadedJogfile) {
-    return sFoundAndLoadedJogfile.value();
+  if (mFoundAndLoadedJogfile) {
+    return mFoundAndLoadedJogfile;
   }
-  sFoundAndLoadedJogfile = Some(false);
+  MOZ_ASSERT(NS_IsMainThread());
+  mFoundAndLoadedJogfile = false;
 
   MOZ_LOG(sJOGLog, LogLevel::Debug,
           ("Determining whether there's JOG for you."));
@@ -103,7 +102,7 @@ bool JOG::EnsureRuntimeMetricsRegistered(bool aForce) {
     MOZ_LOG(sJOGLog, LogLevel::Debug, ("Unable to read jogfile to string."));
     return false;
   }
-  sFoundAndLoadedJogfile = Some(jog::jog_load_jogfile_str(&contents));
+  mFoundAndLoadedJogfile = jog::jog_load_jogfile_str(&contents);
 
 #else
   // The metrics we need to process were placed in GreD in jogfile.json
@@ -134,17 +133,14 @@ bool JOG::EnsureRuntimeMetricsRegistered(bool aForce) {
 #endif
 
   MOZ_LOG(sJOGLog, LogLevel::Debug,
-          ("%s", sFoundAndLoadedJogfile.value()
+          ("%s", mFoundAndLoadedJogfile
                      ? "Found and loaded jogfile. Yes! JOG for you!"
                      : "Couldn't find and load jogfile. No JOG for you."));
-  return sFoundAndLoadedJogfile.value();
+  return mFoundAndLoadedJogfile;
 }
 
 // static
-bool JOG::AreRuntimeMetricsComprehensive() {
-  MOZ_ASSERT(NS_IsMainThread());
-  return sFoundAndLoadedJogfile && sFoundAndLoadedJogfile.value();
-}
+bool JOG::AreRuntimeMetricsComprehensive() { return mFoundAndLoadedJogfile; }
 
 // static
 void JOG::GetCategoryNames(nsTArray<nsString>& aNames) {
@@ -313,7 +309,7 @@ extern "C" NS_EXPORT void JOG_MaybeReload() {
   // Don't clear JOG's registries if there's no jogfile.
   // There might be registered pings and metrics in here that won't know they
   // need to re-register.
-  if (!mozilla::glean::sFoundAndLoadedJogfile.valueOr(false)) {
+  if (!mozilla::glean::mFoundAndLoadedJogfile) {
     return;
   }
 
@@ -322,7 +318,7 @@ extern "C" NS_EXPORT void JOG_MaybeReload() {
   gMetrics = nullptr;
   gPings = nullptr;
   jog_test_clear_registered_metrics_and_pings();
-  mozilla::glean::sFoundAndLoadedJogfile = mozilla::Nothing();
+  mozilla::glean::mFoundAndLoadedJogfile = false;
   mozilla::glean::JOG::EnsureRuntimeMetricsRegistered();
 }
 
