@@ -22,16 +22,19 @@ async function getActionLogs(browser, reply) {
     await getAIChatBrowser(browser),
     [reply],
     async expectedReply => {
-      const chatContent = content.document.querySelector("ai-chat-content");
+      const shadowRoot = await ContentTaskUtils.waitForCondition(
+        () => content.document.querySelector("ai-chat-content")?.shadowRoot,
+        "The chat content is defined"
+      );
       await ContentTaskUtils.waitForCondition(
         () =>
-          Array.from(
-            chatContent.shadowRoot.querySelectorAll("ai-chat-message")
-          ).some(el => el.wrappedJSObject.message === expectedReply),
+          Array.from(shadowRoot.querySelectorAll("ai-chat-message")).some(
+            el => el.wrappedJSObject.message === expectedReply
+          ),
         "The reply is rendered"
       );
       const actionLogs = Array.from(
-        chatContent.shadowRoot.querySelectorAll("ai-action-result")
+        shadowRoot.querySelectorAll("ai-action-result")
       );
       await ContentTaskUtils.waitForCondition(
         () => actionLogs.every(log => !log.hasAttribute("shimmering")),
@@ -164,7 +167,10 @@ async function assertPendingIndicator(browser, isDecidingModel) {
     await getAIChatBrowser(browser),
     [isDecidingModel],
     async expectDeciding => {
-      const { shadowRoot } = content.document.querySelector("ai-chat-content");
+      const shadowRoot = await ContentTaskUtils.waitForCondition(
+        () => content.document.querySelector("ai-chat-content")?.shadowRoot,
+        "The chat content is defined"
+      );
       await ContentTaskUtils.waitForCondition(
         () =>
           !!shadowRoot.querySelector("chat-assistant-loader") !==
