@@ -176,6 +176,13 @@ TEST(TestMozURL, Origin)
   ASSERT_TRUE(out.EqualsLiteral(
       "moz-extension://53711a8f-65ed-e742-9671-1f02e267c0bc"));
 
+  RefPtr<MozURL> urlMozAI;
+  ASSERT_EQ(MozURL::Init(getter_AddRefs(urlMozAI),
+                         "moz-ai://cookie-recipes/index.gentab"_ns),
+            NS_OK);
+  urlMozAI->Origin(out);
+  ASSERT_TRUE(out.EqualsLiteral("moz-ai://cookie-recipes"));
+
   RefPtr<MozURL> url4;
   ASSERT_EQ(MozURL::Init(getter_AddRefs(url4), "resource://foo/bar.html"_ns),
             NS_OK);
