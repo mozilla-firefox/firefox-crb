@@ -5,6 +5,14 @@ permalink: /changelog/
 ---
 
 # 163.0 (In Development)
+* **browser-icons**
+  * ⚠️ **Breaking change**: Renamed `ICOIconDecoder` to `IcoIconDecoder`, following the Kotlin naming convention for acronyms. [Bug 2099034](https://bugzilla.mozilla.org/show_bug.cgi?id=2099034)
+* **feature-addons**
+  * ⚠️ **Breaking change**: Renamed `AMOAddonsProvider` to `AmoAddonsProvider`, following the Kotlin naming convention for acronyms. [Bug 2099034](https://bugzilla.mozilla.org/show_bug.cgi?id=2099034)
+* **lib-fetch-httpurlconnection**
+  * ⚠️ **Breaking change**: Renamed `HttpURLConnectionClient` to `HttpUrlConnectionClient`, following the Kotlin naming convention for acronyms. [Bug 2099034](https://bugzilla.mozilla.org/show_bug.cgi?id=2099034)
+* **support-utils**
+  * ⚠️ **Breaking change**: Renamed `URLStringUtils`, `WebURLFinder` and `CreditCardIIN` to `UrlStringUtils`, `WebUrlFinder` and `CreditCardIin`, following the Kotlin naming convention for acronyms. [Bug 2099034](https://bugzilla.mozilla.org/show_bug.cgi?id=2099034)
 * **compose-base**
   * 🆕 Added `CFRTooltip`, `CFR` and their supporting types in `mozilla.components.compose.base.cfr`. [Bug 2096210](https://bugzilla.mozilla.org/show_bug.cgi?id=2096210)
 * **compose-browser-toolbar**
