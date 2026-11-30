@@ -2092,6 +2092,7 @@ STATIC_ATOMS = [
     Atom("ftp", "ftp"),
     Atom("chrome", "chrome"),
     Atom("moz", "moz"),
+    Atom("moz_ai", "moz-ai"),
     Atom("moz_icon", "moz-icon"),
     Atom("proxy", "proxy"),
     Atom("fileSchemeAllowedPermission", "internal:fileSchemeAllowed"),
