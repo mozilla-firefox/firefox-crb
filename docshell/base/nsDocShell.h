@@ -372,7 +372,8 @@ class nsDocShell final : public nsDocLoader,
   StartNavigationForJavascriptURLResult(nsIChannel* aChannel);
 
   // Whether aRequest, still in flight, does not keep its document out of
-  // BFCache.
+  // BFCache: either it is deferred, or its consumer handles the transition
+  // itself.
   bool RequestAllowedInBFCache(nsIRequest* aRequest) const;
 
   // Tell the favicon service that aNewURI has the same favicon as aOldURI.

@@ -7057,6 +7057,15 @@ bool nsDocShell::BFCacheRequestDeferralEnabled() {
 // Like nsDocShell::RequestAllowedInBFCache, but ignoring whether deferral is
 // enabled.
 static bool RequestHandledInBFCache(nsIRequest* aRequest) {
+  // A BFCacheSelfManaged request doesn't defer, it has custom logic for
+  // freeze and thaw, e.g. EventSource.
+  if (nsCOMPtr<nsIChannel> channel = do_QueryInterface(aRequest)) {
+    nsCOMPtr<nsILoadInfo> loadInfo = channel->LoadInfo();
+    if (loadInfo->GetHandlingInBFCache() == nsILoadInfo::BFCacheSelfManaged) {
+      return true;
+    }
+  }
+
   // Note: requests that are not channels, e.g. WebSocketImpl puts itself in the
   // load group as a bare nsIRequest & isn't deferrable & block bfcache.
   nsCOMPtr<nsIDeferrableRequest> deferrable = do_QueryInterface(aRequest);
