@@ -41,3 +41,5 @@ support-files = [
 ["browser_aitab_telemetry.js"]
 
 ["browser_gentab_converter.js"]
+
+["browser_gentab_render.js"]

@@ -1,0 +1,26 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Entry point of the GenTab template engine. moz-ai: documents of type
+// application/vnd.mozilla.gentab+json are replaced by a shell that loads this
+// module (see GenTabConverter.sys.mjs), which sets up the document for
+// <aitab-page> to render the GenTab document.
+
+// eslint-disable-next-line import-x/no-unassigned-import
+import "chrome://browser/content/aiwindow/components/aitab-page.mjs";
+
+const STYLESHEETS = [
+  "chrome://global/skin/in-content/common.css",
+  "chrome://browser/content/aiwindow/ai-window-shared.css",
+  "chrome://browser/content/aiwindow/components/aitab-base.css",
+];
+
+for (const href of STYLESHEETS) {
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = href;
+  document.head.append(link);
+}
+
+document.body.append(document.createElement("aitab-page"));
