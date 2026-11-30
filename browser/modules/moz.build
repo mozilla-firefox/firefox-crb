@@ -159,6 +159,7 @@ MOZ_SRC_FILES += [
     "SerialDeviceSharingHelper.sys.mjs",
     "UIDensityTelemetry.sys.mjs",
     "Win10TabletModeUpdater.sys.mjs",
+    "Win7Features.sys.mjs",
     "WindowLock.sys.mjs",
 ]
 
