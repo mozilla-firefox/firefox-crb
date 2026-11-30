@@ -19,6 +19,12 @@ const EXTENSION_NAME = "set_tp";
 const CONTROLLED_L10N_ID =
   "extension-controlling-websites-content-blocking-all-trackers";
 
+function getMessageL10n(messageBar) {
+  return messageBar.ownerDocument.l10n.getAttributes(
+    messageBar.querySelector("[slot='message']")
+  );
+}
+
 function getMessageBar(control) {
   return control.querySelector(".extension-controlled-message-bar");
 }
@@ -36,12 +42,12 @@ function assertMessageBar(control) {
   let messageBar = getMessageBar(control);
   ok(messageBar, `${control.id} shows the extension controlled message bar`);
   is(
-    messageBar.messageL10nId,
+    getMessageL10n(messageBar).id,
     CONTROLLED_L10N_ID,
     "Message bar uses the tracking protection l10n id"
   );
   is(
-    messageBar.messageL10nArgs.name,
+    getMessageL10n(messageBar).args.name,
     EXTENSION_NAME,
     "Message bar names the controlling extension"
   );

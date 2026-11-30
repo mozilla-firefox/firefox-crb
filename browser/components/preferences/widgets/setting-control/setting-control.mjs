@@ -405,6 +405,13 @@ export class SettingControl extends SettingElement {
     return this.setting.controllingExtensionInfo.l10nId;
   }
 
+  get extensionIconURL() {
+    return (
+      this.setting.controllingExtensionInfo.iconURL ||
+      "chrome://mozapps/skin/extensions/extensionGeneric.svg"
+    );
+  }
+
   /**
    * Prepare nested item config and settings.
    *
@@ -498,9 +505,19 @@ export class SettingControl extends SettingElement {
       messageBar = html`<moz-message-bar
         class="extension-controlled-message-bar"
         ${ref(this.controlledMessageBarRef)}
-        .messageL10nId=${this.extensionMessageId}
-        .messageL10nArgs=${args}
       >
+        <span
+          slot="message"
+          data-l10n-id=${this.extensionMessageId}
+          data-l10n-args=${JSON.stringify(args)}
+        >
+          <img
+            data-l10n-name="icon"
+            class="extension-controlled-icon"
+            role="presentation"
+            src=${this.extensionIconURL}
+          />
+        </span>
         ${supportPage
           ? html`<a
               is="moz-support-link"

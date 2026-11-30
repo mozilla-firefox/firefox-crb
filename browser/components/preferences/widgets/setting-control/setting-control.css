@@ -7,6 +7,14 @@
   margin-block-end: var(--space-large);
 }
 
+.extension-controlled-message-bar > [slot="message"] > .extension-controlled-icon {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  margin-block: 0;
+  /* Center the icon on the cap height. */
+  vertical-align: calc((1cap - var(--icon-size)) / 2);
+}
+
 /* Re-show an otherwise-hidden control when it carries a message bar.
    `!important` to beat the global `[hidden] { display: none !important }` rule. */
 /* stylelint-disable-next-line stylelint-plugin-mozilla/no-has-selector */

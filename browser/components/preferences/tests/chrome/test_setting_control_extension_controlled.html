@@ -83,6 +83,14 @@
 
       const getExtensionControlledMessageBar = control =>
         control.querySelector(".extension-controlled-message-bar");
+      const getMessageL10n = messageBar =>
+        document.l10n.getAttributes(
+          messageBar.querySelector("[slot='message']")
+        );
+      const getExtensionControlledMessageL10n = control => {
+        let messageBar = getExtensionControlledMessageBar(control);
+        return messageBar && getMessageL10n(messageBar);
+      };
       const getReenableExtensionMessageBar = control =>
         control.querySelector(".reenable-extensions-message-bar");
 
@@ -201,12 +209,12 @@
         );
 
         is(
-          messageBar.messageL10nId,
+          getMessageL10n(messageBar).id,
           TEST_FLUENT_ID,
           "The l10nId should be the same as the one in the config"
         );
         is(
-          messageBar.messageL10nArgs.name,
+          getMessageL10n(messageBar).args.name,
           ADDON_NAME,
           "The name used within the message-bar should be the extension name"
         );
@@ -308,12 +316,12 @@
         );
 
         is(
-          extensionControlledMessageBar.messageL10nId,
+          getMessageL10n(extensionControlledMessageBar).id,
           TEST_FLUENT_ID,
           "The l10nId should be the same as the one in the config"
         );
         is(
-          extensionControlledMessageBar.messageL10nArgs.name,
+          getMessageL10n(extensionControlledMessageBar).args.name,
           ADDON_NAME,
           "The name used within the message-bar should be the extension name"
         );
@@ -526,12 +534,12 @@
           "There should be an extension controlled message bar element"
         );
         is(
-          extensionControlledMessageBar.messageL10nId,
+          getMessageL10n(extensionControlledMessageBar).id,
           TEST_FLUENT_ID,
           "The l10nId should be the same as the one in the config"
         );
         is(
-          extensionControlledMessageBar.messageL10nArgs.name,
+          getMessageL10n(extensionControlledMessageBar).args.name,
           ADDON_NAME_2,
           "The name used within the message-bar should be the most recently enabled extension name"
         );
@@ -556,7 +564,7 @@
         await TestUtils.waitForCondition(
           () =>
             !control.isDisablingExtension &&
-            getExtensionControlledMessageBar(control)?.messageL10nArgs.name ===
+            getExtensionControlledMessageL10n(control)?.args.name ===
               ADDON_NAME,
           "Wait for the message bar to be refreshed after disabling the controlling extension"
         );
@@ -572,7 +580,7 @@
         );
 
         is(
-          extensionControlledMessageBar.messageL10nArgs.name,
+          getMessageL10n(extensionControlledMessageBar).args.name,
           ADDON_NAME,
           "The name used within the message-bar should be the oldest enabled extension name"
         );

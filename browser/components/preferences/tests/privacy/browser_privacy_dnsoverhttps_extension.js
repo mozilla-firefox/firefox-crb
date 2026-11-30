@@ -42,6 +42,12 @@ function loadDoHExtension() {
   });
 }
 
+function getMessageL10n(messageBar) {
+  return messageBar.ownerDocument.l10n.getAttributes(
+    messageBar.querySelector("[slot='message']")
+  );
+}
+
 function getMessageBar(control) {
   return control.querySelector(".extension-controlled-message-bar");
 }
@@ -71,12 +77,12 @@ add_task(async function testExtensionControlledDoH() {
   );
   let messageBar = getMessageBar(radioControl);
   is(
-    messageBar.messageL10nId,
+    getMessageL10n(messageBar).id,
     "extension-controlling-doh",
     "The message bar uses the DoH string"
   );
   Assert.deepEqual(
-    messageBar.messageL10nArgs,
+    getMessageL10n(messageBar).args,
     { name: EXTENSION_NAME },
     "The message bar names the extension"
   );
