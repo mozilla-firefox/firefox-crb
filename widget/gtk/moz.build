@@ -74,6 +74,7 @@ UNIFIED_SOURCES += [
     "GfxInfo.cpp",
     "GSettings.cpp",
     "GtkCompositorWidget.cpp",
+    "GtkIMContextProxy.cpp",
     "GtkWidgets.cpp",
     "IMContextWrapper.cpp",
     "InProcessGtkCompositorWidget.cpp",
@@ -246,6 +247,7 @@ COMPILE_FLAGS["WARNINGS_CXXFLAGS"] += ["-Werror=switch"]
 
 SOURCE_HEADERS += [
     "AsyncClipboardRequest.h",
+    "GtkIMContextProxy.h",
     "GtkWidgets.h",
     "IMContextWrapper.h",
     "MPRISInterfaceDescription.h",
