@@ -5,6 +5,7 @@
 package org.mozilla.fenix.lifecycle
 
 import android.content.Intent
+import android.os.BatteryManager
 import android.os.Looper.getMainLooper
 import android.os.PowerManager
 import androidx.test.core.app.ApplicationProvider
@@ -51,6 +52,23 @@ class PowerSaveModeFeatureTest {
     private fun sendPowerSaveModeChanged() {
         testContext.sendBroadcast(Intent(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
         shadowOf(getMainLooper()).idle()
+    }
+
+    private fun setBattery(level: Int?, pluggedIn: Boolean = false) {
+        val intent = Intent(Intent.ACTION_BATTERY_CHANGED)
+        if (level != null) {
+            intent.putExtra(BatteryManager.EXTRA_LEVEL, level).putExtra(BatteryManager.EXTRA_SCALE, 100)
+        }
+        intent.putExtra(BatteryManager.EXTRA_PLUGGED, if (pluggedIn) BatteryManager.BATTERY_PLUGGED_AC else 0)
+        @Suppress("DEPRECATION") testContext.sendStickyBroadcast(intent)
+        shadowOf(getMainLooper()).idle()
+    }
+
+    private fun enableBatteryTrigger(threshold: Int) {
+        settings.powerSavingModeAllowed = true
+        settings.powerSavingModeAutoEnabled = true
+        settings.powerSavingModeBatteryTriggerEnabled = true
+        settings.powerSavingModeBatteryThreshold = threshold
     }
 
     @Test
@@ -232,5 +250,175 @@ class PowerSaveModeFeatureTest {
         settings.powerSavingModeAllowed = true
 
         assertTrue(appStore.state.isPowerSavingModeActive)
+    }
+
+    @Test
+    fun `GIVEN the low-power trigger is off WHEN power save mode is on THEN Power Saving Mode is not active`() {
+        settings.powerSavingModeAllowed = true
+        settings.powerSavingModeAutoEnabled = true
+        settings.powerSavingModeBatteryTriggerEnabled = true
+        settings.powerSavingModeLowPowerTriggerEnabled = false
+        setBattery(level = 80)
+
+        feature(FakePowerManagerInfoProvider(powerSaveMode = true)).start()
+
+        assertFalse(appStore.state.isPowerSavingModeActive)
+    }
+
+    @Test
+    fun `GIVEN both triggers are on WHEN only the low-power trigger is detected THEN it is active`() {
+        enableBatteryTrigger(threshold = 30)
+        setBattery(level = 80)
+
+        feature(FakePowerManagerInfoProvider(powerSaveMode = true)).start()
+
+        assertTrue(appStore.state.isPowerSavingModeActive)
+    }
+
+    @Test
+    fun `GIVEN the battery trigger is on WHEN the battery is at the threshold and unplugged THEN it is active`() {
+        enableBatteryTrigger(threshold = 30)
+        setBattery(level = 30)
+
+        feature(FakePowerManagerInfoProvider()).start()
+
+        assertTrue(appStore.state.isPowerSavingModeActive)
+    }
+
+    @Test
+    fun `GIVEN the battery trigger is on WHEN the battery is above the threshold THEN it is not active`() {
+        enableBatteryTrigger(threshold = 30)
+        setBattery(level = 31)
+
+        feature(FakePowerManagerInfoProvider()).start()
+
+        assertFalse(appStore.state.isPowerSavingModeActive)
+    }
+
+    @Test
+    fun `GIVEN the battery trigger is on WHEN the battery is below the threshold but plugged in THEN it is not active`() {
+        enableBatteryTrigger(threshold = 30)
+        setBattery(level = 10, pluggedIn = true)
+
+        feature(FakePowerManagerInfoProvider()).start()
+
+        assertFalse(appStore.state.isPowerSavingModeActive)
+    }
+
+    @Test
+    fun `GIVEN the battery trigger is on WHEN the battery level is unknown THEN it is not active`() {
+        enableBatteryTrigger(threshold = 30)
+        setBattery(level = null)
+
+        feature(FakePowerManagerInfoProvider()).start()
+
+        assertFalse(appStore.state.isPowerSavingModeActive)
+    }
+
+    @Test
+    fun `GIVEN the battery trigger is off WHEN the battery is below the threshold THEN it is not monitored or active`() {
+        enableBatteryTrigger(threshold = 30)
+        settings.powerSavingModeBatteryTriggerEnabled = false
+        setBattery(level = 10)
+
+        val feature = feature(FakePowerManagerInfoProvider())
+        feature.start()
+
+        assertFalse(feature.isBatteryReceiverRegistered)
+        assertFalse(appStore.state.isPowerSavingModeActive)
+    }
+
+    @Test
+    fun `GIVEN it is not automatic WHEN the battery is below the threshold THEN it is not monitored or active`() {
+        enableBatteryTrigger(threshold = 30)
+        settings.powerSavingModeAutoEnabled = false
+        setBattery(level = 10)
+
+        val feature = feature(FakePowerManagerInfoProvider())
+        feature.start()
+
+        assertFalse(feature.isBatteryReceiverRegistered)
+        assertFalse(appStore.state.isPowerSavingModeActive)
+    }
+
+    @Test
+    fun `GIVEN the battery trigger is on WHEN the battery drops to the threshold THEN it becomes active`() {
+        enableBatteryTrigger(threshold = 30)
+        setBattery(level = 50)
+        feature(FakePowerManagerInfoProvider()).start()
+        assertFalse(appStore.state.isPowerSavingModeActive)
+
+        setBattery(level = 30)
+
+        assertTrue(appStore.state.isPowerSavingModeActive)
+    }
+
+    @Test
+    fun `GIVEN it is active from the battery trigger WHEN the device is plugged in THEN it becomes inactive`() {
+        enableBatteryTrigger(threshold = 30)
+        setBattery(level = 10)
+        feature(FakePowerManagerInfoProvider()).start()
+        assertTrue(appStore.state.isPowerSavingModeActive)
+
+        setBattery(level = 10, pluggedIn = true)
+
+        assertFalse(appStore.state.isPowerSavingModeActive)
+    }
+
+    @Test
+    fun `GIVEN the battery trigger is on WHEN the threshold is raised above the battery level THEN it becomes active`() {
+        enableBatteryTrigger(threshold = 10)
+        setBattery(level = 25)
+        feature(FakePowerManagerInfoProvider()).start()
+        assertFalse(appStore.state.isPowerSavingModeActive)
+
+        settings.powerSavingModeBatteryThreshold = 30
+
+        assertTrue(appStore.state.isPowerSavingModeActive)
+    }
+
+    @Test
+    fun `GIVEN the battery is below the threshold WHEN the battery trigger is turned on THEN it is monitored and active`() {
+        enableBatteryTrigger(threshold = 30)
+        settings.powerSavingModeBatteryTriggerEnabled = false
+        setBattery(level = 10)
+        val feature = feature(FakePowerManagerInfoProvider())
+        feature.start()
+        assertFalse(appStore.state.isPowerSavingModeActive)
+
+        settings.powerSavingModeBatteryTriggerEnabled = true
+
+        assertTrue(feature.isBatteryReceiverRegistered)
+        assertTrue(appStore.state.isPowerSavingModeActive)
+    }
+
+    @Test
+    fun `GIVEN it is active from the battery trigger WHEN the trigger is turned off THEN it is no longer monitored or active`() {
+        enableBatteryTrigger(threshold = 30)
+        setBattery(level = 10)
+        val feature = feature(FakePowerManagerInfoProvider())
+        feature.start()
+        assertTrue(feature.isBatteryReceiverRegistered)
+        assertTrue(appStore.state.isPowerSavingModeActive)
+
+        settings.powerSavingModeBatteryTriggerEnabled = false
+
+        assertFalse(feature.isBatteryReceiverRegistered)
+        assertFalse(appStore.state.isPowerSavingModeActive)
+    }
+
+    @Test
+    fun `GIVEN the battery is monitored WHEN the app stops THEN battery changes are no longer observed`() {
+        enableBatteryTrigger(threshold = 30)
+        setBattery(level = 50)
+        val feature = feature(FakePowerManagerInfoProvider())
+        feature.start()
+        assertTrue(feature.isBatteryReceiverRegistered)
+
+        feature.stop()
+        setBattery(level = 10)
+
+        assertFalse(feature.isBatteryReceiverRegistered)
+        assertFalse(appStore.state.isPowerSavingModeActive)
     }
 }
