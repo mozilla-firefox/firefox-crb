@@ -540,6 +540,27 @@ class SettingsFragmentTest {
         assertFalse(preference.isVisible)
     }
 
+    @Test
+    fun `GIVEN Power Saving Mode is allowed WHEN the preferences are set up THEN the Performance preference is visible`() {
+        val preference = settingsFragment.requirePreference<Preference>(R.string.pref_key_performance)
+        every { testContext.components.settings.powerSavingModeAllowed } returns true
+
+        settingsFragment.setupPerformancePreference(testContext.components.settings)
+
+        assertTrue(preference.isVisible)
+    }
+
+    @Test
+    fun `GIVEN Power Saving Mode is not allowed WHEN the preferences are set up THEN the Performance preference is hidden`() {
+        val preference = settingsFragment.requirePreference<Preference>(R.string.pref_key_performance)
+        preference.isVisible = true
+        every { testContext.components.settings.powerSavingModeAllowed } returns false
+
+        settingsFragment.setupPerformancePreference(testContext.components.settings)
+
+        assertFalse(preference.isVisible)
+    }
+
     @OptIn(ExperimentalAndroidComponentsApi::class)
     @Test
     fun `WHEN ip protection feature is available for the user THEN preference is visible`() {
