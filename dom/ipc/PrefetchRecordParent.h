@@ -10,6 +10,7 @@
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/TimeStamp.h"
 #include "mozilla/dom/PPrefetchRecordParent.h"
+#include "mozilla/dom/PrefetchFetchClaim.h"
 #include "mozilla/dom/PrefetchTypes.h"
 #include "mozilla/dom/ReferrerPolicyBinding.h"
 #include "nsCOMPtr.h"
@@ -99,6 +100,9 @@ class PrefetchRecordParent final : public PPrefetchRecordParent,
   // Called when a navigation activates this record.
   void MarkActivated() { mOutcome = Outcome::Used; }
 
+  // Returns a claim on the fetch if it is still running, null otherwise.
+  already_AddRefed<PrefetchFetchClaim> ClaimFetch();
+
   // Implements "prefetch record matches a URL" using the completed response's
   // No-Vary-Search header.
   // Spec:
@@ -120,6 +124,8 @@ class PrefetchRecordParent final : public PPrefetchRecordParent,
   void ActorDestroy(ActorDestroyReason aReason) override;
 
  private:
+  friend class PrefetchFetchClaim;
+
   bool IsCrossOriginToDocument(nsIURI* aURI) const;
   void PopulateIsolatedPartitionKey(mozilla::OriginAttributes& aAttrs);
   void ConfigureSecPurpose(nsIChannel* aChannel);
@@ -129,6 +135,9 @@ class PrefetchRecordParent final : public PPrefetchRecordParent,
   bool PrefetchIPAnonymizationPolicyRequiresAnonymity(nsIURI* aURI) const;
   void AppendRedirectChainEntry(nsIURI* aURI);
   void FillResponseOnLastEntry(nsIChannel* aChannel);
+  bool FinalResponseSupportsPrefetch() const;
+  bool IsFeedingNavigation() const { return mClaims > 0; }
+  void ReleaseClaim();
   nsString ComputePartitionKeyForChannel(nsIChannel* aChannel) const;
   bool IsReferrerPolicySufficientlyStrict() const;
   void ReleaseCacheToken();
@@ -145,7 +154,12 @@ class PrefetchRecordParent final : public PPrefetchRecordParent,
   nsString mNoVarySearchHint;
   PrefetchSource mSource = PrefetchSource::SpeculationRules;
   PrefetchState mState = PrefetchState::Ongoing;
+  // The fetch's current channel; null once it has stopped.
   nsCOMPtr<nsIChannel> mChannel;
+  // Number of live PrefetchFetchClaims.
+  uint32_t mClaims = 0;
+  // Whether the fetch ended with an error.
+  bool mFetchFailed = false;
   // Keeps the response's HTTP cache entry alive so activation can be served
   // from it; no-store responses would otherwise be purged as expired.
   nsCOMPtr<nsISupports> mCacheToken;
@@ -163,12 +177,16 @@ class PrefetchRecordParent final : public PPrefetchRecordParent,
   enum class Outcome : uint8_t { NotStarted, Incomplete, Unused, Used };
   Outcome mOutcome = Outcome::NotStarted;
 
-  // Tracks incoming body bytes for the body cap.
+  // Body bytes received from the network, before any decoding. Used for the
+  // body cap and by PrefetchFetchClaim::ReadWholeResponse.
   uint64_t mBytesReceived = 0;
 
   // On-the-wire bytes, summed over the redirect chain.
   uint64_t mTransferSize = 0;
   bool mFinalResponseHadNetworkTransfer = false;
+  // Set when the actor is destroyed while a navigation still holds a claim;
+  // OnStopRequest then calls RecordDataUsage.
+  bool mDataUsagePending = false;
 
  protected:
   ~PrefetchRecordParent() = default;

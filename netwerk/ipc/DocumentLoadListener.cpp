@@ -663,10 +663,11 @@ void DocumentLoadListener::ActivateFromPrefetch(
 
   // Serve the record's own response rather than whatever entry a cache lookup
   // of the navigation URL would find.
-  if (nsCOMPtr<nsIURI> cacheURI = aRec->CacheEntryURI()) {
-    if (RefPtr<net::nsHttpChannel> httpChannel = do_QueryObject(mChannel)) {
+  if (RefPtr<net::nsHttpChannel> httpChannel = do_QueryObject(mChannel)) {
+    if (nsCOMPtr<nsIURI> cacheURI = aRec->CacheEntryURI()) {
       (void)httpChannel->SetNavigationalPrefetchCacheURI(cacheURI);
     }
+    httpChannel->SetNavigationalPrefetchClaim(aRec->ClaimFetch());
   }
 
   LOG_SPECRULES(
