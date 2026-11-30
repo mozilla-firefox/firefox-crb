@@ -8,11 +8,15 @@ import android.content.Intent
 import android.os.Parcelable
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import mozilla.components.concept.engine.Engine
+import mozilla.components.feature.intent.processing.IntentProcessor
+import mozilla.components.support.test.any
 import mozilla.components.support.test.mock
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.doReturn
+import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 
 @RunWith(AndroidJUnit4::class)
@@ -89,5 +93,31 @@ class WebNotificationIntentProcessorTest {
         processor.process(intent)
 
         verify(engine).handleWebNotificationClick(notification, action = null)
+    }
+
+    @Test
+    fun `GIVEN a launch processor WHEN it processes the intent THEN delegate the click to the engine`() {
+        val launchProcessor: IntentProcessor = mock()
+        val notification = mock<Parcelable>()
+        val intent = Intent().putExtra(NativeNotificationBridge.EXTRA_ON_CLICK, notification)
+        doReturn(true).`when`(launchProcessor).process(intent)
+
+        val result = WebNotificationIntentProcessor(engine, launchProcessor).process(intent)
+
+        assertTrue(result)
+        verify(engine).handleWebNotificationClick(notification, action = null)
+    }
+
+    @Test
+    fun `GIVEN a launch processor WHEN it does not process the intent THEN do not handle the click`() {
+        val launchProcessor: IntentProcessor = mock()
+        val notification = mock<Parcelable>()
+        val intent = Intent().putExtra(NativeNotificationBridge.EXTRA_ON_CLICK, notification)
+        doReturn(false).`when`(launchProcessor).process(intent)
+
+        val result = WebNotificationIntentProcessor(engine, launchProcessor).process(intent)
+
+        assertFalse(result)
+        verify(engine, never()).handleWebNotificationClick(any(), any())
     }
 }
