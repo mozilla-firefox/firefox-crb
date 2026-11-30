@@ -4,9 +4,13 @@
 
 package mozilla.components.feature.webnotifications
 
+import android.app.Activity
+import android.app.Notification
+import android.content.Intent
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import mozilla.components.browser.icons.BrowserIcons
@@ -23,17 +27,21 @@ import mozilla.components.support.test.argumentCaptor
 import mozilla.components.support.test.eq
 import mozilla.components.support.test.mock
 import mozilla.components.support.test.robolectric.testContext
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.anyBoolean
 import org.mockito.Mockito.doNothing
+import org.mockito.Mockito.mockingDetails
 import org.mockito.Mockito.never
 import org.mockito.Mockito.spy
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
+import org.robolectric.Shadows.shadowOf
 
 @RunWith(AndroidJUnit4::class)
 class WebNotificationFeatureTest {
@@ -286,5 +294,74 @@ class WebNotificationFeatureTest {
                 any(),
                 eq(false),
             )
+    }
+
+    private fun createFeatureWithLaunchIntent(
+        coroutineContext: CoroutineContext,
+        launchIntentProvider: suspend (WebNotification) -> Intent?,
+    ) =
+        WebNotificationFeature(
+            context,
+            engine,
+            browserIcons,
+            android.R.drawable.ic_dialog_alert,
+            permissionsStorage,
+            Activity::class.java,
+            coroutineContext,
+            notificationsDelegate = notificationsDelegate,
+            launchIntentProvider = launchIntentProvider,
+        )
+
+    private suspend fun allowNotifications() {
+        val permission = SitePermissions(origin = "https://mozilla.org:443", notification = Status.ALLOWED, savedAt = 0)
+        `when`(permissionsStorage.findSitePermissionsBy(any(), anyBoolean(), anyBoolean())).thenReturn(permission)
+    }
+
+    private fun capturePostedNotification(): Notification {
+        val captor = argumentCaptor<Notification>()
+        verify(notificationsDelegate)
+            .notify(eq(testNotification.tag), eq(NOTIFICATION_ID), captor.capture(), any(), any(), eq(false))
+        return captor.value
+    }
+
+    @Test
+    fun `launch intent is used for the content intent of the notification`() = runTest {
+        allowNotifications()
+        val feature = createFeatureWithLaunchIntent(coroutineContext) { Intent("test.VIEW") }
+
+        feature.onShowNotification(testNotification.copy(sourceUrl = "https://mozilla.org:443"))
+        testScheduler.advanceUntilIdle()
+
+        assertEquals("test.VIEW", shadowOf(capturePostedNotification().contentIntent).savedIntent.action)
+    }
+
+    @Test
+    fun `notification is still shown if the launch intent provider fails`() = runTest {
+        allowNotifications()
+        val feature = createFeatureWithLaunchIntent(coroutineContext) { throw IllegalStateException("failed") }
+
+        feature.onShowNotification(testNotification.copy(sourceUrl = "https://mozilla.org:443"))
+        testScheduler.advanceUntilIdle()
+
+        assertNull(shadowOf(capturePostedNotification().contentIntent).savedIntent.action)
+    }
+
+    @Test
+    fun `launch intent is computed before the previous notification is cancelled`() = runTest {
+        allowNotifications()
+        var cancelledBeforeProvider: Boolean? = null
+        val feature =
+            createFeatureWithLaunchIntent(coroutineContext) {
+                cancelledBeforeProvider =
+                    mockingDetails(notificationManager).invocations.any { it.method.name == "cancel" }
+                null
+            }
+        val notification = testNotification.copy(sourceUrl = "https://mozilla.org:443")
+
+        feature.onShowNotification(notification)
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(false, cancelledBeforeProvider)
+        verify(notificationManager).cancel(notification.tag, NOTIFICATION_ID)
     }
 }
