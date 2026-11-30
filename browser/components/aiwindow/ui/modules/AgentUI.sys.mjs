@@ -88,7 +88,6 @@ export const AGENT_UPDATE_TYPES = Object.freeze({
 
 // Default cadence for a newly created monitor
 const DEFAULT_MONITOR_CHECK_MINUTES = 60;
-const PREF_AGENT_ENABLED = "browser.smartwindow.agent.enabled";
 // Address of the tasks page, passed to chat messages as the $url variable.
 const TASKS_PAGE_URL = "about:smartwindowtasks";
 
@@ -1035,6 +1034,7 @@ export class AgentUI {
 
    * @param {object} context
    * @param {string} [context.command] - Explicit command id from the palette
+   * @param {string} [context.prompt] - The command's argument
    * @param {string} context.value - Raw smartbar input
    * @param {string} [context.contextPageUrl] - Current page URL to seed the agent
    * @param {object} context.conversation - The active ChatConversation
@@ -1044,16 +1044,14 @@ export class AgentUI {
    */
   static tryHandleCommand({
     command,
+    prompt,
     value,
     contextPageUrl,
     conversation,
     window,
     isFullPage = false,
   }) {
-    if (
-      !lazy.MonitorUIUtils.isMonitorRegionSupported() ||
-      !Services.prefs.getBoolPref(PREF_AGENT_ENABLED, false)
-    ) {
+    if (!lazy.MonitorUIUtils.isAgentCommandAvailable()) {
       return false;
     }
 
@@ -1062,7 +1060,7 @@ export class AgentUI {
     const parsedCommand = command
       ? {
           command,
-          prompt: parsed?.prompt ?? "",
+          prompt: prompt ?? parsed?.prompt ?? "",
           raw: value.trim(),
         }
       : parsed;

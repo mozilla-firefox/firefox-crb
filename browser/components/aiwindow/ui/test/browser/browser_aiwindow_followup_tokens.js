@@ -183,6 +183,69 @@ add_task(async function test_addTokens_normalizes_followup_values() {
   await SpecialPowers.popPrefEnv();
 });
 
+add_task(async function test_addTokens_parses_watch_followups() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.aiwindow.enabled", true]],
+  });
+
+  const newAIWindow = await BrowserTestUtils.openNewBrowserWindow({
+    openerWindow: null,
+    aiWindow: true,
+  });
+  const browser = newAIWindow.gBrowser.selectedBrowser;
+
+  await SpecialPowers.spawn(browser, [], async () => {
+    const { ChatMessage } = ChromeUtils.importESModule(
+      "moz-src:///browser/components/aiwindow/ui/modules/ChatMessage.sys.mjs"
+    );
+
+    const mockMessage = new ChatMessage({
+      ordinal: 0,
+      role: 1, // ASSISTANT
+      content: { body: "Test message" },
+      memoriesApplied: [],
+      webSearchQueries: [],
+      followUpSuggestions: [],
+    });
+
+    mockMessage.addTokens([
+      { key: "followup", value: "Is there a cheaper model?" },
+      { key: "followup", value: "/watch the price drops below $40" },
+      { key: "followup", value: "/watch" },
+      // Only watch is offered as a followup; any other command stays text
+      { key: "followup", value: "/research cheaper models" },
+    ]);
+
+    Assert.deepEqual(
+      mockMessage.followUpSuggestions,
+      [
+        "Is there a cheaper model",
+        {
+          text: "Watch this page",
+          type: "watch",
+          condition: "the price drops below $40",
+        },
+        { text: "Watch this page", type: "watch", condition: "" },
+        "/research cheaper models",
+      ],
+      "A /watch followup becomes a watch suggestion labelled for the chip, carrying its condition"
+    );
+    Assert.deepEqual(
+      mockMessage.tokens.followup,
+      [
+        "Is there a cheaper model",
+        "/watch the price drops below $40",
+        "/watch",
+        "/research cheaper models",
+      ],
+      "tokens.followup keeps the followups as the model wrote them"
+    );
+  });
+
+  await BrowserTestUtils.closeWindow(newAIWindow);
+  await SpecialPowers.popPrefEnv();
+});
+
 add_task(async function test_chatMessage_with_null_followUpSuggestions() {
   await SpecialPowers.pushPrefEnv({
     set: [["browser.aiwindow.enabled", true]],

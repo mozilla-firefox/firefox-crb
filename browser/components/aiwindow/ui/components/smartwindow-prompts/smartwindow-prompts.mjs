@@ -135,18 +135,13 @@ export class SmartWindowPrompts extends MozLitElement {
 
   #promptSelected(swPrompt) {
     const { text, type } = swPrompt;
-    const detail =
-      type === "resume"
-        ? {
-            text,
-            type,
-            memory: swPrompt.memory,
-            content: swPrompt.content,
-          }
-        : { text, type };
+    const extras = {
+      resume: () => ({ memory: swPrompt.memory, content: swPrompt.content }),
+      watch: () => ({ condition: swPrompt.condition ?? text }),
+    };
 
     const event = new CustomEvent("SmartWindowPrompt:prompt-selected", {
-      detail,
+      detail: { text, type, ...extras[type]?.() },
       bubbles: true,
       composed: true,
     });
