@@ -203,6 +203,7 @@ import org.mozilla.fenix.splashscreen.FetchExperimentsOperation
 import org.mozilla.fenix.splashscreen.SplashScreenManager
 import org.mozilla.fenix.splashscreen.SplashScreenOperation
 import org.mozilla.fenix.tabhistory.TabHistoryDialogFragment
+import org.mozilla.fenix.theme.AppThemeResolver
 import org.mozilla.fenix.theme.DefaultThemeManager
 import org.mozilla.fenix.theme.StatusBarColorManager
 import org.mozilla.fenix.theme.ThemeManager
@@ -1695,8 +1696,7 @@ open class HomeActivity : LocaleAwareAppCompatActivity(), NavHostActivity, Crash
                 // Browsing mode only determines whether the theme should be private so only update the theme when
                 // private browsing changes.
                 if (::themeManager.isInitialized && newMode.isPrivate != themeManager.isPrivate) {
-                    themeManager.currentTheme =
-                        getTheme(newMode, isSystemInDarkTheme(), components.settings.shouldUseOledTheme)
+                    themeManager.currentTheme = getTheme(newMode, isSystemInDarkTheme(), isOledThemeActive())
                 }
 
                 components.appStore.dispatch(AppAction.BrowsingModeManagerModeChanged(mode = newMode))
@@ -1712,9 +1712,15 @@ open class HomeActivity : LocaleAwareAppCompatActivity(), NavHostActivity, Crash
         }
     }
 
+    private fun isOledThemeActive() =
+        AppThemeResolver.isOledThemeActive(
+            settings = components.settings,
+            isPowerSavingModeActive = components.appStore.state.isPowerSavingModeActive,
+        )
+
     private fun createThemeManager(): ThemeManager {
         return DefaultThemeManager(
-            getTheme(browsingModeManager.mode, isSystemInDarkTheme(), components.settings.shouldUseOledTheme),
+            getTheme(browsingModeManager.mode, isSystemInDarkTheme(), isOledThemeActive()),
             this,
         )
     }

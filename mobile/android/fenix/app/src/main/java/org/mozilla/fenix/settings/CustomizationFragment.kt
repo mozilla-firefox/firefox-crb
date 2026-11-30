@@ -41,6 +41,7 @@ import org.mozilla.fenix.ext.showToolbar
 import org.mozilla.fenix.settings.settingssearch.PreferenceFileInformation.CustomizationPreferences
 import org.mozilla.fenix.settings.settingssearch.SettingsSearchItem
 import org.mozilla.fenix.settings.settingssearch.SettingsSearchProvider
+import org.mozilla.fenix.theme.AppThemeResolver
 import org.mozilla.fenix.translations.TranslationsEnabledSettings
 import org.mozilla.fenix.utils.Settings
 import org.mozilla.fenix.utils.view.addToRadioGroup
@@ -72,7 +73,11 @@ class CustomizationFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFrag
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(R.xml.customization_preferences, rootKey)
 
-        isOledThemeApplied = requireComponents.settings.shouldUseOledTheme
+        isOledThemeApplied =
+            AppThemeResolver.isOledThemeActive(
+                settings = requireComponents.settings,
+                isPowerSavingModeActive = requireComponents.appStore.state.isPowerSavingModeActive,
+            )
 
         setupPreferences(dynamicFeaturesStatus)
     }
@@ -241,14 +246,14 @@ class CustomizationFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFrag
     private fun bindLightTheme() {
         radioLightTheme = requirePreference(R.string.pref_key_light_theme)
         radioLightTheme.onClickListener {
-            setNewTheme(AppCompatDelegate.MODE_NIGHT_NO)
+            setNewTheme()
         }
     }
 
     private fun bindAutoBatteryTheme() {
         radioAutoBatteryTheme = requirePreference(R.string.pref_key_auto_battery_theme)
         radioAutoBatteryTheme.onClickListener {
-            setNewTheme(AppCompatDelegate.MODE_NIGHT_AUTO_BATTERY)
+            setNewTheme()
         }
     }
 
@@ -256,7 +261,7 @@ class CustomizationFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFrag
         radioDarkTheme = requirePreference(R.string.pref_key_dark_theme)
         radioDarkTheme.onClickListener {
             AppTheme.darkThemeSelected.record(AppTheme.DarkThemeSelectedExtra("SETTINGS"))
-            setNewTheme(AppCompatDelegate.MODE_NIGHT_YES)
+            setNewTheme()
         }
     }
 
@@ -264,7 +269,7 @@ class CustomizationFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFrag
         radioDarkestTheme = requirePreference(R.string.pref_key_oled_theme)
         radioDarkestTheme.onClickListener {
             AppTheme.oledThemeSelected.record(AppTheme.OledThemeSelectedExtra("SETTINGS"))
-            setNewTheme(AppCompatDelegate.MODE_NIGHT_YES, useOledTheme = true)
+            setNewTheme()
         }
     }
 
@@ -272,12 +277,20 @@ class CustomizationFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFrag
         radioFollowDeviceTheme = requirePreference(R.string.pref_key_follow_device_theme)
         if (SDK_INT >= Build.VERSION_CODES.P) {
             radioFollowDeviceTheme.onClickListener {
-                setNewTheme(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
+                setNewTheme()
             }
         }
     }
 
-    private fun setNewTheme(mode: Int, useOledTheme: Boolean = false) {
+    /**
+     * Applies the theme that was just selected, unless Power Saving Mode is active and keeps forcing a dark theme until
+     * it ends.
+     */
+    private fun setNewTheme() {
+        val settings = requireComponents.settings
+        val isPowerSavingModeActive = requireComponents.appStore.state.isPowerSavingModeActive
+        val mode = AppThemeResolver.nightMode(settings, isPowerSavingModeActive)
+        val useOledTheme = AppThemeResolver.isOledThemeActive(settings, isPowerSavingModeActive)
         // Avoid recreating the activity if the selected theme is already applied. Dark and Darkest both use
         // MODE_NIGHT_YES, so switching between them leaves the night mode unchanged.
         if (AppCompatDelegate.getDefaultNightMode() == mode && isOledThemeApplied == useOledTheme) return

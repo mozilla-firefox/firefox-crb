@@ -97,6 +97,7 @@ import org.mozilla.fenix.home.setup.store.SetupChecklistPreferencesMiddleware
 import org.mozilla.fenix.home.setup.store.SetupChecklistTelemetryMiddleware
 import org.mozilla.fenix.home.sports.SportsWidgetRefreshMiddleware
 import org.mozilla.fenix.ipprotection.store.DefaultIPProtectionPromptRepository
+import org.mozilla.fenix.lifecycle.PowerSavingModeStatus
 import org.mozilla.fenix.listentopage.ListenToPageAIControlFeature
 import org.mozilla.fenix.messaging.state.MessagingMiddleware
 import org.mozilla.fenix.nimbus.FxNimbus
@@ -312,6 +313,8 @@ class Components(
 
     val blocklistHandler by lazy { BlocklistHandler(settings) }
 
+    val powerSavingModeStatus by lazy { PowerSavingModeStatus(context, settings) }
+
     val appStore by lazy {
         AppStore(
                 initialState =
@@ -332,6 +335,7 @@ class Components(
                             recentHistory = emptyList(),
                             setupChecklistState = setupChecklistState(),
                             sportsWidgetState = setupSportsWidgetState(),
+                            isPowerSavingModeActive = powerSavingModeStatus.isActiveAtStartup,
                         )
                         .run { filterState(blocklistHandler) },
                 middlewares =
