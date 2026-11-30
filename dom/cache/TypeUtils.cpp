@@ -394,7 +394,7 @@ already_AddRefed<InternalHeaders> TypeUtils::ToInternalHeaders(
 }
 
 bool TypeUtils::URLHasValidScheme(nsIURI* aUrl) {
-  return net::SchemeIsHttpOrHttps(aUrl) ||
+  return net::SchemeIsHttpOrHttps(aUrl) || aUrl->SchemeIs("moz-ai") ||
          (StaticPrefs::extensions_backgroundServiceWorker_enabled_AtStartup() &&
           aUrl->SchemeIs("moz-extension"));
 }
