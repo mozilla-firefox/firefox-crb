@@ -488,6 +488,7 @@ class nsFrameLoader final : public nsStubMutationObserver,
       mozilla::OriginAttributes& aAttr);
 
   bool EnsureBrowsingContextAttached();
+  BrowsingContext::InitialNavigation GetInitialNavigation() const;
 
   // Invoke the callback from nsOpenWindowInfo to indicate that a
   // browsing context for a newly opened tab/window is ready.

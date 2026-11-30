@@ -27,6 +27,7 @@ class nsOpenWindowInfo : public nsIOpenWindowInfo {
   bool mIsRemote = false;
   bool mIsForPrinting = false;
   bool mIsForWindowDotPrint = false;
+  bool mHasPlannedNavigationForWebDriver = false;
   bool mIsTopLevelCreatedByWebContent = false;
   bool mHasValidUserGestureActivation = false;
   bool mTextDirectiveUserActivation = false;

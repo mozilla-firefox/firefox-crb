@@ -927,6 +927,8 @@ nsresult nsWindowWatcher::OpenWindowInternal(
     openWindowInfo->mParent = parentBC;
     openWindowInfo->mIsForPrinting = aPrintKind != PRINT_NONE;
     openWindowInfo->mIsForWindowDotPrint = aPrintKind == PRINT_WINDOW_DOT_PRINT;
+    openWindowInfo->mHasPlannedNavigationForWebDriver =
+        BrowsingContext::HasPlannedNavigationForURI(aUri);
     openWindowInfo->mIsTopLevelCreatedByWebContent =
         !nsContentUtils::IsSystemOrExpandedPrincipal(subjectPrincipal);
 
