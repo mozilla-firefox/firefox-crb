@@ -976,10 +976,12 @@ class Manager::CachePutAllAction final : public DBAction {
       return;
     }
 
-    mozStorageTransaction trans(mConn, false,
-                                mozIStorageConnection::TRANSACTION_IMMEDIATE);
+    // The transaction must be destroyed, and thus rolled back on failure,
+    // before DoResolve() checks the connection for leftover transactions.
+    const nsresult rv = [this]() -> nsresult {
+      mozStorageTransaction trans(mConn, false,
+                                  mozIStorageConnection::TRANSACTION_IMMEDIATE);
 
-    const nsresult rv = [this, &trans]() -> nsresult {
       QM_TRY(MOZ_TO_RESULT(trans.Start()));
 
       QM_TRY(CollectEachInRange(mList, [this](Entry& e) -> nsresult {
