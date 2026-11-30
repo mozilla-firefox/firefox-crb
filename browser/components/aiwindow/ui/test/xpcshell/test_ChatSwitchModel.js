@@ -9,13 +9,12 @@ const { ChatConversation, MESSAGE_ROLE } = ChromeUtils.importESModule(
 const { SYSTEM_PROMPT_TYPE } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/ui/modules/ChatEnums.sys.mjs"
 );
-const { _setLoadPromptForTesting } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs"
+const { PromptRecordsTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/PromptRecordsTestUtils.sys.mjs"
 );
 
 add_task(async function test_ChatConversation_loadSystemPrompt() {
-  _setLoadPromptForTesting(async () => "Updated system prompt");
-  registerCleanupFunction(() => _setLoadPromptForTesting(null));
+  PromptRecordsTestUtils.setCustomPrompts({ chat: "Updated system prompt" });
 
   const conversation = new ChatConversation({});
   conversation.setSystemMessage({
@@ -39,7 +38,7 @@ add_task(async function test_ChatConversation_loadSystemPrompt() {
 
 add_task(
   async function test_ChatConversation_loadSystemPrompt_preserves_messages() {
-    _setLoadPromptForTesting(async () => "Updated system prompt");
+    PromptRecordsTestUtils.setCustomPrompts({ chat: "Updated system prompt" });
 
     const conversation = new ChatConversation({});
     const mockMessages = [
