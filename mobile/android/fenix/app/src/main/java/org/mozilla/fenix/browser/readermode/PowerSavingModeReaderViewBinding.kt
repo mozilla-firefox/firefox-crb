@@ -4,7 +4,6 @@
 
 package org.mozilla.fenix.browser.readermode
 
-import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -42,7 +41,9 @@ import org.mozilla.fenix.components.appstate.AppState
  *
  * @param browserStore The [BrowserStore] to observe for tab state changes.
  * @param appStore The [AppStore] to observe [AppState.isPowerSavingModeActive] on, and to track the tabs whose reader
- *   view was forced in [AppState.powerSavingModeReaderViewTabIds].
+ *   view was forced in [AppState.powerSavingModeReaderViewTabIds]. The forced pages are tracked in
+ *   [AppState.powerSavingModeForcedReaderViewUrls] rather than in this binding, so they are kept when the binding is
+ *   recreated along with its fragment, e.g. when Power Saving Mode changes the theme.
  * @param readerModeController Used to toggle reader view and its color scheme.
  * @param mainDispatcher The [CoroutineDispatcher] on which the state observation and updates will occur.
  */
@@ -52,8 +53,6 @@ class PowerSavingModeReaderViewBinding(
     private val readerModeController: ReaderModeController,
     mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
 ) : AbstractBinding<BrowserState>(browserStore, mainDispatcher) {
-
-    @VisibleForTesting internal val forcedUrls = mutableMapOf<String, String>()
 
     private var lastSelectedTabLoading: Pair<String, Boolean>? = null
 
@@ -76,12 +75,11 @@ class PowerSavingModeReaderViewBinding(
                 releaseTabsNoLongerInForcedReaderView()
 
                 if (!isPowerSavingModeActive) {
-                    forcedUrls.clear()
                     if (reloadStarted) maybeLeaveForcedReaderView(tab)
                     return@collect
                 }
 
-                forcedUrls.keys.retainAll(browserStore.state.tabs.mapTo(mutableSetOf()) { it.id })
+                forgetClosedTabs()
                 maybeForceReaderView(tab)
             }
     }
@@ -93,6 +91,16 @@ class PowerSavingModeReaderViewBinding(
             }
         if (released.isNotEmpty()) {
             appStore.dispatch(PowerSavingModeAction.ForcedReaderViewLeft(released))
+        }
+    }
+
+    private fun forgetClosedTabs() {
+        val closed =
+            appStore.state.powerSavingModeForcedReaderViewUrls.keys.filterTo(mutableSetOf()) { tabId ->
+                browserStore.state.findTab(tabId) == null
+            }
+        if (closed.isNotEmpty()) {
+            appStore.dispatch(PowerSavingModeAction.ReaderViewForcedUrlsRemoved(closed))
         }
     }
 
@@ -108,11 +116,11 @@ class PowerSavingModeReaderViewBinding(
 
         val url = tab.content.url.substringBefore('#')
         // The user backed out of the reader view we forced for this page. Leave it alone until the tab navigates.
-        if (forcedUrls[tab.id] == url) return
+        if (appStore.state.powerSavingModeForcedReaderViewUrls[tab.id] == url) return
 
         // Latched before showing, because showReaderView() dispatches synchronously and re-enters this flow before
         // readerState.active flips, which would otherwise recurse.
-        forcedUrls[tab.id] = url
+        appStore.dispatch(PowerSavingModeAction.ReaderViewForcedUrlRecorded(tab.id, url))
         readerModeController.showReaderView()
         appStore.dispatch(PowerSavingModeAction.ReaderViewForced(tab.id))
         PowerSavingMode.readerViewForced.record(NoExtras())

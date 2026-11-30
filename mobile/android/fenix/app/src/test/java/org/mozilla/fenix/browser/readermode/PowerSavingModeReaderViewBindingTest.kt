@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import mozilla.components.browser.state.action.ContentAction
 import mozilla.components.browser.state.action.ReaderAction
+import mozilla.components.browser.state.action.TabListAction
 import mozilla.components.browser.state.state.BrowserState
 import mozilla.components.browser.state.state.ReaderState
 import mozilla.components.browser.state.state.createTab
@@ -135,6 +136,70 @@ class PowerSavingModeReaderViewBindingTest {
             testDispatcher.scheduler.advanceUntilIdle()
 
             assertEquals(1, readerModeController.showReaderViewCount)
+        }
+
+    @Test
+    fun `GIVEN reader view was forced WHEN the binding is recreated and the user leaves it THEN it is not forced again`() =
+        runTest(testDispatcher) {
+            val browserStore = browserStore()
+            val appStore = activeAppStore()
+            val firstBinding = binding(browserStore, appStore)
+            firstBinding.start()
+            testDispatcher.scheduler.advanceUntilIdle()
+            browserStore.dispatch(ReaderAction.UpdateReaderActiveAction(TAB_ID, true))
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            firstBinding.stop()
+            binding(browserStore, appStore).start()
+            testDispatcher.scheduler.advanceUntilIdle()
+            browserStore.dispatch(ReaderAction.UpdateReaderActiveAction(TAB_ID, false))
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals(1, readerModeController.showReaderViewCount)
+        }
+
+    @Test
+    fun `GIVEN reader view was forced WHEN Power Saving Mode turns off and on again THEN reader view is forced again`() =
+        runTest(testDispatcher) {
+            val browserStore = browserStore()
+            val appStore = activeAppStore()
+            binding(browserStore, appStore).start()
+            testDispatcher.scheduler.advanceUntilIdle()
+            browserStore.dispatch(ReaderAction.UpdateReaderActiveAction(TAB_ID, true))
+            browserStore.dispatch(ReaderAction.UpdateReaderActiveAction(TAB_ID, false))
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            appStore.dispatch(PowerSavingModeAction.Changed(isActive = false))
+            testDispatcher.scheduler.advanceUntilIdle()
+            appStore.dispatch(PowerSavingModeAction.Changed(isActive = true))
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals(2, readerModeController.showReaderViewCount)
+        }
+
+    @Test
+    fun `GIVEN reader view was forced in a tab WHEN that tab is closed THEN its forced page is forgotten`() =
+        runTest(testDispatcher) {
+            val browserStore =
+                BrowserStore(
+                    BrowserState(
+                        tabs =
+                            listOf(
+                                createTab(url = ARTICLE_URL, id = TAB_ID, readerState = ReaderState(readerable = true)),
+                                createTab(url = OTHER_ARTICLE_URL, id = OTHER_TAB_ID),
+                            ),
+                        selectedTabId = TAB_ID,
+                    )
+                )
+            val appStore = activeAppStore()
+            binding(browserStore, appStore).start()
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(ARTICLE_URL, appStore.state.powerSavingModeForcedReaderViewUrls[TAB_ID])
+
+            browserStore.dispatch(TabListAction.RemoveTabAction(TAB_ID))
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertFalse(TAB_ID in appStore.state.powerSavingModeForcedReaderViewUrls)
         }
 
     @Test
@@ -325,6 +390,7 @@ class PowerSavingModeReaderViewBindingTest {
 
     private companion object {
         const val TAB_ID = "test-tab"
+        const val OTHER_TAB_ID = "other-test-tab"
         const val ARTICLE_URL = "https://www.mozilla.org/article"
         const val OTHER_ARTICLE_URL = "https://www.mozilla.org/other-article"
         const val ARTICLE_URL_WITH_FRAGMENT = "https://www.mozilla.org/article#section-2"
