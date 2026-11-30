@@ -151,3 +151,50 @@ add_task(async function test_searchBrowsingHistory_wrapper_boolean_args() {
     "error or message present"
   );
 });
+
+const AITAB_PREF = "browser.smartwindow.aitab.enabled";
+const SMART_PAGE_URL = "about:smartpage?page=moth-defences-against-bats";
+const WEB_URL = "https://example.com/smart-pages-help";
+registerCleanupFunction(async () => {
+  Services.prefs.clearUserPref(AITAB_PREF);
+  await PlacesUtils.history.clear();
+});
+
+/**
+ * Seeds one generated page and one web page. The generated page needs the
+ * AITab pref, because history refuses every other about: URL.
+ */
+async function seedSmartPageHistory() {
+  await PlacesUtils.history.clear();
+  Services.prefs.setBoolPref(AITAB_PREF, true);
+  await PlacesUtils.history.insertMany([
+    {
+      url: SMART_PAGE_URL,
+      title: "Moth Defences Against Bats",
+      visits: [{ date: new Date(Date.now() - 60 * 1000) }],
+    },
+    {
+      url: WEB_URL,
+      title: "Smart pages help",
+      visits: [{ date: new Date() }],
+    },
+  ]);
+}
+
+add_task(async function test_searchBrowsingHistory_smart_page_url_tokens() {
+  await seedSmartPageHistory();
+
+  const conversation = makeConversation();
+  const output = await searchBrowsingHistory({}, conversation);
+
+  Assert.deepEqual(
+    output.results.map(r => r.url).sort(),
+    [SMART_PAGE_URL, WEB_URL].sort(),
+    "The generated page and the web page are returned"
+  );
+  Assert.deepEqual(
+    conversation.tokenizedUrls,
+    [SMART_PAGE_URL],
+    "Only the generated page gets a URL token registered by the tool"
+  );
+});
