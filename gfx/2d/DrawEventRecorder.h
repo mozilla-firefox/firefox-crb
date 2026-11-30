@@ -139,14 +139,24 @@ class DrawEventRecorderPrivate : public DrawEventRecorder {
     }
   }
 
+  // Register a recorded object so subsequent events can refer to it.
+  //
+  // Drain pending deletions before inserting the address. If the address was
+  // reused, this removes the old entry. Call this before recording creation
+  // so the previous object's queued destruction event is recorded first.
   void AddStoredObject(const ReferencePtr aObject) {
     ProcessPendingDeletions();
     mStoredObjects.Insert(aObject);
   }
 
   /**
-   * This is a combination of HasStoredObject and AddStoredObject, so that we
-   * only have to call ProcessPendingDeletions once, which involves locking.
+   * Register a recorded object once and report whether it was newly added.
+   *
+   * Drain pending deletions before the lookup so a stale entry at a reused
+   * address cannot suppress registration. The lookup and insertion share one
+   * drain. Record creation after a successful insertion so any queued
+   * destruction event for the old object comes first.
+   *
    * @param aObject the object to store if not already stored
    * @return true if the object was not already stored, false if it was
    */
@@ -274,6 +284,7 @@ class DrawEventRecorderPrivate : public DrawEventRecorder {
   void StoreExternalImageRecording(
       const RefPtr<layers::Image>& aImageOfSurfaceDescriptor);
 
+  // Apply queued deletions on the recorder's owning thread.
   void ProcessPendingDeletions() {
     NS_ASSERT_OWNINGTHREAD(DrawEventRecorderPrivate);
 
@@ -282,6 +293,8 @@ class DrawEventRecorderPrivate : public DrawEventRecorder {
       auto lockedPendingDeletions = mPendingDeletions.Lock();
       pendingDeletions.swap(*lockedPendingDeletions);
     }
+    // Run the callbacks after releasing the lock so other threads can enqueue
+    // deletions while the recorder processes this batch.
     for (const auto& pendingDeletion : pendingDeletions) {
       pendingDeletion();
     }
