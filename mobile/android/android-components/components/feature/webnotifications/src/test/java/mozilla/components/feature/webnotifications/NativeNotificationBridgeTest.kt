@@ -4,9 +4,12 @@
 
 package mozilla.components.feature.webnotifications
 
+import android.app.Activity
 import android.app.Notification
 import android.app.Notification.BigTextStyle
 import android.app.Notification.EXTRA_SUB_TEXT
+import android.content.Intent
+import android.os.Parcel
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.test.assertNotNull
 import kotlinx.coroutines.CompletableDeferred
@@ -18,6 +21,8 @@ import mozilla.components.browser.icons.IconRequest.Resource
 import mozilla.components.browser.icons.IconRequest.Resource.Type.MANIFEST_ICON
 import mozilla.components.browser.icons.IconRequest.Size.DEFAULT
 import mozilla.components.concept.engine.webnotifications.WebNotification
+import mozilla.components.concept.engine.webnotifications.WebNotificationAction
+import mozilla.components.feature.webnotifications.NativeNotificationBridge.Companion.EXTRA_ON_CLICK_ACTION
 import mozilla.components.support.test.any
 import mozilla.components.support.test.mock
 import mozilla.components.support.test.robolectric.testContext
@@ -30,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.verify
+import org.robolectric.Shadows.shadowOf
 
 private const val TEST_TITLE = "test title"
 private const val TEST_TAG = "test tag"
@@ -150,5 +156,40 @@ class NativeNotificationBridgeTest {
             )
 
         assertNotEquals(expectedStyle, noBodyNotification.extras.getString(Notification.EXTRA_TEMPLATE))
+    }
+
+    @Test
+    fun `null action extra of the tap intent survives parceling`() {
+        val intent = Intent().putExtra(EXTRA_ON_CLICK_ACTION, null as String?)
+
+        val parcel = Parcel.obtain()
+        intent.writeToParcel(parcel, 0)
+        parcel.setDataPosition(0)
+        val restored = Intent.CREATOR.createFromParcel(parcel)
+        parcel.recycle()
+
+        assertTrue(restored.hasExtra(EXTRA_ON_CLICK_ACTION))
+        assertNull(restored.getStringExtra(EXTRA_ON_CLICK_ACTION))
+    }
+
+    @Test
+    fun `action intents carry the action name in an extra and have their own request code`() = runTest {
+        val notification =
+            bridge.convertToAndroidNotification(
+                blankNotification.copy(actions = arrayOf(WebNotificationAction("foo", "Foo"))),
+                testContext,
+                TEST_CHANNEL,
+                Activity::class.java,
+                0,
+            )
+
+        val tapIntent = shadowOf(notification.contentIntent).savedIntent
+        val actionIntent = shadowOf(notification.actions.single().actionIntent).savedIntent
+
+        assertTrue(tapIntent.hasExtra(EXTRA_ON_CLICK_ACTION))
+        assertNull(tapIntent.getStringExtra(EXTRA_ON_CLICK_ACTION))
+        assertNull(actionIntent.action)
+        assertEquals("foo", actionIntent.getStringExtra(EXTRA_ON_CLICK_ACTION))
+        assertNotEquals(notification.contentIntent, notification.actions.single().actionIntent)
     }
 }
