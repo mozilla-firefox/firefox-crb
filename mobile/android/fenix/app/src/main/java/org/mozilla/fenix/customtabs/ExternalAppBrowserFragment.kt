@@ -67,12 +67,13 @@ class ExternalAppBrowserFragment : BaseBrowserFragment(), SystemInsetsPaddedFrag
         val browserStore = requireComponents.core.store
         if (browserStore.state.findCustomTab(customTabSessionId)?.content?.private == false) {
             val settings = requireComponents.settings
+            val isPowerSavingModeActive = requireComponents.appStore.state.isPowerSavingModeActive
             browserScreenStore.updateCustomTabsColors(
                 context = requireContext(),
                 customTab = (tab as? CustomTabSessionState),
                 deviceUIMode = requireContext().resources.configuration.uiMode,
-                shouldFollowDeviceTheme = settings.shouldFollowDeviceTheme,
-                shouldUseLightTheme = settings.shouldUseLightTheme,
+                shouldFollowDeviceTheme = settings.shouldFollowDeviceTheme && !isPowerSavingModeActive,
+                shouldUseLightTheme = settings.shouldUseLightTheme && !isPowerSavingModeActive,
             )
 
             customTabColorsBinding.set(

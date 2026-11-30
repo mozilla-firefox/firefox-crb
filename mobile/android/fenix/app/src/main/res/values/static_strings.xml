@@ -215,7 +215,7 @@
     <!-- Strings for the Performance settings page, only shown while Power Saving Mode is allowed in secret settings. -->
     <string name="preferences_performance" translatable="false">Performance</string>
     <string name="preferences_performance_power_saving_mode_auto" translatable="false">Automatic power saving mode</string>
-    <string name="preferences_performance_power_saving_mode_auto_description" translatable="false">Activates Reader View with dark background on supported pages when these triggers are detected.</string>
+    <string name="preferences_performance_power_saving_mode_auto_description" translatable="false">Switches to a dark theme and activates Reader View with dark background on supported pages when these triggers are detected.</string>
     <string name="preferences_performance_power_saving_mode_low_power_trigger" translatable="false">Device low-power mode is on</string>
     <string name="preferences_performance_power_saving_mode_battery_trigger" translatable="false">Device battery reaches threshold</string>
     <!-- %1$d is a battery level, for example 10. -->
