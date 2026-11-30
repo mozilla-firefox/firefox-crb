@@ -445,8 +445,8 @@ export var SearchUIUtils = {
    *   A `SearchUtils.URL_TYPE` value indicating the type of search that should
    *   be performed. A falsey value is equivalent to
    *   `SearchUtils.URL_TYPE.SEARCH`, which will perform a usual web search.
-   * @param {keyof typeof lazy.BrowserSearchTelemetry.KNOWN_SEARCH_SOURCES} options.sapSource
-   *   The search access point source.
+   * @param {SearchSource} options.sapSource
+   *   Where the search originated from.
    * @param {boolean} [options.avoidBrowserFocus]
    *   When loading into the current tab, skip focusing the target browser
    *   element so keyboard focus stays where it was. Used by callers (e.g.

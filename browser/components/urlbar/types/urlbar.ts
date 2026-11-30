@@ -16,28 +16,35 @@ type UrlbarInput = import("../content/UrlbarInput.mjs").UrlbarInput;
 type UrlbarQueryContext =
   import("../content/UrlbarQueryContext.mjs").UrlbarQueryContext;
 type UrlbarResult = import("../content/UrlbarResult.mjs").UrlbarResult;
+type BrowserSearchTelemetry =
+  typeof import("moz-src:///browser/components/search/BrowserSearchTelemetry.sys.mjs").BrowserSearchTelemetry;
 
 /**
  * The search access point name of a UrlbarInput.
  * It is used to check for capabilities, for logging and for telemetry.
- *
- * In search telemetry, it is related to the `source` extra key whose possible
- * values are a superset of UrlbarSapName, see `KNOWN_SEARCH_SOURCES`.
- *
- * In urlbar telemetry, it is related to the `sap` extra key whose possible
- * values are a different superset of UrlbarSapName, @see UrlbarTelemetrySapName.
  */
 type UrlbarSapName = "newtab_searchbar" | "searchbar" | "smartbar" | "urlbar";
 
 /**
- * Extension of UrlbarSapName to be used for urlbar.* telemetry.
- * For search telemetry, see BrowserSearchTelemetry.KNOWN_SEARCH_SOURCES.
+ * Superset of UrlbarSapName to be used for urlbar.* telemetry
+ * in the `sap` extra key.
+ *
+ * For the equivalent in search telemetry, @see SearchSource.
  */
 type UrlbarTelemetrySapName =
   | UrlbarSapName
   | "handoff"
   | "urlbar_newtab"
   | "urlbar_addonpage";
+
+/**
+ * Search sources used in search telemetry in the `source` extra key,
+ * also a superset of UrlbarSapName. For more details,
+ * @see BrowserSearchTelemetry["KNOWN_SEARCH_SOURCES"].
+ *
+ * For the equivalent in urlbar telemetry, @see UrlbarTelemetrySapName.
+ */
+type SearchSource = keyof BrowserSearchTelemetry["KNOWN_SEARCH_SOURCES"];
 
 /**
  * A structure that holds the details of commands for results.

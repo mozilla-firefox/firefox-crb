@@ -31,7 +31,7 @@ const lazy = XPCOMUtils.declareLazy({
  * @property {object} built
  *   The Glean event from `UrlbarTelemetryUtils.buildEventInfo()`, minus
  *   `view_time`, which only the parent knows and only at trigger time.
- * @property {string} searchSource
+ * @property {SearchSource} searchSource
  *   The engagement's search source, which the SAP is resolved from.
  * @property {?number} browserId
  *   The stable browser id of the tab the engagement happened in, or null when
@@ -268,7 +268,7 @@ export class UrlbarSession {
    *   Set to true if the search session is still ongoing.
    * @property {object} [searchMode]
    *   The searchMode object to record.
-   * @property {string} searchSource
+   * @property {SearchSource} searchSource
    *   The source of the search event.
    * @property {string} [searchString]
    *   The user's search string. Note that this string is not sent with telemetry
@@ -406,10 +406,10 @@ export class UrlbarSession {
   /**
    * Gets the sap value to use for urlbar.* telemetry.
    *
-   * This should not be confused with @see {BrowserSearchTelemetry.KNOWN_SEARCH_SOURCES},
+   * This should not be confused with @see {SearchSource},
    * which is used for search telemetry.
    *
-   * @param {string} searchSource
+   * @param {SearchSource} searchSource
    *   The search source (from search telemetry).
    * @returns {UrlbarTelemetrySapName|null}
    *   The sap name for telemetry, or null if the browser window started
@@ -447,7 +447,7 @@ export class UrlbarSession {
    * recording reach this getter, and both have the live objects. (Message-path
    * engagement builds its event content-side, so nothing is injected here.)
    *
-   * @type {{searchMode: object, visibleResults: UrlbarResult[], viewIsOpen: boolean, searchSource: string}}
+   * @type {{searchMode: object, visibleResults: UrlbarResult[], viewIsOpen: boolean, searchSource: SearchSource}}
    */
   get #engagementData() {
     return lazy.UrlbarTelemetryUtils.engagementData(
@@ -481,7 +481,7 @@ export class UrlbarSession {
    *   null.
    * @param {"engagement"|"abandonment"} data.method
    *   The engagement method.
-   * @param {string} data.searchSource
+   * @param {SearchSource} data.searchSource
    *   The search source.
    * @param {object} data.internalDetails
    *   The interaction details; `event` and `element` are null on the message
@@ -604,7 +604,7 @@ export class UrlbarSession {
    *   The name of the `UrlbarProvider` that provided the selected result.
    * @param {string[]} details.searchWords
    *   The search words entered, used to determine if the search has been refined.
-   * @param {string} details.searchSource
+   * @param {SearchSource} details.searchSource
    *   The source of the search event.
    * @param {object} details.searchMode
    *   The searchMode object to record.
@@ -1047,7 +1047,7 @@ export class UrlbarSession {
    *
    * @param {{metric: string, eventInfo: object}} built
    *   The built disable event from `buildRecordedDisableCandidate()`.
-   * @param {string} searchSource
+   * @param {SearchSource} searchSource
    *   The search source, resolved to a sap when the event is recorded.
    */
   startTrackingDisableSuggest(built, searchSource) {

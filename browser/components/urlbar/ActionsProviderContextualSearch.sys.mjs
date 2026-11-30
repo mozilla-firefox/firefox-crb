@@ -37,7 +37,6 @@ const DEFAULT_ICON = "chrome://browser/skin/search-engine-placeholder@2x.png";
 
 /**
  * @import {SearchEngine} from "moz-src:///toolkit/components/search/SearchEngine.sys.mjs"
- * @import {BrowserSearchTelemetry} from "moz-src:///browser/components/search/BrowserSearchTelemetry.sys.mjs"
  */
 
 /**
@@ -340,7 +339,7 @@ class ProviderContextualSearch extends ActionsProvider {
    *
    * @param {UrlbarQueryContext} queryContext
    * @param {UrlbarParentController} controller
-   * @param {keyof typeof BrowserSearchTelemetry.KNOWN_SEARCH_SOURCES} searchSource
+   * @param {SearchSource} searchSource
    */
   async pickAction(queryContext, controller, searchSource) {
     let { type, engine } = this.#resultEngine;
@@ -395,7 +394,7 @@ class ProviderContextualSearch extends ActionsProvider {
    * @param {string} search
    * @param {UrlbarParentController} controller
    * @param {boolean} enterSearchMode
-   * @param {keyof typeof BrowserSearchTelemetry.KNOWN_SEARCH_SOURCES} searchSource
+   * @param {SearchSource} searchSource
    */
   async #performSearch(
     engine,

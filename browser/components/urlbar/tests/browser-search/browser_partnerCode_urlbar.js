@@ -15,7 +15,7 @@ const SEARCH_URL =
  * Returns the partner code and telemetry suffix expected for a search access
  * point. Per-SAP partner codes are only supported by search-config-v3.
  *
- * @param {string} sapSource
+ * @param {SearchSource} sapSource
  * @returns {{partnerCode: string, telemetrySuffix: string}}
  */
 function expectedPartnerDetails(sapSource) {

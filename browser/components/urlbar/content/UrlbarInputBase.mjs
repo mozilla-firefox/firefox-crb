@@ -3449,7 +3449,7 @@ ${
    * @param {Event} [event]
    *   The event that triggered this query.
    *   This is not needed for urlbar.* telemetry.
-   * @returns {keyof typeof BrowserSearchTelemetry.KNOWN_SEARCH_SOURCES}
+   * @returns {SearchSource}
    *   The source name.
    */
   getSearchSource(event) {

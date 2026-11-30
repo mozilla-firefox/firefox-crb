@@ -250,7 +250,7 @@ export class UrlbarTelemetryUtils {
    *   The `UrlbarInput`/`SmartbarInput`.
    * @param {?object} view
    *   The `UrlbarView`, if any.
-   * @returns {{searchMode: object, visibleResults: object[], viewIsOpen: boolean, searchSource: string}}
+   * @returns {{searchMode: object, visibleResults: object[], viewIsOpen: boolean, searchSource: SearchSource}}
    */
   static engagementData(input, view) {
     return {
@@ -487,7 +487,7 @@ export class UrlbarTelemetryUtils {
    *
    * @param {string} method engagement / abandonment / disable / bounce.
    * @param {object} startEventInfo The session's start info.
-   * @param {string} searchSource The search source.
+   * @param {SearchSource} searchSource The search source.
    * @param {string[]} searchWords The current search words.
    * @param {?object} searchMode The active search mode.
    * @param {?Set<string>} previousSearchWords The prior session's search words.
@@ -566,7 +566,7 @@ export class UrlbarTelemetryUtils {
    *   The search string's word count.
    * @param {string} data.provider
    *   The picked result's provider name.
-   * @param {string} data.searchSource
+   * @param {SearchSource} data.searchSource
    *   The search source.
    * @param {?object} data.searchMode
    *   The active search mode, if any.

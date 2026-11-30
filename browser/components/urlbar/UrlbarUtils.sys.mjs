@@ -245,7 +245,7 @@ export var UrlbarUtils = {
    *
    * @param {UrlbarLoadRequest} loadRequest
    *   What to load.
-   * @param {string} [sapSource]
+   * @param {SearchSource} [sapSource]
    *   The search access point, used to select the partner code for an engine
    *   search.
    * @returns {{url: ?string, postData: ?nsIInputStream, submission: ?SearchSubmissionData}}
@@ -283,7 +283,7 @@ export var UrlbarUtils = {
    *   The engine to generate the query for.
    * @param {string} query
    *   The query string to search for.
-   * @param {string} [sapSource]
+   * @param {SearchSource} [sapSource]
    *   The search access point, used to select the partner code.
    * @returns {[string, ?nsIInputStream, SearchSubmissionData]}
    *   Returns an array containing the query url, the post data and the

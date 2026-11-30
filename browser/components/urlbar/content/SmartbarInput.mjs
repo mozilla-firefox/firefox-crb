@@ -4250,7 +4250,7 @@ ${
    *
    * @param {Event} event
    *   The event that triggered this query.
-   * @returns {keyof typeof BrowserSearchTelemetry.KNOWN_SEARCH_SOURCES}
+   * @returns {SearchSource}
    *   The source name.
    */
   getSearchSource(event) {

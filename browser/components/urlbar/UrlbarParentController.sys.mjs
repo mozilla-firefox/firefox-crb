@@ -1545,7 +1545,7 @@ export class UrlbarParentController {
  *   The id of the engine handling the search.
  * @property {string} query
  *   The search query, which is added to form history.
- * @property {keyof typeof lazy.BrowserSearchTelemetry.KNOWN_SEARCH_SOURCES} searchSource
+ * @property {SearchSource} searchSource
  *   Where the search originated from.
  * @property {Parameters<typeof lazy.BrowserSearchTelemetry.recordSearch>[3]} details
  *   The search action details, per `BrowserSearchTelemetry.recordSearch()`.

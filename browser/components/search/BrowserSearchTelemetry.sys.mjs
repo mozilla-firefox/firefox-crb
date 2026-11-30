@@ -161,7 +161,7 @@ class BrowserSearchTelemetryHandler {
    *        The browser where the search originated.
    * @param {SearchEngine|string} engine
    *        The engine handling the search or its id.
-   * @param {keyof typeof BrowserSearchTelemetry.KNOWN_SEARCH_SOURCES} source
+   * @param {SearchSource} source
    *        Where the search originated from.
    * @param {object} [details] Options object.
    * @param {boolean} [details.isOneOff=false]
