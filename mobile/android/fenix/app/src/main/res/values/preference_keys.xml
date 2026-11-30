@@ -526,6 +526,9 @@
     <string name="pref_key_power_saving_mode_allowed" translatable="false">pref_key_power_saving_mode_allowed</string>
     <string name="pref_key_power_saving_mode_auto_enabled" translatable="false">pref_key_power_saving_mode_auto_enabled</string>
     <string name="pref_key_power_saving_mode_manually_enabled" translatable="false">pref_key_power_saving_mode_manually_enabled</string>
+    <string name="pref_key_power_saving_mode_low_power_trigger" translatable="false">pref_key_power_saving_mode_low_power_trigger</string>
+    <string name="pref_key_power_saving_mode_battery_trigger" translatable="false">pref_key_power_saving_mode_battery_trigger</string>
+    <string name="pref_key_power_saving_mode_battery_threshold" translatable="false">pref_key_power_saving_mode_battery_threshold</string>
     <string name="pref_key_enable_persistent_onboarding" translatable="false">pref_key_enable_persistent_onboarding</string>
     <string name="pref_key_show_debug_info" translatable="false">pref_key_show_debug_info</string>
     <string name="pref_key_enable_uninstall_survey" translatable="false">pref_key_enable_uninstall_survey</string>
