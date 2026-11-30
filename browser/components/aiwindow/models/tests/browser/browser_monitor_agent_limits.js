@@ -87,9 +87,7 @@ add_task(async function test_limit_number_of_active_monitors() {
     await MonitorAgent.pauseMonitor(ids[0], false);
     Assert.equal(await activeCount(), TOTAL_NUM_MONITORS);
   } finally {
-    await Promise.allSettled(
-      ids.map(id => MonitorAgent._waitForSnapshotForTesting(id))
-    );
+    await Promise.allSettled(ids.map(id => waitForMonitorSnapshot(id)));
     await resetMonitorAgentForTesting();
   }
 });
