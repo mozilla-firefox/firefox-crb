@@ -904,8 +904,13 @@ static bool CanRunJSCallback(nsIGlobalObject* aGlobalObject,
   return true;
 }
 
+// User input handling state only exists on the main thread.
 static bool ShouldPropagateUserInputEventHandlingState(
-    JS::Handle<MayConsumeMicroTask> aMicroTask) {
+    bool aIsMainThread, JS::Handle<MayConsumeMicroTask> aMicroTask) {
+  if (!aIsMainThread) {
+    return false;
+  }
+
   JSObject* maybePromise = AsJSMicroTask(aMicroTask).maybeGetPromise();
 
   // User Input State propagation.
@@ -1036,9 +1041,9 @@ void RunJSMicroTask(JSContext* aCx, CycleCollectedJSContext* aCCJS,
       mozilla::Maybe<AutoHandlingUserInputStatePusher> userInputStateSwitcher;
       // A new scope is used to make sure the UserInputState is reset before
       // potentially draining more microtasks.
-      if (isMainThread) {
-        bool propagate = ShouldPropagateUserInputEventHandlingState(aMicroTask);
-        userInputStateSwitcher.emplace(propagate);
+      if (ShouldPropagateUserInputEventHandlingState(isMainThread,
+                                                     aMicroTask)) {
+        userInputStateSwitcher.emplace(/* aIsHandlingUserInput = */ true);
       }
 
       if (incumbentGlobal) {
@@ -1141,9 +1146,9 @@ void RunJSMicroTask(JSContext* aCx, CycleCollectedJSContext* aCCJS,
       }
 
       mozilla::Maybe<AutoHandlingUserInputStatePusher> userInputStateSwitcher;
-      if (isMainThread) {
-        bool propagate = ShouldPropagateUserInputEventHandlingState(aMicroTask);
-        userInputStateSwitcher.emplace(propagate);
+      if (ShouldPropagateUserInputEventHandlingState(isMainThread,
+                                                     aMicroTask)) {
+        userInputStateSwitcher.emplace(/* aIsHandlingUserInput = */ true);
       }
 
       // If this task fails we need cleanup code, which is in AutoJSAPI's
