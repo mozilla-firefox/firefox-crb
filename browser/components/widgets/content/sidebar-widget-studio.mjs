@@ -18,6 +18,9 @@ import "chrome://browser/content/widgets/widget-placeholder.mjs";
 
 const CUSTOM_WIDGETS_SUPPORT_PAGE = "firefox-custom-widgets";
 
+const DELETE_DIALOG_URL =
+  "chrome://browser/content/widgets/delete-widget-dialog.xhtml";
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   AuthenticationController:
@@ -153,6 +156,17 @@ export class SidebarWidgetStudio extends SidebarPage {
     </moz-widget-header>`;
   }
 
+  async #deleteWidget(widget) {
+    let params = { name: widget.name, accepted: false };
+    await this.topWindow.gDialogBox.open(DELETE_DIALOG_URL, params);
+    if (!params.accepted) {
+      return;
+    }
+    await this.widgets.delete(widget.id);
+    await this.updateComplete;
+    this.handleSidebarFocusedEvent();
+  }
+
   #moveMenuItemTemplate(widget) {
     if (widget.enabled) {
       return html`<panel-item
@@ -184,6 +198,11 @@ export class SidebarWidgetStudio extends SidebarPage {
     return html`<panel-list slot="menu">
       ${this.#editMenuItemTemplate(widget)}
       ${this.#moveMenuItemTemplate(widget)}
+      <panel-item
+        no-icon
+        data-l10n-id="widget-studio-card-menu-delete"
+        @click=${() => this.#deleteWidget(widget)}
+      ></panel-item>
     </panel-list>`;
   }
 
