@@ -1361,6 +1361,31 @@ add_test({
             groups[:2],
         )
 
+    def testRunAloneRunsLast(self):
+        """
+        Check that a run-alone test only starts once every other test is done.
+        """
+        self.writeFile("test_basic.js", SIMPLE_PASSING_TEST)
+        self.writeFile("test_add_test_simple.js", ADD_TEST_SIMPLE)
+        self.writeFile("test_add_task_single.js", ADD_TASK_SINGLE)
+        self.writeManifest([
+            ("test_add_task_single.js", 'run-alone = ["true"]'),
+            "test_basic.js",
+            ("test_add_test_simple.js", 'run-sequentially = ["true"]'),
+        ])
+        raw = six.StringIO()
+        self.x.log.add_handler(StreamHandler(raw, JSONFormatter()))
+
+        self.assertTestResult(True)
+        self.assertEqual(3, self.x.passCount)
+        events = [
+            (r["action"], os.path.basename(r["test"]))
+            for r in (json.loads(l) for l in raw.getvalue().splitlines())
+            if r["action"] in ("test_start", "test_end")
+        ]
+        self.assertEqual(("test_start", "test_add_task_single.js"), events[-2])
+        self.assertEqual(("test_end", "test_add_task_single.js"), events[-1])
+
     def testCrashWithRetry(self):
         """
         Test that a test that also crashes when retried fails the group.

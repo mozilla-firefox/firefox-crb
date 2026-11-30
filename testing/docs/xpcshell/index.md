@@ -682,9 +682,9 @@ fail-if = os == 'linux'
 
 #### run-sequentially
 
-`run-sequentially`basically tells the harness to run the respective
-test in isolation. This is required for tests that are not
-"thread-safe". You should do all you can to avoid using this option,
+`run-sequentially` tells the harness never to run the respective
+test at the same time as another `run-sequentially` test. This is
+required for tests that are not "thread-safe". You should do all you can to avoid using this option,
 since this will kill performance. However, we understand that there are
 some cases where this is imperative, so we made this option available.
 If you add this to a test, make sure you specify a reason and possibly
@@ -692,7 +692,23 @@ even a bug number, like:
 
 ```ini
 [test_example.js]
-run-sequentially = Has to launch Firefox binary, bug 123456.
+run-sequentially = Uses a hardcoded port, bug 123456.
+```
+
+Tests with this option never run alongside each other, but they do run
+alongside the parallel tests, in a lane of their own.
+
+#### run-alone
+
+`run-alone` tells the harness to run the respective test with no other
+test running at the same time, after all the other tests are done. Use
+it instead of `run-sequentially` for tests that change state shared with
+every other test, like the Firefox install directory, or that kill other
+processes, for example:
+
+```ini
+[test_example.js]
+run-alone = Launches the application binary and kills every instance of it.
 ```
 
 ### Manifest conditional expressions

@@ -2510,6 +2510,8 @@ class XPCShellTests:
         tests_queue = deque()
         # also a list for the tests that need to be run sequentially
         sequential_tests = []
+        # and one for the tests that need to run with no other test running
+        alone_tests = []
         status = None
 
         if options.get("repeat", 0) > 0:
@@ -2519,9 +2521,17 @@ class XPCShellTests:
             """Helper function to evaluate run-sequentially conditions like skip-if/run-if"""
             return any(parse(e, strict=True, **values) for e in value.splitlines() if e)
 
+        def _must_run_alone(test_object):
+            return "run-alone" in test_object and _match_run_sequentially(
+                test_object["run-alone"], **mozinfo.info
+            )
+
         def _must_run_sequentially(test_object):
-            return "run-sequentially" in test_object and _match_run_sequentially(
-                test_object["run-sequentially"], **mozinfo.info
+            return _must_run_alone(test_object) or (
+                "run-sequentially" in test_object
+                and _match_run_sequentially(
+                    test_object["run-sequentially"], **mozinfo.info
+                )
             )
 
         if not options.get("verify"):
@@ -2547,7 +2557,11 @@ class XPCShellTests:
                         mobileArgs=mobileArgs,
                         **kwargs,
                     )
-                    if _must_run_sequentially(test_object) or self.sequential:
+                    if self.sequential:
+                        sequential_tests.append(test)
+                    elif _must_run_alone(test_object):
+                        alone_tests.append(test)
+                    elif _must_run_sequentially(test_object):
                         sequential_tests.append(test)
                     else:
                         tests_queue.append(test)
@@ -2564,7 +2578,12 @@ class XPCShellTests:
                 )
 
             status = self.runTestList(
-                tests_queue, sequential_tests, testClass, mobileArgs, **kwargs
+                tests_queue,
+                sequential_tests,
+                testClass,
+                mobileArgs,
+                alone_tests=alone_tests,
+                **kwargs,
             )
         else:
             #
@@ -2721,7 +2740,13 @@ class XPCShellTests:
             test.join(1)
 
     def runTestList(
-        self, tests_queue, sequential_tests, testClass, mobileArgs, **kwargs
+        self,
+        tests_queue,
+        sequential_tests,
+        testClass,
+        mobileArgs,
+        alone_tests=(),
+        **kwargs,
     ):
         if self.sequential:
             self.log.info("Running tests sequentially.")
@@ -2755,6 +2780,8 @@ class XPCShellTests:
         self.log.suite_start(tests_by_manifest, name="xpcshell")
 
         sequential_queue = deque(sequential_tests)
+        sequential_queue.extend(alone_tests)
+        alone_tests = set(alone_tests)
         sequential_test = None
 
         parallel_group_open = bool(tests_queue)
@@ -2767,13 +2794,22 @@ class XPCShellTests:
         # Sequential tests run one at a time in a lane of their own, which takes
         # one of the threadCount slots while it has work, so that they overlap
         # with the parallel tests rather than waiting for all of them to finish.
+        # The run-alone tests come last in that lane, once no other test is left.
         while tests_queue or running_tests or sequential_queue or sequential_test:
             # if we're not supposed to continue and all of the running tests
             # are done, stop
             if not keep_going and not running_tests and sequential_test is None:
                 break
 
-            if keep_going and sequential_test is None and sequential_queue:
+            if (
+                keep_going
+                and sequential_test is None
+                and sequential_queue
+                and (
+                    sequential_queue[0] not in alone_tests
+                    or not (tests_queue or running_tests)
+                )
+            ):
                 sequential_test = sequential_queue.popleft()
                 self.start_test(sequential_test)
 
