@@ -2,7 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+html {
+  height: 100%;
+}
+
 body {
+  min-height: 100%;
   display: flex;
   justify-content: center;
 }
@@ -12,7 +17,11 @@ profile-selector {
   flex-direction: column;
   align-items: center;
   padding: 8%;
-  padding-block-end: 0;
+  padding-block: calc(2 * var(--space-xxlarge)) var(--space-xxlarge);
+
+  @media (-moz-platform: linux) {
+    padding-block-end: var(--space-large);
+  }
 }
 
 .logo {
@@ -21,25 +30,32 @@ profile-selector {
 }
 
 .profiles-body-text {
-  width: 70%;
+  width: 85%;
   text-align: center;
   font-size: var(--font-size-large);
+
+  @media (-moz-platform: linux) {
+    width: 100%;
+  }
 }
 
 .profile-list {
+  flex: 1 1 0;
+  /* One row of cards plus the top of the next, so the list still reads as scrollable. */
+  min-height: calc(185px + 2 * var(--space-xxlarge));
   width: 100%;
-  max-height: 400px;
   min-width: 426px;
   overflow: auto;
-  margin: var(--space-xxlarge) 0;
+  margin-block: var(--space-xxlarge);
+  margin-inline: 0;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-xxlarge);
   padding: 4px;
-}
 
-moz-checkbox {
-  margin-block-start: 40px;
+  @media (-moz-platform: linux) {
+    margin-block-end: var(--space-large);
+  }
 }
 
 moz-checkbox span[hidden] {
