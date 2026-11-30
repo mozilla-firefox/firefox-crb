@@ -517,34 +517,11 @@ ChromeUtils.defineLazyGetter(this, "MacUserActivityUpdater", () => {
   );
 });
 
-// Returns an object even when unavailable so it can be a category consumer.
 ChromeUtils.defineLazyGetter(this, "Win7Features", () => {
-  let aeroPeek = null;
-  const WINTASKBAR_CONTRACTID = "@mozilla.org/windows-taskbar;1";
-  if (
-    AppConstants.platform == "win" &&
-    WINTASKBAR_CONTRACTID in Cc &&
-    Cc[WINTASKBAR_CONTRACTID].getService(Ci.nsIWinTaskbar).available
-  ) {
-    aeroPeek = ChromeUtils.importESModule(
-      "resource:///modules/WindowsPreviewPerTab.sys.mjs"
-    ).AeroPeek;
-  }
-  return {
-    available: !!aeroPeek,
-    handledOpening: false,
-    onOpenWindow() {
-      if (aeroPeek) {
-        aeroPeek.onOpenWindow(window);
-        this.handledOpening = true;
-      }
-    },
-    onCloseWindow() {
-      if (this.handledOpening) {
-        aeroPeek.onCloseWindow(window);
-      }
-    },
-  };
+  let { Win7Features: Features } = ChromeUtils.importESModule(
+    "moz-src:///browser/modules/Win7Features.sys.mjs"
+  );
+  return Features.forWindow(window);
 });
 
 ChromeUtils.defineLazyGetter(this, "CustomizationHandler", () => {
