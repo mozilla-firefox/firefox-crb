@@ -14,6 +14,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   AddonManagerPrivate: "resource://gre/modules/AddonManager.sys.mjs",
   AppMenuNotifications: "resource://gre/modules/AppMenuNotifications.sys.mjs",
+  assignAutoAccessKeys: "chrome://global/content/elements/auto-accesskey.mjs",
   ExtensionData: "resource://gre/modules/Extension.sys.mjs",
   ExtensionPermissions: "resource://gre/modules/ExtensionPermissions.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
@@ -803,6 +804,7 @@ export var ExtensionsUI = {
 
     let headerItem = doc.createXULElement("menuitem");
     headerItem.setAttribute("disabled", true);
+    headerItem.setAttribute("role", "heading");
     let items = [headerItem];
 
     // MV2 normally don't have controls, but we show the quarantined state.
@@ -867,6 +869,9 @@ export var ExtensionsUI = {
       items.push(alwaysOn);
     }
 
+    for (let item of items.slice(1)) {
+      item.toggleAttribute("auto-accesskey", true);
+    }
     items.push(doc.createXULElement("menuseparator"));
 
     // Insert all items before Pin to toolbar OR Manage Extension, but after
@@ -875,6 +880,7 @@ export var ExtensionsUI = {
       popup.querySelector(".customize-context-manageExtension") ||
       popup.querySelector(".unified-extensions-context-menu-pin-to-toolbar");
     items.forEach(item => item && popup.insertBefore(item, manageItem));
+    lazy.assignAutoAccessKeys(popup);
 
     let cleanup = e => {
       if (e.target === popup) {
