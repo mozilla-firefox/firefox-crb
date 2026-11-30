@@ -1198,6 +1198,18 @@ class _SessionStore {
     // save all data for session resuming
     if (this.#sessionInitialized) {
       lazy.SessionSaver.run();
+    } else if (lazy.SessionStartup.previousSessionCrashed === false) {
+      // SessionStore never started, for example because no window opened, so
+      // this session left the session file as the previous session wrote it.
+      // Mark the final write as complete so the next startup doesn't detect a
+      // crash, unless the previous session crashed and its crash must still be
+      // detected. previousSessionCrashed stays null until the session file and
+      // the crash checkpoints are read, so a session that quits before that
+      // still gets a false crash on the next startup
+      Services.obs.notifyObservers(
+        null,
+        "sessionstore-final-state-write-complete"
+      );
     }
 
     // clear out priority queue in case it's still holding refs
