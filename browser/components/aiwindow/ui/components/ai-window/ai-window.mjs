@@ -87,6 +87,9 @@ const lazy = XPCOMUtils.declareLazy({
   ToolUITelemetry:
     "moz-src:///browser/components/aiwindow/ui/modules/ToolUITelemetry.sys.mjs",
   AgentUI: "moz-src:///browser/components/aiwindow/ui/modules/AgentUI.sys.mjs",
+  AGENT_COMMANDS: "chrome://browser/content/aiwindow/modules/AgentCommands.mjs",
+  MonitorUIUtils:
+    "moz-src:///browser/components/aiwindow/ui/modules/MonitorUIUtils.sys.mjs",
   ACTION_LOG_UI_TYPE:
     "moz-src:///browser/components/aiwindow/ui/modules/ToolActionLog.sys.mjs",
   getActionLogConfigForTool:
@@ -2453,12 +2456,47 @@ export class AIWindow extends MozLitElement {
     this.onQuickPromptClicked(event.detail.text, true);
   };
 
+  /**
+   * Opens the watch form seeded with a suggestion's condition
+   *
+   * @param {object} watchPrompt
+   * @param {string} watchPrompt.text - The suggestion as the chip states it
+   * @param {string} [watchPrompt.condition] - What the watch should look for,
+   *   empty or absent leaves the form blank for the user to fill in
+   * @param {object} [origin]
+   * @param {boolean} [origin.isStarter] - Whether the suggestion was offered
+   *   before the conversation started, which only its caller knows.
+   */
+  openWatchForm({ text, condition }, { isStarter = false } = {}) {
+    const { pageUrl: contextPageUrl } = this.#smartbar.getCurrentContextData();
+    const handled = lazy.AgentUI.tryHandleCommand({
+      command: lazy.AGENT_COMMANDS.WATCH,
+      prompt: condition,
+      value: text,
+      contextPageUrl,
+      conversation: this.#conversation,
+      window: this.#topChromeWindow,
+      isFullPage: this.mode === MODE.FULLPAGE,
+    });
+
+    if (!handled) {
+      this.onQuickPromptClicked(text, isStarter);
+      return;
+    }
+
+    this.#recordQuickPromptClicked("watch", isStarter);
+
+    if (!this.classList.contains("chat-active")) {
+      this.#initActiveChatlayout();
+    }
+  }
+
   #handleResumePromptSelected(resumePrompt) {
     if (this.#isGeneratingResumeActivityConversation) {
       return;
     }
 
-    this.#recordQuickPromptClicked("resume");
+    this.#recordQuickPromptClicked("resume", true);
 
     this.#generateResumeActivityConversation(resumePrompt).catch(e =>
       lazy.log.error("[Prompts] Resume-activity generation failed:", e)
@@ -2675,15 +2713,17 @@ export class AIWindow extends MozLitElement {
   /**
    * Records a quick_prompt_clicked Glean event.
    *
-   * @param {"default"|"resume"|"followup"} starterType - The type of prompt
-   *   that was clicked.
+   * @param {"default"|"resume"|"followup"|"watch"} starterType - The kind of
+   *   prompt that was clicked.
+   * @param {boolean} isStarter - Whether it was offered before the
+   *   conversation started, as opposed to as a followup to a reply.
    */
-  #recordQuickPromptClicked(starterType) {
+  #recordQuickPromptClicked(starterType, isStarter) {
     Glean.smartWindow.quickPromptClicked.record({
       location: this.mode,
       chat_id: this.conversationId,
       message_seq: this.#conversation?.messageCount ?? 0,
-      starter: starterType !== "followup",
+      starter: isStarter,
       starter_type: starterType,
     });
   }
@@ -2707,7 +2747,7 @@ export class AIWindow extends MozLitElement {
    * supplied by the prompt
    */
   onQuickPromptClicked(text, starter, contextMentionsOverride) {
-    this.#recordQuickPromptClicked(starter ? "default" : "followup");
+    this.#recordQuickPromptClicked(starter ? "default" : "followup", starter);
 
     const { pageUrl: contextPageUrl, contextWebsites } =
       this.#smartbar.getCurrentContextData();
@@ -3405,6 +3445,15 @@ export class AIWindow extends MozLitElement {
   #dispatchMessageToActor(actor, message) {
     const newMessage = { ...message };
     this.#maybeSetMemoriesCalloutData(newMessage);
+
+    if (
+      newMessage.followUpSuggestions?.length &&
+      !lazy.MonitorUIUtils.isAgentCommandAvailable()
+    ) {
+      newMessage.followUpSuggestions = newMessage.followUpSuggestions.filter(
+        suggestion => suggestion.type !== "watch"
+      );
+    }
 
     if (typeof message.role !== "string") {
       const roleLabel = lazy.getRoleLabel(newMessage.role).toLowerCase();

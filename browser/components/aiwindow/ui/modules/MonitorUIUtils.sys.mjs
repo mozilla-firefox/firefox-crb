@@ -13,6 +13,8 @@ const localization = new Localization(
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
+const PREF_AGENT_ENABLED = "browser.smartwindow.agent.enabled";
+
 const SUPPORTED_REGIONS_DEFAULT = [
   ["US", ["*"]],
   ["CA", ["en-*"]],
@@ -55,6 +57,13 @@ const lazy = XPCOMUtils.declareLazy({
       }),
   },
 });
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "agentEnabled",
+  PREF_AGENT_ENABLED,
+  false
+);
 
 /**
  * Titles of the pages open in non-private windows.
@@ -568,5 +577,14 @@ export const MonitorUIUtils = {
       lazy.Region.home,
       Services.locale.appLocaleAsBCP47
     );
+  },
+
+  /**
+   * Whether an agent command can run right now.
+   *
+   * @returns {boolean}
+   */
+  isAgentCommandAvailable() {
+    return lazy.agentEnabled && this.isMonitorRegionSupported();
   },
 };

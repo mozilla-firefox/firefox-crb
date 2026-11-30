@@ -621,9 +621,10 @@ export class AIChatContent extends MozLitElement {
   #onFollowUpSelected(event) {
     event.stopPropagation();
     this.followUpSuggestions = [];
+    const { text, type, condition } = event.detail;
     this.dispatchEvent(
       new CustomEvent("AIChatContent:DispatchFollowUp", {
-        detail: { text: event.detail.text },
+        detail: { text, type, condition },
         bubbles: true,
       })
     );
@@ -1923,10 +1924,11 @@ export class AIChatContent extends MozLitElement {
       return nothing;
     }
     return html`<smartwindow-prompts
-      .prompts=${this.followUpSuggestions.map(text => ({
-        text,
-        type: "followup",
-      }))}
+      .prompts=${this.followUpSuggestions.map(suggestion =>
+        typeof suggestion === "string"
+          ? { text: suggestion, type: "followup" }
+          : { type: "followup", ...suggestion }
+      )}
       mode="followup"
     ></smartwindow-prompts>`;
   }

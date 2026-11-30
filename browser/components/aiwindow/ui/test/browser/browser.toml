@@ -232,6 +232,8 @@ skip-if = [
 
 ["browser_aiwindow_urlbar_chat.js"]
 
+["browser_aiwindow_watch_prompt.js"]
+
 ["browser_aiwindow_website_chip.js"]
 
 ["browser_aiwindow_website_confirmation.js"]
