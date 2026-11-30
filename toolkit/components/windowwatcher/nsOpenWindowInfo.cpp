@@ -19,6 +19,8 @@ nsOpenWindowInfo::nsOpenWindowInfo(const nsOpenWindowInfo& aOther)
       mIsRemote(aOther.mIsRemote),
       mIsForPrinting(aOther.mIsForPrinting),
       mIsForWindowDotPrint(aOther.mIsForWindowDotPrint),
+      mHasPlannedNavigationForWebDriver(
+          aOther.mHasPlannedNavigationForWebDriver),
       mIsTopLevelCreatedByWebContent(aOther.mIsTopLevelCreatedByWebContent),
       mHasValidUserGestureActivation(aOther.mHasValidUserGestureActivation),
       mTextDirectiveUserActivation(aOther.mTextDirectiveUserActivation),
@@ -51,6 +53,12 @@ NS_IMETHODIMP nsOpenWindowInfo::GetIsForWindowDotPrint(bool* aResult) {
 
 NS_IMETHODIMP nsOpenWindowInfo::GetIsForPrinting(bool* aIsForPrinting) {
   *aIsForPrinting = mIsForPrinting;
+  return NS_OK;
+}
+
+NS_IMETHODIMP nsOpenWindowInfo::GetHasPlannedNavigationForWebDriver(
+    bool* aResult) {
+  *aResult = mHasPlannedNavigationForWebDriver;
   return NS_OK;
 }
 
