@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -23,8 +26,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
@@ -63,6 +69,8 @@ import org.mozilla.fenix.theme.FirefoxTheme
  * @param onNegativeButtonClicked Invoked when the user clicks on the negative button.
  * @param onFromDropdownSelected Invoked when the user selects an item on the from dropdown.
  * @param onToDropdownSelected Invoked when the user selects an item on the to dropdown.
+ * @param alwaysTranslateCheckboxState State of the "Always translate <language>" checkbox, or null to hide it.
+ * @param onAlwaysTranslateCheckedChange Invoked when the user toggles the "Always translate <language>" checkbox.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -77,6 +85,8 @@ fun TranslationsDialogBottomSheet(
     onNegativeButtonClicked: () -> Unit,
     onFromDropdownSelected: (Language) -> Unit,
     onToDropdownSelected: (Language) -> Unit,
+    alwaysTranslateCheckboxState: AlwaysTranslateCheckboxState? = null,
+    onAlwaysTranslateCheckedChange: (Boolean) -> Unit = {},
 ) {
     Column(modifier = Modifier.padding(16.dp)) {
         TranslationsDialogHeader(
@@ -105,9 +115,22 @@ fun TranslationsDialogBottomSheet(
             onNegativeButtonClicked = onNegativeButtonClicked,
             onFromDropdownSelected = onFromDropdownSelected,
             onToDropdownSelected = onToDropdownSelected,
+            alwaysTranslateCheckboxState = alwaysTranslateCheckboxState,
+            onAlwaysTranslateCheckedChange = onAlwaysTranslateCheckedChange,
         )
     }
 }
+
+/**
+ * State of the "Always translate <language>" checkbox shown in the Translations bottom sheet.
+ *
+ * @property isChecked Whether the page language is currently set to always be translated.
+ * @property isEnabled Whether the checkbox can be toggled (e.g. disabled when the site is set to never translate).
+ */
+data class AlwaysTranslateCheckboxState(
+    val isChecked: Boolean,
+    val isEnabled: Boolean = true,
+)
 
 /**
  * Dialog content will adapt based on the [TranslationsDialogState].
@@ -117,6 +140,8 @@ fun TranslationsDialogBottomSheet(
  * @param onNegativeButtonClicked Invoked when the user clicks on the negative button.
  * @param onFromDropdownSelected Invoked when the user selects an item on the from dropdown.
  * @param onToDropdownSelected Invoked when the user selects an item on the to dropdown.
+ * @param alwaysTranslateCheckboxState State of the "Always translate <language>" checkbox, or null to hide it.
+ * @param onAlwaysTranslateCheckedChange Invoked when the user toggles the "Always translate <language>" checkbox.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -126,7 +151,22 @@ private fun DialogContentBaseOnTranslationState(
     onNegativeButtonClicked: () -> Unit,
     onFromDropdownSelected: (Language) -> Unit,
     onToDropdownSelected: (Language) -> Unit,
+    alwaysTranslateCheckboxState: AlwaysTranslateCheckboxState?,
+    onAlwaysTranslateCheckedChange: (Boolean) -> Unit,
 ) {
+    val alwaysTranslateLanguageName = translationsDialogState.initialFrom?.localizedDisplayName
+    val alwaysTranslateCheckbox: @Composable () -> Unit = {
+        if (alwaysTranslateCheckboxState != null && alwaysTranslateLanguageName != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+
+            AlwaysTranslateLanguageCheckbox(
+                languageName = alwaysTranslateLanguageName,
+                state = alwaysTranslateCheckboxState,
+                onCheckedChange = onAlwaysTranslateCheckedChange,
+            )
+        }
+    }
+
     if (translationsDialogState.error != null) {
         DialogContentAnErrorOccurred(
             translationsDialogState = translationsDialogState,
@@ -144,6 +184,7 @@ private fun DialogContentBaseOnTranslationState(
             onNegativeButtonClicked = onNegativeButtonClicked,
             positiveButtonType = translationsDialogState.positiveButtonType,
             initialTo = translationsDialogState.initialTo,
+            alwaysTranslateCheckbox = alwaysTranslateCheckbox,
         )
     } else {
         Spacer(modifier = Modifier.height(24.dp))
@@ -156,6 +197,8 @@ private fun DialogContentBaseOnTranslationState(
             onFromDropdownSelected = onFromDropdownSelected,
             onToDropdownSelected = onToDropdownSelected,
         )
+
+        alwaysTranslateCheckbox()
 
         Spacer(modifier = Modifier.height(24.dp))
 
@@ -179,7 +222,9 @@ private fun DialogContentBaseOnTranslationState(
  * @param onNegativeButtonClicked Invoked when the user clicks on the negative button.
  * @param positiveButtonType Can be enabled,disabled or in progress. If it is null, the button will be disabled.
  * @param initialTo Initial "to" language, based on the translation state and page state.
+ * @param alwaysTranslateCheckbox The "Always translate <language>" checkbox content, if any.
  */
+@Suppress("LongParameterList")
 @Composable
 private fun DialogContentTranslated(
     translateToLanguages: List<Language>?,
@@ -189,6 +234,7 @@ private fun DialogContentTranslated(
     onNegativeButtonClicked: () -> Unit,
     positiveButtonType: PositiveButtonType? = null,
     initialTo: Language? = null,
+    alwaysTranslateCheckbox: @Composable () -> Unit = {},
 ) {
     Spacer(modifier = Modifier.height(24.dp))
 
@@ -198,6 +244,8 @@ private fun DialogContentTranslated(
         onFromDropdownSelected = onFromDropdownSelected,
         onToDropdownSelected = onToDropdownSelected,
     )
+
+    alwaysTranslateCheckbox()
 
     Spacer(modifier = Modifier.height(24.dp))
 
@@ -431,6 +479,54 @@ private fun TranslationsDialogContentInLandscapeMode(
                 }
             }
         }
+    }
+}
+
+/** Test tag for the "Always translate <language>" checkbox row in the Translations bottom sheet. */
+internal const val ALWAYS_TRANSLATE_CHECKBOX_TEST_TAG = "translations.bottomSheet.alwaysTranslateCheckbox"
+
+@Composable
+private fun AlwaysTranslateLanguageCheckbox(
+    languageName: String,
+    state: AlwaysTranslateCheckboxState,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier.fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .toggleable(
+                    value = state.isChecked,
+                    enabled = state.isEnabled,
+                    role = Role.Checkbox,
+                    onValueChange = onCheckedChange,
+                )
+                .testTag(ALWAYS_TRANSLATE_CHECKBOX_TEST_TAG),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(
+            modifier = Modifier.clearAndSetSemantics {},
+            checked = state.isChecked,
+            enabled = state.isEnabled,
+            onCheckedChange = null,
+        )
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        Text(
+            text =
+                stringResource(
+                    id = R.string.translation_option_bottom_sheet_always_translate_in_language,
+                    languageName,
+                ),
+            style = FirefoxTheme.typography.body2,
+            color =
+                if (state.isEnabled) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+        )
     }
 }
 
@@ -689,6 +785,7 @@ private fun TranslationsDialogBottomSheetPreview(@PreviewParameter(PreviewThemeP
                         positiveButtonType = PositiveButtonType.Enabled,
                         toLanguages = getTranslateToLanguageList(),
                         fromLanguages = getTranslateFromLanguageList(),
+                        initialFrom = getTranslateFromLanguageList().first(),
                     ),
                 learnMoreUrl = "",
                 showPageSettings = true,
@@ -699,6 +796,7 @@ private fun TranslationsDialogBottomSheetPreview(@PreviewParameter(PreviewThemeP
                 onNegativeButtonClicked = {},
                 onFromDropdownSelected = {},
                 onToDropdownSelected = {},
+                alwaysTranslateCheckboxState = AlwaysTranslateCheckboxState(isChecked = false),
             )
         }
     }

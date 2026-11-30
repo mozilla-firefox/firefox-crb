@@ -72,6 +72,8 @@ internal fun TranslationsDialog(
     onNegativeButtonClicked: () -> Unit,
     onFromSelected: (Language) -> Unit,
     onToSelected: (Language) -> Unit,
+    alwaysTranslateCheckboxState: AlwaysTranslateCheckboxState? = null,
+    onAlwaysTranslateCheckedChange: (Boolean) -> Unit = {},
 ) {
     TranslationsDialogBottomSheet(
         translationsDialogState = translationsDialogState,
@@ -84,6 +86,8 @@ internal fun TranslationsDialog(
         onNegativeButtonClicked = onNegativeButtonClicked,
         onFromDropdownSelected = onFromSelected,
         onToDropdownSelected = onToSelected,
+        alwaysTranslateCheckboxState = alwaysTranslateCheckboxState,
+        onAlwaysTranslateCheckedChange = onAlwaysTranslateCheckedChange,
     )
 }
 

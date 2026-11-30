@@ -243,6 +243,21 @@ class TranslationsDialogFragment : BottomSheetDialogFragment() {
     ) {
         val localView = LocalView.current
 
+        val pageSettings =
+            browserStore
+                .observeAsComposableState { state ->
+                    state.findTabOrCustomTabOrSelectedTab(args.sessionId)?.translationsState?.pageSettings
+                }
+                .value
+
+        val alwaysTranslateCheckboxState =
+            pageSettings?.alwaysTranslateLanguage?.let { alwaysTranslateLanguage ->
+                AlwaysTranslateCheckboxState(
+                    isChecked = alwaysTranslateLanguage,
+                    isEnabled = pageSettings.neverTranslateSite != true,
+                )
+            }
+
         TranslationsDialog(
             translationsDialogState = translationsDialogState,
             learnMoreUrl = learnMoreUrl,
@@ -291,6 +306,15 @@ class TranslationsDialogFragment : BottomSheetDialogFragment() {
                 }
 
                 translationsDialogStore.dispatch(TranslationsDialogAction.UpdateToSelectedLanguage(toLanguage))
+            },
+            alwaysTranslateCheckboxState = alwaysTranslateCheckboxState,
+            onAlwaysTranslateCheckedChange = { checked ->
+                val type = TranslationPageSettingsOption.AlwaysTranslateLanguage()
+                translationsDialogStore.dispatch(TranslationsDialogAction.UpdatePageSettingsValue(type, checked))
+
+                if (checked) {
+                    @Suppress("DEPRECATION") localView.announceForAccessibility(getString(type.descriptionId))
+                }
             },
         )
     }
