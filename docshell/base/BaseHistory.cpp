@@ -7,6 +7,7 @@
 #include "nsIFileURL.h"
 #include "nsNetUtil.h"
 #include "nsThreadUtils.h"
+#include "mozilla/Chunks.h"
 #include "mozilla/dom/ContentParent.h"
 #include "mozilla/dom/Document.h"
 #include "mozilla/dom/Link.h"
@@ -267,8 +268,13 @@ void BaseHistory::SendPendingVisitedResultsToChildProcesses() {
         resultsForProcess.AppendElement(result.mResult);
       }
     }
-    if (!resultsForProcess.IsEmpty()) {
-      (void)NS_WARN_IF(!cp->SendNotifyVisited(resultsForProcess));
+    // These messages can get very big see bug 1983198, so do a best-effort
+    // chunking.
+    // TODO(emilio): Would be nice to have proper estimated IPC message size.
+    for (Span chunk : Chunks(resultsForProcess, 10000)) {
+      if (NS_WARN_IF(!cp->SendNotifyVisited(chunk))) {
+        break;
+      }
     }
   }
 }
