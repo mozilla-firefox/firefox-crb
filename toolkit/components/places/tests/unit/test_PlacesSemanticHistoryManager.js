@@ -73,6 +73,14 @@ class MockMLEngine {
 
 add_setup(async function () {
   Services.fog.initializeFOG();
+  // MockMLEngine mimics the static embeddings engine.
+  Services.prefs.setStringPref(
+    "places.semanticHistory.embeddingType",
+    "static"
+  );
+  registerCleanupFunction(() =>
+    Services.prefs.clearUserPref("places.semanticHistory.embeddingType")
+  );
   let cleanup = await QuickSuggestTestUtils.setRegionAndLocale({
     region: "US",
     locale: "en-US",
