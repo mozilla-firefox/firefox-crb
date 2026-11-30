@@ -6,7 +6,10 @@ import { AITabStore } from "moz-src:///browser/components/aiwindow/ui/modules/AI
 import { isAITabPageEditable } from "moz-src:///browser/components/aiwindow/ui/modules/AITabPageTypes.sys.mjs";
 import { getHeadingFont } from "moz-src:///browser/components/aiwindow/ui/modules/AITabHeadingFont.sys.mjs";
 import { ConversationStore } from "moz-src:///browser/components/aiwindow/ui/modules/ConversationStore.sys.mjs";
-import { getSmartPageName } from "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs";
+import {
+  getSmartPageName,
+  isSmartPageName,
+} from "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 /**
@@ -158,6 +161,10 @@ export class AITabParent extends JSWindowActorParent {
     switch (name) {
       case "AITab:GetPage":
         return this.#handleGetPage();
+      case "AITab:GetPageInfo":
+        return this.#handleGetPageInfo();
+      case "AITab:HydratePage":
+        return this.#handleHydratePage(data);
       case "AITab:GetHeadingFont":
         return { font: await this.#headingFontPromise };
       case "AITab:DeletePage":
@@ -175,9 +182,10 @@ export class AITabParent extends JSWindowActorParent {
   }
 
   /**
-   * The slug and URL of the page this tab is showing, read from the tab's URL.
-   * The URL is kept so deleting the page also removes that exact URL from
-   * history.
+   * The slug and URL of the page this tab is showing. The slug of a moz-ai:
+   * GenTab document is the host of its principal, the slug of about:smartpage
+   * is read from the URL. The URL is kept so deleting the page also removes
+   * that exact URL from history.
    *
    * Read this as soon as a message from the page arrives. The tab can close
    * while a store call is pending, and reading browsingContext after that
@@ -188,8 +196,28 @@ export class AITabParent extends JSWindowActorParent {
    */
   get #currentPage() {
     const url = this.browsingContext?.currentURI?.spec;
-    const pageName = url && getSmartPageName(URL.parse(url));
+    if (!url) {
+      return null;
+    }
+
+    let pageName;
+    if (this.#isGenTabDocument) {
+      const { host } = this.manager.documentPrincipal;
+      pageName = isSmartPageName(host) ? host : null;
+    } else {
+      pageName = getSmartPageName(URL.parse(url));
+    }
     return pageName ? { pageName, url } : null;
+  }
+
+  /**
+   * Whether this actor serves a moz-ai: GenTab document, which reads its page
+   * from its own origin rather than from this actor.
+   *
+   * @returns {boolean}
+   */
+  get #isGenTabDocument() {
+    return !!this.manager?.documentPrincipal?.schemeIs("moz-ai");
   }
 
   /**
@@ -240,13 +268,18 @@ export class AITabParent extends JSWindowActorParent {
       return;
     }
 
+    this.#pageUuid = pageData.uuid;
+    if (this.#isGenTabDocument) {
+      this.sendAsyncMessage("AITab:RefreshPageData", null);
+      return;
+    }
+
     const page = this.#getPageForUI(pageData);
     if (!page) {
       return;
     }
 
     this.sendAsyncMessage("AITab:RefreshPageData", page);
-    this.#pageUuid = pageData.uuid;
   };
 
   /**
@@ -326,6 +359,40 @@ export class AITabParent extends JSWindowActorParent {
       console.error("Failed to retrieve AI Tab page:", error);
       return { success: false, error: "Failed to retrieve page" };
     }
+  }
+
+  /**
+   * Presentation details of a GenTab document, whose content the document
+   * reads from its own origin.
+   *
+   * @returns {Promise<{createdAtLabel: string}>}
+   */
+  async #handleGetPageInfo() {
+    const pageDataResults = await this.#getPageData();
+    const pageData = pageDataResults?.pageData;
+    if (!pageData) {
+      return { createdAtLabel: "" };
+    }
+
+    this.#storeFavicon(pageDataResults.url).catch(console.error);
+    this.#pageUuid = pageData.uuid;
+    return { createdAtLabel: formatCreatedAt(pageData.createdAt) };
+  }
+
+  /**
+   * Prepares the surface a moz-ai: GenTab document read from its own origin
+   * for rendering. The surface comes from a web content process, so it is
+   * only accepted in the shape A2UI expects.
+   *
+   * @param {{surface: import("../../models/aitab/AITab.sys.mjs").A2UISurface}} data
+   * @returns {{page: HydratedAITabData}}
+   */
+  #handleHydratePage(data) {
+    const surface = data?.surface;
+    if (!Array.isArray(surface?.components)) {
+      throw new Error("Invalid GenTab surface");
+    }
+    return { page: new lazy.A2UI(surface).toUI() };
   }
 
   /**
