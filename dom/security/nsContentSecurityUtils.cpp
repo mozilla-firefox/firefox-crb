@@ -866,6 +866,14 @@ void JSHackPrefObserver::PrefChanged(const char* aPref, void* aData) {
 
 static bool sJSHackObserverAdded = false;
 
+Atomic<bool, mozilla::Relaxed> sAutoConfigUnsandboxed(false);
+
+/* static */
+void nsContentSecurityUtils::NotifyUnsandboxedAutoConfig() {
+  sAutoConfigUnsandboxed = true;
+  sJSHacksChecked = false;
+}
+
 /* static */
 void nsContentSecurityUtils::DetectJsHacks() {
   // We can only perform the check of this preference on the Main Thread
@@ -887,9 +895,9 @@ void nsContentSecurityUtils::DetectJsHacks() {
     return;
   }
 
-  static const char* kObservedPrefs[] = {
-      "xpinstall.signatures.required", "general.config.filename",
-      "autoadmin.global_config_url", "autoadmin.failover_to_cached"};
+  static const char* kObservedPrefs[] = {"xpinstall.signatures.required",
+                                         "autoadmin.global_config_url",
+                                         "autoadmin.failover_to_cached"};
   if (MOZ_UNLIKELY(!sJSHackObserverAdded)) {
     Preferences::RegisterCallbacks(JSHackPrefObserver::PrefChanged,
                                    kObservedPrefs);
@@ -916,11 +924,7 @@ void nsContentSecurityUtils::DetectJsHacks() {
     return;
   }
 
-  if (Preferences::HasDefaultValue("general.config.filename")) {
-    sJSHacksPresent = true;
-    return;
-  }
-  if (Preferences::HasUserValue("general.config.filename")) {
+  if (sAutoConfigUnsandboxed) {
     sJSHacksPresent = true;
     return;
   }

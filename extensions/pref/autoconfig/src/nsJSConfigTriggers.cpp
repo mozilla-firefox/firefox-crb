@@ -12,6 +12,7 @@
 #include "mozilla/NullPrincipal.h"
 #include "mozilla/dom/ScriptSettings.h"
 #include "mozilla/dom/ChromeUtilsBinding.h"
+#include "nsContentSecurityUtils.h"
 #include "nsContentUtils.h"
 #include "nsJSPrincipals.h"
 #include "nsIScriptError.h"
@@ -36,6 +37,9 @@ nsresult CentralizedAdminPrefManagerInit(bool aSandboxEnabled) {
   if (autoconfigSb.initialized()) return NS_OK;
 
   sandboxEnabled = aSandboxEnabled;
+  if (!sandboxEnabled) {
+    nsContentSecurityUtils::NotifyUnsandboxedAutoConfig();
+  }
 
   // Grab XPConnect.
   nsCOMPtr<nsIXPConnect> xpc = nsIXPConnect::XPConnect();

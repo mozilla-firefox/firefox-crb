@@ -51,6 +51,8 @@ class nsContentSecurityUtils {
   // disabled. We can't/won't enforce strong security for people with those
   // hacks. The function will cache its result.
   static void DetectJsHacks();
+  // Called by AutoConfig when it runs its scripts unsandboxed.
+  static void NotifyUnsandboxedAutoConfig();
   // Helper function for detecting custom agent styles
   static void DetectCssHacks();
 
