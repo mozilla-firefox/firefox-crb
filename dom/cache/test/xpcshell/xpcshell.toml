@@ -28,6 +28,8 @@ prefs = ["security.storage.encryption.sqlite.enabled=false"]
 # Bug 1996558: migrates a plaintext profile fixture that obfsvfs cannot read; runs with SQLite encryption off.
 prefs = ["security.storage.encryption.sqlite.enabled=false"]
 
+["test_mozAiOrigin.js"]
+
 ["test_originInit.js"]
 
 ["test_padding_error_handle.js"]
