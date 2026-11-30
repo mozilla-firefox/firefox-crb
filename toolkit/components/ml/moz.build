@@ -58,9 +58,6 @@ EXPORTS.mozilla.ml += [
     "MLUtils.h",
 ]
 
-with Files("docs/**"):
-    SCHEDULES.exclusive = ["docs"]
-
 XPCOM_MANIFESTS += [
     "components.conf",
 ]
