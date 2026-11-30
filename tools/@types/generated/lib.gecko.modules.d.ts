@@ -593,6 +593,7 @@ export interface Modules {
   "moz-src:///browser/modules/ASWebAuthSessionService.sys.mjs": typeof import("moz-src:///browser/modules/ASWebAuthSessionService.sys.mjs"),
   "moz-src:///browser/modules/CanvasPermissionPromptHelper.sys.mjs": typeof import("moz-src:///browser/modules/CanvasPermissionPromptHelper.sys.mjs"),
   "moz-src:///browser/modules/ContextId.sys.mjs": typeof import("moz-src:///browser/modules/ContextId.sys.mjs"),
+  "moz-src:///browser/modules/PanicButtonNotifier.sys.mjs": typeof import("moz-src:///browser/modules/PanicButtonNotifier.sys.mjs"),
   "moz-src:///browser/modules/PrivateBrowsingUI.sys.mjs": typeof import("moz-src:///browser/modules/PrivateBrowsingUI.sys.mjs"),
   "moz-src:///browser/modules/ReduceMotionManager.sys.mjs": typeof import("moz-src:///browser/modules/ReduceMotionManager.sys.mjs"),
   "moz-src:///browser/modules/SerialDeviceSharingHelper.sys.mjs": typeof import("moz-src:///browser/modules/SerialDeviceSharingHelper.sys.mjs"),
