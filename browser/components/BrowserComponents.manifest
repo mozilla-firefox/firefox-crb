@@ -88,7 +88,7 @@ category browser-window-delayed-startup moz-src:///browser/components/taskbartab
 category browser-window-delayed-startup resource://gre/modules/RosettaUtils.sys.mjs RosettaUtils.maybeWarnAboutRosetta
 #endif
 category browser-window-delayed-startup resource:///modules/ReducedProtectionNotification.sys.mjs ReducedProtectionNotification.observePref
-category browser-window-delayed-startup chrome://browser/content/browser.js#BrowserOffline BrowserOffline.init
+category browser-window-delayed-startup moz-src:///browser/modules/BrowserOffline.sys.mjs BrowserOffline.init
 category browser-window-delayed-startup chrome://browser/content/browser.js#FullZoom FullZoom.init
 category browser-window-delayed-startup chrome://browser/content/customizableui/panelUI.js PanelUI.init
 category browser-window-delayed-startup chrome://browser/content/browser-places.js#BookmarkingUI BookmarkingUI.init
@@ -170,7 +170,7 @@ category browser-window-unload-delayed-startup chrome://browser/content/browser.
 category browser-window-unload-delayed-startup chrome://browser/content/browser-siteProtections.js gProtectionsHandler.uninit
 category browser-window-unload-delayed-startup chrome://browser/content/browser-trustPanel.js gTrustPanelHandler.uninit
 category browser-window-unload-delayed-startup chrome://browser/content/browser.js#FullZoom FullZoom.destroy
-category browser-window-unload-delayed-startup chrome://browser/content/browser.js BrowserOffline.uninit
+category browser-window-unload-delayed-startup moz-src:///browser/modules/BrowserOffline.sys.mjs BrowserOffline.uninit
 category browser-window-unload-delayed-startup chrome://browser/content/customizableui/panelUI.js PanelUI.uninit
 category browser-window-unload-delayed-startup moz-src:///browser/modules/Win7Features.sys.mjs Win7Features.onCloseWindow
 category browser-window-unload-delayed-startup chrome://browser/content/browser-thumbnails.js gBrowserThumbnails.uninit
