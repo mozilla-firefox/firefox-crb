@@ -182,6 +182,7 @@ import org.mozilla.fenix.browser.browsingmode.BrowsingMode
 import org.mozilla.fenix.browser.browsingmode.BrowsingModeObserver
 import org.mozilla.fenix.browser.permissions.FenixSitePermissionLearnMoreUrlProvider
 import org.mozilla.fenix.browser.readermode.DefaultReaderModeController
+import org.mozilla.fenix.browser.readermode.PowerSavingModeReaderViewBinding
 import org.mozilla.fenix.browser.readermode.ReaderModeController
 import org.mozilla.fenix.browser.reloadcover.TabReloadCoverFeature
 import org.mozilla.fenix.browser.reloadcover.TabReloadCoverGating
@@ -2191,7 +2192,9 @@ abstract class BaseBrowserFragment :
         val preferredColorScheme = components.core.getPreferredColorScheme()
         if (components.core.engine.settings.preferredColorScheme != preferredColorScheme) {
             components.core.engine.settings.preferredColorScheme = preferredColorScheme
-            components.useCases.sessionUseCases.reload()
+            getSafeCurrentTab()
+                ?.takeIf { PowerSavingModeReaderViewBinding.canReloadForColorScheme(it, components.appStore.state) }
+                ?.let { components.useCases.sessionUseCases.reload(it.id) }
         }
         hideToolbar()
 
