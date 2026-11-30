@@ -235,7 +235,7 @@ xpcAccessibilityService::SetCacheDomains(uint64_t aCacheDomains) {
     return NS_ERROR_SERVICE_NOT_AVAILABLE;
   }
 
-  accService->SetCacheDomains(aCacheDomains);
+  accService->SetCacheDomains(GetCacheDomainSuperset(aCacheDomains));
   return NS_OK;
 }
 
