@@ -20,7 +20,7 @@ import org.mozilla.fenix.helpers.MatcherHelper.itemWithResId
 import org.mozilla.fenix.helpers.MatcherHelper.itemWithResIdContainingText
 import org.mozilla.fenix.helpers.TestAssetHelper.waitingTime
 import org.mozilla.fenix.helpers.TestHelper.mDevice
-import org.mozilla.fenix.helpers.TestHelper.packageName
+import org.mozilla.fenix.shortcut.CreateShortcutDialogTestTags
 
 /** Implementation of Robot Pattern for the Add to homescreen feature. */
 class AddToHomeScreenRobot(private val composeTestRule: ComposeTestRule) {
@@ -147,10 +147,11 @@ fun addToHomeScreen(
     return AddToHomeScreenRobot.Transition(composeTestRule)
 }
 
-private fun cancelAddToHomeScreenButton() = itemWithResId("$packageName:id/cancel_button")
+private fun cancelAddToHomeScreenButton() = itemWithResId(CreateShortcutDialogTestTags.CANCEL_BUTTON)
 
-private fun confirmAddToHomeScreenButton() = itemWithResId("$packageName:id/add_button")
+private fun confirmAddToHomeScreenButton() = itemWithResId(CreateShortcutDialogTestTags.ADD_BUTTON)
 
-private fun shortcutTextField() = itemWithResId("$packageName:id/shortcut_text")
+private fun shortcutTextField() = itemWithResId(CreateShortcutDialogTestTags.SHORTCUT_TEXT)
 
-private fun shortcutTitle(title: String) = itemWithResIdContainingText("$packageName:id/shortcut_text", title)
+private fun shortcutTitle(title: String) =
+    itemWithResIdContainingText(CreateShortcutDialogTestTags.SHORTCUT_TEXT, title)
