@@ -86,6 +86,17 @@ interface nsIGtkIMContextEmulator : nsISupports
     VERTICAL_WRITING    = 1 << 8,
   };
   void onSetInputHints(in nsIGtkIMContextEmulator_InputHints hints);
+
+  /**
+   * Called when `gtk_im_context_filter_keypress` is called.
+   */
+  boolean onFilterKeyPress(in boolean is_press,
+                           in unsigned long time,
+                           in unsigned long state,
+                           in unsigned long keyval,
+                           in unsigned short hardware_keycode,
+                           in octet group,
+                           in boolean is_modifier);
 };
 
 /**
@@ -137,4 +148,19 @@ interface nsIGtkIMETester : nsISupports
    * Set IM name returned by gtk_im_get_context_id()
    */
   void setContextID(in nsIGtkIMContextEmulator sender, in AUTF8String id);
+
+  /**
+   * Send key press or release event.
+   *
+   * The arguments correspond to the members of GdkEventKey.
+   */
+  [can_run_script]
+  void sendKeyEvent(in nsIGtkIMContextEmulator sender,
+                    in boolean is_press,
+                    in unsigned long time,
+                    in unsigned long state,
+                    in unsigned long keyval,
+                    in unsigned short hardware_keycode,
+                    in octet group,
+                    in boolean is_modifier);
 };
