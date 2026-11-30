@@ -131,6 +131,8 @@ class BackgroundServices(
             supportedEngines = supportedEngines,
             periodicSyncConfig = PeriodicSyncConfig(periodMinutes = 240), // four hours
             syncDecouplingEnabled = settings.syncDecouplingEnabled,
+            // Per-device engine choices aren't ready to land yet. This will likely come from Nimbus.
+            perDeviceSyncing = true,
         )
     }
 

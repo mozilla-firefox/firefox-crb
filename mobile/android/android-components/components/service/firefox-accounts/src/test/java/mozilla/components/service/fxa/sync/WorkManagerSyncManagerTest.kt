@@ -687,6 +687,7 @@ class WorkManagerSyncManagerTest {
                 failures = emptyMap(),
                 persistedState = "{\"foo\": \"bar\"}",
                 declined = null,
+                accountEngineChoices = null,
                 nextSyncAllowedAt = null,
                 telemetryJson = null,
             )

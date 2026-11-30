@@ -34,6 +34,9 @@ permalink: /changelog/
   * 🆕 Added `CustomizableMenuState.editableGroupIds` and `CustomizableMenuAction.Update.editableGroupIds`, the groups the customize menu screen shows a button for editing the items of, which dispatches the new `CustomizableMenuAction.EditGroupItemsClicked`. [Bug 2090975](https://bugzilla.mozilla.org/show_bug.cgi?id=2090975)
   * 🆕 Added `CustomizableMenuItemsAction.ItemsChanged`, which `EditMenuItemsContent` dispatches when the user drags an item to another place inside its section or inside the item it is in. [Bug 2090976](https://bugzilla.mozilla.org/show_bug.cgi?id=2090976)
 
+* **concept-sync** and **service-firefox-accounts**
+  * 🆕 Added `SyncConfig.perDeviceSyncing`, for engine choices specific to each device rather than shared by the account. Also added `FxaAccountManager.isPerDeviceSyncing`, `SyncEnginesStorage.isEnabled` and `SyncEnginesStorage.enabledEngines`.
+
 # 162.0
 * **concept-engine**
   * Added an optional `title` to `HitResult.IMAGE_SRC`.
