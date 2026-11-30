@@ -85,7 +85,8 @@ typedef enum JSGCParamKey {
    *
    * This will be rounded to the nearest gc::ChunkSize.
    *
-   * Pref: javascript.options.mem.nursery.max_kb
+   * Prefs: javascript.options.mem.nursery.max_kb and
+   *        javascript.options.mem.worker.nursery.max_kb.
    * Default: JS::DefaultNurseryMaxBytes
    */
   JSGC_MAX_NURSERY_BYTES = 2,
