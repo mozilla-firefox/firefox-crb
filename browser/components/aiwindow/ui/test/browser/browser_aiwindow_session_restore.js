@@ -448,13 +448,13 @@ add_task(async function test_restore_pending_aitab_into_existing_smart_tab() {
     }
     await ChatStore.destroyDatabase();
     await AITabStore.destroyDatabase();
-    _setRemoteClientForTesting({ get: async () => MOCK_RS_RECORDS });
+    await PromptRecordsTestUtils.serve(MOCK_RS_RECORDS);
     restoreSignIn();
     await SpecialPowers.popPrefEnv();
   }
 
   async function arrangePendingAITabRestore() {
-    mockAITabPrompts();
+    await mockAITabPrompts();
     win = await openAIWindow();
     const { sidebarBrowser } = await openAIWindowSidebar(win, pageUrl);
     await createAITabFromSmartbar(sidebarBrowser);
@@ -462,10 +462,11 @@ add_task(async function test_restore_pending_aitab_into_existing_smart_tab() {
     await saveSessionAndReopenWindow();
   }
 
-  function mockAITabPrompts() {
-    _setRemoteClientForTesting({
-      get: async () => [...MOCK_RS_RECORDS, ...AITAB_GENERATION_RECORDS],
-    });
+  async function mockAITabPrompts() {
+    await PromptRecordsTestUtils.serve([
+      ...MOCK_RS_RECORDS,
+      ...AITAB_GENERATION_RECORDS,
+    ]);
   }
 
   async function waitForPendingAITabPersisted(sidebarBrowser) {
