@@ -936,6 +936,34 @@ add_task(function test_extra_protocols() {
   Assert.equal(url.filePath, "/blog/vim-tips/");
 });
 
+add_task(function test_moz_ai() {
+  let url = Services.io.newURI("moz-ai://cookie-recipes/");
+  Assert.ok(url instanceof Ci.nsIStandardURL);
+  Assert.equal(url.host, "cookie-recipes");
+  Assert.equal(url.filePath, "/");
+
+  url = Services.io.newURI(
+    "moz-ai://14b87955-c9a2-48b9-8efb-32fc8d029dc8/cat.jpg"
+  );
+  Assert.equal(url.host, "14b87955-c9a2-48b9-8efb-32fc8d029dc8");
+  Assert.equal(url.filePath, "/cat.jpg");
+
+  url = Services.io.newURI("../../other/x.png", null, url);
+  Assert.equal(
+    url.spec,
+    "moz-ai://14b87955-c9a2-48b9-8efb-32fc8d029dc8/other/x.png"
+  );
+
+  url = Services.io.newURI("moz-ai:///index.gentab");
+  Assert.equal(url.spec, "moz-ai://index.gentab/");
+
+  const principal = Services.scriptSecurityManager.createContentPrincipal(
+    Services.io.newURI("moz-ai://cookie-recipes/index.gentab"),
+    {}
+  );
+  Assert.equal(principal.origin, "moz-ai://cookie-recipes");
+});
+
 // TEST MAIN FUNCTION
 // ------------------
 add_task(function mainTest() {
