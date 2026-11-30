@@ -10764,7 +10764,6 @@ class TabProgressListener {
           this.#documentGlobal.gInitialPages.includes(originalLocation.spec) &&
           this._browser.initialPageLoadedFromUserAction !=
             originalLocation.spec &&
-          this._browser.currentURI &&
           this._browser.currentURI.spec == "about:blank";
 
         // Indicating that we started a load will allow the location
