@@ -27,7 +27,7 @@ import mozilla.components.support.base.log.logger.Logger
 import mozilla.components.support.ktx.kotlin.getOrigin
 
 private const val NOTIFICATION_CHANNEL_ID = "mozac.feature.webnotifications.generic.channel"
-private const val PENDING_INTENT_TAG = "mozac.feature.webnotifications.generic.pendingintent"
+internal const val PENDING_INTENT_TAG = "mozac.feature.webnotifications.generic.pendingintent"
 internal const val NOTIFICATION_ID = 1
 
 /**

@@ -17,6 +17,7 @@ import mozilla.components.browser.icons.Icon.Source
 import mozilla.components.browser.icons.IconRequest
 import mozilla.components.browser.icons.IconRequest.Size
 import mozilla.components.concept.engine.webnotifications.WebNotification
+import mozilla.components.support.base.ids.SharedIdsHelper
 import mozilla.components.support.ktx.kotlin.tryGetHostFromUrl
 
 internal class NativeNotificationBridge(
@@ -25,6 +26,7 @@ internal class NativeNotificationBridge(
 ) {
     companion object {
         internal const val EXTRA_ON_CLICK = "mozac.feature.webnotifications.generic.onclick"
+        internal const val EXTRA_ON_CLICK_ACTION = "mozac.feature.webnotifications.generic.onclick.action"
     }
 
     /** Create a system [Notification] from this [WebNotification]. */
@@ -61,12 +63,12 @@ internal class NativeNotificationBridge(
                 val intent =
                     Intent(context, activityClass).apply {
                         putExtra(EXTRA_ON_CLICK, notification.engineNotification)
-                        action = browserAction.name
+                        putExtra(EXTRA_ON_CLICK_ACTION, browserAction.name)
                     }
                 val pendingIntent =
                     PendingIntent.getActivity(
                         context,
-                        requestId,
+                        SharedIdsHelper.getNextIdForTag(context, PENDING_INTENT_TAG),
                         intent,
                         PendingIntent.FLAG_IMMUTABLE,
                     )

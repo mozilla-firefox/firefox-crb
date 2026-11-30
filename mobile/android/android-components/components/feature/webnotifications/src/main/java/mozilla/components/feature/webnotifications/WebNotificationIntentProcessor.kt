@@ -24,7 +24,10 @@ class WebNotificationIntentProcessor(private val engine: Engine) : IntentProcess
         return when (engineNotification) {
             null -> false
             else -> {
-                engine.handleWebNotificationClick(engineNotification, intent.action)
+                engine.handleWebNotificationClick(
+                    engineNotification,
+                    intent.getStringExtra(NativeNotificationBridge.EXTRA_ON_CLICK_ACTION),
+                )
                 true
             }
         }
