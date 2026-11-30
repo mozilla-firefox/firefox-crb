@@ -86,9 +86,14 @@ class IntentProcessors(
         ExternalDeepLinkIntentProcessor()
     }
 
+    private val webAppIntentProcessor by lazy {
+        WebAppIntentProcessor(store, customTabsUseCases.addWebApp, sessionUseCases.loadUrl, manifestStorage)
+    }
+
     val externalAppIntentProcessors by lazy {
         listOf(
-            WebAppIntentProcessor(store, customTabsUseCases.addWebApp, sessionUseCases.loadUrl, manifestStorage),
+            WebNotificationIntentProcessor(engine, launchProcessor = webAppIntentProcessor),
+            webAppIntentProcessor,
             FennecWebAppIntentProcessor(context, customTabsUseCases, manifestStorage),
         )
     }
