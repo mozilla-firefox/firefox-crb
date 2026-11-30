@@ -372,8 +372,8 @@ class AliasSet {
     WasmHeap = 1 << 7,          // A wasm heap load
     WasmHeapMeta = 1 << 8,      // The wasm heap base pointer and
                                 // bounds check limit, in Instance.
-    ArrayBufferViewLengthOrOffset =
-        1 << 9,                  // An array buffer view's length or byteOffset
+    ArrayBufferViewLengthOrOffset = 1
+        << 9,                    // An array buffer view's length or byteOffset
     WasmGlobalCell = 1 << 10,    // A wasm global cell
     WasmTableElement = 1 << 11,  // An element of a wasm table
     WasmTableMeta = 1 << 12,     // A wasm table elements pointer and
@@ -9252,21 +9252,6 @@ class MIsTypedArray : public MUnaryInstruction,
     }
     return AliasSet::None();
   }
-};
-
-// Allocate the generator object for a frame.
-class MGenerator : public MTernaryInstruction,
-                   public MixPolicy<ObjectPolicy<0>, ObjectPolicy<1>>::Data {
-  explicit MGenerator(MDefinition* callee, MDefinition* environmentChain,
-                      MDefinition* argsObject)
-      : MTernaryInstruction(classOpcode, callee, environmentChain, argsObject) {
-    setResultType(MIRType::Object);
-  };
-
- public:
-  INSTRUCTION_HEADER(Generator)
-  TRIVIAL_NEW_WRAPPERS
-  NAMED_OPERANDS((0, callee), (1, environmentChain), (2, argsObject))
 };
 
 class MMaybeExtractAwaitValue : public MBinaryInstruction,
