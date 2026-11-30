@@ -118,7 +118,7 @@ category browser-window-sessionstore-initialized chrome://browser/content/browse
 # _schedulePerWindowIdleTasks once all windows have been restored. Each consumer
 # runs in its own idle callback, and consumers are dropped if the window closes
 # before they run.
-category browser-window-idle-tasks chrome://browser/content/browser.js#gReduceMotionManager gReduceMotionManager.init
+category browser-window-idle-tasks moz-src:///browser/modules/ReduceMotionManager.sys.mjs ReduceMotionManager.init
 category browser-window-idle-tasks chrome://browser/content/browser.js#Win7Features Win7Features.onOpenWindow
 category browser-window-idle-tasks chrome://browser/content/browser-sync.js gSync.init
 category browser-window-idle-tasks chrome://browser/content/browser-thumbnails.js gBrowserThumbnails.init
