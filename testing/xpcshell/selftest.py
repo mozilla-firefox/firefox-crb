@@ -1333,6 +1333,32 @@ add_test({
             groups,
         )
 
+    def testSequentialOverlapsParallel(self):
+        """
+        Check that run-sequentially tests start while the parallel tests are
+        still running, rather than after all of them are done.
+        """
+        self.writeFile("test_basic.js", SIMPLE_PASSING_TEST)
+        self.writeFile("test_add_test_simple.js", ADD_TEST_SIMPLE)
+        self.writeManifest([
+            "test_basic.js",
+            ("test_add_test_simple.js", 'run-sequentially = ["true"]'),
+        ])
+        raw = six.StringIO()
+        self.x.log.add_handler(StreamHandler(raw, JSONFormatter()))
+
+        self.assertTestResult(True)
+        self.assertEqual(2, self.x.passCount)
+        events = [
+            (r["action"], os.path.basename(r.get("test", r.get("name", ""))))
+            for r in (json.loads(l) for l in raw.getvalue().splitlines())
+            if r["action"] in ("test_start", "group_end")
+        ]
+        self.assertLess(
+            events.index(("test_start", "test_add_test_simple.js")),
+            events.index(("group_end", "parallel")),
+        )
+
     def testCrashWithRetry(self):
         """
         Test that a test that also crashes when retried fails the group.
