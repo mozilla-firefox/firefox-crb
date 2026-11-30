@@ -5,6 +5,8 @@ permalink: /changelog/
 ---
 
 # 163.0 (In Development)
+* **feature-webnotifications**
+  * 🆕 Added `launchIntentProvider` to `WebNotificationFeature` and `launchProcessor` to `WebNotificationIntentProcessor`, so that tapping a web notification can open another activity, such as an installed web app. [Bug 1880000](https://bugzilla.mozilla.org/show_bug.cgi?id=1880000)
 * **compose-base**
   * 🆕 Added `CFRTooltip`, `CFR` and their supporting types in `mozilla.components.compose.base.cfr`. [Bug 2096210](https://bugzilla.mozilla.org/show_bug.cgi?id=2096210)
 * **compose-cfr**
