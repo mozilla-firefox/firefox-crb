@@ -5,6 +5,8 @@ head = ""
 
 ["test_mozai_chrome_subresources.js"]
 
+["test_mozai_l10n.js"]
+
 ["test_oa_partitionKey_pattern.js"]
 
 ["test_origin.js"]
