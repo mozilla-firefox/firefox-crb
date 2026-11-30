@@ -130,6 +130,7 @@ XPIDL_SOURCES += [
     "nsIFormatConverter.idl",
     "nsIGfxInfo.idl",
     "nsIGfxInfoDebug.idl",
+    "nsIGtkIMETester.idl",
     "nsIMockDragServiceController.idl",
     "nsIPaper.idl",
     "nsIPaperMargin.idl",
