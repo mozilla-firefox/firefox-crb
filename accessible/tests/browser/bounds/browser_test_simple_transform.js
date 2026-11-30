@@ -229,3 +229,23 @@ addAccessibleTask(
   },
   { topLevel: true, iframe: true, remoteIframe: true }
 );
+
+// Test that the bounds of a rotated element's descendant follow a size change
+// of the rotated element, since the transform origin depends on its size.
+addAccessibleTask(
+  `
+<div id="rotated" style="transform: rotate(180deg); width: 100px; height: 100px;">
+  <p id="rotatedP">hello</p>
+</div>
+  `,
+  async function (browser, docAcc) {
+    await testBoundsWithContent(docAcc, "rotatedP", browser);
+
+    await invokeContentTask(browser, [], () => {
+      content.document.getElementById("rotated").style.height = "500px";
+    });
+    await waitForContentPaint(browser);
+    await testBoundsWithContent(docAcc, "rotatedP", browser);
+  },
+  { topLevel: true, iframe: true, remoteIframe: true }
+);
