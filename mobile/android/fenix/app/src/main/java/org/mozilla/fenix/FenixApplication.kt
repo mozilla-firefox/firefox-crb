@@ -123,6 +123,7 @@ import org.mozilla.fenix.ext.isKnownSearchDomain
 import org.mozilla.fenix.home.collections.migration.CollectionsToTabGroupsMigrationWorker
 import org.mozilla.fenix.home.topsites.getTopSitesConfig
 import org.mozilla.fenix.lifecycle.PowerSaveModeFeature
+import org.mozilla.fenix.lifecycle.PowerSavingModeThemeFeature
 import org.mozilla.fenix.lifecycle.StoreLifecycleObserver
 import org.mozilla.fenix.nimbus.FxNimbus
 import org.mozilla.fenix.onboarding.MARKETING_CHANNEL_ID
@@ -458,6 +459,10 @@ open class FenixApplication : Application(), Provider, ThemeProvider {
                 ),
                 PowerSaveModeFeature(
                     context = applicationContext,
+                    appStore = components.appStore,
+                    settings = components.settings,
+                ),
+                PowerSavingModeThemeFeature(
                     appStore = components.appStore,
                     settings = components.settings,
                 ),

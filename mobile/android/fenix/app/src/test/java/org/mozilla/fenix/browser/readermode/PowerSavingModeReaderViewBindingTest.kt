@@ -12,6 +12,7 @@ import mozilla.components.browser.state.action.ReaderAction
 import mozilla.components.browser.state.action.TabListAction
 import mozilla.components.browser.state.state.BrowserState
 import mozilla.components.browser.state.state.ReaderState
+import mozilla.components.browser.state.state.createCustomTab
 import mozilla.components.browser.state.state.createTab
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.feature.readerview.ReaderViewFeature.ColorScheme
@@ -387,6 +388,61 @@ class PowerSavingModeReaderViewBindingTest {
 
             assertEquals(0, readerModeController.hideReaderViewCount)
         }
+
+    private fun tab(readerable: Boolean = true, active: Boolean = false) =
+        createTab(url = ARTICLE_URL, id = TAB_ID, readerState = ReaderState(readerable = readerable, active = active))
+
+    @Test
+    fun `GIVEN a reader view is displayed WHEN checking whether to reload for a color scheme THEN it is not reloaded`() {
+        val tab = tab(active = true)
+
+        assertFalse(PowerSavingModeReaderViewBinding.canReloadForColorScheme(tab, AppState()))
+        assertFalse(
+            PowerSavingModeReaderViewBinding.canReloadForColorScheme(tab, AppState(isPowerSavingModeActive = true))
+        )
+    }
+
+    @Test
+    fun `GIVEN Power Saving Mode is active WHEN checking whether to reload a readerable page for a color scheme THEN it is not reloaded`() {
+        val appState = AppState(isPowerSavingModeActive = true)
+
+        assertFalse(PowerSavingModeReaderViewBinding.canReloadForColorScheme(tab(), appState))
+    }
+
+    @Test
+    fun `GIVEN the user left a forced reader view WHEN checking whether to reload that page for a color scheme THEN it is reloaded`() {
+        val appState =
+            AppState(
+                isPowerSavingModeActive = true,
+                powerSavingModeForcedReaderViewUrls = mapOf(TAB_ID to ARTICLE_URL),
+            )
+
+        assertTrue(PowerSavingModeReaderViewBinding.canReloadForColorScheme(tab(), appState))
+    }
+
+    @Test
+    fun `GIVEN Power Saving Mode is not active WHEN checking whether to reload a readerable page for a color scheme THEN it is reloaded`() {
+        assertTrue(PowerSavingModeReaderViewBinding.canReloadForColorScheme(tab(), AppState()))
+    }
+
+    @Test
+    fun `GIVEN Power Saving Mode is active WHEN checking whether to reload a page that isn't readerable for a color scheme THEN it is reloaded`() {
+        val appState = AppState(isPowerSavingModeActive = true)
+
+        assertTrue(PowerSavingModeReaderViewBinding.canReloadForColorScheme(tab(readerable = false), appState))
+    }
+
+    @Test
+    fun `GIVEN a custom tab WHEN checking whether to reload it for a color scheme THEN it is reloaded`() {
+        val customTab = createCustomTab(url = ARTICLE_URL)
+
+        assertTrue(
+            PowerSavingModeReaderViewBinding.canReloadForColorScheme(
+                customTab,
+                AppState(isPowerSavingModeActive = true),
+            )
+        )
+    }
 
     private companion object {
         const val TAB_ID = "test-tab"
