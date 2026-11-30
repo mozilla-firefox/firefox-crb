@@ -2211,6 +2211,7 @@ static RefPtr<dom::BrowsingContextCallbackReceivedPromise> SwitchToNewTab(
   openInfo->mForceNoOpener = true;
   openInfo->mIsRemote = true;
   openInfo->mPrincipalToInheritForAboutBlank = triggeringPrincipal;
+  openInfo->mHasPlannedNavigationForWebDriver = true;
 
   // Do the actual work to open a new tab or window async.
   nsresult rv = NS_DispatchToMainThread(NS_NewRunnableFunction(

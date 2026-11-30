@@ -56,6 +56,7 @@
 #include "mozilla/dom/SyncedContextInlines.h"
 #include "mozilla/dom/XULFrameElement.h"
 #include "mozilla/ipc/ProtocolUtils.h"
+#include "mozilla/ipc/URIUtils.h"
 #include "mozilla/net/DocumentLoadListener.h"
 #include "mozilla/net/RequestContextService.h"
 #include "mozilla/Assertions.h"
@@ -92,6 +93,7 @@
 #include "nsISHistory.h"
 #include "nsJSUtils.h"
 #include "nsContentUtils.h"
+#include "nsNetUtil.h"
 #include "nsPIDOMWindowInlines.h"
 #include "nsQueryObject.h"
 #include "nsSandboxFlags.h"
@@ -600,12 +602,12 @@ already_AddRefed<BrowsingContext> BrowsingContext::CreateIndependent(
   return bc.forget();
 }
 
-void BrowsingContext::EnsureAttached() {
+void BrowsingContext::EnsureAttached(const InitialNavigation& aNavigation) {
   if (!mEverAttached) {
     Register(this);
 
     // Attach the browsing context to the tree.
-    Attach(/* aFromIPC */ false, /* aOriginProcess */ nullptr);
+    Attach(/* aFromIPC */ false, /* aOriginProcess */ nullptr, aNavigation);
   }
 }
 
@@ -705,7 +707,8 @@ mozilla::ipc::IPCResult BrowsingContext::CreateFromIPC(
 
   Register(context);
 
-  context->Attach(/* aFromIPC */ true, aOriginProcess);
+  context->Attach(/* aFromIPC */ true, aOriginProcess,
+                  aInit.mInitialNavigation);
 
   if (XRE_IsParentProcess()) {
     correction.SendCorrection(context, aOriginProcess);
@@ -1017,7 +1020,43 @@ const char* BrowsingContext::BrowsingContextCoherencyChecks(
   return nullptr;
 }
 
-void BrowsingContext::Attach(bool aFromIPC, ContentParent* aOriginProcess) {
+/* static */ bool BrowsingContext::HasPlannedNavigationForURI(nsIURI* aURI) {
+  return aURI && !aURI->SchemeIs("javascript") &&
+         !NS_IsAboutBlankAllowQueryAndFragment(aURI);
+}
+
+static BrowsingContext::InitialNavigation ResolveInitialNavigation(
+    const BrowsingContext::InitialNavigation& aNavigation,
+    WindowContext* aParent) {
+  if (aNavigation.is<bool>()) {
+    return aNavigation;
+  }
+  const auto& src = aNavigation.as<nsCOMPtr<nsIURI>>();
+  if (!BrowsingContext::HasPlannedNavigationForURI(src)) {
+    return AsVariant(false);
+  }
+
+  for (WindowContext* ancestor = aParent; ancestor;
+       ancestor = ancestor->GetParentWindowContext()) {
+    nsIURI* uri;
+    if (XRE_IsParentProcess()) {
+      uri = ancestor->Canonical()->GetDocumentURI();
+    } else if (Document* doc = ancestor->GetExtantDoc()) {
+      uri = doc->GetDocumentURI();
+    } else {
+      // Only the parent process can check out-of-process ancestors.
+      return aNavigation;
+    }
+    bool matches = false;
+    if (uri && NS_SUCCEEDED(src->EqualsExceptRef(uri, &matches)) && matches) {
+      return AsVariant(false);
+    }
+  }
+  return AsVariant(true);
+}
+
+void BrowsingContext::Attach(bool aFromIPC, ContentParent* aOriginProcess,
+                             const InitialNavigation& aNavigation) {
   MOZ_DIAGNOSTIC_ASSERT(!mEverAttached);
   MOZ_DIAGNOSTIC_ASSERT_IF(aFromIPC, aOriginProcess || XRE_IsContentProcess());
   mEverAttached = true;
@@ -1083,9 +1122,13 @@ void BrowsingContext::Attach(bool aFromIPC, ContentParent* aOriginProcess) {
 
   if (XRE_IsContentProcess() && !aFromIPC) {
     // Send attach to our parent if we need to.
-    ContentChild::GetSingleton()->SendCreateBrowsingContext(
-        mGroup->Id(), GetIPCInitializer());
+    auto init = GetIPCInitializer();
+    init.mInitialNavigation =
+        ResolveInitialNavigation(aNavigation, mParentWindow);
+    ContentChild::GetSingleton()->SendCreateBrowsingContext(mGroup->Id(), init);
   } else if (XRE_IsParentProcess()) {
+    Canonical()->mHasPlannedNavigationForWebDriver =
+        ResolveInitialNavigation(aNavigation, mParentWindow).as<bool>();
     // If this window was created as a subframe by a content process, it must be
     // being hosted within the same BrowserParent as its mParentWindow.
     // Toplevel BrowsingContexts created by content have their BrowserParent
@@ -4733,13 +4776,11 @@ bool ParamTraits<MaybeDiscarded<BrowsingContext>>::Read(
   return true;
 }
 
-IMPLEMENT_IPC_SERIALIZER_WITH_FIELDS(BrowsingContext::IPCInitializer, mId,
-                                     mParentId, mOpenerInnerWindowId,
-                                     mWindowless, mUseRemoteTabs,
-                                     mUseRemoteSubframes, mCreatedDynamically,
-                                     mChildOffset, mOriginAttributes,
-                                     mRequestContextId, mSessionHistoryIndex,
-                                     mSessionHistoryCount, mFields);
+IMPLEMENT_IPC_SERIALIZER_WITH_FIELDS(
+    BrowsingContext::IPCInitializer, mId, mParentId, mOpenerInnerWindowId,
+    mWindowless, mUseRemoteTabs, mUseRemoteSubframes, mCreatedDynamically,
+    mInitialNavigation, mChildOffset, mOriginAttributes, mRequestContextId,
+    mSessionHistoryIndex, mSessionHistoryCount, mFields);
 
 template struct ParamTraits<BrowsingContext::BaseTransaction>;
 

@@ -332,6 +332,9 @@ class CanonicalBrowsingContext final : public BrowsingContext {
   nsISecureBrowserUI* GetSecureBrowserUI();
 
   BrowsingContextWebProgress* GetWebProgress() { return mWebProgress; }
+  bool HasPlannedNavigationForWebDriver() const {
+    return mHasPlannedNavigationForWebDriver;
+  }
 
   // Called when the current URI changes (from an
   // nsIWebProgressListener::OnLocationChange event, so that we
@@ -729,6 +732,7 @@ class CanonicalBrowsingContext final : public BrowsingContext {
 
   RefPtr<nsSecureBrowserUI> mSecureBrowserUI;
   RefPtr<BrowsingContextWebProgress> mWebProgress;
+  bool mHasPlannedNavigationForWebDriver = false;
 
   // ScopedPrefs is set on all top-level browsing contexts and is shared
   // across navigation, therefore lifetime of tab.

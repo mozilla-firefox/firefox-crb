@@ -14,6 +14,7 @@
 #include "mozilla/Maybe.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/Span.h"
+#include "mozilla/Variant.h"
 #include "mozilla/WeakPtr.h"
 
 #include "mozilla/dom/BindingDeclarations.h"
@@ -452,7 +453,10 @@ class BrowsingContext : public nsILoadContext,
       BrowsingContextGroup* aSpecificGroup, const nsAString& aName, Type aType,
       CreateDetachedOptions aOptions);
 
-  void EnsureAttached();
+  // An iframe or frame src needs an additional comparison with ancestor URLs.
+  using InitialNavigation = Variant<bool, nsCOMPtr<nsIURI>>;
+  static bool HasPlannedNavigationForURI(nsIURI* aURI);
+  void EnsureAttached(const InitialNavigation& aNavigation = AsVariant(false));
 
   bool EverAttached() const { return mEverAttached; }
 
@@ -999,6 +1003,7 @@ class BrowsingContext : public nsILoadContext,
     bool mUseRemoteTabs = false;
     bool mUseRemoteSubframes = false;
     bool mCreatedDynamically = false;
+    InitialNavigation mInitialNavigation{false};
     int32_t mChildOffset = 0;
     int32_t mSessionHistoryIndex = -1;
     int32_t mSessionHistoryCount = 0;
@@ -1284,7 +1289,8 @@ class BrowsingContext : public nsILoadContext,
   [[nodiscard]] const char* BrowsingContextCoherencyChecks(
       ContentParent* aOriginProcess);
 
-  void Attach(bool aFromIPC, ContentParent* aOriginProcess);
+  void Attach(bool aFromIPC, ContentParent* aOriginProcess,
+              const InitialNavigation& aNavigation);
 
   // Compute the initial synced field values for a new context from what every
   // process can know: field defaults, the related contexts and the shape of
