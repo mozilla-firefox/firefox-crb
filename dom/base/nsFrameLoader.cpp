@@ -50,6 +50,7 @@
 #include "mozilla/dom/FrameLoaderBinding.h"
 #include "mozilla/dom/HTMLBodyElement.h"
 #include "mozilla/dom/HTMLIFrameElement.h"
+#include "mozilla/dom/HTMLObjectElement.h"
 #include "mozilla/dom/InProcessChild.h"
 #include "mozilla/dom/MozFrameLoaderOwnerBinding.h"
 #include "mozilla/dom/PBackgroundSessionStorageCache.h"
@@ -3778,6 +3779,32 @@ void nsFrameLoader::MaybeNotifyCrashed(BrowsingContext* aBrowsingContext,
                                     nullptr);
 }
 
+BrowsingContext::InitialNavigation nsFrameLoader::GetInitialNavigation() const {
+  if (mOpenWindowInfo) {
+    return AsVariant(mOpenWindowInfo->GetHasPlannedNavigationForWebDriver());
+  }
+  if (mPendingSwitchID || mOwnerContent->IsHTMLElement(nsGkAtoms::embed)) {
+    return AsVariant(true);
+  }
+
+  nsCOMPtr<nsIURI> uri = mURIToLoad;
+  if (auto* object = HTMLObjectElement::FromNode(*mOwnerContent)) {
+    uri = object->GetSrcURI();
+  } else if (mOwnerContent->IsAnyOfHTMLElements(nsGkAtoms::iframe,
+                                                nsGkAtoms::frame)) {
+    if (mOwnerContent->IsHTMLElement(nsGkAtoms::iframe) &&
+        mOwnerContent->HasAttr(nsGkAtoms::srcdoc)) {
+      return AsVariant(true);
+    }
+    // Lazy iframes attach before LoadFrame resolves their source.
+    if (!uri && mOwnerContent->HasNonEmptyAttr(nsGkAtoms::src)) {
+      mOwnerContent->GetURIAttr(nsGkAtoms::src, nullptr, getter_AddRefs(uri));
+    }
+    return AsVariant(std::move(uri));
+  }
+  return AsVariant(BrowsingContext::HasPlannedNavigationForURI(uri));
+}
+
 bool nsFrameLoader::EnsureBrowsingContextAttached() {
   nsresult rv;
 
@@ -3848,7 +3875,7 @@ bool nsFrameLoader::EnsureBrowsingContextAttached() {
   NS_ENSURE_SUCCESS(rv, false);
 
   // Finish attaching.
-  mPendingBrowsingContext->EnsureAttached();
+  mPendingBrowsingContext->EnsureAttached(GetInitialNavigation());
   return true;
 }
 

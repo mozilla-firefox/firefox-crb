@@ -525,6 +525,8 @@ RefPtr<ClientOpPromise> ClientOpenWindow(
       NullPrincipal::Create(principal->OriginAttributesRef(), nullPrincipalURI);
   openInfo->mPrincipalToInheritForAboutBlank = std::move(initialPrincipal);
   openInfo->mIsRemote = true;
+  openInfo->mHasPlannedNavigationForWebDriver =
+      BrowsingContext::HasPlannedNavigationForURI(uri);
 
   RefPtr<BrowsingContext> bc;
   IgnoredErrorResult errResult;
