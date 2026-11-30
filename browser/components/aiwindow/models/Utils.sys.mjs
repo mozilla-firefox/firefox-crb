@@ -206,6 +206,8 @@ export const MODEL_FEATURES = Object.freeze({
   // agents
   AGENT_MONITOR: "agent-monitor",
   AGENT_MONITOR_SETUP: "agent-monitor-setup",
+  // Research agent (inline prompts until bug 2046839 lands RS records)
+  AGENT_RESEARCH: "agent-research",
   // search agent
   SEARCH_ANSWER_GENERATION: "search-answer-generation",
   // Exa /answers service. Not Remote Settings-backed — the model and service
@@ -245,6 +247,7 @@ export const PURPOSES = Object.freeze({
   CONVERSATION_STARTERS_SIDEBAR: "convo-starters-sidebar",
   // agents
   MONITOR: "monitor",
+  RESEARCH: "research",
   // aitab structured-page generation
   AITAB: "aitab",
   WIDGET_GENERATION: "widget-generation",
