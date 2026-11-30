@@ -40,7 +40,7 @@ interface nsIBrowsingContextReadyCallback : nsISupports
  * new content windows. This object is used to correctly create new initial
  * content documents when creating a new window.
  */
-[scriptable, builtinclass, uuid(30359edb-126c-4f65-ae80-07fb158697f9)]
+[scriptable, builtinclass, uuid(7b9b0fcb-0492-4d86-a222-cd7ac662df30)]
 interface nsIOpenWindowInfo : nsISupports {
   /** BrowsingContext which requested the creation of this new window */
   [infallible]
@@ -64,6 +64,10 @@ interface nsIOpenWindowInfo : nsISupports {
    */
   [infallible]
   readonly attribute boolean isForWindowDotPrint;
+
+  /** Whether a navigation is planned when opening the window. */
+  [infallible]
+  readonly attribute boolean hasPlannedNavigationForWebDriver;
 
   /** Whether this new window creation was prompted by web content */
   [infallible]
