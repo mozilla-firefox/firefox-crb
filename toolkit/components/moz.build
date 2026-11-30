@@ -57,6 +57,7 @@ DIRS += [
     "media",
     "mediasniffer",
     "ml",
+    "mozai",
     "mozintl",
     "mozprotocol",
     "pageextractor",

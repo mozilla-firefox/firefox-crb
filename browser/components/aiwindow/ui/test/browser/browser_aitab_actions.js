@@ -20,6 +20,9 @@ Services.scriptloader.loadSubScript(
 // enough: the tab reconciliation swaps the tab out from under a running
 // content task, and the home page load hands off to about:newtab.
 
+const { MozAIStorage } = ChromeUtils.importESModule(
+  "moz-src:///toolkit/components/mozai/MozAIStorage.sys.mjs"
+);
 const { AITabStore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/ui/modules/AITabStore.sys.mjs"
 );
@@ -264,6 +267,37 @@ add_task(async function test_smartbar_focus_after_returning_home() {
 
   await SpecialPowers.popPrefEnv();
   await BrowserTestUtils.closeWindow(win);
+});
+
+add_task(async function test_delete_clears_the_mozai_origin() {
+  await SpecialPowers.pushPrefEnv({ set: [["network.mozai.enabled", true]] });
+  await seedPage();
+  await MozAIStorage.put(
+    SLUG,
+    "/index.gentab",
+    "{}",
+    "application/vnd.mozilla.gentab+json"
+  );
+
+  const { win, browser } = await openSeededPage();
+  const actor = browser.browsingContext.currentWindowGlobal.getActor("AITab");
+  const result = await actor.receiveMessage({ name: "AITab:DeletePage" });
+  Assert.ok(result.success, "The delete reports success");
+
+  const channel = NetUtil.newChannel({
+    uri: `moz-ai://${SLUG}/`,
+    loadUsingSystemPrincipal: true,
+  });
+  const status = await new Promise(resolve =>
+    NetUtil.asyncFetch(channel, (stream, aStatus) => resolve(aStatus))
+  );
+  Assert.ok(
+    !Components.isSuccessCode(status),
+    "The moz-ai: origin of the deleted page is empty"
+  );
+
+  await BrowserTestUtils.closeWindow(win);
+  await SpecialPowers.popPrefEnv();
 });
 
 add_task(async function test_delete_removes_the_page_from_history() {
