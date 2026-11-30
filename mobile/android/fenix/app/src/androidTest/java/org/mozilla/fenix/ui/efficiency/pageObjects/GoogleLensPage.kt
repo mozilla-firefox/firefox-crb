@@ -29,7 +29,7 @@ class GoogleLensPage(composeRule: AndroidComposeTestRule<HomeActivityIntentTestR
 
     /** Accept the opt-out sheet ("Try it now"): requests CAMERA and opens the Lens camera screen. */
     fun acceptOptOutSheet(): GoogleLensPage {
-        mozClick(GoogleLensSelectors.OPT_OUT_TRY_IT_NOW)
+        mozClick(GoogleLensSelectors.OPT_OUT_TRY_GOOGLE_LENS)
         return this
     }
 
