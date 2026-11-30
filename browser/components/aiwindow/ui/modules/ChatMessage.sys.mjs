@@ -5,6 +5,18 @@
 
 import { Message } from "moz-src:///browser/components/aiwindow/models/Message.sys.mjs";
 
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  AGENT_COMMANDS: "chrome://browser/content/aiwindow/modules/AgentCommands.mjs",
+  parseAgentCommand:
+    "chrome://browser/content/aiwindow/modules/AgentCommands.mjs",
+});
+ChromeUtils.defineLazyGetter(
+  lazy,
+  "l10n",
+  () => new Localization(["preview/aiWindow.ftl"], true)
+);
+
 /** @typedef {import("./ChatConversation.sys.mjs").PooledHistoryResult} PooledHistoryResult */
 /** @typedef {import("./ChatConversation.sys.mjs").Citation} Citation */
 
@@ -28,6 +40,29 @@ function normalizeFollowUp(value) {
     .trim()
     .replace(/\s+/g, " ")
     .replace(/ ([.,!?…;:])/g, "$1");
+}
+
+/**
+ * Turns a normalized followup into the suggestion the chat offers. A followup
+ * written as "/watch <condition>" offers to set up a watch rather than a
+ * question to ask next, and a bare "/watch" leaves the condition to the user.
+ *
+ * @param {string} followup
+ * @returns {string|{text: string, type: "watch", condition: string}}
+ */
+function toFollowUpSuggestion(followup) {
+  if (!followup.startsWith("/")) {
+    return followup;
+  }
+  const parsed = lazy.parseAgentCommand(followup);
+  if (parsed?.command !== lazy.AGENT_COMMANDS.WATCH) {
+    return followup;
+  }
+  return {
+    text: lazy.l10n.formatValueSync("smartwindow-agent-monitor-followup"),
+    type: "watch",
+    condition: parsed.prompt,
+  };
 }
 
 /**
@@ -99,8 +134,10 @@ export class ChatMessage extends Message {
    * that were applied to a response if memoriesEnabled == true
    * @param {?Array<string>} param.webSearchQueries - List of strings of web
    * search queries that were applied to a response if role == assistant
-   * @param {?Array<string>} param.followUpSuggestions - List of strings of follow up
-   * questions that were generated from a response if role == assistant
+   * @param {?Array<string|object>} param.followUpSuggestions - Follow ups
+   * generated from a response if role == assistant. A plain string is a
+   * question to ask next; an object additionally states what kind of
+   * suggestion it is, e.g. { text, type: "watch", condition }.
    * @param {object} [param.params = null] - Model params used if role == assistant|tool
    * @param {object} [param.usage = null] - Token usage data for the current
    * response if role == assistant
@@ -217,7 +254,7 @@ export class ChatMessage extends Message {
           this.webSearchQueries.push(value);
           break;
         case TOKEN_LABELS.FOLLOWUP:
-          this.followUpSuggestions.push(storedValue);
+          this.followUpSuggestions.push(toFollowUpSuggestion(storedValue));
           break;
         case TOKEN_LABELS.KIT:
           this.kit = value;
@@ -251,8 +288,8 @@ export class AssistantRoleOpts {
    * that were applied to a response
    * @param {?Array<string>} [webSearchQueries=[]] - List of strings of web search
    * queries that were applied to a response
-   * @param {?Array<string>} [followUpSuggestions=[]] - List of strings of follow up
-   * questions that were generated from a response
+   * @param {?Array<string|object>} [followUpSuggestions=[]] - Follow ups
+   * generated from a response, as strings or typed suggestion objects
    */
   constructor(
     modelId = null,

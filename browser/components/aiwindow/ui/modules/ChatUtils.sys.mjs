@@ -339,6 +339,22 @@ function normalizeContent(content) {
 }
 
 /**
+ * Reduces follow ups to strings, the shape the chat log schema expects by
+ * keeping only a typed suggestion's label.
+ *
+ * @param {?Array<string|object>} suggestions
+ * @returns {?Array<string>}
+ */
+function normalizeFollowUpSuggestions(suggestions) {
+  if (!Array.isArray(suggestions)) {
+    return suggestions;
+  }
+  return suggestions.map(suggestion =>
+    typeof suggestion === "string" ? suggestion : suggestion?.text
+  );
+}
+
+/**
  * Prepares a chat log for the feedback preview and for recording as a Glean
  * object metric. Explicitly picks only schema-declared fields from each
  * ChatMessage to avoid schema-mismatch errors from undeclared fields, and
@@ -380,7 +396,9 @@ export function normalizeChatLog(chat) {
       memoriesFlagSource: msg.memoriesFlagSource,
       memoriesApplied: msg.memoriesApplied,
       webSearchQueries: msg.webSearchQueries,
-      followUpSuggestions: msg.followUpSuggestions,
+      followUpSuggestions: normalizeFollowUpSuggestions(
+        msg.followUpSuggestions
+      ),
       pageHistoryDeleted: msg.pageHistoryDeleted,
       tokens: normalizeTokens(msg.tokens),
       toolUIData: normalizeToolUIData(msg.toolUIData),
