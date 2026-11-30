@@ -810,6 +810,10 @@ class CGDOMProxyJSClass(CGThing):
         slotCount = InstanceReservedSlots(self.descriptor)
         # We need one reserved slot (DOM_OBJECT_SLOT).
         flags = ["JSCLASS_IS_DOMJSCLASS", "JSCLASS_HAS_RESERVED_SLOTS(%d)" % slotCount]
+
+        assert wantsPreservedWrapper(self.descriptor)
+        flags.append("JSCLASS_PRESERVES_WRAPPER")
+
         # We don't use an IDL annotation for JSCLASS_EMULATES_UNDEFINED because
         # we don't want people ever adding that to any interface other than
         # HTMLAllCollection.  So just hardcode it here.
