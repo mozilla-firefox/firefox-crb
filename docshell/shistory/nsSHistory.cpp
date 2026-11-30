@@ -615,7 +615,6 @@ void nsSHistory::WalkContiguousEntriesInOrder(
     return;
   }
 
-  nsCOMPtr<nsIURI> targetURI = entry->GetURIOrInheritedForAboutBlankOrSrcdoc();
   AutoTArray<SessionHistoryEntry*, 16> previousEntries;
 
   // Walk backward to find the entries that have the same origin as the
@@ -625,10 +624,7 @@ void nsSHistory::WalkContiguousEntriesInOrder(
   while (RefPtr previousEntry =
              shistory->FindLeftmostAdjacentContiguousEntryFor(
                  current, SearchDirection::Left, &rootIndex)) {
-    nsCOMPtr<nsIURI> uri =
-        previousEntry->GetURIOrInheritedForAboutBlankOrSrcdoc();
-    if (NS_FAILED(nsContentUtils::GetSecurityManager()->CheckSameOriginURI(
-            targetURI, uri, false, false))) {
+    if (!aEntry->IsSameOrigin(previousEntry)) {
       break;
     }
     previousEntries.AppendElement(previousEntry);
@@ -650,9 +646,7 @@ void nsSHistory::WalkContiguousEntriesInOrder(
   rootIndex = shistory->GetRootIndexOfEntry(entry);
   while ((entry = shistory->FindLeftmostAdjacentContiguousEntryFor(
               entry, SearchDirection::Right, &rootIndex))) {
-    nsCOMPtr<nsIURI> uri = entry->GetURIOrInheritedForAboutBlankOrSrcdoc();
-    if (NS_FAILED(nsContentUtils::GetSecurityManager()->CheckSameOriginURI(
-            targetURI, uri, false, false))) {
+    if (!aEntry->IsSameOrigin(entry)) {
       break;
     }
     if (!aCallback(entry)) {
@@ -680,8 +674,6 @@ void nsSHistory::WalkClosestContiguousEntriesFrom(
     return;
   }
 
-  nsCOMPtr<nsIURI> targetURI = entry->GetURIOrInheritedForAboutBlankOrSrcdoc();
-
   // Walk backward to find the entries that have the same origin as the
   // input entry.
   int32_t rootIndex = shistory->GetRootIndexOfEntry(entry);
@@ -690,9 +682,7 @@ void nsSHistory::WalkClosestContiguousEntriesFrom(
                entry, SearchDirection::Left, &rootIndex);
        current; current = shistory->FindClosestAdjacentContiguousEntryFor(
                     current, SearchDirection::Left, &rootIndex)) {
-    nsCOMPtr<nsIURI> uri = current->GetURIOrInheritedForAboutBlankOrSrcdoc();
-    if (NS_FAILED(nsContentUtils::GetSecurityManager()->CheckSameOriginURI(
-            targetURI, uri, false, false))) {
+    if (!entry->IsSameOrigin(current)) {
       break;
     }
     if (!aCallback(current)) {
@@ -708,9 +698,7 @@ void nsSHistory::WalkClosestContiguousEntriesFrom(
                entry, SearchDirection::Right, &rootIndex);
        current; current = shistory->FindClosestAdjacentContiguousEntryFor(
                     current, SearchDirection::Right, &rootIndex)) {
-    nsCOMPtr<nsIURI> uri = current->GetURIOrInheritedForAboutBlankOrSrcdoc();
-    if (NS_FAILED(nsContentUtils::GetSecurityManager()->CheckSameOriginURI(
-            targetURI, uri, false, false))) {
+    if (!entry->IsSameOrigin(current)) {
       break;
     }
     if (!aCallback(current)) {

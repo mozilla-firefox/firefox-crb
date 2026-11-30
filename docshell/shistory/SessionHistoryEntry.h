@@ -188,6 +188,9 @@ class SessionHistoryInfo {
 
   already_AddRefed<nsIURI> GetURIOrInheritedForAboutBlankOrSrcdoc() const;
 
+  // Whether this entry's document state's origin is same origin with aOther's.
+  bool IsSameOrigin(const SessionHistoryInfo& aOther) const;
+
  private:
   friend class SessionHistoryEntry;
   friend struct IPC::ParamTraits<SessionHistoryInfo>;
@@ -522,6 +525,8 @@ class SessionHistoryEntry : public nsISHEntry, public nsSupportsWeakReference {
   const nsTArray<RefPtr<SessionHistoryEntry>>& Children() { return mChildren; }
 
   already_AddRefed<nsIURI> GetURIOrInheritedForAboutBlankOrSrcdoc() const;
+
+  bool IsSameOrigin(SessionHistoryEntry* aOther) const;
 
   void SetNavigationAPIState(nsIStructuredCloneContainer* aState) {
     mInfo->SetNavigationAPIState(aState);
