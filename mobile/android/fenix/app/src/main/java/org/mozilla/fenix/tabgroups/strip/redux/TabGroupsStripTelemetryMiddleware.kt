@@ -6,6 +6,7 @@ package org.mozilla.fenix.tabgroups.strip.redux
 
 import mozilla.components.lib.state.Middleware
 import mozilla.components.lib.state.Store
+import mozilla.telemetry.glean.private.NoExtras
 import org.mozilla.fenix.GleanMetrics.TabsTray
 
 /**
@@ -20,20 +21,25 @@ class TabGroupsStripTelemetryMiddleware(private val isHomepageAsNewTabEnabled: (
         next: (TabGroupsStripAction) -> Unit,
         action: TabGroupsStripAction,
     ) {
-        val inGroup = store.state is TabGroupsStripState.TabGroupStripVisible
+        val visibleState = store.state as? TabGroupsStripState.TabGroupStripVisible
 
         next(action)
 
         when (action) {
             is TabGroupsStripAction.AddTabClicked ->
-                if (inGroup && isHomepageAsNewTabEnabled()) {
+                if (visibleState != null && isHomepageAsNewTabEnabled()) {
+                    TabsTray.tabGroupStripNewTab.record(NoExtras())
                     TabsTray.tabAddedToGroup.record(TabsTray.TabAddedToGroupExtra(tabCount = 1))
                 }
+            is TabGroupsStripAction.TabClicked ->
+                if (visibleState != null && action.tabId != visibleState.focusedTabId) {
+                    TabsTray.tabGroupStripTabClicked.record(NoExtras())
+                }
+            is TabGroupsStripAction.ExpandGroupClicked ->
+                if (visibleState != null) TabsTray.tabGroupStripExpanded.record(NoExtras())
             is TabGroupsStripAction.InitializeDataObservation,
-            is TabGroupsStripAction.TabClicked,
             is TabGroupsStripAction.TabGroupChanged,
-            is TabGroupsStripAction.TabGroupCleared,
-            is TabGroupsStripAction.ExpandGroupClicked -> Unit
+            is TabGroupsStripAction.TabGroupCleared -> Unit
         }
     }
 }
