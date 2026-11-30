@@ -75,9 +75,14 @@ add_task(async function test_scheduler_first_run_processes_conversation() {
     .resolves([]);
   sb.stub(TelemetryEngine.prototype, "sendTelemetryJobs").resolves([
     {
-      telemetry_name: "wasSuccessful",
       result: { wasSuccessful: "yes" },
-      telemetry_version: 1,
+      gleanMetadata: {
+        chat_id: "c1",
+        turn_number: 7,
+        model: "model",
+        telemetry_name: "wasSuccessful",
+        telemetry_version: "1",
+      },
     },
   ]);
 
@@ -96,8 +101,15 @@ add_task(async function test_scheduler_first_run_processes_conversation() {
     );
     Assert.deepEqual(
       options,
-      { telemetryNames: ["wasSuccessful"] },
-      "buildTelemetryJobs receives the telemetry-job names from the record"
+      {
+        type: "chat",
+        event: "endOfConversation",
+        telemetryNames: ["wasSuccessful"],
+        samplingProbabilities: { wasSuccessful: 0.5 },
+        triggers: [],
+        model: "model",
+      },
+      "buildTelemetryJobs receives the job names, probabilities and model from the record"
     );
     Assert.equal(
       markSpy.firstCall.args[0],
