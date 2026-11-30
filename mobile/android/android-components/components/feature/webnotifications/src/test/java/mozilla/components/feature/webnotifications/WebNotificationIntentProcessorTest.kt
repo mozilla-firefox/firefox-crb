@@ -62,4 +62,32 @@ class WebNotificationIntentProcessorTest {
 
         verify(engine).handleWebNotificationClick(notification, action = "foo")
     }
+
+    @Test
+    fun `GIVEN an Intent WHEN it contains an action extra THEN delegate the engine to handle that action`() {
+        val notification = mock<Parcelable>()
+        val intent =
+            Intent().apply {
+                putExtra(NativeNotificationBridge.EXTRA_ON_CLICK, notification)
+                putExtra(NativeNotificationBridge.EXTRA_ON_CLICK_ACTION, "foo")
+            }
+
+        processor.process(intent)
+
+        verify(engine).handleWebNotificationClick(notification, action = "foo")
+    }
+
+    @Test
+    fun `GIVEN an Intent WHEN it has an empty action extra THEN the Intent action is not used as the action`() {
+        val notification = mock<Parcelable>()
+        val intent =
+            Intent("other.action").apply {
+                putExtra(NativeNotificationBridge.EXTRA_ON_CLICK, notification)
+                putExtra(NativeNotificationBridge.EXTRA_ON_CLICK_ACTION, null as String?)
+            }
+
+        processor.process(intent)
+
+        verify(engine).handleWebNotificationClick(notification, action = null)
+    }
 }
