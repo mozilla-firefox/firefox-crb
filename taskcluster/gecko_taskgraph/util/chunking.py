@@ -25,6 +25,7 @@ from gecko_taskgraph import TEST_CONFIGS
 from gecko_taskgraph.util.bugbug import (
     CT_LOW,
     SUPPORTED_PROJECTS,
+    TRY_AUTO_FALLBACK_PROJECTS,
     BugbugTimeoutException,
     get_confidence_threshold,
     is_try_auto,
@@ -562,7 +563,10 @@ class BugbugLoader(DefaultLoader):
         try:
             data = push_schedules(self.params["project"], push_rev(self.params))
         except (BugbugTimeoutException, RetryError) as e:
-            if is_try_auto(self.params):
+            if (
+                is_try_auto(self.params)
+                and self.params["project"] not in TRY_AUTO_FALLBACK_PROJECTS
+            ):
                 raise BugbugTimeoutException(
                     "`mach try auto` requires bugbug, which failed to select the "
                     "tests to run. Try again later, or use another selector."

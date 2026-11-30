@@ -16,6 +16,7 @@ from gecko_taskgraph.util.bugbug import (
     CT_VERY_HIGH,
     CT_VERY_LOW,
     SUPPORTED_PROJECTS,
+    TRY_AUTO_FALLBACK_PROJECTS,
     BugbugTimeoutException,
     get_confidence_threshold,
     push_rev,
@@ -167,6 +168,8 @@ class BugBugPushSchedules(OptimizationStrategy):
         rev = push_rev(params)
 
         if self.timedout:
+            if not self.fallback:
+                return False
             return registry[self.fallback].should_remove_task(task, params, importance)
 
         data = {}
@@ -187,7 +190,7 @@ class BugBugPushSchedules(OptimizationStrategy):
                 new_data = push_schedules(params["project"], rev)
                 merge_bugbug_replies(data, new_data)
             except (BugbugTimeoutException, RetryError):
-                if not self.fallback:
+                if not self.fallback and project not in TRY_AUTO_FALLBACK_PROJECTS:
                     raise
 
                 self.timedout = True

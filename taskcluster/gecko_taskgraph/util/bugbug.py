@@ -38,6 +38,10 @@ RESULT_POLL_INTERVAL = 0.2  # seconds
 # hg.mozilla.org, so it can't handle projects only hosted on GitHub.
 SUPPORTED_PROJECTS = frozenset({"autoland", "try", "try-comm-central"})
 
+# Projects whose `mach try auto` pushes keep every test manifest and task when
+# bugbug times out, rather than failing, until bugbug can answer for them.
+TRY_AUTO_FALLBACK_PROJECTS = frozenset({"try-comm-central"})
+
 # Preset confidence thresholds.
 CT_VERY_LOW = 0.3
 CT_LOW = 0.7

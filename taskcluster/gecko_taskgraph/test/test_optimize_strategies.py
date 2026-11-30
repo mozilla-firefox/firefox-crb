@@ -584,6 +584,21 @@ def test_bugbug_fallback(monkeypatch, responses, params):
     assert not opt.should_remove_task(default_tasks[1], params, None)
 
 
+def test_bugbug_timeout_try_auto_fallback_project(monkeypatch, responses, params):
+    params.update({"project": "try-comm-central", "comm_head_rev": "123456"})
+    url = BUGBUG_BASE_URL + "/push/try-comm-central/123456/schedules"
+    responses.add(responses.GET, url, json={"ready": False}, status=202)
+
+    monkeypatch.setattr("gecko_taskgraph.util.bugbug.RETRY_TIMEOUT", 0)
+
+    opt = BugBugPushSchedules(0.5)
+    assert not opt.should_remove_task(default_tasks[0], params, None)
+
+    responses.reset()
+
+    assert not opt.should_remove_task(default_tasks[1], params, None)
+
+
 def test_backstop(params):
     all_labels = {t.label for t in default_tasks}
     opt = SkipUnlessBackstop()

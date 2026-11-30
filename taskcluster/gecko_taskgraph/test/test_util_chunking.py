@@ -606,6 +606,12 @@ def test_bugbug_loader_confidence_thresholds(bugbug_data, expected):
         pytest.param("autoland", [], "all", id="timeout"),
         pytest.param("try", ["try_auto"], "raise", id="timeout with try auto"),
         pytest.param("firefox-dev", ["try_auto"], "all", id="unsupported project"),
+        pytest.param(
+            "try-comm-central",
+            ["try_auto"],
+            "all",
+            id="timeout with try auto on fallback project",
+        ),
     ),
 )
 def test_bugbug_loader_failures(project, filters, expected):
