@@ -38,6 +38,7 @@ import mozilla.components.service.fxa.manager.AccountState.NotAuthenticated
 import mozilla.components.service.fxa.manager.AccountState.Unknown
 import mozilla.components.service.fxa.store.SyncState
 import mozilla.components.service.fxa.store.SyncStore
+import mozilla.components.service.fxa.sync.SyncConnectionState
 import mozilla.components.support.ktx.android.util.dpToPx
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.NavGraphDirections
@@ -69,6 +70,20 @@ class MozillaAccountMenuItemProvider(
             )
             ?.let(::MenuItemIconDrawable)
             ?: MenuItemIconRes(iconsR.drawable.mozac_ic_avatar_warning_circle_fill_multicolor_24)
+    private val syncIcon =
+        AppCompatResources.getDrawable(
+                context,
+                iconsR.drawable.mozac_ic_avatar_sync_circle_fill_multicolor_24,
+            )
+            ?.let(::MenuItemIconDrawable)
+            ?: MenuItemIconRes(iconsR.drawable.mozac_ic_avatar_sync_circle_fill_multicolor_24)
+    private val syncOffIcon =
+        AppCompatResources.getDrawable(
+                context,
+                iconsR.drawable.mozac_ic_avatar_warning_circle_fill_warning_multicolor_24,
+            )
+            ?.let(::MenuItemIconDrawable)
+            ?: MenuItemIconRes(iconsR.drawable.mozac_ic_avatar_warning_circle_fill_warning_multicolor_24)
     private val mutableItems: MutableStateFlow<List<MenuItem>>? =
         if (target == MenuTarget.CustomizeMenu || target == MenuTarget.Preview) {
             null
@@ -136,8 +151,10 @@ class MozillaAccountMenuItemProvider(
 
     private val SyncState.defaultIcon: MenuItemIcon
         get() =
-            when (accountState) {
-                AuthenticationProblem -> warningIcon
+            when {
+                accountState == AuthenticationProblem -> warningIcon
+                accountState == Authenticated && syncConnectionState == SyncConnectionState.Connected -> syncIcon
+                accountState == Authenticated && syncConnectionState == SyncConnectionState.Disconnected -> syncOffIcon
                 else -> MenuItemIconRes(iconsR.drawable.mozac_ic_avatar_circle_24)
             }
 
@@ -206,10 +223,27 @@ private val SyncState.summary: MenuItemSummary
                 )
 
             Authenticated ->
-                MenuItemSummary(
-                    text = Text.Resource(R.string.browser_menu_signed_in_caption),
-                    maxLines = 2,
-                )
+                when (syncConnectionState) {
+                    SyncConnectionState.Uninitialized ->
+                        MenuItemSummary(
+                            text = Text.Resource(R.string.browser_menu_signed_in_caption),
+                            maxLines = 2,
+                        )
+
+                    SyncConnectionState.Connected ->
+                        MenuItemSummary(
+                            text = Text.Resource(R.string.browser_menu_sync_on_caption),
+                            state = MenuItemState.SUCCESS,
+                            maxLines = 2,
+                        )
+
+                    SyncConnectionState.Disconnected ->
+                        MenuItemSummary(
+                            text = Text.Resource(R.string.browser_menu_sync_off_caption),
+                            state = MenuItemState.CAUTION,
+                            maxLines = 2,
+                        )
+                }
         }
 
 private fun Bitmap.toCircularBitmap(): Bitmap {

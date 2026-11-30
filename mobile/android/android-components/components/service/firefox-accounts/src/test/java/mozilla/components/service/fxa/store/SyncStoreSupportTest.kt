@@ -5,6 +5,9 @@
 package mozilla.components.service.fxa.store
 
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import mozilla.components.concept.sync.AuthFlowError
@@ -17,6 +20,7 @@ import mozilla.components.concept.sync.Profile
 import mozilla.components.service.fxa.manager.AccountState
 import mozilla.components.service.fxa.manager.FxaAccountManager
 import mozilla.components.service.fxa.manager.SCOPE_PROFILE
+import mozilla.components.service.fxa.sync.SyncConnectionState
 import mozilla.components.support.test.any
 import mozilla.components.support.test.coMock
 import mozilla.components.support.test.eq
@@ -26,9 +30,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 
+@RunWith(AndroidJUnit4::class)
 class SyncStoreSupportTest {
     private val testDispatcher = StandardTestDispatcher()
     private val accountManager = mock<FxaAccountManager>()
@@ -69,6 +75,8 @@ class SyncStoreSupportTest {
 
     @Test
     fun `GIVEN integration WHEN initialize is called THEN observers registered`() {
+        whenever(lifecycleOwner.lifecycle).thenReturn(LifecycleRegistry.createUnsafe(lifecycleOwner))
+        whenever(accountManager.syncConnectionState).thenReturn(MutableStateFlow(SyncConnectionState.Uninitialized))
         integration.initialize()
 
         verify(accountManager).registerForSyncEvents(any(), eq(lifecycleOwner), eq(autoPause))
