@@ -54,7 +54,6 @@
   "onViewToolbarCommand",
   "setToolbarVisibility",
   "updateToggleControlLabel",
-  "Win10TabletModeUpdater",
   "displaySecurityInfo",
   "gUIDensity",
   "DynamicShortcutTooltip",
