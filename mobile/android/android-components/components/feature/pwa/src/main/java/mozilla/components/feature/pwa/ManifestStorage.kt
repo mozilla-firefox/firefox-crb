@@ -48,6 +48,15 @@ class ManifestStorage(
         manifestDao.value.getManifestsByScope(url).map { it.manifest }
 
     /**
+     * Load all recently used Web App Manifests with a matching scope for the given URL from disk, longest scope first.
+     * If no manifests are found, an empty list is returned.
+     *
+     * @param url URL of site. Should correspond to an url covered by the scope of a stored manifest.
+     */
+    suspend fun loadRecentManifestsByScope(url: String): List<WebAppManifest> =
+        manifestDao.value.getRecentManifestsByScope(url, deadline(currentTimeMillis())).map { it.manifest }
+
+    /**
      * Checks whether there is a currently used manifest with a scope that matches the url.
      *
      * @param url the url to match with manifest scopes.
