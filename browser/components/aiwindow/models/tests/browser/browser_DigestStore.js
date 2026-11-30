@@ -128,6 +128,7 @@ add_task(async function test_loads_nullable_fields() {
     const allNull = makeDigest({
       id: "all-null",
       ai_tab_slug: null,
+      schedule: null,
       last_run_time: null,
       last_read_time: null,
       next_run_time: null,
@@ -147,7 +148,7 @@ add_task(async function test_loads_nullable_fields() {
     Assert.deepEqual(
       await DigestStore.getDigests(),
       [allNull, allSet],
-      "ai_tab_slug, last_run_time, last_read_time, and next_run_time load unchanged whether null or set"
+      "ai_tab_slug, schedule, last_run_time, last_read_time, and next_run_time load unchanged whether null or set"
     );
   } finally {
     await resetStore();
@@ -196,7 +197,6 @@ add_task(async function test_add_digest_defaults() {
       memory_id: "mem.0000abcd",
       title: "Tourist news in Lisbon",
       description: "Give me general tourism news from Lisbon.",
-      schedule: { type: DIGEST_SCHEDULE_TYPE.DAILY, hour: 8, minute: 0 },
     };
     const before = Date.now();
     const digest = await DigestStore.addDigest(required);
@@ -226,6 +226,7 @@ add_task(async function test_add_digest_defaults() {
         unread: false,
         ai_tab_slug: null,
         domains: [],
+        schedule: null,
         last_run_time: null,
         last_read_time: null,
         next_run_time: null,
@@ -295,7 +296,7 @@ add_task(async function test_add_digest_validates_before_storing() {
     const newDigest = makeDigest({
       id: "a7c9e0a4-7f0a-4a40-9d8b-1c2a3e4f5a6b",
     });
-    for (const field of ["memory_id", "title", "description", "schedule"]) {
+    for (const field of ["memory_id", "title", "description"]) {
       const input = { ...newDigest };
       delete input[field];
       await assertRejected(input, `Missing required field: ${field}`);
@@ -338,7 +339,6 @@ add_task(async function test_add_digest_validates_before_storing() {
     // Check addDigest rejects when the schedule object is malformed
     const { WEEKLY, DAILY, ON_DEMAND } = DIGEST_SCHEDULE_TYPE;
     const invalidSchedules = [
-      null,
       [],
       "weekly",
       {},
@@ -847,7 +847,7 @@ add_task(async function test_get_digests_filters_by_equality() {
       unread: false,
       memory_id: "mem.suggested-only",
       ai_tab_slug: null,
-      schedule: { type: DIGEST_SCHEDULE_TYPE.ON_DEMAND },
+      schedule: null,
       last_run_time: null,
       next_run_time: null,
     });
@@ -923,6 +923,14 @@ add_task(async function test_get_digests_filters_by_equality() {
       ],
       [
         { field: "schedule.type", comparator: EQUAL_TO, value: ON_DEMAND },
+        [disabledUnscheduled],
+      ],
+      [
+        { field: "schedule.type", comparator: EQUAL_TO, value: null },
+        [suggestedNeverRun],
+      ],
+      [
+        { field: "schedule.type", comparator: IN, value: [ON_DEMAND, null] },
         [suggestedNeverRun, disabledUnscheduled],
       ],
       [
@@ -1590,7 +1598,6 @@ add_task(async function test_drops_digests_with_invalid_schedules_on_load() {
   try {
     const { WEEKLY, DAILY, ON_DEMAND } = DIGEST_SCHEDULE_TYPE;
     const invalidSchedules = [
-      null,
       "weekly",
       { type: "interval", hours: 4 },
       { type: WEEKLY, hour: 9, minute: 30 },
