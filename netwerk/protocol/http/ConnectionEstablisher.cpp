@@ -13,6 +13,7 @@
 #include "nsHttpHandler.h"
 #include "nsHttpTransaction.h"
 #include "nsIDNSRecord.h"
+#include "nsProxyInfo.h"
 #include "nsSocketTransportService2.h"
 
 // Log on level :5, instead of default :4.
@@ -424,7 +425,13 @@ bool ConnectionEstablisher::RefuseIfLocalAddress() {
 
 bool TCPConnectionEstablisher::Start(DoneCallback&& aCallback) {
   mCallback = std::move(aCallback);
-  if (RefuseIfLocalAddress()) {
+  // A SOCKS proxy that resolves hosts connects to the address itself, so allow
+  // a local address through it.
+  nsProxyInfo* pi = mConnInfo->ProxyInfo();
+  bool proxyConnectsToAddress =
+      pi && pi->IsSOCKS() &&
+      (pi->Flags() & nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST);
+  if (!proxyConnectsToAddress && RefuseIfLocalAddress()) {
     return false;
   }
   nsresult rv = CreateAndConfigureSocketTransport();
