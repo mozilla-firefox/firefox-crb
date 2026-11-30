@@ -119,12 +119,24 @@ fun Fragment.showToolbarWithIconButton(
 /**
  * Run the [block] only if the [Fragment] is attached.
  *
+ * > NOTE: This doesn't make it safe to access Fragment's view inside the [block]. The view might get destroyed while
+ * > the Fragment is attached, for example when navigating forward and the Fragment is kept on the backstack.
+ *
  * @param block A callback to be executed if the container [Fragment] is attached.
  */
 internal inline fun Fragment.runIfFragmentIsAttached(block: () -> Unit) {
     context?.let {
         block()
     }
+}
+
+/**
+ * Run the [block] only if the [Fragment]'s view isn't destroyed.
+ *
+ * @param block A callback to be executed if the container [Fragment]'s view isn't destroyed.
+ */
+internal inline fun Fragment.runIfFragmentViewIsNotDestroyed(block: () -> Unit) {
+    view?.let { block() }
 }
 
 /** Hides the activity toolbar. Throws if the fragment is not attached to an [AppCompatActivity]. */
