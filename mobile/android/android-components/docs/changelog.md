@@ -7,9 +7,12 @@ permalink: /changelog/
 # 163.0 (In Development)
 * **compose-base**
   * 🆕 Added `CFRTooltip`, `CFR` and their supporting types in `mozilla.components.compose.base.cfr`. [Bug 2096210](https://bugzilla.mozilla.org/show_bug.cgi?id=2096210)
+* **compose-browser-toolbar**
+  * ⚠️ **Breaking change**: Renamed `BrowserToolbarCFR` to `BrowserToolbarCfr`, and `BrowserDisplayToolbarAction.ToolbarCFRShown` and `ToolbarCFRDismissed` to `ToolbarCfrShown` and `ToolbarCfrDismissed`, following the Kotlin naming convention for acronyms. [Bug 2099034](https://bugzilla.mozilla.org/show_bug.cgi?id=2099034)
 * **compose-cfr**
+  * ⚠️ **Breaking change**: Renamed `CFRPopup`, `CFRPopupProperties`, `CFRPopupBackground` and `CFRPopupShape` to `CfrPopup`, `CfrPopupProperties`, `CfrPopupBackground` and `CfrPopupShape`, following the Kotlin naming convention for acronyms. [Bug 2099034](https://bugzilla.mozilla.org/show_bug.cgi?id=2099034)
   * ⚠️ **Breaking change**: Renamed `CFRBox` to `CFRTooltip` and moved it, `CFR` and their supporting types to `mozilla.components.compose.base.cfr`. `CFRTooltip` now takes `mozilla.components.compose.base.cfr.IndicatorDirection` instead of `CFRPopup.IndicatorDirection`. [Bug 2096210](https://bugzilla.mozilla.org/show_bug.cgi?id=2096210)
-  * ⚠️ **Breaking change**: Removed `CFRPopupLayout` and `DismissAction`. Use `CFRTooltip` with `CFR` from compose-base for Compose anchors, or `CFRPopup` for View anchors. [Bug 2096083](https://bugzilla.mozilla.org/show_bug.cgi?id=2096083)
+  * ⚠️ **Breaking change**: Removed `CFRPopupLayout` and `DismissAction`. Use `CFRTooltip` with `CFR` from compose-base for Compose anchors, or `CfrPopup` for View anchors. [Bug 2096083](https://bugzilla.mozilla.org/show_bug.cgi?id=2096083)
 * **browser-engine-gecko**
   * ⚠️ **Behavior change for embedders**: Implement `DownloadDelegate.getContentFileName` so that downloaded and shared PDFs from `content://` tabs keep their local filename. [Bug 2071966](https://bugzilla.mozilla.org/show_bug.cgi?id=2071966)
 * **compose-base**
@@ -18,18 +21,12 @@ permalink: /changelog/
   * 🆕 Added `rememberSyncedTextFieldState`, which remembers a `TextFieldState` kept in sync with a caller-owned string, for moving value-based text fields onto the state-based APIs. [Bug 2094916](https://bugzilla.mozilla.org/show_bug.cgi?id=2094916)
   * ⚠️ **Breaking change**: Removed the `visualTransformation` parameter from `TextField`. Use `SecureTextField` for password input. [Bug 2094916](https://bugzilla.mozilla.org/show_bug.cgi?id=2094916)
   * 🆕 Added `SecureTextField`, an outlined text field for password input that masks its text through a `TextObfuscationMode`. [Bug 2094916](https://bugzilla.mozilla.org/show_bug.cgi?id=2094916)
-* **feature-addons**
-  * ⚠️ **Breaking change**: Removed the "Not yet supported" section of the add-ons manager, which is no longer shown since no add-on is marked as unsupported. Removed `UnsupportedAddonsAdapter`, `UnsupportedAddonsAdapterDelegate`, `CustomViewHolder.UnsupportedSectionViewHolder` and `AddonsManagerAdapterDelegate.onNotYetSupportedSectionClicked`. Installed add-ons are now listed in the enabled or disabled section whether or not they are supported. [Bug 2095972](https://bugzilla.mozilla.org/show_bug.cgi?id=2095972)
-  * ⚠️ **Breaking change**: Removed `SupportedAddonsChecker` and `DefaultSupportedAddonsChecker`, which registered add-ons disabled as unsupported for updates. Nothing disables add-ons as unsupported any more. Apps that scheduled the checker should cancel the unique work named `mozilla.components.feature.addons.migration.DefaultSupportedAddonsChecker.periodicWork`. [Bug 2095973](https://bugzilla.mozilla.org/show_bug.cgi?id=2095973)
-  * ⚠️ **Breaking change**: Removed `Addon.isSupported()` and `Addon.InstalledState.supported`, which were always true for installed add-ons. Use `Addon.isDisabledAsUnsupported()` to find add-ons disabled as unsupported. [Bug 2095974](https://bugzilla.mozilla.org/show_bug.cgi?id=2095974)
 * **feature-toolbar**
   * ⚠️ **Breaking change**: Removed `ContainerToolbarFeature` and `ContainerToolbarAction` with their colors. Their container icons moved to **feature-containers** as `mozac_feature_containers_ic_*`. [Bug 2097984](https://bugzilla.mozilla.org/show_bug.cgi?id=2097984)
 * **concept-engine**
   * 🆕 Added `DownloadDelegate.getContentFileName`, which returns the filename a content provider has for a `content://` URI. [Bug 2071966](https://bugzilla.mozilla.org/show_bug.cgi?id=2071966)
 * **support-ktx**
   * 🆕 Added `Uri.getFileNameOrNullForContentUris`, which finds the filename a content provider has for a `content://` Uri. [Bug 2071966](https://bugzilla.mozilla.org/show_bug.cgi?id=2071966)
-* **support-utils**
-  * 🆕 Added `DownloadUtils.fileNameFromContentDisposition`, which pulls the filename from a Content-Disposition. [Bug 2071966](https://bugzilla.mozilla.org/show_bug.cgi?id=2071966)
 * **lib-state**
   * A store declared as a `Fragment` property with `fragmentStore` is now built again, from its last state, for each new view of the fragment, instead of staying the one built for the first view. [Bug 2090975](https://bugzilla.mozilla.org/show_bug.cgi?id=2090975)
 * **compose-menu**
@@ -47,10 +44,6 @@ permalink: /changelog/
   * Added an optional `title` to `HitResult.IMAGE_SRC`.
   * 🆕 Added `EngineSession.requestPictureInPicture` and `EngineSession.exitPictureInPicture` to ask the engine for a picture-in-picture window for the video a session is playing, and to tell it the window has been closed so it can release the state it holds. [Bug 2075323](https://bugzilla.mozilla.org/show_bug.cgi?id=2075323)
   * 🆕 Added `Settings.creditCardSecurityCodeEnabled` to control whether credit card security codes (CVV) are captured from web forms. [Bug 2089899](https://bugzilla.mozilla.org/show_bug.cgi?id=2089899)
-* **support-utils**
-  * 🆕 Added `String.validateCreditCardNumber()`, which checks that a credit card number has only digits, matches a known card network and passes the Luhn check. It moved here from Fenix. [Bug 2090313](https://bugzilla.mozilla.org/show_bug.cgi?id=2090313)
-  * 🆕 Added `CertificateDetails`, with `X509Certificate.toCertificateDetails()`, `CertificateDetails.toIssuedTo()` and `CertificateDetails.issuerDisplayName()`, for showing who a website's certificate was issued to and who verified it, and the `eu_trust_mark` and `eu_trust_mark_inverted` drawables for showing the EU trust mark of a Qualified Website Authentication Certificate (QWAC). They moved here from Fenix so Focus can use them too. [Bug 2082529](https://bugzilla.mozilla.org/show_bug.cgi?id=2082529)
-  * 🆕 Added `SwitchTabIntent`, holding the action and extra of the intent asking the app to bring the browser back on a tab. [Bug 2090245](https://bugzilla.mozilla.org/show_bug.cgi?id=2090245)
 * **support-locale**
   * Added a new API `LocaleManager#onAttachBaseContext` that applies only the configuration changes for the locale without cached values. Should only be used in `attachBaseContext` overrides for `Application` and `Activity` classes.
     *  The API, similar to the others in `LocaleManager` assumes `enableSplit` is disabled for App Bundle splits; languages will be in the base package.
@@ -143,7 +136,6 @@ permalink: /changelog/
     * `SessionSuggestionProvider` falls back to the URL formatted by `URLStringUtils.toLosslessDisplayUrl` when a tab has no title. [Bug 2047486](https://bugzilla.mozilla.org/show_bug.cgi?id=2047486)
 * **compose-awesomebar**
     * The descriptions of bookmark and history suggestions, and their titles when Places made them from the URL, are shown formatted by `URLStringUtils.toLosslessDisplayUrl`. [Bug 2047486](https://bugzilla.mozilla.org/show_bug.cgi?id=2047486)
-* **support-utils**
     * `URLStringUtils.isURLLike` (and so `isSearchTerm` and `String.isUrl`) now accepts spaces in the path, query or fragment of an HTTP/S URL such as `https://example.com/a b`, and of a scheme-less one with a port, an IP address as its host, or a `?` or `#` after its first `/`. Spaces in the scheme or authority are still rejected. [Bug 1813919](https://bugzilla.mozilla.org/show_bug.cgi?id=1813919)
     * `URLStringUtils.toNormalizedURL` and `String.toNormalizedUrl` now encode the spaces in the path, query and fragment of an HTTP/S URL as `%20`, using the new `URLStringUtils.encodeSpacesAfterAuthority`. [Bug 1813919](https://bugzilla.mozilla.org/show_bug.cgi?id=1813919)
     * Added `URLStringUtils.toLosslessDisplayUrl` and `URLStringUtils.toLosslessEditableUrl`, which decode the path, query and fragment of an HTTP/S URL when that is lossless, following desktop's `losslessDecodeDisplaySpec`. `toLosslessDisplayUrl` keeps spaces as `%20`, and `URLStringUtils.toDisplayUrl` now applies it. [Bug 2047486](https://bugzilla.mozilla.org/show_bug.cgi?id=2047486)
@@ -195,7 +187,6 @@ permalink: /changelog/
     * ⚠️ **Breaking change**: Removed the `readJson` parameter from `SerpTelemetryRepository`, along with the `search/search_telemetry_v2.json` asset it read. The `search-telemetry-v2` records now come exclusively from Remote Settings, which serves the dump packaged with application-services. [Bug 2063025](https://bugzilla.mozilla.org/show_bug.cgi?id=2063025)
 
 # 154.0
-* **browser-icons**
     * ⚠️ **Breaking change**: Removed the `useMerinoManifest` parameter from `BrowserIcons`. The Merino manifest is now always used as the icon source. Removed `TippyTopIconPreparer` and the `IconRequest.Resource.Type.TIPPY_TOP` resource type. [Bug 2047476](https://bugzilla.mozilla.org/show_bug.cgi?id=2047476)
 * **support-base**
     * 🆕 Added `Action.NEXT` and `Action.PREVIOUS` to the `Fact`.
@@ -211,9 +202,6 @@ permalink: /changelog/
     * ⚠️ **Breaking change**: Removed the cookie banner handling feature. Removed the `mozilla.components.concept.engine.cookiehandling` package (`CookieBannersStorage`) and `GeckoCookieBannersStorage`, `EngineSession.CookieBannerHandlingMode`, `EngineSession.CookieBannerHandlingStatus`, `EngineSession.Observer.onCookieBannerChange`, `EngineSession.hasCookieBannerRuleForSession`, the `Settings.cookieBannerHandling*` settings, the `cookieBanner*` parameters of `TrackingProtectionPolicy.toContentBlockingSetting`, `CookieBannerAction` and `SessionState.cookieBanner` (also removed from `SessionState.createCopy`). [Bug 2058143](https://bugzilla.mozilla.org/show_bug.cgi?id=2058143)
 
 # 153.0
-* **support-utils**
-  * 🆕 Added `DiskLruCacheStore` to provide shared `DiskLruCache` read, write, remove, and clear helpers for disk-backed components.
-  * 🆕 Added `CacheDirectoryMigration` to help migrating the cache directory used by `DiskLruCache`.
 * **concept-sync**, **service-firefox-accounts**
     * ⚠️ **Breaking change**: Removed `OAuthAccount.beginOAuthFlow`, `OAuthAccount.beginPairingFlow`, `OAuthAccount.completeOAuthFlow` and the `AuthFlowUrl` type. Sign-in is now driven entirely through the state machine via `FxaAccountManager.beginAuthentication` / `finishAuthentication`.
 
@@ -230,8 +218,6 @@ permalink: /changelog/
 # 150.0
 * **browser-engine-gecko**
   * 🆕 The content blocking log will now inform also of blocked cross-site cookies. [Bug 2020898](https://bugzilla.mozilla.org/show_bug.cgi?id=2020898)
-* **support-utils**
-  * The `Browsers().isDefaultBrowser()` method has been removed in favor of a more performant version available as a `Browsers.isDefaultBrowser()` static method. [Bug 2008662](https://bugzilla.mozilla.org/show_bug.cgi?id=2008662)
 
 * **service-firefox-accounts**
   * ⚠️ **Breaking change**: Removed `currentDeviceId` and `sessionToken` from `mozilla.components.service.fxa.store.Account`.
@@ -260,8 +246,6 @@ permalink: /changelog/
   * ⚠️ **Breaking change**: Removed flowScoped with the default `coroutineScope` set to `MainScope()`. Always provide your own `CoroutineDispatcher`.
 
 # 148.0
-* **support-utils**
-  * `keyboardAsState` available to use in Jetpack Compose code to know when the IME is shown or hidden. This works more reliably on older Android versions than the frameworks `isImeVisible` API. [Bug 1988730](https://bugzilla.mozilla.org/show_bug.cgi?id=1988730).
 * **browser-engine-gecko** and **concept-engine**
   * Add optional link text support to HitResult.UNKNOWN to allow getting the text associated with a link in response to a long click
 * **feature-contextmenu**
@@ -445,8 +429,6 @@ permalink: /changelog/
 * **ui-icons**
   * Adds a `mozac_ic_page_portrait_24` icon to be used as a security icon when browsing a local pdf. See [Bug 1920085](https://bugzilla.mozilla.org/show_bug.cgi?id=1920085).
 
-* **feature-addons**
-  * Added `AddonManager.getAddonByID` method to allow querying a specific add-on. This is more efficient than calling `AddonManager.getAddons()` and selecting a specific result. See [Bug 1949963](https://bugzilla.mozilla.org/show_bug.cgi?id=1949963).
 
 * **feature-prompts**
   * Added support for selecting a client authentication certificate using `CertificatePicker`. [Bug 1813930](https://bugzilla.mozilla.org/show_bug.cgi?id=1813930).
@@ -519,8 +501,6 @@ permalink: /changelog/
 * **support-ktx**:
     * ⚠️ `Int.dpToPx` will round the values to the nearest integer, instead of always rounding down. [Bug 1912988](https://bugzilla.mozilla.org/show_bug.cgi?id=1912988)
 
-* **support-utils**
-  * Added a `ColorUtils.calculateAlphaFromPercentage()` helper function to calculate the alpha value based on opacity. [Bug 1906795](https://bugzilla.mozilla.org/show_bug.cgi?id=1906795)
 
 * **lib-crash**
   * Adds `CrashReporter.hasUnsentCrashReports()` method, allowing the caller to find out if there is unsent crashes. [Bug 1904974](https://bugzilla.mozilla.org/show_bug.cgi?id=1904974)
@@ -578,8 +558,6 @@ permalink: /changelog/
 * **browser-engine-gecko**
     * Added `WebExtensionInstallException.AdminInstallOnly` to handle the `ERROR_ADMIN_INSTALL_ONLY` error returned by Gecko when the add-on can only be installed via Enterprise Policies.
 
-* **browser-icons**
-  * Increased size of single-letter fallback-favicon, see [Bug 1905393](https://bugzilla.mozilla.org/show_bug.cgi?id=1905393).
 
 * **feature-accounts-push**
   * `CloseTabsUseCases.close()` now returns an `UndoableOperation`.
@@ -629,8 +607,6 @@ permalink: /changelog/
   * Added `StartForegroundService` to safely start a foreground service, see [Bug 1839039](https://bugzilla.mozilla.org/show_bug.cgi?id=1839039) for crash reference.
   * Added `ProcessInfoProvider` and `BuildVersionProvider` to get information about the app process and the build version.
 
-* **support-utils**
-  * Added `DebouncedQueue`, a queue that manages function execution with a debounce mechanism.
 
 * **browser-engine-gecko**
     * For screenshot capture, include exception in failure result rather than throwing.
@@ -718,8 +694,6 @@ permalink: /changelog/
 * **feature-media**
   * Added `FOREGROUND_SERVICE_MEDIA_PLAYBACK` permission to the `AndroidManifest.xml`.
 
-* **support-utils**
-  * Recognize IPv6 literals in the address bar. [Bug 1803465](https://bugzilla.mozilla.org/show_bug.cgi?id=1803465)
 
 * **browser-engine-gecko**
   * Enable nested scrolling on `GeckoEngineView` as required by `NestedGeckoView`. [Bug 1847305](https://bugzilla.mozilla.org/show_bug.cgi?id=1847305)
@@ -833,11 +807,6 @@ permalink: /changelog/
   * 🌟️️ Add `requestProductAnalysis` API to `EngineSession` to allow request product analysis result from the engine. See more on [Bug 1840692](https://bugzilla.mozilla.org/show_bug.cgi?id=1840692).
   * 🌟️️ Add `requestProductRecommendations` API to `EngineSession` to allow request product recommendations from the engine. See more on [Bug 1840693](https://bugzilla.mozilla.org/show_bug.cgi?id=1840693).
 
-* **feature-addons**
-  * ⚠️ **This is a breaking change**: the method `getAvailableAddons()` in `AddonsProvider` has been renamed to `getFeaturedAddons()`.
-  * ⚠️ **This is a breaking change**: the `AddonCollectionProvider` has been renamed to `AMOAddonsProvider`.
-  * ⚠️ **This is a breaking change**: add new method `getAddonIconBitmap()` to `AddonsProvider`.
-  * ⚠️ **This is a breaking change**: added `getAddonsByGUIDs()` method to `AddonsProvider`.
 
 * **support-ktx**
   * 🌟`Activity.enterToImmersiveMode()` now extends the full screen view into the notch area. See more on [Bug 1849009](https://bugzilla.mozilla.org/show_bug.cgi?id=1849009)
@@ -1528,9 +1497,6 @@ permalink: /changelog/
 * **support-base**
   * ⚠️ **This is a breaking change**: Refactor `Frequency` out of **feature-addons** and **service-pocket** [#11732](https://github.com/mozilla-mobile/android-components/pull/11732).
 
-* **support-utils**
-  * 🌟️️ **Added new Browsers constant for Fennec `Browsers.FIREFOX_FENNEC_NIGHTLY`.
-  * ⚠️ **This is a breaking change**: `Browsers.FIREFOX_NIGHTLY` now points to `org.mozilla.fenix`, for fennec nightly use `Browsers.FIREFOX_FENNEC_NIGHTLY` [#11682](https://github.com/mozilla-mobile/android-components/pull/11682).
 * **feature-downloads**:
   * 🚒 Bug fixed [issue #8567](https://github.com/mozilla-mobile/android-components/issues/8567) - Prevent crashes when trying to add to the system databases.
 
@@ -1557,8 +1523,6 @@ permalink: /changelog/
 * [Gecko](https://github.com/mozilla-mobile/android-components/v98.0.0/main/buildSrc/src/main/java/Gecko.kt)
 * [Configuration](https://github.com/mozilla-mobile/android-components/v98.0.0/main/.config.yml)
 
-* **support-utils**
-  * 🌟️️ **Add a `PendingUtils.defaultFlags`** property to ease setting PendingIntent mutability as required for Android 31+.
 
 * **feature-prompts**:
   * More prompts are dismissable.
@@ -1654,9 +1618,6 @@ permalink: /changelog/
   * Removes deprecated `GeckoLoginDelegateWrapper`. Please use `GeckoAutocompleteStorageDelegate`. [#11311](https://github.com/mozilla-mobile/android-components/issues/11311)
   * Added setting for HTTPS-Only mode [#5935](https://github.com/mozilla-mobile/focus-android/issues/5935)
 
-* **support-utils**
-  * 🌟️ Add `String.toCreditCardNumber` for removing characters other than digits from a credit card string number.
-  * 🚒 Bug fixed [issue #11360](https://github.com/mozilla-mobile/android-components/issues/11360) - Crash when saving credit cards
 
 # 95.0.0
 * [Commits](https://github.com/mozilla-mobile/android-components/compare/v94.0.0...v95.0.0)
@@ -1671,8 +1632,6 @@ permalink: /changelog/
 * **concept-toolbar**
   * 🌟️️ **Add removeNavigationAction method which removes a previously added navigation action
 
-* **support-utils**
-  * 🌟️️ **Add Firefox Focus packages to known browsers list
 
 * **concept-tabstray**
   * ⚠️ **This is a breaking change**: This component will be removed in future release.
@@ -2060,8 +2019,6 @@ permalink: /changelog/
 * **support-base**
   * ⚠️ **This is a breaking change**: Update the signature of `ActivityResultHandler.onActivityResult` to avoid conflict with internal Android APIs.
 
-* **feature-addons**
-  * 🚒 Bug fixed [issue #9484] https://github.com/mozilla-mobile/android-components/issues/9484) - Handle multiple add-ons update that require new permissions.
 
 * **feature-top-sites**
   * ⚠️ **This is a breaking change**: Replaces `includeFrecent` with an optional `frecencyConfig` in `TopSitesConfig` and `TopSitesStorage.getTopSites` to specify the frecency threshold for the returned list of top frecent sites see [#8690](https://github.com/mozilla-mobile/android-components/issues/8690).
@@ -2113,8 +2070,6 @@ permalink: /changelog/
 * **feature-tabs**
   * ⚠️ **This is a breaking change**: `TabsUseCases` now requires `SessionStorage` for more info see [issue #9323](https://github.com/mozilla-mobile/android-components/issues/9323).
 
-* **browser-icons**
-  * 🚒 Bug fixed [issue #7888](https://github.com/mozilla-mobile/android-components/issues/7888) - Fixed crash when fetching icon with invalid URI scheme.
 
 * **feature-media**
   * 🚒 Bug fixed [issue #9243](https://github.com/mozilla-mobile/android-components/issues/9243) - Pausing YouTube Video for A While Causes Media Notification to Disappear.
@@ -2129,8 +2084,6 @@ permalink: /changelog/
 * **feature-accounts-push**
   * Rolling back to previous behaviour of renewing push registration token when the `subscriptionExpired` flag is observed.
 
-* **browser-icons**
-  * Catch `IOException` that may be thrown when deleting icon caches.
 
 * **feature-qr**
   * QR Scanner can now scan inverted QR codes, by decoding inverted source when the decoding the original source fails.
@@ -2302,8 +2255,6 @@ permalink: /changelog/
 * **browser-session**
   * `SelectionAwareSessionObserver` is now deprecated. All session state changes can be observed using the browser store (`browser-state` module).
 
-* **feature-addons**
-  * `AddonManager.getAddons()` now accepts a new (optional) `allowCache` parameter to configure whether or not a cached response may be returned. This is useful in case a UI flow needs the most up-to-date addons list, or to support "refresh" functionality. By default, cached responses are allowed.
 
 * **service-nimbus**
   * Added new Nimbus rapid experiment library component. This is a Rust based component that is delivered to A-C through the appservices megazord. See the [nimbus-sdk repo](https://github.com/mozilla/nimbus-sdk) for more info.
@@ -2331,8 +2282,6 @@ permalink: /changelog/
   * ⚠️ **This is a breaking change**: The `SitePermissionsFeature`'s constructor, now requires a new parameter `BrowserStore` object.
   * 🌟 Moved sitePermissionsFeature from using session to using kotlin flow for observing content and app permission requests[#8554](https://github.com/mozilla-mobile/android-components/issues/8554)
 
-* **feature-addons**
-  * 🌟️ Added dividers for sections in add-ons list, see [#8703](https://github.com/mozilla-mobile/android-components/issues/8703).
 
 * **feature-top-sites**
   * Added `RenameTopSiteUseCase` to rename pinned site entries. [#8751](https://github.com/mozilla-mobile/android-components/issues/8751)
@@ -2366,9 +2315,6 @@ permalink: /changelog/
   * ⚠️ **This is a breaking change**: Renames `blackListFile` to `blocklistFile`.
   * ⚠️ **This is a breaking change**: Renames `whiteListFile` to `safelistFile`.
 
-* **feature-addons**
-  * 🚒 Bug fixed [issue #7879](https://github.com/mozilla-mobile/android-components/issues/7879) Crash when the default locale is not part of the translations fields of an add-on
-  * ⚠️ Removed `Addon.translatedName`, `Addon.translatedSummary` and `Addon.translatedDescription` and added `Addon.translateName(context: Context)`, `Addon.translateSummary(context: Context)` and `Addon.translateDescription(context: Context)`
 
 * **concept-engine**
   * ⚠️ Removed `TrackingCategory`.`SHIMMED`, for user usability reasons, we are going to mark SHIMMED categories as blocked, to follow the same pattern as Firefox desktop for more information see [#8769](https://github.com/mozilla-mobile/android-components/issues/8769)
@@ -2390,8 +2336,6 @@ permalink: /changelog/
     * `browser-engine-gecko-beta`: GeckoView 83.0
     * `browser-engine-gecko-nightly`: GeckoView 84.0
 
-* **feature-addons**
-  * 🚒 Bug fixed [issue #8681](https://github.com/mozilla-mobile/android-components/issues/8681) Fenix was consuming a lot of extra space on disk, when an add-on update requires a new permission, more info can be found [here](https://github.com/mozilla-mobile/android-components/issues/8681)
   ```
 
 * All components
@@ -2467,8 +2411,6 @@ permalink: /changelog/
 * **feature-qr**
   * 🚒 Bug fixed: Pair message show at every scan after you try to login using scan qr see [#8537](https://github.com/mozilla-mobile/android-components/issues/8537)
 
-* **feature-addons**
-  * ⚠️ This is a breaking change for call sites that don't rely on named arguments:
     * `AddonCollectionProvider` now supports configuring a custom collection owner (via AMO user ID or name).
     * `AddonCollectionProvider` now supports configuring the sort order of recommended collections, defaulting to sorting descending by popularity
   ```kotlin
@@ -2498,9 +2440,6 @@ permalink: /changelog/
   * Added `TabsUseCases.UndoTabRemovalUseCase` for undoing the removal of tabs.
 * **feature-webcompat-reporter**
   * Added the ability to automatically add a screenshot as well as more technical details when submitting a WebCompat report.
-* **feature-addons**
-  * Temporary add-ons installed via web-ext are no longer displayed as unsupported.
-  * 🚒 Bug fixed [issue #8267](https://github.com/mozilla-mobile/android-components/issues/8267) Devtools permission had wrong translation.
   ```
 * **concept-menu**
   * 🌟 Added `AsyncDrawableMenuIcon` class to use icons in a menu that will be loaded later.
@@ -2562,9 +2501,6 @@ permalink: /changelog/
     * Handle ping registration off the main thread. This removes a potential blocking call ([#1132](https://github.com/mozilla/glean/pull/1132)).
 * **feature-syncedtabs**
   * Added support for indicators to synced tabs `AwesomeBar` suggestions.
-* **feature-addons**
-  * ⚠️ **This is a breaking change**: The `Addon.translatePermissions` now requires a `context` object and returns a list of localized strings instead of a list of id string resources.
-  * 🚒 Bug fixed [issue #8323](https://github.com/mozilla-mobile/android-components/issues/8323) Add-on permission dialog does not prompt for host permissions.
 
 # 58.0.0
 
@@ -2674,8 +2610,6 @@ permalink: /changelog/
 * **ui-widgets**
   * 🌟 Added widget for showing a website in a list, such as in bookmarks or history. The `mozac_primary_text_color` and `mozac_caption_text_color` attributes should be set.
 
-* **browser-icons**
-  * 🌟 Expose `BrowserIcons.clear()` as a public API to remove all saved data from disk and memory caches.
 
 * **feature-downloads**
   * 🚒 Bug fixed [issue #8202](https://github.com/mozilla-mobile/android-components/issues/8202): Download's ui were always showing failed status.
@@ -2692,8 +2626,6 @@ permalink: /changelog/
 * **feature-readerview**
   * 🚒 Bug fixed [issue #8208](https://github.com/mozilla-mobile/android-components/issues/8208): Add a link to the original page in Reader Mode.
 
-* **feature-addons**
-  * 🌟 Feature [issue #8200](https://github.com/mozilla-mobile/android-components/issues/8200): "users" in add-ons manager should be renamed to "reviews".
 
 # 55.0.0
 
@@ -2754,8 +2686,6 @@ permalink: /changelog/
 * **browser-engine-nightly**
   * Added `cookiePurging` to `TrackingProtectionPolicy.toContentBlockingSetting`.
 
-* **feature-addons**
-  * ⚠️ **This is a breaking change**: Unified addons icons design with the one of favicons used all throughout the app. Specifying a different background is not possible anymore.
 
 # 53.0.0
 
@@ -2811,8 +2741,6 @@ permalink: /changelog/
 * [Gecko](https://github.com/mozilla-mobile/android-components/blob/v52.0.0/buildSrc/src/main/java/Gecko.kt)
 * [Configuration](https://github.com/mozilla-mobile/android-components/blob/v52.0.0/buildSrc/src/main/java/Config.kt)
 
-* **browser-icons**
-  * Added `BrowserIcons.clear()` to remove all saved data from disk and memory caches.
 
 * **support-images**
   * ⚠️ **This is a breaking change**: Removed `ImageLoader.loadIntoView(view: ImageView, id: String)` extension function.
@@ -2883,7 +2811,6 @@ permalink: /changelog/
   * ⚠️ **This is a breaking change**: `ThumbnailStorage.saveThumbnail()` now takes an `ImageSaveRequest` instead of an `ImageRequest`.
   * ⚠️ **This is a breaking change**: `ThumbnailStorage.loadThumbnail()` now takes an `ImageLoadRequest` instead of an `ImageRequest`.
 
-* **feature-addons**
     * AddonManager now receives a `WebExtensionRuntime` instead of an `Engine`. This has no impact to consumers of `feature-addons` as `Engine` already implements `WebExtensionRuntime`.
 
 * **browser-session**
@@ -3030,8 +2957,6 @@ permalink: /changelog/
   * `WebNotificationFeature` checks the site permissions first before showing a notification.
   * Notifications with a long text body are now expandable to show the full text.
 
-* **feature-addons**
-  * Add `Addon.createdAtDate` and `Addon.updatedAtDate` extensions to get `Addon.createdAt` and `Addon.updatedAt` as a `Date`.
 
 # 47.0.0
 
@@ -3055,8 +2980,6 @@ permalink: /changelog/
 * **concept-engine**
   * Exposed `GeckoRuntimeSettings#setLoginAutofillEnabled` to control whether login forms should be automatically filled in suitable situations
 
-* **browser-icons**
-  * Fixed issue [#7142](https://github.com/mozilla-mobile/android-components/issues/7142)
 
 * **feature-downloads**
   * On devices older than Q we were not adding downloads to the system download database for more information see [#7230](https://github.com/mozilla-mobile/android-components/issues/7230)
@@ -3164,8 +3087,6 @@ permalink: /changelog/
 * **browser-state**
   * Adds `BrowserState.getNormalOrPrivateTabs(private: Boolean)` to get `normalTabs` or `privateTabs` based on a boolean condition.
 
-* **support-utils**
-  * `URLStringUtils.isURLLikeStrict`, deprecated in 40.0.0, was now removed due to performance issues. Use the less strict and much faster `isURLLike` instead or customize based on `:lib-publicsuffixlist`.
 
 * **support-ktx**
   * `String.isUrlStrict`, deprecated in 40.0.0, was now removed due to performance issues. Use the less strict `isURL` instead or customize based on `:lib-publicsuffixlist`.
@@ -3239,8 +3160,6 @@ permalink: /changelog/
     into a new component `support-images`, which provides helpers for handling images. `AndroidIconDecoder` and `IconDecoder`
     are renamed to `AndroidImageDecoder` and `ImageDecoder` in `support-images`.
 
-* **support-utils**
-  * `URLStringUtils.isURLLike()` will now consider URLs containing double dash ("--") as valid.
 
 * **browser-thumbnails**
   * Adds `ThumbnailDiskCache` for storing and restoring thumbnail bitmaps into a disk cache.
@@ -3314,8 +3233,6 @@ permalink: /changelog/
 * **feature-downloads**
   * Fixed issue [#6881](https://github.com/mozilla-mobile/android-components/issues/6881).
 
-* **feature-addons**
-  * Added optional `addonAllowPrivateBrowsingLabelDrawableRes` DrawableRes parameter to `AddonPermissionsAdapter.Style` constructor to allow the clients to add their own drawable. This is used to clearly label the WebExtensions that run in private browsing.
 
 * **browser-menu**
   * BrowserMenu will now support dynamic width based on two new attributes: `mozac_browser_menu_width_min` and `mozac_browser_menu_width_max`.
@@ -3369,8 +3286,6 @@ permalink: /changelog/
   * ⚠️ **This is a breaking change**: `CrashReporting` allowing adding support for `recordCrashBreadcrumb` without `lib-crash` dependency.
   * ⚠️ **This is a breaking change**: `Breadcrumb` has moved from `lib-crash` to this component.
 
-* **support-utils**
-  * `URLStringUtils.isURLLikeStrict` is now deprecated due to performance issues. Consider using the less strict `isURLLike` instead or creating a new method using `:lib-publicsuffixlist`.
 
 * **support-ktx**
   * `String.isUrlStrict` is now deprecated due to performance issues. Consider using the less strict `isURL` instead or creating a new method using `:lib-publicsuffixlist`.
@@ -3419,14 +3334,6 @@ permalink: /changelog/
   * 🆕 New component for standardized Mozilla widgets and styles. A living style guide will be published soon that helps explain design choices made.
   * First version includes styling for buttons: `NeutralButton`, `PositiveButton`, and `DestructiveButton`
 
-* **feature-addons**
-  * Added `AddonsManagerAdapter.updateAddon` and `AddonsManagerAdapter.updateAddons` to allow partial updates.
-  * ⚠️ **This is a breaking change**: `AddonsManagerAdapterDelegate.onNotYetSupportedSectionClicked(unsupportedAddons: ArrayList<Addon>)` is changed to `AddonsManagerAdapterDelegate.onNotYetSupportedSectionClicked(unsupportedAddons: List<Addon>)`.
-  * Fixed [issue #6685](https://github.com/mozilla-mobile/android-components/issues/6685), now `DefaultSupportedAddonsChecker` will marked any newly supported add-on as enabled.
-  * Added `Addon.translatedSummary` and `Addon.translatedDescription` to ease add-on translations.
-  * Added `Addon.defaultLocale` Indicates which locale will be always available to display translatable fields.
-  * ⚠️ **This is a breaking change**: `AddonManager.enableAddon` and `AddonManager.disableAddon` have a new optional parameter  `source` that indicates why the extension is enabled/disabled.
-  * ⚠️ **This is a breaking change**: `Map<String, String>.translate` now is marked as internal, if you are trying to translate the summary or the description of an add-on, use `Addon.translatedSummary` and `Addon.translatedDescription`.
 
 * **feature-toolbar**
   * Disabled autocompleting when updating url upon entering edit mode in BrowserToolbar.
@@ -3490,13 +3397,9 @@ permalink: /changelog/
 * **feature-toolbar**
   * Added `forceExpand` to [BrowserToolbarBottomBehavior] so consumers can expand the BrowserToolbar on demand.
 
-* **feature-addons**
-  * Added `AddonPermissionsAdapter.Style` and `AddonsManagerAdapter.Style` classes to allow UI customization.
 
 * **service-accounts-push**
   * Fixed a bug where the push subscription was incorrectly cached and caused some `GeneralError`s.
-* **feature-addons**
-  * Added `DefaultAddonUpdater.UpdateAttemptStorage` allows to query the last known state for a previous attempt to update an add-on.
 
 * **feature-accounts-push**
   * Re-subscribe for Sync push support when notified by `onSubscriptionChanged` events.
@@ -3627,8 +3530,6 @@ permalink: /changelog/
     * `browser-engine-gecko-beta`: GeckoView 75.0
     * `browser-engine-gecko-nightly`: GeckoView 76.0
 
-* **feature-addons**
-  * Added `DefaultSupportedAddonsChecker` which checks for add-ons that were previously unsupported, and creates a notification to let the user known when they are available to be used.
 
 * **feature-push**
   * `AutoPushFeature` now properly notifies observers that they have changed by the `Observer.onSubscriptionChanged` callback.
@@ -3707,8 +3608,6 @@ permalink: /changelog/
 * **feature-contextmenu**
   * Adds optional `shareTextClicked` lambda to `DefaultSelectionActionDelegate` which allows adding and dispatching a text selection share action
 
-* **browser-icons**
-  * ⚠️ **This is a breaking change**: Migrated this component to use `browser-state` instead of `browser-session`. It is now required to pass a `BrowserStore` instance (instead of `SessionManager`) to `BrowserIcons.install()`.
 
 * **support-webextensions**
   * Emit facts on installed and enabled addon ids after web extension is initialized.
@@ -4247,9 +4146,6 @@ permalink: /changelog/
 * [Gecko](https://github.com/mozilla-mobile/android-components/blob/v22.0.0/buildSrc/src/main/java/Gecko.kt)
 * [Configuration](https://github.com/mozilla-mobile/android-components/blob/v22.0.0/buildSrc/src/main/java/Config.kt)
 
-* **feature-addons**
-  *  ⚠️ **This is a breaking change**:
-  * Renamed to `AddOnsCollectionsProvider` to `AddOnCollectionProvider` and added caching support:
   ```kotlin
   val addOnsProvider by lazy {
     // Keeps addon collection response cached and valid for one day
@@ -4800,8 +4696,6 @@ permalink: /changelog/
 * **browser-engine-gecko-nightly**
   * Adds support for exposing Gecko scalars through the Glean SDK. See [Bug 1579365](https://bugzilla.mozilla.org/show_bug.cgi?id=1579365) for details.
 
-* **support-utils**
-  * `Intent.asForegroundServicePendingIntent(Context)` extension method to create pending intent for the service that will play nicely with background execution limitations introduced in Android O (e.g. foreground service).
 
 * **concept-sync**
   * ⚠️ **This is a breaking change**: `action` param of `AuthType.OtherExternal` is now optional. Missing `action` indicates that we really don't know what external authType we've hit.
@@ -4814,8 +4708,6 @@ permalink: /changelog/
 * [Gecko](https://github.com/mozilla-mobile/android-components/blob/v11.0.0/buildSrc/src/main/java/Gecko.kt)
 * [Configuration](https://github.com/mozilla-mobile/android-components/blob/v11.0.0/buildSrc/src/main/java/Config.kt)
 
-* **browser-icons**
-  * Ensures icons are not cached on the disk in private sessions.
 
 * **browser-menu**
   * Added `startImage` to Highlight of HighlightableMenuItem, which allows changing the startImage in addition to the endImage when highlighted
@@ -5035,8 +4927,6 @@ permalink: /changelog/
 * **browser-engine-gecko-nightly**
   * Now supports window requests. A new tab will be opened for `target="_blank"` links and `window.open` calls.
 
-* **browser-icons**
-  * Handles low-memory scenarios by reducing memory footprint.
 
 * **feature-app-links**
   * Fixed [#3944](https://github.com/mozilla-mobile/android-components/issues/3944) causing third-party apps being opened when links with a `javascript` scheme are clicked.
@@ -5094,8 +4984,6 @@ permalink: /changelog/
 * [Gecko](https://github.com/mozilla-mobile/android-components/blob/v6.0.0/buildSrc/src/main/java/Gecko.kt)
 * [Configuration](https://github.com/mozilla-mobile/android-components/blob/v6.0.0/buildSrc/src/main/java/Config.kt)
 
-* **support-utils**
-  * Fixed [#3871](https://github.com/mozilla-mobile/android-components/issues/3871) autocomplete incorrectly fills urls that contains a port number.
 
 * **feature-readerview**
   * Fixed [#3864](https://github.com/mozilla-mobile/android-components/issues/3864) now minus and plus buttons have the same size on reader view.
@@ -5123,8 +5011,6 @@ permalink: /changelog/
 * **lib-push-amazon**
   * 🆕 Added a new component for Amazon Device Messaging push support.
 
-* **browser-icons**
-  * Changed the maximum size for decoded icons. Icons are now scaled to the target size to save memory.
 
 * **service-firefox-account**
  * Added `isSyncActive(): Boolean` method to `FxaAccountManager`
@@ -5181,8 +5067,6 @@ permalink: /changelog/
   * ⚠️ **This is a breaking change**: Function signature changed from `EngineSession.Observer.onTrackerBlocked(url: String) = Unit` to `EngineSession.Observer.onTrackerBlocked(tracker: Tracker) = Unit`
   * Added: To provide more details about a blocked content, we introduced a new class called `Tracker` this contains information like the `url` and `categories` of the `Tracker`. Among the categories we have `Ad`, `Analytic`, `Social`,`Cryptomining`, `Fingerprinting` and `Content`.
 
-* **browser-icons**
-  * Added `BrowserIcons.loadIntoView` to automatically load an icon into an `ImageView`.
 
 * **browser-session**
   * Added `IntentProcessor` interface to represent a class that processes intents to create sessions.
@@ -5367,8 +5251,6 @@ permalink: /changelog/
 * **support-ktx**
   * Added `Context.isScreenReaderEnabled` extension to check if TalkBack service is enabled.
 
-* **browser-icons**
-  * The component now ships with the [tippy-top-sites](https://github.com/mozilla/tippy-top-sites) top 200 list for looking up icon resources.
 
 * **concept-engine**, **browser-engine-gecko(-beta/nightly)**, **feature-session**, **feature-tabs**
   * Added to support for specifying additional flags when loading URLs. This can be done using the engine session directly, as well as via use cases:
