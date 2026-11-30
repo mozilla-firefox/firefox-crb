@@ -20,6 +20,9 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.spyk
 import io.mockk.verify
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.fail
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import mozilla.components.browser.state.action.WebExtensionAction
@@ -201,11 +204,7 @@ class InstalledAddonDetailsFragmentTest {
         } answers { lastArg<(Throwable) -> Unit>().invoke(RuntimeException("boom")) }
         val onRetry = captureSnackbarRetry()
 
-        fragment.toggleAddon(
-            switch = mockk(relaxed = true),
-            privateBrowsingSwitch = mockk(relaxed = true),
-            isChecked = true,
-        )
+        fragment.toggleAddon(isChecked = true)
 
         verify(exactly = 1) { addonManager.enableAddon(addon, EnableSource.USER, any(), any()) }
         verify { fragment.showAddonFailureSnackbar(any(), any()) }
@@ -227,11 +226,7 @@ class InstalledAddonDetailsFragmentTest {
         } answers { lastArg<(Throwable) -> Unit>().invoke(RuntimeException("boom")) }
         val onRetry = captureSnackbarRetry()
 
-        fragment.toggleAddon(
-            switch = mockk(relaxed = true),
-            privateBrowsingSwitch = mockk(relaxed = true),
-            isChecked = true,
-        )
+        fragment.toggleAddon(isChecked = true)
 
         verify(exactly = 1) { addonManager.enableAddon(addon, EnableSource.USER, any(), any()) }
 
@@ -252,11 +247,7 @@ class InstalledAddonDetailsFragmentTest {
         } answers { lastArg<(Throwable) -> Unit>().invoke(RuntimeException("boom")) }
         val onRetry = captureSnackbarRetry()
 
-        fragment.toggleAddon(
-            switch = mockk(relaxed = true),
-            privateBrowsingSwitch = mockk(relaxed = true),
-            isChecked = false,
-        )
+        fragment.toggleAddon(isChecked = false)
 
         verify(exactly = 1) { addonManager.disableAddon(addon, any(), any(), any()) }
         verify { fragment.showAddonFailureSnackbar(any(), any()) }
@@ -264,6 +255,40 @@ class InstalledAddonDetailsFragmentTest {
         onRetry.captured.invoke()
 
         verify(exactly = 2) { addonManager.disableAddon(addon, any(), any(), any()) }
+    }
+
+    @Test
+    fun `GIVEN an add-on is being disabled WHEN the view is destroyed THEN the disable can finish without crashing`() {
+        val installedState =
+            Addon.InstalledState(
+                id = "some-addon-id",
+                version = "1.0",
+                optionsPageUrl = null,
+                enabled = true,
+            )
+        val addon =
+            Addon(
+                id = installedState.id,
+                translatableName = mapOf(Addon.DEFAULT_LOCALE to "Some add-on"),
+                installedState = installedState,
+            )
+        setUpFragmentForAddon(addon)
+        val onSuccess = slot<(Addon) -> Unit>()
+        every { addonManager.disableAddon(addon, EnableSource.USER, capture(onSuccess), any()) } just Runs
+
+        fragment.toggleAddon(isChecked = false)
+        fragment.onDestroyView()
+        assertNull(fragment._binding)
+        assertNotNull(fragment.context)
+
+        try {
+            onSuccess.captured.invoke(addon.copy(installedState = installedState.copy(enabled = false)))
+        } catch (t: Throwable) {
+            fail(
+                "Expected that onSuccess callback passed to addonManager.disableAddon doesn't crash if it runs after fragment view was destroyed, but it threw an exception",
+                t,
+            )
+        }
     }
 
     @Test
@@ -276,11 +301,7 @@ class InstalledAddonDetailsFragmentTest {
         } answers { lastArg<(Throwable) -> Unit>().invoke(RuntimeException("boom")) }
         captureSnackbarRetry()
 
-        fragment.toggleAddon(
-            switch = mockk(relaxed = true),
-            privateBrowsingSwitch = mockk(relaxed = true),
-            isChecked = false,
-        )
+        fragment.toggleAddon(isChecked = false)
 
         assertTrue(fragment.binding.settings.isVisible)
     }
@@ -306,13 +327,13 @@ class InstalledAddonDetailsFragmentTest {
     @Test
     fun `GIVEN the fragment is detached WHEN tapping retry on the snackbar THEN the retry action is not run`() {
         var retried = false
-        val guardedRetry = fragment.retryIfFragmentIsAttached { retried = true }
+        val guardedRetry = fragment.retryIfFragmentViewIsNotDestroyed { retried = true }
 
-        every { fragment.context } returns null
+        every { fragment.view } returns null
         guardedRetry.invoke()
         assertFalse(retried)
 
-        every { fragment.context } returns testContext
+        every { fragment.view } returns View(testContext)
         guardedRetry.invoke()
         assertTrue(retried)
     }
@@ -472,6 +493,7 @@ class InstalledAddonDetailsFragmentTest {
                     mockk(relaxed = true),
                     false,
                 )
+            every { fragment.view } answers { fragment._binding?.root }
 
             fragment.bindAddon(testDispatcher, testDispatcher)
             testDispatcher.scheduler.advanceUntilIdle()
@@ -490,7 +512,6 @@ class InstalledAddonDetailsFragmentTest {
             every { addon.isInstalled() } returns true
             every { fragment.provideAddonManager() } returns addonManager
             every { fragment.addon } returns addon
-            every { fragment.context } returns testContext
             every { fragment.bindUI() } just Runs
             every { fragment.showUnableToQueryAddonsMessage() } just Runs
 
@@ -500,6 +521,7 @@ class InstalledAddonDetailsFragmentTest {
                     mockk(relaxed = true),
                     false,
                 )
+            every { fragment.view } answers { fragment._binding?.root }
 
             fragment.bindAddon(testDispatcher, testDispatcher)
             testDispatcher.scheduler.advanceUntilIdle()
@@ -788,6 +810,7 @@ class InstalledAddonDetailsFragmentTest {
                 mockk(relaxed = true),
                 false,
             )
+        every { fragment.view } answers { fragment._binding?.root }
     }
 
     private fun captureSnackbarRetry(): CapturingSlot<() -> Unit> {
