@@ -131,6 +131,42 @@ class IconHandler {
    *   source object or null of there is no icon with the supplied width.
    */
   async createIconURL(iconRecord) {
+    let iconData = await this.#getIconData(iconRecord);
+    if (!iconData) {
+      return null;
+    }
+    return URL.createObjectURL(
+      new Blob([iconData.buffer], { type: iconRecord.attachment.mimetype })
+    );
+  }
+
+  /**
+   * Creates a data URL for the icon of the given record.
+   *
+   * @param {object} iconRecord
+   *   The record of the icon.
+   * @returns {Promise<?string>}
+   *   A data URL of the icon, or null if the icon is not available.
+   */
+  async createIconDataURL(iconRecord) {
+    let iconData = await this.#getIconData(iconRecord);
+    if (!iconData) {
+      return null;
+    }
+    return `data:${iconRecord.attachment.mimetype};base64,${new Uint8Array(
+      iconData.buffer
+    ).toBase64()}`;
+  }
+
+  /**
+   * Gets the stored attachment for the icon record, queuing an update if it
+   * is missing or out of date.
+   *
+   * @param {object} iconRecord
+   *   The record of the icon.
+   * @returns {Promise<?{buffer: ArrayBuffer, record: object}>}
+   */
+  async #getIconData(iconRecord) {
     let iconData;
     try {
       iconData = await this.#iconCollection.attachments.get(iconRecord);
@@ -151,9 +187,7 @@ class IconHandler {
       this.#pendingUpdatesMap.set(iconRecord.id, iconRecord);
       this.#maybeQueueIdle();
     }
-    return URL.createObjectURL(
-      new Blob([iconData.buffer], { type: iconRecord.attachment.mimetype })
-    );
+    return iconData;
   }
 
   QueryInterface = ChromeUtils.generateQI(["nsIObserver"]);
@@ -660,6 +694,49 @@ export class ConfigSearchEngine extends SearchEngine {
       _isConfigEngine: true,
       _metaData: this._metaData,
     };
+  }
+
+  /**
+   * Creates a JavaScript object that can be used to create a UserSearchEngine
+   * with the same details as this engine. Only the user's alias and order
+   * settings are carried across.
+   *
+   * @returns {Promise<object>}
+   *   An object suitable for passing as the JSON for a UserSearchEngine.
+   */
+  async toUserEngineJSON() {
+    let iconMapObj = {};
+    let records = await ConfigSearchEngine.iconHandler.getAvailableRecords(
+      this.id
+    );
+    for (let record of records) {
+      let dataURL =
+        await ConfigSearchEngine.iconHandler.createIconDataURL(record);
+      if (dataURL) {
+        iconMapObj[record.imageSize] = dataURL;
+      }
+    }
+
+    let metaData = {};
+    for (let attribute of ["alias", "order"]) {
+      if (attribute in this._metaData) {
+        metaData[attribute] = this._metaData[attribute];
+      }
+    }
+
+    let json = {
+      _name: this.name,
+      _iconMapObj: Object.keys(iconMapObj).length ? iconMapObj : null,
+      _metaData: metaData,
+      // Use JSON serialization so that the toJSON functions of the URLs and
+      // their parameters are invoked.
+      _urls: JSON.parse(JSON.stringify(this._urls)),
+      _definedAliases: [...this._definedAliases],
+    };
+    if (this.queryCharset != lazy.SearchUtils.DEFAULT_QUERY_CHARSET) {
+      json.queryCharset = this.queryCharset;
+    }
+    return json;
   }
 
   /**
