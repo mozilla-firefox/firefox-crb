@@ -51,6 +51,9 @@ with Files("mozlint/**"):
 with Files("l10n/**"):
     SCHEDULES.exclusive = []
 
+with Files("mozperftest/**"):
+    SCHEDULES.exclusive = []
+
 
 SPHINX_PYTHON_PACKAGE_DIRS += [
     "mach",
