@@ -153,6 +153,7 @@ EXTRA_JS_MODULES += [
 MOZ_SRC_FILES += [
     "BrowserOffline.sys.mjs",
     "CanvasPermissionPromptHelper.sys.mjs",
+    "CombinedStopReload.sys.mjs",
     "ContextId.sys.mjs",
     "ObserverForwarder.sys.mjs",
     "PanicButtonNotifier.sys.mjs",
