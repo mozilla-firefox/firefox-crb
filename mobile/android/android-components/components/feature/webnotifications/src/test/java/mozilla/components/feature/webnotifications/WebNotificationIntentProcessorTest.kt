@@ -55,7 +55,7 @@ class WebNotificationIntentProcessorTest {
         val intent =
             Intent().apply {
                 putExtra(NativeNotificationBridge.EXTRA_ON_CLICK, notification)
-                action = "foo"
+                putExtra(NativeNotificationBridge.EXTRA_ON_CLICK_ACTION, "foo")
             }
 
         processor.process(intent)

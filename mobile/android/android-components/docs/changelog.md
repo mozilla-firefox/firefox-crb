@@ -5,6 +5,8 @@ permalink: /changelog/
 ---
 
 # 163.0 (In Development)
+* **feature-webnotifications**
+  * ⚠️ **Behavior change for embedders**: The action button name is passed in an intent extra instead of `Intent.action`. Action buttons of notifications shown before the update are treated as a tap on the notification. [Bug 1880000](https://bugzilla.mozilla.org/show_bug.cgi?id=1880000)
 * **compose-base**
   * 🆕 Added `CFRTooltip`, `CFR` and their supporting types in `mozilla.components.compose.base.cfr`. [Bug 2096210](https://bugzilla.mozilla.org/show_bug.cgi?id=2096210)
 * **compose-cfr**
