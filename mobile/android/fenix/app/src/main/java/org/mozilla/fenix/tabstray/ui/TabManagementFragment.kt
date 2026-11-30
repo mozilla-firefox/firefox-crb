@@ -721,7 +721,9 @@ class TabManagementFragment : Fragment() {
                             shouldShowLockPbmBanner(
                                 isPrivateMode = appState.mode.isPrivate,
                                 hasPrivateTabs = tabsSnapshot.privateTabs.isNotEmpty(),
-                                biometricAvailable = BiometricManager.from(requireContext()).isDeviceLockCapable(),
+                                isBiometricAvailable = {
+                                    BiometricManager.from(requireContext()).isDeviceLockCapable()
+                                },
                                 privateLockEnabled = settings.privateBrowsingModeLocked,
                                 shouldShowBanner = shouldShowBanner(settings),
                             ),
@@ -1143,16 +1145,19 @@ class TabManagementFragment : Fragment() {
      *
      * We only want to show the banner when the feature is available, applicable, and relevant to the current user
      * context.
+     *
+     * Querying the biometric hardware can be slow on some devices, so [isBiometricAvailable] is only invoked
+     * once all the other (cheap) conditions are met.
      */
     @VisibleForTesting
     internal fun shouldShowLockPbmBanner(
         isPrivateMode: Boolean,
         hasPrivateTabs: Boolean,
-        biometricAvailable: Boolean,
+        isBiometricAvailable: () -> Boolean,
         privateLockEnabled: Boolean,
         shouldShowBanner: Boolean,
     ): Boolean {
-        return isPrivateMode && hasPrivateTabs && biometricAvailable && !privateLockEnabled && shouldShowBanner
+        return isPrivateMode && hasPrivateTabs && !privateLockEnabled && shouldShowBanner && isBiometricAvailable()
     }
 
     private companion object {
