@@ -1250,6 +1250,12 @@ address-footer {
   right: max(anchor(--browser-with-dialog right), anchor(--devtools-right-host left, 0));
   bottom: max(anchor(--browser-with-dialog bottom), anchor(--devtools-bottom-host top, 0));
 
+  /* Only check direct children so the grid changes only while SFF is topmost. */
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/no-has-selector */
+  &.tab-prompt-dialog:has(> .smartformfill-dialog-overlay[topmost="true"]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   &.content-prompt-dialog {
     color-scheme: env(-moz-content-preferred-color-scheme);
   }

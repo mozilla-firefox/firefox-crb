@@ -166,3 +166,41 @@ export class SmartFormFillUtils {
     return txt;
   }
 }
+
+/**
+ * Opens a tab-modal Smart Form Fill dialog.
+ *
+ * @param {Window} chromeWindow - The window that owns the tab.
+ * @param {MozBrowser} browser - The browser for the tab showing the dialog.
+ * @param {string} url - The URL of the dialog document.
+ * @param {object} dialogArguments - Arguments passed to the dialog document.
+ * @returns {object} The dialog and its close promise.
+ */
+export function openSmartFormFillDialog(
+  chromeWindow,
+  browser,
+  url,
+  dialogArguments
+) {
+  const result = chromeWindow.gBrowser
+    .getTabDialogBox(browser)
+    .open(
+      url,
+      { features: "resizable=no", allowDuplicateDialogs: false },
+      dialogArguments
+    );
+  if (result.dialog) {
+    const overlay = result.dialog._overlay;
+    overlay.addEventListener(
+      "dialogopen",
+      () => overlay.classList.add("smartformfill-dialog-overlay"),
+      { once: true }
+    );
+    overlay.addEventListener(
+      "dialogclose",
+      () => overlay.classList.remove("smartformfill-dialog-overlay"),
+      { once: true }
+    );
+  }
+  return result;
+}

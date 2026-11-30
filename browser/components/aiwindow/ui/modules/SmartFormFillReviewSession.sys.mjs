@@ -3,6 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import { FORM_REVIEW_ACTIONS } from "chrome://browser/content/aiwindow/modules/SmartFormFillConstants.mjs";
+import { openSmartFormFillDialog } from "moz-src:///browser/components/aiwindow/ui/modules/SmartFormFillUtils.sys.mjs";
 
 /** @typedef {import("chrome://browser/content/aiwindow/modules/SmartFormFillConstants.mjs").FormReviewAction} FormReviewAction */
 /** @typedef {import("chrome://browser/content/aiwindow/modules/SmartFormFillConstants.mjs").FormReviewFillResult} FormReviewFillResult */
@@ -101,16 +102,12 @@ export class SmartFormFillReviewSession {
       onReady: () => this.#ready.resolve(true),
       onAction: action => this.#handleAction(action),
     };
-    const { dialog, closedPromise } = this.#chromeWindow.gBrowser
-      .getTabDialogBox(this.#browser)
-      .open(
-        FORM_REVIEW_URL,
-        {
-          features: "resizable=no",
-          allowDuplicateDialogs: false,
-        },
-        dialogArguments
-      );
+    const { dialog, closedPromise } = openSmartFormFillDialog(
+      this.#chromeWindow,
+      this.#browser,
+      FORM_REVIEW_URL,
+      dialogArguments
+    );
 
     if (!dialog) {
       this.#closed = true;

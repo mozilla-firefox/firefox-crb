@@ -7,6 +7,7 @@
  * them, and the page text extracted from them.
  */
 
+import { openSmartFormFillDialog } from "moz-src:///browser/components/aiwindow/ui/modules/SmartFormFillUtils.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 /** @typedef {import("moz-src:///browser/components/aiwindow/models/SmartFormFillModel.sys.mjs").TabData} TabData */
@@ -152,13 +153,12 @@ export class SmartFormFillTabSelector {
       otherTabs: others,
       result: null,
     };
-    const { dialog, closedPromise } = chromeWindow.gBrowser
-      .getTabDialogBox(browser)
-      .open(
-        TAB_SELECTOR_URL,
-        { features: "resizable=no", allowDuplicateDialogs: false },
-        dialogArguments
-      );
+    const { dialog, closedPromise } = openSmartFormFillDialog(
+      chromeWindow,
+      browser,
+      TAB_SELECTOR_URL,
+      dialogArguments
+    );
     if (!dialog) {
       return null;
     }
