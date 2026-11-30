@@ -11,15 +11,20 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.os.Vibrator;
 import java.lang.reflect.Method;
 import java.util.Arrays;
@@ -31,6 +36,8 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.AudioDeviceInfoBuilder;
+import org.robolectric.shadows.ShadowNetworkCapabilities;
+import org.robolectric.util.ReflectionHelpers;
 
 @RunWith(RobolectricTestRunner.class)
 public class GeckoAppShellTest {
@@ -45,6 +52,7 @@ public class GeckoAppShellTest {
   @After
   public void tearDown() {
     GeckoAppShell.setCommunicationAudioModeOn(false);
+    ReflectionHelpers.setStaticField(GeckoAppShell.class, "sConnectivityManager", null);
   }
 
   private static AudioDeviceInfo device(final int type) {
@@ -160,6 +168,64 @@ public class GeckoAppShellTest {
 
     GeckoAppShell.setCommunicationAudioModeOn(false);
     assertFalse(isBluetoothScoOn(audioManager));
+  }
+
+  private static ConnectivityManager mockConnectivityManager(final int... transports) {
+    final ConnectivityManager connectivityManager = mock(ConnectivityManager.class);
+    final Network network = mock(Network.class);
+    final NetworkCapabilities capabilities = ShadowNetworkCapabilities.newInstance();
+    for (final int transport : transports) {
+      shadowOf(capabilities).addTransportType(transport);
+    }
+    shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED);
+    when(connectivityManager.getActiveNetwork())
+        .thenReturn(transports.length == 0 ? null : network);
+    when(connectivityManager.getNetworkCapabilities(network)).thenReturn(capabilities);
+    ReflectionHelpers.setStaticField(
+        GeckoAppShell.class, "sConnectivityManager", connectivityManager);
+    return connectivityManager;
+  }
+
+  private static int networkLinkType(final int... transports) {
+    mockConnectivityManager(transports);
+    return ReflectionHelpers.callStaticMethod(GeckoAppShell.class, "getNetworkLinkType");
+  }
+
+  private static boolean callNetworkLinkMethod(final String name) {
+    return ReflectionHelpers.callStaticMethod(GeckoAppShell.class, name);
+  }
+
+  @Test
+  public void networkLinkTypeFollowsTransport() {
+    assertEquals(GeckoAppShell.LINK_TYPE_UNKNOWN, networkLinkType());
+    assertEquals(GeckoAppShell.LINK_TYPE_WIFI, networkLinkType(NetworkCapabilities.TRANSPORT_WIFI));
+    assertEquals(
+        GeckoAppShell.LINK_TYPE_MOBILE, networkLinkType(NetworkCapabilities.TRANSPORT_CELLULAR));
+    assertEquals(
+        GeckoAppShell.LINK_TYPE_ETHERNET, networkLinkType(NetworkCapabilities.TRANSPORT_ETHERNET));
+    assertEquals(
+        GeckoAppShell.LINK_TYPE_UNKNOWN, networkLinkType(NetworkCapabilities.TRANSPORT_BLUETOOTH));
+  }
+
+  @Test
+  public void networkLinkStateFollowsActiveNetwork() {
+    mockConnectivityManager();
+    assertFalse(callNetworkLinkMethod("isNetworkLinkUp"));
+    assertFalse(callNetworkLinkMethod("isNetworkLinkKnown"));
+
+    final ConnectivityManager connectivityManager =
+        mockConnectivityManager(NetworkCapabilities.TRANSPORT_WIFI);
+    assertTrue(callNetworkLinkMethod("isNetworkLinkUp"));
+    assertTrue(callNetworkLinkMethod("isNetworkLinkKnown"));
+
+    shadowOf(connectivityManager.getNetworkCapabilities(connectivityManager.getActiveNetwork()))
+        .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED);
+    assertFalse(callNetworkLinkMethod("isNetworkLinkUp"));
+    assertTrue(callNetworkLinkMethod("isNetworkLinkKnown"));
+
+    when(mockConnectivityManager().getActiveNetwork()).thenThrow(new SecurityException());
+    assertFalse(callNetworkLinkMethod("isNetworkLinkUp"));
+    assertFalse(callNetworkLinkMethod("isNetworkLinkKnown"));
   }
 
   @Test
