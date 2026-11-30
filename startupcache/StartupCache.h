@@ -169,10 +169,10 @@ class StartupCache : public nsIMemoryReporter {
   // switching) count these events in order to allow them.
   void CountAllowedInvalidation();
 
-  // For use during startup - if no cache was found, this kicks off an early
-  // write so that we'll have at least a minimal cache for the next startup
-  // even if the current run is terminated early (which is what happens during
-  // the warm-up run in some of our Android perf CI testing).
+  // Called when the app goes to the background. If no cache was found at
+  // startup, this writes the entries added so far, so that the next startup
+  // has a cache even if the app is killed in the background before the
+  // regular write.
   void MaybeKickOffInitialWrite();
 
   // For use during shutdown - this will write the startupcache's data
@@ -215,11 +215,9 @@ class StartupCache : public nsIMemoryReporter {
   friend class StartupCacheInfo;
 
   enum class WriteType : uint8_t {
-    // Only used when no cache file exists. The initial write happens promptly
-    // after startup and may not capture all necessary entries because it
-    // happens
-    // so early that some cache additions haven't been observed yet by the time
-    // of the write.
+    // Only used when no cache file existed at startup. Happens each time the
+    // app goes to the background before the regular write, and does not
+    // prevent later writes.
     InitialWrite,
     // A regular cache write. Can happen at a later time because we know we
     // already have at least a minimal startup cache on the disk.

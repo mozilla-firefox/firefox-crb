@@ -99,7 +99,7 @@ static uint8_t STARTUP_CACHE_WRITE_TIMEOUT = 60;
 
 #define STARTUP_CACHE_NAME "startupCache." SC_WORDSIZE "." SC_ENDIAN
 
-#define INITIAL_WRITE_TOPIC "browser-idle-startup-tasks-finished"
+#define INITIAL_WRITE_TOPIC "application-background"
 
 static inline Result<Ok, nsresult> Write(PRFileDesc* fd, const void* data,
                                          int32_t len) {
@@ -671,10 +671,16 @@ void StartupCache::InvalidateCache(bool memoryOnly) {
 void StartupCache::CountAllowedInvalidation() { mAllowedInvalidationsCount++; }
 
 void StartupCache::MaybeKickOffInitialWrite() {
-  if (gWantInitialWrite) {
-    gWantInitialWrite = false;
-    MaybeWriteOffMainThread(WriteType::InitialWrite);
+  if (!gWantInitialWrite) {
+    return;
   }
+  {
+    MutexAutoLock lock(mTableLock);
+    if (!mDirty) {
+      return;
+    }
+  }
+  MaybeWriteOffMainThread(WriteType::InitialWrite);
 }
 
 void StartupCache::MaybeKickOffShutdownWrite() {
