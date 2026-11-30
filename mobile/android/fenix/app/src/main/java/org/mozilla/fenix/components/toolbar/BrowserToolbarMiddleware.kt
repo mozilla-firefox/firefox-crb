@@ -1018,7 +1018,7 @@ class BrowserToolbarMiddleware(
         val customizationFlow =
             menuCustomizationRepository.customizedMenuInfoFlow(settings.isMenuCustomizationScreenEnabled)
         val sectionsCustomizationFlow =
-            menuCustomizationRepository.customizedSectionsInfoFlow(settings.isToolsMenuCustomizationEnabled)
+            menuCustomizationRepository.customizedSectionsInfoFlow(settings.isMenuCustomizationScreenEnabled)
         scope.launch {
             combine(
                     appStore.flow().map { it.supportedMenuNotifications }.distinctUntilChanged(),
@@ -1363,14 +1363,13 @@ class BrowserToolbarMiddleware(
                     contentDescription = R.string.content_description_menu,
                     highlighted =
                         menuCustomizationRepository.isMenuHighlightCustomizationRead(
-                            settings.isMenuCustomizationScreenEnabled,
-                            settings.isToolsMenuCustomizationEnabled,
+                            settings.isMenuCustomizationScreenEnabled
                         ) &&
                             BrowserMenuConfiguration.hasNotificationToShow(
                                 appStore.state.supportedMenuNotifications,
                                 menuCustomizationRepository?.customizedMenuInfo?.value,
                                 menuCustomizationRepository.customizedSectionsInfoIfEnabled(
-                                    settings.isToolsMenuCustomizationEnabled
+                                    settings.isMenuCustomizationScreenEnabled
                                 ),
                             ),
                     onClick = MenuClicked(source),
