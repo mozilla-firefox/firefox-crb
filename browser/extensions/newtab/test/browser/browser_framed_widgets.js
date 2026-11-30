@@ -1,5 +1,10 @@
 "use strict";
 
+ChromeUtils.defineESModuleGetters(this, {
+  NewTabPagePreloading:
+    "moz-src:///browser/components/tabbrowser/NewTabPagePreloading.sys.mjs",
+});
+
 /* global ContentTaskUtils */
 
 const { FRAMED_WIDGETS } = ChromeUtils.importESModule(
