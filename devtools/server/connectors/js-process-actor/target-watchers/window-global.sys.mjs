@@ -549,7 +549,16 @@ function handleEvent({ type, persisted, target }) {
     });
   }
 
-  if (type === "pagehide" && persisted) {
+  // Also consider pagehide as a destroy if the docshell is being destroyed.
+  // It typically happens on cross process navigations, where the docshell is destroyed
+  // and the inner window replaced by a remote proxy object (by `nsGlobalWindowOuter::PrepareForProcessChange))
+  // `nsDocShell::Destroy` will flag itself as being destroyed.
+  // We don't consider all "pagehide" events as they are fired before an eventual "unload" event
+  // when the page isn't destroyed early for cross process navigations.
+  if (
+    type === "pagehide" &&
+    (persisted || target.defaultView.docShell.isBeingDestroyed())
+  ) {
     // Notify all bfcache navigations, even the one for which we don't create a new target
     // as that's being useful for parent process storage resource watchers.
     for (const watcherDataObject of ContentProcessWatcherRegistry.getAllWatchersDataObjects()) {
