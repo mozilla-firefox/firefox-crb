@@ -140,6 +140,7 @@ import org.mozilla.fenix.session.VisibilityLifecycleCallback
 import org.mozilla.fenix.settings.doh.DefaultDohSettingsProvider
 import org.mozilla.fenix.settings.doh.DohSettingsProvider
 import org.mozilla.fenix.startupCrash.StartupCrashActivity
+import org.mozilla.fenix.theme.AppThemeResolver
 import org.mozilla.fenix.theme.ThemeProvider
 import org.mozilla.fenix.theme.getTheme
 import org.mozilla.fenix.utils.Settings
@@ -857,30 +858,17 @@ open class FenixApplication : Application(), Provider, ThemeProvider {
 
     private fun setDayNightTheme() {
         val settings = components.settings
-        when {
-            settings.shouldUseLightTheme -> {
-                AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
-            }
-            settings.shouldUseDarkTheme || settings.shouldUseOledTheme -> {
-                AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
-            }
-            SDK_INT < Build.VERSION_CODES.P && settings.shouldUseAutoBatteryTheme -> {
-                AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_AUTO_BATTERY)
-            }
-            SDK_INT >= Build.VERSION_CODES.P && settings.shouldFollowDeviceTheme -> {
-                AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
-            }
-            // First run of app no default set, set the default to Follow System for 28+ and Normal Mode otherwise
-            else -> {
-                if (SDK_INT >= Build.VERSION_CODES.P) {
-                    AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
-                    settings.shouldFollowDeviceTheme = true
-                } else {
-                    AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
-                    settings.shouldUseLightTheme = true
-                }
+        // First run of app no default set, set the default to Follow System for 28+ and Normal Mode otherwise
+        if (!AppThemeResolver.hasSelectedTheme(settings)) {
+            if (SDK_INT >= Build.VERSION_CODES.P) {
+                settings.shouldFollowDeviceTheme = true
+            } else {
+                settings.shouldUseLightTheme = true
             }
         }
+        AppCompatDelegate.setDefaultNightMode(
+            AppThemeResolver.nightMode(settings, components.powerSavingModeStatus.isActiveAtStartup)
+        )
     }
 
     private fun initializeRemoteSettingsSupport() {
@@ -1346,7 +1334,11 @@ open class FenixApplication : Application(), Provider, ThemeProvider {
         getTheme(
             browsingMode = components.appStore.state.mode,
             isSystemInDarkTheme = isSystemInDarkTheme(),
-            shouldUseOledTheme = components.settings.shouldUseOledTheme,
+            shouldUseOledTheme =
+                AppThemeResolver.isOledThemeActive(
+                    settings = components.settings,
+                    isPowerSavingModeActive = components.appStore.state.isPowerSavingModeActive,
+                ),
         )
 
     @Composable
@@ -1354,7 +1346,11 @@ open class FenixApplication : Application(), Provider, ThemeProvider {
         getTheme(
             browsingMode = BrowsingMode.Normal,
             isSystemInDarkTheme = isSystemInDarkTheme(),
-            shouldUseOledTheme = components.settings.shouldUseOledTheme,
+            shouldUseOledTheme =
+                AppThemeResolver.isOledThemeActive(
+                    settings = components.settings,
+                    isPowerSavingModeActive = components.appStore.state.isPowerSavingModeActive,
+                ),
         )
 
     /**
