@@ -538,6 +538,21 @@ sealed class AppAction : Action {
          * @property tabIds The IDs of the tabs that left their forced reader view.
          */
         data class ForcedReaderViewLeft(val tabIds: Set<String>) : PowerSavingModeAction()
+
+        /**
+         * Dispatched right before Power Saving Mode forces a tab into reader view, so that page isn't forced again.
+         *
+         * @property tabId The ID of the tab about to be forced into reader view.
+         * @property url The URL of the page, without its fragment.
+         */
+        data class ReaderViewForcedUrlRecorded(val tabId: String, val url: String) : PowerSavingModeAction()
+
+        /**
+         * Dispatched to forget the pages Power Saving Mode forced into reader view in tabs, such as closed tabs.
+         *
+         * @property tabIds The IDs of the tabs to forget.
+         */
+        data class ReaderViewForcedUrlsRemoved(val tabIds: Set<String>) : PowerSavingModeAction()
     }
 
     /** [AppAction]s related to the private‐browsing lock feature. */
