@@ -1250,6 +1250,11 @@ address-footer {
   right: max(anchor(--browser-with-dialog right), anchor(--devtools-right-host left, 0));
   bottom: max(anchor(--browser-with-dialog bottom), anchor(--devtools-bottom-host top, 0));
 
+  /* Keep the overlay within the browser when it is narrower than the dialog's min-width. */
+  &.tab-prompt-dialog {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   &.content-prompt-dialog {
     color-scheme: env(-moz-content-preferred-color-scheme);
   }
