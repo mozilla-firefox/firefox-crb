@@ -1,0 +1,4 @@
+[DEFAULT]
+prefs = ["network.mozai.enabled=true"]
+
+["test_MozAIStorage.js"]
