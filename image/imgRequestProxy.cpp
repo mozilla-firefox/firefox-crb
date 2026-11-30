@@ -94,6 +94,7 @@ NS_INTERFACE_MAP_BEGIN(imgRequestProxy)
   NS_INTERFACE_MAP_ENTRY_AMBIGUOUS(nsISupports, PreloaderBase)
   NS_INTERFACE_MAP_ENTRY(imgIRequest)
   NS_INTERFACE_MAP_ENTRY(nsIRequest)
+  NS_INTERFACE_MAP_ENTRY(nsIDeferrableRequest)
   NS_INTERFACE_MAP_ENTRY(nsISupportsPriority)
   NS_INTERFACE_MAP_ENTRY_CONCRETE(imgRequestProxy)
   NS_INTERFACE_MAP_ENTRY_CONDITIONAL(nsITimedChannel, TimedChannel() != nullptr)
@@ -113,7 +114,8 @@ imgRequestProxy::imgRequestProxy()
       mListenerIsStrongRef(false),
       mDecodeRequested(false),
       mPendingNotify(false),
-      mValidating(false) {
+      mValidating(false),
+      mLoadNotificationState(LoadNotificationState::Ready) {
   /* member initializers and constructor code */
   LOG_FUNC(gImgLog, "imgRequestProxy::imgRequestProxy");
 }
@@ -999,6 +1001,13 @@ void imgRequestProxy::OnLoadComplete(bool aLastPart) {
   RefPtr<imgRequestProxy> self(this);
 
   if (mListener && !mCanceled) {
+    if (mLoadNotificationState == LoadNotificationState::Defer) {
+      mLoadNotificationState = aLastPart
+                                   ? LoadNotificationState::PendingWithLastPart
+                                   : LoadNotificationState::Pending;
+      // defer OnLoadComplete to run again upon potential restore from BFCache.
+      return;
+    }
     // Hold a ref to the listener while we call it, just in case.
     nsCOMPtr<imgINotificationObserver> listener(mListener);
     listener->Notify(this, imgINotificationObserver::LOAD_COMPLETE, nullptr);
@@ -1262,4 +1271,35 @@ already_AddRefed<imgRequestProxy> imgRequestProxyStatic::NewClonedProxy() {
   RefPtr<mozilla::image::Image> image = GetImage();
   return mozilla::MakeAndAddRef<imgRequestProxyStatic>(
       image, currentPrincipal, triggeringPrincipal, hadCrossOriginRedirects);
+}
+
+bool imgRequestProxy::ShouldBeDeferred() { return true; }
+
+bool imgRequestProxy::IsDeferred() {
+  return mLoadNotificationState != LoadNotificationState::Ready;
+}
+
+void imgRequestProxy::DeferRequestEvents() {
+  MOZ_ASSERT(mIsInLoadGroup);
+  MOZ_ASSERT(mLoadNotificationState == LoadNotificationState::Ready);
+  int32_t priority;
+  if (NS_SUCCEEDED(GetPriority(&priority))) {
+    mPriorityBeforeDeferral = Some(priority);
+    SetPriority(nsISupportsPriority::PRIORITY_LOWEST);
+  }
+  mLoadNotificationState = LoadNotificationState::Defer;
+}
+
+void imgRequestProxy::ResumeRequestEvents(nsISupports* aReplayBlocker) {
+  const LoadNotificationState state = mLoadNotificationState;
+  if (state == LoadNotificationState::Ready) {
+    return;
+  }
+  mLoadNotificationState = LoadNotificationState::Ready;
+  if (mPriorityBeforeDeferral) {
+    SetPriority(mPriorityBeforeDeferral.extract());
+  }
+  if (state >= LoadNotificationState::Pending) {
+    OnLoadComplete(state == LoadNotificationState::PendingWithLastPart);
+  }
 }
