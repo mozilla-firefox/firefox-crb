@@ -54,7 +54,7 @@ category browser-window-domcontentloaded-tabbrowser moz-src:///browser/component
 category browser-window-domcontentloaded resource:///modules/BrowserWindowTracker.sys.mjs BrowserWindowTracker.track
 category browser-window-domcontentloaded moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs CustomizableUI.handleNewBrowserWindow
 category browser-window-domcontentloaded chrome://browser/content/browser-addons.js gUnifiedExtensions.init
-category browser-window-domcontentloaded chrome://browser/content/browser.js FirefoxViewHandler.init
+category browser-window-domcontentloaded moz-src:///browser/modules/FirefoxViewHandler.sys.mjs FirefoxViewHandler.init
 
 category browser-window-load-before-sessionstore-init chrome://browser/content/browser-captivePortal.js CaptivePortalWatcher.init
 category browser-window-load-before-sessionstore-init resource:///modules/ZoomUI.sys.mjs ZoomUI.init
@@ -154,7 +154,7 @@ category browser-window-unload chrome://browser/content/browser-toolbarKeyNav.js
 category browser-window-unload moz-src:///browser/modules/Win10TabletModeUpdater.sys.mjs Win10TabletModeUpdater.uninit
 category browser-window-unload moz-src:///browser/modules/CombinedStopReload.sys.mjs CombinedStopReload.uninit
 category browser-window-unload chrome://browser/content/browser-addons.js#gUnifiedExtensions gUnifiedExtensions.uninit
-category browser-window-unload chrome://browser/content/browser.js#FirefoxViewHandler FirefoxViewHandler.uninit
+category browser-window-unload moz-src:///browser/modules/FirefoxViewHandler.sys.mjs FirefoxViewHandler.uninit
 category browser-window-unload moz-src:///browser/components/tabbrowser/NewTabPagePreloading.sys.mjs NewTabPagePreloading.removePreloadedBrowser
 category browser-window-unload chrome://browser/content/browser-fullScreenAndPointerLock.js FullScreen.uninit
 category browser-window-unload chrome://browser/content/browser-addons.js#gExtensionsNotifications gExtensionsNotifications.uninit

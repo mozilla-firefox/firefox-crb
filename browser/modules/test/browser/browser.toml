@@ -25,6 +25,8 @@ run-if = [
 
 ["browser_EveryWindow.js"]
 
+["browser_FirefoxViewHandler_windows.js"]
+
 ["browser_HomePage_add_button.js"]
 
 ["browser_PageActions.js"]

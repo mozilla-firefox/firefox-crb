@@ -155,6 +155,7 @@ MOZ_SRC_FILES += [
     "CanvasPermissionPromptHelper.sys.mjs",
     "CombinedStopReload.sys.mjs",
     "ContextId.sys.mjs",
+    "FirefoxViewHandler.sys.mjs",
     "ObserverForwarder.sys.mjs",
     "PanicButtonNotifier.sys.mjs",
     "PrivateBrowsingUI.sys.mjs",

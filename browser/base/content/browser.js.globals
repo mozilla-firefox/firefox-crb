@@ -133,7 +133,6 @@
   "SubDialogManager",
   "TabCrashHandler",
   "Tabbrowser",
-  "TabsSetupFlowManager",
   "TaskbarTabsChrome",
   "TelemetryEnvironment",
   "TranslationsParent",
