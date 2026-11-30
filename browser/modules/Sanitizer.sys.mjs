@@ -1327,6 +1327,8 @@ async function sanitizeOnShutdown(progress) {
     progress.sanitizationPrefs.session_permission_exceptions = exceptions;
   }
 
+  progress.advancement = "cleanup-after-sanitization";
+  delete progress.step;
   await cleanupAfterSanitization(Ci.nsIClearDataService.CLEAR_ALL);
 
   progress.advancement = "done";
