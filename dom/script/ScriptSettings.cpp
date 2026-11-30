@@ -215,6 +215,27 @@ nsIGlobalObject* GetIncumbentGlobal() {
   return ClampToSubject(ScriptSettingsStack::IncumbentGlobal());
 }
 
+static JSObject* ClampToSubject(JSObject* aGlobal) {
+  if (!aGlobal) {
+    return nullptr;
+  }
+
+  nsIGlobalObject* global = ClampToSubject(xpc::NativeGlobal(aGlobal));
+  return global ? global->GetGlobalJSObject() : nullptr;
+}
+
+JSObject* GetIncumbentGlobalJSObject(JSContext* aCx) {
+  MOZ_ASSERT(aCx == danger::GetJSContext());
+
+  if (JSObject* global = JS::GetScriptedCallerGlobal(aCx)) {
+    return ClampToSubject(global);
+  }
+
+  nsIGlobalObject* global =
+      ClampToSubject(ScriptSettingsStack::IncumbentGlobal());
+  return global ? global->GetGlobalJSObject() : nullptr;
+}
+
 nsIGlobalObject* GetCurrentGlobal() {
   JSContext* cx = nsContentUtils::GetCurrentJSContext();
   if (!cx) {
