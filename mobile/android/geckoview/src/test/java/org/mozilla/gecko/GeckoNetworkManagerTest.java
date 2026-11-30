@@ -1,0 +1,368 @@
+/* Any copyright is dedicated to the Public Domain.
+http://creativecommons.org/publicdomain/zero/1.0/ */
+
+package org.mozilla.gecko;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.robolectric.Shadows.shadowOf;
+
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.Intent;
+import android.net.ConnectivityManager;
+import android.net.DhcpInfo;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkInfo;
+import android.net.RouteInfo;
+import android.net.wifi.WifiManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import java.lang.reflect.Method;
+import java.net.InetAddress;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.mockito.ArgumentCaptor;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowNetworkCapabilities;
+import org.robolectric.shadows.ShadowNetworkInfo;
+import org.robolectric.util.ReflectionHelpers;
+
+@RunWith(RobolectricTestRunner.class)
+public class GeckoNetworkManagerTest {
+  private Context mContext;
+
+  @Before
+  public void setUp() {
+    mContext = RuntimeEnvironment.getApplication();
+    GeckoThread.getNativeQueue().mQueue.clear();
+  }
+
+  @After
+  public void tearDown() {
+    GeckoNetworkManager.destroy();
+    ReflectionHelpers.setStaticField(GeckoNetworkManager.class, "sIsPrivateDnsActive", false);
+  }
+
+  private static List<List<Object>> queuedCalls(final String name) {
+    final List<List<Object>> calls = new ArrayList<>();
+    for (final Object call : GeckoThread.getNativeQueue().mQueue) {
+      final Method method = ReflectionHelpers.getField(call, "method");
+      if (method.getName().equals(name)) {
+        final Object[] args = ReflectionHelpers.getField(call, "args");
+        calls.add(Arrays.asList(args));
+      }
+    }
+    return calls;
+  }
+
+  @Test
+  public void startWithoutNetworkReportsDown() {
+    mockConnectivityManager();
+    start();
+
+    assertEquals(statuses("down"), queuedCalls("onStatusChanged"));
+  }
+
+  private ConnectivityManager mockConnectivityManager() {
+    final ConnectivityManager connectivityManager = mock(ConnectivityManager.class);
+    mContext =
+        new ContextWrapper(mContext) {
+          @Override
+          public Object getSystemService(final String name) {
+            return Context.CONNECTIVITY_SERVICE.equals(name)
+                ? connectivityManager
+                : super.getSystemService(name);
+          }
+        };
+    return connectivityManager;
+  }
+
+  private static Network setActiveNetwork(
+      final ConnectivityManager connectivityManager, final int transport) {
+    final Network network = mock(Network.class);
+    final NetworkCapabilities capabilities = ShadowNetworkCapabilities.newInstance();
+    shadowOf(capabilities).addTransportType(transport);
+    shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED);
+    when(connectivityManager.getActiveNetwork()).thenReturn(network);
+    when(connectivityManager.getNetworkCapabilities(network)).thenReturn(capabilities);
+    return network;
+  }
+
+  private static ConnectivityManager.NetworkCallback registeredCallback(
+      final ConnectivityManager connectivityManager) {
+    final ArgumentCaptor<ConnectivityManager.NetworkCallback> callback =
+        ArgumentCaptor.forClass(ConnectivityManager.NetworkCallback.class);
+    final ArgumentCaptor<Handler> handler = ArgumentCaptor.forClass(Handler.class);
+    verify(connectivityManager)
+        .registerDefaultNetworkCallback(callback.capture(), handler.capture());
+    assertEquals(Looper.getMainLooper(), handler.getValue().getLooper());
+    return callback.getValue();
+  }
+
+  private void start() {
+    GeckoNetworkManager.getInstance().start(mContext);
+    shadowOf(Looper.getMainLooper()).idle();
+  }
+
+  private void sendConnectivityAction() {
+    @SuppressWarnings("deprecation")
+    final String connectivityAction = ConnectivityManager.CONNECTIVITY_ACTION;
+    RuntimeEnvironment.getApplication().sendBroadcast(new Intent(connectivityAction));
+    shadowOf(Looper.getMainLooper()).idle();
+  }
+
+  private static List<List<Object>> statuses(final String... statuses) {
+    final List<List<Object>> calls = new ArrayList<>();
+    for (final String status : statuses) {
+      calls.add(Collections.singletonList(status));
+    }
+    return calls;
+  }
+
+  @Test
+  @Config(sdk = {Build.VERSION_CODES.Q, Config.NEWEST_SDK})
+  public void onlyWifiReportsDefaultRouteGateway() throws Exception {
+    final ConnectivityManager connectivityManager = mockConnectivityManager();
+    final Network network =
+        setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_WIFI);
+    final RouteInfo route = mock(RouteInfo.class);
+    when(route.isDefaultRoute()).thenReturn(true);
+    when(route.getGateway()).thenReturn(InetAddress.getByName("192.168.1.1"));
+    final LinkProperties linkProperties = mock(LinkProperties.class);
+    when(linkProperties.getRoutes()).thenReturn(Collections.singletonList(route));
+    when(connectivityManager.getLinkProperties(network)).thenReturn(linkProperties);
+
+    start();
+    final Network cellular =
+        setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_CELLULAR);
+    when(connectivityManager.getLinkProperties(cellular)).thenReturn(linkProperties);
+    registeredCallback(connectivityManager)
+        .onCapabilitiesChanged(cellular, connectivityManager.getNetworkCapabilities(cellular));
+    shadowOf(Looper.getMainLooper()).idle();
+
+    assertEquals(
+        Arrays.asList(
+            Arrays.<Object>asList(3, "wifi", true, 0x0101a8c0),
+            Arrays.<Object>asList(0, "mobile", false, 0)),
+        queuedCalls("onConnectionChanged"));
+  }
+
+  @Test
+  @Config(sdk = {Build.VERSION_CODES.Q, Config.NEWEST_SDK})
+  public void connectivityActionIgnoredWithNetworkCallback() {
+    final ConnectivityManager connectivityManager = mockConnectivityManager();
+    setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_WIFI);
+    start();
+
+    setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_CELLULAR);
+    sendConnectivityAction();
+
+    assertEquals(statuses("up"), queuedCalls("onStatusChanged"));
+  }
+
+  @Test
+  public void lostNetworkStillActiveReportsDown() {
+    final ConnectivityManager connectivityManager = mockConnectivityManager();
+    final Network lost = setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_WIFI);
+    start();
+    final ConnectivityManager.NetworkCallback callback = registeredCallback(connectivityManager);
+
+    callback.onLost(lost);
+    shadowOf(Looper.getMainLooper()).idle();
+    final Network replacement =
+        setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_WIFI);
+    callback.onCapabilitiesChanged(
+        replacement, connectivityManager.getNetworkCapabilities(replacement));
+    shadowOf(Looper.getMainLooper()).idle();
+
+    assertEquals(statuses("up", "down", "up"), queuedCalls("onStatusChanged"));
+  }
+
+  @Test
+  public void reusedNetworkIdReportsUp() {
+    final ConnectivityManager connectivityManager = mockConnectivityManager();
+    final Network network =
+        setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_WIFI);
+    start();
+    final ConnectivityManager.NetworkCallback callback = registeredCallback(connectivityManager);
+
+    callback.onLost(network);
+    shadowOf(Looper.getMainLooper()).idle();
+    callback.onCapabilitiesChanged(network, connectivityManager.getNetworkCapabilities(network));
+    shadowOf(Looper.getMainLooper()).idle();
+
+    assertEquals(statuses("up", "down", "up"), queuedCalls("onStatusChanged"));
+  }
+
+  @Test
+  public void lostNetworkAlreadyReplacedReportsReplacement() {
+    final ConnectivityManager connectivityManager = mockConnectivityManager();
+    final Network lost = setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_WIFI);
+    start();
+
+    setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_CELLULAR);
+    registeredCallback(connectivityManager).onLost(lost);
+    shadowOf(Looper.getMainLooper()).idle();
+
+    assertEquals(statuses("up", "changed"), queuedCalls("onStatusChanged"));
+    assertEquals(
+        Arrays.asList(
+            Arrays.<Object>asList(3, "wifi", true, 0),
+            Arrays.<Object>asList(0, "mobile", false, 0)),
+        queuedCalls("onConnectionChanged"));
+  }
+
+  @Test
+  public void lostNetworkUpdateRunsAfterQueuedCallbacks() {
+    final ConnectivityManager connectivityManager = mockConnectivityManager();
+    final Network lost = setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_WIFI);
+    start();
+    final ConnectivityManager.NetworkCallback callback = registeredCallback(connectivityManager);
+
+    final Handler handler = new Handler(Looper.getMainLooper());
+    handler.post(() -> callback.onLost(lost));
+    handler.post(
+        () -> {
+          final Network replacement =
+              setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_CELLULAR);
+          callback.onCapabilitiesChanged(
+              replacement, connectivityManager.getNetworkCapabilities(replacement));
+        });
+    shadowOf(Looper.getMainLooper()).idle();
+
+    assertEquals(statuses("up", "changed"), queuedCalls("onStatusChanged"));
+  }
+
+  @Test
+  public void blockedNetworkReportsNone() {
+    final ConnectivityManager connectivityManager = mockConnectivityManager();
+    final Network network =
+        setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_WIFI);
+    start();
+
+    when(connectivityManager.getActiveNetwork()).thenReturn(null);
+    registeredCallback(connectivityManager).onBlockedStatusChanged(network, true);
+    shadowOf(Looper.getMainLooper()).idle();
+
+    assertEquals(statuses("up", "down"), queuedCalls("onStatusChanged"));
+    assertEquals(
+        Arrays.asList(
+            Arrays.<Object>asList(3, "wifi", true, 0),
+            Arrays.<Object>asList(5, "unknown", false, 0)),
+        queuedCalls("onConnectionChanged"));
+  }
+
+  @Test
+  public void connectivityActionReportsWithoutNetworkCallback() {
+    final ConnectivityManager connectivityManager = mockConnectivityManager();
+    doThrow(new RuntimeException())
+        .when(connectivityManager)
+        .registerDefaultNetworkCallback(any(), any());
+    start();
+
+    setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_WIFI);
+    sendConnectivityAction();
+
+    assertEquals(statuses("down", "up"), queuedCalls("onStatusChanged"));
+  }
+
+  @Test
+  public void stopUnregistersAndDropsPendingReport() {
+    final ConnectivityManager connectivityManager = mockConnectivityManager();
+    setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_WIFI);
+    GeckoNetworkManager.getInstance().start(mContext);
+    GeckoNetworkManager.getInstance().stop();
+    shadowOf(Looper.getMainLooper()).idle();
+
+    assertEquals(Collections.emptyList(), queuedCalls("onStatusChanged"));
+    final ConnectivityManager.NetworkCallback callback = registeredCallback(connectivityManager);
+    verify(connectivityManager).unregisterNetworkCallback(callback);
+  }
+
+  @Test
+  public void restartRegistersAgain() {
+    final ConnectivityManager connectivityManager = mockConnectivityManager();
+    setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_WIFI);
+    start();
+    GeckoNetworkManager.getInstance().stop();
+    start();
+
+    final ArgumentCaptor<ConnectivityManager.NetworkCallback> callback =
+        ArgumentCaptor.forClass(ConnectivityManager.NetworkCallback.class);
+    verify(connectivityManager, times(2)).registerDefaultNetworkCallback(callback.capture(), any());
+    final Network cellular =
+        setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_CELLULAR);
+    callback
+        .getValue()
+        .onCapabilitiesChanged(cellular, connectivityManager.getNetworkCapabilities(cellular));
+    shadowOf(Looper.getMainLooper()).idle();
+
+    assertEquals(statuses("up", "changed"), queuedCalls("onStatusChanged"));
+  }
+
+  @Test
+  public void lostNetworkClearsPrivateDns() {
+    final ConnectivityManager connectivityManager = mockConnectivityManager();
+    final Network network =
+        setActiveNetwork(connectivityManager, NetworkCapabilities.TRANSPORT_WIFI);
+    start();
+    final ConnectivityManager.NetworkCallback callback = registeredCallback(connectivityManager);
+    final LinkProperties linkProperties = mock(LinkProperties.class);
+    when(linkProperties.isPrivateDnsActive()).thenReturn(true);
+
+    callback.onLinkPropertiesChanged(network, linkProperties);
+    assertTrue(ReflectionHelpers.callStaticMethod(GeckoNetworkManager.class, "isPrivateDnsActive"));
+    callback.onLost(network);
+    assertFalse(
+        ReflectionHelpers.callStaticMethod(GeckoNetworkManager.class, "isPrivateDnsActive"));
+    assertEquals(statuses("up", "changed", "changed"), queuedCalls("onStatusChanged"));
+  }
+
+  @Test
+  @Config(sdk = 28)
+  public void connectivityActionReportsBeforeApi29() {
+    @SuppressWarnings("deprecation")
+    final NetworkInfo info =
+        ShadowNetworkInfo.newInstance(
+            NetworkInfo.DetailedState.CONNECTED,
+            ConnectivityManager.TYPE_WIFI,
+            0,
+            true,
+            NetworkInfo.State.CONNECTED);
+    final DhcpInfo dhcpInfo = new DhcpInfo();
+    dhcpInfo.gateway = 0x0101a8c0;
+    shadowOf(mContext.getSystemService(WifiManager.class)).setDhcpInfo(dhcpInfo);
+    final ConnectivityManager connectivityManager = mockConnectivityManager();
+    when(connectivityManager.getActiveNetworkInfo()).thenReturn(info);
+    start();
+    registeredCallback(connectivityManager)
+        .onCapabilitiesChanged(mock(Network.class), ShadowNetworkCapabilities.newInstance());
+    shadowOf(Looper.getMainLooper()).idle();
+    assertEquals(Collections.emptyList(), queuedCalls("onStatusChanged"));
+
+    sendConnectivityAction();
+    assertEquals(statuses("up"), queuedCalls("onStatusChanged"));
+    assertEquals(
+        Collections.singletonList(Arrays.<Object>asList(3, "wifi", true, 0x0101a8c0)),
+        queuedCalls("onConnectionChanged"));
+  }
+}
