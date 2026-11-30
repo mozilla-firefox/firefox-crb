@@ -477,7 +477,7 @@ class TrustPanelStoreTest {
                 initialState = TrustPanelState(websiteInfoState = WebsiteInfoState(certificate = certificate))
             )
 
-        store.dispatch(TrustPanelAction.UpdateQWAC(qwac = qwac, forCertificate = certificate))
+        store.dispatch(TrustPanelAction.UpdateQwac(qwac = qwac, forCertificate = certificate))
 
         assertEquals(qwac, store.state.websiteInfoState.qwac)
     }
@@ -487,7 +487,7 @@ class TrustPanelStoreTest {
         val store =
             TrustPanelStore(initialState = TrustPanelState(websiteInfoState = WebsiteInfoState(certificate = mockk())))
 
-        store.dispatch(TrustPanelAction.UpdateQWAC(qwac = mockk(), forCertificate = mockk()))
+        store.dispatch(TrustPanelAction.UpdateQwac(qwac = mockk(), forCertificate = mockk()))
 
         assertNull(store.state.websiteInfoState.qwac)
     }
@@ -498,7 +498,7 @@ class TrustPanelStoreTest {
             val store = TrustPanelStore(initialState = TrustPanelState(websiteInfoState = WebsiteInfoState()))
 
             store.dispatch(
-                TrustPanelAction.UpdateQWAC(qwac = null, forCertificate = store.state.websiteInfoState.certificate)
+                TrustPanelAction.UpdateQwac(qwac = null, forCertificate = store.state.websiteInfoState.certificate)
             )
 
             assertFalse(store.state.websiteInfoState.isQwac)
@@ -509,7 +509,7 @@ class TrustPanelStoreTest {
         val store = TrustPanelStore(initialState = TrustPanelState(websiteInfoState = WebsiteInfoState(qwac = mockk())))
 
         store.dispatch(
-            TrustPanelAction.UpdateQWAC(qwac = null, forCertificate = store.state.websiteInfoState.certificate)
+            TrustPanelAction.UpdateQwac(qwac = null, forCertificate = store.state.websiteInfoState.certificate)
         )
 
         assertFalse(store.state.websiteInfoState.isQwac)
@@ -521,7 +521,7 @@ class TrustPanelStoreTest {
         assertFalse(store.state.websiteInfoState.isQwac)
 
         store.dispatch(
-            TrustPanelAction.UpdateQWAC(qwac = mockk(), forCertificate = store.state.websiteInfoState.certificate)
+            TrustPanelAction.UpdateQwac(qwac = mockk(), forCertificate = store.state.websiteInfoState.certificate)
         )
 
         assertTrue(store.state.websiteInfoState.isQwac)
