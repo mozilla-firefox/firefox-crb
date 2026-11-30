@@ -86,12 +86,10 @@ async function setupSmartFormFillAutocompleteTest() {
     ],
   });
 
-  _setRemoteClientForTesting({
-    get: async () => [
-      ...MOCK_RS_RECORDS,
-      ...SMART_FORM_FILL_REMOTE_SETTINGS_RECORDS,
-    ],
-  });
+  await PromptRecordsTestUtils.serve([
+    ...MOCK_RS_RECORDS,
+    ...SMART_FORM_FILL_REMOTE_SETTINGS_RECORDS,
+  ]);
 
   return {
     win: await openAIWindow(),
@@ -109,9 +107,7 @@ async function setupSmartFormFillAutocompleteTest() {
  * @param {string} context.originalRegion Region to restore.
  */
 async function cleanupSmartFormFillAutocompleteTest(context) {
-  _setRemoteClientForTesting({
-    get: async () => MOCK_RS_RECORDS,
-  });
+  await PromptRecordsTestUtils.serve(MOCK_RS_RECORDS);
 
   await context.mockEngineManager?.rejectAllRequests();
   context.mockEngineManager?.cleanupMocks();
