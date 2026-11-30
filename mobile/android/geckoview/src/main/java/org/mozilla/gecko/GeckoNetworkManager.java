@@ -108,7 +108,7 @@ public class GeckoNetworkManager extends BroadcastReceiver {
     return new double[] {
       connectionType.value,
       connectionType == ConnectionType.WIFI ? 1.0 : 0.0,
-      connectionType == ConnectionType.WIFI ? wifiDhcpGatewayAddress(applicationContext) : 0.0
+      connectionType == ConnectionType.WIFI ? defaultGatewayAddress(applicationContext) : 0.0
     };
   }
 
@@ -373,7 +373,7 @@ public class GeckoNetworkManager extends BroadcastReceiver {
 
   @WrapForJNI(dispatchTo = "gecko")
   private static native void onConnectionChanged(
-      int type, String linkType, boolean isWifi, int dhcpGateway);
+      int type, String linkType, boolean isWifi, int gateway);
 
   @WrapForJNI(dispatchTo = "gecko")
   private static native void onStatusChanged(String status);
@@ -399,7 +399,7 @@ public class GeckoNetworkManager extends BroadcastReceiver {
       mPreviousConnectionType = mCurrentConnectionType;
 
       final boolean isWifi = mCurrentConnectionType == ConnectionType.WIFI;
-      final int gateway = !isWifi ? 0 : wifiDhcpGatewayAddress(context);
+      final int gateway = !isWifi ? 0 : defaultGatewayAddress(context);
 
       if (GeckoThread.isRunning()) {
         onConnectionChanged(
@@ -531,11 +531,19 @@ public class GeckoNetworkManager extends BroadcastReceiver {
     }
   }
 
-  private static int wifiDhcpGatewayAddress(final Context context) {
+  private static int defaultGatewayAddress(final Context context) {
     if (context == null) {
       return 0;
     }
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+      return wifiDhcpGatewayAddress(context);
+    }
+    return NetworkUtils.getDefaultIpv4Gateway(
+        (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE));
+  }
 
+  // The gateway source before Android 10, like NetworkInfo for the rest of the network state.
+  private static int wifiDhcpGatewayAddress(final Context context) {
     try {
       final WifiManager mgr =
           (WifiManager) context.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
@@ -543,6 +551,7 @@ public class GeckoNetworkManager extends BroadcastReceiver {
         return 0;
       }
 
+      @SuppressWarnings("deprecation")
       final DhcpInfo d = mgr.getDhcpInfo();
       if (d == null) {
         return 0;
