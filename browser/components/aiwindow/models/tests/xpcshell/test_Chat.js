@@ -24,13 +24,9 @@ const {
   FEATURE_MAJOR_VERSIONS,
   SERVICE_TYPES,
   PURPOSES,
-  _setRemoteClientForTesting,
-  _clearRemoteClientForTesting,
 } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
 );
-
-registerCleanupFunction(() => _clearRemoteClientForTesting());
 
 const TEST_MODEL = "test-model";
 
@@ -961,9 +957,7 @@ add_task(async function test_Chat_fetchWithHistory_uses_modelId_from_pref() {
       },
     ];
 
-    _setRemoteClientForTesting({
-      get: sb.stub().resolves(fakeRecords),
-    });
+    await PromptRecordsTestUtils.serve(fakeRecords);
 
     const fakeEngineInstance = {
       runWithGenerator(_options) {

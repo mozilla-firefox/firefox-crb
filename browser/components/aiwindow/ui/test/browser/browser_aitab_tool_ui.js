@@ -187,9 +187,10 @@ describe("AITab ToolUI", () => {
       set: [["browser.smartwindow.aitab.enabled", true]],
     });
     await AITabStore.destroyDatabase();
-    _setRemoteClientForTesting({
-      get: async () => [...MOCK_RS_RECORDS, ...AITAB_GENERATION_RECORDS],
-    });
+    await PromptRecordsTestUtils.serve([
+      ...MOCK_RS_RECORDS,
+      ...AITAB_GENERATION_RECORDS,
+    ]);
     restoreSignIn = skipSignIn();
     mockEngine = new MockEngineManager();
     win = await openAIWindow();
@@ -201,7 +202,7 @@ describe("AITab ToolUI", () => {
     restoreSignIn();
     await BrowserTestUtils.closeWindow(win);
     await AITabStore.destroyDatabase();
-    _setRemoteClientForTesting({ get: async () => MOCK_RS_RECORDS });
+    await PromptRecordsTestUtils.serve(MOCK_RS_RECORDS);
     await SpecialPowers.popPrefEnv();
   });
 
