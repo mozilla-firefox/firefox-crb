@@ -554,13 +554,6 @@ ChromeUtils.defineLazyGetter(this, "CustomizationHandler", () => {
   return new Handler(window);
 });
 
-ChromeUtils.defineLazyGetter(this, "gRestoreLastSessionObserver", () => {
-  let { RestoreLastSessionObserver } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/sessionstore/SessionWindowUI.sys.mjs"
-  );
-  return new RestoreLastSessionObserver(window);
-});
-
 XPCOMUtils.defineLazyPreferenceGetter(
   this,
   "gToolbarKeyNavEnabled",
