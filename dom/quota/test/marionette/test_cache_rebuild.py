@@ -326,6 +326,7 @@ class CacheRescan(QuotaTestCase):
         # The directory exists without a row; the cache stays complete and the
         # origin is picked up on first access.
         with self._stopped_browser(in_app=False):
+            self._remove_saved_failure_prefs()
             self._assert_cache_complete()
             self.assertFalse(self._has_origin(self.storage_file, new_origin))
 
@@ -523,10 +524,10 @@ class CacheRescan(QuotaTestCase):
         super().tearDown()
 
     def _assert_transaction_failure(self, category):
-        # Prefs only persist across a clean quit, and temporary storage may be
-        # initialized by the browser itself right after startup, so each
-        # startup under test is preceded by a clean quit with the prefs it
-        # should see.
+        # Prefs are only guaranteed to persist across a clean quit, and
+        # temporary storage may be initialized by the browser itself right
+        # after startup, so each startup under test is preceded by a clean quit
+        # with the prefs it should see.
         with self._artificial_failure(category):
             with self._stopped_browser():
                 self._assert_cache_complete()
@@ -557,6 +558,19 @@ class CacheRescan(QuotaTestCase):
         finally:
             for pref in FAILURE_PREFS:
                 self.marionette.clear_pref(pref)
+
+    def _remove_saved_failure_prefs(self):
+        # Pref changes are saved to prefs.js shortly after they happen, so a
+        # kill can keep failure prefs that were already cleared in memory.
+        prefs_file = os.path.join(self.marionette.instance.profile.profile, "prefs.js")
+        with open(prefs_file, newline="") as file:
+            lines = file.readlines()
+        with open(prefs_file, "w", newline="") as file:
+            file.writelines(
+                line
+                for line in lines
+                if not any(f'"{pref}"' in line for pref in FAILURE_PREFS)
+            )
 
     @contextmanager
     def _stopped_browser(self, in_app=True):
