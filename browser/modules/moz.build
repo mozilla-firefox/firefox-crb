@@ -158,6 +158,7 @@ MOZ_SRC_FILES += [
     "ReduceMotionManager.sys.mjs",
     "SerialDeviceSharingHelper.sys.mjs",
     "UIDensityTelemetry.sys.mjs",
+    "Win10TabletModeUpdater.sys.mjs",
     "WindowLock.sys.mjs",
 ]
 
