@@ -379,12 +379,18 @@ async function GetHistoryResource(aShouldCheckForHistory) {
 
   // Redirect sources and failed loads are skipped, since they would get
   // a high frecency when imported as typed visits.
-  const visitFilter = `visit_time > ${maxAge}
+  const getVisitFilter = improvementsEnabled =>
+    improvementsEnabled
+      ? `visit_time > ${maxAge}
     AND load_successful = 1
-    AND redirect_destination IS NULL`;
-  const importableQuery = `SELECT COUNT(*) FROM history_visits WHERE ${visitFilter};`;
+    AND redirect_destination IS NULL`
+      : `visit_time > ${maxAge}`;
 
   if (canReadHistory) {
+    const visitFilter = getVisitFilter(
+      MigrationUtils.importImprovementsEnabled
+    );
+    const importableQuery = `SELECT COUNT(*) FROM history_visits WHERE ${visitFilter};`;
     let countResult = await MigrationUtils.getRowsFromDBWithoutLocks(
       dbPath,
       "Safari history",
@@ -409,12 +415,18 @@ async function GetHistoryResource(aShouldCheckForHistory) {
     },
 
     async _migrate() {
+      // Without the import improvements, every visit is imported as typed.
+      const improvementsEnabled = MigrationUtils.importImprovementsEnabled;
+      const visitFilter = getVisitFilter(improvementsEnabled);
       const TOTAL_LIMIT = Services.prefs.getIntPref(
         "browser.migrate.safari.history.limit"
       );
-      const VISIT_LIMIT = MigrationUtils.getHistoryVisitLimit(
-        "browser.migrate.safari.history.visit.limit"
-      );
+      // A negative LIMIT means no limit in SQLite.
+      const VISIT_LIMIT = improvementsEnabled
+        ? MigrationUtils.getHistoryVisitLimit(
+            "browser.migrate.safari.history.visit.limit"
+          )
+        : -1;
       // Pages only need sorting to pick the most recent ones for the limit.
       const limitClause = TOTAL_LIMIT
         ? `ORDER BY last_visit_time DESC LIMIT ${TOTAL_LIMIT}`
@@ -498,9 +510,10 @@ ORDER BY p.last_visit_time DESC, v.visit_time DESC`;
         // already counted, which is imported as a reload so it's kept in
         // history without adding to the page's visit count and frecency.
         pageInfo.visits.push({
-          transition: row.getResultByName("score")
-            ? lazy.PlacesUtils.history.TRANSITIONS.TYPED
-            : lazy.PlacesUtils.history.TRANSITIONS.RELOAD,
+          transition:
+            row.getResultByName("score") || !improvementsEnabled
+              ? lazy.PlacesUtils.history.TRANSITIONS.TYPED
+              : lazy.PlacesUtils.history.TRANSITIONS.RELOAD,
           date: parseNSDate(row.getResultByName("visit_time")),
         });
       }

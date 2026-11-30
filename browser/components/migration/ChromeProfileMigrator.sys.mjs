@@ -961,9 +961,13 @@ async function GetHistoryResource(aProfileFolder) {
         const TOTAL_LIMIT = Services.prefs.getIntPref(
           "browser.migrate.chrome.history.limit"
         );
-        const VISIT_LIMIT = MigrationUtils.getHistoryVisitLimit(
-          "browser.migrate.chrome.history.visit.limit"
-        );
+        // Without the import improvements no visits are read, so each page
+        // gets a single visit built from its last_visit_time and typed_count.
+        const VISIT_LIMIT = MigrationUtils.importImprovementsEnabled
+          ? MigrationUtils.getHistoryVisitLimit(
+              "browser.migrate.chrome.history.visit.limit"
+            )
+          : 0;
 
         const maxAge = lazy.ChromeMigrationUtils.dateToChromeTime(
           Date.now() - MigrationUtils.HISTORY_MAX_AGE_IN_MILLISECONDS
