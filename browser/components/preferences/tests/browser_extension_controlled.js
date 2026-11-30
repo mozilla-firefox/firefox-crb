@@ -11,6 +11,12 @@ const PERMISSIONS_URL =
   "chrome://browser/content/preferences/dialogs/sitePermissions.xhtml";
 let sitePermissionsDialog;
 
+function getMessageL10n(messageBar) {
+  return messageBar.ownerDocument.l10n.getAttributes(
+    messageBar.querySelector("[slot='message']")
+  );
+}
+
 function waitForMessageChange(
   element,
   cb,
@@ -229,7 +235,7 @@ add_task(async function testExtensionControlledPasswordManager() {
     await control.updateComplete;
   }
 
-  function verifyState(isControlled) {
+  async function verifyState(isControlled) {
     is(
       passwordManagerEnabledPref(),
       !isControlled,
@@ -249,10 +255,7 @@ add_task(async function testExtensionControlledPasswordManager() {
         "The extension controlled message bar is visible."
       );
       Assert.deepEqual(
-        {
-          id: messageBar.messageL10nId,
-          args: messageBar.messageL10nArgs,
-        },
+        getMessageL10n(messageBar),
         {
           id: "extension-controlling-password-saving",
           args: {
@@ -260,6 +263,15 @@ add_task(async function testExtensionControlledPasswordManager() {
           },
         },
         "The user is notified that an extension is controlling the remember signons pref."
+      );
+      let message = messageBar.querySelector("[slot='message']");
+      await message.ownerDocument.l10n.translateElements([message]);
+      let icon = message.querySelector("img[data-l10n-name='icon']");
+      ok(icon, "The extension icon is shown in the message.");
+      is(
+        icon.getAttribute("src"),
+        "chrome://mozapps/skin/extensions/extensionGeneric.svg",
+        "The generic extension icon is used when the extension has none."
       );
     } else {
       ok(!messageBar, "The extension controlled message bar is not shown.");
@@ -273,7 +285,7 @@ add_task(async function testExtensionControlledPasswordManager() {
   await settingControlRenders(SAVE_PASSWORDS_SETTING_ID, win);
 
   info("Verify that no extension is controlling the password manager pref.");
-  verifyState(false);
+  await verifyState(false);
 
   let extension = ExtensionTestUtils.loadExtension({
     manifest,
@@ -289,7 +301,7 @@ add_task(async function testExtensionControlledPasswordManager() {
   info(
     "Verify that the test extension is controlling the password manager pref."
   );
-  verifyState(true);
+  await verifyState(true);
 
   info("Verify that the extension shows as controlled when loaded again.");
   BrowserTestUtils.removeTab(gBrowser.selectedTab);
@@ -298,7 +310,7 @@ add_task(async function testExtensionControlledPasswordManager() {
   }));
   await settingControlRenders(SAVE_PASSWORDS_SETTING_ID, win);
   await waitForControlledState(true);
-  verifyState(true);
+  await verifyState(true);
 
   let control = getSettingControl(SAVE_PASSWORDS_SETTING_ID);
   let uncontrolled = waitForControlledState(false);
@@ -310,7 +322,7 @@ add_task(async function testExtensionControlledPasswordManager() {
   info(
     "Verify that disabling the test extension removes the lock on the password manager pref."
   );
-  verifyState(false);
+  await verifyState(false);
   let enableMessageBar = control.enableMessageBarRef.value;
   ok(
     BrowserTestUtils.isVisible(enableMessageBar),
