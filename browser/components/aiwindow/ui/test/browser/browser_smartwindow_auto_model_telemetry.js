@@ -6,10 +6,9 @@
 const { MockEngineManager } = ChromeUtils.importESModule(
   "resource://testing-common/AIWindowTestUtils.sys.mjs"
 );
-const { _clearModelsDataCacheForTesting, FALLBACK_MODELS } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
-  );
+const { FALLBACK_MODELS } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
+);
 const { SmartWindowTelemetry } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/ui/modules/SmartWindowTelemetry.sys.mjs"
 );
@@ -46,10 +45,10 @@ async function runTurnAndCollectModels(modelChoice, tabModelChoice) {
   const engineManager = new MockEngineManager();
   let win;
   try {
-    _setRemoteClientForTesting({
-      get: async () => [...MOCK_RS_RECORDS, MOCK_AUTO_RS_RECORD],
-    });
-    _clearModelsDataCacheForTesting();
+    await PromptRecordsTestUtils.serve([
+      ...MOCK_RS_RECORDS,
+      MOCK_AUTO_RS_RECORD,
+    ]);
     win = await openAIWindow();
     const browser = win.gBrowser.selectedBrowser;
     if (tabModelChoice) {
@@ -92,8 +91,7 @@ async function runTurnAndCollectModels(modelChoice, tabModelChoice) {
     }
     await engineManager.rejectAllRequests();
     engineManager.cleanupMocks();
-    _setRemoteClientForTesting({ get: async () => MOCK_RS_RECORDS });
-    _clearModelsDataCacheForTesting();
+    await PromptRecordsTestUtils.serve(MOCK_RS_RECORDS);
     await SpecialPowers.popPrefEnv();
   }
 }
