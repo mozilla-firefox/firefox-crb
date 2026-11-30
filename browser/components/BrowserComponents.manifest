@@ -112,7 +112,7 @@ category browser-window-delayed-startup chrome://browser/content/browser-captive
 # browser-window-sessionstore-initialized is fired from the window's delayed startup once SessionStore is initialized.
 category browser-window-sessionstore-initialized moz-src:///browser/components/sessionstore/SessionWindowUI.sys.mjs RestoreLastSessionObserver.init
 category browser-window-sessionstore-initialized chrome://browser/content/sidebar/browser-sidebar.js SidebarController.startDelayedLoad
-category browser-window-sessionstore-initialized chrome://browser/content/browser.js#PanicButtonNotifier PanicButtonNotifier.init
+category browser-window-sessionstore-initialized moz-src:///browser/modules/PanicButtonNotifier.sys.mjs PanicButtonNotifier.init
 
 # browser-window-idle-tasks is invoked from the window's
 # _schedulePerWindowIdleTasks once all windows have been restored. Each consumer
