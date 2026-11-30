@@ -28,6 +28,7 @@ import mozilla.components.feature.sitepermissions.SitePermissionsRules.Action.AS
 import mozilla.components.feature.sitepermissions.SitePermissionsRules.Action.BLOCKED
 import mozilla.components.feature.sitepermissions.SitePermissionsRules.AutoplayAction
 import mozilla.components.support.test.robolectric.testContext
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -42,6 +43,7 @@ import org.mozilla.fenix.nimbus.AutomotiveSensitiveData
 import org.mozilla.fenix.nimbus.DefaultBrowserPrompt
 import org.mozilla.fenix.nimbus.FakeNimbusEventStore
 import org.mozilla.fenix.nimbus.FxNimbus
+import org.mozilla.fenix.nimbus.PowerSavingMode
 import org.mozilla.fenix.settings.PhoneFeature
 import org.mozilla.fenix.settings.ShortcutType
 import org.mozilla.fenix.settings.deletebrowsingdata.DeleteBrowsingDataOnQuitType
@@ -74,6 +76,11 @@ class SettingsTest {
     @Before
     fun setUp() {
         settings = Settings(testContext)
+    }
+
+    @After
+    fun tearDown() {
+        FxNimbus.features.powerSavingMode.withCachedValue(null)
     }
 
     @Test
@@ -1636,10 +1643,19 @@ class SettingsTest {
     }
 
     @Test
-    fun `GIVEN a fresh profile WHEN reading the Power Saving Mode preferences THEN all are false`() {
+    fun `GIVEN the Power Saving Mode Nimbus feature is disabled WHEN reading the Power Saving Mode preferences on a fresh profile THEN all are false`() {
+        FxNimbus.features.powerSavingMode.withCachedValue(PowerSavingMode(enabled = false))
+
         assertFalse(settings.powerSavingModeAllowed)
         assertFalse(settings.powerSavingModeAutoEnabled)
         assertFalse(settings.powerSavingModeManuallyEnabled)
+    }
+
+    @Test
+    fun `GIVEN the Power Saving Mode Nimbus feature is enabled WHEN reading powerSavingModeAllowed on a fresh profile THEN it is true`() {
+        FxNimbus.features.powerSavingMode.withCachedValue(PowerSavingMode(enabled = true))
+
+        assertTrue(settings.powerSavingModeAllowed)
     }
 
     @Test

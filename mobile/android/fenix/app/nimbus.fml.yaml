@@ -1408,6 +1408,18 @@ features:
         type: Boolean
         default: true
 
+  power-saving-mode:
+    description: Feature to make Power Saving Mode available on Firefox for Android.
+    variables:
+      enabled:
+        description: If true, Power Saving Mode is available and its settings are shown.
+        type: Boolean
+        default: false
+    defaults:
+      - channel: developer
+        value:
+          enabled: true
+
   pairing-signin-prompt:
     description: >
       Controls the pairing sync card shown during initial onboarding to users who installed Firefox

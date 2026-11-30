@@ -56,6 +56,7 @@ class PowerSavingModeStatusTest {
 
     @Test
     fun `GIVEN Power Saving Mode is not allowed WHEN its state is read THEN it is not active`() {
+        settings.powerSavingModeAllowed = false
         settings.powerSavingModeManuallyEnabled = true
 
         assertFalse(status().isActive())
