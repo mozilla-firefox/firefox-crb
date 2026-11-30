@@ -53,10 +53,9 @@ const { _setLoadPromptForTesting } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs"
 );
 
-const { _setRemoteClientForTesting, _clearRemoteClientForTesting } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
-  );
+const { PromptRecordsTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/PromptRecordsTestUtils.sys.mjs"
+);
 
 const { JourneyManager } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/journeys/JourneyManager.sys.mjs"
@@ -363,9 +362,6 @@ async function withModelChoiceWindow(
   },
   task
 ) {
-  const { _clearModelsDataCacheForTesting } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
-  );
   const { MockEngineManager } = ChromeUtils.importESModule(
     "resource://testing-common/AIWindowTestUtils.sys.mjs"
   );
@@ -378,11 +374,9 @@ async function withModelChoiceWindow(
   const engineManager = new MockEngineManager();
   let win;
   try {
-    _setRemoteClientForTesting({
-      get: async () =>
-        autoRecord ? [...MOCK_RS_RECORDS, autoRecord] : MOCK_RS_RECORDS,
-    });
-    _clearModelsDataCacheForTesting();
+    await PromptRecordsTestUtils.serve(
+      autoRecord ? [...MOCK_RS_RECORDS, autoRecord] : MOCK_RS_RECORDS
+    );
     win = await openAIWindow();
     await task({ win, browser: win.gBrowser.selectedBrowser, engineManager });
   } finally {
@@ -391,8 +385,7 @@ async function withModelChoiceWindow(
     }
     await engineManager.rejectAllRequests();
     engineManager.cleanupMocks();
-    _setRemoteClientForTesting({ get: async () => MOCK_RS_RECORDS });
-    _clearModelsDataCacheForTesting();
+    await PromptRecordsTestUtils.serve(MOCK_RS_RECORDS);
     await SpecialPowers.popPrefEnv();
   }
 }
@@ -458,9 +451,9 @@ add_setup(async function () {
     .resolves(fakeIntentEngine);
   registerCleanupFunction(() => headSandbox.restore());
 
-  // Stub the RS client so PromptLoader.buildConversation never hits real Remote Settings.
-  _setRemoteClientForTesting({ get: async () => MOCK_RS_RECORDS });
-  registerCleanupFunction(() => _clearRemoteClientForTesting());
+  // Tests that serve other prompt records serve MOCK_RS_RECORDS again after.
+  await PromptRecordsTestUtils.serve(MOCK_RS_RECORDS);
+  registerCleanupFunction(() => PromptRecordsTestUtils.restore());
 
   // Stub ChatConversation's loadPrompt so loadSystemPrompt and
   // injectRealTimeContext don't hit RS.

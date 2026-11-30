@@ -41,10 +41,6 @@ const { IntentClassifier } = ChromeUtils.importESModule(
 const { GET_PAGE_CONTENT } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs"
 );
-const { _setRemoteClientForTesting, _clearRemoteClientForTesting } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
-  );
 const { _setLoadPromptForTesting } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs"
 );
@@ -484,7 +480,7 @@ async function setupSmartPageChatEnvironment() {
     is_default: true,
   });
 
-  _setRemoteClientForTesting({ get: async () => records });
+  await PromptRecordsTestUtils.serve(records);
   _setLoadPromptForTesting(async () => "Test system prompt.");
 
   await SpecialPowers.pushPrefEnv({
@@ -696,7 +692,7 @@ add_task(async function test_chat_tool_call_reads_smartpage_and_sets_flags() {
     }
     intentStub.restore();
     _setLoadPromptForTesting(null);
-    _clearRemoteClientForTesting();
+    await PromptRecordsTestUtils.restore();
     await SpecialPowers.popPrefEnv();
   }
 });
