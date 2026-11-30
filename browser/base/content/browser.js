@@ -709,22 +709,12 @@ Object.defineProperty(this, "gReduceMotion", {
 // This is for tests to set.
 var gReduceMotionOverride;
 
-// TODO bug 2056447: read the media query directly instead of caching.
-var gReduceMotionManager = {
-  // Reduce motion during startup. The setting will be reset later.
-  setting: true,
-
-  init() {
-    let reduceMotionQuery = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    );
-    let readSetting = () => {
-      this.setting = reduceMotionQuery.matches;
-    };
-    reduceMotionQuery.addListener(readSetting);
-    readSetting();
-  },
-};
+ChromeUtils.defineLazyGetter(this, "gReduceMotionManager", () => {
+  let { ReduceMotionManager } = ChromeUtils.importESModule(
+    "moz-src:///browser/modules/ReduceMotionManager.sys.mjs"
+  );
+  return ReduceMotionManager.forWindow(window);
+});
 
 // Smart getter for the findbar.  If you don't wish to force the creation of
 // the findbar, check gFindBarInitialized first.
