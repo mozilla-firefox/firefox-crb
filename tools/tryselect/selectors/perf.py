@@ -386,6 +386,30 @@ class PerfParser(CompareParser):
 
         return selected_tasks, selected_categories, queries
 
+    def format_selection(queries, selected_categories, query=None):
+        """Describe the selection for the MAX_PERF_TASKS warning.
+
+        On the category path, `queries` also holds the built-in suite queries of
+        each selected category, so show only the selected categories and the
+        category queries. Returns an empty string if there is nothing to show.
+        """
+        selection = ""
+        if selected_categories:
+            selection += "\nThese were the categories you selected:"
+            for category in sorted(selected_categories):
+                selection += f"\n  {category}"
+            # get_perf_tasks records the category queries first, one per --query
+            # (or one for the interactive selection).
+            category_query_count = len(query) if isinstance(query, list) else 0
+            queries = queries[: max(category_query_count, 1)]
+
+        unique_queries = list(dict.fromkeys(q for q in queries if q))
+        if unique_queries:
+            selection += "\nThese were the queries you selected:"
+            for selected_query in unique_queries:
+                selection += f"\n  {selected_query}"
+        return selection
+
     def _check_app(app, target):
         """Checks if the app exists in the target."""
         if app.value in target:
@@ -1540,11 +1564,13 @@ class PerfParser(CompareParser):
 
         total_task_count = len(selected_tasks) * rebuild
         if total_task_count > MAX_PERF_TASKS:
+            selection = PerfParser.format_selection(queries, selected_categories, query)
             print(
                 "\n\n----------------------------------------------------------------------------------------------\n"
                 f"You have selected {total_task_count} total test runs! (selected tasks({len(selected_tasks)}) * rebuild"
                 f" count({rebuild}) \nThese tests won't be triggered as the current maximum for a single ./mach try "
                 f"perf run is {MAX_PERF_TASKS}. \nIf this was unexpected, please file a bug in Testing :: Performance."
+                f"{selection}"
                 "\n----------------------------------------------------------------------------------------------\n\n"
             )
             return

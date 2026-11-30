@@ -1723,6 +1723,71 @@ def test_max_perf_tasks(
         assert perf_print.call_args_list[-1][0][0] == expected_log_message
 
 
+@pytest.mark.parametrize(
+    "options, expected",
+    [
+        (
+            {},
+            "\nThese were the categories you selected:\n  Benchmarks desktop"
+            "\n  Pageload desktop"
+            "\nThese were the queries you selected:\n  'benchmarks\n",
+        ),
+        (
+            {"query": ["'benchmarks", "'pageload"]},
+            "\nThese were the categories you selected:\n  Benchmarks desktop"
+            "\n  Pageload desktop"
+            "\nThese were the queries you selected:\n  'benchmarks\n  'pageload\n",
+        ),
+        (
+            {"show_all": True},
+            "\nThese were the queries you selected:\n  'browsertime 'speedometer3\n",
+        ),
+    ],
+)
+def test_max_perf_tasks_prints_selection(options, expected):
+    setup_perfparser()
+
+    def fake_get_tasks(base_cmd, queries, query_arg=None, candidate_tasks=None):
+        queries.extend(["'browsertime 'speedometer3", "", "'browsertime 'speedometer3"])
+        return set(tasks)
+
+    with mock.patch(
+        "tryselect.selectors.perf.print",
+    ) as perf_print, mock.patch(
+        "tryselect.selectors.perf.PerfParser.perf_push_to_try",
+        new_callable=mock.MagicMock,
+    ) as perf_push_to_try_mock, mock.patch(
+        "tryselect.selectors.perf.PerfParser.get_perf_tasks"
+    ) as get_perf_tasks_mock, mock.patch(
+        "tryselect.selectors.perf.PerfParser.get_tasks", side_effect=fake_get_tasks
+    ), mock.patch(
+        "tryselect.selectors.perf.PerfParser._apply_category_defaults",
+        side_effect=lambda *args: args[2],
+    ), mock.patch(
+        "tryselect.selectors.perf.fzf_bootstrap", return_value=mock.MagicMock()
+    ):
+        tasks = [f"a-task-{i}" for i in range(MAX_PERF_TASKS + 1)]
+        # The category queries come first, then the built-in suite queries,
+        # which can repeat between categories.
+        get_perf_tasks_mock.return_value = (
+            set(tasks),
+            {"Pageload desktop", "Benchmarks desktop"},
+            ["'benchmarks", "'pageload", "", "'linux 'shippable", "'linux 'shippable"],
+        )
+
+        run(push_to_vcs=True, **options)
+
+        assert perf_push_to_try_mock.call_count == 0
+        message = perf_print.call_args_list[-1][0][0]
+        assert expected + "-----" in message
+        assert "shippable" not in message
+
+
+def test_max_perf_tasks_omits_empty_selection():
+    assert PerfParser.format_selection([], []) == ""
+    assert PerfParser.format_selection(["", ""], []) == ""
+
+
 def test_get_tasks_unions_multiple_queries():
     with mock.patch("tryselect.selectors.perf.run_fzf") as run_fzf_mock:
         run_fzf_mock.side_effect = [
