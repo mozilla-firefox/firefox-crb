@@ -14,9 +14,16 @@ PromiseTestUtils.allowMatchingRejectionsGlobally(
   /conversationState\.map is not a function/
 );
 
+add_setup(async function () {
+  // Errors that earlier files and test-verify reruns recorded count toward
+  // the per-session cap.
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.smartwindow.telemetry.clientErrorCap", 1000]],
+  });
+});
+
 function resetTelemetryState() {
   Services.fog.testResetFOG();
-  SmartWindowTelemetry._resetClientErrorDedupForTests();
 }
 
 async function withAIWindow(callback) {
