@@ -81,6 +81,11 @@ struct nsContinuationStates {
   // the end there are more than kArrayMax of them, we convert it to a hash
   // table for faster lookup.
   bool mUseTable = false;
+
+  // The writing mode whose inline direction is the order in which the frames
+  // of a continuation chain are visited: that of the line, or of the ruby
+  // frame being repositioned.
+  mozilla::WritingMode mVisitOrderWM;
   AutoTArray<nsFrameContinuationState, kArrayMax> mValues;
   nsTHashtable<nsFrameContinuationState> mTable;
 
