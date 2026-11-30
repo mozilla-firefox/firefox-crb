@@ -196,7 +196,7 @@ async function withMaintenanceRun(task) {
  */
 add_task(async function test_empty_store() {
   await withMaintenanceRun(async ({ scheduler }) => {
-    await scheduler.runNowForTesting();
+    await scheduler.notify();
 
     assertGenerationRunEvent(Glean.smartWindow.memoriesMaintenanceRun, {
       memories_before: 0,
@@ -236,7 +236,7 @@ add_task(async function test_full_run() {
     await seedMemory(DECAYED); // Aged, then decayed
     await seedMemory({ ...LONG_TERM_STRENGTH, ageDays: 20 }); // Promoted to long term
 
-    await scheduler.runNowForTesting();
+    await scheduler.notify();
 
     assertGenerationRunEvent(Glean.smartWindow.memoriesMaintenanceRun, {
       memories_before: 5, // 5 memories seeded
@@ -283,7 +283,7 @@ add_task(async function test_type_changes() {
       ids.push((await seedMemory(options)).id);
     }
 
-    await scheduler.runNowForTesting();
+    await scheduler.notify();
 
     const types = new Map(
       (await MemoryStore.getMemories()).map(memory => [memory.id, memory.type])
@@ -318,7 +318,7 @@ add_task(async function test_decayed_type_change_not_counted() {
     // Would be demoted from durable to short term, but never used in 60 days.
     await seedMemory({ ageDays: 60, type: "durable_memory" });
 
-    await scheduler.runNowForTesting();
+    await scheduler.notify();
 
     assertGenerationRunEvent(Glean.smartWindow.memoriesMaintenanceRun, {
       memories_before: 1, // 1 memory seeded
@@ -353,7 +353,7 @@ add_task(async function test_ageing_failed_partway() {
     hardDelete.callThrough();
     hardDelete.onSecondCall().rejects(new Error("simulated delete failure"));
     try {
-      await scheduler.runNowForTesting();
+      await scheduler.notify();
     } finally {
       sandbox.restore();
     }
@@ -384,7 +384,7 @@ add_task(async function test_error_outside_maintenance() {
       .stub(MemoriesManager, "runMemoryMaintenance")
       .rejects(new Error("simulated failure outside maintenance"));
     try {
-      await scheduler.runNowForTesting();
+      await scheduler.notify();
     } finally {
       sandbox.restore();
     }
@@ -404,7 +404,7 @@ add_task(async function test_error_outside_maintenance() {
  */
 add_task(async function test_journeys_empty() {
   await withMaintenanceRun(async ({ scheduler }) => {
-    await scheduler.runNowForTesting();
+    await scheduler.notify();
 
     assertGenerationRunEvent(Glean.smartWindow.journeysMaintenanceRun, {
       journeys_before: 0,
@@ -432,7 +432,7 @@ add_task(async function test_journeys_removed() {
     await seedJourney("missing-memory"); // Removed: no such memory
     await seedJourney(decayed.id); // Removed: memory decayed this tick
 
-    await scheduler.runNowForTesting();
+    await scheduler.notify();
 
     assertGenerationRunEvent(Glean.smartWindow.journeysMaintenanceRun, {
       journeys_before: 5, // 5 journeys added
@@ -463,7 +463,7 @@ add_task(async function test_journeys_unsupported_locale() {
     await withMaintenanceRun(async ({ scheduler }) => {
       await seedJourney("missing-memory");
 
-      await scheduler.runNowForTesting();
+      await scheduler.notify();
 
       Assert.equal(
         Glean.smartWindow.journeysMaintenanceRun.testGetValue(),
@@ -506,7 +506,7 @@ add_task(async function test_journeys_delete_failed() {
       .stub(JourneyStore, "deleteJourney")
       .rejects(new Error("simulated delete failure"));
     try {
-      await scheduler.runNowForTesting();
+      await scheduler.notify();
     } finally {
       sandbox.restore();
     }
@@ -535,7 +535,7 @@ add_task(async function test_journeys_read_failed() {
       .stub(JourneyStore, "getAll")
       .rejects(new Error("simulated read failure"));
     try {
-      await scheduler.runNowForTesting();
+      await scheduler.notify();
     } finally {
       sandbox.restore();
     }
