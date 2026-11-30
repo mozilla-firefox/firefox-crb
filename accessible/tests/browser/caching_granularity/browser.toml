@@ -54,8 +54,6 @@ skip-if = [
 
 ["browser_text_offset_attributes_domain.js"]
 
-["browser_transform_matrix_domain.js"]
-
 ["browser_value_domain.js"]
 
 ["browser_viewport_domain.js"]

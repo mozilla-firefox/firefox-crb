@@ -65,3 +65,20 @@ addAccessibleTask(
     cacheDomains: CacheDomain.None,
   }
 );
+
+// CacheKey::TransformMatrix, CacheDomain::Bounds
+addAccessibleTask(
+  `<div id="test" style="transform:translate(100px, 100px);"></div>`,
+  async function (browser, docAcc) {
+    let acc = findAccessibleChildByID(docAcc, "test");
+    await testAttributeCachePresence(acc, "transform", () => {
+      acc.getBounds({}, {}, {}, {});
+    });
+  },
+  {
+    topLevel: true,
+    iframe: true,
+    remoteIframe: true,
+    cacheDomains: CacheDomain.None,
+  }
+);
