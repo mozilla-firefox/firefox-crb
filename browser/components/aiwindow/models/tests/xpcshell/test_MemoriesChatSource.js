@@ -4,12 +4,11 @@
 
 do_get_profile();
 
-const {
-  getRecentChats,
-  computeFreshnessScore,
-  _setBlockListManagerForTesting,
-} = ChromeUtils.importESModule(
+const { getRecentChats, computeFreshnessScore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/MemoriesChatSource.sys.mjs"
+);
+const { BlockListManager } = ChromeUtils.importESModule(
+  "chrome://global/content/ml/Utils.sys.mjs"
 );
 const { ChatStore, ChatMessage, MESSAGE_ROLE } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/ui/modules/ChatStore.sys.mjs"
@@ -188,10 +187,10 @@ add_task(async function test_getRecentChats_filters_blocked_messages() {
   const fixedNow = 1_700_000_000_000;
   const clock = sandbox.useFakeTimers({ now: fixedNow });
 
-  // stub to lock any message containing the token "kmeOCKME" as a whole word.
-  _setBlockListManagerForTesting({
-    matchAtWordBoundary: ({ text }) => /\bblockme\b/.test(text),
-  });
+  // Blocks any message containing the token "blockme" as a whole word.
+  const blockList = sandbox
+    .stub(BlockListManager.prototype, "matchAtWordBoundary")
+    .callsFake(({ text }) => /\bblockme\b/.test(text));
 
   const messages = [
     new ChatMessage({
@@ -239,12 +238,8 @@ add_task(async function test_getRecentChats_filters_blocked_messages() {
       "number",
       "Should include freshness_score"
     );
-
-    // Restore default behavior for any later tests
-    _setBlockListManagerForTesting({
-      matchAtWordBoundary: () => false,
-    });
   } finally {
+    blockList.restore();
     stub.restore();
     clock.restore?.();
   }
@@ -254,9 +249,9 @@ add_task(async function test_getRecentChats_filters_sensitive_info() {
   const fixedNow = 1_700_000_000_000;
   const clock = sandbox.useFakeTimers({ now: fixedNow });
 
-  _setBlockListManagerForTesting({
-    matchAtWordBoundary: () => false,
-  });
+  const blockList = sandbox
+    .stub(BlockListManager.prototype, "matchAtWordBoundary")
+    .returns(false);
 
   const messages = [
     new ChatMessage({
@@ -322,6 +317,7 @@ add_task(async function test_getRecentChats_filters_sensitive_info() {
       "Should filter message with phone number in content"
     );
   } finally {
+    blockList.restore();
     stub.restore();
     clock.restore?.();
   }
@@ -331,9 +327,9 @@ add_task(async function test_getRecentChats_filters_sensitive_keywords() {
   const fixedNow = 1_700_000_000_000;
   const clock = sandbox.useFakeTimers({ now: fixedNow });
 
-  _setBlockListManagerForTesting({
-    matchAtWordBoundary: () => false,
-  });
+  const blockList = sandbox
+    .stub(BlockListManager.prototype, "matchAtWordBoundary")
+    .returns(false);
 
   const messages = [
     new ChatMessage({
@@ -439,6 +435,7 @@ add_task(async function test_getRecentChats_filters_sensitive_keywords() {
       "Should filter message with medical keyword (pregnancy)"
     );
   } finally {
+    blockList.restore();
     stub.restore();
     clock.restore?.();
   }

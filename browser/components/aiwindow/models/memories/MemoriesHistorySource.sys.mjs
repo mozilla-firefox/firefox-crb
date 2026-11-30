@@ -62,7 +62,7 @@ const DEFAULT_HALFLIFE_DAYS = 14;
 const DEFAULT_RECENCY_FLOOR = 0.5;
 const DEFAULT_SESSION_WEIGHT = 1.0;
 
-let _mgr = BlockListManager.initializeFromDefault({ language: "en" });
+const _mgr = BlockListManager.initializeFromDefault({ language: "en" });
 let _sensitiveInfoDetector = new SensitiveInfoDetector();
 
 /**
@@ -905,15 +905,6 @@ function sanitizeTitle(title) {
       .replace(/\s+/g, " ") // Collapse multiple spaces
       .trim()
   );
-}
-
-// for tests only
-export function _setBlockListManagerForTesting(mgr) {
-  _mgr = mgr;
-}
-
-export function _sanitizeTitleForTesting(title) {
-  return sanitizeTitle(title);
 }
 
 /**
