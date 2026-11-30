@@ -434,6 +434,10 @@ class SettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFragment 
                     SettingsFragmentDirections.actionSettingsFragmentToAiControlsFragment()
                 }
 
+                resources.getString(R.string.pref_key_performance) -> {
+                    SettingsFragmentDirections.actionSettingsFragmentToPerformanceSettingsFragment()
+                }
+
                 // Privacy and security preferences
                 resources.getString(R.string.pref_key_private_browsing) -> {
                     SettingsFragmentDirections.actionSettingsFragmentToPrivateBrowsingFragment()
@@ -674,6 +678,12 @@ class SettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFragment 
         setupDnsOverHttpsPreference(settings)
         setupEmailMaskPreference(settings, requireComponents)
         setupAutofillPreferences(settings)
+        setupPerformancePreference(settings)
+    }
+
+    @VisibleForTesting
+    internal fun setupPerformancePreference(settings: Settings) {
+        requirePreference<Preference>(R.string.pref_key_performance).isVisible = settings.powerSavingModeAllowed
     }
 
     private fun setupAutofillPreferences(settings: Settings) {
