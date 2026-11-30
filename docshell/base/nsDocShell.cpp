@@ -4703,6 +4703,8 @@ nsDocShell::Destroy() {
   // Brak the cycle with the initial client, if present.
   mInitialClientSource.reset();
 
+  CancelDeferredRequestsTimeout();
+
   // Make sure to blow away our mLoadingURI just in case.  No loads
   // from inside this pagehide.
   mLoadingURI = nullptr;
@@ -7163,9 +7165,67 @@ void nsDocShell::DeferRequestsForBFCache() {
     nsCOMPtr<nsIDeferrableRequest> deferrable = do_QueryInterface(request);
     deferrable->DeferRequestEvents();
   }
+
+  CancelDeferredRequestsTimeout();
+  NS_NewTimerWithCallback(
+      getter_AddRefs(mDeferredRequestsTimeoutTimer),
+      [self = RefPtr{this}](nsITimer*) {
+        self->mDeferredRequestsTimeoutTimer = nullptr;
+        self->EvictIfRequestOpenForTooLong();
+      },
+      StaticPrefs::docshell_shistory_bfcache_deferred_request_timeout_ms(),
+      nsITimer::TYPE_ONE_SHOT, "nsDocShell::DeferredRequestsTimeout"_ns,
+      GetMainThreadSerialEventTarget());
+}
+
+void nsDocShell::CancelDeferredRequestsTimeout() {
+  if (mDeferredRequestsTimeoutTimer) {
+    mDeferredRequestsTimeoutTimer->Cancel();
+    mDeferredRequestsTimeoutTimer = nullptr;
+  }
+}
+
+void nsDocShell::EvictIfRequestOpenForTooLong() {
+  RefPtr<Document> doc = GetExtantDocument();
+  nsCOMPtr<nsILoadGroup> loadGroup =
+      doc ? doc->GetDocumentLoadGroup() : nullptr;
+  if (!loadGroup || !doc) {
+    return;
+  }
+
+  if (BrowsingContext* bc = doc->GetBrowsingContext();
+      bc && !bc->IsInBFCache()) {
+    return;
+  }
+
+  nsCOMPtr<nsISimpleEnumerator> enumerator;
+  loadGroup->GetRequests(getter_AddRefs(enumerator));
+
+  for (const auto& request : SimpleEnumerator<nsIRequest>(enumerator)) {
+    nsCOMPtr<nsIDeferrableRequest> deferrable = do_QueryInterface(request);
+    if (!deferrable || !deferrable->IsDeferred() ||
+        deferrable->IsDeferredLoadComplete()) {
+      continue;
+    }
+
+    if (MOZ_LOG_TEST(gPageCacheLog, LogLevel::Debug)) [[unlikely]] {
+      nsAutoCString nameStr;
+      request->GetName(nameStr);
+      MOZ_LOG_FMT(gPageCacheLog, LogLevel::Debug,
+                  "nsDocShell {}: Deferred request {} {} timed out, evicting "
+                  "document from BFCache",
+                  fmt::ptr(this), fmt::ptr(request.get()), nameStr.get());
+    }
+    // The deferred requests are cancelled when the evicted entry's docshell
+    // is destroyed, by Stop() in nsDocShell::Destroy.
+    doc->RemoveFromBFCacheSync();
+    return;
+  }
 }
 
 void nsDocShell::ResumeRequestsDeferredForBFCache() {
+  CancelDeferredRequestsTimeout();
+
   // Created even if there is nothing to replay, so that dropping it lifts the
   // block the parent raised on restore. The parent reads the prefs, not this
   // document's latch.

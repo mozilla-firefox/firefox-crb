@@ -3873,6 +3873,11 @@ bool HttpChannelChild::IsDeferred() {
          mDeferralState == DeferralState::Resuming;
 }
 
+bool HttpChannelChild::IsDeferredLoadComplete() {
+  MOZ_ASSERT(NS_IsMainThread());
+  return mDeferredStopRequest;
+}
+
 void HttpChannelChild::DeferRequestEvents() {
   MOZ_ASSERT(NS_IsMainThread());
   // A document hidden again while this request is still deferred is evicted

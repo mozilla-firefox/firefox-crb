@@ -2646,6 +2646,13 @@
   value: 1048576
   mirror: always
 
+# Milliseconds a page in BFCache waits for its deferred requests to finish
+# loading. If one has not finished by then, the page is evicted from BFCache.
+- name: docshell.shistory.bfcache.deferred_request_timeout_ms
+  type: uint32_t
+  value: 60000
+  mirror: always
+
 # If true, page with beforeunload event listeners can be bfcached.
 - name: docshell.shistory.bfcache.ship_allow_beforeunload_listeners
   type: bool
