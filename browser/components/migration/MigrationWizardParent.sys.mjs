@@ -156,6 +156,11 @@ export class MigrationWizardParent extends JSWindowActorParent {
 
       case "RecordEvent": {
         this.#recordEvent(message.data.type, message.data.args);
+        if (message.data.type == "opened") {
+          MigrationUtils.recordImportImprovementsExposure().catch(
+            console.error
+          );
+        }
         break;
       }
 
