@@ -18,11 +18,18 @@ const { openAIEngine } = ChromeUtils.importESModule(
 const { GeneratedWidgetsProvider } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/widgets/GeneratedWidgetsProvider.sys.mjs"
 );
+const { WidgetManager } = ChromeUtils.importESModule(
+  "moz-src:///toolkit/components/widgets/WidgetManager.sys.mjs"
+);
 
 const PROVIDER_PREF = "extensions.widgets.generated.enabled";
+const ORDER_PREF = "browser.widgets.studio.order";
+const NEWTAB_ORDER_PREF = "browser.newtabpage.activity-stream.widgets.order";
 
 const PROMPT = "weather in Paris";
 const OTHER_PROMPT = "tides in Brest";
+const STORED_PROMPT = "sunrise in Lyon";
+const EDITED_PROMPT = "sunset in Lyon";
 
 const FILES = {
   "manifest.json": JSON.stringify({
@@ -124,6 +131,46 @@ async function failGeneration(panel, run) {
   return placeholder;
 }
 
+function cardFor(panel, id) {
+  return panel.querySelector(`moz-widget[widget-id="${id}"]`);
+}
+
+function editButtonFor(panel, id) {
+  return panel.querySelector(
+    `.card-actions[widget-id="${id}"] .edit-widget-button`
+  );
+}
+
+/**
+ * Focuses a widget's card and clicks its edit button.
+ *
+ * @param {Element} panel - the sidebar-widget-studio
+ * @param {string} id - the widget's id
+ */
+async function editWidget(panel, id) {
+  await TestUtils.waitForCondition(
+    () => cardFor(panel, id)?.frame,
+    "Card drawn"
+  );
+  cardFor(panel, id).frame.focus();
+  let button = await TestUtils.waitForCondition(
+    () => editButtonFor(panel, id),
+    "Edit button shown"
+  );
+  button.scrollIntoView();
+  EventUtils.synthesizeMouseAtCenter(button, {}, panel.documentGlobal);
+  await waitForComposerFocus(panel);
+}
+
+function composerChip(panel) {
+  return panel.composer.shadowRoot.querySelector("smartwindow-chip");
+}
+
+function clearOrderPrefs() {
+  Services.prefs.clearUserPref(ORDER_PREF);
+  Services.prefs.clearUserPref(NEWTAB_ORDER_PREF);
+}
+
 add_task(async function test_submit_creates_a_widget() {
   let panel = await openWidgetsSidebar();
   await typePrompt(panel);
@@ -212,10 +259,10 @@ add_task(async function test_submit_shows_placeholder() {
     "Placeholder focused"
   );
 
-  await finishCreation(submitted);
+  let addon = await finishCreation(submitted);
   await TestUtils.waitForCondition(
-    () => panel.shadowRoot.activeElement == panel.composeButton,
-    "Compose button focused"
+    () => panel.focusedWidgetId == addon.id,
+    "New card focused"
   );
   ok(!placeholder.isConnected, "Placeholder removed");
   SidebarController.hide();
@@ -432,5 +479,119 @@ add_task(async function test_try_again_keeps_draft() {
 
   await BrowserTestUtils.closeWindow(win);
   await SimpleTest.promiseFocus(window);
+  SidebarController.hide();
+});
+
+add_task(async function test_edit_updates_widget_in_place() {
+  registerCleanupFunction(clearOrderPrefs);
+  let panel = await openWidgetsSidebar();
+  let id = await installGeneratedWidget({
+    name: "Widget A",
+    prompt: STORED_PROMPT,
+  });
+  let card = () => cardFor(panel, id);
+  await TestUtils.waitForCondition(() => card()?.frame, "Card drawn");
+
+  let widget = WidgetManager.getWidgetByID(id);
+  widget.enabled = true;
+  await TestUtils.waitForCondition(() => card().collapsed, "Collapsed");
+  await card().updateComplete;
+  card().querySelector(".move-to-sidebar-button").focus();
+  await TestUtils.waitForCondition(
+    () => panel.focusedWidgetId == id,
+    "Collapsed card focused"
+  );
+  await panel.updateComplete;
+  ok(!editButtonFor(panel, id), "No edit button while collapsed");
+  widget.enabled = false;
+
+  await editWidget(panel, id);
+  is(panel.composer.value, STORED_PROMPT, "Stored prompt");
+  is(composerChip(panel)?.label, "Widget A", "Chip names the widget");
+
+  EventUtils.synthesizeKey("a", { accelKey: true }, panel.documentGlobal);
+  EventUtils.sendString(EDITED_PROMPT, panel.documentGlobal);
+  let { run } = await submitPrompt(panel);
+  Assert.deepEqual(
+    createSpy.lastCall.args[0],
+    { prompt: EDITED_PROMPT, widgetId: id },
+    "Update requested"
+  );
+  ok(!card(), "Card hidden while updating");
+  is(panel.placeholder?.prompt, EDITED_PROMPT, "Placeholder shown");
+
+  let placeholder = await failGeneration(panel, run);
+  ok(!card(), "Card hidden after failure");
+
+  clickPlaceholderButton(placeholder, "widget-placeholder-edit-button");
+  await waitForComposerFocus(panel);
+  is(composerChip(panel)?.label, "Widget A", "Chip restored");
+
+  let submitted = await submitPrompt(panel);
+  is(createSpy.lastCall.args[0].widgetId, id, "Retry updates the widget");
+  ok(!card(), "Card hidden while retrying");
+
+  let addon = await finishCreation(submitted);
+  is(addon.id, id, "Same widget id");
+  is(addon.version, "2", "Version 2");
+  await TestUtils.waitForCondition(() => card()?.frame, "Card shown again");
+  await TestUtils.waitForCondition(
+    () => panel.focusedWidgetId == id,
+    "Updated card focused"
+  );
+  is(
+    WebExtensionPolicy.getByID(id).extension.manifest.description,
+    EDITED_PROMPT,
+    "Edited prompt stored"
+  );
+  SidebarController.hide();
+});
+
+add_task(async function test_removing_chip_creates_widget() {
+  registerCleanupFunction(clearOrderPrefs);
+  let panel = await openWidgetsSidebar();
+  let id = await installGeneratedWidget({
+    name: "Widget B",
+    prompt: STORED_PROMPT,
+  });
+  await editWidget(panel, id);
+  let chip = composerChip(panel);
+  let win = panel.documentGlobal;
+  EventUtils.synthesizeMouseAtCenter(chip, { type: "mousemove" }, win);
+  let remove = chip.shadowRoot.querySelector(".chip-remove");
+  await TestUtils.waitForCondition(
+    () => remove.checkVisibility(),
+    "Remove button shown on hover"
+  );
+  EventUtils.synthesizeMouseAtCenter(remove, {}, win);
+  await TestUtils.waitForCondition(() => !composerChip(panel), "Chip removed");
+  await waitForComposerFocus(panel);
+
+  let submitted = await submitPrompt(panel);
+  is(createSpy.lastCall.args[0].widgetId, null, "No widget to update");
+  ok(cardFor(panel, id), "Card shown while creating");
+
+  let addon = await finishCreation(submitted);
+  isnot(addon.id, id, "New widget id");
+  SidebarController.hide();
+});
+
+add_task(async function test_edit_keeps_draft_until_uninstall() {
+  registerCleanupFunction(clearOrderPrefs);
+  let panel = await openWidgetsSidebar();
+  let id = await installGeneratedWidget({
+    name: "Widget C",
+    prompt: STORED_PROMPT,
+  });
+  await typePrompt(panel, OTHER_PROMPT);
+  await editWidget(panel, id);
+  is(panel.composer.value, OTHER_PROMPT, "Draft kept");
+  is(composerChip(panel)?.label, "Widget C", "Chip names the widget");
+
+  let prefsCleanedup = WidgetManager.once("cleanupPrefsDone");
+  await GeneratedWidgetsProvider.uninstall(id);
+  await prefsCleanedup;
+  await TestUtils.waitForCondition(() => !composerChip(panel), "Chip removed");
+  is(panel.composer.value, OTHER_PROMPT, "Draft kept after uninstall");
   SidebarController.hide();
 });
