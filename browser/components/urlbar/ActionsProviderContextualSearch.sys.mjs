@@ -41,6 +41,22 @@ const DEFAULT_ICON = "chrome://browser/skin/search-engine-placeholder@2x.png";
  */
 
 /**
+ * Whether history is cleared on shutdown. The history pref defaults to true and
+ * only applies while sanitizing on shutdown, so both are needed.
+ *
+ * @returns {boolean}
+ */
+function isHistoryClearedOnShutdown() {
+  return (
+    Services.prefs.getBoolPref("privacy.sanitize.sanitizeOnShutdown", false) &&
+    Services.prefs.getBoolPref(
+      "privacy.clearOnShutdown_v2.browsingHistoryAndDownloads",
+      false
+    )
+  );
+}
+
+/**
  * A provider that returns an option for using the search engine provided
  * by the active view if it utilizes OpenSearch.
  */
@@ -315,11 +331,9 @@ class ProviderContextualSearch extends ActionsProvider {
     // If we do not store history we cannot check whether an engine has been
     // visited, in that case we show the engines when matching.
     return (
-      Services.prefs.getBoolPref("places.history.enabled", true) &&
-      !(
-        Services.prefs.getBoolPref("privacy.clearOnShutdown.history") ||
-        lazy.PrivateBrowsingUtils.permanentPrivateBrowsing
-      )
+      !Services.prefs.getBoolPref("places.history.enabled", true) ||
+      lazy.PrivateBrowsingUtils.permanentPrivateBrowsing ||
+      isHistoryClearedOnShutdown()
     );
   }
 
