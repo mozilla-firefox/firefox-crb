@@ -11,6 +11,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   AMBrowserExtensionsImport: "resource://gre/modules/AddonManager.sys.mjs",
   FormHistory: "resource://gre/modules/FormHistory.sys.mjs",
   LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
+  NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
   PlacesUIUtils: "moz-src:///browser/components/places/PlacesUIUtils.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   Sqlite: "resource://gre/modules/Sqlite.sys.mjs",
@@ -1320,6 +1321,36 @@ class MigrationUtils {
         Services.prefs.getIntPref("places.frecency.pages.numSampledVisits")
       )
     );
+  }
+
+  /**
+   * False if this profile should keep the previous behavior of user-facing
+   * import improvements. Always true during startup migrations, which run
+   * before Nimbus has loaded its enrollments.
+   *
+   * @type {boolean}
+   */
+  get importImprovementsEnabled() {
+    if (this.isStartupMigration) {
+      return true;
+    }
+    return (
+      lazy.NimbusFeatures.importImprovements.getVariable("enabled") ?? true
+    );
+  }
+
+  /**
+   * Records Nimbus exposure for the import improvements. Do not await this
+   * before importing: it waits for Nimbus, which may never finish loading.
+   *
+   * @returns {Promise<void>}
+   */
+  async recordImportImprovementsExposure() {
+    if (this.isStartupMigration) {
+      return;
+    }
+    await lazy.NimbusFeatures.importImprovements.ready();
+    lazy.NimbusFeatures.importImprovements.recordExposureEvent({ once: true });
   }
 
   /**
