@@ -1865,6 +1865,10 @@ class GeckoEngineSession(
                 stopKeepingActiveForPictureInPicture()
                 notifyObservers { onExitPictureInPicture() }
             }
+
+            override fun onVideoAvailable(session: GeckoSession) {
+                notifyObservers { onPictureInPictureVideoAvailable() }
+            }
         }
 
     /**
