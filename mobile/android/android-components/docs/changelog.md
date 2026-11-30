@@ -5,6 +5,10 @@ permalink: /changelog/
 ---
 
 # 163.0 (In Development)
+* **browser-icons**
+  * ⚠️ **Breaking change**: Renamed `ICOIconDecoder` to `IcoIconDecoder`, following the Kotlin naming convention for acronyms. [Bug 2099034](https://bugzilla.mozilla.org/show_bug.cgi?id=2099034)
+* **lib-fetch-httpurlconnection**
+  * ⚠️ **Breaking change**: Renamed `HttpURLConnectionClient` to `HttpUrlConnectionClient`, following the Kotlin naming convention for acronyms. [Bug 2099034](https://bugzilla.mozilla.org/show_bug.cgi?id=2099034)
 * **compose-base**
   * 🆕 Added `CFRTooltip`, `CFR` and their supporting types in `mozilla.components.compose.base.cfr`. [Bug 2096210](https://bugzilla.mozilla.org/show_bug.cgi?id=2096210)
 * **compose-browser-toolbar**
@@ -25,6 +29,7 @@ permalink: /changelog/
   * ⚠️ **Breaking change**: Removed the "Not yet supported" section of the add-ons manager, which is no longer shown since no add-on is marked as unsupported. Removed `UnsupportedAddonsAdapter`, `UnsupportedAddonsAdapterDelegate`, `CustomViewHolder.UnsupportedSectionViewHolder` and `AddonsManagerAdapterDelegate.onNotYetSupportedSectionClicked`. Installed add-ons are now listed in the enabled or disabled section whether or not they are supported. [Bug 2095972](https://bugzilla.mozilla.org/show_bug.cgi?id=2095972)
   * ⚠️ **Breaking change**: Removed `SupportedAddonsChecker` and `DefaultSupportedAddonsChecker`, which registered add-ons disabled as unsupported for updates. Nothing disables add-ons as unsupported any more. Apps that scheduled the checker should cancel the unique work named `mozilla.components.feature.addons.migration.DefaultSupportedAddonsChecker.periodicWork`. [Bug 2095973](https://bugzilla.mozilla.org/show_bug.cgi?id=2095973)
   * ⚠️ **Breaking change**: Removed `Addon.isSupported()` and `Addon.InstalledState.supported`, which were always true for installed add-ons. Use `Addon.isDisabledAsUnsupported()` to find add-ons disabled as unsupported. [Bug 2095974](https://bugzilla.mozilla.org/show_bug.cgi?id=2095974)
+  * ⚠️ **Breaking change**: Renamed `AMOAddonsProvider` to `AmoAddonsProvider`, following the Kotlin naming convention for acronyms. [Bug 2099034](https://bugzilla.mozilla.org/show_bug.cgi?id=2099034)
 * **feature-toolbar**
   * ⚠️ **Breaking change**: Removed `ContainerToolbarFeature` and `ContainerToolbarAction` with their colors. Their container icons moved to **feature-containers** as `mozac_feature_containers_ic_*`. [Bug 2097984](https://bugzilla.mozilla.org/show_bug.cgi?id=2097984)
 * **concept-engine**
@@ -33,6 +38,7 @@ permalink: /changelog/
   * 🆕 Added `Uri.getFileNameOrNullForContentUris`, which finds the filename a content provider has for a `content://` Uri. [Bug 2071966](https://bugzilla.mozilla.org/show_bug.cgi?id=2071966)
 * **support-utils**
   * 🆕 Added `DownloadUtils.fileNameFromContentDisposition`, which pulls the filename from a Content-Disposition. [Bug 2071966](https://bugzilla.mozilla.org/show_bug.cgi?id=2071966)
+  * ⚠️ **Breaking change**: Renamed `URLStringUtils`, `WebURLFinder` and `CreditCardIIN` to `UrlStringUtils`, `WebUrlFinder` and `CreditCardIin`, following the Kotlin naming convention for acronyms. [Bug 2099034](https://bugzilla.mozilla.org/show_bug.cgi?id=2099034)
 * **lib-state**
   * A store declared as a `Fragment` property with `fragmentStore` is now built again, from its last state, for each new view of the fragment, instead of staying the one built for the first view. [Bug 2090975](https://bugzilla.mozilla.org/show_bug.cgi?id=2090975)
 * **compose-menu**
