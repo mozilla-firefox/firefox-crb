@@ -139,6 +139,21 @@ Read `references/close-out.md` for the possible resolutions, the bug fields to s
 talk to when the right answer is "this regression is acceptable", and how to pass feedback
 on this skill back to the people who maintain it.
 
+## When a local run fails because of the harness
+
+A local repro or iteration run can fail for reasons unrelated to the regression.
+If the traceback ends in harness code (`testing/raptor/`, `testing/talos/`,
+`python/mozperftest/`, `testing/awsy/`, `testing/mozharness/`,
+`tools/tryselect/selectors/perf.py`), or a documented flag such as
+`--alert-exact` crashes or is ignored, treat it as a harness bug, not as
+evidence about the regression.
+
+Tell the user plainly that it should be filed, even if a workaround gets the run
+going. Give the failing command, the error, and the harness file the traceback
+points at, then offer to draft the bug with the **bug-filing** skill. Keep it
+separate from the regression bug: do not comment about it there. Do not file
+it, or patch the harness, unless the user asks.
+
 ## Cost discipline
 
 This skill exists partly to keep regression work cheap, in CI and in tokens.
