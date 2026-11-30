@@ -7,7 +7,16 @@ package org.mozilla.fenix.ui.robots
 import android.net.Uri
 import android.text.format.DateUtils
 import android.util.Log
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.RootMatchers.isDialog
@@ -122,6 +131,29 @@ class HistoryRobot {
             ),
         )
 
+    fun longTapSelectSearchGroupItem(composeTestRule: ComposeTestRule, url: Uri) {
+        Log.i(TAG, "longTapSelectSearchGroupItem: Trying to long click the search group item with url: $url")
+        composeTestRule.onNodeWithText(url.toString(), substring = true).performTouchInput { longClick() }
+        Log.i(TAG, "longTapSelectSearchGroupItem: Long clicked the search group item with url: $url")
+    }
+
+    fun verifySearchGroupItemUrl(composeTestRule: ComposeTestRule, expectedUrl: Uri) {
+        Log.i(TAG, "verifySearchGroupItemUrl: Trying to verify search group item url: $expectedUrl is displayed")
+        composeTestRule.onNodeWithText(expectedUrl.toString(), useUnmergedTree = true).assertIsDisplayed()
+        Log.i(TAG, "verifySearchGroupItemUrl: Verified search group item url: $expectedUrl is displayed")
+    }
+
+    fun clickDeleteSearchGroupItemButton(composeTestRule: ComposeTestRule, url: Uri) {
+        Log.i(TAG, "clickDeleteSearchGroupItemButton: Trying to click the delete button for search group item: $url")
+        composeTestRule
+            .onNode(
+                hasContentDescription(getStringResource(R.string.history_delete_item)) and
+                    hasAnyAncestor(hasTestTag("history_metadata_group_item.$url"))
+            )
+            .performClick()
+        Log.i(TAG, "clickDeleteSearchGroupItemButton: Clicked the delete button for search group item: $url")
+    }
+
     fun clickDeleteHistoryButton(item: String) {
         Log.i(TAG, "clickDeleteHistoryButton: Trying to click delete history button for item: $item")
         deleteButton(item).click()
@@ -218,9 +250,11 @@ class HistoryRobot {
         }
 
         fun openWebsiteFromSearchGroup(url: Uri, interact: BrowserRobot.() -> Unit): BrowserRobot.Transition {
-            assertUIObjectExists(itemWithResId("$packageName:id/history_metadata_group_list"))
+            composeTestRule.waitUntil(waitingTime) {
+                composeTestRule.onAllNodesWithTag("history_metadata_group_list").fetchSemanticsNodes().isNotEmpty()
+            }
             Log.i(TAG, "openWebsiteFromSearchGroup: Trying to click group item with url: $url")
-            onView(withText(url.toString())).click()
+            composeTestRule.onNodeWithText(url.toString(), substring = true).performClick()
             Log.i(TAG, "openWebsiteFromSearchGroup: Clicked group item with url: $url")
 
             BrowserRobot(composeTestRule).interact()
