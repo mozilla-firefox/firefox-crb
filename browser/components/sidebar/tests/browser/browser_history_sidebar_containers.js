@@ -222,13 +222,13 @@ add_task(async function test_private_window() {
     private: true,
   });
   await SidebarTestUtils.showPanel(privateWin, "viewHistorySidebar");
-  const { contentDocument, contentWindow } =
-    privateWin.SidebarController.browser;
-  const component = contentDocument.querySelector("sidebar-history");
-  await TestUtils.waitForCondition(
-    () => component.lists?.[0]?.rowEls.length === 3,
-    "The history rows are shown in the private window."
-  );
+  const { browser } = privateWin.SidebarController;
+  let component;
+  await TestUtils.waitForCondition(() => {
+    component = browser.contentDocument.querySelector("sidebar-history");
+    return component?.lists?.[0]?.rowEls.length === 3;
+  }, "The history rows are shown in the private window.");
+  const { contentWindow } = browser;
   const containerRow = findRow(
     [...component.lists[0].rowEls],
     CONTAINER_URL,
