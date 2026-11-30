@@ -177,16 +177,30 @@ export var SessionWindowUI = {
 };
 
 export class RestoreLastSessionObserver {
+  static #instances = new WeakMap();
+
+  /**
+   * @param {Window} window
+   */
+  static init(window) {
+    let instance = new RestoreLastSessionObserver(window);
+    RestoreLastSessionObserver.#instances.set(window, instance);
+    instance.init();
+  }
+
+  #window;
+
+  #observersAdded = false;
+
   constructor(window) {
-    this._window = window;
-    this._window.addEventListener("unload", this);
-    this._observersAdded = false;
+    this.#window = window;
+    this.#window.addEventListener("unload", this);
   }
 
   init() {
     if (
       lazy.SessionStore.canRestoreLastSession &&
-      !lazy.PrivateBrowsingUtils.isWindowPrivate(this._window)
+      !lazy.PrivateBrowsingUtils.isWindowPrivate(this.#window)
     ) {
       Services.obs.addObserver(this, "sessionstore-last-session-cleared", true);
       Services.obs.addObserver(
@@ -194,28 +208,28 @@ export class RestoreLastSessionObserver {
         "sessionstore-last-session-re-enable",
         true
       );
-      this._observersAdded = true;
-      this._window.goSetCommandEnabled("Browser:RestoreLastSession", true);
+      this.#observersAdded = true;
+      this.#window.goSetCommandEnabled("Browser:RestoreLastSession", true);
     } else if (lazy.SessionStore.willAutoRestore) {
-      this._window.document.getElementById(
+      this.#window.document.getElementById(
         "Browser:RestoreLastSession"
       ).hidden = true;
     }
   }
 
   uninit() {
-    if (this._window) {
-      if (this._observersAdded) {
+    if (this.#window) {
+      if (this.#observersAdded) {
         Services.obs.removeObserver(this, "sessionstore-last-session-cleared");
         Services.obs.removeObserver(
           this,
           "sessionstore-last-session-re-enable"
         );
-        this._observersAdded = false;
+        this.#observersAdded = false;
       }
 
-      this._window.removeEventListener("unload", this);
-      this._window = null;
+      this.#window.removeEventListener("unload", this);
+      this.#window = null;
     }
   }
 
@@ -226,16 +240,16 @@ export class RestoreLastSessionObserver {
   }
 
   observe(aSubject, aTopic) {
-    if (!this._window) {
+    if (!this.#window) {
       return;
     }
 
     switch (aTopic) {
       case "sessionstore-last-session-cleared":
-        this._window.goSetCommandEnabled("Browser:RestoreLastSession", false);
+        this.#window.goSetCommandEnabled("Browser:RestoreLastSession", false);
         break;
       case "sessionstore-last-session-re-enable":
-        this._window.goSetCommandEnabled("Browser:RestoreLastSession", true);
+        this.#window.goSetCommandEnabled("Browser:RestoreLastSession", true);
         break;
     }
   }
