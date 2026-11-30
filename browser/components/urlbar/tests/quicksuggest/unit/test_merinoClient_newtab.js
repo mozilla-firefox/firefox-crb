@@ -25,7 +25,12 @@ add_task(async function fetchPictureOfTheDay() {
     acceptLanguage: "fr",
   });
 
-  Assert.deepEqual(result, { data: { title: "Picture" }, error: null });
+  Assert.deepEqual(result, {
+    data: { title: "Picture" },
+    error: null,
+    status: "success",
+    httpStatus: 200,
+  });
   let [request] = MerinoTestUtils.server.requests;
   let params = new URLSearchParams(request.queryString);
   Assert.equal(params.get("source"), "newtab");
@@ -43,7 +48,12 @@ add_task(async function fetchFramedWidgets() {
     locale: "fr",
   });
 
-  Assert.deepEqual(result, { data: { widgets: [] }, error: null });
+  Assert.deepEqual(result, {
+    data: { widgets: [] },
+    error: null,
+    status: "success",
+    httpStatus: 200,
+  });
   let [request] = MerinoTestUtils.server.requests;
   let params = new URLSearchParams(request.queryString);
   Assert.equal(params.get("source"), "newtab");
@@ -54,23 +64,29 @@ add_task(async function fetchFramedWidgets() {
 add_task(async function errors() {
   let merino = new MerinoClient("test");
   let endpointUrl = MerinoTestUtils.server.url.toString();
+  let noRequest = { data: null, status: null, httpStatus: null };
 
   for (let method of ["fetchPictureOfTheDay", "fetchFramedWidgets"]) {
     Assert.deepEqual(
       await merino[method]({ endpointUrl: "" }),
-      { data: null, error: null },
+      { ...noRequest, error: null },
       `${method}: no endpoint`
     );
     Assert.deepEqual(
       await merino[method]({ endpointUrl: "not a url" }),
-      { data: null, error: "invalid_url" },
+      { ...noRequest, error: "invalid_url" },
       `${method}: invalid endpoint`
     );
 
     MerinoTestUtils.server.response = { status: 500 };
     Assert.deepEqual(
       await merino[method]({ endpointUrl }),
-      { data: null, error: "load_error" },
+      {
+        data: null,
+        error: "load_error",
+        status: "http_error",
+        httpStatus: 500,
+      },
       `${method}: HTTP error`
     );
 
@@ -81,8 +97,44 @@ add_task(async function errors() {
     };
     Assert.deepEqual(
       await merino[method]({ endpointUrl }),
-      { data: null, error: "load_error" },
+      {
+        data: null,
+        error: "load_error",
+        status: "no_suggestion",
+        httpStatus: 200,
+      },
       `${method}: unreadable response`
+    );
+
+    Assert.deepEqual(
+      await merino[method]({
+        endpointUrl: "http://localhost/valid-but-unreachable-url",
+      }),
+      {
+        data: null,
+        error: "load_error",
+        status: "network_error",
+        httpStatus: null,
+      },
+      `${method}: network error`
+    );
+  }
+
+  MerinoTestUtils.server.reset();
+});
+
+// A request is aborted when the timeout the caller passes elapses.
+add_task(async function timeout() {
+  let merino = new MerinoClient("test");
+  let endpointUrl = MerinoTestUtils.server.url.toString();
+
+  for (let method of ["fetchPictureOfTheDay", "fetchFramedWidgets"]) {
+    MerinoTestUtils.server.response = { body: { widgets: [] }, delay: 400 };
+
+    Assert.deepEqual(
+      await merino[method]({ endpointUrl, timeoutMs: 50 }),
+      { data: null, error: "load_error", status: "timeout", httpStatus: null },
+      `${method}: the request is aborted when the timeout elapses`
     );
   }
 
