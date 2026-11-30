@@ -5419,6 +5419,31 @@ class GeckoEngineSessionTest {
 
     @OptIn(ExperimentalGeckoViewApi::class)
     @Test
+    fun `notifies observers when a video becomes available for picture-in-picture`() {
+        mockSessionPictureInPicture()
+        val engineSession =
+            GeckoEngineSession(
+                runtime,
+                geckoSessionProvider = geckoSessionProvider,
+                defaultSettings = pictureInPictureSettings,
+            )
+        val delegate = capturePictureInPictureDelegate()
+        var notified = false
+        engineSession.register(
+            object : EngineSession.Observer {
+                override fun onPictureInPictureVideoAvailable() {
+                    notified = true
+                }
+            }
+        )
+
+        delegate.onVideoAvailable(geckoSession)
+
+        assertTrue(notified)
+    }
+
+    @OptIn(ExperimentalGeckoViewApi::class)
+    @Test
     fun `source session is kept active while its picture-in-picture window is open`() {
         val sessionPictureInPicture = mockSessionPictureInPicture()
         GeckoEngineSession(
