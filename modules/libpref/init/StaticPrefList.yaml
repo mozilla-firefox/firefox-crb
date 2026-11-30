@@ -17001,6 +17001,13 @@
   value: true
   mirror: always
 
+# Hold back non-blocking requests on HTTP/2 and HTTP/3 connections while the
+# page's render-blocking requests are in flight, as is done for HTTP/1.
+- name: network.http.multiplexed.respect_blocking
+  type: RelaxedAtomicBool
+  value: true
+  mirror: always
+
 - name: network.http.http2.enabled.deps
   type: RelaxedAtomicBool
   value: false
