@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -19,6 +19,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CollectionInfo
+import androidx.compose.ui.semantics.CollectionItemInfo
+import androidx.compose.ui.semantics.collectionInfo
+import androidx.compose.ui.semantics.collectionItemInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import mozilla.components.compose.base.annotation.FlexibleWindowPreview
@@ -81,7 +86,10 @@ private fun LoginExceptionsList(
     interactor: LoginExceptionsInteractor,
 ) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize().testTag(LOGIN_EXCEPTIONS_LIST_TEST_TAG),
+        modifier =
+            Modifier.fillMaxSize().testTag(LOGIN_EXCEPTIONS_LIST_TEST_TAG).semantics {
+                collectionInfo = CollectionInfo(rowCount = items.size, columnCount = 1)
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         item {
@@ -102,11 +110,20 @@ private fun LoginExceptionsList(
             )
         }
 
-        items(items = items, key = { it.id }) { exception ->
+        itemsIndexed(items = items, key = { _, exception -> exception.id }) { index, exception ->
             FaviconListItem(
                 label = exception.origin,
                 url = exception.origin,
-                modifier = Modifier.width(FirefoxTheme.layout.size.containerMaxWidth),
+                modifier =
+                    Modifier.width(FirefoxTheme.layout.size.containerMaxWidth).semantics(mergeDescendants = true) {
+                        collectionItemInfo =
+                            CollectionItemInfo(
+                                rowIndex = index,
+                                rowSpan = 1,
+                                columnIndex = 0,
+                                columnSpan = 1,
+                            )
+                    },
                 iconPainter = painterResource(iconsR.drawable.mozac_ic_cross_24),
                 iconDescription = stringResource(R.string.history_delete_item),
                 onIconClick = { interactor.onDeleteOne(exception) },

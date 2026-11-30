@@ -4,6 +4,10 @@
 
 package org.mozilla.fenix.exceptions.login.ui
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -56,6 +60,27 @@ class LoginExceptionsScreenTest {
         composeTestRule
             .onNodeWithText(testContext.getString(R.string.preferences_passwords_exceptions_remove_all))
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun `GIVEN exceptions WHEN the logins exceptions screen is displayed THEN the list size and item positions are exposed`() {
+        setContent(items = listOf(mozilla, example))
+
+        composeTestRule
+            .onNodeWithTag(LOGIN_EXCEPTIONS_LIST_TEST_TAG)
+            .assert(
+                SemanticsMatcher("has 2 rows and 1 column") {
+                    val info = it.config.getOrNull(SemanticsProperties.CollectionInfo)
+                    info?.rowCount == 2 && info.columnCount == 1
+                }
+            )
+        composeTestRule
+            .onNodeWithText("https://example.com")
+            .assert(
+                SemanticsMatcher("is at row 1") {
+                    it.config.getOrNull(SemanticsProperties.CollectionItemInfo)?.rowIndex == 1
+                }
+            )
     }
 
     @Test
