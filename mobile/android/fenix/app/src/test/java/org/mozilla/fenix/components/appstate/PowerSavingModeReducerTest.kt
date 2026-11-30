@@ -45,4 +45,46 @@ class PowerSavingModeReducerTest {
 
         assertEquals(setOf("tab-2"), finalState.powerSavingModeReaderViewTabIds)
     }
+
+    @Test
+    fun `WHEN a forced reader view page is recorded THEN it is tracked for its tab`() {
+        val initialState = AppState(powerSavingModeForcedReaderViewUrls = mapOf("tab-1" to "https://a.org/"))
+
+        val finalState =
+            AppStoreReducer.reduce(
+                initialState,
+                PowerSavingModeAction.ReaderViewForcedUrlRecorded("tab-2", "https://b.org/"),
+            )
+
+        assertEquals(
+            mapOf("tab-1" to "https://a.org/", "tab-2" to "https://b.org/"),
+            finalState.powerSavingModeForcedReaderViewUrls,
+        )
+    }
+
+    @Test
+    fun `WHEN the forced reader view pages of tabs are removed THEN they are no longer tracked`() {
+        val initialState =
+            AppState(
+                powerSavingModeForcedReaderViewUrls = mapOf("tab-1" to "https://a.org/", "tab-2" to "https://b.org/")
+            )
+
+        val finalState =
+            AppStoreReducer.reduce(initialState, PowerSavingModeAction.ReaderViewForcedUrlsRemoved(setOf("tab-1")))
+
+        assertEquals(mapOf("tab-2" to "https://b.org/"), finalState.powerSavingModeForcedReaderViewUrls)
+    }
+
+    @Test
+    fun `WHEN Power Saving Mode becomes inactive THEN the forced reader view pages are forgotten`() {
+        val initialState =
+            AppState(
+                isPowerSavingModeActive = true,
+                powerSavingModeForcedReaderViewUrls = mapOf("tab-1" to "https://a.org/"),
+            )
+
+        val finalState = AppStoreReducer.reduce(initialState, PowerSavingModeAction.Changed(isActive = false))
+
+        assertTrue(finalState.powerSavingModeForcedReaderViewUrls.isEmpty())
+    }
 }

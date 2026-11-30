@@ -71,6 +71,9 @@ import org.mozilla.fenix.wallpapers.WallpaperState
  * @property isPowerSavingModeActive Whether Power Saving Mode is currently active.
  * @property powerSavingModeReaderViewTabIds The IDs of the tabs whose current reader view was forced by Power Saving
  *   Mode.
+ * @property powerSavingModeForcedReaderViewUrls The URL, without its fragment, of the page Power Saving Mode last
+ *   forced into reader view in each tab, by tab ID, so each page is forced at most once while Power Saving Mode stays
+ *   active.
  * @property snackbarState The [SnackbarState] to display.
  * @property supportedMenuNotifications The set of currently active [SupportedMenuNotifications].
  * @property showFindInPage Whether or not to show the find in page feature.
@@ -115,6 +118,7 @@ data class AppState(
     val readerViewState: ReaderViewState = ReaderViewState.None,
     val isPowerSavingModeActive: Boolean = false,
     val powerSavingModeReaderViewTabIds: Set<String> = emptySet(),
+    val powerSavingModeForcedReaderViewUrls: Map<String, String> = emptyMap(),
     val snackbarState: SnackbarState = SnackbarState.None(),
     val supportedMenuNotifications: Set<SupportedMenuNotifications> = emptySet(),
     val showFindInPage: Boolean = false,
