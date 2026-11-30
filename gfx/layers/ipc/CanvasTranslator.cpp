@@ -632,7 +632,15 @@ bool CanvasTranslator::TryDrawTargetWebglFallback(
                                    aWebgl->GetSize(), aWebgl->GetFormat())) {
     bool success = aWebgl->CopyToFallback(dt);
     if (info.mRefPtr) {
+      // AddDrawTarget clears the current DrawTarget if it replaces it. The
+      // content process only records a new current DrawTarget when it switches
+      // to another one, so restore it, or the following events would be
+      // dropped.
+      bool wasCurrent = GetCurrentDrawTarget() == aWebgl;
       AddDrawTarget(info.mRefPtr, dt);
+      if (wasCurrent) {
+        SetCurrentDrawTarget(info.mRefPtr);
+      }
     }
     return success;
   }
