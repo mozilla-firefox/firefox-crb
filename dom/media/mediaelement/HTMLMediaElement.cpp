@@ -278,7 +278,10 @@ class HTMLMediaElement::EventBlocker final : public nsISupports {
   ~EventBlocker() = default;
 
   void DispatchPendingMediaEvents() {
-    MOZ_ASSERT(mElement);
+    if (!mElement) {
+      mPendingEventRunners.Clear();
+      return;
+    }
     for (auto& runner : mPendingEventRunners) {
       LOG_EVENT(
           LogLevel::Debug,
