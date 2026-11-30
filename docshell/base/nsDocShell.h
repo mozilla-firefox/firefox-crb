@@ -896,6 +896,12 @@ class nsDocShell final : public nsDocLoader,
   // document is shown again.
   void ResumeRequestsDeferredForBFCache();
 
+  // Evicts the document from BFCache if one of the requests deferred by
+  // DeferRequestsForBFCache has not finished loading.
+  void EvictIfRequestOpenForTooLong();
+
+  void CancelDeferredRequestsTimeout();
+
   // Method to get our current position and size without flushing
   void DoGetPositionAndSize(int32_t* aX, int32_t* aY, int32_t* aWidth,
                             int32_t* aHeight);
@@ -1414,6 +1420,10 @@ class nsDocShell final : public nsDocLoader,
   // request is judged the same way when it's added and removed even if the
   // prefs change in between.
   bool mBFCacheRequestDeferral = BFCacheRequestDeferralEnabled();
+
+  // Bounds how long the requests deferred by DeferRequestsForBFCache may take
+  // to finish loading while the document is in BFCache.
+  nsCOMPtr<nsITimer> mDeferredRequestsTimeoutTimer;
 
   uint64_t mChannelToDisconnectOnPageHide;
 

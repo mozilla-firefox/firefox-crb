@@ -46,4 +46,10 @@ interface nsIDeferrableRequest : nsISupports
    */
   [noscript, notxpcom] boolean isDeferred();
 
+  /**
+   * Whether the request has finished loading while its events are deferred,
+   * so that only the replay of those events remains.
+   */
+  [noscript, notxpcom] boolean isDeferredLoadComplete();
+
 };
