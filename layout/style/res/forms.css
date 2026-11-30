@@ -938,7 +938,9 @@ textarea:autofill {
  * Other divergences are due to us not supporting calc-size(). */
   /* stylelint-disable-next-line at-rule-no-unknown */
   @appearance-base {
-    input,
+    /* File inputs have no default appearance, so they can't start or end a
+     * base subtree, and must not pick these up from a base ancestor. */
+    input:not([type="file"]),
     textarea,
     button,
     ::file-selector-button,
