@@ -202,9 +202,9 @@ add_task(async function test_prefetch_fails_mid_body() {
   await navigateDuringBody("abort", { abort: true }, checkNavigationFails);
 });
 
-// The cache stops storing a response that outgrows its entry size limit,
-// while the prefetch keeps downloading. The navigation, which reads from the
-// cache, must fail and not show a truncated page as complete.
+// The cache stops storing a response that outgrows its entry size limit. The
+// navigation reads the prefetch's body stream, not the cache entry, so it
+// still gets the whole response.
 add_task(async function test_response_outgrows_cache_entry() {
   await SpecialPowers.pushPrefEnv({
     set: [
@@ -213,11 +213,11 @@ add_task(async function test_response_outgrows_cache_entry() {
     ],
   });
   try {
-    await navigateDuringBody("toobig", { bigEnd: true }, checkNavigationFails);
+    await navigateDuringBody("toobig", { bigEnd: true }, checkLoaded);
     await navigateDuringBody(
       "toobig-nostore",
       { bigEnd: true, noStore: true },
-      checkNavigationFails
+      checkLoaded
     );
   } finally {
     await SpecialPowers.popPrefEnv();

@@ -701,11 +701,15 @@ void PerformanceMainThread::UpdateNavigationTimingEntry() {
   }
 
   // Not in Create(): the cache disposition is unresolved until the load ends.
-  if (httpChannel && mDOMTiming &&
+  // A prefetch serves the navigation from its cache entry, or with a
+  // synthesized response if its body was still arriving.
+  nsCOMPtr<nsILoadInfo> loadInfo =
+      httpChannel ? httpChannel->LoadInfo() : nullptr;
+  if (loadInfo && mDOMTiming &&
       mDOMTiming->WasActivatedFromNavigationalPrefetch() &&
-      mDocEntry->ServedFromCache()) {
+      (mDocEntry->ServedFromCache() ||
+       loadInfo->GetServiceWorkerTaintingSynthesized())) {
     mDocEntry->SetDeliveryType(u"navigational-prefetch"_ns);
-    nsCOMPtr<nsILoadInfo> loadInfo = httpChannel->LoadInfo();
     mDocEntry->SetHasTransferredData(
         loadInfo->GetNavigationalPrefetchHadNetworkTransfer());
   }

@@ -48,7 +48,6 @@
 #include "mozilla/dom/NavigatorLogin.h"
 #include "mozilla/dom/PerformanceStorage.h"
 #include "mozilla/dom/PolicyContainer.h"
-#include "mozilla/dom/PrefetchFetchClaim.h"
 #include "mozilla/dom/ReferrerInfo.h"
 #include "mozilla/dom/RemoteType.h"
 #include "mozilla/dom/SecFetch.h"
@@ -1632,7 +1631,6 @@ nsresult nsHttpChannel::ContinueConnect() {
 
   // Not served from cache, so drop any caller-set cacheReadStart.
   mCacheReadStart = TimeStamp();
-  mNavigationalPrefetchClaim = nullptr;
 
   // hit the net...
   nsresult rv = DoConnect(mTransactionSticky);
@@ -5374,22 +5372,16 @@ nsHttpChannel::OnCacheEntryCheck(nsICacheEntry* entry, uint32_t* aResult) {
     rv = CheckPartial(entry, &size, &contentLength);
     NS_ENSURE_SUCCESS(rv, rv);
 
-    // The entry is still being written by the speculation-rules prefetch
-    // that this navigation was activated from. Don't use it here; fall
-    // through to the code below, which reads an entry while it is written.
-    bool inFlightPrefetch = size == int64_t(-1) && mNavigationalPrefetchClaim;
-    if (!inFlightPrefetch) {
-      if (contentLength != int64_t(-1) && contentLength != size) {
-        *aResult = ENTRY_NOT_WANTED;
-        return NS_OK;
-      }
-
-      rv = OpenCacheInputStream(entry, true);
-      if (NS_SUCCEEDED(rv)) {
-        StoreCachedContentIsValid(CachedContentValidity::Valid);
-      }
-      return rv;
+    if (contentLength != int64_t(-1) && contentLength != size) {
+      *aResult = ENTRY_NOT_WANTED;
+      return NS_OK;
     }
+
+    rv = OpenCacheInputStream(entry, true);
+    if (NS_SUCCEEDED(rv)) {
+      StoreCachedContentIsValid(CachedContentValidity::Valid);
+    }
+    return rv;
   }
 
   bool wantCompleteEntry = false;
@@ -5430,13 +5422,8 @@ nsHttpChannel::OnCacheEntryCheck(nsICacheEntry* entry, uint32_t* aResult) {
         return NS_OK;
       }
 
-      // Ignore !(size > 0) from the resumability condition. A navigation
-      // holding a prefetch claim reads the entry while the prefetch writes
-      // it, even if the response is not resumable: the prefetch is not
-      // canceled while the claim is held, and if it fails the navigation
-      // fails too (see ContinueOnStopRequest).
-      if (!IsResumable(size, contentLength, true) &&
-          !mNavigationalPrefetchClaim) {
+      // Ignore !(size > 0) from the resumability condition
+      if (!IsResumable(size, contentLength, true)) {
         if (IsNavigation()) {
           LOG(
               ("  bypassing wait for the entry, "
@@ -6939,15 +6926,6 @@ nsresult nsHttpChannel::SetupReplacementChannel(nsIURI* newURI,
       httpChannelImpl->SetEarlyHintObserver(mEarlyHintObserver);
     }
     mEarlyHintObserver = nullptr;
-  }
-
-  // Pass the claim on: the redirect target is the channel that reads the
-  // prefetched response.
-  if (mNavigationalPrefetchClaim) {
-    if (RefPtr<nsHttpChannel> httpChannelImpl = do_QueryObject(newChannel)) {
-      httpChannelImpl->SetNavigationalPrefetchClaim(
-          do_AddRef(mNavigationalPrefetchClaim));
-    }
   }
 
   // We don't support redirection for WebTransport for now.
@@ -10690,18 +10668,6 @@ nsresult nsHttpChannel::ContinueOnStopRequest(nsresult aStatus, bool aIsFromNet,
     }
   }
 
-  // Reading a cache entry while it is written ends without an error even if
-  // the writer failed, or if the cache stopped storing a response that
-  // outgrew its entry size limit. Fail the load if this channel did not read
-  // the whole response.
-  if (RefPtr<dom::PrefetchFetchClaim> claim =
-          mNavigationalPrefetchClaim.forget()) {
-    if (NS_SUCCEEDED(aStatus) && LoadConcurrentCacheAccess() &&
-        !claim->ReadWholeResponse(mLogicalOffset)) {
-      aStatus = NS_ERROR_NET_PARTIAL_TRANSFER;
-    }
-  }
-
   StoreIsPending(false);
   mStatus = aStatus;
 
@@ -11272,11 +11238,6 @@ nsHttpChannel::GetPreferCacheLoadOverBypass(bool* aPreferCacheLoadOverBypass) {
   NS_ENSURE_ARG(aPreferCacheLoadOverBypass);
   *aPreferCacheLoadOverBypass = LoadPreferCacheLoadOverBypass();
   return NS_OK;
-}
-
-void nsHttpChannel::SetNavigationalPrefetchClaim(
-    already_AddRefed<dom::PrefetchFetchClaim> aClaim) {
-  mNavigationalPrefetchClaim = aClaim;
 }
 
 nsresult nsHttpChannel::SetNavigationalPrefetchCacheURI(nsIURI* aURI) {

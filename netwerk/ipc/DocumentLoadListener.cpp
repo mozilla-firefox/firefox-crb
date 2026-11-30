@@ -662,12 +662,19 @@ void DocumentLoadListener::ActivateFromPrefetch(
       aRec->FinalResponseHadNetworkTransfer());
 
   // Serve the record's own response rather than whatever entry a cache lookup
-  // of the navigation URL would find.
-  if (RefPtr<net::nsHttpChannel> httpChannel = do_QueryObject(mChannel)) {
-    if (nsCOMPtr<nsIURI> cacheURI = aRec->CacheEntryURI()) {
-      (void)httpChannel->SetNavigationalPrefetchCacheURI(cacheURI);
+  // of the navigation URL would find. While the body is still arriving the
+  // navigation is given the fetch's stream; its cache entry is incomplete.
+  if (nsCOMPtr<nsINetworkInterceptController> interceptor =
+          aRec->TakeNavigationInterceptor()) {
+    if (mParentChannelListener) {
+      mParentChannelListener->SetInterceptController(interceptor);
     }
-    httpChannel->SetNavigationalPrefetchClaim(aRec->ClaimFetch());
+  } else if (!aRec->IsFetching()) {
+    if (nsCOMPtr<nsIURI> cacheURI = aRec->CacheEntryURI()) {
+      if (RefPtr<net::nsHttpChannel> httpChannel = do_QueryObject(mChannel)) {
+        (void)httpChannel->SetNavigationalPrefetchCacheURI(cacheURI);
+      }
+    }
   }
 
   LOG_SPECRULES(

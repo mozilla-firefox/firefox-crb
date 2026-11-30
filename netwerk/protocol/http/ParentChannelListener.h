@@ -43,6 +43,12 @@ class ParentChannelListener final : public nsIInterfaceRequestor,
   // Called to set a new listener which replaces the old one after a redirect.
   void SetListenerAfterRedirect(nsIStreamListener* aListener);
 
+  // Replaces the controller that decides whether the channel is intercepted,
+  // which by default only intercepts for service workers.
+  void SetInterceptController(nsINetworkInterceptController* aController) {
+    mInterceptController = aController;
+  }
+
   dom::CanonicalBrowsingContext* GetBrowsingContext() const {
     return mBrowsingContext;
   }

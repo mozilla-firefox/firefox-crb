@@ -8,12 +8,13 @@
 
 #include "mozilla/Maybe.h"
 #include "mozilla/OriginAttributes.h"
+#include "mozilla/Span.h"
 #include "mozilla/TimeStamp.h"
 #include "mozilla/dom/PPrefetchRecordParent.h"
-#include "mozilla/dom/PrefetchFetchClaim.h"
 #include "mozilla/dom/PrefetchTypes.h"
 #include "mozilla/dom/ReferrerPolicyBinding.h"
 #include "nsCOMPtr.h"
+#include "nsIAsyncOutputStream.h"
 #include "nsIChannel.h"
 #include "nsIChannelEventSink.h"
 #include "nsIInputStream.h"
@@ -26,10 +27,13 @@
 #include "nsString.h"
 #include "nsTArray.h"
 
+class nsIAsyncInputStream;
+class nsINetworkInterceptController;
 class nsIPrincipal;
 
 namespace mozilla::dom {
 
+class PrefetchNavigationInterceptor;
 class WindowGlobalParent;
 
 // Parent-side actor for a speculation rules prefetch record.
@@ -41,13 +45,15 @@ class WindowGlobalParent;
 class PrefetchRecordParent final : public PPrefetchRecordParent,
                                    public nsIStreamListener,
                                    public nsIInterfaceRequestor,
-                                   public nsIChannelEventSink {
+                                   public nsIChannelEventSink,
+                                   public nsIOutputStreamCallback {
  public:
   NS_DECL_ISUPPORTS
   NS_DECL_NSIREQUESTOBSERVER
   NS_DECL_NSISTREAMLISTENER
   NS_DECL_NSIINTERFACEREQUESTOR
   NS_DECL_NSICHANNELEVENTSINK
+  NS_DECL_NSIOUTPUTSTREAMCALLBACK
 
   // Called from WindowGlobalParent::AllocPPrefetchRecordParent.
   // aWGP is passed explicitly because Manager() is not yet set at alloc time.
@@ -100,8 +106,14 @@ class PrefetchRecordParent final : public PPrefetchRecordParent,
   // Called when a navigation activates this record.
   void MarkActivated() { mOutcome = Outcome::Used; }
 
-  // Returns a claim on the fetch if it is still running, null otherwise.
-  already_AddRefed<PrefetchFetchClaim> ClaimFetch();
+  // Whether the fetch is still running.
+  bool IsFetching() const { return !!mChannel; }
+
+  // If the fetch is still running, returns a controller that serves one
+  // navigation from it, for ParentChannelListener::SetInterceptController.
+  // Returns null if the fetch has finished or was already handed out; a
+  // finished fetch is served from CacheEntryURI().
+  already_AddRefed<nsINetworkInterceptController> TakeNavigationInterceptor();
 
   // Implements "prefetch record matches a URL" using the completed response's
   // No-Vary-Search header.
@@ -124,7 +136,7 @@ class PrefetchRecordParent final : public PPrefetchRecordParent,
   void ActorDestroy(ActorDestroyReason aReason) override;
 
  private:
-  friend class PrefetchFetchClaim;
+  friend class PrefetchNavigationInterceptor;
 
   bool IsCrossOriginToDocument(nsIURI* aURI) const;
   void PopulateIsolatedPartitionKey(mozilla::OriginAttributes& aAttrs);
@@ -136,8 +148,20 @@ class PrefetchRecordParent final : public PPrefetchRecordParent,
   void AppendRedirectChainEntry(nsIURI* aURI);
   void FillResponseOnLastEntry(nsIChannel* aChannel);
   bool FinalResponseSupportsPrefetch() const;
-  bool IsFeedingNavigation() const { return mClaims > 0; }
-  void ReleaseClaim();
+  // Called when a navigation starts and stops reading the body stream. While
+  // it reads, the fetch is not canceled and the body size limit is not
+  // applied to it; either would truncate the navigation's response.
+  // BeginNavigationRead returns false if the stream is no longer usable.
+  bool BeginNavigationRead();
+  void EndNavigationRead();
+  void BufferBody(Span<const char> aData);
+  // Writes mPendingBody to the body stream. Returns false if the stream has to
+  // be waited for first.
+  bool FlushPendingBody();
+  void CloseBody(nsresult aStatus);
+  static nsresult BufferBodySegment(nsIInputStream* aStream, void* aClosure,
+                                    const char* aSegment, uint32_t aOffset,
+                                    uint32_t aCount, uint32_t* aWritten);
   nsString ComputePartitionKeyForChannel(nsIChannel* aChannel) const;
   bool IsReferrerPolicySufficientlyStrict() const;
   void ReleaseCacheToken();
@@ -156,10 +180,23 @@ class PrefetchRecordParent final : public PPrefetchRecordParent,
   PrefetchState mState = PrefetchState::Ongoing;
   // The fetch's current channel; null once it has stopped.
   nsCOMPtr<nsIChannel> mChannel;
-  // Number of live PrefetchFetchClaims.
-  uint32_t mClaims = 0;
-  // Whether the fetch ended with an error.
-  bool mFetchFailed = false;
+  // A pipe that holds the body from the response head on, so that a
+  // navigation can be served while the body is still arriving. It holds at
+  // most the body size limit: until a navigation reads it the limit cancels
+  // the fetch, and afterwards the fetch is suspended while the pipe is full.
+  // mBodyReader is null once a navigation has taken it, mBodyWriter once the
+  // body has ended.
+  nsCOMPtr<nsIAsyncInputStream> mBodyReader;
+  nsCOMPtr<nsIAsyncOutputStream> mBodyWriter;
+  // Body data that did not fit into the pipe.
+  nsCString mPendingBody;
+  // The fetch, while it is suspended until mPendingBody is written.
+  nsCOMPtr<nsIRequest> mSuspendedFetch;
+  // The fetch's result, if it ended before mPendingBody was written.
+  Maybe<nsresult> mPendingBodyEnd;
+  // Whether the pipe was given, or is still being given, the whole body.
+  bool mBodyIntact = false;
+  bool mNavigationReading = false;
   // Keeps the response's HTTP cache entry alive so activation can be served
   // from it; no-store responses would otherwise be purged as expired.
   nsCOMPtr<nsISupports> mCacheToken;
@@ -177,15 +214,14 @@ class PrefetchRecordParent final : public PPrefetchRecordParent,
   enum class Outcome : uint8_t { NotStarted, Incomplete, Unused, Used };
   Outcome mOutcome = Outcome::NotStarted;
 
-  // Body bytes received from the network, before any decoding. Used for the
-  // body cap and by PrefetchFetchClaim::ReadWholeResponse.
+  // Tracks incoming body bytes for the body cap.
   uint64_t mBytesReceived = 0;
 
   // On-the-wire bytes, summed over the redirect chain.
   uint64_t mTransferSize = 0;
   bool mFinalResponseHadNetworkTransfer = false;
-  // Set when the actor is destroyed while a navigation still holds a claim;
-  // OnStopRequest then calls RecordDataUsage.
+  // Set when the actor is destroyed while a navigation is still reading the
+  // body; OnStopRequest then calls RecordDataUsage.
   bool mDataUsagePending = false;
 
  protected:
