@@ -35,7 +35,8 @@
       // Note: if you remove 'wrap' or 'label' from the inherited attributes,
       // you'll need to add them to observedAttributes.
       return {
-        ".toolbarbutton-icon": "validate,src=image,label,type,consumeanchor",
+        ".toolbarbutton-icon": "label,type,consumeanchor",
+        ".toolbarbutton-icon-image": "validate,src=image",
         ".toolbarbutton-text": "accesskey,crop,dragover-top,wrap",
 
         ".toolbarbutton-badge": "text=badge,style=badgeStyle",
@@ -45,7 +46,7 @@
     static get fragment() {
       let frag = document.importNode(
         MozXULElement.parseXULToFragment(`
-        <image class="toolbarbutton-icon"></image>
+        <box class="toolbarbutton-icon"><image class="toolbarbutton-icon-image"/></box>
         <label class="toolbarbutton-text" crop="end" flex="1"></label>
         `),
         true
@@ -58,7 +59,7 @@
       let frag = document.importNode(
         MozXULElement.parseXULToFragment(`
         <stack class="toolbarbutton-badge-stack">
-          <image class="toolbarbutton-icon"/>
+          <box class="toolbarbutton-icon"><image class="toolbarbutton-icon-image"/></box>
           <html:label class="toolbarbutton-badge"/>
         </stack>
         <label class="toolbarbutton-text" crop="end" flex="1"/>
@@ -142,12 +143,12 @@
         this.appendChild(this.constructor.badgedFragment.cloneNode(true));
 
         if (moveChildren.length) {
-          let { badgeStack, icon } = this;
+          let { badgeStack, iconBox } = this;
           for (let child of moveChildren) {
             if (child.getAttribute("move-after-stack") === "true") {
               this.appendChild(child);
             } else {
-              badgeStack.insertBefore(child, icon);
+              badgeStack.insertBefore(child, iconBox);
             }
           }
         }
@@ -178,8 +179,12 @@
       this._setLabel();
     }
 
-    get icon() {
+    get iconBox() {
       return this.querySelector(".toolbarbutton-icon");
+    }
+
+    get icon() {
+      return this.querySelector(".toolbarbutton-icon-image");
     }
 
     get badgeLabel() {
