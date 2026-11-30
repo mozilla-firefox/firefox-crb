@@ -8,6 +8,7 @@
 #include "mozilla/dom/PrefetchLog.h"
 #include "mozilla/dom/PrefetchRecordParent.h"
 #include "mozilla/dom/WindowGlobalParent.h"
+#include "nsThreadUtils.h"
 
 namespace mozilla::dom {
 
@@ -90,6 +91,13 @@ void PrefetchMatchWaiter::Resolve(PrefetchRecordParent* aMatch) {
   LOG_SPECRULES(
       ("PrefetchMatchWaiter::Resolve: this=%p match=%p", this, aMatch));
   mPromiseHolder.ResolveIfExists(RefPtr{aMatch}, __func__);
+  if (aMatch) {
+    // Keeps the fetch claimed until the navigation waiting on the promise,
+    // whose callback runs before this runnable, has claimed it.
+    NS_DispatchToCurrentThread(NS_NewRunnableFunction(
+        "PrefetchMatchWaiter::Resolve",
+        [claim = RefPtr<PrefetchFetchClaim>(aMatch->ClaimFetch())] {}));
+  }
   mWGP->RemoveWaiter(this);
 }
 
