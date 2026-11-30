@@ -110,7 +110,7 @@ category browser-window-delayed-startup chrome://browser/content/browser-addons.
 category browser-window-delayed-startup chrome://browser/content/browser-captivePortal.js CaptivePortalWatcher.delayedStartup
 
 # browser-window-sessionstore-initialized is fired from the window's delayed startup once SessionStore is initialized.
-category browser-window-sessionstore-initialized chrome://browser/content/browser.js#gRestoreLastSessionObserver gRestoreLastSessionObserver.init
+category browser-window-sessionstore-initialized moz-src:///browser/components/sessionstore/SessionWindowUI.sys.mjs RestoreLastSessionObserver.init
 category browser-window-sessionstore-initialized chrome://browser/content/sidebar/browser-sidebar.js SidebarController.startDelayedLoad
 category browser-window-sessionstore-initialized chrome://browser/content/browser.js#PanicButtonNotifier PanicButtonNotifier.init
 
