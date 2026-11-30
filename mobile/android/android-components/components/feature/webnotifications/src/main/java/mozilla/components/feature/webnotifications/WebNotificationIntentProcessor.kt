@@ -10,8 +10,17 @@ import mozilla.components.concept.engine.Engine
 import mozilla.components.feature.intent.processing.IntentProcessor
 import mozilla.components.support.utils.ext.getParcelableCompat
 
-/** Intent processor that tries matching a web notification and delegating a click interaction with it. */
-class WebNotificationIntentProcessor(private val engine: Engine) : IntentProcessor {
+/**
+ * Intent processor that tries matching a web notification and delegating a click interaction with it.
+ *
+ * @param engine The engine that handles the click.
+ * @param launchProcessor If set, must also process the intent (e.g. to open an installed web app) for the click to be
+ *   handled by this processor.
+ */
+class WebNotificationIntentProcessor(
+    private val engine: Engine,
+    private val launchProcessor: IntentProcessor? = null,
+) : IntentProcessor {
     /**
      * Processes an incoming intent expected to contain information about a web notification. If such information is
      * available this will inform the web notification about it being clicked.
@@ -24,11 +33,15 @@ class WebNotificationIntentProcessor(private val engine: Engine) : IntentProcess
         return when (engineNotification) {
             null -> false
             else -> {
-                engine.handleWebNotificationClick(
-                    engineNotification,
-                    intent.getStringExtra(NativeNotificationBridge.EXTRA_ON_CLICK_ACTION),
-                )
-                true
+                if (launchProcessor?.process(intent) == false) {
+                    false
+                } else {
+                    engine.handleWebNotificationClick(
+                        engineNotification,
+                        intent.getStringExtra(NativeNotificationBridge.EXTRA_ON_CLICK_ACTION),
+                    )
+                    true
+                }
             }
         }
     }

@@ -8,6 +8,8 @@ import android.app.Activity
 import android.app.Notification
 import android.app.Notification.BigTextStyle
 import android.app.Notification.EXTRA_SUB_TEXT
+import android.content.Intent
+import androidx.core.net.toUri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.test.assertNotNull
 import kotlinx.coroutines.CompletableDeferred
@@ -157,7 +159,8 @@ class NativeNotificationBridgeTest {
     }
 
     @Test
-    fun `action intents carry the action name in an extra and have their own request code`() = runTest {
+    fun `launch intent template is used for the tap and action intents`() = runTest {
+        val template = Intent("test.VIEW", "https://example.com/".toUri())
         val notification =
             bridge.convertToAndroidNotification(
                 blankNotification.copy(actions = arrayOf(WebNotificationAction("foo", "Foo"))),
@@ -165,13 +168,17 @@ class NativeNotificationBridgeTest {
                 TEST_CHANNEL,
                 Activity::class.java,
                 0,
+                template,
             )
 
         val tapIntent = shadowOf(notification.contentIntent).savedIntent
         val actionIntent = shadowOf(notification.actions.single().actionIntent).savedIntent
 
+        assertEquals("test.VIEW", tapIntent.action)
+        assertEquals("https://example.com/", tapIntent.dataString)
+        assertEquals(Activity::class.java.name, tapIntent.component?.className)
         assertNull(tapIntent.getStringExtra(EXTRA_ON_CLICK_ACTION))
-        assertNull(actionIntent.action)
+        assertEquals("test.VIEW", actionIntent.action)
         assertEquals("foo", actionIntent.getStringExtra(EXTRA_ON_CLICK_ACTION))
         assertNotEquals(notification.contentIntent, notification.actions.single().actionIntent)
     }
