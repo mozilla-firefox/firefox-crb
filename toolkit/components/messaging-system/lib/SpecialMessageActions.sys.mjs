@@ -26,6 +26,11 @@ const ALLOWED_ABOUT_PAGES = new Set([
   "robots",
 ]);
 
+const AiControlGlobalStates = Object.freeze({
+  available: "available",
+  blocked: "blocked",
+});
+
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -60,6 +65,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/migration/MigrationUtils.sys.mjs",
   ON_SERVICE_ENABLED_NOTIFICATION:
     "resource://gre/modules/FxAccountsCommon.sys.mjs",
+  OnDeviceModelManager:
+    // eslint-disable-next-line mozilla/no-browser-refs-in-toolkit
+    "chrome://browser/content/preferences/OnDeviceModelManager.mjs",
   PlacesTransactions: "resource://gre/modules/PlacesTransactions.sys.mjs",
   // eslint-disable-next-line mozilla/no-browser-refs-in-toolkit
   PlacesUIUtils: "moz-src:///browser/components/places/PlacesUIUtils.sys.mjs",
@@ -537,6 +545,35 @@ export const SpecialMessageActions = {
           `Special message action with type SET_PREF, pref of "${pref.name}" is an unsupported type.`
         );
     }
+  },
+
+  /**
+   * Set AI features to enabled or blocked
+   *
+   * @param {"available"|"blocked"} state
+   */
+  async updateAiControlDefault(state) {
+    if (!Object.values(AiControlGlobalStates).includes(state)) {
+      throw new Error(`Invalid AI control state: ${state}`);
+    }
+    let isBlocked = state == AiControlGlobalStates.blocked;
+    let updates = [];
+    for (let feature of Object.values(lazy.OnDeviceModelManager.features)) {
+      if (isBlocked) {
+        // Reset to default (blocked) state unless it was already blocked.
+        updates.push(lazy.OnDeviceModelManager.block(feature));
+      } else if (!lazy.OnDeviceModelManager.isEnabled(feature)) {
+        // Reset to default (available) state unless it was manually enabled.
+        updates.push(lazy.OnDeviceModelManager.makeAvailable(feature));
+      }
+    }
+    await Promise.all(updates);
+    Services.prefs.setStringPref("browser.ai.control.default", state);
+
+    // There's no feature-specific dropdown for extensions since it's still a
+    // trial feature, so just turn it off/on based on the global switch.
+    Services.prefs.setBoolPref("extensions.ml.enabled", !isBlocked);
+    Glean.browser.globalAiControlToggled.record({ blocked: isBlocked });
   },
 
   /**
@@ -1336,6 +1373,10 @@ export const SpecialMessageActions = {
           throw new Error("Profile reset is not supported for this profile.");
         }
         await lazy.ResetProfile.openConfirmationDialog(window);
+        break;
+      }
+      case "SET_AI_CONTROL_DEFAULT": {
+        await this.updateAiControlDefault(action.data?.state);
         break;
       }
       default:
