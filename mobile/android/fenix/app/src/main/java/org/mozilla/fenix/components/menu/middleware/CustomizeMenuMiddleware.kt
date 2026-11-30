@@ -23,7 +23,6 @@ import mozilla.components.compose.menu.store.CustomizableMenuStore
 import mozilla.components.compose.menu.store.MenuEvent
 import mozilla.components.lib.state.Middleware
 import mozilla.components.lib.state.Store
-import org.mozilla.fenix.FeatureFlags
 import org.mozilla.fenix.components.AppStore
 import org.mozilla.fenix.components.appstate.AppAction.SnackbarAction
 import org.mozilla.fenix.components.menu.CustomizedMenuInfo
@@ -58,7 +57,7 @@ class CustomizeMenuMiddleware(
     private val appStore: AppStore,
     private val cannotHideSectionMessage: String,
     private val settings: Settings,
-    private val isCustomizeMenuBannerEnabled: Boolean = FeatureFlags.CUSTOMIZE_MENU_BANNER_ENABLED,
+    private val isCustomizeMenuBannerEnabled: Boolean = settings.isMenuCustomizationScreenEnabled,
 ) : Middleware<CustomizableMenuState, CustomizableMenuAction> {
     override fun invoke(
         store: Store<CustomizableMenuState, CustomizableMenuAction>,

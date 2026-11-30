@@ -21,7 +21,6 @@ import mozilla.components.compose.menu.store.CustomizableMenuItemsAction.Update
 import mozilla.components.compose.menu.store.CustomizableMenuItemsState
 import mozilla.components.lib.state.Middleware
 import mozilla.components.lib.state.Store
-import org.mozilla.fenix.FeatureFlags
 import org.mozilla.fenix.components.AppStore
 import org.mozilla.fenix.components.appstate.AppAction.SnackbarAction
 import org.mozilla.fenix.components.menu.CustomizedItemInfo
@@ -57,7 +56,7 @@ class EditMenuItemsMiddleware(
     private val cannotMoveAsSubItemMessage: String,
     private val cannotHideLastItemMessage: String,
     private val settings: Settings,
-    private val isCustomizeMenuBannerEnabled: Boolean = FeatureFlags.CUSTOMIZE_MENU_BANNER_ENABLED,
+    private val isCustomizeMenuBannerEnabled: Boolean = settings.isMenuCustomizationScreenEnabled,
 ) : Middleware<CustomizableMenuItemsState, CustomizableMenuItemsAction> {
     override fun invoke(
         store: Store<CustomizableMenuItemsState, CustomizableMenuItemsAction>,

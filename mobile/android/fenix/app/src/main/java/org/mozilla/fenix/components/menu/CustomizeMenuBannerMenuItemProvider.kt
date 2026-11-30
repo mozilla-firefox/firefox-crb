@@ -15,7 +15,6 @@ import mozilla.components.compose.menu.data.MenuItemSummary
 import mozilla.components.compose.menu.data.MenuItemTitle
 import mozilla.components.compose.menu.store.MenuEvent
 import mozilla.components.compose.menu.ui.MenuItemIconRes
-import org.mozilla.fenix.FeatureFlags
 import org.mozilla.fenix.R
 import org.mozilla.fenix.browser.DefaultBrowserMenuItemProvider
 import org.mozilla.fenix.components.menu.configuration.BrowserMenuConfiguration
@@ -71,7 +70,7 @@ class CustomizeMenuBannerMenuItemProvider(
     private val target: MenuTarget,
     private val isToolbarAtBottom: Boolean,
     session: CustomizeMenuBannerSession?,
-    private val isBannerFeatureEnabled: Boolean = FeatureFlags.CUSTOMIZE_MENU_BANNER_ENABLED,
+    private val isBannerFeatureEnabled: Boolean = settings.isMenuCustomizationScreenEnabled,
 ) : MenuItemProvider {
     private val items: MutableStateFlow<List<MenuItem>> =
         MutableStateFlow(if (session != null && isShownIn(session)) listOf(banner()) else emptyList())
