@@ -649,7 +649,7 @@ bool nsContentSecurityUtils::IsEvalAllowed(JSContext* cx,
       // that you could otherwise control script that gets executed, so
       // it is okay to allow eval() as it adds no additional attack surface.
       // Bug 1584564 tracks requiring safe usage of require.js
-      "resource://gre/modules/workers/require.js"_ns,
+      "moz-src:///toolkit/components/workerloader/require.js"_ns,
 
       // The profiler's symbolication code uses a wasm module to extract symbols
       // from the binary files result of local builds.

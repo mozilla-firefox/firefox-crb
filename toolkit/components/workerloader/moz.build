@@ -4,7 +4,7 @@
 
 MOCHITEST_CHROME_MANIFESTS += ["tests/chrome.toml"]
 
-EXTRA_JS_MODULES.workers += ["require.js"]
+MOZ_SRC_FILES += ["require.js"]
 
 with Files("**"):
     BUG_COMPONENT = ("Toolkit", "Async Tooling")

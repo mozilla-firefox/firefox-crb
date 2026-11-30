@@ -12,7 +12,7 @@
 /* global JSDOMParser */
 /* import-globals-from /toolkit/components/reader/readability/Readability.js */
 importScripts(
-  "resource://gre/modules/workers/require.js",
+  "moz-src:///toolkit/components/workerloader/require.js",
   "moz-src:///toolkit/components/reader/readability/JSDOMParser.js",
   "moz-src:///toolkit/components/reader/readability/Readability.js"
 );

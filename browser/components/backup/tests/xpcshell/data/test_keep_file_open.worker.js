@@ -2,7 +2,7 @@
  * http://creativecommons.org/publicdomain/zero/1.0/. */
 
 /* import-globals-from /toolkit/components/workerloader/require.js */
-importScripts("resource://gre/modules/workers/require.js");
+importScripts("moz-src:///toolkit/components/workerloader/require.js");
 
 const PromiseWorker = require("resource://gre/modules/workers/PromiseWorker.js");
 

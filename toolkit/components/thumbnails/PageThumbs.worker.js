@@ -9,7 +9,7 @@
 "use strict";
 
 /* import-globals-from /toolkit/components/workerloader/require.js */
-importScripts("resource://gre/modules/workers/require.js");
+importScripts("moz-src:///toolkit/components/workerloader/require.js");
 
 var PromiseWorker = require("resource://gre/modules/workers/PromiseWorker.js");
 
