@@ -52,6 +52,7 @@ function readPage(browser, expectedTitle) {
 
     const root = page.shadowRoot;
     return {
+      hasL10n: !!content.document.l10n,
       title: content.document.title,
       createdAt: root.querySelector("aitab-header").createdAt,
       lead: root.querySelector("aitab-text-block")?.heading,
@@ -89,6 +90,7 @@ add_task(async function test_gentab_document_is_rendered() {
   try {
     const rendered = await readPage(tab.linkedBrowser, "Hotels in Lisbon");
 
+    Assert.ok(rendered.hasL10n, "The GenTab document is localized");
     Assert.equal(rendered.title, "Hotels in Lisbon");
     Assert.equal(rendered.lead, "Budget Central Hostel is $72 / night.");
     Assert.ok(rendered.createdAt, "The parent provides the creation date");
