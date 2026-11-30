@@ -1654,8 +1654,6 @@ export async function addMemory(
   return `Memory ${result.action}: "${result.memory.memory_summary}"`;
 }
 
-const GENTAB_CONTENT_TYPE = "application/vnd.mozilla.gentab+json";
-
 /**
  * Stores a generated page. A new page gets a slug of its own and belongs to
  * `conversation`; a modification is written as the next version of the slug it
@@ -1707,12 +1705,10 @@ async function persistAITabPage(
   }
 
   if (lazy.mozaiEnabled) {
-    await lazy.MozAIStorage.put(
-      stored.slug,
-      "/index.gentab",
-      JSON.stringify({ title: page.title, components: page.components }),
-      GENTAB_CONTENT_TYPE
-    ).catch(e =>
+    await lazy.MozAIStorage.putPage(stored.slug, {
+      title: page.title,
+      components: page.components,
+    }).catch(e =>
       lazy.console.error("[Tool] aiTab could not store the page", e.message)
     );
   }

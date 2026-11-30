@@ -5,6 +5,9 @@
 // Must match the storage read by MozAIProtocolHandler
 // (netwerk/protocol/mozai/MozAIProtocolHandler.cpp).
 const CACHE_NAME = "mozai";
+// The GenTab document a page origin serves at its root.
+const PAGE_PATH = "/index.gentab";
+const PAGE_CONTENT_TYPE = "application/vnd.mozilla.gentab+json";
 
 /**
  * Privileged API to store the content served by moz-ai: URLs. Every host is a
@@ -25,6 +28,35 @@ export const MozAIStorage = {
       origin.resolve(path),
       new Response(body, { headers: { "Content-Type": contentType } })
     );
+  },
+
+  // Stores the GenTab document of the page moz-ai://<slug>/.
+  putPage(slug, document) {
+    return this.put(
+      slug,
+      PAGE_PATH,
+      JSON.stringify(document),
+      PAGE_CONTENT_TYPE
+    );
+  },
+
+  // Whether the page moz-ai://<slug>/ has a GenTab document.
+  pageExists(slug) {
+    return this.has(slug, PAGE_PATH);
+  },
+
+  // Whether a resource has been put at moz-ai://<host><path>.
+  async has(host, path) {
+    const origin = Services.io.newURI(`moz-ai://${host}`);
+    const principal = Services.scriptSecurityManager.createContentPrincipal(
+      origin,
+      {}
+    );
+    const response = await new CacheStorage("chrome", principal).match(
+      origin.resolve(path),
+      { cacheName: CACHE_NAME }
+    );
+    return !!response;
   },
 
   // Removes the content put for the moz-ai://<host> origin. Only the default

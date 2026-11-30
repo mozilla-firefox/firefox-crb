@@ -12,7 +12,7 @@ const VALID_VISIT_FIELDS = ["date", "type", "transition"];
 
 // Smart Page content is only stored in this profile, so a synced visit would
 // point to a missing page on other devices.
-const SMARTPAGE_URL_REGEX = /^about:smartpage(?:[?#]|$)/i;
+const SMARTPAGE_URL_REGEX = /^(?:about:smartpage(?:[?#]|$)|moz-ai:)/i;
 
 import { Async } from "resource://services-common/async.sys.mjs";
 import { CommonUtils } from "resource://services-common/utils.sys.mjs";

@@ -158,15 +158,14 @@ export class AITabPage extends MozLitElement {
   /**
    * Reads the page of a GenTab document from its own URL, has the parent
    * prepare it for rendering, and asks the parent for its presentation
-   * details.
+   * details. The parent is asked first: it stores the document of a page
+   * generated before moz-ai: storage existed.
    *
    * @returns {Promise<AITabData>}
    */
   async #fetchGenTabPage() {
-    const [response, info] = await Promise.all([
-      fetch(window.location.href),
-      this.#request(GET_PAGE_INFO_EVENT),
-    ]);
+    const info = await this.#request(GET_PAGE_INFO_EVENT);
+    const response = await fetch(window.location.href);
     if (!response.ok) {
       throw new Error(`Could not load the GenTab document: ${response.status}`);
     }
