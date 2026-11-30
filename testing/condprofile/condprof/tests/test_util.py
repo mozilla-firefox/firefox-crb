@@ -39,21 +39,17 @@ class RecordingLogger:
 def test_bridge_logger_routes_messages():
     recorder = RecordingLogger()
     bridge = util.BridgeLogger(recorder)
-    bridge.info("request" + " " * util.STRUCTLOG_PAD_SIZE + "url=x")
-    bridge.info("response" + " " * util.STRUCTLOG_PAD_SIZE)
     bridge.info("plain message")
     bridge.info(42)
     bridge.error("bad")
     bridge.warning("careful")
     assert [name for name, _ in recorder.calls] == [
-        "debug",
-        "debug",
         "info",
         "info",
         "error",
         "warning",
     ]
-    assert recorder.calls[3] == ("info", "42")
+    assert recorder.calls[1] == ("info", "42")
 
 
 def test_bridge_logger_obfuscates(monkeypatch):
@@ -70,7 +66,7 @@ def test_get_logger_is_cached():
 
 
 @pytest.mark.parametrize("default_logger", [None, "structured"])
-def test_get_logger_bridges_arsenic(monkeypatch, default_logger):
+def test_get_logger_wraps_default_or_unstructured_logger(monkeypatch, default_logger):
     monkeypatch.setattr(util, "logger", None)
     fallback = RecordingLogger()
     structured = RecordingLogger()
@@ -80,28 +76,13 @@ def test_get_logger_bridges_arsenic(monkeypatch, default_logger):
         lambda name: structured if default_logger else None,
     )
     monkeypatch.setattr(util.mozlog.unstructured, "getLogger", lambda name: fallback)
-    connection = types.ModuleType("arsenic.connection")
-    arsenic = types.ModuleType("arsenic")
-    arsenic.connection = connection
-    structlog = types.ModuleType("structlog")
-    structlog.wrap_logger = lambda logger: ("wrapped", logger)
-    monkeypatch.setitem(sys.modules, "arsenic", arsenic)
-    monkeypatch.setitem(sys.modules, "arsenic.connection", connection)
-    monkeypatch.setitem(sys.modules, "structlog", structlog)
 
     new_logger = util.get_logger()
 
     assert isinstance(new_logger, util.BridgeLogger)
     expected = structured if default_logger else fallback
     assert new_logger.logger is expected
-    assert connection.log == ("wrapped", new_logger)
     assert util.logger is new_logger
-
-
-def test_get_logger_without_arsenic(monkeypatch):
-    monkeypatch.setattr(util, "logger", None)
-    monkeypatch.setitem(sys.modules, "arsenic", None)
-    assert isinstance(util.get_logger(), util.BridgeLogger)
 
 
 def test_fresh_profile_sets_prefs_and_installs_addons(tmp_path, monkeypatch):

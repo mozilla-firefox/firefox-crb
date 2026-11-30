@@ -7,8 +7,6 @@ import os
 import mozunit
 import pytest
 
-from condprof.tests import fakearsenic  # noqa
-
 from condprof import main, runner  # isort: skip
 
 

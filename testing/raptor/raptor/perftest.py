@@ -297,9 +297,6 @@ class Perftest(metaclass=ABCMeta):
         # Late import so python-test doesn't import it
         import asyncio
 
-        # The following import patchs an issue with invalid
-        # content-type, see bug 1655869
-        from condprof import patch  # noqa
         from condprof.runner import Runner
 
         if not getattr(self, "browsertime"):
@@ -357,8 +354,7 @@ class Perftest(metaclass=ABCMeta):
     def get_conditioned_profile(self, binary=None):
         """Downloads a platform-specific conditioned profile, using the
         condprofile client API; returns a self.conditioned_profile_dir"""
-        # Late import: condprof pulls in arsenic and aiohttp, which runs
-        # without a conditioned profile never use.
+        # Late import: runs without a conditioned profile never need condprof.
         from condprof.client import ProfileNotFoundError, get_profile
         from condprof.util import get_current_platform
 

@@ -10,10 +10,8 @@ import pytest
 import yaml
 from mozdevice import ADBError
 
-from condprof.tests import fakearsenic
-
-from condprof import android  # isort: skip
-from condprof.util import DEFAULT_PREFS  # isort: skip
+from condprof import android
+from condprof.util import DEFAULT_PREFS
 
 APP = "org.mozilla.geckoview_example"
 
@@ -345,13 +343,24 @@ def test_device_context_manager_closes_device_on_exit():
     assert device.device.calls == [("remove_forwards", "tcp:2830")]
 
 
-def test_android_geckodriver_start_connects_to_existing_marionette():
-    fakearsenic.SERVICE_CALLS.clear()
+def test_android_geckodriver_start_connects_to_existing_marionette(monkeypatch):
+    calls = []
+
+    async def service(cmd, service_url, log_file):
+        calls.append((cmd, service_url, log_file))
+        return service_url
+
+    async def check_version(self):
+        self.version_checked = True
+
+    monkeypatch.setattr(android, "free_port", lambda: 4567)
+    monkeypatch.setattr(android, "subprocess_based_service", service)
+    monkeypatch.setattr(android.Geckodriver, "_check_version", check_version)
     driver = android.AndroidGeckodriver(binary="gd", log_file="log")
     url = asyncio.run(driver.start())
-    port = str(fakearsenic.FREE_PORT)
+    port = "4567"
     assert driver.version_checked
-    assert fakearsenic.SERVICE_CALLS == [
+    assert calls == [
         (
             [
                 "gd",

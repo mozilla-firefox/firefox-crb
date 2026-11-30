@@ -8,10 +8,8 @@ import importlib
 import mozunit
 import pytest
 
-from condprof.tests import fakearsenic
-
-from condprof.tests.fakearsenic import FakeSession  # isort: skip
-from condprof.scenarii import scenarii  # isort: skip
+from condprof.scenarii import scenarii
+from condprof.tests.fakesession import FakeSession
 
 full = importlib.import_module("condprof.scenarii.full")
 
@@ -115,8 +113,8 @@ def test_full_retries_failed_visits(sleeps):
     session = FakeSession()
     session.get_errors = [
         asyncio.TimeoutError(),
-        fakearsenic.UnknownError(),
-        fakearsenic.UnknownArsenicError(),
+        asyncio.TimeoutError(),
+        asyncio.TimeoutError(),
         None,
     ]
     metadata = asyncio.run(

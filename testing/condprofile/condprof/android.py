@@ -10,8 +10,6 @@ import contextlib
 import time
 import logging
 
-import attr
-from arsenic.services import Geckodriver, free_port, subprocess_based_service
 from mozdevice import ADBDeviceFactory, ADBError
 
 from condprof.util import (
@@ -20,6 +18,7 @@ from condprof.util import (
     DEFAULT_PREFS,
     BaseEnv,
 )
+from condprof.webdriver import Geckodriver, free_port, subprocess_based_service
 
 
 # XXX most of this code should migrate into mozdevice - see Bug 1574849
@@ -296,7 +295,6 @@ def device(
         device_.close()
 
 
-@attr.s
 class AndroidGeckodriver(Geckodriver):
     async def start(self):
         port = free_port()

@@ -4,9 +4,6 @@
 import os
 import contextlib
 
-import attr
-from arsenic.services import Geckodriver, free_port, subprocess_based_service
-
 from condprof.util import (
     BaseEnv,
     latest_nightly,
@@ -15,9 +12,9 @@ from condprof.util import (
     get_current_platform,
     DEFAULT_PREFS,
 )
+from condprof.webdriver import Geckodriver, free_port, subprocess_based_service
 
 
-@attr.s
 class DesktopGeckodriver(Geckodriver):
     async def start(self):
         port = free_port()

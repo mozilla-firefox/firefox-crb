@@ -26,7 +26,8 @@ For each combination of scenario, customization and platform:
 - recreates a tarball with the updated profile
 - uploads it as an index artifact into TaskCluster - maintains a changelog of each change
 
-It's based on the Arsenic webdriver client <https://github.com/HDE/arsenic>
+It drives Firefox through geckodriver with a small asyncio WebDriver client
+in condprof/webdriver.py.
 
 The project provides two **Mach** commands to interact with the conditioned
 profile:
@@ -72,7 +73,7 @@ They get a **session** object and some **options**.
 The scenario can do whatever it wants with the browser, through the webdriver session
 instance.
 
-See Arsenic's [API documentation](https://arsenic.readthedocs.io/en/latest/reference/session.html) for the session class.
+See the Session class in condprof/webdriver.py for the commands it supports.
 
 Adding a new scenario is done by adding a module in condprof/scenarii/
 and register it in condprof/scenarii/\_\_init\_\_.py

@@ -31,7 +31,6 @@ class TabSwitcher:
             return
         # creating tabs
         for i in range(self.num_tabs):
-            # see https://github.com/HDE/arsenic/issues/71
             await self.session._request(
                 url="/window/new", method="POST", data={"type": "tab"}
             )

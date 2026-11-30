@@ -8,7 +8,7 @@ import mozunit
 import pytest
 
 from condprof import helpers
-from condprof.tests.fakearsenic import FakeSession
+from condprof.tests.fakesession import FakeSession
 
 
 @pytest.mark.parametrize(

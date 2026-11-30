@@ -6,15 +6,13 @@ import asyncio
 import os
 import random
 
-from arsenic.errors import UnknownArsenicError, UnknownError
-
 from condprof.helpers import TabSwitcher, execute_async_script, is_mobile
 from condprof.util import get_credentials, logger
 
 BOOKMARK_FREQUENCY = 5
 MAX_URLS = 150
 MAX_BOOKMARKS = 250
-CallErrors = asyncio.TimeoutError, UnknownError, UnknownArsenicError
+CallErrors = (asyncio.TimeoutError,)
 
 
 class Builder:

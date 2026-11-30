@@ -8,10 +8,10 @@ import os
 import mozunit
 import pytest
 
-from condprof.tests import fakearsenic
+from condprof import desktop
+from condprof.util import DEFAULT_PREFS, get_current_platform
 
-from condprof import desktop  # isort: skip
-from condprof.util import DEFAULT_PREFS, get_current_platform  # isort: skip
+FREE_PORT = 4567
 
 
 @pytest.fixture
@@ -22,9 +22,20 @@ def env(tmp_path):
 
 
 @pytest.fixture(autouse=True)
-def service_calls():
-    fakearsenic.SERVICE_CALLS.clear()
-    return fakearsenic.SERVICE_CALLS
+def service_calls(monkeypatch):
+    calls = []
+
+    async def service(cmd, service_url, log_file):
+        calls.append((cmd, service_url, log_file))
+        return service_url
+
+    async def check_version(self):
+        self.version_checked = True
+
+    monkeypatch.setattr(desktop, "free_port", lambda: FREE_PORT)
+    monkeypatch.setattr(desktop, "subprocess_based_service", service)
+    monkeypatch.setattr(desktop.Geckodriver, "_check_version", check_version)
+    return calls
 
 
 def test_get_device_yields_none(env):
@@ -88,7 +99,7 @@ def test_geckodriver_start_launches_service_on_free_port(env, service_calls):
     driver = env.get_geckodriver(log_file="log")
     assert isinstance(driver, desktop.DesktopGeckodriver)
     url = asyncio.run(driver.start())
-    port = fakearsenic.FREE_PORT
+    port = FREE_PORT
     assert url == f"http://localhost:{port}"
     assert driver.version_checked
     assert service_calls == [

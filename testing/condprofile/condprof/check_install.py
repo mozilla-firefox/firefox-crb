@@ -17,7 +17,7 @@ TOPDIR = os.path.join(os.path.dirname(__file__), "..")
 def install_reqs():
     """Install local packages and their dependencies in one resolver run."""
     try:
-        import arsenic  # NOQA
+        import aiohttp  # NOQA
 
         return False
     except Exception:

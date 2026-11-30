@@ -16,7 +16,7 @@ def test_install_reqs_uses_ci_or_local_requirements_file(tmp_path, in_ci):
     if in_ci:
         (tmp_path / "mozfile").mkdir()
     with patch.object(check_install, "TOPDIR", str(tmp_path)), patch.dict(
-        sys.modules, {"yaml": None}
+        sys.modules, {"aiohttp": None}
     ), patch.object(check_install.subprocess, "check_call") as install:
         assert check_install.install_reqs()
     local = "ci.txt" if in_ci else "local.txt"

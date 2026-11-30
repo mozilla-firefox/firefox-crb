@@ -28,9 +28,6 @@ import os
 import tempfile
 import shutil
 
-from arsenic import get_session
-from arsenic.browsers import Firefox
-
 from condprof.util import fresh_profile, logger, obfuscate_file, obfuscate, get_version
 from condprof.helpers import close_extra_windows
 from condprof.scenarii import scenarii
@@ -38,6 +35,7 @@ from condprof.client import get_profile, ProfileNotFoundError
 from condprof.archiver import Archiver
 from condprof.customization import get_customization
 from condprof.metadata import Metadata
+from condprof.webdriver import get_session
 
 
 START, INIT_GECKODRIVER, START_SESSION, START_SCENARIO = range(4)
@@ -184,12 +182,15 @@ class ProfileCreator:
         logger.info(f"Writing geckodriver logs in {geckodriver_logs}")
         step = START
         try:
-            firefox_instance = Firefox(**self.env.get_browser_args(headless))
+            capabilities = {
+                "browserName": "firefox",
+                **self.env.get_browser_args(headless),
+            }
             step = INIT_GECKODRIVER
             with open(geckodriver_logs, "w") as glog:
                 geckodriver = self.env.get_geckodriver(log_file=glog)
                 step = START_SESSION
-                async with get_session(geckodriver, firefox_instance) as session:
+                async with get_session(geckodriver, capabilities) as session:
                     step = START_SCENARIO
                     self.env.check_session(session)
                     logger.info(f"Running the {scenario} scenario")

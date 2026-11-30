@@ -11,14 +11,12 @@ import tarfile
 import mozunit
 import pytest
 
-from condprof.tests import fakearsenic
-
-from condprof.tests.fakearsenic import FakeSession  # isort: skip
-from condprof import creator, util  # isort: skip
-from condprof.changelog import Changelog  # isort: skip
-from condprof.client import ProfileNotFoundError  # isort: skip
-from condprof.metadata import METADATA_NAME  # isort: skip
-from condprof.util import BaseEnv  # isort: skip
+from condprof import creator, util
+from condprof.changelog import Changelog
+from condprof.client import ProfileNotFoundError
+from condprof.metadata import METADATA_NAME
+from condprof.tests.fakesession import FakeSession, fake_get_session
+from condprof.util import BaseEnv
 
 
 class FakeEnv(BaseEnv):
@@ -124,11 +122,13 @@ def scenario(monkeypatch):
 
 
 @pytest.fixture
-def session():
+def session(monkeypatch):
     session = FakeSession(handles=[0, 1])
-    fakearsenic.SESSION_FACTORY[0] = lambda service, browser: session
-    yield session
-    fakearsenic.SESSION_FACTORY[0] = lambda service, browser: FakeSession()
+    session.get_session_calls = []
+    monkeypatch.setattr(
+        creator, "get_session", fake_get_session(session, session.get_session_calls)
+    )
+    return session
 
 
 def _creator(tmp_path, scenario="fake", customization="default", archive=True, **kw):
@@ -185,6 +185,12 @@ def test_run_builds_profile_archive_logs_metadata_and_changelog(
         {"verbose": True, "remote_test_root": "/r/"},
     )
     assert env.calls[3] == ("get_browser_args", False)
+    assert session.get_session_calls == [
+        (
+            "geckodriver-service",
+            {"browserName": "firefox", "moz:firefoxOptions": {"args": []}},
+        )
+    ]
     assert session.switched == [0]
 
     assert (archive / "adb-fake-default.log").read_text() == "adb log for <USERNAME>"
@@ -312,15 +318,15 @@ def test_build_profile_reuses_existing_profile(
     "fail_at", ["get_browser_args", "get_geckodriver", "session", "scenario"]
 )
 def test_build_profile_stops_browser_and_dumps_logs_on_failure(
-    tmp_path, profiles, scenario, session, fail_at
+    tmp_path, profiles, scenario, session, fail_at, monkeypatch
 ):
     env = FakeEnv(str(tmp_path / "profile"), fail_at=fail_at)
     if fail_at == "session":
 
-        def broken(service, browser):
+        def broken(service, capabilities):
             raise ValueError("session")
 
-        fakearsenic.SESSION_FACTORY[0] = broken
+        monkeypatch.setattr(creator, "get_session", broken)
     if fail_at == "scenario":
         scenario.result["raise"] = ValueError("scenario")
     profile_creator = _creator(tmp_path, env=env)
@@ -332,16 +338,14 @@ def test_build_profile_stops_browser_and_dumps_logs_on_failure(
 
 
 def test_build_profile_failure_without_adb_log_still_stops_browser(
-    tmp_path, profiles, scenario, monkeypatch
+    tmp_path, profiles, scenario
 ):
-    def broken_firefox(**kw):
-        raise ValueError("firefox")
-
-    monkeypatch.setattr(creator, "Firefox", broken_firefox)
-
     class NoLogEnv(FakeEnv):
         def prepare(self, logfile):
             self._call("prepare", logfile)
+
+        def get_browser_args(self, headless):
+            raise ValueError("firefox")
 
     env = NoLogEnv(str(tmp_path / "profile"))
     profile_creator = _creator(tmp_path, env=env)

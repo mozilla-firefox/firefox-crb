@@ -44,19 +44,11 @@ DEFAULT_PREFS = {
 DEFAULT_CUSTOMIZATION = os.path.join(
     os.path.dirname(__file__), "customization", "default.json"
 )
-STRUCTLOG_PAD_SIZE = 20
 
 
 class BridgeLogger:
     def __init__(self, logger):
         self.logger = logger
-
-    def _find(self, text, *names):
-        # structlog's ConsoleRenderer pads values
-        for name in names:
-            if name + " " * STRUCTLOG_PAD_SIZE in text:
-                return True
-        return False
 
     def _convert(self, message):
         return obfuscate(message)[1]
@@ -64,11 +56,7 @@ class BridgeLogger:
     def info(self, message, *args, **kw):
         if not isinstance(message, str):
             message = str(message)
-        # converting Arsenic request/response struct log
-        if self._find(message, "request", "response"):
-            self.logger.debug(self._convert(message), *args, **kw)
-        else:
-            self.logger.info(self._convert(message), *args, **kw)
+        self.logger.info(self._convert(message), *args, **kw)
 
     def error(self, message, *args, **kw):
         self.logger.error(self._convert(message), *args, **kw)
@@ -89,18 +77,7 @@ def get_logger():
         new_logger = mozlog.unstructured.getLogger("condprof")
 
     # wrap the logger into the BridgeLogger
-    new_logger = BridgeLogger(new_logger)
-
-    try:
-        # bridge for Arsenic
-        from arsenic import connection
-        from structlog import wrap_logger
-
-        connection.log = wrap_logger(new_logger)
-    except ImportError:
-        # Arsenic is not installed for client-only usage
-        pass
-    logger = new_logger
+    logger = BridgeLogger(new_logger)
     return logger
 
 

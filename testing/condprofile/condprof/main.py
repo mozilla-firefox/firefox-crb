@@ -17,8 +17,6 @@ from condprof.check_install import check  # NOQA
 if "MANUAL_MACH_RUN" not in os.environ:
     check()
 
-from condprof import patch  # noqa
-
 
 def main(args=sys.argv[1:]):
     parser = argparse.ArgumentParser(description="Profile Creator")
