@@ -75,6 +75,7 @@ EXPORTS.mozilla.dom += [
     "ParentProcessChannelHandle.h",
     "PermissionMessageUtils.h",
     "PolicyContainerMessageUtils.h",
+    "PrefetchFetchClaim.h",
     "PrefetchLog.h",
     "PrefetchMatchWaiter.h",
     "PrefetchRecordChild.h",
