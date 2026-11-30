@@ -71,7 +71,6 @@
   "gRemoteControl",
   "PrivateBrowsingUI",
   "switchToTabHavingURI",
-  "gRestoreLastSessionObserver",
   "safeModeRestart",
   "duplicateTabIn",
   "MousePosTracker",
