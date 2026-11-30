@@ -29,6 +29,33 @@ internal class NativeNotificationBridge(
         internal const val EXTRA_ON_CLICK_ACTION = "mozac.feature.webnotifications.generic.onclick.action"
     }
 
+    private fun newIntent(context: Context, activityClass: Class<out Activity>, launchIntent: Intent?) =
+        (launchIntent?.let { Intent(it) } ?: Intent()).setClass(context, activityClass)
+
+    private fun addActionButtons(
+        builder: NotificationCompat.Builder,
+        notification: WebNotification,
+        context: Context,
+        activityClass: Class<out Activity>,
+        launchIntent: Intent?,
+    ) {
+        for (browserAction in notification.actions) {
+            val intent =
+                newIntent(context, activityClass, launchIntent).apply {
+                    putExtra(EXTRA_ON_CLICK, notification.engineNotification)
+                    putExtra(EXTRA_ON_CLICK_ACTION, browserAction.name)
+                }
+            val pendingIntent =
+                PendingIntent.getActivity(
+                    context,
+                    SharedIdsHelper.getNextIdForTag(context, PENDING_INTENT_TAG),
+                    intent,
+                    PendingIntent.FLAG_IMMUTABLE,
+                )
+            builder.addAction(NotificationCompat.Action.Builder(0, browserAction.title, pendingIntent).build())
+        }
+    }
+
     /** Create a system [Notification] from this [WebNotification]. */
     suspend fun convertToAndroidNotification(
         notification: WebNotification,
@@ -36,13 +63,14 @@ internal class NativeNotificationBridge(
         channelId: String,
         activityClass: Class<out Activity>?,
         requestId: Int,
+        launchIntent: Intent? = null,
     ): Notification {
         val builder = NotificationCompat.Builder(context, channelId)
 
         with(notification) {
             activityClass?.let {
                 val intent =
-                    Intent(context, activityClass).apply {
+                    newIntent(context, activityClass, launchIntent).apply {
                         putExtra(EXTRA_ON_CLICK, notification.engineNotification)
                         putExtra(EXTRA_ON_CLICK_ACTION, null as String?)
                     }
@@ -60,22 +88,7 @@ internal class NativeNotificationBridge(
                 .setAutoCancel(true)
                 .setSilent(notification.silent)
 
-            for (browserAction in actions) {
-                val intent =
-                    Intent(context, activityClass).apply {
-                        putExtra(EXTRA_ON_CLICK, notification.engineNotification)
-                        putExtra(EXTRA_ON_CLICK_ACTION, browserAction.name)
-                    }
-                val pendingIntent =
-                    PendingIntent.getActivity(
-                        context,
-                        SharedIdsHelper.getNextIdForTag(context, PENDING_INTENT_TAG),
-                        intent,
-                        PendingIntent.FLAG_IMMUTABLE,
-                    )
-                val actionBuilder = NotificationCompat.Action.Builder(0, browserAction.title, pendingIntent)
-                builder.addAction(actionBuilder.build())
-            }
+            activityClass?.let { addActionButtons(builder, notification, context, it, launchIntent) }
 
             sourceUrl?.let {
                 builder.setSubText(it.tryGetHostFromUrl())
