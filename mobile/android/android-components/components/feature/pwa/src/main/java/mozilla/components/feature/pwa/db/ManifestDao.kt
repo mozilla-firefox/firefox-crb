@@ -19,6 +19,16 @@ internal interface ManifestDao {
     @Query("SELECT * from manifests WHERE :url LIKE scope||'%' ORDER BY LENGTH(scope) DESC")
     suspend fun getManifestsByScope(url: String): List<ManifestEntity>
 
+    @Query(
+        """
+        SELECT * from manifests
+        WHERE :url LIKE scope||'%'
+        AND used_at > :thresholdMs
+        ORDER BY LENGTH(scope) DESC, used_at DESC
+    """
+    )
+    suspend fun getRecentManifestsByScope(url: String, thresholdMs: Long): List<ManifestEntity>
+
     @Query("SELECT count(start_url) from manifests WHERE :url LIKE scope||'%' AND used_at > :thresholdMs")
     suspend fun hasRecentManifest(url: String, thresholdMs: Long): Int
 
