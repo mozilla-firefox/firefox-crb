@@ -35,6 +35,14 @@ const REQUEST_EVENTS = [
  *   smartbar
  * @returns {Promise<{[event: string]: string}>}
  */
+add_setup(async function () {
+  // Errors that earlier files and test-verify reruns recorded count toward
+  // the per-session cap.
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.smartwindow.telemetry.clientErrorCap", 1000]],
+  });
+});
+
 async function runTurnAndCollectModels(modelChoice, tabModelChoice) {
   await SpecialPowers.pushPrefEnv({
     set: [
@@ -55,7 +63,6 @@ async function runTurnAndCollectModels(modelChoice, tabModelChoice) {
       await switchSmartbarModel(browser, tabModelChoice);
     }
     Services.fog.testResetFOG();
-    SmartWindowTelemetry._resetClientErrorDedupForTests();
 
     await typeInSmartbar(browser, "testing auto model telemetry");
     await submitSmartbar(browser);

@@ -64,11 +64,7 @@ const { JourneyStore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/journeys/JourneyStore.sys.mjs"
 );
 
-const {
-  ResumeActivity,
-  _clearDismissedResumeMemoriesForTesting,
-  _resetResumeSectionHiddenForTesting,
-} = ChromeUtils.importESModule(
+const { ResumeActivity } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/ui/modules/ResumeActivity.sys.mjs"
 );
 
@@ -679,6 +675,16 @@ async function getConversationId(browser) {
 }
 
 /**
+ * Session state such as dismissals is keyed by memory id, so ids that differ
+ * on every call keep it from carrying over to the next test or test-verify run.
+ *
+ * @returns {string}
+ */
+function memoryIdSuffix() {
+  return Services.uuid.generateUUID().toString().slice(1, 9);
+}
+
+/**
  * Stores journeys for the supplied memories and URLs so they are suggested.
  *
  * @param {object} sb - Sinon sandbox, owned and restored by the caller
@@ -712,8 +718,6 @@ async function _stubResumeActivityGenerationCore(
     await JourneyStore.addOrUpdateJourney(journey);
   }
   const suggestSpy = sb.spy(JourneyManager, "suggestJourneysToResume");
-  // Prevent dismissals from leaking between tests.
-  _clearDismissedResumeMemoriesForTesting();
   PromptRecordsTestUtils.setCustomPrompts({
     ...CHAT_TEST_PROMPTS,
     [MODEL_FEATURES.RESUME_ACTIVITY_CONVERSATION]: "Test prompt",
@@ -735,7 +739,6 @@ async function _stubResumeActivityGenerationCore(
     async cleanup() {
       PromptRecordsTestUtils.setCustomPrompts(CHAT_TEST_PROMPTS);
       await JourneyStore.clear();
-      _clearDismissedResumeMemoriesForTesting();
       for (const { url } of urls) {
         await PlacesUtils.history.remove(url);
       }
@@ -757,13 +760,14 @@ async function _stubResumeActivityGenerationCore(
  * @param {?string} [options.token]
  */
 async function stubResumeActivityGeneration(sb, { token } = {}) {
+  const suffix = memoryIdSuffix();
   const urls = [1, 2, 3, 4, 5].map(id => ({
     url: `https://example.com/${id}`,
     title: `Example ${id}`,
   }));
   const memories = [
     {
-      id: "memory-1",
+      id: `memory-1-${suffix}`,
       memory_summary: "Research project",
       sensitivity_category: MEMORY_SENSITIVITY_CATEGORY_NOT_SENSITIVE,
       lifetime_accessed_count: 0,
@@ -775,7 +779,7 @@ async function stubResumeActivityGeneration(sb, { token } = {}) {
       },
     },
     {
-      id: "memory-2",
+      id: `memory-2-${suffix}`,
       memory_summary: "Trip planning",
       sensitivity_category: MEMORY_SENSITIVITY_CATEGORY_NOT_SENSITIVE,
       lifetime_accessed_count: 0,
@@ -787,7 +791,7 @@ async function stubResumeActivityGeneration(sb, { token } = {}) {
   ];
   const journeys = [
     {
-      memoryId: "memory-1",
+      memoryId: `memory-1-${suffix}`,
       headline: "Pick up your research",
       status: "Continue reading",
     },
@@ -807,6 +811,7 @@ async function stubResumeActivityGeneration(sb, { token } = {}) {
  * @param {number} memoryCount
  */
 async function stubResumeActivityGenerationPool(sb, memoryCount) {
+  const suffix = memoryIdSuffix();
   const urls = Array.from({ length: memoryCount }, (_, i) => ({
     url: `https://example.com/pool-${i}`,
     title: `Example ${i}`,
@@ -814,7 +819,7 @@ async function stubResumeActivityGenerationPool(sb, memoryCount) {
   // Memory `i` is `i` days old with `i` component summaries, so suggestions
   // keep pool order and each card's telemetry is predictable.
   const memories = urls.map((page, i) => ({
-    id: `pool-memory-${i}`,
+    id: `pool-memory-${i}-${suffix}`,
     memory_summary: `Research topic ${i}`,
     strength: i * 4.25,
     created_at: Date.now() - i * 24 * 60 * 60 * 1000,
