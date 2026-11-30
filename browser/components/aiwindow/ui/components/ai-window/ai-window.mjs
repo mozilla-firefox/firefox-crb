@@ -110,6 +110,7 @@ const lazy = XPCOMUtils.declareLazy({
   isTabGroupMember: "chrome://browser/content/urlbar/SmartbarMentionUtils.mjs",
   tabManagementService:
     "moz-src:///browser/components/aiwindow/ui/modules/TabManagementService.sys.mjs",
+  maxChatTurns: { pref: "browser.smartwindow.chat.maxTurns" },
   log() {
     return console.createInstance({
       logModule: "AIWindow",
@@ -247,6 +248,8 @@ const ERROR_TELEMETRY_NAME_BY_CODE = {
   6: "fastlyWafRateLimit",
   7: "fastlyBlocked",
 };
+
+const CHAT_MAX_LENGTH_ERROR_CODE = 3;
 
 // Fastly errors don't have the error attribute; map the 406 to fastlyBlocked.
 function getErrorCode(error) {
@@ -2358,6 +2361,11 @@ export class AIWindow extends MozLitElement {
       return;
     }
 
+    if (this.#isAtTurnLimit(this.#conversation)) {
+      this.#dispatchTurnLimitError();
+      return;
+    }
+
     // Auto-cancel any active website confirmation when starting a new prompt
     lazy.ToolUI.autoCancelActiveConfirmation(
       this.#conversation,
@@ -3043,6 +3051,10 @@ export class AIWindow extends MozLitElement {
         });
       }
 
+      if (turnResult && !signal.aborted && this.#isAtTurnLimit(conversation)) {
+        this.#dispatchTurnLimitError();
+      }
+
       ChromeUtils.addProfilerMarker(
         "SmartWindow",
         { startTime: requestStart },
@@ -3351,6 +3363,29 @@ export class AIWindow extends MozLitElement {
       { isRetry }
     );
     this.#dispatchMessageToChatContent(newErrorMessage);
+  }
+
+  #isAtTurnLimit(conversation) {
+    return (
+      lazy.maxChatTurns > 0 &&
+      !!conversation &&
+      conversation.currentTurnIndex() + 1 >= lazy.maxChatTurns
+    );
+  }
+
+  /**
+   * Shows the same notice as the server's chat max length error, which offers
+   * to start a new chat.
+   */
+  #dispatchTurnLimitError() {
+    this.#dispatchMessageToChatContent({
+      role: "",
+      content: {
+        isError: true,
+        error: CHAT_MAX_LENGTH_ERROR_CODE,
+        clientReason: "turnLimitReached",
+      },
+    });
   }
 
   /**
