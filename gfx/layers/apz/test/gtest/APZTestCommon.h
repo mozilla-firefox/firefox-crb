@@ -20,6 +20,7 @@
 #include "gfxPlatform.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "mozilla/StaticPrefs_apz.h"
 #include "mozilla/StaticPrefs_layout.h"
 #include "mozilla/TypedEnumBits.h"
 #include "mozilla/UniquePtr.h"
@@ -1005,7 +1006,8 @@ void APZCTesterBase::PinchWithTouchInput(const RefPtr<InputReceiver>& aTarget,
     (*aOptions.mOutEventStatuses)[1] = result.GetStatus();
   }
 
-  mcc->AdvanceBy(aOptions.mTimeBetweenTouchEvents);
+  mcc->AdvanceBy(TimeDuration::FromMilliseconds(
+      StaticPrefs::apz_pinch_lock_buffer_max_age_AtStartup()));
 
   // Pinch instantly but move in steps.
   const int numSteps = 3;
