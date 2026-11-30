@@ -40,6 +40,11 @@ function makeConversation({
     },
     serpUrlsForAnonymousFetch: new Set(),
     addSeenUrls() {},
+    tokenizedUrls: [],
+    convertUrlToToken(url) {
+      this.tokenizedUrls.push(url);
+      return "";
+    },
     async addHistoryResults() {},
     getAllMentionURLs() {
       return new Set();
