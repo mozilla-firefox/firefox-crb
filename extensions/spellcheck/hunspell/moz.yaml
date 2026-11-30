@@ -48,29 +48,32 @@ vendoring:
   include:
     - src/hunspell
 
-  update-actions:
-    - action: move-dir
-      from: '{vendor_dir}/src/hunspell'
-      to: '{vendor_dir}/src'
-    - action: delete-path
-      path: "src/Makefile.am"
-    - action: delete-path
-      path: "tests/unit/data/Makefile.am"
-    - action: delete-path
-      path: "tests/unit/data/Makefile.in"
-    - action: delete-path
-      path: "tests/unit/data/suggestiontest/Makefile.am"
-    - action: delete-path
-      path: "tests/unit/data/suggestiontest/Makefile.in"
-    - action: delete-path
-      path: "src/filemgr.cxx"
-    - action: delete-path
-      path: "src/hunvisapi.h.in"
-    - action: delete-path
-      path: "src/hunversion.h.in"
-    - action: delete-path
-      path: "src/hunzip.cxx"
-    - action: delete-path
-      path: "src/hunzip.hxx"
-    - action: delete-path
-      path: "src/utf_info.hxx"
+  stages:
+    - name: fetch
+      actions:
+        - action: fetch
+        - action: move-dir
+          from: '{vendor_dir}/src/hunspell'
+          to: '{vendor_dir}/src'
+        - action: delete-path
+          path: "src/Makefile.am"
+        - action: delete-path
+          path: "tests/unit/data/Makefile.am"
+        - action: delete-path
+          path: "tests/unit/data/Makefile.in"
+        - action: delete-path
+          path: "tests/unit/data/suggestiontest/Makefile.am"
+        - action: delete-path
+          path: "tests/unit/data/suggestiontest/Makefile.in"
+        - action: delete-path
+          path: "src/filemgr.cxx"
+        - action: delete-path
+          path: "src/hunvisapi.h.in"
+        - action: delete-path
+          path: "src/hunversion.h.in"
+        - action: delete-path
+          path: "src/hunzip.cxx"
+        - action: delete-path
+          path: "src/hunzip.hxx"
+        - action: delete-path
+          path: "src/utf_info.hxx"
