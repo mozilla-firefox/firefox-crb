@@ -48,7 +48,16 @@ CROP_TOP, CROP_BOTTOM, CROP_LEFT, CROP_RIGHT = (
     0,
     20,
 )
-SUPPORTED_DEVICES = {"SM-A556E": "a55", "Pixel 6": "p6", "SM-S921B": "s24"}
+SUPPORTED_DEVICES = {"Pixel 6": "p6", "SM-S921B": "s24"}
+
+
+def get_device_type(device_model):
+    # The CI A55 pool has several model variants (SM-A556E, SM-A556B, ...).
+    if "a55" in device_model.lower():
+        return "a55"
+    return SUPPORTED_DEVICES.get(device_model)
+
+
 CRITICAL_METRICS = {("newssite_applink_startup", "SM-A55")}
 VALID_IMAGES_DIR = "testing/performance/mobile-startup/expected_startup_screenshots"
 ERROR_THRESHOLD = 8  # This is the lower bound for the high pass filter to remove noise
@@ -129,6 +138,15 @@ class ImageAnalzer:
         )
         self.device.disable_notifications("com.topjohnwu.magisk")
         self.device_model = self.device.shell_output("getprop ro.product.model")
+        self.device_type = get_device_type(self.device_model)
+        if self.device_type is None:
+            message = (
+                f"No expected end frames for device model {self.device_model!r}"
+                f" (supported: A55, {', '.join(SUPPORTED_DEVICES)})"
+            )
+            if ON_TRY:
+                raise Exception(message)
+            print(f"WARNING: {message}, end frames will not be validated")
 
     def app_setup(self):
         if ON_TRY:
@@ -387,27 +405,29 @@ class ImageAnalzer:
             )
 
     def validate_end_frame(self, frame_to_check):
-        if SUPPORTED_DEVICES.get(self.device_model, False):
-            device = SUPPORTED_DEVICES.get(self.device_model)
-            filename = f"{self.browser}-{self.test}"
-            if self.test == "cold_view_nav_end":
-                if "shopify" in self.test_url:
-                    filename += "-shopify"
-                elif "localhost" in self.test_url:
-                    filename += "-newssite"
-            filename += f"-{device}.png"
-            validated_image = cv2.imread(str(pathlib.Path(VALID_IMAGES_DIR, filename)))
-            cropped_image = validated_image[
-                CROP_TOP : int(self.height) - CROP_BOTTOM,
-                CROP_LEFT : int(self.width) - CROP_RIGHT,
-            ]
-            cropped_image = cv2.cvtColor(cropped_image, cv2.COLOR_BGR2GRAY)
-            diff = self.error(self.get_image(frame_to_check), cropped_image)
-            print(f"Error we found in images: {diff}")
-            if diff > 0.5:
-                raise InvalidLastFrame(
-                    "Difference in Images is too high, suspected faulty run"
-                )
+        device = self.device_type
+        if device is None:
+            return
+
+        filename = f"{self.browser}-{self.test}"
+        if self.test == "cold_view_nav_end":
+            if "shopify" in self.test_url:
+                filename += "-shopify"
+            elif "localhost" in self.test_url:
+                filename += "-newssite"
+        filename += f"-{device}.png"
+        validated_image = cv2.imread(str(pathlib.Path(VALID_IMAGES_DIR, filename)))
+        cropped_image = validated_image[
+            CROP_TOP : int(self.height) - CROP_BOTTOM,
+            CROP_LEFT : int(self.width) - CROP_RIGHT,
+        ]
+        cropped_image = cv2.cvtColor(cropped_image, cv2.COLOR_BGR2GRAY)
+        diff = self.error(self.get_image(frame_to_check), cropped_image)
+        print(f"Error we found in images: {diff}")
+        if diff > 0.5:
+            raise InvalidLastFrame(
+                "Difference in Images is too high, suspected faulty run"
+            )
 
     def run_test(self, iteration):
         self.app_setup()
