@@ -514,6 +514,10 @@ interface nsILoadInfo : nsISupports
     // The request's events are held back while the document is in BFCache
     // and delivered when it is shown again. See nsIDeferrableRequest.
     BFCacheDefer = 1,
+    // The request does not keep the document out of BFCache because its
+    // consumer handles the transition itself, e.g. EventSource reconnects on
+    // thaw.
+    BFCacheSelfManaged = 2,
   };
 
   /**
