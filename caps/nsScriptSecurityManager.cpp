@@ -1076,7 +1076,10 @@ nsresult nsScriptSecurityManager::CheckLoadURIFlags(
           return NS_OK;
         }
       } else if (targetScheme.EqualsLiteral("chrome")) {
-        if (IsTrustedUISource(aSourceURI, aSourceBaseURI)) {
+        // moz-ai: documents render GenTab content with the template engine and
+        // the components it is built on, which are shipped as chrome: files.
+        if (IsTrustedUISource(aSourceURI, aSourceBaseURI) ||
+            aSourceBaseURI->SchemeIs("moz-ai")) {
           return NS_OK;
         }
         // Otherwise allow the load only if the chrome package is allowlisted.
