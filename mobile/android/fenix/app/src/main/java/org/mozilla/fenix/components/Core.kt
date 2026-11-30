@@ -151,6 +151,7 @@ import org.mozilla.fenix.tabgroups.FenixTabGroupsFeatureDiscoveryConfiguration
 import org.mozilla.fenix.tabgroups.middleware.TabGroupMiddleware
 import org.mozilla.fenix.tabstray.repository.uistate.DefaultTabManagerUiStateRepository
 import org.mozilla.fenix.telemetry.TelemetryMiddleware
+import org.mozilla.fenix.theme.AppThemeResolver
 import org.mozilla.fenix.translations.TranslationsEnabledSettings
 import org.mozilla.fenix.utils.Settings.DeleteDownloadBehavior
 import org.mozilla.fenix.utils.getUndoDelay
@@ -176,7 +177,11 @@ class Core(
                 testingModeEnabled = false,
                 trackingProtectionPolicy = trackingProtectionPolicyFactory.createTrackingProtectionPolicy(),
                 historyTrackingDelegate = HistoryDelegate(lazyHistoryStorage),
-                preferredColorScheme = getPreferredColorScheme(),
+                // The AppStore depends on the engine, so Power Saving Mode is read directly while creating it.
+                preferredColorScheme =
+                    getPreferredColorScheme(
+                        isPowerSavingModeActive = context.components.powerSavingModeStatus.isActiveAtStartup
+                    ),
                 automaticFontSizeAdjustment = context.components.settings.shouldUseAutoSize,
                 fontInflationEnabled = context.components.settings.shouldUseAutoSize,
                 suspendMediaWhenInactive = false,
@@ -741,18 +746,22 @@ class Core(
     val trackingProtectionPolicyFactory =
         TrackingProtectionPolicyFactory(context.components.settings, context.resources)
 
-    /** Sets Preferred Color scheme based on Dark/Light Theme Settings or Current Configuration */
-    fun getPreferredColorScheme(): PreferredColorScheme {
+    /**
+     * Sets Preferred Color scheme based on Dark/Light Theme Settings, Power Saving Mode or Current Configuration
+     *
+     * @param isPowerSavingModeActive Whether Power Saving Mode is active, which forces a dark color scheme.
+     */
+    fun getPreferredColorScheme(
+        isPowerSavingModeActive: Boolean = context.components.appStore.state.isPowerSavingModeActive
+    ): PreferredColorScheme {
         val inDark =
             (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                 Configuration.UI_MODE_NIGHT_YES
-        val settings = context.components.settings
-        return when {
-            settings.shouldUseDarkTheme || settings.shouldUseOledTheme -> PreferredColorScheme.Dark
-            settings.shouldUseLightTheme -> PreferredColorScheme.Light
-            inDark -> PreferredColorScheme.Dark
-            else -> PreferredColorScheme.Light
-        }
+        return AppThemeResolver.preferredColorScheme(
+            settings = context.components.settings,
+            isPowerSavingModeActive = isPowerSavingModeActive,
+            isSystemInDarkMode = inDark,
+        )
     }
 
     /** Gets a [SearchEngineSelectorConfig] for the app and device. */
