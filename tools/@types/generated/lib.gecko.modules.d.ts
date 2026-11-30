@@ -593,6 +593,7 @@ export interface Modules {
   "moz-src:///browser/modules/ASWebAuthSessionService.sys.mjs": typeof import("moz-src:///browser/modules/ASWebAuthSessionService.sys.mjs"),
   "moz-src:///browser/modules/CanvasPermissionPromptHelper.sys.mjs": typeof import("moz-src:///browser/modules/CanvasPermissionPromptHelper.sys.mjs"),
   "moz-src:///browser/modules/ContextId.sys.mjs": typeof import("moz-src:///browser/modules/ContextId.sys.mjs"),
+  "moz-src:///browser/modules/CustomTitlebar.sys.mjs": typeof import("moz-src:///browser/modules/CustomTitlebar.sys.mjs"),
   "moz-src:///browser/modules/PrivateBrowsingUI.sys.mjs": typeof import("moz-src:///browser/modules/PrivateBrowsingUI.sys.mjs"),
   "moz-src:///browser/modules/SerialDeviceSharingHelper.sys.mjs": typeof import("moz-src:///browser/modules/SerialDeviceSharingHelper.sys.mjs"),
   "moz-src:///browser/modules/UIDensityTelemetry.sys.mjs": typeof import("moz-src:///browser/modules/UIDensityTelemetry.sys.mjs"),

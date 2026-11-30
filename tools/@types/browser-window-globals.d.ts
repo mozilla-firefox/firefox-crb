@@ -70,11 +70,7 @@ declare namespace BrowserWindow {
     openTab(options?: { event?: Event; url?: string }): void;
   };
 
-  // browser-customtitlebar.js
-  var CustomTitlebar: {
-    readonly enabled: boolean;
-    allowedBy(condition: string, allow: boolean): void;
-  };
+  var CustomTitlebar: import("moz-src:///browser/modules/CustomTitlebar.sys.mjs").CustomTitlebar;
 
   // browser-sidebar.js
   type SidebarStateProps =

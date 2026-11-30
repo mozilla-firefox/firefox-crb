@@ -201,6 +201,7 @@
   "A11yUtils",
   "gSharedTabWarning",
   "gPageStyleMenu",
+  "CustomTitlebar",
   "gProfiles",
   "ContentPrefService2",
   "classifierService",

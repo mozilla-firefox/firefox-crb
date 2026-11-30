@@ -19,6 +19,8 @@ run-if = [
   "crashreporter",
 ]
 
+["browser_CustomTitlebar_windows.js"]
+
 ["browser_EveryWindow.js"]
 
 ["browser_HomePage_add_button.js"]

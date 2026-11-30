@@ -2,7 +2,47 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-class CustomTitlebarController {
+import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+
+const lazy = XPCOMUtils.declareLazy({
+  ToolbarIconColor: "moz-src:///browser/themes/ToolbarIconColor.sys.mjs",
+});
+
+/**
+ * Manages whether a browser window draws its tabs in the titlebar. Each window
+ * has its own instance, which `forWindow` creates on first use.
+ */
+export class CustomTitlebar {
+  static #instances = new WeakMap();
+
+  /**
+   * @param {Window} window
+   * @returns {CustomTitlebar} The window's instance.
+   */
+  static forWindow(window) {
+    let instance = CustomTitlebar.#instances.get(window);
+    if (!instance) {
+      instance = new CustomTitlebar(window);
+      CustomTitlebar.#instances.set(window, instance);
+    }
+    return instance;
+  }
+
+  /**
+   * @param {Window} window
+   */
+  static init(window) {
+    CustomTitlebar.forWindow(window).init();
+  }
+
+  /**
+   * @param {Window} window
+   */
+  static uninit(window) {
+    CustomTitlebar.forWindow(window).uninit();
+  }
+
   #window;
 
   #systemSupported = null;
@@ -87,7 +127,7 @@ class CustomTitlebarController {
 
     document.documentElement.toggleAttribute("customtitlebar", allowed);
 
-    ToolbarIconColor.inferFromText("customtitlebar", allowed);
+    lazy.ToolbarIconColor.inferFromText("customtitlebar", allowed);
     TabBarVisibility.update(true);
   }
 
@@ -95,5 +135,3 @@ class CustomTitlebarController {
     Services.prefs.removeObserver(this.#prefName, this);
   }
 }
-
-var CustomTitlebar = new CustomTitlebarController(window);

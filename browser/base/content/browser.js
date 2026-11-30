@@ -305,6 +305,12 @@ XPCOMUtils.defineLazyScriptGetter(
   "gPageStyleMenu",
   "chrome://browser/content/browser-pagestyle.js"
 );
+ChromeUtils.defineLazyGetter(this, "CustomTitlebar", () => {
+  let { CustomTitlebar: Titlebar } = ChromeUtils.importESModule(
+    "moz-src:///browser/modules/CustomTitlebar.sys.mjs"
+  );
+  return Titlebar.forWindow(window);
+});
 XPCOMUtils.defineLazyScriptGetter(
   this,
   "gProfiles",
