@@ -1,4 +1,7 @@
 class GtkIMContextEmulatorBase {
+  #filterKeyPress;
+  #expectedKeyEvent;
+
   constructor(aContextId) {
     this.QueryInterface = ChromeUtils.generateQI(["nsIGtkIMContextEmulator"]);
     this.contextId = aContextId ? aContextId : "ibus";
@@ -82,6 +85,72 @@ class GtkIMContextEmulatorBase {
     this.synthesizer.setContextID(this, id);
   }
 
+  #sendKeyEvent(aEvent, aIsPress, aFilterKeyPress) {
+    if (typeof aEvent === "string" || typeof aEvent === "number") {
+      // Simple case of just using a key name or number.
+      aEvent = { keyval: aEvent };
+    }
+    let { time, state, keyval, hardware_keycode, group, is_modifier } = aEvent;
+    time ??= 0;
+    state ??= 0;
+    hardware_keycode ??= 0x26; // default to "A" keycode
+    group ??= 0;
+    is_modifier ??= false;
+    if (typeof keyval === "string") {
+      if (keyval.length !== 1) {
+        throw new Error("key name must be 1 character long");
+      }
+      // For characters outside of Latin-1, the key code is different
+      // from the character code.
+      if (keyval.charCodeAt(0) >= 256) {
+        throw new Error("key name must be in Latin-1");
+      }
+      keyval = keyval.charCodeAt(0);
+    }
+    try {
+      this.#filterKeyPress = aFilterKeyPress;
+      this.#expectedKeyEvent = {
+        is_press: aIsPress,
+        time,
+        state,
+        keyval,
+        hardware_keycode,
+        group,
+        is_modifier,
+      };
+      this.synthesizer.sendKeyEvent(
+        this,
+        aIsPress,
+        time,
+        state,
+        keyval,
+        hardware_keycode,
+        group,
+        is_modifier
+      );
+    } finally {
+      this.#filterKeyPress = undefined;
+      this.#expectedKeyEvent = undefined;
+    }
+  }
+
+  // Simulate key press/release event.
+  //
+  // aEvent can be an ASCII character of the key to press, or a numerical
+  // key value from gdkkeysyms.h, or an object with time, state, keyval,
+  // hardware_keycode, group, and is_modifier properties corresponding to
+  // the same members of GdkEventKey.
+  //
+  // aFilterKeyPress determines what to do when gtk_im_context_filter_keypress
+  // is called on the event. If it's a boolean, it's the value to return.
+  // Otherwise, it should be a function to call which returns a boolean.
+  sendKeyPress(aEvent, aFilterKeyPress) {
+    this.#sendKeyEvent(aEvent, true, aFilterKeyPress);
+  }
+  sendKeyRelease(aEvent, aFilterKeyPress) {
+    this.#sendKeyEvent(aEvent, false, aFilterKeyPress);
+  }
+
   // nsIGtkIMContextEmulator (override some of them if needed)
 
   // gtk_im_context_get_preedit_string
@@ -112,6 +181,52 @@ class GtkIMContextEmulatorBase {
   onSetSurrounding(aText, aCursorIndex) {
     this.surroundingText.text = aText;
     this.surroundingText.cursorIndex = aCursorIndex;
+  }
+
+  // gtk_im_context_filter_keypress
+  onFilterKeyPress(
+    is_press,
+    time,
+    state,
+    keyval,
+    hardware_keycode,
+    group,
+    is_modifier
+  ) {
+    const event = {
+      is_press,
+      time,
+      state,
+      keyval,
+      hardware_keycode,
+      group,
+      is_modifier,
+    };
+    function stringifyKeyEvent(e) {
+      const fields = [
+        "is_press",
+        "time",
+        "state",
+        "keyval",
+        "hardware_keycode",
+        "group",
+        "is_modifier",
+      ];
+      return "{" + fields.map(f => `${f}:${e[f]}`).join(", ") + "}";
+    }
+    isnot(
+      this.#expectedKeyEvent,
+      undefined,
+      "gtk_im_context_filter_keypress should only be called while handling a keyboard event."
+    );
+    is(
+      stringifyKeyEvent(event),
+      stringifyKeyEvent(this.#expectedKeyEvent),
+      "Event passed to gtk_im_context_filter_keypress should be the last received keyboard event."
+    );
+    return typeof this.#filterKeyPress === "boolean"
+      ? this.#filterKeyPress
+      : this.#filterKeyPress();
   }
 
   onDetached() {

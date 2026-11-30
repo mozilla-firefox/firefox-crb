@@ -167,8 +167,14 @@ void GtkIMContextProxy::SetCursorLocation(
 bool GtkIMContextProxy::FilterKeypress(GdkEventKey* aGdkEventKey) const {
   MOZ_ASSERT(!mAssumeNoScriptToRun);
   if (mEmulator) [[unlikely]] {
-    // TODO
-    return false;
+    bool result = false;
+    nsresult rv = mEmulator->OnFilterKeyPress(
+        aGdkEventKey->type == GDK_KEY_PRESS, aGdkEventKey->time,
+        aGdkEventKey->state, aGdkEventKey->keyval,
+        aGdkEventKey->hardware_keycode, aGdkEventKey->group,
+        aGdkEventKey->is_modifier, &result);
+    NS_WARNING_ASSERTION(NS_SUCCEEDED(rv), "OnFilterKeyPress failed");
+    return result;
   }
   return gtk_im_context_filter_keypress(mContext, aGdkEventKey) != FALSE;
 }
@@ -433,6 +439,39 @@ NS_IMETHODIMP GtkIMETester::SetContextID(nsIGtkIMContextEmulator* aSender,
   }
   mIMContextWrapper->mMultiContext->mEmulatorContextId = aID;
   mIMContextWrapper->UpdateIMContextID();
+  return NS_OK;
+}
+
+NS_IMETHODIMP GtkIMETester::SendKeyEvent(nsIGtkIMContextEmulator* aSender,
+                                         bool aIsPress, uint32_t aTime,
+                                         uint32_t aState, uint32_t aKeyval,
+                                         uint16_t aHardwareKeycode,
+                                         uint8_t aGroup, bool aIsModifier) {
+  const GtkIMContextProxy* proxy =
+      mIMContextWrapper ? mIMContextWrapper->GetCurrentContext() : nullptr;
+  if (NS_WARN_IF(!proxy) || NS_WARN_IF(proxy->mEmulator != aSender)) {
+    return NS_ERROR_FAILURE;
+  }
+  RefPtr<nsWindow> window = mIMContextWrapper->mOwnerWindow;
+  if (NS_WARN_IF(!window)) {
+    return NS_ERROR_FAILURE;
+  }
+  GdkEventKey event = {
+      .type = aIsPress ? GDK_KEY_PRESS : GDK_KEY_RELEASE,
+      .window = window->GetGdkWindow(),
+      .send_event = TRUE,
+      .time = aTime,
+      .state = aState,
+      .keyval = aKeyval,
+      .hardware_keycode = aHardwareKeycode,
+      .group = aGroup,
+      .is_modifier = aIsModifier,
+  };
+  if (aIsPress) {
+    window->OnKeyPressEvent(&event);
+  } else {
+    window->OnKeyReleaseEvent(&event);
+  }
   return NS_OK;
 }
 
