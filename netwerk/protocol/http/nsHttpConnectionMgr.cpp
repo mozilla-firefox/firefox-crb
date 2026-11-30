@@ -1580,7 +1580,8 @@ static bool IsBlockedByRequestContext(nsHttpTransaction* aTrans) {
 }
 
 // Returns true if aTrans must wait for the request context's blocking
-// transactions before going onto an HTTP/2 or HTTP/3 connection.
+// transactions before going onto an HTTP/2 or HTTP/3 connection. Only
+// low-priority requests are held, e.g. images not yet known to be displayed.
 static bool HoldForBlockingOnMultiplexedConn(nsHttpTransaction* aTrans) {
   if (!StaticPrefs::network_http_multiplexed_respect_blocking()) {
     aTrans->RemoveDispatchedAsBlocking(); /* just in case */
@@ -1592,6 +1593,7 @@ static bool HoldForBlockingOnMultiplexedConn(nsHttpTransaction* aTrans) {
     return false;
   }
   return !(caps & (NS_HTTP_LOAD_UNBLOCKED | NS_HTTP_URGENT_START)) &&
+         aTrans->Priority() > nsISupportsPriority::PRIORITY_NORMAL &&
          IsBlockedByRequestContext(aTrans);
 }
 
@@ -2541,6 +2543,10 @@ void nsHttpConnectionMgr::OnMsgReschedTransaction(int32_t priority,
 
   if (ent) {
     ent->ReschedTransaction(trans);
+    if (StaticPrefs::network_http_multiplexed_respect_blocking() &&
+        priority <= nsISupportsPriority::PRIORITY_NORMAL) {
+      ProcessPendingQForEntry(ent);
+    }
   }
 }
 
