@@ -45,6 +45,9 @@ with Files("mozperftest/**"):
 with Files("sites/**"):
     BUG_COMPONENT = ("Firefox Build System", "Mach Core")
 
+with Files("mozlint/**"):
+    SCHEDULES.exclusive = []
+
 
 SPHINX_PYTHON_PACKAGE_DIRS += [
     "mach",
