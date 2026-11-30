@@ -1273,6 +1273,12 @@ already_AddRefed<imgRequestProxy> imgRequestProxyStatic::NewClonedProxy() {
       image, currentPrincipal, triggeringPrincipal, hadCrossOriginRedirects);
 }
 
+// The final OnLoadComplete arrived while deferred, so only its replay remains.
+// A multipart image whose last part hasn't arrived yet is still loading.
+bool imgRequestProxy::IsDeferredLoadComplete() {
+  return mLoadNotificationState == LoadNotificationState::PendingWithLastPart;
+}
+
 bool imgRequestProxy::ShouldBeDeferred() { return true; }
 
 bool imgRequestProxy::IsDeferred() {
