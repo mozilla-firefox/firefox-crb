@@ -13,6 +13,12 @@ const { ChatConversation, MESSAGE_ROLE, ChatMessage } =
 const { PromptRecordsTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/PromptRecordsTestUtils.sys.mjs"
 );
+const { loadPrompt } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs"
+);
+const { MODEL_FEATURES } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
+);
 const { SecurityProperties } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/SecurityProperties.sys.mjs"
 );
@@ -36,10 +42,6 @@ const { MemoriesManager } = ChromeUtils.importESModule(
 
 const { EmbeddingsGenerator } = ChromeUtils.importESModule(
   "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs"
-);
-
-const { _setLoadPromptForTesting } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs"
 );
 
 const lazy = {};
@@ -1616,7 +1618,7 @@ add_task(async function test_addUserMessage_sets_memories_fields() {
 add_task(async function test_generatePrompt_emitsUserMessage() {
   const sandbox = lazy.sinon.createSandbox();
   const conversation = new ChatConversation({});
-  _setLoadPromptForTesting(lazy.sinon.stub().resolves("system prompt"));
+  PromptRecordsTestUtils.setCustomPrompts({ chat: "system prompt" });
   sandbox.stub(conversation, "injectRealTimeContext").resolves(null);
   sandbox.stub(conversation, "injectMemoriesContext").resolves(null);
 
@@ -1630,14 +1632,14 @@ add_task(async function test_generatePrompt_emitsUserMessage() {
   Assert.ok(emittedMessage, "event should have been emitted");
   Assert.equal(emittedMessage.content.body, "hello");
   Assert.equal(emittedMessage.role, MESSAGE_ROLE.USER);
-  _setLoadPromptForTesting(null);
+  await PromptRecordsTestUtils.restore();
   sandbox.restore();
 });
 
 add_task(async function test_generatePrompt_skipUserDispatch() {
   const sandbox = lazy.sinon.createSandbox();
   const conversation = new ChatConversation({});
-  _setLoadPromptForTesting(lazy.sinon.stub().resolves("system prompt"));
+  PromptRecordsTestUtils.setCustomPrompts({ chat: "system prompt" });
   sandbox.stub(conversation, "injectRealTimeContext").resolves(null);
   sandbox.stub(conversation, "injectMemoriesContext").resolves(null);
 
@@ -1652,7 +1654,7 @@ add_task(async function test_generatePrompt_skipUserDispatch() {
     !emitted,
     "event should not be emitted when skipUserDispatch is true"
   );
-  _setLoadPromptForTesting(null);
+  await PromptRecordsTestUtils.restore();
   sandbox.restore();
 });
 
@@ -1677,7 +1679,7 @@ add_task(async function test_generatePrompt_memoriesContextErrorDoesNotThrow() {
     .rejects(new Error("Failed to download embedding model"));
 
   const conversation = new ChatConversation({});
-  _setLoadPromptForTesting(lazy.sinon.stub().resolves("system prompt"));
+  PromptRecordsTestUtils.setCustomPrompts({ chat: "system prompt" });
   sandbox.stub(conversation, "injectRealTimeContext").callsFake(async msg => {
     msg.content.userContext ??= {};
     msg.content.userContext.realTimeContext = "real time context";
@@ -1709,7 +1711,7 @@ add_task(async function test_generatePrompt_memoriesContextErrorDoesNotThrow() {
 
   await MemoryStore.hardDeleteMemory("memory-embed-fail", "other");
   MemoriesManager._clearEmbeddingsCache();
-  _setLoadPromptForTesting(null);
+  await PromptRecordsTestUtils.restore();
   sandbox.restore();
 });
 
@@ -1717,7 +1719,7 @@ add_task(
   async function test_generatePrompt_userContextPopulatedBeforeResolving() {
     const sandbox = lazy.sinon.createSandbox();
     const conversation = new ChatConversation({});
-    _setLoadPromptForTesting(lazy.sinon.stub().resolves("system prompt"));
+    PromptRecordsTestUtils.setCustomPrompts({ chat: "system prompt" });
     sandbox.stub(conversation, "injectRealTimeContext").callsFake(async msg => {
       msg.content.userContext ??= {};
       msg.content.userContext.realTimeContext = "real time context";
@@ -1747,7 +1749,7 @@ add_task(
         "memoriesContext should be set on userContext before generatePrompt resolves"
       );
     });
-    _setLoadPromptForTesting(null);
+    await PromptRecordsTestUtils.restore();
     sandbox.restore();
   }
 );
@@ -1818,7 +1820,7 @@ add_task(
   async function test_generatePrompt_commitsPrivateData_when_hasTabInfo() {
     const conversation = new ChatConversation({});
     const sandbox = lazy.sinon.createSandbox();
-    _setLoadPromptForTesting(lazy.sinon.stub().resolves("system prompt"));
+    PromptRecordsTestUtils.setCustomPrompts({ chat: "system prompt" });
 
     sandbox.stub(conversation, "injectRealTimeContext").callsFake(async () => {
       conversation.securityProperties.setPrivateData();
@@ -1831,7 +1833,7 @@ add_task(
       conversation.securityProperties.privateData,
       "privateData should be committed true when injectRealTimeContext stages it"
     );
-    _setLoadPromptForTesting(null);
+    await PromptRecordsTestUtils.restore();
     sandbox.restore();
   }
 );
@@ -1840,7 +1842,7 @@ add_task(
   async function test_generatePrompt_commitsPrivateData_when_memoriesEnabled() {
     const conversation = new ChatConversation({});
     const sandbox = lazy.sinon.createSandbox();
-    _setLoadPromptForTesting(lazy.sinon.stub().resolves("system prompt"));
+    PromptRecordsTestUtils.setCustomPrompts({ chat: "system prompt" });
 
     sandbox.stub(conversation, "injectRealTimeContext").resolves(null);
     sandbox.stub(conversation, "injectMemoriesContext").callsFake(async () => {
@@ -1855,7 +1857,7 @@ add_task(
       conversation.securityProperties.privateData,
       "privateData should be committed true when injectMemoriesContext stages it"
     );
-    _setLoadPromptForTesting(null);
+    await PromptRecordsTestUtils.restore();
     sandbox.restore();
   }
 );
@@ -1864,7 +1866,7 @@ add_task(
   async function test_generatePrompt_doesNotSetPrivateData_when_noTabOrMemories() {
     const conversation = new ChatConversation({});
     const sandbox = lazy.sinon.createSandbox();
-    _setLoadPromptForTesting(lazy.sinon.stub().resolves("system prompt"));
+    PromptRecordsTestUtils.setCustomPrompts({ chat: "system prompt" });
 
     sandbox.stub(conversation, "injectRealTimeContext").resolves(null);
     sandbox.stub(conversation, "injectMemoriesContext").resolves(null);
@@ -1875,7 +1877,7 @@ add_task(
       !conversation.securityProperties.privateData,
       "privateData should remain false when no private data was staged"
     );
-    _setLoadPromptForTesting(null);
+    await PromptRecordsTestUtils.restore();
     sandbox.restore();
   }
 );
@@ -1979,16 +1981,16 @@ add_task(async function test_convertUrlToToken_tokenGeneration() {
 
 add_task(async function test_generatePrompt_systemPrompt_from_composer() {
   const sandbox = lazy.sinon.createSandbox();
-  _setLoadPromptForTesting(
-    lazy.sinon.stub().resolves("composed system prompt body")
-  );
+  PromptRecordsTestUtils.setCustomPrompts({
+    chat: "composed system prompt body",
+  });
   const conversation = new ChatConversation({});
   sandbox.stub(conversation, "injectRealTimeContext").resolves(null);
   sandbox.stub(conversation, "injectMemoriesContext").resolves(null);
 
   await conversation.generatePrompt("hello", null);
 
-  _setLoadPromptForTesting(null);
+  await PromptRecordsTestUtils.restore();
   sandbox.restore();
 
   const systemMessage = conversation.messages.find(
@@ -2002,11 +2004,14 @@ add_task(async function test_generatePrompt_systemPrompt_from_composer() {
 });
 
 add_task(async function test_generatePrompt_persistsPromptVersion() {
+  // The packaged chat prompt would otherwise look the location up.
+  Services.prefs.setBoolPref("browser.smartwindow.location.enabled", false);
+  registerCleanupFunction(() =>
+    Services.prefs.clearUserPref("browser.smartwindow.location.enabled")
+  );
   const sandbox = lazy.sinon.createSandbox();
-  _setLoadPromptForTesting(async () => ({
-    prompt: "system prompt with table instructions",
-    version: "chat-v1",
-  }));
+  const { version } = await loadPrompt(MODEL_FEATURES.CHAT);
+  Assert.ok(version, "The packaged chat prompt has a version");
 
   const conversation = new ChatConversation({});
   sandbox.stub(conversation, "injectRealTimeContext").resolves(null);
@@ -2019,16 +2024,15 @@ add_task(async function test_generatePrompt_persistsPromptVersion() {
   );
   Assert.equal(
     systemMessage.content.version,
-    "chat-v1",
+    version,
     "version is stored on the system message content"
   );
   Assert.equal(
     conversation.systemPromptVersion,
-    "chat-v1",
+    version,
     "getter reads the version from the system message"
   );
 
-  _setLoadPromptForTesting(null);
   sandbox.restore();
 });
 

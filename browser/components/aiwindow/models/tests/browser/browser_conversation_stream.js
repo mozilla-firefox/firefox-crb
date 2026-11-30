@@ -41,9 +41,6 @@ const { IntentClassifier } = ChromeUtils.importESModule(
 const { GET_PAGE_CONTENT } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs"
 );
-const { _setLoadPromptForTesting } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs"
-);
 
 AIWindowTestUtils.init(this, window);
 
@@ -481,7 +478,7 @@ async function setupSmartPageChatEnvironment() {
   });
 
   await PromptRecordsTestUtils.serve(records);
-  _setLoadPromptForTesting(async () => "Test system prompt.");
+  PromptRecordsTestUtils.setCustomPrompts({ chat: "Test system prompt." });
 
   await SpecialPowers.pushPrefEnv({
     set: [
@@ -691,7 +688,6 @@ add_task(async function test_chat_tool_call_reads_smartpage_and_sets_flags() {
       await AITabStore.deleteBySlug(page.slug);
     }
     intentStub.restore();
-    _setLoadPromptForTesting(null);
     await PromptRecordsTestUtils.restore();
     await SpecialPowers.popPrefEnv();
   }
