@@ -17,6 +17,7 @@ def assert_browsing_context(
     context,
     children=None,
     client_window=None,
+    has_planned_navigation=None,
     original_opener=None,
     parent_expected=True,
     parent=None,
@@ -64,6 +65,9 @@ def assert_browsing_context(
     assert info["url"] == url
     assert info["userContext"] == user_context
     assert info["originalOpener"] == original_opener
+
+    if has_planned_navigation is not None:
+        assert info["hasPlannedNavigation"] == has_planned_navigation
 
 
 async def assert_document_status(bidi_session, context, get_document_focus, visible, focused):
