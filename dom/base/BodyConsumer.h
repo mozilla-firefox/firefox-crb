@@ -111,10 +111,7 @@ class BodyConsumer final : public AbortFollower,
     MaybeAbortConsumption();
     GlobalTeardownObserver::DisconnectFromOwner();
   }
-  void FrozenCallback(nsIGlobalObject* aGlobal) override {
-    // XXX: But we should not abort on window freeze, see bug 1910124
-    MaybeAbortConsumption();
-  }
+  void FrozenCallback(nsIGlobalObject* aGlobal) override;
 
   nsCOMPtr<nsIThread> mTargetThread;
   nsCOMPtr<nsISerialEventTarget> mMainThreadEventTarget;

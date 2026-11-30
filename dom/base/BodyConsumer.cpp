@@ -23,6 +23,7 @@
 #include "mozilla/dom/WorkerScope.h"
 #include "mozilla/ipc/PBackgroundSharedTypes.h"
 #include "nsComponentManagerUtils.h"
+#include "nsDocShell.h"
 #include "nsIFile.h"
 #include "nsIInputStream.h"
 #include "nsIStreamLoader.h"
@@ -784,6 +785,14 @@ void BodyConsumer::MaybeAbortConsumption() {
   AssertIsOnMainThread();
 
   ContinueConsumeBody(NS_BINDING_ABORTED, 0, nullptr);
+}
+
+void BodyConsumer::FrozenCallback(nsIGlobalObject* aGlobal) {
+  // Without request deferral, keep the old behaviour of aborting on freeze,
+  // see bug 1910124.
+  if (!nsDocShell::BFCacheRequestDeferralEnabled()) {
+    MaybeAbortConsumption();
+  }
 }
 
 void BodyConsumer::RunAbortAlgorithm() {
