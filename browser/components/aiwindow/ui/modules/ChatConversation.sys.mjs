@@ -529,6 +529,16 @@ export class ChatConversation extends Conversation {
   }
 
   /**
+   * Whether the conversation has used up its allowed chat turns.
+   *
+   * @param {number} maxTurns - Turns allowed; zero or less means no limit.
+   * @returns {boolean}
+   */
+  hasReachedTurnLimit(maxTurns) {
+    return maxTurns > 0 && this.currentTurnIndex() + 1 >= maxTurns;
+  }
+
+  /**
    * Add a user message to the conversation
    *
    * @todo Bug 2005424
