@@ -266,7 +266,8 @@ class IMEContentObserver final : public nsStubMutationObserver,
   State GetState() const;
   bool InitWithEditor(nsPresContext& aPresContext, dom::Element* aElement,
                       EditorBase& aEditorBase);
-  void OnIMEReceivedFocus();
+  class IMENotificationSender;
+  void OnIMEReceivedFocus(const IMENotificationSender&);
   void Clear();
 
   dom::Element* ComputeRootElement(PresShell* aPresShell) const;
@@ -302,18 +303,38 @@ class IMEContentObserver final : public nsStubMutationObserver,
 
   void PostFocusSetNotification();
   void MaybeNotifyIMEOfFocusSet();
+  void ClearNotifyingIMEOfFocusSet() { mNeedsToNotifyIMEOfFocusSet = false; }
   void PostTextChangeNotification();
   void MaybeNotifyIMEOfTextChange(const TextChangeData&);
   void CancelNotifyingIMEOfTextChange();
+  void ClearNotifyingIMEOfTextChange() {
+    mTextChangeData.Clear();
+    mNeedsToNotifyIMEOfTextChange = false;
+  }
   void PostSelectionChangeNotification();
   void MaybeNotifyIMEOfSelectionChange(bool aCausedByComposition,
                                        bool aCausedBySelectionEvent,
                                        bool aOccurredDuringComposition);
+  void ClearNotifyingIMEOfSelectionChange() {
+    mNeedsToNotifyIMEOfSelectionChange = false;
+  }
   enum class Immediately : bool { No, Yes };
   void PostLayoutChangeNotification(Immediately aImmediately);
   void MaybeNotifyIMEOfLayoutChange(Immediately aImmediately);
   void CancelNotifyingIMEOfLayoutChange();
+  void ClearNotifyingIMEOfLayoutChange() {
+    mTicksUntilNotifyIMEOfLayoutChange = 0;
+  }
   void PostCompositionEventHandledNotification();
+  void ClearNotifyingIMEOfCompositionEventHandled() {
+    mNeedsToNotifyIMEOfCompositionEventHandled = false;
+  }
+
+  void ClearNotifyingIMEOfContentChange() {
+    ClearNotifyingIMEOfTextChange();
+    ClearNotifyingIMEOfSelectionChange();
+    ClearNotifyingIMEOfLayoutChange();
+  }
 
   void ContentAdded(nsINode* aContainer, nsIContent* aFirstContent,
                     nsIContent* aLastContent);
@@ -386,12 +407,9 @@ class IMEContentObserver final : public nsStubMutationObserver,
                IMENotificationRequest::LayoutChange);
   }
   void ClearPendingNotifications() {
-    mNeedsToNotifyIMEOfFocusSet = false;
-    mNeedsToNotifyIMEOfTextChange = false;
-    mNeedsToNotifyIMEOfSelectionChange = false;
-    mTicksUntilNotifyIMEOfLayoutChange = 0;
-    mNeedsToNotifyIMEOfCompositionEventHandled = false;
-    mTextChangeData.Clear();
+    ClearNotifyingIMEOfFocusSet();
+    ClearNotifyingIMEOfContentChange();
+    ClearNotifyingIMEOfCompositionEventHandled();
   }
   bool NeedsToNotifyIMEOfSomething() const {
     return mNeedsToNotifyIMEOfFocusSet || mNeedsToNotifyIMEOfTextChange ||
