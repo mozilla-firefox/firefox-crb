@@ -1564,6 +1564,37 @@ nsresult nsHttpConnectionMgr::MakeNewConnection(
   return NS_OK;
 }
 
+static bool IsBlockedByRequestContext(nsHttpTransaction* aTrans) {
+  nsIRequestContext* requestContext = aTrans->RequestContext();
+  if (!requestContext) {
+    return false;
+  }
+  uint32_t blockers = 0;
+  if (NS_FAILED(requestContext->GetBlockingTransactionCount(&blockers)) ||
+      !blockers) {
+    return false;
+  }
+  LOG(("   blocked by request context: [rc=%p trans=%p blockers=%d]\n",
+       requestContext, aTrans, blockers));
+  return true;
+}
+
+// Returns true if aTrans must wait for the request context's blocking
+// transactions before going onto an HTTP/2 or HTTP/3 connection.
+static bool HoldForBlockingOnMultiplexedConn(nsHttpTransaction* aTrans) {
+  if (!StaticPrefs::network_http_multiplexed_respect_blocking()) {
+    aTrans->RemoveDispatchedAsBlocking(); /* just in case */
+    return false;
+  }
+  uint32_t caps = aTrans->Caps();
+  if (caps & NS_HTTP_LOAD_AS_BLOCKING) {
+    aTrans->DispatchedAsBlocking();
+    return false;
+  }
+  return !(caps & (NS_HTTP_LOAD_UNBLOCKED | NS_HTTP_URGENT_START)) &&
+         IsBlockedByRequestContext(aTrans);
+}
+
 // returns OK if a connection is found for the transaction
 //   and the transaction is started.
 // returns ERROR_NOT_AVAILABLE if no connection can be found and it
@@ -1678,8 +1709,10 @@ nsresult nsHttpConnectionMgr::TryDispatchTransaction(
       if ((caps & NS_HTTP_ALLOW_KEEPALIVE) ||
           (caps & NS_HTTP_ALLOW_SPDY_WITHOUT_KEEPALIVE) ||
           !conn->IsExperienced()) {
+        if (HoldForBlockingOnMultiplexedConn(trans)) {
+          return NS_ERROR_NOT_AVAILABLE;
+        }
         LOG(("   dispatch to spdy: [conn=%p]\n", conn.get()));
-        trans->RemoveDispatchedAsBlocking(); /* just in case */
         nsresult rv = DispatchTransaction(ent, trans, conn);
         NS_ENSURE_SUCCESS(rv, rv);
         return NS_OK;
@@ -1693,19 +1726,8 @@ nsresult nsHttpConnectionMgr::TryDispatchTransaction(
   // need to just leave it in the queue until those are complete unless it is
   // explicitly marked as unblocked.
   if (!(caps & NS_HTTP_LOAD_AS_BLOCKING)) {
-    if (!(caps & NS_HTTP_LOAD_UNBLOCKED)) {
-      nsIRequestContext* requestContext = trans->RequestContext();
-      if (requestContext) {
-        uint32_t blockers = 0;
-        if (NS_SUCCEEDED(
-                requestContext->GetBlockingTransactionCount(&blockers)) &&
-            blockers) {
-          // need to wait for blockers to clear
-          LOG(("   blocked by request context: [rc=%p trans=%p blockers=%d]\n",
-               requestContext, trans, blockers));
-          return NS_ERROR_NOT_AVAILABLE;
-        }
-      }
+    if (!(caps & NS_HTTP_LOAD_UNBLOCKED) && IsBlockedByRequestContext(trans)) {
+      return NS_ERROR_NOT_AVAILABLE;
     }
   } else {
     // Mark the transaction and its load group as blocking right now to prevent
@@ -2241,6 +2263,11 @@ void nsHttpConnectionMgr::DispatchSpdyPendingQ(
                connH2 && connH2->CanDirectlyActivate()) {
       conn = connH2;
     } else {
+      leftovers.AppendElement(pendingTransInfo);
+      continue;
+    }
+
+    if (HoldForBlockingOnMultiplexedConn(pendingTransInfo->Transaction())) {
       leftovers.AppendElement(pendingTransInfo);
       continue;
     }
