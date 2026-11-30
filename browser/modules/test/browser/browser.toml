@@ -37,6 +37,8 @@ run-if = [
 
 ["browser_ProcessHangNotifications.js"]
 
+["browser_ReduceMotionManager_windows.js"]
+
 ["browser_ReducedProtectionNotification.js"]
 https_first_disabled = true
 
