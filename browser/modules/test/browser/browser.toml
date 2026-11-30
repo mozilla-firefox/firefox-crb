@@ -72,6 +72,8 @@ support-files = [
 
 ["browser_UIDensityTelemetry.js"]
 
+["browser_UIDensity_windows.js"]
+
 ["browser_URILoadingHelper_chromeless.js"]
 
 ["browser_UnsubmittedCrashHandler.js"]

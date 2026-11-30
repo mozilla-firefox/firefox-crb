@@ -4,6 +4,10 @@
 
 "use strict";
 
+const { UIDensityTelemetry } = ChromeUtils.importESModule(
+  "moz-src:///browser/modules/UIDensityTelemetry.sys.mjs"
+);
+
 // Tests the ui_density.mode event: the startup event, the events recorded when
 // the user changes the "Window density" setting, and the events recorded when
 // the automatic setting resolves to a different density on its own

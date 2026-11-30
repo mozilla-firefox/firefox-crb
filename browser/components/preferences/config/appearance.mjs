@@ -27,7 +27,7 @@ const FORCED_COLORS_QUERY = matchMedia("(forced-colors)");
 // theme-aware icon shows the variant matching the surface it's previewed on.
 const COLOR_SCHEME_QUERY = matchMedia("(prefers-color-scheme: dark)");
 
-// browser.uidensity mode values are defined by gUIDensity in browser.js;
+// browser.uidensity mode values are defined by gUIDensity (UIDensity.sys.mjs);
 // reference them through the chrome window so the two stay in sync.
 function getUIDensity() {
   // @ts-ignore topChromeWindow global
@@ -174,7 +174,7 @@ Preferences.addSetting({
   deps: ["uiDensityPref"],
   visible: () => Services.prefs.getBoolPref("browser.nova.enabled", false),
   // Map the browser.uidensity pref to one of the radio options. When the pref
-  // has no user value, gUIDensity (see browser.js) chooses the density
+  // has no user value, gUIDensity (see UIDensity.sys.mjs) chooses the density
   // automatically: small windows are auto-compacted based on
   // browser.compactmode.auto.threshold and tablet mode switches to touch. An
   // explicit user value pins the density to the matching option, so users who

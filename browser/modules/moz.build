@@ -161,6 +161,7 @@ MOZ_SRC_FILES += [
     "PrivateBrowsingUI.sys.mjs",
     "ReduceMotionManager.sys.mjs",
     "SerialDeviceSharingHelper.sys.mjs",
+    "UIDensity.sys.mjs",
     "UIDensityTelemetry.sys.mjs",
     "Win10TabletModeUpdater.sys.mjs",
     "Win7Features.sys.mjs",

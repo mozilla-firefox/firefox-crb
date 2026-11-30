@@ -52,9 +52,9 @@ function cssVar(win, name) {
     .trim();
 }
 
-// Runs `callback` with only the collapsed-launcher width branch of
-// _shouldAutoCompact() able to activate compact mode, so compact tracks the launcher
-// state alone. Resizing the window narrow enough to cross the width threshold
+// Runs `callback` with only the collapsed-launcher width check of the
+// auto-compact heuristic able to activate compact mode, so compact tracks the
+// launcher state alone. Resizing the window narrow enough to cross the width threshold
 // naturally isn't an option (resizeTo below the WM minimum width is unreliable
 // in CI), so instead:
 //   - zero out the tabstrip height, which makes the height ratio 0 so

@@ -421,9 +421,9 @@ the same in both, and most of the differences are invisible in the source.
 ### UI density
 
 `browser.uidensity` is 0 for normal, 1 for compact and 2 for touch density
-(`gUIDensity` in `browser.js`). Compact and touch set `uidensity="compact"` or
-`uidensity="touch"` on the window's root, and normal density removes the
-attribute. The pref is not the only input:
+(`gUIDensity`, see `browser/modules/UIDensity.sys.mjs`). Compact and touch set
+`uidensity="compact"` or `uidensity="touch"` on the window's root, and normal
+density removes the attribute. The pref is not the only input:
 
 - With Nova enabled and no user value for `browser.uidensity`, a window
   compacts itself when it is small: when 36px is more than
