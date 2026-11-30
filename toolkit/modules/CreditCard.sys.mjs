@@ -26,6 +26,18 @@ const SUPPORTED_NETWORKS = Object.freeze([
   "visa",
 ]);
 
+const NETWORK_L10N_IDS = new Map([
+  ["amex", "autofill-card-network-amex"],
+  ["cartebancaire", "autofill-card-network-cartebancaire"],
+  ["diners", "autofill-card-network-diners"],
+  ["discover", "autofill-card-network-discover"],
+  ["jcb", "autofill-card-network-jcb"],
+  ["mastercard", "autofill-card-network-mastercard"],
+  ["mir", "autofill-card-network-mir"],
+  ["unionpay", "autofill-card-network-unionpay"],
+  ["visa", "autofill-card-network-visa"],
+]);
+
 // The Fluent messages naming the security code of the networks that have their
 // own name for it. Any other network uses the general name.
 const SECURITY_CODE_L10N_IDS = new Map([
@@ -461,12 +473,10 @@ export class CreditCard {
 
   /**
    * Localised names for supported networks are available in
-   * `browser/preferences/formAutofill.ftl`.
+   * `toolkit/formautofill/formAutofill.ftl`.
    */
   static getNetworkL10nId(network) {
-    return this.isValidNetwork(network)
-      ? `autofill-card-network-${network}`
-      : null;
+    return NETWORK_L10N_IDS.get(network) ?? null;
   }
 
   /**
