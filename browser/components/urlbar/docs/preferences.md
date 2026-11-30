@@ -140,11 +140,11 @@ browser.urlbar.autoFill (boolean, default: true)
 : Autofill is the the feature that automatically completes domains and URLs that
   the user has visited as the user is typing them in the urlbar textbox.
 
-browser.urlbar.autoFill.adaptiveHistory.enabled (boolean, default: false)
+browser.urlbar.autoFill.adaptiveHistory.enabled (boolean, default: true on Nightly, false otherwise)
 
 : Whether adaptive history autofill feature is enabled.
 
-browser.urlbar.autoFill.adaptiveHistory.useCountThreshold (float, default: 1.0)
+browser.urlbar.autoFill.adaptiveHistory.useCountThreshold (float, default: 0.47)
 
 : Threshold for use count of input history that we handle as adaptive history
   autofill. If the use count is this value or more, it will be a candidate.
@@ -312,7 +312,7 @@ browser.urlbar.temporal.featureGate (boolean, default: false)
 
 : Feature gate pref for temporal search suggestions in the zero prefix view.
 
-browser.urlbar.temporal.rowCount (integer, default: 3)
+browser.urlbar.temporal.rowCount (integer, default: 5)
 
 : The maximum number of temporal search suggestions to show.
 
@@ -336,11 +336,11 @@ browser.fixup.dns_first_for_single_words (boolean, default: false)
 These preferences are experimental and not officially supported. They could be
 removed at any time.
 
-browser.urlbar.suggest.calculator (boolean, default: false)
+browser.urlbar.suggest.calculator (boolean, default: true)
 
 : Whether results will include a calculator.
 
-browser.urlbar.unitConversion.enabled (boolean, default: false)
+browser.urlbar.unitConversion.enabled (boolean, default: true)
 
 : Whether unit conversion is enabled.
 
