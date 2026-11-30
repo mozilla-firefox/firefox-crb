@@ -178,6 +178,34 @@ class ManifestStorageTest {
     }
 
     @Test
+    fun `load recent manifests by scope only asks for manifests used since the deadline`() = runTest {
+        val currentTime = System.currentTimeMillis()
+        val storage = spy(ManifestStorage(testContext, currentTimeMillis = { currentTime }))
+        val dao = mockDatabase(storage)
+        val deadline = currentTime - ManifestStorage.ACTIVE_THRESHOLD_MS
+
+        whenever(dao.getRecentManifestsByScope("https://pwa.example.com/page", deadline))
+            .thenReturn(listOf(ManifestEntity(exampleWebAppManifest)))
+
+        assertEquals(
+            listOf(exampleWebAppManifest),
+            storage.loadRecentManifestsByScope("https://pwa.example.com/page"),
+        )
+    }
+
+    @Test
+    fun `load recent manifests by scope returns an empty list if no manifest is found`() = runTest {
+        val currentTime = System.currentTimeMillis()
+        val storage = spy(ManifestStorage(testContext, currentTimeMillis = { currentTime }))
+        val dao = mockDatabase(storage)
+        val deadline = currentTime - ManifestStorage.ACTIVE_THRESHOLD_MS
+
+        whenever(dao.getRecentManifestsByScope("https://example.com/", deadline)).thenReturn(emptyList())
+
+        assertTrue(storage.loadRecentManifestsByScope("https://example.com/").isEmpty())
+    }
+
+    @Test
     fun `has recent manifest returns false if no manifest is found`() = runTest {
         val storage = spy(ManifestStorage(testContext))
         val dao = mockDatabase(storage)
