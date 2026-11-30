@@ -492,9 +492,8 @@ class DownloadsFeature(
         val packageManager = context.packageManagerCompatHelper
 
         val browsers =
-            Browsers.findResolvers(context, packageManager, includeThisApp = true).associateBy {
-                it.activityInfo.identifier
-            }
+            queryResolversSafely { Browsers.findResolvers(context, packageManager, includeThisApp = true) }
+                .associateBy { it.activityInfo.identifier }
 
         val thisApp =
             browsers.values
@@ -507,7 +506,7 @@ class DownloadsFeature(
             return listOfNotNull(thisApp)
         }
 
-        val apps =
+        val apps = queryResolversSafely {
             Browsers.findResolvers(
                 context,
                 packageManager,
@@ -515,10 +514,25 @@ class DownloadsFeature(
                 url = download.url,
                 contentType = download.contentType,
             )
+        }
         // Remove browsers and returns only the apps that can perform a download plus this app.
         return apps
             .filter { !browsers.contains(it.activityInfo.identifier) }
             .map { it.toDownloaderApp(context, download) } + listOfNotNull(thisApp)
+    }
+
+    /**
+     * Runs a package manager query, treating a [SecurityException] thrown by the system (e.g. when
+     * the package manager refuses to resolve the intent built for a download) as "no results"
+     * instead of crashing the app.
+     */
+    private inline fun queryResolversSafely(query: () -> List<ResolveInfo>): List<ResolveInfo> {
+        return try {
+            query()
+        } catch (e: SecurityException) {
+            logger.warn("Unable to query apps that can handle the download", e)
+            emptyList()
+        }
     }
 
     @VisibleForTesting

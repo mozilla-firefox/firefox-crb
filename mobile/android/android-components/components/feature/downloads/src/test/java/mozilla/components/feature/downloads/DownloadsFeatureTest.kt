@@ -1150,6 +1150,99 @@ class DownloadsFeatureTest {
         }
 
     @Test
+    fun `GIVEN the package manager throws a SecurityException WHEN getting downloader apps THEN return only our app`() =
+        runTest(testDispatcher) {
+            val context = mock<Context>()
+            val download =
+                DownloadState(
+                    url = "https://example.com/file.pdf",
+                    contentType = "application/pdf",
+                    sessionId = "test-tab",
+                )
+            val app = mock<ResolveInfo>()
+
+            val activityInfo = mock<ActivityInfo>()
+            app.activityInfo = activityInfo
+            val nonLocalizedLabel = "nonLocalizedLabel"
+            val packageName = "packageName"
+            val appName = "Fenix"
+
+            activityInfo.packageName = packageName
+            activityInfo.name = appName
+            activityInfo.exported = true
+
+            val packageManager = mock<PackageManager>()
+            whenever(context.packageManager).thenReturn(packageManager)
+            whenever(context.packageName).thenReturn(packageName)
+            whenever(app.loadLabel(packageManager)).thenReturn(nonLocalizedLabel)
+
+            // Browser queries succeed, the query for the download URL is refused by the system.
+            whenever(
+                    packageManager.queryIntentActivities(
+                        any(),
+                        ArgumentMatchers.any(PackageManager.ResolveInfoFlags::class.java),
+                    )
+                )
+                .thenAnswer { invocation ->
+                    val intent = invocation.getArgument<Intent>(0)
+                    if (intent.dataString == download.url) {
+                        throw SecurityException("Permission denial")
+                    }
+                    listOf(app)
+                }
+
+            val feature =
+                DownloadsFeature(
+                    context,
+                    store,
+                    DownloadsUseCases(store, mock()),
+                    downloadManager = mock(),
+                    mainDispatcher = testDispatcher,
+                    shouldForwardToThirdParties = { true },
+                    downloadFileUtils = FakeDownloadFileUtils(),
+                )
+
+            val appList = feature.getDownloaderApps(context, download)
+
+            assertEquals(
+                listOf(
+                    DownloaderApp(nonLocalizedLabel, app, packageName, appName, download.url, download.contentType),
+                ),
+                appList,
+            )
+        }
+
+    @Test
+    fun `GIVEN the package manager always throws a SecurityException WHEN getting downloader apps THEN return no apps`() =
+        runTest(testDispatcher) {
+            val context = mock<Context>()
+            val download = DownloadState(url = "https://example.com/file.pdf", sessionId = "test-tab")
+            val packageManager = mock<PackageManager>()
+            whenever(context.packageManager).thenReturn(packageManager)
+            whenever(context.packageName).thenReturn("packageName")
+            whenever(
+                    packageManager.queryIntentActivities(
+                        any(),
+                        ArgumentMatchers.any(PackageManager.ResolveInfoFlags::class.java),
+                    )
+                )
+                .thenThrow(SecurityException("Permission denial"))
+
+            val feature =
+                DownloadsFeature(
+                    context,
+                    store,
+                    DownloadsUseCases(store, mock()),
+                    downloadManager = mock(),
+                    mainDispatcher = testDispatcher,
+                    shouldForwardToThirdParties = { true },
+                    downloadFileUtils = FakeDownloadFileUtils(),
+                )
+
+            assertTrue(feature.getDownloaderApps(context, download).isEmpty())
+        }
+
+    @Test
     fun `showAppDownloaderDialog MUST setup and show the dialog`() =
         runTest(testDispatcher) {
             val tab = createTab("https://www.mozilla.org", id = "test-tab")
