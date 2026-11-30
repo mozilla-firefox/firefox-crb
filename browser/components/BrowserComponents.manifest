@@ -119,7 +119,7 @@ category browser-window-sessionstore-initialized chrome://browser/content/browse
 # runs in its own idle callback, and consumers are dropped if the window closes
 # before they run.
 category browser-window-idle-tasks moz-src:///browser/modules/ReduceMotionManager.sys.mjs ReduceMotionManager.init
-category browser-window-idle-tasks chrome://browser/content/browser.js#Win7Features Win7Features.onOpenWindow
+category browser-window-idle-tasks moz-src:///browser/modules/Win7Features.sys.mjs Win7Features.onOpenWindow
 category browser-window-idle-tasks chrome://browser/content/browser-sync.js gSync.init
 category browser-window-idle-tasks chrome://browser/content/browser-thumbnails.js gBrowserThumbnails.init
 category browser-window-idle-tasks chrome://browser/content/browser-gestureSupport.js#gGestureSupport gGestureSupport.init
@@ -172,7 +172,7 @@ category browser-window-unload-delayed-startup chrome://browser/content/browser-
 category browser-window-unload-delayed-startup chrome://browser/content/browser.js#FullZoom FullZoom.destroy
 category browser-window-unload-delayed-startup chrome://browser/content/browser.js BrowserOffline.uninit
 category browser-window-unload-delayed-startup chrome://browser/content/customizableui/panelUI.js PanelUI.uninit
-category browser-window-unload-delayed-startup chrome://browser/content/browser.js#Win7Features Win7Features.onCloseWindow
+category browser-window-unload-delayed-startup moz-src:///browser/modules/Win7Features.sys.mjs Win7Features.onCloseWindow
 category browser-window-unload-delayed-startup chrome://browser/content/browser-thumbnails.js gBrowserThumbnails.uninit
 
 # The category below is specific to Tabbrowser destruction. For consumers that need to uninitialize during
