@@ -54,7 +54,7 @@ function watch() {
   Services.obs.addObserver(observe, "chrome-page-shown");
   Services.obs.addObserver(observe, "content-page-hidden");
   Services.obs.addObserver(observe, "chrome-page-hidden");
-  Services.obs.addObserver(observe, "inner-window-destroyed");
+  Services.obs.addObserver(observe, "inner-window-destroyed-devtools");
   Services.obs.addObserver(observe, "initial-document-element-inserted");
 }
 
@@ -66,7 +66,7 @@ function unwatch() {
   Services.obs.removeObserver(observe, "chrome-page-shown");
   Services.obs.removeObserver(observe, "content-page-hidden");
   Services.obs.removeObserver(observe, "chrome-page-hidden");
-  Services.obs.removeObserver(observe, "inner-window-destroyed");
+  Services.obs.removeObserver(observe, "inner-window-destroyed-devtools");
   Services.obs.removeObserver(observe, "initial-document-element-inserted");
 }
 
@@ -472,7 +472,7 @@ function observe(subject, topic) {
       });
     }
     onWindowGlobalCreated(subject);
-  } else if (topic == "inner-window-destroyed") {
+  } else if (topic == "inner-window-destroyed-devtools") {
     const innerWindowId = subject.QueryInterface(Ci.nsISupportsPRUint64).data;
     onWindowGlobalDestroyed(innerWindowId);
   } else if (topic == "content-page-shown" || topic == "chrome-page-shown") {

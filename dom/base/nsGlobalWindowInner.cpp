@@ -1237,6 +1237,17 @@ void nsGlobalWindowInner::FreeInnerObjects() {
   nsIGlobalObject::UnlinkObjectsInGlobal();
 
   NotifyWindowIDDestroyed("inner-window-destroyed");
+  nsCOMPtr<nsIObserverService> observerService = services::GetObserverService();
+
+  if (observerService) {
+    nsCOMPtr<nsISupportsPRUint64> wrapper =
+        do_CreateInstance(NS_SUPPORTS_PRUINT64_CONTRACTID);
+    if (wrapper) {
+      wrapper->SetData(mWindowID);
+      observerService->NotifyObservers(
+          wrapper, "inner-window-destroyed-devtools", nullptr);
+    }
+  }
 
   for (uint32_t i = 0; i < mAudioContexts.Length(); ++i) {
     mAudioContexts[i]->OnWindowDestroy();
