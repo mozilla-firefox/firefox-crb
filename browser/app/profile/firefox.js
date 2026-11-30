@@ -2577,6 +2577,9 @@ pref("browser.smartwindow.location.enabled", true);
 // How long a failed location lookup suppresses retries.
 pref("browser.smartwindow.location.retryIntervalMs", 300000);
 
+// Smart Window: how many identical client_error events one session records.
+pref("browser.smartwindow.telemetry.clientErrorCap", 20);
+
 // Smart Window Logging
 pref("browser.smartwindow.agentUI.logLevel", "Error");
 pref("browser.smartwindow.aiTabHistory.logLevel", "Error");
