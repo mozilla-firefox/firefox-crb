@@ -330,6 +330,7 @@ static int nr_socket_multi_tcp_get_sock_connected_to(nr_socket_multi_tcp *sock,
     int r, _status;
     nr_tcp_socket_ctx *tcp_sock_ctx;
     nr_socket * nrsock;
+    nr_transport_addr local_addr;
 
     TAILQ_FOREACH(tcp_sock_ctx, &sock->sockets, entry) {
       if (!nr_transport_addr_is_wildcard(&tcp_sock_ctx->remote_addr)) {
@@ -374,7 +375,19 @@ static int nr_socket_multi_tcp_get_sock_connected_to(nr_socket_multi_tcp *sock,
     /* if active type - create new socket for each new remote addr */
     assert(sock->tcp_type == TCP_TYPE_ACTIVE);
 
-    if ((r=nr_socket_factory_create_socket(sock->ctx->socket_factory, &sock->addr, &nrsock)))
+    /* The port of an active candidate is never advertised (RFC 6544 says
+       to signal it as 9) and nothing reserved it, so binding to it can fail
+       if anything else uses it; let the OS pick a free ephemeral port. */
+    if ((r=nr_transport_addr_copy(&local_addr, &sock->addr)))
+      ABORT(r);
+
+    if ((r=nr_transport_addr_set_port(&local_addr, 0)))
+      ABORT(r);
+
+    if ((r=nr_transport_addr_fmt_addr_string(&local_addr)))
+      ABORT(r);
+
+    if ((r=nr_socket_factory_create_socket(sock->ctx->socket_factory, &local_addr, &nrsock)))
       ABORT(r);
 
     /* This takes ownership of nrsock whether it fails or not. */
