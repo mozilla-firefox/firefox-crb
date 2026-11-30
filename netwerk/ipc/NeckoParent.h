@@ -202,6 +202,11 @@ class NeckoParent : public PNeckoParent {
       nsIURI* aURI, const LoadInfoArgs& aLoadInfoArgs,
       GetMozNewTabWallpaperStreamResolver&& aResolve);
 
+  /* moz-ai: remote resource loading */
+  mozilla::ipc::IPCResult RecvGetMozAIStream(nsIURI* aURI,
+                                             const LoadInfoArgs& aLoadInfoArgs,
+                                             GetMozAIStreamResolver&& aResolve);
+
 #ifdef MOZ_THUNDERBIRD
   mozilla::ipc::IPCResult RecvGetMailMessageStream(
       nsIURI* aURI, const LoadInfoArgs& aLoadInfoArgs,
