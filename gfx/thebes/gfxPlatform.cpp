@@ -1238,7 +1238,7 @@ bool gfxPlatform::IsHeadless() {
 
 /* static */
 bool gfxPlatform::UseRemoteCanvas() {
-  return XRE_IsContentProcess() && gfx::gfxVars::UseAcceleratedCanvas2D();
+  return XRE_IsContentProcess() && gfx::gfxVars::UseRemoteCanvas2D();
 }
 
 /* static */
@@ -3388,6 +3388,10 @@ void gfxPlatform::InitBackdropFilterConfig() {
           StaticPrefs::GetPrefName_layout_css_backdrop_filter_force_enabled()));
 }
 
+static void UpdateRemoteCanvas2D() {
+  gfxVars::SetUseRemoteCanvas2D(gfxVars::UseAcceleratedCanvas2D());
+}
+
 static void AcceleratedCanvas2DPrefChangeCallback(const char*, void*) {
   FeatureState& feature = gfxConfig::GetFeature(Feature::ACCELERATED_CANVAS2D);
 
@@ -3426,6 +3430,7 @@ static void AcceleratedCanvas2DPrefChangeCallback(const char*, void*) {
   }
 
   gfxVars::SetUseAcceleratedCanvas2D(feature.IsEnabled());
+  UpdateRemoteCanvas2D();
 }
 
 void gfxPlatform::InitAcceleratedCanvas2DConfig() {
@@ -4152,6 +4157,7 @@ void gfxPlatform::DisableAcceleratedCanvasForFallback(
     gfxConfig::Disable(Feature::ACCELERATED_CANVAS2D, aStatus, aMessage,
                        aFailureId);
     gfxVars::SetUseAcceleratedCanvas2D(false);
+    UpdateRemoteCanvas2D();
   }
 }
 
@@ -4205,6 +4211,7 @@ void gfxPlatform::DisableGPUProcess() {
                             "FEATURE_ACCELERATED_CANVAS2D_RUNTIME_ERROR"_ns);
     gfxVars::SetUseAcceleratedCanvas2D(false);
   }
+  UpdateRemoteCanvas2D();
 }
 
 void gfxPlatform::ImportCachedContentDeviceData() {
