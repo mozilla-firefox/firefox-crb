@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import androidx.annotation.DrawableRes
 import androidx.core.app.NotificationCompat
 import kotlin.coroutines.CoroutineContext
@@ -47,6 +48,8 @@ internal const val NOTIFICATION_ID = 1
  * @param smallIcon The small icon for the notification.
  * @param sitePermissionsStorage The storage for checking notification site permissions.
  * @param activityClass The Activity that the notification will launch if user taps on it
+ * @param launchIntentProvider Optionally returns an [Intent] template (action and data) to launch when the user taps
+ *   the notification, for example to open an installed web app. The component is always set to [activityClass].
  * @param coroutineContext An instance of [CoroutineContext] used for executing async site permission checks.
  */
 class WebNotificationFeature(
@@ -58,6 +61,7 @@ class WebNotificationFeature(
     private val activityClass: Class<out Activity>?,
     private val coroutineContext: CoroutineContext = Dispatchers.IO,
     private val notificationsDelegate: NotificationsDelegate,
+    private val launchIntentProvider: suspend (WebNotification) -> Intent? = { null },
 ) : WebNotificationDelegate {
     private val logger = Logger("WebNotificationFeature")
     private val nativeNotificationBridge = NativeNotificationBridge(browserIcons, smallIcon)
@@ -99,6 +103,7 @@ class WebNotificationFeature(
                     NOTIFICATION_CHANNEL_ID,
                     activityClass,
                     SharedIdsHelper.getNextIdForTag(context, PENDING_INTENT_TAG),
+                    launchIntentProvider(webNotification),
                 )
             notificationsDelegate.notify(
                 webNotification.tag,
