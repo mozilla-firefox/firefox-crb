@@ -19,6 +19,10 @@ const { Region } = ChromeUtils.importESModule(
   "resource://gre/modules/Region.sys.mjs"
 );
 
+const { MonitorUIUtils } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/ui/modules/MonitorUIUtils.sys.mjs"
+);
+
 const PREF_AGENT_ENABLED = "browser.smartwindow.agent.enabled";
 const SUPPORTED_REGIONS_PREF = "browser.smartwindow.agent.supportedRegions";
 const TEST_REGION = "US";
@@ -83,6 +87,65 @@ add_task(async function test_monitor_command_prefills_condition() {
     Assert.ok(
       assistantMessages.some(body => body?.includes("watch this page")),
       "The localized monitor-setup message is shown"
+    );
+  } finally {
+    await MonitorAgent._resetForTesting();
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
+add_task(async function test_explicit_prompt_seeds_condition_without_syntax() {
+  await SpecialPowers.pushPrefEnv({ set: [[PREF_AGENT_ENABLED, true]] });
+  await MonitorAgent._resetForTesting();
+
+  try {
+    const { conversation, seeded } = makeConversationStub();
+    // What a followup chip sends: the condition arrives as its own argument,
+    // and the value is the wording the chip showed
+    const handled = AgentUI.tryHandleCommand({
+      command: AGENT_COMMANDS.WATCH,
+      prompt: "the price drops below $200",
+      value: "Watch this page",
+      contextPageUrl: "https://example.com/product",
+      conversation,
+    });
+    Assert.ok(handled, "A command carrying its own prompt is handled");
+
+    const { properties } = await seeded;
+    Assert.equal(
+      properties.agent.condition,
+      "the price drops below $200",
+      "The watch card is seeded from the prompt, not parsed out of the value"
+    );
+    Assert.equal(
+      properties.agent.watchUrls[0],
+      "https://example.com/product",
+      "and watches the page the suggestion came from"
+    );
+  } finally {
+    await MonitorAgent._resetForTesting();
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
+add_task(async function test_typed_command_ignores_an_absent_prompt() {
+  await SpecialPowers.pushPrefEnv({ set: [[PREF_AGENT_ENABLED, true]] });
+  await MonitorAgent._resetForTesting();
+
+  try {
+    const { conversation, seeded } = makeConversationStub();
+    AgentUI.tryHandleCommand({
+      command: AGENT_COMMANDS.WATCH,
+      value: `${WATCH_COMMAND} the price drops below $200`,
+      contextPageUrl: "https://example.com/product",
+      conversation,
+    });
+
+    const { properties } = await seeded;
+    Assert.equal(
+      properties.agent.condition,
+      "the price drops below $200",
+      "A typed command still reads its condition out of the value"
     );
   } finally {
     await MonitorAgent._resetForTesting();
@@ -558,6 +621,38 @@ add_task(async function test_model_is_told_about_edits_made_outside_chat() {
     );
   } finally {
     await chat.cleanup();
+  }
+});
+
+/**
+ * What decides whether to offer the user a watch asks this, while the two
+ * tasks below cover it turning the command down. They have to agree, so this
+ * states the predicate over the same conditions they refuse under.
+ */
+add_task(async function test_agent_command_availability() {
+  const cases = [
+    [TEST_MARKETS, true, true, "a supported region with the agent on"],
+    ["", true, false, "no market covering the home region"],
+    [TEST_MARKETS, false, false, "the agent switched off"],
+    ["", false, false, "neither"],
+  ];
+
+  for (const [markets, enabled, expected, description] of cases) {
+    await SpecialPowers.pushPrefEnv({
+      set: [
+        [SUPPORTED_REGIONS_PREF, markets],
+        [PREF_AGENT_ENABLED, enabled],
+      ],
+    });
+    try {
+      Assert.equal(
+        MonitorUIUtils.isAgentCommandAvailable(),
+        expected,
+        `An agent command is ${expected ? "" : "not "}available with ${description}`
+      );
+    } finally {
+      await SpecialPowers.popPrefEnv();
+    }
   }
 });
 

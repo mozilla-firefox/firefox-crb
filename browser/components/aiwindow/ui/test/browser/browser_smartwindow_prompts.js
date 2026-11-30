@@ -1492,6 +1492,49 @@ add_task(async function test_prompt_selected_event_detail() {
   }
 });
 
+add_task(async function test_watch_prompt_event_carries_condition() {
+  const tab = await BrowserTestUtils.openNewForegroundTab(
+    gBrowser,
+    PROMPTS_PAGE
+  );
+  try {
+    const el = await createPromptsElement(tab, [
+      {
+        text: "Watch this page",
+        type: "watch",
+        condition: "the price drops below $200",
+      },
+      { text: "Watch this page", type: "watch", condition: "" },
+    ]);
+
+    const details = [];
+    el.addEventListener("SmartWindowPrompt:prompt-selected", event => {
+      details.push(event.detail);
+    });
+
+    for (const button of el.shadowRoot.querySelectorAll(".sw-prompt-button")) {
+      button.click();
+    }
+
+    Assert.deepEqual(
+      details[0],
+      {
+        text: "Watch this page",
+        type: "watch",
+        condition: "the price drops below $200",
+      },
+      "A watch prompt carries the condition that seeds the form"
+    );
+    Assert.deepEqual(
+      details[1],
+      { text: "Watch this page", type: "watch", condition: "" },
+      "A watch prompt with an empty condition keeps it empty"
+    );
+  } finally {
+    BrowserTestUtils.removeTab(tab);
+  }
+});
+
 // Favicon cluster rendering. Tested in isolation on a static page rather
 // than the full AI Window, since this is pure rendering behavior with no
 // starter-generation or chat involved.
