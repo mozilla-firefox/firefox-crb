@@ -356,3 +356,159 @@ add_task(
     });
   }
 );
+
+const STREAMFILTER_SUSPEND_EVENTS = [
+  "internal:stream-filter-suspend-cancel",
+  "background-script-suspend",
+  "background-script-suspend-canceled",
+];
+
+const COUNT_MSG = "Test:CountExtensionChildListeners";
+const COUNT_RESULT_MSG = `${COUNT_MSG}:Result`;
+
+// Process script loaded in the child processes when extensions run out of
+// process, the extension process replies with the ExtensionChild listeners count.
+function countListenersProcessScript() {
+  const { ExtensionProcessScript } = ChromeUtils.importESModule(
+    "resource://gre/modules/ExtensionProcessScript.sys.mjs"
+  );
+  Services.cpmm.addMessageListener(COUNT_MSG, ({ data: { id, events } }) => {
+    // Only the extension process hosts the background context.
+    if (!WebExtensionPolicy.isExtensionProcess) {
+      return;
+    }
+    const extensionChild = ExtensionProcessScript.getExtensionChild(id);
+    Services.cpmm.sendAsyncMessage(COUNT_RESULT_MSG, {
+      counts: extensionChild
+        ? Object.fromEntries(events.map(e => [e, extensionChild.count(e)]))
+        : null,
+    });
+  });
+}
+
+let countListenersScriptLoaded = false;
+
+async function getChildListenersCount(extension) {
+  // When extensions are running in the parent process, we can read
+  // the listeners count directly from the parent process.
+  if (!Services.prefs.getBoolPref("extensions.webextensions.remote")) {
+    const { ExtensionProcessScript } = ChromeUtils.importESModule(
+      "resource://gre/modules/ExtensionProcessScript.sys.mjs"
+    );
+    const extensionChild = ExtensionProcessScript.getExtensionChild(
+      extension.id
+    );
+    return Object.fromEntries(
+      STREAMFILTER_SUSPEND_EVENTS.map(event => [
+        event,
+        extensionChild.count(event),
+      ])
+    );
+  }
+
+  // Load a process script in child processes to request the
+  // listeners counts from child process where the extensions
+  // are going to be running.
+  if (!countListenersScriptLoaded) {
+    countListenersScriptLoaded = true;
+    const script = `const COUNT_MSG = ${JSON.stringify(COUNT_MSG)};
+const COUNT_RESULT_MSG = ${JSON.stringify(COUNT_RESULT_MSG)};
+(${countListenersProcessScript})();`;
+    Services.ppmm.loadProcessScript(
+      `data:,${encodeURIComponent(script)}`,
+      false
+    );
+  }
+
+  // Retrieve the listeners counts from child processes (the
+  // process scripts will only handle it in a child process
+  // where WebExtensionsPolicy isExtensionProcess is true).
+  return new Promise(resolve => {
+    const listener = ({ data: { counts } }) => {
+      if (counts) {
+        Services.ppmm.removeMessageListener(COUNT_RESULT_MSG, listener);
+        resolve(counts);
+      }
+    };
+    Services.ppmm.addMessageListener(COUNT_RESULT_MSG, listener);
+    Services.ppmm.broadcastAsyncMessage(COUNT_MSG, {
+      id: extension.id,
+      events: STREAMFILTER_SUSPEND_EVENTS,
+    });
+  });
+}
+
+// Regression test for Bug 2098791: each suspend/wakeup cycle of an event page
+// using webRequest leaked a listener left registered on the ExtensionChild
+// instance.
+async function test_no_leaks_on_suspend_wakeup_cycles({ manifest_version }) {
+  const extension = ExtensionTestUtils.loadExtension({
+    background() {
+      browser.webRequest.onBeforeRequest.addListener(
+        () => {},
+        { urls: ["http://example.com/*"] },
+        ["blocking"]
+      );
+      browser.test.sendMessage("bg:ready");
+    },
+    useAddonManager: "temporary",
+    manifest: {
+      manifest_version,
+      background: manifest_version >= 3 ? {} : { persistent: false },
+      granted_host_permissions: manifest_version >= 3,
+      permissions:
+        manifest_version >= 3
+          ? ["webRequest", "webRequestBlocking", "webRequestFilterResponse"]
+          : ["webRequest", "webRequestBlocking"],
+      host_permissions: ["http://example.com/*"],
+    },
+  });
+
+  await extension.startup();
+  await extension.awaitMessage("bg:ready");
+
+  const initialCounts = await getChildListenersCount(extension);
+  for (const event of STREAMFILTER_SUSPEND_EVENTS) {
+    Assert.greater(
+      initialCounts[event],
+      0,
+      `Expected listener to be registered for ${event} on the initial background context`
+    );
+  }
+
+  const CYCLES = 5;
+  for (let i = 0; i < CYCLES; i++) {
+    await extension.terminateBackground({ disableResetIdleForTest: true });
+    await extension.wakeupBackground();
+    await extension.awaitMessage("bg:ready");
+  }
+
+  Assert.deepEqual(
+    await getChildListenersCount(extension),
+    initialCounts,
+    `Listeners count on ExtensionChild should not grow after ${CYCLES} suspend/wakeup cycles`
+  );
+
+  await extension.unload();
+}
+
+add_task(
+  {
+    pref_set: [
+      ["extensions.eventPages.enabled", true],
+      ["security.allow_parent_unrestricted_js_loads", true],
+    ],
+  },
+  async function test_no_listeners_leak_on_suspend_mv2_eventpage() {
+    await test_no_leaks_on_suspend_wakeup_cycles({ manifest_version: 2 });
+  }
+);
+
+add_task(
+  {
+    pref_set: [["security.allow_parent_unrestricted_js_loads", true]],
+  },
+  async function test_no_listeners_leak_on_suspend_mv3() {
+    await test_no_leaks_on_suspend_wakeup_cycles({ manifest_version: 3 });
+  }
+);
