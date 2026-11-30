@@ -158,6 +158,14 @@
 
   .clocks-search-location-input,
   .clocks-custom-city-input,
+  .clocks-custom-timezone-input,
+  .clocks-nickname-input {
+    // The default placeholder color doesn't meet WCAG AA contrast.
+    --input-placeholder-color: var(--text-color-deemphasized);
+  }
+
+  .clocks-search-location-input,
+  .clocks-custom-city-input,
   .clocks-custom-timezone-input {
     min-inline-size: 0;
     inline-size: 100%;

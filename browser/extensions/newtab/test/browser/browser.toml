@@ -36,6 +36,8 @@ tags = "newtab"
 
 ["browser_attribution_actor.js"]
 
+["browser_clocks_widget_placeholder.js"]
+
 ["browser_context_menu_item.js"]
 
 ["browser_context_menu_link_open.js"]

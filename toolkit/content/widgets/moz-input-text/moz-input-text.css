@@ -52,5 +52,8 @@
 
   &::placeholder {
     text-overflow: ellipsis;
+    /* Lets consumers override the placeholder color; defaults to the UA's. */
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    color: var(--input-placeholder-color, color-mix(in srgb, currentColor 54%, transparent));
   }
 }
