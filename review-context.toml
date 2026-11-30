@@ -226,3 +226,21 @@ when = { any_file = { include = [
 load = [
   { type = "file", path = ".claude/skills/perftest-review/references/checklist.md" },
 ]
+
+# TypeScript: Triggered when a patch touches a TypeScript project file or the
+# type declarations its projects read.
+[[rules]]
+name = "TypeScript"
+description = "Checking whether a patch type-checks, and what the typescript linter skips."
+when = { any_file = { include = [
+  "**/tsconfig.json",
+  "**/types/*.ts",
+  "tools/@types/**",
+], exclude = [
+  "third_party/**",
+  "**/test/**",
+  "**/tests/**",
+] } }
+load = [
+  { type = "file", path = ".claude/skills/typescript-verify-patch/SKILL.md" },
+]
