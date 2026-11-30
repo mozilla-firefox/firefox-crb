@@ -83,6 +83,9 @@ with Files(
 ):
     SCHEDULES.exclusive = []
 
+with Files("tryselect/**"):
+    SCHEDULES.exclusive = []
+
 with Files("tryselect/docs/**"):
     SCHEDULES.exclusive = ["docs"]
 
