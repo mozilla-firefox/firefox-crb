@@ -433,6 +433,7 @@ export const SpecialMessageActions = {
       "browser.migrate.content-modal.import-all.enabled",
       "browser.migrate.preferences-entrypoint.enabled",
       "browser.ml.chat.provider",
+      "browser.ml.chat.openSidebarOnProviderChange",
       "browser.shell.checkDefaultBrowser",
       "browser.shell.setDefaultGuidanceNotifications",
       "browser.startup.homepage",
@@ -448,6 +449,7 @@ export const SpecialMessageActions = {
       "datareporting.policy.minimumPolicyVersion",
       "messaging-system.askForFeedback",
       "browser.toolbars.bookmarks.visibility",
+      "sidebar.main.tools",
       "sidebar.verticalTabs",
       "sidebar.revamp",
       "sidebar.visibility",
@@ -468,7 +470,7 @@ export const SpecialMessageActions = {
     const allowedSetOnImpressionPrefs = [
       "termsofuse.firstAcceptedDate",
       "termsofuse.acceptedDate",
-      "browser.startup.couldRestoreSession.count",
+      "browser.startup.couldRestoreSession.count"
     ];
 
     // Prefs that keep the first non-default value written to them, rewrites ignored.
@@ -1336,6 +1338,10 @@ export const SpecialMessageActions = {
           throw new Error("Profile reset is not supported for this profile.");
         }
         await lazy.ResetProfile.openConfirmationDialog(window);
+        break;
+      }
+      case "SUPPRESS_CHAT_SIDEBAR": {
+        await Services.prefs.setBoolPref("browser.ml.chat.openSidebarOnProviderChange", false);
         break;
       }
       default:

@@ -42,6 +42,11 @@ const VISIBILITY_MODES = Object.freeze({
     expandable: true,
     expandedOnEnter: true,
   },
+  "show-launcher": {
+    launcherVisibility: "always",
+    expandable: true,
+    expandedOnEnter: false,
+  },
   "expand-on-hover": { launcherVisibility: "always", expandable: true },
   "hide-sidebar": {
     launcherVisibility: "user",
