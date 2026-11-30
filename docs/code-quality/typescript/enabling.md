@@ -75,7 +75,8 @@ globals that the scripts of `browser.xhtml` define.
 
 Code that runs elsewhere but receives a browser window can annotate it as
 `BrowserWindow`, which {searchfox}`tools/@types/browser-window-globals.d.ts`
-declares.
+declares. The members for the globals of `browser.js` are generated; see
+[Browser Window Values](bestPractices.md#browser-window-values).
 
 ## Shared Declarations
 

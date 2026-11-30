@@ -690,6 +690,7 @@ for (const smartwindowGroupTabsTag of [
   });
 }
 
+/** @type {import("moz-src:///browser/components/tabbrowser/Tabbrowser.sys.mjs").Tabbrowser} */
 var gBrowser;
 var gContextMenu = null; // nsContextMenu instance
 var gMultiProcessBrowser = window.docShell.QueryInterface(
@@ -803,6 +804,10 @@ var gInitialPages = [
   "chrome://browser/content/blanktab.html",
 ];
 
+/**
+ * @param {string | nsIURI} url
+ * @returns {boolean}
+ */
 function isInitialPage(url) {
   if (!(url instanceof Ci.nsIURI)) {
     try {
@@ -1565,12 +1570,18 @@ function UpdatePopupNotificationsVisibility() {
   PanelUI?.updateNotifications();
 }
 
+/**
+ * @param {MouseEvent} aEvent
+ */
 function PageProxyClickHandler(aEvent) {
   if (aEvent.button == 1 && Services.prefs.getBoolPref("middlemouse.paste")) {
     middleMousePaste(aEvent);
   }
 }
 
+/**
+ * @param {Event} event
+ */
 function CreateContainerTabMenu(event) {
   // Do not open context menus within menus.
   // Note that triggerNode is null if we're opened by long press.
@@ -1584,6 +1595,9 @@ function CreateContainerTabMenu(event) {
   });
 }
 
+/**
+ * @param {Event} event
+ */
 function FillHistoryMenu(event) {
   let parent = event.target;
 
@@ -2274,7 +2288,7 @@ var XULBrowserWindow = {
    *   The associated nsIRequest.  This may be null in some cases.
    * @param {nsIURI} aLocationURI
    *   The URI of the location that is being loaded.
-   * @param {integer} aFlags
+   * @param {number} aFlags
    *   Flags that indicate the reason the location changed.  See the
    *   nsIWebProgressListener.LOCATION_CHANGE_* values.
    * @param {boolean} aIsSimulated
@@ -3567,6 +3581,10 @@ const DynamicShortcutTooltip = {
     "vertical-tabs-newtab-button": "key_newNavigatorTab",
   },
 
+  /**
+   * @param {string} nodeId
+   * @returns {string}
+   */
   getText(nodeId) {
     if (!this.cache.has(nodeId) && nodeId in this.nodeToTooltipMap) {
       let strId = this.nodeToTooltipMap[nodeId];
@@ -4233,6 +4251,13 @@ const gRemoteControl = {
 /**
  * Forwards to URILoadingHelper.switchToTabHavingURI, which documents the
  * parameters and the return value.
+ *
+ * @param {nsIURI | string} aURI
+ * @param {boolean} aOpenNew
+ * @param {Parameters<typeof import("resource:///modules/URILoadingHelper.sys.mjs").URILoadingHelper.switchToTabHavingURI>[3]} [aOpenParams]
+ * @param {number} [aUserContextId]
+ * @param {object} [aSplitView]
+ * @returns {boolean}
  */
 function switchToTabHavingURI(
   aURI,
@@ -4276,7 +4301,8 @@ function safeModeRestart() {
   Services.obs.notifyObservers(window, "restart-in-safe-mode");
 }
 
-/* duplicateTabIn duplicates tab in a place specified by the parameter |where|.
+/**
+ * duplicateTabIn duplicates tab in a place specified by the parameter |where|.
  *
  * |where| can be:
  *  "tab"         new tab
@@ -4285,6 +4311,10 @@ function safeModeRestart() {
  *  "window"      new window
  *
  * delta is the offset to the history entry that you want to load.
+ *
+ * @param {import("moz-src:///browser/components/tabbrowser/content/tab.mjs").MozTabbrowserTab} aTab
+ * @param {string} where
+ * @param {number} [delta]
  */
 function duplicateTabIn(aTab, where, delta) {
   switch (where) {
@@ -4326,6 +4356,13 @@ function duplicateTabIn(aTab, where, delta) {
   }
 }
 
+/**
+ * @typedef {object} MousePosListener
+ * @property {() => {top: number, bottom: number, left: number, right: number}} getMouseTargetRect
+ * @property {() => void} [onMouseEnter]
+ * @property {() => void} [onMouseLeave]
+ */
+
 var MousePosTracker = {
   _listeners: new Set(),
   _x: 0,
@@ -4334,7 +4371,7 @@ var MousePosTracker = {
   /**
    * Registers a listener.
    *
-   * @param listener (object)
+   * @param {MousePosListener} listener
    *        A listener is expected to expose the following properties:
    *
    *        getMouseTargetRect (function)
@@ -4364,6 +4401,9 @@ var MousePosTracker = {
     this._callListener(listener);
   },
 
+  /**
+   * @param {MousePosListener} listener
+   */
   removeListener(listener) {
     this._listeners.delete(listener);
   },
@@ -4540,6 +4580,7 @@ class TabDialogBox {
    * Set to true to keep the dialog open for same origin navigation.
    * @param {number} [aOptions.modalType] - The modal type to create the dialog for.
    * By default, we show the dialog for tab prompts.
+   * @param {boolean} [aOptions.allowFocusCheckbox]
    * @param {boolean} [aOptions.hideContent] - When true, we are about to show a prompt that is requesting the
    * users credentials for a toplevel load of a resource from a base domain different from the base domain of the currently loaded page.
    * To avoid auth prompt spoofing (see bug 791594) we hide the current sites content
@@ -4910,8 +4951,8 @@ var gDialogBox = {
   /**
    * @param {string} uri - URI of the dialog document.
    * @param {object} args - Arguments for the dialog.
-   * @param {Event} [triggeringEvent] - The event that made the user open the
-   * dialog, see SubDialog.open().
+   * @param {Event | undefined} triggeringEvent - The event that made the user
+   * open the dialog, see SubDialog.open().
    * @param {DisposableStack} disposables - Receives what needs to be undone
    * once the dialog is closed.
    */
@@ -5062,17 +5103,23 @@ var ConfirmationHint = {
    * - "Queued (offline)" when attempting to send a tab to another device
    *   while offline
    *
-   * @param  anchor (DOM node, required)
-   *         The anchor for the panel.
-   * @param  messageId (string, required)
-   *         For getting the message string from confirmationHints.ftl
-   * @param  options (object, optional)
-   *         An object with the following optional properties:
-   *         - event (DOM event): The event that triggered the feedback
-   *         - descriptionId (string): message ID of the description text
-   *         - position (string): position of the panel relative to the anchor.
-   *         - l10nArgs (object): l10n arguments for the messageId.
-   *         - hideCheckmark: Whether to hide the animated checkmark
+   * @param {Element} anchor
+   *        The anchor for the panel.
+   * @param {string} messageId
+   *        For getting the message string from confirmationHints.ftl
+   * @param {object} [options]
+   * @param {Event} [options.event]
+   *        The event that triggered the feedback.
+   * @param {string} [options.descriptionId]
+   *        Message ID of the description text.
+   * @param {boolean} [options.showDescription]
+   *        Whether to keep the hint open long enough to read the description.
+   * @param {string} [options.position]
+   *        Position of the panel relative to the anchor.
+   * @param {object} [options.l10nArgs]
+   *        l10n arguments for the messageId.
+   * @param {boolean} [options.hideCheckmark]
+   *        Whether to hide the animated checkmark.
    */
   show(anchor, messageId, options = {}) {
     if (this._panel.state == "hiding") {
@@ -5085,6 +5132,17 @@ var ConfirmationHint = {
 
   /**
    * Does the work of show(). Called internally to handle queued hints not counting twice.
+   *
+   * @param {Element} anchor
+   * @param {string} messageId
+   * @param {object} [options]
+   *        See show().
+   * @param {Event} [options.event]
+   * @param {string} [options.descriptionId]
+   * @param {boolean} [options.showDescription]
+   * @param {string} [options.position]
+   * @param {object} [options.l10nArgs]
+   * @param {boolean} [options.hideCheckmark]
    */
   _show(
     anchor,
@@ -5229,6 +5287,7 @@ var ConfirmationHint = {
 };
 
 var FirefoxViewHandler = {
+  /** @type {import("moz-src:///browser/components/tabbrowser/content/tab.mjs").MozTabbrowserTab | null} */
   tab: null,
   BUTTON_ID: "firefox-view-button",
   get button() {
