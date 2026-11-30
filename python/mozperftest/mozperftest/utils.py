@@ -331,7 +331,10 @@ _TRY_MAPPING = {
         Path("mochitest", "tests", "dom"),
         Path("mochitest", "browser", "dom"),
     ],
-    Path("toolkit"): [Path("mochitest", "browser", "toolkit")],
+    Path("toolkit"): [
+        Path("mochitest", "browser", "toolkit"),
+        Path("xpcshell", "tests", "toolkit"),
+    ],
 }
 
 

@@ -922,6 +922,49 @@ This test launches browsertime with the perfStats option (will collect low-overh
 ::::
 
 
+## toolkit/components/glean/tests/xpcshell
+
+Tests checking the IPC limit functions as expected, and reports on the performance of each IPC method tested.
+
+::::{dropdown} test_FOGIPCLimit.js
+:class-container: anchor-id-test-fogipclimit-js
+
+
+:owner: Glean Team
+:name: test_FOGIPCLimit.js
+:Default options:
+
+::
+
+ --perfherder
+ --perfherder-metrics name:child_create_time,unit:ms,shouldAlert:True,lowerIsBetter:True, name:transport_time,unit:ms,shouldAlert:True,lowerIsBetter:True
+ --verbose
+ --manifest perftest.toml
+ --try-platform linux, mac, win
+
+**Tests the performance of the default transport layer.**
+::::
+
+::::{dropdown} test_FOGIPCTransportLimit.js
+:class-container: anchor-id-test-fogipctransportlimit-js
+
+
+:owner: Glean Team
+:name: test_FOGIPCTransportLimit.js
+:Default options:
+
+::
+
+ --perfherder
+ --perfherder-metrics name:child_create_time,unit:ms,shouldAlert:True,lowerIsBetter:True, name:transport_time,unit:ms,shouldAlert:True,lowerIsBetter:True
+ --verbose
+ --manifest perftest.toml
+ --try-platform linux, mac, win
+
+**Tests the performance of the FOGTransportParent/FOGTransportChild layer.**
+::::
+
+
 ## toolkit/components/ml/tests/browser
 
 Performance tests running through Mochitest for ML Models

@@ -10,6 +10,7 @@ task-defaults:
             - artifact: target.common.tests.tar.zst
             - artifact: target.mochitest.tests.tar.zst
             - artifact: target.perftests.tests.tar.zst
+            - artifact: target.xpcshell.tests.tar.zst
             - artifact: target.zip
         toolchain:
             - win64-node
@@ -1094,3 +1095,35 @@ smartwindow-perf:
             --output $MOZ_FETCHES_DIR/../artifacts
             --hooks toolkit/components/ml/tests/tools/hooks_local_hub.py
             browser/components/aiwindow/ui/test/browser_perf/browser_smartwindow_perf.js
+
+perftest-glean:
+    description: Run Glean related performance tests
+    treeherder:
+        symbol: perftest(glean)
+        tier: 2
+    attributes:
+        batch: false
+        cron: false
+    run-on-projects: [mozilla-central]
+    run:
+        command: >-
+            mkdir -p $MOZ_FETCHES_DIR/../artifacts &&
+            cd $MOZ_FETCHES_DIR &&
+            python3 python/mozperftest/mozperftest/runner.py
+            --flavor xpcshell
+            --xpcshell-binary ${MOZ_FETCHES_DIR}/bin/xpcshell
+            --xpcshell-mozinfo ${MOZ_FETCHES_DIR}/target.mozinfo.json
+            --xpcshell-nodejs ${MOZ_FETCHES_DIR}/node/bin/node
+            --xpcshell-cycles 13
+            --xpcshell-xre-path ${MOZ_FETCHES_DIR}/firefox
+            --output $MOZ_FETCHES_DIR/../artifacts
+            toolkit/components/glean/tests/xpcshell/test_FOGIPCLimit.js
+            && python3 python/mozperftest/mozperftest/runner.py
+            --flavor xpcshell
+            --xpcshell-binary ${MOZ_FETCHES_DIR}/bin/xpcshell
+            --xpcshell-mozinfo ${MOZ_FETCHES_DIR}/target.mozinfo.json
+            --xpcshell-nodejs ${MOZ_FETCHES_DIR}/node/bin/node
+            --xpcshell-cycles 13
+            --xpcshell-xre-path ${MOZ_FETCHES_DIR}/firefox
+            --output $MOZ_FETCHES_DIR/../artifacts
+            toolkit/components/glean/tests/xpcshell/test_FOGIPCTransportLimit.js
