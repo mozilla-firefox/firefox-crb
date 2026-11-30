@@ -342,7 +342,7 @@ class TrustPanelFragment : BottomSheetDialogFragment() {
                 }
 
                 LaunchedEffect(Unit) {
-                    store.dispatch(TrustPanelAction.RequestQWAC)
+                    store.dispatch(TrustPanelAction.RequestQwac)
                 }
 
                 AnimatedContent(
@@ -390,7 +390,7 @@ class TrustPanelFragment : BottomSheetDialogFragment() {
                                     store.dispatch(TrustPanelAction.Navigate.SecurityCertificate)
                                 },
                                 onViewQWACClick = {
-                                    store.dispatch(TrustPanelAction.Navigate.QWAC)
+                                    store.dispatch(TrustPanelAction.Navigate.Qwac)
                                 },
                                 onSecureConnectionClick = {
                                     routeState = Route.CertificateDetailsPanel
