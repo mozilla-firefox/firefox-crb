@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.text.BidiFormatter
 import kotlinx.coroutines.flow.map
 import mozilla.components.browser.state.action.TabListAction
+import mozilla.components.browser.state.selector.findTab
 import mozilla.components.browser.state.state.createTab
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.compose.base.button.IconButton
@@ -88,6 +89,7 @@ import org.mozilla.fenix.compose.ext.isItemPartiallyVisible
 import org.mozilla.fenix.tabstray.browser.compose.ReorderableDragItemContainer
 import org.mozilla.fenix.tabstray.browser.compose.createListReorderState
 import org.mozilla.fenix.tabstray.browser.compose.detectListPressAndDrag
+import org.mozilla.fenix.tabstray.ext.toClosedTabSnackbarTitle
 import org.mozilla.fenix.theme.FirefoxTheme
 
 private const val TAB_STRIP_VISIBILITY_ANIMATION_MS = 150
@@ -113,7 +115,8 @@ private val tabStripIconSize
  * @param tabsUseCases The [TabsUseCases] instance to perform tab actions.
  * @param hideWhenKeyboardShown Whether or not to hide the tabs strip when the keyboard is shown.
  * @param onAddTabClick Invoked when the add tab button is clicked.
- * @param onCloseTabClick Invoked when a tab other than the last remaining open tab is closed.
+ * @param onCloseTabClick Invoked when a tab other than the last remaining open tab is closed, with whether the
+ * tab was private and its title to show in the undo snackbar, if any.
  * @param onLastTabClose Invoked when the last remaining open tab is closed.
  * @param onSelectedTabClick Invoked when a tab is selected.
  * @param onTabCounterClick Invoked when tab counter is clicked.
@@ -128,7 +131,7 @@ fun TabStrip(
     tabsUseCases: TabsUseCases = components.useCases.tabsUseCases,
     hideWhenKeyboardShown: Boolean,
     onAddTabClick: () -> Unit,
-    onCloseTabClick: (isPrivate: Boolean) -> Unit,
+    onCloseTabClick: (isPrivate: Boolean, title: String?) -> Unit,
     onLastTabClose: (isPrivate: Boolean) -> Unit,
     onSelectedTabClick: (url: String) -> Unit,
     onTabCounterClick: () -> Unit,
@@ -148,6 +151,7 @@ fun TabStrip(
                         closeTab(
                             numberOfTabs = numberOfTabs,
                             isPrivate = isPrivate,
+                            browserStore = browserStore,
                             tabsUseCases = tabsUseCases,
                             tabId = selectedTabId,
                             onLastTabClose = onLastTabClose,
@@ -189,6 +193,7 @@ fun TabStrip(
             onCloseTabClick =
                 createCloseTabClickHandler(
                     numberOfTabs = state.tabs.size,
+                    browserStore = browserStore,
                     tabsUseCases = tabsUseCases,
                     onLastTabClose = onLastTabClose,
                     onCloseTabClick = onCloseTabClick,
@@ -207,13 +212,15 @@ private fun createAddTabClickHandler(onAddTabClick: () -> Unit): () -> Unit = {
 
 private fun createCloseTabClickHandler(
     numberOfTabs: Int,
+    browserStore: BrowserStore,
     tabsUseCases: TabsUseCases,
-    onCloseTabClick: (isPrivate: Boolean) -> Unit,
+    onCloseTabClick: (isPrivate: Boolean, title: String?) -> Unit,
     onLastTabClose: (isPrivate: Boolean) -> Unit,
 ): (tabId: String, isPrivate: Boolean) -> Unit = { tabId, isPrivate ->
     closeTab(
         numberOfTabs = numberOfTabs,
         isPrivate = isPrivate,
+        browserStore = browserStore,
         tabsUseCases = tabsUseCases,
         tabId = tabId,
         onLastTabClose = onLastTabClose,
@@ -537,21 +544,24 @@ private fun TabStripIcon(
     }
 }
 
+@Suppress("LongParameterList")
 private fun closeTab(
     numberOfTabs: Int,
     isPrivate: Boolean,
+    browserStore: BrowserStore,
     tabsUseCases: TabsUseCases,
     tabId: String,
     onLastTabClose: (isPrivate: Boolean) -> Unit,
-    onCloseTabClick: (isPrivate: Boolean) -> Unit,
+    onCloseTabClick: (isPrivate: Boolean, title: String?) -> Unit,
 ) {
     val isLastTab = numberOfTabs == 1
     if (isLastTab) {
         onLastTabClose(isPrivate)
     }
+    val title = browserStore.state.findTab(tabId)?.toClosedTabSnackbarTitle()
     tabsUseCases.removeTab(tabId)
     if (!isLastTab) {
-        onCloseTabClick(isPrivate)
+        onCloseTabClick(isPrivate, title)
     }
     TabStripMetrics.closeTab.record()
 }
@@ -658,7 +668,7 @@ private fun TabStripPreview(@PreviewParameter(PreviewThemeProvider::class) theme
                     browserStore.dispatch(TabListAction.AddTabAction(tab))
                 },
                 onLastTabClose = {},
-                onCloseTabClick = {},
+                onCloseTabClick = { _, _ -> },
                 onSelectedTabClick = {},
                 onTabCounterClick = {},
             )

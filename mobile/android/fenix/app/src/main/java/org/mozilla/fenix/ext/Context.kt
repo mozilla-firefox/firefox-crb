@@ -15,6 +15,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityManager
 import androidx.annotation.StringRes
+import androidx.core.text.BidiFormatter
 import java.lang.String.format
 import java.util.Locale
 import mozilla.components.compose.base.theme.layout.AcornWindowSize
@@ -136,12 +137,16 @@ fun Context.isSystemInDarkTheme(): Boolean =
     resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
 /**
- * Returns the message to be shown when a tab is closed based on whether the tab was private or not.
+ * Returns the message to be shown when a tab is closed. If a [title] is available, the message includes
+ * it (e.g. "Closed Mozilla"), otherwise a generic message based on whether the tab was private is returned.
  *
  * @param private true if the tab was private, false otherwise.
+ * @param title Optional title of the closed tab.
  */
-fun Context.tabClosedUndoMessage(private: Boolean): String =
-    if (private) {
+fun Context.tabClosedUndoMessage(private: Boolean, title: String? = null): String =
+    if (!title.isNullOrBlank()) {
+        getString(R.string.snackbar_tab_closed_with_title, BidiFormatter.getInstance().unicodeWrap(title))
+    } else if (private) {
         getString(R.string.snackbar_private_tab_closed)
     } else {
         getString(R.string.snackbar_tab_closed)

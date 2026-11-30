@@ -259,7 +259,7 @@ class NavigationToolbarExpandedTest {
                 verifyTabButtonShortcutMenuItems()
             }
             .closeTabFromShortcutsMenu {
-                verifySnackBarText(composeTestRule, "Tab closed")
+                verifySnackBarText(composeTestRule, "Closed ${defaultWebPage.title}")
             }
     }
 

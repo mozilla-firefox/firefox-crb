@@ -111,7 +111,7 @@ class TabbedBrowsingTest {
             .openTabDrawer(composeTestRule) {
                 verifyExistingOpenTabs("Test_Page_1")
                 closeTab()
-                verifySnackBarText(composeTestRule, "Tab closed")
+                verifySnackBarText(composeTestRule, "Closed ${genericURL.title}")
                 clickSnackbarButton(composeTestRule, "UNDO")
             }
         browserScreen(composeTestRule) {
@@ -132,18 +132,18 @@ class TabbedBrowsingTest {
                 verifyExistingOpenTabs(webPages[0].title)
                 verifyExistingOpenTabs(webPages[1].title)
                 swipeTabRight(webPages[0].title)
-                verifySnackBarText("Tab closed")
+                verifySnackBarText("Closed ${webPages[0].title}")
                 waitForAppWindowToBeUpdated()
                 clickSnackbarButton(composeTestRule, "UNDO")
                 waitForAppWindowToBeUpdated()
                 verifyExistingOpenTabs(webPages[0].title)
                 verifyExistingOpenTabs(webPages[1].title)
                 swipeTabRight(webPages[0].title)
-                verifySnackBarText("Tab closed")
+                verifySnackBarText("Closed ${webPages[0].title}")
                 verifyNoExistingOpenTabs(webPages[0].title)
                 verifyExistingOpenTabs(webPages[1].title)
                 swipeTabLeft(webPages[1].title)
-                verifySnackBarText("Tab closed")
+                verifySnackBarText("Closed ${webPages[1].title}")
                 waitForAppWindowToBeUpdated()
                 clickSnackbarButton(composeTestRule, "UNDO")
                 waitForAppWindowToBeUpdated()
@@ -154,7 +154,7 @@ class TabbedBrowsingTest {
             .openTabDrawer(composeTestRule) {
                 verifyExistingOpenTabs(webPages[1].title)
                 swipeTabLeft(webPages[1].title)
-                verifySnackBarText("Tab closed")
+                verifySnackBarText("Closed ${webPages[1].title}")
             }
         homeScreen(composeTestRule) {
             verifyTabCounter("0")
@@ -178,7 +178,7 @@ class TabbedBrowsingTest {
             .openTabDrawer(composeTestRule) {
                 verifyExistingOpenTabs("Test_Page_1")
                 closeTab()
-                verifySnackBarText(composeTestRule, "Private tab closed")
+                verifySnackBarText(composeTestRule, "Closed ${genericURL.title}")
                 clickSnackbarButton(composeTestRule, "UNDO")
             }
         browserScreen(composeTestRule) {

@@ -473,7 +473,7 @@ class TabbedBrowsingTest : BaseTest() {
             .navigateToPage()
             .verifyExistingOpenTabs(defaultWebPage.title)
             .closeTabWithTitle(defaultWebPage.title)
-            .mozVerify(TabDrawerSelectors.PRIVATE_TAB_CLOSED_SNACKBAR)
+            .mozVerify(TabDrawerSelectors.TAB_CLOSED_SNACKBAR(defaultWebPage.title))
             .mozClick(TabDrawerSelectors.SNACKBAR_UNDO_BUTTON)
         on.browserPage.verifyTabCounter("1", isPrivateBrowsingEnabled = true)
     }

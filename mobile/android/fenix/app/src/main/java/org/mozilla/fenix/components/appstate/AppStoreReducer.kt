@@ -175,7 +175,7 @@ internal object AppStoreReducer {
             }
 
             is AppAction.CurrentTabClosed ->
-                state.copy(snackbarState = SnackbarState.CurrentTabClosed(action.isPrivate))
+                state.copy(snackbarState = SnackbarState.CurrentTabClosed(action.isPrivate, action.title))
 
             is AppAction.TabAddedToGroup ->
                 state.copy(

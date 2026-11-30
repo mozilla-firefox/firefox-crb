@@ -276,6 +276,7 @@ class TabsCleanupFeatureTest {
         val tab: TabSessionState = mockk {
             every { content.private } returns private
             every { content.url } returns "https://www.mozilla.org"
+            every { content.title } returns "Mozilla"
             every { id } returns sessionId
         }
 
@@ -288,7 +289,7 @@ class TabsCleanupFeatureTest {
             tabsUseCases.removeTab(sessionId)
 
             feature.showUndoSnackbar(
-                testContext.getString(R.string.snackbar_private_tab_closed),
+                testContext.getString(R.string.snackbar_tab_closed_with_title, "Mozilla"),
                 any(),
             )
 
@@ -303,6 +304,7 @@ class TabsCleanupFeatureTest {
         val tab: TabSessionState = mockk {
             every { content.private } returns private
             every { content.url } returns "https://www.mozilla.org"
+            every { content.title } returns "Mozilla"
             every { id } returns sessionId
         }
 
@@ -320,7 +322,7 @@ class TabsCleanupFeatureTest {
             fenixBrowserUseCases.addNewHomepageTab(private = private)
 
             feature.showUndoSnackbar(
-                testContext.getString(R.string.snackbar_private_tab_closed),
+                testContext.getString(R.string.snackbar_tab_closed_with_title, "Mozilla"),
                 any(),
             )
 
@@ -336,6 +338,7 @@ class TabsCleanupFeatureTest {
         val tab: TabSessionState = mockk {
             every { content.private } returns private
             every { content.url } returns "https://www.mozilla.org"
+            every { content.title } returns "Mozilla"
             every { id } returns sessionId
         }
 
@@ -356,7 +359,7 @@ class TabsCleanupFeatureTest {
             tabsUseCases.removeTab(sessionId)
 
             feature.showUndoSnackbar(
-                testContext.getString(R.string.snackbar_private_tab_closed),
+                testContext.getString(R.string.snackbar_tab_closed_with_title, "Mozilla"),
                 any(),
             )
 
@@ -410,6 +413,7 @@ class TabsCleanupFeatureTest {
             createTab(
                 id = "1",
                 url = "https://mozilla.org",
+                title = "Mozilla",
                 private = false,
                 lastAccess = System.currentTimeMillis(),
                 createdAt = System.currentTimeMillis(),
@@ -434,7 +438,10 @@ class TabsCleanupFeatureTest {
         verify {
             tabsUseCases.removeTab(tabId = "1", excludedFallbackTabIds = setOf("99"))
 
-            feature.showUndoSnackbar(testContext.getString(R.string.snackbar_tab_closed), any())
+            feature.showUndoSnackbar(
+                testContext.getString(R.string.snackbar_tab_closed_with_title, "Mozilla"),
+                any(),
+            )
 
             viewModel.sessionToDelete = null
         }
@@ -446,6 +453,7 @@ class TabsCleanupFeatureTest {
             createTab(
                 id = "1",
                 url = "https://mozilla.org",
+                title = "Mozilla",
                 private = false,
                 lastAccess = System.currentTimeMillis(),
                 createdAt = System.currentTimeMillis(),
@@ -460,7 +468,10 @@ class TabsCleanupFeatureTest {
         verify {
             tabsUseCases.removeTab(tabId = "1", excludedFallbackTabIds = emptySet())
 
-            feature.showUndoSnackbar(testContext.getString(R.string.snackbar_tab_closed), any())
+            feature.showUndoSnackbar(
+                testContext.getString(R.string.snackbar_tab_closed_with_title, "Mozilla"),
+                any(),
+            )
 
             viewModel.sessionToDelete = null
         }

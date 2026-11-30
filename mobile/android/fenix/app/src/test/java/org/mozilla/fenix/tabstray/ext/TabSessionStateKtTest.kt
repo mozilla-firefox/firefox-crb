@@ -7,7 +7,10 @@ package org.mozilla.fenix.tabstray.ext
 import java.util.concurrent.TimeUnit
 import mozilla.components.browser.state.state.createTab
 import mozilla.components.concept.storage.HistoryMetadataKey
+import mozilla.components.concept.engine.utils.ABOUT_HOME_URL
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -136,5 +139,26 @@ class TabSessionStateKtTest {
         assertTrue(tab.isNormalTabActiveWithSearchTerm(maxTime))
         assertTrue(tab2.isNormalTabActiveWithSearchTerm(maxTime))
         assertFalse(tab3.isNormalTabActiveWithSearchTerm(maxTime))
+    }
+
+    @Test
+    fun `WHEN a tab has a title THEN the closed tab snackbar title is the tab title`() {
+        val tab = createTab(url = "https://mozilla.org", title = "Mozilla")
+
+        assertEquals("Mozilla", tab.toClosedTabSnackbarTitle())
+    }
+
+    @Test
+    fun `WHEN a tab has no title THEN the closed tab snackbar title is the tab URL`() {
+        val tab = createTab(url = "https://mozilla.org")
+
+        assertEquals("https://mozilla.org", tab.toClosedTabSnackbarTitle())
+    }
+
+    @Test
+    fun `WHEN a tab is a homepage tab THEN there is no closed tab snackbar title`() {
+        val tab = createTab(url = ABOUT_HOME_URL, title = "Firefox")
+
+        assertNull(tab.toClosedTabSnackbarTitle())
     }
 }

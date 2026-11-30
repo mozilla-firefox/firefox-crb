@@ -1165,8 +1165,8 @@ class HomeFragment : Fragment(), UserInteractionHandler, OnLongPressedListener {
                         showUndoSnackbar(requireContext().tabClosedUndoMessage(isPrivate))
                     }
                 },
-                onCloseTabClick = { isPrivate ->
-                    showUndoSnackbar(requireContext().tabClosedUndoMessage(isPrivate))
+                onCloseTabClick = { isPrivate, title ->
+                    showUndoSnackbar(requireContext().tabClosedUndoMessage(isPrivate, title))
                 },
                 onTabCounterClick = { openTabsTray() },
             )

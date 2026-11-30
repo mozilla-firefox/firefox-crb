@@ -140,8 +140,9 @@ sealed class AppAction : Action {
      * Action dispatched when the current tab has been closed.
      *
      * @property isPrivate Whether the closed tab was private or not.
+     * @property title Optional title of the closed tab to show in the snackbar.
      */
-    data class CurrentTabClosed(val isPrivate: Boolean) : AppAction()
+    data class CurrentTabClosed(val isPrivate: Boolean, val title: String? = null) : AppAction()
 
     /** Action dispatched when an URL has been copied to the clipboard. */
     data object URLCopiedToClipboard : AppAction()

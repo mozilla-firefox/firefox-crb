@@ -95,12 +95,12 @@ object TabDrawerSelectors : SelectorContainer {
             description = "Tabs closed snackbar for $count tabs",
         )
 
-    // "Private tab closed" base Compose snackbar shown after closing a single private tab; read on Compose.
-    val PRIVATE_TAB_CLOSED_SNACKBAR =
+    // "Closed <title>" base Compose snackbar shown after closing a single tab; read on Compose.
+    fun TAB_CLOSED_SNACKBAR(title: String) =
         Selector(
             strategy = SelectorStrategy.COMPOSE_BY_TEXT,
-            value = getStringResource(R.string.snackbar_private_tab_closed),
-            description = "Private tab closed snackbar",
+            value = getStringResource(R.string.snackbar_tab_closed_with_title, title),
+            description = "Tab closed snackbar for $title",
         )
 
     // The base snackbar's action button carries SNACKBAR_BUTTON_TEST_TAG, like the download snackbar's action button.

@@ -127,8 +127,9 @@ sealed class SnackbarState {
      * Display a snackbar when the current tab has been closed.
      *
      * @property isPrivate Whether closed tab was private or not.
+     * @property title Optional title of the closed tab.
      */
-    data class CurrentTabClosed(val isPrivate: Boolean) : SnackbarState()
+    data class CurrentTabClosed(val isPrivate: Boolean, val title: String? = null) : SnackbarState()
 
     /**
      * Display a snackbar when a download is in progress.

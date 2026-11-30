@@ -588,6 +588,29 @@ class SnackbarBindingTest {
         }
 
     @Test
+    fun `WHEN the current tab with a title is closed THEN display a snackbar with the tab title`() =
+        runTest(testDispatcher) {
+            val binding = buildSnackbarBinding(scope = this)
+            binding.start()
+
+            appStore.dispatch(AppAction.CurrentTabClosed(isPrivate = false, title = "Mozilla"))
+            waitForStoreToSettle()
+
+            verify {
+                snackbarDelegate.show(
+                    text = eq("Closed Mozilla"),
+                    subText = isNull(),
+                    subTextOverflow = isNull(),
+                    duration = eq(LENGTH_LONG),
+                    isError = eq(false),
+                    action = eq(testContext.getString(R.string.snackbar_deleted_undo)),
+                    withDismissAction = eq(false),
+                    listener = any(),
+                )
+            }
+        }
+
+    @Test
     fun `WHEN download is failed THEN display a snackbar`() =
         runTest(testDispatcher) {
             val snackbarAction = slot<((v: View) -> Unit)>()

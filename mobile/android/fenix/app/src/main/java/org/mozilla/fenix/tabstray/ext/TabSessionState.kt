@@ -7,6 +7,7 @@ package org.mozilla.fenix.tabstray.ext
 import mozilla.components.browser.state.state.SessionState
 import mozilla.components.browser.state.state.TabSessionState
 import mozilla.components.browser.state.state.isActive
+import mozilla.components.concept.engine.utils.ABOUT_HOME_URL
 import mozilla.components.support.ktx.kotlin.trimmed
 
 /** Returns true if the [TabSessionState] has a search term. */
@@ -41,3 +42,14 @@ internal fun TabSessionState.isNormalTab(): Boolean {
 
 /** Returns a [String] for displaying a [SessionState]'s title or its url when a title is not available. */
 fun SessionState.toDisplayTitle(): String = content.title.ifEmpty { content.url.trimmed() }
+
+/**
+ * Returns the title to show in the undo snackbar when this tab is closed, or null if the tab is a
+ * homepage tab or has neither a title nor a URL, in which case a generic message should be shown.
+ */
+fun SessionState.toClosedTabSnackbarTitle(): String? =
+    if (content.url.equals(ABOUT_HOME_URL, ignoreCase = true)) {
+        null
+    } else {
+        toDisplayTitle().ifBlank { null }
+    }

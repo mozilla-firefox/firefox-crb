@@ -220,7 +220,7 @@ class DefaultTabManagerController(
     private val addBookmarkUseCase: BookmarksUseCase.AddBookmarksUseCase,
     private val ioDispatcher: CoroutineContext = Dispatchers.IO,
     private val mainDispatcher: CoroutineContext = Dispatchers.Main,
-    private val showUndoSnackbarForTab: (Boolean) -> Unit,
+    private val showUndoSnackbarForTab: (isPrivate: Boolean, title: String?) -> Unit,
     private val showUndoSnackbarForInactiveTab: (Int) -> Unit,
     private val showUndoSnackbarForSyncedTab: (CloseTabsUseCases.UndoableOperation) -> Unit,
     private val showUndoSnackbarForMultipleTabs: (isPrivate: Boolean, count: Int) -> Unit,
@@ -322,7 +322,7 @@ class DefaultTabManagerController(
             val excludedFallbackTabIds = if (isNormal) getExcludedFallbackNormalTabIds() else emptySet()
 
             tabsUseCases.removeTab(excludedFallbackTabIds = excludedFallbackTabIds, tabId = tab.id)
-            showUndoSnackbarForTab(isPrivate)
+            showUndoSnackbarForTab(isPrivate, tab.title.takeUnless { tab.isHomepageItem })
 
             TabsTray.closedExistingTab.record(
                 TabsTray.ClosedExistingTabExtra(source ?: "unknown", type = tabCloseType.telemetryId)
@@ -360,7 +360,7 @@ class DefaultTabManagerController(
                 tabId = tab.id,
                 excludedFallbackTabIds = excludedFallbackTabIds,
             )
-            showUndoSnackbarForTab(isPrivate)
+            showUndoSnackbarForTab(isPrivate, tab.title.takeUnless { tab.isHomepageItem })
         } else {
             dismissTabManagerAndNavigateHome(tab.id)
         }

@@ -167,6 +167,7 @@ import org.mozilla.fenix.settings.ShortcutType
 import org.mozilla.fenix.summarization.SummarizationNavigator
 import org.mozilla.fenix.summarization.onboarding.SummarizationFeatureDiscoveryConfiguration
 import org.mozilla.fenix.tabstray.ext.isActiveDownload
+import org.mozilla.fenix.tabstray.ext.toClosedTabSnackbarTitle
 import org.mozilla.fenix.tabstray.redux.state.Page
 import org.mozilla.fenix.translations.TranslationsEnabledSettings
 import org.mozilla.fenix.utils.Settings
@@ -407,7 +408,12 @@ class BrowserToolbarMiddleware(
 
                     if (!isLastTab) {
                         useCases.tabsUseCases.removeTab(selectedTab.id, selectParentIfExists = true)
-                        appStore.dispatch(CurrentTabClosed(selectedTab.content.private))
+                        appStore.dispatch(
+                            CurrentTabClosed(
+                                isPrivate = selectedTab.content.private,
+                                title = selectedTab.toClosedTabSnackbarTitle(),
+                            ),
+                        )
                         return@let
                     }
 

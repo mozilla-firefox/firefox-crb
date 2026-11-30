@@ -291,7 +291,7 @@ class SnackbarBinding(
 
                     is SnackbarState.CurrentTabClosed -> {
                         snackbarDelegate.show(
-                            text = context.tabClosedUndoMessage(state.isPrivate),
+                            text = context.tabClosedUndoMessage(state.isPrivate, state.title),
                             action = context.getString(R.string.snackbar_deleted_undo),
                         ) {
                             tabsUseCases.undo()

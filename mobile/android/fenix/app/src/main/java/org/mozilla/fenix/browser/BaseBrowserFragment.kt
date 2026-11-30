@@ -1688,8 +1688,8 @@ abstract class BaseBrowserFragment :
                     }
                 },
                 onSelectedTabClick = {},
-                onCloseTabClick = { isPrivate ->
-                    showUndoSnackbar(requireContext().tabClosedUndoMessage(isPrivate))
+                onCloseTabClick = { isPrivate, title ->
+                    showUndoSnackbar(requireContext().tabClosedUndoMessage(isPrivate, title))
                 },
                 onTabCounterClick = { onTabCounterClicked(appStore.state.mode) },
             )

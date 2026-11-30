@@ -28,6 +28,7 @@ import org.mozilla.fenix.ext.tabsClosedUndoMessage
 import org.mozilla.fenix.home.HomeScreenViewModel.Companion.ALL_ACTIVE_NORMAL_TABS
 import org.mozilla.fenix.home.HomeScreenViewModel.Companion.ALL_NORMAL_TABS
 import org.mozilla.fenix.home.HomeScreenViewModel.Companion.ALL_PRIVATE_TABS
+import org.mozilla.fenix.tabstray.ext.toClosedTabSnackbarTitle
 import org.mozilla.fenix.utils.Settings
 import org.mozilla.fenix.utils.allowUndo
 import org.mozilla.fenix.utils.getUndoDelay
@@ -158,7 +159,7 @@ class TabsCleanupFeature(
         }
 
         showUndoSnackbar(
-            message = context.tabClosedUndoMessage(tab.content.private),
+            message = context.tabClosedUndoMessage(tab.content.private, tab.toClosedTabSnackbarTitle()),
             onCancel = {
                 onUndoTabsRemoved(
                     tabId = tabId,

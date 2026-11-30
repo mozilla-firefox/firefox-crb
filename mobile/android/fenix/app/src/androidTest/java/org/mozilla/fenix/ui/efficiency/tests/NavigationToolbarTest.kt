@@ -144,7 +144,9 @@ class NavigationToolbarTest : BaseTest() {
 
         on.browserPage.mozClick(ToolbarSelectors.TAB_COUNTER_SHORTCUT_CLOSE_TAB)
         on.browserPage.mozVerify(
-            BrowserPageSelectors.SNACKBAR_MESSAGE_COMPOSE(getStringResource(R.string.snackbar_tab_closed))
+            BrowserPageSelectors.SNACKBAR_MESSAGE_COMPOSE(
+                getStringResource(R.string.snackbar_tab_closed_with_title, website.title),
+            ),
         )
     }
 

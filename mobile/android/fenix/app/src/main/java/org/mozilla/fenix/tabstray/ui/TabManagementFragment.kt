@@ -77,6 +77,7 @@ import org.mozilla.fenix.ext.hideToolbar
 import org.mozilla.fenix.ext.registerForActivityResult
 import org.mozilla.fenix.ext.requireComponents
 import org.mozilla.fenix.ext.runIfFragmentIsAttached
+import org.mozilla.fenix.ext.tabClosedUndoMessage
 import org.mozilla.fenix.ext.tabsClosedUndoMessage
 import org.mozilla.fenix.home.HomeScreenViewModel
 import org.mozilla.fenix.navigation.DefaultNavControllerProvider
@@ -913,12 +914,8 @@ class TabManagementFragment : Fragment() {
         }
     }
 
-    private fun showUndoSnackbarForTab(isPrivate: Boolean) {
-        val snackbarMessage =
-            when (isPrivate) {
-                true -> getString(R.string.snackbar_private_tab_closed)
-                false -> getString(R.string.snackbar_tab_closed)
-            }
+    private fun showUndoSnackbarForTab(isPrivate: Boolean, title: String? = null) {
+        val snackbarMessage = requireContext().tabClosedUndoMessage(isPrivate, title)
         val page = if (isPrivate) Page.PrivateTabs else Page.NormalTabs
         val undoUseCases = requireComponents.useCases.tabsUseCases.undo
 

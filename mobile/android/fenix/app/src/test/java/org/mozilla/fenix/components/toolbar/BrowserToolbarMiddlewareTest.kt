@@ -957,7 +957,7 @@ class BrowserToolbarMiddlewareTest {
         assertEquals(Private, browsingModeManager.mode)
         verify {
             tabsUseCases.removeTab(currentTab.id, true)
-            appStore.dispatch(CurrentTabClosed(true))
+            appStore.dispatch(CurrentTabClosed(isPrivate = true, title = "test.com"))
         }
         verify(exactly = 0) {
             navController.navigate(any<NavDirections>())

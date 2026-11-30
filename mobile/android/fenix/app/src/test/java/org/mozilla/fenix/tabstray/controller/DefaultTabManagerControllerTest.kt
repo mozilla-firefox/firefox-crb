@@ -484,7 +484,7 @@ class DefaultTabManagerControllerTest {
 
     @Test
     fun `GIVEN more tabs opened WHEN handleTabDeletion is called THEN that tab is removed and an undo snackbar is shown`() {
-        val tab = createTab(id = "22", url = "https://mozilla.org", private = true)
+        val tab = createTab(id = "22", url = "https://mozilla.org", title = "Mozilla", private = true)
 
         browserStore = BrowserStore(BrowserState(tabs = listOf(tab, testNormalTab)))
 
@@ -503,8 +503,9 @@ class DefaultTabManagerControllerTest {
 
         var showUndoSnackbarForTabInvoked = false
         createController(
-                showUndoSnackbarForTab = {
-                    assertTrue(it)
+                showUndoSnackbarForTab = { isPrivate, title ->
+                    assertTrue(isPrivate)
+                    assertEquals("Mozilla", title)
                     showUndoSnackbarForTabInvoked = true
                 }
             )
@@ -522,7 +523,8 @@ class DefaultTabManagerControllerTest {
 
         browserStore = BrowserStore(BrowserState(tabs = listOf(tab), selectedTabId = testTabId, downloads = emptyMap()))
 
-        val controller = spyk(createController(showUndoSnackbarForTab = { showUndoSnackbarForTabInvoked = true }))
+        val controller =
+            spyk(createController(showUndoSnackbarForTab = { _, _ -> showUndoSnackbarForTabInvoked = true }))
 
         every { trayStore.state } returns
             mockk {
@@ -555,7 +557,8 @@ class DefaultTabManagerControllerTest {
 
         browserStore = BrowserStore(BrowserState(tabs = listOf(tab), selectedTabId = testTabId, downloads = emptyMap()))
 
-        val controller = spyk(createController(showUndoSnackbarForTab = { showUndoSnackbarForTabInvoked = true }))
+        val controller =
+            spyk(createController(showUndoSnackbarForTab = { _, _ -> showUndoSnackbarForTabInvoked = true }))
 
         every { trayStore.state } returns
             mockk {
@@ -932,7 +935,8 @@ class DefaultTabManagerControllerTest {
             )
 
         var showUndoSnackbarForTabInvoked = false
-        val controller = spyk(createController(showUndoSnackbarForTab = { showUndoSnackbarForTabInvoked = true }))
+        val controller =
+            spyk(createController(showUndoSnackbarForTab = { _, _ -> showUndoSnackbarForTabInvoked = true }))
 
         controller.handleTabDeletion(TabsTrayItem.Tab(tab = activeTab), tabCloseType = TabCloseType.TAP)
 
@@ -1068,7 +1072,7 @@ class DefaultTabManagerControllerTest {
         val controller =
             spyk(
                 createController(
-                    showUndoSnackbarForTab = {
+                    showUndoSnackbarForTab = { _, _ ->
                         showUndoSnackbarForTabInvoked = true
                     }
                 )
@@ -1215,7 +1219,7 @@ class DefaultTabManagerControllerTest {
         val controller =
             spyk(
                 createController(
-                    showUndoSnackbarForTab = { isPrivate ->
+                    showUndoSnackbarForTab = { isPrivate, _ ->
                         assertTrue(isPrivate)
                         showUndoSnackbarForTabInvoked = true
                     }
@@ -1262,7 +1266,7 @@ class DefaultTabManagerControllerTest {
         val controller =
             spyk(
                 createController(
-                    showUndoSnackbarForTab = { isPrivate ->
+                    showUndoSnackbarForTab = { isPrivate, _ ->
                         assertFalse(isPrivate)
                         showUndoSnackbarForTabInvoked = true
                     }
@@ -1299,7 +1303,7 @@ class DefaultTabManagerControllerTest {
         val controller =
             spyk(
                 createController(
-                    showUndoSnackbarForTab = {
+                    showUndoSnackbarForTab = { _, _ ->
                         showUndoSnackbarForTabInvoked = true
                     }
                 )
@@ -1336,7 +1340,7 @@ class DefaultTabManagerControllerTest {
         val controller =
             spyk(
                 createController(
-                    showUndoSnackbarForTab = {
+                    showUndoSnackbarForTab = { _, _ ->
                         showUndoSnackbarForTabInvoked = true
                     }
                 )
@@ -2727,7 +2731,7 @@ class DefaultTabManagerControllerTest {
 
         val controller =
             createController(
-                showUndoSnackbarForTab = {
+                showUndoSnackbarForTab = { _, _ ->
                     showUndoSnackbarForTabInvoked = true
                 },
                 navigateToHomeAndDeleteSession = {
@@ -3281,7 +3285,7 @@ class DefaultTabManagerControllerTest {
 
     private fun createController(
         navigateToHomeAndDeleteSession: (String) -> Unit = {},
-        showUndoSnackbarForTab: (Boolean) -> Unit = { _ -> },
+        showUndoSnackbarForTab: (Boolean, String?) -> Unit = { _, _ -> },
         showUndoSnackbarForInactiveTab: (Int) -> Unit = { _ -> },
         showUndoSnackbarForSyncedTab: (CloseTabsUseCases.UndoableOperation) -> Unit = { _ -> },
         showUndoSnackbarForMultipleTabs: (Boolean, Int) -> Unit = { _, _ -> },
