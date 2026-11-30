@@ -1947,6 +1947,52 @@ bool IMEContentObserver::AChangeEvent::IsSafeToNotifyIME(
   return aObserver.IsSafeToNotifyIME();
 }
 
+auto IMEContentObserver::AChangeEvent::FlushPendingNotificationsOfDocument(
+    IMEContentObserver& aObserver, ChangeEventType aChangeEventType)
+    -> PreSendingNotificationState {
+  MOZ_ASSERT(CanNotifyIME(aObserver, aChangeEventType));
+  MOZ_ASSERT(IsSafeToNotifyIME(aObserver, aChangeEventType));
+
+  const LogLevel warningOrVerbose =
+      aChangeEventType ==
+              ChangeEventType::eChangeEventType_ContentLayoutChangeOnly
+          ? LogLevel::Verbose
+          : LogLevel::Warning;
+
+  const RefPtr<Document> document =
+      aObserver.mRootEditableNodeOrTextControlElement
+          ? aObserver.mRootEditableNodeOrTextControlElement->OwnerDoc()
+          : nullptr;
+  if (!document) [[unlikely]] {
+    MOZ_LOG_FMT(sIMECOLog, warningOrVerbose,
+                "{}   AChangeEvent::FlushPendingNotificationsOfDocument("
+                "aChangeEventType={}), failed to flush pending notifications "
+                "due to no document",
+                static_cast<void*>(this), aChangeEventType);
+    return PreSendingNotificationState::Abort;
+  }
+
+  document->FlushPendingNotifications(FlushType::Layout);
+
+  if (!CanNotifyIME(aObserver, aChangeEventType)) [[unlikely]] {
+    MOZ_LOG_FMT(sIMECOLog, warningOrVerbose,
+                "{}   AChangeEvent::FlushPendingNotificationsOfDocument("
+                "aChangeEventType={}), flushing pending notifications caused "
+                "IMEContentObserver not available",
+                static_cast<void*>(this), aChangeEventType);
+    return PreSendingNotificationState::Abort;
+  }
+  if (!IsSafeToNotifyIME(aObserver, aChangeEventType)) {
+    MOZ_LOG_FMT(sIMECOLog, warningOrVerbose,
+                "{}   AChangeEvent::FlushPendingNotificationsOfDocument("
+                "aChangeEventType={}), flushing pending notifications caused "
+                "not safe to send notifications",
+                static_cast<void*>(this), aChangeEventType);
+    return PreSendingNotificationState::SendLater;
+  }
+  return PreSendingNotificationState::Send;
+}
+
 /******************************************************************************
  * mozilla::IMEContentObserver::IMENotificationSender
  ******************************************************************************/
@@ -2100,13 +2146,36 @@ void IMEContentObserver::IMENotificationSender::SendFocusSet(
     return;
   }
 
-  // Initialize selection cache with the first selection data.  However, this
-  // may be handled synchronously when the editor gets focus.  In that case,
-  // some frames may be dirty and they may be required to get caret frame in
-  // ContentEventHandler::Init() to get the nearest widget from the selection.
-  // Therefore, we need to update selection cache with flushing the pending
-  // notifications.
-  aObserver.UpdateSelectionCache(true);
+  // This may be handled synchronously when the editor gets focus.  In that
+  // case, some frames may be dirty and they may be required to get caret frame
+  // in ContentEventHandler::Init() to get the nearest widget from the
+  // selection. Therefore, we need to flush pending notifications before
+  // updating selection cache.
+  switch (
+      FlushPendingNotificationsOfDocument(aObserver, eChangeEventType_Focus)) {
+    case PreSendingNotificationState::Abort:
+      MOZ_LOG_FMT(
+          sIMECOLog, LogLevel::Warning,
+          "{}   IMENotificationSender::SendFocusSet(), Warning, flushing "
+          "pending notifications of the document caused that it's "
+          "impossible to notify IME of focus anymore",
+          static_cast<void*>(this));
+      aObserver.ClearNotifyingIMEOfFocusSet();
+      return;
+    case PreSendingNotificationState::SendLater:
+      MOZ_LOG_FMT(
+          sIMECOLog, LogLevel::Warning,
+          "{}   IMENotificationSender::SendFocusSet(), Warning, flushing "
+          "pending notifications of the document caused that it's not safe to "
+          "notify IME of focus right now",
+          static_cast<void*>(this));
+      return;
+    case PreSendingNotificationState::Send:
+      break;
+  }
+
+  aObserver.UpdateSelectionCache(false);
+
   MOZ_LOG_FMT(sIMECOLog, LogLevel::Info,
               "{} IMENotificationSender::SendFocusSet(), sending "
               "NOTIFY_IME_OF_FOCUS...",
@@ -2222,31 +2291,54 @@ void IMEContentObserver::IMENotificationSender::MaybeSendContentChange(
     return;
   }
 
+  switch (FlushPendingNotificationsOfDocument(aObserver, changeEventType)) {
+    case PreSendingNotificationState::Abort:
+      MOZ_LOG_FMT(
+          sIMECOLog, LogLevel::Warning,
+          "{}   IMENotificationSender::MaybeSendContentChange(), Warning, "
+          "flushing pending notifications of the document caused that it's "
+          "impossible to notify IME of content-change anymore",
+          static_cast<void*>(this));
+      aObserver.ClearPendingNotifications();
+      return;
+    case PreSendingNotificationState::SendLater:
+      MOZ_LOG_FMT(
+          sIMECOLog, LogLevel::Warning,
+          "{}   IMENotificationSender::MaybeSendContentChange(), Warning, "
+          "flushing pending notifications of the document caused that it's not "
+          "safe to notify IME of content-change right now",
+          static_cast<void*>(this));
+      return;
+    case PreSendingNotificationState::Send:
+      break;
+  }
+
+  if (!aObserver.NeedsToNotifyIMEOfContentChange()) {
+    MOZ_LOG_FMT(
+        sIMECOLog, LogLevel::Warning,
+        "{} IMENotificationSender::MaybeSendContentChange(), Warning, the "
+        "observer canceled notifying IME of content change, aObserver={{ "
+        "mQueuedSender={}, mNeedsToNotifyIMEOfTextChange={}, "
+        "mNeedsToNotifyIMEOfSelectionChange={}, "
+        "mTicksUntilNotifyIMEOfLayoutChange={}, "
+        "mNeedsToNotifyIMEOfCompositionEventHandled={} }}",
+        static_cast<void*>(this), static_cast<void*>(aObserver.mQueuedSender),
+        aObserver.mNeedsToNotifyIMEOfTextChange,
+        aObserver.mNeedsToNotifyIMEOfSelectionChange,
+        aObserver.mTicksUntilNotifyIMEOfLayoutChange,
+        aObserver.mNeedsToNotifyIMEOfCompositionEventHandled);
+    return;
+  }
+
   IMENotification notification(NOTIFY_IME_OF_CONTENT_CHANGE);
   if (contentChangedTypes.contains(ContentChangeEventType::Selection)) {
     SelectionChangeData lastSelChangeData(aObserver.mSelectionData);
-    if (NS_WARN_IF(!aObserver.UpdateSelectionCache())) [[unlikely]] {
+    if (NS_WARN_IF(!aObserver.UpdateSelectionCache(false))) [[unlikely]] {
       MOZ_LOG_FMT(sIMECOLog, LogLevel::Error,
                   "{}   IMENotificationSender::MaybeSendContentChange(), "
                   "FAILED, due to UpdateSelectionCache() failure",
                   static_cast<void*>(this));
       aObserver.ClearNotifyingIMEOfContentChange();
-      return;
-    }
-    if (!aObserver.NeedsToNotifyIMEOfContentChange()) {
-      MOZ_LOG_FMT(
-          sIMECOLog, LogLevel::Warning,
-          "{} IMENotificationSender::MaybeSendContentChange(), Warning, the "
-          "observer canceled notifying IME of content change, aObserver={{ "
-          "mQueuedSender={}, mNeedsToNotifyIMEOfTextChange={}, "
-          "mNeedsToNotifyIMEOfSelectionChange={}, "
-          "mTicksUntilNotifyIMEOfLayoutChange={}, "
-          "mNeedsToNotifyIMEOfCompositionEventHandled={} }}",
-          static_cast<void*>(this), static_cast<void*>(aObserver.mQueuedSender),
-          aObserver.mNeedsToNotifyIMEOfTextChange,
-          aObserver.mNeedsToNotifyIMEOfSelectionChange,
-          aObserver.mTicksUntilNotifyIMEOfLayoutChange,
-          aObserver.mNeedsToNotifyIMEOfCompositionEventHandled);
       return;
     }
     // UpdateSelectionCache above may have caused anther reflow. Therefore, we
@@ -2351,6 +2443,12 @@ void IMEContentObserver::IMENotificationSender::SendCompositionEventHandled(
     // don't clear the content-change notification request.
     return;
   }
+
+  // We don't need to flush pending notifications for
+  // NOTIFY_IME_OF_COMPOSITION_EVENT_HANDLED because we should've already done
+  // it when we send a NOTIFY_IME_OF_CONTENT_CHANGE for the latest layout
+  // change. Otherwise, we may commit composition unexpectedly if the focused
+  // text control is temporarily hidden.
 
   MOZ_LOG_FMT(
       sIMECOLog, LogLevel::Info,
