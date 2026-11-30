@@ -273,6 +273,25 @@ with Files("**/gtest/**"):
 with Files("**/*.mm"):
     SCHEDULES.exclusive = ["ios", "macosx"]
 
+with Files(
+    ".agents/**",
+    ".claude/**",
+    ".codex/**",
+    ".git-blame-ignore-revs",
+    ".github/**",
+    ".gitignore",
+    ".hg-annotate-ignore-revs",
+    ".hgignore",
+    ".idea/**",
+    ".mcp.json",
+    ".watchmanconfig",
+    "**/AGENTS.md",
+    "**/CLAUDE.md",
+    "mots.yaml",
+    "review-context.toml",
+):
+    SCHEDULES.exclusive = []
+
 CONFIGURE_SUBST_FILES += [
     "config/autoconf.mk",
     "config/emptyvars.mk",
