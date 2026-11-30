@@ -106,6 +106,12 @@
             android:title="@string/preferences_ai_controls" />
 
         <androidx.preference.Preference
+            android:key="@string/pref_key_performance"
+            app:iconSpaceReserved="false"
+            app:isPreferenceVisible="false"
+            android:title="@string/preferences_performance" />
+
+        <androidx.preference.Preference
             android:key="@string/pref_key_import_bookmarks"
             app:iconSpaceReserved="false"
             app:isPreferenceVisible="false"

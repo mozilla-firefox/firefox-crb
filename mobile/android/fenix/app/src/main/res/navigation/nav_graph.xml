@@ -777,6 +777,13 @@
             app:popEnterAnim="@anim/slide_in_left"
             app:popExitAnim="@anim/slide_out_right" />
         <action
+            android:id="@+id/action_settingsFragment_to_performanceSettingsFragment"
+            app:destination="@id/performanceSettingsFragment"
+            app:enterAnim="@anim/slide_in_right"
+            app:exitAnim="@anim/slide_out_left"
+            app:popEnterAnim="@anim/slide_in_left"
+            app:popExitAnim="@anim/slide_out_right" />
+        <action
             android:id="@+id/action_settingsFragment_to_aiControlsFragment"
             app:destination="@id/aiControlsFragment"
             app:enterAnim="@anim/slide_in_right"
@@ -1689,6 +1696,11 @@
     <fragment
         android:id="@+id/pageSummariesSettingsFragment"
         android:name="org.mozilla.fenix.settings.pagesummaries.PageSummariesSettingsFragment" />
+
+    <fragment
+        android:id="@+id/performanceSettingsFragment"
+        android:name="org.mozilla.fenix.settings.performance.PerformanceSettingsFragment"
+        android:label="@string/preferences_performance" />
 
     <navigation
         android:id="@+id/translations_settings_graph"
