@@ -8,9 +8,11 @@ import android.app.Activity
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import androidx.annotation.DrawableRes
 import androidx.core.app.NotificationCompat
 import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -48,6 +50,9 @@ internal const val NOTIFICATION_ID = 1
  * @param sitePermissionsStorage The storage for checking notification site permissions.
  * @param activityClass The Activity that the notification will launch if user taps on it
  * @param coroutineContext An instance of [CoroutineContext] used for executing async site permission checks.
+ * @param launchIntentProvider Optionally returns an [Intent] to use as a template for the intents launched when the
+ *   user taps the notification or one of its action buttons, for example to open an installed web app. Its component is
+ *   always set to [activityClass].
  */
 class WebNotificationFeature(
     private val context: Context,
@@ -58,6 +63,7 @@ class WebNotificationFeature(
     private val activityClass: Class<out Activity>?,
     private val coroutineContext: CoroutineContext = Dispatchers.IO,
     private val notificationsDelegate: NotificationsDelegate,
+    private val launchIntentProvider: suspend (WebNotification) -> Intent? = { null },
 ) : WebNotificationDelegate {
     private val logger = Logger("WebNotificationFeature")
     private val nativeNotificationBridge = NativeNotificationBridge(browserIcons, smallIcon)
@@ -89,6 +95,8 @@ class WebNotificationFeature(
                 }
             }
 
+            val launchIntent = getLaunchIntent(webNotification)
+
             ensureNotificationGroupAndChannelExists()
             notificationsDelegate.notificationManagerCompat.cancel(webNotification.tag, NOTIFICATION_ID)
 
@@ -99,6 +107,7 @@ class WebNotificationFeature(
                     NOTIFICATION_CHANNEL_ID,
                     activityClass,
                     SharedIdsHelper.getNextIdForTag(context, PENDING_INTENT_TAG),
+                    launchIntent,
                 )
             notificationsDelegate.notify(
                 webNotification.tag,
@@ -114,6 +123,17 @@ class WebNotificationFeature(
         }
         return deferred
     }
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun getLaunchIntent(webNotification: WebNotification): Intent? =
+        try {
+            launchIntentProvider(webNotification)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.error("failed to get launch intent for web notification", e)
+            null
+        }
 
     override fun onCloseNotification(webNotification: WebNotification) {
         notificationsDelegate.notificationManagerCompat.cancel(webNotification.tag, NOTIFICATION_ID)
