@@ -925,6 +925,12 @@ set_define("XP_LINUX", target_has_linux_kernel)
 
 
 @depends(target)
+def target_is_linux(target):
+    if target.kernel == "Linux" and target.os == "GNU":
+        return True
+
+
+@depends(target)
 def target_is_linux_or_wasi(target):
     if (target.kernel == "Linux" and target.os == "GNU") or target.kernel == "WASI":
         return True

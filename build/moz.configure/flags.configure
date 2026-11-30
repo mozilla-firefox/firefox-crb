@@ -364,6 +364,9 @@ check_and_add_linker_flag("-Wl,-z,nocopyreloc", when=building_with_gnu_compatibl
 
 check_and_add_linker_optimize_flag("-Wl,-dead_strip", when=target_is_darwin)
 
+# Unlocks Branch-to-Branch optimization, only seem profitable on Linux.
+check_and_add_linker_optimize_flag("-Wl,-O2", when=target_is_linux)
+
 check_and_add_asm_flag(
     "-fPIC", when=building_with_gnu_compatible_cc & ~target_is_windows
 )
