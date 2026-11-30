@@ -2672,6 +2672,18 @@ class RealmPrivate {
   // by a security wrapper. See XrayWrapper.cpp.
   bool wrapperDenialWarnings[WrapperDenialTypeCount];
 
+  // Whether the prototype of an Xray to an object in this realm has ever been
+  // set, which changes what Xrays report as their prototype. See
+  // XrayWrapper::setPrototype.
+  bool hasXrayPrototypeOverride = false;
+
+  // Whether an Xray expando has ever been created on a DOM interface object in
+  // this realm. Expandos are the only way for Xrays to such objects to see
+  // properties other than the native ones, so no DOM interface object or
+  // interface prototype object may natively have @@hasInstance. See
+  // XrayTraits::attachExpandoObject.
+  bool hasInterfaceObjectExpando = false;
+
   const nsACString& GetLocation() {
     if (location.IsEmpty() && locationURI) {
       nsCOMPtr<nsIXPConnectWrappedJS> jsLocationURI =
