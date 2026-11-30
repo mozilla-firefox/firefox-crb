@@ -4348,70 +4348,12 @@ var MousePosTracker = {
   },
 };
 
-var PanicButtonNotifier = {
-  init() {
-    this._initialized = true;
-    if (window.PanicButtonNotifierShouldNotify) {
-      delete window.PanicButtonNotifierShouldNotify;
-      this.notify();
-    }
-  },
-  createPanelIfNeeded() {
-    // Lazy load the panic-button-success-notification panel the first time we need to display it.
-    if (!document.getElementById("panic-button-success-notification")) {
-      let template = document.getElementById("panicButtonNotificationTemplate");
-      template.replaceWith(template.content);
-    }
-  },
-  notify() {
-    if (!this._initialized) {
-      window.PanicButtonNotifierShouldNotify = true;
-      return;
-    }
-    // Display notification panel here...
-    try {
-      this.createPanelIfNeeded();
-      let popup = document.getElementById("panic-button-success-notification");
-      popup.hidden = false;
-
-      // To close the popup in 3 seconds after the popup is shown but left uninteracted.
-      let closePopup = () => {
-        popup.hidePopup();
-      };
-      popup.addEventListener("popupshown", function () {
-        PanicButtonNotifier.timer = setTimeout(closePopup, 3000);
-      });
-
-      let closeButton = document.getElementById(
-        "panic-button-success-closebutton"
-      );
-      closeButton.addEventListener("command", closePopup);
-
-      // To prevent the popup from closing when user tries to interact with the
-      // popup using mouse or keyboard.
-      let onUserInteractsWithPopup = () => {
-        clearTimeout(PanicButtonNotifier.timer);
-      };
-      popup.addEventListener("mouseover", onUserInteractsWithPopup);
-      window.addEventListener("keydown", onUserInteractsWithPopup);
-
-      let removeListeners = () => {
-        popup.removeEventListener("mouseover", onUserInteractsWithPopup);
-        window.removeEventListener("keydown", onUserInteractsWithPopup);
-        popup.removeEventListener("popuphidden", removeListeners);
-        closeButton.removeEventListener("command", closePopup);
-        clearTimeout(PanicButtonNotifier.timer);
-      };
-      popup.addEventListener("popuphidden", removeListeners);
-
-      let widget = CustomizableUI.getWidget("panic-button").forWindow(window);
-      let anchor = widget.anchor.icon;
-      popup.openPopup(anchor, popup.getAttribute("position"));
-    } catch (ex) {
-      console.error(ex);
-    }
-  },
-};
+ChromeUtils.defineLazyGetter(this, "PanicButtonNotifier", () => {
+  let { PanicButtonNotifier } = ChromeUtils.importESModule(
+    "moz-src:///browser/modules/PanicButtonNotifier.sys.mjs"
+  );
+  return PanicButtonNotifier.forWindow(window);
+});
 
 /**
  * The TabDialogBox supports opening window dialogs as SubDialogs on the tab and content
