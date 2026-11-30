@@ -20,3 +20,28 @@ addAccessibleTask(
     cacheDomains: CacheDomain.None,
   }
 );
+
+// CacheDomain::TransformMatrix requires CacheDomain::Bounds: the matrix depends
+// on the frame's size, so it is re-sent with bounds updates.
+addAccessibleTask(
+  `<div id="test" style="transform: rotate(180deg); width: 100px; height: 100px;"></div>`,
+  async function (browser, docAcc) {
+    let acc = findAccessibleChildByID(docAcc, "test");
+    await verifyAttributeCached(acc, "transform");
+    const oldTransform = acc.cache.getStringProperty("transform");
+
+    await invokeContentTask(browser, [], () => {
+      content.document.getElementById("test").style.height = "500px";
+    });
+    await untilCacheOk(
+      () => acc.cache.getStringProperty("transform") != oldTransform,
+      "transform is updated after a size change"
+    );
+  },
+  {
+    topLevel: true,
+    iframe: true,
+    remoteIframe: true,
+    cacheDomains: CacheDomain.TransformMatrix,
+  }
+);

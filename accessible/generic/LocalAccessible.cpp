@@ -4079,7 +4079,12 @@ already_AddRefed<AccAttributes> LocalAccessible::BundleFieldsForCache(
     }
   }
 
-  if (aCacheDomain & CacheDomain::TransformMatrix) {
+  // The transform matrix depends on the frame's size (through
+  // transform-origin or percentage translations), so it needs to be
+  // refreshed when a transformed frame's bounds change.
+  if (aCacheDomain & CacheDomain::TransformMatrix ||
+      (boundsChanged && frame && frame->IsTransformed() &&
+       mDoc->EffectiveCacheDomains() & CacheDomain::TransformMatrix)) {
     bool transformed = false;
     if (frame && frame->IsTransformed()) {
       // This matrix is only valid when applied to CSSPixel points/rects
