@@ -249,6 +249,7 @@ COMPILE_FLAGS["WARNINGS_CXXFLAGS"] += ["-Werror=switch"]
 SOURCE_HEADERS += [
     "AsyncClipboardRequest.h",
     "GtkIMContextProxy.h",
+    "GtkIMETester.h",
     "GtkWidgets.h",
     "IMContextWrapper.h",
     "MPRISInterfaceDescription.h",
