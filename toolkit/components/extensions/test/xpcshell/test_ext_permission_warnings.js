@@ -144,7 +144,7 @@ webext-perms-description-test-proxy = Custom description for the proxy permissio
 
 // Tests that permission description data is internally consistent
 add_task(async function permission_message_consistence() {
-  for (let perm of PERMISSIONS_WITH_MESSAGE) {
+  for (let [perm] of PERMISSIONS_WITH_MESSAGE) {
     ok(permissionToL10nId(perm), `Message is provided for ${perm}`);
   }
   for (let [perm] of PERMISSION_L10N_ID_OVERRIDES) {
