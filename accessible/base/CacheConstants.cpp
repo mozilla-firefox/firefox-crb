@@ -19,6 +19,11 @@ uint64_t GetCacheDomainSuperset(uint64_t aCacheDomains) {
     allNecessaryDomains |= CacheDomain::Text;
     allNecessaryDomains |= CacheDomain::Bounds;
   }
+  // The transform matrix depends on the frame's size, so it is re-sent with
+  // bounds updates.
+  if (aCacheDomains & CacheDomain::TransformMatrix) {
+    allNecessaryDomains |= CacheDomain::Bounds;
+  }
   MOZ_ASSERT((allNecessaryDomains & aCacheDomains) == aCacheDomains,
              "Return value is not a superset of the input.");
   return allNecessaryDomains;
