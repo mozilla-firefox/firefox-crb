@@ -233,6 +233,7 @@ nsresult nsReadConfig::openAndEvaluateJSFile(const char* aFileName,
   nsresult rv;
 
   nsCOMPtr<nsIInputStream> inStr;
+  nsAutoCString scriptURL;
   if (isBinDir) {
     nsCOMPtr<nsIFile> jsFile;
 #if defined(MOZ_WIDGET_GTK) && defined(MOZ_SYSTEM_PREFERENCES)
@@ -259,15 +260,18 @@ nsresult nsReadConfig::openAndEvaluateJSFile(const char* aFileName,
     }
 #endif  // defined(MOZ_WIDGET_GTK) && defined(MOZ_SYSTEM_PREFERENCES)
 
+    rv = NS_GetURLSpecFromFile(jsFile, scriptURL);
+    if (NS_FAILED(rv)) return rv;
+
     rv = NS_NewLocalFileInputStream(getter_AddRefs(inStr), jsFile);
     if (NS_FAILED(rv)) return rv;
 
   } else {
-    nsAutoCString location("resource://gre/defaults/autoconfig/");
-    location += aFileName;
+    scriptURL.AssignLiteral("resource://gre/defaults/autoconfig/");
+    scriptURL += aFileName;
 
     nsCOMPtr<nsIURI> uri;
-    rv = NS_NewURI(getter_AddRefs(uri), location);
+    rv = NS_NewURI(getter_AddRefs(uri), scriptURL);
     NS_ENSURE_SUCCESS(rv, rv);
 
     nsCOMPtr<nsIChannel> channel;
@@ -299,8 +303,8 @@ nsresult nsReadConfig::openAndEvaluateJSFile(const char* aFileName,
       // Unobscure file by subtracting some value from every char.
       for (uint32_t i = 0; i < amt; i++) buf[i] -= obscureValue;
     }
-    rv = EvaluateAdminConfigScript(buf, amt, aFileName, false, true, isEncoded,
-                                   !isBinDir);
+    rv = EvaluateAdminConfigScript(buf, amt, scriptURL.get(), false, true,
+                                   isEncoded, !isBinDir);
   }
   inStr->Close();
   free(buf);
