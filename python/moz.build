@@ -48,6 +48,9 @@ with Files("sites/**"):
 with Files("mozlint/**"):
     SCHEDULES.exclusive = []
 
+with Files("l10n/**"):
+    SCHEDULES.exclusive = []
+
 
 SPHINX_PYTHON_PACKAGE_DIRS += [
     "mach",
