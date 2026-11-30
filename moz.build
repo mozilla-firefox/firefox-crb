@@ -270,6 +270,9 @@ with Files("**/devtools/shared/test-helpers/**"):
 with Files("**/gtest/**"):
     SCHEDULES.exclusive = ["gtest"]
 
+with Files("**/*.mm"):
+    SCHEDULES.exclusive = ["ios", "macosx"]
+
 CONFIGURE_SUBST_FILES += [
     "config/autoconf.mk",
     "config/emptyvars.mk",
