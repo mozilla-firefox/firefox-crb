@@ -41,6 +41,25 @@ namespace layers {
 class AndroidImageConsumer;
 class AndroidImageReader;
 
+// A ref-counted display reference that keeps the reader alive. Images and
+// textures can hold it so the reader retains its cached frame after decoder
+// shutdown. When the last display usage ends after shutdown, drop the
+// reader's cached image reference outside its monitor to break the reference
+// cycle between the reader and the cached image.
+class AndroidImageReaderUsage final {
+ public:
+  NS_INLINE_DECL_THREADSAFE_REFCOUNTING(AndroidImageReaderUsage)
+  static RefPtr<AndroidImageReaderUsage> GetForId(
+      GpuProcessAndroidImageReaderId aReaderId);
+
+ private:
+  friend class AndroidImageReader;
+  explicit AndroidImageReaderUsage(AndroidImageReader* aReader);
+  ~AndroidImageReaderUsage();
+
+  const RefPtr<AndroidImageReader> mReader;
+};
+
 /**
  * Common codec-side API for a compositor-owned AndroidImageReader. The base
  * class holds the output Surface and manages frame callback registration.
@@ -57,8 +76,12 @@ class AndroidImageReaderClient {
   void MaybeRenderFirstFrame(AndroidMediaCodecFrameId aFrameId);
   void DiscardFrames();
 
-  // Stop the local reader or dispose the remote Surface allocation to drop
-  // the reader's cached image. Consumers may still hold acquired images.
+  virtual RefPtr<AndroidImageReaderUsage> RetainLocalReaderForDisplay() {
+    return nullptr;
+  }
+
+  // Retire the codec producer when the decoder shuts down. Display references
+  // can keep the compositor-side reader and its cached image alive.
   virtual void Shutdown() = 0;
 
   void RegisterFrame(
@@ -121,6 +144,7 @@ class AndroidImageReaderImage final : public Image {
   virtual ~AndroidImageReaderImage();
 
   const RefPtr<AndroidImageReaderClient> mClient;
+  const RefPtr<AndroidImageReaderUsage> mReaderUsage;
 };
 
 /**
@@ -192,10 +216,12 @@ class AndroidImageReader final
   void NotifyRemoteFrameReleaseFailed(AndroidMediaCodecFrameId aFrameId);
   void DisconnectRemote();
 
-  // Stop acquiring images and drop the cached image when the decoder shuts
-  // down. Images retained by consumers keep this reader alive until they are
-  // released.
-  void Shutdown();
+  // Handle decoder shutdown on the reader side. Display users can keep the
+  // cached image alive.
+  void OnDecoderShutdown();
+
+  // Keep this compositor-owned reader and its cache alive for display.
+  RefPtr<AndroidImageReaderUsage> RetainReaderForDisplay();
 
   // Retain the requested frame before releasing the monitor.
   RefPtr<AndroidImageWrapper> AcquireImage(AndroidMediaCodecFrameId aFrameId);
@@ -226,6 +252,36 @@ class AndroidImageReader final
 
  protected:
   friend class AndroidImageWrapper;
+  friend class AndroidImageReaderUsage;
+
+  void ReleaseDisplayUsage();
+
+  // An RDD disconnect blocks further updates independently of this state.
+  enum class State {
+    // Ordinary frame acquisition can request output from the decoder.
+    Running,
+    // Decoder shutdown blocks new output requests. Display users can still
+    // use the cached frame. A local reader can also acquire an already
+    // submitted frame for display.
+    Shutdown
+  };
+  enum class CachePolicy {
+    // When all acquisition slots are in use, keep the cached image available
+    // as a Remote Canvas fallback and stop this acquisition attempt.
+    PreserveOnFull,
+    // When all acquisition slots are in use, try dropping the cached image
+    // reference to free a slot. Keep a matching selected image after decoder
+    // shutdown.
+    EvictOnFull,
+  };
+
+  bool HasCurrentFrame(AndroidMediaCodecFrameId aFrameId) const
+      MOZ_REQUIRES(mMonitor);
+  bool HasCachedSelectedFrame() const MOZ_REQUIRES(mMonitor);
+  bool EnsureImageCapacity(CachePolicy aCachePolicy) MOZ_REQUIRES(mMonitor);
+  void TryAcquireSubmittedFrame(AndroidMediaCodecFrameId aFrameId,
+                                CachePolicy aCachePolicy)
+      MOZ_REQUIRES(mMonitor);
 
   enum class AcquireImageResult { Success, NoBufferAvailable, Failure };
   // On Success, this may release mMonitor while dropping the previously
@@ -234,7 +290,7 @@ class AndroidImageReader final
   AcquireImageResult AcquirePendingImage() MOZ_REQUIRES(mMonitor);
 
   bool IsStopped() const MOZ_REQUIRES(mMonitor) {
-    return mShuttingDown || IsRemoteDisconnected();
+    return mState == State::Shutdown || IsRemoteDisconnected();
   }
 
   bool Init();
@@ -293,20 +349,19 @@ class AndroidImageReader final
   Maybe<AndroidMediaCodecFrameId> mPendingFrameId MOZ_GUARDED_BY(mMonitor);
   bool mWaitingFrameAvailable MOZ_GUARDED_BY(mMonitor) = false;
   bool mIsPendingNextImage MOZ_GUARDED_BY(mMonitor) = false;
-  bool mShuttingDown MOZ_GUARDED_BY(mMonitor) = false;
+  State mState MOZ_GUARDED_BY(mMonitor) = State::Running;
+  // Frame selected for display. When acquisition slots are full, retain a
+  // matching cached image after decoder shutdown.
+  Maybe<AndroidMediaCodecFrameId> mSelectedFrameId MOZ_GUARDED_BY(mMonitor);
+  // Excludes the cache wrapper's back-reference to the reader.
+  size_t mDisplayUsages MOZ_GUARDED_BY(mMonitor) = 0;
 
   mozilla::Atomic<int32_t> mAcquiredImageCount{0};
 
  private:
-  enum class CachePolicy {
-    // When all acquisition slots are in use, keep the cached image available
-    // as a Remote Canvas fallback and stop this acquisition attempt.
-    PreserveOnFull,
-    // When all acquisition slots are in use, drop the reader's cached image
-    // reference and continue only if a slot becomes available.
-    EvictOnFull,
-  };
-
+  void UpdateImage(const MonitorAutoLock& aProofOfLock,
+                   AndroidMediaCodecFrameId aFrameId, CachePolicy aCachePolicy)
+      MOZ_REQUIRES(mMonitor);
   bool DoUpdateTexImage(const MonitorAutoLock& aProofOfLock,
                         AndroidMediaCodecFrameId aFrameId,
                         CachePolicy aCachePolicy) MOZ_REQUIRES(mMonitor);
