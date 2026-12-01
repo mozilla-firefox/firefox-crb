@@ -6,6 +6,7 @@ import { EventEmitter } from "resource://gre/modules/EventEmitter.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   ExtensionCommon: "resource://gre/modules/ExtensionCommon.sys.mjs",
 });
 
@@ -50,6 +51,7 @@ function prefBranchFor(extensionId) {
  * @property {string} [prefBranch] - pref branch storing whether the widget is
  *   enabled and its size, in `<prefBranch>.enabled` and `<prefBranch>.size`
  * @property {string} [l10nId] - Fluent id of the display name
+ * @property {string} [description] - description of the widget's extension
  * @property {boolean} [generated] - whether the widget was generated from a
  *   prompt
  */
@@ -62,6 +64,9 @@ function prefBranchFor(extensionId) {
 class Widget {
   /** @type {object} the widget's properties */
   #properties;
+
+  /** @type {Promise<?object>|null} the widget's add-on, looked up on first use */
+  #addon = null;
 
   /**
    * @param {WidgetOptions} properties - the options it was registered with
@@ -99,6 +104,43 @@ class Widget {
   /** @returns {boolean} whether the widget was generated from a prompt */
   get generated() {
     return this.#properties.generated ?? false;
+  }
+
+  /** @returns {string|null} the description of the widget's extension */
+  get description() {
+    return this.#properties.description ?? null;
+  }
+
+  /**
+   * @returns {Promise<?object>} the widget's add-on, or null when
+   *   AddonManager can't provide it
+   */
+  async #getAddon() {
+    try {
+      this.#addon ??= lazy.AddonManager.getAddonByID(this.id);
+      return await this.#addon;
+    } catch {
+      this.#addon = null;
+      return null;
+    }
+  }
+
+  /**
+   * @returns {Promise<number|null>} when the widget's extension was
+   *   installed, in milliseconds since the epoch
+   */
+  async getInstallDate() {
+    let addon = await this.#getAddon();
+    return addon?.installDate?.getTime() ?? null;
+  }
+
+  /**
+   * @returns {Promise<number|null>} when the widget's extension was last
+   *   updated, in milliseconds since the epoch
+   */
+  async getUpdateDate() {
+    let addon = await this.#getAddon();
+    return addon?.updateDate?.getTime() ?? null;
   }
 
   /**

@@ -55,6 +55,7 @@ function loadWidgetExtension({
     temporarilyInstalled,
     manifest: {
       name: "Widget Extension",
+      description: "A widget extension",
       browser_specific_settings: { gecko: { id } },
       [manifestKey]: widget,
       ...extraManifest,
@@ -81,6 +82,7 @@ add_task(async function test_extension_registers_widget() {
     "Src"
   );
   Assert.equal(widget.name, "Widget Extension", "Name");
+  Assert.equal(widget.description, "A widget extension", "Description");
   Assert.deepEqual(widget.sizes, ["small", "medium"], "Sizes");
   Assert.equal(widget.size, "medium", "Default size");
 
@@ -331,6 +333,16 @@ add_task(async function test_uninstall_disabled_widget_after_restart() {
   widget.size = "small";
 
   const addon = await AddonManager.getAddonByID(id);
+  Assert.equal(
+    await widget.getInstallDate(),
+    addon.installDate.getTime(),
+    "Install date"
+  );
+  Assert.equal(
+    await widget.getUpdateDate(),
+    addon.updateDate.getTime(),
+    "Update date"
+  );
   await addon.disable();
   Assert.equal(WidgetManager.getWidgetByID(id), null, "Unregistered");
 
