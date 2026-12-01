@@ -179,6 +179,12 @@ main-context-menu-copy-link-simple =
 
 ##
 
+# Shown next to "Copy Link" when the selected text includes a link. Copies the
+# selected text rather than the link's URL.
+main-context-menu-copy-selection =
+    .label = Copy Selection
+    .accesskey = C
+
 main-context-menu-copy-phone =
     .label = Copy Phone Number
     .accesskey = o
