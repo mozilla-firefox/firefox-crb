@@ -95,6 +95,58 @@ add_task(async function testSetPositionStateFromInactiveMediaSession() {
 });
 
 /**
+ * Clearing the declared position state with an empty dictionary should fall
+ * back to the position state guessed from the playing media, rather than leave
+ * the platform media controls without a timeline.
+ */
+add_task(async function testClearPositionStateFallsBackToGuessedState() {
+  info(`open media page`);
+  const tab = await createLoadedTabWrapper(PAGE_URL);
+  logPositionStateChangeEvents(tab);
+
+  info(`apply initial position state`);
+  const declaredDuration = 60;
+  await applyPositionState(tab, { duration: declaredDuration });
+
+  info(`start media`);
+  const initialPositionState = isNextPositionState(tab, {
+    duration: declaredDuration,
+  });
+  await playMedia(tab, testVideoId);
+  await initialPositionState;
+
+  info(`record every duration reported from here on`);
+  const durations = [];
+  const controller = tab.linkedBrowser.browsingContext.mediaController;
+  const record = event => durations.push(event.duration);
+  controller.addEventListener("positionstatechange", record);
+
+  info(`clear the declared position state`);
+  await applyPositionState(tab, {});
+
+  info(`declare a new position state to flush the events from the clear`);
+  const newDuration = 30;
+  const newDurationReported = BrowserTestUtils.waitForEvent(
+    controller,
+    "positionstatechange",
+    false,
+    event => event.duration === newDuration
+  );
+  await applyPositionState(tab, { duration: newDuration });
+  await newDurationReported;
+
+  controller.removeEventListener("positionstatechange", record);
+  info(`durations reported: [${durations}]`);
+  ok(
+    durations.some(d => d.toFixed(1) === videoDuration.toFixed(1)),
+    `clearing the position state should report the guessed duration`
+  );
+
+  info(`remove tab`);
+  await tab.close();
+});
+
+/**
  *
  * @param {boolean} withMetadata
  *                  Specifies if the tab should set metadata for the playing video
