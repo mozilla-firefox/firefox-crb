@@ -6348,6 +6348,16 @@ static constexpr SelectionTypeMask kSelectionTypesWithDecorations =
     ToSelectionTypeMask(SelectionType::eIMEConvertedClause) |
     ToSelectionTypeMask(SelectionType::eIMESelectedClause);
 
+bool nsTextFrame::SelectionMayDrawDecorations(SelectionType aSelectionType,
+                                              nsAtom* aHighlightName) {
+  if (aSelectionType == SelectionType::eHighlight) {
+    RefPtr<ComputedStyle> style =
+        ComputeHighlightSelectionStyle(aHighlightName);
+    return style && style->HasTextDecorationLines();
+  }
+  return ToSelectionTypeMask(aSelectionType) & kSelectionTypesWithDecorations;
+}
+
 /* static */
 gfxFloat nsTextFrame::ComputeSelectionUnderlineHeight(
     nsPresContext* aPresContext, const gfxFont::Metrics& aFontMetrics,
@@ -8696,7 +8706,8 @@ nsTextFrame* nsTextFrame::FindContinuationForOffset(int32_t aOffset) {
 
 void nsTextFrame::SelectionStateChanged(uint32_t aStart, uint32_t aEnd,
                                         bool aSelected,
-                                        SelectionType aSelectionType) {
+                                        SelectionType aSelectionType,
+                                        nsAtom* aHighlightName) {
   NS_ASSERTION(!GetPrevContinuation(),
                "Should only be called for primary frame");
   DEBUG_VERIFY_NOT_DIRTY(GetStateBits());
@@ -8710,6 +8721,9 @@ void nsTextFrame::SelectionStateChanged(uint32_t aStart, uint32_t aEnd,
 
   nsTextFrame* f = FindContinuationForOffset(aStart);
 
+  const bool selectedMayOverflow =
+      aSelected && SelectionMayDrawDecorations(aSelectionType, aHighlightName);
+
   nsPresContext* presContext = PresContext();
   while (f && f->GetContentOffset() < int32_t(aEnd)) {
     // We may need to reflow to recompute the overflow area for spellchecking or
@@ -8722,7 +8736,8 @@ void nsTextFrame::SelectionStateChanged(uint32_t aStart, uint32_t aEnd,
           f->HasAnyStateBits(TEXT_SELECTION_UNDERLINE_OVERFLOWED);
       nsRect r(nsPoint(), GetSize());
       if (didHaveOverflowingSelection ||
-          (aSelected && f->CombineSelectionUnderlineRect(presContext, r))) {
+          (selectedMayOverflow &&
+           f->CombineSelectionUnderlineRect(presContext, r))) {
         // TODO(emilio): If we allow text to store changes or so, this could use
         // PostRestyleEvent(..., UpdateOverflow);
         presContext->PresShell()->FrameNeedsReflow(f, IntrinsicDirty::None,
