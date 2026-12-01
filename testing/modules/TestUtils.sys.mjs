@@ -388,12 +388,20 @@ export var TestUtils = {
   /**
    * Creates a controller for the next matching call to a promise-returning method.
    *
+   * ..
+   *    Pass an instance to control calls on that object, the prototype to
+   *    control calls to an instance method across instances, or the class
+   *    to control a static method.
+   *
+   *    See the Firefox Source Docs for a detailed walkthrough.
+   *    https://firefox-source-docs.mozilla.org/testing/testutils.html#TestUtils.controlNextAsyncCall
+   *
    * @template {object} Owner
    * @template {AsyncMethodName<Owner>} MethodName
    * @param {Owner} owner - The object on which to control the method.
    * @param {MethodName} methodName - The name of the method to control.
    * @param {CallPredicate<Parameters<AsyncMethod<Owner, MethodName>>>} [predicate]
-   *   Determines whether a call matches.
+   *   Determines whether a call matches. Omit to capture the next call unconditionally.
    * @returns {AsyncCallControllerFor<Owner, MethodName>} The controller for the selected method.
    */
   controlNextAsyncCall(owner, methodName, predicate) {
