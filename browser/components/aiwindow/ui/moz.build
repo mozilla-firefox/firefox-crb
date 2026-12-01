@@ -97,6 +97,7 @@ MOZ_SRC_FILES += [
 TESTING_JS_MODULES += [
     "test/AIWindowTestUtils.sys.mjs",
     "test/MockOpenAIServer.sys.mjs",
+    "test/PromptRecordsTestUtils.sys.mjs",
 ]
 
 EXTRA_COMPONENTS += [
