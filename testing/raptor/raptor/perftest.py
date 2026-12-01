@@ -308,6 +308,14 @@ class Perftest(metaclass=ABCMeta):
                 "when using Browsertime."
             )
 
+        # Set by interleaved AB tasks, which run raptor many times with the
+        # same build and only need to build the profile once.
+        cache_dir = os.environ.get("RAPTOR_CONDPROF_CACHE_DIR")
+        if cache_dir and os.path.isdir(cache_dir):
+            LOG.info(f"Reusing the conditioned profile in {cache_dir}")
+            self.conditioned_profile_dir = cache_dir
+            return self.conditioned_profile_copy
+
         geckodriver = getattr(self, "browsertime_geckodriver", None)
         if not geckodriver:
             geckodriver = (
@@ -352,6 +360,11 @@ class Perftest(metaclass=ABCMeta):
             self.disable_non_local_connections()
 
         self.conditioned_profile_dir = runner.env.profile
+        if cache_dir:
+            shutil.copytree(
+                runner.env.profile, cache_dir, ignore=shutil.ignore_patterns("lock")
+            )
+            LOG.info(f"Saved the conditioned profile to {cache_dir}")
         return self.conditioned_profile_copy
 
     def get_conditioned_profile(self, binary=None):

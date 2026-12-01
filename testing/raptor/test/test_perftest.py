@@ -237,6 +237,44 @@ def test_build_conditioned_profile(
     assert inst.conditioned_profile_dir == "/built/profile"
 
 
+def test_build_conditioned_profile_saves_a_copy_to_the_cache_dir(
+    fake_condprof, monkeypatch, tmp_path
+):
+    monkeypatch.setattr("asyncio.get_event_loop", mock.Mock())
+    built = tmp_path / "built"
+    built.mkdir()
+    (built / "prefs.js").write_text("x")
+    (built / "lock").write_text("")
+    fake_condprof.runner.Runner.return_value.env.profile = str(built)
+    cache = tmp_path / "cache" / "base"
+    monkeypatch.setenv("RAPTOR_CONDPROF_CACHE_DIR", str(cache))
+    inst = bare(conditioned_profile="settled")
+    inst.browsertime = True
+    with mock.patch.object(
+        DesktopTest, "conditioned_profile_copy", new_callable=mock.PropertyMock
+    ):
+        inst.build_conditioned_profile()
+    assert sorted(os.listdir(cache)) == ["prefs.js"]
+    assert inst.conditioned_profile_dir == str(built)
+
+
+def test_build_conditioned_profile_reuses_the_cache_dir_without_building(
+    fake_condprof, monkeypatch, tmp_path
+):
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    monkeypatch.setenv("RAPTOR_CONDPROF_CACHE_DIR", str(cache))
+    inst = bare(conditioned_profile="settled")
+    inst.browsertime = True
+    with mock.patch.object(
+        DesktopTest, "conditioned_profile_copy", new_callable=mock.PropertyMock
+    ) as copy:
+        copy.return_value = "/copy"
+        assert inst.build_conditioned_profile() == "/copy"
+    fake_condprof.runner.Runner.assert_not_called()
+    assert inst.conditioned_profile_dir == str(cache)
+
+
 def test_build_conditioned_profile_release_build_toggles_env(
     fake_condprof, monkeypatch
 ):
