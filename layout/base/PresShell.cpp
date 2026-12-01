@@ -1392,6 +1392,12 @@ bool PresShell::NeedsFocusFixUp() const {
     return false;
   }
 
+  if (currentFocus->IsElement() &&
+      nsFocusManager::GetFocusManager()->KeepsFocusWhileHidden(
+          *currentFocus->AsElement())) {
+    return false;
+  }
+
   // If focus target is an area element with one or more shapes that are
   // focusable areas.
   if (auto* area = HTMLAreaElement::FromNode(currentFocus)) {

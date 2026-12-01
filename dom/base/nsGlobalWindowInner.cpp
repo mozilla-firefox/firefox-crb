@@ -4658,6 +4658,11 @@ void nsGlobalWindowInner::SetFocusedElement(Element* aElement,
     aNeedsFocus = false;
   }
   if (mFocusedElement != aElement) {
+    if (mFocusedElement) {
+      if (nsFocusManager* fm = nsFocusManager::GetFocusManager()) {
+        fm->ForgetFrameFocusedWhileHidden(*mFocusedElement);
+      }
+    }
     mFocusedElement = aElement;
     // TODO: Maybe this should be set on refocus too?
     mFocusMethod = aFocusMethod & nsIFocusManager::METHOD_MASK;

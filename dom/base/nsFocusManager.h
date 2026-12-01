@@ -66,6 +66,13 @@ class nsFocusManager final : public nsIFocusManager,
   MOZ_CAN_RUN_SCRIPT static void FocusWindow(
       nsPIDOMWindowOuter* aWindow, mozilla::dom::CallerType aCallerType);
 
+  /**
+   * Focus aFrameElement because the document in it asked to be focused, which
+   * unlike focusing the element itself also works while it isn't rendered.
+   */
+  MOZ_CAN_RUN_SCRIPT void RequestFrameFocus(
+      mozilla::dom::Element& aFrameElement, uint32_t aFlags);
+
   MOZ_CAN_RUN_SCRIPT_BOUNDARY static void PrefChanged(const char* aPref,
                                                       void* aSelf);
   MOZ_CAN_RUN_SCRIPT void PrefChanged(const char* aPref);
@@ -347,7 +354,7 @@ class nsFocusManager final : public nsIFocusManager,
    */
   MOZ_CAN_RUN_SCRIPT mozilla::Maybe<uint64_t> SetFocusInner(
       mozilla::dom::Element* aNewContent, int32_t aFlags, bool aFocusChanged,
-      bool aAdjustWidget);
+      bool aAdjustWidget, bool aIsFrameFocusRequest = false);
 
   /**
    * Returns true if aPossibleAncestor is the same as aWindow or an
@@ -937,6 +944,18 @@ class nsFocusManager final : public nsIFocusManager,
   // focusable areas.
   static bool IsAreaElementFocusable(mozilla::dom::HTMLAreaElement& aArea);
 
+  /**
+   * Returns true if aElement is a hidden frame element that got focus while
+   * hidden, because the document in it asked for focus, and hasn't been
+   * shown since. The focus fixup leaves the focus on such a frame.
+   */
+  bool KeepsFocusWhileHidden(mozilla::dom::Element& aElement);
+
+  /**
+   * Called when aElement stops being its document's focused element.
+   */
+  void ForgetFrameFocusedWhileHidden(mozilla::dom::Element& aElement);
+
  private:
   // In the chrome process, the currently active and front-most top-most
   // window. Not supposed to be used in a meaningful way in content
@@ -1012,6 +1031,20 @@ class nsFocusManager final : public nsIFocusManager,
   // mFocusedWindow's current content. This may be null if no content is
   // focused.
   RefPtr<mozilla::dom::Element> mFocusedElement;
+
+  // Frame elements that got focus while hidden, see KeepsFocusWhileHidden.
+  nsTArray<nsWeakPtr> mFramesFocusedWhileHidden;
+
+  /**
+   * Returns true if aElement is a frame element in a content document that is
+   * hidden (not laid out, or visibility: hidden, which a cross-process frame
+   * can't tell apart) but, like in other browsers, can still get focus for
+   * the document in it when that document asks for it. An <object> or <embed>
+   * showing an image has no document.
+   */
+  static bool IsHiddenFrameThatCanHoldFocus(mozilla::dom::Element& aElement);
+
+  void NoteFrameFocusedWhileHidden(mozilla::dom::Element& aElement);
 
   // keep track of a window while it is being lowered
   nsCOMPtr<nsPIDOMWindowOuter> mWindowBeingLowered;
