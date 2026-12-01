@@ -85,7 +85,7 @@ const toEngineResources = snapshot => ({
   memory: snapshot.memoryBytes,
 });
 
-// LlamaCppPipeline spells the float cache types fp16 and fp32; the
+// PipelineOptions spells the float cache types fp16 and fp32; the
 // generator, f16 and f32.
 /**
  * @param {string} dtype
