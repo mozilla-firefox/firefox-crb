@@ -299,8 +299,17 @@ class ArenaCollection {
     mArenaIdRotation = maybeRandom.value() & (sizeof(void*) * 8 - 1);
   }
 
+ private:
+  inline arena_t* GetArenaInternal(arena_id_t aArenaId);
+
+ public:
   // The requested arena must exist.
   inline arena_t* GetPrivateArena(arena_id_t aArenaId) MOZ_EXCLUDES(mLock);
+
+  // Get the arena with this key.  The arena may be public or private.
+  // This may only be used by realloc and will be removed again in Bug
+  // 1364359.
+  arena_t* GetAnyArena(arena_id_t aArenaId);
 
   enum ArenaType { DEFAULT, THREAD_LOCAL, PRIVATE };
   arena_t* CreateArena(ArenaType aArenaType, arena_params_t* aParams)
@@ -3757,22 +3766,25 @@ static void* realloc_maybe_phc(void* aPtr, size_t aNewSize,
     // in debug builds.
     MOZ_ASSERT(from_arena_id == info.arenaId);
 
-    // We could lookup from_arena_id to get to_arena, but that is only
-    // legal for private arenas.
-    //
-    // Instead to_arena is either aMaybeArena (for moz_arena_realloc()) or
-    // the thread local arena from choose_arena().  That means that
-    // realloc() may move objects between thread local arenas, which
-    // matches the behavior within mozjemalloc for moving realloc()s and
-    // is invisible to the caller.
+    // if aMaybeArena is non-null then we know this was called by
+    // moz_arena_realloc(), that expects to be called with the
+    // arena ID of the original allocation.
     if (aMaybeArena) {
       to_arena = aMaybeArena;
-      // if aMaybeArena is non-null then we know this was called by
-      // moz_arena_realloc(), that expects to be called with the
-      // arena ID of the original allocation.
       MOZ_RELEASE_ASSERT(to_arena->mId == from_arena_id);
     } else {
-      to_arena = choose_arena(aNewSize);
+      // If the from arena is a private arena then the allocation must stay
+      // there.
+      arena_t* from_arena = gArenas.GetAnyArena(from_arena_id);
+      if (from_arena->mIsPrivate) {
+        to_arena = from_arena;
+      } else {
+        // Otherwise choose a thread local or default arena.  This means
+        // that realloc() may move objects between thread local arenas,
+        // which matches the behavior within mozjemalloc for moving
+        // realloc()s and is invisible to the caller.
+        to_arena = choose_arena(aNewSize);
+      }
     }
   } else {
     auto info = AllocInfo::Get(aPtr);
@@ -4221,13 +4233,10 @@ inline void MozJemalloc::jemalloc_free_excess_dirty_pages(void) {
   }
 }
 
-inline arena_t* ArenaCollection::GetPrivateArena(arena_id_t aArenaId) {
+inline arena_t* ArenaCollection::GetArenaInternal(arena_id_t aArenaId) {
   if (!malloc_initialized) {
     return nullptr;
   }
-
-  // The default arena cannot be returned this way.
-  MOZ_ASSERT(aArenaId != 0);
 
   // This function is not expected to be called before at least one private
   // arena was created.
@@ -4239,6 +4248,16 @@ inline arena_t* ArenaCollection::GetPrivateArena(arena_id_t aArenaId) {
   MOZ_RELEASE_ASSERT(result);
   MOZ_DIAGNOSTIC_ASSERT(result->mMagic == ARENA_MAGIC);
   MOZ_RELEASE_ASSERT(result->mId == aArenaId);
+
+  return result;
+}
+
+inline arena_t* ArenaCollection::GetPrivateArena(arena_id_t aArenaId) {
+  // The default arena cannot be returned this way.
+  MOZ_ASSERT(aArenaId != 0);
+
+  arena_t* result = GetArenaInternal(aArenaId);
+
   // The arena must be a private arena.
   MOZ_RELEASE_ASSERT(result->mIsPrivate);
 #ifdef MOZ_DEBUG
@@ -4247,6 +4266,14 @@ inline arena_t* ArenaCollection::GetPrivateArena(arena_id_t aArenaId) {
 #endif
 
   return result;
+};
+
+arena_t* ArenaCollection::GetAnyArena(arena_id_t aArenaId) {
+  if (aArenaId == 0) {
+    return mDefaultArena;
+  }
+
+  return GetArenaInternal(aArenaId);
 }
 
 inline arena_id_t MozJemalloc::moz_create_arena_with_params(
