@@ -49,3 +49,38 @@ taskbar-tab-title-default = { $name } in { -brand-full-name }
 taskbar-tab-title-container = { $name } ({ $container }) in { -brand-full-name }
 taskbar-tab-title-profile = { $name } in { $profile } — { -brand-full-name }
 taskbar-tab-title-container-profile = { $name } ({ $container }) in { $profile } — { -brand-full-name }
+
+## The Taskbar Tab app menu ("···"), which replaces the Firefox menu and the
+## extensions button in a Taskbar Tab window when
+## browser.taskbarTabs.header.version is 2.
+
+taskbar-tab-menu-button =
+  .label = Menu
+  .tooltiptext = Open menu
+taskbar-tab-menu-copy-link =
+  .label = Copy link
+taskbar-tab-menu-open-in-firefox =
+  .label = Open in { -brand-short-name }
+taskbar-tab-menu-share =
+  .label = Share…
+taskbar-tab-menu-send-to-device =
+  .label = Send page to device
+taskbar-tab-menu-reader-view =
+  .label = Reader view
+taskbar-tab-menu-picture-in-picture =
+  .label = Picture-in-Picture
+taskbar-tab-menu-screenshot =
+  .label = Take screenshot
+taskbar-tab-menu-mute-site =
+  .label = Mute site
+taskbar-tab-menu-unmute-site =
+  .label = Unmute site
+taskbar-tab-menu-extensions =
+  .label = Extensions
+taskbar-tab-menu-new-tab-in-firefox =
+  .label = New tab in { -brand-short-name }
+# The submenu holding the rest of the regular Firefox menu.
+taskbar-tab-menu-firefox =
+  .label = { -brand-short-name }
+taskbar-tab-menu-remove-from-taskbar =
+  .label = Remove from taskbar

@@ -9,6 +9,7 @@ MOZ_SRC_FILES += [
     "TaskbarTabs.sys.mjs",
     "TaskbarTabsChrome.sys.mjs",
     "TaskbarTabsCmd.sys.mjs",
+    "TaskbarTabsMenu.sys.mjs",
     "TaskbarTabsPageAction.sys.mjs",
     "TaskbarTabsPin.sys.mjs",
     "TaskbarTabsPinBase.sys.mjs",

@@ -2142,6 +2142,8 @@ var gUnifiedExtensions = {
     // TODO: Bug 1778684 - Auto-hide button when there is no active extension.
     let shouldShowButton =
       this.buttonAlwaysVisible ||
+      // In a Taskbar Tab, the button is the app menu ("···").
+      this._isTaskbarTabMenu ||
       // If anything is anchored to the button, keep it visible.
       this._button.open ||
       // Button will be open soon - see ensureButtonShownBeforeAttachingPanel.
@@ -2221,6 +2223,9 @@ var gUnifiedExtensions = {
     let msgId = permissionsAttention
       ? "unified-extensions-button-permissions-needed"
       : "unified-extensions-button";
+    if (this._isTaskbarTabMenu && !permissionsAttention) {
+      msgId = "taskbar-tab-menu-button";
+    }
     // Quarantined state takes precedence over anything else.
     if (quarantinedAttention) {
       msgId = "unified-extensions-button-quarantined";
@@ -2609,8 +2614,10 @@ var gUnifiedExtensions = {
     }
 
     // The list of overflowed extensions in the extensions panel.
-    const overflowedExtensionsList = this.panel.querySelector(
-      "#overflowed-extensions-list"
+    // Looked up in the document, since the Taskbar Tab app menu can show
+    // this list outside the extensions panel.
+    const overflowedExtensionsList = this.panel.ownerDocument.getElementById(
+      "overflowed-extensions-list"
     );
 
     // We are going to move all the extension widgets via DOM manipulation
@@ -2700,6 +2707,39 @@ var gUnifiedExtensions = {
     }
   },
 
+  /**
+   * Whether this window is a Taskbar Tab whose extensions button acts as the
+   * app menu (browser.taskbarTabs.header.version 2).
+   */
+  get _isTaskbarTabMenu() {
+    return document.documentElement.getAttribute("taskbartabheader") == "2";
+  },
+
+  _ensureListView() {
+    if (!this._listView) {
+      this._listView = this.panel.querySelector("#unified-extensions-view");
+      this._listView.addEventListener("ViewShowing", this);
+      this._listView.addEventListener("ViewHiding", this);
+    }
+  },
+
+  /**
+   * Shows the extensions list as a subview of another panel, such as the
+   * Taskbar Tab app menu.
+   *
+   * @param {Element} anchor - The menu item that opens the subview.
+   */
+  async showListAsSubView(anchor) {
+    this.blocklistAttentionInfo =
+      await AddonManager.getBlocklistAttentionInfo();
+    this._ensureListView();
+    this.onToolbarVisibilityChange(
+      CustomizableUI.AREA_NAVBAR,
+      /* isVisible */ false
+    );
+    PanelUI.showSubView("unified-extensions-view", anchor);
+  },
+
   _panel: null,
   get panel() {
     // Lazy load the unified-extensions-panel panel the first time we need to
@@ -2740,20 +2780,33 @@ var gUnifiedExtensions = {
 
   // `aEvent` and `reason` are optional. If `reason` is specified, it should be
   // a valid argument to gUnifiedExtensions.recordButtonTelemetry().
+  _isIgnoredToggleEvent(aEvent) {
+    return (
+      // On MacOS, ctrl-click will send a context menu event from the
+      // widget, so we don't want to bring up the panel when ctrl key is
+      // pressed.
+      (aEvent.type == "mousedown" &&
+        (aEvent.button !== 0 ||
+          (AppConstants.platform === "macosx" && aEvent.ctrlKey))) ||
+      (aEvent.type === "keypress" &&
+        aEvent.charCode !== KeyEvent.DOM_VK_SPACE &&
+        aEvent.keyCode !== KeyEvent.DOM_VK_RETURN)
+    );
+  },
+
   async togglePanel(aEvent, reason) {
+    if (this._isTaskbarTabMenu) {
+      if (!aEvent || !this._isIgnoredToggleEvent(aEvent)) {
+        const { TaskbarTabsMenu } = ChromeUtils.importESModule(
+          "moz-src:///browser/components/taskbartabs/TaskbarTabsMenu.sys.mjs"
+        );
+        TaskbarTabsMenu.toggle(window, aEvent);
+      }
+      return;
+    }
     if (!CustomizationHandler.isCustomizing()) {
       if (aEvent) {
-        if (
-          // On MacOS, ctrl-click will send a context menu event from the
-          // widget, so we don't want to bring up the panel when ctrl key is
-          // pressed.
-          (aEvent.type == "mousedown" &&
-            (aEvent.button !== 0 ||
-              (AppConstants.platform === "macosx" && aEvent.ctrlKey))) ||
-          (aEvent.type === "keypress" &&
-            aEvent.charCode !== KeyEvent.DOM_VK_SPACE &&
-            aEvent.keyCode !== KeyEvent.DOM_VK_RETURN)
-        ) {
+        if (this._isIgnoredToggleEvent(aEvent)) {
           return;
         }
 
@@ -2778,15 +2831,7 @@ var gUnifiedExtensions = {
         await AddonManager.getBlocklistAttentionInfo();
 
       let panel = this.panel;
-
-      if (!this._listView) {
-        this._listView = PanelMultiView.getViewNode(
-          document,
-          "unified-extensions-view"
-        );
-        this._listView.addEventListener("ViewShowing", this);
-        this._listView.addEventListener("ViewHiding", this);
-      }
+      this._ensureListView();
 
       if (this._button.open) {
         PanelMultiView.hidePopup(panel);

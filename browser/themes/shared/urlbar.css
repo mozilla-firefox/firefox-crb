@@ -1206,6 +1206,11 @@ toolbar[inactive="true"] .urlbar,
   }
 }
 
+/* With the app menu, these page tools and Remove from taskbar move into it. */
+:root[taskbartabheader="2"] :is(#reader-mode-button, #picture-in-picture-button, #translations-button, #urlbar-zoom-button, #taskbar-tabs-button) {
+  display: none;
+}
+
 /* Centered on the window rather than the space between the buttons, and out
    of the URL field so it takes the toolbar's font size. Clicks pass through to
    the drag region and to any button it overlaps in a narrow window. */

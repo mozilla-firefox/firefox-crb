@@ -3187,3 +3187,112 @@ radiogroup:focus-visible > .subviewradio[focused="true"] {
 #PanelUI-ipprotection-locations-header h1 {
   font-size: var(--font-size-large);
 }
+
+/* Taskbar Tab app menu */
+
+#taskbar-tabs-menu-app-header {
+  margin: var(--panel-menuitem-margin);
+  padding: var(--panel-menuitem-padding);
+  gap: var(--space-small);
+}
+
+#taskbar-tabs-menu-app-icon {
+  width: var(--icon-size-large);
+  height: var(--icon-size-large);
+}
+
+#taskbar-tabs-menu-app-name,
+#taskbar-tabs-menu-app-origin {
+  margin: 0;
+}
+
+#taskbar-tabs-menu-app-name {
+  font-weight: var(--font-weight-semibold);
+}
+
+#taskbar-tabs-menu-app-origin {
+  color: var(--text-color-deemphasized);
+}
+
+#taskbar-tabs-menu-copy-link {
+  list-style-image: url("chrome://global/skin/icons/link.svg");
+}
+
+#taskbar-tabs-menu-open-in-firefox,
+#taskbar-tabs-menu-firefox {
+  list-style-image: url("chrome://browser/skin/sidebar/firefox.svg");
+}
+
+#taskbar-tabs-menu-share {
+  list-style-image: url("chrome://browser/skin/share.svg");
+}
+
+#taskbar-tabs-menu-send-to-device {
+  list-style-image: url("chrome://browser/skin/fxa/send-to-device.svg");
+}
+
+#taskbar-tabs-menu-find {
+  list-style-image: url("chrome://global/skin/icons/search-glass.svg");
+}
+
+#taskbar-tabs-menu-print {
+  list-style-image: url("chrome://global/skin/icons/print.svg");
+}
+
+#taskbar-tabs-menu-translate {
+  list-style-image: url("chrome://browser/skin/translations.svg");
+}
+
+#taskbar-tabs-menu-reader-view {
+  list-style-image: url("chrome://browser/skin/reader-mode.svg");
+}
+
+#taskbar-tabs-menu-picture-in-picture {
+  list-style-image: url("resource://content-accessible/media/picture-in-picture-open.svg");
+}
+
+#taskbar-tabs-menu-screenshot {
+  list-style-image: url("chrome://browser/skin/screenshot.svg");
+}
+
+#taskbar-tabs-menu-mute {
+  list-style-image: url("resource://content-accessible/media/audio.svg");
+
+  &[muted] {
+    list-style-image: url("resource://content-accessible/media/audio-muted.svg");
+  }
+}
+
+#taskbar-tabs-menu-extensions {
+  list-style-image: url("chrome://mozapps/skin/extensions/extension.svg");
+}
+
+#taskbar-tabs-menu-downloads {
+  list-style-image: url("chrome://browser/skin/downloads/downloads.svg");
+}
+
+#taskbar-tabs-menu-new-tab {
+  list-style-image: url("chrome://global/skin/icons/plus.svg");
+}
+
+#taskbar-tabs-menu-remove {
+  list-style-image: url("chrome://browser/skin/taskbar-tabs-move-tab.svg");
+}
+
+#taskbar-tabs-menu-firefox-body {
+  > #appMenu-history-button {
+    list-style-image: url("chrome://browser/skin/history.svg");
+  }
+
+  > #appMenu-passwords-button {
+    list-style-image: url("chrome://browser/skin/login.svg");
+  }
+
+  > #appMenu-settings-button {
+    list-style-image: url("chrome://global/skin/icons/settings.svg");
+  }
+
+  > #appMenu-help-button2 {
+    list-style-image: url("chrome://global/skin/icons/help.svg");
+  }
+}

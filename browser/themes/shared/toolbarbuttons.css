@@ -187,6 +187,18 @@
   display: none;
 }
 
+/* With the app menu, the extensions button becomes the "···" menu (see
+   TaskbarTabsMenu) and replaces the Firefox menu. */
+:root[taskbartabheader="2"] {
+  #PanelUI-button {
+    display: none;
+  }
+
+  #unified-extensions-button {
+    list-style-image: url("chrome://global/skin/icons/more.svg");
+  }
+}
+
 /* A mini window is narrow enough that the navigation buttons have to go
    before the address bar does. The rest of its chrome is hidden in
    browser-shared.css. */
