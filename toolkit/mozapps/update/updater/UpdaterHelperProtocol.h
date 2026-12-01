@@ -53,6 +53,30 @@ typedef NS_ENUM(NSInteger, UpdaterHelperApplyResult) {
 // client has disconnected.
 - (void)removeHelperWithReply:(void (^)(void))aReply;
 
+// Returns the helper binary's MOZ_BUILDID, used by the unelevated client
+// to decide whether the on-disk helper is current relative to the staged
+// updater. The build id varies on every build, so any actual code change
+// to the updater triggers a self-update before applyUpdate runs.
+- (void)getBuildIDWithReply:(void (^)(NSString* aBuildID))aReply;
+
+// Replaces the on-disk binary at /Library/PrivilegedHelperTools/<id> with
+// the contents of aNewBinaryPath. The helper validates the staged copy
+// against its own SMPrivilegedExecutables requirement before installing
+// it; on validation failure the existing helper stays in place untouched.
+// aErrorMessage is non-nil on failure with a human-readable description.
+// On success the helper keeps running until the client confirms receipt of
+// the reply with selfUpdateReplyReceived.
+// A helper that is handling another request refuses.
+- (void)selfUpdateWithBinaryPath:(NSString*)aNewBinaryPath
+                           reply:(void (^)(BOOL aSuccess,
+                                           NSString* aErrorMessage))aReply;
+
+// Sent by the client once it has received a successful selfUpdate reply.
+// The helper exits on receipt so that launchd respawns the daemon from the
+// new binary on the next inbound message. Ignored unless a selfUpdate has
+// replaced the binary.
+- (void)selfUpdateReplyReceived;
+
 @end
 
 #endif  // UpdaterHelperProtocol_h

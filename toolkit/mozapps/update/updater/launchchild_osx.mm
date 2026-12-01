@@ -29,6 +29,9 @@
 #include "updaterfileutils_osx.h"
 #include "UpdaterCodeSigningRequirements.h"
 #import "UpdaterHelperProtocol.h"
+#include "UpdaterBuildId.h"
+#include "mozilla/HelperMacros.h"
+#include <errno.h>
 #include <mach-o/getsect.h>
 #include <mach-o/ldsyms.h>
 
@@ -325,6 +328,12 @@ static NSArray<NSString*>* gPendingUpdaterArguments = nil;
 // The effective user ID of the client whose applyUpdate the helper took.
 static uid_t gClientUid = (uid_t)-1;
 static void (^gApplyUpdateReplyBlock)(UpdaterHelperApplyResult) = nil;
+// Set under gConnectionLock while selfUpdate runs, and left set once it has
+// replaced the binary.
+static bool gIsSelfUpdating = false;
+// Set once selfUpdate has replaced the on-disk helper binary; the process
+// exits when the client confirms it received the reply.
+static bool gHelperBinaryReplaced = false;
 
 // How long the helper waits for a request after it has started.
 static const int64_t kApplyUpdateWaitSeconds = 60;
@@ -981,6 +990,170 @@ static bool AreValidHelperArguments(NSArray* aArguments) {
   dispatch_semaphore_signal(gApplyUpdateSemaphore);
 }
 
+- (void)getBuildIDWithReply:(void (^)(NSString*))aReply {
+  aReply(@MOZ_STRINGIFY(MOZ_BUILDID));
+}
+
+- (void)selfUpdateWithBinaryPath:(NSString*)aNewBinaryPath
+                           reply:(void (^)(BOOL, NSString*))aReply {
+  NSString* helperPath = [@"/Library/PrivilegedHelperTools/"
+      stringByAppendingString:GetUpdaterHelperBundleID()];
+  NSString* tempPath = [helperPath stringByAppendingString:@".new"];
+  NSFileManager* fm = [NSFileManager defaultManager];
+
+  // Don't replace the binary while this process handles another request.
+  @synchronized(gConnectionLock) {
+    if (gHasTakenRequest) {
+      aReply(NO, @"the helper is handling another request");
+      return;
+    }
+    gHasTakenRequest = true;
+    gIsSelfUpdating = true;
+  }
+  // From here on, a failure lets this client go on to send applyUpdate.
+  void (^failSelfUpdate)(NSString*) = ^(NSString* aMessage) {
+    @synchronized(gConnectionLock) {
+      gHasTakenRequest = false;
+      gIsSelfUpdating = false;
+    }
+    aReply(NO, aMessage);
+  };
+
+  // Remove any leftover staging file from a previous failed attempt.
+  [fm removeItemAtPath:tempPath error:nil];
+
+  // Stage the caller-supplied binary into the root-only PrivilegedHelperTools
+  // directory and validate it there, rather than validating the caller's path
+  // and copying it separately. The unelevated caller controls aNewBinaryPath,
+  // so a check-then-copy would be a time-of-check/time-of-use hole: the caller
+  // could swap in an unsigned binary between the check and the copy. Once the
+  // bytes are staged here (root:wheel, in a directory only root can write) the
+  // caller can no longer alter what we validate and install.
+  NSError* fserror = nil;
+  if (![fm copyItemAtPath:aNewBinaryPath toPath:tempPath error:&fserror]) {
+    failSelfUpdate([@"copy failed: "
+        stringByAppendingString:fserror.localizedDescription]);
+    return;
+  }
+
+  // copyItemAtPath: preserves symlinks (it copies a link as a link, and the
+  // chown/chmod below follow a link to its target). Require the staged item to
+  // be a real regular file, so the chown/chmod, the code-signing validation,
+  // and the rename all operate on actual bytes inside this root-only directory
+  // instead of following a link back out to caller-controlled content.
+  struct stat tempStat;
+  if (lstat(tempPath.fileSystemRepresentation, &tempStat) != 0 ||
+      !S_ISREG(tempStat.st_mode)) {
+    [fm removeItemAtPath:tempPath error:nil];
+    failSelfUpdate(@"staged binary is not a regular file");
+    return;
+  }
+
+  // root:wheel (0:0), mode 0555, matching SMJobBless's installed binary.
+  if (![fm setAttributes:@{
+        NSFileOwnerAccountID : @0,
+        NSFileGroupOwnerAccountID : @0,
+        NSFilePosixPermissions : @(0555)
+      }
+            ofItemAtPath:tempPath
+                   error:&fserror]) {
+    [fm removeItemAtPath:tempPath error:nil];
+    failSelfUpdate([@"chown/chmod failed: "
+        stringByAppendingString:fserror.localizedDescription]);
+    return;
+  }
+
+  // Validate the staged copy against the helper's own SMPrivilegedExecutables
+  // requirement. This is the same identity check SMJobBless makes at install
+  // time, so a passing validation guarantees the binary is signed by the same
+  // authority as the helper already on disk.
+  NSURL* url = [NSURL fileURLWithPath:tempPath];
+  SecStaticCodeRef code = nullptr;
+  if (SecStaticCodeCreateWithPath((__bridge CFURLRef)url, kSecCSDefaultFlags,
+                                  &code) != errSecSuccess ||
+      !code) {
+    [fm removeItemAtPath:tempPath error:nil];
+    failSelfUpdate(@"failed to create static code reference for new binary");
+    return;
+  }
+  SecRequirementRef req = nullptr;
+  if (SecRequirementCreateWithString(
+          (__bridge CFStringRef)
+              @MOZ_UPDATER_SMPRIVILEGEDEXECUTABLE_REQUIREMENT_STR,
+          kSecCSDefaultFlags, &req) != errSecSuccess ||
+      !req) {
+    CFRelease(code);
+    [fm removeItemAtPath:tempPath error:nil];
+    failSelfUpdate(@"failed to create requirement for new binary validation");
+    return;
+  }
+  OSStatus status = SecStaticCodeCheckValidityWithErrors(
+      code, kSecCSDefaultFlags, req, nullptr);
+  CFRelease(req);
+  if (status != errSecSuccess) {
+    CFRelease(code);
+    [fm removeItemAtPath:tempPath error:nil];
+    failSelfUpdate([NSString
+        stringWithFormat:@"new binary failed code-signing requirement "
+                         @"(SecStaticCodeCheckValidityWithErrors=%d)",
+                         (int)status]);
+    return;
+  }
+
+  // Refuse to replace the helper with an older build.
+  bool candidateIsOlderOrUnknown = true;
+  CFDictionaryRef signingInfo = nullptr;
+  if (SecCodeCopySigningInformation(code, kSecCSSigningInformation,
+                                    &signingInfo) == errSecSuccess &&
+      signingInfo) {
+    NSDictionary* infoPlist = (__bridge NSDictionary*)CFDictionaryGetValue(
+        signingInfo, kSecCodeInfoPList);
+    id candidateBuildID = infoPlist[@"MozUpdaterBuildID"];
+    if ([candidateBuildID isKindOfClass:[NSString class]] &&
+        [(NSString*)candidateBuildID compare:@MOZ_STRINGIFY(MOZ_BUILDID)] !=
+            NSOrderedAscending) {
+      candidateIsOlderOrUnknown = false;
+    }
+    CFRelease(signingInfo);
+  }
+  CFRelease(code);
+  if (candidateIsOlderOrUnknown) {
+    [fm removeItemAtPath:tempPath error:nil];
+    failSelfUpdate(@"refusing to replace the helper with an older build");
+    return;
+  }
+
+  // POSIX rename is atomic on the same filesystem; this is the moment the
+  // canonical helper binary flips from old to new.
+  if (rename(tempPath.fileSystemRepresentation,
+             helperPath.fileSystemRepresentation) != 0) {
+    int err = errno;
+    [fm removeItemAtPath:tempPath error:nil];
+    failSelfUpdate(
+        [NSString stringWithFormat:@"rename failed: %s", strerror(err)]);
+    return;
+  }
+
+  // The exit that lets launchd respawn the daemon from the new binary waits
+  // for selfUpdateReplyReceived: invoking the reply block only queues the
+  // reply, and exiting right away could discard it before the client has
+  // read it.
+  @synchronized(gConnectionLock) {
+    gHelperBinaryReplaced = true;
+  }
+  aReply(YES, nil);
+}
+
+- (void)selfUpdateReplyReceived {
+  bool isBinaryReplaced;
+  @synchronized(gConnectionLock) {
+    isBinaryReplaced = gHelperBinaryReplaced;
+  }
+  if (isBinaryReplaced) {
+    exit(0);
+  }
+}
+
 - (void)removeHelperWithReply:(void (^)(void))aReply {
   // When this client disconnects, the connection's invalidation handler wakes
   // the main thread, which then removes the helper.
@@ -1011,14 +1184,27 @@ bool ObtainUpdaterArguments(int* aArgc, char*** aArgv,
   [gUpdaterHelperListener resume];
 
   // Wait for the unelevated updater to send applyUpdate, and exit if no
-  // request arrives in time.
-  if (dispatch_semaphore_wait(
-          gApplyUpdateSemaphore,
-          dispatch_time(DISPATCH_TIME_NOW,
-                        kApplyUpdateWaitSeconds * NSEC_PER_SEC)) != 0) {
+  // request arrives in time. Keep waiting while a selfUpdate is replacing the
+  // binary, and exit once it has, since the client goes on with the new one.
+  while (dispatch_semaphore_wait(
+             gApplyUpdateSemaphore,
+             dispatch_time(DISPATCH_TIME_NOW,
+                           kApplyUpdateWaitSeconds * NSEC_PER_SEC)) != 0) {
+    bool isSelfUpdating;
+    bool isBinaryReplaced;
     @synchronized(gConnectionLock) {
-      // From here on, applyUpdate replies UpdaterHelperApplyResultBusy.
-      gHasTakenRequest = true;
+      isSelfUpdating = gIsSelfUpdating;
+      isBinaryReplaced = gHelperBinaryReplaced;
+      if (!isSelfUpdating) {
+        // From here on, applyUpdate replies UpdaterHelperApplyResultBusy.
+        gHasTakenRequest = true;
+      }
+    }
+    if (isBinaryReplaced) {
+      exit(0);
+    }
+    if (!isSelfUpdating) {
+      break;
     }
   }
 
@@ -1174,6 +1360,58 @@ static NSXPCConnection* CreateHelperConnection() {
   return connection;
 }
 
+// Probes the helper for its build id. Returns nil on RPC error, which the
+// caller should treat as "old helper, skip self-update and proceed
+// best-effort". Returns an autoreleased build id string on success.
+static NSString* ProbeHelperBuildID(NSXPCConnection* aConnection) {
+  __block NSString* buildID = nil;
+  id<UpdaterHelperProtocol> proxy = [aConnection
+      synchronousRemoteObjectProxyWithErrorHandler:^(NSError* error) {
+        LogToOS(
+            [NSString
+                stringWithFormat:@"Updater client: getBuildID error: %@ %ld",
+                                 error.domain, (long)error.code]
+                .UTF8String);
+      }];
+  [proxy getBuildIDWithReply:^(NSString* version) {
+    buildID = [[version copy] autorelease];
+  }];
+  return buildID;
+}
+
+// Asks the helper to replace its on-disk binary with the file at
+// aNewBinaryPath. Returns true on success, after telling the helper that the
+// reply arrived, which makes it exit. The caller has to wait for the
+// connection's interruption before sending anything else on it.
+static bool RequestHelperSelfUpdate(NSXPCConnection* aConnection,
+                                    NSString* aNewBinaryPath) {
+  __block bool ok = false;
+  id<UpdaterHelperProtocol> proxy = [aConnection
+      synchronousRemoteObjectProxyWithErrorHandler:^(NSError* error) {
+        LogToOS(
+            [NSString
+                stringWithFormat:@"Updater client: selfUpdate error: %@ %ld",
+                                 error.domain, (long)error.code]
+                .UTF8String);
+      }];
+  [proxy selfUpdateWithBinaryPath:aNewBinaryPath
+                            reply:^(BOOL success, NSString* errorMessage) {
+                              ok = success;
+                              if (!success) {
+                                LogToOS(
+                                    [NSString stringWithFormat:
+                                                  @"Updater client: selfUpdate "
+                                                  @"failed: %@",
+                                                  errorMessage]
+                                        .UTF8String);
+                              }
+                            }];
+  if (ok) {
+    [[aConnection remoteObjectProxy] selfUpdateReplyReceived];
+  }
+  return ok;
+}
+
 bool ServeElevatedUpdate(int aArgc, const char** aArgv) {
   MacAutoreleasePool pool;
 
@@ -1186,6 +1424,40 @@ bool ServeElevatedUpdate(int aArgc, const char** aArgv) {
   NSXPCConnection* connection = CreateHelperConnection();
   if (!connection) {
     return false;
+  }
+  // Self-update probe: ask the helper for its MOZ_BUILDID. If it differs
+  // from ours, hand the helper our own binary as the replacement and wait
+  // for it to swap and exit. A stale-but-present helper that doesn't
+  // implement getBuildID (RPC errors out, returns nil) is left in place
+  // and we proceed best-effort to applyUpdate; applyUpdate's protocol is
+  // stable, so the existing helper can still service the update even if
+  // it predates this self-update mechanism.
+  NSString* helperBuildID = ProbeHelperBuildID(connection);
+  if (helperBuildID &&
+      ![helperBuildID isEqualToString:@MOZ_STRINGIFY(MOZ_BUILDID)]) {
+    NSString* myBinaryPath = [NSString stringWithUTF8String:aArgv[0]];
+    // The helper exits once it hears that the selfUpdate reply arrived, and
+    // until it is gone launchd still hands this service's messages to the
+    // exiting process, which would turn a fresh connection away as
+    // concurrent. Wait for the interruption its exit raises on this
+    // connection instead. The connection stays usable afterwards, and the
+    // next message demand-launches the daemon from the replaced binary.
+    dispatch_semaphore_t helperExited = dispatch_semaphore_create(0);
+    connection.interruptionHandler = ^{
+      dispatch_semaphore_signal(helperExited);
+    };
+    if (RequestHelperSelfUpdate(connection, myBinaryPath) &&
+        dispatch_semaphore_wait(
+            helperExited,
+            dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC)) != 0) {
+      NSLog(@"Updater client: helper still running after selfUpdate; "
+            @"continuing against it.");
+    }
+    connection.interruptionHandler = nil;
+    // If selfUpdate failed, we proceed against the existing (stale)
+    // helper rather than failing outright; applyUpdate is protocol-
+    // stable and a self-update-capable helper will pick up the new
+    // binary on its next attempt.
   }
 
   __block bool didSucceed = false;

@@ -18,8 +18,11 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "cocoa":
         script="/python/mozbuild/mozbuild/action/preprocessor.py",
         entry_point="generate",
         inputs=["macbuild/Contents/Info.plist.in"],
+        # buildid.h is #included by Info.plist.in to stamp the build id.
+        extra_deps=["!/buildid.h"],
         flags=[
             "-Fsubstitution",
+            f"-DTOPOBJDIR={TOPOBJDIR}",
             f"-DMOZ_MACBUNDLE_ID={CONFIG['MOZ_MACBUNDLE_ID']}",
             f"-DMOZ_SMAUTHORIZEDCLIENTS_REQUIREMENTS={CONFIG['MOZ_SMAUTHORIZEDCLIENTS_REQUIREMENTS']}",
         ],
@@ -107,6 +110,16 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "cocoa":
     code_signing_reqs.script = "gen_code_signing_requirements_header.py:create_header"
     code_signing_reqs.force = True
     EXPORTS += ["!UpdaterCodeSigningRequirements.h"]
+
+    # buildid.h lives at the top of the objdir, which is not on the updater's
+    # include path. Re-emit it into a header that is, so launchchild_osx.mm
+    # can read MOZ_BUILDID for the privileged-helper self-update check.
+    GENERATED_FILES += ["UpdaterBuildId.h"]
+    updater_buildid = GENERATED_FILES["UpdaterBuildId.h"]
+    updater_buildid.script = "gen_updater_buildid_header.py:main"
+    updater_buildid.inputs = ["!/buildid.h"]
+    updater_buildid.force = True
+    EXPORTS += ["!UpdaterBuildId.h"]
 
 primary_cert = GENERATED_FILES["primaryCert.h"]
 secondary_cert = GENERATED_FILES["secondaryCert.h"]
