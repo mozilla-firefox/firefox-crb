@@ -409,6 +409,9 @@ pref("browser.overlink-delay", 80);
 #else
   pref("browser.taskbarTabs.enabled", false);
 #endif
+// 0: Current State 1: New site identity header applied (app name, no URL field),
+// Windows only.
+pref("browser.taskbarTabs.header.version", 0);
 
 // How the shell service should create desktop entries on Unix-likes.
 // See ShellService.sys.mjs for the valid APIs.

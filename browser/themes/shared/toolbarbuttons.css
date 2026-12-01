@@ -179,6 +179,14 @@
   }
 }
 
+:root[taskbartabheader] #nav-bar-customization-target > :is(.unified-extensions-item, toolbarspring) {
+  display: none;
+}
+
+:root[taskbartabheader] #nav-bar > .titlebar-spacer {
+  display: none;
+}
+
 /* A mini window is narrow enough that the navigation buttons have to go
    before the address bar does. The rest of its chrome is hidden in
    browser-shared.css. */
