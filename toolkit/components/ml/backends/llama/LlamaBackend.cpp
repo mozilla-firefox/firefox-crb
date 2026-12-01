@@ -467,6 +467,7 @@ ChatMessageResult LlamaBackend::FormatChat(
 
   ChatTemplateParams params{};
   params.mAddAssistant = aOptions.mAddAssistant;
+  params.mReasoning = aOptions.mReasoning;
   FormattedChat* chat = mLib->ApplyChatTemplate(
       mChatTemplates.get(), mModel.get(), chatMessages.Elements(),
       chatMessages.Length(), &params);
@@ -480,6 +481,21 @@ ChatMessageResult LlamaBackend::FormatChat(
   auto destroyChat = MakeScopeExit([&] { mLib->DestroyFormattedChat(chat); });
   LlamaFormattedChat formatted;
   formatted.mPrompt = mLib->FormattedChatPrompt(chat);
+  if (aOptions.mReasoning) {
+    LlamaReasoningFormat reasoning;
+    reasoning.mStart = mLib->FormattedChatReasoningStart(chat);
+    reasoning.mEnd = mLib->FormattedChatReasoningEnd(chat);
+    reasoning.mIsOpen = mLib->FormattedChatReasoningIsOpen(chat);
+    if (!mLib->FormattedChatSupportsReasoning(chat) ||
+        reasoning.mStart.IsEmpty() || reasoning.mEnd.IsEmpty()) {
+      auto msg =
+          nsFmtCString("{}: the chat template has no reasoning to turn on",
+                       __PRETTY_FUNCTION__);
+      LOGE("{}", msg);
+      return ChatMessageResult(Error{std::move(msg)});
+    }
+    formatted.mReasoning = Some(std::move(reasoning));
+  }
 
   LOGD("{}: Successfully formatted chat", __PRETTY_FUNCTION__);
 
@@ -569,7 +585,8 @@ LlamaBackend::SamplerResult LlamaBackend::InitializeSampler(
 
 mozilla::Result<llama_token, Error> LlamaBackend::SampleWithGrammar(
     llama_sampler* aSampler, llama_sampler* aGrammar, llama_context* aCtx,
-    const llama_vocab* aVocab, nsTArray<llama_token_data>& aCandidates) {
+    const llama_vocab* aVocab, nsTArray<llama_token_data>& aCandidates,
+    llama_token aFreeToken) {
   auto fail = [&](const char* aReason) {
     auto msg = nsFmtCString("{}: {} {}", __PRETTY_FUNCTION__, aReason,
                             mModelGeneralName);
@@ -605,6 +622,10 @@ mozilla::Result<llama_token, Error> LlamaBackend::SampleWithGrammar(
   mLib->llama_sampler_apply(aSampler, &candidates);
   Maybe<llama_token> token;
   if (const llama_token_data* sampled = selected(candidates)) {
+    if (sampled->id == aFreeToken) {
+      mLib->llama_sampler_accept(aSampler, sampled->id);
+      return sampled->id;
+    }
     llama_token_data checked = {sampled->id, 1.0f, 0.0f};
     llama_token_data_array one = {&checked, 1, -1, false};
     mLib->llama_sampler_apply(aGrammar, &one);
@@ -679,6 +700,31 @@ ResultStatus LlamaBackend::Generate(
           __PRETTY_FUNCTION__, mModelGeneralName);
       LOGE("{}", msg);
       return mozilla::Err(Error{std::move(msg)});
+    }
+  }
+
+  enum class Thought { None, MayStart, Open, Over };
+  Thought thought = Thought::None;
+  nsTArray<llama_token> thoughtStart;
+  size_t thoughtStarted = 0;
+  nsCString thoughtTail;
+  bool afterThought = false;
+  if (aOptions.mReasoning) {
+    const LlamaReasoningFormat& reasoning = *aOptions.mReasoning;
+    thought = Thought::Open;
+    if (!reasoning.mIsOpen) {
+      thoughtStart.SetLength(reasoning.mStart.Length() + 1);
+      const int32_t count = mLib->llama_tokenize(
+          vocab, reasoning.mStart.get(), reasoning.mStart.Length(),
+          thoughtStart.Elements(), thoughtStart.Length(), false, true);
+      if (Threw(mLib) || count <= 0) {
+        auto msg = nsFmtCString("{}: failed to tokenize the start of a thought",
+                                __PRETTY_FUNCTION__);
+        LOGE("{}", msg);
+        return mozilla::Err(Error{std::move(msg)});
+      }
+      thoughtStart.SetLength(count);
+      thought = Thought::MayStart;
     }
   }
 
@@ -793,9 +839,11 @@ ResultStatus LlamaBackend::Generate(
 
     LOGV("{}: Sampling the generated probabilities to generate next token {}",
          __PRETTY_FUNCTION__, mModelGeneralName);
-    if (grammar) {
-      auto sampled = SampleWithGrammar(sampler.get(), grammar.get(), ctx.get(),
-                                       vocab, grammarCandidates);
+    if (grammar && thought != Thought::Open) {
+      auto sampled = SampleWithGrammar(
+          sampler.get(), grammar.get(), ctx.get(), vocab, grammarCandidates,
+          thought == Thought::MayStart ? thoughtStart[thoughtStarted]
+                                       : LLAMA_TOKEN_NULL);
       if (sampled.isErr()) {
         return mozilla::Err(sampled.unwrapErr());
       }
@@ -861,13 +909,58 @@ ResultStatus LlamaBackend::Generate(
     }
     buffer.SetLength(n);
 
+    LlamaChatPhase phase = LlamaChatPhase::Generation;
+    nsCString answer;
+    if (thought == Thought::MayStart) {
+      if (token == thoughtStart[thoughtStarted]) {
+        phase = LlamaChatPhase::Reasoning;
+        if (++thoughtStarted == thoughtStart.Length()) {
+          thought = Thought::Open;
+        }
+      } else {
+        thought = Thought::Over;
+      }
+    } else if (thought == Thought::Open) {
+      phase = LlamaChatPhase::Reasoning;
+      const nsCString& end = aOptions.mReasoning->mEnd;
+      thoughtTail.Append(buffer);
+      const int32_t found = thoughtTail.Find(end);
+      if (found != kNotFound) {
+        thought = Thought::Over;
+        answer = Substring(thoughtTail, found + end.Length());
+        buffer.Truncate(buffer.Length() - answer.Length());
+        answer.Trim(" \t\r\n", true, false);
+        afterThought = answer.IsEmpty();
+        if (grammar && !answer.IsEmpty()) {
+          auto msg = nsFmtCString(
+              "{}: the token that ends the thought starts the answer, which "
+              "the JSON schema cannot constrain {}",
+              __PRETTY_FUNCTION__, mModelGeneralName);
+          LOGE("{}", msg);
+          return mozilla::Err(Error{std::move(msg)});
+        }
+      } else if (thoughtTail.Length() >= end.Length()) {
+        thoughtTail.Cut(0, thoughtTail.Length() - end.Length() + 1);
+      }
+    } else if (afterThought) {
+      buffer.Trim(" \t\r\n", true, false);
+      afterThought = buffer.IsEmpty();
+    }
+
     LOGV("{}: Sending the generated token to the callback {}",
          __PRETTY_FUNCTION__, mModelGeneralName);
-    auto onTokenResult =
-        onToken(std::move(buffer), {token}, LlamaChatPhase::Generation, false);
+    auto onTokenResult = onToken(std::move(buffer), {token}, phase, false);
     if (onTokenResult.isErr()) {
       LOGE("{}", onTokenResult.inspectErr().mMessage);
       return onTokenResult;
+    }
+    if (!answer.IsEmpty()) {
+      onTokenResult = onToken(std::move(answer), nsTArray<int32_t>(),
+                              LlamaChatPhase::Generation, false);
+      if (onTokenResult.isErr()) {
+        LOGE("{}", onTokenResult.inspectErr().mMessage);
+        return onTokenResult;
+      }
     }
 
     LOGV("{}: Checking if desired number of tokens reached {}",
