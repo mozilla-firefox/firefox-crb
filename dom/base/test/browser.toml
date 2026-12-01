@@ -164,30 +164,6 @@ skip-if = [
   "!nightly_build", # Page load events are only consistently sent in nightly.
 ]
 
-["browser_prefetch_transfer_size.js"]
-
-["browser_prefetch_delivery_type.js"]
-# All channels: the test enables the prefs it needs.
-support-files = [
-  "file_pageload_prefetch_plain.html",
-  "file_pageload_prefetch_source.html",
-  "file_pageload_prefetch_target.sjs",
-]
-
-["browser_sizeToContent_tab.js"]
-
-["browser_speculation_rules_hover_delays.js"]
-support-files = [
-  "file_pageload_prefetch_target.sjs",
-  "file_speculation_rules_hover_source.html",
-]
-
-["browser_speculation_tags_redirect.js"]
-support-files = [
-  "file_pageload_prefetch_source.html",
-  "file_speculation_tags_redirect.sjs",
-]
-
 ["browser_pagehide_on_tab_close.js"]
 skip-if = [
   "true", # this tests non-e10s behavior.
@@ -200,6 +176,24 @@ support-files = [
   "file_pageload_prefetch_source.html",
   "file_pageload_prefetch_target.sjs",
 ]
+
+["browser_prefetch_delivery_type.js"]
+# All channels: the test enables the prefs it needs.
+support-files = [
+  "file_pageload_prefetch_plain.html",
+  "file_pageload_prefetch_source.html",
+  "file_pageload_prefetch_target.sjs",
+]
+
+["browser_prefetch_slow_body.js"]
+# All channels: the test enables the prefs it needs.
+support-files = [
+  "file_pageload_prefetch_source.html",
+  "file_pageload_prefetch_target.sjs",
+  "file_prefetch_slow_body_sw.js",
+]
+
+["browser_prefetch_transfer_size.js"]
 
 ["browser_promiseDocumentFlushed.js"]
 
@@ -360,6 +354,20 @@ support-files = [
 ]
 
 ["browser_set_focus_after_reuse_bcg.js"]
+
+["browser_sizeToContent_tab.js"]
+
+["browser_speculation_rules_hover_delays.js"]
+support-files = [
+  "file_pageload_prefetch_target.sjs",
+  "file_speculation_rules_hover_source.html",
+]
+
+["browser_speculation_tags_redirect.js"]
+support-files = [
+  "file_pageload_prefetch_source.html",
+  "file_speculation_tags_redirect.sjs",
+]
 
 ["browser_state_notifications.js"]
 skip-if = [

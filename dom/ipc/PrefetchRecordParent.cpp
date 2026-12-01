@@ -12,17 +12,23 @@
 #include "mozilla/dom/ReferrerInfo.h"
 #include "mozilla/dom/WindowGlobalParent.h"
 #include "mozilla/glean/DomMetrics.h"
+#include "mozilla/net/NavigationalPrefetchResponse.h"
 #include "mozilla/net/NoVarySearchUtils.h"
 #include "mozilla/net/SFVService.h"
 #include "nsContentPolicyUtils.h"
+#include "nsIAsyncInputStream.h"
 #include "nsIAsyncVerifyRedirectCallback.h"
 #include "nsICacheEntry.h"
 #include "nsICachingChannel.h"
 #include "nsIHttpChannel.h"
 #include "nsILoadInfo.h"
+#include "nsINetworkInterceptController.h"
+#include "nsIPipe.h"
+#include "nsITimedChannel.h"
 #include "nsMixedContentBlocker.h"
 #include "nsNetUtil.h"
 #include "nsStreamUtils.h"
+#include "nsThreadUtils.h"
 
 namespace mozilla::dom {
 
@@ -35,6 +41,7 @@ NS_INTERFACE_MAP_BEGIN(PrefetchRecordParent)
   NS_INTERFACE_MAP_ENTRY(nsIStreamListener)
   NS_INTERFACE_MAP_ENTRY(nsIInterfaceRequestor)
   NS_INTERFACE_MAP_ENTRY(nsIChannelEventSink)
+  NS_INTERFACE_MAP_ENTRY(nsIOutputStreamCallback)
   NS_INTERFACE_MAP_ENTRY_AMBIGUOUS(nsISupports, nsIStreamListener)
 NS_INTERFACE_MAP_END
 
@@ -294,6 +301,174 @@ void PrefetchRecordParent::AppendRedirectChainEntry(nsIURI* aURI) {
   mRedirectChain.AppendElement(std::move(rec));
 }
 
+// Only a final response with a 2xx status can be used for a prefetch.
+// Spec: https://wicg.github.io/nav-speculation/prefetch.html#supports-prefetch
+bool PrefetchRecordParent::FinalResponseSupportsPrefetch() const {
+  if (mRedirectChain.IsEmpty()) {
+    return true;
+  }
+  uint32_t status = mRedirectChain.LastElement().mResponseStatus;
+  return status >= 200 && status <= 299;
+}
+
+// Marks the record as read by a navigation, until the navigation is done with
+// the body or drops it unread.
+class PrefetchRecordParent::NavigationRead final
+    : public nsIInterceptedBodyCallback {
+ public:
+  NS_DECL_ISUPPORTS
+
+  explicit NavigationRead(PrefetchRecordParent* aRecord) : mRecord(aRecord) {
+    MOZ_ASSERT(!aRecord->mNavigationReading);
+    aRecord->mNavigationReading = true;
+  }
+
+  NS_IMETHOD BodyComplete(nsresult aRv) override {
+    LOG_SPECRULES(
+        ("PrefetchRecordParent::NavigationRead::BodyComplete: record=%p "
+         "rv=0x%" PRIx32,
+         mRecord.get(), static_cast<uint32_t>(aRv)));
+    End();
+    return NS_OK;
+  }
+
+ private:
+  ~NavigationRead() { End(); }
+
+  void End() {
+    if (RefPtr<PrefetchRecordParent> record = mRecord.forget()) {
+      record->EndNavigationRead();
+    }
+  }
+
+  RefPtr<PrefetchRecordParent> mRecord;
+};
+
+NS_IMPL_ISUPPORTS(PrefetchRecordParent::NavigationRead,
+                  nsIInterceptedBodyCallback)
+
+already_AddRefed<net::NavigationalPrefetchResponse>
+PrefetchRecordParent::TakeNavigationResponse() {
+  if (!mChannel || !mBodyReader || !mBodyIntact) {
+    return nullptr;
+  }
+  RefPtr<NavigationRead> read = new NavigationRead(this);
+  RefPtr<net::NavigationalPrefetchResponse> response =
+      net::NavigationalPrefetchResponse::Create(
+          mChannel, mRedirectChain.Length() > 1, mBodyReader, read);
+  if (response) {
+    mBodyReader = nullptr;
+  }
+  return response.forget();
+}
+
+void PrefetchRecordParent::EndNavigationRead() {
+  MOZ_ASSERT(mNavigationReading);
+  mNavigationReading = false;
+  // MarkCanceled and ActorDestroy leave the fetch running while a navigation
+  // reads the body. Nothing needs the fetch any more, so cancel it now.
+  if (mChannel && (mState == PrefetchState::Canceled || !CanSend())) {
+    mChannel->Cancel(NS_BINDING_ABORTED);
+    mChannel = nullptr;
+    CloseBody(NS_BINDING_ABORTED);
+  }
+}
+
+// static
+nsresult PrefetchRecordParent::BufferBodySegment(
+    nsIInputStream* aStream, void* aClosure, const char* aSegment,
+    uint32_t aOffset, uint32_t aCount, uint32_t* aWritten) {
+  static_cast<PrefetchRecordParent*>(aClosure)->BufferBody(
+      Span(aSegment, aCount));
+  *aWritten = aCount;
+  return NS_OK;
+}
+
+void PrefetchRecordParent::BufferBody(Span<const char> aData) {
+  if (!mBodyWriter) {
+    return;
+  }
+  mPendingBody.Append(aData);
+  if (FlushPendingBody() || !mBodyWriter) {
+    return;
+  }
+  // The pipe is full. Without a navigation reading it, it would stay full.
+  if (!mNavigationReading) {
+    CloseBody(NS_ERROR_FILE_TOO_BIG);
+    return;
+  }
+  if (!mSuspendedFetch && mChannel && NS_SUCCEEDED(mChannel->Suspend())) {
+    mSuspendedFetch = mChannel;
+  }
+  nsresult rv =
+      mBodyWriter->AsyncWait(this, 0, 0, GetCurrentSerialEventTarget());
+  if (NS_FAILED(rv)) {
+    CloseBody(rv);
+  }
+}
+
+bool PrefetchRecordParent::FlushPendingBody() {
+  while (!mPendingBody.IsEmpty()) {
+    uint32_t written = 0;
+    nsresult rv =
+        mBodyWriter->Write(mPendingBody.get(), mPendingBody.Length(), &written);
+    if (rv == NS_BASE_STREAM_WOULD_BLOCK) {
+      return false;
+    }
+    if (NS_FAILED(rv) || !written) {
+      // The reader has closed its end of the pipe.
+      CloseBody(NS_FAILED(rv) ? rv : NS_BASE_STREAM_CLOSED);
+      return true;
+    }
+    mPendingBody.Cut(0, written);
+  }
+  return true;
+}
+
+NS_IMETHODIMP
+PrefetchRecordParent::OnOutputStreamReady(nsIAsyncOutputStream* aStream) {
+  if (!mBodyWriter) {
+    return NS_OK;
+  }
+  if (!FlushPendingBody()) {
+    nsresult rv =
+        mBodyWriter->AsyncWait(this, 0, 0, GetCurrentSerialEventTarget());
+    if (NS_FAILED(rv)) {
+      CloseBody(rv);
+    }
+    return NS_OK;
+  }
+  if (!mBodyWriter) {
+    return NS_OK;
+  }
+  if (mPendingBodyEnd) {
+    CloseBody(*mPendingBodyEnd);
+  } else if (nsCOMPtr<nsIRequest> fetch = mSuspendedFetch.forget()) {
+    fetch->Resume();
+  }
+  return NS_OK;
+}
+
+// Ends the body stream. With an error, a navigation reading it fails with
+// that error once it has read what the pipe holds.
+void PrefetchRecordParent::CloseBody(nsresult aStatus) {
+  if (mBodyWriter) {
+    if (NS_FAILED(aStatus)) {
+      mBodyIntact = false;
+      mBodyWriter->CloseWithStatus(aStatus);
+    } else {
+      mBodyWriter->Close();
+    }
+    mBodyWriter = nullptr;
+  }
+  mBodyReader = nullptr;
+  mPendingBody.Truncate();
+  mPendingBodyEnd.reset();
+  if (nsCOMPtr<nsIRequest> fetch = mSuspendedFetch.forget()) {
+    fetch->Resume();
+  }
+}
+
 void PrefetchRecordParent::FillResponseOnLastEntry(nsIChannel* aChannel) {
   if (mRedirectChain.IsEmpty()) {
     return;
@@ -429,8 +604,9 @@ bool PrefetchRecordParent::IsReferrerPolicySufficientlyStrict() const {
 
 NS_IMETHODIMP
 PrefetchRecordParent::OnStartRequest(nsIRequest* aRequest) {
-  nsCOMPtr<nsIChannel> ch = do_QueryInterface(aRequest);
-  FillResponseOnLastEntry(ch);
+  // After a redirect, aRequest is the channel of the final hop.
+  mChannel = do_QueryInterface(aRequest);
+  FillResponseOnLastEntry(mChannel);
   if (nsCOMPtr<nsICachingChannel> caching = do_QueryInterface(aRequest)) {
     (void)caching->GetCacheToken(getter_AddRefs(mCacheToken));
   }
@@ -444,6 +620,75 @@ PrefetchRecordParent::OnStartRequest(nsIRequest* aRequest) {
     LOG_SPECRULES(("PrefetchRecordParent::OnStartRequest: this=%p status=%u",
                    this, status));
   }
+
+  // Don't complete the record for a failed or non-2xx response;
+  // OnStopRequest cancels it.
+  nsresult status = NS_OK;
+  aRequest->GetStatus(&status);
+  if (mState != PrefetchState::Ongoing || NS_FAILED(status) ||
+      !FinalResponseSupportsPrefetch()) {
+    return NS_OK;
+  }
+
+  // Stop the fetch now if the response declares a length over the body size
+  // limit. The record must not complete: a navigation that claimed it would
+  // switch the limit off.
+  int64_t contentLength = -1;
+  if (NS_SUCCEEDED(mChannel->GetContentLength(&contentLength)) &&
+      contentLength > StaticPrefs::dom_speculation_rules_max_body_bytes()) {
+    return NS_ERROR_FILE_TOO_BIG;
+  }
+
+  auto* wgp = static_cast<WindowGlobalParent*>(Manager());
+
+  // Implements "complete a prefetch record", which the spec runs once the
+  // response head has arrived. A navigation activated while the body is still
+  // arriving reads it from the pipe set up below.
+  // Spec:
+  // https://wicg.github.io/nav-speculation/prefetch.html#prefetch-record-complete
+  // Step 1: assert document is fully active.
+  if (!wgp || wgp->IsClosed()) {
+    return NS_OK;
+  }
+
+  // The transfer size is only known at the end of the fetch. Until then,
+  // assume bytes were transferred if a request was sent, which is not the
+  // case for a response served from the cache without revalidation.
+  if (nsCOMPtr<nsITimedChannel> timed = do_QueryInterface(aRequest)) {
+    TimeStamp requestStart;
+    (void)timed->GetRequestStart(&requestStart);
+    mFinalResponseHadNetworkTransfer = !requestStart.IsNull();
+  }
+
+  // Steps 2-3: compute expiry time (currentTime + 5 min per spec; pref allows
+  // shorter values in tests).
+  mExpiryTime = TimeStamp::Now() +
+                TimeDuration::FromMilliseconds(
+                    StaticPrefs::dom_speculation_rules_record_expiry_ms());
+  NS_NewTimerWithCallback(
+      getter_AddRefs(mExpiryTimer),
+      [self = RefPtr{this}](nsITimer*) { self->ReleaseCacheToken(); },
+      StaticPrefs::dom_speculation_rules_record_expiry_ms(),
+      nsITimer::TYPE_ONE_SHOT, "PrefetchRecordParent::Expiry"_ns);
+
+  // Size the pipe to hold a body of up to the limit, so that it does not
+  // fill up before a navigation reads it.
+  const uint32_t segmentSize = 64 * 1024;
+  uint32_t maxBytes = StaticPrefs::dom_speculation_rules_max_body_bytes();
+  NS_NewPipe2(getter_AddRefs(mBodyReader), getter_AddRefs(mBodyWriter), true,
+              true, segmentSize, maxBytes / segmentSize + 2);
+  mBodyIntact = true;
+
+  // Step 4: remove prior completed records with the same URL.
+  wgp->DedupePrefetchRecords(this);
+  // Step 5: set state to "completed".
+  mState = PrefetchState::Completed;
+  // Step 6: trigger a prefetch status updated event ("ready").
+  FirePrefetchStatusUpdated(true);
+  wgp->NotifyPrefetchStateChanged(this);
+
+  LOG_SPECRULES(
+      ("PrefetchRecordParent::OnStartRequest: this=%p completed", this));
   return NS_OK;
 }
 
@@ -453,7 +698,7 @@ PrefetchRecordParent::OnDataAvailable(nsIRequest* aRequest,
                                       uint32_t aCount) {
   mBytesReceived += aCount;
   uint32_t maxBytes = StaticPrefs::dom_speculation_rules_max_body_bytes();
-  if (mBytesReceived > maxBytes) {
+  if (mBytesReceived > maxBytes && !mNavigationReading) {
     LOG_SPECRULES_WARN(
         ("PrefetchRecordParent::OnDataAvailable: this=%p body cap exceeded "
          "(%" PRIu64 " > %u); canceling",
@@ -470,7 +715,7 @@ PrefetchRecordParent::OnDataAvailable(nsIRequest* aRequest,
     return NS_ERROR_FILE_TOO_BIG;
   }
   uint32_t consumed = 0;
-  return aStream->ReadSegments(NS_DiscardSegment, nullptr, aCount, &consumed);
+  return aStream->ReadSegments(BufferBodySegment, this, aCount, &consumed);
 }
 
 NS_IMETHODIMP
@@ -479,61 +724,32 @@ PrefetchRecordParent::OnStopRequest(nsIRequest* aRequest, nsresult aStatus) {
   mFinalResponseHadNetworkTransfer = AccumulateTransferSize(aRequest) != 0;
   mChannel = nullptr;
 
+  if (mPendingBody.IsEmpty()) {
+    CloseBody(aStatus);
+  } else {
+    mPendingBodyEnd = Some(aStatus);
+  }
+
   if (NS_FAILED(aStatus)) {
     LOG_SPECRULES_WARN(
         ("PrefetchRecordParent::OnStopRequest: this=%p failed 0x%" PRIx32, this,
          static_cast<uint32_t>(aStatus)));
     MarkCanceled();
-    return NS_OK;
+  } else if (!FinalResponseSupportsPrefetch()) {
+    LOG_SPECRULES_WARN(
+        ("PrefetchRecordParent::OnStopRequest: this=%p final status does not "
+         "support prefetch; discarding",
+         this));
+    MarkCanceled();
+  } else if (mOutcome == Outcome::Incomplete) {
+    mOutcome = Outcome::Unused;
   }
 
-  // dont use prefetch responses that does not have OK status
-  // Spec Ref:
-  // https://wicg.github.io/nav-speculation/prefetch.html#supports-prefetch
-  if (!mRedirectChain.IsEmpty()) {
-    uint32_t status = mRedirectChain.LastElement().mResponseStatus;
-    if (status < 200 || status > 299) {
-      LOG_SPECRULES_WARN(
-          ("PrefetchRecordParent::OnStopRequest: this=%p final status %u does "
-           "not support prefetch; discarding",
-           this, status));
-      MarkCanceled();
-      return NS_OK;
-    }
+  if (mDataUsagePending) {
+    RecordDataUsage();
   }
 
-  auto* wgp = static_cast<WindowGlobalParent*>(Manager());
-
-  // Implements "complete a prefetch record".
-  // Spec:
-  // https://wicg.github.io/nav-speculation/prefetch.html#prefetch-record-complete
-  // Step 1: assert document is fully active.
-  if (!wgp || wgp->IsClosed()) {
-    return NS_OK;
-  }
-
-  // Steps 2-3: compute expiry time (currentTime + 5 min per spec; pref allows
-  // shorter values in tests).
-  mExpiryTime = TimeStamp::Now() +
-                TimeDuration::FromMilliseconds(
-                    StaticPrefs::dom_speculation_rules_record_expiry_ms());
-  NS_NewTimerWithCallback(
-      getter_AddRefs(mExpiryTimer),
-      [self = RefPtr{this}](nsITimer*) { self->ReleaseCacheToken(); },
-      StaticPrefs::dom_speculation_rules_record_expiry_ms(),
-      nsITimer::TYPE_ONE_SHOT, "PrefetchRecordParent::Expiry"_ns);
-
-  // Step 4: remove prior completed records with the same URL.
-  wgp->DedupePrefetchRecords(this);
-  // Step 5: set state to "completed".
-  mState = PrefetchState::Completed;
-  mOutcome = Outcome::Unused;
-  // Step 6: trigger a prefetch status updated event ("ready").
-  FirePrefetchStatusUpdated(true);
-  wgp->NotifyPrefetchStateChanged(this);
-
-  LOG_SPECRULES(
-      ("PrefetchRecordParent::OnStopRequest: this=%p completed", this));
+  LOG_SPECRULES(("PrefetchRecordParent::OnStopRequest: this=%p done", this));
   return NS_OK;
 }
 
@@ -659,9 +875,12 @@ void PrefetchRecordParent::MarkCanceled() {
   mState = PrefetchState::Canceled;  // Step 3: set state to "canceled"
   ReleaseCacheToken();
 
-  if (mChannel) {  // Step 4: abort the fetch controller
+  // Step 4: abort the fetch controller, unless a navigation is reading the
+  // body.
+  if (mChannel && !mNavigationReading) {
     mChannel->Cancel(NS_BINDING_ABORTED);
     mChannel = nullptr;
+    CloseBody(NS_BINDING_ABORTED);
   }
 
   // Step 5: destroy prerendering traversable — deferred (no prerender in M1).
@@ -688,13 +907,20 @@ void PrefetchRecordParent::ActorDestroy(ActorDestroyReason aReason) {
                  static_cast<int>(aReason)));
   // Safety net: ensure the channel is canceled if we die mid-flight
   // (covers PWindowGlobal teardown, tab close, content process crash).
-  if (mChannel && mState == PrefetchState::Ongoing) {
+  if (mChannel && !mNavigationReading) {
     mChannel->Cancel(NS_BINDING_ABORTED);
     mChannel = nullptr;
+    CloseBody(NS_BINDING_ABORTED);
   }
   ReleaseCacheToken();
 
-  RecordDataUsage();
+  // If a navigation is still reading the body, the fetch keeps running. Its
+  // data usage is then recorded in OnStopRequest, when the transfer size is
+  // known.
+  mDataUsagePending = !!mChannel;
+  if (!mDataUsagePending) {
+    RecordDataUsage();
+  }
 }
 
 uint64_t PrefetchRecordParent::AccumulateTransferSize(nsIRequest* aRequest) {
