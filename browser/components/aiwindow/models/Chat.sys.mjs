@@ -84,7 +84,13 @@ export async function executeToolByName(
     case GET_PAGE_CONTENT: {
       const startTime = new Date();
       result = await GetPageContent.getPageContentText(
-        toolParams,
+        {
+          ...toolParams,
+          includeMetadata: Services.prefs.getBoolPref(
+            "browser.smartwindow.pageMetadata.enabled",
+            false
+          ),
+        },
         conversation
       );
       Glean.smartWindow.getPageContent.record({
