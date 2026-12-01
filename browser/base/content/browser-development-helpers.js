@@ -7,11 +7,20 @@
  * non-local builds.
  */
 
-var DevelopmentHelpers = {
+class DevelopmentHelpersController {
+  #window;
+
+  /**
+   * @param {Window} window The browser window that gets the restart shortcut.
+   */
+  constructor(window) {
+    this.#window = window;
+  }
+
   init() {
     this.quickRestart = this.quickRestart.bind(this);
     this.addRestartShortcut();
-  },
+  }
 
   quickRestart() {
     Services.obs.notifyObservers(null, "startupcache-invalidate");
@@ -20,9 +29,10 @@ var DevelopmentHelpers = {
     Services.startup.quit(
       Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eRestart
     );
-  },
+  }
 
   addRestartShortcut() {
+    let { document } = this.#window;
     let command = document.createXULElement("command");
     command.setAttribute("id", "cmd_quickRestart");
     command.addEventListener("command", this.quickRestart, true);
@@ -41,5 +51,7 @@ var DevelopmentHelpers = {
     menuitem.setAttribute("label", "Restart (Developer)");
     menuitem.addEventListener("command", this.quickRestart, true);
     document.getElementById("menu_FilePopup").appendChild(menuitem);
-  },
-};
+  }
+}
+
+var DevelopmentHelpers = new DevelopmentHelpersController(window);
