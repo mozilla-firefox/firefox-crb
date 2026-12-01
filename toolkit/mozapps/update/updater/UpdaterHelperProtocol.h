@@ -7,10 +7,13 @@
 
 #import <Foundation/Foundation.h>
 
-// The privileged helper's launchd label. SMJobBless requires the helper's file
-// name and its SMPrivilegedExecutables key to be this label. The helper's
-// launchd plist also registers it as the helper's mach service name.
-#define kUpdaterHelperMachServiceName @"org.mozilla.updater"
+// Returns the bundle identifier of the privileged helper tool, from the
+// embedded Info.plist's CFBundleIdentifier. It is also the helper's launchd
+// label and mach service name. SMJobBless requires the label to be the helper's
+// file name and its SMPrivilegedExecutables key.
+// Each Firefox edition (Release, Developer Edition, Nightly, ...) builds
+// its own helper id so independent helpers can coexist on disk.
+NSString* GetUpdaterHelperBundleID(void);
 
 // The result that the helper sends in its applyUpdate reply.
 typedef NS_ENUM(NSInteger, UpdaterHelperApplyResult) {
@@ -34,7 +37,7 @@ typedef NS_ENUM(NSInteger, UpdaterHelperApplyResult) {
 // client that satisfies the updater's code-signing requirement. On macOS 13
 // and later the client checks the helper against the same requirement. Before
 // that it relies on launchd, which only lets a daemon loaded into the system
-// domain register kUpdaterHelperMachServiceName.
+// domain register the helper's mach service name.
 @protocol UpdaterHelperProtocol
 
 // Apply a pending update with the supplied updater arguments. The helper takes

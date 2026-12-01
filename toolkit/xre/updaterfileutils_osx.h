@@ -6,25 +6,27 @@
 #define updaterfileutils_osx_h_
 
 #include <map>
+#include <string>
 #include <sys/types.h>
 
 struct stat;
 
-// Where the privileged updater helper records its process ID while it handles
-// an update.
-#define UPDATER_HELPER_PID_FILE_PATH "/private/var/run/org.mozilla.updater.pid"
-
 extern "C" {
 bool IsRecursivelyWritable(const char* aPath);
 
-// Returns whether the privileged updater helper is handling an update.
-bool IsUpdaterHelperBusy();
+// Returns whether the privileged updater helper with the bundle identifier
+// aHelperBundleID is handling an update.
+bool IsUpdaterHelperBusy(const char* aHelperBundleID);
 
 // Returns whether aFd is on a volume that root mounted with ownership enabled.
 // The privileged updater helper refuses to update an install on any other
 // volume, where ownership doesn't protect it.
 bool IsOnVolumeHonoringOwnership(int aFd);
 }
+
+// Returns where the privileged updater helper with the bundle identifier
+// aHelperBundleID records its process ID while it handles an update.
+std::string GetUpdaterHelperPidFilePath(const char* aHelperBundleID);
 
 // Decides whether the user who asked for an elevated update, the client, can
 // change an entry of the install, or whether anyone else that the privileged

@@ -77,9 +77,11 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "cocoa":
         (f"{branding}/Assets.car", "Resources/Assets.car"),
     ]
     if CONFIG["MOZ_UPDATER"]:
+        # SMJobBless reads the helper binary from a path whose basename is the
+        # helper bundle id, which is per-edition ("<MOZ_MACBUNDLE_ID>.updater").
         extra_files.append((
             f"!/{FINAL_TARGET}/org.mozilla.updater",
-            "Library/LaunchServices/org.mozilla.updater",
+            f"Library/LaunchServices/{CONFIG['MOZ_MACBUNDLE_ID']}.updater",
         ))
     MacOSBundle(
         f"!/dist/{CONFIG['MOZ_MACBUNDLE_NAME']}",

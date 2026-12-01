@@ -214,12 +214,38 @@ bool InstallPrivilegedHelperWithId(const char* helperId, os_log_t logger,
   return result;
 }
 
-bool InstallElevatedUpdater(bool* aIsCanceled) {
-  return InstallPrivilegedHelperWithId("org.mozilla.updater", OS_LOG_DEFAULT,
-                                       aIsCanceled);
+// Returns the updater helper's bundle id, or nil.
+static NSString* GetUpdaterHelperBundleIdFromInfoPlist() {
+  // The helper bundle id is read from this bundle's SMPrivilegedExecutables
+  // dictionary so it stays in sync with the per-edition value baked into the
+  // Info.plist at build time. That dictionary can list more than one helper,
+  // so select the updater entry by its ".updater" suffix.
+  NSDictionary* spe =
+      [[NSBundle mainBundle] infoDictionary][@"SMPrivilegedExecutables"];
+  for (NSString* key in spe.allKeys) {
+    if ([key hasSuffix:@".updater"]) {
+      return key;
+    }
+  }
+  return nil;
 }
 
-bool IsElevatedUpdaterBusy() { return IsUpdaterHelperBusy(); }
+bool InstallElevatedUpdater(bool* aIsCanceled) {
+  NSString* helperBundleId = GetUpdaterHelperBundleIdFromInfoPlist();
+  if (!helperBundleId) {
+    NSLog(@"No updater entry in SMPrivilegedExecutables; cannot install "
+          @"privileged helper.");
+    return false;
+  }
+  return InstallPrivilegedHelperWithId(helperBundleId.UTF8String,
+                                       OS_LOG_DEFAULT, aIsCanceled);
+}
+
+bool IsElevatedUpdaterBusy() {
+  MacAutoreleasePool pool;
+  NSString* helperBundleId = GetUpdaterHelperBundleIdFromInfoPlist();
+  return helperBundleId && IsUpdaterHelperBusy(helperBundleId.UTF8String);
+}
 
 bool LaunchElevatedUpdate(int aArgc, char** aArgv, pid_t* aPid) {
   // Install the helper before launching the unelevated updater. The updater
