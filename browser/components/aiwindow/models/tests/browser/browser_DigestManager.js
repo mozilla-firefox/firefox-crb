@@ -943,6 +943,81 @@ add_task(async function test_enable_digest() {
 });
 
 /**
+ * Tests enableDigest takes a schedule for a digest without one, and rejects
+ * enabling without any schedule
+ */
+add_task(async function test_enable_digest_with_schedule() {
+  const unscheduled = makeDigestPartial();
+  delete unscheduled.schedule;
+  const suggestion = await DigestManager.createDigest(unscheduled);
+  Assert.strictEqual(
+    suggestion.schedule,
+    null,
+    "A suggestion needs no schedule"
+  );
+
+  await Assert.rejects(
+    DigestManager.enableDigest(suggestion.id),
+    /TypeError/,
+    "Rejects enabling a digest without a schedule"
+  );
+
+  const invalid = { type: DIGEST_SCHEDULE_TYPE.DAILY, hour: 25, minute: 0 };
+  await Assert.rejects(
+    DigestManager.enableDigest(suggestion.id, invalid),
+    /TypeError/,
+    "Rejects an invalid schedule"
+  );
+  Assert.deepEqual(
+    await DigestManager.getDigestById(suggestion.id),
+    suggestion,
+    "Rejected enables change nothing"
+  );
+
+  const weekly = {
+    type: DIGEST_SCHEDULE_TYPE.WEEKLY,
+    weekday: 2,
+    hour: 7,
+    minute: 45,
+  };
+  const enabled = await DigestManager.enableDigest(suggestion.id, weekly);
+  Assert.equal(enabled.status, DIGEST_STATUS.ENABLED, "Digest is enabled");
+  Assert.deepEqual(enabled.schedule, weekly, "The given schedule is saved");
+  const nextRun = new Date(enabled.next_run_time);
+  Assert.deepEqual(
+    [nextRun.getDay(), nextRun.getHours(), nextRun.getMinutes()],
+    [2, 7, 45],
+    "Next run follows the given schedule"
+  );
+
+  const daily = await DigestStore.addDigest(makeDigestPartial());
+  const replaced = await DigestManager.enableDigest(daily.id, weekly);
+  Assert.deepEqual(
+    replaced.schedule,
+    weekly,
+    "A given schedule replaces the digest's own"
+  );
+
+  await Assert.rejects(
+    DigestManager.createDigest(unscheduled, { enableNow: true }),
+    /TypeError/,
+    "createDigest rejects enableNow without a schedule"
+  );
+  await Assert.rejects(
+    DigestManager.editDigest(enabled.id, { schedule: null }),
+    /TypeError/,
+    "editDigest rejects removing an enabled digest's schedule"
+  );
+  Assert.deepEqual(
+    await DigestManager.getDigests(),
+    [enabled, replaced],
+    "Rejected calls store nothing"
+  );
+
+  await resetStore();
+});
+
+/**
  * Tests disableDigest disables a digest and clears its next run
  */
 add_task(async function test_disable_digest() {
@@ -973,6 +1048,23 @@ add_task(async function test_disable_digest() {
     created.schedule,
     disabled.schedule,
     "Disabling a digest doesn't clear its schedule"
+  );
+
+  const reenabled = await DigestManager.enableDigest(created.id);
+  Assert.equal(
+    reenabled.status,
+    DIGEST_STATUS.ENABLED,
+    "Re-enabling needs no new schedule"
+  );
+  Assert.deepEqual(
+    reenabled.schedule,
+    created.schedule,
+    "Re-enabling keeps the schedule"
+  );
+  Assert.greater(
+    reenabled.next_run_time,
+    Date.now(),
+    "Re-enabling schedules the next run from the kept schedule"
   );
 
   await resetStore();
