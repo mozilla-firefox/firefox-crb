@@ -26,6 +26,7 @@
 #include "mozilla/ComputedStyle.h"
 #include "mozilla/DebugOnly.h"
 #include "mozilla/DefineEnum.h"
+#include "mozilla/LayoutShiftTracker.h"
 #include "mozilla/Likely.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/PresShell.h"
@@ -2224,8 +2225,9 @@ void nsBlockFrame::Reflow(nsPresContext* aPresContext, ReflowOutput& aMetrics,
       // ComputeOverflowAreas(), so we don't need to adjust their overflow areas
       // here.
       const nsPoint physicalDelta(deltaX, 0);
+      uint32_t layoutShiftPass = 0;
       for (auto& line : Lines()) {
-        UpdateLineContainerSize(&line, containerSize);
+        UpdateLineContainerSize(&line, containerSize, layoutShiftPass);
       }
       trialState.mFcBounds.Clear();
       if (nsFrameList* floats = GetFloats()) {
@@ -3198,8 +3200,9 @@ void nsBlockFrame::AlignContent(BlockReflowState& aState,
   if (delta) {
     // Shift children
     LogicalPoint translation(wm, 0, delta);
+    uint32_t layoutShiftPass = 0;
     for (nsLineBox& line : Lines()) {
-      SlideLine(aState, &line, delta);
+      SlideLine(aState, &line, delta, layoutShiftPass);
     }
     for (nsIFrame* kid : GetChildList(FrameChildListID::Float)) {
       kid->MovePositionBy(wm, translation);
@@ -3793,6 +3796,7 @@ bool nsBlockFrame::LinesAreEmpty() const {
 }
 
 bool nsBlockFrame::ReflowDirtyLines(BlockReflowState& aState) {
+  uint32_t layoutShiftPass = 0;
   bool keepGoing = true;
   bool foundAnyClears = aState.mTrailingClearFromPIF != UsedClear::None;
   bool willReflowAgain = false;
@@ -4211,7 +4215,7 @@ bool nsBlockFrame::ReflowDirtyLines(BlockReflowState& aState) {
       lastLineMovedUp = deltaBCoord < 0;
 
       if (deltaBCoord != 0) {
-        SlideLine(aState, line, deltaBCoord);
+        SlideLine(aState, line, deltaBCoord, layoutShiftPass);
       }
 
       NS_ASSERTION(!line->IsDirty() || !line->HasFloats(),
@@ -4770,18 +4774,19 @@ nsIFrame* nsBlockFrame::PullFrameFrom(nsLineBox* aLine,
 }
 
 void nsBlockFrame::SlideLine(BlockReflowState& aState, nsLineBox* aLine,
-                             nscoord aDeltaBCoord) {
+                             nscoord aDeltaBCoord, uint32_t& aLayoutShiftPass) {
   MOZ_ASSERT(aDeltaBCoord != 0, "why slide a line nowhere?");
 
   // Adjust line state
   aLine->SlideBy(aDeltaBCoord, aState.ContainerSize());
 
   // Adjust the frames in the line
-  MoveChildFramesOfLine(aLine, aDeltaBCoord);
+  MoveChildFramesOfLine(aLine, aDeltaBCoord, aLayoutShiftPass);
 }
 
 void nsBlockFrame::UpdateLineContainerSize(nsLineBox* aLine,
-                                           const nsSize& aNewContainerSize) {
+                                           const nsSize& aNewContainerSize,
+                                           uint32_t& aLayoutShiftPass) {
   if (aNewContainerSize == aLine->mContainerSize) {
     return;
   }
@@ -4791,34 +4796,36 @@ void nsBlockFrame::UpdateLineContainerSize(nsLineBox* aLine,
 
   // Changing container width only matters if writing mode is vertical-rl
   if (GetWritingMode().IsVerticalRL()) {
-    MoveChildFramesOfLine(aLine, sizeDelta.width);
+    MoveChildFramesOfLine(aLine, sizeDelta.width, aLayoutShiftPass);
   }
 }
 
-void nsBlockFrame::MoveChildFramesOfLine(nsLineBox* aLine,
-                                         nscoord aDeltaBCoord) {
+void nsBlockFrame::MoveChildFramesOfLine(nsLineBox* aLine, nscoord aDeltaBCoord,
+                                         uint32_t& aLayoutShiftPass) {
   // Adjust the frames in the line
   nsIFrame* kid = aLine->mFirstChild;
   if (!kid) {
     return;
   }
 
+  if (!aDeltaBCoord) {
+    return;
+  }
+
   WritingMode wm = GetWritingMode();
   LogicalPoint translation(wm, 0, aDeltaBCoord);
+  // MovePositionBy doesn't depend on the container size for vectors.
+  LayoutShiftTracker::AutoLineSlide layoutShiftSlide(
+      this, translation.GetPhysicalPoint(wm, nsSize()), aLayoutShiftPass);
 
   if (aLine->IsBlock()) {
-    if (aDeltaBCoord) {
-      kid->MovePositionBy(wm, translation);
-    }
+    layoutShiftSlide.WillMove(kid);
+    kid->MovePositionBy(wm, translation);
   } else {
     // Adjust the block-dir coordinate of the frames in the line.
-    // Note: we need to re-position views even if aDeltaBCoord is 0, because
-    // one of our parent frames may have moved and so the view's position
-    // relative to its parent may have changed.
-    if (aDeltaBCoord) {
-      for (nsIFrame* f : aLine->ChildFrames()) {
-        f->MovePositionBy(wm, translation);
-      }
+    for (nsIFrame* f : aLine->ChildFrames()) {
+      layoutShiftSlide.WillMove(f);
+      f->MovePositionBy(wm, translation);
     }
   }
 }

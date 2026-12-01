@@ -5,12 +5,16 @@
 #ifndef mozilla_LayoutShiftTracker_h
 #define mozilla_LayoutShiftTracker_h
 
+#include <memory>
+
+#include "mozilla/Attributes.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/TimeStamp.h"
 #include "nsCOMPtr.h"
 #include "nsHashKeys.h"
 #include "nsPoint.h"
 #include "nsRect.h"
+#include "nsTArray.h"
 #include "nsTHashMap.h"
 #include "nsTHashSet.h"
 
@@ -33,6 +37,11 @@ class PerformanceMainThread;
  * rendering update here (see nsIFrame::RecordLayoutShiftOldRect). In the
  * ReportLayoutShift rendering phase, Report() compares those to the current
  * geometry, computes the layout shift score and queues a LayoutShift entry.
+ *
+ * Frames moved by nsBlockFrame sliding lines, which is usually most of what
+ * moves when content is inserted into a long block, are tracked per block
+ * instead, as a list of frames that all moved by the same amount (see
+ * AutoLineSlide).
  *
  * Owned by the PresShell, created on demand.
  */
@@ -80,22 +89,14 @@ class LayoutShiftTracker final {
    * Drops what we store for aFrame, if anything. Must be called when a frame is
    * destroyed.
    */
-  void Forget(nsIFrame* aFrame) {
-    ForgetGeometry(aFrame);
-    mUnrendered.Remove(aFrame);
-  }
+  void Forget(nsIFrame* aFrame);
 
   /**
-   * Drops aFrame's stored rect, which is relative to its parent, if any. Must
-   * be called when a frame is reparented.
+   * Drops aFrame's stored rect, which is relative to its parent, if any, and
+   * takes it out of its block's slide, if any. Must be called when a frame is
+   * reparented.
    */
-  void ForgetGeometry(nsIFrame* aFrame) {
-    if (IsEmpty()) {
-      return;
-    }
-    mRecords.Remove(aFrame);
-    mOldClips.Remove(aFrame);
-  }
+  void ForgetGeometry(nsIFrame* aFrame);
 
   /**
    * Notifies us that scroll anchoring moved aScrolledFrame (the scrolled frame
@@ -130,6 +131,36 @@ class LayoutShiftTracker final {
    */
   static void NotifyChangeEvent(dom::Element* aTarget);
 
+  /**
+   * Line slides. While an AutoLineSlide for a block is alive, call WillMove()
+   * for each child of the block that is about to be moved by its delta.
+   *
+   * aPass identifies a loop over the lines of the block that moves each line
+   * at most once. It starts as 0 and is set by the first AutoLineSlide using
+   * it. Within one pass, a frame can't already have been slid, so that isn't
+   * checked for each frame.
+   */
+  class MOZ_RAII AutoLineSlide final {
+   public:
+    AutoLineSlide(nsIFrame* aBlock, const nsPoint& aDelta, uint32_t& aPass);
+    ~AutoLineSlide() {
+      if (mTracker) {
+        mTracker->mSliding = false;
+      }
+    }
+    void WillMove(nsIFrame* aFrame) {
+      if (mTracker) {
+        mTracker->WillSlideFrame(mBlock, aFrame, mDelta, mPass);
+      }
+    }
+
+   private:
+    LayoutShiftTracker* mTracker = nullptr;
+    nsIFrame* mBlock = nullptr;
+    nsPoint mDelta;
+    uint32_t mPass = 0;
+  };
+
   struct OldGeometry {
     // The frame's rect (relative to its parent) before it changed.
     nsRect mOldRect;
@@ -140,9 +171,49 @@ class LayoutShiftTracker final {
     Maybe<bool> mWasHidden = Nothing();
   };
 
+  // Children of mBlock that all moved by mDelta through line slides since the
+  // last report. Some may also have their own record (when they moved again
+  // later), which takes precedence.
+  struct BlockSlide {
+    BlockSlide(nsIFrame* aBlock, const nsPoint& aDelta, uint32_t aPass)
+        : mBlock(aBlock), mDelta(aDelta), mPass(aPass) {}
+
+    bool Contains(nsIFrame* aFrame) const;
+    void Append(nsIFrame* aFrame);
+
+    nsIFrame* mBlock;
+    nsPoint mDelta;
+    nsTArray<nsIFrame*> mFrames;
+    // The pass (see AutoLineSlide) that started the list, and whether others
+    // added to it since.
+    uint32_t mPass;
+    bool mMultiPass = false;
+    // Built from mFrames when needed, to answer Contains().
+    mutable std::unique_ptr<nsTHashSet<nsPtrHashKey<nsIFrame>>> mFrameSet;
+  };
+
+  static const BlockSlide* FindBlockSlide(const nsTArray<BlockSlide>& aSlides,
+                                          const nsIFrame* aBlock);
+
  private:
-  bool IsEmpty() const { return mRecords.IsEmpty() && mUnrendered.IsEmpty(); }
+  bool IsEmpty() const {
+    return mRecords.IsEmpty() && mUnrendered.IsEmpty() &&
+           mBlockSlides.IsEmpty();
+  }
   void ScheduleReport();
+
+  // The slide that moved aFrame, if any.
+  BlockSlide* FindSlideOf(nsIFrame* aFrame);
+  // Stores aOldRect for aFrame, which has no record yet.
+  void AddRecord(nsIFrame* aFrame, const nsRect& aOldRect);
+  void WillSlideFrame(nsIFrame* aBlock, nsIFrame* aFrame, const nsPoint& aDelta,
+                      uint32_t aPass);
+  // Gives aFrame, which aSlide moved, its own record.
+  void MaterializeSlidFrame(nsIFrame* aFrame, const BlockSlide& aSlide);
+  // Gives the frames of aSlide other than aExcept their own records and drops
+  // aSlide.
+  void DissolveSlide(BlockSlide* aSlide, nsIFrame* aExcept);
+  BlockSlide* FindBlockSlide(const nsIFrame* aBlock);
 
   // Releases the shifts held back while a pointer was down.
   void EndPendingPointerInteraction(const Maybe<TimeStamp>& aExcludingInput);
@@ -156,6 +227,13 @@ class LayoutShiftTracker final {
   nsTHashMap<nsPtrHashKey<nsIFrame>, Maybe<nsRect>> mOldClips;
   // Frames first laid out since the last report.
   nsTHashSet<nsPtrHashKey<nsIFrame>> mUnrendered;
+  nsTArray<BlockSlide> mBlockSlides;
+  uint32_t mLastSlidePass = 0;
+  // Whether an AutoLineSlide is moving frames. AutoLineSlide only lives
+  // around the loop that moves the children of one line, so every move of a
+  // slid frame while this is set is that slide's own.
+  bool mSliding = false;
+
   TimeStamp mLastExcludingInput;
   // Shifts are held back while this is nonzero.
   uint32_t mPointersDown = 0;
