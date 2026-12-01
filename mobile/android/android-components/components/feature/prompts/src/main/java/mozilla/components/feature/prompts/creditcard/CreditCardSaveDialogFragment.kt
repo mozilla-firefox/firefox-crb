@@ -17,6 +17,7 @@ import android.widget.TextView
 import androidx.activity.compose.BackHandler
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.widget.AppCompatTextView
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,55 +85,22 @@ internal class CreditCardSaveDialogFragment : PromptDialogFragment() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (isSecurityCodeSaveEnabled) {
+            // The Compose sheet draws its own rounded background, so the default sheet background must not show
+            // behind its corners.
+            dialog?.findViewById<View>(materialR.id.design_bottom_sheet)?.background = null
+        }
+    }
+
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?,
     ): View {
         if (isSecurityCodeSaveEnabled) {
-            return content {
-                var card by rememberSaveable { mutableStateOf(creditCard) }
-                var isEditing by rememberSaveable { mutableStateOf(false) }
-                var saveSecurityCode by rememberSaveable { mutableStateOf(initialSaveSecurityCode) }
-
-                var checkedCard by remember { mutableStateOf<CreditCardEntry?>(null) }
-
-                LaunchedEffect(card) {
-                    checkIfCardIsNewOrSaved(card)
-                    checkedCard = card
-                }
-                LaunchedEffect(isEditing) { isCancelable = !isEditing }
-                BackHandler(enabled = isEditing) { isEditing = false }
-
-                AcornTheme {
-                    if (isEditing) {
-                        CreditCardEditContent(
-                            creditCard = card,
-                            onSave = { editedCard ->
-                                card = editedCard
-                                isEditing = false
-                            },
-                            onCancel = { isEditing = false },
-                        )
-                    } else {
-                        CreditCardSaveDialogContent(
-                            creditCard = card,
-                            appName = requireContext().appName,
-                            isUpdate = confirmResult is Result.CanBeUpdated,
-                            saveSecurityCode = saveSecurityCode,
-                            onSaveSecurityCodeChange = { saveSecurityCode = it },
-                            onEditClick = { isEditing = true },
-                            onSave =
-                                if (checkedCard == card) {
-                                    { onSaveClicked(saveSecurityCode, card) }
-                                } else {
-                                    null
-                                },
-                            onDismiss = ::onDismissClicked,
-                        )
-                    }
-                }
-            }
+            return content { SecurityCodeSaveSheet() }
         }
 
         return LayoutInflater.from(requireContext())
@@ -141,6 +109,62 @@ internal class CreditCardSaveDialogFragment : PromptDialogFragment() {
                 container,
                 false,
             )
+    }
+
+    /** The bottom sheet shown when [isSecurityCodeSaveEnabled]: the save or update card content, or its editor. */
+    @Composable
+    private fun SecurityCodeSaveSheet() {
+        var card by rememberSaveable { mutableStateOf(creditCard) }
+        var isEditing by rememberSaveable { mutableStateOf(false) }
+        var saveSecurityCode by rememberSaveable { mutableStateOf(initialSaveSecurityCode) }
+
+        var checkedCard by remember { mutableStateOf<CreditCardEntry?>(null) }
+
+        LaunchedEffect(card) {
+            checkIfCardIsNewOrSaved(card)
+            checkedCard = card
+        }
+        LaunchedEffect(isEditing) { isCancelable = !isEditing }
+        BackHandler(enabled = isEditing) { isEditing = false }
+
+        AcornTheme {
+            CreditCardSheet(
+                onRequestDismiss = {
+                    if (isEditing) {
+                        isEditing = false
+                    } else {
+                        onDismissClicked()
+                    }
+                }
+            ) {
+                if (isEditing) {
+                    CreditCardEditContent(
+                        creditCard = card,
+                        onSave = { editedCard ->
+                            card = editedCard
+                            isEditing = false
+                        },
+                        onCancel = { isEditing = false },
+                    )
+                } else {
+                    CreditCardSaveDialogContent(
+                        creditCard = card,
+                        appName = requireContext().appName,
+                        isUpdate = confirmResult is Result.CanBeUpdated,
+                        saveSecurityCode = saveSecurityCode,
+                        onSaveSecurityCodeChange = { saveSecurityCode = it },
+                        onEditClick = { isEditing = true },
+                        onSave =
+                            if (checkedCard == card) {
+                                { onSaveClicked(saveSecurityCode, card) }
+                            } else {
+                                null
+                            },
+                        onDismiss = ::onDismissClicked,
+                    )
+                }
+            }
+        }
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
