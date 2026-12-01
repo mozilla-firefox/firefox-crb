@@ -12,6 +12,7 @@
 #include "mozilla/net/CookieServiceParent.h"
 #include "mozilla/net/ExtensionProtocolHandler.h"
 #include "mozilla/net/HttpChannelParent.h"
+#include "mozilla/net/MozAIProtocolHandler.h"
 #include "mozilla/net/MozNewTabWallpaperProtocolHandler.h"
 #include "mozilla/net/PageThumbProtocolHandler.h"
 #include "mozilla/net/WebSocketChannelParent.h"
@@ -782,6 +783,45 @@ mozilla::ipc::IPCResult NeckoParent::RecvGetMozNewTabWallpaperStream(
         (void)NS_WARN_IF(NS_FAILED(aRv));
         aResolver(Nothing());
       });
+
+  return IPC_OK();
+}
+
+mozilla::ipc::IPCResult NeckoParent::RecvGetMozAIStream(
+    nsIURI* aURI, const LoadInfoArgs& aLoadInfoArgs,
+    GetMozAIStreamResolver&& aResolver) {
+  if (!aURI || !aURI->SchemeIs("moz-ai")) {
+    return IPC_FAIL(this, "Malformed moz-ai request");
+  }
+
+  const dom::RemoteType& remoteType =
+      ContentParent::Cast(Manager())->GetRemoteType();
+
+  nsCOMPtr<nsILoadInfo> loadInfo;
+  nsresult rv = mozilla::ipc::LoadInfoArgsToLoadInfo(aLoadInfoArgs, remoteType,
+                                                     getter_AddRefs(loadInfo));
+  if (NS_FAILED(rv)) {
+    return IPC_FAIL(this, "moz-ai request must include loadInfo");
+  }
+
+  // A process that is not isolated for the origin of the URI is not
+  // necessarily compromised: without Fission, moz-ai documents share a web
+  // process. The request is refused without terminating the sender.
+  if (!MozAIProtocolHandler::CanBeLoadedBy(aURI, remoteType)) {
+    aResolver(Nothing());
+    return IPC_OK();
+  }
+
+  MozAIProtocolHandler::NewStream(aURI, loadInfo)
+      ->Then(
+          GetCurrentSerialEventTarget(), __func__,
+          [aResolver](const RemoteStreamInfo& aInfo) {
+            aResolver(Some(aInfo));
+          },
+          [aResolver](nsresult aRv) {
+            (void)NS_WARN_IF(NS_FAILED(aRv));
+            aResolver(Nothing());
+          });
 
   return IPC_OK();
 }
