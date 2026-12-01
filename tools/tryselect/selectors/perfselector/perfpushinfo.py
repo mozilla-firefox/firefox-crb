@@ -14,6 +14,8 @@ class PerfPushInfo:
         base_lando_commit_id=None,
         new_lando_commit_id=None,
         framework=None,
+        repo="try",
+        cache_repo=None,
     ):
         self.base_revision = base_revision
         self.new_revision = new_revision
@@ -21,6 +23,9 @@ class PerfPushInfo:
         self.base_lando_commit_id = base_lando_commit_id
         self.new_lando_commit_id = new_lando_commit_id
         self.framework = framework
+        self.repo = repo
+        # Distinguishes pushes to remotes Treeherder doesn't know, e.g. forks.
+        self.cache_repo = cache_repo or repo
         self.finished_run = False
 
     @property
