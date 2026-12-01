@@ -4,6 +4,7 @@
 
 import {
   html,
+  ifDefined,
   nothing,
   classMap,
 } from "chrome://global/content/vendor/lit.all.mjs";
@@ -135,18 +136,13 @@ export class SmartWindowPrompts extends MozLitElement {
 
   #promptSelected(swPrompt) {
     const { text, type } = swPrompt;
-    const detail =
-      type === "resume"
-        ? {
-            text,
-            type,
-            memory: swPrompt.memory,
-            content: swPrompt.content,
-          }
-        : { text, type };
+    const extras = {
+      resume: () => ({ memory: swPrompt.memory, content: swPrompt.content }),
+      watch: () => ({ condition: swPrompt.condition }),
+    };
 
     const event = new CustomEvent("SmartWindowPrompt:prompt-selected", {
-      detail,
+      detail: { text, type, ...extras[type]?.() },
       bubbles: true,
       composed: true,
     });
@@ -262,15 +258,20 @@ export class SmartWindowPrompts extends MozLitElement {
    * @param {object} swPrompt
    */
   #renderPrompt(swPrompt) {
+    const isWatch = swPrompt.type === "watch";
     const pillButton = html`
       <moz-button
         class="sw-prompt-button"
         @click=${() => this.#promptSelected(swPrompt)}
         @mouseenter=${this.#hasInteracted}
         @focusin=${this.#hasInteracted}
-        aria-label=${swPrompt.text}
+        aria-label=${ifDefined(isWatch ? undefined : swPrompt.text)}
       >
-        ${this.#renderFavicons(swPrompt.previewIcons)}${swPrompt.text}
+        ${this.#renderFavicons(swPrompt.previewIcons)}${isWatch
+          ? html`<span
+              data-l10n-id="smartwindow-agent-monitor-followup"
+            ></span>`
+          : swPrompt.text}
       </moz-button>
     `;
 

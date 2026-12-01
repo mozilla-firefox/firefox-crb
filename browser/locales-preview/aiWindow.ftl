@@ -265,6 +265,10 @@ smartwindow-agent-monitor-limit-reached =
 
 smartwindow-agent-monitor-setup = Let’s create a task to watch this page. The more detail you include about what you’re looking for, the better.
 
+# Label for a suggested follow-up, shown under a reply, that opens the form to
+# create a task watching the current page.
+smartwindow-agent-monitor-followup = Watch this page
+
 # Shown when the user runs the watch command from a page that has no address
 # to watch (for example an internal page or a blank tab).
 smartwindow-agent-monitor-page-not-watchable =

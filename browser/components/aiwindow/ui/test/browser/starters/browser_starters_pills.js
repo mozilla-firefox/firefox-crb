@@ -53,6 +53,38 @@ describe("smartwindow-prompts", () => {
     );
   });
 
+  it("carries the condition on a watch pill's selected event", async () => {
+    const el = await createPromptsElement(tab, [
+      {
+        text: "Watch this page",
+        type: "watch",
+        condition: "the price drops below $200",
+      },
+      { text: "Watch this page", type: "watch", condition: "" },
+    ]);
+    const details = [];
+    el.addEventListener("SmartWindowPrompt:prompt-selected", event => {
+      details.push(event.detail);
+    });
+
+    for (const button of el.shadowRoot.querySelectorAll(".sw-prompt-button")) {
+      button.click();
+    }
+
+    Assert.deepEqual(
+      details,
+      [
+        {
+          text: "Watch this page",
+          type: "watch",
+          condition: "the price drops below $200",
+        },
+        { text: "Watch this page", type: "watch", condition: "" },
+      ],
+      "Watch pill events carry the condition that seeds the form"
+    );
+  });
+
   describe("favicon cluster", () => {
     it("is not rendered without preview icons", async () => {
       const el = await createPromptsElement(tab, [
