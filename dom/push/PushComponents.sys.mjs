@@ -36,6 +36,10 @@ const OBSERVER_TOPIC_PUSH_MESSAGE_HANDLED = "push-message-handled";
 const OBSERVER_TOPIC_SUBSCRIPTION_CHANGE = "push-subscription-change";
 const OBSERVER_TOPIC_SUBSCRIPTION_MODIFIED = "push-subscription-modified";
 
+// Notified by `PushServiceWebSocket` once it is ready to receive push
+// messages. Not part of `nsIPushService`.
+const OBSERVER_TOPIC_PUSH_SERVICE_READY = "push-service-ready";
+
 /**
  * `PushServiceBase`, `PushServiceParent`, and `PushServiceContent` collectively
  * implement the `nsIPushService` interface. This interface provides calls
@@ -68,6 +72,7 @@ PushServiceBase.prototype = {
   pushMessageHandledTopic: OBSERVER_TOPIC_PUSH_MESSAGE_HANDLED,
   subscriptionChangeTopic: OBSERVER_TOPIC_SUBSCRIPTION_CHANGE,
   subscriptionModifiedTopic: OBSERVER_TOPIC_SUBSCRIPTION_MODIFIED,
+  readyTopic: OBSERVER_TOPIC_PUSH_SERVICE_READY,
 
   ensureReady() {},
 
