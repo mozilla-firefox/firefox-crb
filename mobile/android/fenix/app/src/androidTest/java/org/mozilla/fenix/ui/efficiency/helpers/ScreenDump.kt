@@ -25,6 +25,7 @@ import androidx.test.uiautomator.UiDevice
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
 import org.hamcrest.Matcher
 import org.hamcrest.Matchers
 import org.json.JSONArray
@@ -328,6 +329,7 @@ object ScreenDump {
         var w = 0
         var h = 0
         var pngOk = false
+        var publishedScreenshot: File? = null
         try {
             val bmp = instr.uiAutomation.takeScreenshot()
             if (bmp == null) {
@@ -339,6 +341,14 @@ object ScreenDump {
                     bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
                 }
                 pngOk = true
+                val outputDir = InstrumentationRegistry.getArguments().getString("efficiencyScreenshotDir")
+                if (!outputDir.isNullOrBlank()) {
+                    val directory = File(outputDir).apply { mkdirs() }
+                    val screenshot = File(directory, "eff-${UUID.randomUUID()}.png")
+                    File(filesDir, "eff-screendump.png").copyTo(screenshot)
+                    publishedScreenshot = screenshot
+                    Log.i("Eff", "[SHOT] ${screenshot.name} — $label")
+                }
             }
         } catch (t: Throwable) {
             Log.i(TAG, "screenshot unavailable: ${t.message}")
@@ -455,6 +465,10 @@ object ScreenDump {
                     .put("navigationFacts", PageStateTracker.currentFacts.map { it.name }.sorted())
                     .put("elements", elements)
             File(filesDir, "eff-screendump.json").writeText(root.toString())
+            publishedScreenshot?.let { screenshot ->
+                root.put("screenshot", screenshot.name)
+                File(screenshot.parentFile, "${screenshot.nameWithoutExtension}.json").writeText(root.toString())
+            }
             Log.i(TAG, "DONE: wrote ${elements.length()} elements to $filesDir")
             Log.i(TAG, "RETRIEVE (or just run devtools/effview/effview.sh --no-trigger):")
             Log.i(TAG, "  adb exec-out run-as $pkg cat files/eff-screendump.json > eff-screendump.json")
