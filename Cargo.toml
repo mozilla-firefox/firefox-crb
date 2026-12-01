@@ -161,13 +161,13 @@ rust-version = "1.95.0"
 
 [workspace.dependencies]
 # Shared across multiple UniFFI consumers.
-uniffi = "0.32"
-uniffi_bindgen = "0.32"
-uniffi_pipeline = "0.32"
+uniffi = "0.33"
+uniffi_bindgen = "0.33"
+uniffi_pipeline = "0.33"
 # Shared across multiple application-services consumers.
 rusqlite = "0.37"
 # Shared across multiple glean consumers.
-glean = "=71.2.0"
+glean = "=71.1.0"
 
 # Explicitly specify what our profiles use.  The opt-level setting here is
 # a total fiction; see the setup of MOZ_RUST_DEFAULT_FLAGS for what the
@@ -211,6 +211,9 @@ inherits = "release"
 panic = "unwind"
 
 [patch.crates-io]
+glean = { git = "https://github.com/mozilla/glean.git", rev = "81d2096946eed623fb6643bd581e77c7b86d8334" }
+glean-sym = { git = "https://github.com/mozilla/glean.git", rev = "81d2096946eed623fb6643bd581e77c7b86d8334" }
+
 # The build system doesn't want those to be used, but they are pulled anyways (because
 # dependencies can't be disabled based on features), but remain unused. We ensure they
 # stay unused by overriding them with crates that contain enough to build the current

@@ -1672,11 +1672,11 @@ export class FfiConverterTypeRelevancyStore extends FfiConverter {
     }
 
     static read(dataStream) {
-        return this.lift(dataStream.readPointer(17));
+        return this.lift(dataStream.readPointer(19));
     }
 
     static write(dataStream, value) {
-        dataStream.writePointer(17, this.lower(value));
+        dataStream.writePointer(19, this.lower(value));
     }
 
     static computeSize(value) {

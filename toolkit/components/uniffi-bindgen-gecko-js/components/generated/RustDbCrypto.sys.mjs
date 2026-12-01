@@ -596,13 +596,13 @@ export class FfiConverterTypeEncryptorDecryptor extends FfiConverter {
     }
 
     static read(dataStream) {
-        return this.lift(dataStream.readHandleOrPointer(7))
+        return this.lift(dataStream.readHandleOrPointer(2))
     }
 
     static write(dataStream, value) {
         if (value[uniffiObjectPtr] instanceof UniFFIPointer) {
           // Rust-implemented interface, return the ptr.
-          dataStream.writePointer(7, this.lower(value));
+          dataStream.writePointer(2, this.lower(value));
         } else {
           dataStream.writeInt64(this.lower(value))
         }
@@ -615,7 +615,7 @@ export class FfiConverterTypeEncryptorDecryptor extends FfiConverter {
 
 const uniffiCallbackHandlerEncryptorDecryptor = new UniFFICallbackHandler(
     "EncryptorDecryptor",
-    2,
+    1,
     [
         new UniFFICallbackMethodHandler(
             "decrypt",
@@ -742,13 +742,13 @@ export class FfiConverterTypeKeyManager extends FfiConverter {
     }
 
     static read(dataStream) {
-        return this.lift(dataStream.readHandleOrPointer(8))
+        return this.lift(dataStream.readHandleOrPointer(3))
     }
 
     static write(dataStream, value) {
         if (value[uniffiObjectPtr] instanceof UniFFIPointer) {
           // Rust-implemented interface, return the ptr.
-          dataStream.writePointer(8, this.lower(value));
+          dataStream.writePointer(3, this.lower(value));
         } else {
           dataStream.writeInt64(this.lower(value))
         }
@@ -761,7 +761,7 @@ export class FfiConverterTypeKeyManager extends FfiConverter {
 
 const uniffiCallbackHandlerKeyManager = new UniFFICallbackHandler(
     "KeyManager",
-    3,
+    2,
     [
         new UniFFICallbackMethodHandler(
             "getKey",
@@ -849,11 +849,11 @@ export class FfiConverterTypeManagedEncryptorDecryptor extends FfiConverter {
     }
 
     static read(dataStream) {
-        return this.lift(dataStream.readPointer(9));
+        return this.lift(dataStream.readPointer(4));
     }
 
     static write(dataStream, value) {
-        dataStream.writePointer(9, this.lower(value));
+        dataStream.writePointer(4, this.lower(value));
     }
 
     static computeSize(value) {
@@ -1044,11 +1044,11 @@ export class FfiConverterTypeNSSKeyManager extends FfiConverter {
     }
 
     static read(dataStream) {
-        return this.lift(dataStream.readPointer(10));
+        return this.lift(dataStream.readPointer(5));
     }
 
     static write(dataStream, value) {
-        dataStream.writePointer(10, this.lower(value));
+        dataStream.writePointer(5, this.lower(value));
     }
 
     static computeSize(value) {
@@ -1198,13 +1198,13 @@ export class FfiConverterTypePrimaryPasswordAuthenticator extends FfiConverter {
     }
 
     static read(dataStream) {
-        return this.lift(dataStream.readHandleOrPointer(11))
+        return this.lift(dataStream.readHandleOrPointer(6))
     }
 
     static write(dataStream, value) {
         if (value[uniffiObjectPtr] instanceof UniFFIPointer) {
           // Rust-implemented interface, return the ptr.
-          dataStream.writePointer(11, this.lower(value));
+          dataStream.writePointer(6, this.lower(value));
         } else {
           dataStream.writeInt64(this.lower(value))
         }
@@ -1217,7 +1217,7 @@ export class FfiConverterTypePrimaryPasswordAuthenticator extends FfiConverter {
 
 const uniffiCallbackHandlerPrimaryPasswordAuthenticator = new UniFFICallbackHandler(
     "PrimaryPasswordAuthenticator",
-    4,
+    3,
     [
         new UniFFICallbackMethodHandler(
             "getPrimaryPassword",
@@ -1329,11 +1329,11 @@ export class FfiConverterTypeStaticKeyManager extends FfiConverter {
     }
 
     static read(dataStream) {
-        return this.lift(dataStream.readPointer(12));
+        return this.lift(dataStream.readPointer(7));
     }
 
     static write(dataStream, value) {
-        dataStream.writePointer(12, this.lower(value));
+        dataStream.writePointer(7, this.lower(value));
     }
 
     static computeSize(value) {

@@ -254,11 +254,11 @@ export class FfiConverterTypeContextIDComponent extends FfiConverter {
     }
 
     static read(dataStream) {
-        return this.lift(dataStream.readPointer(6));
+        return this.lift(dataStream.readPointer(12));
     }
 
     static write(dataStream, value) {
-        dataStream.writePointer(6, this.lower(value));
+        dataStream.writePointer(12, this.lower(value));
     }
 
     static computeSize(value) {
@@ -321,7 +321,7 @@ export class FfiConverterTypeContextIdCallback extends FfiConverter {
 }
 const uniffiCallbackHandlerContextIdCallback = new UniFFICallbackHandler(
     "ContextIdCallback",
-    1,
+    4,
     [
         new UniFFICallbackMethodHandler(
             "persist",

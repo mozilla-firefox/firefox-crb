@@ -104,6 +104,18 @@ notes = "The dependencies on tokio-reactor and tokio-threadpools are just a hack
 audit-as-crates-io = true
 notes = "This is upstream plus a build fix from rust-windowing/gl-rs#566. Can be removed once PR is merged upstream and gleam is updated to include the fix."
 
+[policy."glean-core:71.1.0@git:81d2096946eed623fb6643bd581e77c7b86d8334"]
+audit-as-crates-io = false
+notes = "Temporarily using a git commit"
+
+[policy."glean-sym:71.1.0@git:81d2096946eed623fb6643bd581e77c7b86d8334"]
+audit-as-crates-io = false
+notes = "Temporarily using a git commit"
+
+[policy."glean:71.1.0@git:81d2096946eed623fb6643bd581e77c7b86d8334"]
+audit-as-crates-io = false
+notes = "Temporarily using a git commit"
+
 [policy.gluesmith]
 criteria = "safe-to-run"
 notes = "Used for fuzzing."

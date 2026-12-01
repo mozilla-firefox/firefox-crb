@@ -12,7 +12,7 @@
 [package]
 edition = "2021"
 name = "uniffi"
-version = "0.32.2"
+version = "0.33.0"
 build = false
 autolib = false
 autobins = false
@@ -49,11 +49,15 @@ cli = [
     "dep:clap",
     "dep:camino",
 ]
-default = ["cargo-metadata"]
+default = [
+    "cargo-metadata",
+    "macro-scaffolding",
+]
 ffi-trace = [
     "uniffi_core/ffi-trace",
     "uniffi_bindgen?/ffi-trace",
 ]
+macro-scaffolding = ["uniffi_macros/scaffolding"]
 scaffolding-ffi-buffer-fns = [
     "uniffi_core/scaffolding-ffi-buffer-fns",
     "uniffi_macros/scaffolding-ffi-buffer-fns",
@@ -110,22 +114,22 @@ optional = true
 default-features = false
 
 [dependencies.uniffi_bindgen]
-version = "=0.32.2"
+version = "=0.33.0"
 optional = true
 default-features = false
 
 [dependencies.uniffi_build]
-version = "=0.32.2"
+version = "=0.33.0"
 optional = true
 
 [dependencies.uniffi_core]
-version = "=0.32.2"
+version = "=0.33.0"
 
 [dependencies.uniffi_macros]
-version = "=0.32.2"
+version = "=0.33.0"
 
 [dependencies.uniffi_pipeline]
-version = "=0.32.2"
+version = "=0.33.0"
 
 [dev-dependencies.trybuild]
 version = "1"
