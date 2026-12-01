@@ -896,13 +896,7 @@ void CanonicalBrowsingContext::GetContiguousEntriesForLoad(
     LoadingSessionHistoryInfo& aLoadingInfo,
     const RefPtr<SessionHistoryEntry>& aEntry) {
   MOZ_DIAGNOSTIC_ASSERT(Navigation::IsAPIEnabled());
-  nsCOMPtr<nsIURI> uri =
-      mActiveEntry ? mActiveEntry->GetURIOrInheritedForAboutBlankOrSrcdoc()
-                   : nullptr;
-  nsCOMPtr<nsIURI> targetURI = aEntry->GetURIOrInheritedForAboutBlankOrSrcdoc();
-  bool sameOrigin =
-      NS_SUCCEEDED(nsContentUtils::GetSecurityManager()->CheckSameOriginURI(
-          targetURI, uri, false, false));
+  bool sameOrigin = aEntry->IsSameOrigin(mActiveEntry);
 
   MOZ_DIAGNOSTIC_ASSERT(aLoadingInfo.mTriggeringNavigationType);
   NavigationType navigationType =
@@ -965,16 +959,7 @@ void CanonicalBrowsingContext::MaybeReuseNavigationKeyFromActiveEntry(
   //         entryToReplace's document state's origin, then set
   //         historyEntry's navigation API key to entryToReplace's
   //         navigation API key.
-  if (!mActiveEntry) {
-    return;
-  }
-
-  nsCOMPtr<nsIURI> uri = mActiveEntry->GetURIOrInheritedForAboutBlankOrSrcdoc();
-  nsCOMPtr<nsIURI> targetURI = aEntry->GetURIOrInheritedForAboutBlankOrSrcdoc();
-  bool sameOrigin =
-      NS_SUCCEEDED(nsContentUtils::GetSecurityManager()->CheckSameOriginURI(
-          targetURI, uri, false, false));
-  if (!sameOrigin) {
+  if (!aEntry->IsSameOrigin(mActiveEntry)) {
     return;
   }
 
