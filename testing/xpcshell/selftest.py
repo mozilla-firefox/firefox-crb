@@ -1377,6 +1377,103 @@ add_test({
         ]
         self.assertEqual(["test_start", "test_start"], events[:2])
 
+    def testRunAloneRunsLast(self):
+        """
+        Check that a run-alone test only starts once every other test is done.
+        """
+        self.writeFile("test_basic.js", SIMPLE_PASSING_TEST)
+        self.writeFile("test_add_test_simple.js", ADD_TEST_SIMPLE)
+        self.writeFile("test_add_task_single.js", ADD_TASK_SINGLE)
+        self.writeManifest([
+            ("test_add_task_single.js", 'run-alone = ["true"]'),
+            "test_basic.js",
+            ("test_add_test_simple.js", 'run-sequentially = ["true"]'),
+        ])
+        raw = six.StringIO()
+        self.x.log.add_handler(StreamHandler(raw, JSONFormatter()))
+
+        self.assertTestResult(True)
+        self.assertEqual(3, self.x.passCount)
+        records = [json.loads(l) for l in raw.getvalue().splitlines()]
+        events = [
+            (r["action"], os.path.basename(r["test"]))
+            for r in records
+            if r["action"] in ("test_start", "test_end")
+        ]
+        self.assertEqual(("test_start", "test_add_task_single.js"), events[-2])
+        self.assertEqual(("test_end", "test_add_task_single.js"), events[-1])
+        groups = [
+            (r["action"], r["name"])
+            for r in records
+            if r["action"] in ("group_start", "group_end")
+            and r["name"] in ("parallel", "sequential", "run-alone")
+        ]
+        self.assertEqual(
+            [("group_start", "run-alone"), ("group_end", "run-alone")], groups[-2:]
+        )
+        self.assertEqual(
+            {("group_end", "parallel"), ("group_end", "sequential")},
+            {g for g in groups[:-2] if g[0] == "group_end"},
+        )
+
+    def testRunAloneGroupWithoutSequentialTests(self):
+        """
+        Check that without run-sequentially tests, no sequential group is logged
+        and the run-alone group only covers the run-alone tests.
+        """
+        self.writeFile("test_basic.js", SIMPLE_PASSING_TEST)
+        self.writeFile("test_add_task_single.js", ADD_TASK_SINGLE)
+        self.writeManifest([
+            ("test_add_task_single.js", 'run-alone = ["true"]'),
+            "test_basic.js",
+        ])
+        raw = six.StringIO()
+        self.x.log.add_handler(StreamHandler(raw, JSONFormatter()))
+
+        self.assertTestResult(True)
+        groups = [
+            (r["action"], r["name"])
+            for r in (json.loads(l) for l in raw.getvalue().splitlines())
+            if r["action"] in ("group_start", "group_end")
+            and r["name"] in ("parallel", "sequential", "run-alone")
+        ]
+        self.assertEqual(
+            [
+                ("group_start", "parallel"),
+                ("group_end", "parallel"),
+                ("group_start", "run-alone"),
+                ("group_end", "run-alone"),
+            ],
+            groups,
+        )
+
+    def testRunAloneDoesNotOverlapRetries(self):
+        """
+        Check that a run-alone test never overlaps another test, including the
+        retry of a test that failed its first attempt.
+        """
+        self.writeFile("test_fails_once.js", TEST_FAILING_ONCE)
+        self.writeFile("test_add_test_simple.js", ADD_TEST_SIMPLE)
+        self.writeFile("test_add_task_single.js", ADD_TASK_SINGLE)
+        self.writeManifest([
+            ("test_add_task_single.js", 'run-alone = ["true"]'),
+            "test_fails_once.js",
+            ("test_add_test_simple.js", 'run-sequentially = ["true"]'),
+        ])
+        raw = six.StringIO()
+        self.x.log.add_handler(StreamHandler(raw, JSONFormatter()))
+
+        self.assertTestResult(True, retry=True)
+        self.assertEqual(3, self.x.passCount)
+        events = [
+            (r["action"], os.path.basename(r["test"]))
+            for r in (json.loads(l) for l in raw.getvalue().splitlines())
+            if r["action"] in ("test_start", "test_end")
+        ]
+        self.assertEqual(2, events.count(("test_start", "test_fails_once.js")))
+        start = events.index(("test_start", "test_add_task_single.js"))
+        self.assertEqual(("test_end", "test_add_task_single.js"), events[start + 1])
+
     def testCrashWithRetry(self):
         """
         Test that a test that also crashes when retried fails the group.

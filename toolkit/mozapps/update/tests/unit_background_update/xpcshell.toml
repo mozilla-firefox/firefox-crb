@@ -17,7 +17,7 @@ support-files = [
 ["test_backgroundupdate_actions.js"]
 
 ["test_backgroundupdate_exitcodes.js"]
-run-sequentially = ["true"] # perma-fail in parallel
+run-alone = ["true"] # Every other xpcshell process from the same installation holds the update lock
 
 ["test_backgroundupdate_glean.js"]
 

@@ -55,7 +55,7 @@ skip-if = [
 ]
 
 ["test_backgroundtask_shouldprocessupdates.js"]
-run-sequentially = ["true"] # perma-fail in parallel
+run-alone = ["true"] # Every other xpcshell process from the same installation holds the update lock
 skip-if = [
   "os == 'win'", # Bug 2092048: leaked xpcshell holds the update lock
   "os == 'mac'", # Bug 2092048: leaked xpcshell holds the update lock

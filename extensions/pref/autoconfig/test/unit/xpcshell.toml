@@ -32,13 +32,13 @@ run-if = [
 ]
 
 ["test_autoconfig_no_sandbox.js"]
-run-sequentially = ["true"] # fails more than 50% of the time in parallel
+run-alone = ["true"] # Writes autoconfig files into the Firefox install directory
 
 ["test_autoconfig_nonascii.js"]
-run-sequentially = ["true"] # fails 70% of the time in parallel
+run-alone = ["true"] # Writes autoconfig files into the Firefox install directory
 
 ["test_autoconfig_profile_prefs.js"]
-run-sequentially = ["true"] # shares GreD/autoconfig.cfg with the other tests
+run-alone = ["true"] # Writes autoconfig files into the Firefox install directory
 
 ["test_autoconfig_sysconfd.js"]
 run-if = [
