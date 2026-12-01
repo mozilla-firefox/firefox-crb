@@ -37,6 +37,17 @@ class TextDecoderCommon {
                     nsAString& aOutDecodedString, ErrorResult& aRv);
 
   /**
+   * Like DecodeNative, but takes the input from a buffer source that may be
+   * backed by a SharedArrayBuffer.
+   */
+  void DecodeBufferSource(const AllowSharedBufferSource& aInput,
+                          const bool aStream, nsAString& aOutDecodedString,
+                          ErrorResult& aRv);
+  void DecodeBufferSource(const OwningAllowSharedBufferSource& aInput,
+                          const bool aStream, nsAString& aOutDecodedString,
+                          ErrorResult& aRv);
+
+  /**
    * Return the encoding name.
    *
    * @param aEncoding, current encoding.
@@ -48,6 +59,20 @@ class TextDecoderCommon {
   bool IgnoreBOM() const { return mIgnoreBOM; }
 
  protected:
+  void ResetDecoder();
+
+  /**
+   * Like DecodeNative, but aInput points to memory that other threads may
+   * modify concurrently.
+   */
+  void DecodeNativeShared(mozilla::Span<const uint8_t> aInput,
+                          const bool aStream, nsAString& aOutDecodedString,
+                          ErrorResult& aRv);
+
+  template <typename T>
+  void DecodeBufferSourceImpl(const T& aInput, const bool aStream,
+                              nsAString& aOutDecodedString, ErrorResult& aRv);
+
   mozilla::UniquePtr<mozilla::Decoder> mDecoder;
   nsCString mEncoding;
   bool mFatal = false;
@@ -99,7 +124,7 @@ class TextDecoder final : public NonRefcountedDOMObject,
   void InitWithEncoding(NotNull<const Encoding*> aEncoding,
                         const TextDecoderOptions& aOptions);
 
-  void Decode(const Optional<BufferSource>& aBuffer,
+  void Decode(const Optional<AllowSharedBufferSource>& aBuffer,
               const TextDecodeOptions& aOptions, nsAString& aOutDecodedString,
               ErrorResult& aRv);
 
