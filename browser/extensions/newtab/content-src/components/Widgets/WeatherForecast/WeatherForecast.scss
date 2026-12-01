@@ -162,6 +162,13 @@
 
     &.iconId1 {
       content: url('chrome://browser/skin/weather/sunny.svg');
+
+      // The SVG's default light-mode sun color (#E27F2E) has too little
+      // contrast against the sunny tile background.
+      @media (prefers-contrast: no-preference) {
+        -moz-context-properties: fill;
+        fill: var(--icon-color-warning);
+      }
     }
 
     &.iconId2 {
