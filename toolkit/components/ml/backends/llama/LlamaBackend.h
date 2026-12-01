@@ -23,7 +23,11 @@ struct Error {
   nsCString mMessage;
 };
 
-using ChatMessageResult = mozilla::Result<nsCString, Error>;
+struct LlamaFormattedChat {
+  nsCString mPrompt;
+};
+
+using ChatMessageResult = mozilla::Result<LlamaFormattedChat, Error>;
 using ResultStatus = mozilla::Result<mozilla::Ok, Error>;
 
 struct LlamaChatMessage {
@@ -192,6 +196,10 @@ class LlamaBackend {
     void operator()(llama_context* aCtx) const;
   };
 
+  struct LlamaChatTemplatesDeleter {
+    void operator()(common_chat_templates* aTemplates) const;
+  };
+
   struct LlamaSamplerDeleter {
     void operator()(llama_sampler* aSmpl) const;
   };
@@ -234,6 +242,8 @@ class LlamaBackend {
 
   // Holds the model data. Initialized once & reused across generation sessions.
   LlamaModelUPtr mModel;
+  mozilla::UniquePtr<common_chat_templates, LlamaChatTemplatesDeleter>
+      mChatTemplates;
 
   // Threadpool used for processing single tokens, usually during decoding.
   // Initialized with the model & reused across generation sessions.
