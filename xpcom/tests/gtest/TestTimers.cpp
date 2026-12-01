@@ -5,6 +5,7 @@
 #include <list>
 #include <vector>
 
+#include "gtest/MozGTestBench.h"
 #include "gtest/gtest.h"
 #include "mozilla/Attributes.h"
 #include "mozilla/Monitor.h"
@@ -860,6 +861,117 @@ TEST(Timers, FuzzTestTimers)
     }
   }
 }
+
+namespace {
+
+// Gives every build the same sequence of delays.
+class DelaySequence {
+ public:
+  TimeDuration Next(TimeDuration aMin, TimeDuration aRange) {
+    mState = mState * 6364136223846793005ULL + 1442695040888963407ULL;
+    return aMin +
+           aRange.MultDouble(double(mState >> 11) / double(uint64_t(1) << 53));
+  }
+
+ private:
+  uint64_t mState = 1;
+};
+
+constexpr size_t kBenchTimers = 10000;
+
+void OnBenchTimer(nsITimer*, void* aClosure) {
+  ++*static_cast<size_t*>(aClosure);
+}
+
+nsTArray<nsCOMPtr<nsITimer>> NewBenchTimers() {
+  nsTArray<nsCOMPtr<nsITimer>> timers;
+  for (size_t i = 0; i < kBenchTimers; ++i) {
+    timers.AppendElement(NS_NewTimer(GetCurrentSerialEventTarget()));
+  }
+  return timers;
+}
+
+// Arms aTimer to fire long after the benchmark ends.
+void ArmBenchTimerLater(nsITimer* aTimer, DelaySequence& aDelays) {
+  MOZ_ALWAYS_SUCCEEDS(aTimer->InitHighResolutionWithNamedFuncCallback(
+      &OnBenchTimer, nullptr,
+      aDelays.Next(TimeDuration::FromSeconds(100),
+                   TimeDuration::FromSeconds(100)),
+      nsITimer::TYPE_ONE_SHOT, "TestTimers::Bench"_ns));
+}
+
+}  // namespace
+
+MOZ_GTEST_BENCH(Timers, PerfArmAndCancel, [] {
+  DelaySequence delays;
+  nsTArray<nsCOMPtr<nsITimer>> timers = NewBenchTimers();
+  for (const auto& timer : timers) {
+    ArmBenchTimerLater(timer, delays);
+  }
+  for (const auto& timer : timers) {
+    timer->Cancel();
+  }
+});
+
+// Arming an armed timer moves it to its new place among the others.
+MOZ_GTEST_BENCH(Timers, PerfRearm, [] {
+  DelaySequence delays;
+  nsTArray<nsCOMPtr<nsITimer>> timers = NewBenchTimers();
+  for (size_t round = 0; round < 10; ++round) {
+    for (const auto& timer : timers) {
+      ArmBenchTimerLater(timer, delays);
+    }
+  }
+  for (const auto& timer : timers) {
+    timer->Cancel();
+  }
+});
+
+MOZ_GTEST_BENCH(Timers, PerfFireBurst, [] {
+  DelaySequence delays;
+  size_t fired = 0;
+  nsTArray<nsCOMPtr<nsITimer>> timers = NewBenchTimers();
+  for (const auto& timer : timers) {
+    MOZ_ALWAYS_SUCCEEDS(timer->InitHighResolutionWithNamedFuncCallback(
+        &OnBenchTimer, &fired,
+        delays.Next(TimeDuration::FromMilliseconds(10),
+                    TimeDuration::FromMilliseconds(5)),
+        nsITimer::TYPE_ONE_SHOT, "TestTimers::PerfFireBurst"_ns));
+  }
+  SpinEventLoopUntil("TestTimers::PerfFireBurst"_ns,
+                     [&] { return fired == kBenchTimers; });
+});
+
+// Re-arms each of aTimers timers in turn, either at random places among the
+// others or always after them.
+void RearmChurn(size_t aTimers, bool aRandomDelay) {
+  static constexpr size_t kRearms = 100000;
+  DelaySequence delays;
+  nsTArray<nsCOMPtr<nsITimer>> timers;
+  for (size_t i = 0; i < aTimers; ++i) {
+    timers.AppendElement(NS_NewTimer(GetCurrentSerialEventTarget()));
+  }
+  for (size_t i = 0; i < kRearms; ++i) {
+    nsITimer* timer = timers[i % aTimers];
+    if (aRandomDelay) {
+      ArmBenchTimerLater(timer, delays);
+    } else {
+      MOZ_ALWAYS_SUCCEEDS(timer->InitHighResolutionWithNamedFuncCallback(
+          &OnBenchTimer, nullptr, TimeDuration::FromSeconds(100),
+          nsITimer::TYPE_ONE_SHOT, "TestTimers::Bench"_ns));
+    }
+  }
+  for (const auto& timer : timers) {
+    timer->Cancel();
+  }
+}
+
+MOZ_GTEST_BENCH(Timers, PerfChurn10Random, [] { RearmChurn(10, true); });
+MOZ_GTEST_BENCH(Timers, PerfChurn10Append, [] { RearmChurn(10, false); });
+MOZ_GTEST_BENCH(Timers, PerfChurn100Random, [] { RearmChurn(100, true); });
+MOZ_GTEST_BENCH(Timers, PerfChurn100Append, [] { RearmChurn(100, false); });
+MOZ_GTEST_BENCH(Timers, PerfChurn1000Random, [] { RearmChurn(1000, true); });
+MOZ_GTEST_BENCH(Timers, PerfChurn1000Append, [] { RearmChurn(1000, false); });
 
 TEST(Timers, ClosureCallback)
 {
