@@ -63,6 +63,66 @@ import org.mozilla.gecko.process.GeckoServiceChildProcess;
   @WrapForJNI
   private static native void discardImageReaderFrames(long readerId);
 
+  private static synchronized ISurfaceAllocator imageReaderAllocator(final long handle) {
+    final GeckoSurface surface = sSurfaces.get(handle);
+    return surface != null && surface.getImageReaderId() != 0 ? sAllocator : null;
+  }
+
+  /**
+   * Asks the compositor to acquire the selected frame before the codec flush through a synchronous
+   * Binder call, bounded by the compositor's acquisition deadline. The class lock is released
+   * before calling out so RDD can report a release failure meanwhile. Returns whether the
+   * compositor entered the flushing state, in which case End must follow the codec flush.
+   */
+  @WrapForJNI
+  private static boolean beginImageReaderDormancyFlush(
+      final long handle, final long request, final long frameId) {
+    final ISurfaceAllocator allocator = imageReaderAllocator(handle);
+    if (allocator == null) {
+      return false;
+    }
+    try {
+      return allocator.beginImageReaderDormancyFlush(handle, request, frameId);
+    } catch (final RemoteException | SecurityException e) {
+      Log.w(LOGTAG, "Failed to begin ImageReader flush", e);
+      return false;
+    }
+  }
+
+  @WrapForJNI
+  private static void endImageReaderDormancyFlush(final long handle, final long request) {
+    final ISurfaceAllocator allocator = imageReaderAllocator(handle);
+    if (allocator == null) {
+      return;
+    }
+    try {
+      allocator.endImageReaderDormancyFlush(handle, request);
+    } catch (final RemoteException | SecurityException e) {
+      Log.w(LOGTAG, "Failed to end ImageReader flush", e);
+    }
+  }
+
+  @WrapForJNI
+  private static void disposeImageReaderSurface(
+      final GeckoSurface surface, final boolean graceful) {
+    final ISurfaceAllocator allocator;
+    synchronized (SurfaceAllocator.class) {
+      if (surface.isReleased()) {
+        return;
+      }
+      sSurfaces.remove(surface.getHandle());
+      surface.release();
+      allocator = sAllocator;
+    }
+    if (allocator != null) {
+      try {
+        allocator.releaseImageReaderSurface(surface.getHandle(), graceful);
+      } catch (final RemoteException | SecurityException e) {
+        Log.w(LOGTAG, "Failed to release remote ImageReader surface", e);
+      }
+    }
+  }
+
   /**
    * Requests the initial image from the compositor-owned reader through a synchronous Binder call.
    * Release the class lock before calling out so RDD can report a release failure while the
