@@ -27,8 +27,8 @@ For a direct dependency, bump the pin in
 {searchfox}`third_party/node/package.json <third_party/node/package.json>` and
 in the consumer manifest that has to agree with it, then run `mach vendor node`
 to regenerate the lock file and the tree. For a transitive dependency, run
-`mach vendor node --force`, which discards the lock file so a patched version
-can be resolved.
+`mach vendor node --upgrade-package <package>`, which resolves that package
+again and keeps the version of every other package in the lock file.
 
 {searchfox}`pnpm-workspace.yaml <third_party/node/pnpm-workspace.yaml>` sets a
 `minimumReleaseAge`, so a patched version published inside that window is
