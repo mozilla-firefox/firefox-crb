@@ -8,13 +8,13 @@
 
 #include "AnimatedPropertyIDSet.h"
 #include "CSSPropertyId.h"
+#include "mozilla/AnimationUtils.h"
 #include "mozilla/ComputedStyle.h"
 #include "mozilla/EffectSet.h"
 #include "mozilla/ElementAnimationData.h"
 #include "mozilla/EventDispatcher.h"
 #include "mozilla/RestyleManager.h"
 #include "mozilla/ServoBindings.h"
-#include "mozilla/StaticPrefs_layout.h"
 #include "mozilla/StyleAnimationValue.h"
 #include "mozilla/dom/CSSTransition.h"
 #include "mozilla/dom/Document.h"
@@ -38,22 +38,32 @@ using namespace mozilla::css;
 
 bool nsTransitionManager::UpdateTransitions(
     dom::Element* aElement, const PseudoStyleRequest& aPseudoRequest,
-    const ComputedStyle& aOldStyle, const ComputedStyle& aNewStyle) {
+    const ComputedStyle* aOldStyle, const ComputedStyle& aNewStyle) {
   if (mPresContext->Medium() == nsGkAtoms::print) {
     // For print or print preview, ignore transitions.
     return false;
   }
 
   MOZ_ASSERT(mPresContext->IsDynamic());
-  if (aNewStyle.StyleDisplay()->mDisplay == StyleDisplay::None &&
-      !StaticPrefs::layout_css_display_animations_enabled()) {
+
+  bool updated = false;
+  if (aOldStyle) {
+    auto* collection = CSSTransitionCollection::Get(aElement, aPseudoRequest);
+    updated =
+        DoUpdateTransitions(*aNewStyle.StyleUIReset(), aElement, aPseudoRequest,
+                            collection, *aOldStyle, aNewStyle);
+  }
+
+  // This must come after the update above since a running display transition
+  // keeps the element rendered.
+  if (AnimationUtils::ShouldTerminateAnimationsForDisplayNone(
+          *mPresContext, aElement, aPseudoRequest, aNewStyle)) {
+    mPresContext->AnimationManager()->StopAnimationsForElement(aElement,
+                                                               aPseudoRequest);
     StopAnimationsForElement(aElement, aPseudoRequest);
     return false;
   }
-
-  auto* collection = CSSTransitionCollection::Get(aElement, aPseudoRequest);
-  return DoUpdateTransitions(*aNewStyle.StyleUIReset(), aElement,
-                             aPseudoRequest, collection, aOldStyle, aNewStyle);
+  return updated;
 }
 
 // This function expands the shorthands and "all" keyword specified in

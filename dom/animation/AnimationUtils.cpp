@@ -4,14 +4,20 @@
 
 #include "AnimationUtils.h"
 
+#include "mozilla/AnimationCollection.h"
+#include "mozilla/ComputedStyle.h"
+#include "mozilla/ComputedTiming.h"
 #include "mozilla/EffectSet.h"
+#include "mozilla/ElementAnimationData.h"
 #include "mozilla/ErrorResult.h"
+#include "mozilla/ServoStyleSet.h"
 #include "mozilla/StaticPrefs_layout.h"
 #include "mozilla/dom/AnimatableBinding.h"
 #include "mozilla/dom/Animation.h"
 #include "mozilla/dom/CSSKeywordValue.h"
 #include "mozilla/dom/CSSNumericValue.h"
 #include "mozilla/dom/CSSNumericValueBinding.h"
+#include "mozilla/dom/CSSTransition.h"
 #include "mozilla/dom/CSSUnitValue.h"
 #include "mozilla/dom/Document.h"
 #include "mozilla/dom/KeyframeEffect.h"
@@ -21,6 +27,7 @@
 #include "nsGlobalWindowInner.h"
 #include "nsIContent.h"
 #include "nsLayoutUtils.h"
+#include "nsPresContext.h"
 #include "nsString.h"
 #include "xpcpublic.h"  // For xpc::NativeGlobal
 
@@ -151,6 +158,58 @@ AnimationUtils::GetElementPseudoPair(const Element* aElementOrPseudo) {
   }
 
   return {aElementOrPseudo, PseudoStyleRequest::NotPseudo()};
+}
+
+static bool IsRenderedByDisplayTransition(const Element* aElement,
+                                          const PseudoStyleRequest& aRequest) {
+  const auto* collection = CSSTransitionCollection::Get(aElement, aRequest);
+  if (!collection) {
+    return false;
+  }
+
+  for (const auto& transition : collection->mAnimations) {
+    if (transition->TransitionProperty().mId != eCSSProperty_display) {
+      continue;
+    }
+    const AnimationEffect* effect = transition->GetEffect();
+    if (!effect || effect->GetComputedTiming().mPhase !=
+                       ComputedTiming::AnimationPhase::After) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/* static */
+bool AnimationUtils::ShouldTerminateAnimationsForDisplayNone(
+    nsPresContext& aPresContext, Element* aElement,
+    const PseudoStyleRequest& aRequest, const ComputedStyle& aStyle) {
+  MOZ_ASSERT(aElement);
+  if (aStyle.StyleDisplay()->mDisplay != StyleDisplay::None) {
+    return false;
+  }
+
+  if (!StaticPrefs::layout_css_display_animations_enabled()) {
+    return true;
+  }
+
+  // TODO(Bug 2061595): support pseudo-element cases.
+  if (!aRequest.IsNotPseudo()) {
+    return false;
+  }
+
+  // The display:none check above used aStyle, which excludes the Transitions
+  // origin (after-change style). A running `display` transition will
+  // interpolate the element at a non-none value, so it is still rendered even
+  // though aStyle and the base computed style may both say none. We should not
+  // terminate in this case.
+  if (IsRenderedByDisplayTransition(aElement, aRequest)) {
+    return false;
+  }
+
+  RefPtr<const ComputedStyle> baseStyle =
+      aPresContext.StyleSet()->GetBaseContextForElement(aElement, &aStyle);
+  return baseStyle->StyleDisplay()->mDisplay == StyleDisplay::None;
 }
 
 static bool IsPercentUnit(const CSSNumericValue& aValue) {

@@ -12,7 +12,6 @@
 #include "mozilla/EffectCompositor.h"
 #include "mozilla/ElementAnimationData.h"
 #include "mozilla/ServoStyleSet.h"
-#include "mozilla/StaticPrefs_layout.h"
 #include "mozilla/TimelineCollection.h"
 #include "mozilla/dom/AnimationEffect.h"
 #include "mozilla/dom/Document.h"
@@ -436,15 +435,11 @@ void nsAnimationManager::UpdateAnimations(
              "Should not update animations that are not attached to the "
              "document tree");
 
-  if (!aComputedStyle ||
-      (!StaticPrefs::layout_css_display_animations_enabled() &&
-       aComputedStyle->StyleDisplay()->mDisplay == StyleDisplay::None)) {
-    // If we are in a display:none subtree we will have no computed values.
-    // However, if we are on the root of display:none subtree, the computed
-    // values might not have been cleared yet.
-    // Stop (actually, destroy) any animations here: either there are no
-    // computed values, or display animations are disabled and this is a
-    // display:none root.
+  if (!aComputedStyle) {
+    // We are in a display:none subtree, so we have no computed values. Stop
+    // (actually, destroy) any animations here.
+    // Elements with display:none computed styles are handled by
+    // nsTransitionManager::UpdateTransitions.
     StopAnimationsForElement(aElement, aPseudoRequest);
     return;
   }
