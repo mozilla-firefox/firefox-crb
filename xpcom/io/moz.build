@@ -55,7 +55,11 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
     ]
 else:
     EXPORTS += ["nsLocalFileUnix.h"]
+    EXPORTS.mozilla += [
+        "FileDescriptorCopy.h",
+    ]
     UNIFIED_SOURCES += [
+        "FileDescriptorCopy.cpp",
         "nsLocalFileUnix.cpp",
     ]
     CXXFLAGS += CONFIG["MOZ_GTK3_CFLAGS"]
