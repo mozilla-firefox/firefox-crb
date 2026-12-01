@@ -35,6 +35,7 @@ CppUnitTests([
     "TestFunctionTypeTraits",
     "TestHashTable",
     "TestIntegerRange",
+    "TestIntrusiveRedBlackTree",
     "TestJSONWriter",
     "TestLinkedList",
     "TestMacroArgs",
