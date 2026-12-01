@@ -357,6 +357,21 @@ function run_test () {
 }
 """
 
+# A test that only passes if the test named {other} runs at the same time.
+TEST_WAITING_FOR_OTHER = """
+add_task(async function wait_for_other_test() {{
+  let started = do_get_cwd();
+  started.append("{me}.started");
+  started.create(Ci.nsIFile.NORMAL_FILE_TYPE, 0o644);
+  let other = do_get_cwd();
+  other.append("{other}.started");
+  for (let i = 0; i < 150 && !other.exists(); i++) {{
+    await new Promise(resolve => do_timeout(100, resolve));
+  }}
+  Assert.ok(other.exists(), "{other} runs at the same time");
+}});
+"""
+
 # A test for asynchronous cleanup functions
 ASYNC_CLEANUP = """
 function run_test() {
@@ -1332,6 +1347,35 @@ add_test({
             ],
             groups,
         )
+
+    def testSequentialOverlapsParallel(self):
+        """
+        Check that run-sequentially tests run at the same time as the parallel
+        tests: each test waits for the other one to start before ending.
+        """
+        self.writeFile(
+            "test_parallel.js",
+            TEST_WAITING_FOR_OTHER.format(me="parallel", other="sequential"),
+        )
+        self.writeFile(
+            "test_sequential.js",
+            TEST_WAITING_FOR_OTHER.format(me="sequential", other="parallel"),
+        )
+        self.writeManifest([
+            "test_parallel.js",
+            ("test_sequential.js", 'run-sequentially = ["true"]'),
+        ])
+        raw = six.StringIO()
+        self.x.log.add_handler(StreamHandler(raw, JSONFormatter()))
+
+        self.assertTestResult(True, retry=False)
+        self.assertEqual(2, self.x.passCount)
+        events = [
+            r["action"]
+            for r in (json.loads(l) for l in raw.getvalue().splitlines())
+            if r["action"] in ("test_start", "test_end")
+        ]
+        self.assertEqual(["test_start", "test_start"], events[:2])
 
     def testCrashWithRetry(self):
         """
