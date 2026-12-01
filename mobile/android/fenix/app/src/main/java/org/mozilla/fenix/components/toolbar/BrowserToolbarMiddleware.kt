@@ -343,7 +343,7 @@ class BrowserToolbarMiddleware(
                 observePageOriginUpdates(store)
                 observeSelectedTabBookmarkedUpdates(store)
                 observeReaderModeUpdates(store)
-                observeMediaSessionUpdates(store)
+                observePictureInPictureAvailabilityUpdates(store)
                 observePageTranslationsUpdates(store)
                 observeTranslationsFeatureAvailabilityUpdates(store)
                 observePageRefreshUpdates(store)
@@ -841,7 +841,7 @@ class BrowserToolbarMiddleware(
                 ToolbarActionConfig(ToolbarAction.PictureInPicture) {
                     settings.isPictureInPictureWindowAvailable &&
                         !browserScreenStore.state.readerModeStatus.isAvailable &&
-                        browserStore.state.selectedTab?.mediaSessionState != null
+                        browserStore.state.shouldShowPictureInPictureButton()
                 },
                 ToolbarActionConfig(ToolbarAction.Translate) {
                     browserScreenStore.state.pageTranslationStatus.isTranslationPossible &&
@@ -1157,16 +1157,20 @@ class BrowserToolbarMiddleware(
         }
     }
 
-    private fun observeMediaSessionUpdates(store: Store<BrowserToolbarState, BrowserToolbarAction>) {
+    private fun observePictureInPictureAvailabilityUpdates(store: Store<BrowserToolbarState, BrowserToolbarAction>) {
         browserStore.observeWhileActive {
             distinctUntilChangedBy {
-                (it.selectedTab?.mediaSessionState != null) to it.isSelectedTabInPictureInPicture()
+                it.shouldShowPictureInPictureButton() to it.isSelectedTabInPictureInPicture()
             }
                 .collect {
                     updateEndPageActions(store)
                 }
         }
     }
+
+    private fun BrowserState.shouldShowPictureInPictureButton() =
+        isSelectedTabInPictureInPicture() ||
+            selectedTab?.let { it.mediaSessionState != null && it.content.pictureInPictureVideoAvailable } == true
 
     private fun BrowserState.isSelectedTabInPictureInPicture() =
         selectedTabId != null && pictureInPictureWindow.session?.tabId == selectedTabId
