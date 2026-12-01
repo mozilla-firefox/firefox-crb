@@ -102,12 +102,12 @@ template <>
 struct ParamTraits<mozilla::Telemetry::HistogramID>
     : public ContiguousEnumSerializer<
           mozilla::Telemetry::HistogramID,
-          mozilla::Telemetry::HistogramID::A11Y_CONSUMERS,
+          mozilla::Telemetry::HistogramID::DEVICE_RESET_REASON,
           mozilla::Telemetry::HistogramID::HistogramCount> {};
 
 static_assert(
     static_cast<std::underlying_type_t<mozilla::Telemetry::HistogramID>>(
-        mozilla::Telemetry::HistogramID::A11Y_CONSUMERS) == 0,
+        mozilla::Telemetry::HistogramID::DEVICE_RESET_REASON) == 0,
     "Update ParamTraits<HistogramID> implementation");
 
 template <>
