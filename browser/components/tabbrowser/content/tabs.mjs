@@ -1255,11 +1255,8 @@ export class MozTabbrowserTabs extends MozElements.TabsBase {
    */
   advanceSelectedItem(aDir, aWrap) {
     let groupPanel = this.previewPanel?.tabGroupPanel;
-    if (groupPanel && groupPanel.isActive) {
-      // if the group panel is open, it should receive keyboard focus here
-      // instead of moving to the next item in the tabstrip.
-      groupPanel.focusPanel(aDir);
-      return;
+    if (groupPanel?.isActive) {
+      groupPanel.deactivate({ force: true });
     }
 
     // cancel any pending group popup since we expect to deselect the label
