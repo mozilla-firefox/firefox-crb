@@ -228,6 +228,7 @@ class AndroidImageReader final
   friend class AndroidImageWrapper;
 
   enum class AcquireImageResult { Success, NoBufferAvailable, Failure };
+  // Can temporarily release mMonitor to drop the replaced cached image.
   AcquireImageResult AcquirePendingImage() MOZ_REQUIRES(mMonitor);
 
   bool IsStopped() const MOZ_REQUIRES(mMonitor) {
