@@ -4,8 +4,6 @@
 <dict>
   <key>Label</key>
   <string>@MOZ_MACBUNDLE_ID@.updater</string>
-  <key>RunAtLoad</key>
-  <true/>
   <key>ExitTimeOut</key>
   <integer>60</integer>
   <key>MachServices</key>

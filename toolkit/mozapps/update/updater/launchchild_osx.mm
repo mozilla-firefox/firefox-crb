@@ -311,6 +311,9 @@ static NSXPCListener* gUpdaterHelperListener = nil;
 // first, and answers every later applyUpdate with
 // UpdaterHelperApplyResultBusy.
 static bool gHasTakenRequest = false;
+// Set when a client asked the helper to remove itself with
+// removeHelperWithReply:.
+static bool gIsRemovalRequested = false;
 // The connection whose applyUpdate the helper took, until it invalidates. The
 // main thread uses it to tell whether it has to wait for the client to
 // disconnect before exiting.
@@ -913,8 +916,8 @@ static bool AreValidHelperArguments(NSArray* aArguments) {
         gRequestConnection = nil;
         isRequestConnection = true;
       } else if (!gHasTakenRequest) {
-        // A client that disconnects without having sent applyUpdate asks an
-        // idle helper to remove itself.
+        // A client that disconnects without having sent applyUpdate ends an
+        // idle helper, and removes it if it asked for that.
         gHasTakenRequest = true;
         shouldRemoveHelper = true;
       }
@@ -979,9 +982,11 @@ static bool AreValidHelperArguments(NSArray* aArguments) {
 }
 
 - (void)removeHelperWithReply:(void (^)(void))aReply {
-  // Nothing to do here: when this client disconnects without having sent
-  // applyUpdate, the connection's invalidation handler wakes the main thread,
-  // which then removes the helper.
+  // When this client disconnects, the connection's invalidation handler wakes
+  // the main thread, which then removes the helper.
+  @synchronized(gConnectionLock) {
+    gIsRemovalRequested = true;
+  }
   aReply();
 }
 
@@ -1005,9 +1010,8 @@ bool ObtainUpdaterArguments(int* aArgc, char*** aArgv,
   gUpdaterHelperListener.delegate = delegate;
   [gUpdaterHelperListener resume];
 
-  // Wait for the unelevated updater to send applyUpdate. launchd also starts
-  // the helper when it is installed and at startup while it is still
-  // installed, so remove the helper if no request arrives in time.
+  // Wait for the unelevated updater to send applyUpdate, and exit if no
+  // request arrives in time.
   if (dispatch_semaphore_wait(
           gApplyUpdateSemaphore,
           dispatch_time(DISPATCH_TIME_NOW,
@@ -1096,12 +1100,12 @@ void CleanupElevatedMacUpdate(bool aFailureOccurred) {
     [reply release];
   }
 
-  // Wait for the client to disconnect before removing the helper. On macOS 13
-  // and later the client checks the code signature of the process that sent
-  // the reply, and that check fails once this process has exited. The client
+  // Before returning, wait for the client to disconnect. On macOS 13 and
+  // later the client checks the code signature of the process that sent the
+  // reply, and that check fails once this process has exited. The client
   // invalidates the connection after its synchronous applyUpdate call has
   // returned. The wait is bounded so a client that dies without invalidating
-  // cannot keep the helper around.
+  // cannot keep the helper resident.
   bool clientConnected;
   @synchronized(gConnectionLock) {
     clientConnected = (gRequestConnection != nil);
@@ -1114,6 +1118,24 @@ void CleanupElevatedMacUpdate(bool aFailureOccurred) {
                  "disconnect after the applyUpdate reply."));
   }
 
+  if (gInstallCloneDir[0]) {
+    removefile(gInstallCloneDir, nullptr, REMOVEFILE_RECURSIVE);
+  }
+  signal(SIGTERM, SIG_DFL);
+  unlink(GetUpdaterHelperPidFilePath(GetUpdaterHelperBundleID().UTF8String)
+             .c_str());
+
+  // The helper persists across updates, so that later updates reach it
+  // without SMJobBless and its authentication prompt. launchd starts it again
+  // for the next connection. It only removes itself when a client asked for
+  // that.
+  bool isRemovalRequested;
+  @synchronized(gConnectionLock) {
+    isRemovalRequested = gIsRemovalRequested;
+  }
+  if (!isRemovalRequested) {
+    exit(aFailureOccurred ? 1 : 0);
+  }
   NSString* helperPath = [@"/Library/PrivilegedHelperTools/"
       stringByAppendingString:GetUpdaterHelperBundleID()];
   NSString* daemonPath =
@@ -1122,14 +1144,6 @@ void CleanupElevatedMacUpdate(bool aFailureOccurred) {
   NSFileManager* manager = [NSFileManager defaultManager];
   [manager removeItemAtPath:helperPath error:nil];
   [manager removeItemAtPath:daemonPath error:nil];
-
-  if (gInstallCloneDir[0]) {
-    removefile(gInstallCloneDir, nullptr, REMOVEFILE_RECURSIVE);
-  }
-
-  signal(SIGTERM, SIG_DFL);
-  unlink(GetUpdaterHelperPidFilePath(GetUpdaterHelperBundleID().UTF8String)
-             .c_str());
   // The following call will terminate the current process.
   LaunchTask(@"/bin/launchctl", @[ @"remove", GetUpdaterHelperBundleID() ]);
   exit(aFailureOccurred ? 1 : 0);
@@ -1247,6 +1261,7 @@ void SetGroupOwnershipAndPermissions(const char* aAppBundle) {
 
   NSString* appDir = [NSString stringWithUTF8String:aAppBundle];
   NSFileManager* fileManager = [NSFileManager defaultManager];
+
   NSError* error = nil;
   NSArray* paths = [fileManager subpathsOfDirectoryAtPath:appDir error:&error];
   if (error) {
