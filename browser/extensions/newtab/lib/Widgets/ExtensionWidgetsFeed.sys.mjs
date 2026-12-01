@@ -46,6 +46,11 @@ function isWidgetManagerSupported() {
  *   prompt
  * @property {string} [systemEnabledPref] - pref that makes a generated widget
  *   available
+ * @property {string|null} [description] - prompt for a generated widget
+ * @property {number|null} [installDate] - install time of a generated widget,
+ *   in milliseconds since the epoch
+ * @property {number|null} [updateDate] - update time of a generated widget, in
+ *   milliseconds since the epoch
  */
 
 /**
@@ -55,6 +60,9 @@ function isWidgetManagerSupported() {
 export class ExtensionWidgetsFeed {
   /** @type {Store} */
   store = null;
+
+  #publishCount = 0;
+  #meta = {};
 
   /**
    * Returns the ExtensionWidget of each widget in WidgetManager.
@@ -82,6 +90,7 @@ export class ExtensionWidgetsFeed {
         extensionWidget.telemetryName = "generated";
         extensionWidget.generated = true;
         extensionWidget.systemEnabledPref = PREF_WIDGETS_GENERATED_ENABLED;
+        extensionWidget.description = widget.description ?? null;
       }
       extensionWidgets[widget.id] = extensionWidget;
     }
@@ -143,19 +152,46 @@ export class ExtensionWidgetsFeed {
   }
 
   /**
-   * Adds new generated widgets to the widgets.order pref and broadcasts every
-   * widget. Other extension widgets render under their registry id.
+   * Adds new generated widgets to the widgets.order pref, then broadcasts
+   * every widget once the dates of the generated ones have loaded. Other
+   * extension widgets render under their registry id.
    *
    * @param {object} [meta] - meta of the broadcast action
+   * @returns {Promise<void>} resolves once the broadcast is sent or dropped
    */
-  #publish(meta) {
+  async #publish(meta) {
+    // Date lookups can finish out of order, so only the latest publish
+    // broadcasts. A dropped publish leaves its meta for the next broadcast,
+    // so isStartup survives a change that arrives during startup.
+    const publishCount = ++this.#publishCount;
+    Object.assign(this.#meta, meta);
     let extensionWidgets = this.#getExtensionWidgets();
-    this.#prependToOrder(
-      Object.values(extensionWidgets)
-        .filter(widget => widget.generated)
-        .map(widget => widget.id)
+    const generated = Object.values(extensionWidgets).filter(
+      widget => widget.generated
     );
-    this.#broadcast(extensionWidgets, meta);
+    this.#prependToOrder(generated.map(widget => widget.id));
+    await Promise.all(
+      generated.map(async extensionWidget => {
+        const widget = lazy.WidgetManager.getWidgetByID(extensionWidget.id);
+        [extensionWidget.installDate, extensionWidget.updateDate] =
+          await Promise.all(
+            ["getInstallDate", "getUpdateDate"].map(async method => {
+              try {
+                const time = await widget?.[method]?.();
+                return Number.isFinite(time) ? time : null;
+              } catch {
+                return null;
+              }
+            })
+          );
+      })
+    );
+    if (publishCount !== this.#publishCount) {
+      return;
+    }
+    const pendingMeta = this.#meta;
+    this.#meta = {};
+    this.#broadcast(extensionWidgets, pendingMeta);
   }
 
   /**
@@ -179,7 +215,7 @@ export class ExtensionWidgetsFeed {
 
   /** WidgetManager change listener. Publishes the ExtensionWidgets. */
   onChange = () => {
-    this.#publish();
+    return this.#publish();
   };
 
   /**
@@ -204,9 +240,10 @@ export class ExtensionWidgetsFeed {
           lazy.WidgetManager.on("change", this.onChange);
           lazy.WidgetManager.on("cleanupPrefsDone", this.onCleanupPrefsDone);
         }
-        this.#publish({ isStartup: true });
-        break;
+        return this.#publish({ isStartup: true });
       case at.UNINIT:
+        this.#publishCount++;
+        this.#meta = {};
         if (isWidgetManagerSupported()) {
           lazy.WidgetManager.off("change", this.onChange);
           lazy.WidgetManager.off("cleanupPrefsDone", this.onCleanupPrefsDone);
@@ -218,5 +255,6 @@ export class ExtensionWidgetsFeed {
         }
         break;
     }
+    return undefined;
   }
 }
