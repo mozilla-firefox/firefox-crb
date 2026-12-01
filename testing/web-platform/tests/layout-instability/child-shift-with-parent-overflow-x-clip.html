@@ -19,7 +19,7 @@ promise_test(async () => {
   const parent = document.querySelector("#parent");
   parent.style.top = '100px';
 
-  const expectedScore = computeExpectedScore(300 * (400 + 100), 100);
+  const expectedScore = computeExpectedScore(300 * 400 + 100 * 100, 100);
 
   // Observer fires after the frame is painted.
   assert_equals(watcher.score, 0);
