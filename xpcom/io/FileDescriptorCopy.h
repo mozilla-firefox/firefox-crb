@@ -17,9 +17,10 @@ namespace mozilla {
  * writable, empty and at offset 0.
  *
  * In the parent process, this uses native functions that avoid copying the
- * data through user space (sendfile on Linux, fcopyfile on macOS), and falls
- * back to reading and writing if they fail. Content process sandboxes don't
- * allow those functions, so only reading and writing is used there.
+ * data through user space (copy_file_range on Linux, sendfile on Android,
+ * fcopyfile on macOS), and falls back to reading and writing if they fail.
+ * Content process sandboxes don't allow those functions, so only reading and
+ * writing is used there.
  *
  * The file offsets of both descriptors are unspecified afterwards.
  */

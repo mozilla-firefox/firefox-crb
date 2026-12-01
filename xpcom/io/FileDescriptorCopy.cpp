@@ -7,11 +7,12 @@
 #include "mozilla/FileDescriptorCopy.h"
 
 #include <errno.h>
-#include <limits.h>
 #include <stdio.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
+
+#include <algorithm>
 
 #include "nsLocalFile.h"
 #include "nsXULAppAPI.h"
@@ -20,15 +21,26 @@
 // For macOS and iOS, use copyfile:
 // https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/copyfile.3.html
 #  include <copyfile.h>
-#elif defined(XP_LINUX)
-// Fox Linux, use sendfile.
-// It's faster than the previous naive implementation we had because it avoids
-// memory copies between the kernel and the userspace.
-// Note copy_file_range could be used instead, but requires glibc >= 2.27 (our
-// minimal requirement is glibc 2.17 currently). It provides similar performance
-// to sendfile on ext4 filesystems, but should provide better performance on
-// filesystems with reflink (Btrfs, XFS).
+#elif defined(MOZ_WIDGET_ANDROID)
+// For Android, use sendfile, which avoids memory copies between the kernel and
+// the userspace. The app seccomp filter of Android versions before 14 doesn't
+// allow copy_file_range, and kills the process instead of failing.
 #  include <sys/sendfile.h>
+#elif defined(XP_LINUX)
+// For Linux, use copy_file_range, which offloads the copy to network file
+// systems that support it, shares the data blocks of the source on file systems
+// with reflinks (Btrfs, XFS), and otherwise copies within the kernel. It is
+// called through syscall() because glibc only has a wrapper since 2.27, and the
+// x86 sysroots predate its syscall number. Kernels before 4.5 don't have it,
+// and use the read/write fallback.
+#  include <sys/syscall.h>
+#  ifndef SYS_copy_file_range
+#    if defined(__x86_64__) && !defined(__ILP32__)
+#      define SYS_copy_file_range 326
+#    elif defined(__i386__)
+#      define SYS_copy_file_range 377
+#    endif
+#  endif
 #endif
 
 namespace mozilla {
@@ -44,16 +56,27 @@ nsresult CopyFastDarwin(int aSrcFd, int aDstFd) {
 #endif  // XP_DARWIN
 
 #ifdef XP_LINUX
+// Both offsets are moved by the amount of data copied, so after a failure the
+// rest can be copied from where they are.
 nsresult CopyFastLinux(int aSrcFd, int aDstFd) {
+#  if defined(MOZ_WIDGET_ANDROID) || defined(SYS_copy_file_range)
   // sendfile() does not return 0 once the input is fully drained: a further
-  // call instead fails with EINVAL. So track the number of bytes written.
+  // call instead fails with EINVAL. So track the number of bytes written, and
+  // treat copying nothing before the end as a failure.
   struct stat srcStat;
   if (fstat(aSrcFd, &srcStat) != 0) {
     return NSRESULT_FOR_ERRNO();
   }
   off_t remaining = srcStat.st_size;
   while (remaining > 0) {
-    ssize_t n = sendfile(aDstFd, aSrcFd, nullptr, SSIZE_MAX);
+    // Smaller copies keep the end offsets far from overflowing.
+    size_t count = std::min<off_t>(remaining, off_t(1) << 30);
+#    if defined(SYS_copy_file_range) && !defined(MOZ_WIDGET_ANDROID)
+    ssize_t n = syscall(SYS_copy_file_range, aSrcFd, nullptr, aDstFd, nullptr,
+                        count, 0u);
+#    else
+    ssize_t n = sendfile(aDstFd, aSrcFd, nullptr, count);
+#    endif
     if (n > 0) {
       remaining -= n;
     } else if (!(n < 0 && errno == EINTR)) {
@@ -61,29 +84,34 @@ nsresult CopyFastLinux(int aSrcFd, int aDstFd) {
     }
   }
   return NS_OK;
+#  else
+  return NS_ERROR_NOT_IMPLEMENTED;
+#  endif
 }
 #endif  // XP_LINUX
 
 // Returns NS_OK in case of success, an NS_ERROR otherwise, which could indicate
 // that either there is no native fast copy implementation for this platform,
 // or, if there is one, that it failed. In that case, aNeedsReset is set to
-// whether it may have moved the offsets or written part of the data.
+// whether the offsets and the destination must be reset before copying with
+// reading and writing.
 nsresult CopyFast(int aSrcFd, int aDstFd, bool& aNeedsReset) {
   nsresult result = NS_ERROR_FAILURE;
   aNeedsReset = false;
 #if defined(XP_LINUX) || defined(XP_DARWIN)
   // Only attempt in the parent process. Content-process sandboxes prohibit
   // these calls and crash rather than returning an error:
-  // - Linux: sendfile is not in the seccomp-bpf allowlist; an unrecognised
-  //   syscall triggers SIGSYS (security/sandbox/linux/SandboxFilter.cpp,
-  //   InvalidSyscall).
+  // - Linux: copy_file_range is in the seccomp-bpf
+  //   allowlist; an unrecognised syscall triggers SIGSYS
+  //   (security/sandbox/linux/SandboxFilter.cpp, InvalidSyscall).
   // - macOS: fcopyfile is not allowed by Seatbelt; violations abort the
   //   process (security/sandbox/mac/SandboxPolicyContent.h).
   if (XRE_IsParentProcess()) [[likely]] {
-    aNeedsReset = true;
 #  if defined(XP_LINUX)
     result = CopyFastLinux(aSrcFd, aDstFd);
 #  elif defined(XP_DARWIN)
+    // fcopyfile doesn't tell how far it got before failing.
+    aNeedsReset = true;
     result = CopyFastDarwin(aSrcFd, aDstFd);
 #  endif
   }
