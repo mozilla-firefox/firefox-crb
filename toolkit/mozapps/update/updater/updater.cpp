@@ -131,8 +131,8 @@ bool ReadInstallCloneVersion(std::string& aOut);
 // UpdateSettings.framework into aOut.
 bool ReadInstallMARChannels(std::string& aOut);
 // Runs the full code-signing check of the bundle at aDir, for
-// GetInstallSignatureReport.
-void ReportInstallSignatureCheck(const char* aDir, bool aIsElevated);
+// GetInstallSignatureReport, and returns whether it passed.
+bool ReportInstallSignatureCheck(const char* aDir, bool aIsElevated);
 // Returns the lines that the updater adds to update.status about the full
 // code-signing check, or an empty string.
 const char* GetInstallSignatureReport();
@@ -3640,8 +3640,16 @@ static void UpdateThreadFunc([[maybe_unused]] void* param) {
     if (rv == OK) {
       RemoveUpdateLeftovers(gWorkingDirPath);
 #  ifndef TEST_UPDATER
-      ReportInstallSignatureCheck(gWorkingDirPath,
-                                  isElevationTypeElevated(sElevationType));
+      // The elevated updater only updates an install whose clone passes the
+      // full check, now that the leftovers of earlier updates are gone.
+      if (!ReportInstallSignatureCheck(
+              gWorkingDirPath, isElevationTypeElevated(sElevationType)) &&
+          isElevationTypeElevated(sElevationType)) {
+        LogToOS(
+            NS_T("The install directory failed the full code-signing check. "
+                 "Not updating."));
+        rv = ELEVATED_UPDATE_SIGNATURE_ERROR;
+      }
 #  endif
     }
 #endif
