@@ -2064,6 +2064,9 @@ bool PresShell::ResizeReflowIgnoreOverride(const nsSize& aSize,
   rootFrame->SetHasBSizeChange(true);
   FrameNeedsReflow(rootFrame, IntrinsicDirty::None,
                    NS_FRAME_HAS_DIRTY_CHILDREN);
+  // Size-to-content bypasses ProcessReflowCommands; invalid roots must first
+  // propagate their pending work through the parents this reflow will visit.
+  RequeueInvalidIndependentReflowRoots();
 
   {
     nsAutoCauseReflowNotifier crNotifier(this);
@@ -2720,12 +2723,31 @@ void PresShell::FrameNeedsReflow(nsIFrame* aFrame,
     };
 
     auto CanStopClearingAncestorIntrinsics = [&](const nsIFrame* aFrame) {
-      return FrameIsReflowRoot(aFrame) && aFrame != subtreeRoot;
+      if (aFrame == subtreeRoot || !FrameIsReflowRoot(aFrame)) {
+        return false;
+      }
+      const ScrollContainerFrame* scroller = do_QueryFrame(aFrame);
+      return !(scroller && scroller->MayBeIndependentReflowRoot() &&
+               scroller->ContentCanAffectAncestorIntrinsicSizes());
     };
 
-    auto IsReflowBoundary = [&](const nsIFrame* aFrame) {
-      return FrameIsReflowRoot(aFrame) &&
-             (aFrame != subtreeRoot || !targetNeedsReflowFromParent);
+    auto IsReflowBoundary = [&](nsIFrame* aFrame) {
+      if (!FrameIsReflowRoot(aFrame) ||
+          (aFrame == subtreeRoot && targetNeedsReflowFromParent)) {
+        return false;
+      }
+      // Parent reflows only record candidates. Prove independence when a clean
+      // candidate first stops propagation; queued roots are revalidated before
+      // standalone reflow.
+      if (!wasDirty) {
+        ScrollContainerFrame* scroller = do_QueryFrame(aFrame);
+        if (scroller && scroller->MayBeIndependentReflowRoot() &&
+            !scroller->IsIndependentReflowRoot()) {
+          scroller->RevokeIndependentReflowRoot();
+          return FrameIsReflowRoot(aFrame);
+        }
+      }
+      return true;
     };
 
     // Mark the intrinsic widths as dirty on the frame, all of its ancestors,
@@ -2828,6 +2850,36 @@ void PresShell::FrameNeedsReflow(nsIFrame* aFrame,
   } while (subtrees.Length() != 0);
 
   EnsureLayoutFlush();
+}
+
+void PresShell::RequeueInvalidIndependentReflowRoots() {
+  AutoTArray<ScrollContainerFrame*, 4> invalidRoots;
+  do {
+    invalidRoots.ClearAndRetainStorage();
+    for (nsIFrame* root : mDirtyRoots.IterFromShallowest()) {
+      ScrollContainerFrame* scroller = do_QueryFrame(root);
+      if (!scroller || !scroller->MayBeIndependentReflowRoot()) {
+        continue;
+      }
+      MOZ_ASSERT(root->HasAnyStateBits(NS_FRAME_DYNAMIC_REFLOW_ROOT));
+      if (!scroller->IsIndependentReflowRoot()) {
+        invalidRoots.AppendElement(scroller);
+      }
+    }
+    // Reflowing from the parent preserves placeholder ordering for escaping
+    // out-of-flow boxes. Newly queued enclosing roots need the same check.
+    for (ScrollContainerFrame* scroller : invalidRoots) {
+      scroller->RevokeIndependentReflowRoot();
+      if (scroller->HasAnyStateBits(NS_FRAME_REFLOW_ROOT |
+                                    NS_FRAME_DYNAMIC_REFLOW_ROOT)) {
+        continue;
+      }
+      mDirtyRoots.Remove(scroller);
+      FrameNeedsReflow(scroller, IntrinsicDirty::None,
+                       NS_FRAME_HAS_DIRTY_CHILDREN,
+                       ReflowRootHandling::PositionOrSizeChange);
+    }
+  } while (!invalidRoots.IsEmpty());
 }
 
 void PresShell::FrameNeedsToContinueReflow(nsIFrame* aFrame) {
@@ -10883,6 +10935,9 @@ bool PresShell::DoReflow(nsIFrame* target, bool aInterruptible,
   mPresContext->ReflowStarted(aInterruptible);
   mIsReflowing = true;
 
+  reflowInput.mFlags.mAllowIndependentScrollReflowRoots =
+      StaticPrefs::layout_independent_scroll_reflow_roots_enabled() &&
+      StaticPrefs::layout_dynamic_reflow_roots_enabled();
   nsReflowStatus status;
   ReflowOutput desiredSize(reflowInput);
   target->Reflow(mPresContext, desiredSize, reflowInput, status);
@@ -11008,6 +11063,7 @@ bool PresShell::ProcessReflowCommands(bool aInterruptible) {
     AUTO_LAYOUT_PHASE_ENTRY_POINT(GetPresContext(), Reflow);
 
     OverflowChangedTracker overflowTracker;
+    RequeueInvalidIndependentReflowRoots();
 
     do {
       // Send an incremental reflow notification to the target frame.

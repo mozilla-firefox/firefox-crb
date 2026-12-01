@@ -1,0 +1,23 @@
+<!doctype html>
+<html class="reftest-wait">
+<meta charset="utf-8">
+<title>A fixed box uses its static position after changing from absolute positioning</title>
+<link rel="help" href="https://drafts.csswg.org/css-position/#static-position-rectangle">
+<link rel="match" href="fixed-position-static-position-dynamic-ref.html">
+<style>
+body { margin: 0; }
+.scroller { overflow: hidden; position: relative; width: 200px; height: 100px; }
+#spacer { height: 20px; }
+#box { position: absolute; width: 20px; height: 20px; background: green; }
+</style>
+<div style="position:fixed;left:0;top:60px;width:20px;height:20px;background:red"></div>
+<div class="scroller"><div class="scroller">
+  <div id="spacer"></div><div id="box"></div>
+</div></div>
+<script>
+document.addEventListener("TestRendered", () => {
+  document.getElementById("spacer").style.height = "60px";
+  document.getElementById("box").style.position = "fixed";
+  document.documentElement.classList.remove("reftest-wait");
+}, {once: true});
+</script>

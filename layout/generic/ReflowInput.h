@@ -589,6 +589,8 @@ struct ReflowInput : public SizeComputationInput {
     // https://drafts.csswg.org/css-box-4/#margin-trim
     bool mTrimBStartMargin : 1;
     bool mTrimBEndMargin : 1;
+
+    bool mAllowIndependentScrollReflowRoots : 1;
   };
   Flags mFlags;
 

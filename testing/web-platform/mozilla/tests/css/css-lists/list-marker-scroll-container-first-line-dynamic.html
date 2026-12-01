@@ -1,0 +1,17 @@
+<!doctype html>
+<html class="reftest-wait">
+<meta charset="utf-8">
+<title>An outside marker follows a dynamic change of the first line inside a scroll container</title>
+<link rel="help" href="https://drafts.csswg.org/css-lists/#list-style-position-property">
+<link rel="match" href="list-marker-scroll-container-first-line-dynamic-ref.html">
+<style>
+ul { font: 20px/1 monospace; margin: 0; padding-left: 60px; }
+.scroller { overflow: hidden; position: relative; width: 200px; height: 150px; }
+</style>
+<ul><li><div class="scroller"><div id="target">X</div></div></li></ul>
+<script>
+document.addEventListener("TestRendered", () => {
+  document.getElementById("target").style.paddingTop = "80px";
+  document.documentElement.classList.remove("reftest-wait");
+}, {once: true});
+</script>

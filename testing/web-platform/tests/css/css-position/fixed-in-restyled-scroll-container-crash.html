@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Laying out a fixed-position box after restyling its ancestor inside a scroll container</title>
+<link rel="help" href="https://drafts.csswg.org/css-position/#fixed-positioning-containing-block">
+<body>
+<script>
+for (const style of ["overflow:auto;position:relative;height:50px;width:80%", "container-type:inline-size"]) {
+  const host = document.createElement("div");
+  host.innerHTML = `
+    <div style="overflow:auto;position:relative;width:160px;height:90px">
+      <div><div style="height:30px"></div>
+        <div style="position:fixed;left:7px;top:9px;width:10px;height:10px"></div>
+      </div>
+    </div><div></div>`;
+  document.body.append(host);
+  const inner = host.firstElementChild.firstElementChild;
+  inner.lastElementChild.getBoundingClientRect();
+  inner.style.cssText = style;
+  host.lastElementChild.getBoundingClientRect();
+  inner.lastElementChild.getBoundingClientRect();
+  host.remove();
+}
+</script>
