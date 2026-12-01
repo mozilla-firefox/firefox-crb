@@ -6147,13 +6147,7 @@ nsresult PreferencesImpl::InitInitialObjects(bool aIsStartup) {
 #ifdef MOZ_WIDGET_ANDROID
     // Try to load an architecture-specific greprefs.js first. This will be
     // present in FAT AAR builds of GeckoView on Android.
-    const char* abi = getenv("MOZ_ANDROID_CPU_ABI");
-    if (abi) {
-      nsAutoCString path;
-      path.AppendPrintf("%s/greprefs.js", abi);
-      rv = pref_ReadPrefFromJar(jarReader, path.get());
-    }
-
+    rv = pref_ReadPrefFromJar(jarReader, ANDROID_CPU_ARCH "/greprefs.js");
     if (NS_FAILED(rv)) {
       // Fallback to toplevel greprefs.js if arch-specific load fails.
       rv = pref_ReadPrefFromJar(jarReader, "greprefs.js");
@@ -6176,11 +6170,10 @@ nsresult PreferencesImpl::InitInitialObjects(bool aIsStartup) {
 #endif
 
 #ifdef MOZ_WIDGET_ANDROID
-    // Load jar:$gre/omni.jar!/defaults/pref/$MOZ_ANDROID_CPU_ABI/*.js.
-    nsAutoCString path;
-    path.AppendPrintf("jar:$gre/omni.jar!/defaults/pref/%s/*.js$", abi);
-    pref_ReadDefaultPrefs(jarReader, path.get());
-    NS_ENSURE_SUCCESS(rv, rv);
+    // Load jar:$gre/omni.jar!/defaults/pref/$ANDROID_CPU_ARCH/*.js.
+    pref_ReadDefaultPrefs(jarReader,
+                          "jar:$gre/omni.jar!/defaults/pref/" ANDROID_CPU_ARCH
+                          "/*.js$");
 #endif
   } else {
     // Load $gre/greprefs.js.
