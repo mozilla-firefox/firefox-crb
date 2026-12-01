@@ -37,6 +37,8 @@ vendoring:
     - requirements.txt
     - run_parser.py
     - generate_metal_embed.py
+    - common/moz.build
+    - common/build-info.cpp
 
   exclude:
     - "**"
@@ -51,6 +53,41 @@ vendoring:
     - src/CMakeLists.txt
     - CMakeLists.txt
     - include/llama.h
+    - include/llama-cpp.h
+    - common/build-info.h
+    - common/chat-auto-parser-generator.cpp
+    - common/chat-auto-parser-helpers.cpp
+    - common/chat-auto-parser-helpers.h
+    - common/chat-auto-parser.h
+    - common/chat-diff-analyzer.cpp
+    - common/chat-peg-parser.cpp
+    - common/chat-peg-parser.h
+    - common/chat.cpp
+    - common/chat.h
+    - common/common.cpp
+    - common/common.h
+    - common/fit.cpp
+    - common/fit.h
+    - common/json-partial.cpp
+    - common/json-partial.h
+    - common/json-schema-to-grammar.cpp
+    - common/json-schema-to-grammar.h
+    - common/log.cpp
+    - common/log.h
+    - common/peg-parser.cpp
+    - common/peg-parser.h
+    - common/reasoning-budget.cpp
+    - common/reasoning-budget.h
+    - common/regex-partial.cpp
+    - common/regex-partial.h
+    - common/sampling.cpp
+    - common/sampling.h
+    - common/speculative.h
+    - common/unicode.cpp
+    - common/unicode.h
+    - common/jinja/*.cpp
+    - common/jinja/*.h
+    - vendor/nlohmann/*.hpp
     - ggml/src/*
     - ggml/src/*.cpp
     - ggml/src/*.h
