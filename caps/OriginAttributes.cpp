@@ -111,10 +111,10 @@ static void PopulateTopLevelInfoFromURI(const bool aIsTopLevelDocument,
     return;
   }
 
-  // Add-on principals should never get any first-party domain
+  // Add-on and moz-ai: principals should never get any first-party domain
   // attributes in order to guarantee their storage integrity when switching
   // FPI on and off.
-  if (scheme.EqualsLiteral("moz-extension")) {
+  if (scheme.EqualsLiteral("moz-extension") || scheme.EqualsLiteral("moz-ai")) {
     return;
   }
 
