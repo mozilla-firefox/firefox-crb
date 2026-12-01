@@ -232,6 +232,11 @@
             { "$ref": "#/$defs/DataBinding" }
           ]
         },
+        "image_position": {
+          "enum": ["left", "right"],
+          "default": "left",
+          "description": "The side of the TextBlock the image sits on. Ignored without an image."
+        },
         "lead": {
           "$ref": "#/$defs/DynamicString",
           "description": "Larger lead sentence."

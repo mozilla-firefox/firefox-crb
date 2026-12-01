@@ -262,6 +262,24 @@ add_task(function test_bound_text_block_image_validates() {
   Assert.deepEqual(result.surface, surface, "the image binding is preserved");
 });
 
+add_task(function test_text_block_image_position() {
+  for (const position of ["left", "right"]) {
+    const surface = structuredClone(VALID_SURFACE);
+    surface.components[2].image = { src: "https://example.com/image.png" };
+    surface.components[2].image_position = position;
+    const result = buildSurface(surface, gEnv);
+    Assert.ok(result.ok, `"${position}" validates: ${result.errors}`);
+  }
+
+  const surface = structuredClone(VALID_SURFACE);
+  surface.components[2].image = { src: "https://example.com/image.png" };
+  surface.components[2].image_position = "top";
+  Assert.ok(
+    !buildSurface(surface, gEnv).ok,
+    "an image position other than left or right is rejected"
+  );
+});
+
 add_task(function test_unregistered_bound_image_is_removed() {
   const surface = structuredClone(VALID_SURFACE);
   surface.components[2].image = { path: "/hero" };
