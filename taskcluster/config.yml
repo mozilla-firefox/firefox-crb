@@ -374,6 +374,7 @@ treeherder:
         'samples-firefox-accounts': 'samples-firefox-accounts'
         'samples-firefox-relay': 'samples-firefox-relay'
         'samples-glean-library': 'samples-glean-library'
+        'samples-google-data-import': 'samples-google-data-import'
         'samples-glean': 'samples-glean'
         'samples-sync-logins': 'samples-sync-logins'
         'samples-sync': 'samples-sync'

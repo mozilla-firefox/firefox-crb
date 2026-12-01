@@ -2506,6 +2506,12 @@ projects:
     publish: false
     upstream_dependencies:
     - components:tooling-lint
+  components:samples-google-data-import:
+    description: A simple app demoing Google data import.
+    path: samples/google-data-import
+    publish: false
+    upstream_dependencies:
+    - components:tooling-lint
   components:samples-sync:
     description: A simple app demoing Firefox Sync (History, Bookmarks, etc) integration.
     path: samples/sync
