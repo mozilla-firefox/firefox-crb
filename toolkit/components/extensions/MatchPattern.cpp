@@ -108,10 +108,10 @@ static constexpr StaticSchemeAtomSet kPermittedSchemes{
 
 // Known schemes that are followed by "://" instead of ":".
 static constexpr StaticSchemeAtomSet kHostLocatorSchemes{
-    nsGkAtoms::http,          nsGkAtoms::https,   nsGkAtoms::ws,
-    nsGkAtoms::wss,           nsGkAtoms::file,    nsGkAtoms::ftp,
-    nsGkAtoms::moz_extension, nsGkAtoms::chrome,  nsGkAtoms::resource,
-    nsGkAtoms::moz,           nsGkAtoms::moz_icon};
+    nsGkAtoms::http,          nsGkAtoms::https,    nsGkAtoms::ws,
+    nsGkAtoms::wss,           nsGkAtoms::file,     nsGkAtoms::ftp,
+    nsGkAtoms::moz_extension, nsGkAtoms::chrome,   nsGkAtoms::resource,
+    nsGkAtoms::moz,           nsGkAtoms::moz_icon, nsGkAtoms::moz_ai};
 
 static constexpr StaticSchemeAtomSet kWildcardSchemes{
     nsGkAtoms::http, nsGkAtoms::https, nsGkAtoms::ws, nsGkAtoms::wss};

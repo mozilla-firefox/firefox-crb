@@ -32,6 +32,7 @@ support-files = [
   "!/browser/components/aiwindow/ui/test/browser/head_aitab.js",
   "!/browser/components/aiwindow/ui/test/browser/test_context_url_page.html",
 ]
+["browser_aitab_render.js"]
 ["browser_aitab_sidebar.js"]
 support-files = ["!/browser/components/aiwindow/ui/test/browser/head.js"]
 ["browser_aitab_tab_menu_triggers.js"]
