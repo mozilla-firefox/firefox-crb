@@ -781,7 +781,8 @@ Range::AutoNewContentHandler::ComputeNewBoundaries() const {
     // inserted.
     const auto MaybeRangeBoundaryWithInvalidatingOffset =
         [&](RangeBoundarySide aSide) -> RawRangeBoundary {
-      if (parentNode != mRange.GetContainer(aSide)) {
+      if (parentNode != mRange.GetContainer(aSide) ||
+          !mRange.BoundaryRef(aSide).Ref()) {
         return RawRangeBoundary{};
       }
       RawRangeBoundary boundary = mRange.BoundaryRef(aSide).AsRaw();
@@ -829,6 +830,11 @@ void Range::ContentAppended(nsIContent* aFirstNewContent,
   MOZ_ASSERT(aFirstNewContent->GetParentNode());
   MOZ_ASSERT(mIsPositioned);
 
+  // Appended children move no boundary unless they come from a split text.
+  if (!mNewCharacterDataOnSplitText.HasSiblings()) {
+    return;
+  }
+
   AutoNewContentHandler handler(AutoNewContentHandler::Mutation::Appended,
                                 *this, *aFirstNewContent,
                                 mNewCharacterDataOnSplitText);
@@ -850,6 +856,14 @@ void Range::ContentInserted(nsIContent* aChild, const ContentInsertInfo&) {
   MOZ_ASSERT(aChild);
   MOZ_ASSERT(aChild->GetParentNode());
   MOZ_ASSERT(mIsPositioned);
+
+  // An inserted child moves only the boundaries in its parent, unless it comes
+  // from a split text.
+  nsINode* const parent = aChild->GetParentNode();
+  if (parent != mStart.GetContainer() && parent != mEnd.GetContainer() &&
+      !mNewCharacterDataOnSplitText.HasSiblings()) {
+    return;
+  }
 
   AutoNewContentHandler handler(AutoNewContentHandler::Mutation::Inserted,
                                 *this, *aChild, mNewCharacterDataOnSplitText);
@@ -880,6 +894,9 @@ RawRangeBoundary Range::AutoContentWillBeRemovedHandler::ComputeNewBoundary(
     nsIContent* const referenceChild = mRange.BoundaryRef(aSide).Ref();
     if (&mChild == referenceChild) {
       return {mParentNode, mChild.GetPreviousSibling()};
+    }
+    if (!referenceChild) {
+      return RawRangeBoundary{};
     }
     // aChild may be a preceding sibling of the referring child. Therefore,
     // we should invalidate the offset.
