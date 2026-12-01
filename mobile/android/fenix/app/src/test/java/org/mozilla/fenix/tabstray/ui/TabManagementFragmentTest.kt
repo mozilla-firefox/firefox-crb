@@ -14,6 +14,7 @@ import io.mockk.spyk
 import io.mockk.verify
 import mozilla.components.support.test.assertNoUncaughtException
 import mozilla.components.support.test.robolectric.testContext
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -113,6 +114,24 @@ class TabManagementFragmentTest {
     fun `WHEN shouldShowBanner is false THEN shouldShowLockPbmBanner returns false`() {
         val result = testShouldShowLockPbmBanner(shouldShowBanner = false)
         assertFalse(result)
+    }
+
+    @Test
+    fun `WHEN any other condition is not met THEN shouldShowLockPbmBanner does not query biometrics`() {
+        var biometricQueries = 0
+        val isBiometricAvailable = {
+            biometricQueries++
+            true
+        }
+
+        assertFalse(testShouldShowLockPbmBanner(isPrivateMode = false, isBiometricAvailable = isBiometricAvailable))
+        assertFalse(testShouldShowLockPbmBanner(hasPrivateTabs = false, isBiometricAvailable = isBiometricAvailable))
+        assertFalse(testShouldShowLockPbmBanner(privateLockEnabled = true, isBiometricAvailable = isBiometricAvailable))
+        assertFalse(testShouldShowLockPbmBanner(shouldShowBanner = false, isBiometricAvailable = isBiometricAvailable))
+        assertEquals(0, biometricQueries)
+
+        assertTrue(testShouldShowLockPbmBanner(isBiometricAvailable = isBiometricAvailable))
+        assertEquals(1, biometricQueries)
     }
 
     @Test
@@ -253,11 +272,12 @@ class TabManagementFragmentTest {
         biometricAvailable: Boolean = true,
         privateLockEnabled: Boolean = false,
         shouldShowBanner: Boolean = true,
+        isBiometricAvailable: () -> Boolean = { biometricAvailable },
     ): Boolean {
         return fragment.shouldShowLockPbmBanner(
             isPrivateMode = isPrivateMode,
             hasPrivateTabs = hasPrivateTabs,
-            biometricAvailable = biometricAvailable,
+            isBiometricAvailable = isBiometricAvailable,
             privateLockEnabled = privateLockEnabled,
             shouldShowBanner = shouldShowBanner,
         )
