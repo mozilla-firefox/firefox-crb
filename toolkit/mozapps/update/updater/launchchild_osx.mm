@@ -362,6 +362,22 @@ static bool ValidatePeerWithRequirement(audit_token_t aToken,
   return ok;
 }
 
+// Returns whether the applyUpdate arguments are strings that can be converted
+// to UTF-8, which is all that a legitimate client sends.
+static bool AreValidHelperArguments(NSArray* aArguments,
+                                    NSString* aMARChannelID) {
+  if (![aArguments isKindOfClass:[NSArray class]]) {
+    return false;
+  }
+  for (id argument in aArguments) {
+    if (![argument isKindOfClass:[NSString class]] || ![argument UTF8String]) {
+      return false;
+    }
+  }
+  return !aMARChannelID || ([aMARChannelID isKindOfClass:[NSString class]] &&
+                            aMARChannelID.UTF8String);
+}
+
 @interface UpdaterHelperListenerDelegate
     : NSObject <NSXPCListenerDelegate, UpdaterHelperProtocol>
 @end
@@ -421,8 +437,14 @@ static bool ValidatePeerWithRequirement(audit_token_t aToken,
       dispatch_semaphore_signal(gApplyUpdateSemaphore);
     }
   };
-  aConn.exportedInterface =
+  NSXPCInterface* exportedInterface =
       [NSXPCInterface interfaceWithProtocol:@protocol(UpdaterHelperProtocol)];
+  [exportedInterface setClasses:[NSSet setWithObjects:[NSArray class],
+                                                      [NSString class], nil]
+                    forSelector:@selector(applyUpdate:marChannelID:reply:)
+                  argumentIndex:0
+                        ofReply:NO];
+  aConn.exportedInterface = exportedInterface;
   aConn.exportedObject = self;
   [aConn resume];
   return YES;
@@ -431,6 +453,11 @@ static bool ValidatePeerWithRequirement(audit_token_t aToken,
 - (void)applyUpdate:(NSArray<NSString*>*)aArguments
        marChannelID:(NSString*)aMARChannelID
               reply:(void (^)(UpdaterHelperApplyResult))aReply {
+  if (!AreValidHelperArguments(aArguments, aMARChannelID)) {
+    LogToOS(NS_T("Updater helper refusing a request with invalid arguments."));
+    aReply(UpdaterHelperApplyResultNotRecorded);
+    return;
+  }
   bool isBusy;
   bool isSameUpdate = false;
   @synchronized(gConnectionLock) {
