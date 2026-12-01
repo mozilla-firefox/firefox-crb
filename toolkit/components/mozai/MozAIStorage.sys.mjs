@@ -5,6 +5,9 @@
 // Must match the storage read by MozAIProtocolHandler
 // (netwerk/protocol/mozai/MozAIProtocolHandler.cpp).
 const CACHE_NAME = "mozai";
+// The AITab document a page origin serves at its root.
+const PAGE_PATH = "/index.aitab";
+const PAGE_CONTENT_TYPE = "application/vnd.mozilla.aitab+json";
 
 // The moz-ai: origin of `host`, which must be the exact host of that origin.
 function originFor(host) {
@@ -46,6 +49,32 @@ export const MozAIStorage = {
       url,
       new Response(body, { headers: { "Content-Type": contentType } })
     );
+  },
+
+  // Stores the AITab document of the page moz-ai://<slug>/.
+  putPage(slug, document) {
+    return this.put(
+      slug,
+      PAGE_PATH,
+      JSON.stringify(document),
+      PAGE_CONTENT_TYPE
+    );
+  },
+
+  // Whether the page moz-ai://<slug>/ has a AITab document.
+  pageExists(slug) {
+    return this.has(slug, PAGE_PATH);
+  },
+
+  // Whether a resource has been put at moz-ai://<host><path>.
+  async has(host, path) {
+    const origin = originFor(host);
+    const url = resolveIn(origin, path);
+    const response = await new CacheStorage(
+      "chrome",
+      principalFor(origin)
+    ).match(url, { cacheName: CACHE_NAME });
+    return !!response;
   },
 
   // Removes the content put for the moz-ai://<host> origin. Only the default

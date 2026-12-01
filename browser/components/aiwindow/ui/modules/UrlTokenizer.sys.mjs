@@ -104,8 +104,8 @@ export class UrlTokenizer {
         // to disambiguate from the HTTP(s) varieties.
 
         if (
-          parsedUrl.protocol == "about:" &&
-          parsedUrl.pathname == "smartpage"
+          parsedUrl.protocol == "moz-ai:" ||
+          (parsedUrl.protocol == "about:" && parsedUrl.pathname == "smartpage")
         ) {
           // Give smart pages better looking URL to better hint the LLM
           baseToken = "SAVED_PAGE";
