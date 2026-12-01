@@ -1,6 +1,8 @@
 [DEFAULT]
 subsuite = "mozharness"
 
+["test_ab_stats.py"]
+
 ["test_base_config.py"]
 
 ["test_base_log.py"]
