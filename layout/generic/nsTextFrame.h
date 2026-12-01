@@ -942,6 +942,8 @@ class nsTextFrame : public nsIFrame {
   void InvalidateSelectionState() { mIsSelected = SelectionState::Unknown; }
 
   mozilla::UniquePtr<SelectionDetails> GetSelectionDetails();
+  mozilla::UniquePtr<SelectionDetails> GetSelectionDetails(
+      int32_t aContentLength);
 
   // Whether a selection of aSelectionType can draw decoration lines on this
   // frame. aHighlightName is the name of the highlight if aSelectionType is
@@ -949,9 +951,12 @@ class nsTextFrame : public nsIFrame {
   bool SelectionMayDrawDecorations(mozilla::SelectionType aSelectionType,
                                    nsAtom* aHighlightName);
 
+  // aContentLength is the content length of this frame. During reflow it may
+  // be shorter than GetContentLength(), because the next continuation that
+  // will hold the remaining text may not exist yet.
   void UnionAdditionalOverflow(nsPresContext* aPresContext, nsIFrame* aBlock,
                                PropertyProvider& aProvider,
-                               nsRect* aInkOverflowRect,
+                               int32_t aContentLength, nsRect* aInkOverflowRect,
                                bool aIncludeTextDecorations,
                                bool aIncludeShadows);
 
@@ -1044,8 +1049,9 @@ class nsTextFrame : public nsIFrame {
 
   // Set non empty rect to aRect, it should be overflow rect or frame rect.
   // If the result rect is larger than the given rect, this returns true.
+  // aContentLength is as in UnionAdditionalOverflow.
   bool CombineSelectionUnderlineRect(nsPresContext* aPresContext,
-                                     nsRect& aRect);
+                                     int32_t aContentLength, nsRect& aRect);
 
   // Returns the appropriate shadows, if any, for the given
   // type of selection.
