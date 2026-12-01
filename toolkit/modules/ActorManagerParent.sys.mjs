@@ -512,6 +512,7 @@ let JSWINDOWACTORS = {
       "data:text/html,*",
       "about:reader?*",
       "about:smartpage?*",
+      "moz-ai://*/*",
     ],
     messageManagerGroups: ["browsers", "headless-browsers"],
     safeForUntrustedWebProcess: true,
