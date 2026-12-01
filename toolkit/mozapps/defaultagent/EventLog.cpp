@@ -4,6 +4,48 @@
 
 #include "EventLog.h"
 
-// This is an easy way to expose `MOZ_APP_DISPLAYNAME` to Rust code.
+#ifdef NS_NO_XPCOM
+
 const wchar_t* gWinEventLogSourceName =
     L"" MOZ_APP_DISPLAYNAME " Default Browser Agent";
+
+#else
+
+#  include <cstdarg>
+#  include <memory>
+
+#  include "nsString.h"
+
+namespace mozilla::default_agent {
+
+LazyLogModule gDefaultAgentLog{"DefaultAgent"};
+
+void LogErrorHresult(HRESULT aHr, const char* aFunction, int aLine) {
+  MOZ_LOG(gDefaultAgentLog, LogLevel::Error,
+          ("0x%lX in %s:%d", aHr, aFunction, aLine));
+}
+
+void LogErrorMessage(const wchar_t* aFormat, const char* aFunction, int aLine,
+                     ...) {
+  va_list ap;
+  va_start(ap, aLine);
+  int bufferSize{_vscwprintf(aFormat, ap)};
+  va_end(ap);
+  if (bufferSize < 0) {
+    return;
+  }
+  ++bufferSize;
+  auto message{std::make_unique<wchar_t[]>(bufferSize)};
+
+  va_start(ap, aLine);
+  vswprintf(message.get(), bufferSize, aFormat, ap);
+  va_end(ap);
+
+  NS_ConvertUTF16toUTF8 utf8Message{message.get()};
+  MOZ_LOG(gDefaultAgentLog, LogLevel::Error,
+          ("%s (%s:%d)", utf8Message.get(), aFunction, aLine));
+}
+
+}  // namespace mozilla::default_agent
+
+#endif  // NS_NO_XPCOM
