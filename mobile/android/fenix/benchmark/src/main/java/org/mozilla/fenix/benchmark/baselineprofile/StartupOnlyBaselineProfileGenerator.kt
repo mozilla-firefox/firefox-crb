@@ -49,6 +49,7 @@ class StartupOnlyBaselineProfileGenerator {
         rule.collect(
             packageName = TARGET_PACKAGE,
             maxIterations = baselineProfileMaxIterations(),
+            includeInStartupProfile = true,
         ) {
             startupOnlyJourney()
         }

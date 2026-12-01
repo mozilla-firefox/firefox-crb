@@ -42,6 +42,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from enum import Enum
 
 
@@ -71,6 +72,9 @@ class ArtifactType(Enum):
 
     BASELINE_PROFILE = (
         "artifacts/sdcard/Android/media/org.mozilla.fenix.benchmark/*-baseline-prof.txt"
+    )
+    STARTUP_PROFILE = (
+        "artifacts/sdcard/Android/media/org.mozilla.fenix.benchmark/*-startup-prof.txt"
     )
     CRASH_LOG = "data_app_crash*.txt"
     MACROBENCHMARK = (
@@ -209,8 +213,10 @@ def gcloud_storage_cp(artifact, dest):
                 logging.error(f"Network error accessing GCS path: {artifact}")
             else:
                 logging.error(f"Failed to copy file {artifact}: {result.stderr}")
+        return result.returncode == 0
     except Exception as e:
         logging.error(f"Error executing gcloud storage: {e}")
+        return False
 
 
 def parse_crash_log(log_path):
@@ -298,6 +304,27 @@ def process_baseline_profile_artifacts(root_gcs_path, device_names):
 
         gcloud_storage_cp(artifact, dest_path)
         downloaded_files.append(dest_path)
+
+    startup_artifacts = fetch_artifacts(
+        root_gcs_path, device, ArtifactType.STARTUP_PROFILE.value
+    )
+    if not startup_artifacts:
+        exit_with_error(f"No startup profile artifacts found for device: {device}")
+
+    startup_rules = set()
+    with tempfile.TemporaryDirectory() as temp_dir:
+        for index, artifact in enumerate(startup_artifacts):
+            path = os.path.join(temp_dir, str(index))
+            if not gcloud_storage_cp(artifact, path):
+                exit_with_error(f"Could not download startup profile: {artifact}")
+            with open(path) as profile:
+                startup_rules.update(line.strip() for line in profile if line.strip())
+
+    if not startup_rules:
+        exit_with_error("Startup profile artifacts are empty")
+    startup_path = os.path.join(Worker.BASELINE_PROFILE_DIR.value, "startup-prof.txt")
+    with open(startup_path, "w") as profile:
+        profile.write("\n".join(sorted(startup_rules)) + "\n")
 
 
 def process_macrobenchmark_artifact(root_gcs_path, device_names):
