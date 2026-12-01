@@ -10902,8 +10902,13 @@ bool PresShell::DoReflow(nsIFrame* target, bool aInterruptible,
 
   target->SetSize(boundsRelativeToTarget.Size());
   target->DidReflow(mPresContext, nullptr);
-  if (target->IsInScrollAnchorChain()) {
-    ScrollAnchorContainer* container = ScrollAnchorContainer::FindFor(target);
+  // The ancestors of a reflow root are not reflowed, but their scroll
+  // containers check their anchors as they do after a reflow from the root
+  // frame.
+  for (ScrollAnchorContainer* container =
+           ScrollAnchorContainer::FindFor(target);
+       container;
+       container = ScrollAnchorContainer::FindFor(container->Frame())) {
     PostPendingScrollAnchorAdjustment(container);
   }
   if (MOZ_UNLIKELY(isBSizeLimitReflow)) {
