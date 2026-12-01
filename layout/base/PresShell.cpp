@@ -13184,11 +13184,17 @@ void PresShell::UpdateHiddenContentInForcedLayout(nsIFrame* aFrame) {
                    NS_FRAME_IS_DIRTY);
 }
 
-void PresShell::EnsureReflowIfFrameHasHiddenContent(nsIFrame* aFrame) {
-  MOZ_ASSERT(mHiddenContentInForcedLayout.IsEmpty());
+nsIFrame* PresShell::GetPrimaryFrameAfterLayoutFlush(nsIContent& aContent) {
+  nsIFrame* frame = aContent.GetPrimaryFrame();
+  if (!frame) {
+    return nullptr;
+  }
 
-  UpdateHiddenContentInForcedLayout(aFrame);
-  ReflowForHiddenContentIfNeeded();
+  RefPtr<PresShell> shell = frame->PresShell();
+  MOZ_ASSERT(shell->mHiddenContentInForcedLayout.IsEmpty());
+  shell->UpdateHiddenContentInForcedLayout(frame);
+  shell->ReflowForHiddenContentIfNeeded();
+  return aContent.GetPrimaryFrame();
 }
 
 bool PresShell::IsForcingLayoutForHiddenContent(const nsIFrame* aFrame) const {

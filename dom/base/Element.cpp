@@ -282,18 +282,10 @@ nsIFrame* nsIContent::GetPrimaryFrame(mozilla::FlushType aType) {
     doc->FlushPendingNotifications(aType);
   }
 
-  auto* frame = GetPrimaryFrame();
-  if (!frame) {
-    return nullptr;
-  }
-
-  RefPtr<mozilla::PresShell> presShell = frame->PresShell();
   if (aType == mozilla::FlushType::Layout) {
-    presShell->EnsureReflowIfFrameHasHiddenContent(frame);
-    frame = GetPrimaryFrame();
+    return mozilla::PresShell::GetPrimaryFrameAfterLayoutFlush(*this);
   }
-
-  return frame;
+  return GetPrimaryFrame();
 }
 
 bool nsIContent::IsSelectable() const {
