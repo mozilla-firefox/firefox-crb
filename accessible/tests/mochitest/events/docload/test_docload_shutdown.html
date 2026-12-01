@@ -43,9 +43,18 @@
       const aURL = "../../events/docload/docload_wnd.html";
       const reordered = waitForEvent(EVENT_REORDER, rootAcc);
       const hidden = waitForEvent(EVENT_HIDE, "iframe");
+      // Closing the dialog only moves focus back to this document if the
+      // window manager has activated the dialog first.
+      const dialogFocused = waitForEvent(
+        EVENT_FOCUS,
+        e =>
+          e.accessible instanceof Ci.nsIAccessibleDocument &&
+          e.accessible.URL.endsWith("docload_wnd.html")
+      );
       let dialog = window.browsingContext.topChromeWindow.openDialog(aURL);
       await reordered;
       let iframe = (await hidden).DOMNode;
+      await dialogFocused;
 
       testAccessibleTree(rootAcc, {
         role: ROLE_APP_ROOT,
