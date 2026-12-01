@@ -245,6 +245,12 @@ class ImportableLearnMoreAutocompleteItem extends AutocompleteItem {
   }
 }
 
+const IMPORT_LOGINS_L10N_IDS = {
+  chrome: "autocomplete-import-logins-chrome",
+  chromium: "autocomplete-import-logins-chromium",
+  "chromium-edge": "autocomplete-import-logins-chromium-edge",
+};
+
 class ImportableLoginsAutocompleteItem extends AutocompleteItem {
   #actor;
 
@@ -258,7 +264,7 @@ class ImportableLoginsAutocompleteItem extends AutocompleteItem {
         browserId,
       },
       l10n: {
-        id: `autocomplete-import-logins-${browserId}`,
+        id: IMPORT_LOGINS_L10N_IDS[browserId],
         args: { host: hostname.replace(/^www\./, "") },
       },
       // eslint-disable-next-line mozilla/no-browser-refs-in-toolkit
