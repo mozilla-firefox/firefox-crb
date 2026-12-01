@@ -384,10 +384,11 @@ class PresShell final : public nsStubDocumentObserver,
  public:
   /**
    * Updates pending layout, assuming reasonable (up-to-date, or mid-update for
-   * container queries) styling of the page. Returns whether a reflow did not
-   * get interrupted (and thus layout should be considered fully up-to-date).
+   * container queries) styling of the page. Returns false if reflow commands
+   * were interrupted or deferred for a geometry query.
    */
-  MOZ_CAN_RUN_SCRIPT_BOUNDARY bool DoFlushLayout(bool aInterruptible);
+  MOZ_CAN_RUN_SCRIPT_BOUNDARY bool DoFlushLayout(
+      bool aInterruptible, GeometryQuery* aGeometryQuery = nullptr);
 
   enum class MobileViewportManagerUpdate : uint8_t {
     // The pres shell is initializing. Nothing is laid out yet, so don't reflow.
@@ -1836,6 +1837,12 @@ class PresShell final : public nsStubDocumentObserver,
   void FrameNeedsToContinueReflow(nsIFrame* aFrame);
 
   /**
+   * Returns the frame for getBoundingClientRect after completing layout work
+   * that can affect its rectangle.
+   */
+  static nsIFrame* FlushForBoundingClientRect(dom::Element&);
+
+  /**
    * Notification sent by a frame informing the pres shell that it is about to
    * be destroyed.
    * This allows any outstanding references to the frame to be cleaned up
@@ -2028,6 +2035,8 @@ class PresShell final : public nsStubDocumentObserver,
   // without interruptions.
   MOZ_CAN_RUN_SCRIPT bool ProcessReflowCommands(bool aInterruptible);
 
+  bool HasGeometryQueryLayoutDependencies() const;
+  bool TryDeferLayoutFlushForGeometryOf(const dom::Element&);
   void RequeueInvalidIndependentReflowRoots();
 
   /**
@@ -3258,6 +3267,11 @@ class PresShell final : public nsStubDocumentObserver,
 
   // Reflow roots that need to be reflowed.
   DepthOrderedFrameList mDirtyRoots;
+
+  uint64_t mLastDeferredGeometryQueryRestyleGeneration = 0;
+  uint8_t mGeometryQueryDeferralCost = 0;
+  // Whether a reflow request or text change followed the last deferral.
+  bool mChangedSinceGeometryQueryDeferral = false;
 
   // These two fields capture call stacks of any changes that require a restyle
   // or a reflow. Only the first change per restyle / reflow is recorded (the

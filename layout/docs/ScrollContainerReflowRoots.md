@@ -2,17 +2,21 @@
 
 An eligible `ScrollContainerFrame` can become a dynamic [reflow
 root](LayoutOverview.md#reflow), allowing changes inside it to be reflowed without
-reflowing its parent. For example, changing text inside a definite-size scroll
-container need not reflow an input beside it.
+reflowing its parent. `Element::GetBoundingClientRect()` can then leave that work
+pending when the queried rectangle is unaffected. For example, changing text
+inside a definite-size scroll container need not change an input beside it.
 
-Independent reflow must produce the layout that a reflow from the parent
-produces.
+Independent reflow must preserve layout even without geometry queries. Skipping
+a flush additionally requires that pending work cannot affect the queried
+rectangle through layout dependencies, callbacks, or scroll adjustments.
 
 ## Admission and revalidation
 
 Admission requires `layout.independent-scroll-reflow-roots.enabled` and the
-existing `layout.dynamic-reflow-roots.enabled` preference. Disabling the
-dedicated preference retains existing dynamic reflow roots.
+existing `layout.dynamic-reflow-roots.enabled` preference. Query skipping
+additionally requires
+`layout.independent-scroll-reflow-roots.defer-geometry-queries`. Disabling the
+dedicated preferences retains existing dynamic reflow roots.
 
 `ScrollContainerFrame::Reflow()` records a candidate only when its parent provides
 finite computed inline and block sizes and `MayUseIndependentReflowRoot()` accepts
@@ -37,7 +41,7 @@ found through ancestor fixed-position containing blocks, accounting for anonymou
 scrolled frames that own their outer frame's child lists. Canvas and viewport
 lists are also checked because top-layer boxes can escape normal containing
 blocks. This proof has a traversal budget: expensive cases retain normal reflow
-boundaries rather than making admission scan unbounded child lists.
+boundaries rather than making admission or queries scan unbounded child lists.
 
 `MayBeIndependentReflowRoot()` exposes the candidate hint;
 `IsIndependentReflowRoot()` revalidates the current style and frame tree. Before
@@ -66,3 +70,50 @@ sizing, even when reflow stops at the root. Their invalidation continues upward;
 fixed inline sizes and inline-size containment retain the usual boundary. This
 keeps intrinsic-size caches current if an ancestor later switches to
 `width: max-content`.
+
+## Geometry queries
+
+`PresShell::FlushForBoundingClientRect()` requests a normal layout flush with an
+optional geometry-query context. Parent documents always complete their layout
+flush. In the queried document, `DoFlushLayout()` updates quotes and counters
+before deciding whether to defer `ProcessReflowCommands()`. Rejected queries
+continue through the same flush; they do not repeat style processing or parent
+document traversal. Shared flush preparation and final scroll resnapping follow
+the normal path.
+
+`PresShell::TryDeferLayoutFlushForGeometryOf()` requires a clean queried frame
+outside every pending reflow root, with every root still independently reflowable.
+Nonlocal layout dependencies and pending work such as reflow callbacks, paint
+unsuppression, or scroll adjustments force reflow-command processing. Registered
+reflow observers also force reflow because their callbacks can change geometry.
+DevTools features that register a reflow observer can therefore affect whether a
+geometry-query bug reproduces.
+Cheap root checks precede ancestry and out-of-flow scans. A 64-credit budget
+bounds repeated validation between reflows. A successful deferral costs one
+credit when a restyle, a reflow request, or a text change has occurred since
+the previous deferral, and eight credits otherwise. The query flushes layout
+when the remaining budget cannot cover its cost.
+
+Nonzero scroll offsets are allowed. An admitted root retains its outer bounds
+and clips its contents, so internal changes cannot alter an ancestor's scroll
+range. A change to those bounds requires parent reflow, which the query checks
+still reject. Scroll anchoring is a separate dependency: an ancestor can select
+an anchor inside a nested scroller, and reflowing that scroller can then adjust
+the ancestor's scroll position. A dirty root in a scroll anchor chain forces a
+full flush, as do pending anchor selections or adjustments.
+
+## Diagnostics and regression tests
+
+`layout.independent-scroll-reflow-roots.verify` defaults to true in
+`DEBUG` and `FUZZING` builds. It compares exact app-unit rectangles before and
+after a full layout flush and crashes on a mismatch. Comparison also requires
+the original frame, document, and shell to survive. The crash makes an incorrect
+skip visible to debug CI and fuzzers. Verification drains pending work, so tests
+of consecutive deferrals and performance measurements disable it.
+
+Both sides of verification share reflow-root classification and intrinsic-size
+invalidation. Tests therefore also check independently expected geometry and
+rendering, including sizing, baselines, static positions, iframe resizing, and
+scroll clamping. Comparisons with fresh layout cover perspective-dependent
+scrollbars, and rendering tests cover roots losing eligibility without a geometry
+query.

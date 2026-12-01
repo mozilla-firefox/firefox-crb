@@ -1,0 +1,427 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Queries outside dirty scroll roots leave their reflow pending</title>
+<link rel="help" href="https://drafts.csswg.org/cssom-view/#dom-element-getboundingclientrect">
+<link rel="help" href="https://drafts.csswg.org/css-scroll-anchoring-1/#suppression-window">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+setup({explicit_done: true});
+const utils = SpecialPowers.getDOMWindowUtils(window);
+addEventListener("load", () => requestAnimationFrame(() => requestAnimationFrame(runTests)));
+
+function fixture(t, type) {
+  const host = document.createElement("div");
+  host.style.width = "600px";
+  host.innerHTML = `
+    <div class="scroller" style="overflow:hidden;position:relative;width:200px;height:100px">
+      <div class="content" style="white-space:pre;font:10px/10px monospace">x</div>
+    </div><input type="${type}" style="width:120px;height:30px">`;
+  document.body.append(host);
+  t.add_cleanup(() => host.remove());
+  host.offsetHeight;
+  return host;
+}
+
+async function frameFixture(t, markup) {
+  const frame = document.createElement("iframe");
+  frame.style.cssText = "width:640px;height:360px;border:0";
+  const loaded = new Promise(resolve => frame.onload = resolve);
+  frame.srcdoc = `<!doctype html><style>body{margin:0}</style>${markup}`;
+  document.body.append(frame);
+  t.add_cleanup(() => frame.remove());
+  await loaded;
+  const win = frame.contentWindow;
+  await new Promise(resolve => win.requestAnimationFrame(() => win.requestAnimationFrame(resolve)));
+  return frame;
+}
+
+function runTests() {
+  for (const type of ["text", "search", "number", "range", "date", "file", "checkbox"]) {
+    test(t => {
+      const host = fixture(t, type);
+      const content = host.querySelector(".content");
+      const input = host.querySelector("input");
+      const before = utils.framesReflowed;
+      for (const lines of [3, 20, 2]) {
+        content.firstChild.data = "x\n".repeat(lines);
+        input.getBoundingClientRect();
+        assert_equals(utils.framesReflowed, before, "Queries leave layout pending");
+      }
+      assert_equals(content.getBoundingClientRect().height, 20);
+      assert_greater_than(utils.framesReflowed, before, "Querying the dirty subtree completes its reflow");
+    }, `Queries on a clean ${type} input defer unrelated layout across multiple mutations`);
+  }
+
+  test(t => {
+    const host = fixture(t, "text");
+    const input = host.querySelector("input");
+    const width = input.getBoundingClientRect().width;
+    const before = utils.framesReflowed;
+    host.querySelector(".content").firstChild.data = "x\n".repeat(30);
+    input.style.width = "180px";
+    assert_equals(utils.framesReflowed, before, "The mutations leave layout pending");
+    assert_equals(input.getBoundingClientRect().width, width + 60);
+    assert_greater_than(utils.framesReflowed, before, "A dirty queried input flushes layout");
+  }, "A dirty input query flushes even when unrelated scroll-root layout is pending");
+
+  test(t => {
+    const host = fixture(t, "text");
+    const input = host.querySelector("input");
+    input.style.cssText = "field-sizing:content;font:16px/20px monospace";
+    input.value = "xxx";
+    const width = input.getBoundingClientRect().width;
+    const before = utils.framesReflowed;
+    host.querySelector(".content").firstChild.data = "x\n".repeat(30);
+    input.value = "x".repeat(30);
+    assert_greater_than(input.getBoundingClientRect().width, width);
+    assert_greater_than(utils.framesReflowed, before, "A value-dependent input size flushes layout");
+  }, "Changing a content-sized input's value updates its geometry with unrelated layout pending");
+
+  test(t => {
+    const host = fixture(t, "text");
+    const second = host.querySelector(".scroller").cloneNode(true);
+    host.prepend(second);
+    host.offsetHeight;
+    const input = host.querySelector("input");
+    const contents = host.querySelectorAll(".content");
+    const before = utils.framesReflowed;
+    for (const lines of [3, 20, 2]) {
+      for (const content of contents) {
+        content.firstChild.data = "x\n".repeat(lines);
+        input.getBoundingClientRect();
+        assert_equals(utils.framesReflowed, before, "Queries leave both roots pending");
+      }
+    }
+    for (const content of contents) {
+      assert_equals(content.getBoundingClientRect().height, 20);
+    }
+    assert_greater_than(utils.framesReflowed, before);
+  }, "Queries outside multiple dirty scroll roots defer reflow across interleaved mutations");
+
+  test(t => {
+    const host = fixture(t, "text");
+    const content = host.querySelector(".content");
+    const input = host.querySelector("input");
+    const width = input.getBoundingClientRect().width;
+    const before = utils.framesReflowed;
+    for (let i = 0; i < 56; ++i) {
+      content.style.height = `${20 + 10 * (i % 2)}px`;
+      assert_equals(input.getBoundingClientRect().width, width);
+      assert_equals(utils.framesReflowed, before, `Restyle and read ${i + 1} defer reflow`);
+      if (i === 49) {
+        input.getBoundingClientRect();
+        assert_equals(utils.framesReflowed, before, "A read after 50 restyles still defers");
+      }
+    }
+    content.style.height = "40px";
+    input.getBoundingClientRect();
+    assert_greater_than(utils.framesReflowed, before, "56 restyles and one repeated read exhaust the budget");
+    assert_equals(content.getBoundingClientRect().height, 40);
+  }, "Fresh restyles allow longer deferral up to the geometry query budget");
+
+  test(t => {
+    const host = fixture(t, "text");
+    const content = host.querySelector(".content");
+    const input = host.querySelector("input");
+    for (const height of [40, 60]) {
+      const before = utils.framesReflowed;
+      content.style.height = `${height}px`;
+      for (let i = 0; i < 8; ++i) {
+        input.getBoundingClientRect();
+        assert_equals(utils.framesReflowed, before, `Read ${i + 1} leaves layout pending`);
+      }
+      input.getBoundingClientRect();
+      assert_greater_than(utils.framesReflowed, before, "The ninth read completes pending layout");
+      assert_equals(content.getBoundingClientRect().height, height);
+    }
+  }, "Repeated reads exhaust the deferral budget and reflow resets it");
+
+  test(t => {
+    const host = fixture(t, "text");
+    const content = host.querySelector(".content");
+    const input = host.querySelector("input");
+    const before = utils.framesReflowed;
+    for (let i = 0; i < 20; ++i) {
+      content.firstChild.data = "x\n".repeat(2 + i % 2);
+      input.getBoundingClientRect();
+      assert_equals(utils.framesReflowed, before, `Text change and read ${i + 1} defer reflow`);
+    }
+    assert_equals(content.getBoundingClientRect().height, 30);
+  }, "Text changes without restyles allow longer deferral");
+
+  test(t => {
+    const host = fixture(t, "text");
+    const content = host.querySelector(".content");
+    const scroller = host.querySelector(".scroller");
+    const input = host.querySelector("input");
+    content.firstChild.data = "x\n".repeat(30);
+    input.getBoundingClientRect();
+    const before = utils.framesReflowed;
+    scroller.style.height = "auto";
+    const top = input.getBoundingClientRect().top;
+    assert_greater_than(utils.framesReflowed, before, "Revoking independence completes pending reflow");
+    assert_equals(top, scroller.getBoundingClientRect().bottom);
+    assert_equals(content.getBoundingClientRect().height, 300);
+  }, "A query flushes a queued scroll root after it becomes auto-height");
+
+  test(t => {
+    for (const display of ["block", "flex", "grid"]) {
+      const host = fixture(t, "text");
+      const scroller = host.querySelector(".scroller");
+      const content = host.querySelector(".content");
+      scroller.style.display = display;
+      content.style.alignSelf = "start";
+      const positioned = document.createElement("div");
+      positioned.style.cssText = "position:absolute;top:0;left:0;width:10px;height:10px";
+      scroller.append(positioned);
+      host.offsetHeight;
+      const before = utils.framesReflowed;
+      content.firstChild.data = "x\n".repeat(30);
+      host.querySelector("input").getBoundingClientRect();
+      assert_equals(utils.framesReflowed, before, `${display}: contained absolute children permit deferral`);
+      assert_equals(content.getBoundingClientRect().height, 300);
+    }
+  }, "Block, flex and grid scroll containers with contained absolute children permit deferred reflow");
+
+  promise_test(async t => {
+    await SpecialPowers.pushPrefEnv({set: [["layout.css.scroll-anchoring.enabled", false]]});
+    t.add_cleanup(() => SpecialPowers.popPrefEnv());
+    for (const direction of ["ltr", "rtl"]) {
+      const frame = await frameFixture(t, `
+        <div id="outer" style="overflow:hidden;position:relative;width:250px;height:80px;direction:${direction}">
+          <div style="width:500px">
+            <div style="overflow:hidden;position:relative;width:200px;height:100px">
+              <div id="content" style="white-space:pre;font:10px/10px monospace">x</div>
+            </div><input>
+          </div>
+        </div><div style="height:2000px"></div>`);
+      const win = frame.contentWindow;
+      const outer = frame.contentDocument.getElementById("outer");
+      win.scrollTo(0, 1);
+      outer.scrollTop = 20;
+      outer.scrollLeft = direction === "rtl" ? -40 : 40;
+      const input = frame.contentDocument.querySelector("input");
+      input.getClientRects();
+      assert_equals(win.scrollY, 1);
+      assert_equals(outer.scrollTop, 20);
+      assert_equals(outer.scrollLeft, direction === "rtl" ? -40 : 40);
+      const childUtils = SpecialPowers.getDOMWindowUtils(win);
+      const content = frame.contentDocument.getElementById("content");
+      content.firstChild.data = "xx";
+      content.getClientRects();
+      const before = childUtils.framesReflowed;
+      content.firstChild.data = "x\n".repeat(30);
+      input.getBoundingClientRect();
+      assert_equals(childUtils.framesReflowed, before, `${direction}: page and ancestor scrolling permit deferral`);
+      assert_equals(content.getBoundingClientRect().height, 300);
+    }
+  }, "Queries on a scrolled page with LTR or RTL scrolled ancestors defer layout when anchoring is disabled");
+
+  promise_test(async t => {
+    await SpecialPowers.pushPrefEnv({set: [
+      ["layout.css.scroll-anchoring.enabled", true],
+      ["general.smoothScroll", false],
+    ]});
+    t.add_cleanup(() => SpecialPowers.popPrefEnv());
+    const frame = await frameFixture(t, `
+      <div style="height:100px"></div>
+      <div id="anchor" style="height:200px"></div>
+      <div style="overflow:hidden;position:relative;width:200px;height:100px">
+        <div id="content" style="white-space:pre;font:10px/10px monospace">x</div>
+      </div><input>
+      <div style="height:2000px"></div>`);
+    const win = frame.contentWindow;
+    const doc = frame.contentDocument;
+    const content = doc.getElementById("content");
+    const input = doc.querySelector("input");
+    win.scrollTo(0, 150);
+    content.firstChild.data = "xx";
+    content.getClientRects();
+    const top = input.getBoundingClientRect().top;
+    const childUtils = SpecialPowers.getDOMWindowUtils(win);
+    const before = childUtils.framesReflowed;
+    content.firstChild.data = "x\n".repeat(30);
+    assert_equals(input.getBoundingClientRect().top, top);
+    assert_equals(childUtils.framesReflowed, before, "The anchor outside the dirty root permits deferral");
+    assert_equals(content.getBoundingClientRect().height, 300);
+    assert_equals(win.scrollY, 150);
+    assert_equals(input.getBoundingClientRect().top, top);
+  }, "Queries on a scrolled page defer layout when the scroll anchor is outside the dirty scroll root");
+
+  promise_test(async t => {
+    await SpecialPowers.pushPrefEnv({set: [
+      ["layout.css.scroll-anchoring.enabled", true],
+      ["general.smoothScroll", false],
+    ]});
+    t.add_cleanup(() => SpecialPowers.popPrefEnv());
+    for (const reselect of [false, true]) {
+      const frame = await frameFixture(t, `
+        <div style="height:1000px;overflow-anchor:none"></div>
+        <div id="root" style="overflow:hidden;position:relative;width:200px;height:300px">
+          <div id="above" style="height:60px"></div>
+          ${Array.from({length: 10}, (_, i) => `<div id="a${i}" style="height:20px">anchor ${i}</div>`).join("")}
+        </div><div id="target" style="height:30px;overflow-anchor:none"></div>
+        <div style="height:1500px;overflow-anchor:none"></div>`);
+      const win = frame.contentWindow;
+      win.scrollTo(0, 1080);
+      await new Promise(resolve => win.requestAnimationFrame(() => win.requestAnimationFrame(resolve)));
+      const doc = frame.contentDocument;
+      const target = doc.getElementById("target");
+      const top = target.getBoundingClientRect().top;
+      assert_equals(win.scrollY, 1080);
+      if (reselect) {
+        doc.getElementById("a1").remove();
+      }
+      doc.getElementById("above").style.height = "100px";
+      const adjustment = reselect ? 20 : 40;
+      assert_equals(target.getBoundingClientRect().top, top - adjustment,
+        `reselect=${reselect}: the query observes anchoring`);
+      assert_equals(win.scrollY, 1080 + adjustment);
+      frame.remove();
+    }
+  }, "Geometry queries account for ancestor anchoring inside dirty nested scroll containers");
+
+  promise_test(async t => {
+    const host = fixture(t, "text");
+    const scroller = host.querySelector(".scroller");
+    scroller.style.contain = "layout size";
+    scroller.after(scroller.cloneNode(true));
+    const [first, second] = host.querySelectorAll(".content");
+    first.style.height = second.style.height = "20px";
+    host.offsetHeight;
+    await SpecialPowers.pushPrefEnv({set: [["layout.dynamic-reflow-roots.enabled", false]]});
+    t.add_cleanup(() => SpecialPowers.popPrefEnv());
+    for (const height of [30, 20]) {
+      second.style.height = `${height}px`;
+      second.getBoundingClientRect();
+    }
+    const before = utils.framesReflowed;
+    first.style.height = "40px";
+    assert_equals(first.getBoundingClientRect().height, 40);
+    const firstCount = utils.framesReflowed - before;
+    const between = utils.framesReflowed;
+    second.style.height = "40px";
+    assert_equals(second.getBoundingClientRect().height, 40);
+    assert_equals(utils.framesReflowed - between, firstCount,
+      "Retiring experimental eligibility retains the native containment reflow boundary");
+  }, "Disabling dynamic roots preserves existing size-contained reflow roots");
+
+  promise_test(async t => {
+    await SpecialPowers.pushPrefEnv({set: [["nglayout.initialpaint.delay", 60000]]});
+    t.add_cleanup(() => SpecialPowers.popPrefEnv());
+    const frame = document.createElement("iframe");
+    t.add_cleanup(() => frame.remove());
+    utils.advanceTimeAndRefresh(0);
+    t.add_cleanup(() => utils.restoreNormalRefresh());
+    const finished = new Promise(resolve => {
+      frame.addEventListener("fixture-ready", () => {
+        const win = frame.contentWindow;
+        const frameUtils = SpecialPowers.getDOMWindowUtils(win);
+        const target = win.document.querySelector("#target");
+        let before;
+        t.step(() => {
+          target.getClientRects();
+          assert_true(frameUtils.paintingSuppressed, "Painting starts suppressed");
+
+          before = frameUtils.framesReflowed;
+          win.document.querySelector("#text").firstChild.data = "x\n".repeat(30);
+          target.getBoundingClientRect();
+          assert_equals(frameUtils.framesReflowed, before, "The query can defer reflow before unsuppression is requested");
+        });
+        step_timeout(() => {
+          t.step(() => {
+            assert_equals(frameUtils.framesReflowed, before, "Finishing the load leaves reflow pending");
+            assert_true(frameUtils.paintingSuppressed, "Painting stays suppressed until reflow completes");
+            target.getBoundingClientRect();
+            assert_false(frameUtils.paintingSuppressed, "The query completes reflow and unsuppresses painting");
+          });
+          resolve();
+        }, 0);
+      }, {once: true});
+    });
+    document.body.append(frame);
+    frame.getClientRects();
+    frame.srcdoc = `<!doctype html>
+      <div style="overflow:hidden;position:relative;width:200px;height:100px">
+        <div id="text" style="white-space:pre;font:10px/10px monospace">x</div>
+      </div><div id="target"></div>
+      <script>addEventListener("pageshow", () => frameElement.dispatchEvent(new Event("fixture-ready")));<\/script>`;
+    await finished;
+  }, "Geometry queries complete pending reflow when painting needs to be unsuppressed");
+
+  async function checkReflowObservers(t, verify) {
+    await SpecialPowers.pushPrefEnv({set: [
+      ["layout.independent-scroll-reflow-roots.verify", verify],
+    ]});
+    t.add_cleanup(() => SpecialPowers.popPrefEnv());
+    for (const action of ["remove", "resize", "scroll"]) {
+      const host = fixture(t, "text");
+      host.style.cssText += ";overflow:auto;position:relative;height:100px";
+      const input = host.querySelector("input");
+      input.style.cssText = "display:block;width:120px;height:30px;border:0;padding:0";
+      host.id = `observer-${action}`;
+      if (!verify) {
+        input.getClientRects();
+        const text = host.querySelector(".content").firstChild;
+        const before = utils.framesReflowed;
+        text.data = "x\n".repeat(30);
+        input.getBoundingClientRect();
+        assert_equals(utils.framesReflowed, before, `${action}: the same query defers reflow without an observer`);
+        text.data = "x";
+        input.getClientRects();
+      }
+      const result = await SpecialPowers.spawn(window, [host.id, action], (id, action) => {
+        const host = content.document.getElementById(id);
+        const input = host.querySelector("input");
+        const initial = input.getBoundingClientRect();
+        const shell = content.docShell;
+        let calls = 0;
+        const observer = {
+          QueryInterface: ChromeUtils.generateQI(["nsIReflowObserver", "nsISupportsWeakReference"]),
+          reflow() {
+            if (++calls !== 1) {
+              return;
+            }
+            if (action === "remove") {
+              input.remove();
+            } else if (action === "resize") {
+              input.style.width = "180px";
+              input.getClientRects();
+            } else {
+              host.scrollTop = 1;
+            }
+          },
+          reflowInterruptible() {
+            this.reflow();
+          },
+        };
+        shell.addWeakReflowObserver(observer);
+        try {
+          host.querySelector(".content").firstChild.data = "x\n".repeat(30);
+          const rect = input.getBoundingClientRect();
+          return {calls, width: rect.width, height: rect.height, topChange: rect.top - initial.top};
+        } finally {
+          shell.removeWeakReflowObserver(observer);
+        }
+      });
+      assert_greater_than(result.calls, 0, `${action}: the observer ran`);
+      if (action === "remove") {
+        assert_equals(result.width, 0);
+        assert_equals(result.height, 0);
+      } else if (action === "resize") {
+        assert_equals(result.width, 180);
+      } else {
+        assert_equals(result.topChange, -1);
+      }
+    }
+  }
+
+  for (const verify of [false, true]) {
+    promise_test(t => checkReflowObservers(t, verify),
+      `Geometry queries run reflow observers that remove, resize or scroll the queried frame (verify=${verify})`);
+  }
+  done();
+}
+</script>

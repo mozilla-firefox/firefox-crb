@@ -12028,6 +12028,23 @@
   value: @IS_NIGHTLY_BUILD@
   mirror: always
 
+# Let getBoundingClientRect leave reflow pending in independent scroll-container
+# reflow roots that cannot affect its result.
+- name: layout.independent-scroll-reflow-roots.defer-geometry-queries
+  type: bool
+  value: @IS_NIGHTLY_BUILD@
+  mirror: always
+
+# Compare skipped geometry queries with a full layout flush.
+- name: layout.independent-scroll-reflow-roots.verify
+  type: bool
+#if defined(FUZZING) || defined(DEBUG)
+  value: true
+#else
+  value: false
+#endif
+  mirror: always
+
 # Enable/disable interruptible reflow, which allows reflows to stop
 # before completion (and display the partial results) when user events
 # are pending.

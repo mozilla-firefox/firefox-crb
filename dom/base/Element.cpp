@@ -1188,7 +1188,7 @@ double Element::CurrentCSSZoom() {
 already_AddRefed<DOMRect> Element::GetBoundingClientRect() {
   RefPtr<DOMRect> rect = new DOMRect(ToSupports(OwnerDoc()));
 
-  nsIFrame* frame = GetPrimaryFrame(FlushType::Layout);
+  nsIFrame* frame = PresShell::FlushForBoundingClientRect(*this);
   if (!frame || frame->HasAnyStateBits(NS_FRAME_IS_NONDISPLAY)) {
     // display:none, perhaps? Return the empty rect
     return rect.forget();
