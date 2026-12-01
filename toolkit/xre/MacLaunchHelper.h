@@ -35,6 +35,10 @@ bool InstallPrivilegedHelperWithId(const char* helperId,
 bool InstallElevatedUpdater(bool* aIsCanceled = nullptr);
 // Returns whether the privileged updater helper is handling an update.
 bool IsElevatedUpdaterBusy();
+// Returns true if the updater's privileged helper is installed under
+// /Library/PrivilegedHelperTools/ and its launchd plist is in place, in which
+// case callers can skip installing it (and its admin auth prompt).
+bool PrivilegedHelperAlreadyInstalled();
 }
 
 #endif

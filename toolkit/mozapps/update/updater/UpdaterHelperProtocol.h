@@ -43,15 +43,14 @@ typedef NS_ENUM(NSInteger, UpdaterHelperApplyResult) {
 // Apply a pending update with the supplied updater arguments. The helper takes
 // the first request that it receives, and replies to any later applyUpdate
 // with UpdaterHelperApplyResultBusy right away. After the request that it
-// took, it waits up to 10 seconds for the client to disconnect and removes
-// itself.
+// took, it waits up to 10 seconds for the client to disconnect and exits. It
+// stays installed for later updates.
 - (void)applyUpdate:(NSArray<NSString*>*)aArguments
               reply:(void (^)(UpdaterHelperApplyResult aResult))aReply;
 
-// Lets a client reach a helper that is still installed from an earlier update
-// without applying an update. Like any client that disconnects before sending
-// applyUpdate, this makes the helper remove itself once the client has
-// disconnected.
+// Asks a helper that is still installed from an earlier update to remove
+// itself, without applying an update. The helper removes itself once the
+// client has disconnected.
 - (void)removeHelperWithReply:(void (^)(void))aReply;
 
 @end

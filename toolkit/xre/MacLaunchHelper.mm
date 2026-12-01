@@ -247,6 +247,26 @@ bool IsElevatedUpdaterBusy() {
   return helperBundleId && IsUpdaterHelperBusy(helperBundleId.UTF8String);
 }
 
+// Returns true if a privileged helper is installed under
+// /Library/PrivilegedHelperTools/ and registered with launchd. When that's
+// the case we can skip SMJobBless (and its admin-authentication prompt):
+// launchd will spawn the helper on demand the first time the unelevated
+// updater connects to its mach service. Both files have to be present: with
+// the binary alone launchd has nothing to start, and skipping SMJobBless
+// would leave every update failing until the plist reappears.
+bool PrivilegedHelperAlreadyInstalled() {
+  NSString* helperBundleId = GetUpdaterHelperBundleIdFromInfoPlist();
+  if (!helperBundleId) {
+    return false;
+  }
+  NSString* helperPath = [@"/Library/PrivilegedHelperTools/"
+      stringByAppendingString:helperBundleId];
+  NSString* daemonPath = [NSString
+      stringWithFormat:@"/Library/LaunchDaemons/%@.plist", helperBundleId];
+  NSFileManager* fm = [NSFileManager defaultManager];
+  return [fm fileExistsAtPath:helperPath] && [fm fileExistsAtPath:daemonPath];
+}
+
 bool LaunchElevatedUpdate(int aArgc, char** aArgv, pid_t* aPid) {
   // Install the helper before launching the unelevated updater. The updater
   // connects to the helper's mach service as soon as it starts, and a
@@ -254,11 +274,13 @@ bool LaunchElevatedUpdate(int aArgc, char** aArgv, pid_t* aPid) {
   // instead of waiting for the service to appear, so the service has to be
   // registered first. Installing the helper stops a running one, so don't
   // install it while it handles another update. The updater then gets a busy
-  // result from the running helper.
+  // result from the running helper. A helper that is already installed
+  // persists across updates, so it isn't installed again.
   MacAutoreleasePool pool;
   bool isCanceled = false;
-  bool didSucceed =
-      IsElevatedUpdaterBusy() || InstallElevatedUpdater(&isCanceled);
+  bool didSucceed = IsElevatedUpdaterBusy() ||
+                    PrivilegedHelperAlreadyInstalled() ||
+                    InstallElevatedUpdater(&isCanceled);
   NSMutableDictionary* environment =
       [[[NSProcessInfo processInfo] environment] mutableCopy];
   if (didSucceed) {
