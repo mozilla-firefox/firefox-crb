@@ -859,8 +859,12 @@ class LocalAccessible : public nsISupports, public Accessible {
     eOldFrameHasValidTransformStyle =
         1 << 10,  // frame prior to most recent style change both has transform
                   // styling and supports transforms
+    eHasCachedTransform = 1 << 11,     // a transform matrix was sent to the
+                                       // parent process cache
+    eTransformStyleChanged = 1 << 12,  // transform styling changed since the
+                                       // transform matrix was last bundled
 
-    eLastStateFlag = eOldFrameHasValidTransformStyle
+    eLastStateFlag = eTransformStyleChanged
   };
 
   /**
@@ -1009,7 +1013,7 @@ class LocalAccessible : public nsISupports, public Accessible {
    */
   RefPtr<const ComputedStyle> mOldComputedStyle;
 
-  static const uint8_t kStateFlagsBits = 11;
+  static const uint8_t kStateFlagsBits = 13;
   static const uint8_t kContextFlagsBits = 4;
 
   /**

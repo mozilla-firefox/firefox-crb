@@ -487,7 +487,6 @@ const CacheDomain = {
   GroupInfo: 0x1 << 7,
   Actions: 0x1 << 8,
   Style: 0x1 << 9,
-  TransformMatrix: 0x1 << 10,
   ScrollPosition: 0x1 << 11,
   Table: 0x1 << 12,
   TextOffsetAttributes: 0x1 << 13,

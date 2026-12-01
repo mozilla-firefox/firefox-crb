@@ -45,8 +45,8 @@ namespace a11y {
 
 // Domain sets we need commonly for functions in this file.
 static constexpr uint64_t kNecessaryBoundsDomains =
-    CacheDomain::Bounds | CacheDomain::TransformMatrix | CacheDomain::Style |
-    CacheDomain::ScrollPosition | CacheDomain::APZ;
+    CacheDomain::Bounds | CacheDomain::Style | CacheDomain::ScrollPosition |
+    CacheDomain::APZ;
 static constexpr uint64_t kNecessaryStateDomains =
     CacheDomain::State | CacheDomain::Viewport;
 
@@ -898,7 +898,7 @@ void RemoteAccessible::ApplyCrossDocOffset(nsRect& aBounds) const {
 }
 
 bool RemoteAccessible::ApplyTransform(nsRect& aCumulativeBounds) const {
-  ASSERT_DOMAINS_ACTIVE(CacheDomain::TransformMatrix, this);
+  ASSERT_DOMAINS_ACTIVE(CacheDomain::Bounds, this);
 
   // First, attempt to retrieve the transform from the cache.
   Maybe<const UniquePtr<gfx::Matrix4x4>&> maybeTransform =
