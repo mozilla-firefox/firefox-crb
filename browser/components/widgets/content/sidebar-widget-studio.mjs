@@ -153,6 +153,40 @@ export class SidebarWidgetStudio extends SidebarPage {
     </moz-widget-header>`;
   }
 
+  #moveMenuItemTemplate(widget) {
+    if (widget.enabled) {
+      return html`<panel-item
+        no-icon
+        data-l10n-id="widget-studio-card-menu-move-to-sidebar"
+        @click=${() => this.#moveToSidebar(widget)}
+      ></panel-item>`;
+    }
+    return html`<panel-item
+      no-icon
+      data-l10n-id="widget-studio-card-menu-move-to-homepage"
+      @click=${() => this.#addToHomepage(widget)}
+    ></panel-item>`;
+  }
+
+  #editMenuItemTemplate(widget) {
+    if (!this.authentication.authenticated) {
+      return nothing;
+    }
+    return html`<panel-item
+      no-icon
+      data-l10n-id="widget-studio-card-menu-edit"
+      ?disabled=${this.#editBlocked}
+      @click=${() => this.#editWidget(widget)}
+    ></panel-item>`;
+  }
+
+  #cardMenuTemplate(widget) {
+    return html`<panel-list slot="menu">
+      ${this.#editMenuItemTemplate(widget)}
+      ${this.#moveMenuItemTemplate(widget)}
+    </panel-list>`;
+  }
+
   #cardActionsTemplate(widget) {
     if (widget.enabled || widget.id != this.focusedWidgetId) {
       return nothing;
@@ -389,7 +423,9 @@ export class SidebarWidgetStudio extends SidebarPage {
         src=${widget.src}
         size=${this.#sizeOf(widget)}
         ?collapsed=${widget.enabled}
-        >${this.#collapsedHeaderTemplate(widget)}</moz-widget
+        >${this.#collapsedHeaderTemplate(widget)}${this.#cardMenuTemplate(
+          widget
+        )}</moz-widget
       >
       ${this.#cardActionsTemplate(widget)}`;
   }
