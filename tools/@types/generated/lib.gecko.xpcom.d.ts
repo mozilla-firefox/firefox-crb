@@ -22263,6 +22263,8 @@ interface nsIUpdateProcessor extends nsISupports {
   processUpdate(): void;
   /** <!-- binding_to(idl, method, XPIDL_nsIUpdateProcessor_getServiceRegKeyExists) --> */
   getServiceRegKeyExists(): boolean;
+  /** <!-- binding_to(idl, method, XPIDL_nsIUpdateProcessor_isElevatedUpdateInProgress) --> */
+  isElevatedUpdateInProgress(): boolean;
   /** <!-- binding_to(idl, method, XPIDL_nsIUpdateProcessor_attemptAutomaticApplicationRestartWithLaunchArgs) --> */
   attemptAutomaticApplicationRestartWithLaunchArgs(argvExtra: string[]): i32;
   /** <!-- binding_to(idl, method, XPIDL_nsIUpdateProcessor_waitForProcessExit) --> */

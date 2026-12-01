@@ -219,6 +219,8 @@ bool InstallElevatedUpdater(bool* aIsCanceled) {
                                        aIsCanceled);
 }
 
+bool IsElevatedUpdaterBusy() { return IsUpdaterHelperBusy(); }
+
 bool LaunchElevatedUpdate(int aArgc, char** aArgv, pid_t* aPid) {
   // Install the helper before launching the unelevated updater. The updater
   // connects to the helper's mach service as soon as it starts, and a
@@ -230,7 +232,7 @@ bool LaunchElevatedUpdate(int aArgc, char** aArgv, pid_t* aPid) {
   MacAutoreleasePool pool;
   bool isCanceled = false;
   bool didSucceed =
-      IsUpdaterHelperBusy() || InstallElevatedUpdater(&isCanceled);
+      IsElevatedUpdaterBusy() || InstallElevatedUpdater(&isCanceled);
   NSMutableDictionary* environment =
       [[[NSProcessInfo processInfo] environment] mutableCopy];
   if (didSucceed) {
