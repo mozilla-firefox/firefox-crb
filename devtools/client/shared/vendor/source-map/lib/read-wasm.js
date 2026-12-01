@@ -58,14 +58,19 @@ if (isNode) {
         ? fetch(mappingsWasm).then(response => response.arrayBuffer())
         : Promise.resolve(mappingsWasm);
     cachedGlue = Promise.all([gluePromise, bytesPromise])
-      .then(([glue, bytes]) =>
+      .then(([glue, bytes]) => {
         // On the main thread the glue lives in another global, where an object
         // literal from here fails its `Object.prototype` check for the options
         // bag, so pass the bytes directly.
-        glue
-          .default(isMainThread ? bytes : { module_or_path: bytes })
-          .then(() => glue)
-      )
+        if (isMainThread) {
+          return glue.default(bytes).then(() => glue);
+        }
+        // In the worker, compile synchronously: an async
+        // `WebAssembly.instantiate` still pending when the worker is
+        // terminated trips an assertion in debug builds (bug 2064988).
+        glue.initSync({ module: bytes });
+        return glue;
+      })
       .catch(e => {
         cachedGlue = null;
         throw e;
