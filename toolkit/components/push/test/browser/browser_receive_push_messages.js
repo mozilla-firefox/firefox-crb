@@ -226,6 +226,21 @@ const PUSH_SERVICE = Cc["@mozilla.org/push/Service;1"].getService(
   Ci.nsIPushService
 );
 
+add_setup(async function () {
+  // The Push Service connects to the real push server when the connection
+  // pref or the offline state changes, which the test harness forbids
+  let changeStateOffline = sinon
+    .stub(PUSH_SERVICE.wrappedJSObject.service, "_changeStateOfflineEvent")
+    .resolves();
+  await SpecialPowers.pushPrefEnv({
+    set: [["dom.push.connection.enabled", true]],
+  });
+  registerCleanupFunction(async () => {
+    await SpecialPowers.popPrefEnv();
+    changeStateOffline.restore();
+  });
+});
+
 async function startsPushService(pushServiceError) {
   let ensureReady = sinon
     .stub(PUSH_SERVICE.wrappedJSObject, "ensureReady")
@@ -241,8 +256,45 @@ async function startsPushService(pushServiceError) {
   }
 }
 
+function countObservers(topic) {
+  return [...Services.obs.enumerateObservers(topic)].length;
+}
+
+const READY_TOPIC = "push-service-ready";
+
+function stubPushServiceStart() {
+  return sinon.stub(PUSH_SERVICE.wrappedJSObject, "ensureReady").resolves();
+}
+
 add_task(async function test_push_service_ready() {
-  ok(await startsPushService(), "The Push Service is ready");
+  let pushServiceReadyObserver = await startsPushService();
+  ok(pushServiceReadyObserver, "The Push Service is ready");
+  is(
+    countObservers(READY_TOPIC),
+    1,
+    "The ready notification is observed until it arrives"
+  );
+
+  pushServiceReadyObserver.stop();
+  pushServiceReadyObserver.stop();
+  is(
+    countObservers(READY_TOPIC),
+    0,
+    "Stopping removes the ready observer, even if called twice"
+  );
+});
+
+add_task(async function test_push_service_ready_notification() {
+  let pushServiceReadyObserver = await startsPushService();
+
+  notifyReady();
+  await pushServiceReadyObserver.promise;
+
+  is(
+    countObservers(READY_TOPIC),
+    0,
+    "The ready observer is removed once the notification arrives"
+  );
 });
 
 add_task(async function test_push_service_disabled() {
@@ -251,6 +303,11 @@ add_task(async function test_push_service_disabled() {
       Components.Exception("", Cr.NS_ERROR_NOT_AVAILABLE)
     )),
     "The Push Service is disabled"
+  );
+  is(
+    countObservers(READY_TOPIC),
+    0,
+    "No ready observer without the Push Service"
   );
 });
 
@@ -262,20 +319,83 @@ add_task(async function test_push_service_broken() {
     e => e == pushServiceError,
     "The Push Service is broken"
   );
+  is(
+    countObservers(READY_TOPIC),
+    0,
+    "No ready observer after the Push Service fails"
+  );
 });
 
-function countObservers(topic) {
-  return [...Services.obs.enumerateObservers(topic)].length;
-}
+add_task(async function test_push_service_not_ready_if_connection_disabled() {
+  await using _pref = await SpecialPowers.prefEnv({
+    set: [["dom.push.connection.enabled", false]],
+  });
+
+  let ensureReady = stubPushServiceStart();
+
+  try {
+    ok(
+      !(await CommandLineHandler.prototype.ensurePushServiceReady()),
+      "The Push Service won't connect if connections are disabled"
+    );
+    ok(ensureReady.notCalled, "The Push Service isn't started");
+    is(
+      countObservers(READY_TOPIC),
+      0,
+      "No ready observer if connections are disabled"
+    );
+  } finally {
+    ensureReady.restore();
+  }
+});
+
+add_task(async function test_push_service_not_ready_if_offline() {
+  Services.io.offline = true;
+  let ensureReady = stubPushServiceStart();
+
+  try {
+    ok(
+      !(await CommandLineHandler.prototype.ensurePushServiceReady()),
+      "The Push Service won't connect if Firefox is offline"
+    );
+    ok(ensureReady.notCalled, "The Push Service isn't started");
+    is(
+      countObservers(READY_TOPIC),
+      0,
+      "No ready observer if Firefox is offline"
+    );
+  } finally {
+    ensureReady.restore();
+    Services.io.offline = false;
+  }
+});
 
 function countPushTopicObservers() {
   return countObservers(PUSH_SERVICE.pushTopic);
 }
 
+async function startReceiving() {
+  let receiving = CommandLineHandler.prototype.receivePushMessages();
+
+  // The observers are added after the Push Service check resolves
+  await TestUtils.waitForCondition(
+    () => countPushTopicObservers() == 1,
+    "Receiving has started",
+    10
+  );
+
+  // Wrapped, because returning the promise itself would wait for it
+  return { receiving };
+}
+
+function notifyReady() {
+  Services.obs.notifyObservers(null, READY_TOPIC);
+}
+
 add_task(async function test_push_messages_not_observed_without_push_service() {
   let pushService = sinon
     .stub(CommandLineHandler.prototype, "ensurePushServiceReady")
-    .resolves(false);
+    .resolves(null);
 
   try {
     let receiving = CommandLineHandler.prototype.receivePushMessages();
@@ -289,9 +409,7 @@ add_task(async function test_push_messages_not_observed_without_push_service() {
 const OBSERVED_TIMEOUT_MS = 100;
 
 add_task(async function test_push_messages_observed_with_push_service() {
-  let pushService = sinon
-    .stub(CommandLineHandler.prototype, "ensurePushServiceReady")
-    .resolves(true);
+  let pushService = stubPushServiceStart();
 
   await SpecialPowers.pushPrefEnv({
     set: [
@@ -312,15 +430,9 @@ add_task(async function test_push_messages_observed_with_push_service() {
     is(countPushTopicObservers(), 0, "No observer before receiving");
     is(countObservers(handledTopic), 0, "No handled observer before receiving");
 
-    let receiving = CommandLineHandler.prototype.receivePushMessages();
+    let { receiving } = await startReceiving();
 
-    // The observer is added after the Push Service check resolves
-    await TestUtils.waitForCondition(
-      () => countPushTopicObservers() == 1,
-      "One observer while receiving",
-      10
-    );
-
+    is(countPushTopicObservers(), 1, "One observer while receiving");
     is(countObservers(handledTopic), 1, "One handled observer while receiving");
 
     await receiving;
@@ -350,9 +462,7 @@ async function receivePushMessagesDurationMs({
   totalTimeoutMs,
   messagesToSend,
 }) {
-  let pushService = sinon
-    .stub(CommandLineHandler.prototype, "ensurePushServiceReady")
-    .resolves(true);
+  let pushService = stubPushServiceStart();
 
   await SpecialPowers.pushPrefEnv({
     set: [
@@ -375,10 +485,12 @@ async function receivePushMessagesDurationMs({
   }, INTERVAL_MS);
   registerCleanupFunction(() => clearInterval(sending));
 
-  let startedAt = ChromeUtils.now();
-
   try {
-    await CommandLineHandler.prototype.receivePushMessages();
+    let { receiving } = await startReceiving();
+
+    let startedAt = ChromeUtils.now();
+    notifyReady();
+    await receiving;
 
     return ChromeUtils.now() - startedAt;
   } finally {
@@ -604,9 +716,7 @@ function notificationsSampled() {
 }
 
 add_task(async function test_notifications_shown_are_counted() {
-  let pushService = sinon
-    .stub(CommandLineHandler.prototype, "ensurePushServiceReady")
-    .resolves(true);
+  let pushService = stubPushServiceStart();
 
   await using _pref = await SpecialPowers.prefEnv({
     set: [
@@ -624,14 +734,8 @@ add_task(async function test_notifications_shown_are_counted() {
   Services.fog.testResetFOG();
 
   try {
-    let receiving = CommandLineHandler.prototype.receivePushMessages();
-
-    // The observers are added after the Push Service check resolves
-    await TestUtils.waitForCondition(
-      () => countPushTopicObservers() == 1,
-      "Receiving has started",
-      10
-    );
+    let { receiving } = await startReceiving();
+    notifyReady();
 
     showNotification();
     showNotification();
@@ -687,9 +791,7 @@ async function receivePushEventsDurationMs({
   perMessageTimeoutMs = PER_MESSAGE_TIMEOUT_MS,
   totalTimeoutMs = TOTAL_TIMEOUT_MS,
 }) {
-  let pushService = sinon
-    .stub(CommandLineHandler.prototype, "ensurePushServiceReady")
-    .resolves(true);
+  let pushService = stubPushServiceStart();
   ignoreNewMessages.resetHistory();
 
   await SpecialPowers.pushPrefEnv({
@@ -708,16 +810,10 @@ async function receivePushEventsDurationMs({
   let timers = [];
 
   try {
-    let receiving = CommandLineHandler.prototype.receivePushMessages();
-
-    // The observers are added after the Push Service check resolves
-    await TestUtils.waitForCondition(
-      () => countPushTopicObservers() == 1,
-      "One observer while receiving",
-      10
-    );
+    let { receiving } = await startReceiving();
 
     let startedAt = ChromeUtils.now();
+    notifyReady();
 
     // Simulates push messages and their handling, without going through the
     // real Push Notifier
@@ -842,6 +938,37 @@ add_task(
     );
   }
 );
+
+add_task(async function test_receiving_stops_at_once_if_push_wont_connect() {
+  let pushService = stubPushServiceStart();
+  await using _pref = await SpecialPowers.prefEnv({
+    set: [
+      ["dom.push.connection.enabled", false],
+      [
+        "app.backgroundNotifications.receivePushMessages.perMessageTimeoutMs",
+        LONG_TOTAL_TIMEOUT_MS,
+      ],
+      [
+        "app.backgroundNotifications.receivePushMessages.totalTimeoutMs",
+        LONG_TOTAL_TIMEOUT_MS,
+      ],
+    ],
+  });
+
+  try {
+    let startedAt = ChromeUtils.now();
+    await CommandLineHandler.prototype.receivePushMessages();
+
+    Assert.less(
+      ChromeUtils.now() - startedAt,
+      LONG_TOTAL_TIMEOUT_MS - TOLERANCE_MS,
+      "Receiving doesn't wait for any timeout if push won't connect"
+    );
+    is(countPushTopicObservers(), 0, "No observer after receiving");
+  } finally {
+    pushService.restore();
+  }
+});
 
 add_task(async function test_stray_handled_notification_is_ignored() {
   let durationMs = await receivePushEventsDurationMs({

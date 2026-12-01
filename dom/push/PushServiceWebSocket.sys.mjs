@@ -21,6 +21,9 @@ const kPUSHWSDB_STORE_NAME = "pushapi";
 // not automatically reconnect.
 const kBACKOFF_WS_STATUS_CODE = 4774;
 
+// Duplicated in `PushComponents`, which can't import this module at startup.
+const OBSERVER_TOPIC_PUSH_SERVICE_READY = "push-service-ready";
+
 // Maps ack statuses, unsubscribe reasons, and delivery error reasons to codes
 // included in request payloads.
 const kACK_STATUS_TO_CODE = {
@@ -603,6 +606,7 @@ export var PushServiceWebSocket = {
       this._UAID = reply.uaid;
       this._currentState = STATE_READY;
       prefs.addObserver("userAgentID", this);
+      Services.obs.notifyObservers(null, OBSERVER_TOPIC_PUSH_SERVICE_READY);
 
       // Handle broadcasts received in response to the "hello" message.
       if (!lazy.ObjectUtils.isEmpty(reply.broadcasts)) {
