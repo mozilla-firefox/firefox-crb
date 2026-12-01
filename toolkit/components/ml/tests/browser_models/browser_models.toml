@@ -34,3 +34,5 @@ skip-if = [
   "tsan",
   "verify",
 ]
+
+["browser_ml_smollm2_response_format.js"]
