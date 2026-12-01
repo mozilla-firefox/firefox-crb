@@ -18729,7 +18729,6 @@ void CodeGenerator::visitAddAndStoreSlotPreserveWrapper(
   liveRegs.takeUnchecked(temp0);
   liveRegs.takeUnchecked(temp1);
   masm.preserveWrapper(obj, temp0, temp1, liveRegs);
-  bailoutIfFalseBool(temp0, ins->snapshot());
 
   Shape* shape = ins->mir()->shape();
   masm.storeObjShape(shape, obj, [](MacroAssembler& masm, const Address& addr) {
@@ -18761,7 +18760,6 @@ void CodeGenerator::visitAllocateAndStoreSlot(LAllocateAndStoreSlot* ins) {
     liveRegs.addUnchecked(obj);
     liveRegs.addUnchecked(value);
     masm.preserveWrapper(obj, temp0, temp1, liveRegs);
-    bailoutIfFalseBool(temp0, ins->snapshot());
   }
 
   masm.Push(obj);
