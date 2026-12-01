@@ -290,6 +290,7 @@ enum class FluentResourceFile : uint8_t {
   DOM_DIALOGS,
   DOM_FORM_VALIDATION,
   DOM_ACCESSIBLE,
+  TOOLKIT_KEYS,
   _COUNT
 };
 
@@ -3877,6 +3878,7 @@ class nsContentUtils {
       ChromeOnlyDispatch = ChromeOnlyDispatch::eNo);
 
   static void InitializeModifierStrings();
+  static void ClearModifierStrings();
 
   static void DropFragmentParsers();
 
@@ -4036,6 +4038,8 @@ class nsContentUtils {
    */
   static bool sFragmentParsingActive;
 
+  class ModifierStringsObserver;
+  static bool sModifierStringsObserverAdded;
   static nsString* sShiftText;
   static nsString* sControlText;
   static nsString* sCommandOrWinText;

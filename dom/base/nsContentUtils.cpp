@@ -486,6 +486,7 @@ nsIInterfaceRequestor* nsContentUtils::sSameOriginChecker = nullptr;
 
 bool nsContentUtils::sIsHandlingKeyBoardEvent = false;
 
+bool nsContentUtils::sModifierStringsObserverAdded = false;
 nsString* nsContentUtils::sShiftText = nullptr;
 nsString* nsContentUtils::sControlText = nullptr;
 nsString* nsContentUtils::sCommandOrWinText = nullptr;
@@ -1386,41 +1387,60 @@ void nsContentUtils::GetModifierSeparatorText(nsAString& text) {
   text.Assign(*sModifierSeparator);
 }
 
-void nsContentUtils::InitializeModifierStrings() {
-  // load the display strings for the keyboard accelerators
-  nsCOMPtr<nsIStringBundleService> bundleService =
-      mozilla::components::StringBundle::Service();
-  nsCOMPtr<nsIStringBundle> bundle;
-  DebugOnly<nsresult> rv = NS_OK;
-  if (bundleService) {
-    rv = bundleService->CreateBundle(
-        "chrome://global-platform/locale/platformKeys.properties",
-        getter_AddRefs(bundle));
+class nsContentUtils::ModifierStringsObserver final : public nsIObserver {
+ public:
+  NS_DECL_ISUPPORTS
+
+  NS_IMETHOD Observe(nsISupports*, const char*, const char16_t*) override {
+    nsContentUtils::ClearModifierStrings();
+    return NS_OK;
   }
 
-  NS_ASSERTION(
-      NS_SUCCEEDED(rv) && bundle,
-      "chrome://global/locale/platformKeys.properties could not be loaded");
-  nsAutoString shiftModifier;
-  nsAutoString commandOrWinModifier;
-  nsAutoString altModifier;
-  nsAutoString controlModifier;
-  nsAutoString modifierSeparator;
-  if (bundle) {
-    // macs use symbols for each modifier key, so fetch each from the bundle,
-    // which also covers i18n
-    bundle->GetStringFromName("VK_SHIFT", shiftModifier);
-    bundle->GetStringFromName("VK_COMMAND_OR_WIN", commandOrWinModifier);
-    bundle->GetStringFromName("VK_ALT", altModifier);
-    bundle->GetStringFromName("VK_CONTROL", controlModifier);
-    bundle->GetStringFromName("MODIFIER_SEPARATOR", modifierSeparator);
+ private:
+  ~ModifierStringsObserver() = default;
+};
+
+NS_IMPL_ISUPPORTS(nsContentUtils::ModifierStringsObserver, nsIObserver)
+
+void nsContentUtils::ClearModifierStrings() {
+  delete sShiftText;
+  sShiftText = nullptr;
+  delete sControlText;
+  sControlText = nullptr;
+  delete sCommandOrWinText;
+  sCommandOrWinText = nullptr;
+  delete sAltText;
+  sAltText = nullptr;
+  delete sModifierSeparator;
+  sModifierSeparator = nullptr;
+}
+
+void nsContentUtils::InitializeModifierStrings() {
+  if (!sModifierStringsObserverAdded && NS_IsMainThread()) {
+    if (nsCOMPtr<nsIObserverService> obs = services::GetObserverService()) {
+      RefPtr<ModifierStringsObserver> observer = new ModifierStringsObserver();
+      obs->AddObserver(observer, "intl:app-locales-changed", false);
+      Preferences::AddStrongObserver(observer, "intl.l10n.pseudo"_ns);
+      sModifierStringsObserverAdded = true;
+    }
   }
-  // if any of these don't exist, we get  an empty string
-  sShiftText = new nsString(std::move(shiftModifier));
-  sCommandOrWinText = new nsString(std::move(commandOrWinModifier));
-  sAltText = new nsString(std::move(altModifier));
-  sControlText = new nsString(std::move(controlModifier));
-  sModifierSeparator = new nsString(std::move(modifierSeparator));
+
+  auto format = [](const nsLiteralCString& aL10nId) {
+    nsAutoString text;
+    // If the message can't be formatted, the label is left empty.
+    (void)FormatFluentString(FluentResourceFile::TOOLKIT_KEYS, aL10nId, {},
+                             text);
+    return new nsString(std::move(text));
+  };
+  sShiftText = format("keyboard-key-shift"_ns);
+  sCommandOrWinText = format("keyboard-key-command-or-win"_ns);
+  sAltText = format("keyboard-key-alt"_ns);
+  sControlText = format("keyboard-key-control"_ns);
+#ifdef XP_MACOSX
+  sModifierSeparator = new nsString();
+#else
+  sModifierSeparator = format("keyboard-key-modifier-separator"_ns);
+#endif
 }
 
 mozilla::EventClassID nsContentUtils::GetEventClassIDFromMessage(
@@ -2473,16 +2493,7 @@ void nsContentUtils::Shutdown() {
   delete sBlockedScriptRunners;
   sBlockedScriptRunners = nullptr;
 
-  delete sShiftText;
-  sShiftText = nullptr;
-  delete sControlText;
-  sControlText = nullptr;
-  delete sCommandOrWinText;
-  sCommandOrWinText = nullptr;
-  delete sAltText;
-  sAltText = nullptr;
-  delete sModifierSeparator;
-  sModifierSeparator = nullptr;
+  ClearModifierStrings();
 
   delete sJSScriptBytecodeMimeType;
   sJSScriptBytecodeMimeType = nullptr;
@@ -5943,6 +5954,7 @@ static const char* const gFluentResourceFilePaths[][2] = {
     {"dom/dialogs.ftl", "branding/brand.ftl"},
     {"dom/form-validation.ftl"},
     {"dom/accessible.ftl"},
+    {"toolkit/global/keys.ftl"},
 };
 static_assert(std::size(gFluentResourceFilePaths) == kFluentResourceFileCount,
               "gFluentResourceFilePaths must have an entry for each "

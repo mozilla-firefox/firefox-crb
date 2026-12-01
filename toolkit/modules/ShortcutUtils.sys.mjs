@@ -6,17 +6,36 @@ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 
 const lazy = {};
 
-ChromeUtils.defineLazyGetter(lazy, "PlatformKeys", function () {
-  return Services.strings.createBundle(
-    "chrome://global-platform/locale/platformKeys.properties"
-  );
-});
+ChromeUtils.defineLazyGetter(
+  lazy,
+  "l10n",
+  () => new Localization(["toolkit/global/keys.ftl"], true)
+);
 
-ChromeUtils.defineLazyGetter(lazy, "Keys", function () {
-  return Services.strings.createBundle(
-    "chrome://global/locale/keys.properties"
-  );
-});
+const KEY_L10N_IDS = {
+  VK_UP: "keyboard-key-up",
+  VK_DOWN: "keyboard-key-down",
+  VK_LEFT: "keyboard-key-left",
+  VK_RIGHT: "keyboard-key-right",
+  VK_PAGE_UP: "keyboard-key-page-up",
+  VK_PAGE_DOWN: "keyboard-key-page-down",
+  VK_HOME: "keyboard-key-home",
+  VK_END: "keyboard-key-end",
+  VK_TAB: "keyboard-key-tab",
+  VK_BACK: "keyboard-key-backspace",
+  VK_DELETE: "keyboard-key-delete",
+  VK_ESCAPE: "keyboard-key-escape",
+  VK_INSERT: "keyboard-key-insert",
+  VK_RETURN: "keyboard-key-return",
+};
+
+function getModifierString(l10nId) {
+  let separator =
+    AppConstants.platform == "macosx"
+      ? ""
+      : lazy.l10n.formatValueSync("keyboard-key-modifier-separator");
+  return lazy.l10n.formatValueSync(l10nId) + separator;
+}
 
 export var ShortcutUtils = {
   IS_VALID: "valid",
@@ -98,45 +117,28 @@ export var ShortcutUtils = {
       if (Services.appinfo.OS == "Darwin") {
         haveCloverLeaf = true;
       } else {
-        elemString +=
-          lazy.PlatformKeys.GetStringFromName("VK_CONTROL") +
-          lazy.PlatformKeys.GetStringFromName("MODIFIER_SEPARATOR");
+        elemString += getModifierString("keyboard-key-control");
       }
     }
     if (elemMod.match("access")) {
       if (Services.appinfo.OS == "Darwin") {
-        elemString +=
-          lazy.PlatformKeys.GetStringFromName("VK_CONTROL") +
-          lazy.PlatformKeys.GetStringFromName("MODIFIER_SEPARATOR");
+        elemString += getModifierString("keyboard-key-control");
       } else {
-        elemString +=
-          lazy.PlatformKeys.GetStringFromName("VK_ALT") +
-          lazy.PlatformKeys.GetStringFromName("MODIFIER_SEPARATOR");
+        elemString += getModifierString("keyboard-key-alt");
       }
     }
     if (elemMod.match("meta") && !this.metaKeyIsCommandKey()) {
-      elemString +=
-        lazy.PlatformKeys.GetStringFromName("VK_COMMAND_OR_WIN") +
-        lazy.PlatformKeys.GetStringFromName("MODIFIER_SEPARATOR");
+      elemString += getModifierString("keyboard-key-command-or-win");
     }
     let modifierStrings = [];
     if (elemMod.match("shift")) {
-      modifierStrings.push(
-        lazy.PlatformKeys.GetStringFromName("VK_SHIFT") +
-          lazy.PlatformKeys.GetStringFromName("MODIFIER_SEPARATOR")
-      );
+      modifierStrings.push(getModifierString("keyboard-key-shift"));
     }
     if (elemMod.match("alt")) {
-      modifierStrings.push(
-        lazy.PlatformKeys.GetStringFromName("VK_ALT") +
-          lazy.PlatformKeys.GetStringFromName("MODIFIER_SEPARATOR")
-      );
+      modifierStrings.push(getModifierString("keyboard-key-alt"));
     }
     if (elemMod.match("ctrl") || elemMod.match("control")) {
-      modifierStrings.push(
-        lazy.PlatformKeys.GetStringFromName("VK_CONTROL") +
-          lazy.PlatformKeys.GetStringFromName("MODIFIER_SEPARATOR")
-      );
+      modifierStrings.push(getModifierString("keyboard-key-control"));
     }
     // macOS menus list modifiers as Control, Option, Shift, Command.
     if (Services.appinfo.OS == "Darwin") {
@@ -144,15 +146,11 @@ export var ShortcutUtils = {
     }
     elemString += modifierStrings.join("");
     if (elemMod.match("meta") && this.metaKeyIsCommandKey()) {
-      elemString +=
-        lazy.PlatformKeys.GetStringFromName("VK_COMMAND_OR_WIN") +
-        lazy.PlatformKeys.GetStringFromName("MODIFIER_SEPARATOR");
+      elemString += getModifierString("keyboard-key-command-or-win");
     }
 
     if (haveCloverLeaf) {
-      elemString +=
-        lazy.PlatformKeys.GetStringFromName("VK_COMMAND_OR_WIN") +
-        lazy.PlatformKeys.GetStringFromName("MODIFIER_SEPARATOR");
+      elemString += getModifierString("keyboard-key-command-or-win");
     }
 
     return elemString;
@@ -181,14 +179,15 @@ export var ShortcutUtils = {
             return "\u2192"; // U+2192 RIGHTWARDS ARROW
         }
       }
-      try {
-        let bundle = keyCode == "VK_RETURN" ? lazy.PlatformKeys : lazy.Keys;
-        // Some keys might not exist in the locale file, which will throw.
-        key = bundle.GetStringFromName(keyCode);
-      } catch (ex) {
-        console.error("Error finding ", keyCode, ": ", ex);
-        key = keyCode.replace(/^VK_/, "");
+      let l10nId = KEY_L10N_IDS[keyCode];
+      if (l10nId) {
+        return lazy.l10n.formatValueSync(l10nId);
       }
+      // Function keys (F1, F2, …) are not localized.
+      if (!/^VK_F\d+$/.test(keyCode)) {
+        console.error("No localized label for key", keyCode);
+      }
+      key = keyCode.replace(/^VK_/, "");
     } else if (keyAttribute) {
       key = keyAttribute.toUpperCase();
     }
