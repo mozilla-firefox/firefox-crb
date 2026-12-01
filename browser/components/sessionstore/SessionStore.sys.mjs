@@ -822,8 +822,29 @@ class _SessionStore {
           // out so they can be restored, and save any open groups so they are
           // available to the user.
           if (ss.sessionType == ss.DEFER_SESSION) {
-            let [iniState, remainingState] =
-              this.#prepDataForDeferredRestore(state);
+            let iniState, remainingState;
+            try {
+              [iniState, remainingState] =
+                this.#prepDataForDeferredRestore(state);
+            } catch (deferredRestoreError) {
+              remainingState = state;
+
+              iniState = {
+                windows: [],
+                selectedWindow: 1,
+                savedGroups: Cu.cloneInto(state.savedGroups ?? [], {}),
+              };
+
+              for (let group of iniState.savedGroups) {
+                delete group.removeAfterRestore;
+              }
+
+              this.#log.error(
+                "Deferred session prep failed",
+                deferredRestoreError
+              );
+            }
+
             // iniState carries windows with pinned tabs to open or closed tabs
             // and groups to carry over, and/or saved groups to preserve.
             if (iniState.windows.length || iniState.savedGroups.length) {
