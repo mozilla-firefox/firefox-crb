@@ -8,7 +8,7 @@
 # documentation and how to modify this file.
 repo: mozilla-central
 created_at: '2021-10-14T12:50:40.073465'
-updated_at: '2026-11-30T16:37:47.503721+00:00'
+updated_at: '2026-12-01T16:13:20.284890+00:00'
 export:
   path: ./docs/mots/index.md
   format: md
@@ -2046,7 +2046,7 @@ modules:
     meta:
       components:
         - Developer Infrastructure::Source Documentation
-      url: <https://firefox-source-docs.mozilla.org/>
+      url: <https://source.firefox.com/docs/>
       review_group: firefox-source-docs-reviewers
   - name: 'Core: Gecko Profiler'
     description: Gecko's built-in profiler
@@ -2066,7 +2066,7 @@ modules:
         - Beth Rennie
         - Greg Tatum
       group: dev-platform
-      url: <https://firefox-source-docs.mozilla.org/tools/profiler/>
+      url: <https://source.firefox.com/docs/tools/profiler/>
       components:
         - Core::Gecko Profiler
       review_group: profiler-reviewers
@@ -3178,7 +3178,7 @@ modules:
       - toolkit/modules/Sqlite.sys.mjs
     meta:
       group: dev-platform
-      url: <https://firefox-source-docs.mozilla.org/storage/index.html>
+      url: <https://source.firefox.com/docs/storage/index.html>
       components:
         - Core::SQLite and Embedded Database Bindings
       owners_emeritus:
@@ -4053,7 +4053,7 @@ modules:
         meta:
           components:
             - Firefox::IP Protection
-          url: <https://firefox-source-docs.mozilla.org/toolkit/ipprotection/>
+          url: <https://source.firefox.com/docs/toolkit/ipprotection/>
           review_group: ip-protection-reviewers
         owners:
           - *fchasen
@@ -4084,7 +4084,7 @@ modules:
           components:
             - Firefox::Messaging System
             - Firefox::Tours
-          url: <https://firefox-source-docs.mozilla.org/browser/components/asrouter/docs/>
+          url: <https://source.firefox.com/docs/browser/components/asrouter/docs/>
           review_group: omc-reviewers
           owners_emeritus:
             - *Mardak
@@ -4775,7 +4775,7 @@ modules:
     meta:
       components:
         - Remote Protocol
-      url: <https://firefox-source-docs.mozilla.org/remote/>
+      url: <https://source.firefox.com/docs/remote/>
       review_group: webdriver-reviewers
     owners:
       - *whimboo
@@ -4888,7 +4888,7 @@ modules:
     peers: []
     meta:
       owners_emeritus: []
-      url: https://firefox-source-docs.mozilla.org/services/settings/
+      url: https://source.firefox.com/docs/services/settings/
       components:
         - 'Firefox :: Remote Settings Client'
       review_group: remote-settings-reviewers
@@ -5355,5 +5355,5 @@ modules:
         - Ryan Tilder
       group: dev-platform
 hashes:
-  config: 089051d2b9757a3f9f808632a6ccbc9be0304342
-  export: fa6398ce231a55d66a385379949d064eedfce9f5
+  config: 63db6eb952a0c9b3756fc5ea5c6ec5a33e40c4aa
+  export: 71636d998660a1266c58c8ea6fc20eabf3c85331

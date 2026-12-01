@@ -44,7 +44,7 @@ const messages = ruleMessages(ruleName, {
 });
 
 const meta = {
-  url: "https://firefox-source-docs.mozilla.org/code-quality/lint/linters/stylelint-plugin-mozilla/rules/no-unguarded-high-contrast-token-overrides.html",
+  url: "https://source.firefox.com/docs/code-quality/lint/linters/stylelint-plugin-mozilla/rules/no-unguarded-high-contrast-token-overrides.html",
   fixable: true,
 };
 
