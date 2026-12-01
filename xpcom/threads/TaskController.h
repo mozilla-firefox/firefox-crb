@@ -14,6 +14,7 @@
 #include "mozilla/CondVar.h"
 #include "mozilla/EventQueue.h"
 #include "mozilla/IdlePeriodState.h"
+#include "mozilla/IntrusiveRedBlackTree.h"
 #include "mozilla/Mutex.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/StaticPtr.h"
@@ -217,20 +218,23 @@ class Task {
  private:
   Task* GetHighestPriorityDependency();
 
-  // Iterator pointing to this task's position in
-  // mThreadableTasks/mMainThreadTasks if, and only if this task is currently
-  // scheduled to be executed. This allows fast access to the task's position
-  // in the set, allowing for fast removal.
-  // This is safe, and remains valid unless the task is removed from the set.
-  // See also iterator invalidation in:
-  // https://en.cppreference.com/w/cpp/container
-  //
-  // Or the spec:
-  // "All Associative Containers: The insert and emplace members shall not
-  // affect the validity of iterators and references to the container
-  // [26.2.6/9]" "All Associative Containers: The erase members shall invalidate
-  // only iterators and references to the erased elements [26.2.6/9]"
-  std::set<RefPtr<Task>, PriorityCompare>::iterator mIterator;
+  // Orders mThreadableTasks/mMainThreadTasks by priority, then by creation.
+  struct QueueTrait : IntrusiveRedBlackTreeRefPtrOwnership<Task> {
+    static IntrusiveRedBlackTreeNode<Task>& GetTreeNode(Task* aTask) {
+      return aTask->mQueueNode;
+    }
+
+    static std::strong_ordering Compare(Task* aTask, Task* aOther) {
+      if (aTask->GetPriority() != aOther->GetPriority()) {
+        return aOther->GetPriority() <=> aTask->GetPriority();
+      }
+      return aTask->GetSeqNo() <=> aOther->GetSeqNo();
+    }
+  };
+
+  // Links this task into mThreadableTasks/mMainThreadTasks while it is
+  // scheduled to be executed.
+  IntrusiveRedBlackTreeNode<Task> mQueueNode;
   std::set<RefPtr<Task>, PriorityCompare> mDependencies;
 
   RefPtr<TaskManager> mTaskManager;
@@ -445,8 +449,8 @@ class TaskController {
 
   std::stack<RefPtr<Task>> mCurrentTasksMT;
 
-  // A list of all tasks ordered by priority.
-  using PrioritySortedTasks = std::set<RefPtr<Task>, Task::PriorityCompare>;
+  // Tasks ordered by priority, holding a reference to each.
+  using PrioritySortedTasks = IntrusiveRedBlackTree<Task, Task::QueueTrait>;
   PrioritySortedTasks mThreadableTasks;
   PrioritySortedTasks mMainThreadTasks;
 

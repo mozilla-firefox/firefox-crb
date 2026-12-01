@@ -483,9 +483,7 @@ void TaskController::RunPoolThread(PoolThread* aThread) {
     if (!taskCompleted) {
       // Presumably this task was interrupted, leave its dependencies
       // unresolved and reinsert into the queue.
-      auto insertion = mThreadableTasks.insert(aThread->mCurrentTask);
-      MOZ_ASSERT(insertion.second);
-      task->mIterator = insertion.first;
+      mThreadableTasks.Insert(task);
     } else {
       task->mCompleted = true;
 #ifdef DEBUG
@@ -520,7 +518,7 @@ void TaskController::RunPoolThread(PoolThread* aThread) {
     }
   }
 
-  MOZ_ASSERT(mThreadableTasks.empty());
+  MOZ_ASSERT(mThreadableTasks.IsEmpty());
 
   IOInterposer::UnregisterCurrentThread();
 }
@@ -573,28 +571,16 @@ void TaskController::AddTask(already_AddRefed<Task> aTask) {
                       profiler_feature_active(ProfilerFeature::Flows))},
                   FlowMarker, Flow::FromPointer(task.get()));
 
-  std::pair<std::set<RefPtr<Task>, Task::PriorityCompare>::iterator, bool>
-      insertion;
   switch (task->GetKind()) {
     case Task::Kind::MainThreadOnly:
-      if (task->GetPriority() >=
-              static_cast<uint32_t>(EventQueuePriority::Normal) &&
-          !mMainThreadTasks.empty()) {
-        insertion = std::pair(
-            mMainThreadTasks.insert(--mMainThreadTasks.end(), std::move(task)),
-            true);
-      } else {
-        insertion = mMainThreadTasks.insert(std::move(task));
-      }
+      mMainThreadTasks.Insert(task);
       break;
     case Task::Kind::OffMainThreadOnly:
-      insertion = mThreadableTasks.insert(std::move(task));
+      mThreadableTasks.Insert(task);
       break;
   }
-  (*insertion.first)->mIterator = insertion.first;
-  MOZ_ASSERT(insertion.second);
 
-  MaybeInterruptTask(*insertion.first, lock);
+  MaybeInterruptTask(task, lock);
 }
 
 void TaskController::DispatchThreadableTasks(
@@ -606,7 +592,7 @@ void TaskController::DispatchThreadableTasks(
 
 bool TaskController::MaybeDispatchOneThreadableTask(
     const MutexAutoLock& aProofOfLock) {
-  if (mThreadableTasks.empty() || mIdleThreadCount == 0) {
+  if (mThreadableTasks.IsEmpty() || mIdleThreadCount == 0) {
     return false;
   }
 
@@ -630,22 +616,19 @@ bool TaskController::MaybeDispatchOneThreadableTask(
 
 TaskController::TaskToRun TaskController::TakeThreadableTaskToRun(
     const MutexAutoLock& aProofOfLock) {
-  MOZ_ASSERT(!mThreadableTasks.empty());
+  MOZ_ASSERT(!mThreadableTasks.IsEmpty());
 
   // Search for the highest priority dependency of the highest priority task.
-  for (const RefPtr<Task>& rootTask : mThreadableTasks) {
-    MOZ_ASSERT(!rootTask->mTaskManager);
+  for (Task& rootTask : mThreadableTasks) {
+    MOZ_ASSERT(!rootTask.mTaskManager);
 
-    Task* task = rootTask;
+    Task* task = &rootTask;
     while (Task* nextTask = task->GetHighestPriorityDependency()) {
       task = nextTask;
     }
 
     if (task->GetKind() != Task::Kind::MainThreadOnly && !task->mInProgress) {
-      TaskToRun taskToRun{task, rootTask->GetPriority()};
-      mThreadableTasks.erase(task->mIterator);
-      task->mIterator = mThreadableTasks.end();
-      return taskToRun;
+      return TaskToRun{mThreadableTasks.Remove(task), rootTask.GetPriority()};
     }
   }
 
@@ -727,19 +710,14 @@ void TaskController::ProcessPendingMTTask(bool aMayWait) {
 
 void TaskController::ReprioritizeTask(Task* aTask, uint32_t aPriority) {
   MutexAutoLock lock(mGraphMutex);
-  std::set<RefPtr<Task>, Task::PriorityCompare>* queue = &mMainThreadTasks;
+  PrioritySortedTasks* queue = &mMainThreadTasks;
   if (aTask->GetKind() == Task::Kind::OffMainThreadOnly) {
     queue = &mThreadableTasks;
   }
 
-  MOZ_ASSERT(aTask->mIterator != queue->end());
-  queue->erase(aTask->mIterator);
-
-  aTask->mPriority = aPriority;
-
-  auto insertion = queue->insert(aTask);
-  MOZ_ASSERT(insertion.second);
-  aTask->mIterator = insertion.first;
+  RefPtr<Task> task = queue->Remove(aTask);
+  task->mPriority = aPriority;
+  queue->Insert(task);
 
   MaybeInterruptTask(aTask, lock);
 }
@@ -798,7 +776,7 @@ void TaskController::DispatchRunnable(already_AddRefed<nsIRunnable> aRunnable,
 nsIRunnable* TaskController::GetRunnableForMTTask(bool aReallyWait) {
   MutexAutoLock lock(mGraphMutex);
 
-  while (mMainThreadTasks.empty()) {
+  while (mMainThreadTasks.IsEmpty()) {
     if (!aReallyWait) {
       return nullptr;
     }
@@ -838,7 +816,7 @@ bool TaskController::HasMainThreadPendingTasks() {
     }
 
     // Return early if there's no tasks at all.
-    if (mMainThreadTasks.empty()) {
+    if (mMainThreadTasks.IsEmpty()) {
       return false;
     }
 
@@ -869,7 +847,7 @@ bool TaskController::HasMainThreadPendingTasks() {
     // This would break down if we have a non-suspended task depending on a
     // suspended task. This is why for the moment we do not allow tasks
     // to be dependent on tasks managed by another taskmanager.
-    if (mMainThreadTasks.size() > totalSuspended) {
+    if (mMainThreadTasks.Length() > totalSuspended) {
       // If mIdleTaskManager->mTaskCount is 0, we never updated the suspended
       // state of mIdleTaskManager above, hence shouldn't even check it here.
       // But in that case idle tasks are not contributing to our suspended task
@@ -880,7 +858,7 @@ bool TaskController::HasMainThreadPendingTasks() {
         // Check whether the idle tasks were really needed to make our "we have
         // an unsuspended task" decision.  If they were, we need to force-enable
         // idle tasks until we run our next task.
-        if (mMainThreadTasks.size() - mIdleTaskManager->mTaskCount <=
+        if (mMainThreadTasks.Length() - mIdleTaskManager->mTaskCount <=
             totalSuspended) {
           mIdleTaskManager->State().EnforcePendingTaskGuarantee();
         }
@@ -893,7 +871,7 @@ bool TaskController::HasMainThreadPendingTasks() {
 
 uint64_t TaskController::PendingMainthreadTaskCountIncludingSuspended() {
   MutexAutoLock lock(mGraphMutex);
-  return mMainThreadTasks.size();
+  return mMainThreadTasks.Length();
 }
 
 #ifdef MOZ_MEMORY
@@ -1222,7 +1200,7 @@ bool TaskController::ExecuteNextTaskOnlyMainThreadInternal(
     if (taskRan) {
       if (mIdleTaskManager && mIdleTaskManager->mTaskCount &&
           mIdleTaskManager->IsSuspended(aProofOfLock)) {
-        uint32_t activeTasks = mMainThreadTasks.size();
+        uint32_t activeTasks = mMainThreadTasks.Length();
         for (TaskManager* manager : mTaskManagers) {
           if (manager->IsSuspended(aProofOfLock)) {
             activeTasks -= manager->mTaskCount;
@@ -1271,13 +1249,13 @@ bool TaskController::ExecuteNextTaskOnlyMainThreadInternal(
     // idle token, which allocates and can send IPC, and a task that exists to
     // use otherwise unused time should not trigger that between its slices.
     // The price is that RunOutOfMTTasksCount stalls while one is queued.
-    if (mMainThreadTasks.empty()) {
+    if (mMainThreadTasks.IsEmpty()) {
       ++mRunOutOfMTTasksCounter;
 
       // XXX the IdlePeriodState API demands we have a MutexAutoUnlock for it.
       // Otherwise we could perhaps just do this after we exit the locked block,
       // by pushing the lock down into this method.  Though it's not clear that
-      // we could check mMainThreadTasks.size() once we unlock, and whether we
+      // we could check mMainThreadTasks.Length() once we unlock, and whether we
       // could maybe substitute mMayHaveMainThreadTask for that check.
       MutexAutoUnlock unlock(mGraphMutex);
       mIdleTaskManager->State().RanOutOfTasks(unlock);
@@ -1313,24 +1291,21 @@ bool TaskController::DoExecuteNextTaskOnlyMainThreadInternal(
     }
   }
 
-  MOZ_ASSERT(mMainThreadTasks.size() >= totalSuspended);
+  MOZ_ASSERT(mMainThreadTasks.Length() >= totalSuspended);
 
   // This would break down if we have a non-suspended task depending on a
   // suspended task. This is why for the moment we do not allow tasks
   // to be dependent on tasks managed by another taskmanager.
-  if (mMainThreadTasks.size() > totalSuspended) {
-    for (auto iter = mMainThreadTasks.begin(); iter != mMainThreadTasks.end();
-         iter++) {
-      Task* task = iter->get();
-
-      if (task->mTaskManager && task->mTaskManager->mCurrentSuspended) {
+  if (mMainThreadTasks.Length() > totalSuspended) {
+    for (Task& rootTask : mMainThreadTasks) {
+      if (rootTask.mTaskManager && rootTask.mTaskManager->mCurrentSuspended) {
         // Even though we may want to run some dependencies of this task, we
         // will run them at their own priority level and not the priority
         // level of their dependents.
         continue;
       }
 
-      task = GetFinalDependency(task);
+      Task* task = GetFinalDependency(&rootTask);
 
       if (task->GetKind() == Task::Kind::OffMainThreadOnly ||
           task->mInProgress ||
@@ -1338,9 +1313,7 @@ bool TaskController::DoExecuteNextTaskOnlyMainThreadInternal(
         continue;
       }
 
-      mCurrentTasksMT.push(task);
-      mMainThreadTasks.erase(task->mIterator);
-      task->mIterator = mMainThreadTasks.end();
+      mCurrentTasksMT.push(mMainThreadTasks.Remove(task));
       task->mInProgress = true;
       TaskManager* manager = task->GetManager();
       bool result = false;
@@ -1420,10 +1393,7 @@ bool TaskController::DoExecuteNextTaskOnlyMainThreadInternal(
         // Presumably this task was interrupted, leave its dependencies
         // unresolved and reinsert into the queue. It is pending again, so its
         // manager needs to count it again.
-        auto insertion =
-            mMainThreadTasks.insert(std::move(mCurrentTasksMT.top()));
-        MOZ_ASSERT(insertion.second);
-        task->mIterator = insertion.first;
+        mMainThreadTasks.Insert(task);
         if (manager) {
           manager->DidQueueTask();
         }
@@ -1548,8 +1518,8 @@ void TaskController::MaybeInterruptTask(Task* aTask,
 Task* TaskController::GetHighestPriorityMTTask() {
   mGraphMutex.AssertCurrentThreadOwns();
 
-  if (!mMainThreadTasks.empty()) {
-    return mMainThreadTasks.begin()->get();
+  if (!mMainThreadTasks.IsEmpty()) {
+    return mMainThreadTasks.First();
   }
   return nullptr;
 }
@@ -1571,22 +1541,17 @@ void TaskController::ProcessUpdatedPriorityModifier(TaskManager* aManager) {
 
   int32_t modifier = aManager->mCurrentPriorityModifier;
 
-  // Find all relevant task nodes and move them to a temporary set with the
-  // new priority modifier.
-  PrioritySortedTasks managerTasks;
-  auto cur = mMainThreadTasks.begin();
-  while (cur != mMainThreadTasks.end()) {
-    // Keep a valid iterator before potentially extracting the current task.
-    auto next = std::next(cur);
-    if (cur->get()->mTaskManager == aManager) {
-      auto task = mMainThreadTasks.extract(cur);
-      task.value()->mPriorityModifier = modifier;
-      managerTasks.insert(std::move(task));
+  // Move the manager's tasks to their new places. The iterator steps past a
+  // task before it moves, and a task that moves further ahead is skipped when
+  // reached again.
+  for (auto iter = mMainThreadTasks.begin(); iter != mMainThreadTasks.end();) {
+    Task& task = *iter++;
+    if (task.mTaskManager == aManager && task.mPriorityModifier != modifier) {
+      RefPtr<Task> removed = mMainThreadTasks.Remove(&task);
+      removed->mPriorityModifier = modifier;
+      mMainThreadTasks.Insert(removed);
     }
-    cur = std::move(next);
   }
-  // Merge the temporary set back to the main set.
-  mMainThreadTasks.merge(std::move(managerTasks));
 }
 
 }  // namespace mozilla
