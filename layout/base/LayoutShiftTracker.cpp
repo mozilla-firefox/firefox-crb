@@ -151,11 +151,13 @@ class MOZ_STACK_CLASS LayoutShiftScorer final {
       const RecordMap& aRecords,
       const nsTHashMap<nsPtrHashKey<nsIFrame>, Maybe<nsRect>>& aOldClips,
       const nsTHashSet<nsPtrHashKey<nsIFrame>>& aUnrendered,
+      const nsTArray<LayoutShiftTracker::BlockSlide>& aSlides,
       nsIFrame* aRootFrame, const nsRect& aViewport,
       const nsSize& aViewportSize, nscoord aDistanceBase)
       : mRecords(aRecords),
         mOldClips(aOldClips),
         mUnrendered(aUnrendered),
+        mSlides(aSlides),
         mRootFrame(aRootFrame),
         mViewport(aViewport),
         mViewportSize(aViewportSize),
@@ -164,6 +166,7 @@ class MOZ_STACK_CLASS LayoutShiftScorer final {
 
   void ProcessFrame(nsIFrame* aFrame,
                     const LayoutShiftTracker::OldGeometry& aOld);
+  void ProcessSlide(const LayoutShiftTracker::BlockSlide& aSlide);
 
   double Score() const;
   nsTArray<SourceCandidate> TakeSources();
@@ -254,6 +257,9 @@ class MOZ_STACK_CLASS LayoutShiftScorer final {
     if (auto record = mRecords.Lookup(aFrame)) {
       return aFrame->GetPosition() - record->mOldRect.TopLeft();
     }
+    if (const auto* slide = SlideOf(aFrame)) {
+      return slide->mDelta;
+    }
     return nsPoint();
   }
 
@@ -262,6 +268,15 @@ class MOZ_STACK_CLASS LayoutShiftScorer final {
       return record->mAnchorAdjustment;
     }
     return nsPoint();
+  }
+
+  const LayoutShiftTracker::BlockSlide* SlideOf(nsIFrame* aFrame) const {
+    if (mSlides.IsEmpty()) {
+      return nullptr;
+    }
+    const auto* slide =
+        LayoutShiftTracker::FindBlockSlide(mSlides, aFrame->GetParent());
+    return slide && slide->Contains(aFrame) ? slide : nullptr;
   }
 
   bool IsBelowThreshold(const nsPoint& aDelta) const {
@@ -299,6 +314,7 @@ class MOZ_STACK_CLASS LayoutShiftScorer final {
   const RecordMap& mRecords;
   const nsTHashMap<nsPtrHashKey<nsIFrame>, Maybe<nsRect>>& mOldClips;
   const nsTHashSet<nsPtrHashKey<nsIFrame>>& mUnrendered;
+  const nsTArray<LayoutShiftTracker::BlockSlide>& mSlides;
   nsIFrame* const mRootFrame;
   const nsRect mViewport;
   const nsSize mViewportSize;
@@ -560,15 +576,47 @@ void LayoutShiftScorer::ProcessFrame(
             transformed, originShifted);
 }
 
+void LayoutShiftScorer::ProcessSlide(
+    const LayoutShiftTracker::BlockSlide& aSlide) {
+  const AncestorInfo info = GetAncestorInfo(aSlide.mBlock);
+  // The old origin of the slid frames relative to their current origin, like
+  // MovedSubtree::mOldOrigin in ProcessFrame.
+  const nsPoint oldOrigin =
+      -(aSlide.mDelta + info.mOffsetDelta - info.mScrollDelta);
+  for (nsIFrame* frame : aSlide.mFrames) {
+    if (mRecords.Contains(frame)) {
+      // Moved again after the slide; its record has its whole move.
+      continue;
+    }
+    if (!info.mTransformed && !frame->IsTransformed()) {
+      // Cheap version of the culling in ProcessFrame, without looking up the
+      // ancestor info for each frame.
+      const nsRect ink =
+          frame->InkOverflowRect() + info.mOrigin + frame->GetPosition();
+      if (!mViewport.Intersects(ink) &&
+          !mViewport.Intersects(ink + oldOrigin)) {
+        continue;
+      }
+    }
+    ProcessFrame(frame, LayoutShiftTracker::OldGeometry{
+                            frame->GetRect() - aSlide.mDelta, nsPoint()});
+  }
+}
+
 LayoutShiftScorer::VisualMapping LayoutShiftScorer::GetMapping(
     nsIFrame* aFrame, bool aTransformed, const nsPoint& aOldOrigin) {
   if (aTransformed) {
     return VisualMapping{aFrame, Nothing(), nsRect(), aOldOrigin};
   }
   const AncestorClips clips = GetAncestorClips(aFrame->GetParent());
-  return VisualMapping{
-      aFrame, Some(std::pair(GetAncestorInfo(aFrame).mOrigin, clips.mNew)),
-      clips.mOld, aOldOrigin};
+  // Not GetAncestorInfo(aFrame), which would also look up how aFrame itself
+  // moved, e.g. in its block's slide, for every slid frame in view.
+  const nsPoint origin = aFrame == mRootFrame
+                             ? nsPoint()
+                             : GetAncestorInfo(aFrame->GetParent()).mOrigin +
+                                   aFrame->GetPosition();
+  return VisualMapping{aFrame, Some(std::pair(origin, clips.mNew)), clips.mOld,
+                       aOldOrigin};
 }
 
 nsRect LayoutShiftScorer::Map(const VisualMapping& aMapping,
@@ -644,12 +692,17 @@ void LayoutShiftScorer::AddDescendants(const MovedSubtree& aSubtree,
       frameClip == oldFrameClip && aClip == aOldClip
           ? clip
           : AccumulateClipForDescendants(oldFrameClip, aOffset, aOldClip);
+  const LayoutShiftTracker::BlockSlide* childSlide =
+      mSlides.IsEmpty() ? nullptr
+                        : LayoutShiftTracker::FindBlockSlide(mSlides, aFrame);
   for (const auto& childList : aFrame->ChildLists()) {
     for (nsIFrame* child : childList.mList) {
-      // Recorded frames moved relative to us and are processed on their own,
-      // and unrendered ones can't have shifted.
-      if (mRecords.Contains(child) || mUnrendered.Contains(child) ||
-          !child->CanRecordLayoutShift() || child->IsPlaceholderFrame() ||
+      // Recorded and slid frames moved relative to us and are processed on
+      // their own, and unrendered ones can't have shifted.
+      if (mRecords.Contains(child) ||
+          (childSlide && childSlide->Contains(child)) ||
+          mUnrendered.Contains(child) || !child->CanRecordLayoutShift() ||
+          child->IsPlaceholderFrame() ||
           child->Style()->IsInOpacityZeroSubtree()) {
         continue;
       }
@@ -863,19 +916,27 @@ void LayoutShiftTracker::ScheduleReport() {
 }
 
 void LayoutShiftTracker::Record(nsIFrame* aFrame, const nsRect& aOldRect) {
-  if (!mUnrendered.IsEmpty() && mUnrendered.Contains(aFrame)) {
+  if (mSliding) {
+    // Every frame a slide moves went through WillSlideFrame.
     return;
   }
+  if (HasRecord(aFrame) ||
+      (!mUnrendered.IsEmpty() && mUnrendered.Contains(aFrame))) {
+    return;
+  }
+  if (const BlockSlide* slide = FindSlideOf(aFrame)) {
+    MaterializeSlidFrame(aFrame, *slide);
+    return;
+  }
+  AddRecord(aFrame, aOldRect);
+}
+
+void LayoutShiftTracker::AddRecord(nsIFrame* aFrame, const nsRect& aOldRect) {
   const bool wasEmpty = IsEmpty();
-  mRecords.WithEntryHandle(aFrame, [&](auto&& aEntry) {
-    if (aEntry) {
-      return;
-    }
-    aEntry.Insert(OldGeometry{aOldRect, nsPoint()});
-    if (Maybe<nsRect> clip = aFrame->GetClipRectForDescendants()) {
-      mOldClips.InsertOrUpdate(aFrame, clip);
-    }
-  });
+  mRecords.InsertOrUpdate(aFrame, OldGeometry{aOldRect, nsPoint()});
+  if (Maybe<nsRect> clip = aFrame->GetClipRectForDescendants()) {
+    mOldClips.InsertOrUpdate(aFrame, clip);
+  }
   if (wasEmpty) {
     ScheduleReport();
   }
@@ -885,6 +946,153 @@ void LayoutShiftTracker::RecordClip(nsIFrame* aFrame) {
   MOZ_ASSERT(HasRecord(aFrame));
   mOldClips.LookupOrInsertWith(
       aFrame, [&] { return aFrame->GetClipRectForDescendants(); });
+}
+
+LayoutShiftTracker::AutoLineSlide::AutoLineSlide(nsIFrame* aBlock,
+                                                 const nsPoint& aDelta,
+                                                 uint32_t& aPass) {
+  mTracker = GetForRecording(aBlock->PresContext());
+  if (!mTracker) {
+    return;
+  }
+  if (!aPass) {
+    aPass = ++mTracker->mLastSlidePass;
+  }
+  mTracker->mSliding = true;
+  mBlock = aBlock;
+  mDelta = aDelta;
+  mPass = aPass;
+}
+
+bool LayoutShiftTracker::BlockSlide::Contains(nsIFrame* aFrame) const {
+  static constexpr size_t kMaxLinearSearch = 16;
+  if (!mFrameSet) {
+    if (mFrames.Length() <= kMaxLinearSearch) {
+      return mFrames.Contains(aFrame);
+    }
+    mFrameSet =
+        std::make_unique<nsTHashSet<nsPtrHashKey<nsIFrame>>>(mFrames.Length());
+    for (nsIFrame* frame : mFrames) {
+      mFrameSet->Insert(frame);
+    }
+  }
+  return mFrameSet->Contains(aFrame);
+}
+
+void LayoutShiftTracker::BlockSlide::Append(nsIFrame* aFrame) {
+  mFrames.AppendElement(aFrame);
+  if (mFrameSet) {
+    mFrameSet->Insert(aFrame);
+  }
+}
+
+/* static */
+const LayoutShiftTracker::BlockSlide* LayoutShiftTracker::FindBlockSlide(
+    const nsTArray<BlockSlide>& aSlides, const nsIFrame* aBlock) {
+  // Usually there are only a few blocks with slides, and the latest one is
+  // the most likely one.
+  for (const BlockSlide& slide : Reversed(aSlides)) {
+    if (slide.mBlock == aBlock) {
+      return &slide;
+    }
+  }
+  return nullptr;
+}
+
+LayoutShiftTracker::BlockSlide* LayoutShiftTracker::FindBlockSlide(
+    const nsIFrame* aBlock) {
+  return const_cast<BlockSlide*>(FindBlockSlide(mBlockSlides, aBlock));
+}
+
+LayoutShiftTracker::BlockSlide* LayoutShiftTracker::FindSlideOf(
+    nsIFrame* aFrame) {
+  if (mBlockSlides.IsEmpty()) {
+    return nullptr;
+  }
+  BlockSlide* slide = FindBlockSlide(aFrame->GetParent());
+  return slide && slide->Contains(aFrame) ? slide : nullptr;
+}
+
+void LayoutShiftTracker::WillSlideFrame(nsIFrame* aBlock, nsIFrame* aFrame,
+                                        const nsPoint& aDelta, uint32_t aPass) {
+  if (HasRecord(aFrame)) {
+    // Its record already has its rect from before this slide.
+    return;
+  }
+  BlockSlide* slide = FindBlockSlide(aBlock);
+  if (slide && slide->mPass != aPass) {
+    slide->mMultiPass = true;
+  }
+  if (slide && slide->mMultiPass && slide->Contains(aFrame)) {
+    // Slid again. Its total move may differ from that of the other frames in
+    // the list, so give it its own record.
+    MaterializeSlidFrame(aFrame, *slide);
+    return;
+  }
+  if (!aFrame->CanRecordLayoutShift() ||
+      (!mUnrendered.IsEmpty() && mUnrendered.Contains(aFrame))) {
+    return;
+  }
+  if (slide && slide->mDelta != aDelta) {
+    // Another slide of this block by a different amount, which is rare enough
+    // to not bother with more than one list per block.
+    AddRecord(aFrame, aFrame->GetRect());
+    return;
+  }
+  const bool wasEmpty = IsEmpty();
+  if (!slide) {
+    slide = mBlockSlides.AppendElement(BlockSlide(aBlock, aDelta, aPass));
+  }
+  slide->Append(aFrame);
+  if (wasEmpty) {
+    ScheduleReport();
+  }
+}
+
+void LayoutShiftTracker::MaterializeSlidFrame(nsIFrame* aFrame,
+                                              const BlockSlide& aSlide) {
+  MOZ_ASSERT(!HasRecord(aFrame));
+  // It stays in the list so that the lists never contain destroyed frames,
+  // see DissolveSlide.
+  AddRecord(aFrame, aFrame->GetRect() - aSlide.mDelta);
+}
+
+void LayoutShiftTracker::Forget(nsIFrame* aFrame) {
+  if (IsEmpty()) {
+    return;
+  }
+  ForgetGeometry(aFrame);
+  mUnrendered.Remove(aFrame);
+  // Our children were destroyed first, and any that we slid dissolved our
+  // slide, but don't leave a stale entry for a frame reusing our address.
+  if (BlockSlide* slide = FindBlockSlide(aFrame)) {
+    mBlockSlides.RemoveElementAt(slide - mBlockSlides.Elements());
+  }
+}
+
+void LayoutShiftTracker::ForgetGeometry(nsIFrame* aFrame) {
+  if (IsEmpty()) {
+    return;
+  }
+  // Our parent may already be destroyed, but it is only compared to the
+  // blocks of the slides.
+  if (BlockSlide* slide = FindSlideOf(aFrame)) {
+    DissolveSlide(slide, aFrame);
+  }
+  mRecords.Remove(aFrame);
+  mOldClips.Remove(aFrame);
+}
+
+void LayoutShiftTracker::DissolveSlide(BlockSlide* aSlide, nsIFrame* aExcept) {
+  // The other frames in the list are all alive, since any of them being
+  // destroyed would have gotten here first. Give them their own records rather
+  // than removing aExcept from the list.
+  for (nsIFrame* frame : aSlide->mFrames) {
+    if (frame != aExcept && !HasRecord(frame)) {
+      AddRecord(frame, frame->GetRect() - aSlide->mDelta);
+    }
+  }
+  mBlockSlides.RemoveElementAt(aSlide - mBlockSlides.Elements());
 }
 
 void LayoutShiftTracker::NoteVisibilityChange(nsIFrame* aFrame,
@@ -907,6 +1115,7 @@ void LayoutShiftTracker::ClearRecords() {
   mRecords.Clear();
   mOldClips.Clear();
   mUnrendered.Clear();
+  mBlockSlides.Clear();
 }
 
 void LayoutShiftTracker::Report() {
@@ -914,7 +1123,7 @@ void LayoutShiftTracker::Report() {
     return;
   }
   auto clearRecords = MakeScopeExit([&] { ClearRecords(); });
-  if (mRecords.IsEmpty()) {
+  if (mRecords.IsEmpty() && mBlockSlides.IsEmpty()) {
     return;
   }
 
@@ -946,18 +1155,26 @@ void LayoutShiftTracker::Report() {
       std::max(viewportSize.width, viewportSize.height);
 
   const TimeStamp start = TimeStamp::Now();
-  LayoutShiftScorer scorer(mRecords, mOldClips, mUnrendered, rootFrame,
-                           viewport, viewportSize, distanceBase);
+  LayoutShiftScorer scorer(mRecords, mOldClips, mUnrendered, mBlockSlides,
+                           rootFrame, viewport, viewportSize, distanceBase);
   for (const auto& entry : mRecords) {
     scorer.ProcessFrame(entry.GetKey(), entry.GetData());
   }
+  size_t slidFrames = 0;
+  for (const BlockSlide& slide : mBlockSlides) {
+    scorer.ProcessSlide(slide);
+    slidFrames += slide.mFrames.Length();
+  }
+
   const double score = scorer.Score();
   MOZ_LOG(sLayoutShiftLog, LogLevel::Debug,
-          ("Report %p: %u records (%zu table bytes), %u impact region rects, "
-           "%zu source candidates, score %g, %.3f ms",
+          ("Report %p: %u records (%zu table bytes), %zu slid frames in %zu "
+           "blocks, %u impact region rects, %zu source candidates, score %g, "
+           "%.3f ms",
            this, mRecords.Count(),
            mRecords.ShallowSizeOfExcludingThis(LayoutShiftMallocSizeOf),
-           scorer.ImpactRegionRectCount(), scorer.SourceCandidateCount(), score,
+           slidFrames, mBlockSlides.Length(), scorer.ImpactRegionRectCount(),
+           scorer.SourceCandidateCount(), score,
            (TimeStamp::Now() - start).ToMilliseconds()));
   if (score <= 0.0) {
     return;
