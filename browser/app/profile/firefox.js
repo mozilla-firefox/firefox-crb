@@ -2545,6 +2545,17 @@ pref("browser.smartwindow.searchTheWebAnswers", false);
 // geolocation, kept in memory.
 pref("browser.smartwindow.location.enabled", true);
 
+// Smart Window: LLM-as-judge telemetry queue. The gap after each judge request
+// keeps us under the server's 20 rpm limit (at most 15 rpm) regardless of
+// latency. After a 429 the queue waits rateLimitBackoffMs, doubling per
+// consecutive 429, and drops its jobs after maxRateLimitAttempts.
+// rateLimitCooldownUntil is runtime state (epoch seconds).
+pref("browser.smartwindow.llmTelemetry.requestGapMs", 4000);
+pref("browser.smartwindow.llmTelemetry.maxQueueLength", 200);
+pref("browser.smartwindow.llmTelemetry.maxRateLimitAttempts", 3);
+pref("browser.smartwindow.llmTelemetry.rateLimitBackoffMs", 60000);
+pref("browser.smartwindow.llmTelemetry.rateLimitCooldownUntil", 0);
+
 // Smart Window Logging
 pref("browser.smartwindow.agentUI.logLevel", "Error");
 pref("browser.smartwindow.aiTabHistory.logLevel", "Error");
