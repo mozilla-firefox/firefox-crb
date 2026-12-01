@@ -87,9 +87,14 @@ function openContainerDialog(userContextId) {
   );
 }
 
-function openSiteContainerDialog() {
+/**
+ * @param {string} [site] The associated site to edit, none to add a new one.
+ */
+function openSiteContainerDialog(site) {
   window.gSubDialog.open(
-    "chrome://browser/content/preferences/dialogs/siteContainer.xhtml"
+    "chrome://browser/content/preferences/dialogs/siteContainer.xhtml",
+    undefined,
+    { site }
   );
 }
 
@@ -300,17 +305,19 @@ Preferences.addSetting(
     static id = "site-containers-list";
 
     associations;
-    containers;
 
     beforeRefresh() {
+      let containers = new Map(
+        containerOptions().map(container => [container.value, container])
+      );
       this.associations = lazy.ContextualIdentityService.getSiteAssociations()
-        .map(({ site, userContextId }) => ({
+        .map(({ site, userContextId, includeSubdomains }) => ({
           site,
-          userContextId,
+          includeSubdomains,
+          container: containers.get(String(userContextId)),
           displaySite: lazy.idnService.domainToDisplay(site),
         }))
         .sort((a, b) => a.displaySite.localeCompare(b.displaySite));
-      this.containers = containerOptions();
     }
 
     async visible() {
@@ -318,41 +325,52 @@ Preferences.addSetting(
     }
 
     async getControlConfig() {
-      let options = await Promise.all(
-        this.associations.map(association => this.#itemConfig(association))
-      );
-      return { options };
+      let [withSubdomains, withoutSubdomains] =
+        await document.l10n.formatValues([
+          { id: "containers-site-row-with-subdomains" },
+          { id: "containers-site-row-without-subdomains" },
+        ]);
+      return {
+        options: this.associations.map(association =>
+          this.#itemConfig(
+            association,
+            association.includeSubdomains ? withSubdomains : withoutSubdomains
+          )
+        ),
+      };
     }
 
-    async #itemConfig({ site, userContextId, displaySite }) {
-      let [selectLabel] = await document.l10n.formatValues([
-        { id: "containers-site-container-select", args: { site: displaySite } },
-      ]);
-
+    #itemConfig({ site, container, displaySite }, description) {
       return {
         key: site,
         control: "moz-box-item",
         iconSrc: `page-icon:https://${site}/`,
         controlAttrs: {
           label: displaySite,
+          description,
           value: site,
         },
         options: [
           {
             key: `${site}-container`,
-            control: "container-select",
-            value: String(userContextId),
+            control: "moz-badge",
+            iconSrc: container?.iconsrc,
             controlAttrs: {
               slot: "actions",
-              size: "small",
-              site,
-              "aria-label": selectLabel,
+              class: `site-container-badge ${container?.itemclass ?? ""}`,
+              label: container?.label ?? "",
             },
-            options: this.containers.map(attrs => ({
-              key: `${site}-container-${attrs.value}`,
-              control: "moz-option",
-              controlAttrs: attrs,
-            })),
+          },
+          {
+            key: `${site}-edit`,
+            control: "moz-button",
+            iconSrc: "chrome://global/skin/icons/edit-outline.svg",
+            l10nId: "containers-site-edit-button",
+            controlAttrs: {
+              slot: "actions",
+              action: "edit",
+              value: site,
+            },
           },
           {
             key: `${site}-remove`,
@@ -370,12 +388,13 @@ Preferences.addSetting(
     }
 
     onUserClick(e) {
-      if (e.target.getAttribute("action") !== "remove") {
-        return;
+      let site = e.target.getAttribute("value");
+      let action = e.target.getAttribute("action");
+      if (action === "edit") {
+        openSiteContainerDialog(site);
+      } else if (action === "remove") {
+        lazy.ContextualIdentityService.removeSiteAssociation(site);
       }
-      lazy.ContextualIdentityService.removeSiteAssociation(
-        e.target.getAttribute("value")
-      );
     }
 
     setup() {

@@ -1159,11 +1159,12 @@ containers-sites-add-button =
     .label = Add website
     .accesskey = w
 
-# The dropdown that picks which container a site opens in.
-# Variables:
-#   $site (string) - Domain of the website, for example “example.com”.
-containers-site-container-select = Container for { $site }
+# Shown below a site in the list of site-specific containers.
+containers-site-row-with-subdomains = Including subdomains
+containers-site-row-without-subdomains = Not including subdomains
 
+containers-site-edit-button =
+    .title = Edit
 containers-site-remove-button =
     .title = Delete
 
