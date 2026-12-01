@@ -62,12 +62,12 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import mozilla.components.browser.icons.compose.Favicon
 import mozilla.components.compose.base.Switch
 import mozilla.components.compose.base.badge.BADGE_SIZE_SMALL
 import mozilla.components.compose.base.badge.BadgedIcon
 import mozilla.components.compose.base.button.IconButton
 import mozilla.components.compose.base.button.RadioButton
+import mozilla.components.compose.base.favicon.LocalFaviconRenderer
 import mozilla.components.compose.base.modifier.thenConditional
 import mozilla.components.compose.base.theme.information
 import mozilla.components.ui.icons.R as iconsR
@@ -75,6 +75,7 @@ import org.mozilla.fenix.theme.FirefoxTheme
 
 private val LIST_ITEM_HEIGHT = 56.dp
 private val ICON_SIZE = 24.dp
+private val FAVICON_SHAPE = RoundedCornerShape(2.dp)
 
 private const val TOAST_LENGTH = Toast.LENGTH_SHORT
 
@@ -177,7 +178,7 @@ fun FaviconListItem(
     label: String,
     url: String,
     modifier: Modifier = Modifier,
-    faviconShape: Shape = RoundedCornerShape(2.dp),
+    faviconShape: Shape = FAVICON_SHAPE,
     labelModifier: Modifier = Modifier,
     description: String? = null,
     maxDescriptionLines: Int = 1,
@@ -206,9 +207,10 @@ fun FaviconListItem(
                     modifier = Modifier.size(ICON_SIZE),
                 )
             } else {
-                Favicon(
+                LocalFaviconRenderer.current.Favicon(
                     url = url,
                     size = ICON_SIZE,
+                    modifier = Modifier,
                     shape = faviconShape,
                 )
             }
@@ -557,7 +559,12 @@ fun SelectableFaviconListItem(
                             modifier = Modifier.size(ICON_SIZE),
                         )
                     } else {
-                        Favicon(url = url, size = ICON_SIZE)
+                        LocalFaviconRenderer.current.Favicon(
+                            url = url,
+                            size = ICON_SIZE,
+                            modifier = Modifier,
+                            shape = FAVICON_SHAPE,
+                        )
                     }
                 },
             )
