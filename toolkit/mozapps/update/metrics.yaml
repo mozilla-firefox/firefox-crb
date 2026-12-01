@@ -1126,7 +1126,8 @@ update:
     description: >
       The result of the full code-signing check that the macOS updater runs on
       the installation before it applies an update, equivalent to
-      `codesign --verify --deep --strict`. A failure doesn't refuse the update.
+      `codesign --verify --deep --strict`. A failure refuses the update when the
+      elevated updater runs the check.
     dual_labels:
       key:
         description: >
@@ -1145,6 +1146,7 @@ update:
           "valid" when the check passes, and otherwise the kind of failure.
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2089901
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2089900
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2089901
     data_sensitivity:
@@ -1163,6 +1165,7 @@ update:
       missing, as paths relative to the root of the application bundle.
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2089901
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2089900
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2089901
     data_sensitivity:

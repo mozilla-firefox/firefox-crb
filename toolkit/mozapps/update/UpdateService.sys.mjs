@@ -1196,8 +1196,8 @@ function readStatusFileDetails(dir) {
 /**
  * Records the result of the full code-signing check that the macOS updater,
  * elevated or not, runs on the installation before applying an update. It
- * reports the result in update.status and doesn't refuse the update when the
- * check fails.
+ * reports the result in update.status. The elevated updater refuses the update
+ * when the check fails, and the unelevated updater doesn't.
  *
  * @param   details
  *          The lines after the status in update.status.

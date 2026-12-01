@@ -623,8 +623,9 @@ bool ReadInstallMARChannels(std::string& aOut) {
 }
 
 // Lines that the updater adds to update.status, describing the result of the
-// full code-signing check of the directory that it updates. That check is
-// reported but doesn't refuse the update.
+// full code-signing check of the directory that it updates. The elevated
+// updater refuses an install that fails it, and the unelevated updater only
+// reports it.
 static std::string gInstallSignatureReport;
 static bool gIsInstallSignatureReportTruncated = false;
 
@@ -702,7 +703,7 @@ static void AppendReportedFiles(NSDictionary* aErrorInfo, CFStringRef aKey,
   }
 }
 
-void ReportInstallSignatureCheck(const char* aDir, bool aIsElevated) {
+bool ReportInstallSignatureCheck(const char* aDir, bool aIsElevated) {
   MacAutoreleasePool pool;
 
   NSString* bundlePath = [NSString stringWithUTF8String:aDir];
@@ -714,7 +715,7 @@ void ReportInstallSignatureCheck(const char* aDir, bool aIsElevated) {
       kFullSignatureCheck, &errors);
   if (status == errSecSuccess) {
     AppendToInstallSignatureReport("signature-check", "valid");
-    return;
+    return true;
   }
   AppendToInstallSignatureReport("signature-check",
                                  SignatureFailureKind(status));
@@ -734,8 +735,11 @@ void ReportInstallSignatureCheck(const char* aDir, bool aIsElevated) {
     }
     CFRelease(errors);
   }
-  LogToOS(NS_T("Updater: the install directory failed the full code-signing "
-               "check, which is only reported."));
+  if (!aIsElevated) {
+    LogToOS(NS_T("Updater: the install directory failed the full "
+                 "code-signing check, which is only reported."));
+  }
+  return false;
 }
 
 const char* GetInstallSignatureReport() {
