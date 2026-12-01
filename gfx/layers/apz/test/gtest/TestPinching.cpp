@@ -317,7 +317,7 @@ TEST_F(APZCPinchGestureDetectorTester, Panning_TwoFingerFling_ZoomDisabled) {
 
   // Perform a two finger pan
   PinchWithTouchInput(apzc, ScreenIntPoint(100, 200), 1,
-                      PinchOptions().SecondFocus(ScreenIntPoint(100, 100)));
+                      PinchOptions().SecondFocus(ScreenIntPoint(100, 0)));
 
   // Expect to be in a flinging state
   apzc->AssertStateIsFling();
@@ -369,11 +369,11 @@ TEST_F(APZCPinchGestureDetectorTester,
   PinchWithTouchInput(apzc, ScreenIntPoint(100, 200), 1,
                       PinchOptions()
                           .Flags(PinchFlags::LiftFinger2)
-                          .SecondFocus(ScreenIntPoint(100, 100)));
+                          .SecondFocus(ScreenIntPoint(100, 0)));
 
   // Lift second finger after a pause
   mcc->AdvanceBy(TimeDuration::FromMilliseconds(50));
-  TouchUp(apzc, ScreenIntPoint(100, 100), mcc->Time());
+  TouchUp(apzc, ScreenIntPoint(100, 0), mcc->Time());
 
   // This gesture should activate the pinch lock, and result
   // in a fling even if the page is zoomable.
@@ -391,11 +391,11 @@ TEST_F(APZCPinchGestureDetectorTester,
   PinchWithTouchInput(apzc, ScreenIntPoint(100, 200), 1,
                       PinchOptions()
                           .Flags(PinchFlags::LiftFinger2)
-                          .SecondFocus(ScreenIntPoint(100, 100)));
+                          .SecondFocus(ScreenIntPoint(100, 0)));
 
   // Lift second finger after a pause
   mcc->AdvanceBy(TimeDuration::FromMilliseconds(50));
-  TouchUp(apzc, ScreenIntPoint(100, 100), mcc->Time());
+  TouchUp(apzc, ScreenIntPoint(100, 0), mcc->Time());
 
   // This gesture should activate the pinch lock and result in a fling
   apzc->AssertStateIsFling();
