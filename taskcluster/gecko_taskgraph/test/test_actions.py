@@ -3,6 +3,9 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 
+import io
+import os
+
 import pytest
 import yaml
 from mozunit import main
@@ -14,9 +17,10 @@ from taskgraph.util.taskcluster import _task_definitions_cache
 
 from gecko_taskgraph import decision
 from gecko_taskgraph.actions import trigger_action_callback
-from gecko_taskgraph.actions.confirm_failure import confirm_modifier
+from gecko_taskgraph.actions.confirm_failure import confirm_modifier, get_failures
 
 ROOT_URL = "https://taskcluster.example.com"
+here = os.path.abspath(os.path.dirname(__file__))
 
 
 @pytest.fixture(autouse=True)
@@ -520,6 +524,33 @@ def test_confirm_failures(mocker, responses, run_action, get_artifact):
     assert "test-mochitest-cf" in to_run
 
 
+def test_get_failures_group_only_failure(mocker):
+    # Real ErrorSummaryFormatter output: dom/crashing/xpcshell.toml only fails
+    # through a shutdown crash, so it has a failing group_result but no failing
+    # test_result.
+    with open(
+        os.path.join(here, "data", "errorsummary_group_only_failure.log"), "rb"
+    ) as f:
+        errorsummary = f.read()
+    mocker.patch(
+        "gecko_taskgraph.actions.confirm_failure.list_artifacts",
+        return_value=[{"name": "public/test_info/xpcshell_errorsummary.log"}],
+    )
+    mocker.patch(
+        "gecko_taskgraph.actions.confirm_failure.get_artifact",
+        return_value=io.BytesIO(errorsummary),
+    )
+
+    failures = get_failures("task-id", {"extra": {"suite": "xpcshell"}})
+
+    assert failures == {
+        "dirs": [{"path": "", "group": "dom/crashing/xpcshell.toml"}],
+        "tests": [
+            {"path": "dom/failing/test_fail.js", "group": "dom/failing/xpcshell.toml"}
+        ],
+    }
+
+
 def test_confirm_failures_retrigger(mocker, responses, run_action):
     task_id = "test-task-id"
     task_def = {
@@ -579,6 +610,47 @@ def test_confirm_modifier_tags_partial_manifests():
 
     assert task.task["tags"]["action"] == "confirm-failure"
     assert task.task["tags"]["manifests"] == "partial"
+
+
+@pytest.mark.parametrize(
+    "test_path,confirm_paths",
+    [
+        (
+            "dom/tests/test_example.html",
+            {"mochitest-plain": ["dom/tests/test_example.html"]},
+        ),
+        # A group failing without a failing test, e.g. after a shutdown crash.
+        ("", None),
+    ],
+)
+def test_confirm_modifier_paths(test_path, confirm_paths):
+    task = make_task(
+        label="test-mochitest-cf",
+        task_def={
+            "payload": {"command": ["run-tests"], "env": {}},
+            "metadata": {"name": "test-mochitest-cf"},
+            "tags": {},
+        },
+    )
+
+    confirm_modifier(
+        task,
+        input={
+            "label": "test-mochitest-cf",
+            "suite": "mochitest-plain",
+            "test_path": test_path,
+            "test_group": "dom/tests/mochitest.toml",
+        },
+    )
+
+    env = task.task["payload"]["env"]
+    assert json.loads(env["MOZHARNESS_TEST_PATHS"]) == {
+        "mochitest-plain": ["dom/tests/mochitest.toml"]
+    }
+    if confirm_paths is None:
+        assert "MOZHARNESS_CONFIRM_PATHS" not in env
+    else:
+        assert json.loads(env["MOZHARNESS_CONFIRM_PATHS"]) == confirm_paths
 
 
 def test_rerun(mocker, responses, run_action):
