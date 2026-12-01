@@ -84,6 +84,44 @@ The type definitions in the component list the options and result fields.
 Options can request Reader Mode cleanup, viewport-only extraction, simple text,
 early stopping, or canvas capture.
 
+## Read the page's own metadata
+
+`getStructuredMetadata` returns the metadata a page declares about itself,
+separate from its text:
+
+- `baseUrl`: the URL that relative URLs resolve against, or null when it is
+  not http(s) or is too long. A page sets it with `<base>`, so do not read it
+  as the address the page was loaded from.
+- `title`, `canonicalUrl` and `language`: the `<title>`, the resolved
+  `<link rel="canonical">`, and the root element's `lang`.
+- `metaTags`: description, keywords, author and robots tags, plus Open Graph
+  and Twitter Card tags, in document order.
+- `jsonLd`: each valid JSON-LD block, parsed. The extractor does not expand
+  terms or fetch remote contexts.
+
+Repeats and conflicts stay: an HTML description and an Open Graph description
+come back separately, and so do two blocks that describe the same `@id`. The
+extractor does not read Microdata or RDFa.
+
+The content process applies limits before sending anything to the parent, and
+sets `truncated` when one left something out. A value missing from a truncated
+result may still be on the page. If extraction fails, `getStructuredMetadata`
+rejects.
+
+The limits:
+
+- 50 matching `<meta>` tags.
+- 1,000 characters per value. A longer value is dropped, not cut, because a
+  cut URL still parses as a different URL.
+- 100,000 characters of JSON-LD in total, counting every block examined,
+  valid or not. A block longer than what remains is skipped unparsed, and
+  smaller blocks after it can still fit. Reading stops when the budget runs
+  out.
+- 64 levels of nesting in a JSON-LD block. A deeper block is dropped.
+
+Treat the values as untrusted hints. They can be long, missing, wrong, or
+contradict the page's own content, so keep your feature working without them.
+
 (pageextractor-hidden)=
 
 ## Extract in a hidden browser
