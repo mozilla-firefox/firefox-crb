@@ -12021,6 +12021,13 @@
   value: false
   mirror: always
 
+# Let eligible scroll containers reflow independently of their ancestors.
+# Requires layout.dynamic-reflow-roots.enabled.
+- name: layout.independent-scroll-reflow-roots.enabled
+  type: bool
+  value: @IS_NIGHTLY_BUILD@
+  mirror: always
+
 # Enable/disable interruptible reflow, which allows reflows to stop
 # before completion (and display the partial results) when user events
 # are pending.

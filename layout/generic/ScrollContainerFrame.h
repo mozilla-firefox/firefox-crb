@@ -223,6 +223,15 @@ class ScrollContainerFrame : public nsContainerFrame,
    */
   layers::OverscrollBehaviorInfo GetOverscrollBehaviorInfo() const;
 
+  // Parent reflow records definite sizes. Validate the live tree before using
+  // the frame as a reflow boundary or skipping layout.
+  bool MayBeIndependentReflowRoot() const {
+    return mMayBeIndependentReflowRoot;
+  }
+  bool IsIndependentReflowRoot() const;
+  bool ContentCanAffectAncestorIntrinsicSizes() const;
+  void RevokeIndependentReflowRoot();
+
   /**
    * Return the scrollbars which are visible. It's OK to call this during reflow
    * of the scrolled contents, in which case it will reflect the current
@@ -1355,6 +1364,9 @@ class ScrollContainerFrame : public nsContainerFrame,
  private:
   static StyleDirection GetScrolledFrameDir(const nsIFrame*,
                                             bool aForTextInput);
+  bool HasIndependentReflowRootStyle() const;
+  bool MayUseIndependentReflowRoot() const;
+  bool CanReflowOutOfFlowDescendantsIndependently() const;
 
   class AsyncScroll;
   class AsyncSmoothMSDScroll;
@@ -1533,6 +1545,7 @@ class ScrollContainerFrame : public nsContainerFrame,
   // scrollbars they do not take up any layout space.
   bool mOnlyNeedVScrollbarToScrollVVInsideLV : 1;
   bool mOnlyNeedHScrollbarToScrollVVInsideLV : 1;
+  bool mMayBeIndependentReflowRoot : 1;
   bool mFrameIsUpdatingScrollbar : 1;
   bool mDidHistoryRestore : 1;
   // Is this the scrollframe for the document's viewport?

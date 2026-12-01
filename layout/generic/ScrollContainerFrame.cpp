@@ -28,6 +28,7 @@
 #include "VisualViewport.h"
 #include "WindowRenderer.h"
 #include "gfxPlatform.h"
+#include "mozilla/AbsoluteContainingBlock.h"
 #include "mozilla/Attributes.h"
 #include "mozilla/ContentEvents.h"
 #include "mozilla/DisplayPortUtils.h"
@@ -254,6 +255,7 @@ ScrollContainerFrame::ScrollContainerFrame(ComputedStyle* aStyle,
       mHasHorizontalScrollbar(false),
       mOnlyNeedVScrollbarToScrollVVInsideLV(false),
       mOnlyNeedHScrollbarToScrollVVInsideLV(false),
+      mMayBeIndependentReflowRoot(false),
       mFrameIsUpdatingScrollbar(false),
       mDidHistoryRestore(false),
       mIsRoot(aIsRoot),
@@ -1502,6 +1504,171 @@ void ScrollContainerFrame::AdjustForPerspective(nsRect& aScrollableOverflow) {
                                       aScrollableOverflow);
 }
 
+static bool IsPlainBlockFlowBox(const nsIFrame* aFrame) {
+  const nsStyleDisplay* disp = aFrame->StyleDisplay();
+  if (disp->DisplayOutside() != StyleDisplayOutside::Block ||
+      disp->IsListItem() || disp->IsFloatingStyle() ||
+      disp->IsAbsolutelyPositionedStyle() ||
+      aFrame->GetWritingMode().IsVertical() || aFrame->GetPrevContinuation() ||
+      aFrame->GetNextContinuation() ||
+      aFrame->HasAnyStateBits(NS_FRAME_PART_OF_IBSPLIT)) {
+    return false;
+  }
+  const auto params = AnchorPosResolutionParams::From(aFrame);
+  const nsStylePosition* pos = aFrame->StylePosition();
+  const auto width = pos->GetWidth(params);
+  const auto minWidth = pos->GetMinWidth(params);
+  const auto maxWidth = pos->GetMaxWidth(params);
+  return !pos->mAspectRatio.HasRatio() &&
+         (width->IsAuto() || width->IsLengthPercentage()) &&
+         (minWidth->IsAuto() || minWidth->IsLengthPercentage()) &&
+         (maxWidth->IsNone() || maxWidth->IsLengthPercentage());
+}
+
+bool ScrollContainerFrame::CanReflowOutOfFlowDescendantsIndependently() const {
+  // Bound the cost of proving that no positioned descendant escapes this root.
+  uint32_t remainingSteps = 256;
+  // Scrolled frames own child lists using their outer frame's containing-block
+  // style. Canvas/viewport lists also hold boxes escaping through the top
+  // layer.
+  for (const nsIFrame* cb = GetParent(); cb; cb = cb->GetParent()) {
+    if (!remainingSteps--) {
+      return false;
+    }
+    if (!cb->HasAbsolutelyPositionedChildren()) {
+      continue;
+    }
+    if (!cb->IsCanvasFrame() && !cb->IsViewportFrame()) {
+      const nsIFrame* styleFrame = cb;
+      if (const nsIFrame* parent = cb->GetParent()) {
+        const ScrollContainerFrame* scroller = do_QueryFrame(parent);
+        if (scroller && scroller->GetScrolledFrame() == cb) {
+          styleFrame = scroller;
+        }
+      }
+      if (!styleFrame->IsFixedPosContainingBlock()) {
+        continue;
+      }
+    }
+    for (const nsIFrame* oof :
+         cb->GetAbsoluteContainingBlock()->GetChildList()) {
+      if (!remainingSteps--) {
+        return false;
+      }
+      for (const nsIFrame* f = oof->GetPlaceholderFrame(); f && f != cb;
+           f = f->GetParent()) {
+        if (!remainingSteps-- || f == this) {
+          return false;
+        }
+      }
+    }
+  }
+  return true;
+}
+
+bool ScrollContainerFrame::HasIndependentReflowRootStyle() const {
+  const nsStyleDisplay* disp = StyleDisplay();
+  const nsStylePosition* pos = StylePosition();
+  return !Style()->IsPseudoElement() &&
+         disp->DisplayOutside() == StyleDisplayOutside::Block &&
+         !disp->IsListItem() && !disp->IsFloatingStyle() &&
+         !disp->IsAbsolutelyPositionedStyle() &&
+         !GetWritingMode().IsVertical() && !disp->HasPerspectiveStyle() &&
+         !pos->mAspectRatio.HasRatio() &&
+         (disp->DisplayInside() == StyleDisplayInside::Flow ||
+          disp->DisplayInside() == StyleDisplayInside::FlowRoot ||
+          disp->DisplayInside() == StyleDisplayInside::Flex ||
+          disp->DisplayInside() == StyleDisplayInside::Grid) &&
+         (pos->mWidth.IsAuto() || pos->mWidth.IsLengthPercentage()) &&
+         (pos->mMinWidth.IsAuto() || pos->mMinWidth.IsLengthPercentage()) &&
+         (pos->mMaxWidth.IsNone() || pos->mMaxWidth.IsLengthPercentage()) &&
+         pos->mHeight.IsLengthPercentage() &&
+         (pos->mMinHeight.IsAuto() || pos->mMinHeight.IsLengthPercentage()) &&
+         (pos->mMaxHeight.IsNone() || pos->mMaxHeight.IsLengthPercentage());
+}
+
+bool ScrollContainerFrame::MayUseIndependentReflowRoot() const {
+  return StaticPrefs::layout_dynamic_reflow_roots_enabled() &&
+         StaticPrefs::layout_independent_scroll_reflow_roots_enabled() &&
+         !mIsRoot && IsScrollContainerFrame() && GetContent() &&
+         GetContent()->GetPrimaryFrame() == this &&
+         !PresContext()->IsPaginated() &&
+         !HasAnyStateBits(NS_FRAME_HAS_MULTI_COLUMN_ANCESTOR |
+                          NS_FRAME_PART_OF_IBSPLIT) &&
+         !GetPrevContinuation() && !GetNextContinuation() &&
+         HasIndependentReflowRootStyle() && IsAbsPosContainingBlock() &&
+         (!StylePosition()->mHeight.HasPercent() ||
+          PresContext()->CompatibilityMode() != eCompatibility_NavQuirks);
+}
+
+bool ScrollContainerFrame::IsIndependentReflowRoot() const {
+  if (!mMayBeIndependentReflowRoot || !MayUseIndependentReflowRoot()) {
+    return false;
+  }
+  // Even a fixed-size box can export descendant baselines to flex/grid
+  // ancestors or affect list-marker placement outside it.
+  bool hasAncestorOutOfFlows = false;
+  for (const nsIFrame* f = GetParent(); f; f = f->GetParent()) {
+    hasAncestorOutOfFlows |= f->HasAbsolutelyPositionedChildren();
+    switch (f->Type()) {
+      case LayoutFrameType::Block:
+        if (f->IsMathMLFrame() || !IsPlainBlockFlowBox(f)) {
+          return false;
+        }
+        switch (f->StyleDisplay()->DisplayInside()) {
+          case StyleDisplayInside::Flow:
+          case StyleDisplayInside::FlowRoot:
+            break;
+          default:
+            return false;
+        }
+        break;
+      case LayoutFrameType::ScrollContainer:
+        if (!static_cast<const ScrollContainerFrame*>(f)->mIsRoot &&
+            !IsPlainBlockFlowBox(f)) {
+          return false;
+        }
+        break;
+      case LayoutFrameType::Canvas:
+      case LayoutFrameType::Viewport:
+        break;
+      default:
+        return false;
+    }
+  }
+  MOZ_ASSERT(!HasAbsolutelyPositionedChildren());
+  return !hasAncestorOutOfFlows || CanReflowOutOfFlowDescendantsIndependently();
+}
+
+bool ScrollContainerFrame::ContentCanAffectAncestorIntrinsicSizes() const {
+  // Cached admission can outlive style changes until the next reflow.
+  const auto containment = GetContainSizeAxes();
+  if (containment.IsBoth()) {
+    return false;
+  }
+  const nsIFrame* parent = GetParent();
+  if (!parent || GetWritingMode().IsOrthogonalTo(parent->GetWritingMode())) {
+    return true;
+  }
+  if (containment.mIContained) {
+    return false;
+  }
+  const auto width =
+      StylePosition()->GetWidth(AnchorPosResolutionParams::From(this));
+  if (!width->IsLengthPercentage() || width->HasPercent()) {
+    return true;
+  }
+  return !IsPlainBlockFlowBox(this) || IsFlexOrGridItem();
+}
+
+void ScrollContainerFrame::RevokeIndependentReflowRoot() {
+  mMayBeIndependentReflowRoot = false;
+  RemoveStateBits(NS_FRAME_DYNAMIC_REFLOW_ROOT);
+  if (CanBeDynamicReflowRoot()) {
+    AddStateBits(NS_FRAME_DYNAMIC_REFLOW_ROOT);
+  }
+}
+
 void ScrollContainerFrame::Reflow(nsPresContext* aPresContext,
                                   ReflowOutput& aDesiredSize,
                                   const ReflowInput& aReflowInput,
@@ -1662,6 +1829,19 @@ void ScrollContainerFrame::Reflow(nsPresContext* aPresContext,
   }
 
   UpdatePrevScrolledRect();
+
+  // A standalone root reflow forces the previous used size into its input, so
+  // only a reflow from the parent tells whether the size is definite.
+  if (aReflowInput.mParentReflowInput) {
+    mMayBeIndependentReflowRoot =
+        aReflowInput.mFlags.mAllowIndependentScrollReflowRoots &&
+        aReflowInput.ComputedISize() != NS_UNCONSTRAINEDSIZE &&
+        aReflowInput.ComputedBSize() != NS_UNCONSTRAINEDSIZE &&
+        MayUseIndependentReflowRoot();
+  }
+  if (mMayBeIndependentReflowRoot) {
+    AddStateBits(NS_FRAME_DYNAMIC_REFLOW_ROOT);
+  }
 
   aStatus.Reset();  // This type of frame can't be split.
   PostOverflowEvent();

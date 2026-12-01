@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Perspective scrollbars agree between incremental and initial layout</title>
+<link rel="help" href="https://drafts.csswg.org/css-overflow/#scrollable">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+test(t => {
+  const host = document.createElement("div");
+  host.style.cssText = "width:311px;height:179px;direction:rtl;font:10px/10px monospace";
+  host.innerHTML = `
+    <div class="scroller" style="width:160px;height:90px;overflow:auto;position:relative;perspective:200px">
+      <div class="inner" style="transform:rotateY(40deg)">
+        <div class="text" style="white-space:pre"></div>
+        <div style="width:70px;height:20px"></div>
+        <div class="fixed" style="position:fixed;top:9px;left:7px;width:10px;height:10px"></div>
+      </div>
+    </div>
+    <div class="outside"></div>`;
+  document.body.append(host);
+  t.add_cleanup(() => host.remove());
+  const scroller = host.querySelector(".scroller");
+  const text = host.querySelector(".text");
+  const fixed = host.querySelector(".fixed");
+  text.textContent = "XXXXXXXXXXXX\n".repeat(16);
+  assert_equals(scroller.getBoundingClientRect().height, 90);
+  text.firstChild.data = "XX\n".repeat(19);
+  fixed.style.top = "auto";
+  fixed.style.left = "auto";
+  host.querySelector(".inner").append(fixed);
+  host.querySelector(".outside").getBoundingClientRect();
+  const actual = [scroller.clientWidth, scroller.clientHeight, scroller.scrollWidth, scroller.scrollHeight];
+  const reference = host.cloneNode(true);
+  document.body.append(reference);
+  t.add_cleanup(() => reference.remove());
+  const fresh = reference.querySelector(".scroller");
+  assert_array_equals(actual, [fresh.clientWidth, fresh.clientHeight, fresh.scrollWidth, fresh.scrollHeight]);
+}, "Changing a fixed descendant's static position preserves perspective scrollbar geometry");
+</script>
