@@ -88,7 +88,14 @@ def hash_inputs(vendor_dir):
 
 
 class VendorNode(MozbuildObject):
-    def vendor(self, add=None, remove=None, force=False, ignore_modified=False):
+    def vendor(
+        self,
+        add=None,
+        remove=None,
+        upgrade_package=None,
+        force=False,
+        ignore_modified=False,
+    ):
         vendor_dir = Path(self.topsrcdir) / "third_party" / "node"
         hash_file = vendor_dir / "vendor-inputs.hash"
         node_modules = vendor_dir / "node_modules"
@@ -156,6 +163,13 @@ Please commit or stash these changes before vendoring, or re-run with `--ignore-
         for package in remove or []:
             subprocess.check_call(
                 [node, pnpm, "remove"] + PNPM_ISOLATION + [package], cwd=vendor_dir
+            )
+        if upgrade_package:
+            subprocess.check_call(
+                [node, pnpm, "update", "--lockfile-only"]
+                + PNPM_ISOLATION
+                + upgrade_package,
+                cwd=vendor_dir,
             )
 
         missing = [

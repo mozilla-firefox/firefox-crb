@@ -392,6 +392,28 @@ def test_vendor_add_pins_an_exact_version(tmp_path, monkeypatch, vendor_tree):
     assert argv[-1] == "webpack@5.109.0"
 
 
+def test_vendor_upgrade_package_resolves_the_named_packages(
+    tmp_path, monkeypatch, vendor_tree
+):
+    check_call = mock.Mock()
+    monkeypatch.setattr(vendor_node.subprocess, "check_call", check_call)
+
+    FakeVendorNode(topsrcdir=tmp_path).vendor(
+        upgrade_package=["cross-spawn", "fast-uri"]
+    )
+
+    assert check_call.call_args_list[0].args[0] == [
+        "node",
+        PNPM,
+        "update",
+        "--lockfile-only",
+        "--ignore-scripts",
+        "--ignore-pnpmfile",
+        "cross-spawn",
+        "fast-uri",
+    ]
+
+
 def test_vendor_refuses_to_run_over_local_changes(tmp_path, vendor_tree):
     vendor = FakeVendorNode(
         topsrcdir=tmp_path, changed_files=["third_party/node/package.json"]
