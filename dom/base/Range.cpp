@@ -1534,7 +1534,8 @@ void Range::SetEndJS(nsINode& aNode, uint32_t aOffset, ErrorResult& aErr) {
   }
   AutoCalledByJSRestore calledByJSRestorer(*this);
   mCalledByJS = true;
-  SetEnd(aNode, aOffset, aErr);
+  SetEndInternal(RawRangeBoundary(&aNode, aOffset),
+                 AllowRangeCrossShadowBoundary::No, aErr);
 }
 
 void Range::SetEndInternal(
