@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import mozilla.components.browser.icons.compose.Favicon
 import mozilla.components.browser.storage.sync.Tab as SyncTab
 import mozilla.components.browser.storage.sync.TabEntry
 import mozilla.components.compose.base.button.FilledButton
@@ -97,7 +98,9 @@ fun SyncedTabsList(
                                     is SyncedTabsListItem.Tab.Action.Close ->
                                         FaviconListItem(
                                             label = syncedTab.displayTitle,
-                                            url = syncedTab.displayURL,
+                                            favicon = {
+                                                Favicon(url = syncedTab.displayURL)
+                                            },
                                             description = syncedTab.displayURL,
                                             onClick = { onTabClick(syncedTab.tab) },
                                             iconDescription = stringResource(R.string.close_tab),
@@ -107,7 +110,9 @@ fun SyncedTabsList(
                                     is SyncedTabsListItem.Tab.Action.None ->
                                         FaviconListItem(
                                             label = syncedTab.displayTitle,
-                                            url = syncedTab.displayURL,
+                                            favicon = {
+                                                Favicon(url = syncedTab.displayURL)
+                                            },
                                             description = syncedTab.displayURL,
                                             onClick = { onTabClick(syncedTab.tab) },
                                         )
@@ -242,7 +247,7 @@ private fun SyncedTabsListItemsPreview() {
 
             FaviconListItem(
                 label = "Mozilla",
-                url = "www.mozilla.org",
+                favicon = { Favicon(url = "www.mozilla.org") },
                 description = "www.mozilla.org",
                 onClick = {},
             )

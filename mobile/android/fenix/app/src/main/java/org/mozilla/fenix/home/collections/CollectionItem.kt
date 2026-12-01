@@ -30,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import mozilla.components.browser.icons.compose.Favicon
 import mozilla.components.feature.tab.collections.Tab
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R.string
@@ -113,7 +114,7 @@ fun CollectionItem(
         ) {
             FaviconListItem(
                 label = tab.title,
-                url = tab.url,
+                favicon = { Favicon(url = tab.url) },
                 description = tab.url.toShortUrl(),
                 onClick = onClick,
                 iconPainter = painterResource(iconsR.drawable.mozac_ic_cross_24),

@@ -4,6 +4,8 @@
 
 package org.mozilla.fenix.tabstray.ui.tabitems
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
@@ -50,11 +52,22 @@ internal fun BasicTabListItem(
 ) {
     FaviconListItem(
         label = title,
-        url = url,
+        favicon = {
+            if (faviconPainter != null) {
+                Image(
+                    painter = faviconPainter,
+                    contentDescription = null,
+                    modifier = Modifier.size(FirefoxTheme.layout.size.static300),
+                )
+            } else {
+                Favicon(
+                    url = url,
+                    shape = faviconShape,
+                )
+            }
+        },
         modifier = modifier,
-        faviconShape = faviconShape,
         description = URLStringUtils.toLosslessDisplayUrl(url),
-        faviconPainter = faviconPainter,
         onClick = onClick,
         iconPainter =
             if (showCloseButton) {

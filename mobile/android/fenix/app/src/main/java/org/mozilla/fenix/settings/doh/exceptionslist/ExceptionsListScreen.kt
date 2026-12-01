@@ -21,6 +21,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
+import mozilla.components.browser.icons.compose.Favicon
 import mozilla.components.compose.base.annotation.FlexibleWindowPreview
 import mozilla.components.compose.base.button.DestructiveButton
 import mozilla.components.compose.base.theme.PreviewThemeProvider
@@ -68,7 +69,7 @@ internal fun ExceptionsListScreen(
             state.exceptionsList.forEach { exception ->
                 FaviconListItem(
                     label = exception,
-                    url = exception,
+                    favicon = { Favicon(url = exception) },
                     iconPainter = painterResource(iconsR.drawable.mozac_ic_cross_24),
                     onIconClick = { onRemoveClicked(exception) },
                 )

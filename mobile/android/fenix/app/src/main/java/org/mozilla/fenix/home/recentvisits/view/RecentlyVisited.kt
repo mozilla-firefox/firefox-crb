@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
+import mozilla.components.browser.icons.compose.Favicon
 import mozilla.components.compose.base.menu.DropdownMenu
 import mozilla.components.compose.base.menu.MenuItem
 import mozilla.components.compose.base.modifier.thenConditional
@@ -211,7 +212,7 @@ private fun RecentlyVisitedHistoryHighlight(
     Box {
         FaviconListItem(
             label = recentVisit.title.trimmed(),
-            url = recentVisit.url,
+            favicon = { Favicon(url = recentVisit.url) },
             modifier =
                 Modifier.combinedClickable(
                     onClick = { onRecentVisitClick(recentVisit) },

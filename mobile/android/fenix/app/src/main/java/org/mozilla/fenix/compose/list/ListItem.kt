@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemColors
@@ -41,7 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -62,7 +60,6 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import mozilla.components.browser.icons.compose.Favicon
 import mozilla.components.compose.base.Switch
 import mozilla.components.compose.base.badge.BADGE_SIZE_SMALL
 import mozilla.components.compose.base.badge.BadgedIcon
@@ -153,17 +150,15 @@ fun TextListItem(
 }
 
 /**
- * List item used to display a label and a [Favicon] with an optional description text and an optional [IconButton] at
- * the end.
+ * List item used to display a label and a favicon with an optional description text and an optional [IconButton] at the
+ * end.
  *
  * @param label The label in the list item.
- * @param url Website [url] for which the favicon will be shown.
+ * @param favicon Composable displaying the favicon at the beginning of the list item.
  * @param modifier [Modifier] to be applied to the layout.
- * @param faviconShape The shape used to clip the favicon. Defaults to a slightly rounded rectangle.
  * @param labelModifier [Modifier] to be applied to the label.
  * @param description An optional description text below the label.
  * @param maxDescriptionLines An optional maximum number of lines for the description text to span.
- * @param faviconPainter Optional painter to use when fetching a new favicon is unnecessary.
  * @param onClick Called when the user clicks on the item.
  * @param onLongClick Called when the user long clicks on the item.
  * @param showDivider Whether or not to display a vertical divider line before the [IconButton] at the end.
@@ -175,13 +170,11 @@ fun TextListItem(
 @Composable
 fun FaviconListItem(
     label: String,
-    url: String,
+    favicon: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    faviconShape: Shape = RoundedCornerShape(2.dp),
     labelModifier: Modifier = Modifier,
     description: String? = null,
     maxDescriptionLines: Int = 1,
-    faviconPainter: Painter? = null,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     showDivider: Boolean = false,
@@ -198,21 +191,7 @@ fun FaviconListItem(
         maxDescriptionLines = maxDescriptionLines,
         onClick = onClick,
         onLongClick = onLongClick,
-        beforeListItemAction = {
-            if (faviconPainter != null) {
-                Image(
-                    painter = faviconPainter,
-                    contentDescription = null,
-                    modifier = Modifier.size(ICON_SIZE),
-                )
-            } else {
-                Favicon(
-                    url = url,
-                    size = ICON_SIZE,
-                    shape = faviconShape,
-                )
-            }
-        },
+        beforeListItemAction = { favicon() },
         afterListItemAction = {
             if (iconPainter == null || onIconClick == null) {
                 return@ListItem
@@ -507,15 +486,14 @@ fun SwitchListItem(
 }
 
 /**
- * Selectable list item used to display a label and a [Favicon] with an optional description text at either the
- * beginning or the end and an optional [IconButton] at the end.
+ * Selectable list item used to display a label and a favicon with an optional description text at either the beginning
+ * or the end and an optional [IconButton] at the end.
  *
  * @param label The label in the list item.
- * @param url Website [url] for which the favicon will be shown.
  * @param isSelected The selected state of the item.
+ * @param favicon Composable displaying the favicon when the item is not selected.
  * @param modifier [Modifier] to be applied to the layout.
  * @param description An optional description text below the label.
- * @param faviconPainter Optional painter to use when fetching a new favicon is unnecessary.
  * @param onClick Called when the user clicks on the item.
  * @param onLongClick Called when the user long clicks on the item.
  * @param showDivider Whether or not to display a vertical divider line before the [IconButton] at the end.
@@ -527,11 +505,10 @@ fun SwitchListItem(
 @Composable
 fun SelectableFaviconListItem(
     label: String,
-    url: String,
     isSelected: Boolean,
+    favicon: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     description: String? = null,
-    faviconPainter: Painter? = null,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     showDivider: Boolean = false,
@@ -549,17 +526,7 @@ fun SelectableFaviconListItem(
         beforeListItemAction = {
             SelectableItemIcon(
                 isSelected = isSelected,
-                icon = {
-                    if (faviconPainter != null) {
-                        Image(
-                            painter = faviconPainter,
-                            contentDescription = null,
-                            modifier = Modifier.size(ICON_SIZE),
-                        )
-                    } else {
-                        Favicon(url = url, size = ICON_SIZE)
-                    }
-                },
+                icon = favicon,
             )
         },
         afterListItemAction = {
@@ -1128,6 +1095,15 @@ private fun IconListItemWithAfterListActionPreview() {
 }
 
 @Composable
+private fun FaviconPlaceholder(painter: Painter? = null) {
+    Image(
+        painter = painter ?: painterResource(iconsR.drawable.mozac_ic_globe_24),
+        contentDescription = null,
+        modifier = Modifier.size(ICON_SIZE),
+    )
+}
+
+@Composable
 @Preview(
     name = "FaviconListItem with a right icon and onClicks",
     uiMode = Configuration.UI_MODE_NIGHT_YES,
@@ -1138,7 +1114,7 @@ private fun FaviconListItemPreview() {
             val context = LocalContext.current
             FaviconListItem(
                 label = "Favicon + right icon + clicks",
-                url = "",
+                favicon = { FaviconPlaceholder() },
                 description = "Description text",
                 onClick = { Toast.makeText(context, "list item click", TOAST_LENGTH).show() },
                 iconPainter = painterResource(iconsR.drawable.mozac_ic_more_vertical_round_24),
@@ -1148,17 +1124,15 @@ private fun FaviconListItemPreview() {
 
             FaviconListItem(
                 label = "Favicon + painter",
-                url = "",
+                favicon = { FaviconPlaceholder(painterResource(id = iconsR.drawable.mozac_ic_collection_24)) },
                 description = "Description text",
-                faviconPainter = painterResource(id = iconsR.drawable.mozac_ic_collection_24),
                 onClick = { Toast.makeText(context, "list item click", TOAST_LENGTH).show() },
             )
 
             FaviconListItem(
                 label = "Favicon + painter",
-                url = "",
+                favicon = { FaviconPlaceholder(painterResource(id = iconsR.drawable.mozac_ic_collection_24)) },
                 description = "Description text",
-                faviconPainter = painterResource(id = iconsR.drawable.mozac_ic_collection_24),
                 onClick = { Toast.makeText(context, "list item click", TOAST_LENGTH).show() },
             )
         }
@@ -1219,7 +1193,6 @@ private fun SwitchListItemPreview() {
 
 private data class SelectableFaviconListItemPreviewState(
     val label: String,
-    val url: String = "",
     val isSelected: Boolean = false,
     val description: String? = "Description text",
     val faviconRes: Int? = null,
@@ -1275,10 +1248,9 @@ private fun SelectableFaviconListItemPreview(
         Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
             SelectableFaviconListItem(
                 label = state.label,
-                url = state.url,
                 isSelected = state.isSelected,
+                favicon = { FaviconPlaceholder(faviconPainter) },
                 description = state.description,
-                faviconPainter = faviconPainter,
                 onClick = state.onClick,
                 onLongClick = state.onLongClick,
                 showDivider = false,

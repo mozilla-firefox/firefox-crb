@@ -356,7 +356,7 @@ private fun BookmarksSearchListContent(
         ) { item ->
             FaviconListItem(
                 label = item.title,
-                url = item.previewImageUrl,
+                favicon = { Favicon(url = item.previewImageUrl) },
                 description = URLStringUtils.toLosslessDisplayUrl(item.url),
                 onClick = { onBookmarkClicked(item) },
                 modifier = Modifier.width(FirefoxTheme.layout.size.containerMaxWidth).testTag(BOOKMARK_SEARCH_ITEM),
@@ -489,7 +489,7 @@ private fun BookmarksListContent(
 
                 SelectableFaviconListItem(
                     label = item.title,
-                    url = item.previewImageUrl,
+                    favicon = { Favicon(url = item.previewImageUrl) },
                     isSelected = isSelected,
                     description = URLStringUtils.toLosslessDisplayUrl(item.url),
                     onClick = { dispatcher.invoke(BookmarkClicked(item)) },

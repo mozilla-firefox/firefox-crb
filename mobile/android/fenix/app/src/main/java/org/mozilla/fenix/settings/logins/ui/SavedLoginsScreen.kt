@@ -51,6 +51,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.flow.map
+import mozilla.components.browser.icons.compose.Favicon
 import mozilla.components.compose.base.LinkText
 import mozilla.components.compose.base.LinkTextState
 import mozilla.components.compose.base.annotation.FlexibleWindowPreview
@@ -166,7 +167,7 @@ private fun LoginsList(store: LoginsStore) {
 
                     SelectableFaviconListItem(
                         label = item.url.trimmed(),
-                        url = item.url,
+                        favicon = { Favicon(url = item.url) },
                         isSelected = false,
                         onClick = { store.dispatch(LoginClicked(item)) },
                         description = item.username.trimmed(),
