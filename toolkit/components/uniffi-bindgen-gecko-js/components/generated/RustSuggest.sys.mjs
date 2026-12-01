@@ -4551,18 +4551,6 @@ export class FfiConverterTypeSuggestStore extends FfiConverter {
     }
 }
 
-import {
-  FfiConverterTypeRemoteSettingsServer,
-} from "./RustRemoteSettings.sys.mjs";
-
-// Export the FFIConverter object to make external types work.
-export { FfiConverterTypeRemoteSettingsServer };
-import {
-  FfiConverterTypeRemoteSettingsService,
-} from "./RustRemoteSettings.sys.mjs";
-
-// Export the FFIConverter object to make external types work.
-export { FfiConverterTypeRemoteSettingsService };
 
 /**
  * Builder for [SuggestStore]
@@ -4864,3 +4852,15 @@ export class FfiConverterTypeSuggestStoreBuilder extends FfiConverter {
     }
 }
 
+import {
+  FfiConverterTypeRemoteSettingsService,
+} from "./RustRemoteSettings.sys.mjs";
+
+// Export the FFIConverter object to make external types work.
+export { FfiConverterTypeRemoteSettingsService };
+import {
+  FfiConverterTypeRemoteSettingsServer,
+} from "./RustRemoteSettings.sys.mjs";
+
+// Export the FFIConverter object to make external types work.
+export { FfiConverterTypeRemoteSettingsServer };

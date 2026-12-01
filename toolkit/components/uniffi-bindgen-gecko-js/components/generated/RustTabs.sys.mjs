@@ -36,12 +36,6 @@ export var UnitTestObjs = {
 
 
 
-import {
-  FfiConverterTypeDeviceType,
-} from "./RustSync15.sys.mjs";
-
-// Export the FFIConverter object to make external types work.
-export { FfiConverterTypeDeviceType };
 
 
 // Export the FFIConverter object to make external types work.
@@ -2631,6 +2625,12 @@ export class FfiConverterTypeTabsStore extends FfiConverter {
     }
 }
 
+import {
+  FfiConverterTypeDeviceType,
+} from "./RustSync15.sys.mjs";
+
+// Export the FFIConverter object to make external types work.
+export { FfiConverterTypeDeviceType };
 
 
 

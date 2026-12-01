@@ -4045,12 +4045,6 @@ export class FfiConverterTypeSearchApiError extends FfiConverterArrayBuffer {
 
     static errorClass = SearchApiError;
 }
-import {
-  FfiConverterTypeRemoteSettingsService,
-} from "./RustRemoteSettings.sys.mjs";
-
-// Export the FFIConverter object to make external types work.
-export { FfiConverterTypeRemoteSettingsService };
 
 /**
  * SearchEngineSelector parses the JSON configuration for
@@ -4386,3 +4380,9 @@ export class FfiConverterTypeSearchEngineSelector extends FfiConverter {
 
 
 
+import {
+  FfiConverterTypeRemoteSettingsService,
+} from "./RustRemoteSettings.sys.mjs";
+
+// Export the FFIConverter object to make external types work.
+export { FfiConverterTypeRemoteSettingsService };

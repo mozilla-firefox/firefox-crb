@@ -1106,24 +1106,6 @@ export class RequestHeaderError extends ViaductError {
 }
 
 /**
- * BackendError
- */
-export class BackendError extends ViaductError {
-
-    constructor(
-        v0,
-        ...params
-    ) {
-        const message = `v0: ${ v0 }`;
-        super(message, ...params);
-        this.v0 = v0;
-    }
-    toString() {
-        return `BackendError: ${super.toString()}`
-    }
-}
-
-/**
  * NetworkError
  */
 export class NetworkError extends ViaductError {
@@ -1138,6 +1120,42 @@ export class NetworkError extends ViaductError {
     }
     toString() {
         return `NetworkError: ${super.toString()}`
+    }
+}
+
+/**
+ * NetworkTimeoutError
+ */
+export class NetworkTimeoutError extends ViaductError {
+
+    constructor(
+        ...params
+    ) {
+        super(...params);
+    }
+    toString() {
+        return `NetworkTimeoutError: ${super.toString()}`
+    }
+}
+
+/**
+ * Unknown backend error
+ * 
+ * If possible, return specific errors like `NetworkError` or `NetworkTimeoutError` rather than
+ * this.
+ */
+export class BackendError extends ViaductError {
+
+    constructor(
+        v0,
+        ...params
+    ) {
+        const message = `v0: ${ v0 }`;
+        super(message, ...params);
+        this.v0 = v0;
+    }
+    toString() {
+        return `BackendError: ${super.toString()}`
     }
 }
 
@@ -1275,6 +1293,24 @@ export class OhttpRequestError extends ViaductError {
 }
 
 /**
+ * OhttpResponseHttpError
+ */
+export class OhttpResponseHttpError extends ViaductError {
+
+    constructor(
+        status,
+        ...params
+    ) {
+        const message = `status: ${ status }`;
+        super(message, ...params);
+        this.status = status;
+    }
+    toString() {
+        return `OhttpResponseHttpError: ${super.toString()}`
+    }
+}
+
+/**
  * OhttpResponseError
  */
 export class OhttpResponseError extends ViaductError {
@@ -1316,46 +1352,53 @@ export class FfiConverterTypeViaductError extends FfiConverterArrayBuffer {
                     FfiConverterString.read(dataStream)
                     );
             case 2:
-                return new BackendError(
-                    FfiConverterString.read(dataStream)
-                    );
-            case 3:
                 return new NetworkError(
                     FfiConverterString.read(dataStream)
                     );
+            case 3:
+                return new NetworkTimeoutError(
+                    );
             case 4:
-                return new BackendAlreadyInitialized(
+                return new BackendError(
+                    FfiConverterString.read(dataStream)
                     );
             case 5:
-                return new BackendNotInitialized(
+                return new BackendAlreadyInitialized(
                     );
             case 6:
-                return new SetBackendError(
+                return new BackendNotInitialized(
                     );
             case 7:
+                return new SetBackendError(
+                    );
+            case 8:
                 return new UrlError(
                     FfiConverterString.read(dataStream)
                     );
-            case 8:
+            case 9:
                 return new NonTlsUrl(
                     );
-            case 9:
+            case 10:
                 return new OhttpChannelNotConfigured(
                     FfiConverterString.read(dataStream)
                     );
-            case 10:
+            case 11:
                 return new OhttpConfigFetchFailed(
                     FfiConverterString.read(dataStream)
                     );
-            case 11:
+            case 12:
                 return new OhttpRequestError(
                     FfiConverterString.read(dataStream)
                     );
-            case 12:
+            case 13:
+                return new OhttpResponseHttpError(
+                    FfiConverterUInt16.read(dataStream)
+                    );
+            case 14:
                 return new OhttpResponseError(
                     FfiConverterString.read(dataStream)
                     );
-            case 13:
+            case 15:
                 return new OhttpNotSupported(
                     );
             default:
@@ -1369,11 +1412,14 @@ export class FfiConverterTypeViaductError extends FfiConverterArrayBuffer {
             totalSize += FfiConverterString.computeSize(value.v0);
             return totalSize;
         }
-        if (value instanceof BackendError) {
+        if (value instanceof NetworkError) {
             totalSize += FfiConverterString.computeSize(value.v0);
             return totalSize;
         }
-        if (value instanceof NetworkError) {
+        if (value instanceof NetworkTimeoutError) {
+            return totalSize;
+        }
+        if (value instanceof BackendError) {
             totalSize += FfiConverterString.computeSize(value.v0);
             return totalSize;
         }
@@ -1403,6 +1449,10 @@ export class FfiConverterTypeViaductError extends FfiConverterArrayBuffer {
         }
         if (value instanceof OhttpRequestError) {
             totalSize += FfiConverterString.computeSize(value.v0);
+            return totalSize;
+        }
+        if (value instanceof OhttpResponseHttpError) {
+            totalSize += FfiConverterUInt16.computeSize(value.status);
             return totalSize;
         }
         if (value instanceof OhttpResponseError) {
@@ -1420,59 +1470,68 @@ export class FfiConverterTypeViaductError extends FfiConverterArrayBuffer {
             FfiConverterString.write(dataStream, value.v0);
             return;
         }
-        if (value instanceof BackendError) {
+        if (value instanceof NetworkError) {
             dataStream.writeInt32(2);
             FfiConverterString.write(dataStream, value.v0);
             return;
         }
-        if (value instanceof NetworkError) {
+        if (value instanceof NetworkTimeoutError) {
             dataStream.writeInt32(3);
+            return;
+        }
+        if (value instanceof BackendError) {
+            dataStream.writeInt32(4);
             FfiConverterString.write(dataStream, value.v0);
             return;
         }
         if (value instanceof BackendAlreadyInitialized) {
-            dataStream.writeInt32(4);
-            return;
-        }
-        if (value instanceof BackendNotInitialized) {
             dataStream.writeInt32(5);
             return;
         }
-        if (value instanceof SetBackendError) {
+        if (value instanceof BackendNotInitialized) {
             dataStream.writeInt32(6);
             return;
         }
-        if (value instanceof UrlError) {
+        if (value instanceof SetBackendError) {
             dataStream.writeInt32(7);
+            return;
+        }
+        if (value instanceof UrlError) {
+            dataStream.writeInt32(8);
             FfiConverterString.write(dataStream, value.v0);
             return;
         }
         if (value instanceof NonTlsUrl) {
-            dataStream.writeInt32(8);
+            dataStream.writeInt32(9);
             return;
         }
         if (value instanceof OhttpChannelNotConfigured) {
-            dataStream.writeInt32(9);
-            FfiConverterString.write(dataStream, value.v0);
-            return;
-        }
-        if (value instanceof OhttpConfigFetchFailed) {
             dataStream.writeInt32(10);
             FfiConverterString.write(dataStream, value.v0);
             return;
         }
-        if (value instanceof OhttpRequestError) {
+        if (value instanceof OhttpConfigFetchFailed) {
             dataStream.writeInt32(11);
             FfiConverterString.write(dataStream, value.v0);
             return;
         }
-        if (value instanceof OhttpResponseError) {
+        if (value instanceof OhttpRequestError) {
             dataStream.writeInt32(12);
             FfiConverterString.write(dataStream, value.v0);
             return;
         }
-        if (value instanceof OhttpNotSupported) {
+        if (value instanceof OhttpResponseHttpError) {
             dataStream.writeInt32(13);
+            FfiConverterUInt16.write(dataStream, value.status);
+            return;
+        }
+        if (value instanceof OhttpResponseError) {
+            dataStream.writeInt32(14);
+            FfiConverterString.write(dataStream, value.v0);
+            return;
+        }
+        if (value instanceof OhttpNotSupported) {
+            dataStream.writeInt32(15);
             return;
         }
         throw new UniFFITypeError("Unknown ViaductError variant");
