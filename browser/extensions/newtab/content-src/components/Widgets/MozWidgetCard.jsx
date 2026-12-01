@@ -3,6 +3,7 @@
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   WIDGET_USER_ACTIONS,
   WIDGET_SOURCES,
@@ -11,11 +12,13 @@ import {
 import { WidgetMenuFooter } from "./WidgetMenuFooter";
 import { SizeSubmenu } from "./SizeSubmenu";
 import { WidgetError } from "./WidgetError";
+import { WidgetAboutDialog } from "./WidgetAboutDialog";
 import { useWidgetTelemetry } from "./useWidgetTelemetry";
 import { useSrcAfterPageShown } from "./usePageVisible";
 
 const USER_ACTION_TYPES = {
   ...WIDGET_USER_ACTIONS,
+  ABOUT: "about",
 };
 
 /**
@@ -55,6 +58,7 @@ export function MozWidgetCard({
   const [failure, setFailure] = useState(null);
   const [isReady, setIsReady] = useState(false);
   const [seen, setSeen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const sizeAtImpression = useRef(null);
   const src = useSrcAfterPageShown(frameSrc);
 
@@ -145,69 +149,96 @@ export function MozWidgetCard({
     });
   };
 
+  const handleAbout = () => {
+    setAboutOpen(true);
+    recordUserAction(USER_ACTION_TYPES.ABOUT, {
+      source: WIDGET_SOURCES.CONTEXT_MENU,
+    });
+  };
+
   return (
-    <moz-widget
-      ref={setCardRef}
-      widget-id={entry.id}
-      size={displaySize}
-      padded={true}
-      ready-on-load={readyOnLoad ? "" : undefined}
-      src={src}
-      title={entry.name}
-      data-l10n-id={entry.l10nId}
-    >
-      {!entry.generated && (
-        <moz-widget-header
-          slot="header"
-          title={entry.name}
-          data-l10n-id={entry.l10nId}
-        >
-          {entry.icon && (
-            <img
-              slot="leading"
-              className="moz-widget-card-icon"
-              src={entry.icon}
-              alt=""
+    <>
+      <moz-widget
+        ref={setCardRef}
+        widget-id={entry.id}
+        size={displaySize}
+        padded={true}
+        ready-on-load={readyOnLoad ? "" : undefined}
+        src={src}
+        title={entry.name}
+        data-l10n-id={entry.l10nId}
+      >
+        {!entry.generated && (
+          <moz-widget-header
+            slot="header"
+            title={entry.name}
+            data-l10n-id={entry.l10nId}
+          >
+            {entry.icon && (
+              <img
+                slot="leading"
+                className="moz-widget-card-icon"
+                src={entry.icon}
+                alt=""
+              />
+            )}
+          </moz-widget-header>
+        )}
+        {!frameSrc && <p data-l10n-id="newtab-widget-placeholder" />}
+        {failure && (
+          <WidgetError
+            slot="error"
+            recordError={recordError}
+            title={entry.name ?? failure.title}
+            headerless={entry.generated}
+            errorType={failure.reason}
+            l10nId={entry.errorL10nId}
+          />
+        )}
+        <panel-list slot="menu" className="panel-list-no-icons">
+          {menuItems}
+          {entry.generated && (
+            <panel-item
+              data-l10n-id="newtab-widget-about-menu-item"
+              onClick={handleAbout}
             />
           )}
-        </moz-widget-header>
-      )}
-      {!frameSrc && <p data-l10n-id="newtab-widget-placeholder" />}
-      {failure && (
-        <WidgetError
-          slot="error"
-          recordError={recordError}
-          title={entry.name ?? failure.title}
-          headerless={entry.generated}
-          errorType={failure.reason}
-          l10nId={entry.errorL10nId}
-        />
-      )}
-      <panel-list slot="menu" className="panel-list-no-icons">
-        {menuItems}
-        <WidgetMenuFooter
-          dispatch={dispatch}
-          widgetId={entry.id}
-          widgetEnabledMap={widgetEnabledMap}
-          widgetName={entry.telemetryName}
-          enabledPref={entry.enabledPref}
-          extensionID={entry.extensionID}
-          widgetSize={size}
-          learnMoreL10nId="newtab-widget-section-menu-learn-more"
-          onLearnMore={handleLearnMore}
-          showDivider={!!menuItems}
-          sizeSubmenu={
-            entry.validSizes.length > 1 ? (
-              <SizeSubmenu
-                submenuId={`${entry.id}-size-submenu`}
-                sizes={entry.validSizes}
-                checkedSize={size}
-                onChangeSize={handleChangeSize}
-              />
-            ) : null
-          }
-        />
-      </panel-list>
-    </moz-widget>
+          <WidgetMenuFooter
+            dispatch={dispatch}
+            widgetId={entry.id}
+            widgetEnabledMap={widgetEnabledMap}
+            widgetName={entry.telemetryName}
+            enabledPref={entry.enabledPref}
+            extensionID={entry.extensionID}
+            widgetSize={size}
+            learnMoreL10nId="newtab-widget-section-menu-learn-more"
+            onLearnMore={handleLearnMore}
+            showDivider={!!(menuItems || entry.generated)}
+            sizeSubmenu={
+              entry.validSizes.length > 1 ? (
+                <SizeSubmenu
+                  submenuId={`${entry.id}-size-submenu`}
+                  sizes={entry.validSizes}
+                  checkedSize={size}
+                  onChangeSize={handleChangeSize}
+                />
+              ) : null
+            }
+          />
+        </panel-list>
+      </moz-widget>
+      {/* The widget wrapper is hidden when the row collapses, which would hide
+          an open modal and leave the page inert. */}
+      {aboutOpen &&
+        createPortal(
+          <WidgetAboutDialog
+            description={entry.description}
+            installDate={entry.installDate}
+            updateDate={entry.updateDate}
+            onClose={() => setAboutOpen(false)}
+          />,
+          widgetRef.current?.closest(".container") ?? document.body
+        )}
+    </>
   );
 }
