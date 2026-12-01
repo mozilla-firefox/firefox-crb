@@ -27,14 +27,15 @@ import mozilla.components.browser.icons.BrowserIcons
 import mozilla.components.browser.icons.IconRequest
 
 internal val FAVICON_ROUNDED_CORNER_SHAPE = RoundedCornerShape(2.dp)
+private val ICON_SIZE = 24.dp
 
 /**
  * Load and display the favicon of a particular website using the [BrowserIcons] instance of the application's
  * [BrowserIconsProvider].
  *
  * @param url Website URL for which the favicon will be shown.
- * @param size [Dp] height and width of the image to be loaded.
  * @param modifier [Modifier] to be applied to the layout.
+ * @param size [Dp] height and width of the image to be loaded.
  * @param isPrivate Whether or not a private request (like in private browsing) should be used to download the icon (if
  *   needed).
  * @param imageUrl Optional image URL to create an [IconRequest.Resource] from.
@@ -44,8 +45,8 @@ internal val FAVICON_ROUNDED_CORNER_SHAPE = RoundedCornerShape(2.dp)
 @Composable
 fun Favicon(
     url: String,
-    size: Dp,
     modifier: Modifier = Modifier,
+    size: Dp = ICON_SIZE,
     isPrivate: Boolean = false,
     imageUrl: String? = null,
     shape: Shape = FAVICON_ROUNDED_CORNER_SHAPE,

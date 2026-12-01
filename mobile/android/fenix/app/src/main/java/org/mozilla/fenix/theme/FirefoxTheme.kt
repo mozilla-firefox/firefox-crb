@@ -8,6 +8,8 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import mozilla.components.browser.icons.compose.BrowserIconsFaviconRenderer
+import mozilla.components.compose.base.favicon.LocalFaviconRenderer
 import mozilla.components.compose.base.theme.AcornColors
 import mozilla.components.compose.base.theme.AcornGradientScheme
 import mozilla.components.compose.base.theme.AcornTheme
@@ -88,6 +90,7 @@ private fun ProvideFirefoxTokens(
 ) {
     CompositionLocalProvider(
         localTabGroupColors provides tabGroupColors,
+        LocalFaviconRenderer provides BrowserIconsFaviconRenderer,
         content = content,
     )
 }
