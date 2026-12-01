@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <pkg-info overwrite-permissions="true" relocatable="false" identifier="${CFBundleIdentifier}" postinstall-action="none" version="${simple_version}" format-version="2" generator-version="InstallCmds-681 (18F132)" install-location="/Applications" auth="root">
     <payload numberOfFiles="${numberOfFiles}" installKBytes="${installKBytes}"/>
+    <scripts>
+        <postinstall file="./postinstall"/>
+    </scripts>
     <bundle path="./${app_name}.app" id="${CFBundleIdentifier}" CFBundleShortVersionString="${CFBundleShortVersionString}" CFBundleVersion="${CFBundleVersion}"/>
     <bundle-version>
         <bundle id="${CFBundleIdentifier}"/>

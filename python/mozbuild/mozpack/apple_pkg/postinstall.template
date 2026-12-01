@@ -1,0 +1,68 @@
+#!/bin/sh
+# Postinstall script for the Firefox flat package. Runs as root via the
+# macOS Installer after the application bundle has been copied into place.
+#
+# Installs the privileged updater helper so users updating from a .pkg
+# install never need to authenticate with admin credentials, including for
+# the first update. Installing the helper is best-effort: the .app payload is
+# already in place by the time this runs, so any failure here must not fail
+# the overall Firefox installation. On failure any half-installed pieces are
+# removed again, so the updater does not mistake a helper binary that launchd
+# never loaded for a working one, and the user falls back to the per-update
+# SMJobBless authentication prompt.
+
+# These tokens are substituted at .pkg-build time:
+APP_NAME="${app_name}"
+HELPER_ID="${helper_id}"
+
+# $$2 is the Apple-provided install destination (e.g. /Applications); the
+# helper binary follows the app there. The daemon itself is always installed
+# to the boot volume's /Library, where launchd requires it.
+APP_BUNDLE="$$2/$${APP_NAME}.app"
+HELPER_BIN="$${APP_BUNDLE}/Contents/Library/LaunchServices/$${HELPER_ID}"
+HELPER_DEST="/Library/PrivilegedHelperTools/$${HELPER_ID}"
+DAEMON_DEST="/Library/LaunchDaemons/$${HELPER_ID}.plist"
+# Generated at .pkg-build time next to this script.
+DAEMON_SRC="$$(dirname "$$0")/$${HELPER_ID}.plist"
+
+# Installs the helper and registers the daemon. Returns non-zero on any
+# failure so the caller can log it; failures are never propagated to the
+# installer's exit status.
+install_helper() {
+    # A missing helper binary is non-fatal (e.g. a build without elevated
+    # updates): there is simply nothing to install.
+    if [ ! -f "$${HELPER_BIN}" ]; then
+        echo "postinstall: helper binary not found at $${HELPER_BIN}; skipping privileged helper install" >&2
+        return 0
+    fi
+
+    mkdir -p /Library/PrivilegedHelperTools || return 1
+    cp -f "$${HELPER_BIN}" "$${HELPER_DEST}" || return 1
+    chown root:wheel "$${HELPER_DEST}" || return 1
+    chmod 0555 "$${HELPER_DEST}" || return 1
+
+    cp -f "$${DAEMON_SRC}" "$${DAEMON_DEST}" || return 1
+    chown root:wheel "$${DAEMON_DEST}" || return 1
+    chmod 0644 "$${DAEMON_DEST}" || return 1
+
+    # Bootstrap the daemon. If a stale registration exists from a prior
+    # install, unload it first so launchd ends up associated with the
+    # freshly-installed binary.
+    launchctl bootout system "$${DAEMON_DEST}" 2>/dev/null || true
+    bootstrap_output=$$(launchctl bootstrap system "$${DAEMON_DEST}" 2>&1)
+    bootstrap_status=$$?
+    if [ "$${bootstrap_status}" -ne 0 ]; then
+        echo "postinstall: launchctl bootstrap failed (status $${bootstrap_status}): $${bootstrap_output}" >&2
+        return 1
+    fi
+    return 0
+}
+
+if ! install_helper; then
+    rm -f "$${HELPER_DEST}" "$${DAEMON_DEST}"
+    echo "postinstall: privileged updater helper install did not complete; the first update will fall back to the per-update authentication prompt." >&2
+fi
+
+# Always succeed: the application payload is already installed, so a helper
+# install problem must not fail the overall package installation.
+exit 0

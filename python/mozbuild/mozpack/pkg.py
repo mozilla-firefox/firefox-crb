@@ -5,14 +5,17 @@
 from __future__ import annotations
 
 import concurrent.futures
+import gzip
 import lzma
 import plistlib
+import shutil
 import struct
 import subprocess
 from pathlib import Path
 from string import Template
 from urllib.parse import quote
 
+import buildconfig
 import mozfile
 
 from mozbuild.util import cpu_count
@@ -47,7 +50,7 @@ def get_apple_template(name: str) -> Template:
     return Template(contents)
 
 
-def save_text_file(content: str, destination: Path):
+def save_text_file(content: str, destination: Path, mode: int | None = None):
     """
     Saves a text file to <destination> with provided <content>
     Note: Overwrites contents
@@ -55,9 +58,12 @@ def save_text_file(content: str, destination: Path):
     Args:
         content: str, The desired contents of the file
         destination: Path, The file path
+        mode: int | None, optional POSIX permissions to apply after writing
     """
     with destination.open("w") as out_fd:
         out_fd.write(content)
+    if mode is not None:
+        destination.chmod(mode)
     print(f"Created text file at {destination}")
     print(f"Created text file size: {destination.stat().st_size} bytes")
 
@@ -87,9 +93,9 @@ def get_app_info_plist(app_path: Path) -> dict:
     return data
 
 
-def create_payload(destination: Path, root_path: Path, cpio_tool: str):
+def write_cpio_archive(destination: Path, root_path: Path, cpio_tool: str):
     """
-    Creates a payload at <destination> based on <root_path>
+    Writes an uncompressed odc cpio archive of <root_path> to <destination>
 
     Args:
         destination: Path, the destination Path
@@ -99,31 +105,43 @@ def create_payload(destination: Path, root_path: Path, cpio_tool: str):
     # Files to be cpio'd are root folder + contents
     file_list = ["./"] + get_relative_glob_list(root_path, "**/*")
 
+    print(f"Creating cpio archive from {root_path} to {destination}")
+    print(f"Found {len(file_list)} files")
+    with destination.open("wb") as archive:
+        process = subprocess.run(
+            [
+                cpio_tool,
+                "-o",  # copy-out mode
+                "--format",
+                "odc",  # old POSIX .1 portable format
+                "--owner",
+                "0:80",  # clean ownership
+            ],
+            check=False,
+            stdout=archive,
+            stderr=subprocess.PIPE,
+            input="\n".join(file_list) + "\n",
+            encoding="ascii",
+            cwd=root_path,
+        )
+    # cpio outputs number of blocks to stderr
+    print(f"[CPIO]: {process.stderr}")
+    if process.returncode:
+        raise Exception(f"CPIO error {process.returncode}")
+
+
+def create_payload(destination: Path, root_path: Path, cpio_tool: str):
+    """
+    Creates a payload at <destination> based on <root_path>
+
+    Args:
+        destination: Path, the destination Path
+        root_path: Path, the root directory Path
+        cpio_tool: str,
+    """
     with mozfile.TemporaryDirectory() as tmp_dir:
         tmp_payload_path = Path(tmp_dir) / "Payload"
-        print(f"Creating Payload with cpio from {root_path} to {tmp_payload_path}")
-        print(f"Found {len(file_list)} files")
-        with tmp_payload_path.open("wb") as tmp_payload:
-            process = subprocess.run(
-                [
-                    cpio_tool,
-                    "-o",  # copy-out mode
-                    "--format",
-                    "odc",  # old POSIX .1 portable format
-                    "--owner",
-                    "0:80",  # clean ownership
-                ],
-                check=False,
-                stdout=tmp_payload,
-                stderr=subprocess.PIPE,
-                input="\n".join(file_list) + "\n",
-                encoding="ascii",
-                cwd=root_path,
-            )
-        # cpio outputs number of blocks to stderr
-        print(f"[CPIO]: {process.stderr}")
-        if process.returncode:
-            raise Exception(f"CPIO error {process.returncode}")
+        write_cpio_archive(tmp_payload_path, root_path, cpio_tool)
 
         tmp_payload_size = tmp_payload_path.stat().st_size
         print(f"Uncompressed Payload size: {tmp_payload_size // 1024}kb")
@@ -162,6 +180,24 @@ def create_payload(destination: Path, root_path: Path, cpio_tool: str):
 
         print(f"Compressed Payload file to {destination}")
         print(f"Compressed Payload size: {destination.stat().st_size // 1024}kb")
+
+
+def create_scripts_archive(destination: Path, scripts_root: Path, cpio_tool: str):
+    """
+    Creates the Scripts archive at <destination> based on <scripts_root>, a
+    gzip-compressed cpio archive like the one pkgbuild writes
+
+    Args:
+        destination: Path, the destination Path
+        scripts_root: Path, the scripts directory Path
+        cpio_tool: str,
+    """
+    with mozfile.TemporaryDirectory() as tmp_dir:
+        tmp_archive_path = Path(tmp_dir) / "Scripts"
+        write_cpio_archive(tmp_archive_path, scripts_root, cpio_tool)
+        with tmp_archive_path.open("rb") as f_in, gzip.open(destination, "wb") as f_out:
+            shutil.copyfileobj(f_in, f_out)
+    print(f"Created Scripts archive at {destination}")
 
 
 def create_bom(bom_path: Path, root_path: Path, mkbom_tool: Path):
@@ -232,6 +268,84 @@ def xar_package_folder(source_path: Path, destination: Path, xar_tool: Path):
     print(f"Created PKG size: {destination.stat().st_size // 1024}kb")
 
 
+def get_helper_bundle_id(app_info: dict) -> str | None:
+    """
+    Returns the privileged updater helper's bundle id from the app's
+    Info.plist's SMPrivilegedExecutables dictionary, or None if the app
+    doesn't ship a helper.
+
+    Args:
+        app_info: dict, parsed Info.plist contents from the .app
+
+    Returns:
+        str | None
+    """
+    spe = app_info.get("SMPrivilegedExecutables")
+    if not spe:
+        return None
+    # SMPrivilegedExecutables can list more than one helper (e.g. the DMG
+    # install helper), so select the updater entry by its ".updater" suffix.
+    updater_ids = [key for key in spe if key.endswith(".updater")]
+    if len(updater_ids) != 1:
+        print(
+            f'WARNING: expected exactly one ".updater" entry in '
+            f"SMPrivilegedExecutables, found {len(updater_ids)}; not installing "
+            "a privileged helper from the .pkg postinstall."
+        )
+        return None
+    return updater_ids[0]
+
+
+def create_helper_launchd_plist(scripts_root: Path, helper_id: str):
+    """
+    Writes the privileged helper's launchd plist for the postinstall script to
+    <scripts_root>/<helper_id>.plist, from the plist that SMJobBless installs
+
+    Args:
+        scripts_root: Path, destination scripts directory
+        helper_id: str, the helper's bundle id, ending in ".updater"
+    """
+    template_path = (
+        Path(buildconfig.topsrcdir) / "toolkit/mozapps/update/updater/Launchd.plist.in"
+    )
+    bundle_id = helper_id.removesuffix(".updater")
+    plist = plistlib.loads(
+        template_path.read_text().replace("@MOZ_MACBUNDLE_ID@", bundle_id).encode()
+    )
+    # launchctl bootstrap loads this plist on its own, without SMJobBless, so it
+    # has to name the executable.
+    plist["Program"] = f"/Library/PrivilegedHelperTools/{helper_id}"
+    with (scripts_root / f"{helper_id}.plist").open("wb") as out_fd:
+        plistlib.dump(plist, out_fd)
+
+
+def create_scripts_dir(scripts_root: Path, app_info: dict, app_name: str):
+    """
+    Materialize the .pkg's Scripts directory at <scripts_root>. Generates
+    a postinstall script (substituting the per-edition app name and
+    privileged-helper bundle id) that installs the helper into
+    /Library/PrivilegedHelperTools/ and registers it with launchd.
+
+    Args:
+        scripts_root: Path, destination scripts directory
+        app_info: dict, parsed Info.plist (includes SMPrivilegedExecutables)
+        app_name: str, the .app's name without the ".app" suffix
+    """
+    scripts_root.mkdir(parents=True, exist_ok=True)
+
+    helper_id = get_helper_bundle_id(app_info) or ""
+    if helper_id:
+        create_helper_launchd_plist(scripts_root, helper_id)
+
+    postinstall_tmpl = get_apple_template("postinstall.template")
+    postinstall = postinstall_tmpl.substitute(
+        app_name=app_name,
+        helper_id=helper_id,
+    )
+    postinstall_path = scripts_root / "postinstall"
+    save_text_file(postinstall, postinstall_path, mode=0o755)
+
+
 def create_pkg(
     source_app: Path,
     output_pkg: Path,
@@ -255,6 +369,7 @@ def create_pkg(
     with mozfile.TemporaryDirectory() as tmpdir:
         root_path = Path(tmpdir) / "darwin/root"
         flat_path = Path(tmpdir) / "darwin/flat"
+        scripts_root = Path(tmpdir) / "darwin/scripts"
 
         # Create required directories
         # TODO: Investigate Resources folder contents for other lproj?
@@ -303,5 +418,9 @@ def create_pkg(
 
         bom_path = flat_path / f"{app_name}.pkg/Bom"
         create_bom(bom_path, root_path, mkbom_tool)
+
+        create_scripts_dir(scripts_root, app_info, app_name)
+        scripts_path = flat_path / f"{app_name}.pkg/Scripts"
+        create_scripts_archive(scripts_path, scripts_root, cpio_tool)
 
         xar_package_folder(flat_path, output_pkg, xar_tool)
