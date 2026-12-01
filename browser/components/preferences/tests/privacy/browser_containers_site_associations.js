@@ -84,13 +84,167 @@ add_task(async function test_idn_site_is_shown_decoded() {
   await SpecialPowers.popPrefEnv();
 });
 
-add_task(async function test_list_and_dialog() {
+add_task(async function test_row_shows_container() {
   await SpecialPowers.pushPrefEnv({
     set: [["privacy.containers.switchDuringNavigation.enabled", true]],
   });
 
   let [personal, work] = ContextualIdentityService.getPublicUserContextIds();
   await addAssociation("example.com", personal);
+  await addAssociation("example.org", work);
+
+  let win = await openContainersPane();
+  let control = await getList(win);
+
+  for (let [site, userContextId] of [
+    ["example.com", personal],
+    ["example.org", work],
+  ]) {
+    let row = getRow(control, site);
+    Assert.ok(
+      !row.querySelector("container-select"),
+      `The row of ${site} cannot be edited in place`
+    );
+    let badge = row.querySelector("moz-badge");
+    Assert.equal(
+      badge.label,
+      ContextualIdentityService.getUserContextLabel(userContextId),
+      `The row of ${site} names its container`
+    );
+    Assert.ok(
+      badge.classList.contains(
+        `identity-color-${ContextualIdentityService.getPublicIdentityFromId(userContextId).color}`
+      ),
+      `The badge of ${site} carries the color of its container`
+    );
+  }
+
+  ContextualIdentityService.removeSiteAssociation("example.com");
+  ContextualIdentityService.removeSiteAssociation("example.org");
+  await BrowserTestUtils.removeTab(gBrowser.selectedTab);
+  await SpecialPowers.popPrefEnv();
+});
+
+async function openEditDialog(win, control, site) {
+  let dialogPromise = promiseLoadSubDialog(DIALOG_URL);
+  synthesizeClick(
+    getRow(control, site).querySelector("moz-button[action=edit]")
+  );
+  let dialogWin = await dialogPromise;
+  let dialogDoc = dialogWin.document;
+  await dialogDoc.querySelector("moz-input-text").updateComplete;
+  return {
+    dialogWin,
+    dialogDoc,
+    siteInput: dialogDoc.querySelector("moz-input-text"),
+    select: dialogDoc.querySelector("container-select"),
+    acceptButton: dialogDoc.querySelector("dialog").getButton("accept"),
+  };
+}
+
+function setDialogSite({ dialogWin, siteInput }, value) {
+  siteInput.value = value;
+  SpecialPowers.dispatchEvent(
+    dialogWin,
+    siteInput,
+    new dialogWin.InputEvent("input", { data: value, bubbles: true })
+  );
+}
+
+async function acceptDialog(win, { acceptButton }) {
+  let dialogClosed = BrowserTestUtils.waitForEvent(
+    win.gSubDialog._dialogStack,
+    "dialogclose"
+  );
+  acceptButton.click();
+  await dialogClosed;
+}
+
+add_task(async function test_edit_dialog() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["privacy.containers.switchDuringNavigation.enabled", true]],
+  });
+
+  let [personal, work] = ContextualIdentityService.getPublicUserContextIds();
+  await addAssociation("example.com", personal);
+  await addAssociation("example.org", work);
+
+  let win = await openContainersPane();
+  let control = await getList(win);
+
+  let dialog = await openEditDialog(win, control, "example.com");
+  Assert.equal(
+    dialog.dialogDoc.documentElement.getAttribute("data-l10n-id"),
+    "containers-site-window-edit",
+    "The dialog is titled for editing"
+  );
+  Assert.equal(dialog.siteInput.value, "example.com", "The site is filled in");
+  Assert.equal(
+    dialog.select.value,
+    String(personal),
+    "The container of the association is selected"
+  );
+  Assert.ok(!dialog.acceptButton.disabled, "The dialog can be saved as is");
+
+  dialog.select.value = String(work);
+  let changed = TestUtils.topicObserved(
+    "contextual-identity-site-association-changed"
+  );
+  await acceptDialog(win, dialog);
+  await changed;
+
+  Assert.equal(
+    ContextualIdentityService.getSiteAssociation("example.com"),
+    work,
+    "Saving rebinds the site to the chosen container"
+  );
+
+  dialog = await openEditDialog(win, control, "example.com");
+  setDialogSite(dialog, "example.org");
+  dialog.acceptButton.click();
+  Assert.equal(
+    dialog.dialogDoc
+      .getElementById("siteContainerError")
+      .getAttribute("data-l10n-id"),
+    "containers-site-duplicate-error",
+    "Renaming to another associated site reports a duplicate"
+  );
+
+  setDialogSite(dialog, "example.net");
+  await acceptDialog(win, dialog);
+  await BrowserTestUtils.waitForMutationCondition(
+    control,
+    { childList: true, subtree: true, attributes: true },
+    () =>
+      getRenderedSites(control).includes("example.net") &&
+      !getRenderedSites(control).includes("example.com")
+  );
+
+  Assert.equal(
+    ContextualIdentityService.getSiteAssociation("example.com"),
+    0,
+    "Renaming drops the previous site"
+  );
+  Assert.equal(
+    ContextualIdentityService.getSiteAssociation("example.net"),
+    work,
+    "Renaming binds the new site to the chosen container"
+  );
+
+  for (let site of ["example.net", "example.org"]) {
+    ContextualIdentityService.removeSiteAssociation(site);
+  }
+  await BrowserTestUtils.removeTab(gBrowser.selectedTab);
+  await SpecialPowers.popPrefEnv();
+});
+
+add_task(async function test_list_and_dialog() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["privacy.containers.switchDuringNavigation.enabled", true]],
+  });
+
+  let [personal, work] = ContextualIdentityService.getPublicUserContextIds();
+  await addAssociation("example.com", work);
 
   let win = await openContainersPane();
   let control = await getList(win);
@@ -99,21 +253,6 @@ add_task(async function test_list_and_dialog() {
     getRenderedSites(control),
     ["example.com"],
     "The associated site is listed"
-  );
-
-  let select = getRow(control, "example.com").querySelector("container-select");
-  Assert.equal(
-    select.value,
-    String(personal),
-    "The row shows the container the site is bound to"
-  );
-
-  await changeMozSelectValue(select, String(work));
-
-  Assert.equal(
-    ContextualIdentityService.getSiteAssociation("example.com"),
-    work,
-    "Picking another container rebinds the site"
   );
 
   let dialogPromise = promiseLoadSubDialog(DIALOG_URL);
