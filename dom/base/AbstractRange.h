@@ -410,6 +410,26 @@ class AbstractRange : public nsISupports,
   static bool sHasShutDown;
 };
 
+/**
+ * The ranges in a selection which have a node as their closest common
+ * inclusive ancestor, and how many of them each Selection contains.
+ */
+struct ClosestCommonInclusiveAncestorRanges {
+  void AddSelection(Selection& aSelection);
+  void RemoveSelection(const Selection& aSelection);
+#ifdef DEBUG
+  void AssertSelectionCountsAreValid() const;
+#endif
+
+  LinkedList<AbstractRange> mRanges;
+
+  struct SelectionCount {
+    WeakPtr<Selection> mSelection;
+    uint32_t mRangeCount;
+  };
+  AutoTArray<SelectionCount, 1> mSelectionCounts;
+};
+
 }  // namespace dom
 }  // namespace mozilla
 

@@ -853,21 +853,18 @@ bool nsINode::IsSelected(const uint32_t aStartOffset, const uint32_t aEndOffset,
     for (const nsINode* n = ancestorForCache; n;
          n = GetClosestCommonInclusiveAncestorForRangeInSelection(
              n->GetParentNode())) {
-      const LinkedList<AbstractRange>* ranges =
+      const ClosestCommonInclusiveAncestorRanges* ranges =
           n->GetExistingClosestCommonInclusiveAncestorRanges();
       if (!ranges) {
         continue;
       }
-      for (const AbstractRange* range : *ranges) {
-        MOZ_ASSERT(range->IsInAnySelection(),
-                   "Why is this range registered with a node?");
-        // Looks like that IsInSelection() assert fails sometimes...
-        if (range->IsInAnySelection()) {
-          for (const WeakPtr<Selection>& selection : range->GetSelections()) {
-            if (selection && !ancestorSelections.Contains(selection)) {
-              ancestorSelections.AppendElement(selection);
-            }
-          }
+#ifdef DEBUG
+      ranges->AssertSelectionCountsAreValid();
+#endif
+      for (const auto& count : ranges->mSelectionCounts) {
+        Selection* selection = count.mSelection;
+        if (selection && !ancestorSelections.Contains(selection)) {
+          ancestorSelections.AppendElement(selection);
         }
       }
     }

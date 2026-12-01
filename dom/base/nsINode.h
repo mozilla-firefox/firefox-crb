@@ -85,6 +85,7 @@ class AccessibleNode;
 template <typename T>
 class AncestorsOfTypeIterator;
 struct BoxQuadOptions;
+struct ClosestCommonInclusiveAncestorRanges;
 struct ConvertCoordinateOptions;
 class CustomElementRegistry;
 class DocGroup;
@@ -1876,11 +1877,10 @@ class nsINode : public mozilla::dom::EventTarget {
      * A set of ranges which are in the selection and which have this node as
      * their endpoints' closest common inclusive ancestor
      * (https://dom.spec.whatwg.org/#concept-tree-inclusive-ancestor).  This is
-     * a UniquePtr instead of just a LinkedList, because that prevents us from
-     * pushing DOMSlots up to the next allocation bucket size, at the cost of
-     * some complexity.
+     * a UniquePtr, because that prevents us from pushing DOMSlots up to the
+     * next allocation bucket size, at the cost of some complexity.
      */
-    mozilla::UniquePtr<mozilla::LinkedList<mozilla::dom::AbstractRange>>
+    mozilla::UniquePtr<mozilla::dom::ClosestCommonInclusiveAncestorRanges>
         mClosestCommonInclusiveAncestorRanges;
   };
 
@@ -3106,7 +3106,7 @@ class nsINode : public mozilla::dom::EventTarget {
   /**
    * See nsSlots::mClosestCommonInclusiveAncestorRanges.
    */
-  const mozilla::LinkedList<mozilla::dom::AbstractRange>*
+  const mozilla::dom::ClosestCommonInclusiveAncestorRanges*
   GetExistingClosestCommonInclusiveAncestorRanges() const {
     if (!HasSlots()) {
       return nullptr;
@@ -3117,7 +3117,7 @@ class nsINode : public mozilla::dom::EventTarget {
   /**
    * See nsSlots::mClosestCommonInclusiveAncestorRanges.
    */
-  mozilla::LinkedList<mozilla::dom::AbstractRange>*
+  mozilla::dom::ClosestCommonInclusiveAncestorRanges*
   GetExistingClosestCommonInclusiveAncestorRanges() {
     if (!HasSlots()) {
       return nullptr;
@@ -3128,7 +3128,7 @@ class nsINode : public mozilla::dom::EventTarget {
   /**
    * See nsSlots::mClosestCommonInclusiveAncestorRanges.
    */
-  mozilla::UniquePtr<mozilla::LinkedList<mozilla::dom::AbstractRange>>&
+  mozilla::UniquePtr<mozilla::dom::ClosestCommonInclusiveAncestorRanges>&
   GetClosestCommonInclusiveAncestorRangesPtr() {
     return Slots()->mClosestCommonInclusiveAncestorRanges;
   }

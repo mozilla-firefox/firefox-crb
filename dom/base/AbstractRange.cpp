@@ -80,7 +80,6 @@ NS_IMPL_CYCLE_COLLECTION_UNLINK_BEGIN(AbstractRange)
   // mStart and mEnd may depend on or be depended on some other members in
   // concrete classes so that they should be unlinked in sub classes.
   NS_IMPL_CYCLE_COLLECTION_UNLINK_PRESERVED_WRAPPER
-  tmp->mSelections.Clear();
   // Unregistering of the common inclusive ancestors would by design
   // also happen when the actual implementations unlink `mStart`/`mEnd`.
   // This may introduce additional overhead which is not needed when unlinking,
@@ -88,6 +87,7 @@ NS_IMPL_CYCLE_COLLECTION_UNLINK_BEGIN(AbstractRange)
   if (tmp->mRegisteredClosestCommonInclusiveAncestor) {
     tmp->UnregisterClosestCommonInclusiveAncestor(IsUnlinking::Yes);
   }
+  tmp->mSelections.Clear();
   MOZ_DIAGNOSTIC_ASSERT(!tmp->isInList(),
                         "Shouldn't be registered now that we're unlinking");
 
@@ -483,6 +483,10 @@ nsresult AbstractRange::RegisterSelection(Selection& aSelection) {
   mSelections.AppendElement(&aSelection);
   if (commonAncestor.isSome()) {
     RegisterClosestCommonInclusiveAncestor(commonAncestor.value());
+  } else if (mRegisteredClosestCommonInclusiveAncestor) {
+    mRegisteredClosestCommonInclusiveAncestor
+        ->GetExistingClosestCommonInclusiveAncestorRanges()
+        ->AddSelection(aSelection);
   }
   return NS_OK;
 }
@@ -493,7 +497,12 @@ const nsTArray<WeakPtr<Selection>>& AbstractRange::GetSelections() const {
 
 void AbstractRange::UnregisterSelection(const Selection& aSelection,
                                         IsUnlinking aIsUnlinking) {
-  mSelections.RemoveElement(&aSelection);
+  if (mSelections.RemoveElement(&aSelection) &&
+      mRegisteredClosestCommonInclusiveAncestor) {
+    mRegisteredClosestCommonInclusiveAncestor
+        ->GetExistingClosestCommonInclusiveAncestorRanges()
+        ->RemoveSelection(aSelection);
+  }
   if (mSelections.IsEmpty() && mRegisteredClosestCommonInclusiveAncestor) {
     UnregisterClosestCommonInclusiveAncestor(aIsUnlinking);
     MOZ_DIAGNOSTIC_ASSERT(
@@ -517,14 +526,19 @@ void AbstractRange::RegisterClosestCommonInclusiveAncestor(nsINode* aNode) {
 
   MarkDescendants(*aNode);
 
-  UniquePtr<LinkedList<AbstractRange>>& ranges =
+  UniquePtr<ClosestCommonInclusiveAncestorRanges>& ranges =
       aNode->GetClosestCommonInclusiveAncestorRangesPtr();
   if (!ranges) {
-    ranges = std::make_unique<LinkedList<AbstractRange>>();
+    ranges = std::make_unique<ClosestCommonInclusiveAncestorRanges>();
   }
 
   MOZ_DIAGNOSTIC_ASSERT(!isInList());
-  ranges->insertBack(this);
+  ranges->mRanges.insertBack(this);
+  for (const WeakPtr<Selection>& selection : mSelections) {
+    if (selection) {
+      ranges->AddSelection(*selection);
+    }
+  }
   aNode->SetClosestCommonInclusiveAncestorForRangeInSelection();
 }
 
@@ -536,14 +550,14 @@ void AbstractRange::UnregisterClosestCommonInclusiveAncestor(
   nsCOMPtr oldClosestCommonInclusiveAncestor =
       mRegisteredClosestCommonInclusiveAncestor;
   mRegisteredClosestCommonInclusiveAncestor = nullptr;
-  LinkedList<AbstractRange>* ranges =
+  ClosestCommonInclusiveAncestorRanges* ranges =
       oldClosestCommonInclusiveAncestor
           ->GetExistingClosestCommonInclusiveAncestorRanges();
   MOZ_ASSERT(ranges);
 
 #ifdef DEBUG
   bool found = false;
-  for (AbstractRange* range : *ranges) {
+  for (AbstractRange* range : ranges->mRanges) {
     if (range == this) {
       found = true;
       break;
@@ -554,10 +568,15 @@ void AbstractRange::UnregisterClosestCommonInclusiveAncestor(
 #endif  // DEBUG
 
   remove();
+  for (const WeakPtr<Selection>& selection : mSelections) {
+    if (selection) {
+      ranges->RemoveSelection(*selection);
+    }
+  }
 
   // We don't want to waste time unmarking flags on nodes that are
   // being unlinked anyway.
-  if (aIsUnlinking == IsUnlinking::No && ranges->isEmpty()) {
+  if (aIsUnlinking == IsUnlinking::No && ranges->mRanges.isEmpty()) {
     oldClosestCommonInclusiveAncestor
         ->ClearClosestCommonInclusiveAncestorForRangeInSelection();
     UnmarkDescendants(*oldClosestCommonInclusiveAncestor);
@@ -1044,5 +1063,68 @@ void AbstractRange::GetClientRectsAndTexts(
       mEnd.GetContainer(),
       *mEnd.Offset(RangeBoundary::OffsetFilter::kValidOffsets), true, true);
 }
+
+void ClosestCommonInclusiveAncestorRanges::AddSelection(Selection& aSelection) {
+  for (SelectionCount& count : mSelectionCounts) {
+    if (count.mSelection == &aSelection) {
+      ++count.mRangeCount;
+      return;
+    }
+  }
+  mSelectionCounts.AppendElement(SelectionCount{&aSelection, 1});
+}
+
+void ClosestCommonInclusiveAncestorRanges::RemoveSelection(
+    const Selection& aSelection) {
+  for (size_t i = 0; i < mSelectionCounts.Length(); ++i) {
+    SelectionCount& count = mSelectionCounts[i];
+    if (count.mSelection == &aSelection) {
+      MOZ_ASSERT(count.mRangeCount);
+      if (!--count.mRangeCount) {
+        mSelectionCounts.RemoveElementAt(i);
+      }
+      return;
+    }
+  }
+  MOZ_ASSERT_UNREACHABLE("Removing a Selection which has no range here");
+}
+
+#ifdef DEBUG
+void ClosestCommonInclusiveAncestorRanges::AssertSelectionCountsAreValid()
+    const {
+  // Keep debug builds from going quadratic with many ranges.
+  constexpr size_t kMaxRangesToCheck = 1000;
+  ClosestCommonInclusiveAncestorRanges expected;
+  size_t rangeCount = 0;
+  for (const AbstractRange* range = mRanges.getFirst(); range;
+       range = range->getNext()) {
+    if (++rangeCount > kMaxRangesToCheck) {
+      return;
+    }
+    for (const WeakPtr<Selection>& selection : range->GetSelections()) {
+      if (selection) {
+        expected.AddSelection(*selection);
+      }
+    }
+  }
+  size_t liveCounts = 0;
+  for (const SelectionCount& count : mSelectionCounts) {
+    if (!count.mSelection) {
+      continue;
+    }
+    ++liveCounts;
+    bool matches = false;
+    for (const SelectionCount& expectedCount : expected.mSelectionCounts) {
+      if (expectedCount.mSelection == count.mSelection) {
+        matches = expectedCount.mRangeCount == count.mRangeCount;
+        break;
+      }
+    }
+    MOZ_ASSERT(matches, "Selection range count out of sync with the ranges");
+  }
+  MOZ_ASSERT(liveCounts == expected.mSelectionCounts.Length(),
+             "A Selection with ranges here is missing a range count");
+}
+#endif
 
 }  // namespace mozilla::dom
