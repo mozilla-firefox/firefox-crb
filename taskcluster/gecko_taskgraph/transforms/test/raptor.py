@@ -720,25 +720,14 @@ def add_samply_profile(config, tests):
         fetches = test.setdefault("fetches", {})
         toolchain = fetches.setdefault("toolchain", [])
 
-        if "macos" in test.get("test-platform", ""):
-            if "aarch64" in test.get("test-platform", ""):
-                toolchains = [
-                    "macosx64-aarch64-clang",
-                    "macosx64-sdk-toolchain",
-                    "macosx64-aarch64-samply",
-                    "profiler-node-tools",
-                ]
-            else:
-                toolchains = [
-                    "macosx64-clang",
-                    "macosx64-sdk-toolchain",
-                    "macosx64-samply",
-                    "profiler-node-tools",
-                ]
-
-            for tool in toolchains:
-                if tool not in toolchain:
-                    toolchain.append(tool)
+        samply = (
+            "macosx64-aarch64-samply"
+            if "aarch64" in test.get("test-platform", "")
+            else "macosx64-samply"
+        )
+        for tool in (samply, "profiler-node-tools"):
+            if tool not in toolchain:
+                toolchain.append(tool)
 
         fetches.setdefault("build", []).append({
             "artifact": "target.crashreporter-symbols.zip",
