@@ -3,6 +3,10 @@
 
 "use strict";
 
+const { StructuredMetadataReader } = ChromeUtils.importESModule(
+  "moz-src:///toolkit/components/pageextractor/StructuredMetadataReader.sys.mjs"
+);
+
 const EMPTY_METADATA = {
   truncated: false,
   baseUrl: null,
@@ -542,5 +546,276 @@ add_task(async function test_document_fields() {
     );
   } finally {
     await cleanup();
+  }
+});
+
+add_task(async function test_reader_finds_items_and_follows_references() {
+  const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  const { getPageExtractor, cleanup } = await html`
+    <title>Tomato Soup | Example Kitchen</title>
+    <meta property="og:title" content="Tomato Soup (Open Graph)" />
+    <meta property="og:site_name" content="Example Kitchen" />
+    <meta name="description" content="HTML description" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "#org",
+            "name": "Example Kitchen Inc."
+          },
+          { "@type": "WebSite", "@id": "#site", "name": "Example Kitchen" },
+          {
+            "@type": "WebPage",
+            "@id": "#page",
+            "name": "Tomato Soup | Example Kitchen",
+            "breadcrumb": {
+              "@type": "BreadcrumbList",
+              "itemListElement": [{ "@type": "ListItem", "position": 1 }]
+            }
+          },
+          { "@type": "Person", "@id": "#ada", "name": "Ada" },
+          {
+            "@type": "schema:Recipe",
+            "name": "Tomato Soup",
+            "description": "A quick soup.",
+            "author": [{ "@id": "#ada" }, { "@type": "Person", "name": "Bo" }],
+            "publisher": { "@id": "#org" },
+            "image": { "@type": "ImageObject", "url": "/soup.jpg" },
+            "datePublished": "2026-10-05",
+            "inLanguage": "en-US"
+          }
+        ]
+      }
+    </script>
+    <p>Soup.</p>
+  `;
+  try {
+    const metadata = await getPageExtractor().getStructuredMetadata();
+    const reader = new StructuredMetadataReader(metadata);
+    Assert.deepEqual(
+      reader.items.map(item => item["@type"]),
+      [
+        "Organization",
+        "WebSite",
+        "WebPage",
+        "BreadcrumbList",
+        "ListItem",
+        "Person",
+        "schema:Recipe",
+        "Person",
+        "ImageObject",
+      ],
+      "Every typed item is listed in document order, nested ones included."
+    );
+    const [recipe] = reader.findItems("Recipe");
+    Assert.equal(
+      recipe?.name,
+      "Tomato Soup",
+      "Compact IRI types match their schema.org name."
+    );
+    Assert.equal(
+      reader.findItems("ListItem").length,
+      1,
+      "Nested items are found."
+    );
+    Assert.equal(
+      reader.resolve(recipe.author[0]).name,
+      "Ada",
+      "A reference resolves to the item with that @id."
+    );
+    Assert.equal(
+      reader.resolve(recipe.publisher).name,
+      "Example Kitchen Inc.",
+      "A reference resolves to an item declared earlier in the graph."
+    );
+    Assert.strictEqual(
+      reader.resolve(recipe.author[1]),
+      recipe.author[1],
+      "An inline item is returned as is."
+    );
+    Assert.deepEqual(
+      reader.metaValues("og:title"),
+      ["Tomato Soup (Open Graph)"],
+      "Meta tags are read by name."
+    );
+    Assert.equal(
+      reader.resolveUrl(recipe.image.url),
+      new URL("/soup.jpg", metadata.baseUrl).href,
+      "A relative URL is resolved against the page's base URL."
+    );
+    Assert.strictEqual(
+      reader.resolveUrl("javascript:alert(1)"),
+      null,
+      "A URL that is not http(s) is not returned."
+    );
+    Assert.strictEqual(
+      reader.resolveUrl(""),
+      null,
+      "An empty value does not resolve to the base URL itself."
+    );
+  } finally {
+    await cleanup();
+  }
+});
+
+add_task(async function test_reader_finds_events_in_a_listing() {
+  const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  const { getPageExtractor, cleanup } = await html`
+    <script type="application/ld+json">
+      [
+        {
+          "@context": "https://schema.org",
+          "@type": "ItemList",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "item": {
+                "@type": "MusicEvent",
+                "name": "Concert",
+                "startDate": "2026-12-01T20:00",
+                "location": { "@id": "#hall" }
+              }
+            },
+            {
+              "@type": "ListItem",
+              "item": {
+                "@type": "https://schema.org/SportsEvent",
+                "name": "Match",
+                "location": { "@type": "Place", "name": "Stadium" }
+              }
+            }
+          ]
+        },
+        { "@type": "Place", "@id": "#hall", "name": "Hall" }
+      ]
+    </script>
+  `;
+  try {
+    const reader = new StructuredMetadataReader(
+      await getPageExtractor().getStructuredMetadata()
+    );
+    const events = reader.findItems("Event", "MusicEvent", "SportsEvent");
+    Assert.deepEqual(
+      events.map(event => [event.name, reader.resolve(event.location).name]),
+      [
+        ["Concert", "Hall"],
+        ["Match", "Stadium"],
+      ],
+      "Nested events are found in document order, and references resolve."
+    );
+    Assert.deepEqual(
+      reader.findItems("Event"),
+      [],
+      "Subtypes are not inferred."
+    );
+  } finally {
+    await cleanup();
+  }
+});
+
+/**
+ * A feature reads a product price from the page the way the "read a product
+ * price" example in docs/index.md shows. Mirrors the reader tests above.
+ */
+add_task(async function test_reader_reads_a_product_price_as_documented() {
+  const readPrice = async getPageExtractor => {
+    const pageExtractor = getPageExtractor();
+    const reader = new StructuredMetadataReader(
+      await pageExtractor.getStructuredMetadata()
+    );
+    const [product] = reader.findItems("Product");
+    const offers = [reader.resolve(product?.offers)]
+      .flat()
+      .map(offer => reader.resolve(offer));
+    return (
+      offers.find(offer => offer?.price != null)?.price ??
+      reader.metaValues("product:price:amount")[0]
+    );
+  };
+
+  const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  const withJsonLd = await html`
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Organization",
+        "name": "Shop"
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        "name": "Soup pot",
+        "offers": [
+          { "@type": "Offer", "availability": "InStock" },
+          { "@id": "#sale" }
+        ]
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Offer",
+        "@id": "#sale",
+        "price": "19.99"
+      }
+    </script>
+    <p>A soup pot.</p>
+  `;
+  try {
+    Assert.equal(
+      await readPrice(withJsonLd.getPageExtractor),
+      "19.99",
+      "A price reached through an @id reference in another block is found."
+    );
+  } finally {
+    await withJsonLd.cleanup();
+  }
+
+  const withMetaOnly = await html`
+    <meta property="product:price:amount" content="7.50" />
+    <meta property="product:price:currency" content="EUR" />
+    <p>A soup pot.</p>
+  `;
+  try {
+    Assert.equal(
+      await readPrice(withMetaOnly.getPageExtractor),
+      "7.50",
+      "Without JSON-LD the Open Graph product price is used."
+    );
+  } finally {
+    await withMetaOnly.cleanup();
+  }
+});
+
+add_task(async function test_reader_without_a_base_url_keeps_absolute_urls() {
+  const tab = await BrowserTestUtils.openNewForegroundTab(
+    gBrowser,
+    "data:text/html," +
+      '<meta property="og:image" content="/relative.jpg">' +
+      '<meta name="twitter:image" content="https://example.com/card.jpg">',
+    true
+  );
+  try {
+    const metadata = await tab.linkedBrowser.browsingContext.currentWindowGlobal
+      .getActor("PageExtractor")
+      .getStructuredMetadata();
+    Assert.strictEqual(metadata.baseUrl, null, "A data: page has no base URL.");
+    const reader = new StructuredMetadataReader(metadata);
+    Assert.strictEqual(
+      reader.resolveUrl(reader.metaValues("og:image")[0]),
+      null,
+      "A relative URL has nothing to resolve against."
+    );
+    Assert.strictEqual(
+      reader.resolveUrl(reader.metaValues("twitter:image")[0]),
+      "https://example.com/card.jpg",
+      "An absolute URL is returned as written."
+    );
+  } finally {
+    BrowserTestUtils.removeTab(tab);
   }
 });
