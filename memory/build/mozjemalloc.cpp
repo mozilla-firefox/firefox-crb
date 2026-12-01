@@ -3345,7 +3345,6 @@ arena_t::arena_t(arena_params_t* aParams, bool aIsPrivate)
 }
 
 arena_t::~arena_t() {
-  size_t i;
   MaybeMutexAutoLock lock(mLock);
 
   MOZ_RELEASE_ASSERT(IsEmpty(), "Arena is not empty");
@@ -3359,7 +3358,7 @@ arena_t::~arena_t() {
     arena_chunk_t* spare = mSpares.popFront();
     arena_chunk_dealloc(mChunkAllocator, spare, kChunkSize);
   }
-  for (i = 0; i < NUM_SMALL_CLASSES; i++) {
+  for (size_t i = 0; i < NUM_SMALL_CLASSES; i++) {
     MOZ_RELEASE_ASSERT(mBins[i].mNonFullRuns.isEmpty(), "Bin is not empty");
   }
 #ifdef MOZ_DEBUG
