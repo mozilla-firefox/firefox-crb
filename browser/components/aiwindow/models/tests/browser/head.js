@@ -33,16 +33,6 @@ const { AIWindowTestUtils } = ChromeUtils.importESModule(
 );
 AIWindowTestUtils.init(this, window);
 
-const { PAGE_SETTLE_DELAY_MS, setPageSettleDelayForTesting } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/aiwindow/models/agents/Monitor.sys.mjs"
-  );
-
-setPageSettleDelayForTesting(0);
-registerCleanupFunction(() =>
-  setPageSettleDelayForTesting(PAGE_SETTLE_DELAY_MS)
-);
-
 /**
  * Start an HTTP server that serves HTML content.
  *
@@ -329,4 +319,37 @@ function assertGenerationRunEvent(metric, expected, { stats } = {}) {
     toExtras(expected),
     "The run should be recorded with the expected extras."
   );
+}
+
+/**
+ * Waits for a monitor's initial snapshot to be captured and saved. It reads the
+ * store again after each monitors-changed notification instead of polling.
+ *
+ * @param {string} id - The monitor ID.
+ * @returns {Promise<{capturedAt: string, pageContent: string}>}
+ */
+async function waitForMonitorSnapshot(id) {
+  const { MonitorStore } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/aiwindow/models/agents/MonitorStore.sys.mjs"
+  );
+  const { MONITOR_AGENTS_CHANGED_TOPIC } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/aiwindow/models/agents/Monitor.sys.mjs"
+  );
+  let notified;
+  const observer = () => notified?.();
+  Services.obs.addObserver(observer, MONITOR_AGENTS_CHANGED_TOPIC);
+  try {
+    for (;;) {
+      // Expect the next notification before reading, so a save landing in
+      // between isn't missed.
+      const changed = new Promise(resolve => (notified = resolve));
+      const saved = (await MonitorStore.listMonitors()).find(m => m.id === id);
+      if (saved?.initialSnapshot) {
+        return saved.initialSnapshot;
+      }
+      await changed;
+    }
+  } finally {
+    Services.obs.removeObserver(observer, MONITOR_AGENTS_CHANGED_TOPIC);
+  }
 }
