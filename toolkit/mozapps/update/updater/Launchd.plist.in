@@ -11,5 +11,9 @@
     <key>@MOZ_MACBUNDLE_ID@.updater</key>
     <true/>
   </dict>
+  <!-- Wake the daemon once per day so it can verify that its associated
+       Firefox installation is still present and self-uninstall if not. -->
+  <key>StartInterval</key>
+  <integer>86400</integer>
 </dict>
 </plist>

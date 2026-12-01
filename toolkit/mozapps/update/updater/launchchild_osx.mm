@@ -1168,6 +1168,112 @@ static bool AreValidHelperArguments(NSArray* aArguments) {
 // Forward declarations.
 [[noreturn]] void CleanupElevatedMacUpdate(bool aFailureOccurred);
 
+// The helper bundle id is "<browser-bundle-id>.updater". Strip the
+// ".updater" suffix to get the bundle id we expect a paired Firefox
+// installation to advertise.
+static NSString* GetAssociatedBrowserBundleID() {
+  NSString* helperBundleID = GetUpdaterHelperBundleID();
+  if (![helperBundleID hasSuffix:@".updater"]) {
+    return nil;
+  }
+  return [helperBundleID
+      substringToIndex:helperBundleID.length - @".updater".length];
+}
+
+// Returns true when a Firefox installation matching this helper's edition
+// is present and validly signed by the same authority that signed the
+// helper. Used to detect orphaned helpers (Firefox uninstalled without
+// going through an update) so they can self-clean. Every copy Launch Services
+// knows for the bundle id is considered, since the helper serves all installs
+// of its edition.
+static bool ValidateAssociatedFirefoxInstallation() {
+  NSString* browserBundleID = GetAssociatedBrowserBundleID();
+  if (!browserBundleID) {
+    return false;
+  }
+  CFArrayRef appURLs = LSCopyApplicationURLsForBundleIdentifier(
+      (__bridge CFStringRef)browserBundleID, nullptr);
+  if (!appURLs) {
+    return false;
+  }
+  bool found = false;
+  for (NSURL* appURL in (__bridge NSArray*)appURLs) {
+    if (CheckStaticSignature(appURL.path,
+                             @MOZ_SMAUTHORIZEDCLIENTS_REQUIREMENTS_STR,
+                             kMainExecutableSignatureCheck) == errSecSuccess) {
+      found = true;
+      break;
+    }
+  }
+  CFRelease(appURLs);
+  return found;
+}
+
+// Path of the persisted consecutive-validation-failure counter. Kept in
+// /Library/PrivilegedHelperTools next to the helper it belongs to, so that
+// only root can write the value the self-uninstall decision reads and so the
+// uninstall path clears helper state from a single directory. The leading dot
+// keeps it out of the way of anyone looking at that directory's contents.
+static NSString* ValidationFailureCountPath() {
+  return [[@"/Library/PrivilegedHelperTools/."
+      stringByAppendingString:GetUpdaterHelperBundleID()]
+      stringByAppendingString:@".validation-failures"];
+}
+
+// Clears the consecutive-validation-failure counter after a successful
+// validation.
+static void ResetValidationFailureCount() {
+  [[NSFileManager defaultManager] removeItemAtPath:ValidationFailureCountPath()
+                                             error:nil];
+}
+
+// Increments the persisted consecutive-validation-failure counter and returns
+// true once it reaches the uninstall threshold. Fails safe: any read/write
+// problem returns false, so a transient error can never trigger an uninstall.
+static bool RecordAndCheckValidationFailureExceeded() {
+  static const NSInteger kMaxConsecutiveFailures = 3;
+  NSString* path = ValidationFailureCountPath();
+  NSInteger count = 0;
+  NSString* existing = [NSString stringWithContentsOfFile:path
+                                                 encoding:NSUTF8StringEncoding
+                                                    error:nil];
+  if (existing) {
+    count = existing.integerValue;
+  }
+  if (count < 0) {
+    count = 0;
+  }
+  count += 1;
+  if (![[NSString stringWithFormat:@"%ld", (long)count]
+          writeToFile:path
+           atomically:YES
+             encoding:NSUTF8StringEncoding
+                error:nil]) {
+    return false;
+  }
+  return count >= kMaxConsecutiveFailures;
+}
+
+// Removes the privileged helper binary, its launchd plist, the failure
+// counter, and unloads the daemon. The launchctl remove call terminates the
+// current process.
+static void UninstallOrphanedHelper() {
+  MacAutoreleasePool pool;
+
+  NSString* helperPath = [@"/Library/PrivilegedHelperTools/"
+      stringByAppendingString:GetUpdaterHelperBundleID()];
+  NSString* daemonPath =
+      [NSString stringWithFormat:@"/Library/LaunchDaemons/%@.plist",
+                                 GetUpdaterHelperBundleID()];
+  NSFileManager* fm = [NSFileManager defaultManager];
+  [fm removeItemAtPath:helperPath error:nil];
+  [fm removeItemAtPath:daemonPath error:nil];
+  [fm removeItemAtPath:ValidationFailureCountPath() error:nil];
+
+  // Terminates the current process via launchctl remove.
+  LaunchTask(@"/bin/launchctl", @[ @"remove", GetUpdaterHelperBundleID() ]);
+}
+
 // Note: Caller is responsible for freeing aArgv.
 bool ObtainUpdaterArguments(int* aArgc, char*** aArgv,
                             MARChannelStringTable* aMARStrings) {
@@ -1192,20 +1298,37 @@ bool ObtainUpdaterArguments(int* aArgc, char*** aArgv,
                            kApplyUpdateWaitSeconds * NSEC_PER_SEC)) != 0) {
     bool isSelfUpdating;
     bool isBinaryReplaced;
+    bool isIdle = false;
     @synchronized(gConnectionLock) {
       isSelfUpdating = gIsSelfUpdating;
       isBinaryReplaced = gHelperBinaryReplaced;
       if (!isSelfUpdating) {
-        // From here on, applyUpdate replies UpdaterHelperApplyResultBusy.
+        isIdle = !gHasTakenRequest;
+        // From here on, applyUpdate replies UpdaterHelperApplyResultBusy, so
+        // the validation below can't interrupt an update.
         gHasTakenRequest = true;
       }
     }
     if (isBinaryReplaced) {
       exit(0);
     }
-    if (!isSelfUpdating) {
-      break;
+    if (isSelfUpdating) {
+      continue;
     }
+    // launchd also starts the helper once a day (StartInterval). Without a
+    // request, check that the Firefox it belongs to is still installed.
+    // Self-uninstall only after several consecutive failures to locate a
+    // validly-signed associated Firefox, because that lookup is unreliable
+    // from a GUI-less root daemon and a single transient miss must never
+    // destroy a valid helper.
+    if (isIdle) {
+      if (ValidateAssociatedFirefoxInstallation()) {
+        ResetValidationFailureCount();
+      } else if (RecordAndCheckValidationFailureExceeded()) {
+        UninstallOrphanedHelper();
+      }
+    }
+    break;
   }
 
   NSArray<NSString*>* arguments;
