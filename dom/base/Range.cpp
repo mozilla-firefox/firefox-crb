@@ -184,8 +184,12 @@ class MOZ_STACK_CLASS Range::AutoNewContentHandler {
 class Range::AutoContentWillBeRemovedHandler {
  public:
   AutoContentWillBeRemovedHandler(const AbstractRange& aRange,
-                                  nsIContent& aChild)
-      : mRange(aRange), mChild(aChild), mParentNode(aChild.GetParentNode()) {
+                                  nsIContent& aChild,
+                                  const ContentRemoveInfo& aInfo)
+      : mRange(aRange),
+        mChild(aChild),
+        mParentNode(aChild.GetParentNode()),
+        mBatchRemovalState(aInfo.mBatchRemovalState) {
     MOZ_ASSERT(mParentNode);
   }
 
@@ -193,6 +197,9 @@ class Range::AutoContentWillBeRemovedHandler {
    * Compute and return new boundaries when aChild will be removed.
    */
   [[nodiscard]] RangeBoundariesAndRoot ComputeNewBoundaries() const {
+    if (mBatchRemovalState) {
+      return ComputeNewBoundariesOnRemovingAllChildren();
+    }
     RawRangeBoundary newStart =
         ComputeNewBoundary(RangeBoundarySide::Start, nullptr);
     RawRangeBoundary newEnd =
@@ -205,9 +212,33 @@ class Range::AutoContentWillBeRemovedHandler {
       RangeBoundarySide aSide,
       const RawRangeBoundary* aAlreadyComputedStartBoundary) const;
 
+  /**
+   * All children of mParentNode will be removed, so the boundaries in it end
+   * up at its start. Move them there when the first child is removed; the
+   * removals of the other children don't change them.
+   */
+  [[nodiscard]] RangeBoundariesAndRoot
+  ComputeNewBoundariesOnRemovingAllChildren() const {
+    MOZ_ASSERT(mBatchRemovalState->mIsFirst);
+    const auto ComputeNewBoundaryOnRemovingAllChildren =
+        [&](RangeBoundarySide aSide) -> RawRangeBoundary {
+      const RangeBoundary& boundary = mRange.BoundaryRef(aSide);
+      nsINode* const container = boundary.GetContainer();
+      if ((container == mParentNode && !boundary.Ref()) ||
+          !container->IsInclusiveDescendantOf(mParentNode)) {
+        return RawRangeBoundary{};
+      }
+      return RawRangeBoundary{mParentNode, 0u};
+    };
+    return {ComputeNewBoundaryOnRemovingAllChildren(RangeBoundarySide::Start),
+            ComputeNewBoundaryOnRemovingAllChildren(RangeBoundarySide::End),
+            nullptr};
+  }
+
   const AbstractRange& mRange;
   nsIContent& mChild;
   const nsCOMPtr<nsINode> mParentNode;
+  const BatchRemovalState* const mBatchRemovalState;
 };
 
 }  // namespace mozilla::dom
@@ -951,12 +982,20 @@ RawRangeBoundary Range::AutoContentWillBeRemovedHandler::ComputeNewBoundary(
   return RawRangeBoundary{};
 }
 
-void Range::ContentWillBeRemoved(nsIContent* aChild, const ContentRemoveInfo&) {
+void Range::ContentWillBeRemoved(nsIContent* aChild,
+                                 const ContentRemoveInfo& aInfo) {
   MOZ_ASSERT(aChild);
   MOZ_ASSERT(aChild->GetParentNode());
   MOZ_ASSERT(mIsPositioned);
 
-  AutoContentWillBeRemovedHandler handler(*this, *aChild);
+  if (aInfo.mBatchRemovalState && !aInfo.mBatchRemovalState->mIsFirst) {
+    // The removal of the first child moved the boundaries out of the children.
+    MOZ_ASSERT(mStart.Ref() != aChild);
+    MOZ_ASSERT(mEnd.Ref() != aChild);
+    return;
+  }
+
+  AutoContentWillBeRemovedHandler handler(*this, *aChild, aInfo);
   RangeBoundariesAndRoot newBoundaries = handler.ComputeNewBoundaries();
 
   if (!newBoundaries.HasNewBoundaries()) {
