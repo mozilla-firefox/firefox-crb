@@ -12,6 +12,17 @@
 
 namespace mozilla {
 
+namespace dom {
+class Document;
+class Element;
+}  // namespace dom
+
+struct GeometryQuery {
+  const dom::Element& mElement;
+  const dom::Document& mDocument;
+  bool mDidSkipLayout = false;
+};
+
 /**
  * This is the enum used by Document::FlushPendingNotifications to
  * decide what to flush.
@@ -62,6 +73,9 @@ struct ChangesToFlush {
   FlushType mFlushType;
   bool mFlushAnimations;
   bool mUpdateRelevancy;
+  // Borrowed from the caller for this synchronous flush, including parent
+  // document flushes. Only the query's original document may defer layout.
+  GeometryQuery* mGeometryQuery = nullptr;
 };
 
 }  // namespace mozilla

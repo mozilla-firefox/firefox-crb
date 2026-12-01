@@ -2691,6 +2691,8 @@ void PresShell::FrameNeedsReflow(nsIFrame* aFrame,
     return;
   }
 
+  mChangedSinceGeometryQueryDeferral = true;
+
   AutoTArray<nsIFrame*, 4> subtrees;
   subtrees.AppendElement(aFrame);
 
@@ -2738,7 +2740,7 @@ void PresShell::FrameNeedsReflow(nsIFrame* aFrame,
       }
       // Parent reflows only record candidates. Prove independence when a clean
       // candidate first stops propagation; queued roots are revalidated before
-      // standalone reflow.
+      // geometry queries and standalone reflow.
       if (!wasDirty) {
         ScrollContainerFrame* scroller = do_QueryFrame(aFrame);
         if (scroller && scroller->MayBeIndependentReflowRoot() &&
@@ -2850,6 +2852,118 @@ void PresShell::FrameNeedsReflow(nsIFrame* aFrame,
   } while (subtrees.Length() != 0);
 
   EnsureLayoutFlush();
+}
+
+nsIFrame* PresShell::FlushForBoundingClientRect(Element& aElement) {
+  if (!StaticPrefs::
+          layout_independent_scroll_reflow_roots_defer_geometry_queries() ||
+      !StaticPrefs::layout_independent_scroll_reflow_roots_enabled() ||
+      !StaticPrefs::layout_dynamic_reflow_roots_enabled()) {
+    return aElement.GetPrimaryFrame(FlushType::Layout);
+  }
+  Document* composedDoc = aElement.GetComposedDoc();
+  if (!composedDoc) {
+    return nullptr;
+  }
+  if (const PresShell* shell = composedDoc->GetPresShell();
+      !shell || (!shell->NeedStyleFlush() && !shell->NeedLayoutFlush())) {
+    return aElement.GetPrimaryFrame(FlushType::Layout);
+  }
+  const RefPtr<Document> doc = composedDoc;
+  GeometryQuery query{aElement, *doc};
+  ChangesToFlush flush(FlushType::Layout, true, true);
+  flush.mGeometryQuery = &query;
+  doc->FlushPendingNotifications(flush);
+  nsIFrame* frame = GetPrimaryFrameAfterLayoutFlush(aElement);
+  if (!frame || !query.mDidSkipLayout ||
+      !StaticPrefs::layout_independent_scroll_reflow_roots_verify()) {
+    return frame;
+  }
+  RefPtr<PresShell> shell = frame->PresShell();
+  AutoWeakFrame weakFrame(frame);
+  const nsRect skipped = frame->GetBoundingClientRect();
+  nsIFrame* flushed = aElement.GetPrimaryFrame(FlushType::Layout);
+  if (weakFrame.IsAlive() && weakFrame.GetFrame() == flushed &&
+      aElement.GetComposedDoc() == doc && doc->GetPresShell() == shell) {
+    const nsRect full = flushed->GetBoundingClientRect();
+    if (skipped != full) {
+      MOZ_CRASH_UNSAFE_PRINTF("Geometry query mismatch: skipped=%s full=%s",
+                              ToString(skipped).c_str(),
+                              ToString(full).c_str());
+    }
+  }
+  return flushed;
+}
+
+bool PresShell::HasGeometryQueryLayoutDependencies() const {
+  return mPresContext->HasContainerQueryFrames() ||
+         HasContentVisibilityAutoFrames() ||
+         HasContentVisibilityHiddenFrames() || !mAnchorPosPositioned.IsEmpty();
+}
+
+bool PresShell::TryDeferLayoutFlushForGeometryOf(const Element& aElement) {
+  constexpr uint8_t kDeferralBudget = 64;
+  constexpr uint8_t kRepeatedReadCost = 8;
+  if (mGeometryQueryDeferralCost >= kDeferralBudget) {
+    return false;
+  }
+  if (mIsDestroying || mIsReflowing || aElement.GetComposedDoc() != mDocument ||
+      mPresContext->IsPaginated() || HasGeometryQueryLayoutDependencies()) {
+    return false;
+  }
+  if (NeedStyleFlush() || mDirtyRoots.IsEmpty() || mWasLastReflowInterrupted ||
+      mPendingDidDoReflow || mShouldUnsuppressPainting ||
+      mFirstCallbackEventRequest || mContentToScrollTo ||
+      !mPendingScrollAnchorSelection.IsEmpty() ||
+      !mPendingScrollAnchorAdjustment.IsEmpty() ||
+      !mPendingScrollResnap.IsEmpty()) {
+    return false;
+  }
+  nsIFrame* frame = aElement.GetPrimaryFrame();
+  if (!frame || frame->GetNextContinuation() ||
+      frame->HasAnyStateBits(NS_FRAME_IS_DIRTY | NS_FRAME_FIRST_REFLOW |
+                             NS_FRAME_PART_OF_IBSPLIT)) {
+    return false;
+  }
+  for (nsIFrame* root : mDirtyRoots.IterFromShallowest()) {
+    const ScrollContainerFrame* scroller = do_QueryFrame(root);
+    // Reflowing a root that contains a scroll anchor can move the anchor and
+    // so scroll an ancestor of the queried element.
+    if (!scroller || !scroller->MayBeIndependentReflowRoot() ||
+        (root->IsInScrollAnchorChain() && !root->IsScrollAnchor())) {
+      return false;
+    }
+  }
+  for (nsIFrame* f = frame; f; f = f->GetParent()) {
+    if (mDirtyRoots.Contains(f)) {
+      return false;
+    }
+  }
+  // A read that only repeats the previous validation costs more than one
+  // that follows new style or layout changes.
+  const uint64_t restyleGeneration =
+      mPresContext->RestyleManager()->GetRestyleGeneration();
+  const bool hasChanges =
+      mChangedSinceGeometryQueryDeferral ||
+      restyleGeneration != mLastDeferredGeometryQueryRestyleGeneration;
+  const uint8_t cost = hasChanges ? 1 : kRepeatedReadCost;
+  if (mGeometryQueryDeferralCost + cost > kDeferralBudget) {
+    return false;
+  }
+  for (nsIFrame* root : mDirtyRoots.IterFromShallowest()) {
+    const ScrollContainerFrame* scroller = do_QueryFrame(root);
+    if (!scroller || !scroller->IsIndependentReflowRoot()) {
+      return false;
+    }
+  }
+  const nsDocShell* docShell = mPresContext->GetDocShell();
+  if (docShell && docShell->HasReflowObservers()) {
+    return false;
+  }
+  mGeometryQueryDeferralCost += cost;
+  mLastDeferredGeometryQueryRestyleGeneration = restyleGeneration;
+  mChangedSinceGeometryQueryDeferral = false;
+  return true;
 }
 
 void PresShell::RequeueInvalidIndependentReflowRoots() {
@@ -4630,7 +4744,8 @@ void PresShell::DoFlushPendingNotifications(mozilla::ChangesToFlush aFlush) {
   /**
    * VERY IMPORTANT: If you add some sort of new flushing to this
    * method, make sure to add the relevant SetNeedLayoutFlush or
-   * SetNeedStyleFlush calls on the shell.
+   * SetNeedStyleFlush calls on the shell. Work requiring completed reflow must
+   * also rule out deferral in TryDeferLayoutFlushForGeometryOf().
    */
   FlushType flushType = aFlush.mFlushType;
 
@@ -4755,7 +4870,8 @@ void PresShell::DoFlushPendingNotifications(mozilla::ChangesToFlush aFlush) {
                         ? FlushType::Layout
                         : FlushType::InterruptibleLayout) &&
       !mIsDestroying) {
-    if (DoFlushLayout(/* aInterruptible = */ flushType < FlushType::Layout)) {
+    if (DoFlushLayout(/* aInterruptible = */ flushType < FlushType::Layout,
+                      aFlush.mGeometryQuery)) {
       if (mContentToScrollTo) {
         DoScrollContentIntoView();
         if (mContentToScrollTo) {
@@ -4785,6 +4901,9 @@ MOZ_CAN_RUN_SCRIPT_BOUNDARY void PresShell::CharacterDataChanged(
     mDocAccessible->MaybeHandleChangeToHiddenNameOrDescription(aContent);
   }
 #endif
+
+  // A text frame requests reflow only for its first change.
+  mChangedSinceGeometryQueryDeferral = true;
 
   nsAutoCauseReflowNotifier crNotifier(this);
 
@@ -10935,6 +11054,7 @@ bool PresShell::DoReflow(nsIFrame* target, bool aInterruptible,
   mPresContext->ReflowStarted(aInterruptible);
   mIsReflowing = true;
 
+  mGeometryQueryDeferralCost = 0;
   reflowInput.mFlags.mAllowIndependentScrollReflowRoots =
       StaticPrefs::layout_independent_scroll_reflow_roots_enabled() &&
       StaticPrefs::layout_dynamic_reflow_roots_enabled();
@@ -11116,8 +11236,16 @@ bool PresShell::ProcessReflowCommands(bool aInterruptible) {
   return !interrupted;
 }
 
-bool PresShell::DoFlushLayout(bool aInterruptible) {
+bool PresShell::DoFlushLayout(bool aInterruptible,
+                              GeometryQuery* aGeometryQuery) {
   mFrameConstructor->RecalcQuotesAndCounters();
+  // Deferring reflow commands must also account for callbacks and scroll work
+  // that would require completed layout.
+  if (aGeometryQuery && &aGeometryQuery->mDocument == mDocument &&
+      TryDeferLayoutFlushForGeometryOf(aGeometryQuery->mElement)) {
+    aGeometryQuery->mDidSkipLayout = true;
+    return false;
+  }
   return ProcessReflowCommands(aInterruptible);
 }
 

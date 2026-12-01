@@ -173,6 +173,8 @@ class nsDocShell final : public nsDocLoader,
 
   using nsIBaseWindow::GetMainWidget;
 
+  bool HasReflowObservers() const { return !mReflowObservers.IsEmpty(); }
+
   // Called when the title of our document changes.
   void SetTitle(const nsAString& aTitle);
   void GetTitle(nsAString& aTitle) const { aTitle = mTitle; }
