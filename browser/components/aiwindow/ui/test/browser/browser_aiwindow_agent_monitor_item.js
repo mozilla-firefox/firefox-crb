@@ -1813,22 +1813,22 @@ add_task(async function test_check_now_button_when_checks_available() {
  */
 add_task(async function test_check_now_button_re_enables_itself() {
   await withTestPage(async browser => {
-    await setProps(browser, {
-      agent: {
-        ...AGENT,
+    await setProps(browser, { agent: AGENT, mode: "display", expanded: true });
+
+    await SpecialPowers.spawn(browser, [], async () => {
+      const el = content.document.getElementById("test-agent-monitor-item");
+      const button = () => el.shadowRoot.querySelector("#check-now-button");
+      // Start the wait in the same task as the first check, so the timer that
+      // re-enables the button can't fire before it.
+      el.agent = {
+        ...el.agent,
         checkLimit: {
           until: Date.now() + 300,
           reason: "throttle",
           errorCode: "rate_limit",
         },
-      },
-      mode: "display",
-      expanded: true,
-    });
-
-    await SpecialPowers.spawn(browser, [], async () => {
-      const el = content.document.getElementById("test-agent-monitor-item");
-      const button = () => el.shadowRoot.querySelector("#check-now-button");
+      };
+      await el.updateComplete;
       Assert.ok(button().disabled, "The button starts out unavailable");
 
       await ContentTaskUtils.waitForCondition(
