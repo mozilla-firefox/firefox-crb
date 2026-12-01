@@ -1022,8 +1022,8 @@ def test_category_expansion_with_non_pgo_flag(category_options, call_counts):
         ),
         (
             {"cached_revision": "cached_base_revision"},
-            [10, 1, 1, 10, 2, 0],
-            2,
+            [10, 1, 1, 11, 2, 0],
+            3,
             (
                 "\n!!!NOTE!!!\n You'll be able to find a performance comparison "
                 "here once the tests are complete (the autodetected framework "
@@ -1035,6 +1035,15 @@ def test_category_expansion_with_non_pgo_flag(category_options, call_counts):
         ),
         (
             {"dry_run": True},
+            [10, 1, 1, 4, 2, 0],
+            2,
+            (
+                "If you need any help, you can find us in the #perf-help Matrix channel:\n"
+                "https://matrix.to/#/#perf-help:mozilla.org\n"
+            ),
+        ),
+        (
+            {"cached_revision": "cached_base_revision", "single_run": True},
             [10, 1, 1, 4, 2, 0],
             2,
             (
@@ -1221,6 +1230,18 @@ def test_full_run(options, call_counts, log_ind, expected_log_message):
         assert ccr.call_count == call_counts[4]
         assert srt.call_count == call_counts[5]
         assert perf_print.call_args_list[log_ind][0][0] == expected_log_message
+
+        reuse_messages = [
+            call[0][0]
+            for call in perf_print.call_args_list
+            if call[0] and str(call[0][0]).startswith("Reusing the cached base push")
+        ]
+        if "cached_revision" in options and not options.get("single_run"):
+            assert len(reuse_messages) == 1
+            assert "cached_base_revision" in reuse_messages[0]
+            assert "--clear-cache" in reuse_messages[0]
+        else:
+            assert not reuse_messages
 
         base_revision = options.get("cached_revision", "revision")
         new_commit_message = ptt.call_args[0][1]
