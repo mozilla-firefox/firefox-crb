@@ -15,6 +15,11 @@ var isParent =
 
 const lazy = {};
 
+ChromeUtils.defineESModuleGetters(lazy, {
+  OBSERVER_TOPIC_PUSH_SERVICE_READY:
+    "moz-src:///dom/push/PushServiceWebSocket.sys.mjs",
+});
+
 // The default Push service implementation.
 ChromeUtils.defineLazyGetter(lazy, "PushService", function () {
   if (Services.prefs.getBoolPref("dom.push.enabled")) {
@@ -68,6 +73,9 @@ PushServiceBase.prototype = {
   pushMessageHandledTopic: OBSERVER_TOPIC_PUSH_MESSAGE_HANDLED,
   subscriptionChangeTopic: OBSERVER_TOPIC_SUBSCRIPTION_CHANGE,
   subscriptionModifiedTopic: OBSERVER_TOPIC_SUBSCRIPTION_MODIFIED,
+  get readyTopic() {
+    return lazy.OBSERVER_TOPIC_PUSH_SERVICE_READY;
+  },
 
   ensureReady() {},
 
