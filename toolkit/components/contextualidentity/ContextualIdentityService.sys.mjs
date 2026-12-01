@@ -452,7 +452,20 @@ _ContextualIdentityService.prototype = {
     );
   },
 
-  setSiteAssociation(site, userContextId) {
+  // Whether an association of `site` may also cover its subdomains: an IP
+  // address has none.
+  siteCanIncludeSubdomains(site) {
+    try {
+      Services.eTLD.getBaseDomainFromHost(site);
+    } catch (e) {
+      return e.result != Cr.NS_ERROR_HOST_IS_IP_ADDRESS;
+    }
+    return true;
+  },
+
+  // When `includeSubdomains` is omitted, an existing association keeps its
+  // value and a new one matches its own host only.
+  setSiteAssociation(site, userContextId, includeSubdomains) {
     this.ensureDataReady();
 
     if (!Number.isInteger(userContextId)) {
@@ -472,11 +485,23 @@ _ContextualIdentityService.prototype = {
       throw new Error("Invalid site for container association.");
     }
 
-    if (this._store.getSiteAssociation(host) === userContextId) {
+    if (includeSubdomains != null) {
+      includeSubdomains =
+        !!includeSubdomains && this.siteCanIncludeSubdomains(host);
+    }
+
+    const existing = this._store
+      .getSiteAssociations(userContextId)
+      .find(association => association.site === host);
+    if (
+      existing &&
+      (includeSubdomains == null ||
+        existing.includeSubdomains === includeSubdomains)
+    ) {
       return;
     }
 
-    this._store.setSiteAssociation(host, userContextId);
+    this._store.setSiteAssociation(host, userContextId, includeSubdomains);
     this.saveSoon();
     this._notifySiteAssociationChanged(host, userContextId);
   },
@@ -513,9 +538,10 @@ _ContextualIdentityService.prototype = {
 
     return this._store
       .getSiteAssociations(id)
-      .map(({ site, userContextId: owner }) => ({
+      .map(({ site, userContextId: owner, includeSubdomains }) => ({
         site,
         userContextId: owner,
+        includeSubdomains,
       }));
   },
 
@@ -538,7 +564,9 @@ _ContextualIdentityService.prototype = {
       }
     } catch (e) {}
 
-    return this.getSiteAssociation(host) || baselineUserContextId;
+    this.ensureDataReady();
+
+    return this._store.lookupSiteAssociation(host) || baselineUserContextId;
   },
 
   getIdentityObserverOutput(identity) {

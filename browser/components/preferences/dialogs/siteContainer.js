@@ -11,9 +11,29 @@ const { containerOptions } = ChromeUtils.importESModule(
   { global: "current" }
 );
 
+const gEditedSite = window.arguments?.[0]?.site;
+
+// The association being edited, undefined when adding a new one.
+const gEditedAssociation =
+  gEditedSite &&
+  ContextualIdentityService.getSiteAssociations().find(
+    association => association.site === gEditedSite
+  );
+
+if (gEditedAssociation) {
+  document.l10n.setAttributes(
+    document.documentElement,
+    "containers-site-window-edit"
+  );
+}
+
 let gSiteInput;
 let gSiteError;
+let gSubdomainsCheckbox;
 let gContainerSelect;
+
+// The user's own choice, restored when the site stops being an IP address.
+let gIncludeSubdomains = gEditedAssociation?.includeSubdomains ?? true;
 
 /**
  * The host the given input is about, or null when it cannot be associated to a
@@ -48,12 +68,23 @@ function setSiteError(l10nId) {
   if (l10nId) {
     gSiteInput.inputEl.setAttribute("aria-invalid", "true");
     document.l10n.setAttributes(gSiteError, l10nId);
-  } else {
-    gSiteInput.inputEl.removeAttribute("aria-invalid");
-    gSiteError.removeAttribute("data-l10n-id");
-    gSiteError.textContent = "";
+    document.l10n
+      .translateElements([gSiteError])
+      .then(() => window.resizeDialog?.());
+    return;
   }
+  gSiteInput.inputEl.removeAttribute("aria-invalid");
+  gSiteError.removeAttribute("data-l10n-id");
+  gSiteError.textContent = "";
   window.resizeDialog?.();
+}
+
+function updateSubdomainsCheckbox() {
+  let site = siteFromInput(gSiteInput.value);
+  let allowed =
+    !site || ContextualIdentityService.siteCanIncludeSubdomains(site);
+  gSubdomainsCheckbox.disabled = !allowed;
+  gSubdomainsCheckbox.checked = allowed && gIncludeSubdomains;
 }
 
 function buildForm() {
@@ -68,6 +99,14 @@ function buildForm() {
   let siteField = document.createElement("div");
   siteField.className = "site-container-field";
   siteField.append(gSiteInput, gSiteError);
+
+  gSubdomainsCheckbox = document.createElement("moz-checkbox");
+  gSubdomainsCheckbox.id = "siteContainerIncludeSubdomains";
+  gSubdomainsCheckbox.checked = gIncludeSubdomains;
+  document.l10n.setAttributes(
+    gSubdomainsCheckbox,
+    "containers-site-include-subdomains"
+  );
 
   gContainerSelect = document.createElement("container-select");
   document.l10n.setAttributes(
@@ -84,18 +123,32 @@ function buildForm() {
     })
   );
 
+  if (gEditedAssociation) {
+    gSiteInput.value = Cc["@mozilla.org/network/idn-service;1"]
+      .getService(Ci.nsIIDNService)
+      .domainToDisplay(gEditedAssociation.site);
+    gContainerSelect.value = String(gEditedAssociation.userContextId);
+  }
+
   document
     .getElementById("siteContainerForm")
-    .append(siteField, gContainerSelect);
+    .append(siteField, gSubdomainsCheckbox, gContainerSelect);
+  updateSubdomainsCheckbox();
 }
 
 window.addEventListener("DOMContentLoaded", async () => {
   buildForm();
 
   let acceptButton = document.querySelector("dialog").getButton("accept");
+  acceptButton.disabled = !gSiteInput.value.trim();
   gSiteInput.addEventListener("input", () => {
     acceptButton.disabled = !gSiteInput.value.trim();
     setSiteError(null);
+    updateSubdomainsCheckbox();
+  });
+
+  gSubdomainsCheckbox.addEventListener("change", () => {
+    gIncludeSubdomains = gSubdomainsCheckbox.checked;
   });
 
   document.addEventListener("dialogaccept", event => {
@@ -107,16 +160,22 @@ window.addEventListener("DOMContentLoaded", async () => {
       return;
     }
 
-    if (ContextualIdentityService.getSiteAssociation(site)) {
+    let renamed = site !== gEditedAssociation?.site;
+    if (renamed && ContextualIdentityService.getSiteAssociation(site)) {
       event.preventDefault();
       setSiteError("containers-site-duplicate-error");
       gSiteInput.focus();
       return;
     }
 
+    if (gEditedAssociation && renamed) {
+      ContextualIdentityService.removeSiteAssociation(gEditedAssociation.site);
+    }
+
     ContextualIdentityService.setSiteAssociation(
       site,
-      parseInt(gContainerSelect.value, 10)
+      parseInt(gContainerSelect.value, 10),
+      gSubdomainsCheckbox.checked
     );
   });
 
