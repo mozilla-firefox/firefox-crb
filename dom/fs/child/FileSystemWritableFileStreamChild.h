@@ -26,9 +26,10 @@ class FileSystemWritableFileStreamChild
 
   void ActorDestroy(ActorDestroyReason aWhy) override;
 
- private:
+ protected:
   virtual ~FileSystemWritableFileStreamChild();
 
+ private:
   // Use a weak ref so actor does not hold DOM object alive past content use.
   // The weak reference is cleared in FileSystemWritableFileStream::LastRelease.
   FileSystemWritableFileStream* MOZ_NON_OWNING_REF mStream;

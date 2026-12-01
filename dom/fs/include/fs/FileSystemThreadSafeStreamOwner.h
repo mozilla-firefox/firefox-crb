@@ -28,7 +28,7 @@ class FileSystemThreadSafeStreamOwner {
 
   nsresult Seek(uint64_t aPosition);
 
-  void Close();
+  nsresult Close();
 
   nsCOMPtr<nsIOutputStream> OutputStream();
 

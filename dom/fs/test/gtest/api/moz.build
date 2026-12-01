@@ -6,6 +6,7 @@ UNIFIED_SOURCES = [
     "TestFileSystemDirectoryHandle.cpp",
     "TestFileSystemFileHandle.cpp",
     "TestFileSystemHandle.cpp",
+    "TestFileSystemWritableFileStream.cpp",
 ]
 
 include("/ipc/chromium/chromium-config.mozbuild")
@@ -16,4 +17,5 @@ LOCAL_INCLUDES += [
     "/dom/fs/api",
     "/dom/fs/include",
     "/dom/fs/test/gtest",
+    "/netwerk/base",
 ]

@@ -38,7 +38,10 @@ class StrongWorkerRef;
 
 namespace fs {
 class FileSystemThreadSafeStreamOwner;
+namespace test {
+class TestFileSystemWritableFileStream;
 }
+}  // namespace fs
 
 class FileSystemWritableFileStream final : public WritableStream {
  public:
@@ -96,6 +99,8 @@ class FileSystemWritableFileStream final : public WritableStream {
                                                         ErrorResult& aError);
 
  private:
+  friend class fs::test::TestFileSystemWritableFileStream;
+
   class CloseHandler;
 
   FileSystemWritableFileStream(

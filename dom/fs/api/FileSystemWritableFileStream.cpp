@@ -169,6 +169,10 @@ class FileSystemWritableFileStream::CloseHandler {
       return mClosePromiseHolder.Ensure(__func__);
     }
 
+    if (NS_FAILED(mCloseResult)) {
+      return BoolPromise::CreateAndReject(mCloseResult, __func__);
+    }
+
     // Instant resolve for initial state due to early shutdown or closed state
     return BoolPromise::CreateAndResolve(true, __func__);
   }
@@ -187,14 +191,19 @@ class FileSystemWritableFileStream::CloseHandler {
   }
 
   /**
-   * @brief Transition to closed state and resolve all pending promises.
+   * @brief Transition to closed state and settle all pending promises.
    *
    */
-  void Close() {
+  void Close(nsresult aResult = NS_OK) {
     mShutdownBlocker->Unblock();
     mShutdownBlocker = nullptr;
     mState = State::Closed;
-    mClosePromiseHolder.ResolveIfExists(true, __func__);
+    mCloseResult = aResult;
+    if (NS_FAILED(aResult)) {
+      mClosePromiseHolder.RejectIfExists(aResult, __func__);
+    } else {
+      mClosePromiseHolder.ResolveIfExists(true, __func__);
+    }
   }
 
  protected:
@@ -206,6 +215,7 @@ class FileSystemWritableFileStream::CloseHandler {
   mutable MozPromiseHolder<BoolPromise> mClosePromiseHolder;
 
   State mState;
+  nsresult mCloseResult = NS_OK;
 };
 
 FileSystemWritableFileStream::FileSystemWritableFileStream(
@@ -417,7 +427,8 @@ RefPtr<BoolPromise> FileSystemWritableFileStream::BeginFinishing(
         ->Then(mTaskQueue, __func__,
                [selfHolder = quota::TargetPtrHolder(this)]() mutable {
                  if (selfHolder->mStreamOwner) {
-                   selfHolder->mStreamOwner->Close();
+                   QM_TRY(MOZ_TO_RESULT(selfHolder->mStreamOwner->Close()),
+                          CreateAndRejectBoolPromise);
                  } else {
                    // If the stream was not deserialized, `mStreamParams` still
                    // contains a pre-opened file descriptor which needs to be
@@ -432,26 +443,38 @@ RefPtr<BoolPromise> FileSystemWritableFileStream::BeginFinishing(
                  return BoolPromise::CreateAndResolve(true, __func__);
                })
         ->Then(GetCurrentSerialEventTarget(), __func__,
-               [self = RefPtr(this)](const BoolPromise::ResolveOrRejectValue&) {
-                 return self->mTaskQueue->BeginShutdown();
-               })
-        ->Then(GetCurrentSerialEventTarget(), __func__,
-               [aShouldAbort, self = RefPtr(this)](
-                   const ShutdownPromise::ResolveOrRejectValue& /* aValue */) {
-                 if (!self->mActor) {
-                   return ClosePromise::CreateAndResolve(void_t(), __func__);
-                 }
-
-                 return self->mActor->SendClose(aShouldAbort);
-               })
-        ->Then(GetCurrentSerialEventTarget(), __func__,
                [self = RefPtr(this)](
-                   const ClosePromise::ResolveOrRejectValue& aValue) {
-                 self->mWorkerRef = nullptr;
-                 self->mCloseHandler->Close();
+                   const BoolPromise::ResolveOrRejectValue& aValue)
+                   -> RefPtr<BoolPromise> {
+                 return self->mTaskQueue->BeginShutdown()->Then(
+                     GetCurrentSerialEventTarget(), __func__,
+                     [result = aValue](
+                         const ShutdownPromise::ResolveOrRejectValue&) {
+                       return BoolPromise::CreateAndResolveOrReject(result,
+                                                                    __func__);
+                     });
+               })
+        ->Then(
+            GetCurrentSerialEventTarget(), __func__,
+            [aShouldAbort, self = RefPtr(this)](
+                const BoolPromise::ResolveOrRejectValue& aValue) {
+              const nsresult rv = aShouldAbort || aValue.IsResolve()
+                                      ? NS_OK
+                                      : aValue.RejectValue();
+              RefPtr<ClosePromise> closePromise =
+                  self->mActor
+                      ? self->mActor->SendClose(aShouldAbort || NS_FAILED(rv))
+                      : ClosePromise::CreateAndResolve(void_t(), __func__);
+              closePromise->Then(
+                  GetCurrentSerialEventTarget(), __func__,
+                  [self,
+                   rv](const ClosePromise::ResolveOrRejectValue& aIpcValue) {
+                    self->mWorkerRef = nullptr;
+                    self->mCloseHandler->Close(rv);
 
-                 QM_TRY(OkIf(aValue.IsResolve()), QM_VOID);
-               });
+                    QM_TRY(OkIf(aIpcValue.IsResolve()), QM_VOID);
+                  });
+            });
   }
 
   return mCloseHandler->GetClosePromise();

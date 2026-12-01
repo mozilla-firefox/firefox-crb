@@ -14,6 +14,7 @@ async protocol PFileSystemWritableFileStream
   manager PFileSystemManager;
 
  parent:
+  [VirtualSendImpl]
   async Close(bool aAbort) returns(void_t ok);
 
   async __delete__();

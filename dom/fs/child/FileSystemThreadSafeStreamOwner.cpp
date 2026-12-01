@@ -84,17 +84,21 @@ nsresult FileSystemThreadSafeStreamOwner::Seek(uint64_t aPosition) {
   return mStream->Seek(nsISeekableStream::NS_SEEK_SET, checkedPosition.value());
 }
 
-void FileSystemThreadSafeStreamOwner::Close() {
+nsresult FileSystemThreadSafeStreamOwner::Close() {
   if (mClosed) {  // Multiple closes can end up in a queue
-    return;
+    return NS_OK;
   }
 
   mClosed = true;
-  mStream->OutputStream()->Close();
+  const nsresult rv = mStream->OutputStream()->Close();
+  // A failed close can leave thread-affine resources in the stream.
+  mStream = nullptr;
+  return rv;
 }
 
 nsCOMPtr<nsIOutputStream> FileSystemThreadSafeStreamOwner::OutputStream() {
   MOZ_DIAGNOSTIC_ASSERT(mWritableFileStream->IsCommandActive());
+  MOZ_DIAGNOSTIC_ASSERT(!mClosed);
 
   return mStream->OutputStream();
 }
