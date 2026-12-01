@@ -23,6 +23,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   MODEL_FEATURES: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
   PURPOSES: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
   MockEngineManager: "resource://testing-common/AIWindowTestUtils.sys.mjs",
+  MozAIStorage: "moz-src:///toolkit/components/mozai/MozAIStorage.sys.mjs",
+  NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
   newChatConversation: "resource://testing-common/AIWindowTestUtils.sys.mjs",
   newConversation: "resource://testing-common/AIWindowTestUtils.sys.mjs",
   PlacesTestUtils: "resource://testing-common/PlacesTestUtils.sys.mjs",
@@ -856,6 +858,140 @@ add_task(async function test_createAITab_links_to_the_stored_page() {
     await lazy.AITabStore.destroyDatabase();
     await stopServing();
     mockEngine.cleanupMocks();
+  }
+});
+
+/**
+ * Reads a moz-ai: URL the way the protocol handler serves it.
+ *
+ * @param {string} spec
+ * @returns {Promise<?{text: string, contentType: string}>} Null when the
+ *   resource cannot be loaded.
+ */
+function readMozAI(spec) {
+  const channel = lazy.NetUtil.newChannel({
+    uri: spec,
+    loadUsingSystemPrincipal: true,
+  });
+  return new Promise(resolve => {
+    lazy.NetUtil.asyncFetch(channel, (stream, status) => {
+      resolve(
+        Components.isSuccessCode(status)
+          ? {
+              text: lazy.NetUtil.readInputStreamToString(
+                stream,
+                stream.available(),
+                { charset: "UTF-8" }
+              ),
+              contentType: channel.contentType,
+            }
+          : null
+      );
+    });
+  });
+}
+
+async function clearMozAIOrigin(slug) {
+  await new Promise(resolve =>
+    Services.clearData.deleteDataFromPrincipal(
+      Services.scriptSecurityManager.createContentPrincipal(
+        Services.io.newURI(`moz-ai://${slug}`),
+        {}
+      ),
+      false,
+      Ci.nsIClearDataService.CLEAR_DOM_QUOTA,
+      resolve
+    )
+  );
+}
+
+add_task(async function test_createAITab_stores_the_page_in_its_mozai_origin() {
+  for (const enabled of [false, true]) {
+    await SpecialPowers.pushPrefEnv({
+      set: [
+        ["browser.smartwindow.aitab.mozai.enabled", enabled],
+        ["network.mozai.enabled", true],
+      ],
+    });
+
+    const mockEngine = new lazy.MockEngineManager();
+    const { url, cleanup: stopServing } = servePage();
+    let slug;
+    try {
+      const call = generatePage(mockEngine, await lazy.newChatConversation(), {
+        url_list: [url],
+        focus: "hotels in Lisbon",
+      });
+      await mockEngine.respondTo({
+        purpose: lazy.MODEL_FEATURES.AITAB,
+        response: JSON.stringify(GENERATED_SURFACE),
+      });
+      const page = await storedPage(await call);
+      slug = page.slug;
+
+      const served = await readMozAI(`moz-ai://${slug}/`);
+      if (!enabled) {
+        Assert.equal(served, null, "Nothing is stored while the pref is off");
+        continue;
+      }
+
+      Assert.equal(served.contentType, "application/vnd.mozilla.aitab+json");
+      Assert.deepEqual(
+        JSON.parse(served.text),
+        { title: page.title, components: page.components },
+        "The AITab document holds the title and the components"
+      );
+    } finally {
+      await mockEngine.rejectAllRequests();
+      await stopServing();
+      mockEngine.cleanupMocks();
+      await lazy.AITabStore.destroyDatabase();
+      if (slug) {
+        await clearMozAIOrigin(slug);
+      }
+      await SpecialPowers.popPrefEnv();
+    }
+  }
+});
+
+add_task(async function test_createAITab_starts_from_an_empty_mozai_origin() {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["browser.smartwindow.aitab.mozai.enabled", true],
+      ["network.mozai.enabled", true],
+    ],
+  });
+
+  const slug = "hotels-in-lisbon";
+  await lazy.MozAIStorage.put(slug, "/leftover.txt", "stale", "text/plain");
+
+  const mockEngine = new lazy.MockEngineManager();
+  const { url, cleanup: stopServing } = servePage();
+  try {
+    const call = generatePage(mockEngine, await lazy.newChatConversation(), {
+      url_list: [url],
+      focus: "hotels in Lisbon",
+    });
+    await mockEngine.respondTo({
+      purpose: lazy.MODEL_FEATURES.AITAB,
+      response: JSON.stringify(GENERATED_SURFACE),
+    });
+    const page = await storedPage(await call);
+    Assert.equal(page.slug, slug, "The new page reuses the slug");
+
+    Assert.equal(
+      await readMozAI(`moz-ai://${slug}/leftover.txt`),
+      null,
+      "Content left in the origin by a previous page is cleared"
+    );
+    Assert.ok(await readMozAI(`moz-ai://${slug}/`), "The new page is stored");
+  } finally {
+    await mockEngine.rejectAllRequests();
+    await stopServing();
+    mockEngine.cleanupMocks();
+    await lazy.AITabStore.destroyDatabase();
+    await clearMozAIOrigin(slug);
+    await SpecialPowers.popPrefEnv();
   }
 });
 
