@@ -1,0 +1,346 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Geometry queries reflect layout changes in and around scroll containers</title>
+<link rel="help" href="https://drafts.csswg.org/cssom-view/#dom-element-getboundingclientrect">
+<link rel="help" href="https://drafts.csswg.org/css-align/#baseline-export">
+<link rel="help" href="https://drafts.csswg.org/css-sizing-4/#aspect-ratio-minimum">
+<link rel="help" href="https://drafts.csswg.org/css-position/#staticpos-rect">
+<link rel="help" href="https://drafts.csswg.org/css2/#the-height-property">
+<link rel="help" href="https://drafts.csswg.org/css-scroll-anchoring-1/#scroll-adjustment">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+function fixture(t, markup) {
+  const host = document.createElement("div");
+  host.style.width = "600px";
+  host.innerHTML = markup;
+  document.body.append(host);
+  t.add_cleanup(() => host.remove());
+  host.offsetHeight;
+  return host;
+}
+
+for (const display of ["flex", "grid"]) {
+  promise_test(async t => {
+    await document.fonts.load("10px Ahem");
+    const host = fixture(t, `
+      <div class="outer" style="display:${display};align-items:baseline;grid-template-columns:100px 100px">
+        <div><div style="overflow:auto;position:relative;width:100px;height:100px">
+          <div class="text" style="font:10px/1 Ahem">X</div>
+        </div></div>
+        <div class="peer" style="font:30px/1 Ahem">X</div>
+      </div>`);
+    const top = host.querySelector(".outer").getBoundingClientRect().top;
+    const peer = host.querySelector(".peer");
+    assert_equals(peer.getBoundingClientRect().top, top);
+    host.querySelector(".text").style.fontSize = "40px";
+    assert_equals(peer.getBoundingClientRect().top, top + 8);
+  }, `A scroll container exports its changed first baseline through a block wrapper in ${display} layout`);
+
+  promise_test(async t => {
+    await document.fonts.load("10px Ahem");
+    const makeFixture = fontSize => fixture(t, `
+      <div class="outer" style="display:${display};width:max-content;align-items:baseline;grid-template-columns:max-content max-content">
+        <div style="height:100px">
+          <div class="scroller" style="overflow:auto;position:relative;width:100px;height:100%">
+            <div class="text" style="font:${fontSize}px/1 Ahem">X</div>
+          </div>
+        </div>
+        <div class="peer" style="font:30px/1 Ahem">X</div>
+      </div>`);
+    const geometry = host => {
+      const peer = host.querySelector(".peer").getBoundingClientRect();
+      const outer = host.querySelector(".outer").getBoundingClientRect();
+      const scroller = host.querySelector(".scroller").getBoundingClientRect();
+      return [peer.top - outer.top, outer.width, scroller.height];
+    };
+    const host = makeFixture(10);
+    assert_array_equals(geometry(host), [0, 130, 100], "Initial baseline and sizes");
+    host.querySelector(".text").style.fontSize = "40px";
+    const updated = geometry(host);
+    const fresh = geometry(makeFixture(40));
+    assert_array_equals(fresh, [8, 130, 100], "Fresh layout uses the larger baseline");
+    assert_array_equals(updated, fresh, "Incremental layout matches fresh layout");
+  }, `A percentage-height scroll container updates baseline alignment in intrinsically sized ${display} layout`);
+}
+
+test(t => {
+  const host = fixture(t, `
+    <div style="overflow:auto;position:relative;width:100px;height:100px">
+      <div class="content" style="height:50px"></div>
+    </div>`);
+  const content = host.querySelector(".content");
+  const before = content.getBoundingClientRect().width;
+  content.style.height = "300px";
+  const grown = content.getBoundingClientRect();
+  assert_equals(grown.height, 300);
+  assert_equals(grown.width, content.clientWidth);
+  assert_less_than_equal(grown.width, before);
+  content.style.height = "50px";
+  const shrunk = content.getBoundingClientRect();
+  assert_equals(shrunk.height, 50);
+  assert_equals(shrunk.width, before);
+}, "A query inside a scroll container observes content growth and scrollbar changes");
+
+test(t => {
+  const host = fixture(t, `
+    <div style="overflow:hidden;position:relative;width:200px;height:100px;margin:10% auto">
+      <div>initial text</div>
+    </div>`);
+  const scroller = host.firstElementChild;
+  const child = scroller.firstElementChild;
+  assert_equals(getComputedStyle(scroller).marginLeft, "200px");
+  assert_equals(getComputedStyle(scroller).marginTop, "60px");
+  child.firstChild.data = "changed text";
+  child.getClientRects();
+  assert_equals(getComputedStyle(scroller).marginLeft, "200px");
+  assert_equals(getComputedStyle(scroller).marginTop, "60px");
+}, "Reflowing scroll container content preserves its used auto and percentage margins");
+
+test(t => {
+  const host = fixture(t, `
+    <div class="parent" style="width:max-content">
+      <div style="overflow:auto;position:relative;height:100px">
+        <div class="content" style="width:100px;height:10px"></div>
+      </div>
+    </div>`);
+  const parent = host.querySelector(".parent");
+  assert_equals(parent.getBoundingClientRect().width, 100);
+  host.querySelector(".content").style.width = "200px";
+  assert_equals(parent.getBoundingClientRect().width, 200);
+}, "An intrinsically sized ancestor follows content in an auto-width scroll container");
+
+test(t => {
+  const host = fixture(t, `
+    <div class="parent" style="aspect-ratio:2/1;height:100px">
+      <div style="overflow:hidden;position:relative;height:50px">
+        <div class="content" style="width:300px;height:10px"></div>
+      </div>
+    </div>`);
+  const parent = host.querySelector(".parent");
+  assert_equals(parent.getBoundingClientRect().width, 300);
+  host.querySelector(".content").style.width = "400px";
+  assert_equals(parent.getBoundingClientRect().width, 400);
+}, "An aspect-ratio ancestor's automatic minimum size follows content in a scroll container");
+
+for (const position of ["absolute", "fixed"]) {
+  test(t => {
+    const host = fixture(t, `
+      <div class="scroller" style="overflow:auto;position:relative;width:100px;height:100px">
+        <div class="spacer" style="height:20px"></div>
+        <div class="positioned" style="position:${position};top:0;left:0;width:10px;height:10px"></div>
+      </div>`);
+    const top = host.querySelector(".scroller").getBoundingClientRect().top;
+    const spacer = host.querySelector(".spacer");
+    const positioned = host.querySelector(".positioned");
+    spacer.style.height = "60px";
+    positioned.style.top = "auto";
+    assert_equals(positioned.getBoundingClientRect().top, top + 60);
+    spacer.style.height = "80px";
+    assert_equals(positioned.getBoundingClientRect().top, top + 80);
+  }, `A box with position:${position} and auto insets follows content changes inside a scroll container`);
+}
+
+test(t => {
+  const host = fixture(t, `
+    <div style="overflow:auto;position:relative;contain:layout;width:160px;height:90px">
+      <div class="inner" style="overflow:auto;position:relative;width:80%;height:50px">
+        <div class="spacer" style="height:10px"></div>
+        <div class="fixed" style="position:fixed;width:10px;height:10px"></div>
+      </div>
+    </div>`);
+  const top = host.querySelector(".inner").getBoundingClientRect().top;
+  const fixed = host.querySelector(".fixed");
+  assert_equals(fixed.getBoundingClientRect().top, top + 10);
+  host.querySelector(".spacer").style.height = "30px";
+  assert_equals(fixed.getBoundingClientRect().top, top + 30);
+}, "A fixed box whose containing block is outside a nested scroll container follows its static position");
+
+test(t => {
+  const host = fixture(t, `
+    <div style="height:200px">
+      <div class="scroller" style="overflow:auto;position:relative;width:calc(100% - 20px);height:calc(50% - 10px);padding:10%;border:3px solid">
+        <div class="content" style="height:10px"></div>
+      </div>
+    </div>`);
+  const scroller = host.querySelector(".scroller");
+  const initial = scroller.getBoundingClientRect();
+  assert_equals(initial.width, 706);
+  assert_equals(initial.height, 216);
+  const content = host.querySelector(".content");
+  content.style.height = "600px";
+  const changed = scroller.getBoundingClientRect();
+  assert_equals(changed.width, 706);
+  assert_equals(changed.height, 216);
+  assert_equals(content.getBoundingClientRect().height, 600);
+}, "Content growth preserves calculated definite sizes and percentage padding");
+
+test(t => {
+  const host = fixture(t, `
+    <div class="parent">
+      <div style="overflow:hidden;position:relative;width:100px;height:100%">
+        <div class="content" style="height:20px"></div>
+      </div>
+    </div><div class="after"></div>`);
+  const parent = host.querySelector(".parent");
+  const content = host.querySelector(".content");
+  const after = host.querySelector(".after");
+  const top = parent.getBoundingClientRect().top;
+  assert_equals(after.getBoundingClientRect().top, top + 20);
+  content.style.height = "60px";
+  assert_equals(after.getBoundingClientRect().top, top + 60);
+  parent.style.height = "100px";
+  assert_equals(after.getBoundingClientRect().top, top + 100);
+  content.style.height = "160px";
+  assert_equals(after.getBoundingClientRect().top, top + 100);
+  parent.style.height = "auto";
+  assert_equals(after.getBoundingClientRect().top, top + 160);
+  content.style.height = "200px";
+  assert_equals(after.getBoundingClientRect().top, top + 200);
+}, "Percentage height follows content until its containing block has a definite height");
+
+test(t => {
+  const host = fixture(t, `
+    <div class="parent" style="width:max-content">
+      <div>
+        <div style="overflow:hidden;position:relative;height:100px">
+          <div class="content" style="width:100px;height:10px"></div>
+        </div>
+      </div>
+    </div>`);
+  const parent = host.querySelector(".parent");
+  assert_equals(parent.getBoundingClientRect().width, 100);
+  parent.style.width = "auto";
+  assert_equals(parent.getBoundingClientRect().width, 600);
+  const content = host.querySelector(".content");
+  content.style.width = "200px";
+  assert_equals(content.getBoundingClientRect().width, 200);
+  parent.style.width = "max-content";
+  assert_equals(parent.getBoundingClientRect().width, 200);
+  parent.style.width = "auto";
+  const scroller = content.parentElement;
+  scroller.style.width = "100px";
+  assert_equals(scroller.getBoundingClientRect().width, 100);
+  content.style.width = "300px";
+  assert_equals(content.getBoundingClientRect().width, 300);
+  parent.style.width = "max-content";
+  assert_equals(parent.getBoundingClientRect().width, 100);
+  scroller.style.width = "auto";
+  assert_equals(parent.getBoundingClientRect().width, 300);
+}, "Intrinsic sizes stay current while an ancestor changes between automatic and max-content sizing");
+
+promise_test(async t => {
+  const frame = document.createElement("iframe");
+  frame.style.cssText = "width:300px;height:200px;border:0";
+  frame.srcdoc = `<style>body{margin:0}</style>
+    <div id="scroller" style="overflow:hidden;position:relative;width:80%;height:100px">
+      <div id="content" style="height:20px"></div>
+    </div><input style="display:block;box-sizing:border-box;width:50%;height:30px;border:0;padding:0">`;
+  const loaded = new Promise(resolve => frame.onload = resolve);
+  document.body.append(frame);
+  t.add_cleanup(() => frame.remove());
+  await loaded;
+  const doc = frame.contentDocument;
+  const input = doc.querySelector("input");
+  assert_equals(input.getBoundingClientRect().width, 150);
+  frame.style.width = "400px";
+  assert_equals(input.getBoundingClientRect().width, 200);
+  frame.style.width = "500px";
+  doc.getElementById("content").style.height = "60px";
+  assert_equals(input.getBoundingClientRect().width, 250);
+  assert_equals(doc.getElementById("scroller").getBoundingClientRect().width, 400);
+  assert_equals(doc.getElementById("content").getBoundingClientRect().height, 60);
+}, "An iframe geometry query observes parent resizing with clean or dirty child layout");
+
+test(t => {
+  for (const direction of ["ltr", "rtl"]) {
+    const host = fixture(t, `
+      <div class="outer" style="overflow:auto;position:relative;width:400px;height:150px;direction:${direction}">
+        <div style="width:800px">
+          <div class="inner" style="overflow:auto;position:relative;width:200px;height:600px">
+            <div class="content" style="height:900px"></div>
+          </div><div class="target" style="width:20px;height:20px"></div>
+        </div>
+      </div>`);
+    const outer = host.querySelector(".outer");
+    const inner = host.querySelector(".inner");
+    const content = host.querySelector(".content");
+    const target = host.querySelector(".target");
+    outer.scrollTop = 300;
+    outer.scrollLeft = direction === "rtl" ? -40 : 40;
+    const before = target.getBoundingClientRect();
+    content.style.height = "20px";
+    const after = target.getBoundingClientRect();
+    assert_equals(after.x, before.x, `${direction}: content shrink preserves target x`);
+    assert_equals(after.y, before.y, `${direction}: content shrink preserves target y`);
+    assert_equals(content.getBoundingClientRect().height, 20);
+    inner.style.height = "100px";
+    const top = target.getBoundingClientRect().top;
+    assert_equals(top, outer.getBoundingClientRect().top + 100);
+    assert_equals(outer.scrollTop, 0, `${direction}: resizing clamps the ancestor scroll offset`);
+  }
+}, "Queries account for scroll clamping after content and container resizing in LTR and RTL ancestors");
+
+promise_test(async t => {
+  const results = [];
+  for (const position of ["static", "relative"]) {
+    const frame = document.createElement("iframe");
+    frame.style.cssText = "width:640px;height:480px;border:0";
+    const loaded = new Promise(resolve => frame.onload = resolve);
+    frame.srcdoc = `<!doctype html><style>
+      html,body { margin:0; padding:0; font:10px/10px monospace; }
+      #parent { width:420px; height:260px; direction:rtl; }
+      .scroller { width:160px; height:90px; overflow:auto; position:relative; }
+      #first { width:75%; height:50%; }
+      #leaf,#second { white-space:pre; }
+      #second { height:31px; position:${position}; }
+    </style><div id="parent"><div id="outer">
+      <div id="first" class="scroller"><div id="inner">
+        <div id="leaf">XXX\nXXX\nXXX\n</div><div style="width:70px;height:20px"></div>
+        <div style="position:fixed;left:7px;top:9px;width:10px;height:10px"></div>
+      </div></div><div style="height:25px;width:30px"></div>
+    </div><div style="height:17px;width:43px"></div>
+    <div style="width:350px;height:170px"><div style="display:inline-block;width:7px;height:13px"></div></div>
+    <div id="second" class="scroller"><div>X</div></div></div>`;
+    document.body.append(frame);
+    t.add_cleanup(() => frame.remove());
+    await loaded;
+    const win = frame.contentWindow;
+    await new Promise(resolve => win.requestAnimationFrame(() => win.requestAnimationFrame(resolve)));
+    const doc = frame.contentDocument;
+    const parent = doc.getElementById("parent");
+    const outer = doc.getElementById("outer");
+    const first = doc.getElementById("first");
+    const inner = doc.getElementById("inner");
+    const leaf = doc.getElementById("leaf");
+    const second = doc.getElementById("second");
+    const secondText = second.firstElementChild;
+    doc.documentElement.style.direction = "rtl";
+    doc.body.insertAdjacentHTML("beforeend", '<div style="width:1400px;height:2400px"></div>');
+    doc.body.offsetHeight;
+    win.scrollTo(-40, 20);
+    parent.getClientRects();
+    leaf.firstChild.data = "XXXXXXXXXXXX\n".repeat(9);
+    secondText.firstChild.data = "XXX\n".repeat(19);
+    inner.style.cssText = "overflow:auto;position:relative;height:50px;width:80%";
+    first.style.cssText = "height:90px;width:160px;position:relative;overflow:auto;display:block";
+    outer.prepend(first);
+    parent.getClientRects();
+    leaf.firstChild.data = "XXXXXXXXXXXX\n".repeat(43);
+    secondText.firstChild.data = "XXX\n".repeat(26);
+    inner.style.contentVisibility = "hidden";
+    inner.style.containIntrinsicSize = "20px 30px";
+    parent.getClientRects();
+    leaf.firstChild.data = "XXXXXXXXXXXX\n".repeat(32);
+    secondText.firstChild.data = "XXX\n".repeat(23);
+    leaf.style.cssText = "display:list-item;list-style-position:inside";
+    const top = parent.getClientRects()[0].top;
+    assert_equals(secondText.getClientRects()[0].height, 230, "The unrelated content has reflowed");
+    results.push([top, win.scrollY]);
+    frame.remove();
+  }
+  assert_array_equals(results[1], results[0]);
+}, "Positioning an unrelated scroll container does not change ancestor scroll anchoring");
+</script>
