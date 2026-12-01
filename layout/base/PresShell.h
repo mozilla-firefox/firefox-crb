@@ -1847,14 +1847,14 @@ class PresShell final : public nsStubDocumentObserver,
   bool ReflowForHiddenContentIfNeeded();
   void UpdateHiddenContentInForcedLayout(nsIFrame*);
   /**
-   * If this frame has content hidden via `content-visibilty` that has a pending
-   * reflow, force the content to reflow immediately.
+   * Get the primary frame after a layout flush, forcing any pending layout
+   * inside content hidden by `content-visibility`.
    */
-  void EnsureReflowIfFrameHasHiddenContent(nsIFrame*);
+  static nsIFrame* GetPrimaryFrameAfterLayoutFlush(nsIContent&);
 
   /**
-   * Whether or not this presshell is  is forcing a reflow of hidden content in
-   * this frame via EnsureReflowIfFrameHasHiddenContent().
+   * Whether this pres shell is forcing a reflow of hidden content in this
+   * frame.
    */
   bool IsForcingLayoutForHiddenContent(const nsIFrame*) const;
 
