@@ -19,7 +19,7 @@
 import { clearTimeout, setTimeout } from "resource://gre/modules/Timer.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
-/** @import { AsyncCallControllerFor, AsyncMethodName } from "resource://testing-common/AsyncCallController.sys.mjs" */
+/** @import { AsyncCallControllerFor, AsyncMethodName, AsyncMethod, CallPredicate } from "resource://testing-common/AsyncCallController.sys.mjs" */
 
 const lazy = XPCOMUtils.declareLazy({
   controlNextAsyncCall: "resource://testing-common/AsyncCallController.sys.mjs",
@@ -386,15 +386,17 @@ export var TestUtils = {
   },
 
   /**
-   * Creates a controller for the next call to a promise-returning method.
+   * Creates a controller for the next matching call to a promise-returning method.
    *
    * @template {object} Owner
    * @template {AsyncMethodName<Owner>} MethodName
    * @param {Owner} owner - The object on which to control the method.
    * @param {MethodName} methodName - The name of the method to control.
+   * @param {CallPredicate<Parameters<AsyncMethod<Owner, MethodName>>>} [predicate]
+   *   Determines whether a call matches.
    * @returns {AsyncCallControllerFor<Owner, MethodName>} The controller for the selected method.
    */
-  controlNextAsyncCall(owner, methodName) {
-    return lazy.controlNextAsyncCall(owner, methodName);
+  controlNextAsyncCall(owner, methodName, predicate) {
+    return lazy.controlNextAsyncCall(owner, methodName, predicate);
   },
 };
