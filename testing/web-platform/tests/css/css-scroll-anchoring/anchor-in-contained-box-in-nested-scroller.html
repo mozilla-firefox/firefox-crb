@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Scroll anchoring with the anchor in a contained box inside an unscrolled nested scroll container</title>
+<link rel="help" href="https://drafts.csswg.org/css-scroll-anchoring-1/#scroll-adjustment">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+body { margin: 0; height: 4000px; }
+#scroller { overflow: auto; height: 2000px; }
+#contained { contain: layout size; height: 1500px; }
+#changer, #anchor { height: 100px; }
+</style>
+<div id="scroller">
+  <div id="contained">
+    <div id="changer"></div>
+    <div id="anchor">anchor</div>
+  </div>
+</div>
+<script>
+// The nested scroll container is not scrolled, so the anchor inside it
+// belongs to the viewport. Layout of the changed box stays within the
+// contained box.
+test(() => {
+  const anchor = document.getElementById("anchor");
+  document.scrollingElement.scrollTop = 150;
+  const before = anchor.getBoundingClientRect().top;
+  document.getElementById("changer").style.height = "200px";
+  assert_equals(document.scrollingElement.scrollTop, 250);
+  assert_equals(anchor.getBoundingClientRect().top, before);
+}, "Growth above the anchor adjusts the viewport scroll position");
+</script>
