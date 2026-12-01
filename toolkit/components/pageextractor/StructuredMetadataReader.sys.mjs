@@ -1,0 +1,166 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// @ts-check
+
+/**
+ * @import { JsonObject, JsonValue, StructuredMetadata } from './PageExtractor.d.ts'
+ */
+
+/**
+ * The ways a page writes a schema.org type other than as a bare term.
+ */
+const SCHEMA_ORG_PREFIXES = [
+  "https://schema.org/",
+  "http://schema.org/",
+  "schema:",
+];
+
+/**
+ * @param {string} type - A type as the page wrote it, e.g. "Recipe",
+ *   "schema:Recipe" or "https://schema.org/Recipe".
+ * @returns {string} The type without its schema.org prefix.
+ */
+function schemaOrgName(type) {
+  const prefix = SCHEMA_ORG_PREFIXES.find(candidate =>
+    type.startsWith(candidate)
+  );
+  return prefix ? type.slice(prefix.length) : type;
+}
+
+/**
+ * Tools for reading PageExtractorParent#getStructuredMetadata: finds
+ * schema.org items, follows their references, reads meta tags and resolves
+ * URLs. Which item or tag a page is best described by is left to each
+ * feature. Values come from the page and are untrusted.
+ */
+export class StructuredMetadataReader {
+  /** @type {StructuredMetadata} */
+  #metadata;
+  /** @type {JsonObject[]} */
+  #items = [];
+  /** @type {Map<string, JsonObject>} */
+  #itemsById = new Map();
+
+  /**
+   * @param {StructuredMetadata} structuredMetadata
+   */
+  constructor(structuredMetadata) {
+    this.#metadata = structuredMetadata;
+    for (const block of structuredMetadata.jsonLd) {
+      this.#collect(block);
+    }
+  }
+
+  /**
+   * Walks a JSON-LD block without recursion, as a page can nest it deeply.
+   *
+   * @param {JsonValue} block
+   */
+  #collect(block) {
+    const pending = [block];
+    while (pending.length) {
+      const value = pending.pop();
+      if (!value || typeof value != "object") {
+        continue;
+      }
+      const children = Array.isArray(value)
+        ? value
+        : Object.keys(value)
+            .filter(key => key != "@context")
+            .map(key => value[key]);
+      for (let i = children.length - 1; i >= 0; i--) {
+        pending.push(children[i]);
+      }
+      if (Array.isArray(value)) {
+        continue;
+      }
+      if (value["@type"] !== undefined) {
+        this.#items.push(value);
+      }
+      const id = value["@id"];
+      if (
+        typeof id == "string" &&
+        Object.keys(value).length > 1 &&
+        !this.#itemsById.has(id)
+      ) {
+        this.#itemsById.set(id, value);
+      }
+    }
+  }
+
+  /**
+   * Every typed JSON-LD item, nested ones included, in document order.
+   *
+   * @returns {JsonObject[]}
+   */
+  get items() {
+    return this.#items;
+  }
+
+  /**
+   * Schema.org subtypes are not inferred, so list the ones the feature
+   * handles, e.g. findItems("Event", "MusicEvent", "SportsEvent").
+   *
+   * @param {...string} types - Schema.org type names.
+   * @returns {JsonObject[]} Items of any of these types in
+   *   document order, written as a term, a compact IRI or an IRI.
+   */
+  findItems(...types) {
+    return this.#items.filter(item =>
+      [item["@type"]]
+        .flat()
+        .some(
+          type => typeof type == "string" && types.includes(schemaOrgName(type))
+        )
+    );
+  }
+
+  /**
+   * @param {JsonValue | undefined} value - A property value.
+   * @returns {JsonValue | undefined} The item a `{ "@id" }` reference points
+   *   to, or the value itself when it is not a reference to an item on the
+   *   page.
+   */
+  resolve(value) {
+    if (
+      value &&
+      typeof value == "object" &&
+      !Array.isArray(value) &&
+      typeof value["@id"] == "string" &&
+      Object.keys(value).length == 1
+    ) {
+      return this.#itemsById.get(value["@id"]) ?? value;
+    }
+    return value;
+  }
+
+  /**
+   * @param {string} name - A lowercased meta name or property.
+   * @returns {string[]} Its values in document order.
+   */
+  metaValues(name) {
+    return this.#metadata.metaTags
+      .filter(tag => tag.name == name)
+      .map(tag => tag.value);
+  }
+
+  /**
+   * Pages write URLs relative, or with schemes like javascript:, so resolve
+   * one before loading or showing it.
+   *
+   * @param {JsonValue | undefined} value - A URL as the page wrote it.
+   * @returns {string | null} An absolute http(s) URL, or null when the value
+   *   is not one and cannot be resolved to one.
+   */
+  resolveUrl(value) {
+    if (typeof value != "string" || !value.trim()) {
+      return null;
+    }
+    const url = URL.parse(value, this.#metadata.baseUrl ?? undefined);
+    return url?.protocol == "https:" || url?.protocol == "http:"
+      ? url.href
+      : null;
+  }
+}
