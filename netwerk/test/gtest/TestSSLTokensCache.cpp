@@ -56,6 +56,15 @@ static already_AddRefed<CommonSocketControl> createDummySocketControl() {
   return socketControl.forget();
 }
 
+// The server cert of createDummySocketControl(), as NSS restores it.
+static nsTArray<uint8_t> fixtureCertDER() {
+  RefPtr<CommonSocketControl> sc = createDummySocketControl();
+  nsCOMPtr<nsIX509Cert> cert = sc->GetServerCert();
+  nsTArray<uint8_t> der;
+  EXPECT_NS_SUCCEEDED(cert->GetRawDER(der));
+  return der;
+}
+
 static auto MakeTestData(const size_t aDataSize) {
   auto data = nsTArray<uint8_t>();
   data.SetLength(aDataSize);
@@ -513,7 +522,7 @@ TEST(TestTokensCache, PersistenceDropsOldSchema)
   ASSERT_TRUE(conn);
   int32_t version = 0;
   ASSERT_NS_SUCCEEDED(conn->GetSchemaVersion(&version));
-  ASSERT_EQ(version, 3);
+  ASSERT_EQ(version, 4);
   bool indexExists = false;
   ASSERT_NS_SUCCEEDED(conn->IndexExists("ssl_tokens_key"_ns, &indexExists));
   ASSERT_TRUE(indexExists);
@@ -693,8 +702,8 @@ TEST(TestTokensCache, PersistenceServerCertRoundTrip)
   ASSERT_EQ(mozilla::net::SSLTokensCache::Get("anon:example.com:443"_ns, result,
                                               info),
             NS_OK);
-  ASSERT_FALSE(info.mServerCertBytes.IsEmpty())
-  << "Server cert bytes must survive persistence (bug 2033907)";
+  ASSERT_TRUE(info.RestoreServerCert(fixtureCertDER()))
+  << "Server cert hash must survive persistence (bug 2033907)";
   ASSERT_TRUE(info.mSucceededCertChainBytes.isSome())
   << "Succeeded cert chain must survive persistence (needed for "
      "connection coalescing)";
@@ -707,7 +716,7 @@ TEST(TestTokensCache, PersistenceServerCertRoundTrip)
 // SetSessionCacheInfo() + RebuildCertificateInfoFromSSLTokenCache() —
 // replicating the SetResumptionTokenFromExternalCache + HandshakeCallback path.
 static RefPtr<CommonSocketControl> SimulateResumedConnection(
-    const nsACString& aKey) {
+    const nsACString& aKey, nsTArray<uint8_t>&& aServerCertDER) {
   nsTArray<uint8_t> token;
   mozilla::net::SessionCacheInfo info;
   if (mozilla::net::SSLTokensCache::Get(aKey, token, info) != NS_OK) {
@@ -716,7 +725,7 @@ static RefPtr<CommonSocketControl> SimulateResumedConnection(
   RefPtr<CommonSocketControl> sc(
       new CommonSocketControl(nsLiteralCString("example.com"), 443, 0));
   sc->SetSessionCacheInfo(std::move(info));
-  sc->RebuildCertificateInfoFromSSLTokenCache();
+  sc->RebuildCertificateInfoFromSSLTokenCache(std::move(aServerCertDER));
   return sc;
 }
 
@@ -734,7 +743,7 @@ TEST(TestTokensCache, ResumedConnectionHasValidCertAfterReload)
   mozilla::net::SSLTokensCache::LoadForTest(path);
 
   RefPtr<CommonSocketControl> sc =
-      SimulateResumedConnection("anon:example.com:443"_ns);
+      SimulateResumedConnection("anon:example.com:443"_ns, fixtureCertDER());
   ASSERT_TRUE(sc);
 
   // The reconstructed cert must have non-empty DER bytes — HasServerCert()
@@ -763,7 +772,7 @@ TEST(TestTokensCache, ResumedConnectionEnablesCoalescing)
   mozilla::net::SSLTokensCache::LoadForTest(path);
 
   RefPtr<CommonSocketControl> sc =
-      SimulateResumedConnection("anon:example.com:443"_ns);
+      SimulateResumedConnection("anon:example.com:443"_ns, fixtureCertDER());
   ASSERT_TRUE(sc);
 
   // The succeeded cert chain must be populated so IsAcceptableForHost() passes.
@@ -833,18 +842,18 @@ TEST(TestTokensCache, CertBytesRoundTrip)
                 "anon:roundtrip.example.com:443"_ns, token, info),
             NS_OK);
 
-  ASSERT_FALSE(info.mServerCertBytes.IsEmpty())
-  << "Server cert bytes must survive Put/Get round-trip";
+  const nsTArray<uint8_t> serverCert = fixtureCertDER();
+  ASSERT_TRUE(info.RestoreServerCert(serverCert));
   ASSERT_TRUE(info.mSucceededCertChainBytes.isSome())
   << "Succeeded cert chain must survive Put/Get round-trip";
   ASSERT_EQ(info.mSucceededCertChainBytes->Length(), (size_t)3)
       << "Succeeded cert chain length must be preserved";
 
   // createDummySocketControl() repeats the same cert 3 times in the succeeded
-  // chain; each must equal mServerCertBytes after decompression.
+  // chain; each must equal the server cert after decompression.
   for (const auto& chainCert : *info.mSucceededCertChainBytes) {
-    ASSERT_EQ(chainCert, info.mServerCertBytes)
-        << "Each cert in the succeeded chain must equal mServerCertBytes";
+    ASSERT_EQ(chainCert, serverCert)
+        << "Each cert in the succeeded chain must equal the server cert";
   }
 }
 
@@ -864,7 +873,7 @@ TEST(TestTokensCache, WithinRecordCertDedup)
   ASSERT_EQ(mozilla::net::SSLTokensCache::Get("anon:dedup.example.com:443"_ns,
                                               token, info),
             NS_OK);
-  uint32_t rawCertSize = info.mServerCertBytes.Length();
+  uint32_t rawCertSize = fixtureCertDER().Length();
   ASSERT_GT(rawCertSize, (uint32_t)0);
 
   // Re-insert so there is a live record to measure.
@@ -941,15 +950,15 @@ static uint32_t serverCertSize() {
 
 TEST(TestTokensCache, CertStoreSharedAcrossRecords)
 {
-  // Records with the same cert, for the same or different hosts, share one
-  // copy of it; only the first record pays for the cert bytes.
+  // The fixture's only cert is the server cert, which NSS keeps in the token,
+  // so no record, for the same or different hosts, pays for its bytes.
   ClearAll();
   mozilla::Preferences::SetInt("network.ssl_tokens_cache_records_per_entry", 3);
   uint32_t certSize = serverCertSize();
 
   putToken("anon:a.example.com:443"_ns, 10);
   uint32_t one = mozilla::net::SSLTokensCache::CacheSizeForTest();
-  ASSERT_GT(one, certSize);
+  ASSERT_LT(one, certSize) << "the server cert must not be stored";
 
   putToken("anon:a.example.com:443"_ns, 10);
   uint32_t two = mozilla::net::SSLTokensCache::CacheSizeForTest();
@@ -1023,7 +1032,7 @@ TEST(TestTokensCache, PersistenceStoresEachCertOnce)
   bool hasResult = false;
   ASSERT_NS_SUCCEEDED(stmt->ExecuteStep(&hasResult));
   ASSERT_TRUE(hasResult);
-  ASSERT_EQ(stmt->AsInt32(0), 1) << "one distinct cert across three records";
+  ASSERT_EQ(stmt->AsInt32(0), 0) << "the server cert must not be stored";
   stmt->Finalize();
   conn->Close();
 
@@ -1033,7 +1042,7 @@ TEST(TestTokensCache, PersistenceStoresEachCertOnce)
       << "reload must rebuild the same store and records";
 
   RefPtr<CommonSocketControl> sc =
-      SimulateResumedConnection("anon:b.example.com:443"_ns);
+      SimulateResumedConnection("anon:b.example.com:443"_ns, fixtureCertDER());
   ASSERT_TRUE(sc);
   nsCOMPtr<nsIX509Cert> serverCert = sc->GetServerCert();
   ASSERT_TRUE(serverCert);
@@ -1044,7 +1053,8 @@ TEST(TestTokensCache, PersistenceStoresEachCertOnce)
 
 TEST(TestTokensCache, CertsStoredInSharedStore)
 {
-  // Both records refer to the same cert, which the snapshot holds once.
+  // The fixture's chains hold only the server cert, which NSS keeps in the
+  // token, so the snapshot holds no certs; the record still restores them.
   ClearAll();
   mozilla::Preferences::SetInt("network.ssl_tokens_cache_records_per_entry", 3);
   uint32_t certSize = serverCertSize();
@@ -1054,16 +1064,17 @@ TEST(TestTokensCache, CertsStoredInSharedStore)
 
   mozilla::net::SSLTokensCacheSnapshot snapshot = getCacheSnapshot();
   ASSERT_EQ(snapshot.records.Length(), 2u);
-  ASSERT_EQ(snapshot.certs.Count(), 1u);
+  ASSERT_EQ(snapshot.certs.Count(), 0u);
 
   nsTArray<uint8_t> token;
   mozilla::net::SessionCacheInfo info;
   ASSERT_EQ(mozilla::net::SSLTokensCache::Get("anon:a.example.com:443"_ns,
                                               token, info),
             NS_OK);
-  ASSERT_EQ(info.mServerCertBytes.Length(), certSize);
+  ASSERT_TRUE(info.RestoreServerCert(fixtureCertDER()));
   ASSERT_TRUE(info.mSucceededCertChainBytes.isSome());
   ASSERT_EQ(info.mSucceededCertChainBytes->Length(), 3u);
+  ASSERT_EQ((*info.mSucceededCertChainBytes)[0].Length(), certSize);
   ASSERT_TRUE(info.mHandshakeCertificatesBytes.isSome());
   ASSERT_EQ(info.mHandshakeCertificatesBytes->Length(), 1u);
 }
@@ -1147,7 +1158,7 @@ static void getAndCheckCerts(const nsACString& aKey, uint32_t aTokenSize,
   mozilla::net::SessionCacheInfo info;
   ASSERT_EQ(mozilla::net::SSLTokensCache::Get(aKey, token, info), NS_OK);
   ASSERT_EQ(token.Length(), aTokenSize);
-  ASSERT_EQ(info.mServerCertBytes, fakeCert(*aHandshake.begin()));
+  ASSERT_TRUE(info.RestoreServerCert(fakeCert(*aHandshake.begin())));
   if (aSucceeded.size() == 0) {
     ASSERT_TRUE(info.mSucceededCertChainBytes.isNothing());
   } else {
@@ -1275,7 +1286,7 @@ TEST(TestTokensCache, CertExceptionRoundTrip)
             NS_OK);
   ASSERT_EQ(info.mOverridableErrorCategory,
             nsITransportSecurityInfo::OverridableErrorCategory::ERROR_TRUST);
-  ASSERT_EQ(info.mServerCertBytes, fakeCert(1));
+  ASSERT_TRUE(info.RestoreServerCert(fakeCert(1)));
   ASSERT_TRUE(info.mSucceededCertChainBytes.isNothing());
   ASSERT_TRUE(info.mHandshakeCertificatesBytes.isSome());
   ASSERT_EQ(*info.mHandshakeCertificatesBytes, fakeChain({1, 2}));
@@ -1284,6 +1295,31 @@ TEST(TestTokensCache, CertExceptionRoundTrip)
   mozilla::net::SSLTokensCache::LoadForTest(path);
   ASSERT_EQ(mozilla::net::SSLTokensCache::CountForTest(), 0u)
       << "cert exceptions must not be persisted";
+}
+
+TEST(TestTokensCache, RebuildWithoutServerCertKeepsOverride)
+{
+  // If NSS restored no server cert, or one that doesn't match the stored hash,
+  // the cert override must still be restored and the connection must not be
+  // used for other hosts.
+  auto check = [](nsTArray<uint8_t>&& aServerCert) {
+    ClearAll();
+    putTokenWithCerts(
+        "anon:a.example.com:443"_ns, 100, {}, {1, 2},
+        PR_Now() + PRTime(3600) * PR_USEC_PER_SEC,
+        nsITransportSecurityInfo::OverridableErrorCategory::ERROR_TRUST);
+    RefPtr<CommonSocketControl> sc = SimulateResumedConnection(
+        "anon:a.example.com:443"_ns, std::move(aServerCert));
+    ASSERT_TRUE(sc);
+    ASSERT_TRUE(sc->HasUserOverriddenCertificateError());
+    ASSERT_FALSE(sc->HasServerCert());
+    bool acceptable = true;
+    ASSERT_NS_SUCCEEDED(
+        sc->IsAcceptableForHost("b.example.com"_ns, &acceptable));
+    ASSERT_FALSE(acceptable);
+  };
+  check({});
+  check(fakeCert(9));
 }
 
 TEST(TestTokensCache, PutRejectsOversizedCert)
@@ -1303,7 +1339,21 @@ TEST(TestTokensCache, PutRejectsOversizedCert)
   ASSERT_EQ(mozilla::net::SSLTokensCache::Get("anon:a.example.com:443"_ns,
                                               token, info),
             NS_OK);
-  ASSERT_EQ(info.mServerCertBytes, fakeCert(1, 0xffff));
+  ASSERT_TRUE(info.RestoreServerCert(fakeCert(1, 0xffff)));
+}
+
+TEST(TestTokensCache, PutRejectsEmptyCert)
+{
+  ClearAll();
+  nsTArray<nsTArray<uint8_t>> succeeded;
+  succeeded.AppendElement(fakeCert(1));
+  succeeded.AppendElement();
+  succeeded.AppendElement(fakeCert(3));
+  ASSERT_EQ(putTokenWithChains("anon:a.example.com:443"_ns, 100,
+                               std::move(succeeded), fakeChain({1, 2})),
+            NS_ERROR_FAILURE);
+  ASSERT_EQ(mozilla::net::SSLTokensCache::CountForTest(), 0u);
+  ASSERT_EQ(mozilla::net::SSLTokensCache::CacheSizeForTest(), 0u);
 }
 
 TEST(TestTokensCache, PutRejectsRecordAboveDecodedLimit)
@@ -1313,11 +1363,13 @@ TEST(TestTokensCache, PutRejectsRecordAboveDecodedLimit)
   // 100 token bytes + 9 metadata bytes + 3 x 0xffff reaches 256 KiB with 65430.
   for (uint32_t lastCertLen : {65430u, 65431u}) {
     nsTArray<nsTArray<uint8_t>> succeeded;
-    succeeded.AppendElement(fakeCert(1, 0xffff));
+    succeeded.AppendElement(fakeCert(1));
     succeeded.AppendElement(fakeCert(2, 0xffff));
-    succeeded.AppendElement(fakeCert(3, lastCertLen));
+    succeeded.AppendElement(fakeCert(3, 0xffff));
+    succeeded.AppendElement(fakeCert(4, 0xffff));
+    succeeded.AppendElement(fakeCert(5, lastCertLen));
     nsTArray<nsTArray<uint8_t>> handshake;
-    handshake.AppendElement(fakeCert(1, 0xffff));
+    handshake.AppendElement(fakeCert(1));
     nsresult rv =
         putTokenWithChains("anon:a.example.com:443"_ns, 100,
                            std::move(succeeded), std::move(handshake));
@@ -1330,7 +1382,9 @@ TEST(TestTokensCache, PutRejectsRecordAboveDecodedLimit)
   ASSERT_EQ(mozilla::net::SSLTokensCache::Get("anon:a.example.com:443"_ns,
                                               token, info),
             NS_OK);
-  ASSERT_EQ(info.mServerCertBytes, fakeCert(1, 0xffff));
+  ASSERT_TRUE(info.mSucceededCertChainBytes.isSome());
+  ASSERT_EQ(info.mSucceededCertChainBytes->Length(), 5u);
+  ASSERT_EQ(info.mSucceededCertChainBytes->LastElement(), fakeCert(5, 65430u));
   ASSERT_EQ(mozilla::net::SSLTokensCache::CacheSizeForTest(), 0u);
 }
 
@@ -1380,11 +1434,11 @@ TEST(TestTokensCache, PersistenceRecreatesIncompleteSchema)
     nsLiteralCString sql;
   };
   for (const auto& c : {
-           Case{3,
+           Case{4,
                 "CREATE TABLE ssl_tokens (key TEXT NOT NULL, expiration_time "
                 "INTEGER NOT NULL, overridable_error INTEGER NOT NULL, "
                 "cert_hashes BLOB, payload BLOB NOT NULL)"_ns},
-           Case{3,
+           Case{4,
                 "CREATE TABLE ssl_certs (hash BLOB PRIMARY KEY NOT NULL, der "
                 "BLOB NOT NULL)"_ns},
            Case{1,
@@ -1439,8 +1493,8 @@ TEST(TestTokensCache, RecordsDecodeAfterReplace)
 
 TEST(TestTokensCache, CertStoreReleasedByOtherRemovalRoutes)
 {
-  // a and b share intermediate 2 and root 3, but not their leaves 1 and 4, so
-  // removing a, by any route, must free only its leaf.
+  // a and b share intermediate 2 and root 3, and their leaves 1 and 4 aren't
+  // stored, so removing a, by any route, must free no cert.
   const uint32_t certEntrySize = 32 + kFakeCertLen;
   const PRTime valid = PR_Now() + PRTime(3600) * PR_USEC_PER_SEC;
   const PRTime expired = PR_Now() - PR_USEC_PER_SEC;
@@ -1500,7 +1554,7 @@ TEST(TestTokensCache, LoadIgnoresOrphanCerts)
   uint32_t rowsBefore = mozilla::net::SSLTokensCache::CertRowsLoadedForTest();
   mozilla::net::SSLTokensCache::LoadForTest(path);
   ASSERT_EQ(mozilla::net::SSLTokensCache::CertRowsLoadedForTest() - rowsBefore,
-            4u);
+            2u);
   ASSERT_EQ(mozilla::net::SSLTokensCache::CountForTest(), 2u);
   ASSERT_EQ(mozilla::net::SSLTokensCache::CacheSizeForTest(), sizeBefore);
   getAndCheckCerts("anon:a.example.com:443"_ns, 100, {1, 2, 3}, {1, 2});
@@ -1508,8 +1562,9 @@ TEST(TestTokensCache, LoadIgnoresOrphanCerts)
 
 TEST(TestTokensCache, LoadRejectsRecordOverCertBudget)
 {
-  // A handshake chain of five 0xffff-byte certs with valid fingerprints, all
-  // distinct or one cert five times; both exceed the decoded-size limit.
+  // A handshake chain of the server cert and five 0xffff-byte certs with valid
+  // fingerprints, all distinct or one cert five times; both exceed the
+  // decoded-size limit.
   for (const auto& tags : std::initializer_list<std::initializer_list<uint8_t>>{
            {10, 11, 12, 13, 14}, {10, 10, 10, 10, 10}}) {
     ClearAll();
@@ -1523,7 +1578,8 @@ TEST(TestTokensCache, LoadRejectsRecordOverCertBudget)
     ASSERT_NS_SUCCEEDED(conn->CreateStatement(
         "INSERT OR IGNORE INTO ssl_certs (hash, der) VALUES (:hash, :der)"_ns,
         getter_AddRefs(insert)));
-    nsTArray<uint8_t> hashes = {0, 1, 5};
+    nsTArray<uint8_t> hashes = {0, 1, 6};
+    hashes.AppendElements(certHash(fakeCert(1)));
     for (uint8_t tag : tags) {
       nsTArray<uint8_t> der = fakeCert(tag, 0xffff);
       nsTArray<uint8_t> hash = certHash(der);
@@ -1582,10 +1638,11 @@ TEST(TestTokensCache, PutForTestRoundTrip)
   mozilla::net::SessionCacheInfo info;
   ASSERT_EQ(mozilla::net::SSLTokensCache::Get(key, token, info), NS_OK);
   EXPECT_EQ(token, expectedToken);
+  const nsTArray<uint8_t> serverCert = {0x01, 0x02, 0x03};
+  ASSERT_TRUE(info.RestoreServerCert(serverCert));
   ASSERT_TRUE(info.mHandshakeCertificatesBytes.isSome());
   ASSERT_EQ(info.mHandshakeCertificatesBytes->Length(), 1u);
-  EXPECT_FALSE(info.mServerCertBytes.IsEmpty());
-  EXPECT_EQ(info.mServerCertBytes, (*info.mHandshakeCertificatesBytes)[0]);
+  EXPECT_EQ((*info.mHandshakeCertificatesBytes)[0], serverCert);
 }
 
 TEST(TestTokensCache, PutAfterResumedConnection)
@@ -1593,7 +1650,7 @@ TEST(TestTokensCache, PutAfterResumedConnection)
   ClearAll();
   putTokenWithCerts("anon:a.example.com:443"_ns, 100, {1, 2, 3}, {1, 2});
   RefPtr<CommonSocketControl> sc =
-      SimulateResumedConnection("anon:a.example.com:443"_ns);
+      SimulateResumedConnection("anon:a.example.com:443"_ns, fakeCert(1));
   ASSERT_TRUE(sc);
   nsTArray<uint8_t> token = MakeTestData(200);
   ASSERT_EQ(mozilla::net::SSLTokensCache::Put(
@@ -1643,8 +1700,8 @@ TEST(TestTokensCache, PersistenceSkipsCertsOfFilteredRecords)
   stmt->Finalize();
   conn->Close();
 
-  ASSERT_EQ(hashes.Length(), 3u);
-  for (uint8_t tag : {1, 2, 3}) {
+  ASSERT_EQ(hashes.Length(), 2u);
+  for (uint8_t tag : {2, 3}) {
     ASSERT_TRUE(hashes.Contains(certHash(fakeCert(tag))))
     << "cert " << int(tag) << " must be persisted";
   }

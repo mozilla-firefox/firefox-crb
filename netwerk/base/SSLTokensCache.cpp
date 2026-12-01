@@ -52,7 +52,7 @@
 
 #define SSL_TOKENS_CACHE_DB_FILE "ssl_tokens_cache.sqlite"
 
-constexpr int32_t kSSLTokensCacheSchemaVersion = 3;
+constexpr int32_t kSSLTokensCacheSchemaVersion = 4;
 
 // Matches network.cookie.db.flushIntervalMs.
 constexpr uint32_t kDBDeleteFlushDelayMs = 500;
@@ -101,7 +101,7 @@ SessionCacheInfo SessionCacheInfo::Clone() const {
   SessionCacheInfo result;
   result.mEVStatus = mEVStatus;
   result.mCertificateTransparencyStatus = mCertificateTransparencyStatus;
-  result.mServerCertBytes = mServerCertBytes.Clone();
+  result.mServerCertHash = mServerCertHash.Clone();
   result.mSucceededCertChainBytes =
       mSucceededCertChainBytes.map(CloneCertChain);
   result.mIsBuiltCertChainRootBuiltInRoot = mIsBuiltCertChainRootBuiltInRoot;
@@ -109,6 +109,36 @@ SessionCacheInfo SessionCacheInfo::Clone() const {
   result.mHandshakeCertificatesBytes =
       mHandshakeCertificatesBytes.map(CloneCertChain);
   return result;
+}
+
+// DeserializeRecord leaves every entry of the server cert empty.
+static void FillChainWithServerCert(nsTArray<nsTArray<uint8_t>>& aChain,
+                                    Span<const uint8_t> aServerCertDER) {
+  for (nsTArray<uint8_t>& der : aChain) {
+    if (der.IsEmpty()) {
+      der.AppendElements(aServerCertDER);
+    }
+  }
+}
+
+bool SessionCacheInfo::RestoreServerCert(Span<const uint8_t> aServerCertDER) {
+  // Part 1: checking that the certificate we received from NSS is the right
+  // (same hash) certificate
+  nsTArray<uint8_t> digest;
+  if (aServerCertDER.IsEmpty() || mServerCertHash.IsEmpty() ||
+      NS_FAILED(Digest::DigestBuf(SEC_OID_SHA256, aServerCertDER.Elements(),
+                                  aServerCertDER.Length(), digest)) ||
+      digest != mServerCertHash) {
+    return false;
+  }
+  // Part 2: Updating both chains with the NSS certificate
+  if (mSucceededCertChainBytes.isSome()) {
+    FillChainWithServerCert(*mSucceededCertChainBytes, aServerCertDER);
+  }
+  if (mHandshakeCertificatesBytes.isSome()) {
+    FillChainWithServerCert(*mHandshakeCertificatesBytes, aServerCertDER);
+  }
+  return true;
 }
 
 // Serialized payload layout (all integers little-endian):
@@ -123,8 +153,6 @@ SessionCacheInfo SessionCacheInfo::Clone() const {
 // cert_hashes DB column layout:
 //   [1: has_succeeded_chain] if 1: [1: count] then count x [32: SHA-256]
 //   [1: has_handshake_certs] if 1: [1: count] then count x [32: SHA-256]
-//
-// The server cert is the first handshake cert.
 static constexpr size_t kOriginalLenSize = sizeof(uint32_t);
 static constexpr size_t kCertHashLen = 32;  // SHA-256
 
@@ -155,6 +183,12 @@ static void AppendLE(nsTArray<uint8_t>& aBuf, T aVal) {
 static nsDependentCSubstring AsHashKey(Span<const uint8_t> aHash) {
   return nsDependentCSubstring(reinterpret_cast<const char*>(aHash.Elements()),
                                aHash.Length());
+}
+
+static bool IsServerCertHash(const SSLTokensCache::CertHashChain& aHandshake,
+                             const SSLTokensCacheCertHash& aHash) {
+  return aHandshake.isSome() && !aHandshake->IsEmpty() &&
+         aHash == aHandshake->ElementAt(0);
 }
 
 // Calls aFn on each hash of both chains; stops and returns false as soon as aFn
@@ -193,6 +227,51 @@ static void AppendChain(nsTArray<uint8_t>& aBuf,
   }
 }
 
+// Fills aHashes with the hash of every cert of aChain, and aCertsToStore with
+// every cert except aServerCert, which NSS keeps in the token. For example:
+//   aChain = [L, I, R], aServerCert = L
+//   aHashes       = [H(L), H(I), H(R)]
+//   aCertsToStore = [I, R]
+// If the chain contains the server cert more than once, a hash is kept for
+// each copy, and none of the copies is stored:
+//   aChain = [L, L, I], aServerCert = L
+//   aHashes       = [H(L), H(L), H(I)]
+//   aCertsToStore = [I]
+static bool CollectCertHashes(
+    const Maybe<nsTArray<nsTArray<uint8_t>>>& aChain,
+    const nsTArray<uint8_t>& aServerCert,
+    SSLTokensCache::CertHashChain& aHashes,
+    nsTArray<const nsTArray<uint8_t>*>& aCertsToStore) {
+  if (aChain.isNothing()) {
+    return true;
+  }
+
+  if (aChain->Length() > kMaxCertsPerChain) {
+    return false;
+  }
+
+  aHashes.emplace();
+  for (const nsTArray<uint8_t>& der : *aChain) {
+    // A cert is at least 1 byte (RFC 9846, section 4.5.1), so DeserializeRecord
+    // uses an empty entry as a placeholder for the server cert.
+    if (der.IsEmpty() || der.Length() > kMaxCertSize) {
+      return false;
+    }
+
+    nsTArray<uint8_t> digest;
+    if (NS_FAILED(Digest::DigestBuf(SEC_OID_SHA256, der, digest)) ||
+        digest.Length() != kCertHashLen) {
+      return false;
+    }
+
+    aHashes->AppendElement(std::move(digest));
+    if (der != aServerCert) {
+      aCertsToStore.AppendElement(&der);
+    }
+  }
+  return true;
+}
+
 static nsTArray<uint8_t> SerializePayload(
     Span<const uint8_t> aToken, const SessionCacheInfo& aInfo,
     SSLTokensCache::CertHashChain& aSucceeded,
@@ -204,43 +283,26 @@ static nsTArray<uint8_t> SerializePayload(
   buf.AppendElement(aInfo.mEVStatus == psm::EVStatus::EV ? 1 : 0);
   AppendLE(buf, aInfo.mCertificateTransparencyStatus);
   buf.AppendElement(static_cast<uint8_t>(aInfo.mOverridableErrorCategory));
+
   if (aInfo.mIsBuiltCertChainRootBuiltInRoot.isNothing()) {
     buf.AppendElement(0);
   } else {
     buf.AppendElement(*aInfo.mIsBuiltCertChainRootBuiltInRoot ? 2 : 1);
   }
 
-  const auto hashChain = [&aCerts](
-                             const Maybe<nsTArray<nsTArray<uint8_t>>>& aChain,
-                             SSLTokensCache::CertHashChain& aOut) {
-    if (aChain.isNothing()) {
-      return true;
-    }
+  if (!aInfo.mHandshakeCertificatesBytes ||
+      aInfo.mHandshakeCertificatesBytes->IsEmpty()) {
+    return {};
+  }
 
-    if (aChain->Length() > kMaxCertsPerChain) {
-      return false;
-    }
-
-    aOut.emplace();
-    for (const auto& der : *aChain) {
-      if (der.Length() > kMaxCertSize) {
-        return false;
-      }
-
-      nsTArray<uint8_t> digest;
-      if (NS_FAILED(Digest::DigestBuf(SEC_OID_SHA256, der, digest)) ||
-          digest.Length() != kCertHashLen) {
-        return false;
-      }
-
-      aOut->AppendElement(std::move(digest));
-      aCerts.AppendElement(&der);
-    }
-    return true;
-  };
-
-  if (!hashChain(aInfo.mSucceededCertChainBytes, aSucceeded) ||
-      !hashChain(aInfo.mHandshakeCertificatesBytes, aHandshake)) {
+  // The server cert is the first handshake cert. Its hash is kept, but NSS
+  // keeps the cert itself in the token, so it isn't stored.
+  const nsTArray<uint8_t>& serverCert =
+      aInfo.mHandshakeCertificatesBytes->ElementAt(0);
+  if (!CollectCertHashes(aInfo.mSucceededCertChainBytes, serverCert, aSucceeded,
+                         aCerts) ||
+      !CollectCertHashes(aInfo.mHandshakeCertificatesBytes, serverCert,
+                         aHandshake, aCerts)) {
     return {};
   }
 
@@ -450,12 +512,15 @@ static bool DeserializeRecord(
     return false;
   }
 
-  if (aHandshakeHashes.isNothing()) {
+  if (aHandshakeHashes.isNothing() || aHandshakeHashes->IsEmpty()) {
     return false;
   }
+  const auto& serverCert = aHandshakeHashes->ElementAt(0);
+  aInfo.mServerCertHash.Clear();
+  aInfo.mServerCertHash.AppendElements(serverCert);
 
   MOZ_ASSERT(aBuf.Length() <= kMaxPayloadSize);
-  const auto resolveChain = [&aLookupCert](
+  const auto resolveChain = [&aLookupCert, &serverCert](
                                 const SSLTokensCache::CertHashChain& aHashes,
                                 Maybe<nsTArray<nsTArray<uint8_t>>>& aChain) {
     if (aHashes.isNothing()) {
@@ -464,8 +529,13 @@ static bool DeserializeRecord(
     }
     aChain = Some(nsTArray<nsTArray<uint8_t>>());
     for (const auto& hash : *aHashes) {
+      if (hash == serverCert) {
+        // Filled in by SessionCacheInfo::RestoreServerCert.
+        aChain->AppendElement();
+        continue;
+      }
       const auto* der = aLookupCert(hash);
-      if (!der) {
+      if (!der || der->IsEmpty()) {
         return false;
       }
       MOZ_ASSERT(der->Length() <= kMaxCertSize);
@@ -475,12 +545,9 @@ static bool DeserializeRecord(
   };
 
   if (!resolveChain(aSucceededHashes, aInfo.mSucceededCertChainBytes) ||
-      !resolveChain(aHandshakeHashes, aInfo.mHandshakeCertificatesBytes) ||
-      aInfo.mHandshakeCertificatesBytes->IsEmpty()) {
+      !resolveChain(aHandshakeHashes, aInfo.mHandshakeCertificatesBytes)) {
     return false;
   }
-  // The first handshake certificate is the server certificate.
-  aInfo.mServerCertBytes = (*aInfo.mHandshakeCertificatesBytes)[0].Clone();
 
   return r.AtEnd();
 }
@@ -734,21 +801,27 @@ bool SSLTokensCache::StoreOrAddRefCertsLocked(
   sLock.AssertCurrentThreadOwns();
 
   // Check that aCerts contains each hash from aSucceededHashes and
-  // aHandshakeHashes.
+  // aHandshakeHashes, except the server cert's.
   if (!ForEachCertHash(aSucceededHashes, aHandshakeHashes,
-                       [&aCerts](const SSLTokensCacheCertHash& aHash) {
-                         return aCerts.Contains(AsHashKey(aHash));
+                       [&](const SSLTokensCacheCertHash& aHash) {
+                         return IsServerCertHash(aHandshakeHashes, aHash) ||
+                                aCerts.Contains(AsHashKey(aHash));
                        })) {
     return false;
   }
 
-  // Acquire one reference per hash occurrence, including duplicates.
-  ForEachCertHash(
-      aSucceededHashes, aHandshakeHashes,
-      [this, &aCerts](const SSLTokensCacheCertHash& aHash) MOZ_REQUIRES(sLock) {
-        StoreOrAddRefCertLocked(aHash, aCerts.Lookup(AsHashKey(aHash)).Data());
-        return true;
-      });
+  // Acquire one reference per hash occurrence, including duplicates. The server
+  // cert isn't stored, as NSS restores it from the token.
+  ForEachCertHash(aSucceededHashes, aHandshakeHashes,
+                  [this, &aCerts, &aHandshakeHashes](
+                      const SSLTokensCacheCertHash& aHash) MOZ_REQUIRES(sLock) {
+                    if (IsServerCertHash(aHandshakeHashes, aHash)) {
+                      return true;
+                    }
+                    StoreOrAddRefCertLocked(
+                        aHash, aCerts.Lookup(AsHashKey(aHash)).Data());
+                    return true;
+                  });
   return true;
 }
 
@@ -759,18 +832,22 @@ void SSLTokensCache::ReleaseCertHashesLocked(
 
   ForEachCertHash(
       aSucceededHashes, aHandshakeHashes,
-      [this](const SSLTokensCacheCertHash& aHash) MOZ_REQUIRES(sLock) {
-        auto entry = mCertStore.Lookup(AsHashKey(aHash));
-        MOZ_ASSERT(entry, "Record refers to a cert missing from the store");
-        if (entry) {
-          MOZ_ASSERT(entry->mRefCount > 0);
-          if (--entry->mRefCount == 0) {
-            mCacheSize -= entry->Size();
-            entry.Remove();
-          }
-        }
-        return true;
-      });
+      [this, &aHandshakeHashes](const SSLTokensCacheCertHash& aHash)
+          MOZ_REQUIRES(sLock) {
+            if (IsServerCertHash(aHandshakeHashes, aHash)) {
+              return true;
+            }
+            auto entry = mCertStore.Lookup(AsHashKey(aHash));
+            MOZ_ASSERT(entry, "Record refers to a cert missing from the store");
+            if (entry) {
+              MOZ_ASSERT(entry->mRefCount > 0);
+              if (--entry->mRefCount == 0) {
+                mCacheSize -= entry->Size();
+                entry.Remove();
+              }
+            }
+            return true;
+          });
 }
 
 void SSLTokensCache::CollectRecordInfosLocked(
@@ -798,8 +875,11 @@ void SSLTokensCache::CollectRecordInfosLocked(
       // so only certs of records that pass aFilterForPersistence are included.
       ForEachCertHash(
           rec->mSucceededHashes, rec->mHandshakeHashes,
-          [this, &aOut](const SSLTokensCacheCertHash& aHash)
+          [this, &aOut, &rec](const SSLTokensCacheCertHash& aHash)
               MOZ_REQUIRES(sLock) {
+                if (IsServerCertHash(rec->mHandshakeHashes, aHash)) {
+                  return true;
+                }
                 const auto key = AsHashKey(aHash);
                 if (aOut.certs.Contains(key)) {
                   return true;
@@ -1223,6 +1303,9 @@ bool SSLTokensCache::LoadRecordCerts(mozIStorageStatement* aCertStmt,
   return ForEachCertHash(
       aSucceededHashes, aHandshakeHashes,
       [&](const SSLTokensCacheCertHash& aHash) {
+        if (IsServerCertHash(aHandshakeHashes, aHash)) {
+          return true;
+        }
         const auto key = AsHashKey(aHash);
         if (!aOut.Contains(key)) {
           nsTArray<uint8_t> der;
@@ -1233,6 +1316,7 @@ bool SSLTokensCache::LoadRecordCerts(mozIStorageStatement* aCertStmt,
         }
 
         // Count every occurrence: decoding copies DER bytes into each chain.
+        // The server cert isn't stored, as NSS restores it from the token.
         const size_t length = aOut.Lookup(key).Data().Length();
         if (length > kMaxPayloadSize - totalSize) {
           return false;
@@ -1451,7 +1535,6 @@ nsresult SSLTokensCache::Put(const nsACString& aKey, const uint8_t* aToken,
   info.mCertificateTransparencyStatus = certificateTransparencyStatus;
   info.mOverridableErrorCategory = overridableErrorCategory;
   info.mIsBuiltCertChainRootBuiltInRoot = isBuiltCertChainRootBuiltInRoot;
-  info.mServerCertBytes = std::move(certBytes);
   info.mSucceededCertChainBytes = std::move(succeededCertChainBytes);
   info.mHandshakeCertificatesBytes = std::move(handshakeCertificatesBytes);
 
@@ -1482,11 +1565,15 @@ nsresult SSLTokensCache::Put(const nsACString& aKey, const uint8_t* aToken,
       return NS_ERROR_NOT_INITIALIZED;
     }
 
-    // certs[i] is the DER of the i-th hash, in ForEachCertHash order.
+    // certs[i] is the DER of the i-th hash that isn't the server cert's, in
+    // ForEachCertHash order.
     size_t i = 0;
     ForEachCertHash(
         succeededHashes, handshakeHashes,
         [&](const SSLTokensCacheCertHash& aHash) MOZ_REQUIRES(sLock) {
+          if (IsServerCertHash(handshakeHashes, aHash)) {
+            return true;
+          }
           gInstance->StoreOrAddRefCertLocked(aHash, *certs[i++]);
           return true;
         });
@@ -2406,10 +2493,9 @@ void SSLTokensCache::PutForTest(const nsACString& aKey) {
   uint8_t dummyToken[] = {0xDE, 0xAD, 0xBE, 0xEF};
   SessionCacheInfo info;
   // The cache treats certificate bytes as opaque.
-  info.mServerCertBytes = {0x01, 0x02, 0x03};
   info.mHandshakeCertificatesBytes.emplace();
   info.mHandshakeCertificatesBytes->AppendElement(
-      info.mServerCertBytes.Clone());
+      nsTArray<uint8_t>{0x01, 0x02, 0x03});
 
   CertHashChain succeededHashes;
   CertHashChain handshakeHashes;
@@ -2425,18 +2511,12 @@ void SSLTokensCache::PutForTest(const nsACString& aKey) {
     return;
   }
 
-  CertDERByFingerprint certsByFingerprint;
-  if (handshakeHashes.isSome()) {
-    certsByFingerprint.InsertOrUpdate(AsHashKey((*handshakeHashes)[0]),
-                                      std::move(info.mServerCertBytes));
-  }
-
   SSLTokensCacheRecordInfo rec{};
   rec.key = aKey;
   rec.expirationTime = PR_Now() + 3600LL * PR_USEC_PER_SEC;
   rec.handshakeHashes = std::move(handshakeHashes);
   rec.compressedPayload = std::move(compressed);
-  PutFromPersisted(rec, certsByFingerprint, gen, /* aRestored */ false);
+  PutFromPersisted(rec, {}, gen, /* aRestored */ false);
 }
 
 // static

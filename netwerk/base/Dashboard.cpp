@@ -19,6 +19,7 @@
 #include "mozilla/dom/TypedArray.h"
 #include "mozilla/net/HTTPSSVC.h"
 #include "mozilla/net/HttpInfo.h"
+#include "mozilla/net/neqo_glue_ffi_generated.h"
 #include "nsHttp.h"
 #include "nsHttpHandler.h"
 #include "nsICancelable.h"
@@ -1327,6 +1328,38 @@ static bool IsQuicPeerId(const nsACString& aPeerId) {
   return !StringBeginsWith(Substring(aPeerId, start), "tlsflags0x"_ns);
 }
 
+// The server cert isn't in the cert store: NSS keeps it in the token, which
+// neqo wraps for HTTP/3.
+static bool ServerCertFromToken(const nsACString& aKey,
+                                const nsTArray<uint8_t>& aToken,
+                                SessionCacheInfo& aInfo,
+                                nsTArray<uint8_t>& aServerCert) {
+  Span<const uint8_t> nssToken = aToken;
+  nsTArray<uint8_t> unwrapped;
+  if (IsQuicPeerId(aKey)) {
+    if (!neqo_http3_tls_resumption_token(&aToken, &unwrapped)) {
+      return false;
+    }
+    nssToken = unwrapped;
+  }
+  SSLResumptionTokenInfo tokenInfo;
+  if (SSL_GetResumptionTokenInfo(nssToken.Elements(), nssToken.Length(),
+                                 &tokenInfo, sizeof(tokenInfo)) != SECSuccess) {
+    return false;
+  }
+  bool restored = false;
+  if (tokenInfo.peerCert) {
+    Span<const uint8_t> der(tokenInfo.peerCert->derCert.data,
+                            tokenInfo.peerCert->derCert.len);
+    restored = aInfo.RestoreServerCert(der);
+    if (restored) {
+      aServerCert.AppendElements(der);
+    }
+  }
+  SSL_DestroyResumptionTokenInfo(&tokenInfo);
+  return restored;
+}
+
 nsresult Dashboard::GetSSLTokensCache(SSLTokensCacheData* aData) {
   RefPtr<SSLTokensCacheData> data = aData;
   AutoSafeJSContext cx;
@@ -1341,6 +1374,7 @@ nsresult Dashboard::GetSSLTokensCache(SSLTokensCacheData* aData) {
     return NS_ERROR_OUT_OF_MEMORY;
   }
 
+  SSLTokensCacheCertDERByFingerprint serverCerts;
   for (const auto& rec : data->mData.records) {
     mozilla::dom::SSLTokensCacheElement* entry =
         entries.AppendElement(fallible);
@@ -1373,6 +1407,13 @@ nsresult Dashboard::GetSSLTokensCache(SSLTokensCacheData* aData) {
       continue;
     }
 
+    nsTArray<uint8_t> serverCert;
+    if (ServerCertFromToken(rec.key, token, info, serverCert)) {
+      serverCerts.InsertOrUpdate(
+          nsDependentCSubstring(AsChars(Span(info.mServerCertHash))),
+          std::move(serverCert));
+    }
+
     entry->mTokenLength = token.Length();
     entry->mDecompressedLength = decompressedLength;
     if (IsQuicPeerId(rec.key)) {
@@ -1397,21 +1438,32 @@ nsresult Dashboard::GetSSLTokensCache(SSLTokensCacheData* aData) {
   }
 
   Sequence<mozilla::dom::SSLTokensCacheCert>& certs = dict.mCerts.Construct();
-  if (!certs.SetCapacity(data->mData.certs.Count(), fallible)) {
+  if (!certs.SetCapacity(data->mData.certs.Count() + serverCerts.Count(),
+                         fallible)) {
     JS_ReportOutOfMemory(cx);
     return NS_ERROR_OUT_OF_MEMORY;
   }
-  for (const auto& certEntry : data->mData.certs) {
-    mozilla::dom::SSLTokensCacheCert* cert = certs.AppendElement(fallible);
-    if (!cert) {
-      JS_ReportOutOfMemory(cx);
-      return NS_ERROR_OUT_OF_MEMORY;
+  auto appendCerts = [&](const SSLTokensCacheCertDERByFingerprint& aCerts,
+                         bool aInCertStore) {
+    for (const auto& certEntry : aCerts) {
+      mozilla::dom::SSLTokensCacheCert* cert = certs.AppendElement(fallible);
+      if (!cert) {
+        JS_ReportOutOfMemory(cx);
+        return NS_ERROR_OUT_OF_MEMORY;
+      }
+      SetCertHash(AsBytes(Span(certEntry.GetKey())), cert->mHash);
+      cert->mSize =
+          aInCertStore ? SSLTokensCache::CertSize(certEntry.GetData()) : 0;
+      nsresult rv =
+          InitCertDER(cx, certEntry.GetData(), cert->mDer.Construct());
+      NS_ENSURE_SUCCESS(rv, rv);
     }
-    SetCertHash(AsBytes(Span(certEntry.GetKey())), cert->mHash);
-    cert->mSize = SSLTokensCache::CertSize(certEntry.GetData());
-    nsresult rv = InitCertDER(cx, certEntry.GetData(), cert->mDer.Construct());
-    NS_ENSURE_SUCCESS(rv, rv);
-  }
+    return NS_OK;
+  };
+  nsresult rv = appendCerts(data->mData.certs, /* aInCertStore */ true);
+  NS_ENSURE_SUCCESS(rv, rv);
+  rv = appendCerts(serverCerts, /* aInCertStore */ false);
+  NS_ENSURE_SUCCESS(rv, rv);
   dict.mCacheSize = data->mData.cacheSize;
 
   JS::Rooted<JS::Value> val(cx);

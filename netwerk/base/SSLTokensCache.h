@@ -44,11 +44,13 @@ namespace net {
 
 struct SessionCacheInfo {
   SessionCacheInfo Clone() const;
+  bool RestoreServerCert(Span<const uint8_t> aServerCertDER);
 
   psm::EVStatus mEVStatus = psm::EVStatus::NotEV;
   uint16_t mCertificateTransparencyStatus =
       nsITransportSecurityInfo::CERTIFICATE_TRANSPARENCY_NOT_APPLICABLE;
-  nsTArray<uint8_t> mServerCertBytes;
+  // SHA-256 of the server cert, to check the one NSS restores from the token.
+  nsTArray<uint8_t> mServerCertHash;
   Maybe<nsTArray<nsTArray<uint8_t>>> mSucceededCertChainBytes;
   Maybe<bool> mIsBuiltCertChainRootBuiltInRoot;
   nsITransportSecurityInfo::OverridableErrorCategory mOverridableErrorCategory =
@@ -286,10 +288,11 @@ class SSLTokensCache : public nsIMemoryReporter,
   static uint32_t LoadValidRecordsFrom(mozIStorageConnection* aConn,
                                        uint32_t aLoadGen,
                                        bool* aCorrupted = nullptr);
-  // Loads the certs of both chains from the ssl_certs table into aOut and
-  // verifies that each cert's SHA-256 matches the hash referring to it.
-  // Returns false if a cert is missing or doesn't match, or if aPayloadLen plus
-  // the chains' total DER size exceeds kMaxPayloadSize.
+  // Loads the certs of both chains, except the server cert, from the
+  // ssl_certs table into aOut and verifies that each cert's SHA-256 matches
+  // the hash referring to it. Returns false if a cert is missing or doesn't
+  // match, or if aPayloadLen plus the loaded certs' total DER size exceeds
+  // kMaxPayloadSize.
   static bool LoadRecordCerts(mozIStorageStatement* aCertStmt,
                               uint32_t aPayloadLen,
                               const CertHashChain& aSucceededHashes,
@@ -314,12 +317,14 @@ class SSLTokensCache : public nsIMemoryReporter,
   // that cert's refcount.
   void StoreOrAddRefCertLocked(const SSLTokensCacheCertHash& aHash,
                                Span<const uint8_t> aDER) MOZ_REQUIRES(sLock);
-  // Returns false, taking none, if any cert is missing from aCerts.
+  // Returns false, taking none, if any cert other than the server cert is
+  // missing from aCerts.
   bool StoreOrAddRefCertsLocked(const CertHashChain& aSucceededHashes,
                                 const CertHashChain& aHandshakeHashes,
                                 const CertDERByFingerprint& aCerts)
       MOZ_REQUIRES(sLock);
-  // Decrements the refcount of each cert; removes a cert when it reaches 0.
+  // Decrements the refcount of each cert except the server cert; removes a
+  // cert when it reaches 0.
   void ReleaseCertHashesLocked(const CertHashChain& aSucceededHashes,
                                const CertHashChain& aHandshakeHashes)
       MOZ_REQUIRES(sLock);
