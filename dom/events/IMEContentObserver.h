@@ -335,6 +335,11 @@ class IMEContentObserver final : public nsStubMutationObserver,
     mNeedsToNotifyIMEOfCompositionEventHandled = false;
   }
 
+  [[nodiscard]] bool NeedsToNotifyIMEOfContentChange() const {
+    return mNeedsToNotifyIMEOfTextChange ||
+           mNeedsToNotifyIMEOfSelectionChange ||
+           mTicksUntilNotifyIMEOfLayoutChange;
+  }
   void ClearNotifyingIMEOfContentChange() {
     ClearNotifyingIMEOfTextChange();
     ClearNotifyingIMEOfSelectionChange();
@@ -490,15 +495,20 @@ class IMEContentObserver final : public nsStubMutationObserver,
 
    private:
     MOZ_CAN_RUN_SCRIPT void SendFocusSet(IMEContentObserver&);
+    MOZ_CAN_RUN_SCRIPT void MaybeSendContentChange(IMEContentObserver&);
+    void SendCompositionEventHandled(IMEContentObserver&);
+
+    [[nodiscard]] static bool AllowToNotifyIMEOfLayoutChange(
+        const IMEContentObserver&);
+
     enum class ContentChangeEventType {
       Text,
       Selection,
       Layout,
     };
     using ContentChangeEventTypes = EnumSet<ContentChangeEventType>;
-    MOZ_CAN_RUN_SCRIPT void SendContentChange(IMEContentObserver&,
-                                              ContentChangeEventTypes);
-    void SendCompositionEventHandled(IMEContentObserver&);
+    [[nodiscard]] static ContentChangeEventTypes ComputeContentChangeEventTypes(
+        const IMEContentObserver&);
 
     bool mIsRunning;
   };
