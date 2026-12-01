@@ -2053,8 +2053,15 @@ void ReflowInput::InitConstraints(
   // height equal to the available space
   if (nullptr == mParentReflowInput || mFlags.mDummyParentReflowInput) {
     // XXXldb This doesn't mean what it used to!
-    InitOffsets(wm, cbSize.ISize(wm), aFrameType, mComputeSizeFlags, aBorder,
-                aPadding, mStyleDisplay);
+    if (!mParentReflowInput && aBorder && aPadding) {
+      // PresShell supplied the used edges for a standalone reflow. Preserve
+      // the used margin resolved by the parent.
+      InitBorderAndPadding(wm, cbSize.ISize(wm), aFrameType, mComputeSizeFlags,
+                           aBorder, aPadding, mStyleDisplay);
+    } else {
+      InitOffsets(wm, cbSize.ISize(wm), aFrameType, mComputeSizeFlags, aBorder,
+                  aPadding, mStyleDisplay);
+    }
     // Override mComputedMargin since reflow roots start from the
     // frame's boundary, which is inside the margin.
     SetComputedLogicalMargin(wm, LogicalMargin(wm));
@@ -2387,8 +2394,6 @@ void SizeComputationInput::InitOffsets(
     ComputeSizeFlags aFlags, const Maybe<LogicalMargin>& aBorder,
     const Maybe<LogicalMargin>& aPadding, const nsStyleDisplay* aDisplay,
     EnumSet<LogicalSide> aTrimmedMarginSides) {
-  nsPresContext* presContext = mFrame->PresContext();
-
   // Compute margins from the specified margin style information. These
   // become the default computed values, and may be adjusted below
   // XXX fix to provide 0,0 for the top&bottom margins for
@@ -2420,6 +2425,15 @@ void SizeComputationInput::InitOffsets(
   ::UpdateProp(mFrame, nsIFrame::UsedMarginProperty(), needMarginProp,
                ComputedPhysicalMargin());
 
+  InitBorderAndPadding(aCBWM, aPercentBasis, aFrameType, aFlags, aBorder,
+                       aPadding, aDisplay);
+}
+
+void SizeComputationInput::InitBorderAndPadding(
+    WritingMode aCBWM, nscoord aPercentBasis, LayoutFrameType aFrameType,
+    ComputeSizeFlags aFlags, const Maybe<LogicalMargin>& aBorder,
+    const Maybe<LogicalMargin>& aPadding, const nsStyleDisplay* aDisplay) {
+  nsPresContext* presContext = mFrame->PresContext();
   const WritingMode wm = GetWritingMode();
   const nsStyleDisplay* disp = mFrame->StyleDisplayWithOptionalParam(aDisplay);
   bool needPaddingProp;
