@@ -264,7 +264,7 @@ class NativeImageReaderAllocator final
     }
   }
 
-  static void DisposeImageReaderSurface(int64_t aHandle) {
+  static void DisposeImageReaderSurface(int64_t aHandle, bool aGraceful) {
     RefPtr<AndroidImageReader> reader;
     {
       auto readers = sRemoteReaders.Lock();
@@ -275,7 +275,13 @@ class NativeImageReaderAllocator final
       reader = std::move(it->second);
       readers->mReaders.erase(it);
     }
-    reader->DisconnectRemote();
+    // Graceful shutdown can leave a frame available to display users.
+    // An unexpected disconnect drops the cached image.
+    if (aGraceful) {
+      reader->OnDecoderShutdown();
+    } else {
+      reader->DisconnectRemote();
+    }
   }
 
  private:
@@ -286,6 +292,9 @@ class NativeImageReaderAllocator final
   }
 };
 
+// Codec-side client for decoding in the GPU process. It holds a strong
+// reference to the reader, calls it directly for first-frame rendering and
+// decoder shutdown, and can retain it for display.
 class LocalAndroidImageReaderClient final : public AndroidImageReaderClient {
  public:
   static already_AddRefed<AndroidImageReaderClient> Create() {
@@ -304,7 +313,10 @@ class LocalAndroidImageReaderClient final : public AndroidImageReaderClient {
     return client.forget();
   }
 
-  void Shutdown() override { mReader->Shutdown(); }
+  void Shutdown() override { mReader->OnDecoderShutdown(); }
+  RefPtr<AndroidImageReaderUsage> RetainLocalReaderForDisplay() override {
+    return mReader->RetainReaderForDisplay();
+  }
 
  private:
   LocalAndroidImageReaderClient(AndroidImageReader* aReader,
@@ -321,6 +333,10 @@ class LocalAndroidImageReaderClient final : public AndroidImageReaderClient {
   const RefPtr<AndroidImageReader> mReader;
 };
 
+// Codec-side client for decoding in the RDD process. It holds a
+// GeckoSurface for the GPU-process reader and uses Binder via
+// SurfaceAllocator to request first-frame rendering. On decoder shutdown, it
+// releases the remote Surface allocation.
 class RemoteAndroidImageReaderClient final : public AndroidImageReaderClient {
  public:
   static already_AddRefed<AndroidImageReaderClient> Create() {
@@ -342,12 +358,7 @@ class RemoteAndroidImageReaderClient final : public AndroidImageReaderClient {
     return AndroidImageReaderClient::IsValid() && !mAllocation->IsReleased();
   }
 
-  void Shutdown() override {
-    // Unregister first so no new callbacks can be registered while disposing
-    // the Surface allocation disconnects the compositor reader.
-    UnregisterReader();
-    java::SurfaceAllocator::DisposeSurface(mAllocation);
-  }
+  void Shutdown() override { Dispose(true); }
 
  private:
   explicit RemoteAndroidImageReaderClient(
@@ -364,7 +375,12 @@ class RemoteAndroidImageReaderClient final : public AndroidImageReaderClient {
     }
   }
 
-  ~RemoteAndroidImageReaderClient() override { Shutdown(); }
+  ~RemoteAndroidImageReaderClient() override { Dispose(false); }
+
+  void Dispose(bool aGraceful) {
+    UnregisterReader();
+    java::SurfaceAllocator::DisposeImageReaderSurface(mAllocation, aGraceful);
+  }
 
   void RenderFirstFrame(AndroidMediaCodecFrameId aFrameId) override {
     AUTO_PROFILER_MARKER_TEXT("RDD ImageReader first frame IPC", MEDIA_PLAYBACK,
@@ -563,7 +579,8 @@ AndroidImageReaderImage::AndroidImageReaderImage(
       mFrameId(AndroidMediaCodecFrameId::GetNext()),
       mSize(aSize),
       mHasAlpha(aHasAlpha),
-      mClient(aClient) {}
+      mClient(aClient),
+      mReaderUsage(aClient->RetainLocalReaderForDisplay()) {}
 
 AndroidImageReaderImage::~AndroidImageReaderImage() {
   mClient->ForgetFrame(mFrameId);
@@ -837,19 +854,66 @@ AndroidImageReader::~AndroidImageReader() {
   ReleaseResources();
 }
 
-void AndroidImageReader::Shutdown() {
+AndroidImageReaderUsage::AndroidImageReaderUsage(AndroidImageReader* aReader)
+    : mReader(aReader) {}
+
+AndroidImageReaderUsage::~AndroidImageReaderUsage() {
+  mReader->ReleaseDisplayUsage();
+}
+
+RefPtr<AndroidImageReaderUsage> AndroidImageReaderUsage::GetForId(
+    GpuProcessAndroidImageReaderId aReaderId) {
+  auto map = GpuProcessAndroidImageReaderMap::Get();
+  RefPtr<AndroidImageReader> reader =
+      map ? map->GetImageReader(aReaderId) : nullptr;
+  return reader ? reader->RetainReaderForDisplay() : nullptr;
+}
+
+RefPtr<AndroidImageReaderUsage> AndroidImageReader::RetainReaderForDisplay() {
+  RefPtr<AndroidImageReaderUsage> usage = new AndroidImageReaderUsage(this);
+  MonitorAutoLock lock(mMonitor);
+  ++mDisplayUsages;
+  return usage;
+}
+
+void AndroidImageReader::ReleaseDisplayUsage() {
   RefPtr<AndroidImageWrapper> image;
   {
     MonitorAutoLock lock(mMonitor);
-    mShuttingDown = true;
-    // AndroidImageWrapper holds a strong reference to this reader. Break the
-    // cycle while the decoder still owns the reader; consumers may retain
-    // images.
-    image.swap(mCurrentImage);
+    MOZ_ASSERT(mDisplayUsages);
+    --mDisplayUsages;
+    if (!mDisplayUsages && mState == State::Shutdown) {
+      image.swap(mCurrentImage);
+    }
+  }
+  // The wrapper holds a reader reference. Break the cycle outside the monitor.
+}
+
+bool AndroidImageReader::HasCurrentFrame(
+    AndroidMediaCodecFrameId aFrameId) const {
+  return mCurrentImage && mCurrentFrameId == aFrameId;
+}
+
+bool AndroidImageReader::HasCachedSelectedFrame() const {
+  return mSelectedFrameId.isSome() && HasCurrentFrame(mSelectedFrameId.value());
+}
+
+void AndroidImageReader::OnDecoderShutdown() {
+  RefPtr<AndroidImageWrapper> image;
+  {
+    MonitorAutoLock lock(mMonitor);
+    mState = State::Shutdown;
+    if (mRemoteState.isSome()) {
+      // The remote producer has shut down. Discard its pending submission.
+      ClearPendingFrame();
+    }
+    // Keep the cached frame for existing display users. If they still hold
+    // the reader, the last AndroidImageReaderUsage releases this cache entry.
+    if (!mDisplayUsages) {
+      image.swap(mCurrentImage);
+    }
     mMonitor.NotifyAll();
   }
-  // Release the cached image outside the monitor, since its destructor may
-  // call AImage_delete() or AImage_deleteAsync().
 }
 
 bool AndroidImageReader::Init() {
@@ -934,7 +998,7 @@ void AndroidImageReader::OnFrameAvailable(void* aContext,
 
 void AndroidImageReader::NotifyFrameAvailable() {
   MonitorAutoLock lock(mMonitor);
-  if (IsRemoteDisconnected()) {
+  if (IsStopped()) {
     return;
   }
   // The notification wakes the waiter. Acquisition uses the pending frame
@@ -946,8 +1010,8 @@ void AndroidImageReader::NotifyFrameAvailable() {
 RefPtr<AndroidImageWrapper> AndroidImageReader::AcquireImage(
     AndroidMediaCodecFrameId aFrameId) {
   MonitorAutoLock lock(mMonitor);
-  DoUpdateTexImage(lock, aFrameId, CachePolicy::EvictOnFull);
-  if (IsStopped() || mCurrentFrameId != aFrameId) {
+  UpdateImage(lock, aFrameId, CachePolicy::EvictOnFull);
+  if (IsRemoteDisconnected() || !HasCurrentFrame(aFrameId)) {
     return nullptr;
   }
   return mCurrentImage;
@@ -959,10 +1023,15 @@ RefPtr<AndroidImageWrapper> AndroidImageReader::AcquireImageForCanvas(
   // unlocking.
   RefPtr<AndroidImageWrapper> fallback;
   MonitorAutoLock lock(mMonitor);
+  // After decoder shutdown, the cached frame stays available to display users,
+  // including canvas readback. Only an RDD disconnect drops it.
+  if (IsRemoteDisconnected()) {
+    return nullptr;
+  }
   // Retain the cached image in case it is cleared while waiting.
   fallback = mCurrentImage;
-  DoUpdateTexImage(lock, aFrameId, CachePolicy::PreserveOnFull);
-  if (IsStopped()) {
+  UpdateImage(lock, aFrameId, CachePolicy::PreserveOnFull);
+  if (IsRemoteDisconnected()) {
     return nullptr;
   }
   return mCurrentImage ? mCurrentImage : fallback;
@@ -971,10 +1040,25 @@ RefPtr<AndroidImageWrapper> AndroidImageReader::AcquireImageForCanvas(
 void AndroidImageReader::MaybeRenderFirstFrame(
     AndroidMediaCodecFrameId aFrameId) {
   MonitorAutoLock lock(mMonitor);
-  if (mCurrentImage) {
+  if (mRemoteState.isNothing() && mState == State::Running) {
+    mSelectedFrameId = Some(aFrameId);
+    mMonitor.NotifyAll();
+  }
+  if (!mCurrentImage) {
+    UpdateImage(lock, aFrameId, CachePolicy::EvictOnFull);
+  }
+}
+
+void AndroidImageReader::UpdateImage(const MonitorAutoLock& aProofOfLock,
+                                     AndroidMediaCodecFrameId aFrameId,
+                                     CachePolicy aCachePolicy) {
+  if (mRemoteState.isNothing() && mState == State::Shutdown) {
+    if (mDisplayUsages && !HasCurrentFrame(aFrameId)) {
+      TryAcquireSubmittedFrame(aFrameId, aCachePolicy);
+    }
     return;
   }
-  DoUpdateTexImage(lock, aFrameId, CachePolicy::EvictOnFull);
+  DoUpdateTexImage(aProofOfLock, aFrameId, aCachePolicy);
 }
 
 bool AndroidImageReader::DoUpdateTexImage(const MonitorAutoLock& aProofOfLock,
@@ -1019,25 +1103,6 @@ bool AndroidImageReader::DoUpdateTexImage(const MonitorAutoLock& aProofOfLock,
   // Acquiring an older outstanding frame counts as an update, even if the
   // requested frame is still pending.
   bool acquiredAnyImage = false;
-  auto ensureCapacity = [&]() MOZ_REQUIRES(mMonitor) {
-    if (mAcquiredImageCount.load() < mMaxImageCount) {
-      return true;
-    }
-    if (aCachePolicy == CachePolicy::PreserveOnFull) {
-      // A canvas fallback must not lose the most recently acquired image just
-      // because the next submission is temporarily blocked by native capacity.
-      return false;
-    }
-    // Release only the replaceable cache. Consumers retain their own images.
-    // Keep this update in progress while dropping the monitor for release.
-    RefPtr<AndroidImageWrapper> previous;
-    previous.swap(mCurrentImage);
-    {
-      MonitorAutoUnlock unlock(mMonitor);
-      previous = nullptr;
-    }
-    return mAcquiredImageCount.load() < mMaxImageCount;
-  };
 
   while (mCurrentFrameId != aFrameId) {
     if (mPendingFrameId.isNothing()) {
@@ -1083,7 +1148,7 @@ bool AndroidImageReader::DoUpdateTexImage(const MonitorAutoLock& aProofOfLock,
 
     // OnFrameAvailable does not carry a frame ID. Consume the outstanding
     // frame before releasing another, even when aFrameId has since changed.
-    const bool hasCapacity = ensureCapacity();
+    const bool hasCapacity = EnsureImageCapacity(aCachePolicy);
     // Evicting the cached image can drop the monitor and let Binder callbacks
     // clear the request or disconnect the reader.
     if (IsStopped()) {
@@ -1145,9 +1210,49 @@ static Maybe<gfx::IntRect> GetImageCropRect(AImage* aImage,
                            crop.bottom - crop.top));
 }
 
+void AndroidImageReader::TryAcquireSubmittedFrame(
+    AndroidMediaCodecFrameId aFrameId, CachePolicy aCachePolicy) {
+  if (mIsPendingNextImage || !IsPendingFrame(aFrameId)) {
+    return;
+  }
+  mIsPendingNextImage = true;
+  auto finish = MakeScopeExit([&]() MOZ_REQUIRES(mMonitor) {
+    mIsPendingNextImage = false;
+    mMonitor.NotifyAll();
+  });
+  // Eviction can drop the monitor and let the last display usage go. A cache
+  // entry installed without display usages would never be released.
+  if (EnsureImageCapacity(aCachePolicy) && mDisplayUsages &&
+      IsPendingFrame(aFrameId)) {
+    AcquirePendingImage();
+  }
+}
+
+bool AndroidImageReader::EnsureImageCapacity(CachePolicy aCachePolicy) {
+  MOZ_ASSERT(mIsPendingNextImage);
+  if (mAcquiredImageCount.load() < mMaxImageCount) {
+    return true;
+  }
+  // Respect the canvas fallback policy and retain the selected image after
+  // the producer shuts down.
+  if (aCachePolicy == CachePolicy::PreserveOnFull ||
+      (mState != State::Running && HasCachedSelectedFrame())) {
+    return false;
+  }
+  RefPtr<AndroidImageWrapper> image;
+  image.swap(mCurrentImage);
+  {
+    // Dropping the cache reference can delete the AImage. Unlock for
+    // deletion, then check the slot count with the monitor held again.
+    MonitorAutoUnlock unlock(mMonitor);
+    image = nullptr;
+  }
+  return mAcquiredImageCount.load() < mMaxImageCount;
+}
+
 AndroidImageReader::AcquireImageResult
 AndroidImageReader::AcquirePendingImage() {
-  if (IsStopped()) {
+  if (IsRemoteDisconnected()) {
     return AcquireImageResult::Failure;
   }
   MOZ_ASSERT(mPendingFrameId.isSome());
