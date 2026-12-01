@@ -324,6 +324,8 @@ export class MigratorBase {
       throw new Error("migrate called for a non-existent source");
     }
 
+    lazy.MigrationUtils.recordImportImprovementsExposure().catch(console.error);
+
     if (aItems != lazy.MigrationUtils.resourceTypes.ALL) {
       resources = resources.filter(r => aItems & r.type);
     }
