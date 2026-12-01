@@ -502,7 +502,12 @@ class ListenMiddleware(
 
         val targetPosition = progress.chunkDurationsMs.chunkPositionAt(progress.positionMs) ?: return
         val lock = synthesisJobPriorityLock.tryClaim(PlaybackIntent.Seek) ?: return
-        dispatch(PlaylistAction.SeekStarted(progress.articlePositionOf(targetPosition), targetPosition.chunkIndex))
+        dispatch(
+            PlaylistAction.SeekStarted(
+                progress.chunkDurationsMs.articlePositionOf(targetPosition),
+                targetPosition.chunkIndex,
+            )
+        )
 
         // Always made and restarted on, since the player still holds the chunks of the voice before.
         remakeAndRestartAt(targetPosition, lock, queue)
@@ -658,7 +663,7 @@ class ListenMiddleware(
         val queue = synthesisQueue ?: return revert()
         val targetPosition = state.articleProgress.chunkDurationsMs.chunkPositionAt(positionMs) ?: return revert()
         val lock = synthesisJobPriorityLock.tryClaim(PlaybackIntent.Seek) ?: return revert()
-        val newArticlePositionMs = state.articleProgress.articlePositionOf(targetPosition)
+        val newArticlePositionMs = state.articleProgress.chunkDurationsMs.articlePositionOf(targetPosition)
 
         // Set at once, since the player keeps reporting from where it was until the seek below reaches it.
         dispatch(PlaylistAction.SeekStarted(newArticlePositionMs, targetPosition.chunkIndex))

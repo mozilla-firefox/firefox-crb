@@ -114,21 +114,7 @@ private fun reducePlayback(state: ListenState, action: ListenAction.Playback): L
                 playbackState = state.playbackState.copy(phase = PlaybackPhase.Failed),
                 error = ListenError.PlaybackFailed,
             )
-        is ListenAction.Playback.SeekRequested -> {
-            val durationMs = state.articleProgress.durationMs
-            val fraction = action.fraction.coerceIn(0f, 1f)
-            if (durationMs <= 0) {
-                state
-            } else {
-                state.copy(
-                    articleProgress =
-                        state.articleProgress.copy(
-                            positionMs = (durationMs * fraction).roundToLong(),
-                            barPosition = fraction,
-                        )
-                )
-            }
-        }
+        is ListenAction.Playback.SeekRequested -> state.copy(articleProgress = state.progressAtSeek(action.fraction))
         is ListenAction.Playback.ArticleProgressReverted ->
             state.copy(
                 articleProgress =
@@ -141,6 +127,23 @@ private fun reducePlayback(state: ListenState, action: ListenAction.Playback): L
                         .correctLength()
             )
     }
+
+/**
+ * The progress after a seek to [fraction] of the article's text, or the current progress before its length is known.
+ */
+private fun ListenState.progressAtSeek(fraction: Float): ArticleProgress {
+    val progress = articleProgress
+    if (progress.durationMs <= 0) return progress
+    val clampedFraction = fraction.coerceIn(0f, 1f)
+    val positionMs =
+        if (clampedFraction >= 1f) {
+            progress.durationMs
+        } else {
+            articleMeasurements?.articlePositionAtTextPosition(clampedFraction, progress.chunkDurationsMs)
+                ?: (progress.durationMs * clampedFraction).roundToLong()
+        }
+    return progress.copy(positionMs = positionMs, barPosition = positionMs.toFloat() / progress.durationMs)
+}
 
 /**
  * How far through the article [report] puts playback. The position and its chunk are both taken from [report], so that

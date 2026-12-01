@@ -74,17 +74,20 @@ internal constructor(
     }
 
     /**
-     * Where [textPosition], between 0 and 1 of the article's characters, falls: the chunk that holds it, and the same
-     * fraction of that chunk's length as of its characters.
+     * The position in the article, in ms, of [textPosition] (0 to 1 of the article's characters), or `null` before the
+     * article is split.
+     *
+     * @param chunkDurationsMs How long each chunk lasts.
      */
-    private fun getChunkPositionFromTextPosition(textPosition: Float, chunkDurationsMs: List<Long>): ChunkPosition? {
+    internal fun articlePositionAtTextPosition(textPosition: Float, chunkDurationsMs: List<Long>): Long? {
         val chunkIndex = chunkIndexAtTextPosition(textPosition) ?: return null
         if (chunkDurationsMs.size != chunkCount) return null
 
         val charactersIntoChunk = textPosition.coerceIn(0f, 1f) * totalCharacters - chunkBoundaries[chunkIndex]
         val characters = chunkCharacters[chunkIndex]
         val fractionOfChunkRead = if (characters > 0) (charactersIntoChunk / characters).coerceIn(0f, 1f) else 0f
-        return ChunkPosition(chunkIndex, (fractionOfChunkRead * chunkDurationsMs[chunkIndex]).roundToLong())
+        val offsetMs = (fractionOfChunkRead * chunkDurationsMs[chunkIndex]).roundToLong()
+        return chunkDurationsMs.take(chunkIndex).sum() + offsetMs
     }
 
     /**
@@ -95,8 +98,7 @@ internal constructor(
         val chunkDurationsMs = mapper().chunkDurationsMs()
         val durationMs = chunkDurationsMs.sum()
         val positionMs =
-            getChunkPositionFromTextPosition(textPosition, chunkDurationsMs)?.let(chunkDurationsMs::articlePositionOf)
-                ?: (durationMs * textPosition).roundToLong()
+            articlePositionAtTextPosition(textPosition, chunkDurationsMs) ?: (durationMs * textPosition).roundToLong()
         return ArticleProgress(
             positionMs = positionMs,
             durationMs = durationMs,
@@ -111,7 +113,6 @@ internal constructor(
             chunkCount = chunkCount,
             measuredDurationOf = measuredDurations::get,
             estimatedDurationMsOf = { estimatedDurationsMs[it] },
-            charactersIn = chunkCharacters::get,
             chunkDurationsBeforePlaylistMs = chunkDurationsBeforePlaylistMs,
         )
 
