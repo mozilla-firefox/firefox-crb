@@ -58,9 +58,13 @@ bool IsRecursivelyWritable(const char* aPath) {
   return true;
 }
 
-bool IsUpdaterHelperBusy() {
-  int fd =
-      open(UPDATER_HELPER_PID_FILE_PATH, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+std::string GetUpdaterHelperPidFilePath(const char* aHelperBundleID) {
+  return std::string("/private/var/run/") + aHelperBundleID + ".pid";
+}
+
+bool IsUpdaterHelperBusy(const char* aHelperBundleID) {
+  int fd = open(GetUpdaterHelperPidFilePath(aHelperBundleID).c_str(),
+                O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
   if (fd < 0) {
     return false;
   }
@@ -76,9 +80,10 @@ bool IsUpdaterHelperBusy() {
   // The file stays behind if the helper crashed, so check that the process is
   // still the helper.
   char path[PROC_PIDPATHINFO_MAXSIZE];
+  std::string helperPath =
+      std::string("/Library/PrivilegedHelperTools/") + aHelperBundleID;
   return pid > 0 && proc_pidpath(pid, path, sizeof(path)) > 0 &&
-         strcmp(path, "/Library/PrivilegedHelperTools/org.mozilla.updater") ==
-             0;
+         helperPath == path;
 }
 
 bool IsOnVolumeHonoringOwnership(int aFd) {

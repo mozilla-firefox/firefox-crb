@@ -118,13 +118,20 @@ def requirements_string(exec_id, relaxed):
         return mac_prod_requirements_string(exec_id)
 
 
-@depends("--enable-mac-elevated-updates-with-generic-certs", when=target_is_osx)
+# The updater's privileged helper is per-edition (Release / Developer Edition /
+# Nightly each get their own "<MOZ_MACBUNDLE_ID>.updater" so they don't
+# overwrite each other's SMJobBless-managed helper).
+@depends(
+    "--enable-mac-elevated-updates-with-generic-certs",
+    moz_mac_bundle_id,
+    when=target_is_osx,
+)
 @imports(_from="xml.sax.saxutils", _import="escape")
-def generate_smprivilegedexec_requirements(relaxed):
+def generate_smprivilegedexec_requirements(relaxed, bundle_id):
     requirements = ""
     smprivilegedexecutables_list = [
         "org.mozilla.dmgInstallHelper",
-        "org.mozilla.updater",
+        f"{bundle_id}.updater",
     ]
 
     for executable in smprivilegedexecutables_list:
@@ -143,9 +150,13 @@ set_config(
 
 # Bare code-signing requirement string for just the updater's privileged
 # helper, used for runtime peer validation of its XPC connection.
-@depends("--enable-mac-elevated-updates-with-generic-certs", when=target_is_osx)
-def updater_smprivilegedexecutable_requirement(relaxed):
-    return requirements_string("org.mozilla.updater", relaxed)
+@depends(
+    "--enable-mac-elevated-updates-with-generic-certs",
+    moz_mac_bundle_id,
+    when=target_is_osx,
+)
+def updater_smprivilegedexecutable_requirement(relaxed, bundle_id):
+    return requirements_string(f"{bundle_id}.updater", relaxed)
 
 
 set_config(

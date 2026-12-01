@@ -58,8 +58,10 @@ BoolResult isProcessElevated([[maybe_unused]] const NS_tchar* cmd) {
   if (!cmd) {
     return BoolResult::False;
   }
-  return strstr(cmd, "/Library/PrivilegedHelperTools/org.mozilla.updater") !=
-                 nullptr
+  // SMJobBless installs the privileged helper at
+  // /Library/PrivilegedHelperTools/<helper-bundle-id>. The bundle id is
+  // per-edition, so recognize the helper invocation by the directory prefix.
+  return strstr(cmd, "/Library/PrivilegedHelperTools/") != nullptr
              ? BoolResult::True
              : BoolResult::False;
 #else

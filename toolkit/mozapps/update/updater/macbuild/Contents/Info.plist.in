@@ -11,7 +11,7 @@
 	<key>CFBundleIconFile</key>
 	<string>updater.icns</string>
 	<key>CFBundleIdentifier</key>
-	<string>org.mozilla.updater</string>
+	<string>@MOZ_MACBUNDLE_ID@.updater</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>

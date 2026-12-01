@@ -29,6 +29,8 @@
 #include "updaterfileutils_osx.h"
 #include "UpdaterCodeSigningRequirements.h"
 #import "UpdaterHelperProtocol.h"
+#include <mach-o/getsect.h>
+#include <mach-o/ldsyms.h>
 
 // NSXPCConnection exposes the peer's audit token through this property, which
 // is not declared in the public SDK headers. The listener delegate checks at
@@ -270,6 +272,32 @@ void LaunchMacPostProcess(const char* aAppBundle) {
   }
   // ignore the return value of the task, there's nothing we can do with it
   [task release];
+}
+
+NSString* GetUpdaterHelperBundleID(void) {
+  static NSString* sBundleID = nil;
+  static dispatch_once_t sOnce;
+  dispatch_once(&sOnce, ^{
+    unsigned long size = 0;
+    uint8_t* data =
+        getsectiondata(&_mh_execute_header, "__TEXT", "__info_plist", &size);
+    if (!data || !size) {
+      return;
+    }
+    NSData* plistData = [NSData dataWithBytesNoCopy:data
+                                             length:size
+                                       freeWhenDone:NO];
+    NSDictionary* info = [NSPropertyListSerialization
+        propertyListWithData:plistData
+                     options:NSPropertyListImmutable
+                      format:NULL
+                       error:NULL];
+    NSString* bundleID = info[@"CFBundleIdentifier"];
+    if ([bundleID isKindOfClass:[NSString class]]) {
+      sBundleID = [bundleID copy];
+    }
+  });
+  return sBundleID;
 }
 
 // State shared between the listener delegate (running on the listener's
@@ -973,7 +1001,7 @@ bool ObtainUpdaterArguments(int* aArgc, char*** aArgv,
   UpdaterHelperListenerDelegate* delegate =
       [[UpdaterHelperListenerDelegate alloc] init];
   gUpdaterHelperListener = [[NSXPCListener alloc]
-      initWithMachServiceName:kUpdaterHelperMachServiceName];
+      initWithMachServiceName:GetUpdaterHelperBundleID()];
   gUpdaterHelperListener.delegate = delegate;
   [gUpdaterHelperListener resume];
 
@@ -1036,8 +1064,10 @@ bool ObtainUpdaterArguments(int* aArgc, char*** aArgv,
   signal(SIGTERM, SIG_IGN);
   // Firefox checks this file before it installs the helper again, because
   // installing it stops the running helper.
-  int pidFd = open(UPDATER_HELPER_PID_FILE_PATH,
-                   O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0644);
+  int pidFd =
+      open(GetUpdaterHelperPidFilePath(GetUpdaterHelperBundleID().UTF8String)
+               .c_str(),
+           O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0644);
   if (pidFd >= 0) {
     dprintf(pidFd, "%d\n", getpid());
     close(pidFd);
@@ -1085,10 +1115,10 @@ void CleanupElevatedMacUpdate(bool aFailureOccurred) {
   }
 
   NSString* helperPath = [@"/Library/PrivilegedHelperTools/"
-      stringByAppendingString:kUpdaterHelperMachServiceName];
+      stringByAppendingString:GetUpdaterHelperBundleID()];
   NSString* daemonPath =
       [NSString stringWithFormat:@"/Library/LaunchDaemons/%@.plist",
-                                 kUpdaterHelperMachServiceName];
+                                 GetUpdaterHelperBundleID()];
   NSFileManager* manager = [NSFileManager defaultManager];
   [manager removeItemAtPath:helperPath error:nil];
   [manager removeItemAtPath:daemonPath error:nil];
@@ -1098,9 +1128,10 @@ void CleanupElevatedMacUpdate(bool aFailureOccurred) {
   }
 
   signal(SIGTERM, SIG_DFL);
-  unlink(UPDATER_HELPER_PID_FILE_PATH);
+  unlink(GetUpdaterHelperPidFilePath(GetUpdaterHelperBundleID().UTF8String)
+             .c_str());
   // The following call will terminate the current process.
-  LaunchTask(@"/bin/launchctl", @[ @"remove", kUpdaterHelperMachServiceName ]);
+  LaunchTask(@"/bin/launchctl", @[ @"remove", GetUpdaterHelperBundleID() ]);
   exit(aFailureOccurred ? 1 : 0);
 }
 
@@ -1108,7 +1139,7 @@ void CleanupElevatedMacUpdate(bool aFailureOccurred) {
 // owns the returned connection.
 static NSXPCConnection* CreateHelperConnection() {
   NSXPCConnection* connection = [[NSXPCConnection alloc]
-      initWithMachServiceName:kUpdaterHelperMachServiceName
+      initWithMachServiceName:GetUpdaterHelperBundleID()
                       options:NSXPCConnectionPrivileged];
   if (!connection) {
     return nil;

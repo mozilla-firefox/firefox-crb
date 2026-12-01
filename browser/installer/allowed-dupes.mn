@@ -6,8 +6,10 @@
 #
 
 # updater on osx is bug 1311194
-LaunchServices/org.mozilla.updater
+#ifdef MOZ_MACBUNDLE_ID
+LaunchServices/@MOZ_MACBUNDLE_ID@.updater
 updater.app/Contents/MacOS/org.mozilla.updater
+#endif
 
 plugin-container.app/Contents/PkgInfo
 updater.app/Contents/PkgInfo

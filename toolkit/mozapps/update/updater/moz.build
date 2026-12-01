@@ -37,6 +37,16 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "cocoa":
         ],
     )
     FINAL_TARGET_FILES += ["!Info.plist"]
+    GeneratedFile(
+        "Launchd.plist",
+        script="/python/mozbuild/mozbuild/action/preprocessor.py",
+        entry_point="generate",
+        inputs=["Launchd.plist.in"],
+        flags=[
+            "-Fsubstitution",
+            f"-DMOZ_MACBUNDLE_ID={CONFIG['MOZ_MACBUNDLE_ID']}",
+        ],
+    )
     LDFLAGS += [
         "-sectcreate",
         "__TEXT",
@@ -45,9 +55,9 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "cocoa":
         "-sectcreate",
         "__TEXT",
         "__launchd_plist",
-        SRCDIR + "/Launchd.plist",
+        OBJDIR + "/Launchd.plist",
     ]
-    EXTRA_LINK_DEPS += ["!Info.plist", "Launchd.plist"]
+    EXTRA_LINK_DEPS += ["!Info.plist", "!Launchd.plist"]
     DIRS += [
         "macos-frameworks",
     ]
