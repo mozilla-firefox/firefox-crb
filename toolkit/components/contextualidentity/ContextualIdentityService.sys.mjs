@@ -445,9 +445,9 @@ _ContextualIdentityService.prototype = {
     return lazy.normalizeSite(site);
   },
 
-  _notifySiteAssociationChanged(site, userContextId) {
+  _notifySiteAssociationChanged(site, userContextId, includeSubdomains = null) {
     Services.obs.notifyObservers(
-      { wrappedJSObject: { site, userContextId } },
+      { wrappedJSObject: { site, userContextId, includeSubdomains } },
       "contextual-identity-site-association-changed"
     );
   },
@@ -503,7 +503,11 @@ _ContextualIdentityService.prototype = {
 
     this._store.setSiteAssociation(host, userContextId, includeSubdomains);
     this.saveSoon();
-    this._notifySiteAssociationChanged(host, userContextId);
+    this._notifySiteAssociationChanged(
+      host,
+      userContextId,
+      this.getSiteAssociationDetails(host).includeSubdomains
+    );
   },
 
   removeSiteAssociation(site) {
@@ -523,6 +527,21 @@ _ContextualIdentityService.prototype = {
     this.ensureDataReady();
 
     return this._store.getSiteAssociation(site);
+  },
+
+  // The association `site` itself is bound to, as returned by
+  // getSiteAssociations(), or null when there is none.
+  getSiteAssociationDetails(site) {
+    const host = this.normalizeSite(site);
+    if (!host) {
+      return null;
+    }
+
+    return (
+      this.getSiteAssociations().find(
+        association => association.site === host
+      ) ?? null
+    );
   },
 
   getSiteAssociations(userContextId = 0) {

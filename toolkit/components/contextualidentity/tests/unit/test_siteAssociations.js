@@ -59,6 +59,11 @@ add_task(function basic() {
   equal(removed.length, 1, "One notification on remove");
   equal(removed[0].site, "example.com", "Notified host matches");
   equal(removed[0].userContextId, null, "userContextId is null on removal");
+  equal(
+    removed[0].includeSubdomains,
+    null,
+    "includeSubdomains is null on removal"
+  );
 
   let missing = recordNotifications(() =>
     cis.removeSiteAssociation("example.com")
@@ -389,6 +394,7 @@ add_task(function toggleSubdomains() {
     cis.setSiteAssociation("example.com", 2, true)
   );
   equal(changed.length, 1, "Turning subdomains on notifies");
+  equal(changed[0].includeSubdomains, true, "The new flag is notified");
   equal(navigate("www.example.com"), 2, "Subdomains are now routed");
 
   let noop = recordNotifications(() =>
@@ -397,7 +403,14 @@ add_task(function toggleSubdomains() {
   equal(noop.length, 0, "Omitting the flag keeps the association as it is");
   equal(navigate("www.example.com"), 2, "Subdomains are still routed");
 
-  cis.setSiteAssociation("example.com", 3);
+  let moved = recordNotifications(() =>
+    cis.setSiteAssociation("example.com", 3)
+  );
+  equal(
+    moved[0].includeSubdomains,
+    true,
+    "Moving notifies the flag that was kept"
+  );
   equal(
     navigate("www.example.com"),
     3,

@@ -124,11 +124,13 @@ this.contextualIdentities = class extends ExtensionAPIPersistent {
     return ({ fire }) => {
       let topic = "contextual-identity-site-association-changed";
       let observer = subject => {
-        let { site, userContextId } = subject.wrappedJSObject;
+        let { site, userContextId, includeSubdomains } =
+          subject.wrappedJSObject;
         let changeInfo = { site };
         if (userContextId) {
           changeInfo.cookieStoreId =
             getCookieStoreIdForContainer(userContextId);
+          changeInfo.includeSubdomains = includeSubdomains;
         }
         fire.async(changeInfo);
       };
@@ -367,7 +369,20 @@ this.contextualIdentities = class extends ExtensionAPIPersistent {
             throw new ExtensionError(`Invalid site: ${details.site}`);
           }
 
-          ContextualIdentityService.setSiteAssociation(site, containerId);
+          if (
+            details.includeSubdomains &&
+            !ContextualIdentityService.siteCanIncludeSubdomains(site)
+          ) {
+            throw new ExtensionError(
+              `Site cannot include subdomains: ${details.site}`
+            );
+          }
+
+          ContextualIdentityService.setSiteAssociation(
+            site,
+            containerId,
+            details.includeSubdomains
+          );
         },
 
         async removeSiteAssociation(details) {
@@ -382,14 +397,18 @@ this.contextualIdentities = class extends ExtensionAPIPersistent {
             throw new ExtensionError(`Invalid site: ${details.site}`);
           }
 
-          let containerId = ContextualIdentityService.getSiteAssociation(site);
-          if (!containerId) {
+          let association =
+            ContextualIdentityService.getSiteAssociationDetails(site);
+          if (!association) {
             return null;
           }
 
           return {
             site,
-            cookieStoreId: getCookieStoreIdForContainer(containerId),
+            cookieStoreId: getCookieStoreIdForContainer(
+              association.userContextId
+            ),
+            includeSubdomains: association.includeSubdomains,
           };
         },
 
@@ -411,6 +430,7 @@ this.contextualIdentities = class extends ExtensionAPIPersistent {
               cookieStoreId: getCookieStoreIdForContainer(
                 association.userContextId
               ),
+              includeSubdomains: association.includeSubdomains,
             })
           );
         },
