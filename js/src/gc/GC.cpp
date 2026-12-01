@@ -5656,6 +5656,11 @@ void GCRuntime::collectNursery(JS::GCOptions options, JS::GCReason reason,
     nursery().disable();
   }
 
+#ifdef ENABLE_WASM_JSPI
+  JSContext* cx = rt->mainContextFromOwnThread();
+  cx->wasm().contStacks().freeDeadNurseryStacks(cx);
+#endif
+
   if (wasMarking) {
     resumeBackgroundMarking();
   }
