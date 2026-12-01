@@ -663,6 +663,14 @@ start = "2022-08-31"
 end = "2027-04-23"
 notes = "Maintained by the Glean and Application Services teams"
 
+[[wildcard-audits.uniffi_parse_rs]]
+who = "Ben Dean-Kawamura <bdk@mozilla.com>"
+criteria = "safe-to-deploy"
+user-id = 127697 # bendk
+start = "2026-11-25"
+end = "2027-12-01"
+notes = "Maintained by the Glean and Application Services teams"
+
 [[wildcard-audits.uniffi_pipeline]]
 who = "Ben Dean-Kawamura <bdk@mozilla.com>"
 criteria = "safe-to-deploy"
@@ -7124,6 +7132,12 @@ notes = "Succinct and easily-verified unsafe code."
 who = "Henri Sivonen <hsivonen@hsivonen.fi>"
 criteria = "safe-to-deploy"
 version = "0.1.6"
+
+[[audits.target-lexicon]]
+who = "Ben Dean-Kawamura <bdk@mozilla.com>"
+criteria = "safe-to-deploy"
+version = "0.13.6"
+notes = "Very simple crate that parses target triples.  No unsafe code."
 
 [[audits.tempfile]]
 who = "Mike Hommey <mh+mozilla@glandium.org>"
