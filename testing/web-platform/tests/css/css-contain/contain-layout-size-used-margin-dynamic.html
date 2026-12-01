@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Used margins of a layout- and size-contained box after a change inside it</title>
+<link rel="help" href="https://drafts.csswg.org/css-contain-2/#containment-layout">
+<link rel="help" href="https://drafts.csswg.org/cssom/#resolved-values">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<div style="width: 600px">
+  <div id="box" style="contain: layout size; width: 200px; height: 100px; margin: 10% auto">
+    <div id="child">initial text</div>
+  </div>
+</div>
+<script>
+test(() => {
+  const box = document.getElementById("box");
+  const child = document.getElementById("child");
+  assert_equals(getComputedStyle(box).marginLeft, "200px");
+  assert_equals(getComputedStyle(box).marginTop, "60px");
+  child.firstChild.data = "changed text";
+  child.getClientRects();
+  assert_equals(getComputedStyle(box).marginLeft, "200px");
+  assert_equals(getComputedStyle(box).marginTop, "60px");
+}, "A change inside the box preserves its used auto and percentage margins");
+</script>
