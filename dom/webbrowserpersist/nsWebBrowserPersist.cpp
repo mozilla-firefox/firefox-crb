@@ -340,6 +340,7 @@ nsWebBrowserPersist::nsWebBrowserPersist()
     : mCurrentDataPathIsRelative(false),
       mCurrentThingsToPersist(0),
       mOutputMapMutex("nsWebBrowserPersist::mOutputMapMutex"),
+      mSavedFilePathsMutex("nsWebBrowserPersist::mSavedFilePathsMutex"),
       mFirstAndOnlyUse(true),
       mSavingDocument(false),
       mCancel(false),
@@ -443,6 +444,13 @@ NS_IMETHODIMP nsWebBrowserPersist::GetCurrentState(uint32_t* aCurrentState) {
 NS_IMETHODIMP nsWebBrowserPersist::GetResult(nsresult* aResult) {
   NS_ENSURE_ARG_POINTER(aResult);
   *aResult = mPersistResult;
+  return NS_OK;
+}
+
+NS_IMETHODIMP nsWebBrowserPersist::GetSavedFilePaths(
+    nsTArray<nsString>& aSavedFilePaths) {
+  MutexAutoLock lock(mSavedFilePathsMutex);
+  aSavedFilePaths = mSavedFilePaths.Clone();
   return NS_OK;
 }
 
@@ -2296,6 +2304,12 @@ nsresult nsWebBrowserPersist::MakeOutputStreamFromFile(
     ioFlags = PR_APPEND | PR_CREATE_FILE | PR_WRONLY;
   rv = fileOutputStream->Init(aFile, ioFlags, -1, 0);
   NS_ENSURE_SUCCESS(rv, rv);
+
+  nsAutoString path;
+  if (NS_SUCCEEDED(aFile->GetPath(path))) {
+    MutexAutoLock lock(mSavedFilePathsMutex);
+    mSavedFilePaths.AppendElement(std::move(path));
+  }
 
 #ifdef XP_WIN
   // Mark the file as coming from the correct zone for the URL, so the Windows

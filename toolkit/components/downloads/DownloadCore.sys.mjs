@@ -3453,6 +3453,21 @@ DownloadLegacySaver.prototype = {
   setRedirects(redirects) {
     this._redirects = redirects;
   },
+
+  /**
+   * Array of the native paths of the files written by nsIWebBrowserPersist,
+   * when the download was saved by it, for example with Save Page As, or null
+   * otherwise. These include the main file and its additional files.
+   */
+  savedFilePaths: null,
+
+  /**
+   * Called by the nsITransfer implementation when the download has been saved
+   * by nsIWebBrowserPersist.
+   */
+  setSavedFilePaths(savedFilePaths) {
+    this.savedFilePaths = savedFilePaths;
+  },
 };
 Object.setPrototypeOf(DownloadLegacySaver.prototype, DownloadSaver.prototype);
 

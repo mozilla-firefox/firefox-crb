@@ -147,6 +147,13 @@ support-files = ["test_mixed_content_image.html"]
 ["browser_persist_progress.js"]
 support-files = ["file_browserPersist_progress.sjs"]
 
+["browser_persist_saved_file_paths.js"]
+support-files = [
+  "file_browserPersist_filename.css",
+  "file_browserPersist_saved_file_paths.html",
+  "file_browserPersist_saved_file_paths_frame.html",
+]
+
 ["browser_pointerlock_popup.js"]
 
 ["browser_pointerlock_sidebar.js"]
