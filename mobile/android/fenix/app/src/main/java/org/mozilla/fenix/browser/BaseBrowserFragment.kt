@@ -238,6 +238,7 @@ import org.mozilla.fenix.ext.tabClosedUndoMessage
 import org.mozilla.fenix.messaging.FenixMessageSurfaceId
 import org.mozilla.fenix.messaging.MessagingFeature
 import org.mozilla.fenix.microsurvey.ui.MicrosurveyRequestPrompt
+import org.mozilla.fenix.microsurvey.ui.ext.toMicrosurveyUIData
 import org.mozilla.fenix.nimbus.FxNimbus
 import org.mozilla.fenix.pbmlock.BlackScreenOverlay
 import org.mozilla.fenix.pbmlock.NavigationOrigin
@@ -2025,11 +2026,15 @@ abstract class BaseBrowserFragment :
                         FirefoxTheme {
                             Column {
                                 val microsurveyState by
-                                    context.components.appStore.observeAsComposableState {
-                                        it.microsurvey
-                                    }
+                                    context.components.appStore.observeAsComposableState(
+                                        { it.messaging.messageToShow[FenixMessageSurfaceId.MICROSURVEY]?.id },
+                                        {
+                                            it.messaging.messageToShow[FenixMessageSurfaceId.MICROSURVEY]
+                                                ?.toMicrosurveyUIData()
+                                        },
+                                    )
 
-                                microsurveyState.current?.let {
+                                microsurveyState?.let {
                                     if (isToolbarAtBottom) {
                                         removeBottomToolbarDivider()
                                     }
@@ -2097,7 +2102,7 @@ abstract class BaseBrowserFragment :
     private fun listenForMicrosurveyMessage(context: Context) {
         var wasMicrosurveyVisible = isMicrosurveyPromptVisible()
         binding.root.consumeFrom(context.components.appStore, viewLifecycleOwner) { state ->
-            val isMicrosurveyVisible = state.microsurvey.current != null
+            val isMicrosurveyVisible = state.messaging.messageToShow[FenixMessageSurfaceId.MICROSURVEY] != null
             if (isMicrosurveyVisible && _bottomToolbarContainerView == null) {
                 initializeMicrosurveyPrompt()
             } else if (isMicrosurveyVisible != wasMicrosurveyVisible) {
