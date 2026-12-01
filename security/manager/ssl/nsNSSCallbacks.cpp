@@ -850,6 +850,9 @@ static void PreliminaryHandshakeDone(PRFileDesc* fd) {
         state == SSL_NEXT_PROTO_SELECTED) {
       socketControl->SetNegotiatedNPN(
           BitwiseCast<char*, unsigned char*>(npnbuf), npnlen);
+      if (npnlen == 2 && memcmp(npnbuf, "h2", 2) == 0) {
+        SSL_OptionSet(fd, SSL_ENABLE_RENEGOTIATION, SSL_RENEGOTIATE_NEVER);
+      }
     } else {
       socketControl->SetNegotiatedNPN(nullptr, 0);
     }
