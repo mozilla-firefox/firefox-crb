@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<title>Layout Instability: new descendant of a moving parent</title>
+<link rel="help" href="https://wicg.github.io/layout-instability/#unstable-candidate">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/util.js"></script>
+<style>
+  #parent { position: absolute; top: 0; left: 0; width: 50px; height: 50px; background: blue }
+  #parent.moved { top: 100px }
+  #parent > div { width: 100px; height: 100px; background: green }
+</style>
+<div id="parent"></div>
+<script>
+promise_test(async () => {
+  const parent = document.querySelector('#parent');
+  const watcher = new ScoreWatcher;
+  await waitForAnimationFrames(3);
+  parent.append(document.createElement('div'));
+  parent.classList.add('moved');
+  await watcher.promise;
+  assert_equals(watcher.score, computeExpectedScore(2 * 50 * 50, 100));
+  assert_array_equals(watcher.lastEntry.sources.map(source => source.node), [parent]);
+}, 'New descendants do not contribute to their ancestor\'s layout shift');
+</script>

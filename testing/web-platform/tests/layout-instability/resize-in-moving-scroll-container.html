@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<title>Layout Instability: previous geometry during resizing and transformed movement</title>
+<link rel="help" href="https://wicg.github.io/layout-instability/#unstable-candidate">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/util.js"></script>
+<style>
+  #log { display: none }
+  .scroller { position: absolute; left: 0; top: 0; width: 300px; height: 200px; overflow: hidden; transform-origin: 0 0 }
+  .scaled { transform: scale(1.5) }
+  .moved { left: 50px }
+  .box { position: absolute; left: 0; top: 0; width: 100px; height: 50px; direction: rtl; background: green }
+  .descendant { position: absolute; left: 0; top: 100px; width: 50px; height: 50px; background: blue }
+  .large { width: 200px }
+  .offset { left: 100px }
+  .spacer { width: 600px; height: 1px }
+  .rotated { position: absolute; left: 200px; top: 200px; width: 100px; height: 100px; transform: rotate(45deg); transform-origin: 0 0 }
+  .rotated.moved { left: 250px }
+  .counter-rotated { width: 50px; height: 50px; background: green; transform: rotate(-45deg); transform-origin: 0 0 }
+  .rotated-3d { transform: rotateY(45deg); transform-style: preserve-3d }
+  .counter-rotated-3d { transform: rotateY(-45deg) }
+</style>
+<body>
+<script>
+for (const shrink of [false, true]) {
+  for (const scaled of [false, true]) {
+    promise_test(async t => {
+      const scroller = document.createElement('div');
+      scroller.classList.add('scroller');
+      scroller.classList.toggle('scaled', scaled);
+      const box = scroller.appendChild(document.createElement('div'));
+      box.classList.add('box');
+      box.classList.toggle('large', shrink);
+      box.appendChild(document.createElement('div')).classList.add('descendant');
+      document.body.append(scroller);
+      t.add_cleanup(() => scroller.remove());
+      const entries = [];
+      const observer = new PerformanceObserver(list => entries.push(...list.getEntries()));
+      observer.observe({type: 'layout-shift'});
+      t.add_cleanup(() => observer.disconnect());
+      await waitForAnimationFrames(3);
+      const previous = box.getBoundingClientRect().toJSON();
+      box.classList.toggle('large', !shrink);
+      scroller.classList.add('moved');
+      await waitForAnimationFrames(4);
+      assert_equals(entries.length, 1);
+      assert_array_equals(entries[0].sources.map(source => source.node), [box]);
+      const source = entries[0].sources[0];
+      for (const property of ['x', 'y', 'width', 'height']) {
+        assert_equals(source.previousRect[property], previous[property], `previous ${property}`);
+        assert_equals(source.currentRect[property], box.getBoundingClientRect()[property], `current ${property}`);
+      }
+      const scale = scaled ? 1.5 : 1;
+      const width = shrink ? 200 * scale : 50 + 200 * scale;
+      const distance = Math.abs(50 + (shrink ? -100 : 100) * scale);
+      assert_equals(entries[0].value, computeExpectedScore(width * 50 * scale, distance));
+    }, `${shrink ? 'shrinking' : 'growing'}, scale ${scaled ? 1.5 : 1}: retain previous geometry when the scroll container moves`);
+  }
+}
+for (const scaled of [false, true]) {
+  for (const scroll of [99, 100, 101]) {
+    promise_test(async t => {
+      const scroller = document.createElement('div');
+      scroller.classList.add('scroller');
+      scroller.classList.toggle('scaled', scaled);
+      scroller.appendChild(document.createElement('div')).classList.add('spacer');
+      const box = scroller.appendChild(document.createElement('div'));
+      box.classList.add('box', 'offset');
+      document.body.append(scroller);
+      t.add_cleanup(() => scroller.remove());
+      const entries = [];
+      const observer = new PerformanceObserver(list => entries.push(...list.getEntries()));
+      observer.observe({type: 'layout-shift'});
+      t.add_cleanup(() => observer.disconnect());
+      await waitForAnimationFrames(3);
+      const previousRight = box.getBoundingClientRect().right;
+      scroller.scrollLeft = scroll;
+      box.classList.add('large');
+      await waitForAnimationFrames(4);
+      assert_equals(scroller.scrollLeft, scroll);
+      assert_equals(box.getBoundingClientRect().right,
+        previousRight + (100 - scroll) * (scaled ? 1.5 : 1));
+      assert_equals(entries.length, 0);
+    }, `scale ${scaled ? 1.5 : 1}, scroll ${scroll}: resizing with counterscroll keeps the starting corner below the shift threshold`);
+  }
+}
+for (const preserve3d of [false, true]) {
+  promise_test(async t => {
+    const parent = document.createElement('div');
+    parent.classList.add('rotated');
+    parent.classList.toggle('rotated-3d', preserve3d);
+    const child = parent.appendChild(document.createElement('div'));
+    child.classList.add('counter-rotated');
+    child.classList.toggle('counter-rotated-3d', preserve3d);
+    document.body.append(parent);
+    t.add_cleanup(() => parent.remove());
+    const entries = [];
+    const observer = new PerformanceObserver(list => entries.push(...list.getEntries()));
+    observer.observe({type: 'layout-shift'});
+    t.add_cleanup(() => observer.disconnect());
+    await waitForAnimationFrames(3);
+    const previous = child.getBoundingClientRect().toJSON();
+    parent.classList.add('moved');
+    await waitForAnimationFrames(4);
+    assert_equals(entries.length, 1);
+    assert_array_equals(entries[0].sources.map(source => source.node), [child]);
+    const source = entries[0].sources[0];
+    for (const property of ['x', 'y', 'width', 'height']) {
+      assert_approx_equals(source.previousRect[property], previous[property], 1 / 60, `previous ${property}`);
+      assert_approx_equals(source.currentRect[property], child.getBoundingClientRect()[property], 1 / 60, `current ${property}`);
+    }
+    assert_approx_equals(entries[0].value, computeExpectedScore(100 * 50, 50), 1e-8);
+  }, `Previous geometry composes nested ${preserve3d ? '3D' : '2D'} transforms before computing bounds`);
+}
+</script>

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<title>Layout Instability: detached attribution nodes</title>
+<link rel="help" href="https://wicg.github.io/layout-instability/#sec-layout-shift-attribution">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/common/gc.js"></script>
+<script src="resources/util.js"></script>
+<style>
+  #log { display: none }
+  .box { position: absolute; left: 0; top: 0; width: 100px; height: 100px; background: green }
+  .box.text { background: none }
+  .box.moved { top: 100px }
+</style>
+<body>
+<script>
+for (const text of [false, true]) {
+promise_test(async () => {
+  let box = document.createElement('div');
+  box.classList.add('box');
+  box.classList.toggle('text', text);
+  let node = text ? box.appendChild(document.createTextNode('shift')) : box;
+  document.body.append(box);
+  const watcher = new ScoreWatcher;
+  await waitForAnimationFrames(3);
+  box.classList.add('moved');
+  await watcher.promise;
+  const source = watcher.lastEntry.sources.find(source => source.node === node);
+  assert_true(!!source);
+  const previous = source.previousRect.toJSON();
+  const current = source.currentRect.toJSON();
+  box.remove();
+  box = null;
+  node = null;
+  await waitForAnimationFrames(3);
+  await garbageCollect();
+  assert_equals(source.node, null);
+  assert_object_equals(source.previousRect.toJSON(), previous);
+  assert_object_equals(source.currentRect.toJSON(), current);
+}, `${text ? 'Text' : 'Element'} attribution geometry remains available after detachment and garbage collection`);
+}
+</script>

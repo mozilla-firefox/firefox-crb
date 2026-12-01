@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<title>Layout Instability: previous clip geometry</title>
+<link rel="help" href="https://wicg.github.io/layout-instability/#previous-frame-visual-representation">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/util.js"></script>
+<style>
+  #log { display: none }
+  .parent { position: absolute; top: 0; left: 0; width: 100px; height: 100px }
+  .parent > div { position: absolute; top: 0; left: 0; width: 100px; height: 200px; background: green }
+  .hidden { overflow: hidden }
+  .clip { overflow: clip }
+  .paint { contain: paint }
+  .small { height: 50px }
+  .empty { height: 0 }
+  .moved { top: 100px }
+  .expanded { overflow-clip-margin: 50px }
+  .parent > .child-moved { left: 20px }
+</style>
+<body>
+<script>
+for (const clipping of ['hidden', 'clip', 'paint']) {
+  for (const change of ['shrink', 'grow', 'empty', 'child', 'margin']) {
+    if (change === 'margin' && clipping !== 'clip') {
+      continue;
+    }
+    promise_test(async t => {
+      const parent = document.createElement('div');
+      parent.classList.add('parent', clipping);
+      parent.classList.toggle('small', change === 'grow');
+      const child = parent.appendChild(document.createElement('div'));
+      document.body.append(parent);
+      t.add_cleanup(() => parent.remove());
+      const entries = [];
+      const observer = new PerformanceObserver(list => entries.push(...list.getEntries()));
+      observer.observe({type: 'layout-shift'});
+      t.add_cleanup(() => observer.disconnect());
+      await waitForAnimationFrames(3);
+      parent.classList.toggle('small', change === 'shrink' || change === 'child');
+      parent.classList.toggle('empty', change === 'empty');
+      parent.classList.add('moved');
+      parent.classList.toggle('expanded', change === 'margin');
+      child.classList.toggle('child-moved', change === 'child');
+      await waitForAnimationFrames(4);
+      assert_equals(entries.length, 1);
+      const source = entries[0].sources.find(source => source.node === child);
+      assert_true(!!source, 'The child is attributed');
+      assert_equals(source.previousRect.x, 0);
+      assert_equals(source.previousRect.y, 0);
+      assert_equals(source.previousRect.width, 100);
+      assert_equals(source.previousRect.height, change === 'grow' ? 50 : 100);
+      assert_equals(source.currentRect.height,
+        change === 'empty' ? 0 : change === 'grow' ? 100 : change === 'margin' ? 150 : 50);
+      if (change === 'child') {
+        assert_equals(source.currentRect.x, 20);
+        assert_equals(source.currentRect.width, 80);
+      }
+    }, `${clipping}: use the previous ancestor clip when it changes (${change})`);
+  }
+}
+</script>

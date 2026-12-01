@@ -1,0 +1,67 @@
+<!doctype html>
+<meta name="viewport" id="viewport" content="width=800">
+<title>Layout Instability: authored meta viewport resizes are not input</title>
+<link rel="help" href="https://wicg.github.io/layout-instability/#sec-input-exclusion">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+  #log { display: none }
+  #box { position: absolute; top: 0; left: 0; width: 100px; height: 100px; background: green }
+  .shifted { top: 100px !important }
+</style>
+<div id="box"></div>
+<script>
+function waitForFrames(count) {
+  return new Promise(resolve => {
+    function frame() {
+      if (--count === 0) {
+        resolve();
+      } else {
+        requestAnimationFrame(frame);
+      }
+    }
+    requestAnimationFrame(frame);
+  });
+}
+
+for (const replace of [false, true]) {
+  promise_test(async t => {
+    const box = document.getElementById('box');
+    const viewport = document.getElementById('viewport');
+    box.classList.remove('shifted');
+    viewport.content = 'width=800';
+    await waitForFrames(3);
+    assert_equals(document.documentElement.clientWidth, 800);
+
+    const entryPromise = new Promise(resolve => {
+      const observer = new PerformanceObserver(list => {
+        for (const entry of list.getEntries()) {
+          if (entry.sources.some(source => source.node === box)) {
+            resolve(entry);
+          }
+        }
+      });
+      observer.observe({type: 'layout-shift'});
+      t.add_cleanup(() => observer.disconnect());
+    });
+    const resized = new Promise(resolve => {
+      window.addEventListener('resize', () => {
+        box.classList.add('shifted');
+        resolve();
+      }, {once: true});
+    });
+    if (replace) {
+      const replacement = viewport.cloneNode();
+      replacement.content = 'width=1200';
+      viewport.replaceWith(replacement);
+    } else {
+      viewport.content = 'width=1200';
+    }
+    await resized;
+    const entry = await entryPromise;
+    assert_equals(document.documentElement.clientWidth, 1200);
+    assert_false(entry.hadRecentInput);
+    assert_equals(entry.lastInputTime, 0);
+  }, `${replace ? 'Replacing' : 'Changing'} a meta viewport does not count as user input`);
+}
+</script>

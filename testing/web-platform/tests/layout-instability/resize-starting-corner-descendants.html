@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<title>Layout Instability: resizing a starting corner does not move descendants</title>
+<link rel="help" href="https://wicg.github.io/layout-instability/#has-shifted">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/util.js"></script>
+<style>
+  #log { display: none }
+  .parent { position: absolute; left: 0; top: 0; width: 100px; height: 50px; background: green; transform-origin: 0 0 }
+  .parent > div { position: absolute; left: 0; top: 100px; width: 50px; height: 50px; background: blue }
+  .rtl { direction: rtl }
+  .vertical { writing-mode: vertical-rl }
+  .large { width: 200px }
+  .scaled { transform: scale(1.5) }
+  .translated { left: 100px }
+</style>
+<body>
+<script>
+for (const writingMode of ['rtl', 'vertical']) {
+  for (const shrink of [false, true]) {
+    for (const scaled of [false, true]) {
+      promise_test(async t => {
+        const parent = document.createElement('div');
+        parent.classList.add('parent', writingMode);
+        parent.classList.toggle('large', shrink);
+        parent.classList.toggle('scaled', scaled);
+        const child = parent.appendChild(document.createElement('div'));
+        document.body.append(parent);
+        t.add_cleanup(() => parent.remove());
+        const entries = [];
+        const observer = new PerformanceObserver(list => entries.push(...list.getEntries()));
+        observer.observe({type: 'layout-shift'});
+        t.add_cleanup(() => observer.disconnect());
+        await waitForAnimationFrames(3);
+        const previous = child.getBoundingClientRect().toJSON();
+        parent.classList.toggle('large', !shrink);
+        await waitForAnimationFrames(4);
+        assert_object_equals(child.getBoundingClientRect().toJSON(), previous);
+        assert_equals(entries.length, 1);
+        assert_array_equals(entries[0].sources.map(source => source.node), [parent]);
+        const scale = scaled ? 1.5 : 1;
+        assert_equals(entries[0].value, computeExpectedScore(200 * 50 * scale * scale, 100 * scale));
+      }, `${writingMode}, ${shrink ? 'shrinking' : 'growing'}, scale ${scaled ? 1.5 : 1}: stationary descendants are not shifted`);
+    }
+  }
+  promise_test(async t => {
+    const parent = document.createElement('div');
+    parent.classList.add('parent', writingMode, 'large');
+    const child = parent.appendChild(document.createElement('div'));
+    document.body.append(parent);
+    t.add_cleanup(() => parent.remove());
+    const entries = [];
+    const observer = new PerformanceObserver(list => entries.push(...list.getEntries()));
+    observer.observe({type: 'layout-shift'});
+    t.add_cleanup(() => observer.disconnect());
+    await waitForAnimationFrames(3);
+    parent.classList.remove('large');
+    parent.classList.add('translated');
+    await waitForAnimationFrames(4);
+    assert_equals(entries.length, 1);
+    assert_array_equals(entries[0].sources.map(source => source.node), [child]);
+    assert_equals(entries[0].sources[0].previousRect.x, 0);
+    assert_equals(entries[0].sources[0].currentRect.x, 100);
+    assert_equals(entries[0].value, computeExpectedScore(2 * 50 * 50, 100));
+  }, `${writingMode}: descendants shift when resizing keeps their parent's starting corner stationary`);
+}
+</script>
