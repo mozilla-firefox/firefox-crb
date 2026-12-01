@@ -5,6 +5,7 @@
 #ifndef nsTimerImpl_h_
 #define nsTimerImpl_h_
 
+#include "mozilla/IntrusiveRedBlackTree.h"
 #include "mozilla/Logging.h"
 #include "mozilla/Mutex.h"
 #include "mozilla/StaticMutex.h"
@@ -139,26 +140,52 @@ class nsTimerImpl {
                                    uint32_t aType,
                                    const nsACString& aNameString);
 
-  // Is this timer currently referenced from a TimerThread::Entry in the list?
-  // ALL accesses to mIsInTimerThread are under the TimerThread's Monitor lock,
-  // so consistency is guaranteed by that.
-  bool mIsInTimerThread;
+  // Owned by the TimerThread while mIsInTimerThread is set, and only accessed
+  // under its monitor. mFiringDelay is computed under mMutex when the timer is
+  // added. TimerThread::Shutdown clears mIsInTimerThread while the timers are
+  // still linked in its local tree, which unlinks them without comparing them.
+  struct TimerThreadState {
+    mozilla::IntrusiveRedBlackTreeNode<nsTimerImpl> mNode;
+    mozilla::TimeDuration mFiringDelay;
+  };
+  TimerThreadState mTimerThreadState;
 
-  // These members are set by the initiating thread, when the timer's type is
-  // changed and during the period where it fires on that thread.
-  uint8_t mType;
-
+  // Next to mTimerThreadState, as the timer thread reads them together.
   // The global sequence number of this timer, updated each time the timer is
   // initialized so one-shot timers can be canceled and re-initialized by the
   // arming thread without any bad race conditions.
   // Updated only after this timer has been removed from the timer thread.
   uint64_t mTimerSeq MOZ_GUARDED_BY(mMutex);
 
-  mozilla::TimeDuration mDelay MOZ_GUARDED_BY(mMutex);
   // Never updated while in the TimerThread's timer list.  Only updated
   // before adding to that list or during nsTimerImpl::Fire(), when it has
   // been removed from the TimerThread's list.
   mozilla::TimeStamp mTimeout MOZ_GUARDED_BY(mMutex);
+
+  // Is this timer currently in TimerThread::mTimers?
+  // ALL accesses to mIsInTimerThread are under the TimerThread's Monitor lock,
+  // so consistency is guaranteed by that.
+  bool mIsInTimerThread;
+
+  // Only the TimerThread calls these, under its monitor, while the timer is in
+  // its tree, so it can order timers without mMutex. Writers remove the timer
+  // before changing these fields, and the monitor orders those writes before
+  // the reads.
+  mozilla::TimeStamp TimeoutInTimerThread() const
+      MOZ_NO_THREAD_SAFETY_ANALYSIS {
+    MOZ_ASSERT(mIsInTimerThread);
+    return mTimeout;
+  }
+  uint64_t TimerSeqInTimerThread() const MOZ_NO_THREAD_SAFETY_ANALYSIS {
+    MOZ_ASSERT(mIsInTimerThread);
+    return mTimerSeq;
+  }
+
+  // These members are set by the initiating thread, when the timer's type is
+  // changed and during the period where it fires on that thread.
+  uint8_t mType;
+
+  mozilla::TimeDuration mDelay MOZ_GUARDED_BY(mMutex);
 
   const mozilla::ThreadSafeWeakPtr<nsTimer> mITimer;
   mozilla::Mutex mMutex;

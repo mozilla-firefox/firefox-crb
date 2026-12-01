@@ -6,6 +6,7 @@
 #define TimerThread_h_
 
 #include "TimerThreadMonitor.h"
+#include "mozilla/IntrusiveRedBlackTree.h"
 #include "mozilla/ProfilerUtils.h"
 #include "nsIObserver.h"
 #include "nsIRunnable.h"
@@ -57,12 +58,11 @@ class TimerThread final : public mozilla::Runnable, public nsIObserver {
   bool mInitialized;
 
   // These internal helper methods must be called while mMonitor is held.
-  void AddTimerInternal(nsTimerImpl& aTimer) MOZ_REQUIRES(mMonitor);
+  void AddTimerInternal(nsTimerImpl& aTimer, TimeDuration aFiringDelay)
+      MOZ_REQUIRES(mMonitor);
   bool RemoveTimerInternal(nsTimerImpl& aTimer)
       MOZ_REQUIRES(mMonitor, aTimer.mMutex);
-  void RemoveLeadingCanceledTimersInternal() MOZ_REQUIRES(mMonitor);
   nsresult Init() MOZ_REQUIRES(mMonitor);
-  void AssertTimersSortedAndUnique() MOZ_REQUIRES(mMonitor);
 
   nsCOMPtr<nsIThread> mThread;
   // Lock ordering requirements:
@@ -76,62 +76,32 @@ class TimerThread final : public mozilla::Runnable, public nsIObserver {
   bool mNotified MOZ_GUARDED_BY(mMonitor);
   bool mSleeping MOZ_GUARDED_BY(mMonitor);
 
-  struct EntryKey {
-    explicit EntryKey(nsTimerImpl& aTimerImpl)
-        : mTimeout(aTimerImpl.mTimeout), mTimerSeq(aTimerImpl.mTimerSeq) {}
-
-    // The comparison operators must ensure to detect equality only for
-    // equal mTimerImpl except for canceled timers.
-    // This is achieved through the sequence number.
-    // Currently we maintain a FIFO order for timers with equal timeout.
-    // Note that it might make sense to flip the sequence order to favor
-    // timeouts with smaller delay as they are most likely more sensitive
-    // to jitter. But we strictly test for FIFO order in our gtests.
-
-    bool operator==(const EntryKey& aRhs) const {
-      return (mTimeout == aRhs.mTimeout && mTimerSeq == aRhs.mTimerSeq);
+  struct TimerTreeTrait
+      : mozilla::IntrusiveRedBlackTreeRefPtrOwnership<nsTimerImpl> {
+    static mozilla::IntrusiveRedBlackTreeNode<nsTimerImpl>& GetTreeNode(
+        nsTimerImpl* aTimer) {
+      return aTimer->mTimerThreadState.mNode;
     }
 
-    bool operator<(const EntryKey& aRhs) const {
-      if (mTimeout == aRhs.mTimeout) {
-        return mTimerSeq < aRhs.mTimerSeq;
+    // Timers with equal timeouts are kept in FIFO order through the sequence
+    // number, which is unique.
+    static std::strong_ordering Compare(nsTimerImpl* aTimer,
+                                        nsTimerImpl* aOther) {
+      const mozilla::TimeStamp timeout = aTimer->TimeoutInTimerThread();
+      const mozilla::TimeStamp otherTimeout = aOther->TimeoutInTimerThread();
+      if (timeout != otherTimeout) {
+        return timeout < otherTimeout ? std::strong_ordering::less
+                                      : std::strong_ordering::greater;
       }
-      return mTimeout < aRhs.mTimeout;
+      return aTimer->TimerSeqInTimerThread() <=>
+             aOther->TimerSeqInTimerThread();
     }
-
-    TimeStamp mTimeout;
-    uint64_t mTimerSeq;
   };
 
-  struct Entry final : EntryKey {
-    explicit Entry(nsTimerImpl& aTimerImpl) MOZ_REQUIRES(aTimerImpl.mMutex)
-        : EntryKey(aTimerImpl),
-          mDelay(aTimerImpl.mDelay),
-          mFiringDelay(aTimerImpl.AcceptableFiringDelay()),
-          mTimerImpl(&aTimerImpl) {}
+  using TimerTree = mozilla::IntrusiveRedBlackTree<nsTimerImpl, TimerTreeTrait>;
 
-    // No copies to not fiddle with mTimerImpl's ref-count.
-    Entry(const Entry&) = delete;
-    Entry& operator=(const Entry&) = delete;
-    Entry(Entry&&) = default;
-    Entry& operator=(Entry&&) = default;
-
-#ifdef DEBUG
-    // While the timer is stored in the thread's list, the timeout is
-    // immutable, so it should be OK to read without holding the mutex.
-    // We only allow this in debug builds.
-    bool IsTimerInThreadAndUnchanged() MOZ_NO_THREAD_SAFETY_ANALYSIS {
-      return (mTimerImpl && mTimerImpl->IsInTimerThread() &&
-              mTimerImpl->mTimeout == mTimeout);
-    }
-#endif
-
-    TimeDuration mDelay;
-    TimeDuration mFiringDelay;
-    RefPtr<nsTimerImpl> mTimerImpl;
-  };
-
-  void PostTimerEvent(Entry& aPostMe) MOZ_REQUIRES(mMonitor);
+  void PostTimerEvent(already_AddRefed<nsTimerImpl> aTimer, uint64_t aTimerSeq)
+      MOZ_REQUIRES(mMonitor);
 
   // WakeupTime encompasses both a point in time at which we should wake up and
   // tolerance for how much that wake-up can be delayed.
@@ -159,10 +129,9 @@ class TimerThread final : public mozilla::Runnable, public nsIObserver {
   void Wait(TimeDuration aWaitFor, TimeDuration aTolerance)
       MOZ_REQUIRES(mMonitor);
 
-  // mTimers is sorted by timeout, followed by a unique sequence number.
-  // Some entries are for cancelled entries, but remain in sorted order based
-  // on the timeout and sequence number they were originally created with.
-  nsTArray<Entry> mTimers MOZ_GUARDED_BY(mMonitor);
+  // mTimers is sorted by timeout, followed by a unique sequence number. It
+  // holds a strong reference to each timer in it.
+  TimerTree mTimers MOZ_GUARDED_BY(mMonitor);
 
   // Set only at the start of the thread's Run():
   uint32_t mAllowedEarlyFiringMicroseconds MOZ_GUARDED_BY(mMonitor);

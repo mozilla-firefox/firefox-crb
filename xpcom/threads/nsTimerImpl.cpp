@@ -370,9 +370,9 @@ NS_IMETHODIMP nsTimerManager::GetTimers(nsTArray<RefPtr<nsITimer>>& aRetVal) {
 
 nsTimerImpl::nsTimerImpl(nsTimer* aTimer, nsIEventTarget* aTarget)
     : mEventTarget(aTarget),
+      mTimerSeq(0),
       mIsInTimerThread(false),
       mType(0),
-      mTimerSeq(0),
       mITimer(aTimer),
       mMutex("nsTimerImpl::mMutex"),
       mCallback(UnknownCallback{}),
@@ -750,6 +750,8 @@ void nsTimerImpl::Fire(uint64_t aTimerSeq) {
   // Someone else could have re-initialized us while the callback ran.
   if (aTimerSeq == mTimerSeq) {
     if (IsRepeating()) {
+      // We modify mTimeout, so the callback must not have re-added us.
+      MOZ_ASSERT(!mIsInTimerThread);
       const TimeStamp now = TimeStamp::Now();
 
       // Repeating timer has not been re-init or canceled; reschedule

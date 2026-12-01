@@ -538,7 +538,7 @@ nsresult TimerThread::Shutdown() {
     return NS_ERROR_NOT_INITIALIZED;
   }
 
-  nsTArray<Entry> timers;
+  TimerTree timers;
   {
     // lock scope
     TimerThreadMonitorAutoLock lock(mMonitor);
@@ -551,7 +551,7 @@ nsresult TimerThread::Shutdown() {
       mMonitor.Notify();
     }
 
-    // Need to move the content of mTimers to a local array
+    // Need to move the content of mTimers to a local tree
     // because call to timers' Cancel() (and release its self)
     // must not be done under the lock. Destructor of a callback
     // might potentially call some code reentering the same lock
@@ -562,18 +562,13 @@ nsresult TimerThread::Shutdown() {
 
     // Clear IsInTimerThread while the lock is held, as these timers are no
     // longer in mTimers.
-    for (auto& entry : timers) {
-      // We could find canceled timers that have not yet been removed.
-      if (entry.mTimerImpl) {
-        entry.mTimerImpl->SetIsInTimerThread(false);
-      }
+    for (nsTimerImpl& timer : timers) {
+      timer.SetIsInTimerThread(false);
     }
   }
 
-  for (const auto& entry : timers) {
-    if (entry.mTimerImpl) {
-      entry.mTimerImpl->Cancel();
-    }
+  for (nsTimerImpl& timer : timers) {
+    timer.Cancel();
   }
 
   mThread->Shutdown();  // wait for the thread to die
@@ -603,37 +598,29 @@ struct IntervalComparator {
 TimerThread::WakeupTime TimerThread::ComputeWakeupTimeFromTimers() const {
   mMonitor.AssertCurrentThreadOwns();
 
-  if (mTimers.IsEmpty()) {
+  auto iter = mTimers.begin();
+  if (iter == mTimers.end()) {
     return {{}, {}};
   }
-
-  // The first timer should be non-canceled and we rely on that here.
-  MOZ_ASSERT(mTimers[0].mTimerImpl);
+  const TimeStamp firstTimeout = iter->TimeoutInTimerThread();
+  const TimeDuration firstFiringDelay = iter->mTimerThreadState.mFiringDelay;
 
   // Overview: Find the last timer in the list that can be "bundled" together in
-  // the same wake-up with mTimers[0] and use its timeout as our target wake-up
-  // time.
+  // the same wake-up with the first timer and use its timeout as our target
+  // wake-up time.
 
   // bundleWakeup is when we should wake up in order to be able to fire all of
   // the timers in our selected bundle. It will always be the timeout of the
   // last timer in the bundle.
-  TimeStamp bundleWakeup = mTimers[0].mTimeout;
+  TimeStamp bundleWakeup = firstTimeout;
 
   // cutoffTime is the latest that we can wake up for the timers currently
   // accepted into the bundle. This needs to be updated as we go through the
   // list because later timers may have more strict delay tolerances.
-  TimeStamp cutoffTime = bundleWakeup + mTimers[0].mFiringDelay;
+  TimeStamp cutoffTime = bundleWakeup + firstFiringDelay;
 
-  const size_t timerCount = mTimers.Length();
-  for (size_t entryIndex = 1; entryIndex < timerCount; ++entryIndex) {
-    const Entry& curEntry = mTimers[entryIndex];
-    const nsTimerImpl* curTimer = curEntry.mTimerImpl;
-    if (!curTimer) {
-      // Canceled timer - skip it
-      continue;
-    }
-
-    const TimeStamp curTimerDue = curEntry.mTimeout;
+  for (++iter; iter != mTimers.end(); ++iter) {
+    const TimeStamp curTimerDue = iter->TimeoutInTimerThread();
     if (curTimerDue > cutoffTime) {
       // Can't include this timer in the bundle - it fires too late.
       break;
@@ -642,35 +629,34 @@ TimerThread::WakeupTime TimerThread::ComputeWakeupTimeFromTimers() const {
     // This timer can be included in the bundle. Update bundleWakeup and
     // cutoffTime.
     bundleWakeup = curTimerDue;
-    cutoffTime = std::min(curTimerDue + curEntry.mFiringDelay, cutoffTime);
+    cutoffTime = std::min(curTimerDue + iter->mTimerThreadState.mFiringDelay,
+                          cutoffTime);
     MOZ_ASSERT(bundleWakeup <= cutoffTime);
   }
 
-  MOZ_ASSERT(bundleWakeup - mTimers[0].mTimeout <= mTimers[0].mFiringDelay);
+  MOZ_ASSERT(bundleWakeup - firstTimeout <= firstFiringDelay);
 
   return {bundleWakeup, cutoffTime - bundleWakeup};
 }
 
 uint64_t TimerThread::FireDueTimers(TimeDuration aAllowedEarlyFiring) {
-  RemoveLeadingCanceledTimersInternal();
-
   uint64_t timersFired = 0;
   TimeStamp lastNow = TimeStamp::Now();
 
-  // Fire timers that are due. We have to keep removing leading cancelled timers
-  // and looking at the front of the list each time through because firing a
-  // timer can result in timers getting added to/removed from the list.
-  while (!mTimers.IsEmpty()) {
-    Entry& frontEntry = mTimers[0];
-    MOZ_ASSERT(frontEntry.IsTimerInThreadAndUnchanged());
+  // Fire timers that are due. We have to look at the first timer each time
+  // through because firing a timer can result in timers getting added to or
+  // removed from the list.
+  while (nsTimerImpl* timer = mTimers.First()) {
+    MOZ_ASSERT(timer->IsInTimerThread());
 
-    if (lastNow + aAllowedEarlyFiring < frontEntry.mTimeout) {
+    const TimeStamp timeout = timer->TimeoutInTimerThread();
+    if (lastNow + aAllowedEarlyFiring < timeout) {
       // This timer is not ready to execute yet, and we need to preserve the
       // order of timers, so we might have to stop here. First let's
       // re-evaluate 'now' though, because some time might have passed since
       // we last got it.
       lastNow = TimeStamp::Now();
-      if (lastNow + aAllowedEarlyFiring < frontEntry.mTimeout) {
+      if (lastNow + aAllowedEarlyFiring < timeout) {
         break;
       }
     }
@@ -680,11 +666,9 @@ uint64_t TimerThread::FireDueTimers(TimeDuration aAllowedEarlyFiring) {
     // instead of on the thread it targets.
     {
       ++timersFired;
-      LogTimerEvent::Run run(frontEntry.mTimerImpl.get());
-      PostTimerEvent(frontEntry);
-      // Note that the call to PostTimerEvent moved mTimerImpl out of
-      // postMe before unlocking and locking mMonitor. The now canceled
-      // slot may be removed below if it was not re-used already.
+      LogTimerEvent::Run run(timer);
+      const uint64_t timerSeq = timer->TimerSeqInTimerThread();
+      PostTimerEvent(mTimers.PopFirst().forget(), timerSeq);
     }
 
     // PostTimerEvent releases mMonitor, which means that mShutdown could have
@@ -693,8 +677,6 @@ uint64_t TimerThread::FireDueTimers(TimeDuration aAllowedEarlyFiring) {
     if (mShutdown) {
       break;
     }
-
-    RemoveLeadingCanceledTimersInternal();
   }
 
   return timersFired;
@@ -895,9 +877,10 @@ nsresult TimerThread::AddTimer(nsTimerImpl* aTimer,
 
   MOZ_ASSERT(!aTimer->IsInTimerThread());
 
-  // Add the timer to our list.
-  AddTimerInternal(*aTimer);
+  // Add the timer to our list. It is marked first, because the tree compares
+  // it while inserting it.
   aTimer->SetIsInTimerThread(true);
+  AddTimerInternal(*aTimer, firingDelay);
 
   if (wakeUpTimerThread) {
     mNotified = true;
@@ -939,11 +922,7 @@ nsresult TimerThread::RemoveTimer(nsTimerImpl* aTimer,
 #endif
 
   // Note: The timer thread is *not* awoken.
-  // The removed-timer entry is just left null, and will be reused (by a new or
-  // re-set timer) or discarded (when the timer thread logic handles non-null
-  // timers around it).
-  // If this was the front timer, and in the unlikely case that its entry is not
-  // soon reused by a re-set timer, the timer thread will wake up at the
+  // If this was the first timer, the timer thread will wake up at the
   // previously-scheduled time, but will quickly notice that there is no actual
   // pending timer, and will restart its wait until the following real timeout.
 
@@ -978,95 +957,47 @@ TimeStamp TimerThread::FindNextFireTimeForCurrentThread(TimeStamp aDefault,
   TimerThreadMonitorAutoLock lock(mMonitor);
   AUTO_TIMERS_STATS(TimerThread_FindNextFireTimeForCurrentThread);
 
-  for (const Entry& entry : mTimers) {
-    const nsTimerImpl* timer = entry.mTimerImpl;
-    if (timer) {
-      if (entry.mTimeout > aDefault) {
-        return aDefault;
-      }
-
-      // Don't yield to timers created with the *_LOW_PRIORITY type.
-      if (!timer->IsLowPriority()) {
-        bool isOnCurrentThread = false;
-        nsresult rv =
-            timer->mEventTarget->IsOnCurrentThread(&isOnCurrentThread);
-        if (NS_SUCCEEDED(rv) && isOnCurrentThread) {
-          return entry.mTimeout;
-        }
-      }
-
-      if (aSearchBound == 0) {
-        // Couldn't find any non-low priority timers for the current thread.
-        // Return a compromise between a very short and a long idle time.
-        TimeStamp fallbackDeadline =
-            TimeStamp::Now() + TimeDuration::FromMilliseconds(16);
-        return fallbackDeadline < aDefault ? fallbackDeadline : aDefault;
-      }
-
-      --aSearchBound;
+  for (const nsTimerImpl& timer : mTimers) {
+    const TimeStamp timeout = timer.TimeoutInTimerThread();
+    if (timeout > aDefault) {
+      return aDefault;
     }
+
+    // Don't yield to timers created with the *_LOW_PRIORITY type.
+    if (!timer.IsLowPriority()) {
+      bool isOnCurrentThread = false;
+      nsresult rv = timer.mEventTarget->IsOnCurrentThread(&isOnCurrentThread);
+      if (NS_SUCCEEDED(rv) && isOnCurrentThread) {
+        return timeout;
+      }
+    }
+
+    if (aSearchBound == 0) {
+      // Couldn't find any non-low priority timers for the current thread.
+      // Return a compromise between a very short and a long idle time.
+      TimeStamp fallbackDeadline =
+          TimeStamp::Now() + TimeDuration::FromMilliseconds(16);
+      return fallbackDeadline < aDefault ? fallbackDeadline : aDefault;
+    }
+
+    --aSearchBound;
   }
 
   // No timers for this thread, return the default.
   return aDefault;
 }
 
-void TimerThread::AssertTimersSortedAndUnique() {
-  MOZ_ASSERT(std::is_sorted(mTimers.begin(), mTimers.end()),
-             "mTimers must be sorted.");
-  MOZ_ASSERT(
-      std::adjacent_find(mTimers.begin(), mTimers.end()) == mTimers.end(),
-      "mTimers must not contain duplicate entries.");
-}
-
 // This function must be called from within a lock
 // Also: we hold the mutex for the nsTimerImpl.
-void TimerThread::AddTimerInternal(nsTimerImpl& aTimer) {
+void TimerThread::AddTimerInternal(nsTimerImpl& aTimer,
+                                   TimeDuration aFiringDelay) {
   mMonitor.AssertCurrentThreadOwns();
   aTimer.mMutex.AssertCurrentThreadOwns();
   AUTO_TIMERS_STATS(TimerThread_AddTimerInternal);
   LogTimerEvent::LogDispatch(&aTimer);
 
-  // Do the AddRef here.
-  Entry toBeAdded{aTimer};
-  size_t insertAt = mTimers.IndexOfFirstElementGt(toBeAdded);
-
-  if (insertAt > 0 && !mTimers[insertAt - 1].mTimerImpl) {
-    // Very common scenario in practice: The timer just before the insertion
-    // point is canceled, overwrite it.
-    // Note: This is most likely common because we often cancel and re-add the
-    // same timer even shortly after having it added before, such that we find
-    // our very own canceled slot here, given the order of the array.
-    AUTO_TIMERS_STATS(TimerThread_AddTimerInternal_ReuseBefore);
-    mTimers[insertAt - 1] = std::move(toBeAdded);
-    AssertTimersSortedAndUnique();
-    return;
-  }
-
-  bool usedEmptySlot = false;
-
-  if (insertAt < mTimers.Length()) {
-    // We shift the elements manually until we find an empty slot if any.
-    AUTO_TIMERS_STATS(TimerThread_AddTimerInternal_ShiftAndFindEmptySlot);
-    Span<Entry> tail = Span{mTimers}.From(insertAt);
-    for (Entry& e : tail) {
-      if (!e.mTimerImpl) {
-        e = std::move(toBeAdded);
-        usedEmptySlot = true;
-        break;
-      }
-      std::swap(e, toBeAdded);
-    }
-  }
-
-  if (!usedEmptySlot) {
-    // If we did not find an empty slot while shifting: append. Only this step
-    // may cause a re-alloc, if needed.
-    AUTO_TIMERS_STATS(TimerThread_AddTimerInternal_Expand);
-    mTimers.AppendElement(std::move(toBeAdded));
-  }
-
-  AssertTimersSortedAndUnique();
+  aTimer.mTimerThreadState.mFiringDelay = aFiringDelay;
+  mTimers.Insert(&aTimer);
 }
 
 // This function must be called from within a lock
@@ -1080,38 +1011,17 @@ bool TimerThread::RemoveTimerInternal(nsTimerImpl& aTimer) {
     return false;
   }
 
-  size_t removeAt = mTimers.BinaryIndexOf(EntryKey{aTimer});
-  if (removeAt != nsTArray<Entry>::NoIndex) {
-    MOZ_ASSERT(mTimers[removeAt].mTimerImpl == &aTimer);
-    // Mark the timer as canceled, defer the removal to the timer thread.
-    mTimers[removeAt].mTimerImpl = nullptr;
-    AssertTimersSortedAndUnique();
-    return true;
-  }
-
-  MOZ_ASSERT_UNREACHABLE("Not found in the list but it should be!?");
-  return false;
+  // The caller holds its own reference, so the tree's is never the last.
+  mTimers.Remove(&aTimer);
+  return true;
 }
 
-void TimerThread::RemoveLeadingCanceledTimersInternal() {
-  mMonitor.AssertCurrentThreadOwns();
-  AUTO_TIMERS_STATS(TimerThread_RemoveLeadingCanceledTimersInternal);
-
-  // Let's check if we are still sorted before removing the canceled timers.
-  AssertTimersSortedAndUnique();
-
-  size_t toRemove = 0;
-  while (toRemove < mTimers.Length() && !mTimers[toRemove].mTimerImpl) {
-    ++toRemove;
-  }
-  mTimers.RemoveElementsAt(0, toRemove);
-}
-
-void TimerThread::PostTimerEvent(Entry& aPostMe) {
+void TimerThread::PostTimerEvent(already_AddRefed<nsTimerImpl> aTimer,
+                                 uint64_t aTimerSeq) {
   mMonitor.AssertCurrentThreadOwns();
   AUTO_TIMERS_STATS(TimerThread_PostTimerEvent);
 
-  RefPtr<nsTimerImpl> timer(std::move(aPostMe.mTimerImpl));
+  RefPtr<nsTimerImpl> timer(aTimer);
   timer->SetIsInTimerThread(false);
 
 #if TIMER_THREAD_STATISTICS
@@ -1149,7 +1059,7 @@ void TimerThread::PostTimerEvent(Entry& aPostMe) {
 
   nsCOMPtr<nsIEventTarget> lockedTargetPtr = timer->mEventTarget;
   RefPtr<nsTimerEvent> lockedEventPtr = ::new (KnownNotNull, p)
-      nsTimerEvent(timer.forget(), aPostMe.mTimerSeq, mProfilerThreadId);
+      nsTimerEvent(timer.forget(), aTimerSeq, mProfilerThreadId);
   {
     TimerThreadMonitorAutoUnlock unlock(mMonitor);
     // Ensure references are released while we're unlocked.
@@ -1381,12 +1291,8 @@ nsresult TimerThread::GetTimers(nsTArray<RefPtr<nsITimer>>& aRetVal) {
   nsTArray<RefPtr<nsTimerImpl>> timers;
   {
     TimerThreadMonitorAutoLock lock(mMonitor);
-    for (const auto& entry : mTimers) {
-      nsTimerImpl* timer = entry.mTimerImpl;
-      if (!timer) {
-        continue;
-      }
-      timers.AppendElement(timer);
+    for (nsTimerImpl& timer : mTimers) {
+      timers.AppendElement(&timer);
     }
   }
 

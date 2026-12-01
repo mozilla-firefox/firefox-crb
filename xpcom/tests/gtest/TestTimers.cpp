@@ -1034,3 +1034,78 @@ TEST(Timers, HighResFuncCallback)
       "TestTimers::HighResFuncCallback"_ns,
       [&] { return !first.IsNull() && !second.IsNull() && !third.IsNull(); });
 }
+
+namespace {
+
+struct BurstState {
+  size_t mFired = 0;
+  bool mLateFired = false;
+  nsCOMPtr<nsITimer> mLate;
+};
+
+void OnLateTimer(nsITimer*, void* aClosure) {
+  static_cast<BurstState*>(aClosure)->mLateFired = true;
+}
+
+void OnTriggerTimer(nsITimer*, void* aClosure) {
+  auto* state = static_cast<BurstState*>(aClosure);
+  MOZ_ALWAYS_SUCCEEDS(state->mLate->InitHighResolutionWithNamedFuncCallback(
+      &OnLateTimer, state, TimeDuration::Zero(), nsITimer::TYPE_ONE_SHOT,
+      "TestTimers::AddTimerDuringBurst::late"_ns));
+}
+
+void OnBurstTimer(nsITimer*, void* aClosure) {
+  ++static_cast<BurstState*>(aClosure)->mFired;
+}
+
+}  // namespace
+
+// The timer thread fires timers up to 250us early, so the burst below fires in
+// the same wakeup as the trigger timer. The late timer armed by the trigger is
+// usually due before the rest of the burst, so it becomes the first timer while
+// the burst is being fired, and must still fire. Whether that happens depends
+// on thread timing. This guards against a firing loop that keeps its position
+// in the timer list across the unlock in PostTimerEvent.
+TEST(Timers, AddTimerDuringBurst)
+{
+  static constexpr size_t kBurstSize = 1000;
+  static constexpr size_t kRounds = 20;
+  const TimeDuration burstOffset = TimeDuration::FromMicroseconds(240);
+
+  for (size_t round = 0; round < kRounds; ++round) {
+    BurstState state;
+    state.mLate = NS_NewTimer(GetCurrentSerialEventTarget());
+    const TimeStamp target =
+        TimeStamp::Now() + TimeDuration::FromMilliseconds(20);
+
+    nsCOMPtr<nsITimer> trigger = NS_NewTimer(GetCurrentSerialEventTarget());
+    MOZ_ALWAYS_SUCCEEDS(trigger->InitHighResolutionWithNamedFuncCallback(
+        &OnTriggerTimer, &state, target - TimeStamp::Now(),
+        nsITimer::TYPE_ONE_SHOT,
+        "TestTimers::AddTimerDuringBurst::trigger"_ns));
+
+    nsTArray<nsCOMPtr<nsITimer>> burst;
+    for (size_t i = 0; i < kBurstSize; ++i) {
+      nsCOMPtr<nsITimer> timer = NS_NewTimer(GetCurrentSerialEventTarget());
+      MOZ_ALWAYS_SUCCEEDS(timer->InitHighResolutionWithNamedFuncCallback(
+          &OnBurstTimer, &state, target + burstOffset - TimeStamp::Now(),
+          nsITimer::TYPE_ONE_SHOT, "TestTimers::AddTimerDuringBurst"_ns));
+      burst.AppendElement(std::move(timer));
+    }
+
+    // Keeps the predicate below evaluated even if no other timer fires.
+    nsCOMPtr<nsITimer> tick;
+    MOZ_ALWAYS_SUCCEEDS(NS_NewTimerWithCallback(
+        getter_AddRefs(tick), [](nsITimer*) {}, 100,
+        nsITimer::TYPE_REPEATING_SLACK,
+        "TestTimers::AddTimerDuringBurst::tick"_ns));
+    const TimeStamp giveUp = TimeStamp::Now() + TimeDuration::FromSeconds(30);
+    SpinEventLoopUntil<ProcessFailureBehavior::IgnoreAndContinue>(
+        "TestTimers::AddTimerDuringBurst"_ns, [&] {
+          return (state.mFired == kBurstSize && state.mLateFired) ||
+                 TimeStamp::Now() > giveUp;
+        });
+    ASSERT_EQ(state.mFired, kBurstSize);
+    ASSERT_TRUE(state.mLateFired);
+  }
+}
