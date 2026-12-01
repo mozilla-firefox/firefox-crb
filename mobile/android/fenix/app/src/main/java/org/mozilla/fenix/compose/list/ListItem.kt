@@ -170,10 +170,11 @@ fun TextListItem(
  * @param onClick Called when the user clicks on the item.
  * @param onLongClick Called when the user long clicks on the item.
  * @param showDivider Whether or not to display a vertical divider line before the [IconButton] at the end.
- * @param iconPainter [Painter] used to display an [IconButton] after the list item.
- * @param iconButtonModifier [Modifier] to be applied to the icon button.
+ * @param iconPainter [Painter] used to display an icon after the list item.
+ * @param iconButtonModifier [Modifier] to be applied to the icon button, if [onIconClick] is provided.
  * @param iconDescription Content description of the icon.
- * @param onIconClick Called when the user clicks on the icon.
+ * @param onIconClick Called when the user clicks on the icon. An [IconButton] will be displayed if this is provided.
+ *   Otherwise, an [Icon] will be displayed.
  */
 @Composable
 fun FaviconListItem(
@@ -220,7 +221,7 @@ fun FaviconListItem(
             }
         },
         afterListItemAction = {
-            if (iconPainter == null || onIconClick == null) {
+            if (iconPainter == null) {
                 return@ListItem
             }
 
@@ -228,16 +229,14 @@ fun FaviconListItem(
                 VerticalDivider()
             }
 
-            IconButton(
+            TrailingIcon(
+                painter = iconPainter,
+                description = iconDescription,
+                tint = LocalContentColor.current,
                 onClick = onIconClick,
-                contentDescription = iconDescription,
-                modifier = iconButtonModifier.then(Modifier.size(ICON_SIZE)),
-            ) {
-                Icon(
-                    painter = iconPainter,
-                    contentDescription = null,
-                )
-            }
+                enabled = true,
+                modifier = iconButtonModifier,
+            )
         },
     )
 }
@@ -379,6 +378,24 @@ private fun IconListItemAfterIcon(
         VerticalDivider()
     }
 
+    TrailingIcon(
+        painter = painter,
+        description = description,
+        tint = tint,
+        onClick = onClick,
+        enabled = enabled,
+    )
+}
+
+@Composable
+private fun TrailingIcon(
+    painter: Painter,
+    description: String?,
+    tint: Color,
+    onClick: (() -> Unit)?,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
     if (onClick == null) {
         Icon(
             painter = painter,
@@ -389,7 +406,7 @@ private fun IconListItemAfterIcon(
         IconButton(
             onClick = onClick,
             contentDescription = description,
-            modifier = Modifier.size(ICON_SIZE),
+            modifier = modifier.then(Modifier.size(ICON_SIZE)),
             enabled = enabled,
         ) {
             Icon(
@@ -527,9 +544,10 @@ fun SwitchListItem(
  * @param onClick Called when the user clicks on the item.
  * @param onLongClick Called when the user long clicks on the item.
  * @param showDivider Whether or not to display a vertical divider line before the [IconButton] at the end.
- * @param iconPainter [Painter] used to display an [IconButton] after the list item.
+ * @param iconPainter [Painter] used to display an icon after the list item.
  * @param iconDescription Content description of the icon.
- * @param onIconClick Called when the user clicks on the icon.
+ * @param onIconClick Called when the user clicks on the icon. An [IconButton] will be displayed if this is provided.
+ *   Otherwise, an [Icon] will be displayed.
  * @param iconSlot Slot for Composable to be used if [iconPainter] is not supplied.
  */
 @Composable
@@ -578,30 +596,15 @@ fun SelectableFaviconListItem(
             )
         },
         afterListItemAction = {
-            if ((iconPainter == null || onIconClick == null) && iconSlot == null) {
-                return@ListItem
-            }
-
-            if (showDivider) {
-                VerticalDivider()
-            }
-
-            when {
-                iconPainter != null && onIconClick != null -> {
-                    IconButton(
-                        onClick = onIconClick,
-                        contentDescription = iconDescription,
-                        modifier = Modifier.size(ICON_SIZE),
-                    ) {
-                        Icon(
-                            painter = iconPainter,
-                            contentDescription = null,
-                            tint = ListItemDefaults.colors().trailingContentColor,
-                        )
-                    }
-                }
-                iconSlot != null -> iconSlot()
-            }
+            SelectableListItemAfterIcon(
+                showDivider = showDivider,
+                enabled = true,
+                painter = iconPainter,
+                description = iconDescription,
+                tint = ListItemDefaults.colors().trailingContentColor,
+                onClick = onIconClick,
+                iconSlot = iconSlot,
+            )
         },
     )
 }
@@ -637,7 +640,6 @@ fun SelectableFaviconListItem(
  * @param iconSlot Optional Composable slot to be displayed after the list item if [afterIconPainter] is not supplied.
  */
 @Composable
-@Suppress("CognitiveComplexMethod")
 fun SelectableIconListItem(
     label: String,
     isSelected: Boolean,
@@ -684,43 +686,48 @@ fun SelectableIconListItem(
             )
         },
         afterListItemAction = {
-            if (afterIconPainter == null && iconSlot == null) {
-                return@ListItem
-            }
-
-            val tint = if (enabled) afterIconTint else colors.disabledTrailingContentColor
-
-            if (showDivider) {
-                VerticalDivider()
-            }
-
-            when {
-                afterIconPainter != null -> {
-                    if (onAfterIconClick == null) {
-                        Icon(
-                            painter = afterIconPainter,
-                            contentDescription = afterIconDescription,
-                            tint = tint,
-                        )
-                    } else {
-                        IconButton(
-                            onClick = onAfterIconClick,
-                            contentDescription = afterIconDescription,
-                            modifier = Modifier.size(ICON_SIZE),
-                            enabled = enabled,
-                        ) {
-                            Icon(
-                                painter = afterIconPainter,
-                                contentDescription = null,
-                                tint = tint,
-                            )
-                        }
-                    }
-                }
-                iconSlot != null -> iconSlot()
-            }
+            SelectableListItemAfterIcon(
+                showDivider = showDivider,
+                enabled = enabled,
+                painter = afterIconPainter,
+                description = afterIconDescription,
+                tint = if (enabled) afterIconTint else colors.disabledTrailingContentColor,
+                onClick = onAfterIconClick,
+                iconSlot = iconSlot,
+            )
         },
     )
+}
+
+@Composable
+private fun SelectableListItemAfterIcon(
+    showDivider: Boolean,
+    enabled: Boolean,
+    painter: Painter?,
+    description: String?,
+    tint: Color,
+    onClick: (() -> Unit)?,
+    iconSlot: (@Composable () -> Unit)?,
+) {
+    if (painter == null && iconSlot == null) {
+        return
+    }
+
+    if (showDivider) {
+        VerticalDivider()
+    }
+
+    when {
+        painter != null ->
+            TrailingIcon(
+                painter = painter,
+                description = description,
+                tint = tint,
+                onClick = onClick,
+                enabled = enabled,
+            )
+        iconSlot != null -> iconSlot()
+    }
 }
 
 /**
@@ -1006,7 +1013,6 @@ private fun TextListItemWithIconPreview() {
     }
 }
 
-@Suppress("LongMethod")
 @Composable
 @PreviewLightDark
 private fun IconListItemPreview() {
@@ -1043,7 +1049,15 @@ private fun IconListItemPreview() {
                 beforeIconDescription = "click me",
                 isBeforeIconHighlighted = true,
             )
+        }
+    }
+}
 
+@Composable
+@PreviewLightDark
+private fun IconListItemWithAfterIconPreview() {
+    FirefoxTheme {
+        Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
             IconListItem(
                 label = "Left icon list item + right icon",
                 onClick = {},
@@ -1066,42 +1080,29 @@ private fun IconListItemPreview() {
             )
 
             IconListItem(
-                label = "Left icon list item + right icon (disabled)",
-                enabled = false,
-                onClick = {},
-                beforeIconPainter = painterResource(iconsR.drawable.mozac_ic_folder_24),
-                beforeIconDescription = "click me",
-                afterIconPainter = painterResource(iconsR.drawable.mozac_ic_chevron_right_24),
-                afterIconDescription = null,
-            )
-
-            IconListItem(
-                label = "Left icon list item highlighted + right icon (disabled)",
-                enabled = false,
-                onClick = {},
-                beforeIconPainter = painterResource(iconsR.drawable.mozac_ic_folder_24),
-                beforeIconDescription = "click me",
-                afterIconPainter = painterResource(iconsR.drawable.mozac_ic_chevron_right_24),
-                afterIconDescription = null,
-                isBeforeIconHighlighted = true,
-            )
-
-            IconListItem(
-                label = "Left icon list item + right icon (disabled)",
-                enabled = false,
-                onClick = {},
-                beforeIconPainter = painterResource(iconsR.drawable.mozac_ic_folder_24),
-                beforeIconDescription = "click me",
-                afterIconPainter = painterResource(iconsR.drawable.mozac_ic_chevron_right_24),
-                afterIconDescription = null,
-            )
-
-            IconListItem(
                 label = "Colorful icon list item",
                 enabled = true,
                 onClick = {},
                 beforeIconTint = Color.Unspecified,
                 beforeIconPainter = painterResource(iconsR.drawable.mozac_ic_shield_slash_multicolor_24),
+                beforeIconDescription = "click me",
+                afterIconPainter = painterResource(iconsR.drawable.mozac_ic_chevron_right_24),
+                afterIconDescription = null,
+            )
+        }
+    }
+}
+
+@Composable
+@PreviewLightDark
+private fun IconListItemDisabledPreview() {
+    FirefoxTheme {
+        Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
+            IconListItem(
+                label = "Left icon list item + right icon (disabled)",
+                enabled = false,
+                onClick = {},
+                beforeIconPainter = painterResource(iconsR.drawable.mozac_ic_folder_24),
                 beforeIconDescription = "click me",
                 afterIconPainter = painterResource(iconsR.drawable.mozac_ic_chevron_right_24),
                 afterIconDescription = null,
@@ -1306,7 +1307,6 @@ private fun SelectableFaviconListItemPreview(
 
 @Composable
 @Preview(name = "SelectableIconListItem", uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Suppress("LongMethod")
 private fun SelectableIconListItemPreview() {
     FirefoxTheme {
         Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
@@ -1343,7 +1343,15 @@ private fun SelectableIconListItemPreview() {
                 beforeIconPainter = painterResource(iconsR.drawable.mozac_ic_folder_24),
                 beforeIconDescription = "click me",
             )
+        }
+    }
+}
 
+@Composable
+@Preview(name = "SelectableIconListItem with a right icon", uiMode = Configuration.UI_MODE_NIGHT_YES)
+private fun SelectableIconListItemWithAfterIconPreview() {
+    FirefoxTheme {
+        Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
             SelectableIconListItem(
                 label = "Left icon list item + right icon",
                 isSelected = false,
