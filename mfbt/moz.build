@@ -58,6 +58,7 @@ EXPORTS.mozilla = [
     "InitializedOnce.h",
     "IntegerRange.h",
     "IntegerTypeTraits.h",
+    "IntrusiveRedBlackTree.h",
     "JSONWriter.h",
     "JsRust.h",
     "Latin1.h",
