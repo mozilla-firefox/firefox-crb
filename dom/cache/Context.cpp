@@ -695,17 +695,24 @@ Context::ActionRunnable::Run() {
       mState = STATE_RUNNING;
 
       Maybe<CipherKey> maybeCipherKey;
+      nsresult keyRv = NS_OK;
       if (mCipherKeyManager) {
         auto keyResult = mCipherKeyManager->Ensure("db"_ns);
         if (keyResult.isErr()) {
-          Resolve(keyResult.inspectErr());
-          break;
+          keyRv = keyResult.unwrapErr();
+        } else {
+          maybeCipherKey = Some(keyResult.unwrap());
         }
-        maybeCipherKey = Some(keyResult.unwrap());
       }
 
-      mAction->RunOnTarget(SafeRefPtrFromThis(), mDirectoryMetadata, mData,
-                           maybeCipherKey);
+      if (NS_SUCCEEDED(keyRv)) {
+        mAction->RunOnTarget(SafeRefPtrFromThis(), mDirectoryMetadata, mData,
+                             maybeCipherKey);
+      } else {
+        // The Action cannot run without its key. Resolve in its place, as if
+        // it had failed synchronously, so the code below completes us.
+        Resolve(keyRv);
+      }
 
       mData = nullptr;
 
