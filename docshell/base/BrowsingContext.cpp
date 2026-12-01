@@ -2315,22 +2315,32 @@ nsresult BrowsingContext::CheckFramebusting(nsDocShellLoadState* aLoadState) {
       }
     }
 
+    // If the source, the top-level document and the destination are all
+    // same-site, it is allowed.
+    Document* topDoc = GetExtantDocument();
+    Document* sourceDoc = bc->GetExtantDocument();
+    if (topDoc && sourceDoc &&
+        topDoc->NodePrincipal()->IsSameSite(aLoadState->URI()) &&
+        sourceDoc->NodePrincipal()->IsSameSite(aLoadState->URI())) {
+      return NS_OK;
+    }
+
     if (bc->GetDOMWindow()) {
       nsGlobalWindowOuter::Cast(bc->GetDOMWindow())
           ->FireRedirectBlockedEvent(aLoadState->URI());
     }
 
     nsAutoCString frameURL;
-    if (bc->GetDocument() &&
+    if (bc->GetExtantDocument() &&
         NS_SUCCEEDED(
-            bc->GetDocument()->GetPrincipal()->GetAsciiSpec(frameURL))) {
+            bc->GetExtantDocument()->GetPrincipal()->GetAsciiSpec(frameURL))) {
       nsContentUtils::ReportToConsoleNonLocalized(
           NS_ConvertUTF8toUTF16(nsPrintfCString(
               R"(Attempting to navigate the top-level browsing context from )"
               R"(frame with url "%s" which is neither same-origin nor has )"
               R"(the required user interaction.)",
               frameURL.get())),
-          nsIScriptError::errorFlag, "DOM"_ns, bc->GetDocument());
+          nsIScriptError::errorFlag, "DOM"_ns, bc->GetExtantDocument());
     }
   }
 
