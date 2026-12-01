@@ -461,7 +461,6 @@ toolkit/components/url-classifier/UrlClassifierHashCompleter.sys.mjs
 toolkit/components/url-classifier/UrlClassifierLib.sys.mjs
 toolkit/components/url-classifier/UrlClassifierListManager.sys.mjs
 toolkit/components/url-classifier/UrlClassifierRemoteSettingsService.sys.mjs
-toolkit/components/urlformatter/URLFormatter.sys.mjs
 toolkit/components/utils/ClientEnvironment.sys.mjs
 toolkit/components/utils/FilterExpressions.sys.mjs
 toolkit/components/utils/JsonSchemaValidator.sys.mjs
