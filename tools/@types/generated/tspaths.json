@@ -7474,6 +7474,9 @@
       "resource://testing-common/AppData.sys.mjs": [
         "../../../testing/modules/AppData.sys.mjs"
       ],
+      "resource://testing-common/AsyncCallController.sys.mjs": [
+        "../../../testing/modules/AsyncCallController.sys.mjs"
+      ],
       "resource://testing-common/AsyncSpellCheckTestHelper.sys.mjs": [
         "../../../editor/AsyncSpellCheckTestHelper.sys.mjs"
       ],
