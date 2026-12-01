@@ -1234,8 +1234,7 @@ toolbar[inactive="true"] .urlbar,
   background-color: var(--toolbarbutton-icon-fill-attention);
   color: var(--toolbarbutton-icon-fill-attention-text);
   border-radius: var(--border-radius-small);
-  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-  font-size: 0.8em;
+  font-size: var(--font-size-small);
   height: var(--icon-size-medium);
   min-width: var(--icon-size-medium);
   text-align: center;
@@ -1267,8 +1266,7 @@ toolbar[inactive="true"] .urlbar,
 
 #urlbar-zoom-button {
   appearance: none;
-  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-  font-size: 0.8em;
+  font-size: var(--font-size-small);
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   padding: 3px 7px;
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
@@ -1468,8 +1466,7 @@ toolbar[inactive="true"] .urlbar,
 /* Fade a little the icon so that the + badge is more evident and the button
    is less likely to be visually confused with a normal search shortcut */
 .searchbar-engine-one-off-add-engine[image]:not(:hover) > .button-box > .button-icon {
-  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-  opacity: 0.7;
+  opacity: var(--opacity-deemphasized);
 }
 
 .searchmode-switcher {
