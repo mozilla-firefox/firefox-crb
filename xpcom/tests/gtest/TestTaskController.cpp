@@ -4,6 +4,7 @@
 
 #include <stdint.h>  // uint32_t
 
+#include "gtest/MozGTestBench.h"  // MOZ_GTEST_BENCH
 #include "gtest/gtest.h"
 #include "mozilla/Atomics.h"         // Atomic
 #include "mozilla/EventQueue.h"      // EventQueuePriority
@@ -309,5 +310,84 @@ TEST(TaskController, RescheduleOrderOffMainThread)
   ASSERT_TRUE(logger2.GetLog() == "222");
   ASSERT_TRUE(logger3.GetLog() == "333");
 }
+
+static constexpr uint32_t kBenchRunnables = 100000;
+
+static void DispatchAndDrain(uint32_t aBacklog, bool aMixedPriorities) {
+  uint32_t ran = 0;
+  for (uint32_t i = 0; i < kBenchRunnables; i += aBacklog) {
+    for (uint32_t j = 0; j < aBacklog; j++) {
+      EventQueuePriority priority = aMixedPriorities && (j % 2)
+                                        ? EventQueuePriority::MediumHigh
+                                        : EventQueuePriority::Normal;
+      NS_DispatchToMainThreadQueue(
+          NS_NewRunnableFunction("DispatchAndDrain", [&ran] { ran++; }),
+          priority);
+    }
+    NS_ProcessPendingEvents(nullptr);
+  }
+  ASSERT_EQ(ran, kBenchRunnables);
+}
+
+MOZ_GTEST_BENCH(TaskController, PerfDispatchOneByOne,
+                [] { DispatchAndDrain(1, false); });
+
+MOZ_GTEST_BENCH(TaskController, PerfDispatchBacklog,
+                [] { DispatchAndDrain(1000, false); });
+
+MOZ_GTEST_BENCH(TaskController, PerfDispatchBacklogMixed,
+                [] { DispatchAndDrain(1000, true); });
+
+class CountingTask : public Task {
+ public:
+  CountingTask(uint32_t* aCounter, TaskManager* aManager)
+      : Task(Kind::MainThreadOnly, EventQueuePriority::Normal),
+        mCounter(aCounter) {
+    SetManager(aManager);
+  }
+
+  TaskResult Run() override {
+    (*mCounter)++;
+    return TaskResult::Complete;
+  }
+
+#ifdef MOZ_COLLECTING_RUNNABLE_TELEMETRY
+  bool GetName(nsACString& aName) override {
+    aName.AssignLiteral("CountingTask");
+    return true;
+  }
+#endif
+
+ private:
+  uint32_t* mCounter;
+};
+
+// Changes the priority of its tasks on every turn of the event loop.
+class TogglingTaskManager : public TaskManager {
+ public:
+  int32_t GetPriorityModifierForEventLoopTurn(
+      const MutexAutoLock& aProofOfLock) override {
+    mModifier = 1 - mModifier;
+    return mModifier;
+  }
+
+ private:
+  int32_t mModifier = 0;
+};
+
+static constexpr uint32_t kBenchModifierTasks = 1000;
+
+// Each task run changes the managed tasks' priority, which reorders them among
+// as many unmanaged tasks.
+MOZ_GTEST_BENCH(TaskController, PerfPriorityModifierChanges, [] {
+  RefPtr manager = MakeRefPtr<TogglingTaskManager>();
+  uint32_t ran = 0;
+  for (uint32_t i = 0; i < kBenchModifierTasks; i++) {
+    TaskController::Get()->AddTask(MakeAndAddRef<CountingTask>(&ran, manager));
+    TaskController::Get()->AddTask(MakeAndAddRef<CountingTask>(&ran, nullptr));
+  }
+  NS_ProcessPendingEvents(nullptr);
+  ASSERT_EQ(ran, 2 * kBenchModifierTasks);
+});
 
 }  // namespace TestTaskController
