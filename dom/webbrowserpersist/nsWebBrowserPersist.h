@@ -165,6 +165,10 @@ class nsWebBrowserPersist final : public nsIInterfaceRequestor,
   nsTArray<DocData*> mDocList;
   nsTArray<CleanupData*> mCleanupList;
   nsTArray<nsCString> mFilenameList;
+  // Appended to from OnDataAvailable, which usually runs on a background
+  // thread.
+  mozilla::Mutex mSavedFilePathsMutex;
+  nsTArray<nsString> mSavedFilePaths MOZ_GUARDED_BY(mSavedFilePathsMutex);
   bool mFirstAndOnlyUse;
   bool mSavingDocument;
   // mCancel is used from both the main thread, and (inside OnDataAvailable)
