@@ -9,6 +9,7 @@
 #include "YCbCrUtils.h"
 #include "libyuv/convert.h"
 #include "libyuv/convert_from_argb.h"
+#include "libyuv/planar_functions.h"
 #include "libyuv/scale_argb.h"
 #include "mozilla/PodOperations.h"
 #include "mozilla/RefPtr.h"
@@ -816,6 +817,41 @@ static nsresult SwapRGBA(DataSourceSurface* aSurface,
   return NS_OK;
 }
 
+// Points the chroma of aData, an NV12 or NV21 image's data with Cb and Cr
+// interleaved in one plane, at a planar copy of them held in aPlanes.
+static nsresult SplitInterleavedChroma(PlanarYCbCrData& aData,
+                                       ImagePixelFormat aFormat,
+                                       nsTArray<uint8_t>& aPlanes) {
+  MOZ_ASSERT(aFormat == ImagePixelFormat::NV12 ||
+             aFormat == ImagePixelFormat::NV21);
+  const Maybe<PlanarYCbCrData::PlaneSizes> sizes = aData.GetPlaneSizes();
+  if (!sizes) {
+    return NS_ERROR_INVALID_ARG;
+  }
+  const IntSize chromaSize = sizes->mCbCr;
+  const CheckedInt<size_t> planeLength =
+      CheckedInt<size_t>(chromaSize.width) * chromaSize.height;
+  const CheckedInt<size_t> length = planeLength * 2;
+  if (!length.isValid()) {
+    return NS_ERROR_INVALID_ARG;
+  }
+  if (!aPlanes.SetLength(length.value(), mozilla::fallible)) {
+    return NS_ERROR_OUT_OF_MEMORY;
+  }
+  const bool crFirst = aFormat == ImagePixelFormat::NV21;
+  uint8_t* first = aPlanes.Elements();
+  uint8_t* second = first + planeLength.value();
+  libyuv::SplitUVPlane(crFirst ? aData.mCrChannel : aData.mCbChannel,
+                       aData.mCbCrStride, first, chromaSize.width, second,
+                       chromaSize.width, chromaSize.width, chromaSize.height);
+  aData.mCbChannel = crFirst ? second : first;
+  aData.mCrChannel = crFirst ? first : second;
+  aData.mCbCrStride = chromaSize.width;
+  aData.mCbSkip = 0;
+  aData.mCrSkip = 0;
+  return NS_OK;
+}
+
 nsresult ConvertToRGBA(Image* aImage, const SurfaceFormat& aDestFormat,
                        uint8_t* aDestBuffer, int aDestStride) {
   if (!aImage) {
@@ -870,6 +906,20 @@ nsresult ConvertToRGBA(Image* aImage, const IntRect& aSourceRect,
     // the data whose picture is the region.
     PlanarYCbCrData region = *data;
     region.mPictureRect = aSourceRect;
+    // ConvertYCbCrToRGB32 reads Cb and Cr from two planes of consecutive
+    // samples, so interleaved chroma has to be split into such planes first.
+    nsTArray<uint8_t> chromaPlanes;
+    if (data->mYSkip || data->mCbSkip || data->mCrSkip) {
+      const Maybe<ImagePixelFormat> format = ImageToPixelFormat(aImage);
+      if (format != Some(ImagePixelFormat::NV12) &&
+          format != Some(ImagePixelFormat::NV21)) {
+        return NS_ERROR_NOT_IMPLEMENTED;
+      }
+      nsresult rv = SplitInterleavedChroma(region, *format, chromaPlanes);
+      if (NS_FAILED(rv)) {
+        return rv;
+      }
+    }
     nsresult result =
         ConvertYCbCrToRGB32(region, convertedFormat, aDestBuffer,
                             AssertedCast<int32_t>(aDestStride), premultOp);
