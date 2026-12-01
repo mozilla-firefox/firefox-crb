@@ -566,7 +566,8 @@ export const AIWindowTestUtils = {
   AIWINDOW_URL: "chrome://browser/content/aiwindow/aiWindow.html",
 
   /**
-   * Captures the model continuation after two searches trigger a sidebar handoff.
+   * Captures the model continuation after a failed search triggers a sidebar
+   * handoff.
    *
    * @param {MockEngineManager} engineManager - The mocked model endpoint.
    * @param {MockSearchManager} searchManager - The mocked search endpoint.
@@ -575,15 +576,13 @@ export const AIWindowTestUtils = {
    */
   async captureSearchHandoff(engineManager, searchManager, query) {
     const { Assert } = context().scope;
-    const toolParams = { query };
-    await engineManager.respondToWithToolCall({
-      toolName: "search_the_web",
-      toolParams,
-    });
-    await searchManager.respondTo({ response: { results: [] } });
     const handoffId = await engineManager.respondToWithToolCall({
       toolName: "search_the_web",
-      toolParams,
+      toolParams: { query },
+    });
+    await searchManager.respondTo({
+      response: "upstream exploded",
+      status: 503,
     });
     const continuation = await engineManager.captureRequest({
       purpose: "chat",
