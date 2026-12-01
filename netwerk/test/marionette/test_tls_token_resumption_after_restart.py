@@ -26,7 +26,7 @@ H2_HOST = "0rtt-accept-h2.example.com"
 
 PBM_OA = {"privateBrowsingId": 1}
 
-# Opens an HTTPS request and returns {status, resumed, protocol}.
+# Opens an HTTPS request and returns {status, resumed, protocol, serverCert}.
 # Must run in chrome context (needs Cc/Ci and securityInfo access).
 OPEN_CONNECTION_SCRIPT = """
 const [url, originAttributes, resolve] = arguments;
@@ -56,10 +56,14 @@ channel.asyncOpen({
     let status = null;
     let resumed = false;
     let protocol = null;
+    let serverCert = false;
     try { status = channel.responseStatus; } catch (_) {}
     try { protocol = channel.protocolVersion; } catch (_) {}
     try { resumed = channel.securityInfo.resumed; } catch (_) {}
-    resolve({ status, resumed, protocol });
+    try {
+      serverCert = channel.securityInfo.serverCert.getRawDER().length > 0;
+    } catch (_) {}
+    resolve({ status, resumed, protocol, serverCert });
   },
 });
 """
@@ -307,6 +311,7 @@ class TLSTokenRestartTests(SSLTokensCacheMixin):
         self._reset_telemetry()
         r = self.fetch(host)
         self.assertTrue(r["resumed"], "Connection must resume via the disk token")
+        self.assertTrue(r["serverCert"], "Resumed connection must have a server cert")
         self.assertEqual(self._token_resumption(), {"tcp_restored/resumed": 1})
         counts = self.early_data_counts()
         if counts is not None:

@@ -481,9 +481,16 @@ function addSSLTokensCertList(
     populated = true;
     for (let certDER of chainDER) {
       let li = document.createElement("li");
-      let { subject, commonName } = sslTokensCertInfo(certDER);
-      li.textContent = commonName || subject;
-      li.title = subject;
+      if (!certDER.length) {
+        document.l10n.setAttributes(
+          li,
+          "about-networking-ssl-tokens-cert-missing"
+        );
+      } else {
+        let { subject, commonName } = sslTokensCertInfo(certDER);
+        li.textContent = commonName || subject;
+        li.title = subject;
+      }
       ul.appendChild(li);
     }
   };
@@ -642,6 +649,13 @@ function buildSSLTokensCertificateCell(entry, groupKey, openKeys) {
     subject.textContent = commonName || fullSubject;
     subject.title = fullSubject;
     td.appendChild(subject);
+  } else {
+    let missing = document.createElement("div");
+    document.l10n.setAttributes(
+      missing,
+      "about-networking-ssl-tokens-cert-missing"
+    );
+    td.appendChild(missing);
   }
 
   let flagsDetails = document.createElement("details");

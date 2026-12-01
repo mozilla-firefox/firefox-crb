@@ -35,6 +35,8 @@
 #include "nsSocketTransportService2.h"
 #include "nsThreadUtils.h"
 #include "nsURLHelper.h"
+#include "ssl.h"
+#include "sslexp.h"
 
 using mozilla::AutoSafeJSContext;
 using mozilla::dom::Sequence;
@@ -1275,6 +1277,23 @@ static nsresult CreateUint8Array(JSContext* aCx, Span<const uint8_t> aData,
   return NS_OK;
 }
 
+static Span<const uint8_t> RestoreServerCertFromNSSToken(
+    const nsTArray<uint8_t>& aToken, SessionCacheInfo& aInfo) {
+  SSLResumptionTokenInfo tokenInfo;
+  if (SSL_GetResumptionTokenInfo(aToken.Elements(), aToken.Length(), &tokenInfo,
+                                 sizeof(tokenInfo)) != SECSuccess) {
+    return {};
+  }
+  bool restored = tokenInfo.peerCert && aInfo.RestoreServerCert(Span(
+                                            tokenInfo.peerCert->derCert.data,
+                                            tokenInfo.peerCert->derCert.len));
+  SSL_DestroyResumptionTokenInfo(&tokenInfo);
+  if (!restored) {
+    return {};
+  }
+  return aInfo.mHandshakeCertificatesBytes->ElementAt(0);
+}
+
 static nsresult InitCertDER(JSContext* aCx, Span<const uint8_t> aDER,
                             dom::Uint8Array& aOut) {
   JS::Rooted<JSObject*> obj(aCx);
@@ -1354,7 +1373,7 @@ nsresult Dashboard::GetSSLTokensCache(SSLTokensCacheData* aData) {
         info.mIsBuiltCertChainRootBuiltInRoot.isNothing()
             ? -1
             : (*info.mIsBuiltCertChainRootBuiltInRoot ? 1 : 0);
-    nsresult rv = InitCertDER(cx, info.mServerCertBytes,
+    nsresult rv = InitCertDER(cx, RestoreServerCertFromNSSToken(token, info),
                               entry->mServerCertDER.Construct());
     NS_ENSURE_SUCCESS(rv, rv);
 

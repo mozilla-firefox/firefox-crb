@@ -43,6 +43,7 @@
 #include "nsProxyRelease.h"
 #include "nsStringStream.h"
 #include "ssl.h"
+#include "sslexp.h"
 #include "sslproto.h"
 
 using namespace mozilla;
@@ -1199,8 +1200,17 @@ void HandshakeCallback(PRFileDesc* fd, void* client_data) {
   if (infoObject->HasServerCert()) {
     MOZ_LOG(gPIPNSSLog, LogLevel::Debug,
             ("HandshakeCallback KEEPING existing cert\n"));
-  } else {
-    infoObject->RebuildCertificateInfoFromSSLTokenCache();
+  } else if (channelInfo.resumed) {
+    nsTArray<uint8_t> serverCertDER;
+    UniqueSECItemArray peerCertChain;
+    SECStatus chainRv =
+        SSL_PeerCertificateChainDER(fd, TempPtrToSetter(&peerCertChain));
+    if (chainRv == SECSuccess && peerCertChain && peerCertChain->len > 0) {
+      serverCertDER.AppendElements(peerCertChain->items[0].data,
+                                   peerCertChain->items[0].len);
+    }
+    infoObject->RebuildCertificateInfoFromSSLTokenCache(
+        std::move(serverCertDER));
   }
 
   // Check if the user has added an override for a certificate error.

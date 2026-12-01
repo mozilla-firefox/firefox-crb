@@ -298,7 +298,8 @@ CommonSocketControl::IsAcceptableForHost(const nsACString& hostname,
   return NS_OK;
 }
 
-void CommonSocketControl::RebuildCertificateInfoFromSSLTokenCache() {
+void CommonSocketControl::RebuildCertificateInfoFromSSLTokenCache(
+    nsTArray<uint8_t>&& aServerCertDER) {
   COMMON_SOCKET_CONTROL_ASSERT_ON_OWNING_THREAD();
   if (!mSessionCacheInfo) {
     MOZ_LOG(
@@ -309,13 +310,19 @@ void CommonSocketControl::RebuildCertificateInfoFromSSLTokenCache() {
   }
 
   mozilla::net::SessionCacheInfo& info = *mSessionCacheInfo;
-  nsCOMPtr<nsIX509Cert> cert(
-      new nsNSSCertificate(std::move(info.mServerCertBytes)));
-  SetServerCert(cert, info.mEVStatus);
   if (info.mOverridableErrorCategory !=
       nsITransportSecurityInfo::OverridableErrorCategory::ERROR_UNSET) {
     SetStatusErrorBits(info.mOverridableErrorCategory);
   }
+  if (!info.RestoreServerCert(aServerCertDER)) {
+    MOZ_LOG(gPIPNSSLog, LogLevel::Debug,
+            ("CommonSocketControl::RebuildCertificateInfoFromSSLTokenCache "
+             "has no matching server cert."));
+    return;
+  }
+
+  nsCOMPtr<nsIX509Cert> cert(new nsNSSCertificate(std::move(aServerCertDER)));
+  SetServerCert(cert, info.mEVStatus);
   SetCertificateTransparencyStatus(info.mCertificateTransparencyStatus);
   if (info.mSucceededCertChainBytes) {
     SetSucceededCertChain(std::move(*info.mSucceededCertChainBytes));
