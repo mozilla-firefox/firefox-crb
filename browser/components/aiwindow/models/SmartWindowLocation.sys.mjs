@@ -9,15 +9,13 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 const lazy = XPCOMUtils.declareLazy({
   GeolocationUtils:
     "moz-src:///browser/components/urlbar/private/GeolocationUtils.sys.mjs",
+  retryIntervalMs: { pref: "browser.smartwindow.location.retryIntervalMs" },
 });
 
 const LOCATION_ENABLED_PREF = "browser.smartwindow.location.enabled";
 
-const RETRY_INTERVAL_MS = 5 * 60 * 1000;
 const MAX_FIELD_LENGTH = 100;
 const CONTROL_OR_WHITESPACE = /[\p{Cc}\s]+/gu;
-
-let retryIntervalMs = RETRY_INTERVAL_MS;
 
 /**
  * Keeps the client's approximate location for Smart Window in memory. The
@@ -87,7 +85,7 @@ class _SmartWindowLocation {
     if (!this.#refreshPromise) {
       if (
         this.#lastFailedAttemptMs !== null &&
-        ChromeUtils.now() - this.#lastFailedAttemptMs < retryIntervalMs
+        ChromeUtils.now() - this.#lastFailedAttemptMs < lazy.retryIntervalMs
       ) {
         return;
       }
@@ -180,16 +178,6 @@ function normalizeField(value) {
     .slice(0, MAX_FIELD_LENGTH)
     .trimEnd()
     .toWellFormed();
-}
-
-/**
- * Test-only seam: overrides how long a failed lookup suppresses retries.
- *
- * @param {number|null} ms - Interval in milliseconds, or null to restore the
- *   default.
- */
-export function _setRetryIntervalForTesting(ms) {
-  retryIntervalMs = ms ?? RETRY_INTERVAL_MS;
 }
 
 export const SmartWindowLocation = new _SmartWindowLocation();
