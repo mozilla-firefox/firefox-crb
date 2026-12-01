@@ -4256,7 +4256,7 @@ export class UpdateService {
    * Returns a boolean indicating whether there are any download listeners
    */
   get hasDownloadListeners() {
-    return !!this._downloadListeners.length;
+    return !!this._downloadListeners.size;
   }
 
   /*
