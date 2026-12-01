@@ -122,6 +122,7 @@ if CONFIG["OS_TARGET"] == "WINNT":
     ]
 else:
     UNIFIED_SOURCES += [
+        "TestFileDescriptorCopy.cpp",
         "TestFilePreferencesUnix.cpp",
     ]
 
