@@ -7967,6 +7967,9 @@ static void DrawTextRun(const gfxTextRun* aTextRun,
   params.fontPalette = aParams.fontPalette;
   params.callbacks = aParams.callbacks;
   params.hasTextShadow = aParams.hasTextShadow;
+  // The context color isn't set when the fill is transparent and the text is
+  // stroked, so pass the foreground color for color glyphs explicitly.
+  params.foregroundColor = Some(sRGBColor::FromABGR(aParams.textColor));
   if (aParams.callbacks) {
     aParams.callbacks->NotifyBeforeText(aParams.paintingShadows,
                                         aParams.textColor);
