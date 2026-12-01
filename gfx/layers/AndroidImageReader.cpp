@@ -479,6 +479,8 @@ void AndroidImageReader::ExpireRemoteFrame() {
   // frame. Images carry no frame ID.
   gfxCriticalNoteOnce << "Remote ImageReader frame timed out";
   RefPtr<AndroidImageWrapper> image = DisconnectRemoteLocked();
+  // The last reference can delete the AImage. Keep that native call
+  // outside the monitor so reader callbacks can still take it.
   MonitorAutoUnlock unlock(mMonitor);
   image = nullptr;
 }
@@ -1206,9 +1208,18 @@ AndroidImageReader::AcquirePendingImage() {
     }
     return AcquireImageResult::Failure;
   }
+
+  RefPtr<AndroidImageWrapper> previous;
+  previous.swap(mCurrentImage);
   mCurrentImage = new AndroidImageWrapper(this, image, nativeBuffer, size,
                                           format, std::move(fence), *crop);
   mCurrentFrameId = frameId;
+  if (previous) {
+    // Publish the new image and its ID under the monitor, then unlock
+    // before dropping the reference that may delete the old AImage.
+    MonitorAutoUnlock unlock(mMonitor);
+    previous = nullptr;
+  }
 
   MOZ_ASSERT(mAcquiredImageCount.load() <= mMaxImageCount);
 
@@ -1387,37 +1398,44 @@ RefPtr<AndroidImageConsumer> GpuProcessAndroidImageReaderMap::GetImageConsumer(
   MOZ_ASSERT(wr::RenderThread::IsInRenderThread());
   MOZ_ASSERT(aGL);
 
-  MonitorAutoLock lock(mMonitor);
-
-  const auto it = mImageReaders.find(aImageReaderId);
-  if (it == mImageReaders.end()) {
-    return nullptr;
-  }
-
-  auto* holder = it->second.get();
-
-  if (holder->mImageConsumer) {
-    if (holder->mImageConsumer->mGL == aGL) {
-      return holder->mImageConsumer;
+  // Strong references outlive each lock scope, including on failure. Their
+  // destructors may ultimately unregister the reader from this map.
+  RefPtr<AndroidImageReader> imageReader;
+  {
+    MonitorAutoLock lock(mMonitor);
+    const auto it = mImageReaders.find(aImageReaderId);
+    if (it == mImageReaders.end()) {
+      return nullptr;
     }
-    MOZ_ASSERT_UNREACHABLE("unexpected to be called");
-    return nullptr;
+    auto* holder = it->second.get();
+    if (holder->mImageConsumer) {
+      if (holder->mImageConsumer->mGL == aGL) {
+        return holder->mImageConsumer;
+      }
+      MOZ_ASSERT_UNREACHABLE("unexpected GL context");
+      return nullptr;
+    }
+    imageReader = RefPtr<AndroidImageReader>(holder->mImageReader);
   }
-
-  RefPtr<AndroidImageReader> imageReader(holder->mImageReader);
   if (!imageReader) {
     return nullptr;
   }
 
-  RefPtr<AndroidImageConsumer> imageConsumer;
-  imageConsumer = AndroidImageConsumer::Create(imageReader, aGL);
+  RefPtr<AndroidImageConsumer> imageConsumer =
+      AndroidImageConsumer::Create(imageReader, aGL);
   if (!imageConsumer) {
-    MOZ_ASSERT_UNREACHABLE("unexpected to be called");
     return nullptr;
   }
-
-  holder->mImageConsumer = imageConsumer;
-
+  {
+    MonitorAutoLock lock(mMonitor);
+    const auto it = mImageReaders.find(aImageReaderId);
+    if (it == mImageReaders.end()) {
+      return nullptr;
+    }
+    // Consumer creation/destruction is serialized on the render thread.
+    MOZ_ASSERT(!it->second->mImageConsumer);
+    it->second->mImageConsumer = imageConsumer;
+  }
   return imageConsumer;
 }
 
