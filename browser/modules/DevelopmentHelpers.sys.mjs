@@ -7,7 +7,14 @@
  * non-local builds.
  */
 
-class DevelopmentHelpersController {
+export class DevelopmentHelpers {
+  /**
+   * @param {Window} window
+   */
+  static init(window) {
+    new DevelopmentHelpers(window).init();
+  }
+
   #window;
 
   /**
@@ -53,5 +60,3 @@ class DevelopmentHelpersController {
     document.getElementById("menu_FilePopup").appendChild(menuitem);
   }
 }
-
-var DevelopmentHelpers = new DevelopmentHelpersController(window);
