@@ -76,9 +76,12 @@ export const SingleSelect = ({
     // Currently only enabled for sidebar experiment prefs
     const allowedActions = ["SET_PREF"];
     const allowedPrefs = [
+      "sidebar.main.tools",
       "sidebar.revamp",
       "sidebar.verticalTabs",
       "sidebar.visibility",
+      "browser.ml.chat.provider",
+      "browser.ml.chat.openSidebarOnProviderChange",
     ];
     const checkAction = action => {
       if (!allowedActions.includes(action.type)) {
@@ -102,7 +105,11 @@ export const SingleSelect = ({
   // When screen renders for first time or user navigates back, update state to
   // check default option.
   useEffect(() => {
-    if (isSingleSelect && !activeSingleSelectSelections[singleSelectId]) {
+    if (
+      isSingleSelect &&
+      !activeSingleSelectSelections[singleSelectId] &&
+      content.tiles.selected !== ""
+    ) {
       let newActiveSingleSelect =
         content.tiles?.selected || content.tiles?.data[0].id;
 
