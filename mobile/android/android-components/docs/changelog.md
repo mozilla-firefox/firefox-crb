@@ -5,6 +5,8 @@ permalink: /changelog/
 ---
 
 # 163.0 (In Development)
+* **service-nimbus**
+  * ⚠️ **Breaking change**: Removed the `microsurvey` metrics and `NimbusMessagingControllerInterface.onMicrosurveyCompleted`, `onMicrosurveyShown`, `onMicrosurveyPrivacyNoticeTapped`, `onMicrosurveyDismissed`, `onMicrosurveySentConfirmationShown` and `onMicrosurveyStarted`. Apps define and record the microsurvey telemetry themselves, and use `onMessageClicked` and `onMessageDismissed` to record that a microsurvey was completed or dismissed. [Bug XXX](https://bugzilla.mozilla.org/show_bug.cgi?id=XXX)
 * **compose-base**
   * 🆕 Added `CFRTooltip`, `CFR` and their supporting types in `mozilla.components.compose.base.cfr`. [Bug 2096210](https://bugzilla.mozilla.org/show_bug.cgi?id=2096210)
 * **compose-cfr**
