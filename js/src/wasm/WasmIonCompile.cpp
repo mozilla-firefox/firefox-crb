@@ -9396,9 +9396,15 @@ bool FunctionCompiler::emitContNew() {
   }
   curBlock_->add(stub);
 
+  MDefinition* allocSite =
+      loadAllocSiteInstanceData(readAllocSiteIndex(typeIndex));
+  if (!allocSite) {
+    return false;
+  }
+
   MDefinition* result = nullptr;
-  if (!emitInstanceCall2(readBytecodeOffset(), SASigContNew, func, stub,
-                         &result)) {
+  if (!emitInstanceCall3(readBytecodeOffset(), SASigContNew, func, stub,
+                         allocSite, &result)) {
     return false;
   }
   iter().setResult(result);
