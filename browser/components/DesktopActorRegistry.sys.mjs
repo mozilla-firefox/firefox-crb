@@ -370,6 +370,7 @@ let JSWINDOWACTORS = {
         "BackupUI:FlushEmbeddedComponentPersistentData": {
           wantUntrusted: true,
         },
+        "BackupUI:ClearPendingBackupLocation": { wantUntrusted: true },
         "BackupUI:ErrorBarDismissed": { wantUntrusted: true },
         "BackupUI:FindBackupsInWellKnownLocations": { wantUntrusted: true },
         "BackupUI:ProbeDefaultBackupDir": { wantUntrusted: true },

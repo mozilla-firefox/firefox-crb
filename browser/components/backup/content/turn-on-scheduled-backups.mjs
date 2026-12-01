@@ -236,6 +236,7 @@ export default class TurnOnScheduledBackups extends MozLitElement {
         bubbles: true,
         detail: {
           win: window.browsingContext,
+          deferSave: true,
         },
       })
     );
@@ -313,6 +314,11 @@ export default class TurnOnScheduledBackups extends MozLitElement {
       this._newPath = "";
       this._newIconURL = "";
       this._newLabel = "";
+      this.dispatchEvent(
+        new CustomEvent("BackupUI:ClearPendingBackupLocation", {
+          bubbles: true,
+        })
+      );
     }
 
     if (this.passwordOptionsExpandedEl) {
