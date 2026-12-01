@@ -62,12 +62,12 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import mozilla.components.browser.icons.compose.Favicon
 import mozilla.components.compose.base.Switch
 import mozilla.components.compose.base.badge.BADGE_SIZE_SMALL
 import mozilla.components.compose.base.badge.BadgedIcon
 import mozilla.components.compose.base.button.IconButton
 import mozilla.components.compose.base.button.RadioButton
+import mozilla.components.compose.base.favicon.LocalFaviconRenderer
 import mozilla.components.compose.base.modifier.thenConditional
 import mozilla.components.compose.base.theme.information
 import mozilla.components.ui.icons.R as iconsR
@@ -75,6 +75,7 @@ import org.mozilla.fenix.theme.FirefoxTheme
 
 private val LIST_ITEM_HEIGHT = 56.dp
 private val ICON_SIZE = 24.dp
+private val FAVICON_SHAPE = RoundedCornerShape(2.dp)
 
 private const val TOAST_LENGTH = Toast.LENGTH_SHORT
 
@@ -159,6 +160,8 @@ fun TextListItem(
  * @param label The label in the list item.
  * @param url Website [url] for which the favicon will be shown.
  * @param modifier [Modifier] to be applied to the layout.
+ * @param isPrivate Whether or not a private request (like in private browsing) should be used to download the favicon
+ *   (if needed).
  * @param faviconShape The shape used to clip the favicon. Defaults to a slightly rounded rectangle.
  * @param labelModifier [Modifier] to be applied to the label.
  * @param description An optional description text below the label.
@@ -177,7 +180,8 @@ fun FaviconListItem(
     label: String,
     url: String,
     modifier: Modifier = Modifier,
-    faviconShape: Shape = RoundedCornerShape(2.dp),
+    isPrivate: Boolean = false,
+    faviconShape: Shape = FAVICON_SHAPE,
     labelModifier: Modifier = Modifier,
     description: String? = null,
     maxDescriptionLines: Int = 1,
@@ -206,10 +210,12 @@ fun FaviconListItem(
                     modifier = Modifier.size(ICON_SIZE),
                 )
             } else {
-                Favicon(
+                LocalFaviconRenderer.current.Favicon(
                     url = url,
                     size = ICON_SIZE,
+                    modifier = Modifier,
                     shape = faviconShape,
+                    isPrivate = isPrivate,
                 )
             }
         },
@@ -514,6 +520,8 @@ fun SwitchListItem(
  * @param url Website [url] for which the favicon will be shown.
  * @param isSelected The selected state of the item.
  * @param modifier [Modifier] to be applied to the layout.
+ * @param isPrivate Whether or not a private request (like in private browsing) should be used to download the favicon
+ *   (if needed).
  * @param description An optional description text below the label.
  * @param faviconPainter Optional painter to use when fetching a new favicon is unnecessary.
  * @param onClick Called when the user clicks on the item.
@@ -530,6 +538,7 @@ fun SelectableFaviconListItem(
     url: String,
     isSelected: Boolean,
     modifier: Modifier = Modifier,
+    isPrivate: Boolean = false,
     description: String? = null,
     faviconPainter: Painter? = null,
     onClick: (() -> Unit)? = null,
@@ -557,7 +566,13 @@ fun SelectableFaviconListItem(
                             modifier = Modifier.size(ICON_SIZE),
                         )
                     } else {
-                        Favicon(url = url, size = ICON_SIZE)
+                        LocalFaviconRenderer.current.Favicon(
+                            url = url,
+                            size = ICON_SIZE,
+                            modifier = Modifier,
+                            shape = FAVICON_SHAPE,
+                            isPrivate = isPrivate,
+                        )
                     }
                 },
             )

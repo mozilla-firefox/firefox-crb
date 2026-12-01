@@ -39,6 +39,7 @@ dependencies {
     api project(':components:support-images')
 
     implementation project(':components:browser-state')
+    implementation project(':components:compose-base')
     implementation project(':components:concept-base')
     implementation project(':components:concept-engine')
     implementation project(':components:concept-fetch')
