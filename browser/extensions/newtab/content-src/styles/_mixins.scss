@@ -251,10 +251,29 @@ $side-col-width-px: $col-width-px * 2;
   white-space: nowrap;
 }
 
+// Bug 2099462: widget cards are translucent over a wallpaper, so in light mode a
+// dark wallpaper shows through and the default interactive border (gray-45)
+// drops below 3:1 against the card. Use darker grays there. The dark-mode
+// values match the Nova tokens. --input-border-color and --input-border are
+// resolved on :root, so redeclare them to pick up the new value.
+@mixin widget-wallpaper-contrast-tokens {
+  :root.nova-tokens:is(.lightWallpaper, .darkWallpaper) & {
+    // Forced colors also matches prefers-contrast, so this skips both.
+    @media not all and (prefers-contrast) {
+      --border-color-interactive: light-dark(var(--color-gray-50), var(--color-gray-40));
+      --border-color-interactive-hover: light-dark(var(--color-gray-55), var(--color-gray-20));
+      --border-color-interactive-active: light-dark(var(--color-gray-55), var(--color-gray-15));
+      --input-border-color: var(--border-color-interactive);
+      --input-border: var(--border-width) solid var(--input-border-color);
+    }
+  }
+}
+
 // Baseline styles for all widgets
 @mixin widget-base-style {
   @include widget-size-transition-tokens;
   @include newtab-card-style;
+  @include widget-wallpaper-contrast-tokens;
 
   padding: var(--space-medium);
   border: var(--card-border);

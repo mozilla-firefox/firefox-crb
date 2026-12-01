@@ -52,6 +52,15 @@
     --timer-celebration-trailing: #FF9565;
     // Diverges from --border-color for dark-mode contrast on translucent surfaces.
     --timer-ring-idle-color: light-dark(var(--color-gray-20), var(--color-gray-30));
+
+    // Bug 2099462: over a wallpaper the card is translucent, so in light mode
+    // the gray-20 track all but vanishes on a dark wallpaper. gray-50 keeps it
+    // at 3:1 against the card.
+    :root:is(.lightWallpaper, .darkWallpaper) & {
+      @media not all and (prefers-contrast) {
+        --timer-ring-idle-color: light-dark(var(--color-gray-50), var(--color-gray-30));
+      }
+    }
     // Newtab-scoped tokens for the small timer (no design-system equivalents).
     --timer-small-ring-size: 60px;
     --timer-small-ring-thickness: 10.75px;

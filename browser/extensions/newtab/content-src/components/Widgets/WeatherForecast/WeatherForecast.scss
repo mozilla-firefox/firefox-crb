@@ -1,5 +1,6 @@
 .weather-forecast-widget {
   @include newtab-card-style;
+  @include widget-wallpaper-contrast-tokens;
 
   position: relative;
   text-decoration: none;
