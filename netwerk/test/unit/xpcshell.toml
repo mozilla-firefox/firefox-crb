@@ -2132,6 +2132,14 @@ skip-if = [
   "os == 'win' && msix", # Bug 1808049
 ]
 
+["test_webtransport_datagram_open_at_shutdown.js"]
+prefs = ["network.http.happy_eyeballs_enabled=true"]
+run-sequentially = ["true"] # http3server
+skip-if = [
+  "os == 'android'",
+  "os == 'win' && msix", # Bug 1807931
+]
+
 ["test_webtransport_simple.js"]
 run-sequentially = ["true"] # http3server
 skip-if = [
