@@ -21,9 +21,9 @@ macosx64-aarch64-custom-car:
     run:
         arguments: [
             car_macosx_arm.tar.zst,
-            blink_symbol_level=0,
             chrome_pgo_phase=2,
             dcheck_always_on=false,
+            enable_dsyms=true,
             enable_nacl=false,
             enable_resource_allowlist_generation=false,
             is_chrome_branded=false,
@@ -31,10 +31,10 @@ macosx64-aarch64-custom-car:
             is_component_build=false,
             is_debug=false,
             is_official_build=true,
-            symbol_level=0,
+            symbol_level=2,
             target_cpu="arm64",
             use_clang_modules=false,
-            v8_symbol_level=0,
+            use_dwarf5=true,
             # metagen re-runs gn in a temp out dir, where the
             # //out/Default/MacOSX.sdk path falls outside root_build_dir.
             v8_use_metagen=false

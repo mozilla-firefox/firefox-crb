@@ -305,4 +305,12 @@ if [ "$IS_ANDROID" = true ]; then
   tar -C "$(dirname "$SYM_DIR")" -c "$(basename "$SYM_DIR")" \
     | python3 "$GECKO_PATH/taskcluster/scripts/misc/zstdpy" > "$SYM_ARTIFACT"
   mv "$SYM_ARTIFACT" "$UPLOAD_DIR"
+elif [[ $(uname -s) == "Darwin" ]]; then
+  SYM_ARTIFACT="${ARTIFACT_NAME%.tar.zst}_symbols.tar.zst"
+  SYM_DIR="chromium-symbols"
+  mkdir "$SYM_DIR"
+  mv src/out/Default/*.dSYM "$SYM_DIR/"
+  tar -c "$SYM_DIR" \
+    | python3 "$GECKO_PATH/taskcluster/scripts/misc/zstdpy" > "$SYM_ARTIFACT"
+  mv "$SYM_ARTIFACT" "$UPLOAD_DIR"
 fi
