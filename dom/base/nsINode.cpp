@@ -596,6 +596,7 @@ const nsINode* ChildIndexCache::sLastAccessedParent = nullptr;
 const nsINode* nsINode::sObserverChainStart = nullptr;
 nsINode* nsINode::sObserverChainSkipTo = nullptr;
 uint32_t nsINode::sMutationObserverCallbackBitsGeneration = 0;
+uint64_t nsINode::sChildListGeneration = 0;
 
 static_assert(alignof(nsINode) > NODE_OBSERVER_BITS_MASK,
               "mSubtreeRootAndObserverBits needs free low bits");
@@ -2345,6 +2346,7 @@ void nsINode::AppendChildToChildList(nsIContent* aKid) {
   MOZ_ASSERT(!aKid->mNextSibling);
 
   RemoveFromCache(this);
+  ++sChildListGeneration;
 
   if (mFirstChild) {
     nsIContent* lastChild = GetLastChild();
@@ -2365,6 +2367,7 @@ void nsINode::InsertChildToChildList(nsIContent* aKid,
   MOZ_ASSERT(aNextSibling);
 
   RemoveFromCache(this);
+  ++sChildListGeneration;
   ChildIndexCache::Invalidate(this, aNextSibling);
 
   nsIContent* previousSibling = aNextSibling->mPreviousOrLastSibling;
@@ -2387,6 +2390,7 @@ void nsINode::DisconnectChild(nsIContent* aKid) {
   MOZ_ASSERT(GetChildCount() > 0);
 
   RemoveFromCache(this);
+  ++sChildListGeneration;
   // Clear the cache if there is a chance the start node is in the disconnected
   // subtree.
   if (!nsINode::IsObserverChainStart(this) && IsInComposedDoc()) {
