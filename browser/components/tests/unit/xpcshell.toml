@@ -49,6 +49,8 @@ skip-if = [
 
 ["test_profileDataUpgrade_loadUILinkPrefs.js"]
 
+["test_profileDataUpgrade_migrateCookieSessionPerms.js"]
+
 ["test_profileDataUpgrade_separatePrivateDefault.js"]
 
 ["test_profileDataUpgrade_smartwindow.js"]

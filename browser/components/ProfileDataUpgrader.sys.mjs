@@ -1163,6 +1163,25 @@ export let ProfileDataUpgrader = {
       }
     }
 
+    // Bug 2065902: Allow for Session cookie permissions used to clear a
+    // site's data on shutdown. That now lives in persist-data-on-shutdown
+    // as DENY
+    if (existingDataVersion < 186) {
+      Services.perms.getAllByTypes(["cookie"]).forEach(p => {
+        if (p.expireType != Services.perms.EXPIRE_NEVER) {
+          return;
+        }
+        if (p.capability == Ci.nsICookiePermission.ACCESS_SESSION) {
+          Services.perms.addFromPrincipal(
+            p.principal,
+            "persist-data-on-shutdown",
+            Ci.nsIPermissionManager.DENY_ACTION
+          );
+          Services.perms.removePermission(p);
+        }
+      });
+    }
+
     // Update the migration version.
     Services.prefs.setIntPref("browser.migration.version", newVersion);
   },

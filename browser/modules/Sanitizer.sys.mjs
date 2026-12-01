@@ -1287,10 +1287,15 @@ async function sanitizeOnShutdown(progress) {
     let selectedPrincipals = [];
     // Let's see if we have to forget some particular site.
     for (let permission of Services.perms.all) {
-      if (
-        permission.type != "cookie" ||
-        permission.capability != Ci.nsICookiePermission.ACCESS_SESSION
-      ) {
+      let isSessionCookiePermission =
+        permission.type == "cookie" &&
+        permission.capability == Ci.nsICookiePermission.ACCESS_SESSION;
+
+      let isClearOnShutdownPermission =
+        permission.type == "persist-data-on-shutdown" &&
+        permission.capability == Ci.nsIPermissionManager.DENY_ACTION;
+
+      if (!isSessionCookiePermission && !isClearOnShutdownPermission) {
         continue;
       }
 
@@ -1448,7 +1453,11 @@ function isShutdownExceptionApplicable(
 function isCookieSession(principal) {
   return (
     Services.perms.testPermissionFromPrincipal(principal, "cookie") ==
-    Ci.nsICookiePermission.ACCESS_SESSION
+      Ci.nsICookiePermission.ACCESS_SESSION ||
+    Services.perms.testPermissionFromPrincipal(
+      principal,
+      "persist-data-on-shutdown"
+    ) == Ci.nsIPermissionManager.DENY_ACTION
   );
 }
 

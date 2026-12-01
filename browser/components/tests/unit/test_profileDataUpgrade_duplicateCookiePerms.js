@@ -6,14 +6,14 @@
  * permissions (used as clear-on-shutdown exceptions before this version)
  * should be duplicated as persist-data-on-shutdown ALLOW permissions so
  * users keep their shutdown protection after the permission split. Cookie
- * DENY and SESSION permissions are not duplicated.
+ * DENY permissions are not duplicated. SESSION permissions are handled by the
+ * step 186 migration, see test_profileDataUpgrade_migrateCookieSessionPerms.js.
  */
 
 "use strict";
 
 const ALLOW_ORIGIN = "https://www.mozilla.org";
 const DENY_ORIGIN = "https://www.google.com";
-const SESSION_ORIGIN = "https://www.example.org";
 
 function principalFromOrigin(origin) {
   return Services.scriptSecurityManager.createContentPrincipalFromOrigin(
@@ -47,12 +47,11 @@ add_task(async function test_duplicateCookieAllowToPersistDataOnShutdown() {
 
   addCookiePerm(ALLOW_ORIGIN, Ci.nsICookiePermission.ACCESS_ALLOW);
   addCookiePerm(DENY_ORIGIN, Ci.nsICookiePermission.ACCESS_DENY);
-  addCookiePerm(SESSION_ORIGIN, Ci.nsICookiePermission.ACCESS_SESSION);
 
   Assert.equal(
     Services.perms.getAllByTypes(["cookie"]).length,
-    3,
-    "Three cookie permissions are set up"
+    2,
+    "Two cookie permissions are set up"
   );
   Assert.equal(
     Services.perms.getAllByTypes(["persist-data-on-shutdown"]).length,
@@ -64,7 +63,7 @@ add_task(async function test_duplicateCookieAllowToPersistDataOnShutdown() {
 
   Assert.equal(
     Services.perms.getAllByTypes(["cookie"]).length,
-    3,
+    2,
     "All original cookie permissions are still present"
   );
 
@@ -77,11 +76,6 @@ add_task(async function test_duplicateCookieAllowToPersistDataOnShutdown() {
     getPersistPerm(DENY_ORIGIN),
     Services.perms.UNKNOWN_ACTION,
     "DENY cookie origin is not duplicated"
-  );
-  Assert.equal(
-    getPersistPerm(SESSION_ORIGIN),
-    Services.perms.UNKNOWN_ACTION,
-    "SESSION cookie origin is not duplicated"
   );
 
   Assert.equal(
