@@ -944,6 +944,12 @@ class nsIFrame : public nsQueryFrame {
   void SetComputedStyle(ComputedStyle* aStyle) {
     if (aStyle != mComputedStyle) {
       AssertNewStyleIsSane(*aStyle);
+      // The old clip has to be taken with the old style, so this can't wait
+      // for DidSetComputedStyle. RecordLayoutShiftOldClip bails out quickly
+      // for frames that don't clip their descendants.
+      if (PresContext()->LayoutShiftTrackingAllowed()) {
+        RecordLayoutShiftOldClip(aStyle);
+      }
       RefPtr<ComputedStyle> oldComputedStyle = std::move(mComputedStyle);
       mComputedStyle = aStyle;
       DidSetComputedStyle(oldComputedStyle);
@@ -1212,6 +1218,9 @@ class nsIFrame : public nsQueryFrame {
     if (aRect == mRect) {
       return;
     }
+    if (aRebuildDisplayItems && PresContext()->LayoutShiftTrackingAllowed()) {
+      RecordLayoutShiftOldRect();
+    }
     if (mOverflow.mType != OverflowStorageType::Large &&
         mOverflow.mType != OverflowStorageType::None) {
       mozilla::OverflowAreas overflow = GetOverflowAreas();
@@ -1319,6 +1328,31 @@ class nsIFrame : public nsQueryFrame {
    * Return frame's rect without relative positioning
    */
   nsRect GetNormalRect() const;
+
+  /**
+   * Scrollbar, scroll corner and resizer parts, which are the only native
+   * anonymous XUL in content documents, and the thumb of a range input. These
+   * aren't nodes as far as the Layout Instability API is concerned, and Chrome
+   * doesn't track them either. Content in UA widget shadow trees, such as video
+   * controls, is tracked, as the spec's shadow-including traversal requires.
+   */
+  bool IsLayoutShiftWidgetPart() const {
+    if (!mContent || !mContent->IsInNativeAnonymousSubtree()) {
+      return false;
+    }
+    return mContent->IsXULElement() ||
+           Style()->GetPseudoType() == mozilla::PseudoStyleType::MozRangeThumb;
+  }
+
+  /**
+   * Whether moving this frame can be a layout shift, as far as the frame
+   * itself knows. The tracker also excludes frames that haven't been rendered.
+   */
+  bool CanRecordLayoutShift() const {
+    return !HasAnyStateBits(NS_FRAME_FIRST_REFLOW) &&
+           !IsLayoutShiftWidgetPart();
+  }
+
   mozilla::LogicalRect GetLogicalNormalRect(
       mozilla::WritingMode aWritingMode, const nsSize& aContainerSize) const {
     return mozilla::LogicalRect(aWritingMode, GetNormalRect(), aContainerSize);
@@ -3385,6 +3419,18 @@ class nsIFrame : public nsQueryFrame {
   // Returns the axes on which this frame should apply overflow clipping.
   mozilla::PhysicalAxes ShouldApplyOverflowClipping(
       const nsStyleDisplay* aDisp) const;
+
+  // Like ShouldApplyOverflowClipping, but aDisp doesn't have to be our current
+  // display struct, e.g. to know whether we'll clip after a style change.
+  mozilla::PhysicalAxes OverflowClipAxesForDisplay(
+      const nsStyleDisplay* aDisp) const;
+
+  /**
+   * If this frame clips its descendants, as a scroll container or by overflow
+   * clipping, returns that clip relative to this frame: the scroll port, or
+   * the overflow clip rect, which is unbounded in the axes it doesn't clip.
+   */
+  mozilla::Maybe<nsRect> GetClipRectForDescendants() const;
 
   // Returns whether this frame is a block that was supposed to be a
   // scrollframe, but that was suppressed for print.
@@ -5635,7 +5681,26 @@ class nsIFrame : public nsQueryFrame {
    */
   bool mInScrollAnchorChain : 1;
 
+  /**
+   * Stores our current rect in the LayoutShiftTracker, if this frame is
+   * eligible for layout shift tracking. Called before our rect changes.
+   */
+  void RecordLayoutShiftOldRect();
+
+  /**
+   * Records visibility or opacity before its first change since the last
+   * layout shift report.
+   */
+  void RecordLayoutShiftVisibilityChange(bool aWasHidden);
+
  protected:
+  /**
+   * Stores the clip we apply to our descendants in the LayoutShiftTracker, if
+   * we have a stored rect or get one now. Called before the clip may change,
+   * through a style change to aNewStyle or a scroll port change.
+   */
+  void RecordLayoutShiftOldClip(const ComputedStyle* aNewStyle = nullptr);
+
   // Helpers
   /**
    * Can we stop inside this frame when we're skipping non-rendered whitespace?
