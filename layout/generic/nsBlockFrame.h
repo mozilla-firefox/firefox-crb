@@ -485,14 +485,17 @@ class nsBlockFrame : public nsContainerFrame {
   /** move the frames contained by aLine by aDeltaBCoord
    * if aLine is a block, its child floats are added to the state manager
    */
+  // aLayoutShiftPass: see LayoutShiftTracker::AutoLineSlide.
   void SlideLine(BlockReflowState& aState, nsLineBox* aLine,
-                 nscoord aDeltaBCoord);
+                 nscoord aDeltaBCoord, uint32_t& aLayoutShiftPass);
 
   void UpdateLineContainerSize(nsLineBox* aLine,
-                               const nsSize& aNewContainerSize);
+                               const nsSize& aNewContainerSize,
+                               uint32_t& aLayoutShiftPass);
 
   // helper for SlideLine and UpdateLineContainerSize
-  void MoveChildFramesOfLine(nsLineBox* aLine, nscoord aDeltaBCoord);
+  void MoveChildFramesOfLine(nsLineBox* aLine, nscoord aDeltaBCoord,
+                             uint32_t& aLayoutShiftPass);
 
   // Returns block-end edge of children.
   nscoord ComputeFinalSize(const ReflowInput& aReflowInput,
