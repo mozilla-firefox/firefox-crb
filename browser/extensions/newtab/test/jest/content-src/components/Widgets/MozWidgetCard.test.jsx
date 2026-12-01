@@ -72,9 +72,15 @@ function menuItems(menu) {
 
 describe("<MozWidgetCard>", () => {
   let originalIntersectionObserver;
+  let originalShowModal;
+  let originalClose;
   let observerInstances;
 
   beforeEach(() => {
+    originalShowModal = HTMLDialogElement.prototype.showModal;
+    originalClose = HTMLDialogElement.prototype.close;
+    HTMLDialogElement.prototype.showModal = jest.fn();
+    HTMLDialogElement.prototype.close = jest.fn();
     observerInstances = [];
     originalIntersectionObserver = global.IntersectionObserver;
     global.IntersectionObserver = class MockIntersectionObserver {
@@ -93,6 +99,8 @@ describe("<MozWidgetCard>", () => {
 
   afterEach(() => {
     global.IntersectionObserver = originalIntersectionObserver;
+    HTMLDialogElement.prototype.showModal = originalShowModal;
+    HTMLDialogElement.prototype.close = originalClose;
   });
 
   it("draws the entry's icon before its name in the header", () => {
@@ -114,11 +122,77 @@ describe("<MozWidgetCard>", () => {
   it("keeps the menu and the name of a generated widget", () => {
     const { card, menu } = renderCard({ generated: true });
     expect(menuItems(menu)).toEqual([
+      "newtab-widget-about-menu-item",
+      "hr",
       "panel-item",
       "newtab-widget-menu-hide",
       "newtab-widget-section-menu-learn-more",
     ]);
     expect(card).toHaveAttribute("title", "Tally");
+  });
+
+  it("has no About for a non-generated widget", () => {
+    const { menu } = renderCard({ generated: false });
+    expect(
+      menu.querySelector('[data-l10n-id="newtab-widget-about-menu-item"]')
+    ).toBeNull();
+    expect(menuItems(menu)).toEqual([
+      "panel-item",
+      "newtab-widget-menu-hide",
+      "newtab-widget-section-menu-learn-more",
+    ]);
+  });
+
+  it("opens the About dialog and records telemetry", () => {
+    const { card, dispatch, menu } = renderCard({ generated: true });
+    expect(document.querySelector("dialog")).toBeNull();
+
+    fireEvent.click(
+      menu.querySelector('[data-l10n-id="newtab-widget-about-menu-item"]')
+    );
+
+    const dialog = document.querySelector("dialog");
+    expect(dialog).not.toBeNull();
+    expect(card.querySelector("dialog")).toBeNull();
+    expect(HTMLDialogElement.prototype.showModal).toHaveBeenCalledTimes(1);
+    expect(findUserEvent(dispatch, "about").data.widget_source).toBe(
+      "context_menu"
+    );
+  });
+
+  it("reopens after dismissal", () => {
+    const { menu } = renderCard({ generated: true });
+    const about = menu.querySelector(
+      '[data-l10n-id="newtab-widget-about-menu-item"]'
+    );
+    fireEvent.click(about);
+    const dialog = document.querySelector("dialog");
+    expect(dialog).not.toBeNull();
+
+    fireEvent(dialog, new Event("close"));
+    expect(document.querySelector("dialog")).toBeNull();
+
+    fireEvent.click(about);
+    expect(document.querySelector("dialog")).not.toBeNull();
+    expect(HTMLDialogElement.prototype.showModal).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens the About dialog outside the widget wrapper", () => {
+    const { container } = render(
+      <div className="container">
+        <div className="widget-wrapper">
+          {cardElement({ entry: { generated: true }, dispatch: jest.fn() })}
+        </div>
+      </div>
+    );
+
+    fireEvent.click(
+      container.querySelector('[data-l10n-id="newtab-widget-about-menu-item"]')
+    );
+
+    const dialog = document.querySelector("dialog");
+    expect(dialog.parentElement).toBe(container.querySelector(".container"));
+    expect(container.querySelector(".widget-wrapper dialog")).toBeNull();
   });
 
   it("keeps the placeholder for a generated widget without a document", () => {
