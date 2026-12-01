@@ -35,6 +35,8 @@ subsuite = "mozbuild"
 
 ["action/test_run_cargo.py"]
 
+["action/test_rust_artifact_hashes.py"]
+
 ["action/test_tooltool.py"]
 
 ["action/test_wine_exe.py"]
