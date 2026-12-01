@@ -70,6 +70,11 @@ user_pref("layout.css.stylo-threads", 4);
 // sometime wpt runs test even before the document becomes visible, which would
 // delay video.play() and cause play() running in wrong order.
 user_pref("media.block-autoplay-until-in-foreground", false);
+// Tests that open a new tab background the test page, and a 1s timer clamp
+// there slows down tests that poll with setTimeout (e.g. /common/dispatcher).
+user_pref("dom.min_background_timeout_value", 4);
+user_pref("dom.min_background_timeout_value_without_budget_throttling", 4);
+user_pref("dom.timeout.background_throttling_max_budget", -1);
 // Disable dark scrollbars as it can be semi-transparent that many reftests
 // don't expect.
 user_pref("widget.disable-dark-scrollbar", true);
