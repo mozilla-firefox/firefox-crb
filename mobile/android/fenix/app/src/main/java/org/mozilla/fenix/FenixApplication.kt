@@ -44,6 +44,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mozilla.appservices.autofill.AutofillApiException
+import mozilla.components.browser.icons.BrowserIcons
+import mozilla.components.browser.icons.compose.BrowserIconsProvider
 import mozilla.components.browser.state.action.SearchAction.SearchConfigurationAvailabilityChanged
 import mozilla.components.browser.state.action.SystemAction
 import mozilla.components.browser.state.state.selectedOrDefaultPrivateSearchEngine
@@ -156,7 +158,7 @@ private const val BYTES_TO_MEGABYTES_CONVERSION = 1024.0 * 1024.0
  * initializes [Glean] in fenix builds and setup [Megazord] in the main process.
  */
 @Suppress("Registered", "TooManyFunctions", "LargeClass")
-open class FenixApplication : Application(), Provider, ThemeProvider {
+open class FenixApplication : Application(), Provider, ThemeProvider, BrowserIconsProvider {
     init {
         // [TIMER] Record startup timestamp as early as reasonable with some degree of consistency.
         //
@@ -1340,6 +1342,8 @@ open class FenixApplication : Application(), Provider, ThemeProvider {
             components.useCases.wallpaperUseCases.initialize()
         }
     }
+
+    override fun provideBrowserIcons(): BrowserIcons = components.core.icons
 
     @Composable
     override fun provideTheme(): Theme =
