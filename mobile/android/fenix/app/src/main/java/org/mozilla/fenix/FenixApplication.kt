@@ -1166,6 +1166,7 @@ open class FenixApplication : Application(), Provider, ThemeProvider {
             voiceSearchEnabled.set(settings.shouldShowVoiceSearch)
             googleLensEnabled.set(settings.googleLensIntegrationEnabled && settings.googleLensIntegrationUserEnabled)
             openLinksInAppEnabled.set(settings.openLinksInExternalApp)
+            openLinksInVideoSharing.set(settings.openLinksInVideoSharing)
             signedInSync.set(settings.signedInFxaAccount)
             isolatedContentProcessesEnabled.set(settings.isIsolatedProcessEnabled)
             appZygoteIsolatedContentProcessesEnabled.set(settings.isAppZygoteEnabled)
