@@ -93,6 +93,14 @@ async function testSavePageComplete(allow) {
 
     if (allow) {
       ok(!download.error, "Download should not have an error");
+      Assert.deepEqual(
+        [...download.saver.savedFilePaths].sort(),
+        [
+          destFile.path,
+          ...(await IOUtils.getChildren(filesFolder.path)),
+        ].sort(),
+        "Saver should know about every file that was saved"
+      );
       await IOUtils.remove(download.target.path);
       await IOUtils.remove(filesFolder.path, { recursive: true });
     } else {

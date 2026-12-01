@@ -133,6 +133,13 @@ DownloadLegacyTransfer.prototype = {
       aStateFlags & Ci.nsIWebProgressListener.STATE_STOP &&
       aStateFlags & Ci.nsIWebProgressListener.STATE_IS_NETWORK
     ) {
+      // The list of saved files must be read now, because the reference to the
+      // persist object is released below.
+      let savedFilePaths =
+        this._cancelable instanceof Ci.nsIWebBrowserPersist
+          ? this._cancelable.savedFilePaths
+          : null;
+
       // The last file has been received, or the download failed.  Wait for the
       // associated Download object to be available before notifying.
       this._promiseDownload
@@ -148,6 +155,9 @@ DownloadLegacyTransfer.prototype = {
             download.saver.setSha256Hash(this._sha256Hash);
             download.saver.setSignatureInfo(this._signatureInfo);
             download.saver.setRedirects(this._redirects);
+            if (savedFilePaths) {
+              download.saver.setSavedFilePaths(savedFilePaths);
+            }
           }
           download.saver.onTransferFinished(aStatus);
         })

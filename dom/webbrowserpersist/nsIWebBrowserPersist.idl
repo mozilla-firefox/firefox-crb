@@ -99,6 +99,14 @@ interface nsIWebBrowserPersist : nsICancelable
   readonly attribute nsresult result;
 
   /**
+   * Native paths of the local files that have been written to, in the order
+   * they were opened. This includes the files written for a document and all
+   * of its resources, and is complete once the STATE_STOP notification for the
+   * network is sent to the progress listener.
+   */
+  readonly attribute Array<AString> savedFilePaths;
+
+  /**
    * Callback listener for progress notifications. The object that the
    * embbedder supplies may also implement nsIInterfaceRequestor and be
    * prepared to return nsIAuthPrompt or other interfaces that may be required
