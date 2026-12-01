@@ -1,4 +1,11 @@
 [DEFAULT]
+prefs = [
+  # Tabs opening the Smart Window new tab page, as openOnlyAIWindowTab does, can
+  # otherwise take the preloaded page and never finish loading.
+  "browser.newtab.preload=false",
+]
 support-files = ["!/browser/components/aiwindow/ui/test/browser/head.js"]
+
+["browser_chat_browser_tabbable.js"]
 
 ["browser_chat_copy_message.js"]
