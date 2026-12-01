@@ -23,7 +23,7 @@ namespace detail {
 class MOZ_CAPABILITY("mutex") BaseProfilerMutex
     : private ::mozilla::detail::MutexImpl {
  public:
-  BaseProfilerMutex() : ::mozilla::detail::MutexImpl() {}
+  BaseProfilerMutex() = default;
   explicit BaseProfilerMutex(const char* aName)
       : ::mozilla::detail::MutexImpl(), mName(aName) {}
 

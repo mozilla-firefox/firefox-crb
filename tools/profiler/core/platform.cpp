@@ -491,8 +491,13 @@ Json::String ToCompactString(const Json::Value& aJsonValue) {
   return Json::writeString(builder, aJsonValue);
 }
 
+#if defined(XP_WIN) || defined(XP_LINUX)
+constinit /* static */ mozilla::baseprofiler::detail::BaseProfilerMutex
+    ProfilingLog::gMutex;
+#else
 MOZ_RUNINIT /* static */ mozilla::baseprofiler::detail::BaseProfilerMutex
     ProfilingLog::gMutex;
+#endif
 constinit /* static */ mozilla::UniquePtr<Json::Value> ProfilingLog::gLog;
 
 /* static */ void ProfilingLog::Init() {
@@ -2082,7 +2087,11 @@ using ProfilerStateChangeMutex =
     mozilla::baseprofiler::detail::BaseProfilerMutex;
 using ProfilerStateChangeLock =
     mozilla::baseprofiler::detail::BaseProfilerAutoLock;
+#if defined(XP_WIN) || defined(XP_LINUX)
+constinit static ProfilerStateChangeMutex gProfilerStateChangeMutex;
+#else
 MOZ_RUNINIT static ProfilerStateChangeMutex gProfilerStateChangeMutex;
+#endif
 
 struct IdentifiedProfilingStateChangeCallback {
   ProfilingStateSet mProfilingStateSet;
