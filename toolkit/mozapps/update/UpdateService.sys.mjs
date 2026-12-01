@@ -274,6 +274,13 @@ const DEFAULT_SOCKET_RETRYTIMEOUT = 2000;
 // Default maximum number of elevation cancelations per update version before
 // giving up.
 const DEFAULT_CANCELATIONS_OSX_MAX = 3;
+// How much of update.status readStatusFile reads, which is far more than any
+// status line needs.
+const MAX_STATUS_LINE_LENGTH = 1024;
+// Limit on the total length of the file paths recorded in
+// update.install_signature_failure, as a second limit after the updater's own
+// limit on the report.
+const MAX_SIGNATURE_FAILURE_PATHS_LENGTH = 512 * 1024;
 
 // The interval for the update xml write deferred task.
 const XML_SAVER_INTERVAL_MS = 200;
@@ -1158,9 +1165,98 @@ function onStateAccessSuccess() {
 function readStatusFile(dir) {
   let statusFile = dir.clone();
   statusFile.append(FILE_UPDATE_STATUS);
-  let status = readStringFromFile(statusFile) || STATE_NONE;
+  // The status is on the first line. The macOS updater adds details on the
+  // following lines, see readStatusFileDetails.
+  let status =
+    (readStringFromFile(statusFile, MAX_STATUS_LINE_LENGTH) || "").split(
+      "\n"
+    )[0] || STATE_NONE;
   LOG("readStatusFile - status: " + status + ", path: " + statusFile.path);
   return status;
+}
+
+/**
+ * Reads the lines after the status in the update.status file in a directory.
+ *
+ * @param   dir
+ *          The directory that contains the update.status file.
+ * @returns An array of "key: value" lines, empty when there are none.
+ */
+function readStatusFileDetails(dir) {
+  let statusFile = dir.clone();
+  statusFile.append(FILE_UPDATE_STATUS);
+  // The file paths in the details are UTF-8.
+  let bytes = readStringFromFile(statusFile) || "";
+  let text = new TextDecoder().decode(
+    Uint8Array.from(bytes, c => c.charCodeAt(0))
+  );
+  return text.split("\n").slice(1);
+}
+
+/**
+ * Records the result of the full code-signing check that the macOS updater,
+ * elevated or not, runs on the installation before applying an update. It
+ * reports the result in update.status and doesn't refuse the update when the
+ * check fails.
+ *
+ * @param   details
+ *          The lines after the status in update.status.
+ */
+function recordInstallSignatureCheck(details) {
+  let kind = null;
+  let updater = "unknown";
+  let failure = { added: [], altered: [], missing: [] };
+  let pathsLength = 0;
+  let addPath = (list, path) => {
+    pathsLength += path.length;
+    if (pathsLength > MAX_SIGNATURE_FAILURE_PATHS_LENGTH) {
+      failure.truncated = true;
+    } else {
+      list.push(path);
+    }
+  };
+  for (let line of details) {
+    let separator = line.indexOf(": ");
+    if (separator == -1) {
+      continue;
+    }
+    let value = line.slice(separator + 2);
+    switch (line.slice(0, separator)) {
+      case "signature-check-updater":
+        updater = value;
+        break;
+      case "signature-check":
+        kind = value;
+        break;
+      case "signature-check-status":
+        failure.status = parseInt(value);
+        break;
+      case "signature-check-added":
+        addPath(failure.added, value);
+        break;
+      case "signature-check-altered":
+        addPath(failure.altered, value);
+        break;
+      case "signature-check-missing":
+        addPath(failure.missing, value);
+        break;
+      case "signature-check-truncated":
+        failure.truncated ||= value == "true";
+        break;
+    }
+  }
+  if (!kind) {
+    return;
+  }
+  Glean.update.installSignatureCheck.get(updater, kind).add(1);
+  if (kind != "valid") {
+    failure.updater = updater;
+    failure.kind = kind;
+    if (!Number.isFinite(failure.status)) {
+      delete failure.status;
+    }
+    Glean.update.installSignatureFailure.set(failure);
+  }
 }
 
 /**
@@ -1589,12 +1685,12 @@ function writeStringToFile(file, text) {
   }
 }
 
-function readStringFromInputStream(inputStream) {
+function readStringFromInputStream(inputStream, maxLength = Infinity) {
   var sis = Cc["@mozilla.org/scriptableinputstream;1"].createInstance(
     Ci.nsIScriptableInputStream
   );
   sis.init(inputStream);
-  var text = sis.read(sis.available());
+  var text = sis.read(Math.min(sis.available(), maxLength));
   sis.close();
   if (text && text[text.length - 1] == "\n") {
     text = text.slice(0, -1);
@@ -1605,8 +1701,9 @@ function readStringFromInputStream(inputStream) {
 /**
  * Reads a string of text from a file.  A trailing newline will be removed
  * before the result is returned.  This function only works with ASCII text.
+ * At most maxLength bytes are read.
  */
-function readStringFromFile(file) {
+function readStringFromFile(file, maxLength = Infinity) {
   if (!file.exists()) {
     LOG("readStringFromFile - file doesn't exist: " + file.path);
     return null;
@@ -1615,7 +1712,7 @@ function readStringFromFile(file) {
     Ci.nsIFileInputStream
   );
   fis.init(file, FileUtils.MODE_RDONLY, FileUtils.PERMS_FILE, 0);
-  return readStringFromInputStream(fis);
+  return readStringFromInputStream(fis, maxLength);
 }
 
 /**
@@ -2927,6 +3024,15 @@ export class UpdateService {
     // pingStateAndStatusCodes() needs the error code after the colon
     // (ex. "failed: 7"), so keep the untruncated status too.
     const fullStatus = readStatusFile(readyUpdateDir);
+    // A staged update records the updater's code-signing report when staging
+    // ends, so only record it here for an update that was applied without
+    // staging and has finished.
+    if (
+      fullStatus == STATE_SUCCEEDED ||
+      fullStatus.startsWith(STATE_FAILED + ":")
+    ) {
+      recordInstallSignatureCheck(readStatusFileDetails(readyUpdateDir));
+    }
     const statusParts = fullStatus.split(":");
     const status = statusParts[0];
     LOG(`UpdateService:#asyncInit - status = "${status}"`);
@@ -5175,6 +5281,7 @@ export class UpdateManager {
       }
 
       var status = readStatusFile(getReadyUpdateDir());
+      recordInstallSignatureCheck(readStatusFileDetails(getReadyUpdateDir()));
       pingStateAndStatusCodes(update, false, status);
       LOG(`UpdateManager:refreshUpdateStatus - status = ${status}`);
 

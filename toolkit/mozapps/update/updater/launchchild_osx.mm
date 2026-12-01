@@ -622,6 +622,126 @@ bool ReadInstallMARChannels(std::string& aOut) {
   return channels != nil;
 }
 
+// Lines that the updater adds to update.status, describing the result of the
+// full code-signing check of the directory that it updates. That check is
+// reported but doesn't refuse the update.
+static std::string gInstallSignatureReport;
+static bool gIsInstallSignatureReportTruncated = false;
+
+// Limits on gInstallSignatureReport, so that a bundle with an unexpected number
+// of changed files can't make the report grow without bound. Firefox records
+// at most 512K characters of file paths, and a few hundred per list are enough
+// to tell what changed.
+static const size_t kMaxInstallSignatureReportLength = 256 * 1024;
+static const size_t kMaxReportedFilesPerList = 300;
+
+static const char* SignatureFailureKind(OSStatus aStatus) {
+  switch (aStatus) {
+    case errSecCSBadResource:
+    case errSecCSResourcesInvalid:
+      return "resources";
+    case errSecCSUnsealedAppRoot:
+      return "unsealed_app_root";
+    case errSecCSBadNestedCode:
+      return "nested_code";
+    case errSecCSSignatureFailed:
+      return "signature_invalid";
+    case errSecCSReqFailed:
+      return "requirement_failed";
+    default:
+      return "other";
+  }
+}
+
+// Adds a line to gInstallSignatureReport, unless the report has reached its
+// limit, in which case it records that the report was truncated.
+static void AppendToInstallSignatureReport(const char* aKey,
+                                           const std::string& aValue) {
+  static const char kTruncated[] = "signature-check-truncated: true\n";
+  std::string line = std::string(aKey) + ": " + aValue + "\n";
+  for (char& c : line) {
+    if ((c == '\n' || c == '\r') && &c != &line.back()) {
+      c = '?';
+    }
+  }
+  if (gIsInstallSignatureReportTruncated) {
+    return;
+  }
+  if (gInstallSignatureReport.size() + line.size() + sizeof(kTruncated) >
+      kMaxInstallSignatureReportLength) {
+    gInstallSignatureReport += kTruncated;
+    gIsInstallSignatureReportTruncated = true;
+    return;
+  }
+  gInstallSignatureReport += line;
+}
+
+// Adds the files listed under aKey in aErrorInfo, as paths relative to the root
+// of the bundle at aBundlePath.
+static void AppendReportedFiles(NSDictionary* aErrorInfo, CFStringRef aKey,
+                                const char* aReportKey, NSString* aBundlePath) {
+  id files = aErrorInfo[(__bridge NSString*)aKey];
+  if (![files isKindOfClass:[NSArray class]]) {
+    files = files ? @[ files ] : @[];
+  }
+  NSString* prefix = [aBundlePath stringByAppendingString:@"/"];
+  size_t count = 0;
+  for (id file in (NSArray*)files) {
+    if (![file isKindOfClass:[NSURL class]]) {
+      continue;
+    }
+    if (++count > kMaxReportedFilesPerList) {
+      AppendToInstallSignatureReport("signature-check-truncated", "true");
+      break;
+    }
+    NSString* path = ((NSURL*)file).absoluteURL.path;
+    if ([path hasPrefix:prefix]) {
+      path = [path substringFromIndex:prefix.length];
+    }
+    AppendToInstallSignatureReport(aReportKey, path.UTF8String);
+  }
+}
+
+void ReportInstallSignatureCheck(const char* aDir, bool aIsElevated) {
+  MacAutoreleasePool pool;
+
+  NSString* bundlePath = [NSString stringWithUTF8String:aDir];
+  AppendToInstallSignatureReport("signature-check-updater",
+                                 aIsElevated ? "elevated" : "unelevated");
+  CFErrorRef errors = nullptr;
+  OSStatus status = CheckStaticSignature(
+      bundlePath, @MOZ_SMAUTHORIZEDCLIENTS_REQUIREMENTS_STR,
+      kFullSignatureCheck, &errors);
+  if (status == errSecSuccess) {
+    AppendToInstallSignatureReport("signature-check", "valid");
+    return;
+  }
+  AppendToInstallSignatureReport("signature-check",
+                                 SignatureFailureKind(status));
+  AppendToInstallSignatureReport("signature-check-status",
+                                 std::to_string(status));
+  if (errors) {
+    CFDictionaryRef info = CFErrorCopyUserInfo(errors);
+    if (info) {
+      NSDictionary* infoDict = (__bridge NSDictionary*)info;
+      AppendReportedFiles(infoDict, kSecCFErrorResourceAdded,
+                          "signature-check-added", bundlePath);
+      AppendReportedFiles(infoDict, kSecCFErrorResourceAltered,
+                          "signature-check-altered", bundlePath);
+      AppendReportedFiles(infoDict, kSecCFErrorResourceMissing,
+                          "signature-check-missing", bundlePath);
+      CFRelease(info);
+    }
+    CFRelease(errors);
+  }
+  LogToOS(NS_T("Updater: the install directory failed the full code-signing "
+               "check, which is only reported."));
+}
+
+const char* GetInstallSignatureReport() {
+  return gInstallSignatureReport.c_str();
+}
+
 bool GetPinnedInstallDirPath(char* aPath, size_t aLength) {
   if (gInstallDirFd < 0 || strlen(gPinnedInstallDirPath) >= aLength) {
     return false;
