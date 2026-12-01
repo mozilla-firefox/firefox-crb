@@ -1208,6 +1208,11 @@ export class GetPageContent {
   static MAX_TRANSCRIPT_CHARACTERS = 65536;
 
   /**
+   * Keeps the page's metadata a small addition to its MAX_CHARACTERS of text.
+   */
+  static MAX_METADATA_CHARACTERS = 4000;
+
+  /**
    * getPageContent's results as plain text. A failed read contributes the
    * sentence explaining it, so callers that must tell the two apart want
    * getPageContent itself.
@@ -1215,6 +1220,7 @@ export class GetPageContent {
    * @param {object} toolParams
    * @param {string[]} toolParams.url_list
    * @param {AbortSignal} [toolParams.signal]
+   * @param {boolean} [toolParams.includeMetadata]
    * @param {ChatConversation} conversation
    * @returns {Promise<Array<string>>}
    */
@@ -1239,11 +1245,13 @@ export class GetPageContent {
    * @param {AbortSignal} [toolParams.signal] - Cancels in-flight extractions
    *   (and tears down any headless browser) when it aborts.
    * @param {number} [toolParams.settleDelayMs] - Extra wait for headless loads.
+   * @param {boolean} [toolParams.includeMetadata] - Appends the metadata each
+   *   page declares about itself to its content.
    * @param {ChatConversation} conversation
    * @returns {Promise<Array<{url: ?string, ok: boolean, content: string}>>}
    */
   static async getPageContent(
-    { url_list, signal, settleDelayMs },
+    { url_list, signal, settleDelayMs, includeMetadata = false },
     conversation
   ) {
     // Sanitize the inputs from the language model:
@@ -1288,7 +1296,8 @@ export class GetPageContent {
               mentionedUrls,
               conversation,
               signal,
-              settleDelayMs
+              settleDelayMs,
+              includeMetadata
             );
           ChromeUtils.addProfilerMarker(
             "SmartWindow",
@@ -1407,6 +1416,7 @@ export class GetPageContent {
    * @param {AbortSignal} [signal] - Cancels the extraction (and tears down any
    *   headless browser) when it aborts.
    * @param {number} [settleDelayMs] - Extra wait for headless loads.
+   * @param {boolean} [includeMetadata]
    *
    * @returns {Promise<{ok: boolean, content: string}>}
    *   ok is false when content is a failure description rather than page text.
@@ -1416,7 +1426,8 @@ export class GetPageContent {
     mentionedUrls,
     conversation,
     signal,
-    settleDelayMs
+    settleDelayMs,
+    includeMetadata
   ) {
     if (signal?.aborted) {
       throw new DOMException("Aborted", "AbortError");
@@ -1446,7 +1457,8 @@ export class GetPageContent {
         conversation,
         `${sanitizeUntrustedContent(tab.label)} (${url})`,
         url,
-        signal
+        signal,
+        includeMetadata
       );
     }
 
@@ -1472,6 +1484,7 @@ export class GetPageContent {
               label,
               url,
               signal,
+              includeMetadata,
               traceId
             ),
           anonymousFetch: true,
@@ -1496,6 +1509,7 @@ export class GetPageContent {
           label,
           url,
           signal,
+          includeMetadata,
           traceId
         ),
       settleDelayMs,
@@ -1513,6 +1527,7 @@ export class GetPageContent {
    * @param {string} sourceUrl
    * @param {AbortSignal} [signal] - Rejects the extraction early if it aborts,
    *   which lets the headless browser hosting the read be torn down promptly.
+   * @param {boolean} [includeMetadata]
    * @param {TraceId} [traceId] - Correlates this extraction with the enclosing
    *   headless-extractor profiler marker.
    * @returns {Promise<{ok: boolean, content: string}>}
@@ -1526,8 +1541,12 @@ export class GetPageContent {
     label,
     sourceUrl,
     signal,
+    includeMetadata,
     traceId
   ) {
+    const pendingMetadata = includeMetadata
+      ? GetPageContent.#getPageMetadataContext(pageExtractor, signal, traceId)
+      : null;
     const extraction = await raceAbort(
       pageExtractor.getText(
         {
@@ -1565,7 +1584,69 @@ export class GetPageContent {
       };
     }
 
-    return { ok: true, content: `Content from ${label}:\n\n${text}` };
+    const metadata = await pendingMetadata;
+    signal?.throwIfAborted();
+    let content = `Content from ${label}:\n\n${text}`;
+    if (metadata) {
+      content += `\n\n${metadata}`;
+    }
+    return { ok: true, content };
+  }
+
+  /**
+   * Formats the metadata a page declares about itself as text for the model.
+   * Never rejects, so a failed read leaves the page text to stand alone. The
+   * caller checks for an abort.
+   *
+   * @param {PageExtractorParent} pageExtractor
+   * @param {AbortSignal} [signal]
+   * @param {TraceId} [traceId]
+   * @returns {Promise<string | null>} Null when the page declares none.
+   */
+  static async #getPageMetadataContext(pageExtractor, signal, traceId) {
+    try {
+      const { metaTags, jsonLd, truncated } = await raceAbort(
+        pageExtractor.getStructuredMetadata(traceId),
+        signal
+      );
+      const entries = [
+        ...jsonLd.map(block => JSON.stringify(block)),
+        ...metaTags.map(({ name, value }) => `${name}: ${value}`),
+      ];
+      if (!entries.length) {
+        return null;
+      }
+      const header =
+        "Metadata the page declares about itself, which may be incomplete " +
+        "or wrong:";
+      const notice = "Some of the page's metadata was left out.";
+      const lines = [];
+      let length = header.length + 1 + notice.length;
+      let leftOut = truncated;
+      for (const entry of entries) {
+        if (
+          length + 1 + entry.length >
+          GetPageContent.MAX_METADATA_CHARACTERS
+        ) {
+          leftOut = true;
+          continue;
+        }
+        lines.push(entry);
+        length += 1 + entry.length;
+      }
+      if (!lines.length) {
+        return null;
+      }
+      if (leftOut) {
+        lines.push(notice);
+      }
+      return `${header}\n${lines.join("\n")}`;
+    } catch (error) {
+      if (!signal?.aborted) {
+        lazy.console.warn("Could not read the page metadata", error);
+      }
+      return null;
+    }
   }
 }
 
