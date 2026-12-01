@@ -135,6 +135,7 @@ projects:
     publish: true
     upstream_dependencies:
     - components:browser-engine-gecko
+    - components:browser-icons
     - components:browser-menu
     - components:browser-menu2
     - components:browser-state
@@ -155,6 +156,7 @@ projects:
     - components:feature-tabs
     - components:lib-publicsuffixlist
     - components:lib-state
+    - components:service-merino-manifest
     - components:service-nimbus
     - components:support-android-test
     - components:support-base
@@ -335,10 +337,19 @@ projects:
     path: components/compose/base
     publish: true
     upstream_dependencies:
+    - components:browser-icons
+    - components:browser-state
+    - components:concept-awesomebar
     - components:concept-base
+    - components:concept-engine
     - components:concept-fetch
+    - components:concept-storage
+    - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
+    - components:lib-state
+    - components:service-merino-manifest
     - components:support-base
+    - components:support-images
     - components:support-ktx
     - components:support-test
     - components:support-utils
@@ -350,6 +361,7 @@ projects:
     path: components/compose/browser-toolbar
     publish: true
     upstream_dependencies:
+    - components:browser-icons
     - components:browser-menu2
     - components:browser-state
     - components:compose-base
@@ -364,7 +376,9 @@ projects:
     - components:feature-session
     - components:lib-publicsuffixlist
     - components:lib-state
+    - components:service-merino-manifest
     - components:support-base
+    - components:support-images
     - components:support-ktx
     - components:support-test
     - components:support-utils
@@ -379,11 +393,20 @@ projects:
     path: components/compose/cfr
     publish: true
     upstream_dependencies:
+    - components:browser-icons
+    - components:browser-state
     - components:compose-base
+    - components:concept-awesomebar
     - components:concept-base
+    - components:concept-engine
     - components:concept-fetch
+    - components:concept-storage
+    - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
+    - components:lib-state
+    - components:service-merino-manifest
     - components:support-base
+    - components:support-images
     - components:support-ktx
     - components:support-test
     - components:support-utils
@@ -395,11 +418,20 @@ projects:
     path: components/compose/draggable
     publish: true
     upstream_dependencies:
+    - components:browser-icons
+    - components:browser-state
     - components:compose-base
+    - components:concept-awesomebar
     - components:concept-base
+    - components:concept-engine
     - components:concept-fetch
+    - components:concept-storage
+    - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
+    - components:lib-state
+    - components:service-merino-manifest
     - components:support-base
+    - components:support-images
     - components:support-ktx
     - components:support-test
     - components:support-utils
@@ -431,13 +463,21 @@ projects:
     path: components/compose/menu
     publish: true
     upstream_dependencies:
+    - components:browser-icons
+    - components:browser-state
     - components:compose-base
     - components:compose-draggable
+    - components:concept-awesomebar
     - components:concept-base
+    - components:concept-engine
     - components:concept-fetch
+    - components:concept-storage
+    - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
     - components:lib-state
+    - components:service-merino-manifest
     - components:support-base
+    - components:support-images
     - components:support-ktx
     - components:support-test
     - components:support-utils
@@ -449,6 +489,7 @@ projects:
     path: components/compose/tabstray
     publish: true
     upstream_dependencies:
+    - components:browser-icons
     - components:browser-menu
     - components:browser-menu2
     - components:browser-session-storage
@@ -470,6 +511,7 @@ projects:
     - components:feature-tabs
     - components:lib-publicsuffixlist
     - components:lib-state
+    - components:service-merino-manifest
     - components:support-base
     - components:support-images
     - components:support-ktx
@@ -648,6 +690,7 @@ projects:
     path: components/feature/accounts
     publish: true
     upstream_dependencies:
+    - components:browser-icons
     - components:browser-menu
     - components:browser-menu2
     - components:browser-session-storage
@@ -672,6 +715,7 @@ projects:
     - components:lib-publicsuffixlist
     - components:lib-state
     - components:service-firefox-accounts
+    - components:service-merino-manifest
     - components:support-base
     - components:support-images
     - components:support-ktx
@@ -715,6 +759,7 @@ projects:
     publish: true
     upstream_dependencies:
     - components:browser-engine-gecko
+    - components:browser-icons
     - components:browser-state
     - components:compose-base
     - components:concept-awesomebar
@@ -727,8 +772,10 @@ projects:
     - components:concept-toolbar
     - components:lib-publicsuffixlist
     - components:lib-state
+    - components:service-merino-manifest
     - components:service-nimbus
     - components:support-base
+    - components:support-images
     - components:support-ktx
     - components:support-locale
     - components:support-test
@@ -1141,6 +1188,7 @@ projects:
     path: components/feature/ipprotection
     publish: false
     upstream_dependencies:
+    - components:browser-icons
     - components:browser-menu
     - components:browser-menu2
     - components:browser-session-storage
@@ -1167,6 +1215,7 @@ projects:
     - components:lib-publicsuffixlist
     - components:lib-state
     - components:service-firefox-accounts
+    - components:service-merino-manifest
     - components:support-base
     - components:support-images
     - components:support-ktx
@@ -1184,6 +1233,7 @@ projects:
     path: components/feature/listentopage
     publish: true
     upstream_dependencies:
+    - components:browser-icons
     - components:browser-state
     - components:compose-base
     - components:concept-awesomebar
@@ -1194,7 +1244,9 @@ projects:
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
     - components:lib-state
+    - components:service-merino-manifest
     - components:support-base
+    - components:support-images
     - components:support-ktx
     - components:support-test
     - components:support-test-fakes
@@ -1207,6 +1259,7 @@ projects:
     path: components/feature/logins
     publish: true
     upstream_dependencies:
+    - components:browser-icons
     - components:browser-menu
     - components:browser-menu2
     - components:browser-session-storage
@@ -1230,6 +1283,7 @@ projects:
     - components:feature-tabs
     - components:lib-publicsuffixlist
     - components:lib-state
+    - components:service-merino-manifest
     - components:support-android-test
     - components:support-base
     - components:support-images
@@ -1310,6 +1364,7 @@ projects:
     path: components/feature/prompts
     publish: true
     upstream_dependencies:
+    - components:browser-icons
     - components:browser-menu
     - components:browser-menu2
     - components:browser-session-storage
@@ -1332,6 +1387,7 @@ projects:
     - components:feature-tabs
     - components:lib-publicsuffixlist
     - components:lib-state
+    - components:service-merino-manifest
     - components:support-android-test
     - components:support-base
     - components:support-images
@@ -1350,6 +1406,7 @@ projects:
     path: components/feature/protection-dashboard
     publish: true
     upstream_dependencies:
+    - components:browser-icons
     - components:browser-state
     - components:compose-base
     - components:concept-awesomebar
@@ -1360,7 +1417,9 @@ projects:
     - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
     - components:lib-state
+    - components:service-merino-manifest
     - components:support-base
+    - components:support-images
     - components:support-ktx
     - components:support-utils
     - components:tooling-lint
@@ -1549,6 +1608,7 @@ projects:
     publish: true
     upstream_dependencies:
     - components:browser-engine-gecko
+    - components:browser-icons
     - components:browser-menu
     - components:browser-menu2
     - components:browser-session-storage
@@ -1570,6 +1630,7 @@ projects:
     - components:feature-tabs
     - components:lib-publicsuffixlist
     - components:lib-state
+    - components:service-merino-manifest
     - components:service-nimbus
     - components:support-base
     - components:support-images
@@ -1626,6 +1687,7 @@ projects:
     path: components/feature/sitepermissions
     publish: true
     upstream_dependencies:
+    - components:browser-icons
     - components:browser-menu
     - components:browser-menu2
     - components:browser-session-storage
@@ -1647,6 +1709,7 @@ projects:
     - components:feature-tabs
     - components:lib-publicsuffixlist
     - components:lib-state
+    - components:service-merino-manifest
     - components:support-android-test
     - components:support-base
     - components:support-images
@@ -1665,9 +1728,12 @@ projects:
     path: components/feature/summarize
     publish: true
     upstream_dependencies:
+    - components:browser-icons
+    - components:browser-state
     - components:compose-base
     - components:concept-accelerometer
     - components:concept-ai-controls
+    - components:concept-awesomebar
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
@@ -1677,7 +1743,9 @@ projects:
     - components:lib-publicsuffixlist
     - components:lib-shake
     - components:lib-state
+    - components:service-merino-manifest
     - components:support-base
+    - components:support-images
     - components:support-ktx
     - components:support-test-fakes
     - components:support-utils
@@ -1720,6 +1788,7 @@ projects:
     path: components/feature/tab-collections
     publish: true
     upstream_dependencies:
+    - components:browser-icons
     - components:browser-menu
     - components:browser-menu2
     - components:browser-session-storage
@@ -1741,6 +1810,7 @@ projects:
     - components:feature-tabs
     - components:lib-publicsuffixlist
     - components:lib-state
+    - components:service-merino-manifest
     - components:support-android-test
     - components:support-base
     - components:support-images
@@ -1784,6 +1854,7 @@ projects:
     path: components/feature/tabs
     publish: true
     upstream_dependencies:
+    - components:browser-icons
     - components:browser-menu
     - components:browser-menu2
     - components:browser-session-storage
@@ -1804,6 +1875,7 @@ projects:
     - components:feature-session
     - components:lib-publicsuffixlist
     - components:lib-state
+    - components:service-merino-manifest
     - components:support-base
     - components:support-images
     - components:support-ktx
@@ -2236,11 +2308,20 @@ projects:
     path: samples/acorn-components
     publish: false
     upstream_dependencies:
+    - components:browser-icons
+    - components:browser-state
     - components:compose-base
+    - components:concept-awesomebar
     - components:concept-base
+    - components:concept-engine
     - components:concept-fetch
+    - components:concept-storage
+    - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
+    - components:lib-state
+    - components:service-merino-manifest
     - components:support-base
+    - components:support-images
     - components:support-ktx
     - components:support-utils
     - components:tooling-lint
@@ -2448,7 +2529,10 @@ projects:
     path: samples/firefox-relay
     publish: false
     upstream_dependencies:
+    - components:browser-icons
+    - components:browser-state
     - components:compose-base
+    - components:concept-awesomebar
     - components:concept-base
     - components:concept-engine
     - components:concept-fetch
@@ -2462,8 +2546,10 @@ projects:
     - components:lib-state
     - components:service-firefox-accounts
     - components:service-firefox-relay
+    - components:service-merino-manifest
     - components:support-appservices
     - components:support-base
+    - components:support-images
     - components:support-ktx
     - components:support-utils
     - components:tooling-lint
@@ -2567,6 +2653,7 @@ projects:
     publish: false
     upstream_dependencies:
     - components:browser-domains
+    - components:browser-icons
     - components:browser-menu
     - components:browser-menu2
     - components:browser-state
@@ -2585,7 +2672,9 @@ projects:
     - components:feature-toolbar
     - components:lib-publicsuffixlist
     - components:lib-state
+    - components:service-merino-manifest
     - components:support-base
+    - components:support-images
     - components:support-ktx
     - components:support-utils
     - components:tooling-lint
@@ -2633,8 +2722,12 @@ projects:
     path: components/service/firefox-relay
     publish: false
     upstream_dependencies:
+    - components:browser-icons
+    - components:browser-state
     - components:compose-base
+    - components:concept-awesomebar
     - components:concept-base
+    - components:concept-engine
     - components:concept-fetch
     - components:concept-storage
     - components:concept-storage-bookmarks
@@ -2643,7 +2736,9 @@ projects:
     - components:lib-publicsuffixlist
     - components:lib-state
     - components:service-firefox-accounts
+    - components:service-merino-manifest
     - components:support-base
+    - components:support-images
     - components:support-ktx
     - components:support-test
     - components:support-utils
@@ -3057,11 +3152,20 @@ projects:
     path: components/ui/richtext
     publish: true
     upstream_dependencies:
+    - components:browser-icons
+    - components:browser-state
     - components:compose-base
+    - components:concept-awesomebar
     - components:concept-base
+    - components:concept-engine
     - components:concept-fetch
+    - components:concept-storage
+    - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
+    - components:lib-state
+    - components:service-merino-manifest
     - components:support-base
+    - components:support-images
     - components:support-ktx
     - components:support-utils
     - components:tooling-lint
@@ -3072,13 +3176,22 @@ projects:
     path: components/ui/tabcounter
     publish: true
     upstream_dependencies:
+    - components:browser-icons
     - components:browser-menu2
+    - components:browser-state
     - components:compose-base
+    - components:concept-awesomebar
     - components:concept-base
+    - components:concept-engine
     - components:concept-fetch
     - components:concept-menu
+    - components:concept-storage
+    - components:concept-storage-bookmarks
     - components:lib-publicsuffixlist
+    - components:lib-state
+    - components:service-merino-manifest
     - components:support-base
+    - components:support-images
     - components:support-ktx
     - components:support-test
     - components:support-utils
