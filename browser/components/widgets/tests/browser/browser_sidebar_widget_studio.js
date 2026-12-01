@@ -632,6 +632,7 @@ add_task(
       !cardMenuItem(menu, "widget-studio-card-menu-move-to-sidebar"),
       "No Move to sidebar"
     );
+    ok(cardMenuItem(menu, "widget-studio-card-menu-delete"), "Delete item");
     await clickCardMenuItem(
       menu,
       cardMenuItem(menu, "widget-studio-card-menu-move-to-homepage")
@@ -650,6 +651,141 @@ add_task(
     );
     await TestUtils.waitForCondition(() => card().frame, "Expanded");
     ok(!widget.enabled, "Disabled");
+    SidebarController.hide();
+  }
+);
+
+add_task(
+  { skip_if: () => !AppConstants.NIGHTLY_BUILD },
+  async function test_card_menu_deletes_after_confirm() {
+    let { GeneratedWidgetsProvider } = ChromeUtils.importESModule(
+      "moz-src:///toolkit/components/widgets/GeneratedWidgetsProvider.sys.mjs"
+    );
+    registerCleanupFunction(() => {
+      Services.prefs.clearUserPref(ORDER_PREF);
+      Services.prefs.clearUserPref(NEWTAB_ORDER_PREF);
+    });
+    setSignedIn(true);
+    let panel = await openWidgetsSidebar();
+    let id = await installGeneratedWidget({ name: "Widget A" });
+    let card = () => panel.querySelector(`moz-widget[widget-id="${id}"]`);
+    await TestUtils.waitForCondition(() => card()?.frame, "Card drawn");
+
+    for (let button of ["cancel", "accept"]) {
+      let menu = await openCardMenu(card());
+      let opened = BrowserTestUtils.promiseAlertDialogOpen(
+        null,
+        "chrome://browser/content/widgets/delete-widget-dialog.xhtml",
+        { isSubDialog: true }
+      );
+      await clickCardMenuItem(
+        menu,
+        cardMenuItem(menu, "widget-studio-card-menu-delete")
+      );
+      let dialogWin = await opened;
+      let dialogDoc = dialogWin.document;
+      Assert.deepEqual(
+        dialogDoc.l10n.getAttributes(dialogDoc.getElementById("infoTitle")),
+        {
+          id: "widget-studio-delete-confirm-title",
+          args: { name: "Widget A" },
+        },
+        "Title names the widget"
+      );
+      let dialog = dialogDoc.getElementById("deleteWidgetDialog");
+      ok(
+        dialog.getButton("accept").classList.contains("danger-button"),
+        "Delete is destructive"
+      );
+      let closed = BrowserTestUtils.waitForDialogClose(
+        document.getElementById("window-modal-dialog")
+      );
+      dialog.getButton(button).click();
+      await closed;
+      if (button == "cancel") {
+        await panel.updateComplete;
+        ok(card(), "Card kept on cancel");
+        ok(await GeneratedWidgetsProvider.getAddonByID(id), "Add-on kept");
+      }
+    }
+
+    await TestUtils.waitForCondition(() => !card(), "Card removed");
+    await TestUtils.waitForCondition(
+      async () => !(await GeneratedWidgetsProvider.getAddonByID(id)),
+      "Add-on removed"
+    );
+    await TestUtils.waitForCondition(
+      () =>
+        panel.shadowRoot.activeElement &&
+        panel.shadowRoot.activeElement == panel.composer,
+      "Composer focused"
+    );
+    SidebarController.hide();
+  }
+);
+
+add_task(
+  { skip_if: () => !AppConstants.NIGHTLY_BUILD },
+  async function test_delete_cancels_update() {
+    let { GeneratedWidgetsProvider } = ChromeUtils.importESModule(
+      "moz-src:///toolkit/components/widgets/GeneratedWidgetsProvider.sys.mjs"
+    );
+    let { WidgetGenerator } = ChromeUtils.importESModule(
+      "moz-src:///browser/components/widgets/WidgetGenerator.sys.mjs"
+    );
+    let generate = sinon
+      .stub(WidgetGenerator, "generate")
+      .callsFake(
+        ({ signal }) =>
+          new Promise((resolve, reject) =>
+            signal.addEventListener("abort", () => reject(signal.reason))
+          )
+      );
+    registerCleanupFunction(() => {
+      generate.restore();
+      Services.prefs.clearUserPref(ORDER_PREF);
+      Services.prefs.clearUserPref(NEWTAB_ORDER_PREF);
+    });
+    setSignedIn(true);
+    let panel = await openWidgetsSidebar();
+    let id = await installGeneratedWidget({ name: "Recipe scaler" });
+    let card = () => panel.querySelector(`moz-widget[widget-id="${id}"]`);
+    await TestUtils.waitForCondition(() => card()?.frame, "Card drawn");
+
+    let menu = await openCardMenu(card());
+    let opened = BrowserTestUtils.promiseAlertDialogOpen(
+      null,
+      "chrome://browser/content/widgets/delete-widget-dialog.xhtml",
+      { isSubDialog: true }
+    );
+    await clickCardMenuItem(
+      menu,
+      cardMenuItem(menu, "widget-studio-card-menu-delete")
+    );
+    let dialogWin = await opened;
+
+    let run = panel.widgets.create("Make a recipe scaler for four.", id);
+    await TestUtils.waitForCondition(
+      () => panel.widgets.widgetId == id,
+      "Update started"
+    );
+    let closed = BrowserTestUtils.waitForDialogClose(
+      document.getElementById("window-modal-dialog")
+    );
+    dialogWin.document
+      .getElementById("deleteWidgetDialog")
+      .getButton("accept")
+      .click();
+    await closed;
+
+    is(await run, null, "Update canceled");
+    ok(!panel.widgets.failed, "No failure");
+    await TestUtils.waitForCondition(
+      async () => !(await GeneratedWidgetsProvider.getAddonByID(id)),
+      "Add-on removed"
+    );
+    await panel.updateComplete;
+    ok(!panel.placeholder, "No placeholder");
     SidebarController.hide();
   }
 );
