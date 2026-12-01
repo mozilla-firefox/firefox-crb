@@ -2028,6 +2028,8 @@ class PresShell final : public nsStubDocumentObserver,
   // without interruptions.
   MOZ_CAN_RUN_SCRIPT bool ProcessReflowCommands(bool aInterruptible);
 
+  void RequeueInvalidIndependentReflowRoots();
+
   /**
    * Callback handler for whether reflow happened.
    *

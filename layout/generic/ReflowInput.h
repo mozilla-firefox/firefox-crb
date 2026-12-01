@@ -589,6 +589,12 @@ struct ReflowInput : public SizeComputationInput {
     // https://drafts.csswg.org/css-box-4/#margin-trim
     bool mTrimBStartMargin : 1;
     bool mTrimBEndMargin : 1;
+
+    // Whether scroll containers may record themselves as independent reflow
+    // root candidates. PresShell::DoReflow sets it from the preferences, and
+    // child reflow inputs inherit it, so it stays false in reflows that do not
+    // start from the pres shell.
+    bool mAllowIndependentScrollReflowRoots : 1;
   };
   Flags mFlags;
 

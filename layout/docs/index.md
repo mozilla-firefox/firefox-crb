@@ -11,6 +11,7 @@ contains general information about layout and the layout team at Mozilla.
 
 StyleSystemOverview
 LayoutOverview
+ScrollContainerReflowRoots
 DynamicChangeHandling
 Reftest
 LayoutCodeReviewerChecklist
