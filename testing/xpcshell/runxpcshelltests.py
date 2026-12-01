@@ -2754,22 +2754,32 @@ class XPCShellTests:
 
         self.log.suite_start(tests_by_manifest, name="xpcshell")
 
-        # Start group for parallel test execution
-        parallel_group_started = False
-        if tests_queue:
-            self.log.group_start(name="parallel", extra={"threads": self.threadCount})
-            parallel_group_started = True
+        sequential_queue = deque(sequential_tests)
+        sequential_test = None
 
-        while tests_queue or running_tests:
+        parallel_group_open = bool(tests_queue)
+        if parallel_group_open:
+            self.log.group_start(name="parallel", extra={"threads": self.threadCount})
+        sequential_group_open = bool(sequential_queue)
+        if sequential_group_open:
+            self.log.group_start(name="sequential")
+
+        # Sequential tests run one at a time in a lane of their own, which takes
+        # one of the threadCount slots while it has work, so that they overlap
+        # with the parallel tests rather than waiting for all of them to finish.
+        while tests_queue or running_tests or sequential_queue or sequential_test:
             # if we're not supposed to continue and all of the running tests
             # are done, stop
-            if not keep_going and not running_tests:
+            if not keep_going and not running_tests and sequential_test is None:
                 break
 
+            if keep_going and sequential_test is None and sequential_queue:
+                sequential_test = sequential_queue.popleft()
+                self.start_test(sequential_test)
+
             # if there's room to run more tests, start running them
-            while (
-                keep_going and tests_queue and (len(running_tests) < self.threadCount)
-            ):
+            parallel_slots = self.threadCount - (sequential_test is not None)
+            while keep_going and tests_queue and (len(running_tests) < parallel_slots):
                 test = tests_queue.popleft()
                 running_tests.add(test)
                 self.start_test(test)
@@ -2813,44 +2823,48 @@ class XPCShellTests:
             # make room for new tests to run
             running_tests.difference_update(done_tests)
 
-        # End group for parallel test execution
-        if parallel_group_started:
-            self.log.group_end(name="parallel")
-
-        if infra_abort:
-            return TBPL_RETRY  # terminate early
-
-        if keep_going:
-            # run the other tests sequentially
-            if sequential_tests:
-                self.log.group_start(name="sequential")
-            for test in sequential_tests:
-                if not keep_going:
-                    self.log.error(
-                        "TEST-UNEXPECTED-FAIL | Received SIGINT (control-C), so "
-                        "stopped run. (Use --keep-going to keep running tests "
-                        "after killing one with SIGINT)"
-                    )
-                    break
-                self.start_test(test)
-                self.join_test(test)
+            if sequential_test is not None and sequential_test.done:
+                test = sequential_test
+                sequential_test = None
                 self.test_ended(test)
                 if (test.failCount > 0 or test.passCount <= 0) and test.retry:
                     self.try_again_list.append(test.test_object)
                     # Print the failure output now, marking failures as expected
                     # since we'll retry sequentially
                     test.log_full_output(mark_failures_as_expected=True)
-                    continue
-                self.addTestResults(test)
-                # did the test encounter any exception?
-                if test.exception:
-                    exceptions.append(test.exception)
-                    tracebacks.append(test.traceback)
-                    break
-                keep_going = test.keep_going
+                else:
+                    self.addTestResults(test)
+                    # did the test encounter any exception?
+                    if test.exception:
+                        exceptions.append(test.exception)
+                        tracebacks.append(test.traceback)
+                        keep_going = False
+                    keep_going = keep_going and test.keep_going
 
-            if sequential_tests:
+            if parallel_group_open and not tests_queue and not running_tests:
+                self.log.group_end(name="parallel")
+                parallel_group_open = False
+            if (
+                sequential_group_open
+                and not sequential_queue
+                and sequential_test is None
+            ):
                 self.log.group_end(name="sequential")
+                sequential_group_open = False
+
+        if sequential_queue and not keep_going and not exceptions:
+            self.log.error(
+                "TEST-UNEXPECTED-FAIL | Received SIGINT (control-C), so "
+                "stopped run. (Use --keep-going to keep running tests "
+                "after killing one with SIGINT)"
+            )
+        if parallel_group_open:
+            self.log.group_end(name="parallel")
+        if sequential_group_open:
+            self.log.group_end(name="sequential")
+
+        if infra_abort:
+            return TBPL_RETRY  # terminate early
 
         # retry tests that failed when run in parallel
         if self.try_again_list:
