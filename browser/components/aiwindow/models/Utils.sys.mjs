@@ -22,6 +22,7 @@ const RS_AI_WINDOW_COLLECTION = "ai-window-prompts";
 
 const lazy = XPCOMUtils.declareLazy({
   RemoteSettings: "resource://services-settings/remote-settings.sys.mjs",
+  recordsIdleMs: { pref: "browser.smartwindow.promptRecords.idleMs" },
 });
 
 let _remoteClient = null;
@@ -32,8 +33,6 @@ let _recordsIdleTimer = null;
 
 // The repeat reads worth collapsing all happen within one chat turn, so the
 // cache is released once idle rather than held for the session.
-const RECORDS_IDLE_MS = 15_000;
-let _recordsIdleMs = RECORDS_IDLE_MS;
 
 function dropRecordsCache() {
   if (_recordsIdleTimer) {
@@ -49,13 +48,12 @@ function touchRecordsCache() {
   if (_recordsIdleTimer) {
     clearTimeout(_recordsIdleTimer);
   }
-  _recordsIdleTimer = setTimeout(dropRecordsCache, _recordsIdleMs);
+  _recordsIdleTimer = setTimeout(dropRecordsCache, lazy.recordsIdleMs);
 }
 
 /**
  * Gets the Remote Settings client for AI window configurations. Subscribes
- * the model-data cache to RS sync events on first use and caches the client
- * until the model pref changes.
+ * the model-data cache to RS sync events on first use.
  *
  * @returns {RemoteSettingsClient}
  */
@@ -109,51 +107,12 @@ export function getRemoteRecords() {
   return promise;
 }
 
-/**
- * Test-only seam: install a fake client. Subsequent `getRemoteClient()` calls
- * return it until cleared.
- *
- * @param {object} client
- */
-export function _setRemoteClientForTesting(client) {
-  _remoteClient = client;
-  dropRecordsCache();
-}
-
-/**
- * Test-only seam: clears the cached Remote Settings client.
- */
-export function _clearRemoteClientForTesting() {
-  _remoteClient = null;
-  dropRecordsCache();
-}
-
-/**
- * Test-only seam: drops memoized records without replacing the client, for
- * tests that mutate a fake client's data between reads.
- */
-export function _clearRecordsCacheForTesting() {
-  dropRecordsCache();
-}
-
-/**
- * Test-only seam: shortens the idle window so a test can observe the release
- * without waiting it out. Pass null to restore the default.
- *
- * @param {number|null} ms
- */
-export function _setRecordsIdleMsForTesting(ms) {
-  _recordsIdleMs = ms ?? RECORDS_IDLE_MS;
-  dropRecordsCache();
-}
-
 const modelPrefObserver = {
   observe(_subject, topic, data) {
     if (topic === "nsPref:changed" && data === MODEL_PREF) {
       console.warn(
         "Model preference changed, invalidating Remote Settings cache"
       );
-      _remoteClient = null;
       dropRecordsCache();
     }
   },
@@ -719,13 +678,6 @@ export function getCurrentModelName() {
 
 export function getCurrentModelChoiceId() {
   return Services.prefs.getStringPref(MODEL_CHOICE_PREF, "");
-}
-
-/**
- * Clearls ModelsDataCache -- mostly used for testing
- */
-export function _clearModelsDataCacheForTesting() {
-  _modelsDataCache = null;
 }
 
 // `{#key}...{/key}` alone on its line(s), with its indent and line end, so a
