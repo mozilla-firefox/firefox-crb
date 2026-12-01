@@ -69,7 +69,7 @@ class Perfherder(Layer):
         prefix = self.get_arg("prefix")
         output = self.get_arg("output")
 
-        # XXX Make an arugment for exclusions from metrics
+        # XXX Make an argument for exclusions from metrics
         # (or go directly to regex's for metrics)
         exclusions = None
         if not self.get_arg("stats"):
@@ -107,7 +107,7 @@ class Perfherder(Layer):
             app_info["version"] = metadata.binary_version
 
         # converting the metrics list into a mapping where
-        # keys are the metrics nane
+        # keys are the metrics name
         if metrics is not None:
             metrics = dict([(m["name"], m) for m in metrics])
         else:
@@ -260,7 +260,7 @@ class Perfherder(Layer):
             used.
         :param metrics_info dict: Contains a mapping of metric names to the
             options that are used on the metric.
-        :param transformer str: The name of a predefined tranformer, a module
+        :param transformer str: The name of a predefined transformer, a module
             path to a transform, or a path to the file containing the transformer.
 
         :return dict: The PerfHerder data blob.

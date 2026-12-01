@@ -26,3 +26,9 @@ manuel
 thirdparty
 checkin
 commitish
+alse
+bilt
+defineAs
+doubleClick
+nd
+ttest
