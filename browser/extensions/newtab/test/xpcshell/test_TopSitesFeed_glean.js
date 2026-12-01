@@ -56,13 +56,13 @@ let contileTile4 = {
   image_size: 200,
   impression_url: "https://impression_url.com",
 };
-let mozSalesTile = [
+let frecBoostTile = [
   {
-    label: "MozSales Title",
-    title: "MozSales Title",
-    url: "https://mozsale.net",
+    label: "FrecBoost Title",
+    title: "FrecBoost Title",
+    url: "https://frecboost.net",
     sponsored_position: 1,
-    partner: "moz-sales",
+    partner: "frec-boost",
   },
 ];
 
@@ -240,16 +240,16 @@ add_task(async function test_set_contile_tile_to_oversold() {
   sandbox.restore();
 });
 
-add_task(async function test_set_moz_sale_tile_to_oversold() {
+add_task(async function test_set_frec_boost_tile_to_oversold() {
   let sandbox = sinon.createSandbox();
   info(
-    "determineFilteredTilesAndSetToOversold should set moz-sale tile to oversold when_contile tiles are displayed"
+    "determineFilteredTilesAndSetToOversold should set frec-boost tile to oversold when_contile tiles are displayed"
   );
   let feed = getTopSitesFeedForTest(sandbox);
 
   feed._telemetryUtility.setSponsoredTilesConfigured();
   feed._telemetryUtility.setTiles([contileTile1, contileTile2]);
-  feed._telemetryUtility.setTiles(mozSalesTile);
+  feed._telemetryUtility.setTiles(frecBoostTile);
 
   let mergedTiles = [
     {
@@ -284,8 +284,8 @@ add_task(async function test_set_moz_sale_tile_to_oversold() {
         display_fail_reason: null,
       },
       {
-        advertiser: "mozsales title",
-        provider: "moz-sales",
+        advertiser: "frecboost title",
+        provider: "frec-boost",
         display_position: null,
         display_fail_reason: "oversold",
       },
@@ -301,13 +301,13 @@ add_task(async function test_set_moz_sale_tile_to_oversold() {
 add_task(async function test_set_contile_tile_to_oversold() {
   let sandbox = sinon.createSandbox();
   info(
-    "determineFilteredTilesAndSetToOversold should set contile tile to oversold when moz-sale tile is displayed"
+    "determineFilteredTilesAndSetToOversold should set contile tile to oversold when frec-boost tile is displayed"
   );
   let feed = getTopSitesFeedForTest(sandbox);
 
   feed._telemetryUtility.setSponsoredTilesConfigured();
   feed._telemetryUtility.setTiles([contileTile1, contileTile2]);
-  feed._telemetryUtility.setTiles(mozSalesTile);
+  feed._telemetryUtility.setTiles(frecBoostTile);
   let mergedTiles = [
     {
       url: "https://www.brand1.com",
@@ -316,11 +316,11 @@ add_task(async function test_set_contile_tile_to_oversold() {
       partner: "amp",
     },
     {
-      label: "MozSales Title",
-      title: "MozSales Title",
-      url: "https://mozsale.net",
+      label: "FrecBoost Title",
+      title: "FrecBoost Title",
+      url: "https://frecboost.net",
       sponsored_position: 2,
-      partner: "moz-sales",
+      partner: "frec-boost",
     },
   ];
 
@@ -342,8 +342,8 @@ add_task(async function test_set_contile_tile_to_oversold() {
         display_fail_reason: "oversold",
       },
       {
-        advertiser: "mozsales title",
-        provider: "moz-sales",
+        advertiser: "frecboost title",
+        provider: "frec-boost",
         display_position: 2,
         display_fail_reason: null,
       },
@@ -451,13 +451,13 @@ add_task(async function test_set_all_contile_tiles_to_dismissed() {
   sandbox.restore();
 });
 
-add_task(async function test_set_moz_sales_tiles_to_dismissed() {
+add_task(async function test_set_frec_boost_tiles_to_dismissed() {
   let sandbox = sinon.createSandbox();
   let feed = getTopSitesFeedForTest(sandbox);
 
   feed._telemetryUtility.setSponsoredTilesConfigured();
   feed._telemetryUtility.setTiles([contileTile1, contileTile2]);
-  feed._telemetryUtility.setTiles(mozSalesTile);
+  feed._telemetryUtility.setTiles(frecBoostTile);
   let mergedTiles = [
     {
       url: "https://www.brand1.com",
@@ -491,8 +491,8 @@ add_task(async function test_set_moz_sales_tiles_to_dismissed() {
         display_fail_reason: null,
       },
       {
-        advertiser: "mozsales title",
-        provider: "moz-sales",
+        advertiser: "frecboost title",
+        provider: "frec-boost",
         display_position: null,
         display_fail_reason: "dismissed",
       },
@@ -2174,95 +2174,5 @@ add_task(async function test_pinned_count_metric_ignores_array_holes() {
     { url: "https://example.com", label: "Example" },
   ]);
   Assert.equal(Glean.topsites.pinnedCount.testGetValue(), 1);
-  sandbox.restore();
-});
-
-add_task(async function test_set_telemetry_for_moz_sales_tiles() {
-  let sandbox = sinon.createSandbox();
-  let { feed, fetchStub } = prepFeed(getTopSitesFeedForTest(sandbox), sandbox);
-
-  sandbox.stub(feed, "fetchDiscoveryStreamSpocs").returns([
-    {
-      label: "MozSales Title",
-      title: "MozSales Title",
-      url: "https://mozsale.net",
-      sponsored_position: 1,
-      partner: "moz-sales",
-    },
-  ]);
-
-  fetchStub.resolves({
-    ok: true,
-    status: 200,
-    headers: new Map([
-      ["cache-control", "private, max-age=859, stale-if-error=10463"],
-    ]),
-    json: () =>
-      Promise.resolve({
-        tiles: [
-          {
-            url: "https://www.brand1.com",
-            image_url: "images/brand1-com.png",
-            click_url: "https://www.brand1-click.com",
-            impression_url: "https://www.brand1-impression.com",
-            name: "brand1",
-          },
-          {
-            url: "https://www.brand2.com",
-            image_url: "images/brand2-com.png",
-            click_url: "https://www.brand2-click.com",
-            impression_url: "https://www.brand2-impression.com",
-            name: "brand2",
-          },
-          {
-            url: "https://www.brand3.com",
-            image_url: "images/brand3-com.png",
-            click_url: "https://www.brand3-click.com",
-            impression_url: "https://www.brand3-impression.com",
-            name: "brand2",
-          },
-        ],
-      }),
-  });
-  const fetched = await feed._contile._fetchSites();
-  Assert.ok(fetched);
-  Assert.equal(feed._contile.sites.length, 3);
-
-  await feed._readDefaults();
-  await feed.getLinksWithDefaults(false);
-
-  Assert.equal(Glean.topsites.sponsoredTilesConfigured.testGetValue(), 3);
-  let expectedResult = {
-    sponsoredTilesReceived: [
-      {
-        advertiser: "brand1",
-        provider: "amp",
-        display_position: 1,
-        display_fail_reason: null,
-      },
-      {
-        advertiser: "brand2",
-        provider: "amp",
-        display_position: 2,
-        display_fail_reason: null,
-      },
-      {
-        advertiser: "brand3",
-        provider: "amp",
-        display_position: 3,
-        display_fail_reason: null,
-      },
-      {
-        advertiser: "mozsales title",
-        provider: "moz-sales",
-        display_position: null,
-        display_fail_reason: "oversold",
-      },
-    ],
-  };
-  Assert.equal(
-    Glean.topsites.sponsoredTilesReceived.testGetValue(),
-    JSON.stringify(expectedResult)
-  );
   sandbox.restore();
 });

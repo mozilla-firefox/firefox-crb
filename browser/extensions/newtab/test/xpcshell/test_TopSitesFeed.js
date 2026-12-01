@@ -1463,54 +1463,6 @@ add_task(async function test_getLinksWithDefaults_calls__fetchScreenshot() {
   sandbox.restore();
 });
 
-add_task(async function test_getLinksWithDefaults_with_DiscoveryStream() {
-  let sandbox = sinon.createSandbox();
-  info(
-    "getLinksWithDefaults should add a sponsored topsite from discoverystream to all the valid indices"
-  );
-
-  let makeStreamData = index => ({
-    layout: [
-      {
-        components: [
-          {
-            placement: {
-              name: "sponsored-topsites",
-            },
-            spocs: {
-              positions: [{ index }],
-            },
-          },
-        ],
-      },
-    ],
-    spocs: {
-      data: {
-        "sponsored-topsites": {
-          items: [{ title: "test spoc", url: "https://test-spoc.com" }],
-        },
-      },
-    },
-  });
-
-  let feed = getTopSitesFeedForTest(sandbox);
-  feed.refreshDefaults();
-
-  for (let i = 0; i < FAKE_LINKS.length; i++) {
-    feed.store.state.DiscoveryStream = makeStreamData(i);
-    const result = await feed.getLinksWithDefaults();
-    const link = result[i];
-
-    Assert.equal(link.type, "SPOC");
-    Assert.equal(link.title, "test spoc");
-    Assert.equal(link.sponsored_position, i + 1);
-    Assert.equal(link.hostname, "test-spoc");
-    Assert.equal(link.url, "https://test-spoc.com");
-  }
-
-  sandbox.restore();
-});
-
 add_task(async function test_init() {
   let sandbox = sinon.createSandbox();
 
@@ -1851,7 +1803,7 @@ add_task(async function test_allocatePositions() {
             percentage: 100,
           },
           {
-            partner: "moz-sales",
+            partner: "frec-boost",
             percentage: 0,
           },
         ],
@@ -1864,7 +1816,7 @@ add_task(async function test_allocatePositions() {
             percentage: 80,
           },
           {
-            partner: "moz-sales",
+            partner: "frec-boost",
             percentage: 20,
           },
         ],
@@ -1889,7 +1841,7 @@ add_task(async function test_allocatePositions() {
           ready: true,
           positions: [
             { position: 1, assignedPartner: "amp" },
-            { position: 2, assignedPartner: "moz-sales" },
+            { position: 2, assignedPartner: "frec-boost" },
           ],
         },
       })
