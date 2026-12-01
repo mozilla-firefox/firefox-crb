@@ -24,7 +24,6 @@ class CacheDomain {
   static constexpr uint64_t GroupInfo = ((uint64_t)0x1) << 7;
   static constexpr uint64_t Actions = ((uint64_t)0x1) << 8;
   static constexpr uint64_t Style = ((uint64_t)0x1) << 9;
-  static constexpr uint64_t TransformMatrix = ((uint64_t)0x1) << 10;
   static constexpr uint64_t ScrollPosition = ((uint64_t)0x1) << 11;
   static constexpr uint64_t Table = ((uint64_t)0x1) << 12;
   static constexpr uint64_t TextOffsetAttributes = ((uint64_t)0x1) << 13;
@@ -291,7 +290,7 @@ class CacheKey {
   static constexpr nsStaticAtom* TextValue = nsGkAtoms::aria_valuetext;
   // nsString, CacheDomain::NameAndDescription
   static constexpr nsStaticAtom* Tooltip = nsGkAtoms::tooltip;
-  // gfx::Matrix4x4, CacheDomain::TransformMatrix
+  // gfx::Matrix4x4, CacheDomain::Bounds
   static constexpr nsStaticAtom* TransformMatrix = nsGkAtoms::transform;
   // int32_t, CacheDomain::Value
   static constexpr nsStaticAtom* ValueRegion = nsGkAtoms::valuetype;

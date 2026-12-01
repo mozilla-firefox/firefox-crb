@@ -4079,7 +4079,12 @@ already_AddRefed<AccAttributes> LocalAccessible::BundleFieldsForCache(
     }
   }
 
-  if (aCacheDomain & CacheDomain::TransformMatrix) {
+  // The transform matrix depends on the frame's size (through
+  // transform-origin or percentage translations), so it is part of the bounds.
+  // It only needs to be sent when the bounds or the transform style changed.
+  if (aCacheDomain & CacheDomain::Bounds &&
+      (boundsChanged || mStateFlags & eTransformStyleChanged)) {
+    mStateFlags &= ~eTransformStyleChanged;
     bool transformed = false;
     if (frame && frame->IsTransformed()) {
       // This matrix is only valid when applied to CSSPixel points/rects
@@ -4097,14 +4102,17 @@ already_AddRefed<AccAttributes> LocalAccessible::BundleFieldsForCache(
       if (transformed) {
         auto ptr = std::make_unique<gfx::Matrix4x4>(mtx);
         fields->SetAttribute(CacheKey::TransformMatrix, std::move(ptr));
+        mStateFlags |= eHasCachedTransform;
       }
     }
-    if (!transformed && IsUpdatePush(CacheDomain::TransformMatrix)) {
-      // Otherwise, if we're bundling a transform update but this
-      // frame isn't transformed (or doesn't exist), we need
-      // to send a DeleteEntry() to remove any
-      // transform that was previously cached for this frame.
-      fields->SetAttribute(CacheKey::TransformMatrix, DeleteEntry());
+    if (!transformed && mStateFlags & eHasCachedTransform) {
+      // Otherwise, if this frame isn't transformed (or doesn't exist), we need
+      // to send a DeleteEntry() to remove the transform that was previously
+      // cached for this frame.
+      if (IsUpdatePush(CacheDomain::Bounds)) {
+        fields->SetAttribute(CacheKey::TransformMatrix, DeleteEntry());
+      }
+      mStateFlags &= ~eHasCachedTransform;
     }
   }
 
@@ -4668,11 +4676,12 @@ void LocalAccessible::MaybeQueueCacheUpdateForStyleChanges() {
       // If our transform matrix has changed, it's possible our
       // viewport cache has also changed.
       mDoc->SetViewportCacheDirty(true);
-      // Queuing a cache update for the TransformMatrix domain doesn't
+      // Queuing a cache update for the Bounds domain doesn't
       // necessarily mean we'll send the matrix itself, we may
       // send a DeleteEntry() instead. See BundleFieldsForCache for
       // more information.
-      mDoc->QueueCacheUpdate(this, CacheDomain::TransformMatrix);
+      mStateFlags |= eTransformStyleChanged;
+      mDoc->QueueCacheUpdate(this, CacheDomain::Bounds);
     }
 
     mOldComputedStyle = newStyle;
