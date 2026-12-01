@@ -41,10 +41,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import mozilla.components.browser.icons.compose.Favicon
 import mozilla.components.compose.base.annotation.FlexibleWindowLightDarkPreview
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R
-import org.mozilla.fenix.compose.Favicon
 import org.mozilla.fenix.home.topsites.TOP_SITES_FAVICON_CARD_SIZE
 import org.mozilla.fenix.home.topsites.TOP_SITES_FAVICON_SIZE
 import org.mozilla.fenix.home.topsites.TOP_SITES_ITEM_SIZE
