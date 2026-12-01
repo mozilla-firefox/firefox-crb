@@ -130,6 +130,12 @@ bool ReadInstallCloneVersion(std::string& aOut);
 // Reads the accepted MAR channels from the clone's signed
 // UpdateSettings.framework into aOut.
 bool ReadInstallMARChannels(std::string& aOut);
+// Runs the full code-signing check of the bundle at aDir, for
+// GetInstallSignatureReport.
+void ReportInstallSignatureCheck(const char* aDir, bool aIsElevated);
+// Returns the lines that the updater adds to update.status about the full
+// code-signing check, or an empty string.
+const char* GetInstallSignatureReport();
 struct UpdateServerThreadArgs {
   int argc;
   const NS_tchar** argv;
@@ -2958,13 +2964,25 @@ static bool WriteToFile(const NS_tchar* aFilename, const char* aStatus) {
  * @return true on success.
  */
 static bool WriteStatusFile(const char* aStatus) {
-  bool didWrite = WriteToFile(NS_T("update.status"), aStatus);
 #ifdef XP_MACOSX
+  // The updater reports the result of the full code-signing check on the lines
+  // after the status.
+  std::string status = aStatus;
+  const char* report = GetInstallSignatureReport();
+  if (report[0]) {
+    if (!status.empty() && status.back() != '\n') {
+      status += '\n';
+    }
+    status += report;
+  }
+  bool didWrite = WriteToFile(NS_T("update.status"), status.c_str());
   if (didWrite) {
     sDidWriteStatusFile = true;
   }
-#endif
   return didWrite;
+#else
+  return WriteToFile(NS_T("update.status"), aStatus);
+#endif
 }
 
 #ifdef XP_MACOSX
@@ -3621,6 +3639,10 @@ static void UpdateThreadFunc([[maybe_unused]] void* param) {
     // update is applied to, and the elevated updater's root-only clone.
     if (rv == OK) {
       RemoveUpdateLeftovers(gWorkingDirPath);
+#  ifndef TEST_UPDATER
+      ReportInstallSignatureCheck(gWorkingDirPath,
+                                  isElevationTypeElevated(sElevationType));
+#  endif
     }
 #endif
     if (rv == OK) {

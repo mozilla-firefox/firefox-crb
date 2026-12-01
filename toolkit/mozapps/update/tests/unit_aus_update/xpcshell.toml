@@ -90,6 +90,8 @@ reason = "Feature is Firefox-specific and Windows-specific."
 
 ["initialStateValidation.js"]
 
+["installSignatureCheckTelemetry.js"]
+
 ["languagePackUpdates.js"]
 requesttimeoutfactor = 3 # Staging runs the updater in a separate process.
 

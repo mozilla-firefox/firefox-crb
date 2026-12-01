@@ -1121,6 +1121,88 @@ update:
       - bytesized@mozilla.com
     expires: never
 
+  install_signature_check:
+    type: dual_labeled_counter
+    description: >
+      The result of the full code-signing check that the macOS updater runs on
+      the installation before it applies an update, equivalent to
+      `codesign --verify --deep --strict`. A failure doesn't refuse the update.
+    dual_labels:
+      key:
+        description: >
+          Which updater ran the check: "elevated" for the privileged helper,
+          "unelevated" for the updater that applies the update itself.
+      category:
+        labels:
+          - valid
+          - resources
+          - unsealed_app_root
+          - nested_code
+          - signature_invalid
+          - requirement_failed
+          - other
+        description: >
+          "valid" when the check passes, and otherwise the kind of failure.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2089901
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2089901
+    data_sensitivity:
+      - technical
+    notification_emails:
+      - application-update-telemetry-alerts@mozilla.com
+      - spohl@mozilla.com
+    expires: 168
+
+  install_signature_failure:
+    type: object
+    description: >
+      The details of the most recent failed full code-signing check that the
+      macOS updater ran on the installation before it applied an update: which
+      updater ran it, the error, and the files that were added, changed or are
+      missing, as paths relative to the root of the application bundle.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2089901
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2089901
+    data_sensitivity:
+      - technical
+    notification_emails:
+      - application-update-telemetry-alerts@mozilla.com
+      - spohl@mozilla.com
+    expires: 168
+    structure:
+      type: object
+      properties:
+        updater:
+          type: string
+          description: The updater that ran the check, as in install_signature_check.
+        kind:
+          type: string
+          description: >
+            The kind of failure, as in install_signature_check.
+        status:
+          type: number
+          description: The OSStatus of the code-signing check.
+        added:
+          type: array
+          description: Files in the bundle that its signature doesn't cover.
+          items:
+            type: string
+        altered:
+          type: array
+          description: Files in the bundle that were changed.
+          items:
+            type: string
+        missing:
+          type: array
+          description: Files that the signature covers and that are missing.
+          items:
+            type: string
+        truncated:
+          type: boolean
+          description: Whether the list of files was cut short.
+
   status_error_code_partial_startup:
     type: custom_distribution
     description: >
