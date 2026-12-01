@@ -16,6 +16,9 @@ from .util import add_args_to_command, create_tasks, fetch_graph_and_labels
 
 logger = logging.getLogger(__name__)
 
+# Statuses of `group_result` errorsummary records that don't mean the group failed.
+NON_FAILING_GROUP_STATUSES = ("OK", "PASS", "SKIP")
+
 
 def get_failures(task_id, task_definition):
     """Returns a dict containing properties containing a list of
@@ -65,8 +68,9 @@ def get_failures(task_id, task_definition):
                 continue
 
             l = json.loads(line)
-            if "group_results" in l.keys() and l["status"] != "OK":
-                dirs.append(l["group_results"].group())
+            if l.get("action") == "group_result":
+                if l.get("group") and l.get("status") not in NON_FAILING_GROUP_STATUSES:
+                    dirs.append(l["group"])
 
             elif "test" in l.keys():
                 if not l["test"]:
@@ -119,15 +123,13 @@ def get_failures(task_id, task_definition):
                     if not [t for t in tests if t["path"] == fpath]:
                         tests.append(tval)
 
-                # only run the failing test not both test + dir
-                if l["group"] in dirs:
-                    dirs.remove(l["group"])
-
             # TODO: 10 is too much; how to get only NEW failures?
             if len(tests) > 10:
                 break
 
-    dirs = [{"path": "", "group": d} for d in list(set(dirs))]
+    # only run the failing test not both test + dir
+    test_groups = {t["group"] for t in tests}
+    dirs = [{"path": "", "group": d} for d in sorted(set(dirs) - test_groups)]
     return {"dirs": dirs, "tests": tests}
 
 
