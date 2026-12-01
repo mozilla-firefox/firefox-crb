@@ -85,6 +85,7 @@ import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import mozilla.appservices.places.BookmarkRoot
+import mozilla.components.browser.icons.compose.Favicon
 import mozilla.components.compose.base.annotation.FlexibleWindowLightDarkPreview
 import mozilla.components.compose.base.button.FloatingActionButton
 import mozilla.components.compose.base.button.IconButton
@@ -112,7 +113,6 @@ import org.mozilla.fenix.bookmarks.ui.EditFolderScreen
 import org.mozilla.fenix.bookmarks.ui.SelectFolderScreen
 import org.mozilla.fenix.components.AppStore
 import org.mozilla.fenix.components.components
-import org.mozilla.fenix.compose.Favicon
 import org.mozilla.fenix.compose.list.FaviconListItem
 import org.mozilla.fenix.compose.list.SelectableFaviconListItem
 import org.mozilla.fenix.compose.list.SelectableIconListItem
