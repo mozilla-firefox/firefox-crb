@@ -3009,10 +3009,17 @@ void Http3Session::SetSecInfo() {
     if (mTokenAccepted) {
       RecordTokenResumption(secInfo.resumed ? "resumed"_ns : "not_resumed"_ns);
     }
-  }
 
-  if (!mSocketControl->HasServerCert()) {
-    mSocketControl->RebuildCertificateInfoFromSSLTokenCache();
+    if (secInfo.resumed && !mSocketControl->HasServerCert()) {
+      nsTArray<uint8_t> serverCertDER;
+      NeqoCertificateInfo certInfo;
+      if (NS_SUCCEEDED(mHttp3Connection->PeerCertificateInfo(&certInfo)) &&
+          !certInfo.certs.IsEmpty()) {
+        serverCertDER = std::move(certInfo.certs.ElementAt(0));
+      }
+      mSocketControl->RebuildCertificateInfoFromSSLTokenCache(
+          std::move(serverCertDER));
+    }
   }
 }
 

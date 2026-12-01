@@ -76,6 +76,7 @@ about-networking-ssl-tokens-built-in-root = Built-in root
 about-networking-ssl-tokens-cert-chain = Cert chain ({ $count })
 # $count (Number) - Number of certs seen during the TLS handshake
 about-networking-ssl-tokens-handshake-certs = Handshake certs ({ $count })
+about-networking-ssl-tokens-cert-missing = Certificate missing
 about-networking-refresh = Refresh
 about-networking-auto-refresh = Autorefresh every 3 seconds
 about-networking-hostname = Hostname

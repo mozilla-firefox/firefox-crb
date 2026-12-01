@@ -128,7 +128,9 @@ class CommonSocketControl : public nsITLSSocketControl {
     mSessionCacheInfo.reset();
     mSessionCacheInfo.emplace(std::move(aInfo));
   }
-  void RebuildCertificateInfoFromSSLTokenCache();
+  // aServerCertDER is the server cert NSS restored when resuming.
+  void RebuildCertificateInfoFromSSLTokenCache(
+      nsTArray<uint8_t>&& aServerCertDER);
   void SetCanceled(PRErrorCode errorCode);
   bool IsCanceled() {
     COMMON_SOCKET_CONTROL_ASSERT_ON_OWNING_THREAD();

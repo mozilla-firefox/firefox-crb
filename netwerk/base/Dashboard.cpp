@@ -19,6 +19,7 @@
 #include "mozilla/dom/TypedArray.h"
 #include "mozilla/net/HTTPSSVC.h"
 #include "mozilla/net/HttpInfo.h"
+#include "mozilla/net/neqo_glue_ffi_generated.h"
 #include "nsHttp.h"
 #include "nsHttpHandler.h"
 #include "nsICancelable.h"
@@ -35,6 +36,8 @@
 #include "nsSocketTransportService2.h"
 #include "nsThreadUtils.h"
 #include "nsURLHelper.h"
+#include "ssl.h"
+#include "sslexp.h"
 
 using mozilla::AutoSafeJSContext;
 using mozilla::dom::Sequence;
@@ -1275,6 +1278,35 @@ static nsresult CreateUint8Array(JSContext* aCx, Span<const uint8_t> aData,
   return NS_OK;
 }
 
+static bool RestoreServerCertFromNSSToken(const nsTArray<uint8_t>& aToken,
+                                          SessionCacheInfo& aInfo) {
+  SSLResumptionTokenInfo tokenInfo;
+  if (SSL_GetResumptionTokenInfo(aToken.Elements(), aToken.Length(), &tokenInfo,
+                                 sizeof(tokenInfo)) != SECSuccess) {
+    return false;
+  }
+  bool restored = tokenInfo.peerCert && aInfo.RestoreServerCert(Span(
+                                            tokenInfo.peerCert->derCert.data,
+                                            tokenInfo.peerCert->derCert.len));
+  SSL_DestroyResumptionTokenInfo(&tokenInfo);
+  return restored;
+}
+
+// HTTP/3 records store neqo's token, which wraps the NSS token.
+static Span<const uint8_t> RestoreServerCertFromStoredToken(
+    const nsTArray<uint8_t>& aToken, SessionCacheInfo& aInfo) {
+  bool restored = RestoreServerCertFromNSSToken(aToken, aInfo);
+  if (!restored) {
+    nsTArray<uint8_t> nssToken;
+    restored = neqo_http3_tls_resumption_token(&aToken, &nssToken) &&
+               RestoreServerCertFromNSSToken(nssToken, aInfo);
+  }
+  if (!restored) {
+    return {};
+  }
+  return aInfo.mHandshakeCertificatesBytes->ElementAt(0);
+}
+
 static nsresult InitCertDER(JSContext* aCx, Span<const uint8_t> aDER,
                             dom::Uint8Array& aOut) {
   JS::Rooted<JSObject*> obj(aCx);
@@ -1354,8 +1386,9 @@ nsresult Dashboard::GetSSLTokensCache(SSLTokensCacheData* aData) {
         info.mIsBuiltCertChainRootBuiltInRoot.isNothing()
             ? -1
             : (*info.mIsBuiltCertChainRootBuiltInRoot ? 1 : 0);
-    nsresult rv = InitCertDER(cx, info.mServerCertBytes,
-                              entry->mServerCertDER.Construct());
+    nsresult rv =
+        InitCertDER(cx, RestoreServerCertFromStoredToken(token, info),
+                    entry->mServerCertDER.Construct());
     NS_ENSURE_SUCCESS(rv, rv);
 
     rv = SetCertDERChain(cx, info.mSucceededCertChainBytes,

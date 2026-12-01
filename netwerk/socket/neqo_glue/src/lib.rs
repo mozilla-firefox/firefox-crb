@@ -2538,6 +2538,22 @@ pub extern "C" fn neqo_http3conn_set_resumption_token(
     }
 }
 
+/// Copies the TLS resumption token inside an HTTP/3 resumption token into
+/// `tls_token`. Returns false if `token` is malformed.
+#[no_mangle]
+pub extern "C" fn neqo_http3_tls_resumption_token(
+    token: &ThinVec<u8>,
+    tls_token: &mut ThinVec<u8>,
+) -> bool {
+    match Http3Client::tls_resumption_token(token) {
+        Some(t) => {
+            tls_token.extend_from_slice(t);
+            true
+        }
+        None => false,
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn neqo_http3conn_set_ech_config(
     conn: &mut NeqoHttp3Conn,
