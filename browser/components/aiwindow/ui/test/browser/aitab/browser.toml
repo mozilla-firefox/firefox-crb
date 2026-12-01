@@ -6,6 +6,8 @@ prefs = [
   # head.js sets this only during each test; model requests from the Smart
   # Window new tab page outside one, as in verify reruns, must stay local too.
   "browser.smartwindow.endpoint=http://localhost:0/v1",
+  # Contextual embeddings download their model from the network.
+  "places.semanticHistory.embeddingType=static",
 ]
 support-files = [
   "head.js",
