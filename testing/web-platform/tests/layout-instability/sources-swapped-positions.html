@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<title>Layout Instability: source pruning uses impact regions</title>
+<link rel="help" href="https://wicg.github.io/layout-instability/#report-the-layout-shift-sources">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/util.js"></script>
+<style>
+  #first, #second { position: absolute; left: 0; width: 100px; height: 100px }
+  #first { top: 0; background: green }
+  #second { top: 100px; background: blue }
+  .swapped #first { top: 100px }
+  .swapped #second { top: 0 }
+</style>
+<div id="first"></div>
+<div id="second"></div>
+<script>
+promise_test(async () => {
+  const watcher = new ScoreWatcher;
+  await waitForAnimationFrames(3);
+  document.body.classList.add('swapped');
+  await watcher.promise;
+  assert_equals(watcher.lastEntry.sources.length, 1);
+  assert_equals(watcher.lastEntry.sources[0].node, document.querySelector('#first'));
+  assert_equals(watcher.score, computeExpectedScore(100 * 200, 100));
+}, 'Sources with identical impact regions are pruned even when their old and new rectangles differ');
+</script>

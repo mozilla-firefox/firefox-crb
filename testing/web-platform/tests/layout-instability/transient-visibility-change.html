@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<title>Layout Instability: visibility between rendering updates</title>
+<link rel="help" href="https://wicg.github.io/layout-instability/#unstable-candidate">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/util.js"></script>
+<style>
+  #log { display: none }
+  .box { position: absolute; top: 0; left: 0; width: 100px; height: 100px; background: green }
+  .box.moved { top: 100px }
+  .visibility { visibility: hidden }
+  .opacity { opacity: 0 }
+</style>
+<body>
+<script>
+for (const property of ['visibility', 'opacity']) {
+  for (const initiallyHidden of [false, true]) {
+    promise_test(async t => {
+      const box = document.createElement('div');
+      box.classList.add('box');
+      box.classList.toggle(property, initiallyHidden);
+      document.body.append(box);
+      t.add_cleanup(() => box.remove());
+      const entries = [];
+      const observer = new PerformanceObserver(list => entries.push(...list.getEntries()));
+      observer.observe({type: 'layout-shift'});
+      t.add_cleanup(() => observer.disconnect());
+      await waitForAnimationFrames(3);
+      box.classList.toggle(property, !initiallyHidden);
+      getComputedStyle(box)[property];
+      box.classList.toggle(property, initiallyHidden);
+      getComputedStyle(box)[property];
+      box.classList.remove(property);
+      box.classList.add('moved');
+      await waitForAnimationFrames(4);
+      assert_equals(entries.length, initiallyHidden ? 0 : 1);
+      if (!initiallyHidden) {
+        assert_equals(entries[0].value, computeExpectedScore(100 * 200, 100));
+      }
+    }, `${property}: preserve the initially ${initiallyHidden ? 'hidden' : 'visible'} state across transient changes`);
+  }
+}
+</script>

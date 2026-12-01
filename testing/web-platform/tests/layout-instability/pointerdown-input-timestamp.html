@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<meta name="timeout" content="long">
+<title>Layout Instability: input timestamps of shifts held back while a pointer is down</title>
+<link rel="help" href="https://wicg.github.io/layout-instability/#report-the-layout-shift">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/util.js"></script>
+<style>
+  #log { display: none }
+  .box { position: absolute; top: 0; left: 0; width: 100px; height: 100px; background: green; touch-action: none }
+  .moved { top: 100px }
+</style>
+<body>
+<script>
+for (const delay of [0, 600]) {
+  for (const pointerType of ['touch', 'mouse']) {
+  promise_test(async t => {
+    const box = document.createElement('div');
+    box.classList.add('box');
+    document.body.append(box);
+    t.add_cleanup(() => box.remove());
+    const entries = [];
+    const observer = new PerformanceObserver(list => entries.push(...list.getEntries()));
+    observer.observe({type: 'layout-shift'});
+    t.add_cleanup(() => observer.disconnect());
+    let upTime;
+    box.addEventListener('pointerdown', event => {
+      event.preventDefault();
+      box.setPointerCapture(event.pointerId);
+      // Shift on an action rather than a timer scaled by the harness.
+      box.addEventListener('pointermove', () => box.classList.add('moved'), {once: true});
+    });
+    box.addEventListener('pointerup', event => {
+      upTime = event.timeStamp;
+    });
+    await waitForAnimationFrames(3);
+    await new test_driver.Actions().addPointer('finger', pointerType)
+      .pointerMove(20, 20, {sourceName: 'finger'})
+      .pointerDown({sourceName: 'finger'}).pause(delay)
+      .pointerMove(21, 21, {sourceName: 'finger'}).send();
+    // Let the shift be reported while the pointer is still down.
+    await waitForAnimationFrames(3);
+    await new test_driver.Actions().addPointer('finger', pointerType)
+      .pointerUp({sourceName: 'finger'}).send();
+    await waitForAnimationFrames(4);
+    assert_equals(entries.length, 1);
+    assert_approx_equals(entries[0].lastInputTime, upTime, 2);
+    assert_true(entries[0].hadRecentInput);
+    box.classList.remove('moved');
+    await waitForAnimationFrames(4);
+    assert_equals(entries.length, 2);
+    assert_approx_equals(entries[1].lastInputTime, upTime, 2);
+    assert_true(entries[1].hadRecentInput);
+  }, `${pointerType}: shifts while the pointer is down are attributed to its release (${delay}ms after the press)`);
+  }
+}
+</script>
