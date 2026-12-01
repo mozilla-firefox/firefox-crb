@@ -21477,7 +21477,7 @@
 # NSIsTouchNative.
 - name: widget.macos.direct-touch.enabled
   type: bool
-  value: @IS_NIGHTLY_BUILD@
+  value: true
   mirror: always
 
 # If true, use native NSPopover for arrow panel popups (type="arrow") on macOS
