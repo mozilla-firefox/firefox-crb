@@ -27,6 +27,7 @@
 #include "mozilla/EventForwards.h"
 #include "mozilla/FocusModel.h"
 #include "mozilla/IntegerRange.h"
+#include "mozilla/LayoutShiftTracker.h"
 #include "mozilla/Logging.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/PresShell.h"
@@ -97,6 +98,7 @@
 #include "nsPresContext.h"
 #include "nsPresContextInlines.h"
 #include "nsReadableUtils.h"
+#include "nsRefreshDriver.h"
 #include "nsString.h"
 #include "nsStyleConsts.h"
 #include "nsStyleStructInlines.h"
@@ -1355,6 +1357,13 @@ void nsIFrame::MarkNeedsDisplayItemRebuild() {
   }
 }
 
+// Whether a frame with style aStyle can't be unstable in the sense of the
+// Layout Instability API.
+static bool IsHiddenForLayoutShift(const ComputedStyle* aStyle) {
+  return !aStyle->StyleVisibility()->IsVisible() ||
+         aStyle->IsInOpacityZeroSubtree();
+}
+
 // Subclass hook for style post processing
 /* virtual */
 void nsIFrame::DidSetComputedStyle(ComputedStyle* aOldComputedStyle) {
@@ -1369,6 +1378,13 @@ void nsIFrame::DidSetComputedStyle(ComputedStyle* aOldComputedStyle) {
     }
 #endif
     UpdateGeneratedContentTextIfNeeded(this, aOldComputedStyle);
+
+    if (PresContext()->LayoutShiftTrackingAllowed() &&
+        IsHiddenForLayoutShift(aOldComputedStyle) !=
+            IsHiddenForLayoutShift(Style())) {
+      RecordLayoutShiftVisibilityChange(
+          IsHiddenForLayoutShift(aOldComputedStyle));
+    }
   }
 
   MaybeScheduleReflowSVGNonDisplayText(this);
@@ -2939,6 +2955,22 @@ bool nsIFrame::ComputeOverflowClipRectRelativeToSelf(
   }
   aOutRadii.AdjustOutwards(boxMargin);
   return true;
+}
+
+Maybe<nsRect> nsIFrame::GetClipRectForDescendants() const {
+  if (const ScrollContainerFrame* scrollContainer = do_QueryFrame(this)) {
+    return Some(
+        scrollContainer->GetScrollPortRectAccountingForDynamicToolbar());
+  }
+  const PhysicalAxes clipAxes = ShouldApplyOverflowClipping(StyleDisplay());
+  if (clipAxes.isEmpty()) {
+    return Nothing();
+  }
+  // The ink overflow contains every descendant, so it bounds the unclipped
+  // axis.
+  return Some(OverflowAreas::GetOverflowClipRect(
+      InkOverflowRectRelativeToSelf(), GetRectRelativeToSelf(), clipAxes,
+      OverflowClipMargin(clipAxes)));
 }
 
 nsMargin nsIFrame::OverflowClipMargin(PhysicalAxes aClipAxes,
@@ -7818,6 +7850,14 @@ void nsIFrame::DidReflow(nsPresContext* aPresContext,
 
   SVGObserverUtils::InvalidateDirectRenderingObservers(this);
 
+  // Note that a few frame classes (nsMenuPopupFrame, several SVG frames) clear
+  // NS_FRAME_FIRST_REFLOW elsewhere and never get here with it. For those, only
+  // the NS_FRAME_FIRST_REFLOW check in RecordLayoutShiftOldRect applies.
+  if (HasAnyStateBits(NS_FRAME_FIRST_REFLOW) &&
+      aPresContext->LayoutShiftTrackingAllowed()) {
+    LayoutShiftTracker::NoteFirstReflow(this);
+  }
+
   RemoveStateBits(NS_FRAME_IN_REFLOW | NS_FRAME_FIRST_REFLOW |
                   NS_FRAME_IS_DIRTY | NS_FRAME_HAS_DIRTY_CHILDREN);
 
@@ -8784,6 +8824,9 @@ void nsIFrame::SetPosition(const nsPoint& aPt) {
   if (mRect.TopLeft() == aPt) {
     return;
   }
+  if (PresContext()->LayoutShiftTrackingAllowed()) {
+    RecordLayoutShiftOldRect();
+  }
   mRect.MoveTo(aPt);
   MarkNeedsDisplayItemRebuild();
 }
@@ -8798,6 +8841,45 @@ void nsIFrame::MovePositionBy(const nsPoint& aTranslation) {
   ReflowInput::ApplyRelativePositioning(
       this, computedOffsets ? *computedOffsets : nsMargin(), &position);
   SetPosition(position);
+}
+
+void nsIFrame::RecordLayoutShiftOldRect() {
+  // Initial placement isn't a shift. NS_FRAME_FIRST_REFLOW is cleared in our
+  // DidReflow, after our parent positions us.
+  if (!CanRecordLayoutShift()) {
+    return;
+  }
+  if (LayoutShiftTracker* tracker =
+          LayoutShiftTracker::GetForRecording(PresContext())) {
+    tracker->Record(this, mRect);
+  }
+}
+
+void nsIFrame::RecordLayoutShiftOldClip(const ComputedStyle* aNewStyle) {
+  if (!PresContext()->LayoutShiftTrackingAllowed()) {
+    return;
+  }
+  // Only frames that clip their descendants, now or after the style change,
+  // matter.
+  if (!IsScrollContainerOrSubclass() &&
+      ShouldApplyOverflowClipping(StyleDisplay()).isEmpty() &&
+      (!aNewStyle ||
+       OverflowClipAxesForDisplay(aNewStyle->StyleDisplay()).isEmpty())) {
+    return;
+  }
+  RecordLayoutShiftOldRect();
+  LayoutShiftTracker* tracker = PresShell()->LayoutShiftTrackerIfAny();
+  if (tracker && tracker->HasRecord(this)) {
+    tracker->RecordClip(this);
+  }
+}
+
+void nsIFrame::RecordLayoutShiftVisibilityChange(bool aWasHidden) {
+  RecordLayoutShiftOldRect();
+  LayoutShiftTracker* tracker = PresShell()->LayoutShiftTrackerIfAny();
+  if (tracker && tracker->HasRecord(this)) {
+    tracker->NoteVisibilityChange(this, aWasHidden);
+  }
 }
 
 nsRect nsIFrame::GetNormalRect() const {
@@ -12244,6 +12326,13 @@ void nsIFrame::SetParent(nsContainerFrame* aParent) {
   MOZ_ASSERT_IF(ParentIsWrapperAnonBox(),
                 aParent->Style()->IsInheritingAnonBox());
 
+  // Our recorded rect is relative to our old parent, so it is meaningless now.
+  if (PresContext()->LayoutShiftTrackingAllowed()) {
+    if (LayoutShiftTracker* tracker = PresShell()->LayoutShiftTrackerIfAny()) {
+      tracker->ForgetGeometry(this);
+    }
+  }
+
   // Note that the current mParent may already be destroyed at this point.
   mParent = aParent;
   MOZ_RELEASE_ASSERT(!mParent || PresContext() == mParent->PresContext());
@@ -12720,7 +12809,11 @@ void nsIFrame::UpdateVisibleDescendantsState() {
 PhysicalAxes nsIFrame::ShouldApplyOverflowClipping(
     const nsStyleDisplay* aDisp) const {
   MOZ_ASSERT(aDisp == StyleDisplay(), "Wrong display struct");
+  return OverflowClipAxesForDisplay(aDisp);
+}
 
+PhysicalAxes nsIFrame::OverflowClipAxesForDisplay(
+    const nsStyleDisplay* aDisp) const {
   if (IsScrollContainerOrSubclass()) {
     // Scrollers deal with overflow on their own.
     return {};
