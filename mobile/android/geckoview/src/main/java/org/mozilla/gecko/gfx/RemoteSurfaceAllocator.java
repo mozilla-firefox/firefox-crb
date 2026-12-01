@@ -40,6 +40,39 @@ public final class RemoteSurfaceAllocator extends ISurfaceAllocator.Stub
   @WrapForJNI
   private static native void disposeImageReaderSurface(long handle, boolean graceful);
 
+  @WrapForJNI
+  private static native boolean beginImageReaderDormancyFlushNative(
+      long handle, long request, long frameId);
+
+  @WrapForJNI
+  private static native void endImageReaderDormancyFlushNative(long handle, long request);
+
+  /**
+   * Validates that this client owns the ImageReader handle, then tries to acquire the selected
+   * frame before RDD flushes its codec. Releases the allocator lock before the bounded wait so RDD
+   * can report a frame release failure meanwhile. Returns whether RDD must send End.
+   */
+  @Override
+  public boolean beginImageReaderDormancyFlush(
+      final long handle, final long request, final long frameId) {
+    synchronized (this) {
+      if (!mClientConnected || mOwnedHandles.get(handle) != AllocationType.IMAGE_READER) {
+        return false;
+      }
+    }
+    return beginImageReaderDormancyFlushNative(handle, request, frameId);
+  }
+
+  @Override
+  public void endImageReaderDormancyFlush(final long handle, final long request) {
+    synchronized (this) {
+      if (!mClientConnected || mOwnedHandles.get(handle) != AllocationType.IMAGE_READER) {
+        return;
+      }
+    }
+    endImageReaderDormancyFlushNative(handle, request);
+  }
+
   /**
    * Requests the reader's initial image in native code. Call without the allocator instance lock so
    * a failed frame release can be reported while native code waits for the image.
