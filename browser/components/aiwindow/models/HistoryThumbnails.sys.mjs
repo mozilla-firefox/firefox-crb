@@ -15,6 +15,23 @@ const lazy = XPCOMUtils.declareLazy({
 });
 
 /**
+ * @param {string} thumbnail - Original og:image URL used as the cache key.
+ * @returns {Promise<string|null>} Local thumbnail URL if the cache has an image.
+ */
+export async function getCachedThumbnail(thumbnail) {
+  try {
+    const path = lazy.PageThumbs.getThumbnailPath(thumbnail);
+    const { size } = await IOUtils.stat(path);
+    return size > 0 ? lazy.PageThumbs.getThumbnailURL(thumbnail) : null;
+  } catch (err) {
+    if (err.name !== "NotFoundError") {
+      lazy.console.warn(`Could not read thumbnail for ${thumbnail}`, err);
+    }
+    return null;
+  }
+}
+
+/**
  * Captures (or reuses a disk-cached) page thumbnail for an og:image URL and
  * returns a `moz-page-thumb://` URI, or null when there is no usable thumbnail.
  *
@@ -39,11 +56,7 @@ export async function captureThumbnail(thumbnail) {
       timeout: 10000,
     });
 
-    const path = lazy.PageThumbs.getThumbnailPath(thumbnail);
-    const { size } = await IOUtils.stat(path);
-    if (size > 0) {
-      return lazy.PageThumbs.getThumbnailURL(thumbnail);
-    }
+    return getCachedThumbnail(thumbnail);
   } catch (err) {
     lazy.console.warn(`History image capture failed for ${thumbnail}`, err);
   }
