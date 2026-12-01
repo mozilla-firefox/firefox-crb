@@ -2471,6 +2471,8 @@ pref("browser.smartwindow.auth.guest.token", "");
 pref("browser.smartwindow.tos.consentTime", 0);
 pref("browser.smartwindow.apiKey", "");
 pref("browser.smartwindow.model", "");
+// How long the prompt records stay cached after their last read.
+pref("browser.smartwindow.promptRecords.idleMs", 15000);
 pref("browser.smartwindow.memories.generateFromHistory", true);
 pref("browser.smartwindow.memories.generateFromConversation", true);
 pref("browser.smartwindow.memories.hasSeenMemories", false);
@@ -2569,6 +2571,8 @@ pref("browser.smartwindow.searchTheWebAnswers", false);
 // Smart Window: approximate location (city, region, country) from Merino
 // geolocation, kept in memory.
 pref("browser.smartwindow.location.enabled", true);
+// How long a failed location lookup suppresses retries.
+pref("browser.smartwindow.location.retryIntervalMs", 300000);
 
 // Smart Window: how many identical client_error events one session records.
 pref("browser.smartwindow.telemetry.clientErrorCap", 20);
