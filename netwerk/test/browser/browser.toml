@@ -215,6 +215,8 @@ skip-if = [
   "http3",
 ]
 
+["browser_mozai_protocol.js"]
+
 ["browser_necko_l10n.js"]
 
 ["browser_nsIFormPOSTActionChannel.js"]
