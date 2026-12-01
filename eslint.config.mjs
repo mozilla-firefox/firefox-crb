@@ -584,7 +584,7 @@ let config = [
     },
   },
   {
-    name: "aiwindow-literal-fluent-ids",
+    name: "aiwindow-restricted-syntax",
     files: ["browser/components/aiwindow/**"],
     ignores: ["browser/components/aiwindow/**/test*/**"],
     rules: {
@@ -595,6 +595,12 @@ let config = [
             ':matches(TemplateLiteral[expressions.length>0][quasis.0.value.raw=/^(ai|smart)\\w*-[\\w-]*$/], BinaryExpression[operator="+"][left.value=/^(ai|smart)\\w*-[\\w-]*$/], TemplateElement[value.raw=/data-l10n-id="?(ai|smart)\\w*-[\\w-]*$/])',
           message:
             "Write Fluent IDs in full so they can be searched for. Passing a complete ID through a variable is fine; building one from parts is not.",
+        },
+        {
+          selector:
+            ":matches(Identifier, PrivateIdentifier)[name=/ForTest|testOnly/]",
+          message:
+            "Don't add test-only hooks to production modules. Stub the objects production code calls with sinon, such as the Remote Settings client PromptRecordsTestUtils stubs, make tunable numbers prefs, or test through public code paths.",
         },
       ],
     },

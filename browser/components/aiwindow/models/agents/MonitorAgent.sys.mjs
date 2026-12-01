@@ -1348,6 +1348,7 @@ export const MonitorAgent = {
     await this._saveAndNotify(monitor);
   },
 
+  // eslint-disable-next-line no-restricted-syntax -- Bug 2099073 replaces this test hook.
   _unloadForTesting() {
     this.uninit();
     gMonitors = null;
@@ -1358,7 +1359,9 @@ export const MonitorAgent = {
     gSuspended = false;
   },
 
+  // eslint-disable-next-line no-restricted-syntax -- Bug 2099073 replaces this test hook.
   async _resetForTesting() {
+    // eslint-disable-next-line no-restricted-syntax -- Bug 2099073 replaces this test hook.
     this._unloadForTesting();
     Services.prefs.clearUserPref(LAST_SERVICE_ANSWER_PREF);
     await lazy.MonitorStore.destroyDatabase();
