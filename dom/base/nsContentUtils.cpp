@@ -2867,13 +2867,14 @@ inline bool CookieJarSettingsSaysShouldResistFingerprinting(
 inline bool SchemeSaysShouldNotResistFingerprinting(nsIURI* aURI) {
   return aURI->SchemeIs("chrome") || aURI->SchemeIs("resource") ||
          aURI->SchemeIs("view-source") || aURI->SchemeIs("moz-extension") ||
+         aURI->SchemeIs("moz-ai") ||
          (aURI->SchemeIs("about") && !NS_IsContentAccessibleAboutURI(aURI));
 }
 
 inline bool SchemeSaysShouldNotResistFingerprinting(nsIPrincipal* aPrincipal) {
   if (aPrincipal->SchemeIs("chrome") || aPrincipal->SchemeIs("resource") ||
       aPrincipal->SchemeIs("view-source") ||
-      aPrincipal->SchemeIs("moz-extension")) {
+      aPrincipal->SchemeIs("moz-extension") || aPrincipal->SchemeIs("moz-ai")) {
     return true;
   }
 
