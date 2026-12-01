@@ -8,6 +8,7 @@
 #include "FileSystemStreamCallbacks.h"
 #include "mozilla/dom/FileSystemLog.h"
 #include "mozilla/dom/FileSystemManagerParent.h"
+#include "mozilla/dom/FileSystemSnapshotGroup.h"
 #include "mozilla/dom/quota/RemoteQuotaObjectParent.h"
 
 namespace mozilla::dom {
@@ -65,6 +66,13 @@ FileSystemWritableFileStreamParent::GetOrCreateStreamCallbacks() {
   }
 
   return mStreamCallbacks.get();
+}
+
+void FileSystemWritableFileStreamParent::SetSnapshotGroup(
+    RefPtr<fs::SnapshotGroup> aSnapshotGroup) {
+  if (GetOrCreateStreamCallbacks()) {
+    mStreamCallbacks->SetSnapshotGroup(std::move(aSnapshotGroup));
+  }
 }
 
 void FileSystemWritableFileStreamParent::Close(bool aAbort) {
