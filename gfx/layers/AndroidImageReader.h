@@ -228,6 +228,9 @@ class AndroidImageReader final
   friend class AndroidImageWrapper;
 
   enum class AcquireImageResult { Success, NoBufferAvailable, Failure };
+  // On Success, this may release mMonitor while dropping the previously
+  // cached image. Callers must recheck IsStopped() and other mMonitor-guarded
+  // state after it returns.
   AcquireImageResult AcquirePendingImage() MOZ_REQUIRES(mMonitor);
 
   bool IsStopped() const MOZ_REQUIRES(mMonitor) {
