@@ -10,7 +10,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -217,7 +216,7 @@ class CustomTabRobot(private val composeTestRule: ComposeTestRule) {
                 R.string.browser_menu_share,
             )
             .forEach { resId ->
-                val pageControl = pageControl(getStringResource(resId))
+                val pageControl = mainMenuItem(getStringResource(resId))
                 if (exist) {
                     composeTestRule.waitUntilAtLeastOneExists(pageControl, waitingTime)
                 } else {
@@ -486,22 +485,21 @@ private fun ComposeTestRule.disabledDesktopSiteButton() =
 
 private fun ComposeTestRule.findInPageButton() = onNodeWithText(getStringResource(R.string.browser_menu_find_in_page))
 
-/** A page control of the main menu, excluding toolbar buttons with the same content description. */
-private fun pageControl(description: String) =
-    hasContentDescription(description).and(hasAnyAncestor(hasTestTag(MenuTestTag.MAIN_MENU)))
+/** An item of the main menu with this text. */
+private fun mainMenuItem(text: String) = hasText(text).and(hasAnyAncestor(hasTestTag(MenuTestTag.MAIN_MENU)))
 
-private fun ComposeTestRule.pageControlButton(description: String) = onNode(pageControl(description))
+private fun ComposeTestRule.mainMenuItemButton(text: String) = onNode(mainMenuItem(text))
 
 private fun ComposeTestRule.bookmarkPageButton() =
-    pageControlButton(getStringResource(R.string.browser_menu_bookmark_this_page_2))
+    mainMenuItemButton(getStringResource(R.string.browser_menu_bookmark_this_page_2))
 
 private fun ComposeTestRule.editBookmarkButton() =
-    pageControlButton(getStringResource(R.string.browser_menu_edit_bookmark))
+    mainMenuItemButton(getStringResource(R.string.browser_menu_edit_bookmark))
 
-private fun ComposeTestRule.backButton() = pageControlButton(getStringResource(R.string.browser_menu_back))
+private fun ComposeTestRule.backButton() = mainMenuItemButton(getStringResource(R.string.browser_menu_back))
 
-private fun ComposeTestRule.forwardButton() = pageControlButton(getStringResource(R.string.browser_menu_forward))
+private fun ComposeTestRule.forwardButton() = mainMenuItemButton(getStringResource(R.string.browser_menu_forward))
 
-private fun ComposeTestRule.refreshButton() = pageControlButton(getStringResource(R.string.browser_menu_refresh))
+private fun ComposeTestRule.refreshButton() = mainMenuItemButton(getStringResource(R.string.browser_menu_refresh))
 
-private fun ComposeTestRule.shareButton() = pageControlButton(getStringResource(R.string.browser_menu_share))
+private fun ComposeTestRule.shareButton() = mainMenuItemButton(getStringResource(R.string.browser_menu_share))
