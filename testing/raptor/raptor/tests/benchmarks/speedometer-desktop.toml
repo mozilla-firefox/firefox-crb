@@ -16,9 +16,9 @@ test_url = "http://<host>:<port>/Speedometer/index.html?raptor"
 type = "benchmark"
 unit = "score"
 
-[speedometer2]
+["speedometer2"]
 
-[speedometer3]
+["speedometer3"]
 alert_threshold = 0.5
 subtest_alert_threshold = 2.0
 browser_cycles = 5
@@ -30,7 +30,7 @@ support_class = "speedometer3.py"
 test_script = "speedometer3.js"
 test_url = "http://<host>:<port>/Speedometer3/index.html?raptor"
 
-[speedometer3-a11y]
+["speedometer3-a11y"]
 apps = "firefox, chrome, custom-car"
 browser_cycles = 5
 owner = "Performance Team"
@@ -46,7 +46,7 @@ preferences = [
 ]
 chrome_args = ["--force-renderer-accessibility"]
 
-[speedometer-experimental]
+["speedometer-experimental"]
 browser_cycles = 5
 owner = "Performance Team"
 cold = true
