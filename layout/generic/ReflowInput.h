@@ -178,6 +178,12 @@ struct SizeComputationInput {
                    const nsStyleDisplay* aDisplay = nullptr,
                    EnumSet<LogicalSide> aTrimmedMarginSides = {});
 
+  void InitBorderAndPadding(WritingMode aCBWM, nscoord aPercentBasis,
+                            LayoutFrameType aFrameType, ComputeSizeFlags aFlags,
+                            const Maybe<LogicalMargin>& aBorder,
+                            const Maybe<LogicalMargin>& aPadding,
+                            const nsStyleDisplay* aDisplay);
+
   /**
    * Convert StyleSize or StyleMaxSize to nscoord when percentages depend on the
    * inline size of the containing block, and enumerated values are for inline
