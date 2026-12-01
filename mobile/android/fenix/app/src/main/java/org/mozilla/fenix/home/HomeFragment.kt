@@ -111,7 +111,6 @@ import org.mozilla.fenix.components.accounts.FenixFxAEntryPoint
 import org.mozilla.fenix.components.appstate.AppAction
 import org.mozilla.fenix.components.appstate.AppAction.ContentRecommendationsAction
 import org.mozilla.fenix.components.appstate.AppAction.MessagingAction
-import org.mozilla.fenix.components.appstate.AppAction.MessagingAction.MicrosurveyAction
 import org.mozilla.fenix.components.appstate.AppAction.ReviewPromptAction.CheckIfEligibleForReviewPrompt
 import org.mozilla.fenix.components.appstate.AppState
 import org.mozilla.fenix.components.components
@@ -176,6 +175,7 @@ import org.mozilla.fenix.ipprotection.ui.IPProtectionBottomSheetFragment
 import org.mozilla.fenix.messaging.DefaultMessageController
 import org.mozilla.fenix.messaging.FenixMessageSurfaceId
 import org.mozilla.fenix.messaging.MessagingFeature
+import org.mozilla.fenix.messaging.MicrosurveyMessageController
 import org.mozilla.fenix.microsurvey.ui.MicrosurveyRequestPrompt
 import org.mozilla.fenix.microsurvey.ui.ext.MicrosurveyUIData
 import org.mozilla.fenix.microsurvey.ui.ext.toMicrosurveyUIData
@@ -1064,8 +1064,9 @@ class HomeFragment : Fragment(), UserInteractionHandler, OnLongPressedListener {
         modifier: Modifier = Modifier,
     ) {
         if (microsurvey == null) return
-        val appStore = requireComponents.appStore
         val navController = findNavController()
+
+        val microsurveyMessageController = MicrosurveyMessageController(appStore = requireComponents.appStore)
 
         Column(modifier = modifier) {
             HorizontalDivider()
@@ -1073,14 +1074,13 @@ class HomeFragment : Fragment(), UserInteractionHandler, OnLongPressedListener {
             MicrosurveyRequestPrompt(
                 microsurvey = microsurvey,
                 onStartSurveyClicked = {
-                    appStore.dispatch(MicrosurveyAction.Started(microsurvey.id))
                     navController.nav(
                         R.id.homeFragment,
                         HomeFragmentDirections.actionGlobalMicrosurveyDialog(microsurvey.id),
                     )
                 },
                 onCloseButtonClicked = {
-                    appStore.dispatch(MicrosurveyAction.Dismissed(microsurvey.id))
+                    microsurveyMessageController.onMicrosurveyDismissed(microsurvey.id)
                 },
             )
         }
