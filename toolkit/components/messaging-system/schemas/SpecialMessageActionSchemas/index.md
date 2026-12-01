@@ -821,3 +821,18 @@ Marking of a nested item is cancelled if the user opens a different subview.
   }
 }
 ```
+
+### `SET_AI_CONTROL_DEFAULT`
+
+* args: `state` (an enum: "available", "blocked")
+
+Sets the global AI Controls default (browser.ai.control.default). Blocks or restores all AI features, like the Block AI toggle in about:preferences.
+
+Example:
+
+```json
+"action": {
+  "type": "SET_AI_CONTROL_DEFAULT",
+  "data": { "state": "blocked" }
+}
+```
