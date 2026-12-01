@@ -469,6 +469,16 @@ trait PrivateMatchMethods: TElement {
             }
         }
 
+        // Terminate animations and transitions of elements whose display computes to none
+        // (without the animations and transitions origins) at the end of the transitions update.
+        if new_styles.primary_style().get_display().is_none()
+            && (tasks.contains(UpdateAnimationsTasks::CSS_ANIMATIONS)
+                || self.has_css_animations(&context.shared, /* pseudo_element */ None)
+                || self.has_css_transitions(&context.shared, /* pseudo_element */ None))
+        {
+            tasks.insert(UpdateAnimationsTasks::CSS_TRANSITIONS);
+        }
+
         if !tasks.is_empty() {
             let task = crate::context::SequentialTask::update_animations(
                 *self,
