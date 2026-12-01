@@ -150,6 +150,85 @@ add_task(async function testStatusBoxRedesignPane() {
   });
   await setMockParentalControlEnabled(false);
 
+  info("Known reasons for DoH being off should be shown below the heading");
+  await resetPrefs();
+  await withStatusBox(async statusBox => {
+    // [l10nId, l10nArgs, supportPage] of each reason shown.
+    function shownReasons() {
+      let list = statusBox.querySelector("ul[slot=message]");
+      if (list) {
+        return [...list.children].map(item => [
+          item.firstElementChild.getAttribute("data-l10n-id"),
+          {},
+          item.querySelector("a")?.getAttribute("support-page") ?? "",
+        ]);
+      }
+      let message = statusBox.querySelector("span[slot=message]");
+      if (!message) {
+        return [];
+      }
+      return [
+        [
+          message.getAttribute("data-l10n-id"),
+          JSON.parse(message.getAttribute("data-l10n-args") || "{}"),
+          statusBox.supportPage,
+        ],
+      ];
+    }
+
+    async function checkReasons(reasons) {
+      let l10nId = reasons.length
+        ? "preferences-doh-status-item-off-reasons"
+        : "preferences-doh-status-item-off";
+      await TestUtils.waitForCondition(
+        () =>
+          statusBox.getAttribute("data-l10n-id") == l10nId &&
+          JSON.stringify(shownReasons()) == JSON.stringify(reasons),
+        `waiting for ${JSON.stringify(reasons)}`
+      );
+      Assert.deepEqual(shownReasons(), reasons);
+    }
+
+    Services.prefs.clearUserPref("doh-rollout.home-region");
+    DoHController._setOffReason("rollback");
+    await checkReasons([["preferences-doh-off-reason-region-unknown", {}, ""]]);
+
+    Services.prefs.setStringPref("doh-rollout.home-region", "DE");
+    DoHController._setOffReason("rollback");
+    await checkReasons([
+      ["preferences-doh-off-reason-region", { region: "Germany" }, ""],
+    ]);
+
+    DoHController._setOffReason("manuallyDisabled");
+    await checkReasons([["preferences-doh-off-reason-manual", {}, ""]]);
+
+    DoHController._setOffReason("incomplete");
+    await checkReasons([["preferences-doh-off-reason-pending", {}, ""]]);
+
+    DoHController._setOffReason(null);
+    await checkReasons([]);
+
+    DoHController._setOffReason("disabled", ["vpn"]);
+    await checkReasons([["preferences-doh-heuristic-vpn", {}, "doh-status"]]);
+
+    DoHController._setOffReason("disabled", ["vpn", "nrpt", "thirdPartyRoots"]);
+    await checkReasons([
+      ["preferences-doh-heuristic-vpn", {}, "doh-status"],
+      ["preferences-doh-heuristic-nrpt", {}, ""],
+    ]);
+
+    DoHController._setOffReason("disabled", ["thirdPartyRoots"]);
+    await checkReasons([]);
+
+    Services.prefs.setIntPref(TRR_MODE_PREF, Ci.nsIDNSService.MODE_TRROFF);
+    await checkReasons([["preferences-doh-off-reason-user", {}, ""]]);
+
+    DoHController._setOffReason("policyDisabled");
+    await checkReasons([
+      ["preferences-doh-heuristic-policy", {}, "managed-browser-firefox"],
+    ]);
+  });
+
   await resetPrefs();
   await DoHTestUtils.loadRemoteSettingsConfig({
     providers: "",
