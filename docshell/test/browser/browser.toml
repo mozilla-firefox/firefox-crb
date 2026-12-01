@@ -320,6 +320,8 @@ support-files = ["file_media_header.sjs"]
 ["browser_multiple_pushState.js"]
 https_first_disabled = true
 
+["browser_navigation_api_about_reload.js"]
+
 ["browser_onbeforeunload_frame.js"]
 support-files = ["head_browser_onbeforeunload.js"]
 

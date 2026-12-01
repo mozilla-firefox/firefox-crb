@@ -7241,12 +7241,8 @@ nsresult nsDocShell::CreateDocumentViewer(const nsACString& aContentType,
       RefPtr<Document> oldDoc =
           mDocumentViewer ? mDocumentViewer->GetDocument() : nullptr;
       if (RefPtr<Navigation> navigation = NavigationOfDocument(oldDoc)) {
-        nsCOMPtr<nsIURI> oldURI = oldDoc->GetDocumentURI();
         bool sameOrigin =
-            oldURI && mLoadingURI &&
-            NS_SUCCEEDED(
-                nsContentUtils::GetSecurityManager()->CheckSameOriginURI(
-                    oldURI, mLoadingURI, false, false));
+            mActiveEntry && mLoadingEntry->mInfo.IsSameOrigin(*mActiveEntry);
 
         // A document created via cross-origin redirects must not expose an
         // activation for a fresh navigation.
@@ -7310,17 +7306,8 @@ nsresult nsDocShell::CreateDocumentViewer(const nsACString& aContentType,
       mLoadingEntry->mTriggeringNavigationType
           .map([](auto type) { return type == NavigationType::Replace; })
           .valueOr(false);
-  if (isReplace) {
-    nsCOMPtr<nsIURI> uri =
-        mActiveEntry->GetURIOrInheritedForAboutBlankOrSrcdoc();
-    nsCOMPtr<nsIURI> targetURI =
-        mLoadingEntry->mInfo.GetURIOrInheritedForAboutBlankOrSrcdoc();
-    bool sameOrigin =
-        NS_SUCCEEDED(nsContentUtils::GetSecurityManager()->CheckSameOriginURI(
-            targetURI, uri, false, false));
-    if (sameOrigin) {
-      mLoadingEntry->mInfo.NavigationKey() = mActiveEntry->NavigationKey();
-    }
+  if (isReplace && mLoadingEntry->mInfo.IsSameOrigin(*mActiveEntry)) {
+    mLoadingEntry->mInfo.NavigationKey() = mActiveEntry->NavigationKey();
   }
 
   if (mLoadType == LOAD_ERROR_PAGE) {
@@ -11687,14 +11674,8 @@ void nsDocShell::MaybeFireTraverseHistory(nsDocShellLoadState* aLoadState) {
     return;
   }
 
-  nsCOMPtr activeURI = mActiveEntry->GetURIOrInheritedForAboutBlankOrSrcdoc();
-  nsCOMPtr<nsIURI> loadingURI =
-      aLoadState->GetLoadingSessionHistoryInfo()
-          ->mInfo.GetURIOrInheritedForAboutBlankOrSrcdoc();
-  if (NS_FAILED(nsContentUtils::GetSecurityManager()->CheckSameOriginURI(
-          activeURI, loadingURI,
-          /*reportError=*/false,
-          /*fromPrivateWindow=*/false))) {
+  if (!mActiveEntry->IsSameOrigin(
+          aLoadState->GetLoadingSessionHistoryInfo()->mInfo)) {
     return;
   }
 

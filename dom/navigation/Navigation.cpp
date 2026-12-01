@@ -323,11 +323,6 @@ bool SupportsInterface(nsISupports* aSupports) {
   return ptr != nullptr;
 }
 
-static bool IsNonBlankAboutPage(Document* aDocument) {
-  return aDocument->IsAboutPage() &&
-         !NS_IsAboutBlankAllowQueryAndFragment(aDocument->GetDocumentURI());
-}
-
 // https://html.spec.whatwg.org/#has-entries-and-events-disabled
 bool Navigation::HasEntriesAndEventsDisabled() const {
   Document* doc = GetAssociatedDocument();
@@ -340,10 +335,7 @@ bool Navigation::HasEntriesAndEventsDisabled() const {
          // We also disallow documents embedded using <object>/<embed>. See bug
          // 1996215.
          !doc->GetBrowsingContext() ||
-         doc->GetBrowsingContext()->IsEmbedderTypeObjectOrEmbed() ||
-         // Furthermore we disallow all about: documents that aren't non-initial
-         // about:blank. See bug 2043508.
-         IsNonBlankAboutPage(doc);
+         doc->GetBrowsingContext()->IsEmbedderTypeObjectOrEmbed();
 }
 
 // https://html.spec.whatwg.org/#initialize-the-navigation-api-entries-for-a-new-document

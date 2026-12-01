@@ -16,6 +16,7 @@
 #include "nsIXULRuntime.h"
 #include "nsSHEntryShared.h"
 #include "nsSHistory.h"
+#include "nsScriptSecurityManager.h"
 #include "nsStreamUtils.h"
 #include "nsStructuredCloneContainer.h"
 #include "nsXULAppAPI.h"
@@ -1459,9 +1460,34 @@ SessionHistoryInfo::GetURIOrInheritedForAboutBlankOrSrcdoc() const {
   return do_AddRef(mURI);
 }
 
+bool SessionHistoryInfo::IsSameOrigin(const SessionHistoryInfo& aOther) const {
+  if (SharesDocumentWith(aOther)) {
+    return true;
+  }
+  nsCOMPtr<nsIURI> uri = GetURIOrInheritedForAboutBlankOrSrcdoc();
+  nsCOMPtr<nsIURI> otherURI = aOther.GetURIOrInheritedForAboutBlankOrSrcdoc();
+  if (!uri || !otherURI) {
+    return false;
+  }
+  if (nsScriptSecurityManager::SecurityCompareURIs(uri, otherURI)) {
+    return true;
+  }
+  // NS_SecurityCompareURIs only matches identical about: URI objects. The query
+  // can select the process (about:reader), so only the ref may differ.
+  // about:blank and about:srcdoc without a principal to inherit are opaque.
+  bool equals = false;
+  return uri->SchemeIs("about") && otherURI->SchemeIs("about") &&
+         !NS_IsAboutBlankOrSrcdoc(uri) &&
+         NS_SUCCEEDED(uri->EqualsExceptRef(otherURI, &equals)) && equals;
+}
+
 already_AddRefed<nsIURI>
 SessionHistoryEntry::GetURIOrInheritedForAboutBlankOrSrcdoc() const {
   return mInfo->GetURIOrInheritedForAboutBlankOrSrcdoc();
+}
+
+bool SessionHistoryEntry::IsSameOrigin(SessionHistoryEntry* aOther) const {
+  return aOther && mInfo->IsSameOrigin(*aOther->mInfo);
 }
 
 already_AddRefed<nsSHistory> SessionHistoryEntry::GetSessionHistory() {
