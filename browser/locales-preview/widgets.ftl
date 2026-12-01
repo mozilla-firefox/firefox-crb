@@ -61,6 +61,17 @@ widget-studio-card-menu-edit = Edit
 widget-studio-card-menu-move-to-homepage = Move to homepage
 # Moves the widget off the homepage and shows it in full in the sidebar.
 widget-studio-card-menu-move-to-sidebar = Move to sidebar
+# Opens a confirmation dialog to delete the widget.
+widget-studio-card-menu-delete = Delete
+
+## Confirmation dialog shown before deleting a widget.
+
+# Variables:
+#   $name (String) - The name of the widget.
+widget-studio-delete-confirm-title = Delete { $name }?
+widget-studio-delete-confirm-message = This permanently removes the widget and its data.
+widget-studio-delete-confirm-button =
+  .label = Delete
 
 ##
 
