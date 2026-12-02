@@ -6518,10 +6518,11 @@ class Downloader {
     } else {
       this._bitsActiveNotifications = this.hasDownloadListeners;
       this._cancelPromise = null;
+      let resumedBitsId = this._patch.getProperty("bitsId");
 
       this._pendingRequest = this.updateService.makeBitsRequest({
         activeListeners: this.hasDownloadListeners,
-        bitsId: this._patch.getProperty("bitsId"),
+        bitsId: resumedBitsId,
         observer: this,
         url,
         extraHeaders,
@@ -6585,6 +6586,23 @@ class Downloader {
         "Downloader:downloadUpdate - BITS download running. BITS ID: " +
           request.bitsId
       );
+
+      if (resumedBitsId) {
+        // A resumed job keeps the no-progress timeout it was created with.
+        request
+          .setNoProgressTimeout(
+            this._bitsActiveNotifications
+              ? BITS_ACTIVE_NO_PROGRESS_TIMEOUT_SECS
+              : BITS_IDLE_NO_PROGRESS_TIMEOUT_SECS
+          )
+          .catch(error => {
+            LOG(
+              "Downloader:downloadUpdate - Failed to set no progress " +
+                "timeout of resumed job. Error: " +
+                error
+            );
+          });
+      }
 
       if (this.hasDownloadListeners) {
         this._maybeStartActiveNotifications();

@@ -61,6 +61,8 @@ skip-if = [
 
 ["downloadInterruptedRecovery.js"]
 
+["downloadListenersBits.js"]
+
 ["downloadResumeForSameAppVersion.js"]
 
 ["ensureExperimentToRolloutTransitionPerformed.js"]
