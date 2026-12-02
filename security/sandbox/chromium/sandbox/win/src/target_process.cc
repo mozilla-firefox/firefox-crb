@@ -14,6 +14,7 @@
 #include <processenv.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include <limits>
 #include <memory>
@@ -257,20 +258,91 @@ ResultCode TargetProcess::Create(
   return SBOX_ALL_OK;
 }
 
+#if SANDBOX_EXPORTS
+namespace {
+
+bool ReadChildMemory(HANDLE process, const char* address, void* buffer,
+                     size_t size) {
+  SIZE_T read = 0;
+  return ::ReadProcessMemory(process, address, buffer, size, &read) &&
+         read == size;
+}
+
+}  // namespace
+#endif
+
 void* TargetProcess::GetChildAddress(const char* name, const void* address) {
 #if SANDBOX_EXPORTS
-  HMODULE module = ::LoadLibrary(exe_name_.get());
-  if (!module) return nullptr;
+  // Read the export table from the child's own image. The executable file can
+  // differ from the copy that this process loaded, for example when an update
+  // replaced it while this process kept running.
+  HANDLE process = sandbox_process_info_.process_handle();
+  char* base = reinterpret_cast<char*>(MainModule());
 
-  void* child_addr = reinterpret_cast<void*>(::GetProcAddress(module, name));
-  if (!child_addr) {
+  IMAGE_DOS_HEADER dos_header;
+  if (!ReadChildMemory(process, base, &dos_header, sizeof(dos_header)) ||
+      dos_header.e_magic != IMAGE_DOS_SIGNATURE) {
+    return nullptr;
+  }
+  IMAGE_NT_HEADERS nt_headers;
+  if (!ReadChildMemory(process, base + dos_header.e_lfanew, &nt_headers,
+                       sizeof(nt_headers)) ||
+      nt_headers.Signature != IMAGE_NT_SIGNATURE) {
     return nullptr;
   }
 
-  size_t offset =
-      reinterpret_cast<char*>(child_addr) - reinterpret_cast<char*>(module);
-  ::FreeLibrary(module);
-  return reinterpret_cast<char*>(MainModule()) + offset;
+  const IMAGE_DATA_DIRECTORY& export_entry =
+      nt_headers.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+  if (export_entry.Size < sizeof(IMAGE_EXPORT_DIRECTORY)) {
+    return nullptr;
+  }
+  std::vector<char> exports(export_entry.Size);
+  if (!ReadChildMemory(process, base + export_entry.VirtualAddress,
+                       exports.data(), exports.size())) {
+    return nullptr;
+  }
+
+  // Returns the part of `exports` at `rva`, or nullptr if `size` bytes from
+  // there aren't all inside it.
+  auto at = [&](DWORD rva, size_t size) -> const char* {
+    if (rva < export_entry.VirtualAddress) {
+      return nullptr;
+    }
+    size_t offset = rva - export_entry.VirtualAddress;
+    if (offset > exports.size() || size > exports.size() - offset) {
+      return nullptr;
+    }
+    return exports.data() + offset;
+  };
+
+  const auto* export_directory =
+      reinterpret_cast<const IMAGE_EXPORT_DIRECTORY*>(exports.data());
+  DWORD name_count = export_directory->NumberOfNames;
+  DWORD function_count = export_directory->NumberOfFunctions;
+  if (name_count > exports.size() || function_count > exports.size()) {
+    return nullptr;
+  }
+  const auto* names = reinterpret_cast<const DWORD*>(
+      at(export_directory->AddressOfNames, name_count * sizeof(DWORD)));
+  const auto* ordinals = reinterpret_cast<const WORD*>(
+      at(export_directory->AddressOfNameOrdinals, name_count * sizeof(WORD)));
+  const auto* functions = reinterpret_cast<const DWORD*>(
+      at(export_directory->AddressOfFunctions, function_count * sizeof(DWORD)));
+  if (!names || !ordinals || !functions) {
+    return nullptr;
+  }
+
+  size_t name_size = strlen(name) + 1;
+  for (DWORD i = 0; i < name_count; ++i) {
+    const char* export_name = at(names[i], name_size);
+    if (export_name && !memcmp(export_name, name, name_size)) {
+      if (ordinals[i] >= function_count) {
+        return nullptr;
+      }
+      return base + functions[ordinals[i]];
+    }
+  }
+  return nullptr;
 #else
   return const_cast<void*>(address);
 #endif
