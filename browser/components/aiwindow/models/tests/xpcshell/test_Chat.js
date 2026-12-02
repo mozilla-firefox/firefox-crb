@@ -1463,6 +1463,12 @@ add_task(
           containsPersonallyIdentifiableInfo: false,
         },
       ],
+      ["delete_memory", "deleteMemory", { memoryQuery: "Likes tea" }],
+      [
+        "update_memory",
+        "updateMemory",
+        { memoryQuery: "Likes tea", newMemorySummary: "Likes coffee" },
+      ],
     ];
     try {
       let callCount = 0;

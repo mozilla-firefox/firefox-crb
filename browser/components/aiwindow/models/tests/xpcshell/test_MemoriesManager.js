@@ -14,6 +14,8 @@ const { MemoriesManager } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/MemoriesManager.sys.mjs"
 );
 const {
+  CONVERSATION: SOURCE_CONVERSATION,
+  CONVERSATION_USER_REQUEST: SOURCE_USER_REQUEST,
   HISTORY: SOURCE_HISTORY,
   MEMORY_TYPE_DURABLE_MEMORY,
   MEMORY_TYPE_SHORT_TERM_MEMORY,
@@ -22,7 +24,7 @@ const {
 } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/MemoriesConstants.sys.mjs"
 );
-const { MemoryStore } = ChromeUtils.importESModule(
+const { MemoryStore, makeMemoryId } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/services/MemoryStore.sys.mjs"
 );
 const { AIWindow } = ChromeUtils.importESModule(
@@ -415,6 +417,83 @@ add_task(async function test_getRelevantMemories_through_MemoryStore() {
     );
   } finally {
     sb.restore();
+    await deleteAllMemories();
+  }
+});
+
+add_task(async function test_updateMemory_saves_copy_and_soft_deletes() {
+  await deleteAllMemories();
+  try {
+    const original = await MemoryStore.addMemory({
+      memory_summary: "Is vegan",
+      sources: [SOURCE_CONVERSATION],
+      created_at: 1000,
+    });
+    const updated = await MemoriesManager.updateMemory(original, {
+      memory_summary: "Is vegetarian",
+      sources: [SOURCE_USER_REQUEST],
+    });
+    Assert.equal(
+      updated.id,
+      makeMemoryId({ memory_summary: "Is vegetarian" }),
+      "The copy's ID comes from the new summary"
+    );
+    Assert.equal(updated.created_at, 1000, "The copy keeps created_at");
+    Assert.deepEqual(
+      updated.sources,
+      [SOURCE_CONVERSATION, SOURCE_USER_REQUEST],
+      "The copy merges the sources"
+    );
+    const [stored] = await MemoryStore.getMemories({
+      includeSoftDeleted: true,
+      memoryIds: new Set([original.id]),
+    });
+    Assert.ok(stored.is_deleted, "The original is soft-deleted");
+  } finally {
+    await deleteAllMemories();
+  }
+});
+
+add_task(async function test_updateMemory_blocks_live_clash() {
+  await deleteAllMemories();
+  try {
+    const original = await MemoryStore.addMemory({
+      memory_summary: "Is vegan",
+    });
+    await MemoryStore.addMemory({ memory_summary: "Is vegetarian" });
+    Assert.equal(
+      await MemoriesManager.updateMemory(original, {
+        memory_summary: "Is vegetarian",
+      }),
+      null,
+      "A memory that is not deleted blocks the edit"
+    );
+    Assert.equal(
+      (await MemoryStore.getMemories()).length,
+      2,
+      "Both memories are unchanged"
+    );
+  } finally {
+    await deleteAllMemories();
+  }
+});
+
+add_task(async function test_updateMemory_revives_soft_deleted_clash() {
+  await deleteAllMemories();
+  try {
+    const original = await MemoryStore.addMemory({
+      memory_summary: "Is vegan",
+    });
+    const deleted = await MemoryStore.addMemory({
+      memory_summary: "Is vegetarian",
+    });
+    await MemoryStore.softDeleteMemory(deleted.id);
+    const updated = await MemoriesManager.updateMemory(original, {
+      memory_summary: "Is vegetarian",
+    });
+    Assert.equal(updated.id, deleted.id, "The edit reuses the deleted record");
+    Assert.ok(!updated.is_deleted, "The deleted record is live again");
+  } finally {
     await deleteAllMemories();
   }
 });

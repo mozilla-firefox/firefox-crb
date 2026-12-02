@@ -20,7 +20,10 @@ import {
   buildConversation,
   loadPrompt,
 } from "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs";
-import { MemoryStore } from "moz-src:///browser/components/aiwindow/services/MemoryStore.sys.mjs";
+import {
+  MemoryStore,
+  makeMemoryId,
+} from "moz-src:///browser/components/aiwindow/services/MemoryStore.sys.mjs";
 import {
   CATEGORIES,
   INTENTS,
@@ -772,6 +775,36 @@ export class MemoriesManager {
   }
 
   /**
+   * Edit a memory's summary. Saves an edited copy under the ID of its new
+   * summary, then soft-deletes the original so it can be restored.
+   *
+   * @param {Memory} memory - The stored memory to edit.
+   * @param {object} updates - Fields to merge into the copy, including
+   *   `memory_summary`.
+   * @returns {Promise<Memory|null>} The copy, or null if a memory that is not
+   *   deleted already has the new summary's ID.
+   */
+  static async updateMemory(memory, updates) {
+    const { id, ...copy } = memory;
+    const [existing] = await MemoryStore.getMemories({
+      memoryIds: new Set([
+        makeMemoryId({ memory_summary: updates.memory_summary }),
+      ]),
+    });
+    if (existing) {
+      return null;
+    }
+    const stored = await MemoryStore.addMemory({
+      ...copy,
+      memory_summary: updates.memory_summary,
+      updated_at: Date.now(),
+    });
+    const updated = await MemoryStore.updateMemory(stored.id, updates);
+    await MemoryStore.softDeleteMemory(id);
+    return updated;
+  }
+
+  /**
    * Enriches an existing memory with classified categories and intents.
    * Intended to be called fire-and-forget after saveRequestedMemory.
    *
@@ -804,6 +837,17 @@ export class MemoriesManager {
    */
   static async softDeleteMemoryById(memoryId) {
     return await MemoryStore.softDeleteMemory(memoryId);
+  }
+
+  /**
+   * Restores a soft-deleted memory by clearing its `is_deleted` flag, reversing
+   * a prior softDeleteMemoryById. Intended to back an undo of a deletion.
+   *
+   * @param {string} memoryId        ID of the memory to restore
+   * @returns {Promise<Memory|null>} The restored memory, or null if not found
+   */
+  static async undoSoftDeleteById(memoryId) {
+    return await MemoryStore.restoreMemory(memoryId);
   }
 
   /**
