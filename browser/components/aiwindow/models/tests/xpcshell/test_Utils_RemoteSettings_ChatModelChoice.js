@@ -2,25 +2,13 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-const {
-  resolveChatModelChoice,
-  _setRemoteClientForTesting,
-  _clearRemoteClientForTesting,
-  FEATURE_MAJOR_VERSIONS,
-  MODEL_FEATURES,
-} = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
-);
+const { resolveChatModelChoice, FEATURE_MAJOR_VERSIONS, MODEL_FEATURES } =
+  ChromeUtils.importESModule(
+    "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
+  );
 
-const { sinon } = ChromeUtils.importESModule(
-  "resource://testing-common/Sinon.sys.mjs"
-);
-
-registerCleanupFunction(() => _clearRemoteClientForTesting());
-
-add_task(async function test_resolveChatModelChoice_found() {
-  const sb = sinon.createSandbox();
-  try {
+describe("resolveChatModelChoice", () => {
+  it("should resolve a choice to its chat record's model and owner", async () => {
     // Mock Remote Settings data with model_choice_id
     const fakeRecords = [
       {
@@ -50,9 +38,7 @@ add_task(async function test_resolveChatModelChoice_found() {
       },
     ];
 
-    _setRemoteClientForTesting({
-      get: sb.stub().resolves(fakeRecords),
-    });
+    await PromptRecordsTestUtils.serve(fakeRecords);
 
     const result = await resolveChatModelChoice("1");
 
@@ -64,23 +50,18 @@ add_task(async function test_resolveChatModelChoice_found() {
     );
 
     Assert.equal(result.ownerName, "Google", "Should return owner name");
-  } finally {
-    sb.restore();
-  }
-});
+  });
 
-add_task(async function test_resolveChatModelChoice_custom_model() {
-  // Custom model (choice "0") doesn't need RS lookup
-  const result = await resolveChatModelChoice("0");
+  it("should resolve the custom model for choice 0", async () => {
+    // Custom model (choice "0") doesn't need RS lookup
+    const result = await resolveChatModelChoice("0");
 
-  Assert.ok(result, "Should resolve custom model");
-  Assert.equal(result.model, "custom-model", "Should return custom model ID");
-  Assert.equal(result.ownerName, "", "Should return empty owner");
-});
+    Assert.ok(result, "Should resolve custom model");
+    Assert.equal(result.model, "custom-model", "Should return custom model ID");
+    Assert.equal(result.ownerName, "", "Should return empty owner");
+  });
 
-add_task(async function test_resolveChatModelChoice_version_filtering() {
-  const sb = sinon.createSandbox();
-  try {
+  it("should ignore records above the maximum major version", async () => {
     // Test that higher version records are filtered out
     const fakeRecords = [
       {
@@ -99,9 +80,7 @@ add_task(async function test_resolveChatModelChoice_version_filtering() {
       },
     ];
 
-    _setRemoteClientForTesting({
-      get: sb.stub().resolves(fakeRecords),
-    });
+    await PromptRecordsTestUtils.serve(fakeRecords);
 
     const result = await resolveChatModelChoice("1", 2);
 
@@ -111,14 +90,9 @@ add_task(async function test_resolveChatModelChoice_version_filtering() {
       "current-model",
       "Should use version 2.5 model, not 3.0"
     );
-  } finally {
-    sb.restore();
-  }
-});
+  });
 
-add_task(async function test_resolveChatModelChoice_not_found() {
-  const sb = sinon.createSandbox();
-  try {
+  it("should return null when no record matches the choice", async () => {
     // No matching records
     const fakeRecords = [
       {
@@ -130,14 +104,10 @@ add_task(async function test_resolveChatModelChoice_not_found() {
       },
     ];
 
-    _setRemoteClientForTesting({
-      get: sb.stub().resolves(fakeRecords),
-    });
+    await PromptRecordsTestUtils.serve(fakeRecords);
 
     const result = await resolveChatModelChoice("1");
 
     Assert.equal(result, null, "Should return null when choice ID not found");
-  } finally {
-    sb.restore();
-  }
+  });
 });
