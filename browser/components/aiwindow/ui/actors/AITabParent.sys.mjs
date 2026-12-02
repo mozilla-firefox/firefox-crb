@@ -55,6 +55,7 @@ const lazy = XPCOMUtils.declareLazy({
   AIWINDOW_URL:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
   AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
+  AIStorage: "moz-src:///toolkit/components/ai/AIStorage.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   URILoadingHelper: "resource:///modules/URILoadingHelper.sys.mjs",
   fluentStrings: () => {
@@ -395,6 +396,15 @@ export class AITabParent extends JSWindowActorParent {
         } catch (error) {
           console.error(
             "Deleted an AI Tab page but could not remove it from history",
+            error
+          );
+        }
+
+        try {
+          await lazy.AIStorage.clear(page.slug);
+        } catch (error) {
+          console.error(
+            "Deleted an AI Tab page but could not clear its ai: origin",
             error
           );
         }
