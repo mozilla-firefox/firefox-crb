@@ -355,7 +355,10 @@ bool NativeObject::growSlots(JSContext* cx, uint32_t oldCapacity,
   Debug_SetSlotRangeToCrashOnTouch(newSlots + oldCapacity,
                                    newCapacity - oldCapacity);
 
+  // Fence to prevent concurrent marking observing uninitialized slots header
+  // after reading updated slots pointer.
   gc::MemoryReleaseFence(zone());
+
   slots_ = newSlots;
 
   if (cx->runtime()->hasJitRuntime() &&
