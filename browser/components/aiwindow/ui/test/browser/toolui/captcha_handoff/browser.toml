@@ -1,0 +1,34 @@
+[DEFAULT]
+prefs = [
+  "browser.newtab.preload=false",
+  "browser.search.suggest.enabled=false",
+  "browser.urlbar.suggest.searches=false",
+  "browser.smartwindow.endpoint=http://localhost:0/v1",
+  "browser.smartwindow.captchaHandoff.settleMs=50",
+]
+support-files = [
+  "head.js",
+  "!/browser/components/aiwindow/ui/test/browser/head.js",
+]
+skip-if = [
+  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && tsan", # Bug 2057552
+]
+
+["browser_captcha_handoff.js"]
+support-files = [
+  "!/toolkit/components/pageextractor/tests/browser/cf_challenge.sjs",
+  "captcha_gate.sjs",
+]
+
+["browser_captcha_handoff_continuation.js"]
+support-files = [
+  "!/toolkit/components/pageextractor/tests/browser/cf_challenge.sjs",
+  "captcha_gate.sjs",
+]
+
+["browser_captcha_handoff_edge_cases.js"]
+support-files = [
+  "!/toolkit/components/pageextractor/tests/browser/captcha_frame.html",
+  "!/toolkit/components/pageextractor/tests/browser/captcha_loader.js",
+  "captcha_gate.sjs",
+]

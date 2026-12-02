@@ -63,6 +63,7 @@ const UI_TYPES = {
   ACTION_LOG: "action-log",
   RETRY_COMPONENT: "retry-component",
   AGENT_MONITOR: "agent-monitor-item",
+  CAPTCHA_HANDOFF: "captcha-handoff",
 };
 /**
  * UI update types for communicating user interactions with tool UIs back to the actor.
@@ -85,6 +86,26 @@ const UI_UPDATE_TYPES = {
   PAUSE_WATCH: "pause-watch",
   CHECK_WATCH: "check-watch",
   SAVE_WATCH_DRAFT: "save-watch-draft",
+  OPEN_CAPTCHA_PAGE: "open-captcha-page",
+  SKIP_CAPTCHA_PAGE: "skip-captcha-page",
+};
+
+/**
+ * A hand-off card page's message and open-button l10n ids, by popup state.
+ */
+const CAPTCHA_HANDOFF_L10N_IDS = {
+  offered: [
+    "smartwindow-captcha-handoff-message",
+    "smartwindow-captcha-handoff-open-button",
+  ],
+  open: [
+    "smartwindow-captcha-handoff-waiting",
+    "smartwindow-captcha-handoff-show-button",
+  ],
+  closed: [
+    "smartwindow-captcha-handoff-closed",
+    "smartwindow-captcha-handoff-retry-button",
+  ],
 };
 
 const CONFIRMATION_UI_TYPES = [
@@ -192,6 +213,7 @@ export class AIChatContent extends MozLitElement {
       [UI_TYPES.CANCELLED_COMPONENT]: () => this.#renderCancelledComponent(),
       [UI_TYPES.RETRY_COMPONENT]: msg => this.#renderRetryComponent(msg),
       [UI_TYPES.AGENT_MONITOR]: msg => this.#renderAgentMonitorComponent(msg),
+      [UI_TYPES.CAPTCHA_HANDOFF]: msg => this.#renderCaptchaHandoff(msg),
     };
 
     /**
@@ -1818,6 +1840,46 @@ export class AIChatContent extends MozLitElement {
 
   #renderCancelledComponent() {
     return html`<div data-l10n-id="smart-window-cancelled-label"></div>`;
+  }
+
+  #renderCaptchaHandoff(msg) {
+    const { toolCallId, properties } = msg.toolUIData;
+    return html`
+      <div class="captcha-handoff">
+        ${properties.pages.map(({ url, popup }) => {
+          const [messageL10nId, openL10nId] = CAPTCHA_HANDOFF_L10N_IDS[popup];
+          const dispatch = updateType => () =>
+            this.#dispatchToolUIUpdate({
+              messageId: msg.messageId,
+              toolCallId,
+              updateType,
+              updateData: { url },
+            });
+          return html`
+            <div class="captcha-handoff-page">
+              <p
+                data-l10n-id=${messageL10nId}
+                data-l10n-args=${JSON.stringify({
+                  host: URL.parse(url)?.host ?? url,
+                })}
+              ></p>
+              <moz-button
+                class="captcha-handoff-open"
+                data-l10n-id=${openL10nId}
+                @click=${dispatch(UI_UPDATE_TYPES.OPEN_CAPTCHA_PAGE)}
+              ></moz-button>
+              ${popup !== "offered"
+                ? html`<moz-button
+                    class="captcha-handoff-skip"
+                    data-l10n-id="smartwindow-captcha-handoff-skip-button"
+                    @click=${dispatch(UI_UPDATE_TYPES.SKIP_CAPTCHA_PAGE)}
+                  ></moz-button>`
+                : nothing}
+            </div>
+          `;
+        })}
+      </div>
+    `;
   }
 
   #renderRetryComponent(msg) {

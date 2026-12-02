@@ -125,6 +125,8 @@ const lazy = XPCOMUtils.declareLazy({
 /**
  * @import { SmartbarAction } from "chrome://browser/content/aiwindow/components/input-cta.mjs"
  * @import { TabGroupColor } from "chrome://browser/content/tabbrowser/tabgroup.mjs"
+ * @import { ToolCall } from "moz-src:///browser/components/aiwindow/models/Chat.sys.mjs"
+ * @import { ChatMessage } from "moz-src:///browser/components/aiwindow/ui/modules/ChatMessage.sys.mjs"
  */
 
 /**
@@ -178,7 +180,8 @@ const lazy = XPCOMUtils.declareLazy({
  *   messageSeq: number,
  *   startedAt: number,
  *   location: string,
- *   model: string
+ *   model: string,
+ *   earlierMessages: Set<ChatMessage>
  * }} PendingResponseContext
  */
 
@@ -345,6 +348,8 @@ export class AIWindow extends MozLitElement {
   #selectedModelChoiceId = null;
   #hasModelChoiceOverride = false;
   #isGeneratingResumeActivityConversation = false;
+  /** @type {Array<() => void>} Called once the answer in progress is done. */
+  #generationEndWaiters = [];
 
   get #kitMention() {
     return this.shadowRoot?.querySelector("kit-mention");
@@ -2887,6 +2892,8 @@ export class AIWindow extends MozLitElement {
    * ensureAssistantResponse, attached to the empty assistant message so it
    * renders alongside the streamed response (e.g. a tab-selection card for
    * resume-activity starters).
+   * @param {ToolCall[]} [options.toolCalls] - Tool calls to run as if the
+   * model had asked for them, before it is asked for anything.
    */
   async #fetchAIResponse(
     inputText,
@@ -2897,6 +2904,7 @@ export class AIWindow extends MozLitElement {
       ensureAssistantResponse = false,
       skipSystemPromptRefresh = false,
       assistantToolUIData,
+      toolCalls,
       ...userOpts
     } = {}
   ) {
@@ -2934,8 +2942,18 @@ export class AIWindow extends MozLitElement {
     let assistantMessage;
     let turnContext;
     let firstTokenTime = null;
+    // First-token timing ignores earlier messages, such as a card changing,
+    // and tool calls run before the model is asked.
+    const earlierMessages = new Set(conversation.messages);
+    const seededToolCallIds = new Set(toolCalls?.map(toolCall => toolCall.id));
     const onUpdate = (_e, message) => {
-      if (message.role !== lazy.MESSAGE_ROLE.ASSISTANT) {
+      if (
+        message.role !== lazy.MESSAGE_ROLE.ASSISTANT ||
+        earlierMessages.has(message) ||
+        message.content?.body?.tool_calls?.some(toolCall =>
+          seededToolCallIds.has(toolCall.id)
+        )
+      ) {
         return;
       }
       firstTokenTime = ChromeUtils.now();
@@ -3011,6 +3029,7 @@ export class AIWindow extends MozLitElement {
           startedAt: requestStart,
           location: this.mode === MODE.FULLPAGE ? "home" : MODE.SIDEBAR,
           model: engine.model,
+          earlierMessages,
         };
         this.#pendingFirstActionLogContext = this.#pendingFirstCharacterContext;
         turnContext = this.#pendingFirstCharacterContext;
@@ -3027,6 +3046,7 @@ export class AIWindow extends MozLitElement {
         mode: this.mode,
         signal,
         tokenPromise,
+        toolCalls,
       });
 
       if (turnResult && turnContext && !signal.aborted) {
@@ -3113,6 +3133,11 @@ export class AIWindow extends MozLitElement {
       this.#getAIChatContentActor()?.setGeneratingOnChatContent(
         this.isGenerating
       );
+      if (!this.isGenerating) {
+        for (const resolve of this.#generationEndWaiters.splice(0)) {
+          resolve();
+        }
+      }
     }
     if (changedProps.has("availableModels")) {
       this.#dropUnavailableAutoOverride();
@@ -3192,7 +3217,8 @@ export class AIWindow extends MozLitElement {
     const message = this.#getMessageById(messageId);
     if (
       message?.role !== lazy.MESSAGE_ROLE.ASSISTANT ||
-      message.turnIndex !== pending.turnIndex
+      message.turnIndex !== pending.turnIndex ||
+      pending.earlierMessages.has(message)
     ) {
       return;
     }
@@ -3937,11 +3963,29 @@ export class AIWindow extends MozLitElement {
       return;
     }
 
+    const conversation = this.#conversation;
     const success = await lazy.ToolUI.handleUpdate(
       data,
-      this.#conversation,
+      conversation,
       this.#topChromeWindow,
-      this.mode
+      this.mode,
+      async (toolCalls, turn) => {
+        while (this.isGenerating) {
+          await new Promise(resolve =>
+            this.#generationEndWaiters.push(resolve)
+          );
+        }
+        if (
+          conversation !== this.#conversation ||
+          conversation.currentTurnIndex() !== turn
+        ) {
+          return;
+        }
+        this.#fetchAIResponse(undefined, {
+          ensureAssistantResponse: true,
+          toolCalls,
+        });
+      }
     );
 
     // Check if this was a retry prompt update
