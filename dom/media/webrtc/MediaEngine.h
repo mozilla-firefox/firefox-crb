@@ -40,8 +40,11 @@ class MediaEngine {
   /**
    * Populate an array of sources of the requested type in the nsTArray.
    * Also include devices that are currently unavailable.
+   * aPrivilegedCaller allows enumerating sources that are otherwise disabled
+   * by pref, such as tabs in the combined window list.
    */
   virtual void EnumerateDevices(dom::MediaSourceEnum, MediaSinkEnum,
+                                bool aPrivilegedCaller,
                                 nsTArray<RefPtr<MediaDevice>>*) = 0;
 
   virtual void InvalidateDesktopCaptureDeviceCache(dom::MediaSourceEnum) = 0;

@@ -340,6 +340,7 @@ class MediaManager final : public nsIMediaManagerService,
     AllowPermissionRequest,
     EnumerateAudioOutputs,
     ForceFakes,
+    PrivilegedCaller,
   };
   using EnumerationFlags = EnumSet<EnumerationFlag>;
 

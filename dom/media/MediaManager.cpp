@@ -1318,6 +1318,7 @@ static const MediaTrackConstraints& GetInvariant(
 // Source getter returning full list
 
 static void GetMediaDevices(MediaEngine* aEngine, MediaSourceEnum aSrcType,
+                            bool aPrivilegedCaller,
                             MediaManager::MediaDeviceSet& aResult,
                             const char* aMediaDeviceName = nullptr) {
   MOZ_ASSERT(MediaManager::IsInMediaThread());
@@ -1326,7 +1327,8 @@ static void GetMediaDevices(MediaEngine* aEngine, MediaSourceEnum aSrcType,
       fmt::ptr(aEngine), static_cast<uint8_t>(aSrcType),
       aMediaDeviceName ? aMediaDeviceName : "null");
   nsTArray<RefPtr<MediaDevice>> devices;
-  aEngine->EnumerateDevices(aSrcType, MediaSinkEnum::Other, &devices);
+  aEngine->EnumerateDevices(aSrcType, MediaSinkEnum::Other, aPrivilegedCaller,
+                            &devices);
 
   /*
    * We're allowing multiple tabs to access the same camera for parity
@@ -2368,6 +2370,8 @@ MediaManager::MaybeRequestPermissionAndEnumerateRawDevices(
 /* static */ RefPtr<MediaManager::MediaDeviceSetRefCnt>
 MediaManager::EnumerateRawDevices(EnumerationParams aParams) {
   MOZ_ASSERT(IsInMediaThread());
+  const bool privilegedCaller =
+      aParams.mFlags.contains(EnumerationFlag::PrivilegedCaller);
   // Only enumerate what's asked for, and only fake cams and mics.
   RefPtr<MediaEngine> fakeBackend, realBackend;
   if (aParams.HasFakeCams() || aParams.HasFakeMics()) {
@@ -2396,7 +2400,7 @@ MediaManager::EnumerateRawDevices(EnumerationParams aParams) {
     MediaDeviceSet audios;
     LOG("EnumerateRawDevices: Getting audio sources with {} backend",
         audioBackend == fakeBackend ? "fake" : "real");
-    GetMediaDevices(audioBackend, audio->mInputType, audios,
+    GetMediaDevices(audioBackend, audio->mInputType, privilegedCaller, audios,
                     audio->mForcedDeviceName.get());
     if (audio->mInputType == MediaSourceEnum::Microphone &&
         aParams.VideoInputType() == MediaSourceEnum::Camera &&
@@ -2410,7 +2414,7 @@ MediaManager::EnumerateRawDevices(EnumerationParams aParams) {
     MediaDeviceSet videos;
     LOG("EnumerateRawDevices: Getting video sources with {} backend",
         videoBackend == fakeBackend ? "fake" : "real");
-    GetMediaDevices(videoBackend, video->mInputType, videos,
+    GetMediaDevices(videoBackend, video->mInputType, privilegedCaller, videos,
                     video->mForcedDeviceName.get());
     devices->AppendElements(std::move(videos));
   }
@@ -2418,7 +2422,8 @@ MediaManager::EnumerateRawDevices(EnumerationParams aParams) {
     MediaDeviceSet outputs;
     MOZ_ASSERT(realBackend);
     realBackend->EnumerateDevices(MediaSourceEnum::Other,
-                                  MediaSinkEnum::Speaker, &outputs);
+                                  MediaSinkEnum::Speaker, privilegedCaller,
+                                  &outputs);
     speakers = Some(MediaDeviceSet());
     speakers->AppendElements(outputs);
     devices->AppendElements(std::move(outputs));
@@ -2439,7 +2444,8 @@ MediaManager::EnumerateRawDevices(EnumerationParams aParams) {
                  aParams.mAudio->mForcedDeviceName);
       audios.AppendElements(micsOfVideoBackend.extract());
     } else {
-      GetMediaDevices(videoBackend, MediaSourceEnum::Microphone, audios,
+      GetMediaDevices(videoBackend, MediaSourceEnum::Microphone,
+                      privilegedCaller, audios,
                       aParams.mVideo->mForcedMicrophoneName.get());
     }
     if (videoBackend == realBackend) {
@@ -2450,7 +2456,8 @@ MediaManager::EnumerateRawDevices(EnumerationParams aParams) {
         audios.AppendElements(speakers.extract());
       } else {
         realBackend->EnumerateDevices(MediaSourceEnum::Other,
-                                      MediaSinkEnum::Speaker, &audios);
+                                      MediaSinkEnum::Speaker, privilegedCaller,
+                                      &audios);
       }
     }
     GuessVideoDeviceGroupIDs(*devices, audios);
@@ -3251,6 +3258,9 @@ RefPtr<MediaManager::StreamPromise> MediaManager::GetUserMedia(
   EnumerationFlags flags = EnumerationFlag::AllowPermissionRequest;
   if (forceFakes) {
     flags += EnumerationFlag::ForceFakes;
+  }
+  if (privileged) {
+    flags += EnumerationFlag::PrivilegedCaller;
   }
   if (privileged && videoType == MediaSourceEnum::Browser &&
       c.mVideo.IsMediaTrackConstraints() &&
