@@ -137,10 +137,23 @@ def link_agents_skills(topsrcdir):
         return
 
     try:
+        os.readlink(link)
+        os.unlink(link)
+    except OSError:
+        pass
+
+    try:
         os.makedirs(os.path.dirname(link), exist_ok=True)
-        os.symlink(
-            os.path.join("..", ".claude", "skills"), link, target_is_directory=True
-        )
+        try:
+            os.symlink(
+                os.path.join("..", ".claude", "skills"), link, target_is_directory=True
+            )
+        except OSError:
+            if sys.platform != "win32":
+                raise
+            import _winapi
+
+            _winapi.CreateJunction(skills, link)
     except FileExistsError:
         print(
             f"Move the contents of {link} out of it so mach can link it to {skills}.",
