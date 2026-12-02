@@ -30,6 +30,7 @@ const lazy = XPCOMUtils.declareLazy({
     }),
   expiryNoMatchDays: { pref: "browser.smartwindow.agent.expiry.noMatchDays" },
   expiryMaxAgeDays: { pref: "browser.smartwindow.agent.expiry.maxAgeDays" },
+  pageSettleDelayMs: { pref: "browser.smartwindow.agent.pageSettleDelayMs" },
 });
 
 // Milliseconds in a day, to turn the expiry prefs (in days) into elapsed time.
@@ -38,16 +39,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // TODO: Move these constants to RS: https://bugzilla.mozilla.org/show_bug.cgi?id=2054153
 export const MAX_HISTORY_ENTRIES = 30;
 const MONITOR_RUN_TIMEOUT_MS = 5 * 60 * 1000;
-// How long monitor checks wait after load for client-rendered content.
-export const PAGE_SETTLE_DELAY_MS = 10 * 1000;
-let pageSettleDelayMs = PAGE_SETTLE_DELAY_MS;
 
-/**
- * @param {number} delayMs
- */
-export function setPageSettleDelayForTesting(delayMs) {
-  pageSettleDelayMs = delayMs;
-}
 // Cap on enabled monitors; paused monitors are not counted.
 export const TOTAL_NUM_MONITORS = 15;
 export const TOTAL_NUM_URLS_IN_MONITOR = 5;
@@ -1022,7 +1014,7 @@ async function extractMonitorPageContent(
   throwIfAborted(signal);
   const results = await withAbortSignal(
     lazy.GetPageContent.getPageContent(
-      { url_list: urls, signal, settleDelayMs: pageSettleDelayMs },
+      { url_list: urls, signal, settleDelayMs: lazy.pageSettleDelayMs },
       conversation
     ),
     signal
