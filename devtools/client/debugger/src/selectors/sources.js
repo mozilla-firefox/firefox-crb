@@ -256,10 +256,12 @@ export function getRelevantSourceActorsForLocation(state, location) {
     // evaluated many times within the same thread (many script tags/evals like with hotreload addons),
     // or evaluated many times in distinct threads (many iframes/workers).
     // Picking the first is brittle as the user may expect to see a precise one.
-    sourceActors = [
+    // Source actors are removed with their target, so a location computed
+    // before a navigation may no longer have any.
+    const sourceActor =
       location.sourceActor ||
-        getFirstSourceActorForGeneratedSource(state, generatedSource.id),
-    ];
+      getFirstSourceActorForGeneratedSource(state, generatedSource.id);
+    sourceActors = sourceActor ? [sourceActor] : [];
   }
 
   return sourceActors;
