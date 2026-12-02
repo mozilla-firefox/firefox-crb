@@ -15,10 +15,13 @@ import mozilla.components.browser.state.selector.findTab
 import mozilla.components.browser.state.state.BrowserState
 import mozilla.components.browser.state.state.TabSessionState
 import mozilla.components.browser.state.state.createCustomTab
+import mozilla.components.browser.state.state.content.HistoryState
 import mozilla.components.browser.state.state.createTab
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.concept.engine.EngineSession
 import mozilla.components.concept.engine.EngineSession.LoadUrlFlags
+import mozilla.components.concept.engine.history.HistoryItem
+import mozilla.components.concept.engine.utils.ABOUT_HOME_URL
 import mozilla.components.support.test.middleware.CaptureActionsMiddleware
 import mozilla.components.support.test.mock
 import org.junit.Assert.assertEquals
@@ -28,6 +31,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.never
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.robolectric.RobolectricTestRunner
@@ -127,6 +131,95 @@ class SessionUseCasesTest {
         middleware.assertLastAction(EngineAction.OptimizedLoadUrlTriggeredAction::class) { action ->
             assertEquals("bugzilla", action.tabId)
             assertEquals("https://www.mozilla.org/en-CA/firefox/browsers/mobile/", action.url)
+        }
+    }
+
+    @Test
+    fun `GIVEN about_home is still loading WHEN a url is loaded THEN dispatch the load instead of loading it directly`() {
+        val homepageEngineSession: EngineSession = mock()
+        val middleware = CaptureActionsMiddleware<BrowserState, BrowserAction>()
+        val store =
+            BrowserStore(
+                initialState =
+                    BrowserState(
+                        tabs = listOf(createTab(url = ABOUT_HOME_URL, id = "home", engineSession = homepageEngineSession)),
+                        selectedTabId = "home",
+                    ),
+                middleware =
+                    listOf(middleware, { _, next, action -> if (action !is EngineAction.LoadUrlAction) next(action) }),
+            )
+
+        SessionUseCases(store).loadUrl(url = "https://getpocket.com", sessionId = "home", originalInput = "getpocket.com")
+
+        verify(homepageEngineSession, never())
+            .loadUrl(url = "https://getpocket.com", originalInput = "getpocket.com")
+        middleware.assertNotDispatched(EngineAction.OptimizedLoadUrlTriggeredAction::class)
+        middleware.assertLastAction(EngineAction.LoadUrlAction::class) { action ->
+            assertEquals("home", action.tabId)
+            assertEquals("https://getpocket.com", action.url)
+            assertEquals("getpocket.com", action.originalInput)
+        }
+    }
+
+    @Test
+    fun `GIVEN a crashed about_home tab WHEN a url is loaded THEN load it directly`() {
+        val homepageEngineSession: EngineSession = mock()
+        val middleware = CaptureActionsMiddleware<BrowserState, BrowserAction>()
+        val store =
+            BrowserStore(
+                initialState =
+                    BrowserState(
+                        tabs =
+                            listOf(
+                                createTab(
+                                    url = ABOUT_HOME_URL,
+                                    id = "home",
+                                    engineSession = homepageEngineSession,
+                                    crashed = true,
+                                )
+                            ),
+                        selectedTabId = "home",
+                    ),
+                middleware = listOf(middleware),
+            )
+
+        SessionUseCases(store).loadUrl("https://getpocket.com")
+
+        verify(homepageEngineSession).loadUrl(url = "https://getpocket.com")
+        middleware.assertNotDispatched(EngineAction.LoadUrlAction::class)
+    }
+
+    @Test
+    fun `GIVEN about_home is in the session history WHEN a url is loaded THEN load it directly`() {
+        val homepageEngineSession: EngineSession = mock()
+        val middleware = CaptureActionsMiddleware<BrowserState, BrowserAction>()
+        val tab = createTab(url = ABOUT_HOME_URL, id = "home", engineSession = homepageEngineSession)
+        val store =
+            BrowserStore(
+                initialState =
+                    BrowserState(
+                        tabs =
+                            listOf(
+                                tab.copy(
+                                    content =
+                                        tab.content.copy(
+                                            history =
+                                                HistoryState(listOf(HistoryItem(title = "", uri = ABOUT_HOME_URL)), 0)
+                                        )
+                                )
+                            ),
+                        selectedTabId = "home",
+                    ),
+                middleware = listOf(middleware),
+            )
+
+        SessionUseCases(store).loadUrl("https://getpocket.com")
+
+        verify(homepageEngineSession).loadUrl(url = "https://getpocket.com")
+        middleware.assertNotDispatched(EngineAction.LoadUrlAction::class)
+        middleware.assertLastAction(EngineAction.OptimizedLoadUrlTriggeredAction::class) { action ->
+            assertEquals("home", action.tabId)
+            assertEquals("https://getpocket.com", action.url)
         }
     }
 

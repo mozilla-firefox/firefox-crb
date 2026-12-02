@@ -5,6 +5,10 @@ permalink: /changelog/
 ---
 
 # 163.0 (In Development)
+* **browser-state**
+  * 🆕 Added `originalInput` to `EngineAction.LoadUrlAction`, which is passed to `EngineSession.loadUrl`. [Bug 2073467](https://bugzilla.mozilla.org/show_bug.cgi?id=2073467)
+* **feature-session**
+  * ⚠️ **Behavior change for embedders**: `SessionUseCases.loadUrl` dispatches `EngineAction.LoadUrlAction` instead of loading directly on the engine session while an "about:home" tab has not added "about:home" to its session history yet, and keeps `originalInput` when it dispatches `EngineAction.LoadUrlAction`. [Bug 2073467](https://bugzilla.mozilla.org/show_bug.cgi?id=2073467)
 * **compose-base**
   * 🆕 Added `CFRTooltip`, `CFR` and their supporting types in `mozilla.components.compose.base.cfr`. [Bug 2096210](https://bugzilla.mozilla.org/show_bug.cgi?id=2096210)
 * **compose-cfr**
