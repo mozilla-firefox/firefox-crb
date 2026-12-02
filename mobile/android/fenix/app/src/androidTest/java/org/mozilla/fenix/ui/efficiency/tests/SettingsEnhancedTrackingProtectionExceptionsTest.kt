@@ -28,7 +28,7 @@ class SettingsEnhancedTrackingProtectionExceptionsTest : BaseTest() {
     fun clearWebsitesFromTheETPExceptionsListTest() {
         val trackingPage = mockWebServer.enhancedTrackingProtectionAsset
         val trackingUrl = trackingPage.url.toString()
-        val trackingHost = trackingPage.url.host.toString()
+        val trackingSiteUrl = "${trackingPage.origin}/"
 
         on.browserPage.navigateToPage(trackingUrl)
         on.unifiedTrustPanel
@@ -38,9 +38,9 @@ class SettingsEnhancedTrackingProtectionExceptionsTest : BaseTest() {
 
         on.settingsEnhancedTrackingProtectionExceptions
             .navigateToPage()
-            .verifySiteExceptionExists(trackingHost, shouldExist = true)
-        on.settingsEnhancedTrackingProtectionExceptions.mozClick(ETPExceptions.REMOVE_SITE_BUTTON)
-        on.settingsEnhancedTrackingProtectionExceptions.verifySiteExceptionExists(trackingHost, shouldExist = false)
+            .verifySiteExceptionExists(trackingSiteUrl, shouldExist = true)
+        on.settingsEnhancedTrackingProtectionExceptions.mozClick(ETPExceptions.REMOVE_SITE_BUTTON(trackingSiteUrl))
+        on.settingsEnhancedTrackingProtectionExceptions.verifySiteExceptionExists(trackingSiteUrl, shouldExist = false)
 
         on.home.navigateToPage()
         on.browserPage.navigateToPage(trackingUrl)
