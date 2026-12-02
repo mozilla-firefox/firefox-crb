@@ -7175,11 +7175,24 @@
   value: true
   mirror: always
 
+# Determines how long a Fullscreen API request is allowed
+# to take before being cancelled.
+- name: full-screen-api.request-timeout-ms
+  type: uint32_t
+  value: 5000
+  mirror: always
+
 # whether to prevent the top level widget from going fullscreen
 - name: full-screen-api.ignore-widgets
   type: bool
   value: false
   mirror: always
+
+# Disables the Fullscreen Service (enables JSWindowActor implementation)
+- name: full-screen-api.service-manager.disabled
+  type: bool
+  value: true
+  mirror: once
 
 #---------------------------------------------------------------------------
 # Prefs starting with "fuzzing.". It's important that these can only be

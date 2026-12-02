@@ -584,6 +584,7 @@ let JSWINDOWACTORS = {
     messageManagerGroups: ["browsers"],
     allFrames: true,
     safeForUntrustedWebProcess: true,
+    enablePreference: "full-screen-api.service-manager.disabled",
   },
 
   EncryptedMedia: {
