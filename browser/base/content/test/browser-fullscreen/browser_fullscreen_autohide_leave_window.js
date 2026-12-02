@@ -109,3 +109,66 @@ add_task(
     );
   }
 );
+
+// With a panel open, the panel rather than the launcher sits at the launcher's
+// edge while the chrome is collapsed. Revealing the launcher moves the pointer
+// from the panel's document into the browser window's, which is not leaving
+// the window (bug 2095284).
+add_task(
+  { skip_if: () => !CustomizableUI.verticalTabsEnabled },
+  async function test_move_from_sidebar_panel_to_launcher() {
+    await SidebarController.promiseInitialized;
+    await SidebarController.show("viewBookmarksSidebar");
+    const { browser: panelBrowser, sidebarContainer } = SidebarController;
+    const y = Math.round(window.innerHeight / 2);
+    const moveToEdge = () =>
+      EventUtils.synthesizeMouse(document.documentElement, 0, y, {
+        type: "mousemove",
+      });
+    const waitForToolbox = state =>
+      TestUtils.topicObserved(
+        "fullscreen-nav-toolbox",
+        (subject, data) => data == state
+      );
+
+    EventUtils.synthesizeMouseAtCenter(gBrowser.tabpanels, {
+      type: "mousemove",
+    });
+    if (!FullScreen.navToolboxHidden) {
+      let onToolboxHidden = waitForToolbox("hidden");
+      FullScreen.hideNavToolbox();
+      await onToolboxHidden;
+    }
+    await SidebarController.waitUntilStable();
+    is(
+      document.elementFromPoint(0, y),
+      panelBrowser,
+      "The panel sits at the launcher's edge while the chrome is collapsed"
+    );
+
+    let onPanelMouseOut = BrowserTestUtils.waitForEvent(
+      panelBrowser.contentWindow,
+      "mouseout",
+      false,
+      event => !event.relatedTarget
+    );
+    let onToolboxShown = waitForToolbox("shown");
+    moveToEdge();
+    await onToolboxShown;
+    await SidebarController.waitUntilStable();
+    ok(
+      sidebarContainer.contains(document.elementFromPoint(0, y)),
+      "The revealed launcher is under the pointer"
+    );
+
+    moveToEdge();
+    await onPanelMouseOut;
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    ok(
+      !FullScreen.navToolboxHidden,
+      "Moving from the panel onto the launcher keeps the chrome shown"
+    );
+
+    SidebarController.hide();
+  }
+);
