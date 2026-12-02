@@ -541,7 +541,7 @@ void AndroidImageReader::OnRemoteFrameTimeout(AndroidMediaCodecFrameId aFrameId,
   // Try acquiring once more before expiring the reader. An acquired image
   // consumes the pending frame even if import fails, so expire only when
   // the queue has no buffer available.
-  if (AcquirePendingImage() == AcquireImageResult::NoBufferAvailable) {
+  if (AcquireRequestedImage() == AcquireImageResult::NoBufferAvailable) {
     ExpireRemoteFrame();
   }
 }
@@ -932,8 +932,8 @@ void AndroidImageReader::NotifyFrameAvailable() {
   if (IsRemoteDisconnected()) {
     return;
   }
-  // The notification wakes the waiter. Acquisition uses the pending frame
-  // ID to associate the buffer with the codec frame.
+  // The notification wakes the waiter. The acquired image's frame ID tells
+  // which codec frame it holds.
   mWaitingFrameAvailable = false;
   mMonitor.NotifyAll();
 }
@@ -1102,7 +1102,7 @@ bool AndroidImageReader::DoUpdateTexImage(AndroidMediaCodecFrameId aFrameId,
     if (!ensureCapacity()) {
       return acquiredAnyImage;
     }
-    const auto result = AcquirePendingImage();
+    const auto result = AcquireRequestedImage();
     if (result == AcquireImageResult::Success) {
       acquiredAnyImage = true;
       continue;
@@ -1149,6 +1149,23 @@ static Maybe<gfx::IntRect> GetImageCropRect(AImage* aImage,
                            crop.bottom - crop.top));
 }
 
+static void DeleteAImage(AImage* aImage, UniqueFileHandle&& aFence) {
+  if (aFence) {
+    AImage_deleteAsync(aImage, aFence.release());
+  } else {
+    AImage_delete(aImage);
+  }
+}
+
+AndroidImageReader::AcquireImageResult
+AndroidImageReader::AcquireRequestedImage() {
+  AcquireImageResult result;
+  do {
+    result = AcquirePendingImage();
+  } while (result == AcquireImageResult::Skipped);
+  return result;
+}
+
 AndroidImageReader::AcquireImageResult
 AndroidImageReader::AcquirePendingImage() {
   if (IsStopped()) {
@@ -1186,8 +1203,20 @@ AndroidImageReader::AcquirePendingImage() {
     return AcquireImageResult::Failure;
   }
 
-  // This buffer has been consumed even if importing it subsequently fails.
-  const AndroidMediaCodecFrameId frameId = mPendingFrameId.value();
+  int64_t timestamp = 0;
+  const Maybe<AndroidMediaCodecFrameId> imageFrameId =
+      AImage_getTimestamp(image, &timestamp) == AMEDIA_OK
+          ? FrameIdFromTimestamp(timestamp)
+          : Nothing();
+  if (!imageFrameId || *imageFrameId < mPendingFrameId.value()) {
+    // A late image for an earlier request, or a buffer that the decoder did
+    // not render, such as a blank frame queued on codec stop.
+    DeleteAImage(image, std::move(fence));
+    return AcquireImageResult::Skipped;
+  }
+  // A newer frame means the pending one was replaced in the queue and cannot
+  // arrive. This buffer has been consumed even if importing it fails.
+  const AndroidMediaCodecFrameId frameId = *imageFrameId;
   ClearPendingFrame();
 
   AHardwareBuffer* nativeBuffer = nullptr;
@@ -1195,11 +1224,7 @@ AndroidImageReader::AcquirePendingImage() {
   if (!nativeBuffer) {
     gfxCriticalNoteOnce << "AImage_getHardwareBuffer failed"
                         << static_cast<int32_t>(result);
-    if (fence) {
-      AImage_deleteAsync(image, fence.release());
-    } else {
-      AImage_delete(image);
-    }
+    DeleteAImage(image, std::move(fence));
     return AcquireImageResult::Failure;
   }
 
@@ -1212,11 +1237,7 @@ AndroidImageReader::AcquirePendingImage() {
 
   auto crop = GetImageCropRect(image, size);
   if (!crop) {
-    if (fence) {
-      AImage_deleteAsync(image, fence.release());
-    } else {
-      AImage_delete(image);
-    }
+    DeleteAImage(image, std::move(fence));
     return AcquireImageResult::Failure;
   }
   mCurrentImage =
