@@ -9,6 +9,7 @@ import androidx.navigation.NavController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import mozilla.components.concept.engine.prompt.ShareData
+import org.mozilla.fenix.GleanMetrics.FootballWidget
 import org.mozilla.fenix.R
 import org.mozilla.fenix.components.AppStore
 import org.mozilla.fenix.components.appstate.AppAction
@@ -49,11 +50,20 @@ class SportsWidgetController(
 ) {
     /** Handles the user selecting the "Matches and Results" menu item by opening the club's matches page. */
     fun handleSportsWidgetMatchesAndResultsClicked() {
+        FootballWidget.menuItemClicked.record(
+            FootballWidget.MenuItemClickedExtra(
+                club = "wrexham",
+                view = "matches",
+                item = "results",
+            )
+        )
+
         openMatchesPage()
     }
 
     /** Handles the user clicking a match by opening the club's matches page. */
     fun handleSportsWidgetMatchClicked() {
+        FootballWidget.matchClicked.record(FootballWidget.MatchClickedExtra("wrexham"))
         openMatchesPage()
     }
 
@@ -68,6 +78,14 @@ class SportsWidgetController(
 
     /** Handles the user selecting the "Wallpapers" menu item by opening the wallpaper settings. */
     fun handleSportsWidgetWallpapersClicked() {
+        FootballWidget.menuItemClicked.record(
+            FootballWidget.MenuItemClickedExtra(
+                club = "wrexham",
+                view = "matches",
+                item = "wallpapers",
+            )
+        )
+
         navController.nav(
             R.id.homeFragment,
             HomeFragmentDirections.actionGlobalWallpaperSettingsFragment(),
@@ -89,6 +107,14 @@ class SportsWidgetController(
      * @param label Label of the visible match card, shared as the message, or null when no match card is shown.
      */
     fun handleSportsWidgetShareClicked(label: String?) {
+        FootballWidget.menuItemClicked.record(
+            FootballWidget.MenuItemClickedExtra(
+                club = "wrexham",
+                view = "matches",
+                item = "share",
+            )
+        )
+
         val shareData = ShareData(title = shareTitle, text = label, url = WREXHAM_MATCHES_URL, private = false)
 
         scope.launch {
@@ -120,6 +146,13 @@ class SportsWidgetController(
 
     /** Handles the user removing the sports widget from the homepage. */
     fun handleSportsWidgetRemoved() {
+        FootballWidget.menuItemClicked.record(
+            FootballWidget.MenuItemClickedExtra(
+                club = "wrexham",
+                view = "matches",
+                item = "remove",
+            )
+        )
         navController.nav(
             R.id.homeFragment,
             HomeFragmentDirections.actionGlobalHomeSettingsFragment(),
