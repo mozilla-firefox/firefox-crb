@@ -1205,6 +1205,13 @@ class HTMLMediaElement::MediaStreamRenderer {
       mVideoOutput = nullptr;
     }
     if (mRendering && mVideoTrack.Ref() && !mVideoOutput) {
+      if (mFirstFrameVideoOutput && mFirstFrameVideoOutput->mAttachment ==
+                                        VideoOutput::State::Detaching) {
+        // The first-frame VideoOutput is still detaching from a previous
+        // mVideoTrack. Wait for it, so that it attaches to mVideoTrack before
+        // mVideoOutput does. We run again when its mAttachment changes.
+        return;
+      }
       // There is no attached VideoOutput but there should be one because we are
       // rendering a track. Create one and attach now.
       MOZ_ASSERT_IF(

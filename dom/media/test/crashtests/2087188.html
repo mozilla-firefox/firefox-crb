@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html class="reftest-wait">
+<body>
+<video id="v" muted></video>
+<script>
+// A track that never gets a frame keeps the first-frame VideoOutput attached.
+const track = document.createElement("canvas").captureStream(0).getVideoTracks()[0];
+const clone = track.clone();
+const stream = new MediaStream([track]);
+v.addEventListener("loadstart", () => {
+  track.stop();
+  v.play();
+  stream.addTrack(clone);
+  setTimeout(() => document.documentElement.classList.remove("reftest-wait"), 0);
+}, { once: true });
+v.srcObject = stream;
+</script>
+</body>
+</html>
