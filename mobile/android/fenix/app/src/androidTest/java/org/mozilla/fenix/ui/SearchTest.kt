@@ -423,35 +423,6 @@ class SearchTest {
             }
     }
 
-    // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/1591782
-    @Ignore("Failing due to known bug, see https://bugzilla.mozilla.org/show_bug.cgi?id=1807294")
-    @Test
-    fun searchGroupIsGeneratedWhenNavigatingInTheSameTabTest() {
-        // setting our custom mockWebServer search URL
-        val searchEngineName = "TestSearchEngine"
-        setCustomSearchEngine(searchMockServerRule.server, searchEngineName)
-
-        // Performs a search and opens 2 dummy search results links to create a search group
-        homeScreen(composeTestRule) {}
-            .openSearch {}
-            .submitQuery(queryString) {
-                clickPageObject(composeTestRule, MatcherHelper.itemContainingText("Link 1"))
-                waitForPageToLoad()
-                Espresso.pressBack()
-                clickPageObject(composeTestRule, MatcherHelper.itemContainingText("Link 2"))
-                waitForPageToLoad()
-            }
-            .openTabDrawer(composeTestRule) {}
-            .openThreeDotMenu {}
-            .closeAllTabs {
-                verifyRecentlyVisitedSearchGroupDisplayed(
-                    shouldBeDisplayed = true,
-                    searchTerm = queryString,
-                    groupSize = 3,
-                )
-            }
-    }
-
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/1591781
     @Converted(
         replacedBy =
