@@ -28,7 +28,9 @@ page_extractor:
       Slice by `phase` for a route's outcome and latency (e.g.
       "headless-extractor" for headless loads, "pdf-extract" for PDFs,
       "captcha-detected", "captcha-script" and "captcha-wait" for bot checks
-      in headless loads), by
+      in headless loads, "captcha-handoff-offer", "captcha-handoff" and
+      "captcha-handoff-check" for a user getting past one in a popup a caller
+      offered them), by
       `strategy` for how a get-text call read the page ("dom", "reader",
       "youtube-dom", "youtube-transcript", "google-docs", "about-reader"),
       and by `site_strategy` for site-specific handling ("google-search",
@@ -43,11 +45,13 @@ page_extractor:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2088246
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2088247
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2088250
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2092358
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2058247
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2088246
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2088247
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2088250
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2092358
     data_sensitivity:
       - web_activity
     notification_emails:
@@ -93,6 +97,14 @@ page_extractor:
           widget's script, with "requested", and `duration_ms` is how long
           into the load that was. "captcha-wait" is recorded when a short
           read waited for that widget, with "appeared" or "gave-up".
+          "captcha-handoff-offer" spans a caller offering the user a page
+          behind a bot check until they open it, ending "opened", and is not
+          recorded when they never do. "captcha-handoff" spans a popup opened
+          for the user to get past a bot check, ending "solved", "abandoned"
+          or "skipped".
+          "captcha-handoff-check" is each read of the popup's page, ending
+          "passed", "challenged" (Cloudflare's challenge still shows),
+          "blocked", "unavailable" or "error".
       error_name:
         type: string
         description: >

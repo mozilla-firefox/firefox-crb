@@ -294,11 +294,14 @@ add_task(async function test_get_page_content_page_behind_captcha() {
       { url_list: [url] },
       conversation
     );
+    const { flowId, traceId, ...blocked } = result.blocked;
     Assert.deepEqual(
-      result.blocked,
+      blocked,
       { reason: "captcha", provider: "cf-turnstile" },
       "The result says a Cloudflare Turnstile captcha blocked the read."
     );
+    Assert.equal(typeof flowId, "string", "The result names the read's flow.");
+    Assert.equal(traceId.flowId, flowId, "And the read's trace in that flow.");
   } finally {
     await mockEngineManager.cleanupMocks();
     await BrowserTestUtils.closeWindow(win);

@@ -4397,3 +4397,90 @@ smart_window:
     notification_emails: *emails
     expires: never
     extra_keys: *aitab_complete_extra_keys
+
+  captcha_handoff_shown:
+    type: event
+    description: |
+      The chat offers the user a page that a captcha kept it from reading,
+      so they can verify they're human in a popup.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2092358
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2092358
+    data_sensitivity:
+      - interaction
+    notification_emails: *emails
+    expires: never
+    extra_keys:
+      flow_id: &captcha_handoff_flow_id
+        type: string
+        description: >
+          The `flow_id` of the blocked page read, as recorded on
+          `page_extractor.phase`. The popup's own reads of the page are
+          recorded under it too.
+      captcha_type:
+        type: string
+        description: >
+          The captcha provider, as recorded on `page_extractor.phase`, e.g.
+          "cf-turnstile" or "g-recaptcha-v2".
+
+  captcha_handoff_open:
+    type: event
+    description: |
+      The user opens a page behind a captcha from the chat's card.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2092358
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2092358
+    data_sensitivity:
+      - interaction
+    notification_emails: *emails
+    expires: never
+    extra_keys:
+      flow_id: *captcha_handoff_flow_id
+
+  captcha_handoff_solved:
+    type: event
+    description: |
+      A popup the card opened is closed after the user got past its captcha.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2092358
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2092358
+    data_sensitivity:
+      - interaction
+    notification_emails: *emails
+    expires: never
+    extra_keys:
+      flow_id: *captcha_handoff_flow_id
+
+  captcha_handoff_abandoned:
+    type: event
+    description: |
+      A popup the card opened is closed before the user got past its captcha,
+      including by skipping the page.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2092358
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2092358
+    data_sensitivity:
+      - interaction
+    notification_emails: *emails
+    expires: never
+    extra_keys:
+      flow_id: *captcha_handoff_flow_id
+
+  captcha_handoff_skip:
+    type: event
+    description: |
+      The user skips a page they could not get past, taking it off the card.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2092358
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2092358
+    data_sensitivity:
+      - interaction
+    notification_emails: *emails
+    expires: never
+    extra_keys:
+      flow_id: *captcha_handoff_flow_id

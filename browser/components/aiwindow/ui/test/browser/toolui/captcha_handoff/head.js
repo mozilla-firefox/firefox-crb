@@ -25,11 +25,24 @@ const CAPTCHA_URL =
 const GATE_URL =
   "https://example.com/browser/browser/components/aiwindow/ui/test/browser/toolui/captcha_handoff/captcha_gate.sjs";
 const FRAME_GATE_URL = `${GATE_URL}?frame`;
+const BUSY_GATE_URL = `${GATE_URL}?busy`;
 const CAPTCHA_FRAME =
   "https://example.org/browser/toolkit/components/pageextractor/tests/browser/captcha_frame.html";
 const CAPTCHA_LOADER =
   "https://example.org/browser/toolkit/components/pageextractor/tests/browser/captcha_loader.js";
 const CAPTCHA_REPLY = "That page wants you to verify you're human first.";
+
+/**
+ * @returns {string} The flow of the hidden read the captcha blocked.
+ */
+function blockedReadFlowId() {
+  return Glean.pageExtractor.phase
+    .testGetValue("page-extractor")
+    .find(
+      e =>
+        e.extra.phase === "headless-extractor" && e.extra.status === "blocked"
+    ).extra.flow_id;
+}
 
 /**
  * @param {MozBrowser} sidebarBrowser

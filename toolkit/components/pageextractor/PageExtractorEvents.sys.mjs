@@ -156,6 +156,9 @@ const DEFAULT_COLOR_STATUSES = new Set([
   "detected",
   "requested",
   "appeared",
+  "passed",
+  "solved",
+  "opened",
 ]);
 const HANDLED_OUTCOME_MARKER_COLOR = "yellow";
 const ERROR_MARKER_COLOR = "red";
@@ -174,6 +177,12 @@ const STATUS_DESCRIPTIONS = new Map([
   ["document-unloaded", "page replaced before it was ready"],
   ["appeared", "it appeared"],
   ["gave-up", "it never appeared, so the page is read without it"],
+  ["challenged", "Cloudflare's challenge still shows"],
+  ["passed", "the bot check is gone"],
+  ["opened", "the user opened it"],
+  ["solved", "the user got past it"],
+  ["abandoned", "the user closed it before getting past it"],
+  ["skipped", "the user skipped the page"],
 ]);
 
 /** @type {Map<string, string>} */
@@ -364,6 +373,18 @@ export class PageExtractorEvent {
       name: "google-docs-extract",
       label: "Read Google Doc",
     },
+    captchaHandoffOffer: {
+      name: "captcha-handoff-offer",
+      label: "Offer the page for the user to open",
+    },
+    captchaHandoff: {
+      name: "captcha-handoff",
+      label: "Wait for the user to get past the bot check",
+    },
+    captchaHandoffCheck: {
+      name: "captcha-handoff-check",
+      label: "Check whether the bot check is gone",
+    },
   });
 
   static #phases = new Set(Object.values(this.Phase));
@@ -526,6 +547,7 @@ export class PageExtractorEvent {
       if (error?.name === "BlockedError") {
         // Lets a caller join what it does about the block to this read.
         error.flowId ??= this.#traceId.flowId;
+        error.traceId ??= this.#traceId;
         this.finish({
           status: "blocked",
           blockReason: error.blockReason,
