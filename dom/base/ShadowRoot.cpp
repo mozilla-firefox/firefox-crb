@@ -949,19 +949,20 @@ void ShadowRoot::SetHTMLUnsafe(const TrustedHTMLOrString& aHTML,
 }
 
 void ShadowRoot::GetInnerHTML(
-    OwningTrustedHTMLOrNullIsEmptyString& aInnerHTML) {
-  DocumentFragment::GetInnerHTML(aInnerHTML.SetAsNullIsEmptyString());
+    OwningTrustedHTMLOrMaybeLatin1NullIsEmptyString& aInnerHTML) {
+  DocumentFragment::GetInnerHTML(
+      aInnerHTML.SetAsMaybeLatin1NullIsEmptyString());
 }
 
 MOZ_CAN_RUN_SCRIPT void ShadowRoot::SetInnerHTML(
-    const TrustedHTMLOrNullIsEmptyString& aInnerHTML,
+    const TrustedHTMLOrMaybeLatin1NullIsEmptyString& aInnerHTML,
     nsIPrincipal* aSubjectPrincipal, ErrorResult& aError) {
   constexpr nsLiteralString sink = u"ShadowRoot innerHTML"_ns;
   // Bug 2072122: Trusted Types readiness experiment only, to be removed.
   OwnerDoc()->RecordTrustedTypesHTMLSink(aInnerHTML.IsTrustedHTML());
 
   Maybe<nsAutoString> compliantStringHolder;
-  const nsAString* compliantString =
+  Maybe<nsAStringOrLatin1> compliantString =
       TrustedTypeUtils::GetTrustedTypesCompliantString(
           aInnerHTML, sink, kTrustedTypesOnlySinkGroup, *this,
           aSubjectPrincipal, compliantStringHolder, aError);

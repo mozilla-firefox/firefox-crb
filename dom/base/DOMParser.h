@@ -35,16 +35,15 @@ class DOMParser final : public nsISupports, public nsWrapperCache {
   static already_AddRefed<DOMParser> Constructor(const GlobalObject& aOwner,
                                                  mozilla::ErrorResult& rv);
 
-  already_AddRefed<Document> ParseFromStringInternal(const nsAString& aStr,
-                                                     SupportedType aType,
-                                                     ErrorResult& aRv);
+  already_AddRefed<Document> ParseFromStringInternal(
+      const nsAStringOrLatin1& aStr, SupportedType aType, ErrorResult& aRv);
 
   MOZ_CAN_RUN_SCRIPT already_AddRefed<Document> ParseFromString(
-      const TrustedHTMLOrString& aStr, SupportedType aType,
+      const TrustedHTMLOrMaybeLatin1String& aStr, SupportedType aType,
       nsIPrincipal* aSubjectPrincipal, ErrorResult& aRv);
 
   // Chrome and UI Widgets API
-  already_AddRefed<Document> ParseFromSafeString(const nsAString& aStr,
+  already_AddRefed<Document> ParseFromSafeString(const MaybeLatin1String& aStr,
                                                  SupportedType aType,
                                                  ErrorResult& aRv);
   // Sequence converts to Span, so we can use this overload for both

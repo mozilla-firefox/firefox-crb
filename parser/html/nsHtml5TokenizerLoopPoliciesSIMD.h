@@ -9,20 +9,43 @@
 #include "mozilla/htmlaccel/htmlaccelNotInline.h"
 #include "mozilla/Utf16.h"
 
+#include <type_traits>
+
 #include "nsHtml5Tokenizer.h"
 #include "nsHtml5TreeBuilder.h"
 class nsHtml5Highlighter;
 
+struct nsHtml5DataWriteThroughFastest {
+  template <typename In, typename Out>
+  MOZ_ALWAYS_INLINE_EVEN_DEBUG static int32_t run(const In* aPtr,
+                                                  const In* aEnd, Out* aOut) {
+    return mozilla::htmlaccel::AccelerateDataWriteThroughFastest(aPtr, aEnd,
+                                                                 aOut);
+  }
+};
+
+struct nsHtml5DataWriteThroughLineCol {
+  MOZ_ALWAYS_INLINE_EVEN_DEBUG static int32_t run(const char16_t* aPtr,
+                                                  const char16_t* aEnd,
+                                                  char16_t* aOut) {
+    return mozilla::htmlaccel::AccelerateDataWriteThroughLineCol(aPtr, aEnd,
+                                                                 aOut);
+  }
+};
+
 struct nsHtml5DataWriteThroughSIMD {
   /**
    * If the tree builder would merely accumulate the characters of the data
-   * state into its buffer, writes them there directly using Accelerate and
+   * state into its buffer, writes them there directly using Accel and
    * returns the advance. Otherwise, returns -1 without side effects.
+   *
+   * Latin1 input goes to the Latin1 buffer of the tree builder unless the
+   * tree builder has already switched to UTF-16, in which case it is
+   * zero-extended to UTF-16.
    */
-  template <int32_t (*Accelerate)(const char16_t*, const char16_t*, char16_t*)>
+  template <class Accel, typename Char>
   MOZ_ALWAYS_INLINE_EVEN_DEBUG static int32_t accelerate(
-      nsHtml5Tokenizer* aTokenizer, char16_t* buf, int32_t pos,
-      int32_t endPos) {
+      nsHtml5Tokenizer* aTokenizer, Char* buf, int32_t pos, int32_t endPos) {
     nsHtml5TreeBuilder* treeBuilder = aTokenizer->tokenHandler;
     if (!treeBuilder->AllowsCharacterWriteThrough()) {
       return -1;
@@ -36,20 +59,56 @@ struct nsHtml5DataWriteThroughSIMD {
     int32_t skip =
         treeBuilder->DropLeadingLineFeedForWriteThrough(buf[pos]) ? 1 : 0;
     int32_t start = pos + skip;
-    int32_t len = endPos - start;
-    int32_t available;
-    char16_t* out = treeBuilder->CharBufferWriteThroughSpace(available);
-    if (len > available) {
-      MOZ_DIAGNOSTIC_ASSERT(false,
-                            "charBuffer has not been extended correctly.");
-      len = available;
-    }
-    int32_t advance = Accelerate(buf + start, buf + start + len, out);
-    if (advance) {
-      treeBuilder->CommitCharBufferWriteThrough(advance);
+    int32_t advance;
+    if constexpr (std::is_same_v<Char, unsigned char>) {
+      if (treeBuilder->IsAccumulatingLatin1()) {
+        advance = writeToLatin1Buffer<Accel>(treeBuilder, buf + start,
+                                             endPos - start);
+      } else {
+        advance =
+            writeToCharBuffer<Accel>(treeBuilder, buf + start, endPos - start);
+      }
+    } else {
+      advance =
+          writeToCharBuffer<Accel>(treeBuilder, buf + start, endPos - start);
     }
     aTokenizer->cstart = start + advance;
     return skip + advance;
+  }
+
+ private:
+  template <class Accel, typename Char>
+  MOZ_ALWAYS_INLINE_EVEN_DEBUG static int32_t writeToCharBuffer(
+      nsHtml5TreeBuilder* aTreeBuilder, Char* aSrc, int32_t aLength) {
+    int32_t available;
+    char16_t* out = aTreeBuilder->CharBufferWriteThroughSpace(available);
+    if (aLength > available) {
+      MOZ_DIAGNOSTIC_ASSERT(false,
+                            "charBuffer has not been extended correctly.");
+      aLength = available;
+    }
+    int32_t advance = Accel::run(aSrc, aSrc + aLength, out);
+    if (advance) {
+      aTreeBuilder->CommitCharBufferWriteThrough(advance);
+    }
+    return advance;
+  }
+
+  template <class Accel>
+  MOZ_ALWAYS_INLINE_EVEN_DEBUG static int32_t writeToLatin1Buffer(
+      nsHtml5TreeBuilder* aTreeBuilder, unsigned char* aSrc, int32_t aLength) {
+    int32_t available;
+    unsigned char* out = aTreeBuilder->Latin1BufferWriteThroughSpace(available);
+    if (aLength > available) {
+      MOZ_DIAGNOSTIC_ASSERT(false,
+                            "latin1Buffer has not been extended correctly.");
+      aLength = available;
+    }
+    int32_t advance = Accel::run(aSrc, aSrc + aLength, out);
+    if (advance) {
+      aTreeBuilder->CommitLatin1BufferWriteThrough(advance);
+    }
+    return advance;
   }
 };
 
@@ -70,9 +129,9 @@ struct nsHtml5FastestPolicySIMD {
   MOZ_ALWAYS_INLINE_EVEN_DEBUG static void completedNamedCharacterReference(
       nsHtml5Highlighter* aHighlighter) {}
 
+  template <typename Char>
   MOZ_ALWAYS_INLINE_EVEN_DEBUG static int32_t accelerateAdvancementData(
-      nsHtml5Tokenizer* aTokenizer, char16_t* buf, int32_t pos,
-      int32_t endPos) {
+      nsHtml5Tokenizer* aTokenizer, Char* buf, int32_t pos, int32_t endPos) {
     // We need to check bounds for the `buf[pos]` access below to be OK.
     // Instead of just checking that `pos` isn't equal to `endPos`, let's
     // check that have at least one SIMD stride of data in the same branch,
@@ -87,18 +146,18 @@ struct nsHtml5FastestPolicySIMD {
       // less-than sign.
       return 0;
     }
-    int32_t advance = nsHtml5DataWriteThroughSIMD::accelerate<
-        mozilla::htmlaccel::AccelerateDataWriteThroughFastest>(aTokenizer, buf,
-                                                               pos, endPos);
+    int32_t advance =
+        nsHtml5DataWriteThroughSIMD::accelerate<nsHtml5DataWriteThroughFastest>(
+            aTokenizer, buf, pos, endPos);
     if (advance >= 0) {
       return advance;
     }
     return mozilla::htmlaccel::AccelerateDataFastest(buf + pos, buf + endPos);
   }
 
+  template <typename Char>
   MOZ_ALWAYS_INLINE_EVEN_DEBUG static int32_t accelerateAdvancementRawtext(
-      nsHtml5Tokenizer* aTokenizer, char16_t* buf, int32_t pos,
-      int32_t endPos) {
+      nsHtml5Tokenizer* aTokenizer, Char* buf, int32_t pos, int32_t endPos) {
     // We need to check bounds for the `buf[pos]` access below to be OK.
     // Instead of just checking that `pos` isn't equal to `endPos`, let's
     // check that have at least one SIMD stride of data in the same branch,
@@ -115,17 +174,18 @@ struct nsHtml5FastestPolicySIMD {
                                                         buf + endPos);
   }
 
+  template <typename Char>
   MOZ_ALWAYS_INLINE_EVEN_DEBUG static int32_t
   accelerateAdvancementScriptDataEscaped(nsHtml5Tokenizer* aTokenizer,
-                                         char16_t* buf, int32_t pos,
+                                         Char* buf, int32_t pos,
                                          int32_t endPos) {
     return mozilla::htmlaccel::AccelerateScriptDataEscapedFastest(buf + pos,
                                                                   buf + endPos);
   }
 
+  template <typename Char>
   MOZ_ALWAYS_INLINE_EVEN_DEBUG static int32_t accelerateAdvancementComment(
-      nsHtml5Tokenizer* aTokenizer, char16_t* buf, int32_t pos,
-      int32_t endPos) {
+      nsHtml5Tokenizer* aTokenizer, Char* buf, int32_t pos, int32_t endPos) {
     int32_t len = endPos - pos;
     int32_t strBufAvailable = aTokenizer->strBuf.length - aTokenizer->strBufLen;
     if (len > strBufAvailable) {
@@ -138,9 +198,10 @@ struct nsHtml5FastestPolicySIMD {
     return advance;
   }
 
+  template <typename Char>
   MOZ_ALWAYS_INLINE_EVEN_DEBUG static int32_t
   accelerateAdvancementAttributeValueSingleQuoted(nsHtml5Tokenizer* aTokenizer,
-                                                  char16_t* buf, int32_t pos,
+                                                  Char* buf, int32_t pos,
                                                   int32_t endPos) {
     int32_t len = endPos - pos;
     int32_t strBufAvailable = aTokenizer->strBuf.length - aTokenizer->strBufLen;
@@ -156,9 +217,10 @@ struct nsHtml5FastestPolicySIMD {
     return advance;
   }
 
+  template <typename Char>
   MOZ_ALWAYS_INLINE_EVEN_DEBUG static int32_t
   accelerateAdvancementAttributeValueDoubleQuoted(nsHtml5Tokenizer* aTokenizer,
-                                                  char16_t* buf, int32_t pos,
+                                                  Char* buf, int32_t pos,
                                                   int32_t endPos) {
     int32_t len = endPos - pos;
     int32_t strBufAvailable = aTokenizer->strBuf.length - aTokenizer->strBufLen;
@@ -174,22 +236,23 @@ struct nsHtml5FastestPolicySIMD {
     return advance;
   }
 
+  template <typename Char>
   MOZ_ALWAYS_INLINE_EVEN_DEBUG static int32_t accelerateAdvancementCdataSection(
-      nsHtml5Tokenizer* aTokenizer, char16_t* buf, int32_t pos,
-      int32_t endPos) {
+      nsHtml5Tokenizer* aTokenizer, Char* buf, int32_t pos, int32_t endPos) {
     return mozilla::htmlaccel::AccelerateCdataSectionFastest(buf + pos,
                                                              buf + endPos);
   }
 
+  template <typename Char>
   MOZ_ALWAYS_INLINE_EVEN_DEBUG static int32_t accelerateAdvancementPlaintext(
-      nsHtml5Tokenizer* aTokenizer, char16_t* buf, int32_t pos,
-      int32_t endPos) {
+      nsHtml5Tokenizer* aTokenizer, Char* buf, int32_t pos, int32_t endPos) {
     return mozilla::htmlaccel::AcceleratePlaintextFastest(buf + pos,
                                                           buf + endPos);
   }
 
+  template <typename Char>
   MOZ_ALWAYS_INLINE_EVEN_DEBUG static char16_t checkChar(
-      nsHtml5Tokenizer* aTokenizer, char16_t* buf, int32_t pos) {
+      nsHtml5Tokenizer* aTokenizer, Char* buf, int32_t pos) {
     return buf[pos];
   }
 
@@ -236,9 +299,9 @@ struct nsHtml5LineColPolicySIMD {
       // by a line feed.
       return 0;
     }
-    int32_t advance = nsHtml5DataWriteThroughSIMD::accelerate<
-        mozilla::htmlaccel::AccelerateDataWriteThroughLineCol>(aTokenizer, buf,
-                                                               pos, endPos);
+    int32_t advance =
+        nsHtml5DataWriteThroughSIMD::accelerate<nsHtml5DataWriteThroughLineCol>(
+            aTokenizer, buf, pos, endPos);
     if (advance < 0) {
       advance =
           mozilla::htmlaccel::AccelerateDataLineCol(buf + pos, buf + endPos);

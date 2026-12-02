@@ -2614,6 +2614,7 @@ class IDLType(IDLObject):
         "name",
         "builtin",
         "legacyNullToEmptyString",
+        "maybeLatin1",
         "_clamp",
         "_enforceRange",
         "_allowShared",
@@ -2626,6 +2627,7 @@ class IDLType(IDLObject):
         self.name = name
         self.builtin = False
         self.legacyNullToEmptyString = False
+        self.maybeLatin1 = False
         self._clamp = False
         self._enforceRange = False
         self._allowShared = False
@@ -2639,6 +2641,7 @@ class IDLType(IDLObject):
             + hash(self._clamp)
             + hash(self._enforceRange)
             + hash(self.legacyNullToEmptyString)
+            + hash(self.maybeLatin1)
             + hash(self._allowShared)
             + hash(self._allowLarge)
         )
@@ -2651,6 +2654,7 @@ class IDLType(IDLObject):
             and self._clamp == other.hasClamp()
             and self._enforceRange == other.hasEnforceRange()
             and self.legacyNullToEmptyString == other.legacyNullToEmptyString
+            and self.maybeLatin1 == other.maybeLatin1
             and self._allowShared == other.hasAllowShared()
             and self._allowLarge == other.hasAllowLarge()
         )
@@ -3963,6 +3967,7 @@ class IDLBuiltinType(IDLType):
         "_clamped",
         "_rangeEnforced",
         "_withLegacyNullToEmptyString",
+        "_withMaybeLatin1",
         "_withAllowShared",
         "_withAllowLarge",
     )
@@ -3977,6 +3982,7 @@ class IDLBuiltinType(IDLType):
         legacyNullToEmptyString=False,
         allowShared=False,
         allowLarge=False,
+        maybeLatin1=False,
         attrLocation=[],
     ):
         """
@@ -3994,6 +4000,7 @@ class IDLBuiltinType(IDLType):
         self._clamped = None
         self._rangeEnforced = None
         self._withLegacyNullToEmptyString = None
+        self._withMaybeLatin1 = None
         self._withAllowShared = None
         self._withAllowLarge = None
         if self.isInteger():
@@ -4018,6 +4025,14 @@ class IDLBuiltinType(IDLType):
             raise WebIDLError(
                 "Non-string types cannot be [LegacyNullToEmptyString]", attrLocation
             )
+        if maybeLatin1:
+            if not self.isDOMString():
+                raise WebIDLError(
+                    "Types other than DOMString cannot be [MaybeLatin1]", attrLocation
+                )
+            self.maybeLatin1 = True
+            self.name = "MaybeLatin1" + self.name
+            self._extendedAttrDict["MaybeLatin1"] = True
         if self.isBufferSource():
             if allowShared:
                 self._allowShared = True
@@ -4082,6 +4097,22 @@ class IDLBuiltinType(IDLType):
                 attrLocation=attrLocation,
             )
         return self._withLegacyNullToEmptyString
+
+    def withMaybeLatin1(self, attrLocation):
+        if not self._withMaybeLatin1:
+            self._withMaybeLatin1 = IDLBuiltinType(
+                self.location,
+                self.name,
+                self._typeTag,
+                maybeLatin1=True,
+                attrLocation=attrLocation,
+            )
+            if self.legacyNullToEmptyString:
+                self._withMaybeLatin1.legacyNullToEmptyString = True
+                self._withMaybeLatin1._extendedAttrDict["LegacyNullToEmptyString"] = (
+                    True
+                )
+        return self._withMaybeLatin1
 
     def withAllowShared(self, attrLocation):
         if not self._withAllowShared:
@@ -4318,10 +4349,24 @@ class IDLBuiltinType(IDLType):
                         "[LegacyNullToEmptyString] must take no identifier argument",
                         [attribute.location],
                     )
+                hadMaybeLatin1 = ret.maybeLatin1
                 ret = self.withLegacyNullToEmptyString([
                     self.location,
                     attribute.location,
                 ])
+                if hadMaybeLatin1:
+                    ret = ret.withMaybeLatin1([self.location, attribute.location])
+            elif identifier == "MaybeLatin1":
+                if not self.isDOMString():
+                    raise WebIDLError(
+                        "[MaybeLatin1] only allowed on DOMStrings",
+                        [self.location, attribute.location],
+                    )
+                if not attribute.noArguments():
+                    raise WebIDLError(
+                        "[MaybeLatin1] must take no arguments", [attribute.location]
+                    )
+                ret = ret.withMaybeLatin1([self.location, attribute.location])
             elif identifier == "AllowShared":
                 if not attribute.noArguments():
                     raise WebIDLError(
@@ -6346,6 +6391,7 @@ class IDLArgument(IDLObjectWithIdentifier):
                 identifier == "EnforceRange"
                 or identifier == "Clamp"
                 or identifier == "LegacyNullToEmptyString"
+                or identifier == "MaybeLatin1"
                 or identifier == "AllowShared"
                 or identifier == "AllowLarge"
             ):

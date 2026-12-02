@@ -11,6 +11,7 @@
 #define mozilla_dom_CharacterData_h
 
 #include "CharacterDataBuffer.h"
+#include "mozilla/dom/MaybeLatin1String.h"
 #include "nsCycleCollectionParticipant.h"
 #include "nsError.h"
 #include "nsIContent.h"
@@ -109,6 +110,9 @@ class CharacterData : public nsIContent {
       ErrorResult& aError,
       MutationEffectOnScript aMutationEffectOnScript) final;
 
+  bool SetTextContentLatin1Internal(const nsACString& aTextContent,
+                                    ErrorResult& aError) final;
+
   // Implementation for nsIContent
   nsresult BindToTree(BindContext&, nsINode& aParent) override;
 
@@ -140,6 +144,23 @@ class CharacterData : public nsIContent {
    * the document is notified of the content change.
    */
   nsresult AppendText(const char16_t* aBuffer, uint32_t aLength, bool aNotify);
+
+  /**
+   * Like the SetText() and AppendText() overloads above but for Latin1 text,
+   * i.e. each byte is a code point in the range U+0000 to U+00FF.
+   */
+  nsresult SetText(const unsigned char* aBuffer, uint32_t aLength,
+                   bool aNotify);
+  nsresult AppendText(const unsigned char* aBuffer, uint32_t aLength,
+                      bool aNotify);
+
+  /**
+   * Sets the text to aLatin1, in which each byte is a code point in the range
+   * U+0000 to U+00FF, sharing its StringBuffer if it has one.
+   */
+  nsresult SetTextFromLatin1(const nsACString& aLatin1, bool aNotify,
+                             MutationEffectOnScript aMutationEffectOnScript =
+                                 MutationEffectOnScript::KeepTrustWorthiness);
 
   bool TextIsOnlyWhitespace() final;
   bool ThreadSafeTextIsOnlyWhitespace() const final;
@@ -188,10 +209,12 @@ class CharacterData : public nsIContent {
 
   // WebIDL API
   void GetData(nsAString& aData) const;
-  void SetData(const nsAString& aData, ErrorResult& rv) {
+  // Shares the StringBuffer of the data, if it's in one, with aData.
+  void GetData(MaybeLatin1String& aData) const;
+  void SetData(const nsAStringOrLatin1& aData, ErrorResult& rv) {
     SetDataInternal(aData, MutationEffectOnScript::DropTrustWorthiness, rv);
   }
-  virtual void SetDataInternal(const nsAString& aData,
+  virtual void SetDataInternal(const nsAStringOrLatin1& aData,
                                MutationEffectOnScript aMutationEffectOnScript,
                                ErrorResult& rv);
   // nsINode::Length() returns the right thing for our length attribute
@@ -249,7 +272,20 @@ class CharacterData : public nsIContent {
       uint32_t aLength, bool aNotify,
       MutationEffectOnScript aMutationEffectOnScript =
           MutationEffectOnScript::DropTrustWorthiness,
-      CharacterDataChangeInfo::Details* aDetails = nullptr);
+      CharacterDataChangeInfo::Details* aDetails = nullptr) {
+    return SetTextInternalImpl(aOffset, aCount, aBuffer, aLength, aNotify,
+                               aMutationEffectOnScript, aDetails);
+  }
+
+  // aSharedBuffer, if non-null, is a StringBuffer whose data aBuffer is and
+  // that may be shared instead of copying aBuffer.
+  template <typename Char>
+  nsresult SetTextInternalImpl(uint32_t aOffset, uint32_t aCount,
+                               const Char* aBuffer, uint32_t aLength,
+                               bool aNotify,
+                               MutationEffectOnScript aMutationEffectOnScript,
+                               CharacterDataChangeInfo::Details* aDetails,
+                               StringBuffer* aSharedBuffer = nullptr);
 
   /**
    * Method to clone this node. This needs to be overriden by all derived

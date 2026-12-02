@@ -340,11 +340,49 @@ LoadStride(const char* aArr /* len = 16 */) {
   return stride;
 }
 
+MOZ_ALWAYS_INLINE_EVEN_DEBUG Latin1Stride
+LoadStride(const unsigned char* aArr /* len = 16 */) {
+  Latin1Stride stride;
+  // memcpy generates a single unaligned load instruction with both ISAs.
+  memcpy(&stride.units, aArr, 16);
+  return stride;
+}
+
 MOZ_ALWAYS_INLINE_EVEN_DEBUG void StoreStride(char16_t* aOut /* len = 16 */,
                                               const Utf16Stride& aStride) {
   // memcpy generates a single unaligned store instruction with both ISAs.
   memcpy(aOut, &aStride.first, 16);
   memcpy(aOut + 8, &aStride.second, 16);
+}
+
+MOZ_ALWAYS_INLINE_EVEN_DEBUG void StoreStride(
+    unsigned char* aOut /* len = 16 */, const Latin1Stride& aStride) {
+  memcpy(aOut, &aStride.units, 16);
+}
+
+/// Zero-extends 16 Latin1 code units to 16 UTF-16 code units.
+///
+/// Adapted from `simd_unpack_narrow` and `simd_unpack` in encoding_rs. The
+/// former has been observed to generate good code for aarch64 and the latter
+/// for x86_64.
+MOZ_ALWAYS_INLINE_EVEN_DEBUG void StoreStride(char16_t* aOut /* len = 16 */,
+                                              const Latin1Stride& aStride) {
+#if defined(__aarch64__) || defined(__loongarch_sx)
+  uint8x16_t first =
+      __builtin_shufflevector(aStride.units, ALL_ZEROS, 0, 16, 1, 17, 2, 18, 3,
+                              19, 4, 20, 5, 21, 6, 22, 7, 23);
+  uint8x16_t second =
+      __builtin_shufflevector(aStride.units, ALL_ZEROS, 8, 24, 9, 25, 10, 26,
+                              11, 27, 12, 28, 13, 29, 14, 30, 15, 31);
+  memcpy(aOut, &first, 16);
+  memcpy(aOut + 8, &second, 16);
+#else  // x86/x86_64
+  typedef uint8_t uint8x32_t __attribute__((vector_size(32)));
+  uint8x32_t wide = __builtin_shufflevector(
+      ALL_ZEROS, aStride.units, 16, 0, 17, 1, 18, 2, 19, 3, 20, 4, 21, 5, 22, 6,
+      23, 7, 24, 8, 25, 9, 26, 10, 27, 11, 28, 12, 29, 13, 30, 14, 31, 15);
+  memcpy(aOut, &wide, 32);
+#endif
 }
 
 /// Compute a 16-lane mask for for 16 UTF-16 code units, where a lane
@@ -383,14 +421,22 @@ MOZ_ALWAYS_INLINE_EVEN_DEBUG uint8x16_t StrideToMask(
 
 /// Compute a 16-lane mask for for 16 Latin1 code units, where a lane
 /// is 0x00 if OK to skip and 0xFF in not OK to skip.
-/// The boolean arguments exist for signature compatibility with the UTF-16
-/// case and are unused in the Latin1 case.
+/// aAllowSurrogates exists for signature compatibility with the UTF-16
+/// case and is unused in the Latin1 case.
 MOZ_ALWAYS_INLINE_EVEN_DEBUG uint8x16_t
 StrideToMask(const Latin1Stride& aStride, uint8x16_t aTable,
              bool aAllowSurrogates = true, bool aAllowHyphen = true,
              bool aAllowRightSquareBracket = true) {
   // == compares lane-wise and returns a mask vector.
-  return aStride.units == TableLookup(aTable, aStride.units & NIBBLE_MASK);
+  uint8x16_t ret =
+      aStride.units == TableLookup(aTable, aStride.units & NIBBLE_MASK);
+  if (!aAllowHyphen) {  // Assumed to be constant-propagated
+    ret |= aStride.units == HYPHENS;
+  }
+  if (!aAllowRightSquareBracket) {  // Assumed to be constant-propagated
+    ret |= aStride.units == RSQBS;
+  }
+  return ret;
 }
 
 template <typename CharT>
@@ -402,12 +448,13 @@ StrideToMask(const CharT* aArr /* len = 16 */, uint8x16_t aTable,
                       aAllowRightSquareBracket);
 }
 
-template <bool kWriteThrough, typename CharT>
+template <bool kWriteThrough, typename CharT, typename OutT>
 MOZ_ALWAYS_INLINE_EVEN_DEBUG size_t AccelerateTextNodeImpl(
-    const CharT* aInput, const CharT* aEnd, CharT* aOut, uint8x16_t aTable,
+    const CharT* aInput, const CharT* aEnd, OutT* aOut, uint8x16_t aTable,
     bool aAllowSurrogates, bool aAllowHyphen, bool aAllowRightSquareBracket) {
+  static_assert(sizeof(OutT) >= sizeof(CharT));
   const CharT* current = aInput;
-  CharT* out = aOut;
+  OutT* out = aOut;
   while (aEnd - current >= 16) {
     auto stride = LoadStride(current);
     if constexpr (kWriteThrough) {
@@ -453,13 +500,28 @@ AccelerateTextNode(const CharT* aInput, const CharT* aEnd, uint8x16_t aTable,
       aAllowHyphen, aAllowRightSquareBracket);
 }
 
+template <typename CharT, typename OutT>
 MOZ_ALWAYS_INLINE_EVEN_DEBUG size_t AccelerateTextNode(
-    const char16_t* aInput, const char16_t* aEnd, char16_t* aOut,
-    uint8x16_t aTable, bool aAllowSurrogates = true, bool aAllowHyphen = true,
+    const CharT* aInput, const CharT* aEnd, OutT* aOut, uint8x16_t aTable,
+    bool aAllowSurrogates = true, bool aAllowHyphen = true,
     bool aAllowRightSquareBracket = true) {
   return AccelerateTextNodeImpl<true>(aInput, aEnd, aOut, aTable,
                                       aAllowSurrogates, aAllowHyphen,
                                       aAllowRightSquareBracket);
+}
+
+/// Zero-extends aLength Latin1 code units from aSrc to UTF-16 at aDst.
+MOZ_ALWAYS_INLINE_EVEN_DEBUG void WidenLatin1(const unsigned char* aSrc,
+                                              size_t aLength, char16_t* aDst) {
+  const unsigned char* end = aSrc + aLength;
+  while (end - aSrc >= 16) {
+    StoreStride(aDst, LoadStride(aSrc));
+    aSrc += 16;
+    aDst += 16;
+  }
+  while (aSrc != end) {
+    *aDst++ = *aSrc++;
+  }
 }
 
 template <typename CharT>
@@ -496,9 +558,10 @@ MOZ_ALWAYS_INLINE_EVEN_DEBUG uint32_t CountEscaped(const CharT* aInput,
   return numEncodedChars;
 }
 
-MOZ_ALWAYS_INLINE_EVEN_DEBUG bool ContainsMarkup(const char16_t* aInput,
-                                                 const char16_t* aEnd) {
-  const char16_t* current = aInput;
+template <typename CharT>
+MOZ_ALWAYS_INLINE_EVEN_DEBUG bool ContainsMarkup(const CharT* aInput,
+                                                 const CharT* aEnd) {
+  const CharT* current = aInput;
   while (aEnd - current >= 16) {
     uint8x16_t mask = StrideToMask(current, ZERO_LT_AMP_CR);
 #if defined(__aarch64__)
@@ -521,9 +584,9 @@ MOZ_ALWAYS_INLINE_EVEN_DEBUG bool ContainsMarkup(const char16_t* aInput,
     current += 16;
   }
   while (current != aEnd) {
-    char16_t c = *current;
-    if (c == char16_t('<') || c == char16_t('&') || c == char16_t('\r') ||
-        c == char16_t('\0')) {
+    CharT c = *current;
+    if (c == CharT('<') || c == CharT('&') || c == CharT('\r') ||
+        c == CharT('\0')) {
       return true;
     }
     ++current;
@@ -531,10 +594,11 @@ MOZ_ALWAYS_INLINE_EVEN_DEBUG bool ContainsMarkup(const char16_t* aInput,
   return false;
 }
 
-MOZ_ALWAYS_INLINE_EVEN_DEBUG const char16_t* CollectLessThanAndAmpersand(
-    const char16_t* aStart, const char16_t* aPtr, const char16_t* aEnd,
-    uint32_t*& aOut, const uint32_t* aOutEnd) {
-  const char16_t* current = aPtr;
+template <typename CharT>
+MOZ_ALWAYS_INLINE_EVEN_DEBUG const CharT* CollectLessThanAndAmpersand(
+    const CharT* aStart, const CharT* aPtr, const CharT* aEnd, uint32_t*& aOut,
+    const uint32_t* aOutEnd) {
+  const CharT* current = aPtr;
   while (aEnd - current >= 16 && aOutEnd - aOut >= 16) {
     uint8x16_t mask = StrideToMask(current, ZERO_LT_AMP_CR);
     // One set bit per matching lane. On aarch64, each lane maps to a nibble
@@ -555,8 +619,8 @@ MOZ_ALWAYS_INLINE_EVEN_DEBUG const char16_t* CollectLessThanAndAmpersand(
     constexpr int kLaneShift = 0;
 #endif
     while (bits) {
-      const char16_t* match = current + (__builtin_ctzll(bits) >> kLaneShift);
-      if (*match != char16_t('<') && *match != char16_t('&')) {
+      const CharT* match = current + (__builtin_ctzll(bits) >> kLaneShift);
+      if (*match != CharT('<') && *match != CharT('&')) {
         return match;
       }
       *aOut++ = uint32_t(match - aStart);

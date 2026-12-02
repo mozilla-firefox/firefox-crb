@@ -56,7 +56,7 @@ NS_IMPL_CYCLE_COLLECTING_ADDREF(DOMParser)
 NS_IMPL_CYCLE_COLLECTING_RELEASE(DOMParser)
 
 already_AddRefed<Document> DOMParser::ParseFromStringInternal(
-    const nsAString& aStr, SupportedType aType, ErrorResult& aRv) {
+    const nsAStringOrLatin1& aStr, SupportedType aType, ErrorResult& aRv) {
   if (aType == SupportedType::Text_html) {
     nsCOMPtr<Document> document = SetUpDocument(DocumentFlavor::HTML, aRv);
     if (NS_WARN_IF(aRv.Failed())) {
@@ -107,8 +107,10 @@ already_AddRefed<Document> DOMParser::ParseFromStringInternal(
   }
 
   nsAutoCString utf8str;
-  // Convert from UTF16 to UTF8 using fallible allocations
-  if (!AppendUTF16toUTF8(aStr, utf8str, mozilla::fallible)) {
+  // Convert to UTF-8 using fallible allocations
+  if (aStr.IsLatin1()
+          ? !AppendLatin1toUTF8(aStr.Latin1(), utf8str, mozilla::fallible)
+          : !AppendUTF16toUTF8(aStr.UTF16(), utf8str, mozilla::fallible)) {
     aRv.Throw(NS_ERROR_OUT_OF_MEMORY);
     return nullptr;
   }
@@ -126,7 +128,7 @@ already_AddRefed<Document> DOMParser::ParseFromStringInternal(
 }
 
 already_AddRefed<Document> DOMParser::ParseFromString(
-    const TrustedHTMLOrString& aStr, SupportedType aType,
+    const TrustedHTMLOrMaybeLatin1String& aStr, SupportedType aType,
     nsIPrincipal* aSubjectPrincipal, ErrorResult& aRv) {
   constexpr nsLiteralString sink = u"DOMParser parseFromString"_ns;
 
@@ -139,7 +141,7 @@ already_AddRefed<Document> DOMParser::ParseFromString(
     }
   }
   Maybe<nsAutoString> compliantStringHolder;
-  const nsAString* compliantString =
+  Maybe<nsAStringOrLatin1> compliantString =
       TrustedTypeUtils::GetTrustedTypesCompliantString(
           aStr, sink, kTrustedTypesOnlySinkGroup, *pinnedGlobal,
           aSubjectPrincipal, compliantStringHolder, aRv);
@@ -150,9 +152,8 @@ already_AddRefed<Document> DOMParser::ParseFromString(
   return ParseFromStringInternal(*compliantString, aType, aRv);
 }
 
-already_AddRefed<Document> DOMParser::ParseFromSafeString(const nsAString& aStr,
-                                                          SupportedType aType,
-                                                          ErrorResult& aRv) {
+already_AddRefed<Document> DOMParser::ParseFromSafeString(
+    const MaybeLatin1String& aStr, SupportedType aType, ErrorResult& aRv) {
   // Create the new document with the same principal as `mGlobal`, even if it
   // is the system principal. This will ensure that nodes from the returned
   // document are in the same DocGroup as the owner global's document, allowing

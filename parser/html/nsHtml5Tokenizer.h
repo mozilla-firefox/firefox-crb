@@ -54,6 +54,7 @@ class nsHtml5AttributeName;
 class nsHtml5ElementName;
 class nsHtml5TreeBuilder;
 class nsHtml5UTF16Buffer;
+class nsHtml5DependentLatin1Buffer;
 class nsHtml5StateSnapshot;
 class nsHtml5Portability;
 
@@ -233,12 +234,12 @@ class nsHtml5Tokenizer {
  private:
   static const int32_t LEAD_OFFSET = (0xD800 - (0x10000 >> 10));
 
-  static char16_t LT_GT[];
+  static unsigned char LT_GT[];
   static char16_t XML_STYLESHEET[];
-  static char16_t LT_SOLIDUS[];
-  static char16_t RSQB_RSQB[];
+  static unsigned char LT_SOLIDUS[];
+  static unsigned char RSQB_RSQB[];
   static char16_t REPLACEMENT_CHARACTER[];
-  static char16_t LF[];
+  static unsigned char LF[];
   static char16_t CDATA_LSQB[];
   static char16_t OCTYPE[];
   static char16_t UBLIC[];
@@ -407,7 +408,7 @@ class nsHtml5Tokenizer {
 
   inline void emitStrBuf() {
     if (strBufLen > 0) {
-      tokenHandler->characters(strBuf, 0, strBufLen);
+      tokenHandler->charactersMaybeNarrow(strBuf, 0, strBufLen);
       clearStrBufAfterUse();
     }
   }
@@ -440,6 +441,7 @@ class nsHtml5Tokenizer {
 
  protected:
   void flushChars(char16_t* buf, int32_t pos);
+  void flushChars(unsigned char* buf, int32_t pos);
 
  private:
   void strBufToElementNameString();
@@ -451,11 +453,16 @@ class nsHtml5Tokenizer {
  public:
   void start();
   bool tokenizeBuffer(nsHtml5UTF16Buffer* buffer);
+  bool tokenizeBuffer(nsHtml5DependentLatin1Buffer* buffer);
 
  private:
-  template <class P>
-  inline int32_t stateLoop(int32_t state, char16_t c, int32_t pos,
-                           char16_t* buf, bool reconsume, int32_t returnState,
+  void setCstartForTokenizeBuffer(int32_t state, int32_t start);
+
+ public:
+ private:
+  template <class P, typename Char>
+  inline int32_t stateLoop(int32_t state, char16_t c, int32_t pos, Char* buf,
+                           bool reconsume, int32_t returnState,
                            int32_t endPos) {
     bool reportedConsecutiveHyphens = false;
   stateloop:
@@ -2246,8 +2253,8 @@ class nsHtml5Tokenizer {
                 appendStrBuf(charRefBuf, charRefBufMark,
                              charRefBufLen - charRefBufMark);
               } else {
-                tokenHandler->characters(charRefBuf, charRefBufMark,
-                                         charRefBufLen - charRefBufMark);
+                tokenHandler->charactersMaybeNarrow(
+                    charRefBuf, charRefBufMark, charRefBufLen - charRefBufMark);
               }
             }
             bool earlyBreak = (c == ';' && charRefBufMark == charRefBufLen);
@@ -4734,8 +4741,8 @@ class nsHtml5Tokenizer {
     appendStrBuf('\n');
   }
 
-  template <class P>
-  inline void emitCarriageReturn(char16_t* buf, int32_t pos) {
+  template <class P, typename Char>
+  inline void emitCarriageReturn(Char* buf, int32_t pos) {
     P::silentCarriageReturn(this);
     flushChars(buf, pos);
     tokenHandler->characters(nsHtml5Tokenizer::LF, 0, 1);
@@ -4743,8 +4750,17 @@ class nsHtml5Tokenizer {
   }
 
   void emitReplacementCharacter(char16_t* buf, int32_t pos);
+  void emitReplacementCharacter(unsigned char* buf, int32_t pos);
   void maybeEmitReplacementCharacter(char16_t* buf, int32_t pos);
+  void maybeEmitReplacementCharacter(unsigned char* buf, int32_t pos);
   void emitPlaintextReplacementCharacter(char16_t* buf, int32_t pos);
+  void emitPlaintextReplacementCharacter(unsigned char* buf, int32_t pos);
+  template <typename Char>
+  void emitReplacementCharacterImpl(Char* buf, int32_t pos);
+  template <typename Char>
+  void maybeEmitReplacementCharacterImpl(Char* buf, int32_t pos);
+  template <typename Char>
+  void emitPlaintextReplacementCharacterImpl(Char* buf, int32_t pos);
   inline void setAdditionalAndRememberAmpersandLocation(char16_t add) {
     additional = add;
   }

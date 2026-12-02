@@ -56,9 +56,10 @@ class nsHtml5StringParser : public nsParserBase {
    * "remove javascript navigation URLs".
    */
   nsresult ParseFragment(
-      const nsAString& aSourceBuffer, nsIContent* aTargetNode,
-      nsAtom* aContextLocalName, int32_t aContextNamespace, bool aQuirks,
-      bool aPreventScriptExecution, bool aAllowDeclarativeShadowRoots,
+      const mozilla::dom::nsAStringOrLatin1& aSourceBuffer,
+      nsIContent* aTargetNode, nsAtom* aContextLocalName,
+      int32_t aContextNamespace, bool aQuirks, bool aPreventScriptExecution,
+      bool aAllowDeclarativeShadowRoots,
       mozilla::Maybe<RefPtr<mozilla::dom::CustomElementRegistry>>
           aCustomElementRegistry,
       mozilla::dom::Sanitizer* aSanitizer = nullptr,
@@ -70,7 +71,7 @@ class nsHtml5StringParser : public nsParserBase {
    * DO NOT CALL from outside nsContentUtils.cpp.
    *
    */
-  nsresult ParseDocument(const nsAString& aSourceBuffer,
+  nsresult ParseDocument(const mozilla::dom::nsAStringOrLatin1& aSourceBuffer,
                          mozilla::dom::Document* aTargetDoc,
                          bool aScriptingEnabledForNoscriptParsing,
                          mozilla::dom::Sanitizer* aSanitizer,
@@ -79,10 +80,13 @@ class nsHtml5StringParser : public nsParserBase {
  private:
   virtual ~nsHtml5StringParser();
 
-  nsresult Tokenize(const nsAString& aSourceBuffer,
+  nsresult Tokenize(const mozilla::dom::nsAStringOrLatin1& aSourceBuffer,
                     mozilla::dom::Document* aDocument,
                     bool aScriptingEnabledForNoscriptParsing,
                     bool aDeclarativeShadowRootsAllowed);
+
+  template <class Buffer>
+  nsresult TokenizeBuffer(Buffer& aBuffer);
 
   void TryCache();
   void ClearCaches();

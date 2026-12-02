@@ -106,6 +106,7 @@ class InclusiveAncestorsOfTypeIterator;
 template <typename T>
 class InclusiveFlatTreeAncestorsOfTypeIterator;
 class LinkStyle;
+class MaybeLatin1String;
 class MutationObservers;
 template <typename T>
 class Optional;
@@ -2467,6 +2468,13 @@ class nsINode : public mozilla::dom::EventTarget {
     SetTextContentInternal(aTextContent, nullptr, aError);
   }
 
+  // For the bindings, which don't inflate Latin1 JS strings to UTF-16.
+  void GetTextContent(mozilla::dom::MaybeLatin1String& aTextContent,
+                      mozilla::OOMReporter& aError);
+  MOZ_CAN_RUN_SCRIPT void SetTextContent(
+      const mozilla::dom::MaybeLatin1String& aTextContent,
+      nsIPrincipal* aSubjectPrincipal, mozilla::ErrorResult& aError);
+
   mozilla::dom::Element* QuerySelector(const nsACString& aSelector,
                                        mozilla::ErrorResult& aResult);
   already_AddRefed<mozilla::dom::NodeList> QuerySelectorAll(
@@ -3257,6 +3265,16 @@ class nsINode : public mozilla::dom::EventTarget {
       mozilla::ErrorResult& aError,
       MutationEffectOnScript aMutationEffectOnScript =
           MutationEffectOnScript::DropTrustWorthiness) {}
+
+  /**
+   * Like SetTextContentInternal() but for aTextContent in Latin1, in which
+   * each byte is a code point in the range U+0000 to U+00FF. Returns false
+   * without side effects if the node needs the text content in UTF-16.
+   */
+  virtual bool SetTextContentLatin1Internal(const nsACString& aTextContent,
+                                            mozilla::ErrorResult& aError) {
+    return false;
+  }
 
   void EnsurePreInsertionValidity1(mozilla::ErrorResult& aError);
   void EnsurePreInsertionValidity2(bool aReplace, nsINode& aNewChild,

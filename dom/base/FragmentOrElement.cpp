@@ -460,25 +460,32 @@ void FragmentOrElement::GetTextContentInternal(nsAString& aTextContent,
   }
 }
 
+bool FragmentOrElement::MayReuseTextChildForTextContent() {
+  nsIContent* firstChild = GetFirstChild();
+  return firstChild && firstChild->NodeType() == TEXT_NODE &&
+         !firstChild->GetNextSibling() &&
+         firstChild->OwnedOnlyByTheDOMAndFrameTrees() &&
+#ifdef ACCESSIBILITY
+         !GetAccService() &&
+#endif
+         !OwnerDoc()->MayHaveDOMMutationObservers() &&
+         !MaybeNeedsToNotifyDevToolsOfNodeRemovalsInOwnerDoc();
+}
+
 void FragmentOrElement::SetTextContentInternal(
     const nsAString& aTextContent, nsIPrincipal* aSubjectPrincipal,
     ErrorResult& aError, MutationEffectOnScript aMutationEffectOnScript) {
-  bool tryReuse = false;
-  if (!aTextContent.IsEmpty()) {
-    if (nsIContent* firstChild = GetFirstChild()) {
-      tryReuse = firstChild->NodeType() == TEXT_NODE &&
-                 !firstChild->GetNextSibling() &&
-                 firstChild->OwnedOnlyByTheDOMAndFrameTrees() &&
-#ifdef ACCESSIBILITY
-                 !GetAccService() &&
-#endif
-                 !OwnerDoc()->MayHaveDOMMutationObservers() &&
-                 !MaybeNeedsToNotifyDevToolsOfNodeRemovalsInOwnerDoc();
-    }
-  }
-
+  bool tryReuse = !aTextContent.IsEmpty() && MayReuseTextChildForTextContent();
   aError = nsContentUtils::SetNodeTextContent(this, aTextContent, tryReuse,
                                               aMutationEffectOnScript);
+}
+
+bool FragmentOrElement::SetTextContentLatin1Internal(
+    const nsACString& aTextContent, ErrorResult& aError) {
+  bool tryReuse = !aTextContent.IsEmpty() && MayReuseTextChildForTextContent();
+  aError =
+      nsContentUtils::SetNodeTextContentLatin1(this, aTextContent, tryReuse);
+  return true;
 }
 
 void FragmentOrElement::DestroyContent() {
@@ -1237,11 +1244,10 @@ void FragmentOrElement::GetMarkup(bool aIncludeSelf, nsAString& aMarkup) {
   }
 }
 
-static bool ContainsMarkup(const nsAString& aStr) {
+template <typename CharT>
+static bool ContainsMarkup(const CharT* start, const CharT* end) {
   // Note: we can't use FindCharInSet because null is one of the characters we
   // want to search for.
-  const char16_t* start = aStr.BeginReading();
-  const char16_t* end = aStr.EndReading();
 
 #ifdef MOZ_MAY_HAVE_HTMLACCEL
   if (mozilla::htmlaccel::htmlaccelEnabled()) {
@@ -1250,7 +1256,7 @@ static bool ContainsMarkup(const nsAString& aStr) {
     // check that we have a full SIMD stride.
     if (end - start >= 16) {
       // Optimize the case where the input starts with a tag.
-      if (*start == u'<') {
+      if (*start == CharT('<')) {
         return true;
       }
       // Curiously, this doesn't look like much of an optimization on Zen 3,
@@ -1261,9 +1267,9 @@ static bool ContainsMarkup(const nsAString& aStr) {
 #endif
 
   while (start != end) {
-    char16_t c = *start;
-    if (c == char16_t('<') || c == char16_t('&') || c == char16_t('\r') ||
-        c == char16_t('\0')) {
+    CharT c = *start;
+    if (c == CharT('<') || c == CharT('&') || c == CharT('\r') ||
+        c == CharT('\0')) {
       return true;
     }
     ++start;
@@ -1272,8 +1278,17 @@ static bool ContainsMarkup(const nsAString& aStr) {
   return false;
 }
 
-void FragmentOrElement::SetInnerHTMLInternal(const nsAString& aInnerHTML,
-                                             ErrorResult& aError) {
+static bool ContainsMarkup(const nsAStringOrLatin1& aStr) {
+  if (aStr.IsLatin1()) {
+    Span<const unsigned char> latin1 = aStr.Latin1Span();
+    return ContainsMarkup(latin1.Elements(),
+                          latin1.Elements() + latin1.Length());
+  }
+  return ContainsMarkup(aStr.UTF16().BeginReading(), aStr.UTF16().EndReading());
+}
+
+void FragmentOrElement::SetInnerHTMLInternal(
+    const nsAStringOrLatin1& aInnerHTML, ErrorResult& aError) {
   // Keep "this" alive should be guaranteed by the caller, and also the content
   // of a template element (if this is one) should never been released by from
   // this during this call.  Therefore, using raw pointer here is safe.
@@ -1294,7 +1309,13 @@ void FragmentOrElement::SetInnerHTMLInternal(const nsAString& aInnerHTML,
   // optional <head> and <body> elements.
   if (!target->HasWeirdParserInsertionMode() && aInnerHTML.Length() < 100 &&
       !ContainsMarkup(aInnerHTML)) {
-    aError = nsContentUtils::SetNodeTextContent(target, aInnerHTML, false);
+    if (aInnerHTML.IsLatin1()) {
+      aError = nsContentUtils::SetNodeTextContentLatin1(
+          target, aInnerHTML.Latin1(), false);
+      return;
+    }
+    aError =
+        nsContentUtils::SetNodeTextContent(target, aInnerHTML.UTF16(), false);
     return;
   }
 
@@ -1366,8 +1387,10 @@ void FragmentOrElement::SetInnerHTMLInternal(const nsAString& aInnerHTML,
     }
     mb.NodesAdded();
   } else {
+    nsAutoString innerHTML;
+    aInnerHTML.AssignTo(innerHTML);
     RefPtr<DocumentFragment> df = nsContentUtils::CreateContextualFragment(
-        parseContext, aInnerHTML, true, std::move(customElementRegistry),
+        parseContext, innerHTML, true, std::move(customElementRegistry),
         aError);
     if (!aError.Failed()) {
       // Suppress assertion about node removal mutation events that can't have

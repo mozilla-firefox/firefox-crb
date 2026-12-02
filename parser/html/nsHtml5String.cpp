@@ -5,6 +5,7 @@
 #include "nsHtml5String.h"
 #include "nsCharTraits.h"
 #include "nsHtml5TreeBuilder.h"
+#include "mozilla/Latin1.h"
 #include "mozilla/StringBuffer.h"
 
 using mozilla::StringBuffer;
@@ -163,6 +164,27 @@ nsHtml5String nsHtml5String::FromBuffer(const char16_t* aBuffer,
   if (MOZ_UNLIKELY(!buffer)) {
     return nullptr;
   }
+  return nsHtml5String(reinterpret_cast<uintptr_t>(buffer.forget().take()) |
+                       eStringBuffer);
+}
+
+// static
+nsHtml5String nsHtml5String::FromLatin1Buffer(const unsigned char* aBuffer,
+                                              int32_t aLength,
+                                              const mozilla::fallible_t&) {
+  if (!aLength) {
+    return nsHtml5String(eEmpty);
+  }
+  RefPtr<StringBuffer> buffer =
+      StringBuffer::Alloc((size_t(aLength) + 1) * sizeof(char16_t));
+  if (MOZ_UNLIKELY(!buffer)) {
+    return nullptr;
+  }
+  char16_t* data = reinterpret_cast<char16_t*>(buffer->Data());
+  ConvertLatin1toUtf16(
+      mozilla::Span(reinterpret_cast<const char*>(aBuffer), size_t(aLength)),
+      mozilla::Span(data, size_t(aLength)));
+  data[aLength] = 0;
   return nsHtml5String(reinterpret_cast<uintptr_t>(buffer.forget().take()) |
                        eStringBuffer);
 }

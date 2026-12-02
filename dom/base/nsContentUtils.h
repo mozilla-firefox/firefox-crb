@@ -41,6 +41,7 @@
 #include "mozilla/dom/CacheExpirationTime.h"
 #include "mozilla/dom/FetchPriority.h"
 #include "mozilla/dom/FromParser.h"
+#include "mozilla/dom/nsAStringOrLatin1.h"
 #include "mozilla/fallible.h"
 #include "mozilla/gfx/Point.h"
 #include "mozilla/intl/FluentArg.h"
@@ -2132,9 +2133,10 @@ class nsContentUtils {
    *         long and NS_OK otherwise.
    */
   static nsresult ParseFragmentHTML(
-      const nsAString& aSourceBuffer, nsIContent* aTargetNode,
-      nsAtom* aContextLocalName, int32_t aContextNamespace, bool aQuirks,
-      bool aPreventScriptExecution, int32_t aFlags,
+      const mozilla::dom::nsAStringOrLatin1& aSourceBuffer,
+      nsIContent* aTargetNode, nsAtom* aContextLocalName,
+      int32_t aContextNamespace, bool aQuirks, bool aPreventScriptExecution,
+      int32_t aFlags,
       mozilla::Maybe<RefPtr<mozilla::dom::CustomElementRegistry>>
           aCustomElementRegistry,
       mozilla::dom::Sanitizer* aSanitizer = nullptr,
@@ -2188,8 +2190,8 @@ class nsContentUtils {
    *         long and NS_OK otherwise.
    */
   static nsresult ParseDocumentHTML(
-      const nsAString& aSourceBuffer, Document* aTargetDocument,
-      bool aScriptingEnabledForNoscriptParsing,
+      const mozilla::dom::nsAStringOrLatin1& aSourceBuffer,
+      Document* aTargetDocument, bool aScriptingEnabledForNoscriptParsing,
       mozilla::dom::Sanitizer* aSanitizer = nullptr,
       SanitizerMode aSanitizerMode = SanitizerMode::Unsafe);
 
@@ -2246,6 +2248,15 @@ class nsContentUtils {
    */
   MOZ_CAN_RUN_SCRIPT_BOUNDARY static nsresult SetNodeTextContent(
       nsIContent* aContent, const nsAString& aValue, bool aTryReuse,
+      MutationEffectOnScript aMutationEffectOnScript =
+          MutationEffectOnScript::DropTrustWorthiness);
+
+  /**
+   * Like SetNodeTextContent() but aValue is Latin1, i.e. each byte is a code
+   * point in the range U+0000 to U+00FF.
+   */
+  MOZ_CAN_RUN_SCRIPT_BOUNDARY static nsresult SetNodeTextContentLatin1(
+      nsIContent* aContent, const nsACString& aValue, bool aTryReuse,
       MutationEffectOnScript aMutationEffectOnScript =
           MutationEffectOnScript::DropTrustWorthiness);
 

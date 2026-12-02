@@ -30,11 +30,16 @@ class HTMLStyleElement final : public nsGenericHTMLElement,
   void GetInnerHTML(nsAString& aInnerHTML, OOMReporter& aError) override;
   using nsGenericHTMLElement::SetInnerHTML;
 
-  void SetInnerHTMLTrusted(const nsAString& aInnerHTML,
+  void SetInnerHTMLTrusted(const nsAStringOrLatin1& aInnerHTML,
                            nsIPrincipal* aSubjectPrincipal,
                            mozilla::ErrorResult& aError) override;
 
  public:
+  bool SetTextContentLatin1Internal(const nsACString& aTextContent,
+                                    ErrorResult& aError) override {
+    return false;
+  }
+
   virtual void SetTextContentInternal(
       const nsAString& aTextContent, nsIPrincipal* aSubjectPrincipal,
       mozilla::ErrorResult& aError,

@@ -114,10 +114,21 @@ nsIContentHandle* getFormPointerForContext(nsIContentHandle* aContext);
  */
 nsIContentHandle* AllocateContentHandle();
 
-void accumulateCharactersForced(const char16_t* aBuf, int32_t aStart,
+template <typename Char>
+void accumulateCharactersForced(const Char* aBuf, int32_t aStart,
                                 int32_t aLength) {
   accumulateCharacters(aBuf, aStart, aLength);
 }
+
+void clearCharBuffer() {
+  charBufferLen = 0;
+  latin1BufferLen = 0;
+}
+
+/**
+ * Moves the contents of latin1Buffer to charBuffer as UTF-16.
+ */
+void WidenLatin1Buffer();
 
 void MarkAsBrokenAndRequestSuspensionWithBuilder(nsresult aRv) {
   mBuilder->MarkAsBroken(aRv);
@@ -466,12 +477,32 @@ bool DropLeadingLineFeedForWriteThrough(char16_t aFirst) {
 }
 
 /**
+ * True iff Latin1 characters passed to characters() would go to latin1Buffer
+ * instead of charBuffer. latin1Buffer is only used on the main thread and only
+ * until text that isn't Latin1 needs to be accumulated.
+ */
+bool IsAccumulatingLatin1() { return mBuilder && !charBufferLen; }
+
+/**
  * Returns where in charBuffer to write through to and sets aAvailable to the
  * number of code units available there.
  */
 char16_t* CharBufferWriteThroughSpace(int32_t& aAvailable) {
+  if (MOZ_UNLIKELY(latin1BufferLen)) {
+    WidenLatin1Buffer();
+  }
   aAvailable = charBuffer.length - charBufferLen;
   return charBuffer + charBufferLen;
+}
+
+/**
+ * Returns where in latin1Buffer to write through to and sets aAvailable to
+ * the number of code units available there.
+ */
+unsigned char* Latin1BufferWriteThroughSpace(int32_t& aAvailable) {
+  MOZ_ASSERT(IsAccumulatingLatin1());
+  aAvailable = latin1Buffer.length - latin1BufferLen;
+  return latin1Buffer + latin1BufferLen;
 }
 
 /**
@@ -479,13 +510,39 @@ char16_t* CharBufferWriteThroughSpace(int32_t& aAvailable) {
  * CharBufferWriteThroughSpace() as if they had been passed to characters().
  */
 void CommitCharBufferWriteThrough(int32_t aLength) {
+  MOZ_ASSERT(!latin1BufferLen);
+  MOZ_ASSERT(charBufferLen + aLength <= charBuffer.length);
+  PrepareForWriteThroughCommit(aLength);
+  charBufferLen += aLength;
+}
+
+/**
+ * Accepts aLength code units written to the location returned by
+ * Latin1BufferWriteThroughSpace() as if they had been passed to characters().
+ */
+void CommitLatin1BufferWriteThrough(int32_t aLength) {
+  MOZ_ASSERT(IsAccumulatingLatin1());
+  MOZ_ASSERT(latin1BufferLen + aLength <= latin1Buffer.length);
+  PrepareForWriteThroughCommit(aLength);
+  latin1BufferLen += aLength;
+}
+
+/**
+ * Converts strings from the tokenizer's UTF-16 buffers to Latin1 when that
+ * allows the tree builder to keep accumulating Latin1.
+ */
+void charactersMaybeNarrow(const char16_t* aBuf, int32_t aStart,
+                           int32_t aLength);
+
+private:
+void PrepareForWriteThroughCommit(int32_t aLength) {
   MOZ_ASSERT(aLength > 0);
   MOZ_ASSERT(AllowsCharacterWriteThrough());
-  MOZ_ASSERT(charBufferLen + aLength <= charBuffer.length);
   needToDropLF = false;
   if ((mode == IN_BODY || mode == IN_CELL || mode == IN_CAPTION) &&
       !isInForeignButNotHtmlOrMathTextIntegrationPoint()) {
     reconstructTheActiveFormattingElements();
   }
-  charBufferLen += aLength;
 }
+
+public:

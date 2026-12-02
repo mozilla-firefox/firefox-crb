@@ -7360,7 +7360,7 @@ uint32_t ComputeSanitizationFlags(nsIPrincipal* aPrincipal, int32_t aFlags) {
 /* https://html.spec.whatwg.org/#html-fragment-parsing-algorithm */
 /* static */
 nsresult nsContentUtils::ParseFragmentHTML(
-    const nsAString& aSourceBuffer, nsIContent* aTargetNode,
+    const nsAStringOrLatin1& aSourceBuffer, nsIContent* aTargetNode,
     nsAtom* aContextLocalName, int32_t aContextNamespace, bool aQuirks,
     bool aPreventScriptExecution, int32_t aFlags,
     mozilla::Maybe<RefPtr<mozilla::dom::CustomElementRegistry>>
@@ -7391,8 +7391,10 @@ nsresult nsContentUtils::ParseFragmentHTML(
   // For SetHTML the flag is kParseFragmentNoSanitization, because that function
   // already sanitizes.
   if (aFlags == kParseFragmentPrivilegedDefaultSanitization) {
+    nsAutoString sourceBuffer;
+    aSourceBuffer.AssignTo(sourceBuffer);
     DOMSecurityMonitor::AuditParsingOfHTMLXMLFragments(nodePrincipal,
-                                                       aSourceBuffer);
+                                                       sourceBuffer);
   }
 #endif
 
@@ -7438,7 +7440,7 @@ nsresult nsContentUtils::ParseFragmentHTML(
 
 /* static */
 nsresult nsContentUtils::ParseDocumentHTML(
-    const nsAString& aSourceBuffer, Document* aTargetDocument,
+    const nsAStringOrLatin1& aSourceBuffer, Document* aTargetDocument,
     bool aScriptingEnabledForNoscriptParsing, Sanitizer* aSanitizer,
     SanitizerMode aSanitizerMode) {
   MOZ_ASSERT(!aSanitizer ||
@@ -7611,8 +7613,9 @@ already_AddRefed<Document> nsContentUtils::CreateInertHTMLDocument(
 }
 
 /* static */
-nsresult nsContentUtils::SetNodeTextContent(
-    nsIContent* aContent, const nsAString& aValue, bool aTryReuse,
+template <typename CharT>
+MOZ_CAN_RUN_SCRIPT_BOUNDARY static nsresult SetNodeTextContentImpl(
+    nsIContent* aContent, const nsTSubstring<CharT>& aValue, bool aTryReuse,
     MutationEffectOnScript aMutationEffectOnScript) {
   // Optimize the common case of there being no observers
   if (MOZ_UNLIKELY(
@@ -7653,8 +7656,13 @@ nsresult nsContentUtils::SetNodeTextContent(
     if (aContent->HasChildren()) {
       nsIContent* child = aContent->GetFirstChild();
       ErrorResult rv;
-      child->AsText()->SetNodeValueInternal(aValue, rv,
-                                            aMutationEffectOnScript);
+      if constexpr (std::is_same_v<CharT, char>) {
+        rv = child->AsText()->SetTextFromLatin1(aValue, true,
+                                                aMutationEffectOnScript);
+      } else {
+        child->AsText()->SetNodeValueInternal(aValue, rv,
+                                              aMutationEffectOnScript);
+      }
       NS_ENSURE_TRUE(!rv.Failed(), rv.StealNSResult());
 
       // All the following nodes, if they exist, must be deleted.
@@ -7683,12 +7691,30 @@ nsresult nsContentUtils::SetNodeTextContent(
   RefPtr<nsTextNode> textContent = new (aContent->NodeInfo()->NodeInfoManager())
       nsTextNode(aContent->NodeInfo()->NodeInfoManager());
 
-  textContent->SetText(aValue, true);
+  if constexpr (std::is_same_v<CharT, char>) {
+    textContent->SetTextFromLatin1(aValue, true);
+  } else {
+    textContent->SetText(aValue, true);
+  }
 
   ErrorResult rv;
   aContent->AppendChildTo(textContent, true, rv, aMutationEffectOnScript);
   mb.NodesAdded();
   return rv.StealNSResult();
+}
+
+nsresult nsContentUtils::SetNodeTextContent(
+    nsIContent* aContent, const nsAString& aValue, bool aTryReuse,
+    MutationEffectOnScript aMutationEffectOnScript) {
+  return SetNodeTextContentImpl(aContent, aValue, aTryReuse,
+                                aMutationEffectOnScript);
+}
+
+nsresult nsContentUtils::SetNodeTextContentLatin1(
+    nsIContent* aContent, const nsACString& aValue, bool aTryReuse,
+    MutationEffectOnScript aMutationEffectOnScript) {
+  return SetNodeTextContentImpl(aContent, aValue, aTryReuse,
+                                aMutationEffectOnScript);
 }
 
 template <typename CharT>

@@ -5708,20 +5708,21 @@ void Element::GetInnerHTML(nsAString& aInnerHTML, OOMReporter& aError) {
   GetMarkup(false, aInnerHTML);
 }
 
-void Element::GetInnerHTML(OwningTrustedHTMLOrNullIsEmptyString& aInnerHTML,
-                           OOMReporter& aError) {
-  GetInnerHTML(aInnerHTML.SetAsNullIsEmptyString(), aError);
+void Element::GetInnerHTML(
+    OwningTrustedHTMLOrMaybeLatin1NullIsEmptyString& aInnerHTML,
+    OOMReporter& aError) {
+  GetInnerHTML(aInnerHTML.SetAsMaybeLatin1NullIsEmptyString(), aError);
 }
 
-void Element::SetInnerHTML(const TrustedHTMLOrNullIsEmptyString& aInnerHTML,
-                           nsIPrincipal* aSubjectPrincipal,
-                           ErrorResult& aError) {
+void Element::SetInnerHTML(
+    const TrustedHTMLOrMaybeLatin1NullIsEmptyString& aInnerHTML,
+    nsIPrincipal* aSubjectPrincipal, ErrorResult& aError) {
   constexpr nsLiteralString sink = u"Element innerHTML"_ns;
   // Bug 2072122: Trusted Types readiness experiment only, to be removed.
   OwnerDoc()->RecordTrustedTypesHTMLSink(aInnerHTML.IsTrustedHTML());
 
   Maybe<nsAutoString> compliantStringHolder;
-  const nsAString* compliantString =
+  Maybe<nsAStringOrLatin1> compliantString =
       TrustedTypeUtils::GetTrustedTypesCompliantString(
           aInnerHTML, sink, kTrustedTypesOnlySinkGroup, *this,
           aSubjectPrincipal, compliantStringHolder, aError);
@@ -5733,25 +5734,26 @@ void Element::SetInnerHTML(const TrustedHTMLOrNullIsEmptyString& aInnerHTML,
   SetInnerHTMLTrusted(*compliantString, aSubjectPrincipal, aError);
 }
 
-void Element::SetInnerHTMLTrusted(const nsAString& aInnerHTML,
+void Element::SetInnerHTMLTrusted(const nsAStringOrLatin1& aInnerHTML,
                                   nsIPrincipal* aSubjectPrincipal,
                                   ErrorResult& aError) {
   SetInnerHTMLInternal(aInnerHTML, aError);
 }
 
-void Element::GetOuterHTML(OwningTrustedHTMLOrNullIsEmptyString& aOuterHTML) {
-  GetMarkup(true, aOuterHTML.SetAsNullIsEmptyString());
+void Element::GetOuterHTML(
+    OwningTrustedHTMLOrMaybeLatin1NullIsEmptyString& aOuterHTML) {
+  GetMarkup(true, aOuterHTML.SetAsMaybeLatin1NullIsEmptyString());
 }
 
-void Element::SetOuterHTML(const TrustedHTMLOrNullIsEmptyString& aOuterHTML,
-                           nsIPrincipal* aSubjectPrincipal,
-                           ErrorResult& aError) {
+void Element::SetOuterHTML(
+    const TrustedHTMLOrMaybeLatin1NullIsEmptyString& aOuterHTML,
+    nsIPrincipal* aSubjectPrincipal, ErrorResult& aError) {
   constexpr nsLiteralString sink = u"Element outerHTML"_ns;
   // Bug 2072122: Trusted Types readiness experiment only, to be removed.
   OwnerDoc()->RecordTrustedTypesHTMLSink(aOuterHTML.IsTrustedHTML());
 
   Maybe<nsAutoString> compliantStringHolder;
-  const nsAString* compliantString =
+  Maybe<nsAStringOrLatin1> compliantString =
       TrustedTypeUtils::GetTrustedTypesCompliantString(
           aOuterHTML, sink, kTrustedTypesOnlySinkGroup, *this,
           aSubjectPrincipal, compliantStringHolder, aError);
@@ -5805,8 +5807,10 @@ void Element::SetOuterHTML(const TrustedHTMLOrNullIsEmptyString& aOuterHTML,
     context = NS_NewHTMLBodyElement(info.forget(), FROM_PARSER_FRAGMENT);
   }
 
+  nsAutoString outerHTML;
+  compliantString->AssignTo(outerHTML);
   RefPtr<DocumentFragment> fragment = nsContentUtils::CreateContextualFragment(
-      context, *compliantString, true, Nothing(), aError);
+      context, outerHTML, true, Nothing(), aError);
   if (aError.Failed()) {
     return;
   }
@@ -5817,7 +5821,8 @@ enum nsAdjacentPosition { eBeforeBegin, eAfterBegin, eBeforeEnd, eAfterEnd };
 
 /* https://html.spec.whatwg.org/#dom-element-insertadjacenthtml */
 void Element::InsertAdjacentHTML(
-    const nsAString& aPosition, const TrustedHTMLOrString& aTrustedHTMLOrString,
+    const nsAString& aPosition,
+    const TrustedHTMLOrMaybeLatin1String& aTrustedHTMLOrString,
     nsIPrincipal* aSubjectPrincipal, ErrorResult& aError) {
   // 1. "Let compliantString be the result of invoking the get trusted type
   //    compliant string algorithm..."
@@ -5826,7 +5831,7 @@ void Element::InsertAdjacentHTML(
   OwnerDoc()->RecordTrustedTypesHTMLSink(aTrustedHTMLOrString.IsTrustedHTML());
 
   Maybe<nsAutoString> compliantStringHolder;
-  const nsAString* compliantString =
+  Maybe<nsAStringOrLatin1> compliantString =
       TrustedTypeUtils::GetTrustedTypesCompliantString(
           aTrustedHTMLOrString, kSink, kTrustedTypesOnlySinkGroup, *this,
           aSubjectPrincipal, compliantStringHolder, aError);
@@ -5916,9 +5921,10 @@ void Element::InsertAdjacentHTML(
   //    node document, "body", and the HTML namespace."
   // 5. "Let fragment be the result of invoking the fragment parsing algorithm
   //    steps with context and compliantString."
+  nsAutoString html;
+  compliantString->AssignTo(html);
   RefPtr<DocumentFragment> fragment = nsContentUtils::CreateContextualFragment(
-      destination, *compliantString, true, std::move(customElementRegistry),
-      aError);
+      destination, html, true, std::move(customElementRegistry), aError);
   if (aError.Failed()) {
     return;
   }

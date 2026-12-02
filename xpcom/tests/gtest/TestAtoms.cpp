@@ -51,6 +51,39 @@ TEST(Atoms, 16vs8)
   }
 }
 
+TEST(Atoms, Latin1)
+{
+  // Short and long strings, to exercise the main thread caches, with and
+  // without bytes above 0x7F. The first set is first atomized from UTF-16 and
+  // the second set from Latin1.
+  const char16_t* const strings[2][6] = {
+      {u"", u"q\u00E9q", u"qrstuvw", u"qrstuvwx",
+       u"l1test-\u00FF\u00E0\u00E9-with-a-longer-tail", u"\u00A0\u0080q"},
+      {u"x", u"x\u00E9x", u"xrstuvw", u"xrstuvwx",
+       u"l1test-\u00FF\u00E0\u00E9-with-another-tail", u"\u00A0\u0080x"}};
+  for (bool latin1First : {false, true}) {
+    for (const char16_t* string : strings[latin1First]) {
+      nsDependentString str16(string);
+      nsAutoCString latin1;
+      LossyCopyUTF16toASCII(str16, latin1);
+      const unsigned char* bytes =
+          reinterpret_cast<const unsigned char*>(latin1.get());
+
+      RefPtr<nsAtom> first = latin1First
+                                 ? NS_AtomizeLatin1(bytes, latin1.Length())
+                                 : NS_Atomize(str16);
+      RefPtr<nsAtom> fromLatin1 = NS_AtomizeLatin1(bytes, latin1.Length());
+      RefPtr<nsAtom> fromLatin1MainThread =
+          NS_AtomizeLatin1MainThread(bytes, latin1.Length());
+      RefPtr<nsAtom> fromUTF16 = NS_AtomizeMainThread(str16);
+      EXPECT_EQ(first, fromLatin1);
+      EXPECT_EQ(first, fromLatin1MainThread);
+      EXPECT_EQ(first, fromUTF16);
+      EXPECT_TRUE(fromLatin1->Equals(str16));
+    }
+  }
+}
+
 TEST(Atoms, Null)
 {
   nsAutoString str(u"string with a \0 char"_ns);

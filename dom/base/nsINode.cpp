@@ -77,6 +77,7 @@
 #include "mozilla/dom/ScriptSettings.h"
 #include "mozilla/dom/Selection.h"
 #include "mozilla/dom/ShadowRoot.h"
+#include "mozilla/dom/Text.h"
 #include "nsAtom.h"
 #include "nsAttrValueOrString.h"
 #include "nsCCUncollectableMarker.h"
@@ -1259,6 +1260,40 @@ void nsINode::InvalidateChildNodes() {
 void nsINode::GetTextContentInternal(nsAString& aTextContent,
                                      OOMReporter& aError) {
   SetDOMStringToNull(aTextContent);
+}
+
+void nsINode::GetTextContent(MaybeLatin1String& aTextContent,
+                             OOMReporter& aError) {
+  if (const CharacterData* data = CharacterData::FromNode(this)) {
+    data->GetData(aTextContent);
+    return;
+  }
+  if (IsElement() || IsDocumentFragment()) {
+    // Share the data of a sole text child.
+    nsIContent* child = GetFirstChild();
+    if (child && child->IsText() && !child->GetNextSibling()) {
+      child->AsText()->GetData(aTextContent);
+      return;
+    }
+  }
+  nsAutoString textContent;
+  GetTextContentInternal(textContent, aError);
+  aTextContent.AssignUTF16(textContent);
+}
+
+void nsINode::SetTextContent(const MaybeLatin1String& aTextContent,
+                             nsIPrincipal* aSubjectPrincipal,
+                             ErrorResult& aError) {
+  if (!aTextContent.IsLatin1()) {
+    SetTextContent(aTextContent.UTF16(), aSubjectPrincipal, aError);
+    return;
+  }
+  if (SetTextContentLatin1Internal(aTextContent.Latin1(), aError)) {
+    return;
+  }
+  nsAutoString textContent;
+  CopyASCIItoUTF16(aTextContent.Latin1(), textContent);
+  SetTextContent(textContent, aSubjectPrincipal, aError);
 }
 
 DocumentOrShadowRoot* nsINode::GetContainingDocumentOrShadowRoot() const {
