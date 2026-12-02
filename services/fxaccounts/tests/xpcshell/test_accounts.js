@@ -9,6 +9,9 @@ const { FxAccounts, ERROR_INVALID_ACCOUNT_STATE } = ChromeUtils.importESModule(
 const { FxAccountsClient } = ChromeUtils.importESModule(
   "resource://gre/modules/FxAccountsClient.sys.mjs"
 );
+const { FxAccountsOAuth } = ChromeUtils.importESModule(
+  "resource://gre/modules/FxAccountsOAuth.sys.mjs"
+);
 const {
   CLIENT_IS_THUNDERBIRD,
   ERRNO_INVALID_AUTH_TOKEN,
@@ -17,6 +20,8 @@ const {
   ONLOGOUT_NOTIFICATION,
   DEPRECATED_SCOPE_ECOSYSTEM_TELEMETRY,
   SCOPE_PROFILE,
+  SCOPE_PROFILE_WRITE,
+  SCOPE_PROFILE_UID,
   scopesForService,
 } = ChromeUtils.importESModule(
   "resource://gre/modules/FxAccountsCommon.sys.mjs"
@@ -48,6 +53,16 @@ Services.prefs.setStringPref("services.crypto.jwcrypto.log.level", "Debug");
 
 // This suite exercises the refresh-token behavior, which is gated behind a pref.
 Services.prefs.setBoolPref("identity.fxaccounts.use_refresh_token", true);
+
+// The about:protections services are detected from prefs which ship enabled or
+// disabled rather than from anything the user did, so the migration tests below
+// pin both off to get a deterministic baseline, and the tests which care turn
+// them on individually.
+Services.prefs.setBoolPref("browser.vpn_promo.enabled", false);
+Services.prefs.setBoolPref(
+  "browser.contentblocking.report.monitor.enabled",
+  false
+);
 
 /*
  * The FxAccountsClient communicates with the remote Firefox
@@ -1432,7 +1447,8 @@ add_test(function test_getOAuthToken_error() {
 
 add_task(async function test_migration_creates_refresh_token() {
   let fxa = new MockFxAccounts();
-  let alice = getTestUser("alice");
+  // Alice has sync keys, so the migration must request the sync scope even if not enabled.
+  let alice = { ...getTestUser("alice"), ...MOCK_ACCOUNT_KEYS };
   alice.verified = true;
   // No refresh token - the migration path must create one.
   let createCalled = false;
@@ -1449,15 +1465,19 @@ add_task(async function test_migration_creates_refresh_token() {
       clientId,
       CLIENT_IS_THUNDERBIRD ? "8269bacd7bbc7f80" : "5882386c6d801776"
     );
-    // TODO(bug): these hard-coded scopes will need revisiting.
     Assert.deepEqual(
       [...scopes].sort(),
-      [SCOPE_APP_SYNC, SCOPE_PROFILE].sort()
+      [
+        "https://identity.mozilla.com/account/subscriptions",
+        SCOPE_APP_SYNC,
+        SCOPE_PROFILE,
+        SCOPE_PROFILE_WRITE,
+      ].sort()
     );
     return {
       refresh_token: "migrated-refresh-token",
       expires_in: 100,
-      scope: `${SCOPE_PROFILE} ${SCOPE_APP_SYNC}`,
+      scope: `${SCOPE_PROFILE} ${SCOPE_PROFILE_WRITE} ${SCOPE_APP_SYNC} https://identity.mozilla.com/account/subscriptions`,
     };
   };
   client.accessTokenWithRefreshToken = async refreshTokenHex => {
@@ -1475,6 +1495,151 @@ add_task(async function test_migration_creates_refresh_token() {
   Assert.ok(stored.scopes.includes(SCOPE_PROFILE));
   Assert.ok(stored.scopes.includes(SCOPE_APP_SYNC));
   await fxa.signOut(true);
+});
+
+// A minimal harness for exercising the refresh-token migration in
+// FxAccountsOAuth directly, without the full FxAccounts/getOAuthToken flow.
+// The fake account state has a session token but no refresh token, so the next
+// getAccessToken triggers a migration; `captured.scopes` records the scope set
+// the migration requested from the server.
+function makeMigrationHarness({ hasSyncKeys = true, granted = null } = {}) {
+  const captured = {};
+  const fxaClient = {
+    async createRefreshTokenWithSessionToken(sessionToken, clientId, scopes) {
+      captured.scopes = scopes;
+      return {
+        refresh_token: "migrated-refresh-token",
+        expires_in: 100,
+        // Grant everything requested (so getAccessToken doesn't try to
+        // upgrade) unless the test wants the server to decline some scopes.
+        scope: (granted ?? scopes).join(" "),
+      };
+    },
+    async accessTokenWithRefreshToken() {
+      return MOCK_TOKEN_RESPONSE;
+    },
+  };
+  let refreshToken = null;
+  const accountState = {
+    async getUserAccountData() {
+      return { sessionToken: "alice's session token" };
+    },
+    async getRefreshToken() {
+      return refreshToken;
+    },
+    async setRefreshToken(token) {
+      refreshToken = token;
+    },
+  };
+  const fxaKeys = {
+    async hasKeysForScope(scope) {
+      return hasSyncKeys && scope === SCOPE_APP_SYNC;
+    },
+  };
+  return {
+    oauth: new FxAccountsOAuth(fxaClient, fxaKeys),
+    accountState,
+    captured,
+  };
+}
+
+add_task(async function test_migration_detects_enabled_services() {
+  // Signals indicating the user previously enabled each non-sync service.
+  Services.prefs.setIntPref("browser.smartwindow.tos.consentTime", 1234567890);
+  Services.prefs.setStringPref("signon.firefoxRelay.feature", "enabled");
+  Services.prefs.setStringPref(
+    "browser.ipProtection.entitlementCache",
+    "anything"
+  );
+
+  try {
+    const { oauth, accountState, captured } = makeMigrationHarness();
+    await oauth.getAccessToken(accountState, [SCOPE_APP_SYNC]);
+
+    // The baseline sync/profile scopes plus one scope per detected service.
+    Assert.deepEqual(
+      [...captured.scopes].sort(),
+      [
+        SCOPE_APP_SYNC,
+        SCOPE_PROFILE,
+        SCOPE_PROFILE_UID,
+        SCOPE_PROFILE_WRITE,
+        "https://identity.mozilla.com/account/subscriptions",
+        "https://identity.mozilla.com/apps/relay",
+        "https://identity.mozilla.com/apps/smartwindow",
+        "https://identity.mozilla.com/apps/vpn",
+      ].sort()
+    );
+  } finally {
+    Services.prefs.clearUserPref("browser.smartwindow.tos.consentTime");
+    Services.prefs.clearUserPref("signon.firefoxRelay.feature");
+    Services.prefs.clearUserPref("browser.ipProtection.entitlementCache");
+  }
+});
+
+add_task(async function test_migration_no_services_only_baseline_scopes() {
+  // With no service signals set, migration requests only the baseline scopes.
+  const { oauth, accountState, captured } = makeMigrationHarness();
+  await oauth.getAccessToken(accountState, [SCOPE_APP_SYNC]);
+
+  Assert.deepEqual(
+    [...captured.scopes].sort(),
+    [
+      SCOPE_APP_SYNC,
+      SCOPE_PROFILE,
+      SCOPE_PROFILE_WRITE,
+      "https://identity.mozilla.com/account/subscriptions",
+    ].sort()
+  );
+});
+
+add_task(async function test_migration_no_sync_keys() {
+  // An account which never enabled sync must not request the sync scope, but
+  // must still request profile.
+  const { oauth, accountState, captured } = makeMigrationHarness({
+    hasSyncKeys: false,
+  });
+  await oauth.getAccessToken(accountState, [SCOPE_PROFILE]);
+
+  Assert.deepEqual(
+    [...captured.scopes],
+    [
+      "https://identity.mozilla.com/account/subscriptions",
+      SCOPE_PROFILE,
+      SCOPE_PROFILE_WRITE,
+    ]
+  );
+});
+
+add_task(async function test_migration_grants_fewer_scopes_than_requested() {
+  // The user previously used the VPN, so migration asks for its scope, but the
+  // server declines to grant it. We must persist what was granted, not what we
+  // asked for, otherwise we'd believe we hold a scope we don't have and never
+  // attempt the exchange that would obtain it.
+  Services.prefs.setStringPref(
+    "browser.ipProtection.entitlementCache",
+    "something"
+  );
+
+  try {
+    const { oauth, accountState, captured } = makeMigrationHarness({
+      granted: [SCOPE_PROFILE, SCOPE_APP_SYNC],
+    });
+    await oauth.getAccessToken(accountState, [SCOPE_APP_SYNC]);
+
+    Assert.ok(
+      captured.scopes.includes("https://identity.mozilla.com/apps/vpn"),
+      "the detected vpn scope was requested"
+    );
+    const stored = await accountState.getRefreshToken();
+    Assert.deepEqual(
+      [...stored.scopes].sort(),
+      [SCOPE_APP_SYNC, SCOPE_PROFILE].sort(),
+      "only the granted scopes were persisted"
+    );
+  } finally {
+    Services.prefs.clearUserPref("browser.ipProtection.entitlementCache");
+  }
 });
 
 add_task(async function test_migration_concurrent_dedup() {

@@ -23,8 +23,9 @@ import {
   ERROR_UNKNOWN,
   OAUTH_CLIENT_ID,
   SCOPE_APP_SYNC,
-  SCOPE_PROFILE,
   log,
+  scopesForBrowser,
+  scopesForService,
 } from "resource://gre/modules/FxAccountsCommon.sys.mjs";
 
 export const ERROR_INVALID_STATE = "INVALID_STATE";
@@ -539,9 +540,7 @@ export class FxAccountsOAuth {
       );
       throw new Error(ERROR_AUTH_ERROR);
     }
-    // TODO: in part 2: determine the correct scopes to request for the refresh token.
-    // For now we hard-code the sync and profile scopes.
-    const scopes = [SCOPE_APP_SYNC, SCOPE_PROFILE];
+    const scopes = await this.#detectMigrationScopes();
     log.info(`creating new refresh token with scopes ${scopes}`);
     const resp = await this.#fxaClient.createRefreshTokenWithSessionToken(
       data.sessionToken,
@@ -560,6 +559,50 @@ export class FxAccountsOAuth {
     });
     log.info("successfully created new refresh token");
     return await accountState.getRefreshToken();
+  }
+
+  /**
+   * Returns the scopes the migrated refresh token should request. Each service
+   * inspects a local signal (typically a preference) to decide whether it might
+   * ever ask for its scopes, and if so contributes every scope it needs. We check
+   * if a service/feature has been *used* here. Services not deteted as being
+   * used will be forced to attempt a token exchange (so server might silently grant it)
+   * or the user being asked to authorize.
+   *
+   * @returns {Promise<string[]>} the normalized scopes to request.
+   */
+  async #detectMigrationScopes() {
+    let scopes = new Set(scopesForBrowser());
+    const detected = service => {
+      log.info(`migration: requesting scopes for service '${service}'`);
+      scopes = scopes.union(new Set(scopesForService(service)));
+    };
+    // sync is requested if we have the keys, regardless of whether it's currently enabled.
+    if (await this.#fxaKeys.hasKeysForScope(SCOPE_APP_SYNC)) {
+      detected("sync");
+    }
+    // 3 services the user opts into - smartwindow, relay and vpn.
+    if (
+      Services.prefs.getIntPref("browser.smartwindow.tos.consentTime", 0) != 0
+    ) {
+      detected("smartwindow");
+    }
+    if (
+      Services.prefs.getStringPref(
+        "signon.firefoxRelay.feature",
+        "available"
+      ) === "enabled"
+    ) {
+      detected("relay");
+    }
+    if (
+      Services.prefs.getStringPref("browser.ipProtection.entitlementCache", "")
+    ) {
+      detected("vpn");
+    }
+    // old 'monitor' integration, last used about 2023 or so, isn't migrated.
+    // todo: new monitor integration might land before this and need migration?
+    return this.#normalizeScopes([...scopes]);
   }
 
   /**
