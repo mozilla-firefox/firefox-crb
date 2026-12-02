@@ -55,6 +55,51 @@ const AUTOFILL_REFILL_ON_SITE_CLEARING_VALUE_TIMEOUT_PREF =
 const SUPPRESS_UNRECOGNIZED_AUTOCOMPLETE_PREF =
   "extensions.formautofill.suppressUnrecognizedAutocomplete.enabled";
 
+const gDataTypePrefs = new Map();
+
+/**
+ * Returns observer-backed accessors for the prefs that gate a data type, so
+ * reading them does not hit the pref service or re-parse the supported
+ * countries list on every call.
+ *
+ * @param {AutofillDataType} type
+ * @returns {{available: string, supportedCountries: string[], experiment: boolean, enabled: boolean}}
+ */
+function getDataTypePrefs(type) {
+  let prefs = gDataTypePrefs.get(type.id);
+  if (!prefs) {
+    prefs = {};
+    XPCOMUtils.defineLazyPreferenceGetter(
+      prefs,
+      "available",
+      type.availablePref,
+      "off"
+    );
+    XPCOMUtils.defineLazyPreferenceGetter(
+      prefs,
+      "supportedCountries",
+      type.supportedCountriesPref,
+      "",
+      null,
+      val => val.split(",")
+    );
+    XPCOMUtils.defineLazyPreferenceGetter(
+      prefs,
+      "experiment",
+      type.experimentPref,
+      false
+    );
+    XPCOMUtils.defineLazyPreferenceGetter(
+      prefs,
+      "enabled",
+      type.enabledPref,
+      false
+    );
+    gDataTypePrefs.set(type.id, prefs);
+  }
+  return prefs;
+}
+
 export const FormAutofill = {
   ENABLED_AUTOFILL_ADDRESSES_PREF,
   ENABLED_AUTOFILL_ADDRESSES_CAPTURE_PREF,
@@ -121,15 +166,13 @@ export const FormAutofill = {
     if (!type) {
       return false;
     }
-    if (Services.prefs.getBoolPref(type.experimentPref, false)) {
+    const prefs = getDataTypePrefs(type);
+    if (prefs.experiment) {
       return true;
     }
-    const available = Services.prefs.getStringPref(type.availablePref, "off");
+    const available = prefs.available;
     if (country && available == "detect") {
-      return Services.prefs
-        .getStringPref(type.supportedCountriesPref, "")
-        .split(",")
-        .includes(country.toUpperCase());
+      return prefs.supportedCountries.includes(country.toUpperCase());
     }
     return available == "on";
   },
@@ -148,13 +191,10 @@ export const FormAutofill = {
     if (!type) {
       return false;
     }
-    const isUserInSupportedRegion = this._isSupportedRegion(
-      Services.prefs.getStringPref(type.availablePref, "off"),
-      Services.prefs.getStringPref(type.supportedCountriesPref, "").split(",")
-    );
+    const prefs = getDataTypePrefs(type);
     return (
-      isUserInSupportedRegion ||
-      Services.prefs.getBoolPref(type.experimentPref, false)
+      this._isSupportedRegion(prefs.available, prefs.supportedCountries) ||
+      prefs.experiment
     );
   },
 
@@ -169,7 +209,7 @@ export const FormAutofill = {
     return (
       !!type &&
       this.isAutofillTypeAvailable(typeId) &&
-      Services.prefs.getBoolPref(type.enabledPref, false)
+      getDataTypePrefs(type).enabled
     );
   },
 
