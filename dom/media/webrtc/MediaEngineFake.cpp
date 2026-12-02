@@ -578,7 +578,7 @@ MediaEngineFake::~MediaEngineFake() = default;
 
 void MediaEngineFake::EnumerateDevices(
     MediaSourceEnum aMediaSource, MediaSinkEnum aMediaSink,
-    nsTArray<RefPtr<MediaDevice>>* aDevices) {
+    bool aPrivilegedCaller, nsTArray<RefPtr<MediaDevice>>* aDevices) {
   AssertIsOnOwningThread();
   using IsScary = MediaDevice::IsScary;
   using OsPromptable = MediaDevice::OsPromptable;
