@@ -7,6 +7,7 @@ const lazy = XPCOMUtils.declareLazy({
   DeferredTask: "resource://gre/modules/DeferredTask.sys.mjs",
   CONFIRMATION_UI_TYPES:
     "moz-src:///browser/components/aiwindow/ui/modules/ToolUI.sys.mjs",
+  UI_TYPES: "moz-src:///browser/components/aiwindow/ui/modules/ToolUI.sys.mjs",
 });
 
 import {
@@ -944,6 +945,14 @@ class ChatStore extends SQLiteStoreBase {
           message.toolUIData?.properties?.actionType !== "open_tabs"
         ) {
           message.isRestored = true;
+        }
+        // Hand-off popups don't outlive their session, so offer pages afresh.
+        if (message.toolUIData?.uiType === lazy.UI_TYPES.CAPTCHA_HANDOFF) {
+          message.toolUIData.properties.pages =
+            message.toolUIData.properties.pages.map(page => ({
+              ...page,
+              popup: "offered",
+            }));
         }
         (byConv[message.convId] ??= []).push(message);
       }
