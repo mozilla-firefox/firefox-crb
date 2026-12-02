@@ -204,12 +204,18 @@ void reportCompilationMessagesToConsole(
 
 // A device's GPU-side resources are freed only when its id is dropped, which
 // waits for its `GPUDevice` to be garbage collected, even if it has been
-// destroyed. Each device is expensive: on D3D12, for example, its
-// shader-visible descriptor heap alone holds 1,000,000 descriptors, around 32
-// MiB. To encourage garbage collection of unused devices before they exhaust
-// GPU memory, we associate a comparable amount of memory with each device.
+// destroyed. To encourage garbage collection of unused devices before they
+// exhaust GPU memory, we associate an estimate of each device's cost with it.
 inline size_t BindingJSObjectMallocBytes(Device* aDevice) {
+#if defined(XP_MACOSX) || defined(XP_IOS)
+  // Metal devices share their adapter's `MTLDevice`, so each one adds little
+  // more than a command queue and wgpu-core's 512 KiB zero buffer.
+  return 1 * 1024 * 1024;
+#else
+  // On D3D12, each device's shader-visible descriptor heap holds 1,000,000
+  // descriptors, around 32 MiB.
   return 32 * 1024 * 1024;
+#endif
 }
 
 }  // namespace webgpu
