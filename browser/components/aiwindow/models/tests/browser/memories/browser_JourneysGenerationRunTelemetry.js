@@ -210,7 +210,7 @@ function httpError(status) {
  * @param {Function} answerRequests  Answers every request the tick sends
  */
 async function runTick(scheduler, answerRequests) {
-  const tick = scheduler.runNowForTesting();
+  const tick = scheduler.notify();
   await answerRequests();
   await tick;
 }
@@ -694,7 +694,7 @@ add_task(async function test_no_event_without_journey_generation() {
       await seedJourneyMemory("Plans beginner hikes near Denver");
 
       // No new activity, so memory generation isn't triggered.
-      await startScheduler().runNowForTesting();
+      await startScheduler().notify();
 
       Assert.deepEqual(
         getGenerationRunEvents(Glean.smartWindow.journeysGenerationRun),
