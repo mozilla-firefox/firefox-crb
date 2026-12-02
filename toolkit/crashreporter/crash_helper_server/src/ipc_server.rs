@@ -12,7 +12,7 @@ use std::{collections::HashMap, ffi::OsString, mem, path::PathBuf, rc::Rc, sync:
 
 use crate::{
     breakpad_crash_generator::BreakpadCrashGenerator, crash_generation::CrashGenerator,
-    finalize_breakpad_minidump, platform, BreakpadData,
+    finalize_breakpad_minidump, platform, BreakpadData, ClientMode,
 };
 
 // Contains the information required to launch the crash reporter client after
@@ -58,7 +58,7 @@ impl ClientEnvironment {
 
     // Generates a map of the env variables to be used by the crash reporter
     // client.
-    #[allow(unused)]
+    #[cfg(not(target_os = "android"))]
     pub(crate) fn into_env_vars(self) -> HashMap<String, String> {
         let mut environment = self.environment;
 
@@ -78,6 +78,7 @@ impl ClientEnvironment {
 
     // Insert a path in the environment, if the path cannot be converted to
     // UTF-8 an empty path will be inserted instead.
+    #[cfg(not(target_os = "android"))]
     fn insert_path(env: &mut HashMap<String, String>, key: &str, path: PathBuf) {
         let path = path.into_string().unwrap_or_else(|p| {
             log::error!("Could not use path {} for {key}", p.display());
@@ -92,6 +93,7 @@ impl ClientEnvironment {
 pub(crate) enum IPCServerState {
     Running,
     ClientDisconnected,
+    ClientCrashed(PathBuf, ClientEnvironment),
 }
 
 #[derive(PartialEq)]
@@ -151,6 +153,7 @@ pub(crate) struct IPCServer {
 
 impl IPCServer {
     pub(crate) fn new(
+        mode: ClientMode,
         client_pid: Pid,
         client_handle: Option<ProcessHandle>,
         listener: IPCListener,
@@ -170,6 +173,7 @@ impl IPCServer {
         connector.set_process(client_handle.clone());
 
         let crash_generator = Box::new(Mutex::new(CrashGenerator::new(
+            mode,
             client_handle.clone(),
             minidump_path.clone(),
         )));
@@ -183,6 +187,7 @@ impl IPCServer {
             )
         };
 
+        let connector = Rc::new(connector);
         let breakpad_server = BreakpadCrashGenerator::new(
             breakpad_data,
             minidump_path,
@@ -190,7 +195,6 @@ impl IPCServer {
             finalize_breakpad_minidump,
         )?;
 
-        let connector = Rc::new(connector);
         let mut queue = IPCQueue::new(listener)?;
         queue.add_connector(&connector)?;
 
@@ -234,6 +238,19 @@ impl IPCServer {
                     );
                 }
                 IPCEvent::Message(key, header, payload, ancillary_data) => {
+                    if header.kind == messages::Kind::ReportCrash {
+                        if let Some(report) =
+                            self.generator.lock().unwrap().retrieve_minidump_by_id(0)
+                        {
+                            return Ok(IPCServerState::ClientCrashed(
+                                report.path,
+                                self.client_env.clone(),
+                            ));
+                        } else {
+                            return Ok(IPCServerState::ClientDisconnected);
+                        }
+                    }
+
                     if let Err(error) = self.handle_message(key, &header, payload, ancillary_data) {
                         log::error!(
                             "Error {error:#} when handling a message of kind {:?}",
@@ -256,8 +273,17 @@ impl IPCServer {
                     }
 
                     if connection.endpoint == IPCEndpoint::Parent {
-                        // The main process disconnected, leave
-                        return Ok(IPCServerState::ClientDisconnected);
+                        if let Some(report) =
+                            self.generator.lock().unwrap().retrieve_minidump_by_id(0)
+                        {
+                            return Ok(IPCServerState::ClientCrashed(
+                                report.path,
+                                self.client_env.clone(),
+                            ));
+                        } else {
+                            // The main process disconnected, leave
+                            return Ok(IPCServerState::ClientDisconnected);
+                        }
                     }
                 }
             }
@@ -308,7 +334,7 @@ impl IPCServer {
 
                     let reply = crash_report
                         .map_or(messages::MinidumpReply::new(OsString::new(), None), |cr| {
-                            messages::MinidumpReply::new(cr.path, cr.error)
+                            messages::MinidumpReply::new(cr.path.into_os_string(), cr.error)
                         });
 
                     connector.send_message(reply)?;
@@ -329,7 +355,7 @@ impl IPCServer {
 
                     let reply = crash_report
                         .map_or(messages::MinidumpReply::new(OsString::new(), None), |cr| {
-                            messages::MinidumpReply::new(cr.path, cr.error)
+                            messages::MinidumpReply::new(cr.path.into_os_string(), cr.error)
                         });
 
                     connector.send_message(reply)?;
@@ -414,7 +440,10 @@ impl IPCServer {
             }
             PathKind::Data => self.client_env.set_data_dir(message.path),
             PathKind::PendingPings => log::error!("The pending pings path cannot be set"),
-            PathKind::Events => self.client_env.set_events_dir(message.path),
+            PathKind::Events => {
+                generator.set_events_dir(&message.path);
+                self.client_env.set_events_dir(message.path);
+            }
         }
     }
 

@@ -774,7 +774,6 @@ public final class GeckoProcessManager {
             childId,
             GeckoThread.InitInfo.builder()
                 .args(args)
-                .userSerialNumber(System.getenv("MOZ_ANDROID_USER_SERIAL_NUMBER"))
                 .extras(GeckoThread.getActiveExtras())
                 .flags(
                     filterFlagsForChild(
@@ -938,7 +937,6 @@ public final class GeckoProcessManager {
                       info.init.args,
                       info.init.extras,
                       info.init.flags,
-                      info.init.userSerialNumber,
                       info.crashHandler,
                       info.pfds);
               if (result == IChildProcess.STARTED_OK) {
