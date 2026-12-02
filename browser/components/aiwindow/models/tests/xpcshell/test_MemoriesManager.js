@@ -14,9 +14,9 @@ const { MemoriesManager } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/MemoriesManager.sys.mjs"
 );
 const {
-  HISTORY: SOURCE_HISTORY,
+  CONVERSATION: SOURCE_CONVERSATION,
   CONVERSATION_USER_REQUEST: SOURCE_USER_REQUEST,
-  MAX_MEMORY_SUMMARY_LENGTH,
+  HISTORY: SOURCE_HISTORY,
   MEMORY_TYPE_DURABLE_MEMORY,
   MEMORY_TYPE_SHORT_TERM_MEMORY,
   MEMORY_SENSITIVITY_CATEGORY_NOT_SENSITIVE,
@@ -24,7 +24,7 @@ const {
 } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/MemoriesConstants.sys.mjs"
 );
-const { MemoryStore } = ChromeUtils.importESModule(
+const { MemoryStore, makeMemoryId } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/services/MemoryStore.sys.mjs"
 );
 const { AIWindow } = ChromeUtils.importESModule(
@@ -35,9 +35,6 @@ const { AuthProvider } = ChromeUtils.importESModule(
 );
 const { EveryWindow } = ChromeUtils.importESModule(
   "resource:///modules/EveryWindow.sys.mjs"
-);
-const { ChatStore } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/ui/modules/ChatStore.sys.mjs"
 );
 const { Conversation } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/Conversation.sys.mjs"
@@ -424,6 +421,83 @@ add_task(async function test_getRelevantMemories_through_MemoryStore() {
   }
 });
 
+add_task(async function test_updateMemory_saves_copy_and_soft_deletes() {
+  await deleteAllMemories();
+  try {
+    const original = await MemoryStore.addMemory({
+      memory_summary: "Is vegan",
+      sources: [SOURCE_CONVERSATION],
+      created_at: 1000,
+    });
+    const updated = await MemoriesManager.updateMemory(original, {
+      memory_summary: "Is vegetarian",
+      sources: [SOURCE_USER_REQUEST],
+    });
+    Assert.equal(
+      updated.id,
+      makeMemoryId({ memory_summary: "Is vegetarian" }),
+      "The copy's ID comes from the new summary"
+    );
+    Assert.equal(updated.created_at, 1000, "The copy keeps created_at");
+    Assert.deepEqual(
+      updated.sources,
+      [SOURCE_CONVERSATION, SOURCE_USER_REQUEST],
+      "The copy merges the sources"
+    );
+    const [stored] = await MemoryStore.getMemories({
+      includeSoftDeleted: true,
+      memoryIds: new Set([original.id]),
+    });
+    Assert.ok(stored.is_deleted, "The original is soft-deleted");
+  } finally {
+    await deleteAllMemories();
+  }
+});
+
+add_task(async function test_updateMemory_blocks_live_clash() {
+  await deleteAllMemories();
+  try {
+    const original = await MemoryStore.addMemory({
+      memory_summary: "Is vegan",
+    });
+    await MemoryStore.addMemory({ memory_summary: "Is vegetarian" });
+    Assert.equal(
+      await MemoriesManager.updateMemory(original, {
+        memory_summary: "Is vegetarian",
+      }),
+      null,
+      "A memory that is not deleted blocks the edit"
+    );
+    Assert.equal(
+      (await MemoryStore.getMemories()).length,
+      2,
+      "Both memories are unchanged"
+    );
+  } finally {
+    await deleteAllMemories();
+  }
+});
+
+add_task(async function test_updateMemory_revives_soft_deleted_clash() {
+  await deleteAllMemories();
+  try {
+    const original = await MemoryStore.addMemory({
+      memory_summary: "Is vegan",
+    });
+    const deleted = await MemoryStore.addMemory({
+      memory_summary: "Is vegetarian",
+    });
+    await MemoryStore.softDeleteMemory(deleted.id);
+    const updated = await MemoriesManager.updateMemory(original, {
+      memory_summary: "Is vegetarian",
+    });
+    Assert.equal(updated.id, deleted.id, "The edit reuses the deleted record");
+    Assert.ok(!updated.is_deleted, "The deleted record is live again");
+  } finally {
+    await deleteAllMemories();
+  }
+});
+
 /**
  * Tests that shouldEnableMemoriesFromSchedulers returns false when the
  * browser.smartwindow.firstrun.hasCompleted pref is false, even if every
@@ -463,111 +537,6 @@ add_task(async function test_shouldEnableMemoriesFromSchedulers_firstrunGate() {
     sb.restore();
     Services.prefs.clearUserPref(PREF_GENERATE_MEMORIES_FROM_HISTORY);
     Services.prefs.clearUserPref(PREF_FIRSTRUN_HAS_COMPLETED);
-  }
-});
-
-// --- saveRequestedMemory tests ---
-add_task(async function test_saveRequestedMemory_rejects_empty_summary() {
-  try {
-    const result = await MemoriesManager.saveRequestedMemory("");
-    Assert.equal(result.ok, false, "Should reject empty summary");
-  } finally {
-    await deleteAllMemories();
-  }
-});
-
-add_task(async function test_saveRequestedMemory_rejects_whitespace_summary() {
-  try {
-    const result = await MemoriesManager.saveRequestedMemory("   ");
-    Assert.equal(result.ok, false, "Should reject whitespace-only summary");
-  } finally {
-    await deleteAllMemories();
-  }
-});
-
-add_task(async function test_saveRequestedMemory_truncates_long_summary() {
-  const sandbox = sinon.createSandbox();
-  sandbox
-    .stub(ChatStore, "getMostRecentMessages")
-    .resolves([{ content: { body: "remember I prefer Walmart" } }]);
-  try {
-    await deleteAllMemories();
-    const result = await MemoriesManager.saveRequestedMemory(
-      "a".repeat(MAX_MEMORY_SUMMARY_LENGTH + 50)
-    );
-    Assert.equal(result.ok, true, "Truncated summary should be accepted");
-    Assert.equal(
-      result.memory.memory_summary.length,
-      MAX_MEMORY_SUMMARY_LENGTH,
-      `Summary not truncated to ${MAX_MEMORY_SUMMARY_LENGTH} characters`
-    );
-  } finally {
-    sandbox.restore();
-    await deleteAllMemories();
-  }
-});
-
-add_task(async function test_saveRequestedMemory_blocks_pii_in_summary() {
-  const sandbox = sinon.createSandbox();
-  sandbox
-    .stub(ChatStore, "getMostRecentMessages")
-    .resolves([{ content: { body: "contact me" } }]);
-  try {
-    const result = await MemoriesManager.saveRequestedMemory(
-      "My email is jane.doe@example.com"
-    );
-    Assert.equal(result.ok, false, "PII should be blocked in summary");
-  } finally {
-    sandbox.restore();
-  }
-});
-
-add_task(async function test_saveRequestedMemory_blocks_pii_in_message() {
-  const sandbox = sinon.createSandbox();
-  sandbox
-    .stub(ChatStore, "getMostRecentMessages")
-    .resolves([{ content: { body: "remember my card 4111 1111 1111 1111" } }]);
-  try {
-    const result =
-      await MemoriesManager.saveRequestedMemory("Has a credit card");
-    Assert.equal(
-      result.ok,
-      false,
-      "PII should be blocked in originating message"
-    );
-  } finally {
-    sandbox.restore();
-    await deleteAllMemories();
-  }
-});
-
-add_task(async function test_saveRequestedMemory_happy_path_creates() {
-  const sandbox = sinon.createSandbox();
-  sandbox
-    .stub(ChatStore, "getMostRecentMessages")
-    .resolves([{ content: { body: "remember I prefer Walmart" } }]);
-  try {
-    await deleteAllMemories();
-    const result = await MemoriesManager.saveRequestedMemory(
-      "Prefers Walmart for shopping"
-    );
-    Assert.equal(result.ok, true, "save succeeded");
-    Assert.equal(result.action, "created", "action is created");
-    Assert.equal(
-      result.memory.memory_summary,
-      "Prefers Walmart for shopping",
-      "memory_summary should match the input summary"
-    );
-    Assert.equal(result.memory.tags.length, 0, "Tags array defaults to empty");
-    Assert.deepEqual(
-      result.memory.sources,
-      [SOURCE_USER_REQUEST],
-      `Source should be ${SOURCE_USER_REQUEST}`
-    );
-    // Assert.equal(result.memory.score, 5, "Score should be 5"); #??
-  } finally {
-    sandbox.restore();
-    await deleteAllMemories();
   }
 });
 

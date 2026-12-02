@@ -21,22 +21,17 @@ import {
   loadPrompt,
 } from "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs";
 import {
-  ChatStore,
-  MESSAGE_ROLE,
-} from "moz-src:///browser/components/aiwindow/ui/modules/ChatStore.sys.mjs";
-import { SensitiveInfoDetector } from "moz-src:///browser/components/aiwindow/models/memories/SensitiveInfoDetector.sys.mjs";
-
-import { MemoryStore } from "moz-src:///browser/components/aiwindow/services/MemoryStore.sys.mjs";
+  MemoryStore,
+  makeMemoryId,
+} from "moz-src:///browser/components/aiwindow/services/MemoryStore.sys.mjs";
 import {
   CATEGORIES,
   INTENTS,
   GATE_SKIP,
   HISTORY as SOURCE_HISTORY,
   CONVERSATION as SOURCE_CONVERSATION,
-  CONVERSATION_USER_REQUEST as SOURCE_USER_REQUEST,
   PREF_GENERATE_MEMORIES_FROM_HISTORY,
   PREF_GENERATE_MEMORIES_FROM_CONVERSATION,
-  MAX_MEMORY_SUMMARY_LENGTH,
   MEMORY_FRECENCY_MAX_DAYS,
   MEMORY_MERGE_MIN_MEMORY_COUNT,
   MAX_SESSIONS_FIRST_RUN,
@@ -128,10 +123,6 @@ function getMaintenanceStatKeyForTypeChange(fromType, toType) {
       return "demoted_to_short_term";
   }
 }
-
-// Single shared detector instance, mirroring MemoriesChatSource /
-// MemoriesHistorySource usage.
-const _sensitiveInfoDetector = new SensitiveInfoDetector();
 
 /**
  * Keeps at most `maxSessions` sessions, selecting the most recent ones.
@@ -784,51 +775,33 @@ export class MemoriesManager {
   }
 
   /**
-   * Adds a single memory based on a user request. Rejects requests with empty
-   * summaries or containing personally identifiable information (PII).
-   * Unlike saveMemories, this does not advance the conversation/history meta
-   * timestamps, so it won't interfere with delta memory generation.
+   * Edit a memory's summary. Saves an edited copy under the ID of its new
+   * summary, then soft-deletes the original so it can be restored.
    *
-   * @param {string} memorySummary
-   * @returns {Promise<{ok: true,  memory: MemoryPartial, action: string} | {ok: false, reason: string}>}
+   * @param {Memory} memory - The stored memory to edit.
+   * @param {object} updates - Fields to merge into the copy, including
+   *   `memory_summary`.
+   * @returns {Promise<Memory|null>} The copy, or null if a memory that is not
+   *   deleted already has the new summary's ID.
    */
-  static async saveRequestedMemory(memorySummary) {
-    if (typeof memorySummary !== "string" || !memorySummary.trim()) {
-      return { ok: false, reason: "Memory summary is empty." };
+  static async updateMemory(memory, updates) {
+    const { id, ...copy } = memory;
+    const [existing] = await MemoryStore.getMemories({
+      memoryIds: new Set([
+        makeMemoryId({ memory_summary: updates.memory_summary }),
+      ]),
+    });
+    if (existing) {
+      return null;
     }
-
-    // Hard-truncate independently of the schema's maxLength: the stored summary is
-    // later treated as trusted context, so bound any payload that survives.
-    const summary = memorySummary.trim().slice(0, MAX_MEMORY_SUMMARY_LENGTH);
-
-    // The chat message that triggered this tool, used as evidence and as a second
-    // input to the PII detector.
-    const recentUserMessages = await ChatStore.getMostRecentMessages(
-      MESSAGE_ROLE.USER,
-      1
-    );
-    const message = recentUserMessages[0]?.content?.body ?? "";
-
-    // Structured PII/financial pattern detection.
-    if (
-      _sensitiveInfoDetector.containsSensitiveInfo(summary) ||
-      _sensitiveInfoDetector.containsSensitiveInfo(message)
-    ) {
-      return {
-        ok: false,
-        reason: "Memory contains personally identifiable information.",
-      };
-    }
-
-    let candidateMemory = {
-      memory_summary: summary,
-      reasoning: "User requested.",
-      evidence: [{ type: "user", value: message }],
-      sources: [SOURCE_USER_REQUEST],
-    };
-
-    const addedMemory = await MemoryStore.addMemory(candidateMemory);
-    return { ok: true, memory: addedMemory, action: "created" };
+    const stored = await MemoryStore.addMemory({
+      ...copy,
+      memory_summary: updates.memory_summary,
+      updated_at: Date.now(),
+    });
+    const updated = await MemoryStore.updateMemory(stored.id, updates);
+    await MemoryStore.softDeleteMemory(id);
+    return updated;
   }
 
   /**
