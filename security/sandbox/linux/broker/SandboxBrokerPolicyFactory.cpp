@@ -434,12 +434,14 @@ static void AddGLDependencies(SandboxBroker::Policy* policy) {
     policy->AddTree(rdonly, snapDesktopShare.get());
   }
 
-  // Introduced by Snap's core24 changes there is a gpu-2404 dependency and
-  // it is recommended to allow access to all of it?
+  // Snap's GPU content interface mounts Mesa under $SNAP/gpu-<base>
+  // (gpu-2404 on core24, gpu-2604 on core26), and Mesa and glvnd read
+  // their data files (egl_vendor.d, drirc.d) from there.  Allow all of
+  // $SNAP rather than one directory per base: it holds only read-only
+  // squashfs images and bind mounts of them, and content processes
+  // already get it (bug 1732580).
   if (const char* snapRoot = PR_GetEnv("SNAP")) {
-    nsAutoCString snapRootString(snapRoot);
-    snapRootString.AppendLiteral("/gpu-2404");
-    policy->AddTree(rdonly, snapRootString.get());
+    policy->AddTree(rdonly, snapRoot);
   }
 
   // Note: This function doesn't do anything about Mesa's shader
