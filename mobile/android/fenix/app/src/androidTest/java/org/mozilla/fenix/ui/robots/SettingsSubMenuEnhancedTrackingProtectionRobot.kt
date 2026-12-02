@@ -416,7 +416,8 @@ class SettingsSubMenuEnhancedTrackingProtectionRobot {
         }
 
         fun openExceptions(
-            interact: SettingsSubMenuEnhancedTrackingProtectionExceptionsRobot.() -> Unit
+            composeTestRule: ComposeTestRule,
+            interact: SettingsSubMenuEnhancedTrackingProtectionExceptionsRobot.() -> Unit,
         ): SettingsSubMenuEnhancedTrackingProtectionExceptionsRobot.Transition {
             Log.i(TAG, "openExceptions: Trying to perform scroll to the \"Exceptions\" option")
             onView(withId(preferenceR.id.recycler_view))
@@ -426,8 +427,8 @@ class SettingsSubMenuEnhancedTrackingProtectionRobot {
             openExceptions().click()
             Log.i(TAG, "openExceptions: Clicked the \"Exceptions\" option")
 
-            SettingsSubMenuEnhancedTrackingProtectionExceptionsRobot().interact()
-            return SettingsSubMenuEnhancedTrackingProtectionExceptionsRobot.Transition()
+            SettingsSubMenuEnhancedTrackingProtectionExceptionsRobot(composeTestRule).interact()
+            return SettingsSubMenuEnhancedTrackingProtectionExceptionsRobot.Transition(composeTestRule)
         }
     }
 }
