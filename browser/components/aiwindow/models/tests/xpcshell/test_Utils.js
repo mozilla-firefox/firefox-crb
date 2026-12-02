@@ -410,12 +410,23 @@ add_task(function test_isRetryableError() {
     "null is not retryable"
   );
 
-  // 429 (and its sub-codes) are retryable.
   Assert.equal(
     openAIEngine.isRetryableError(withStatus(429)),
     true,
     "429 is retryable"
   );
+  Assert.equal(
+    openAIEngine.isRetryableError(Object.assign(withStatus(429), { error: 2 })),
+    true,
+    "429 rate limit is retryable"
+  );
+  for (const error of [1, 11]) {
+    Assert.equal(
+      openAIEngine.isRetryableError(Object.assign(withStatus(429), { error })),
+      false,
+      `429 with MLPA error ${error} lasts too long to retry`
+    );
+  }
 
   // Timeout (408), conflict (409), and transient server errors (>= 500).
   for (const status of [408, 409, 500, 502, 503, 504, 529]) {
@@ -494,5 +505,66 @@ add_task(async function test_runWithGenerator_ends_on_abort_while_waiting() {
     );
   } finally {
     sb.restore();
+  }
+});
+
+add_task(async function test_engine_reports_to_AccessService() {
+  const { AccessService, AccessStates } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/aiwindow/models/AccessService.sys.mjs"
+  );
+  Services.prefs.setBoolPref("browser.smartwindow.enabled", true);
+  AccessService.init();
+  AccessService.reset();
+
+  const sb = sinon.createSandbox();
+  try {
+    const guestPool = Object.assign(new Error("429 status code"), {
+      status: 429,
+      error: 11,
+    });
+    const fakeEngine = {
+      run: sb.stub().rejects(guestPool),
+      async *runWithGenerator() {
+        yield { text: "ok" };
+      },
+    };
+    sb.stub(openAIEngine, "_createEngine").resolves(fakeEngine);
+    const engine = await openAIEngine.build({
+      model: MODEL,
+      serviceType: SERVICE_TYPES.AI,
+      purpose: PURPOSES.CHAT,
+      flowId: null,
+      feature: MODEL_FEATURES.CHAT,
+    });
+
+    await Assert.rejects(engine.run({}), /429/);
+    Assert.equal(
+      AccessService.state,
+      AccessStates.GUEST_POOL_HOURLY_BUDGET,
+      "A refused request is reported"
+    );
+
+    for await (const _chunk of engine.runWithGenerator({})) {
+      // Drain the stream.
+    }
+    Assert.equal(
+      AccessService.state,
+      AccessStates.READY,
+      "A completed stream is reported as a success"
+    );
+
+    fakeEngine.run = sb.stub().resolves({ finalOutput: "ok" });
+    AccessService.reportError(guestPool);
+    await engine.run({});
+    Assert.equal(
+      AccessService.state,
+      AccessStates.READY,
+      "A successful request is reported"
+    );
+  } finally {
+    sb.restore();
+    AccessService.reset();
+    AccessService.uninit();
+    Services.prefs.clearUserPref("browser.smartwindow.enabled");
   }
 });
