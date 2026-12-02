@@ -35,6 +35,9 @@ export type GetTextOptions = Partial<{
   // keep their text but lose their target, and whitespace within a block
   // collapses to single spaces. Paragraph breaks between blocks are preserved.
   useSimpleText: boolean;
+  // Reject with a "captcha" BlockedError when an open tab's text is short and
+  // a captcha widget's frame is on the page. Headless reads always check.
+  detectCaptcha: boolean;
 }>;
 
 export type CaptchaUpdate = {
@@ -50,6 +53,8 @@ export type BlockDetails = {
   captchaType?: string;
   // The latest captcha state, for "captcha".
   captchaEvent?: CaptchaUpdate["event"];
+  // The blocked read's `flow_id`, set once the error leaves its trace.
+  flowId?: string;
 };
 
 export type CanvasSnapshot = {
