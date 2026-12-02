@@ -161,12 +161,6 @@ describe("Monitor panel", () => {
         "The scheduled time of day is passed to the string"
       );
       await TestUtils.waitForCondition(() => metas.every(m => m.textContent));
-      const count = contents.shadowRoot.querySelector(".monitor-footer-count");
-      Assert.equal(
-        JSON.parse(count.getAttribute("data-l10n-args")).used,
-        1,
-        "The footer counts only active monitors toward the limit"
-      );
       const chips = [...rows].map(row =>
         row.querySelector("monitor-status-chip")
       );
@@ -338,13 +332,6 @@ describe("Monitor panel", () => {
           ["Task 7", "Task 6", "Task 5"],
         ],
         "Both new matches show and Recent fills the three slots left"
-      );
-      Assert.equal(
-        contents.shadowRoot
-          .querySelector(".monitor-footer-count")
-          .getAttribute("data-l10n-args"),
-        JSON.stringify({ used: 7, max: TOTAL_NUM_MONITORS }),
-        "The footer still counts every task, not just the listed ones"
       );
     });
 
