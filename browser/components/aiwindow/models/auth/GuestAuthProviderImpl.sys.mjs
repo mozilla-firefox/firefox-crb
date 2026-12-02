@@ -11,6 +11,10 @@ const PREF_TOKEN = "browser.smartwindow.auth.guest.token";
 const PREF_MODE = "browser.smartwindow.auth.guest.mode";
 const VERIFY_PATH = "/verify/v1/guest";
 const SUCCESS_PATH = "/verify/v1/guest/success";
+const REFRESH_PATH = "/verify/v1/guest/refresh";
+
+const MLPA_ERROR_GUEST_CAP_REACHED = 12;
+const MLPA_ERROR_GUESTS_DISABLED = 15;
 
 const lazy = XPCOMUtils.declareLazy({
   AuthProvider:
@@ -31,6 +35,9 @@ const lazy = XPCOMUtils.declareLazy({
  * AuthProviderImpl that obtains a guest token from MLPA, without an account.
  */
 export class GuestAuthProviderImpl extends AuthProviderImpl {
+  /** @type {Promise<boolean>|null} */
+  #refreshPromise = null;
+
   static cleanup() {
     Services.prefs.clearUserPref(PREF_TOKEN);
   }
@@ -43,15 +50,106 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
     return lazy.token || null;
   }
 
-  async invalidateToken(token) {
-    if (token === lazy.token) {
-      Services.prefs.clearUserPref(PREF_TOKEN);
-      this.dispatchEvent(
-        new CustomEvent("AuthProviderImpl:FallbackNeeded", {
-          detail: { reason: "token_rejected" },
-        })
-      );
+  async handleTokenRejection(token, { isRetry, status, error }) {
+    if (token !== lazy.token) {
+      return !isRetry;
     }
+
+    if (
+      (status === 401 && error === MLPA_ERROR_GUESTS_DISABLED) ||
+      (status === 403 && error === MLPA_ERROR_GUEST_CAP_REACHED)
+    ) {
+      this.#fallBack("token_rejected");
+      return false;
+    }
+
+    if (status !== 401) {
+      return false;
+    }
+
+    if (!isRetry) {
+      this.#refreshPromise ??= this.#refreshToken(token).finally(() => {
+        this.#refreshPromise = null;
+      });
+      if (await this.#refreshPromise) {
+        return true;
+      }
+    }
+
+    if (token === lazy.token) {
+      this.#fallBack("token_rejected");
+    }
+    return false;
+  }
+
+  /**
+   * Drops the token and asks AuthProvider to switch to another backend.
+   *
+   * @param {string} reason See AuthProviderImpl:FallbackNeeded
+   */
+  #fallBack(reason) {
+    Services.prefs.clearUserPref(PREF_TOKEN);
+    this.dispatchEvent(
+      new CustomEvent("AuthProviderImpl:FallbackNeeded", {
+        detail: { reason },
+      })
+    );
+  }
+
+  /**
+   * Exchanges a rejected token for a new one.
+   *
+   * @param {string} token
+   * @returns {Promise<boolean>} Whether a new token was stored
+   */
+  async #refreshToken(token) {
+    try {
+      const origin = new URL(lazy.openAIEngine.endpoint).origin;
+      const response = await fetch(`${origin}${REFRESH_PATH}`, {
+        method: "POST",
+        credentials: "omit",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      if (!response.ok) {
+        throw new Error(`Guest token refresh failed: ${response.status}`);
+      }
+
+      const newToken = GuestAuthProviderImpl.#parseTokenResponse(
+        await response.json()
+      );
+      if (token !== lazy.token) {
+        return false;
+      }
+      Services.prefs.setStringPref(PREF_TOKEN, newToken);
+      return true;
+    } catch (error) {
+      console.error("Error refreshing the guest token:", error);
+      return false;
+    }
+  }
+
+  /**
+   * @param {Response} response
+   * @returns {Promise<number|string|undefined>} The MLPA error code of an
+   *   error response, either top-level or nested in detail
+   */
+  static async #parseErrorCode(response) {
+    try {
+      const body = await response.json();
+      return body?.error ?? body?.detail?.error;
+    } catch {
+      return undefined;
+    }
+  }
+
+  static #parseTokenResponse({ access_token: token, token_type: tokenType }) {
+    if (typeof token !== "string" || !token || tokenType !== "Bearer") {
+      throw new Error("Invalid guest token response");
+    }
+    return token;
   }
 
   async isSignedIn() {
@@ -93,15 +191,19 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
       headers: { Accept: "application/json" },
     });
     if (!response.ok) {
+      if (
+        response.status === 404 &&
+        (await GuestAuthProviderImpl.#parseErrorCode(response)) ===
+          MLPA_ERROR_GUESTS_DISABLED
+      ) {
+        this.#fallBack("other");
+      }
       throw new Error(`Guest token request failed: ${response.status}`);
     }
 
-    const { access_token: token, token_type: tokenType } =
-      await response.json();
-    if (typeof token !== "string" || !token || tokenType !== "Bearer") {
-      throw new Error("Invalid guest token response");
-    }
-
+    const token = GuestAuthProviderImpl.#parseTokenResponse(
+      await response.json()
+    );
     Services.prefs.setStringPref(PREF_TOKEN, token);
     return true;
   }
