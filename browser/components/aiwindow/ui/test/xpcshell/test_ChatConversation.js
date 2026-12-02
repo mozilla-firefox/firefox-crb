@@ -10,6 +10,9 @@ const { ChatConversation, MESSAGE_ROLE, ChatMessage } =
     "moz-src:///browser/components/aiwindow/ui/modules/ChatStore.sys.mjs"
   );
 
+const { PromptRecordsTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/PromptRecordsTestUtils.sys.mjs"
+);
 const { SecurityProperties } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/SecurityProperties.sys.mjs"
 );
@@ -38,10 +41,6 @@ const { EmbeddingsGenerator } = ChromeUtils.importESModule(
 const { _setLoadPromptForTesting } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs"
 );
-const { _setRemoteClientForTesting, _clearRemoteClientForTesting } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
-  );
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -794,22 +793,17 @@ add_task(
 
 add_task(
   async function test_injectRealTimeContext_writes_to_userMessage_userContext() {
-    _setRemoteClientForTesting({
-      get: () =>
-        Promise.resolve([
-          {
-            id: "browser-context--tab--v1--generic",
-            kind: "module",
-            feature: "browser-context",
-            module: "tab",
-            model: "generic",
-            version: "1.0",
-            prompts: "TAB: {title} ({url})",
-          },
-        ]),
-      on: () => {},
-    });
-    registerCleanupFunction(_clearRemoteClientForTesting);
+    await PromptRecordsTestUtils.serve([
+      {
+        id: "browser-context--tab--v1--generic",
+        kind: "module",
+        feature: "browser-context",
+        module: "tab",
+        model: "generic",
+        version: "1.0",
+        prompts: "TAB: {title} ({url})",
+      },
+    ]);
 
     const conversation = new ChatConversation({});
     const userMessage = conversation.addUserMessage("hi");
@@ -831,22 +825,17 @@ add_task(
 
 add_task(
   async function test_injectRealTimeContext_no_op_without_user_message() {
-    _setRemoteClientForTesting({
-      get: () =>
-        Promise.resolve([
-          {
-            id: "browser-context--tab--v1--generic",
-            kind: "module",
-            feature: "browser-context",
-            module: "tab",
-            model: "generic",
-            version: "1.0",
-            prompts: "TAB: {title} ({url})",
-          },
-        ]),
-      on: () => {},
-    });
-    registerCleanupFunction(_clearRemoteClientForTesting);
+    await PromptRecordsTestUtils.serve([
+      {
+        id: "browser-context--tab--v1--generic",
+        kind: "module",
+        feature: "browser-context",
+        module: "tab",
+        model: "generic",
+        version: "1.0",
+        prompts: "TAB: {title} ({url})",
+      },
+    ]);
 
     const conversation = new ChatConversation({});
     const opts = {
@@ -905,22 +894,17 @@ add_task(
 );
 
 add_task(async function test_injectRealTimeContext_dedupes_when_unchanged() {
-  _setRemoteClientForTesting({
-    get: () =>
-      Promise.resolve([
-        {
-          id: "browser-context--tab--v1--generic",
-          kind: "module",
-          feature: "browser-context",
-          module: "tab",
-          model: "generic",
-          version: "1.0",
-          prompts: "TAB: {title} ({url})",
-        },
-      ]),
-    on: () => {},
-  });
-  registerCleanupFunction(_clearRemoteClientForTesting);
+  await PromptRecordsTestUtils.serve([
+    {
+      id: "browser-context--tab--v1--generic",
+      kind: "module",
+      feature: "browser-context",
+      module: "tab",
+      model: "generic",
+      version: "1.0",
+      prompts: "TAB: {title} ({url})",
+    },
+  ]);
 
   const conversation = new ChatConversation({});
   const sameMapping = async () => ({
@@ -965,22 +949,17 @@ add_task(async function test_injectRealTimeContext_dedupes_when_unchanged() {
 
 add_task(
   async function test_injectRealTimeContext_reinjects_after_retry_or_missing_context() {
-    _setRemoteClientForTesting({
-      get: () =>
-        Promise.resolve([
-          {
-            id: "browser-context--tab--v1--generic",
-            kind: "module",
-            feature: "browser-context",
-            module: "tab",
-            model: "generic",
-            version: "1.0",
-            prompts: "TAB: {title} ({url})",
-          },
-        ]),
-      on: () => {},
-    });
-    registerCleanupFunction(_clearRemoteClientForTesting);
+    await PromptRecordsTestUtils.serve([
+      {
+        id: "browser-context--tab--v1--generic",
+        kind: "module",
+        feature: "browser-context",
+        module: "tab",
+        model: "generic",
+        version: "1.0",
+        prompts: "TAB: {title} ({url})",
+      },
+    ]);
 
     const conversation = new ChatConversation({});
     const tab = async () => ({
@@ -1786,19 +1765,17 @@ add_task(
       timezone: "America/Los_Angeles",
       isoTimestamp: "2024-01-15T10:30:00",
     });
-    _setRemoteClientForTesting({
-      get: lazy.sinon.stub().resolves([
-        {
-          id: "browser-context--tab--v1--generic",
-          kind: "module",
-          feature: "browser-context",
-          module: "tab",
-          model: "generic",
-          version: "1.0",
-          prompts: "TAB {todayDate}",
-        },
-      ]),
-    });
+    await PromptRecordsTestUtils.serve([
+      {
+        id: "browser-context--tab--v1--generic",
+        kind: "module",
+        feature: "browser-context",
+        module: "tab",
+        model: "generic",
+        version: "1.0",
+        prompts: "TAB {todayDate}",
+      },
+    ]);
 
     await conversation.injectRealTimeContext(userMessage, {
       getRealTimeMapping: mockGetRealTimeMapping,
@@ -1823,9 +1800,7 @@ add_task(
       timezone: "America/Los_Angeles",
       isoTimestamp: "2024-01-15T10:30:00",
     });
-    _setRemoteClientForTesting({
-      get: lazy.sinon.stub().resolves([]),
-    });
+    await PromptRecordsTestUtils.serve([]);
 
     await conversation.injectRealTimeContext(userMessage, {
       getRealTimeMapping: mockGetRealTimeMapping,
