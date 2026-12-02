@@ -37,3 +37,24 @@ export class SearchSERPTelemetryParent extends JSWindowActorParent {
     }
   }
 }
+
+export class SearchSERPTelemetrySubframeParent extends JSWindowActorParent {
+  receiveMessage(msg) {
+    let browser = this.browsingContext.top.embedderElement;
+    let url = this.manager.documentURI?.spec;
+
+    switch (msg.name) {
+      case "SearchTelemetry:GetSubframeProvider": {
+        return lazy.SearchSERPTelemetry.getProviderForSubframe(browser, url);
+      }
+      case "SearchTelemetry:SubframeAdImpressions": {
+        lazy.SearchSERPTelemetry.reportSubframeAdImpressions(
+          { ...msg.data, url },
+          browser
+        );
+        break;
+      }
+    }
+    return null;
+  }
+}

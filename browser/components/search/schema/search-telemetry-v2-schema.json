@@ -653,6 +653,18 @@
         "regexp": {
           "type": "string",
           "description": "A regular expression that matches subframes that hold sponsored content."
+        },
+        "matches": {
+          "type": "array",
+          "title": "Match Patterns",
+          "description": "Match patterns for the subframes, used to decide which subframes are inspected for components. Must be provided alongside components. Only supported in Firefox 163 onwards.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "components": {
+          "$ref": "#/properties/components",
+          "description": "An array of components that could be in the subframe. Matched against the subframe's document rather than the SERP's. Should include a default component. Only supported in Firefox 163 onwards."
         }
       }
     }

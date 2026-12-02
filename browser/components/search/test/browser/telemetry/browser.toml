@@ -304,6 +304,14 @@ support-files = [
   "searchTelemetrySubframe.html",
 ]
 
+["browser_search_telemetry_subframe_components.js"]
+support-files = [
+  "searchTelemetryAd_with_sponsored_subframe_components.html",
+  "searchTelemetryAd_with_two_sponsored_subframes_components.html",
+  "searchTelemetrySubframe_components.html",
+  "searchTelemetrySubframe_components_sitelinks.html",
+]
+
 ["browser_search_telemetry_visibility_helper_horizontal.js"]
 
 ["browser_search_telemetry_visibility_helper_vertical.js"]

@@ -126,6 +126,13 @@ class SearchProviders {
             .map(obj => {
               return { ...obj, regexp: new RegExp(obj.regexp) };
             }) ?? [];
+
+        let subframesWithComponents =
+          p.subframes
+            ?.filter(obj => obj.components?.length)
+            .map(obj => {
+              return { ...obj, regexp: new RegExp(obj.regexp) };
+            }) ?? [];
         return {
           ...p,
           searchPageRegexp: new RegExp(p.searchPageRegexp),
@@ -134,6 +141,7 @@ class SearchProviders {
           ),
           impressionAttributes,
           subframes,
+          subframesWithComponents,
         };
       });
 
@@ -1799,5 +1807,111 @@ export class SearchSERPTelemetryChild extends JSWindowActorChild {
     this._waitForContentTimeout = lazy.setTimeout(() => {
       this._checkForAdLink(eventType);
     }, this.#adTimeout);
+  }
+}
+
+/**
+ * SearchSERPTelemetrySubframeChild categorizes the components of sponsored
+ * subframes, as they can't be inspected from the document of the SERP that
+ * embeds them, and sends them to SearchTelemetry so that ad impressions and
+ * engagements within them can be attributed to the right component.
+ */
+export class SearchSERPTelemetrySubframeChild extends JSWindowActorChild {
+  /**
+   * Whether the document has been, or is being, categorized.
+   *
+   * @type {boolean}
+   */
+  #categorized = false;
+
+  /**
+   * @type {?number}
+   */
+  #timeoutId = null;
+
+  handleEvent(event) {
+    if (!this.browsingContext.parent) {
+      return;
+    }
+    switch (event.type) {
+      case "pageshow": {
+        if (event.persisted) {
+          this.#categorized = false;
+          this.#check();
+        }
+        break;
+      }
+      case "load": {
+        this.#check();
+        break;
+      }
+      case "pagehide": {
+        this.#cancelCheck();
+        break;
+      }
+    }
+  }
+
+  #check() {
+    if (this.#categorized) {
+      return;
+    }
+    this.#cancelCheck();
+    this.#timeoutId = lazy.setTimeout(() => {
+      this.#timeoutId = null;
+      this.#categorize();
+    }, Services.cpmm.sharedData.get(SEARCH_TELEMETRY_SHARED.LOAD_TIMEOUT));
+  }
+
+  #cancelCheck() {
+    if (this.#timeoutId) {
+      lazy.clearTimeout(this.#timeoutId);
+      this.#timeoutId = null;
+    }
+  }
+
+  async #categorize() {
+    try {
+      let url = this.document.documentURI;
+      let providers = searchProviders.info?.filter(p =>
+        p.subframesWithComponents.some(obj => obj.regexp.test(url))
+      );
+      if (!providers?.length) {
+        return;
+      }
+      this.#categorized = true;
+
+      // Sponsored subframes can also be embedded in pages that aren't SERPs,
+      // and only the parent knows what the top level document is.
+      let telemetryId = await this.sendQuery(
+        "SearchTelemetry:GetSubframeProvider"
+      );
+      let providerInfo = providers.find(p => p.telemetryId == telemetryId);
+      if (!providerInfo) {
+        return;
+      }
+
+      let subframe = providerInfo.subframesWithComponents.find(obj =>
+        obj.regexp.test(url)
+      );
+      let adImpression = new SearchAdImpression();
+      adImpression.providerInfo = {
+        ...providerInfo,
+        components: subframe.components,
+      };
+      let { componentToVisibilityMap, hrefToComponentMap } =
+        adImpression.categorize(
+          this.document.getElementsByTagName("a"),
+          this.document
+        );
+
+      this.sendAsyncMessage("SearchTelemetry:SubframeAdImpressions", {
+        adImpressions: componentToVisibilityMap,
+        hrefToComponentMap,
+      });
+    } catch (ex) {
+      // If the subframe was unloaded before the parent replied.
+      lazy.logConsole.error("Could not categorize subframe:", ex);
+    }
   }
 }

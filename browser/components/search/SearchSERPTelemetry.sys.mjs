@@ -248,6 +248,9 @@ const AD_COMPONENTS = [
  *   A regular expression which matches the search page of the provider.
  * @property {{inspectRegexpInParent: boolean, inspectRegexpInSERP: boolean, regexp: RegExp}[]} subframes
  *   An array of objects describing sponsored subframes to look for.
+ * @property {RegExp[]} subframeWithComponentsRegexps
+ *   Regular expressions matching sponsored subframes whose components are
+ *   categorized from within the subframe.
  * @property {ShoppingTab} shoppingTab
  *   Shopping page parameter. Deprecated but still in use for older versions.
  * @property {string[]} taggedCodes
@@ -314,9 +317,10 @@ const AD_COMPONENTS = [
  */
 
 const SERP_TELEMETRY_ACTOR = "SearchSERPTelemetry";
+const SERP_TELEMETRY_SUBFRAME_ACTOR = "SearchSERPTelemetrySubframe";
 
 /**
- * Manages dynamic registration of the SearchSERPTelemetry window actor
+ * Manages dynamic registration of the SearchSERPTelemetry window actors
  * based on computed match patterns from provider info.
  */
 class SERPTelemetryActorHelper {
@@ -327,6 +331,14 @@ class SERPTelemetryActorHelper {
    * @type {?string[]}
    */
   #matchPatterns = null;
+
+  /**
+   * The match patterns the subframe actor is currently registered with, or
+   * null if the actor is not registered.
+   *
+   * @type {?string[]}
+   */
+  #subframeMatchPatterns = null;
 
   /**
    * The number of times the actor has been successfully registered. Only
@@ -346,10 +358,15 @@ class SERPTelemetryActorHelper {
    * providers served from many hosts, as the child checks `searchPageRegexp`
    * before doing any work.
    *
-   * @param { { searchPageMatches: ?string[] }[]} providerInfos
+   * The subframe actor is handled the same way, except that it is only
+   * registered for subframes that have both match patterns and components.
+   *
+   * @param { { searchPageMatches: ?string[], subframes: ?{ matches: ?string[], components: ?object[] }[] }[]} providerInfos
    *   Raw provider info array from Remote Settings.
    */
   maybeRegisterOrReplaceActor(providerInfos) {
+    this.#maybeRegisterOrReplaceSubframeActor(providerInfos);
+
     let matchPatterns = [
       ...new Set(providerInfos.flatMap(p => p.searchPageMatches ?? [])),
     ];
@@ -398,7 +415,74 @@ class SERPTelemetryActorHelper {
     this.registrationCount++;
   }
 
+  #maybeRegisterOrReplaceSubframeActor(providerInfos) {
+    let matches = new Set();
+    for (let provider of providerInfos) {
+      for (let subframe of provider.subframes ?? []) {
+        if (subframe.components?.length) {
+          subframe.matches?.forEach(match => matches.add(match));
+        }
+      }
+    }
+    let patterns = Array.from(matches);
+
+    let currentPatterns = this.#subframeMatchPatterns ?? [];
+    if (
+      patterns.length == currentPatterns.length &&
+      patterns.every((p, i) => p === currentPatterns[i])
+    ) {
+      return;
+    }
+
+    this.#unregisterSubframeActor();
+    if (!patterns.length) {
+      return;
+    }
+
+    try {
+      ChromeUtils.registerWindowActor(SERP_TELEMETRY_SUBFRAME_ACTOR, {
+        parent: {
+          esModuleURI: "resource:///actors/SearchSERPTelemetryParent.sys.mjs",
+        },
+        child: {
+          esModuleURI: "resource:///actors/SearchSERPTelemetryChild.sys.mjs",
+          events: {
+            pageshow: { mozSystemGroup: true },
+            pagehide: { createActor: false },
+            load: { mozSystemGroup: true, capture: true },
+          },
+        },
+        matches: patterns,
+        allFrames: true,
+        safeForUntrustedWebProcess: true,
+      });
+    } catch (ex) {
+      lazy.logConsole.error(
+        "Failed to register SearchSERPTelemetrySubframe actor.",
+        ex
+      );
+      return;
+    }
+    this.#subframeMatchPatterns = patterns;
+  }
+
+  #unregisterSubframeActor() {
+    if (!this.#subframeMatchPatterns) {
+      return;
+    }
+    try {
+      ChromeUtils.unregisterWindowActor(SERP_TELEMETRY_SUBFRAME_ACTOR);
+    } catch (ex) {
+      lazy.logConsole.error(
+        "Failed to unregister SearchSERPTelemetrySubframe actor.",
+        ex
+      );
+    }
+    this.#subframeMatchPatterns = null;
+  }
+
   uninit() {
+    this.#unregisterSubframeActor();
     if (!this.#matchPatterns) {
       return;
     }
@@ -752,6 +836,11 @@ class TelemetryHandler {
             return { ...obj, regexp };
           }) ?? [];
 
+      newProvider.subframeWithComponentsRegexps =
+        provider.subframes
+          ?.filter(obj => obj.components?.length)
+          .map(obj => new RegExp(obj.regexp)) ?? [];
+
       if (provider.impressionAttributes?.length) {
         newProvider.impressionAttributes = provider.impressionAttributes.map(
           attribute => {
@@ -780,6 +869,14 @@ class TelemetryHandler {
 
   reportPageWithAdImpressions(info, browser) {
     this._contentHandler._reportPageWithAdImpressions(info, browser);
+  }
+
+  reportSubframeAdImpressions(info, browser) {
+    this._contentHandler._reportSubframeAdImpressions(info, browser);
+  }
+
+  getProviderForSubframe(browser, url) {
+    return this._contentHandler._getProviderForSubframe(browser, url);
   }
 
   async reportPageDomains(info, browser) {
@@ -2219,32 +2316,97 @@ class ContentHandler {
       telemetryState &&
       !telemetryState.adImpressionsReported
     ) {
-      for (let [componentType, data] of info.adImpressions.entries()) {
-        // Not all ad impressions are sponsored.
-        if (AD_COMPONENTS.includes(componentType)) {
-          telemetryState.adsHidden += data.adsHidden;
-          telemetryState.adsLoaded += data.adsLoaded;
-          telemetryState.adsVisible += data.adsVisible;
-        }
-
-        lazy.logConsole.debug("Counting ad:", { type: componentType, ...data });
-        Glean.serp.adImpression.record({
-          impression_id: telemetryState.impressionId,
-          component: componentType,
-          ads_loaded: data.adsLoaded,
-          ads_visible: data.adsVisible,
-          ads_hidden: data.adsHidden,
-        });
-      }
-      // Convert hrefToComponentMap to a urlToComponentMap in order to cache
-      // the query parameters of the href.
-      let urlToComponentMap = new Map();
-      for (let [href, adType] of info.hrefToComponentMap) {
-        urlToComponentMap.set(new URL(href), adType);
-      }
-      telemetryState.urlToComponentMap = urlToComponentMap;
+      this.#recordAdImpressions(
+        telemetryState,
+        info.adImpressions,
+        info.hrefToComponentMap
+      );
       telemetryState.adImpressionsReported = true;
       Services.obs.notifyObservers(null, "reported-page-with-ad-impressions");
+    }
+  }
+
+  /**
+   * Logs ad impression telemetry for the components found in a sponsored
+   * subframe of a SERP that we're tracking.
+   *
+   * @param {object} info
+   *     The information about the subframe.
+   * @param {string} info.url
+   *     The url of the subframe.
+   * @param {Map<string, object>} info.adImpressions
+   *     See _reportPageWithAdImpressions.
+   * @param {Map<string, string>} info.hrefToComponentMap
+   *     See _reportPageWithAdImpressions.
+   * @param {MozBrowser} browser
+   *     The browser containing the subframe.
+   */
+  _reportSubframeAdImpressions(info, browser) {
+    if (!this._getProviderForSubframe(browser, info.url)) {
+      return;
+    }
+    let telemetryState =
+      this._findItemForBrowser(browser).browserTelemetryStateMap.get(browser);
+    if (!telemetryState) {
+      return;
+    }
+    this.#recordAdImpressions(
+      telemetryState,
+      info.adImpressions,
+      info.hrefToComponentMap
+    );
+    Services.obs.notifyObservers(null, "reported-subframe-ad-impressions");
+  }
+
+  /**
+   * Gets the provider of the SERP loaded in a browser, if the provider
+   * expects the components of a sponsored subframe within it to be
+   * categorized.
+   *
+   * @param {MozBrowser} browser
+   *     The browser containing the subframe.
+   * @param {string} url
+   *     The url of the subframe.
+   * @returns {?string}
+   *     The telemetry id of the provider, or null.
+   */
+  _getProviderForSubframe(browser, url) {
+    let item = this._findItemForBrowser(browser);
+    if (!item || !url) {
+      return null;
+    }
+    let info = this._searchProviderInfo?.find(
+      provider => provider.telemetryId == item.info.provider
+    );
+    return info?.subframeWithComponentsRegexps.some(r => r.test(url))
+      ? info.telemetryId
+      : null;
+  }
+
+  #recordAdImpressions(telemetryState, adImpressions, hrefToComponentMap) {
+    for (let [componentType, data] of adImpressions.entries()) {
+      // Not all ad impressions are sponsored.
+      if (AD_COMPONENTS.includes(componentType)) {
+        telemetryState.adsHidden += data.adsHidden;
+        telemetryState.adsLoaded += data.adsLoaded;
+        telemetryState.adsVisible += data.adsVisible;
+      }
+
+      lazy.logConsole.debug("Counting ad:", { type: componentType, ...data });
+      Glean.serp.adImpression.record({
+        impression_id: telemetryState.impressionId,
+        component: componentType,
+        ads_loaded: data.adsLoaded,
+        ads_visible: data.adsVisible,
+        ads_hidden: data.adsHidden,
+      });
+    }
+    // Convert hrefToComponentMap to a urlToComponentMap in order to cache
+    // the query parameters of the href. The SERP and its subframes report
+    // separately and in any order, so add to the map rather than replace it.
+    telemetryState.urlToComponentMap ??= new Map();
+    for (let [href, adType] of hrefToComponentMap) {
+      telemetryState.urlToComponentMap.set(new URL(href), adType);
     }
   }
 
