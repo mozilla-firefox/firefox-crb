@@ -308,6 +308,8 @@ class Nursery {
   size_t totalCapacity() const;
   size_t totalCommitted() const;
 
+  void maybeEnterZealMode();
+
 #ifdef JS_GC_ZEAL
   void enterZealMode();
   void leaveZealMode();
@@ -462,8 +464,13 @@ class Nursery {
 
 #ifdef JS_CONTIGUOUS_NURSERY
   bool reserveContiguousNursery();
+  size_t reservedBytesRequired() const;
+  void reallocateReservedRegion();
+  bool maximumNurserySizeChanged() const;
 #endif
+  bool initFirstChunk();
   bool initFirstChunk(AutoLockGCBgAlloc& lock);
+  void freeNurserySpace();
   void setCapacity(size_t newCapacity);
 
   void setCurrentEnd();
