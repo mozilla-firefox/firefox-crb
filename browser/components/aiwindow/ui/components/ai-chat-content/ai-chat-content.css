@@ -329,3 +329,15 @@ moz-button.tool-retry-button::part(button)::before {
   mask-composite: exclude;
   pointer-events: none;
 }
+
+.captcha-handoff-page {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-small);
+
+  > p {
+    flex-basis: 100%;
+    margin: 0;
+  }
+}

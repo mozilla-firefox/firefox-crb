@@ -21,6 +21,7 @@ BROWSER_CHROME_MANIFESTS += [
     "test/browser/smartbar/browser.toml",
     "test/browser/starters/browser.toml",
     "test/browser/tasks/browser.toml",
+    "test/browser/toolui/captcha_handoff/browser.toml",
     "test/browser_perf/perftest.toml",
 ]
 MARIONETTE_MANIFESTS += ["test/marionette/manifest.toml"]

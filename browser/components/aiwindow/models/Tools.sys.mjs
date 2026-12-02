@@ -1235,6 +1235,7 @@ export class GetPageContent {
    * feed this to a model must not let a failure reach it as page text.
    * `accessDenied` is set on a failure that the conversation's security
    * properties refused, as opposed to a page that could not be read.
+   * `blocked` is set when the site kept the page from being read.
    *
    * @param {object} toolParams
    * @param {string[]} toolParams.url_list
@@ -1243,7 +1244,7 @@ export class GetPageContent {
    * @param {number} [toolParams.settleDelayMs] - Extra wait for headless loads.
    * @param {ChatConversation} conversation
    * @returns {Promise<Array<{url: ?string, ok: boolean, content: string,
-   *   accessDenied?: true}>>}
+   *   accessDenied?: true, blocked?: {reason: "off-site"|"captcha", provider?: string}}>>}
    */
   static async getPageContent(
     { url_list, signal, settleDelayMs },
@@ -1322,7 +1323,14 @@ export class GetPageContent {
             return {
               url,
               ok: false,
-              content: `The page at ${url_list[index]} appears to block automated access (e.g. a bot-detection challenge), so its content is unavailable. Do not retry it.`,
+              blocked: {
+                reason: error.blockReason,
+                provider: error.captchaType,
+              },
+              content:
+                error.blockReason === "captcha"
+                  ? `The page at ${url_list[index]} is behind a captcha, so its content is unavailable. The user can open it in a tab and verify they are human. Do not try to read it again yourself.`
+                  : `The page at ${url_list[index]} appears to block automated access (e.g. a bot-detection challenge), so its content is unavailable. Do not retry it.`,
             };
           }
           console.error(error);
@@ -1356,7 +1364,7 @@ export class GetPageContent {
       return false;
     }
     if (
-      GetPageContent.getTabWithURL(url) ||
+      GetPageContent.getTabWithURL(url, conversation) ||
       conversation.getAllMentionURLs().has(url)
     ) {
       // The user deliberately brought this page into the conversation —
@@ -1384,14 +1392,30 @@ export class GetPageContent {
   }
 
   /**
-   * Search through all AI Windows to find the tab with the matching URL.
+   * Popups opened from the chat to get past a captcha. Their tabs are read
+   * like an AI Window's, but only by the conversation that opened them.
+   *
+   * @type {WeakMap<ChromeWindow, ChatConversation>}
+   */
+  static captchaHandoffWindows = new WeakMap();
+
+  /**
+   * Search through all AI Windows, and the captcha hand-off popups
+   * `conversation` opened, to find the tab with the matching URL.
    *
    * @param {string} url
+   * @param {ChatConversation} [conversation]
    * @returns {Tab | null}
    */
-  static getTabWithURL(url) {
+  static getTabWithURL(url, conversation) {
     for (const win of lazy.BrowserWindowTracker.orderedWindows) {
-      if (!lazy.AIWindow.isAIWindowActive(win) || win.closed || !win.gBrowser) {
+      const handoffConversation = GetPageContent.captchaHandoffWindows.get(win);
+      if (
+        (!lazy.AIWindow.isAIWindowActive(win) &&
+          (!handoffConversation || handoffConversation !== conversation)) ||
+        win.closed ||
+        !win.gBrowser
+      ) {
         continue;
       }
 
@@ -1429,7 +1453,7 @@ export class GetPageContent {
     // First try to get the contents from an existing tab. This is always allowed from
     // a security perspective as it doesn't involve a network request, so there is
     // no risk for data exfiltration.
-    const tab = GetPageContent.getTabWithURL(url);
+    const tab = GetPageContent.getTabWithURL(url, conversation);
     if (tab) {
       // Extract the tab contents.
       const currentWindowContext =
@@ -1542,6 +1566,7 @@ export class GetPageContent {
           cleanWhitespace: true,
           removeBoilerplate: true,
           sourceUrl,
+          detectCaptcha: true,
         },
         traceId
       ),
