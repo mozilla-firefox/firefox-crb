@@ -212,9 +212,10 @@ class nsMenuX final : public nsMenuParentX,
   virtual ~nsMenuX();
 
   void RebuildMenu();
-  // Starts the icon loads that were deferred while macOS opened this menu
-  // without showing it.
-  void LoadDeferredIcons();
+  // Truncates the titles and starts the icon loads that were deferred while
+  // macOS opened this menu without showing it.
+  void CompleteDeferredChildSetup();
+  void TruncateDeferredTitle();
   nsresult RemoveAll();
   void SetTitle();
   void SetAttributedTitle();
@@ -330,6 +331,7 @@ class nsMenuX final : public nsMenuParentX,
   bool mIsOpenForGecko = false;
 
   bool mVisible = true;
+  bool mHasDeferredTitleTruncation = false;
 
   bool mIsAnchoredPopUp = false;
   bool mIsAnchoredPullDown = false;
