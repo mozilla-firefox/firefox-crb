@@ -1289,7 +1289,6 @@ export let BrowserUsageTelemetry = {
    */
   _recordPrefValues() {
     this._recordOpenNextToActiveTabSettingValue();
-    this._recordNovaEnabledValue();
     this._recordThemePickerValues();
   },
 
@@ -1309,12 +1308,6 @@ export let BrowserUsageTelemetry = {
   _recordOpenNextToActiveTabSettingValue() {
     Glean.linkHandling.openNextToActiveTabSettingsEnabled.set(
       this._isOpenNextToActiveTabSettingEnabled()
-    );
-  },
-
-  _recordNovaEnabledValue() {
-    Glean.nova.enabled.set(
-      Services.prefs.getBoolPref("browser.nova.enabled", false)
     );
   },
 
