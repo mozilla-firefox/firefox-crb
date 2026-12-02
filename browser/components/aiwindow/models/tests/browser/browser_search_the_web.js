@@ -1731,6 +1731,11 @@ add_task(async function test_answers_search_returns_answer_and_citations() {
       undefined,
       "No purpose is sent: the answer service rejects the chat ones"
     );
+    Assert.equal(
+      engineOptions.flowId,
+      conversation.id,
+      "The answer is recorded under the flow of its conversation"
+    );
 
     Assert.deepEqual(
       result.read_urls,
