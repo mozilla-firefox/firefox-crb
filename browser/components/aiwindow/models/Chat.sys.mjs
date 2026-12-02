@@ -817,16 +817,18 @@ Object.assign(Chat, {
           blockedBody =
             "Search limit reached: no more searches can run for this message. Do not call search_the_web again. Answer the user now using the results you already have, and say which parts you could not look up.";
           mustAnswer = true;
-        } else if (toolName === GET_USER_MEMORIES) {
+        } else if ([GET_USER_MEMORIES, ADD_MEMORY].includes(toolName)) {
           // If the user disabled memories in the last message, the assistant
-          // should not be able to retrieve them using the get_user_memories tool.
+          // should not be able to retrieve or change them using the memory tools.
           const lastUserMessage = conversation.messages.findLast(
             m => m.role === MESSAGE_ROLE.USER
           );
           if (lastUserMessage?.memoriesEnabled === false) {
             blockedError = "memories_disabled";
             blockedBody =
-              "ERROR: get_user_memories tool call error: inform the user that they have disabled memories, so they cannot be retrieved.";
+              toolName === GET_USER_MEMORIES
+                ? "ERROR: get_user_memories tool call error: inform the user that they have disabled memories, so they cannot be retrieved."
+                : `ERROR: ${toolName} tool call error: inform the user that they have disabled memories, so memories cannot be changed.`;
           }
         }
         if (blockedError) {
