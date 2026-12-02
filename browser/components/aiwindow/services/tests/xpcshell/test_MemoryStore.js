@@ -444,6 +444,20 @@ add_task(async function test_updateMemory_and_soft_delete() {
     undefined,
     "Soft-deleted memory should be filtered out by getMemories()"
   );
+
+  const restored = await MemoryStore.restoreMemory(memory.id);
+  ok(restored, "restoreMemory should return the updated memory");
+  equal(
+    restored.is_deleted,
+    false,
+    "Restored memory should have is_deleted = false"
+  );
+
+  const afterRestore = await MemoryStore.getMemories();
+  ok(
+    afterRestore.some(i => i.id === memory.id),
+    "Restored memory should reappear in getMemories()"
+  );
 });
 
 add_task(async function test_hard_delete() {

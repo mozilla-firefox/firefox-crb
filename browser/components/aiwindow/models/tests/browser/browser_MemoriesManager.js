@@ -644,6 +644,51 @@ add_task(async function test_softDeleteMemoryById_not_found() {
 });
 
 /**
+ * Tests restoring a soft-deleted memory by ID.
+ */
+add_task(async function test_undoSoftDeleteById() {
+  await clearMemories();
+
+  const memory = await addMemory({ memory_summary: "Loves drinking coffee" });
+  await MemoriesManager.softDeleteMemoryById(memory.id);
+
+  const afterDelete = await MemoriesManager.getAllMemories();
+  Assert.ok(
+    !afterDelete.some(mem => mem.id === memory.id),
+    "Soft-deleted memory is filtered from getAllMemories."
+  );
+
+  const restored = await MemoriesManager.undoSoftDeleteById(memory.id);
+  Assert.equal(
+    restored.is_deleted,
+    false,
+    "undoSoftDeleteById clears the is_deleted flag."
+  );
+
+  const afterRestore = await MemoriesManager.getAllMemories();
+  Assert.ok(
+    afterRestore.some(mem => mem.id === memory.id),
+    "Restored memory reappears in getAllMemories."
+  );
+});
+
+/**
+ * Tests attempting to restore a memory that doesn't exist by ID.
+ */
+add_task(async function test_undoSoftDeleteById_not_found() {
+  await clearMemories();
+
+  await addMemory({ memory_summary: "Loves drinking coffee" });
+
+  const restored = await MemoriesManager.undoSoftDeleteById("non-existent-id");
+  Assert.equal(
+    restored,
+    null,
+    "undoSoftDeleteById should return null for non-existent memory ID."
+  );
+});
+
+/**
  * Tests hard deleting a memory by ID.
  */
 add_task(async function test_hardDeleteMemoryById() {

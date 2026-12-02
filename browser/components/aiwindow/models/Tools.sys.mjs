@@ -21,7 +21,11 @@ import {
   manageTabsAction,
   TAB_ACTIONS,
 } from "moz-src:///browser/components/aiwindow/models/ManageTabs.sys.mjs";
-import { addMemoryAction } from "moz-src:///browser/components/aiwindow/models/NLManageMemories.sys.mjs";
+import {
+  addMemoryAction,
+  deleteMemoryAction,
+  updateMemoryAction,
+} from "moz-src:///browser/components/aiwindow/models/NLManageMemories.sys.mjs";
 import { PageExtractorParent } from "resource://gre/actors/PageExtractorParent.sys.mjs";
 import {
   ChatStore,
@@ -144,6 +148,8 @@ export const GET_NAVIGATION_INFO = "get_navigation_info";
 export const MANAGE_TABS = "manage_tabs";
 export const GET_SKILL = "get_skill";
 export const ADD_MEMORY = "add_memory";
+export const DELETE_MEMORY = "delete_memory";
+export const UPDATE_MEMORY = "update_memory";
 
 // Tools gated behind a feature pref. Filtered out of the model's tool list
 // in Chat.sys.mjs when the pref is off.
@@ -214,6 +220,8 @@ export const TOOLS = [
   SEARCH_THE_WEB,
   GET_SKILL,
   GENERATE_AITAB,
+  DELETE_MEMORY,
+  UPDATE_MEMORY,
 ];
 
 export const RUN_SEARCH_VERBATIM_QUERY_DESCRIPTION =
@@ -640,6 +648,62 @@ export const toolsConfig = [
           },
         },
         required: ["name"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: DELETE_MEMORY,
+      description:
+        "Delete one or more specific saved memories when the user explicitly asks to forget " +
+        'something (e.g. "Forget that I prefer oat milk for coffee", "Remove memories about my trip to Iceland"). ' +
+        "You CANNOT delete all memories.",
+      parameters: {
+        type: "object",
+        properties: {
+          memoryQuery: {
+            type: "string",
+            maxLength: 100,
+            description:
+              "A concise third-person summary of the memory to delete, phrased similarly to how " +
+              "a memory would be stored (e.g. 'Plans a trip to Iceland this fall'). This is used " +
+              "as a semantic search query to find matching memories.",
+          },
+        },
+        required: ["memoryQuery"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: UPDATE_MEMORY,
+      description:
+        "Update a single existing saved memory when the user explicitly asks to change, " +
+        "correct, or replace something they previously asked to be remembered (e.g. " +
+        '"Update my memory that I am vegan, I am vegetarian now", "Change my preferred ' +
+        'coding language from Python to Rust"). You can ONLY change 1 specific memory. ' +
+        "You CANNOT update or change multiple memories at once.",
+      parameters: {
+        type: "object",
+        properties: {
+          memoryQuery: {
+            type: "string",
+            maxLength: 100,
+            description:
+              "A concise third-person summary of the existing memory to update, phrased " +
+              "similarly to how a memory would be stored (e.g. 'Is vegan'). This is used " +
+              "as a semantic search query to find the memory to update.",
+          },
+          newMemorySummary: {
+            type: "string",
+            maxLength: 100,
+            description:
+              "The replacement concise third-person summary (e.g. 'Is vegetarian').",
+          },
+        },
+        required: ["memoryQuery", "newMemorySummary"],
       },
     },
   },
@@ -1638,6 +1702,39 @@ export async function addMemory(
 }
 
 /**
+ * Deletes a memory or many memories when user explicitly asks to forget something.
+ * Uses semantic search to find matching memories. If no matches are found,
+ * an error message is returned.
+ *
+ * @param {object} toolParams
+ * @param {string} toolParams.memoryQuery
+ * @param {ChatConversation} conversation
+ * @returns {Promise<{ toolResult: string, uiData: object|null }>}
+ */
+export async function deleteMemory({ memoryQuery }, conversation) {
+  return deleteMemoryAction({ memoryQuery }, conversation);
+}
+
+/**
+ * Updates a single existing memory when the user explicitly asks to change,
+ * correct, or replace something previously remembered. Uses semantic search to
+ * find the memory; only updates on a single high-confidence match, otherwise
+ * returns an error for the user to disambiguate.
+ *
+ * @param {object} toolParams
+ * @param {string} toolParams.memoryQuery
+ * @param {string} toolParams.newMemorySummary
+ * @param {ChatConversation} conversation
+ * @returns {Promise<{ toolResult: string|object, uiData: object|null }>}
+ */
+export async function updateMemory(
+  { memoryQuery, newMemorySummary },
+  conversation
+) {
+  return updateMemoryAction({ memoryQuery, newMemorySummary }, conversation);
+}
+
+/**
  * Stores a generated page. A new page gets a slug of its own and belongs to
  * `conversation`; a modification is written as the next version of the slug it
  * revised, keeps the chat that owns it, and the versions it replaces are
@@ -2036,4 +2133,6 @@ export const toolFns = {
   manageTabs,
   addMemory,
   getSkill,
+  deleteMemory,
+  updateMemory,
 };

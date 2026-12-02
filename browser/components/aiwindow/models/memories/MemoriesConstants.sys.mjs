@@ -269,6 +269,8 @@ export const INTENTS_LIST = [
  */
 export const DEFAULT_RELEVANT_MEMORIES_TOP_K = 5;
 export const DEFAULT_RELEVANT_MEMORIES_SIMILARITY_THRESHOLD = 0.04;
+// Recall floor for retrieving candidate memories to update or delete.
+export const MEMORY_MATCH_RECALL_THRESHOLD = 0.55;
 export const DEFAULT_RELEVANT_MEMORIES_MESSAGE_COUNT = 3;
 
 // if generate memories is enabled. This is used by

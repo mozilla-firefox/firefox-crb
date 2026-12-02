@@ -28,6 +28,8 @@ import {
   searchTheWebToolConfig,
   selectSearchTheWebPath,
   GET_SKILL,
+  DELETE_MEMORY,
+  UPDATE_MEMORY,
 } from "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs";
 import {
   beginSearchTheWebRequest,
@@ -159,6 +161,28 @@ export async function executeToolByName(
     }
     case ADD_MEMORY: {
       const { toolResult, uiData } = await toolFns.addMemory(
+        toolParams,
+        conversation
+      );
+      if (uiData) {
+        conversation.addUIToolToCurrentMessage(toolCallId, uiData);
+      }
+      result = toolResult;
+      break;
+    }
+    case DELETE_MEMORY: {
+      const { toolResult, uiData } = await toolFns.deleteMemory(
+        toolParams,
+        conversation
+      );
+      if (uiData) {
+        conversation.addUIToolToCurrentMessage(toolCallId, uiData);
+      }
+      result = toolResult;
+      break;
+    }
+    case UPDATE_MEMORY: {
+      const { toolResult, uiData } = await toolFns.updateMemory(
         toolParams,
         conversation
       );
@@ -817,7 +841,14 @@ Object.assign(Chat, {
           blockedBody =
             "Search limit reached: no more searches can run for this message. Do not call search_the_web again. Answer the user now using the results you already have, and say which parts you could not look up.";
           mustAnswer = true;
-        } else if ([GET_USER_MEMORIES, ADD_MEMORY].includes(toolName)) {
+        } else if (
+          [
+            GET_USER_MEMORIES,
+            ADD_MEMORY,
+            DELETE_MEMORY,
+            UPDATE_MEMORY,
+          ].includes(toolName)
+        ) {
           // If the user disabled memories in the last message, the assistant
           // should not be able to retrieve or change them using the memory tools.
           const lastUserMessage = conversation.messages.findLast(

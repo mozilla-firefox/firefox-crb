@@ -657,6 +657,20 @@ export const MemoryStore = {
   },
 
   /**
+   * Restore a soft-deleted memory (set is_deleted = false), reversing
+   * softDeleteMemory.
+   *
+   * @param {string} id
+   * @returns {Promise<Memory|null>}
+   */
+  async restoreMemory(id) {
+    let memory = await this.updateMemory(id, { is_deleted: false });
+    Services.obs.notifyObservers(null, MEMORY_STORE_CHANGED);
+    updateMemoriesCountMetric();
+    return memory;
+  },
+
+  /**
    * hard delete (remove from array).
    *
    * @param {string} id

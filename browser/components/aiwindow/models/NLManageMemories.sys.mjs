@@ -16,7 +16,9 @@ const lazy = XPCOMUtils.declareLazy({
   MESSAGE_ROLE:
     "moz-src:///browser/components/aiwindow/models/Conversation.sys.mjs",
   CONVERSATION_USER_REQUEST: MEMORIES_CONSTANTS_URI,
+  DEFAULT_RELEVANT_MEMORIES_TOP_K: MEMORIES_CONSTANTS_URI,
   MAX_MEMORY_SUMMARY_LENGTH: MEMORIES_CONSTANTS_URI,
+  MEMORY_MATCH_RECALL_THRESHOLD: MEMORIES_CONSTANTS_URI,
   MemoriesManager:
     "moz-src:///browser/components/aiwindow/models/memories/MemoriesManager.sys.mjs",
   SensitiveInfoDetector:
@@ -367,6 +369,187 @@ export class AddMemoryAction extends MemoryToolAction {
 }
 
 /**
+ * Deletes the memories matching a user's deletion request. `stage` uses
+ * semantic search to find matches; `commit` soft-deletes each one.
+ */
+export class DeleteMemoryAction extends MemoryToolAction {
+  deletedMemoryIds = [];
+
+  async stage() {
+    const memories = await lazy.MemoriesManager.getRelevantMemories(
+      this.params.memoryQuery,
+      Infinity,
+      lazy.MEMORY_MATCH_RECALL_THRESHOLD
+    );
+
+    if (!memories.length) {
+      return {
+        outcome: {
+          toolResult: "Error: No relevant memories found for that query.",
+          uiData: null,
+          telemetry: { result: "failure", affectedCount: 0 },
+        },
+      };
+    }
+
+    return { memories };
+  }
+
+  async commit(staged) {
+    const results = await Promise.allSettled(
+      staged.memories.map(memory =>
+        lazy.MemoriesManager.softDeleteMemoryById(memory.id)
+      )
+    );
+    const deleted = results
+      .filter(result => result.status === "fulfilled" && result.value)
+      .map(result => result.value);
+    this.deletedMemoryIds = deleted.map(memory => memory.id);
+    if (!deleted.length) {
+      return { toolResult: "Error: No matching memories could be deleted." };
+    }
+
+    lazy.console.log("[Tool] deleteMemories", deleted);
+    const list = deleted.map(m => `- "${m.memory_summary}"`).join("\n");
+    const failedCount = staged.memories.length - deleted.length;
+    const partialFailure = failedCount
+      ? `\nSome matching memories could not be deleted (${failedCount} failed).`
+      : "";
+    // toolResult will contain the deleted memory summaries, so mark as private.
+    this.conversation.securityProperties.setPrivateData();
+    return {
+      toolResult: `Deleted the following memories:\n${list}${partialFailure}`,
+      uiData: null,
+      telemetry: null,
+      retrievedMemories: this.deletedMemoryIds,
+    };
+  }
+
+  async undo() {
+    let restored = 0;
+    for (const id of this.deletedMemoryIds) {
+      const memory = await lazy.MemoriesManager.undoSoftDeleteById(id);
+      if (memory) {
+        restored++;
+      }
+    }
+    // Only report success when every deleted memory was restored; a partial
+    // restore (some ids already hard-purged or missing) is a failed undo.
+    return {
+      ok: restored > 0 && restored === this.deletedMemoryIds.length,
+      affectedCount: restored,
+    };
+  }
+}
+
+/**
+ * Updates a single existing memory in response to a user request to revise it.
+ * `stage` uses semantic search to find candidates; `commit` saves an edited
+ * copy of the best match and soft-deletes the original.
+ */
+export class UpdateMemoryAction extends MemoryToolAction {
+  memoryId = null;
+  originalMemoryId = null;
+
+  async stage() {
+    const { memoryQuery } = this.params;
+    let { newMemorySummary } = this.params;
+    if (typeof newMemorySummary !== "string" || !newMemorySummary.trim()) {
+      return {
+        outcome: {
+          toolResult:
+            "Error: Failed to update memory: Memory summary is empty.",
+          uiData: null,
+          telemetry: { result: "failure", affectedCount: 0 },
+        },
+      };
+    }
+    newMemorySummary = newMemorySummary
+      .trim()
+      .slice(0, lazy.MAX_MEMORY_SUMMARY_LENGTH);
+
+    const candidates = await lazy.MemoriesManager.getRelevantMemories(
+      memoryQuery,
+      lazy.DEFAULT_RELEVANT_MEMORIES_TOP_K,
+      lazy.MEMORY_MATCH_RECALL_THRESHOLD
+    );
+
+    if (!candidates.length) {
+      return {
+        outcome: {
+          toolResult: `No existing memory matched that request. Would you like me to save it as a new memory: "${newMemorySummary}"?`,
+          uiData: null,
+          telemetry: { result: "failure", affectedCount: 0 },
+        },
+      };
+    }
+
+    const message = this.getMostRecentUserMessage();
+    if (this.containsSensitiveInfo(newMemorySummary, message)) {
+      return {
+        outcome: {
+          toolResult:
+            "Error: Failed to update memory: Memory contains personally identifiable information.",
+          uiData: null,
+          telemetry: { result: "failure", affectedCount: 0 },
+        },
+      };
+    }
+
+    return { candidates, oldMemory: candidates[0], newMemorySummary };
+  }
+
+  async commit(staged) {
+    const updated = await lazy.MemoriesManager.editMemorySummary(
+      staged.oldMemory,
+      staged.newMemorySummary
+    );
+    if (!updated) {
+      return {
+        toolResult:
+          "Error: Failed to update memory: A memory with that summary already exists.",
+      };
+    }
+
+    this.originalMemoryId = staged.oldMemory.id;
+    this.memoryId = updated.id;
+
+    lazy.MemoriesManager.enrichExistingMemory(
+      updated.id,
+      staged.newMemorySummary
+    ).catch(e => lazy.console.error("[Tool] updateMemory classify failed", e));
+
+    lazy.console.log("[Tool] updateMemory", staged.newMemorySummary);
+    // Echoes stored summaries, so surface them through privateResult.
+    this.conversation.securityProperties.setPrivateData();
+    return {
+      toolResult: {
+        oldMemorySummary: staged.oldMemory.memory_summary,
+        newMemorySummary: staged.newMemorySummary,
+        candidates: staged.candidates.map(m => m.memory_summary),
+      },
+      telemetry: null,
+      uiData: null,
+      retrievedMemories: staged.candidates.map(m => m.id),
+    };
+  }
+
+  async undo() {
+    if (!this.originalMemoryId) {
+      return { ok: false, affectedCount: 0 };
+    }
+    const restored = await lazy.MemoriesManager.undoSoftDeleteById(
+      this.originalMemoryId
+    );
+    if (!restored) {
+      return { ok: false, affectedCount: 0 };
+    }
+    await lazy.MemoriesManager.softDeleteMemoryById(this.memoryId);
+    return { ok: true, affectedCount: 1 };
+  }
+}
+
+/**
  * Entry point for the add_memory tool.
  *
  * @param {{ memorySummary: string, containsPersonallyIdentifiableInfo: boolean }} params
@@ -375,4 +558,26 @@ export class AddMemoryAction extends MemoryToolAction {
  */
 export async function addMemoryAction(params, conversation) {
   return new AddMemoryAction(params, conversation).run();
+}
+
+/**
+ * Entry point for the delete_memory tool.
+ *
+ * @param {{ memoryQuery: string }} params
+ * @param {ChatConversation} conversation
+ * @returns {Promise<{ toolResult: string, uiData: object|null , retrievedMemories: object[]}>}
+ */
+export async function deleteMemoryAction(params, conversation) {
+  return new DeleteMemoryAction(params, conversation).run();
+}
+
+/**
+ * Entry point for the update_memory tool.
+ *
+ * @param {{ memoryQuery: string, newMemorySummary: string }} params
+ * @param {ChatConversation} conversation
+ * @returns {Promise<{ toolResult: string|object, uiData: object|null , retrievedMemories: object[]}>}
+ */
+export async function updateMemoryAction(params, conversation) {
+  return new UpdateMemoryAction(params, conversation).run();
 }

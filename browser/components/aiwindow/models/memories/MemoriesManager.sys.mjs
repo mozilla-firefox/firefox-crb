@@ -836,6 +836,17 @@ export class MemoriesManager {
   }
 
   /**
+   * Restores a soft-deleted memory by clearing its `is_deleted` flag, reversing
+   * a prior softDeleteMemoryById. Intended to back an undo of a deletion.
+   *
+   * @param {string} memoryId        ID of the memory to restore
+   * @returns {Promise<Memory|null>} The restored memory, or null if not found
+   */
+  static async undoSoftDeleteById(memoryId) {
+    return await MemoryStore.restoreMemory(memoryId);
+  }
+
+  /**
    * Hard deletes a memory by its ID.
    * Hard deletion permenantly removes the memory from storage entirely. This method should be used
    * by UI to allow users to delete memories they no longer want stored.
