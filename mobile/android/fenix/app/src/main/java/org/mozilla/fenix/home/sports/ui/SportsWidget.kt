@@ -9,14 +9,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import mozilla.components.compose.base.theme.layout.AcornWindowSize
+import org.mozilla.fenix.GleanMetrics.FootballWidget
 import org.mozilla.fenix.R
 import org.mozilla.fenix.components.appstate.sports.SportsWidgetState
+import org.mozilla.fenix.home.sports.FootballClub
 import org.mozilla.fenix.home.sports.LiveMatchRefreshSource
 import org.mozilla.fenix.home.sports.MatchCard as MatchCardState
 import org.mozilla.fenix.home.sports.MatchStatus
@@ -69,6 +72,10 @@ fun SportsWidget(
                 onMatchClicked = onMatchClicked,
             )
         }
+
+    SideEffect(Unit) {
+        FootballWidget.shown.record(FootballWidget.ShownExtra(FootballClub.WREXHAM.value))
+    }
 
     SportsCardPager(
         pages = pages.pages,
