@@ -155,6 +155,16 @@ const errorTemplate = title => html`
   </div>
 `;
 
+const loadingTemplate = html`
+  <div
+    slot="loading"
+    aria-hidden="true"
+    style="block-size: 100%; display: flex; align-items: center; justify-content: center;"
+  >
+    <progress></progress>
+  </div>
+`;
+
 const FramedTemplate = ({
   size,
   widgetId,
@@ -164,6 +174,7 @@ const FramedTemplate = ({
   src,
   error,
   collapsed,
+  loading,
   menu,
   menuLabel,
   ...header
@@ -178,9 +189,11 @@ const FramedTemplate = ({
     src=${src}
     ?error=${error}
     ?collapsed=${collapsed}
+    ?loading=${loading}
   >
     ${headerTemplate({ ...header, menuLabel })} ${menuTemplate(menu)}
     ${error ? errorTemplate(header.headerTitle ? undefined : title) : ""}
+    ${loading ? loadingTemplate : ""}
   </moz-widget>
 `;
 
@@ -205,6 +218,7 @@ Framed.args = {
   headerTitle: "Framed widget",
   src: WIDGET_DOCUMENT,
   error: false,
+  loading: false,
 };
 
 export const Padded = FramedTemplate.bind({});
@@ -234,4 +248,10 @@ Collapsed.args = {
   ...Padded.args,
   menu: true,
   collapsed: true,
+};
+
+export const Loading = FramedTemplate.bind({});
+Loading.args = {
+  ...Framed.args,
+  loading: true,
 };
