@@ -9,66 +9,71 @@ const { ChatConversation, MESSAGE_ROLE } = ChromeUtils.importESModule(
 const { SYSTEM_PROMPT_TYPE } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/ui/modules/ChatEnums.sys.mjs"
 );
-const { _setLoadPromptForTesting } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs"
+const { PromptRecordsTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/PromptRecordsTestUtils.sys.mjs"
 );
 
 add_task(async function test_ChatConversation_loadSystemPrompt() {
-  _setLoadPromptForTesting(async () => "Updated system prompt");
-  registerCleanupFunction(() => _setLoadPromptForTesting(null));
+  PromptRecordsTestUtils.setCustomPrompts({ chat: "Updated system prompt" });
+  try {
+    const conversation = new ChatConversation({});
+    conversation.setSystemMessage({
+      type: SYSTEM_PROMPT_TYPE.TEXT,
+      body: "Initial system prompt",
+    });
 
-  const conversation = new ChatConversation({});
-  conversation.setSystemMessage({
-    type: SYSTEM_PROMPT_TYPE.TEXT,
-    body: "Initial system prompt",
-  });
+    await conversation.loadSystemPrompt({ modelChoiceIdOverride: "1" });
 
-  await conversation.loadSystemPrompt({ modelChoiceIdOverride: "1" });
-
-  const systemMessage = conversation.messages.find(
-    message =>
-      message.role === MESSAGE_ROLE.SYSTEM &&
-      message.content.type === SYSTEM_PROMPT_TYPE.TEXT
-  );
-  Assert.equal(
-    systemMessage.content.body,
-    "Updated system prompt",
-    "System prompt should be updated to new prompt"
-  );
+    const systemMessage = conversation.messages.find(
+      message =>
+        message.role === MESSAGE_ROLE.SYSTEM &&
+        message.content.type === SYSTEM_PROMPT_TYPE.TEXT
+    );
+    Assert.equal(
+      systemMessage.content.body,
+      "Updated system prompt",
+      "System prompt should be updated to new prompt"
+    );
+  } finally {
+    await PromptRecordsTestUtils.restore();
+  }
 });
 
 add_task(
   async function test_ChatConversation_loadSystemPrompt_preserves_messages() {
-    _setLoadPromptForTesting(async () => "Updated system prompt");
+    PromptRecordsTestUtils.setCustomPrompts({ chat: "Updated system prompt" });
+    try {
+      const conversation = new ChatConversation({});
+      const mockMessages = [
+        { role: MESSAGE_ROLE.USER, body: "Hello" },
+        { role: MESSAGE_ROLE.ASSISTANT, body: "Hello back" },
+        { role: MESSAGE_ROLE.USER, body: "How are you?" },
+      ];
 
-    const conversation = new ChatConversation({});
-    const mockMessages = [
-      { role: MESSAGE_ROLE.USER, body: "Hello" },
-      { role: MESSAGE_ROLE.ASSISTANT, body: "Hello back" },
-      { role: MESSAGE_ROLE.USER, body: "How are you?" },
-    ];
+      conversation.setSystemMessage({
+        type: SYSTEM_PROMPT_TYPE.TEXT,
+        body: "Original system prompt",
+      });
+      conversation.addUserMessage(mockMessages[0].body, null);
+      conversation.addAssistantMessage("text", mockMessages[1].body);
+      conversation.addUserMessage(mockMessages[2].body, null);
 
-    conversation.setSystemMessage({
-      type: SYSTEM_PROMPT_TYPE.TEXT,
-      body: "Original system prompt",
-    });
-    conversation.addUserMessage(mockMessages[0].body, null);
-    conversation.addAssistantMessage("text", mockMessages[1].body);
-    conversation.addUserMessage(mockMessages[2].body, null);
+      await conversation.loadSystemPrompt({ modelChoiceIdOverride: "1" });
 
-    await conversation.loadSystemPrompt({ modelChoiceIdOverride: "1" });
+      const nonSystemMessages = conversation.messages.filter(
+        message => message.role !== MESSAGE_ROLE.SYSTEM
+      );
 
-    const nonSystemMessages = conversation.messages.filter(
-      message => message.role !== MESSAGE_ROLE.SYSTEM
-    );
-
-    Assert.deepEqual(
-      nonSystemMessages.map(message => ({
-        role: message.role,
-        body: message.content.body,
-      })),
-      mockMessages,
-      "Non-system messages should be preserved"
-    );
+      Assert.deepEqual(
+        nonSystemMessages.map(message => ({
+          role: message.role,
+          body: message.content.body,
+        })),
+        mockMessages,
+        "Non-system messages should be preserved"
+      );
+    } finally {
+      await PromptRecordsTestUtils.restore();
+    }
   }
 );
