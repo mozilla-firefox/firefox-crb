@@ -176,6 +176,13 @@ MALLOC_DECL(moz_may_purge_now, may_purge_now_result_t, bool, uint32_t, uint32_t,
 // that are not created with ARENA_FLAG_THREAD_MAIN_THREAD_ONLY will be purged.
 MALLOC_DECL(jemalloc_free_excess_dirty_pages, void)
 
+// Release the spare (empty) chunks of all arenas, without purging any other
+// dirty pages. Meant for when the system is running out of commit space.
+// Returns the number of bytes of dirty pages released with the chunks.
+// If called on a different thread than the main thread, arenas created with
+// ARENA_FLAG_THREAD_MAIN_THREAD_ONLY are skipped.
+MALLOC_DECL(jemalloc_release_spare_chunks, size_t)
+
 // Change the value of opt_randomize_small to control small allocation
 // randomization and maybe perform a reinitialization of the arena's PRNG.
 MALLOC_DECL(jemalloc_reset_small_alloc_randomization, void, bool)
