@@ -142,8 +142,8 @@ nsMenuX::nsMenuX(nsMenuParentX* aParent, nsMenuGroupOwnerX* aMenuGroupOwner,
 
   mVisible = !nsMenuUtilsX::NodeIsHiddenOrCollapsed(mContent);
 
-  NSString* newCocoaLabelString =
-      nsMenuUtilsX::GetTruncatedCocoaLabel(mLabel, mContent);
+  NSString* newCocoaLabelString = nsMenuUtilsX::GetTruncatedCocoaLabel(
+      mLabel, mContent, &mHasDeferredTitleTruncation);
   mNativeMenuItem = [[GeckoNSMenuItem alloc] initWithTitle:newCocoaLabelString
                                                     action:nil
                                              keyEquivalent:@""];
@@ -509,7 +509,7 @@ void nsMenuX::MenuOpened() {
   }
 
   if (sSimulatedOpeningLevel == 0) {
-    LoadDeferredIcons();
+    CompleteDeferredChildSetup();
   }
 
   // Fire the popupshown event in MenuOpenedAsync.
@@ -946,8 +946,8 @@ void nsMenuX::SetTitle() {
   NS_OBJC_BEGIN_TRY_ABORT_BLOCK;
 
   mContent->AsElement()->GetAttr(nsGkAtoms::label, mLabel);
-  NSString* newCocoaLabelString =
-      nsMenuUtilsX::GetTruncatedCocoaLabel(mLabel, mContent);
+  NSString* newCocoaLabelString = nsMenuUtilsX::GetTruncatedCocoaLabel(
+      mLabel, mContent, &mHasDeferredTitleTruncation);
   mNativeMenu.title = newCocoaLabelString;
   mNativeMenuItem.title = newCocoaLabelString;
 
@@ -1269,19 +1269,27 @@ void nsMenuX::ObserveContentInserted(dom::Document* aDocument,
   }
 }
 
-void nsMenuX::LoadDeferredIcons() {
+void nsMenuX::CompleteDeferredChildSetup() {
   for (auto& child : mMenuChildren) {
     child.match(
         [](const RefPtr<nsMenuX>& aMenu) {
+          aMenu->TruncateDeferredTitle();
           if (aMenu->HasDeferredIconLoad()) {
             aMenu->SetupIcon();
           }
         },
         [](const RefPtr<nsMenuItemX>& aMenuItem) {
+          aMenuItem->TruncateDeferredTitle();
           if (aMenuItem->HasDeferredIconLoad()) {
             aMenuItem->SetupIcon();
           }
         });
+  }
+}
+
+void nsMenuX::TruncateDeferredTitle() {
+  if (mHasDeferredTitleTruncation) {
+    SetTitle();
   }
 }
 
