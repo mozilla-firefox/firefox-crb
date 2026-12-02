@@ -19,15 +19,17 @@ probe bug.
   switching the test reads moved even for an objdir already good for the new
   revision; `touch <objdir>/CLOBBER` once it is (e.g. right after `./mach
   artifact install`).
-- **`Missing chrome or resource URL: moz-src:///…` that survives `build
-  faster`**, or a UniFFI argument-count mismatch in a service's failed init
-  (`SearchService: #init: failure`): the objdir's downloaded binary was built at
-  another revision than the checkout, and `build faster` never replaces it. Run
-  `./mach artifact install` at the checked-out revision, then `./mach build
-  faster`. From JS, a service with a failed init looks like one the realm lacks,
-  so read the browser log before concluding either. When the mismatch keeps
-  Marionette from starting a session, the runner stops the browser 20 s after
-  the signature appears and exits 2 with this section's hint.
+- **A downloaded binary built at another revision than the checkout.** It
+  shows up as a `Missing chrome or resource URL:` line that is still there
+  after `./mach build faster`, as a service that fails to initialize, or as a
+  crash at startup, because `build faster` never replaces the binary. The
+  binary is the cause when the `platform_buildid` in the mozversion lines is
+  older than the checkout's base commit. Run `./mach artifact install` at the
+  checked-out revision, then `./mach build faster`. From JS, a service with a
+  failed init looks like one the realm lacks, so read the browser log before
+  concluding either. When the mismatch keeps Marionette from starting a
+  session, the runner stops the browser 20 s after the missing-URL line
+  appears and exits 2 with this section's hint.
 - **BiDi answers `unsupported operation` or "navigation not allowed"** to the
   Firefox MCP: the binary is older than the MCP client expects, as after an
   `artifact install` of an older build. Use the test harness (`SKILL.md` §3) or
