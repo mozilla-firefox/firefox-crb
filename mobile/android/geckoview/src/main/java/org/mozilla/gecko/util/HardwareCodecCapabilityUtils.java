@@ -21,6 +21,11 @@ import org.mozilla.gecko.annotation.WrapForJNI;
 public final class HardwareCodecCapabilityUtils {
   private static final String LOGTAG = "HardwareCodecCapability";
 
+  // Name prefixes of the software codecs shipped with Android (OMX, and the
+  // Codec2 ones since Android 10).
+  private static final String[] SOFTWARE_CODEC_PREFIXES = {
+    "OMX.google.", "c2.android.", "c2.google."
+  };
   // List of supported HW VP8 encoders.
   private static final String[] supportedVp8HwEncCodecPrefixes = {"OMX.qcom.", "OMX.Intel."};
   // List of supported HW VP8 decoders.
@@ -205,6 +210,22 @@ public final class HardwareCodecCapabilityUtils {
       }
     }
     return false;
+  }
+
+  // Whether the given codec runs on dedicated hardware. Unlike the capability
+  // checks above, this is for a codec that was actually instantiated, so it
+  // doesn't depend on a per-MIME-type list of known hardware codec names.
+  public static boolean isHardwareAccelerated(final MediaCodecInfo aCodecInfo) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      return aCodecInfo.isHardwareAccelerated();
+    }
+    final String name = aCodecInfo.getName();
+    for (final String prefix : SOFTWARE_CODEC_PREFIXES) {
+      if (name.startsWith(prefix)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   public static boolean checkSupportsAdaptivePlayback(
