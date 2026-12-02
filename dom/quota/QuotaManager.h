@@ -172,6 +172,11 @@ class QuotaManager final : public BackgroundThreadObject {
   // Returns a non-owning reference.
   static QuotaManager* Get();
 
+  // Wall-clock time of the last LoadQuota() call. Kept outside the instance
+  // so the main thread can read it without touching gInstance, which only
+  // the PBackground thread may access.
+  static double LoadQuotaDurationMs();
+
   // Use only in gtests!
   static nsIObserver* GetObserver();
 
