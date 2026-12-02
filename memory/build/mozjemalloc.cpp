@@ -1626,9 +1626,31 @@ ArenaPurgeResult arena_t::PurgeLoop(PurgeCondition aCond, const char* aCaller,
     // The arena reused dirty pages within the reuse grace time, so it will
     // likely reuse more soon. A target purge only releases pages that were
     // unused since the last purge, so this does not stop it.
-    if (aCond != PurgeToTarget && aReuseGraceMS &&
-        GetTimestampNS() - LastPageReuseNS() < reuseGraceNS) {
-      break;
+    if (aCond != PurgeToTarget && aReuseGraceMS) {
+      uint64_t now = GetTimestampNS();
+      uint64_t last_reuse = LastPageReuseNS();
+      if (now < last_reuse + reuseGraceNS) {
+        break;
+      }
+
+      // There are multiple causes of over/underflow that we also need to
+      // check for.
+      // 1. now < last_reuse can occur if the time wrapped around.
+      // 2. last_reuse + reuseGraceNS may overflow.
+      // 3. now < last_reuse can occur if timestamps arrived out of order.
+      //
+      // 1+2 can be solved by flipping the high bits of the timestamps and
+      // trying again provided that reuseGraceNS < UINT64_MAX/4.
+      MOZ_ASSERT(reuseGraceNS < UINT64_MAX / 4);
+      now ^= uint64_t(1) << 63;
+      last_reuse ^= uint64_t(1) << 63;
+
+      // 3 is already solved because if it's true then there has been very
+      // recent reuse and either the if statement above, or the next one
+      // will have been true.
+      if (now > last_reuse + reuseGraceNS) {
+        break;
+      }
     }
 
     // The caller wants to stop purging now.
