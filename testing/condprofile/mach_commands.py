@@ -97,6 +97,12 @@ def fetch(
     default=sys.platform.startswith("win") and "geckodriver.exe" or "geckodriver",
 )
 @CommandArgument("--device-name", help="Name of the device", type=str, default=None)
+@CommandArgument(
+    "--skip-logs",
+    help="Skip saving logs and changelog",
+    action="store_true",
+    default=False,
+)
 def run(command_context, **kw):
     os.environ["MANUAL_MACH_RUN"] = "1"
     _init(command_context)
