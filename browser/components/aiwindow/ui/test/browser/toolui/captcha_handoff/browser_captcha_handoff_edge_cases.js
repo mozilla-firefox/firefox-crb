@@ -238,6 +238,47 @@ describe("Captcha hand-off edge cases", () => {
     }
   });
 
+  it("does not count closing the popup during a check as a failed read", async () => {
+    Services.fog.testResetFOG();
+    await readCaptchaPage(mockEngineManager, sidebarBrowser, [BUSY_GATE_URL]);
+    await waitForHandoffCard(sidebarBrowser);
+    const popup = await openPopupFromCard(sidebarBrowser, BUSY_GATE_URL);
+    const browser = popup.gBrowser.selectedBrowser;
+
+    await fetch(`${GATE_URL}?solve`);
+    await BrowserTestUtils.reloadTab(popup.gBrowser.selectedTab);
+    await TestUtils.waitForCondition(
+      () =>
+        browser.browsingContext.currentWindowGlobal?.getExistingActor(
+          "PageExtractor"
+        ),
+      "The popup starts reading its page."
+    );
+    ok(!popup.closed, "The read is still going when the user closes it.");
+    await BrowserTestUtils.closeWindow(popup);
+
+    const checks = await TestUtils.waitForCondition(() => {
+      const found = Glean.pageExtractor.phase
+        .testGetValue("page-extractor")
+        ?.filter(
+          e =>
+            e.extra.phase === "captcha-handoff-check" &&
+            e.extra.status !== "challenged"
+        );
+      return found?.length ? found : null;
+    }, "The read cut short by closing the popup is recorded.");
+    Assert.deepEqual(
+      checks.map(e => e.extra.status),
+      ["unavailable"],
+      "A read cut short by the user closing the popup is not an error."
+    );
+    is(
+      Glean.smartWindow.captchaHandoffAbandoned.testGetValue()?.length,
+      1,
+      "The hand-off is recorded as abandoned."
+    );
+  });
+
   it("opens a popup from a private chat in a private window", async () => {
     const privateWin = await BrowserTestUtils.openNewBrowserWindow({
       aiWindow: true,

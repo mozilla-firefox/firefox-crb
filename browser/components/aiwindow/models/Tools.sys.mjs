@@ -14,6 +14,19 @@
  * @import { AITabContext, AITabResult } from "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs"
  */
 
+/**
+ * @typedef {object} PageContentResult
+ * @property {?string} url - The requested URL, or null when the request was
+ *   malformed.
+ * @property {boolean} ok - Whether `content` is the page's text.
+ * @property {string} content - The page text when `ok`, otherwise a sentence
+ *   explaining what went wrong.
+ * @property {true} [accessDenied] - Set on a failure that the conversation's
+ *   security properties refused.
+ * @property {{reason: "off-site"|"captcha", provider?: string, flowId?: string, traceId?: TraceId}} [blocked]
+ *   Set when the site kept the page from being read.
+ */
+
 import { isSmartPageURL } from "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs";
 import { getSkillPrompt } from "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs";
 import { searchBrowsingHistory as implSearchBrowsingHistory } from "moz-src:///browser/components/aiwindow/models/SearchBrowsingHistory.sys.mjs";
@@ -1235,7 +1248,6 @@ export class GetPageContent {
    * feed this to a model must not let a failure reach it as page text.
    * `accessDenied` is set on a failure that the conversation's security
    * properties refused, as opposed to a page that could not be read.
-   * `blocked` is set when the site kept the page from being read.
    *
    * @param {object} toolParams
    * @param {string[]} toolParams.url_list
@@ -1243,8 +1255,7 @@ export class GetPageContent {
    *   (and tears down any headless browser) when it aborts.
    * @param {number} [toolParams.settleDelayMs] - Extra wait for headless loads.
    * @param {ChatConversation} conversation
-   * @returns {Promise<Array<{url: ?string, ok: boolean, content: string,
-   *   accessDenied?: true, blocked?: {reason: "off-site"|"captcha", provider?: string}}>>}
+   * @returns {Promise<PageContentResult[]>}
    */
   static async getPageContent(
     { url_list, signal, settleDelayMs },
@@ -1326,6 +1337,8 @@ export class GetPageContent {
               blocked: {
                 reason: error.blockReason,
                 provider: error.captchaType,
+                flowId: error.flowId,
+                traceId: error.traceId,
               },
               content:
                 error.blockReason === "captcha"
@@ -1394,9 +1407,9 @@ export class GetPageContent {
   /**
    * Popups the user opened from the chat to get past a captcha. Their tabs
    * are read like an AI Window's, but only by the conversation each was
-   * opened from.
+   * opened from, under the popup's PageExtractor trace.
    *
-   * @type {WeakMap<ChromeWindow, ChatConversation>}
+   * @type {WeakMap<ChromeWindow, {conversation: ChatConversation, traceId: TraceId}>}
    */
   static captchaHandoffWindows = new WeakMap();
 
@@ -1410,7 +1423,8 @@ export class GetPageContent {
    */
   static getTabWithURL(url, conversation) {
     for (const win of lazy.BrowserWindowTracker.orderedWindows) {
-      const handoffConversation = GetPageContent.captchaHandoffWindows.get(win);
+      const handoffConversation =
+        GetPageContent.captchaHandoffWindows.get(win)?.conversation;
       if (
         (!lazy.AIWindow.isAIWindowActive(win) &&
           (!handoffConversation || handoffConversation !== conversation)) ||
@@ -1476,7 +1490,10 @@ export class GetPageContent {
         conversation,
         `${sanitizeUntrustedContent(tab.label)} (${url})`,
         url,
-        signal
+        signal,
+        GetPageContent.captchaHandoffWindows.get(
+          tab.linkedBrowser.browsingContext?.topChromeWindow
+        )?.traceId
       );
     }
 

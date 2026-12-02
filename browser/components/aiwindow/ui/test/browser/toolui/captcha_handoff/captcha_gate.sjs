@@ -9,6 +9,14 @@
 // before its widget loads, so only its header says it isn't the page.
 // "?frame" serves the check as a captcha widget frame with no header instead,
 // loaded the way a page with Turnstile on it loads one.
+// "?busy" never goes idle once solved, so a read waits out its idle timeout.
+const BUSY_SCRIPT = `<script>
+  addEventListener("load", function spin() {
+    const end = performance.now() + 20;
+    while (performance.now() < end) {}
+    setTimeout(spin, 0);
+  });
+</script>`;
 const PAGEEXTRACTOR_TESTS =
   "https://example.org/browser/toolkit/components/pageextractor/tests/browser";
 
@@ -22,6 +30,9 @@ function handleRequest(request, response) {
   response.setHeader("Content-Type", "text/html", false);
   if (getState("captcha_gate_solved")) {
     response.write("<!DOCTYPE html><p>The article behind the check.</p>");
+    if (request.queryString === "busy") {
+      response.write(BUSY_SCRIPT);
+    }
     return;
   }
   if (request.queryString === "frame") {

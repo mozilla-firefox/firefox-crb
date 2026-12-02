@@ -55,6 +55,8 @@ export type BlockDetails = {
   captchaEvent?: CaptchaUpdate["event"];
   // The blocked read's `flow_id`, set once the error leaves its trace.
   flowId?: string;
+  // The blocked read's trace, valid for this session only.
+  traceId?: import("./PageExtractorEvents.sys.mjs").TraceId;
 };
 
 export type CanvasSnapshot = {

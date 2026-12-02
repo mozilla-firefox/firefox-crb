@@ -11,6 +11,8 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  * @import { ChatConversation } from "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs"
  * @import { ChatMessage } from "moz-src:///browser/components/aiwindow/ui/modules/ChatMessage.sys.mjs"
  * @import { ToolCall } from "moz-src:///browser/components/aiwindow/models/Chat.sys.mjs"
+ * @import { PageContentResult } from "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs"
+ * @import { PageExtractorEvent, TraceId } from "moz-src:///toolkit/components/pageextractor/PageExtractorEvents.sys.mjs"
  */
 
 /**
@@ -69,6 +71,8 @@ const lazy = XPCOMUtils.declareLazy({
   GET_PAGE_CONTENT:
     "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs",
   GetPageContent: "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs",
+  PageExtractorEvent:
+    "moz-src:///toolkit/components/pageextractor/PageExtractorEvents.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   tabManagementService:
     "moz-src:///browser/components/aiwindow/ui/modules/TabManagementService.sys.mjs",
@@ -810,11 +814,24 @@ export class ToolUI {
       return false;
     }
     open?.close();
-    const popup = new CaptchaHandoffPopup(window, url, conversation, () => {
-      if (handoffs.get(url) === popup) {
-        handoffs.delete(url);
+    const { flowId } = message.toolUIData.properties.pages.find(
+      page => page.url === url
+    );
+    Glean.smartWindow.captchaHandoffOpen.record({ flow_id: flowId });
+    const offer = ToolUI.#captchaOffers.get(conversation)?.get(url);
+    offer?.finish({ status: "opened" });
+    const popup = new CaptchaHandoffPopup(
+      window,
+      url,
+      conversation,
+      flowId,
+      offer?.traceId,
+      () => {
+        if (handoffs.get(url) === popup) {
+          handoffs.delete(url);
+        }
       }
-    });
+    );
     handoffs.set(url, popup);
     ToolUI.#updateCaptchaCard(message, conversation, url, "open");
     const turn = message.turnIndex;
@@ -852,8 +869,13 @@ export class ToolUI {
     if (!ToolUI.#captchaCardOffers(message, url)) {
       return false;
     }
+    Glean.smartWindow.captchaHandoffSkip.record({
+      flow_id: message.toolUIData.properties.pages.find(
+        page => page.url === url
+      ).flowId,
+    });
     ToolUI.#updateCaptchaCard(message, conversation, url, null);
-    ToolUI.#captchaHandoffs.get(conversation)?.get(url)?.close();
+    ToolUI.#captchaHandoffs.get(conversation)?.get(url)?.skip();
     return true;
   }
 
@@ -915,14 +937,22 @@ export class ToolUI {
   static #captchaHandoffs = new WeakMap();
 
   /**
+   * Each offered page's "captcha-handoff-offer", on the blocked read's trace,
+   * timing it until the page is opened. Not kept on the card, since trace ids
+   * only hold within a session.
+   *
+   * @type {WeakMap<ChatConversation, Map<string, PageExtractorEvent>>}
+   */
+  static #captchaOffers = new WeakMap();
+
+  /**
    * Offers the user each page a captcha kept get_page_content from reading,
    * on one card per answer, and closes each hand-off popup whose page the
    * chat has now read.
    *
    * @param {ChatConversation} conversation
    * @param {string} toolCallId
-   * @param {Array<{url: ?string, ok: boolean, blocked?: {reason: string}}>} pages
-   *   Results of GetPageContent.getPageContent.
+   * @param {PageContentResult[]} pages
    */
   static onPageContentRead(conversation, toolCallId, pages) {
     for (const handoff of ToolUI.#captchaHandoffs.get(conversation)?.values() ??
@@ -956,9 +986,28 @@ export class ToolUI {
     const offered = new Map(
       card?.properties.pages.map(page => [page.url, page])
     );
-    for (const { url } of blocked) {
+    for (const { url, blocked: block } of blocked) {
       if (!offered.has(url)) {
-        offered.set(url, { url, popup: "offered" });
+        offered.set(url, { url, flowId: block.flowId, popup: "offered" });
+        ToolUI.#captchaOffers
+          .getOrInsertComputed(conversation, () => new Map())
+          .set(
+            url,
+            new lazy.PageExtractorEvent(
+              lazy.PageExtractorEvent.Phase.captchaHandoffOffer,
+              {
+                traceId:
+                  block.traceId ??
+                  lazy.PageExtractorEvent.nextTraceId(block.flowId),
+                process: "parent",
+                options: { sourceUrl: url },
+              }
+            )
+          );
+        Glean.smartWindow.captchaHandoffShown.record({
+          flow_id: block.flowId,
+          captcha_type: block.provider,
+        });
       }
     }
     if (cardMessage) {
@@ -1210,6 +1259,17 @@ export class ToolUI {
 }
 
 /**
+ * The "captcha-handoff" status recorded on close, by popup state.
+ *
+ * @type {Record<"waiting" | "passed" | "skipped", string>}
+ */
+const HANDOFF_CLOSE_STATUSES = {
+  waiting: "abandoned",
+  passed: "solved",
+  skipped: "skipped",
+};
+
+/**
  * A popup a hand-off card opened for a page behind a captcha. Each time a page
  * finishes loading in it, the page is read to tell whether the captcha is
  * still in front of it, the way the chat's own read would.
@@ -1217,22 +1277,29 @@ export class ToolUI {
  * Each read notifies "smartwindow-captcha-handoff-checked" with the popup as
  * subject and the outcome as data: "challenged" for Cloudflare's challenge,
  * "blocked" for a captcha widget, "passed", or "unreadable".
+ *
+ * The popup's life is a "captcha-handoff" phase on the blocked read's trace.
  */
 class CaptchaHandoffPopup {
   /** @type {ChromeWindow} */
   window;
 
   /**
-   * "waiting" until a page in the popup reads without a captcha ("passed"),
-   * then "closed" once the popup is gone, from either.
+   * "waiting" until a page in the popup reads without a captcha ("passed")
+   * or the user skips it ("skipped"), then "closed" once the popup is gone,
+   * from any.
    *
-   * @type {"waiting" | "passed" | "closed"}
+   * @type {"waiting" | "passed" | "skipped" | "closed"}
    */
   #state = "waiting";
 
   #passed = Promise.withResolvers();
   /** @type {string} The page the card offered. */
   #url;
+  /** @type {string|undefined} */
+  #flowId;
+  /** @type {PageExtractorEvent} */
+  #handoff;
   /** @type {() => void} */
   #onClosed;
   /** @type {?number} */
@@ -1249,10 +1316,22 @@ class CaptchaHandoffPopup {
    * @param {string} url
    * @param {ChatConversation} conversation - The chat the card is in, the only
    *   one that reads the popup's page.
+   * @param {string} [flowId] - The flow of the read the captcha blocked.
+   * @param {TraceId} [traceId] - The blocked read's trace, which the popup's
+   *   reads join.
    * @param {() => void} onClosed - Called once the popup is gone.
    */
-  constructor(opener, url, conversation, onClosed) {
+  constructor(opener, url, conversation, flowId, traceId, onClosed) {
     this.#url = url;
+    this.#flowId = flowId;
+    this.#handoff = new lazy.PageExtractorEvent(
+      lazy.PageExtractorEvent.Phase.captchaHandoff,
+      {
+        traceId: traceId ?? lazy.PageExtractorEvent.nextTraceId(flowId),
+        process: "parent",
+        options: { sourceUrl: url },
+      }
+    );
     this.#onClosed = onClosed;
     const { userContextId } =
       opener.gBrowser.selectedBrowser.browsingContext.originAttributes;
@@ -1265,7 +1344,10 @@ class CaptchaHandoffPopup {
         "popup,resizable,minimizable,titlebar,close,width=500,height=700",
       args: popupArgs(url, userContextId),
     });
-    lazy.GetPageContent.captchaHandoffWindows.set(this.window, conversation);
+    lazy.GetPageContent.captchaHandoffWindows.set(this.window, {
+      conversation,
+      traceId: this.#handoff.traceId,
+    });
     Services.obs.addObserver(this, "http-on-examine-response");
     Services.obs.addObserver(this, "domwindowclosed");
     Services.obs.addObserver(this, "browser-delayed-startup-finished");
@@ -1292,6 +1374,13 @@ class CaptchaHandoffPopup {
 
   close() {
     this.window.close();
+  }
+
+  skip() {
+    if (this.#state === "waiting") {
+      this.#state = "skipped";
+    }
+    this.close();
   }
 
   observe(subject, topic) {
@@ -1363,7 +1452,15 @@ class CaptchaHandoffPopup {
     if (browser.webProgress.isLoadingDocument) {
       return;
     }
-    const outcome = await this.#read(browser);
+    const outcome = await lazy.PageExtractorEvent.trace(
+      lazy.PageExtractorEvent.Phase.captchaHandoffCheck,
+      {
+        traceId: this.#handoff.traceId,
+        process: "parent",
+        options: { sourceUrl: browser.currentURI.spec },
+      },
+      event => this.#read(browser, event)
+    );
     if (!this.window.closed) {
       Services.obs.notifyObservers(
         this.window,
@@ -1375,30 +1472,46 @@ class CaptchaHandoffPopup {
 
   /**
    * @param {MozBrowser} browser - The popup's browser.
+   * @param {PageExtractorEvent} event - This read's "captcha-handoff-check",
+   *   finished here.
    * @returns {Promise<"challenged"|"blocked"|"passed"|"unreadable">}
    */
-  async #read(browser) {
+  async #read(browser, event) {
     const url = browser.currentURI.spec;
     const protocol = browser.currentURI.scheme;
     if (this.#challenged) {
+      event.finish({ status: "challenged" });
       return "challenged";
     }
     if (protocol !== "https" && protocol !== "http") {
+      event.finish({ status: "unavailable" });
       return "unreadable";
     }
     if (!isOfferedHost(this.#url, browser.currentURI)) {
+      event.finish({ status: "unavailable" });
       return "unreadable";
     }
     let extraction;
     try {
       extraction = await browser.browsingContext.currentWindowGlobal
         .getActor("PageExtractor")
-        .getText({ cleanWhitespace: true, detectCaptcha: true });
+        .getText({ cleanWhitespace: true, detectCaptcha: true }, event.traceId);
     } catch (error) {
       if (error?.name === "BlockedError") {
+        event.finish({
+          status: "blocked",
+          blockReason: error.blockReason,
+          captchaType: error.captchaType,
+          captchaEvent: error.captchaEvent,
+        });
         return "blocked";
       }
+      if (this.#state !== "waiting" || this.window.closed) {
+        event.finish({ status: "unavailable" });
+        return "unreadable";
+      }
       lazy.console.error("Could not read the hand-off popup's page", error);
+      event.finish({ status: "error", errorName: error?.name });
       return "unreadable";
     }
     if (
@@ -1406,10 +1519,12 @@ class CaptchaHandoffPopup {
       this.#state !== "waiting" ||
       browser.currentURI.spec !== url
     ) {
+      event.finish({ status: "unavailable" });
       return "unreadable";
     }
     this.#state = "passed";
     this.#passed.resolve(url);
+    event.finish({ status: "passed" });
     return "passed";
   }
 
@@ -1417,6 +1532,12 @@ class CaptchaHandoffPopup {
     Services.obs.removeObserver(this, "http-on-examine-response");
     Services.obs.removeObserver(this, "domwindowclosed");
     Services.obs.removeObserver(this, "browser-delayed-startup-finished");
+    const metric =
+      this.#state === "passed"
+        ? Glean.smartWindow.captchaHandoffSolved
+        : Glean.smartWindow.captchaHandoffAbandoned;
+    metric.record({ flow_id: this.#flowId });
+    this.#handoff.finish({ status: HANDOFF_CLOSE_STATUSES[this.#state] });
     this.#state = "closed";
     this.#passed.resolve(null);
     this.#onClosed();
