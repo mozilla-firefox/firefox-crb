@@ -328,3 +328,75 @@ add_task(async function test_recover_without_autofill_profiles() {
   gFakeOSKeyStore.asyncDecryptBytes.resetHistory();
   gFakeOSKeyStore.asyncEncryptBytes.resetHistory();
 });
+
+/**
+ * Tests that a credit card that can't be decrypted during recovery is dropped
+ * without failing the recovery or affecting other cards.
+ */
+add_task(async function test_recover_undecryptable_credit_card() {
+  let resource = new CredentialsAndSecurityBackupResource();
+  let recoveryPath = await IOUtils.createUniqueDirectory(
+    PathUtils.tempDir,
+    "CredentialsAndSecurityBackupResource-recovery-test"
+  );
+  let destProfilePath = await IOUtils.createUniqueDirectory(
+    PathUtils.tempDir,
+    "CredentialsAndSecurityBackupResource-test-profile"
+  );
+
+  const files = [{ path: "logins.json" }, { path: "autofill.db" }];
+  await createTestFiles(recoveryPath, files);
+
+  const PLAINTEXT_CARD = "ThisIsAPlaintextCard";
+  let plaintextBytes = new Uint8Array(PLAINTEXT_CARD.length);
+  for (let i = 0; i < PLAINTEXT_CARD.length; i++) {
+    plaintextBytes[i] = PLAINTEXT_CARD.charCodeAt(i);
+  }
+  const ENCRYPTED_CARD_AFTER_RECOVERY = "ThisIsAnEncryptedCardAfterRecovery";
+
+  let autofillObject = {
+    creditCards: [
+      { "cc-number-encrypted": "FirefoxBankCreditCard", "cc-expiry": "1111" },
+      { "cc-number-encrypted": "RealBankCreditCard", "cc-expiry": "2222" },
+      { "cc-expiry": "3333" },
+    ],
+  };
+  const AUTOFILL_PROFILES_FILENAME = "autofill-profiles.json";
+  await IOUtils.writeJSON(
+    PathUtils.join(recoveryPath, AUTOFILL_PROFILES_FILENAME),
+    autofillObject
+  );
+
+  gFakeOSKeyStore.asyncDecryptBytes
+    .withArgs(sinon.match.any, "FirefoxBankCreditCard")
+    .rejects(new Error("decryption failed"));
+  gFakeOSKeyStore.asyncDecryptBytes
+    .withArgs(sinon.match.any, "RealBankCreditCard")
+    .resolves(plaintextBytes);
+  gFakeOSKeyStore.asyncEncryptBytes.resolves(ENCRYPTED_CARD_AFTER_RECOVERY);
+
+  await resource.recover(null, recoveryPath, destProfilePath);
+
+  await assertFilesExist(destProfilePath, files);
+
+  let recovered = await IOUtils.readJSON(
+    PathUtils.join(destProfilePath, AUTOFILL_PROFILES_FILENAME)
+  );
+  Assert.deepEqual(
+    recovered.creditCards,
+    [
+      {
+        "cc-number-encrypted": ENCRYPTED_CARD_AFTER_RECOVERY,
+        "cc-expiry": "2222",
+      },
+      { "cc-expiry": "3333" },
+    ],
+    "Undecryptable card was dropped; other cards were kept"
+  );
+
+  await maybeRemovePath(recoveryPath);
+  await maybeRemovePath(destProfilePath);
+
+  gFakeOSKeyStore.asyncDecryptBytes.reset();
+  gFakeOSKeyStore.asyncEncryptBytes.reset();
+});
