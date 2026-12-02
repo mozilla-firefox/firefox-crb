@@ -280,13 +280,14 @@ tab-group-label-tooltip-expanded = { $tabGroupName } — Expanded
 tab-group-preview-name =
   .aria-label = Tabs in a collapsed group
 
-## When collapsed, the tab group label's aria-description will indicate
-## whether the hover menu is open or closed.
-
-tab-group-preview-open-description = Tabs list open
-tab-group-preview-closed-description = Tabs list closed
-
 ##
+
+# Screen reader description of a collapsed tab group's label, read when the
+# label has keyboard focus.
+# Variables:
+#   $tabNames (String): The names of the tabs in the group, already formatted
+#                       as a list (for example "Alpha, Beta, and Gamma").
+tab-group-collapsed-description = Collapsed tab group: { $tabNames }
 
 tab-context-unnamed-group =
     .label = Unnamed group

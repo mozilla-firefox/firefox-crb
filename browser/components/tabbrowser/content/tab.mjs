@@ -1005,16 +1005,10 @@ export class MozTabbrowserTab extends MozElements.MozTab {
   }
 
   updateA11yDescription() {
-    let prevDescTab = gBrowser.tabContainer.querySelector(
-      "tab[aria-describedby]"
+    gBrowser.tabContainer.setItemA11yDescription(
+      this,
+      gBrowser.getTabTooltip(this, false)
     );
-    if (prevDescTab) {
-      // We can only have a description for the focused tab.
-      prevDescTab.removeAttribute("aria-describedby");
-    }
-    let desc = document.getElementById("tabbrowser-tab-a11y-desc");
-    desc.textContent = gBrowser.getTabTooltip(this, false);
-    this.setAttribute("aria-describedby", "tabbrowser-tab-a11y-desc");
   }
 
   on_focus() {

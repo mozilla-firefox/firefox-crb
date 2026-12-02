@@ -365,6 +365,22 @@ export class MozTabbrowserTabs extends MozElements.TabsBase {
     }
   }
 
+  /**
+   * Describes a keyboard-focused tab strip item to assistive technology. Only
+   * one item at a time points at the shared description element.
+   *
+   * @param {Element} item
+   * @param {string} description
+   */
+  setItemA11yDescription(item, description) {
+    const descId = "tabbrowser-tab-a11y-desc";
+    this.querySelector(`[aria-describedby="${descId}"]`)?.removeAttribute(
+      "aria-describedby"
+    );
+    document.getElementById(descId).textContent = description;
+    item.setAttribute("aria-describedby", descId);
+  }
+
   cancelTabGroupPreview() {
     this.previewPanel?.panelOpener.clear(this.previewPanel.tabGroupPanel);
   }
@@ -1255,11 +1271,8 @@ export class MozTabbrowserTabs extends MozElements.TabsBase {
    */
   advanceSelectedItem(aDir, aWrap) {
     let groupPanel = this.previewPanel?.tabGroupPanel;
-    if (groupPanel && groupPanel.isActive) {
-      // if the group panel is open, it should receive keyboard focus here
-      // instead of moving to the next item in the tabstrip.
-      groupPanel.focusPanel(aDir);
-      return;
+    if (groupPanel?.isActive) {
+      groupPanel.deactivate({ force: true });
     }
 
     // cancel any pending group popup since we expect to deselect the label

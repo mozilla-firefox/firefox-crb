@@ -197,6 +197,7 @@ export class MozTabbrowserTabGroup extends MozXULElement {
 
     this.#labelContainerElement.addEventListener("mouseover", this);
     this.#labelContainerElement.addEventListener("mouseout", this);
+    this.#labelElement.addEventListener("AriaFocus", this);
     this.#labelElement.addEventListener("contextmenu", e => {
       e.preventDefault();
       gBrowser.tabGroupMenu.openEditModal(this);
@@ -462,25 +463,46 @@ export class MozTabbrowserTabGroup extends MozXULElement {
     this.#labelElement?.setAttribute("aria-label", tabGroupName);
     this.#labelElement?.setAttribute("aria-level", "1");
 
-    let tabGroupDescriptionL10nID;
-    if (this.collapsed) {
-      this.#labelElement?.setAttribute("aria-haspopup", "menu");
-      this.#labelElement?.setAttribute("aria-expanded", "false");
-      tabGroupDescriptionL10nID = this.hasAttribute("previewpanelactive")
-        ? "tab-group-preview-open-description"
-        : "tab-group-preview-closed-description";
-    } else {
-      this.#labelElement?.removeAttribute("aria-haspopup");
-      this.#labelElement?.setAttribute("aria-expanded", "true");
-      tabGroupDescriptionL10nID = "tab-group-description";
-    }
+    this.#labelElement?.setAttribute(
+      "aria-expanded",
+      this.collapsed ? "false" : "true"
+    );
+    this.#updateLabelA11yDescription();
     let tabGroupDescription = await gBrowser.tabLocalization.formatValue(
-      tabGroupDescriptionL10nID,
+      "tab-group-description",
       {
         tabGroupName,
       }
     );
     this.#labelElement?.setAttribute("aria-description", tabGroupDescription);
+  }
+
+  /**
+   * While a collapsed group's label has keyboard focus, describe it to
+   * assistive technology with the names of the tabs in the group, the same
+   * information the group preview shows visually.
+   */
+  async #updateLabelA11yDescription() {
+    let tabContainer = gBrowser.tabContainer;
+    let isLabelFocused = () =>
+      this.#labelElement && tabContainer.ariaFocusedItem == this.#labelElement;
+    if (!isLabelFocused()) {
+      return;
+    }
+    if (!this.collapsed) {
+      this.#labelElement.removeAttribute("aria-describedby");
+      return;
+    }
+    let tabNames = new Intl.ListFormat(Services.locale.appLocalesAsBCP47, {
+      type: "conjunction",
+    }).format(this.tabs.map(tab => tab.label));
+    let description = await gBrowser.tabLocalization.formatValue(
+      "tab-group-collapsed-description",
+      { tabNames }
+    );
+    if (isLabelFocused() && this.collapsed) {
+      tabContainer.setItemA11yDescription(this.#labelElement, description);
+    }
   }
 
   async #updateTooltip() {
@@ -696,7 +718,6 @@ export class MozTabbrowserTabGroup extends MozXULElement {
    */
   set hoverPreviewPanelActive(val) {
     this.toggleAttribute("previewpanelactive", val);
-    this.#updateLabelAriaAttributes();
   }
 
   /**
@@ -837,6 +858,10 @@ export class MozTabbrowserTabGroup extends MozXULElement {
         new CustomEvent("TabGroupLabelHoverStart", { bubbles: true })
       );
     }
+  }
+
+  on_AriaFocus() {
+    this.#updateLabelA11yDescription();
   }
 
   /**

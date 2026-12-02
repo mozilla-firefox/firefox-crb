@@ -221,18 +221,7 @@ add_task(async function test_tabGroupPreviewA11y() {
   const tab = BrowserTestUtils.addTab(gBrowser, "about:blank");
   const group = gBrowser.addTabGroup([tab]);
 
-  Assert.ok(
-    !group.labelElement.getAttribute("aria-haspopup"),
-    "Group label does not have aria-haspopup attribute"
-  );
-
   await TabGroupTestUtils.toggleCollapsed(group, true);
-
-  Assert.equal(
-    group.labelElement.getAttribute("aria-haspopup"),
-    "menu",
-    'Group label has aria-haspopup="menu"'
-  );
 
   info("opening collapsed group preview");
   let groupPreview = document.getElementById("tabgroup-preview-panel");
@@ -255,10 +244,10 @@ add_task(async function test_tabGroupPreviewA11y() {
     "Tabs in a collapsed group",
     "Group preview panel has correct label"
   );
-  Assert.equal(
-    group.labelElement.getAttribute("aria-description"),
-    "Tabs list open",
-    "Group label has a description indicating the preview is open"
+  Assert.deepEqual(
+    groupPreview.ariaLabelledByElements,
+    [group.labelElement, groupPreview],
+    "Group preview panel is labelled by the group label and its own label"
   );
   Assert.equal(
     groupPreview.querySelector("toolbarbutton").getAttribute("role"),
@@ -277,12 +266,6 @@ add_task(async function test_tabGroupPreviewA11y() {
     window
   );
   await groupPreviewHidden;
-
-  Assert.equal(
-    group.labelElement.getAttribute("aria-description"),
-    "Tabs list closed",
-    "Group label has a description indicating the preview is closed"
-  );
 
   await TabGroupTestUtils.removeTabGroup(group);
   await SpecialPowers.popPrefEnv();
