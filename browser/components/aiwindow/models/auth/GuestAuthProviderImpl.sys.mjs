@@ -111,6 +111,7 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
         headers: {
           Accept: "application/json",
           Authorization: `Bearer ${token}`,
+          ...lazy.openAIEngine.mockErrorHeaders("refresh"),
         },
       });
       if (!response.ok) {
@@ -188,7 +189,10 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
   async #signInWithFetch(url) {
     const response = await fetch(url, {
       credentials: "omit",
-      headers: { Accept: "application/json" },
+      headers: {
+        Accept: "application/json",
+        ...lazy.openAIEngine.mockErrorHeaders("issue"),
+      },
     });
     if (!response.ok) {
       if (
