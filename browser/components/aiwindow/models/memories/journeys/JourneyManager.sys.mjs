@@ -22,9 +22,6 @@ export const MAX_NUM_URLS_PER_MEMORY = 10;
 // Max number of messages to include per conversation in journey prompts.
 export const MAX_MESSAGES_PER_CONVERSATION_FOR_JOURNEY_PROMPT = 3;
 
-let _savedLoadPromptDescriptor = null;
-let _savedGetConversationsByIdDescriptor = null;
-
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
@@ -839,37 +836,5 @@ export const JourneyManager = {
     return JOURNEY_SUPPORTED_LOCALES.some(
       locale => appLocale === locale || appLocale.startsWith(`${locale}-`)
     );
-  },
-
-  _setLoadPromptForTesting(fn) {
-    if (fn !== null) {
-      _savedLoadPromptDescriptor = Object.getOwnPropertyDescriptor(
-        lazy,
-        "loadPrompt"
-      );
-      lazy.loadPrompt = fn;
-    } else if (_savedLoadPromptDescriptor) {
-      // eslint-disable-next-line mozilla/valid-lazy
-      Object.defineProperty(lazy, "loadPrompt", _savedLoadPromptDescriptor);
-      _savedLoadPromptDescriptor = null;
-    }
-  },
-
-  _setGetConversationsByIdForTesting(fn) {
-    if (fn !== null) {
-      _savedGetConversationsByIdDescriptor = Object.getOwnPropertyDescriptor(
-        lazy,
-        "getConversationsById"
-      );
-      lazy.getConversationsById = fn;
-    } else if (_savedGetConversationsByIdDescriptor) {
-      // eslint-disable-next-line mozilla/valid-lazy
-      Object.defineProperty(
-        lazy,
-        "getConversationsById",
-        _savedGetConversationsByIdDescriptor
-      );
-      _savedGetConversationsByIdDescriptor = null;
-    }
   },
 };
