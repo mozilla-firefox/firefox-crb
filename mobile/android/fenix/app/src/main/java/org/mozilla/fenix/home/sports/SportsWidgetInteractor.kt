@@ -16,6 +16,9 @@ interface SportsWidgetInteractor {
     /** Called when the user selects the "Wallpapers" menu item of the sports widget. */
     fun onSportsWidgetWallpapersClicked()
 
+    /** Called when the user selects the refresh button on the sports widget. */
+    fun onSportsWidgetRefreshClicked(source: LiveMatchRefreshSource)
+
     /**
      * Called when the user selects the "Share" menu item of the sports widget.
      *
