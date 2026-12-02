@@ -4079,10 +4079,10 @@
   mirror: always
 
 # Whether the muted content attribute acts as a live fallback for the muted
-# state. Gated to Nightly while other engines have not shipped this behavior.
+# state.
 - name: dom.media.muted-state.enabled
   type: bool
-  value: @IS_NIGHTLY_BUILD@
+  value: true
   mirror: always
 
 # WebCodecs API
