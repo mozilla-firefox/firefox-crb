@@ -60,3 +60,35 @@ diff:
             - 'taskcluster/kinds/**'
             - 'taskcluster/**/*.py'
             - 'taskcluster/requirements.txt'
+
+thunderbird-decision:
+    description: Run the Thunderbird decision task without downstream tasks
+    platform: linux
+    worker-type: t-linux-docker-amd
+    run-on-projects: [autoland]
+    run-on-repo-type: [hg]
+    treeherder:
+        platform: gecko-decision/opt
+        symbol: DTB
+        kind: other
+        tier: 2
+    worker:
+        docker-image: {in-tree: lint}
+        max-run-time: 3600
+        env:
+            MOZ_UPLOAD_DIR: /builds/worker/artifacts
+            REPOSITORIES: '{"gecko": "Firefox", "comm": "Thunderbird"}'
+            COMM_BASE_REPOSITORY: https://hg.mozilla.org/comm-central
+            COMM_HEAD_REPOSITORY: https://hg.mozilla.org/comm-central
+            COMM_HEAD_REF: default
+            COMM_REPOSITORY_TYPE: hg
+            HG_STORE_PATH: /builds/worker/checkouts/hg-store
+        artifacts:
+            - type: directory
+              name: public
+              path: /builds/worker/artifacts
+    run:
+        using: run-task
+        comm-checkout: true
+        cwd: "{checkout}"
+        command: bash taskcluster/scripts/misc/thunderbird-decision.sh
