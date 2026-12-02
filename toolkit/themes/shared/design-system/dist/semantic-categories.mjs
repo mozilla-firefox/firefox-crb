@@ -2062,6 +2062,17 @@ export const tokensTable = {
       value: "var(--motion-easing-standard)",
       name: "--sidebar-panel-content-motion-easing-fade",
     },
+    {
+      value: "var(--motion-easing-standard)",
+      name: "--confirmation-hint-motion-easing",
+    },
+    { value: "130ms", name: "--confirmation-hint-motion-duration-enter" },
+    { value: "3000ms", name: "--confirmation-hint-motion-duration-visible" },
+    { value: "600ms", name: "--confirmation-hint-motion-delay" },
+    {
+      value: "220ms",
+      name: "--confirmation-hint-motion-checkmark-draw-duration",
+    },
   ],
   size: [
     { value: "40px", name: "--size-image-xsmall" },
@@ -5502,6 +5513,11 @@ export const variableLookupTable = {
   "panel-list-box-shadow": { default: "var(--popup-box-shadow)" },
   "panel-list-padding-block": { default: "var(--panel-padding-block)" },
   "panel-list-text-color": "var(--text-color)",
+  "confirmation-hint-motion-easing": "var(--motion-easing-standard)",
+  "confirmation-hint-motion-duration-enter": "130ms",
+  "confirmation-hint-motion-duration-visible": "3000ms",
+  "confirmation-hint-motion-delay": "600ms",
+  "confirmation-hint-motion-checkmark-draw-duration": "220ms",
   "tab-attention-dot-color": "var(--color-accent-attention)",
   "tab-background-color": {
     default: "transparent",
