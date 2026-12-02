@@ -128,7 +128,7 @@ add_task(async function test_memories_toggle_telemetry() {
   let MemoryStore;
   try {
     ({ MemoryStore } = ChromeUtils.importESModule(
-      "moz-src:///browser/components/aiwindow/services/MemoryStore.sys.mjs"
+      "moz-src:///browser/components/aiwindow/models/memories/MemoryStore.sys.mjs"
     ));
     const preExistingMemories = await MemoryStore.getMemories({
       includeSoftDeleted: true,
@@ -428,7 +428,7 @@ add_task(async function test_memories_count_metric() {
   Services.fog.testResetFOG();
 
   const { MemoryStore } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/aiwindow/services/MemoryStore.sys.mjs"
+    "moz-src:///browser/components/aiwindow/models/memories/MemoryStore.sys.mjs"
   );
   const existingMemories = await MemoryStore.getMemories({
     includeSoftDeleted: true,
@@ -475,7 +475,7 @@ add_task(async function test_memories_last_updated_metric() {
   Services.fog.testResetFOG();
 
   const { MemoryStore } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/aiwindow/services/MemoryStore.sys.mjs"
+    "moz-src:///browser/components/aiwindow/models/memories/MemoryStore.sys.mjs"
   );
 
   const memory = {
@@ -810,7 +810,7 @@ add_task(async function test_memory_removed_panel_telemetry() {
   let MemoryStore;
   try {
     ({ MemoryStore } = ChromeUtils.importESModule(
-      "moz-src:///browser/components/aiwindow/services/MemoryStore.sys.mjs"
+      "moz-src:///browser/components/aiwindow/models/memories/MemoryStore.sys.mjs"
     ));
     const preExistingMemories = await MemoryStore.getMemories({
       includeSoftDeleted: true,
@@ -914,7 +914,7 @@ add_task(async function test_memory_removed_panel_telemetry_last_memory() {
   let MemoryStore;
   try {
     ({ MemoryStore } = ChromeUtils.importESModule(
-      "moz-src:///browser/components/aiwindow/services/MemoryStore.sys.mjs"
+      "moz-src:///browser/components/aiwindow/models/memories/MemoryStore.sys.mjs"
     ));
     const preExistingMemories = await MemoryStore.getMemories({
       includeSoftDeleted: true,
