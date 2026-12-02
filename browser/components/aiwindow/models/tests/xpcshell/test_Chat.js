@@ -1451,8 +1451,19 @@ add_task(
 );
 
 add_task(
-  async function test_Chat_fetchWithHistory_get_user_memories_returns_error_when_memories_disabled() {
+  async function test_Chat_fetchWithHistory_blocks_memory_tools_when_memories_disabled() {
     const sb = sinon.createSandbox();
+    const memoryTools = [
+      ["get_user_memories", "getUserMemories", {}],
+      [
+        "add_memory",
+        "addMemory",
+        {
+          memorySummary: "Likes tea",
+          containsPersonallyIdentifiableInfo: false,
+        },
+      ],
+    ];
     try {
       let callCount = 0;
       const fakeEngine = {
@@ -1461,15 +1472,10 @@ add_task(
           async function* gen() {
             if (callCount === 1) {
               yield {
-                toolCalls: [
-                  {
-                    id: "call_get_user_memories_001",
-                    function: {
-                      name: "get_user_memories",
-                      arguments: JSON.stringify({}),
-                    },
-                  },
-                ],
+                toolCalls: memoryTools.map(([name, , args]) => ({
+                  id: `call_${name}`,
+                  function: { name, arguments: JSON.stringify(args) },
+                })),
               };
             } else {
               yield { text: "Final answer." };
@@ -1482,7 +1488,9 @@ add_task(
         },
       };
 
-      sb.stub(toolFns, "getUserMemories").resolves("list of memories");
+      for (const [, handler] of memoryTools) {
+        sb.stub(toolFns, handler);
+      }
       sb.stub(AuthProvider, "getToken").resolves("mock_token");
 
       const conversation = new ChatConversation({
@@ -1506,24 +1514,20 @@ add_task(
         conversation,
       });
 
-      Assert.ok(
-        !toolFns.getUserMemories.calledOnce,
-        "get_user_memories should not be called when memories are disabled"
-      );
-
-      // Verify tool response is in conversation with correct text
       const toolMessages = conversation.messages.filter(
         msg => msg.role === MESSAGE_ROLE.TOOL
       );
-      const getUserMemoriesErrorMsg = toolMessages.find(msg =>
-        String(msg.content?.body).includes(
-          "ERROR: get_user_memories tool call error:"
-        )
-      );
-      Assert.ok(
-        getUserMemoriesErrorMsg,
-        "get_user_memories error should be raised when memories are disabled"
-      );
+      for (const [name, handler] of memoryTools) {
+        Assert.ok(toolFns[handler].notCalled, `${name} was blocked`);
+        Assert.ok(
+          toolMessages.some(msg =>
+            String(msg.content?.body).includes(
+              `ERROR: ${name} tool call error:`
+            )
+          ),
+          `${name} reports the memory opt-out`
+        );
+      }
     } finally {
       sb.restore();
     }
