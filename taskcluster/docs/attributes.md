@@ -186,6 +186,12 @@ some kinds, `-j` also matches against `build_platform`.
 Set on the performance test tasks that run the test twice on one machine, for
 two builds or two browsers. The perf cron targets skip these tasks.
 
+## ab_same_device
+
+Set on try performance test tasks that `./mach try perf --ab-same-device` turned into
+interleaved AB tasks. Such a task runs the base and new builds in alternating
+rounds on one machine and writes `ab-comparison.json`.
+
 ## supports_ab_profiles
 
 Set on the performance test tasks that an AB task can be derived from. An AB

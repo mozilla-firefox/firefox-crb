@@ -2195,5 +2195,120 @@ def test_worker_override_new_only(
     assert save_cache.call_count == expected_cache_calls
 
 
+AB_FIREFOX = "test-linux2404-64-shippable/opt-browsertime-tp6-firefox-amazon"
+
+
+def test_ab_same_device_unsupported_tasks():
+    a55 = "test-android-hw-a55-14-0-aarch64-shippable/opt-browsertime-benchmark"
+    emulator = "test-android-em-14-arm64-shippable/opt-browsertime-benchmark"
+    assert PerfParser.get_ab_same_device_unsupported_tasks([
+        AB_FIREFOX,
+        "test-linux2404-64-shippable/opt-browsertime-tp6-chrome-amazon",
+        "test-linux2404-64-shippable/opt-talos-tp5o",
+        f"{a55}-speedometer3-mobile-fenix",
+        f"{a55}-speedometer3-mobile-geckoview",
+        f"{a55}-speedometer3-mobile-chrome-m",
+        f"{a55}-speedometer3-mobile-refbrow",
+        f"{emulator}-speedometer3-mobile-fenix",
+    ]) == [
+        f"{emulator}-speedometer3-mobile-fenix",
+        f"{a55}-speedometer3-mobile-chrome-m",
+        f"{a55}-speedometer3-mobile-refbrow",
+        "test-linux2404-64-shippable/opt-browsertime-tp6-chrome-amazon",
+        "test-linux2404-64-shippable/opt-talos-tp5o",
+    ]
+
+
+def test_ab_same_device_build_tasks(tmp_path):
+    full_task_set = tmp_path / "full_task_set"
+    full_task_set.write_text(
+        json.dumps({
+            AB_FIREFOX: {
+                "dependencies": {
+                    "build": "build-linux64-shippable/opt",
+                    "toolchain-browsertime": "toolchain-browsertime",
+                    "fetch-linux64-ffmpeg-7.1": "fetch-linux64-ffmpeg-7.1",
+                }
+            }
+        })
+    )
+    assert PerfParser.get_ab_same_device_build_tasks(full_task_set, [AB_FIREFOX]) == [
+        "build-linux64-shippable/opt"
+    ]
+    with pytest.raises(Exception, match="not in the full task set"):
+        PerfParser.get_ab_same_device_build_tasks(full_task_set, ["missing"])
+
+
+def test_setup_ab_same_device_try_config_push_to_vcs():
+    PerfParser.push_info = PerfPushInfo()
+    PerfParser.push_info.base_revision = "c" * 40
+    params = {}
+    PerfParser.setup_ab_same_device_try_config(
+        params,
+        {"rounds": 4, "page_cycles": 5, "browser_cycles": 2},
+        push_to_vcs=True,
+        dry_run=False,
+    )
+    assert json.loads(
+        params["try_task_config"]["env"]["PERF_AB_SAME_DEVICE_CONFIG"]
+    ) == {
+        "base_project": "try",
+        "browser_cycles": 2,
+        "base_revision": "c" * 40,
+        "page_cycles": 5,
+        "rounds": 4,
+    }
+
+
+def test_setup_ab_same_device_try_config_lando():
+    PerfParser.push_info = PerfPushInfo()
+    PerfParser.push_info.base_lando_commit_id = 1234
+    params = {}
+    with mock.patch.object(
+        PerfParser, "wait_for_lando_revision", return_value="d" * 40
+    ) as wait:
+        PerfParser.setup_ab_same_device_try_config(
+            params, {"rounds": 6}, push_to_vcs=False, dry_run=False
+        )
+    wait.assert_called_once_with(1234)
+    settings = json.loads(
+        params["try_task_config"]["env"]["PERF_AB_SAME_DEVICE_CONFIG"]
+    )
+    assert settings["base_revision"] == "d" * 40
+    assert "page_cycles" not in settings
+
+
+def test_setup_ab_same_device_try_config_needs_full_revision():
+    PerfParser.push_info = PerfPushInfo()
+    PerfParser.push_info.base_revision = "abc123"
+    with pytest.raises(Exception, match="full base revision"):
+        PerfParser.setup_ab_same_device_try_config({}, {"rounds": 6}, True, False)
+
+
+def test_wait_for_lando_revision():
+    responses = [
+        mock.Mock(ok=True, json=lambda: {"status": "SUBMITTED"}),
+        mock.Mock(ok=True, json=lambda: {"status": "LANDED", "commit_id": "e" * 40}),
+    ]
+    with mock.patch.object(
+        perf_selector, "get_lando_api_domain", return_value="lando"
+    ), mock.patch.object(perf_selector, "get_repository_object"), mock.patch.object(
+        perf_selector.requests, "get", side_effect=responses
+    ) as get, mock.patch.object(perf_selector.time, "sleep"):
+        assert PerfParser.wait_for_lando_revision(7) == "e" * 40
+    assert get.call_args[0][0] == "https://lando/landing_jobs/7/"
+
+
+def test_wait_for_lando_revision_failed_job():
+    response = mock.Mock(ok=True, json=lambda: {"status": "FAILED", "error": "x"})
+    with mock.patch.object(
+        perf_selector, "get_lando_api_domain", return_value="lando"
+    ), mock.patch.object(perf_selector, "get_repository_object"), mock.patch.object(
+        perf_selector.requests, "get", return_value=response
+    ):
+        with pytest.raises(Exception, match="is FAILED"):
+            PerfParser.wait_for_lando_revision(7)
+
+
 if __name__ == "__main__":
     mozunit.main()

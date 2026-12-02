@@ -14,16 +14,23 @@ transforms. The task runs ``raptor_ab_script.py``, which runs both sides.
 """
 
 import json
+import re
 from copy import deepcopy
 
 from taskgraph.transforms.base import TransformSequence
 from taskgraph.util.treeherder import join_symbol, split_symbol
 
-from gecko_taskgraph.util.perftest import use_raptor_ab_script
+from gecko_taskgraph.util.perftest import is_external_browser, use_raptor_ab_script
 
 transforms = TransformSequence()
 
 FIREFOX_APP = "-firefox-"
+# Apps built by the push itself, on desktop and on Android.
+GECKO_APP = re.compile(r"-(firefox|fenix|geckoview)(-|$)")
+# Set in the try task config by `./mach try perf --ab-same-device`.
+AB_SAME_DEVICE_ENV = "PERF_AB_SAME_DEVICE_CONFIG"
+DEFAULT_ROUNDS = 6
+TREEHERDER_SYMBOL_LIMIT = 25
 CAR_APP = "-custom-car-"
 LABEL_SUFFIX = "-vs-custom-car"
 
@@ -127,3 +134,103 @@ def add_vs_car_tasks(config, tasks):
     ]
     yield from tasks
     yield from vs_car_tasks
+
+
+def supports_interleaved_ab(task):
+    """Raptor tasks on desktop or Android hardware whose Firefox, Fenix or
+    GeckoView build comes from this push. Emulator tasks would boot the
+    emulator again in every round."""
+    attributes = task["attributes"]
+    env = task["worker"].get("env", {})
+    installer = env.get("EXTRA_MOZHARNESS_CONFIG", {})
+    return (
+        "raptor_try_name" in attributes
+        and not attributes.get("ab_profiles")
+        and not attributes.get("test_platform", "").startswith("android-em-")
+        and GECKO_APP.search(task["label"])
+        and not is_external_browser(task["label"])
+        and "installer_url" in installer.get("artifact-reference", "")
+    )
+
+
+def round_perf_flags(settings):
+    """PERF_FLAGS that make each round short. Cold tests ignore page cycles
+    and repeat browser cycles instead."""
+    flags = []
+    for key, flag in (
+        ("page_cycles", "page-cycles"),
+        ("browser_cycles", "browser-cycles"),
+    ):
+        if settings.get(key):
+            flags.append(f"{flag}={int(settings[key])}")
+    return flags
+
+
+def make_interleaved_ab_task(task, settings):
+    rounds = int(settings.get("rounds", DEFAULT_ROUNDS))
+    base_revision = settings["base_revision"]
+    base_project = settings.get("base_project", "try")
+    config = {
+        "rounds": rounds,
+        "round_perf_flags": round_perf_flags(settings),
+        "runs": {
+            "base": {
+                "browser": "firefox",
+                "description": f"{base_revision[:12]} ({base_project})",
+                "base_revision": base_revision,
+                "base_project": base_project,
+            },
+            "new": {"browser": "firefox", "description": "this push"},
+        },
+    }
+    if settings.get("base_wait_minutes"):
+        config["base_wait_minutes"] = int(settings["base_wait_minutes"])
+
+    task["attributes"]["ab_same_device"] = True
+    env = task["worker"]["env"]
+    env["RAPTOR_AB_CONFIG"] = json.dumps(config, sort_keys=True)
+    if (
+        "raptor_script.py" not in json.dumps(task["worker"]["command"])
+        and env.get("MOZHARNESS_SCRIPT") == "raptor_script.py"
+    ):
+        # Android hardware tasks run test-linux.sh, which takes the script
+        # from the environment.
+        env["MOZHARNESS_SCRIPT"] = "raptor_ab_script.py"
+    else:
+        task["worker"]["command"] = use_raptor_ab_script(task["worker"]["command"])
+    # Each round is at most one normal run (fewer page cycles make it
+    # shorter), and every round repeats the mozharness setup. Allow a full run
+    # per round; the limit only stops hung tasks.
+    task["worker"]["max-run-time"] = min(
+        task["worker"]["max-run-time"] * 2 * rounds, 6 * 60 * 60
+    )
+    group, symbol = split_symbol(task["treeherder"]["symbol"])
+    # Treeherder symbols are at most 25 characters, and this changes every
+    # eligible task in the kind, not only the selected ones.
+    suffix = "-sd"
+    symbol = symbol[: TREEHERDER_SYMBOL_LIMIT - len(suffix)] + suffix
+    task["treeherder"]["symbol"] = join_symbol(group, symbol)
+    task["description"] = (
+        f"Interleaved AB comparison against {base_revision[:12]} "
+        f"({base_project}), {rounds} rounds per build. " + task["description"]
+    )
+    return task
+
+
+@transforms.add
+def add_interleaved_ab(config, tasks):
+    """Turn raptor tasks into interleaved AB tasks for `./mach try perf --ab-same-device`.
+
+    The tasks keep their labels, so the try selection still picks them.
+    """
+    try_config = config.params.get("try_task_config") or {}
+    raw = (try_config.get("env") or {}).get(AB_SAME_DEVICE_ENV)
+    if config.params.get("project") != "try" or not raw:
+        yield from tasks
+        return
+
+    settings = json.loads(raw)
+    for task in tasks:
+        if supports_interleaved_ab(task):
+            task = make_interleaved_ab_task(task, settings)
+        yield task

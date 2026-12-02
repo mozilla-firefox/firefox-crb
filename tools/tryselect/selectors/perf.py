@@ -7,6 +7,8 @@ import itertools
 import json
 import os
 import pathlib
+import re
+import time
 from contextlib import redirect_stdout
 from datetime import datetime, timedelta
 
@@ -15,7 +17,7 @@ from mach.util import get_state_dir
 from mozbuild.base import MozbuildObject
 from mozversioncontrol import get_repository_object
 
-from ..lando import get_lando_instance_id
+from ..lando import get_lando_api_domain, get_lando_instance_id
 from ..push import generate_try_task_config, push_to_try
 from ..util.fzf import (
     FZF_NOT_FOUND,
@@ -187,6 +189,46 @@ class PerfParser(CompareParser):
                 "help": "Like --worker-override, but only for the new revision. The "
                 "base revision runs on the default worker pool. The argument should "
                 "be `<alias>=<worker-pool>`. Can be specified multiple times.",
+            },
+        ],
+        [
+            ["--ab-same-device"],
+            {
+                "action": "store_true",
+                "default": False,
+                "help": "Compare on one machine: each selected task runs the base "
+                "and new builds in alternating rounds, and writes "
+                "ab-comparison.json. The base push only builds. Browsertime tasks "
+                "of Firefox, Fenix or GeckoView on desktop or Android hardware only.",
+            },
+        ],
+        [
+            ["--ab-same-device-rounds"],
+            {
+                "type": int,
+                "default": 6,
+                "dest": "ab_same_device_rounds",
+                "help": "Rounds per build in --ab-same-device mode (default: 6).",
+            },
+        ],
+        [
+            ["--ab-same-device-page-cycles"],
+            {
+                "type": int,
+                "default": None,
+                "dest": "ab_same_device_page_cycles",
+                "help": "Page cycles (benchmark iterations) per round in --ab-same-device mode. "
+                "Without it each round is a full run of the test.",
+            },
+        ],
+        [
+            ["--ab-same-device-browser-cycles"],
+            {
+                "type": int,
+                "default": None,
+                "dest": "ab_same_device_browser_cycles",
+                "help": "Browser cycles per round in --ab-same-device mode, for "
+                "cold tests (which ignore page cycles).",
             },
         ],
         [
@@ -1174,6 +1216,38 @@ class PerfParser(CompareParser):
                 or PerfParser.push_info.base_revision
             )
 
+    def setup_ab_same_device_try_config(
+        try_config_params, same_device_settings, push_to_vcs, dry_run
+    ):
+        """Tell the new push's tasks which base build to compare against.
+
+        gecko_taskgraph/transforms/raptor_ab.py reads PERF_AB_SAME_DEVICE_CONFIG and turns
+        the selected tasks into interleaved AB tasks.
+        """
+        push_info = PerfParser.push_info
+        if dry_run:
+            base_revision = "0" * 40
+        elif push_to_vcs:
+            base_revision = push_info.base_revision
+        else:
+            base_revision = PerfParser.wait_for_lando_revision(
+                push_info.base_lando_commit_id
+            )
+        if not base_revision or len(base_revision) != 40:
+            raise Exception(
+                f"Need the full base revision for --ab-same-device, got {base_revision!r}"
+            )
+        settings = {
+            "base_revision": base_revision,
+            "base_project": "try",
+            "rounds": same_device_settings["rounds"],
+        }
+        for key in ("page_cycles", "browser_cycles"):
+            if same_device_settings.get(key):
+                settings[key] = same_device_settings[key]
+        env = try_config_params.setdefault("try_task_config", {}).setdefault("env", {})
+        env["PERF_AB_SAME_DEVICE_CONFIG"] = json.dumps(settings, sort_keys=True)
+
     def get_base_push_info(push_to_vcs):
         """
         Get the base push info to add to the commit message so we can link to
@@ -1215,6 +1289,62 @@ class PerfParser(CompareParser):
                 max(suite_counts, key=suite_counts.get)
             ]["framework"]
 
+    def get_ab_same_device_unsupported_tasks(selected_tasks):
+        """The selected tasks that --ab-same-device cannot run. This matches
+        supports_interleaved_ab in gecko_taskgraph/transforms/raptor_ab.py."""
+        external = ("safari", "chrome", "custom-car", "cstm-car")
+        return sorted(
+            task
+            for task in selected_tasks
+            if "-browsertime-" not in task
+            or not re.search(r"-(firefox|fenix|geckoview)(-|$)", task)
+            or "android-em-" in task
+            or any(browser in task for browser in external)
+        )
+
+    def get_ab_same_device_build_tasks(full_task_set_path, selected_tasks):
+        """The builds (or signed builds) that the selected tasks depend on.
+        Pushing only these for the base revision gives the --ab-same-device tasks a base
+        build without running the tests twice. Fetches and toolchains are left
+        out; the builds pull in what they need."""
+        with open(full_task_set_path) as fh:
+            full_task_set = json.load(fh)
+        build_tasks = set()
+        for label in selected_tasks:
+            task = full_task_set.get(label)
+            if task is None:
+                raise Exception(f"{label} is not in the full task set")
+            build_tasks.update(
+                dependency
+                for dependency in task.get("dependencies", {}).values()
+                if not dependency.startswith(("toolchain-", "fetch-"))
+            )
+        return sorted(build_tasks)
+
+    def wait_for_lando_revision(job_id, timeout=15 * 60, poll=15):
+        """Wait for a Lando try job to land and return its commit hash.
+
+        The --ab-same-device tasks look the base build up by revision, so the new push can
+        only go out once the base push has one.
+        """
+        vcs = get_repository_object(build.topsrcdir)
+        url = f"https://{get_lando_api_domain(vcs)}/landing_jobs/{job_id}/"
+        deadline = time.monotonic() + timeout
+        print(f"Waiting for Lando to push the base revision (job {job_id})...")
+        while time.monotonic() < deadline:
+            response = requests.get(url, timeout=30)
+            if response.ok:
+                job = response.json()
+                status = job.get("status")
+                if status == "LANDED" and job.get("commit_id"):
+                    return job["commit_id"]
+                if status in ("FAILED", "CANCELLED", "ABORTED"):
+                    raise Exception(
+                        f"Lando job {job_id} is {status}: {job.get('error')}"
+                    )
+            time.sleep(poll)
+        raise Exception(f"Lando job {job_id} did not land within {timeout} seconds")
+
     def perf_push_to_try(
         selected_tasks,
         selected_categories,
@@ -1229,6 +1359,7 @@ class PerfParser(CompareParser):
         push_to_vcs,
         metrics,
         worker_override_new_only=None,
+        same_device_settings=None,
     ):
         """Perf-specific push to try method.
 
@@ -1268,6 +1399,12 @@ class PerfParser(CompareParser):
         )
         use_cache = base_comparator and not worker_overrides
         base_run_flag = None
+        base_tasks = selected_tasks
+        if same_device_settings:
+            # The base push only builds, and the --ab-same-device tasks need its
+            # revision, so don't reuse a cached base push.
+            use_cache = False
+            base_tasks = same_device_settings["base_tasks"]
 
         try:
             # redirect_stdout allows us to feed each line into
@@ -1323,7 +1460,7 @@ class PerfParser(CompareParser):
                         f"{base_commit_message}",
                         metrics,
                         try_task_config=generate_try_task_config(
-                            "fuzzy", selected_tasks, params=base_try_config_params
+                            "fuzzy", base_tasks, params=base_try_config_params
                         ),
                         stage_changes=False,
                         dry_run=dry_run,
@@ -1350,7 +1487,7 @@ class PerfParser(CompareParser):
                             f"{base_commit_message}",
                             metrics,
                             try_task_config=generate_try_task_config(
-                                "fuzzy", selected_tasks, params=base_try_config_params
+                                "fuzzy", base_tasks, params=base_try_config_params
                             ),
                             stage_changes=False,
                             dry_run=dry_run,
@@ -1372,6 +1509,10 @@ class PerfParser(CompareParser):
             new_extra_args = list(extra_args)
             comparator_obj.setup_new_revision(new_extra_args)
             PerfParser.setup_try_config(try_config_params, new_extra_args)
+            if same_device_settings:
+                PerfParser.setup_ab_same_device_try_config(
+                    try_config_params, same_device_settings, push_to_vcs, dry_run
+                )
             if not single_run:
                 new_commit_message += PerfParser.get_base_push_info(push_to_vcs)
 
@@ -1600,6 +1741,36 @@ class PerfParser(CompareParser):
         if detect_changes:
             PerfParser.inject_change_detector(base_cmd, all_tasks, selected_tasks)
 
+        same_device_settings = None
+        if kwargs.get("ab_same_device"):
+            if single_run:
+                print(
+                    "--ab-same-device compares two builds, so it cannot be used with --single-run"
+                )
+                return
+            if kwargs.get("comparator", "BasePerfComparator") != "BasePerfComparator":
+                print("--ab-same-device cannot be used with a custom --comparator")
+                return
+            unsupported = PerfParser.get_ab_same_device_unsupported_tasks(
+                selected_tasks
+            )
+            if unsupported:
+                print(
+                    "--ab-same-device only supports browsertime tasks of Firefox, Fenix "
+                    "or GeckoView on desktop or Android hardware. "
+                    "Remove these tasks from the selection:\n  "
+                    + "\n  ".join(unsupported)
+                )
+                return
+            same_device_settings = {
+                "rounds": kwargs.get("ab_same_device_rounds", 6),
+                "page_cycles": kwargs.get("ab_same_device_page_cycles"),
+                "browser_cycles": kwargs.get("ab_same_device_browser_cycles"),
+                "base_tasks": PerfParser.get_ab_same_device_build_tasks(
+                    full_task_set, selected_tasks
+                ),
+            }
+
         PerfParser.get_majority_framework(selected_tasks)
         PerfParser.perf_push_to_try(
             selected_tasks,
@@ -1615,6 +1786,7 @@ class PerfParser(CompareParser):
             push_to_vcs,
             kwargs.get("metrics"),
             kwargs.get("worker_override_new_only"),
+            same_device_settings=same_device_settings,
         )
 
     def run_category_checks():
@@ -1705,11 +1877,19 @@ def run(**kwargs):
                 % PerfParser.push_info.get_perfcompare_settings_lando()
             )
 
-        print(
-            "\n!!!NOTE!!!\n You'll be able to find a performance comparison here "
-            "once the tests are complete (the autodetected framework selection may not "
-            f"show all of your tests):\n {perfcompare_url}\n"
-        )
+        if kwargs.get("ab_same_device"):
+            print(
+                "\n!!!NOTE!!!\n The base push only builds. Each test task in the "
+                "local revision's push runs both builds on one machine and writes "
+                "the comparison to its ab-comparison.json artifact, with a summary "
+                "at the end of its log. PerfCompare does not show --ab-same-device results yet.\n"
+            )
+        else:
+            print(
+                "\n!!!NOTE!!!\n You'll be able to find a performance comparison here "
+                "once the tests are complete (the autodetected framework selection may not "
+                f"show all of your tests):\n {perfcompare_url}\n"
+            )
 
         print("\n*******************************************************")
         print("*          2 commits/try-runs were created...         *")
