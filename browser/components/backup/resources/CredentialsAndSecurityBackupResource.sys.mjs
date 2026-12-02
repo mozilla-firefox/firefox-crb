@@ -12,6 +12,15 @@ ChromeUtils.defineESModuleGetters(lazy, {
   OSKeyStore: "resource://gre/modules/OSKeyStore.sys.mjs",
 });
 
+ChromeUtils.defineLazyGetter(lazy, "logConsole", function () {
+  return console.createInstance({
+    logModule: "CredentialsAndSecurityBackupResource",
+    maxLogLevel: Services.prefs.getBoolPref("browser.backup.log", false)
+      ? "Debug"
+      : "Warn",
+  });
+});
+
 XPCOMUtils.defineLazyServiceGetter(
   lazy,
   "nativeOSKeyStore",
@@ -97,9 +106,13 @@ export class CredentialsAndSecurityBackupResource extends BackupResource {
   async encryptAutofillData(AUTOFILL_RECORDS_PATH) {
     let autofillRecords = await IOUtils.readJSON(AUTOFILL_RECORDS_PATH);
 
-    for (let creditCard of autofillRecords.creditCards) {
+    for (let creditCard of [...autofillRecords.creditCards]) {
       let oldEncryptedCard = creditCard["cc-number-encrypted"];
-      if (oldEncryptedCard) {
+      if (!oldEncryptedCard) {
+        continue;
+      }
+
+      try {
         let plaintextCard;
         // We use the native OSKeyStore backend to decrypt the bytes with the
         // original secret in order to skip authentication dialogs.
@@ -125,6 +138,14 @@ export class CredentialsAndSecurityBackupResource extends BackupResource {
         // encrypting the card with it.
         let newEncryptedCard = await lazy.OSKeyStore.encrypt(plaintextCard);
         creditCard["cc-number-encrypted"] = newEncryptedCard;
+      } catch (error) {
+        // The card can't be decrypted, so it would be unusable after recovery.
+        // Drop it rather than failing the whole recovery.
+        lazy.logConsole.error("Dropping undecryptable credit card", error);
+        autofillRecords.creditCards.splice(
+          autofillRecords.creditCards.indexOf(creditCard),
+          1
+        );
       }
     }
 
