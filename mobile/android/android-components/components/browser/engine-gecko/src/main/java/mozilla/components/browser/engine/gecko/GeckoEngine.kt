@@ -1886,6 +1886,12 @@ class GeckoEngine(
                         value?.let { runtime.settings.setPostQuantumKeyExchangeEnabled(value) }
                     }
 
+                override var mlDsaEnabled: Boolean?
+                    get() = runtime.settings.mlDsaEnabled
+                    set(value) {
+                        value?.let { runtime.settings.setMlDsaEnabled(value) }
+                    }
+
                 override var dohAutoselectEnabled: Boolean
                     get() = runtime.settings.dohAutoselectEnabled
                     set(value) {
@@ -2032,6 +2038,7 @@ class GeckoEngine(
                     this.cookieBehaviorOptInPartitioningPBM = it.cookieBehaviorOptInPartitioningPBM
                     this.certificateTransparencyMode = it.certificateTransparencyMode
                     this.postQuantumKeyExchangeEnabled = it.postQuantumKeyExchangeEnabled
+                    this.mlDsaEnabled = it.mlDsaEnabled
                     this.dohAutoselectEnabled = it.dohAutoselectEnabled
                     this.bannedPorts = it.bannedPorts
                     this.lnaBlockingEnabled = it.lnaBlockingEnabled

@@ -862,6 +862,41 @@ class RuntimeSettingsTest : BaseSessionTest() {
     }
 
     @Test
+    fun mlDsaEnabled() {
+        val geckoRuntimeSettings = sessionRule.runtime.settings
+
+        geckoRuntimeSettings.setMlDsaEnabled(false)
+
+        assertThat(
+            "ML-DSA should be disabled",
+            geckoRuntimeSettings.mlDsaEnabled,
+            equalTo(false),
+        )
+
+        val disabledPreference = (sessionRule.getPrefs("security.tls.enable_mldsa").get(0)) as Boolean
+        assertThat(
+            "The security.tls.enable_mldsa preference should be set to false",
+            disabledPreference,
+            equalTo(false),
+        )
+
+        geckoRuntimeSettings.setMlDsaEnabled(true)
+
+        assertThat(
+            "ML-DSA should be enabled",
+            geckoRuntimeSettings.mlDsaEnabled,
+            equalTo(true),
+        )
+
+        val enabledPreference = (sessionRule.getPrefs("security.tls.enable_mldsa").get(0)) as Boolean
+        assertThat(
+            "The security.tls.enable_mldsa preference should be set to true",
+            enabledPreference,
+            equalTo(true),
+        )
+    }
+
+    @Test
     fun sameDocumentNavigationOverridesLoadTypeEnabled() {
         val geckoRuntimeSettings = sessionRule.runtime.settings
 

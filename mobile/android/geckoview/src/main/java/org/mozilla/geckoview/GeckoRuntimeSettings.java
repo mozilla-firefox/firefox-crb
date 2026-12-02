@@ -858,6 +858,8 @@ public final class GeckoRuntimeSettings extends RuntimeSettings {
       new PrefWithoutDefault<Boolean>("security.tls.enable_kyber");
   /* package */ final PrefWithoutDefault<Boolean> mPostQuantumKeyExchangeHttp3Enabled =
       new PrefWithoutDefault<Boolean>("network.http.http3.enable_kyber");
+  /* package */ final PrefWithoutDefault<Boolean> mMlDsaEnabled =
+      new PrefWithoutDefault<Boolean>("security.tls.enable_mldsa");
   /* package */ final Pref<Boolean> mDohAutoselectEnabled =
       new Pref<Boolean>("network.android_doh.autoselect_enabled", false);
   /* package */ final Pref<Boolean> mSameDocumentNavigationOverridesLoadType =
@@ -2460,6 +2462,27 @@ public final class GeckoRuntimeSettings extends RuntimeSettings {
     final Boolean tlsEnabled = mPostQuantumKeyExchangeTLSEnabled.get();
     final Boolean h3Enabled = mPostQuantumKeyExchangeHttp3Enabled.get();
     return (tlsEnabled != null && tlsEnabled) && (h3Enabled != null && h3Enabled);
+  }
+
+  /**
+   * Set the preference that controls the use of ML-DSA in TLS and in certificate verification.
+   *
+   * @param enable Whether to enable or disable ML-DSA.
+   * @return This GeckoRuntimeSettings instance
+   */
+  public @NonNull GeckoRuntimeSettings setMlDsaEnabled(final boolean enable) {
+    mMlDsaEnabled.commit(enable);
+    return this;
+  }
+
+  /**
+   * Get whether ML-DSA is enabled in TLS and in certificate verification.
+   *
+   * @return Whether ML-DSA is enabled.
+   */
+  public boolean getMlDsaEnabled() {
+    final Boolean enabled = mMlDsaEnabled.get();
+    return enabled != null && enabled;
   }
 
   /**

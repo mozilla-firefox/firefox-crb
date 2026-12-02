@@ -207,6 +207,7 @@ class Core(
                 parallelMarkingEnabled = FxNimbus.features.javascript.value().parallelMarkingEnabled,
                 certificateTransparencyMode = FxNimbus.features.pki.value().certificateTransparencyMode,
                 postQuantumKeyExchangeEnabled = FxNimbus.features.pqcrypto.value().postQuantumKeyExchangeEnabled,
+                mlDsaEnabled = FxNimbus.features.pqcrypto.value().mlDsaEnabled,
                 dohAutoselectEnabled = FxNimbus.features.doh.value().autoselectEnabled,
                 bannedPorts = FxNimbus.features.networkingBannedPorts.value().bannedPortList,
                 lnaBlockingEnabled = context.components.settings.isLnaBlockingEnabled,

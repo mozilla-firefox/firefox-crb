@@ -13,6 +13,12 @@ exclude: true
 
 ⚠️  breaking change and deprecation notices
 
+## v163
+- Added support for controlling `security.tls.enable_mldsa` via [`GeckoRuntimeSettings.setMlDsaEnabled`][163.1] and [`GeckoRuntimeSettings.getMlDsaEnabled`][163.2] ([bug 2100583]({{bugzilla}}2100583))
+
+[163.1]: {{javadoc_uri}}/GeckoRuntimeSettings.html#setMlDsaEnabled(boolean)
+[163.2]: {{javadoc_uri}}/GeckoRuntimeSettings.html#getMlDsaEnabled()
+
 ## v162
 - [`setKeepActive`][162.1] now returns whether a `GeckoView` skipped deactivating the session while it was kept active. ([bug 2075323]({{bugzilla}}2075323))
 - Added experimental [`GeckoRuntimeSettings.Builder.creditCardSecurityCodeEnabled`][162.2],
@@ -2155,4 +2161,4 @@ to allow adding gecko profiler markers.
 [65.24]: {{javadoc_uri}}/CrashReporter.html#sendCrashReport(android.content.Context,android.os.Bundle,java.lang.String)
 [65.25]: {{javadoc_uri}}/GeckoResult.html
 
-[api-version]: 3178a28d2e02b0ea9be0beb5d7c15ba598177d00
+[api-version]: 2c91d795d4c039a877b5af86c539526189a555fe
