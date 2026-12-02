@@ -14,6 +14,7 @@ const lazy = XPCOMUtils.declareLazy({
     pref: "webextensions.storage.session.enforceQuota",
     default: false,
   },
+  Schemas: "resource://gre/modules/Schemas.sys.mjs",
 });
 
 function isStructuredCloneHolder(value) {
@@ -526,7 +527,14 @@ ChromeUtils.defineLazyGetter(ExtensionStorage, "extensionDir", () =>
 ExtensionStorage.init();
 
 class QuotaMap extends Map {
-  static QUOTA_BYTES = 10485760;
+  static get QUOTA_BYTES() {
+    return lazy.ExtensionCommon.redefineGetter(
+      this,
+      "QUOTA_BYTES",
+      lazy.Schemas.getNamespace("storage").get("session").properties.QUOTA_BYTES
+        .value
+    );
+  }
 
   bytesUsed = 0;
 
@@ -556,7 +564,7 @@ class QuotaMap extends Map {
       after += this.getSizeDelta(key, holder);
     }
 
-    if (after > QuotaMap.QUOTA_BYTES && lazy.enforceSessionQuota) {
+    if (lazy.enforceSessionQuota && after > QuotaMap.QUOTA_BYTES) {
       throw new ExtensionError(
         "QuotaExceededError: storage.session API call exceeded its quota limitations."
       );
@@ -588,11 +596,6 @@ export var extensionStorageSession = {
 
   /** @type {WeakMap<Extension, Set<callback>>} */
   listeners: new DefaultWeakMap(_extension => new Set()),
-
-  get QUOTA_BYTES() {
-    // Even if quota is not enforced yet, report the future default of 10MB.
-    return QuotaMap.QUOTA_BYTES;
-  },
 
   /**
    * @param {Extension} extension

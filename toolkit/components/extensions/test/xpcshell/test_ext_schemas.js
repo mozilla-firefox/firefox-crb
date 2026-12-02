@@ -11,6 +11,9 @@ let json = [
       prop2: { type: "string" },
       prop3: {
         $ref: "submodule",
+        properties: {
+          prop3subprop: { value: 123 },
+        },
       },
       prop4: {
         $ref: "submodule",
@@ -1036,6 +1039,12 @@ add_task(async function () {
 
   root.testing.prop3.sub_foo();
   wrapper.verify("call", "testing.prop3", "sub_foo", []);
+
+  Assert.equal(
+    root.testing.prop3.prop3subprop,
+    123,
+    "Schema referencing submodule can have its own extra properties."
+  );
 
   Assert.throws(
     () => root.testing.prop4.sub_foo(),

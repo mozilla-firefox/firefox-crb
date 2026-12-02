@@ -2816,7 +2816,7 @@ class SubModuleProperty extends Entry {
   // name: Name of the property stuff is being added to.
   // namespaceName: Namespace in which the property lives.
   // reference: Name of the type defining the functions to add to the property.
-  // properties: Additional properties to add to the module (unsupported).
+  // properties: Additional properties to add to the module.
   constructor(root, schema, path, name, reference, properties, permissions) {
     super(schema);
     this.root = root;
@@ -2837,6 +2837,23 @@ class SubModuleProperty extends Entry {
       type = ns.get(ref);
     }
     return type;
+  }
+
+  get valueProperties() {
+    const value = Object.entries(this.properties)
+      .filter(([_, property]) => "value" in property)
+      .map(
+        ([propertyName, property]) =>
+          new ValueProperty(property, propertyName, property.value)
+      );
+
+    Object.defineProperty(this, "valueProperties", {
+      value,
+      configurable: true,
+      enumerable: true,
+    });
+
+    return value;
   }
 
   getDescriptor(path, context) {
@@ -2860,6 +2877,7 @@ class SubModuleProperty extends Entry {
     }
     let subpath = [...path, this.name];
 
+    // Take functions and events from the referenced sub-module.
     let functions = type.functions;
     for (let fun of functions) {
       context.injectInto(fun, obj, fun.name, subpath, ns);
@@ -2870,7 +2888,10 @@ class SubModuleProperty extends Entry {
       context.injectInto(event, obj, event.name, subpath, ns);
     }
 
-    // TODO: Inject this.properties.
+    // Take property values directly from the schema entry.
+    for (const property of this.valueProperties) {
+      context.injectInto(property, obj, property.name, subpath, ns);
+    }
 
     return {
       descriptor: { value: obj },
