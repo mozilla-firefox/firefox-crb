@@ -962,7 +962,7 @@ async function selectSource(dbg, url, line, column) {
 
 async function closeTab(dbg, url) {
   const source = findSource(dbg, url);
-  await dbg.actions.closeTabForSource(source);
+  await dbg.actions.closeTabForSource(createLocation({ source}));
 }
 
 function countTabs(dbg) {
