@@ -55,8 +55,6 @@ firefox-appdir = "browser"
 
 ["test_ToolDefinitions.js"]
 
-["test_Tools_AddMemory.js"]
-
 ["test_Tools_GetOpenTabs.js"]
 
 ["test_Tools_GetTabList.js"]
@@ -64,6 +62,8 @@ firefox-appdir = "browser"
 ["test_Tools_GetUserMemories.js"]
 
 ["test_Tools_ManageTabs.js"]
+
+["test_Tools_NLManageMemories.js"]
 
 ["test_Tools_RunSearch.js"]
 
