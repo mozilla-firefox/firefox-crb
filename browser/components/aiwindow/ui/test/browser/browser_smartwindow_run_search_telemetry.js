@@ -23,8 +23,8 @@ registerCleanupFunction(() => {
 /**
  * This test case ensures that a search turn records its pending action log
  * before handoff and renders its first text afterward, with missing
- * first-character and turn completion telemetry documented as expected
- * failures.
+ * first-character, turn completion, and chunk stall telemetry documented
+ * as expected failures.
  */
 add_task(async function test_first_character_telemetry_after_search_handoff() {
   const sb = sinon.createSandbox();
@@ -119,14 +119,18 @@ add_task(async function test_first_character_telemetry_after_search_handoff() {
       "Search handoff does not prematurely report turn completion"
     );
 
+    const sidebarBrowser = win.document.getElementById("ai-window-browser");
+    const chatBrowser = await getAichatBrowser(sidebarBrowser);
+    const { finished } = AIWindowTestUtils.observeReplyStall(chatBrowser, sb);
+
     info("Return the first response text in the sidebar");
     const completingAt = ChromeUtils.now();
-    continuation.respond("Here are your search results.");
+    continuation.respond(["Here are your ", "search results."]);
     await TestUtils.waitForCondition(
       () => firstCharacterDisplayed.called,
       "The sidebar receives the first-character event through the content actor"
     );
-    const sidebarBrowser = win.document.getElementById("ai-window-browser");
+    await finished;
     const messages = await getSidebarChatMessages(sidebarBrowser);
     Assert.ok(
       messages.some(
@@ -139,12 +143,14 @@ add_task(async function test_first_character_telemetry_after_search_handoff() {
     );
 
     const [request] = Glean.smartWindow.modelRequest.testGetValue();
-    const sidebarWindow =
-      sidebarBrowser.contentDocument.querySelector("ai-window");
-    await TestUtils.waitForCondition(
-      () => !sidebarWindow.isGenerating,
-      "The sidebar finishes the first turn"
+    const chunkStalls =
+      Glean.smartWindow.largestChunkStall.testGetValue() ?? [];
+    todo_is(
+      chunkStalls.length,
+      1,
+      "Bug 2075708: One chunk stall event is recorded after search handoff"
     );
+
     const completedTurns =
       Glean.smartWindow.timeToTurnComplete.testGetValue() ?? [];
     Assert.lessOrEqual(

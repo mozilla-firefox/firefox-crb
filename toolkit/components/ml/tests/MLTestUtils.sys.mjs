@@ -14,7 +14,7 @@
  */
 
 /**
- * @typedef {string | string[] | ChunkResponse | ChunkResponse[] | EngineResponses["chat"]} MockedResponse
+ * @typedef {string | string[] | ChunkResponse | (ChunkResponse | Promise<ChunkResponse>)[] | EngineResponses["chat"]} MockedResponse
  */
 
 /**
@@ -538,8 +538,8 @@ export class MockLLMEngine {
   /**
    * Run the inference request. If the mocked response is a string then a single chunk
    * is yielded, and the method returns. If the mocked response is an array of strings
-   * then each string is yielded as chunk. An actual array of ChunkResponses can also
-   * be provided.
+   * then each string is yielded as a chunk. An array of ChunkResponses can also
+   * include promises to control when individual chunks are delivered.
    *
    * @param {EngineRequests[FeatureID]} request
    * @returns {AsyncGenerator<ChunkResponse>}
@@ -566,10 +566,7 @@ export class MockLLMEngine {
     }
 
     if (Array.isArray(response)) {
-      for (const chunk of response) {
-        // Wait a micro-tick to make this really async.
-        await Promise.resolve();
-
+      for await (const chunk of response) {
         if (typeof chunk === "string") {
           // The chunk is just a string, wrap it in a ChunkResponse.
           yield {

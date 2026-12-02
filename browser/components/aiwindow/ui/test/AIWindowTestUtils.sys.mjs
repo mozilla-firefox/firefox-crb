@@ -960,6 +960,31 @@ export const AIWindowTestUtils = {
   },
 
   /**
+   * Observes reply stall queries for an active turn until its telemetry settles.
+   *
+   * @param {MozBrowser} browser - The chat content browser.
+   * @param {sinon.SinonSandbox} sandbox - The sandbox that owns the actor spy.
+   * @returns {{queries: sinon.SinonSpy, finished: Promise<void>}} The observed
+   *   queries and a promise that resolves after generation and their replies.
+   */
+  observeReplyStall(browser, sandbox) {
+    const actor =
+      browser.browsingContext.currentWindowGlobal.getActor("AIChatContent");
+    const queries = sandbox.spy(actor, "takeReplyStall");
+    const finished = BrowserTestUtils.waitForContentEvent(
+      browser,
+      "aiChatContentActor:set-generating",
+      false,
+      event => event.detail.isGenerating === false,
+      true
+    ).then(async () => {
+      await Promise.allSettled(queries.returnValues);
+    });
+
+    return { queries, finished };
+  },
+
+  /**
    * Submits a smartbar value with the specified action.
    *
    * @param {MozBrowser} browser - The browser hosting the AI window.

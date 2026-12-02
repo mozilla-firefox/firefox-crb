@@ -397,9 +397,15 @@ export class Conversation {
    *
    * @param {AsyncIterable} stream
    * @param {Message} currentMessage
+   * @param {(text: string, message: Message, parserState: ReturnType<typeof createParserState>) => void} [onText=this.handleChunk.bind(this)]
+   *   The handler for streamed text.
    * @returns {Promise<{pendingToolCalls, fullResponseText, usage, currentMessage}>}
    */
-  async receiveResponse(stream, currentMessage) {
+  async receiveResponse(
+    stream,
+    currentMessage,
+    onText = this.handleChunk.bind(this)
+  ) {
     const parserState = createParserState();
     let pendingToolCalls = null;
     let fullResponseText = "";
@@ -409,7 +415,7 @@ export class Conversation {
       usage = chunk?.usage;
       if (chunk.text) {
         fullResponseText += chunk.text;
-        this.handleChunk(chunk.text, currentMessage, parserState);
+        onText(chunk.text, currentMessage, parserState);
       }
       if (chunk?.toolCalls?.length) {
         pendingToolCalls = chunk.toolCalls;

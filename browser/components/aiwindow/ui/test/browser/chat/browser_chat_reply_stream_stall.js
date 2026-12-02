@@ -1,0 +1,266 @@
+/* Any copyright is dedicated to the Public Domain.
+ * http://creativecommons.org/publicdomain/zero/1.0/ */
+
+"use strict";
+
+/* import-globals-from ../head.js */
+Services.scriptloader.loadSubScript(
+  new URL("../head.js", getRootDirectory(gTestPath)).href,
+  this
+);
+
+const { MockEngineManager } = ChromeUtils.importESModule(
+  "resource://testing-common/AIWindowTestUtils.sys.mjs"
+);
+
+describe("Smart Window reply stall telemetry", () => {
+  const metric = Glean.smartWindow.largestChunkStall;
+  let win;
+  let browser;
+  let chatBrowser;
+  let engineManager;
+  let sandbox;
+  let pendingChunks;
+
+  beforeEach(async () => {
+    browser = chatBrowser = win = engineManager = null;
+    pendingChunks = [];
+    sandbox = sinon.createSandbox();
+    engineManager = new MockEngineManager();
+    win = await AIWindowTestUtils.openReadyAIWindow();
+    browser = win.gBrowser.selectedBrowser;
+    chatBrowser = await getAichatBrowser(browser);
+    Services.fog.testResetFOG();
+
+    await typeInSmartbar(browser, "Check open tabs");
+    await submitSmartbar(browser);
+  });
+
+  afterEach(async () => {
+    for (const chunk of pendingChunks) {
+      chunk.resolve({ text: "" });
+    }
+
+    try {
+      if (chatBrowser) {
+        await setChatUpdateTime(chatBrowser, null);
+      }
+    } finally {
+      try {
+        if (win) {
+          await BrowserTestUtils.closeWindow(win);
+        }
+      } finally {
+        if (engineManager) {
+          await engineManager.cleanupMocks();
+        }
+        sandbox.restore();
+        Services.fog.testResetFOG();
+      }
+    }
+  });
+
+  it("records the largest text gap when the turn completes", async () => {
+    const [first, second, third, token] = await startReply(
+      engineManager,
+      pendingChunks,
+      4
+    );
+    await deliverTimedReplyChunk(chatBrowser, first, "A", 100);
+    await deliverTimedReplyChunk(chatBrowser, second, " reply", 180);
+    await deliverTimedReplyChunk(chatBrowser, third, " in progress.", 200);
+    const { finished } = AIWindowTestUtils.observeReplyStall(
+      chatBrowser,
+      sandbox
+    );
+
+    Assert.equal(
+      metric.testGetValue(),
+      undefined,
+      "An open stream has no turn sample"
+    );
+
+    await setChatUpdateTime(chatBrowser, 2000);
+    token.resolve({ text: "§existing_memory:sample§" });
+    await finished;
+
+    Assert.deepEqual(
+      metric.testGetValue()?.map(({ extra }) => extra.duration_ms),
+      ["80"],
+      "The sample excludes internal tokens and the wait for completion"
+    );
+  });
+
+  it("excludes a reply stopped after two text updates", async () => {
+    const [first, second, last] = await startReply(
+      engineManager,
+      pendingChunks,
+      3
+    );
+    await deliverTimedReplyChunk(chatBrowser, first, "A", 100);
+    await deliverTimedReplyChunk(chatBrowser, second, " reply", 180);
+    const { finished } = AIWindowTestUtils.observeReplyStall(
+      chatBrowser,
+      sandbox
+    );
+
+    await submitSmartbar(browser, { useButton: true });
+    last.resolve({ text: "" });
+    await finished;
+
+    Assert.equal(
+      metric.testGetValue(),
+      undefined,
+      "A stopped turn is excluded"
+    );
+  });
+
+  describe("when a tool call separates two reply streams", () => {
+    let last;
+    let queries;
+    let finished;
+
+    beforeEach(async () => {
+      const [first, second, tool] = await startReply(
+        engineManager,
+        pendingChunks,
+        3
+      );
+      await deliverTimedReplyChunk(chatBrowser, first, "Checking ", 100);
+      await deliverTimedReplyChunk(chatBrowser, second, "open tabs.", 150);
+      ({ queries, finished } = AIWindowTestUtils.observeReplyStall(
+        chatBrowser,
+        sandbox
+      ));
+
+      tool.resolve({
+        text: "",
+        toolCalls: [
+          {
+            id: "stall-test-tool",
+            type: "function",
+            function: { name: "get_open_tabs", arguments: "{}" },
+          },
+        ],
+      });
+
+      const [followup, finalChunk] = await startReply(
+        engineManager,
+        pendingChunks,
+        2
+      );
+      last = finalChunk;
+      await deliverTimedReplyChunk(chatBrowser, followup, "Tabs ", 2000);
+    });
+
+    it("preserves a larger gap from before the tool call", async () => {
+      Assert.ok(queries.notCalled, "The first stream did not request a sample");
+      Assert.equal(
+        metric.testGetValue(),
+        undefined,
+        "The first stream did not record a sample"
+      );
+
+      await deliverTimedReplyChunk(chatBrowser, last, "checked.", 2040);
+      await finished;
+
+      const completedTurns =
+        Glean.smartWindow.timeToTurnComplete.testGetValue();
+      if (completedTurns?.length !== 1) {
+        throw new Error(
+          "Expected one turn completion event after the tool call"
+        );
+      }
+
+      const { extra: turn } = completedTurns[0];
+      Assert.deepEqual(
+        metric.testGetValue()?.map(({ extra }) => extra),
+        [
+          {
+            chat_id: turn.chat_id,
+            request_id: turn.request_id,
+            location: turn.location,
+            model: turn.model,
+            message_seq: turn.message_seq,
+            turn_index: turn.turn_index,
+            context_message_count: turn.context_message_count,
+            context_length: turn.context_length,
+            duration_ms: "50",
+          },
+        ],
+        "The stall excludes tool time and uses the completed turn's context"
+      );
+    });
+
+    it("records a larger gap from after the tool call", async () => {
+      await deliverTimedReplyChunk(chatBrowser, last, "checked.", 2080);
+      await finished;
+
+      Assert.deepEqual(
+        metric.testGetValue()?.map(({ extra }) => extra.duration_ms),
+        ["80"],
+        "The second stream's gap wins over the first stream's 50 ms gap"
+      );
+    });
+  });
+});
+
+/**
+ * Answers the next chat request with chunks released by the test.
+ *
+ * @param {MockEngineManager} engineManager - The model mock.
+ * @param {PromiseWithResolvers<{text: string}>[]} pendingChunks - Gates to release on cleanup.
+ * @param {number} count - The number of chunks in the response.
+ * @returns {Promise<PromiseWithResolvers<{text: string}>[]>} The chunk gates.
+ */
+async function startReply(engineManager, pendingChunks, count) {
+  const request = await engineManager.captureRequest({ purpose: "chat" });
+  const chunks = Array.from({ length: count }, () => Promise.withResolvers());
+  pendingChunks.push(...chunks);
+  request.respond(chunks.map(chunk => chunk.promise));
+
+  return chunks;
+}
+
+/**
+ * Sets or restores the clock used for reply updates.
+ *
+ * @param {MozBrowser} browser - The chat content browser.
+ * @param {number | null} time - A timestamp in milliseconds, or null to restore.
+ * @returns {Promise<void>}
+ */
+async function setChatUpdateTime(browser, time) {
+  await SpecialPowers.spawn(browser, [time], timestamp => {
+    const { sinon: contentSinon } = ChromeUtils.importESModule(
+      "resource://testing-common/Sinon.sys.mjs"
+    );
+    const clock = content.wrappedJSObject.performance;
+    clock.now.restore?.();
+    if (timestamp !== null) {
+      contentSinon.stub(clock, "now").returns(timestamp);
+    }
+  });
+}
+
+/**
+ * Delivers a model chunk at a controlled front-end timestamp.
+ *
+ * @param {MozBrowser} browser - The chat content browser.
+ * @param {PromiseWithResolvers<{text: string}>} chunk - The chunk gate.
+ * @param {string} text - The text the model sends.
+ * @param {number} time - The update timestamp in milliseconds.
+ * @returns {Promise<void>} Resolves when chat content receives the update.
+ */
+async function deliverTimedReplyChunk(browser, chunk, text, time) {
+  const received = BrowserTestUtils.waitForContentEvent(
+    browser,
+    "aiChatContentActor:message",
+    false,
+    event => ["start", "text"].includes(event.detail?.replyStreamUpdate),
+    true
+  );
+
+  await setChatUpdateTime(browser, time);
+  chunk.resolve({ text });
+  await received;
+}

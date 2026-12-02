@@ -322,6 +322,13 @@ export class AIWindow extends MozLitElement {
    */
   #pendingFirstActionLogContext = null;
 
+  /**
+   * The original turn currently being observed for reply stalls.
+   *
+   * @type {{context: PendingResponseContext, actor: AIChatContentParent, started: boolean} | null}
+   */
+  #replyStallTurn = null;
+
   #starters = [];
   #starterPromptsAbortController = null;
   #resumeCardsAbortController = null;
@@ -657,7 +664,7 @@ export class AIWindow extends MozLitElement {
     }
   };
 
-  #onMessageUpdate = (_event, message) => {
+  #onMessageUpdate = (_event, message, replyTiming) => {
     // In fullpage, Kit must anchor to the chrome viewport (bottom of the
     // page, alongside the footer) — `position: fixed` inside the embedded
     // chat-content document would anchor to that browser's viewport, not
@@ -678,6 +685,19 @@ export class AIWindow extends MozLitElement {
         message_seq: this.#conversation?.messageCount ?? 0,
       });
     }
+
+    const stallTurn = this.#replyStallTurn;
+    if (stallTurn && replyTiming?.turnContext === stallTurn.context) {
+      message = {
+        ...message,
+        replyStreamUpdate: replyTiming.firstText ? "start" : "text",
+        ...(!stallTurn.started && {
+          replyStallRequestId: stallTurn.context.requestId,
+        }),
+      };
+      stallTurn.started = true;
+    }
+
     this.#dispatchMessageToChatContent(message);
   };
 
@@ -968,6 +988,7 @@ export class AIWindow extends MozLitElement {
     this.#abortController = null;
     this.#pendingFirstCharacterContext = null;
     this.#pendingFirstActionLogContext = null;
+    this.#replyStallTurn = null;
 
     // Clean up visibility change handler
     if (this.#visibilityChangeHandler) {
@@ -2912,6 +2933,7 @@ export class AIWindow extends MozLitElement {
     this.#abortController?.abort();
     this.#pendingFirstCharacterContext = null;
     this.#pendingFirstActionLogContext = null;
+    this.#replyStallTurn = null;
     this.#abortController = new AbortController();
     const { signal } = this.#abortController;
     const stopWatchingTabClose =
@@ -3010,6 +3032,15 @@ export class AIWindow extends MozLitElement {
         };
         this.#pendingFirstActionLogContext = this.#pendingFirstCharacterContext;
         turnContext = this.#pendingFirstCharacterContext;
+
+        const actor = this.#getAIChatContentActor();
+        if (actor && this.#conversation === conversation) {
+          this.#replyStallTurn = {
+            context: turnContext,
+            actor,
+            started: false,
+          };
+        }
       }
 
       // The model is picked once it answers, also with a tool call the action
@@ -3022,11 +3053,12 @@ export class AIWindow extends MozLitElement {
         browsingContext,
         mode: this.mode,
         signal,
+        replyStallContext: this.#replyStallTurn?.context,
         tokenPromise,
       });
 
       if (turnResult && turnContext && !signal.aborted) {
-        Glean.smartWindow.timeToTurnComplete.record({
+        const turnExtras = {
           location: turnContext.location,
           chat_id: turnContext.conversationId,
           message_seq: turnContext.messageSeq,
@@ -3035,12 +3067,35 @@ export class AIWindow extends MozLitElement {
           turn_index: turnContext.turnIndex,
           context_message_count: turnContext.contextMessageCount,
           context_length: turnContext.contextLength,
+        };
+
+        Glean.smartWindow.timeToTurnComplete.record({
+          ...turnExtras,
           duration: Math.round(ChromeUtils.now() - turnContext.startedAt),
           tool_call_count: turnResult.toolCallCount,
           ...(turnResult.outputTokens !== null && {
             output_tokens: turnResult.outputTokens,
           }),
         });
+
+        const stallTurn = this.#replyStallTurn;
+        if (
+          stallTurn?.context === turnContext &&
+          stallTurn.started &&
+          stallTurn.actor === this.#getAIChatContentActor()
+        ) {
+          stallTurn.actor
+            .takeReplyStall(turnContext.requestId)
+            .catch(() => null)
+            .then(largestGap => {
+              if (largestGap !== null) {
+                Glean.smartWindow.largestChunkStall.record({
+                  ...turnExtras,
+                  duration_ms: Math.round(largestGap),
+                });
+              }
+            });
+        }
       }
 
       ChromeUtils.addProfilerMarker(
@@ -3070,6 +3125,7 @@ export class AIWindow extends MozLitElement {
       if (this.#abortController?.signal === signal) {
         this.isGenerating = false;
         this.#abortController = null;
+        this.#replyStallTurn = null;
       }
     }
   }
@@ -3582,6 +3638,7 @@ export class AIWindow extends MozLitElement {
    * @private
    */
   #swapConversation(conversation) {
+    this.#replyStallTurn = null;
     this.#removeConversationListeners();
     this.#conversation = conversation;
     this.requestUpdate();
