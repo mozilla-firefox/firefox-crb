@@ -89,6 +89,8 @@ fail-if = [
 
 ["browser_device_width.js"]
 
+["browser_viewport_fractional_width.js"]
+
 ["browser_exit_button.js"]
 
 ["browser_ext_messaging.js"]
