@@ -599,6 +599,17 @@ let config = [
       ],
     },
   },
+  {
+    // Only Smart Window for now, pending a discussion about enabling it more
+    // widely.
+    name: "aiwindow-no-test-only-hooks",
+    files: ["browser/components/aiwindow/**"],
+    ignores: ["browser/components/aiwindow/**/test*/**"],
+    plugins: { mozilla },
+    rules: {
+      "mozilla/no-test-only-hooks": "error",
+    },
+  },
 
   ...wrapPathsInConfig(subdirConfigs),
   ...wrapPathsInConfig(repositoryGlobals),
