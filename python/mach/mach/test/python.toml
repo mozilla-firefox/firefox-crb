@@ -1,6 +1,8 @@
 [DEFAULT]
 subsuite = "mach"
 
+["test_agents_skills_link.py"]
+
 ["test_batch_paths.py"]
 
 ["test_commands.py"]
