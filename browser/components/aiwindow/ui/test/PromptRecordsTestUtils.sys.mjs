@@ -20,6 +20,8 @@ const gSandbox = sinon.createSandbox();
 /** @type {sinon.SinonStub|null} */
 let gGet = null;
 
+const CUSTOM_PROMPTS_PREF = "browser.smartwindow.customPrompts";
+
 /**
  * Serves the Smart Window prompts Remote Settings collection from test
  * records, so the real prompt loading and model lookup run on them. Each change
@@ -56,9 +58,20 @@ export const PromptRecordsTestUtils = {
   },
 
   /**
-   * Serves the real records again.
+   * Makes `loadPrompt()` return these prompts through the custom prompts pref,
+   * which it reads before the records, until `restore()`.
+   *
+   * @param {{[feature: string]: string}} prompts - Prompt text by feature.
+   */
+  setCustomPrompts(prompts) {
+    Services.prefs.setStringPref(CUSTOM_PROMPTS_PREF, JSON.stringify(prompts));
+  },
+
+  /**
+   * Serves the real records and prompts again.
    */
   async restore() {
+    Services.prefs.clearUserPref(CUSTOM_PROMPTS_PREF);
     gSandbox.restore();
     gGet = null;
     await this.sync();
