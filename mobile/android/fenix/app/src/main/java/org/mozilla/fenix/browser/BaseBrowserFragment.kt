@@ -57,6 +57,7 @@ import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
+import mozilla.components.ExperimentalAndroidComponentsApi
 import mozilla.components.browser.state.action.ContentAction
 import mozilla.components.browser.state.action.SystemPermissionRequestAction
 import mozilla.components.browser.state.selector.findCustomTab
@@ -152,6 +153,7 @@ import mozilla.components.support.ktx.android.view.ImeInsetsSynchronizer
 import mozilla.components.support.ktx.android.view.enterImmersiveMode
 import mozilla.components.support.ktx.android.view.exitImmersiveMode
 import mozilla.components.support.ktx.android.view.hideKeyboard
+import mozilla.components.support.ktx.kotlin.toSnakeCase
 import mozilla.components.support.ktx.kotlinx.coroutines.flow.ifAnyChanged
 import mozilla.components.support.locale.ActivityContextWrapper
 import mozilla.components.support.utils.DefaultDownloadFileUtils
@@ -532,6 +534,7 @@ abstract class BaseBrowserFragment :
     @Suppress("CognitiveComplexMethod", "CyclomaticComplexMethod", "LongMethod", "DEPRECATION")
     // https://github.com/mozilla-mobile/fenix/issues/19920
     @CallSuper
+    @OptIn(ExperimentalAndroidComponentsApi::class)
     internal open fun initializeUI(view: View, tab: SessionState) {
         val context = context ?: return
         val store = context.components.core.store
@@ -663,12 +666,14 @@ abstract class BaseBrowserFragment :
             view = binding.root,
         )
 
+        val ipProtectionStore = requireComponents.ipProtection.store
         ipProtectionWarningBinding.set(
             feature =
                 IPProtectionWarningBinding(
-                    store = requireComponents.ipProtection.store,
+                    store = ipProtectionStore,
                     proxyUnavailable = {
-                        Vpn.proxyUnavailable.record()
+                        val authProvider = ipProtectionStore.state.currentAuthProvider.name.toSnakeCase()
+                        Vpn.proxyUnavailable.record(Vpn.ProxyUnavailableExtra(authProvider = authProvider))
                         findNavController()
                             .navigate(BrowserFragmentDirections.actionGlobalIpProtectionUnavailableDialog())
                     },

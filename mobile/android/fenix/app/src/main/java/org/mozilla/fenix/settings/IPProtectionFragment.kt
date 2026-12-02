@@ -179,12 +179,14 @@ class IPProtectionFragment : Fragment(), SystemInsetsPaddedFragment {
             owner = viewLifecycleOwner,
         )
 
+        val ipProtectionStore = requireComponents.ipProtection.store
         ipProtectionWarningBinding.set(
             feature =
                 IPProtectionWarningBinding(
-                    store = requireComponents.ipProtection.store,
+                    store = ipProtectionStore,
                     proxyUnavailable = {
-                        Vpn.proxyUnavailable.record()
+                        val authProvider = ipProtectionStore.state.currentAuthProvider.name.toSnakeCase()
+                        Vpn.proxyUnavailable.record(Vpn.ProxyUnavailableExtra(authProvider = authProvider))
                         findNavController().navigate(HomeFragmentDirections.actionGlobalIpProtectionUnavailableDialog())
                     },
                 ),

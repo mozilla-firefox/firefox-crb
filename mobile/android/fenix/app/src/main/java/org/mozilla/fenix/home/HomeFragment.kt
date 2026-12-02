@@ -63,6 +63,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import mozilla.components.ExperimentalAndroidComponentsApi
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.compose.base.modifier.thenConditional
 import mozilla.components.compose.base.snackbar.Snackbar
@@ -82,6 +83,7 @@ import mozilla.components.support.base.feature.UserInteractionHandler
 import mozilla.components.support.base.feature.ViewBoundFeatureWrapper
 import mozilla.components.support.ktx.android.view.createWindowInsetsController
 import mozilla.components.support.ktx.android.view.toScope
+import mozilla.components.support.ktx.kotlin.toSnakeCase
 import mozilla.components.support.utils.BuildManufacturerChecker
 import mozilla.components.support.utils.ColorUtils.isDark
 import mozilla.components.support.utils.DateTimeProvider
@@ -1627,13 +1629,16 @@ class HomeFragment : Fragment(), UserInteractionHandler, OnLongPressedListener {
         )
     }
 
+    @OptIn(ExperimentalAndroidComponentsApi::class)
     private fun initIpProtectionBindings(view: View) {
+        val ipProtectionStore = requireComponents.ipProtection.store
         ipProtectionWarningBinding.set(
             feature =
                 IPProtectionWarningBinding(
-                    store = requireComponents.ipProtection.store,
+                    store = ipProtectionStore,
                     proxyUnavailable = {
-                        Vpn.proxyUnavailable.record()
+                        val authProvider = ipProtectionStore.state.currentAuthProvider.name.toSnakeCase()
+                        Vpn.proxyUnavailable.record(Vpn.ProxyUnavailableExtra(authProvider = authProvider))
                         findNavController().navigate(HomeFragmentDirections.actionGlobalIpProtectionUnavailableDialog())
                     },
                 ),
