@@ -17,6 +17,7 @@ import java.time.ZoneId
 import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -41,6 +42,7 @@ import org.mozilla.fenix.components.appstate.AppAction.SportsWidgetAction
 import org.mozilla.fenix.components.appstate.AppState
 import org.mozilla.fenix.components.appstate.sports.SportsWidgetState
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 class SportsWidgetRefreshMiddlewareTest {
 
@@ -559,6 +561,146 @@ class SportsWidgetRefreshMiddlewareTest {
             assertEquals("16:00", match.time)
         }
 
+    @Test
+    fun `GIVEN a live match and the homepage is in the foreground WHEN the poll interval passes THEN the matches are refreshed every interval`() =
+        runTest {
+            val store = createLivePollingStore()
+
+            testScheduler.advanceTimeBy(LIVE_POLL_INTERVAL_MS - 1)
+            testScheduler.runCurrent()
+            coVerify(exactly = 0) { refreshMatchesUseCase() }
+
+            testScheduler.advanceTimeBy(1)
+            testScheduler.runCurrent()
+            coVerify(exactly = 1) { refreshMatchesUseCase() }
+
+            testScheduler.advanceTimeBy(LIVE_POLL_INTERVAL_MS)
+            testScheduler.runCurrent()
+            coVerify(exactly = 2) { refreshMatchesUseCase() }
+
+            assertNull(store.state.sportsWidgetState.errorState)
+        }
+
+    @Test
+    fun `GIVEN a live match WHEN the poll interval is changed THEN the matches are refreshed at the new interval`() =
+        runTest {
+            createLivePollingStore(livePollIntervalSeconds = { 30 })
+
+            testScheduler.advanceTimeBy(30_000)
+            testScheduler.runCurrent()
+
+            coVerify(exactly = 1) { refreshMatchesUseCase() }
+        }
+
+    @Test
+    fun `GIVEN no live match and the homepage is in the foreground WHEN the poll interval passes THEN the matches are not refreshed`() =
+        runTest {
+            createLivePollingStore(matches = MERINO_MATCHES)
+
+            testScheduler.advanceTimeBy(LIVE_POLL_INTERVAL_MS * 2)
+            testScheduler.runCurrent()
+
+            coVerify(exactly = 0) { refreshMatchesUseCase() }
+        }
+
+    @Test
+    fun `GIVEN a live match and the homepage is not in the foreground WHEN the poll interval passes THEN the matches are not refreshed`() =
+        runTest {
+            createLivePollingStore(isHomepageInForeground = false)
+
+            testScheduler.advanceTimeBy(LIVE_POLL_INTERVAL_MS * 2)
+            testScheduler.runCurrent()
+
+            coVerify(exactly = 0) { refreshMatchesUseCase() }
+        }
+
+    @Test
+    fun `GIVEN live matches are polled WHEN the homepage leaves the foreground THEN the polling stops`() = runTest {
+        val store = createLivePollingStore()
+        testScheduler.advanceTimeBy(LIVE_POLL_INTERVAL_MS)
+        testScheduler.runCurrent()
+
+        store.dispatch(SportsWidgetAction.HomepageForegroundChanged(isInForeground = false))
+        testScheduler.advanceTimeBy(LIVE_POLL_INTERVAL_MS * 2)
+        testScheduler.runCurrent()
+
+        coVerify(exactly = 1) { refreshMatchesUseCase() }
+    }
+
+    @Test
+    fun `GIVEN live matches are polled WHEN the widget is hidden THEN the polling stops`() = runTest {
+        val store = createLivePollingStore()
+
+        store.dispatch(SportsWidgetAction.VisibilityChanged(isVisible = false))
+        testScheduler.advanceTimeBy(LIVE_POLL_INTERVAL_MS * 2)
+        testScheduler.runCurrent()
+
+        coVerify(exactly = 0) { refreshMatchesUseCase() }
+    }
+
+    @Test
+    fun `GIVEN live matches are polled WHEN the feature is disabled THEN the polling stops`() = runTest {
+        val store = createLivePollingStore()
+
+        store.dispatch(SportsWidgetAction.FeatureEnabledChanged(isEnabled = false))
+        testScheduler.advanceTimeBy(LIVE_POLL_INTERVAL_MS * 2)
+        testScheduler.runCurrent()
+
+        coVerify(exactly = 0) { refreshMatchesUseCase() }
+    }
+
+    @Test
+    fun `GIVEN live matches are polled WHEN the match ends THEN the polling stops`() = runTest {
+        createLivePollingStore()
+
+        storage.setMatches(FINAL_MERINO_MATCHES)
+        testScheduler.runCurrent()
+        testScheduler.advanceTimeBy(LIVE_POLL_INTERVAL_MS * 2)
+        testScheduler.runCurrent()
+
+        coVerify(exactly = 0) { refreshMatchesUseCase() }
+    }
+
+    @Test
+    fun `GIVEN a fetch happened before the polling starts WHEN the polling starts THEN the first poll is one interval after that fetch`() =
+        runTest {
+            val store = createLivePollingStore(isHomepageInForeground = false)
+            store.dispatch(SportsWidgetAction.FetchMatches)
+            testScheduler.runCurrent()
+            testScheduler.advanceTimeBy(LIVE_POLL_INTERVAL_MS / 2)
+
+            store.dispatch(SportsWidgetAction.HomepageForegroundChanged(isInForeground = true))
+            testScheduler.advanceTimeBy(LIVE_POLL_INTERVAL_MS / 2 - 1)
+            testScheduler.runCurrent()
+            coVerify(exactly = 1) { refreshMatchesUseCase() }
+
+            testScheduler.advanceTimeBy(1)
+            testScheduler.runCurrent()
+            coVerify(exactly = 2) { refreshMatchesUseCase() }
+        }
+
+    private suspend fun TestScope.createLivePollingStore(
+        matches: MerinoMatches = LIVE_MERINO_MATCHES,
+        isHomepageInForeground: Boolean = true,
+        livePollIntervalSeconds: () -> Int = { (LIVE_POLL_INTERVAL_MS / 1000).toInt() },
+    ): AppStore {
+        coEvery { refreshMatchesUseCase() } returns true
+        storage.setMatches(matches)
+        val store =
+            createStore(
+                isFeatureEnabled = true,
+                isVisible = true,
+                livePollIntervalSeconds = livePollIntervalSeconds,
+                now = { testScheduler.currentTime },
+            )
+        store.dispatch(AppAction.AppLifecycleAction.StartAction)
+        if (isHomepageInForeground) {
+            store.dispatch(SportsWidgetAction.HomepageForegroundChanged(isInForeground = true))
+        }
+        testScheduler.runCurrent()
+        return store
+    }
+
     private fun TestScope.createStore(
         isFeatureEnabled: Boolean,
         isVisible: Boolean,
@@ -569,6 +711,7 @@ class SportsWidgetRefreshMiddlewareTest {
         is24HourFormat: () -> Boolean = { true },
         isOnline: () -> Boolean = { true },
         fetchMinIntervalSeconds: () -> Int = { 1 },
+        livePollIntervalSeconds: () -> Int = { 60 },
         now: () -> Long = { NOW },
         initialErrorState: SportCardErrorState? = null,
         fetchDispatcher: CoroutineDispatcher = StandardTestDispatcher(testScheduler),
@@ -591,6 +734,7 @@ class SportsWidgetRefreshMiddlewareTest {
                         merinoSportsUseCases = lazy { useCases },
                         isOnline = isOnline,
                         fetchMinIntervalSeconds = fetchMinIntervalSeconds,
+                        livePollIntervalSeconds = livePollIntervalSeconds,
                         is24HourFormat = is24HourFormat,
                         visualCompletenessQueue = queue,
                         monotonicNowMs = now,
@@ -604,6 +748,8 @@ class SportsWidgetRefreshMiddlewareTest {
 
     private companion object {
         const val NOW = 0L
+
+        const val LIVE_POLL_INTERVAL_MS = 60_000L
 
         val MERINO_MATCHES =
             MerinoMatches(
@@ -625,6 +771,24 @@ class SportsWidgetRefreshMiddlewareTest {
 
         val OTHER_MERINO_MATCHES =
             MERINO_MATCHES.copy(upcoming = listOf(MERINO_MATCHES.upcoming.single().copy(id = 2L)))
+
+        val LIVE_MERINO_MATCHES =
+            MerinoMatches(
+                previous = emptyList(),
+                current =
+                    listOf(
+                        MERINO_MATCHES.upcoming
+                            .single()
+                            .copy(status = MerinoMatchStatus.IN_PROGRESS, clock = "42", homeScore = 1, awayScore = 0)
+                    ),
+                upcoming = emptyList(),
+            )
+
+        val FINAL_MERINO_MATCHES =
+            LIVE_MERINO_MATCHES.copy(
+                previous = listOf(LIVE_MERINO_MATCHES.current.single().copy(status = MerinoMatchStatus.FINAL)),
+                current = emptyList(),
+            )
 
         val MATCH =
             Match(

@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -32,7 +33,8 @@ private const val MILLIS_PER_SECOND = 1000L
 
 /**
  * [Middleware] that keeps the sports widget matches up to date while the widget is enabled and visible: it refreshes
- * the matches in the background so that the stored matches are up to date whenever the homepage is shown.
+ * the matches in the background so that the stored matches are up to date whenever the homepage is shown, and polls
+ * them while a match is live and the homepage is in the foreground.
  *
  * @param merinoSportsUpdater [MerinoSportsUpdater] used to schedule the background refresh of the matches.
  * @param merinoMatchesStorage [MerinoMatchesStorage] holding the latest fetched matches.
@@ -40,6 +42,7 @@ private const val MILLIS_PER_SECOND = 1000L
  * @param isOnline Whether the device has internet connection.
  * @param fetchMinIntervalSeconds Minimum gap between attempted fetches, throttling in-session refreshes (refresh-button
  *   spam, Home/onResume thrash).
+ * @param livePollIntervalSeconds Interval between fetches while a match is live and the homepage is in the foreground.
  * @param is24HourFormat Returns whether the device uses the 24-hour clock to display the match time.
  * @param visualCompletenessQueue [RunWhenReadyQueue] used to defer the work until the app is visually complete.
  * @param monotonicNowMs Returns the current time in milliseconds from a clock that never goes backwards. Only used to
@@ -58,6 +61,7 @@ class SportsWidgetRefreshMiddleware(
     private val merinoSportsUseCases: Lazy<MerinoSportsUseCases>,
     private val isOnline: () -> Boolean,
     private val fetchMinIntervalSeconds: () -> Int,
+    private val livePollIntervalSeconds: () -> Int,
     private val is24HourFormat: () -> Boolean,
     private val visualCompletenessQueue: RunWhenReadyQueue,
     private val monotonicNowMs: () -> Long = SystemClock::elapsedRealtime,
@@ -75,6 +79,10 @@ class SportsWidgetRefreshMiddleware(
 
     @Volatile private var lastFetchAttemptMs: Long? = null
 
+    private var isHomepageInForeground = false
+
+    private var livePollJob: Job? = null
+
     override fun invoke(
         store: Store<AppState, AppAction>,
         next: (AppAction) -> Unit,
@@ -87,7 +95,15 @@ class SportsWidgetRefreshMiddleware(
                 visualCompletenessQueue.runIfReadyOrQueue { update(store, restartStoredMatches = true) }
 
             is SportsWidgetAction.FeatureEnabledChanged,
-            is SportsWidgetAction.VisibilityChanged -> update(store)
+            is SportsWidgetAction.VisibilityChanged -> {
+                update(store)
+                updateLivePolling(store)
+            }
+
+            is SportsWidgetAction.MatchCardsUpdated -> updateLivePolling(store)
+
+            is SportsWidgetAction.HomepageForegroundChanged ->
+                updateLivePolling(store, homepageInForeground = action.isInForeground)
 
             is SportsWidgetAction.RefreshRequested,
             is SportsWidgetAction.FetchMatches -> fetchMatches(store)
@@ -108,6 +124,44 @@ class SportsWidgetRefreshMiddleware(
                 storedMatchesJob = null
                 merinoSportsUpdater.value.stopPeriodicWork()
             }
+        }
+    }
+
+    /**
+     * Starts polling the matches if the widget is enabled and visible, the homepage is in the foreground and a match is
+     * live, and stops it otherwise.
+     *
+     * @param store [Store] the [SportsWidgetAction.FetchMatches] are dispatched to.
+     * @param homepageInForeground Whether the homepage is in the foreground, or null if it has not changed.
+     */
+    private fun updateLivePolling(store: Store<AppState, AppAction>, homepageInForeground: Boolean? = null) {
+        val hasLiveMatch =
+            store.state.sportsWidgetState.let { state ->
+                state.isFeatureEnabled &&
+                    state.isVisible &&
+                    state.matchCards.any { card -> card.matches.any { it.matchStatus.isLive() } }
+            }
+
+        coroutineScope.launch {
+            homepageInForeground?.let { isHomepageInForeground = it }
+
+            if (hasLiveMatch && isHomepageInForeground) {
+                if (livePollJob?.isActive != true) {
+                    livePollJob = coroutineScope.launch { pollLiveMatches(store) }
+                }
+            } else {
+                livePollJob?.cancel()
+                livePollJob = null
+            }
+        }
+    }
+
+    private suspend fun pollLiveMatches(store: Store<AppState, AppAction>) {
+        while (true) {
+            val intervalMs = livePollIntervalSeconds().coerceAtLeast(1) * MILLIS_PER_SECOND
+            val untilNextFetchMs = lastFetchAttemptMs?.let { intervalMs - (monotonicNowMs() - it) }
+            delay(untilNextFetchMs?.takeIf { it > 0 } ?: intervalMs)
+            store.dispatch(SportsWidgetAction.FetchMatches)
         }
     }
 
