@@ -137,4 +137,51 @@ class CreditCardAutofillDialogFactsTest {
             )
         }
     }
+
+    @Test
+    fun `Emits facts for security code prompt shown event`() {
+        CollectionProcessor.withFactCollection { facts ->
+            emitCreditCardCvvPromptShownFact(CreditCardAutofillDialogFacts.PromptTypes.EXISTING_CARD)
+
+            val fact = facts.single()
+            assertEquals(Component.FEATURE_PROMPTS, fact.component)
+            assertEquals(Action.DISPLAY, fact.action)
+            assertEquals(CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_CVV_PROMPT_SHOWN, fact.item)
+            assertEquals(
+                mapOf(
+                    CreditCardAutofillDialogFacts.MetadataKeys.PROMPT_TYPE to
+                        CreditCardAutofillDialogFacts.PromptTypes.EXISTING_CARD
+                ),
+                fact.metadata,
+            )
+        }
+    }
+
+    @Test
+    fun `Emits facts for security code prompt action event`() {
+        CollectionProcessor.withFactCollection { facts ->
+            emitCreditCardCvvPromptActionFact(
+                CreditCardAutofillDialogFacts.PromptTypes.NEW_CARD,
+                CreditCardAutofillDialogFacts.PromptActions.SAVE,
+                cvvSavingEnabled = true,
+                cvvToggleOn = true,
+            )
+
+            val fact = facts.single()
+            assertEquals(Component.FEATURE_PROMPTS, fact.component)
+            assertEquals(Action.INTERACTION, fact.action)
+            assertEquals(CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_CVV_PROMPT_ACTION, fact.item)
+            assertEquals(
+                mapOf(
+                    CreditCardAutofillDialogFacts.MetadataKeys.PROMPT_TYPE to
+                        CreditCardAutofillDialogFacts.PromptTypes.NEW_CARD,
+                    CreditCardAutofillDialogFacts.MetadataKeys.ACTION to
+                        CreditCardAutofillDialogFacts.PromptActions.SAVE,
+                    CreditCardAutofillDialogFacts.MetadataKeys.CVV_SAVING_ENABLED to true,
+                    CreditCardAutofillDialogFacts.MetadataKeys.CVV_TOGGLE_ON to true,
+                ),
+                fact.metadata,
+            )
+        }
+    }
 }

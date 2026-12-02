@@ -243,6 +243,23 @@ internal class ReleaseMetricController(
                 CreditCards.savePromptUpdate.record(NoExtras())
             Component.FEATURE_PROMPTS to CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_SAVE_PROMPT_SHOWN ->
                 CreditCards.savePromptShown.record(NoExtras())
+            Component.FEATURE_PROMPTS to CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_CVV_PROMPT_SHOWN ->
+                CreditCards.cvvPromptShown.record(
+                    CreditCards.CvvPromptShownExtra(
+                        promptType = metadata?.get(CreditCardAutofillDialogFacts.MetadataKeys.PROMPT_TYPE) as? String
+                    )
+                )
+            Component.FEATURE_PROMPTS to CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_CVV_PROMPT_ACTION ->
+                CreditCards.cvvPromptAction.record(
+                    CreditCards.CvvPromptActionExtra(
+                        promptType = metadata?.get(CreditCardAutofillDialogFacts.MetadataKeys.PROMPT_TYPE) as? String,
+                        action = metadata?.get(CreditCardAutofillDialogFacts.MetadataKeys.ACTION) as? String,
+                        cvvSavingEnabled =
+                            metadata?.get(CreditCardAutofillDialogFacts.MetadataKeys.CVV_SAVING_ENABLED) as? Boolean,
+                        cvvToggleOn =
+                            metadata?.get(CreditCardAutofillDialogFacts.MetadataKeys.CVV_TOGGLE_ON) as? Boolean,
+                    )
+                )
 
             Component.FEATURE_PROMPTS to AddressAutofillDialogFacts.Items.AUTOFILL_ADDRESS_FORM_DETECTED ->
                 Addresses.formDetected.record(NoExtras())

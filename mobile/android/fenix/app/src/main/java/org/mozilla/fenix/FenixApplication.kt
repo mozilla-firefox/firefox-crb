@@ -116,6 +116,7 @@ import org.mozilla.fenix.components.Core
 import org.mozilla.fenix.components.appstate.AppAction
 import org.mozilla.fenix.components.initializeGlean
 import org.mozilla.fenix.components.metrics.MozillaProductDetector
+import org.mozilla.fenix.components.metrics.recordSavedCvvCount
 import org.mozilla.fenix.components.startMetricsIfEnabled
 import org.mozilla.fenix.experiments.maybeFetchExperiments
 import org.mozilla.fenix.ext.application
@@ -1267,6 +1268,7 @@ open class FenixApplication : Application(), Provider, ThemeProvider {
                 val autoFillStorage = applicationContext.components.core.autofillStorage
                 Addresses.savedAll.set(autoFillStorage.countAllAddresses())
                 CreditCards.savedAll.set(autoFillStorage.countAllCreditCards())
+                autoFillStorage.recordSavedCvvCount()
             } catch (e: AutofillApiException) {
                 logger.error("Failed to fetch autofill data", e)
             }
