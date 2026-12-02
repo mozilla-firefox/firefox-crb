@@ -121,7 +121,6 @@ tasks:
             by-variant:
                 no-fission:
                     by-test-platform:
-                        android.*: 2
                         linux.*: 2
                         default: default
                 default: default
@@ -159,7 +158,6 @@ tasks:
             by-variant:
                 no-fission:
                     by-test-platform:
-                        android.*: ['mozilla-central']
                         linux2404-64/debug: ['mozilla-central']
                         linux2404-64(-shippable)?/opt: ['mozilla-central']
                         linux2404-64-asan/opt: ['mozilla-central']
@@ -226,10 +224,7 @@ tasks:
                 default: 3600
         run-on-projects:
             by-variant:
-                no-fission:
-                    by-test-platform:
-                        android.*: ['mozilla-central']
-                        default: []
+                no-fission: []
                 default:
                     by-test-platform:
                         linux2404-64/.*: built-projects
@@ -474,7 +469,6 @@ tasks:
                         default: []
                 webrender-sw+no-fission:
                     by-test-platform:
-                        android-em.*/debug: ['mozilla-central']
                         linux2404-64/.*: ['mozilla-central']
                         linux2404-64-shippable/opt: ['mozilla-central']
                         linux2404-64-asan/opt: ['mozilla-central']
@@ -484,7 +478,6 @@ tasks:
                         linux2404-64/.*: ['mozilla-central']
                         linux2404-64-shippable/opt: ['mozilla-central']
                         linux2404-64-asan/opt: ['mozilla-central']
-                        android.*: ['mozilla-central']
                         default: []
                 draw-snapshot:
                     by-test-platform:
@@ -496,13 +489,9 @@ tasks:
                         default: built-projects
         tier:
             by-variant:
-                webrender-sw+no-fission:
-                    by-test-platform:
-                        android.*: 2
-                        default: default
+                webrender-sw+no-fission: default
                 no-fission:
                     by-test-platform:
-                        android.*: 2
                         linux.*: 2
                         default: default
                 draw-snapshot: 2
@@ -708,7 +697,6 @@ tasks:
             by-variant:
                 no-fission:
                     by-test-platform:
-                        android.*: built-projects
                         linux2404-64/.*: ['mozilla-central']
                         linux2404-64-shippable/opt: ['mozilla-central']
                         linux2404-64-asan/opt: ['mozilla-central']
@@ -750,10 +738,7 @@ tasks:
             - no-fission
         run-on-projects:
             by-variant:
-                no-fission:
-                    by-test-platform:
-                        android.*: ['mozilla-central']
-                        default: []
+                no-fission: []
                 default:
                     by-test-platform:
                         android.*: []
@@ -812,7 +797,6 @@ tasks:
                         linux2404-64/.*: ['mozilla-central']
                         linux2404-64-shippable/opt: ['mozilla-central']
                         linux2404-64-asan/opt: ['mozilla-central']
-                        android.*: built-projects
                         default: []
                 geckoview-isolated-process:
                     by-test-platform:
@@ -959,7 +943,6 @@ tasks:
                         default: []
                 webrender-sw+no-fission:
                     by-test-platform:
-                        android-em.*/debug: ['mozilla-central']
                         linux2404-64/.*: ['mozilla-central']
                         linux2404-64-shippable/opt: ['mozilla-central']
                         linux2404-64-asan/opt: ['mozilla-central']
@@ -969,7 +952,6 @@ tasks:
                         linux2404-64/.*: ['mozilla-central']
                         linux2404-64-shippable/opt: ['mozilla-central']
                         linux2404-64-asan/opt: ['mozilla-central']
-                        android.*: ['mozilla-central']
                         default: []
                 default: built-projects
 
@@ -977,12 +959,10 @@ tasks:
             by-variant:
                 no-fission:
                     by-test-platform:
-                        android.*: 2
                         linux.*: 2
                         default: default
                 webrender-sw+no-fission:
                     by-test-platform:
-                        android.*: 2
                         linux.*: 2
                         default: default
                 default: default
@@ -1028,7 +1008,6 @@ tasks:
                         default: []
                 webrender-sw+no-fission:
                     by-test-platform:
-                        android-em.*/debug: built-projects
                         linux2404-64/.*: ['mozilla-central']
                         linux2404-64-shippable/opt: ['mozilla-central']
                         linux2404-64-asan/opt: ['mozilla-central']
@@ -1038,7 +1017,6 @@ tasks:
                         linux2404-64/.*: ['mozilla-central']
                         linux2404-64-shippable/opt: ['mozilla-central']
                         linux2404-64-asan/opt: ['mozilla-central']
-                        android.*: built-projects
                         default: []
                 default:
                     by-test-platform:
@@ -1123,14 +1101,8 @@ tasks:
             - webrender-sw+no-fission
         run-on-projects:
             by-variant:
-                webrender-sw+no-fission:
-                    by-test-platform:
-                        android-em.*/debug: built-projects
-                        default: []
-                no-fission:
-                    by-test-platform:
-                        android-em.*/debug: built-projects
-                        default: []
+                webrender-sw+no-fission: []
+                no-fission: []
                 default:
                     by-test-platform:
                         .*-ccov.*: built-projects
