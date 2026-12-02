@@ -329,7 +329,11 @@ export let ERROR_EXPIRED_CODE = "EXPIRED_CODE";
 export let ERROR_OAUTH_INVALID_TOKEN = "OAUTH_INVALID_TOKEN";
 export let ERROR_INVALID_REQUEST_PARAM = "INVALID_REQUEST_PARAM";
 export let ERROR_INVALID_RESPONSE_TYPE = "INVALID_RESPONSE_TYPE";
+// HTTP 401 - we don't know/trust who you are.
 export let ERROR_UNAUTHORIZED = "UNAUTHORIZED";
+// HTTP 403 - we know/trust who you are, but you need to request access.
+// Thrown by getOAuthToken when the server declines to grant a requested
+// scope; consumers should react by driving an interactive OAuth flow for it.
 export let ERROR_FORBIDDEN = "FORBIDDEN";
 export let ERROR_INVALID_CONTENT_TYPE = "INVALID_CONTENT_TYPE";
 
@@ -348,12 +352,14 @@ export let ERROR_MSG_METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED";
 // all fields stored are listed here.
 
 // The fields we save in the plaintext JSON.
-// See bug 1013064 comments 23-25 for why the sessionToken is "safe"
+// See bug 1013064 comments 23-25 for why the sessionToken (and so the
+// refreshToken) is "safe".
 export let FXA_PWDMGR_PLAINTEXT_FIELDS = new Set([
   "email",
   "verified",
   "authAt",
   "sessionToken",
+  "refreshToken",
   "uid",
   "oauthTokens",
   "profile",

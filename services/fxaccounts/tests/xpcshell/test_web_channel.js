@@ -953,10 +953,12 @@ add_task(async function test_helpers_oauth_login_defers_sync_without_keys() {
     email: "user@example.com",
     requestedServices: "",
   };
-  const destroyOAuthToken = sinon.stub().resolves();
-  const completeOAuthFlow = sinon
-    .stub()
-    .resolves({ scopedKeys: null, refreshToken: "refresh-token" });
+  const mergeAndPersistRefreshToken = sinon.stub().resolves();
+  const completeOAuthFlow = sinon.stub().resolves({
+    scopedKeys: null,
+    refreshToken: "refresh-token",
+    scope: "profile",
+  });
   const setScopedKeys = sinon.spy();
   const setUserVerified = sinon.spy();
   const updateUserAccountData = sinon.stub().resolves();
@@ -968,7 +970,7 @@ add_task(async function test_helpers_oauth_login_defers_sync_without_keys() {
           return accountState;
         },
         completeOAuthFlow,
-        destroyOAuthToken,
+        mergeAndPersistRefreshToken,
         setScopedKeys,
         updateUserAccountData,
         setUserVerified,
@@ -982,6 +984,10 @@ add_task(async function test_helpers_oauth_login_defers_sync_without_keys() {
   Assert.equal(
     Services.prefs.getStringPref(PREF_LAST_FXA_USER_UID),
     CryptoUtils.sha256Base64("uid123")
+  );
+  // The refresh token is persisted (not thrown away) with its granted scope.
+  Assert.ok(
+    mergeAndPersistRefreshToken.calledOnceWith("refresh-token", "profile")
   );
   Assert.ok(setScopedKeys.notCalled);
   Assert.ok(updateUserAccountData.calledOnce);

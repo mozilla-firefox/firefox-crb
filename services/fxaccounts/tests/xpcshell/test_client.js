@@ -614,38 +614,177 @@ add_task(async function test_accountKeys() {
   await promiseStopServer(server);
 });
 
-add_task(async function test_accessTokenWithSessionToken() {
+// Serves `responseBody` at `path`, capturing the last request's JSON body and
+// whether it had an Authorization header.
+function setupTokenServer(path, responseBody) {
+  let captured = {};
   let server = httpd_setup({
-    "/oauth/token": function (request, response) {
-      const responseMessage = JSON.stringify({
-        access_token:
-          "43793fdfffec22eb39fc3c44ed09193a6fde4c24e5d6a73f73178597b268af69",
-        token_type: "bearer",
-        scope: SCOPE_APP_SYNC,
-        expires_in: 21600,
-        auth_at: 1589579900,
-      });
-
+    [path](request, response) {
+      captured.hadAuth = request.hasHeader("Authorization");
+      captured.body = JSON.parse(
+        CommonUtils.readBytesFromInputStream(request.bodyInputStream)
+      );
+      const message = JSON.stringify(responseBody);
       response.setStatusLine(request.httpVersion, 200, "OK");
-      response.bodyOutputStream.write(responseMessage, responseMessage.length);
+      response.bodyOutputStream.write(message, message.length);
     },
+  });
+  return { server, captured };
+}
+
+add_task(async function test_accessTokenWithSessionToken() {
+  let { server, captured } = setupTokenServer("/oauth/token", {
+    access_token: "the-access-token",
+    scope: SCOPE_APP_SYNC,
+    expires_in: 21600,
   });
 
   let client = new FxAccountsClient(server.baseURI);
   let sessionTokenHex =
     "0599c36ebb5cad6feb9285b9547b65342b5434d55c07b33bffd4307ab8f82dc4";
   let clientId = "5882386c6d801776";
-  let scope = SCOPE_APP_SYNC;
-  let ttl = 100;
   let result = await client.accessTokenWithSessionToken(
     sessionTokenHex,
     clientId,
-    scope,
-    ttl
+    `${SCOPE_APP_SYNC} profile`,
+    3600
   );
-  Assert.ok(result);
+
+  Assert.ok(captured.hadAuth);
+  Assert.equal(captured.body.client_id, clientId);
+  Assert.equal(captured.body.grant_type, "fxa-credentials");
+  Assert.equal(captured.body.scope, `${SCOPE_APP_SYNC} profile`);
+  Assert.equal(captured.body.ttl, 3600);
+  Assert.ok(!("access_type" in captured.body));
+  Assert.equal(result.access_token, "the-access-token");
 
   await promiseStopServer(server);
+});
+
+add_task(async function test_createRefreshTokenWithSessionToken() {
+  let { server, captured } = setupTokenServer("/oauth/token", {
+    refresh_token: "the-refresh-token",
+    access_token: "the-access-token",
+    scope: SCOPE_APP_SYNC,
+    expires_in: 21600,
+  });
+
+  let client = new FxAccountsClient(server.baseURI);
+  let sessionTokenHex =
+    "0599c36ebb5cad6feb9285b9547b65342b5434d55c07b33bffd4307ab8f82dc4";
+  let clientId = "5882386c6d801776";
+  let result = await client.createRefreshTokenWithSessionToken(
+    sessionTokenHex,
+    clientId,
+    [SCOPE_APP_SYNC, "profile"]
+  );
+  Assert.ok(captured.hadAuth);
+  Assert.equal(captured.body.client_id, clientId);
+  Assert.equal(captured.body.grant_type, "fxa-credentials");
+  // access_type=offline is what makes the server issue a refresh token.
+  Assert.equal(captured.body.access_type, "offline");
+  // The scopes array is sent as a space-separated string.
+  Assert.equal(captured.body.scope, `${SCOPE_APP_SYNC} profile`);
+  Assert.equal(result.refresh_token, "the-refresh-token");
+
+  await promiseStopServer(server);
+});
+
+add_task(async function test_accessTokenWithRefreshToken() {
+  let { server, captured } = setupTokenServer("/oauth/token", {
+    access_token: "the-access-token",
+    scope: SCOPE_APP_SYNC,
+    expires_in: 21600,
+  });
+
+  let client = new FxAccountsClient(server.baseURI);
+  let clientId = "5882386c6d801776";
+  let result = await client.accessTokenWithRefreshToken(
+    "the-refresh-token",
+    clientId,
+    [SCOPE_APP_SYNC]
+  );
+  // The refresh-token grant is not Hawk-authenticated.
+  Assert.ok(!captured.hadAuth);
+  Assert.equal(captured.body.grant_type, "refresh_token");
+  Assert.equal(captured.body.client_id, clientId);
+  Assert.equal(captured.body.refresh_token, "the-refresh-token");
+  Assert.equal(captured.body.scope, SCOPE_APP_SYNC);
+  // ttl is omitted when not provided.
+  Assert.ok(!("ttl" in captured.body));
+  Assert.equal(result.access_token, "the-access-token");
+
+  // And when a ttl is provided, it's included.
+  await client.accessTokenWithRefreshToken(
+    "the-refresh-token",
+    clientId,
+    [SCOPE_APP_SYNC],
+    100
+  );
+  Assert.equal(captured.body.ttl, 100);
+
+  await promiseStopServer(server);
+});
+
+add_task(async function test_exchangeRefreshTokenForScope() {
+  let { server, captured } = setupTokenServer("/oauth/token", {
+    refresh_token: "combined-refresh-token",
+    access_token: "the-access-token",
+    scope: `profile ${SCOPE_APP_SYNC}`,
+    expires_in: 21600,
+  });
+
+  let client = new FxAccountsClient(server.baseURI);
+  let result = await client.exchangeRefreshTokenForScope("the-refresh-token", [
+    SCOPE_APP_SYNC,
+  ]);
+  // The token-exchange grant is not Hawk-authenticated and has no client_id.
+  Assert.ok(!captured.hadAuth);
+  Assert.equal(
+    captured.body.grant_type,
+    "urn:ietf:params:oauth:grant-type:token-exchange"
+  );
+  Assert.ok(!("client_id" in captured.body));
+  Assert.equal(captured.body.subject_token, "the-refresh-token");
+  Assert.equal(
+    captured.body.subject_token_type,
+    "urn:ietf:params:oauth:token-type:refresh_token"
+  );
+  Assert.equal(captured.body.scope, SCOPE_APP_SYNC);
+  Assert.equal(result.refresh_token, "combined-refresh-token");
+  Assert.equal(result.scope, `profile ${SCOPE_APP_SYNC}`);
+
+  await promiseStopServer(server);
+});
+
+add_task(async function test_checkRefreshTokenStatus() {
+  let { server, captured } = setupTokenServer("/introspect", { active: true });
+
+  // Introspection hits the OAuth server (not the auth server the client's Hawk
+  // instance uses), so point that pref at our test server.
+  const prevOAuthURI = Services.prefs.getStringPref(
+    "identity.fxaccounts.remote.oauth.uri"
+  );
+  Services.prefs.setStringPref(
+    "identity.fxaccounts.remote.oauth.uri",
+    server.baseURI
+  );
+
+  try {
+    let client = new FxAccountsClient(server.baseURI);
+    let result = await client.checkRefreshTokenStatus("the-refresh-token");
+    // Introspection is unauthenticated; the token is in the body.
+    Assert.ok(!captured.hadAuth);
+    Assert.equal(captured.body.token, "the-refresh-token");
+    Assert.equal(captured.body.token_type_hint, "refresh_token");
+    Assert.ok(result.active);
+  } finally {
+    Services.prefs.setStringPref(
+      "identity.fxaccounts.remote.oauth.uri",
+      prevOAuthURI
+    );
+    await promiseStopServer(server);
+  }
 });
 
 add_task(async function test_accountExists() {

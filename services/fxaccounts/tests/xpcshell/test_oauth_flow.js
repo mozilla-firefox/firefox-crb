@@ -233,27 +233,31 @@ add_task(function test_complete_oauth_flow() {
         return res;
       });
 
-    const { accessToken, refreshToken, scopedKeys } = await Promise.allSettled([
-      firstCompleteOAuthFlow,
-      secondCompleteOAuthFlow,
-    ]).then(results => {
-      let fast;
-      let slow;
-      for (const result of results) {
-        if (result.status === "fulfilled") {
-          fast = result.value;
-        } else {
-          slow = result.reason;
+    const { accessToken, refreshToken, scopedKeys, scope } =
+      await Promise.allSettled([
+        firstCompleteOAuthFlow,
+        secondCompleteOAuthFlow,
+      ]).then(results => {
+        let fast;
+        let slow;
+        for (const result of results) {
+          if (result.status === "fulfilled") {
+            fast = result.value;
+          } else {
+            slow = result.reason;
+          }
         }
-      }
-      // We make sure that we indeed have one slow flow that lost
-      Assert.equal(slow.message, ERROR_OAUTH_FLOW_ABANDONED);
-      return fast;
-    });
+        // We make sure that we indeed have one slow flow that lost
+        Assert.equal(slow.message, ERROR_OAUTH_FLOW_ABANDONED);
+        return fast;
+      });
 
     Assert.equal(accessToken, fakeAccessToken);
     Assert.equal(refreshToken, fakeRefreshToken);
     Assert.deepEqual(scopedKeys, plainTextScopedKeys);
+    // completeOAuthFlow also surfaces the granted scope so the caller can store
+    // the refresh token with its scopes.
+    Assert.equal(scope, scopes.join(" "));
 
     // Finally, we verify that all stored flows were cleared
     Assert.equal(oauth.numOfFlows(), 0);

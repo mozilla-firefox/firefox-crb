@@ -8,10 +8,22 @@ ChromeUtils.defineESModuleGetters(lazy, {
   jwcrypto: "moz-src:///services/crypto/modules/jwcrypto.sys.mjs",
 });
 
+import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "USE_REFRESH_TOKEN",
+  "identity.fxaccounts.use_refresh_token",
+  false
+);
+
 import {
   ERROR_AUTH_ERROR,
+  ERROR_FORBIDDEN,
+  ERROR_UNKNOWN,
   OAUTH_CLIENT_ID,
   SCOPE_APP_SYNC,
+  SCOPE_PROFILE,
   log,
 } from "resource://gre/modules/FxAccountsCommon.sys.mjs";
 
@@ -177,6 +189,7 @@ export class FxAccountsOAuth {
    *     - 'scopedKeys': The encryption keys provided by the server, already decrypted
    *     - 'refreshToken': The refresh token provided by the server
    *     - 'accessToken': The access token provided by the server
+   *     - 'scope': The scopes the server actually granted, space separated
    */
   async completeOAuthFlow(sessionTokenHex, code, state) {
     const flow = this.getFlow(state);
@@ -220,6 +233,7 @@ export class FxAccountsOAuth {
       scopedKeys,
       refreshToken: refresh_token,
       accessToken: access_token,
+      scope,
     };
   }
 
@@ -306,11 +320,18 @@ export class FxAccountsOAuth {
   }
 
   /**
-   * Obtain an OAuth access token for the given scopes, minted from the stored
-   * session token.
+   * Obtain an OAuth access token for the given scopes.
    *
-   * Note that access-token caching and in-flight de-duplication are handled by
-   * the caller (`FxAccountsInternal.getOAuthToken`).
+   * When `identity.fxaccounts.use_refresh_token` is false it's minted from the
+   * session token, after disposing of any stored refresh token.
+   *
+   * Otherwise it's minted from the stored refresh token, which is first:
+   *  - created from the session token if we don't have one (the migration);
+   *  - upgraded via token exchange if it doesn't cover the scopes. If that's
+   *    declined we throw `ERROR_FORBIDDEN` so the caller can start an OAuth flow.
+   *
+   * Caching and in-flight de-duplication are handled by the caller
+   * (`FxAccountsInternal.getOAuthToken`).
    *
    * @param {object} accountState: The current AccountState
    * @param {string[]|string} scopes: The requested scopes
@@ -318,11 +339,129 @@ export class FxAccountsOAuth {
    * @returns {Promise<{token: string, expiresAt: number|null}>}
    */
   async getAccessToken(accountState, scopes, ttl) {
-    return this.#getAccessTokenWithSessionToken(accountState, scopes, ttl);
+    if (!lazy.USE_REFRESH_TOKEN) {
+      await this.#maybeDisposeRefreshToken(accountState);
+      return this.#getAccessTokenWithSessionToken(accountState, scopes, ttl);
+    }
+
+    const requested = this.#normalizeScopes(scopes);
+    let refreshToken = await this.#ensureRefreshToken(accountState);
+
+    const missing = requested.filter(s => !refreshToken.scopes.includes(s));
+    if (missing.length) {
+      refreshToken = await this.#upgradeRefreshTokenScopes(
+        accountState,
+        missing
+      );
+    }
+
+    if (!requested.every(s => refreshToken.scopes.includes(s))) {
+      log.info(
+        "failed to silently exchange refresh token for new scopes, user auth will be required"
+      );
+      throw new Error(ERROR_FORBIDDEN);
+    }
+
+    let result;
+    log.info(`asking server for access token for scopes '${requested}'`);
+    try {
+      result = await this.#fxaClient.accessTokenWithRefreshToken(
+        refreshToken.token,
+        OAUTH_CLIENT_ID,
+        requested,
+        ttl
+      );
+    } catch (err) {
+      log.info(
+        `failed to obtain an access token with scopes '${requested}' - ${err}`
+      );
+      throw err;
+    }
+    log.trace(`successfull access token request for '${requested}'`);
+    return {
+      token: result.access_token,
+      expiresAt: result.expires_in
+        ? Math.floor(Date.now() / 1000) + result.expires_in
+        : null,
+    };
   }
 
   /**
-   * Obtain an OAuth access token minted directly from the session token.
+   * Persists the refresh token obtained by completing an OAuth flow, merging in
+   * any scopes a previously-stored refresh token had that the new one lacks.
+   *
+   * When a re-login is triggered to add a scope, the server issues a refresh
+   * token that only covers the newly-requested scopes. To end up with a single
+   * refresh token covering everything, we exchange the new token for the scopes
+   * the old token had. The server transfers the device across the exchange, so
+   * no device re-registration is needed.
+   *
+   * @param {object} accountState: The current AccountState
+   * @param {string} refreshToken: The refresh token from the completed flow
+   * @param {string} scope: The scopes the flow granted, space separated
+   */
+  async mergeAndPersistRefreshToken(accountState, refreshToken, scope) {
+    if (!refreshToken) {
+      log.error(
+        "OAuth flow completed without a refresh token; not storing one"
+      );
+      return;
+    }
+    if (!lazy.USE_REFRESH_TOKEN) {
+      // We don't use the refresh token in this configuration, so be a good
+      // citizen and revoke the one the flow just handed us.
+      log.debug("not using refresh tokens; revoking the one from the flow");
+      try {
+        await this.#fxaClient.oauthDestroy(OAUTH_CLIENT_ID, refreshToken);
+      } catch (err) {
+        log.warn("failed to revoke the flow's refresh token", err);
+      }
+      return;
+    }
+    log.trace(
+      `mergeAndPersistRefreshToken: new refresh token has scope '${scope}'`
+    );
+    const newScopes = this.#normalizeScopes(scope);
+    await this.#withRefreshTokenLock(accountState, async () => {
+      const old = await accountState.getRefreshToken();
+      const missingFromNew = old
+        ? old.scopes.filter(s => !newScopes.includes(s)).sort()
+        : [];
+      if (missingFromNew.length) {
+        try {
+          log.info(
+            `scope-merge missing scopes ${missingFromNew}, attempting exchange`
+          );
+          const resp = await this.#fxaClient.exchangeRefreshTokenForScope(
+            refreshToken,
+            missingFromNew
+          );
+          if (resp.refresh_token) {
+            await accountState.setRefreshToken({
+              token: resp.refresh_token,
+              scopes: this.#normalizeScopes(resp.scope),
+            });
+            return;
+          }
+          log.error(
+            "scope-merge token exchange returned no refresh token; storing the un-merged token"
+          );
+        } catch (err) {
+          log.error(
+            "scope-merge token exchange failed; storing the un-merged token",
+            err
+          );
+        }
+      }
+      await accountState.setRefreshToken({
+        token: refreshToken,
+        scopes: newScopes,
+      });
+    });
+  }
+
+  /**
+   * Obtain an OAuth access token from the session token (the legacy path).
    *
    * @param {object} accountState: The current AccountState
    * @param {string[]|string} scopes: The requested scopes
@@ -347,6 +486,156 @@ export class FxAccountsOAuth {
         ? Math.floor(Date.now() / 1000) + result.expires_in
         : null,
     };
+  }
+
+  /**
+   * Revoke and remove any refresh token stored by a previous run with the pref
+   * enabled. The local copy is removed even if revocation fails.
+   */
+  async #maybeDisposeRefreshToken(accountState) {
+    const existing = await accountState.getRefreshToken();
+    if (!existing || !existing.token) {
+      return;
+    }
+    log.info("disposing of the stored refresh token (pref disabled)");
+    await accountState.updateUserAccountData({ refreshToken: null });
+    // do the revocation in the background.
+    this.#fxaClient.oauthDestroy(OAUTH_CLIENT_ID, existing.token).catch(err => {
+      log.warn("failed to revoke the stored refresh token", err);
+    });
+  }
+
+  /**
+   * Returns the stored refresh token, creating one from the session token if we
+   * don't have one yet (the migration path). Concurrent callers share a single
+   * migration via the account state's refresh-token mutation lock.
+   */
+  async #ensureRefreshToken(accountState) {
+    const existing = await accountState.getRefreshToken();
+    if (existing && existing.token) {
+      log.trace(
+        `ensureRefreshToken: already have one with scopes '${existing.scopes}'`
+      );
+      return existing;
+    }
+
+    log.trace(`ensureRefreshToken: no refresh token, need to migrate`);
+    return this.#withRefreshTokenLock(accountState, async () => {
+      // A concurrent migration may have completed while we waited for the lock.
+      const current = await accountState.getRefreshToken();
+      if (current && current.token) {
+        return current;
+      }
+      return this.#migrateToRefreshToken(accountState);
+    });
+  }
+
+  async #migrateToRefreshToken(accountState) {
+    const data = await accountState.getUserAccountData(["sessionToken"]);
+    if (!data || !data.sessionToken) {
+      // Should be impossible; an auth error starts the normal reauth flow.
+      log.error(
+        "migration: can't migrate to a refresh token - no session token?"
+      );
+      throw new Error(ERROR_AUTH_ERROR);
+    }
+    // TODO: in part 2: determine the correct scopes to request for the refresh token.
+    // For now we hard-code the sync and profile scopes.
+    const scopes = [SCOPE_APP_SYNC, SCOPE_PROFILE];
+    log.info(`creating new refresh token with scopes ${scopes}`);
+    const resp = await this.#fxaClient.createRefreshTokenWithSessionToken(
+      data.sessionToken,
+      OAUTH_CLIENT_ID,
+      scopes
+    );
+    if (!resp.refresh_token) {
+      log.error(
+        "refresh token response worked but there's no refresh token in the response"
+      );
+      throw new Error(ERROR_UNKNOWN);
+    }
+    await accountState.setRefreshToken({
+      token: resp.refresh_token,
+      scopes: this.#normalizeScopes(resp.scope),
+    });
+    log.info("successfully created new refresh token");
+    return await accountState.getRefreshToken();
+  }
+
+  /**
+   * Upgrades the stored refresh token to cover additional scopes via token
+   * exchange. Returns the (possibly upgraded) refresh token.
+   */
+  async #upgradeRefreshTokenScopes(accountState, missing) {
+    return this.#withRefreshTokenLock(accountState, async () => {
+      const current = await accountState.getRefreshToken();
+      // Another upgrade may have added some of these while we waited.
+      const stillMissing = this.#normalizeScopes(missing).filter(
+        s => !current.scopes.includes(s)
+      );
+      if (!stillMissing.length) {
+        // Unlikely, and if it wasn't a race something odd has happened.
+        log.info("upgradeRefreshTokenScopes - already have all the scopes");
+        return current;
+      }
+      let resp;
+      try {
+        log.info(
+          `upgradeRefreshTokenScopes - trying exchange to get '${stillMissing}' scopes`
+        );
+        resp = await this.#fxaClient.exchangeRefreshTokenForScope(
+          current.token,
+          stillMissing
+        );
+      } catch (err) {
+        // Declined for these scopes (403) or for our client ID (400/111);
+        // either way the caller must run an interactive OAuth flow.
+        if (err?.code == 403 || (err?.code == 400 && err?.errno == 111)) {
+          log.info(
+            `FORBIDDEN response attempting exchange to get scopes '${stillMissing}'`
+          );
+          throw new Error(ERROR_FORBIDDEN);
+        }
+        log.info(
+          `upgradeRefreshTokenScopes - exchange attempting to get scopes '${stillMissing}' failed`,
+          err
+        );
+        throw err;
+      }
+      if (resp.refresh_token) {
+        await accountState.setRefreshToken({
+          token: resp.refresh_token,
+          scopes: this.#normalizeScopes(resp.scope),
+        });
+        log.info(
+          `upgradeRefreshTokenScopes - got a new token with scopes '${resp.scope}'`
+        );
+        return await accountState.getRefreshToken();
+      }
+      log.error("token exchange succeeded but returned no refresh token");
+      return current;
+    });
+  }
+
+  // Serializes refresh-token mutations (migration, scope upgrades and merges)
+  // per account state so they can't race; a failure doesn't poison later ones.
+  // Rules:
+  //  - Readers don't take the lock, so may use a stale token. That only fails
+  //    that request, as checkAccountStatus re-checks the current token.
+  //  - Mutations must re-read the token inside the lock, never using one
+  //    obtained outside the lock.
+  //  - Remove the local token before revoking it on the server.
+  #withRefreshTokenLock(accountState, fn) {
+    const prev = accountState._refreshTokenOp || Promise.resolve();
+    const result = prev.then(
+      () => fn(),
+      () => fn()
+    );
+    accountState._refreshTokenOp = result.then(
+      () => {},
+      () => {}
+    );
+    return result;
   }
 
   // Normalizes scopes (accepting a space-separated string or an array) to a

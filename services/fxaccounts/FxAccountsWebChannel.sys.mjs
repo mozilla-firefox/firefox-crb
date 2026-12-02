@@ -741,8 +741,11 @@ FxAccountsWebChannelHelpers.prototype = {
     // We need to remember the requested services because we can't act on them until we get the `oauth_login` message.
     // And because we might not get that message in this browser session (eg, the browser might restart before the
     // user enters their verification code), they are persisted with the account state.
-    log.debug(`storing info for services ${Object.keys(requestedServices)}`);
+    log.debug(`storing info for services '${Object.keys(requestedServices)}'`);
     accountData.requestedServices = JSON.stringify(requestedServices);
+
+    // Account is unverified until `oauthLogin()` completes, when we get our tokens.
+    accountData.verified = false;
 
     // Reauth can omit the stored token, while third-party auth can repeat the
     // current session; neither should replace the device.
@@ -795,15 +798,17 @@ FxAccountsWebChannelHelpers.prototype = {
         "requestedServices",
       ]);
     // First we finish the ongoing oauth flow
-    const { scopedKeys, refreshToken } =
+    const { scopedKeys, refreshToken, scope } =
       await this._fxAccounts._internal.completeOAuthFlow(
         sessionToken,
         oauthData.code,
         oauthData.state
       );
 
-    // We don't currently use the refresh token in Firefox Desktop, lets be good citizens and revoke it.
-    await this._fxAccounts._internal.destroyOAuthToken({ token: refreshToken });
+    await this._fxAccounts._internal.mergeAndPersistRefreshToken(
+      refreshToken,
+      scope
+    );
 
     // Remember the account for future merge warnings etc.
     this.setPreviousAccountHashPref(uid);
@@ -817,6 +822,10 @@ FxAccountsWebChannelHelpers.prototype = {
       await this._fxAccounts._internal.setScopedKeys(scopedKeys);
     }
 
+    // Now that we have the scoped keys, we set our status to verified.
+    await this._fxAccounts._internal.setUserVerified();
+
+    // Once verified, kick off any services which were enabled.
     try {
       let parsedRequestedServices;
       if (requestedServices) {
@@ -831,9 +840,6 @@ FxAccountsWebChannelHelpers.prototype = {
       });
     }
 
-    // Now that we have the scoped keys, we set our status to verified.
-    // This will kick off Sync or other services we configured.
-    await this._fxAccounts._internal.setUserVerified();
     log.debug("Webchannel completed oauth flows");
   },
 

@@ -13,6 +13,7 @@ import {
   ERROR_INVALID_PARAMETER,
   ERROR_NO_ACCOUNT,
   ERROR_TO_GENERAL_ERROR_CLASS,
+  ERROR_FORBIDDEN,
   ERROR_UNKNOWN,
   ERROR_UNVERIFIED_ACCOUNT,
   FXA_PWDMGR_PLAINTEXT_FIELDS,
@@ -67,6 +68,21 @@ XPCOMUtils.defineLazyPreferenceGetter(
   true
 );
 
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "USE_REFRESH_TOKEN",
+  "identity.fxaccounts.use_refresh_token",
+  false
+);
+
+// For QA, see usage below. This should die after landing.
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "DROP_CACHED_TOKENS_ON_SWITCH",
+  "identity.fxaccounts.use_refresh_token.drop_cached_tokens",
+  false
+);
+
 export const ERROR_INVALID_ACCOUNT_STATE = "ERROR_INVALID_ACCOUNT_STATE";
 
 // Cached tokens with less than this many seconds remaining are considered
@@ -95,6 +111,8 @@ const OAUTH_MIN_TIME_LEFT_SECS = 60;
 export function AccountState(storageManager) {
   this.storageManager = storageManager;
   this.inFlightTokenRequests = new Map();
+  // The tail of the refresh-token mutation chain; see #withRefreshTokenLock.
+  this._refreshTokenOp = null;
   this.promiseInitialized = this.storageManager
     .getAccountData()
     .then(data => {
@@ -108,6 +126,7 @@ export function AccountState(storageManager) {
 
 AccountState.prototype = {
   oauthTokens: null,
+  _refreshTokenOp: null,
   whenKeysReadyDeferred: null,
 
   // If the storage manager has been nuked then we are no longer current.
@@ -123,6 +142,7 @@ AccountState.prototype = {
       this.whenKeysReadyDeferred = null;
     }
     this.inFlightTokenRequests.clear();
+    this._refreshTokenOp = null;
     return this.signOut();
   },
 
@@ -131,6 +151,7 @@ AccountState.prototype = {
     this.cert = null;
     this.keyPair = null;
     this.oauthTokens = null;
+    this._refreshTokenOp = null;
     this.inFlightTokenRequests.clear();
 
     // Avoid finalizing the storageManager multiple times (ie, .signOut()
@@ -271,6 +292,15 @@ AccountState.prototype = {
     return null;
   },
 
+  // Remove all cached tokens from the cache. Does *not* revoke them.
+  async removeAllCachedTokens() {
+    this._cachePreamble();
+    if (Object.keys(this.oauthTokens).length) {
+      this.oauthTokens = {};
+      await this._persistCachedTokens();
+    }
+  },
+
   // A hook-point for tests.  Returns a promise that's ignored in most cases
   // (notable exceptions are tests and when we explicitly are saving the entire
   // set of user data.)
@@ -281,6 +311,36 @@ AccountState.prototype = {
         log.error("Failed to update cached tokens", err);
       }
     );
+  },
+
+  // Returns the stored refresh token as `{ token, scopes }`, or null if we
+  // don't have one (eg, a not-yet-migrated user).
+  async getRefreshToken() {
+    const data = await this.getUserAccountData(["refreshToken"]);
+    return (data && data.refreshToken) || null;
+  },
+
+  // Store a new refresh token (as `{ token, scopes }`).
+  async setRefreshToken(refreshToken) {
+    if (!refreshToken || !refreshToken.token) {
+      throw new Error("No refresh token");
+    }
+    if (!this.isCurrent) {
+      // Eg, we signed out while a migration or exchange was in flight. We
+      // accept leaking the server-side token in this rare case rather than
+      // adding the complexity of revoking it.
+      throw new Error(ERROR_INVALID_ACCOUNT_STATE);
+    }
+    await this.updateUserAccountData({
+      refreshToken,
+    });
+  },
+
+  // Used when credentials are dropped, so we don't serve access tokens that
+  // were just cleared from storage.
+  resetTokenCaches() {
+    this.oauthTokens = {};
+    this.inFlightTokenRequests.clear();
   },
 };
 
@@ -652,7 +712,7 @@ export class FxAccounts {
       delete data.scopedKeys;
 
       let profileData = null;
-      if (data.sessionToken) {
+      if (data.sessionToken && data.verified) {
         delete data.sessionToken;
         try {
           profileData = await this._internal.profile.getProfile();
@@ -663,6 +723,9 @@ export class FxAccounts {
       for (let field of PROFILE_FIELDS) {
         data[field] = profileData ? profileData[field] : null;
       }
+      // never hand back the session token.
+      delete data.sessionToken;
+
       // and email is a special case - if we have profile data we prefer the
       // email from that, as the email we stored for the account itself might
       // not have been updated if the email changed since the user signed in.
@@ -1003,6 +1066,14 @@ FxAccountsInternal.prototype = {
     });
   },
 
+  // Persist the refresh token obtained by completing an OAuth flow, merging in
+  // the scopes of any previously-stored refresh token.
+  mergeAndPersistRefreshToken(refreshToken, scope) {
+    return this.withCurrentAccountState(state =>
+      this.oauth.mergeAndPersistRefreshToken(state, refreshToken, scope)
+    );
+  },
+
   setScopedKeys(scopedKeys) {
     return this.keys.setScopedKeys(scopedKeys);
   },
@@ -1108,7 +1179,8 @@ FxAccountsInternal.prototype = {
     if (signedInUser) {
       await this._signOutServer(
         signedInUser.sessionToken,
-        signedInUser.oauthTokens
+        signedInUser.oauthTokens,
+        signedInUser.refreshToken
       );
     }
     await this.abortExistingFlow();
@@ -1208,11 +1280,13 @@ FxAccountsInternal.prototype = {
   async signOut(localOnly) {
     let sessionToken;
     let tokensToRevoke;
+    let refreshToken;
     const data = await this.currentAccountState.getUserAccountData();
     // Save the sessionToken, tokens before resetting them in _signOutLocal().
     if (data) {
       sessionToken = data.sessionToken;
       tokensToRevoke = data.oauthTokens;
+      refreshToken = data.refreshToken;
       this._migratePreviousAccountNameHashPref(data.uid);
     }
     await this.notifyObservers(ON_PRELOGOUT_NOTIFICATION);
@@ -1221,7 +1295,7 @@ FxAccountsInternal.prototype = {
       // Do this in the background so *any* slow request won't
       // block the local sign out.
       Services.tm.dispatchToMainThread(async () => {
-        await this._signOutServer(sessionToken, tokensToRevoke);
+        await this._signOutServer(sessionToken, tokensToRevoke, refreshToken);
         lazy.FxAccountsConfig.resetConfigURLs();
         this.notifyObservers("testhelper-fxa-signout-complete");
       });
@@ -1244,7 +1318,7 @@ FxAccountsInternal.prototype = {
     return this.currentAccountState.promiseInitialized;
   },
 
-  async _signOutServer(sessionToken, tokensToRevoke) {
+  async _signOutServer(sessionToken, tokensToRevoke, refreshToken) {
     log.debug("Unsubscribing from FxA push.");
     try {
       await this.fxaPushService.unsubscribe();
@@ -1266,6 +1340,17 @@ FxAccountsInternal.prototype = {
       await this._destroyAllOAuthTokens(tokensToRevoke);
     } catch (err) {
       log.error("Error during destruction of oauth tokens during signout", err);
+    }
+    if (refreshToken && refreshToken.token) {
+      log.debug("Destroying refresh token.");
+      try {
+        await this.destroyOAuthToken({ token: refreshToken.token });
+      } catch (err) {
+        log.error(
+          "Error during destruction of refresh token during signout",
+          err
+        );
+      }
     }
   },
 
@@ -1302,6 +1387,16 @@ FxAccountsInternal.prototype = {
     }
 
     return this.withVerifiedAccountState(async currentState => {
+      // For QA: if use_refresh_token has changed, drop tokens minted by the other
+      // mechanism so this request misses the cache, migrates, and fetches a new
+      // token via the new mechanism.
+      if (
+        lazy.DROP_CACHED_TOKENS_ON_SWITCH &&
+        lazy.USE_REFRESH_TOKEN != !!(await currentState.getRefreshToken())
+      ) {
+        log.info("use_refresh_token changed; dropping cached access tokens");
+        await currentState.removeAllCachedTokens();
+      }
       // Early exit for a cached token.
       let cached = currentState.getCachedToken(scope);
       if (cached) {
@@ -1472,7 +1567,8 @@ FxAccountsInternal.prototype = {
       (aError.message === "INVALID_PARAMETER" ||
         aError.message === "NO_ACCOUNT" ||
         aError.message === "UNVERIFIED_ACCOUNT" ||
-        aError.message === "AUTH_ERROR")
+        aError.message === "AUTH_ERROR" ||
+        aError.message === ERROR_FORBIDDEN)
     ) {
       return aError;
     }
@@ -1518,6 +1614,8 @@ FxAccountsInternal.prototype = {
    * @return Promise resolves when the user data has been persisted
    */
   dropCredentials(state) {
+    // all access tokens.
+    state.resetTokenCaches();
     // Delete all fields except those required for the user to
     // reauthenticate.
     let updateData = {};
@@ -1534,19 +1632,43 @@ FxAccountsInternal.prototype = {
 
   async checkAccountStatus(state) {
     log.info("checking account status...");
-    let data = await state.getUserAccountData(["uid", "sessionToken"]);
+    let data = await state.getUserAccountData([
+      "uid",
+      "sessionToken",
+      "refreshToken",
+    ]);
     if (!data) {
       log.info("account status: no user");
       return false;
     }
-    // If we have a session token, then check if that remains valid - if this
-    // works we know the account must also be OK.
-    if (data.sessionToken) {
+    if (!lazy.USE_REFRESH_TOKEN) {
+      // Refresh tokens are disabled - a valid session token means we're OK.
+      if (
+        data.sessionToken &&
+        (await this.fxAccountsClient.sessionStatus(data.sessionToken))
+      ) {
+        log.info("session token status: ok");
+        return true;
+      }
+    } else if (data.refreshToken) {
+      // Migrated - the refresh token is authoritative.
+      const resp = await this.fxAccountsClient.checkRefreshTokenStatus(
+        data.refreshToken.token
+      );
+      if (resp && resp.active) {
+        log.info("refresh token status: ok");
+        return true;
+      }
+      // The session token must not rescue a bad refresh token; accountStatus
+      // below decides between "deleted" and "needs reauth".
+    } else if (data.sessionToken) {
+      // Pre-migration - no refresh token yet, so check the session token.
       if (await this.fxAccountsClient.sessionStatus(data.sessionToken)) {
-        log.info("account status: ok");
+        log.info("session token status: ok");
         return true;
       }
     }
+    // does the account even exist?
     let exists = await this.fxAccountsClient.accountStatus(data.uid);
     if (!exists) {
       // Delete all local account data. Since the account no longer

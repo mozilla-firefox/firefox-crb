@@ -3850,6 +3850,9 @@ pref("services.common.log.logger.tokenserverclient", "Debug");
   // instead of Hawk. Kill-switch for the Hawk-to-Bearer migration.
   pref("identity.fxaccounts.auth.useBearer", true);
 
+  // Mint OAuth access tokens from a stored refresh token vs from the session token.
+  pref("identity.fxaccounts.use_refresh_token", false);
+
   // Percentage chance we skip an extension storage sync (kinto life support).
   pref("services.sync.extension-storage.skipPercentageChance", 50);
 #endif // MOZ_SERVICES_SYNC

@@ -16,6 +16,7 @@ const {
   OAUTH_CLIENT_ID,
   ONLOGOUT_NOTIFICATION,
   DEPRECATED_SCOPE_ECOSYSTEM_TELEMETRY,
+  SCOPE_PROFILE,
   scopesForService,
 } = ChromeUtils.importESModule(
   "resource://gre/modules/FxAccountsCommon.sys.mjs"
@@ -44,6 +45,9 @@ log.level = Log.Level.Debug;
 Services.prefs.setStringPref("identity.fxaccounts.loglevel", "Trace");
 Log.repository.getLogger("FirefoxAccounts").level = Log.Level.Trace;
 Services.prefs.setStringPref("services.crypto.jwcrypto.log.level", "Debug");
+
+// This suite exercises the refresh-token behavior, which is gated behind a pref.
+Services.prefs.setBoolPref("identity.fxaccounts.use_refresh_token", true);
 
 /*
  * The FxAccountsClient communicates with the remote Firefox
@@ -133,6 +137,11 @@ function MockFxAccountsClient() {
     // end up calling accountStatus - so this must return false if accountStatus
     // would.
     return !this._deletedOnServer;
+  };
+
+  this.checkRefreshTokenStatus = async function () {
+    // Mirror sessionStatus: a "deleted" account has an inactive refresh token.
+    return { active: !this._deletedOnServer };
   };
 
   this.accountKeys = function () {
@@ -755,6 +764,58 @@ add_task(async function test_accountStatus() {
   await fxa.signOut();
 });
 
+add_task(async function test_accountStatus_refreshToken() {
+  let fxa = new MockFxAccounts();
+  let alice = getTestUser("alice");
+  alice.refreshToken = refreshTokenWithScopes("profile");
+  await fxa.setSignedInUser(alice);
+
+  let client = fxa._internal.fxAccountsClient;
+  let introspectedToken;
+  client.checkRefreshTokenStatus = async token => {
+    introspectedToken = token;
+    return { active: true };
+  };
+
+  // An active refresh token means the account is OK.
+  Assert.ok(await fxa.checkAccountStatus());
+  Assert.equal(introspectedToken, "refresh-token", "introspected the token");
+
+  // An inactive refresh token (account still exists) means "needs reauth".
+  client.checkRefreshTokenStatus = async () => ({ active: false });
+  Assert.ok(!(await fxa.checkAccountStatus()));
+  await fxa.signOut();
+});
+
+add_task(async function test_accountStatus_noTokens() {
+  let fxa = new MockFxAccounts();
+  let alice = getTestUser("alice");
+  await fxa.setSignedInUser(alice);
+  // Drop both tokens, leaving an account with neither a session nor a refresh
+  // token. We must not report such an account as OK.
+  await fxa._internal.currentAccountState.updateUserAccountData({
+    sessionToken: null,
+    refreshToken: null,
+  });
+
+  let client = fxa._internal.fxAccountsClient;
+  let sessionChecked = false;
+  let refreshChecked = false;
+  client.sessionStatus = async () => {
+    sessionChecked = true;
+    return true;
+  };
+  client.checkRefreshTokenStatus = async () => {
+    refreshChecked = true;
+    return { active: true };
+  };
+
+  Assert.ok(!(await fxa.checkAccountStatus()), "no tokens means not OK");
+  Assert.ok(!sessionChecked, "no session token, so it wasn't checked");
+  Assert.ok(!refreshChecked, "no refresh token, so it wasn't checked");
+  await fxa.signOut();
+});
+
 add_task(async function test_resend_email_invalid_token() {
   let fxa = new MockFxAccounts();
   let sophia = getTestUser("sophia");
@@ -829,173 +890,363 @@ Services.prefs.setStringPref(
   "https://example.com/v1"
 );
 
-add_test(async function test_getOAuthTokenWithSessionToken() {
-  Services.prefs.setBoolPref(
-    "identity.fxaccounts.useSessionTokensForOAuth",
-    true
-  );
+// A stored refresh token covering `scopes`, so getOAuthToken mints from it
+// rather than migrating.
+function refreshTokenWithScopes(...scopes) {
+  return { token: "refresh-token", scopes };
+}
+
+// A signed-in, verified alice; with a refresh token only if scopes are given.
+async function signedInFxA(...refreshTokenScopes) {
   let fxa = new MockFxAccounts();
   let alice = getTestUser("alice");
   alice.verified = true;
-  let oauthTokenCalled = false;
+  if (refreshTokenScopes.length) {
+    alice.refreshToken = refreshTokenWithScopes(...refreshTokenScopes);
+  }
+  await fxa.setSignedInUser(alice);
+  return { fxa, client: fxa._internal.fxAccountsClient };
+}
 
-  let client = fxa._internal.fxAccountsClient;
-  client.accessTokenWithSessionToken = async (
-    sessionTokenHex,
+add_task(async function test_getOAuthTokenWithRefreshToken() {
+  let { fxa, client } = await signedInFxA("profile");
+  let accessTokenCalled = false;
+
+  client.accessTokenWithRefreshToken = async (
+    refreshTokenHex,
     clientId,
-    scope,
+    scopes,
     ttl
   ) => {
-    oauthTokenCalled = true;
-    Assert.equal(sessionTokenHex, "alice's session token");
+    accessTokenCalled = true;
+    Assert.equal(refreshTokenHex, "refresh-token");
     Assert.equal(
       clientId,
       CLIENT_IS_THUNDERBIRD ? "8269bacd7bbc7f80" : "5882386c6d801776"
     );
-    Assert.equal(scope, "profile");
+    Assert.deepEqual(scopes, ["profile"]);
     Assert.equal(ttl, undefined);
     return MOCK_TOKEN_RESPONSE;
   };
 
-  await fxa.setSignedInUser(alice);
   const result = await fxa.getOAuthToken({ scope: "profile" });
-  Assert.ok(oauthTokenCalled);
+  Assert.ok(accessTokenCalled);
   Assert.equal(result, MOCK_TOKEN_RESPONSE.access_token);
-  Services.prefs.setBoolPref(
-    "identity.fxaccounts.useSessionTokensForOAuth",
-    false
-  );
-  run_next_test();
+  await fxa.signOut(true);
 });
 
-add_task(async function test_getOAuthTokenCachedWithSessionToken() {
-  Services.prefs.setBoolPref(
-    "identity.fxaccounts.useSessionTokensForOAuth",
-    true
-  );
-  let fxa = new MockFxAccounts();
-  let alice = getTestUser("alice");
-  alice.verified = true;
-  let numOauthTokenCalls = 0;
+add_task(async function test_getOAuthTokenCachedWithRefreshToken() {
+  let { fxa, client } = await signedInFxA("profile", "something-else");
+  let numAccessTokenCalls = 0;
 
-  let client = fxa._internal.fxAccountsClient;
-  client.accessTokenWithSessionToken = async () => {
-    numOauthTokenCalls++;
+  client.accessTokenWithRefreshToken = async () => {
+    numAccessTokenCalls++;
     return MOCK_TOKEN_RESPONSE;
   };
 
-  await fxa.setSignedInUser(alice);
   let result = await fxa.getOAuthToken({
     scope: "profile",
   });
-  Assert.equal(numOauthTokenCalls, 1);
-  Assert.equal(
-    result,
-    "43793fdfffec22eb39fc3c44ed09193a6fde4c24e5d6a73f73178597b268af69"
-  );
+  Assert.equal(numAccessTokenCalls, 1);
+  Assert.equal(result, MOCK_TOKEN_RESPONSE.access_token);
 
   // requesting it again should not re-fetch the token.
   result = await fxa.getOAuthToken({
     scope: "profile",
   });
-  Assert.equal(numOauthTokenCalls, 1);
-  Assert.equal(
-    result,
-    "43793fdfffec22eb39fc3c44ed09193a6fde4c24e5d6a73f73178597b268af69"
-  );
-  // But requesting the same service and a different scope *will* get a new one.
+  Assert.equal(numAccessTokenCalls, 1);
+  Assert.equal(result, MOCK_TOKEN_RESPONSE.access_token);
+  // But requesting a different (already covered) scope *will* mint a new one.
   result = await fxa.getOAuthToken({
     scope: "something-else",
   });
-  Assert.equal(numOauthTokenCalls, 2);
-  Assert.equal(
-    result,
-    "43793fdfffec22eb39fc3c44ed09193a6fde4c24e5d6a73f73178597b268af69"
-  );
-  Services.prefs.setBoolPref(
-    "identity.fxaccounts.useSessionTokensForOAuth",
-    false
-  );
+  Assert.equal(numAccessTokenCalls, 2);
+  Assert.equal(result, MOCK_TOKEN_RESPONSE.access_token);
+  await fxa.signOut(true);
 });
 
-add_test(function test_getOAuthTokenScopedWithSessionToken() {
-  let fxa = new MockFxAccounts();
-  let alice = getTestUser("alice");
-  alice.verified = true;
-  let numOauthTokenCalls = 0;
+add_task(async function test_getOAuthTokenScopedWithRefreshToken() {
+  let { fxa, client } = await signedInFxA("foo", "bar");
+  let numAccessTokenCalls = 0;
 
-  let client = fxa._internal.fxAccountsClient;
-  client.accessTokenWithSessionToken = async (
-    _sessionTokenHex,
+  client.accessTokenWithRefreshToken = async (
+    _refreshTokenHex,
     _clientId,
-    scopeString
+    scopes
   ) => {
-    equal(scopeString, "bar foo"); // scopes are sorted locally before request.
-    numOauthTokenCalls++;
+    // scopes are normalized (sorted) before the request.
+    Assert.deepEqual(scopes, ["bar", "foo"]);
+    numAccessTokenCalls++;
     return MOCK_TOKEN_RESPONSE;
   };
 
-  fxa.setSignedInUser(alice).then(() => {
-    fxa.getOAuthToken({ scope: ["foo", "bar"] }).then(result => {
-      Assert.equal(numOauthTokenCalls, 1);
-      Assert.equal(
-        result,
-        "43793fdfffec22eb39fc3c44ed09193a6fde4c24e5d6a73f73178597b268af69"
-      );
-      run_next_test();
-    });
-  });
+  const result = await fxa.getOAuthToken({ scope: ["foo", "bar"] });
+  Assert.equal(numAccessTokenCalls, 1);
+  Assert.equal(result, MOCK_TOKEN_RESPONSE.access_token);
+  await fxa.signOut(true);
 });
 
 add_task(async function test_getOAuthTokenCachedScopeNormalization() {
-  let fxa = new MockFxAccounts();
-  let alice = getTestUser("alice");
-  alice.verified = true;
-  let numOAuthTokenCalls = 0;
+  let { fxa, client } = await signedInFxA("foo", "bar", "etc");
+  let numAccessTokenCalls = 0;
 
-  let client = fxa._internal.fxAccountsClient;
-  client.accessTokenWithSessionToken = async (_sessionTokenHex, _clientId) => {
-    numOAuthTokenCalls++;
+  client.accessTokenWithRefreshToken = async () => {
+    numAccessTokenCalls++;
     return MOCK_TOKEN_RESPONSE;
   };
 
-  await fxa.setSignedInUser(alice);
   let result = await fxa.getOAuthToken({
     scope: ["foo", "bar"],
   });
-  Assert.equal(numOAuthTokenCalls, 1);
-  Assert.equal(
-    result,
-    "43793fdfffec22eb39fc3c44ed09193a6fde4c24e5d6a73f73178597b268af69"
-  );
+  Assert.equal(numAccessTokenCalls, 1);
+  Assert.equal(result, MOCK_TOKEN_RESPONSE.access_token);
 
   // requesting it again with the scope array in a different order should not re-fetch the token.
   result = await fxa.getOAuthToken({
     scope: ["bar", "foo"],
   });
-  Assert.equal(numOAuthTokenCalls, 1);
-  Assert.equal(
-    result,
-    "43793fdfffec22eb39fc3c44ed09193a6fde4c24e5d6a73f73178597b268af69"
-  );
+  Assert.equal(numAccessTokenCalls, 1);
+  Assert.equal(result, MOCK_TOKEN_RESPONSE.access_token);
   // requesting it again with the scope array in different case should not re-fetch the token.
   result = await fxa.getOAuthToken({
     scope: ["Bar", "Foo"],
   });
-  Assert.equal(numOAuthTokenCalls, 1);
-  Assert.equal(
-    result,
-    "43793fdfffec22eb39fc3c44ed09193a6fde4c24e5d6a73f73178597b268af69"
-  );
+  Assert.equal(numAccessTokenCalls, 1);
+  Assert.equal(result, MOCK_TOKEN_RESPONSE.access_token);
   // But requesting with a new entry in the array does fetch one.
   result = await fxa.getOAuthToken({
     scope: ["foo", "bar", "etc"],
   });
-  Assert.equal(numOAuthTokenCalls, 2);
-  Assert.equal(
-    result,
-    "43793fdfffec22eb39fc3c44ed09193a6fde4c24e5d6a73f73178597b268af69"
+  Assert.equal(numAccessTokenCalls, 2);
+  Assert.equal(result, MOCK_TOKEN_RESPONSE.access_token);
+  await fxa.signOut(true);
+});
+
+add_task(async function test_getOAuthTokenScopeUpgradeViaExchange() {
+  let { fxa, client } = await signedInFxA("profile");
+  let exchangeCalled = false;
+  let mintScopes;
+
+  client.exchangeRefreshTokenForScope = async (refreshTokenHex, scopes) => {
+    exchangeCalled = true;
+    Assert.equal(refreshTokenHex, "refresh-token");
+    Assert.deepEqual(scopes, [SCOPE_APP_SYNC]); // the missing scope.
+    return {
+      refresh_token: "upgraded-refresh-token",
+      access_token: "ignored",
+      expires_in: 100,
+      scope: `profile ${SCOPE_APP_SYNC}`,
+    };
+  };
+  client.accessTokenWithRefreshToken = async (
+    refreshTokenHex,
+    _clientId,
+    scopes
+  ) => {
+    Assert.equal(refreshTokenHex, "upgraded-refresh-token");
+    mintScopes = scopes;
+    return MOCK_TOKEN_RESPONSE;
+  };
+  client.oauthDestroy = () =>
+    Assert.ok(false, "the prior refresh token must not be revoked on exchange");
+
+  const result = await fxa.getOAuthToken({ scope: SCOPE_APP_SYNC });
+  Assert.ok(exchangeCalled);
+  Assert.deepEqual(mintScopes, [SCOPE_APP_SYNC]);
+  Assert.equal(result, MOCK_TOKEN_RESPONSE.access_token);
+  // The upgraded (combined) refresh token was persisted.
+  const stored = await fxa._internal.currentAccountState.getRefreshToken();
+  Assert.equal(stored.token, "upgraded-refresh-token");
+  Assert.deepEqual(
+    [...stored.scopes].sort(),
+    [SCOPE_APP_SYNC, "profile"].sort()
   );
+  await fxa.signOut(true);
+});
+
+add_task(async function test_getOAuthTokenScopeUpgradeDeclined() {
+  let { fxa, client } = await signedInFxA("profile");
+
+  client.exchangeRefreshTokenForScope = async () => {
+    let err = new Error("scope declined");
+    err.code = 403;
+    throw err;
+  };
+  client.accessTokenWithRefreshToken = () =>
+    Assert.ok(false, "must not mint when the scope upgrade was declined");
+
+  await Assert.rejects(
+    fxa.getOAuthToken({ scope: SCOPE_APP_SYNC }),
+    err => err.message === "FORBIDDEN",
+    "a declined scope upgrade should require an interactive OAuth flow"
+  );
+  // The refresh token must NOT be cleared (it's still valid for its scopes).
+  Assert.ok(await fxa._internal.currentAccountState.getRefreshToken());
+  await fxa.signOut(true);
+});
+
+add_task(async function test_getOAuthTokenConcurrentScopeUpgrades() {
+  let { fxa, client } = await signedInFxA("profile");
+
+  // Track each refresh token's scopes so exchange returns the union, as the
+  // server would.
+  let tokenScopes = { "refresh-token": ["profile"] };
+  let exchangeCalls = 0;
+
+  client.exchangeRefreshTokenForScope = async (refreshTokenHex, scopes) => {
+    exchangeCalls++;
+    const combined = [
+      ...new Set([...(tokenScopes[refreshTokenHex] || []), ...scopes]),
+    ];
+    const newToken = `refresh-token-${exchangeCalls}`;
+    tokenScopes[newToken] = combined;
+    return {
+      refresh_token: newToken,
+      expires_in: 100,
+      scope: combined.join(" "),
+    };
+  };
+  client.accessTokenWithRefreshToken = async () => MOCK_TOKEN_RESPONSE;
+
+  // Two concurrent requests for different, uncovered scopes. The refresh-token
+  // mutation lock must serialize the two exchanges so they don't clobber each
+  // other - the final token must cover both scopes.
+  await Promise.all([
+    fxa.getOAuthToken({ scope: "scope-a" }),
+    fxa.getOAuthToken({ scope: "scope-b" }),
+  ]);
+  Assert.equal(exchangeCalls, 2);
+  const stored = await fxa._internal.currentAccountState.getRefreshToken();
+  Assert.ok(stored.scopes.includes("scope-a"));
+  Assert.ok(stored.scopes.includes("scope-b"));
+  await fxa.signOut(true);
+});
+
+add_task(async function test_mergeAndPersistWaitsForScopeUpgrade() {
+  let { fxa, client } = await signedInFxA("profile");
+
+  let tokenScopes = { "refresh-token": ["profile"], "flow-token": ["scope-b"] };
+  let exchangeCalls = 0;
+  let upgradeStarted = Promise.withResolvers();
+  let releaseUpgrade = Promise.withResolvers();
+
+  client.exchangeRefreshTokenForScope = async (refreshTokenHex, scopes) => {
+    exchangeCalls++;
+    const newToken = `refresh-token-${exchangeCalls}`;
+    if (exchangeCalls == 1) {
+      upgradeStarted.resolve();
+      await releaseUpgrade.promise;
+    }
+    const combined = [...new Set([...tokenScopes[refreshTokenHex], ...scopes])];
+    tokenScopes[newToken] = combined;
+    return {
+      refresh_token: newToken,
+      expires_in: 100,
+      scope: combined.join(" "),
+    };
+  };
+  client.accessTokenWithRefreshToken = async () => MOCK_TOKEN_RESPONSE;
+
+  // Completing an OAuth flow while a scope upgrade is in flight must not let
+  // the upgrade overwrite the merged token.
+  let upgrade = fxa.getOAuthToken({ scope: "scope-a" });
+  await upgradeStarted.promise;
+  let merge = fxa._internal.mergeAndPersistRefreshToken(
+    "flow-token",
+    "scope-b"
+  );
+  await new Promise(executeSoon);
+  Assert.equal(exchangeCalls, 1, "the merge waits for the upgrade");
+
+  releaseUpgrade.resolve();
+  await Promise.all([upgrade, merge]);
+  Assert.equal(exchangeCalls, 2);
+  const stored = await fxa._internal.currentAccountState.getRefreshToken();
+  Assert.equal(stored.token, "refresh-token-2");
+  Assert.deepEqual(stored.scopes, ["profile", "scope-a", "scope-b"]);
+  await fxa.signOut(true);
+});
+
+add_task(async function test_getOAuthTokenInvalidRefreshTokenTriggersReauth() {
+  let { fxa, client } = await signedInFxA("profile");
+
+  client.accessTokenWithRefreshToken = async () => {
+    let err = new Error("invalid token");
+    err.code = 401;
+    err.errno = ERRNO_INVALID_AUTH_TOKEN;
+    throw err;
+  };
+  // The refresh token introspects as inactive. Even though the session token is
+  // still valid, this must force reauthentication (we must NOT silently re-mint
+  // from the session token).
+  client.checkRefreshTokenStatus = async () => ({ active: false });
+  client.sessionStatus = async () => true;
+  // The account still exists, so this is a "needs reauth" (not "deleted") case.
+  client._deletedOnServer = false;
+
+  let sawStateChange = false;
+  let observer = () => {
+    sawStateChange = true;
+  };
+  Services.obs.addObserver(observer, "fxaccounts:statechange");
+
+  await Assert.rejects(fxa.getOAuthToken({ scope: "profile" }), () => true);
+
+  Assert.ok(sawStateChange, "fxaccounts:statechange fired");
+  let data = await fxa._internal.currentAccountState.getUserAccountData();
+  Assert.equal(data.sessionToken, undefined, "session token was dropped");
+  Assert.equal(data.refreshToken, undefined, "refresh token was dropped");
+  Assert.equal(await fxa._internal.currentAccountState.getRefreshToken(), null);
+
+  // A follow-up request must NOT silently re-migrate - with no session token it
+  // is an auth error (the user must reauthenticate).
+  await Assert.rejects(
+    fxa.getOAuthToken({ scope: "profile" }),
+    err => err.message === "AUTH_ERROR",
+    "no silent re-migration after an invalid refresh token"
+  );
+
+  Services.obs.removeObserver(observer, "fxaccounts:statechange");
+  await fxa.signOut(true);
+});
+
+add_task(async function test_getOAuthTokenInvalidRefreshTokenAccountDeleted() {
+  let { fxa, client } = await signedInFxA("profile");
+
+  client.accessTokenWithRefreshToken = async () => {
+    let err = new Error("invalid token");
+    err.code = 401;
+    err.errno = ERRNO_INVALID_AUTH_TOKEN;
+    throw err;
+  };
+  client._deletedOnServer = true;
+
+  await Assert.rejects(fxa.getOAuthToken({ scope: "profile" }), () => true);
+  // Account destruction signs the user out entirely.
+  let data = await fxa._internal.currentAccountState.getUserAccountData();
+  Assert.equal(data, null, "account data was removed after account deletion");
+});
+
+add_task(async function test_getOAuthTokenMigrationSessionInvalid() {
+  // When migration (a session-token operation) fails with an invalid session
+  // token, the normal session-based checkAccountStatus path applies.
+  let { fxa, client } = await signedInFxA();
+  // No refresh token -> migration path.
+
+  client.createRefreshTokenWithSessionToken = async () => {
+    let err = new Error("invalid token");
+    err.code = 401;
+    err.errno = ERRNO_INVALID_AUTH_TOKEN;
+    throw err;
+  };
+  // Session is invalid but the account still exists -> needs reauth.
+  client.sessionStatus = async () => false;
+  client._deletedOnServer = false;
+
+  await Assert.rejects(fxa.getOAuthToken({ scope: "profile" }), () => true);
+  let data = await fxa._internal.currentAccountState.getUserAccountData();
+  Assert.equal(data.sessionToken, undefined, "invalid session token dropped");
+  await fxa.signOut(true);
 });
 
 add_task(async function test_activeSubscriptions_retries_stale_token() {
@@ -1162,9 +1413,10 @@ add_test(function test_getOAuthToken_error() {
   let fxa = new MockFxAccounts();
   let alice = getTestUser("alice");
   alice.verified = true;
+  alice.refreshToken = refreshTokenWithScopes("profile");
 
   let client = fxa._internal.fxAccountsClient;
-  client.accessTokenWithSessionToken = () => {
+  client.accessTokenWithRefreshToken = () => {
     return Promise.reject("boom");
   };
 
@@ -1174,6 +1426,134 @@ add_test(function test_getOAuthToken_error() {
       run_next_test();
     });
   });
+});
+
+// --- Refresh-token migration (session token -> refresh token) ---
+
+add_task(async function test_migration_creates_refresh_token() {
+  let fxa = new MockFxAccounts();
+  let alice = getTestUser("alice");
+  alice.verified = true;
+  // No refresh token - the migration path must create one.
+  let createCalled = false;
+
+  let client = fxa._internal.fxAccountsClient;
+  client.createRefreshTokenWithSessionToken = async (
+    sessionTokenHex,
+    clientId,
+    scopes
+  ) => {
+    createCalled = true;
+    Assert.equal(sessionTokenHex, "alice's session token");
+    Assert.equal(
+      clientId,
+      CLIENT_IS_THUNDERBIRD ? "8269bacd7bbc7f80" : "5882386c6d801776"
+    );
+    // TODO(bug): these hard-coded scopes will need revisiting.
+    Assert.deepEqual(
+      [...scopes].sort(),
+      [SCOPE_APP_SYNC, SCOPE_PROFILE].sort()
+    );
+    return {
+      refresh_token: "migrated-refresh-token",
+      expires_in: 100,
+      scope: `${SCOPE_PROFILE} ${SCOPE_APP_SYNC}`,
+    };
+  };
+  client.accessTokenWithRefreshToken = async refreshTokenHex => {
+    Assert.equal(refreshTokenHex, "migrated-refresh-token");
+    return MOCK_TOKEN_RESPONSE;
+  };
+
+  await fxa.setSignedInUser(alice);
+  const result = await fxa.getOAuthToken({ scope: SCOPE_PROFILE });
+  Assert.ok(createCalled);
+  Assert.equal(result, MOCK_TOKEN_RESPONSE.access_token);
+  // The created refresh token was persisted with the granted scopes.
+  const stored = await fxa._internal.currentAccountState.getRefreshToken();
+  Assert.equal(stored.token, "migrated-refresh-token");
+  Assert.ok(stored.scopes.includes(SCOPE_PROFILE));
+  Assert.ok(stored.scopes.includes(SCOPE_APP_SYNC));
+  await fxa.signOut(true);
+});
+
+add_task(async function test_migration_concurrent_dedup() {
+  let { fxa, client } = await signedInFxA();
+  let createCalls = 0;
+
+  client.createRefreshTokenWithSessionToken = async () => {
+    createCalls++;
+    return {
+      refresh_token: "migrated-refresh-token",
+      expires_in: 100,
+      scope: `${SCOPE_PROFILE} ${SCOPE_APP_SYNC}`,
+    };
+  };
+  client.accessTokenWithRefreshToken = async () => MOCK_TOKEN_RESPONSE;
+
+  // Concurrent requests for different scopes must share a single migration.
+  await Promise.all([
+    fxa.getOAuthToken({ scope: SCOPE_PROFILE }),
+    fxa.getOAuthToken({ scope: SCOPE_APP_SYNC }),
+  ]);
+  Assert.equal(createCalls, 1);
+  await fxa.signOut(true);
+});
+
+add_task(async function test_migration_persistence_failure_retries() {
+  let { fxa, client } = await signedInFxA();
+  let createCalls = 0;
+
+  client.createRefreshTokenWithSessionToken = async () => {
+    createCalls++;
+    return {
+      refresh_token: `migrated-${createCalls}`,
+      expires_in: 100,
+      scope: SCOPE_PROFILE,
+    };
+  };
+  client.accessTokenWithRefreshToken = async () => MOCK_TOKEN_RESPONSE;
+
+  // Make the first persistence attempt fail.
+  let origUpdate = fxa._internal.currentAccountState.updateUserAccountData.bind(
+    fxa._internal.currentAccountState
+  );
+  let failNext = true;
+  fxa._internal.currentAccountState.updateUserAccountData = function (data) {
+    if (failNext && "refreshToken" in data) {
+      failNext = false;
+      return Promise.reject(new Error("storage boom"));
+    }
+    return origUpdate(data);
+  };
+
+  await Assert.rejects(fxa.getOAuthToken({ scope: SCOPE_PROFILE }), () => true);
+  // Nothing should have been cached from the half-migrated state.
+  Assert.equal(await fxa._internal.currentAccountState.getRefreshToken(), null);
+  // A subsequent request retries the migration and succeeds.
+  const result = await fxa.getOAuthToken({ scope: SCOPE_PROFILE });
+  Assert.equal(result, MOCK_TOKEN_RESPONSE.access_token);
+  Assert.equal(createCalls, 2);
+  await fxa.signOut(true);
+});
+
+add_task(async function test_migration_no_session_token_reauth() {
+  let fxa = new MockFxAccounts();
+  let alice = getTestUser("alice");
+  alice.verified = true;
+  delete alice.sessionToken;
+
+  let client = fxa._internal.fxAccountsClient;
+  client.createRefreshTokenWithSessionToken = () =>
+    Assert.ok(false, "must not create a refresh token without a session token");
+
+  await fxa.setSignedInUser(alice);
+  await Assert.rejects(
+    fxa.getOAuthToken({ scope: SCOPE_PROFILE }),
+    err => err.message === "AUTH_ERROR",
+    "a missing session token during migration is an auth error"
+  );
+  await fxa.signOut(true);
 });
 
 add_test(async function test_getOAuthTokenAndKey_errors_if_user_change() {
@@ -1366,6 +1746,101 @@ add_task(async function test_listAttachedOAuthClients_withCaching() {
     [{ id: "updated-client", lastAccessedDaysAgo: 3 }],
     "Forcing a refresh should return the updated data"
   );
+});
+
+// test_legacy_* cover `identity.fxaccounts.use_refresh_token` being false;
+// remove them with that pref.
+async function withLegacyFxA(refreshTokenScopes, testFn) {
+  Services.prefs.setBoolPref("identity.fxaccounts.use_refresh_token", false);
+  let { fxa, client } = await signedInFxA(...refreshTokenScopes);
+  client.accessTokenWithSessionToken = sinon
+    .stub()
+    .resolves(MOCK_TOKEN_RESPONSE);
+  client.accessTokenWithRefreshToken = sinon
+    .stub()
+    .rejects("must not be called");
+  client.createRefreshTokenWithSessionToken = sinon
+    .stub()
+    .rejects("must not be called");
+  client.oauthDestroy = sinon.stub().resolves();
+  client.sessionStatus = sinon.stub().resolves(true);
+  client.checkRefreshTokenStatus = sinon.stub().resolves({ active: true });
+  try {
+    await testFn(fxa, client);
+  } finally {
+    await fxa.signOut(true);
+    Services.prefs.setBoolPref("identity.fxaccounts.use_refresh_token", true);
+  }
+}
+
+async function getStoredRefreshToken(fxa) {
+  let data = await fxa._internal.currentAccountState.getUserAccountData([
+    "refreshToken",
+  ]);
+  return data.refreshToken;
+}
+
+add_task(async function test_legacy_getOAuthToken_uses_session_token() {
+  await withLegacyFxA([], async (fxa, client) => {
+    let token = await fxa.getOAuthToken({ scope: "profile" });
+    Assert.equal(token, MOCK_TOKEN_RESPONSE.access_token);
+    Assert.ok(client.accessTokenWithSessionToken.calledOnce);
+    Assert.ok(client.accessTokenWithRefreshToken.notCalled);
+    Assert.ok(client.createRefreshTokenWithSessionToken.notCalled);
+    Assert.ok(!(await getStoredRefreshToken(fxa)), "no refresh token stored");
+  });
+});
+
+add_task(async function test_legacy_downgrade_disposes_refresh_token() {
+  await withLegacyFxA([SCOPE_APP_SYNC], async (fxa, client) => {
+    let token = await fxa.getOAuthToken({ scope: "profile" });
+    Assert.equal(token, MOCK_TOKEN_RESPONSE.access_token);
+    Assert.ok(client.oauthDestroy.calledWith(sinon.match.any, "refresh-token"));
+    Assert.ok(!(await getStoredRefreshToken(fxa)), "refresh token disposed");
+    Assert.ok(client.accessTokenWithRefreshToken.notCalled);
+  });
+});
+
+add_task(async function test_drop_cached_tokens_on_switch() {
+  const pref = "identity.fxaccounts.use_refresh_token.drop_cached_tokens";
+  Services.prefs.setBoolPref(pref, true);
+  let { fxa, client } = await signedInFxA();
+  fxa._internal.currentAccountState.setCachedToken(["profile"], {
+    token: "session-minted-token",
+  });
+  client.createRefreshTokenWithSessionToken = sinon.stub().resolves({
+    refresh_token: "migrated-refresh-token",
+    scope: `${SCOPE_PROFILE} ${SCOPE_APP_SYNC}`,
+  });
+  client.accessTokenWithRefreshToken = sinon
+    .stub()
+    .resolves(MOCK_TOKEN_RESPONSE);
+
+  let token = await fxa.getOAuthToken({ scope: "profile" });
+  Assert.equal(token, MOCK_TOKEN_RESPONSE.access_token);
+  token = await fxa.getOAuthToken({ scope: "profile" });
+  Assert.equal(token, MOCK_TOKEN_RESPONSE.access_token);
+  Assert.ok(client.createRefreshTokenWithSessionToken.calledOnce);
+  Assert.ok(client.accessTokenWithRefreshToken.calledOnce, "not dropped again");
+
+  Services.prefs.clearUserPref(pref);
+  await fxa.signOut(true);
+});
+
+add_task(async function test_legacy_mergeAndPersist_revokes_flow_token() {
+  await withLegacyFxA([], async (fxa, client) => {
+    await fxa._internal.mergeAndPersistRefreshToken("flow-token", "profile");
+    Assert.ok(client.oauthDestroy.calledWith(sinon.match.any, "flow-token"));
+    Assert.ok(!(await getStoredRefreshToken(fxa)), "no refresh token stored");
+  });
+});
+
+add_task(async function test_legacy_checkAccountStatus_uses_session_token() {
+  await withLegacyFxA([SCOPE_APP_SYNC], async (fxa, client) => {
+    Assert.ok(await fxa.checkAccountStatus());
+    Assert.ok(client.sessionStatus.called);
+    Assert.ok(client.checkRefreshTokenStatus.notCalled);
+  });
 });
 
 add_task(async function test_getSignedInUserProfile() {
