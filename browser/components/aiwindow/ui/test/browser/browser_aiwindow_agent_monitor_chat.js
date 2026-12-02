@@ -31,7 +31,7 @@ async function setupConversationWithToolUI(aichatBrowser, data) {
         convId: "test-conv",
         messageId: config.messageId,
         appliedMemories: [],
-        isLastChunk: true,
+        isFinalChunk: true,
         toolUIData: config.toolUIData,
       },
     ];
