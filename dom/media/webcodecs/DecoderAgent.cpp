@@ -361,6 +361,14 @@ RefPtr<DecoderAgent::DecodePromise> DecoderAgent::DrainAndFlush() {
         __func__);
   }
 
+  if (StaticPrefs::media_test_webcodecs_drain_failure()) {
+    LOGE("DecoderAgent #{} ({}) fails to flush-out for testing", mId,
+         fmt::ptr(this));
+    return DecodePromise::CreateAndReject(
+        MediaResult(NS_ERROR_DOM_MEDIA_FATAL_ERR, "Flush failure for testing"),
+        __func__);
+  }
+
   MOZ_ASSERT(mState == State::Configured);
   MOZ_ASSERT(mDecoder);
   SetState(State::Flushing);

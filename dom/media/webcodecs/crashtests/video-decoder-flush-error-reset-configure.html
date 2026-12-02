@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html class="reftest-wait">
+<script>
+// A 16x16 VP8 key frame.
+const kKeyFrame = new Uint8Array([
+  0x10, 0x02, 0x00, 0x9d, 0x01, 0x2a, 0x10, 0x00, 0x10, 0x00, 0x00, 0x47,
+  0x08, 0x85, 0x85, 0x88, 0x85, 0x84, 0x88, 0x02, 0x02, 0x00, 0x0c, 0x0d,
+  0x60, 0x00, 0xfe, 0xff, 0xab, 0x50, 0x80,
+]);
+const kConfig = { codec: "vp8", codedWidth: 16, codedHeight: 16 };
+
+function createDecoder() {
+  return new VideoDecoder({ output: frame => frame.close(), error: () => {} });
+}
+
+async function boom() {
+  const decoder = createDecoder();
+  const other = createDecoder();
+  decoder.configure(kConfig);
+  other.configure(kConfig);
+  await Promise.all([decoder.flush(), other.flush()]);
+
+  await SpecialPowers.pushPrefEnv({
+    set: [["media.test.webcodecs.drain-failure", true]],
+  });
+
+  // The flush of `decoder` fails at once, so the dequeue event of `other`
+  // runs after the failure is handled and before the task that closes
+  // `decoder`.
+  other.ondequeue = () => {
+    other.ondequeue = null;
+    decoder.reset();
+    decoder.configure(kConfig);
+    setTimeout(() => document.documentElement.removeAttribute("class"), 100);
+  };
+  decoder.flush().catch(() => {});
+  other.decode(
+    new EncodedVideoChunk({ type: "key", timestamp: 0, data: kKeyFrame })
+  );
+}
+
+boom();
+</script>
+</html>
