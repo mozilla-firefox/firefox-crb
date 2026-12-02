@@ -223,10 +223,21 @@ that includes `tools/@types/browser-window.d.ts` already has it.
 
 `BrowserWindow` still treats an undeclared name as `any`, including a misspelled
 one (see [What Might a Low Error Count Hide?](enabling.md#what-might-a-low-error-count-hide)).
-If code reads a global that `BrowserWindow` lacks, add it to the
-`BrowserWindow` namespace in `browser-window-globals.d.ts`. If modules that run
-in the window read it as a bare global, also add a matching `declare var` line
-to `browser-window.d.ts`.
+If code reads a global that `BrowserWindow` lacks, how you add it depends on
+the script that defines it:
+
+* For a global that {searchfox}`browser/base/content/browser.js` defines, run
+  `./mach ts browser-window`. It regenerates
+  `tools/@types/generated/lib.gecko.browser-window.d.ts` from the script's
+  declarations and JSDoc, including the getters it defines on the window, and
+  leaves out the system modules it imports. A member that comes out as `any`
+  needs JSDoc in `browser.js`. A name the namespace already declares by hand
+  is left out of the generated file.
+* For a global that another window script defines, add it to the
+  `BrowserWindow` namespace in `browser-window-globals.d.ts`.
+
+If modules that run in the window read it as a bare global, also add a matching
+`declare var` line to `browser-window.d.ts`.
 
 ### Custom Elements
 

@@ -36,6 +36,17 @@ declare global {
     readonly tabpanels: XULElement;
   }
 
+  // toolkit/content/widgets/findbar.js, which tsc cannot see. Declares only the
+  // members that type-checked code reads.
+  interface MozFindbar extends XULElement {
+    browser: MozBrowser;
+    readonly _findField: HTMLInputElement;
+    readonly FIND_NORMAL: number;
+    findMode: number;
+    close(noAnim?: boolean): void;
+    onFindCommand(): Promise<void>;
+  }
+
   // toolkit/content/widgets/tabbox.js, with MozElements.BaseControl's two
   // members folded in. Declares the members that a <tabs> subclass and its
   // consumers reach; add one when it becomes an error.

@@ -35,17 +35,6 @@ type MozTabSplitViewWrapper =
 type TabSplitViewStateData =
   import("../content/tabsplitview.mjs").TabSplitViewStateData;
 
-// toolkit/content/widgets/findbar.js, which tsc cannot see. Declares only the
-// members tabbrowser uses.
-interface MozFindbar extends XULElement {
-  browser: MozBrowser;
-  readonly _findField: HTMLInputElement;
-  readonly FIND_NORMAL: number;
-  findMode: number;
-  close(noAnim?: boolean): void;
-  onFindCommand(): Promise<void>;
-}
-
 // toolkit/content/widgets/toolbarbutton.js, which tsc cannot see. Declares
 // only the members tabbrowser uses.
 interface MozToolbarbutton extends XULElement {
