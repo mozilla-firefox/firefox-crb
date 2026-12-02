@@ -117,9 +117,10 @@ describe("when selecting URLs to build an AITab", () => {
   describe("from the chat", () => {
     it("should use a URL from the chat message after a tab was mentioned", async () => {
       // The prompts mocked by ../head.js lack the ones generateAITab loads.
-      _setRemoteClientForTesting({
-        get: async () => [...MOCK_RS_RECORDS, ...AITAB_GENERATION_RECORDS],
-      });
+      await PromptRecordsTestUtils.serve([
+        ...MOCK_RS_RECORDS,
+        ...AITAB_GENERATION_RECORDS,
+      ]);
       const mentionedTabUrl = tabUrl(0);
       await openTabsOldestFirst(gWin, [mentionedTabUrl]);
 
