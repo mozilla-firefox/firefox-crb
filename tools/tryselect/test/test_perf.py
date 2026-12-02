@@ -385,6 +385,13 @@ TEST_CATEGORIES = {
 }
 
 
+@pytest.fixture(autouse=True)
+def selection_history_file(tmp_path, monkeypatch):
+    path = tmp_path / "try_perf_selection_history.json"
+    monkeypatch.setattr(perf_selector, "history_file", path)
+    return path
+
+
 @contextlib.contextmanager
 def category_reset():
     try:
@@ -2193,6 +2200,165 @@ def test_worker_override_new_only(
     assert base_config.get("worker-overrides") == expected_base_overrides
     assert check_cache.call_count == expected_cache_calls
     assert save_cache.call_count == expected_cache_calls
+
+
+def make_selection(i):
+    return {
+        "tasks": [f"task-{i}-a", f"task-{i}-b"],
+        "categories": [f"category {i}"],
+        "queries": [],
+        "alert": None,
+        "try_config_params": {"try_task_config": {"rebuild": 3}},
+        "single_run": False,
+        "extra_args": [],
+        "comparator": "BasePerfComparator",
+        "comparator_args": [],
+        "worker_override_new_only": [],
+    }
+
+
+def test_save_selection_history(selection_history_file):
+    for i in range(12):
+        PerfParser.save_selection(make_selection(i))
+    PerfParser.save_selection(make_selection(5))
+
+    history = json.loads(selection_history_file.read_text())
+    assert len(history) == perf_selector.MAX_SELECTION_HISTORY
+    assert [entry["categories"][0] for entry in history] == [
+        "category 5",
+        "category 11",
+        "category 10",
+        "category 9",
+        "category 8",
+        "category 7",
+        "category 6",
+        "category 4",
+        "category 3",
+        "category 2",
+    ]
+    assert all("date" in entry for entry in history)
+
+
+def test_list_selection_history():
+    with mock.patch("tryselect.selectors.perf.print") as perf_print:
+        run(list_again=True)
+        assert perf_print.call_args_list[0][0][0] == (
+            "No perf selections found in history."
+        )
+
+    PerfParser.save_selection(make_selection(0))
+    PerfParser.save_selection({**make_selection(1), "alert": "123"})
+    with mock.patch("tryselect.selectors.perf.print") as perf_print, mock.patch(
+        "tryselect.selectors.perf.PerfParser.perf_push_to_try"
+    ) as perf_push_to_try_mock:
+        run(list_again=True)
+        lines = [call[0][0] for call in perf_print.call_args_list]
+        assert lines[0].startswith("0. [")
+        assert lines[0].endswith("] (2 tasks) alert summary id=123")
+        assert lines[1:3] == ["    task-1-a", "    task-1-b"]
+        assert lines[3].endswith("] (2 tasks) category 0")
+        assert perf_push_to_try_mock.call_count == 0
+
+
+@pytest.mark.parametrize(
+    "options, edited_tasks, expected_tasks, expected_rebuild",
+    [
+        ({"again": True}, None, ["task-1-a", "task-1-b"], 3),
+        ({"again_index": 1}, None, ["task-0-a", "task-0-b"], 3),
+        (
+            {
+                "again": True,
+                "try_config_params": {"try_task_config": {"rebuild": 5}},
+            },
+            None,
+            ["task-1-a", "task-1-b"],
+            5,
+        ),
+        ({"edit_again": True}, ["task-1-b"], ["task-1-b"], 3),
+    ],
+)
+def test_again(
+    selection_history_file, options, edited_tasks, expected_tasks, expected_rebuild
+):
+    PerfParser.save_selection(make_selection(0))
+    PerfParser.save_selection(make_selection(1))
+
+    with mock.patch(
+        "tryselect.selectors.perf.PerfParser.perf_push_to_try"
+    ) as perf_push_to_try_mock, mock.patch(
+        "tryselect.selectors.perf.setup_tasks_for_fzf"
+    ) as setup_tasks_mock, mock.patch(
+        "tryselect.selectors.perf.fzf_bootstrap", return_value="fzf"
+    ) as fzf_bootstrap_mock, mock.patch(
+        "tryselect.selectors.perf.run_fzf", return_value=["", edited_tasks]
+    ) as fzf:
+        PerfParser.run(**options)
+
+        assert setup_tasks_mock.call_count == 0
+        assert fzf_bootstrap_mock.call_count == int(bool(edited_tasks))
+        assert fzf.call_count == int(bool(edited_tasks))
+        if edited_tasks:
+            assert sorted(fzf.call_args[0][1]) == ["task-1-a", "task-1-b"]
+
+        assert perf_push_to_try_mock.call_count == 1
+        args = perf_push_to_try_mock.call_args[0]
+        assert args[0] == set(expected_tasks)
+        assert args[3]["try_task_config"]["rebuild"] == expected_rebuild
+
+    history = json.loads(selection_history_file.read_text())
+    changed = edited_tasks is not None or expected_rebuild != 3
+    assert len(history) == (3 if changed else 2)
+    assert history[0]["tasks"] == expected_tasks
+    assert history[0]["try_config_params"]["try_task_config"]["rebuild"] == (
+        expected_rebuild
+    )
+
+
+@pytest.mark.parametrize("index", [2, -1])
+def test_again_invalid_index(index):
+    PerfParser.save_selection(make_selection(0))
+    with mock.patch(
+        "tryselect.selectors.perf.PerfParser.perf_push_to_try"
+    ) as perf_push_to_try_mock, mock.patch(
+        "tryselect.selectors.perf.print"
+    ) as perf_print:
+        PerfParser.run(again_index=index)
+        assert perf_push_to_try_mock.call_count == 0
+        assert perf_print.call_args[0][0].startswith(f"Invalid --index {index}")
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_selection_saved_on_push(selection_history_file, tmp_path, dry_run):
+    setup_perfparser()
+    with mock.patch(
+        "tryselect.selectors.perf.PerfParser.perf_push_to_try"
+    ) as perf_push_to_try_mock, mock.patch(
+        "tryselect.selectors.perf.setup_tasks_for_fzf",
+        return_value=(TASKS, str(tmp_path)),
+    ), mock.patch(
+        "tryselect.selectors.perf.fzf_bootstrap", return_value="fzf"
+    ), mock.patch(
+        "tryselect.selectors.perf.PerfParser.get_perf_tasks",
+        return_value=(set(TASKS[:2]), ["Benchmarks linux"], ["'query"]),
+    ), mock.patch("tryselect.selectors.perf.PerfParser.build_category_description"):
+        PerfParser.run(
+            dry_run=dry_run,
+            try_config_params={"try_task_config": {"env": {"FOO": "1"}}},
+            extra_args=["verbose"],
+        )
+        assert perf_push_to_try_mock.call_count == 1
+
+    if dry_run:
+        assert not selection_history_file.exists()
+        return
+
+    history = json.loads(selection_history_file.read_text())
+    assert len(history) == 1
+    assert history[0]["tasks"] == sorted(TASKS[:2])
+    assert history[0]["categories"] == ["Benchmarks linux"]
+    assert history[0]["queries"] == ["'query"]
+    assert history[0]["extra_args"] == ["verbose"]
+    assert history[0]["try_config_params"] == {"try_task_config": {"env": {"FOO": "1"}}}
 
 
 if __name__ == "__main__":
