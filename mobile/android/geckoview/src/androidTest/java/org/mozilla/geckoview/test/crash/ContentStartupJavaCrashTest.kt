@@ -11,7 +11,6 @@ import androidx.test.filters.MediumTest
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,8 +34,6 @@ class ContentStartupJavaCrashTest : BaseSessionTest() {
     @ClosedSessionAtStart
     fun crashContentBeforeGeckoLoad() {
         assumeTrue(BuildConfig.MOZ_CRASHREPORTER)
-        // Isolated processes can't report Java exceptions before Gecko is loaded yet.
-        assumeFalse(sessionRule.env.isIsolatedProcess)
 
         val client = TestCrashHandler.Client(targetContext)
 
@@ -71,8 +68,14 @@ class ContentStartupJavaCrashTest : BaseSessionTest() {
             profileFolder,
         ) {
         override fun createIntent(context: Context): Intent {
+            val env = mutableListOf("MOZ_TEST_CRASH_CONTENT_BEFORE_LOAD=1")
+            // The runtime runs in a separate process, which doesn't inherit the test harness's
+            // environment.
+            if (sessionRule.env.isIsolatedProcess) {
+                env.add("MOZ_ANDROID_CONTENT_SERVICE_ISOLATED_PROCESS=1")
+            }
             val intent = super.createIntent(context)
-            intent.putExtra("env0", "MOZ_TEST_CRASH_CONTENT_BEFORE_LOAD=1")
+            env.forEachIndexed { i, value -> intent.putExtra("env$i", value) }
             return intent
         }
 
