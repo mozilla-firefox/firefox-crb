@@ -76,6 +76,21 @@ DocumentChannelChild::AsyncOpen(nsIStreamListener* aListener) {
   rv = NS_CheckPortSafety(mURI);
   NS_ENSURE_SUCCESS(rv, rv);
 
+  // Also checked when deserializing in the parent, which treats it as fatal.
+  const RemoteType& effectiveRemoteType =
+      mLoadState->GetEffectiveTriggeringRemoteType();
+  if (!effectiveRemoteType.IsNotRemote() &&
+      !ContentTriggeredURILoadIsAllowed(mLoadState->URI(),
+                                        effectiveRemoteType)) {
+#ifdef MOZ_DIAGNOSTIC_ASSERT_ENABLED
+    MOZ_CRASH_UNSAFE_PRINTF(
+        "Illegal load attempt of %s URL from %s",
+        AboutModuleOrSchemeForCrash(mLoadState->URI()).get(),
+        effectiveRemoteType.StringifyKind().get());
+#endif
+    return NS_ERROR_DOM_BAD_URI;
+  }
+
   bool isNotDownload = mLoadState->FileName().IsVoid();
 
   // If not a download, add ourselves to the load group
