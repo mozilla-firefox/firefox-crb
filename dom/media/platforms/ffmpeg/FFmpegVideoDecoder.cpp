@@ -3448,13 +3448,16 @@ MediaResult FFmpegVideoDecoder<LIBAV_VER>::CreateImageMediaCodec(
         return false;
       }
 
-      const bool success = mDecoder->ReleaseFrameMediaCodec(this, aRender);
+      const bool success =
+          mDecoder->ReleaseFrameMediaCodec(this, aRender, mRenderTimestamp);
       // Ensure we don't release the same frame multiple times.
       mDecoder = nullptr;
       return success;
     }
 
     RefPtr<FFmpegVideoDecoder<LIBAV_VER>> mDecoder;
+    // For ImageReader output, the buffer timestamp that carries the frame ID.
+    Maybe<int64_t> mRenderTimestamp;
   };
 
   RefPtr<layers::Image> img;
@@ -3465,11 +3468,13 @@ MediaResult FFmpegVideoDecoder<LIBAV_VER>::CreateImageMediaCodec(
           NS_ERROR_DOM_MEDIA_REMOTE_CRASHED_RDD_OR_GPU_ERR,
           RESULT_DETAIL("compositor ImageReader surface was lost"));
     }
-    auto listener = std::make_unique<CompositeListener>(this);
-    mFrameMap.Insert(listener.get(), frame);
     auto readerImage = MakeRefPtr<layers::AndroidImageReaderImage>(
         mAndroidImageReaderClient, gfx::IntSize(mFrame->width, mFrame->height),
         mInfo.HasAlpha());
+    auto listener = std::make_unique<CompositeListener>(this);
+    listener->mRenderTimestamp =
+        Some(layers::FrameIdToTimestamp(readerImage->mFrameId));
+    mFrameMap.Insert(listener.get(), frame);
     readerImage->RegisterSetCurrentCallback(std::move(listener));
     img = readerImage.forget();
   } else {
@@ -3494,8 +3499,8 @@ MediaResult FFmpegVideoDecoder<LIBAV_VER>::CreateImageMediaCodec(
   return NS_OK;
 }
 
-bool FFmpegVideoDecoder<LIBAV_VER>::ReleaseFrameMediaCodec(void* aKey,
-                                                           bool aRender) {
+bool FFmpegVideoDecoder<LIBAV_VER>::ReleaseFrameMediaCodec(
+    void* aKey, bool aRender, const Maybe<int64_t>& aRenderTimestamp) {
   // Note that we want to hold the lock while releasing the buffer. This will
   // ensure that the underlying AMediaCodec decoder is not flushed or stopped on
   // the task queue while we are in the middle of releasing on the
@@ -3508,8 +3513,12 @@ bool FFmpegVideoDecoder<LIBAV_VER>::ReleaseFrameMediaCodec(void* aKey,
     for (int i = 0; i < AV_NUM_DATA_POINTERS; ++i) {
       if (aFrame->data[i]) {
         hasCodecBuffer = true;
-        const int rv = mLib->av_mediacodec_release_buffer(
-            (AVMediaCodecBuffer*)aFrame->data[i], aRender ? 1 : 0);
+        auto* buffer = (AVMediaCodecBuffer*)aFrame->data[i];
+        const int rv =
+            aRender && aRenderTimestamp
+                ? mLib->av_mediacodec_render_buffer_at_time(buffer,
+                                                            *aRenderTimestamp)
+                : mLib->av_mediacodec_release_buffer(buffer, aRender ? 1 : 0);
         if (rv < 0) {
           FFMPEG_LOG("Failed to release MediaCodec frame {}, render={}, rv={}",
                      fmt::ptr(aFrame), aRender, rv);
