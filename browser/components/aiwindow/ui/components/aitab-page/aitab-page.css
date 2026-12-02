@@ -39,16 +39,27 @@
 .aitab-blocks {
   display: flex;
   flex-direction: column;
+  align-self: stretch;
   gap: var(--space-large);
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   max-width: 1170px;
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-  margin: var(--aitab-section-vertical-gap) auto 0 auto;
+  margin-block: var(--aitab-section-vertical-gap) 0;
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-  width: calc(100% - 2 * var(--space-xlarge));
+  margin-inline: 80px;
 
   > .aitab-block:last-child {
     --aitab-section-margin-block-end: 0;
+  }
+
+  @media (min-width: 820px) {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    margin-inline: 120px;
+  }
+
+  @media (min-width: 1280px) {
+    margin-inline: auto;
+    inline-size: 100%;
   }
 }
 
