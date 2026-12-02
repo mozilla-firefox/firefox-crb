@@ -3,7 +3,9 @@
 # You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import os
+import sys
 
+import pytest
 from mach_initialize import link_agents_skills
 from mozunit import main
 
@@ -20,6 +22,21 @@ def test_link_agents_skills(tmp_path):
     link_agents_skills(str(tmp_path))
     assert os.path.samefile(tmp_path / ".agents" / "skills", skills)
     assert (tmp_path / ".agents" / "skills" / "README.md").read_text() == "skills"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="junctions are Windows only")
+def test_link_agents_skills_moved_junction(tmp_path, monkeypatch):
+    def no_symlink(*args, **kwargs):
+        raise OSError
+
+    monkeypatch.setattr(os, "symlink", no_symlink)
+    _make_skills(tmp_path / "a")
+    link_agents_skills(str(tmp_path / "a"))
+    (tmp_path / "a").rename(tmp_path / "b")
+    link_agents_skills(str(tmp_path / "b"))
+    assert os.path.samefile(
+        tmp_path / "b" / ".agents" / "skills", tmp_path / "b" / ".claude" / "skills"
+    )
 
 
 def test_link_agents_skills_no_skills(tmp_path):
