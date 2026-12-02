@@ -973,13 +973,16 @@ export const AIWindow = {
    * @param {boolean} [options.firstRunInNewTab] - When switching the current
    *   window, open onboarding in a new foreground tab instead of replacing
    *   the current page.
+   * @param {boolean} [options.touAccepted] - Whether the entry point already
+   *   showed the Terms of Use and the user accepted them by choosing to
+   *   launch. Records consent so the Terms of Use modal is skipped.
    * @returns {Promise<boolean>} Whether Smart Window was launched
    */
   async launchWindow(
     browser,
     openNewWindow = false,
     trigger = "other",
-    { firstRunInNewTab = false } = {}
+    { firstRunInNewTab = false, touAccepted = false } = {}
   ) {
     try {
       // Early return when Smart Window is blocked from AI Control
@@ -999,10 +1002,16 @@ export const AIWindow = {
         return false;
       }
 
+      if (touAccepted === true) {
+        lazy.AuthProvider.recordToUConsent();
+      }
+
       if (!openNewWindow) {
-        return this._authorizeAndToggleWindow(browser.documentGlobal, trigger, {
-          firstRunInNewTab,
-        });
+        return await this._authorizeAndToggleWindow(
+          browser.documentGlobal,
+          trigger,
+          { firstRunInNewTab }
+        );
       }
 
       const isAuthorized = await lazy.AuthProvider.hasAccess();
