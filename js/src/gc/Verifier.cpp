@@ -428,6 +428,9 @@ void gc::GCRuntime::endVerifyPreBarriers() {
 
   for (AllZonesIter zone(this); !zone.done(); zone.next()) {
     zone->bufferAllocator.clearMarkStateAfterBarrierVerification();
+#  ifdef JS_GC_CONCURRENT_MARKING
+    zone->objectsToShrinkSlots().clearAndFree();
+#  endif
   }
 
   // Clear this flag in line with GCRuntime::endSweepPhase.

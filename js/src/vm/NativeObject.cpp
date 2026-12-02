@@ -495,11 +495,46 @@ bool NativeObject::addDenseElementPure(JSContext* cx, NativeObject* obj) {
   return true;
 }
 
+#ifdef JS_GC_CONCURRENT_MARKING
+void NativeObject::shrinkSlotsAfterConcurrentMarking(JSContext* cx) {
+  MOZ_ASSERT(isTenured());
+  MOZ_ASSERT(zone()->isGCSweeping());
+  MOZ_ASSERT(!zone()->needsMarkingBarrier(JS::Zone::Concurrent));
+
+  if (!hasDynamicSlots()) {
+    return;
+  }
+
+  uint32_t oldCapacity = numDynamicSlots();
+  uint32_t newCapacity = calculateDynamicSlots();
+  MOZ_ASSERT(newCapacity <= oldCapacity);
+  if (newCapacity == oldCapacity) {
+    return;
+  }
+
+  uint32_t dictionarySpan = getSlotsHeader()->dictionarySlotSpan();
+  shrinkSlots(cx, oldCapacity, newCapacity);
+  if (inDictionaryMode()) {
+    setDictionaryModeSlotSpan(dictionarySpan);
+  }
+}
+#endif
+
 void NativeObject::shrinkSlots(JSContext* cx, uint32_t oldCapacity,
                                uint32_t newCapacity) {
   MOZ_ASSERT(hasDynamicSlots());
   MOZ_ASSERT(newCapacity < oldCapacity);
   MOZ_ASSERT(oldCapacity == getSlotsHeader()->capacity());
+
+#ifdef JS_GC_CONCURRENT_MARKING
+  // Don't shrink slots that may be accessed by concurrent marking. Instead
+  // record the object so its slots can be shrunk at the start of sweeping.
+  if (zone()->needsMarkingBarrier(JS::Zone::Concurrent) && isTenured()) {
+    // If this fails the object keeps its current capacity.
+    (void)zone()->objectsToShrinkSlots().append(this);
+    return;
+  }
+#endif
 
   ObjectSlots* oldHeaderSlots = ObjectSlots::fromSlots(slots_);
   MOZ_ASSERT(oldHeaderSlots->capacity() == oldCapacity);

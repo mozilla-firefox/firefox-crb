@@ -1207,6 +1207,9 @@ class NativeObject : public JSObject {
   bool growSlots(JSContext* cx, uint32_t oldCapacity, uint32_t newCapacity);
   bool growSlotsForNewSlot(JSContext* cx, uint32_t numFixed, uint32_t slot);
   void shrinkSlots(JSContext* cx, uint32_t oldCapacity, uint32_t newCapacity);
+#ifdef JS_GC_CONCURRENT_MARKING
+  void shrinkSlotsAfterConcurrentMarking(JSContext* cx);
+#endif
 
   bool allocateSlots(Nursery& nursery, uint32_t newCapacity);
 
