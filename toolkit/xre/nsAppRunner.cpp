@@ -5295,6 +5295,14 @@ static const char* GetAIAgentEnvVar() {
 
 Maybe<ShouldNotProcessUpdatesReason> ShouldNotProcessUpdates(
     nsXREDirProvider& aDirProvider) {
+  // nsAppStartup sets this when restarting, so that "Restart to update"
+  // applies a pending update even while other instances are running. Clear it
+  // so that instances launched by this one don't inherit it.
+  const bool isRestart = EnvHasValue("MOZ_PROCESS_UPDATES_AFTER_RESTART");
+  if (isRestart) {
+    SaveToEnv("MOZ_PROCESS_UPDATES_AFTER_RESTART=");
+  }
+
   // Don't process updates when launched from the installer.
   // It's possible for a stale update to be present in the case of a paveover;
   // ignore it and leave the update service to discard it.
@@ -5330,9 +5338,6 @@ Maybe<ShouldNotProcessUpdatesReason> ShouldNotProcessUpdates(
   }
 
 #  ifdef MOZ_BACKGROUNDTASKS
-  // Do not process updates if we're running a background task mode and another
-  // instance is already running.  This avoids periodic maintenance updating
-  // underneath a browsing session.
   Maybe<nsCString> backgroundTasks = BackgroundTasks::GetBackgroundTasks();
   if (backgroundTasks.isSome()) {
     // Only process updates for specific tasks: at this time, the
@@ -5351,7 +5356,16 @@ Maybe<ShouldNotProcessUpdatesReason> ShouldNotProcessUpdates(
       NS_WARNING("ShouldNotProcessUpdates(): NotAnUpdatingTask");
       return Some(ShouldNotProcessUpdatesReason::NotAnUpdatingTask);
     }
+  }
+#  endif
 
+  // Do not process updates if another instance of this installation is
+  // running. Replacing the installed files underneath it breaks that instance
+  // (bug 2010328), and for background tasks this avoids periodic maintenance
+  // updating underneath a browsing session. The update stays pending until a
+  // restart or a launch without other instances.
+  if (!isRestart && ARG_FOUND != CheckArgExists("test-process-updates") &&
+      !EnvHasValue("MOZ_TEST_PROCESS_UPDATES")) {
     // At this point we have a dir provider but no XPCOM directory service.  We
     // launch the update sync manager using that information so that it doesn't
     // need to ask for (and fail to find) the directory service.
@@ -5359,21 +5373,19 @@ Maybe<ShouldNotProcessUpdatesReason> ShouldNotProcessUpdates(
     bool persistent;
     nsresult rv = aDirProvider.GetFile(XRE_EXECUTABLE_FILE, &persistent,
                                        getter_AddRefs(anAppFile));
-    if (NS_FAILED(rv) || !anAppFile) {
-      // Strange, but not a reason to skip processing updates.
-      return Nothing();
-    }
+    // Failing to get the file is strange, but not a reason to skip processing
+    // updates.
+    if (NS_SUCCEEDED(rv) && anAppFile) {
+      auto updateSyncManager = new nsUpdateSyncManager(anAppFile);
 
-    auto updateSyncManager = new nsUpdateSyncManager(anAppFile);
-
-    bool otherInstance = false;
-    updateSyncManager->IsOtherInstanceRunning(&otherInstance);
-    if (otherInstance) {
-      NS_WARNING("ShouldNotProcessUpdates(): OtherInstanceRunning");
-      return Some(ShouldNotProcessUpdatesReason::OtherInstanceRunning);
+      bool otherInstance = false;
+      updateSyncManager->IsOtherInstanceRunning(&otherInstance);
+      if (otherInstance) {
+        NS_WARNING("ShouldNotProcessUpdates(): OtherInstanceRunning");
+        return Some(ShouldNotProcessUpdatesReason::OtherInstanceRunning);
+      }
     }
   }
-#  endif
 
   // Applying a pending update forces other running instances of the same
   // installation to restart (bug 1480452), which an AI agent launching its own
