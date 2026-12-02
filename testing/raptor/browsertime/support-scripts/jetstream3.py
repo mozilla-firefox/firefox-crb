@@ -17,19 +17,29 @@ class JetStreamSupport(BasePythonSupport):
         See base_python_support.py for what's expected from this method.
         """
 
-        score_tracker = {}
+        # There is a result for each of the browser cycles.
+        for extra in raw_result["extras"]:
+            score_tracker = {}
 
-        for k, v in raw_result["extras"][0]["js3_res"]["tests"].items():
-            score_tracker[k + "-" + "Geometric"] = v["metrics"]["Score"]["current"]
-            for measure, metrics in v["tests"].items():
-                score_tracker[k + "-" + measure] = metrics["metrics"]["Time"]["current"]
-        geometric_measure = [v[0] for k, v in score_tracker.items() if "Geometric" in k]
-        jetstream_overall_score = [round(filters.geometric_mean(geometric_measure), 3)]
+            for k, v in extra["js3_res"]["tests"].items():
+                score_tracker[k + "-" + "Geometric"] = v["metrics"]["Score"]["current"]
+                for measure, metrics in v["tests"].items():
+                    score_tracker[k + "-" + measure] = metrics["metrics"]["Time"][
+                        "current"
+                    ]
+            geometric_measure = [
+                v[0] for k, v in score_tracker.items() if "Geometric" in k
+            ]
+            jetstream_overall_score = [
+                round(filters.geometric_mean(geometric_measure), 3)
+            ]
 
-        for k, v in score_tracker.items():
-            bt_result["measurements"][k] = v
+            for k, v in score_tracker.items():
+                bt_result["measurements"].setdefault(k, []).extend(v)
 
-        bt_result["measurements"]["score"] = jetstream_overall_score
+            bt_result["measurements"].setdefault("score", []).extend(
+                jetstream_overall_score
+            )
 
     def _build_subtest(self, measurement_name, replicates, test):
         unit = test.get("unit", "ms")

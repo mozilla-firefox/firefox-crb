@@ -333,12 +333,15 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 
 * **alert threshold**: 2.0
 * **apps**: firefox, chrome, safari, safari-tp, custom-car
+* **browser cycles**: 1
+* **cold**: true
+* **detect browser cycles**: 16
 * **expected**: pass
 * **expose browser profiler**: true
 * **expose chrome trace**: true
 * **fetch path**: pgo-extended-corpus/JetStream
 * **gecko profile interval**: 1
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/benchmarks/jetstream3-desktop.toml#17`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/benchmarks/jetstream3-desktop.toml#20`
 * **lower is better**: false
 * **page cycles**: 1
 * **page timeout**: 2000000
@@ -2525,7 +2528,7 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * **gecko profile interval**: 1
 * **gecko profile threads**: GeckoMain,Compositor,Renderer,TaskController,StyleThread
 * **host from parent**: true
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/benchmarks/speedometer-desktop.toml#49`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/benchmarks/speedometer-desktop.toml#50`
 * **lower is better**: false
 * **page cycles**: 5
 * **page timeout**: 600000
@@ -3564,6 +3567,7 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * **benchmark port**: 62763
 * **browser cycles**: 5
 * **cold**: true
+* **detect min regressions**: 5
 * **expected**: pass
 * **expose browser profiler**: true
 * **gather cpuTime**: true
@@ -4902,7 +4906,7 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * **gecko profile interval**: 1
 * **gecko profile threads**: GeckoMain,Compositor,Renderer,TaskController,StyleThread
 * **host from parent**: false
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/benchmarks/speedometer-desktop.toml#33`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/benchmarks/speedometer-desktop.toml#34`
 * **lower is better**: false
 * **page cycles**: 5
 * **page timeout**: 600000
