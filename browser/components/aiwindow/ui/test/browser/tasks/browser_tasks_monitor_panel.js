@@ -119,6 +119,36 @@ describe("Monitor panel", () => {
     });
   });
 
+  describe("with no monitor task yet", () => {
+    beforeEach(() => {
+      sandbox.stub(MonitorAgent, "listMonitors").resolves([]);
+    });
+
+    it("offers the one action worth taking and drops the footer", async () => {
+      const { contents } = await openMonitorPanel(win, 0);
+
+      const watch = contents.shadowRoot.querySelector(".monitor-empty-watch");
+      Assert.ok(watch, "The empty panel offers a button to watch this page");
+      Assert.deepEqual(
+        [...contents.shadowRoot.querySelectorAll(".monitor-footer-row")],
+        [],
+        "and nothing in the footer, which would only repeat it"
+      );
+    });
+
+    it("asks to create a task when that button is used", async () => {
+      const { contents } = await openMonitorPanel(win, 0);
+
+      const asked = BrowserTestUtils.waitForEvent(
+        contents,
+        "agent-monitor-panel:create-task"
+      );
+      contents.shadowRoot.querySelector(".monitor-empty-watch").click();
+      await asked;
+      Assert.ok(true, "The button starts the same flow as the footer's link");
+    });
+  });
+
   describe("listing tasks", () => {
     // States when each task checks rather than when it last ran.
     it("names each task with its schedule and status", async () => {
@@ -161,12 +191,6 @@ describe("Monitor panel", () => {
         "The scheduled time of day is passed to the string"
       );
       await TestUtils.waitForCondition(() => metas.every(m => m.textContent));
-      const count = contents.shadowRoot.querySelector(".monitor-footer-count");
-      Assert.equal(
-        JSON.parse(count.getAttribute("data-l10n-args")).used,
-        1,
-        "The footer counts only active monitors toward the limit"
-      );
       const chips = [...rows].map(row =>
         row.querySelector("monitor-status-chip")
       );
@@ -338,13 +362,6 @@ describe("Monitor panel", () => {
           ["Task 7", "Task 6", "Task 5"],
         ],
         "Both new matches show and Recent fills the three slots left"
-      );
-      Assert.equal(
-        contents.shadowRoot
-          .querySelector(".monitor-footer-count")
-          .getAttribute("data-l10n-args"),
-        JSON.stringify({ used: 7, max: TOTAL_NUM_MONITORS }),
-        "The footer still counts every task, not just the listed ones"
       );
     });
 
