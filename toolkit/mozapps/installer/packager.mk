@@ -86,6 +86,10 @@ ifdef ENABLE_MOZSEARCH_PLUGIN
           zip -r5D '$(ABS_DIST)/$(PKG_PATH)$(MOZSEARCH_ARCHIVE_BASENAME).zip' .
 	@echo 'Generating mozsearch distinclude map...'
 	cd $(topobjdir)/ && cp _build_manifests/install/dist_include '$(ABS_DIST)/$(PKG_PATH)$(MOZSEARCH_INCLUDEMAP_BASENAME).map'
+	@echo 'Generating mozsearch test files map...'
+	cd $(topobjdir)/ && if test -f _build_manifests/install/_test_files; then \
+	  cp _build_manifests/install/_test_files '$(ABS_DIST)/$(PKG_PATH)$(MOZSEARCH_TESTFILES_BASENAME).map'; \
+	fi
 	@echo 'Generating mozsearch scip index...'
 	$(RM) $(MOZSEARCH_SCIP_INDEX_BASENAME).zip
 	cd $(topsrcdir)/ && \
