@@ -1620,6 +1620,13 @@ static nsresult nsSSLIOLayerSetOptions(PRFileDesc* fd, bool forSTARTTLS,
     namedGroups.AppendElement(ssl_grp_kem_mlkem1024);
   }
 
+  if (StaticPrefs::security_tls_enable_kyber() && tls13) {
+    namedGroups.AppendElement(ssl_grp_kem_secp256r1mlkem768);
+  }
+  if (StaticPrefs::security_tls_enable_mlkem1024() && tls13) {
+    namedGroups.AppendElement(ssl_grp_kem_secp384r1mlkem1024);
+  }
+
   if (SECSuccess !=
       SSL_NamedGroupConfig(fd, namedGroups.Elements(), namedGroups.Length())) {
     return NS_ERROR_FAILURE;

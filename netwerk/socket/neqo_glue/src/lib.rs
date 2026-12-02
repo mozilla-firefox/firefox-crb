@@ -615,6 +615,14 @@ impl NeqoHttp3Conn {
         if static_prefs::pref!("security.tls.enable_mlkem1024") {
             named_groups.push(nss_rs::TLS_GRP_KEM_MLKEM1024);
         }
+        if static_prefs::pref!("security.tls.enable_kyber")
+            && static_prefs::pref!("network.http.http3.enable_kyber")
+        {
+            named_groups.push(nss_rs::TLS_GRP_KEM_SECP256R1MLKEM768);
+        }
+        if static_prefs::pref!("security.tls.enable_mlkem1024") {
+            named_groups.push(nss_rs::TLS_GRP_KEM_SECP384R1MLKEM1024);
+        }
         // These operations are infallible when conn.state == State::Init.
         conn.set_groups(&named_groups)
             .map_err(|_| NS_ERROR_UNEXPECTED)?;
