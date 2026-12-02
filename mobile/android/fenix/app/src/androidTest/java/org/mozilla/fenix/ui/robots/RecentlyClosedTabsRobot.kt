@@ -157,7 +157,7 @@ class RecentlyClosedTabsRobot(private val composeTestRule: ComposeTestRule) {
             onView(withContentDescription("Navigate up")).click()
             Log.i(TAG, "goBackToHistoryMenu: Clicked navigate up toolbar button")
 
-            HistoryRobot().interact()
+            HistoryRobot(composeTestRule).interact()
             return HistoryRobot.Transition(composeTestRule)
         }
     }
