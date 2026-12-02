@@ -2565,12 +2565,10 @@ bool Instance::init(JSContext* cx, const JSObjectVector& funcImports,
 
   // Initialize the hotness counters, if relevant.
   if (code().mode() == CompileMode::LazyTiering) {
-    // Computing the initial hotness counters requires the code section size.
-    const size_t codeSectionSize = codeMeta().codeSectionSize();
     for (uint32_t funcIndex = codeMeta().numFuncImports;
          funcIndex < codeMeta().numFuncs(); funcIndex++) {
       funcDefInstanceData(funcIndex)->hotnessCounter =
-          computeInitialHotnessCounter(funcIndex, codeSectionSize);
+          code().localHotnessChunk(funcIndex);
     }
   }
 
@@ -2958,6 +2956,11 @@ bool Instance::init(JSContext* cx, const JSObjectVector& funcImports,
 Instance::~Instance() {
   realm_->wasm.unregisterInstance(*this);
 
+  if (code().mode() == CompileMode::LazyTiering) {
+    // Transfer local hotness information to the shared counter.
+    flushHotnessCounters();
+  }
+
   if (debugFilter_) {
     js_free(debugFilter_);
   }
@@ -2978,21 +2981,68 @@ bool Instance::isInterrupted() const { return interrupt_; }
 
 void Instance::resetInterrupt() { interrupt_ = false; }
 
-int32_t Instance::computeInitialHotnessCounter(uint32_t funcIndex,
-                                               size_t codeSectionSize) {
-  MOZ_ASSERT(code().mode() == CompileMode::LazyTiering);
-  MOZ_ASSERT(codeSectionSize > 0);
-  uint32_t bodyLength = codeTailMeta().funcDefRange(funcIndex).size();
-  return LazyTieringHeuristics::estimateIonCompilationCost(bodyLength,
-                                                           codeSectionSize);
+// Subtracts `used` from `*counter`, saturating at INT32_MIN.
+static void SubtractHotness(int32_t* counter, int64_t used) {
+  *counter = int32_t(std::max(int64_t(*counter) - used, int64_t(INT32_MIN)));
 }
 
-void Instance::resetHotnessCounter(uint32_t funcIndex) {
-  funcDefInstanceData(funcIndex)->hotnessCounter = INT32_MAX;
+// The work counted by the local hotness counter of `funcIndex` since it was
+// restarted. Not positive once the counter has been set to "infinity".
+int64_t Instance::localHotnessUsed(uint32_t funcIndex) const {
+  return int64_t(code().localHotnessChunk(funcIndex)) -
+         funcDefInstanceData(funcIndex)->hotnessCounter;
 }
 
 int32_t Instance::readHotnessCounter(uint32_t funcIndex) const {
   return funcDefInstanceData(funcIndex)->hotnessCounter;
+}
+
+bool Instance::transferHotnessCounter(uint32_t funcIndex) {
+  FuncDefInstanceData* data = funcDefInstanceData(funcIndex);
+  MOZ_ASSERT(data->hotnessCounter < 0);
+
+  // Another instance already requested tier-up for this function.
+  if (code().tierUpRequested(funcIndex)) {
+    data->hotnessCounter = INT32_MAX;
+    return false;
+  }
+
+  int64_t used = localHotnessUsed(funcIndex);
+  bool requestTierUp;
+  {
+    auto sharedCounters = code().lockSharedHotnessCounters();
+    if (code().tierUpRequested(funcIndex)) {
+      data->hotnessCounter = INT32_MAX;
+      return false;
+    }
+    int32_t* shared =
+        &sharedCounters->get()[funcIndex - codeMeta().numFuncImports];
+    SubtractHotness(shared, used);
+    requestTierUp = *shared < 0;
+    if (requestTierUp) {
+      // Defer duplicate requests as long as possible.
+      *shared = INT32_MAX;
+      // Claim tier-up before releasing the lock, so that other instances stop
+      // taking it. All claims happen under this lock, so this cannot fail.
+      MOZ_ALWAYS_TRUE(code().tryClaimTierUp(funcIndex));
+    }
+  }
+  data->hotnessCounter =
+      requestTierUp ? INT32_MAX : code().localHotnessChunk(funcIndex);
+  return requestTierUp;
+}
+
+void Instance::flushHotnessCounters() {
+  MOZ_ASSERT(code().mode() == CompileMode::LazyTiering);
+  auto sharedCounters = code().lockSharedHotnessCounters();
+  for (uint32_t funcIndex = codeMeta().numFuncImports;
+       funcIndex < codeMeta().numFuncs(); funcIndex++) {
+    int64_t used = localHotnessUsed(funcIndex);
+    if (used > 0) {
+      SubtractHotness(
+          &sharedCounters->get()[funcIndex - codeMeta().numFuncImports], used);
+    }
+  }
 }
 
 void Instance::submitCallRefHints(uint32_t funcIndex) {

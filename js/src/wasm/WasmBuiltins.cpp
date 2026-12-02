@@ -727,23 +727,25 @@ static void WasmHandleRequestTierUp(Instance* instance) {
   int32_t counter = instance->readHotnessCounter(funcIndex);
   MOZ_RELEASE_ASSERT(counter >= -127 && counter <= -1);
 
-  // Function `funcIndex` is requesting tier-up.  This can go one of three ways:
-  // - the request is a duplicate -- ignore
+  // The instance-local counter went negative. Transfer its value to the
+  // counter shared by all instances. If this returns true, this thread has
+  // claimed tier-up for `funcIndex`.
+  if (!instance->transferHotnessCounter(funcIndex)) {
+    return;
+  }
+
+  // Function `funcIndex` is requesting tier-up.  Duplicate requests have been
+  // filtered out by transferHotnessCounter.  This can go one of two ways:
   // - tier-up compilation succeeds -- we hope
   // - tier-up compilation fails (eg, OOMs).
   //   We have no feasible way to recover.
   //
   // Regardless of the outcome, we want to defer duplicate requests as long as
-  // possible.  So set the counter to "infinity" right now.
-  instance->resetHotnessCounter(funcIndex);
+  // possible, so transferHotnessCounter has set the counters to "infinity".
 
   // Submit the collected profiling information for call_ref to be available
   // for compilation.
   instance->submitCallRefHints(funcIndex);
-
-  if (!codeBlock->code->tryClaimTierUp(funcIndex)) {
-    return;
-  }
 
   if (JS::Prefs::wasm_lazy_tiering_synchronous()) {
     UniqueChars error;
