@@ -43,7 +43,16 @@ class FakeCreditCardsStorage(
 
     override suspend fun getCreditCard(guid: String): CreditCard? = null
 
-    override suspend fun getAllCreditCards(): List<CreditCard> = emptyList()
+    /** The cards returned by [getAllCreditCards]. */
+    var creditCards: List<CreditCard> = emptyList()
+
+    /** Invoked at the start of each [getAllCreditCards] call. */
+    var onGetAllCreditCards: suspend () -> Unit = {}
+
+    override suspend fun getAllCreditCards(): List<CreditCard> {
+        onGetAllCreditCards()
+        return creditCards
+    }
 
     override suspend fun countAllCreditCards(): Long {
         return getAllCreditCards().count().toLong()

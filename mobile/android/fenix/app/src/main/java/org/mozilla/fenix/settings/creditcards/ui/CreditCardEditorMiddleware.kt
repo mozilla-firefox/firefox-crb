@@ -7,6 +7,7 @@ package org.mozilla.fenix.settings.creditcards.ui
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mozilla.components.concept.storage.CreditCard
@@ -18,6 +19,7 @@ import mozilla.components.lib.state.Store
 import mozilla.components.support.utils.creditCardIIN
 import mozilla.telemetry.glean.private.NoExtras
 import org.mozilla.fenix.GleanMetrics.CreditCards
+import org.mozilla.fenix.components.metrics.recordSavedCvvCount
 import org.mozilla.fenix.settings.creditcards.ui.CreditCardEditorAction.DeleteDialogAction
 
 /**
@@ -67,6 +69,7 @@ internal class CreditCardEditorMiddleware(
                         navigateBack()
                     }
                     CreditCards.deleted.add()
+                    recordSavedCvvCountAfterClose()
                 }
             }
 
@@ -77,6 +80,12 @@ internal class CreditCardEditorMiddleware(
     private fun navigateBack() {
         environment?.navigateBack()
     }
+
+    /**
+     * Records the number of saved security codes after the editor was told to close. Closing the editor cancels
+     * [coroutineScope], so the count must not be cancelled with it.
+     */
+    private suspend fun recordSavedCvvCountAfterClose() = withContext(NonCancellable) { storage.recordSavedCvvCount() }
 
     private fun handleSaveAction(store: Store<CreditCardEditorState, CreditCardEditorAction>) {
         val state = store.state
@@ -112,6 +121,7 @@ internal class CreditCardEditorMiddleware(
                 navigateBack()
             }
             CreditCards.modified.record(NoExtras())
+            recordSavedCvvCountAfterClose()
         }
     }
 
@@ -133,6 +143,7 @@ internal class CreditCardEditorMiddleware(
                 navigateBack()
             }
             CreditCards.saved.add()
+            recordSavedCvvCountAfterClose()
         }
     }
 

@@ -7,8 +7,11 @@ package org.mozilla.fenix.settings.creditcards.ui
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.test.assertNotNull
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import mozilla.components.concept.storage.CreditCard
 import mozilla.components.concept.storage.CreditCardsAddressesStorage
 import mozilla.components.concept.storage.NewCreditCardFields
@@ -407,6 +410,83 @@ class CreditCardEditorStoreTest {
 
             // verify that the event is sent
             assertNotNull(CreditCards.modified.testGetValue())
+        }
+
+    private val validNewCardState =
+        createState(
+            nameOnCard = "Jane Doe",
+            cardNumber = "5555444433331111",
+            expiryYears = listOf("2025", "2026", "2027"),
+            selectedExpiryYearIndex = 1,
+            expiryMonths = listOf("January", "February", "March"),
+            selectedExpiryMonthIndex = 0,
+        )
+
+    private fun assertNavigatesBackBeforeCountingSavedCvvs(
+        state: CreditCardEditorState,
+        action: CreditCardEditorAction,
+    ) =
+        runTest(testDispatcher) {
+            val events = mutableListOf<String>()
+            creditCardsStorage.onGetAllCreditCards = { events += "count" }
+            val store =
+                makeStore(
+                    state = state,
+                    scope = this,
+                    environment = CreditCardEditorEnvironment.Default.copy(navigateBack = { events += "navigateBack" }),
+                )
+
+            store.dispatch(action)
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals(listOf("navigateBack", "count"), events)
+        }
+
+    @Test
+    fun `WHEN a card is deleted THEN the editor navigates back before the saved security codes are counted`() =
+        assertNavigatesBackBeforeCountingSavedCvvs(
+            state = createState(guid = "card-id"),
+            action = CreditCardEditorAction.DeleteDialogAction.Confirm,
+        )
+
+    @Test
+    fun `WHEN a card is saved THEN the editor navigates back before the saved security codes are counted`() =
+        assertNavigatesBackBeforeCountingSavedCvvs(state = validNewCardState, action = CreditCardEditorAction.Save)
+
+    @Test
+    fun `WHEN a card is updated THEN the editor navigates back before the saved security codes are counted`() =
+        assertNavigatesBackBeforeCountingSavedCvvs(
+            state = validNewCardState.copy(guid = "1234", inEditMode = true),
+            action = CreditCardEditorAction.Save,
+        )
+
+    @Test
+    fun `GIVEN the editor is closed while the saved security codes are counted WHEN a card is saved THEN the count is still recorded`() =
+        runTest(testDispatcher) {
+            val editorScope = CoroutineScope(coroutineContext + Job())
+            creditCardsStorage.creditCards =
+                listOf(
+                    CreditCard(
+                        guid = "1",
+                        billingName = "Jane Doe",
+                        cardNumber = "5555444433331111",
+                        cardNumberLast4 = "1111",
+                        expiryMonth = 1,
+                        expiryYear = 2026,
+                        cardType = "mastercard",
+                        cardCvv = "123",
+                    )
+                )
+            creditCardsStorage.onGetAllCreditCards = {
+                editorScope.cancel()
+                yield()
+            }
+            val store = makeStore(state = validNewCardState, scope = editorScope)
+
+            store.dispatch(CreditCardEditorAction.Save)
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals(1L, CreditCards.savedCvvCount.testGetValue())
         }
 
     private fun makeStore(

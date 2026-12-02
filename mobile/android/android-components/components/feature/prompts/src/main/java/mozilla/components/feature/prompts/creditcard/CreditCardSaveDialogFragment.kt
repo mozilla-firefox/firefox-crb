@@ -40,8 +40,12 @@ import mozilla.components.feature.prompts.dialog.KEY_PROMPT_UID
 import mozilla.components.feature.prompts.dialog.KEY_SESSION_ID
 import mozilla.components.feature.prompts.dialog.KEY_SHOULD_DISMISS_ON_LOAD
 import mozilla.components.feature.prompts.dialog.PromptDialogFragment
+import mozilla.components.feature.prompts.facts.CreditCardAutofillDialogFacts.PromptActions
+import mozilla.components.feature.prompts.facts.CreditCardAutofillDialogFacts.PromptTypes
 import mozilla.components.feature.prompts.facts.emitCreditCardAutofillCreatedFact
 import mozilla.components.feature.prompts.facts.emitCreditCardAutofillUpdatedFact
+import mozilla.components.feature.prompts.facts.emitCreditCardCvvPromptActionFact
+import mozilla.components.feature.prompts.facts.emitCreditCardCvvPromptShownFact
 import mozilla.components.support.ktx.android.content.appName
 import mozilla.components.support.ktx.android.view.toScope
 import mozilla.components.support.utils.creditCardIssuerNetwork
@@ -50,6 +54,7 @@ import mozilla.components.support.utils.ext.getParcelableCompat
 private const val KEY_CREDIT_CARD = "KEY_CREDIT_CARD"
 private const val KEY_SECURITY_CODE_SAVE_ENABLED = "KEY_SECURITY_CODE_SAVE_ENABLED"
 private const val KEY_SAVE_SECURITY_CODE = "KEY_SAVE_SECURITY_CODE"
+private const val KEY_CVV_PROMPT_TYPE = "KEY_CVV_PROMPT_TYPE"
 
 /**
  * [android.support.v4.app.DialogFragment] implementation to display a dialog that allows user to save a new credit card
@@ -69,6 +74,22 @@ internal class CreditCardSaveDialogFragment : PromptDialogFragment() {
 
     @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
     internal var confirmResult: Result by mutableStateOf(Result.CanBeCreated)
+
+    /**
+     * The [PromptTypes] value of the card last checked after this prompt was reported as offering to save a security
+     * code, or null when it was not reported.
+     */
+    @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE) internal var cvvPromptType: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        cvvPromptType = savedInstanceState?.getString(KEY_CVV_PROMPT_TYPE)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_CVV_PROMPT_TYPE, cvvPromptType)
+    }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         return BottomSheetDialog(requireContext(), R.style.MozDialogStyle).apply {
@@ -98,7 +119,7 @@ internal class CreditCardSaveDialogFragment : PromptDialogFragment() {
                 var checkedCard by remember { mutableStateOf<CreditCardEntry?>(null) }
 
                 LaunchedEffect(card) {
-                    checkIfCardIsNewOrSaved(card)
+                    checkIfCardIsNewOrSaved(card)?.let { onCardChecked(card, it) }
                     checkedCard = card
                 }
                 LaunchedEffect(isEditing) { isCancelable = !isEditing }
@@ -128,7 +149,7 @@ internal class CreditCardSaveDialogFragment : PromptDialogFragment() {
                                 } else {
                                     null
                                 },
-                            onDismiss = ::onDismissClicked,
+                            onDismiss = { onDismissClicked(saveSecurityCode) },
                         )
                     }
                 }
@@ -183,6 +204,14 @@ internal class CreditCardSaveDialogFragment : PromptDialogFragment() {
         if (isSecurityCodeSaveEnabled) {
             feature?.onSaveSecurityCodeChanged(saveSecurityCode)
         }
+        cvvPromptType?.let {
+            emitCreditCardCvvPromptActionFact(
+                promptType = it,
+                action = PromptActions.SAVE,
+                cvvSavingEnabled = saveSecurityCode,
+                cvvToggleOn = saveSecurityCode,
+            )
+        }
         feature?.onConfirm(
             sessionId = sessionId,
             promptRequestUID = promptRequestUID,
@@ -192,8 +221,21 @@ internal class CreditCardSaveDialogFragment : PromptDialogFragment() {
         emitSaveUpdateFact()
     }
 
+    /**
+     * Dismisses the prompt without saving.
+     *
+     * @param saveSecurityCode The state of the "Save security codes" toggle, or null when it is not shown.
+     */
     @VisibleForTesting
-    internal fun onDismissClicked() {
+    internal fun onDismissClicked(saveSecurityCode: Boolean? = null) {
+        cvvPromptType?.let {
+            emitCreditCardCvvPromptActionFact(
+                promptType = it,
+                action = PromptActions.DISMISS,
+                cvvSavingEnabled = initialSaveSecurityCode,
+                cvvToggleOn = saveSecurityCode,
+            )
+        }
         feature?.onCancel(
             sessionId = sessionId,
             promptRequestUID = promptRequestUID,
@@ -216,6 +258,14 @@ internal class CreditCardSaveDialogFragment : PromptDialogFragment() {
 
     override fun onCancel(dialog: DialogInterface) {
         super.onCancel(dialog)
+        cvvPromptType?.let {
+            emitCreditCardCvvPromptActionFact(
+                promptType = it,
+                action = PromptActions.CLOSED,
+                cvvSavingEnabled = initialSaveSecurityCode,
+                cvvToggleOn = null,
+            )
+        }
         feature?.onCancel(
             sessionId = sessionId,
             promptRequestUID = promptRequestUID,
@@ -246,6 +296,28 @@ internal class CreditCardSaveDialogFragment : PromptDialogFragment() {
                     )
             }
         }
+
+    /**
+     * Reports the prompt offering to save a security code the first time [card], the card shown in the prompt, has one.
+     * After that, keeps [cvvPromptType] in sync with [result], because an edit can turn a new card into an update.
+     *
+     * @param card The card that was checked, which is the card from Gecko or the user's edits of it.
+     * @param result Whether [card] is a new card or an update to a saved card.
+     */
+    @VisibleForTesting
+    internal fun onCardChecked(card: CreditCardEntry, result: Result) {
+        val isReported = cvvPromptType != null
+        if (!isReported && card.cardCvv.isNullOrEmpty()) return
+        val promptType =
+            when (result) {
+                is Result.CanBeCreated -> PromptTypes.NEW_CARD
+                is Result.CanBeUpdated -> PromptTypes.EXISTING_CARD
+            }
+        cvvPromptType = promptType
+        if (!isReported) {
+            emitCreditCardCvvPromptShownFact(promptType)
+        }
+    }
 
     /**
      * Finds out whether [card] is a new card or an update to a card that is already saved, and stores the answer in

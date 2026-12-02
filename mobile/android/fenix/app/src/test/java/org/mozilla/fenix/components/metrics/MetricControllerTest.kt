@@ -860,6 +860,50 @@ class MetricControllerTest {
     }
 
     @Test
+    fun `WHEN processing security code prompt facts THEN the right metrics are recorded with their extras`() {
+        val controller = createReleaseMetricController()
+        val shown =
+            Fact(
+                Component.FEATURE_PROMPTS,
+                Action.DISPLAY,
+                CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_CVV_PROMPT_SHOWN,
+                metadata = mapOf(CreditCardAutofillDialogFacts.MetadataKeys.PROMPT_TYPE to "new_card"),
+            )
+        val action =
+            Fact(
+                Component.FEATURE_PROMPTS,
+                Action.INTERACTION,
+                CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_CVV_PROMPT_ACTION,
+                metadata =
+                    mapOf(
+                        CreditCardAutofillDialogFacts.MetadataKeys.PROMPT_TYPE to "new_card",
+                        CreditCardAutofillDialogFacts.MetadataKeys.ACTION to "save",
+                        CreditCardAutofillDialogFacts.MetadataKeys.CVV_SAVING_ENABLED to false,
+                        CreditCardAutofillDialogFacts.MetadataKeys.CVV_TOGGLE_ON to false,
+                    ),
+            )
+
+        controller.run {
+            shown.process()
+            action.process()
+        }
+
+        assertEquals(
+            mapOf("prompt_type" to "new_card"),
+            CreditCards.cvvPromptShown.testGetValue()!!.single().extra,
+        )
+        assertEquals(
+            mapOf(
+                "prompt_type" to "new_card",
+                "action" to "save",
+                "cvv_saving_enabled" to "false",
+                "cvv_toggle_on" to "false",
+            ),
+            CreditCards.cvvPromptAction.testGetValue()!!.single().extra,
+        )
+    }
+
+    @Test
     fun `GIVEN pwa facts WHEN they are processed THEN the right metric is recorded`() {
         val controller = createReleaseMetricController()
         val action = mockk<Action>(relaxed = true)

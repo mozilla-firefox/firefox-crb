@@ -14376,6 +14376,97 @@ credit_cards:
     metadata:
       tags:
         - Autofill
+  saved_cvv_count:
+    type: quantity
+    unit: credit cards
+    lifetime: application
+    description: |
+      The number of saved credit cards that have a security code (CVV) saved.
+      Read from the store at startup and after a card is saved, updated or
+      deleted. Reports only the count, never the code or its length.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2086227
+    data_reviews:
+      - https://phabricator.services.mozilla.com/D344425
+    data_sensitivity:
+      - interaction
+    notification_emails:
+      - android-probes@mozilla.com
+    expires: never
+    metadata:
+      tags:
+        - Autofill
+  cvv_prompt_shown:
+    type: event
+    description: |
+      Recorded when the save prompt offers to save a security code the user
+      entered in the form: the prompt for a new card submitted with a security
+      code, or the update prompt for a saved card submitted with a new or
+      changed security code. Also recorded, once per prompt, when the card was
+      submitted without a security code and the user adds one by editing the
+      card in the prompt.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2086227
+    data_reviews:
+      - https://phabricator.services.mozilla.com/D344425
+    data_sensitivity:
+      - interaction
+    notification_emails:
+      - android-probes@mozilla.com
+    expires: never
+    extra_keys:
+      prompt_type: &cvv_prompt_type
+        description: |
+          "new_card" for the save prompt of a new card, "existing_card" for the
+          update prompt offering to add a security code to a saved card.
+        type: string
+    metadata:
+      tags:
+        - Autofill
+  cvv_prompt_action:
+    type: event
+    description: |
+      Recorded when the user responds to a prompt recorded by
+      cvv_prompt_shown, or when it is closed without a response. Its
+      prompt_type is the type of the prompt when the user responded, which can
+      differ from cvv_prompt_shown when an edit of the card turns a new card
+      into a saved card, or the opposite. It is still recorded when the user
+      removes the security code by editing the card, so cvv_saving_enabled and
+      cvv_toggle_on describe the setting and the toggle, not whether a
+      security code was saved.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2086227
+    data_reviews:
+      - https://phabricator.services.mozilla.com/D344425
+    data_sensitivity:
+      - interaction
+    notification_emails:
+      - android-probes@mozilla.com
+    expires: never
+    extra_keys:
+      prompt_type: *cvv_prompt_type
+      action:
+        description: |
+          "save" when the card is saved or updated, "dismiss" when the Dismiss
+          button is tapped, and "closed" when the prompt is closed without a
+          button being tapped, for example with the back button or by swiping
+          it down.
+        type: string
+      cvv_saving_enabled:
+        description: |
+          Whether the setting to save security codes is on after the user
+          responded. The prompt changes the setting only on "save", so for
+          "dismiss" and "closed" this is the setting when the prompt opened.
+        type: boolean
+      cvv_toggle_on:
+        description: |
+          The position of the "Save security codes" toggle when a button was
+          tapped. It can differ from cvv_saving_enabled on "dismiss", when the
+          user moved the toggle before dismissing. Not recorded for "closed".
+        type: boolean
+    metadata:
+      tags:
+        - Autofill
 
 addresses:
   saved:

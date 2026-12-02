@@ -11,7 +11,9 @@ import mozilla.components.browser.engine.gecko.autofill.GeckoAutocompleteStorage
 import mozilla.components.browser.engine.gecko.crash.GeckoCrashPullDelegate
 import mozilla.components.browser.engine.gecko.ext.toContentBlockingSetting
 import mozilla.components.concept.engine.EngineSession.TrackingProtectionPolicy
+import mozilla.components.concept.storage.CreditCardEntry
 import mozilla.components.concept.storage.CreditCardsAddressesStorage
+import mozilla.components.concept.storage.CreditCardsAddressesStorageDelegate
 import mozilla.components.concept.storage.LoginsStorage
 import mozilla.components.experiment.NimbusExperimentDelegate
 import mozilla.components.lib.crash.handler.CrashHandlerService
@@ -20,6 +22,7 @@ import mozilla.components.service.sync.autofill.GeckoCreditCardsAddressesStorage
 import mozilla.components.service.sync.logins.GeckoLoginStorageDelegate
 import org.mozilla.fenix.Config
 import org.mozilla.fenix.components.appstate.AppAction
+import org.mozilla.fenix.components.metrics.recordSavedCvvCount
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.nimbus.FxNimbus
 import org.mozilla.geckoview.GeckoRuntime
@@ -74,11 +77,7 @@ object GeckoProvider {
 
         geckoRuntime.autocompleteStorageDelegate =
             GeckoAutocompleteStorageDelegate(
-                GeckoCreditCardsAddressesStorageDelegate(
-                    storage = autofillStorage,
-                    isCreditCardAutofillEnabled = { context.components.settings.shouldAutofillCreditCardDetails },
-                    isAddressAutofillEnabled = { context.components.settings.shouldAutofillAddressDetails },
-                ),
+                creditCardsAddressesStorageDelegate(context, autofillStorage),
                 GeckoLoginStorageDelegate(
                     loginStorage = loginStorage,
                     isLoginAutofillEnabled = { context.components.settings.shouldAutofillLogins },
@@ -96,6 +95,24 @@ object GeckoProvider {
             )
 
         return geckoRuntime
+    }
+
+    private fun creditCardsAddressesStorageDelegate(
+        context: Context,
+        autofillStorage: Lazy<CreditCardsAddressesStorage>,
+    ): CreditCardsAddressesStorageDelegate {
+        val delegate =
+            GeckoCreditCardsAddressesStorageDelegate(
+                storage = autofillStorage,
+                isCreditCardAutofillEnabled = { context.components.settings.shouldAutofillCreditCardDetails },
+                isAddressAutofillEnabled = { context.components.settings.shouldAutofillAddressDetails },
+            )
+        return object : CreditCardsAddressesStorageDelegate by delegate {
+            override suspend fun onCreditCardSave(creditCard: CreditCardEntry) {
+                delegate.onCreditCardSave(creditCard)
+                autofillStorage.value.recordSavedCvvCount()
+            }
+        }
     }
 
     @VisibleForTesting

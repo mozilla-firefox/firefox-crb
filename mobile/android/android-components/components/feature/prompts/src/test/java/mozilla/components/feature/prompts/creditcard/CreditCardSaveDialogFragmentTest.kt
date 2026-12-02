@@ -25,6 +25,7 @@ import mozilla.components.feature.prompts.dialog.TestPromptFeature
 import mozilla.components.feature.prompts.facts.CreditCardAutofillDialogFacts
 import mozilla.components.support.base.Component
 import mozilla.components.support.base.facts.Action
+import mozilla.components.support.base.facts.Fact
 import mozilla.components.support.base.facts.processor.CollectionProcessor
 import mozilla.components.support.test.any
 import mozilla.components.support.test.ext.appCompatContext
@@ -438,5 +439,262 @@ class CreditCardSaveDialogFragmentTest {
         scenario.onFragment { it.onSaveClicked(saveSecurityCode = true, card = editedCard) }
 
         assertEquals(TestPrompt(sessionId, promptRequestUID, editedCard), feature.confirmedPrompt)
+    }
+
+    private fun Fact.cvvMetadata() = metadata.orEmpty()
+
+    private fun List<Fact>.cvvPromptFacts(item: String) = filter { it.item == item }
+
+    @Test
+    fun `GIVEN a new card with a security code WHEN the card is checked THEN the security code prompt is reported once`() {
+        val scenario = launchSecurityCodeFragment(TestPromptFeature(), isSecurityCodeSaveEnabled = true)
+
+        CollectionProcessor.withFactCollection { facts ->
+            scenario.onFragment {
+                it.onCardChecked(it.creditCard, CreditCardValidationDelegate.Result.CanBeCreated)
+                it.onCardChecked(it.creditCard, CreditCardValidationDelegate.Result.CanBeCreated)
+            }
+
+            val fact = facts.single()
+            assertEquals(CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_CVV_PROMPT_SHOWN, fact.item)
+            assertEquals(
+                mapOf(
+                    CreditCardAutofillDialogFacts.MetadataKeys.PROMPT_TYPE to
+                        CreditCardAutofillDialogFacts.PromptTypes.NEW_CARD
+                ),
+                fact.cvvMetadata(),
+            )
+        }
+    }
+
+    @Test
+    fun `GIVEN a saved card with a security code WHEN the card is checked THEN the existing card prompt is reported`() {
+        val scenario = launchSecurityCodeFragment(TestPromptFeature(), isSecurityCodeSaveEnabled = true)
+
+        CollectionProcessor.withFactCollection { facts ->
+            scenario.onFragment {
+                it.onCardChecked(it.creditCard, CreditCardValidationDelegate.Result.CanBeUpdated(mock()))
+            }
+
+            assertEquals(
+                mapOf(
+                    CreditCardAutofillDialogFacts.MetadataKeys.PROMPT_TYPE to
+                        CreditCardAutofillDialogFacts.PromptTypes.EXISTING_CARD
+                ),
+                facts.single().cvvMetadata(),
+            )
+        }
+    }
+
+    @Test
+    fun `GIVEN a card without a security code WHEN the card is checked THEN no security code prompt is reported`() {
+        val fragment =
+            CreditCardSaveDialogFragment.newInstance(
+                sessionId = sessionId,
+                promptRequestUID = promptRequestUID,
+                shouldDismissOnLoad = true,
+                creditCard = creditCard,
+                isSecurityCodeSaveEnabled = true,
+                saveSecurityCode = true,
+            )
+
+        CollectionProcessor.withFactCollection { facts ->
+            fragment.onCardChecked(fragment.creditCard, CreditCardValidationDelegate.Result.CanBeCreated)
+
+            assertTrue(facts.isEmpty())
+            assertNull(fragment.cvvPromptType)
+        }
+    }
+
+    @Test
+    fun `GIVEN a security code prompt WHEN save is clicked THEN the save action, setting and toggle position are reported`() {
+        val scenario = launchSecurityCodeFragment(TestPromptFeature(), isSecurityCodeSaveEnabled = true)
+        scenario.onFragment { it.onCardChecked(it.creditCard, CreditCardValidationDelegate.Result.CanBeCreated) }
+
+        CollectionProcessor.withFactCollection { facts ->
+            scenario.onFragment { it.onSaveClicked(saveSecurityCode = true) }
+
+            val fact =
+                facts
+                    .cvvPromptFacts(CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_CVV_PROMPT_ACTION)
+                    .single()
+            assertEquals(
+                mapOf(
+                    CreditCardAutofillDialogFacts.MetadataKeys.PROMPT_TYPE to
+                        CreditCardAutofillDialogFacts.PromptTypes.NEW_CARD,
+                    CreditCardAutofillDialogFacts.MetadataKeys.ACTION to
+                        CreditCardAutofillDialogFacts.PromptActions.SAVE,
+                    CreditCardAutofillDialogFacts.MetadataKeys.CVV_SAVING_ENABLED to true,
+                    CreditCardAutofillDialogFacts.MetadataKeys.CVV_TOGGLE_ON to true,
+                ),
+                fact.cvvMetadata(),
+            )
+        }
+    }
+
+    @Test
+    fun `GIVEN the user turned the toggle off WHEN dismiss is clicked THEN the unchanged setting and the toggle position are reported`() {
+        val scenario = launchSecurityCodeFragment(TestPromptFeature(), isSecurityCodeSaveEnabled = true)
+        scenario.onFragment { it.onCardChecked(it.creditCard, CreditCardValidationDelegate.Result.CanBeCreated) }
+
+        CollectionProcessor.withFactCollection { facts ->
+            scenario.onFragment { it.onDismissClicked(saveSecurityCode = false) }
+
+            assertEquals(
+                mapOf(
+                    CreditCardAutofillDialogFacts.MetadataKeys.PROMPT_TYPE to
+                        CreditCardAutofillDialogFacts.PromptTypes.NEW_CARD,
+                    CreditCardAutofillDialogFacts.MetadataKeys.ACTION to
+                        CreditCardAutofillDialogFacts.PromptActions.DISMISS,
+                    CreditCardAutofillDialogFacts.MetadataKeys.CVV_SAVING_ENABLED to true,
+                    CreditCardAutofillDialogFacts.MetadataKeys.CVV_TOGGLE_ON to false,
+                ),
+                facts.single().cvvMetadata(),
+            )
+        }
+    }
+
+    @Test
+    fun `GIVEN an existing card security code prompt WHEN dismiss is clicked THEN the dismiss action is reported`() {
+        val scenario = launchSecurityCodeFragment(TestPromptFeature(), isSecurityCodeSaveEnabled = true)
+        scenario.onFragment {
+            it.onCardChecked(it.creditCard, CreditCardValidationDelegate.Result.CanBeUpdated(mock()))
+        }
+
+        CollectionProcessor.withFactCollection { facts ->
+            scenario.onFragment { it.onDismissClicked(saveSecurityCode = true) }
+
+            assertEquals(
+                CreditCardAutofillDialogFacts.PromptActions.DISMISS,
+                facts.single().cvvMetadata()[CreditCardAutofillDialogFacts.MetadataKeys.ACTION],
+            )
+        }
+    }
+
+    @Test
+    fun `GIVEN a security code prompt WHEN it is closed without a button THEN the closed action and setting are reported without the toggle position`() {
+        val scenario = launchSecurityCodeFragment(TestPromptFeature(), isSecurityCodeSaveEnabled = true)
+        scenario.onFragment { it.onCardChecked(it.creditCard, CreditCardValidationDelegate.Result.CanBeCreated) }
+
+        CollectionProcessor.withFactCollection { facts ->
+            scenario.onFragment { it.onCancel(it.requireDialog()) }
+
+            assertEquals(
+                mapOf(
+                    CreditCardAutofillDialogFacts.MetadataKeys.PROMPT_TYPE to
+                        CreditCardAutofillDialogFacts.PromptTypes.NEW_CARD,
+                    CreditCardAutofillDialogFacts.MetadataKeys.ACTION to
+                        CreditCardAutofillDialogFacts.PromptActions.CLOSED,
+                    CreditCardAutofillDialogFacts.MetadataKeys.CVV_SAVING_ENABLED to true,
+                ),
+                facts.single().cvvMetadata(),
+            )
+        }
+    }
+
+    @Test
+    fun `GIVEN a card without a security code WHEN the user adds one by editing the card THEN the security code prompt is reported once`() {
+        val fragment =
+            CreditCardSaveDialogFragment.newInstance(
+                sessionId = sessionId,
+                promptRequestUID = promptRequestUID,
+                shouldDismissOnLoad = true,
+                creditCard = creditCard,
+                isSecurityCodeSaveEnabled = true,
+                saveSecurityCode = true,
+            )
+        val editedCard = creditCard.copy(cardCvv = "1234")
+
+        CollectionProcessor.withFactCollection { facts ->
+            fragment.onCardChecked(fragment.creditCard, CreditCardValidationDelegate.Result.CanBeCreated)
+            fragment.onCardChecked(editedCard, CreditCardValidationDelegate.Result.CanBeCreated)
+            fragment.onCardChecked(editedCard, CreditCardValidationDelegate.Result.CanBeCreated)
+
+            val fact = facts.single()
+            assertEquals(CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_CVV_PROMPT_SHOWN, fact.item)
+            assertEquals(
+                mapOf(
+                    CreditCardAutofillDialogFacts.MetadataKeys.PROMPT_TYPE to
+                        CreditCardAutofillDialogFacts.PromptTypes.NEW_CARD
+                ),
+                fact.cvvMetadata(),
+            )
+        }
+    }
+
+    @Test
+    fun `GIVEN a new card security code prompt WHEN an edit makes it a saved card and save is clicked THEN the existing card type is reported only for the action`() {
+        val scenario = launchSecurityCodeFragment(TestPromptFeature(), isSecurityCodeSaveEnabled = true)
+        scenario.onFragment { it.onCardChecked(it.creditCard, CreditCardValidationDelegate.Result.CanBeCreated) }
+
+        CollectionProcessor.withFactCollection { facts ->
+            scenario.onFragment {
+                val editedCard = it.creditCard.copy(number = "5555555555554444")
+                it.onCardChecked(editedCard, CreditCardValidationDelegate.Result.CanBeUpdated(mock()))
+                it.onSaveClicked(saveSecurityCode = true, card = editedCard)
+            }
+
+            assertTrue(
+                facts
+                    .cvvPromptFacts(CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_CVV_PROMPT_SHOWN)
+                    .isEmpty()
+            )
+            assertEquals(
+                CreditCardAutofillDialogFacts.PromptTypes.EXISTING_CARD,
+                facts
+                    .cvvPromptFacts(CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_CVV_PROMPT_ACTION)
+                    .single()
+                    .cvvMetadata()[CreditCardAutofillDialogFacts.MetadataKeys.PROMPT_TYPE],
+            )
+        }
+    }
+
+    @Test
+    fun `GIVEN a security code prompt WHEN the user removes the security code and save is clicked THEN the action still reports the setting and the toggle`() {
+        val feature = TestPromptFeature()
+        val scenario = launchSecurityCodeFragment(feature, isSecurityCodeSaveEnabled = true)
+        scenario.onFragment { it.onCardChecked(it.creditCard, CreditCardValidationDelegate.Result.CanBeCreated) }
+
+        CollectionProcessor.withFactCollection { facts ->
+            scenario.onFragment {
+                val editedCard = it.creditCard.copy(cardCvv = null)
+                it.onCardChecked(editedCard, CreditCardValidationDelegate.Result.CanBeCreated)
+                it.onSaveClicked(saveSecurityCode = true, card = editedCard)
+            }
+
+            assertEquals(
+                mapOf(
+                    CreditCardAutofillDialogFacts.MetadataKeys.PROMPT_TYPE to
+                        CreditCardAutofillDialogFacts.PromptTypes.NEW_CARD,
+                    CreditCardAutofillDialogFacts.MetadataKeys.ACTION to
+                        CreditCardAutofillDialogFacts.PromptActions.SAVE,
+                    CreditCardAutofillDialogFacts.MetadataKeys.CVV_SAVING_ENABLED to true,
+                    CreditCardAutofillDialogFacts.MetadataKeys.CVV_TOGGLE_ON to true,
+                ),
+                facts
+                    .cvvPromptFacts(CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_CVV_PROMPT_ACTION)
+                    .single()
+                    .cvvMetadata(),
+            )
+            assertEquals(
+                TestPrompt(sessionId, promptRequestUID, creditCard.copy(cardCvv = null)),
+                feature.confirmedPrompt,
+            )
+        }
+    }
+
+    @Test
+    fun `GIVEN no security code prompt was reported WHEN save is clicked THEN no security code action is reported`() {
+        val scenario = launchSecurityCodeFragment(TestPromptFeature(), isSecurityCodeSaveEnabled = true)
+
+        CollectionProcessor.withFactCollection { facts ->
+            scenario.onFragment { it.onSaveClicked(saveSecurityCode = true) }
+
+            assertTrue(
+                facts
+                    .cvvPromptFacts(CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_CVV_PROMPT_ACTION)
+                    .isEmpty()
+            )
+        }
     }
 }
