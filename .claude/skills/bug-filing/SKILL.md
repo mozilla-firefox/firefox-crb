@@ -3,7 +3,6 @@ name: bug-filing
 description: File a Bugzilla bug for Firefox/Gecko work, draft a bug summary and description, or attach a file to an existing bug. Use when the user asks to file a bug, wants a bug summary/description for a change, needs to report a defect/enhancement/task, or wants a file (e.g. a screenshot or testcase) attached to a bug. Determines the product and component with `mach file-info`, drafts the summary and description, and opens a prefilled enter_bug.cgi form in the browser for the user to submit.
 allowed-tools:
   - Bash(./mach file-info:*)
-  - Bash(python3 .agents/skills/bug-filing/file-bug.py:*)
   - Bash(python3 .claude/skills/bug-filing/file-bug.py:*)
 ---
 
@@ -72,7 +71,7 @@ created under their own account with a chance to review and adjust.
    `enter_bug.cgi` field as a `field=value` argument; it URL-encodes the values and
    opens the form in the browser (cross-platform, so Linux, macOS, and Windows all work):
    ```
-   python3 .agents/skills/bug-filing/file-bug.py 'product=<P>' 'component=<C>' \
+   python3 .claude/skills/bug-filing/file-bug.py 'product=<P>' 'component=<C>' \
        'bug_type=<T>' 'short_desc=<summary>' 'comment=<description>'
    ```
    - Single-quote every `field=value` argument.
@@ -106,7 +105,7 @@ created under their own account with a chance to review and adjust.
 
 A form cannot prefill a file input, so attaching goes through the REST API:
 ```
-python3 .agents/skills/bug-filing/attach-to-bug.py --bug <N> --file <path> \
+python3 .claude/skills/bug-filing/attach-to-bug.py --bug <N> --file <path> \
     --summary '<attachment description>' --comment-file <path>
 ```
 It reads the API key from `api_key` under `[bugzilla.mozilla.org]` in

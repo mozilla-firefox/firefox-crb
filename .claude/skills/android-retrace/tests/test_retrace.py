@@ -2,7 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-"""Run with: ./mach python --virtualenv python-test .agents/skills/android-retrace/tests/test_retrace.py"""
+"""Run with: ./mach python --virtualenv python-test .claude/skills/android-retrace/tests/test_retrace.py"""
 
 import importlib.util
 import io

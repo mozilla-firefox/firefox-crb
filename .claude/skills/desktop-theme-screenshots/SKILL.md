@@ -439,7 +439,7 @@ pixel (`--threshold 0`) where `pixel-diff` ignores differences up to 20, so its
 count for a pair is the larger; say which threshold a quoted count used.
 
 Attach the sheet with the `bug-filing` skill's
-`.agents/skills/bug-filing/attach-to-bug.py`, following that skill's dry-run
+`.claude/skills/bug-filing/attach-to-bug.py`, following that skill's dry-run
 steps. The comment names what every pair shares, as `--title` does, then gives
 one line per numbered pair saying what changed from before to after and whether
 the state was forced or the node hand-built. Attaching is outward-facing and permanent: confirm with the user
