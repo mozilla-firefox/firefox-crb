@@ -62,6 +62,8 @@ class BrowsingContextWebProgress final : public nsIWebProgress,
 
   void SetLoadType(uint32_t aLoadType) { mLoadType = aLoadType; }
 
+  bool IsLoadingDocument() const { return mIsLoadingDocument; }
+
   already_AddRefed<BounceTrackingState> GetBounceTrackingState();
 
   // Drops our reference to BounceTrackingState. This is used when the feature

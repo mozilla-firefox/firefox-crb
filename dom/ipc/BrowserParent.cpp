@@ -2997,11 +2997,16 @@ mozilla::ipc::IPCResult BrowserParent::RecvOnStateChange(
     const WebProgressData& aWebProgressData, const RequestData& aRequestData,
     const uint32_t aStateFlags, const nsresult aStatus,
     const Maybe<WebProgressStateChangeData>& aStateChangeData) {
+  constexpr uint32_t stopFlags = nsIWebProgressListener::STATE_STOP |
+                                 nsIWebProgressListener::STATE_IS_WINDOW;
+
   RefPtr<CanonicalBrowsingContext> browsingContext;
   nsCOMPtr<nsIRequest> request;
-  if (!ReceiveProgressListenerData(aWebProgressData, aRequestData,
-                                   getter_AddRefs(browsingContext),
-                                   getter_AddRefs(request))) {
+  if (!ReceiveProgressListenerData(
+          aWebProgressData, aRequestData, getter_AddRefs(browsingContext),
+          getter_AddRefs(request),
+          /* aAllowStaleWindowGlobal */ (aStateFlags & stopFlags) ==
+              stopFlags)) {
     return IPC_OK();
   }
 
@@ -3192,7 +3197,8 @@ already_AddRefed<nsIBrowser> BrowserParent::GetBrowser() {
 
 bool BrowserParent::ReceiveProgressListenerData(
     const WebProgressData& aWebProgressData, const RequestData& aRequestData,
-    CanonicalBrowsingContext** aBrowsingContext, nsIRequest** aRequest) {
+    CanonicalBrowsingContext** aBrowsingContext, nsIRequest** aRequest,
+    bool aAllowStaleWindowGlobal) {
   *aBrowsingContext = nullptr;
   *aRequest = nullptr;
 
@@ -3224,9 +3230,16 @@ bool BrowserParent::ReceiveProgressListenerData(
   if (RefPtr<WindowGlobalParent> current =
           browsingContext->GetCurrentWindowGlobal();
       current && current->GetBrowserParent() != this) {
-    MOZ_LOG(gBCWebProgressLog, LogLevel::Warning,
-            ("WebProgress Ignored: no longer current window global"));
-    return false;
+    RefPtr<BrowsingContextWebProgress> progress =
+        browsingContext->GetWebProgress();
+    if (!aAllowStaleWindowGlobal || !progress ||
+        !progress->IsLoadingDocument()) {
+      MOZ_LOG(gBCWebProgressLog, LogLevel::Warning,
+              ("WebProgress Ignored: no longer current window global"));
+      return false;
+    }
+    MOZ_LOG(gBCWebProgressLog, LogLevel::Info,
+            ("WebProgress Allowed: stale STATE_STOP ending in-flight load"));
   }
 
   if (RefPtr<BrowsingContextWebProgress> progress =

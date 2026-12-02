@@ -324,7 +324,8 @@ class BrowserParent final : public PBrowserParent,
   bool ReceiveProgressListenerData(const WebProgressData& aWebProgressData,
                                    const RequestData& aRequestData,
                                    CanonicalBrowsingContext** aBrowsingContext,
-                                   nsIRequest** aRequest);
+                                   nsIRequest** aRequest,
+                                   bool aAllowStaleWindowGlobal = false);
 
   mozilla::ipc::IPCResult RecvIntrinsicSizeOrRatioChanged(
       const Maybe<IntrinsicSize>& aIntrinsicSize,

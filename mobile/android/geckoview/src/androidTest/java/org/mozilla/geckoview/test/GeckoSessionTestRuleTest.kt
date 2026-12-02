@@ -1259,7 +1259,6 @@ class GeckoSessionTestRuleTest : BaseSessionTest(noErrorCollector = true) {
         assertThat("New session has same settings", newSession.settings, equalTo(settings))
     }
 
-    @Ignore("Bug 1673953")
     @Test
     fun createOpenSession_canInterleaveOtherCalls() {
         mainSession.loadTestPath(HELLO_HTML_PATH)
