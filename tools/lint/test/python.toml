@@ -71,6 +71,9 @@ skip-if = ["os == 'win'"]
 ["test_md.py"]
 
 ["test_node_licenses.py"]
+# The setup runs "npm ci" in the tree root, which leaves junctions with absolute
+# targets in node_modules that break run-task's checkout cleanup (bug 2100249).
+skip-if = ["os == 'win'"]
 
 ["test_node_package_names.py"]
 
