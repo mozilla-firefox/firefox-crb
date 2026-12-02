@@ -1735,6 +1735,7 @@ bool ParamTraits<nsILayoutHistoryState*>::Read(
     if (!ReadParam(aReader, &scrollPositionOnly) ||
         !ReadParam(aReader, &keys) || !ReadParam(aReader, &states)) {
       aReader->FatalError("Error reading fields for nsILayoutHistoryState");
+      return false;
     }
 
     if (keys.Length() != states.Length()) {
