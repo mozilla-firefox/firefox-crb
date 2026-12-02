@@ -10768,7 +10768,6 @@ class TabProgressListener {
             originalLocation != "about:blank" &&
             this._browser.initialPageLoadedFromUserAction !=
               originalLocation.spec &&
-            this._browser.currentURI &&
             this._browser.currentURI.spec == "about:blank"
           )
         ) {
