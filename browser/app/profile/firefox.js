@@ -2475,6 +2475,11 @@ pref("browser.smartwindow.model", "");
 pref("browser.smartwindow.promptRecords.idleMs", 15000);
 pref("browser.smartwindow.memories.generateFromHistory", true);
 pref("browser.smartwindow.memories.generateFromConversation", true);
+// The memories scheduler generates at most once per cooldown, runs maintenance
+// once per interval, and retries a transient failure after the backoff.
+pref("browser.smartwindow.memoriesSchedulerCooldownInMs", 14400000);
+pref("browser.smartwindow.memoriesMaintenanceIntervalInMs", 14400000);
+pref("browser.smartwindow.memoriesSchedulerTransientBackoffInMs", 900000);
 pref("browser.smartwindow.memories.hasSeenMemories", false);
 pref("browser.smartwindow.memories.logLevel", "Warn");
 pref("browser.smartwindow.newtab.focusSmartbar", true);
