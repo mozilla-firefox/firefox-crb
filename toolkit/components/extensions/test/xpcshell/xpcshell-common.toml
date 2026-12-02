@@ -712,6 +712,8 @@ skip-if = [
   "os == 'android'", # Bug 1564871
 ]
 
+["test_ext_storage_quotas.js"]
+
 ["test_ext_storage_sanitizer.js"]
 run-if = [
   "appname != 'thunderbird'",
