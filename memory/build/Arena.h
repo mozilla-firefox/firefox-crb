@@ -310,8 +310,15 @@ struct arena_t : public BaseAllocClass {
   // counted in mNumDirty and other counters.
   mozilla::DoublyLinkedList<arena_chunk_t, mozilla::DirtyChunkListTrait> mSpares
       MOZ_GUARDED_BY(mLock);
-  size_t mNumSpares MOZ_GUARDED_BY(mLock) = 0;
 
+  // Updated with the lock but may be read without it.
+  mozilla::Atomic<size_t, mozilla::Relaxed> mNumSpares MOZ_GUARDED_BY(mLock);
+
+ public:
+  // Read mNumSpares without requiring a lock.
+  size_t NumSpares();
+
+ private:
   // A per-arena opt-in to randomize the offset of small allocations
   // Needs no lock, read-only.
   bool mRandomizeSmallAllocations;
