@@ -999,10 +999,11 @@ AndroidImageReaderImageTextureHost::AndroidImageReaderImageTextureHost(
     TextureFlags aFlags, const AndroidImageReaderImageDescriptor& aDescriptor)
     : TextureHost(TextureHostType::AndroidSurfaceTexture, aFlags),
       mDescriptor(aDescriptor),
-      mImageReaderId(aDescriptor.imageReaderId()),
       mFrameId(aDescriptor.frameId()),
       mSize(aDescriptor.size()),
-      mFormat(aDescriptor.format()) {}
+      mFormat(aDescriptor.format()),
+      mImageReader(GpuProcessAndroidImageReaderMap::LookupImageReader(
+          aDescriptor.imageReaderId())) {}
 
 AndroidImageReaderImageTextureHost::~AndroidImageReaderImageTextureHost() {}
 
@@ -1017,8 +1018,8 @@ void AndroidImageReaderImageTextureHost::CreateRenderTexture(
   MOZ_ASSERT(mExternalImageId.isSome());
 
   RefPtr<wr::RenderTextureHost> texture =
-      new wr::RenderAndroidImageReaderImageTextureHost(mImageReaderId, mFrameId,
-                                                       mSize, mFormat);
+      new wr::RenderAndroidImageReaderImageTextureHost(mFrameId, mSize, mFormat,
+                                                       mImageReader);
   wr::RenderThread::Get()->RegisterExternalImage(aExternalImageId,
                                                  texture.forget());
 }
