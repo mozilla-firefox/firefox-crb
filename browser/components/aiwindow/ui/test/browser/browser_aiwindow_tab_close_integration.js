@@ -120,7 +120,7 @@ async function seedConversationWithToolUI(aichatBrowser, config) {
         convId: "test-conv",
         messageId: data.messageId || "msg-123",
         appliedMemories: [],
-        isLastChunk: true,
+        isFinalChunk: true,
         toolUIData: data.toolUIData,
       },
     ];
