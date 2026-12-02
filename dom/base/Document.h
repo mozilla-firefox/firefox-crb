@@ -2118,6 +2118,8 @@ class Document : public nsINode,
       UniquePtr<FullscreenRequest> aRequest,
       bool aApplyFullscreenDirectly = false);
 
+  MOZ_CAN_RUN_SCRIPT_BOUNDARY void ApplyFullscreen(Element* aElement);
+
  private:
   MOZ_CAN_RUN_SCRIPT void RequestFullscreenInContentProcess(
       UniquePtr<FullscreenRequest> aRequest, bool aApplyFullscreenDirectly);

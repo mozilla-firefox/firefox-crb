@@ -17749,45 +17749,8 @@ bool Document::HasPendingFullscreenRequests() {
   return !iter.AtEnd();
 }
 
-bool Document::ApplyFullscreen(UniquePtr<FullscreenRequest> aRequest) {
-  const RefPtr<Element> elem = aRequest->Element();
-
-  // Runs the ready check and returns the value ApplyFullscreen should return,
-  // or Nothing() to keep going.
-  auto readyCheck = [&]() MOZ_CAN_RUN_SCRIPT_BOUNDARY_LAMBDA -> Maybe<bool> {
-    switch (LegacyFullscreenElementReadyCheck(*aRequest)) {
-      case ElementReadyCheckResult::eOk:
-        return Nothing();
-      case ElementReadyCheckResult::eKeyboardLockOnly:
-        SetKeyboardLockStatusAndMaybeDispatchEvent(this, *aRequest);
-        aRequest->MayResolvePromise();
-        return Some(true);
-      case ElementReadyCheckResult::eSame:
-        aRequest->MayResolvePromise();
-        [[fallthrough]];
-      case ElementReadyCheckResult::eErrorPromiseRejected:
-        return Some(false);
-    }
-    MOZ_ASSERT_UNREACHABLE("Unhandled ElementReadyCheckResult");
-    return Some(false);
-  };
-
-  if (Maybe<bool> result = readyCheck()) {
-    return *result;
-  }
-
-  RefPtr<Document> doc = aRequest->Document();
-  // https://github.com/whatwg/html/pull/12345
-  RefPtr<Element> hideUntil = elem->GetTopmostPopoverAncestor(nullptr, false);
-  doc->HidePopoversUntil(hideUntil, false, true);
-
-  if (Maybe<bool> result = readyCheck()) {
-    return *result;
-  }
-
-  // Stash a reference to any existing fullscreen doc, we'll use this later
-  // to detect if the origin which is fullscreen has changed.
-  nsCOMPtr<Document> previousFullscreenDoc = GetFullscreenLeaf(this);
+MOZ_CAN_RUN_SCRIPT_BOUNDARY void Document::ApplyFullscreen(Element* aElement) {
+  MOZ_ASSERT(aElement);
 
   // Stores a list of documents which we must dispatch "fullscreenchange"
   // too. We're required by the spec to dispatch the events in root-to-leaf
@@ -17805,9 +17768,9 @@ bool Document::ApplyFullscreen(UniquePtr<FullscreenRequest> aRequest) {
   // Set the fullscreen element. This sets the fullscreen style on the
   // element, and the fullscreen-ancestor styles on ancestors of the element
   // in this document.
-  SetFullscreenElement(*elem);
+  SetFullscreenElement(*aElement);
   // Set the iframe fullscreen flag.
-  if (auto* iframe = HTMLIFrameElement::FromNode(elem)) {
+  if (auto* iframe = HTMLIFrameElement::FromNode(aElement)) {
     iframe->SetFullscreenFlag(true);
   }
   changed.AppendElement(this);
@@ -17865,6 +17828,56 @@ bool Document::ApplyFullscreen(UniquePtr<FullscreenRequest> aRequest) {
 
   FullscreenRoots::Add(this);
 
+  // Dispatch "fullscreenchange" events. Note that the loop order is
+  // reversed so that events are dispatched in the tree order as
+  // indicated in the spec.
+  for (Document* d : Reversed(changed)) {
+    DispatchFullscreenChange(*d, d->GetUnretargetedFullscreenElement());
+  }
+}
+
+bool Document::ApplyFullscreen(UniquePtr<FullscreenRequest> aRequest) {
+  const RefPtr<Element> elem = aRequest->Element();
+
+  // Runs the ready check and returns the value ApplyFullscreen should return,
+  // or Nothing() to keep going.
+  auto readyCheck = [&]() MOZ_CAN_RUN_SCRIPT_BOUNDARY_LAMBDA -> Maybe<bool> {
+    switch (LegacyFullscreenElementReadyCheck(*aRequest)) {
+      case ElementReadyCheckResult::eOk:
+        return Nothing();
+      case ElementReadyCheckResult::eKeyboardLockOnly:
+        SetKeyboardLockStatusAndMaybeDispatchEvent(this, *aRequest);
+        aRequest->MayResolvePromise();
+        return Some(true);
+      case ElementReadyCheckResult::eSame:
+        aRequest->MayResolvePromise();
+        [[fallthrough]];
+      case ElementReadyCheckResult::eErrorPromiseRejected:
+        return Some(false);
+    }
+    MOZ_ASSERT_UNREACHABLE("Unhandled ElementReadyCheckResult");
+    return Some(false);
+  };
+
+  if (Maybe<bool> result = readyCheck()) {
+    return *result;
+  }
+
+  RefPtr<Document> doc = aRequest->Document();
+  // https://github.com/whatwg/html/pull/12345
+  RefPtr<Element> hideUntil = elem->GetTopmostPopoverAncestor(nullptr, false);
+  doc->HidePopoversUntil(hideUntil, false, true);
+
+  if (Maybe<bool> result = readyCheck()) {
+    return *result;
+  }
+
+  // Stash a reference to any existing fullscreen doc, we'll use this later
+  // to detect if the origin which is fullscreen has changed.
+  nsCOMPtr<Document> previousFullscreenDoc = GetFullscreenLeaf(this);
+
+  ApplyFullscreen(elem);
+
   SetKeyboardLockStatusAndMaybeDispatchEvent(this, *aRequest);
 
   // If it is the first entry of the fullscreen, trigger an event so
@@ -17879,9 +17892,10 @@ bool Document::ApplyFullscreen(UniquePtr<FullscreenRequest> aRequest) {
   if (!aRequest->GetPromise() || !previousFullscreenDoc) {
     MOZ_ASSERT(
         (previousFullscreenDoc &&
-         ElementIsRemoteFrame(child->GetUnretargetedFullscreenElement())) ||
+         ElementIsRemoteFrame(
+             GetFullscreenLeaf(this)->GetUnretargetedFullscreenElement())) ||
         !previousFullscreenDoc);
-    PropagateFullscreenRequest(this, elem);
+    PropagateFullscreenRequest(this, aRequest->Element());
   }
 
   // The origin which is fullscreen gets changed. Trigger an event so
@@ -17896,12 +17910,6 @@ bool Document::ApplyFullscreen(UniquePtr<FullscreenRequest> aRequest) {
     DispatchFullscreenNewOriginEvent(this);
   }
 
-  // Dispatch "fullscreenchange" events. Note that the loop order is
-  // reversed so that events are dispatched in the tree order as
-  // indicated in the spec.
-  for (Document* d : Reversed(changed)) {
-    DispatchFullscreenChange(*d, d->GetUnretargetedFullscreenElement());
-  }
   aRequest->MayResolvePromise();
   return true;
 }
