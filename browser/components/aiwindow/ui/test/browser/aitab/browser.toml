@@ -11,6 +11,8 @@ skip-if = [
   "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && tsan", # Bug 2057552
 ]
 
+["browser_aitab_checklist.js"]
+support-files = ["!/browser/components/aiwindow/ui/test/browser/head.js"]
 ["browser_aitab_context_tab_limit.js"]
 support-files = [
   "!/browser/components/aiwindow/ui/test/browser/head.js",

@@ -5,6 +5,9 @@
 with Files("**"):
     BUG_COMPONENT = ("Core", "Machine Learning: General")
 
-MOZ_SRC_FILES += ["AITab.sys.mjs"]
+MOZ_SRC_FILES += [
+    "AITab.sys.mjs",
+    "AITabChecklist.sys.mjs",
+]
 
 JAR_MANIFESTS += ["jar.mn"]
