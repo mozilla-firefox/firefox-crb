@@ -24,7 +24,9 @@ ChromeUtils.defineLazyGetter(lazy, "logConsole", () =>
 function forceRestart() {
   lazy.logConsole.warn(`Firefox is restarting`);
   Services.startup.quit(
-    Services.startup.eForceQuit | Services.startup.eRestart
+    Services.startup.eForceQuit |
+      Services.startup.eRestart |
+      Services.startup.eApplyUpdates
   );
 }
 

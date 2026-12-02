@@ -138,6 +138,14 @@ interface nsIAppStartup : nsISupports
     const uint32_t eSilently = 0x100;
 
     /**
+     * Only valid when combined with eRestart. Pass it when the restart is meant
+     * to apply a pending application update, as with "Restart to update". The
+     * next startup then applies the update even if other instances of this
+     * installation are running, which may break those instances.
+     */
+    const uint32_t eApplyUpdates = 0x200;
+
+    /**
      * Exit the event loop, and shut down the app.
      *
      * @param aMode

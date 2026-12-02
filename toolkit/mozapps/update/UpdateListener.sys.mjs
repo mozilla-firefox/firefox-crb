@@ -170,7 +170,9 @@ export var UpdateListener = {
 
     if (!cancelQuit.data) {
       Services.startup.quit(
-        Services.startup.eAttemptQuit | Services.startup.eRestart
+        Services.startup.eAttemptQuit |
+          Services.startup.eRestart |
+          Services.startup.eApplyUpdates
       );
     }
   },

@@ -19,6 +19,16 @@ add_task(async function test_backgroundtask_shouldprocessupdates() {
   });
   Assert.equal(80, exitCode);
 
+  // A restart processes updates even though another instance is running.
+  exitCode = await do_backgroundtask("shouldprocessupdates", {
+    extraArgs: ["--test-should-not-process-updates"],
+    extraEnv: {
+      MOZ_PROCESS_UPDATES_AFTER_RESTART: "1",
+      MOZ_AGENT_ALLOW_UPDATE_PROCESSING: "1",
+    },
+  });
+  Assert.equal(81, exitCode);
+
   // If we change our lock location, the background task won't see our instance
   // running.
   let file = do_get_profile();

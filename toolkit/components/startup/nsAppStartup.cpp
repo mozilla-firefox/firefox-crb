@@ -419,6 +419,11 @@ nsAppStartup::Quit(uint32_t aMode, int aExitCode) {
     if (mozilla::AppShutdown::IsRestarting()) {
       // Mark the next startup as a restart.
       PR_SetEnv("MOZ_APP_RESTART=1");
+      if ((aMode & eApplyUpdates) != 0) {
+        // Let the next startup apply a pending update even if other instances
+        // are running. See ShouldNotProcessUpdates() in nsAppRunner.cpp.
+        PR_SetEnv("MOZ_PROCESS_UPDATES_AFTER_RESTART=1");
+      }
 
       /* Firefox-restarts reuse the process so regular process start-time isn't
          a useful indicator of startup time anymore. */
