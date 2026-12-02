@@ -1,7 +1,7 @@
 diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
 --- a/expat/lib/xmlparse.c
 +++ b/expat/lib/xmlparse.c
-@@ -454,16 +454,28 @@ enum XML_Account {
+@@ -453,16 +453,28 @@ enum XML_Account {
  typedef struct accounting {
    XmlBigCount countBytesDirect;
    XmlBigCount countBytesIndirect;
@@ -30,7 +30,7 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
    float maximumAmplificationFactor; // >=1.0
    XmlBigCount activationThresholdBytes;
  } MALLOC_TRACKER;
-@@ -472,7 +484,11 @@ typedef struct entity_stats {
+@@ -471,7 +483,11 @@ typedef struct entity_stats {
    unsigned int countEverOpened;
    unsigned int currentDepth;
    unsigned int maximumDepthSeen;
@@ -42,7 +42,7 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
  } ENTITY_STATS;
  
  /* One pending entity-analysis task on the explicit stack used by
-@@ -632,11 +648,15 @@ static void accountingReportStats(XML_Parser originParser, const char *epilog,
+@@ -635,11 +651,15 @@ static void accountingReportStats(XML_Parser originParser, const char *epilog,
                                    int sourceLine);
  static void accountingOnAbort(XML_Parser originParser,
                                XmlBigCount extraIndirectBytes, int sourceLine);
@@ -58,7 +58,7 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
  static XML_Bool accountingDiffTolerated(XML_Parser originParser, int tok,
                                          const char *before, const char *after,
                                          int source_line,
-@@ -645,8 +665,12 @@ static XML_Bool
+@@ -648,8 +668,12 @@ static XML_Bool
  accountingCurrentAmplificationTolerated(XML_Parser rootParser,
                                          XmlBigCount extraIndirectBytes);
  
@@ -71,7 +71,7 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
  static void entityTrackingOnOpen(XML_Parser parser, ENTITY *entity,
                                   int sourceLine);
  static void entityTrackingOnClose(XML_Parser parser, ENTITY *entity,
-@@ -660,8 +684,12 @@ static void entityTrackingOnScanStop(XML_Parser parser, ENTITY *entity,
+@@ -663,8 +687,12 @@ static void entityTrackingOnScanStop(XML_Parser parser, ENTITY *entity,
  static XML_Parser getRootParserOf(XML_Parser parser,
                                    unsigned int *outLevelDiff);
  
@@ -84,7 +84,7 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
  
  static bool poolAppendChar(STRING_POOL *pool, XML_Char c);
  
-@@ -863,6 +891,8 @@ struct XML_ParserStruct {
+@@ -866,6 +894,8 @@ struct XML_ParserStruct {
  #endif
  
  #if XML_GE == 1
@@ -93,7 +93,7 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
  static void
  expat_heap_stat(XML_Parser rootParser, char operator, size_t absDiff,
                  size_t newTotal, size_t peakTotal, int sourceLine) {
-@@ -876,6 +906,8 @@ expat_heap_stat(XML_Parser rootParser, char operator, size_t absDiff,
+@@ -879,6 +909,8 @@ expat_heap_stat(XML_Parser rootParser, char operator, size_t absDiff,
        (void *)rootParser, rootParser->m_accounting.countBytesDirect, operator,
        absDiff, newTotal, peakTotal, (double)amplification, sourceLine);
  }
@@ -102,7 +102,7 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
  
  static bool
  expat_heap_increase_tolerable(XML_Parser rootParser, size_t increase,
-@@ -915,9 +947,13 @@ expat_heap_increase_tolerable(XML_Parser rootParser, size_t increase,
+@@ -918,9 +950,13 @@ expat_heap_increase_tolerable(XML_Parser rootParser, size_t increase,
      }
    }
  
@@ -116,7 +116,7 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
  
    return tolerable;
  }
-@@ -960,6 +996,8 @@ expat_malloc(XML_Parser parser, size_t size, int sourceLine) {
+@@ -963,6 +999,8 @@ expat_malloc(XML_Parser parser, size_t size, int sourceLine) {
    // Update accounting
    rootParser->m_alloc_tracker.bytesAllocated += bytesToAllocate;
  
@@ -125,7 +125,7 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
    // Report as needed
    if (rootParser->m_alloc_tracker.debugLevel >= 2) {
      if (rootParser->m_alloc_tracker.bytesAllocated
-@@ -971,6 +1009,8 @@ expat_malloc(XML_Parser parser, size_t size, int sourceLine) {
+@@ -974,6 +1012,8 @@ expat_malloc(XML_Parser parser, size_t size, int sourceLine) {
                      rootParser->m_alloc_tracker.bytesAllocated,
                      rootParser->m_alloc_tracker.peakBytesAllocated, sourceLine);
    }
@@ -134,7 +134,7 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
  
    return (char *)mallocedPtr + sizeof(size_t) + EXPAT_MALLOC_PADDING;
  }
-@@ -1000,12 +1040,16 @@ expat_free(XML_Parser parser, void *ptr, int sourceLine) {
+@@ -1003,12 +1043,16 @@ expat_free(XML_Parser parser, void *ptr, int sourceLine) {
    assert(rootParser->m_alloc_tracker.bytesAllocated >= bytesAllocated);
    rootParser->m_alloc_tracker.bytesAllocated -= bytesAllocated;
  
@@ -151,7 +151,7 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
  
    // NOTE: This may be freeing rootParser, so freeing has to come last
    parser->m_mem.free_fcn(mallocedPtr);
-@@ -1070,6 +1114,8 @@ expat_realloc(XML_Parser parser, void *ptr, size_t size, int sourceLine) {
+@@ -1073,6 +1117,8 @@ expat_realloc(XML_Parser parser, void *ptr, size_t size, int sourceLine) {
      rootParser->m_alloc_tracker.bytesAllocated -= absDiff;
    }
  
@@ -160,7 +160,7 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
    // Report as needed
    if (rootParser->m_alloc_tracker.debugLevel >= 2) {
      if (rootParser->m_alloc_tracker.bytesAllocated
-@@ -1081,6 +1127,8 @@ expat_realloc(XML_Parser parser, void *ptr, size_t size, int sourceLine) {
+@@ -1084,6 +1130,8 @@ expat_realloc(XML_Parser parser, void *ptr, size_t size, int sourceLine) {
                      rootParser->m_alloc_tracker.bytesAllocated,
                      rootParser->m_alloc_tracker.peakBytesAllocated, sourceLine);
    }
@@ -169,20 +169,19 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
  
    // Update in-block recorded size
    *(size_t *)mallocedPtr = size;
-@@ -1407,8 +1455,12 @@ parserCreate(const XML_Char *encodingName,
+@@ -1409,7 +1457,11 @@ parserCreate(const XML_Char *encodingName,
    // Initialize .m_alloc_tracker
    memset(&parser->m_alloc_tracker, 0, sizeof(MALLOC_TRACKER));
    if (parentParser == NULL) {
 +/* BEGIN MOZILLA CHANGE (don't report debug information) */
 +#if 0
-     parser->m_alloc_tracker.debugLevel
-         = getDebugLevel("EXPAT_MALLOC_DEBUG", 0u);
+     parser->m_alloc_tracker.debugLevel = getDebugLevel("EXPAT_MALLOC_DEBUG", 0);
 +#endif
 +/* END MOZILLA CHANGE */
      parser->m_alloc_tracker.maximumAmplificationFactor
          = EXPAT_ALLOC_TRACKER_MAXIMUM_AMPLIFICATION_DEFAULT;
      parser->m_alloc_tracker.activationThresholdBytes
-@@ -1428,6 +1480,8 @@ parserCreate(const XML_Char *encodingName,
+@@ -1429,6 +1481,8 @@ parserCreate(const XML_Char *encodingName,
    assert(SIZE_MAX - rootParser->m_alloc_tracker.bytesAllocated >= increase);
    rootParser->m_alloc_tracker.bytesAllocated += increase;
  
@@ -191,7 +190,7 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
    // Report on allocation
    if (rootParser->m_alloc_tracker.debugLevel >= 2) {
      if (rootParser->m_alloc_tracker.bytesAllocated
-@@ -1440,6 +1494,8 @@ parserCreate(const XML_Char *encodingName,
+@@ -1441,6 +1495,8 @@ parserCreate(const XML_Char *encodingName,
                      rootParser->m_alloc_tracker.bytesAllocated,
                      rootParser->m_alloc_tracker.peakBytesAllocated, __LINE__);
    }
@@ -200,33 +199,33 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
  #else
    parser->m_parentParser = NULL;
  #endif // XML_GE == 1
-@@ -1611,8 +1667,12 @@ parserInit(XML_Parser parser, const XML_Char *encodingName, bool isReset) {
+@@ -1613,8 +1669,12 @@ parserInit(XML_Parser parser, const XML_Char *encodingName, bool isReset) {
    parser->m_accounting.countBytesDirect = 0;
    parser->m_accounting.countBytesIndirect = 0;
    if (! isReset) {
 +/* BEGIN MOZILLA CHANGE (don't report debug information) */
 +#if 0
      parser->m_accounting.debugLevel
-         = getDebugLevel("EXPAT_ACCOUNTING_DEBUG", 0u);
+         = getDebugLevel("EXPAT_ACCOUNTING_DEBUG", 0);
 +#endif
 +/* END MOZILLA CHANGE */
      parser->m_accounting.maximumAmplificationFactor
          = EXPAT_BILLION_LAUGHS_ATTACK_PROTECTION_MAXIMUM_AMPLIFICATION_DEFAULT;
      parser->m_accounting.activationThresholdBytes
-@@ -1622,8 +1682,12 @@ parserInit(XML_Parser parser, const XML_Char *encodingName, bool isReset) {
+@@ -1624,8 +1684,12 @@ parserInit(XML_Parser parser, const XML_Char *encodingName, bool isReset) {
    parser->m_entity_stats.countEverOpened = 0;
    parser->m_entity_stats.currentDepth = 0;
    parser->m_entity_stats.maximumDepthSeen = 0;
 +/* BEGIN MOZILLA CHANGE (don't report debug information) */
 +#if 0
    if (! isReset)
-     parser->m_entity_stats.debugLevel = getDebugLevel("EXPAT_ENTITY_DEBUG", 0u);
+     parser->m_entity_stats.debugLevel = getDebugLevel("EXPAT_ENTITY_DEBUG", 0);
 +#endif
 +/* END MOZILLA CHANGE */
  #else
    UNUSED_P(isReset);
  #endif
-@@ -9643,6 +9707,8 @@ accountingGetCurrentAmplification(XML_Parser rootParser,
+@@ -9780,6 +9844,8 @@ accountingGetCurrentAmplification(XML_Parser rootParser,
  static void
  accountingReportStats(XML_Parser originParser, const char *epilog,
                        XmlBigCount extraIndirectBytes, int sourceLine) {
@@ -235,7 +234,7 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
    const XML_Parser rootParser = getRootParserOf(originParser, NULL);
    assert(! rootParser->m_parentParser);
  
-@@ -9670,6 +9736,8 @@ accountingReportStats(XML_Parser originParser, const char *epilog,
+@@ -9807,6 +9873,8 @@ accountingReportStats(XML_Parser originParser, const char *epilog,
    if (sourceLine > 0) {
      fprintf(stderr, " (xmlparse.c:%d)\n", sourceLine);
    }
@@ -244,7 +243,7 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
  }
  
  static void
-@@ -9679,6 +9747,8 @@ accountingOnAbort(XML_Parser originParser, XmlBigCount extraIndirectBytes,
+@@ -9816,6 +9884,8 @@ accountingOnAbort(XML_Parser originParser, XmlBigCount extraIndirectBytes,
                          sourceLine);
  }
  
@@ -253,7 +252,7 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
  static void
  accountingReportDiff(XML_Parser rootParser,
                       unsigned int levelsAwayFromRootParser, const char *before,
-@@ -9715,6 +9785,8 @@ accountingReportDiff(XML_Parser rootParser,
+@@ -9852,6 +9922,8 @@ accountingReportDiff(XML_Parser rootParser,
    }
    fprintf(stderr, "\"\n");
  }
@@ -262,13 +261,13 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
  
  static XML_Bool
  accountingCurrentAmplificationTolerated(XML_Parser rootParser,
-@@ -9781,11 +9853,15 @@ accountingDiffTolerated(XML_Parser originParser, int tok, const char *before,
+@@ -9918,11 +9990,15 @@ accountingDiffTolerated(XML_Parser originParser, int tok, const char *before,
    const XML_Bool tolerated
        = accountingCurrentAmplificationTolerated(rootParser, 0);
  
 +/* BEGIN MOZILLA CHANGE (don't report debug information) */
 +#if 0
-   if (rootParser->m_accounting.debugLevel >= 2u) {
+   if (rootParser->m_accounting.debugLevel >= 2) {
      accountingReportStats(rootParser, "", 0, 0);
      accountingReportDiff(rootParser, levelsAwayFromRootParser, before, after,
                           bytesMore, source_line, account);
@@ -278,7 +277,7 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
  
    return tolerated;
  }
-@@ -9804,6 +9880,8 @@ testingAccountingGetCountBytesIndirect(XML_Parser parser) {
+@@ -9941,6 +10017,8 @@ testingAccountingGetCountBytesIndirect(XML_Parser parser) {
    return parser->m_accounting.countBytesIndirect;
  }
  
@@ -287,7 +286,7 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
  static void
  entityTrackingReportStats(XML_Parser rootParser, ENTITY *entity,
                            const char *action, int sourceLine) {
-@@ -9844,9 +9922,13 @@ entityTrackingReportStats(XML_Parser rootParser, ENTITY *entity,
+@@ -9981,9 +10059,13 @@ entityTrackingReportStats(XML_Parser rootParser, ENTITY *entity,
        scannedLength, entity->textLen, entity->expandedSize, confidenceMarker,
        sourceLine);
  }
@@ -301,7 +300,7 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
    const XML_Parser rootParser = getRootParserOf(originParser, NULL);
    assert(! rootParser->m_parentParser);
  
-@@ -9859,34 +9941,48 @@ entityTrackingOnOpen(XML_Parser originParser, ENTITY *entity, int sourceLine) {
+@@ -9996,34 +10078,48 @@ entityTrackingOnOpen(XML_Parser originParser, ENTITY *entity, int sourceLine) {
  
    // NOTE: The space at the end of "OPEN " is for length alignment with "CLOSE"
    entityTrackingReportStats(rootParser, entity, "OPEN ", sourceLine);
@@ -350,7 +349,7 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
  }
  
  #endif /* XML_GE == 1 */
-@@ -9908,6 +10004,8 @@ getRootParserOf(XML_Parser parser, unsigned int *outLevelDiff) {
+@@ -10045,6 +10141,8 @@ getRootParserOf(XML_Parser parser, unsigned int *outLevelDiff) {
  
  #if XML_GE == 1
  
@@ -359,7 +358,7 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
  const char *
  unsignedCharToPrintable(unsigned char c) {
    switch (c) {
-@@ -10431,9 +10529,13 @@ unsignedCharToPrintable(unsigned char c) {
+@@ -10568,9 +10666,13 @@ unsignedCharToPrintable(unsigned char c) {
    assert(0); /* never gets here */
    // LCOV_EXCL_STOP
  }
@@ -373,7 +372,7 @@ diff --git a/expat/lib/xmlparse.c b/expat/lib/xmlparse.c
  static unsigned long
  getDebugLevel(const char *variableName, unsigned long defaultDebugLevel) {
    const char *const valueOrNull = getenv(variableName);
-@@ -10452,3 +10554,5 @@ getDebugLevel(const char *variableName, unsigned long defaultDebugLevel) {
+@@ -10589,3 +10691,5 @@ getDebugLevel(const char *variableName, unsigned long defaultDebugLevel) {
  
    return debugLevel;
  }
