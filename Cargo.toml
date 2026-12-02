@@ -161,9 +161,9 @@ rust-version = "1.95.0"
 
 [workspace.dependencies]
 # Shared across multiple UniFFI consumers.
-uniffi = "0.32"
-uniffi_bindgen = "0.32"
-uniffi_pipeline = "0.32"
+uniffi = "0.33"
+uniffi_bindgen = "0.33"
+uniffi_pipeline = "0.33"
 # Shared across multiple application-services consumers.
 rusqlite = "0.37"
 # Shared across multiple glean consumers.
@@ -211,6 +211,7 @@ inherits = "release"
 panic = "unwind"
 
 [patch.crates-io]
+
 # The build system doesn't want those to be used, but they are pulled anyways (because
 # dependencies can't be disabled based on features), but remain unused. We ensure they
 # stay unused by overriding them with crates that contain enough to build the current
