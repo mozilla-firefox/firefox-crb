@@ -17,7 +17,6 @@ import {
   getFileURL,
   getTruncatedFileName,
 } from "../../utils/source";
-import { createLocation } from "../../utils/location";
 
 import {
   getSelectedLocation,
@@ -35,14 +34,14 @@ class Tab extends PureComponent {
       onDragOver: PropTypes.func.isRequired,
       onDragStart: PropTypes.func.isRequired,
       selectSource: PropTypes.func.isRequired,
-      source: PropTypes.object.isRequired,
+      location: PropTypes.object.isRequired,
       isBlackBoxed: PropTypes.bool.isRequired,
     };
   }
 
   onContextMenu = event => {
     event.preventDefault();
-    this.props.showTabContextMenu(event, this.props.source);
+    this.props.showTabContextMenu(event, this.props.location);
   };
 
   isSourceSearchEnabled() {
@@ -53,7 +52,7 @@ class Tab extends PureComponent {
     const {
       selectSource,
       closeTabForSource,
-      source,
+      location,
       onDragOver,
       onDragStart,
       onDragEnd,
@@ -63,13 +62,13 @@ class Tab extends PureComponent {
 
     function onClickClose(e) {
       e.stopPropagation();
-      closeTabForSource(source);
+      closeTabForSource(location);
     }
 
     function handleTabClick(e) {
       e.preventDefault();
       e.stopPropagation();
-      return selectSource(source);
+      return selectSource(location.source);
     }
 
     const className = classnames("source-tab", {
@@ -77,7 +76,7 @@ class Tab extends PureComponent {
       blackboxed: this.props.isBlackBoxed,
     });
 
-    const path = getDisplayPath(source, this.props.openedSources);
+    const path = getDisplayPath(location, this.props.openedSourceLocations);
     return div(
       {
         draggable: true,
@@ -86,23 +85,21 @@ class Tab extends PureComponent {
         onDragEnd,
         className,
         "data-index": index,
-        "data-source-id": source.id,
+        "data-source-id": location.source.id,
         onClick: handleTabClick,
         // Accommodate middle click to close tab
-        onMouseUp: e => e.button === 1 && closeTabForSource(source),
+        onMouseUp: e => e.button === 1 && closeTabForSource(location),
         onContextMenu: this.onContextMenu,
-        title: getFileURL(source, false),
+        title: getFileURL(location.source, false),
       },
       React.createElement(SourceIcon, {
-        location: createLocation({
-          source,
-        }),
+        location,
       }),
       div(
         {
           className: "filename",
         },
-        getTruncatedFileName(source),
+        getTruncatedFileName(location.source),
         path && span(null, `../${path}/..`)
       ),
       React.createElement(CloseButton, {
@@ -113,16 +110,16 @@ class Tab extends PureComponent {
   }
 }
 
-const mapStateToProps = (state, { source }) => {
+const mapStateToProps = (state, { location }) => {
   const selectedSource = getSelectedLocation(state)?.source;
   // When a pretty printed source is selected, we should check if the related minimized/generated source is opened in a tab.
   const isActive = selectedSource?.isPrettyPrinted
-    ? selectedSource.generatedSource == source
-    : selectedSource == source;
+    ? selectedSource.generatedSource == location.source
+    : selectedSource == location.source;
   return {
-    isBlackBoxed: isSourceBlackBoxed(state, source),
+    isBlackBoxed: isSourceBlackBoxed(state, location.source),
     isActive,
-    openedSources: getOpenedSources(state),
+    openedSourceLocations: getOpenedSources(state),
   };
 };
 

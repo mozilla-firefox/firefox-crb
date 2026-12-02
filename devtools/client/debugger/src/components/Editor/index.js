@@ -289,11 +289,11 @@ class Editor extends PureComponent {
   }
 
   onCloseShortcutPress = e => {
-    const { selectedSource } = this.props;
-    if (selectedSource) {
+    const { selectedLocation } = this.props;
+    if (selectedLocation) {
       e.preventDefault();
       e.stopPropagation();
-      this.props.closeTabForSource(selectedSource);
+      this.props.closeTabForSource(selectedLocation);
     }
   };
 
