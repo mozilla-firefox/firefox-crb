@@ -199,6 +199,11 @@ class AuthProviderSingleton extends EventTarget {
     return this.hasToUConsent && (await this.isSignedIn());
   }
 
+  async canSignIn() {
+    const impl = await this.#selector.getImpl();
+    return impl.canSignIn();
+  }
+
   /**
    * Runs the sign-in flow unless the user already has access.
    *
