@@ -2880,6 +2880,7 @@ export const tokensTable = {
       value: {
         light: "var(--color-violet-80)",
         dark: "var(--color-violet-0)",
+        forcedColors: "CanvasText",
         default: "light-dark(var(--color-violet-80), var(--color-violet-0))",
       },
       name: "--promo-message-text-color-vibrant",
@@ -5344,6 +5345,7 @@ export const variableLookupTable = {
   "promo-message-text-color-vibrant": {
     light: "var(--color-violet-80)",
     dark: "var(--color-violet-0)",
+    forcedColors: "CanvasText",
     default: "light-dark(var(--color-violet-80), var(--color-violet-0))",
   },
   "promo-padding": "var(--space-medium)",
