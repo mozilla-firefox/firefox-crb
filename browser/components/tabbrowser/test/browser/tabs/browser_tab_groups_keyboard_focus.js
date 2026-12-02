@@ -352,17 +352,23 @@ add_task(async function test_TabGroupPreviewKeyboardMovement() {
     "Preview opened again after toggling focus back to group label"
   );
 
-  // select grouped tab in preview using the arrow keys
-  let groupedTabSelected = BrowserTestUtils.waitForEvent(window, "TabSelect");
-  await EventUtils.synthesizeKey("KEY_ArrowDown");
-  await EventUtils.synthesizeKey(" ");
-  await groupedTabSelected;
-
-  is(gBrowser.selectedTab, groupedTab, "Grouped tab is now the active tab");
+  // arrow keys continue along the tab strip and close the preview
+  groupPreviewHidden = BrowserTestUtils.waitForPopupEvent(
+    previewElement,
+    "hidden"
+  );
+  await synthesizeKeyForKeyboardMovement(ungroupedTab, "KEY_ArrowDown");
+  await groupPreviewHidden;
   is(
     gBrowser.tabContainer.ariaFocusedItem,
-    group.labelElement,
-    "Group label remains keyboard focused"
+    ungroupedTab,
+    "Keyboard focus moved past the group label instead of into the preview"
+  );
+  is(previewElement.state, "closed", "Preview closes when focus moves on");
+  Assert.notEqual(
+    gBrowser.selectedTab,
+    groupedTab,
+    "Grouped tab was not selected through the preview"
   );
 
   await TabGroupTestUtils.removeTabGroup(group);
@@ -410,6 +416,44 @@ add_task(async function test_TabGroupPreviewCancelledWhenKeyboardFocusLeaves() {
   );
 
   panelOpener.reset();
+  await TabGroupTestUtils.removeTabGroup(group);
+  BrowserTestUtils.removeTab(ungroupedTab);
+  await SpecialPowers.popPrefEnv();
+});
+
+add_task(async function test_TabGroupPreviewClosesOnAccelArrow() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["ui.tooltip.delay_ms", 0]],
+  });
+  const previewElement = document.getElementById("tabgroup-preview-panel");
+
+  let groupedTab = await addTab("about:blank");
+  let group = gBrowser.addTabGroup([groupedTab]);
+  let ungroupedTab = await addTab("about:blank");
+  await TabGroupTestUtils.toggleCollapsed(group, true);
+
+  await BrowserTestUtils.switchTab(gBrowser, ungroupedTab);
+  Services.focus.setFocus(ungroupedTab, Services.focus.FLAG_BYKEY);
+
+  let groupPreviewShown = BrowserTestUtils.waitForPopupEvent(
+    previewElement,
+    "shown"
+  );
+  await synthesizeKeyToChangeKeyboardFocus(group.labelElement, "KEY_ArrowLeft");
+  await groupPreviewShown;
+
+  let groupPreviewHidden = BrowserTestUtils.waitForPopupEvent(
+    previewElement,
+    "hidden"
+  );
+  await synthesizeKeyToChangeKeyboardFocus(ungroupedTab, "KEY_ArrowRight");
+  await groupPreviewHidden;
+  is(
+    previewElement.state,
+    "closed",
+    "Moving keyboard focus off the group label with accel+arrow closes the preview"
+  );
+
   await TabGroupTestUtils.removeTabGroup(group);
   BrowserTestUtils.removeTab(ungroupedTab);
   await SpecialPowers.popPrefEnv();

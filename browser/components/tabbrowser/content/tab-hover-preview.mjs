@@ -794,6 +794,10 @@ class TabGroupPanel extends HoverPanel {
     }
 
     this.#group = group;
+    this.panelElement.ariaLabelledByElements = [
+      group.labelElement,
+      this.panelElement,
+    ];
     this.#movePanel();
     this.#updatePanelContent();
     Glean.tabgroup.groupInteractions.hover_preview.add();
@@ -814,16 +818,6 @@ class TabGroupPanel extends HoverPanel {
     this.panelSet.requestDeactivate(this, { force });
   }
 
-  /**
-   * Move keyboard focus into the group preview panel.
-   *
-   * @param {-1|1} [dir] Whether to focus the beginning or end of the list.
-   */
-  focusPanel(dir = 1) {
-    let childIndex = dir > 0 ? 0 : this.panelContent.children.length - 1;
-    this.panelContent.children[childIndex].focus();
-  }
-
   #doOpenPanel() {
     this.panelElement.addEventListener("mouseout", this);
     this.panelElement.addEventListener("command", this);
@@ -840,7 +834,6 @@ class TabGroupPanel extends HoverPanel {
       let tabbutton = this.win.document.createXULElement("toolbarbutton");
       tabbutton.setAttribute("role", "button");
       tabbutton.setAttribute("keyNav", "false");
-      tabbutton.setAttribute("tabindex", "0");
       tabbutton.setAttribute("label", tab.label);
       if (tab.linkedBrowser) {
         tabbutton.setAttribute(

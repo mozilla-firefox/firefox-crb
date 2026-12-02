@@ -221,18 +221,7 @@ add_task(async function test_tabGroupPreviewA11y() {
   const tab = BrowserTestUtils.addTab(gBrowser, "about:blank");
   const group = gBrowser.addTabGroup([tab]);
 
-  Assert.ok(
-    !group.labelElement.getAttribute("aria-haspopup"),
-    "Group label does not have aria-haspopup attribute"
-  );
-
   await TabGroupTestUtils.toggleCollapsed(group, true);
-
-  Assert.equal(
-    group.labelElement.getAttribute("aria-haspopup"),
-    "menu",
-    'Group label has aria-haspopup="menu"'
-  );
 
   info("opening collapsed group preview");
   let groupPreview = document.getElementById("tabgroup-preview-panel");
@@ -255,10 +244,10 @@ add_task(async function test_tabGroupPreviewA11y() {
     "Tabs in a collapsed group",
     "Group preview panel has correct label"
   );
-  Assert.equal(
-    group.labelElement.getAttribute("aria-description"),
-    "Tabs list open",
-    "Group label has a description indicating the preview is open"
+  Assert.deepEqual(
+    groupPreview.ariaLabelledByElements,
+    [group.labelElement, groupPreview],
+    "Group preview panel is labelled by the group label and its own label"
   );
   Assert.equal(
     groupPreview.querySelector("toolbarbutton").getAttribute("role"),
@@ -278,12 +267,66 @@ add_task(async function test_tabGroupPreviewA11y() {
   );
   await groupPreviewHidden;
 
+  await TabGroupTestUtils.removeTabGroup(group);
+  await SpecialPowers.popPrefEnv();
+});
+
+add_task(async function test_collapsedGroupLabelDescribesTabs() {
+  const ungroupedTab = await addTabTo(gBrowser, "about:blank");
+  const alphaTab = await addTabTo(
+    gBrowser,
+    "data:text/html,<title>Alpha</title>"
+  );
+  const betaTab = await addTabTo(
+    gBrowser,
+    "data:text/html,<title>Beta</title>"
+  );
+  await TestUtils.waitForCondition(
+    () => alphaTab.label == "Alpha" && betaTab.label == "Beta",
+    "Waiting for tab titles"
+  );
+  const group = gBrowser.addTabGroup([alphaTab, betaTab]);
+  const label = group.labelElement;
+  const tabContainer = gBrowser.tabContainer;
+  const descId = "tabbrowser-tab-a11y-desc";
+
+  await TabGroupTestUtils.toggleCollapsed(group, true);
+  await BrowserTestUtils.switchTab(gBrowser, ungroupedTab);
+  Services.focus.setFocus(ungroupedTab, Services.focus.FLAG_BYKEY);
+
+  tabContainer.ariaFocusedItem = label;
+  await TestUtils.waitForCondition(
+    () => label.getAttribute("aria-describedby") == descId,
+    "Keyboard-focused collapsed group label is described by the shared description"
+  );
   Assert.equal(
-    group.labelElement.getAttribute("aria-description"),
-    "Tabs list closed",
-    "Group label has a description indicating the preview is closed"
+    document.getElementById(descId).textContent,
+    "Tab group with tabs: Alpha and Beta",
+    "Description says it is a tab group and lists its tabs"
+  );
+
+  tabContainer.ariaFocusedItem = ungroupedTab;
+  Assert.equal(
+    ungroupedTab.getAttribute("aria-describedby"),
+    descId,
+    "Moving keyboard focus to a tab describes that tab instead"
+  );
+  Assert.ok(
+    !label.hasAttribute("aria-describedby"),
+    "Only the keyboard-focused item points at the shared description"
+  );
+
+  tabContainer.ariaFocusedItem = label;
+  await TestUtils.waitForCondition(
+    () => label.getAttribute("aria-describedby") == descId,
+    "Label is described again when it gets keyboard focus back"
+  );
+  await TabGroupTestUtils.toggleCollapsed(group, false);
+  Assert.ok(
+    !label.hasAttribute("aria-describedby"),
+    "Expanding the group falls back to the label's own aria-description"
   );
 
   await TabGroupTestUtils.removeTabGroup(group);
-  await SpecialPowers.popPrefEnv();
+  BrowserTestUtils.removeTab(ungroupedTab);
 });

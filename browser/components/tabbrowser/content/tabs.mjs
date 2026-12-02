@@ -365,8 +365,36 @@ export class MozTabbrowserTabs extends MozElements.TabsBase {
     }
   }
 
+  /**
+   * Describes a keyboard-focused tab strip item to assistive technology. Only
+   * one item at a time points at the shared description element.
+   *
+   * @param {Element} item
+   * @param {string} description
+   */
+  setItemA11yDescription(item, description) {
+    const descId = "tabbrowser-tab-a11y-desc";
+    this.querySelector(`[aria-describedby="${descId}"]`)?.removeAttribute(
+      "aria-describedby"
+    );
+    document.getElementById(descId).textContent = description;
+    item.setAttribute("aria-describedby", descId);
+  }
+
   cancelTabGroupPreview() {
     this.previewPanel?.panelOpener.clear(this.previewPanel.tabGroupPanel);
+  }
+
+  /**
+   * Closes the tab group preview, or cancels it if it hasn't opened yet,
+   * because keyboard focus is moving away from the group label.
+   */
+  #hideTabGroupPreview() {
+    let groupPanel = this.previewPanel?.tabGroupPanel;
+    if (groupPanel?.isActive) {
+      groupPanel.deactivate({ force: true });
+    }
+    this.cancelTabGroupPreview();
   }
 
   showTabGroupPreview(group) {
@@ -794,14 +822,7 @@ export class MozTabbrowserTabs extends MozElements.TabsBase {
         this.ariaFocusedItem = this.selectedItem;
       }
     }
-    let focusReturnedFromGroupPanel = /** @type {Element} */ (
-      event.relatedTarget
-    )?.classList.contains("group-preview-button");
-    if (
-      !focusReturnedFromGroupPanel &&
-      this.tablistHasFocus &&
-      isTabGroupLabel(this.ariaFocusedItem)
-    ) {
+    if (this.tablistHasFocus && isTabGroupLabel(this.ariaFocusedItem)) {
       this.showTabGroupPreview(this.ariaFocusedItem.group);
     }
   }
@@ -1173,6 +1194,8 @@ export class MozTabbrowserTabs extends MozElements.TabsBase {
    * @param {-1|1} direction
    */
   #advanceFocus(direction) {
+    this.#hideTabGroupPreview();
+
     let currentIndex = this.ariaFocusableItems.indexOf(
       /** @type {FocusableItem} */ (this.ariaFocusedItem)
     );
@@ -1254,16 +1277,7 @@ export class MozTabbrowserTabs extends MozElements.TabsBase {
    * @param {boolean} aWrap
    */
   advanceSelectedItem(aDir, aWrap) {
-    let groupPanel = this.previewPanel?.tabGroupPanel;
-    if (groupPanel && groupPanel.isActive) {
-      // if the group panel is open, it should receive keyboard focus here
-      // instead of moving to the next item in the tabstrip.
-      groupPanel.focusPanel(aDir);
-      return;
-    }
-
-    // cancel any pending group popup since we expect to deselect the label
-    this.cancelTabGroupPreview();
+    this.#hideTabGroupPreview();
 
     let { ariaFocusableItems, ariaFocusedIndex } = this;
 
