@@ -40,6 +40,26 @@ namespace layers {
 class AndroidImageConsumer;
 class AndroidImageReader;
 
+// AImages carry no frame ID, but the render timestamp passed to MediaCodec
+// reaches AImage_getTimestamp() unchanged, so it carries the frame ID instead.
+// The tag bit keeps timestamps set by others, such as the system time, from
+// being taken for a frame ID.
+constexpr int64_t kFrameIdTimestampTag = int64_t(1) << 62;
+
+inline int64_t FrameIdToTimestamp(AndroidMediaCodecFrameId aFrameId) {
+  MOZ_ASSERT(uint64_t(aFrameId) < uint64_t(kFrameIdTimestampTag));
+  return kFrameIdTimestampTag | int64_t(uint64_t(aFrameId));
+}
+
+inline Maybe<AndroidMediaCodecFrameId> FrameIdFromTimestamp(
+    int64_t aTimestamp) {
+  if ((aTimestamp & ~(kFrameIdTimestampTag - 1)) != kFrameIdTimestampTag) {
+    return Nothing();
+  }
+  return Some(AndroidMediaCodecFrameId{
+      uint64_t(aTimestamp & (kFrameIdTimestampTag - 1))});
+}
+
 /**
  * Common codec-side API for a compositor-owned AndroidImageReader. The base
  * class holds the output Surface and manages frame callback registration.
@@ -263,8 +283,16 @@ class AndroidImageReader final
   // Called by the consumer's destructor on the render thread.
   void ForgetImageConsumer(AndroidImageConsumer* aConsumer);
 
-  enum class AcquireImageResult { Success, NoBufferAvailable, Failure };
+  enum class AcquireImageResult {
+    Success,
+    // The image was for an earlier frame or had no frame ID, and was dropped.
+    Skipped,
+    NoBufferAvailable,
+    Failure
+  };
   AcquireImageResult AcquirePendingImage() MOZ_REQUIRES(mMonitor);
+  // Acquires images until one is not skipped.
+  AcquireImageResult AcquireRequestedImage() MOZ_REQUIRES(mMonitor);
 
   bool IsStopped() const MOZ_REQUIRES(mMonitor) {
     return mShuttingDown || IsRemoteDisconnected();
