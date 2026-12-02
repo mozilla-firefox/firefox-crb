@@ -90,6 +90,14 @@ export class AIChatContentChild extends JSWindowActorChild {
   }
 
   async receiveMessage(message) {
+    if (message.name === "AIChatContent:TakeReplyStall") {
+      const chatContent = this.document.querySelector("ai-chat-content");
+
+      return chatContent
+        ? Cu.waiveXrays(chatContent).takeReplyStall(message.data.requestId)
+        : null;
+    }
+
     const mapping =
       AIChatContentChild.#EVENT_MAPPINGS_FROM_PARENT[message.name];
 

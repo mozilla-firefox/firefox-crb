@@ -166,6 +166,10 @@ export class AIChatContent extends MozLitElement {
   #scrollPositions = new Map();
   #actionResultExpandState = new Map();
   #uiRenderMap = null;
+
+  /** @type {{requestId: string, lastUpdateAt: number | null, largestGap: number | null} | null} */
+  #replyStreamTiming = null;
+
   // English fallback until connectedCallback()'s l10n lookup resolves.
   #defaultTabGroupLabel = "Tab Group";
   // Identity of the agent-monitor "create" card we have already auto-focused
@@ -239,6 +243,7 @@ export class AIChatContent extends MozLitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this.#replyStreamTiming = null;
     this.#overflowObserver?.disconnect();
     this.#overflowObserver = null;
     if (this.#overflowRafId) {
@@ -696,6 +701,7 @@ export class AIChatContent extends MozLitElement {
   #handleSetGenerating(event) {
     this.assistantIsLoading = !!event.detail?.isGenerating;
     if (!this.assistantIsLoading) {
+      this.#replyStreamTiming = null;
       this.isSearching = false;
       this.isDecidingModel = false;
     }
@@ -923,6 +929,7 @@ export class AIChatContent extends MozLitElement {
 
     // If the conversation ID has changed, reset the conversation state
     if (convIdChanged || isReloadingSameConvo) {
+      this.#replyStreamTiming = null;
       this.conversationState = [];
       this.followUpSuggestions = [];
       this.#clearAssistantResponseAnnouncement();
@@ -1096,6 +1103,8 @@ export class AIChatContent extends MozLitElement {
       historyResults = [],
       citations = [],
       modelName,
+      replyStreamUpdate,
+      replyStallRequestId,
     } = event.detail;
 
     const hasRenderableResponse = this.#isAIResponseValid(content, toolUIData);
@@ -1118,8 +1127,8 @@ export class AIChatContent extends MozLitElement {
       ? []
       : followUpSuggestions.slice(0, FOLLOW_UP_QTY);
 
-    const isLastChunk =
-      !!isPreviousMessage || !!this.conversationState[ordinal]?.isLastChunk;
+    const previous = this.conversationState[ordinal];
+    const isLastChunk = !!isPreviousMessage || !!previous?.isLastChunk;
 
     // History results travel on the message, build this message's snapshot Map
     // from the records the parent dispatched, keyed by URL.
@@ -1129,7 +1138,6 @@ export class AIChatContent extends MozLitElement {
 
     // Later updates to the same message omit the callout flag because the
     // parent has already marked it as seen. Preserve the flag set earlier.
-    const previous = this.conversationState[ordinal];
     const keepCallout =
       previous?.messageId === messageId && !!previous.showCallout;
 
@@ -1166,6 +1174,69 @@ export class AIChatContent extends MozLitElement {
     }
 
     this.requestUpdate();
+
+    if (replyStreamUpdate) {
+      this.#measureReplyStreamUpdate(
+        replyStreamUpdate,
+        content.body !== previous?.body,
+        replyStallRequestId
+      );
+    }
+  }
+
+  /**
+   * Measures gaps within a model stream and keeps the maximum for the turn.
+   *
+   * @param {"start" | "text"} update - The reply stream update type.
+   * @param {boolean} bodyChanged - Whether this update changes the reply text.
+   * @param {string} [requestId] - The initiating user message, supplied on the turn's first text update.
+   * @returns {void}
+   */
+  #measureReplyStreamUpdate(update, bodyChanged, requestId) {
+    if (requestId) {
+      this.#replyStreamTiming = {
+        requestId,
+        lastUpdateAt: null,
+        largestGap: null,
+      };
+    }
+
+    const timing = this.#replyStreamTiming;
+    if (!timing) {
+      return;
+    }
+
+    if (update === "start") {
+      timing.lastUpdateAt = null;
+    }
+
+    if (bodyChanged) {
+      const now = performance.now();
+      if (timing.lastUpdateAt !== null) {
+        timing.largestGap = Math.max(
+          timing.largestGap ?? 0,
+          now - timing.lastUpdateAt
+        );
+      }
+      timing.lastUpdateAt = now;
+    }
+  }
+
+  /**
+   * Returns and clears the largest observed text update gap for the completed turn.
+   *
+   * @param {string} requestId - The user message that initiated the turn.
+   * @returns {number | null} The observed maximum in milliseconds, if any.
+   */
+  takeReplyStall(requestId) {
+    if (this.#replyStreamTiming?.requestId !== requestId) {
+      return null;
+    }
+
+    const { largestGap } = this.#replyStreamTiming;
+    this.#replyStreamTiming = null;
+
+    return largestGap;
   }
 
   #scrollUserMessageIntoView() {
