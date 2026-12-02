@@ -7,6 +7,7 @@
 
 #include <cstdint>
 
+#include "mozilla/dom/quota/PersistenceType.h"
 #include "nsStringFwd.h"
 
 class nsIPrincipal;
@@ -60,6 +61,15 @@ nsLiteralCString GetGroupForChrome();
 nsLiteralCString GetOriginForChrome();
 
 PrincipalMetadata GetInfoForChrome();
+
+// Returns the persistence type that storage for the given principal is served
+// from: private for private browsing, default otherwise. A quota client with
+// a rule of its own, such as IndexedDB for internal origins, applies it first.
+PersistenceType PersistenceTypeForPrincipal(
+    const mozilla::ipc::PrincipalInfo& aPrincipalInfo);
+
+PersistenceType PersistenceTypeForPrincipal(
+    const PrincipalMetadata& aPrincipalMetadata);
 
 }  // namespace mozilla::dom::quota
 

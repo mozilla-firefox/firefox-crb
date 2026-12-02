@@ -6908,8 +6908,11 @@ nsresult PrepareDatastoreOp::Start() {
   const PrincipalInfo& storagePrincipalInfo =
       commonParams.storagePrincipalInfo();
 
+  const PersistenceType persistenceType =
+      quota::PersistenceTypeForPrincipal(storagePrincipalInfo);
+
   if (storagePrincipalInfo.type() == PrincipalInfo::TSystemPrincipalInfo) {
-    mOriginMetadata = {quota::GetInfoForChrome(), PERSISTENCE_TYPE_DEFAULT};
+    mOriginMetadata = {quota::GetInfoForChrome(), persistenceType};
   } else {
     MOZ_ASSERT(storagePrincipalInfo.type() ==
                PrincipalInfo::TContentPrincipalInfo);
@@ -6927,9 +6930,7 @@ nsresult PrepareDatastoreOp::Start() {
     mOriginMetadata.mStorageOrigin =
         std::move(principalMetadata.mStorageOrigin);
     mOriginMetadata.mIsPrivate = principalMetadata.mIsPrivate;
-    mOriginMetadata.mPersistenceType = principalMetadata.mIsPrivate
-                                           ? PERSISTENCE_TYPE_PRIVATE
-                                           : PERSISTENCE_TYPE_DEFAULT;
+    mOriginMetadata.mPersistenceType = persistenceType;
   }
 
   mState = State::Nesting;
