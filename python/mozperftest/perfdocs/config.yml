@@ -151,3 +151,9 @@ suites:
         tests:
             "browser_smartwindow_intent_perf.js": ""
             "browser_smartwindow_perf.js": ""
+
+    toolkit/components/glean/tests/xpcshell:
+        description: "Tests checking the IPC limit functions as expected, and reports on the performance of each IPC method tested."
+        tests:
+            "test_FOGIPCLimit.js": ""
+            "test_FOGIPCTransportLimit.js": ""
