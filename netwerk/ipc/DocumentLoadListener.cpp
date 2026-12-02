@@ -48,6 +48,7 @@
 #include "mozilla/net/ChannelClassifierUtils.h"
 #include "mozilla/net/CookieJarSettings.h"
 #include "mozilla/net/HttpChannelParent.h"
+#include "mozilla/net/NavigationalPrefetchResponse.h"
 #include "mozilla/net/PrefetchCookieCopier.h"
 #include "mozilla/net/RedirectChannelRegistrar.h"
 #include "nsContentSecurityManager.h"
@@ -662,10 +663,20 @@ void DocumentLoadListener::ActivateFromPrefetch(
       aRec->FinalResponseHadNetworkTransfer());
 
   // Serve the record's own response rather than whatever entry a cache lookup
-  // of the navigation URL would find.
-  if (nsCOMPtr<nsIURI> cacheURI = aRec->CacheEntryURI()) {
-    if (RefPtr<net::nsHttpChannel> httpChannel = do_QueryObject(mChannel)) {
-      (void)httpChannel->SetNavigationalPrefetchCacheURI(cacheURI);
+  // of the navigation URL would find. While the body is still arriving the
+  // navigation is given the fetch's stream; its cache entry is incomplete.
+  if (RefPtr<net::nsHttpChannel> httpChannel = do_QueryObject(mChannel)) {
+    if (RefPtr<NavigationalPrefetchResponse> response =
+            aRec->TakeNavigationResponse()) {
+      (void)httpChannel->SetNavigationalPrefetchResponse(response.forget());
+    } else if (!aRec->IsFetching()) {
+      if (nsCOMPtr<nsIURI> cacheURI = aRec->CacheEntryURI()) {
+        (void)httpChannel->SetNavigationalPrefetchCacheURI(cacheURI);
+      }
+    } else {
+      // The fetch's stream is taken or cut off, and its cache entry is
+      // incomplete: the navigation fetches the response itself.
+      loadInfo->SetActivatedFromNavigationalPrefetch(false);
     }
   }
 
