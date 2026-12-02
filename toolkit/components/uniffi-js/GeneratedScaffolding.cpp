@@ -91,6 +91,161 @@ extern "C" {
     CallbackInterfaceAdsClientMozAdsTelemetryMethod4 record_http_cache_outcome;
   };
   void uniffi_ads_client_fn_init_callback_vtable_mozadstelemetry(VTableCallbackInterfaceAdsClientMozAdsTelemetry*);
+  RustBuffer ffi_db_crypto_rustbuffer_alloc(uint64_t, RustCallStatus*);
+  RustBuffer ffi_db_crypto_rustbuffer_from_bytes(ForeignBytes, RustCallStatus*);
+  void ffi_db_crypto_rustbuffer_free(RustBuffer, RustCallStatus*);
+  RustBuffer ffi_db_crypto_rustbuffer_reserve(RustBuffer, uint64_t, RustCallStatus*);
+  uint32_t ffi_db_crypto_uniffi_contract_version();
+  uint16_t uniffi_db_crypto_checksum_func_check_canary();
+  uint16_t uniffi_db_crypto_checksum_func_create_canary();
+  uint16_t uniffi_db_crypto_checksum_func_create_key();
+  uint16_t uniffi_db_crypto_checksum_func_create_managed_encdec();
+  uint16_t uniffi_db_crypto_checksum_func_create_static_key_manager();
+  uint16_t uniffi_db_crypto_checksum_method_encryptordecryptor_decrypt();
+  uint16_t uniffi_db_crypto_checksum_method_encryptordecryptor_encrypt();
+  uint16_t uniffi_db_crypto_checksum_method_keymanager_get_key();
+  uint16_t uniffi_db_crypto_checksum_constructor_managedencryptordecryptor_new();
+  uint16_t uniffi_db_crypto_checksum_method_nsskeymanager_into_dyn_key_manager();
+  uint16_t uniffi_db_crypto_checksum_constructor_nsskeymanager_new();
+  uint16_t uniffi_db_crypto_checksum_method_primarypasswordauthenticator_get_primary_password();
+  uint16_t uniffi_db_crypto_checksum_method_primarypasswordauthenticator_on_authentication_success();
+  uint16_t uniffi_db_crypto_checksum_method_primarypasswordauthenticator_on_authentication_failure();
+  uint16_t uniffi_db_crypto_checksum_constructor_statickeymanager_new();
+  int8_t uniffi_db_crypto_fn_func_check_canary(RustBuffer, RustBuffer, RustBuffer, RustCallStatus*);
+  RustBuffer uniffi_db_crypto_fn_func_create_canary(RustBuffer, RustBuffer, RustCallStatus*);
+  RustBuffer uniffi_db_crypto_fn_func_create_key(RustCallStatus*);
+  uint64_t uniffi_db_crypto_fn_func_create_managed_encdec(uint64_t, RustCallStatus*);
+  uint64_t uniffi_db_crypto_fn_func_create_static_key_manager(RustBuffer, RustCallStatus*);
+  RustBuffer uniffi_db_crypto_fn_method_encryptordecryptor_decrypt(uint64_t, RustBuffer, RustCallStatus*);
+  RustBuffer uniffi_db_crypto_fn_method_encryptordecryptor_encrypt(uint64_t, RustBuffer, RustCallStatus*);
+  RustBuffer uniffi_db_crypto_fn_method_keymanager_get_key(uint64_t, RustCallStatus*);
+  uint64_t uniffi_db_crypto_fn_constructor_managedencryptordecryptor_new(uint64_t, RustCallStatus*);
+  uint64_t uniffi_db_crypto_fn_method_nsskeymanager_into_dyn_key_manager(uint64_t, RustCallStatus*);
+  uint64_t uniffi_db_crypto_fn_constructor_nsskeymanager_new(RustBuffer, uint64_t, RustCallStatus*);
+  uint64_t uniffi_db_crypto_fn_method_primarypasswordauthenticator_get_primary_password(uint64_t);
+  uint64_t uniffi_db_crypto_fn_method_primarypasswordauthenticator_on_authentication_success(uint64_t);
+  uint64_t uniffi_db_crypto_fn_method_primarypasswordauthenticator_on_authentication_failure(uint64_t);
+  uint64_t uniffi_db_crypto_fn_constructor_statickeymanager_new(RustBuffer, RustCallStatus*);
+  uint64_t uniffi_db_crypto_fn_clone_encryptordecryptor(uint64_t, RustCallStatus*);
+  void uniffi_db_crypto_fn_free_encryptordecryptor(uint64_t, RustCallStatus*);
+  uint64_t uniffi_db_crypto_fn_clone_keymanager(uint64_t, RustCallStatus*);
+  void uniffi_db_crypto_fn_free_keymanager(uint64_t, RustCallStatus*);
+  uint64_t uniffi_db_crypto_fn_clone_managedencryptordecryptor(uint64_t, RustCallStatus*);
+  void uniffi_db_crypto_fn_free_managedencryptordecryptor(uint64_t, RustCallStatus*);
+  uint64_t uniffi_db_crypto_fn_clone_nsskeymanager(uint64_t, RustCallStatus*);
+  void uniffi_db_crypto_fn_free_nsskeymanager(uint64_t, RustCallStatus*);
+  uint64_t uniffi_db_crypto_fn_clone_primarypasswordauthenticator(uint64_t, RustCallStatus*);
+  void uniffi_db_crypto_fn_free_primarypasswordauthenticator(uint64_t, RustCallStatus*);
+  uint64_t uniffi_db_crypto_fn_clone_statickeymanager(uint64_t, RustCallStatus*);
+  void uniffi_db_crypto_fn_free_statickeymanager(uint64_t, RustCallStatus*);
+  typedef void (*CallbackInterfaceDbCryptoEncryptorDecryptorMethod0)(uint64_t, RustBuffer, RustBuffer*, RustCallStatus*);
+  typedef void (*CallbackInterfaceDbCryptoEncryptorDecryptorMethod1)(uint64_t, RustBuffer, RustBuffer*, RustCallStatus*);
+  typedef uint64_t (*CallbackInterfaceCloneDbCrypto_EncryptorDecryptor)(uint64_t);
+  typedef void (*CallbackInterfaceFreeDbCrypto_EncryptorDecryptor)(uint64_t);
+  struct VTableCallbackInterfaceDbCryptoEncryptorDecryptor {
+    CallbackInterfaceFreeDbCrypto_EncryptorDecryptor uniffi_free;
+    CallbackInterfaceCloneDbCrypto_EncryptorDecryptor uniffi_clone;
+    CallbackInterfaceDbCryptoEncryptorDecryptorMethod0 decrypt;
+    CallbackInterfaceDbCryptoEncryptorDecryptorMethod1 encrypt;
+  };
+  void uniffi_db_crypto_fn_init_callback_vtable_encryptordecryptor(VTableCallbackInterfaceDbCryptoEncryptorDecryptor*);
+  typedef void (*CallbackInterfaceDbCryptoKeyManagerMethod0)(uint64_t, RustBuffer*, RustCallStatus*);
+  typedef uint64_t (*CallbackInterfaceCloneDbCrypto_KeyManager)(uint64_t);
+  typedef void (*CallbackInterfaceFreeDbCrypto_KeyManager)(uint64_t);
+  struct VTableCallbackInterfaceDbCryptoKeyManager {
+    CallbackInterfaceFreeDbCrypto_KeyManager uniffi_free;
+    CallbackInterfaceCloneDbCrypto_KeyManager uniffi_clone;
+    CallbackInterfaceDbCryptoKeyManagerMethod0 get_key;
+  };
+  void uniffi_db_crypto_fn_init_callback_vtable_keymanager(VTableCallbackInterfaceDbCryptoKeyManager*);
+#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)) */
+#if (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES))
+  struct ForeignFutureResultRustBuffer {
+    RustBuffer return_value;
+    RustCallStatus call_status;
+  };
+  typedef void (*ForeignFutureCompleterust_buffer)(uint64_t, ForeignFutureResultRustBuffer);
+  typedef void (*ForeignFutureDroppedCallback)(uint64_t);
+  struct ForeignFutureDroppedCallbackStruct {
+    uint64_t handle;
+    ForeignFutureDroppedCallback free;
+  };
+#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES)) */
+#if !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))
+  typedef void (*CallbackInterfaceDbCryptoPrimaryPasswordAuthenticatorMethod0)(uint64_t, ForeignFutureCompleterust_buffer, uint64_t, ForeignFutureDroppedCallbackStruct*);
+#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)) */
+#if (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES))
+  struct ForeignFutureResultVoid {
+    RustCallStatus call_status;
+  };
+  typedef void (*ForeignFutureCompletevoid)(uint64_t, ForeignFutureResultVoid);
+#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES)) */
+#if !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))
+  typedef void (*CallbackInterfaceDbCryptoPrimaryPasswordAuthenticatorMethod1)(uint64_t, ForeignFutureCompletevoid, uint64_t, ForeignFutureDroppedCallbackStruct*);
+  typedef void (*CallbackInterfaceDbCryptoPrimaryPasswordAuthenticatorMethod2)(uint64_t, ForeignFutureCompletevoid, uint64_t, ForeignFutureDroppedCallbackStruct*);
+  typedef uint64_t (*CallbackInterfaceCloneDbCrypto_PrimaryPasswordAuthenticator)(uint64_t);
+  typedef void (*CallbackInterfaceFreeDbCrypto_PrimaryPasswordAuthenticator)(uint64_t);
+  struct VTableCallbackInterfaceDbCryptoPrimaryPasswordAuthenticator {
+    CallbackInterfaceFreeDbCrypto_PrimaryPasswordAuthenticator uniffi_free;
+    CallbackInterfaceCloneDbCrypto_PrimaryPasswordAuthenticator uniffi_clone;
+    CallbackInterfaceDbCryptoPrimaryPasswordAuthenticatorMethod0 get_primary_password;
+    CallbackInterfaceDbCryptoPrimaryPasswordAuthenticatorMethod1 on_authentication_success;
+    CallbackInterfaceDbCryptoPrimaryPasswordAuthenticatorMethod2 on_authentication_failure;
+  };
+  void uniffi_db_crypto_fn_init_callback_vtable_primarypasswordauthenticator(VTableCallbackInterfaceDbCryptoPrimaryPasswordAuthenticator*);
+#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)) */
+#if (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES))
+  typedef void (*RustFutureContinuationCallback)(uint64_t, int8_t);
+#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES)) */
+#if !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))
+  void ffi_db_crypto_rust_future_poll_u8(uint64_t, RustFutureContinuationCallback, uint64_t);
+  void ffi_db_crypto_rust_future_cancel_u8(uint64_t);
+  uint8_t ffi_db_crypto_rust_future_complete_u8(uint64_t, RustCallStatus*);
+  void ffi_db_crypto_rust_future_free_u8(uint64_t);
+  void ffi_db_crypto_rust_future_poll_i8(uint64_t, RustFutureContinuationCallback, uint64_t);
+  void ffi_db_crypto_rust_future_cancel_i8(uint64_t);
+  int8_t ffi_db_crypto_rust_future_complete_i8(uint64_t, RustCallStatus*);
+  void ffi_db_crypto_rust_future_free_i8(uint64_t);
+  void ffi_db_crypto_rust_future_poll_u16(uint64_t, RustFutureContinuationCallback, uint64_t);
+  void ffi_db_crypto_rust_future_cancel_u16(uint64_t);
+  uint16_t ffi_db_crypto_rust_future_complete_u16(uint64_t, RustCallStatus*);
+  void ffi_db_crypto_rust_future_free_u16(uint64_t);
+  void ffi_db_crypto_rust_future_poll_i16(uint64_t, RustFutureContinuationCallback, uint64_t);
+  void ffi_db_crypto_rust_future_cancel_i16(uint64_t);
+  int16_t ffi_db_crypto_rust_future_complete_i16(uint64_t, RustCallStatus*);
+  void ffi_db_crypto_rust_future_free_i16(uint64_t);
+  void ffi_db_crypto_rust_future_poll_u32(uint64_t, RustFutureContinuationCallback, uint64_t);
+  void ffi_db_crypto_rust_future_cancel_u32(uint64_t);
+  uint32_t ffi_db_crypto_rust_future_complete_u32(uint64_t, RustCallStatus*);
+  void ffi_db_crypto_rust_future_free_u32(uint64_t);
+  void ffi_db_crypto_rust_future_poll_i32(uint64_t, RustFutureContinuationCallback, uint64_t);
+  void ffi_db_crypto_rust_future_cancel_i32(uint64_t);
+  int32_t ffi_db_crypto_rust_future_complete_i32(uint64_t, RustCallStatus*);
+  void ffi_db_crypto_rust_future_free_i32(uint64_t);
+  void ffi_db_crypto_rust_future_poll_u64(uint64_t, RustFutureContinuationCallback, uint64_t);
+  void ffi_db_crypto_rust_future_cancel_u64(uint64_t);
+  uint64_t ffi_db_crypto_rust_future_complete_u64(uint64_t, RustCallStatus*);
+  void ffi_db_crypto_rust_future_free_u64(uint64_t);
+  void ffi_db_crypto_rust_future_poll_i64(uint64_t, RustFutureContinuationCallback, uint64_t);
+  void ffi_db_crypto_rust_future_cancel_i64(uint64_t);
+  int64_t ffi_db_crypto_rust_future_complete_i64(uint64_t, RustCallStatus*);
+  void ffi_db_crypto_rust_future_free_i64(uint64_t);
+  void ffi_db_crypto_rust_future_poll_f32(uint64_t, RustFutureContinuationCallback, uint64_t);
+  void ffi_db_crypto_rust_future_cancel_f32(uint64_t);
+  float ffi_db_crypto_rust_future_complete_f32(uint64_t, RustCallStatus*);
+  void ffi_db_crypto_rust_future_free_f32(uint64_t);
+  void ffi_db_crypto_rust_future_poll_f64(uint64_t, RustFutureContinuationCallback, uint64_t);
+  void ffi_db_crypto_rust_future_cancel_f64(uint64_t);
+  double ffi_db_crypto_rust_future_complete_f64(uint64_t, RustCallStatus*);
+  void ffi_db_crypto_rust_future_free_f64(uint64_t);
+  void ffi_db_crypto_rust_future_poll_rust_buffer(uint64_t, RustFutureContinuationCallback, uint64_t);
+  void ffi_db_crypto_rust_future_cancel_rust_buffer(uint64_t);
+  RustBuffer ffi_db_crypto_rust_future_complete_rust_buffer(uint64_t, RustCallStatus*);
+  void ffi_db_crypto_rust_future_free_rust_buffer(uint64_t);
+  void ffi_db_crypto_rust_future_poll_void(uint64_t, RustFutureContinuationCallback, uint64_t);
+  void ffi_db_crypto_rust_future_cancel_void(uint64_t);
+  void ffi_db_crypto_rust_future_complete_void(uint64_t, RustCallStatus*);
+  void ffi_db_crypto_rust_future_free_void(uint64_t);
   RustBuffer ffi_autofill_rustbuffer_alloc(uint64_t, RustCallStatus*);
   RustBuffer ffi_autofill_rustbuffer_from_bytes(ForeignBytes, RustCallStatus*);
   void ffi_autofill_rustbuffer_free(RustBuffer, RustCallStatus*);
@@ -279,161 +434,6 @@ extern "C" {
     CallbackInterfaceContextIdContextIdCallbackMethod1 rotated;
   };
   void uniffi_context_id_fn_init_callback_vtable_contextidcallback(VTableCallbackInterfaceContextIdContextIdCallback*);
-  RustBuffer ffi_db_crypto_rustbuffer_alloc(uint64_t, RustCallStatus*);
-  RustBuffer ffi_db_crypto_rustbuffer_from_bytes(ForeignBytes, RustCallStatus*);
-  void ffi_db_crypto_rustbuffer_free(RustBuffer, RustCallStatus*);
-  RustBuffer ffi_db_crypto_rustbuffer_reserve(RustBuffer, uint64_t, RustCallStatus*);
-  uint32_t ffi_db_crypto_uniffi_contract_version();
-  uint16_t uniffi_db_crypto_checksum_func_check_canary();
-  uint16_t uniffi_db_crypto_checksum_func_create_canary();
-  uint16_t uniffi_db_crypto_checksum_func_create_key();
-  uint16_t uniffi_db_crypto_checksum_func_create_managed_encdec();
-  uint16_t uniffi_db_crypto_checksum_func_create_static_key_manager();
-  uint16_t uniffi_db_crypto_checksum_method_encryptordecryptor_decrypt();
-  uint16_t uniffi_db_crypto_checksum_method_encryptordecryptor_encrypt();
-  uint16_t uniffi_db_crypto_checksum_method_keymanager_get_key();
-  uint16_t uniffi_db_crypto_checksum_constructor_managedencryptordecryptor_new();
-  uint16_t uniffi_db_crypto_checksum_method_nsskeymanager_into_dyn_key_manager();
-  uint16_t uniffi_db_crypto_checksum_constructor_nsskeymanager_new();
-  uint16_t uniffi_db_crypto_checksum_method_primarypasswordauthenticator_get_primary_password();
-  uint16_t uniffi_db_crypto_checksum_method_primarypasswordauthenticator_on_authentication_success();
-  uint16_t uniffi_db_crypto_checksum_method_primarypasswordauthenticator_on_authentication_failure();
-  uint16_t uniffi_db_crypto_checksum_constructor_statickeymanager_new();
-  int8_t uniffi_db_crypto_fn_func_check_canary(RustBuffer, RustBuffer, RustBuffer, RustCallStatus*);
-  RustBuffer uniffi_db_crypto_fn_func_create_canary(RustBuffer, RustBuffer, RustCallStatus*);
-  RustBuffer uniffi_db_crypto_fn_func_create_key(RustCallStatus*);
-  uint64_t uniffi_db_crypto_fn_func_create_managed_encdec(uint64_t, RustCallStatus*);
-  uint64_t uniffi_db_crypto_fn_func_create_static_key_manager(RustBuffer, RustCallStatus*);
-  RustBuffer uniffi_db_crypto_fn_method_encryptordecryptor_decrypt(uint64_t, RustBuffer, RustCallStatus*);
-  RustBuffer uniffi_db_crypto_fn_method_encryptordecryptor_encrypt(uint64_t, RustBuffer, RustCallStatus*);
-  RustBuffer uniffi_db_crypto_fn_method_keymanager_get_key(uint64_t, RustCallStatus*);
-  uint64_t uniffi_db_crypto_fn_constructor_managedencryptordecryptor_new(uint64_t, RustCallStatus*);
-  uint64_t uniffi_db_crypto_fn_method_nsskeymanager_into_dyn_key_manager(uint64_t, RustCallStatus*);
-  uint64_t uniffi_db_crypto_fn_constructor_nsskeymanager_new(RustBuffer, uint64_t, RustCallStatus*);
-  uint64_t uniffi_db_crypto_fn_method_primarypasswordauthenticator_get_primary_password(uint64_t);
-  uint64_t uniffi_db_crypto_fn_method_primarypasswordauthenticator_on_authentication_success(uint64_t);
-  uint64_t uniffi_db_crypto_fn_method_primarypasswordauthenticator_on_authentication_failure(uint64_t);
-  uint64_t uniffi_db_crypto_fn_constructor_statickeymanager_new(RustBuffer, RustCallStatus*);
-  uint64_t uniffi_db_crypto_fn_clone_encryptordecryptor(uint64_t, RustCallStatus*);
-  void uniffi_db_crypto_fn_free_encryptordecryptor(uint64_t, RustCallStatus*);
-  uint64_t uniffi_db_crypto_fn_clone_keymanager(uint64_t, RustCallStatus*);
-  void uniffi_db_crypto_fn_free_keymanager(uint64_t, RustCallStatus*);
-  uint64_t uniffi_db_crypto_fn_clone_managedencryptordecryptor(uint64_t, RustCallStatus*);
-  void uniffi_db_crypto_fn_free_managedencryptordecryptor(uint64_t, RustCallStatus*);
-  uint64_t uniffi_db_crypto_fn_clone_nsskeymanager(uint64_t, RustCallStatus*);
-  void uniffi_db_crypto_fn_free_nsskeymanager(uint64_t, RustCallStatus*);
-  uint64_t uniffi_db_crypto_fn_clone_primarypasswordauthenticator(uint64_t, RustCallStatus*);
-  void uniffi_db_crypto_fn_free_primarypasswordauthenticator(uint64_t, RustCallStatus*);
-  uint64_t uniffi_db_crypto_fn_clone_statickeymanager(uint64_t, RustCallStatus*);
-  void uniffi_db_crypto_fn_free_statickeymanager(uint64_t, RustCallStatus*);
-  typedef void (*CallbackInterfaceDbCryptoEncryptorDecryptorMethod0)(uint64_t, RustBuffer, RustBuffer*, RustCallStatus*);
-  typedef void (*CallbackInterfaceDbCryptoEncryptorDecryptorMethod1)(uint64_t, RustBuffer, RustBuffer*, RustCallStatus*);
-  typedef uint64_t (*CallbackInterfaceCloneDbCrypto_EncryptorDecryptor)(uint64_t);
-  typedef void (*CallbackInterfaceFreeDbCrypto_EncryptorDecryptor)(uint64_t);
-  struct VTableCallbackInterfaceDbCryptoEncryptorDecryptor {
-    CallbackInterfaceFreeDbCrypto_EncryptorDecryptor uniffi_free;
-    CallbackInterfaceCloneDbCrypto_EncryptorDecryptor uniffi_clone;
-    CallbackInterfaceDbCryptoEncryptorDecryptorMethod0 decrypt;
-    CallbackInterfaceDbCryptoEncryptorDecryptorMethod1 encrypt;
-  };
-  void uniffi_db_crypto_fn_init_callback_vtable_encryptordecryptor(VTableCallbackInterfaceDbCryptoEncryptorDecryptor*);
-  typedef void (*CallbackInterfaceDbCryptoKeyManagerMethod0)(uint64_t, RustBuffer*, RustCallStatus*);
-  typedef uint64_t (*CallbackInterfaceCloneDbCrypto_KeyManager)(uint64_t);
-  typedef void (*CallbackInterfaceFreeDbCrypto_KeyManager)(uint64_t);
-  struct VTableCallbackInterfaceDbCryptoKeyManager {
-    CallbackInterfaceFreeDbCrypto_KeyManager uniffi_free;
-    CallbackInterfaceCloneDbCrypto_KeyManager uniffi_clone;
-    CallbackInterfaceDbCryptoKeyManagerMethod0 get_key;
-  };
-  void uniffi_db_crypto_fn_init_callback_vtable_keymanager(VTableCallbackInterfaceDbCryptoKeyManager*);
-#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)) */
-#if (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES))
-  struct ForeignFutureResultRustBuffer {
-    RustBuffer return_value;
-    RustCallStatus call_status;
-  };
-  typedef void (*ForeignFutureCompleterust_buffer)(uint64_t, ForeignFutureResultRustBuffer);
-  typedef void (*ForeignFutureDroppedCallback)(uint64_t);
-  struct ForeignFutureDroppedCallbackStruct {
-    uint64_t handle;
-    ForeignFutureDroppedCallback free;
-  };
-#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES)) */
-#if !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))
-  typedef void (*CallbackInterfaceDbCryptoPrimaryPasswordAuthenticatorMethod0)(uint64_t, ForeignFutureCompleterust_buffer, uint64_t, ForeignFutureDroppedCallbackStruct*);
-#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)) */
-#if (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES))
-  struct ForeignFutureResultVoid {
-    RustCallStatus call_status;
-  };
-  typedef void (*ForeignFutureCompletevoid)(uint64_t, ForeignFutureResultVoid);
-#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES)) */
-#if !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))
-  typedef void (*CallbackInterfaceDbCryptoPrimaryPasswordAuthenticatorMethod1)(uint64_t, ForeignFutureCompletevoid, uint64_t, ForeignFutureDroppedCallbackStruct*);
-  typedef void (*CallbackInterfaceDbCryptoPrimaryPasswordAuthenticatorMethod2)(uint64_t, ForeignFutureCompletevoid, uint64_t, ForeignFutureDroppedCallbackStruct*);
-  typedef uint64_t (*CallbackInterfaceCloneDbCrypto_PrimaryPasswordAuthenticator)(uint64_t);
-  typedef void (*CallbackInterfaceFreeDbCrypto_PrimaryPasswordAuthenticator)(uint64_t);
-  struct VTableCallbackInterfaceDbCryptoPrimaryPasswordAuthenticator {
-    CallbackInterfaceFreeDbCrypto_PrimaryPasswordAuthenticator uniffi_free;
-    CallbackInterfaceCloneDbCrypto_PrimaryPasswordAuthenticator uniffi_clone;
-    CallbackInterfaceDbCryptoPrimaryPasswordAuthenticatorMethod0 get_primary_password;
-    CallbackInterfaceDbCryptoPrimaryPasswordAuthenticatorMethod1 on_authentication_success;
-    CallbackInterfaceDbCryptoPrimaryPasswordAuthenticatorMethod2 on_authentication_failure;
-  };
-  void uniffi_db_crypto_fn_init_callback_vtable_primarypasswordauthenticator(VTableCallbackInterfaceDbCryptoPrimaryPasswordAuthenticator*);
-#endif /* !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS)) */
-#if (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES))
-  typedef void (*RustFutureContinuationCallback)(uint64_t, int8_t);
-#endif /* (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES)) */
-#if !(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))
-  void ffi_db_crypto_rust_future_poll_u8(uint64_t, RustFutureContinuationCallback, uint64_t);
-  void ffi_db_crypto_rust_future_cancel_u8(uint64_t);
-  uint8_t ffi_db_crypto_rust_future_complete_u8(uint64_t, RustCallStatus*);
-  void ffi_db_crypto_rust_future_free_u8(uint64_t);
-  void ffi_db_crypto_rust_future_poll_i8(uint64_t, RustFutureContinuationCallback, uint64_t);
-  void ffi_db_crypto_rust_future_cancel_i8(uint64_t);
-  int8_t ffi_db_crypto_rust_future_complete_i8(uint64_t, RustCallStatus*);
-  void ffi_db_crypto_rust_future_free_i8(uint64_t);
-  void ffi_db_crypto_rust_future_poll_u16(uint64_t, RustFutureContinuationCallback, uint64_t);
-  void ffi_db_crypto_rust_future_cancel_u16(uint64_t);
-  uint16_t ffi_db_crypto_rust_future_complete_u16(uint64_t, RustCallStatus*);
-  void ffi_db_crypto_rust_future_free_u16(uint64_t);
-  void ffi_db_crypto_rust_future_poll_i16(uint64_t, RustFutureContinuationCallback, uint64_t);
-  void ffi_db_crypto_rust_future_cancel_i16(uint64_t);
-  int16_t ffi_db_crypto_rust_future_complete_i16(uint64_t, RustCallStatus*);
-  void ffi_db_crypto_rust_future_free_i16(uint64_t);
-  void ffi_db_crypto_rust_future_poll_u32(uint64_t, RustFutureContinuationCallback, uint64_t);
-  void ffi_db_crypto_rust_future_cancel_u32(uint64_t);
-  uint32_t ffi_db_crypto_rust_future_complete_u32(uint64_t, RustCallStatus*);
-  void ffi_db_crypto_rust_future_free_u32(uint64_t);
-  void ffi_db_crypto_rust_future_poll_i32(uint64_t, RustFutureContinuationCallback, uint64_t);
-  void ffi_db_crypto_rust_future_cancel_i32(uint64_t);
-  int32_t ffi_db_crypto_rust_future_complete_i32(uint64_t, RustCallStatus*);
-  void ffi_db_crypto_rust_future_free_i32(uint64_t);
-  void ffi_db_crypto_rust_future_poll_u64(uint64_t, RustFutureContinuationCallback, uint64_t);
-  void ffi_db_crypto_rust_future_cancel_u64(uint64_t);
-  uint64_t ffi_db_crypto_rust_future_complete_u64(uint64_t, RustCallStatus*);
-  void ffi_db_crypto_rust_future_free_u64(uint64_t);
-  void ffi_db_crypto_rust_future_poll_i64(uint64_t, RustFutureContinuationCallback, uint64_t);
-  void ffi_db_crypto_rust_future_cancel_i64(uint64_t);
-  int64_t ffi_db_crypto_rust_future_complete_i64(uint64_t, RustCallStatus*);
-  void ffi_db_crypto_rust_future_free_i64(uint64_t);
-  void ffi_db_crypto_rust_future_poll_f32(uint64_t, RustFutureContinuationCallback, uint64_t);
-  void ffi_db_crypto_rust_future_cancel_f32(uint64_t);
-  float ffi_db_crypto_rust_future_complete_f32(uint64_t, RustCallStatus*);
-  void ffi_db_crypto_rust_future_free_f32(uint64_t);
-  void ffi_db_crypto_rust_future_poll_f64(uint64_t, RustFutureContinuationCallback, uint64_t);
-  void ffi_db_crypto_rust_future_cancel_f64(uint64_t);
-  double ffi_db_crypto_rust_future_complete_f64(uint64_t, RustCallStatus*);
-  void ffi_db_crypto_rust_future_free_f64(uint64_t);
-  void ffi_db_crypto_rust_future_poll_rust_buffer(uint64_t, RustFutureContinuationCallback, uint64_t);
-  void ffi_db_crypto_rust_future_cancel_rust_buffer(uint64_t);
-  RustBuffer ffi_db_crypto_rust_future_complete_rust_buffer(uint64_t, RustCallStatus*);
-  void ffi_db_crypto_rust_future_free_rust_buffer(uint64_t);
-  void ffi_db_crypto_rust_future_poll_void(uint64_t, RustFutureContinuationCallback, uint64_t);
-  void ffi_db_crypto_rust_future_cancel_void(uint64_t);
-  void ffi_db_crypto_rust_future_complete_void(uint64_t, RustCallStatus*);
-  void ffi_db_crypto_rust_future_free_void(uint64_t);
   RustBuffer ffi_error_support_rustbuffer_alloc(uint64_t, RustCallStatus*);
   RustBuffer ffi_error_support_rustbuffer_from_bytes(ForeignBytes, RustCallStatus*);
   void ffi_error_support_rustbuffer_free(RustBuffer, RustCallStatus*);
@@ -675,35 +675,6 @@ extern "C" {
   void uniffi_logins_fn_free_loginstore(uint64_t, RustCallStatus*);
   uint64_t uniffi_logins_fn_clone_loginsbridgedengine(uint64_t, RustCallStatus*);
   void uniffi_logins_fn_free_loginsbridgedengine(uint64_t, RustCallStatus*);
-  RustBuffer ffi_relevancy_rustbuffer_alloc(uint64_t, RustCallStatus*);
-  RustBuffer ffi_relevancy_rustbuffer_from_bytes(ForeignBytes, RustCallStatus*);
-  void ffi_relevancy_rustbuffer_free(RustBuffer, RustCallStatus*);
-  RustBuffer ffi_relevancy_rustbuffer_reserve(RustBuffer, uint64_t, RustCallStatus*);
-  uint32_t ffi_relevancy_uniffi_contract_version();
-  uint16_t uniffi_relevancy_checksum_func_score();
-  uint16_t uniffi_relevancy_checksum_method_relevancystore_bandit_init();
-  uint16_t uniffi_relevancy_checksum_method_relevancystore_bandit_select();
-  uint16_t uniffi_relevancy_checksum_method_relevancystore_bandit_update();
-  uint16_t uniffi_relevancy_checksum_method_relevancystore_close();
-  uint16_t uniffi_relevancy_checksum_method_relevancystore_ensure_interest_data_populated();
-  uint16_t uniffi_relevancy_checksum_method_relevancystore_get_bandit_data();
-  uint16_t uniffi_relevancy_checksum_method_relevancystore_ingest();
-  uint16_t uniffi_relevancy_checksum_method_relevancystore_interrupt();
-  uint16_t uniffi_relevancy_checksum_method_relevancystore_user_interest_vector();
-  uint16_t uniffi_relevancy_checksum_constructor_relevancystore_new();
-  double uniffi_relevancy_fn_func_score(RustBuffer, RustBuffer, RustCallStatus*);
-  void uniffi_relevancy_fn_method_relevancystore_bandit_init(uint64_t, RustBuffer, RustBuffer, RustCallStatus*);
-  RustBuffer uniffi_relevancy_fn_method_relevancystore_bandit_select(uint64_t, RustBuffer, RustBuffer, RustCallStatus*);
-  void uniffi_relevancy_fn_method_relevancystore_bandit_update(uint64_t, RustBuffer, RustBuffer, int8_t, RustCallStatus*);
-  void uniffi_relevancy_fn_method_relevancystore_close(uint64_t, RustCallStatus*);
-  void uniffi_relevancy_fn_method_relevancystore_ensure_interest_data_populated(uint64_t, RustCallStatus*);
-  RustBuffer uniffi_relevancy_fn_method_relevancystore_get_bandit_data(uint64_t, RustBuffer, RustBuffer, RustCallStatus*);
-  RustBuffer uniffi_relevancy_fn_method_relevancystore_ingest(uint64_t, RustBuffer, RustCallStatus*);
-  void uniffi_relevancy_fn_method_relevancystore_interrupt(uint64_t, RustCallStatus*);
-  RustBuffer uniffi_relevancy_fn_method_relevancystore_user_interest_vector(uint64_t, RustCallStatus*);
-  uint64_t uniffi_relevancy_fn_constructor_relevancystore_new(RustBuffer, uint64_t, RustCallStatus*);
-  uint64_t uniffi_relevancy_fn_clone_relevancystore(uint64_t, RustCallStatus*);
-  void uniffi_relevancy_fn_free_relevancystore(uint64_t, RustCallStatus*);
   RustBuffer ffi_remote_settings_rustbuffer_alloc(uint64_t, RustCallStatus*);
   RustBuffer ffi_remote_settings_rustbuffer_from_bytes(ForeignBytes, RustCallStatus*);
   void ffi_remote_settings_rustbuffer_free(RustBuffer, RustCallStatus*);
@@ -739,6 +710,35 @@ extern "C" {
   void uniffi_remote_settings_fn_free_remotesettingsclient(uint64_t, RustCallStatus*);
   uint64_t uniffi_remote_settings_fn_clone_remotesettingsservice(uint64_t, RustCallStatus*);
   void uniffi_remote_settings_fn_free_remotesettingsservice(uint64_t, RustCallStatus*);
+  RustBuffer ffi_relevancy_rustbuffer_alloc(uint64_t, RustCallStatus*);
+  RustBuffer ffi_relevancy_rustbuffer_from_bytes(ForeignBytes, RustCallStatus*);
+  void ffi_relevancy_rustbuffer_free(RustBuffer, RustCallStatus*);
+  RustBuffer ffi_relevancy_rustbuffer_reserve(RustBuffer, uint64_t, RustCallStatus*);
+  uint32_t ffi_relevancy_uniffi_contract_version();
+  uint16_t uniffi_relevancy_checksum_func_score();
+  uint16_t uniffi_relevancy_checksum_method_relevancystore_bandit_init();
+  uint16_t uniffi_relevancy_checksum_method_relevancystore_bandit_select();
+  uint16_t uniffi_relevancy_checksum_method_relevancystore_bandit_update();
+  uint16_t uniffi_relevancy_checksum_method_relevancystore_close();
+  uint16_t uniffi_relevancy_checksum_method_relevancystore_ensure_interest_data_populated();
+  uint16_t uniffi_relevancy_checksum_method_relevancystore_get_bandit_data();
+  uint16_t uniffi_relevancy_checksum_method_relevancystore_ingest();
+  uint16_t uniffi_relevancy_checksum_method_relevancystore_interrupt();
+  uint16_t uniffi_relevancy_checksum_method_relevancystore_user_interest_vector();
+  uint16_t uniffi_relevancy_checksum_constructor_relevancystore_new();
+  double uniffi_relevancy_fn_func_score(RustBuffer, RustBuffer, RustCallStatus*);
+  void uniffi_relevancy_fn_method_relevancystore_bandit_init(uint64_t, RustBuffer, RustBuffer, RustCallStatus*);
+  RustBuffer uniffi_relevancy_fn_method_relevancystore_bandit_select(uint64_t, RustBuffer, RustBuffer, RustCallStatus*);
+  void uniffi_relevancy_fn_method_relevancystore_bandit_update(uint64_t, RustBuffer, RustBuffer, int8_t, RustCallStatus*);
+  void uniffi_relevancy_fn_method_relevancystore_close(uint64_t, RustCallStatus*);
+  void uniffi_relevancy_fn_method_relevancystore_ensure_interest_data_populated(uint64_t, RustCallStatus*);
+  RustBuffer uniffi_relevancy_fn_method_relevancystore_get_bandit_data(uint64_t, RustBuffer, RustBuffer, RustCallStatus*);
+  RustBuffer uniffi_relevancy_fn_method_relevancystore_ingest(uint64_t, RustBuffer, RustCallStatus*);
+  void uniffi_relevancy_fn_method_relevancystore_interrupt(uint64_t, RustCallStatus*);
+  RustBuffer uniffi_relevancy_fn_method_relevancystore_user_interest_vector(uint64_t, RustCallStatus*);
+  uint64_t uniffi_relevancy_fn_constructor_relevancystore_new(RustBuffer, uint64_t, RustCallStatus*);
+  uint64_t uniffi_relevancy_fn_clone_relevancystore(uint64_t, RustCallStatus*);
+  void uniffi_relevancy_fn_free_relevancystore(uint64_t, RustCallStatus*);
   RustBuffer ffi_search_rustbuffer_alloc(uint64_t, RustCallStatus*);
   RustBuffer ffi_search_rustbuffer_from_bytes(ForeignBytes, RustCallStatus*);
   void ffi_search_rustbuffer_free(RustBuffer, RustCallStatus*);
@@ -1549,55 +1549,79 @@ class FfiValueObjectHandle51 {
 };
 
 const static mozilla::uniffi::UniFFIPointerType kPointerType2 {
-  "autofill::AddressesBridgedEngine"_ns,
-  uniffi_autofill_fn_clone_addressesbridgedengine,
-  uniffi_autofill_fn_free_addressesbridgedengine,
+  "db_crypto::EncryptorDecryptor"_ns,
+  uniffi_db_crypto_fn_clone_encryptordecryptor,
+  uniffi_db_crypto_fn_free_encryptordecryptor,
 };
-class FfiValueObjectHandle83 {
+// Forward declare the free and clone functions, which are defined later on in `CallbackInterfaces.cpp`
+extern "C" void callback_free_1(uint64_t uniffiHandle);
+extern "C" uint64_t callback_clone_1(uint64_t uniffiHandle);
+
+// Trait interface FFI value class for db_crypto::EncryptorDecryptor.
+//
+// This is a hybrid between the one for interfaces and callback interface version
+class FfiValueObjectHandle64 {
  private:
+  // The raw FFI value is a uint64_t in all cases.
+  // For callback interfaces, the uint64_t handle gets casted to a pointer.  Callback interface
+  // handles are used as the uint64_t and are incremented by one at a time, so even on a 32-bit system this
+  // shouldn't overflow.
   uint64_t mValue = 0;
 
  public:
-  FfiValueObjectHandle83() = default;
-  explicit FfiValueObjectHandle83(uint64_t aValue) : mValue(aValue) {}
+  FfiValueObjectHandle64() = default;
+  explicit FfiValueObjectHandle64(uint64_t aValue) : mValue(aValue) {}
 
   // Delete copy constructor and assignment as this type is non-copyable.
-  FfiValueObjectHandle83(const FfiValueObjectHandle83&) = delete;
-  FfiValueObjectHandle83& operator=(const FfiValueObjectHandle83&) = delete;
+  FfiValueObjectHandle64(const FfiValueObjectHandle64&) = delete;
+  FfiValueObjectHandle64& operator=(const FfiValueObjectHandle64&) = delete;
 
-  FfiValueObjectHandle83& operator=(FfiValueObjectHandle83&& aOther) {
+  FfiValueObjectHandle64& operator=(FfiValueObjectHandle64&& aOther) {
     FreeHandle();
     mValue = aOther.mValue;
     aOther.mValue = 0;
     return *this;
   }
 
+  // Lower a trait interface, `aValue` can either be a Rust or JS handle
   void Lower(const dom::OwningUniFFIScaffoldingValue& aValue,
              ErrorResult& aError) {
-    if (!aValue.IsUniFFIPointer()) {
-      aError.ThrowTypeError("Expected UniFFI pointer argument"_ns);
-      return;
-    }
-    dom::UniFFIPointer& value = aValue.GetAsUniFFIPointer();
-    if (!value.IsSamePtrType(&kPointerType2)) {
-      aError.ThrowTypeError("Incorrect UniFFI pointer type"_ns);
-      return;
-    }
     FreeHandle();
-    mValue = value.ClonePtr();
+    if (aValue.IsUniFFIPointer()) {
+      // Rust handle.  Clone the handle and return it.
+      dom::UniFFIPointer& value = aValue.GetAsUniFFIPointer();
+      if (!value.IsSamePtrType(&kPointerType2)) {
+        aError.ThrowTypeError("Incorrect UniFFI pointer type"_ns);
+        return;
+      }
+      mValue = value.ClonePtr();
+    } else if (aValue.IsDouble()) {
+      // JS handle.  Just return it, the JS code has already incremented the
+      // refcount
+      double floatValue = aValue.GetAsDouble();
+      uint64_t intValue = static_cast<uint64_t>(floatValue);
+      if (intValue != floatValue) {
+        aError.ThrowTypeError("Not an integer"_ns);
+        return;
+      }
+      mValue = intValue;
+    } else {
+      aError.ThrowTypeError("Bad argument type"_ns);
+      return;
+    }
   }
 
-  // LowerReceiver is used for method receivers.  For non-trait interfaces, it works exactly the
-  // same as `Lower`
-  void LowerReciever(const dom::OwningUniFFIScaffoldingValue& aValue,
-             ErrorResult& aError) {
-    Lower(aValue, aError);
-  }
-
+  // Lift a trait interface.  `mValue` can either by a Rust or JS handle
   void Lift(JSContext* aContext, dom::OwningUniFFIScaffoldingValue* aDest,
             ErrorResult& aError) {
-    aDest->SetAsUniFFIPointer() =
-        dom::UniFFIPointer::Create(mValue, &kPointerType2);
+    if ((mValue & 1) == 0) {
+      // Rust handle
+      aDest->SetAsUniFFIPointer() =
+          dom::UniFFIPointer::Create(mValue, &kPointerType2);
+    } else {
+      // JS handle
+      aDest->SetAsDouble() = mValue;
+    }
     mValue = 0;
   }
 
@@ -1607,20 +1631,30 @@ class FfiValueObjectHandle83 {
     return temp;
   }
 
-  static FfiValueObjectHandle83 FromRust(uint64_t aValue) {
-    return FfiValueObjectHandle83(aValue);
+  static FfiValueObjectHandle64 FromRust(uint64_t aValue) {
+    return FfiValueObjectHandle64(aValue);
   }
 
   void FreeHandle() {
-    if (mValue) {
+    // If we're storing a handle, call the free function for it. The function to
+    // call depends on if we're holding a JS or Rust implementation of the
+    // interface. We can tell that by looking at the lowest bit of the handle
+    if (mValue == 0) {
+      // 0 indicates we're not storing a handle.
+    } else if ((mValue & 1) == 0) {
+      // Rust implementation
       RustCallStatus callStatus{};
-      (uniffi_autofill_fn_free_addressesbridgedengine)(mValue, &callStatus);
+      (uniffi_db_crypto_fn_free_encryptordecryptor)(mValue, &callStatus);
       // No need to check `RustCallStatus`, it's only part of the API to match
       // other FFI calls.  The free function can never fail.
+    } else {
+      // JS implementation
+      callback_free_1(mValue);
     }
+    mValue = 0;
   }
 
-  ~FfiValueObjectHandle83() {
+  ~FfiValueObjectHandle64() {
     // If the pointer is non-null, this means Lift/IntoRust was never called
     // because there was some failure along the way. Free the pointer to avoid a
     // leak
@@ -1629,55 +1663,79 @@ class FfiValueObjectHandle83 {
 };
 
 const static mozilla::uniffi::UniFFIPointerType kPointerType3 {
-  "autofill::CreditCardsBridgedEngine"_ns,
-  uniffi_autofill_fn_clone_creditcardsbridgedengine,
-  uniffi_autofill_fn_free_creditcardsbridgedengine,
+  "db_crypto::KeyManager"_ns,
+  uniffi_db_crypto_fn_clone_keymanager,
+  uniffi_db_crypto_fn_free_keymanager,
 };
-class FfiValueObjectHandle84 {
+// Forward declare the free and clone functions, which are defined later on in `CallbackInterfaces.cpp`
+extern "C" void callback_free_2(uint64_t uniffiHandle);
+extern "C" uint64_t callback_clone_2(uint64_t uniffiHandle);
+
+// Trait interface FFI value class for db_crypto::KeyManager.
+//
+// This is a hybrid between the one for interfaces and callback interface version
+class FfiValueObjectHandle97 {
  private:
+  // The raw FFI value is a uint64_t in all cases.
+  // For callback interfaces, the uint64_t handle gets casted to a pointer.  Callback interface
+  // handles are used as the uint64_t and are incremented by one at a time, so even on a 32-bit system this
+  // shouldn't overflow.
   uint64_t mValue = 0;
 
  public:
-  FfiValueObjectHandle84() = default;
-  explicit FfiValueObjectHandle84(uint64_t aValue) : mValue(aValue) {}
+  FfiValueObjectHandle97() = default;
+  explicit FfiValueObjectHandle97(uint64_t aValue) : mValue(aValue) {}
 
   // Delete copy constructor and assignment as this type is non-copyable.
-  FfiValueObjectHandle84(const FfiValueObjectHandle84&) = delete;
-  FfiValueObjectHandle84& operator=(const FfiValueObjectHandle84&) = delete;
+  FfiValueObjectHandle97(const FfiValueObjectHandle97&) = delete;
+  FfiValueObjectHandle97& operator=(const FfiValueObjectHandle97&) = delete;
 
-  FfiValueObjectHandle84& operator=(FfiValueObjectHandle84&& aOther) {
+  FfiValueObjectHandle97& operator=(FfiValueObjectHandle97&& aOther) {
     FreeHandle();
     mValue = aOther.mValue;
     aOther.mValue = 0;
     return *this;
   }
 
+  // Lower a trait interface, `aValue` can either be a Rust or JS handle
   void Lower(const dom::OwningUniFFIScaffoldingValue& aValue,
              ErrorResult& aError) {
-    if (!aValue.IsUniFFIPointer()) {
-      aError.ThrowTypeError("Expected UniFFI pointer argument"_ns);
-      return;
-    }
-    dom::UniFFIPointer& value = aValue.GetAsUniFFIPointer();
-    if (!value.IsSamePtrType(&kPointerType3)) {
-      aError.ThrowTypeError("Incorrect UniFFI pointer type"_ns);
-      return;
-    }
     FreeHandle();
-    mValue = value.ClonePtr();
+    if (aValue.IsUniFFIPointer()) {
+      // Rust handle.  Clone the handle and return it.
+      dom::UniFFIPointer& value = aValue.GetAsUniFFIPointer();
+      if (!value.IsSamePtrType(&kPointerType3)) {
+        aError.ThrowTypeError("Incorrect UniFFI pointer type"_ns);
+        return;
+      }
+      mValue = value.ClonePtr();
+    } else if (aValue.IsDouble()) {
+      // JS handle.  Just return it, the JS code has already incremented the
+      // refcount
+      double floatValue = aValue.GetAsDouble();
+      uint64_t intValue = static_cast<uint64_t>(floatValue);
+      if (intValue != floatValue) {
+        aError.ThrowTypeError("Not an integer"_ns);
+        return;
+      }
+      mValue = intValue;
+    } else {
+      aError.ThrowTypeError("Bad argument type"_ns);
+      return;
+    }
   }
 
-  // LowerReceiver is used for method receivers.  For non-trait interfaces, it works exactly the
-  // same as `Lower`
-  void LowerReciever(const dom::OwningUniFFIScaffoldingValue& aValue,
-             ErrorResult& aError) {
-    Lower(aValue, aError);
-  }
-
+  // Lift a trait interface.  `mValue` can either by a Rust or JS handle
   void Lift(JSContext* aContext, dom::OwningUniFFIScaffoldingValue* aDest,
             ErrorResult& aError) {
-    aDest->SetAsUniFFIPointer() =
-        dom::UniFFIPointer::Create(mValue, &kPointerType3);
+    if ((mValue & 1) == 0) {
+      // Rust handle
+      aDest->SetAsUniFFIPointer() =
+          dom::UniFFIPointer::Create(mValue, &kPointerType3);
+    } else {
+      // JS handle
+      aDest->SetAsDouble() = mValue;
+    }
     mValue = 0;
   }
 
@@ -1687,20 +1745,30 @@ class FfiValueObjectHandle84 {
     return temp;
   }
 
-  static FfiValueObjectHandle84 FromRust(uint64_t aValue) {
-    return FfiValueObjectHandle84(aValue);
+  static FfiValueObjectHandle97 FromRust(uint64_t aValue) {
+    return FfiValueObjectHandle97(aValue);
   }
 
   void FreeHandle() {
-    if (mValue) {
+    // If we're storing a handle, call the free function for it. The function to
+    // call depends on if we're holding a JS or Rust implementation of the
+    // interface. We can tell that by looking at the lowest bit of the handle
+    if (mValue == 0) {
+      // 0 indicates we're not storing a handle.
+    } else if ((mValue & 1) == 0) {
+      // Rust implementation
       RustCallStatus callStatus{};
-      (uniffi_autofill_fn_free_creditcardsbridgedengine)(mValue, &callStatus);
+      (uniffi_db_crypto_fn_free_keymanager)(mValue, &callStatus);
       // No need to check `RustCallStatus`, it's only part of the API to match
       // other FFI calls.  The free function can never fail.
+    } else {
+      // JS implementation
+      callback_free_2(mValue);
     }
+    mValue = 0;
   }
 
-  ~FfiValueObjectHandle84() {
+  ~FfiValueObjectHandle97() {
     // If the pointer is non-null, this means Lift/IntoRust was never called
     // because there was some failure along the way. Free the pointer to avoid a
     // leak
@@ -1709,23 +1777,23 @@ class FfiValueObjectHandle84 {
 };
 
 const static mozilla::uniffi::UniFFIPointerType kPointerType4 {
-  "autofill::Store"_ns,
-  uniffi_autofill_fn_clone_store,
-  uniffi_autofill_fn_free_store,
+  "db_crypto::ManagedEncryptorDecryptor"_ns,
+  uniffi_db_crypto_fn_clone_managedencryptordecryptor,
+  uniffi_db_crypto_fn_free_managedencryptordecryptor,
 };
-class FfiValueObjectHandle56 {
+class FfiValueObjectHandle1271 {
  private:
   uint64_t mValue = 0;
 
  public:
-  FfiValueObjectHandle56() = default;
-  explicit FfiValueObjectHandle56(uint64_t aValue) : mValue(aValue) {}
+  FfiValueObjectHandle1271() = default;
+  explicit FfiValueObjectHandle1271(uint64_t aValue) : mValue(aValue) {}
 
   // Delete copy constructor and assignment as this type is non-copyable.
-  FfiValueObjectHandle56(const FfiValueObjectHandle56&) = delete;
-  FfiValueObjectHandle56& operator=(const FfiValueObjectHandle56&) = delete;
+  FfiValueObjectHandle1271(const FfiValueObjectHandle1271&) = delete;
+  FfiValueObjectHandle1271& operator=(const FfiValueObjectHandle1271&) = delete;
 
-  FfiValueObjectHandle56& operator=(FfiValueObjectHandle56&& aOther) {
+  FfiValueObjectHandle1271& operator=(FfiValueObjectHandle1271&& aOther) {
     FreeHandle();
     mValue = aOther.mValue;
     aOther.mValue = 0;
@@ -1767,20 +1835,20 @@ class FfiValueObjectHandle56 {
     return temp;
   }
 
-  static FfiValueObjectHandle56 FromRust(uint64_t aValue) {
-    return FfiValueObjectHandle56(aValue);
+  static FfiValueObjectHandle1271 FromRust(uint64_t aValue) {
+    return FfiValueObjectHandle1271(aValue);
   }
 
   void FreeHandle() {
     if (mValue) {
       RustCallStatus callStatus{};
-      (uniffi_autofill_fn_free_store)(mValue, &callStatus);
+      (uniffi_db_crypto_fn_free_managedencryptordecryptor)(mValue, &callStatus);
       // No need to check `RustCallStatus`, it's only part of the API to match
       // other FFI calls.  The free function can never fail.
     }
   }
 
-  ~FfiValueObjectHandle56() {
+  ~FfiValueObjectHandle1271() {
     // If the pointer is non-null, this means Lift/IntoRust was never called
     // because there was some failure along the way. Free the pointer to avoid a
     // leak
@@ -1789,23 +1857,23 @@ class FfiValueObjectHandle56 {
 };
 
 const static mozilla::uniffi::UniFFIPointerType kPointerType5 {
-  "breach_alerts::BreachAlertsStore"_ns,
-  uniffi_breach_alerts_fn_clone_breachalertsstore,
-  uniffi_breach_alerts_fn_free_breachalertsstore,
+  "db_crypto::NssKeyManager"_ns,
+  uniffi_db_crypto_fn_clone_nsskeymanager,
+  uniffi_db_crypto_fn_free_nsskeymanager,
 };
-class FfiValueObjectHandle850 {
+class FfiValueObjectHandle1272 {
  private:
   uint64_t mValue = 0;
 
  public:
-  FfiValueObjectHandle850() = default;
-  explicit FfiValueObjectHandle850(uint64_t aValue) : mValue(aValue) {}
+  FfiValueObjectHandle1272() = default;
+  explicit FfiValueObjectHandle1272(uint64_t aValue) : mValue(aValue) {}
 
   // Delete copy constructor and assignment as this type is non-copyable.
-  FfiValueObjectHandle850(const FfiValueObjectHandle850&) = delete;
-  FfiValueObjectHandle850& operator=(const FfiValueObjectHandle850&) = delete;
+  FfiValueObjectHandle1272(const FfiValueObjectHandle1272&) = delete;
+  FfiValueObjectHandle1272& operator=(const FfiValueObjectHandle1272&) = delete;
 
-  FfiValueObjectHandle850& operator=(FfiValueObjectHandle850&& aOther) {
+  FfiValueObjectHandle1272& operator=(FfiValueObjectHandle1272&& aOther) {
     FreeHandle();
     mValue = aOther.mValue;
     aOther.mValue = 0;
@@ -1847,20 +1915,20 @@ class FfiValueObjectHandle850 {
     return temp;
   }
 
-  static FfiValueObjectHandle850 FromRust(uint64_t aValue) {
-    return FfiValueObjectHandle850(aValue);
+  static FfiValueObjectHandle1272 FromRust(uint64_t aValue) {
+    return FfiValueObjectHandle1272(aValue);
   }
 
   void FreeHandle() {
     if (mValue) {
       RustCallStatus callStatus{};
-      (uniffi_breach_alerts_fn_free_breachalertsstore)(mValue, &callStatus);
+      (uniffi_db_crypto_fn_free_nsskeymanager)(mValue, &callStatus);
       // No need to check `RustCallStatus`, it's only part of the API to match
       // other FFI calls.  The free function can never fail.
     }
   }
 
-  ~FfiValueObjectHandle850() {
+  ~FfiValueObjectHandle1272() {
     // If the pointer is non-null, this means Lift/IntoRust was never called
     // because there was some failure along the way. Free the pointer to avoid a
     // leak
@@ -1869,23 +1937,137 @@ class FfiValueObjectHandle850 {
 };
 
 const static mozilla::uniffi::UniFFIPointerType kPointerType6 {
-  "context_id::ContextIdComponent"_ns,
-  uniffi_context_id_fn_clone_contextidcomponent,
-  uniffi_context_id_fn_free_contextidcomponent,
+  "db_crypto::PrimaryPasswordAuthenticator"_ns,
+  uniffi_db_crypto_fn_clone_primarypasswordauthenticator,
+  uniffi_db_crypto_fn_free_primarypasswordauthenticator,
 };
-class FfiValueObjectHandle1061 {
+// Forward declare the free and clone functions, which are defined later on in `CallbackInterfaces.cpp`
+extern "C" void callback_free_3(uint64_t uniffiHandle);
+extern "C" uint64_t callback_clone_3(uint64_t uniffiHandle);
+
+// Trait interface FFI value class for db_crypto::PrimaryPasswordAuthenticator.
+//
+// This is a hybrid between the one for interfaces and callback interface version
+class FfiValueObjectHandle55 {
+ private:
+  // The raw FFI value is a uint64_t in all cases.
+  // For callback interfaces, the uint64_t handle gets casted to a pointer.  Callback interface
+  // handles are used as the uint64_t and are incremented by one at a time, so even on a 32-bit system this
+  // shouldn't overflow.
+  uint64_t mValue = 0;
+
+ public:
+  FfiValueObjectHandle55() = default;
+  explicit FfiValueObjectHandle55(uint64_t aValue) : mValue(aValue) {}
+
+  // Delete copy constructor and assignment as this type is non-copyable.
+  FfiValueObjectHandle55(const FfiValueObjectHandle55&) = delete;
+  FfiValueObjectHandle55& operator=(const FfiValueObjectHandle55&) = delete;
+
+  FfiValueObjectHandle55& operator=(FfiValueObjectHandle55&& aOther) {
+    FreeHandle();
+    mValue = aOther.mValue;
+    aOther.mValue = 0;
+    return *this;
+  }
+
+  // Lower a trait interface, `aValue` can either be a Rust or JS handle
+  void Lower(const dom::OwningUniFFIScaffoldingValue& aValue,
+             ErrorResult& aError) {
+    FreeHandle();
+    if (aValue.IsUniFFIPointer()) {
+      // Rust handle.  Clone the handle and return it.
+      dom::UniFFIPointer& value = aValue.GetAsUniFFIPointer();
+      if (!value.IsSamePtrType(&kPointerType6)) {
+        aError.ThrowTypeError("Incorrect UniFFI pointer type"_ns);
+        return;
+      }
+      mValue = value.ClonePtr();
+    } else if (aValue.IsDouble()) {
+      // JS handle.  Just return it, the JS code has already incremented the
+      // refcount
+      double floatValue = aValue.GetAsDouble();
+      uint64_t intValue = static_cast<uint64_t>(floatValue);
+      if (intValue != floatValue) {
+        aError.ThrowTypeError("Not an integer"_ns);
+        return;
+      }
+      mValue = intValue;
+    } else {
+      aError.ThrowTypeError("Bad argument type"_ns);
+      return;
+    }
+  }
+
+  // Lift a trait interface.  `mValue` can either by a Rust or JS handle
+  void Lift(JSContext* aContext, dom::OwningUniFFIScaffoldingValue* aDest,
+            ErrorResult& aError) {
+    if ((mValue & 1) == 0) {
+      // Rust handle
+      aDest->SetAsUniFFIPointer() =
+          dom::UniFFIPointer::Create(mValue, &kPointerType6);
+    } else {
+      // JS handle
+      aDest->SetAsDouble() = mValue;
+    }
+    mValue = 0;
+  }
+
+  uint64_t IntoRust() {
+    auto temp = mValue;
+    mValue = 0;
+    return temp;
+  }
+
+  static FfiValueObjectHandle55 FromRust(uint64_t aValue) {
+    return FfiValueObjectHandle55(aValue);
+  }
+
+  void FreeHandle() {
+    // If we're storing a handle, call the free function for it. The function to
+    // call depends on if we're holding a JS or Rust implementation of the
+    // interface. We can tell that by looking at the lowest bit of the handle
+    if (mValue == 0) {
+      // 0 indicates we're not storing a handle.
+    } else if ((mValue & 1) == 0) {
+      // Rust implementation
+      RustCallStatus callStatus{};
+      (uniffi_db_crypto_fn_free_primarypasswordauthenticator)(mValue, &callStatus);
+      // No need to check `RustCallStatus`, it's only part of the API to match
+      // other FFI calls.  The free function can never fail.
+    } else {
+      // JS implementation
+      callback_free_3(mValue);
+    }
+    mValue = 0;
+  }
+
+  ~FfiValueObjectHandle55() {
+    // If the pointer is non-null, this means Lift/IntoRust was never called
+    // because there was some failure along the way. Free the pointer to avoid a
+    // leak
+    FreeHandle();
+  }
+};
+
+const static mozilla::uniffi::UniFFIPointerType kPointerType7 {
+  "db_crypto::StaticKeyManager"_ns,
+  uniffi_db_crypto_fn_clone_statickeymanager,
+  uniffi_db_crypto_fn_free_statickeymanager,
+};
+class FfiValueObjectHandle1273 {
  private:
   uint64_t mValue = 0;
 
  public:
-  FfiValueObjectHandle1061() = default;
-  explicit FfiValueObjectHandle1061(uint64_t aValue) : mValue(aValue) {}
+  FfiValueObjectHandle1273() = default;
+  explicit FfiValueObjectHandle1273(uint64_t aValue) : mValue(aValue) {}
 
   // Delete copy constructor and assignment as this type is non-copyable.
-  FfiValueObjectHandle1061(const FfiValueObjectHandle1061&) = delete;
-  FfiValueObjectHandle1061& operator=(const FfiValueObjectHandle1061&) = delete;
+  FfiValueObjectHandle1273(const FfiValueObjectHandle1273&) = delete;
+  FfiValueObjectHandle1273& operator=(const FfiValueObjectHandle1273&) = delete;
 
-  FfiValueObjectHandle1061& operator=(FfiValueObjectHandle1061&& aOther) {
+  FfiValueObjectHandle1273& operator=(FfiValueObjectHandle1273&& aOther) {
     FreeHandle();
     mValue = aOther.mValue;
     aOther.mValue = 0;
@@ -1899,7 +2081,7 @@ class FfiValueObjectHandle1061 {
       return;
     }
     dom::UniFFIPointer& value = aValue.GetAsUniFFIPointer();
-    if (!value.IsSamePtrType(&kPointerType6)) {
+    if (!value.IsSamePtrType(&kPointerType7)) {
       aError.ThrowTypeError("Incorrect UniFFI pointer type"_ns);
       return;
     }
@@ -1917,7 +2099,7 @@ class FfiValueObjectHandle1061 {
   void Lift(JSContext* aContext, dom::OwningUniFFIScaffoldingValue* aDest,
             ErrorResult& aError) {
     aDest->SetAsUniFFIPointer() =
-        dom::UniFFIPointer::Create(mValue, &kPointerType6);
+        dom::UniFFIPointer::Create(mValue, &kPointerType7);
     mValue = 0;
   }
 
@@ -1927,134 +2109,20 @@ class FfiValueObjectHandle1061 {
     return temp;
   }
 
-  static FfiValueObjectHandle1061 FromRust(uint64_t aValue) {
-    return FfiValueObjectHandle1061(aValue);
+  static FfiValueObjectHandle1273 FromRust(uint64_t aValue) {
+    return FfiValueObjectHandle1273(aValue);
   }
 
   void FreeHandle() {
     if (mValue) {
       RustCallStatus callStatus{};
-      (uniffi_context_id_fn_free_contextidcomponent)(mValue, &callStatus);
+      (uniffi_db_crypto_fn_free_statickeymanager)(mValue, &callStatus);
       // No need to check `RustCallStatus`, it's only part of the API to match
       // other FFI calls.  The free function can never fail.
     }
   }
 
-  ~FfiValueObjectHandle1061() {
-    // If the pointer is non-null, this means Lift/IntoRust was never called
-    // because there was some failure along the way. Free the pointer to avoid a
-    // leak
-    FreeHandle();
-  }
-};
-
-const static mozilla::uniffi::UniFFIPointerType kPointerType7 {
-  "db_crypto::EncryptorDecryptor"_ns,
-  uniffi_db_crypto_fn_clone_encryptordecryptor,
-  uniffi_db_crypto_fn_free_encryptordecryptor,
-};
-// Forward declare the free and clone functions, which are defined later on in `CallbackInterfaces.cpp`
-extern "C" void callback_free_2(uint64_t uniffiHandle);
-extern "C" uint64_t callback_clone_2(uint64_t uniffiHandle);
-
-// Trait interface FFI value class for db_crypto::EncryptorDecryptor.
-//
-// This is a hybrid between the one for interfaces and callback interface version
-class FfiValueObjectHandle64 {
- private:
-  // The raw FFI value is a uint64_t in all cases.
-  // For callback interfaces, the uint64_t handle gets casted to a pointer.  Callback interface
-  // handles are used as the uint64_t and are incremented by one at a time, so even on a 32-bit system this
-  // shouldn't overflow.
-  uint64_t mValue = 0;
-
- public:
-  FfiValueObjectHandle64() = default;
-  explicit FfiValueObjectHandle64(uint64_t aValue) : mValue(aValue) {}
-
-  // Delete copy constructor and assignment as this type is non-copyable.
-  FfiValueObjectHandle64(const FfiValueObjectHandle64&) = delete;
-  FfiValueObjectHandle64& operator=(const FfiValueObjectHandle64&) = delete;
-
-  FfiValueObjectHandle64& operator=(FfiValueObjectHandle64&& aOther) {
-    FreeHandle();
-    mValue = aOther.mValue;
-    aOther.mValue = 0;
-    return *this;
-  }
-
-  // Lower a trait interface, `aValue` can either be a Rust or JS handle
-  void Lower(const dom::OwningUniFFIScaffoldingValue& aValue,
-             ErrorResult& aError) {
-    FreeHandle();
-    if (aValue.IsUniFFIPointer()) {
-      // Rust handle.  Clone the handle and return it.
-      dom::UniFFIPointer& value = aValue.GetAsUniFFIPointer();
-      if (!value.IsSamePtrType(&kPointerType7)) {
-        aError.ThrowTypeError("Incorrect UniFFI pointer type"_ns);
-        return;
-      }
-      mValue = value.ClonePtr();
-    } else if (aValue.IsDouble()) {
-      // JS handle.  Just return it, the JS code has already incremented the
-      // refcount
-      double floatValue = aValue.GetAsDouble();
-      uint64_t intValue = static_cast<uint64_t>(floatValue);
-      if (intValue != floatValue) {
-        aError.ThrowTypeError("Not an integer"_ns);
-        return;
-      }
-      mValue = intValue;
-    } else {
-      aError.ThrowTypeError("Bad argument type"_ns);
-      return;
-    }
-  }
-
-  // Lift a trait interface.  `mValue` can either by a Rust or JS handle
-  void Lift(JSContext* aContext, dom::OwningUniFFIScaffoldingValue* aDest,
-            ErrorResult& aError) {
-    if ((mValue & 1) == 0) {
-      // Rust handle
-      aDest->SetAsUniFFIPointer() =
-          dom::UniFFIPointer::Create(mValue, &kPointerType7);
-    } else {
-      // JS handle
-      aDest->SetAsDouble() = mValue;
-    }
-    mValue = 0;
-  }
-
-  uint64_t IntoRust() {
-    auto temp = mValue;
-    mValue = 0;
-    return temp;
-  }
-
-  static FfiValueObjectHandle64 FromRust(uint64_t aValue) {
-    return FfiValueObjectHandle64(aValue);
-  }
-
-  void FreeHandle() {
-    // If we're storing a handle, call the free function for it. The function to
-    // call depends on if we're holding a JS or Rust implementation of the
-    // interface. We can tell that by looking at the lowest bit of the handle
-    if (mValue == 0) {
-      // 0 indicates we're not storing a handle.
-    } else if ((mValue & 1) == 0) {
-      // Rust implementation
-      RustCallStatus callStatus{};
-      (uniffi_db_crypto_fn_free_encryptordecryptor)(mValue, &callStatus);
-      // No need to check `RustCallStatus`, it's only part of the API to match
-      // other FFI calls.  The free function can never fail.
-    } else {
-      // JS implementation
-      callback_free_2(mValue);
-    }
-    mValue = 0;
-  }
-
-  ~FfiValueObjectHandle64() {
+  ~FfiValueObjectHandle1273() {
     // If the pointer is non-null, this means Lift/IntoRust was never called
     // because there was some failure along the way. Free the pointer to avoid a
     // leak
@@ -2063,79 +2131,55 @@ class FfiValueObjectHandle64 {
 };
 
 const static mozilla::uniffi::UniFFIPointerType kPointerType8 {
-  "db_crypto::KeyManager"_ns,
-  uniffi_db_crypto_fn_clone_keymanager,
-  uniffi_db_crypto_fn_free_keymanager,
+  "autofill::AddressesBridgedEngine"_ns,
+  uniffi_autofill_fn_clone_addressesbridgedengine,
+  uniffi_autofill_fn_free_addressesbridgedengine,
 };
-// Forward declare the free and clone functions, which are defined later on in `CallbackInterfaces.cpp`
-extern "C" void callback_free_3(uint64_t uniffiHandle);
-extern "C" uint64_t callback_clone_3(uint64_t uniffiHandle);
-
-// Trait interface FFI value class for db_crypto::KeyManager.
-//
-// This is a hybrid between the one for interfaces and callback interface version
-class FfiValueObjectHandle97 {
+class FfiValueObjectHandle83 {
  private:
-  // The raw FFI value is a uint64_t in all cases.
-  // For callback interfaces, the uint64_t handle gets casted to a pointer.  Callback interface
-  // handles are used as the uint64_t and are incremented by one at a time, so even on a 32-bit system this
-  // shouldn't overflow.
   uint64_t mValue = 0;
 
  public:
-  FfiValueObjectHandle97() = default;
-  explicit FfiValueObjectHandle97(uint64_t aValue) : mValue(aValue) {}
+  FfiValueObjectHandle83() = default;
+  explicit FfiValueObjectHandle83(uint64_t aValue) : mValue(aValue) {}
 
   // Delete copy constructor and assignment as this type is non-copyable.
-  FfiValueObjectHandle97(const FfiValueObjectHandle97&) = delete;
-  FfiValueObjectHandle97& operator=(const FfiValueObjectHandle97&) = delete;
+  FfiValueObjectHandle83(const FfiValueObjectHandle83&) = delete;
+  FfiValueObjectHandle83& operator=(const FfiValueObjectHandle83&) = delete;
 
-  FfiValueObjectHandle97& operator=(FfiValueObjectHandle97&& aOther) {
+  FfiValueObjectHandle83& operator=(FfiValueObjectHandle83&& aOther) {
     FreeHandle();
     mValue = aOther.mValue;
     aOther.mValue = 0;
     return *this;
   }
 
-  // Lower a trait interface, `aValue` can either be a Rust or JS handle
   void Lower(const dom::OwningUniFFIScaffoldingValue& aValue,
              ErrorResult& aError) {
-    FreeHandle();
-    if (aValue.IsUniFFIPointer()) {
-      // Rust handle.  Clone the handle and return it.
-      dom::UniFFIPointer& value = aValue.GetAsUniFFIPointer();
-      if (!value.IsSamePtrType(&kPointerType8)) {
-        aError.ThrowTypeError("Incorrect UniFFI pointer type"_ns);
-        return;
-      }
-      mValue = value.ClonePtr();
-    } else if (aValue.IsDouble()) {
-      // JS handle.  Just return it, the JS code has already incremented the
-      // refcount
-      double floatValue = aValue.GetAsDouble();
-      uint64_t intValue = static_cast<uint64_t>(floatValue);
-      if (intValue != floatValue) {
-        aError.ThrowTypeError("Not an integer"_ns);
-        return;
-      }
-      mValue = intValue;
-    } else {
-      aError.ThrowTypeError("Bad argument type"_ns);
+    if (!aValue.IsUniFFIPointer()) {
+      aError.ThrowTypeError("Expected UniFFI pointer argument"_ns);
       return;
     }
+    dom::UniFFIPointer& value = aValue.GetAsUniFFIPointer();
+    if (!value.IsSamePtrType(&kPointerType8)) {
+      aError.ThrowTypeError("Incorrect UniFFI pointer type"_ns);
+      return;
+    }
+    FreeHandle();
+    mValue = value.ClonePtr();
   }
 
-  // Lift a trait interface.  `mValue` can either by a Rust or JS handle
+  // LowerReceiver is used for method receivers.  For non-trait interfaces, it works exactly the
+  // same as `Lower`
+  void LowerReciever(const dom::OwningUniFFIScaffoldingValue& aValue,
+             ErrorResult& aError) {
+    Lower(aValue, aError);
+  }
+
   void Lift(JSContext* aContext, dom::OwningUniFFIScaffoldingValue* aDest,
             ErrorResult& aError) {
-    if ((mValue & 1) == 0) {
-      // Rust handle
-      aDest->SetAsUniFFIPointer() =
-          dom::UniFFIPointer::Create(mValue, &kPointerType8);
-    } else {
-      // JS handle
-      aDest->SetAsDouble() = mValue;
-    }
+    aDest->SetAsUniFFIPointer() =
+        dom::UniFFIPointer::Create(mValue, &kPointerType8);
     mValue = 0;
   }
 
@@ -2145,30 +2189,20 @@ class FfiValueObjectHandle97 {
     return temp;
   }
 
-  static FfiValueObjectHandle97 FromRust(uint64_t aValue) {
-    return FfiValueObjectHandle97(aValue);
+  static FfiValueObjectHandle83 FromRust(uint64_t aValue) {
+    return FfiValueObjectHandle83(aValue);
   }
 
   void FreeHandle() {
-    // If we're storing a handle, call the free function for it. The function to
-    // call depends on if we're holding a JS or Rust implementation of the
-    // interface. We can tell that by looking at the lowest bit of the handle
-    if (mValue == 0) {
-      // 0 indicates we're not storing a handle.
-    } else if ((mValue & 1) == 0) {
-      // Rust implementation
+    if (mValue) {
       RustCallStatus callStatus{};
-      (uniffi_db_crypto_fn_free_keymanager)(mValue, &callStatus);
+      (uniffi_autofill_fn_free_addressesbridgedengine)(mValue, &callStatus);
       // No need to check `RustCallStatus`, it's only part of the API to match
       // other FFI calls.  The free function can never fail.
-    } else {
-      // JS implementation
-      callback_free_3(mValue);
     }
-    mValue = 0;
   }
 
-  ~FfiValueObjectHandle97() {
+  ~FfiValueObjectHandle83() {
     // If the pointer is non-null, this means Lift/IntoRust was never called
     // because there was some failure along the way. Free the pointer to avoid a
     // leak
@@ -2177,23 +2211,23 @@ class FfiValueObjectHandle97 {
 };
 
 const static mozilla::uniffi::UniFFIPointerType kPointerType9 {
-  "db_crypto::ManagedEncryptorDecryptor"_ns,
-  uniffi_db_crypto_fn_clone_managedencryptordecryptor,
-  uniffi_db_crypto_fn_free_managedencryptordecryptor,
+  "autofill::CreditCardsBridgedEngine"_ns,
+  uniffi_autofill_fn_clone_creditcardsbridgedengine,
+  uniffi_autofill_fn_free_creditcardsbridgedengine,
 };
-class FfiValueObjectHandle1271 {
+class FfiValueObjectHandle84 {
  private:
   uint64_t mValue = 0;
 
  public:
-  FfiValueObjectHandle1271() = default;
-  explicit FfiValueObjectHandle1271(uint64_t aValue) : mValue(aValue) {}
+  FfiValueObjectHandle84() = default;
+  explicit FfiValueObjectHandle84(uint64_t aValue) : mValue(aValue) {}
 
   // Delete copy constructor and assignment as this type is non-copyable.
-  FfiValueObjectHandle1271(const FfiValueObjectHandle1271&) = delete;
-  FfiValueObjectHandle1271& operator=(const FfiValueObjectHandle1271&) = delete;
+  FfiValueObjectHandle84(const FfiValueObjectHandle84&) = delete;
+  FfiValueObjectHandle84& operator=(const FfiValueObjectHandle84&) = delete;
 
-  FfiValueObjectHandle1271& operator=(FfiValueObjectHandle1271&& aOther) {
+  FfiValueObjectHandle84& operator=(FfiValueObjectHandle84&& aOther) {
     FreeHandle();
     mValue = aOther.mValue;
     aOther.mValue = 0;
@@ -2235,20 +2269,20 @@ class FfiValueObjectHandle1271 {
     return temp;
   }
 
-  static FfiValueObjectHandle1271 FromRust(uint64_t aValue) {
-    return FfiValueObjectHandle1271(aValue);
+  static FfiValueObjectHandle84 FromRust(uint64_t aValue) {
+    return FfiValueObjectHandle84(aValue);
   }
 
   void FreeHandle() {
     if (mValue) {
       RustCallStatus callStatus{};
-      (uniffi_db_crypto_fn_free_managedencryptordecryptor)(mValue, &callStatus);
+      (uniffi_autofill_fn_free_creditcardsbridgedengine)(mValue, &callStatus);
       // No need to check `RustCallStatus`, it's only part of the API to match
       // other FFI calls.  The free function can never fail.
     }
   }
 
-  ~FfiValueObjectHandle1271() {
+  ~FfiValueObjectHandle84() {
     // If the pointer is non-null, this means Lift/IntoRust was never called
     // because there was some failure along the way. Free the pointer to avoid a
     // leak
@@ -2257,23 +2291,23 @@ class FfiValueObjectHandle1271 {
 };
 
 const static mozilla::uniffi::UniFFIPointerType kPointerType10 {
-  "db_crypto::NssKeyManager"_ns,
-  uniffi_db_crypto_fn_clone_nsskeymanager,
-  uniffi_db_crypto_fn_free_nsskeymanager,
+  "autofill::Store"_ns,
+  uniffi_autofill_fn_clone_store,
+  uniffi_autofill_fn_free_store,
 };
-class FfiValueObjectHandle1272 {
+class FfiValueObjectHandle56 {
  private:
   uint64_t mValue = 0;
 
  public:
-  FfiValueObjectHandle1272() = default;
-  explicit FfiValueObjectHandle1272(uint64_t aValue) : mValue(aValue) {}
+  FfiValueObjectHandle56() = default;
+  explicit FfiValueObjectHandle56(uint64_t aValue) : mValue(aValue) {}
 
   // Delete copy constructor and assignment as this type is non-copyable.
-  FfiValueObjectHandle1272(const FfiValueObjectHandle1272&) = delete;
-  FfiValueObjectHandle1272& operator=(const FfiValueObjectHandle1272&) = delete;
+  FfiValueObjectHandle56(const FfiValueObjectHandle56&) = delete;
+  FfiValueObjectHandle56& operator=(const FfiValueObjectHandle56&) = delete;
 
-  FfiValueObjectHandle1272& operator=(FfiValueObjectHandle1272&& aOther) {
+  FfiValueObjectHandle56& operator=(FfiValueObjectHandle56&& aOther) {
     FreeHandle();
     mValue = aOther.mValue;
     aOther.mValue = 0;
@@ -2315,20 +2349,20 @@ class FfiValueObjectHandle1272 {
     return temp;
   }
 
-  static FfiValueObjectHandle1272 FromRust(uint64_t aValue) {
-    return FfiValueObjectHandle1272(aValue);
+  static FfiValueObjectHandle56 FromRust(uint64_t aValue) {
+    return FfiValueObjectHandle56(aValue);
   }
 
   void FreeHandle() {
     if (mValue) {
       RustCallStatus callStatus{};
-      (uniffi_db_crypto_fn_free_nsskeymanager)(mValue, &callStatus);
+      (uniffi_autofill_fn_free_store)(mValue, &callStatus);
       // No need to check `RustCallStatus`, it's only part of the API to match
       // other FFI calls.  The free function can never fail.
     }
   }
 
-  ~FfiValueObjectHandle1272() {
+  ~FfiValueObjectHandle56() {
     // If the pointer is non-null, this means Lift/IntoRust was never called
     // because there was some failure along the way. Free the pointer to avoid a
     // leak
@@ -2337,79 +2371,55 @@ class FfiValueObjectHandle1272 {
 };
 
 const static mozilla::uniffi::UniFFIPointerType kPointerType11 {
-  "db_crypto::PrimaryPasswordAuthenticator"_ns,
-  uniffi_db_crypto_fn_clone_primarypasswordauthenticator,
-  uniffi_db_crypto_fn_free_primarypasswordauthenticator,
+  "breach_alerts::BreachAlertsStore"_ns,
+  uniffi_breach_alerts_fn_clone_breachalertsstore,
+  uniffi_breach_alerts_fn_free_breachalertsstore,
 };
-// Forward declare the free and clone functions, which are defined later on in `CallbackInterfaces.cpp`
-extern "C" void callback_free_4(uint64_t uniffiHandle);
-extern "C" uint64_t callback_clone_4(uint64_t uniffiHandle);
-
-// Trait interface FFI value class for db_crypto::PrimaryPasswordAuthenticator.
-//
-// This is a hybrid between the one for interfaces and callback interface version
-class FfiValueObjectHandle55 {
+class FfiValueObjectHandle850 {
  private:
-  // The raw FFI value is a uint64_t in all cases.
-  // For callback interfaces, the uint64_t handle gets casted to a pointer.  Callback interface
-  // handles are used as the uint64_t and are incremented by one at a time, so even on a 32-bit system this
-  // shouldn't overflow.
   uint64_t mValue = 0;
 
  public:
-  FfiValueObjectHandle55() = default;
-  explicit FfiValueObjectHandle55(uint64_t aValue) : mValue(aValue) {}
+  FfiValueObjectHandle850() = default;
+  explicit FfiValueObjectHandle850(uint64_t aValue) : mValue(aValue) {}
 
   // Delete copy constructor and assignment as this type is non-copyable.
-  FfiValueObjectHandle55(const FfiValueObjectHandle55&) = delete;
-  FfiValueObjectHandle55& operator=(const FfiValueObjectHandle55&) = delete;
+  FfiValueObjectHandle850(const FfiValueObjectHandle850&) = delete;
+  FfiValueObjectHandle850& operator=(const FfiValueObjectHandle850&) = delete;
 
-  FfiValueObjectHandle55& operator=(FfiValueObjectHandle55&& aOther) {
+  FfiValueObjectHandle850& operator=(FfiValueObjectHandle850&& aOther) {
     FreeHandle();
     mValue = aOther.mValue;
     aOther.mValue = 0;
     return *this;
   }
 
-  // Lower a trait interface, `aValue` can either be a Rust or JS handle
   void Lower(const dom::OwningUniFFIScaffoldingValue& aValue,
              ErrorResult& aError) {
-    FreeHandle();
-    if (aValue.IsUniFFIPointer()) {
-      // Rust handle.  Clone the handle and return it.
-      dom::UniFFIPointer& value = aValue.GetAsUniFFIPointer();
-      if (!value.IsSamePtrType(&kPointerType11)) {
-        aError.ThrowTypeError("Incorrect UniFFI pointer type"_ns);
-        return;
-      }
-      mValue = value.ClonePtr();
-    } else if (aValue.IsDouble()) {
-      // JS handle.  Just return it, the JS code has already incremented the
-      // refcount
-      double floatValue = aValue.GetAsDouble();
-      uint64_t intValue = static_cast<uint64_t>(floatValue);
-      if (intValue != floatValue) {
-        aError.ThrowTypeError("Not an integer"_ns);
-        return;
-      }
-      mValue = intValue;
-    } else {
-      aError.ThrowTypeError("Bad argument type"_ns);
+    if (!aValue.IsUniFFIPointer()) {
+      aError.ThrowTypeError("Expected UniFFI pointer argument"_ns);
       return;
     }
+    dom::UniFFIPointer& value = aValue.GetAsUniFFIPointer();
+    if (!value.IsSamePtrType(&kPointerType11)) {
+      aError.ThrowTypeError("Incorrect UniFFI pointer type"_ns);
+      return;
+    }
+    FreeHandle();
+    mValue = value.ClonePtr();
   }
 
-  // Lift a trait interface.  `mValue` can either by a Rust or JS handle
+  // LowerReceiver is used for method receivers.  For non-trait interfaces, it works exactly the
+  // same as `Lower`
+  void LowerReciever(const dom::OwningUniFFIScaffoldingValue& aValue,
+             ErrorResult& aError) {
+    Lower(aValue, aError);
+  }
+
   void Lift(JSContext* aContext, dom::OwningUniFFIScaffoldingValue* aDest,
             ErrorResult& aError) {
-    if ((mValue & 1) == 0) {
-      // Rust handle
-      aDest->SetAsUniFFIPointer() =
-          dom::UniFFIPointer::Create(mValue, &kPointerType11);
-    } else {
-      // JS handle
-      aDest->SetAsDouble() = mValue;
-    }
+    aDest->SetAsUniFFIPointer() =
+        dom::UniFFIPointer::Create(mValue, &kPointerType11);
     mValue = 0;
   }
 
@@ -2419,30 +2429,20 @@ class FfiValueObjectHandle55 {
     return temp;
   }
 
-  static FfiValueObjectHandle55 FromRust(uint64_t aValue) {
-    return FfiValueObjectHandle55(aValue);
+  static FfiValueObjectHandle850 FromRust(uint64_t aValue) {
+    return FfiValueObjectHandle850(aValue);
   }
 
   void FreeHandle() {
-    // If we're storing a handle, call the free function for it. The function to
-    // call depends on if we're holding a JS or Rust implementation of the
-    // interface. We can tell that by looking at the lowest bit of the handle
-    if (mValue == 0) {
-      // 0 indicates we're not storing a handle.
-    } else if ((mValue & 1) == 0) {
-      // Rust implementation
+    if (mValue) {
       RustCallStatus callStatus{};
-      (uniffi_db_crypto_fn_free_primarypasswordauthenticator)(mValue, &callStatus);
+      (uniffi_breach_alerts_fn_free_breachalertsstore)(mValue, &callStatus);
       // No need to check `RustCallStatus`, it's only part of the API to match
       // other FFI calls.  The free function can never fail.
-    } else {
-      // JS implementation
-      callback_free_4(mValue);
     }
-    mValue = 0;
   }
 
-  ~FfiValueObjectHandle55() {
+  ~FfiValueObjectHandle850() {
     // If the pointer is non-null, this means Lift/IntoRust was never called
     // because there was some failure along the way. Free the pointer to avoid a
     // leak
@@ -2451,23 +2451,23 @@ class FfiValueObjectHandle55 {
 };
 
 const static mozilla::uniffi::UniFFIPointerType kPointerType12 {
-  "db_crypto::StaticKeyManager"_ns,
-  uniffi_db_crypto_fn_clone_statickeymanager,
-  uniffi_db_crypto_fn_free_statickeymanager,
+  "context_id::ContextIdComponent"_ns,
+  uniffi_context_id_fn_clone_contextidcomponent,
+  uniffi_context_id_fn_free_contextidcomponent,
 };
-class FfiValueObjectHandle1273 {
+class FfiValueObjectHandle1061 {
  private:
   uint64_t mValue = 0;
 
  public:
-  FfiValueObjectHandle1273() = default;
-  explicit FfiValueObjectHandle1273(uint64_t aValue) : mValue(aValue) {}
+  FfiValueObjectHandle1061() = default;
+  explicit FfiValueObjectHandle1061(uint64_t aValue) : mValue(aValue) {}
 
   // Delete copy constructor and assignment as this type is non-copyable.
-  FfiValueObjectHandle1273(const FfiValueObjectHandle1273&) = delete;
-  FfiValueObjectHandle1273& operator=(const FfiValueObjectHandle1273&) = delete;
+  FfiValueObjectHandle1061(const FfiValueObjectHandle1061&) = delete;
+  FfiValueObjectHandle1061& operator=(const FfiValueObjectHandle1061&) = delete;
 
-  FfiValueObjectHandle1273& operator=(FfiValueObjectHandle1273&& aOther) {
+  FfiValueObjectHandle1061& operator=(FfiValueObjectHandle1061&& aOther) {
     FreeHandle();
     mValue = aOther.mValue;
     aOther.mValue = 0;
@@ -2509,20 +2509,20 @@ class FfiValueObjectHandle1273 {
     return temp;
   }
 
-  static FfiValueObjectHandle1273 FromRust(uint64_t aValue) {
-    return FfiValueObjectHandle1273(aValue);
+  static FfiValueObjectHandle1061 FromRust(uint64_t aValue) {
+    return FfiValueObjectHandle1061(aValue);
   }
 
   void FreeHandle() {
     if (mValue) {
       RustCallStatus callStatus{};
-      (uniffi_db_crypto_fn_free_statickeymanager)(mValue, &callStatus);
+      (uniffi_context_id_fn_free_contextidcomponent)(mValue, &callStatus);
       // No need to check `RustCallStatus`, it's only part of the API to match
       // other FFI calls.  The free function can never fail.
     }
   }
 
-  ~FfiValueObjectHandle1273() {
+  ~FfiValueObjectHandle1061() {
     // If the pointer is non-null, this means Lift/IntoRust was never called
     // because there was some failure along the way. Free the pointer to avoid a
     // leak
@@ -2771,23 +2771,23 @@ class FfiValueObjectHandle123 {
 };
 
 const static mozilla::uniffi::UniFFIPointerType kPointerType17 {
-  "relevancy::RelevancyStore"_ns,
-  uniffi_relevancy_fn_clone_relevancystore,
-  uniffi_relevancy_fn_free_relevancystore,
+  "remote_settings::RemoteSettingsClient"_ns,
+  uniffi_remote_settings_fn_clone_remotesettingsclient,
+  uniffi_remote_settings_fn_free_remotesettingsclient,
 };
-class FfiValueObjectHandle2729 {
+class FfiValueObjectHandle164 {
  private:
   uint64_t mValue = 0;
 
  public:
-  FfiValueObjectHandle2729() = default;
-  explicit FfiValueObjectHandle2729(uint64_t aValue) : mValue(aValue) {}
+  FfiValueObjectHandle164() = default;
+  explicit FfiValueObjectHandle164(uint64_t aValue) : mValue(aValue) {}
 
   // Delete copy constructor and assignment as this type is non-copyable.
-  FfiValueObjectHandle2729(const FfiValueObjectHandle2729&) = delete;
-  FfiValueObjectHandle2729& operator=(const FfiValueObjectHandle2729&) = delete;
+  FfiValueObjectHandle164(const FfiValueObjectHandle164&) = delete;
+  FfiValueObjectHandle164& operator=(const FfiValueObjectHandle164&) = delete;
 
-  FfiValueObjectHandle2729& operator=(FfiValueObjectHandle2729&& aOther) {
+  FfiValueObjectHandle164& operator=(FfiValueObjectHandle164&& aOther) {
     FreeHandle();
     mValue = aOther.mValue;
     aOther.mValue = 0;
@@ -2829,20 +2829,20 @@ class FfiValueObjectHandle2729 {
     return temp;
   }
 
-  static FfiValueObjectHandle2729 FromRust(uint64_t aValue) {
-    return FfiValueObjectHandle2729(aValue);
+  static FfiValueObjectHandle164 FromRust(uint64_t aValue) {
+    return FfiValueObjectHandle164(aValue);
   }
 
   void FreeHandle() {
     if (mValue) {
       RustCallStatus callStatus{};
-      (uniffi_relevancy_fn_free_relevancystore)(mValue, &callStatus);
+      (uniffi_remote_settings_fn_free_remotesettingsclient)(mValue, &callStatus);
       // No need to check `RustCallStatus`, it's only part of the API to match
       // other FFI calls.  The free function can never fail.
     }
   }
 
-  ~FfiValueObjectHandle2729() {
+  ~FfiValueObjectHandle164() {
     // If the pointer is non-null, this means Lift/IntoRust was never called
     // because there was some failure along the way. Free the pointer to avoid a
     // leak
@@ -2851,23 +2851,23 @@ class FfiValueObjectHandle2729 {
 };
 
 const static mozilla::uniffi::UniFFIPointerType kPointerType18 {
-  "remote_settings::RemoteSettingsClient"_ns,
-  uniffi_remote_settings_fn_clone_remotesettingsclient,
-  uniffi_remote_settings_fn_free_remotesettingsclient,
+  "remote_settings::RemoteSettingsService"_ns,
+  uniffi_remote_settings_fn_clone_remotesettingsservice,
+  uniffi_remote_settings_fn_free_remotesettingsservice,
 };
-class FfiValueObjectHandle164 {
+class FfiValueObjectHandle146 {
  private:
   uint64_t mValue = 0;
 
  public:
-  FfiValueObjectHandle164() = default;
-  explicit FfiValueObjectHandle164(uint64_t aValue) : mValue(aValue) {}
+  FfiValueObjectHandle146() = default;
+  explicit FfiValueObjectHandle146(uint64_t aValue) : mValue(aValue) {}
 
   // Delete copy constructor and assignment as this type is non-copyable.
-  FfiValueObjectHandle164(const FfiValueObjectHandle164&) = delete;
-  FfiValueObjectHandle164& operator=(const FfiValueObjectHandle164&) = delete;
+  FfiValueObjectHandle146(const FfiValueObjectHandle146&) = delete;
+  FfiValueObjectHandle146& operator=(const FfiValueObjectHandle146&) = delete;
 
-  FfiValueObjectHandle164& operator=(FfiValueObjectHandle164&& aOther) {
+  FfiValueObjectHandle146& operator=(FfiValueObjectHandle146&& aOther) {
     FreeHandle();
     mValue = aOther.mValue;
     aOther.mValue = 0;
@@ -2909,20 +2909,20 @@ class FfiValueObjectHandle164 {
     return temp;
   }
 
-  static FfiValueObjectHandle164 FromRust(uint64_t aValue) {
-    return FfiValueObjectHandle164(aValue);
+  static FfiValueObjectHandle146 FromRust(uint64_t aValue) {
+    return FfiValueObjectHandle146(aValue);
   }
 
   void FreeHandle() {
     if (mValue) {
       RustCallStatus callStatus{};
-      (uniffi_remote_settings_fn_free_remotesettingsclient)(mValue, &callStatus);
+      (uniffi_remote_settings_fn_free_remotesettingsservice)(mValue, &callStatus);
       // No need to check `RustCallStatus`, it's only part of the API to match
       // other FFI calls.  The free function can never fail.
     }
   }
 
-  ~FfiValueObjectHandle164() {
+  ~FfiValueObjectHandle146() {
     // If the pointer is non-null, this means Lift/IntoRust was never called
     // because there was some failure along the way. Free the pointer to avoid a
     // leak
@@ -2931,23 +2931,23 @@ class FfiValueObjectHandle164 {
 };
 
 const static mozilla::uniffi::UniFFIPointerType kPointerType19 {
-  "remote_settings::RemoteSettingsService"_ns,
-  uniffi_remote_settings_fn_clone_remotesettingsservice,
-  uniffi_remote_settings_fn_free_remotesettingsservice,
+  "relevancy::RelevancyStore"_ns,
+  uniffi_relevancy_fn_clone_relevancystore,
+  uniffi_relevancy_fn_free_relevancystore,
 };
-class FfiValueObjectHandle146 {
+class FfiValueObjectHandle2729 {
  private:
   uint64_t mValue = 0;
 
  public:
-  FfiValueObjectHandle146() = default;
-  explicit FfiValueObjectHandle146(uint64_t aValue) : mValue(aValue) {}
+  FfiValueObjectHandle2729() = default;
+  explicit FfiValueObjectHandle2729(uint64_t aValue) : mValue(aValue) {}
 
   // Delete copy constructor and assignment as this type is non-copyable.
-  FfiValueObjectHandle146(const FfiValueObjectHandle146&) = delete;
-  FfiValueObjectHandle146& operator=(const FfiValueObjectHandle146&) = delete;
+  FfiValueObjectHandle2729(const FfiValueObjectHandle2729&) = delete;
+  FfiValueObjectHandle2729& operator=(const FfiValueObjectHandle2729&) = delete;
 
-  FfiValueObjectHandle146& operator=(FfiValueObjectHandle146&& aOther) {
+  FfiValueObjectHandle2729& operator=(FfiValueObjectHandle2729&& aOther) {
     FreeHandle();
     mValue = aOther.mValue;
     aOther.mValue = 0;
@@ -2989,20 +2989,20 @@ class FfiValueObjectHandle146 {
     return temp;
   }
 
-  static FfiValueObjectHandle146 FromRust(uint64_t aValue) {
-    return FfiValueObjectHandle146(aValue);
+  static FfiValueObjectHandle2729 FromRust(uint64_t aValue) {
+    return FfiValueObjectHandle2729(aValue);
   }
 
   void FreeHandle() {
     if (mValue) {
       RustCallStatus callStatus{};
-      (uniffi_remote_settings_fn_free_remotesettingsservice)(mValue, &callStatus);
+      (uniffi_relevancy_fn_free_relevancystore)(mValue, &callStatus);
       // No need to check `RustCallStatus`, it's only part of the API to match
       // other FFI calls.  The free function can never fail.
     }
   }
 
-  ~FfiValueObjectHandle146() {
+  ~FfiValueObjectHandle2729() {
     // If the pointer is non-null, this means Lift/IntoRust was never called
     // because there was some failure along the way. Free the pointer to avoid a
     // leak
@@ -4702,7 +4702,7 @@ class FfiValueObjectHandle53 {
 };
 
 // Forward declare the free function, which is defined later on in `CallbackInterfaces.cpp`
-extern "C" void callback_free_1(uint64_t uniffiHandle);
+extern "C" void callback_free_4(uint64_t uniffiHandle);
 
 // FfiValue class for ContextIdCallback callback interface handles
 //
@@ -4751,7 +4751,7 @@ class FfiValueObjectHandle94 {
     // A non-zero value indicates that we own a callback handle that was never passed to Rust or
     // lifted to JS.  Call the free function to decrease the refcount.
     if (mValue != 0) {
-        callback_free_1(mValue);
+        callback_free_4(mValue);
         mValue = 0;
     }
   }
@@ -17117,9 +17117,9 @@ public:
 };
 
 #if defined(MOZ_UNIFFI_FIXTURES)
-class ScaffoldingCallHandler501 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler496 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler501() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler496() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_f32,
         ffi_uniffi_bindings_tests_rust_future_free_f32
     ) { }
@@ -17158,9 +17158,9 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler502 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler497 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler502() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler497() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_f64,
         ffi_uniffi_bindings_tests_rust_future_free_f64
     ) { }
@@ -17199,9 +17199,9 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler503 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler498 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler503() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler498() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_i16,
         ffi_uniffi_bindings_tests_rust_future_free_i16
     ) { }
@@ -17240,9 +17240,9 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler504 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler499 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler504() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler499() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_i32,
         ffi_uniffi_bindings_tests_rust_future_free_i32
     ) { }
@@ -17281,9 +17281,9 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler505 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler500 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler505() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler500() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_i64,
         ffi_uniffi_bindings_tests_rust_future_free_i64
     ) { }
@@ -17322,9 +17322,9 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler506 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler501 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler506() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler501() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_i8,
         ffi_uniffi_bindings_tests_rust_future_free_i8
     ) { }
@@ -17363,9 +17363,9 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler507 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler502 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler507() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler502() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_rust_buffer,
         ffi_uniffi_bindings_tests_rust_future_free_rust_buffer
     ) { }
@@ -17404,9 +17404,9 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler508 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler503 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler508() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler503() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_u64,
         ffi_uniffi_bindings_tests_rust_future_free_u64
     ) { }
@@ -17445,9 +17445,9 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler509 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler504 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler509() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler504() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_rust_buffer,
         ffi_uniffi_bindings_tests_rust_future_free_rust_buffer
     ) { }
@@ -17486,9 +17486,9 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler510 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler505 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler510() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler505() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_u16,
         ffi_uniffi_bindings_tests_rust_future_free_u16
     ) { }
@@ -17527,9 +17527,9 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler511 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler506 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler511() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler506() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_u32,
         ffi_uniffi_bindings_tests_rust_future_free_u32
     ) { }
@@ -17568,9 +17568,9 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler512 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler507 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler512() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler507() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_u64,
         ffi_uniffi_bindings_tests_rust_future_free_u64
     ) { }
@@ -17609,9 +17609,9 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler513 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler508 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler513() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler508() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_u8,
         ffi_uniffi_bindings_tests_rust_future_free_u8
     ) { }
@@ -17650,9 +17650,9 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler514 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler509 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler514() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler509() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_rust_buffer,
         ffi_uniffi_bindings_tests_rust_future_free_rust_buffer
     ) { }
@@ -17691,9 +17691,9 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler515 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler510 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler515() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler510() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_void,
         ffi_uniffi_bindings_tests_rust_future_free_void
     ) { }
@@ -17719,7 +17719,7 @@ public:
   void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
   }
 };
-class ScaffoldingCallHandler516 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler511 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueObjectHandle288 mInt{};
@@ -17756,7 +17756,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler517 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler512 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueInt<uint32_t> mValue{};
@@ -17793,7 +17793,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler518 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler513 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueInt<uint32_t> mValue{};
@@ -17830,7 +17830,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler519 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler514 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueRustBuffer mArg{};
@@ -17867,7 +17867,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler520 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler515 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueInt<uint32_t> mInput{};
@@ -17896,7 +17896,7 @@ public:
   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
   }
 };
-class ScaffoldingCallHandler521 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler516 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueInt<uint32_t> mInput{};
@@ -17925,7 +17925,7 @@ public:
   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
   }
 };
-class ScaffoldingCallHandler522 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler517 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueRustBuffer mTheArgument{};
@@ -17962,7 +17962,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler523 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler518 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
 
@@ -17989,9 +17989,9 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler524 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler519 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler524() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler519() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_u32,
         ffi_uniffi_bindings_tests_rust_future_free_u32
     ) { }
@@ -18030,9 +18030,9 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler525 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler520 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler525() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler520() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_void,
         ffi_uniffi_bindings_tests_rust_future_free_void
     ) { }
@@ -18064,9 +18064,9 @@ public:
   void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
   }
 };
-class ScaffoldingCallHandler526 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler521 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler526() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler521() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_void,
         ffi_uniffi_bindings_tests_rust_future_free_void
     ) { }
@@ -18104,9 +18104,9 @@ public:
   void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
   }
 };
-class ScaffoldingCallHandler527 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler522 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler527() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler522() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_rust_buffer,
         ffi_uniffi_bindings_tests_rust_future_free_rust_buffer
     ) { }
@@ -18151,9 +18151,9 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler528 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler523 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler528() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler523() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_u32,
         ffi_uniffi_bindings_tests_rust_future_free_u32
     ) { }
@@ -18192,9 +18192,9 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler529 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler524 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler529() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler524() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_void,
         ffi_uniffi_bindings_tests_rust_future_free_void
     ) { }
@@ -18226,9 +18226,9 @@ public:
   void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
   }
 };
-class ScaffoldingCallHandler530 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler525 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler530() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler525() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_void,
         ffi_uniffi_bindings_tests_rust_future_free_void
     ) { }
@@ -18266,9 +18266,9 @@ public:
   void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
   }
 };
-class ScaffoldingCallHandler531 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler526 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler531() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler526() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_rust_buffer,
         ffi_uniffi_bindings_tests_rust_future_free_rust_buffer
     ) { }
@@ -18313,7 +18313,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler532 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler527 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueObjectHandle295 mCbi{};
@@ -18350,7 +18350,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler533 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler528 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueObjectHandle295 mCbi{};
@@ -18379,7 +18379,7 @@ public:
   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
   }
 };
-class ScaffoldingCallHandler534 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler529 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueObjectHandle295 mCbi{};
@@ -18414,7 +18414,7 @@ public:
   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
   }
 };
-class ScaffoldingCallHandler535 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler530 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueObjectHandle295 mCbi{};
@@ -18457,7 +18457,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler536 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler531 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueObjectHandle290 mInt{};
@@ -18494,7 +18494,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler537 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler532 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueObjectHandle290 mInt{};
@@ -18523,7 +18523,7 @@ public:
   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
   }
 };
-class ScaffoldingCallHandler538 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler533 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueObjectHandle290 mInt{};
@@ -18558,7 +18558,7 @@ public:
   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
   }
 };
-class ScaffoldingCallHandler539 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler534 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueObjectHandle290 mInt{};
@@ -18601,7 +18601,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler540 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler535 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueObjectHandle289 mInt{};
@@ -18638,7 +18638,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler541 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler536 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueRustBuffer mIntList{};
@@ -18675,7 +18675,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler542 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler537 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueInt<int8_t> mA{};
@@ -18712,7 +18712,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler543 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler538 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueRustBuffer mA{};
@@ -18749,7 +18749,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler544 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler539 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueRustBuffer mEn{};
@@ -18786,7 +18786,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler545 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler540 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueRustBuffer mRec{};
@@ -18823,7 +18823,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler546 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler541 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueInt<uint64_t> mHandle{};
@@ -18860,7 +18860,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler547 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler542 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueRustBuffer mEn{};
@@ -18897,7 +18897,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler548 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler543 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueRustBuffer mEn{};
@@ -18934,7 +18934,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler549 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler544 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueFloat<float> mA{};
@@ -18971,7 +18971,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler550 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler545 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueFloat<double> mA{};
@@ -19008,7 +19008,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler551 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler546 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueRustBuffer mA{};
@@ -19045,7 +19045,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler552 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler547 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueInt<int16_t> mA{};
@@ -19082,7 +19082,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler553 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler548 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueInt<int32_t> mA{};
@@ -19119,7 +19119,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler554 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler549 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueInt<int64_t> mA{};
@@ -19156,7 +19156,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler555 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler550 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueInt<int8_t> mA{};
@@ -19193,7 +19193,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler556 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler551 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueRustBuffer mA{};
@@ -19230,7 +19230,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler557 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler552 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueRustBuffer mRec{};
@@ -19267,7 +19267,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler558 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler553 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueRustBuffer mA{};
@@ -19304,7 +19304,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler559 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler554 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueObjectHandle290 mInt{};
@@ -19341,7 +19341,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler560 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler555 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueRustBuffer mIntList{};
@@ -19378,7 +19378,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler561 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler556 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueInt<int64_t> mTime{};
@@ -19415,7 +19415,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler562 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler557 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueFloat<double> mTime{};
@@ -19452,7 +19452,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler563 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler558 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueFloat<float> mTime{};
@@ -19489,7 +19489,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler564 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler559 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueInt<uint16_t> mA{};
@@ -19526,7 +19526,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler565 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler560 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueInt<uint32_t> mA{};
@@ -19563,7 +19563,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler566 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler561 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueInt<uint64_t> mA{};
@@ -19600,7 +19600,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler567 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler562 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueInt<uint8_t> mA{};
@@ -19637,7 +19637,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler568 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler563 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueRustBuffer mUrl{};
@@ -19674,7 +19674,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler569 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler564 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueRustBuffer mA{};
@@ -19711,7 +19711,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler570 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler565 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueInt<uint8_t> mA{};
@@ -19808,7 +19808,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler571 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler566 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueRustBuffer mInterfaces{};
@@ -19845,7 +19845,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler572 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler567 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
 
@@ -19864,7 +19864,7 @@ public:
   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
   }
 };
-class ScaffoldingCallHandler573 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler568 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueObjectHandle311 mCb{};
@@ -19901,7 +19901,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler574 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler569 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueInt<uint64_t> mCustom{};
@@ -19938,7 +19938,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler575 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler570 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueRustBuffer mEn{};
@@ -19975,7 +19975,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler576 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler571 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueObjectHandle288 mInt{};
@@ -20012,7 +20012,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler577 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler572 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueRustBuffer mRec{};
@@ -20049,7 +20049,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler578 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler573 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueRustBuffer mName{};
@@ -20086,9 +20086,9 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler579 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler574 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler579() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler574() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_rust_buffer,
         ffi_uniffi_bindings_tests_rust_future_free_rust_buffer
     ) { }
@@ -20127,9 +20127,9 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler580 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler575 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler580() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler575() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_void,
         ffi_uniffi_bindings_tests_rust_future_free_void
     ) { }
@@ -20161,9 +20161,9 @@ public:
   void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
   }
 };
-class ScaffoldingCallHandler581 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler576 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler581() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler576() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_u32,
         ffi_uniffi_bindings_tests_rust_future_free_u32
     ) { }
@@ -20202,9 +20202,9 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler582 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler577 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler582() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler577() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_void,
         ffi_uniffi_bindings_tests_rust_future_free_void
     ) { }
@@ -20242,9 +20242,9 @@ public:
   void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
   }
 };
-class ScaffoldingCallHandler583 : public UniffiAsyncCallHandler {
+class ScaffoldingCallHandler578 : public UniffiAsyncCallHandler {
 public:
-  ScaffoldingCallHandler583() : UniffiAsyncCallHandler(
+  ScaffoldingCallHandler578() : UniffiAsyncCallHandler(
         ffi_uniffi_bindings_tests_rust_future_poll_rust_buffer,
         ffi_uniffi_bindings_tests_rust_future_free_rust_buffer
     ) { }
@@ -20289,7 +20289,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler584 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler579 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
 
@@ -20316,7 +20316,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler585 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler580 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueObjectHandle4540 mUniffiPtr{};
@@ -20359,7 +20359,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler586 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler581 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueObjectHandle4540 mUniffiPtr{};
@@ -20402,7 +20402,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler587 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler582 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueInt<uint32_t> mValue{};
@@ -20439,7 +20439,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler588 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler583 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueObjectHandle288 mUniffiPtr{};
@@ -20476,7 +20476,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler589 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler584 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueObjectHandle288 mUniffiPtr{};
@@ -20513,7 +20513,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler590 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler585 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueObjectHandle290 mUniffiPtr{};
@@ -20542,7 +20542,7 @@ public:
   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
   }
 };
-class ScaffoldingCallHandler591 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler586 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueObjectHandle290 mUniffiPtr{};
@@ -20579,7 +20579,7 @@ public:
     );
   }
 };
-class ScaffoldingCallHandler592 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler587 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueObjectHandle290 mUniffiPtr{};
@@ -20614,7 +20614,7 @@ public:
   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
   }
 };
-class ScaffoldingCallHandler593 : public UniffiSyncCallHandler {
+class ScaffoldingCallHandler588 : public UniffiSyncCallHandler {
 private:
   // LowerRustArgs stores the resulting arguments in these fields
   FfiValueObjectHandle290 mUniffiPtr{};
@@ -21609,6 +21609,21 @@ UniquePtr<UniffiSyncCallHandler> GetSyncCallHandler(uint64_t aId) {
     }
 
 #if defined(MOZ_UNIFFI_FIXTURES)
+    case 511: {
+      return std::make_unique<ScaffoldingCallHandler511>();
+    }
+    case 512: {
+      return std::make_unique<ScaffoldingCallHandler512>();
+    }
+    case 513: {
+      return std::make_unique<ScaffoldingCallHandler513>();
+    }
+    case 514: {
+      return std::make_unique<ScaffoldingCallHandler514>();
+    }
+    case 515: {
+      return std::make_unique<ScaffoldingCallHandler515>();
+    }
     case 516: {
       return std::make_unique<ScaffoldingCallHandler516>();
     }
@@ -21618,20 +21633,20 @@ UniquePtr<UniffiSyncCallHandler> GetSyncCallHandler(uint64_t aId) {
     case 518: {
       return std::make_unique<ScaffoldingCallHandler518>();
     }
-    case 519: {
-      return std::make_unique<ScaffoldingCallHandler519>();
+    case 527: {
+      return std::make_unique<ScaffoldingCallHandler527>();
     }
-    case 520: {
-      return std::make_unique<ScaffoldingCallHandler520>();
+    case 528: {
+      return std::make_unique<ScaffoldingCallHandler528>();
     }
-    case 521: {
-      return std::make_unique<ScaffoldingCallHandler521>();
+    case 529: {
+      return std::make_unique<ScaffoldingCallHandler529>();
     }
-    case 522: {
-      return std::make_unique<ScaffoldingCallHandler522>();
+    case 530: {
+      return std::make_unique<ScaffoldingCallHandler530>();
     }
-    case 523: {
-      return std::make_unique<ScaffoldingCallHandler523>();
+    case 531: {
+      return std::make_unique<ScaffoldingCallHandler531>();
     }
     case 532: {
       return std::make_unique<ScaffoldingCallHandler532>();
@@ -21759,20 +21774,20 @@ UniquePtr<UniffiSyncCallHandler> GetSyncCallHandler(uint64_t aId) {
     case 573: {
       return std::make_unique<ScaffoldingCallHandler573>();
     }
-    case 574: {
-      return std::make_unique<ScaffoldingCallHandler574>();
+    case 579: {
+      return std::make_unique<ScaffoldingCallHandler579>();
     }
-    case 575: {
-      return std::make_unique<ScaffoldingCallHandler575>();
+    case 580: {
+      return std::make_unique<ScaffoldingCallHandler580>();
     }
-    case 576: {
-      return std::make_unique<ScaffoldingCallHandler576>();
+    case 581: {
+      return std::make_unique<ScaffoldingCallHandler581>();
     }
-    case 577: {
-      return std::make_unique<ScaffoldingCallHandler577>();
+    case 582: {
+      return std::make_unique<ScaffoldingCallHandler582>();
     }
-    case 578: {
-      return std::make_unique<ScaffoldingCallHandler578>();
+    case 583: {
+      return std::make_unique<ScaffoldingCallHandler583>();
     }
     case 584: {
       return std::make_unique<ScaffoldingCallHandler584>();
@@ -21788,21 +21803,6 @@ UniquePtr<UniffiSyncCallHandler> GetSyncCallHandler(uint64_t aId) {
     }
     case 588: {
       return std::make_unique<ScaffoldingCallHandler588>();
-    }
-    case 589: {
-      return std::make_unique<ScaffoldingCallHandler589>();
-    }
-    case 590: {
-      return std::make_unique<ScaffoldingCallHandler590>();
-    }
-    case 591: {
-      return std::make_unique<ScaffoldingCallHandler591>();
-    }
-    case 592: {
-      return std::make_unique<ScaffoldingCallHandler592>();
-    }
-    case 593: {
-      return std::make_unique<ScaffoldingCallHandler593>();
     }
 #endif /* defined(MOZ_UNIFFI_FIXTURES) */
 #if (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES))
@@ -21837,6 +21837,21 @@ UniquePtr<UniffiAsyncCallHandler> GetAsyncCallHandler(uint64_t aId) {
 
 
 #if defined(MOZ_UNIFFI_FIXTURES)
+    case 496: {
+      return std::make_unique<ScaffoldingCallHandler496>();
+    }
+    case 497: {
+      return std::make_unique<ScaffoldingCallHandler497>();
+    }
+    case 498: {
+      return std::make_unique<ScaffoldingCallHandler498>();
+    }
+    case 499: {
+      return std::make_unique<ScaffoldingCallHandler499>();
+    }
+    case 500: {
+      return std::make_unique<ScaffoldingCallHandler500>();
+    }
     case 501: {
       return std::make_unique<ScaffoldingCallHandler501>();
     }
@@ -21867,20 +21882,20 @@ UniquePtr<UniffiAsyncCallHandler> GetAsyncCallHandler(uint64_t aId) {
     case 510: {
       return std::make_unique<ScaffoldingCallHandler510>();
     }
-    case 511: {
-      return std::make_unique<ScaffoldingCallHandler511>();
+    case 519: {
+      return std::make_unique<ScaffoldingCallHandler519>();
     }
-    case 512: {
-      return std::make_unique<ScaffoldingCallHandler512>();
+    case 520: {
+      return std::make_unique<ScaffoldingCallHandler520>();
     }
-    case 513: {
-      return std::make_unique<ScaffoldingCallHandler513>();
+    case 521: {
+      return std::make_unique<ScaffoldingCallHandler521>();
     }
-    case 514: {
-      return std::make_unique<ScaffoldingCallHandler514>();
+    case 522: {
+      return std::make_unique<ScaffoldingCallHandler522>();
     }
-    case 515: {
-      return std::make_unique<ScaffoldingCallHandler515>();
+    case 523: {
+      return std::make_unique<ScaffoldingCallHandler523>();
     }
     case 524: {
       return std::make_unique<ScaffoldingCallHandler524>();
@@ -21891,35 +21906,20 @@ UniquePtr<UniffiAsyncCallHandler> GetAsyncCallHandler(uint64_t aId) {
     case 526: {
       return std::make_unique<ScaffoldingCallHandler526>();
     }
-    case 527: {
-      return std::make_unique<ScaffoldingCallHandler527>();
+    case 574: {
+      return std::make_unique<ScaffoldingCallHandler574>();
     }
-    case 528: {
-      return std::make_unique<ScaffoldingCallHandler528>();
+    case 575: {
+      return std::make_unique<ScaffoldingCallHandler575>();
     }
-    case 529: {
-      return std::make_unique<ScaffoldingCallHandler529>();
+    case 576: {
+      return std::make_unique<ScaffoldingCallHandler576>();
     }
-    case 530: {
-      return std::make_unique<ScaffoldingCallHandler530>();
+    case 577: {
+      return std::make_unique<ScaffoldingCallHandler577>();
     }
-    case 531: {
-      return std::make_unique<ScaffoldingCallHandler531>();
-    }
-    case 579: {
-      return std::make_unique<ScaffoldingCallHandler579>();
-    }
-    case 580: {
-      return std::make_unique<ScaffoldingCallHandler580>();
-    }
-    case 581: {
-      return std::make_unique<ScaffoldingCallHandler581>();
-    }
-    case 582: {
-      return std::make_unique<ScaffoldingCallHandler582>();
-    }
-    case 583: {
-      return std::make_unique<ScaffoldingCallHandler583>();
+    case 578: {
+      return std::make_unique<ScaffoldingCallHandler578>();
     }
 #endif /* defined(MOZ_UNIFFI_FIXTURES) */
 #if (!(defined(MOZ_WIDGET_ANDROID) || defined(XP_IOS))) || (defined(MOZ_UNIFFI_FIXTURES))
@@ -22457,9 +22457,9 @@ static VTableCallbackInterfaceAdsClientMozAdsTelemetry kUniffiVtable0 {
   callback_interface_method_0_3,
   callback_interface_method_0_4,
 };
-static StaticRefPtr<dom::UniFFICallbackHandler> gUniffiCallbackHandler1;
+static StaticRefPtr<dom::UniFFICallbackHandler> gUniffiCallbackHandler4;
 /**
- * Callback method handler subclass for callback_interface_method_1_0
+ * Callback method handler subclass for callback_interface_method_4_0
  *
  * This is like the handler for an async function except:
  *
@@ -22468,18 +22468,18 @@ static StaticRefPtr<dom::UniFFICallbackHandler> gUniffiCallbackHandler1;
  *   This means ScheduleAsyncCall will schedule `MakeCall` and not do anything
  *   with the result, which is what we want.
  */
-class CallbackInterfaceMethod10 final : public AsyncCallbackMethodHandlerBase {
+class CallbackInterfaceMethod40 final : public AsyncCallbackMethodHandlerBase {
 private:
   // Rust arguments
   FfiValueRustBuffer mContextId{};
   FfiValueInt<int64_t> mCreationDate{};
 
 public:
-  CallbackInterfaceMethod10(
+  CallbackInterfaceMethod40(
       uint64_t aUniffiHandle,
       RustBuffer aContextId,
       int64_t aCreationDate
-  ) : AsyncCallbackMethodHandlerBase ("ContextIdCallback.callback_interface_method_1_0", aUniffiHandle),
+  ) : AsyncCallbackMethodHandlerBase ("ContextIdCallback.callback_interface_method_4_0", aUniffiHandle),
       mContextId(FfiValueRustBuffer::FromRust(aContextId)),
       mCreationDate(FfiValueInt<int64_t>::FromRust(aCreationDate)){ }
 
@@ -22508,22 +22508,22 @@ public:
 };
 
 /**
- * callback_interface_method_1_0 -- C function to handle the callback method
+ * callback_interface_method_4_0 -- C function to handle the callback method
  *
  * This is what Rust calls when it invokes a callback method.
  */
-extern "C" void callback_interface_method_1_0(
+extern "C" void callback_interface_method_4_0(
   uint64_t aUniffiHandle,
   RustBuffer contextId,
   int64_t creationDate,
   void* aUniffiOutReturn,
   RustCallStatus* uniffiOutStatus
 ) {
-  UniquePtr<AsyncCallbackMethodHandlerBase> handler = std::make_unique<CallbackInterfaceMethod10>(aUniffiHandle, contextId, creationDate);
-  AsyncCallbackMethodHandlerBase::ScheduleAsyncCall(std::move(handler), &gUniffiCallbackHandler1);
+  UniquePtr<AsyncCallbackMethodHandlerBase> handler = std::make_unique<CallbackInterfaceMethod40>(aUniffiHandle, contextId, creationDate);
+  AsyncCallbackMethodHandlerBase::ScheduleAsyncCall(std::move(handler), &gUniffiCallbackHandler4);
 }
 /**
- * Callback method handler subclass for callback_interface_method_1_1
+ * Callback method handler subclass for callback_interface_method_4_1
  *
  * This is like the handler for an async function except:
  *
@@ -22532,16 +22532,16 @@ extern "C" void callback_interface_method_1_0(
  *   This means ScheduleAsyncCall will schedule `MakeCall` and not do anything
  *   with the result, which is what we want.
  */
-class CallbackInterfaceMethod11 final : public AsyncCallbackMethodHandlerBase {
+class CallbackInterfaceMethod41 final : public AsyncCallbackMethodHandlerBase {
 private:
   // Rust arguments
   FfiValueRustBuffer mOldContextId{};
 
 public:
-  CallbackInterfaceMethod11(
+  CallbackInterfaceMethod41(
       uint64_t aUniffiHandle,
       RustBuffer aOldContextId
-  ) : AsyncCallbackMethodHandlerBase ("ContextIdCallback.callback_interface_method_1_1", aUniffiHandle),
+  ) : AsyncCallbackMethodHandlerBase ("ContextIdCallback.callback_interface_method_4_1", aUniffiHandle),
       mOldContextId(FfiValueRustBuffer::FromRust(aOldContextId)){ }
 
   MOZ_CAN_RUN_SCRIPT
@@ -22565,40 +22565,40 @@ public:
 };
 
 /**
- * callback_interface_method_1_1 -- C function to handle the callback method
+ * callback_interface_method_4_1 -- C function to handle the callback method
  *
  * This is what Rust calls when it invokes a callback method.
  */
-extern "C" void callback_interface_method_1_1(
+extern "C" void callback_interface_method_4_1(
   uint64_t aUniffiHandle,
   RustBuffer oldContextId,
   void* aUniffiOutReturn,
   RustCallStatus* uniffiOutStatus
 ) {
-  UniquePtr<AsyncCallbackMethodHandlerBase> handler = std::make_unique<CallbackInterfaceMethod11>(aUniffiHandle, oldContextId);
-  AsyncCallbackMethodHandlerBase::ScheduleAsyncCall(std::move(handler), &gUniffiCallbackHandler1);
+  UniquePtr<AsyncCallbackMethodHandlerBase> handler = std::make_unique<CallbackInterfaceMethod41>(aUniffiHandle, oldContextId);
+  AsyncCallbackMethodHandlerBase::ScheduleAsyncCall(std::move(handler), &gUniffiCallbackHandler4);
 }
 
-extern "C" void callback_free_1(uint64_t aUniffiHandle) {
+extern "C" void callback_free_4(uint64_t aUniffiHandle) {
   if (CallbackHandleRelease(aUniffiHandle) == 0) {
    // Callback object handles are keys in a map stored in the JS handler. To
    // handle the free call, schedule a fire-and-forget JS call to remove the key.
    AsyncCallbackMethodHandlerBase::ScheduleAsyncCall(
       std::make_unique<CallbackFreeHandler>("ContextIdCallback.uniffi_free", aUniffiHandle),
-      &gUniffiCallbackHandler1);
+      &gUniffiCallbackHandler4);
   }
 }
 
-extern "C" uint64_t callback_clone_1(uint64_t aUniffiHandle) {
+extern "C" uint64_t callback_clone_4(uint64_t aUniffiHandle) {
   CallbackHandleAddRef(aUniffiHandle);
   return aUniffiHandle;
 }
 
-static VTableCallbackInterfaceContextIdContextIdCallback kUniffiVtable1 {
-  callback_free_1,
-  callback_clone_1,
-  callback_interface_method_1_0,
-  callback_interface_method_1_1,
+static VTableCallbackInterfaceContextIdContextIdCallback kUniffiVtable4 {
+  callback_free_4,
+  callback_clone_4,
+  callback_interface_method_4_0,
+  callback_interface_method_4_1,
 };
 static StaticRefPtr<dom::UniFFICallbackHandler> gUniffiCallbackHandler6;
 /**
@@ -22678,6 +22678,129 @@ static VTableCallbackInterfaceTracingEventSink kUniffiVtable6 {
   callback_clone_6,
   callback_interface_method_6_0,
 };
+static StaticRefPtr<dom::UniFFICallbackHandler> gUniffiCallbackHandler1;
+/**
+ * callback_interface_method_1_0 -- C function to handle the callback method
+ *
+ * This is what Rust calls when it invokes a callback method.
+ */
+extern "C" void callback_interface_method_1_0(
+  uint64_t aUniffiHandle,
+  RustBuffer aCiphertext,
+  RustBuffer* aUniffiOutReturn,
+  RustCallStatus* aUniffiOutStatus
+) {
+  MOZ_RELEASE_ASSERT(NS_IsMainThread());
+  // Take our own reference to the callback handler to ensure that it
+  // stays alive for the duration of this call
+  RefPtr<dom::UniFFICallbackHandler> jsHandler = gUniffiCallbackHandler1;
+  // Create a JS context for the call
+  JSObject* global = jsHandler->CallbackGlobalOrNull();
+  if (!global) {
+    MOZ_LOG(gUniffiLogger, LogLevel::Error, ("[callback_interface_method_1_0] JS handler has null global"));
+    return;
+  }
+  dom::AutoEntryScript aes(global, "callback_interface_method_1_0");
+
+  // Convert arguments
+  nsTArray<dom::OwningUniFFIScaffoldingValue> uniffiArgs;
+  SequenceRooter<dom::OwningUniFFIScaffoldingValue> uniffiArgsRooter(aes.cx(), &uniffiArgs);
+  if (!uniffiArgs.AppendElements(1, mozilla::fallible)) {
+    MOZ_LOG(gUniffiLogger, LogLevel::Error, ("[callback_interface_method_1_0] Failed to allocate arguments"));
+    return;
+  }
+  IgnoredErrorResult error;
+  FfiValueRustBuffer ciphertext = FfiValueRustBuffer::FromRust(aCiphertext);
+  ciphertext.Lift(aes.cx(), &uniffiArgs[0], error);
+  if (error.Failed()) {
+    MOZ_LOG(
+        gUniffiLogger, LogLevel::Error,
+        ("[callback_interface_method_1_0] Failed to lift ciphertext"));
+    return;
+  }
+
+  RootedDictionary<UniFFIScaffoldingCallResult> callResult(aes.cx());
+  jsHandler->CallSync(aUniffiHandle, 0, uniffiArgs, callResult, error);
+  if (error.Failed()) {
+    MOZ_LOG(
+        gUniffiLogger, LogLevel::Error,
+        ("[callback_interface_method_1_0] Error invoking JS handler"));
+    return;
+  }
+  *aUniffiOutReturn = CallbackLowerReturnRustBuffer::Lower(callResult, aUniffiOutStatus, error);
+  }
+/**
+ * callback_interface_method_1_1 -- C function to handle the callback method
+ *
+ * This is what Rust calls when it invokes a callback method.
+ */
+extern "C" void callback_interface_method_1_1(
+  uint64_t aUniffiHandle,
+  RustBuffer aCleartext,
+  RustBuffer* aUniffiOutReturn,
+  RustCallStatus* aUniffiOutStatus
+) {
+  MOZ_RELEASE_ASSERT(NS_IsMainThread());
+  // Take our own reference to the callback handler to ensure that it
+  // stays alive for the duration of this call
+  RefPtr<dom::UniFFICallbackHandler> jsHandler = gUniffiCallbackHandler1;
+  // Create a JS context for the call
+  JSObject* global = jsHandler->CallbackGlobalOrNull();
+  if (!global) {
+    MOZ_LOG(gUniffiLogger, LogLevel::Error, ("[callback_interface_method_1_1] JS handler has null global"));
+    return;
+  }
+  dom::AutoEntryScript aes(global, "callback_interface_method_1_1");
+
+  // Convert arguments
+  nsTArray<dom::OwningUniFFIScaffoldingValue> uniffiArgs;
+  SequenceRooter<dom::OwningUniFFIScaffoldingValue> uniffiArgsRooter(aes.cx(), &uniffiArgs);
+  if (!uniffiArgs.AppendElements(1, mozilla::fallible)) {
+    MOZ_LOG(gUniffiLogger, LogLevel::Error, ("[callback_interface_method_1_1] Failed to allocate arguments"));
+    return;
+  }
+  IgnoredErrorResult error;
+  FfiValueRustBuffer cleartext = FfiValueRustBuffer::FromRust(aCleartext);
+  cleartext.Lift(aes.cx(), &uniffiArgs[0], error);
+  if (error.Failed()) {
+    MOZ_LOG(
+        gUniffiLogger, LogLevel::Error,
+        ("[callback_interface_method_1_1] Failed to lift cleartext"));
+    return;
+  }
+
+  RootedDictionary<UniFFIScaffoldingCallResult> callResult(aes.cx());
+  jsHandler->CallSync(aUniffiHandle, 1, uniffiArgs, callResult, error);
+  if (error.Failed()) {
+    MOZ_LOG(
+        gUniffiLogger, LogLevel::Error,
+        ("[callback_interface_method_1_1] Error invoking JS handler"));
+    return;
+  }
+  *aUniffiOutReturn = CallbackLowerReturnRustBuffer::Lower(callResult, aUniffiOutStatus, error);
+  }
+
+extern "C" void callback_free_1(uint64_t aUniffiHandle) {
+  if (CallbackHandleRelease(aUniffiHandle) == 0) {
+   // Callback object handles are keys in a map stored in the JS handler. To
+   // handle the free call, schedule a fire-and-forget JS call to remove the key.
+   AsyncCallbackMethodHandlerBase::ScheduleAsyncCall(
+      std::make_unique<CallbackFreeHandler>("EncryptorDecryptor.uniffi_free", aUniffiHandle),
+      &gUniffiCallbackHandler1);
+  }
+}
+
+extern "C" uint64_t callback_clone_1(uint64_t aUniffiHandle) {
+  CallbackHandleAddRef(aUniffiHandle);
+  return aUniffiHandle;
+}
+
+static VTableCallbackInterfaceDbCryptoEncryptorDecryptor kUniffiVtable1 {
+  callback_free_1,
+  callback_clone_1,
+  callback_interface_method_1_0,
+  callback_interface_method_1_1,
+};
 static StaticRefPtr<dom::UniFFICallbackHandler> gUniffiCallbackHandler2;
 /**
  * callback_interface_method_2_0 -- C function to handle the callback method
@@ -22686,7 +22809,6 @@ static StaticRefPtr<dom::UniFFICallbackHandler> gUniffiCallbackHandler2;
  */
 extern "C" void callback_interface_method_2_0(
   uint64_t aUniffiHandle,
-  RustBuffer aCiphertext,
   RustBuffer* aUniffiOutReturn,
   RustCallStatus* aUniffiOutStatus
 ) {
@@ -22705,19 +22827,11 @@ extern "C" void callback_interface_method_2_0(
   // Convert arguments
   nsTArray<dom::OwningUniFFIScaffoldingValue> uniffiArgs;
   SequenceRooter<dom::OwningUniFFIScaffoldingValue> uniffiArgsRooter(aes.cx(), &uniffiArgs);
-  if (!uniffiArgs.AppendElements(1, mozilla::fallible)) {
+  if (!uniffiArgs.AppendElements(0, mozilla::fallible)) {
     MOZ_LOG(gUniffiLogger, LogLevel::Error, ("[callback_interface_method_2_0] Failed to allocate arguments"));
     return;
   }
   IgnoredErrorResult error;
-  FfiValueRustBuffer ciphertext = FfiValueRustBuffer::FromRust(aCiphertext);
-  ciphertext.Lift(aes.cx(), &uniffiArgs[0], error);
-  if (error.Failed()) {
-    MOZ_LOG(
-        gUniffiLogger, LogLevel::Error,
-        ("[callback_interface_method_2_0] Failed to lift ciphertext"));
-    return;
-  }
 
   RootedDictionary<UniFFIScaffoldingCallResult> callResult(aes.cx());
   jsHandler->CallSync(aUniffiHandle, 0, uniffiArgs, callResult, error);
@@ -22729,63 +22843,13 @@ extern "C" void callback_interface_method_2_0(
   }
   *aUniffiOutReturn = CallbackLowerReturnRustBuffer::Lower(callResult, aUniffiOutStatus, error);
   }
-/**
- * callback_interface_method_2_1 -- C function to handle the callback method
- *
- * This is what Rust calls when it invokes a callback method.
- */
-extern "C" void callback_interface_method_2_1(
-  uint64_t aUniffiHandle,
-  RustBuffer aCleartext,
-  RustBuffer* aUniffiOutReturn,
-  RustCallStatus* aUniffiOutStatus
-) {
-  MOZ_RELEASE_ASSERT(NS_IsMainThread());
-  // Take our own reference to the callback handler to ensure that it
-  // stays alive for the duration of this call
-  RefPtr<dom::UniFFICallbackHandler> jsHandler = gUniffiCallbackHandler2;
-  // Create a JS context for the call
-  JSObject* global = jsHandler->CallbackGlobalOrNull();
-  if (!global) {
-    MOZ_LOG(gUniffiLogger, LogLevel::Error, ("[callback_interface_method_2_1] JS handler has null global"));
-    return;
-  }
-  dom::AutoEntryScript aes(global, "callback_interface_method_2_1");
-
-  // Convert arguments
-  nsTArray<dom::OwningUniFFIScaffoldingValue> uniffiArgs;
-  SequenceRooter<dom::OwningUniFFIScaffoldingValue> uniffiArgsRooter(aes.cx(), &uniffiArgs);
-  if (!uniffiArgs.AppendElements(1, mozilla::fallible)) {
-    MOZ_LOG(gUniffiLogger, LogLevel::Error, ("[callback_interface_method_2_1] Failed to allocate arguments"));
-    return;
-  }
-  IgnoredErrorResult error;
-  FfiValueRustBuffer cleartext = FfiValueRustBuffer::FromRust(aCleartext);
-  cleartext.Lift(aes.cx(), &uniffiArgs[0], error);
-  if (error.Failed()) {
-    MOZ_LOG(
-        gUniffiLogger, LogLevel::Error,
-        ("[callback_interface_method_2_1] Failed to lift cleartext"));
-    return;
-  }
-
-  RootedDictionary<UniFFIScaffoldingCallResult> callResult(aes.cx());
-  jsHandler->CallSync(aUniffiHandle, 1, uniffiArgs, callResult, error);
-  if (error.Failed()) {
-    MOZ_LOG(
-        gUniffiLogger, LogLevel::Error,
-        ("[callback_interface_method_2_1] Error invoking JS handler"));
-    return;
-  }
-  *aUniffiOutReturn = CallbackLowerReturnRustBuffer::Lower(callResult, aUniffiOutStatus, error);
-  }
 
 extern "C" void callback_free_2(uint64_t aUniffiHandle) {
   if (CallbackHandleRelease(aUniffiHandle) == 0) {
    // Callback object handles are keys in a map stored in the JS handler. To
    // handle the free call, schedule a fire-and-forget JS call to remove the key.
    AsyncCallbackMethodHandlerBase::ScheduleAsyncCall(
-      std::make_unique<CallbackFreeHandler>("EncryptorDecryptor.uniffi_free", aUniffiHandle),
+      std::make_unique<CallbackFreeHandler>("KeyManager.uniffi_free", aUniffiHandle),
       &gUniffiCallbackHandler2);
   }
 }
@@ -22795,94 +22859,30 @@ extern "C" uint64_t callback_clone_2(uint64_t aUniffiHandle) {
   return aUniffiHandle;
 }
 
-static VTableCallbackInterfaceDbCryptoEncryptorDecryptor kUniffiVtable2 {
+static VTableCallbackInterfaceDbCryptoKeyManager kUniffiVtable2 {
   callback_free_2,
   callback_clone_2,
   callback_interface_method_2_0,
-  callback_interface_method_2_1,
 };
 static StaticRefPtr<dom::UniFFICallbackHandler> gUniffiCallbackHandler3;
 /**
- * callback_interface_method_3_0 -- C function to handle the callback method
- *
- * This is what Rust calls when it invokes a callback method.
- */
-extern "C" void callback_interface_method_3_0(
-  uint64_t aUniffiHandle,
-  RustBuffer* aUniffiOutReturn,
-  RustCallStatus* aUniffiOutStatus
-) {
-  MOZ_RELEASE_ASSERT(NS_IsMainThread());
-  // Take our own reference to the callback handler to ensure that it
-  // stays alive for the duration of this call
-  RefPtr<dom::UniFFICallbackHandler> jsHandler = gUniffiCallbackHandler3;
-  // Create a JS context for the call
-  JSObject* global = jsHandler->CallbackGlobalOrNull();
-  if (!global) {
-    MOZ_LOG(gUniffiLogger, LogLevel::Error, ("[callback_interface_method_3_0] JS handler has null global"));
-    return;
-  }
-  dom::AutoEntryScript aes(global, "callback_interface_method_3_0");
-
-  // Convert arguments
-  nsTArray<dom::OwningUniFFIScaffoldingValue> uniffiArgs;
-  SequenceRooter<dom::OwningUniFFIScaffoldingValue> uniffiArgsRooter(aes.cx(), &uniffiArgs);
-  if (!uniffiArgs.AppendElements(0, mozilla::fallible)) {
-    MOZ_LOG(gUniffiLogger, LogLevel::Error, ("[callback_interface_method_3_0] Failed to allocate arguments"));
-    return;
-  }
-  IgnoredErrorResult error;
-
-  RootedDictionary<UniFFIScaffoldingCallResult> callResult(aes.cx());
-  jsHandler->CallSync(aUniffiHandle, 0, uniffiArgs, callResult, error);
-  if (error.Failed()) {
-    MOZ_LOG(
-        gUniffiLogger, LogLevel::Error,
-        ("[callback_interface_method_3_0] Error invoking JS handler"));
-    return;
-  }
-  *aUniffiOutReturn = CallbackLowerReturnRustBuffer::Lower(callResult, aUniffiOutStatus, error);
-  }
-
-extern "C" void callback_free_3(uint64_t aUniffiHandle) {
-  if (CallbackHandleRelease(aUniffiHandle) == 0) {
-   // Callback object handles are keys in a map stored in the JS handler. To
-   // handle the free call, schedule a fire-and-forget JS call to remove the key.
-   AsyncCallbackMethodHandlerBase::ScheduleAsyncCall(
-      std::make_unique<CallbackFreeHandler>("KeyManager.uniffi_free", aUniffiHandle),
-      &gUniffiCallbackHandler3);
-  }
-}
-
-extern "C" uint64_t callback_clone_3(uint64_t aUniffiHandle) {
-  CallbackHandleAddRef(aUniffiHandle);
-  return aUniffiHandle;
-}
-
-static VTableCallbackInterfaceDbCryptoKeyManager kUniffiVtable3 {
-  callback_free_3,
-  callback_clone_3,
-  callback_interface_method_3_0,
-};
-static StaticRefPtr<dom::UniFFICallbackHandler> gUniffiCallbackHandler4;
-/**
- * Callback method handler subclass for callback_interface_method_4_0
+ * Callback method handler subclass for callback_interface_method_3_0
  *
  * This handles the specifics of the async call.
  * AsyncCallbackMethodHandlerBase::ScheduleAsyncCall handles the general parts.
  */
-class CallbackInterfaceMethod40 final : public AsyncCallbackMethodHandlerBase {
+class CallbackInterfaceMethod30 final : public AsyncCallbackMethodHandlerBase {
 private:
   // Rust arguments
   ForeignFutureCompleterust_buffer mUniffiCompleteCallback;
   uint64_t mUniffiCallbackData;
 
 public:
-  CallbackInterfaceMethod40(
+  CallbackInterfaceMethod30(
       uint64_t aUniffiHandle,
       ForeignFutureCompleterust_buffer aUniffiCompleteCallback,
       uint64_t aUniffiCallbackData
-  ) : AsyncCallbackMethodHandlerBase ("PrimaryPasswordAuthenticator.callback_interface_method_4_0", aUniffiHandle),
+  ) : AsyncCallbackMethodHandlerBase ("PrimaryPasswordAuthenticator.callback_interface_method_3_0", aUniffiHandle),
       mUniffiCompleteCallback(aUniffiCompleteCallback),
       mUniffiCallbackData(aUniffiCallbackData) { }
 
@@ -22914,7 +22914,7 @@ public:
     mUniffiCompleteCallback = nullptr;
   }
 
-  ~CallbackInterfaceMethod40() {
+  ~CallbackInterfaceMethod30() {
     if (mUniffiCompleteCallback) {
       MOZ_LOG(gUniffiLogger, LogLevel::Error, ("[CallbackLowerReturnRustBuffer] promise never completed"));
       ForeignFutureResultRustBuffer result{};
@@ -22925,11 +22925,11 @@ public:
 };
 
 /**
- * callback_interface_method_4_0 -- C function to handle the callback method
+ * callback_interface_method_3_0 -- C function to handle the callback method
  *
  * This is what Rust calls when it invokes a callback method.
  */
-extern "C" void callback_interface_method_4_0(
+extern "C" void callback_interface_method_3_0(
   uint64_t aUniffiHandle,
   ForeignFutureCompleterust_buffer aUniffiForeignFutureCallback,
   uint64_t aUniffiForeignFutureCallbackData,
@@ -22938,31 +22938,31 @@ extern "C" void callback_interface_method_4_0(
   // it.
   ForeignFutureDroppedCallbackStruct *aUniffiOutForeignFuture
 ) {
-  UniquePtr<AsyncCallbackMethodHandlerBase> handler = std::make_unique<CallbackInterfaceMethod40>(
+  UniquePtr<AsyncCallbackMethodHandlerBase> handler = std::make_unique<CallbackInterfaceMethod30>(
         aUniffiHandle,
         aUniffiForeignFutureCallback,
         aUniffiForeignFutureCallbackData);
   // Now that everything is set up, schedule the call in the JS main thread.
-  AsyncCallbackMethodHandlerBase::ScheduleAsyncCall(std::move(handler), &gUniffiCallbackHandler4);
+  AsyncCallbackMethodHandlerBase::ScheduleAsyncCall(std::move(handler), &gUniffiCallbackHandler3);
 }
 /**
- * Callback method handler subclass for callback_interface_method_4_1
+ * Callback method handler subclass for callback_interface_method_3_1
  *
  * This handles the specifics of the async call.
  * AsyncCallbackMethodHandlerBase::ScheduleAsyncCall handles the general parts.
  */
-class CallbackInterfaceMethod41 final : public AsyncCallbackMethodHandlerBase {
+class CallbackInterfaceMethod31 final : public AsyncCallbackMethodHandlerBase {
 private:
   // Rust arguments
   ForeignFutureCompletevoid mUniffiCompleteCallback;
   uint64_t mUniffiCallbackData;
 
 public:
-  CallbackInterfaceMethod41(
+  CallbackInterfaceMethod31(
       uint64_t aUniffiHandle,
       ForeignFutureCompletevoid aUniffiCompleteCallback,
       uint64_t aUniffiCallbackData
-  ) : AsyncCallbackMethodHandlerBase ("PrimaryPasswordAuthenticator.callback_interface_method_4_1", aUniffiHandle),
+  ) : AsyncCallbackMethodHandlerBase ("PrimaryPasswordAuthenticator.callback_interface_method_3_1", aUniffiHandle),
       mUniffiCompleteCallback(aUniffiCompleteCallback),
       mUniffiCallbackData(aUniffiCallbackData) { }
 
@@ -22994,7 +22994,7 @@ public:
     mUniffiCompleteCallback = nullptr;
   }
 
-  ~CallbackInterfaceMethod41() {
+  ~CallbackInterfaceMethod31() {
     if (mUniffiCompleteCallback) {
       MOZ_LOG(gUniffiLogger, LogLevel::Error, ("[CallbackLowerReturnVoid] promise never completed"));
       ForeignFutureResultVoid result{};
@@ -23005,11 +23005,11 @@ public:
 };
 
 /**
- * callback_interface_method_4_1 -- C function to handle the callback method
+ * callback_interface_method_3_1 -- C function to handle the callback method
  *
  * This is what Rust calls when it invokes a callback method.
  */
-extern "C" void callback_interface_method_4_1(
+extern "C" void callback_interface_method_3_1(
   uint64_t aUniffiHandle,
   ForeignFutureCompletevoid aUniffiForeignFutureCallback,
   uint64_t aUniffiForeignFutureCallbackData,
@@ -23018,31 +23018,31 @@ extern "C" void callback_interface_method_4_1(
   // it.
   ForeignFutureDroppedCallbackStruct *aUniffiOutForeignFuture
 ) {
-  UniquePtr<AsyncCallbackMethodHandlerBase> handler = std::make_unique<CallbackInterfaceMethod41>(
+  UniquePtr<AsyncCallbackMethodHandlerBase> handler = std::make_unique<CallbackInterfaceMethod31>(
         aUniffiHandle,
         aUniffiForeignFutureCallback,
         aUniffiForeignFutureCallbackData);
   // Now that everything is set up, schedule the call in the JS main thread.
-  AsyncCallbackMethodHandlerBase::ScheduleAsyncCall(std::move(handler), &gUniffiCallbackHandler4);
+  AsyncCallbackMethodHandlerBase::ScheduleAsyncCall(std::move(handler), &gUniffiCallbackHandler3);
 }
 /**
- * Callback method handler subclass for callback_interface_method_4_2
+ * Callback method handler subclass for callback_interface_method_3_2
  *
  * This handles the specifics of the async call.
  * AsyncCallbackMethodHandlerBase::ScheduleAsyncCall handles the general parts.
  */
-class CallbackInterfaceMethod42 final : public AsyncCallbackMethodHandlerBase {
+class CallbackInterfaceMethod32 final : public AsyncCallbackMethodHandlerBase {
 private:
   // Rust arguments
   ForeignFutureCompletevoid mUniffiCompleteCallback;
   uint64_t mUniffiCallbackData;
 
 public:
-  CallbackInterfaceMethod42(
+  CallbackInterfaceMethod32(
       uint64_t aUniffiHandle,
       ForeignFutureCompletevoid aUniffiCompleteCallback,
       uint64_t aUniffiCallbackData
-  ) : AsyncCallbackMethodHandlerBase ("PrimaryPasswordAuthenticator.callback_interface_method_4_2", aUniffiHandle),
+  ) : AsyncCallbackMethodHandlerBase ("PrimaryPasswordAuthenticator.callback_interface_method_3_2", aUniffiHandle),
       mUniffiCompleteCallback(aUniffiCompleteCallback),
       mUniffiCallbackData(aUniffiCallbackData) { }
 
@@ -23074,7 +23074,7 @@ public:
     mUniffiCompleteCallback = nullptr;
   }
 
-  ~CallbackInterfaceMethod42() {
+  ~CallbackInterfaceMethod32() {
     if (mUniffiCompleteCallback) {
       MOZ_LOG(gUniffiLogger, LogLevel::Error, ("[CallbackLowerReturnVoid] promise never completed"));
       ForeignFutureResultVoid result{};
@@ -23085,11 +23085,11 @@ public:
 };
 
 /**
- * callback_interface_method_4_2 -- C function to handle the callback method
+ * callback_interface_method_3_2 -- C function to handle the callback method
  *
  * This is what Rust calls when it invokes a callback method.
  */
-extern "C" void callback_interface_method_4_2(
+extern "C" void callback_interface_method_3_2(
   uint64_t aUniffiHandle,
   ForeignFutureCompletevoid aUniffiForeignFutureCallback,
   uint64_t aUniffiForeignFutureCallbackData,
@@ -23098,35 +23098,35 @@ extern "C" void callback_interface_method_4_2(
   // it.
   ForeignFutureDroppedCallbackStruct *aUniffiOutForeignFuture
 ) {
-  UniquePtr<AsyncCallbackMethodHandlerBase> handler = std::make_unique<CallbackInterfaceMethod42>(
+  UniquePtr<AsyncCallbackMethodHandlerBase> handler = std::make_unique<CallbackInterfaceMethod32>(
         aUniffiHandle,
         aUniffiForeignFutureCallback,
         aUniffiForeignFutureCallbackData);
   // Now that everything is set up, schedule the call in the JS main thread.
-  AsyncCallbackMethodHandlerBase::ScheduleAsyncCall(std::move(handler), &gUniffiCallbackHandler4);
+  AsyncCallbackMethodHandlerBase::ScheduleAsyncCall(std::move(handler), &gUniffiCallbackHandler3);
 }
 
-extern "C" void callback_free_4(uint64_t aUniffiHandle) {
+extern "C" void callback_free_3(uint64_t aUniffiHandle) {
   if (CallbackHandleRelease(aUniffiHandle) == 0) {
    // Callback object handles are keys in a map stored in the JS handler. To
    // handle the free call, schedule a fire-and-forget JS call to remove the key.
    AsyncCallbackMethodHandlerBase::ScheduleAsyncCall(
       std::make_unique<CallbackFreeHandler>("PrimaryPasswordAuthenticator.uniffi_free", aUniffiHandle),
-      &gUniffiCallbackHandler4);
+      &gUniffiCallbackHandler3);
   }
 }
 
-extern "C" uint64_t callback_clone_4(uint64_t aUniffiHandle) {
+extern "C" uint64_t callback_clone_3(uint64_t aUniffiHandle) {
   CallbackHandleAddRef(aUniffiHandle);
   return aUniffiHandle;
 }
 
-static VTableCallbackInterfaceDbCryptoPrimaryPasswordAuthenticator kUniffiVtable4 {
-  callback_free_4,
-  callback_clone_4,
-  callback_interface_method_4_0,
-  callback_interface_method_4_1,
-  callback_interface_method_4_2,
+static VTableCallbackInterfaceDbCryptoPrimaryPasswordAuthenticator kUniffiVtable3 {
+  callback_free_3,
+  callback_clone_3,
+  callback_interface_method_3_0,
+  callback_interface_method_3_1,
+  callback_interface_method_3_2,
 };
 static StaticRefPtr<dom::UniFFICallbackHandler> gUniffiCallbackHandler7;
 /**
@@ -24551,14 +24551,14 @@ void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCall
       uniffi_ads_client_fn_init_callback_vtable_mozadstelemetry(&kUniffiVtable0);
       break;
     }
-    case 1: {
-      if (gUniffiCallbackHandler1) {
+    case 4: {
+      if (gUniffiCallbackHandler4) {
         aError.ThrowUnknownError("[UniFFI] Callback handler already registered for ContextIdCallback"_ns);
         return;
       }
 
-      gUniffiCallbackHandler1 = &aCallbackHandler;
-      uniffi_context_id_fn_init_callback_vtable_contextidcallback(&kUniffiVtable1);
+      gUniffiCallbackHandler4 = &aCallbackHandler;
+      uniffi_context_id_fn_init_callback_vtable_contextidcallback(&kUniffiVtable4);
       break;
     }
     case 6: {
@@ -24571,34 +24571,34 @@ void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCall
       uniffi_tracing_support_fn_init_callback_vtable_eventsink(&kUniffiVtable6);
       break;
     }
-    case 2: {
-      if (gUniffiCallbackHandler2) {
+    case 1: {
+      if (gUniffiCallbackHandler1) {
         aError.ThrowUnknownError("[UniFFI] Callback handler already registered for EncryptorDecryptor"_ns);
         return;
       }
 
-      gUniffiCallbackHandler2 = &aCallbackHandler;
-      uniffi_db_crypto_fn_init_callback_vtable_encryptordecryptor(&kUniffiVtable2);
+      gUniffiCallbackHandler1 = &aCallbackHandler;
+      uniffi_db_crypto_fn_init_callback_vtable_encryptordecryptor(&kUniffiVtable1);
       break;
     }
-    case 3: {
-      if (gUniffiCallbackHandler3) {
+    case 2: {
+      if (gUniffiCallbackHandler2) {
         aError.ThrowUnknownError("[UniFFI] Callback handler already registered for KeyManager"_ns);
         return;
       }
 
-      gUniffiCallbackHandler3 = &aCallbackHandler;
-      uniffi_db_crypto_fn_init_callback_vtable_keymanager(&kUniffiVtable3);
+      gUniffiCallbackHandler2 = &aCallbackHandler;
+      uniffi_db_crypto_fn_init_callback_vtable_keymanager(&kUniffiVtable2);
       break;
     }
-    case 4: {
-      if (gUniffiCallbackHandler4) {
+    case 3: {
+      if (gUniffiCallbackHandler3) {
         aError.ThrowUnknownError("[UniFFI] Callback handler already registered for PrimaryPasswordAuthenticator"_ns);
         return;
       }
 
-      gUniffiCallbackHandler4 = &aCallbackHandler;
-      uniffi_db_crypto_fn_init_callback_vtable_primarypasswordauthenticator(&kUniffiVtable4);
+      gUniffiCallbackHandler3 = &aCallbackHandler;
+      uniffi_db_crypto_fn_init_callback_vtable_primarypasswordauthenticator(&kUniffiVtable3);
       break;
     }
     case 7: {
@@ -24699,13 +24699,13 @@ void DeregisterCallbackHandler(uint64_t aInterfaceId, ErrorResult& aError) {
       gUniffiCallbackHandler0 = nullptr;
       break;
     }
-    case 1: {
-      if (!gUniffiCallbackHandler1) {
+    case 4: {
+      if (!gUniffiCallbackHandler4) {
         aError.ThrowUnknownError("[UniFFI] Callback handler not registered for ContextIdCallback"_ns);
         return;
       }
 
-      gUniffiCallbackHandler1 = nullptr;
+      gUniffiCallbackHandler4 = nullptr;
       break;
     }
     case 6: {
@@ -24717,9 +24717,18 @@ void DeregisterCallbackHandler(uint64_t aInterfaceId, ErrorResult& aError) {
       gUniffiCallbackHandler6 = nullptr;
       break;
     }
+    case 1: {
+      if (!gUniffiCallbackHandler1) {
+        aError.ThrowUnknownError("[UniFFI] Callback handler not registered for EncryptorDecryptor"_ns);
+        return;
+      }
+
+      gUniffiCallbackHandler1 = nullptr;
+      break;
+    }
     case 2: {
       if (!gUniffiCallbackHandler2) {
-        aError.ThrowUnknownError("[UniFFI] Callback handler not registered for EncryptorDecryptor"_ns);
+        aError.ThrowUnknownError("[UniFFI] Callback handler not registered for KeyManager"_ns);
         return;
       }
 
@@ -24728,20 +24737,11 @@ void DeregisterCallbackHandler(uint64_t aInterfaceId, ErrorResult& aError) {
     }
     case 3: {
       if (!gUniffiCallbackHandler3) {
-        aError.ThrowUnknownError("[UniFFI] Callback handler not registered for KeyManager"_ns);
-        return;
-      }
-
-      gUniffiCallbackHandler3 = nullptr;
-      break;
-    }
-    case 4: {
-      if (!gUniffiCallbackHandler4) {
         aError.ThrowUnknownError("[UniFFI] Callback handler not registered for PrimaryPasswordAuthenticator"_ns);
         return;
       }
 
-      gUniffiCallbackHandler4 = nullptr;
+      gUniffiCallbackHandler3 = nullptr;
       break;
     }
     case 7: {

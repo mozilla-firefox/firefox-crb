@@ -12,7 +12,7 @@
 [package]
 edition = "2021"
 name = "uniffi_core"
-version = "0.32.2"
+version = "0.33.0"
 build = false
 autolib = false
 autobins = false
@@ -50,6 +50,9 @@ version = "1"
 [dependencies.async-compat]
 version = "0.2.1"
 optional = true
+
+[dependencies.async-trait]
+version = "0.1"
 
 [dependencies.bytes]
 version = "1.11"

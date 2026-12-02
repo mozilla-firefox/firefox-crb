@@ -103,7 +103,15 @@ internal open class ForeignBytes : Structure() {
     class ByValue : ForeignBytes(), Structure.ByValue
 }
 
-// Converter for `&[u8]` / `[ByRef] bytes` arguments.
+// Converter for `&[u8]` / `[ByRef] bytes` AND `&mut [u8]` / `[ByMutRef] bytes`
+// arguments.
+//
+// Both take the identical zero-copy path: a direct `ByteBuffer`'s native
+// address is handed to Rust as a borrow for the duration of the (synchronous)
+// call. For `&mut [u8]` arguments Rust may WRITE through this pointer, and the
+// writes land directly in the caller's `ByteBuffer` — there is no read-only
+// direct-buffer distinction at the JNA layer, so callers that pass a buffer
+// they expect to stay unmodified must not use a `&mut [u8]` function.
 //
 // Only `lower` is valid — zero-copy byte buffers only flow foreign -> Rust,
 // and only in argument position. `lift`, `read`, `write`, and
@@ -113,6 +121,7 @@ internal open class ForeignBytes : Structure() {
 //
 // The provided `ByteBuffer` MUST be direct — only direct buffers have a
 // stable native address that JNA can expose via `getDirectBufferPointer`.
+// Rust borrows [position, limit); position and limit are not changed.
 // The returned `ForeignBytes.ByValue` is only valid for the duration of
 // the FFI call; the Rust side treats it as a borrow.
 internal object FfiConverterByRefBytes : FfiConverter<java.nio.ByteBuffer, ForeignBytes.ByValue> {
@@ -123,7 +132,8 @@ internal object FfiConverterByRefBytes : FfiConverter<java.nio.ByteBuffer, Forei
         fb.len = remaining
         // Zero-length direct buffers: skip getDirectBufferPointer (platform-variable behavior)
         // and pass null. The Rust side treats (null, 0) as &[].
-        fb.data = if (remaining == 0) null else com.sun.jna.Native.getDirectBufferPointer(value)
+        // getDirectBufferPointer ignores position(), so offset the pointer by it.
+        fb.data = if (remaining == 0) null else com.sun.jna.Native.getDirectBufferPointer(value)?.share(value.position().toLong())
         return fb
     }
 
@@ -265,23 +275,71 @@ interface UniffiRustCallStatusErrorHandler<E> {
     fun lift(error_buf: RustBuffer.ByValue): E;
 }
 
+/**
+ * Reusable native memory for the `RustCallStatus` out-parameter of Kotlin -> Rust calls.
+ *
+ * Every FFI function that can fail takes a pointer to a `RustCallStatus`, which Rust writes to
+ * only when the call fails. Passing a `UniffiRustCallStatus` JNA `Structure` for it means
+ * allocating the Structure (and its nested `RustBuffer` and native `Memory`) on every call, and
+ * JNA copying it to and from native memory by reflection before and after the call. That costs
+ * far more than the call itself. Instead, FFI functions take the status as a plain `Pointer` to
+ * this buffer, and a `Structure` is only built when Rust reports an error.
+ *
+ * Rust expects the caller to have set the status to success before the call, and leaves it alone
+ * when the call succeeds. One buffer per thread is enough, even when a call re-enters Rust from a
+ * callback interface on the same thread, as long as whoever reads a failure also resets the
+ * buffer (`takeFailure`). The buffer is then all zeros at every moment except between Rust
+ * writing a failure and the caller reading it, so an inner call's failure can't become the
+ * result of the call it's nested in, and a successful call reads the zeros Rust left untouched.
+ *
+ * Thread safety: each thread has its own buffer (a `ThreadLocal`), and Rust only writes to the
+ * status during the call, on the calling thread, so a buffer is never shared between threads.
+ *
+ * @suppress
+ */
+internal object UniffiRustCallStatusBuffer {
+    private val size: Int = UniffiRustCallStatus().size()
+
+    // Not `ThreadLocal.withInitial`, which needs Android API level 26.
+    private val buffer = object : ThreadLocal<com.sun.jna.Memory>() {
+        override fun initialValue() = com.sun.jna.Memory(size.toLong()).also { it.clear() }
+    }
+
+    // get() is nullable on some platforms (Android) and not on others (JDK).
+    // `!!` ensures it works in both environments.
+    // `get()` never returns a null value since we implement `initialValue()`.
+    fun get(): Pointer = buffer.get()!!
+
+    /** Copy a failed call's status out for the error handlers and reset the buffer to success. */
+    fun takeFailure(buffer: Pointer): UniffiRustCallStatus {
+        val status = UniffiRustCallStatus()
+        status.pointer.write(0, buffer.getByteArray(0, size), 0, size)
+        status.read()
+        buffer.setByte(0, UNIFFI_CALL_SUCCESS)
+        return status
+    }
+}
+
 // Helpers for calling Rust
 // In practice we usually need to be synchronized to call this safely, so it doesn't
 // synchronize itself
 
 // Call a rust function that returns a Result<>.  Pass in the Error class companion that corresponds to the Err
-private inline fun <U, E: kotlin.Exception> uniffiRustCallWithError(errorHandler: UniffiRustCallStatusErrorHandler<E>, callback: (UniffiRustCallStatus) -> U): U {
-    var status = UniffiRustCallStatus()
+//
+// `callback` receives a pointer to the `RustCallStatus` to pass to the FFI function.
+private inline fun <U, E: kotlin.Exception> uniffiRustCallWithError(errorHandler: UniffiRustCallStatusErrorHandler<E>, callback: (Pointer) -> U): U {
+    val status = UniffiRustCallStatusBuffer.get()
     val return_value = callback(status)
-    uniffiCheckCallStatus(errorHandler, status)
+    // `code` is the first field, a single byte.
+    if (status.getByte(0) != UNIFFI_CALL_SUCCESS) {
+        uniffiHandleCallError(errorHandler, UniffiRustCallStatusBuffer.takeFailure(status))
+    }
     return return_value
 }
 
-// Check UniffiRustCallStatus and throw an error if the call wasn't successful
-private fun<E: kotlin.Exception> uniffiCheckCallStatus(errorHandler: UniffiRustCallStatusErrorHandler<E>, status: UniffiRustCallStatus) {
-    if (status.isSuccess()) {
-        return
-    } else if (status.isError()) {
+// Throw the exception for a failed call's UniffiRustCallStatus
+private fun<E: kotlin.Exception> uniffiHandleCallError(errorHandler: UniffiRustCallStatusErrorHandler<E>, status: UniffiRustCallStatus): Nothing {
+    if (status.isError()) {
         throw errorHandler.lift(status.error_buf)
     } else if (status.isPanic()) {
         // when the rust code sees a panic, it tries to construct a rustbuffer
@@ -293,7 +351,7 @@ private fun<E: kotlin.Exception> uniffiCheckCallStatus(errorHandler: UniffiRustC
             throw InternalException("Rust panic")
         }
     } else {
-        throw InternalException("Unknown rust call status: $status.code")
+        throw InternalException("Unknown rust call status: ${status.code}")
     }
 }
 
@@ -310,7 +368,7 @@ object UniffiNullRustCallStatusErrorHandler: UniffiRustCallStatusErrorHandler<In
 }
 
 // Call a rust function that returns a plain value
-private inline fun <U> uniffiRustCall(callback: (UniffiRustCallStatus) -> U): U {
+private inline fun <U> uniffiRustCall(callback: (Pointer) -> U): U {
     return uniffiRustCallWithError(UniffiNullRustCallStatusErrorHandler, callback)
 }
 
@@ -321,7 +379,7 @@ internal inline fun<T> uniffiTraitInterfaceCall(
 ) {
     try {
         writeReturn(makeCall())
-    } catch(e: kotlin.Exception) {
+    } catch(e: kotlin.Throwable) {
         val err = try { e.stackTraceToString() } catch(_: Throwable) { "" }
         callStatus.code = UNIFFI_CALL_UNEXPECTED_ERROR
         callStatus.error_buf = FfiConverterString.lower(err)
@@ -336,7 +394,7 @@ internal inline fun<T, reified E: Throwable> uniffiTraitInterfaceCallWithError(
 ) {
     try {
         writeReturn(makeCall())
-    } catch(e: kotlin.Exception) {
+    } catch(e: kotlin.Throwable) {
         if (e is E) {
             callStatus.code = UNIFFI_CALL_ERROR
             callStatus.error_buf = lowerError(e)
@@ -745,82 +803,83 @@ internal object UniffiLib {
 
     init {
         Native.register(UniffiLib::class.java, findLibraryName(componentName = "tabs"))
+        uniffiEnsureInitialized()
         mozilla.appservices.sync15.uniffiEnsureInitialized()
         
     }
 
     internal fun ensureInitialized() = Unit
-    external fun uniffi_tabs_fn_clone_remotecommandstore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_clone_remotecommandstore(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_tabs_fn_free_remotecommandstore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_free_remotecommandstore(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_tabs_fn_method_remotecommandstore_add_remote_command(`ptr`: Long,`deviceId`: RustBuffer.ByValue,`command`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_remotecommandstore_add_remote_command(`ptr`: Long,`deviceId`: RustBuffer.ByValue,`command`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_tabs_fn_method_remotecommandstore_add_remote_command_at(`ptr`: Long,`deviceId`: RustBuffer.ByValue,`command`: RustBuffer.ByValue,`when`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_remotecommandstore_add_remote_command_at(`ptr`: Long,`deviceId`: RustBuffer.ByValue,`command`: RustBuffer.ByValue,`when`: Long,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_tabs_fn_method_remotecommandstore_get_unsent_commands(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_remotecommandstore_get_unsent_commands(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_tabs_fn_method_remotecommandstore_remove_remote_command(`ptr`: Long,`deviceId`: RustBuffer.ByValue,`command`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_remotecommandstore_remove_remote_command(`ptr`: Long,`deviceId`: RustBuffer.ByValue,`command`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_tabs_fn_method_remotecommandstore_set_pending_command_sent(`ptr`: Long,`command`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_remotecommandstore_set_pending_command_sent(`ptr`: Long,`command`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_tabs_fn_clone_tabsbridgedengine(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_clone_tabsbridgedengine(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_tabs_fn_free_tabsbridgedengine(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_free_tabsbridgedengine(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_tabs_fn_method_tabsbridgedengine_apply(`ptr`: Long,`serverModifiedMillis`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_tabsbridgedengine_apply(`ptr`: Long,`serverModifiedMillis`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_tabs_fn_method_tabsbridgedengine_ensure_current_sync_id(`ptr`: Long,`newSyncId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_tabsbridgedengine_ensure_current_sync_id(`ptr`: Long,`newSyncId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_tabs_fn_method_tabsbridgedengine_last_sync(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_tabsbridgedengine_last_sync(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_tabs_fn_method_tabsbridgedengine_reset(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_tabsbridgedengine_reset(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_tabs_fn_method_tabsbridgedengine_reset_last_sync(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_tabsbridgedengine_reset_last_sync(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_tabs_fn_method_tabsbridgedengine_reset_sync_id(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_tabsbridgedengine_reset_sync_id(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_tabs_fn_method_tabsbridgedengine_set_clients(`ptr`: Long,`clientData`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_tabsbridgedengine_set_clients(`ptr`: Long,`clientData`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_tabs_fn_method_tabsbridgedengine_set_uploaded(`ptr`: Long,`newTimestamp`: Long,`uploadedIds`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_tabsbridgedengine_set_uploaded(`ptr`: Long,`newTimestamp`: Long,`uploadedIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_tabs_fn_method_tabsbridgedengine_store_incoming(`ptr`: Long,`incomingEnvelopesAsJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_tabsbridgedengine_store_incoming(`ptr`: Long,`incomingEnvelopesAsJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_tabs_fn_method_tabsbridgedengine_sync_finished(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_tabsbridgedengine_sync_finished(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_tabs_fn_method_tabsbridgedengine_sync_id(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_tabsbridgedengine_sync_id(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_tabs_fn_method_tabsbridgedengine_sync_started(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_tabsbridgedengine_sync_started(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_tabs_fn_method_tabsbridgedengine_wipe(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_tabsbridgedengine_wipe(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_tabs_fn_clone_tabsstore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_clone_tabsstore(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_tabs_fn_free_tabsstore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_free_tabsstore(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_tabs_fn_constructor_tabsstore_new(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_constructor_tabsstore_new(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_tabs_fn_method_tabsstore_bridged_engine(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_tabsstore_bridged_engine(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_tabs_fn_method_tabsstore_close_connection(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_tabsstore_close_connection(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_tabs_fn_method_tabsstore_get_all(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_tabsstore_get_all(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_tabs_fn_method_tabsstore_new_remote_command_store(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_tabsstore_new_remote_command_store(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_tabs_fn_method_tabsstore_register_with_sync_manager(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_tabsstore_register_with_sync_manager(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_tabs_fn_method_tabsstore_set_local_tabs(`ptr`: Long,`remoteTabs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_tabsstore_set_local_tabs(`ptr`: Long,`remoteTabs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_tabs_fn_method_tabsstore_set_local_tabs_info(`ptr`: Long,`info`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_tabs_fn_method_tabsstore_set_local_tabs_info(`ptr`: Long,`info`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun ffi_tabs_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_tabs_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun ffi_tabs_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_tabs_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun ffi_tabs_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_tabs_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun ffi_tabs_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_tabs_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_tabs_rust_future_poll_u8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -828,7 +887,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_tabs_rust_future_free_u8(`handle`: Long,
     ): Unit
-    external fun ffi_tabs_rust_future_complete_u8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_tabs_rust_future_complete_u8(`handle`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun ffi_tabs_rust_future_poll_i8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -836,7 +895,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_tabs_rust_future_free_i8(`handle`: Long,
     ): Unit
-    external fun ffi_tabs_rust_future_complete_i8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_tabs_rust_future_complete_i8(`handle`: Long,uniffi_out_err: Pointer, 
     ): Byte
     external fun ffi_tabs_rust_future_poll_u16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -844,7 +903,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_tabs_rust_future_free_u16(`handle`: Long,
     ): Unit
-    external fun ffi_tabs_rust_future_complete_u16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_tabs_rust_future_complete_u16(`handle`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun ffi_tabs_rust_future_poll_i16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -852,7 +911,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_tabs_rust_future_free_i16(`handle`: Long,
     ): Unit
-    external fun ffi_tabs_rust_future_complete_i16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_tabs_rust_future_complete_i16(`handle`: Long,uniffi_out_err: Pointer, 
     ): Short
     external fun ffi_tabs_rust_future_poll_u32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -860,7 +919,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_tabs_rust_future_free_u32(`handle`: Long,
     ): Unit
-    external fun ffi_tabs_rust_future_complete_u32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_tabs_rust_future_complete_u32(`handle`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun ffi_tabs_rust_future_poll_i32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -868,7 +927,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_tabs_rust_future_free_i32(`handle`: Long,
     ): Unit
-    external fun ffi_tabs_rust_future_complete_i32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_tabs_rust_future_complete_i32(`handle`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun ffi_tabs_rust_future_poll_u64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -876,7 +935,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_tabs_rust_future_free_u64(`handle`: Long,
     ): Unit
-    external fun ffi_tabs_rust_future_complete_u64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_tabs_rust_future_complete_u64(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun ffi_tabs_rust_future_poll_i64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -884,7 +943,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_tabs_rust_future_free_i64(`handle`: Long,
     ): Unit
-    external fun ffi_tabs_rust_future_complete_i64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_tabs_rust_future_complete_i64(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun ffi_tabs_rust_future_poll_f32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -892,7 +951,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_tabs_rust_future_free_f32(`handle`: Long,
     ): Unit
-    external fun ffi_tabs_rust_future_complete_f32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_tabs_rust_future_complete_f32(`handle`: Long,uniffi_out_err: Pointer, 
     ): Float
     external fun ffi_tabs_rust_future_poll_f64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -900,7 +959,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_tabs_rust_future_free_f64(`handle`: Long,
     ): Unit
-    external fun ffi_tabs_rust_future_complete_f64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_tabs_rust_future_complete_f64(`handle`: Long,uniffi_out_err: Pointer, 
     ): Double
     external fun ffi_tabs_rust_future_poll_rust_buffer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -908,7 +967,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_tabs_rust_future_free_rust_buffer(`handle`: Long,
     ): Unit
-    external fun ffi_tabs_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_tabs_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_tabs_rust_future_poll_void(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -916,7 +975,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_tabs_rust_future_free_void(`handle`: Long,
     ): Unit
-    external fun ffi_tabs_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_tabs_rust_future_complete_void(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
 
         
@@ -924,7 +983,7 @@ internal object UniffiLib {
 
 private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
     // Get the bindings contract version from our ComponentInterface
-    val bindings_contract_version = 30
+    val bindings_contract_version = 33
     // Get the scaffolding contract version by calling the into the dylib
     val scaffolding_contract_version = lib.ffi_tabs_uniffi_contract_version()
     if (bindings_contract_version != scaffolding_contract_version) {
@@ -1437,7 +1496,12 @@ open class RemoteCommandStore: Disposable, AutoCloseable, RemoteCommandStoreInte
             throw InternalException("uniffiCloneHandle() called on NoHandle object");
         }
         return uniffiRustCall() { status ->
-            UniffiLib.uniffi_tabs_fn_clone_remotecommandstore(handle, status)
+            UniffiLib.uniffi_tabs_fn_clone_remotecommandstore(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
         }
     }
 
@@ -1811,7 +1875,12 @@ open class TabsBridgedEngine: Disposable, AutoCloseable, TabsBridgedEngineInterf
             throw InternalException("uniffiCloneHandle() called on NoHandle object");
         }
         return uniffiRustCall() { status ->
-            UniffiLib.uniffi_tabs_fn_clone_tabsbridgedengine(handle, status)
+            UniffiLib.uniffi_tabs_fn_clone_tabsbridgedengine(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
         }
     }
 
@@ -2260,7 +2329,12 @@ open class TabsStore: Disposable, AutoCloseable, TabsStoreInterface
             throw InternalException("uniffiCloneHandle() called on NoHandle object");
         }
         return uniffiRustCall() { status ->
-            UniffiLib.uniffi_tabs_fn_clone_tabsstore(handle, status)
+            UniffiLib.uniffi_tabs_fn_clone_tabsstore(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
         }
     }
 

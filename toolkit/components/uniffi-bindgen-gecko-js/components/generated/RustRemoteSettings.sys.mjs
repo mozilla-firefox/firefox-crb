@@ -2177,11 +2177,11 @@ export class FfiConverterTypeRemoteSettingsClient extends FfiConverter {
     }
 
     static read(dataStream) {
-        return this.lift(dataStream.readPointer(18));
+        return this.lift(dataStream.readPointer(17));
     }
 
     static write(dataStream, value) {
-        dataStream.writePointer(18, this.lower(value));
+        dataStream.writePointer(17, this.lower(value));
     }
 
     static computeSize(value) {
@@ -2448,11 +2448,11 @@ export class FfiConverterTypeRemoteSettingsService extends FfiConverter {
     }
 
     static read(dataStream) {
-        return this.lift(dataStream.readPointer(19));
+        return this.lift(dataStream.readPointer(18));
     }
 
     static write(dataStream, value) {
-        dataStream.writePointer(19, this.lower(value));
+        dataStream.writePointer(18, this.lower(value));
     }
 
     static computeSize(value) {
