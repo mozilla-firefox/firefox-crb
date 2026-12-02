@@ -60,6 +60,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/migration/MigrationUtils.sys.mjs",
   ON_SERVICE_ENABLED_NOTIFICATION:
     "resource://gre/modules/FxAccountsCommon.sys.mjs",
+  OnDeviceModelManager:
+    // eslint-disable-next-line mozilla/no-browser-refs-in-toolkit
+    "moz-src:///browser/components/preferences/OnDeviceModelManager.sys.mjs",
   PlacesTransactions: "resource://gre/modules/PlacesTransactions.sys.mjs",
   // eslint-disable-next-line mozilla/no-browser-refs-in-toolkit
   PlacesUIUtils: "moz-src:///browser/components/places/PlacesUIUtils.sys.mjs",
@@ -1336,6 +1339,12 @@ export const SpecialMessageActions = {
           throw new Error("Profile reset is not supported for this profile.");
         }
         await lazy.ResetProfile.openConfirmationDialog(window);
+        break;
+      }
+      case "SET_AI_CONTROL_DEFAULT": {
+        await lazy.OnDeviceModelManager.updateAiControlDefault(
+          action.data?.state
+        );
         break;
       }
       default:
