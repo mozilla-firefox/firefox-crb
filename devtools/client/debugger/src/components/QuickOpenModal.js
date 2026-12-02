@@ -89,7 +89,7 @@ export class QuickOpenModal extends Component {
       selectedContentLoaded: PropTypes.bool,
       selectedLocation: PropTypes.object,
       setQuickOpenQuery: PropTypes.func.isRequired,
-      openedSources: PropTypes.array.isRequired,
+      openedSourceLocations: PropTypes.array.isRequired,
       toggleShortcutsModal: PropTypes.func.isRequired,
       projectDirectoryRoot: PropTypes.string,
       getFunctionSymbols: PropTypes.func.isRequired,
@@ -135,12 +135,12 @@ export class QuickOpenModal extends Component {
   };
 
   formatSources = memoizeLast(
-    (displayedSources, openedSources, blackBoxRanges, projectDirectoryRoot) => {
+    (displayedSources, openedSourceLocations, blackBoxRanges, projectDirectoryRoot) => {
       // Note that we should format all displayed sources,
       // the actual filtering will only be done late from `searchSources()`
       return displayedSources.map(source => {
         const isBlackBoxed = !!blackBoxRanges[source.url];
-        const hasTabOpened = openedSources.includes(source);
+        const hasTabOpened = openedSourceLocations.includes(source);
         return formatSourceForList(
           source,
           hasTabOpened,
@@ -154,14 +154,14 @@ export class QuickOpenModal extends Component {
   searchSources = query => {
     const {
       displayedSources,
-      openedSources,
+      openedSourceLocations,
       blackBoxRanges,
       projectDirectoryRoot,
     } = this.props;
 
     const sources = this.formatSources(
       displayedSources,
-      openedSources,
+      openedSourceLocations,
       blackBoxRanges,
       projectDirectoryRoot
     );
@@ -206,22 +206,22 @@ export class QuickOpenModal extends Component {
    * This method is called when we just opened the modal and the query input is empty
    */
   showTopSources = () => {
-    const { openedSources, blackBoxRanges, projectDirectoryRoot } = this.props;
+    const { openedSourceLocations, blackBoxRanges, projectDirectoryRoot } = this.props;
     let { displayedSources } = this.props;
 
     // If there is some tabs opened, only show tab's sources.
     // Otherwise, we display all visible sources (per SourceTree definition),
     // setResults will restrict the number of results to a maximum limit.
-    if (openedSources.length) {
+    if (openedSourceLocations.length) {
       displayedSources = displayedSources.filter(
-        source => !!source.url && openedSources.includes(source)
+        source => !!source.url && openedSourceLocations.includes(source)
       );
     }
 
     this.setResults(
       this.formatSources(
         displayedSources,
-        openedSources,
+        openedSourceLocations,
         blackBoxRanges,
         projectDirectoryRoot
       )
@@ -513,7 +513,7 @@ export class QuickOpenModal extends Component {
 function mapStateToProps(state) {
   const selectedLocation = getSelectedLocation(state);
   const displayedSources = getDisplayedSourcesList(state);
-  const openedSources = getOpenedSources(state);
+  const openedSourceLocations = getOpenedSources(state);
 
   return {
     atRules:
@@ -529,7 +529,7 @@ function mapStateToProps(state) {
       : undefined,
     query: getQuickOpenQuery(state),
     searchType: getQuickOpenType(state),
-    openedSources,
+    openedSourceLocations,
   };
 }
 
