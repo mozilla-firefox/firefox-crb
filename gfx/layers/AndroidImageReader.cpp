@@ -410,18 +410,46 @@ java::sdk::Surface::LocalRef AndroidImageReaderClient::GetSurface() const {
   return java::sdk::Surface::LocalRef(mOutputSurface);
 }
 
-void AndroidImageReaderClient::MaybeRenderFirstFrame(
+void AndroidImageReaderClient::OnFrameSelected(
     AndroidMediaCodecFrameId aFrameId) {
   if (!IsValid()) {
     return;
   }
+  {
+    MutexAutoLock lock(mSelectionMutex);
+    if (aFrameId <= mDiscardedThrough) {
+      return;
+    }
+    mSelectedFrameId = Some(aFrameId);
+  }
+  // Rendering can call into the reader or wait on Binder.
   RenderFirstFrame(aFrameId);
 }
 
-// Drop this reader's callbacks without invoking them. On flush, the decoder
-// releases codec buffers through its frame map before discarding these
-// callbacks.
+void AndroidImageReaderClient::RenderSelectedFrame() {
+  Maybe<AndroidMediaCodecFrameId> selectedFrameId;
+  {
+    MutexAutoLock lock(mSelectionMutex);
+    selectedFrameId = mSelectedFrameId;
+  }
+  // The callback is gone if the frame was already released, so this renders
+  // only a frame that the compositor has not acquired yet.
+  if (selectedFrameId) {
+    ImageReaderFrameRegistry::ReleaseFrame(
+        mImageReaderId.mId, selectedFrameId->mId, /* aRender */ true);
+  }
+}
+
+// Invalidate the codec-side selection and drop this reader's callbacks.
+// The decoder has already released the codec buffers through its frame map.
 void AndroidImageReaderClient::DiscardFrames() {
+  {
+    MutexAutoLock lock(mSelectionMutex);
+    // Reserve a cutoff ID on the codec task queue, between the IDs for
+    // frames created before and after this discard.
+    mDiscardedThrough = AndroidMediaCodecFrameId::GetNext();
+    mSelectedFrameId.reset();
+  }
   ImageReaderFrameRegistry::DiscardFrames(mImageReaderId.mId);
 }
 
@@ -436,6 +464,12 @@ void AndroidImageReaderClient::RegisterFrame(
 }
 
 void AndroidImageReaderClient::ForgetFrame(AndroidMediaCodecFrameId aFrameId) {
+  {
+    MutexAutoLock lock(mSelectionMutex);
+    if (mSelectedFrameId && *mSelectedFrameId == aFrameId) {
+      mSelectedFrameId.reset();
+    }
+  }
   ImageReaderFrameRegistry::ReleaseFrame(mImageReaderId.mId, aFrameId.mId,
                                          false);
 }
@@ -495,7 +529,7 @@ Maybe<SurfaceDescriptor> AndroidImageReaderImage::GetDesc() {
 }
 
 void AndroidImageReaderImage::OnSetCurrent() {
-  mClient->MaybeRenderFirstFrame(mFrameId);
+  mClient->OnFrameSelected(mFrameId);
 }
 
 nsresult AndroidImageReaderImage::BuildSurfaceDescriptorBuffer(
