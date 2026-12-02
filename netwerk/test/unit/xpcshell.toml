@@ -97,7 +97,6 @@ skip-if = [
 ["test_alt-data_too_big.js"]
 
 ["test_altsvc.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
 
 ["test_altsvc_cache_last-pb-context-exited.js"]
 
@@ -355,7 +354,6 @@ run-if = [
 ["test_bug1940663.js"]
 
 ["test_bug1948203.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'", # Bug 1622901
   "os == 'win' && os_version == '10.2009' && arch == 'x86_64'", # Bug 1808048
@@ -368,7 +366,6 @@ skip-if = [
 ["test_bug2034752.js"]
 
 ["test_bug2052534.js"]
-run-sequentially = ["true"] # http3server
 skip-if = [
   "os == 'android'",
   "os == 'win'",
@@ -542,7 +539,6 @@ prefs = ["browser.cache.disk.encryption.enabled=true"]
 ["test_cacheflags.js"]
 
 ["test_captive_portal_service.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
 skip-if = [
   "os == 'android'", # The captive detector is not built on Android
 ]
@@ -566,7 +562,6 @@ skip-if = [
 ]
 
 ["test_coaleasing_h2_and_h3_connection.js"]
-run-sequentially = ["true"] # http3server
 skip-if = [
   "os == 'win' && os_version == '11.26200' && arch == 'x86_64' && msix", # Bug 1808049
 ]
@@ -760,7 +755,6 @@ head = "head_channels.js head_cache.js head_cookies.js head_trr.js head_http3.js
 ["test_early_hint_listener.js"]
 
 ["test_early_hint_listener_http2.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
 
 ["test_ech_grease.js"]
 firefox-appdir = "browser"
@@ -857,7 +851,6 @@ skip-if = [
 ["test_happy_eyeballs_concurrent_channels.js"]
 
 ["test_happy_eyeballs_conn_failure.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
 skip-if = [
   "os == 'android'",
   "os == 'win' && msix",
@@ -883,7 +876,6 @@ skip-if = [
 ]
 
 ["test_happy_eyeballs_h3_0rtt.js"]
-run-sequentially = ["true"] # http3server
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'", # Bug 1982955
   "os == 'win' && os_version == '10.2009' && arch == 'x86_64'",
@@ -939,7 +931,6 @@ skip-if = [
 ]
 
 ["test_happy_eyeballs_timings.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
 skip-if = [
   "os == 'android'",
   "os == 'win'",
@@ -972,7 +963,6 @@ skip-if = [
 ["test_header_Accept-Language_case.js"]
 
 ["test_header_Server_Timing.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
 
 ["test_headers.js"]
 
@@ -991,7 +981,6 @@ skip-if = [
 ["test_http1-proxy.js"]
 
 ["test_http2-proxy-failing.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
 skip-if = [
   "os == 'win' && os_version == '10.2009' && arch == 'x86_64'", # Bug 1881334
   "os == 'win' && os_version == '11.26200' && arch == 'x86'", # Bug 1881334
@@ -999,13 +988,11 @@ skip-if = [
 ]
 
 ["test_http2-proxy.js"]
-run-sequentially = ["true"] # one http2 node proxy is used for all tests, this test is using global session counter
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'",
 ]
 
 ["test_http2.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
 head = "head_channels.js head_cache.js head_cookies.js head_trr.js head_http3.js http2_test_server.js http2_test_common.js"
 
 ["test_http2_fin_buffered.js"]
@@ -1023,7 +1010,6 @@ skip-if = [
 
 ["test_http2_with_http3_proxy.js"]
 head = "head_channels.js head_cache.js head_cookies.js head_trr.js head_http3.js http2_test_server.js http2_test_common.js"
-run-sequentially = ["true"] # node server exceptions dont replay well
 requesttimeoutfactor = 2
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'", # Bug 1982955
@@ -1034,12 +1020,10 @@ skip-if = [
 ]
 
 ["test_http2_with_proxy.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
 head = "head_channels.js head_cache.js head_cookies.js head_trr.js head_http3.js http2_test_server.js http2_test_common.js"
 
 ["test_http3.js"]
 head = "head_cookies.js head_channels.js head_cache.js head_http3.js http3_common.js"
-run-sequentially = ["true"] # http3server
 # Some platform consumers may default speculative-parallel-limit to 0, which
 # starves the alt-svc/h3 connection these requests route over. Enforce the
 # value the test requires to pass.
@@ -1068,7 +1052,6 @@ skip-if = [
 ]
 
 ["test_http3_421.js"]
-run-sequentially = ["true"] # http3server
 # Some platform consumers may default speculative-parallel-limit to 0, which
 # starves the alt-svc/h3 connection this test routes over before its 421
 # fallback. Enforce the value the test requires to pass.
@@ -1081,7 +1064,6 @@ skip-if = [
 ]
 
 ["test_http3_alt_svc.js"]
-run-sequentially = ["true"] # http3server
 # Some platform consumers may default speculative-parallel-limit to 0, which
 # disables the speculative connect this test exercises. Enforce the value the
 # test requires to pass.
@@ -1100,7 +1082,6 @@ skip-if = [
 ]
 
 ["test_http3_coalescing.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'",
   "os == 'win' && os_version == '10.2009' && arch == 'x86_64'", # Bug 1808049
@@ -1110,7 +1091,6 @@ skip-if = [
 ]
 
 ["test_http3_direct_proxy.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'", # Bug 1982955
   "os == 'win' && os_version == '10.2009' && arch == 'x86_64'", # Bug 1808049
@@ -1119,7 +1099,6 @@ skip-if = [
 ]
 
 ["test_http3_dns_retry.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'",
   "os == 'win' && os_version == '10.2009' && arch == 'x86_64'",
@@ -1128,7 +1107,6 @@ skip-if = [
 ]
 
 ["test_http3_early_hint_listener.js"]
-run-sequentially = ["true"] # http3server
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'", # Bug 1982955
   "os == 'win' && os_version == '10.2009' && arch == 'x86_64'", # Bug 1808049
@@ -1138,7 +1116,6 @@ skip-if = [
 
 ["test_http3_error_before_connect.js"]
 requesttimeoutfactor = 3  # Slow on Linux and Windows
-run-sequentially = ["true"] # node server exceptions dont replay well
 skip-if = [
   "os == 'win' && os_version == '11.26200' && arch == 'x86_64' && msix", # Bug 1807931
 ]
@@ -1151,7 +1128,6 @@ skip-if = [
 
 ["test_http3_fast_fallback.js"]
 requesttimeoutfactor = 3  # Slow on Linux
-run-sequentially = ["true"] # node server exceptions dont replay well
 skip-if = [
   "os == 'win' && os_version == '10.2009' && arch == 'x86_64'",
   "os == 'win' && os_version == '11.26200' && arch == 'x86'",
@@ -1159,14 +1135,12 @@ skip-if = [
 ]
 
 ["test_http3_fatal_stream_error.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'",
   "os == 'win' && os_version == '11.26200' && arch == 'x86_64' && msix", # Bug 1807931
 ]
 
 ["test_http3_ipv6_send_would_block.js"]
-run-sequentially = ["true"] # http3server + node server
 skip-if = [
   "os == 'android'",
   "os == 'win'",
@@ -1181,7 +1155,6 @@ skip-if = [
 ]
 
 ["test_http3_large_post.js"]
-run-sequentially = ["true"] # http3server
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'", # Bug 1982955
   "os == 'win' && os_version == '10.2009' && arch == 'x86_64'",
@@ -1191,7 +1164,6 @@ skip-if = [
 
 ["test_http3_network_change.js"]
 requesttimeoutfactor = 2  # Slow on Linux
-run-sequentially = ["true"] # node server exceptions dont replay well
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'",
   "os == 'win' && os_version == '10.2009' && arch == 'x86_64'",
@@ -1201,14 +1173,12 @@ skip-if = [
 
 ["test_http3_non_ascii_header.js"]
 head = "head_cookies.js head_channels.js head_cache.js head_http3.js"
-run-sequentially = ["true"] # http3server
 skip-if = [
   "os == 'android'", # Bug 1982955
   "os == 'win' && msix",
 ]
 
 ["test_http3_perf.js"]
-run-sequentially = ["true"] # http3server
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'",
   "os == 'win' && os_version == '10.2009' && arch == 'x86_64'", # Bug 1807931
@@ -1217,7 +1187,6 @@ skip-if = [
 ]
 
 ["test_http3_prio_disabled.js"]
-run-sequentially = ["true"] # http3server
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'", # Bug 1982955
   "os == 'win' && os_version == '10.2009' && arch == 'x86_64'", # Bug 1807931
@@ -1226,7 +1195,6 @@ skip-if = [
 ]
 
 ["test_http3_prio_enabled.js"]
-run-sequentially = ["true"] # http3server
 skip-if = [
   "os == 'win' && msix", # Bug 1807931
 ]
@@ -1239,7 +1207,6 @@ skip-if = [
 
 ["test_http3_proxy.js"]
 head = "head_cookies.js head_channels.js head_cache.js head_http3.js http3_proxy_common.js"
-run-sequentially = ["true"] # node server exceptions dont replay well
 requesttimeoutfactor = 2
 skip-if = [
   "os == 'android'",
@@ -1258,7 +1225,6 @@ skip-if = [
 
 ["test_http3_proxy_no_speculative.js"]
 head = "head_cookies.js head_channels.js head_cache.js head_http3.js http3_proxy_common.js"
-run-sequentially = ["true"] # node server exceptions dont replay well
 requesttimeoutfactor = 2
 skip-if = [
   "os == 'android'",
@@ -1272,7 +1238,6 @@ skip-if = [
 
 ["test_http3_proxy_reset_keeps_alt_svc.js"]
 head = "head_cookies.js head_channels.js head_cache.js head_http3.js http3_common.js"
-run-sequentially = ["true"] # http3server
 skip-if = [
   "os == 'android'", # The MASQUE proxy runs on the host machine
   "os == 'mac' && os_version == '10.15' && arch == 'x86_64'", # dontfragment, see test_http3_with_proxy.js
@@ -1287,7 +1252,6 @@ skip-if = [
 ]
 
 ["test_http3_server.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'",
   "os == 'win' && os_version == '11.26200' && arch == 'x86_64' && msix", # Bug 1807931
@@ -1296,10 +1260,8 @@ skip-if = [
 
 ["test_http3_server_not_existing.js"]
 requesttimeoutfactor = 3  # Slow on Linux
-run-sequentially = ["true"] # node server exceptions dont replay well
 
 ["test_http3_timings.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'",
   "os == 'win' && os_version == '10.2009' && arch == 'x86_64'",
@@ -1314,7 +1276,6 @@ skip-if = [
 ]
 
 ["test_http3_trans_close.js"]
-run-sequentially = ["true"] # http3server
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'", # Bug 1982955
   "os == 'win' && os_version == '10.2009' && arch == 'x86_64'", # Bug 1807931
@@ -1323,7 +1284,6 @@ skip-if = [
 ]
 
 ["test_http3_version1.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'", # Bug 1982955
   "os == 'win' && os_version == '10.2009' && arch == 'x86_64'",
@@ -1333,7 +1293,6 @@ skip-if = [
 
 ["test_http3_with_proxy.js"]
 head = "head_cookies.js head_channels.js head_cache.js head_http3.js http3_common.js"
-run-sequentially = ["true"] # http3server
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'", # Bug 1982955
   "os == 'mac' && os_version == '10.15' && arch == 'x86_64'",
@@ -1348,7 +1307,6 @@ skip-if = [
 
 ["test_http3_with_proxy_capsules.js"]
 head = "head_cookies.js head_channels.js head_cache.js head_http3.js http3_common.js"
-run-sequentially = ["true"] # http3server
 skip-if = [
   # Entries copied from `test_http3_with_proxy.js`
   "os == 'android' && os_version == '14' && arch == 'x86_64'", # Bug 1982955
@@ -1359,7 +1317,6 @@ skip-if = [
 ]
 
 ["test_http3_with_third_party_roots.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'",
   "os == 'win' && os_version == '10.2009' && arch == 'x86_64'",
@@ -1382,7 +1339,6 @@ skip-if = [
 ["test_httpcancel.js"]
 
 ["test_https_proxy_h3_outer_via_https_rr.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
 requesttimeoutfactor = 2
 skip-if = [
   "os == 'android'", # H3 proxy server doesn't work there, Bug 1982955
@@ -1390,7 +1346,6 @@ skip-if = [
 ]
 
 ["test_https_proxy_with_https_rr.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
 requesttimeoutfactor = 2
 skip-if = [
   "os == 'win' && msix",
@@ -1440,7 +1395,6 @@ skip-if = [
 ["test_idnservice.js"]
 
 ["test_immutable.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
 
 ["test_inhibit_caching.js"]
 
@@ -1625,7 +1579,7 @@ prefs = ["network.auth.force-generic-ntlm=true"]
 ["test_progress.js"]
 
 ["test_progress_no_proxy_and_proxy.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
+run-sequentially = ["true"] # transfers several MB per subtest, close to the timeout
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'", # Bug 1982955
   "os == 'win' && os_version == '10.2009' && arch == 'x86_64'",
@@ -1659,7 +1613,6 @@ skip-if = [
 ["test_proxy_fast_path.js"]
 
 ["test_proxy_forwarding_peer_port.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
 
 ["test_proxy_pac.js"]
 
@@ -2145,7 +2098,6 @@ head = "head_cookies.js head_channels.js head_cache.js head_http3.js http3_proxy
 ["test_websocket_server_multiclient.js"]
 
 ["test_websocket_with_h3_active.js"]
-run-sequentially = ["true"] # node server exceptions dont replay well
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'", # Bug 1982955
   "os == 'win' && os_version == '11.26200' && arch == 'x86_64' && msix", # Bug 1808049
@@ -2153,7 +2105,6 @@ skip-if = [
 
 ["test_webtransport_datagram_open_at_shutdown.js"]
 prefs = ["network.http.happy_eyeballs_enabled=true"]
-run-sequentially = ["true"] # http3server
 skip-if = [
   "os == 'android'",
   "os == 'win' && msix", # Bug 1807931
@@ -2166,7 +2117,6 @@ skip-if = [
 ]
 
 ["test_webtransport_simple.js"]
-run-sequentially = ["true"] # http3server
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'",
   "os == 'win' && os_version == '10.2009' && arch == 'x86_64'", # Bug 1807931
