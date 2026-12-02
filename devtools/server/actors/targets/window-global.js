@@ -682,11 +682,13 @@ class WindowGlobalTargetActor extends BaseTargetActor {
         if (this.targetType !== Targets.TYPES.FRAME) {
           return null;
         }
+
         const source = await this.sourcesManager.urlContents(
           this.url,
           false,
           true
         );
+
         return {
           source: new LongStringActor(this.conn, source.content),
           contentType: "text/html",
