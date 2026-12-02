@@ -135,6 +135,15 @@ function breakOnNext(thread) {
   return lookupThreadFront(thread).breakOnNext();
 }
 
+async function addStyleSheet(content, filePath) {
+  const targetFront = currentTarget();
+  if (!targetFront) {
+    return null;
+  }
+  const stylesheetsFront = await targetFront.getFront("stylesheets");
+  return stylesheetsFront.addStyleSheet(content, filePath);
+}
+
 async function updateStyleSheetContent(sourceActor, text, isTransitionEnabled) {
   const { targetFront, id } = sourceActor;
   if (!targetFront) {
