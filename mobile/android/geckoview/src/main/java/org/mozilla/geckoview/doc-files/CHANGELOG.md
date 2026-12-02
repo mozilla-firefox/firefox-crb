@@ -15,9 +15,12 @@ exclude: true
 
 ## v163
 - ⚠️ [`onEnterPictureInPicture`][163.1] now also receives the [`VideoDetails`][163.2] of the video, such as its width and height, so the picture-in-picture window can be opened at its aspect ratio. ([bug 2095311]({{bugzilla}}2095311))
+- Added experimental [`PictureInPictureController.SessionPictureInPicture.Delegate.onPictureInPictureAvailable`][163.3], called once per page load when the page first has a video that [`SessionPictureInPicture.request`][163.4] can show in a picture-in-picture window.
 
 [163.1]: {{javadoc_uri}}/PictureInPictureController.SessionPictureInPicture.Delegate.html#onEnterPictureInPicture(org.mozilla.geckoview.GeckoSession,java.lang.String,org.mozilla.geckoview.PictureInPictureController.VideoDetails)
 [163.2]: {{javadoc_uri}}/PictureInPictureController.VideoDetails.html
+[163.3]: {{javadoc_uri}}/PictureInPictureController.SessionPictureInPicture.Delegate.html#onPictureInPictureAvailable(org.mozilla.geckoview.GeckoSession)
+[163.4]: {{javadoc_uri}}/PictureInPictureController.SessionPictureInPicture.html#request()
 
 ## v162
 - [`setKeepActive`][162.1] now returns whether a `GeckoView` skipped deactivating the session while it was kept active. ([bug 2075323]({{bugzilla}}2075323))
@@ -2161,4 +2164,4 @@ to allow adding gecko profiler markers.
 [65.24]: {{javadoc_uri}}/CrashReporter.html#sendCrashReport(android.content.Context,android.os.Bundle,java.lang.String)
 [65.25]: {{javadoc_uri}}/GeckoResult.html
 
-[api-version]: 0734991933810817cce01f8681c52ca54938f7bf
+[api-version]: f9e50d51f924cbd51c7f7297240e052336cbec5d
