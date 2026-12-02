@@ -58,8 +58,12 @@ add_task(async function aboutDialog_backgroundCheck_downloaded_restart() {
     async function checkPanelAfterQuit(aboutDialog) {
       Assert.deepEqual(
         quitModes,
-        [Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eRestart],
-        "Restart to Update should call quit once to restart"
+        [
+          Ci.nsIAppStartup.eAttemptQuit |
+            Ci.nsIAppStartup.eRestart |
+            Ci.nsIAppStartup.eApplyUpdates,
+        ],
+        "Restart to Update should call quit once to restart and apply the update"
       );
       is(
         aboutDialog.gAppUpdater.selectedPanel.id,
