@@ -967,6 +967,9 @@ void GCRuntime::moveToNextSweepGroup() {
 #ifdef DEBUG
       zone->cellsToAssertNotGray().clearAndFree();
 #endif
+#ifdef JS_GC_CONCURRENT_MARKING
+      zone->objectsToShrinkSlots().clearAndFree();
+#endif
     }
 
     for (SweepGroupCompartmentsIter comp(rt); !comp.done(); comp.next()) {
@@ -1695,6 +1698,24 @@ void GCRuntime::sweepEmbeddingWeakPointers(JS::GCContext* gcx) {
   callFinalizeCallbacks(gcx, JSFINALIZE_GROUP_START);
 }
 
+#ifdef JS_GC_CONCURRENT_MARKING
+void GCRuntime::shrinkSlotsSkippedDuringMarking(Zone* zone) {
+  MOZ_ASSERT(zone->isGCSweeping());
+
+  JSContext* cx = rt->mainContextFromOwnThread();
+  auto& objects = zone->objectsToShrinkSlots();
+  if (!objects.empty()) {
+    // Enter |zone|. The actual realm entered doesn't matter.
+    AutoRealm ar(cx, objects[0]);
+    for (NativeObject* obj : objects) {
+      MOZ_ASSERT(!IsAboutToBeFinalizedUnbarriered(obj));
+      obj->shrinkSlotsAfterConcurrentMarking(cx);
+    }
+    objects.clearAndFree();
+  }
+}
+#endif
+
 IncrementalProgress GCRuntime::beginSweepingSweepGroup(JS::GCContext* gcx,
                                                        SliceBudget& budget) {
   /*
@@ -1848,6 +1869,9 @@ IncrementalProgress GCRuntime::beginSweepingSweepGroup(JS::GCContext* gcx,
     constexpr AllocKinds backgroundKinds =
         BackgroundObjectFinalizePhase + BackgroundTrivialFinalizePhase;
     initBackgroundSweep(zone, gcx, backgroundKinds);
+#ifdef JS_GC_CONCURRENT_MARKING
+    shrinkSlotsSkippedDuringMarking(zone);
+#endif
   }
 
   MOZ_ASSERT(!sweepZone);
