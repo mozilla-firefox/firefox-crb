@@ -24,7 +24,7 @@ const SEC_PER_MIN = 60;
 const MINS_PER_HOUR = 60;
 const HOURS_PER_DAY = 24;
 
-let _mgr = BlockListManager.initializeFromDefault({ language: "en" });
+const _mgr = BlockListManager.initializeFromDefault({ language: "en" });
 let _sensitiveInfoDetector = new SensitiveInfoDetector();
 
 /**
@@ -140,10 +140,6 @@ export function computeFreshnessScore(
   }
   const raw = Math.exp(-Math.LN2 * (ageDays / halfLifeDays));
   return Math.max(0, Math.min(1, raw));
-}
-
-export function _setBlockListManagerForTesting(mgr) {
-  _mgr = mgr;
 }
 
 /**
