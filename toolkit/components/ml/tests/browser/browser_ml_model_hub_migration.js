@@ -289,7 +289,7 @@ add_task(async function test_migration_preserves_concurrent_cache_writes() {
       const request = indexedDB.openForPrincipal(
         Services.scriptSecurityManager.getSystemPrincipal(),
         dbName,
-        9
+        10
       );
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
@@ -547,6 +547,59 @@ add_task(async function test_migration_renames_legacy_task_name() {
     [],
     "No row should remain under the old taskName."
   );
+
+  await deleteCache(cache);
+});
+
+/**
+ * Verify the 9 -> 10 schema migration drops the engineIds registered by
+ * extensions through the removed trialML API, and keeps the other ones and the
+ * cached model files.
+ */
+add_task(async function test_migration_drops_removed_addon_engine_ids() {
+  const revision = "v1";
+  const file = "weights.bin";
+  const models = {
+    mixed: "org/used-by-feature-and-addon",
+    addonOnly: "org/used-by-addon-only",
+  };
+
+  let cache = await IndexedDBCache.init({ version: 9, reset: true });
+  for (const [model, engineIds] of [
+    [models.mixed, ["about-inference", "ML-ENGINE-ext@test"]],
+    [models.addonOnly, ["ML-ENGINE-ext@test"]],
+  ]) {
+    for (const engineId of engineIds) {
+      await cache.put({
+        engineId,
+        taskName: TASK_NAME,
+        model,
+        revision,
+        file,
+        data: createBlob(),
+        headers: null,
+      });
+    }
+  }
+  await cache.dispose();
+
+  cache = await IndexedDBCache.init({});
+
+  let listed = await cache.listFiles({ model: models.mixed, revision });
+  Assert.deepEqual(
+    listed.metadata.engineIds,
+    ["about-inference"],
+    "Migration keeps the engineIds that are not registered by extensions."
+  );
+  Assert.equal(listed.files.length, 1, "The model file is still listed.");
+
+  listed = await cache.listFiles({ model: models.addonOnly, revision });
+  Assert.deepEqual(
+    listed.metadata.engineIds,
+    [],
+    "Migration leaves no engineIds on a model only used by an extension."
+  );
+  Assert.equal(listed.files.length, 1, "The model file is still listed.");
 
   await deleteCache(cache);
 });

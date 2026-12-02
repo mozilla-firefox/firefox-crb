@@ -121,7 +121,7 @@ const DEFAULT_DELETE_TIMEOUT_MS = 5000;
 const LOCAL_CHROME_PREFIX = "chrome://";
 
 // Default indexedDB revision.
-const DEFAULT_MODEL_REVISION = 9;
+const DEFAULT_MODEL_REVISION = 10;
 
 /**
  * One-shot engineId renames applied during the 6 -> 7 schema migration. Keys
@@ -134,6 +134,12 @@ const RENAMED_ENGINE_IDS = {
   // Bug 1967279: Link Preview engineId rename.
   wllamapreview: "link-preview",
 };
+
+/**
+ * Prefix of the engineIds registered by extensions through the removed trialML
+ * API. Stripped from stored rows during the 9 -> 10 schema migration.
+ */
+const REMOVED_ADDON_ENGINE_ID_PREFIX = "ML-ENGINE-";
 
 /**
  * One-shot taskName renames applied during the 7 -> 8 schema migration. The
@@ -574,6 +580,35 @@ class IndexedDBCache {
             if (RENAMED_TASK_NAMES[row.taskName]) {
               store.put({ ...row, taskName: RENAMED_TASK_NAMES[row.taskName] });
               cursor.delete();
+            }
+            cursor.continue();
+          };
+        }
+
+        // Version 9 -> 10 drops the engineIds that were registered by
+        // extensions through the removed trialML API.
+        if (
+          oldVersion < 10 &&
+          db.objectStoreNames.contains(this.enginesStoreName)
+        ) {
+          const store = transaction.objectStore(this.enginesStoreName);
+          const cursorRequest = store.openCursor();
+          cursorRequest.onsuccess = () => {
+            /** @type {IDBCursorWithValue} */
+            const cursor = cursorRequest.result;
+            if (!cursor) {
+              return;
+            }
+            /** @type {EngineRecord} */
+            const row = cursor.value;
+            if (Array.isArray(row.engineIds)) {
+              const kept = row.engineIds.filter(
+                id => !id.startsWith(REMOVED_ADDON_ENGINE_ID_PREFIX)
+              );
+              if (kept.length !== row.engineIds.length) {
+                row.engineIds = kept;
+                cursor.update(row);
+              }
             }
             cursor.continue();
           };
