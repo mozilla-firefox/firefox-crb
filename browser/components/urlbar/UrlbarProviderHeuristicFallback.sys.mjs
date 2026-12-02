@@ -124,25 +124,54 @@ export class UrlbarProviderHeuristicFallback extends UrlbarProvider {
       }
       if (result) {
         addCallback(this, result);
+        // In an engine search mode, also offer to visit a URL where enabled.
+        // Without keyword.enabled any string would be fixed up to a URL, so
+        // don't.
+        let visitResult =
+          queryContext.navigationInSearchModeEnabled &&
+          queryContext.keywordEnabled &&
+          queryContext.searchMode?.engineName &&
+          UrlbarProviderHeuristicFallback.matchUnknownUrl(queryContext, {
+            heuristic: false,
+          });
+        if (visitResult) {
+          addCallback(this, visitResult);
+        }
       }
     }
   }
 
-  static matchUnknownUrl(queryContext) {
+  /**
+   * Returns a result to visit the search string if it looks like a URL.
+   *
+   * @param {UrlbarQueryContext} queryContext
+   * @param {object} [options]
+   * @param {boolean} [options.heuristic]
+   *   Whether the result is the heuristic result. In an engine search mode
+   *   where navigation is enabled, only a non-heuristic result is returned,
+   *   shown after the heuristic search.
+   * @returns {?UrlbarResult}
+   */
+  static matchUnknownUrl(queryContext, { heuristic = true } = {}) {
     // The user may have typed something like "word?" to run a search.  We
     // should not convert that to a URL.  We should also never convert actual
     // URLs into URL results when a search mode restriction token was typed, or
     // when search mode is active, unless navigation is enabled in search mode.
+    // In an engine search mode the URL isn't the heuristic, so that the user
+    // searches by default.
     if (
       lazy.UrlbarShared.SEARCH_MODE_RESTRICT.has(
-        queryContext.restrictToken?.value
+        /** @type {Values<typeof lazy.UrlbarShared.RESTRICT_TOKENS>} */ (
+          queryContext.restrictToken?.value
+        )
       )
     ) {
       return null;
     }
     if (
       (queryContext.searchMode &&
-        !queryContext.navigationInSearchModeEnabled) ||
+        (!queryContext.navigationInSearchModeEnabled ||
+          (queryContext.searchMode.engineName && heuristic))) ||
       (!queryContext.searchMode &&
         queryContext.restrictSource == lazy.UrlbarShared.RESULT_SOURCE.SEARCH)
     ) {
@@ -179,7 +208,8 @@ export class UrlbarProviderHeuristicFallback extends UrlbarProvider {
         return new lazy.UrlbarResult({
           type: lazy.UrlbarShared.RESULT_TYPE.URL,
           source: lazy.UrlbarShared.RESULT_SOURCE.OTHER_LOCAL,
-          heuristic: true,
+          heuristic,
+          suggestedIndex: heuristic ? undefined : 1,
           payload: {
             title: searchUrl,
             url: searchUrl,
@@ -241,7 +271,8 @@ export class UrlbarProviderHeuristicFallback extends UrlbarProvider {
     return new lazy.UrlbarResult({
       type: lazy.UrlbarShared.RESULT_TYPE.URL,
       source: lazy.UrlbarShared.RESULT_SOURCE.OTHER_LOCAL,
-      heuristic: true,
+      heuristic,
+      suggestedIndex: heuristic ? undefined : 1,
       payload: {
         title: displayURL,
         url: escapedURL,

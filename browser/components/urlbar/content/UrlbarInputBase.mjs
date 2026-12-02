@@ -1374,13 +1374,6 @@ ${
     ) {
       return null;
     }
-    if (
-      !result &&
-      this._resultForCurrentValue?.type == UrlbarShared.RESULT_TYPE.URL &&
-      UrlbarShared.navigationInSearchModeEnabled(this.#sapName, this.searchMode)
-    ) {
-      return null;
-    }
     return this.controller.engineStore.getEngineByName(
       this.searchMode.engineName
     );
