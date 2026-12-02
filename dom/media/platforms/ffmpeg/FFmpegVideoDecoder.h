@@ -267,6 +267,8 @@ class FFmpegVideoDecoder<LIBAV_VER>
     // For ImageReader output, the buffer timestamp that carries the frame ID.
     Maybe<int64_t> mRenderTimestamp;
   };
+  // Returns false if the frame has no codec buffer or a release failed.
+  bool ReleaseMediaCodecBuffers(const MediaCodecFrame& aEntry, bool aRender);
   bool ReleaseFrameMediaCodec(void* aKey, bool aRender);
   void ReleaseFramesMediaCodec();
   void ReleaseSurfaceMediaCodec();
