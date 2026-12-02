@@ -644,6 +644,8 @@ export var OriginControls = {
    * @param {boolean} allDomains      option to access to all domains.
    * @param {boolean} hasAccess       extension currently has access to host.
    * @param {boolean} temporaryAccess extension has temporary access to the tab.
+   * @param {boolean} quarantined     extension is quarantined from this host.
+   * @param {ExtensionGuardSource} guardSource guard that blocks this host.
    */
 
   /**
@@ -696,21 +698,26 @@ export var OriginControls = {
       hasAccess = csPatternMatches && !quarantinedFrom;
     }
 
-    // If extension is quarantined from this host, but could otherwise have
-    // access (via activeTab, optional, allowedOrigins or content scripts).
-    let quarantined =
-      quarantinedFrom &&
-      (activeTab ||
-        couldRequest ||
-        csPatternMatches ||
-        policy.allowedOrigins.matches(uri));
+    // Whether the extension could have access but for quarantine or guards
+    // (via activeTab, optional, allowedOrigins or content scripts).
+    let couldHaveAccess =
+      activeTab ||
+      couldRequest ||
+      csPatternMatches ||
+      policy.allowedOrigins.matches(uri);
+    let quarantined = quarantinedFrom && couldHaveAccess;
+    let guardSource = policy.checkGuarded(uri);
 
     if (
       quarantined ||
       (uri.scheme !== "https" && uri.scheme !== "http") ||
       WebExtensionPolicy.isRestrictedURI(uri) ||
+      guardSource ||
       (!couldRequest && !hasAccess && !activeTab)
     ) {
+      if (guardSource && couldHaveAccess && !quarantined) {
+        return { noAccess: true, quarantined, guardSource };
+      }
       return { noAccess: true, quarantined };
     }
 
@@ -913,10 +920,16 @@ export var OriginControls = {
       : "origin-controls-state-runnable-hover-run";
 
     if (state.noAccess) {
+      let messageId = "origin-controls-state-no-access";
+      if (state.quarantined) {
+        messageId = "origin-controls-state-quarantined";
+      } else if (state.guardSource?.startsWith("enterprise-")) {
+        messageId = "origin-controls-state-blocked-by-policy";
+      } else if (state.guardSource?.startsWith("mozilla-")) {
+        messageId = "origin-controls-state-blocked-by-mozilla";
+      }
       return {
-        default: state.quarantined
-          ? "origin-controls-state-quarantined"
-          : "origin-controls-state-no-access",
+        default: messageId,
         onHover: isAction ? onHoverForAction : null,
       };
     }
