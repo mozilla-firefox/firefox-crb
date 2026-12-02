@@ -248,8 +248,16 @@ def test_init_local_objdir_without_symbols(
 
 @pytest.fixture
 def ci_toolchain(tmp_path, monkeypatch):
-    root = make_toolchain(tmp_path / "fetches")
+    root = make_toolchain(tmp_path / "fetches", clang=False, sdks=())
     monkeypatch.setenv("MOZ_FETCHES_DIR", str(root))
+    host = make_toolchain(tmp_path / "host", samply=False)
+    xcrun = mock.Mock(
+        side_effect=[
+            f"{host / 'clang/bin/clang++'}\n",
+            f"{host / 'MacOSX14.0.sdk'}\n",
+        ]
+    )
+    monkeypatch.setattr(samply_profile.subprocess, "check_output", xcrun)
     return root
 
 
@@ -259,6 +267,8 @@ def test_init_ci_extracts_symbol_zip(ci_toolchain, upload_dir):
         z.writestr("libxul.so/ABC/libxul.so.sym", "MODULE")
     profiler = SamplyProfile(upload_dir, make_config(run_local=False), {})
     assert profiler.samply_path == ci_toolchain / "samply" / "samply"
+    assert profiler.clang_path == ci_toolchain.parent / "host/clang/bin/clang++"
+    assert profiler.macosx_sdk == ci_toolchain.parent / "host/MacOSX14.0.sdk"
     assert profiler.symbol_dir == profiler.temp_dir / "symbols"
     assert (profiler.symbol_dir / "libxul.so" / "ABC" / "libxul.so.sym").is_file()
     assert os.environ["MOZ_CRASHREPORTER_DISABLE"] == "1"

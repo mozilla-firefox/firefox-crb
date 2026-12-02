@@ -90,9 +90,25 @@ class SamplyProfile(RaptorProfiling):
             toolchain_dir = Path(os.environ.get("MOZ_FETCHES_DIR", ""))
 
         self.samply_path = toolchain_dir / "samply" / "samply"
+        if not self.samply_path.is_file():
+            raise FileNotFoundError(
+                f"samply not found at {self.samply_path}. {'Run ./mach bootstrap to install.' if self.local else ''}"
+            )
+
         self.clang_path = toolchain_dir / "clang" / "bin" / "clang++"
 
-        if self.clang_path.exists():
+        if not self.local:
+            xcrun = ["xcrun", "--sdk", "macosx"]
+            self.clang_path = Path(
+                subprocess.check_output(
+                    [*xcrun, "--find", "clang++"], text=True
+                ).strip()
+            )
+            self.macosx_sdk = Path(
+                subprocess.check_output([*xcrun, "--show-sdk-path"], text=True).strip()
+            )
+            LOG.info(f"Using host compiler {self.clang_path} with {self.macosx_sdk}")
+        elif self.clang_path.exists():
             # Opt for the latest MacOSX SDK available if we are using
             # clang++ from mozbuild
             sdk_dirs = sorted(toolchain_dir.glob("MacOSX*.sdk"), reverse=True)
@@ -110,11 +126,6 @@ class SamplyProfile(RaptorProfiling):
             clang_which = shutil.which("clang++")
             if clang_which:
                 self.clang_path = Path(clang_which)
-
-        if not self.samply_path.is_file():
-            raise FileNotFoundError(
-                f"samply not found at {self.samply_path}. {'Run ./mach bootstrap to install.' if self.local else ''}"
-            )
 
         if not self.clang_path.is_file():
             raise FileNotFoundError(
