@@ -51,6 +51,8 @@ support-files = [
 
 ["test_extensionsettings_private_browsing.js"]
 
+["test_extensionsettings_privileged.js"]
+
 ["test_extensionsettings_runtime_blocked_hosts.js"]
 
 ["test_extensionsettings_update_url.js"]
