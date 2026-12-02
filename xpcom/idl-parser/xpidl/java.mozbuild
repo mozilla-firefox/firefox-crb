@@ -1,0 +1,21 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+
+@template
+def XPIDLJavaConstants(output, idl, include_dirs=()):
+    GeneratedFile(
+        output,
+        script="/xpcom/idl-parser/xpidl/java.py",
+        entry_point="generate",
+        inputs=[idl],
+        flags=[
+            d
+            if d.startswith(TOPSRCDIR)
+            else TOPSRCDIR + d
+            if d.startswith("/")
+            else SRCDIR + "/" + d
+            for d in include_dirs
+        ],
+    )
