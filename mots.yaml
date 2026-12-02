@@ -8,7 +8,7 @@
 # documentation and how to modify this file.
 repo: mozilla-central
 created_at: '2021-10-14T12:50:40.073465'
-updated_at: '2026-11-30T16:37:47.503721+00:00'
+updated_at: '2026-12-02T18:38:09.548963+00:00'
 export:
   path: ./docs/mots/index.md
   format: md
@@ -4565,6 +4565,7 @@ modules:
           - mobile/android/android-components/components/feature/tabs/**/*
           - mobile/android/android-components/components/feature/tabgroups-storage/**/*
           - mobile/android/android-components/components/feature/tabdata-coordinator/**/*
+          - mobile/android/android-components/components/feature/tab-settings/**/*
           - mobile/android/fenix/app/src/*/java/org/mozilla/fenix/tabstray/**/*
           - mobile/android/fenix/app/src/*/java/org/mozilla/fenix/tabgroups/**/*
           - mobile/android/fenix/app/src/*/java/org/mozilla/fenix/components/tabs/**/*
@@ -5355,5 +5356,5 @@ modules:
         - Ryan Tilder
       group: dev-platform
 hashes:
-  config: 089051d2b9757a3f9f808632a6ccbc9be0304342
-  export: fa6398ce231a55d66a385379949d064eedfce9f5
+  config: 726b947fe8d0d23f40d1ea3ee6acf45c3f0de9f2
+  export: 90ff2d7923c411e7640a100c6c8ee054d54c8aa1
