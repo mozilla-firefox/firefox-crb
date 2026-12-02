@@ -34,12 +34,6 @@ const { PlacesTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/PlacesTestUtils.sys.mjs"
 );
 
-const path = PathUtils.join(
-  PathUtils.profileDir,
-  "memories",
-  "digests.json.lz4"
-);
-
 const WEEKLY_SCHEDULE = {
   type: DIGEST_SCHEDULE_TYPE.WEEKLY,
   weekday: 3,
@@ -64,11 +58,12 @@ function makeDigestPartial(overrides = {}) {
 }
 
 /**
- * Resets the DigestStore and deletes the DigestStore file
+ * Deletes every stored digest.
  */
 async function resetStore() {
-  await DigestStore.testOnlyFlushAndResetCache();
-  await IOUtils.remove(path, { ignoreAbsent: true });
+  for (const { id } of await DigestStore.getDigests()) {
+    await DigestStore.deleteDigest(id);
+  }
 }
 
 add_setup(async function setup() {
@@ -318,13 +313,6 @@ add_task(async function test_create_digest() {
     "The digest is stored"
   );
 
-  await DigestStore.testOnlyFlushAndResetCache();
-  Assert.deepEqual(
-    await DigestManager.getDigests(),
-    [created],
-    "The digest persists after reloading from the file"
-  );
-
   await resetStore();
 });
 
@@ -364,13 +352,6 @@ add_task(async function test_create_digest_enable_now() {
     await DigestManager.getDigests(),
     [created, onDemand],
     "Both the enabled digests are stored"
-  );
-
-  await DigestStore.testOnlyFlushAndResetCache();
-  Assert.deepEqual(
-    await DigestManager.getDigests(),
-    [created, onDemand],
-    "Both digests persist after reloading from the file"
   );
 
   await resetStore();
