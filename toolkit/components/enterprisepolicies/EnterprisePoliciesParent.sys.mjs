@@ -620,11 +620,17 @@ EnterprisePoliciesManager.prototype = {
    * @param {string} addon.type
    * @param {string[]} [addon.permissions]
    *   Required permissions; omit when unavailable (treated as none).
+   * @param {boolean} [addon.isPrivileged]
+   *   Whether the add-on is Mozilla-signed. If so, only its own per-id entry
+   *   can prevent installing it, not the "*" defaults.
    * @returns {boolean} Whether policy permits installing the add-on.
    */
-  mayInstallAddon({ id, type, permissions = [] }) {
+  mayInstallAddon({ id, type, permissions = [], isPrivileged = false }) {
     // See https://dev.chromium.org/administrators/policy-list-3/extension-settings-full
     if (!ExtensionSettings) {
+      return true;
+    }
+    if (isPrivileged && !(id in ExtensionSettings)) {
       return true;
     }
     // blocked_permissions takes precedence over installation_mode; the

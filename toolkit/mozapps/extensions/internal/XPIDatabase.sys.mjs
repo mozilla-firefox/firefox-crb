@@ -2766,6 +2766,9 @@ export const XPIDatabase = {
         id: aAddon.id,
         type: aAddon.type,
         permissions: aAddon.userPermissions?.permissions,
+        isPrivileged:
+          aAddon.signedState === lazy.AddonManager.SIGNEDSTATE_PRIVILEGED ||
+          aAddon.signedState === lazy.AddonManager.SIGNEDSTATE_SYSTEM,
       })
     ) {
       return false;
