@@ -203,6 +203,8 @@ tags = "os_integration"
 
 ["browser_doorhanger_sp_patch_partialApplyFailure_complete_staging.js"]
 
+["browser_doorhanger_startup_pending_otherInstance.js"]
+
 # Elevation Dialog Tests
 
 ["browser_elevationDialog.js"]
