@@ -594,20 +594,35 @@ inline Maybe<char32_t> DecodeOneUtf8CodePoint(const Utf8Unit aLeadUnit,
 template <typename Iter, typename EndIter>
 inline char32_t LossyDecodeOneUtf8CodePoint(const Utf8Unit aLeadUnit,
                                             Iter* aIter, const EndIter& aEnd) {
+  // Replace each maximal subpart of an ill-formed sequence with one U+FFFD,
+  // like encoding_rs (see "U+FFFD Substitution of Maximal Subparts" in chapter
+  // 3 of the Unicode Standard). A maximal subpart is the longest prefix that
+  // could still start a valid encoding: E0 A0 is one, but E0 80 is not, as no
+  // valid sequence starts with it, so the lead byte is replaced on its own.
+  auto consumeValidPrefix = [&](uint8_t aMaxLength) {
+    uint8_t n = 1;
+    uint8_t lead = aLeadUnit.toUint8();
+    if (aMaxLength > 1 && lead >= 0xC2 && lead <= 0xF4) {
+      uint8_t second = Utf8Unit((*aIter)[1]).toUint8();
+      if (second >= 0x80 && second <= 0xBF &&
+          (lead != 0xE0 || second >= 0xA0) && (lead != 0xED || second < 0xA0) &&
+          (lead != 0xF0 || second >= 0x90) && (lead != 0xF4 || second < 0x90)) {
+        n = 2;
+        while (n < aMaxLength && IsTrailingUnit(Utf8Unit((*aIter)[n]))) {
+          ++n;
+        }
+      }
+    }
+    (*aIter) += n;
+  };
   return DecodeOneUtf8CodePointInline(
              aLeadUnit, aIter, aEnd, [&] { (*aIter)++; },
              [&](uint8_t aUnitsAvailable, uint8_t) {
-               // Not enough units: only the bytes that are actually
-               // continuation bytes belong to the subpart (the count isn't
-               // validated upfront).
-               uint8_t n = 1;
-               while (n < aUnitsAvailable &&
-                      IsTrailingUnit(Utf8Unit((*aIter)[n]))) {
-                 ++n;
-               }
-               (*aIter) += n;
+               consumeValidPrefix(aUnitsAvailable);
              },
-             [&](uint8_t aUnitsObserved) { (*aIter) += aUnitsObserved - 1; },
+             [&](uint8_t aUnitsObserved) {
+               consumeValidPrefix(aUnitsObserved - 1);
+             },
              [&](char32_t, uint8_t) { (*aIter)++; },
              [&](char32_t, uint8_t) { (*aIter)++; })
       .valueOr(0xfffdu);
