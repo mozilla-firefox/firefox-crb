@@ -432,6 +432,95 @@
         );
       });
 
+      add_task(async function testDeferredDependencyLoading() {
+        const FIRST_PREF = "test.deferred.first";
+        const FIRST_SETTING = "first-deferred-setting";
+
+        const SECOND_PREF = "test.deferred.second";
+        const SECOND_SETTING = "second-deferred-setting";
+
+        const THIRD_PREF = "test.deferred.third";
+        const THIRD_SETTING = "third-deferred-setting";
+
+        await SpecialPowers.pushPrefEnv({
+          set: [
+            [FIRST_PREF, true],
+            [SECOND_PREF, true],
+          ],
+        });
+        Preferences.addAll([
+          { id: FIRST_PREF, type: "bool" },
+          { id: SECOND_PREF, type: "bool" },
+        ]);
+        Preferences.addSetting({
+          id: FIRST_SETTING,
+          pref: FIRST_PREF,
+          deps: [THIRD_SETTING],
+          visible: deps => deps[THIRD_SETTING]?.value,
+        });
+        Preferences.addSetting({
+          id: SECOND_SETTING,
+          pref: SECOND_PREF,
+          deps: [THIRD_SETTING],
+          get: (_, deps) => !!deps[THIRD_SETTING]?.value,
+        });
+
+        let firstSetting = Preferences.getSetting(FIRST_SETTING);
+        ok(!firstSetting.visible, "First setting is not visible initially.");
+        is(
+          Object.keys(firstSetting.deps).length,
+          0,
+          "No dependencies have been registered for first setting."
+        );
+
+        let secondSetting = Preferences.getSetting(SECOND_SETTING);
+        is(secondSetting.value, false, "Second setting is false.");
+        is(
+          Object.keys(secondSetting.deps).length,
+          0,
+          "No dependencies have been registered for second setting."
+        );
+
+        await SpecialPowers.pushPrefEnv({
+          set: [[THIRD_PREF, true]],
+        });
+        Preferences.addAll([{ id: THIRD_PREF, type: "bool" }]);
+        Preferences.addSetting({
+          id: THIRD_SETTING,
+          pref: THIRD_PREF,
+        });
+
+        let thirdSetting = Preferences.getSetting(THIRD_SETTING);
+        ok(firstSetting.visible, "First setting is now visible.");
+        is(
+          Object.keys(firstSetting.deps).length,
+          1,
+          "Dependencies have been registered for first setting."
+        );
+
+        is(secondSetting.value, true, "Second setting is now true.");
+        is(
+          Object.keys(secondSetting.deps).length,
+          1,
+          "Dependencies have been registered for second setting."
+        );
+
+        // Verify the dependency relationship works as expected.
+        let settingChanged = waitForSettingChange(thirdSetting);
+        Services.prefs.setBoolPref(THIRD_PREF, false);
+        await settingChanged;
+
+        ok(
+          !firstSetting.visible,
+          "First setting is no longer visible after dependency change."
+        );
+        is(
+          secondSetting.value,
+          false,
+          "Second setting value changes after dependency change."
+        );
+      });
+
       // Test that Settings with dynamically changing prefs respond to external changes
       add_task(async function testDynamicPrefChangeListener() {
         const PREF_A = "test.dynamic.pref.a";
