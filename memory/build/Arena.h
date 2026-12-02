@@ -714,6 +714,8 @@ struct arena_t : public BaseAllocClass {
   // Read mLastPageReuseNS without a lock.
   uint64_t LastPageReuseNS();
 
+  bool InReuseWindow(uint64_t reuseGraceNS);
+
   bool IsMainThreadOnly() const { return !mLock.LockIsEnabled(); }
 
   // Overload new to customise the size.

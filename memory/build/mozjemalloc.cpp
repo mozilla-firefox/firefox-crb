@@ -1592,7 +1592,7 @@ ArenaPurgeResult arena_t::PurgeLoop(PurgeCondition aCond, const char* aCaller,
         // likely reuse more soon. A target purge only releases pages that were
         // unused since the last purge, so this does not stop it.
         if (aCond != PurgeToTarget && aReuseGraceMS &&
-            GetTimestampNS() - mLastPageReuseNS < reuseGraceNS) {
+            InReuseWindow(reuseGraceNS)) {
           break;
         }
 
@@ -1627,7 +1627,7 @@ ArenaPurgeResult arena_t::PurgeLoop(PurgeCondition aCond, const char* aCaller,
     // likely reuse more soon. A target purge only releases pages that were
     // unused since the last purge, so this does not stop it.
     if (aCond != PurgeToTarget && aReuseGraceMS &&
-        GetTimestampNS() - LastPageReuseNS() < reuseGraceNS) {
+        InReuseWindow(reuseGraceNS)) {
       break;
     }
 
@@ -2911,6 +2911,39 @@ uint64_t arena_t::LastPageReuseNS() {
   MOZ_PUSH_IGNORE_THREAD_SAFETY
   return mLastPageReuseNS;
   MOZ_POP_THREAD_SAFETY
+}
+
+bool arena_t::InReuseWindow(uint64_t aReuseGraceNS) {
+  // All quantities are in nanoseconds.
+  uint64_t now = GetTimestampNS();
+  uint64_t last_reuse = LastPageReuseNS();
+
+  // First test the reuse window in unsigned unchecked arithmetic.  If the
+  // subtraction underflows because the time wrapped then that's okay.
+  if (now - last_reuse < aReuseGraceNS) {
+    return true;
+  }
+
+  CheckedInt<uint64_t> duration = CheckedInt<uint64_t>(now) - last_reuse;
+  if (duration.isValid()) {
+    // If the duration is less than aReuseGraceNS, then the earlier branch
+    // already succeeded.
+    MOZ_ASSERT(duration.value() >= aReuseGraceNS);
+    return false;
+  }
+
+  // If we get here the timestamps appear to be out-of-order.
+  MOZ_ASSERT(now < last_reuse);
+
+  if (last_reuse - now < uint64_t(1) << 62) {
+    // Timestamps appear out of order, but didn't wrap.  In this is still in
+    // the reuse window.
+    return true;
+  }
+
+  // Otherwise they wrapped, if we were in the reuse window the first branch
+  // would ahve succeeded.
+  return false;
 }
 
 size_t arena_t::NumSpares() {
