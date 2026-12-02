@@ -630,8 +630,8 @@ class Components(
             scope = applicationScope,
             defaultSettings =
                 TabSettings(
-                    tabGroupsEnabled = settings.tabGroupsEnabled,
-                    inactiveTabsEnabled = settings.inactiveTabsAreEnabled,
+                    tabGroupsEnabled = true,
+                    inactiveTabsEnabled = true,
                 ),
         )
     }
