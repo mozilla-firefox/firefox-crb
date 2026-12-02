@@ -7,18 +7,14 @@
 
 "use strict";
 
-const {
-  _clearModelsDataCacheForTesting,
-  AUTO_MODEL_CHOICE_ID,
-  FALLBACK_MODELS,
-} = ChromeUtils.importESModule(
+const { AUTO_MODEL_CHOICE_ID, FALLBACK_MODELS } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
 );
 
 const DEFAULT_MODEL_CHOICE_ID = "2";
 
 add_setup(async function () {
-  _clearModelsDataCacheForTesting();
+  await PromptRecordsTestUtils.sync();
   await SpecialPowers.pushPrefEnv({
     set: [
       ["browser.smartwindow.firstrun.modelChoice", DEFAULT_MODEL_CHOICE_ID],
