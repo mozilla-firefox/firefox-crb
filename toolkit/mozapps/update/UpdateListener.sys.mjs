@@ -392,6 +392,28 @@ export var UpdateListener = {
     }
   },
 
+  /**
+   * Shows the restart notification for an update that is still pending after
+   * startup because another instance of this installation is running.
+   */
+  async maybeShowPendingUpdateNotification() {
+    // The stub only initializes the update service when there is an update
+    // status file, so an unloaded update service means no update is pending.
+    await Cc["@mozilla.org/updates/update-service-stub;1"]
+      .getService(Ci.nsIApplicationUpdateServiceStub)
+      .init();
+    if (
+      !Cu.isESModuleLoaded("resource://gre/modules/UpdateService.sys.mjs") ||
+      lazy.AppUpdateService.currentState !=
+        Ci.nsIApplicationUpdateService.STATE_PENDING ||
+      !lazy.AppUpdateService.isOtherInstanceHandlingUpdates
+    ) {
+      return;
+    }
+    let update = await lazy.UpdateManager.getReadyUpdate();
+    this.handleUpdateStagedOrDownloaded(update, update.state);
+  },
+
   handleUpdateStagedOrDownloaded(update, status) {
     switch (status) {
       case "applied":
