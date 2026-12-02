@@ -28,15 +28,15 @@ initTestLogging("Trace");
 add_task(function test_begin_oauth_flow() {
   const oauth = new FxAccountsOAuth();
   add_task(async function test_begin_oauth_flow_ok() {
-    const scopes = [SCOPE_PROFILE, SCOPE_APP_SYNC];
-    const queryParams = await oauth.beginOAuthFlow(scopes);
+    const queryParams = await oauth.beginOAuthFlow({ service: "sync" });
 
     // First verify default query parameters
     Assert.equal(queryParams.client_id, OAUTH_CLIENT_ID);
     Assert.equal(queryParams.action, "email");
     Assert.equal(queryParams.response_type, "code");
     Assert.equal(queryParams.access_type, "offline");
-    Assert.equal(queryParams.scope, [SCOPE_PROFILE, SCOPE_APP_SYNC].join(" "));
+    Assert.equal(queryParams.service, "sync");
+    Assert.ok(!("scope" in queryParams));
 
     // Then, we verify that the state is a valid Base64 value
     const state = queryParams.state;
@@ -73,9 +73,33 @@ add_task(function test_begin_oauth_flow() {
     const privateKey = oauthFlow.key;
     const decrypted = await jwcrypto.decryptJWE(jwe, privateKey);
     Assert.equal(new TextDecoder().decode(decrypted), plaintext);
+  });
 
-    // Finally, we verify that we stored the requested scopes
-    Assert.deepEqual(oauthFlow.requestedScopes, scopes.join(" "));
+  add_task(async function test_begin_oauth_flow_scopes() {
+    const queryParams = await oauth.beginOAuthFlow({
+      scopes: [SCOPE_PROFILE, SCOPE_APP_SYNC],
+    });
+    Assert.equal(queryParams.scope, `${SCOPE_PROFILE} ${SCOPE_APP_SYNC}`);
+    Assert.ok(!("service" in queryParams));
+  });
+
+  add_task(async function test_begin_oauth_flow_service_and_scopes() {
+    const queryParams = await oauth.beginOAuthFlow({
+      service: "relay",
+      scopes: [SCOPE_PROFILE, SCOPE_APP_SYNC],
+    });
+    Assert.equal(queryParams.service, "relay");
+    Assert.equal(queryParams.scope, `${SCOPE_PROFILE} ${SCOPE_APP_SYNC}`);
+  });
+
+  add_task(async function test_begin_oauth_flow_needs_service_or_scopes() {
+    for (let options of [{}, { scopes: [] }]) {
+      await Assert.rejects(
+        oauth.beginOAuthFlow(options),
+        /At least one of service or scopes/,
+        JSON.stringify(options)
+      );
+    }
   });
 });
 
@@ -92,28 +116,6 @@ add_task(function test_complete_oauth_flow() {
       Assert.equal(err.message, ERROR_INVALID_STATE);
     }
   });
-  add_task(async function test_sync_scope_not_authorized() {
-    const fxaClient = {
-      oauthToken: () =>
-        Promise.resolve({
-          access_token: "access_token",
-          refresh_token: "refresh_token",
-          // Note that the scope does not include the sync scope
-          scope: SCOPE_PROFILE,
-        }),
-    };
-    const oauth = new FxAccountsOAuth(fxaClient);
-    const scopes = [SCOPE_PROFILE, SCOPE_APP_SYNC];
-    const sessionToken = "01abcef12";
-    const queryParams = await oauth.beginOAuthFlow(scopes);
-    try {
-      await oauth.completeOAuthFlow(sessionToken, "foo", queryParams.state);
-    } catch (err) {
-      Assert.fail(
-        "We should throw if we don't receive requested scope, we skip sync setup"
-      );
-    }
-  });
   add_task(async function test_jwe_not_returned() {
     const scopes = [SCOPE_PROFILE, SCOPE_APP_SYNC];
     const fxaClient = {
@@ -125,7 +127,7 @@ add_task(function test_complete_oauth_flow() {
         }),
     };
     const oauth = new FxAccountsOAuth(fxaClient);
-    const queryParams = await oauth.beginOAuthFlow(scopes);
+    const queryParams = await oauth.beginOAuthFlow({ service: "sync" });
     const sessionToken = "01abcef12";
     try {
       await oauth.completeOAuthFlow(sessionToken, "foo", queryParams.state);
@@ -157,7 +159,7 @@ add_task(function test_complete_oauth_flow() {
     const fxaKeys = new FxAccountsKeys(null);
     // Then, we initialize our oauth object with the given client and begin a new flow
     const oauth = new FxAccountsOAuth(fxaClient, fxaKeys);
-    const queryParams = await oauth.beginOAuthFlow(scopes);
+    const queryParams = await oauth.beginOAuthFlow({ service: "sync" });
     // Now that we have the public keys in `keys_jwk`, we use it to generate a JWE
     // representing our scoped keys
     const keysJwk = queryParams.keys_jwk;
@@ -233,31 +235,29 @@ add_task(function test_complete_oauth_flow() {
         return res;
       });
 
-    const { accessToken, refreshToken, scopedKeys, scope } =
-      await Promise.allSettled([
-        firstCompleteOAuthFlow,
-        secondCompleteOAuthFlow,
-      ]).then(results => {
-        let fast;
-        let slow;
-        for (const result of results) {
-          if (result.status === "fulfilled") {
-            fast = result.value;
-          } else {
-            slow = result.reason;
-          }
+    const completed = await Promise.allSettled([
+      firstCompleteOAuthFlow,
+      secondCompleteOAuthFlow,
+    ]).then(results => {
+      let fast;
+      let slow;
+      for (const result of results) {
+        if (result.status === "fulfilled") {
+          fast = result.value;
+        } else {
+          slow = result.reason;
         }
-        // We make sure that we indeed have one slow flow that lost
-        Assert.equal(slow.message, ERROR_OAUTH_FLOW_ABANDONED);
-        return fast;
-      });
+      }
+      // We make sure that we indeed have one slow flow that lost
+      Assert.equal(slow.message, ERROR_OAUTH_FLOW_ABANDONED);
+      return fast;
+    });
+    const { accessToken, refreshToken, scopedKeys, scope } = completed;
 
     Assert.equal(accessToken, fakeAccessToken);
     Assert.equal(refreshToken, fakeRefreshToken);
-    Assert.deepEqual(scopedKeys, plainTextScopedKeys);
-    // completeOAuthFlow also surfaces the granted scope so the caller can store
-    // the refresh token with its scopes.
     Assert.equal(scope, scopes.join(" "));
+    Assert.deepEqual(scopedKeys, plainTextScopedKeys);
 
     // Finally, we verify that all stored flows were cleared
     Assert.equal(oauth.numOfFlows(), 0);
@@ -285,7 +285,7 @@ add_task(function test_complete_oauth_flow() {
     const fxaKeys = new FxAccountsKeys(null);
     // Then, we initialize our oauth object with the given client and begin a new flow
     const oauth = new FxAccountsOAuth(fxaClient, fxaKeys);
-    const queryParams = await oauth.beginOAuthFlow(scopes);
+    const queryParams = await oauth.beginOAuthFlow({ service: "sync" });
     // Now that we have the public keys in `keys_jwk`, we use it to generate a JWE
     // representing our scoped keys
     const keysJwk = queryParams.keys_jwk;

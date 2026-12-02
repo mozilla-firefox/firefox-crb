@@ -162,6 +162,20 @@ export function scopesForService(service) {
 }
 
 /**
+ * Returns the OAuth scopes for every known FxA service.
+ *
+ * @returns {Record<string, string[]>} A map of service name to its scopes.
+ */
+export function allServiceScopes() {
+  return Object.fromEntries(
+    Object.entries(SERVICE_SCOPES).map(([service, scopes]) => [
+      service,
+      [...scopes],
+    ])
+  );
+}
+
+/**
  * Returns the OAuth scopes required directly by Firefox.
  *
  * @param {keyof typeof SERVICE_SCOPES} service

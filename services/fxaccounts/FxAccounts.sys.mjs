@@ -1044,8 +1044,10 @@ FxAccountsInternal.prototype = {
     return this._telemetry;
   },
 
-  beginOAuthFlow(scopes) {
-    return this.oauth.beginOAuthFlow(scopes);
+  // Takes `{ service, scopes }`, at least one of which is required; see
+  // FxAccountsOAuth.
+  beginOAuthFlow(options) {
+    return this.oauth.beginOAuthFlow(options);
   },
 
   completeOAuthFlow(sessionToken, code, state) {

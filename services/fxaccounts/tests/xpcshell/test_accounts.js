@@ -22,6 +22,7 @@ const {
   SCOPE_PROFILE,
   SCOPE_PROFILE_WRITE,
   SCOPE_PROFILE_UID,
+  allServiceScopes,
   scopesForService,
 } = ChromeUtils.importESModule(
   "resource://gre/modules/FxAccountsCommon.sys.mjs"
@@ -1361,6 +1362,15 @@ add_task(
     Assert.ok(scopes.includes("https://identity.mozilla.com/apps/relay"));
   }
 );
+
+add_task(async function test_all_service_scopes() {
+  let all = allServiceScopes();
+  for (let [service, scopes] of Object.entries(all)) {
+    Assert.deepEqual(scopes, scopesForService(service), service);
+  }
+  all.relay.push("bogus");
+  Assert.ok(!allServiceScopes().relay.includes("bogus"), "returns copies");
+});
 
 add_test(function test_getOAuthToken_invalid_param() {
   let fxa = new MockFxAccounts();

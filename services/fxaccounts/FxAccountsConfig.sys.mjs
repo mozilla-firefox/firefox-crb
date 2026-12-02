@@ -4,11 +4,7 @@
 
 import { RESTRequest } from "resource://services-common/rest.sys.mjs";
 
-import {
-  log,
-  SCOPE_APP_SYNC,
-  SCOPE_PROFILE,
-} from "resource://gre/modules/FxAccountsCommon.sys.mjs";
+import { log } from "resource://gre/modules/FxAccountsCommon.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = {};
@@ -356,11 +352,10 @@ export var FxAccountsConfig = {
   },
 
   async _getAuthParams(service) {
-    let params = { service };
-    const scopes = [SCOPE_APP_SYNC, SCOPE_PROFILE];
+    let params = {};
     Object.assign(
       params,
-      await lazy.fxAccounts._internal.beginOAuthFlow(scopes)
+      await lazy.fxAccounts._internal.beginOAuthFlow({ service })
     );
     return params;
   },

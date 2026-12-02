@@ -13,9 +13,8 @@ const { FxAccountsWebChannel, FxAccountsWebChannelHelpers } =
     "resource://gre/modules/FxAccountsWebChannel.sys.mjs"
   );
 
-const { PREF_LAST_FXA_USER_UID } = ChromeUtils.importESModule(
-  "resource://gre/modules/FxAccountsCommon.sys.mjs"
-);
+const { PREF_LAST_FXA_USER_UID, scopesForBrowser, scopesForService } =
+  ChromeUtils.importESModule("resource://gre/modules/FxAccountsCommon.sys.mjs");
 
 const URL_STRING = "https://example.com";
 
@@ -1107,6 +1106,35 @@ add_task(async function test_helpers_getFxAStatus_pairing_capabilities() {
   Services.prefs.clearUserPref(PREF_PAIRING_VERSION);
 });
 
+add_task(async function test_helpers_getFxAStatus_services_capabilities() {
+  let helpers = new FxAccountsWebChannelHelpers({
+    fxAccounts: {
+      _internal: {
+        getUserAccountData() {
+          return Promise.resolve(null);
+        },
+      },
+    },
+    privateBrowsingUtils: {
+      isBrowserPrivate: () => false,
+    },
+  });
+
+  let { services } = (await helpers.getFxaStatus("sync", mockSendingContext))
+    .capabilities;
+  Assert.deepEqual(services.browser.scope, scopesForBrowser());
+  Assert.deepEqual(services.sync.scope, [
+    "https://identity.mozilla.com/apps/oldsync",
+  ]);
+  Assert.deepEqual(services.relay.scope, [
+    "profile",
+    "https://identity.mozilla.com/apps/relay",
+  ]);
+  for (let name of ["vpn", "smartwindow", "monitor"]) {
+    Assert.deepEqual(services[name].scope, scopesForService(name), name);
+  }
+});
+
 add_task(async function test_helpers_getFxAStatus_has_sync_key() {
   let requestedScopes = [];
   let hasSyncKey = true;
@@ -1642,12 +1670,26 @@ add_test(function test_oauth_flow_is_active() {
   channel._channelCallback(WEBCHANNEL_ID, mockMessage, mockSendingContext);
 });
 
+add_task(async function test_helpers_oauth_begin_service_or_scopes() {
+  let helpers = new FxAccountsWebChannelHelpers();
+  let params = await helpers.oauthBegin({ scopes: ["profile", "scope-a"] });
+  Assert.equal(params.scope, "profile scope-a");
+  Assert.ok(!("service" in params));
+  params = await helpers.oauthBegin({ service: "sync", scopes: ["profile"] });
+  Assert.equal(params.service, "sync");
+  Assert.equal(params.scope, "profile");
+  await Assert.rejects(
+    helpers.oauthBegin({}),
+    /At least one of service or scopes/
+  );
+});
+
 add_test(function test_oauth_flow_begin() {
   let mockMessage = {
     command: "fxaccounts:oauth_flow_begin",
     messageId: "12347",
     data: {
-      scopes: ["profile", "https://identity.mozilla.com/apps/oldsync"],
+      service: "sync",
     },
   };
 
@@ -1665,10 +1707,8 @@ add_test(function test_oauth_flow_begin() {
       Assert.equal(response.data.action, "email");
       Assert.equal(response.data.response_type, "code");
       Assert.equal(response.data.access_type, "offline");
-      Assert.equal(
-        response.data.scope,
-        "profile https://identity.mozilla.com/apps/oldsync"
-      );
+      Assert.equal(response.data.service, "sync");
+      Assert.ok(!("scope" in response.data));
       Assert.ok(response.data.client_id);
       Assert.ok(response.data.state);
 

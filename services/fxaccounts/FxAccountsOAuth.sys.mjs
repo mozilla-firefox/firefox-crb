@@ -63,7 +63,6 @@ export class FxAccountsOAuth {
    * in practice, `value` is:
    *  - `verifier`: A base=64 URL-safe string representing the PKCE code verifier
    *  - `key`: The private key need to decrypt the JWE we recieve from the auth server
-   *  - `requestedScopes`: The scopes the caller requested, meant to be compared against the scopes the server authorized
    */
   addFlow(state, value) {
     this.#flow[state] = value;
@@ -84,7 +83,6 @@ export class FxAccountsOAuth {
    * in practice, the return value is:
    *  - `verifier`: A base=64 URL-safe string representing the PKCE code verifier
    *  - `key`: The private key need to decrypt the JWE we recieve from the auth server
-   *  - ``requestedScopes`: The scopes the caller requested, meant to be compared against the scopes the server authorized
    */
   getFlow(state) {
     return this.#flow[state];
@@ -103,13 +101,19 @@ export class FxAccountsOAuth {
    * This function stores needed information to complete the flow. You must call `completeOAuthFlow`
    * on the same instance of `FxAccountsOAuth`, otherwise the completing of the oauth flow will fail.
    *
-   * @param { string[] } scopes: The OAuth scopes the client should request from FxA
+   * At least one of `service` or `scopes` must be given. If `scopes` is given, the server grants
+   * exactly those, and `service` only tells it which service the flow is for.
+   *
+   * @param { object } options
+   * @param { string } [options.service]: The FxA service being enabled. Service name must be known
+   * by the server and, without `scopes`, determines the scopes granted to the refresh token.
+   * @param { string[] } [options.scopes]: The scopes to request explicitly.
    *
    * @returns {object}: Returns an object representing the query parameters that should be
    *     added to the FxA authorization URL to initialize an oAuth flow.
    *     In practice, the query parameters are:
    *       - `client_id`: The OAuth client ID for Firefox Desktop
-   *       - `scope`: The scopes given by the caller, space seperated
+   *       - `service` and/or `scope`: The service, and/or the space separated scopes
    *       - `action`: This will always be `email`
    *       - `response_type`: This will always be `code`
    *       - `access_type`: This will always be `offline`
@@ -120,14 +124,22 @@ export class FxAccountsOAuth {
    *       - `keys_jwk`: A URL-safe base-64 representing a JWK to be used as a public key by the server
    *          to generate a JWE
    */
-  async beginOAuthFlow(scopes) {
+  async beginOAuthFlow({ service, scopes }) {
+    if (!service && !scopes?.length) {
+      throw new Error("At least one of service or scopes must be specified");
+    }
     const queryParams = {
       client_id: OAUTH_CLIENT_ID,
       action: "email",
       response_type: "code",
       access_type: "offline",
-      scope: scopes.join(" "),
     };
+    if (service) {
+      queryParams.service = service;
+    }
+    if (scopes?.length) {
+      queryParams.scope = scopes.join(" ");
+    }
 
     // Generate a random, 16 byte value to represent a state that we verify
     // once we complete the oauth flow, to ensure that we only conclude
@@ -173,7 +185,6 @@ export class FxAccountsOAuth {
     this.addFlow(stateB64, {
       key: privateKey,
       verifier: codeVerifierB64,
-      requestedScopes: scopes.join(" "),
     });
     return queryParams;
   }
@@ -197,7 +208,7 @@ export class FxAccountsOAuth {
     if (!flow) {
       throw new Error(ERROR_INVALID_STATE);
     }
-    const { key, verifier, requestedScopes } = flow;
+    const { key, verifier } = flow;
     const { keys_jwe, refresh_token, access_token, scope } =
       await this.#fxaClient.oauthToken(
         sessionTokenHex,
@@ -205,13 +216,6 @@ export class FxAccountsOAuth {
         verifier,
         OAUTH_CLIENT_ID
       );
-    const requestedSync = requestedScopes.includes(SCOPE_APP_SYNC);
-    const grantedSync = scope.includes(SCOPE_APP_SYNC);
-    // This is not necessarily unexpected as the user could be using
-    // third-party auth but sent the sync scope, we shouldn't error here
-    if (requestedSync && !grantedSync) {
-      log.info("Requested Sync scope but was not granted sync!");
-    }
     let scopedKeys;
     if (keys_jwe) {
       scopedKeys = JSON.parse(

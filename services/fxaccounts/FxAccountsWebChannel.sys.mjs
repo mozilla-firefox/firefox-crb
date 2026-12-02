@@ -41,8 +41,10 @@ import {
   SCOPE_OLD_SYNC,
   SCOPE_PROFILE,
   WEBCHANNEL_ID,
+  allServiceScopes,
   log,
   logPII,
+  scopesForBrowser,
 } from "resource://gre/modules/FxAccountsCommon.sys.mjs";
 import { SyncDisconnect } from "resource://services-sync/SyncDisconnect.sys.mjs";
 
@@ -319,7 +321,7 @@ FxAccountsWebChannel.prototype = {
         break;
       }
       case COMMAND_OAUTH_FLOW_BEGIN: {
-        let params = await this._helpers.oauthBegin(data.scopes);
+        let params = await this._helpers.oauthBegin(data);
         await this._channel.send(
           { command, messageId: message.messageId, data: params },
           sendingContext
@@ -797,7 +799,6 @@ FxAccountsWebChannelHelpers.prototype = {
         "sessionToken",
         "requestedServices",
       ]);
-    // First we finish the ongoing oauth flow
     const { scopedKeys, refreshToken, scope } =
       await this._fxAccounts._internal.completeOAuthFlow(
         sessionToken,
@@ -850,11 +851,14 @@ FxAccountsWebChannelHelpers.prototype = {
    * derived from the oauth flow just started. This webchannel message starts a new flow and returns just the query params back over
    * the web channel - it is the responsibility of FxA itself to start a new UI flow using these params.
    *
-   * @param [String] scopes: An array of strings.
+   * @param {object} options: At least one of `service`, a service known by the server, and `scopes`,
+   * which FxA sends when reauthenticating.
    */
-  async oauthBegin(scopes) {
-    log.debug(`Webchannel is starting a new oauth flow for scopes ${scopes}`);
-    return await this._fxAccounts._internal.oauth.beginOAuthFlow(scopes);
+  async oauthBegin({ service, scopes }) {
+    log.debug(
+      `Webchannel is starting a new oauth flow for service '${service}', scopes '${scopes}'`
+    );
+    return await this._fxAccounts._internal.beginOAuthFlow({ service, scopes });
   },
 
   /**
@@ -871,11 +875,13 @@ FxAccountsWebChannelHelpers.prototype = {
    */
   async pairOAuthStart({ scopes = [SCOPE_OLD_SYNC, SCOPE_PROFILE] } = {}) {
     log.debug(`Webchannel is starting a pairing oauth flow for ${scopes}`);
-    const { state, scope, code_challenge, code_challenge_method, keys_jwk } =
-      await this._fxAccounts._internal.oauth.beginOAuthFlow(scopes);
+    // todo - pairing needs to know more about services?
+    const service = "sync";
+    const { state, code_challenge, code_challenge_method, keys_jwk } =
+      await this._fxAccounts._internal.oauth.beginOAuthFlow({ service });
     return {
       state,
-      scope,
+      scope: scopes.join(" "),
       code_challenge,
       code_challenge_method,
       keys_jwk,
@@ -1070,7 +1076,16 @@ FxAccountsWebChannelHelpers.prototype = {
       keys_optional: true,
       can_link_account_uid: true,
       engines,
+      services: this._getServiceCapabilities(),
     };
+  },
+
+  _getServiceCapabilities() {
+    let services = { browser: { scope: scopesForBrowser() } };
+    for (let [service, scope] of Object.entries(allServiceScopes())) {
+      services[service] = { scope };
+    }
+    return services;
   },
 
   async changePassword(credentials) {
