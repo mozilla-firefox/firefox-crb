@@ -678,6 +678,20 @@ class WindowGlobalTargetActor extends BaseTargetActor {
         const sourceActor = this.sourcesManager.getSourceActorById(resourceId);
         return await sourceActor.source();
       }
+      case "html": {
+        if (this.targetType !== Targets.TYPES.FRAME) {
+          return null;
+        }
+        const source = await this.sourcesManager.urlContents(
+          this.url,
+          false,
+          true
+        );
+        return {
+          source: new LongStringActor(this.conn, source.content),
+          contentType: "text/html",
+        };
+      }
     }
     return null;
   }
@@ -788,11 +802,20 @@ class WindowGlobalTargetActor extends BaseTargetActor {
         navigation: true,
         // Supports navigation by index
         navigationByIndex: true,
+<<<<<<< HEAD
         // Supports getting the source content for a given
         // resource (stylesheet, source, html). This is currently only supported by
         // WindowGlobalTargetActor and its subclasses. Once all target actors support this,
         // we can remove this trait. See Bug 2099956.
+=======
+        // @backward-compat { version 160 } Supports getting the source content for a given
+        // resource (stylesheet, source).
+        // Remove once all clients are on version 160 or higher.
+>>>>>>> e5ee06f58f72 (Bug 2054947 - [devtools] Add actor and front support for fetching html content r=#devtools)
         supportsGetSourceContentForResource: true,
+        // @backward-compat { version 163 } Supports getting the source content for html resources.
+        // Remove once all clients are on version 163 or higher.
+        supportsGetSourceContentForHTMLResource: true,
       },
     };
 
