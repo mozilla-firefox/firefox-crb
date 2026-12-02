@@ -262,7 +262,8 @@ class FFmpegVideoDecoder<LIBAV_VER>
   MediaResult CreateImageMediaCodec(int64_t aOffset, int64_t aPts,
                                     int64_t aTimecode, int64_t aDuration,
                                     MediaDataDecoder::DecodedData& aResults);
-  bool ReleaseFrameMediaCodec(void* aKey, bool aRender);
+  bool ReleaseFrameMediaCodec(void* aKey, bool aRender,
+                              const Maybe<int64_t>& aRenderTimestamp);
   void ReleaseFramesMediaCodec();
   void ReleaseSurfaceMediaCodec();
   int32_t mTextureAlignment;
