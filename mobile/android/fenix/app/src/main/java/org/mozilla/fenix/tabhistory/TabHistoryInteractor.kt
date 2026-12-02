@@ -4,6 +4,13 @@
 
 package org.mozilla.fenix.tabhistory
 
+/** Handles the user interactions in the tab history sheet. */
+interface TabHistoryViewInteractor {
+
+    /** Jump to a specific index in the tab's history. */
+    fun goToHistoryItem(item: TabHistoryItem)
+}
+
 class TabHistoryInteractor(private val controller: TabHistoryController) : TabHistoryViewInteractor {
 
     override fun goToHistoryItem(item: TabHistoryItem) {
