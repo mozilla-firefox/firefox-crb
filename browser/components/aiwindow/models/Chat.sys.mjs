@@ -158,7 +158,14 @@ export async function executeToolByName(
       break;
     }
     case ADD_MEMORY: {
-      result = await toolFns.addMemory(toolParams, conversation);
+      const { toolResult, uiData } = await toolFns.addMemory(
+        toolParams,
+        conversation
+      );
+      if (uiData) {
+        conversation.addUIToolToCurrentMessage(toolCallId, uiData);
+      }
+      result = toolResult;
       break;
     }
     default: {
