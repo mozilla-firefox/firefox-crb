@@ -77,7 +77,7 @@ describe("about:smartpage store integration", () => {
     beforeEach(async () => {
       destination = null;
       context = {};
-      setupAITabGenerationMocks(context);
+      await setupAITabGenerationMocks(context);
       await openAITabGenerationChat(context);
     });
 

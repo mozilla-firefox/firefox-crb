@@ -24,16 +24,10 @@ const { AuthProvider } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs"
 );
 
-const {
-  openAIEngine,
-  MODEL_FEATURES,
-  _setRemoteClientForTesting,
-  _clearRemoteClientForTesting,
-} = ChromeUtils.importESModule(
+const { openAIEngine, MODEL_FEATURES } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
 );
 
-registerCleanupFunction(() => _clearRemoteClientForTesting());
 const { MemoriesManager } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/MemoriesManager.sys.mjs"
 );
@@ -108,13 +102,11 @@ const FAKE_RECORDS = [
  * @param {sinon.SinonSandbox} [existingSb] - Reuse an existing sandbox instead of creating one.
  * @returns {{ sb: sinon.SinonSandbox, fakeEngineInstance: object }}
  */
-function setupStubs(runResult, existingSb) {
+async function setupStubs(runResult, existingSb) {
   const sb = existingSb ?? sinon.createSandbox();
   const fakeEngineInstance = { run: sb.stub().resolves(runResult) };
 
-  _setRemoteClientForTesting({
-    get: sb.stub().resolves(FAKE_RECORDS),
-  });
+  await PromptRecordsTestUtils.serve(FAKE_RECORDS);
   sb.stub(openAIEngine, "build").resolves(fakeEngineInstance);
   sb.stub(AuthProvider, "getToken").resolves(null);
 
@@ -558,7 +550,7 @@ add_task(async function test_generateConversationStartersSidebar_happy_path() {
 
   const sb = sinon.createSandbox();
   try {
-    const { fakeEngineInstance: fakeEngine } = setupStubs(
+    const { fakeEngineInstance: fakeEngine } = await setupStubs(
       {
         finalOutput: `1. Suggestion 1\n\n- Suggestion 2\nLabel: Suggestion 3.\nSuggestion 4\nSuggestion 5\nSuggestion 6`,
       },
@@ -650,7 +642,7 @@ add_task(
 
     const sb = sinon.createSandbox();
     try {
-      const { fakeEngineInstance: fakeEngine } = setupStubs(
+      const { fakeEngineInstance: fakeEngine } = await setupStubs(
         {
           finalOutput: `1. Suggestion 1\n\n- Suggestion 2\nLabel: Suggestion 3.\nSuggestion 4\nSuggestion 5\nSuggestion 6`,
         },
@@ -737,7 +729,7 @@ add_task(
 
     const sb = sinon.createSandbox();
     try {
-      const { fakeEngineInstance: fakeEngine } = setupStubs(
+      const { fakeEngineInstance: fakeEngine } = await setupStubs(
         {
           finalOutput: `1. Suggestion 1\n\n- Suggestion 2\nLabel: Suggestion 3.\nSuggestion 4\nSuggestion 5\nSuggestion 6`,
         },
@@ -821,7 +813,7 @@ add_task(async function test_generateConversationStartersSidebar_no_tabs() {
 
   const sb = sinon.createSandbox();
   try {
-    const { fakeEngineInstance: fakeEngine } = setupStubs(
+    const { fakeEngineInstance: fakeEngine } = await setupStubs(
       {
         finalOutput: `1. Suggestion 1\n\n- Suggestion 2\nLabel: Suggestion 3.\nSuggestion 4\nSuggestion 5\nSuggestion 6`,
       },
@@ -893,7 +885,7 @@ add_task(async function test_generateConversationStartersSidebar_one_tab() {
 
   const sb = sinon.createSandbox();
   try {
-    const { fakeEngineInstance: fakeEngine } = setupStubs(
+    const { fakeEngineInstance: fakeEngine } = await setupStubs(
       {
         finalOutput: `1. Suggestion 1\n\n- Suggestion 2\nLabel: Suggestion 3.\nSuggestion 4\nSuggestion 5\nSuggestion 6`,
       },
@@ -973,7 +965,7 @@ add_task(
 
     const sb = sinon.createSandbox();
     try {
-      const { fakeEngineInstance: fakeEngine } = setupStubs(null, sb);
+      const { fakeEngineInstance: fakeEngine } = await setupStubs(null, sb);
       fakeEngine.run.rejects(new Error("Engine failure"));
 
       const fakeMemories = ["Memory summary 1", "Memory summary 2"];
@@ -1010,7 +1002,7 @@ add_task(
 
     const sb = sinon.createSandbox();
     try {
-      const { fakeEngineInstance: fakeEngine } = setupStubs(
+      const { fakeEngineInstance: fakeEngine } = await setupStubs(
         { finalOutput: `Suggestion 1\nSuggestion 2\nSuggestion 3` },
         sb
       );
@@ -1071,7 +1063,7 @@ add_task(async function test_generateFollowupPrompts_happy_path() {
 
   const sb = sinon.createSandbox();
   try {
-    const { fakeEngineInstance: fakeEngine } = setupStubs(
+    const { fakeEngineInstance: fakeEngine } = await setupStubs(
       {
         finalOutput: `1. Suggestion 1\n\n- Suggestion 2.\nSuggestion 3.\nSuggestion 4\nSuggestion 5\nSuggestion 6`,
       },
@@ -1157,7 +1149,7 @@ add_task(async function test_generateFollowupPrompts_no_memories() {
 
   const sb = sinon.createSandbox();
   try {
-    const { fakeEngineInstance: fakeEngine } = setupStubs(
+    const { fakeEngineInstance: fakeEngine } = await setupStubs(
       {
         finalOutput: `1. Suggestion 1\n\n- Suggestion 2.\nSuggestion 3.\nSuggestion 4\nSuggestion 5\nSuggestion 6`,
       },
@@ -1242,7 +1234,7 @@ add_task(async function test_generateFollowupPrompts_no_memories_returned() {
 
   const sb = sinon.createSandbox();
   try {
-    const { fakeEngineInstance: fakeEngine } = setupStubs(
+    const { fakeEngineInstance: fakeEngine } = await setupStubs(
       {
         finalOutput: `1. Suggestion 1\n\n- Suggestion 2.\nSuggestion 3.\nSuggestion 4\nSuggestion 5\nSuggestion 6`,
       },
@@ -1326,7 +1318,7 @@ add_task(async function test_generateFollowupPrompts_no_current_tab() {
 
   const sb = sinon.createSandbox();
   try {
-    const { fakeEngineInstance: fakeEngine } = setupStubs(
+    const { fakeEngineInstance: fakeEngine } = await setupStubs(
       {
         finalOutput: `1. Suggestion 1\n\n- Suggestion 2.\nSuggestion 3.\nSuggestion 4\nSuggestion 5\nSuggestion 6`,
       },
@@ -1401,7 +1393,7 @@ add_task(async function test_generateFollowupPrompts_engine_error() {
 
   const sb = sinon.createSandbox();
   try {
-    const { fakeEngineInstance: fakeEngine } = setupStubs(null, sb);
+    const { fakeEngineInstance: fakeEngine } = await setupStubs(null, sb);
     fakeEngine.run.rejects(new Error("Engine failure"));
 
     const fakeMemories = [];
@@ -1440,7 +1432,7 @@ add_task(
 
     const sb = sinon.createSandbox();
     try {
-      const { fakeEngineInstance: fakeEngine } = setupStubs(
+      const { fakeEngineInstance: fakeEngine } = await setupStubs(
         { finalOutput: `Suggestion 1\nSuggestion 2` },
         sb
       );

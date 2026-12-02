@@ -25,8 +25,6 @@ const {
   getRemoteClient,
   checkMajorVersion,
   FEATURE_MAJOR_VERSIONS,
-  _setRemoteClientForTesting,
-  _clearRemoteClientForTesting,
 } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
 );
@@ -122,20 +120,18 @@ add_task(async function test_buildConversation_uses_chat_params() {
 
 add_task(async function test_buildConversation_sends_inference_model() {
   const inferenceModel = "qwen3-235b-a22b-instruct-2507-maas";
-  _setRemoteClientForTesting({
-    get: async () => [
-      {
-        id: "chat--params--auto--v1",
-        kind: "params",
-        feature: MODEL_FEATURES.CHAT,
-        model: "auto",
-        inference_model: inferenceModel,
-        model_choice_id: "4",
-        version: `${FEATURE_MAJOR_VERSIONS[MODEL_FEATURES.CHAT]}.0`,
-        parameters: { temperature: 0.5 },
-      },
-    ],
-  });
+  await PromptRecordsTestUtils.serve([
+    {
+      id: "chat--params--auto--v1",
+      kind: "params",
+      feature: MODEL_FEATURES.CHAT,
+      model: "auto",
+      inference_model: inferenceModel,
+      model_choice_id: "4",
+      version: `${FEATURE_MAJOR_VERSIONS[MODEL_FEATURES.CHAT]}.0`,
+      parameters: { temperature: 0.5 },
+    },
+  ]);
   const createEngineSpy = sinon.spy(openAIEngine, "_createEngine");
   await SpecialPowers.pushPrefEnv({
     set: [[PREF_MODEL_CHOICE, "4"]],
@@ -155,7 +151,7 @@ add_task(async function test_buildConversation_sends_inference_model() {
   } finally {
     await SpecialPowers.popPrefEnv();
     createEngineSpy.restore();
-    _clearRemoteClientForTesting();
+    await PromptRecordsTestUtils.restore();
   }
 });
 
@@ -357,26 +353,24 @@ const SETUP_RECORD = paramsRecord(
  * @returns {Promise<string>} The model the feature's engine is built for
  */
 async function modelFor(feature, records) {
-  _setRemoteClientForTesting({ get: async () => records });
+  await PromptRecordsTestUtils.serve(records);
   try {
     return (await buildConversation(feature)).engine.model;
   } finally {
-    _clearRemoteClientForTesting();
+    await PromptRecordsTestUtils.restore();
   }
 }
 
 add_task(async function test_monitor_setup_uses_the_monitor_model() {
   const monitorModel = "test-monitor-model-a";
-  _setRemoteClientForTesting({
-    get: async () => [
-      CHAT_RECORD,
-      SETUP_RECORD,
-      paramsRecord(MODEL_FEATURES.AGENT_MONITOR, monitorModel, {
-        service_type: SERVICE_TYPES.AGENT,
-        purpose: PURPOSES.MONITOR,
-      }),
-    ],
-  });
+  await PromptRecordsTestUtils.serve([
+    CHAT_RECORD,
+    SETUP_RECORD,
+    paramsRecord(MODEL_FEATURES.AGENT_MONITOR, monitorModel, {
+      service_type: SERVICE_TYPES.AGENT,
+      purpose: PURPOSES.MONITOR,
+    }),
+  ]);
   // Engine creation is spied on, not stubbed, so this also goes through the ML
   // engine's own validation of the feature id.
   const createEngineSpy = sinon.spy(openAIEngine, "_createEngine");
@@ -414,7 +408,7 @@ add_task(async function test_monitor_setup_uses_the_monitor_model() {
   } finally {
     await SpecialPowers.popPrefEnv();
     createEngineSpy.restore();
-    _clearRemoteClientForTesting();
+    await PromptRecordsTestUtils.restore();
   }
 });
 

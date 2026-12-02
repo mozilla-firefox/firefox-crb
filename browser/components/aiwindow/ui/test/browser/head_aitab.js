@@ -41,7 +41,7 @@ const AITAB_GENERATION_RECORDS = [
   },
 ];
 
-function setupAITabGenerationMocks(context) {
+async function setupAITabGenerationMocks(context) {
   const { MockEngineManager } = ChromeUtils.importESModule(
     "resource://testing-common/AIWindowTestUtils.sys.mjs"
   );
@@ -51,11 +51,10 @@ function setupAITabGenerationMocks(context) {
 
   context.sandbox = sinon.createSandbox();
   context.sandbox.stub(RemoteSettings("ai-window-aitab"), "get").resolves([]);
-  _setRemoteClientForTesting({
-    get: context.sandbox
-      .stub()
-      .resolves([...MOCK_RS_RECORDS, ...AITAB_GENERATION_RECORDS]),
-  });
+  await PromptRecordsTestUtils.serve([
+    ...MOCK_RS_RECORDS,
+    ...AITAB_GENERATION_RECORDS,
+  ]);
   context.restoreSignIn = skipSignIn();
   context.mockEngine = new MockEngineManager();
 }
@@ -74,7 +73,7 @@ async function cleanupAITabGeneration(context) {
     await context.mockEngine?.cleanupMocks();
     context.restoreSignIn?.();
     context.sandbox?.restore();
-    _setRemoteClientForTesting({ get: async () => MOCK_RS_RECORDS });
+    await PromptRecordsTestUtils.serve(MOCK_RS_RECORDS);
   }
 }
 
