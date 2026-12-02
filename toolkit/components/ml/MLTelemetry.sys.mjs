@@ -17,10 +17,6 @@ ChromeUtils.defineLazyGetter(lazy, "mlUtils", () => {
   return Cc["@mozilla.org/ml-utils;1"].getService(Ci.nsIMLUtils);
 });
 
-ChromeUtils.defineESModuleGetters(lazy, {
-  isAddonEngineId: "chrome://global/content/ml/Utils.sys.mjs",
-});
-
 /**
  * MLTelemetry provides a mechanism tracking a "flow" of operations
  * related to a machine learning feature. A flow is a sequence of related
@@ -86,20 +82,6 @@ export class MLTelemetry {
    */
   get featureId() {
     return this.#featureId;
-  }
-
-  /**
-   * Returns the label used in telemetry for a given engine ID.
-   * Converts addon engine IDs to "webextension" label.
-   *
-   * @param {string} engineId - The engine ID to convert.
-   * @returns {string} The Glean label for the engine.
-   */
-  static getGleanLabel(engineId) {
-    if (lazy.isAddonEngineId(engineId)) {
-      return "webextension";
-    }
-    return engineId;
   }
 
   /**
@@ -192,12 +174,10 @@ export class MLTelemetry {
     deviceKind = null,
   }) {
     const currentFlowId = flowId || this.#flowId;
-    const actualEngineId = engineId;
-    const actualLabel = MLTelemetry.getGleanLabel(engineId);
 
     Glean.firefoxAiRuntime.engineCreationSuccessFlow.record({
       flow_id: currentFlowId,
-      engineId: actualEngineId,
+      engineId,
       duration: Math.round(duration),
       host_process: this.#hostProcess,
       device_kind: deviceKind,
@@ -205,13 +185,13 @@ export class MLTelemetry {
 
     // Also record the old labeled timing distribution metric
     Glean.firefoxAiRuntime.engineCreationSuccess[
-      actualLabel
+      engineId
     ].accumulateSingleSample(Math.round(duration));
 
     this.logEventToConsole(this.recordEngineCreationSuccessFlow, {
       flowId: currentFlowId,
-      engineId: actualEngineId,
-      label: actualLabel,
+      engineId,
+      label: engineId,
       duration,
     });
   }
@@ -281,7 +261,7 @@ export class MLTelemetry {
     try {
       const currentFlowId = this.#flowId;
       const EngineId = engineId || undefined;
-      const Label = engineId ? MLTelemetry.getGleanLabel(engineId) : "no-label";
+      const Label = engineId || "no-label";
 
       // Handle legacy preprocessingTime field
       const tokenizingTime =
