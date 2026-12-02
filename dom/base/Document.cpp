@@ -4083,6 +4083,28 @@ nsIPolicyContainer* Document::GetPolicyContainer() const {
   return mPolicyContainer;
 }
 
+// The AITab document of an ai: origin only runs the AITab template engine,
+// which reads its page from its own URL.
+static constexpr auto kAITabDocumentCSP =
+    u"default-src chrome:; img-src chrome: page-icon: data:; "
+    u"connect-src 'self'; object-src 'none'; base-uri 'none'; "
+    u"form-action 'none'"_ns;
+
+// Any other ai: document can run scripts, but not the chrome: ones the
+// AITab document is allowed.
+static constexpr auto kAIDocumentCSP =
+    u"script-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: https:; "
+    u"object-src 'none'"_ns;
+
+// Set by AITabConverter on the channel of the AITab document it renders.
+static bool IsAITabDocument(nsIChannel* aChannel) {
+  bool isAITab = false;
+  if (nsCOMPtr<nsIPropertyBag2> bag = do_QueryInterface(aChannel)) {
+    (void)bag->GetPropertyAsBool(u"isAITabDocument"_ns, &isAITab);
+  }
+  return isAITab;
+}
+
 nsresult Document::InitCSP(nsIChannel* aChannel) {
   MOZ_ASSERT(!mScriptGlobalObject,
              "CSP must be initialized before mScriptGlobalObject is set!");
@@ -4166,9 +4188,12 @@ nsresult Document::InitCSP(nsIChannel* aChannel) {
   MOZ_ASSERT(!BasePrincipal::Cast(principal)->Is<ExpandedPrincipal>());
   auto addonPolicy = BasePrincipal::Cast(principal)->AddonPolicy();
 
+  bool isAIPrincipal =
+      principal->GetIsContentPrincipal() && principal->SchemeIs("ai");
+
   // If there's no CSP to apply, go ahead and return early
-  if (!inheritedCSP && !addonPolicy && cspHeaderValue.IsEmpty() &&
-      cspROHeaderValue.IsEmpty()) {
+  if (!inheritedCSP && !addonPolicy && !isAIPrincipal &&
+      cspHeaderValue.IsEmpty() && cspROHeaderValue.IsEmpty()) {
     if (MOZ_LOG_TEST(gCspPRLog, LogLevel::Debug)) {
       nsCOMPtr<nsIURI> chanURI;
       aChannel->GetURI(getter_AddRefs(chanURI));
@@ -4192,6 +4217,13 @@ nsresult Document::InitCSP(nsIChannel* aChannel) {
       csp->AppendPolicy(addonPolicy->BaseCSP(), false, false);
       csp->AppendPolicy(addonPolicy->ExtensionPageCSP(), false, false);
     }
+  }
+
+  if (isAIPrincipal) {
+    rv = csp->AppendPolicy(
+        IsAITabDocument(aChannel) ? kAITabDocumentCSP : kAIDocumentCSP, false,
+        false);
+    NS_ENSURE_SUCCESS(rv, rv);
   }
 
   // ----- if there's a full-strength CSP header, apply it.

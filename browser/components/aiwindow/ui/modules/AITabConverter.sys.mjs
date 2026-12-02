@@ -59,6 +59,11 @@ export class AITabConverter {
       return;
     }
 
+    // Document::InitCSP only allows the chrome: scripts of the AITab engine
+    // to the documents marked this way.
+    request
+      .QueryInterface(Ci.nsIWritablePropertyBag2)
+      .setPropertyAsBool("isAITabDocument", true);
     request.contentType = "text/html";
     request.contentCharset = "UTF-8";
     this.#listener.onStartRequest(request);

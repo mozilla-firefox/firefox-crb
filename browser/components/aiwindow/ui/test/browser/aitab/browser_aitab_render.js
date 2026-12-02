@@ -51,7 +51,13 @@ function readPage(browser, expectedTitle) {
     }, `The AITab page shows "${title}"`);
 
     const root = page.shadowRoot;
+    const script = content.document.createElement("script");
+    script.textContent = "document.documentElement.dataset.injected = 'yes';";
+    content.document.head.append(script);
+
     return {
+      origin: content.origin,
+      injected: content.document.documentElement.dataset.injected,
       hasL10n: !!content.document.l10n,
       title: content.document.title,
       createdAt: root.querySelector("aitab-header").createdAt,
@@ -92,6 +98,12 @@ add_task(async function test_aitab_document_is_rendered() {
   try {
     const rendered = await readPage(tab.linkedBrowser, "Hotels in Lisbon");
 
+    Assert.equal(rendered.origin, `ai://${HOST}`, "It keeps its origin");
+    Assert.equal(
+      rendered.injected,
+      undefined,
+      "The CSP of AITab documents blocks inline scripts"
+    );
     Assert.ok(rendered.hasL10n, "The AITab document is localized");
     Assert.equal(rendered.title, "Hotels in Lisbon");
     Assert.equal(rendered.lead, "Budget Central Hostel is $72 / night.");

@@ -7,6 +7,12 @@ const ORIGIN = "ai://cookie-recipes";
 
 const PAGE = `<!DOCTYPE html>
 <script src="script.js"></script>
+<script type="module">
+  import("chrome://global/content/vendor/lit.all.mjs").then(
+    () => (document.documentElement.dataset.chrome = "loaded"),
+    () => (document.documentElement.dataset.chrome = "blocked")
+  );
+</script>
 <body></body>`;
 
 function principalFor(spec) {
@@ -86,6 +92,18 @@ async function checkPage(browser, expectedRemoteType) {
   Assert.equal(loaded, "yes", "The script was loaded from the child");
 
   Assert.equal(await readInContent(browser, `${ORIGIN}/notes.txt`), "notes");
+
+  await checkNoChromeScripts(browser);
+}
+
+// Only the AITab document of an ai: origin can run chrome: scripts.
+async function checkNoChromeScripts(browser) {
+  const chrome = await SpecialPowers.spawn(browser, [], async () => {
+    const { dataset } = content.document.documentElement;
+    await ContentTaskUtils.waitForCondition(() => dataset.chrome);
+    return dataset.chrome;
+  });
+  Assert.equal(chrome, "blocked", "chrome: scripts are blocked");
 }
 
 add_task(async function test_document_and_subresources() {
@@ -108,6 +126,7 @@ add_task(async function test_shared_process_with_high_value_strategy() {
       () => content.document.documentElement.dataset.loaded
     );
     Assert.equal(loaded, "yes", "The script was loaded from the child");
+    await checkNoChromeScripts(browser);
 
     Assert.equal(
       await readInContent(browser, `${ORIGIN}/notes.txt`),
