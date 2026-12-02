@@ -1578,7 +1578,7 @@ class GCRuntime {
    */
   static_assert(size_t(ZealMode::Count) <= 32,
                 "Too many zeal modes to store in a uint32_t");
-  MainThreadData<uint32_t> zealModeBits;
+  MainThreadOrGCTaskData<uint32_t> zealModeBits;
   MainThreadData<int> zealFrequency;
   MainThreadData<int> nextScheduled;
   MainThreadData<bool> deterministicOnly;

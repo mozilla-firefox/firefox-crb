@@ -1772,6 +1772,7 @@ inline bool MarkingTracerT<opts>::processMarkStackTop(SliceBudget& budget) {
           Shape* shape = nobj->headerPtrForTracing();
           // Shape/slots pointer ordering fence.
           MemoryAcquireFence<opts>(gcMarker()->runtime());
+          MaybeSleepForConcurrentMarkingMarkerDelays(gcMarker()->runtime());
           base = nobj->slots_.getForTracing();
           // Slots header and slot data initialization fence.
           MemoryAcquireFence<opts>(gcMarker()->runtime());
