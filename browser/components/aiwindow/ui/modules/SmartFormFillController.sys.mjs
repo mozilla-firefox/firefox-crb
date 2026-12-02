@@ -5,14 +5,16 @@
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
-  AutofillDataTypes: "resource://gre/modules/shared/AutofillDataTypes.sys.mjs",
+  AutofillDataTypes:
+    "moz-src:///toolkit/components/formautofill/shared/AutofillDataTypes.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   MAX_SELECTED_TABS:
     "chrome://browser/content/aiwindow/modules/SmartFormFillConstants.mjs",
   getTabList: "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs",
   FormAutofill: "resource://autofill/FormAutofill.sys.mjs",
   formAutofillStorage: "resource://autofill/FormAutofillStorage.sys.mjs",
-  FormAutofillUtils: "resource://gre/modules/shared/FormAutofillUtils.sys.mjs",
+  FormAutofillUtils:
+    "moz-src:///toolkit/components/formautofill/shared/FormAutofillUtils.sys.mjs",
   FormHistory: "resource://gre/modules/FormHistory.sys.mjs",
   MemoriesManager:
     "moz-src:///browser/components/aiwindow/models/memories/MemoriesManager.sys.mjs",

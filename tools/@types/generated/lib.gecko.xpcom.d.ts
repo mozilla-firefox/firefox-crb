@@ -6163,6 +6163,14 @@ declare enum nsIQuotaArtificialFailure_Category {
   CATEGORY_START_CACHE_TRANSACTION = 32,
   /** <!-- binding_to(idl, const, XPIDL_nsIQuotaArtificialFailure_Category_CATEGORY_COMMIT_CACHE_TRANSACTION) --> */
   CATEGORY_COMMIT_CACHE_TRANSACTION = 64,
+  /** <!-- binding_to(idl, const, XPIDL_nsIQuotaArtificialFailure_Category_CATEGORY_FLAG_ORIGIN_INFO_AS_DIRTY) --> */
+  CATEGORY_FLAG_ORIGIN_INFO_AS_DIRTY = 128,
+  /** <!-- binding_to(idl, const, XPIDL_nsIQuotaArtificialFailure_Category_CATEGORY_ACQUIRE_WRITE_LEASE_DISPATCH) --> */
+  CATEGORY_ACQUIRE_WRITE_LEASE_DISPATCH = 256,
+  /** <!-- binding_to(idl, const, XPIDL_nsIQuotaArtificialFailure_Category_CATEGORY_LOCAL_STORAGE_FLUSH_COMMIT) --> */
+  CATEGORY_LOCAL_STORAGE_FLUSH_COMMIT = 512,
+  /** <!-- binding_to(idl, const, XPIDL_nsIQuotaArtificialFailure_Category_CATEGORY_LOCAL_STORAGE_FLUSH_CLEANUP) --> */
+  CATEGORY_LOCAL_STORAGE_FLUSH_CLEANUP = 1024,
 }
 
 declare global {
@@ -6201,6 +6209,8 @@ interface nsIQuotaManagerService extends nsISupports {
   persistentStorageInitialized(): nsIQuotaRequest;
   /** <!-- binding_to(idl, method, XPIDL_nsIQuotaManagerService_temporaryStorageInitialized) --> */
   temporaryStorageInitialized(): nsIQuotaRequest;
+  /** <!-- binding_to(idl, method, XPIDL_nsIQuotaManagerService_flushDirtyOriginInfos) --> */
+  flushDirtyOriginInfos(): nsIQuotaRequest;
   /** <!-- binding_to(idl, method, XPIDL_nsIQuotaManagerService_temporaryGroupInitialized) --> */
   temporaryGroupInitialized(aPrincipal: nsIPrincipal): nsIQuotaRequest;
   /** <!-- binding_to(idl, method, XPIDL_nsIQuotaManagerService_persistentOriginInitialized) --> */
@@ -6327,6 +6337,8 @@ interface nsIQuotaFullOriginMetadataResult extends nsISupports {
   readonly accessed: boolean;
   /** <!-- binding_to(idl, attribute, XPIDL_nsIQuotaFullOriginMetadataResult_persisted) --> */
   readonly persisted: boolean;
+  /** <!-- binding_to(idl, attribute, XPIDL_nsIQuotaFullOriginMetadataResult_dirty) --> */
+  readonly dirty: boolean;
   /** <!-- binding_to(idl, attribute, XPIDL_nsIQuotaFullOriginMetadataResult_clientUsages) --> */
   readonly clientUsages: string;
   /** <!-- binding_to(idl, attribute, XPIDL_nsIQuotaFullOriginMetadataResult_originUsage) --> */
@@ -15679,6 +15691,8 @@ interface nsILockstore extends nsISupports {
   switchKek(dekName: string, oldKekRef: string, newKekRef: string): Promise<any>;
   /** <!-- binding_to(idl, method, XPIDL_nsILockstore_migrateDeks) --> */
   migrateDeks(fromKekRef: string, toKekRef: string): Promise<any>;
+  /** <!-- binding_to(idl, method, XPIDL_nsILockstore_migrateDeksAndDeleteKek) --> */
+  migrateDeksAndDeleteKek(fromKekRef: string, toKekRef: string): Promise<any>;
   /** <!-- binding_to(idl, method, XPIDL_nsILockstore_encrypt) --> */
   encrypt(dekName: string, kekRef: string, plaintext: u8[]): Promise<any>;
   /** <!-- binding_to(idl, method, XPIDL_nsILockstore_decrypt) --> */
@@ -16189,6 +16203,8 @@ interface nsIOSKeyStore extends nsISupports {
   asyncEncryptBytes(label: string, inBytes: u8[]): Promise<any>;
   /** <!-- binding_to(idl, method, XPIDL_nsIOSKeyStore_asyncDecryptBytes) --> */
   asyncDecryptBytes(label: string, encryptedBase64Text: string): Promise<any>;
+  /** <!-- binding_to(idl, method, XPIDL_nsIOSKeyStore_asyncDecryptBytesWithNSSKeyStore) --> */
+  asyncDecryptBytesWithNSSKeyStore(label: string, encryptedBase64Text: string): Promise<any>;
   /** <!-- binding_to(idl, method, XPIDL_nsIOSKeyStore_asyncGetRecoveryPhrase) --> */
   asyncGetRecoveryPhrase(aLabel: string): Promise<any>;
 }

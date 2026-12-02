@@ -1777,9 +1777,9 @@ interface GleanImpl {
   }
 
   installation: {
-    firstSeenFull: GleanEventWithExtras<{ admin_user?: string, build_id?: string, default_path?: string, from_msi?: string, install_existed?: string, other_inst?: string, other_msix_inst?: string, profdir_existed?: string, silent?: string, version?: string }>;
-    firstSeenMsix: GleanEventWithExtras<{ admin_user?: string, build_id?: string, default_path?: string, from_msi?: string, install_existed?: string, other_inst?: string, other_msix_inst?: string, profdir_existed?: string, silent?: string, version?: string }>;
-    firstSeenStub: GleanEventWithExtras<{ admin_user?: string, build_id?: string, default_path?: string, from_msi?: string, install_existed?: string, other_inst?: string, other_msix_inst?: string, profdir_existed?: string, silent?: string, version?: string }>;
+    firstSeenFull: GleanEventWithExtras<{ admin_user?: string, build_id?: string, default_path?: string, from_msi?: string, install_existed?: string, profdir_existed?: string, silent?: string, version?: string }>;
+    firstSeenMsix: GleanEventWithExtras<{ admin_user?: string, build_id?: string, default_path?: string, from_msi?: string, install_existed?: string, profdir_existed?: string, silent?: string, version?: string }>;
+    firstSeenStub: GleanEventWithExtras<{ admin_user?: string, build_id?: string, default_path?: string, from_msi?: string, install_existed?: string, profdir_existed?: string, silent?: string, version?: string }>;
   }
 
   installationFirstSeen: {
@@ -1789,8 +1789,6 @@ interface GleanImpl {
     fromMsi: GleanBoolean;
     installExisted: GleanBoolean;
     installerType: GleanString;
-    otherInst: GleanBoolean;
-    otherMsixInst: GleanBoolean;
     profdirExisted: GleanBoolean;
     silent: GleanBoolean;
     version: GleanString;
@@ -4891,6 +4889,7 @@ interface GleanImpl {
   }
 
   localstorageDatabase: {
+    finalFlushDataLoss: GleanCounter;
     newObjectSetupTime: GleanTimingDistribution;
     requestAllowToCloseResponseTime: GleanTimingDistribution;
   }
@@ -6512,6 +6511,7 @@ interface GleanImpl {
     cvvPromptShown: GleanEventWithExtras<{ flow_id?: string, prompt_type?: string }>;
     cvvSavingEnabled: GleanBoolean;
     cvvSavingToggled: GleanEventWithExtras<{ enabled?: string|boolean, had_saved_cvv?: string|boolean, source?: string }>;
+    migrateNssKeyFallback: GleanEventWithExtras<{ recovered?: string|boolean }>;
     migrateRecordDivergence: GleanEventWithExtras<{ added?: string, changed?: string, dropped?: string, run_id?: string }>;
     migrateToRust: GleanEventWithExtras<{ attempt?: string|number, direction?: string, diverged?: string|number, drop_reason?: string, duration_ms?: string|number, error_code?: string, error_message?: string, failed?: string|number, failed_deletions?: string|number, migrated?: string|number, result?: string, run_id?: string, source_total?: string|number, target_total?: string|number }>;
     migrateToRustBlocked: GleanEventWithExtras<{ dry_run?: string|boolean, reason?: string }>;
