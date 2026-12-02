@@ -126,6 +126,23 @@ def update(ctx):
         return 0
 
 
+@SubCommand(
+    "ts", "browser-window", description="Build the browser window's script globals."
+)
+@CommandArgument(
+    "--check",
+    action="store_true",
+    help="Fail if the checked-in file differs from what the scripts produce.",
+)
+def browser_window(ctx, check=False):
+    lib = mozpath.join(
+        ctx.topsrcdir, TYPES_DIR, "generated/lib.gecko.browser-window.d.ts"
+    )
+    return node(
+        ctx, "build_browser_window", ctx.topsrcdir, lib, *(["--check"] if check else [])
+    )
+
+
 def tsc(ctx, *args):
     return ctx._sub_mach([
         "node",
