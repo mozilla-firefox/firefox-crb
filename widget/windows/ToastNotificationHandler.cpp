@@ -916,6 +916,8 @@ ToastNotificationHandler::OnActivate(
       SendFinished();
     } else if (actionValue && *actionValue == kAlertActionSettings) {
       mAlertCallbacks->OnAlertSettings();
+    } else if (actionValue && *actionValue == kAlertActionDisableWhenClosed) {
+      mAlertCallbacks->OnAlertDisableWhenClosed();
     } else if (actionValue && *actionValue == kAlertActionDisable) {
       mAlertCallbacks->OnAlertDisable();
 
