@@ -68,7 +68,7 @@ class AndroidUiThread : public nsThread {
                            uint32_t aDelayMs) override;
 
  private:
-  ~AndroidUiThread() {}
+  ~AndroidUiThread() = default;
 };
 
 NS_IMETHODIMP
@@ -130,6 +130,8 @@ class AndroidUiTask : public LinkedListElement<AndroidUiTask> {
   AndroidUiTask(already_AddRefed<nsIRunnable> aTask, int aDelayMs)
       : mTask(aTask),
         mRunTime(TimeStamp::Now() + TimeDuration::FromMilliseconds(aDelayMs)) {}
+
+  bool IsNoDelayTask() const { return mRunTime.IsNull(); }
 
   bool IsEarlierThan(const AndroidUiTask& aOther) const {
     if (mRunTime) {
@@ -245,6 +247,8 @@ void EnqueueTask(already_AddRefed<nsIRunnable> aTask, int aDelayMs) {
 
     MOZ_ASSERT(sTaskQueue);
     AndroidUiTask* task = sTaskQueue->getFirst();
+    const bool hasPendingNoDelayTask =
+        !aDelayMs && task && task->IsNoDelayTask();
 
     while (task) {
       if (newTask->IsEarlierThan(*task)) {
@@ -257,7 +261,7 @@ void EnqueueTask(already_AddRefed<nsIRunnable> aTask, int aDelayMs) {
     if (!newTask->isInList()) {
       sTaskQueue->insertBack(newTask);
     }
-    headOfList = !newTask->getPrevious();
+    headOfList = !hasPendingNoDelayTask && !newTask->getPrevious();
   }
 
   if (headOfList) {
