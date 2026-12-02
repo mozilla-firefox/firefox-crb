@@ -762,10 +762,11 @@ export const UrlbarShared = {
 
   /**
    * Whether a string that is a URL may be navigated to in a search mode, as it
-   * would be outside of search mode, rather than searched for or ignored. In
-   * an engine search mode this holds where the unified search button is always
-   * available. In a local search mode it holds except in actions search mode,
-   * and the default engine is used to search for other strings.
+   * would be outside of search mode, rather than only searched for or ignored.
+   * In an engine search mode this holds where the unified search button is
+   * always available, and the URL is offered alongside the default search for
+   * it. In a local search mode it holds except in actions search mode, and the
+   * default engine is used to search for other strings.
    *
    * @param {UrlbarSapName} sapName
    *   The SAP name to check.
