@@ -19,7 +19,6 @@
 #include "base/containers/heap_array.h"
 #include "base/notreached.h"
 #include "base/rand_util.h"
-#include "base/scoped_native_library.h"
 #include "base/win/pe_image.h"
 #include "sandbox/win/src/interception_internal.h"
 #include "sandbox/win/src/interceptors.h"
@@ -464,7 +463,6 @@ InterceptionManager::PatchClientFunctions(DllInterceptionData* thunks,
 
 #if defined(SANDBOX_EXPORTS)
   interceptor_base = reinterpret_cast<char*>(child_->MainModule());
-  base::ScopedNativeLibrary local_interceptor(::LoadLibrary(child_->Name()));
 #endif  // defined(SANDBOX_EXPORTS)
 
   ServiceResolverThunk thunk(child_->Process(), /*relaxed=*/true);
@@ -479,21 +477,15 @@ InterceptionManager::PatchClientFunctions(DllInterceptionData* thunks,
       return base::unexpected(SBOX_ERROR_BAD_PARAMS);
 
 #if defined(SANDBOX_EXPORTS)
-    // We may be trying to patch by function name.
+    // We may be trying to patch by function name. Look it up in the child's
+    // own image, which can differ from the broker's after an update.
     if (!interception.interceptor_address) {
-      const char* address;
-      NTSTATUS ret = thunk.ResolveInterceptor(
-          local_interceptor.get(), interception.interceptor.c_str(),
-          reinterpret_cast<const void**>(&address));
-      if (!NT_SUCCESS(ret)) {
-        ::SetLastError(GetLastErrorFromNtStatus(ret));
+      interception.interceptor_address =
+          child_->GetChildAddress(interception.interceptor.c_str(), nullptr);
+      if (!interception.interceptor_address) {
+        ::SetLastError(ERROR_PROC_NOT_FOUND);
         return base::unexpected(SBOX_ERROR_CANNOT_RESOLVE_INTERCEPTION_THUNK);
       }
-
-      // Translate the local address to an address on the child.
-      interception.interceptor_address =
-          interceptor_base +
-          (address - reinterpret_cast<char*>(local_interceptor.get()));
     }
 #endif  // defined(SANDBOX_EXPORTS)
     NTSTATUS ret = thunk.Setup(

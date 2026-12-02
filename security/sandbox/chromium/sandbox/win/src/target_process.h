@@ -77,6 +77,10 @@ class TargetProcess {
   // Returns the name of the executable.
   const wchar_t* Name() const { return exe_name_.get(); }
 
+  // Get the address in the child of the export `name`. Without
+  // SANDBOX_EXPORTS, the child runs the broker's image, so this is `address`.
+  void* GetChildAddress(const char* name, const void* address);
+
   // Returns the process id.
   DWORD ProcessId() const { return sandbox_process_info_.process_id(); }
 
@@ -97,9 +101,6 @@ class TargetProcess {
 
  private:
   FRIEND_TEST_ALL_PREFIXES(TargetProcessTest, FilterEnvironment);
-
-  // Get the address in the child for a given variable name.
-  void* GetChildAddress(const char* name, const void* address);
 
   // Verify the target process looks the same as the broker process.
   ResultCode VerifySentinels();

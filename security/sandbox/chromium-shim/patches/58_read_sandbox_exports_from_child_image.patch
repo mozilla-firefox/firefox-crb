@@ -1,0 +1,191 @@
+# HG changeset patch
+# User Stephen A Pohl <spohl@mozilla.com>
+# Date 1796183293 0
+#      Wed Dec 02 03:48:13 2026 +0000
+Read the child addresses of transferred variables and interception functions from the child's own export table.
+
+diff --git a/sandbox/win/src/interception.cc b/sandbox/win/src/interception.cc
+index f3f3f99f0d44..b9ed11df4dae 100644
+--- a/sandbox/win/src/interception.cc
++++ b/sandbox/win/src/interception.cc
+@@ -19,7 +19,6 @@
+ #include "base/containers/heap_array.h"
+ #include "base/notreached.h"
+ #include "base/rand_util.h"
+-#include "base/scoped_native_library.h"
+ #include "base/win/pe_image.h"
+ #include "sandbox/win/src/interception_internal.h"
+ #include "sandbox/win/src/interceptors.h"
+@@ -464,7 +463,6 @@ InterceptionManager::PatchClientFunctions(DllInterceptionData* thunks,
+ 
+ #if defined(SANDBOX_EXPORTS)
+   interceptor_base = reinterpret_cast<char*>(child_->MainModule());
+-  base::ScopedNativeLibrary local_interceptor(::LoadLibrary(child_->Name()));
+ #endif  // defined(SANDBOX_EXPORTS)
+ 
+   ServiceResolverThunk thunk(child_->Process(), /*relaxed=*/true);
+@@ -479,21 +477,15 @@ InterceptionManager::PatchClientFunctions(DllInterceptionData* thunks,
+       return base::unexpected(SBOX_ERROR_BAD_PARAMS);
+ 
+ #if defined(SANDBOX_EXPORTS)
+-    // We may be trying to patch by function name.
++    // We may be trying to patch by function name. Look it up in the child's
++    // own image, which can differ from the broker's after an update.
+     if (!interception.interceptor_address) {
+-      const char* address;
+-      NTSTATUS ret = thunk.ResolveInterceptor(
+-          local_interceptor.get(), interception.interceptor.c_str(),
+-          reinterpret_cast<const void**>(&address));
+-      if (!NT_SUCCESS(ret)) {
+-        ::SetLastError(GetLastErrorFromNtStatus(ret));
++      interception.interceptor_address =
++          child_->GetChildAddress(interception.interceptor.c_str(), nullptr);
++      if (!interception.interceptor_address) {
++        ::SetLastError(ERROR_PROC_NOT_FOUND);
+         return base::unexpected(SBOX_ERROR_CANNOT_RESOLVE_INTERCEPTION_THUNK);
+       }
+-
+-      // Translate the local address to an address on the child.
+-      interception.interceptor_address =
+-          interceptor_base +
+-          (address - reinterpret_cast<char*>(local_interceptor.get()));
+     }
+ #endif  // defined(SANDBOX_EXPORTS)
+     NTSTATUS ret = thunk.Setup(
+diff --git a/sandbox/win/src/target_process.cc b/sandbox/win/src/target_process.cc
+index 74a63e1d0c60..18bfc723b83d 100644
+--- a/sandbox/win/src/target_process.cc
++++ b/sandbox/win/src/target_process.cc
+@@ -14,6 +14,7 @@
+ #include <processenv.h>
+ #include <stddef.h>
+ #include <stdint.h>
++#include <string.h>
+ 
+ #include <limits>
+ #include <memory>
+@@ -257,20 +258,91 @@ ResultCode TargetProcess::Create(
+   return SBOX_ALL_OK;
+ }
+ 
++#if SANDBOX_EXPORTS
++namespace {
++
++bool ReadChildMemory(HANDLE process, const char* address, void* buffer,
++                     size_t size) {
++  SIZE_T read = 0;
++  return ::ReadProcessMemory(process, address, buffer, size, &read) &&
++         read == size;
++}
++
++}  // namespace
++#endif
++
+ void* TargetProcess::GetChildAddress(const char* name, const void* address) {
+ #if SANDBOX_EXPORTS
+-  HMODULE module = ::LoadLibrary(exe_name_.get());
+-  if (!module) return nullptr;
++  // Read the export table from the child's own image. The executable file can
++  // differ from the copy that this process loaded, for example when an update
++  // replaced it while this process kept running.
++  HANDLE process = sandbox_process_info_.process_handle();
++  char* base = reinterpret_cast<char*>(MainModule());
++
++  IMAGE_DOS_HEADER dos_header;
++  if (!ReadChildMemory(process, base, &dos_header, sizeof(dos_header)) ||
++      dos_header.e_magic != IMAGE_DOS_SIGNATURE) {
++    return nullptr;
++  }
++  IMAGE_NT_HEADERS nt_headers;
++  if (!ReadChildMemory(process, base + dos_header.e_lfanew, &nt_headers,
++                       sizeof(nt_headers)) ||
++      nt_headers.Signature != IMAGE_NT_SIGNATURE) {
++    return nullptr;
++  }
+ 
+-  void* child_addr = reinterpret_cast<void*>(::GetProcAddress(module, name));
+-  if (!child_addr) {
++  const IMAGE_DATA_DIRECTORY& export_entry =
++      nt_headers.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
++  if (export_entry.Size < sizeof(IMAGE_EXPORT_DIRECTORY)) {
++    return nullptr;
++  }
++  std::vector<char> exports(export_entry.Size);
++  if (!ReadChildMemory(process, base + export_entry.VirtualAddress,
++                       exports.data(), exports.size())) {
+     return nullptr;
+   }
+ 
+-  size_t offset =
+-      reinterpret_cast<char*>(child_addr) - reinterpret_cast<char*>(module);
+-  ::FreeLibrary(module);
+-  return reinterpret_cast<char*>(MainModule()) + offset;
++  // Returns the part of `exports` at `rva`, or nullptr if `size` bytes from
++  // there aren't all inside it.
++  auto at = [&](DWORD rva, size_t size) -> const char* {
++    if (rva < export_entry.VirtualAddress) {
++      return nullptr;
++    }
++    size_t offset = rva - export_entry.VirtualAddress;
++    if (offset > exports.size() || size > exports.size() - offset) {
++      return nullptr;
++    }
++    return exports.data() + offset;
++  };
++
++  const auto* export_directory =
++      reinterpret_cast<const IMAGE_EXPORT_DIRECTORY*>(exports.data());
++  DWORD name_count = export_directory->NumberOfNames;
++  DWORD function_count = export_directory->NumberOfFunctions;
++  if (name_count > exports.size() || function_count > exports.size()) {
++    return nullptr;
++  }
++  const auto* names = reinterpret_cast<const DWORD*>(
++      at(export_directory->AddressOfNames, name_count * sizeof(DWORD)));
++  const auto* ordinals = reinterpret_cast<const WORD*>(
++      at(export_directory->AddressOfNameOrdinals, name_count * sizeof(WORD)));
++  const auto* functions = reinterpret_cast<const DWORD*>(
++      at(export_directory->AddressOfFunctions, function_count * sizeof(DWORD)));
++  if (!names || !ordinals || !functions) {
++    return nullptr;
++  }
++
++  size_t name_size = strlen(name) + 1;
++  for (DWORD i = 0; i < name_count; ++i) {
++    const char* export_name = at(names[i], name_size);
++    if (export_name && !memcmp(export_name, name, name_size)) {
++      if (ordinals[i] >= function_count || !functions[ordinals[i]]) {
++        return nullptr;
++      }
++      return base + functions[ordinals[i]];
++    }
++  }
++  return nullptr;
+ #else
+   return const_cast<void*>(address);
+ #endif
+diff --git a/sandbox/win/src/target_process.h b/sandbox/win/src/target_process.h
+index da06407b8abc..4345505ba2b5 100644
+--- a/sandbox/win/src/target_process.h
++++ b/sandbox/win/src/target_process.h
+@@ -77,6 +77,10 @@ class TargetProcess {
+   // Returns the name of the executable.
+   const wchar_t* Name() const { return exe_name_.get(); }
+ 
++  // Get the address in the child of the export `name`. Without
++  // SANDBOX_EXPORTS, the child runs the broker's image, so this is `address`.
++  void* GetChildAddress(const char* name, const void* address);
++
+   // Returns the process id.
+   DWORD ProcessId() const { return sandbox_process_info_.process_id(); }
+ 
+@@ -98,9 +102,6 @@ class TargetProcess {
+  private:
+   FRIEND_TEST_ALL_PREFIXES(TargetProcessTest, FilterEnvironment);
+ 
+-  // Get the address in the child for a given variable name.
+-  void* GetChildAddress(const char* name, const void* address);
+-
+   // Verify the target process looks the same as the broker process.
+   ResultCode VerifySentinels();
+ 
