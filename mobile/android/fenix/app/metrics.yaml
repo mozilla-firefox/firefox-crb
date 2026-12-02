@@ -18372,8 +18372,15 @@ vpn:
     type: event
     description:
       Triggered when the user turns on VPN from the settings page.
+    extra_keys:
+      auth_provider:
+        description: >
+          Authentication provider in the store when the failure was recorded.
+          One of "unknown", "fxa", "gpi".
+        type: string
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2031198
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2100345
     data_reviews:
       - https://phabricator.services.mozilla.com/D293774
     data_sensitivity:
@@ -18388,8 +18395,15 @@ vpn:
     type: event
     description:
       Triggered when the user turns off VPN from the settings page.
+    extra_keys:
+      auth_provider:
+        description: >
+          Authentication provider in the store when the failure was recorded.
+          One of "unknown", "fxa", "gpi".
+        type: string
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2031198
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2100345
     data_reviews:
       - https://phabricator.services.mozilla.com/D293774
     data_sensitivity:
@@ -18435,8 +18449,15 @@ vpn:
     type: event
     description:
       Triggered when the user taps "On" for VPN from the menu option.
+    extra_keys:
+      auth_provider:
+        description: >
+          Authentication provider in the store when the failure was recorded.
+          One of "unknown", "fxa", "gpi".
+        type: string
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2031198
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2100345
     data_reviews:
       - https://phabricator.services.mozilla.com/D293774
     data_sensitivity:
@@ -18448,8 +18469,15 @@ vpn:
     type: event
     description:
       Triggered when the user taps "Off" for VPN from the menu option.
+    extra_keys:
+      auth_provider:
+        description: >
+          Authentication provider in the store when the failure was recorded.
+          One of "unknown", "fxa", "gpi".
+        type: string
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2031198
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2100345
     data_reviews:
       - https://phabricator.services.mozilla.com/D293774
     data_sensitivity:
@@ -18714,8 +18742,15 @@ vpn:
     type: event
     description:
       Triggered when the user taps "Try it" from the trust panel.
+    extra_keys:
+      auth_provider:
+        description: >
+          Authentication provider in the store when the failure was recorded.
+          One of "unknown", "fxa", "gpi".
+        type: string
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2032561
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2100345
     data_reviews:
       - https://phabricator.services.mozilla.com/D306489
     data_sensitivity:
@@ -18727,8 +18762,15 @@ vpn:
     type: event
     description:
       Triggered when the user turns the VPN on from the trust panel.
+    extra_keys:
+      auth_provider:
+        description: >
+          Authentication provider in the store when the failure was recorded.
+          One of "unknown", "fxa", "gpi".
+        type: string
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2032561
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2100345
     data_reviews:
       - https://phabricator.services.mozilla.com/D306489
     data_sensitivity:
@@ -18740,8 +18782,15 @@ vpn:
     type: event
     description:
       Triggered when the user turns the VPN off from the trust panel.
+    extra_keys:
+      auth_provider:
+        description: >
+          Authentication provider in the store when the failure was recorded.
+          One of "unknown", "fxa", "gpi".
+        type: string
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2032561
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2100345
     data_reviews:
       - https://phabricator.services.mozilla.com/D306489
     data_sensitivity:
