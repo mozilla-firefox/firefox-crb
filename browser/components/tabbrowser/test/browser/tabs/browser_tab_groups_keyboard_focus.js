@@ -352,19 +352,6 @@ add_task(async function test_TabGroupPreviewKeyboardMovement() {
     "Preview opened again after toggling focus back to group label"
   );
 
-  // select grouped tab in preview using the arrow keys
-  let groupedTabSelected = BrowserTestUtils.waitForEvent(window, "TabSelect");
-  await EventUtils.synthesizeKey("KEY_ArrowDown");
-  await EventUtils.synthesizeKey(" ");
-  await groupedTabSelected;
-
-  is(gBrowser.selectedTab, groupedTab, "Grouped tab is now the active tab");
-  is(
-    gBrowser.tabContainer.ariaFocusedItem,
-    group.labelElement,
-    "Group label remains keyboard focused"
-  );
-
   await TabGroupTestUtils.removeTabGroup(group);
   BrowserTestUtils.removeTab(ungroupedTab);
   await SpecialPowers.popPrefEnv();

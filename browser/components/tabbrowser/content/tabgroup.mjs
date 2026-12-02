@@ -463,14 +463,15 @@ export class MozTabbrowserTabGroup extends MozXULElement {
     this.#labelElement?.setAttribute("aria-level", "1");
 
     let tabGroupDescriptionL10nID;
+    let tabNames;
     if (this.collapsed) {
-      this.#labelElement?.setAttribute("aria-haspopup", "menu");
       this.#labelElement?.setAttribute("aria-expanded", "false");
-      tabGroupDescriptionL10nID = this.hasAttribute("previewpanelactive")
-        ? "tab-group-preview-open-description"
-        : "tab-group-preview-closed-description";
+      tabGroupDescriptionL10nID = "tab-group-collapsed-description";
+      tabNames = new Intl.ListFormat(undefined, {
+        style: "long",
+        type: "conjunction",
+      }).format(this.tabs.map(tab => tab.label));
     } else {
-      this.#labelElement?.removeAttribute("aria-haspopup");
       this.#labelElement?.setAttribute("aria-expanded", "true");
       tabGroupDescriptionL10nID = "tab-group-description";
     }
@@ -478,6 +479,7 @@ export class MozTabbrowserTabGroup extends MozXULElement {
       tabGroupDescriptionL10nID,
       {
         tabGroupName,
+        tabNames,
       }
     );
     this.#labelElement?.setAttribute("aria-description", tabGroupDescription);
@@ -696,7 +698,6 @@ export class MozTabbrowserTabGroup extends MozXULElement {
    */
   set hoverPreviewPanelActive(val) {
     this.toggleAttribute("previewpanelactive", val);
-    this.#updateLabelAriaAttributes();
   }
 
   /**
