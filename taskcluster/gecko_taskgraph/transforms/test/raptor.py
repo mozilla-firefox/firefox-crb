@@ -142,7 +142,6 @@ def split_apps(config, tests):
             # Ignore variants for non-Firefox or non-mobile applications.
             if app not in [
                 "firefox",
-                "geckoview",
                 "fenix",
                 "chrome-m",
                 "cstm-car-m",
@@ -563,7 +562,6 @@ def setup_internal_artifacts(config, tasks):
 def add_simpleperf(config, tests):
     app_packages = {
         "fenix": "org.mozilla.fenix",
-        "geckoview": "org.mozilla.geckoview_example",
     }
 
     def _setup_simpleperf_profiling(test):
