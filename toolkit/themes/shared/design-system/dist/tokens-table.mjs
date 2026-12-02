@@ -2028,6 +2028,9 @@ export const tokensTable = {
     },
     { value: "-6px", name: "--tab-preview-motion-translate-x" },
     { value: "-6px", name: "--tab-preview-motion-translate-y" },
+    { value: "200ms", name: "--tab-group-motion-duration-enter" },
+    { value: "160ms", name: "--tab-group-motion-duration-exit" },
+    { value: "200ms", name: "--tab-group-motion-duration-partial-collapse" },
   ],
   size: [
     { value: "40px", name: "--size-image-xsmall" },
@@ -5778,6 +5781,9 @@ export const variableLookupTable = {
     dark: "var(--color-gray-55)",
     default: "light-dark(var(--color-gray-40), var(--color-gray-55))",
   },
+  "tab-group-motion-duration-enter": "200ms",
+  "tab-group-motion-duration-exit": "160ms",
+  "tab-group-motion-duration-partial-collapse": "200ms",
   "tabs-navbar-separator-color": "ThreeDShadow",
   "tabs-navbar-separator-style": {
     default: "none",
