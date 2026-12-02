@@ -2572,6 +2572,13 @@ FFmpegVideoDecoder<LIBAV_VER>::ProcessFlush() {
   }
 #endif
 #ifdef MOZ_WIDGET_ANDROID
+  if (mAndroidImageReaderClient) {
+    // Render the selected frame before the flush releases the codec buffers,
+    // so the compositor can still acquire it after decoder shutdown, as on a
+    // dormancy flush. Rendering would otherwise queue a drain.
+    mShouldResumeDrain = false;
+    mAndroidImageReaderClient->RenderSelectedFrame();
+  }
   ReleaseFramesMediaCodec();
 #endif
   mSeekTarget.reset();
@@ -2764,6 +2771,7 @@ void FFmpegVideoDecoder<LIBAV_VER>::ProcessShutdown() {
 #ifdef MOZ_WIDGET_ANDROID
   // Keep the reader's output Surface alive while FFmpeg closes the codec.
   if (mAndroidImageReaderClient) {
+    // A frame rendered during the last flush stays queued for the compositor.
     mAndroidImageReaderClient->Shutdown();
     mAndroidImageReaderClient = nullptr;
   }
