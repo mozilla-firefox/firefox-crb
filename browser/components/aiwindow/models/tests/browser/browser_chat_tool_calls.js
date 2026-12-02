@@ -286,7 +286,7 @@ add_task(async function test_terminal_tool_skips_remaining_calls() {
       captureChatRequest,
     }) => {
       Services.fog.testResetFOG();
-      const pageContentSpy = sinon.spy(GetPageContent, "getPageContentText");
+      const pageContentSpy = sinon.spy(GetPageContent, "getPageContent");
       try {
         const conversation = await createConversation();
         const fetchPromise = fetchWithHistory(conversation);
@@ -899,7 +899,7 @@ add_task(async function test_model_ignoring_tool_choice_none_ends_the_turn() {
   const mockSearchManager = new MockSearchManager();
   const sandbox = sinon.createSandbox();
   const handoffStub = sandbox.stub(AIWindow, "openSidebarAndContinue");
-  const pageContentSpy = sandbox.spy(GetPageContent, "getPageContentText");
+  const pageContentSpy = sandbox.spy(GetPageContent, "getPageContent");
   try {
     await withToolCallFixture(
       async ({
@@ -1239,7 +1239,7 @@ add_task(async function test_answers_search_preserves_other_calls_on_failure() {
         }) => {
           const sandbox = sinon.createSandbox();
           const tabsSpy = sandbox.spy(toolFns, "getOpenTabs");
-          const pageSpy = sandbox.spy(GetPageContent, "getPageContentText");
+          const pageSpy = sandbox.spy(GetPageContent, "getPageContent");
           try {
             const conversation = await createConversation();
             const fetchPromise = fetchWithHistory(conversation);
@@ -1347,7 +1347,7 @@ add_task(async function test_search_handoff_skips_remaining_calls() {
       controller.abort();
       return "Search handoff results";
     });
-  const pageContentSpy = sandbox.spy(GetPageContent, "getPageContentText");
+  const pageContentSpy = sandbox.spy(GetPageContent, "getPageContent");
   try {
     await withToolCallFixture(
       async ({
@@ -1445,7 +1445,7 @@ add_task(async function test_search_failure_hands_off() {
     const runSearchStub = sandbox
       .stub(RunSearch, "runSearch")
       .resolves("Search handoff results");
-    const pageContentSpy = sandbox.spy(GetPageContent, "getPageContentText");
+    const pageContentSpy = sandbox.spy(GetPageContent, "getPageContent");
     try {
       await withToolCallFixture(
         async ({
@@ -2390,7 +2390,7 @@ add_task(async function test_abort_during_tool_stops_batch() {
             controller.abort();
             return [];
           });
-        const pageContentSpy = sinon.spy(GetPageContent, "getPageContentText");
+        const pageContentSpy = sinon.spy(GetPageContent, "getPageContent");
         try {
           const conversation = await createConversation();
           const fetchPromise = fetchWithHistory(conversation, {

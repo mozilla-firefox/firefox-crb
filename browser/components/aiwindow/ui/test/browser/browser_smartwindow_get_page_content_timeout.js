@@ -17,7 +17,7 @@ const { MockEngineManager } = ChromeUtils.importESModule(
   "resource://testing-common/AIWindowTestUtils.sys.mjs"
 );
 
-const { GET_PAGE_CONTENT } = ChromeUtils.importESModule(
+const { GET_PAGE_CONTENT, GetPageContent } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs"
 );
 
@@ -215,5 +215,92 @@ add_task(async function test_get_page_content_page_redirected_to_challenge() {
     await mockEngineManager.cleanupMocks();
     await BrowserTestUtils.closeWindow(win);
     await stopServer();
+  }
+});
+
+/**
+ * A get_page_content read of a page behind a captcha tells the model the user
+ * can verify it in a tab, and says which bot check stopped the read.
+ */
+add_task(async function test_get_page_content_page_behind_captcha() {
+  const mockEngineManager = new MockEngineManager();
+  const { win, sidebarBrowser } = await openAIWindowWithSidebar();
+  const url =
+    "https://example.com/browser/toolkit/components/pageextractor/tests/browser/cf_challenge.sjs";
+
+  try {
+    await mockEngineManager.respondTo({
+      purpose: "convo-starters-sidebar",
+      response: "A suggested conversation starter.",
+    });
+
+    await typeInSmartbar(sidebarBrowser, "What does that page say?");
+    await submitSmartbar(sidebarBrowser);
+
+    /** @type {ChatConversation} */
+    const conversation = await TestUtils.waitForCondition(
+      () => AIWindow.getActiveConversation(win),
+      "Conversation should be created when the first message is sent."
+    );
+
+    await mockEngineManager.respondTo({
+      purpose: "chat",
+      response: {
+        text: "",
+        tokens: null,
+        isPrompt: false,
+        toolCalls: [
+          {
+            id: "call_get_page_content_1",
+            function: {
+              name: GET_PAGE_CONTENT,
+              arguments: JSON.stringify({ url_list: [url] }),
+            },
+          },
+        ],
+      },
+    });
+
+    const toolMessage = await TestUtils.waitForCondition(
+      () =>
+        conversation.messages.find(
+          message =>
+            message.role === MESSAGE_ROLE.TOOL &&
+            message.content?.name === GET_PAGE_CONTENT
+        ),
+      "A tool result for get_page_content should be added to the conversation."
+    );
+
+    Assert.equal(
+      toolMessage.content.body.join("\n"),
+      `The page at ${url} is behind a captcha, so its content is unavailable. The user can open it in a tab and verify they are human. Do not try to read it again yourself.`,
+      "The model is told the user can get past the captcha, not to give up."
+    );
+
+    const answer = "That page wants you to verify you're human first.";
+    await mockEngineManager.respondTo({ purpose: "chat", response: answer });
+    await mockEngineManager.respondTo({
+      purpose: "title-generation",
+      response: "Page read",
+    });
+    await TestUtils.waitForCondition(async () => {
+      const messages = await getSidebarChatMessages(sidebarBrowser);
+      return messages.find(
+        message => message.role === "assistant" && message.hasRendered
+      );
+    }, "The assistant should render a reply once the turn completes.");
+
+    const [result] = await GetPageContent.getPageContent(
+      { url_list: [url] },
+      conversation
+    );
+    Assert.deepEqual(
+      result.blocked,
+      { reason: "captcha", provider: "cf-turnstile" },
+      "The result says a Cloudflare Turnstile captcha blocked the read."
+    );
+  } finally {
+    await mockEngineManager.cleanupMocks();
+    await BrowserTestUtils.closeWindow(win);
   }
 });
