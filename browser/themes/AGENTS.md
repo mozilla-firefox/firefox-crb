@@ -2,7 +2,7 @@
 
 Scoped guidance for `browser/themes/`. The global `../../AGENTS.md` still applies.
 
-Load the `desktop-theme` skill (`.agents/skills/desktop-theme/SKILL.md`) before
+Load the `desktop-theme` skill (`.claude/skills/desktop-theme/SKILL.md`) before
 you investigate, edit or review CSS or design tokens here.
 
 ## Documentation

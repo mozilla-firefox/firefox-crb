@@ -106,9 +106,6 @@ with Files("*gradle*"):
 with Files(".mcp.json"):
     BUG_COMPONENT = ("Developer Infrastructure", "AI for Development")
 
-with Files(".agents/**"):
-    BUG_COMPONENT = ("Developer Infrastructure", "AI for Development")
-
 with Files(".claude/**"):
     BUG_COMPONENT = ("Developer Infrastructure", "AI for Development")
 
@@ -372,7 +369,7 @@ SPHINX_TREES["jsloader"] = "docs/jsloader"
 
 SPHINX_TREES["ai-agent-tools"] = "docs/ai-agent-tools"
 
-SPHINX_TREES["ai-agent-tools/skills"] = ".agents/skills"
+SPHINX_TREES["ai-agent-tools/skills"] = ".claude/skills"
 
 include("build/templates.mozbuild")
 

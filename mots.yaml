@@ -1399,7 +1399,6 @@ modules:
     description: Integration of AI tools for Firefox development, including AI coding
       assistants.
     includes:
-      - .agents/**/*
       - AGENTS.md
       - docs/ai-agent-tools/**/*
       - CLAUDE.md
