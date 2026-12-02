@@ -5,6 +5,7 @@
 "use strict";
 
 let trrServer;
+let tlsPort;
 
 const certOverrideService = Cc[
   "@mozilla.org/security/certoverride;1"
@@ -19,7 +20,7 @@ add_setup(async function setup() {
   Services.prefs.setBoolPref("network.dns.echconfig.enabled", true);
 
   // An arbitrary, non-ECH server.
-  await asyncStartTLSTestServer(
+  tlsPort = await asyncStartTLSTestServer(
     "DelegatedCredentialsServer",
     "../../../security/manager/ssl/tests/unit/test_delegated_credentials"
   );
@@ -101,7 +102,7 @@ add_task(async function testRetryWithoutECH() {
             priority: 1,
             name: ".",
             values: [
-              { key: "port", value: 8443 },
+              { key: "port", value: tlsPort },
               {
                 key: "echconfig",
                 value: ECH_CONFIG_FIXED,

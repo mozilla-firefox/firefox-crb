@@ -35,7 +35,11 @@
 namespace mozilla {
 namespace test {
 
-static const uint16_t LISTEN_PORT = 8443;
+static const uint16_t DEFAULT_LISTEN_PORT = 8443;
+
+// The port the server listens on. MOZ_TLS_SERVER_PORT=0 picks a free one, which
+// is reported to the test in the query of the callback request.
+static uint16_t gListenPort = DEFAULT_LISTEN_PORT;
 
 SSLAntiReplayContext* antiReplay = nullptr;
 
@@ -388,7 +392,8 @@ int DoCallback() {
     return 1;
   }
 
-  const char* request = "GET / HTTP/1.0\r\n\r\n";
+  char request[64];
+  SprintfLiteral(request, "GET /?port=%u HTTP/1.0\r\n\r\n", gListenPort);
   SendAll(socket.get(), request, strlen(request));
   char buf[4096];
   memset(buf, 0, sizeof(buf));
@@ -568,6 +573,11 @@ int StartServer(int argc, char* argv[], SSLSNISocketConfig sniSocketConfig,
     gCallbackPort = atoi(callbackPort);
   }
 
+  const char* listenPort = PR_GetEnv("MOZ_TLS_SERVER_PORT");
+  if (listenPort) {
+    gListenPort = atoi(listenPort);
+  }
+
   if (InitializeNSS(nssCertDBDir) != SECSuccess) {
     PR_fprintf(PR_STDERR, "InitializeNSS failed");
     return 1;
@@ -598,10 +608,19 @@ int StartServer(int argc, char* argv[], SSLSNISocketConfig sniSocketConfig,
   PR_SetSocketOption(serverSocket.get(), &socketOption);
 
   PRNetAddr serverAddr;
-  PR_InitializeNetAddr(PR_IpAddrLoopback, LISTEN_PORT, &serverAddr);
+  PR_InitializeNetAddr(PR_IpAddrLoopback, gListenPort, &serverAddr);
   if (PR_Bind(serverSocket.get(), &serverAddr) != PR_SUCCESS) {
     PrintPRError("PR_Bind failed");
     return 1;
+  }
+
+  if (gListenPort == 0) {
+    PRNetAddr boundAddr;
+    if (PR_GetSockName(serverSocket.get(), &boundAddr) != PR_SUCCESS) {
+      PrintPRError("PR_GetSockName failed");
+      return 1;
+    }
+    gListenPort = PR_ntohs(boundAddr.inet.port);
   }
 
   // Backlog of 1 is enough for tests that strictly open one conn at a

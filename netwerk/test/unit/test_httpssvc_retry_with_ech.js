@@ -11,6 +11,7 @@ var { setTimeout } = ChromeUtils.importESModule(
 let trrServer;
 let h3Port;
 let h3EchConfig;
+let tlsPort;
 
 const certOverrideService = Cc[
   "@mozilla.org/security/certoverride;1"
@@ -49,7 +50,7 @@ add_setup(async function setup() {
   Services.prefs.setIntPref("network.http.speculative-parallel-limit", 0);
   Services.prefs.setIntPref("network.trr.mode", Ci.nsIDNSService.MODE_TRRONLY);
 
-  await asyncStartTLSTestServer(
+  tlsPort = await asyncStartTLSTestServer(
     "EncryptedClientHelloServer",
     "../../../security/manager/ssl/tests/unit/test_encrypted_client_hello"
   );
@@ -198,7 +199,7 @@ add_task(async function testConnectWithECH() {
           name: "ech-private.example.com",
           values: [
             { key: "alpn", value: "http/1.1" },
-            { key: "port", value: 8443 },
+            { key: "port", value: tlsPort },
             {
               key: "echconfig",
               value: ECH_CONFIG_FIXED,
@@ -270,7 +271,7 @@ add_task(async function testEchRetry() {
           name: "ech-private.example.com",
           values: [
             { key: "alpn", value: "http/1.1" },
-            { key: "port", value: 8443 },
+            { key: "port", value: tlsPort },
             {
               key: "echconfig",
               value: ECH_CONFIG_TRUSTED_RETRY,

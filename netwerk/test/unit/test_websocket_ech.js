@@ -22,7 +22,7 @@ var { setTimeout } = ChromeUtils.importESModule(
 );
 
 const ECH_HOST = "ech-private.example.com";
-const ECH_PORT = 8443;
+let ECH_PORT;
 const ECH_CONFIG =
   "AEn+DQBFTQAgACCKB1Y5SfrGIyk27W82xPpzWTDs3q72c04xSurDWlb9CgAEAAEAA2QWZWNoLXB1YmxpYy5leGFtcGxlLmNvbQAA";
 // The server rejects this config and sends back its real one as retry config.
@@ -59,7 +59,6 @@ add_setup(async function setup() {
     `https://foo.example.com:${trrServer.port()}/dns-query`
   );
 
-  await setHTTPSRR([{ port: ECH_PORT, echConfig: ECH_CONFIG }]);
   await trrServer.registerDoHAnswers(ECH_HOST, "A", {
     answers: [
       {
@@ -79,11 +78,12 @@ add_setup(async function setup() {
   });
 
   Services.env.set("MOZ_TLS_ECH_PROXY_PORT", `${wsServer.port()}`);
-  await asyncStartTLSTestServer(
+  ECH_PORT = await asyncStartTLSTestServer(
     "EncryptedClientHelloServer",
     "../../../security/manager/ssl/tests/unit/test_encrypted_client_hello"
   );
   Services.env.set("MOZ_TLS_ECH_PROXY_PORT", "");
+  await setHTTPSRR([{ port: ECH_PORT, echConfig: ECH_CONFIG }]);
 
   certOverrideService.setDisableAllSecurityChecksAndLetAttackersInterceptMyData(
     true

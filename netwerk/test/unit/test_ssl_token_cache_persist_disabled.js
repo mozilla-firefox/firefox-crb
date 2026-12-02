@@ -18,6 +18,7 @@ const { AppConstants } = ChromeUtils.importESModule(
 
 let gProfileDir = null;
 let gCacheFile = null;
+let gServerPort;
 
 add_setup({ skip_if: () => AppConstants.MOZ_SYSTEM_NSS }, async () => {
   const { HttpServer } = ChromeUtils.importESModule(
@@ -52,7 +53,7 @@ add_setup({ skip_if: () => AppConstants.MOZ_SYSTEM_NSS }, async () => {
     Services.prefs.clearUserPref("network.ssl_tokens_cache_persistence");
   });
 
-  await asyncSetupFaultyServer(httpServer);
+  gServerPort = await asyncSetupFaultyServer(httpServer);
 });
 
 async function makeConnection() {
@@ -61,7 +62,7 @@ async function makeConnection() {
   registerCleanupFunction(() =>
     Services.prefs.clearUserPref("network.dns.localDomains")
   );
-  let chan = makeChan(`https://${kHost}:8443/`);
+  let chan = makeChan(`https://${kHost}:${gServerPort}/`);
   let [, buf] = await channelOpenPromise(chan, CL_ALLOW_UNKNOWN_CL);
   ok(buf, "connection succeeded and NewSessionTicket was issued");
 }

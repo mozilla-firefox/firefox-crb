@@ -50,6 +50,7 @@ const override = Cc["@mozilla.org/network/native-dns-override;1"].getService(
 
 let callbackServer;
 let gServerStarted = false;
+let gServerPort;
 
 add_setup(
   {
@@ -73,6 +74,7 @@ add_setup(
       return;
     }
     gServerStarted = true;
+    gServerPort = started;
 
     let nss = Cc["@mozilla.org/network/ssl-tokens-cache;1"].getService(
       Ci.nsISSLTokensCache
@@ -111,7 +113,7 @@ add_setup(
 );
 
 // Reverse TCP proxy shared on ::1 and 127.0.0.1 at the same ephemeral port,
-// forwarding raw TLS bytes to ZeroRttAcceptServer at 127.0.0.1:8443.
+// forwarding raw TLS bytes to ZeroRttAcceptServer on 127.0.0.1.
 async function startRaceProxy(node, ipv6Ms, ipv4Ms) {
   return node.execute(`
     (function() {
@@ -122,7 +124,7 @@ async function startRaceProxy(node, ipv6Ms, ipv4Ms) {
         ["error","end","close"].forEach(e => client.on(e, () => { dead = true; }));
         setTimeout(() => {
           if (dead) { try { client.destroy(); } catch(_) {} return; }
-          const backend = net.connect(8443, "127.0.0.1", () => {
+          const backend = net.connect(${gServerPort}, "127.0.0.1", () => {
             for (const c of buf) backend.write(c);
             buf = null;
             client.removeAllListeners("data");

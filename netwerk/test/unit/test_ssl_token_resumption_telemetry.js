@@ -25,10 +25,12 @@ const kDeclineHost = "decline-resumption.example.com";
 const kDeclineRequestCertHost = "decline-resumption-request-cert.example.com";
 const kStallOnResumeHost = "stall-on-resume.example.com";
 
+let gServerPort;
+
 function openFreshConnection(
   aHost = kHost,
   aFlags = CL_ALLOW_UNKNOWN_CL,
-  aPort = 8443
+  aPort = gServerPort
 ) {
   let chan = makeChan(`https://${aHost}:${aPort}/`);
   chan.loadFlags |=
@@ -50,7 +52,7 @@ add_setup(needsFaultyServer(), async () => {
   registerCleanupFunction(async () => {
     await httpServer.stop();
   });
-  await asyncSetupFaultyServer(httpServer, { use0RTT: false });
+  gServerPort = await asyncSetupFaultyServer(httpServer, { use0RTT: false });
   Services.prefs.setCharPref(
     "network.dns.localDomains",
     [kHost, kDeclineHost, kDeclineRequestCertHost, kStallOnResumeHost].join(",")
@@ -83,7 +85,7 @@ add_task(needsFaultyServer(), async function test_session_token_rejected() {
   await resetTokensAndTelemetry();
   // The record decodes, but its NSS token doesn't.
   getCacheServices().testCache.putSSLTokenForTest(
-    `tlsflags0x00000000:${kHost}:8443`
+    `tlsflags0x00000000:${kHost}:${gServerPort}`
   );
 
   let [, buf] = await openFreshConnection();
@@ -167,7 +169,9 @@ add_task(
 
     // The server declines the token and requests a client certificate, so the
     // unclaimed connection is canceled after looking it up.
-    let uri = Services.io.newURI(`https://${kDeclineRequestCertHost}:8443/`);
+    let uri = Services.io.newURI(
+      `https://${kDeclineRequestCertHost}:${gServerPort}/`
+    );
     // Use the channel's origin attributes so the token cache key matches.
     Services.io
       .QueryInterface(Ci.nsISpeculativeConnect)

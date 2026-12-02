@@ -360,10 +360,14 @@ function deserialize_from_escaped_string(str) {
   return objectInStream.readObject(true);
 }
 
+// Starts a TLS test server and resolves with the port it listens on, or with
+// false if the server's certificates aren't available. By default the server
+// picks a free port, pass `listenPort` for tests that need a specific one.
 async function asyncStartTLSTestServer(
   serverBinName,
   certsPath,
-  addDefaultRoot = true
+  addDefaultRoot = true,
+  listenPort = 0
 ) {
   const { HttpServer } = ChromeUtils.importESModule(
     "resource://testing-common/httpd.sys.mjs"
@@ -376,15 +380,13 @@ async function asyncStartTLSTestServer(
     addCertFromFile(certdb, `${certsPath}/test-ca.pem`, "CTu,u,u");
   }
 
-  const CALLBACK_PORT = 8444;
-
   let greBinDir = Services.dirsvc.get("GreBinD", Ci.nsIFile);
   Services.env.set("DYLD_LIBRARY_PATH", greBinDir.path);
   // TODO(bug 1107794): Android libraries are in /data/local/xpcb, but "GreBinD"
   // does not return this path on Android, so hard code it here.
   Services.env.set("LD_LIBRARY_PATH", greBinDir.path + ":/data/local/xpcb");
   Services.env.set("MOZ_TLS_SERVER_DEBUG_LEVEL", "3");
-  Services.env.set("MOZ_TLS_SERVER_CALLBACK_PORT", CALLBACK_PORT);
+  Services.env.set("MOZ_TLS_SERVER_PORT", listenPort);
   Services.env.set("MOZ_TLS_ECH_ALPN_FLAG", "1");
 
   let httpServer = new HttpServer();
@@ -396,13 +398,20 @@ async function asyncStartTLSTestServer(
         aResponse.setHeader("Content-Type", "text/plain");
         let responseBody = "OK!";
         aResponse.bodyOutputStream.write(responseBody, responseBody.length);
+        let port = Number(
+          new URLSearchParams(aRequest.queryString).get("port")
+        );
         executeSoon(function () {
-          httpServer.stop(resolve);
+          httpServer.stop(() => resolve(port));
         });
       }
     );
-    httpServer.start(CALLBACK_PORT);
+    httpServer.start(-1);
   });
+  Services.env.set(
+    "MOZ_TLS_SERVER_CALLBACK_PORT",
+    httpServer.identity.primaryPort
+  );
 
   let serverBin = _getBinaryUtil(serverBinName);
   let certDir = do_get_file(certsPath, /* allowNonexistent */ true);
@@ -432,8 +441,7 @@ async function asyncStartTLSTestServer(
     process.kill();
   });
 
-  await serverReady;
-  return true;
+  return serverReady;
 }
 
 function _getBinaryUtil(binaryUtilName) {
@@ -630,7 +638,7 @@ async function asyncSetupFaultyServer(callbackServer, { use0RTT = true } = {}) {
   if (use0RTT) {
     Services.env.set("MOZ_TLS_SERVER_0RTT", "1");
   }
-  await asyncStartTLSTestServer(
+  let port = await asyncStartTLSTestServer(
     "FaultyServer",
     "../../../security/manager/ssl/tests/unit/test_faulty_server"
   );
@@ -642,6 +650,7 @@ async function asyncSetupFaultyServer(callbackServer, { use0RTT = true } = {}) {
   registerCleanupFunction(() => {
     Services.prefs.clearUserPref("network.http.speculative-parallel-limit");
   });
+  return port;
 }
 
 function getCacheServices() {

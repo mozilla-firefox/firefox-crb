@@ -29,6 +29,7 @@ const { AppConstants } = ChromeUtils.importESModule(
 const kHost = "illegal-parameter-on-resume.example.com";
 
 var httpServer = null;
+let gServerPort;
 let resumeCallbackCount = 0;
 
 add_setup(
@@ -44,7 +45,7 @@ add_setup(
     registerCleanupFunction(async () => {
       await httpServer.stop();
     });
-    await asyncSetupFaultyServer(httpServer);
+    gServerPort = await asyncSetupFaultyServer(httpServer);
     Services.prefs.setCharPref("network.dns.localDomains", kHost);
     registerCleanupFunction(() => {
       Services.prefs.clearUserPref("network.dns.localDomains");
@@ -68,7 +69,7 @@ add_task(
     // PSK to offer, so no early data is sent and epoch 1 is never derived.
     {
       let beforeCallbacks = resumeCallbackCount;
-      let chan = makeChan(`https://${kHost}:8443/`);
+      let chan = makeChan(`https://${kHost}:${gServerPort}/`);
       let [, buf] = await channelOpenPromise(chan, CL_ALLOW_UNKNOWN_CL);
       ok(buf, "first connection succeeded");
       equal(
@@ -90,7 +91,7 @@ add_task(
     // succeed.
     {
       let beforeCallbacks = resumeCallbackCount;
-      let chan = makeChan(`https://${kHost}:8443/`);
+      let chan = makeChan(`https://${kHost}:${gServerPort}/`);
       let [, buf] = await channelOpenPromise(chan, CL_ALLOW_UNKNOWN_CL);
       ok(buf, "second connection succeeded after illegal_parameter retry");
       equal(

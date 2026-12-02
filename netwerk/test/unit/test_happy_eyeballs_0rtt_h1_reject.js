@@ -37,7 +37,7 @@ const override = Cc["@mozilla.org/network/native-dns-override;1"].getService(
 );
 
 const kHost = "0rtt-reject-h1.example.com";
-const kPort = 8443;
+let kPort;
 
 let callbackServer;
 let gServerStarted = false;
@@ -64,6 +64,7 @@ add_setup(
       return;
     }
     gServerStarted = true;
+    kPort = started;
 
     Services.prefs.setBoolPref("network.http.happy_eyeballs_enabled", true);
     Services.prefs.setIntPref("network.http.speculative-parallel-limit", 0);

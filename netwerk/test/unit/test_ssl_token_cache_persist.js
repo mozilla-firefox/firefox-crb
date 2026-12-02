@@ -19,6 +19,8 @@ const { AppConstants } = ChromeUtils.importESModule(
   "resource://gre/modules/AppConstants.sys.mjs"
 );
 
+let gServerPort;
+
 add_setup({ skip_if: () => AppConstants.MOZ_SYSTEM_NSS }, async () => {
   const { HttpServer } = ChromeUtils.importESModule(
     "resource://testing-common/httpd.sys.mjs"
@@ -49,7 +51,7 @@ add_setup({ skip_if: () => AppConstants.MOZ_SYSTEM_NSS }, async () => {
   httpServer.start(-1);
   registerCleanupFunction(async () => httpServer.stop());
 
-  await asyncSetupFaultyServer(httpServer);
+  gServerPort = await asyncSetupFaultyServer(httpServer);
 });
 
 // Makes one HTTPS connection to a FaultyServer host.  The first connection
@@ -61,7 +63,7 @@ async function makeConnection() {
   registerCleanupFunction(() =>
     Services.prefs.clearUserPref("network.dns.localDomains")
   );
-  let chan = makeChan(`https://${kHost}:8443/`);
+  let chan = makeChan(`https://${kHost}:${gServerPort}/`);
   let [, buf] = await channelOpenPromise(chan, CL_ALLOW_UNKNOWN_CL);
   ok(buf, "connection succeeded and NewSessionTicket was issued");
 }

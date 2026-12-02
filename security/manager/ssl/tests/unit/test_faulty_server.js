@@ -46,7 +46,13 @@ add_setup(
       "FAULTY_SERVER_CALLBACK_PORT",
       httpServer.identity.primaryPort
     );
-    await asyncStartTLSTestServer("FaultyServer", "test_faulty_server");
+    // add_connection_test() below connects to 8443.
+    await asyncStartTLSTestServer(
+      "FaultyServer",
+      "test_faulty_server",
+      true,
+      8443
+    );
   }
 );
 

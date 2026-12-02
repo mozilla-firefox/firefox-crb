@@ -32,6 +32,7 @@ const MAX_EARLY_DATA = 512;
 
 let callbackServer;
 let gServerStarted = false;
+let gServerPort;
 let earlyCount = 0;
 let stdCount = 0;
 
@@ -67,6 +68,7 @@ add_setup(
       return;
     }
     gServerStarted = true;
+    gServerPort = started;
 
     Services.prefs.setBoolPref("network.http.happy_eyeballs_enabled", true);
     Services.prefs.setIntPref("network.http.speculative-parallel-limit", 0);
@@ -111,7 +113,7 @@ function bigHeaderValue() {
 function fetch(aHost, aBigHeader) {
   return new Promise(resolve => {
     let chan = NetUtil.newChannel({
-      uri: `https://${aHost}:8443/`,
+      uri: `https://${aHost}:${gServerPort}/`,
       loadUsingSystemPrincipal: true,
     }).QueryInterface(Ci.nsIHttpChannel);
     chan.loadFlags = Ci.nsIChannel.LOAD_INITIAL_DOCUMENT_URI;

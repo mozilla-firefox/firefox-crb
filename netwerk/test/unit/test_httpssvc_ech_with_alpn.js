@@ -5,6 +5,7 @@
 "use strict";
 
 let trrServer;
+let tlsPort;
 
 const certOverrideService = Cc[
   "@mozilla.org/security/certoverride;1"
@@ -34,7 +35,7 @@ add_setup(async function setup() {
   // Set the server to always select http/1.1
   Services.env.set("MOZ_TLS_ECH_ALPN_FLAG", 1);
 
-  await asyncStartTLSTestServer(
+  tlsPort = await asyncStartTLSTestServer(
     "EncryptedClientHelloServer",
     "../../../security/manager/ssl/tests/unit/test_encrypted_client_hello"
   );
@@ -174,7 +175,7 @@ async function testWrapper(alpnAdvertisement) {
           name: "ech-private.example.com",
           values: [
             { key: "alpn", value: alpnAdvertisement },
-            { key: "port", value: 8443 },
+            { key: "port", value: tlsPort },
             {
               key: "echconfig",
               value: ECH_CONFIG_FIXED,

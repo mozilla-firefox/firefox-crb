@@ -31,6 +31,7 @@ const { AppConstants } = ChromeUtils.importESModule(
 const kHost = "psk-no-early-data-on-resume.example.com";
 
 var httpServer = null;
+let gServerPort;
 let resumeCallbackCount = 0;
 
 add_setup(
@@ -50,7 +51,7 @@ add_setup(
     // Pass false so FaultyServer does NOT set MOZ_TLS_SERVER_0RTT — the
     // session ticket issued on the first connection will have
     // max_early_data_size = 0, ensuring Firefox never sends early data.
-    await asyncSetupFaultyServer(httpServer, { use0RTT: false });
+    gServerPort = await asyncSetupFaultyServer(httpServer, { use0RTT: false });
     Services.prefs.setCharPref("network.dns.localDomains", kHost);
     registerCleanupFunction(() => {
       Services.prefs.clearUserPref("network.dns.localDomains");
@@ -69,7 +70,7 @@ add_task(
     // FaultyServer does NOT fire here (no PSK, no statelessResume).
     {
       let beforeCallbacks = resumeCallbackCount;
-      let chan = makeChan(`https://${kHost}:8443/`);
+      let chan = makeChan(`https://${kHost}:${gServerPort}/`);
       let [, buf] = await channelOpenPromise(chan, CL_ALLOW_UNKNOWN_CL);
       ok(buf, "first connection succeeded");
       equal(
@@ -88,7 +89,7 @@ add_task(
     // with a fresh handshake that succeeds.
     {
       let beforeCallbacks = resumeCallbackCount;
-      let chan = makeChan(`https://${kHost}:8443/`);
+      let chan = makeChan(`https://${kHost}:${gServerPort}/`);
       let [, buf] = await channelOpenPromise(chan, CL_ALLOW_UNKNOWN_CL);
       ok(buf, "second connection succeeded after PSK rejection retry");
       equal(

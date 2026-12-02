@@ -8,6 +8,7 @@ const { HttpServer } = ChromeUtils.importESModule(
   "resource://testing-common/httpd.sys.mjs"
 );
 var httpServer = null;
+let gServerPort;
 
 let handlerCallbacks = {};
 
@@ -37,7 +38,7 @@ add_setup(
     registerCleanupFunction(async () => {
       await httpServer.stop();
     });
-    await asyncSetupFaultyServer(httpServer);
+    gServerPort = await asyncSetupFaultyServer(httpServer);
   }
 );
 
@@ -57,7 +58,7 @@ add_task(
     for (var i = 0; i < retryDomains.length; i++) {
       {
         let countOfEarlyData = handlerCount("/callback/1");
-        let chan = makeChan(`https://${retryDomains[i]}:8443`);
+        let chan = makeChan(`https://${retryDomains[i]}:${gServerPort}`);
         let [, buf] = await channelOpenPromise(chan, CL_ALLOW_UNKNOWN_CL);
         ok(buf);
         equal(
@@ -73,7 +74,7 @@ add_task(
 
       {
         let countOfEarlyData = handlerCount("/callback/1");
-        let chan = makeChan(`https://${retryDomains[i]}:8443`);
+        let chan = makeChan(`https://${retryDomains[i]}:${gServerPort}`);
         let [, buf] = await channelOpenPromise(chan, CL_ALLOW_UNKNOWN_CL);
         ok(buf);
         equal(
