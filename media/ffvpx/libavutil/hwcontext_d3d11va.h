@@ -187,6 +187,12 @@ typedef struct AVD3D11VAFramesContext {
      * This field is ignored/invalid if a user-allocated texture is provided.
     */
     AVD3D11FrameDescriptor *texture_infos;
+
+    /**
+     * When texture is NULL, the maximum number of separate textures that the
+     * pool allocates. 0 means no limit. Set this before av_hwframe_ctx_init().
+     */
+    int max_separate_textures;
 } AVD3D11VAFramesContext;
 
 #endif /* AVUTIL_HWCONTEXT_D3D11VA_H */
