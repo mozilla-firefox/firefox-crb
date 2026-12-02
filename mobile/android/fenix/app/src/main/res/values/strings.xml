@@ -976,6 +976,8 @@
     <string name="browser_menu_customize_homepage">Customize homepage</string>
     <!-- Title for the customize home screen section with sponsored shortcuts. -->
     <string name="customize_toggle_contile">Sponsored shortcuts</string>
+    <!-- Title for the customize home screen section with the Wrexham widget, which shows matches and scores for the Wrexham AFC football club. -->
+    <string name="customize_toggle_wrexham_widget">Wrexham Widget</string>
 
     <!-- Wallpapers -->
     <!-- Content description for various wallpapers. %1$s is the name of the wallpaper. -->
