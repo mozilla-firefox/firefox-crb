@@ -65,8 +65,9 @@ JS::AutoDisableGenerationalGC::AutoDisableGenerationalGC(JSContext* cx)
 
 JS::AutoDisableGenerationalGC::~AutoDisableGenerationalGC() {
   if (--cx->generationalDisabled == 0 &&
-      cx->runtime()->gc.tunables.gcMaxNurseryBytes() > 0) {
-    cx->nursery().enable();
+      cx->runtime()->gc.tunables.gcMaxNurseryBytes() > 0 &&
+      cx->runtime()->numRealms != 0) {
+    cx->runtime()->gc.maybeEnableNursery();
   }
 }
 

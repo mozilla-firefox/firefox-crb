@@ -1058,15 +1058,13 @@ bool GCRuntime::init(uint32_t maxbytes) {
     return false;
   }
 
-  {
-    AutoLockGCBgAlloc lock(this);
+  MOZ_ALWAYS_TRUE(tunables.setParameter(JSGC_MAX_BYTES, maxbytes));
 
-    MOZ_ALWAYS_TRUE(tunables.setParameter(JSGC_MAX_BYTES, maxbytes));
-
-    if (!nursery().init(lock)) {
-      return false;
-    }
+  if (!nursery().init()) {
+    return false;
   }
+  MOZ_ASSERT(!nursery().isEnabled());
+  MOZ_ASSERT(!storeBuffer().isEnabled());
 
 #ifdef JS_GC_ZEAL
   const char* zealSpec = getenv("JS_GC_ZEAL");
@@ -1538,6 +1536,13 @@ void GCRuntime::setIncrementalGCEnabled(bool enabled) {
 }
 
 void GCRuntime::setNurseryEnabled(bool enabled) {
+  nurseryEnabled = enabled;
+
+  if (rt->numRealms == 0) {
+    // This will take effect when the first realm is created.
+    return;
+  }
+
   if (enabled) {
     nursery().enable();
   } else {
@@ -1545,6 +1550,13 @@ void GCRuntime::setNurseryEnabled(bool enabled) {
       minorGC(JS::GCReason::EVICT_NURSERY);
       nursery().disable();
     }
+  }
+}
+
+void GCRuntime::maybeEnableNursery() {
+  if (nurseryEnabled &&
+      rt->mainContextFromOwnThread()->generationalDisabled == 0) {
+    nursery().enable();
   }
 }
 
@@ -5773,6 +5785,13 @@ Realm* js::NewRealm(JSContext* cx, JSPrincipals* principals,
                     const JS::RealmOptions& options) {
   JSRuntime* rt = cx->runtime();
   JS_AbortIfWrongThread(cx);
+
+  // Enable the nursery when the first realm is created. This must happen
+  // before any zone is created so that the zone's nursery allocation flags are
+  // set correctly.
+  if (rt->numRealms == 0) {
+    rt->gc.maybeEnableNursery();
+  }
 
   UniquePtr<Zone> zoneHolder;
   UniquePtr<Compartment> compHolder;
