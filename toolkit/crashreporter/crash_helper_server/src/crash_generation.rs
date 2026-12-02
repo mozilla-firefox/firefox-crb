@@ -2,6 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+use crate::{memory_info::get_memory_info, ClientMode};
+
 use super::{
     breakpad_crash_generator::{BreakpadCrashGenerator, BreakpadProcessId, OpaqueCrashGenerator},
     phc::{self, StackTrace},
@@ -24,7 +26,7 @@ mod windows;
 #[cfg(target_os = "windows")]
 use windows::{create_platform_specific_annotations, process_uptime};
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use crash_helper_common::{
     crash_annotations::{
         should_include_annotation, type_of_annotation, CrashAnnotation, CrashAnnotationType,
@@ -41,20 +43,30 @@ use std::{
     fs::{self, File},
     io::{Seek, SeekFrom, Write},
     mem::size_of,
+    os::fd::RawFd,
     path::{Path, PathBuf},
     sync::{Mutex, OnceLock},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+struct AnnotationsDescriptor {
+    /// Raw handle to the target process
+    process: RawProcessHandle,
+    /// Remote executor used to access the target process indirectly
+    #[cfg(any(target_os = "android", target_os = "linux"))]
+    remote_executor_fd: RawFd,
+    /// `true` if the target process is the main process
+    main_process: bool,
+}
 pub(crate) struct CrashReport {
-    pub(crate) path: OsString,
+    pub(crate) path: PathBuf,
     pub(crate) error: Option<CString>,
 }
 
 impl CrashReport {
     fn new(path: &OsStr, error: &Option<CString>) -> CrashReport {
         CrashReport {
-            path: path.to_owned(),
+            path: PathBuf::from(path),
             error: error.to_owned(),
         }
     }
@@ -64,12 +76,6 @@ impl CrashReport {
  * Crash generator                                                            *
  ******************************************************************************/
 
-#[derive(PartialEq)]
-enum ProcessType {
-    Parent,
-    Child,
-}
-
 pub(crate) struct CrashGenerator
 where
     // A reference to the `CrashGenerator` object is stored in the
@@ -77,22 +83,27 @@ where
     // generation thread, so it needs to be `Send`.
     Self: Send,
 {
+    mode: ClientMode,
     main_process_handle: ProcessHandle,
     minidump_path: PathBuf,
     memory_report_path: Option<PathBuf>,
+    events_dir: Option<PathBuf>,
     reports_by_pid: HashMap<Pid, Vec<CrashReport>>,
     reports_by_id: HashMap<GeckoChildId, CrashReport>,
 }
 
 impl CrashGenerator {
     pub(crate) fn new(
+        mode: ClientMode,
         main_process_handle: ProcessHandle,
         minidump_path: OsString,
     ) -> CrashGenerator {
         CrashGenerator {
+            mode,
             main_process_handle,
             minidump_path: PathBuf::from(minidump_path),
             memory_report_path: None,
+            events_dir: None,
             reports_by_pid: HashMap::<Pid, Vec<CrashReport>>::new(),
             reports_by_id: HashMap::<GeckoChildId, CrashReport>::new(),
         }
@@ -116,6 +127,10 @@ impl CrashGenerator {
         } else {
             OsString::new()
         }
+    }
+
+    pub(crate) fn set_events_dir(&mut self, path: &OsString) {
+        self.events_dir = Some(PathBuf::from(path));
     }
 
     pub(crate) fn move_report_to_id(&mut self, pid: Pid, id: GeckoChildId) {
@@ -174,6 +189,38 @@ impl CrashGenerator {
         }
     }
 
+    fn gather_annotations(
+        &self,
+        descriptor: AnnotationsDescriptor,
+        extra_annotations: Option<&Vec<CAnnotation>>,
+    ) -> HashMap<u32, AnnotationData> {
+        let child_annotations = if descriptor.main_process {
+            Ok(vec![])
+        } else {
+            #[cfg(any(target_os = "android", target_os = "linux"))]
+            if descriptor.remote_executor_fd >= 0 {
+                linux::retrieve_annotations_remote(descriptor.remote_executor_fd)
+            } else {
+                retrieve_annotations(descriptor.process)
+            }
+            #[cfg(not(any(target_os = "android", target_os = "linux")))]
+            retrieve_annotations(descriptor.process)
+        };
+
+        let extra_annotations = extra_annotations.map(|a| a.clone()).unwrap_or_default();
+        let crash_time_annotations = self.crash_time_annotations(descriptor.process);
+        let global_annotations = self.retrieve_main_process_annotations();
+        [
+            Ok(crash_time_annotations),
+            global_annotations.context("MissingMainProcessAnnotations"),
+            child_annotations.context("MissingChildProcessAnnotations"),
+            Ok(extra_annotations),
+            get_static_annotations().context("MissingStaticAnnotations"),
+        ]
+        .into_iter()
+        .fold(HashMap::new(), fold_annotations)
+    }
+
     pub(crate) fn generate_minidump(
         &mut self,
         id: GeckoChildId,
@@ -188,15 +235,15 @@ impl CrashGenerator {
         );
 
         if let Some(path) = path {
-            let process_type = if id == 0 {
-                ProcessType::Parent
-            } else {
-                ProcessType::Child
-            };
             let process = AsRawProcessHandle::as_raw_handle(target_process);
-            let annotations = retrieve_annotations(process, process_type);
-            let error =
-                self.finalize_crash_report(process, annotations, /* extra_data */ None, &path);
+            let descriptor = AnnotationsDescriptor {
+                process,
+                #[cfg(any(target_os = "android", target_os = "linux"))]
+                remote_executor_fd: 0,
+                main_process: id == 0,
+            };
+            let annotations = self.gather_annotations(descriptor, /* extra_data */ None);
+            let error = self.finalize_crash_report(annotations, &path, /* error */ None);
             Some(CrashReport::new(path.as_os_str(), &error))
         } else {
             None
@@ -210,29 +257,25 @@ impl CrashGenerator {
     // been killed this function will encounter and produce a partial report.
     fn finalize_crash_report(
         &self,
-        process: RawProcessHandle,
-        child_annotations: Result<Vec<CAnnotation>>,
-        extra_data: Option<&ExtraCrashData>,
+        annotations: HashMap<u32, AnnotationData>,
         minidump_path: &Path,
+        error: Option<CString>,
     ) -> Option<CString> {
-        let (error, extra_annotations) = extra_data
-            .map(|d| (d.error.clone(), d.annotations.clone()))
-            .unwrap_or_default();
-        let crash_time_annotations = self.crash_time_annotations(process);
-        let global_annotations = self.retrieve_main_process_annotations();
-        let annotations = [
-            Ok(crash_time_annotations),
-            global_annotations.context("MissingMainProcessAnnotations"),
-            child_annotations.context("MissingChildProcessAnnotations"),
-            Ok(extra_annotations),
-            get_static_annotations().context("MissingStaticAnnotations"),
-        ]
-        .into_iter()
-        .fold(HashMap::new(), fold_annotations);
-
+        // We don't do error-checking here as producing a minidump path without
+        // a name is a catastrophic bug that would break reporting entirely.
+        let id = minidump_path
+            .file_prefix()
+            .expect("The minidump file should have an UUID as its name")
+            .to_string_lossy();
         let mut extra_path = PathBuf::from(minidump_path);
         extra_path.set_extension("extra");
-        let extra_file_written = write_extra_file(annotations, &extra_path).is_ok();
+        let extra_file_written = write_extra_file(&annotations, &extra_path).is_ok();
+
+        if matches!(self.mode, ClientMode::Foreground) {
+            if let Err(err) = self.write_event_file(&id, &annotations) {
+                log::error!("Could not write the event file, error: {err}");
+            }
+        }
 
         if !extra_file_written {
             Some(c"MissingAnnotations".to_owned())
@@ -267,12 +310,30 @@ impl CrashGenerator {
         let crash_event_id = new_unique_crash_event_id();
         let crash_time = crash_time();
         let uptime_ts = process_uptime_ts(process);
+        let memory_info = get_memory_info();
 
-        vec![
+        let mut annotations = vec![
             make_annotation_str(CrashAnnotation::CrashEventID, &crash_event_id),
             make_annotation_str(CrashAnnotation::CrashTime, &crash_time),
             make_annotation_str(CrashAnnotation::UptimeTS, &uptime_ts),
-        ]
+        ];
+        annotations.extend(memory_info);
+
+        annotations
+    }
+
+    fn write_event_file(&self, id: &str, annotations: &HashMap<u32, AnnotationData>) -> Result<()> {
+        if let Some(events_dir) = self.events_dir.as_ref() {
+            let path = events_dir.join(id);
+            let mut file = File::create_new(path)?;
+            writeln!(file, "crash.main.3")?;
+            writeln!(file, "{}", crash_time())?;
+            writeln!(file, "{}", id)?;
+            write_annotations(&mut file, annotations)?;
+            Ok(())
+        } else {
+            bail!("Event directory was note set");
+        }
     }
 }
 
@@ -310,7 +371,7 @@ fn make_annotation_str(id: CrashAnnotation, data: &str) -> CAnnotation {
     }
 }
 
-fn make_annotation_u64(id: CrashAnnotation, data: u64) -> CAnnotation {
+pub(crate) fn make_annotation_u64(id: CrashAnnotation, data: u64) -> CAnnotation {
     CAnnotation {
         id: id as u32,
         data: AnnotationData::ByteBuffer(data.to_ne_bytes().to_vec()),
@@ -442,35 +503,29 @@ pub(crate) unsafe extern "C" fn finalize_breakpad_minidump(
     let generator = generator as *const Mutex<CrashGenerator>;
     let minidump_path = PathBuf::from(<OsString as BreakpadString>::from_ptr(minidump_path_ptr));
 
-    #[cfg(any(target_os = "android", target_os = "linux"))]
-    let annotations = if process_id.remote_executor_fd >= 0 {
-        linux::retrieve_annotations_remote(process_id.remote_executor_fd)
-    } else {
-        retrieve_annotations(process_id.get_native(), ProcessType::Child)
-    };
-    #[cfg(not(any(target_os = "android", target_os = "linux")))]
-    let annotations = retrieve_annotations(process_id.get_native(), ProcessType::Child);
-
     let mut generator = generator.as_ref().unwrap().lock().unwrap();
+    let main_process = process_id.get_native() == generator.main_process_handle.as_raw_handle();
+
+    let descriptor = AnnotationsDescriptor {
+        process: process_id.get_native(),
+        #[cfg(any(target_os = "android", target_os = "linux"))]
+        remote_executor_fd: process_id.remote_executor_fd,
+        main_process,
+    };
+    let annotations = generator.gather_annotations(descriptor, extra_data.map(|d| &d.annotations));
     let error = generator.finalize_crash_report(
-        process_id.get_native(),
         annotations,
-        extra_data,
         &minidump_path,
+        extra_data.map_or(None, |d| d.error.clone()),
     );
 
     generator.add_memory_report(&minidump_path);
     generator.insert_crash_report(&process_id, &minidump_path, error);
+    #[cfg(target_os = "android")]
+    generator.move_report_to_id(process_id.get_native(), 0);
 }
 
-fn retrieve_annotations(
-    process: RawProcessHandle,
-    process_type: ProcessType,
-) -> Result<Vec<CAnnotation>> {
-    if process_type == ProcessType::Parent {
-        return Ok(vec![]);
-    }
-
+fn retrieve_annotations(process: RawProcessHandle) -> Result<Vec<CAnnotation>> {
     Ok(mozannotation_server::retrieve_annotations(
         process,
         CrashAnnotation::Count as usize,
@@ -542,13 +597,22 @@ fn prepare_annotation_data(id: CrashAnnotation, data: &AnnotationData) -> Option
     }
 }
 
-fn write_extra_file(annotations: HashMap<u32, AnnotationData>, path: &Path) -> Result<()> {
-    let mut annotations_written: usize = 0;
+fn write_extra_file(annotations: &HashMap<u32, AnnotationData>, path: &Path) -> Result<()> {
     let mut file = File::create(path)?;
+    write_annotations(&mut file, annotations)?;
+    Ok(())
+}
+
+fn write_annotations(
+    mut file: &mut File,
+    annotations: &HashMap<u32, AnnotationData>,
+) -> Result<()> {
+    let mut annotations_written: usize = 0;
+
     write!(&mut file, "{{")?;
 
     for (id, value) in annotations {
-        let Some(annotation_id) = CrashAnnotation::from_u32(id) else {
+        let Some(annotation_id) = CrashAnnotation::from_u32(*id) else {
             continue;
         };
         if annotation_id == CrashAnnotation::PHCBaseAddress {
@@ -573,6 +637,7 @@ fn write_extra_file(annotations: HashMap<u32, AnnotationData>, path: &Path) -> R
         // Drop the last comma
         file.seek(SeekFrom::Current(-1))?;
     }
+
     writeln!(&mut file, "}}")?;
     Ok(())
 }

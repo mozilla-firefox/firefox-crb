@@ -162,7 +162,6 @@ public class GeckoThread extends Thread {
     public final Bundle extras;
     public final int flags;
     public final Map<String, Object> prefs;
-    public final String userSerialNumber;
 
     public final boolean xpcshell;
     public final String outFilePath;
@@ -187,7 +186,6 @@ public class GeckoThread extends Thread {
       extras = builder.mExtras != null ? new Bundle(builder.mExtras) : new Bundle(3);
       flags = builder.mFlags;
       prefs = builder.mPrefs;
-      userSerialNumber = builder.mUserSerialNumber;
 
       outFilePath = xpcshell ? builder.mOutFilePath : null;
 
@@ -233,11 +231,6 @@ public class GeckoThread extends Thread {
 
       public Builder prefs(final Map<String, Object> prefs) {
         mPrefs = prefs;
-        return this;
-      }
-
-      public Builder userSerialNumber(final String userSerialNumber) {
-        mUserSerialNumber = userSerialNumber;
         return this;
       }
 
@@ -481,10 +474,6 @@ public class GeckoThread extends Thread {
     } else if ((mInitInfo.flags & FLAG_ENABLE_NATIVE_CRASHREPORTER) != 0
         && BuildConfig.DEBUG_BUILD) {
       env.add(0, "MOZ_CRASHREPORTER=1");
-    }
-
-    if (mInitInfo.userSerialNumber != null) {
-      env.add(0, "MOZ_ANDROID_USER_SERIAL_NUMBER=" + mInitInfo.userSerialNumber);
     }
 
     maybeRegisterMemoryController(env);

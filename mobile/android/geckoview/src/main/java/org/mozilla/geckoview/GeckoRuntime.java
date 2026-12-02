@@ -15,6 +15,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.content.res.Configuration;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Parcel;
 import android.os.Parcelable;
@@ -440,11 +441,30 @@ public final class GeckoRuntime implements Parcelable {
     }
 
     final Context context = GeckoAppShell.getApplicationContext();
+    final Class<?> crashHandler = GeckoAppShell.getCrashHandlerService();
+    String crashHandlerClass = null;
+
+    if (crashHandler != null) {
+      crashHandlerClass = context.getPackageName() + "/" + crashHandler.getName();
+    }
+
     final CrashHelper.Pipes pipes = CrashHelper.createCrashHelperPipes();
 
     if (pipes == null) {
       Log.e(LOGTAG, "Could not create the crash reporter IPC pipes");
       return new int[] {-1, -1};
+    }
+
+    final android.os.UserManager um =
+        (android.os.UserManager) context.getSystemService(Context.USER_SERVICE);
+    long userSerialNumber = -1;
+    if (um != null) {
+      userSerialNumber = um.getSerialNumberForUser(android.os.Process.myUserHandle());
+    } else {
+      Log.d(
+          LOGTAG,
+          "Unable to obtain user manager service on a device with SDK version "
+              + Build.VERSION.SDK_INT);
     }
 
     try {
@@ -453,7 +473,12 @@ public final class GeckoRuntime implements Parcelable {
       final File minidumps = new File(context.getFilesDir(), "minidumps");
       context.bindService(
           i,
-          CrashHelper.createConnection(pipes.mBreakpadServer, minidumps.getPath(), pipes.mServer),
+          CrashHelper.createConnection(
+              crashHandlerClass,
+              userSerialNumber,
+              pipes.mBreakpadServer,
+              minidumps.getPath(),
+              pipes.mServer),
           Context.BIND_AUTO_CREATE);
     } catch (final ClassNotFoundException e) {
       Log.w(LOGTAG, "Couldn't find the crash helper class");

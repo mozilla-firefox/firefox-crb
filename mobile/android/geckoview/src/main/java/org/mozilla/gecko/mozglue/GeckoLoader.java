@@ -131,19 +131,6 @@ public final class GeckoLoader {
       f = context.getCacheDir();
       putenv("CACHE_DIRECTORY=" + f.getPath());
 
-      final android.os.UserManager um =
-          (android.os.UserManager) context.getSystemService(Context.USER_SERVICE);
-      if (um != null) {
-        putenv(
-            "MOZ_ANDROID_USER_SERIAL_NUMBER="
-                + um.getSerialNumberForUser(android.os.Process.myUserHandle()));
-      } else {
-        Log.d(
-            LOGTAG,
-            "Unable to obtain user manager service on a device with SDK version "
-                + Build.VERSION.SDK_INT);
-      }
-
       setupInitialPrefs(prefs);
     }
 
@@ -165,13 +152,6 @@ public final class GeckoLoader {
     }
 
     putenv("LANG=" + Locale.getDefault().toString());
-
-    final Class<?> crashHandler = GeckoAppShell.getCrashHandlerService();
-    if (crashHandler != null) {
-      putenv(
-          "MOZ_ANDROID_CRASH_HANDLER=" + context.getPackageName() + "/" + crashHandler.getName());
-    }
-
     putenv("MOZ_ANDROID_CPU_ABI=" + Build.CPU_ABI);
 
     // env from extras could have reset out linker flags; set them again.

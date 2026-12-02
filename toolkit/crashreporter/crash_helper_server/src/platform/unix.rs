@@ -8,7 +8,9 @@ use nix::{
     libc::_exit,
     unistd::{fork, getpid, setsid, write, ForkResult},
 };
-use std::{ffi::OsStr, io::stdout, os::fd::AsFd};
+use std::{ffi::OsStr, io::stdout, os::fd::AsFd, path::Path};
+
+use crate::{crashreporter_path, ipc_server::ClientEnvironment, CrashHelperInstance};
 
 pub(crate) const PROXY_RENDEZ_VOUS: bool = false;
 
@@ -62,4 +64,23 @@ pub(crate) unsafe fn daemonize() {
 
 pub(crate) fn get_client_handle(_handle: &OsStr) -> Result<Option<ProcessHandle>> {
     Ok(None)
+}
+
+impl CrashHelperInstance {
+    pub(crate) fn report_crash(
+        &self,
+        minidump: &Path,
+        #[allow(unused)] environment: ClientEnvironment,
+    ) -> anyhow::Result<()> {
+        use std::process::Command;
+
+        let crash_reporter = crashreporter_path();
+        let _ = Command::new(crash_reporter.as_path())
+            .arg(minidump)
+            .envs(environment.into_env_vars())
+            .spawn()?
+            .wait()?;
+
+        Ok(())
+    }
 }

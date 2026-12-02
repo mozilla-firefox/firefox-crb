@@ -85,6 +85,12 @@ pub enum Kind {
     /// Set arguments used by the crash reporter client to restart the
     /// application after a parent process crash.
     SetClientEnvVar = 13,
+    /// Informs the crash helper that the client crashed. Under normal
+    /// conditions the crash helper will detect a crash when the client
+    /// disconnects from it and leaves a minidump behind, however on Andrdoid
+    /// the client must remain alive while the crash helper reports the crash
+    /// to the user, so this message is used instead.
+    ReportCrash = 14,
 }
 
 // Bytes helpers to serialize/deserialize values not supported directly by the
