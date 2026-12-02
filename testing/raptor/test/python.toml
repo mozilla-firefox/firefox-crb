@@ -41,6 +41,8 @@ subsuite = "raptor"
 
 ["test_print_tests.py"]
 
+["test_quota_usage_support.py"]
+
 ["test_raptor.py"]
 
 ["test_raptor_main.py"]
