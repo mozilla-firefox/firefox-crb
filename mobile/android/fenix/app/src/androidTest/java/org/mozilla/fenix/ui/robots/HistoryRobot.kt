@@ -241,7 +241,7 @@ class HistoryRobot {
             recentlyClosedTabsListButton().click()
             Log.i(TAG, "openRecentlyClosedTabs: Clicked \"Recently closed tabs\" button")
 
-            RecentlyClosedTabsRobot().interact()
+            RecentlyClosedTabsRobot(composeTestRule).interact()
             return RecentlyClosedTabsRobot.Transition()
         }
 
