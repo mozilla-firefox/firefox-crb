@@ -526,6 +526,8 @@ class ArenaCollection {
   // Execute all outstanding purge requests, if any.
   void MayPurgeAll(PurgeCondition aCond, const char* aCaller);
 
+  size_t ReleaseAllSpareChunks();
+
   // Purge some dirty memory, based on purge requests, returns true if there are
   // more to process.
   //
@@ -1347,6 +1349,22 @@ size_t arena_t::ExtraCommitPages(size_t aReqPages, size_t aRemainingPages) {
   return extra_pages;
 }
 #endif
+
+size_t arena_t::ReleaseSpareChunks() {
+  PurgeStats stats(mId, mLabel, __func__);
+  while (true) {
+    arena_chunk_t* chunk;
+    {
+      MaybeMutexAutoLock lock(mLock);
+      chunk = PurgeGetSpareChunk(stats);
+    }
+    if (!chunk) {
+      break;
+    }
+    arena_chunk_dealloc(mChunkAllocator, (void*)chunk, kChunkSize);
+  }
+  return stats.pages_dirty << gPageSize2Pow;
+}
 
 arena_chunk_t* arena_t::PurgeGetSpareChunk(PurgeStats& aStats)
     MOZ_REQUIRES(mLock) {
@@ -4079,6 +4097,13 @@ inline void MozJemalloc::jemalloc_free_excess_dirty_pages(void) {
   }
 }
 
+inline size_t MozJemalloc::jemalloc_release_spare_chunks() {
+  if (!malloc_initialized) {
+    return 0;
+  }
+  return gArenas.ReleaseAllSpareChunks();
+}
+
 inline arena_t* ArenaCollection::GetPrivateArena(arena_id_t aArenaId) {
   if (!malloc_initialized) {
     return nullptr;
@@ -4292,6 +4317,19 @@ void ArenaCollection::MayPurgeAll(PurgeCondition aCond, const char* aCaller) {
       MOZ_RELEASE_ASSERT(pr != ArenaPurgeResult::Dying);
     }
   }
+}
+
+size_t ArenaCollection::ReleaseAllSpareChunks() {
+  size_t released = 0;
+  MutexAutoLock lock(mLock);
+  for (auto* arena : iter()) {
+    // Same rule as MayPurgeAll: the collection lock keeps arenas alive and
+    // main-thread-only arenas can only be touched from the main thread.
+    if (!arena->IsMainThreadOnly() || IsOnMainThreadWeak()) {
+      released += arena->ReleaseSpareChunks();
+    }
+  }
+  return released;
 }
 
 #define MALLOC_DECL(name, return_type, ...)                          \

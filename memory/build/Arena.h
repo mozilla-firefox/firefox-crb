@@ -586,6 +586,10 @@ struct arena_t : public BaseAllocClass {
                              purge_keep_going_t aKeepGoing = nullptr,
                              void* aClosure = nullptr) MOZ_EXCLUDES(mLock);
 
+  // Release all spare chunks. Returns the number of bytes of dirty pages
+  // released with them.
+  size_t ReleaseSpareChunks() MOZ_EXCLUDES(mLock);
+
   class PurgeInfo {
    private:
     // The dirty memory begins at mDirtyInd and is mDirtyLen pages long.
