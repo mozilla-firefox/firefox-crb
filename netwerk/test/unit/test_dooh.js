@@ -34,6 +34,27 @@ async function forwardToTRR(request, response) {
   ) {
     headers[decodedRequest.headerNames[i]] = decodedRequest.headerValues[i];
   }
+  let sendResponse = binaryResponse => {
+    let encResponse = ohttpResponse.encapsulate(
+      bhttp.encodeResponse(binaryResponse)
+    );
+    response.setStatusLine(request.httpVersion, 200, "OK");
+    response.setHeader("Content-Type", "message/ohttp-res", false);
+    response.write(bytesToString(encResponse));
+  };
+
+  // RFC 8484 requires POST DoH requests to carry the DNS message content type.
+  let contentType = Object.entries(headers).find(
+    ([name]) => name.toLowerCase() == "content-type"
+  )?.[1];
+  if (
+    decodedRequest.method == "POST" &&
+    contentType != "application/dns-message"
+  ) {
+    sendResponse(new BinaryHttpResponse(415, [], [], []));
+    return;
+  }
+
   let uri = `${decodedRequest.scheme}://${decodedRequest.authority}${decodedRequest.path}`;
   let body = new Uint8Array(decodedRequest.content.length);
   for (let i = 0; i < decodedRequest.content.length; i++) {
@@ -68,17 +89,14 @@ async function forwardToTRR(request, response) {
       trrResponseHeaderNames.push(header[0]);
       trrResponseHeaderValues.push(header[1]);
     }
-    let binaryResponse = new BinaryHttpResponse(
-      trrResponse.status,
-      trrResponseHeaderNames,
-      trrResponseHeaderValues,
-      trrResponseContent
+    sendResponse(
+      new BinaryHttpResponse(
+        trrResponse.status,
+        trrResponseHeaderNames,
+        trrResponseHeaderValues,
+        trrResponseContent
+      )
     );
-    let responseBytes = bhttp.encodeResponse(binaryResponse);
-    let encResponse = ohttpResponse.encapsulate(responseBytes);
-    response.setStatusLine(request.httpVersion, 200, "OK");
-    response.setHeader("Content-Type", "message/ohttp-res", false);
-    response.write(bytesToString(encResponse));
   } catch (e) {
     // Some tests involve the responder either timing out or closing the
     // connection unexpectedly.
