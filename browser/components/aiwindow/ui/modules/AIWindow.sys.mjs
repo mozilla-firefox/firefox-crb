@@ -236,7 +236,14 @@ export const AIWindow = {
     return false;
   },
 
-  _reconcileNewTabPages(win, newTabPref, homePagePref) {
+  /**
+   * @param {ChromeWindow} win
+   * @param {string} newTabPref
+   * @param {string} homePagePref
+   * @param {MozTabbrowserTab} [preserveTab] - A tab to leave as is, unless it
+   *   shows a new tab page, even if its URL matches the custom homepage.
+   */
+  _reconcileNewTabPages(win, newTabPref, homePagePref, preserveTab) {
     const newTabURI = Services.io.newURI(win.BROWSER_NEW_TAB_URL);
     const aboutNewTabURI = Services.io.newURI("about:newtab");
     const aboutHomeURI = Services.io.newURI("about:home");
@@ -262,11 +269,17 @@ export const AIWindow = {
       }
 
       const currentURI = browser.currentURI;
-
-      if (
+      const isNewTabPage =
         currentURI.equalsExceptRef(newTabPrefURI) ||
         currentURI.equalsExceptRef(aboutNewTabURI) ||
-        currentURI.equalsExceptRef(aboutHomeURI) ||
+        currentURI.equalsExceptRef(aboutHomeURI);
+
+      if (tab === preserveTab && !isNewTabPage) {
+        continue;
+      }
+
+      if (
+        isNewTabPage ||
         homePagePrefURIs.some(uri => currentURI.equalsExceptRef(uri))
       ) {
         if (this.hasActiveChatInBrowser(browser)) {
@@ -781,8 +794,11 @@ export const AIWindow = {
    * @param {boolean} isTogglingToAIWindow - true to activate, false to deactivate
    * @param {string} [trigger] - The open reason (e.g. "menu", "switch",
    *   "undo_close", "open_browser").
+   * @param {object} [options]
+   * @param {MozTabbrowserTab} [options.preserveTab] - A tab to keep when
+   *   reconciling new tab pages, unless it shows a new tab page.
    */
-  toggleAIWindow(win, isTogglingToAIWindow, trigger) {
+  toggleAIWindow(win, isTogglingToAIWindow, trigger, { preserveTab } = {}) {
     let isActive = this.isAIWindowActive(win);
     if (isActive != isTogglingToAIWindow) {
       lazy.NewTabPagePreloading.removePreloadedBrowser(win);
@@ -795,7 +811,7 @@ export const AIWindow = {
 
       win.document.documentElement.toggleAttribute("ai-window");
 
-      this._reconcileNewTabPages(win, newTabPref, homePagePref);
+      this._reconcileNewTabPages(win, newTabPref, homePagePref, preserveTab);
       lazy.AIWindowToolbarButtons.updateWindow(win);
       lazy.AIWindowToolbarButtons.updateGroupTabsButton(win);
       lazy.SmartActionsToolbar.update(win);
@@ -901,7 +917,11 @@ export const AIWindow = {
     return startTime ? Date.now() - startTime : 0;
   },
 
-  async _authorizeAndToggleWindow(win, trigger) {
+  async _authorizeAndToggleWindow(
+    win,
+    trigger,
+    { firstRunInNewTab = false } = {}
+  ) {
     const authorized = await lazy.AuthProvider.maybeSignIn(
       win.gBrowser.selectedBrowser
     );
@@ -910,13 +930,24 @@ export const AIWindow = {
       return false;
     }
 
-    this.toggleAIWindow(win, true, trigger);
+    this.toggleAIWindow(win, true, trigger, {
+      preserveTab:
+        firstRunInNewTab && !lazy.hasFirstrunCompleted
+          ? win.gBrowser.selectedTab
+          : null,
+    });
 
     const triggeringPrincipal =
       Services.scriptSecurityManager.getSystemPrincipal();
 
     if (!lazy.hasFirstrunCompleted) {
-      win.gBrowser.loadURI(FIRSTRUN_URI, { triggeringPrincipal });
+      if (firstRunInNewTab) {
+        win.gBrowser.selectedTab = win.gBrowser.addTab(FIRSTRUN_URL, {
+          triggeringPrincipal,
+        });
+      } else {
+        win.gBrowser.loadURI(FIRSTRUN_URI, { triggeringPrincipal });
+      }
     } else if (trigger === "startup") {
       // Startup navigation to about:newtab may still be pending when
       // _reconcileNewTabPages runs. Redirect any affected tabs to the
@@ -932,7 +963,24 @@ export const AIWindow = {
     return true;
   },
 
-  async launchWindow(browser, openNewWindow = false, trigger = "other") {
+  /**
+   * @param {Browser} [browser] - The browser of the window to switch, or the
+   *   opener of the new window.
+   * @param {boolean} [openNewWindow] - Whether to open a new window instead of
+   *   switching the current one.
+   * @param {string} [trigger] - The entry point requesting the launch.
+   * @param {object} [options]
+   * @param {boolean} [options.firstRunInNewTab] - When switching the current
+   *   window, open onboarding in a new foreground tab instead of replacing
+   *   the current page.
+   * @returns {Promise<boolean>} Whether Smart Window was launched
+   */
+  async launchWindow(
+    browser,
+    openNewWindow = false,
+    trigger = "other",
+    { firstRunInNewTab = false } = {}
+  ) {
     try {
       // Early return when Smart Window is blocked from AI Control
       if (this.isBlocked) {
@@ -952,7 +1000,9 @@ export const AIWindow = {
       }
 
       if (!openNewWindow) {
-        return this._authorizeAndToggleWindow(browser.documentGlobal, trigger);
+        return this._authorizeAndToggleWindow(browser.documentGlobal, trigger, {
+          firstRunInNewTab,
+        });
       }
 
       const isAuthorized = await lazy.AuthProvider.hasAccess();
@@ -964,7 +1014,14 @@ export const AIWindow = {
       const newWin = await windowPromise;
 
       if (!isAuthorized) {
-        return this._authorizeAndToggleWindow(newWin, trigger);
+        const authorizedNewWin = await this._authorizeAndToggleWindow(
+          newWin,
+          trigger
+        );
+        if (!authorizedNewWin && !newWin.closed) {
+          newWin.close();
+        }
+        return authorizedNewWin;
       }
 
       // The new window already has the ai-window attribute; toggleAIWindow
