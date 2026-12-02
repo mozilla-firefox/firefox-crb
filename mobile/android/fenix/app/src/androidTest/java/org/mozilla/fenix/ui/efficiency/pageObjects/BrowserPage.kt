@@ -253,8 +253,8 @@ class BrowserPage(composeRule: AndroidComposeTestRule<HomeActivityIntentTestRule
         return this
     }
 
-    fun clickPageContentIfPresent(text: String): BrowserPage {
-        mozClickIfPresent(BrowserPageSelectors.PAGE_CONTENT(text))
+    fun clickPageContentIfPresent(text: String, timeout: Long = 3_000): BrowserPage {
+        mozClickIfPresent(BrowserPageSelectors.PAGE_CONTENT(text), timeout = timeout)
         return this
     }
 
@@ -436,12 +436,41 @@ class BrowserPage(composeRule: AndroidComposeTestRule<HomeActivityIntentTestRule
         return this
     }
 
-    fun continueToHttpSite(): BrowserPage {
-        // The HTTPS-Only error page renders its buttons only once the HTTP->HTTPS upgrade has failed,
-        // which lands after navigateToPage() has already returned on engineView. mozClick does a single
-        // non-polling lookup, so wait for the button to render first, otherwise the click races it.
-        verifyPageContent(HTTPS_ERROR_CONTINUE)
-        return clickPageContent(HTTPS_ERROR_CONTINUE)
+    /**
+     * Tap "Continue to HTTP Site" on the HTTPS-Only interstitial and confirm the plain-HTTP [host] page loaded,
+     * reloading [url] between attempts. The tap is best-effort ([verifyHttpSiteLoaded] is the real confirmation): it
+     * can fail or no-op, and a prior attempt may already have set the session exception so the reload has no button.
+     */
+    fun continueToHttpSiteUntilLoaded(url: String, host: String, attempts: Int = 3): BrowserPage {
+        for (attempt in 1..attempts) {
+            try {
+                // The button paints only after the HTTPS upgrade fails (post navigateToPage, and after each reload), so
+                // poll generously rather than race a short tap window.
+                clickPageContentIfPresent(HTTPS_ERROR_CONTINUE, timeout = waitingTime)
+                return verifyHttpSiteLoaded(host)
+            } catch (e: AssertionError) {
+                if (attempt == attempts) throw e
+                Log.i(
+                    "BrowserPage",
+                    "continueToHttpSiteUntilLoaded: HTTP page not loaded on attempt $attempt, reloading",
+                )
+                navigateToPage(url, forceNavigation = true)
+            }
+        }
+        return this
+    }
+
+    /**
+     * Assert the plain-HTTP [host] page is showing, not the HTTPS-Only interstitial. The interstitial body embeds the
+     * host too, so the "Continue to HTTP Site" button is the real signal. It lingers until the HTTP page commits, so
+     * wait up to [interstitialGrace] for it to go (a bare stay-absent check would fail on that frame), then confirm the
+     * host rendered and require the button to *stay* gone in case the error page repaints.
+     */
+    fun verifyHttpSiteLoaded(host: String, interstitialGrace: Long = waitingTime): BrowserPage {
+        mozWaitUntilAbsent(BrowserPageSelectors.PAGE_CONTENT(HTTPS_ERROR_CONTINUE), timeout = interstitialGrace)
+        verifyPageContent(host)
+        mozVerifyElementStaysAbsent(BrowserPageSelectors.PAGE_CONTENT(HTTPS_ERROR_CONTINUE))
+        return this
     }
 
     fun verifyOpenLinkInAppPrompt(appName: String): BrowserPage {
