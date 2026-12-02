@@ -299,6 +299,8 @@ export class Setting extends EventEmitter {
         const setting = Preferences.getSetting(id);
         if (setting) {
           deps[id] = setting;
+        } else {
+          Preferences.addDepSubscriber(id, this.id);
         }
       }
     }
@@ -309,6 +311,21 @@ export class Setting extends EventEmitter {
     }
 
     return this._deps;
+  }
+
+  /**
+   * Adds a dep that was missing when this._deps was first built. Called when
+   * the setting becomes available.
+   *
+   * @param {Setting} dep
+   */
+  addDep(dep) {
+    if (!this._deps || this._deps[dep.id]) {
+      return;
+    }
+    this._deps[dep.id] = dep;
+    dep.on("change", this.onChange);
+    this.onChange();
   }
 
   /**
