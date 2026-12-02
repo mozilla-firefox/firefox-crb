@@ -64,8 +64,12 @@ EncodeSupportSet AndroidEncoderModule::Supports(
   if (aConfig.mScalabilityMode != ScalabilityMode::None) {
     return EncodeSupportSet{};
   }
-  // Only hardware encoder are supported for now.
-  return SupportsCodec(aConfig.mCodec);
+  const EncodeSupportSet supports = SupportsCodec(aConfig.mCodec);
+  if (aConfig.mHardwarePreference == HardwarePreference::RequireHardware &&
+      !supports.contains(EncodeSupport::HardwareEncode)) {
+    return EncodeSupportSet{};
+  }
+  return supports;
 }
 
 already_AddRefed<MediaDataEncoder> AndroidEncoderModule::CreateVideoEncoder(
