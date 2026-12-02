@@ -2460,8 +2460,12 @@ bool WindowGlobalParent::HasPotentialPrefetchMatch(nsIURI* aURI) {
   ManagedPPrefetchRecordParent(managed);
   for (auto* p : managed) {
     auto* rec = static_cast<PrefetchRecordParent*>(p);
-    if (rec->State() == PrefetchState::Ongoing &&
-        rec->IsExpectedToMatch(aURI)) {
+    // A completed record that cannot serve a navigation yet will be able to
+    // once its fetch has finished.
+    bool pending = rec->State() == PrefetchState::Ongoing ||
+                   (rec->State() == PrefetchState::Completed &&
+                    !rec->CanServeNavigation());
+    if (pending && rec->IsExpectedToMatch(aURI)) {
       return true;
     }
   }
@@ -2565,6 +2569,13 @@ PrefetchRecordParent* WindowGlobalParent::FindMatchingPrefetchRecord(
   // "If recordToUse is not null" guard doesn't apply.)
   if (!toUse) {
     return nullptr;  // Step 6: no match
+  }
+
+  // Another navigation took the fetch's body stream, or the stream was cut
+  // off. The caller waits for the fetch to finish; see
+  // HasPotentialPrefetchMatch.
+  if (!toUse->CanServeNavigation()) {
+    return nullptr;
   }
 
   // Step 5b: "If recordToUse's expiry time is less than currentTime: Trigger
