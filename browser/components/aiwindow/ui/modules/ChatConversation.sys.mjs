@@ -58,6 +58,12 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  * @property {boolean} [hasFavicon] - Whether Places has a stored favicon
  */
 
+/**
+ * @typedef {object} ReplyTextUpdateInfo
+ * @property {symbol} turnAttemptId - The attempt streaming the reply.
+ * @property {boolean} isFirstTextUpdateInStream - Whether this is the first model chunk in the stream that yields plain text.
+ */
+
 const lazy = XPCOMUtils.declareLazy({
   convertTimestamp: "chrome://browser/content/firefoxview/helpers.mjs",
   ChatStore:
@@ -333,8 +339,9 @@ export class ChatConversation extends Conversation {
    * @param {string} chunk - Raw text chunk from the model stream.
    * @param {ChatMessage} currentMessage - Message receiving the body / tokens.
    * @param {object} parserState - State returned by `createParserState()`, threaded across chunks.
+   * @param {ReplyTextUpdateInfo} [replyTextUpdateInfo] - Metadata for a live reply text update.
    */
-  handleChunk(chunk, currentMessage, parserState) {
+  handleChunk(chunk, currentMessage, parserState, replyTextUpdateInfo) {
     const { plainText, tokens } = consumeStreamChunk(
       chunk,
       parserState,
@@ -349,16 +356,28 @@ export class ChatConversation extends Conversation {
       currentMessage?.addTokens(tokens);
     }
     if (plainText || tokens) {
-      this.emit("chat-conversation:message-update", currentMessage);
+      this.emit(
+        "chat-conversation:message-update",
+        currentMessage,
+        plainText ? replyTextUpdateInfo : undefined
+      );
+      if (plainText && replyTextUpdateInfo) {
+        replyTextUpdateInfo.isFirstTextUpdateInStream = false;
+      }
+
       lazy.ChatStore.persistStreamingMessage(this, currentMessage);
     }
   }
 
   /**
    * @param {AsyncIterable} stream - Model response stream from `runWithGenerator`.
+   * @param {symbol} [turnAttemptId] - Identifies the attempt producing live model text.
    */
-  async receiveResponse(stream) {
+  async receiveResponse(stream, turnAttemptId) {
     const currentMessage = this.#getStreamTarget();
+    const replyTextUpdateInfo = turnAttemptId
+      ? { turnAttemptId, isFirstTextUpdateInStream: true }
+      : undefined;
 
     // Set the browsing history snapshot on the message before streaming so its
     // list is recognized while streaming and swapped to a grid on completion.
@@ -374,7 +393,14 @@ export class ChatConversation extends Conversation {
 
     let result;
     try {
-      result = await super.receiveResponse(stream, currentMessage);
+      result = await super.receiveResponse(
+        stream,
+        currentMessage,
+        replyTextUpdateInfo
+          ? (text, message, parserState) =>
+              this.handleChunk(text, message, parserState, replyTextUpdateInfo)
+          : undefined
+      );
     } catch (e) {
       // An aborted or failed stream skips the persist below, so land what
       // streamed before it stopped rather than leaving it only in memory.
