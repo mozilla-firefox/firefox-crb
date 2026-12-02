@@ -2426,6 +2426,7 @@ bool DocumentLoadListener::MaybeTriggerProcessSwitch(
   // If we're doing a document load, we can immediately perform a process
   // switch.
   if (mIsDocumentLoad) {
+    MaybeFirePageSwapForProcessSwitch();
     TriggerProcessSwitch(browsingContext, options);
     return true;
   }
@@ -3286,17 +3287,16 @@ bool DocumentLoadListener::MaybeBeginOutboundViewTransition() {
   if (!wgp->MayHaveViewTransitionOptIn() ||
       !NavigationUtils::CanInitiateOutboundCrossDocumentViewTransition(
           mLoadStateLoadType, sameOrigin, mChannel)) {
-    // Still fire pageswap: the new document can load in another process, where
-    // nothing else fires it. Messages to this process arrive in order, so it
-    // runs before the old document is deactivated. The activation follows
+    // If the new document loads in this process, nsDocShell fires pageswap
+    // synchronously when it replaces the old document. Otherwise
+    // MaybeFirePageSwapForProcessSwitch fires it. The activation follows
     // https://html.spec.whatwg.org/#fire-the-pageswap-event step 4.
-    Maybe<SessionHistoryInfo> targetInfo;
+    mPageSwapPendingForProcessSwitch = true;
+    mPageSwapTargetInfo.reset();
     if (mLoadingSessionHistoryInfo && sameOrigin &&
         !NavigationUtils::HasCrossOriginRedirect(mChannel)) {
-      targetInfo.emplace(mLoadingSessionHistoryInfo->mInfo);
+      mPageSwapTargetInfo.emplace(mLoadingSessionHistoryInfo->mInfo);
     }
-    (void)contentParent->SendFirePageSwap(browsingContext, targetInfo,
-                                          *navigationType);
     return false;
   }
 
@@ -3318,6 +3318,27 @@ bool DocumentLoadListener::MaybeBeginOutboundViewTransition() {
                self->ContinueDoOnStartRequestCommit(false);
              });
   return true;
+}
+
+void DocumentLoadListener::MaybeFirePageSwapForProcessSwitch() {
+  if (!std::exchange(mPageSwapPendingForProcessSwitch, false)) {
+    return;
+  }
+  Maybe<SessionHistoryInfo> targetInfo = std::move(mPageSwapTargetInfo);
+  auto* browsingContext = GetDocumentBrowsingContext();
+  if (!browsingContext) {
+    return;
+  }
+  RefPtr<ContentParent> contentParent = browsingContext->GetContentParent();
+  Maybe<NavigationType> navigationType =
+      NavigationUtils::NavigationTypeFromLoadType(mLoadStateLoadType);
+  if (!contentParent || !navigationType) {
+    return;
+  }
+  // Messages to the old process arrive in order, so pageswap runs before the
+  // old document is deactivated.
+  (void)contentParent->SendFirePageSwap(browsingContext, targetInfo,
+                                        *navigationType);
 }
 
 nsresult DocumentLoadListener::ContinueDoOnStartRequestCommit(

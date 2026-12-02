@@ -384,6 +384,10 @@ class DocumentLoadListener : public nsIInterfaceRequestor,
   MOZ_CAN_RUN_SCRIPT_BOUNDARY
   bool MaybeBeginOutboundViewTransition();
 
+  // Asks the old document's process to fire pageswap, if
+  // MaybeBeginOutboundViewTransition left that to the process switch.
+  void MaybeFirePageSwapForProcessSwitch();
+
   // Called when the process switch is going to happen, potentially
   // asynchronously, from `MaybeTriggerProcessSwitch`.
   //
@@ -590,6 +594,11 @@ class DocumentLoadListener : public nsIInterfaceRequestor,
 
   // See nsDocShellLoadState::PageSwapFired.
   bool mLoadStatePageSwapFired = false;
+
+  // Set by MaybeBeginOutboundViewTransition when the old document has to fire
+  // pageswap without a view transition if the load switches processes.
+  bool mPageSwapPendingForProcessSwitch = false;
+  mozilla::Maybe<mozilla::dom::SessionHistoryInfo> mPageSwapTargetInfo;
 
   // Indicates if this load is a download.
   bool mIsDownload = false;

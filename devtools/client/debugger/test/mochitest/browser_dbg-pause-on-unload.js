@@ -119,3 +119,51 @@ add_task(async function debuggerStatementOnIframeUnload() {
   await resume(dbg);
   await onResumed;
 });
+
+const TEST_URL_PAGESWAP =
+  "data:text/html," +
+  encodeURI(`<script>
+window.addEventListener("pageswap", (event) => {
+  debugger;
+  window.afterDebugger = event.type;
+});
+</script>`);
+
+add_task(async function debuggerStatementOnPageSwap() {
+  const dbg = await initDebuggerWithAbsoluteURL(TEST_URL_PAGESWAP);
+
+  await addExpression(dbg, "event.type");
+  is(getWatchExpressionValue(dbg, 1), "(unavailable)");
+
+  info("Reloading the page should trigger the debugger statement on pageswap");
+  const evaluated = waitForDispatch(dbg.store, "EVALUATE_EXPRESSIONS");
+  const onReload = reload(dbg);
+
+  await waitForPaused(dbg);
+  await assertPausedAtSourceAndLine(
+    dbg,
+    findSource(dbg, TEST_URL_PAGESWAP).id,
+    3,
+    3
+  );
+
+  await evaluated;
+  is(
+    getWatchExpressionValue(dbg, 1),
+    `"pageswap"`,
+    "event.type evaluation does return the expected result"
+  );
+
+  info("Step over the debugger statement while the old page is still alive");
+  await stepOver(dbg);
+  await assertPausedAtSourceAndLine(
+    dbg,
+    findSource(dbg, TEST_URL_PAGESWAP).id,
+    4,
+    3
+  );
+
+  info("Resume execution and wait for the page to complete its reload");
+  await resume(dbg);
+  await onReload;
+});
