@@ -46,6 +46,8 @@ vendoring:
   # building it in tree, grabbing everything we know we will need in that future.
   # We do however exclude things we know will not survive the transtion.
   vendor-directory: third_party/application-services
+  keep:
+    - minify_json_ressources.py
   exclude:
     - Cargo.lock
     - Cargo.toml
@@ -79,3 +81,7 @@ vendoring:
     - monorepo-hacks/**
     # moz.build files only matter to the mozilla-central build, so we maintain them here rather than vendoring from upstream.
     - "**/moz.build"
+  update-actions:
+    - action: run-script
+      cwd: '{vendor_dir}'
+      script: './minify_json_ressources.py'
