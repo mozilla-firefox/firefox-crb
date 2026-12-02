@@ -402,8 +402,9 @@ strong {
   --panel-border-color: transparent;
   --panel-box-shadow: none;
 
-  /* This is enough room for the shadow of the tooltip-container */
-  --panel-box-shadow-margin: 10px;
+  /* This is enough room for the shadow of the tooltip-container and for the xul wrapper
+     to cover the target whole height */
+  --panel-box-shadow-margin: 15px;
 
   &::part(content) {
     border: none;
