@@ -159,6 +159,12 @@ streams, redirecting all GitHub source file requests to the new repository
 location while preserving the revision (`%var4%`) and file path (`%var3%`)
 defined by the original indexing.
 
+Each indexed GitHub repository gets its own variable, so redirecting one leaves
+the others alone. Firefox PDB files define `FIREFOX_GITHUB_TARGET` for Firefox
+sources and `RUST_GITHUB_TARGET` for the Rust standard library. Thunderbird PDB
+files additionally define `THUNDERBIRD_GITHUB_TARGET` for `comm` sources; that
+variable is absent from Firefox PDB files, which have no `comm` sources.
+
 ### Example 2: Working around the gzip compression issue
 
 As described in the known issues section, generated source files served from S3

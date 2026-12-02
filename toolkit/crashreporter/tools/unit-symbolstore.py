@@ -3,6 +3,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import io
 import os
 import shutil
 import struct
@@ -19,6 +20,27 @@ import mozunit
 import symbolstore
 from mozpack.manifests import InstallManifest
 from symbolstore import realpath
+
+# The hg command GetRepoInfoFromHg uses to learn a checkout's own revision and the
+# git commit it corresponds to, when the environment did not describe it.
+HG_PARENT = ("parents", "-T", "{node}\n{extras.git_commit}")
+# The hg commands it uses to fill in whichever of MOZ_SOURCE_CHANGESET and
+# MOZ_SOURCE_REPO the environment left unset, before probing the revision.
+HG_NODE = ("parents", "-T", "{node}")
+HG_ROOT = ("showconfig", "paths.default")
+
+
+def hg_git_commit(rev):
+    """The hg command that probes |rev| for its git commit."""
+    return ("log", "-r", rev, "-T", "{extras.git_commit}")
+
+
+def split_hg_command(args):
+    """Split the |args| of a read_output call running hg into (srcdir, hg args)."""
+    if args[:2] != ("hg", "-R"):
+        raise AssertionError(f"unexpected command {args!r}")
+    return args[2], tuple(args[3:])
+
 
 # Some simple functions to mock out files that the platform-specific dumpers will accept.
 # dump_syms itself will not be run (we mock that call out), but we can't override
@@ -80,6 +102,7 @@ class HelperMixin:
             self.test_dir += os.sep
         symbolstore.srcdirRepoInfo = {}
         symbolstore.vcsFileInfoCache = {}
+        self.clear_buildconfig_caches()
 
         # Remove environment variables that can influence tests.
         for e in ("MOZ_SOURCE_CHANGESET", "MOZ_SOURCE_REPO", "GECKO_HEAD_REV"):
@@ -92,6 +115,13 @@ class HelperMixin:
         shutil.rmtree(self.test_dir)
         symbolstore.srcdirRepoInfo = {}
         symbolstore.vcsFileInfoCache = {}
+        self.clear_buildconfig_caches()
+
+    def clear_buildconfig_caches(self):
+        """Drop values memoized from buildconfig, which tests patch."""
+        symbolstore.build_has_comm_sources.cache_clear()
+        symbolstore.get_hg_github_mirrors.cache_clear()
+        symbolstore.get_github_srcsrv_targets.cache_clear()
 
     def make_dirs(self, f):
         d = os.path.dirname(f)
@@ -220,6 +250,51 @@ class TestCopyDebug(HelperMixin, unittest.TestCase):
         )
 
 
+class TestCleanRepoRoot(unittest.TestCase):
+    def testCleanRepoRoot(self):
+        for root, expected in [
+            (
+                "https://hg.mozilla.org/mozilla-central",
+                "hg.mozilla.org/mozilla-central",
+            ),
+            (
+                "https://hg.mozilla.org/comm-central/",
+                "hg.mozilla.org/comm-central",
+            ),
+            ("svn+ssh://user@foo.com/bar", "foo.com/bar"),
+            ("svn+ssh://user:pass@foo.com/bar", "foo.com/bar"),
+            (
+                "https://github.com/mozilla-firefox/firefox",
+                "github.com/mozilla-firefox/firefox",
+            ),
+            (
+                "https://github.com/thunderbird/thunderbird-desktop",
+                "github.com/thunderbird/thunderbird-desktop",
+            ),
+            (
+                "ssh://git@github.com/mozilla-firefox/firefox.git",
+                "github.com/mozilla-firefox/firefox",
+            ),
+            (
+                "git@github.com:mozilla-firefox/firefox.git",
+                "github.com/mozilla-firefox/firefox",
+            ),
+            (
+                "git@github.com:thunderbird/thunderbird-desktop.git",
+                "github.com/thunderbird/thunderbird-desktop",
+            ),
+            (
+                "git@github.com:/mozilla-firefox/firefox/",
+                "github.com/mozilla-firefox/firefox",
+            ),
+            ("/local/path/to/repo", None),
+            ("", None),
+            (None, None),
+        ]:
+            with self.subTest(root=root):
+                self.assertEqual(expected, symbolstore.clean_repo_root(root))
+
+
 class TestGetVCSFilename(HelperMixin, unittest.TestCase):
     def setUp(self):
         HelperMixin.setUp(self)
@@ -230,10 +305,13 @@ class TestGetVCSFilename(HelperMixin, unittest.TestCase):
     @patch("subprocess.Popen")
     def testVCSFilenameHg(self, mock_Popen):
         # mock calls to `hg parent` and `hg showconfig paths.default`
+        # hg prints no git commit for this revision
+        mock_Popen.return_value.returncode = 0
         mock_communicate = mock_Popen.return_value.communicate
         mock_communicate.side_effect = [
             ("abcd1234", ""),
             ("http://example.com/repo", ""),
+            ("", ""),
         ]
         os.mkdir(os.path.join(self.test_dir, ".hg"))
         filename = os.path.join(self.test_dir, "foo.c")
@@ -245,12 +323,15 @@ class TestGetVCSFilename(HelperMixin, unittest.TestCase):
     @patch("subprocess.Popen")
     def testVCSFilenameHgMultiple(self, mock_Popen):
         # mock calls to `hg parent` and `hg showconfig paths.default`
+        mock_Popen.return_value.returncode = 0
         mock_communicate = mock_Popen.return_value.communicate
         mock_communicate.side_effect = [
             ("abcd1234", ""),
             ("http://example.com/repo", ""),
+            ("", ""),
             ("0987ffff", ""),
             ("http://example.com/other", ""),
+            ("", ""),
         ]
         srcdir1 = os.path.join(self.test_dir, "one")
         srcdir2 = os.path.join(self.test_dir, "two")
@@ -280,7 +361,11 @@ class TestGetVCSFilename(HelperMixin, unittest.TestCase):
 
     @patch("subprocess.Popen")
     def testVCSFilenameGit(self, mock_Popen):
-        mock_Popen.return_value.communicate.return_value = ("abcd1234\n", "")
+        mock_Popen.return_value.returncode = 0
+        mock_Popen.return_value.communicate.side_effect = [
+            ("abcd1234\n", ""),
+            ("https://github.com/mozilla-firefox/firefox\n", ""),
+        ]
         os.mkdir(os.path.join(self.test_dir, ".git"))
         filename = os.path.join(self.test_dir, "foo.c")
         self.assertEqual(
@@ -288,13 +373,63 @@ class TestGetVCSFilename(HelperMixin, unittest.TestCase):
             symbolstore.GetVCSFilename(filename, [self.test_dir])[0],
         )
         self.assertEqual(
-            ["git", "-C", self.test_dir, "rev-parse", "HEAD"],
-            list(mock_Popen.call_args.kwargs["args"]),
+            [
+                ["git", "-C", self.test_dir, "rev-parse", "HEAD"],
+                ["git", "-C", self.test_dir, "remote", "get-url", "origin"],
+            ],
+            [list(c.kwargs["args"]) for c in mock_Popen.call_args_list],
+        )
+
+    @patch("subprocess.Popen")
+    def testVCSFilenameGitTBird(self, mock_Popen):
+        mock_Popen.return_value.returncode = 0
+        mock_Popen.return_value.communicate.side_effect = [
+            ("abcd1234\n", ""),
+            ("https://github.com/thunderbird/thunderbird-desktop\n", ""),
+        ]
+        os.mkdir(os.path.join(self.test_dir, ".git"))
+        filename = os.path.join(self.test_dir, "foo.c")
+        self.assertEqual(
+            "git:github.com/thunderbird/thunderbird-desktop:foo.c:abcd1234",
+            symbolstore.GetVCSFilename(filename, [self.test_dir])[0],
+        )
+        self.assertEqual(
+            [
+                ["git", "-C", self.test_dir, "rev-parse", "HEAD"],
+                ["git", "-C", self.test_dir, "remote", "get-url", "origin"],
+            ],
+            [list(c.kwargs["args"]) for c in mock_Popen.call_args_list],
+        )
+
+    @patch("subprocess.Popen")
+    def testVCSFilenameGitScp(self, mock_Popen):
+        mock_Popen.return_value.returncode = 0
+        mock_Popen.return_value.communicate.side_effect = [
+            ("abcd1234\n", ""),
+            ("git@github.com:mozilla-firefox/firefox.git", ""),
+        ]
+        os.mkdir(os.path.join(self.test_dir, ".git"))
+        filename = os.path.join(self.test_dir, "bar.c")
+        self.assertEqual(
+            "git:github.com/mozilla-firefox/firefox:bar.c:abcd1234",
+            symbolstore.GetVCSFilename(filename, [self.test_dir])[0],
+        )
+        self.assertEqual(
+            [
+                ["git", "-C", self.test_dir, "rev-parse", "HEAD"],
+                ["git", "-C", self.test_dir, "remote", "get-url", "origin"],
+            ],
+            [list(c.kwargs["args"]) for c in mock_Popen.call_args_list],
         )
 
     @patch("subprocess.Popen")
     def testVCSFilenameGitWorktree(self, mock_Popen):
-        mock_Popen.return_value.communicate.return_value = ("abcd1234\n", "")
+        mock_Popen.return_value.returncode = 0
+        mock_Popen.return_value.communicate.side_effect = [
+            ("abcd1234\n", ""),
+            ("https://github.com/mozilla-firefox/firefox\n", ""),
+        ]
+
         with open(os.path.join(self.test_dir, ".git"), "w") as fh:
             fh.write("gitdir: /path/to/main/.git/worktrees/foo\n")
         filename = os.path.join(self.test_dir, "foo.c")
@@ -305,6 +440,8 @@ class TestGetVCSFilename(HelperMixin, unittest.TestCase):
 
     @patch("subprocess.Popen")
     def testVCSFilenameGitEnv(self, mock_Popen):
+        mock_Popen.return_value.returncode = 128
+        mock_Popen.return_value.communicate.return_value = ("", "")
         os.environ["GECKO_HEAD_REV"] = "abcdef0123456"
         os.mkdir(os.path.join(self.test_dir, ".git"))
         filename = os.path.join(self.test_dir, "foo.c")
@@ -312,12 +449,254 @@ class TestGetVCSFilename(HelperMixin, unittest.TestCase):
             "git:github.com/mozilla-firefox/firefox:foo.c:abcdef0123456",
             symbolstore.GetVCSFilename(filename, [self.test_dir])[0],
         )
-        mock_Popen.assert_not_called()
+
+    @patch("subprocess.Popen")
+    def testVCSFilenameGitUnparseableRemote(self, mock_Popen):
+        # A remote with no host to link to, such as a git-cinnabar or local
+        # path remote, falls back to the Firefox repository.
+        for remote in ("hg::https://hg.mozilla.org/mozilla-unified", "/src/firefox"):
+            with self.subTest(remote=remote):
+                symbolstore.Dumper.srcdirRepoInfo = {}
+                symbolstore.vcsFileInfoCache = {}
+                mock_Popen.return_value.returncode = 0
+                mock_Popen.return_value.communicate.side_effect = [
+                    ("abcd1234\n", ""),
+                    (remote + "\n", ""),
+                ]
+                os.makedirs(os.path.join(self.test_dir, ".git"), exist_ok=True)
+                filename = os.path.join(self.test_dir, "foo.c")
+                self.assertEqual(
+                    "git:github.com/mozilla-firefox/firefox:foo.c:abcd1234",
+                    symbolstore.GetVCSFilename(filename, [self.test_dir])[0],
+                )
 
     def testVCSFilenameUnknown(self):
         filename = os.path.join(self.test_dir, "foo.c")
         self.assertEqual(
             filename,
+            symbolstore.GetVCSFilename(filename, [self.test_dir])[0],
+        )
+
+    @patch("subprocess.Popen")
+    def testReadOutputStderr(self, mock_Popen):
+        # hg's diagnostics reach stderr for an ordinary failure, but a quiet
+        # probe swallows them
+        mock_Popen.return_value.returncode = 255
+        mock_Popen.return_value.communicate.return_value = (
+            "",
+            "abort: unknown revision 'abcdef0123456'\n",
+        )
+        with patch("sys.stderr", new_callable=io.StringIO) as stderr:
+            self.assertIsNone(
+                symbolstore.read_output(
+                    "hg", "-R", self.test_dir, "log", "-r", "abcdef0123456"
+                )
+            )
+            self.assertIn("abort: unknown revision", stderr.getvalue())
+        with patch("sys.stderr", new_callable=io.StringIO) as stderr:
+            self.assertIsNone(
+                symbolstore.read_output(
+                    "hg", "-R", self.test_dir, "log", "-r", "abcdef0123456", quiet=True
+                )
+            )
+            self.assertEqual("", stderr.getvalue())
+
+    @patch("subprocess.Popen")
+    def testReadOutputMissingHg(self, mock_Popen):
+        # Without hg at all there is nothing to learn from any srcdir; that
+        # is reported once per command unless the caller asked for quiet.
+        mock_Popen.side_effect = FileNotFoundError("hg")
+        with patch("sys.stderr", new_callable=io.StringIO) as stderr:
+            self.assertIsNone(
+                symbolstore.read_output("hg", "-R", self.test_dir, "parent")
+            )
+            self.assertIn("Failed to run hg", stderr.getvalue())
+        with patch("sys.stderr", new_callable=io.StringIO) as stderr:
+            self.assertIsNone(
+                symbolstore.read_output("hg", "-R", self.test_dir, "parent", quiet=True)
+            )
+            self.assertEqual("", stderr.getvalue())
+
+    @patch("symbolstore.read_output")
+    def testVCSFilenameEnvHgUnhelpful(self, mock_read_output):
+        # hg may be unable to say anything about a srcdir -- it may not be
+        # installed, or the directory may not be a usable clone. The
+        # environment is the only source of repo info left, so it has to
+        # survive even though the revision could not be confirmed to be here.
+        os.environ["MOZ_SOURCE_REPO"] = "https://somewhere.com/repo"
+        os.environ["MOZ_SOURCE_CHANGESET"] = "abcdef0123456"
+        os.mkdir(os.path.join(self.test_dir, ".hg"))
+        mock_read_output.return_value = None
+        filename = os.path.join(self.test_dir, "foo.c")
+        self.assertEqual(
+            "hg:somewhere.com/repo:foo.c:abcdef0123456",
+            symbolstore.GetVCSFilename(filename, [self.test_dir])[0],
+        )
+
+    @patch("symbolstore.read_output")
+    def testVCSFilenameEnvOtherRepo(self, mock_read_output):
+        # MOZ_SOURCE_REPO/MOZ_SOURCE_CHANGESET describe the repository a build
+        # was triggered from. A Thunderbird build has both a gecko and a comm
+        # checkout, but only comm is described by env.
+        os.environ["MOZ_SOURCE_REPO"] = "https://hg.mozilla.org/comm-central"
+        os.environ["MOZ_SOURCE_CHANGESET"] = "abcdef0123456"
+        os.mkdir(os.path.join(self.test_dir, ".hg"))
+
+        def read_output(*args, quiet=False):
+            path, args = split_hg_command(args)
+            if args[:2] == ("log", "-r") and args[2] == "abcdef0123456":
+                # The comm revision is not part of this checkout, which is
+                # expected and must not be reported as an hg error.
+                self.assertTrue(quiet)
+                return None
+            self.assertFalse(quiet)
+            if args == HG_PARENT:
+                return "0987ffff"
+            if args == ("showconfig", "paths.default"):
+                return "https://example.com/gecko"
+            raise AssertionError(f"unexpected hg command {args!r}")
+
+        mock_read_output.side_effect = read_output
+        filename = os.path.join(self.test_dir, "foo.c")
+        self.assertEqual(
+            "hg:example.com/gecko:foo.c:0987ffff",
+            symbolstore.GetVCSFilename(filename, [self.test_dir])[0],
+        )
+
+    @patch.dict("buildconfig.substs._dict", {"MOZ_THUNDERBIRD": "1"})
+    @patch("symbolstore.read_output")
+    def testVCSFilenameGitHubMirror(self, mock_read_output):
+        # A checkout of a repo that is mirrored from GitHub is linked to that primary
+        os.mkdir(os.path.join(self.test_dir, ".hg"))
+
+        def read_output(*args, quiet=False):
+            path, args = split_hg_command(args)
+            if args == HG_NODE:
+                return "abcd1234"
+            if args == hg_git_commit("abcd1234"):
+                return "0123456789abcdef"
+            if args == HG_ROOT:
+                return "https://hg.mozilla.org/comm-central"
+            raise AssertionError(f"unexpected hg command {args!r}")
+
+        mock_read_output.side_effect = read_output
+        filename = os.path.join(self.test_dir, "foo.c")
+        self.assertEqual(
+            "git:github.com/thunderbird/thunderbird-desktop:foo.c:0123456789abcdef",
+            symbolstore.GetVCSFilename(filename, [self.test_dir])[0],
+        )
+
+    @patch("symbolstore.read_output")
+    def testVCSFilenameGitHubMirrorWithoutGitCommit(self, mock_read_output):
+        # A mirrored repository whose revision carries no git_commit extra
+        # keeps an hg link: there is no GitHub commit to point at.
+        os.mkdir(os.path.join(self.test_dir, ".hg"))
+
+        def read_output(*args, quiet=False):
+            path, args = split_hg_command(args)
+            if args == HG_NODE:
+                return "abcd1234"
+            if args == hg_git_commit("abcd1234"):
+                return ""
+            if args == HG_ROOT:
+                return "https://hg.mozilla.org/mozilla-central"
+            raise AssertionError(f"unexpected hg command {args!r}")
+
+        mock_read_output.side_effect = read_output
+        filename = os.path.join(self.test_dir, "foo.c")
+        self.assertEqual(
+            "hg:hg.mozilla.org/mozilla-central:foo.c:abcd1234",
+            symbolstore.GetVCSFilename(filename, [self.test_dir])[0],
+        )
+
+    @patch.dict("buildconfig.substs._dict", {"MOZ_THUNDERBIRD": "1"})
+    @patch("symbolstore.read_output")
+    def testVCSFilenameThunderbird(self, mock_read_output):
+        # A Thunderbird build has a comm checkout nested in a gecko one, and
+        # MOZ_SOURCE_REPO/MOZ_SOURCE_CHANGESET only describe comm. Each srcdir
+        # must still be attributed to its own repository and revision.
+        os.environ["MOZ_SOURCE_REPO"] = "https://hg.mozilla.org/comm-central"
+        os.environ["MOZ_SOURCE_CHANGESET"] = "51fc2b250dec"
+        gecko = os.path.join(self.test_dir, "gecko")
+        comm = os.path.join(gecko, "comm")
+        os.makedirs(os.path.join(gecko, ".hg"))
+        os.makedirs(os.path.join(comm, ".hg"))
+
+        def read_output(*args, quiet=False):
+            path, args = split_hg_command(args)
+            if args[:2] == ("log", "-r") and args[2] == "51fc2b250dec":
+                # The comm revision only resolves in the comm checkout.
+                self.assertTrue(quiet)
+                return "b262185aeba1" if path == comm else None
+            # Asking a checkout about itself must never fail, so any hg error
+            # there is worth hearing about.
+            self.assertFalse(quiet)
+            if args == HG_PARENT:
+                return "a67204f81b8d\nff8aa8f68575"
+            if args == ("showconfig", "paths.default"):
+                return "https://hg.mozilla.org/mozilla-central"
+            raise AssertionError(f"unexpected hg command {args!r}")
+
+        mock_read_output.side_effect = read_output
+        srcdirs = [comm, gecko]
+        self.assertEqual(
+            "git:github.com/thunderbird/thunderbird-desktop:mail/foo.c:b262185aeba1",
+            symbolstore.GetVCSFilename(os.path.join(comm, "mail", "foo.c"), srcdirs)[0],
+        )
+        self.assertEqual(
+            "git:github.com/mozilla-firefox/firefox:toolkit/bar.c:ff8aa8f68575",
+            symbolstore.GetVCSFilename(
+                os.path.join(gecko, "toolkit", "bar.c"), srcdirs
+            )[0],
+        )
+
+    @patch.dict("buildconfig.substs._dict", {"MOZ_THUNDERBIRD": None})
+    @patch("symbolstore.read_output")
+    def testVCSFilenameCommIgnoredByFirefox(self, mock_read_output):
+        # A Firefox build has no comm sources, so it must never point at
+        # Thunderbird's repository even if handed a comm checkout.
+        self.assertNotIn(
+            symbolstore.THUNDERBIRD_GITHUB, symbolstore.get_github_srcsrv_targets()
+        )
+        os.mkdir(os.path.join(self.test_dir, ".hg"))
+
+        def read_output(*args, quiet=False):
+            path, args = split_hg_command(args)
+            if args == HG_NODE:
+                return "abcd1234"
+            if args == hg_git_commit("abcd1234"):
+                return "0123456789abcdef"
+            if args == HG_ROOT:
+                return "https://hg.mozilla.org/comm-central"
+            raise AssertionError(f"unexpected hg command {args!r}")
+
+        mock_read_output.side_effect = read_output
+        filename = os.path.join(self.test_dir, "foo.c")
+        self.assertEqual(
+            "hg:hg.mozilla.org/comm-central:foo.c:abcd1234",
+            symbolstore.GetVCSFilename(filename, [self.test_dir])[0],
+        )
+
+    @patch("symbolstore.read_output")
+    def testVCSFilenameNoGitHubMirror(self, mock_read_output):
+        # A repository with no known GitHub mirror keeps hg links even when the
+        # revision carries a git commit.
+        os.mkdir(os.path.join(self.test_dir, ".hg"))
+
+        def read_output(*args, quiet=False):
+            path, args = split_hg_command(args)
+            if args == HG_NODE:
+                return "abcd1234"
+            if args == hg_git_commit("abcd1234"):
+                return "0123456789abcdef"
+            if args == HG_ROOT:
+                return "https://hg.mozilla.org/try"
+            raise AssertionError(f"unexpected hg command {args!r}")
+
+        mock_read_output.side_effect = read_output
+        filename = os.path.join(self.test_dir, "foo.c")
+        self.assertEqual(
+            "hg:hg.mozilla.org/try:foo.c:abcd1234",
             symbolstore.GetVCSFilename(filename, [self.test_dir])[0],
         )
 
@@ -390,18 +769,20 @@ if target_platform() == "WINNT":
             sourcefile = os.path.join(srcdir, "foo.c")
             test_files = add_extension(["foo"])
             self.add_test_files(test_files)
-            # mock calls to `dump_syms`, `hg parent` and
-            # `hg showconfig paths.default`
+            # mock calls to `dump_syms`, `hg parents`, `hg showconfig
+            # paths.default` and the `hg log` probe for a git commit
             mock_Popen.return_value.stdout = iter([
                 "MODULE os x86 %s %s" % ("X" * 33, test_files[0]),
                 "FILE 0 %s" % sourcefile,
                 "PUBLIC xyz 123",
             ])
             mock_Popen.return_value.wait.return_value = 0
+            mock_Popen.return_value.returncode = 0
             mock_communicate = mock_Popen.return_value.communicate
             mock_communicate.side_effect = [
                 ("abcd1234", ""),
                 ("http://example.com/repo", ""),
+                ("", ""),
             ]
             # And mock the call to pdbstr to capture the srcsrv stream data.
             global srcsrv_stream

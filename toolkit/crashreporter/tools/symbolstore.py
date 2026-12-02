@@ -50,6 +50,22 @@ from variables import get_buildid
 
 RUST_GITHUB = "github.com/rust-lang/rust"
 FIREFOX_GITHUB = "github.com/mozilla-firefox/firefox"
+THUNDERBIRD_GITHUB = "github.com/thunderbird/thunderbird-desktop"
+
+# hg.mozilla.org repositories that are mirrored from GitHub, matched against the
+# scheme-less repository root. Anything not listed here keeps hg.mozilla.org
+# source links, as does any revision whose git commit isn't known.
+GECKO_HG_MIRRORS = (
+    (re.compile(r"^hg\.mozilla\.org/mozilla-(central|unified)$"), FIREFOX_GITHUB),
+    (re.compile(r"^hg\.mozilla\.org/integration/autoland"), FIREFOX_GITHUB),
+    (re.compile(r"^hg\.mozilla\.org/releases/mozilla-"), FIREFOX_GITHUB),
+)
+
+COMM_HG_MIRRORS = (
+    (re.compile(r"^hg\.mozilla\.org/comm-(central|unified)$"), THUNDERBIRD_GITHUB),
+    (re.compile(r"^hg\.mozilla\.org/integration/comm-autoland"), THUNDERBIRD_GITHUB),
+    (re.compile(r"^hg\.mozilla\.org/releases/comm-"), THUNDERBIRD_GITHUB),
+)
 
 # Utility classes
 
@@ -135,38 +151,54 @@ class VCSFileInfo:
 #
 rootRegex = re.compile(r"^\S+?:/+(?:[^\s/]*@)?(\S+)$")
 
+# This regex matches scp-style git remotes such as 'git@foo.com:bar', capturing
+# the host and path.
+scpRootRegex = re.compile(r"^[^\s/@:]+@([^\s/:]+):/*(\S+)$")
 
-def read_output(*args):
-    (stdout, _) = subprocess.Popen(
-        args=args, universal_newlines=True, stdout=subprocess.PIPE
-    ).communicate()
+
+def clean_repo_root(root):
+    """Strip the scheme, any credentials and a trailing .git off a repository URL"""
+    if not root:
+        return None
+    if match := scpRootRegex.match(root):
+        cleanroot = f"{match.group(1)}/{match.group(2)}"
+    elif match := rootRegex.match(root):
+        cleanroot = match.group(1)
+    else:
+        return None
+    return cleanroot.rstrip("/").removesuffix(".git")
+
+
+def read_output(*args, quiet=False):
+    """Run a command and return its output
+
+    Pass |quiet| to suppress stderr for calls in which an error may be expected and
+    reporting errors would result in meaningless spam
+    """
+    try:
+        proc = subprocess.Popen(
+            args=args,
+            universal_newlines=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+    except OSError as e:
+        if not quiet:
+            print(f"Failed to run {args[0] if args else 'cmd'}: {e}", file=sys.stderr)
+        return None
+    (stdout, stderr) = proc.communicate()
+    if stderr and not quiet:
+        sys.stderr.write(stderr)
+    if proc.returncode != 0:
+        return None
     return stdout.rstrip()
 
 
 class HGRepoInfo:
-    def __init__(self, path):
+    def __init__(self, path, rev, root):
         self.path = path
 
-        rev = os.environ.get("MOZ_SOURCE_CHANGESET")
-        if not rev:
-            rev = read_output("hg", "-R", path, "parent", "--template={node}")
-
-        # Look for the default hg path. If MOZ_SOURCE_REPO is set, we
-        # don't bother asking hg.
-        hg_root = os.environ.get("MOZ_SOURCE_REPO")
-        if hg_root:
-            root = hg_root
-        else:
-            root = read_output("hg", "-R", path, "showconfig", "paths.default")
-            if not root:
-                print("Failed to get HG Repo for %s" % path, file=sys.stderr)
-        cleanroot = None
-        if root:
-            match = rootRegex.match(root)
-            if match:
-                cleanroot = match.group(1)
-                if cleanroot.endswith("/"):
-                    cleanroot = cleanroot[:-1]
+        cleanroot = clean_repo_root(root)
         if cleanroot is None:
             print(
                 textwrap.dedent(
@@ -216,13 +248,7 @@ class GitRepoInfo:
 
     def __init__(self, path, rev, root):
         self.path = path
-        cleanroot = None
-        if root:
-            match = rootRegex.match(root)
-            if match:
-                cleanroot = match.group(1)
-                if cleanroot.endswith("/"):
-                    cleanroot = cleanroot[:-1]
+        cleanroot = clean_repo_root(root)
         if cleanroot is None:
             print(
                 textwrap.dedent(
@@ -325,34 +351,123 @@ def IsInDir(file, dir):
         return False
 
 
-def TryGetGitRepoInfoFromHg(srcdir):
-    rev = os.environ.get("MOZ_SOURCE_CHANGESET")
-    if rev:
-        git_commit = read_output(
-            "hg", "-R", srcdir, "log", "-r", rev, "-T", "{extras.git_commit}"
-        )
-        if git_commit:
-            git_root = f"https://{FIREFOX_GITHUB}"
-            return GitRepoInfo(srcdir, git_commit, git_root)
+@functools.cache
+def build_has_comm_sources():
+    """Whether this build has a comm srcdir alongside the gecko one.
+
+    Thunderbird's repository is deliberately invisible to a Firefox build: it
+    has no comm sources, so listing that repository in its symbols would only
+    offer debuggers somewhere wrong to look."""
+    return bool(buildconfig.substs.get("MOZ_THUNDERBIRD"))
+
+
+@functools.cache
+def get_hg_github_mirrors():
+    if build_has_comm_sources():
+        return GECKO_HG_MIRRORS + COMM_HG_MIRRORS
+    return GECKO_HG_MIRRORS
+
+
+@functools.cache
+def get_github_srcsrv_targets():
+    """The srcsrv stream variable naming each GitHub repository we can index.
+
+    Each repository gets its own variable so that a debugger's srcsrv.ini can
+    redirect one of them without affecting the others. See
+    taskcluster/docs/using-the-mozilla-source-server.md."""
+    targets = {
+        RUST_GITHUB: "RUST_GITHUB_TARGET",
+        FIREFOX_GITHUB: "FIREFOX_GITHUB_TARGET",
+    }
+    if build_has_comm_sources():
+        targets[THUNDERBIRD_GITHUB] = "THUNDERBIRD_GITHUB_TARGET"
+    return targets
+
+
+def get_github_mirror(root):
+    """The GitHub repo upstream of the hg repo at |root|, or None if unmirrored."""
+    cleanroot = clean_repo_root(root)
+    if cleanroot:
+        for pattern, github_repo in get_hg_github_mirrors():
+            if pattern.match(cleanroot):
+                return github_repo
+    return None
+
+
+def get_github_repo(remote):
+    """The known GitHub repository |remote| refers to, or None."""
+    cleanroot = clean_repo_root(remote)
+    if cleanroot in get_github_srcsrv_targets():
+        return cleanroot
     return None
 
 
 def GetGitRepoInfoFromGit(srcdir):
-    rev = os.environ.get("GECKO_HEAD_REV") or read_output(
-        "git", "-C", srcdir, "rev-parse", "HEAD"
+    rev = read_output("git", "-C", srcdir, "rev-parse", "HEAD") or os.environ.get(
+        "GECKO_HEAD_REV"
     )
-    return GitRepoInfo(srcdir, rev, f"https://{FIREFOX_GITHUB}")
+    remote = read_output("git", "-C", srcdir, "remote", "get-url", "origin")
+    github_repo = get_github_repo(remote) or FIREFOX_GITHUB
+    return GitRepoInfo(srcdir, rev, f"https://{github_repo}")
+
+
+def GetRepoInfoFromHg(srcdir):
+    """Repo info for the hg checkout at |srcdir|.
+
+    Returns a GitRepoInfo when the checkout mirrors a GitHub repository and the
+    revision's git commit is known, otherwise an HGRepoInfo."""
+    rev = os.environ.get("MOZ_SOURCE_CHANGESET")
+    if not rev:
+        rev = read_output("hg", "-R", srcdir, "parents", "-T", "{node}")
+
+    root = os.environ.get("MOZ_SOURCE_REPO")
+    if not root:
+        root = read_output("hg", "-R", srcdir, "showconfig", "paths.default")
+
+    # The environment may describe some other repository than this srcdir.
+    # Pass quiet to prevent hg 'abort: revision not found' messages from spamming the logs
+    git_commit = (
+        read_output(
+            "hg",
+            "-R",
+            srcdir,
+            "log",
+            "-r",
+            rev,
+            "-T",
+            "{extras.git_commit}",
+            quiet=True,
+        )
+        if rev
+        else None
+    )
+
+    # If hg got an error in the previous call, it likely means rev doesn't belong to this repo
+    # MOZ_SOURCE_* may describe a different repo (gecko vs comm).
+    # Query this checkout directly instead.
+    if git_commit is None:
+        parent = read_output(
+            "hg", "-R", srcdir, "parents", "-T", "{node}\n{extras.git_commit}"
+        )
+        if parent:
+            rev, _, git_commit = parent.partition("\n")
+        root = read_output("hg", "-R", srcdir, "showconfig", "paths.default") or root
+
+    if not root:
+        print(f"Failed to get HG Repo for {srcdir}", file=sys.stderr)
+
+    github_repo = get_github_mirror(root)
+    if github_repo and git_commit:
+        return GitRepoInfo(srcdir, git_commit, f"https://{github_repo}")
+
+    return HGRepoInfo(srcdir, rev, root)
 
 
 def GetVCSFilenameFromSrcdir(file, srcdir):
     if srcdir not in Dumper.srcdirRepoInfo:
         # Not in cache, so find it and cache it
         if os.path.isdir(os.path.join(srcdir, ".hg")):
-            git_repo_info = TryGetGitRepoInfoFromHg(srcdir)
-            if git_repo_info:
-                Dumper.srcdirRepoInfo[srcdir] = git_repo_info
-            else:
-                Dumper.srcdirRepoInfo[srcdir] = HGRepoInfo(srcdir)
+            Dumper.srcdirRepoInfo[srcdir] = GetRepoInfoFromHg(srcdir)
         elif os.path.exists(os.path.join(srcdir, ".git")):
             Dumper.srcdirRepoInfo[srcdir] = GetGitRepoInfoFromGit(srcdir)
         else:
@@ -463,8 +578,10 @@ def SourceIndex(fileStream, outputPath, vcs_root, s3_bucket):
         + "VERCTRL=http\r\n"
         + "SRCSRV: variables ------------------------------------------\r\n"
         + "SRCSRVVERCTRL=http\r\n"
-        + f"RUST_GITHUB_TARGET=https://{RUST_GITHUB}/raw/%var4%/%var3%\r\n"
-        + f"FIREFOX_GITHUB_TARGET=https://{FIREFOX_GITHUB}/raw/%var4%/%var3%\r\n"
+        + "".join(
+            f"{target}=https://{repo}/raw/%var4%/%var3%\r\n"
+            for repo, target in get_github_srcsrv_targets().items()
+        )
     )
     pdbStreamFile.write("HGSERVER=" + vcs_root + "\r\n")
     pdbStreamFile.write("HG_TARGET=%hgserver%/raw-file/%var4%/%var3%\r\n")
@@ -474,7 +591,8 @@ def SourceIndex(fileStream, outputPath, vcs_root, s3_bucket):
         pdbStreamFile.write("S3_TARGET=https://%s3_bucket%.s3.amazonaws.com/%var3%\r\n")
 
     # Allow each entry to choose its template via "var2".
-    # Possible values for var2 are: HG_TARGET / S3_TARGET / RUST_GITHUB_TARGET / FIREFOX_GITHUB_TARGET
+    # Possible values for var2 are: HG_TARGET / S3_TARGET / one of the
+    # variables from get_github_srcsrv_targets()
     pdbStreamFile.write("SRCSRVTRG=%fnvar%(%var2%)\r\n")
 
     pdbStreamFile.write(
@@ -716,14 +834,14 @@ class Dumper:
                             (vcs, bucket, source_file, nothing) = filename.split(":", 3)
                             sourceFileStream += sourcepath + "*S3_TARGET*"
                             sourceFileStream += source_file + "\r\n"
-                        elif filename.startswith(f"git:{RUST_GITHUB}:"):
+                        elif filename.startswith("git:"):
                             (vcs, repo, source_file, revision) = filename.split(":", 3)
-                            sourceFileStream += sourcepath + "*RUST_GITHUB_TARGET*"
-                            sourceFileStream += source_file + "*" + revision + "\r\n"
-                        elif filename.startswith(f"git:{FIREFOX_GITHUB}:"):
-                            (vcs, repo, source_file, revision) = filename.split(":", 3)
-                            sourceFileStream += sourcepath + "*FIREFOX_GITHUB_TARGET*"
-                            sourceFileStream += source_file + "*" + revision + "\r\n"
+                            target = get_github_srcsrv_targets().get(repo)
+                            if target:
+                                sourceFileStream += sourcepath + "*" + target + "*"
+                                sourceFileStream += (
+                                    source_file + "*" + revision + "\r\n"
+                                )
                         f.write("FILE %s %s\n" % (index, filename))
                     elif line.startswith("INFO CODE_ID "):
                         # INFO CODE_ID code_id code_file
