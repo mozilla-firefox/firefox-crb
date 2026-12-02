@@ -2158,13 +2158,20 @@ def linker_ldflags_tmpl(host_or_target):
                     android_sysroot, target.toolchain, android_version
                 ),
             ]
-        if (
-            developer_options
-            and linker
+        if (linker
             and linker.KIND == "lld"
             and target.kernel != "WINNT"
         ):
-            flags.append("-Wl,-O0")
+            if developer_options:
+                level = 0
+            # Unlocks lld's branch-to-branch optimization, which only seem profitable on Linux.
+            elif target.kernel == "Linux" and target.os == "GNU":
+                level = 2
+            # lld's default
+            else:
+                level = 1
+            flags.append(f"-Wl,-O{level}")
+
         return flags
 
     return linker_ldflags
