@@ -2095,7 +2095,11 @@ class Document : public nsINode,
   // go into fullscreen. It is responsive to dispatch "fullscreenerror" event
   // when necessary.
   MOZ_CAN_RUN_SCRIPT ElementReadyCheckResult
-  FullscreenElementReadyCheck(FullscreenRequest&);
+  LegacyFullscreenElementReadyCheck(FullscreenRequest&);
+
+  ElementReadyCheckResult FullscreenElementReadyCheck(
+      Element* aElement, Promise* aPromise,
+      FullscreenKeyboardLock aKeyboardLock, dom::CallerType aCallerType);
 
   /**
    * When this is called on content process, this asynchronously requests that

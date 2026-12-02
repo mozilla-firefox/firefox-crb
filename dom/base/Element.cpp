@@ -95,6 +95,7 @@
 #include "mozilla/dom/Flex.h"
 #include "mozilla/dom/FragmentOrElement.h"
 #include "mozilla/dom/FromParser.h"
+#include "mozilla/dom/FullscreenService.h"
 #include "mozilla/dom/Grid.h"
 #include "mozilla/dom/HTMLDivElement.h"
 #include "mozilla/dom/HTMLElement.h"
@@ -5273,9 +5274,7 @@ already_AddRefed<Promise> Element::RequestFullscreen(
     OwnerDoc()->SetUseCounter(eUseCounter_custom_RequestedKeyboardLock);
   }
 
-  auto request =
-      FullscreenRequest::Create(this, aOptions.mKeyboardLock, aCallerType, aRv);
-  RefPtr<Promise> promise = request->GetPromise();
+  RefPtr<Promise> promise = Promise::Create(GetRelevantGlobal(), aRv);
 
   // Only grant fullscreen requests if this is called from inside a trusted
   // event handler (i.e. inside an event handler for a user initiated event).
@@ -5285,11 +5284,15 @@ already_AddRefed<Promise> Element::RequestFullscreen(
   // Note that requests for fullscreen inside a web app's origin are exempt
   // from this restriction.
   if (const char* error = GetFullscreenError(aCallerType, OwnerDoc())) {
-    request->Reject(error);
+    FullscreenRequest::Reject(OwnerDoc(), this, promise, error);
   } else {
+    MOZ_ASSERT(!FullscreenService::Enabled());
+    auto request = FullscreenRequest::Create(this, aOptions.mKeyboardLock,
+                                             promise, aCallerType);
     const RefPtr<Document> doc = OwnerDoc();
     doc->RequestFullscreen(std::move(request));
   }
+
   return promise.forget();
 }
 
