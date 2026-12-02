@@ -8,7 +8,6 @@ const {
   generateProfileInputs,
   aggregateSessions,
   topkAggregates,
-  _sanitizeTitleForTesting,
 } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/MemoriesHistorySource.sys.mjs"
 );
@@ -830,23 +829,23 @@ add_task(function test_topkAggregates_recency_and_ranking() {
   Assert.equal(secondDomain, "old.com", "Older domain comes second");
 });
 
-add_task(function test_sanitizeTitle_basic() {
+add_task(async function test_sanitizeTitle_basic() {
   // Normal title - should pass through unchanged
   const normal = "Example Page Title";
   Assert.equal(
-    _sanitizeTitleForTesting(normal),
-    normal,
+    await recentHistoryTitle(normal),
+    `${normal} | example.com`,
     "Normal title unchanged"
   );
 });
 
-add_task(function test_sanitizeTitle_backslash() {
+add_task(async function test_sanitizeTitle_backslash() {
   // Backslash - primary issue that caused JSON parse failures
   const withBackslash = "Claude's new constitution \\ Anthropic";
   const expected = "Claude's new constitution / Anthropic";
   Assert.equal(
-    _sanitizeTitleForTesting(withBackslash),
-    expected,
+    await recentHistoryTitle(withBackslash),
+    `${expected} | example.com`,
     "Backslash replaced with forward slash"
   );
 
@@ -854,8 +853,8 @@ add_task(function test_sanitizeTitle_backslash() {
   const multipleBackslashes = "Path\\to\\file\\name.txt";
   const expectedMultiple = "Path/to/file/name.txt";
   Assert.equal(
-    _sanitizeTitleForTesting(multipleBackslashes),
-    expectedMultiple,
+    await recentHistoryTitle(multipleBackslashes),
+    `${expectedMultiple} | example.com`,
     "Multiple backslashes replaced"
   );
 
@@ -863,89 +862,109 @@ add_task(function test_sanitizeTitle_backslash() {
   const windowsPath = "C:\\Users\\Documents\\file.txt";
   const expectedPath = "C:/Users/Documents/file.txt";
   Assert.equal(
-    _sanitizeTitleForTesting(windowsPath),
-    expectedPath,
+    await recentHistoryTitle(windowsPath),
+    `${expectedPath} | example.com`,
     "Windows path backslashes replaced"
   );
 });
 
-add_task(function test_sanitizeTitle_control_characters() {
+add_task(async function test_sanitizeTitle_control_characters() {
   // Newline
   const withNewline = "Title\nwith\nnewlines";
   Assert.equal(
-    _sanitizeTitleForTesting(withNewline),
-    "Title with newlines",
+    await recentHistoryTitle(withNewline),
+    "Title with newlines | example.com",
     "Newlines replaced with spaces"
   );
 
   // Tab
   const withTab = "Title\twith\ttabs";
   Assert.equal(
-    _sanitizeTitleForTesting(withTab),
-    "Title with tabs",
+    await recentHistoryTitle(withTab),
+    "Title with tabs | example.com",
     "Tabs replaced with spaces"
   );
 
   // Carriage return
   const withCarriageReturn = "Title\rwith\rCR";
   Assert.equal(
-    _sanitizeTitleForTesting(withCarriageReturn),
-    "Title with CR",
+    await recentHistoryTitle(withCarriageReturn),
+    "Title with CR | example.com",
     "Carriage returns replaced with spaces"
   );
 
   // Mixed control characters
   const mixed = "Title\n\t\rwith\x00mixed\x1Fcontrols";
   Assert.equal(
-    _sanitizeTitleForTesting(mixed),
-    "Title with mixed controls",
+    await recentHistoryTitle(mixed),
+    "Title with mixed controls | example.com",
     "Mixed control characters replaced and collapsed"
   );
 });
 
-add_task(function test_sanitizeTitle_multiple_spaces() {
+add_task(async function test_sanitizeTitle_multiple_spaces() {
   // Multiple spaces should collapse to single space
   const multipleSpaces = "Title    with    many    spaces";
   Assert.equal(
-    _sanitizeTitleForTesting(multipleSpaces),
-    "Title with many spaces",
+    await recentHistoryTitle(multipleSpaces),
+    "Title with many spaces | example.com",
     "Multiple spaces collapsed to single space"
   );
 
   // Mixed spacing
   const mixedSpacing = "Title  \t\n  with  \r  mixed   spacing";
   Assert.equal(
-    _sanitizeTitleForTesting(mixedSpacing),
-    "Title with mixed spacing",
+    await recentHistoryTitle(mixedSpacing),
+    "Title with mixed spacing | example.com",
     "Mixed spacing collapsed"
   );
 });
 
-add_task(function test_sanitizeTitle_whitespace_trim() {
+add_task(async function test_sanitizeTitle_whitespace_trim() {
   // Leading whitespace
   const leading = "   Title with leading spaces";
   Assert.equal(
-    _sanitizeTitleForTesting(leading),
-    "Title with leading spaces",
+    await recentHistoryTitle(leading),
+    "Title with leading spaces | example.com",
     "Leading whitespace trimmed"
   );
 
   // Trailing whitespace
   const trailing = "Title with trailing spaces   ";
   Assert.equal(
-    _sanitizeTitleForTesting(trailing),
-    "Title with trailing spaces",
+    await recentHistoryTitle(trailing),
+    "Title with trailing spaces | example.com",
     "Trailing whitespace trimmed"
   );
 
   // Both
   const both = "   Title with both   ";
   Assert.equal(
-    _sanitizeTitleForTesting(both),
-    "Title with both",
+    await recentHistoryTitle(both),
+    "Title with both | example.com",
     "Both leading and trailing whitespace trimmed"
   );
 });
+
+/**
+ * Visits a page titled `title` and reads back the title getRecentHistory
+ * reports for it, which is sanitized and followed by the host.
+ *
+ * @param {string} title
+ * @returns {Promise<string>}
+ */
+async function recentHistoryTitle(title) {
+  const url = `https://example.com/${encodeURIComponent(title)}`;
+  const date = new Date();
+  await PlacesUtils.history.insert({ url, title, visits: [{ date }] });
+  await insertPlacesMetadata(url, date.getTime());
+  try {
+    const rows = await getRecentHistory({ sinceMicros: 0, maxResults: 50 });
+    return rows.find(row => row.url === url)?.title;
+  } finally {
+    await PlacesUtils.history.remove(url);
+  }
+}
 
 add_task(async function test_sensitive_info_filtering() {
   await PlacesUtils.history.clear();

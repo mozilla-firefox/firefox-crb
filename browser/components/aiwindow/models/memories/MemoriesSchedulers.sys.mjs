@@ -6,8 +6,6 @@
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
-  setInterval: "resource://gre/modules/Timer.sys.mjs",
-  clearInterval: "resource://gre/modules/Timer.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   MemoriesManager:
     "moz-src:///browser/components/aiwindow/models/memories/MemoriesManager.sys.mjs",
@@ -40,29 +38,22 @@ const lazy = XPCOMUtils.declareLazy({
       maxLogLevelPref: "browser.smartwindow.memories.logLevel",
     });
   },
+  // Cooldown period - don't run more than once every 4 hours.
+  cooldownMs: { pref: "browser.smartwindow.memoriesSchedulerCooldownInMs" },
+  // Maintenance cadence. Separate from the generation cooldown because
+  // maintenance makes no LLM call and must keep running when generation is
+  // idle.
+  maintenanceIntervalMs: {
+    pref: "browser.smartwindow.memoriesMaintenanceIntervalInMs",
+  },
+  // Shorter back-off for transient (non-429) failures - retry sooner.
+  transientBackoffMs: {
+    pref: "browser.smartwindow.memoriesSchedulerTransientBackoffInMs",
+  },
 });
 
 // Scheduler tick every 2 mins.
 const MEMORIES_SCHEDULER_INTERVAL_MS = 2 * 60 * 1000;
-
-// Cooldown period - don't run more than once every 4 hours.
-const MEMORIES_SCHEDULER_COOLDOWN_MS = Services.prefs.getIntPref(
-  "browser.smartwindow.memoriesSchedulerCooldownInMs",
-  4 * 60 * 60 * 1000
-);
-
-// Maintenance cadence. Separate from the generation cooldown because
-// maintenance makes no LLM call and must keep running when generation is idle.
-const MEMORIES_MAINTENANCE_INTERVAL_MS = Services.prefs.getIntPref(
-  "browser.smartwindow.memoriesMaintenanceIntervalInMs",
-  4 * 60 * 60 * 1000
-);
-
-// Shorter back-off for transient (non-429) failures - retry sooner.
-const MEMORIES_SCHEDULER_TRANSIENT_BACKOFF_MS = Services.prefs.getIntPref(
-  "browser.smartwindow.memoriesSchedulerTransientBackoffInMs",
-  15 * 60 * 1000
-);
 
 // Minimum recent visits (over the lookback window) required before browsing is
 // worth processing at all.
@@ -92,7 +83,8 @@ const MIN_RECENT_VISITS_DAYS = 60;
  */
 export class MemoriesSchedulers {
   #pagesVisited = 0;
-  #intervalHandle = 0;
+  /** @type {nsITimer|null} */
+  #timer = null;
   #destroyed = false;
   #running = false;
   // Earliest time we'll attempt a run again after a budget-exceeded failure.
@@ -175,7 +167,7 @@ export class MemoriesSchedulers {
       lazy.console.debug("First run detected; running immediately.");
       // #onInterval's finally will start the interval.
       await this.#onInterval();
-    } else if (!this.#running && !this.#intervalHandle) {
+    } else if (!this.#running && !this.#timer) {
       // A run started while we were awaiting above owns the interval instead;
       // its finally will start it.
       this.#startInterval();
@@ -183,22 +175,22 @@ export class MemoriesSchedulers {
   }
 
   #startInterval() {
-    if (this.#intervalHandle) {
+    if (this.#timer) {
       throw new Error(
         "Attempting to start an interval when one already existed"
       );
     }
-    this.#intervalHandle = lazy.setInterval(
-      this.#onInterval,
-      MEMORIES_SCHEDULER_INTERVAL_MS
+    this.#timer = Cc["@mozilla.org/timer;1"].createInstance(Ci.nsITimer);
+    this.#timer.initWithCallback(
+      this,
+      MEMORIES_SCHEDULER_INTERVAL_MS,
+      Ci.nsITimer.TYPE_REPEATING_SLACK
     );
   }
 
   #stopInterval() {
-    if (this.#intervalHandle) {
-      lazy.clearInterval(this.#intervalHandle);
-      this.#intervalHandle = 0;
-    }
+    this.#timer?.cancel();
+    this.#timer = null;
   }
 
   /**
@@ -316,7 +308,7 @@ export class MemoriesSchedulers {
 
       // Maintenance is on its own clock, so it runs regardless of the cooldown
       // and evidence accumulation checks that gate generation and merging.
-      if (now - this.#lastMaintenanceMs >= MEMORIES_MAINTENANCE_INTERVAL_MS) {
+      if (now - this.#lastMaintenanceMs >= lazy.maintenanceIntervalMs) {
         /** @type {import("./MemoriesConstants.sys.mjs").MemoriesMaintenanceRunStats} */
         const maintenanceStats = {};
         try {
@@ -386,7 +378,7 @@ export class MemoriesSchedulers {
             (now - this.#lastMaintenanceMs) /
             (60 * 1000)
           ).toFixed(1)}m ago (<${Math.floor(
-            MEMORIES_MAINTENANCE_INTERVAL_MS / (60 * 60 * 1000)
+            lazy.maintenanceIntervalMs / (60 * 60 * 1000)
           )}h). Skipping.`
         );
       }
@@ -398,13 +390,13 @@ export class MemoriesSchedulers {
       // Cooldown check - keep accumulating pagesVisited until eligible.
       if (
         this.#lastGenerationMs &&
-        now - this.#lastGenerationMs < MEMORIES_SCHEDULER_COOLDOWN_MS
+        now - this.#lastGenerationMs < lazy.cooldownMs
       ) {
         lazy.console.debug(
           `Cooldown not met; last run was ${Math.floor(
             (now - this.#lastGenerationMs) / (60 * 1000)
           )}m ago (<${Math.floor(
-            MEMORIES_SCHEDULER_COOLDOWN_MS / (60 * 60 * 1000)
+            lazy.cooldownMs / (60 * 60 * 1000)
           )}h). Skipping. pagesVisited=${this.#pagesVisited}`
         );
         return;
@@ -416,7 +408,7 @@ export class MemoriesSchedulers {
         lastMemoryTs,
         isFirstRun
       );
-      // If not enough evidence accumulated on this cycle, re-arm the trigger and wait {@link MEMORIES_SCHEDULER_COOLDOWN_MS}
+      // If not enough evidence accumulated on this cycle, re-arm the trigger and wait out the cooldown
       if (!shouldRunGeneration) {
         lazy.console.debug("No trigger met this interval; skipping.");
         Glean.smartWindow.memoriesGenerationRun.record({
@@ -515,18 +507,17 @@ export class MemoriesSchedulers {
         );
       }
       if (lazy.openAIEngine.is429Error(error)) {
-        this.#backoffUntilMs = Date.now() + MEMORIES_SCHEDULER_COOLDOWN_MS;
+        this.#backoffUntilMs = Date.now() + lazy.cooldownMs;
         lazy.console.warn(
           `Rate limited (HTTP 429); deferring next memories run by ${Math.floor(
-            MEMORIES_SCHEDULER_COOLDOWN_MS / (60 * 60 * 1000)
+            lazy.cooldownMs / (60 * 60 * 1000)
           )}h.`
         );
       } else if (lazy.openAIEngine.isRetryableError(error)) {
-        this.#backoffUntilMs =
-          Date.now() + MEMORIES_SCHEDULER_TRANSIENT_BACKOFF_MS;
+        this.#backoffUntilMs = Date.now() + lazy.transientBackoffMs;
         lazy.console.warn(
           `Transient LLM error; deferring next memories run by ${Math.floor(
-            MEMORIES_SCHEDULER_TRANSIENT_BACKOFF_MS / (60 * 1000)
+            lazy.transientBackoffMs / (60 * 1000)
           )}m.`,
           error
         );
@@ -583,49 +574,11 @@ export class MemoriesSchedulers {
   }
 
   /**
-   * Testing helper: set pagesVisited count. Not used in production code.
+   * nsITimerCallback: runs one scheduler tick, once initialization finishes.
    *
-   * @param {number} count
+   * @returns {Promise<void>}
    */
-  setPagesVisitedForTesting(count) {
-    this.#pagesVisited = count;
-  }
-
-  /**
-   * Testing helper: set the backoff deadline (ms since epoch). Pass 0 to clear.
-   * Not used in production code.
-   *
-   * @param {number} untilMs
-   */
-  setBackoffUntilMsForTesting(untilMs) {
-    this.#backoffUntilMs = untilMs;
-  }
-
-  /**
-   * Testing helper: set the last-maintenance timestamp (ms since epoch). Pass 0
-   * to force maintenance on the next tick. Not used in production code.
-   *
-   * @param {number} ms
-   */
-  setLastMaintenanceMsForTesting(ms) {
-    this.#lastMaintenanceMs = ms;
-  }
-
-  /**
-   * Testing helper: set the last-generation timestamp (ms since epoch). Pass 0
-   * to clear the cooldown. Not used in production code.
-   *
-   * @param {number} ms
-   */
-  setLastGenerationMsForTesting(ms) {
-    this.#lastGenerationMs = ms;
-  }
-
-  /**
-   * Testing helper: runs the interval handler once immediately. Not used in
-   * production code.
-   */
-  async runNowForTesting() {
+  async notify() {
     await this.#initPromise;
     await this.#onInterval();
   }
