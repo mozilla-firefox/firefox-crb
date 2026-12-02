@@ -168,7 +168,13 @@ def test_run_builds_profile_archive_logs_metadata_and_changelog(
         ("get_profile", "linux64", "fake", "default"),
         ("fresh_profile", "default"),
     ]
-    assert scenario.calls == [{"platform": "linux64"}]
+    assert scenario.calls == [
+        {
+            "platform": "linux64",
+            "app_name": "firefox",
+            "profile_dir": str(tmp_path / "profile"),
+        }
+    ]
     assert [call[0] for call in env.calls] == [
         "get_device",
         "get_browser",
@@ -227,7 +233,14 @@ def test_run_full_default_creates_versioned_archive(
     assert "dump_logs" not in [call[0] for call in profile_creator.env.calls]
     (entry,) = profile_creator.changelog.history()
     assert "logs" not in entry
-    assert scenario.calls == [{"max_urls": 150, "platform": "linux64"}]
+    assert scenario.calls == [
+        {
+            "max_urls": 150,
+            "platform": "linux64",
+            "app_name": "firefox",
+            "profile_dir": str(tmp_path / "profile"),
+        }
+    ]
 
 
 def test_run_without_archive_writes_logs_to_tmp_dir_only(
@@ -279,8 +292,66 @@ def test_run_applies_customization_scenario_options_on_allowed_platform(
     custom = _custom(tmp_path, platforms=["linux64"], scenario={"fake": {"sleep": 1}})
     profile_creator = _creator(tmp_path, customization=custom)
     asyncio.run(profile_creator.run())
-    assert scenario.calls == [{"sleep": 1, "platform": "linux64"}]
+    assert scenario.calls == [
+        {
+            "sleep": 1,
+            "platform": "linux64",
+            "app_name": "firefox",
+            "profile_dir": str(tmp_path / "profile"),
+        }
+    ]
     assert (tmp_path / "archive" / "profile-linux64-fake-custom.tgz").exists()
+
+
+def test_first_step_prefs_are_in_user_js_before_the_browser_starts(
+    tmp_path, profiles, scenario, session
+):
+    """prepare() pushes the profile to an Android device, so the first
+    step's prefs must be written before it, not between steps."""
+    seen = {}
+
+    class RecordingEnv(FakeEnv):
+        def prepare(self, logfile):
+            with open(os.path.join(self.profile, "user.js")) as f:
+                seen["user_js"] = f.read()
+            super().prepare(logfile)
+
+    custom = _custom(
+        tmp_path,
+        platforms=["linux64"],
+        scenario=[
+            {"fake": {}, "prefs": {"a.b": 1}},
+            {"fake": {}, "prefs": {"c.d": True}},
+        ],
+    )
+    env = RecordingEnv(str(tmp_path / "profile"))
+    profile_creator = _creator(tmp_path, customization=custom, env=env)
+    asyncio.run(profile_creator.run())
+    assert seen["user_js"] == 'user_pref("a.b", 1);\n'
+    assert len(scenario.calls) == 2
+
+
+def test_delete_after_build_removes_matches_inside_the_profile(tmp_path):
+    profile = tmp_path / "profile"
+    (profile / "storage").mkdir(parents=True)
+    (profile / "storage.sqlite").write_text("")
+    (profile / "user.js").write_text("")
+    (tmp_path / "outside").write_text("")
+    _creator(tmp_path)._delete_after_build(str(profile), ["storage*", "user.js"])
+    assert sorted(os.listdir(profile)) == []
+    assert (tmp_path / "outside").exists()
+
+
+@pytest.mark.parametrize("pattern", ["../outside", "/*"])
+def test_delete_after_build_rejects_patterns_outside_the_profile(tmp_path, pattern):
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    (tmp_path / "outside").write_text("")
+    if os.path.isabs(pattern):
+        pattern = str(tmp_path / "outside")
+    with pytest.raises(ValueError, match="delete_after_build"):
+        _creator(tmp_path)._delete_after_build(str(profile), [pattern])
+    assert (tmp_path / "outside").exists()
 
 
 def test_build_profile_force_new_creates_fresh_profile(
