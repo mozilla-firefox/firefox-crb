@@ -6,6 +6,7 @@
 #define mozilla_net_InterceptedHttpChannel_h
 
 #include "HttpBaseChannel.h"
+#include "NavigationalPrefetchResponse.h"
 #include "nsIAsyncVerifyRedirectCallback.h"
 #include "nsICacheInfoChannel.h"
 #include "nsIInputStream.h"
@@ -77,6 +78,7 @@ class InterceptedHttpChannel final
   nsCOMPtr<nsIInterceptedBodyCallback> mBodyCallback;
   nsCOMPtr<nsICacheInfoChannel> mSynthesizedCacheInfo;
   RefPtr<nsInputStreamPump> mPump;
+  RefPtr<NavigationalPrefetchResponse> mPendingPrefetchResponse;
   TimeStamp mInterceptedChannelCreationTimestamp;
 
   // For the profiler markers
@@ -226,11 +228,17 @@ class InterceptedHttpChannel final
       PRTime aCreationTime, const TimeStamp& aCreationTimestamp,
       const TimeStamp& aAsyncOpenTimestamp);
 
+  // The response of an in-flight prefetch that the navigation was activated
+  // for. It is passed on to the channel that fetches the response if the
+  // service worker does not respond, and dropped if it does.
+  void SetPendingNavigationalPrefetchResponse(
+      already_AddRefed<NavigationalPrefetchResponse> aResponse);
+
   static already_AddRefed<InterceptedHttpChannel> CreateForSynthesis(
       const nsHttpResponseHead* aHead, nsIInputStream* aBody,
       nsIInterceptedBodyCallback* aBodyCallback, PRTime aCreationTime,
-      const TimeStamp& aCreationTimestamp,
-      const TimeStamp& aAsyncOpenTimestamp);
+      const TimeStamp& aCreationTimestamp, const TimeStamp& aAsyncOpenTimestamp,
+      nsITransportSecurityInfo* aSecurityInfo = nullptr);
 
   NS_IMETHOD SetCanceledReason(const nsACString& aReason) override;
   NS_IMETHOD GetCanceledReason(nsACString& aReason) override;

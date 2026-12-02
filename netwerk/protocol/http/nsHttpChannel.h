@@ -49,6 +49,7 @@ namespace net {
 
 class nsChannelClassifier;
 class HttpChannelSecurityWarningReporter;
+class NavigationalPrefetchResponse;
 
 //-----------------------------------------------------------------------------
 // nsHttpChannel
@@ -237,6 +238,11 @@ class nsHttpChannel final : public HttpBaseChannel,
   // different No-Vary-Search-equivalent entry. Must be called before
   // AsyncOpen().
   nsresult SetNavigationalPrefetchCacheURI(nsIURI* aURI);
+  // For a navigation activated from a speculation-rules prefetch whose body
+  // is still arriving: serve aResponse instead of fetching, unless a service
+  // worker intercepts the navigation. Must be called before AsyncOpen().
+  nsresult SetNavigationalPrefetchResponse(
+      already_AddRefed<NavigationalPrefetchResponse> aResponse);
 
   [[nodiscard]] nsresult OpenCacheEntry(bool isHttps);
   [[nodiscard]] nsresult OpenCacheEntryInternal(bool isHttps);
@@ -583,7 +589,15 @@ class nsHttpChannel final : public HttpBaseChannel,
 
   // Start an internal redirect to a new InterceptedHttpChannel which will
   // resolve in firing a ServiceWorker FetchEvent.
-  [[nodiscard]] nsresult RedirectToInterceptedChannel();
+  // With aPrefetchResponse, the intercepted channel serves that response
+  // rather than ask a service worker for one.
+  [[nodiscard]] nsresult RedirectToInterceptedChannel(
+      NavigationalPrefetchResponse* aPrefetchResponse = nullptr);
+  // Returns the prefetch response if this channel is the one to serve it.
+  already_AddRefed<NavigationalPrefetchResponse>
+  TakeNavigationalPrefetchResponse();
+  // Gives up on the prefetch response; the navigation is not served from it.
+  void DropNavigationalPrefetchResponse();
 
   // Start an internal redirect to a new channel for auth retry
   [[nodiscard]] nsresult RedirectToNewChannelForAuthRetry();
@@ -664,6 +678,7 @@ class nsHttpChannel final : public HttpBaseChannel,
 
   nsCOMPtr<nsIURI> mCacheEntryURI;
   nsCOMPtr<nsIURI> mNavigationalPrefetchCacheURI;
+  RefPtr<NavigationalPrefetchResponse> mNavigationalPrefetchResponse;
   nsCString mCacheIdExtension;
 
   // We must close mCacheInputStream explicitly to avoid leaks.
