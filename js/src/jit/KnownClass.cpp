@@ -6,6 +6,7 @@
 
 #include "jit/MIR-wasm.h"
 #include "jit/MIR.h"
+#include "builtin/MapObject.h"
 #include "vm/ArrayObject.h"
 #include "vm/DateObject.h"
 #include "vm/Iteration.h"
@@ -53,6 +54,15 @@ KnownClass jit::GetObjectKnownClass(const MDefinition* def) {
           return KnownClass::StringIterator;
         case MNewIterator::RegExpStringIterator:
           return KnownClass::RegExpStringIterator;
+      }
+      MOZ_CRASH("unreachable");
+
+    case MDefinition::Opcode::NewTableIterator:
+      switch (def->toNewTableIterator()->mode()) {
+        case MNewTableIterator::Map:
+          return KnownClass::MapIterator;
+        case MNewTableIterator::Set:
+          return KnownClass::SetIterator;
       }
       MOZ_CRASH("unreachable");
 
@@ -107,6 +117,10 @@ const JSClass* jit::GetObjectKnownJSClass(const MDefinition* def) {
       return &StringIteratorObject::class_;
     case KnownClass::RegExpStringIterator:
       return &RegExpStringIteratorObject::class_;
+    case KnownClass::MapIterator:
+      return &MapIteratorObject::class_;
+    case KnownClass::SetIterator:
+      return &SetIteratorObject::class_;
     case KnownClass::None:
       break;
   }

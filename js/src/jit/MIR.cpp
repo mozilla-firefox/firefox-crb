@@ -7638,7 +7638,9 @@ MDefinition* MGuardIsNotArrayBufferMaybeShared::foldsTo(TempAllocator& alloc) {
     case KnownClass::Date:
     case KnownClass::ArrayIterator:
     case KnownClass::StringIterator:
-    case KnownClass::RegExpStringIterator: {
+    case KnownClass::RegExpStringIterator:
+    case KnownClass::MapIterator:
+    case KnownClass::SetIterator: {
       AssertKnownClass(alloc, this, object());
       return object();
     }

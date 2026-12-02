@@ -23,6 +23,8 @@ enum class KnownClass {
   ArrayIterator,
   StringIterator,
   RegExpStringIterator,
+  MapIterator,
+  SetIterator,
   None
 };
 
