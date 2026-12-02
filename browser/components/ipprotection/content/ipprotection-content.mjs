@@ -727,14 +727,11 @@ export default class IPProtectionContentElement extends MozLitElement {
             <span>
               <div class="skeleton skeleton-title"></div>
             </span>
-            <div class="skeleton skeleton-image"></div>
           </span>
           <div class="skeleton skeleton-line-thick"></div>
         </div>
         <div class="skeleton skeleton-line-thick skeleton-line-outer"></div>
-        ${this.state.bandwidthUsage
-          ? html` <div class="skeleton skeleton-line"></div>`
-          : null}
+        <div class="skeleton skeleton-line"></div>
       </div>
     `;
   }

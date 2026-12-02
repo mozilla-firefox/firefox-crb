@@ -165,8 +165,6 @@ ipprotection-message-bar.vpn-top-content {
 }
 
 #enrolling-container {
-  --vpn-enrollment-background-color: light-dark(var(--color-gray-0), var(--color-black-alpha-50));
-  background-color: var(--vpn-enrollment-background-color);
   border: var(--border-width) solid var(--border-color-deemphasized);
   border-radius: var(--border-radius-medium);
   display: flex;
@@ -195,7 +193,7 @@ ipprotection-message-bar.vpn-top-content {
   height: 1lh;
   width: var(--size-layout-xsmall);
   border-radius: var(--space-xxsmall);
-  margin-block: var(--space-xsmall) 0;
+  margin-block: var(--space-xsmall) 0 0;
 }
 
 .skeleton-line {
@@ -210,10 +208,6 @@ ipprotection-message-bar.vpn-top-content {
   width: 100%;
   padding-block: var(--space-xsmall);
   border-radius: var(--border-radius-circle);
-
-  &:first-of-type {
-    margin-block-start: var(--space-xxlarge);
-  }
 
   &.skeleton-line-outer {
     margin-block: var(--space-small);
