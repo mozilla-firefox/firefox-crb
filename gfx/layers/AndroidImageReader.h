@@ -289,9 +289,8 @@ class AndroidImageReader final
   void StartRemoteFrameRequest() MOZ_REQUIRES(mMonitor);
   // Returns true if the deadline has expired and the reader was disconnected.
   bool HandleRemoteFrameNoBuffer() MOZ_REQUIRES(mMonitor);
-  // Marks the remote reader as disconnected and transfers its cached image
-  // to the caller. Release the image after unlocking mMonitor.
-  RefPtr<AndroidImageWrapper> DisconnectRemoteLocked() MOZ_REQUIRES(mMonitor);
+  // Marks the remote reader as disconnected and drops its cached image.
+  void DisconnectRemoteLocked() MOZ_REQUIRES(mMonitor);
   void ExpireRemoteFrame() MOZ_REQUIRES(mMonitor);
   void ScheduleRemoteFrameTimeout() MOZ_REQUIRES(mMonitor);
   void OnRemoteFrameTimeout(AndroidMediaCodecFrameId aFrameId,
@@ -320,6 +319,10 @@ class AndroidImageReader final
   // used and destroyed only on the render thread, so it needs no lock.
   AndroidImageConsumer* mImageConsumer = nullptr;
   AndroidMediaCodecFrameId mCurrentFrameId MOZ_GUARDED_BY(mMonitor);
+  // Releasing an image under mMonitor only calls AImage_delete() or
+  // AImage_deleteAsync(), which do not wait for frame callbacks.
+  // AImageReader_delete() cannot run here, because this reader holds
+  // mReaderHandle.
   RefPtr<AndroidImageWrapper> mCurrentImage MOZ_GUARDED_BY(mMonitor);
   // Identifies the outstanding frame until its buffer is acquired or the
   // request is cleared. A frame-available notification or notification wait
