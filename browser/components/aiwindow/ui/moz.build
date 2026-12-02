@@ -98,6 +98,7 @@ TESTING_JS_MODULES += [
     "test/AIWindowTestUtils.sys.mjs",
     "test/MockOpenAIServer.sys.mjs",
     "test/PromptRecordsTestUtils.sys.mjs",
+    "test/StoreTestUtils.sys.mjs",
 ]
 
 EXTRA_COMPONENTS += [
