@@ -764,6 +764,7 @@ async function requestAnswer({ query, conversation, signal }) {
   const engine = await openAIEngine.build({
     model: ANSWERS_MODEL,
     serviceType: SERVICE_TYPES.SW_ANSWER,
+    flowId: conversation.id,
     feature: MODEL_FEATURES.SEARCH_ANSWERS,
   });
 
@@ -1183,6 +1184,7 @@ async function runGroundedSearch(toolParams, conversation, signal) {
       token: await AuthProvider.getToken(),
       readPage,
       signal,
+      flowId: conversation.id,
     });
   } catch (e) {
     lazy.console.error("answer generation failed:", e);
