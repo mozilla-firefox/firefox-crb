@@ -9,7 +9,9 @@
 import http.server
 import io
 import os
+import random
 import shutil
+import socket
 import subprocess
 import tarfile
 import threading
@@ -18,7 +20,9 @@ from unittest import mock
 
 import pytest
 from mozunit import main
+from requests.exceptions import ChunkedEncodingError
 
+from mozbuild.vendor import vendor_manifest
 from mozbuild.vendor.host_base import TagNotFound
 from mozbuild.vendor.host_googlesource import GoogleSourceHost
 from mozbuild.vendor.rewrite_mozbuild import (
@@ -514,6 +518,157 @@ def test_fetch_and_unpack_retries_server_errors(tmp_path, flaky_archive_server):
     assert request_paths == [f"/testlib/+archive/{revision}.tar.gz"] * 2
     assert (vendor_dir / "README").read_text() == "README\n"
     assert (vendor_dir / "src" / "lib.c").read_text() == "src/lib.c\n"
+
+
+_ARCHIVE_FILES = {
+    "lib-1/a.c": random.Random(0).randbytes(200_000),
+    "lib-1/b.c": b"int b;\n",
+}
+
+
+def _make_targz():
+    archive = io.BytesIO()
+    with tarfile.open(fileobj=archive, mode="w:gz") as tar:
+        for name, data in _ARCHIVE_FILES.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return archive.getvalue()
+
+
+@pytest.fixture
+def chunked_archive_server():
+    """Returns a function that starts a server for the archive of one revision.
+    It takes the behaviour of each successive request ("good", "short" for a
+    body cut at 60% that is nevertheless terminated cleanly, or "dropped" for
+    one cut at 60% with the connection closed); the last one repeats. Like
+    googlesource, it sends the body chunked without a Content-Length.
+
+    The function returns the upstream URL, the revision, and the list of
+    request paths received."""
+    revision = "0123abcd"
+    archive_path = f"/testlib/+archive/{revision}.tar.gz"
+    good = _make_targz()
+    short = good[: int(len(good) * 0.6)]
+    request_paths = []
+    servers = []
+
+    def start(behaviours):
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def do_GET(self):
+                request_paths.append(self.path)
+                if self.path != archive_path:
+                    self.send_error(404)
+                    return
+                behaviour = behaviours[min(len(request_paths), len(behaviours)) - 1]
+                body = good if behaviour == "good" else short
+                self.send_response(200)
+                self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+                for i in range(0, len(body), 8192):
+                    piece = body[i : i + 8192]
+                    self.wfile.write(b"%x\r\n%s\r\n" % (len(piece), piece))
+                if behaviour == "dropped":
+                    self.wfile.flush()
+                    self.connection.shutdown(socket.SHUT_RDWR)
+                else:
+                    self.wfile.write(b"0\r\n\r\n")
+                self.close_connection = True
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        servers.append((server, thread))
+        return f"http://127.0.0.1:{server.server_port}/testlib", revision, request_paths
+
+    yield start
+    for server, thread in servers:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+def _manifest_with_vendor_dir(tmp_path, url):
+    vendor_dir = tmp_path / "vendor"
+    vendor_dir.mkdir()
+    (vendor_dir / "a.c").write_bytes(b"committed a\n")
+    (vendor_dir / "removed.c").write_bytes(b"committed removed\n")
+    (vendor_dir / "moz.yaml").write_bytes(b"committed moz.yaml\n")
+
+    vm = VendorManifest.__new__(VendorManifest)
+    vm.logInfo = mock.Mock()
+    vm.log = mock.Mock()
+    vm.manifest = {
+        "origin": {"name": "testlib"},
+        "vendoring": {"url": url, "vendor-directory": str(vendor_dir)},
+    }
+    vm.source_host = GoogleSourceHost(vm.manifest)
+    return vm, vendor_dir
+
+
+def _snapshot(directory):
+    return {
+        str(path.relative_to(directory)): path.read_bytes()
+        for path in directory.rglob("*")
+        if path.is_file()
+    }
+
+
+_VENDORED_SNAPSHOT = {
+    "a.c": _ARCHIVE_FILES["lib-1/a.c"],
+    "b.c": b"int b;\n",
+    "moz.yaml": b"committed moz.yaml\n",
+}
+
+
+@pytest.fixture
+def no_retry_delay(monkeypatch):
+    monkeypatch.setattr(vendor_manifest, "ARCHIVE_FETCH_RETRY_DELAY", 0, raising=False)
+
+
+@pytest.mark.parametrize("behaviour", ["short", "dropped"])
+def test_fetch_and_unpack_truncated_archive_keeps_vendor_dir(
+    tmp_path, chunked_archive_server, no_retry_delay, behaviour
+):
+    url, revision, request_paths = chunked_archive_server([behaviour])
+    vm, vendor_dir = _manifest_with_vendor_dir(tmp_path, url)
+    before = _snapshot(vendor_dir)
+
+    with pytest.raises((EOFError, tarfile.ReadError, ChunkedEncodingError)):
+        vm.fetch_and_unpack(revision)
+
+    assert _snapshot(vendor_dir) == before
+    assert len(request_paths) == 3
+
+
+@pytest.mark.parametrize("behaviour", ["short", "dropped"])
+def test_fetch_and_unpack_retries_truncated_archive(
+    tmp_path, chunked_archive_server, no_retry_delay, behaviour
+):
+    url, revision, request_paths = chunked_archive_server([behaviour, "good"])
+    vm, vendor_dir = _manifest_with_vendor_dir(tmp_path, url)
+
+    vm.fetch_and_unpack(revision)
+
+    assert len(request_paths) == 2
+    assert _snapshot(vendor_dir) == _VENDORED_SNAPSHOT
+
+
+def test_fetch_and_unpack_replaces_vendor_dir(
+    tmp_path, chunked_archive_server, no_retry_delay
+):
+    url, revision, request_paths = chunked_archive_server(["good"])
+    vm, vendor_dir = _manifest_with_vendor_dir(tmp_path, url)
+
+    vm.fetch_and_unpack(revision)
+
+    assert len(request_paths) == 1
+    assert _snapshot(vendor_dir) == _VENDORED_SNAPSHOT
 
 
 if __name__ == "__main__":

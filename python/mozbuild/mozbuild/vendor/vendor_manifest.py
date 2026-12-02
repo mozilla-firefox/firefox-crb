@@ -12,12 +12,14 @@ import stat
 import sys
 import tarfile
 import tempfile
+import time
 import zipfile
 from collections import defaultdict
 
 import buildconfig
 import mozfile
 import mozpack.path as mozpath
+import requests
 
 from mozbuild.base import MozbuildObject
 from mozbuild.vendor.host_base import TagNotFound
@@ -31,6 +33,18 @@ from mozbuild.vendor.rewrite_mozbuild import (
 DEFAULT_EXCLUDE_FILES = [".git*", ".git*/**", "**/.cvsignore"]
 DEFAULT_KEEP_FILES = ["**/moz.build", "**/moz.yaml", "**/LICENSE-NOTICE.txt"]
 DEFAULT_INCLUDE_FILES = []
+
+# Servers such as googlesource send the archive chunked without a
+# Content-Length, so a body that ends early is only noticed when extracting it.
+ARCHIVE_FETCH_ATTEMPTS = 3
+ARCHIVE_FETCH_RETRY_DELAY = 2
+TRUNCATED_ARCHIVE_ERRORS = (
+    EOFError,
+    tarfile.ReadError,
+    zipfile.BadZipFile,
+    requests.exceptions.ChunkedEncodingError,
+    requests.exceptions.ConnectionError,
+)
 
 
 def iglob_hidden(*args, **kwargs):
@@ -483,189 +497,213 @@ class VendorManifest(MozbuildObject):
 
         self.logInfo({"url": url}, "Fetching code archive from {url}")
 
-        with mozfile.NamedTemporaryFile() as tmptarfile:
+        tmpextractdir = self._fetch_archive(url)
+        try:
+            vendor_dir = mozpath.normsep(self.manifest["vendoring"]["vendor-directory"])
+            if self.should_perform_step("keep"):
+                self.logInfo({}, "Retaining wanted in-tree files.")
+                to_keep = self.convert_patterns_to_paths(
+                    vendor_dir,
+                    self.manifest["vendoring"].get("keep", [])
+                    + DEFAULT_KEEP_FILES
+                    + self.manifest["vendoring"].get("patches", []),
+                )
+            else:
+                self.logInfo({}, "Skipping retention of in-tree files.")
+                to_keep = []
+
+            if self.should_perform_step("include"):
+                self.logInfo({}, "Retaining wanted files from upstream changes.")
+                to_include = self.convert_patterns_to_paths(
+                    tmpextractdir.name,
+                    self.manifest["vendoring"].get("include", [])
+                    + DEFAULT_INCLUDE_FILES,
+                )
+            else:
+                self.logInfo({}, "Skipping retention of included files.")
+                to_include = []
+
+            if self.should_perform_step("exclude"):
+                self.logInfo({}, "Removing excluded files from upstream changes.")
+                to_exclude = self.convert_patterns_to_paths(
+                    tmpextractdir.name,
+                    self.manifest["vendoring"].get("exclude", [])
+                    + DEFAULT_EXCLUDE_FILES,
+                )
+            else:
+                self.logInfo({}, "Skipping removing excluded files.")
+                to_exclude = []
+
+            # If we have files that match both patterns, figure out the _longer_
+            # pattern that it matches. (We hope this will be the more precise/stricter one)
+            conflicts = list(set(to_exclude).intersection(set(to_include)))
+            if conflicts:
+                remove_from_include = []
+                remove_from_exclude = []
+
+                for c in conflicts:
+                    longest_exclude = ""
+                    longest_include = ""
+
+                    for pattern in (
+                        self.manifest["vendoring"].get("exclude", [])
+                        + DEFAULT_EXCLUDE_FILES
+                    ):
+                        if c in self.convert_patterns_to_paths(
+                            tmpextractdir.name,
+                            [pattern],
+                        ):
+                            if len(pattern) > len(longest_exclude):
+                                longest_exclude = pattern
+
+                    for pattern in (
+                        self.manifest["vendoring"].get("include", [])
+                        + DEFAULT_INCLUDE_FILES
+                    ):
+                        if c in self.convert_patterns_to_paths(
+                            tmpextractdir.name,
+                            [pattern],
+                        ):
+                            if len(pattern) > len(longest_include):
+                                longest_include = pattern
+
+                    if len(longest_include) == len(longest_exclude):
+                        # If it's a tie, give 'include' precedence'
+                        remove_from_exclude.append(c)
+                    elif len(longest_include) == 0 or len(longest_exclude) == 0:
+                        raise Exception("Pattern didn't match both.")
+                    elif len(longest_include) > len(longest_exclude):
+                        remove_from_exclude.append(c)
+                    else:
+                        remove_from_include.append(c)
+
+                to_exclude = list(set(to_exclude) - set(remove_from_exclude))
+                to_include = list(set(to_include) - set(remove_from_include))
+
+            if to_exclude:
+                self.logInfo(
+                    {"files": list_of_paths_to_readable_string(to_exclude)},
+                    "Removing: {files}",
+                )
+                for exclusion in to_exclude:
+                    mozfile.remove(exclusion)
+
+            # Clear out empty directories
+            # removeEmpty() won't remove directories containing only empty directories
+            #   so just keep callign it as long as it's doing something
+            def removeEmpty(tmpextractdir):
+                removed = False
+                folders = list(os.walk(tmpextractdir))[1:]
+                for folder in folders:
+                    if not folder[2]:
+                        try:
+                            os.rmdir(folder[0])
+                            removed = True
+                        except Exception:
+                            pass
+                return removed
+
+            while removeEmpty(tmpextractdir.name):
+                pass
+
+            self.logInfo({"vd": vendor_dir}, "Cleaning {vd} to import changes.")
+            # We use double asterisk wildcard here to get complete list of recursive contents
+            for path in self.convert_patterns_to_paths(vendor_dir, ["**"]):
+                norm_path = mozpath.normsep(path)
+                if norm_path not in to_keep:
+                    mozfile.remove(norm_path)
+
+            # Then copy over the directories
+            if self.should_perform_step("move-contents"):
+                self.logInfo({"d": vendor_dir}, "Copying to {d}.")
+                mozfile.copy_contents(
+                    tmpextractdir.name, vendor_dir, ignore_dangling_symlinks=True
+                )
+            else:
+                self.logInfo({}, "Skipping copying contents into tree.")
+                self._extract_directory = lambda: tmpextractdir.name
+        except Exception as e:
+            tmpextractdir.cleanup()
+            raise e
+
+    def _download_archive(self, url, destination):
+        if url.startswith("file://"):
+            with open(url[len("file://") :], "rb") as tarinput:
+                destination.write(tarinput.read())
+        else:
+            req = self.source_host.session.get(url, stream=True)
+            req.raise_for_status()
+            for data in req.iter_content(4096):
+                destination.write(data)
+        destination.seek(0)
+
+    def _extract_archive(self, archive_path, extract_dir):
+
+        def get_first_dir(p):
+            halves = os.path.split(p)
+            return get_first_dir(halves[0]) if halves[0] else halves[1]
+
+        if zipfile.is_zipfile(archive_path):
+            with zipfile.ZipFile(archive_path) as zf:
+                zf.extractall(extract_dir)
+                one_prefix = get_first_dir(zf.namelist()[0])
+                has_prefix = all(
+                    map(
+                        lambda name: name.startswith(one_prefix),
+                        zf.namelist(),
+                    )
+                )
+            if has_prefix:
+                zipdir = mozpath.join(extract_dir, one_prefix)
+                mozfile.copy_contents(
+                    zipdir, extract_dir, ignore_dangling_symlinks=True
+                )
+                mozfile.remove(zipdir)
+        else:
+            with tarfile.open(archive_path) as tar:
+                safe_extract_tar(tar, extract_dir)
+
+                one_prefix = get_first_dir(tar.getnames()[0])
+                has_prefix = all(
+                    map(
+                        lambda name: name.startswith(one_prefix),
+                        tar.getnames(),
+                    )
+                )
+
+            # GitLab puts everything down a directory; move it up.
+            if has_prefix:
+                tardir = mozpath.join(extract_dir, one_prefix)
+                mozfile.copy_contents(
+                    tardir, extract_dir, ignore_dangling_symlinks=True
+                )
+                mozfile.remove(tardir)
+
+    def _fetch_archive(self, url):
+        """Download the archive at url and extract it into a new temporary
+        directory, which is returned. A truncated or corrupt download is
+        retried from scratch, so no partial state is ever returned."""
+        attempts = 1 if url.startswith("file://") else ARCHIVE_FETCH_ATTEMPTS
+        for attempt in range(1, attempts + 1):
             tmpextractdir = tempfile.TemporaryDirectory()
             try:
-                if url.startswith("file://"):
-                    with open(url[len("file://") :], "rb") as tarinput:
-                        tmptarfile.write(tarinput.read())
-                else:
-                    req = self.source_host.session.get(url, stream=True)
-                    req.raise_for_status()
-                    for data in req.iter_content(4096):
-                        tmptarfile.write(data)
-                tmptarfile.seek(0)
-
-                vendor_dir = mozpath.normsep(
-                    self.manifest["vendoring"]["vendor-directory"]
-                )
-                if self.should_perform_step("keep"):
-                    self.logInfo({}, "Retaining wanted in-tree files.")
-                    to_keep = self.convert_patterns_to_paths(
-                        vendor_dir,
-                        self.manifest["vendoring"].get("keep", [])
-                        + DEFAULT_KEEP_FILES
-                        + self.manifest["vendoring"].get("patches", []),
-                    )
-                else:
-                    self.logInfo({}, "Skipping retention of in-tree files.")
-                    to_keep = []
-
-                self.logInfo({"vd": vendor_dir}, "Cleaning {vd} to import changes.")
-                # We use double asterisk wildcard here to get complete list of recursive contents
-                for path in self.convert_patterns_to_paths(vendor_dir, ["**"]):
-                    norm_path = mozpath.normsep(path)
-                    if norm_path not in to_keep:
-                        mozfile.remove(norm_path)
-
-                self.logInfo({"vd": vendor_dir}, "Unpacking upstream files for {vd}.")
-
-                def get_first_dir(p):
-                    halves = os.path.split(p)
-                    return get_first_dir(halves[0]) if halves[0] else halves[1]
-
-                if zipfile.is_zipfile(tmptarfile.name):
-                    with zipfile.ZipFile(tmptarfile.name) as zf:
-                        zf.extractall(tmpextractdir.name)
-                        one_prefix = get_first_dir(zf.namelist()[0])
-                        has_prefix = all(
-                            map(
-                                lambda name: name.startswith(one_prefix),
-                                zf.namelist(),
-                            )
-                        )
-                    if has_prefix:
-                        zipdir = mozpath.join(tmpextractdir.name, one_prefix)
-                        mozfile.copy_contents(
-                            zipdir, tmpextractdir.name, ignore_dangling_symlinks=True
-                        )
-                        mozfile.remove(zipdir)
-                else:
-                    with tarfile.open(tmptarfile.name) as tar:
-                        safe_extract_tar(tar, tmpextractdir.name)
-
-                        one_prefix = get_first_dir(tar.getnames()[0])
-                        has_prefix = all(
-                            map(
-                                lambda name: name.startswith(one_prefix),
-                                tar.getnames(),
-                            )
-                        )
-
-                    # GitLab puts everything down a directory; move it up.
-                    if has_prefix:
-                        tardir = mozpath.join(tmpextractdir.name, one_prefix)
-                        mozfile.copy_contents(
-                            tardir, tmpextractdir.name, ignore_dangling_symlinks=True
-                        )
-                        mozfile.remove(tardir)
-
-                if self.should_perform_step("include"):
-                    self.logInfo({}, "Retaining wanted files from upstream changes.")
-                    to_include = self.convert_patterns_to_paths(
-                        tmpextractdir.name,
-                        self.manifest["vendoring"].get("include", [])
-                        + DEFAULT_INCLUDE_FILES,
-                    )
-                else:
-                    self.logInfo({}, "Skipping retention of included files.")
-                    to_include = []
-
-                if self.should_perform_step("exclude"):
-                    self.logInfo({}, "Removing excluded files from upstream changes.")
-                    to_exclude = self.convert_patterns_to_paths(
-                        tmpextractdir.name,
-                        self.manifest["vendoring"].get("exclude", [])
-                        + DEFAULT_EXCLUDE_FILES,
-                    )
-                else:
-                    self.logInfo({}, "Skipping removing excluded files.")
-                    to_exclude = []
-
-                # If we have files that match both patterns, figure out the _longer_
-                # pattern that it matches. (We hope this will be the more precise/stricter one)
-                conflicts = list(set(to_exclude).intersection(set(to_include)))
-                if conflicts:
-                    remove_from_include = []
-                    remove_from_exclude = []
-
-                    for c in conflicts:
-                        longest_exclude = ""
-                        longest_include = ""
-
-                        for pattern in (
-                            self.manifest["vendoring"].get("exclude", [])
-                            + DEFAULT_EXCLUDE_FILES
-                        ):
-                            if c in self.convert_patterns_to_paths(
-                                tmpextractdir.name,
-                                [pattern],
-                            ):
-                                if len(pattern) > len(longest_exclude):
-                                    longest_exclude = pattern
-
-                        for pattern in (
-                            self.manifest["vendoring"].get("include", [])
-                            + DEFAULT_INCLUDE_FILES
-                        ):
-                            if c in self.convert_patterns_to_paths(
-                                tmpextractdir.name,
-                                [pattern],
-                            ):
-                                if len(pattern) > len(longest_include):
-                                    longest_include = pattern
-
-                        if len(longest_include) == len(longest_exclude):
-                            # If it's a tie, give 'include' precedence'
-                            remove_from_exclude.append(c)
-                        elif len(longest_include) == 0 or len(longest_exclude) == 0:
-                            raise Exception("Pattern didn't match both.")
-                        elif len(longest_include) > len(longest_exclude):
-                            remove_from_exclude.append(c)
-                        else:
-                            remove_from_include.append(c)
-
-                    to_exclude = list(set(to_exclude) - set(remove_from_exclude))
-                    to_include = list(set(to_include) - set(remove_from_include))
-
-                if to_exclude:
-                    self.logInfo(
-                        {"files": list_of_paths_to_readable_string(to_exclude)},
-                        "Removing: {files}",
-                    )
-                    for exclusion in to_exclude:
-                        mozfile.remove(exclusion)
-
-                # Clear out empty directories
-                # removeEmpty() won't remove directories containing only empty directories
-                #   so just keep callign it as long as it's doing something
-                def removeEmpty(tmpextractdir):
-                    removed = False
-                    folders = list(os.walk(tmpextractdir))[1:]
-                    for folder in folders:
-                        if not folder[2]:
-                            try:
-                                os.rmdir(folder[0])
-                                removed = True
-                            except Exception:
-                                pass
-                    return removed
-
-                while removeEmpty(tmpextractdir.name):
-                    pass
-
-                # Then copy over the directories
-                if self.should_perform_step("move-contents"):
-                    self.logInfo({"d": vendor_dir}, "Copying to {d}.")
-                    mozfile.copy_contents(
-                        tmpextractdir.name, vendor_dir, ignore_dangling_symlinks=True
-                    )
-                else:
-                    self.logInfo({}, "Skipping copying contents into tree.")
-                    self._extract_directory = lambda: tmpextractdir.name
+                with mozfile.NamedTemporaryFile() as tmptarfile:
+                    self._download_archive(url, tmptarfile)
+                    self.logInfo({"url": url}, "Unpacking upstream files from {url}.")
+                    self._extract_archive(tmptarfile.name, tmpextractdir.name)
+                return tmpextractdir
             except Exception as e:
                 tmpextractdir.cleanup()
-                raise e
+                if attempt == attempts or not isinstance(e, TRUNCATED_ARCHIVE_ERRORS):
+                    raise
+                self.log(
+                    logging.WARNING,
+                    "vendor",
+                    {"attempt": attempt, "attempts": attempts, "error": repr(e)},
+                    "Archive was truncated or corrupt ({error}), retrying "
+                    "(attempt {attempt} of {attempts} failed).",
+                )
+                time.sleep(ARCHIVE_FETCH_RETRY_DELAY * attempt)
 
     def update_yaml(self, revision, timestamp):
         with open(self.yaml_file) as f:
