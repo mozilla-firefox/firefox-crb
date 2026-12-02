@@ -12,6 +12,7 @@ existing-user-privacy-notice-update-message = We’ve updated our <a data-l10n-n
 
 # Text for secondary button linking to FAQ page
 existing-user-tou-learn-more = Learn more
+  .accesskey = L
 
 # Text for primary button
 existing-user-tou-accept = Accept
