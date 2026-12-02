@@ -87,26 +87,6 @@ const CHAT_ROLES = [MESSAGE_ROLE.USER, MESSAGE_ROLE.ASSISTANT];
 const RESTORABLE_ROLES = [...CHAT_ROLES, MESSAGE_ROLE.TOOL];
 const NO_PAGE_CONTEXT = "No page context is available for this message.";
 
-let _savedLoadPromptDescriptor = null;
-export function _setLoadPromptForTesting(fn) {
-  if (fn !== null) {
-    _savedLoadPromptDescriptor = Object.getOwnPropertyDescriptor(
-      lazy,
-      "loadPrompt"
-    );
-    lazy.loadPrompt = async (...args) => {
-      const result = await fn(...args);
-      return typeof result === "string"
-        ? { prompt: result, version: "" }
-        : result;
-    };
-  } else if (_savedLoadPromptDescriptor) {
-    // eslint-disable-next-line mozilla/valid-lazy
-    Object.defineProperty(lazy, "loadPrompt", _savedLoadPromptDescriptor);
-    _savedLoadPromptDescriptor = null;
-  }
-}
-
 /**
  * A chat conversation. Adds chat orchestration (security tracking, URL
  * tokens, branching, realtime + memory injection, system prompt loading)
