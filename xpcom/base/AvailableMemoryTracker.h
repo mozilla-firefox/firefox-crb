@@ -25,6 +25,15 @@ void OpenCommitConditionEventsEarly();
 // Called from Init() and NS_InitMinimalXPCOM().
 void StartCommitConditionWatcher();
 
+#if defined(XP_WIN)
+// Whether the system commit charge is close to the maximum commit limit.
+bool IsMaximumCommitConditionSet();
+
+// aCallback is called on a thread owned by Windows, not the main thread, each
+// time the maximum commit condition is seen, until it is reset with nullptr.
+void SetMaximumCommitConditionCallback(void (*aCallback)());
+#endif
+
 }  // namespace AvailableMemoryTracker
 }  // namespace mozilla
 
