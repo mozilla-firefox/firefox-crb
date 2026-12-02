@@ -4,7 +4,6 @@ description: Design tokens and CSS variables - picking one for a hard-coded valu
 allowed-tools:
   - Bash(./mach theme resolve-token:*)
   - Bash(./mach python --virtualenv desktop-theme .claude/skills/desktop-probing/scripts/firefox-probe.py:*)
-  - Bash(./mach python --virtualenv desktop-theme .agents/skills/desktop-probing/scripts/firefox-probe.py:*)
 ---
 
 # Verify a design-token change

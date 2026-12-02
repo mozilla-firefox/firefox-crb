@@ -167,7 +167,7 @@ when = { any_file = { include = [
   ".yaml",
 ] } }
 load = [
-  { type = "file", path = ".agents/skills/android/SKILL.md" },
+  { type = "file", path = ".claude/skills/android/SKILL.md" },
 ]
 
 # Media: Triggered when a patch touches dom/media source code.
