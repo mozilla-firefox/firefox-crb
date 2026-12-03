@@ -465,7 +465,8 @@ impl CompositorKind {
 
     /// External surfaces may be given their own OS layer.
     pub fn allows_external_layers(&self) -> bool {
-        self.uses_os_layers()
+        // Android initially supports only rendered RGBA swapchains.
+        self.uses_os_layers() && !cfg!(target_os = "android")
     }
 
     /// Picture-cache tiles are rendered into OS surfaces.
@@ -480,7 +481,7 @@ impl CompositorKind {
 
     /// A compositor surface may carry a single rounded-rect clip.
     pub fn supports_rounded_clip_promotion(&self) -> bool {
-        self.uses_os_layers()
+        self.uses_os_layers() && !cfg!(target_os = "android")
     }
 
     pub fn supports_backdrop_surface(&self) -> bool {
