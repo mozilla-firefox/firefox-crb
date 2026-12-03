@@ -58,6 +58,18 @@ void ParamTraits<nsIVariant*>::Write(MessageWriter* aWriter,
       variant.data() = value;
       break;
     }
+    case nsIDataType::VTYPE_INT64: {
+      int64_t value;
+      MOZ_ALWAYS_SUCCEEDS(aParam->GetAsInt64(&value));
+      variant.data() = value;
+      break;
+    }
+    case nsIDataType::VTYPE_UINT64: {
+      uint64_t value;
+      MOZ_ALWAYS_SUCCEEDS(aParam->GetAsUint64(&value));
+      variant.data() = value;
+      break;
+    }
     case nsIDataType::VTYPE_FLOAT: {
       float value;
       MOZ_ALWAYS_SUCCEEDS(aParam->GetAsFloat(&value));
@@ -160,6 +172,12 @@ bool ParamTraits<nsIVariant*>::Read(MessageReader* aReader,
       break;
     case nsIDataType::VTYPE_UINT32:
       variant->SetAsUint32(value.data().get_uint32_t());
+      break;
+    case nsIDataType::VTYPE_INT64:
+      variant->SetAsInt64(value.data().get_int64_t());
+      break;
+    case nsIDataType::VTYPE_UINT64:
+      variant->SetAsUint64(value.data().get_uint64_t());
       break;
     case nsIDataType::VTYPE_FLOAT:
       variant->SetAsFloat(value.data().get_float());
