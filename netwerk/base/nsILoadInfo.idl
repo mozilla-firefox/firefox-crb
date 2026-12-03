@@ -1183,6 +1183,29 @@ interface nsILoadInfo : nsISupports
   Uint64ArrayRef AncestorBrowsingContextIDs();
 
   /**
+   * The inner window IDs of the documents in ancestorPrincipals, in the same
+   * order. Only filled in the parent process, and only where
+   * AncestorBrowsingContextIDs is computed there. Empty otherwise.
+   */
+  [noscript, notxpcom, nostdcall]
+  Uint64ArrayRef AncestorInnerWindowIDs();
+
+  /**
+   * Like AncestorBrowsingContextIDs, for associatedBrowsingContextID: the
+   * ids of its ancestors, closest first. Only filled in the parent process,
+   * when associatedBrowsingContextID is set. Empty otherwise.
+   */
+  [noscript, notxpcom, nostdcall]
+  Uint64ArrayRef AssociatedAncestorBrowsingContextIDs();
+
+  /**
+   * The browserId of associatedBrowsingContextID, with the same conditions
+   * as AssociatedAncestorBrowsingContextIDs. 0 otherwise.
+   */
+  [noscript, notxpcom, nostdcall]
+  unsigned long long AssociatedBrowserId();
+
+  /**
    * Sets the list of unsafe headers according to CORS spec, as well as
    * potentially forces a preflight.
    * Note that you do not need to set the Content-Type header. That will be
