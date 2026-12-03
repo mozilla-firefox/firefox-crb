@@ -3003,6 +3003,25 @@ void nsINode::MoveBefore(nsINode& aNode, nsINode* aChild, ErrorResult& aRv) {
   }
 }
 
+template <BatchRemovalOrder aOrder>
+void nsINode::RemoveAllChildren(bool aNotify) {
+  nsAutoScriptBlocker scriptBlocker;
+  BatchRemovalState state{};
+  while (HasChildren()) {
+    nsIContent* nodeToRemove = aOrder == BatchRemovalOrder::FrontToBack
+                                   ? GetFirstChild()
+                                   : GetLastChild();
+    RemoveChildNode(nodeToRemove, aNotify, &state, nullptr,
+                    MutationEffectOnScript::KeepTrustWorthiness);
+    state.mIsFirst = false;
+  }
+}
+
+template void nsINode::RemoveAllChildren<BatchRemovalOrder::FrontToBack>(
+    bool aNotify);
+template void nsINode::RemoveAllChildren<BatchRemovalOrder::BackToFront>(
+    bool aNotify);
+
 void nsINode::RemoveChildNode(nsIContent* aKid, bool aNotify,
                               const BatchRemovalState* aState,
                               nsINode* aNewParent,
