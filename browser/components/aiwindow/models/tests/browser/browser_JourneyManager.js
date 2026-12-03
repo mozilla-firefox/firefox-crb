@@ -408,7 +408,12 @@ add_task(async function test_generateAndPersistJourneys() {
       // Test that LLM responses are correctly handled, including maintaining correct order, rejecting invalid metadata and omitted, unknown IDs.
       respond(
         JSON.stringify([
-          { id: 1, headline: "Headline B!", status: "Status B;" },
+          {
+            id: 1,
+            headline: "Headline B!",
+            status: "Status B;",
+            followups: [" Compare B options.", "Compare B options", "", 3],
+          },
           { id: 0, headline: "Headline A.", status: "Status A:" },
           { id: 2, headline: "", status: "Invalid headline" },
           { id: 99, headline: "Unknown", status: "Unknown" },
@@ -420,6 +425,7 @@ add_task(async function test_generateAndPersistJourneys() {
         memoryId: memories[index].id,
         headline: `Headline ${"AB"[index]}`,
         status: `Status ${"AB"[index]}`,
+        followups: index ? ["Compare B options"] : [],
       }));
       Assert.deepEqual(
         await journeyMetadataPromise,
@@ -431,13 +437,19 @@ add_task(async function test_generateAndPersistJourneys() {
         expectedJourneyMetadata.length,
         "Only successfully generated journeys are stored"
       );
-      for (const { memoryId, headline, status } of expectedJourneyMetadata) {
+      for (const {
+        memoryId,
+        headline,
+        status,
+        followups,
+      } of expectedJourneyMetadata) {
         Assert.deepEqual(
           await JourneyStore.get(memoryId),
           {
             memory_id: memoryId,
             headline,
             status,
+            followups,
             dismissed: false,
             dismissed_until: null,
           },
@@ -574,6 +586,7 @@ add_task(async function test_generateAndPersistJourneys_longInputs() {
           memory_id: memories[0].id,
           headline: "Headline A",
           status: "Status A",
+          followups: [],
           dismissed: false,
           dismissed_until: null,
         },
@@ -625,6 +638,7 @@ add_task(
               memoryId: successful.id,
               headline: "Successful",
               status: "Started",
+              followups: [],
             },
           ],
           "A non-retryable inference failure should skip only its batch"
@@ -1218,6 +1232,10 @@ add_task(async function test_suggestJourneysToResume() {
       }
     }
     await JourneyStore.addOrUpdateJourney({
+      memoryId: newer.id,
+      followups: ["Compare newer options"],
+    });
+    await JourneyStore.addOrUpdateJourney({
       memoryId: dismissed.id,
       dismissed: true,
     });
@@ -1241,6 +1259,7 @@ add_task(async function test_suggestJourneysToResume() {
               { length: MAX_NUM_URLS_PER_MEMORY },
               (_, i) => makePage(`Newer page ${i + 1}`)
             ),
+            followups: ["Compare newer options"],
           },
         },
         {
@@ -1249,6 +1268,7 @@ add_task(async function test_suggestJourneysToResume() {
             headline: "Older journey headline",
             status: "Older journey status",
             previewTabs: [makePage("Older journey")],
+            followups: [],
           },
         },
       ],

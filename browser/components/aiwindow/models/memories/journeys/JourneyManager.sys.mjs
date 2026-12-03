@@ -142,7 +142,7 @@ export const JourneyManager = {
    * @param {number} [options.maxBatchAttempts] - Maximum inference attempts per batch.
    * @param {number} [options.retryDelayMs] - Delay between retryable inference attempts.
    * @param {JourneysGenerationRunStats} [options.stats] - Stats object to record telemetry information.
-   * @returns {Promise<Array<{memoryId: string, headline: string, status: string}>>}
+   * @returns {Promise<Array<{memoryId: string, headline: string, status: string, followups: string[]}>>}
    *   Generated journeys that were persisted.
    */
   async generateAndPersistJourneys(
@@ -229,10 +229,14 @@ export const JourneyManager = {
 
       for (const journey of metadata) {
         stats.save_new ??= 0;
+        stats.journeys_with_followups ??= 0;
         const { saved, error } = await this._tryPersistJourney(journey);
         if (saved) {
           persisted.push(journey);
           stats.save_new++;
+          if (journey.followups?.length) {
+            stats.journeys_with_followups++;
+          }
         } else {
           lastSaveError = error;
         }
@@ -324,7 +328,7 @@ export const JourneyManager = {
    * @param {Set<string>} [options.excludeIds] - Journey (memory) IDs to exclude.
    * @param {number} [options.limit] - Maximum suggestions to return.
    * @returns {Promise<Array<object>>} Array of objects containing memory and
-   *   content with headline, status, and previewTabs, plus telemetryData with
+   *   content with headline, status, previewTabs, and followups, plus telemetryData with
    *   raw lastVisitDate (ms), memoryCreatedAt (ms), memoryStrength, and
    *   componentSummaryCount
    */
@@ -359,13 +363,16 @@ export const JourneyManager = {
       return (await this._attachUrlsToMemories(memories))
         .filter(({ urls }) => !!urls.length)
         .map(({ memory, urls }) => {
-          const { headline, status } = journeysByMemoryId.get(memory.id);
+          const { headline, status, followups } = journeysByMemoryId.get(
+            memory.id
+          );
           return {
             memory,
             content: {
               headline,
               status,
               previewTabs: urls.map(({ url, title }) => ({ url, title })),
+              followups: followups ?? [],
             },
             telemetryData: {
               // Places stores visit dates in microseconds.
@@ -762,8 +769,10 @@ export const JourneyManager = {
   /**
    * Formats input context (memory summaries, browsing history, and past chats) and makes request for journey metadata inference.
    *
+   * Follow-ups are empty when the prompt doesn't produce them.
+   *
    * @param {Array<{memory: object, urls: Array<object>, chats: Array<object>}>} entries - Resolved journey inputs.
-   * @returns {Promise<Array<{memoryId: string, headline: string, status: string}>>}
+   * @returns {Promise<Array<{memoryId: string, headline: string, status: string, followups: string[]}>>}
    * @throws {Error} If prompt preparation or inference fails.
    */
   async _generateJourneyMetadata(entries) {
@@ -827,11 +836,30 @@ export const JourneyManager = {
         memoryId: memory.id,
         headline: journey.headline.trim().replace(/[.!?;:,]+$/, ""),
         status: journey.status.trim().replace(/[.!?;:,]+$/, ""),
+        followups: this._cleanFollowups(journey.followups),
       };
     });
     return journeyMetadata.filter(
       journey => journey?.headline && journey.status
     );
+  },
+
+  /**
+   * Normalizes model follow-ups into values JourneyStore accepts.
+   *
+   * @param {*} raw - Model output for one journey's followups field.
+   * @returns {string[]} Trimmed, deduplicated, nonblank strings; empty when
+   *   raw is not an array.
+   */
+  _cleanFollowups(raw) {
+    if (!Array.isArray(raw)) {
+      return [];
+    }
+    const cleaned = raw
+      .filter(item => typeof item === "string")
+      .map(item => item.trim().replace(/[.!;:,]+$/, ""))
+      .filter(Boolean);
+    return [...new Set(cleaned)];
   },
 
   _isJourneyLocaleSupported() {
