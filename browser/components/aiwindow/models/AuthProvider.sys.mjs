@@ -200,6 +200,14 @@ class AuthProviderSingleton extends EventTarget {
   }
 
   /**
+   * @returns {Promise<boolean>} Whether the sign-in flow can be shown at all
+   */
+  async canSignIn() {
+    const impl = await this.#selector.getImpl();
+    return impl.canSignIn();
+  }
+
+  /**
    * Runs the sign-in flow unless the user already has access.
    *
    * @param {Browser} browser

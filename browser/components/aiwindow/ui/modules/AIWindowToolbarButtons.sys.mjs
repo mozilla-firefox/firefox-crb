@@ -372,7 +372,8 @@ class ToolbarButtons {
           lazy.AIWindow.launchWindow(
             win.gBrowser.selectedBrowser,
             false,
-            "switch"
+            "switch",
+            { firstRunInNewTab: true }
           );
           break;
       }
