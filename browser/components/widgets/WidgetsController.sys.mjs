@@ -5,6 +5,7 @@
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
+  BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   GeneratedWidgetsProvider:
     "moz-src:///toolkit/components/widgets/GeneratedWidgetsProvider.sys.mjs",
   GENERATION_ERRORS:
@@ -17,7 +18,20 @@ ChromeUtils.defineESModuleGetters(lazy, {
   WidgetManager: "moz-src:///toolkit/components/widgets/WidgetManager.sys.mjs",
 });
 
+ChromeUtils.defineLazyGetter(
+  lazy,
+  "l10n",
+  () => new Localization(["preview/widgets.ftl"])
+);
+
+const AlertNotification = Components.Constructor(
+  "@mozilla.org/alert-notification;1",
+  "nsIAlertNotification",
+  "initWithObject"
+);
+
 const ORDER_PREF = "browser.widgets.studio.order";
+const WIDGETS_VIEW = "viewWidgetsSidebar";
 
 /**
  * The prompt, error code and widget id of a failed widget creation request.
@@ -41,6 +55,60 @@ class CreationFailure extends EventTarget {
 
   clear() {
     this.set(null);
+  }
+}
+
+/**
+ * Shows a native notification that a widget was created or couldn't be
+ * created, unless a window is showing the Custom Widgets sidebar. Clicking it
+ * opens that sidebar in the top window, or in a new one.
+ *
+ * @param {string} l10nId - The message id with title and body attributes.
+ * @returns {Promise<void>} Resolves once the notification is shown or skipped.
+ */
+async function notify(l10nId) {
+  try {
+    if (
+      lazy.BrowserWindowTracker.orderedWindows.some(
+        win => win.SidebarController?.currentID == WIDGETS_VIEW
+      )
+    ) {
+      return;
+    }
+
+    let [{ attributes }] = await lazy.l10n.formatMessages([{ id: l10nId }]);
+    let title = attributes.find(attribute => attribute.name == "title").value;
+    let body = attributes.find(attribute => attribute.name == "body").value;
+    let alertsService = Cc["@mozilla.org/alerts-service;1"].getService(
+      Ci.nsIAlertsService
+    );
+    alertsService.showAlert(
+      new AlertNotification({
+        name: "custom-widgets-creation",
+        title,
+        text: body,
+        textClickable: true,
+      }),
+      {
+        async observe(subject, topic) {
+          if (topic != "alertclickcallback") {
+            return;
+          }
+          try {
+            let win =
+              lazy.BrowserWindowTracker.getTopWindow() ??
+              (await lazy.BrowserWindowTracker.promiseOpenWindow());
+            win.focus();
+            await win.SidebarController?.promiseInitialized;
+            await win.SidebarController?.show(WIDGETS_VIEW);
+          } catch (error) {
+            console.error(error);
+          }
+        },
+      }
+    );
+  } catch (error) {
+    console.error(error);
   }
 }
 
@@ -158,6 +226,7 @@ export class WidgetsController {
     WidgetsController.lastFailure.clear();
     try {
       let addon = await lazy.WidgetCreator.create({ prompt, widgetId });
+      notify("custom-widgets-notification-ready");
       return addon.id;
     } catch (error) {
       if (error.name == "AbortError") {
@@ -173,6 +242,7 @@ export class WidgetsController {
             : lazy.GENERATION_ERRORS.SERVICE,
         widgetId,
       });
+      notify("custom-widgets-notification-failed");
       return null;
     }
   }
