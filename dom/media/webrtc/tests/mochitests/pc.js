@@ -2432,8 +2432,9 @@ var addTurnsSelfsignedCerts = () => {
     if (iceServer.hasOwnProperty("cert")) {
       iceServer.urls.forEach(url => {
         if (url.startsWith("turns:")) {
-          // Assumes no port or params!
-          certs.push({ cert: iceServer.cert, hostname: url.substr(6) });
+          // Assumes a hostname and a port, and no params!
+          const [hostname, port] = url.substr(6).split(":");
+          certs.push({ cert: iceServer.cert, hostname, port: Number(port) });
         }
       });
     }

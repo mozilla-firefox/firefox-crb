@@ -12,19 +12,21 @@
     title: "Test the media.peerconnection.ice.loopback pref"
   });
 
+  let turnPort;
+
   const tests = [
     // checkNoSrflx takes a while to run, so we want to run similar tests in
     // one go, but we still want to break them up a bit
     async function v4IceServerAddresses() {
-      await checkNoSrflx([{urls: ["stun:127.0.0.1", "stun:127.0.0.2", "turn:127.0.0.1", "turn:127.0.0.2"], username, credential}]);
+      await checkNoSrflx([{urls: [`stun:127.0.0.1:${turnPort}`, `stun:127.0.0.2:${turnPort}`, `turn:127.0.0.1:${turnPort}`, `turn:127.0.0.2:${turnPort}`], username, credential}]);
     },
 
     async function v6IceServerAddresses() {
-      await checkNoSrflx([{urls: ["stun:[::1]", "turn:[::1]"], username, credential}]);
+      await checkNoSrflx([{urls: [`stun:[::1]:${turnPort}`, `turn:[::1]:${turnPort}`], username, credential}]);
     },
 
     async function localhostIceServerName() {
-      await checkNoSrflx([{urls: ["stun:localhost", "turn:localhost"], username, credential}]);
+      await checkNoSrflx([{urls: [`stun:localhost:${turnPort}`, `turn:localhost:${turnPort}`], username, credential}]);
     },
 
     async function v4StunRedirect() {
@@ -39,7 +41,7 @@
           ["media.peerconnection.nat_simulator.redirect_address", `${redirectAddressV4}`],
           ["media.peerconnection.nat_simulator.redirect_targets", "127.0.0.1"]);
       try {
-        await checkNoSrflx([{urls: [`stun:${redirectAddressV4}`, `turn:${redirectAddressV4}`], username, credential}]);
+        await checkNoSrflx([{urls: [`stun:${redirectAddressV4}:${turnPort}`, `turn:${redirectAddressV4}:${turnPort}`], username, credential}]);
       } finally {
         await SpecialPowers.popPrefEnv();
       }
@@ -51,6 +53,7 @@
     const turnServer = iceServersArray.find(server => "username" in server);
     username = turnServer.username;
     credential = turnServer.credential;
+    turnPort = getTurnPort(turnServer.urls[0]);
 
     await pushPrefs(["media.peerconnection.ice.loopback", false]);
 

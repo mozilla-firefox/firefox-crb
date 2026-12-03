@@ -988,6 +988,9 @@ const getTurnHostname = turnUrl => {
   return hostAndMaybePort.split(":")[0];
 };
 
+// The URLs of the test ICE server always have a port.
+const getTurnPort = turnUrl => turnUrl.split("?")[0].split(":").pop();
+
 // Yo dawg I heard you like yo dawg I heard you like Proxies
 // Example: let value = await GleanTest.category.metric.testGetValue();
 // For labeled metrics:
