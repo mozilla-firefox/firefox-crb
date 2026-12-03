@@ -23,6 +23,7 @@ include protocol PRemotePrintJob;
 include protocol PMedia;
 include protocol PNecko;
 include protocol PStreamFilter;
+include protocol PWebRequestEvents;
 include protocol PGMPContent;
 include protocol PGMPService;
 include protocol PGMP;
@@ -1024,6 +1025,10 @@ child:
     async CrossProcessRedirect(RedirectToRealChannelArgs args,
                                Endpoint<PStreamFilterParent>[] aEndpoint)
         returns (nsresult rv);
+
+    // Connects the WebExtension process to the parent's native webRequest
+    // event dispatcher.
+    async InitWebRequestEvents(Endpoint<PWebRequestEventsChild> aEndpoint);
 
     /**
     * This method is used to notifty content process to start delayed autoplay

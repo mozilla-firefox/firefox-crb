@@ -5,10 +5,18 @@
 "use strict";
 
 ChromeUtils.defineESModuleGetters(this, {
+  ExtensionActivityLog: "resource://gre/modules/ExtensionActivityLog.sys.mjs",
   WebRequest: "resource://gre/modules/WebRequest.sys.mjs",
 });
 
 var { parseMatchPatterns, DefaultMap } = ExtensionUtils;
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  this,
+  "nativeDispatchEnabled",
+  "extensions.webRequest.native_dispatch",
+  false
+);
 
 const MAX_HANDLER_BEHAVIOR_CHANGED_CALLS_PER_10_MINUTES = 20;
 const TIME_10_MINUTES_IN_MS = 10 * 60 * 1000;
@@ -34,8 +42,34 @@ function handlerBehaviorChangedCallAllowed(timestamps) {
 // The guts of a WebRequest event handler.  Takes care of converting
 // |details| parameter when invoking listeners.
 function registerEvent(extension, eventName, fire, filter, info) {
+  // Whether events can go to the extension process over the native
+  // dispatcher's channel (WebRequestNative.webidl) instead of the conduit.
+  // All events of such a listener must use that channel, whether the parent
+  // builds them in C++ or in WebRequest.sys.mjs, so that they arrive in
+  // order. Event pages are excluded because their events must reset the idle
+  // timer, extensions with container isolation because that check is not
+  // native yet, and extensions watched by the activity log because it records
+  // the events in the listener proxy of ExtensionParent.
+  let staticEligible =
+    extension.persistentBackground && !extension.userContextIsolation;
+  let nativeEligible = () =>
+    staticEligible && !ExtensionActivityLog.watchedIds.has(extension.id);
   let listener = data => {
     let event = data.serialize(eventName);
+    if (nativeDispatchEnabled && nativeEligible() && fire.nativeTarget) {
+      let urgent = !!event.urgentSend;
+      delete event.urgentSend;
+      let blocking =
+        info2.includes("blocking") || info2.includes("asyncBlocking");
+      let promise = WebRequest.dispatchClonedEvent(
+        fire.nativeTarget,
+        eventName,
+        event,
+        blocking,
+        urgent
+      );
+      return blocking ? promise : undefined;
+    }
     // If this is a blocking listener, the request is suspended until the event
     // listener responds. If there are multiple listeners, earlier listeners
     // can already resume the request and cancel/redirect as needed.
@@ -102,6 +136,7 @@ function registerEvent(extension, eventName, fire, filter, info) {
     addonId: extension.id,
     policy: extension.policy,
     blockingAllowed,
+    getNativeTarget: () => (nativeEligible() ? fire.nativeTarget : null),
   };
   WebRequest[eventName].addListener(listener, filter2, info2, listenerDetails);
 
@@ -111,6 +146,9 @@ function registerEvent(extension, eventName, fire, filter, info) {
     },
     convert(_fire) {
       fire = _fire;
+      if (nativeEligible() && fire.nativeTarget) {
+        WebRequest.updateNativeListeners();
+      }
     },
   };
 }

@@ -67,6 +67,11 @@ class WebRequestInfo {
                                        nsACString& aValue);
   static void SetOverriddenContentType(nsIChannel* aChannel,
                                        const nsACString& aValue);
+  // Sets a response header. Content-Type is set as the channel's content
+  // type, and reported instead of the received header.
+  static nsresult SetResponseHeader(nsIHttpChannel* aChannel,
+                                    const nsACString& aName,
+                                    const nsACString& aValue, bool aMerge);
 
   nsIChannel* Channel() const { return mChannel; }
   nsILoadInfo* LoadInfo() const { return mLoadInfo; }

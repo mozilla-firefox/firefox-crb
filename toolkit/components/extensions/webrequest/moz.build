@@ -15,6 +15,7 @@ UNIFIED_SOURCES += [
     "StreamFilterEvents.cpp",
     "StreamFilterParent.cpp",
     "WebNavigationContent.cpp",
+    "WebRequestEventsChild.cpp",
     "WebRequestHeaders.cpp",
     "WebRequestInfo.cpp",
     "WebRequestNative.cpp",
@@ -24,6 +25,7 @@ UNIFIED_SOURCES += [
 
 IPDL_SOURCES += [
     "PStreamFilter.ipdl",
+    "PWebRequestEvents.ipdl",
 ]
 
 XPCOM_MANIFESTS += [
@@ -42,8 +44,11 @@ EXPORTS.mozilla.extensions += [
     "StreamFilterEvents.h",
     "StreamFilterParent.h",
     "WebNavigationContent.h",
+    "WebRequestEventsChild.h",
+    "WebRequestEventsParent.h",
     "WebRequestHeaders.h",
     "WebRequestInfo.h",
+    "WebRequestIPCUtils.h",
     "WebRequestNative.h",
     "WebRequestResults.h",
 ]

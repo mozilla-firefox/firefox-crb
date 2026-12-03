@@ -125,11 +125,19 @@ class ChannelWrapper final : public DOMEventTargetHelper,
 
   static already_AddRefed<extensions::ChannelWrapper> Get(
       const dom::GlobalObject& global, nsIChannel* channel);
+  static already_AddRefed<extensions::ChannelWrapper> Get(nsISupports* aParent,
+                                                          nsIChannel* channel);
+  // The wrapper for aChannel, if one was created. Main thread only.
+  static already_AddRefed<ChannelWrapper> GetIfExists(nsIChannel* aChannel);
   static already_AddRefed<extensions::ChannelWrapper> GetRegisteredChannel(
       const dom::GlobalObject& global, uint64_t aChannelId,
       const WebExtensionPolicy& aAddon, nsIRemoteTab* aBrowserParent);
 
   uint64_t Id() const { return mId; }
+
+  // Makes this wrapper report start, stop and error to the native webRequest
+  // dispatcher (WebRequestNative.cpp), in addition to its DOM events.
+  void SetNativeEvents();
 
   bool FromCache() const {
     nsCOMPtr<nsIChannel> chan = MaybeChannel();
@@ -335,6 +343,7 @@ class ChannelWrapper final : public DOMEventTargetHelper,
   bool mFiredErrorEvent = false;
   bool mSuspended = false;
   bool mResponseStarted = false;
+  bool mNativeEvents = false;
 
   nsString mActivityError;
 

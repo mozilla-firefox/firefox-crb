@@ -223,6 +223,21 @@ void WebRequestInfo::SetOverriddenContentType(nsIChannel* aChannel,
   }
 }
 
+/* static */
+nsresult WebRequestInfo::SetResponseHeader(nsIHttpChannel* aChannel,
+                                           const nsACString& aName,
+                                           const nsACString& aValue,
+                                           bool aMerge) {
+  if (aName.LowerCaseEqualsLiteral("content-type")) {
+    nsresult rv = aChannel->SetContentType(aValue);
+    if (NS_SUCCEEDED(rv)) {
+      SetOverriddenContentType(aChannel, aValue);
+    }
+    return rv;
+  }
+  return aChannel->SetResponseHeader(aName, aValue, aMerge);
+}
+
 WebRequestInfo::WebRequestInfo(nsIChannel* aChannel)
     : mChannel(aChannel),
       mHttpChannel(do_QueryInterface(aChannel)),
