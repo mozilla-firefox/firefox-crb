@@ -132,6 +132,29 @@ export class MarketSuggestions extends RealtimeSuggestProvider {
       imageUri = arrowImageUri;
     }
 
+    let lastPrice = item.last_price;
+    if (item.last_price_details?.value && item.last_price_details?.currency) {
+      try {
+        lastPrice = new Intl.NumberFormat(undefined, {
+          style: "currency",
+          currency: item.last_price_details.currency,
+        }).format(item.last_price_details.value);
+      } catch {}
+    }
+
+    let todaysChangePerc = item.todays_change_perc;
+    if (!isNaN(changePercent)) {
+      try {
+        // Unfortunately percent-style formatting multiplies the value by 100
+        // and there's no way to prevent it, so divide by 100 first.
+        todaysChangePerc = new Intl.NumberFormat(undefined, {
+          style: "percent",
+          signDisplay: "exceptZero",
+          maximumFractionDigits: 2,
+        }).format(changePercent / 100);
+      } catch {}
+    }
+
     return {
       [`item_${index}`]: {
         attributes: {
@@ -155,10 +178,10 @@ export class MarketSuggestions extends RealtimeSuggestProvider {
         textContent: item.ticker,
       },
       [`todays_change_perc_${index}`]: {
-        textContent: `${item.todays_change_perc}%`,
+        textContent: todaysChangePerc,
       },
       [`last_price_${index}`]: {
-        textContent: item.last_price,
+        textContent: lastPrice,
       },
       [`exchange_${index}`]: {
         textContent: item.exchange,

@@ -16,6 +16,10 @@ const TEST_MERINO_SINGLE = [
             ticker: "AAPL",
             todays_change_perc: "-0.54",
             last_price: "$181.98 USD",
+            last_price_details: {
+              value: "181.98",
+              currency: "USD",
+            },
             exchange: "NYSE",
           },
         ],
@@ -33,31 +37,65 @@ const TEST_MERINO_MULTI = [
       polygon: {
         values: [
           {
-            query: "VOO stock",
-            name: "Vanguard S&P 500 ETF",
-            ticker: "VOO",
+            query: "US stock",
+            name: "US stock",
+            ticker: "USS",
             todays_change_perc: "-0.11",
             last_price: "$559.44 USD",
+            last_price_details: {
+              value: "559.44",
+              currency: "USD",
+            },
             index: "S&P 500",
             exchange: "NYSE",
           },
           {
-            query: "QQQ stock",
-            name: "Invesco QQQ Trust",
-            ticker: "QQQ",
-            todays_change_perc: "+1.53",
-            last_price: "$539.78 USD",
-            index: "NASDAQ",
+            query: "US stock without last_price_details",
+            name: "US stock without last_price_details",
+            ticker: "USS",
+            todays_change_perc: "-0.99",
+            last_price: "$0.32 USD",
+            index: "S&P 500",
             exchange: "NYSE",
           },
           {
-            query: "DIA stock",
-            name: "SPDR Dow Jones ETF",
-            ticker: "DIA",
-            todays_change_perc: "0",
-            last_price: "$430.80 USD",
-            index: "Dow Jones",
+            query: "US stock with NaN todays_change_perc",
+            name: "US stock with NaN todays_change_perc",
+            ticker: "USSNAN",
+            todays_change_perc: "+foo",
+            last_price: "$99999.99 USD",
+            last_price_details: {
+              value: "99999.99",
+              currency: "USD",
+            },
+            index: "S&P 500",
             exchange: "NYSE",
+          },
+          {
+            query: "CA stock",
+            name: "CA Stock",
+            ticker: "CAS",
+            todays_change_perc: "+1.53",
+            last_price: "$539.78 CAD",
+            last_price_details: {
+              value: "539.78",
+              currency: "CAD",
+            },
+            index: "S&P/TSX Composite",
+            exchange: "TMX",
+          },
+          {
+            query: "JP stock",
+            name: "JP stock",
+            ticker: "JPS",
+            todays_change_perc: "0",
+            last_price: "12345 JPY",
+            last_price_details: {
+              value: "12345",
+              currency: "JPY",
+            },
+            index: "Nikkei 225",
+            exchange: "TSE",
           },
         ],
       },
@@ -73,16 +111,32 @@ const EXPECTED_MERINO_MULTI = [
     changeDescription: "down",
     image: "chrome://browser/skin/urlbar/market-down.svg",
     isImageAnArrow: true,
+    lastPrice: "$559.44",
   },
   {
-    changeDescription: "up",
-    image: "chrome://browser/skin/urlbar/market-up.svg",
+    changeDescription: "down",
+    image: "chrome://browser/skin/urlbar/market-down.svg",
     isImageAnArrow: true,
+    lastPrice: "$0.32 USD",
   },
   {
     changeDescription: "unchanged",
     image: "chrome://browser/skin/urlbar/market-unchanged.svg",
     isImageAnArrow: true,
+    lastPrice: "$99,999.99",
+    todaysChangePerc: "+foo",
+  },
+  {
+    changeDescription: "up",
+    image: "chrome://browser/skin/urlbar/market-up.svg",
+    isImageAnArrow: true,
+    lastPrice: "CA$539.78",
+  },
+  {
+    changeDescription: "unchanged",
+    image: "chrome://browser/skin/urlbar/market-unchanged.svg",
+    isImageAnArrow: true,
+    lastPrice: "¥12,345",
   },
 ];
 
@@ -139,8 +193,8 @@ add_task(async function ui_single() {
     image: UrlbarTestUtils.makeMozRemoteImageUrl(target.image_url),
     isImageAnArrow: false,
     name: target.name,
-    todaysChangePerc: target.todays_change_perc,
-    lastPrice: target.last_price,
+    todaysChangePerc: `${target.todays_change_perc}%`,
+    lastPrice: "$181.98",
     exchange: target.exchange,
   });
 
@@ -205,7 +259,10 @@ add_task(async function ui_multi() {
   );
 
   let items = element.row.querySelectorAll(".urlbarView-realtime-item");
-  Assert.equal(items.length, 3);
+  Assert.equal(
+    items.length,
+    TEST_MERINO_MULTI[0].custom_details.polygon.values.length
+  );
 
   // Check each item in the row, then select it and check the selection.
   for (let i = 0; i < items.length; i++) {
@@ -213,11 +270,10 @@ add_task(async function ui_multi() {
     let expected = EXPECTED_MERINO_MULTI[i];
     let target = TEST_MERINO_MULTI[0].custom_details.polygon.values[i];
     assertItemUI(items[i], {
-      ...expected,
       name: target.name,
-      todaysChangePerc: target.todays_change_perc,
-      lastPrice: target.last_price,
+      todaysChangePerc: `${target.todays_change_perc}%`,
       exchange: target.exchange,
+      ...expected,
     });
 
     EventUtils.synthesizeKey("KEY_Tab");
@@ -346,7 +402,7 @@ function assertItemUI(item, expected) {
   );
   Assert.equal(
     todaysChangePerc.textContent,
-    `${expected.todaysChangePerc}%`,
+    expected.todaysChangePerc,
     "Todays change percentage is correct"
   );
 
