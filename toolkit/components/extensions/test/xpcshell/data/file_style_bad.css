@@ -1,3 +1,4 @@
 #test {
+  /* Beats file_style_good.css, so the color shows whether this sheet loaded. */
   color: green !important;
 }
