@@ -253,12 +253,14 @@ describe("settings ai features", () => {
     );
     Assert.equal(providerControl.value, "available", "No provider set");
 
-    let settingChanged = waitForSettingChange(providerControl.setting);
     Services.prefs.setStringPref(
       "browser.ml.chat.provider",
       TEST_CHAT_PROVIDER_URL
     );
-    await settingChanged;
+    await TestUtils.waitForCondition(
+      () => providerControl.value == TEST_CHAT_PROVIDER_URL,
+      "Waiting for select to show provider URL"
+    );
 
     Assert.equal(
       Services.prefs.getStringPref("browser.ml.chat.provider"),
@@ -271,9 +273,11 @@ describe("settings ai features", () => {
       "Select is set to provider URL"
     );
 
-    settingChanged = waitForSettingChange(providerControl.setting);
     Services.prefs.setStringPref("browser.ml.chat.provider", "");
-    await settingChanged;
+    await TestUtils.waitForCondition(
+      () => providerControl.value == "available",
+      "Waiting for select to show available"
+    );
 
     Assert.equal(
       Services.prefs.getStringPref("browser.ml.chat.provider"),
