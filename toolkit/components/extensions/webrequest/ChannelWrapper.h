@@ -251,6 +251,11 @@ class ChannelWrapper final : public DOMEventTargetHelper,
                        dom::MozWebRequestEventDetails& aRetVal,
                        ErrorResult& aRv);
 
+  bool ApplyBlockingResult(JSContext* aCx, const nsACString& aEventName,
+                           JS::Handle<JS::Value> aResult,
+                           WebExtensionPolicy* aPolicy,
+                           const nsACString& aAddonId, ErrorResult& aRv);
+
   already_AddRefed<WebRequestHeaderChanger> CreateHeaderChanger(
       bool aRequest, ErrorResult& aRv);
 
