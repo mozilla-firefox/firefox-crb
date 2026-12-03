@@ -867,7 +867,7 @@ if (Services.prefs.getBoolPref("browser.fireButton.enabled", false)) {
       box.className = "toolbarbutton-animatable-box";
       for (let layer of ["rest", "flare", "settled"]) {
         let flame = doc.createXULElement("box");
-        flame.className = `fire-button-flame fire-button-flame-${layer}`;
+        flame.className = `toolbarbutton-flame toolbarbutton-flame-${layer}`;
         box.appendChild(flame);
       }
       aNode.appendChild(box);

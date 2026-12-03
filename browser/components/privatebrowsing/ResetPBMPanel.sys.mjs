@@ -41,6 +41,17 @@ export const ResetPBMPanel = {
       type: "view",
       viewId: "reset-pbm-panel",
       defaultArea: lazy.CustomizableUI.AREA_NAVBAR,
+      onCreated(aNode) {
+        let doc = aNode.ownerDocument;
+        let box = doc.createXULElement("box");
+        box.className = "toolbarbutton-animatable-box";
+        for (let layer of ["rest", "flare", "settled"]) {
+          let flame = doc.createXULElement("box");
+          flame.className = `toolbarbutton-flame toolbarbutton-flame-${layer}`;
+          box.appendChild(flame);
+        }
+        aNode.appendChild(box);
+      },
       onViewShowing(aEvent) {
         ResetPBMPanel.onViewShowing(aEvent);
       },
