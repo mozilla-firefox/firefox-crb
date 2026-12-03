@@ -139,6 +139,7 @@ class RendererOGL {
   void AccumulateMemoryReport(MemoryReport* aReport);
 
   void SetProfilerUI(const nsACString& aUI);
+  void SetClearColor(wr::ColorF aColor);
 
   wr::Renderer* GetRenderer() { return mRenderer; }
 
