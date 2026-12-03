@@ -146,7 +146,10 @@ void SpeculationRules::UpdateForBaseURLChange() {
 
     auto ruleSetResult = SpeculationRuleSet::Parse(
         NS_ConvertUTF16toUTF8(source), mDocument->GetBaseURI(),
-        mDocument->GetBaseURI());
+        mDocument->GetBaseURI(), mDocument,
+        SourceLocation(mDocument->GetDocumentURI(),
+                       element->GetScriptLineNumber(),
+                       element->GetScriptColumnNumber().oneOriginValue()));
 
     // https://html.spec.whatwg.org/#update-speculation-rules
     // For Step 1, we only remove the existing speculation rule set if the
@@ -610,8 +613,9 @@ NS_IMETHODIMP SpeculationRulesFetcher::OnStreamComplete(
   if (NS_FAILED(NS_GetFinalChannelURI(channel, getter_AddRefs(responseUri)))) {
     return NS_OK;
   }
-  auto result = SpeculationRuleSet::Parse(source, mDocument->GetDocBaseURI(),
-                                          responseUri);
+  auto result = SpeculationRuleSet::Parse(
+      source, mDocument->GetDocBaseURI(), responseUri, mDocument,
+      SourceLocation(do_AddRef(responseUri)));
   if (result.isErr()) {
     return NS_OK;
   }
