@@ -9,6 +9,8 @@
 #include <algorithm>
 
 #include "mozilla/BasePrincipal.h"
+#include "mozilla/ErrorNames.h"
+#include "nsContentUtils.h"
 #include "mozilla/dom/WebExtensionPolicyBinding.h"
 #include "mozilla/extensions/WebExtensionPolicy.h"
 #include "mozIThirdPartyUtil.h"
@@ -129,6 +131,20 @@ static already_AddRefed<nsIURI> PrincipalURI(nsIPrincipal* aPrincipal) {
     (void)BasePrincipal::Cast(aPrincipal)->GetURI(getter_AddRefs(uri));
   }
   return uri.forget();
+}
+
+void LogWebRequestError(const nsAString& aMessage) {
+  nsContentUtils::LogSimpleConsoleError(aMessage, "extension"_ns, false, true);
+}
+
+void LogWebRequestError(const nsACString& aMessage) {
+  LogWebRequestError(NS_ConvertUTF8toUTF16(aMessage));
+}
+
+nsCString WebRequestErrorName(nsresult aRv) {
+  nsAutoCString name;
+  GetErrorName(aRv, name);
+  return std::move(name);
 }
 
 static const char* const kEventNames[] = {
