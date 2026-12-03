@@ -116,6 +116,7 @@ add_task(async function () {
         page: TEST_3RD_PARTY_PAGE_WO,
         blockingCallback: (async _ => {}).toString(),
         nonBlockingCallback: (async _ => {}).toString(),
+        expectStorageAccess: true,
       },
     ],
     async function (obj) {
