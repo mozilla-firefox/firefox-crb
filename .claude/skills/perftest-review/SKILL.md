@@ -26,8 +26,8 @@ This step is done when each command passes, or when a failure also happens on th
 | `taskcluster/kinds/{browsertime,talos,perftest,fetch,toolchain}/**`, `taskcluster/test_configs/**`, `.cron.yml` | `./mach python-test taskcluster/gecko_taskgraph/test` and `./mach python-test taskcluster/test`, then `./mach taskgraph full` |
 | `taskcluster/kinds/test/**`, `taskcluster/config.yml`, `taskcluster/gecko_taskgraph/transforms/**` | the row above, plus `./mach python-test tools/tryselect/test` |
 | any other `taskcluster/**/*.py` (for example `gecko_taskgraph/morph.py`, `target_tasks.py`) | the same commands as the first taskcluster row |
-| `python/mozperftest/**`, `testing/perfdocs/**`, any perfdocs `config.yml` or `index.md` | `./mach perftest-test`, then `./mach lint -l perfdocs .` |
-| `testing/performance/**` | `./mach lint -l perfdocs .` |
+| `python/mozperftest/**`, `testing/perfdocs/**`, any perfdocs `config.yml` or `index.md` | `./mach perftest-test`, then `./mach perfdocs --generate` |
+| `testing/performance/**` | `./mach perfdocs --generate` |
 | `testing/raptor/**` | `./mach python-test --subsuite raptor` and `./mach perftest-test` |
 | `testing/talos/**` | `./mach python-test --subsuite talos` and `./mach perftest-test` |
 | `testing/condprofile/**` | `./mach python-test --subsuite condprof` |
