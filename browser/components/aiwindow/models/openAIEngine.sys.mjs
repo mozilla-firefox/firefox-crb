@@ -16,6 +16,7 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 const APIKEY_PREF = "browser.smartwindow.apiKey";
 const ENDPOINT_PREF = "browser.smartwindow.endpoint";
 const CUSTOM_ENDPOINT_PREF = "browser.smartwindow.customEndpoint";
+const MLPA_MOCK_ERROR_PREF = "browser.smartwindow.mlpa.mockError";
 const CUSTOM_MODEL_CHOICE_ID = "0";
 const DEFAULT_ENGINE_ID = "smart-openai";
 
@@ -344,7 +345,8 @@ export class openAIEngine {
    * @returns {object}                  LLM response
    */
   async _runWithAuth(content) {
-    const { signal, ...engineContent } = content;
+    const { signal, ...rest } = content;
+    const engineContent = this.#withMockError(rest);
     try {
       return await this.engineInstance.run(engineContent, {
         signal,
@@ -424,6 +426,47 @@ export class openAIEngine {
   }
 
   /**
+   * Asks MLPA to answer with the error code from the mock error pref, for
+   * testing error handling end to end.
+   *
+   * @param {object} request
+   * @returns {object}
+   */
+  #withMockError(request) {
+    const mockErrorHeaders = openAIEngine.mockErrorHeaders(
+      "chat",
+      request.streamOptions?.enabled
+        ? "x-mlpa-mock-error-after-chunks"
+        : "x-mlpa-mock-error"
+    );
+    if (
+      !Object.keys(mockErrorHeaders).length ||
+      this.isCustomEndpoint ||
+      this.#onDevice
+    ) {
+      return request;
+    }
+    return {
+      ...request,
+      requestHeaders: { ...request.requestHeaders, ...mockErrorHeaders },
+    };
+  }
+
+  /**
+   * The mock error pref is a JSON object mapping a target to the error code
+   * sent to MLPA as is, e.g. {"chat": 12, "refresh": "upstream-501"}.
+   *
+   * @param {"chat"|"refresh"|"issue"} target The kind of MLPA request
+   * @param {string} [header] Name of the header carrying the code
+   * @returns {object} Headers asking MLPA to answer with the error code the
+   *   pref sets for target, or no headers if it sets none
+   */
+  static mockErrorHeaders(target, header = "x-mlpa-mock-error") {
+    const code = openAIEngine.mlpaMockError[target];
+    return code ? { [header]: String(code) } : {};
+  }
+
+  /**
    * @param {Error} error
    * @returns {{status: number, error: number|string|undefined}|null} The HTTP
    *   status and body error code if the server rejected the request's token
@@ -443,7 +486,8 @@ export class openAIEngine {
    */
   async *_runWithGeneratorAuth(options) {
     // AbortSignal cannot be cloned via postMessage (structured clone algorithm).
-    const { signal, ...engineOptions } = options;
+    const { signal, ...rest } = options;
+    const engineOptions = this.#withMockError(rest);
     try {
       yield* yieldUntilAborted(
         this.engineInstance.runWithGenerator(engineOptions, {
@@ -560,3 +604,18 @@ async function* yieldUntilAborted(generator, signal) {
 XPCOMUtils.defineLazyPreferenceGetter(openAIEngine, "endpoint", ENDPOINT_PREF);
 
 XPCOMUtils.defineLazyPreferenceGetter(openAIEngine, "apiKey", APIKEY_PREF);
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  openAIEngine,
+  "mlpaMockError",
+  MLPA_MOCK_ERROR_PREF,
+  "{}",
+  null,
+  value => {
+    try {
+      return JSON.parse(value) ?? {};
+    } catch {
+      return {};
+    }
+  }
+);
