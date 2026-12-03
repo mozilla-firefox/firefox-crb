@@ -1330,7 +1330,16 @@ void Range::UpdateEnabledCallbacks() {
   const bool enablesNewCallbacks = callbacks & ~EnabledCallbacks();
   SetEnabledCallbacks(callbacks);
   if (enablesNewCallbacks && mRoot) {
-    mRoot->AddMutationObserverCallbackBits(this);
+    AddEnabledCallbacksTo(*mRoot);
+  }
+}
+
+void Range::AddEnabledCallbacksTo(nsINode& aRoot) {
+  // A document keeps its ranges out of its mutation observers.
+  if (Document* doc = Document::FromNode(aRoot)) {
+    doc->AddLiveRangeCallbacks(EnabledCallbacks());
+  } else {
+    aRoot.AddMutationObserverCallbackBits(this);
   }
 }
 
@@ -1362,10 +1371,18 @@ void Range::DoSetRange(
 
   if (mRoot != aRootNode) {
     if (mRoot) {
-      mRoot->RemoveMutationObserver(this);
+      if (Document* doc = Document::FromNode(mRoot)) {
+        doc->RemoveLiveRange(*this);
+      } else {
+        mRoot->RemoveMutationObserver(this);
+      }
     }
     if (aRootNode) {
-      aRootNode->AddMutationObserver(this);
+      if (Document* doc = Document::FromNode(aRootNode)) {
+        doc->AddLiveRange(*this);
+      } else {
+        aRootNode->AddMutationObserver(this);
+      }
     }
   }
   bool checkCommonAncestor =
@@ -1394,7 +1411,7 @@ void Range::DoSetRange(
     // UpdateCommonAncestorIfNecessary() can enable callbacks, and then
     // UpdateEnabledCallbacks() adds the bits to the old root.
     if (aRootNode && (EnabledCallbacks() & ~callbacksOnNewRoot)) {
-      aRootNode->AddMutationObserverCallbackBits(this);
+      AddEnabledCallbacksTo(*aRootNode);
     }
     mRoot = aRootNode;
   }
