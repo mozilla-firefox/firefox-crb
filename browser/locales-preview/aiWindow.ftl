@@ -476,6 +476,20 @@ smartwindow-aitab-open-current =
 smartwindow-aitab-open-new =
     .label = Open in new tab
 
+# Infobar on the tab the user was on while a Smart Page they asked for from a
+# tab menu is being created.
+smartwindow-aitab-creating-notification = Creating your page. We’ll let you know when it’s ready.
+smartwindow-aitab-creating-notification-stop =
+    .label = Stop
+# Replaces the infobar above once the page has been created.
+# Variables:
+#   $title (String) - The title of the created page.
+smartwindow-aitab-ready-notification = { $title } is ready
+smartwindow-aitab-ready-notification-open-current =
+    .label = Open in this tab
+smartwindow-aitab-ready-notification-open-new =
+    .label = Open in new tab
+
 smartwindow-aitab-response-card-title = Your { -smart-page-brand-name } is ready
 # Replaces the title above once the page has been deleted.
 smartwindow-aitab-response-card-title-deleted = { -smart-page-brand-name } deleted
