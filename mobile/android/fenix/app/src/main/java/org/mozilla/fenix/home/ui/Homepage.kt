@@ -479,6 +479,8 @@ private fun BannerCardSection(
         )
     }
     nimbusMessage?.apply {
+        LaunchedEffect(message.id) { messageCardInteractor.onMessageDisplayed(message.id) }
+
         Spacer(modifier = Modifier.height(12.dp))
 
         MessageCard(
