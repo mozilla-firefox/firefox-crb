@@ -46,6 +46,8 @@ class PowerSaveModeFeature(
     private val powerManagerInfoProvider: PowerManagerInfoProvider = DefaultPowerManagerInfoProvider(context),
 ) : LifecycleAwareFeature {
 
+    private val status = PowerSavingModeStatus(context, settings, powerManagerInfoProvider)
+
     @VisibleForTesting internal var isRegistered = false
 
     @VisibleForTesting internal var isBatteryReceiverRegistered = false
@@ -70,32 +72,6 @@ class PowerSaveModeFeature(
             }
         }
     }
-
-    /**
-     * Whether Power Saving Mode is currently active: it must be allowed, and either turned on manually or turned on
-     * automatically with one of its enabled triggers detected.
-     */
-    private val isPowerSavingModeActive: Boolean
-        get() {
-            if (!settings.powerSavingModeAllowed) return false
-            return settings.powerSavingModeManuallyEnabled ||
-                (settings.powerSavingModeAutoEnabled && (isLowPowerTriggered || isBatteryTriggered))
-        }
-
-    private val isLowPowerTriggered: Boolean
-        get() = settings.powerSavingModeLowPowerTriggerEnabled && powerManagerInfoProvider.isPowerSaveMode()
-
-    private val isBatteryTriggered: Boolean
-        get() {
-            val state = batteryState ?: return false
-            return !state.isPluggedIn && state.level <= settings.powerSavingModeBatteryThreshold
-        }
-
-    private val shouldMonitorBattery: Boolean
-        get() =
-            settings.powerSavingModeAllowed &&
-                settings.powerSavingModeAutoEnabled &&
-                settings.powerSavingModeBatteryTriggerEnabled
 
     private val powerSavingModePreferenceKeys by lazy {
         setOf(
@@ -144,7 +120,7 @@ class PowerSaveModeFeature(
     }
 
     private fun updateBatteryMonitoring() {
-        if (!shouldMonitorBattery) {
+        if (!status.shouldMonitorBattery) {
             stopBatteryMonitoring()
         } else if (!isBatteryReceiverRegistered) {
             isBatteryReceiverRegistered = true
@@ -180,7 +156,7 @@ class PowerSaveModeFeature(
     }
 
     private fun updatePowerSavingModeState() {
-        val isActive = isPowerSavingModeActive
+        val isActive = status.isActive(batteryState)
         if (appStore.state.isPowerSavingModeActive != isActive) {
             appStore.dispatch(AppAction.PowerSavingModeAction.Changed(isActive))
         }
