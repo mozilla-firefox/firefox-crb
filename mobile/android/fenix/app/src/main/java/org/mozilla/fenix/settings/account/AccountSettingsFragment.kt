@@ -410,9 +410,20 @@ class AccountSettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFr
 
     private fun setupDeviceSyncPreferenceListener() {
         if (isNewUiEnabled && isSyncDecouplingEnabled) {
+            childFragmentManager.setFragmentResultListener(
+                TurnOffSyncDialogFragment.REQUEST_KEY,
+                viewLifecycleOwner,
+            ) { _, _ ->
+                updateSyncConnection(connect = false)
+            }
+
             requirePreference<TwoStatePreference>(R.string.pref_key_sync_enable_sync).apply {
                 setOnPreferenceChangeListener { _, checked ->
-                    updateSyncConnection(connect = checked as Boolean)
+                    if (checked as Boolean) {
+                        updateSyncConnection(connect = true)
+                    } else {
+                        showTurnOffSyncDialog()
+                    }
                     false
                 }
             }
@@ -422,6 +433,12 @@ class AccountSettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFr
                     accountManager.syncConnectionState.collect(::updateDeviceSyncPreference)
                 }
             }
+        }
+    }
+
+    private fun showTurnOffSyncDialog() {
+        if (childFragmentManager.findFragmentByTag(TurnOffSyncDialogFragment.TAG) == null) {
+            TurnOffSyncDialogFragment().showNow(childFragmentManager, TurnOffSyncDialogFragment.TAG)
         }
     }
 
