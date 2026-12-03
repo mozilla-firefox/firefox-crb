@@ -455,6 +455,16 @@ interface ChannelWrapper : EventTarget {
                               optional boolean merge = false);
 
   /**
+   * For HTTP requests: a header changer for the request headers, if request
+   * is true, or for the response headers. It keeps the current headers, which
+   * the listeners' changes are relative to.
+   *
+   * Throws like getRequestHeaders() and getResponseHeaders().
+   */
+  [Throws, NewObject]
+  MozWebRequestHeaderChanger createHeaderChanger(boolean request);
+
+  /**
    * Provides the tracking classification data when it is available.
    */
   [Cached, Frozen, GetterThrows, Pure]
@@ -549,6 +559,27 @@ dictionary MozProxyInfo {
 dictionary MozFrameAncestorInfo {
   required ByteString url;
   required unsigned long long frameId;
+};
+
+/**
+ * Applies the header changes of webRequest listeners for one event.
+ */
+[ChromeOnly, Exposed=Window]
+interface MozWebRequestHeaderChanger {
+  /**
+   * The headers when the changer was created, which are sent to the
+   * listeners.
+   */
+  [Cached, Constant]
+  readonly attribute sequence<MozHTTPHeader> headers;
+
+  /**
+   * Applies a listener's requestHeaders or responseHeaders result. Headers
+   * that are missing from the result are removed, new or changed ones are
+   * set. Errors, including an invalid header array, are logged to the
+   * console. The policy is used for permission checks.
+   */
+  undefined applyChanges(any headers, WebExtensionPolicy? policy);
 };
 
 /**
