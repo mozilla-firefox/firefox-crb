@@ -167,6 +167,7 @@
 
   /* Must hide the overflowing rows while the view is updating */
   &[hidden] {
+    /* Also loaded into the smartbar's shadow root, which the base sheet's [hidden] rule doesn't reach. */
     display: none !important;
   }
 
