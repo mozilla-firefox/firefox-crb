@@ -116,7 +116,7 @@ describe("Smartbar chat telemetry", () => {
       await selectExplicitSmartbarAction(browser, "chat");
       await waitForSmartbarAction(browser, "chat");
 
-      await submitSmartbar(browser);
+      await submitSmartbar(browser, { action: null });
 
       const events = Glean.smartWindow.chatSubmit.testGetValue();
       Assert.equal(
