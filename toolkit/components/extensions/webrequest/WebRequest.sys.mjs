@@ -28,11 +28,6 @@ ChromeUtils.defineLazyGetter(
   }
 );
 
-// URI schemes that service workers are allowed to load scripts from (any other
-// scheme is not allowed by the specs and it is not expected by the service workers
-// internals neither, which would likely trigger unexpected behaviors).
-const ALLOWED_SERVICEWORKER_SCHEMES = ["https", "http", "moz-extension"];
-
 function runLater(job) {
   Services.tm.dispatchToMainThread(job);
 }
@@ -82,33 +77,6 @@ function isThenable(value) {
 }
 
 // Verify a requested redirect and throw a more explicit error.
-function verifyRedirect(channel, redirectUri, finalUrl, addonId) {
-  const { isServiceWorkerScript } = channel;
-
-  if (
-    isServiceWorkerScript &&
-    channel.loadInfo?.internalContentPolicyType ===
-      Ci.nsIContentPolicy.TYPE_INTERNAL_SERVICE_WORKER
-  ) {
-    throw new Error(
-      `Invalid redirectUrl ${redirectUri?.spec} on service worker main script ${finalUrl} requested by ${addonId}`
-    );
-  }
-
-  if (
-    isServiceWorkerScript &&
-    (channel.loadInfo?.internalContentPolicyType ===
-      Ci.nsIContentPolicy.TYPE_INTERNAL_WORKER_IMPORT_SCRIPTS ||
-      channel.loadInfo?.internalContentPolicyType ===
-        Ci.nsIContentPolicy.TYPE_INTERNAL_WORKER_STATIC_MODULE) &&
-    !ALLOWED_SERVICEWORKER_SCHEMES.includes(redirectUri?.scheme)
-  ) {
-    throw new Error(
-      `Invalid redirectUrl ${redirectUri?.spec} on service worker imported script ${finalUrl} requested by ${addonId}`
-    );
-  }
-}
-
 // Copies the event details for one listener: the common details from
 // ChannelWrapper.getEventDetails, the event-specific data and the
 // per-listener requestHeaders, responseHeaders and requestBody.
@@ -733,95 +701,15 @@ HttpObserverManager = {
           }
         }
 
-        if (result.cancel) {
-          channel.resume();
-          channel.cancel(
-            Cr.NS_ERROR_ABORT,
-            Ci.nsILoadInfo.BLOCKING_REASON_EXTENSION_WEBREQUEST
-          );
-          ChromeUtils.addProfilerMarker(
-            "Extension Canceled",
-            { category: "Network" },
-            `${kind} ${finalURL} canceled by ${opts.addonId} (chanId: ${chanId})`
-          );
-          if (opts.policy) {
-            let properties = channel.channel.QueryInterface(
-              Ci.nsIWritablePropertyBag
-            );
-            properties.setProperty("cancelledByExtension", opts.policy.id);
-          }
+        if (
+          channel.applyBlockingResult(
+            kind,
+            result,
+            opts.policy ?? null,
+            String(opts.addonId)
+          )
+        ) {
           return;
-        }
-
-        if (result.redirectUrl) {
-          try {
-            const { redirectUrl } = result;
-            channel.resume();
-            const redirectUri = Services.io.newURI(redirectUrl);
-            verifyRedirect(channel, redirectUri, finalURL, opts.addonId);
-            channel.redirectTo(redirectUri);
-            ChromeUtils.addProfilerMarker(
-              "Extension Redirected",
-              { category: "Network" },
-              `${kind} ${finalURL} redirected to ${redirectUrl} by ${opts.addonId} (chanId: ${chanId})`
-            );
-            if (opts.policy) {
-              let properties = channel.channel.QueryInterface(
-                Ci.nsIWritablePropertyBag
-              );
-              properties.setProperty("redirectedByExtension", opts.policy.id);
-            }
-
-            // Web Extensions using the WebRequest API are allowed
-            // to redirect a channel to a data: URI, hence we mark
-            // the channel to let the redirect blocker know. Please
-            // note that this marking needs to happen after the
-            // channel.redirectTo is called because the channel's
-            // RedirectTo() implementation explicitly drops the flag
-            // to avoid additional redirects not caused by the
-            // Web Extension.
-            channel.loadInfo.allowInsecureRedirectToDataURI = true;
-
-            // To pass CORS checks, we pretend the current request's
-            // response allows the triggering origin to access.
-            let origin = channel.getRequestHeader("Origin");
-            if (origin) {
-              channel.setResponseHeader("Access-Control-Allow-Origin", origin);
-              channel.setResponseHeader(
-                "Access-Control-Allow-Credentials",
-                "true"
-              );
-
-              // Compute an arbitrary 'Access-Control-Allow-Headers'
-              // for the  internal Redirect
-
-              let allowHeaders = channel
-                .getRequestHeaders()
-                .map(header => header.name)
-                .join();
-              channel.setResponseHeader(
-                "Access-Control-Allow-Headers",
-                allowHeaders
-              );
-
-              channel.setResponseHeader(
-                "Access-Control-Allow-Methods",
-                channel.method
-              );
-            }
-
-            return;
-          } catch (e) {
-            Cu.reportError(e);
-          }
-        }
-
-        if (result.upgradeToSecure && kind === "onBeforeRequest") {
-          try {
-            channel.upgradeToSecure();
-          } catch (e) {
-            Cu.reportError(e);
-          }
         }
 
         if (opts.requestHeaders && result.requestHeaders && requestHeaders) {

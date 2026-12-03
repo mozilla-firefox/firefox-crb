@@ -4,6 +4,7 @@
 
 #include "ChannelWrapper.h"
 #include "mozilla/extensions/WebRequestHeaders.h"
+#include "mozilla/extensions/WebRequestResults.h"
 
 #include <memory>
 
@@ -445,6 +446,36 @@ void ChannelWrapper::GetEventDetails(
   if (NS_FAILED(rv)) {
     aRv.Throw(rv);
   }
+}
+
+bool ChannelWrapper::ApplyBlockingResult(
+    JSContext* aCx, const nsACString& aEventName, JS::Handle<JS::Value> aResult,
+    WebExtensionPolicy* aPolicy, const nsACString& aAddonId, ErrorResult& aRv) {
+  Maybe<WebRequestEvent> event = WebRequestEventFromName(aEventName);
+  if (!event) {
+    aRv.ThrowTypeError("Unknown webRequest event");
+    return false;
+  }
+  WebRequestBlockingResult result;
+  if (!ParseBlockingResult(aCx, aResult, result)) {
+    aRv.NoteJSContextException(aCx);
+    return false;
+  }
+  nsCOMPtr<nsIHttpChannel> chan = MaybeHttpChannel();
+  if (!chan) {
+    return false;
+  }
+  if (result.mCancel || !result.mRedirectUrl.IsEmpty()) {
+    Resume(aRv);
+    if (aRv.Failed()) {
+      return false;
+    }
+  }
+  RefPtr<ChannelWrapper> self = this;
+  WebRequestResultOutcome outcome = extensions::ApplyBlockingResult(
+      chan, *event, result, aPolicy ? aPolicy->Core() : nullptr, aAddonId,
+      [self]() { self->ErrorCheck(); });
+  return outcome != WebRequestResultOutcome::Continue;
 }
 
 already_AddRefed<WebRequestHeaderChanger> ChannelWrapper::CreateHeaderChanger(
