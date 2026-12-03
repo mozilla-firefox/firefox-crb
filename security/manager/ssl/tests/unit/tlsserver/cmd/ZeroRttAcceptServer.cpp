@@ -535,6 +535,11 @@ void HandleHttpConnection(PRFileDesc* aSocket,
   fprintf(stderr, "ZeroRttAcceptServer: peek picked host=%s\n",
           sniHost ? sniHost->mHostName : "<none>");
 
+  // On loopback a resumed handshake can complete within the client's first
+  // handshake call, before it decides to send early data. Delay our reply so
+  // the client always gets the chance to write 0-RTT data.
+  PR_Sleep(PR_MillisecondsToInterval(50));
+
   // Inline SetupTLS so we can inject SSL_SetNextProtoNego between
   // SSL_ImportFD and SSL_ResetHandshake. Setting ALPN after
   // SSL_ResetHandshake (what the shared SetupTLS does) appears not
