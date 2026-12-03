@@ -30,6 +30,8 @@ namespace layers {
 
 class GpuFence;
 class NativeLayer;
+class NativeLayerAndroid;
+class NativeLayerRootAndroid;
 class NativeLayerCA;
 class NativeLayerRemoteMac;
 class NativeLayerRemoteWayland;
@@ -49,6 +51,7 @@ class NativeLayerRoot {
  public:
   NS_INLINE_DECL_THREADSAFE_REFCOUNTING(NativeLayerRoot)
 
+  virtual NativeLayerRootAndroid* AsNativeLayerRootAndroid() { return nullptr; }
   virtual NativeLayerRootCA* AsNativeLayerRootCA() { return nullptr; }
   virtual NativeLayerRootWayland* AsNativeLayerRootWayland() { return nullptr; }
 
@@ -145,6 +148,7 @@ class NativeLayer {
  public:
   NS_INLINE_DECL_THREADSAFE_REFCOUNTING(NativeLayer)
 
+  virtual NativeLayerAndroid* AsNativeLayerAndroid() { return nullptr; }
   virtual NativeLayerCA* AsNativeLayerCA() { return nullptr; }
   virtual NativeLayerRemoteMac* AsNativeLayerRemoteMac() { return nullptr; }
   virtual NativeLayerRemoteWayland* AsNativeLayerRemoteWayland() {
