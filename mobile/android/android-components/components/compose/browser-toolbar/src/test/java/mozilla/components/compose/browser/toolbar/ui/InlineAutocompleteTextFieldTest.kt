@@ -4,6 +4,8 @@
 
 package mozilla.components.compose.browser.toolbar.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -18,6 +20,7 @@ import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -27,6 +30,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
@@ -664,6 +668,34 @@ class InlineAutocompleteTextFieldTest {
                 onAutofillRequested = null,
             )
     }
+
+    @Test
+    @Config(shadows = [ShadowMagnifier::class])
+    fun `GIVEN a selection WHEN pasting from the menu THEN replace the selected text`() {
+        val clipboardManager = testContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboardManager.setPrimaryClip(ClipData.newPlainText("test", "firefox"))
+        val textToolbar = CapturingTextToolbar()
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalTextToolbar provides textToolbar) {
+                InlineAutocompleteTextField(
+                    query = "mozilla.org",
+                    hint = "",
+                    suggestion = null,
+                    showQueryAsPreselected = false,
+                    usePrivateModeQueries = false,
+                )
+            }
+        }
+        val field = composeTestRule.onNodeWithTag(ADDRESSBAR_SEARCH_BOX)
+
+        field.performTouchInput { longClick(position = centerLeft) }
+        field.performSemanticsAction(SemanticsActions.SetSelection) { it(8, 3, true) }
+        composeTestRule.waitForIdle()
+        requireNotNull(textToolbar.pasteAction) { "The contextual menu was not shown with a paste action" }.invoke()
+        composeTestRule.waitForIdle()
+
+        field.assertTextEquals("mozfirefoxorg")
+    }
 }
 
 @Implements(Magnifier::class)
@@ -677,4 +709,26 @@ internal class ShadowMagnifier {
     @Implementation fun dismiss() {}
 
     @Implementation fun update() {}
+}
+
+private class CapturingTextToolbar : TextToolbar {
+    var pasteAction: (() -> Unit)? = null
+
+    override var status: TextToolbarStatus = TextToolbarStatus.Hidden
+        private set
+
+    override fun hide() {
+        status = TextToolbarStatus.Hidden
+    }
+
+    override fun showMenu(
+        rect: Rect,
+        onCopyRequested: (() -> Unit)?,
+        onPasteRequested: (() -> Unit)?,
+        onCutRequested: (() -> Unit)?,
+        onSelectAllRequested: (() -> Unit)?,
+    ) {
+        pasteAction = onPasteRequested ?: pasteAction
+        status = TextToolbarStatus.Shown
+    }
 }
