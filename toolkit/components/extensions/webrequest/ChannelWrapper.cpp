@@ -21,7 +21,6 @@
 #include "mozilla/Components.h"
 #include "mozilla/ErrorNames.h"
 #include "mozilla/ExtensionPolicyService.h"
-#include "mozilla/Try.h"
 #include "mozilla/dom/ContentParent.h"
 #include "mozilla/dom/RemoteType.h"
 #include "mozilla/dom/Element.h"
@@ -53,35 +52,6 @@ namespace mozilla {
 namespace extensions {
 
 #define CHANNELWRAPPER_PROP_KEY u"ChannelWrapper::CachedInstance"_ns
-
-using CF = nsIClassifiedChannel::ClassificationFlags;
-using MUC = MozUrlClassificationFlags;
-
-struct ClassificationStruct {
-  uint32_t mFlag;
-  MozUrlClassificationFlags mValue;
-};
-static const ClassificationStruct classificationArray[] = {
-    {CF::CLASSIFIED_FINGERPRINTING, MUC::Fingerprinting},
-    {CF::CLASSIFIED_FINGERPRINTING_CONTENT, MUC::Fingerprinting_content},
-    {CF::CLASSIFIED_CRYPTOMINING, MUC::Cryptomining},
-    {CF::CLASSIFIED_CRYPTOMINING_CONTENT, MUC::Cryptomining_content},
-    {CF::CLASSIFIED_EMAILTRACKING, MUC::Emailtracking},
-    {CF::CLASSIFIED_EMAILTRACKING_CONTENT, MUC::Emailtracking_content},
-    {CF::CLASSIFIED_TRACKING, MUC::Tracking},
-    {CF::CLASSIFIED_TRACKING_AD, MUC::Tracking_ad},
-    {CF::CLASSIFIED_TRACKING_ANALYTICS, MUC::Tracking_analytics},
-    {CF::CLASSIFIED_TRACKING_SOCIAL, MUC::Tracking_social},
-    {CF::CLASSIFIED_TRACKING_CONTENT, MUC::Tracking_content},
-    {CF::CLASSIFIED_SOCIALTRACKING, MUC::Socialtracking},
-    {CF::CLASSIFIED_SOCIALTRACKING_FACEBOOK, MUC::Socialtracking_facebook},
-    {CF::CLASSIFIED_SOCIALTRACKING_LINKEDIN, MUC::Socialtracking_linkedin},
-    {CF::CLASSIFIED_SOCIALTRACKING_TWITTER, MUC::Socialtracking_twitter},
-    {CF::CLASSIFIED_ANY_BASIC_TRACKING, MUC::Any_basic_tracking},
-    {CF::CLASSIFIED_ANY_STRICT_TRACKING, MUC::Any_strict_tracking},
-    {CF::CLASSIFIED_ANY_SOCIAL_TRACKING, MUC::Any_social_tracking},
-    {CF::CLASSIFIED_CONSENTMANAGER, MUC::Consentmanager},
-    {CF::CLASSIFIED_ANTIFRAUD, MUC::Antifraud}};
 
 /*****************************************************************************
  * Lifetimes
@@ -722,60 +692,28 @@ MozContentPolicyType ChannelWrapper::Type() const {
 }
 
 void ChannelWrapper::GetMethod(nsCString& aMethod) const {
-  if (nsCOMPtr<nsIHttpChannel> chan = MaybeHttpChannel()) {
-    (void)chan->GetRequestMethod(aMethod);
+  if (HaveChannel()) {
+    Info().GetMethod(aMethod);
   }
 }
 
-/*****************************************************************************
- * ...
- *****************************************************************************/
-
 uint32_t ChannelWrapper::StatusCode() const {
-  uint32_t result = 0;
-  if (nsCOMPtr<nsIHttpChannel> chan = MaybeHttpChannel()) {
-    (void)chan->GetResponseStatus(&result);
-  }
-  return result;
+  return HaveChannel() ? Info().StatusCode() : 0;
 }
 
 void ChannelWrapper::GetStatusLine(nsCString& aRetVal) const {
-  nsCOMPtr<nsIHttpChannel> chan = MaybeHttpChannel();
-  nsCOMPtr<nsIHttpChannelInternal> internal = do_QueryInterface(chan);
-
-  if (internal) {
-    nsAutoCString statusText;
-    uint32_t major, minor, status;
-    if (NS_FAILED(chan->GetResponseStatus(&status)) ||
-        NS_FAILED(chan->GetResponseStatusText(statusText)) ||
-        NS_FAILED(internal->GetResponseVersion(&major, &minor))) {
-      return;
-    }
-
-    aRetVal = nsPrintfCString("HTTP/%u.%u %u %s", major, minor, status,
-                              statusText.get());
+  if (HaveChannel()) {
+    Info().GetStatusLine(aRetVal);
   }
 }
 
 uint64_t ChannelWrapper::ResponseSize() const {
-  uint64_t result = 0;
-  if (nsCOMPtr<nsIHttpChannel> chan = MaybeHttpChannel()) {
-    (void)chan->GetTransferSize(&result);
-  }
-  return result;
+  return HaveChannel() ? Info().ResponseSize() : 0;
 }
 
 uint64_t ChannelWrapper::RequestSize() const {
-  uint64_t result = 0;
-  if (nsCOMPtr<nsIHttpChannel> chan = MaybeHttpChannel()) {
-    (void)chan->GetRequestSize(&result);
-  }
-  return result;
+  return HaveChannel() ? Info().RequestSize() : 0;
 }
-
-/*****************************************************************************
- * ...
- *****************************************************************************/
 
 already_AddRefed<nsIURI> ChannelWrapper::GetFinalURI() const {
   nsCOMPtr<nsIURI> uri;
@@ -791,108 +729,45 @@ void ChannelWrapper::GetFinalURL(nsString& aRetVal) const {
   }
 }
 
-/*****************************************************************************
- * ...
- *****************************************************************************/
-
-nsresult FillProxyInfo(MozProxyInfo& aDict, nsIProxyInfo* aProxyInfo) {
-  MOZ_TRY(aProxyInfo->GetHost(aDict.mHost));
-  MOZ_TRY(aProxyInfo->GetPort(&aDict.mPort));
-  MOZ_TRY(aProxyInfo->GetType(aDict.mType));
-  MOZ_TRY(aProxyInfo->GetUsername(aDict.mUsername));
-  MOZ_TRY(
-      aProxyInfo->GetProxyAuthorizationHeader(aDict.mProxyAuthorizationHeader));
-  MOZ_TRY(aProxyInfo->GetConnectionIsolationKey(aDict.mConnectionIsolationKey));
-  MOZ_TRY(aProxyInfo->GetFailoverTimeout(&aDict.mFailoverTimeout.Construct()));
-
-  uint32_t flags;
-  MOZ_TRY(aProxyInfo->GetFlags(&flags));
-  aDict.mProxyDNS = flags & nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST;
-
-  return NS_OK;
-}
-
 void ChannelWrapper::GetProxyInfo(dom::Nullable<MozProxyInfo>& aRetVal,
                                   ErrorResult& aRv) const {
-  nsCOMPtr<nsIProxyInfo> proxyInfo;
-  if (nsCOMPtr<nsIProxiedChannel> proxied = QueryChannel()) {
-    (void)proxied->GetProxyInfo(getter_AddRefs(proxyInfo));
+  if (!HaveChannel()) {
+    return;
   }
-  if (proxyInfo) {
-    MozProxyInfo result;
-
-    nsresult rv = FillProxyInfo(result, proxyInfo);
-    if (NS_FAILED(rv)) {
-      aRv.Throw(rv);
-    } else {
-      aRetVal.SetValue(std::move(result));
-    }
+  nsresult rv = Info().GetProxyInfo(aRetVal);
+  if (NS_FAILED(rv)) {
+    aRetVal.SetNull();
+    aRv.Throw(rv);
   }
 }
 
 void ChannelWrapper::GetRemoteAddress(nsCString& aRetVal) const {
   aRetVal.SetIsVoid(true);
-  if (nsCOMPtr<nsIHttpChannelInternal> internal = QueryChannel()) {
-    (void)internal->GetRemoteAddress(aRetVal);
-  }
-}
-
-void FillClassification(
-    Sequence<mozilla::dom::MozUrlClassificationFlags>& classifications,
-    uint32_t classificationFlags, ErrorResult& aRv) {
-  if (classificationFlags == 0) {
-    return;
-  }
-  for (const auto& entry : classificationArray) {
-    if (classificationFlags & entry.mFlag) {
-      if (!classifications.AppendElement(entry.mValue, mozilla::fallible)) {
-        aRv.Throw(NS_ERROR_OUT_OF_MEMORY);
-        return;
-      }
-    }
+  if (HaveChannel()) {
+    Info().GetRemoteAddress(aRetVal);
   }
 }
 
 void ChannelWrapper::GetUrlClassification(
     dom::Nullable<dom::MozUrlClassification>& aRetVal, ErrorResult& aRv) const {
   MozUrlClassification classification;
-  if (nsCOMPtr<nsIHttpChannel> chan = MaybeHttpChannel()) {
-    nsCOMPtr<nsIClassifiedChannel> classified = do_QueryInterface(chan);
-    MOZ_DIAGNOSTIC_ASSERT(
-        classified,
-        "Must be an object inheriting from both nsIHttpChannel and "
-        "nsIClassifiedChannel");
-    uint32_t classificationFlags;
-    classified->GetFirstPartyClassificationFlags(&classificationFlags);
-    FillClassification(classification.mFirstParty, classificationFlags, aRv);
-    if (aRv.Failed()) {
+  if (HaveChannel()) {
+    nsresult rv = Info().GetUrlClassification(classification);
+    if (NS_FAILED(rv)) {
+      aRv.Throw(rv);
       return;
     }
-    classified->GetThirdPartyClassificationFlags(&classificationFlags);
-    FillClassification(classification.mThirdParty, classificationFlags, aRv);
   }
   aRetVal.SetValue(std::move(classification));
 }
 
 bool ChannelWrapper::ThirdParty() const {
-  nsCOMPtr<mozIThirdPartyUtil> thirdPartyUtil =
-      components::ThirdPartyUtil::Service();
-  if (NS_WARN_IF(!thirdPartyUtil)) {
-    return true;
-  }
-
-  nsCOMPtr<nsIHttpChannel> chan = MaybeHttpChannel();
-  if (!chan) {
+  if (!HaveChannel()) {
     return false;
   }
-
-  bool thirdParty = false;
-  nsresult rv = thirdPartyUtil->IsThirdPartyChannel(chan, nullptr, &thirdParty);
-  if (NS_WARN_IF(NS_FAILED(rv))) {
-    return true;
-  }
-
-  return thirdParty;
+  nsCOMPtr<mozIThirdPartyUtil> thirdPartyUtil =
+      components::ThirdPartyUtil::Service();
+  return Info().ThirdParty(thirdPartyUtil);
 }
 
 /*****************************************************************************

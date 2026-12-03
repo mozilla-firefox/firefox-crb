@@ -14,6 +14,9 @@
 #include "nsIChannel.h"
 #include "nsILoadInfo.h"
 
+class mozIThirdPartyUtil;
+class nsIHttpChannel;
+
 namespace mozilla::extensions {
 
 class WebExtensionPolicyCore;
@@ -58,6 +61,20 @@ class WebRequestInfo {
   int64_t ParentFrameId() const;
   uint64_t DocumentInnerWindowId() const;
   uint64_t ParentDocumentInnerWindowId() const;
+  // HTTP details; empty or 0 for other channels, or before they are known.
+  void GetMethod(nsACString& aRetVal) const;
+  uint32_t StatusCode() const;
+  void GetStatusLine(nsACString& aRetVal) const;
+  uint64_t RequestSize() const;
+  uint64_t ResponseSize() const;
+  // Void if unknown.
+  void GetRemoteAddress(nsACString& aRetVal) const;
+  // Null without a proxy.
+  nsresult GetProxyInfo(dom::Nullable<dom::MozProxyInfo>& aRetVal) const;
+  nsresult GetUrlClassification(dom::MozUrlClassification& aRetVal) const;
+  // True if aThirdPartyUtil is null or fails.
+  bool ThirdParty(mozIThirdPartyUtil* aThirdPartyUtil) const;
+
   // Returns Nothing() when the request has no browsing context.
   Result<Maybe<nsTArray<dom::MozFrameAncestorInfo>>, nsresult> FrameAncestors();
 
@@ -69,6 +86,7 @@ class WebRequestInfo {
   int64_t NormalizeFrameId(uint64_t aId) const;
 
   nsCOMPtr<nsIChannel> mChannel;
+  nsCOMPtr<nsIHttpChannel> mHttpChannel;
   nsCOMPtr<nsILoadInfo> mLoadInfo;
   Maybe<URLInfo> mFinalURL;
   Maybe<URLInfo> mDocumentURL;
