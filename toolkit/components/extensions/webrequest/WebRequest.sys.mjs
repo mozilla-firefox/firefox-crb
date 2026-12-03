@@ -33,16 +33,6 @@ ChromeUtils.defineLazyGetter(
 // internals neither, which would likely trigger unexpected behaviors).
 const ALLOWED_SERVICEWORKER_SCHEMES = ["https", "http", "moz-extension"];
 
-// Response HTTP Headers matching the following patterns are restricted for changes
-// applied by MV3 extensions.
-const MV3_RESTRICTED_HEADERS_PATTERNS = [
-  /^cross-origin-embedder-policy$/,
-  /^cross-origin-opener-policy$/,
-  /^cross-origin-resource-policy$/,
-  /^x-frame-options$/,
-  /^access-control-/,
-];
-
 // Classes of requests that should be sent immediately instead of batched.
 // Covers basically anything that can delay first paint or DOMContentLoaded:
 // top frame HTML, <head> blocking CSS, fonts preflight, sync JS and XHR.
@@ -125,195 +115,6 @@ function verifyRedirect(channel, redirectUri, finalUrl, addonId) {
     throw new Error(
       `Invalid redirectUrl ${redirectUri?.spec} on service worker imported script ${finalUrl} requested by ${addonId}`
     );
-  }
-}
-
-class HeaderChanger {
-  constructor(channel) {
-    this.channel = channel;
-
-    this.array = this.readHeaders();
-  }
-
-  getMap() {
-    if (!this.map) {
-      this.map = new Map();
-      for (let header of this.array) {
-        this.map.set(header.name.toLowerCase(), header);
-      }
-    }
-    return this.map;
-  }
-
-  toArray() {
-    return this.array;
-  }
-
-  validateHeaders(headers) {
-    // We should probably use schema validation for this.
-
-    if (!Array.isArray(headers)) {
-      return false;
-    }
-
-    return headers.every(header => {
-      if (typeof header !== "object" || header === null) {
-        return false;
-      }
-
-      if (typeof header.name !== "string") {
-        return false;
-      }
-
-      return (
-        typeof header.value === "string" || Array.isArray(header.binaryValue)
-      );
-    });
-  }
-
-  applyChanges(headers, opts = {}) {
-    if (!this.validateHeaders(headers)) {
-      Cu.reportError(`Invalid header array: ${uneval(headers)}`);
-      return;
-    }
-
-    let newHeaders = new Set(headers.map(({ name }) => name.toLowerCase()));
-
-    // Remove missing headers.
-    let origHeaders = this.getMap();
-    for (let name of origHeaders.keys()) {
-      if (!newHeaders.has(name)) {
-        this.setHeader(name, "", false, opts, name);
-      }
-    }
-
-    // Set new or changed headers.  If there are multiple headers with the same
-    // name (e.g. Set-Cookie), merge them, instead of having new values
-    // overwrite previous ones.
-    //
-    // When the new value of a header is equal the existing value of the header
-    // (e.g. the initial response set "Set-Cookie: examplename=examplevalue",
-    // and an extension also added the header
-    // "Set-Cookie: examplename=examplevalue") then the header value is not
-    // re-set, but subsequent headers of the same type will be merged in.
-    //
-    // Multiple addons will be able to provide modifications to any headers
-    // listed in the default set.
-    let headersAlreadySet = new Set();
-    for (let { name, value, binaryValue } of headers) {
-      if (binaryValue) {
-        value = String.fromCharCode(...binaryValue);
-      }
-
-      let lowerCaseName = name.toLowerCase();
-      let original = origHeaders.get(lowerCaseName);
-
-      if (!original || value !== original.value) {
-        let shouldMerge = headersAlreadySet.has(lowerCaseName);
-        this.setHeader(name, value, shouldMerge, opts, lowerCaseName);
-      }
-
-      headersAlreadySet.add(lowerCaseName);
-    }
-  }
-}
-
-const checkRestrictedHeaderValue = (value, opts = {}) => {
-  let uri = Services.io.newURI(`https://${value}/`);
-  let { policy } = opts;
-
-  if (policy && !policy.allowedOrigins.matches(uri)) {
-    throw new Error(`Unable to set host header, url missing from permissions.`);
-  }
-
-  if (WebExtensionPolicy.isRestrictedURI(uri)) {
-    throw new Error(`Unable to set host header to restricted url.`);
-  }
-
-  if (policy?.checkGuarded(uri)) {
-    throw new Error(`Unable to set host header to guarded url.`);
-  }
-};
-
-class RequestHeaderChanger extends HeaderChanger {
-  setHeader(name, value, merge, opts, lowerCaseName) {
-    try {
-      if (value && lowerCaseName === "host") {
-        checkRestrictedHeaderValue(value, opts);
-      }
-      this.channel.setRequestHeader(name, value, merge);
-    } catch (e) {
-      Cu.reportError(new Error(`Error setting request header ${name}: ${e}`));
-    }
-  }
-
-  readHeaders() {
-    return this.channel.getRequestHeaders();
-  }
-}
-
-class ResponseHeaderChanger extends HeaderChanger {
-  didModifyCSP = false;
-
-  setHeader(name, value, merge, opts, lowerCaseName) {
-    if (lowerCaseName === "content-security-policy") {
-      // When multiple add-ons change the CSP, enforce the combined (strictest)
-      // policy - see bug 1462989 for motivation.
-      // When value is unset, don't force the header to be merged, to allow
-      // add-ons to clear the header if wanted.
-      if (value) {
-        merge = merge || this.didModifyCSP;
-      }
-
-      // For manifest_version 3 extension, we are currently only allowing to
-      // merge additional CSP strings to the existing ones, which will be initially
-      // stricter than currently allowed to manifest_version 2 extensions, then
-      // following up with either a new permission and/or some more changes to the
-      // APIs (and possibly making the behavior more deterministic than it is for
-      // manifest_version 2 at the moment).
-      if (opts.policy.manifestVersion > 2) {
-        if (value) {
-          // If the given CSP header value is non empty, then it should be
-          // merged to the existing one.
-          merge = true;
-        } else {
-          // If the given CSP header value is empty (which would be clearing the
-          // CSP header), it should be considered a no-op and this.didModifyCSP
-          // shouldn't be changed to true.
-          return;
-        }
-      }
-
-      this.didModifyCSP = true;
-    } else if (
-      opts.policy.manifestVersion > 2 &&
-      this.isResponseHeaderRestricted(lowerCaseName)
-    ) {
-      // TODO (Bug 1787155 and Bug 1273281) open this up to MV3 extensions,
-      // locked behind manifest.json declarative permission and a separate
-      // explicit user-controlled permission (and ideally also check for
-      // changes that would lead to security downgrades).
-      Cu.reportError(
-        `Disallowed change restricted response header ${name} on ${this.channel.finalURL} from ${opts.policy.debugName}`
-      );
-      return;
-    }
-
-    try {
-      this.channel.setResponseHeader(name, value, merge);
-    } catch (e) {
-      Cu.reportError(new Error(`Error setting response header ${name}: ${e}`));
-    }
-  }
-
-  isResponseHeaderRestricted(lowerCaseHeaderName) {
-    return MV3_RESTRICTED_HEADERS_PATTERNS.some(regex =>
-      regex.test(lowerCaseHeaderName)
-    );
-  }
-
-  readHeaders() {
-    return this.channel.getResponseHeaders();
   }
 }
 
@@ -926,15 +727,15 @@ HttpObserverManager = {
         }
 
         if (opts.requestHeaders) {
-          requestHeaders = requestHeaders || new RequestHeaderChanger(channel);
-          data.requestHeaders = requestHeaders.toArray();
+          requestHeaders = requestHeaders || channel.createHeaderChanger(true);
+          data.requestHeaders = requestHeaders.headers;
         }
 
         if (opts.responseHeaders) {
           try {
             responseHeaders =
-              responseHeaders || new ResponseHeaderChanger(channel);
-            data.responseHeaders = responseHeaders.toArray();
+              responseHeaders || channel.createHeaderChanger(false);
+            data.responseHeaders = responseHeaders.headers;
           } catch (e) {
             /* headers may not be available on some redirects */
           }
@@ -1123,11 +924,11 @@ HttpObserverManager = {
         }
 
         if (opts.requestHeaders && result.requestHeaders && requestHeaders) {
-          requestHeaders.applyChanges(result.requestHeaders, opts);
+          requestHeaders.applyChanges(result.requestHeaders, opts.policy);
         }
 
         if (opts.responseHeaders && result.responseHeaders && responseHeaders) {
-          responseHeaders.applyChanges(result.responseHeaders, opts);
+          responseHeaders.applyChanges(result.responseHeaders, opts.policy);
         }
       }
 
