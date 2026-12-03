@@ -77,6 +77,43 @@ class WebPlatformTestsRunnerSetup(MozbuildObject):
 
         return kwargs
 
+    def kwargs_test_types(self, kwargs):
+        """Restrict the test types to wdspec and aamtest when only such tests
+        are included, so that run info reflects their defaults."""
+        from wptrunner import wpttest
+
+        if not kwargs["include"] or set(kwargs["test_types"]) != wpttest.enabled_tests:
+            return kwargs
+
+        def rel_url(item):
+            path = os.path.abspath(item)
+            if os.path.exists(path):
+                for test_root in kwargs["test_paths"].values():
+                    rel_path = os.path.relpath(path, test_root.tests_path)
+                    if not rel_path.startswith(os.pardir):
+                        return rel_path.replace(os.sep, "/") + "/"
+                return ""
+            url = "/" + item.lstrip("/")
+            url_base = max(
+                (base for base in kwargs["test_paths"] if url.startswith(base)),
+                key=len,
+            )
+            return url[len(url_base) :] + "/"
+
+        def test_type(item):
+            url = rel_url(item)
+            if url.startswith(("webdriver/", "infrastructure/webdriver/")):
+                return "wdspec"
+            if "aamtests" in url.split("/"):
+                return "aamtest"
+            return None
+
+        test_types = {test_type(item) for item in kwargs["include"]}
+        if None not in test_types:
+            kwargs["test_types"] = sorted(test_types)
+
+        return kwargs
+
     def kwargs_firefox(self, kwargs):
         """Setup kwargs specific to running Firefox and other gecko browsers"""
         from wptrunner import wptcommandline
@@ -115,7 +152,7 @@ class WebPlatformTestsRunnerSetup(MozbuildObject):
 
         kwargs = wptcommandline.check_args(kwargs)
 
-        return kwargs
+        return self.kwargs_test_types(kwargs)
 
     def kwargs_firefox_android(self, kwargs):
         from wptrunner import wptcommandline
@@ -156,7 +193,7 @@ class WebPlatformTestsRunnerSetup(MozbuildObject):
 
         kwargs = wptcommandline.check_args(kwargs)
 
-        return kwargs
+        return self.kwargs_test_types(kwargs)
 
     def kwargs_wptrun(self, kwargs):
         """Setup kwargs for wpt-run which is only used for non-gecko browser products"""
