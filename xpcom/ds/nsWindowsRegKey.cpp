@@ -4,6 +4,7 @@
 
 #include "nsWindowsRegKey.h"
 
+#include <userenv.h>
 #include <windows.h>
 
 #include "mozilla/RefPtr.h"
@@ -22,12 +23,35 @@ class nsWindowsRegKey final : public nsIWindowsRegKey {
   nsWindowsRegKey() = default;
 
  private:
-  ~nsWindowsRegKey() = default;
+  ~nsWindowsRegKey() { LeaveCriticalPolicySection(); }
 
   WinRegistry::Key mKey;
+  HANDLE mPolicySection = nullptr;
 };
 
 NS_IMPL_ISUPPORTS(nsWindowsRegKey, nsIWindowsRegKey)
+
+NS_IMETHODIMP
+nsWindowsRegKey::EnterCriticalPolicySection(uint32_t aRootKey) {
+  bool machine = aRootKey == uint32_t(ROOT_KEY_LOCAL_MACHINE);
+  if (!machine && aRootKey != uint32_t(ROOT_KEY_CURRENT_USER)) {
+    return NS_ERROR_INVALID_ARG;
+  }
+  if (mPolicySection) {
+    return NS_ERROR_ALREADY_INITIALIZED;
+  }
+  mPolicySection = ::EnterCriticalPolicySection(machine);
+  return mPolicySection ? NS_OK : NS_ERROR_FAILURE;
+}
+
+NS_IMETHODIMP
+nsWindowsRegKey::LeaveCriticalPolicySection() {
+  if (mPolicySection) {
+    ::LeaveCriticalPolicySection(mPolicySection);
+    mPolicySection = nullptr;
+  }
+  return NS_OK;
+}
 
 NS_IMETHODIMP
 nsWindowsRegKey::Close() {

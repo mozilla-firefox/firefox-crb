@@ -22,6 +22,31 @@ add_task(function test_native_registry() {
   run_one_test();
 });
 
+add_task(function test_critical_policy_section() {
+  let key = regKeyComponent.createInstance(nsIWindowsRegKey);
+  Assert.throws(
+    () =>
+      key.enterCriticalPolicySection(nsIWindowsRegKey.ROOT_KEY_CLASSES_ROOT),
+    e => e.result == Cr.NS_ERROR_INVALID_ARG,
+    "Only machine and user policy have a critical section"
+  );
+  for (let root of [
+    nsIWindowsRegKey.ROOT_KEY_CURRENT_USER,
+    nsIWindowsRegKey.ROOT_KEY_LOCAL_MACHINE,
+  ]) {
+    key.enterCriticalPolicySection(root);
+    Assert.throws(
+      () => key.enterCriticalPolicySection(root),
+      /NS_ERROR_ALREADY_INITIALIZED/,
+      "A held critical section can't be entered again"
+    );
+    key.leaveCriticalPolicySection();
+    key.leaveCriticalPolicySection();
+    key.enterCriticalPolicySection(root);
+    key.leaveCriticalPolicySection();
+  }
+});
+
 add_task(function test_MockRegistry() {
   let registry = new MockRegistry();
   registerCleanupFunction(() => {
