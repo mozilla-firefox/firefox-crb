@@ -98,6 +98,8 @@ class HttpConnectionUDP final : public HttpConnectionBase,
   [[nodiscard]] nsresult ForceSendNow();
 
   Http3Stats GetStats();
+  // Whether any packet was received, also after the session is released.
+  bool ReceivedAnyPacket();
 
   void ResetTransaction(nsHttpTransaction* aHttpTransaction);
 
@@ -162,7 +164,11 @@ class HttpConnectionUDP final : public HttpConnectionBase,
 
  private:
   // Http3
+  // Remembers whether mHttp3Session received any packet before releasing it.
+  void RememberReceivedPackets();
+
   RefPtr<Http3Session> mHttp3Session;
+  bool mReceivedPacket = false;
   nsCString mAlpnToken;
   bool mIsInTunnel = false;
   bool mProxyConnectSucceeded = false;

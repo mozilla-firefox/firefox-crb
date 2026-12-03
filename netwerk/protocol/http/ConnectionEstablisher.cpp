@@ -13,6 +13,7 @@
 #include "nsHttpHandler.h"
 #include "nsHttpTransaction.h"
 #include "nsIDNSRecord.h"
+#include "nsQueryObject.h"
 #include "nsSocketTransportService2.h"
 
 // Log on level :5, instead of default :4.
@@ -799,6 +800,8 @@ void UDPConnectionEstablisher::Close(nsresult aReason) {
     } else {
       LOG(("UDPConnectionEstablisher::Close closing connection %p",
            mResultConn.get()));
+      // This attempt did not win.
+      UpdateHttp3NoResponse(/* aCountNoResponse */ true);
       // TODO: for some cases we might want to exclude HTTP/3.
       mResultConn->SetDontExclude();
       mResultConn->Close(aReason);
@@ -845,7 +848,24 @@ void UDPConnectionEstablisher::Finish(nsresult aResult) {
   LOG(("UDPConnectionEstablisher::Finish %p result=%x", this,
        static_cast<uint32_t>(aResult)));
 
+  if (NS_SUCCEEDED(aResult)) {
+    UpdateHttp3NoResponse(/* aCountNoResponse */ false);
+  }
   FinishInternal(aResult);
+}
+
+void UDPConnectionEstablisher::UpdateHttp3NoResponse(bool aCountNoResponse) {
+  RefPtr<HttpConnectionUDP> connUDP = do_QueryObject(mResultConn);
+  uint16_t port = 0;
+  if (!connUDP || NS_FAILED(Addr().GetPort(&port))) {
+    return;
+  }
+  // Any packet back shows UDP to this port gets through.
+  if (connUDP->ReceivedAnyPacket()) {
+    gHttpHandler->ConnMgr()->ResetHttp3NoResponse(port);
+  } else if (aCountNoResponse) {
+    gHttpHandler->ConnMgr()->RecordHttp3NoResponse(port);
+  }
 }
 
 }  // namespace mozilla::net

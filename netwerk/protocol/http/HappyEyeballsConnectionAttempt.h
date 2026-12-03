@@ -188,6 +188,8 @@ class HappyEyeballsConnectionAttempt final : public ConnectionAttempt,
   void ReleaseRealTransaction(nsresult aCloseReason, ConnectionEntry* aEntry);
 
   nsresult CreateHappyEyeballs(ConnectionEntry* ent);
+  // Whether the port an HTTP/3 attempt would use has stopped responding.
+  bool IsHttp3PortBlocked() const;
 
   nsresult ProcessConnectionResult(const NetAddr& aAddr, nsresult aStatus,
                                    uint64_t aId);

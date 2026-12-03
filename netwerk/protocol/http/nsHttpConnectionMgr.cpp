@@ -2709,6 +2709,9 @@ void nsHttpConnectionMgr::OnMsgVerifyTraffic(int32_t, ARefBase*) {
   MOZ_ASSERT(OnSocketThread(), "not on socket thread");
   LOG(("nsHttpConnectionMgr::OnMsgVerifyTraffic\n"));
 
+  // The network changed, so UDP may no longer be blocked.
+  mHttp3NoResponseCounts.Clear();
+
   if (mPruningNoTraffic) {
     // Called in the time gap when the timeout to prune notraffic
     // connections has triggered but the pruning hasn't happened yet.
@@ -4021,6 +4024,30 @@ void nsHttpConnectionMgr::ResetIPFamilyPreference(nsHttpConnectionInfo* ci) {
   if (ent) {
     ent->ResetIPFamilyPreference();
   }
+}
+
+void nsHttpConnectionMgr::RecordHttp3NoResponse(uint16_t aPort) {
+  MOZ_ASSERT(OnSocketThread(), "not on socket thread");
+  if (!StaticPrefs::network_http_http3_no_response_block_threshold()) {
+    return;
+  }
+  uint32_t& count = mHttp3NoResponseCounts.LookupOrInsert(aPort, 0);
+  ++count;
+  LOG(("nsHttpConnectionMgr::RecordHttp3NoResponse port=%u count=%u", aPort,
+       count));
+}
+
+void nsHttpConnectionMgr::ResetHttp3NoResponse(uint16_t aPort) {
+  MOZ_ASSERT(OnSocketThread(), "not on socket thread");
+  mHttp3NoResponseCounts.Remove(aPort);
+}
+
+bool nsHttpConnectionMgr::IsHttp3BlockedOnPort(uint16_t aPort) {
+  MOZ_ASSERT(OnSocketThread(), "not on socket thread");
+  uint32_t threshold =
+      StaticPrefs::network_http_http3_no_response_block_threshold();
+  return threshold &&
+         mHttp3NoResponseCounts.MaybeGet(aPort).valueOr(0) >= threshold;
 }
 
 void nsHttpConnectionMgr::ExcludeHttp2(const nsHttpConnectionInfo* ci) {

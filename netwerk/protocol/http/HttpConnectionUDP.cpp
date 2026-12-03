@@ -706,6 +706,7 @@ void HttpConnectionUDP::Close(nsresult reason, bool aIsShutdown) {
   if (mHttp3Session) {
     mHttp3Session->SetCleanShutdown(true);
     mHttp3Session->Close(reason);
+    RememberReceivedPackets();
     mHttp3Session = nullptr;
   }
 
@@ -1147,6 +1148,7 @@ void HttpConnectionUDP::CloseTransaction(nsAHttpTransaction* trans,
     }
   }
 
+  RememberReceivedPackets();
   mHttp3Session = nullptr;
 
   {
@@ -1340,6 +1342,17 @@ Http3Stats HttpConnectionUDP::GetStats() {
     return Http3Stats();
   }
   return mHttp3Session->GetStats();
+}
+
+void HttpConnectionUDP::RememberReceivedPackets() {
+  if (mHttp3Session && mHttp3Session->GetStats().packets_rx) {
+    mReceivedPacket = true;
+  }
+}
+
+bool HttpConnectionUDP::ReceivedAnyPacket() {
+  RememberReceivedPackets();
+  return mReceivedPacket;
 }
 
 void HttpConnectionUDP::SetDontExclude() {

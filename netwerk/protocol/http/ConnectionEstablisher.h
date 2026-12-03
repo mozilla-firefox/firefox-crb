@@ -184,6 +184,9 @@ class UDPConnectionEstablisher : public ConnectionEstablisher {
 
   nsresult CreateAndConfigureUDPConn();
   void Finish(nsresult aResult) override;
+  // Resets the HTTP/3 no-response count for this attempt's port if any packet
+  // was received. Otherwise counts a no-response if aCountNoResponse is set.
+  void UpdateHttp3NoResponse(bool aCountNoResponse);
 };
 
 enum class ConnectionEstablisherType { TCP, UDP };

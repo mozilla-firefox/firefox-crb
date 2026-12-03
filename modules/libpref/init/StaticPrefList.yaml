@@ -17385,6 +17385,14 @@
   value: 100
   mirror: always
 
+# Number of consecutive HTTP/3 attempts to a UDP port that lose a Happy Eyeballs
+# race or fail without receiving a single packet, after which HTTP/3 is no
+# longer attempted to that port until the network changes. 0 disables the check.
+- name: network.http.http3.no_response_block_threshold
+  type: RelaxedAtomicUint32
+  value: 10
+  mirror: always
+
 # Delay in milliseconds before falling back the proxy’s inner connection
 # from HTTP/3 to HTTP/2/1 after receiving 200 OK.
 - name: network.http.http3.inner_fallback_delay

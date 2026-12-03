@@ -122,6 +122,13 @@ class nsHttpConnectionMgr final : public HttpConnectionMgrShell,
 
   void ResetIPFamilyPreference(nsHttpConnectionInfo*);
 
+  // Track HTTP/3 attempts to a UDP port that ended without any packet back.
+  // Once network.http.http3.no_response_block_threshold is reached, HTTP/3 to
+  // that port is considered blocked until the network changes.
+  void RecordHttp3NoResponse(uint16_t aPort);
+  void ResetHttp3NoResponse(uint16_t aPort);
+  bool IsHttp3BlockedOnPort(uint16_t aPort);
+
   uint16_t MaxRequestDelay() { return mMaxRequestDelay; }
 
   // tracks and untracks active transactions according their throttle status
@@ -329,6 +336,8 @@ class nsHttpConnectionMgr final : public HttpConnectionMgrShell,
   };
   nsClassHashtable<nsUint32HashKey, nsTArray<CoalescedConnection>>
       mCoalescingHash;
+
+  nsTHashMap<nsUint32HashKey, uint32_t> mHttp3NoResponseCounts;
 
   HttpConnectionBase* FindCoalescableConnection(ConnectionEntry* ent,
                                                 bool justKidding, bool aNoHttp2,

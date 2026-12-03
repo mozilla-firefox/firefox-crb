@@ -49,6 +49,7 @@ class HappyEyeballsConnMgrDelegate {
   // entry the connection now lives in, or nullptr if it did not move.
   virtual already_AddRefed<ConnectionEntry> HandOffHttp3OnlyConnection(
       HttpConnectionBase* aConn, ConnectionEntry* aFromEnt) = 0;
+  virtual bool IsHttp3BlockedOnPort(uint16_t aPort) = 0;
 
   // ConnectionEntry
   virtual void InsertIntoActiveConns(ConnectionEntry* aEntry,
