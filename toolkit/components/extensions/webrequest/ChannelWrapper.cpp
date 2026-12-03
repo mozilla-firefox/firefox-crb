@@ -3,6 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 #include "ChannelWrapper.h"
+#include "mozilla/extensions/WebRequestHeaders.h"
 
 #include <memory>
 
@@ -448,6 +449,24 @@ void ChannelWrapper::SetResponseHeader(const nsCString& aHeader,
   if (NS_FAILED(rv)) {
     aRv.Throw(rv);
   }
+}
+
+already_AddRefed<WebRequestHeaderChanger> ChannelWrapper::CreateHeaderChanger(
+    bool aRequest, ErrorResult& aRv) {
+  nsTArray<dom::MozHTTPHeader> headers;
+  if (aRequest) {
+    GetRequestHeaders(headers, aRv);
+  } else {
+    GetResponseHeaders(headers, aRv);
+  }
+  if (aRv.Failed()) {
+    return nullptr;
+  }
+  return MakeAndAddRef<WebRequestHeaderChanger>(
+      this,
+      aRequest ? WebRequestHeaderChanges::Kind::Request
+               : WebRequestHeaderChanges::Kind::Response,
+      std::move(headers));
 }
 
 /*****************************************************************************

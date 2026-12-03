@@ -220,6 +220,11 @@ function checkChannelWrapperMethodsAfterGC(channelWrapper) {
     /NS_ERROR_UNEXPECTED/,
     "channelWrapper.setResponseHeader() throws"
   );
+  Assert.throws(
+    () => channelWrapper.createHeaderChanger(true),
+    /NS_ERROR_UNEXPECTED/,
+    "channelWrapper.createHeaderChanger() throws"
+  );
 }
 
 function createChannel(url) {
