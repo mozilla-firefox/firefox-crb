@@ -63,10 +63,14 @@ enum {
   // Set if this text might be responsible for setting the directionality
   // of a dir="auto" ancestor.
   NS_MAY_SET_DIR_AUTO = CHARACTER_DATA_FLAG_BIT(8),
+
+  // Set once the node was the container of a boundary of a live range. Never
+  // unset.
+  NS_MAYBE_LIVE_RANGE_BOUNDARY_CONTAINER = CHARACTER_DATA_FLAG_BIT(9),
 };
 
 // Make sure we have enough space for those bits
-ASSERT_NODE_FLAGS_SPACE(NODE_TYPE_SPECIFIC_BITS_OFFSET + 8);
+ASSERT_NODE_FLAGS_SPACE(NODE_TYPE_SPECIFIC_BITS_OFFSET + 10);
 
 #undef CHARACTER_DATA_FLAG_BIT
 

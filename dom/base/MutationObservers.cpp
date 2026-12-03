@@ -206,12 +206,17 @@ void MutationObservers::NotifyCharacterDataWillChange(
 void MutationObservers::NotifyCharacterDataChanged(
     nsIContent* aContent, const CharacterDataChangeInfo& aInfo) {
   aContent->OwnerDoc()->Changed();
-  // Appending data moves no live range boundary, since none is after the end
-  // of the data.
+  // A change without a split or a merge moves only the live range boundaries in
+  // aContent. Appending data moves none, since none is after the end of the
+  // data.
+  const bool mayMoveLiveRangeBoundaries =
+      aInfo.mDetails ||
+      (!aInfo.mAppend &&
+       aContent->HasFlag(NS_MAYBE_LIVE_RANGE_BOUNDARY_CONTAINER));
   Notify(aContent, NOTIFIER(CharacterDataChanged, aContent, aInfo),
          nsIMutationObserver::kCharacterDataChanged,
-         aInfo.mAppend && !aInfo.mDetails ? NotifyRangesRootedAtDocument::No
-                                          : NotifyRangesRootedAtDocument::Yes);
+         mayMoveLiveRangeBoundaries ? NotifyRangesRootedAtDocument::Yes
+                                    : NotifyRangesRootedAtDocument::No);
 }
 
 void MutationObservers::NotifyAttributeWillChange(Element* aElement,
