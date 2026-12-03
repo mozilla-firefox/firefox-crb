@@ -1905,8 +1905,7 @@ export class MLEngine {
       engineId: this.engineId,
       modelId: this.pipelineOptions.modelId,
       backend: this.pipelineOptions.backend,
-      backendSourceRevision:
-        this.pipelineOptions.backend === "llama.cpp" ? LLAMA_CPP_VERSION : null,
+      backendSourceRevision: null,
     });
 
     return result;
@@ -2030,10 +2029,7 @@ export class MLEngine {
         engineId: this.engineId,
         modelId: this.pipelineOptions.modelId,
         backend: this.pipelineOptions.backend,
-        backendSourceRevision:
-          this.pipelineOptions.backend === "llama.cpp"
-            ? LLAMA_CPP_VERSION
-            : null,
+        backendSourceRevision: null,
         tokenCount,
         characterCount,
         timeToFirstChunk:
