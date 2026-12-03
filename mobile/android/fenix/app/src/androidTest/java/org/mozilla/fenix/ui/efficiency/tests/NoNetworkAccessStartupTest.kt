@@ -29,9 +29,14 @@ class NoNetworkAccessStartupTest : BaseTest() {
 
         setNetworkEnabled(false)
 
-        // Reload while offline, then confirm the error surface drew: its title, image, and Try Again button.
+        // Reload while offline, then confirm an error page drew. Which one is racy (see
+        // CONNECTION_FAILURE_ERROR_TITLE), so wait on the shared image and Try Again button,
+        // then accept either title.
         on.browserPage.mozClick(BrowserPageSelectors.MAIN_MENU_BUTTON)
         on.browserPage.mozClick(MainMenuSelectors.REFRESH_BUTTON)
-        on.browserPage.mozVerifyElementsByGroup(BrowserPageSelectors.Group.CONNECTION_FAILURE_ERROR_PAGE)
+        on.browserPage.mozVerifyElementsByGroup(BrowserPageSelectors.Group.ERROR_PAGE)
+        if (!on.browserPage.mozIsElementPresent(BrowserPageSelectors.CONNECTION_FAILURE_ERROR_TITLE)) {
+            on.browserPage.mozVerify(BrowserPageSelectors.NO_INTERNET_CONNECTION_ERROR_TITLE)
+        }
     }
 }
