@@ -6023,6 +6023,19 @@ web-rtc-global-mute-toggles:
         branch: user
         pref: "privacy.webrtc.globalMuteToggles"
 
+screensharingRevamp:
+  description: >-
+    The screen sharing revamp: a "Choose what to share" dialog that replaces
+    the doorhanger picker and adds a Firefox tab option, and new sharing
+    indicators such as the shared-tab infobar.
+  owner: jbrown@mozilla.com
+  hasExposure: false
+  variables:
+    enabled:
+      type: boolean
+      fallbackPref: browser.screensharing-revamp.enabled
+      description: Whether the revamped screen sharing UX is enabled.
+
 jpeg-xl:
   description: "JPEG-XL"
   owner: krosylight@mozilla.com
