@@ -471,6 +471,17 @@ interface ChannelWrapper : EventTarget {
   MozWebRequestHeaderChanger createHeaderChanger(boolean request);
 
   /**
+   * Applies the cancel, redirectUrl and upgradeToSecure members of a
+   * blocking webRequest listener's result, after resuming the channel if it
+   * is canceled or redirected. Returns true if the request was canceled or
+   * redirected, after which the results of later listeners do not apply.
+   * addonId is used for the console and the profiler.
+   */
+  [Throws]
+  boolean applyBlockingResult(ByteString eventName, any result,
+                              WebExtensionPolicy? policy, ByteString addonId);
+
+  /**
    * The details of a webRequest event, as sent to the listeners, without the
    * per-listener requestHeaders, responseHeaders and requestBody, and
    * without the event-specific data of onAuthRequired and onBeforeRedirect.
