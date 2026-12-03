@@ -523,14 +523,33 @@ HttpObserverManager = {
     "onBeforeRedirect",
   ]),
 
+  initTabData() {
+    if (this.tabDataInitialized) {
+      return;
+    }
+    this.tabDataInitialized = true;
+    WebRequestNative.setTabDataProvider(browser =>
+      lazy.tabTracker.getBrowserData(browser)
+    );
+    // Drop the entry rather than resolve it again: resolving a closed tab
+    // would give it a new id in the tab tracker, which keeps the tab alive.
+    let remove = (event, { nativeTab }) => {
+      let browser = nativeTab?.linkedBrowser ?? nativeTab?.browser;
+      if (browser) {
+        WebRequestNative.removeTabData(browser);
+      }
+    };
+    for (let event of ["tab-attached", "tab-detached", "tab-removed"]) {
+      // eslint-disable-next-line mozilla/balanced-listeners
+      lazy.tabTracker.on(event, remove);
+    }
+  },
+
   getBrowserData(wrapper) {
     let browserData = wrapper._browserData;
     if (!browserData) {
-      if (wrapper.browserElement) {
-        browserData = lazy.tabTracker.getBrowserData(wrapper.browserElement);
-      } else {
-        browserData = { tabId: -1, windowId: -1 };
-      }
+      this.initTabData();
+      browserData = WebRequestNative.getTabData(wrapper);
       wrapper._browserData = browserData;
     }
     return browserData;
