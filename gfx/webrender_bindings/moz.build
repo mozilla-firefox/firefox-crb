@@ -66,11 +66,13 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "android":
         "RenderAndroidHardwareBufferTextureHost.h",
         "RenderAndroidImageReaderImageTextureHost.h",
         "RenderAndroidSurfaceTextureHost.h",
+        "RenderCompositorAndroid.h",
     ]
     UNIFIED_SOURCES += [
         "RenderAndroidHardwareBufferTextureHost.cpp",
         "RenderAndroidImageReaderImageTextureHost.cpp",
         "RenderAndroidSurfaceTextureHost.cpp",
+        "RenderCompositorAndroid.cpp",
     ]
 
 if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
