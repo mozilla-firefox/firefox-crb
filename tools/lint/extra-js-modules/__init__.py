@@ -124,14 +124,15 @@ def remove_from_allowlist(path, entries):
 def all_mozbuild_files(root, config):
     """Returns every non-excluded moz.build file under root, using the VCS
     when possible since walking the whole tree is slow."""
+    repo_root = os.path.join(root, config.get("repository", ""))
     try:
-        repo = get_repository_object(root)
+        repo = get_repository_object(repo_root)
     except InvalidRepoPath:
         repo = None
 
-    if repo and os.path.samefile(repo.path, root):
+    if repo and os.path.samefile(repo.path, repo_root):
         files = [
-            os.path.join(root, p)
+            os.path.join(repo_root, p)
             for p, _ in repo.get_tracked_files_finder().find("**/moz.build")
         ]
     else:
