@@ -95,7 +95,7 @@ class MetricsStorage:
         `results` can be a path to a file or a directory. Every
         file is scanned and we build a list. Alternatively, it
         can be a mapping containing the results, in that case
-        we just use it direcly, but keep it in a list.
+        we just use it directly, but keep it in a list.
 
         :param results list/dict/str: Path, or list of paths to the data
             (or the data itself in a dict) of the data to be processed.

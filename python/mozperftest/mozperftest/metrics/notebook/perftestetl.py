@@ -134,7 +134,7 @@ class PerftestETL:
         """Process the file groups and return the results of the requested analyses.
 
         :return: All the results in a dictionary. The field names are the Analyzer
-            funtions that were called.
+            functions that were called.
         """
         fmt_data = []
 

@@ -1406,7 +1406,7 @@ class perf_reftest(PageloaderTest):
     """
 
     base_vs_ref = (
-        True  # compare the two test pages with eachother and report comparison
+        True  # compare the two test pages with each other and report comparison
     )
     tpmanifest = "${talos}/tests/perf-reftest/perf_reftest.manifest"
     tpcycles = 1
