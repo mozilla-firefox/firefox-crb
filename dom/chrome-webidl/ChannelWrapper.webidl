@@ -471,6 +471,17 @@ interface ChannelWrapper : EventTarget {
   MozWebRequestHeaderChanger createHeaderChanger(boolean request);
 
   /**
+   * The details of a webRequest event, as sent to the listeners, without the
+   * per-listener requestHeaders, responseHeaders and requestBody, and
+   * without the event-specific data of onAuthRequired and onBeforeRedirect.
+   * eventName is the event, for example "onBeforeRequest".
+   */
+  [Throws]
+  MozWebRequestEventDetails getEventDetails(
+      ByteString eventName,
+      optional MozWebRequestDetailsOptions options = {});
+
+  /**
    * Provides the tracking classification data when it is available.
    */
   [Cached, Frozen, GetterThrows, Pure]
@@ -565,6 +576,55 @@ dictionary MozProxyInfo {
 dictionary MozFrameAncestorInfo {
   required ByteString url;
   required unsigned long long frameId;
+};
+
+/**
+ * What ChannelWrapper.getEventDetails cannot compute from the channel.
+ */
+dictionary MozWebRequestDetailsOptions {
+  long long tabId = -1;
+  ByteString documentId;
+  ByteString parentDocumentId;
+  ByteString cookieStoreId;
+  // For onErrorOccurred.
+  DOMString error;
+};
+
+/**
+ * The details of a webRequest event. See the webRequest API documentation.
+ */
+dictionary MozWebRequestEventDetails {
+  required ByteString requestId;
+  required DOMString url;
+  ByteString originUrl;
+  ByteString documentUrl;
+  required ByteString method;
+  required MozContentPolicyType type;
+  required double timeStamp;
+  required long long tabId;
+  required long long frameId;
+  required long long parentFrameId;
+  required boolean incognito;
+  required boolean thirdParty;
+  ByteString cookieStoreId;
+  // Whether the event should be sent without batching, if a listener is
+  // blocking. Not sent to extensions.
+  required boolean urgentSend;
+  // For the events that may be served from the cache.
+  boolean fromCache;
+  // For the events after the response headers.
+  unsigned long statusCode;
+  ByteString statusLine;
+  DOMString error;
+  // Absent without a proxy.
+  MozProxyInfo proxyInfo;
+  required ByteString? ip;
+  sequence<MozFrameAncestorInfo> frameAncestors;
+  required MozUrlClassification urlClassification;
+  required unsigned long long requestSize;
+  required unsigned long long responseSize;
+  ByteString documentId;
+  ByteString parentDocumentId;
 };
 
 /**

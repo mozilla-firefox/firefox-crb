@@ -246,6 +246,11 @@ class ChannelWrapper final : public DOMEventTargetHelper,
   void SetRequestHeader(const nsCString& header, const nsCString& value,
                         bool merge, ErrorResult& aRv);
 
+  void GetEventDetails(const nsACString& aEventName,
+                       const dom::MozWebRequestDetailsOptions& aOptions,
+                       dom::MozWebRequestEventDetails& aRetVal,
+                       ErrorResult& aRv);
+
   already_AddRefed<WebRequestHeaderChanger> CreateHeaderChanger(
       bool aRequest, ErrorResult& aRv);
 
