@@ -60,7 +60,6 @@ NS_IMETHODIMP KeyedUUIDMapper::GenerateKey(nsTArray<uint8_t>& aKey) {
 }
 
 NS_IMETHODIMP KeyedUUIDMapper::Init(const nsTArray<uint8_t>& aKey) {
-  NS_ASSERT_OWNINGTHREAD(KeyedUUIDMapper);  // Avoid concurrent mSymKey changes.
   if (aKey.Length() != 16) {
     return NS_ERROR_INVALID_ARG;
   }
@@ -75,14 +74,16 @@ NS_IMETHODIMP KeyedUUIDMapper::Init(const nsTArray<uint8_t>& aKey) {
   }
 
   SECItem keyItem = {siBuffer, const_cast<uint8_t*>(aKey.Elements()), 16};
-  mSymKey = UniquePK11SymKey(
+  UniquePK11SymKey key(
       PK11_ImportSymKey(slot.get(), CKM_AES_ECB, PK11_OriginUnwrap,
                         CKA_ENCRYPT | CKA_DECRYPT, &keyItem, nullptr));
+  MutexAutoLock lock(mLock);
+  mSymKey = std::move(key);
   return mSymKey ? NS_OK : NS_ERROR_FAILURE;
 }
 
 NS_IMETHODIMP KeyedUUIDMapper::ToUUID(uint64_t aValue, nsACString& aResult) {
-  NS_ASSERT_OWNINGTHREAD(KeyedUUIDMapper);  // Avoid concurrent mSymKey changes.
+  MutexAutoLock lock(mLock);
   if (!mSymKey) {
     return NS_ERROR_NOT_INITIALIZED;
   }
@@ -111,7 +112,7 @@ NS_IMETHODIMP KeyedUUIDMapper::ToUUID(uint64_t aValue, nsACString& aResult) {
 
 NS_IMETHODIMP KeyedUUIDMapper::FromUUID(const nsACString& aUUID,
                                         uint64_t* aResult) {
-  NS_ASSERT_OWNINGTHREAD(KeyedUUIDMapper);  // Avoid concurrent mSymKey changes.
+  MutexAutoLock lock(mLock);
   if (!mSymKey) {
     return NS_ERROR_NOT_INITIALIZED;
   }
