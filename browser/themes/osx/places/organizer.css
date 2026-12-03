@@ -8,6 +8,7 @@
 
   position: relative;
   -moz-window-dragging: drag;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- px values allowed for spacing in Bug 2088614 */
   padding: 4px 4px 3px;
   border-bottom: 1px solid ThreeDShadow;
 
@@ -28,8 +29,11 @@
   appearance: auto;
   -moz-default-appearance: toolbarbutton;
   color: inherit;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- px values allowed for spacing in Bug 2088614 */
   padding: 3px;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   min-height: var(--toolbar-item-height);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   margin: var(--toolbar-item-margin);
 
   -moz-context-properties: fill, fill-opacity;
@@ -38,6 +42,7 @@
 
   > .menu-icon,
   > .toolbarbutton-icon {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- px values allowed for spacing in Bug 2088614 */
     margin: 1px 4px;
   }
 
@@ -47,10 +52,11 @@
 
   &[disabled],
   &:not(:hover):-moz-window-inactive {
-    opacity: 0.5;
+    opacity: var(--button-opacity-disabled);
   }
 
   &[disabled]:-moz-window-inactive {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     opacity: 0.25;
   }
 
@@ -60,6 +66,7 @@
 }
 
 #searchFilter {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   margin: var(--toolbar-item-margin);
   --input-min-height: var(--toolbar-item-height);
   @media (-moz-mac-big-sur-theme) {
@@ -73,10 +80,12 @@
 
 #placesList {
   background-color: -moz-sidebar;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   width: 160px;
-  max-width: 400px;
+  max-width: var(--size-layout-large);
 
   > treechildren::-moz-tree-cell-text {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- px values allowed for spacing in Bug 2088614 */
     margin-inline-end: 6px;
   }
 
@@ -85,7 +94,9 @@
   }
 
   > treechildren::-moz-tree-separator {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     border-top: 1px solid color-mix(in srgb, FieldText 70%, transparent);
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- px values allowed for spacing in Bug 2088614 */
     margin: 0 10px;
   }
 }
@@ -95,9 +106,12 @@
 
   > splitter {
     border-inline-start: none !important;
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     border-inline-end: 1px solid color-mix(in srgb, FieldText 30%, transparent);
     min-width: 1px;
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     width: 3px;
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- px values allowed for spacing in Bug 2088614 */
     margin-inline-start: -3px;
     position: relative;
     background-image: none !important;
@@ -112,6 +126,7 @@
 
 /* Info box */
 #detailsPane {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   border-top: 1px solid color-mix(in srgb, FieldText 50%, transparent);
 }
 
@@ -121,6 +136,7 @@
 
   > treechildren::-moz-tree-cell,
   > treechildren::-moz-tree-column {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     border-inline-start: 1px solid color-mix(in srgb, FieldText 30%, transparent);
   }
 
