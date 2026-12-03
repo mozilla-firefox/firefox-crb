@@ -290,85 +290,12 @@ void ChannelWrapper::SetContentType(const nsACString& aContentType) {
  * Headers
  *****************************************************************************/
 
-namespace {
-
-class MOZ_STACK_CLASS HeaderVisitor final : public nsIHttpHeaderVisitor {
- public:
-  NS_DECL_NSIHTTPHEADERVISITOR
-
-  explicit HeaderVisitor(nsTArray<dom::MozHTTPHeader>& aHeaders)
-      : mHeaders(aHeaders) {}
-
-  HeaderVisitor(nsTArray<dom::MozHTTPHeader>& aHeaders,
-                const nsCString& aContentTypeHdr)
-      : mHeaders(aHeaders), mContentTypeHdr(aContentTypeHdr) {}
-
-  void VisitRequestHeaders(nsIHttpChannel* aChannel, ErrorResult& aRv) {
-    CheckResult(aChannel->VisitRequestHeaders(this), aRv);
-  }
-
-  void VisitResponseHeaders(nsIHttpChannel* aChannel, ErrorResult& aRv) {
-    CheckResult(aChannel->VisitResponseHeaders(this), aRv);
-  }
-
-  NS_IMETHOD QueryInterface(REFNSIID aIID, void** aInstancePtr) override;
-
-  // Stub AddRef/Release since this is a stack class.
-  NS_IMETHOD_(MozExternalRefCountType) AddRef(void) override {
-    return ++mRefCnt;
-  }
-
-  NS_IMETHOD_(MozExternalRefCountType) Release(void) override {
-    return --mRefCnt;
-  }
-
-  virtual ~HeaderVisitor() { MOZ_DIAGNOSTIC_ASSERT(mRefCnt == 0); }
-
- private:
-  bool CheckResult(nsresult aNSRv, ErrorResult& aRv) {
-    if (NS_FAILED(aNSRv)) {
-      aRv.Throw(aNSRv);
-      return false;
-    }
-    return true;
-  }
-
-  nsTArray<dom::MozHTTPHeader>& mHeaders;
-  nsCString mContentTypeHdr = VoidCString();
-
-  nsrefcnt mRefCnt = 0;
-};
-
-NS_IMETHODIMP
-HeaderVisitor::VisitHeader(const nsACString& aHeader,
-                           const nsACString& aValue) {
-  auto dict = mHeaders.AppendElement(fallible);
-  if (!dict) {
-    return NS_ERROR_OUT_OF_MEMORY;
-  }
-  dict->mName = aHeader;
-
-  if (!mContentTypeHdr.IsVoid() &&
-      aHeader.LowerCaseEqualsLiteral("content-type")) {
-    dict->mValue = mContentTypeHdr;
-  } else {
-    dict->mValue = aValue;
-  }
-
-  return NS_OK;
-}
-
-NS_IMPL_QUERY_INTERFACE(HeaderVisitor, nsIHttpHeaderVisitor)
-
-}  // anonymous namespace
-
 void ChannelWrapper::GetRequestHeaders(nsTArray<dom::MozHTTPHeader>& aRetVal,
                                        ErrorResult& aRv) const {
-  if (nsCOMPtr<nsIHttpChannel> chan = MaybeHttpChannel()) {
-    HeaderVisitor visitor(aRetVal);
-    visitor.VisitRequestHeaders(chan, aRv);
-  } else {
-    aRv.Throw(NS_ERROR_UNEXPECTED);
+  nsresult rv =
+      HaveChannel() ? Info().GetRequestHeaders(aRetVal) : NS_ERROR_UNEXPECTED;
+  if (NS_FAILED(rv)) {
+    aRv.Throw(rv);
   }
 }
 
@@ -385,13 +312,10 @@ void ChannelWrapper::GetRequestHeader(const nsCString& aHeader,
 
 void ChannelWrapper::GetResponseHeaders(nsTArray<dom::MozHTTPHeader>& aRetVal,
                                         ErrorResult& aRv) const {
-  if (nsCOMPtr<nsIHttpChannel> chan = MaybeHttpChannel()) {
-    nsAutoCString contentType;
-    WebRequestInfo::GetOverriddenContentType(chan, contentType);
-    HeaderVisitor visitor(aRetVal, contentType);
-    visitor.VisitResponseHeaders(chan, aRv);
-  } else {
-    aRv.Throw(NS_ERROR_UNEXPECTED);
+  nsresult rv =
+      HaveChannel() ? Info().GetResponseHeaders(aRetVal) : NS_ERROR_UNEXPECTED;
+  if (NS_FAILED(rv)) {
+    aRv.Throw(rv);
   }
 }
 

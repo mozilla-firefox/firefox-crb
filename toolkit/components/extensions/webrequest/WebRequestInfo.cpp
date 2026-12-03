@@ -20,6 +20,7 @@
 #include "prtime.h"
 #include "nsIHttpChannel.h"
 #include "nsIHttpChannelInternal.h"
+#include "nsIHttpHeaderVisitor.h"
 #include "nsINestedURI.h"
 #include "nsIProxiedChannel.h"
 #include "nsIProxyInfo.h"
@@ -271,6 +272,77 @@ uint64_t WebRequestInfo::RequestSize() const {
     (void)mHttpChannel->GetRequestSize(&result);
   }
   return result;
+}
+
+namespace {
+class MOZ_STACK_CLASS HeaderVisitor final : public nsIHttpHeaderVisitor {
+ public:
+  NS_DECL_NSIHTTPHEADERVISITOR
+
+  HeaderVisitor(nsTArray<dom::MozHTTPHeader>& aHeaders,
+                const nsACString& aContentTypeHdr)
+      : mHeaders(aHeaders), mContentTypeHdr(aContentTypeHdr) {}
+
+  NS_IMETHOD QueryInterface(REFNSIID aIID, void** aInstancePtr) override;
+
+  // Stub AddRef/Release since this is a stack class.
+  NS_IMETHOD_(MozExternalRefCountType) AddRef(void) override {
+    return ++mRefCnt;
+  }
+
+  NS_IMETHOD_(MozExternalRefCountType) Release(void) override {
+    return --mRefCnt;
+  }
+
+  virtual ~HeaderVisitor() { MOZ_DIAGNOSTIC_ASSERT(mRefCnt == 0); }
+
+ private:
+  nsTArray<dom::MozHTTPHeader>& mHeaders;
+  const nsCString mContentTypeHdr;
+
+  nsrefcnt mRefCnt = 0;
+};
+
+NS_IMETHODIMP
+HeaderVisitor::VisitHeader(const nsACString& aHeader,
+                           const nsACString& aValue) {
+  auto dict = mHeaders.AppendElement(fallible);
+  if (!dict) {
+    return NS_ERROR_OUT_OF_MEMORY;
+  }
+  dict->mName = aHeader;
+
+  if (!mContentTypeHdr.IsVoid() &&
+      aHeader.LowerCaseEqualsLiteral("content-type")) {
+    dict->mValue = mContentTypeHdr;
+  } else {
+    dict->mValue = aValue;
+  }
+
+  return NS_OK;
+}
+
+NS_IMPL_QUERY_INTERFACE(HeaderVisitor, nsIHttpHeaderVisitor)
+}  // namespace
+
+nsresult WebRequestInfo::GetRequestHeaders(
+    nsTArray<dom::MozHTTPHeader>& aRetVal) const {
+  if (!mHttpChannel) {
+    return NS_ERROR_UNEXPECTED;
+  }
+  HeaderVisitor visitor(aRetVal, VoidCString());
+  return mHttpChannel->VisitRequestHeaders(&visitor);
+}
+
+nsresult WebRequestInfo::GetResponseHeaders(
+    nsTArray<dom::MozHTTPHeader>& aRetVal) const {
+  if (!mHttpChannel) {
+    return NS_ERROR_UNEXPECTED;
+  }
+  nsAutoCString contentType;
+  GetOverriddenContentType(mHttpChannel, contentType);
+  HeaderVisitor visitor(aRetVal, contentType);
+  return mHttpChannel->VisitResponseHeaders(&visitor);
 }
 
 void WebRequestInfo::GetRemoteAddress(nsACString& aRetVal) const {
