@@ -75,7 +75,7 @@ const lazy = XPCOMUtils.declareLazy({
   TelemetryScheduler:
     "moz-src:///browser/components/aiwindow/models/TelemetryManager.sys.mjs",
   URILoadingHelper: "resource:///modules/URILoadingHelper.sys.mjs",
-  l10n: () => new Localization(["preview/aiWindow.ftl"], true),
+  l10n: () => new Localization(["browser/aiWindow.ftl"], true),
   hasFirstrunCompleted: {
     pref: PREF_FIRSTRUN_HAS_COMPLETED,
     onUpdate: (_pref, _previous, hasCompleted) =>
