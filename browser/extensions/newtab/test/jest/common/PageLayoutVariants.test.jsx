@@ -1239,9 +1239,9 @@ describe("the thematic spaces variant", () => {
     // So turning a widget on from the customize menu is never invisible.
     it("adds the unassigned widgets to Home", () => {
       expect(resolveThematicSpaceWidgets(CONFIG, "home", ALL_ON)).toEqual([
+        "privacy",
         "pictureOfTheDay",
         "clocks",
-        "privacy",
       ]);
     });
 
@@ -1270,10 +1270,10 @@ describe("the thematic spaces variant", () => {
         "pictureOfTheDay",
       ]);
       expect(resolveThematicSpaceWidgets(config, "living", ALL_ON)).toEqual([
+        "privacy",
         "clocks",
         "lists",
         "focusTimer",
-        "privacy",
       ]);
     });
 

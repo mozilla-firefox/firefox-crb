@@ -1210,7 +1210,7 @@ describe("<Widgets> sidebar widget leaves the row", () => {
       PRIVACY_SIDEBAR
     );
     const { container } = renderWidgets(state);
-    expect(rowWidgetIds(container)).toEqual(["lists", "privacy"]);
+    expect(rowWidgetIds(container)).toEqual(["lists", "weather"]);
   });
 });
 
@@ -1995,13 +1995,13 @@ describe("<Widgets> maximize toggle size sync", () => {
     expect(sets).toContainEqual(
       expect.objectContaining({
         data: expect.objectContaining({
-          name: "widgets.privacy.size",
+          name: "widgets.weather.size",
           value: "large",
         }),
       })
     );
     expect(
-      sets.filter(action => action.data.name === "widgets.weather.size")
+      sets.filter(action => action.data.name === "widgets.privacy.size")
     ).toHaveLength(0);
   });
 
