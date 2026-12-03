@@ -1994,8 +1994,7 @@ export class MLEngine {
       engineId: this.engineId,
       modelId: this.modelId,
       backend: this.pipelineOptions.backend,
-      backendSourceRevision:
-        this.pipelineOptions.backend === "llama.cpp" ? LLAMA_CPP_VERSION : null,
+      backendSourceRevision: null,
       beforeRun,
       error,
       resourcesBefore,
