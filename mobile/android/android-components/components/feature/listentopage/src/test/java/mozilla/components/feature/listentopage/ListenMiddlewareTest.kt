@@ -2959,6 +2959,78 @@ class ListenMiddlewareTest {
     }
 
     @Test
+    fun `test that picking a playback speed saves it`() = runTest {
+        val settings = ListenSettings.inMemory()
+        val store =
+            storeWith(settings = settings) { Result.success(Content(text = "Hello world.", languageTag = "en-US")) }
+
+        store.dispatch(ListenAction.User.Controls.PlaybackSpeedSelected(PlaybackSpeed.X1_5))
+        advanceUntilIdle()
+
+        assertEquals(PlaybackSpeed.X1_5, settings.getSelectedSpeed())
+    }
+
+    @Test
+    fun `test that a speed change from the notification is saved`() = runTest {
+        val playback = FakePlaybackController()
+        val settings = ListenSettings.inMemory()
+        val store =
+            storeWith(playbackController = playback, settings = settings) {
+                Result.success(Content(text = "Hello world.", languageTag = "en-US"))
+            }
+        store.listenAndPlay(TAB_ID, URL)
+        advanceUntilIdle()
+
+        playback.speedUpdates.emit(PlaybackSpeed.X1_5)
+        advanceUntilIdle()
+
+        assertEquals(PlaybackSpeed.X1_5, settings.getSelectedSpeed())
+        assertTrue("the notification already set the speed", playback.playbackSpeedSet.isEmpty())
+    }
+
+    @Test
+    fun `test that a session starts at the saved playback speed without recording a selection`() = runTest {
+        val playback = FakePlaybackController()
+        val actions = mutableListOf<ListenAction>()
+        val store =
+            storeWith(
+                synthesizerProvider = { FakeSpeechSynthesizer(audioDirectory = temporaryFolder.root) },
+                playbackController = playback,
+                settings = ListenSettings.inMemory(speed = PlaybackSpeed.X1_5),
+                recordInto = actions,
+            ) {
+                Result.success(Content(text = "Hello world.", languageTag = "en-US"))
+            }
+
+        store.listenAndPlay(TAB_ID, URL)
+        advanceUntilIdle()
+
+        assertEquals(listOf(PlaybackSpeed.X1_5), playback.playbackSpeedSet)
+        assertEquals(PlaybackSpeed.X1_5, store.state.playbackState.speed)
+        assertTrue(
+            "the restored speed was reported as a selection",
+            actions.none { it is ListenAction.User.Controls.PlaybackSpeedSelected },
+        )
+    }
+
+    @Test
+    fun `test that a session with no saved playback speed leaves the speed alone`() = runTest {
+        val playback = FakePlaybackController()
+        val store =
+            storeWith(
+                synthesizerProvider = { FakeSpeechSynthesizer(audioDirectory = temporaryFolder.root) },
+                playbackController = playback,
+            ) {
+                Result.success(Content(text = "Hello world.", languageTag = "en-US"))
+            }
+
+        store.listenAndPlay(TAB_ID, URL)
+        advanceUntilIdle()
+
+        assertTrue("a speed was set without one being saved", playback.playbackSpeedSet.isEmpty())
+    }
+
+    @Test
     fun `test that skipping forward past the end of the article finishes it`() = runTest {
         val playback = FakePlaybackController()
         val store = storeWithTwoChunkProgress(playback, positionMs = 70_000)

@@ -80,6 +80,10 @@ interface PlaybackController {
     val seekRequests: Flow<Long>
         get() = emptyFlow()
 
+    /** Speeds the notification's speed control stepped the playback on to. */
+    val speedUpdates: Flow<PlaybackSpeed>
+        get() = emptyFlow()
+
     /**
      * Emits when the playback ends without [release] ending it, such as when the app is removed from the recent apps or
      * the notification is dismissed.
@@ -197,6 +201,10 @@ internal constructor(
     private val _seekRequests =
         MutableSharedFlow<Long>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     override val seekRequests: SharedFlow<Long> = _seekRequests.asSharedFlow()
+
+    private val _speedUpdates =
+        MutableSharedFlow<PlaybackSpeed>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    override val speedUpdates: SharedFlow<PlaybackSpeed> = _speedUpdates.asSharedFlow()
 
     private val _sessionEnded =
         MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -432,8 +440,12 @@ internal constructor(
                             command: SessionCommand,
                             args: Bundle,
                         ): ListenableFuture<SessionResult> {
-                            if (command.customAction == COMMAND_SEEK_ARTICLE) {
-                                _seekRequests.tryEmit(args.getLong(KEY_POSITION_MS))
+                            when (command.customAction) {
+                                COMMAND_SEEK_ARTICLE -> _seekRequests.tryEmit(args.getLong(KEY_POSITION_MS))
+                                COMMAND_SPEED_CHANGED ->
+                                    if (args.containsKey(KEY_SPEED)) {
+                                        _speedUpdates.tryEmit(PlaybackSpeed.nearest(args.getFloat(KEY_SPEED)))
+                                    }
                             }
                             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                         }

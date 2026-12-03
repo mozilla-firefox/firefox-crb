@@ -217,6 +217,10 @@ internal class ListenSessionCallback(
             ACTION_CYCLE_SPEED -> {
                 val speed = session.player.nextSpeed()
                 session.player.setPlaybackSpeed(speed.multiplier)
+                session.broadcastCustomCommand(
+                    SessionCommand(COMMAND_SPEED_CHANGED, Bundle.EMPTY),
+                    Bundle().apply { putFloat(KEY_SPEED, speed.multiplier) },
+                )
                 emitMediaControlFact(ListenToPageFacts.Items.SPEED_SELECTED, speed.multiplier.toString())
             }
             COMMAND_SET_SESSION_ACTIVITY -> session.setSessionActivity(args.sessionActivity())

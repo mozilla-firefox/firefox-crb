@@ -210,6 +210,9 @@ sealed interface ListenAction : Action {
 
             /** The player could not read the article out. */
             data object PlaybackFailed : Playback
+
+            /** The speed the user last picked was read back from the settings, for a new session to start at. */
+            data class PlaybackSpeedRestoredFromSettings(val playbackSpeed: PlaybackSpeed) : Playback
         }
 
         /** Reports about what the speech engine did with the article. */

@@ -32,6 +32,7 @@ import org.robolectric.shadows.ShadowSystemClock
  * @property controller The controller the middleware drives playback through.
  * @property connections How many times [controller] has looked for the session to connect to.
  * @property seekRequests Every position into the article the session's owner was asked to seek to.
+ * @property speedUpdates Every speed the session's owner was told the notification stepped on to.
  * @property notificationStates Every playback state the notification was told of, in order.
  */
 internal class ListenSessionHarness : AutoCloseable {
@@ -55,6 +56,7 @@ internal class ListenSessionHarness : AutoCloseable {
         )
 
     val seekRequests = mutableListOf<Long>()
+    val speedUpdates = mutableListOf<PlaybackSpeed>()
     val notificationStates = mutableListOf<Int>()
 
     private var connectedNotification: MediaController? = null
@@ -79,6 +81,7 @@ internal class ListenSessionHarness : AutoCloseable {
 
     init {
         scope.launch { controller.seekRequests.collect { seekRequests.add(it) } }
+        scope.launch { controller.speedUpdates.collect { speedUpdates.add(it) } }
     }
 
     /**

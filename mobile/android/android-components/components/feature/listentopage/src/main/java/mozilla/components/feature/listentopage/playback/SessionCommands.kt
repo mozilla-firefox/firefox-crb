@@ -31,7 +31,11 @@ internal const val COMMAND_SEEK_ARTICLE = "mozilla.components.feature.listentopa
 /** The command the speed control sends, which no player command of media3's covers. */
 internal const val ACTION_CYCLE_SPEED = "mozilla.components.feature.listentopage.CYCLE_SPEED"
 
+/** Sent by the session to the app with the speed the notification stepped on to, in [KEY_SPEED]. */
+internal const val COMMAND_SPEED_CHANGED = "mozilla.components.feature.listentopage.SPEED_CHANGED"
+
 internal const val KEY_POSITION_MS = "mozilla.components.feature.listentopage.POSITION_MS"
+internal const val KEY_SPEED = "mozilla.components.feature.listentopage.SPEED"
 internal const val KEY_DURATION_MS = "mozilla.components.feature.listentopage.DURATION_MS"
 private const val KEY_SESSION_ACTIVITY = "mozilla.components.feature.listentopage.SESSION_ACTIVITY"
 

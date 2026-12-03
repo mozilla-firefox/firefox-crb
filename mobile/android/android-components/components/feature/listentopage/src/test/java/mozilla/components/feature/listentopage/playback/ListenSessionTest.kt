@@ -4,7 +4,9 @@
 
 package mozilla.components.feature.listentopage.playback
 
+import android.os.Bundle
 import androidx.media3.common.Player
+import androidx.media3.session.SessionCommand
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
 import mozilla.components.feature.listentopage.playback.ListenSessionHarness.Companion.chunk
@@ -209,6 +211,16 @@ class ListenSessionTest {
         assertEquals(listOf(50_000L), listen.seekRequests)
         assertEquals(50_000L, listen.notification.currentPosition)
         assertTrue("the chunk playing was moved", listen.player.seeks.isEmpty())
+    }
+
+    @Test
+    fun `test that a speed change from the notification is handed over`() {
+        listen.run { startArticle(chunk(0, 10_000), ArticleDisplayData(), TAB_ID) }
+
+        listen.notification.sendCustomCommand(SessionCommand(ACTION_CYCLE_SPEED, Bundle.EMPTY), Bundle.EMPTY)
+        listen.idle()
+
+        assertEquals(listOf(PlaybackSpeed.Default.next()), listen.speedUpdates)
     }
 
     @Test
