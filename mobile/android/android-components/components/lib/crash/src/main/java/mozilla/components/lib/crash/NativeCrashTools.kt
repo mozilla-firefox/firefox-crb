@@ -15,20 +15,53 @@ import mozilla.components.support.base.log.logger.Logger
 
 /** Invoke native crash tools. */
 internal class NativeCrashTools {
-    companion object {
-        private val logger = Logger("crash/NativeCrashTools")
-        private var loaded: Boolean = false
-
-        @Volatile private var instance: NativeCrashTools? = null
-
-        /** Load the native crate tools. If the native library is not found, returns null. */
-        fun load(
+    inner class CrashPing {
+        constructor(
             context: Context,
             buildId: String?,
             displayVersion: String?,
-            serverEndpoint: String? = null,
-            pingUploadEnabled: Boolean = true,
-        ): NativeCrashTools? {
+            serverEndpoint: String?,
+            pingUploadEnabled: Boolean,
+        ) {
+            NativeCrashTools.nativeInitCrashping(
+                java.io.File(context.filesDir, "crashtools_glean").path,
+                context.packageName,
+                buildId,
+                displayVersion,
+                serverEndpoint,
+                pingUploadEnabled,
+            )
+        }
+
+        /** Send a crash ping. If an error occurs, it is logged by the native code but nothing else is done. */
+        fun sendCrashPing(extrasJson: String) {
+            nativeSendPing(extrasJson)
+        }
+
+        /** Set whether ping upload is enabled or not. */
+        fun setPingCollectionEnabled(enabled: Boolean) {
+            nativeSetPingCollectionEnabled(enabled)
+        }
+
+        /** Test-only: get the metric values as a JSON string before the next crash ping is sent. */
+        fun testMetricValuesBeforeNextSend(callback: JsonObject.() -> Unit) {
+            nativeTestMetricValuesBeforeNextSend { metricsJson ->
+                callback(Json.parseToJsonElement(metricsJson).jsonObject)
+            }
+        }
+    }
+
+    companion object {
+        private val logger = Logger("crash/NativeCrashTools")
+
+        private var loaded: Boolean = false
+        @Volatile private var instance: NativeCrashTools? = null
+
+        private var crashpingInitialized: Boolean = false
+        @Volatile private var crashpingInstance: CrashPing? = null
+
+        /** Load the native crate tools. If the native library is not found, returns null. */
+        fun load(): NativeCrashTools? {
             if (loaded) {
                 return instance
             }
@@ -38,19 +71,9 @@ internal class NativeCrashTools {
                     try {
                         System.loadLibrary("crashtools")
                         logger.debug("loaded crashtools native library")
-                        nativeInit(
-                            java.io.File(context.filesDir, "crashtools_glean").path,
-                            context.packageName,
-                            buildId,
-                            displayVersion,
-                            serverEndpoint,
-                            pingUploadEnabled,
-                        )
                         instance = NativeCrashTools()
                     } catch (e: UnsatisfiedLinkError) {
                         logger.error("failed to load crashtools native library: $e")
-                    } catch (e: IOException) {
-                        logger.error("failed to initialize crashtools native library: $e")
                     }
                 }
                 return instance
@@ -85,7 +108,7 @@ internal class NativeCrashTools {
 
         @JvmStatic
         @Throws(IOException::class)
-        private external fun nativeInit(
+        private external fun nativeInitCrashping(
             dataPath: String,
             appId: String,
             buildId: String?,
@@ -105,20 +128,26 @@ internal class NativeCrashTools {
         }
     }
 
-    /** Send a crash ping. If an error occurs, it is logged by the native code but nothing else is done. */
-    fun sendCrashPing(extrasJson: String) {
-        nativeSendPing(extrasJson)
-    }
-
-    /** Set whether ping upload is enabled or not. */
-    fun setPingCollectionEnabled(enabled: Boolean) {
-        nativeSetPingCollectionEnabled(enabled)
-    }
-
-    /** Test-only: get the metric values as a JSON string before the next crash ping is sent. */
-    fun testMetricValuesBeforeNextSend(callback: JsonObject.() -> Unit) {
-        nativeTestMetricValuesBeforeNextSend { metricsJson ->
-            callback(Json.parseToJsonElement(metricsJson).jsonObject)
+    fun crashPing(
+        context: Context,
+        buildId: String?,
+        displayVersion: String?,
+        serverEndpoint: String? = null,
+        pingUploadEnabled: Boolean = true,
+    ): CrashPing? {
+        if (crashpingInitialized) {
+            return crashpingInstance
+        }
+        synchronized(this) {
+            if (!crashpingInitialized) {
+                crashpingInitialized = true
+                try {
+                    crashpingInstance = CrashPing(context, buildId, displayVersion, serverEndpoint, pingUploadEnabled)
+                } catch (e: IOException) {
+                    logger.error("failed to initialize crashtools native library: $e")
+                }
+            }
+            return crashpingInstance
         }
     }
 
