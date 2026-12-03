@@ -2965,19 +2965,20 @@ WorkerPrivate::WorkerPrivate(
 
       const nsCString& languageOverride = mLoadInfo.mLanguageOverrideLocale;
       const nsAString& timezoneOverride = mLoadInfo.mTimezoneOverride;
+      const bool forceEnableWasm = xpc::ShouldForceEnableWasm(GetPrincipal());
 
       xpc::InitGlobalObjectOptions(
           chromeRealmOptions, UsesSystemPrincipal(), mIsSecureContext,
           ShouldResistFingerprinting(RFPTarget::JSDateTimeUTC),
           ShouldResistFingerprinting(RFPTarget::JSMathFdlibm),
           ShouldResistFingerprinting(RFPTarget::JSLocale), languageOverride,
-          timezoneOverride);
+          timezoneOverride, forceEnableWasm);
       xpc::InitGlobalObjectOptions(
           contentRealmOptions, UsesSystemPrincipal(), mIsSecureContext,
           ShouldResistFingerprinting(RFPTarget::JSDateTimeUTC),
           ShouldResistFingerprinting(RFPTarget::JSMathFdlibm),
           ShouldResistFingerprinting(RFPTarget::JSLocale), languageOverride,
-          timezoneOverride);
+          timezoneOverride, forceEnableWasm);
       // Check if it's a privileged addon executing in order to allow access
       // to SharedArrayBuffer
       if (mLoadInfo.mPrincipal) {

@@ -33,6 +33,7 @@
 #include "nsIOService.h"
 #include "nsJSEnvironment.h"
 #include "nsJSUtils.h"
+#include "nsNetUtil.h"
 #include "nsRFPService.h"
 #include "nsScriptError.h"
 #include "nsScriptSecurityManager.h"
@@ -525,7 +526,8 @@ void InitGlobalObjectOptions(JS::RealmOptions& aOptions,
                              bool aForceUTC, bool aAlwaysUseFdlibm,
                              bool aLocaleEnUS,
                              const nsACString& aLanguageOverride,
-                             const nsAString& aTimezoneOverride) {
+                             const nsAString& aTimezoneOverride,
+                             bool aForceEnableWasm) {
   if (aIsSystemPrincipal) {
     // Make toSource functions [ChromeOnly]
     aOptions.creationOptions().setToSourceEnabled(true);
@@ -547,6 +549,7 @@ void InitGlobalObjectOptions(JS::RealmOptions& aOptions,
         NS_ConvertUTF16toUTF8(aTimezoneOverride).get());
   }
   aOptions.creationOptions().setAlwaysUseFdlibm(aAlwaysUseFdlibm);
+  aOptions.creationOptions().setForceEnableWasm(aForceEnableWasm);
   if (aLocaleEnUS) {
     nsCString locale = nsRFPService::GetSpoofedJSLocale();
     aOptions.behaviors().setLocaleOverride(locale.get());
@@ -554,6 +557,32 @@ void InitGlobalObjectOptions(JS::RealmOptions& aOptions,
     aOptions.behaviors().setLocaleOverride(
         PromiseFlatCString(aLanguageOverride).get());
   }
+}
+
+static nsCString GetWasmExemptionList() {
+  const auto lockedPref =
+      StaticPrefs::javascript_options_wasm_exemptedDomains();
+  nsCString domains(*lockedPref);
+  ToLowerCase(domains);
+  return domains;
+}
+
+bool ShouldForceEnableWasm(nsIPrincipal* aPrincipal) {
+  if (!aPrincipal || !aPrincipal->GetIsContentPrincipal() ||
+      !aPrincipal->SchemeIs("https")) {
+    return false;
+  }
+  const nsCString list = GetWasmExemptionList();
+  if (list.IsEmpty()) {
+    return false;
+  }
+  nsAutoCString origin;
+  nsCOMPtr<nsIURI> originURI;
+  if (NS_FAILED(aPrincipal->GetPrePath(origin)) ||
+      NS_FAILED(NS_NewURI(getter_AddRefs(originURI), origin + "/"_ns))) {
+    return false;
+  }
+  return nsContentUtils::IsURIInList(originURI, list);
 }
 
 bool InitGlobalObject(JSContext* aJSContext, JS::Handle<JSObject*> aGlobal,
@@ -610,7 +639,8 @@ nsresult InitClassesWithNewWrappedGlobal(JSContext* aJSContext,
                           /* aForceUTC */ false, /* aAlwaysUseFdlibm */ false,
                           /* aLocaleEnUS */ false,
                           /* aLanguageOverride */ ""_ns,
-                          /* aTimezoneOverride */ u""_ns);
+                          /* aTimezoneOverride */ u""_ns,
+                          /* aForceEnableWasm */ false);
 
   // Call into XPCWrappedNative to make a new global object, scope, and global
   // prototype.

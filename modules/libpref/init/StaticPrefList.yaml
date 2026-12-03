@@ -10020,6 +10020,15 @@
   mirror: always
   set_spidermonkey_pref: startup
 
+# Comma-separated HTTPS hosts that keep WebAssembly when
+# javascript.options.wasm is false. "*.example.com" matches subdomains only.
+# Entries must be ASCII (punycode); ports, schemes and paths never match.
+# Checked once, when a global is created.
+- name: javascript.options.wasm.exemptedDomains
+  type: DataMutexString
+  value: ""
+  mirror: always
+
 # Whether to expose the FinalizationRegistry.prototype.cleanupSome method.
 - name: javascript.options.experimental.weakrefs.expose_cleanupSome
   type: bool
