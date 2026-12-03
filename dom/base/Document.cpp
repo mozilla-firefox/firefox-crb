@@ -8239,7 +8239,7 @@ void Document::RemoveChildNode(nsIContent* aKid, bool aNotify,
     mCachedRootElement = nullptr;
   }
 
-  nsINode::RemoveChildNode(aKid, aNotify, nullptr, aNewParent,
+  nsINode::RemoveChildNode(aKid, aNotify, aState, aNewParent,
                            aMutationEffectOnScript);
   MOZ_ASSERT(mCachedRootElement != aKid,
              "Stale pointer in mCachedRootElement, after we tried to clear it "
