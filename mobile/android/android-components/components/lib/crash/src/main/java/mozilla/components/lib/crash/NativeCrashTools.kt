@@ -7,11 +7,21 @@ package mozilla.components.lib.crash
 import android.content.Context
 import androidx.annotation.Keep
 import java.io.IOException
+import java.io.InputStream
 import java.net.URL
+import java.nio.channels.Channels
+import java.nio.channels.FileChannel
+import java.nio.file.Paths
+import java.nio.file.StandardOpenOption
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.jsonObject
 import mozilla.components.support.base.log.logger.Logger
+
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+private fun hasStackTraces(extrasFile: InputStream) =
+    Json.decodeFromStream<JsonObject>(extrasFile).containsKey("StackTraces")
 
 /** Invoke native crash tools. */
 internal class NativeCrashTools {
@@ -123,8 +133,21 @@ internal class NativeCrashTools {
      * analyzer is best-effort to augment crash information).
      */
     fun analyzeMinidump(minidumpPath: String, extrasPath: String, allThreads: Boolean) {
-        nativeAnalyzeMinidump(minidumpPath, extrasPath, allThreads)?.let {
-            logger.error("error running minidump analyzer: $it")
+        // This may potentially be called concurrently by separate services (GleanCrashReporterService and
+        // MozillaSocorroService). Since they might modify the same file (in the same way, for now, as allThreads is
+        // always `false`), make sure only one runs. In practice, this should happen very rarely, if ever: telemetry is
+        // sent immediately, while reports require user intervention.
+
+        // We open a FileChannel because we need a RW channel for checking the contents and file locking. This is more
+        // convenient than using RandomAccessFile as we also want an InputStream.
+        FileChannel.open(Paths.get(extrasPath), StandardOpenOption.READ, StandardOpenOption.WRITE).lock().use {
+            if (hasStackTraces(Channels.newInputStream(it.channel()))) {
+                return
+            }
+
+            nativeAnalyzeMinidump(minidumpPath, extrasPath, allThreads)?.let {
+                logger.error("error running minidump analyzer: $it")
+            }
         }
     }
 
