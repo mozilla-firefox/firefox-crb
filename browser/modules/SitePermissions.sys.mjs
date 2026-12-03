@@ -1083,6 +1083,7 @@ let gPermissions = {
     },
 
     canvas: {
+      exactHostMatch: true,
       get disabled() {
         return !SitePermissions.resistFingerprinting;
       },
