@@ -12,8 +12,6 @@
 // the process dying before the model load reports, and the backend refusing a
 // model (llama.cpp aborts on an unreadable file instead of reporting).
 
-const HWI_PREFS = [["browser.ml.llama.hwInference", true]];
-
 const { LLAMA_CPP_VERSION } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/ml/actors/MLEngineParent.sys.mjs"
 );
@@ -45,8 +43,7 @@ function unsuccessfulRuns() {
 }
 
 // crash-me.gguf takes the process down mid-generation. The harness counts
-// the minidump as a failure unless the test claims it, as browser_ml_native
-// does for the same model.
+// the minidump as a failure unless the test claims it.
 async function removeCrashDump(shutdown) {
   const [subject] = await shutdown;
   const props = subject.QueryInterface(Ci.nsIPropertyBag2);
@@ -67,7 +64,7 @@ async function removeCrashDump(shutdown) {
 }
 
 add_task(async function test_creation_records_success_and_download() {
-  const { cleanup } = await setup({ prefs: HWI_PREFS });
+  const { cleanup } = await setup();
   await IndexedDBCache.init({ reset: true });
   try {
     const engine = await createEngine({
@@ -98,7 +95,7 @@ add_task(async function test_creation_records_success_and_download() {
 });
 
 add_task(async function test_run_records_the_inference_flow() {
-  const { cleanup } = await setup({ prefs: HWI_PREFS });
+  const { cleanup } = await setup();
   try {
     const engine = await createEngine({
       ...TINYSTORIES_ENGINE_OPTIONS,
@@ -120,7 +117,7 @@ add_task(async function test_run_records_the_inference_flow() {
 });
 
 add_task(async function test_run_records_the_engine_run() {
-  const { cleanup } = await setup({ prefs: HWI_PREFS });
+  const { cleanup } = await setup();
   try {
     const engine = await createEngine({
       ...TINYSTORIES_ENGINE_OPTIONS,
@@ -171,7 +168,7 @@ add_task(async function test_run_records_the_engine_run() {
 });
 
 add_task(async function test_run_records_its_purpose() {
-  const { cleanup } = await setup({ prefs: HWI_PREFS });
+  const { cleanup } = await setup();
   try {
     const engine = await createEngine({
       ...TINYSTORIES_ENGINE_OPTIONS,
@@ -197,7 +194,7 @@ add_task(async function test_run_records_its_purpose() {
 });
 
 add_task(async function test_run_records_its_flow() {
-  const { cleanup } = await setup({ prefs: HWI_PREFS });
+  const { cleanup } = await setup();
   try {
     const engine = await createEngine({
       ...TINYSTORIES_ENGINE_OPTIONS,
@@ -222,7 +219,7 @@ add_task(async function test_run_records_its_flow() {
 });
 
 add_task(async function test_stream_stopped_at_its_terminal_chunk() {
-  const { cleanup } = await setup({ prefs: HWI_PREFS });
+  const { cleanup } = await setup();
   try {
     const engine = await createEngine({
       ...TINYSTORIES_ENGINE_OPTIONS,
@@ -246,7 +243,7 @@ add_task(async function test_stream_stopped_at_its_terminal_chunk() {
 });
 
 add_task(async function test_stream_records_the_chunk_metrics() {
-  const { cleanup } = await setup({ prefs: HWI_PREFS });
+  const { cleanup } = await setup();
   try {
     const engine = await createEngine({
       ...TINYSTORIES_ENGINE_OPTIONS,
@@ -300,7 +297,7 @@ add_task(async function test_stream_records_the_chunk_metrics() {
 });
 
 add_task(async function test_download_failure() {
-  const { cleanup } = await setup({ prefs: HWI_PREFS });
+  const { cleanup } = await setup();
   try {
     let thrown;
     await createEngine({
@@ -334,7 +331,7 @@ add_task(async function test_download_failure() {
 });
 
 add_task(async function test_aborted_creation() {
-  const { cleanup } = await setup({ prefs: HWI_PREFS });
+  const { cleanup } = await setup();
   try {
     const controller = new AbortController();
     controller.abort();
@@ -375,7 +372,7 @@ add_task(async function test_process_crash_mid_generation() {
     return;
   }
   SimpleTest.expectChildProcessCrash();
-  const { cleanup } = await setup({ prefs: HWI_PREFS });
+  const { cleanup } = await setup();
   try {
     const engine = await createEngine({
       ...TINYSTORIES_ENGINE_OPTIONS,
@@ -414,7 +411,7 @@ add_task(async function test_process_crash_mid_generation() {
 });
 
 add_task(async function test_cancel_mid_generation() {
-  const { cleanup } = await setup({ prefs: HWI_PREFS });
+  const { cleanup } = await setup();
   try {
     const engine = await createEngine({
       ...TINYSTORIES_ENGINE_OPTIONS,
@@ -449,7 +446,7 @@ add_task(async function test_cancel_mid_generation() {
 });
 
 add_task(async function test_terminate_mid_generation() {
-  const { cleanup } = await setup({ prefs: HWI_PREFS });
+  const { cleanup } = await setup();
   try {
     const engine = await createEngine({
       ...TINYSTORIES_ENGINE_OPTIONS,
