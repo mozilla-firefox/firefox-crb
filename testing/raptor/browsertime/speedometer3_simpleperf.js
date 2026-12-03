@@ -102,11 +102,13 @@ module.exports = logTest(
         );
       }
       await commands.simpleperf.stop();
-      await pullJitMarkerFiles(
-        context,
-        commands,
-        `${suite.toLowerCase()}-${context.index}`
-      );
+      if (context.options.browser === "firefox") {
+        await pullJitMarkerFiles(
+          context,
+          commands,
+          `${suite.toLowerCase()}-${context.index}`
+        );
+      }
 
       if (
         !data_exists &&

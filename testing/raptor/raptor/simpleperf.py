@@ -12,6 +12,7 @@ import subprocess
 import zipfile
 from pathlib import Path
 
+from cmdline import CHROMIUM_RELEASE_ANDROID
 from logger.logger import RaptorLogger
 from raptor_profiling import RaptorProfiling
 
@@ -31,11 +32,15 @@ class SimpleperfProfile(RaptorProfiling):
         self.upload_dir = Path(upload_dir)
 
         self.breakpad_symbol_dir = None
+        self.chromium_symbol_dir = None
         self.samply_path = None
 
         if "MOZ_AUTOMATION" in os.environ:
             moz_fetch = Path(os.environ["MOZ_FETCHES_DIR"])
-            self.breakpad_symbol_dir = moz_fetch / "target.crashreporter-symbols"
+            if self.raptor_config.get("app") == CHROMIUM_RELEASE_ANDROID:
+                self.chromium_symbol_dir = moz_fetch / "lib.unstripped"
+            else:
+                self.breakpad_symbol_dir = moz_fetch / "target.crashreporter-symbols"
             self.samply_path = moz_fetch / "samply" / "samply"
 
         self.dest_dir = (
@@ -45,7 +50,8 @@ class SimpleperfProfile(RaptorProfiling):
         )
 
     def symbolicate(self):
-        if not self.breakpad_symbol_dir:
+        symbol_dir = self.chromium_symbol_dir or self.breakpad_symbol_dir
+        if not symbol_dir:
             LOG.info("symbols directory not set, skipping symbolication")
             return
 
@@ -57,14 +63,25 @@ class SimpleperfProfile(RaptorProfiling):
             LOG.info("samply not found, skipping symbolication")
             return
 
-        symbol_zip = Path(f"{self.breakpad_symbol_dir}.zip")
-        if "MOZ_AUTOMATION" in os.environ and symbol_zip.exists():
-            with zipfile.ZipFile(symbol_zip, "r") as zipf:
-                zipf.extractall(self.breakpad_symbol_dir)
+        if self.breakpad_symbol_dir and "MOZ_AUTOMATION" in os.environ:
+            symbol_zip = Path(f"{self.breakpad_symbol_dir}.zip")
+            if symbol_zip.exists():
+                with zipfile.ZipFile(symbol_zip, "r") as zipf:
+                    zipf.extractall(self.breakpad_symbol_dir)
 
-        if not self.breakpad_symbol_dir.exists():
+        if not symbol_dir.is_dir():
             LOG.info("symbols directory not found, skipping symbolication")
             return
+
+        if self.chromium_symbol_dir:
+            symbol_args = ["--symbol-dir", str(symbol_dir)]
+        else:
+            symbol_args = [
+                "--breakpad-symbol-dir",
+                str(symbol_dir),
+                "--breakpad-symbol-server",
+                "https://symbols.mozilla.org/",
+            ]
 
         # Find all perf.data files
         perf_files = list(self.dest_dir.rglob("perf.data"))
@@ -96,10 +113,7 @@ class SimpleperfProfile(RaptorProfiling):
                         "-o",
                         str(profile),
                         "--presymbolicate",
-                        "--breakpad-symbol-dir",
-                        str(self.breakpad_symbol_dir),
-                        "--breakpad-symbol-server",
-                        "https://symbols.mozilla.org/",
+                        *symbol_args,
                         "--aux-file-dir",
                         str(perf_file.parent),
                         "--name",

@@ -3678,6 +3678,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-speedometer3-mobile-cstm-car-m-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-benchmark-speedometer3-mobile-fenix**
   - ✅
   - ✅
@@ -4331,6 +4336,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
 * - **browsertime-benchmark-speedometer3-mobile-cstm-car-m**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-cstm-car-m-native-profiling**
   - ❌
   - ❌
   - ❌

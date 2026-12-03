@@ -561,6 +561,7 @@ def setup_internal_artifacts(config, tasks):
 
 @transforms.add
 def add_simpleperf(config, tests):
+    car_app = "cstm-car-m"
     app_packages = {
         "fenix": "org.mozilla.fenix",
         "geckoview": "org.mozilla.geckoview_example",
@@ -574,22 +575,25 @@ def add_simpleperf(config, tests):
             "--simpleperf",
             "--browsertime-arg=androidSimpleperf=$MOZ_FETCHES_DIR/android-simpleperf",
         ])
-        app_data_dir = (
-            f"/storage/emulated/0/Android/data/{app_packages[test.get('app')]}/files"
-        )
-        extra_options.extend([
-            "--setenv MOZ_USE_PERFORMANCE_MARKER_FILE=1",
-            f"--setenv MOZ_PERFORMANCE_MARKER_DIR={app_data_dir}",
-            f"--setenv PERF_SPEW_DIR={app_data_dir}",
-            "--setenv IONPERF=func",
-            "--setenv JIT_OPTION_onlyInlineSelfHosted=true",
-        ])
-
         fetches = test.setdefault("fetches", {})
-        fetches.setdefault("build", []).append({
-            "artifact": "target.crashreporter-symbols.zip",
-            "extract": False,
-        })
+        app = test["app"]
+        if app == car_app:
+            fetches.setdefault("toolchain-android-custom-car", []).append(
+                "car_android_symbols.tar.zst"
+            )
+        else:
+            app_data_dir = f"/storage/emulated/0/Android/data/{app_packages[app]}/files"
+            extra_options.extend([
+                "--setenv MOZ_USE_PERFORMANCE_MARKER_FILE=1",
+                f"--setenv MOZ_PERFORMANCE_MARKER_DIR={app_data_dir}",
+                f"--setenv PERF_SPEW_DIR={app_data_dir}",
+                "--setenv IONPERF=func",
+                "--setenv JIT_OPTION_onlyInlineSelfHosted=true",
+            ])
+            fetches.setdefault("build", []).append({
+                "artifact": "target.crashreporter-symbols.zip",
+                "extract": False,
+            })
         toolchains = [
             "linux64-android-simpleperf-linux-repack",
             "linux64-samply",
@@ -601,8 +605,14 @@ def add_simpleperf(config, tests):
 
     for test in tests:
         app = test.get("app")
+        platform = test.get("test-platform", "")
+        is_car_profiling = (
+            app == car_app
+            and platform.startswith("android-hw-a55-")
+            and test["attributes"].get("shippable", False)
+        )
         if (
-            app in app_packages
+            (app in app_packages or is_car_profiling)
             and "speedometer3-mobile" in test.get("test-name", "")
             and (
                 "no-fission"
@@ -613,13 +623,15 @@ def add_simpleperf(config, tests):
             np_test["test-name"] += "-native-profiling"
             np_test["try-name"] += "-native-profiling"
             _setup_simpleperf_profiling(np_test)
+            if is_car_profiling:
+                np_test["tier"] = 3
 
             # On autoland, run a copy of the Speedometer 3 a55 Fenix task
             # with native (Simpleperf) profiling
 
             is_autoland_job = (
                 app == "fenix"
-                and "a55" in test.get("test-platform", "")
+                and "a55" in platform
                 and test["attributes"].get("shippable", False)
             )
 

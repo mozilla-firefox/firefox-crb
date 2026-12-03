@@ -132,6 +132,26 @@ def test_init_automation(upload_dir, fetches):
     assert profiler.samply_path == fetches / "samply" / "samply"
 
 
+def test_symbolicate_android_car_with_unstripped_libraries(upload_dir, fetches, run):
+    profiler = make_profiler(
+        upload_dir, {"app": "cstm-car-m", "binary": "org.chromium.chrome"}
+    )
+    symbol_dir = fetches / "lib.unstripped"
+    symbol_dir.mkdir()
+    profiler.samply_path.parent.mkdir()
+    profiler.samply_path.touch()
+    make_perf_data(profiler)
+
+    profiler.symbolicate()
+
+    [(command, _)] = run.calls
+    assert command[command.index("--symbol-dir") + 1] == str(symbol_dir)
+    assert "--breakpad-symbol-dir" not in command
+    assert command[command.index("--name") + 1] == "org.chromium.chrome"
+    with zipfile.ZipFile(upload_dir / "profile_speedometer3.zip") as archive:
+        assert archive.namelist() == ["simpleperf/cycle-1.json"]
+
+
 def test_symbolicate_no_symbol_dir(upload_dir, mock_log, run):
     """Check that symbolication is skipped when no symbols directory is set."""
     make_profiler(upload_dir).symbolicate()
