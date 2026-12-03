@@ -33,15 +33,6 @@ ChromeUtils.defineLazyGetter(
 // internals neither, which would likely trigger unexpected behaviors).
 const ALLOWED_SERVICEWORKER_SCHEMES = ["https", "http", "moz-extension"];
 
-// Classes of requests that should be sent immediately instead of batched.
-// Covers basically anything that can delay first paint or DOMContentLoaded:
-// top frame HTML, <head> blocking CSS, fonts preflight, sync JS and XHR.
-const URGENT_CLASSES =
-  Ci.nsIClassOfService.Leader |
-  Ci.nsIClassOfService.Unblocked |
-  Ci.nsIClassOfService.UrgentStart |
-  Ci.nsIClassOfService.TailForbidden;
-
 function runLater(job) {
   Services.tm.dispatchToMainThread(job);
 }
@@ -118,75 +109,16 @@ function verifyRedirect(channel, redirectUri, finalUrl, addonId) {
   }
 }
 
-const MAYBE_CACHED_EVENTS = new Set([
-  "onResponseStarted",
-  "onHeadersReceived",
-  "onBeforeRedirect",
-  "onCompleted",
-  "onErrorOccurred",
-]);
-
-const OPTIONAL_PROPERTIES = [
-  "requestHeaders",
-  "responseHeaders",
-  "statusCode",
-  "statusLine",
-  "error",
-  "redirectUrl",
-  "requestBody",
-  "scheme",
-  "realm",
-  "isProxy",
-  "challenger",
-  "proxyInfo",
-  "ip",
-  "frameAncestors",
-  "urlClassification",
-  "requestSize",
-  "responseSize",
-  "documentId",
-  "parentDocumentId",
-];
-
-function serializeRequestData(eventName) {
-  let data = {
-    requestId: this.requestId,
-    url: this.url,
-    originUrl: this.originUrl,
-    documentUrl: this.documentUrl,
-    method: this.method,
-    type: this.type,
-    timeStamp: Date.now(),
-    tabId: this.tabId,
-    frameId: this.frameId,
-    parentFrameId: this.parentFrameId,
-    incognito: this.incognito,
-    thirdParty: this.thirdParty,
-    cookieStoreId: this.cookieStoreId,
-    urgentSend: this.urgentSend,
-  };
-
-  if (MAYBE_CACHED_EVENTS.has(eventName)) {
-    data.fromCache = !!this.fromCache;
-  }
-
-  for (let opt of OPTIONAL_PROPERTIES) {
-    if (typeof this[opt] !== "undefined") {
-      data[opt] = this[opt];
+// Copies the event details for one listener: the common details from
+// ChannelWrapper.getEventDetails, the event-specific data and the
+// per-listener requestHeaders, responseHeaders and requestBody.
+function serializeRequestData() {
+  let data = {};
+  for (let key in this) {
+    if (key !== "serialize") {
+      data[key] = this[key];
     }
   }
-
-  if (this.urlClassification) {
-    data.urlClassification = {
-      firstParty: this.urlClassification.firstParty.filter(
-        c => !c.startsWith("socialtracking_")
-      ),
-      thirdParty: this.urlClassification.thirdParty.filter(
-        c => !c.startsWith("socialtracking_")
-      ),
-    };
-  }
-
   return data;
 }
 
@@ -568,52 +500,32 @@ HttpObserverManager = {
     }
   },
 
-  getRequestData(channel, extraData) {
+  getRequestData(channel, kind, extraData) {
     let originAttributes = channel.loadInfo?.originAttributes;
-    let cos = channel.channel.QueryInterface(Ci.nsIClassOfService);
-
-    let data = {
-      requestId: String(channel.id),
-      url: channel.finalURL,
-      method: channel.method,
-      type: channel.type,
-      fromCache: channel.fromCache,
-      incognito: originAttributes?.privateBrowsingId > 0,
-      thirdParty: channel.thirdParty,
-
-      originUrl: channel.originURL || undefined,
-      documentUrl: channel.documentURL || undefined,
-
-      tabId: this.getBrowserData(channel).tabId,
-      frameId: channel.frameId,
-      parentFrameId: channel.parentFrameId,
-      documentId: lazy.ExtensionDocumentId.getDocumentId(
-        channel.documentInnerWindowId
-      ),
-      parentDocumentId: lazy.ExtensionDocumentId.getDocumentId(
-        channel.parentDocumentInnerWindowId
-      ),
-
-      frameAncestors: channel.frameAncestors || undefined,
-
-      ip: channel.remoteAddress,
-
-      proxyInfo: channel.proxyInfo,
-
-      serialize: serializeRequestData,
-      requestSize: channel.requestSize,
-      responseSize: channel.responseSize,
-      urlClassification: channel.urlClassification,
-
-      // Figure out if this is an urgent request that shouldn't be batched.
-      urgentSend: (cos.classFlags & URGENT_CLASSES) > 0,
-    };
-
+    let options = { tabId: this.getBrowserData(channel).tabId };
+    let documentId = lazy.ExtensionDocumentId.getDocumentId(
+      channel.documentInnerWindowId
+    );
+    if (documentId) {
+      options.documentId = documentId;
+    }
+    let parentDocumentId = lazy.ExtensionDocumentId.getDocumentId(
+      channel.parentDocumentInnerWindowId
+    );
+    if (parentDocumentId) {
+      options.parentDocumentId = parentDocumentId;
+    }
     if (originAttributes) {
-      data.cookieStoreId =
+      options.cookieStoreId =
         lazy.getCookieStoreIdForOriginAttributes(originAttributes);
     }
+    if (typeof extraData?.error === "string") {
+      options.error = extraData.error;
+    }
 
+    let data = channel.getEventDetails(kind, options);
+    data.proxyInfo ??= null;
+    data.serialize = serializeRequestData;
     return Object.assign(data, extraData);
   },
 
@@ -634,13 +546,6 @@ HttpObserverManager = {
     }
   },
 
-  STATUS_TYPES: new Set([
-    "onHeadersReceived",
-    "onAuthRequired",
-    "onBeforeRedirect",
-    "onResponseStarted",
-    "onCompleted",
-  ]),
   FILTER_TYPES: new Set([
     "onBeforeRequest",
     "onBeforeSendHeaders",
@@ -713,11 +618,7 @@ HttpObserverManager = {
         }
 
         if (!commonData) {
-          commonData = this.getRequestData(channel, extraData);
-          if (this.STATUS_TYPES.has(kind)) {
-            commonData.statusCode = channel.statusCode;
-            commonData.statusLine = channel.statusLine;
-          }
+          commonData = this.getRequestData(channel, kind, extraData);
         }
         let data = Object.create(commonData);
         data.urgentSend = data.urgentSend && opts.blocking;
