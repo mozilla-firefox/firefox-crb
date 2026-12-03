@@ -1168,11 +1168,19 @@ add_task(async function simplebasictok() {
   });
 });
 
+add_task(async function simplebasictokcomma() {
+  await add_parse_realm_testcase({
+    input: `Basic realm=foo, charset="UTF-8"`,
+    scheme: `Basic`,
+    realm: `foo`,
+  });
+});
+
 add_task(async function simplebasictokbs() {
   await add_parse_realm_testcase({
     input: `Basic realm=\\f\\o\\o`,
     scheme: `Basic`,
-    realm: `\\foo`,
+    realm: `\\f\\o\\o`,
   });
 });
 
@@ -1378,6 +1386,14 @@ add_task(async function parametersnotrequired() {
 add_task(async function disguisedrealm() {
   await add_parse_realm_testcase({
     input: `Basic foo="realm=nottherealm", realm="basic"`,
+    scheme: `Basic`,
+    realm: `basic`,
+  });
+});
+
+add_task(async function disguisedrealm3() {
+  await add_parse_realm_testcase({
+    input: `Basic x-realm="nottherealm", realm="basic"`,
     scheme: `Basic`,
     realm: `basic`,
   });
