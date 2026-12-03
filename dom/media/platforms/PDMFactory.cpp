@@ -551,41 +551,98 @@ RefPtr<PDMSupportsDecoderPromise> PDMFactory::SupportsAsync(
           });
 }
 
-/* static */
-RefPtr<PDMSupportsDecoderPromise> PDMFactory::StrictSupportsAsync(
+RefPtr<PDMSupportsDecoderPromise> PDMFactory::CheckDecodeSupport(
     const CreateDecoderParams& aParams, AllocPolicy* aPolicy) {
-  return AllocationWrapper::CreateDecoder(aParams, aPolicy)
-      ->Then(
-          GetCurrentSerialEventTarget(), __func__,
-          [](AllocationWrapper::AllocateDecoderPromise::ResolveOrRejectValue&&
-                 aValue) -> RefPtr<PDMSupportsDecoderPromise> {
-            if (aValue.IsReject()) {
-              // The decoder could not be created: report unsupported.
-              return PDMSupportsDecoderPromise::CreateAndResolve(
-                  DecodeSupportSet{}, __func__);
-            }
-            RefPtr<MediaDataDecoder> decoder = std::move(aValue.ResolveValue());
-            return decoder->Init()->Then(
-                GetCurrentSerialEventTarget(), __func__,
-                [decoder](
-                    MediaDataDecoder::InitPromise::ResolveOrRejectValue&& aInit)
-                    -> RefPtr<PDMSupportsDecoderPromise> {
-                  DecodeSupportSet support{};
-                  if (aInit.IsResolve()) {
-                    nsAutoCString reason;
-                    support += decoder->IsHardwareAccelerated(reason)
-                                   ? DecodeSupport::HardwareDecode
-                                   : DecodeSupport::SoftwareDecode;
-                  }
-                  // Keep the decoder alive until its shutdown completes.
-                  decoder->Shutdown()->Then(
-                      GetCurrentSerialEventTarget(), __func__,
-                      [decoder](const ShutdownPromise::ResolveOrRejectValue&) {
-                      });
-                  return PDMSupportsDecoderPromise::CreateAndResolve(support,
-                                                                     __func__);
-                });
-          });
+  MOZ_ASSERT(!NS_IsMainThread());
+  MOZ_ASSERT(!aParams.mUseNullDecoder.mUse);
+  RefPtr<AllocPolicy> policy =
+      aPolicy ? aPolicy : GlobalAllocPolicy::Instance(aParams.mType).get();
+  return CheckDecodeSupportFrom(CreateDecoderParamsForAsync(aParams), 0,
+                                std::move(policy));
+}
+
+RefPtr<PDMSupportsDecoderPromise> PDMFactory::CheckDecodeSupportFrom(
+    CreateDecoderParamsForAsync&& aParams, uint32_t aIndex,
+    RefPtr<AllocPolicy> aPolicy) {
+  const SupportDecoderParams supportParams(aParams);
+  for (uint32_t i = aIndex; i < mCurrentPDMs.Length(); i++) {
+    if (mCurrentPDMs[i]->Supports(supportParams, nullptr).isEmpty()) {
+      continue;
+    }
+    return mCurrentPDMs[i]
+        ->QueryDecodeSupport(supportParams)
+        ->Then(GetCurrentSerialEventTarget(), __func__,
+               [self = RefPtr{this}, i, params = std::move(aParams),
+                policy = std::move(aPolicy)](
+                   PlatformDecoderModule::QueryDecodeSupportPromise::
+                       ResolveOrRejectValue&& aValue) mutable
+                   -> RefPtr<PDMSupportsDecoderPromise> {
+                 if (aValue.IsResolve() && aValue.ResolveValue().isNothing()) {
+                   return self->CreateDecoderToCheckSupport(
+                       std::move(params), i, std::move(policy));
+                 }
+                 if (aValue.IsResolve() && !aValue.ResolveValue()->isEmpty()) {
+                   return PDMSupportsDecoderPromise::CreateAndResolve(
+                       *aValue.ResolveValue(), __func__);
+                 }
+                 // As when creating a decoder, try the next module.
+                 return self->CheckDecodeSupportFrom(std::move(params), i + 1,
+                                                     std::move(policy));
+               });
+  }
+  return PDMSupportsDecoderPromise::CreateAndResolve(DecodeSupportSet{},
+                                                     __func__);
+}
+
+RefPtr<PDMSupportsDecoderPromise> PDMFactory::CreateDecoderToCheckSupport(
+    CreateDecoderParamsForAsync&& aParams, uint32_t aIndex,
+    RefPtr<AllocPolicy> aPolicy) {
+  return aPolicy->Alloc()->Then(
+      GetCurrentSerialEventTarget(), __func__,
+      [self = RefPtr{this}, aIndex, params = std::move(aParams),
+       policy = aPolicy](RefPtr<AllocPolicy::Token> aToken) mutable
+          -> RefPtr<PDMSupportsDecoderPromise> {
+        RefPtr<PlatformDecoderModule> pdm = self->mCurrentPDMs[aIndex];
+        RefPtr<PDMCreateDecoderPromise> p =
+            self->CreateDecoderWithPDM(pdm, CreateDecoderParams(params));
+        return p->Then(
+            GetCurrentSerialEventTarget(), __func__,
+            [token = std::move(aToken)](RefPtr<MediaDataDecoder>&& aDecoder)
+                -> RefPtr<PDMSupportsDecoderPromise> {
+              RefPtr<MediaDataDecoder> decoder = std::move(aDecoder);
+              return decoder->Init()->Then(
+                  GetCurrentSerialEventTarget(), __func__,
+                  [decoder,
+                   token](MediaDataDecoder::InitPromise::ResolveOrRejectValue&&
+                              aInit) {
+                    DecodeSupportSet support{};
+                    if (aInit.IsResolve()) {
+                      nsAutoCString reason;
+                      support += decoder->IsHardwareAccelerated(reason)
+                                     ? DecodeSupport::HardwareDecode
+                                     : DecodeSupport::SoftwareDecode;
+                    }
+                    // Keep the decoder and the token alive until its shutdown
+                    // completes, so that the next decoder is not created
+                    // before.
+                    decoder->Shutdown()->Then(
+                        GetCurrentSerialEventTarget(), __func__,
+                        [decoder, token](
+                            const ShutdownPromise::ResolveOrRejectValue&) {});
+                    return PDMSupportsDecoderPromise::CreateAndResolve(
+                        support, __func__);
+                  });
+            },
+            [self, aIndex, params = std::move(params),
+             policy = std::move(policy)](const MediaResult&) mutable {
+              return self->CheckDecodeSupportFrom(std::move(params), aIndex + 1,
+                                                  std::move(policy));
+            });
+      },
+      [](bool) {
+        return PDMSupportsDecoderPromise::CreateAndResolve(DecodeSupportSet{},
+                                                           __func__);
+      });
 }
 
 /* static */
