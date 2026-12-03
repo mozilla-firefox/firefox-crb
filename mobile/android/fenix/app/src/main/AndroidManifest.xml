@@ -771,6 +771,15 @@
             android:exported="false" />
 
         <service
+          android:name=".listentopage.FenixListenMediaSessionService"
+          android:exported="false"
+          android:foregroundServiceType="mediaPlayback">
+          <intent-filter>
+            <action android:name="androidx.media3.session.MediaSessionService" />
+          </intent-filter>
+        </service>
+
+        <service
             android:name=".customtabs.CustomTabsService"
             android:exported="true"
             tools:ignore="ExportedService">

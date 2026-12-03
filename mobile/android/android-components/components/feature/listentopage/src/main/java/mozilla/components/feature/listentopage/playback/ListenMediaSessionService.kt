@@ -26,6 +26,8 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import mozilla.components.feature.listentopage.ListenAction
+import mozilla.components.feature.listentopage.ListenStore
 import mozilla.components.feature.listentopage.R
 import mozilla.components.feature.listentopage.facts.ListenToPageFacts
 import mozilla.components.feature.listentopage.facts.emitMediaControlFact
@@ -33,6 +35,8 @@ import mozilla.components.support.base.log.logger.Logger
 import mozilla.components.ui.icons.R as iconsR
 
 /**
+ * Public abstract class that apps subclass. Subclass supplies the store and must be declared in the app's manifest.
+ *
  * Owns the [ListenPlayer] that reads an article out loud.
  *
  * The service owns the player, and no caller does, because the audio has to keep playing when the app is not on screen.
@@ -42,7 +46,9 @@ import mozilla.components.ui.icons.R as iconsR
  * through the session. That is why [ListenPlaybackController] is the only way in: driving the player directly loses
  * both the notification and the background audio, and it fails silently.
  */
-internal class ListenMediaSessionService : MediaSessionService() {
+abstract class ListenMediaSessionService : MediaSessionService() {
+
+    protected abstract val store: ListenStore
 
     private val logger = Logger("ListenMediaSessionService")
 
@@ -57,7 +63,7 @@ internal class ListenMediaSessionService : MediaSessionService() {
 
         val player = ListenPlayer(this)
         listenPlayer = player
-        val session = listenMediaSession(this, player.exoPlayer)
+        val session = listenMediaSession(this, player.exoPlayer, store)
         sessionPlayer = session.player as SessionPlayer
         mediaSession = session
         player.exoPlayer.addListener(
@@ -158,7 +164,7 @@ internal class ListenMediaSessionService : MediaSessionService() {
 
 /** The session the notification, the lock screen and [ListenPlaybackController] reach [player] through */
 @OptIn(UnstableApi::class)
-internal fun listenMediaSession(context: Context, player: Player): MediaSession {
+internal fun listenMediaSession(context: Context, player: Player, store: ListenStore): MediaSession {
     var session: MediaSession? = null
     val sessionPlayer =
         SessionPlayer(player) { positionMs ->
@@ -170,7 +176,7 @@ internal fun listenMediaSession(context: Context, player: Player): MediaSession 
 
     return MediaSession.Builder(context, sessionPlayer)
         .setMediaButtonPreferences(notificationControls(context.resources, PlaybackSpeed.Default))
-        .setCallback(ListenSessionCallback(sessionPlayer, context.packageName))
+        .setCallback(ListenSessionCallback(sessionPlayer, context.packageName, store))
         .build()
         .also { session = it }
 }
@@ -184,6 +190,7 @@ internal fun listenMediaSession(context: Context, player: Player): MediaSession 
 internal class ListenSessionCallback(
     private val sessionPlayer: SessionPlayer,
     private val ownPackage: String,
+    private val store: ListenStore,
 ) : MediaSession.Callback {
 
     @OptIn(UnstableApi::class)
@@ -216,8 +223,9 @@ internal class ListenSessionCallback(
         when (customCommand.customAction) {
             ACTION_CYCLE_SPEED -> {
                 val speed = session.player.nextSpeed()
-                session.player.setPlaybackSpeed(speed.multiplier)
-                emitMediaControlFact(ListenToPageFacts.Items.SPEED_SELECTED, speed.multiplier.toString())
+                store.dispatch(
+                    ListenAction.User.Controls.PlaybackSpeedSelected(speed, ListenAction.UiSource.Notification)
+                )
             }
             COMMAND_SET_SESSION_ACTIVITY -> session.setSessionActivity(args.sessionActivity())
             COMMAND_SET_ARTICLE_DURATION -> sessionPlayer.setArticleDuration(args.getLong(KEY_DURATION_MS))

@@ -26,6 +26,9 @@ import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import mozilla.components.feature.listentopage.ListenState
+import mozilla.components.feature.listentopage.ListenStore
+import mozilla.components.feature.listentopage.listenReducer
 import mozilla.components.support.test.mock
 import mozilla.components.support.test.robolectric.testContext
 import mozilla.components.support.test.whenever
@@ -45,7 +48,7 @@ class ListenMediaSessionServiceTest {
 
     // Every service a test started, each holding a session. A session left open keeps its id, which no session built
     // later in the same process can then take.
-    private val services = mutableListOf<ServiceController<ListenMediaSessionService>>()
+    private val services = mutableListOf<ServiceController<TestListenMediaSessionService>>()
 
     @After
     fun tearDown() {
@@ -141,7 +144,11 @@ class ListenMediaSessionServiceTest {
         val session = startSession()
         val openTab = openTabPendingIntent()
 
-        ListenSessionCallback(session.player as SessionPlayer, ownPackage = testContext.packageName)
+        ListenSessionCallback(
+                session.player as SessionPlayer,
+                ownPackage = testContext.packageName,
+                store = testStore(),
+            )
             .onCustomCommand(
                 session,
                 controllerFrom(testContext.packageName),
@@ -255,7 +262,7 @@ class ListenMediaSessionServiceTest {
     }
 
     private fun startService(): ListenMediaSessionService =
-        Robolectric.buildService(ListenMediaSessionService::class.java).create().also { services.add(it) }.get()
+        Robolectric.buildService(TestListenMediaSessionService::class.java).create().also { services.add(it) }.get()
 
     @OptIn(UnstableApi::class)
     private fun startSession(): MediaSession = checkNotNull(startService().onGetSession(mock()))
@@ -318,4 +325,11 @@ class ListenMediaSessionServiceTest {
             Bundle.EMPTY,
             /* isPackageNameVerified = */ true,
         )
+}
+
+private fun testStore() = ListenStore(initialState = ListenState(), reducer = ::listenReducer)
+
+/** The service as an app subclasses it, holding a store of its own. */
+internal class TestListenMediaSessionService : ListenMediaSessionService() {
+    override val store: ListenStore = testStore()
 }

@@ -174,6 +174,7 @@ internal constructor(
     constructor(
         context: Context,
         scope: CoroutineScope,
+        serviceClass: Class<out ListenMediaSessionService>,
         sessionActivity: (tabId: String) -> PendingIntent? = { null },
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     ) : this(
@@ -182,7 +183,7 @@ internal constructor(
         sessionToken = {
             // The SessionToken constructor asks the package manager to resolve the service, which is a blocking IPC.
             withContext(ioDispatcher) {
-                SessionToken(context, ComponentName(context, ListenMediaSessionService::class.java))
+                SessionToken(context, ComponentName(context, serviceClass))
             }
         },
         sessionActivity = sessionActivity,
@@ -432,8 +433,8 @@ internal constructor(
                             command: SessionCommand,
                             args: Bundle,
                         ): ListenableFuture<SessionResult> {
-                            if (command.customAction == COMMAND_SEEK_ARTICLE) {
-                                _seekRequests.tryEmit(args.getLong(KEY_POSITION_MS))
+                            when (command.customAction) {
+                                COMMAND_SEEK_ARTICLE -> _seekRequests.tryEmit(args.getLong(KEY_POSITION_MS))
                             }
                             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                         }

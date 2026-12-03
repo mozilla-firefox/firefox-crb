@@ -27,6 +27,7 @@ import mozilla.components.support.base.facts.register
 import mozilla.components.support.base.ids.SharedIdsHelper
 import mozilla.components.support.locale.LocaleManager
 import mozilla.components.support.utils.SwitchTabIntent
+import org.mozilla.fenix.listentopage.FenixListenMediaSessionService
 import org.mozilla.fenix.listentopage.ListenToPageBinding
 
 private const val OPEN_TAB_PENDING_INTENT_TAG = "org.mozilla.fenix.listentopage.OPEN_TAB"
@@ -91,6 +92,7 @@ class ListenToPage(
                             playbackController =
                                 ListenPlaybackController(
                                     context = context,
+                                    serviceClass = FenixListenMediaSessionService::class.java,
                                     scope = scope,
                                     sessionActivity = { tabId -> context.openTabPendingIntent(tabId) },
                                 ),
