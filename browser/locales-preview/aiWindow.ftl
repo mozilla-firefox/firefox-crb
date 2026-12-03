@@ -347,7 +347,9 @@ ai-tasks-alert-history-error-request = { -smart-window-brand-name } couldn’t p
 
 ai-tasks-alert-history-error-service-budget = { -smart-window-brand-name } has reached its usage limit. This task will try again at its next scheduled time.
 
-ai-tasks-alert-history-error-auth = This page asked us to sign in, so there was nothing to compare. Open the page, sign in, and the next check should work.
+# The service rejected the user's account sign-in. This is not about a sign-in
+# prompt on the page being watched.
+ai-tasks-alert-history-error-auth = { -smart-window-brand-name } needs you to sign in again, so nothing was compared. Once you sign in, the next check should work.
 
 ai-tasks-alert-history-error-content-extraction = This page couldn’t be read — it may have moved or been deleted. Check the address saved on this task.
 
