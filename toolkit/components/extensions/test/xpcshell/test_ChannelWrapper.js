@@ -222,6 +222,11 @@ function checkChannelWrapperMethodsAfterGC(channelWrapper) {
     /NS_ERROR_UNEXPECTED/,
     "channelWrapper.setResponseHeader() throws"
   );
+  Assert.equal(
+    channelWrapper.applyBlockingResult("onBeforeRequest", {}, null, ""),
+    false,
+    "channelWrapper.applyBlockingResult() returns"
+  );
   Assert.throws(
     () => channelWrapper.getEventDetails("onBeforeRequest"),
     /NS_ERROR_UNEXPECTED/,
