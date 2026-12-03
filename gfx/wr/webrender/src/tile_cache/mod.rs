@@ -1450,7 +1450,10 @@ impl TileCacheInstance {
                 self.local_clip_rect = clip_chain.pic_coverage_rect;
                 self.compositor_clip = None;
 
-                if clip_chain.needs_mask {
+                // Android initially rasterizes rounded clips into the buffer.
+                if clip_chain.needs_mask &&
+                   !(cfg!(target_os = "android") &&
+                     frame_state.composite_state.compositor_kind.uses_os_layers()) {
                     let mut combined: Option<(DeviceRect, BorderRadius)> = None;
 
                     for i in 0 .. clip_chain.clips_range.count {
@@ -1765,6 +1768,10 @@ impl TileCacheInstance {
         force_external_composition: bool,
     ) -> Result<CompositorSurfaceKind, SurfacePromotionFailure> {
         use SurfacePromotionFailure::*;
+
+        if cfg!(target_os = "android") && composite_state.compositor_kind.uses_os_layers() {
+            return Err(UnsupportedCompositor);
+        }
 
         // Each strategy has different restrictions on whether we can promote
         match surface_kind {
@@ -3626,6 +3633,7 @@ impl SubSlice {
 
 #[derive(Clone, Copy, Debug)]
 enum SurfacePromotionFailure {
+    UnsupportedCompositor,
     ImageWaitingOnYuvImage,
     YuvImageNotStable,
     NotPremultipliedAlpha,
@@ -3648,6 +3656,7 @@ impl Display for SurfacePromotionFailure {
             f,
             "{}",
             match *self {
+                SurfacePromotionFailure::UnsupportedCompositor => "external surfaces are not supported by this compositor",
                 SurfacePromotionFailure::ImageWaitingOnYuvImage => "Image prim waiting for all YuvImage prims to be considered for promotion",
                 SurfacePromotionFailure::YuvImageNotStable => "YuvImage has not remained spatially stable long enough for surface promotion",
                 SurfacePromotionFailure::NotPremultipliedAlpha => "does not use premultiplied alpha",
