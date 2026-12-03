@@ -153,6 +153,37 @@ dialog[inbrowserwindow] groupbox:last-child {
   margin-block: var(--space-small) var(--space-xsmall);
 }
 
+/* The design's px values: the header sits 8px from the top and sides with a
+   divider under it, and the content and buttons sit 20px from the edges. */
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens */
+dialog[inbrowserwindow]:not([inClearOnShutdown]) {
+  padding: 8px 20px 20px;
+
+  #titleRow {
+    margin-inline: -12px;
+    margin-block-end: 16px;
+    padding-block-end: 4px;
+    border-block-end: var(--border-width) solid var(--border-color);
+  }
+
+  #titleText {
+    margin: 0;
+    font-size: 17px;
+  }
+
+  groupbox,
+  #sanitizeEverythingWarningBox,
+  #SanitizeDurationBox {
+    margin-inline: 0;
+  }
+
+  &::part(dialog-button) {
+    margin-block-end: 0;
+    margin-inline: var(--space-small) 0;
+  }
+}
+/* stylelint-enable stylelint-plugin-mozilla/use-design-tokens */
+
 /* Loading indicator for data size calculation */
 .data-size-loading {
   margin-inline-start: var(--space-small);
