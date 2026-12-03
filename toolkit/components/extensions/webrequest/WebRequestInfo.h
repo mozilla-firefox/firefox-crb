@@ -109,6 +109,11 @@ class WebRequestInfo {
   uint64_t ResponseSize() const;
   // Void if unknown.
   void GetRemoteAddress(nsACString& aRetVal) const;
+  // NS_ERROR_UNEXPECTED for other channels than HTTP, and
+  // NS_ERROR_NOT_AVAILABLE before the response for the response headers.
+  // An overridden Content-Type replaces the channel's.
+  nsresult GetRequestHeaders(nsTArray<dom::MozHTTPHeader>& aRetVal) const;
+  nsresult GetResponseHeaders(nsTArray<dom::MozHTTPHeader>& aRetVal) const;
   // Null without a proxy.
   nsresult GetProxyInfo(dom::Nullable<dom::MozProxyInfo>& aRetVal) const;
   nsresult GetUrlClassification(dom::MozUrlClassification& aRetVal) const;
