@@ -5,6 +5,7 @@
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
+  SessionHistory: "resource://gre/modules/sessionstore/SessionHistory.sys.mjs",
   sessionStoreLogger:
     "moz-src:///browser/components/sessionstore/SessionLogger.sys.mjs",
 });
@@ -173,6 +174,34 @@ export const SessionWriter = new (class {
     }
   }
 
+  #omitOversizedHistoryStatesFromDisk(sessionState) {
+    let openWindows = sessionState.windows ?? [];
+    let closedWindows = sessionState._closedWindows ?? [];
+    for (let windowState of [...openWindows, ...closedWindows]) {
+      for (let tabState of windowState.tabs ?? []) {
+        lazy.SessionHistory.omitOversizedStatesFromDisk(tabState.entries);
+      }
+      this.#omitOversizedStatesFromClosedTabs(windowState._closedTabs);
+      for (let closedGroup of windowState.closedGroups ?? []) {
+        this.#omitOversizedStatesFromClosedTabs(closedGroup.tabs);
+      }
+    }
+
+    for (let savedGroup of sessionState.savedGroups ?? []) {
+      this.#omitOversizedStatesFromClosedTabs(savedGroup.tabs);
+    }
+
+    if (sessionState.lastSessionState) {
+      this.#omitOversizedHistoryStatesFromDisk(sessionState.lastSessionState);
+    }
+  }
+
+  #omitOversizedStatesFromClosedTabs(closedTabs) {
+    for (let { state: tabState } of closedTabs ?? []) {
+      lazy.SessionHistory.omitOversizedStatesFromDisk(tabState?.entries);
+    }
+  }
+
   async #write(state, options) {
     let exn;
     /** @type {SessionWriteStep} */
@@ -252,6 +281,8 @@ export const SessionWriter = new (class {
 
       let startWriteMs = Date.now();
       let fileStat;
+      // Entries from older files can bypass the size check in serializeEntry().
+      this.#omitOversizedHistoryStatesFromDisk(state);
 
       if (options.isFinalWrite) {
         // We are shutting down. At this stage, we know that

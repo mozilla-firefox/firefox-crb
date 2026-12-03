@@ -1375,7 +1375,8 @@ class _SessionStore {
           browsingContext.currentURI?.spec,
           true, // Bug 1704574
           browsingContext.sessionHistory,
-          fromIndex
+          fromIndex,
+          { limitStateSize: true }
         );
 
         if (writeToCache) {
@@ -1583,7 +1584,8 @@ class _SessionStore {
         // try to store the loading non-web-controlled page first.
         (forStorage &&
           lazy.SessionHistory.collectNonWebControlledLoadingSession(
-            browsingContext
+            browsingContext,
+            { limitStateSize: true }
           )) ||
         listener.collect(permanentKey, browsingContext, {
           collectFull: !!update.sHistoryNeeded,
@@ -1985,9 +1987,12 @@ class _SessionStore {
           // We'll cheat a little bit and reuse #prepDataForDeferredRestore
           // even though it wasn't built exactly for this.
           let [appTabsState, normalTabsState] =
-            this.#prepDataForDeferredRestore({
-              windows: [closedWindowState],
-            });
+            this.#prepDataForDeferredRestore(
+              {
+                windows: [closedWindowState],
+              },
+              lazy.SessionHistory.cloneState
+            );
 
           // These are our pinned tabs and sidebar attributes, which we should restore
           if (appTabsState.windows.length) {
@@ -3787,12 +3792,12 @@ class _SessionStore {
    */
   getWindowState(aWindow) {
     if (this.#windowIds.has(aWindow)) {
-      return Cu.cloneInto(this.#getWindowState(aWindow), {});
+      return lazy.SessionHistory.cloneState(this.#getWindowState(aWindow));
     }
 
     if (DyingWindowCache.has(aWindow)) {
       let data = DyingWindowCache.get(aWindow);
-      return Cu.cloneInto({ windows: [data] }, {});
+      return lazy.SessionHistory.cloneState({ windows: [data] });
     }
 
     throw Components.Exception(
@@ -3840,6 +3845,15 @@ class _SessionStore {
    *         tracked.
    */
   getTabState(aTab) {
+    return JSON.stringify(this.#collectTabState(aTab));
+  }
+
+  copyTabState(sourceTab, targetTab) {
+    let tabState = this.#collectTabState(sourceTab);
+    this.setTabState(targetTab, lazy.SessionHistory.cloneState(tabState));
+  }
+
+  #collectTabState(aTab) {
     if (!aTab || !aTab.documentGlobal) {
       throw Components.Exception("Need a valid tab", Cr.NS_ERROR_INVALID_ARG);
     }
@@ -3852,9 +3866,7 @@ class _SessionStore {
       );
     }
 
-    let tabState = lazy.TabState.collect(aTab, TAB_CUSTOM_VALUES.get(aTab));
-
-    return JSON.stringify(tabState);
+    return lazy.TabState.collect(aTab, TAB_CUSTOM_VALUES.get(aTab));
   }
 
   /**
@@ -7952,14 +7964,17 @@ class _SessionStore {
    *
    * @param {object} startupState
    *        The startupState, presumably from SessionStartup.state
+   * @param {Function} [cloneState]
+   *        Clones the state and preserves in-memory history payloads when
+   *        processing a window closed in this process.
    * @returns {object[]}
    *          The state to restore at startup, and the state to keep for a
    *          later explicit restore
    */
-  #prepDataForDeferredRestore(startupState) {
+  #prepDataForDeferredRestore(startupState, cloneState = structuredClone) {
     // Make sure that we don't modify the global state as provided by
     // SessionStartup.state.
-    let state = Cu.cloneInto(startupState, {});
+    let state = cloneState(startupState);
     let hasPinnedTabs = false;
     let defaultState = {
       windows: [],
@@ -7990,8 +8005,8 @@ class _SessionStore {
         tabs: [],
       };
       if (PERSIST_SESSIONS) {
-        newWindowState._closedTabs = Cu.cloneInto(window._closedTabs, {});
-        newWindowState.closedGroups = Cu.cloneInto(window.closedGroups, {});
+        newWindowState._closedTabs = cloneState(window._closedTabs);
+        newWindowState.closedGroups = cloneState(window.closedGroups);
       }
 
       // We want to preserve the sidebar if previously open in the window
