@@ -45,6 +45,8 @@ class Element;
 }  // namespace dom
 namespace extensions {
 
+class WebRequestHeaderChanger;
+
 namespace detail {
 
 // We need to store our wrapped channel as a weak reference, since channels
@@ -233,6 +235,9 @@ class ChannelWrapper final : public DOMEventTargetHelper,
 
   void SetRequestHeader(const nsCString& header, const nsCString& value,
                         bool merge, ErrorResult& aRv);
+
+  already_AddRefed<WebRequestHeaderChanger> CreateHeaderChanger(
+      bool aRequest, ErrorResult& aRv);
 
   void SetResponseHeader(const nsCString& header, const nsCString& value,
                          bool merge, ErrorResult& aRv);
