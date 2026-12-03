@@ -828,6 +828,8 @@ skip-if = [
 
 ["test_ext_webRequest_filterTypes.js"]
 
+["test_ext_webRequest_header_changes.js"]
+
 ["test_ext_webRequest_filter_urls.js"]
 
 ["test_ext_webRequest_from_extension_page.js"]
