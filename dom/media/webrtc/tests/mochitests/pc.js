@@ -2459,7 +2459,11 @@ var setupIceServerConfig = useIceServer => {
 
   var spawnIceServer = () =>
     new Promise((resolve, reject) => {
-      iceServerWebsocket = new WebSocket("ws://localhost:8191/");
+      iceServerWebsocket = new WebSocket(
+        `ws://localhost:${SpecialPowers.getIntPref(
+          "mochitest.websocketProcessBridgePort"
+        )}/`
+      );
       iceServerWebsocket.onopen = event => {
         info("websocket/process bridge open, starting ICE Server...");
         iceServerWebsocket.send("iceserver");
