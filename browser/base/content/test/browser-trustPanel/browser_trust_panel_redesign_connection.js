@@ -50,6 +50,44 @@ function connectionIconOf(view) {
   ).listStyleImage;
 }
 
+/**
+ * Checks that More site information follows the connection details instead
+ * of being pushed to the bottom of the view, which keeps the main view's
+ * height.
+ */
+function assertMoreInfoFollowsContent(view) {
+  let body = document.getElementById("trustpanel-securityInformationBody");
+  let contentBottom = 0;
+  let marginBelowContent = 0;
+  for (let child of body.children) {
+    let rect = child.getBoundingClientRect();
+    if (rect.height && rect.bottom > contentBottom) {
+      contentBottom = rect.bottom;
+      marginBelowContent = parseFloat(
+        window.getComputedStyle(child).marginBlockEnd
+      );
+    }
+  }
+  let bodyStyle = window.getComputedStyle(body);
+  let spaceBelowContent = body.getBoundingClientRect().bottom - contentBottom;
+  Assert.greaterOrEqual(
+    spaceBelowContent,
+    -1,
+    "The connection details are not cut off"
+  );
+  Assert.lessOrEqual(
+    spaceBelowContent,
+    marginBelowContent + parseFloat(bodyStyle.paddingBlockEnd) + 1,
+    "The connection details don't leave empty space above More site information"
+  );
+  let moreInfo = document.getElementById("trustpanel-siteinformation-morelink");
+  Assert.greater(
+    view.getBoundingClientRect().bottom,
+    moreInfo.getBoundingClientRect().bottom + 1,
+    "The view keeps the main view height below More site information"
+  );
+}
+
 add_task(async function test_secure() {
   const tab = await BrowserTestUtils.openNewForegroundTab({
     gBrowser,
@@ -59,10 +97,6 @@ add_task(async function test_secure() {
 
   let view = await openConnectionSubview();
   Assert.ok(view.hasAttribute("redesign"), "The view uses the redesign");
-  Assert.ok(
-    view.hasAttribute("shrink-to-fit"),
-    "The redesigned view opts out of the main view height"
-  );
   Assert.deepEqual(
     document.l10n.getAttributes(view),
     {
@@ -97,6 +131,7 @@ add_task(async function test_secure() {
     ShortcutUtils.prettifyShortcut(document.getElementById("key_viewInfo")),
     "More site information shows the Page Info shortcut"
   );
+  assertMoreInfoFollowsContent(view);
 
   await UrlbarTestUtils.closeTrustPanel(window);
   BrowserTestUtils.removeTab(tab);
@@ -143,6 +178,7 @@ add_task(async function test_not_secure() {
     learnMore.href.endsWith("/connection-not-secure"),
     "Learn more points to the not secure connection support page"
   );
+  assertMoreInfoFollowsContent(view);
 
   await UrlbarTestUtils.closeTrustPanel(window);
   BrowserTestUtils.removeTab(tab);
@@ -163,10 +199,6 @@ add_task(async function test_pref_off_restores_previous_design() {
   await SpecialPowers.pushPrefEnv({ set: [[REDESIGN_PREF, false]] });
   view = await openConnectionSubview();
   Assert.ok(!view.hasAttribute("redesign"), "The redesign is turned off");
-  Assert.ok(
-    !view.hasAttribute("shrink-to-fit"),
-    "The previous design keeps the main view height"
-  );
   Assert.equal(
     document.l10n.getAttributes(view).id,
     "trustpanel-site-information-header",

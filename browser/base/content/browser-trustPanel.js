@@ -1382,7 +1382,9 @@ class TrustPanel {
     let view = document.getElementById("trustpanel-securityInformationView");
     let redesign = protectionsPanelRedesignEnabled;
     view.toggleAttribute("redesign", redesign);
-    view.toggleAttribute("shrink-to-fit", redesign);
+    view
+      .querySelector("#trustpanel-securityInformationBody")
+      .classList.toggle("panel-subview-body", !redesign);
     document.l10n.setAttributes(
       view,
       redesign
