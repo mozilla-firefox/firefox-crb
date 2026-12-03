@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.mapNotNull
 import mozilla.components.browser.state.selector.findTab
 import mozilla.components.browser.state.selector.selectedTab
 import mozilla.components.browser.state.state.BrowserState
+import mozilla.components.browser.state.state.SessionState
 import mozilla.components.browser.state.state.TabSessionState
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.feature.readerview.ReaderViewFeature.ColorScheme
@@ -112,17 +113,38 @@ class PowerSavingModeReaderViewBinding(
     }
 
     private fun maybeForceReaderView(tab: TabSessionState) {
-        if (!tab.readerState.readerable || tab.readerState.active) return
-
-        val url = tab.content.url.substringBefore('#')
-        // The user backed out of the reader view we forced for this page. Leave it alone until the tab navigates.
-        if (appStore.state.powerSavingModeForcedReaderViewUrls[tab.id] == url) return
+        if (!shouldForceReaderView(tab, appStore.state)) return
 
         // Latched before showing, because showReaderView() dispatches synchronously and re-enters this flow before
         // readerState.active flips, which would otherwise recurse.
-        appStore.dispatch(PowerSavingModeAction.ReaderViewForcedUrlRecorded(tab.id, url))
+        appStore.dispatch(PowerSavingModeAction.ReaderViewForcedUrlRecorded(tab.id, tab.documentUrl))
         readerModeController.showReaderView()
         appStore.dispatch(PowerSavingModeAction.ReaderViewForced(tab.id))
         PowerSavingMode.readerViewForced.record(NoExtras())
+    }
+
+    companion object {
+        /**
+         * Returns whether [session] can be reloaded to display it with a new web content color scheme. A reader view
+         * doesn't use that color scheme, and reloading it would leave a forced reader view. A page about to be forced
+         * into a reader view would be reloaded over it.
+         *
+         * @param session The session to reload.
+         * @param appState The [AppState] holding the Power Saving Mode state.
+         */
+        fun canReloadForColorScheme(session: SessionState, appState: AppState): Boolean {
+            val tab = session as? TabSessionState ?: return true
+            if (tab.readerState.active) return false
+            return !(appState.isPowerSavingModeActive && shouldForceReaderView(tab, appState))
+        }
+
+        private fun shouldForceReaderView(tab: TabSessionState, appState: AppState): Boolean {
+            if (!tab.readerState.readerable || tab.readerState.active) return false
+            // The user backed out of the reader view we forced for this page. Leave it alone until the tab navigates.
+            return appState.powerSavingModeForcedReaderViewUrls[tab.id] != tab.documentUrl
+        }
+
+        private val TabSessionState.documentUrl: String
+            get() = content.url.substringBefore('#')
     }
 }
