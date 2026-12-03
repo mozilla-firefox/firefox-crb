@@ -7,6 +7,7 @@ package org.mozilla.fenix
 import android.app.Activity
 import android.content.Intent
 import android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY
+import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.net.toUri
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasComponent
@@ -24,10 +25,12 @@ import kotlin.test.assertNotNull
 import kotlinx.coroutines.test.runTest
 import mozilla.components.feature.intent.processing.IntentProcessor
 import mozilla.components.support.test.robolectric.testContext
+import mozilla.components.support.utils.ext.getParcelableExtraCompat
 import org.hamcrest.CoreMatchers.allOf
 import org.hamcrest.CoreMatchers.not
 import org.hamcrest.MatcherAssert.assertThat
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -38,6 +41,7 @@ import org.mozilla.fenix.GleanMetrics.Events
 import org.mozilla.fenix.GleanMetrics.SyncAuth
 import org.mozilla.fenix.components.IntentProcessorType
 import org.mozilla.fenix.components.IntentProcessors
+import org.mozilla.fenix.components.lens.ImageSearchActivity
 import org.mozilla.fenix.customtabs.ExternalAppBrowserActivity
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.helpers.FenixGleanTestRule
@@ -104,6 +108,48 @@ class IntentReceiverActivityTest {
         assertNotNull(Events.openedLink.testGetValue())
         assertEquals(HomeActivity::class.java.name, actualIntent.component?.className)
         assertEquals(true, actualIntent.flags == FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+    }
+
+    @Test
+    fun `GIVEN an image share WHEN processing the intent THEN it is passed on to the image search with its grant`() =
+        runTest {
+            val imageUri = "content://media/external/images/media/1".toUri()
+            val intent =
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "image/jpeg"
+                    putExtra(Intent.EXTRA_STREAM, imageUri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+
+            val activity = Robolectric.buildActivity(IntentReceiverActivity::class.java, intent).get()
+            attachMocks(activity)
+            activity.processIntent(intent)
+
+            val actualIntent = shadowOf(activity).peekNextStartedActivity()
+            assertEquals(ImageSearchActivity::class.java.name, actualIntent.component?.className)
+            assertEquals(Intent.ACTION_SEND, actualIntent.action)
+            assertEquals(imageUri, actualIntent.getParcelableExtraCompat(Intent.EXTRA_STREAM, Uri::class.java))
+            assertTrue(actualIntent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+            assertNull(Events.openedLink.testGetValue())
+            assertTrue(activity.isFinishing)
+        }
+
+    @Test
+    fun `GIVEN a text share WHEN processing the intent THEN it is not passed on to the image search`() = runTest {
+        val intent =
+            Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, "https://mozilla.org")
+            }
+
+        val activity = Robolectric.buildActivity(IntentReceiverActivity::class.java, intent).get()
+        attachMocks(activity)
+        activity.processIntent(intent)
+
+        assertNotEquals(
+            ImageSearchActivity::class.java.name,
+            shadowOf(activity).peekNextStartedActivity()?.component?.className,
+        )
     }
 
     @Test

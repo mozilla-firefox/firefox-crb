@@ -17685,9 +17685,11 @@ google_lens:
     type: event
     description: |
       Recorded when a Google Lens search runs to completion, whether a result is
-      displayed to the user or the search fails to produce one. Not recorded when
-      the search is intentionally skipped, such as in private browsing when the
-      client-side upload fails and the by-URL fallback is deliberately not used.
+      displayed to the user or the search fails to produce one. Also recorded,
+      with `succeeded` false and no status code, when a shared image arrives
+      without an image this build can use. Not recorded when the search is
+      intentionally skipped, such as in private browsing when the client-side
+      upload fails and the by-URL fallback is deliberately not used.
     extra_keys:
       succeeded:
         description: |
@@ -17706,8 +17708,10 @@ google_lens:
           The upload method that initiated the Lens search: `camera` (photo
           captured with the in-app camera), `photo_picker` (image chosen from
           the system photo picker), `context_menu` (image opened from the
-          "Open with Google Lens" image context menu item), or `unknown` if the
-          source could not be determined.
+          "Open with Google Lens" image context menu item), `image_share` (image
+          shared to Firefox by another app, which includes an image dropped onto
+          Firefox with Vivo's drag-and-drop), or `unknown` if the source could
+          not be determined.
         type: string
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2053250

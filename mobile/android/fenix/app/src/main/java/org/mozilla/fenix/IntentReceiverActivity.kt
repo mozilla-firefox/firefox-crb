@@ -29,6 +29,7 @@ import org.mozilla.fenix.components.IntentProcessorType
 import org.mozilla.fenix.components.accounts.createPairingAuthCustomTabIntent
 import org.mozilla.fenix.components.accounts.isFxaPairingLink
 import org.mozilla.fenix.components.getType
+import org.mozilla.fenix.components.lens.ImageSearchActivity
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.ext.isIntentInternal
 import org.mozilla.fenix.perf.MarkersActivityLifecycleCallbacks
@@ -78,6 +79,12 @@ class IntentReceiverActivity : Activity() {
     }
 
     fun processIntent(intent: Intent) {
+        // Registered here rather than on ImageSearchActivity because Vivo's drag-and-drop only offers this activity.
+        if (intent.isImageShare()) {
+            startActivityAndFinish(Intent(intent).setClass(this, ImageSearchActivity::class.java))
+            return
+        }
+
         val data = intent.toSafeIntent().data
         if (intent.action == Intent.ACTION_VIEW && data != null && isFxaPairingLink(data, fxaServerUrl())) {
             processPairingLink(data)
@@ -246,3 +253,6 @@ private fun Intent.stripUnwantedFlags() {
     // do not want to propagate this flag from the intent receiver activity to the browser.
     flags = flags and Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS.inv()
 }
+
+private fun Intent.isImageShare() =
+    (action == Intent.ACTION_SEND || action == Intent.ACTION_SEND_MULTIPLE) && type?.startsWith("image/") == true

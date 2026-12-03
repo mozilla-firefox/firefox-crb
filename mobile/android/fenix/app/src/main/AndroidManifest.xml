@@ -650,6 +650,18 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
 
+            <!--
+              Image shares are passed on to ImageSearchActivity. Registered here rather than on that
+              activity because Vivo's "Drag & Go" only offers the activity it has on record for
+              Firefox, which is this one, and only when its filters accept what is being dragged.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+
             <intent-filter>
                 <action android:name="android.intent.action.SEARCH" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -701,6 +713,13 @@
             />
 
         <activity android:name=".widget.LensSearchActivity"
+            android:theme="@style/Theme.LensCamera"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:exported="false"
+            />
+
+        <activity android:name=".components.lens.ImageSearchActivity"
             android:theme="@style/Theme.LensCamera"
             android:taskAffinity=""
             android:excludeFromRecents="true"
