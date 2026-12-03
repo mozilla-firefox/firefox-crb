@@ -453,7 +453,34 @@ export const AIWindowUI = {
       });
     }
     await aiBrowser.contentWindow.customElements.whenDefined("ai-window");
-    return aiBrowser.contentDocument.querySelector("ai-window");
+    return this.findAiWindow(aiBrowser);
+  },
+
+  /**
+   * Finds the ai-window element of a browser showing the Smart Window page,
+   * without waiting for it as `getAiWindowElement()` does.
+   *
+   * @param {?XULElement} browser
+   * @returns {?AIWindow} null while the page loads or when the browser shows
+   *   another page or runs in a content process
+   */
+  findAiWindow(browser) {
+    return browser?.contentDocument?.querySelector("ai-window:defined") ?? null;
+  },
+
+  /**
+   * Finds the ai-window element whose page embeds a browser, such as its chat
+   * browser.
+   *
+   * @param {?XULElement} browser
+   * @returns {?AIWindow}
+   */
+  findAiWindowHosting(browser) {
+    const host = browser?.getRootNode().host;
+    if (host?.localName == "ai-window") {
+      return host;
+    }
+    return browser?.ownerDocument.querySelector("ai-window:defined") ?? null;
   },
 
   async focusSidebar(win, aiBrowser = null) {
@@ -566,11 +593,9 @@ export const AIWindowUI = {
    */
   restoreMemoriesState(win, tab = null) {
     const aiWindowEl = tab
-      ? tab.linkedBrowser?.contentDocument?.querySelector("ai-window:defined")
+      ? this.findAiWindow(tab.linkedBrowser)
       : this._getSidebarAiWindow(win);
-    if (aiWindowEl) {
-      aiWindowEl.syncSmartbarMemoriesStateFromConversation();
-    }
+    aiWindowEl?.syncSmartbarMemoriesStateFromConversation();
   },
 
   /**
@@ -589,15 +614,7 @@ export const AIWindowUI = {
       return null;
     }
 
-    let conversationId = null;
-    try {
-      const aiWindowEl =
-        fullPageBrowser.contentDocument?.querySelector("ai-window");
-      conversationId = aiWindowEl?.conversationId ?? null;
-    } catch {
-      // Content may not be accessible
-    }
-
+    const conversationId = this.findAiWindow(fullPageBrowser)?.conversationId;
     let conversation = null;
     if (conversationId) {
       conversation =
@@ -740,8 +757,7 @@ export const AIWindowUI = {
       return null;
     }
 
-    const aiWindowBrowser = win.document.getElementById(this.BROWSER_ID);
-    return aiWindowBrowser?.contentDocument?.querySelector("ai-window:defined");
+    return this.findAiWindow(win.document.getElementById(this.BROWSER_ID));
   },
 
   /**
@@ -798,9 +814,7 @@ export const AIWindowUI = {
     }
 
     if (mode === "fullpage" && tab) {
-      return tab.linkedBrowser.contentDocument.querySelector(
-        "ai-window:defined"
-      );
+      return this.findAiWindow(tab.linkedBrowser);
     }
 
     return null;
