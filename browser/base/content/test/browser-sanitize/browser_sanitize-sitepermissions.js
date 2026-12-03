@@ -102,3 +102,79 @@ add_task(async function siteSettingsShutdownClearKeepsShutdownException() {
 
   PermissionTestUtils.remove(origin, "persist-data-on-shutdown");
 });
+
+// Bug 2072792: clearing site settings on shutdown must keep the permissions
+// of sites with a persist-data-on-shutdown exception.
+add_task(
+  async function siteSettingsShutdownClearKeepsExceptedSitePermissions() {
+    await SpecialPowers.pushPrefEnv({
+      set: [
+        ["privacy.sanitize.clearOnShutdown.hasMigratedToNewPrefs3", true],
+        ["privacy.sanitize.sanitizeOnShutdown", true],
+        ["privacy.clearOnShutdown_v2.siteSettings", true],
+        ["privacy.clearOnShutdown_v2.cookiesAndStorage", false],
+        ["privacy.clearOnShutdown_v2.browsingHistoryAndDownloads", false],
+        ["privacy.clearOnShutdown_v2.cache", false],
+        ["privacy.clearOnShutdown_v2.formdata", false],
+      ],
+    });
+
+    let excepted = "https://example.com";
+    let exceptedSub = "https://www.example.com";
+    let exceptedParent = "https://example.net";
+    let exceptedParentSub = "https://sub.example.net";
+    let notExcepted = "https://example.org";
+
+    PermissionTestUtils.add(
+      excepted,
+      "persist-data-on-shutdown",
+      Services.perms.ALLOW_ACTION
+    );
+    PermissionTestUtils.add(
+      exceptedParentSub,
+      "persist-data-on-shutdown",
+      Services.perms.ALLOW_ACTION
+    );
+    for (let origin of [excepted, exceptedSub, exceptedParent, notExcepted]) {
+      PermissionTestUtils.add(origin, "ipp-vpn", Services.perms.DENY_ACTION);
+      PermissionTestUtils.add(origin, "popup", Services.perms.ALLOW_ACTION);
+    }
+
+    await Sanitizer.runSanitizeOnShutdown();
+
+    for (let origin of [excepted, exceptedSub, exceptedParent]) {
+      for (let type of ["ipp-vpn", "popup"]) {
+        Assert.notEqual(
+          PermissionTestUtils.testExactPermission(origin, type),
+          Services.perms.UNKNOWN_ACTION,
+          `${type} permission of excepted ${origin} is kept`
+        );
+      }
+    }
+    for (let type of ["ipp-vpn", "popup"]) {
+      is(
+        PermissionTestUtils.testExactPermission(notExcepted, type),
+        Services.perms.UNKNOWN_ACTION,
+        `${type} permission of ${notExcepted} is cleared`
+      );
+    }
+    for (let origin of [excepted, exceptedParentSub]) {
+      is(
+        PermissionTestUtils.testExactPermission(
+          origin,
+          "persist-data-on-shutdown"
+        ),
+        Services.perms.ALLOW_ACTION,
+        `Shutdown exception of ${origin} is kept`
+      );
+    }
+
+    await new Promise(resolve =>
+      Services.clearData.deleteData(
+        Ci.nsIClearDataService.CLEAR_PERMISSIONS,
+        resolve
+      )
+    );
+    await SpecialPowers.popPrefEnv();
+  }
+);

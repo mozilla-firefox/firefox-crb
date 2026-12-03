@@ -740,13 +740,16 @@ export var Sanitizer = {
     siteSettings: {
       async clear(range, _options, clearHonoringExceptions) {
         let timerId = Glean.browserSanitizer.sitesettings.start();
-        // On shutdown, use CLEAR_SITE_PERMISSIONS so PermissionsCleaner
-        // keeps persist-data-on-shutdown exceptions intact. For a manual
-        // Clear Now the user has explicitly asked to wipe everything, so
-        // fall through to CLEAR_PERMISSIONS which clears that type too.
-        let permissionsFlag = clearHonoringExceptions
-          ? Ci.nsIClearDataService.CLEAR_SITE_PERMISSIONS
-          : Ci.nsIClearDataService.CLEAR_PERMISSIONS;
+        // On shutdown, keep persist-data-on-shutdown exceptions and the
+        // permissions of the sites they cover. For a manual Clear Now the
+        // user has explicitly asked to wipe everything, so use
+        // CLEAR_PERMISSIONS which clears that type too.
+        let permissionsFlag = 0;
+        if (clearHonoringExceptions) {
+          await clearSitePermissionsHonoringExceptions(range);
+        } else {
+          permissionsFlag = Ci.nsIClearDataService.CLEAR_PERMISSIONS;
+        }
         await clearData(
           range,
           permissionsFlag |
@@ -1397,19 +1400,8 @@ async function maybeSanitizeSessionPrincipals(progress, principals, flags) {
   log("Sanitizing " + principals.length + " principals");
 
   let promises = [];
-  let exceptionPartitionSites = new Set();
-  let shutdownExceptionHosts = [];
-  for (let perm of Services.perms.getAllByTypes(["persist-data-on-shutdown"])) {
-    // persist-data-on-shutdown only has one meaningful state: ALLOW, set via the
-    // "Manage Exceptions…" dialog. Anything else means no exception is in effect.
-    if (
-      perm.capability == Ci.nsIPermissionManager.ALLOW_ACTION &&
-      isSupportedPrincipal(perm.principal)
-    ) {
-      exceptionPartitionSites.add(perm.principal.baseDomain);
-      shutdownExceptionHosts.push(perm.principal.host);
-    }
-  }
+  let { exceptionPartitionSites, shutdownExceptionHosts } =
+    getShutdownExceptions();
 
   principals.forEach(principal => {
     progress.step = "checking-principal";
@@ -1449,6 +1441,58 @@ async function maybeSanitizeSessionPrincipals(progress, principals, flags) {
     await Promise.all(promises);
   }
   progress.step = "promises resolved";
+}
+
+function getShutdownExceptions() {
+  let exceptionPartitionSites = new Set();
+  let shutdownExceptionHosts = [];
+  for (let perm of Services.perms.getAllByTypes(["persist-data-on-shutdown"])) {
+    // persist-data-on-shutdown only has one meaningful state: ALLOW, set via the
+    // "Manage Exceptions…" dialog. Anything else means no exception is in effect.
+    if (
+      perm.capability == Ci.nsIPermissionManager.ALLOW_ACTION &&
+      isSupportedPrincipal(perm.principal)
+    ) {
+      exceptionPartitionSites.add(perm.principal.baseDomain);
+      shutdownExceptionHosts.push(perm.principal.host);
+    }
+  }
+  return { exceptionPartitionSites, shutdownExceptionHosts };
+}
+
+/**
+ * Clears site permissions, except persist-data-on-shutdown exceptions and the
+ * permissions of the sites these exceptions apply to.
+ *
+ * @param {Array|null} range - Optional [from, to] range in microseconds.
+ */
+async function clearSitePermissionsHonoringExceptions(range) {
+  let { exceptionPartitionSites, shutdownExceptionHosts } =
+    getShutdownExceptions();
+  if (!shutdownExceptionHosts.length) {
+    await clearData(range, Ci.nsIClearDataService.CLEAR_SITE_PERMISSIONS);
+    return;
+  }
+
+  let since = range ? range[0] / 1000 : 0;
+  let permissionsToRemove = Services.perms.all.filter(
+    perm =>
+      perm.type != "persist-data-on-shutdown" &&
+      perm.modificationTime >= since &&
+      !(
+        isSupportedPrincipal(perm.principal) &&
+        isShutdownExceptionApplicable(
+          perm.principal,
+          exceptionPartitionSites,
+          shutdownExceptionHosts
+        )
+      )
+  );
+  try {
+    Services.perms.removePermissionsExceptDefaults(permissionsToRemove);
+  } finally {
+    await Services.perms.removeOrphanedInteractionRecords();
+  }
 }
 
 // Returns true if a shutdown exception applies to this principal:
