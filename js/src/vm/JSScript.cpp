@@ -2879,7 +2879,9 @@ SourceLocationIterator::SourceLocationIterator(
 
 void SourceLocationIterator::advanceToPC(const jsbytecode* pc) {
   ptrdiff_t target = pc - code_;
-  while (offset_ < target && !iter_.atEnd()) {
+  // Several notes can share |target| (e.g. an xdelta followed by a
+  // newlinecolumn), so don't stop at the first one.
+  while (!iter_.atEnd()) {
     const auto* sn = *iter_;
     ptrdiff_t nextOffset = offset_ + sn->delta();
     if (nextOffset > target) {
