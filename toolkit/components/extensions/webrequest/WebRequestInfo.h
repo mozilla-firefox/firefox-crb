@@ -72,6 +72,9 @@ class WebRequestInfo {
   nsILoadInfo* LoadInfo() const { return mLoadInfo; }
 
   dom::MozContentPolicyType Type() const;
+  // The channel's browserId, or for requests from workers the browserId of
+  // the associated browsing context. 0 if none.
+  uint64_t BrowserId() const;
   bool IsPrivate() const;
 
   // The final URL, with view-source: removed, and ws: or wss: for WebSocket

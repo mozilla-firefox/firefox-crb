@@ -781,6 +781,7 @@ export default {
     WebGPUTextureView: "readonly",
     WebGPUVertexFormat: "readonly",
     WebKitCSSMatrix: "readonly",
+    WebRequestNative: "readonly",
     WebSocket: "readonly",
     WebrtcGlobalInformation: "readonly",
     WheelEvent: "readonly",
