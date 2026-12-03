@@ -11,10 +11,24 @@ import org.mozilla.fenix.components.appstate.AppState
 internal object PowerSavingModeReducer {
     fun reduce(state: AppState, action: PowerSavingModeAction): AppState =
         when (action) {
-            is PowerSavingModeAction.Changed -> state.copy(isPowerSavingModeActive = action.isActive)
+            is PowerSavingModeAction.Changed ->
+                state.copy(
+                    isPowerSavingModeActive = action.isActive,
+                    powerSavingModeForcedReaderViewUrls =
+                        if (action.isActive) state.powerSavingModeForcedReaderViewUrls else emptyMap(),
+                )
             is PowerSavingModeAction.ReaderViewForced ->
                 state.copy(powerSavingModeReaderViewTabIds = state.powerSavingModeReaderViewTabIds + action.tabId)
             is PowerSavingModeAction.ForcedReaderViewLeft ->
                 state.copy(powerSavingModeReaderViewTabIds = state.powerSavingModeReaderViewTabIds - action.tabIds)
+            is PowerSavingModeAction.ReaderViewForcedUrlRecorded ->
+                state.copy(
+                    powerSavingModeForcedReaderViewUrls =
+                        state.powerSavingModeForcedReaderViewUrls + (action.tabId to action.url)
+                )
+            is PowerSavingModeAction.ReaderViewForcedUrlsRemoved ->
+                state.copy(
+                    powerSavingModeForcedReaderViewUrls = state.powerSavingModeForcedReaderViewUrls - action.tabIds
+                )
         }
 }
