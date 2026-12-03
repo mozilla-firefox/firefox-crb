@@ -18,6 +18,7 @@ import time
 from functools import reduce
 from string import Template
 from twisted.internet import reactor, protocol
+from twisted.internet.error import CannotListenError
 from twisted.internet.task import LoopingCall
 from twisted.internet.address import IPv4Address
 from twisted.internet.address import IPv6Address
@@ -884,6 +885,45 @@ except:
     v6_address = ""
 
 
+def can_bind(interface):
+    if not interface:
+        return False
+    try:
+        with socket.socket(socket.AF_INET6, socket.SOCK_DGRAM) as s:
+            s.bind((interface, 0))
+        return True
+    except OSError:
+        return False
+
+
+def listen_all(port, listeners):
+    """
+    Calls each of |listeners| with the same port, |port| if it can, otherwise
+    a port the OS picks for the first one (another test run or another program
+    may hold the default one). Returns the port.
+    """
+    for _ in range(20):
+        listening = []
+        try:
+            for listen in listeners:
+                listening.append(listen(port))
+                port = listening[0].getHost().port
+            return port
+        except CannotListenError:
+            for listening_port in listening:
+                listening_port.stopListening()
+            port = 0
+    raise RuntimeError("Couldn't find a free port")
+
+
+def url_port(port, default_port):
+    """
+    Returns the port part of an ICE server URL: none when |port| is the default
+    one, so that the tests also check that port-less URLs use the default port.
+    """
+    return "" if port == default_port else ":%d" % port
+
+
 def prune_allocations():
     now = time.time()
     keys_to_delete = []
@@ -981,50 +1021,39 @@ if __name__ == "__main__":
         interface_6 = "::1"
         hostname = "localhost"
 
-    reactor.listenUDP(STUN_PORT, UdpStunHandler(), interface=interface_4)
-    reactor.listenTCP(STUN_PORT, TcpStunHandlerFactory(), interface=interface_4)
+    default_stun_port = STUN_PORT
+    default_stuns_port = STUNS_PORT
+    has_v6 = can_bind(interface_6)
 
-    reactor.listenUDP(
-        TURN_REDIRECT_PORT, UdpStunRedirectHandler(), interface=interface_4
-    )
-    reactor.listenTCP(
-        TURN_REDIRECT_PORT, TcpStunRedirectHandlerFactory(), interface=interface_4
-    )
+    def udp_tcp_listeners(udp_protocol, tcp_factory):
+        interfaces = [interface_4, interface_6] if has_v6 else [interface_4]
+        listeners = []
+        for interface in interfaces:
+            listeners.append(
+                lambda port, i=interface: reactor.listenUDP(
+                    port, udp_protocol(), interface=i
+                )
+            )
+            listeners.append(
+                lambda port, i=interface: reactor.listenTCP(
+                    port, tcp_factory(), interface=i
+                )
+            )
+        return listeners
 
-    reactor.listenUDP(
+    STUN_PORT = listen_all(
+        STUN_PORT, udp_tcp_listeners(UdpStunHandler, TcpStunHandlerFactory)
+    )
+    TURN_REDIRECT_PORT = listen_all(
+        TURN_REDIRECT_PORT,
+        udp_tcp_listeners(UdpStunRedirectHandler, TcpStunRedirectHandlerFactory),
+    )
+    TURN_WRONG_RELAYED_ADDR_PORT = listen_all(
         TURN_WRONG_RELAYED_ADDR_PORT,
-        UdpStunWrongRelayedAddrHandler(),
-        interface=interface_4,
+        udp_tcp_listeners(
+            UdpStunWrongRelayedAddrHandler, TcpStunWrongRelayedAddrHandlerFactory
+        ),
     )
-    reactor.listenTCP(
-        TURN_WRONG_RELAYED_ADDR_PORT,
-        TcpStunWrongRelayedAddrHandlerFactory(),
-        interface=interface_4,
-    )
-
-    try:
-        reactor.listenUDP(STUN_PORT, UdpStunHandler(), interface=interface_6)
-        reactor.listenTCP(STUN_PORT, TcpStunHandlerFactory(), interface=interface_6)
-
-        reactor.listenUDP(
-            TURN_REDIRECT_PORT, UdpStunRedirectHandler(), interface=interface_6
-        )
-        reactor.listenTCP(
-            TURN_REDIRECT_PORT, TcpStunRedirectHandlerFactory(), interface=interface_6
-        )
-
-        reactor.listenUDP(
-            TURN_WRONG_RELAYED_ADDR_PORT,
-            UdpStunWrongRelayedAddrHandler(),
-            interface=interface_6,
-        )
-        reactor.listenTCP(
-            TURN_WRONG_RELAYED_ADDR_PORT,
-            TcpStunWrongRelayedAddrHandlerFactory(),
-            interface=interface_6,
-        )
-    except:
-        pass
 
     try:
         from twisted.internet import ssl
@@ -1034,29 +1063,22 @@ if __name__ == "__main__":
         tls_context_factory = ssl.DefaultOpenSSLContextFactory(
             KEY_FILE, CERT_FILE, SSL.TLSv1_2_METHOD
         )
-        reactor.listenSSL(
-            STUNS_PORT,
-            TcpStunHandlerFactory(),
-            tls_context_factory,
-            interface=interface_4,
-        )
 
-        try:
-            reactor.listenSSL(
-                STUNS_PORT,
-                TcpStunHandlerFactory(),
-                tls_context_factory,
-                interface=interface_6,
+        def tls_listener(tcp_factory, interface):
+            return lambda port: reactor.listenSSL(
+                port, tcp_factory(), tls_context_factory, interface=interface
             )
 
-            reactor.listenSSL(
+        stuns_listeners = [tls_listener(TcpStunHandlerFactory, interface_4)]
+        if has_v6:
+            stuns_listeners.append(tls_listener(TcpStunHandlerFactory, interface_6))
+        STUNS_PORT = listen_all(STUNS_PORT, stuns_listeners)
+
+        if has_v6:
+            TURNS_REDIRECT_PORT = listen_all(
                 TURNS_REDIRECT_PORT,
-                TcpStunRedirectHandlerFactory(),
-                tls_context_factory,
-                interface=interface_6,
+                [tls_listener(TcpStunRedirectHandlerFactory, interface_6)],
             )
-        except:
-            pass
 
         f = open(CERT_FILE, "r")
         lines = f.readlines()
@@ -1066,7 +1088,10 @@ if __name__ == "__main__":
         lines = list(map(str.strip, lines))
         certbase64 = "".join(lines)  # pylint --py3k: W1649
 
-        turns_url = ', "turns:' + hostname + '"'
+        turns_url = ', "turns:%s%s"' % (
+            hostname,
+            url_port(STUNS_PORT, default_stuns_port),
+        )
         cert_prop = ', "cert":"' + certbase64 + '"'
     except:
         turns_url = ""
@@ -1078,9 +1103,9 @@ if __name__ == "__main__":
 
     template = Template(
         '[\
-{"urls":["stun:$hostname"]}, \
+{"urls":["stun:$hostname$stun_port"]}, \
 {"username":"$user","credential":"$pwd", \
-"urls": ["turn:$hostname", "turn:$hostname?transport=tcp" $turns_url], \
+"urls": ["turn:$hostname$stun_port", "turn:$hostname$stun_port?transport=tcp" $turns_url], \
 "turn_redirect_port":"$TURN_REDIRECT_PORT","turns_redirect_port":"$TURNS_REDIRECT_PORT", \
 "turn_wrong_relayed_addr_port":"$TURN_WRONG_RELAYED_ADDR_PORT" \
 $cert_prop}]'  # Hack to make it easier to override cert checks
@@ -1093,6 +1118,7 @@ $cert_prop}]'  # Hack to make it easier to override cert checks
             hostname=hostname,
             turns_url=turns_url,
             cert_prop=cert_prop,
+            stun_port=url_port(STUN_PORT, default_stun_port),
             TURN_REDIRECT_PORT=TURN_REDIRECT_PORT,
             TURNS_REDIRECT_PORT=TURNS_REDIRECT_PORT,
             TURN_WRONG_RELAYED_ADDR_PORT=TURN_WRONG_RELAYED_ADDR_PORT,
