@@ -35,6 +35,12 @@ enum class WebRequestEvent : uint8_t {
   ErrorOccurred,
 };
 
+// Logs an error about an extension's webRequest result to the console.
+void LogWebRequestError(const nsAString& aMessage);
+void LogWebRequestError(const nsACString& aMessage);
+// The name of aRv, like the message of a JS exception for it.
+nsCString WebRequestErrorName(nsresult aRv);
+
 // "onBeforeRequest" and so on.
 Maybe<WebRequestEvent> WebRequestEventFromName(const nsACString& aName);
 const char* WebRequestEventName(WebRequestEvent aEvent);

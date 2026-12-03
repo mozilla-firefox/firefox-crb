@@ -19,14 +19,6 @@
 
 namespace mozilla::extensions {
 
-static void LogError(const nsAString& aMessage) {
-  nsContentUtils::LogSimpleConsoleError(aMessage, "extension"_ns, false, true);
-}
-
-static void LogError(const nsACString& aMessage) {
-  LogError(NS_ConvertUTF8toUTF16(aMessage));
-}
-
 static bool IsArray(JSContext* aCx, JS::Handle<JS::Value> aValue) {
   bool isArray = false;
   if (!JS::IsArrayObject(aCx, aValue, &isArray)) {
@@ -75,7 +67,7 @@ bool ParseHeaderChanges(JSContext* aCx, JS::Handle<JS::Value> aHeaders,
       (void)AssignJSString(aCx, source, str);
     }
     JS_ClearPendingException(aCx);
-    LogError(u"Invalid header array: "_ns + source);
+    LogWebRequestError(u"Invalid header array: "_ns + source);
     return false;
   };
 
@@ -162,12 +154,6 @@ static bool ToByteString(const nsAString& aIn, nsACString& aOut,
   return true;
 }
 
-static nsCString ErrorName(nsresult aRv) {
-  nsAutoCString name;
-  GetErrorName(aRv, name);
-  return std::move(name);
-}
-
 // JSON.stringify(aName).
 static nsCString QuoteName(const nsAString& aName) {
   nsAutoString quoted(u"\""_ns);
@@ -206,7 +192,7 @@ static nsCString HostHeaderError(const WebExtensionPolicyCore* aPolicy,
   nsresult rv =
       NS_NewURI(getter_AddRefs(uri), u"https://"_ns + aValue + u"/"_ns);
   if (NS_FAILED(rv)) {
-    return ErrorName(rv);
+    return WebRequestErrorName(rv);
   }
   URLInfo url(uri);
   if (aPolicy && !aPolicy->HostPermissionsMatch(url)) {
@@ -238,9 +224,9 @@ void WebRequestHeaderChanges::SetOne(const WebExtensionPolicyCore* aPolicy,
   bool request = mKind == Kind::Request;
   NS_ConvertUTF16toUTF8 name(aName);
   auto fail = [&](const nsACString& aError) {
-    LogError(nsPrintfCString("Error setting %s header %s: %s",
-                             request ? "request" : "response", name.get(),
-                             PromiseFlatCString(aError).get()));
+    LogWebRequestError(nsPrintfCString(
+        "Error setting %s header %s: %s", request ? "request" : "response",
+        name.get(), PromiseFlatCString(aError).get()));
   };
 
   if (request) {
@@ -276,7 +262,7 @@ void WebRequestHeaderChanges::SetOne(const WebExtensionPolicyCore* aPolicy,
       // locked behind manifest.json declarative permission and a separate
       // explicit user-controlled permission (and ideally also check for
       // changes that would lead to security downgrades).
-      LogError(nsPrintfCString(
+      LogWebRequestError(nsPrintfCString(
           "Disallowed change restricted response header %s on %s from %s",
           name.get(), PromiseFlatCString(aURL).get(),
           DebugName(*aPolicy).get()));
@@ -294,7 +280,7 @@ void WebRequestHeaderChanges::SetOne(const WebExtensionPolicyCore* aPolicy,
   }
   nsresult rv = aSetHeader(byteName, byteValue, aMerge);
   if (NS_FAILED(rv)) {
-    fail(ErrorName(rv));
+    fail(WebRequestErrorName(rv));
   }
 }
 
@@ -354,7 +340,7 @@ void WebRequestHeaderChanges::Apply(
   for (size_t i = 0; i < aChanges.Length(); i++) {
     const WebRequestHeaderChange& change = aChanges[i];
     if (change.mStop) {
-      LogError(u"TypeError: binaryValue is not an array"_ns);
+      LogWebRequestError(u"TypeError: binaryValue is not an array"_ns);
       return;
     }
     const nsString& lower = newNames[i];
