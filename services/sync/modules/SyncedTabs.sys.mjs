@@ -101,17 +101,28 @@ let SyncedTabsInternal = {
       client: client.id,
       lastUsed: tab.lastUsed,
       inactive: tab.inactive,
+      tabGroupId: tab.tabGroupId || "",
     };
   },
 
   /* Make a "client" record. Returns a promise for consistency with _makeTab */
   async _makeClient(client) {
+    let tabGroups = {};
+    for (let [id, group] of client.tabGroups ?? []) {
+      tabGroups[id] = {
+        id,
+        name: group.name,
+        color: group.color,
+        collapsed: group.collapsed,
+      };
+    }
     return {
       id: client.id,
       type: "client",
       name: lazy.Weave.Service.clientsEngine.getClientName(client.id),
       clientType: lazy.Weave.Service.clientsEngine.getClientType(client.id),
       lastModified: client.lastModified * 1000, // sec to ms
+      tabGroups,
       tabs: [],
     };
   },
@@ -164,13 +175,16 @@ let SyncedTabsInternal = {
   },
 
   // Filter out any tabs with duplicate URLs preserving
-  // the duplicate with the most recent lastUsed value
+  // the duplicate with the most recent lastUsed value.
+  // A tab in a tab group is only a duplicate of tabs in that same group,
+  // and an ungrouped tab only of other ungrouped tabs.
   _filterRecentTabsDupes(tabs) {
     const tabMap = new Map();
     for (const tab of tabs) {
-      const existingTab = tabMap.get(tab.url);
+      const key = `${tab.tabGroupId ?? ""}\0${tab.url}`;
+      const existingTab = tabMap.get(key);
       if (!existingTab || tab.lastUsed > existingTab.lastUsed) {
-        tabMap.set(tab.url, tab);
+        tabMap.set(key, tab);
       }
     }
     return Array.from(tabMap.values());

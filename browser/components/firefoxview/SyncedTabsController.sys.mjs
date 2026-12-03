@@ -29,6 +29,12 @@ export class SyncedTabsController {
   contextMenu;
   currentSetupStateIndex = -1;
   currentSyncedTabs = [];
+  /**
+   * Tab groups of each device, keyed by client id, then by tab group id.
+   *
+   * @type {{[clientId: string]: {[groupId: string]: object}}}
+   */
+  currentTabGroups = {};
   devices = [];
   /**
    * The current error state as determined by `SyncedTabsErrorHandler`.
@@ -260,6 +266,7 @@ export class SyncedTabsController {
           name: tab.device,
           deviceType: tab.deviceType,
           canClose: !!tab.availableCommands[lazy.COMMAND_CLOSETAB],
+          tabGroups: this.currentTabGroups[tab.client] ?? {},
           tabs: [],
         };
       }
@@ -272,6 +279,7 @@ export class SyncedTabsController {
         renderInfo[device.id] = {
           name: device.name,
           deviceType: device.clientType,
+          tabGroups: {},
           tabs: [],
         };
       }
@@ -339,6 +347,7 @@ export class SyncedTabsController {
           time: tab.lastUsed * 1000,
           url: tab.url,
           fxaDeviceId: tab.fxaDeviceId,
+          tabGroupId: tab.tabGroupId,
           secondaryL10nId: this.contextMenu
             ? "fxviewtabrow-options-menu-button"
             : undefined,
@@ -375,7 +384,7 @@ export class SyncedTabsController {
       );
   }
 
-  updateTabsList(syncedTabs) {
+  updateTabsList(syncedTabs, tabGroups = {}) {
     if (!syncedTabs.length) {
       this.currentSyncedTabs = syncedTabs;
     }
@@ -383,22 +392,29 @@ export class SyncedTabsController {
     const tabsToRender = syncedTabs;
 
     // Return early if new tabs are the same as previous ones
-    if (lazy.ObjectUtils.deepEqual(tabsToRender, this.currentSyncedTabs)) {
+    if (
+      lazy.ObjectUtils.deepEqual(tabsToRender, this.currentSyncedTabs) &&
+      lazy.ObjectUtils.deepEqual(tabGroups, this.currentTabGroups)
+    ) {
       return;
     }
 
     this.currentSyncedTabs = tabsToRender;
+    this.currentTabGroups = tabGroups;
     this.host.requestUpdate();
   }
 
   async getSyncedTabData() {
     this.devices = await lazy.SyncedTabs.getTabClients();
+    let tabGroups = Object.fromEntries(
+      this.devices.map(device => [device.id, device.tabGroups ?? {}])
+    );
     let tabs = await lazy.SyncedTabs.createRecentTabsList(this.devices, 5000, {
       removeAllDupes: false,
       removeDeviceDupes: true,
     });
 
-    this.updateTabsList(tabs);
+    this.updateTabsList(tabs, tabGroups);
   }
 
   // Wrappers and helpful methods for SyncedTabManagement

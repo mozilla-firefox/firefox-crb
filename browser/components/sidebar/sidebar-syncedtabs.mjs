@@ -13,6 +13,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
 import {
   html,
   ifDefined,
+  nothing,
+  repeat,
   when,
 } from "chrome://global/content/vendor/lit.all.mjs";
 import {
@@ -21,12 +23,15 @@ import {
 } from "chrome://browser/content/firefoxview/helpers.mjs";
 
 import { SidebarPage } from "./sidebar-page.mjs";
+// eslint-disable-next-line import-x/no-unassigned-import
+import "chrome://browser/content/sidebar/sidebar-tab-group.mjs";
 
 class SyncedTabsInSidebar extends SidebarPage {
   controller = new lazy.SyncedTabsController(this);
 
   static queries = {
-    cards: { all: "moz-card" },
+    cards: { all: ".sidebar-panel-scrollable-content > moz-card" },
+    tabGroups: { all: "sidebar-tab-group" },
     lists: { all: "sidebar-tab-list" },
     searchTextbox: "moz-input-search",
   };
@@ -112,6 +117,14 @@ class SyncedTabsInSidebar extends SidebarPage {
       "#sidebar-synced-tabs-context-manage-this-device",
     ];
 
+    const openInTabItemSelectors = [
+      "#sidebar-synced-tabs-context-open-in-tab",
+      "#sidebar-synced-tabs-context-menu-container-tab",
+    ];
+    const tabGroupItemSelectors = [
+      "#sidebar-synced-tabs-context-open-all-in-tabs",
+    ];
+
     let triggerNode = this.findTriggerNode(e, "sidebar-tab-row");
     if (triggerNode) {
       this.triggerNode = triggerNode;
@@ -127,7 +140,7 @@ class SyncedTabsInSidebar extends SidebarPage {
       // Show the context menu items for tab-row items and hide the device ones
       this.#setContextMenuItemsVisibility(
         contextMenu,
-        tabItemSelectors,
+        [...openInTabItemSelectors, ...tabItemSelectors],
         deviceItemSelectors
       );
 
@@ -137,12 +150,24 @@ class SyncedTabsInSidebar extends SidebarPage {
       privateWindowMenuItem.hidden = !lazy.PrivateBrowsingUtils.enabled;
     } else if ((triggerNode = e.composedTarget.closest("summary"))) {
       this.triggerNode = triggerNode;
-      // Show the context menu items device ones and hide the tab-row ones
-      this.#setContextMenuItemsVisibility(
-        contextMenu,
-        deviceItemSelectors,
-        tabItemSelectors
-      );
+      if (triggerNode.getRootNode().host.localName === "sidebar-tab-group") {
+        this.#setContextMenuItemsVisibility(
+          contextMenu,
+          tabGroupItemSelectors,
+          [
+            ...openInTabItemSelectors,
+            ...tabItemSelectors,
+            ...deviceItemSelectors,
+          ].filter(selector => !tabGroupItemSelectors.includes(selector))
+        );
+      } else {
+        // Show the context menu items device ones and hide the tab-row ones
+        this.#setContextMenuItemsVisibility(
+          contextMenu,
+          [...openInTabItemSelectors, ...deviceItemSelectors],
+          tabItemSelectors
+        );
+      }
     } else {
       this.triggerNode = this.findTriggerNode(e, "moz-input-search");
       if (!this.triggerNode) {
@@ -202,8 +227,10 @@ class SyncedTabsInSidebar extends SidebarPage {
 
   openAllSyncedTabs() {
     let card = this.triggerNode.getRootNode().host;
-    let tabList = card.querySelector("sidebar-tab-list");
-    let urls = tabList?.tabItems?.map(item => item.url).filter(Boolean);
+    let urls = [...card.querySelectorAll("sidebar-tab-list")]
+      .flatMap(tabList => tabList.tabItems ?? [])
+      .map(item => item.url)
+      .filter(Boolean);
     if (!urls?.length) {
       return;
     }
@@ -293,9 +320,11 @@ class SyncedTabsInSidebar extends SidebarPage {
    * @param {string} deviceName
    * @param {string} deviceType
    * @param {Array} tabItems
+   * @param {{[groupId: string]: object}} tabGroups
+   *   The device's tab groups, keyed by id.
    * @returns {TemplateResult}
    */
-  deviceTemplate(deviceName, deviceType, tabItems) {
+  deviceTemplate(deviceName, deviceType, tabItems, tabGroups) {
     return html`<moz-card
       type="accordion"
       expanded
@@ -305,18 +334,94 @@ class SyncedTabsInSidebar extends SidebarPage {
       @keydown=${this.keydownHandler}
       @toggle=${this.#onCardToggle}
     >
-      <sidebar-tab-list
-        compactRows
-        maxTabsLength="-1"
-        .tabItems=${tabItems}
-        .multiSelect=${false}
-        .updatesPaused=${false}
-        .searchQuery=${this.controller.searchQuery}
-        @fxview-tab-list-primary-action=${this.handleNavigateToLink}
-        @fxview-tab-list-secondary-action=${this.onSecondaryAction}
-        @fxview-tab-list-middleclick-action=${this.handleNavigateToLink}
-      ></sidebar-tab-list>
+      ${repeat(
+        this.groupTabItems(tabItems, tabGroups),
+        ({ key }) => key,
+        ({ group, items }) =>
+          group
+            ? this.tabGroupTemplate(group, items)
+            : this.tabListTemplate(items)
+      )}
     </moz-card>`;
+  }
+
+  /**
+   * The template shown for a tab group within a device.
+   *
+   * @param {object} group
+   * @param {string} group.name
+   * @param {string} group.color
+   * @param {Array} tabItems
+   * @returns {TemplateResult}
+   */
+  tabGroupTemplate(group, tabItems) {
+    return html`<sidebar-tab-group
+      label=${group.name || nothing}
+      data-l10n-id=${group.name
+        ? nothing
+        : "sidebar-syncedtabs-tab-group-unnamed"}
+      color=${group.color}
+      @keydown=${this.keydownHandler}
+      @toggle=${this.#onCardToggle}
+    >
+      ${this.tabListTemplate(tabItems)}
+    </sidebar-tab-group>`;
+  }
+
+  /**
+   * @param {Array} tabItems
+   * @returns {TemplateResult}
+   */
+  tabListTemplate(tabItems) {
+    return html`<sidebar-tab-list
+      compactRows
+      maxTabsLength="-1"
+      .tabItems=${tabItems}
+      .multiSelect=${false}
+      .updatesPaused=${false}
+      .searchQuery=${this.controller.searchQuery}
+      @fxview-tab-list-primary-action=${this.handleNavigateToLink}
+      @fxview-tab-list-secondary-action=${this.onSecondaryAction}
+      @fxview-tab-list-middleclick-action=${this.handleNavigateToLink}
+    ></sidebar-tab-list>`;
+  }
+
+  /**
+   * Split a device's tab items into runs of ungrouped tabs and tab groups,
+   * keeping their order. A group takes the place of its first tab, and holds
+   * all of its tabs. Tabs whose group is unknown are treated as ungrouped.
+   *
+   * @param {Array} tabItems
+   * @param {{[groupId: string]: object}} [tabGroups]
+   * @returns {Array<{key: string, group?: object, items: Array}>}
+   */
+  groupTabItems(tabItems, tabGroups = {}) {
+    const sections = [];
+    const groupSections = new Map();
+    let ungroupedSection = null;
+    for (const item of tabItems) {
+      const group = item.tabGroupId && tabGroups[item.tabGroupId];
+      if (!group) {
+        if (!ungroupedSection) {
+          ungroupedSection = {
+            key: `ungrouped-${sections.length}`,
+            items: [],
+          };
+          sections.push(ungroupedSection);
+        }
+        ungroupedSection.items.push(item);
+        continue;
+      }
+      let groupSection = groupSections.get(group);
+      if (!groupSection) {
+        groupSection = { key: `group-${item.tabGroupId}`, group, items: [] };
+        groupSections.set(group, groupSection);
+        sections.push(groupSection);
+        ungroupedSection = null;
+      }
+      groupSection.items.push(item);
+    }
+    return sections;
   }
 
   /**
@@ -371,12 +476,20 @@ class SyncedTabsInSidebar extends SidebarPage {
    */
   deviceListTemplate() {
     return Object.values(this.controller.getRenderInfo()).map(
-      ({ name: deviceName, deviceType, tabItems, canClose, tabs }) => {
+      ({
+        name: deviceName,
+        deviceType,
+        tabItems,
+        canClose,
+        tabs,
+        tabGroups,
+      }) => {
         if (tabItems.length) {
           return this.deviceTemplate(
             deviceName,
             deviceType,
-            this.getTabItems(tabItems, deviceName, canClose)
+            this.getTabItems(tabItems, deviceName, canClose),
+            tabGroups
           );
         } else if (tabs.length) {
           return this.noSearchResultsTemplate(deviceName, deviceType);
