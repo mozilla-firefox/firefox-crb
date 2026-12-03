@@ -96,6 +96,7 @@
 #include "mozilla/dom/ipc/SharedMap.h"
 #include "mozilla/extensions/ExtensionsChild.h"
 #include "mozilla/extensions/StreamFilterParent.h"
+#include "mozilla/extensions/WebRequestEventsChild.h"
 #include "mozilla/gfx/2D.h"
 #include "mozilla/gfx/Logging.h"
 #include "mozilla/gfx/gfxVars.h"
@@ -3526,6 +3527,12 @@ mozilla::ipc::IPCResult ContentChild::RecvResumeInputEventQueue() {
 mozilla::ipc::IPCResult ContentChild::RecvAddDynamicScalars(
     nsTArray<DynamicScalarDefinition>&& aDefs) {
   TelemetryIPC::AddDynamicScalarDefinitions(aDefs);
+  return IPC_OK();
+}
+
+mozilla::ipc::IPCResult ContentChild::RecvInitWebRequestEvents(
+    Endpoint<extensions::PWebRequestEventsChild>&& aEndpoint) {
+  extensions::WebRequestEventsChild::Create(std::move(aEndpoint));
   return IPC_OK();
 }
 

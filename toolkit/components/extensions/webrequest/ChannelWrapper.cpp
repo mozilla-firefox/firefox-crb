@@ -4,6 +4,7 @@
 
 #include "ChannelWrapper.h"
 #include "mozilla/extensions/WebRequestHeaders.h"
+#include "mozilla/extensions/WebRequestNative.h"
 #include "mozilla/extensions/WebRequestResults.h"
 
 #include <memory>
@@ -124,6 +125,23 @@ void ChannelWrapper::Die() {
 /* static */
 already_AddRefed<ChannelWrapper> ChannelWrapper::Get(const GlobalObject& global,
                                                      nsIChannel* channel) {
+  return Get(global.GetAsSupports(), channel);
+}
+
+/* static */
+already_AddRefed<ChannelWrapper> ChannelWrapper::GetIfExists(
+    nsIChannel* aChannel) {
+  MOZ_ASSERT(NS_IsMainThread());
+  RefPtr<ChannelWrapper> wrapper;
+  if (nsCOMPtr<nsIPropertyBag2> props = do_QueryInterface(aChannel)) {
+    wrapper = do_GetProperty(props, CHANNELWRAPPER_PROP_KEY);
+  }
+  return wrapper.forget();
+}
+
+/* static */
+already_AddRefed<ChannelWrapper> ChannelWrapper::Get(nsISupports* aParent,
+                                                     nsIChannel* channel) {
   RefPtr<ChannelWrapper> wrapper;
 
   nsCOMPtr<nsIWritablePropertyBag2> props = do_QueryInterface(channel);
@@ -136,7 +154,7 @@ already_AddRefed<ChannelWrapper> ChannelWrapper::Get(const GlobalObject& global,
   }
 
   if (!wrapper) {
-    wrapper = new ChannelWrapper(global.GetAsSupports(), channel);
+    wrapper = new ChannelWrapper(aParent, channel);
     if (props) {
       (void)props->SetPropertyAsInterface(CHANNELWRAPPER_PROP_KEY,
                                           wrapper->mStub);
@@ -336,14 +354,7 @@ void ChannelWrapper::SetResponseHeader(const nsCString& aHeader,
                                        ErrorResult& aRv) {
   nsresult rv = NS_ERROR_UNEXPECTED;
   if (nsCOMPtr<nsIHttpChannel> chan = MaybeHttpChannel()) {
-    if (aHeader.LowerCaseEqualsLiteral("content-type")) {
-      rv = chan->SetContentType(aValue);
-      if (NS_SUCCEEDED(rv)) {
-        WebRequestInfo::SetOverriddenContentType(chan, aValue);
-      }
-    } else {
-      rv = chan->SetResponseHeader(aHeader, aValue, aMerge);
-    }
+    rv = WebRequestInfo::SetResponseHeader(chan, aHeader, aValue, aMerge);
   }
   if (NS_FAILED(rv)) {
     aRv.Throw(rv);
@@ -814,7 +825,7 @@ void ChannelWrapper::ActivityErrorFallbackCheck() {
 
   // Only needed when onErrorOccurred listeners are registered, which add an
   // "error" DOM event listener on this wrapper.
-  if (!HasListenersFor(nsGkAtoms::onerror)) {
+  if (!HasListenersFor(nsGkAtoms::onerror) && !mNativeEvents) {
     return;
   }
 
@@ -937,6 +948,11 @@ ChannelWrapper::RequestListener::OnDataFinished(nsresult aStatus) {
  *****************************************************************************/
 
 void ChannelWrapper::FireEvent(const nsAString& aType) {
+  if (mNativeEvents) {
+    RefPtr<ChannelWrapper> self(this);
+    WebRequestNativeOnChannelEvent(self, aType);
+  }
+
   EventInit init;
   init.mBubbles = false;
   init.mCancelable = false;
@@ -947,9 +963,14 @@ void ChannelWrapper::FireEvent(const nsAString& aType) {
   DispatchEvent(*event);
 }
 
+void ChannelWrapper::SetNativeEvents() {
+  mNativeEvents = true;
+  CheckEventListeners();
+}
+
 void ChannelWrapper::CheckEventListeners() {
   if (!mAddedStreamListener &&
-      (HasListenersFor(nsGkAtoms::onerror) ||
+      (mNativeEvents || HasListenersFor(nsGkAtoms::onerror) ||
        HasListenersFor(nsGkAtoms::onstart) ||
        HasListenersFor(nsGkAtoms::onstop) || mChannelEntry)) {
     auto listener = MakeRefPtr<RequestListener>(this);

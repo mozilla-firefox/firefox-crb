@@ -1401,6 +1401,20 @@ ParentAPIManager = {
       return rv;
     };
 
+    if (
+      data.path.startsWith("webRequest.") &&
+      WindowGlobalParent.isInstance(actor.manager) &&
+      !actor.manager.isInProcess
+    ) {
+      // Lets WebRequest.sys.mjs dispatch this listener's events natively,
+      // without going through this proxy. See WebRequestNative.webidl.
+      listener.nativeTarget = {
+        windowGlobal: actor.manager,
+        childId,
+        listenerId: data.listenerId,
+      };
+    }
+
     context.listenerProxies.set(data.listenerId, listener);
 
     let args = data.args;

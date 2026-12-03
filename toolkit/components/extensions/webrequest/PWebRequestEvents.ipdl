@@ -1,0 +1,69 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+include DOMTypes;
+
+using mozilla::dom::MozWebRequestEventDetails
+    from "mozilla/extensions/WebRequestIPCUtils.h";
+
+namespace mozilla {
+namespace extensions {
+
+// One header of a listener's requestHeaders or responseHeaders result, see
+// WebRequestHeaderChange in WebRequestHeaders.h.
+struct WebRequestHeaderChangeIPC {
+  nsString name;
+  nsString value;
+  bool stop;
+};
+
+struct WebRequestBlockingResponse {
+  bool cancel;
+  bool upgradeToSecure;
+  nsCString redirectUrl;
+  WebRequestHeaderChangeIPC[]? requestHeaders;
+  WebRequestHeaderChangeIPC[]? responseHeaders;
+};
+
+// One event for one listener. The details are an index into the batch's
+// `details` (built in C++) or `clonedDetails` (built by WebRequest.sys.mjs)
+// array, so that listeners of the same event share them.
+struct WebRequestQueuedEvent {
+  // Zero if no reply is wanted.
+  uint64_t eventId;
+  nsCString childId;
+  double listenerId;
+  nsCString eventName;
+  int32_t detailsIndex;
+  int32_t clonedDetailsIndex;
+};
+
+struct WebRequestEventResult {
+  uint64_t eventId;
+  // For native events. Nothing if the listener returned nothing usable.
+  WebRequestBlockingResponse? response;
+  // For cloned events: an index into the message's clonedResults, or -1.
+  int32_t clonedResultIndex;
+};
+
+// Connects the parent's native webRequest dispatcher, which runs on a
+// background task queue, to the main thread of a WebExtension process, so a
+// busy parent main thread does not delay the messages. Events and results
+// are sent in batches.
+[ParentProc=Parent, ChildProc=Content]
+async protocol PWebRequestEvents
+{
+child:
+  // Runs the listeners in the extension process, in array order.
+  async HandleEvents(MozWebRequestEventDetails[] details,
+                     StructuredCloneData[] clonedDetails,
+                     WebRequestQueuedEvent[] events);
+
+parent:
+  async EventResults(WebRequestEventResult[] results,
+                     StructuredCloneData[] clonedResults);
+};
+
+}  // namespace extensions
+}  // namespace mozilla

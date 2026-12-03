@@ -72,6 +72,11 @@ export const ExtensionActivityLog = {
       Services.ppmm.sharedData.set("extensions/logging", this.watchedIds);
       Services.ppmm.sharedData.flush();
       Services.ppmm.broadcastAsyncMessage(MSG_SET_ENABLED, { id, value: true });
+      Services.obs.notifyObservers(
+        null,
+        "webextension-activity-log-watched-changed",
+        id
+      );
     }
     callbacks.add(callback);
   },
@@ -88,6 +93,11 @@ export const ExtensionActivityLog = {
           id,
           value: false,
         });
+        Services.obs.notifyObservers(
+          null,
+          "webextension-activity-log-watched-changed",
+          id
+        );
       }
     }
   },

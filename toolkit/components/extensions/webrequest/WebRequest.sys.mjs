@@ -84,6 +84,18 @@ function serializeRequestData() {
 
 var HttpObserverManager;
 
+// Events that the native dispatcher can build and send itself.
+const NATIVE_EVENTS = [
+  "onBeforeRequest",
+  "onSendHeaders",
+  // After onSendHeaders, which it depends on.
+  "onBeforeSendHeaders",
+  "onHeadersReceived",
+  "onResponseStarted",
+  "onCompleted",
+  "onErrorOccurred",
+];
+
 var ChannelEventSink = {
   _classDescription: "WebRequest channel event sink",
   _classID: Components.ID("115062f8-92f1-11e5-8b7f-080027b0f7ec"),
@@ -325,6 +337,12 @@ HttpObserverManager = {
   // rules may match new requests and result in request modifications.
   dnrActive: false,
 
+  // The events whose listeners are run by the native dispatcher
+  // (WebRequestNative.webidl) instead of this module.
+  nativeEvents: new Set(),
+  nativeBeforeRequest: false,
+  nativeInitialized: false,
+
   openingInitialized: false,
   beforeConnectInitialized: false,
   examineInitialized: false,
@@ -335,13 +353,22 @@ HttpObserverManager = {
     let wrapper = ChannelWrapper.get(nativeChannel);
     if (!wrapper._addedListeners) {
       /* eslint-disable mozilla/balanced-listeners */
-      if (this.listeners.onErrorOccurred.size) {
+      if (
+        this.listeners.onErrorOccurred.size &&
+        !this.nativeEvents.has("onErrorOccurred")
+      ) {
         wrapper.addEventListener("error", this);
       }
-      if (this.listeners.onResponseStarted.size) {
+      if (
+        this.listeners.onResponseStarted.size &&
+        !this.nativeEvents.has("onResponseStarted")
+      ) {
         wrapper.addEventListener("start", this);
       }
-      if (this.listeners.onCompleted.size) {
+      if (
+        this.listeners.onCompleted.size &&
+        !this.nativeEvents.has("onCompleted")
+      ) {
         wrapper.addEventListener("stop", this);
       }
       /* eslint-enable mozilla/balanced-listeners */
@@ -356,17 +383,156 @@ HttpObserverManager = {
   // handlers, etc. by adding new low-level handlers for any newly added
   // webRequest listeners and removing those that are no longer needed if
   // there are no more listeners for corresponding webRequest events.
+  // Returns the native listener list for `kind`, or null if any listener
+  // has to run through this module. Listeners run in registration order on
+  // both paths, so the two are never mixed for one event.
+  getNativeListeners(kind) {
+    let listeners = this.listeners[kind];
+    if (
+      !Services.prefs.getBoolPref(
+        "extensions.webRequest.native_dispatch",
+        false
+      ) ||
+      this.dnrActive ||
+      !listeners.size
+    ) {
+      if (kind == "onBeforeRequest") {
+        this.nativeIneligibleReason = this.dnrActive
+          ? "dnr"
+          : "disabled or empty";
+      }
+      return null;
+    }
+    if (!this.activityLogObserved) {
+      // Extensions watched by the activity log have no native target.
+      this.activityLogObserved = true;
+      // eslint-disable-next-line mozilla/balanced-observers
+      Services.obs.addObserver(
+        () => this.addOrRemove(),
+        "webextension-activity-log-watched-changed"
+      );
+    }
+    let result = [];
+    for (let opts of listeners.values()) {
+      let common = {
+        policy: opts.policy,
+        filter: {
+          types: opts.filter.types,
+          urls: opts.filter.urls,
+          incognito: opts.filter.incognito,
+        },
+        tabId: opts.filter.tabId,
+        windowId: opts.filter.windowId,
+      };
+      if (opts.nativeRegisterTraceableOnly && opts.blocking) {
+        result.push({ ...common, registerTraceableOnly: true });
+        continue;
+      }
+      let target = opts.getNativeTarget?.();
+      if (!target || opts.requestBody) {
+        if (kind == "onBeforeRequest") {
+          this.nativeIneligibleReason = `${opts.addonId}: ${
+            opts.requestBody ? "requestBody" : "no native target"
+          }`;
+        }
+        return null;
+      }
+      result.push({
+        ...common,
+        blocking: !!opts.blocking,
+        responseHeaders: !!opts.responseHeaders,
+        requestHeaders: !!opts.requestHeaders,
+        ...target,
+      });
+    }
+    if (kind == "onBeforeRequest") {
+      this.nativeIneligibleReason = null;
+    }
+    return result;
+  },
+
+  initNative() {
+    if (this.nativeInitialized) {
+      return;
+    }
+    this.nativeInitialized = true;
+    this.initTabData();
+    // Push the tabs to the native cache, which off-main-thread lookups use.
+    let { windowTracker } = lazy.ExtensionParent.apiManager.global;
+    for (let window of windowTracker.browserWindows()) {
+      for (let browser of window.gBrowser?.browsers ?? [window.browser]) {
+        if (browser) {
+          WebRequestNative.updateTabData(browser);
+        }
+      }
+    }
+    // eslint-disable-next-line mozilla/balanced-listeners
+    lazy.tabTracker.on("tab-created", (event, { nativeTab }) => {
+      let browser = nativeTab?.linkedBrowser ?? nativeTab?.browser;
+      if (browser) {
+        WebRequestNative.updateTabData(browser);
+      }
+    });
+    WebRequestNative.setDocumentIdKey(lazy.ExtensionDocumentId.getKey());
+  },
+
+  updateNative() {
+    for (let kind of NATIVE_EVENTS) {
+      let nativeListeners = this.getNativeListeners(kind);
+      if (
+        kind == "onBeforeSendHeaders" &&
+        this.listeners.onSendHeaders.size &&
+        !this.nativeEvents.has("onSendHeaders")
+      ) {
+        // The native path fires onSendHeaders after the changes, so a JS
+        // onSendHeaders would run too early.
+        nativeListeners = null;
+      }
+      if (!nativeListeners && !this.nativeEvents.has(kind)) {
+        continue;
+      }
+      try {
+        if (nativeListeners) {
+          this.initNative();
+        }
+        WebRequestNative.setListeners(kind, nativeListeners || []);
+        if (nativeListeners) {
+          this.nativeEvents.add(kind);
+        } else {
+          this.nativeEvents.delete(kind);
+        }
+      } catch (e) {
+        Cu.reportError(e);
+        WebRequestNative.setListeners(kind, []);
+        this.nativeEvents.delete(kind);
+      }
+    }
+    this.nativeBeforeRequest = this.nativeEvents.has("onBeforeRequest");
+    if (this.nativeEvents.has("onSendHeaders")) {
+      WebRequestNative.setSendHeadersFromJS(
+        (!!this.listeners.onBeforeSendHeaders.size &&
+          !this.nativeEvents.has("onBeforeSendHeaders")) ||
+          this.dnrActive
+      );
+    }
+  },
+
   addOrRemove() {
+    this.updateNative();
+
     // onErrorOccurred needs http-on-modify-request so the ChannelWrapper is
     // created at channel start, before any failure that would prevent
     // http-on-examine-response from firing (e.g. pre-header connection failure).
     let needOpening =
-      this.listeners.onBeforeRequest.size ||
-      this.listeners.onErrorOccurred.size ||
+      (this.listeners.onBeforeRequest.size && !this.nativeBeforeRequest) ||
+      (this.listeners.onErrorOccurred.size &&
+        !this.nativeEvents.has("onErrorOccurred")) ||
       this.dnrActive;
     let needBeforeConnect =
-      this.listeners.onBeforeSendHeaders.size ||
-      this.listeners.onSendHeaders.size ||
+      (this.listeners.onBeforeSendHeaders.size &&
+        !this.nativeEvents.has("onBeforeSendHeaders")) ||
+      (this.listeners.onSendHeaders.size &&
+        !this.nativeEvents.has("onSendHeaders")) ||
       this.dnrActive;
     if (needOpening && !this.openingInitialized) {
       this.openingInitialized = true;
@@ -546,6 +712,19 @@ HttpObserverManager = {
     let handlerResults = [];
     let requestHeaders;
     let responseHeaders;
+
+    if (this.nativeEvents.has(kind)) {
+      if (kind == "onSendHeaders") {
+        // Reached from applyChanges for onBeforeSendHeaders, after its
+        // changes are applied.
+        try {
+          WebRequestNative.dispatchChannelEvent(channel, kind);
+        } catch (e) {
+          Cu.reportError(e);
+        }
+      }
+      return;
+    }
 
     try {
       if (kind !== "onErrorOccurred" && channel.errorString) {
@@ -762,7 +941,11 @@ HttpObserverManager = {
   },
 
   examine(channel) {
-    if (this.listeners.onHeadersReceived.size || this.dnrActive) {
+    if (
+      (this.listeners.onHeadersReceived.size &&
+        !this.nativeEvents.has("onHeadersReceived")) ||
+      this.dnrActive
+    ) {
       this.runChannelListener(channel, "onHeadersReceived");
     }
 
@@ -837,6 +1020,30 @@ var onErrorOccurred = new HttpEvent("onErrorOccurred");
 export var WebRequest = {
   setDNRHandlingEnabled: dnrActive => {
     HttpObserverManager.setDNRHandlingEnabled(dnrActive);
+  },
+  // Sends an event built by this module over the native dispatcher's
+  // channel. See WebRequestNative.dispatchClonedEvent.
+  dispatchClonedEvent: (target, eventName, details, wantsReply, urgent) =>
+    WebRequestNative.dispatchClonedEvent(
+      target,
+      eventName,
+      details,
+      wantsReply,
+      urgent
+    ),
+  updateNativeListeners: () => {
+    HttpObserverManager.addOrRemove();
+  },
+  get nativeBeforeRequestActive() {
+    return HttpObserverManager.nativeBeforeRequest;
+  },
+  // The events that the native dispatcher builds, for diagnostics.
+  get nativeEventsActive() {
+    return [...HttpObserverManager.nativeEvents];
+  },
+  // Why onBeforeRequest is not dispatched natively, for diagnostics.
+  get nativeIneligibleReason() {
+    return HttpObserverManager.nativeIneligibleReason;
   },
   getTabIdForChannelWrapper: channel => {
     // Warning: This method should only be called after the initialization of

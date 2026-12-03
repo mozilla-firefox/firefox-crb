@@ -635,6 +635,10 @@ dictionary MozWebRequestEventDetails {
   required unsigned long long responseSize;
   ByteString documentId;
   ByteString parentDocumentId;
+  // Only set by native webRequest dispatch. WebRequest.sys.mjs adds the
+  // headers per listener.
+  sequence<MozHTTPHeader> requestHeaders;
+  sequence<MozHTTPHeader> responseHeaders;
 };
 
 /**

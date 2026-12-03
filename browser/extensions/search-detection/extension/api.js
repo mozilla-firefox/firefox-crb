@@ -277,6 +277,9 @@ this.addonsSearchDetection = class extends ExtensionAPI {
                 addonId: extension.id,
                 policy: extension.policy,
                 blockingAllowed: true,
+                // The listener is a no-op, so the native webRequest dispatcher
+                // may register the channel without calling it.
+                nativeRegisterTraceableOnly: true,
               }
             );
 

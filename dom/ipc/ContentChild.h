@@ -600,6 +600,9 @@ class ContentChild final : public PContentChild,
 
   mozilla::ipc::IPCResult RecvSaveRecording(const FileDescriptor& aFile);
 
+  mozilla::ipc::IPCResult RecvInitWebRequestEvents(
+      Endpoint<extensions::PWebRequestEventsChild>&& aEndpoint);
+
   mozilla::ipc::IPCResult RecvCrossProcessRedirect(
       RedirectToRealChannelArgs&& aArgs,
       nsTArray<Endpoint<extensions::PStreamFilterParent>>&& aEndpoints,

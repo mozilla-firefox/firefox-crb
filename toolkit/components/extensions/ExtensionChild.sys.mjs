@@ -807,6 +807,74 @@ export class ChildLocalAPIImplementation extends LocalAPIImplementation {
 // with the ParentAPIManager singleton in ExtensionParent.sys.mjs.
 // It handles asynchronous function calls as well as event listeners.
 export class ChildAPIManager {
+  /** @type {Map<string, ChildAPIManager>} */
+  static byId = new Map();
+
+  /**
+   * Runs webRequest listeners for a batch of events that the parent sent
+   * through the native dispatcher (WebRequestNative.webidl) instead of the
+   * conduit. Events with a non-zero eventId want the listener result.
+   */
+  static handleNativeEvents(events, clonedDetails) {
+    for (let event of events) {
+      let { childId, listenerId, eventName, eventId } = event;
+      let native = event.clonedIndex < 0;
+      let respond = result => {
+        if (!eventId) {
+          return;
+        }
+        try {
+          if (native) {
+            WebRequestNative.respond(eventId, result);
+          } else {
+            WebRequestNative.respondCloned(eventId, result);
+          }
+        } catch (e) {
+          Cu.reportError(e);
+          if (native) {
+            WebRequestNative.respond(eventId);
+          } else {
+            WebRequestNative.respondCloned(eventId, undefined);
+          }
+        }
+      };
+
+      let manager = ChildAPIManager.byId.get(childId);
+      let listener = manager?.listeners
+        .get(`webRequest.${eventName}`)
+        .ids.get(listenerId);
+      if (!listener || !manager.context.active) {
+        respond(undefined);
+        continue;
+      }
+      let result;
+      try {
+        let { context } = manager;
+        let args = native
+          ? WebRequestNative.nativeListenerArgs(
+              event.detailsIndex,
+              context.cloneScope
+            )
+          : Cu.cloneInto(
+              [clonedDetails[event.clonedIndex]],
+              context.cloneScope
+            );
+        result = context.applySafeWithoutClone(listener, args);
+      } catch (e) {
+        Cu.reportError(e);
+        respond(undefined);
+        continue;
+      }
+      if (!eventId) {
+        continue;
+      }
+      Promise.resolve(result).then(respond, e => {
+        Cu.reportError(e);
+        respond(undefined);
+      });
+    }
+  }
+
   constructor(context, messageManager, localAPICan, contextData) {
     this.context = context;
     this.messageManager = messageManager;
@@ -820,6 +888,7 @@ export class ChildAPIManager {
     this.schema = this.apiCan.apiManager.schema;
 
     this.id = `${context.extension.id}.${context.contextId}`;
+    ChildAPIManager.byId.set(this.id, this);
 
     this.conduit = context.openConduit(this, {
       childId: this.id,
@@ -1004,6 +1073,7 @@ export class ChildAPIManager {
   }
 
   close() {
+    ChildAPIManager.byId.delete(this.id);
     // Reports CONDUIT_CLOSED on the parent side.
     this.conduit.close();
 
@@ -1087,4 +1157,8 @@ export class ChildAPIManager {
   setPermissionsChangedCallback(callback) {
     this.permissionsChangedCallbacks.add(callback);
   }
+}
+
+if (Services.appinfo.processType !== Services.appinfo.PROCESS_TYPE_DEFAULT) {
+  WebRequestNative.setBatchHandler(ChildAPIManager.handleNativeEvents);
 }

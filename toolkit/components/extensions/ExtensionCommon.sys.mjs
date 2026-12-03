@@ -2818,6 +2818,9 @@ class EventManager {
     };
 
     let fire = {
+      // Set by ParentAPIManager for listeners that can receive events
+      // without the listener proxy, see WebRequestNative.webidl.
+      nativeTarget: callback.nativeTarget,
       // Bug 1754866 fire.sync doesn't match documentation.
       sync: (...args) => {
         if (shouldFire()) {

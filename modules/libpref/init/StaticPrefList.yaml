@@ -6923,6 +6923,27 @@
   value: true
   mirror: always
 
+# Whether webRequest events of eligible listeners are built in C++ and sent to
+# the WebExtension process without running parent process JS. Read by
+# WebRequest.sys.mjs when listeners change.
+- name: extensions.webRequest.native_dispatch
+  type: bool
+  value: false
+  mirror: never
+
+# How long a blocking webRequest event for a non-urgent request may wait in the
+# native dispatcher's queue to share an IPC message with other events.
+- name: extensions.webRequest.native_batch_delay_ms
+  type: RelaxedAtomicUint32
+  value: 2
+  mirror: always
+
+# The same for webRequest events that nobody waits for.
+- name: extensions.webRequest.native_notification_delay_ms
+  type: RelaxedAtomicUint32
+  value: 50
+  mirror: always
+
 # This pref governs whether we run webextensions in a separate process (true)
 # or the parent/main process (false)
 - name: extensions.webextensions.remote

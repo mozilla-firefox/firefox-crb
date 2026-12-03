@@ -24,7 +24,9 @@ struct WebRequestTabData {
 // only.
 class WebRequestTabs final {
  public:
-  // Main thread. Looks the browser up, and asks the provider on a cache miss.
+  // Looks the browser up. On a cache miss, asks the provider on the main
+  // thread; off the main thread, returns no tab and fills the cache
+  // asynchronously.
   static WebRequestTabData Get(WebRequestInfo& aInfo);
 
   static void SetProvider(dom::WebRequestTabDataProvider* aProvider);
@@ -33,6 +35,11 @@ class WebRequestTabs final {
   // Main thread. Drops one browser; the next lookup asks the provider again.
   static void Remove(uint64_t aBrowserId);
 };
+
+// ChannelWrapper reports "start", "stop" and "error" here for wrappers with
+// native events (ChannelWrapper::SetNativeEvents). Main thread.
+void WebRequestNativeOnChannelEvent(ChannelWrapper* aWrapper,
+                                    const nsAString& aType);
 
 // The WebRequestNative WebIDL namespace.
 class WebRequestNative final {
@@ -46,6 +53,36 @@ class WebRequestNative final {
   static void GetTabData(const dom::GlobalObject& aGlobal,
                          ChannelWrapper& aChannel,
                          dom::MozWebRequestTabData& aRetVal);
+
+  static void SetListeners(
+      const dom::GlobalObject& aGlobal, const nsACString& aEventName,
+      const dom::Sequence<dom::MozWebRequestNativeListener>& aListeners,
+      ErrorResult& aRv);
+  static void SetSendHeadersFromJS(const dom::GlobalObject& aGlobal,
+                                   bool aFromJS);
+  static void DispatchChannelEvent(const dom::GlobalObject& aGlobal,
+                                   ChannelWrapper& aChannel,
+                                   const nsACString& aEventName,
+                                   ErrorResult& aRv);
+  static void SetDocumentIdKey(const dom::GlobalObject& aGlobal,
+                               const dom::Sequence<uint8_t>& aKey,
+                               ErrorResult& aRv);
+  static already_AddRefed<dom::Promise> DispatchClonedEvent(
+      const dom::GlobalObject& aGlobal,
+      const dom::MozWebRequestNativeTarget& aTarget,
+      const nsACString& aEventName, JS::Handle<JS::Value> aDetails,
+      bool aWantsReply, bool aUrgent, ErrorResult& aRv);
+  static void SetBatchHandler(const dom::GlobalObject& aGlobal,
+                              dom::WebRequestNativeBatchHandler* aHandler);
+  static void NativeListenerArgs(const dom::GlobalObject& aGlobal,
+                                 int32_t aDetailsIndex,
+                                 JS::Handle<JSObject*> aScope,
+                                 JS::MutableHandle<JSObject*> aRetVal,
+                                 ErrorResult& aRv);
+  static void Respond(const dom::GlobalObject& aGlobal, uint64_t aEventId,
+                      JS::Handle<JS::Value> aResult);
+  static void RespondCloned(const dom::GlobalObject& aGlobal, uint64_t aEventId,
+                            JS::Handle<JS::Value> aResult, ErrorResult& aRv);
 };
 
 }  // namespace mozilla::extensions

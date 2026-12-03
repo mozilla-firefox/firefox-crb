@@ -59,6 +59,19 @@ function ensureMapper() {
 
 export const ExtensionDocumentId = {
   /**
+   * @returns {number[]} The key behind the documentId mapping, for native
+   *        code that computes documentIds itself.
+   */
+  getKey() {
+    ensureMapper();
+    let sharedData =
+      Services.appinfo.processType === Services.appinfo.PROCESS_TYPE_DEFAULT
+        ? Services.ppmm.sharedData
+        : Services.cpmm.sharedData;
+    return sharedData.get("extensions/documentIdKey");
+  },
+
+  /**
    * @param {integer} [innerWindowId]
    * @returns {string|undefined} documentId (UUID) string, or undefined if the
    *        input is omitted or zero (a valid innerWindowId is at least 1).
