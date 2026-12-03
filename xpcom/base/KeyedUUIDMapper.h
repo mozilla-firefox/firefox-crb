@@ -6,18 +6,20 @@
 #define KeyedUUIDMapper_h
 
 #include "ScopedNSSTypes.h"
+#include "mozilla/Mutex.h"
 #include "nsIKeyedUUIDMapper.h"
 
 namespace mozilla {
 
 class KeyedUUIDMapper final : public nsIKeyedUUIDMapper {
  public:
-  NS_DECL_ISUPPORTS
+  NS_DECL_THREADSAFE_ISUPPORTS
   NS_DECL_NSIKEYEDUUIDMAPPER
 
  private:
   ~KeyedUUIDMapper() = default;
-  UniquePK11SymKey mSymKey;
+  Mutex mLock{"KeyedUUIDMapper"};
+  UniquePK11SymKey mSymKey MOZ_GUARDED_BY(mLock);
 };
 
 }  // namespace mozilla
