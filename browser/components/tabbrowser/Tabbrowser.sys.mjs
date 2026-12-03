@@ -1740,6 +1740,10 @@ export class Tabbrowser {
     aOriginalURL = aIconURL,
     aClearImageFirst = false
   ) {
+    /**
+     * @param {string|nsIURI|null} url
+     * @returns {string|null}
+     */
     let makeString = url => (url instanceof Ci.nsIURI ? url.spec : url);
 
     aIconURL = makeString(aIconURL);
