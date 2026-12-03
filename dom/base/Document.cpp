@@ -2692,6 +2692,7 @@ Document::~Document() {
 
   MOZ_ASSERT(mDOMMediaQueryLists.isEmpty(),
              "must not have media query lists left");
+  MOZ_ASSERT(mLiveRanges.isEmpty(), "live ranges keep their root alive");
 
   if (mNodeInfoManager) {
     mNodeInfoManager->DropDocumentReference();
@@ -10466,6 +10467,13 @@ already_AddRefed<MediaQueryList> Document::MatchMedia(
 
   return result.forget();
 }
+
+void Document::AddLiveRange(Range& aRange) {
+  mLiveRanges.pushBack(&aRange);
+  AddLiveRangeCallbacks(aRange.EnabledCallbacks());
+}
+
+void Document::RemoveLiveRange(Range& aRange) { mLiveRanges.remove(&aRange); }
 
 void Document::SetMayStartLayout(bool aMayStartLayout) {
   mMayStartLayout = aMayStartLayout;
