@@ -304,6 +304,7 @@ enum class BatchRemovalOrder {
   BackToFront,
 };
 
+// The state of the removal of all children of a node.
 struct BatchRemovalState {
   // Whether we're the fist kid getting removed in the batch. Note that that's
   // different to whether we're the first _child_, if we're removing
@@ -1333,18 +1334,13 @@ class nsINode : public mozilla::dom::EventTarget {
                       aMutationEffectOnScript);
   }
 
+  /**
+   * Remove all children of this node. No script runs until all of them are
+   * removed, so that the observers of the removals can rely on the removal of
+   * the first child being followed by the removal of the others.
+   */
   template <BatchRemovalOrder aOrder = BatchRemovalOrder::FrontToBack>
-  void RemoveAllChildren(bool aNotify) {
-    BatchRemovalState state{};
-    while (HasChildren()) {
-      nsIContent* nodeToRemove = aOrder == BatchRemovalOrder::FrontToBack
-                                     ? GetFirstChild()
-                                     : GetLastChild();
-      RemoveChildNode(nodeToRemove, aNotify, &state, nullptr,
-                      MutationEffectOnScript::KeepTrustWorthiness);
-      state.mIsFirst = false;
-    }
-  }
+  void RemoveAllChildren(bool aNotify);
 
   /**
    * Remove a child from this node.  This method handles calling UnbindFromTree
