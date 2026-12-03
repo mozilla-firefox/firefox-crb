@@ -105,6 +105,9 @@ class DefaultHappyEyeballsConnMgrDelegate final
       HttpConnectionBase* aConn, ConnectionEntry* aFromEnt) override {
     return gHttpHandler->ConnMgr()->HandOffHttp3OnlyConnection(aConn, aFromEnt);
   }
+  bool IsHttp3BlockedOnPort(uint16_t aPort) override {
+    return gHttpHandler->ConnMgr()->IsHttp3BlockedOnPort(aPort);
+  }
   void InsertIntoActiveConns(ConnectionEntry* aEntry,
                              HttpConnectionBase* aConn) override {
     aEntry->InsertIntoActiveConns(aConn);
@@ -193,6 +196,27 @@ static bool ShouldPreferIPv4DueToNoIPv6Connectivity() {
          ncs->GetIPv4() == nsINetworkConnectivityService::OK;
 }
 
+bool HappyEyeballsConnectionAttempt::IsHttp3PortBlocked() const {
+  // A MASQUE proxy connection has no TCP fallback, so always try it.
+  if (mConnInfo->IsHttp3ProxyConnection()) {
+    return false;
+  }
+  uint16_t port;
+  if (mConnInfo->UsingConnect()) {
+    port = static_cast<uint16_t>(mConnInfo->ProxyInfo()->Port());
+  } else if (mConnInfo->IsHttp3() && !mConnInfo->GetRoutedHost().IsEmpty()) {
+    port = static_cast<uint16_t>(mConnInfo->RoutedPort());
+  } else {
+    port = static_cast<uint16_t>(mConnInfo->OriginPort());
+  }
+  if (!mConnMgrDelegate->IsHttp3BlockedOnPort(port)) {
+    return false;
+  }
+  LOG(("HappyEyeballsConnectionAttempt::IsHttp3PortBlocked %p port=%u", this,
+       port));
+  return true;
+}
+
 nsresult HappyEyeballsConnectionAttempt::CreateHappyEyeballs(
     ConnectionEntry* ent) {
   happy_eyeballs::IpPreference ipPref =
@@ -220,7 +244,7 @@ nsresult HappyEyeballsConnectionAttempt::CreateHappyEyeballs(
       /* h1 */ !http3Only,
       /* h2 */ !http3Only && StaticPrefs::network_http_http2_enabled(),
       /* h3 */ nsHttpHandler::IsHttp3Enabled() &&
-          !(mCaps & NS_HTTP_DISALLOW_HTTP3),
+          !(mCaps & NS_HTTP_DISALLOW_HTTP3) && !IsHttp3PortBlocked(),
   };
 
   LOG(("CreateHappyEyeballs ipPref=%d", static_cast<uint32_t>(ipPref)));

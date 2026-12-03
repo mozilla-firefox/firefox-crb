@@ -236,6 +236,7 @@ class RecordingConnMgrDelegate final : public HappyEyeballsConnMgrDelegate {
     mCalls.AppendElement("HandOffHttp3OnlyConnection"_ns);
     return nullptr;
   }
+  bool IsHttp3BlockedOnPort(uint16_t) override { return false; }
   void InsertIntoActiveConns(ConnectionEntry*, HttpConnectionBase*) override {
     mCalls.AppendElement("InsertIntoActiveConns"_ns);
   }
