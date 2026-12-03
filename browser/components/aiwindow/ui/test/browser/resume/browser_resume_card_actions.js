@@ -68,8 +68,17 @@ describe("Resume card actions", () => {
       );
     });
 
-    it("dismisses it permanently from the close button", async () => {
-      card.shadowRoot.querySelector(".resume-card-dismiss").click();
+    it("dismisses it permanently from the menu", async () => {
+      const menu = card.shadowRoot.querySelector("panel-list");
+      const shown = BrowserTestUtils.waitForEvent(menu, "shown");
+      synthesizeClick(
+        card.shadowRoot.querySelector(".resume-card-menu-button")
+      );
+      await shown;
+
+      card.shadowRoot
+        .querySelector('[data-l10n-id="aiwindow-resume-card-dismiss-menu"]')
+        .click();
 
       await waitForNoCards(
         section,
