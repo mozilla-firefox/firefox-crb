@@ -1,0 +1,19 @@
+# Memories and journeys tests that drive the memories scheduler's ticks.
+[DEFAULT]
+support-files = [
+  "head.js",
+  "!/browser/components/aiwindow/models/tests/browser/head.js",
+]
+prefs = [
+  # AIWindowTestUtils.openAIWindow only opens a Smart Window with this set,
+  # and ../head.js doesn't set it.
+  "browser.smartwindow.enabled=true",
+]
+
+["browser_JourneysGenerationRunTelemetry.js"]
+
+["browser_MemoriesGenerationRunTelemetry.js"]
+
+["browser_MemoriesMaintenanceRunTelemetry.js"]
+
+["browser_MemoriesSchedulers.js"]
