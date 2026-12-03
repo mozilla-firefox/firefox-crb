@@ -71,12 +71,12 @@ class WidgetSiteItemViewTest {
         var clicked = false
         view.setSecondaryButton(
             icon = iconsR.drawable.mozac_ic_lock_24,
-            contentDescription = iconsR.string.mozac_error_lock,
+            contentDescription = iconsR.string.mozac_error_kit_peek,
             onClickListener = { clicked = true },
         )
         assertTrue(secondaryButton.isVisible)
         assertNotNull(secondaryButton.drawable)
-        assertEquals("mozac_error_lock", secondaryButton.contentDescription)
+        assertEquals("mozac_error_kit_peek", secondaryButton.contentDescription)
 
         secondaryButton.performClick()
         assertTrue(clicked)
