@@ -754,6 +754,7 @@ add_task(async function test_page_extractor_repeats_wait_while_still_hidden() {
     </body>
   `;
 
+  await ProfilerTestUtils.startProfilerForMarkerTests();
   const backgroundTab = await BrowserTestUtils.addTab(gBrowser, url, {
     inBackground: true,
   });
@@ -763,7 +764,6 @@ add_task(async function test_page_extractor_repeats_wait_while_still_hidden() {
       "PageExtractor"
     );
 
-  await ProfilerTestUtils.startProfilerForMarkerTests();
   let profile;
   try {
     await extractor.waitForPageReady();
@@ -795,6 +795,53 @@ add_task(async function test_page_extractor_repeats_wait_while_still_hidden() {
     "Both waits reflect that the tab is still hidden."
   );
 });
+
+add_task(
+  async function test_page_extractor_skips_wait_once_hidden_and_settled() {
+    await SpecialPowers.pushPrefEnv({
+      set: [["browser.pageextractor.idleCallbackTimeoutMs", 0]],
+    });
+    const { html } = MLTestUtils.serveHTML();
+    const { url, cleanup: cleanupServer } = html`
+      <!DOCTYPE html>
+      <body>
+        Settled backgrounded content
+      </body>
+    `;
+    const backgroundTab = BrowserTestUtils.addTab(gBrowser, url, {
+      inBackground: true,
+    });
+    try {
+      await BrowserTestUtils.browserLoaded(backgroundTab.linkedBrowser);
+      const extractor =
+        backgroundTab.linkedBrowser.browsingContext.currentWindowGlobal.getActor(
+          "PageExtractor"
+        );
+
+      for (const attempt of ["first", "second"]) {
+        Services.fog.testResetFOG();
+        const { text } = await extractor.getText();
+        await Services.fog.testFlushAllChildren();
+        is(
+          text,
+          "Settled backgrounded content",
+          `The ${attempt} read succeeds.`
+        );
+        Assert.deepEqual(
+          Glean.pageExtractor.phase
+            .testGetValue("page-extractor")
+            .filter(e => e.extra.phase === "wait-for-ready"),
+          [],
+          `The ${attempt} read of the settled hidden document skips the wait.`
+        );
+      }
+    } finally {
+      BrowserTestUtils.removeTab(backgroundTab);
+      await cleanupServer();
+      await SpecialPowers.popPrefEnv();
+    }
+  }
+);
 
 /**
  * Reading a PDF is handled entirely by PageExtractorParent#getTextFromPDF,
