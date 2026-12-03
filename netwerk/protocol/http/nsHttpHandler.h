@@ -18,6 +18,7 @@
 #include "mozilla/net/Dictionary.h"
 #include "mozilla/net/HttpActivityArgs.h"
 #include "mozilla/net/HttpConnectionMgrShell.h"
+#include "mozilla/net/HttpRequestInterceptor.h"
 #include "nsCOMPtr.h"
 #include "nsHttp.h"
 #include "nsHttpAuthCache.h"
@@ -364,6 +365,7 @@ class nsHttpHandler final : public nsIHttpProtocolHandler,
   // Called by the channel before writing a request
   void OnModifyRequest(nsIHttpChannel* chan) {
     NotifyObservers(chan, NS_HTTP_ON_MODIFY_REQUEST_TOPIC);
+    HttpRequestInterceptors::Run(chan, HttpInterceptionPoint::ModifyRequest);
   }
 
   // Same as OnModifyRequest but before cookie headers are written.
@@ -388,11 +390,13 @@ class nsHttpHandler final : public nsIHttpProtocolHandler,
   // Called by the channel before setting up the transaction
   void OnBeforeConnect(nsIHttpChannel* chan) {
     NotifyObservers(chan, NS_HTTP_ON_BEFORE_CONNECT_TOPIC);
+    HttpRequestInterceptors::Run(chan, HttpInterceptionPoint::BeforeConnect);
   }
 
   // Called by the channel once headers are available
   void OnExamineResponse(nsIHttpChannel* chan) {
     NotifyObservers(chan, NS_HTTP_ON_EXAMINE_RESPONSE_TOPIC);
+    HttpRequestInterceptors::Run(chan, HttpInterceptionPoint::ExamineResponse);
   }
 
   // Called by the channel once the cookie processing is completed.
@@ -403,6 +407,7 @@ class nsHttpHandler final : public nsIHttpProtocolHandler,
   // Called by the channel once headers have been merged with cached headers
   void OnExamineMergedResponse(nsIHttpChannel* chan) {
     NotifyObservers(chan, NS_HTTP_ON_EXAMINE_MERGED_RESPONSE_TOPIC);
+    HttpRequestInterceptors::Run(chan, HttpInterceptionPoint::ExamineMergedResponse);
   }
 
   // Called by the channel once it made background cache revalidation
@@ -420,6 +425,7 @@ class nsHttpHandler final : public nsIHttpProtocolHandler,
   // communicating with the server.
   void OnExamineCachedResponse(nsIHttpChannel* chan) {
     NotifyObservers(chan, NS_HTTP_ON_EXAMINE_CACHED_RESPONSE_TOPIC);
+    HttpRequestInterceptors::Run(chan, HttpInterceptionPoint::ExamineCachedResponse);
   }
 
   // Called by the channel when the transaction pump is suspended because of
