@@ -4,9 +4,12 @@
 
 package mozilla.components.feature.listentopage.playback
 
+import android.app.ActivityManager
 import android.app.NotificationManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Resources
 import android.os.Build
 import android.os.Bundle
@@ -104,9 +107,32 @@ internal class ListenMediaSessionService : MediaSessionService() {
 
     @OptIn(UnstableApi::class)
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (!(rootIntent.isExcludedFromRecents() && isPlaybackOngoing)) {
+        val isExcludedFromRecents =
+            rootIntent != null && (rootIntent.flags and Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS) != 0
+        // Playback should only be stopped when the closed task is a browser task e.g. not a custom tab task
+        val shouldKeepReading = isPlaybackOngoing && (isExcludedFromRecents || isBrowserTask())
+        if (!shouldKeepReading) {
             endPlayback()
         }
+    }
+
+    private fun isBrowserTask(): Boolean {
+        val browserActivity = launcherActivity() ?: return false
+        return getSystemService(ActivityManager::class.java).appTasks.any {
+            runCatching { it.taskInfo?.baseActivity }.getOrNull() == browserActivity
+        }
+    }
+
+    /** The activity the launcher opens, resolved through its alias. */
+    private fun launcherActivity(): ComponentName? {
+        val launcher = packageManager.getLaunchIntentForPackage(packageName)?.component ?: return null
+        val targetActivity =
+            try {
+                packageManager.getActivityInfo(launcher, 0).targetActivity
+            } catch (_: PackageManager.NameNotFoundException) {
+                null
+            }
+        return targetActivity?.let { ComponentName(launcher.packageName, it) } ?: launcher
     }
 
     /**
@@ -320,6 +346,3 @@ internal const val LISTEN_NOTIFICATION_ID = 1001
 @OptIn(UnstableApi::class)
 internal fun Intent.isNotificationDismissal(): Boolean =
     getBooleanExtra(MediaNotification.NOTIFICATION_DISMISSED_EVENT_KEY, false)
-
-internal fun Intent?.isExcludedFromRecents(): Boolean =
-    this != null && (flags and Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS) != 0
