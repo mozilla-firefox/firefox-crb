@@ -3979,6 +3979,132 @@ interface MozUrlClassification {
     thirdParty: MozUrlClassificationFlags[];
 }
 
+interface MozWebRequestDetailsOptions {
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestDetailsOptions_documentId) --> */
+    documentId?: string;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestDetailsOptions_error) --> */
+    error?: string;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestDetailsOptions_parentDocumentId) --> */
+    parentDocumentId?: string;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestDetailsOptions_tabId) --> */
+    tabId?: number;
+}
+
+interface MozWebRequestEventDetails {
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_cookieStoreId) --> */
+    cookieStoreId?: string;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_documentId) --> */
+    documentId?: string;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_documentUrl) --> */
+    documentUrl?: string;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_error) --> */
+    error?: string;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_frameAncestors) --> */
+    frameAncestors?: MozFrameAncestorInfo[];
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_frameId) --> */
+    frameId: number;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_fromCache) --> */
+    fromCache?: boolean;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_incognito) --> */
+    incognito: boolean;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_ip) --> */
+    ip: string | null;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_method) --> */
+    method: string;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_originUrl) --> */
+    originUrl?: string;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_parentDocumentId) --> */
+    parentDocumentId?: string;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_parentFrameId) --> */
+    parentFrameId: number;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_proxyInfo) --> */
+    proxyInfo?: MozProxyInfo;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_requestHeaders) --> */
+    requestHeaders?: MozHTTPHeader[];
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_requestId) --> */
+    requestId: string;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_requestSize) --> */
+    requestSize: number;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_responseHeaders) --> */
+    responseHeaders?: MozHTTPHeader[];
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_responseSize) --> */
+    responseSize: number;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_statusCode) --> */
+    statusCode?: number;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_statusLine) --> */
+    statusLine?: string;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_tabId) --> */
+    tabId: number;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_thirdParty) --> */
+    thirdParty: boolean;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_timeStamp) --> */
+    timeStamp: number;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_type) --> */
+    type: MozContentPolicyType;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_urgentSend) --> */
+    urgentSend: boolean;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_url) --> */
+    url: string;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestEventDetails_urlClassification) --> */
+    urlClassification: MozUrlClassification;
+}
+
+interface MozWebRequestNativeEvent {
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestNativeEvent_childId) --> */
+    childId: string;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestNativeEvent_clonedIndex) --> */
+    clonedIndex?: number;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestNativeEvent_detailsIndex) --> */
+    detailsIndex?: number;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestNativeEvent_eventId) --> */
+    eventId: number;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestNativeEvent_eventName) --> */
+    eventName: string;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestNativeEvent_listenerId) --> */
+    listenerId: number;
+}
+
+interface MozWebRequestNativeListener {
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestNativeListener_blocking) --> */
+    blocking?: boolean;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestNativeListener_childId) --> */
+    childId?: string;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestNativeListener_filter) --> */
+    filter?: MozRequestFilter;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestNativeListener_listenerId) --> */
+    listenerId?: number;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestNativeListener_policy) --> */
+    policy: WebExtensionPolicy;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestNativeListener_registerTraceableOnly) --> */
+    registerTraceableOnly?: boolean;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestNativeListener_requestHeaders) --> */
+    requestHeaders?: boolean;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestNativeListener_responseHeaders) --> */
+    responseHeaders?: boolean;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestNativeListener_tabId) --> */
+    tabId?: number | null;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestNativeListener_windowGlobal) --> */
+    windowGlobal?: WindowGlobalParent;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestNativeListener_windowId) --> */
+    windowId?: number | null;
+}
+
+interface MozWebRequestNativeTarget {
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestNativeTarget_childId) --> */
+    childId: string;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestNativeTarget_listenerId) --> */
+    listenerId: number;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestNativeTarget_windowGlobal) --> */
+    windowGlobal: WindowGlobalParent;
+}
+
+interface MozWebRequestTabData {
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestTabData_tabId) --> */
+    tabId?: number;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestTabData_windowId) --> */
+    windowId?: number;
+}
+
 interface MozXMLHttpRequestParameters {
     /** <!-- binding_to(idl, attribute, WEBIDL_MozXMLHttpRequestParameters_mozAnon) --> */
     mozAnon?: boolean;
@@ -12873,6 +12999,8 @@ interface ChannelWrapper extends EventTarget {
     readonly frameAncestors: MozFrameAncestorInfo[] | null;
     /** <!-- binding_to(idl, attribute, WEBIDL_ChannelWrapper_frameId) --> */
     readonly frameId: number;
+    /** <!-- binding_to(idl, attribute, WEBIDL_ChannelWrapper_fromCache) --> */
+    fromCache: boolean;
     /** <!-- binding_to(idl, attribute, WEBIDL_ChannelWrapper_id) --> */
     readonly id: number;
     /** <!-- binding_to(idl, attribute, WEBIDL_ChannelWrapper_isServiceWorkerScript) --> */
@@ -12915,10 +13043,16 @@ interface ChannelWrapper extends EventTarget {
     readonly type: MozContentPolicyType;
     /** <!-- binding_to(idl, attribute, WEBIDL_ChannelWrapper_urlClassification) --> */
     readonly urlClassification: MozUrlClassification | null;
+    /** <!-- binding_to(idl, method, WEBIDL_ChannelWrapper_applyBlockingResult) --> */
+    applyBlockingResult(eventName: string, result: any, policy: WebExtensionPolicy | null, addonId: string): boolean;
     /** <!-- binding_to(idl, method, WEBIDL_ChannelWrapper_cancel) --> */
     cancel(result: number, reason?: number): void;
+    /** <!-- binding_to(idl, method, WEBIDL_ChannelWrapper_createHeaderChanger) --> */
+    createHeaderChanger(request: boolean): MozWebRequestHeaderChanger;
     /** <!-- binding_to(idl, method, WEBIDL_ChannelWrapper_errorCheck) --> */
     errorCheck(): void;
+    /** <!-- binding_to(idl, method, WEBIDL_ChannelWrapper_getEventDetails) --> */
+    getEventDetails(eventName: string, options?: MozWebRequestDetailsOptions): MozWebRequestEventDetails;
     /** <!-- binding_to(idl, method, WEBIDL_ChannelWrapper_getRequestHeader) --> */
     getRequestHeader(header: string): string | null;
     /** <!-- binding_to(idl, method, WEBIDL_ChannelWrapper_getRequestHeaders) --> */
@@ -25849,6 +25983,21 @@ declare var MozStorageStatementRow: {
     isInstance: IsInstance<MozStorageStatementRow>;
 };
 
+/** <!-- binding_to(idl, class, WEBIDL_MozWebRequestHeaderChanger) --> */
+interface MozWebRequestHeaderChanger {
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestHeaderChanger_headers) --> */
+    readonly headers: MozHTTPHeader[];
+    /** <!-- binding_to(idl, method, WEBIDL_MozWebRequestHeaderChanger_applyChanges) --> */
+    applyChanges(headers: any, policy: WebExtensionPolicy | null): void;
+}
+
+declare var MozWebRequestHeaderChanger: {
+    prototype: MozWebRequestHeaderChanger;
+    new(): MozWebRequestHeaderChanger;
+    /** <!-- binding_to(idl, attribute, WEBIDL_MozWebRequestHeaderChanger_isInstance) --> */
+    isInstance: IsInstance<MozWebRequestHeaderChanger>;
+};
+
 /** <!-- binding_to(idl, class, WEBIDL_MozWritableSharedMap) --> */
 interface MozWritableSharedMap extends MozSharedMap {
     /** <!-- binding_to(idl, method, WEBIDL_MozWritableSharedMap_delete) --> */
@@ -37214,6 +37363,8 @@ declare var WebExtensionPolicy: {
     getByID(id: string): WebExtensionPolicy | null;
     /** <!-- binding_to(idl, method, WEBIDL_WebExtensionPolicy_getByURI) --> */
     getByURI(uri: URI): WebExtensionPolicy | null;
+    /** <!-- binding_to(idl, method, WEBIDL_WebExtensionPolicy_getCookieStoreIdForOriginAttributes) --> */
+    getCookieStoreIdForOriginAttributes(originAttributes?: OriginAttributesDictionary): string;
     /** <!-- binding_to(idl, method, WEBIDL_WebExtensionPolicy_getURLForMatching) --> */
     getURLForMatching(principal: Principal, documentURI: URI): URI | null;
     /** <!-- binding_to(idl, method, WEBIDL_WebExtensionPolicy_isQuarantinedURI) --> */
@@ -43687,6 +43838,36 @@ declare namespace UserInteraction {
     function update(id: string, value: string, obj?: any): boolean;
 }
 
+/** <!-- binding_to(idl, class, WEBIDL_WebRequestNative) --> */
+declare namespace WebRequestNative {
+    /** <!-- binding_to(idl, method, WEBIDL_WebRequestNative_dispatchChannelEvent) --> */
+    function dispatchChannelEvent(channel: ChannelWrapper, eventName: string): void;
+    /** <!-- binding_to(idl, method, WEBIDL_WebRequestNative_dispatchClonedEvent) --> */
+    function dispatchClonedEvent(target: MozWebRequestNativeTarget, eventName: string, details: any, wantsReply: boolean, urgent: boolean): Promise<any>;
+    /** <!-- binding_to(idl, method, WEBIDL_WebRequestNative_getTabData) --> */
+    function getTabData(channel: ChannelWrapper): MozWebRequestTabData;
+    /** <!-- binding_to(idl, method, WEBIDL_WebRequestNative_nativeListenerArgs) --> */
+    function nativeListenerArgs(detailsIndex: number, scope: any): any;
+    /** <!-- binding_to(idl, method, WEBIDL_WebRequestNative_removeTabData) --> */
+    function removeTabData(browser: Element): void;
+    /** <!-- binding_to(idl, method, WEBIDL_WebRequestNative_respond) --> */
+    function respond(eventId: number, result?: any): void;
+    /** <!-- binding_to(idl, method, WEBIDL_WebRequestNative_respondCloned) --> */
+    function respondCloned(eventId: number, result?: any): void;
+    /** <!-- binding_to(idl, method, WEBIDL_WebRequestNative_setBatchHandler) --> */
+    function setBatchHandler(handler: WebRequestNativeBatchHandler | null): void;
+    /** <!-- binding_to(idl, method, WEBIDL_WebRequestNative_setDocumentIdKey) --> */
+    function setDocumentIdKey(key: number[]): void;
+    /** <!-- binding_to(idl, method, WEBIDL_WebRequestNative_setListeners) --> */
+    function setListeners(eventName: string, listeners: MozWebRequestNativeListener[]): void;
+    /** <!-- binding_to(idl, method, WEBIDL_WebRequestNative_setSendHeadersFromJS) --> */
+    function setSendHeadersFromJS(fromJS: boolean): void;
+    /** <!-- binding_to(idl, method, WEBIDL_WebRequestNative_setTabDataProvider) --> */
+    function setTabDataProvider(provider: WebRequestTabDataProvider | null): void;
+    /** <!-- binding_to(idl, method, WEBIDL_WebRequestNative_updateTabData) --> */
+    function updateTabData(browser: Element): void;
+}
+
 /** <!-- binding_to(idl, class, WEBIDL_WebrtcGlobalInformation) --> */
 declare namespace WebrtcGlobalInformation {
     /** <!-- binding_to(idl, attribute, WEBIDL_WebrtcGlobalInformation_aecDebug) --> */
@@ -44076,6 +44257,16 @@ interface WebCodecsErrorCallback {
 interface WebExtensionLocalizeCallback {
     /** <!-- binding_to(idl, method, WEBIDL_WebExtensionLocalizeCallback) --> */
     (unlocalizedText: string): string;
+}
+
+interface WebRequestNativeBatchHandler {
+    /** <!-- binding_to(idl, method, WEBIDL_WebRequestNativeBatchHandler) --> */
+    (events: MozWebRequestNativeEvent[], clonedDetails: any[]): void;
+}
+
+interface WebRequestTabDataProvider {
+    /** <!-- binding_to(idl, method, WEBIDL_WebRequestTabDataProvider) --> */
+    (browser: Element): MozWebRequestTabData;
 }
 
 interface WebrtcGlobalLoggingCallback {
