@@ -372,7 +372,9 @@ class RemoteXPCShellTestThread(xpcshell.XPCShellTestThread):
         return proc, ""
 
     def poll(self, proc):
-        if not self.device.process_exist("xpcshell"):
+        if self.rpm.killed.is_set() or not self.device.process_exist(
+            self.rpm.process_name
+        ):
             return self.getReturnCode(proc)
         # Process is still running
         return None
