@@ -1383,6 +1383,12 @@ void Range::DoSetRange(
   // sure to not use it here to determine our "old" current ancestor.
   mStart.CopyFrom(aStartBoundary, RangeBoundarySetBy::Ref);
   mEnd.CopyFrom(aEndBoundary, RangeBoundarySetBy::Ref);
+  for (nsINode* const container :
+       {mStart.GetContainer(), mEnd.GetContainer()}) {
+    if (container && container->IsCharacterData()) {
+      container->SetFlags(NS_MAYBE_LIVE_RANGE_BOUNDARY_CONTAINER);
+    }
+  }
 
   if (aRangeBehaviour ==
       RangeBehaviour::CollapseDefaultRangeAndCrossShadowBoundaryRanges) {
