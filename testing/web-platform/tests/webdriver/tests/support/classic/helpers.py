@@ -115,11 +115,25 @@ def document_dimensions(session):
         """))
 
 
+def in_view_center_rect(element):
+    """Returns the client rect used to compute the in-view center point of a
+    web element: its first non-empty client rect, or its first client rect
+    if all are empty.
+
+    https://w3c.github.io/webdriver/#dfn-center-point
+    """
+    return element.session.execute_script("""
+        const rects = [...arguments[0].getClientRects()];
+        const rect = rects.find(r => r.width != 0 && r.height != 0) ?? rects[0];
+        return rect.toJSON();
+        """, args=[element])
+
+
 def center_point(element):
     """Calculates the in-view center point of a web element."""
     inner_width, inner_height = element.session.execute_script(
         "return [window.innerWidth, window.innerHeight]")
-    rect = element.rect
+    rect = in_view_center_rect(element)
 
     # calculate the intersection of the rect that is inside the viewport
     visible = {
