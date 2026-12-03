@@ -530,6 +530,35 @@ class HEVCChangeMonitor : public MediaChangeMonitor::CodecChangeMonitor {
   RefPtr<MediaByteBuffer> mPreviousExtraData;
 };
 
+// Encrypted samples can't be parsed, so take a resolution change from the
+// track info the demuxer attached to the sample when its stream changes.
+// Returns true if aConfig was updated.
+static bool UpdateConfigFromEncryptedSample(const MediaRawData* aSample,
+                                            Maybe<uint32_t>& aLastStreamID,
+                                            VideoInfo& aConfig) {
+  if (!aSample->mTrackInfo) {
+    return false;
+  }
+  const uint32_t streamID = aSample->mTrackInfo->GetID();
+  const bool streamChanged = aLastStreamID && *aLastStreamID != streamID;
+  aLastStreamID = Some(streamID);
+  const VideoInfo* info = aSample->mTrackInfo->GetAsVideoInfo();
+  if (!streamChanged || !info ||
+      (info->mImage == aConfig.mImage && info->mDisplay == aConfig.mDisplay)) {
+    return false;
+  }
+  LOG("Detect encrypted {} resolution change from track info, image "
+      "({},{})->({},{}), display ({},{})->({},{})",
+      aConfig.mMimeType.get(), aConfig.mImage.Width(), aConfig.mImage.Height(),
+      info->mImage.Width(), info->mImage.Height(), aConfig.mDisplay.Width(),
+      aConfig.mDisplay.Height(), info->mDisplay.Width(),
+      info->mDisplay.Height());
+  aConfig.mImage = info->mImage;
+  aConfig.mDisplay = info->mDisplay;
+  aConfig.ResetImageRect();
+  return true;
+}
+
 class VPXChangeMonitor : public MediaChangeMonitor::CodecChangeMonitor {
  public:
   explicit VPXChangeMonitor(const VideoInfo& aInfo)
@@ -567,8 +596,13 @@ class VPXChangeMonitor : public MediaChangeMonitor::CodecChangeMonitor {
   }
 
   MediaResult CheckForChange(MediaRawData* aSample) override {
-    // Don't look at encrypted content.
     if (aSample->mCrypto.IsEncrypted()) {
+      if (UpdateConfigFromEncryptedSample(aSample, mLastSampleStreamID,
+                                          mCurrentConfig)) {
+        mPixelAspectRatio =
+            GetPixelAspectRatio(mCurrentConfig.mImage, mCurrentConfig.mDisplay);
+        mTrackInfo = new TrackInfoSharedPtr(mCurrentConfig, mStreamID++);
+      }
       return NS_OK;
     }
     auto dataSpan = Span<const uint8_t>(aSample->Data(), aSample->Size());
@@ -675,6 +709,8 @@ class VPXChangeMonitor : public MediaChangeMonitor::CodecChangeMonitor {
   uint32_t mStreamID = 0;
   RefPtr<TrackInfoSharedPtr> mTrackInfo;
   double mPixelAspectRatio;
+  // The ID of the demuxer's track info on the last encrypted sample.
+  Maybe<uint32_t> mLastSampleStreamID;
 };
 
 class AV1ChangeMonitor : public MediaChangeMonitor::CodecChangeMonitor {
@@ -744,8 +780,13 @@ class AV1ChangeMonitor : public MediaChangeMonitor::CodecChangeMonitor {
   }
 
   MediaResult CheckForChange(MediaRawData* aSample) override {
-    // Don't look at encrypted content.
     if (aSample->mCrypto.IsEncrypted()) {
+      if (UpdateConfigFromEncryptedSample(aSample, mLastSampleStreamID,
+                                          mCurrentConfig)) {
+        mPixelAspectRatio =
+            GetPixelAspectRatio(mCurrentConfig.mImage, mCurrentConfig.mDisplay);
+        mTrackInfo = new TrackInfoSharedPtr(mCurrentConfig, mStreamID++);
+      }
       return NS_OK;
     }
     auto dataSpan = Span<const uint8_t>(aSample->Data(), aSample->Size());
@@ -808,6 +849,8 @@ class AV1ChangeMonitor : public MediaChangeMonitor::CodecChangeMonitor {
   uint32_t mStreamID = 0;
   RefPtr<TrackInfoSharedPtr> mTrackInfo;
   double mPixelAspectRatio;
+  // The ID of the demuxer's track info on the last encrypted sample.
+  Maybe<uint32_t> mLastSampleStreamID;
 };
 
 class AACCodecChangeMonitor : public MediaChangeMonitor::CodecChangeMonitor {
