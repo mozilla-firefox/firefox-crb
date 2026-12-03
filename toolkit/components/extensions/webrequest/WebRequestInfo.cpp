@@ -19,6 +19,8 @@
 #include "nsINestedURI.h"
 #include "nsIProxiedChannel.h"
 #include "nsIProxyInfo.h"
+#include "nsIWritablePropertyBag2.h"
+#include "mozilla/Atomics.h"
 #include "nsPrintfCString.h"
 #include "nsIPrincipal.h"
 #include "nsNetUtil.h"
@@ -125,6 +127,63 @@ static already_AddRefed<nsIURI> PrincipalURI(nsIPrincipal* aPrincipal) {
     (void)BasePrincipal::Cast(aPrincipal)->GetURI(getter_AddRefs(uri));
   }
   return uri.forget();
+}
+
+static constexpr auto kRequestIdProp = u"webRequest.requestId"_ns;
+static constexpr auto kFromCacheProp = u"webRequest.fromCache"_ns;
+static constexpr auto kContentTypeProp = u"webRequest.contentType"_ns;
+
+/* static */
+uint64_t WebRequestInfo::RequestIdFor(nsIChannel* aChannel) {
+  static Atomic<uint64_t> sNextId{1};
+  nsCOMPtr<nsIWritablePropertyBag2> props = do_QueryInterface(aChannel);
+  uint64_t id = 0;
+  if (props && NS_SUCCEEDED(props->GetPropertyAsUint64(kRequestIdProp, &id)) &&
+      id) {
+    return id;
+  }
+  id = ++sNextId;
+  if (props) {
+    (void)props->SetPropertyAsUint64(kRequestIdProp, id);
+  }
+  return id;
+}
+
+/* static */
+bool WebRequestInfo::FromCache(nsIChannel* aChannel) {
+  bool fromCache = false;
+  nsCOMPtr<nsIPropertyBag2> props = do_QueryInterface(aChannel);
+  if (!props ||
+      NS_FAILED(props->GetPropertyAsBool(kFromCacheProp, &fromCache))) {
+    return false;
+  }
+  return fromCache;
+}
+
+/* static */
+void WebRequestInfo::SetFromCache(nsIChannel* aChannel, bool aFromCache) {
+  if (nsCOMPtr<nsIWritablePropertyBag2> props = do_QueryInterface(aChannel)) {
+    (void)props->SetPropertyAsBool(kFromCacheProp, aFromCache);
+  }
+}
+
+/* static */
+void WebRequestInfo::GetOverriddenContentType(nsIChannel* aChannel,
+                                              nsACString& aValue) {
+  aValue.SetIsVoid(true);
+  nsCOMPtr<nsIPropertyBag2> props = do_QueryInterface(aChannel);
+  if (props &&
+      NS_FAILED(props->GetPropertyAsACString(kContentTypeProp, aValue))) {
+    aValue.SetIsVoid(true);
+  }
+}
+
+/* static */
+void WebRequestInfo::SetOverriddenContentType(nsIChannel* aChannel,
+                                              const nsACString& aValue) {
+  if (nsCOMPtr<nsIWritablePropertyBag2> props = do_QueryInterface(aChannel)) {
+    (void)props->SetPropertyAsACString(kContentTypeProp, aValue);
+  }
 }
 
 WebRequestInfo::WebRequestInfo(nsIChannel* aChannel)
