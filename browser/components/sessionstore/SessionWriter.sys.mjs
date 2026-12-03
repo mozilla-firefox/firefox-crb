@@ -5,6 +5,7 @@
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
+  SessionHistory: "resource://gre/modules/sessionstore/SessionHistory.sys.mjs",
   sessionStoreLogger:
     "moz-src:///browser/components/sessionstore/SessionLogger.sys.mjs",
 });
@@ -56,7 +57,7 @@ function lockIOWithMutex() {
 }
 
 /**
- * @typedef {"make_backups_dir"|"move_clean"|"migrate_legacy_clean"|"write_clean"|"write_recovery"|"stat"|"copy_upgrade_backup"|"list_backups"|"remove_old_backup"} SessionWriteStep
+ * @typedef {"make_backups_dir"|"move_clean"|"migrate_legacy_clean"|"omit_oversized_history_states"|"write_clean"|"write_recovery"|"stat"|"copy_upgrade_backup"|"list_backups"|"remove_old_backup"} SessionWriteStep
  *   A step of SessionWriter.write. Must match the values listed for the
  *   `step` extra of the session_restore.write_failure event in metrics.yaml.
  */
@@ -173,6 +174,34 @@ export const SessionWriter = new (class {
     }
   }
 
+  #omitOversizedHistoryStatesFromDisk(sessionState) {
+    let openWindows = sessionState.windows ?? [];
+    let closedWindows = sessionState._closedWindows ?? [];
+    for (let windowState of [...openWindows, ...closedWindows]) {
+      for (let tabState of windowState.tabs ?? []) {
+        lazy.SessionHistory.omitOversizedStatesFromDisk(tabState.entries);
+      }
+      this.#omitOversizedStatesFromClosedTabs(windowState._closedTabs);
+      for (let closedGroup of windowState.closedGroups ?? []) {
+        this.#omitOversizedStatesFromClosedTabs(closedGroup.tabs);
+      }
+    }
+
+    for (let savedGroup of sessionState.savedGroups ?? []) {
+      this.#omitOversizedStatesFromClosedTabs(savedGroup.tabs);
+    }
+
+    if (sessionState.lastSessionState) {
+      this.#omitOversizedHistoryStatesFromDisk(sessionState.lastSessionState);
+    }
+  }
+
+  #omitOversizedStatesFromClosedTabs(closedTabs) {
+    for (let { state: tabState } of closedTabs ?? []) {
+      lazy.SessionHistory.omitOversizedStatesFromDisk(tabState?.entries);
+    }
+  }
+
   async #write(state, options) {
     let exn;
     /** @type {SessionWriteStep} */
@@ -250,9 +279,12 @@ export const SessionWriter = new (class {
         }
       }
 
+      // Entries from older files can bypass the size check in serializeEntry().
+      step = "omit_oversized_history_states";
+      this.#omitOversizedHistoryStatesFromDisk(state);
+
       let startWriteMs = Date.now();
       let fileStat;
-
       if (options.isFinalWrite) {
         // We are shutting down. At this stage, we know that
         // $Paths.clean is either absent or corrupted. If it was

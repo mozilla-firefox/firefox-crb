@@ -517,9 +517,9 @@ session_restore:
       step:
         description: >
           The first step of the write that failed, one of "make_backups_dir",
-          "move_clean", "migrate_legacy_clean", "write_clean",
-          "write_recovery", "stat", "copy_upgrade_backup", "list_backups",
-          "remove_old_backup" or "unknown"
+          "move_clean", "migrate_legacy_clean", "omit_oversized_history_states",
+          "write_clean", "write_recovery", "stat", "copy_upgrade_backup",
+          "list_backups", "remove_old_backup" or "unknown"
         type: string
       cause:
         description: >
