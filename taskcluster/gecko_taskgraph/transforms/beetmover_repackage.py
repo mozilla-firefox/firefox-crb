@@ -168,6 +168,22 @@ def make_task_description(config, jobs):
             if upstream_name in upstream_deps:
                 dependencies[dep_key] = upstream_deps[upstream_name]
 
+        # Don't publish builds that crash on startup.  Like balrog, release/esr
+        # rely on manual testing instead.  l10n builds are gated on the en-US
+        # startup test.
+        if config.params["release_type"] in ("nightly", "beta"):
+            for kind_dep in config.kind_dependencies_tasks.values():
+                if (
+                    kind_dep.kind == "startup-test"
+                    and kind_dep.attributes["build_platform"]
+                    == attributes.get("build_platform")
+                    and kind_dep.attributes["build_type"]
+                    == attributes.get("build_type")
+                    and kind_dep.attributes.get("shipping_product")
+                    == attributes.get("shipping_product")
+                ):
+                    dependencies["startup-test"] = kind_dep
+
         attributes = copy_attributes_from_dependent_job(dep_job)
         attributes.update(job.get("attributes", {}))
         if job.get("locale"):
