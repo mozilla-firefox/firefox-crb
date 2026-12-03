@@ -505,7 +505,8 @@ CREATE TABLE IF NOT EXISTS llm_telemetry (
   uniform_sampling_probability REAL DEFAULT 0.0,
   processed_time TIMESTAMP,
   processed INTEGER DEFAULT 0,
-  triggers BLOB
+  triggers BLOB,
+  prompts_completed BLOB
 )
 `;
 
@@ -555,8 +556,26 @@ ON CONFLICT(conv_id) DO UPDATE SET
   processed = excluded.processed
 `;
 
+// A new turn restarts the conversation, so the prompts completed for the
+// earlier turns no longer apply.
 export const MARK_LLM_TELEMETRY_UNPROCESSED = `
-  UPDATE llm_telemetry SET processed = 0 WHERE conv_id = :conv_id
+  UPDATE llm_telemetry
+  SET processed = 0, prompts_completed = '[]'
+  WHERE conv_id = :conv_id
+`;
+
+// prompts_completed is a list of prompt names, merged as the union of stored
+// and incoming.
+export const ADD_LLM_TELEMETRY_PROMPTS_COMPLETED = `
+UPDATE llm_telemetry
+SET prompts_completed = (
+  SELECT json_group_array(value) FROM (
+    SELECT value FROM json_each(coalesce(prompts_completed, '[]'))
+    UNION
+    SELECT value FROM json_each(:prompts_completed)
+  )
+)
+WHERE conv_id = :conv_id
 `;
 
 export const MARK_LLM_TELEMETRY_PROCESSED = `
@@ -579,7 +598,8 @@ SELECT
   uniform_sampling_probability,
   processed_time,
   processed,
-  triggers
+  triggers,
+  prompts_completed
 FROM llm_telemetry
 WHERE conv_id = :conv_id
 `;
@@ -606,6 +626,7 @@ SELECT
   t.telemetry_probabilities AS telemetryProbs,
   t.uniform_sampling_probability,
   t.triggers,
+  t.prompts_completed AS promptsCompleted,
   m.model_id,
   m.turn_index
 FROM llm_telemetry t
