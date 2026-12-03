@@ -167,12 +167,12 @@ class Allowlist:
     # the dependent_libs, we would need to filter them out if everything was
     # stored in the same dict.
     def load_dependent_libs(self):
-        filename = f"{self.paths[KEY_XRE]}{os.path.sep}dependentlibs.list"
+        filename = f"{self.paths[KEY_XRE]}{os.sep}dependentlibs.list"
         try:
             with open(filename) as f:
                 libs = f.readlines()
             self.dependent_libs = {
-                f"{KEY_XRE}{os.path.sep}{lib.strip()}": {"ignore": True} for lib in libs
+                f"{KEY_XRE}{os.sep}{lib.strip()}": {"ignore": True} for lib in libs
             }
             return True
         except OSError as e:
