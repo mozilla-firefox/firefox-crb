@@ -37,12 +37,23 @@ class nsTransitionManager final
       CSSTransitionCollection;
 
   /**
-   * Update transitions for stylo.
+   * Update transitions for stylo. aOldStyle may be null if no transition can
+   * start. Also terminates the animations and transitions of the element if its
+   * display computes to none without them, see
+   * AnimationUtils::ShouldTerminateAnimationsForDisplayNone().
    */
   bool UpdateTransitions(mozilla::dom::Element* aElement,
                          const mozilla::PseudoStyleRequest& aPseudoRequest,
-                         const mozilla::ComputedStyle& aOldStyle,
+                         const mozilla::ComputedStyle* aOldStyle,
                          const mozilla::ComputedStyle& aNewStyle);
+
+  /**
+   * Cancels the transitions of the element that are still current, i.e. that
+   * haven't finished yet. Finished transitions are left untouched.
+   */
+  void CancelCurrentTransitionsForElement(
+      mozilla::dom::Element* aElement,
+      const mozilla::PseudoStyleRequest& aPseudoRequest);
 
  protected:
   typedef nsTArray<RefPtr<mozilla::dom::CSSTransition>>

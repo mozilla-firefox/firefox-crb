@@ -453,6 +453,36 @@ void nsAnimationManager::UpdateAnimations(
   ServoCSSAnimationBuilder builder(aComputedStyle);
 
   DoUpdateAnimations(target, *aComputedStyle->StyleUIReset(), builder);
+
+  // Cancelling animations for `display: none` comes after the update above
+  // since a running display animation keeps the element rendered.
+  if (AnimationUtils::ShouldTerminateAnimationsForDisplayNone(
+          *mPresContext, aElement, aPseudoRequest, *aComputedStyle)) {
+    CancelCurrentAnimationsForElement(aElement, aPseudoRequest);
+  }
+}
+
+void nsAnimationManager::CancelCurrentAnimationsForElement(
+    dom::Element* aElement, const PseudoStyleRequest& aPseudoRequest) {
+  MOZ_ASSERT(aElement);
+  auto* collection = CSSAnimationCollection::Get(aElement, aPseudoRequest);
+  if (!collection) {
+    return;
+  }
+
+  nsAutoAnimationMutationBatch mb(aElement->OwnerDoc());
+  auto& animations = collection->mAnimations;
+  for (size_t i = animations.Length(); i-- != 0;) {
+    if (!animations[i]->HasCurrentEffect()) {
+      continue;
+    }
+    animations[i]->CancelFromStyle(PostRestyleMode::IfNeeded);
+    animations.RemoveElementAt(i);
+  }
+
+  if (animations.IsEmpty()) {
+    collection->Destroy();
+  }
 }
 
 void nsAnimationManager::RemoveNamedTimelineAnimation(
