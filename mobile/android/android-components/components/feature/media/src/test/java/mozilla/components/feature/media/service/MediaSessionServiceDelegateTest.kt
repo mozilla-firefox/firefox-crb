@@ -4,6 +4,7 @@
 
 package mozilla.components.feature.media.service
 
+import android.app.Application
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.content.BroadcastReceiver
@@ -13,12 +14,15 @@ import android.graphics.Bitmap
 import android.media.AudioManager
 import android.os.Looper
 import androidx.annotation.OptIn
+import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.time.Duration
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.test.runTest
 import mozilla.components.browser.state.action.MediaSessionAction
@@ -126,6 +130,21 @@ class MediaSessionServiceDelegateTest {
 
         verify(delegate.audioFocus)!!.abandon()
         verify(delegate.service, never()).stopSelf()
+    }
+
+    @Test
+    fun `WHEN the service is destroyed THEN the notification dismissal receiver is unregistered`() = runTest {
+        val delegate = createDelegate()
+        delegate.audioFocus = mock()
+        fun dismissalReceivers() =
+            shadowOf(testContext as Application).registeredReceivers.count {
+                it.intentFilter.hasAction(AbstractMediaSessionService.ACTION_NOTIFICATION_DISMISSED)
+            }
+        assertEquals(1, dismissalReceivers())
+
+        delegate.onDestroy()
+
+        assertEquals(0, dismissalReceivers())
     }
 
     @Test
@@ -463,33 +482,119 @@ class MediaSessionServiceDelegateTest {
     }
 
     @Test
-    fun `GIVEN a posted notification WHEN the player's artwork changes THEN the notification is posted again with it`() =
+    fun `GIVEN a paused notification that is still showing WHEN the tab's content or artwork changes THEN the notification is updated`() =
         runTest {
-            val mediaTab = getMediaTab()
-            val notificationsDelegate: NotificationsDelegate = mock()
+            val mediaTab = getMediaTab(PlaybackState.PAUSED)
+            val retitledTab = mediaTab.copy(content = mediaTab.content.copy(title = "Other"))
+            val notificationsDelegate = postingNotificationsDelegate()
             val delegate = createDelegate(notificationsDelegate = notificationsDelegate)
             val artwork = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-            val withoutArtwork: Notification = mock()
-            val withArtwork: Notification = mock()
+            val paused = buildNotification()
+            val retitled = buildNotification()
+            val withArtwork = buildNotification()
             delegate.notificationHelper = mock {
-                doReturn(withoutArtwork).`when`(this).create(mediaTab, delegate.mediaSession, null)
-                doReturn(withArtwork).`when`(this).create(mediaTab, delegate.mediaSession, artwork)
+                doReturn(paused).`when`(this).create(mediaTab, delegate.mediaSession, null)
+                doReturn(retitled).`when`(this).create(retitledTab, delegate.mediaSession, null)
+                doReturn(withArtwork).`when`(this).create(retitledTab, delegate.mediaSession, artwork)
             }
             delegate.player = mock()
 
-            delegate.updateNotification(mediaTab)
+            delegate.handleMediaPaused(mediaTab)
+            assertSame(paused, notificationsDelegate.shownNotification())
+
+            delegate.handleMediaUpdated(retitledTab)
+            assertSame(retitled, notificationsDelegate.shownNotification())
+
             doReturn(BrowserStorePlayer.Artwork(mediaTab.id, null, artwork, ByteArray(0), fromIcon = false))
                 .`when`(delegate.player)
-                .artworkFor(mediaTab)
+                .artworkFor(retitledTab)
             delegate.onArtworkChanged()
+            assertSame(withArtwork, notificationsDelegate.shownNotification())
+        }
 
-            val order = inOrder(notificationsDelegate)
-            order
-                .verify(notificationsDelegate)
-                .notify(any(), eq(delegate.notificationId), eq(withoutArtwork), any(), any(), eq(false))
-            order
-                .verify(notificationsDelegate)
-                .notify(any(), eq(delegate.notificationId), eq(withArtwork), any(), any(), eq(false))
+    @Test
+    fun `GIVEN a paused notification the user dismissed WHEN the tab's content or artwork changes THEN the notification is not posted again until the next pause`() =
+        runTest {
+            val mediaTab = getMediaTab(PlaybackState.PAUSED)
+            val retitledTab = mediaTab.copy(content = mediaTab.content.copy(title = "Other"))
+            val notificationsDelegate = postingNotificationsDelegate()
+            val delegate = createDelegate(notificationsDelegate = notificationsDelegate)
+            val paused = buildNotification()
+            val retitled = buildNotification()
+            delegate.notificationHelper = mock {
+                doReturn(paused).`when`(this).create(mediaTab, delegate.mediaSession, null)
+                doReturn(retitled).`when`(this).create(retitledTab, delegate.mediaSession, null)
+            }
+
+            delegate.handleMediaPaused(mediaTab)
+            notificationsDelegate.dismissShownNotification()
+
+            delegate.handleMediaUpdated(retitledTab)
+            assertNull(notificationsDelegate.shownNotification())
+
+            delegate.onArtworkChanged()
+            assertNull(notificationsDelegate.shownNotification())
+
+            delegate.handleMediaPaused(mediaTab)
+            assertSame(paused, notificationsDelegate.shownNotification())
+
+            delegate.handleMediaUpdated(retitledTab)
+            assertSame(retitled, notificationsDelegate.shownNotification())
+        }
+
+    @Test
+    fun `GIVEN media paused by a transient focus loss WHEN the user dismisses the notification THEN content changes do not post it again`() =
+        runTest {
+            val mediaTab = getMediaTab(PlaybackState.PAUSED)
+            val notificationsDelegate = postingNotificationsDelegate()
+            val delegate = createDelegate(notificationsDelegate = notificationsDelegate)
+            delegate.notificationHelper = notificationHelperReturning()
+            delegate.isForegroundService = true
+            delegate.isTransientAudioFocusLoss = true
+
+            delegate.handleMediaPaused(mediaTab)
+            notificationsDelegate.dismissShownNotification()
+            delegate.handleMediaUpdated(mediaTab.copy(content = mediaTab.content.copy(title = "Other")))
+
+            assertTrue(delegate.isForegroundService)
+            assertNull(notificationsDelegate.shownNotification())
+        }
+
+    @Test
+    fun `GIVEN a paused notification the user dismissed WHEN the media plays again THEN content changes update the notification`() =
+        runTest {
+            val playingTab = getMediaTab(PlaybackState.PLAYING)
+            val notificationsDelegate = postingNotificationsDelegate()
+            val delegate = createDelegate(notificationsDelegate = notificationsDelegate)
+            delegate.notificationHelper = notificationHelperReturning()
+            delegate.audioFocus = mock()
+
+            delegate.handleMediaPaused(getMediaTab(PlaybackState.PAUSED))
+            notificationsDelegate.dismissShownNotification()
+            delegate.handleMediaPlaying(playingTab)
+            delegate.handleMediaUpdated(playingTab.copy(content = playingTab.content.copy(title = "Other")))
+
+            assertNotNull(notificationsDelegate.shownNotification())
+        }
+
+    @Test
+    fun `GIVEN a paused notification the system does not list yet WHEN the tab's content changes THEN the notification is updated`() =
+        runTest {
+            val mediaTab = getMediaTab(PlaybackState.PAUSED)
+            val retitledTab = mediaTab.copy(content = mediaTab.content.copy(title = "Other"))
+            val notificationsDelegate: NotificationsDelegate = mock()
+            val delegate = createDelegate(notificationsDelegate = notificationsDelegate)
+            val retitled = buildNotification()
+            delegate.notificationHelper = mock {
+                doReturn(buildNotification()).`when`(this).create(mediaTab, delegate.mediaSession, null)
+                doReturn(retitled).`when`(this).create(retitledTab, delegate.mediaSession, null)
+            }
+
+            delegate.handleMediaPaused(mediaTab)
+            delegate.handleMediaUpdated(retitledTab)
+
+            verify(notificationsDelegate)
+                .notify(any(), eq(delegate.notificationId), eq(retitled), any(), any(), eq(false))
         }
 
     @Test
@@ -549,6 +654,7 @@ class MediaSessionServiceDelegateTest {
             delegate.notificationHelper = mock {
                 doReturn(notification).`when`(this).create(mediaTab, delegate.mediaSession, null)
             }
+            delegate.updateNotification(mediaTab)
 
             CollectionProcessor.withFactCollection { facts ->
                 delegate.handleMediaUpdated(mediaTab)
@@ -556,7 +662,7 @@ class MediaSessionServiceDelegateTest {
                 assertTrue(facts.isEmpty())
             }
 
-            verify(notificationsDelegate)
+            verify(notificationsDelegate, times(2))
                 .notify(any(), eq(delegate.notificationId), eq(notification), any(), any(), eq(false))
             assertTrue(delegate.isForegroundService)
             assertTrue(delegate.isTransientAudioFocusLoss)
@@ -664,6 +770,100 @@ class MediaSessionServiceDelegateTest {
         verify(delegate.service).stopForegroundCompat(false)
         assertFalse(delegate.isForegroundService)
     }
+
+    @Test
+    fun `GIVEN media paused by a transient focus loss WHEN focus returns and the media stays paused THEN foreground is stopped after a grace period`() =
+        runTest {
+            assertHeldForegroundStoppedAfter(AudioManager.AUDIOFOCUS_GAIN)
+        }
+
+    @Test
+    fun `GIVEN media paused by a transient focus loss WHEN the loss becomes permanent THEN foreground is stopped after a grace period`() =
+        runTest {
+            assertHeldForegroundStoppedAfter(AudioManager.AUDIOFOCUS_LOSS)
+        }
+
+    @Test
+    fun `GIVEN media paused by a transient focus loss WHEN focus returns and the media resumes THEN foreground is kept`() =
+        runTest {
+            val delegate = pausedDuringTransientFocusLoss()
+            val audioFocus = delegate.audioFocus
+            delegate.audioFocus = mock()
+
+            audioFocus.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            delegate.handleMediaPlaying(getMediaTab(PlaybackState.PLAYING))
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
+
+            verify(delegate.service, never()).stopForegroundCompat(false)
+            assertTrue(delegate.isForegroundService)
+        }
+
+    @Test
+    fun `GIVEN focus returned to paused media WHEN it is lost transiently again within the grace period THEN foreground is kept`() =
+        runTest {
+            val delegate = pausedDuringTransientFocusLoss()
+
+            delegate.audioFocus.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            delegate.audioFocus.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
+
+            verify(delegate.service, never()).stopForegroundCompat(false)
+            assertTrue(delegate.isForegroundService)
+        }
+
+    @Test
+    fun `GIVEN focus returned to paused media WHEN the service is destroyed within the grace period THEN foreground is not stopped`() =
+        runTest {
+            val delegate = pausedDuringTransientFocusLoss()
+
+            delegate.audioFocus.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            delegate.onDestroy()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
+
+            verify(delegate.service, never()).stopForegroundCompat(false)
+        }
+
+    private fun assertHeldForegroundStoppedAfter(focusChange: Int) {
+        val delegate = pausedDuringTransientFocusLoss()
+
+        delegate.audioFocus.onAudioFocusChange(focusChange)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
+        assertTrue(delegate.isForegroundService)
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        verify(delegate.service).stopForegroundCompat(false)
+        assertFalse(delegate.isForegroundService)
+        assertNull(delegate.noisyAudioStreamReceiver)
+    }
+
+    private fun pausedDuringTransientFocusLoss(): MediaSessionServiceDelegate {
+        val delegate = createDelegate(notificationsDelegate = postingNotificationsDelegate())
+        delegate.notificationHelper = notificationHelperReturning()
+        delegate.isForegroundService = true
+        delegate.registerBecomingNoisyListenerIfNeeded()
+        delegate.audioFocus.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        delegate.handleMediaPaused(getMediaTab(PlaybackState.PAUSED))
+        return delegate
+    }
+
+    @Test
+    fun `GIVEN playing media WHEN focus is lost permanently THEN foreground is stopped by the pause that follows`() =
+        runTest {
+            val delegate = createDelegate(notificationsDelegate = postingNotificationsDelegate())
+            delegate.notificationHelper = notificationHelperReturning()
+            val audioFocus = delegate.audioFocus
+            delegate.audioFocus = mock()
+            delegate.isForegroundService = true
+            delegate.handleMediaPlaying(getMediaTab(PlaybackState.PLAYING))
+
+            audioFocus.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            audioFocus.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+            assertTrue(delegate.isForegroundService)
+
+            delegate.handleMediaPaused(getMediaTab(PlaybackState.PAUSED))
+            verify(delegate.service).stopForegroundCompat(false)
+            assertFalse(delegate.isForegroundService)
+        }
 
     @Test
     fun `WHEN handling stopped media THEN emit telemetry`() = runTest {
@@ -834,7 +1034,7 @@ class MediaSessionServiceDelegateTest {
             delegate.onCreate()
             delegate.audioFocus = mock()
             val notification: Notification = mock()
-            delegate.notificationHelper = mock { doReturn(notification).`when`(this).create(any(), any(), any()) }
+            delegate.notificationHelper = notificationHelperReturning(notification)
             val mediaTab = getMediaTab()
 
             delegate.shutdown()
@@ -933,9 +1133,7 @@ class MediaSessionServiceDelegateTest {
             delegate.onCreate()
             delegate.audioFocus = mock()
             val notification: Notification = mock()
-            delegate.notificationHelper = mock {
-                doReturn(notification).`when`(this).create(any(), any(), any())
-            }
+            delegate.notificationHelper = notificationHelperReturning(notification)
             val mediaTab = getMediaTab(PlaybackState.PAUSED)
             delegate.updateNotification(mediaTab)
 
@@ -949,6 +1147,26 @@ class MediaSessionServiceDelegateTest {
 
             delegate.onArtworkChanged()
             verify(delegate.notificationsDelegate, times(1)).notify(any(), anyInt(), any(), any(), any(), anyBoolean())
+        }
+
+    @Test
+    @Config(sdk = [31])
+    fun `GIVEN startForeground was refused WHEN the playing tab's content changes THEN no notification is posted`() =
+        runTest {
+            val service: AbstractMediaSessionService = mock()
+            doThrow(ForegroundServiceStartNotAllowedException("Test thrown exception"))
+                .`when`(service)
+                .startForeground(anyInt(), any())
+            val notificationsDelegate = postingNotificationsDelegate()
+            val delegate = createDelegate(service = service, notificationsDelegate = notificationsDelegate)
+            delegate.audioFocus = mock()
+            delegate.notificationHelper = notificationHelperReturning()
+            val mediaTab = getMediaTab()
+
+            delegate.handleMediaPlaying(mediaTab)
+            delegate.handleMediaUpdated(mediaTab.copy(content = mediaTab.content.copy(title = "Other")))
+
+            assertNull(notificationsDelegate.shownNotification())
         }
 
     @Test
@@ -1218,7 +1436,7 @@ class MediaSessionServiceDelegateTest {
         doReturn(true).`when`(delegate.audioFocus).request(any(), any())
         delegate.isForegroundService = true
         val notification: Notification = mock()
-        delegate.notificationHelper = mock { doReturn(notification).`when`(this).create(any(), any(), any()) }
+        delegate.notificationHelper = notificationHelperReturning(notification)
         return delegate
     }
 
@@ -1235,6 +1453,29 @@ class MediaSessionServiceDelegateTest {
 
     private fun TabSessionState.withAudioSessionType(type: MozMediaSession.AudioSessionType) =
         copy(mediaSessionState = mediaSessionState!!.copy(audioSessionType = type))
+
+    private fun postingNotificationsDelegate(): NotificationsDelegate {
+        val notificationManagerCompat = spy(NotificationManagerCompat.from(testContext))
+        doReturn(true).`when`(notificationManagerCompat).areNotificationsEnabled()
+        return NotificationsDelegate(notificationManagerCompat)
+    }
+
+    private fun buildNotification() = NotificationCompat.Builder(testContext, "media").build()
+
+    private fun notificationHelperReturning(notification: Notification = buildNotification()): MediaNotification =
+        mock {
+            doReturn(notification).`when`(this).create(any(), any(), any())
+        }
+
+    private fun NotificationsDelegate.shownNotification() =
+        notificationManagerCompat.activeNotifications.singleOrNull { it.id == notificationId }?.notification
+
+    private fun NotificationsDelegate.dismissShownNotification() {
+        checkNotNull(shownNotification())
+        notificationManagerCompat.cancel(notificationId)
+        testContext.sendBroadcast(AbstractMediaSessionService.notificationDismissedIntent(testContext))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
 
     private fun getMediaTab(
         playbackState: PlaybackState = PlaybackState.PLAYING,

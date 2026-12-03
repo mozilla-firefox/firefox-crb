@@ -32,12 +32,14 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.ArgumentMatchers
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.spy
+import org.robolectric.Shadows.shadowOf
 
 @OptIn(UnstableApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -87,6 +89,23 @@ class MediaNotificationTest {
         assertEquals("https://www.mozilla.org", notification.text)
         assertEquals("Mozilla", notification.title)
         assertEquals(R.drawable.mozac_feature_media_playing, notification.iconResource)
+    }
+
+    @Test
+    fun `WHEN the media session notification is dismissed THEN it broadcasts the dismissal to this package`() {
+        val tab =
+            createTab(
+                "https://www.mozilla.org",
+                mediaSessionState = MediaSessionState(mock(), playbackState = MozMediaSession.PlaybackState.PAUSED),
+            )
+
+        val notification =
+            MediaNotification(context, AbstractMediaSessionService::class.java).create(tab, mediaSession, null)
+
+        val deleteIntent = shadowOf(notification.deleteIntent)
+        assertTrue(deleteIntent.isBroadcast)
+        assertEquals(AbstractMediaSessionService.ACTION_NOTIFICATION_DISMISSED, deleteIntent.savedIntent.action)
+        assertEquals(testContext.packageName, deleteIntent.savedIntent.`package`)
     }
 
     @Test
