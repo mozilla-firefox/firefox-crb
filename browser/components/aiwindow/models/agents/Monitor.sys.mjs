@@ -501,6 +501,15 @@ export class Monitor {
       runStats.model = conversation.engine?.model ?? null;
     }
 
+    const token = await withAbortSignal(AuthProvider.getToken(), signal);
+    throwIfAborted(signal);
+    if (!token && !conversation.engine?.isCustomEndpoint) {
+      throw new MonitorRunError(
+        MONITOR_ERROR_CODES.AUTH,
+        "Account token unavailable."
+      );
+    }
+
     // Backfill the baseline for monitors without one (created before
     // snapshots existed, or the creation-time capture failed). The first
     // successful run then becomes the comparison baseline.
@@ -568,8 +577,6 @@ export class Monitor {
     conversation.addUserMessage(userPrompt);
 
     // run the conversation
-    const token = await withAbortSignal(AuthProvider.getToken(), signal);
-    throwIfAborted(signal);
     if (runStats) {
       recordRunStart(this, runStats);
     }

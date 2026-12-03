@@ -302,6 +302,7 @@ add_task(async function test_scheduled_run_reason_and_delay() {
 });
 
 add_task(async function test_failed_run_has_no_outcome_and_no_start() {
+  const mockEngineManager = new MockEngineManager();
   const { url, server } = serveHTML(EMPTY_PAGE_HTML);
   const monitor = makeStandaloneMonitor([url]);
 
@@ -347,6 +348,7 @@ add_task(async function test_failed_run_has_no_outcome_and_no_start() {
   } finally {
     monitor.dispose();
     await new Promise(resolve => server.stop(resolve));
+    await mockEngineManager.cleanupMocks();
     await resetMonitorAgentForTesting();
   }
 });

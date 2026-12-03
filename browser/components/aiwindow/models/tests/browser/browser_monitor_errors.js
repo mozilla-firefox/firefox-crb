@@ -26,6 +26,10 @@ const { MonitorStore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/agents/MonitorStore.sys.mjs"
 );
 
+const { GetPageContent } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs"
+);
+
 const { PURPOSES } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
 );
@@ -441,4 +445,33 @@ add_task(async function test_interrupted_run_normalized_with_code_on_load() {
   );
 
   await resetMonitorAgentForTesting();
+});
+
+add_task(async function test_missing_token_fails_fast_with_auth_error() {
+  const mockEngineManager = new MockEngineManager();
+  mockEngineManager.getToken.resolves(null);
+  const getPageContentSpy = sinon.spy(GetPageContent, "getPageContent");
+
+  try {
+    await resetMonitorAgentForTesting();
+    const monitor = makeStandaloneMonitor(["https://example.com/product"]);
+
+    await monitor.run({ manual: true });
+
+    const entry = monitor.history.at(-1);
+    Assert.equal(entry.status, "error", "The run without a token is an error");
+    Assert.equal(
+      entry.errorCode,
+      MONITOR_ERROR_CODES.AUTH,
+      "A missing account token records the auth error code"
+    );
+    Assert.ok(
+      getPageContentSpy.notCalled,
+      "Page content extraction is skipped when no account token is available"
+    );
+  } finally {
+    getPageContentSpy.restore();
+    await mockEngineManager.cleanupMocks();
+    await resetMonitorAgentForTesting();
+  }
 });
