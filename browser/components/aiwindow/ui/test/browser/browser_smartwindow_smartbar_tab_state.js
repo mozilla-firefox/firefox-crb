@@ -65,28 +65,6 @@ async function waitForSidebarAIWindow(win) {
 }
 
 /**
- * Presses Enter in the sidebar's smartbar to commit the current input,
- * exercising the full keydown -> handleCommand -> smartbar-commit flow.
- *
- * @param {XULElement} browser - The sidebar browser element
- */
-async function submitSmartbar(browser) {
-  await SpecialPowers.spawn(browser, [], async () => {
-    const aiWindowElement = content.document.querySelector("ai-window");
-    const smartbar = aiWindowElement.shadowRoot.querySelector(
-      "#ai-window-smartbar"
-    );
-    const editor = smartbar.querySelector("moz-multiline-editor");
-    editor.focus();
-    EventUtils.synthesizeKey("KEY_Enter", {}, content);
-    await ContentTaskUtils.waitForCondition(
-      () => smartbar.value === "",
-      "Smartbar should be cleared after commit"
-    );
-  });
-}
-
-/**
  * Reads the current smartbar input value directly from the sidebar.
  *
  * @param {Window} win
@@ -224,7 +202,7 @@ describe("Smartbar tab state input tracking", () => {
 
     it("should clear input when a sidebar navigation is triggered", async () => {
       await typeInSmartbar(sidebarBrowser, "https://example.org/");
-      await submitSmartbar(sidebarBrowser);
+      await submitSmartbar(sidebarBrowser, { action: null });
 
       await switchAwayAndBack(win, tab);
       Assert.equal(
