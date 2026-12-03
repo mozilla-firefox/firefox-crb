@@ -2814,6 +2814,36 @@ class Document : public nsINode,
 
   LinkedList<MediaQueryList>& MediaQueryLists() { return mDOMMediaQueryLists; }
 
+  /**
+   * The live ranges whose root is this document. Instead of observing every
+   * mutation of the document, they are only notified of the mutations that can
+   * move their boundaries, and only once per removal of all children of a node.
+   */
+  void AddLiveRange(Range& aRange);
+  void RemoveLiveRange(Range& aRange);
+  SafeDoublyLinkedList<nsIMutationObserver>& LiveRanges() {
+    return mLiveRanges;
+  }
+  /**
+   * Whether a live range may have enabled aCallback, see
+   * nsIMutationObserver::IsCallbackEnabled(). Notifying the live ranges of
+   * aCallback recomputes this.
+   */
+  bool LiveRangesMayWant(uint32_t aCallback) const {
+    return mLiveRangeCallbacks & aCallback;
+  }
+  void AddLiveRangeCallbacks(uint32_t aCallbacks) {
+    mLiveRangeCallbacks |= aCallbacks;
+    ++mLiveRangeCallbacksGeneration;
+  }
+  // Changes whenever AddLiveRangeCallbacks() is called.
+  uint32_t LiveRangeCallbacksGeneration() const {
+    return mLiveRangeCallbacksGeneration;
+  }
+  void RemoveLiveRangeCallbacks(uint32_t aCallbacks) {
+    mLiveRangeCallbacks &= ~aCallbacks;
+  }
+
   using ContentIdentifiersForLCPType =
       nsTHashMap<NoMemMoveKey<nsPtrHashKey<const Element>>,
                  AutoTArray<WeakPtr<PreloaderBase>, 1>>;
@@ -5814,6 +5844,10 @@ class Document : public nsINode,
 
   // Our live MediaQueryLists
   LinkedList<MediaQueryList> mDOMMediaQueryLists;
+
+  SafeDoublyLinkedList<nsIMutationObserver> mLiveRanges;
+  uint32_t mLiveRangeCallbacks = 0;
+  uint32_t mLiveRangeCallbacksGeneration = 0;
 
   // A hashmap to keep track of which {element, imgRequestProxy}
   // combination has been processed to avoid considering the same
