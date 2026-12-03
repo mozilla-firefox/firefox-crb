@@ -514,6 +514,8 @@ export class ASRouterAdminInner extends React.PureComponent {
       "feature_callout",
       "pb_newtab",
       "sidebar_chatbot_promo",
+      "menu_message",
+      "toast_notification",
     ].includes(msg.template);
 
     let itemClassName = "message-item";

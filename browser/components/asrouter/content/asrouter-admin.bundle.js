@@ -984,7 +984,7 @@ class ASRouterAdminInner extends (react__WEBPACK_IMPORTED_MODULE_1___default().P
     if (msg.template === "menu_message") {
       previewWarnings.push('To preview this message, add "testingTriggerContext" to the JSON set to either ' + '"app_menu" or "pxi_menu" to select which menu it renders in.');
     }
-    const aboutMessagePreviewSupported = ["infobar", "spotlight", "feature_callout", "pb_newtab", "sidebar_chatbot_promo"].includes(msg.template);
+    const aboutMessagePreviewSupported = ["infobar", "spotlight", "feature_callout", "pb_newtab", "sidebar_chatbot_promo", "menu_message", "toast_notification"].includes(msg.template);
     let itemClassName = "message-item";
     if (isBlocked) {
       itemClassName += " blocked";
