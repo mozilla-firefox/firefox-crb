@@ -23,6 +23,22 @@ class WebExtensionPolicyCore;
 
 dom::MozContentPolicyType ContentPolicyTypeFor(ExtContentPolicyType aType);
 
+enum class WebRequestEvent : uint8_t {
+  BeforeRequest,
+  BeforeSendHeaders,
+  SendHeaders,
+  HeadersReceived,
+  AuthRequired,
+  BeforeRedirect,
+  ResponseStarted,
+  Completed,
+  ErrorOccurred,
+};
+
+// "onBeforeRequest" and so on.
+Maybe<WebRequestEvent> WebRequestEventFromName(const nsACString& aName);
+const char* WebRequestEventName(WebRequestEvent aEvent);
+
 // What webRequest reads from a channel and its LoadInfo: the URLs, the frame
 // ids and document ids of the context that made the request, and whether a
 // listener filter matches it. Uses no main-thread objects, so it works on the
@@ -89,6 +105,13 @@ class WebRequestInfo {
   nsresult GetUrlClassification(dom::MozUrlClassification& aRetVal) const;
   // True if aThirdPartyUtil is null or fails.
   bool ThirdParty(mozIThirdPartyUtil* aThirdPartyUtil) const;
+
+  // The details of aEvent for the listeners. aRequestId is RequestIdFor()
+  // the channel.
+  nsresult FillEventDetails(WebRequestEvent aEvent,
+                            mozIThirdPartyUtil* aThirdPartyUtil,
+                            const dom::MozWebRequestDetailsOptions& aOptions,
+                            dom::MozWebRequestEventDetails& aOut);
 
   // Returns Nothing() when the request has no browsing context.
   Result<Maybe<nsTArray<dom::MozFrameAncestorInfo>>, nsresult> FrameAncestors();

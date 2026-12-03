@@ -425,6 +425,28 @@ void ChannelWrapper::SetResponseHeader(const nsCString& aHeader,
   }
 }
 
+void ChannelWrapper::GetEventDetails(
+    const nsACString& aEventName,
+    const dom::MozWebRequestDetailsOptions& aOptions,
+    dom::MozWebRequestEventDetails& aRetVal, ErrorResult& aRv) {
+  Maybe<WebRequestEvent> event = WebRequestEventFromName(aEventName);
+  if (!event) {
+    aRv.ThrowTypeError("Unknown webRequest event");
+    return;
+  }
+  if (!HaveChannel()) {
+    aRv.Throw(NS_ERROR_UNEXPECTED);
+    return;
+  }
+  nsCOMPtr<mozIThirdPartyUtil> thirdPartyUtil =
+      components::ThirdPartyUtil::Service();
+  nsresult rv =
+      Info().FillEventDetails(*event, thirdPartyUtil, aOptions, aRetVal);
+  if (NS_FAILED(rv)) {
+    aRv.Throw(rv);
+  }
+}
+
 already_AddRefed<WebRequestHeaderChanger> ChannelWrapper::CreateHeaderChanger(
     bool aRequest, ErrorResult& aRv) {
   nsTArray<dom::MozHTTPHeader> headers;
