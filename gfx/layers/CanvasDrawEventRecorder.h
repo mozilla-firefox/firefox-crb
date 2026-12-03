@@ -155,6 +155,24 @@ class CanvasDrawEventRecorder final : public gfx::DrawEventRecorderPrivate,
  private:
   void WriteInternalEvent(EventType aEventType);
 
+  // Discard the current buffer and switch to the first recycled buffer.
+  // The caller must ensure the current buffer is valid and the first recycled
+  // buffer is ready for reuse.
+  void DropCurrentAndSwitchToNextBuffer();
+
+  // Move the default-sized current buffer into the reuse queue. Call this
+  // after recording the event that ends the current buffer.
+  void QueueCurrentBufferForReuse();
+
+  // Take the first recycled buffer as the current buffer. The caller must
+  // ensure it is ready for reuse and record the switch in the old buffer
+  // before calling this.
+  void SwitchToNextRecycledBuffer();
+
+  // Return true if the queue has at least two buffers and processedCount is
+  // strictly greater than the event count stored with the first buffer.
+  bool HasSpareRecycledBuffer() const;
+
   void ClearProcessedExternalImages();
 
   void CheckAndSignalReader();
@@ -168,7 +186,10 @@ class CanvasDrawEventRecorder final : public gfx::DrawEventRecorderPrivate,
   size_t mMaxDefaultBuffers;
   uint32_t mMaxSpinCount;
   uint32_t mDropBufferLimit;
-  uint32_t mDropBufferOnZero;
+  // Remaining reuse switches that must leave a spare buffer before an
+  // automatic drop. Reset to mDropBufferLimit after an automatic drop or
+  // when a reuse switch leaves no spare buffer.
+  uint32_t mBufferDropCountdown;
 
   UniquePtr<Helpers> mHelpers;
 
@@ -190,6 +211,8 @@ class CanvasDrawEventRecorder final : public gfx::DrawEventRecorderPrivate,
 
   struct RecycledBuffer {
     ipc::SharedMemoryMapping shmem;
+    // The recorder's event count after recording RECYCLE_BUFFER or
+    // PAUSE_TRANSLATION for this buffer. The initial spare starts at zero.
     int64_t eventCount = 0;
     explicit RecycledBuffer(ipc::SharedMemoryMapping&& aShmem,
                             int64_t aEventCount)
