@@ -248,6 +248,13 @@ nsContentPolicyType TRRLoadInfo::InternalContentPolicyType() {
 
 LOADINFO_FOR_EACH_FIELD(DEFINE_GETTER, DEFINE_SETTER);
 
+uint64_t TRRLoadInfo::AssociatedBrowserId() { return 0; }
+
+NS_IMETHODIMP
+TRRLoadInfo::SetAssociatedBrowsingContextID(uint64_t) {
+  return NS_ERROR_NOT_IMPLEMENTED;
+}
+
 #undef DEFINE_GETTER
 #undef DEFINE_SETTER
 
@@ -348,6 +355,14 @@ const nsTArray<nsCOMPtr<nsIPrincipal>>& TRRLoadInfo::AncestorPrincipals() {
 }
 
 const nsTArray<uint64_t>& TRRLoadInfo::AncestorBrowsingContextIDs() {
+  return mEmptyBrowsingContextIDs;
+}
+
+const nsTArray<uint64_t>& TRRLoadInfo::AncestorInnerWindowIDs() {
+  return mEmptyBrowsingContextIDs;
+}
+
+const nsTArray<uint64_t>& TRRLoadInfo::AssociatedAncestorBrowsingContextIDs() {
   return mEmptyBrowsingContextIDs;
 }
 
