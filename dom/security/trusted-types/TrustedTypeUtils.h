@@ -11,6 +11,7 @@
 #include "mozilla/dom/DOMString.h"
 #include "mozilla/dom/SessionStoreUtils.h"
 #include "mozilla/dom/TrustedTypesBinding.h"
+#include "mozilla/dom/nsAStringOrLatin1.h"
 #include "nsCycleCollectionParticipant.h"
 #include "nsISupportsImpl.h"
 #include "nsString.h"
@@ -28,6 +29,8 @@ class Maybe;
 namespace dom {
 
 class TrustedHTMLOrString;
+class TrustedHTMLOrMaybeLatin1String;
+class TrustedHTMLOrMaybeLatin1NullIsEmptyString;
 class TrustedScript;
 class TrustedScriptOrString;
 class TrustedScriptOrNullIsEmptyString;
@@ -81,8 +84,20 @@ MOZ_CAN_RUN_SCRIPT const nsAString* GetTrustedTypesCompliantString(
     const nsAString& aSinkGroup, const nsINode& aNode,
     nsIPrincipal* aPrincipalOrNull, Maybe<nsAutoString>& aResultHolder,
     ErrorResult& aError);
-MOZ_CAN_RUN_SCRIPT const nsAString* GetTrustedTypesCompliantString(
-    const TrustedHTMLOrNullIsEmptyString& aInput, const nsAString& aSink,
+// These variants don't inflate a Latin1 string to UTF-16 unless a default
+// policy needs to run.
+MOZ_CAN_RUN_SCRIPT Maybe<nsAStringOrLatin1> GetTrustedTypesCompliantString(
+    const TrustedHTMLOrMaybeLatin1NullIsEmptyString& aInput,
+    const nsAString& aSink, const nsAString& aSinkGroup, const nsINode& aNode,
+    nsIPrincipal* aPrincipalOrNull, Maybe<nsAutoString>& aResultHolder,
+    ErrorResult& aError);
+MOZ_CAN_RUN_SCRIPT Maybe<nsAStringOrLatin1> GetTrustedTypesCompliantString(
+    const TrustedHTMLOrMaybeLatin1String& aInput, const nsAString& aSink,
+    const nsAString& aSinkGroup, nsIGlobalObject& aGlobalObject,
+    nsIPrincipal* aPrincipalOrNull, Maybe<nsAutoString>& aResultHolder,
+    ErrorResult& aError);
+MOZ_CAN_RUN_SCRIPT Maybe<nsAStringOrLatin1> GetTrustedTypesCompliantString(
+    const TrustedHTMLOrMaybeLatin1String& aInput, const nsAString& aSink,
     const nsAString& aSinkGroup, const nsINode& aNode,
     nsIPrincipal* aPrincipalOrNull, Maybe<nsAutoString>& aResultHolder,
     ErrorResult& aError);

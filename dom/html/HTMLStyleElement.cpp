@@ -155,10 +155,16 @@ void HTMLStyleElement::GetInnerHTML(nsAString& aInnerHTML,
   }
 }
 
-void HTMLStyleElement::SetInnerHTMLTrusted(const nsAString& aInnerHTML,
+void HTMLStyleElement::SetInnerHTMLTrusted(const nsAStringOrLatin1& aInnerHTML,
                                            nsIPrincipal* aSubjectPrincipal,
                                            ErrorResult& aError) {
-  SetTextContentInternal(aInnerHTML, aSubjectPrincipal, aError);
+  if (aInnerHTML.IsLatin1()) {
+    nsAutoString innerHTML;
+    aInnerHTML.AssignTo(innerHTML);
+    SetTextContentInternal(innerHTML, aSubjectPrincipal, aError);
+    return;
+  }
+  SetTextContentInternal(aInnerHTML.UTF16(), aSubjectPrincipal, aError);
 }
 
 void HTMLStyleElement::SetTextContentInternal(const nsAString& aTextContent,

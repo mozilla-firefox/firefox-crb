@@ -59,6 +59,7 @@
 #include "mozilla/dom/UserActivation.h"
 #include "mozilla/dom/ViewportMetaData.h"
 #include "mozilla/dom/WakeLockBinding.h"
+#include "mozilla/dom/nsAStringOrLatin1.h"
 #include "nsAtom.h"
 #include "nsCOMArray.h"
 #include "nsCOMPtr.h"
@@ -300,6 +301,7 @@ class Touch;
 class TouchList;
 class TreeWalker;
 class TrustedHTMLOrString;
+class TrustedHTMLOrMaybeLatin1String;
 class OwningTrustedHTMLOrString;
 enum class ViewportFitType : uint8_t;
 class ViewTransition;
@@ -3704,7 +3706,8 @@ class Document : public nsINode,
       const nsAString& aTagName, const ElementCreationOptionsOrString& aOptions,
       ErrorResult& aRv);
   already_AddRefed<DocumentFragment> CreateDocumentFragment() const;
-  already_AddRefed<nsTextNode> CreateTextNode(const nsAString& aData) const;
+  already_AddRefed<nsTextNode> CreateTextNode(
+      const nsAStringOrLatin1& aData) const;
   already_AddRefed<nsTextNode> CreateEmptyTextNode() const;
   already_AddRefed<Comment> CreateComment(const nsAString& aData) const;
   already_AddRefed<ProcessingInstruction> CreateProcessingInstruction(
@@ -6233,7 +6236,7 @@ class Document : public nsINode,
   RadioGroupContainer& OwnedRadioGroupContainer();
 
   MOZ_CAN_RUN_SCRIPT static already_AddRefed<Document> ParseHTMLUnsafe(
-      GlobalObject& aGlobal, const TrustedHTMLOrString& aHTML,
+      GlobalObject& aGlobal, const TrustedHTMLOrMaybeLatin1String& aHTML,
       const ParseHTMLUnsafeOptions& aOptions, nsIPrincipal* aSubjectPrincipal,
       ErrorResult& aError);
 

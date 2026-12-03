@@ -14,6 +14,11 @@
 #include "mozilla/dom/ShadowRoot.h"
 #include "mozilla/dom/ShadowRootBinding.h"
 #include "mozilla/CheckedInt.h"
+#include "mozilla/Latin1.h"
+#include "mozilla/htmlaccel/htmlaccelEnabled.h"
+#ifdef MOZ_MAY_HAVE_HTMLACCEL
+#  include "mozilla/htmlaccel/htmlaccelNotInline.h"
+#endif
 #include "mozilla/Likely.h"
 #include "mozilla/StaticPrefs_dom.h"
 #include "mozilla/StaticPrefs_media.h"
@@ -369,6 +374,7 @@ nsHtml5TreeBuilder::nsHtml5TreeBuilder(nsHtml5OplessBuilder* aBuilder)
       formPointer(nullptr),
       headPointer(nullptr),
       charBufferLen(0),
+      latin1BufferLen(0),
       quirks(false),
       forceNoQuirks(false),
       allowDeclarativeShadowRoots(false),
@@ -413,6 +419,7 @@ nsHtml5TreeBuilder::nsHtml5TreeBuilder(nsAHtml5TreeOpSink* aOpSink,
       formPointer(nullptr),
       headPointer(nullptr),
       charBufferLen(0),
+      latin1BufferLen(0),
       quirks(false),
       forceNoQuirks(false),
       allowDeclarativeShadowRoots(false),
@@ -1322,31 +1329,41 @@ void nsHtml5TreeBuilder::SanitizedFosterParentChild(nsIContent* aChild,
 }
 
 void nsHtml5TreeBuilder::insertFosterParentedCharacters(
-    char16_t* aBuffer, int32_t aStart, int32_t aLength,
     nsIContentHandle* aTable, nsIContentHandle* aStackParent) {
-  MOZ_ASSERT(aBuffer, "Null buffer");
   MOZ_ASSERT(aTable, "Null table");
   MOZ_ASSERT(aStackParent, "Null stack parent");
-  MOZ_ASSERT(!aStart, "aStart must always be zero.");
+  MOZ_ASSERT(!charBufferLen != !latin1BufferLen);
 
   if (mBuilder) {
     if (MOZ_UNLIKELY(mSanitizerState)) {
-      SanitizedFosterParentCharacters(aBuffer, aLength,
+      if (latin1BufferLen) {
+        WidenLatin1Buffer();
+      }
+      SanitizedFosterParentCharacters(charBuffer, charBufferLen,
                                       static_cast<nsIContent*>(aTable),
                                       static_cast<nsIContent*>(aStackParent));
       return;
     }
 
-    nsresult rv = nsHtml5TreeOperation::FosterParentText(
-        static_cast<nsIContent*>(aStackParent),
-        aBuffer,  // XXX aStart always ignored???
-        aLength, static_cast<nsIContent*>(aTable), mBuilder);
+    nsresult rv;
+    if (latin1BufferLen) {
+      rv = nsHtml5TreeOperation::FosterParentText(
+          static_cast<nsIContent*>(aStackParent), latin1Buffer.get(),
+          latin1BufferLen, static_cast<nsIContent*>(aTable), mBuilder);
+    } else {
+      rv = nsHtml5TreeOperation::FosterParentText(
+          static_cast<nsIContent*>(aStackParent), charBuffer.get(),
+          charBufferLen, static_cast<nsIContent*>(aTable), mBuilder);
+    }
     if (NS_FAILED(rv)) {
       MarkAsBrokenAndRequestSuspensionWithBuilder(rv);
     }
     return;
   }
 
+  MOZ_ASSERT(!latin1BufferLen);
+  char16_t* aBuffer = charBuffer;
+  int32_t aLength = charBufferLen;
   auto bufferCopy = mozilla::MakeUniqueFallible<char16_t[]>(aLength);
   if (!bufferCopy) {
     // Just assigning mBroken instead of generating tree op. The caller
@@ -1413,29 +1430,39 @@ void nsHtml5TreeBuilder::SanitizedAppendCharacters(nsIContent* aParent,
   }
 }
 
-void nsHtml5TreeBuilder::appendCharacters(nsIContentHandle* aParent,
-                                          char16_t* aBuffer, int32_t aStart,
-                                          int32_t aLength) {
-  MOZ_ASSERT(aBuffer, "Null buffer");
+void nsHtml5TreeBuilder::appendCharacters(nsIContentHandle* aParent) {
   MOZ_ASSERT(aParent, "Null parent");
-  MOZ_ASSERT(!aStart, "aStart must always be zero.");
+  MOZ_ASSERT(!charBufferLen != !latin1BufferLen);
 
   if (mBuilder) {
     if (MOZ_UNLIKELY(mSanitizerState)) {
-      SanitizedAppendCharacters(static_cast<nsIContent*>(aParent), aBuffer,
-                                aLength);
+      if (latin1BufferLen) {
+        WidenLatin1Buffer();
+      }
+      SanitizedAppendCharacters(static_cast<nsIContent*>(aParent), charBuffer,
+                                charBufferLen);
       return;
     }
 
-    nsresult rv = nsHtml5TreeOperation::AppendText(
-        aBuffer,  // XXX aStart always ignored???
-        aLength, static_cast<nsIContent*>(aParent), mBuilder);
+    nsresult rv;
+    if (latin1BufferLen) {
+      rv = nsHtml5TreeOperation::AppendText(latin1Buffer.get(), latin1BufferLen,
+                                            static_cast<nsIContent*>(aParent),
+                                            mBuilder);
+    } else {
+      rv = nsHtml5TreeOperation::AppendText(charBuffer.get(), charBufferLen,
+                                            static_cast<nsIContent*>(aParent),
+                                            mBuilder);
+    }
     if (NS_FAILED(rv)) {
       MarkAsBrokenAndRequestSuspensionWithBuilder(rv);
     }
     return;
   }
 
+  MOZ_ASSERT(!latin1BufferLen);
+  char16_t* aBuffer = charBuffer;
+  int32_t aLength = charBufferLen;
   auto bufferCopy = mozilla::MakeUniqueFallible<char16_t[]>(aLength);
   if (!bufferCopy) {
     // Just assigning mBroken instead of generating tree op. The caller
@@ -1984,12 +2011,80 @@ void nsHtml5TreeBuilder::elementPopped(int32_t aNamespace, nsAtom* aName,
   }
 }
 
+static void WidenLatin1(const unsigned char* aSrc, int32_t aLength,
+                        char16_t* aDst) {
+#ifdef MOZ_MAY_HAVE_HTMLACCEL
+  if (mozilla::htmlaccel::htmlaccelEnabled()) {
+    mozilla::htmlaccel::WidenLatin1(aSrc, size_t(aLength), aDst);
+    return;
+  }
+#endif
+  mozilla::ConvertLatin1toUtf16(
+      mozilla::Span(reinterpret_cast<const char*>(aSrc), size_t(aLength)),
+      mozilla::Span(aDst, size_t(aLength)));
+}
+
+void nsHtml5TreeBuilder::WidenLatin1Buffer() {
+  MOZ_ASSERT(!charBufferLen);
+  MOZ_RELEASE_ASSERT(latin1BufferLen <= charBuffer.length,
+                     "About to write past the end of the buffer!");
+  WidenLatin1(latin1Buffer, latin1BufferLen, charBuffer);
+  charBufferLen = latin1BufferLen;
+  latin1BufferLen = 0;
+}
+
+static bool IsLatin1(const char16_t* aBuf, int32_t aLength) {
+  for (int32_t i = 0; i < aLength; ++i) {
+    if (aBuf[i] > 0xFF) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void nsHtml5TreeBuilder::charactersMaybeNarrow(const char16_t* aBuf,
+                                               int32_t aStart,
+                                               int32_t aLength) {
+  // The input is typically a character reference or a short end tag-like
+  // string, so it's not worthwhile to use SIMD here.
+  const int32_t kMaxNarrow = 32;
+  if (IsAccumulatingLatin1() && aLength <= kMaxNarrow &&
+      IsLatin1(aBuf + aStart, aLength)) {
+    unsigned char narrow[kMaxNarrow];
+    for (int32_t i = 0; i < aLength; ++i) {
+      narrow[i] = (unsigned char)aBuf[aStart + i];
+    }
+    characters(narrow, 0, aLength);
+    return;
+  }
+  characters(aBuf, aStart, aLength);
+}
+
 void nsHtml5TreeBuilder::accumulateCharacters(const char16_t* aBuf,
                                               int32_t aStart, int32_t aLength) {
+  if (MOZ_UNLIKELY(latin1BufferLen)) {
+    WidenLatin1Buffer();
+  }
   MOZ_RELEASE_ASSERT(charBufferLen + aLength <= charBuffer.length,
                      "About to memcpy past the end of the buffer!");
   memcpy(charBuffer + charBufferLen, aBuf + aStart, sizeof(char16_t) * aLength);
   charBufferLen += aLength;
+}
+
+void nsHtml5TreeBuilder::accumulateCharacters(const unsigned char* aBuf,
+                                              int32_t aStart, int32_t aLength) {
+  if (!IsAccumulatingLatin1()) {
+    MOZ_ASSERT(!latin1BufferLen);
+    MOZ_RELEASE_ASSERT(charBufferLen + aLength <= charBuffer.length,
+                       "About to write past the end of the buffer!");
+    WidenLatin1(aBuf + aStart, aLength, charBuffer + charBufferLen);
+    charBufferLen += aLength;
+    return;
+  }
+  MOZ_RELEASE_ASSERT(latin1BufferLen + aLength <= latin1Buffer.length,
+                     "About to memcpy past the end of the buffer!");
+  memcpy(latin1Buffer + latin1BufferLen, aBuf + aStart, size_t(aLength));
+  latin1BufferLen += aLength;
 }
 
 // INT32_MAX is (2^31)-1. Therefore, the highest power-of-two that fits
@@ -2002,13 +2097,37 @@ void nsHtml5TreeBuilder::accumulateCharacters(const char16_t* aBuf,
 bool nsHtml5TreeBuilder::EnsureBufferSpace(int32_t aLength) {
   // TODO: Unify nsHtml5Tokenizer::strBuf and nsHtml5TreeBuilder::charBuffer
   // so that this method becomes unnecessary.
+  // At most one of charBufferLen and latin1BufferLen is non-zero.
   mozilla::CheckedInt<int32_t> worstCase(charBufferLen);
+  worstCase += latin1BufferLen;
   worstCase += aLength;
   if (!worstCase.isValid()) {
     return false;
   }
   if (worstCase.value() > MAX_POWER_OF_TWO_IN_INT32) {
     return false;
+  }
+  if (mBuilder) {
+    if (!latin1Buffer) {
+      mozilla::CheckedInt<int32_t> latin1WorstCase = worstCase;
+      if (latin1WorstCase.value() < MAX_POWER_OF_TWO_IN_INT32) {
+        latin1WorstCase += 1;
+      }
+      latin1Buffer = jArray<unsigned char, int32_t>::newFallibleJArray(
+          mozilla::RoundUpPow2(latin1WorstCase.value()));
+      if (!latin1Buffer) {
+        return false;
+      }
+    } else if (worstCase.value() > latin1Buffer.length) {
+      jArray<unsigned char, int32_t> newBuf =
+          jArray<unsigned char, int32_t>::newFallibleJArray(
+              mozilla::RoundUpPow2(worstCase.value()));
+      if (!newBuf) {
+        return false;
+      }
+      memcpy(newBuf, latin1Buffer, size_t(latin1BufferLen));
+      latin1Buffer = newBuf;
+    }
   }
   if (!charBuffer) {
     if (worstCase.value() < MAX_POWER_OF_TWO_IN_INT32) {
@@ -2065,8 +2184,9 @@ mozilla::Result<bool, nsresult> nsHtml5TreeBuilder::Flush(bool aDiscretionary) {
     return false;
   }
   if (NS_SUCCEEDED(mBroken)) {
-    if (!aDiscretionary || !(charBufferLen && currentPtr >= 0 &&
-                             stack[currentPtr]->isFosterParenting())) {
+    if (!aDiscretionary ||
+        !((charBufferLen || latin1BufferLen) && currentPtr >= 0 &&
+          stack[currentPtr]->isFosterParenting())) {
       // Don't flush text on discretionary flushes if the current element on
       // the stack is a foster-parenting element and there's pending text,
       // because flushing in that case would make the tree shape dependent on

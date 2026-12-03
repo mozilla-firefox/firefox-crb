@@ -126,10 +126,10 @@ void HTMLTemplateElement::SetHTML(const nsAString& aHTML,
 }
 
 /* https://html.spec.whatwg.org/#dom-element-sethtmlunsafe */
-void HTMLTemplateElement::SetHTMLUnsafe(const TrustedHTMLOrString& aHTML,
-                                        const SetHTMLUnsafeOptions& aOptions,
-                                        nsIPrincipal* aSubjectPrincipal,
-                                        ErrorResult& aError) {
+void HTMLTemplateElement::SetHTMLUnsafe(
+    const TrustedHTMLOrMaybeLatin1String& aHTML,
+    const SetHTMLUnsafeOptions& aOptions, nsIPrincipal* aSubjectPrincipal,
+    ErrorResult& aError) {
   RefPtr<DocumentFragment> content = mContent;
   nsContentUtils::SetHTMLUnsafe(content, this, aHTML, aOptions,
                                 false /*aIsShadowRoot*/, aSubjectPrincipal,

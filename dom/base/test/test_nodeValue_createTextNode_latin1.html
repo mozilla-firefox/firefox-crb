@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>nodeValue, createTextNode() and the Text constructor with Latin1 and UTF-16 strings</title>
+<script src="/tests/SimpleTest/SimpleTest.js"></script>
+<link rel="stylesheet" href="/tests/SimpleTest/test.css">
+<div id="host"></div>
+<script>
+"use strict";
+
+// JS stores strings with only code points up to U+00FF as Latin1.
+const STRINGS = [
+  "",
+  "a",
+  "abc def",
+  "café ÿ\u0080\u0001",
+  "x".repeat(17),
+  "é".repeat(200),
+  "\n" + " ".repeat(40),
+  "€",
+  "café €",
+  "日本".repeat(100),
+];
+
+add_task(function test_createTextNode_and_constructor() {
+  for (const s of STRINGS) {
+    const created = document.createTextNode(s);
+    is(created.data, s, `createTextNode(${JSON.stringify(s)})`);
+    is(created.nodeValue, s, `createTextNode(${JSON.stringify(s)}).nodeValue`);
+    is(created.length, s.length, `createTextNode(${JSON.stringify(s)}).length`);
+    const constructed = new Text(s);
+    is(constructed.data, s, `new Text(${JSON.stringify(s)})`);
+  }
+  is(new Text().data, "", "new Text() is empty");
+  is(new Text(undefined).data, "", "new Text(undefined) is empty");
+  is(new Text(null).data, "null", "new Text(null) stringifies");
+  is(document.createTextNode(null).data, "null", "createTextNode(null) stringifies");
+  is(document.createTextNode(12).data, "12", "createTextNode(12) stringifies");
+});
+
+add_task(function test_nodeValue_character_data() {
+  const host = document.getElementById("host");
+  const nodes = [
+    document.createTextNode("old"),
+    document.createComment("old"),
+    document.createProcessingInstruction("target", "old"),
+  ];
+  for (const node of nodes) {
+    host.appendChild(node);
+    for (const s of STRINGS) {
+      node.nodeValue = s;
+      is(node.nodeValue, s, `${node.nodeName} nodeValue = ${JSON.stringify(s)}`);
+      is(node.data, s, `${node.nodeName} data after nodeValue`);
+    }
+    node.nodeValue = null;
+    is(node.nodeValue, "", `${node.nodeName} nodeValue = null`);
+    node.remove();
+  }
+});
+
+add_task(function test_nodeValue_mutation_record() {
+  const text = document.createTextNode("old");
+  document.getElementById("host").appendChild(text);
+  const observer = new MutationObserver(() => {});
+  observer.observe(text, { characterData: true, characterDataOldValue: true });
+  text.nodeValue = "café";
+  text.nodeValue = "€";
+  const records = observer.takeRecords();
+  observer.disconnect();
+  is(records.length, 2, "Two mutation records");
+  is(records[0].oldValue, "old", "First old value");
+  is(records[1].oldValue, "café", "Second old value");
+  text.remove();
+});
+
+add_task(function test_nodeValue_other_nodes() {
+  const element = document.createElement("span");
+  element.textContent = "kept";
+  is(element.nodeValue, null, "Element nodeValue is null");
+  element.nodeValue = "café";
+  is(element.textContent, "kept", "Setting element nodeValue does nothing");
+
+  is(document.nodeValue, null, "Document nodeValue is null");
+  is(document.doctype.nodeValue, null, "DocumentType nodeValue is null");
+  document.doctype.nodeValue = "café";
+  is(document.doctype.nodeValue, null, "Setting doctype nodeValue does nothing");
+
+  element.setAttribute("title", "x");
+  const attr = element.getAttributeNode("title");
+  for (const s of STRINGS) {
+    attr.nodeValue = s;
+    is(attr.nodeValue, s, `Attr nodeValue = ${JSON.stringify(s)}`);
+    is(element.getAttribute("title"), s, "Attribute value after nodeValue");
+  }
+});
+
+function waitForLoad(iframe) {
+  return new Promise(resolve => iframe.addEventListener("load", resolve, { once: true }));
+}
+
+add_task(async function test_nodeValue_xml_stylesheet() {
+  const iframe = document.createElement("iframe");
+  const loaded = waitForLoad(iframe);
+  iframe.src = "file_nodeValue_xml_stylesheet.xhtml";
+  document.body.appendChild(iframe);
+  await loaded;
+  const doc = iframe.contentDocument;
+  const p = doc.getElementById("p");
+  const color = () => iframe.contentWindow.getComputedStyle(p).color;
+  await SimpleTest.promiseWaitForCondition(
+    () => color() == "rgb(0, 0, 1)",
+    "Initial style sheet"
+  );
+  is(color(), "rgb(0, 0, 1)", "Initial style sheet applies");
+
+  const pi = doc.firstChild;
+  is(pi.nodeType, Node.PROCESSING_INSTRUCTION_NODE, "Found the PI");
+  pi.nodeValue = 'href="data:text/css,p{color:rgb(0,0,2)}" type="text/css"';
+  await SimpleTest.promiseWaitForCondition(
+    () => color() == "rgb(0, 0, 2)",
+    "Latin1 nodeValue"
+  );
+  is(color(), "rgb(0, 0, 2)", "Latin1 nodeValue updates the style sheet");
+
+  pi.nodeValue =
+    'href="data:text/css,p{color:rgb(0,0,3)}" type="text/css" x="€"';
+  await SimpleTest.promiseWaitForCondition(
+    () => color() == "rgb(0, 0, 3)",
+    "UTF-16 nodeValue"
+  );
+  is(color(), "rgb(0, 0, 3)", "UTF-16 nodeValue updates the style sheet");
+  iframe.remove();
+});
+</script>

@@ -305,6 +305,8 @@ class nsHtml5TreeBuilder : public nsAHtml5TreeBuilderState {
  protected:
   autoJArray<char16_t, int32_t> charBuffer;
   int32_t charBufferLen;
+  autoJArray<unsigned char, int32_t> latin1Buffer;
+  int32_t latin1BufferLen;
 
  private:
   bool quirks;
@@ -335,6 +337,13 @@ class nsHtml5TreeBuilder : public nsAHtml5TreeBuilderState {
   void processingInstruction(nsHtml5String target, char16_t* buf, int32_t start,
                              int32_t length);
   void characters(const char16_t* buf, int32_t start, int32_t length);
+  void characters(const unsigned char* buf, int32_t start, int32_t length);
+
+ private:
+  template <typename Char>
+  void charactersImpl(const Char* buf, int32_t start, int32_t length);
+
+ public:
   void zeroOriginatingReplacementCharacter();
   void zeroOrReplacementCharacter();
   void eof();
@@ -498,6 +507,8 @@ class nsHtml5TreeBuilder : public nsAHtml5TreeBuilderState {
 
  protected:
   void accumulateCharacters(const char16_t* buf, int32_t start, int32_t length);
+  void accumulateCharacters(const unsigned char* buf, int32_t start,
+                            int32_t length);
   void requestSuspension();
   nsIContentHandle* createElement(int32_t ns, nsAtom* name,
                                   nsHtml5HtmlAttributes* attributes,
@@ -524,11 +535,9 @@ class nsHtml5TreeBuilder : public nsAHtml5TreeBuilderState {
       nsIContentHandle* form, nsIContentHandle* table,
       nsIContentHandle* stackParent, nsHtml5ContentCreatorFunction creator);
   ;
-  void insertFosterParentedCharacters(char16_t* buf, int32_t start,
-                                      int32_t length, nsIContentHandle* table,
+  void insertFosterParentedCharacters(nsIContentHandle* table,
                                       nsIContentHandle* stackParent);
-  void appendCharacters(nsIContentHandle* parent, char16_t* buf, int32_t start,
-                        int32_t length);
+  void appendCharacters(nsIContentHandle* parent);
   void appendComment(nsIContentHandle* parent, char16_t* buf, int32_t start,
                      int32_t length);
   void appendCommentToDocument(char16_t* buf, int32_t start, int32_t length);

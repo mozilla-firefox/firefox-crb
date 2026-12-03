@@ -19,6 +19,8 @@ namespace mozilla::htmlaccel {
 // the complexity to do that.
 MOZ_NEVER_INLINE bool ContainsMarkup(const char16_t* aPtr,
                                      const char16_t* aEnd);
+MOZ_NEVER_INLINE bool ContainsMarkup(const unsigned char* aPtr,
+                                     const unsigned char* aEnd);
 
 /// Appends the offsets from aStart of the less-than signs and ampersands from
 /// aPtr on to aOut. Returns where it stopped: at the first U+0000 or carriage
@@ -27,18 +29,29 @@ MOZ_NEVER_INLINE bool ContainsMarkup(const char16_t* aPtr,
 MOZ_NEVER_INLINE const char16_t* CollectLessThanAndAmpersand(
     const char16_t* aStart, const char16_t* aPtr, const char16_t* aEnd,
     uint32_t*& aOut, const uint32_t* aOutEnd);
+MOZ_NEVER_INLINE const unsigned char* CollectLessThanAndAmpersand(
+    const unsigned char* aStart, const unsigned char* aPtr,
+    const unsigned char* aEnd, uint32_t*& aOut, const uint32_t* aOutEnd);
 
 /// Returns the offset from aPtr of the first double quote, ampersand, carriage
 /// return or U+0000, or of the first 16-code-unit stride that doesn't fit
 /// before aEnd.
 MOZ_NEVER_INLINE size_t SkipAttributeValueDoubleQuoted(const char16_t* aPtr,
                                                        const char16_t* aEnd);
+MOZ_NEVER_INLINE size_t SkipAttributeValueDoubleQuoted(
+    const unsigned char* aPtr, const unsigned char* aEnd);
 
 /// Returns the offset from aPtr of the first single quote, ampersand, carriage
 /// return or U+0000, or of the first 16-code-unit stride that doesn't fit
 /// before aEnd.
 MOZ_NEVER_INLINE size_t SkipAttributeValueSingleQuoted(const char16_t* aPtr,
                                                        const char16_t* aEnd);
+MOZ_NEVER_INLINE size_t SkipAttributeValueSingleQuoted(
+    const unsigned char* aPtr, const unsigned char* aEnd);
+
+/// Zero-extends aLength Latin1 code units from aSrc to UTF-16 at aDst.
+MOZ_NEVER_INLINE void WidenLatin1(const unsigned char* aSrc, size_t aLength,
+                                  char16_t* aDst);
 
 // HTML Serializer functions
 
@@ -97,10 +110,16 @@ MOZ_NEVER_INLINE uint32_t CountEscapedInAttributeValue(const char16_t* aPtr,
 // returned length, up to the end of the last examined stride, but never
 // more code units than there are between aPtr and aEnd. The caller must
 // have room for that many code units at aOut, without overlapping the input.
+//
+// The overloads that take Latin1 input are for the innerHTML / DOMParser case
+// when the JS string is Latin1. When aOut is a UTF-16 buffer, they zero-extend
+// the Latin1 input to UTF-16 as they write it.
 
 /// The innerHTML / DOMParser case for the data state in the HTML parser
 MOZ_NEVER_INLINE int32_t AccelerateDataFastest(const char16_t* aPtr,
                                                const char16_t* aEnd);
+MOZ_NEVER_INLINE int32_t AccelerateDataFastest(const unsigned char* aPtr,
+                                               const unsigned char* aEnd);
 
 /// View Source case for the data state in the HTML parser
 MOZ_NEVER_INLINE int32_t AccelerateDataViewSource(const char16_t* aPtr,
@@ -115,6 +134,10 @@ MOZ_NEVER_INLINE int32_t AccelerateDataLineCol(const char16_t* aPtr,
 MOZ_NEVER_INLINE int32_t AccelerateDataWriteThroughFastest(const char16_t* aPtr,
                                                            const char16_t* aEnd,
                                                            char16_t* aOut);
+MOZ_NEVER_INLINE int32_t AccelerateDataWriteThroughFastest(
+    const unsigned char* aPtr, const unsigned char* aEnd, unsigned char* aOut);
+MOZ_NEVER_INLINE int32_t AccelerateDataWriteThroughFastest(
+    const unsigned char* aPtr, const unsigned char* aEnd, char16_t* aOut);
 
 /// Normal network case for the data state in the HTML parser when the tree
 /// builder accepts the characters directly into its buffer
@@ -125,6 +148,8 @@ MOZ_NEVER_INLINE int32_t AccelerateDataWriteThroughLineCol(const char16_t* aPtr,
 /// The innerHTML / DOMParser case for the RAWTEXT state in the HTML parser
 MOZ_NEVER_INLINE int32_t AccelerateRawtextFastest(const char16_t* aPtr,
                                                   const char16_t* aEnd);
+MOZ_NEVER_INLINE int32_t AccelerateRawtextFastest(const unsigned char* aPtr,
+                                                  const unsigned char* aEnd);
 
 /// View Source case for the RAWTEXT state in the HTML parser
 MOZ_NEVER_INLINE int32_t AccelerateRawtextViewSource(const char16_t* aPtr,
@@ -138,6 +163,8 @@ MOZ_NEVER_INLINE int32_t AccelerateRawtextLineCol(const char16_t* aPtr,
 /// HTML parser
 MOZ_NEVER_INLINE int32_t
 AccelerateScriptDataEscapedFastest(const char16_t* aPtr, const char16_t* aEnd);
+MOZ_NEVER_INLINE int32_t AccelerateScriptDataEscapedFastest(
+    const unsigned char* aPtr, const unsigned char* aEnd);
 
 /// View Source case for the script data escaped state in the HTML parser
 MOZ_NEVER_INLINE int32_t AccelerateScriptDataEscapedViewSource(
@@ -150,6 +177,9 @@ AccelerateScriptDataEscapedLineCol(const char16_t* aPtr, const char16_t* aEnd);
 /// The innerHTML / DOMParser case for the comment state in the HTML parser
 MOZ_NEVER_INLINE int32_t AccelerateCommentFastest(const char16_t* aPtr,
                                                   const char16_t* aEnd,
+                                                  char16_t* aOut);
+MOZ_NEVER_INLINE int32_t AccelerateCommentFastest(const unsigned char* aPtr,
+                                                  const unsigned char* aEnd,
                                                   char16_t* aOut);
 
 /// View Source case for the comment state in the HTML parser
@@ -166,6 +196,8 @@ MOZ_NEVER_INLINE int32_t AccelerateCommentLineCol(const char16_t* aPtr,
 /// in the HTML parser
 MOZ_NEVER_INLINE int32_t AccelerateAttributeValueSingleQuotedFastest(
     const char16_t* aPtr, const char16_t* aEnd, char16_t* aOut);
+MOZ_NEVER_INLINE int32_t AccelerateAttributeValueSingleQuotedFastest(
+    const unsigned char* aPtr, const unsigned char* aEnd, char16_t* aOut);
 
 /// View Source case for the attribute value single-quoted state in the HTML
 /// parser
@@ -181,6 +213,8 @@ MOZ_NEVER_INLINE int32_t AccelerateAttributeValueSingleQuotedLineCol(
 /// in the HTML parser
 MOZ_NEVER_INLINE int32_t AccelerateAttributeValueDoubleQuotedFastest(
     const char16_t* aPtr, const char16_t* aEnd, char16_t* aOut);
+MOZ_NEVER_INLINE int32_t AccelerateAttributeValueDoubleQuotedFastest(
+    const unsigned char* aPtr, const unsigned char* aEnd, char16_t* aOut);
 
 /// View Source case for the attribute value double-quoted state in the HTML
 /// parser
@@ -196,6 +230,8 @@ MOZ_NEVER_INLINE int32_t AccelerateAttributeValueDoubleQuotedLineCol(
 /// parser
 MOZ_NEVER_INLINE int32_t AccelerateCdataSectionFastest(const char16_t* aPtr,
                                                        const char16_t* aEnd);
+MOZ_NEVER_INLINE int32_t AccelerateCdataSectionFastest(
+    const unsigned char* aPtr, const unsigned char* aEnd);
 
 /// View Source case for the CDATA section state in the HTML parser
 MOZ_NEVER_INLINE int32_t AccelerateCdataSectionViewSource(const char16_t* aPtr,
@@ -208,6 +244,8 @@ MOZ_NEVER_INLINE int32_t AccelerateCdataSectionLineCol(const char16_t* aPtr,
 /// The innerHTML / DOMParser case for the plaintext state in the HTML parser
 MOZ_NEVER_INLINE int32_t AcceleratePlaintextFastest(const char16_t* aPtr,
                                                     const char16_t* aEnd);
+MOZ_NEVER_INLINE int32_t AcceleratePlaintextFastest(const unsigned char* aPtr,
+                                                    const unsigned char* aEnd);
 
 /// View Source case for the plaintext state in the HTML parser
 MOZ_NEVER_INLINE int32_t AcceleratePlaintextViewSource(const char16_t* aPtr,

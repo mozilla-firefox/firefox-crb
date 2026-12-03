@@ -385,6 +385,26 @@ char16_t ToLower(char16_t aChar) {
   return IsAsciiUppercaseAlpha(aChar) ? char16_t(aChar + ('a' - 'A')) : aChar;
 }
 
+// Appends source characters, which are UTF-16 or Latin1, to aDst.
+bool AppendSource(nsAString& aDst, const char16_t* aSrc, size_t aLength) {
+  return aDst.Append(aSrc, aLength, fallible);
+}
+
+bool AppendSource(nsAString& aDst, const unsigned char* aSrc, size_t aLength) {
+  return AppendASCIItoUTF16(Span(reinterpret_cast<const char*>(aSrc), aLength),
+                            aDst, fallible);
+}
+
+template <typename CharT>
+bool StartsWith(const CharT* aPos, std::u16string_view aPrefix) {
+  for (size_t i = 0; i < aPrefix.size(); ++i) {
+    if (aPos[i] != aPrefix[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
 struct Token {
   enum class Kind : uint8_t { StartTag, EndTag, Text, Comment };
   Kind mKind;
@@ -397,6 +417,8 @@ struct Token {
   // tags, the index of their first attribute.
   uint32_t mOffset;
   uint32_t mLength;
+  // Whether the data is in Parser::mDecodedLatin1 rather than in the source.
+  bool mDecodedLatin1 = false;
 };
 
 // The name is atomized only once the input is known to be supported.
@@ -416,12 +438,16 @@ struct AttributeToken {
 
 // Parses the supported subset in two passes: Tokenize() checks all of the
 // input and records the nodes to create, which Build() then creates.
+//
+// CharT is char16_t for UTF-16 input and unsigned char for Latin1 input.
+template <typename CharT>
 class Parser {
  public:
-  Parser(const nsAString& aSource, nsNodeInfoManager* aNodeInfoManager)
-      : mStart(aSource.BeginReading()),
+  Parser(const CharT* aStart, const CharT* aEnd,
+         nsNodeInfoManager* aNodeInfoManager)
+      : mStart(aStart),
         mPos(mStart),
-        mEnd(aSource.EndReading()),
+        mEnd(aEnd),
         mNodeInfoManager(aNodeInfoManager) {}
 
   // Returns false for unsupported input.
@@ -471,9 +497,20 @@ class Parser {
     for (const Token& token : mTokens) {
       switch (token.mKind) {
         case Token::Kind::Text:
-          MOZ_TRY(AppendText(parents[depth],
-                             Chars(token.mDecoded, token.mOffset),
-                             token.mLength));
+          if (token.mDecodedLatin1) {
+            MOZ_TRY(AppendText(parents[depth],
+                               reinterpret_cast<const unsigned char*>(
+                                   mDecodedLatin1.BeginReading()) +
+                                   token.mOffset,
+                               token.mLength));
+          } else if (token.mDecoded) {
+            MOZ_TRY(AppendText(parents[depth],
+                               mDecodedData.BeginReading() + token.mOffset,
+                               token.mLength));
+          } else {
+            MOZ_TRY(AppendText(parents[depth], mStart + token.mOffset,
+                               token.mLength));
+          }
           break;
         case Token::Kind::Comment:
           MOZ_TRY(AppendComment(parents[depth], mStart + token.mOffset,
@@ -513,11 +550,7 @@ class Parser {
  private:
   bool AtEnd() const { return mPos == mEnd; }
 
-  uint32_t Offset(const char16_t* aPos) const { return aPos - mStart; }
-
-  const char16_t* Chars(bool aDecoded, uint32_t aOffset) const {
-    return (aDecoded ? mDecodedData.BeginReading() : mStart) + aOffset;
-  }
+  uint32_t Offset(const CharT* aPos) const { return aPos - mStart; }
 
   void SkipWhitespace() {
     while (mPos != mEnd && IsAsciiWhitespace(*mPos)) {
@@ -528,11 +561,11 @@ class Parser {
   // Records the offsets of the "<", "&", carriage returns and U+0000 in the
   // kScanChunk characters from aFrom on, so that SkipText() doesn't need to
   // look at text.
-  void Scan(const char16_t* aFrom) {
-    const char16_t* end =
+  void Scan(const CharT* aFrom) {
+    const CharT* end =
         size_t(mEnd - aFrom) > kScanChunk ? aFrom + kScanChunk : mEnd;
     uint32_t* out = mOffsets;
-    const char16_t* pos = aFrom;
+    const CharT* pos = aFrom;
     while (pos != end) {
 #ifdef MOZ_MAY_HAVE_HTMLACCEL
       if (mSimd && end - pos >= 16) {
@@ -607,7 +640,7 @@ class Parser {
   // carriage returns in text to the full parser.
   bool ParseChildren(ContentModel aModel) {
     while (true) {
-      const char16_t* text = mPos;
+      const CharT* text = mPos;
       SkipText();
       if (!AtEnd() && *mPos == '&') {
         if (!ParseDecodedText(text)) {
@@ -664,27 +697,100 @@ class Parser {
   }
 
   // Tokenizes the text from aStart on, whose character references from mPos
-  // on get decoded into mDecodedData.
-  bool ParseDecodedText(const char16_t* aStart) {
-    const uint32_t offset = mDecodedData.Length();
-    if (!mDecodedData.Append(aStart, mPos - aStart, fallible)) {
-      return false;
+  // on get decoded into mDecodedData, or into mDecodedLatin1 for Latin1 input
+  // for as long as the character references expand to the Latin1 range.
+  bool ParseDecodedText(const CharT* aStart) {
+    if constexpr (std::is_same_v<CharT, unsigned char>) {
+      const uint32_t offset = mDecodedLatin1.Length();
+      if (!AppendLatin1(aStart, mPos - aStart)) {
+        return false;
+      }
+      do {
+        char32_t codePoint;
+        if (!DecodeCharacterReference(false, codePoint)) {
+          return false;
+        }
+        if (codePoint > 0xFF) {
+          // Move the text so far to mDecodedData to continue in UTF-16.
+          const uint32_t utf16Offset = mDecodedData.Length();
+          if (!AppendSource(mDecodedData,
+                            reinterpret_cast<const unsigned char*>(
+                                mDecodedLatin1.BeginReading()) +
+                                offset,
+                            mDecodedLatin1.Length() - offset) ||
+              !AppendCodePoint(codePoint)) {
+            return false;
+          }
+          mDecodedLatin1.Truncate(offset);
+          return FinishDecodedText(utf16Offset);
+        }
+        const CharT* text = mPos;
+        SkipText();
+        if (!mDecodedLatin1.Append(char(codePoint), fallible) ||
+            !AppendLatin1(text, mPos - text)) {
+          return false;
+        }
+      } while (!AtEnd() && *mPos == '&');
+      Token token{Token::Kind::Text,
+                  0,
+                  0,
+                  false,
+                  offset,
+                  uint32_t(mDecodedLatin1.Length() - offset)};
+      token.mDecodedLatin1 = true;
+      return mTokens.append(token);
+    } else {
+      const uint32_t offset = mDecodedData.Length();
+      if (!AppendSource(mDecodedData, aStart, mPos - aStart) ||
+          !AppendCharacterReference(false)) {
+        return false;
+      }
+      return FinishDecodedText(offset);
     }
-    do {
+  }
+
+  // Continues tokenizing decoded text into mDecodedData after a character
+  // reference until the end of the text, and appends the token for the text
+  // from aOffset in mDecodedData on.
+  bool FinishDecodedText(uint32_t aOffset) {
+    while (true) {
+      const CharT* text = mPos;
+      SkipText();
+      if (!AppendSource(mDecodedData, text, mPos - text)) {
+        return false;
+      }
+      if (AtEnd() || *mPos != '&') {
+        break;
+      }
       if (!AppendCharacterReference(false)) {
         return false;
       }
-      const char16_t* text = mPos;
-      SkipText();
-      if (!mDecodedData.Append(text, mPos - text, fallible)) {
-        return false;
-      }
-    } while (!AtEnd() && *mPos == '&');
-    return mTokens.append(Token{Token::Kind::Text, 0, 0, true, offset,
-                                uint32_t(mDecodedData.Length() - offset)});
+    }
+    return mTokens.append(Token{Token::Kind::Text, 0, 0, true, aOffset,
+                                uint32_t(mDecodedData.Length() - aOffset)});
   }
 
-  // Decodes the character reference at mPos into mDecodedData, or a lone "&"
+  bool AppendLatin1(const unsigned char* aSrc, size_t aLength) {
+    return mDecodedLatin1.Append(reinterpret_cast<const char*>(aSrc), aLength,
+                                 fallible);
+  }
+
+  bool AppendCodePoint(char32_t aCodePoint) {
+    return IsInBMP(aCodePoint)
+               ? mDecodedData.Append(char16_t(aCodePoint), fallible)
+               : mDecodedData.Append(HighSurrogate(aCodePoint), fallible) &&
+                     mDecodedData.Append(LowSurrogate(aCodePoint), fallible);
+  }
+
+  // Decodes the character reference at mPos into mDecodedData. See
+  // DecodeCharacterReference().
+  bool AppendCharacterReference(bool aInAttributeValue) {
+    char32_t codePoint;
+    return DecodeCharacterReference(aInAttributeValue, codePoint) &&
+           AppendCodePoint(codePoint);
+  }
+
+  // Decodes the character reference at mPos into aCodePoint, or a lone "&"
   // that doesn't start one. Only references whose decoding doesn't depend on
   // the context are supported, except that in attribute values, an "&"
   // followed by letters and digits and then "=" is always literal.
@@ -709,12 +815,13 @@ class Parser {
   //   the code point from the buffer to the current attribute's value if the
   //   character reference was consumed as part of an attribute, or emit the
   //   code point as a character token otherwise.
-  bool AppendCharacterReference(bool aInAttributeValue) {
+  bool DecodeCharacterReference(bool aInAttributeValue, char32_t& aCodePoint) {
     MOZ_ASSERT(*mPos == '&');
-    const char16_t* pos = mPos + 1;
+    const CharT* pos = mPos + 1;
     if (pos == mEnd || !(IsAsciiAlphanumeric(*pos) || *pos == '#')) {
       ++mPos;
-      return mDecodedData.Append(u'&', fallible);
+      aCodePoint = '&';
+      return true;
     }
     // https://html.spec.whatwg.org/#numeric-character-reference-state
     //   Set the character reference code to zero (0).
@@ -806,7 +913,7 @@ class Parser {
       if (hex) {
         ++pos;
       }
-      const char16_t* digits = pos;
+      const CharT* digits = pos;
       uint32_t value = 0;
       for (; pos != mEnd && (hex ? IsAsciiHexDigit(*pos) : IsAsciiDigit(*pos));
            ++pos) {
@@ -826,10 +933,8 @@ class Parser {
         return false;
       }
       mPos = pos + 1;
-      return IsInBMP(value)
-                 ? mDecodedData.Append(char16_t(value), fallible)
-                 : mDecodedData.Append(HighSurrogate(value), fallible) &&
-                       mDecodedData.Append(LowSurrogate(value), fallible);
+      aCodePoint = value;
+      return true;
     }
     // https://html.spec.whatwg.org/#named-character-reference-state
     //   Consume the maximum number of characters possible, where the consumed
@@ -883,10 +988,10 @@ class Parser {
                   {u"quot;", '"'}, {u"apos;", '\''}, {u"nbsp;", 0xA0}};
     for (const auto& named : kNamed) {
       if (size_t(mEnd - pos) >= named.mName.size() &&
-          !memcmp(pos, named.mName.data(),
-                  named.mName.size() * sizeof(char16_t))) {
+          StartsWith(pos, named.mName)) {
         mPos = pos + named.mName.size();
-        return mDecodedData.Append(named.mValue, fallible);
+        aCodePoint = named.mValue;
+        return true;
       }
     }
     if (aInAttributeValue) {
@@ -895,7 +1000,8 @@ class Parser {
       }
       if (pos != mEnd && *pos == '=') {
         ++mPos;
-        return mDecodedData.Append(u'&', fallible);
+        aCodePoint = '&';
+        return true;
       }
     }
     return false;
@@ -903,9 +1009,9 @@ class Parser {
 
   // Tokenizes a comment, or a bogus comment starting with "<?", at mPos.
   bool ParseComment() {
-    const char16_t* pos = mPos + 1;
-    const char16_t* data;
-    const char16_t* dataEnd;
+    const CharT* pos = mPos + 1;
+    const CharT* data;
+    const CharT* dataEnd;
     if (*pos == '?') {
       // https://html.spec.whatwg.org/#processing-instruction-open-state
       //   Consume the next input character:
@@ -979,7 +1085,7 @@ class Parser {
       // "xml" and "xml-stylesheet" targets, and leaves it to the full parser,
       // which therefore must be the one to start creating processing
       // instructions.
-      const char16_t* target = pos + 1;
+      const CharT* target = pos + 1;
       if (target != mEnd && (IsAsciiAlpha(*target) || *target == '_')) {
         do {
           ++target;
@@ -1171,7 +1277,7 @@ class Parser {
       mPos = pos + 3;
     }
     // Newline normalization and U+0000 need the full parser.
-    for (const char16_t* c = data; c != dataEnd; ++c) {
+    for (const CharT* c = data; c != dataEnd; ++c) {
       if (*c == '\r' || !*c) {
         return false;
       }
@@ -1571,7 +1677,7 @@ class Parser {
       //   Anything else
       //     Append the current input character to the current attribute's
       //     name.
-      const char16_t* const nameStart = mPos;
+      const CharT* const nameStart = mPos;
       char16_t name[kMaxAttributeNameLength];
       uint32_t length = 0;
       while (mPos != mEnd && length < kMaxAttributeNameLength) {
@@ -1689,7 +1795,7 @@ class Parser {
       //
       // ParseAttributes() goes on in the before attribute name state in all of
       // these cases.
-      const char16_t* value = ++mPos;
+      const CharT* value = ++mPos;
       while (mPos != mEnd && *mPos != quote) {
         if (*mPos == '&') {
           return ParseDecodedAttributeValue(aAttribute, value, quote);
@@ -1745,7 +1851,7 @@ class Parser {
     //   Anything else
     //     Append the current input character to the current attribute's
     //     value.
-    const char16_t* value = mPos;
+    const CharT* value = mPos;
     // Stop at the characters that end the value, start a character reference,
     // or that the tokenizer reports as errors or replaces.
     while (mPos != mEnd) {
@@ -1767,19 +1873,19 @@ class Parser {
   // Tokenizes the quoted attribute value from aStart on, whose character
   // references from mPos on get decoded into mDecodedData.
   bool ParseDecodedAttributeValue(AttributeToken& aAttribute,
-                                  const char16_t* aStart, char16_t aQuote) {
+                                  const CharT* aStart, char16_t aQuote) {
     aAttribute.mDecoded = true;
     aAttribute.mValueOffset = mDecodedData.Length();
-    if (!mDecodedData.Append(aStart, mPos - aStart, fallible)) {
+    if (!AppendSource(mDecodedData, aStart, mPos - aStart)) {
       return false;
     }
     while (true) {
-      const char16_t* segment = mPos;
+      const CharT* segment = mPos;
       while (mPos != mEnd && *mPos != aQuote && *mPos != '&' && *mPos != '\r' &&
              *mPos) {
         ++mPos;
       }
-      if (!mDecodedData.Append(segment, mPos - segment, fallible)) {
+      if (!AppendSource(mDecodedData, segment, mPos - segment)) {
         return false;
       }
       if (AtEnd() || *mPos == '\r' || !*mPos) {
@@ -1803,7 +1909,8 @@ class Parser {
     return rv.StealNSResult();
   }
 
-  nsresult AppendText(nsIContent* aParent, const char16_t* aText,
+  template <typename TextCharT>
+  nsresult AppendText(nsIContent* aParent, const TextCharT* aText,
                       uint32_t aLength) {
     RefPtr<nsTextNode> text =
         new (mNodeInfoManager) nsTextNode(mNodeInfoManager);
@@ -1827,7 +1934,7 @@ class Parser {
   //   5. Insert comment into targetParent before referenceChild.
   //
   // The fast path is only used without a sanitizer configuration.
-  nsresult AppendComment(nsIContent* aParent, const char16_t* aData,
+  nsresult AppendComment(nsIContent* aParent, const CharT* aData,
                          uint32_t aLength) {
     RefPtr<Comment> comment = new (mNodeInfoManager) Comment(mNodeInfoManager);
     MOZ_TRY(comment->SetText(aData, aLength, false));
@@ -1879,7 +1986,7 @@ class Parser {
           aAttribute.mKnownName->getLocal(nsHtml5AttributeName::HTML));
     }
     char16_t name[kMaxAttributeNameLength];
-    const char16_t* source = mStart + aAttribute.mNameOffset;
+    const CharT* source = mStart + aAttribute.mNameOffset;
     for (uint32_t i = 0; i < aAttribute.mNameLength; ++i) {
       name[i] = ToLower(source[i]);
     }
@@ -1893,7 +2000,7 @@ class Parser {
     if (aAttribute.mNameLength != aLength) {
       return false;
     }
-    const char16_t* source = mStart + aAttribute.mNameOffset;
+    const CharT* source = mStart + aAttribute.mNameOffset;
     for (uint32_t i = 0; i < aLength; ++i) {
       if (ToLower(source[i]) != aName[i]) {
         return false;
@@ -1905,8 +2012,16 @@ class Parser {
   // Represents the value the way nsHtml5Tokenizer does, which
   // Element::SetNoNameSpaceAttrOnNewlyCreatedElement() relies on.
   nsHtml5String MakeValue(const AttributeToken& aAttribute) {
-    char16_t* value = const_cast<char16_t*>(
-        Chars(aAttribute.mDecoded, aAttribute.mValueOffset));
+    if (aAttribute.mDecoded) {
+      return MakeValue(aAttribute,
+                       mDecodedData.BeginReading() + aAttribute.mValueOffset);
+    }
+    return MakeValue(aAttribute, mStart + aAttribute.mValueOffset);
+  }
+
+  template <typename ValueCharT>
+  nsHtml5String MakeValue(const AttributeToken& aAttribute,
+                          const ValueCharT* value) {
     const int32_t length = int32_t(aAttribute.mValueLength);
     if (nsHtml5String digit =
             nsHtml5Portability::newSingleDigitAttributeValue(value, length)) {
@@ -1915,16 +2030,24 @@ class Parser {
     if (!length) {
       return nsHtml5String::EmptyString();
     }
-    if (aAttribute.mUseAtom) {
-      return nsHtml5String::FromAtom(
-          NS_AtomizeMainThread(nsDependentSubstring(value, value + length)));
+    if constexpr (std::is_same_v<ValueCharT, unsigned char>) {
+      if (aAttribute.mUseAtom) {
+        return nsHtml5String::FromAtom(
+            NS_AtomizeLatin1MainThread(value, uint32_t(length)));
+      }
+      return nsHtml5String::FromLatin1Buffer(value, length, fallible);
+    } else {
+      if (aAttribute.mUseAtom) {
+        return nsHtml5String::FromAtom(
+            NS_AtomizeMainThread(nsDependentSubstring(value, value + length)));
+      }
+      return nsHtml5String::FromBuffer(value, length, fallible);
     }
-    return nsHtml5String::FromBuffer(value, length, fallible);
   }
 
-  const char16_t* const mStart;
-  const char16_t* mPos;
-  const char16_t* const mEnd;
+  const CharT* const mStart;
+  const CharT* mPos;
+  const CharT* const mEnd;
   nsNodeInfoManager* const mNodeInfoManager;
   const TagTables& mTables = Tables();
 #ifdef MOZ_MAY_HAVE_HTMLACCEL
@@ -1938,20 +2061,37 @@ class Parser {
   uint32_t mOffsets[kScanChunk];
   const uint32_t* mNextOffset = mOffsets;
   const uint32_t* mOffsetsEnd = mOffsets;
-  const char16_t* mScanned = mStart;
+  const CharT* mScanned = mStart;
   Vector<Token, 64> mTokens;
   Vector<AttributeToken, 32> mAttributes;
   // The node infos of the elements created so far, by index into kTags.
   RefPtr<NodeInfo> mNodeInfos[kTagCount];
   // Text and attribute values with character references, decoded.
   nsAutoString mDecodedData;
+  // For Latin1 input, text with character references that expand to the
+  // Latin1 range, decoded.
+  nsAutoCString mDecodedLatin1;
 };
 
 uint32_t sSuccessCount = 0;
 
 }  // namespace
 
-bool nsHtml5FragmentFastPath::TryParse(const nsAString& aSource,
+template <typename CharT>
+static bool BuildFragment(const CharT* aStart, const CharT* aEnd,
+                          nsIContent* aTarget, ErrorResult& aError) {
+  Parser<CharT> parser(aStart, aEnd, aTarget->NodeInfoManager());
+  if (!parser.Tokenize()) {
+    return false;
+  }
+  aError = parser.Build(aTarget);
+  if (!aError.Failed()) {
+    ++sSuccessCount;
+  }
+  return true;
+}
+
+bool nsHtml5FragmentFastPath::TryParse(const nsAStringOrLatin1& aSource,
                                        nsIContent* aTarget, Element* aContext,
                                        ErrorResult& aError) {
   MOZ_ASSERT(!aTarget->HasChildren());
@@ -2055,18 +2195,31 @@ bool nsHtml5FragmentFastPath::TryParse(const nsAString& aSource,
       !aTarget->OwnerDoc()->GetDocumentURI()) {
     return false;
   }
-  Parser parser(aSource, aTarget->NodeInfoManager());
-  if (!parser.Tokenize()) {
-    return false;
+  if (aSource.IsLatin1()) {
+    Span<const unsigned char> latin1 = aSource.Latin1Span();
+    return BuildFragment(latin1.Elements(), latin1.Elements() + latin1.Length(),
+                         aTarget, aError);
   }
-  aError = parser.Build(aTarget);
-  if (!aError.Failed()) {
-    ++sSuccessCount;
-  }
-  return true;
+  return BuildFragment(aSource.UTF16().BeginReading(),
+                       aSource.UTF16().EndReading(), aTarget, aError);
 }
 
-bool nsHtml5FragmentFastPath::TryParseDocument(const nsAString& aSource,
+bool nsHtml5FragmentFastPath::TryParseDocument(const nsAStringOrLatin1& aSource,
+                                               Document* aDocument,
+                                               ErrorResult& aError) {
+  if (aSource.IsLatin1()) {
+    Span<const unsigned char> latin1 = aSource.Latin1Span();
+    return TryParseDocument(latin1.Elements(),
+                            latin1.Elements() + latin1.Length(), aDocument,
+                            aError);
+  }
+  return TryParseDocument(aSource.UTF16().BeginReading(),
+                          aSource.UTF16().EndReading(), aDocument, aError);
+}
+
+template <typename CharT>
+bool nsHtml5FragmentFastPath::TryParseDocument(const CharT* aStart,
+                                               const CharT* aEnd,
                                                Document* aDocument,
                                                ErrorResult& aError) {
   MOZ_ASSERT(!aDocument->HasChildren());
@@ -2142,8 +2295,8 @@ bool nsHtml5FragmentFastPath::TryParseDocument(const nsAString& aSource,
   // insertion modes, so the first start tag or non-whitespace character
   // creates <html>, <head> and <body> and goes to "in body", like the end of
   // the input does for input that is only whitespace.
-  const char16_t* start = aSource.BeginReading();
-  const char16_t* const end = aSource.EndReading();
+  const CharT* start = aStart;
+  const CharT* const end = aEnd;
   while (start != end && IsAsciiWhitespace(*start)) {
     ++start;
   }
@@ -2157,7 +2310,7 @@ bool nsHtml5FragmentFastPath::TryParseDocument(const nsAString& aSource,
     return false;
   }
   nsNodeInfoManager* nodeInfoManager = aDocument->NodeInfoManager();
-  Parser parser(Substring(start, end), nodeInfoManager);
+  Parser<CharT> parser(start, end, nodeInfoManager);
   if (!parser.Tokenize()) {
     return false;
   }

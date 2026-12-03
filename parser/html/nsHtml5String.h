@@ -165,6 +165,13 @@ class nsHtml5String final {
   static nsHtml5String FromBuffer(const char16_t* aBuffer, int32_t aLength,
                                   const mozilla::fallible_t&);
 
+  /**
+   * Creates a UTF-16 string from Latin1 data, or returns null on OOM.
+   */
+  static nsHtml5String FromLatin1Buffer(const unsigned char* aBuffer,
+                                        int32_t aLength,
+                                        const mozilla::fallible_t&);
+
   static nsHtml5String FromLiteral(const char* aLiteral);
 
   static nsHtml5String FromString(const nsAString& aString);

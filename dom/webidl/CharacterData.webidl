@@ -12,7 +12,7 @@
 [Exposed=Window]
 interface CharacterData : Node {
   [Pure, SetterThrows]
-  attribute [LegacyNullToEmptyString] DOMString data;
+  attribute [LegacyNullToEmptyString, MaybeLatin1] DOMString data;
   [Pure]
   readonly attribute unsigned long length;
   [Throws]

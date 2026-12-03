@@ -58,10 +58,10 @@ interface Node : EventTarget {
   readonly attribute Node? nextSibling;
 
   [CEReactions, SetterThrows, Pure]
-           attribute DOMString? nodeValue;
+           attribute [MaybeLatin1] DOMString? nodeValue;
   [CEReactions, SetterThrows, GetterCanOOM,
    SetterNeedsSubjectPrincipal=NonSystem, Pure]
-           attribute DOMString? textContent;
+           attribute [MaybeLatin1] DOMString? textContent;
   // These DOM methods cannot be accessed by UA Widget scripts
   // because the DOM element reflectors will be in the content scope,
   // instead of the desired UA Widget scope.

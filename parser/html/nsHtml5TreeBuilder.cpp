@@ -107,6 +107,7 @@ void nsHtml5TreeBuilder::setKeepBuffer(bool keepBuffer) {
 bool nsHtml5TreeBuilder::dropBufferIfLongerThan(int32_t length) {
   if (charBuffer.length > length) {
     charBuffer = nullptr;
+    latin1Buffer = nullptr;
     return true;
   }
   return false;
@@ -131,8 +132,10 @@ void nsHtml5TreeBuilder::startTokenization(nsHtml5Tokenizer* self) {
   headPointer = nullptr;
   start(fragment);
   charBufferLen = 0;
+  latin1BufferLen = 0;
   if (!keepBuffer) {
     charBuffer = nullptr;
+    latin1Buffer = nullptr;
   }
   framesetOk = true;
   if (fragment) {
@@ -297,6 +300,20 @@ void nsHtml5TreeBuilder::characters(const char16_t* buf, int32_t start,
   if (tokenizer->isViewingXmlSource()) {
     return;
   }
+  charactersImpl(buf, start, length);
+}
+
+void nsHtml5TreeBuilder::characters(const unsigned char* buf, int32_t start,
+                                    int32_t length) {
+  if (tokenizer->isViewingXmlSource()) {
+    return;
+  }
+  charactersImpl(buf, start, length);
+}
+
+template <typename Char>
+void nsHtml5TreeBuilder::charactersImpl(const Char* buf, int32_t start,
+                                        int32_t length) {
   if (needToDropLF) {
     needToDropLF = false;
     if (buf[start] == '\n') {
@@ -687,6 +704,7 @@ void nsHtml5TreeBuilder::endTokenization() {
   }
   if (!keepBuffer) {
     charBuffer = nullptr;
+    latin1Buffer = nullptr;
   }
   end();
 }
@@ -4460,36 +4478,48 @@ nsIContentHandle* nsHtml5TreeBuilder::currentNode() {
 }
 
 void nsHtml5TreeBuilder::flushCharacters() {
-  if (charBufferLen > 0) {
+  if (charBufferLen > 0 || latin1BufferLen > 0) {
     if ((mode == IN_TABLE || mode == IN_TABLE_BODY || mode == IN_ROW) &&
         charBufferContainsNonWhitespace()) {
       errNonSpaceInTable();
       reconstructTheActiveFormattingElements();
       if (!stack[currentPtr]->isFosterParenting()) {
-        appendCharacters(currentNode(), charBuffer, 0, charBufferLen);
-        charBufferLen = 0;
+        appendCharacters(currentNode());
+        clearCharBuffer();
         return;
       }
       int32_t tablePos = findLastOrRoot(nsHtml5TreeBuilder::TABLE);
       int32_t templatePos = findLastOrRoot(nsHtml5TreeBuilder::TEMPLATE);
       if (templatePos >= tablePos) {
-        appendCharacters(stack[templatePos]->node, charBuffer, 0,
-                         charBufferLen);
-        charBufferLen = 0;
+        appendCharacters(stack[templatePos]->node);
+        clearCharBuffer();
         return;
       }
       nsHtml5StackNode* tableElt = stack[tablePos];
-      insertFosterParentedCharacters(charBuffer, 0, charBufferLen,
-                                     tableElt->node, stack[tablePos - 1]->node);
-      charBufferLen = 0;
+      insertFosterParentedCharacters(tableElt->node, stack[tablePos - 1]->node);
+      clearCharBuffer();
       return;
     }
-    appendCharacters(currentNode(), charBuffer, 0, charBufferLen);
-    charBufferLen = 0;
+    appendCharacters(currentNode());
+    clearCharBuffer();
   }
 }
 
 bool nsHtml5TreeBuilder::charBufferContainsNonWhitespace() {
+  for (int32_t i = 0; i < latin1BufferLen; i++) {
+    switch (latin1Buffer[i]) {
+      case ' ':
+      case '\t':
+      case '\n':
+      case '\r':
+      case '\f': {
+        continue;
+      }
+      default: {
+        return true;
+      }
+    }
+  }
   for (int32_t i = 0; i < charBufferLen; i++) {
     switch (charBuffer[i]) {
       case ' ':

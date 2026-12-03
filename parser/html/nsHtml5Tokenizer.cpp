@@ -35,18 +35,19 @@
 #include "nsHtml5TreeBuilder.h"
 #include "nsHtml5StackNode.h"
 #include "nsHtml5UTF16Buffer.h"
+#include "nsHtml5DependentLatin1Buffer.h"
 #include "nsHtml5StateSnapshot.h"
 #include "nsHtml5Portability.h"
 
 #include "nsHtml5Tokenizer.h"
 
-char16_t nsHtml5Tokenizer::LT_GT[] = {'<', '>'};
+unsigned char nsHtml5Tokenizer::LT_GT[] = {'<', '>'};
 char16_t nsHtml5Tokenizer::XML_STYLESHEET[] = {
     'x', 'm', 'l', '-', 's', 't', 'y', 'l', 'e', 's', 'h', 'e', 'e', 't'};
-char16_t nsHtml5Tokenizer::LT_SOLIDUS[] = {'<', '/'};
-char16_t nsHtml5Tokenizer::RSQB_RSQB[] = {']', ']'};
+unsigned char nsHtml5Tokenizer::LT_SOLIDUS[] = {'<', '/'};
+unsigned char nsHtml5Tokenizer::RSQB_RSQB[] = {']', ']'};
 char16_t nsHtml5Tokenizer::REPLACEMENT_CHARACTER[] = {0xfffd};
-char16_t nsHtml5Tokenizer::LF[] = {'\n'};
+unsigned char nsHtml5Tokenizer::LF[] = {'\n'};
 char16_t nsHtml5Tokenizer::CDATA_LSQB[] = {'C', 'D', 'A', 'T', 'A', '['};
 char16_t nsHtml5Tokenizer::OCTYPE[] = {'o', 'c', 't', 'y', 'p', 'e'};
 char16_t nsHtml5Tokenizer::UBLIC[] = {'u', 'b', 'l', 'i', 'c'};
@@ -244,7 +245,7 @@ void nsHtml5Tokenizer::emitOrAppendCharRefBuf(int32_t returnState) {
     appendCharRefBufToStrBuf();
   } else {
     if (charRefBufLen > 0) {
-      tokenHandler->characters(charRefBuf, 0, charRefBufLen);
+      tokenHandler->charactersMaybeNarrow(charRefBuf, 0, charRefBufLen);
       charRefBufLen = 0;
     }
   }
@@ -292,6 +293,13 @@ void nsHtml5Tokenizer::emitProcessingInstruction(int32_t pos) {
 }
 
 void nsHtml5Tokenizer::flushChars(char16_t* buf, int32_t pos) {
+  if (pos > cstart) {
+    tokenHandler->characters(buf, cstart, pos - cstart);
+  }
+  cstart = INT32_MAX;
+}
+
+void nsHtml5Tokenizer::flushChars(unsigned char* buf, int32_t pos) {
   if (pos > cstart) {
     tokenHandler->characters(buf, cstart, pos - cstart);
   }
@@ -420,15 +428,8 @@ void nsHtml5Tokenizer::start() {
   }
 }
 
-bool nsHtml5Tokenizer::tokenizeBuffer(nsHtml5UTF16Buffer* buffer) {
-  int32_t state = stateSave;
-  int32_t returnState = returnStateSave;
-  char16_t c = '\0';
-  shouldSuspend = false;
-  lastCR = false;
-  int32_t start = buffer->getStart();
-  int32_t end = buffer->getEnd();
-  int32_t pos = start - 1;
+void nsHtml5Tokenizer::setCstartForTokenizeBuffer(int32_t state,
+                                                  int32_t start) {
   switch (state) {
     case DATA:
     case RCDATA:
@@ -455,6 +456,44 @@ bool nsHtml5Tokenizer::tokenizeBuffer(nsHtml5UTF16Buffer* buffer) {
       break;
     }
   }
+}
+
+bool nsHtml5Tokenizer::tokenizeBuffer(nsHtml5DependentLatin1Buffer* buffer) {
+  MOZ_ASSERT(!mViewSource);
+  MOZ_ASSERT(!tokenHandler->WantsLineAndColumn());
+  int32_t state = stateSave;
+  int32_t returnState = returnStateSave;
+  shouldSuspend = false;
+  lastCR = false;
+  int32_t start = buffer->getStart();
+  int32_t end = buffer->getEnd();
+  int32_t pos = start - 1;
+  setCstartForTokenizeBuffer(state, start);
+  if (mozilla::htmlaccel::htmlaccelEnabled()) {
+    pos = StateLoopFastestSIMD(state, '\0', pos, buffer->getBuffer(), false,
+                               returnState, end);
+  } else {
+    pos = StateLoopFastestALU(state, '\0', pos, buffer->getBuffer(), false,
+                              returnState, end);
+  }
+  if (pos == end) {
+    buffer->setStart(pos);
+  } else {
+    buffer->setStart(pos + 1);
+  }
+  return lastCR;
+}
+
+bool nsHtml5Tokenizer::tokenizeBuffer(nsHtml5UTF16Buffer* buffer) {
+  int32_t state = stateSave;
+  int32_t returnState = returnStateSave;
+  char16_t c = '\0';
+  shouldSuspend = false;
+  lastCR = false;
+  int32_t start = buffer->getStart();
+  int32_t end = buffer->getEnd();
+  int32_t pos = start - 1;
+  setCstartForTokenizeBuffer(state, start);
   if (mViewSource) {
     mViewSource->SetBuffer(buffer);
     if (mozilla::htmlaccel::htmlaccelEnabled()) {
@@ -502,24 +541,56 @@ void nsHtml5Tokenizer::initDoctypeFields() {
   forceQuirks = false;
 }
 
-void nsHtml5Tokenizer::emitReplacementCharacter(char16_t* buf, int32_t pos) {
+template <typename Char>
+void nsHtml5Tokenizer::emitReplacementCharacterImpl(Char* buf, int32_t pos) {
   flushChars(buf, pos);
   tokenHandler->zeroOriginatingReplacementCharacter();
   cstart = pos + 1;
 }
 
-void nsHtml5Tokenizer::maybeEmitReplacementCharacter(char16_t* buf,
-                                                     int32_t pos) {
+template <typename Char>
+void nsHtml5Tokenizer::maybeEmitReplacementCharacterImpl(Char* buf,
+                                                         int32_t pos) {
   flushChars(buf, pos);
   tokenHandler->zeroOrReplacementCharacter();
   cstart = pos + 1;
 }
 
-void nsHtml5Tokenizer::emitPlaintextReplacementCharacter(char16_t* buf,
-                                                         int32_t pos) {
+template <typename Char>
+void nsHtml5Tokenizer::emitPlaintextReplacementCharacterImpl(Char* buf,
+                                                             int32_t pos) {
   flushChars(buf, pos);
   tokenHandler->characters(REPLACEMENT_CHARACTER, 0, 1);
   cstart = pos + 1;
+}
+
+void nsHtml5Tokenizer::emitReplacementCharacter(char16_t* buf, int32_t pos) {
+  emitReplacementCharacterImpl(buf, pos);
+}
+
+void nsHtml5Tokenizer::emitReplacementCharacter(unsigned char* buf,
+                                                int32_t pos) {
+  emitReplacementCharacterImpl(buf, pos);
+}
+
+void nsHtml5Tokenizer::maybeEmitReplacementCharacter(char16_t* buf,
+                                                     int32_t pos) {
+  maybeEmitReplacementCharacterImpl(buf, pos);
+}
+
+void nsHtml5Tokenizer::maybeEmitReplacementCharacter(unsigned char* buf,
+                                                     int32_t pos) {
+  maybeEmitReplacementCharacterImpl(buf, pos);
+}
+
+void nsHtml5Tokenizer::emitPlaintextReplacementCharacter(char16_t* buf,
+                                                         int32_t pos) {
+  emitPlaintextReplacementCharacterImpl(buf, pos);
+}
+
+void nsHtml5Tokenizer::emitPlaintextReplacementCharacter(unsigned char* buf,
+                                                         int32_t pos) {
+  emitPlaintextReplacementCharacterImpl(buf, pos);
 }
 
 void nsHtml5Tokenizer::bogusDoctype() {
@@ -843,8 +914,8 @@ eofloop:
               appendStrBuf(charRefBuf, charRefBufMark,
                            charRefBufLen - charRefBufMark);
             } else {
-              tokenHandler->characters(charRefBuf, charRefBufMark,
-                                       charRefBufLen - charRefBufMark);
+              tokenHandler->charactersMaybeNarrow(
+                  charRefBuf, charRefBufMark, charRefBufLen - charRefBufMark);
             }
           }
           charRefBufLen = 0;

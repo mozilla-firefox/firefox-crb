@@ -96,7 +96,7 @@ class HTMLTemplateElement final : public nsGenericHTMLElement {
                ErrorResult& aError) final;
 
   MOZ_CAN_RUN_SCRIPT
-  void SetHTMLUnsafe(const TrustedHTMLOrString& aHTML,
+  void SetHTMLUnsafe(const TrustedHTMLOrMaybeLatin1String& aHTML,
                      const SetHTMLUnsafeOptions& aOptions,
                      nsIPrincipal* aSubjectPrincipal,
                      ErrorResult& aError) final;

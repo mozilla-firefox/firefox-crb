@@ -4,6 +4,8 @@
 <script>
 SimpleTest.waitForExplicitFinish();
 const L = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJ"; // 46 chars
+// 40 non-ASCII Latin1 chars
+const N = "\u00E9\u00E0\u00FC\u00FF\u00C5\u00F1\u00E7\u00DF".repeat(5);
 const cases = [
   ["<p>" + L + "</p>", "<p>" + L + "</p>"],
   ["<p><b>x</p>" + L, "<p><b>x</b></p><b>" + L + "</b>"],
@@ -31,6 +33,20 @@ const cases = [
   ["<p><b><i>x</p>" + L + "\n" + L, "<p><b><i>x</i></b></p><b><i>" + L + "\n" + L + "</i></b>"],
   ["<b>" + L + "<p>" + L + "</b>" + L, "<b>" + L + "</b><p><b>" + L + "</b>" + L + "</p>"],
   [L + "\u{1F600}" + L + "\u00E4" + L, L + "\u{1F600}" + L + "\u00E4" + L],
+  // Latin1 JS strings, where non-Latin1 character references make the tree
+  // builder switch from Latin1 to UTF-16 in the middle.
+  [N + "&#x2603;" + N, N + "\u2603" + N],
+  [N + "&eacute;" + N, N + "\u00E9" + N],
+  ["<p>" + N + "&amp;" + N + "&#x2603;" + N + "</p>", "<p>" + N + "&amp;" + N + "\u2603" + N + "</p>"],
+  ["<p>&lt;" + N + "</p>", "<p>&lt;" + N + "</p>"],
+  ["<p title=\"" + N + "&#x2603;" + N + "\">" + N + "</p>", "<p title=\"" + N + "\u2603" + N + "\">" + N + "</p>"],
+  ["<p title='" + N + "&amp;" + N + "'>x</p>", "<p title=\"" + N + "&amp;" + N + "\">x</p>"],
+  ["x<!--" + N + "-" + N + "--" + N + "-->", "x<!--" + N + "-" + N + "--" + N + "-->"],
+  ["a</x>" + N + "</y>&#x2603;" + N, "a" + N + "\u2603" + N],
+  ["<table>" + N + "&#x2603;" + N + "<tr><td>" + N + "</td></tr></table>", N + "\u2603" + N + "<table><tbody><tr><td>" + N + "</td></tr></tbody></table>"],
+  ["<pre>\n" + N + "</pre>", "<pre>" + N + "</pre>"],
+  ["<p><b>x</p>" + N + "&#x2603;", "<p><b>x</b></p><b>" + N + "\u2603</b>"],
+  ["<svg><desc>" + N + "</desc>" + N + "</svg>", "<svg><desc>" + N + "</desc>" + N + "</svg>"],
 ];
 const utils = SpecialPowers.getDOMWindowUtils(window);
 function body(doc) {
@@ -55,6 +71,17 @@ async function run() {
     is(body(pd), expected, "DOMParser: " + JSON.stringify(input));
     is(utils.innerHTMLFastPathCount, fastCount,
        "Full parser used: " + JSON.stringify(input));
+    const host = document.createElement("div");
+    host.attachShadow({ mode: "open" }).innerHTML = input;
+    is(host.shadowRoot.innerHTML, expected,
+       "ShadowRoot innerHTML: " + JSON.stringify(input));
+    const adjacent = document.createElement("div");
+    adjacent.insertAdjacentHTML("beforeend", input);
+    is(adjacent.innerHTML, expected,
+       "insertAdjacentHTML: " + JSON.stringify(input));
+    const outer = document.createElement("div");
+    outer.appendChild(document.createElement("span")).outerHTML = input;
+    is(outer.innerHTML, expected, "outerHTML: " + JSON.stringify(input));
     const iframe = document.createElement("iframe");
     const loaded = new Promise(r => iframe.onload = r);
     iframe.src = URL.createObjectURL(new Blob(["<!DOCTYPE html><body>" + input], {type: "text/html"}));

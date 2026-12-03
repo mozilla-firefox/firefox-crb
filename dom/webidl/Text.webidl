@@ -12,7 +12,7 @@
 [Exposed=Window, ProbablyShortLivingWrapper]
 interface Text : CharacterData {
   [Throws]
-  constructor(optional DOMString data = "");
+  constructor(optional [MaybeLatin1] DOMString data = "");
 
   [Throws]
   Text splitText(unsigned long offset);

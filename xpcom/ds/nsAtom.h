@@ -277,6 +277,13 @@ already_AddRefed<nsAtom> NS_Atomize(const nsAString& aUTF16String,
 already_AddRefed<nsAtom> NS_AtomizeMainThread(const nsAString& aUTF16String);
 already_AddRefed<nsAtom> NS_AtomizeMainThread(const nsACString& aUTF8String);
 
+// Find an atom that matches the given Latin1 string, i.e. each byte is a code
+// point in the range U+0000 to U+00FF. Never returns null.
+already_AddRefed<nsAtom> NS_AtomizeLatin1(const unsigned char* aLatin1String,
+                                          uint32_t aLength);
+already_AddRefed<nsAtom> NS_AtomizeLatin1MainThread(
+    const unsigned char* aLatin1String, uint32_t aLength);
+
 // Return a count of the total number of atoms currently alive in the system.
 //
 // Note that the result is imprecise and racy if other threads are currently

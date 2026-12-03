@@ -127,6 +127,7 @@ struct AtomTableKey {
   explicit AtomTableKey(const nsStaticAtom* aAtom)
       : mUTF16String(aAtom->String()),
         mUTF8String(nullptr),
+        mLatin1String(nullptr),
         mLength(aAtom->GetLength()),
         mHash(aAtom->hash()) {
     MOZ_ASSERT(HashString(mUTF16String, mLength) == mHash);
@@ -135,6 +136,7 @@ struct AtomTableKey {
   AtomTableKey(const char16_t* aUTF16String, uint32_t aLength, uint32_t aHash)
       : mUTF16String(aUTF16String),
         mUTF8String(nullptr),
+        mLatin1String(nullptr),
         mLength(aLength),
         mHash(aHash) {
     MOZ_ASSERT(HashString(mUTF16String, mLength) == mHash);
@@ -147,10 +149,31 @@ struct AtomTableKey {
   AtomTableKey(const char* aUTF8String, uint32_t aLength)
       : mUTF16String(nullptr),
         mUTF8String(aUTF8String),
+        mLatin1String(nullptr),
         mLength(aLength),
         mHash(HashUTF8AsUTF16(aUTF8String, aLength)) {}
 
+  AtomTableKey(const unsigned char* aLatin1String, uint32_t aLength)
+      : mUTF16String(nullptr),
+        mUTF8String(nullptr),
+        mLatin1String(aLatin1String),
+        mLength(aLength),
+        mHash(HashLatin1AsUTF16(aLatin1String, aLength)) {}
+
   bool Equals(const nsAtom* aAtom) const {
+    if (mLatin1String) {
+      if (aAtom->GetLength() != mLength) {
+        return false;
+      }
+      // Usually called when the hashes match, so the strings are expected to
+      // be equal. Without an early return, the loop vectorizes.
+      const char16_t* atomString = aAtom->GetUTF16String();
+      uint32_t difference = 0;
+      for (uint32_t i = 0; i < mLength; ++i) {
+        difference |= atomString[i] ^ mLatin1String[i];
+      }
+      return !difference;
+    }
     if (mUTF8String) {
       return CompareUTF8toUTF16(
                  nsDependentCSubstring(mUTF8String, mUTF8String + mLength),
@@ -161,6 +184,7 @@ struct AtomTableKey {
 
   const char16_t* mUTF16String;
   const char* mUTF8String;
+  const unsigned char* mLatin1String;
   uint32_t mLength;
   uint32_t mHash;
 };
@@ -236,10 +260,13 @@ struct ShortAtomCache {
   // The UTF-8 and UTF-16 overloads must produce the same signature for the
   // same string, so the UTF-8 one only accepts ASCII: any byte > 0x7f starts
   // a multi-byte sequence that would need decoding first.
-  template <typename CharT>
+  //
+  // Latin1 strings may use the whole byte range, since their code units are
+  // code points like in UTF-16.
+  template <typename CharT,
+            uint32_t kMaxChar = (sizeof(CharT) == 1 ? 0x7f : 0xff)>
   static Signature TryMakeSignature(const CharT* aStr, size_t aLength) {
     static_assert(sizeof(Signature) >= kMaxLength + 1);
-    constexpr uint32_t kMaxChar = sizeof(CharT) == 1 ? 0x7f : 0xff;
     if (aLength == 0 || aLength > kMaxLength) {
       return kInvalidSignature;
     }
@@ -341,6 +368,11 @@ class nsAtomTable {
   already_AddRefed<nsAtom> Atomize(const nsACString& aUTF8String);
   already_AddRefed<nsAtom> AtomizeMainThread(const nsAString& aUTF16String);
   already_AddRefed<nsAtom> AtomizeMainThread(const nsACString& aUTF8String);
+  already_AddRefed<nsAtom> AtomizeLatin1(const unsigned char* aLatin1String,
+                                         uint32_t aLength);
+  already_AddRefed<nsAtom> AtomizeLatin1MainThread(
+      const unsigned char* aLatin1String, uint32_t aLength);
+  already_AddRefed<nsAtom> GetOrInsertLatin1(AtomTableKey& key);
   already_AddRefed<nsAtom> GetOrInsert(const nsAString& aUTF16String,
                                        AtomTableKey& key);
   already_AddRefed<nsAtom> GetOrInsert(const nsACString& aUTF8String,
@@ -796,6 +828,76 @@ already_AddRefed<nsAtom> nsAtomTable::AtomizeMainThread(
 already_AddRefed<nsAtom> NS_AtomizeMainThread(const nsACString& aUTF8String) {
   MOZ_ASSERT(gAtomTable);
   return gAtomTable->AtomizeMainThread(aUTF8String);
+}
+
+already_AddRefed<nsAtom> nsAtomTable::AtomizeLatin1(
+    const unsigned char* aLatin1String, uint32_t aLength) {
+  AtomTableKey key(aLatin1String, aLength);
+  return GetOrInsertLatin1(key);
+}
+
+already_AddRefed<nsAtom> nsAtomTable::GetOrInsertLatin1(AtomTableKey& aKey) {
+  MOZ_ASSERT(aKey.mLatin1String);
+  nsAtomSubTable& table = SelectSubTable(aKey);
+  {
+    AutoReadLock lock(table.mLock);
+    if (AtomTableEntry* he = table.Search(aKey)) {
+      return do_AddRef(he->mAtom);
+    }
+  }
+
+  AutoWriteLock lock(table.mLock);
+  AtomTableEntry* he = table.Add(aKey);
+  if (he->mAtom) {
+    return do_AddRef(he->mAtom);
+  }
+
+  nsString str;
+  CopyASCIItoUTF16(
+      Span(reinterpret_cast<const char*>(aKey.mLatin1String), aKey.mLength),
+      str);
+  MOZ_ASSERT(str.GetStringBuffer(), "Should create a string buffer");
+  RefPtr<nsAtom> atom = dont_AddRef(nsDynamicAtom::Create(str, aKey.mHash));
+  he->mAtom = atom;
+  return atom.forget();
+}
+
+already_AddRefed<nsAtom> nsAtomTable::AtomizeLatin1MainThread(
+    const unsigned char* aLatin1String, uint32_t aLength) {
+  MOZ_ASSERT(NS_IsMainThread());
+
+  if (auto sig = ShortAtomCache::TryMakeSignature<unsigned char, 0xff>(
+          aLatin1String, aLength)) {
+    if (nsAtom* cached = sShortAtomCache.Lookup(sig)) {
+      return do_AddRef(cached);
+    }
+    RefPtr<nsAtom> retVal = AtomizeLatin1(aLatin1String, aLength);
+    sShortAtomCache.Put(sig, retVal);
+    return retVal.forget();
+  }
+
+  AtomTableKey key(aLatin1String, aLength);
+  RefPtr<nsAtom> retVal;
+  auto p = sRecentlyUsedMainThreadAtoms.Lookup(key);
+  if (p) {
+    retVal = p.Data();
+  } else {
+    retVal = GetOrInsertLatin1(key);
+    p.Set(retVal);
+  }
+  return retVal.forget();
+}
+
+already_AddRefed<nsAtom> NS_AtomizeLatin1(const unsigned char* aLatin1String,
+                                          uint32_t aLength) {
+  MOZ_ASSERT(gAtomTable);
+  return gAtomTable->AtomizeLatin1(aLatin1String, aLength);
+}
+
+already_AddRefed<nsAtom> NS_AtomizeLatin1MainThread(
+    const unsigned char* aLatin1String, uint32_t aLength) {
+  MOZ_ASSERT(gAtomTable);
+  return gAtomTable->AtomizeLatin1MainThread(aLatin1String, aLength);
 }
 
 nsrefcnt NS_GetNumberOfAtoms(void) {

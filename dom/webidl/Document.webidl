@@ -93,7 +93,7 @@ interface Document : Node {
   [NewObject]
   DocumentFragment createDocumentFragment();
   [NewObject, Func="IsNotUAWidget"]
-  Text createTextNode(DOMString data);
+  Text createTextNode([MaybeLatin1] DOMString data);
   [NewObject, Func="IsNotUAWidget"]
   Comment createComment(DOMString data);
   [NewObject, Throws]
@@ -129,7 +129,7 @@ interface Document : Node {
 // https://html.spec.whatwg.org/multipage/dom.html#the-document-object
 partial interface Document {
   [UseCounter, Throws, NeedsSubjectPrincipal=NonSystem]
-  static Document parseHTMLUnsafe((TrustedHTML or DOMString) html, optional ParseHTMLUnsafeOptions options = {});
+  static Document parseHTMLUnsafe((TrustedHTML or [MaybeLatin1] DOMString) html, optional ParseHTMLUnsafeOptions options = {});
 
   [PutForwards=href, LegacyUnforgeable] readonly attribute Location? location;
   [SetterThrows]                           attribute DOMString domain;

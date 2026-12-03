@@ -16,6 +16,15 @@ static bool bufferStartsWithLiteralAtOffsetAssumeSufficientLength(
 
 // Returns the static atom of a value that is a single ASCII digit, or null.
 MOZ_ALWAYS_INLINE static nsHtml5String newSingleDigitAttributeValue(
+    const unsigned char* buf, int32_t length) {
+  if (length != 1) {
+    return nullptr;
+  }
+  char16_t c = buf[0];
+  return newSingleDigitAttributeValue(&c, 1);
+}
+
+MOZ_ALWAYS_INLINE static nsHtml5String newSingleDigitAttributeValue(
     const char16_t* buf, int32_t length) {
   if (length != 1 || buf[0] < '0' || buf[0] > '9') {
     return nullptr;

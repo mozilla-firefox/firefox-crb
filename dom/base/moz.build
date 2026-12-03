@@ -228,6 +228,7 @@ EXPORTS.mozilla.dom += [
     "NodeIterator.h",
     "NodeList.h",
     "NodeOwnedObjectList.h",
+    "nsAStringOrLatin1.h",
     "ParentProcessMessageManager.h",
     "PlacesBookmark.h",
     "PlacesBookmarkAddition.h",

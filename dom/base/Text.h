@@ -24,7 +24,7 @@ class Text : public CharacterData {
   void GetWholeText(nsAString& aWholeText);
 
   static already_AddRefed<Text> Constructor(const GlobalObject& aGlobal,
-                                            const nsAString& aData,
+                                            const nsAStringOrLatin1& aData,
                                             ErrorResult& aRv);
 
   nsresult BindToTree(BindContext&, nsINode& aParent) override;

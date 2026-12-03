@@ -81,7 +81,7 @@ void CharacterDataBuffer::ReleaseBuffer() {
   if (mState.mIs2b) {
     NS_RELEASE(m2b);
   } else if (mState.mLength && m1b && mState.mInHeap) {
-    free(const_cast<char*>(m1b));
+    StringBuffer::FromData(const_cast<char*>(m1b))->Release();
   }
 
   m1b = nullptr;
@@ -103,23 +103,8 @@ CharacterDataBuffer& CharacterDataBuffer::operator=(
       m2b = aOther.m2b;
       NS_ADDREF(m2b);
     } else {
-      m1b = static_cast<char*>(malloc(aOther.mState.mLength));
-      if (m1b) {
-        memcpy(const_cast<char*>(m1b), aOther.m1b, aOther.mState.mLength);
-      } else {
-        // allocate a buffer for a single REPLACEMENT CHARACTER
-        m2b = StringBuffer::Alloc(sizeof(char16_t) * 2).take();
-        if (!m2b) {
-          MOZ_CRASH("OOM!");
-        }
-        char16_t* data = static_cast<char16_t*>(m2b->Data());
-        data[0] = 0xFFFD;  // REPLACEMENT CHARACTER
-        data[1] = char16_t(0);
-        mState.mIs2b = true;
-        mState.mInHeap = true;
-        mState.mLength = 1;
-        return *this;
-      }
+      m1b = aOther.m1b;
+      aOther.Get1bBuffer()->AddRef();
     }
 
     mAllBits = aOther.mAllBits;
@@ -202,8 +187,62 @@ static inline int32_t FirstNon8Bit(const char16_t* str, const char16_t* end) {
   return FirstNon8BitUnvectorized(str, end);
 }
 
+static inline int32_t FirstNon8Bit(const unsigned char* str,
+                                   const unsigned char* end) {
+  return -1;
+}
+
+static inline void CopyTo2b(char16_t* aDst, const char16_t* aSrc,
+                            uint32_t aLength) {
+  memcpy(aDst, aSrc, aLength * sizeof(char16_t));
+}
+
+static inline void CopyTo2b(char16_t* aDst, const unsigned char* aSrc,
+                            uint32_t aLength) {
+  ConvertLatin1toUtf16(
+      mozilla::Span(reinterpret_cast<const char*>(aSrc), aLength),
+      mozilla::Span(aDst, aLength));
+}
+
+static inline void CopyTo1b(char* aDst, const char16_t* aSrc,
+                            uint32_t aLength) {
+  LossyConvertUtf16toLatin1(mozilla::Span(aSrc, aLength),
+                            mozilla::Span(aDst, aLength));
+}
+
+static inline void CopyTo1b(char* aDst, const unsigned char* aSrc,
+                            uint32_t aLength) {
+  memcpy(aDst, aSrc, aLength);
+}
+
 bool CharacterDataBuffer::SetTo(const char16_t* aBuffer, uint32_t aLength,
                                 bool aUpdateBidi, bool aForce2b) {
+  return SetToImpl(aBuffer, aLength, aUpdateBidi, aForce2b);
+}
+
+bool CharacterDataBuffer::SetTo(const unsigned char* aBuffer, uint32_t aLength,
+                                bool aUpdateBidi, bool aForce2b) {
+  return SetToImpl(aBuffer, aLength, aUpdateBidi, aForce2b);
+}
+
+bool CharacterDataBuffer::SetToLatin1Buffer(StringBuffer* aBuffer,
+                                            uint32_t aLength) {
+  MOZ_ASSERT(aLength);
+  MOZ_ASSERT(static_cast<const char*>(aBuffer->Data())[aLength] == 0);
+  if (MOZ_UNLIKELY(aLength > NS_MAX_CHARACTER_DATA_BUFFER_LENGTH)) {
+    return false;
+  }
+  aBuffer->AddRef();
+  ReleaseBuffer();
+  m1b = static_cast<const char*>(aBuffer->Data());
+  mState.mInHeap = true;
+  mState.mLength = aLength;
+  return true;
+}
+
+template <typename Char>
+bool CharacterDataBuffer::SetToImpl(const Char* aBuffer, uint32_t aLength,
+                                    bool aUpdateBidi, bool aForce2b) {
   if (MOZ_UNLIKELY(aLength > NS_MAX_CHARACTER_DATA_BUFFER_LENGTH)) {
     return false;
   }
@@ -225,7 +264,7 @@ bool CharacterDataBuffer::SetTo(const char16_t* aBuffer, uint32_t aLength,
                    (neededSize + AutoStringDefaultStorageSize)) {
       // Don't try to reuse the existing StringBuffer, if it would have lots of
       // unused space.
-      memcpy(m2b->Data(), aBuffer, neededSize);
+      CopyTo2b(static_cast<char16_t*>(m2b->Data()), aBuffer, aLength);
       static_cast<char16_t*>(m2b->Data())[aLength] = char16_t(0);
       mState.mLength = aLength;
       mState.mIsBidi = false;
@@ -251,8 +290,8 @@ bool CharacterDataBuffer::SetTo(const char16_t* aBuffer, uint32_t aLength,
     return true;
   }
 
-  const char16_t* ucp = aBuffer;
-  const char16_t* uend = aBuffer + aLength;
+  const Char* ucp = aBuffer;
+  const Char* uend = aBuffer + aLength;
 
   // Check if we can use a shared string
   if (!aForce2b &&
@@ -262,13 +301,13 @@ bool CharacterDataBuffer::SetTo(const char16_t* aBuffer, uint32_t aLength,
       ++ucp;
     }
 
-    const char16_t* start = ucp;
+    const Char* start = ucp;
     while (ucp < uend && *ucp == '\n') {
       ++ucp;
     }
-    const char16_t* endNewLine = ucp;
+    const Char* endNewLine = ucp;
 
-    char16_t space = ucp < uend && *ucp == '\t' ? '\t' : ' ';
+    Char space = ucp < uend && *ucp == '\t' ? '\t' : ' ';
     while (ucp < uend && *ucp == space) {
       ++ucp;
     }
@@ -312,7 +351,7 @@ bool CharacterDataBuffer::SetTo(const char16_t* aBuffer, uint32_t aLength,
     }
 
     ReleaseBuffer();
-    memcpy(newBuffer->Data(), aBuffer, aLength * sizeof(char16_t));
+    CopyTo2b(static_cast<char16_t*>(newBuffer->Data()), aBuffer, aLength);
     static_cast<char16_t*>(newBuffer->Data())[aLength] = char16_t(0);
 
     m2b = newBuffer.forget().take();
@@ -322,14 +361,15 @@ bool CharacterDataBuffer::SetTo(const char16_t* aBuffer, uint32_t aLength,
     }
   } else {
     // Use 1 byte storage because we can
-    char* buff = static_cast<char*>(malloc(aLength));
-    if (!buff) {
+    RefPtr<StringBuffer> newBuffer = StringBuffer::Alloc(aLength + 1);
+    if (!newBuffer) {
       return false;
     }
 
     ReleaseBuffer();
-    // Copy data
-    LossyConvertUtf16toLatin1(Span(aBuffer, aLength), Span(buff, aLength));
+    char* buff = static_cast<char*>(newBuffer.forget().take()->Data());
+    CopyTo1b(buff, aBuffer, aLength);
+    buff[aLength] = 0;
     m1b = buff;
     mState.mIs2b = false;
   }
@@ -360,6 +400,17 @@ void CharacterDataBuffer::CopyTo(char16_t* aDest, uint32_t aOffset,
 
 bool CharacterDataBuffer::Append(const char16_t* aBuffer, uint32_t aLength,
                                  bool aUpdateBidi, bool aForce2b) {
+  return AppendImpl(aBuffer, aLength, aUpdateBidi, aForce2b);
+}
+
+bool CharacterDataBuffer::Append(const unsigned char* aBuffer, uint32_t aLength,
+                                 bool aUpdateBidi, bool aForce2b) {
+  return AppendImpl(aBuffer, aLength, aUpdateBidi, aForce2b);
+}
+
+template <typename Char>
+bool CharacterDataBuffer::AppendImpl(const Char* aBuffer, uint32_t aLength,
+                                     bool aUpdateBidi, bool aForce2b) {
   if (!aLength) {
     return true;
   }
@@ -404,7 +455,7 @@ bool CharacterDataBuffer::Append(const char16_t* aBuffer, uint32_t aLength,
     }
 
     char16_t* data = static_cast<char16_t*>(buff->Data());
-    memcpy(data + mState.mLength, aBuffer, aLength * sizeof(char16_t));
+    CopyTo2b(data + mState.mLength, aBuffer, aLength);
     mState.mLength += aLength;
     m2b = buff;
     data[mState.mLength] = char16_t(0);
@@ -441,12 +492,12 @@ bool CharacterDataBuffer::Append(const char16_t* aBuffer, uint32_t aLength,
     char16_t* data = static_cast<char16_t*>(buff->Data());
     ConvertLatin1toUtf16(Span(m1b, mState.mLength), Span(data, mState.mLength));
 
-    memcpy(data + mState.mLength, aBuffer, aLength * sizeof(char16_t));
+    CopyTo2b(data + mState.mLength, aBuffer, aLength);
     mState.mLength += aLength;
     mState.mIs2b = true;
 
     if (mState.mInHeap) {
-      free(const_cast<char*>(m1b));
+      Get1bBuffer()->Release();
     }
     data[mState.mLength] = char16_t(0);
     m2b = buff;
@@ -461,30 +512,33 @@ bool CharacterDataBuffer::Append(const char16_t* aBuffer, uint32_t aLength,
   }
 
   // The new and the old data is all 1-byte
-  size_t size = mState.mLength + aLength;
-  MOZ_ASSERT(sizeof(char) == 1);
+  size_t size = mState.mLength + aLength + 1;
   char* buff;
-  if (mState.mInHeap) {
-    buff = static_cast<char*>(realloc(const_cast<char*>(m1b), size));
-    if (!buff) {
+  if (mState.mInHeap && !Get1bBuffer()->IsReadonly()) {
+    StringBuffer* newBuffer = StringBuffer::Realloc(Get1bBuffer(), size);
+    if (!newBuffer) {
       return false;
     }
+    buff = static_cast<char*>(newBuffer->Data());
   } else {
-    buff = static_cast<char*>(malloc(size));
-    if (!buff) {
+    StringBuffer* newBuffer = StringBuffer::Alloc(size).take();
+    if (!newBuffer) {
       return false;
     }
-
+    buff = static_cast<char*>(newBuffer->Data());
     memcpy(buff, m1b, mState.mLength);
+    if (mState.mInHeap) {
+      Get1bBuffer()->Release();
+    }
     mState.mInHeap = true;
   }
 
   // Copy aBuffer into buff.
-  LossyConvertUtf16toLatin1(Span(aBuffer, aLength),
-                            Span(buff + mState.mLength, aLength));
+  CopyTo1b(buff + mState.mLength, aBuffer, aLength);
 
   m1b = buff;
   mState.mLength += aLength;
+  buff[mState.mLength] = 0;
 
   return true;
 }
@@ -497,7 +551,7 @@ size_t CharacterDataBuffer::SizeOfExcludingThis(
   }
 
   if (mState.mInHeap) {
-    return aMallocSizeOf(m1b);
+    return Get1bBuffer()->SizeOfIncludingThisIfUnshared(aMallocSizeOf);
   }
 
   return 0;

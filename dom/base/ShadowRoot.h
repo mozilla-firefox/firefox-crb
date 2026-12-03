@@ -45,9 +45,10 @@ class CSSImportRule;
 class CustomElementRegistry;
 class Element;
 class HTMLInputElement;
-class OwningTrustedHTMLOrNullIsEmptyString;
+class OwningTrustedHTMLOrMaybeLatin1NullIsEmptyString;
 class TrustedHTMLOrString;
-class TrustedHTMLOrNullIsEmptyString;
+class TrustedHTMLOrMaybeLatin1String;
+class TrustedHTMLOrMaybeLatin1NullIsEmptyString;
 
 #define SHADOW_ROOT_FLAG_BIT(n_) \
   NODE_FLAG_BIT(NODE_TYPE_SPECIFIC_BITS_OFFSET + (n_))
@@ -367,15 +368,16 @@ class ShadowRoot final : public DocumentFragment, public DocumentOrShadowRoot {
                ErrorResult& aError);
 
   MOZ_CAN_RUN_SCRIPT
-  void SetHTMLUnsafe(const TrustedHTMLOrString& aHTML,
+  void SetHTMLUnsafe(const TrustedHTMLOrMaybeLatin1String& aHTML,
                      const SetHTMLUnsafeOptions& aOptions,
                      nsIPrincipal* aSubjectPrincipal, ErrorResult& aError);
 
   // @param aInnerHTML will always be of type `NullIsEmptyString`.
-  void GetInnerHTML(OwningTrustedHTMLOrNullIsEmptyString& aInnerHTML);
+  void GetInnerHTML(
+      OwningTrustedHTMLOrMaybeLatin1NullIsEmptyString& aInnerHTML);
 
   MOZ_CAN_RUN_SCRIPT void SetInnerHTML(
-      const TrustedHTMLOrNullIsEmptyString& aInnerHTML,
+      const TrustedHTMLOrMaybeLatin1NullIsEmptyString& aInnerHTML,
       nsIPrincipal* aSubjectPrincipal, ErrorResult& aError);
 
   void GetHTML(const GetHTMLOptions& aOptions, nsAString& aResult);

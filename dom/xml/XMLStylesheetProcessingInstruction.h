@@ -54,7 +54,7 @@ class XMLStylesheetProcessingInstruction final : public ProcessingInstruction,
   // LinkStyle
   void GetCharset(nsAString& aCharset) override;
 
-  virtual void SetDataInternal(const nsAString& aData,
+  virtual void SetDataInternal(const nsAStringOrLatin1& aData,
                                MutationEffectOnScript aMutationEffectOnScript,
                                mozilla::ErrorResult& rv) override;
 

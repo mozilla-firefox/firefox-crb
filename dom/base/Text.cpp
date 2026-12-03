@@ -115,7 +115,7 @@ void Text::GetWholeText(nsAString& aWholeText) {
 
 /* static */
 already_AddRefed<Text> Text::Constructor(const GlobalObject& aGlobal,
-                                         const nsAString& aData,
+                                         const nsAStringOrLatin1& aData,
                                          ErrorResult& aRv) {
   nsCOMPtr<nsPIDOMWindowInner> window =
       do_QueryInterface(aGlobal.GetAsSupports());

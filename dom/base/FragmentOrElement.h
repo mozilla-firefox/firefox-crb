@@ -16,6 +16,7 @@
 #include "mozilla/MemoryReporting.h"
 #include "mozilla/UniquePtr.h"
 #include "mozilla/dom/RadioGroupContainer.h"
+#include "mozilla/dom/nsAStringOrLatin1.h"
 #include "nsAtomHashKeys.h"
 #include "nsCycleCollectionParticipant.h"  // NS_DECL_CYCLE_*
 #include "nsIContent.h"                    // base class
@@ -76,11 +77,19 @@ class FragmentOrElement : public nsIContent {
   // nsINode interface methods
   virtual void GetTextContentInternal(nsAString& aTextContent,
                                       mozilla::OOMReporter& aError) override;
+  bool SetTextContentLatin1Internal(const nsACString& aTextContent,
+                                    ErrorResult& aError) override;
   virtual void SetTextContentInternal(
       const nsAString& aTextContent, nsIPrincipal* aSubjectPrincipal,
       mozilla::ErrorResult& aError,
       MutationEffectOnScript aMutationEffectOnScript) override;
 
+ private:
+  // Whether setting the text content to a non-empty string may reuse the sole
+  // text child.
+  bool MayReuseTextChildForTextContent();
+
+ public:
   // nsIContent interface methods
   const CharacterDataBuffer* GetCharacterDataBuffer() const override;
   uint32_t TextLength() const override;
@@ -392,7 +401,8 @@ class FragmentOrElement : public nsIContent {
 
  protected:
   void GetMarkup(bool aIncludeSelf, nsAString& aMarkup);
-  void SetInnerHTMLInternal(const nsAString& aInnerHTML, ErrorResult& aError);
+  void SetInnerHTMLInternal(const nsAStringOrLatin1& aInnerHTML,
+                            ErrorResult& aError);
 
   // Override from nsINode
   nsIContent::nsContentSlots* CreateSlots() override;

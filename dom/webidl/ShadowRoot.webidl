@@ -37,7 +37,7 @@ interface ShadowRoot : DocumentFragment
 
   // https://w3c.github.io/DOM-Parsing/#the-innerhtml-mixin
   [CEReactions, SetterThrows, SetterNeedsSubjectPrincipal=NonSystem]
-  attribute (TrustedHTML or [LegacyNullToEmptyString] DOMString) innerHTML;
+  attribute (TrustedHTML or [LegacyNullToEmptyString, MaybeLatin1] DOMString) innerHTML;
 
   // When JS invokes importNode or createElement, the binding code needs to
   // create a reflector, and so invoking those methods directly on the content
@@ -68,7 +68,7 @@ partial interface ShadowRoot {
 partial interface ShadowRoot {
   // https://html.spec.whatwg.org/#dom-shadowroot-sethtmlunsafe
   [CEReactions, UseCounter, NeedsSubjectPrincipal=NonSystem, Throws]
-  undefined setHTMLUnsafe((TrustedHTML or DOMString) html, optional SetHTMLUnsafeOptions options = {});
+  undefined setHTMLUnsafe((TrustedHTML or [MaybeLatin1] DOMString) html, optional SetHTMLUnsafeOptions options = {});
   DOMString getHTML(optional GetHTMLOptions options = {});
 };
 

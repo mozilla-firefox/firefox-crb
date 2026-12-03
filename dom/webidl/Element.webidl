@@ -264,11 +264,11 @@ partial interface Element {
 // https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#dom-parsing-and-serialization
 partial interface Element {
   [CEReactions, SetterNeedsSubjectPrincipal=NonSystem, Pure, SetterThrows, GetterCanOOM]
-  attribute (TrustedHTML or [LegacyNullToEmptyString] DOMString) innerHTML;
+  attribute (TrustedHTML or [LegacyNullToEmptyString, MaybeLatin1] DOMString) innerHTML;
   [CEReactions, SetterNeedsSubjectPrincipal=NonSystem, Pure, SetterThrows]
-  attribute (TrustedHTML or [LegacyNullToEmptyString] DOMString) outerHTML;
+  attribute (TrustedHTML or [LegacyNullToEmptyString, MaybeLatin1] DOMString) outerHTML;
   [CEReactions, NeedsSubjectPrincipal=NonSystem, Throws]
-  undefined insertAdjacentHTML(DOMString position, (TrustedHTML or DOMString) text);
+  undefined insertAdjacentHTML(DOMString position, (TrustedHTML or [MaybeLatin1] DOMString) text);
 };
 
 // https://dom.spec.whatwg.org/#dictdef-shadowrootinit
@@ -440,7 +440,7 @@ dictionary GetHTMLOptions {
 partial interface Element {
   // https://html.spec.whatwg.org/#dom-element-sethtmlunsafe
   [CEReactions, UseCounter, NeedsSubjectPrincipal=NonSystem, Throws]
-  undefined setHTMLUnsafe((TrustedHTML or DOMString) html, optional SetHTMLUnsafeOptions options = {});
+  undefined setHTMLUnsafe((TrustedHTML or [MaybeLatin1] DOMString) html, optional SetHTMLUnsafeOptions options = {});
   DOMString getHTML(optional GetHTMLOptions options = {});
 };
 

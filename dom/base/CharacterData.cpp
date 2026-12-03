@@ -119,6 +119,28 @@ void CharacterData::SetTextContentInternal(
   return SetNodeValueInternal(aTextContent, aError, aMutationEffectOnScript);
 }
 
+bool CharacterData::SetTextContentLatin1Internal(const nsACString& aTextContent,
+                                                 ErrorResult& aError) {
+  aError = SetTextFromLatin1(aTextContent, true,
+                             MutationEffectOnScript::DropTrustWorthiness);
+  return true;
+}
+
+void CharacterData::GetData(MaybeLatin1String& aData) const {
+  if (mBuffer.Is2b()) {
+    aData.AssignUTF16Buffer(
+        StringBuffer::FromData(const_cast<char16_t*>(mBuffer.Get2b())),
+        mBuffer.GetLength());
+    return;
+  }
+  if (StringBuffer* buffer = mBuffer.Get1bBuffer()) {
+    aData.AssignLatin1Buffer(buffer, mBuffer.GetLength());
+    return;
+  }
+  // The shared static strings are short enough to copy.
+  aData.AssignLatin1(mBuffer.Get1b(), mBuffer.GetLength());
+}
+
 void CharacterData::GetData(nsAString& aData) const {
   if (mBuffer.Is2b()) {
     aData.Truncate();
@@ -135,10 +157,20 @@ void CharacterData::GetData(nsAString& aData) const {
 }
 
 void CharacterData::SetDataInternal(
-    const nsAString& aData, MutationEffectOnScript aMutationEffectOnScript,
-    ErrorResult& aRv) {
-  nsresult rv = SetTextInternal(0, mBuffer.GetLength(), aData.BeginReading(),
-                                aData.Length(), true, aMutationEffectOnScript);
+    const nsAStringOrLatin1& aData,
+    MutationEffectOnScript aMutationEffectOnScript, ErrorResult& aRv) {
+  nsresult rv;
+  if (aData.IsLatin1()) {
+    const nsACString& latin1 = aData.Latin1();
+    rv = SetTextInternalImpl(
+        0, mBuffer.GetLength(),
+        reinterpret_cast<const unsigned char*>(latin1.BeginReading()),
+        latin1.Length(), true, aMutationEffectOnScript, nullptr,
+        latin1.GetStringBuffer());
+  } else {
+    rv = SetTextInternal(0, mBuffer.GetLength(), aData.UTF16().BeginReading(),
+                         aData.UTF16().Length(), true, aMutationEffectOnScript);
+  }
   if (NS_FAILED(rv)) {
     aRv.Throw(rv);
   }
@@ -208,11 +240,32 @@ void CharacterData::ReplaceDataInternal(
   }
 }
 
-nsresult CharacterData::SetTextInternal(
-    uint32_t aOffset, uint32_t aCount, const char16_t* aBuffer,
-    uint32_t aLength, bool aNotify,
-    MutationEffectOnScript aMutationEffectOnScript,
-    CharacterDataChangeInfo::Details* aDetails) {
+static inline void AppendToString(nsString& aDst, const char16_t* aBuffer,
+                                  uint32_t aLength) {
+  aDst.Append(aBuffer, aLength);
+}
+
+static inline void AppendToString(nsString& aDst, const unsigned char* aBuffer,
+                                  uint32_t aLength) {
+  AppendASCIItoUTF16(
+      Span(reinterpret_cast<const char*>(aBuffer), size_t(aLength)), aDst);
+}
+
+static inline bool BufferHasRTLChars(const char16_t* aBuffer,
+                                     uint32_t aLength) {
+  return HasRTLChars(Span(aBuffer, aLength));
+}
+
+static inline bool BufferHasRTLChars(const unsigned char* aBuffer,
+                                     uint32_t aLength) {
+  return false;
+}
+
+template <typename Char>
+nsresult CharacterData::SetTextInternalImpl(
+    uint32_t aOffset, uint32_t aCount, const Char* aBuffer, uint32_t aLength,
+    bool aNotify, MutationEffectOnScript aMutationEffectOnScript,
+    CharacterDataChangeInfo::Details* aDetails, StringBuffer* aSharedBuffer) {
   MOZ_ASSERT(aBuffer || !aLength, "Null buffer passed to SetTextInternal!");
 
   // sanitize arguments
@@ -252,8 +305,19 @@ nsresult CharacterData::SetTextInternal(
     // Replacing whole text or old text was empty.
     // If this is marked as "maybe modified frequently", the text should be
     // stored as char16_t since converting char* to char16_t* is expensive.
-    bool ok = mBuffer.SetTo(aBuffer, aLength, true,
-                            HasFlag(NS_MAYBE_MODIFIED_FREQUENTLY));
+    bool ok;
+    if constexpr (std::is_same_v<Char, unsigned char>) {
+      if (aSharedBuffer && aLength && !HasFlag(NS_MAYBE_MODIFIED_FREQUENTLY)) {
+        ok = mBuffer.SetToLatin1Buffer(aSharedBuffer, aLength);
+      } else {
+        ok = mBuffer.SetTo(aBuffer, aLength, true,
+                           HasFlag(NS_MAYBE_MODIFIED_FREQUENTLY));
+      }
+    } else {
+      MOZ_ASSERT(!aSharedBuffer);
+      ok = mBuffer.SetTo(aBuffer, aLength, true,
+                         HasFlag(NS_MAYBE_MODIFIED_FREQUENTLY));
+    }
     NS_ENSURE_TRUE(ok, NS_ERROR_OUT_OF_MEMORY);
   } else if (aOffset == textLength) {
     // Appending to existing.
@@ -277,9 +341,9 @@ nsresult CharacterData::SetTextInternal(
       mBuffer.AppendTo(to, 0, aOffset);
     }
     if (aLength) {
-      to.Append(aBuffer, aLength);
+      AppendToString(to, aBuffer, aLength);
       if (!bidi) {
-        bidi = HasRTLChars(Span(aBuffer, aLength));
+        bidi = BufferHasRTLChars(aBuffer, aLength);
       }
     }
     if (endOffset != textLength) {
@@ -321,6 +385,17 @@ nsresult CharacterData::SetTextInternal(
 
   return NS_OK;
 }
+
+template nsresult CharacterData::SetTextInternalImpl<char16_t>(
+    uint32_t aOffset, uint32_t aCount, const char16_t* aBuffer,
+    uint32_t aLength, bool aNotify,
+    MutationEffectOnScript aMutationEffectOnScript,
+    CharacterDataChangeInfo::Details* aDetails, StringBuffer* aSharedBuffer);
+template nsresult CharacterData::SetTextInternalImpl<unsigned char>(
+    uint32_t aOffset, uint32_t aCount, const unsigned char* aBuffer,
+    uint32_t aLength, bool aNotify,
+    MutationEffectOnScript aMutationEffectOnScript,
+    CharacterDataChangeInfo::Details* aDetails, StringBuffer* aSharedBuffer);
 
 //----------------------------------------------------------------------
 
@@ -484,6 +559,30 @@ nsresult CharacterData::AppendText(const char16_t* aBuffer, uint32_t aLength,
                                    bool aNotify) {
   return SetTextInternal(mBuffer.GetLength(), 0, aBuffer, aLength, aNotify,
                          MutationEffectOnScript::KeepTrustWorthiness);
+}
+
+nsresult CharacterData::SetText(const unsigned char* aBuffer, uint32_t aLength,
+                                bool aNotify) {
+  return SetTextInternalImpl(0, mBuffer.GetLength(), aBuffer, aLength, aNotify,
+                             MutationEffectOnScript::KeepTrustWorthiness,
+                             nullptr);
+}
+
+nsresult CharacterData::SetTextFromLatin1(
+    const nsACString& aLatin1, bool aNotify,
+    MutationEffectOnScript aMutationEffectOnScript) {
+  return SetTextInternalImpl(
+      0, mBuffer.GetLength(),
+      reinterpret_cast<const unsigned char*>(aLatin1.BeginReading()),
+      aLatin1.Length(), aNotify, aMutationEffectOnScript, nullptr,
+      aLatin1.GetStringBuffer());
+}
+
+nsresult CharacterData::AppendText(const unsigned char* aBuffer,
+                                   uint32_t aLength, bool aNotify) {
+  return SetTextInternalImpl(mBuffer.GetLength(), 0, aBuffer, aLength, aNotify,
+                             MutationEffectOnScript::KeepTrustWorthiness,
+                             nullptr);
 }
 
 bool CharacterData::TextIsOnlyWhitespace() {

@@ -5,6 +5,15 @@
 #include "nsHtml5Tokenizer.h"
 
 int32_t nsHtml5Tokenizer::StateLoopFastestSIMD(int32_t state, char16_t c,
+                                               int32_t pos, unsigned char* buf,
+                                               bool reconsume,
+                                               int32_t returnState,
+                                               int32_t endPos) {
+  MOZ_RELEASE_ASSERT(false, "Inconsistent build config");
+  return 0;
+}
+
+int32_t nsHtml5Tokenizer::StateLoopFastestSIMD(int32_t state, char16_t c,
                                                int32_t pos, char16_t* buf,
                                                bool reconsume,
                                                int32_t returnState,

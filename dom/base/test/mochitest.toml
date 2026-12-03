@@ -580,6 +580,9 @@ skip-if = [
 
 ["test_node_selected_flag_after_splitText.html"]
 
+["test_nodeValue_createTextNode_latin1.html"]
+support-files = ["file_nodeValue_xml_stylesheet.xhtml"]
+
 ["test_nodelist_holes.html"]
 
 ["test_omt_eager_baseline.html"]

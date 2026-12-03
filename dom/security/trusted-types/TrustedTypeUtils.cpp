@@ -288,8 +288,6 @@ static inline bool IsString(const TrustedTypeOrStringArg& aInput) {
     return aInput.IsString();
   }
   if constexpr (std::is_same_v<TrustedTypeOrStringArg,
-                               TrustedHTMLOrNullIsEmptyString> ||
-                std::is_same_v<TrustedTypeOrStringArg,
                                TrustedScriptOrNullIsEmptyString>) {
     return aInput.IsNullIsEmptyString();
   }
@@ -319,8 +317,6 @@ static inline const nsAString* GetAsString(
     return &aInput.GetAsString();
   }
   if constexpr (std::is_same_v<TrustedTypeOrStringArg,
-                               TrustedHTMLOrNullIsEmptyString> ||
-                std::is_same_v<TrustedTypeOrStringArg,
                                TrustedScriptOrNullIsEmptyString>) {
     return &aInput.GetAsNullIsEmptyString();
   }
@@ -337,9 +333,7 @@ static inline const nsAString* GetAsString(
 
 template <typename TrustedTypeOrStringArg>
 static inline bool IsTrustedType(const TrustedTypeOrStringArg& aInput) {
-  if constexpr (std::is_same_v<TrustedTypeOrStringArg, TrustedHTMLOrString> ||
-                std::is_same_v<TrustedTypeOrStringArg,
-                               TrustedHTMLOrNullIsEmptyString>) {
+  if constexpr (std::is_same_v<TrustedTypeOrStringArg, TrustedHTMLOrString>) {
     return aInput.IsTrustedHTML();
   }
   if constexpr (std::is_same_v<TrustedTypeOrStringArg, TrustedScriptOrString> ||
@@ -368,9 +362,7 @@ static inline bool IsTrustedType(const TrustedTypeOrStringArg& aInput) {
 template <typename TrustedTypeOrStringArg>
 static inline const nsAString* GetAsTrustedType(
     const TrustedTypeOrStringArg& aInput) {
-  if constexpr (std::is_same_v<TrustedTypeOrStringArg, TrustedHTMLOrString> ||
-                std::is_same_v<TrustedTypeOrStringArg,
-                               TrustedHTMLOrNullIsEmptyString>) {
+  if constexpr (std::is_same_v<TrustedTypeOrStringArg, TrustedHTMLOrString>) {
     return &aInput.GetAsTrustedHTML().mData;
   }
   if constexpr (std::is_same_v<TrustedTypeOrStringArg, TrustedScriptOrString> ||
@@ -624,8 +616,6 @@ MOZ_CAN_RUN_SCRIPT inline const nsAString* GetTrustedTypesCompliantString(
 
 IMPL_GET_TRUSTED_TYPES_COMPLIANT_STRING(TrustedHTMLOrString, TrustedHTML,
                                         const nsINode);
-IMPL_GET_TRUSTED_TYPES_COMPLIANT_STRING(TrustedHTMLOrNullIsEmptyString,
-                                        TrustedHTML, const nsINode);
 IMPL_GET_TRUSTED_TYPES_COMPLIANT_STRING(TrustedHTMLOrString, TrustedHTML,
                                         nsIGlobalObject);
 IMPL_GET_TRUSTED_TYPES_COMPLIANT_STRING(TrustedScriptOrString, TrustedScript,
@@ -642,6 +632,98 @@ IMPL_GET_TRUSTED_TYPES_COMPLIANT_STRING(TrustedScriptURLOrUSVString,
                                         TrustedScriptURL, const nsINode);
 IMPL_GET_TRUSTED_TYPES_COMPLIANT_STRING(OwningTrustedScriptURLOrString,
                                         TrustedScriptURL, nsIGlobalObject);
+
+static const MaybeLatin1String& GetAsMaybeLatin1String(
+    const TrustedHTMLOrMaybeLatin1NullIsEmptyString& aInput) {
+  return aInput.GetAsMaybeLatin1NullIsEmptyString();
+}
+
+static const MaybeLatin1String& GetAsMaybeLatin1String(
+    const TrustedHTMLOrMaybeLatin1String& aInput) {
+  return aInput.GetAsMaybeLatin1String();
+}
+
+template <typename TrustedHTMLOrMaybeLatin1, typename NodeOrGlobalObject>
+MOZ_CAN_RUN_SCRIPT static Maybe<nsAStringOrLatin1>
+GetTrustedTypesCompliantMaybeLatin1String(
+    const TrustedHTMLOrMaybeLatin1& aInput, const nsAString& aSink,
+    const nsAString& aSinkGroup, NodeOrGlobalObject& aNodeOrGlobalObject,
+    nsIPrincipal* aPrincipalOrNull, Maybe<nsAutoString>& aResultHolder,
+    ErrorResult& aError) {
+  if (aInput.IsTrustedHTML()) {
+    return Some(nsAStringOrLatin1(aInput.GetAsTrustedHTML().mData));
+  }
+  const MaybeLatin1String& string = GetAsMaybeLatin1String(aInput);
+  if (!string.IsLatin1()) {
+    const nsAString* input = &string.UTF16();
+    const nsAString* compliant = GetTrustedTypesCompliantString<TrustedHTML>(
+        input, aSink, aSinkGroup, aNodeOrGlobalObject, aPrincipalOrNull,
+        aResultHolder, aError);
+    if (!compliant) {
+      return Nothing();
+    }
+    return Some(nsAStringOrLatin1(*compliant));
+  }
+  {
+    nsIGlobalObject* globalObject = nullptr;
+    nsPIDOMWindowInner* piDOMWindowInner = nullptr;
+    RequireTrustedTypesForDirectiveState requireTrustedTypesForDirectiveState;
+    if (!PrepareExecutionOfTrustedTypesDefaultPolicy(
+            aNodeOrGlobalObject, aPrincipalOrNull, globalObject,
+            piDOMWindowInner, &requireTrustedTypesForDirectiveState, aError)) {
+      if (aError.Failed()) {
+        return Nothing();
+      }
+      return Some(nsAStringOrLatin1(string));
+    }
+  }
+  // The default policy deals with UTF-16.
+  nsAutoString utf16;
+  CopyASCIItoUTF16(string.Latin1(), utf16);
+  const nsAString* input = &utf16;
+  const nsAString* compliant = GetTrustedTypesCompliantString<TrustedHTML>(
+      input, aSink, aSinkGroup, aNodeOrGlobalObject, aPrincipalOrNull,
+      aResultHolder, aError);
+  if (!compliant) {
+    return Nothing();
+  }
+  if (compliant == input) {
+    MOZ_ASSERT(aResultHolder.isNothing());
+    aResultHolder.emplace(utf16);
+    return Some(nsAStringOrLatin1(*aResultHolder));
+  }
+  return Some(nsAStringOrLatin1(*compliant));
+}
+
+MOZ_CAN_RUN_SCRIPT Maybe<nsAStringOrLatin1> GetTrustedTypesCompliantString(
+    const TrustedHTMLOrMaybeLatin1NullIsEmptyString& aInput,
+    const nsAString& aSink, const nsAString& aSinkGroup, const nsINode& aNode,
+    nsIPrincipal* aPrincipalOrNull, Maybe<nsAutoString>& aResultHolder,
+    ErrorResult& aError) {
+  return GetTrustedTypesCompliantMaybeLatin1String(aInput, aSink, aSinkGroup,
+                                                   aNode, aPrincipalOrNull,
+                                                   aResultHolder, aError);
+}
+
+MOZ_CAN_RUN_SCRIPT Maybe<nsAStringOrLatin1> GetTrustedTypesCompliantString(
+    const TrustedHTMLOrMaybeLatin1String& aInput, const nsAString& aSink,
+    const nsAString& aSinkGroup, const nsINode& aNode,
+    nsIPrincipal* aPrincipalOrNull, Maybe<nsAutoString>& aResultHolder,
+    ErrorResult& aError) {
+  return GetTrustedTypesCompliantMaybeLatin1String(aInput, aSink, aSinkGroup,
+                                                   aNode, aPrincipalOrNull,
+                                                   aResultHolder, aError);
+}
+
+MOZ_CAN_RUN_SCRIPT Maybe<nsAStringOrLatin1> GetTrustedTypesCompliantString(
+    const TrustedHTMLOrMaybeLatin1String& aInput, const nsAString& aSink,
+    const nsAString& aSinkGroup, nsIGlobalObject& aGlobalObject,
+    nsIPrincipal* aPrincipalOrNull, Maybe<nsAutoString>& aResultHolder,
+    ErrorResult& aError) {
+  return GetTrustedTypesCompliantMaybeLatin1String(
+      aInput, aSink, aSinkGroup, aGlobalObject, aPrincipalOrNull, aResultHolder,
+      aError);
+}
 
 MOZ_CAN_RUN_SCRIPT const nsAString*
 GetTrustedTypesCompliantStringForTrustedHTML(const nsAString& aInput,

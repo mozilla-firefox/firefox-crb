@@ -104,6 +104,98 @@ TEST(HtmlSimd, TestWriteThrough)
   }
 }
 
+template <typename OutT>
+static void TestLatin1WriteThrough(
+    int32_t (*const aAccelerate)(const unsigned char*, const unsigned char*,
+                                 OutT*),
+    unsigned char aStopChar) {
+  // Two full strides followed by a partial one.
+  constexpr int32_t length = 40;
+  constexpr int32_t fullStrides = length / 16 * 16;
+  constexpr OutT sentinel = OutT(0xCA);
+  for (int32_t stop = 0; stop <= length; stop++) {
+    SCOPED_TRACE(stop);
+    unsigned char input[length + 1];
+    for (int32_t i = 0; i <= length; i++) {
+      // Include bytes with the high bit set to check zero extension.
+      input[i] = (i % 3) ? (unsigned char)('a' + i % 26)
+                         : (unsigned char)(0xC0 + i % 32);
+    }
+    input[stop] = aStopChar;
+    OutT output[length + 16];
+    std::fill_n(output, length + 16, sentinel);
+    int32_t advance = aAccelerate(input, input + length, output);
+    ASSERT_EQ(advance, std::min(stop, fullStrides));
+    for (int32_t i = 0; i < advance; i++) {
+      ASSERT_EQ(output[i], OutT(input[i]));
+    }
+    int32_t written = stop < fullStrides ? (stop / 16 + 1) * 16 : fullStrides;
+    ASSERT_TRUE(std::all_of(output + written, output + length + 16,
+                            [](OutT c) { return c == sentinel; }));
+  }
+}
+
+TEST(HtmlSimd, TestLatin1WriteThrough)
+{
+  using namespace mozilla::htmlaccel;
+  for (unsigned char stopChar : {'\0', '<', '&', '\r'}) {
+    TestLatin1WriteThrough<unsigned char>(AccelerateDataWriteThroughFastest,
+                                          stopChar);
+    TestLatin1WriteThrough<char16_t>(AccelerateDataWriteThroughFastest,
+                                     stopChar);
+  }
+  for (unsigned char stopChar : {'\0', '<', '-', '\r'}) {
+    TestLatin1WriteThrough<char16_t>(AccelerateCommentFastest, stopChar);
+  }
+  for (unsigned char stopChar : {'\0', '\'', '&', '\r'}) {
+    TestLatin1WriteThrough<char16_t>(
+        AccelerateAttributeValueSingleQuotedFastest, stopChar);
+  }
+  for (unsigned char stopChar : {'\0', '"', '&', '\r'}) {
+    TestLatin1WriteThrough<char16_t>(
+        AccelerateAttributeValueDoubleQuotedFastest, stopChar);
+  }
+}
+
+TEST(HtmlSimd, TestLatin1Advancement)
+{
+  using namespace mozilla::htmlaccel;
+  unsigned char input[32];
+  std::fill(std::begin(input), std::end(input), (unsigned char)0xE9);
+  ASSERT_EQ(AccelerateDataFastest(input, input + 32), 32);
+  ASSERT_EQ(AcceleratePlaintextFastest(input, input + 32), 32);
+  input[20] = ']';
+  ASSERT_EQ(AccelerateCdataSectionFastest(input, input + 32), 20);
+  ASSERT_EQ(AccelerateRawtextFastest(input, input + 32), 32);
+  input[18] = '<';
+  ASSERT_EQ(AccelerateRawtextFastest(input, input + 32), 18);
+  ASSERT_EQ(AccelerateScriptDataEscapedFastest(input, input + 32), 18);
+  input[17] = '&';
+  ASSERT_EQ(AccelerateDataFastest(input, input + 32), 17);
+  ASSERT_EQ(AccelerateRawtextFastest(input, input + 32), 18);
+  ASSERT_TRUE(ContainsMarkup(input, input + 32));
+  ASSERT_FALSE(ContainsMarkup(input, input + 17));
+}
+
+TEST(HtmlSimd, TestWidenLatin1)
+{
+  for (size_t length = 0; length <= 40; length++) {
+    SCOPED_TRACE(length);
+    unsigned char input[40];
+    for (size_t i = 0; i < 40; i++) {
+      input[i] = (unsigned char)(0x7A + i * 7);
+    }
+    char16_t output[41];
+    std::fill_n(output, 41, char16_t(0xCACA));
+    mozilla::htmlaccel::WidenLatin1(input, length, output);
+    for (size_t i = 0; i < length; i++) {
+      ASSERT_EQ(output[i], char16_t(input[i]));
+    }
+    ASSERT_TRUE(std::all_of(output + length, output + 41,
+                            [](char16_t c) { return c == 0xCACA; }));
+  }
+}
+
 TEST(HtmlSimd, TestCollectLessThanAndAmpersand)
 {
   using mozilla::htmlaccel::CollectLessThanAndAmpersand;
