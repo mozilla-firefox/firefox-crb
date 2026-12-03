@@ -11,6 +11,7 @@
 #include "mozilla/WebRequestService.h"
 #include "mozilla/extensions/MatchPattern.h"
 #include "mozilla/extensions/WebExtensionPolicy.h"
+#include "mozilla/extensions/WebRequestInfo.h"
 
 #include "mozilla/Attributes.h"
 #include "mozilla/LinkedList.h"
@@ -272,12 +273,6 @@ class ChannelWrapper final : public DOMEventTargetHelper,
   const URLInfo& FinalURLInfo() const;
   const URLInfo* DocumentURLInfo() const;
 
-  uint64_t BrowsingContextId(nsILoadInfo* aLoadInfo) const;
-
-  nsresult GetFrameAncestors(
-      nsILoadInfo* aLoadInfo,
-      nsTArray<dom::MozFrameAncestorInfo>& aFrameAncestors) const;
-
   static uint64_t GetNextId() {
     static uint64_t sNextId = 1;
     return ++sNextId;
@@ -307,8 +302,9 @@ class ChannelWrapper final : public DOMEventTargetHelper,
 
   RefPtr<ChannelWrapperStub> mStub;
 
-  mutable Maybe<URLInfo> mFinalURLInfo;
-  mutable Maybe<URLInfo> mDocumentURLInfo;
+  WebRequestInfo& Info() const;
+  // Reset when the channel changes.
+  mutable Maybe<WebRequestInfo> mInfo;
 
   UniquePtr<WebRequestChannelEntry> mChannelEntry;
 
