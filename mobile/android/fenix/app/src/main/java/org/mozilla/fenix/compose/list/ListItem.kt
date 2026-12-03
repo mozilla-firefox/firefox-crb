@@ -55,6 +55,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -408,6 +410,7 @@ private fun IconListItemAfterIcon(
  * @param maxDescriptionLines An optional maximum number of lines for the description text to span.
  * @param enabled Controls the enabled state of the list item. When `false`, the list item will not be clickable.
  * @param showButtonAfter [Boolean] That indicates whether the [RadioButton] is after the [ListItem].
+ * @param contentPadding The spacing values to be applied to the internal content of the list item.
  * @param onClick Called when the user clicks on the item.
  */
 @Composable
@@ -420,6 +423,11 @@ fun RadioButtonListItem(
     maxDescriptionLines: Int = 1,
     enabled: Boolean = true,
     showButtonAfter: Boolean = false,
+    contentPadding: PaddingValues =
+        PaddingValues(
+            horizontal = FirefoxTheme.layout.space.dynamic200,
+            vertical = FirefoxTheme.layout.space.static150,
+        ),
     onClick: (() -> Unit),
 ) {
     val radioButton: @Composable RowScope.() -> Unit = {
@@ -449,8 +457,63 @@ fun RadioButtonListItem(
         maxDescriptionLines = maxDescriptionLines,
         enabled = enabled,
         onClick = onClick,
+        contentPadding = contentPadding,
         beforeListItemAction = if (showButtonAfter) EmptyListItemSlot else radioButton,
         afterListItemAction = if (showButtonAfter) radioButton else EmptyListItemSlot,
+    )
+}
+
+/**
+ * List item used to display a label with an optional description text and a [Checkbox] at the beginning.
+ *
+ * @param label The label in the list item.
+ * @param checked [Boolean] That indicates whether the [Checkbox] is currently checked.
+ * @param modifier [Modifier] to be applied to the layout.
+ * @param maxLabelLines An optional maximum number of lines for the label text to span.
+ * @param description An optional description text below the label.
+ * @param maxDescriptionLines An optional maximum number of lines for the description text to span.
+ * @param enabled Controls the enabled state of the list item. When `false`, the list item will not be clickable.
+ * @param contentPadding The spacing values to be applied to the internal content of the list item.
+ * @param onClick Called with the new checked state when the user clicks on the item.
+ */
+@Composable
+fun CheckboxListItem(
+    label: String,
+    checked: Boolean,
+    modifier: Modifier = Modifier,
+    maxLabelLines: Int = 1,
+    description: String? = null,
+    maxDescriptionLines: Int = 1,
+    enabled: Boolean = true,
+    contentPadding: PaddingValues =
+        PaddingValues(
+            horizontal = FirefoxTheme.layout.space.dynamic200,
+            vertical = FirefoxTheme.layout.space.static150,
+        ),
+    onClick: (Boolean) -> Unit,
+) {
+    ListItem(
+        label = label,
+        modifier =
+            modifier.semantics(mergeDescendants = true) {
+                toggleableState = ToggleableState(checked)
+                role = Role.Checkbox
+                if (!enabled) disabled()
+            },
+        maxLabelLines = maxLabelLines,
+        description = description,
+        maxDescriptionLines = maxDescriptionLines,
+        enabled = enabled,
+        onClick = { onClick(!checked) },
+        contentPadding = contentPadding,
+        beforeListItemAction = {
+            Checkbox(
+                checked = checked,
+                onCheckedChange = onClick,
+                modifier = Modifier.size(ICON_SIZE).clearAndSetSemantics {},
+                enabled = enabled,
+            )
+        },
     )
 }
 
@@ -1193,6 +1256,27 @@ private fun RadioButtonListItemPreview() {
                     onClick = { onOptionSelected(text) },
                 )
             }
+        }
+    }
+}
+
+@Composable
+@PreviewLightDark
+private fun CheckboxListItemPreview() {
+    FirefoxTheme {
+        Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
+            CheckboxListItem(
+                label = "Checkbox item",
+                description = "Checkbox item description",
+                checked = true,
+                onClick = {},
+            )
+            CheckboxListItem(
+                label = "Checkbox item",
+                checked = false,
+                enabled = false,
+                onClick = {},
+            )
         }
     }
 }
