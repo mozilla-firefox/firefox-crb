@@ -13,6 +13,8 @@ const localization = new Localization(
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
+const PREF_AGENT_ENABLED = "browser.smartwindow.agent.enabled";
+
 const SUPPORTED_REGIONS_DEFAULT = [
   ["US", ["*"]],
   ["CA", ["en-*"]],
@@ -20,6 +22,7 @@ const SUPPORTED_REGIONS_DEFAULT = [
 ];
 
 const lazy = XPCOMUtils.declareLazy({
+  agentEnabled: { pref: PREF_AGENT_ENABLED, default: false },
   AGENT_UI_TYPES:
     "moz-src:///browser/components/aiwindow/ui/modules/AgentUI.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
@@ -568,5 +571,14 @@ export const MonitorUIUtils = {
       lazy.Region.home,
       Services.locale.appLocaleAsBCP47
     );
+  },
+
+  /**
+   * Whether an agent command can run right now.
+   *
+   * @returns {boolean}
+   */
+  isAgentCommandAvailable() {
+    return lazy.agentEnabled && this.isMonitorRegionSupported();
   },
 };
