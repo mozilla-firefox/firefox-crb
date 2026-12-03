@@ -21,6 +21,20 @@ a defined cadence and built into one of our Firefox products which are released
 through what is commonly referred to as {ref}`Channels <channel>`:
 Firefox Nightly, Firefox Beta, and Firefox Release.
 
+```{mermaid}
+flowchart LR
+    patch["Patch<br/>(Bugzilla + Phabricator)"] -->|Lando| main[(firefox-main)]
+    main -->|every 12 hours| nightly([Firefox Nightly])
+    main ==>|"Merge Day<br/>every 2 weeks"| beta[(firefox-beta)]
+    beta -->|3 builds a week| betach([Firefox Beta])
+    beta -.-> devedition([Developer Edition])
+    beta ==>|"end of the Beta cycle<br/>Release Candidate"| release[(firefox-release)]
+    release -->|"go-live Tuesday at 25%<br/>Thursday at 100%"| releasech([Firefox Release])
+    release -.->|"dot releases<br/>planned one week later,<br/>chemspills as needed"| releasech
+    main -.->|"uplift<br/>approved by Relman"| beta
+    main -.->|uplift| release
+```
+
 [Firefox Nightly](https://whattrainisitnow.com/release/?version=nightly) offers access
 to the latest feature work still under active development. Released every 12 hours with all
 the changes that have {ref}`landed <landing>` on firefox-main for Desktop and Android.
@@ -87,6 +101,31 @@ begin. After merging to Beta, the code stabilizes over a 2 week period (along wi
 that merged from firefox-main from that development cycle). At the end of the Beta cycle, a
 release candidate ({ref}`RC <rc>`) build is generated, tested thoroughly, and eventually is released
 as the next major version of Firefox.
+
+```{mermaid}
+flowchart LR
+    subgraph c1 ["Weeks 1-2"]
+        direction TB
+        n1["Nightly N"]
+        b1["Beta N-1"]
+        r1["Release N-2"]
+    end
+    subgraph c2 ["Weeks 3-4"]
+        direction TB
+        n2["Nightly N+1"]
+        b2["Beta N"]
+        r2["Release N-1"]
+    end
+    subgraph c3 ["Weeks 5-6"]
+        direction TB
+        n3["Nightly N+2"]
+        b3["Beta N+1"]
+        r3["Release N"]
+    end
+    n1 -->|merge| b2 -->|release| r3
+    n2 -->|merge| b3
+    b1 -->|release| r2
+```
 
 Further Reading/Useful links:
 
