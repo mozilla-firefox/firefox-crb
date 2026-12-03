@@ -1357,16 +1357,17 @@ class nsIFrame : public nsQueryFrame {
   nsPoint GetPositionIgnoringScrolling() const;
 
   /**
-   * Just like GetPositionIgnoringScrolling(). In addition, if this frame is
-   * sticky positioned, return the position as if its scroll container were at
-   * its initial scroll position. That is, the returned position doesn't change
-   * as its scroll container scrolls.
+   * Just like GetPositionIgnoringScrolling(). In addition, ignore any other
+   * scroll-related position change through mechanisms as sticky positioning.
    *
    * Anchor positioning needs this to resolve anchor() against a
    * scroll-invariant anchor position, and to compensate by how far the anchor
    * has actually moved.
+   *
+   * TODO(dshin): Ideally, this should replace `GetPositionIgnoringScrolling`,
+   * but some callers of that seem to rely the current behaviour...
    */
-  nsPoint GetPositionIgnoringScrollingAndSticky() const;
+  nsPoint GetPositionIgnoringScrollingAndScrollAffectinng() const;
 
 #define NS_DECLARE_FRAME_PROPERTY_WITH_DTOR(prop, type, dtor)              \
   static const mozilla::FramePropertyDescriptor<type>* prop() {            \
