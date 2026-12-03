@@ -1874,6 +1874,18 @@ void ContentParent::ProcessingError(Result aCode, const char* aReason) {
   }
 }
 
+void ContentParent::HandleFatalError(const char* aErrorMsg) {
+  // Kill the content process instead of crashing the parent, as for IPC_FAIL.
+#ifndef FUZZING
+  mozilla::ipc::ProtocolErrorBreakpoint(aErrorMsg);
+#endif
+#if defined(DEBUG) && !defined(FUZZING)
+  MOZ_CRASH_UNSAFE_PRINTF("IPC FatalError in a PContent actor: %s",
+                          aErrorMsg);
+#endif
+  ProcessingError(MsgProcessingError, aErrorMsg);
+}
+
 void ContentParent::ActorDestroy(ActorDestroyReason why) {
 #ifdef FUZZING_SNAPSHOT
   MOZ_FUZZING_IPC_DROP_PEER("ContentParent::ActorDestroy");
