@@ -77,6 +77,7 @@ export class SidebarWidgetStudio extends SidebarPage {
     emptyState: "#empty-state",
     picker: "moz-segmented-control",
     placeholder: "widget-placeholder",
+    signInButton: "#sign-in-button",
   };
 
   // The more button and its menu live in the shared sidebar header, not in
@@ -147,6 +148,13 @@ export class SidebarWidgetStudio extends SidebarPage {
     let card = this.#cardFor(widget);
     await card?.updateComplete;
     card?.querySelector(".move-to-sidebar-button")?.focus();
+  }
+
+  async #focusPickerOrSignInButton() {
+    let fallback = this.picker ?? this.signInButton;
+    // moz-button ignores focus() until it has rendered.
+    await fallback?.updateComplete;
+    fallback?.focus();
   }
 
   async #moveToSidebar(widget) {
@@ -277,6 +285,7 @@ export class SidebarWidgetStudio extends SidebarPage {
       this.composer ??
       this.placeholder ??
       this.composeButton ??
+      this.signInButton ??
       this.picker
     )?.focus();
   }
@@ -323,7 +332,8 @@ export class SidebarWidgetStudio extends SidebarPage {
 
   /**
    * Moves focus to the next card in view, else the previous one, else the
-   * picker, once the card that had focus has left the view.
+   * picker or the sign-in button, once the card that had focus has left the
+   * view.
    *
    * @returns {boolean} whether the leaving card is gone and focus was moved
    */
@@ -339,7 +349,7 @@ export class SidebarWidgetStudio extends SidebarPage {
     if (widget) {
       this.#focusMoveToSidebarButton(widget);
     } else {
-      this.picker?.focus();
+      this.#focusPickerOrSignInButton();
     }
     return true;
   }
@@ -634,11 +644,24 @@ export class SidebarWidgetStudio extends SidebarPage {
     );
   }
 
+  #signInButtonTemplate() {
+    return html`<moz-button
+      id="sign-in-button"
+      type="primary"
+      data-l10n-id="widget-studio-sign-in-button"
+      ?disabled=${this.authentication.pending}
+      @click=${() => this.authentication.signIn()}
+    ></moz-button>`;
+  }
+
+  get #signedOut() {
+    return (
+      !this.authentication.isStatusPending && !this.authentication.authenticated
+    );
+  }
+
   signInTemplate() {
-    if (
-      this.authentication.isStatusPending ||
-      this.authentication.authenticated
-    ) {
+    if (!this.#signedOut || this.widgets.all.length) {
       return nothing;
     }
     return html`<section id="sign-in-prompt">
@@ -654,13 +677,7 @@ export class SidebarWidgetStudio extends SidebarPage {
           support-page=${CUSTOM_WIDGETS_SUPPORT_PAGE}
           @click=${this.#openLearnMore}
         ></a>
-        <moz-button
-          id="sign-in-button"
-          type="primary"
-          data-l10n-id="widget-studio-sign-in-button"
-          ?disabled=${this.authentication.pending}
-          @click=${() => this.authentication.signIn()}
-        ></moz-button>
+        ${this.#signInButtonTemplate()}
       </div>
       <p
         id="sign-in-example-heading"
@@ -700,6 +717,23 @@ export class SidebarWidgetStudio extends SidebarPage {
         alt=""
       />
     </section>`;
+  }
+
+  signInMessageTemplate() {
+    if (!this.#signedOut || !this.widgets.all.length) {
+      return nothing;
+    }
+    return html`<div
+      id="sign-in-message"
+      role="group"
+      aria-labelledby="sign-in-message-text"
+    >
+      <p
+        id="sign-in-message-text"
+        data-l10n-id="widget-studio-signed-out-message"
+      ></p>
+      ${this.#signInButtonTemplate()}
+    </div>`;
   }
 
   get #showsPlaceholder() {
@@ -758,7 +792,7 @@ export class SidebarWidgetStudio extends SidebarPage {
         <slot></slot>
       </div>
       ${this.emptyStateTemplate()} ${this.placeholderTemplate()}
-      ${this.composerTemplate()}`;
+      ${this.composerTemplate()} ${this.signInMessageTemplate()}`;
   }
 }
 
