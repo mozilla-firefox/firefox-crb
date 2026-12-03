@@ -278,12 +278,9 @@ export const AIWindow = {
   },
 
   hasActiveChatInBrowser(browser) {
-    const aiWindowElement =
-      browser?.contentDocument?.querySelector("ai-window");
-    if (!aiWindowElement) {
-      return false;
-    }
-    return aiWindowElement.classList.contains("chat-active");
+    return !!lazy.AIWindowUI.findAiWindow(browser)?.classList.contains(
+      "chat-active"
+    );
   },
 
   _onAIWindowEnabledPrefChange() {
@@ -625,28 +622,15 @@ export const AIWindow = {
     lazy.AIWindowUI.openSidebar(win, conversation);
     lazy.AIWindowUI.focusSidebar(win);
 
-    try {
-      const sidebar = win.document.getElementById("ai-window-box");
-      const aiBrowser = sidebar?.querySelector("#ai-window-browser");
-      const aiWindow = aiBrowser?.contentDocument?.querySelector("ai-window");
-      if (aiWindow?.reloadAndContinue) {
-        aiWindow.reloadAndContinue(conversation);
-        return;
-      }
-    } catch {
-      // Content may not be loaded yet
+    const aiBrowser = win.document.getElementById(lazy.AIWindowUI.BROWSER_ID);
+    const aiWindow = lazy.AIWindowUI.findAiWindow(aiBrowser);
+    if (aiWindow) {
+      aiWindow.reloadAndContinue(conversation);
+      return;
     }
 
     // Sidebar content isn't ready; set a flag for it to pick up on load
-    try {
-      const sidebar = win.document.getElementById("ai-window-box");
-      const aiBrowser = sidebar?.querySelector("#ai-window-browser");
-      if (aiBrowser) {
-        aiBrowser.setAttribute("data-continue-streaming", "true");
-      }
-    } catch {
-      // Sidebar may not be available
-    }
+    aiBrowser?.setAttribute("data-continue-streaming", "true");
   },
 
   /**
@@ -678,7 +662,7 @@ export const AIWindow = {
       inBackground: true,
       resolveOnContentBrowserCreated: browser => {
         const submit = () =>
-          browser.contentDocument.querySelector("ai-window").submitChatMessage({
+          lazy.AIWindowUI.findAiWindow(browser).submitChatMessage({
             text,
             submitType: "menu",
             contextPageUrl: null,
@@ -688,7 +672,7 @@ export const AIWindow = {
         // AIWINDOW_URL is the Smart Window's new tab page, so this may be the
         // preloaded new tab browser, whose ai-window connected before it had a
         // tab and will not connect again.
-        if (browser.contentDocument?.querySelector("ai-window")?.conversation) {
+        if (lazy.AIWindowUI.findAiWindow(browser)?.conversation) {
           submit();
           return;
         }
@@ -1083,13 +1067,12 @@ export const AIWindow = {
    * @returns {SmartbarInput | null}
    */
   getSmartbarForWindow(window) {
-    // In principle we could be called when some other tab is loaded, even in
-    // a remote process, which means contentDocument would be null.
-    // Even if we _do_ have aiWindow.html loaded, the smartbar might not be in
-    // the DOM yet (it gets constructed lazily) - hence the nullchecks.
-    let { contentDocument } = window.gBrowser.selectedBrowser;
-    let aiWindowCE = contentDocument?.querySelector("ai-window");
-    return aiWindowCE?.shadowRoot.getElementById("ai-window-smartbar");
+    // The selected tab may show another page, or its Smartbar may not be
+    // created yet.
+    return (
+      lazy.AIWindowUI.findAiWindow(window.gBrowser.selectedBrowser)?.smartbar ??
+      null
+    );
   },
 
   // AIFeature interface implementation
