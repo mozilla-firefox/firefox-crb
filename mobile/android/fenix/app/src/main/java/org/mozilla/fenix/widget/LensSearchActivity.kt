@@ -12,14 +12,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.net.toUri
-import mozilla.components.feature.intent.ext.sanitize
 import mozilla.components.support.ktx.android.net.isHttpOrHttps
 import mozilla.components.support.ktx.kotlin.toNormalizedUrl
 import org.mozilla.fenix.GleanMetrics.SearchWidget
 import org.mozilla.fenix.HomeActivity
-import org.mozilla.fenix.IntentReceiverActivity
 import org.mozilla.fenix.components.lens.CameraMode
 import org.mozilla.fenix.components.lens.LensCameraActivity
+import org.mozilla.fenix.components.lens.forwardLensResultToBrowser
 import org.mozilla.fenix.components.showQrScanConfirmationDialog
 import org.mozilla.fenix.components.showQrScanInvalidUrlDialog
 
@@ -64,7 +63,7 @@ class LensSearchActivity : AppCompatActivity() {
             return
         }
 
-        data?.getStringExtra(LensCameraActivity.EXTRA_LENS_RESULT_URL)?.let { forwardToBrowser(it) }
+        data?.getStringExtra(LensCameraActivity.EXTRA_LENS_RESULT_URL)?.let { forwardLensResultToBrowser(it) }
         finish()
     }
 
@@ -80,20 +79,11 @@ class LensSearchActivity : AppCompatActivity() {
             showQrScanConfirmationDialog(
                 url = normalizedUrl,
                 onConfirm = {
-                    forwardToBrowser(normalizedUrl)
+                    forwardLensResultToBrowser(normalizedUrl)
                     finish()
                 },
                 onDeny = ::finish,
             )
         }
-    }
-
-    private fun forwardToBrowser(urlOrSearchTerm: String) {
-        val intent =
-            Intent(this, IntentReceiverActivity::class.java).apply {
-                putExtra(HomeActivity.OPEN_TO_BROWSER_AND_LOAD, true)
-                putExtra(HomeActivity.LENS_RESULT_URL, urlOrSearchTerm)
-            }
-        startActivity(intent.sanitize())
     }
 }
