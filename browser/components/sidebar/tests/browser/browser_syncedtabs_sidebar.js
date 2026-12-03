@@ -784,3 +784,299 @@ add_task(async function test_open_in_new_container_tab_context_menu() {
   SidebarController.hide();
   sandbox.restore();
 });
+
+const tabGroupClients = [
+  {
+    id: 1,
+    type: "client",
+    name: "My desktop",
+    clientType: "desktop",
+    lastModified: 1655730486760,
+    tabGroups: {
+      "group-1": {
+        id: "group-1",
+        name: "Research",
+        color: "blue",
+        collapsed: false,
+      },
+      "group-2": {
+        id: "group-2",
+        name: "",
+        color: "not-a-color",
+        collapsed: false,
+      },
+    },
+    tabs: [
+      {
+        title: "Grouped one",
+        url: "https://example.com/grouped-one",
+        tabGroupId: "group-1",
+      },
+      {
+        title: "Ungrouped",
+        url: "https://example.com/ungrouped",
+        tabGroupId: "",
+      },
+      {
+        title: "Grouped two",
+        url: "https://example.com/grouped-two",
+        tabGroupId: "group-1",
+      },
+      {
+        title: "Unnamed group",
+        url: "https://example.com/unnamed-group",
+        tabGroupId: "group-2",
+      },
+      {
+        title: "Unknown group",
+        url: "https://example.com/unknown-group",
+        tabGroupId: "group-3",
+      },
+    ].map((tab, i) => ({
+      ...tab,
+      device: "My desktop",
+      deviceType: "desktop",
+      type: "tab",
+      icon: "page-icon:https://example.com/",
+      lastUsed: 1655730486 - i,
+      client: 1,
+      fxaDeviceId: "1",
+      availableCommands: {},
+    })),
+  },
+];
+
+add_task(async function test_tab_groups() {
+  const sandbox = createSandbox();
+  sandbox.stub(lazy.SyncedTabsErrorHandler, "getErrorType").returns(null);
+  sandbox.stub(lazy.TabsSetupFlowManager, "uiStateIndex").value(4);
+  sandbox.stub(lazy.SyncedTabs, "getTabClients").resolves(tabGroupClients);
+  sandbox
+    .stub(lazy.SyncedTabs, "createRecentTabsList")
+    .resolves(tabGroupClients.flatMap(client => client.tabs));
+
+  await SidebarController.show("viewTabsSidebar");
+  const { contentDocument, contentWindow } = SidebarController.browser;
+  const contextMenu = SidebarController.currentContextMenu;
+  const component = contentDocument.querySelector("sidebar-syncedtabs");
+  await waitForSyncedTabListInCard(component);
+
+  Assert.equal(component.cards.length, 1, "Only device cards are top level.");
+  const [deviceCard] = component.cards;
+  const [researchGroup, unnamedGroup] = component.tabGroups;
+  Assert.equal(component.tabGroups.length, 2, "Both groups are shown.");
+  Assert.equal(
+    researchGroup.parentElement,
+    deviceCard,
+    "Groups are nested in their device card."
+  );
+  Assert.equal(researchGroup.label, "Research", "Group name is the label.");
+  Assert.equal(
+    researchGroup.summaryEl.textContent.trim(),
+    "Research",
+    "Group name is shown."
+  );
+  Assert.equal(
+    unnamedGroup.dataset.l10nId,
+    "sidebar-syncedtabs-tab-group-unnamed",
+    "An unnamed group gets a default label."
+  );
+  await TestUtils.waitForCondition(
+    () => unnamedGroup.label,
+    "Default label is localized."
+  );
+
+  const groupBackground = group =>
+    contentWindow.getComputedStyle(group.summaryEl).backgroundColor;
+  const lineColor = group =>
+    contentWindow.getComputedStyle(
+      group.shadowRoot.querySelector(".tab-group-tabs")
+    ).borderInlineStartColor;
+  const swatch = contentDocument.createElement("div");
+  researchGroup.shadowRoot.append(swatch);
+  const resolveColor = value => {
+    swatch.style.color = value;
+    return contentWindow.getComputedStyle(swatch).color;
+  };
+  Assert.equal(
+    groupBackground(researchGroup),
+    resolveColor("var(--tab-group-blue)"),
+    "The label is filled with the group's color."
+  );
+  Assert.equal(
+    lineColor(researchGroup),
+    resolveColor("var(--tab-group-blue)"),
+    "The line beside the group's tabs has the group's color."
+  );
+  Assert.equal(
+    groupBackground(unnamedGroup),
+    resolveColor("var(--tab-group-gray)"),
+    "An unknown color falls back to gray."
+  );
+  swatch.remove();
+
+  const lists = [...deviceCard.querySelectorAll("sidebar-tab-list")];
+  await TestUtils.waitForCondition(
+    () => lists.every(list => list.rowEls.length),
+    "All lists have rows."
+  );
+  Assert.deepEqual(
+    lists.map(list => [...list.rowEls].map(row => row.title)),
+    [
+      ["Grouped one", "Grouped two"],
+      ["Ungrouped"],
+      ["Unnamed group"],
+      ["Unknown group"],
+    ],
+    "Each group takes the place of its most recent tab."
+  );
+
+  info("Right-click a group header: only Open All is shown.");
+  await openAndWaitForContextMenu(contextMenu, researchGroup.summaryEl, () => {
+    verifyContexMenuItemsByL10nIds(
+      contextMenu,
+      ["synced-tabs-context-open-all-in-tabs"],
+      "Got expected context menu items for a group summary element"
+    );
+  });
+  contextMenu.hidePopup();
+
+  info("Single tab items come back for a tab row and a device header.");
+  await openAndWaitForContextMenu(contextMenu, lists[0].rowEls[0], () => {
+    Assert.ok(
+      BrowserTestUtils.isVisible(
+        contextMenu.querySelector("#sidebar-synced-tabs-context-open-in-tab")
+      ),
+      "Open in new tab is shown for a tab row."
+    );
+  });
+  contextMenu.hidePopup();
+  await openAndWaitForContextMenu(contextMenu, deviceCard.summaryEl, () => {
+    verifyContexMenuItemsByL10nIds(
+      contextMenu,
+      [
+        "sidebar-context-menu-open-in-tab2",
+        "sidebar-context-menu-open-in-container-tab2",
+        "---",
+        "synced-tabs-context-open-all-in-tabs",
+        "synced-tabs-context-connect-another-device",
+        "synced-tabs-context-manage-this-device",
+      ],
+      "Device header menu is unchanged after opening a group's menu"
+    );
+  });
+  contextMenu.hidePopup();
+
+  const openAllItem = contextMenu.querySelector(
+    "#sidebar-synced-tabs-context-open-all-in-tabs"
+  );
+  for (const [header, expectedUrls] of [
+    [
+      researchGroup.summaryEl,
+      ["https://example.com/grouped-one", "https://example.com/grouped-two"],
+    ],
+    [
+      deviceCard.summaryEl,
+      [
+        "https://example.com/grouped-one",
+        "https://example.com/grouped-two",
+        "https://example.com/ungrouped",
+        "https://example.com/unnamed-group",
+        "https://example.com/unknown-group",
+      ],
+    ],
+  ]) {
+    const tabOpenPromises = expectedUrls.map(url =>
+      BrowserTestUtils.waitForNewTab(gBrowser, url, false, true)
+    );
+    await openAndWaitForContextMenu(contextMenu, header, () =>
+      contextMenu.activateItem(openAllItem)
+    );
+    const openedTabs = await Promise.all(tabOpenPromises);
+    Assert.deepEqual(
+      openedTabs.map(tab => tab.linkedBrowser.currentURI.spec),
+      expectedUrls,
+      "Open All opens the tabs under the header."
+    );
+    for (const tab of openedTabs) {
+      BrowserTestUtils.removeTab(tab);
+    }
+  }
+
+  info("Navigate through the groups with the keyboard.");
+  const [researchRows, ungroupedRows, unnamedRows, unknownRows] = lists.map(
+    list => list.rowEls
+  );
+  deviceCard.summaryEl.focus();
+  await focusWithKeyboard(
+    researchGroup.summaryEl,
+    "KEY_ArrowDown",
+    contentWindow
+  );
+  await focusWithKeyboard(researchRows[0], "KEY_ArrowDown", contentWindow);
+  await focusWithKeyboard(researchRows[1], "KEY_ArrowDown", contentWindow);
+  await focusWithKeyboard(ungroupedRows[0], "KEY_ArrowDown", contentWindow);
+  await focusWithKeyboard(
+    unnamedGroup.summaryEl,
+    "KEY_ArrowDown",
+    contentWindow
+  );
+  await focusWithKeyboard(unnamedRows[0], "KEY_ArrowDown", contentWindow);
+  await focusWithKeyboard(unknownRows[0], "KEY_ArrowDown", contentWindow);
+
+  info("ArrowLeft moves from a group row to its label, then collapses it.");
+  researchRows[1].focus();
+  await focusWithKeyboard(
+    researchGroup.summaryEl,
+    "KEY_ArrowLeft",
+    contentWindow
+  );
+  EventUtils.synthesizeKey("KEY_ArrowLeft", {}, contentWindow);
+  await TestUtils.waitForCondition(
+    () => !researchGroup.expanded,
+    "Group collapses."
+  );
+  await focusWithKeyboard(ungroupedRows[0], "KEY_ArrowDown", contentWindow);
+  await focusWithKeyboard(
+    researchGroup.summaryEl,
+    "KEY_ArrowUp",
+    contentWindow
+  );
+  await focusWithKeyboard(deviceCard.summaryEl, "KEY_ArrowLeft", contentWindow);
+
+  info("Clicking the label expands the group again.");
+  EventUtils.synthesizeMouseAtCenter(
+    researchGroup.summaryEl,
+    {},
+    contentWindow
+  );
+  await TestUtils.waitForCondition(
+    () => researchGroup.expanded,
+    "Group expands."
+  );
+
+  info("Double-clicking the label doesn't select its text.");
+  contentWindow.getSelection().removeAllRanges();
+  EventUtils.synthesizeMouseAtCenter(
+    researchGroup.summaryEl,
+    { clickCount: 1 },
+    contentWindow
+  );
+  EventUtils.synthesizeMouseAtCenter(
+    researchGroup.summaryEl,
+    { clickCount: 2 },
+    contentWindow
+  );
+  await TestUtils.waitForCondition(
+    () => researchGroup.expanded,
+    "Group is expanded after toggling twice."
+  );
+  Assert.equal(
+    contentWindow.getSelection().toString(),
+    "",
+    "No label text is selected."
+  );
+
+  SidebarController.hide({ dismissPanel: true });
+  sandbox.restore();
+});

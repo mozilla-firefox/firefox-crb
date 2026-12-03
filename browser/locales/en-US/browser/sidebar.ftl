@@ -334,6 +334,12 @@ sidebar-opentabs-current-window-header =
 sidebar-opentabs-window-header =
   .heading = Window { $winID }
 
+## Labels for the synced tabs panel
+
+# Label for a tab group from another device that has no name.
+sidebar-syncedtabs-tab-group-unnamed =
+  .label = Unnamed group
+
 ## Context for closing synced tabs when hovering over the items
 
 # Context for hovering over the close tab button that will
