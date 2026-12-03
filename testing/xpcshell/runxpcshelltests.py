@@ -2681,8 +2681,11 @@ class XPCShellTests:
                     self.log.info(":::")
                     self.log.info('::: Running test verification step "%s"...' % descr)
                     self.log.info(":::")
+                    # failCount is a total for the whole run, so a step fails
+                    # only if it adds to it.
+                    failCount = self.failCount
                     status = step()
-                    if status is not True:
+                    if self.failCount > failCount:
                         stepResults[descr] = "FAIL"
                         finalResult = "FAILED!"
                         break
