@@ -2,18 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-const {
-  openAIEngine,
-  MODEL_FEATURES,
-  SERVICE_TYPES,
-  PURPOSES,
-  _setRemoteClientForTesting,
-  _clearRemoteClientForTesting,
-} = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
-);
-
-registerCleanupFunction(() => _clearRemoteClientForTesting());
+const { openAIEngine, MODEL_FEATURES, SERVICE_TYPES, PURPOSES } =
+  ChromeUtils.importESModule(
+    "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
+  );
 
 const { sinon } = ChromeUtils.importESModule(
   "resource://testing-common/Sinon.sys.mjs"
@@ -49,8 +41,8 @@ add_task(async function test_build_with_object_form_no_rs_read() {
   const sb = sinon.createSandbox();
   try {
     const fakeEngine = { runWithGenerator() {} };
-    const fakeClientGet = sb.stub().resolves([]);
-    _setRemoteClientForTesting({ get: fakeClientGet });
+    const fakeClientGet = await PromptRecordsTestUtils.serve([]);
+    fakeClientGet.resetHistory();
     sb.stub(openAIEngine, "_createEngine").resolves(fakeEngine);
 
     const config = {
