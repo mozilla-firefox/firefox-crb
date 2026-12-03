@@ -2195,6 +2195,10 @@ History::VisitURI(nsIWidget* aWidget, nsIURI* aURI, nsIURI* aLastVisitedURI,
   rv = InsertVisitedURIs::Start(dbConn, std::move(placeArray));
   NS_ENSURE_SUCCESS(rv, rv);
 
+  // Record the URI before the visit is committed, so that a reload arriving in
+  // the meantime is not stored again.
+  AppendToRecentlyVisitedURIs(aURI, isHidden);
+
   // URIs with a userpass component are not stored in the database for security
   // reasons, we store the exposable URI version of them instead.
   // The original link pointing at the URI with userpass must still be marked as
