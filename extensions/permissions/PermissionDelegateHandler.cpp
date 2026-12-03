@@ -209,6 +209,11 @@ bool PermissionDelegateHandler::HasPermissionDelegated(
     return false;
   }
 
+  if (info->mPolicy == DelegatePolicy::eDelegateUseTopOrigin &&
+      mPrincipal->GetIsNullPrincipal()) {
+    return false;
+  }
+
   return true;
 }
 
@@ -238,6 +243,15 @@ nsresult PermissionDelegateHandler::GetPermission(const nsACString& aType,
   if (info->mPolicy == DelegatePolicy::ePersistDeniedCrossOrigin &&
       !mDocument->IsTopLevelContentDocument() &&
       IsCrossOriginContentToTop(mDocument)) {
+    *aPermission = nsIPermissionManager::DENY_ACTION;
+    return NS_OK;
+  }
+
+  // As under the default 'self' allowlist of Permissions Policy, which an
+  // opaque origin never matches, an opaque origin does not inherit the
+  // top-level permission.
+  if (info->mPolicy == DelegatePolicy::eDelegateUseTopOrigin &&
+      mPrincipal->GetIsNullPrincipal()) {
     *aPermission = nsIPermissionManager::DENY_ACTION;
     return NS_OK;
   }
