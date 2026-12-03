@@ -72,7 +72,7 @@ const WebRTCIndicator = {
       Services.prefs.getBoolPref("privacy.webrtc.hideGlobalIndicator", false) ||
       Services.appinfo.isWayland;
 
-    if (this.hideGlobalIndicator) {
+    if (this.hideGlobalIndicator || webrtcUI.sharingOnlyThroughOsPicker) {
       this.setVisibility(false);
     }
   },
@@ -134,7 +134,11 @@ const WebRTCIndicator = {
       }
     }
 
-    if (!this.showGlobalMuteToggles && !webrtcUI.showScreenSharingIndicator) {
+    if (
+      !this.showGlobalMuteToggles &&
+      (!webrtcUI.showScreenSharingIndicator ||
+        webrtcUI.sharingOnlyThroughOsPicker)
+    ) {
       this.setVisibility(false);
     } else if (!this.hideGlobalIndicator) {
       this.setVisibility(true);
