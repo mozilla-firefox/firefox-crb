@@ -98,9 +98,13 @@ class ImageAnalzer:
             self.package_and_activity = (
                 "org.mozilla.fenix/org.mozilla.fenix.IntentReceiverActivity"
             )
+            self.launcher_activity = "org.mozilla.fenix/org.mozilla.fenix.App"
         elif self.browser == PROD_CHRM:
             self.package_and_activity = (
                 "com.android.chrome/com.google.android.apps.chrome.IntentDispatcher"
+            )
+            self.launcher_activity = (
+                "com.android.chrome/com.google.android.apps.chrome.Main"
             )
         else:
             raise Exception("Bad browser name")
@@ -108,6 +112,11 @@ class ImageAnalzer:
         self.view_intent_command = (
             f"am start-activity -W -n {self.package_and_activity} -a "
             f"android.intent.action.VIEW"
+        )
+        # The intent that tapping the launcher icon sends.
+        self.launcher_intent_command = (
+            f"am start-activity -W -n {self.launcher_activity} -a "
+            f"android.intent.action.MAIN -c android.intent.category.LAUNCHER"
         )
         self.device.shell("mkdir -p /sdcard/Download")
         self.device.shell("settings put global window_animation_scale 1")
@@ -233,8 +242,10 @@ class ImageAnalzer:
 
         if self.test == "cold_view_nav_end":
             self.load_page_to_test_startup()
-        elif self.test in ["mobile_restore", "homeview_startup"]:
+        elif self.test == "mobile_restore":
             self.open_browser_with_view_intent()
+        elif self.test == "homeview_startup":
+            self.open_browser_with_launcher_intent()
 
         # Stop Profilers if enabled.
         self.profiler.stop(os.environ["TESTING_DIR"], run)
@@ -333,6 +344,10 @@ class ImageAnalzer:
 
     def open_browser_with_view_intent(self):
         self.device.shell(self.view_intent_command)
+        time.sleep(5)
+
+    def open_browser_with_launcher_intent(self):
+        self.device.shell(self.launcher_intent_command)
         time.sleep(5)
 
     def process_cpu_info(self, run):
