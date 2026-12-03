@@ -21497,7 +21497,7 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 **Description**: Measures process switch time
 
 * **accept zero vismet**: true
-* **alert on**: [fcp](raptor-metrics.md#first-paint), [loadtime](raptor-metrics.md#load-time), [ContentfulSpeedIndex](raptor-metrics.md#contentful-speed-index), [PerceptualSpeedIndex](raptor-metrics.md#perceptual-speed-index), [SpeedIndex](raptor-metrics.md#speed-index), [FirstVisualChange](raptor-metrics.md#first-visual-change), [LastVisualChange](raptor-metrics.md#last-visual-change)
+* **alert on**: [loadtime](raptor-metrics.md#load-time), [ContentfulSpeedIndex](raptor-metrics.md#contentful-speed-index), [PerceptualSpeedIndex](raptor-metrics.md#perceptual-speed-index), [SpeedIndex](raptor-metrics.md#speed-index), [FirstVisualChange](raptor-metrics.md#first-visual-change), [LastVisualChange](raptor-metrics.md#last-visual-change)
 * **alert threshold**: 2.0
 * **apps**: firefox, chrome
 * **browser cycles**: 25
@@ -21506,7 +21506,7 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * **gecko profile interval**: 1
 * **link searchfox**: {searchfox}`testing/raptor/raptor/tests/custom/browsertime-process-switch.toml#20`
 * **lower is better**: true
-* **measure**: fcp, loadtime, ContentfulSpeedIndex, PerceptualSpeedIndex, SpeedIndex, FirstVisualChange, LastVisualChange
+* **measure**: loadtime, ContentfulSpeedIndex, PerceptualSpeedIndex, SpeedIndex, FirstVisualChange, LastVisualChange
 * **page cycles**: 25
 * **page timeout**: 60000
 * **playback**: mitmproxy

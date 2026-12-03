@@ -1,5 +1,5 @@
 [DEFAULT]
-alert_on = "fcp, loadtime, ContentfulSpeedIndex, PerceptualSpeedIndex, SpeedIndex, FirstVisualChange, LastVisualChange"
+alert_on = "loadtime, ContentfulSpeedIndex, PerceptualSpeedIndex, SpeedIndex, FirstVisualChange, LastVisualChange"
 alert_threshold = 2.0
 apps = "firefox, chrome"
 browser_cycles = 25
@@ -19,8 +19,9 @@ support_class = "browsertime_pageload.py"
 
 ["process-switch"]
 # Bug 1867507 - This test isn't producing a largestContentfulPaint
-alert_on = "fcp, loadtime, ContentfulSpeedIndex, PerceptualSpeedIndex, SpeedIndex, FirstVisualChange, LastVisualChange"
-measure = "fcp, loadtime, ContentfulSpeedIndex, PerceptualSpeedIndex, SpeedIndex, FirstVisualChange, LastVisualChange"
+# Bug 1966101 - This test isn't producing an fcp
+alert_on = "loadtime, ContentfulSpeedIndex, PerceptualSpeedIndex, SpeedIndex, FirstVisualChange, LastVisualChange"
+measure = "loadtime, ContentfulSpeedIndex, PerceptualSpeedIndex, SpeedIndex, FirstVisualChange, LastVisualChange"
 accept_zero_vismet = true
 browsertime_args = "--pageCompleteWaitTime=1000 --pageCompleteCheckInactivity=true"
 playback_pageset_manifest = "mitm5-linux-firefox-proc-switch.manifest"
