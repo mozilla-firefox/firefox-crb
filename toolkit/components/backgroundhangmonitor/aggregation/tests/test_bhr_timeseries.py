@@ -111,8 +111,10 @@ def test_window_dates_is_inclusive_and_sorted():
     assert dates == ["20260401", "20260402", "20260403"]
 
 
-def _write_profile(directory, date_str, rows, tag="main"):
+def _write_profile(directory, date_str, rows, tag="main", sample_rate=None):
     profile = _profile_for_day(rows, date_str)
+    if sample_rate is not None:
+        profile["sampleRate"] = sample_rate
     path = os.path.join(directory, f"hangs_{tag}_{date_str}.json")
     with open(path, "w", encoding="utf-8") as out:
         json.dump(profile, out)
@@ -196,6 +198,50 @@ def test_refill_dates_recomputes_a_day_already_in_state(tmpdir):
         refill_dates=["20260401"],
     )
     assert published["signatures"][0]["ms"] == [555.0, 10.0]
+
+
+def test_build_timeseries_preserves_sampling_with_legacy_state(tmp_path):
+    days = ("20260401", "20260402", "20260403", "20260404")
+    first, uncollected, empty, latest = days
+    tag = "child"
+    state_path = tmp_path / "hangs_timeseries_child_state.json.gz"
+    saved_day, _ = bhr_timeseries.aggregate_day(
+        _profile_for_day([_row(STACK_A, first, 100.0)], first),
+        per_day_top_n=10,
+    )
+    bhr_timeseries.write_state(state_path, {"days": {first: saved_day}})
+
+    _write_profile(tmp_path, uncollected, [], tag=tag, sample_rate=0)
+    _write_profile(tmp_path, empty, [], tag=tag, sample_rate=0.06)
+    _write_profile(
+        tmp_path, latest, [_row(STACK_A, latest, 200.0, 2)], tag=tag, sample_rate=0.03
+    )
+    args = {"output_tag": tag, "window_days": 4, "per_day_top_n": 10}
+    published = bhr_timeseries.build_timeseries(tmp_path, tmp_path, **args)
+    assert published["dates"] == list(days)
+    assert published["sampleRates"] == [None, 0, 0.06, 0.03]
+    signature = published["signatures"][0]
+    assert signature["count"] == [1, None, 0, 2]
+    assert signature["ms"] == [100, None, 0, 200]
+
+    _write_profile(
+        tmp_path,
+        uncollected,
+        [_row(STACK_A, uncollected, 300.0, 3)],
+        tag=tag,
+        sample_rate=0.06,
+    )
+    _write_profile(tmp_path, latest, [], tag=tag, sample_rate=0)
+    published = bhr_timeseries.build_timeseries(
+        tmp_path, tmp_path, refill_dates=(uncollected, latest), **args
+    )
+    assert published["sampleRates"] == [None, 0.06, 0.06, 0]
+    assert published["signatures"][0]["count"] == [1, 3, 0, None]
+    assert bhr_timeseries.load_state(state_path)["sampleRates"] == {
+        uncollected: 0.06,
+        empty: 0.06,
+        latest: 0,
+    }
 
 
 def test_top_count_caps_published_signatures(tmpdir):
