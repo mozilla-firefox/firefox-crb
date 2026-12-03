@@ -893,6 +893,13 @@ class WindowsGPOPoliciesProvider extends PoliciesProvider {
           return;
         }
       }
+      // Group Policy can rewrite these keys at any time. Hold its lock while
+      // reading so we never see a partially applied set of policies.
+      try {
+        wrk.enterCriticalPolicySection(root);
+      } catch (e) {
+        lazy.log.error("Unable to lock Group Policy - ", e);
+      }
       wrk.open(root, regLocation, wrk.ACCESS_READ);
       if (wrk.hasChild("Mozilla\\" + Services.appinfo.name)) {
         lazy.log.debug(
@@ -910,6 +917,8 @@ class WindowsGPOPoliciesProvider extends PoliciesProvider {
       wrk.close();
     } catch (e) {
       lazy.log.error("Unable to access registry - ", e);
+    } finally {
+      wrk.leaveCriticalPolicySection();
     }
   }
 }
