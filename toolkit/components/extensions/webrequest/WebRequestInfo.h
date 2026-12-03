@@ -31,6 +31,21 @@ class WebRequestInfo {
  public:
   explicit WebRequestInfo(nsIChannel* aChannel);
 
+  // State that webRequest keeps on the channel, in its properties, so that
+  // every reader sees the same values and they stay across redirects.
+
+  // The webRequest request id. Allocated on first use.
+  static uint64_t RequestIdFor(nsIChannel* aChannel);
+  // Whether the response came from the cache.
+  static bool FromCache(nsIChannel* aChannel);
+  static void SetFromCache(nsIChannel* aChannel, bool aFromCache);
+  // The Content-Type response header that an extension set, which is
+  // reported instead of the channel's. Void if none.
+  static void GetOverriddenContentType(nsIChannel* aChannel,
+                                       nsACString& aValue);
+  static void SetOverriddenContentType(nsIChannel* aChannel,
+                                       const nsACString& aValue);
+
   nsIChannel* Channel() const { return mChannel; }
   nsILoadInfo* LoadInfo() const { return mLoadInfo; }
 
