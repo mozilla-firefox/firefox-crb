@@ -339,11 +339,13 @@ add_task(async function test_service_worker_redirect() {
     HTTPS_PATH + "websitefilter_sw.html"
   );
   let status = await SpecialPowers.spawn(tab.linkedBrowser, [], async () => {
-    await ContentTaskUtils.waitForCondition(
-      () => content.document.getElementById("status").textContent != "pending",
-      "service worker registered"
+    let statusElement = content.document.getElementById("status");
+    await ContentTaskUtils.waitForMutationCondition(
+      statusElement,
+      { childList: true },
+      () => statusElement.textContent != "pending"
     );
-    return content.document.getElementById("status").textContent;
+    return statusElement.textContent;
   });
   is(status, "ready", "Service worker is controlling the page");
   BrowserTestUtils.removeTab(tab);
