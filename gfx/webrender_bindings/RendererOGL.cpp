@@ -223,6 +223,9 @@ RenderedFrameId RendererOGL::UpdateAndRender(
   }
 
   if (!beginFrame) {
+    if (mCompositor->NeedsRenderRetry()) {
+      mBridge->ScheduleRenderOnCompositorThread(wr::RenderReasons::WIDGET);
+    }
     CheckGraphicsResetStatus(gfx::DeviceResetDetectPlace::WR_BEGIN_FRAME,
                              /* aForce */ true);
     if (needPostRenderCall) {
