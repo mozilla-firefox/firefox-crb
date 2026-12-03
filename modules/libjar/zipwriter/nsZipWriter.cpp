@@ -920,9 +920,19 @@ inline nsresult nsZipWriter::BeginProcessingAddition(nsZipQueueItem* aItem,
     rv = header->WriteFileHeader(mStream);
     NS_ENSURE_SUCCESS(rv, rv);
 
+    nsCOMPtr<nsISerialEventTarget> dataTarget;
+    if (aItem->mStream) {
+      if (!mDataTarget) {
+        rv = NS_CreateBackgroundTaskQueue("nsZipWriter",
+                                          getter_AddRefs(mDataTarget));
+        NS_ENSURE_SUCCESS(rv, rv);
+      }
+      dataTarget = mDataTarget;
+    }
+
     RefPtr<nsZipDataStream> stream = new nsZipDataStream();
     NS_ENSURE_TRUE(stream, NS_ERROR_OUT_OF_MEMORY);
-    rv = stream->Init(this, mStream, header, aItem->mCompression);
+    rv = stream->Init(this, mStream, header, aItem->mCompression, dataTarget);
     NS_ENSURE_SUCCESS(rv, rv);
 
     if (aItem->mStream) {

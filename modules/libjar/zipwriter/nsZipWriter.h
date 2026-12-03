@@ -11,6 +11,7 @@
 #include "nsZipHeader.h"
 #include "nsCOMPtr.h"
 #include "nsCOMArray.h"
+#include "nsISerialEventTarget.h"
 #include "nsTArray.h"
 #include "nsTHashMap.h"
 
@@ -52,6 +53,8 @@ class nsZipWriter final : public nsIZipWriter, public nsIRequestObserver {
   nsCOMPtr<nsIRequestObserver> mProcessObserver;
   nsCOMPtr<nsISupports> mProcessContext;
   nsCOMPtr<nsIOutputStream> mStream;
+  // Where the data of queued entries is checksummed, compressed and written.
+  nsCOMPtr<nsISerialEventTarget> mDataTarget;
   nsCOMArray<nsZipHeader> mHeaders;
   nsTArray<nsZipQueueItem> mQueue;
   nsTHashMap<nsCStringHashKey, int32_t> mEntryHash;
