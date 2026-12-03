@@ -710,7 +710,12 @@ void InitGlobalObjectOptions(JS::RealmOptions& aOptions,
                              bool aForceUTC, bool aAlwaysUseFdlibm,
                              bool aLocaleEnUS,
                              const nsACString& aLanguageOverride,
-                             const nsAString& aTimezoneOverride);
+                             const nsAString& aTimezoneOverride,
+                             bool aForceEnableWasm);
+
+// Whether globals with |aPrincipal| expose WebAssembly even when
+// javascript.options.wasm is false.
+bool ShouldForceEnableWasm(nsIPrincipal* aPrincipal);
 
 class ErrorBase {
  public:

@@ -2090,7 +2090,8 @@ static nsresult CreateNativeGlobalForInner(
       aDocument->ShouldResistFingerprinting(RFPTarget::JSMathFdlibm),
       aDocument->ShouldResistFingerprinting(RFPTarget::JSLocale),
       aDocument->GetBrowsingContext()->Top()->GetLanguageOverride(),
-      aDocument->GetBrowsingContext()->Top()->GetTimezoneOverride());
+      aDocument->GetBrowsingContext()->Top()->GetTimezoneOverride(),
+      xpc::ShouldForceEnableWasm(principal));
 
   if (principal->IsSystemPrincipal()) {
     creationOptions.setFreezeBuiltins(true);
