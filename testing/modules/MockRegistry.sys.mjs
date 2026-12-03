@@ -128,6 +128,10 @@ class MockWindowsRegKey {
     this.#writeValuePair(name, value, Ci.nsIWindowsRegKey.TYPE_BINARY);
   }
 
+  enterCriticalPolicySection() {}
+
+  leaveCriticalPolicySection() {}
+
   removeValue(name) {
     this.#assertKey();
     this.key.values.delete(name);

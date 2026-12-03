@@ -289,4 +289,26 @@ interface nsIWindowsRegKey : nsISupports
    *        The data for the value to modify.
    */
   void writeBinaryValue(in AString name, in ACString data);
+
+  /**
+   * This method acquires the Group Policy critical section, so that Group
+   * Policy can't rewrite policy settings in the registry while they are being
+   * read. It blocks while Group Policy is being applied. The critical section
+   * is released by leaveCriticalPolicySection or when this object is
+   * destroyed.
+   *
+   * @param rootKey
+   *        ROOT_KEY_LOCAL_MACHINE for machine policy or ROOT_KEY_CURRENT_USER
+   *        for user policy.
+   * @throws NS_ERROR_INVALID_ARG for any other root key.
+   * @throws NS_ERROR_ALREADY_INITIALIZED if this object already holds it.
+   * @throws NS_ERROR_FAILURE if it couldn't be acquired.
+   */
+  void enterCriticalPolicySection(in unsigned long rootKey);
+
+  /**
+   * This method releases the Group Policy critical section. It does nothing
+   * if this object doesn't hold it.
+   */
+  void leaveCriticalPolicySection();
 };
