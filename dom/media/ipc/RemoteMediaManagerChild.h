@@ -92,6 +92,13 @@ class RemoteMediaManagerChild final
   // unaffected).
   static RefPtr<CodecSupportPromise> EnsureCodecSupportFor(
       RemoteMediaIn aLocation, bool aForceRefresh = false);
+
+  // Resolves with the support of the decoder that aLocation, which must be the
+  // GPU or RDD process, would create for the video configuration aParams, see
+  // PDMFactory::CheckDecodeSupport(). Can be called from any thread.
+  static RefPtr<PlatformDecoderModule::SupportsDecoderPromise>
+  CheckDecodeSupport(RemoteMediaIn aLocation,
+                     const SupportDecoderParams& aParams);
   static RefPtr<PlatformEncoderModule::CreateEncoderPromise> InitializeEncoder(
       RefPtr<RemoteMediaDataEncoder>&& aEncoder, const EncoderConfig& aConfig);
 

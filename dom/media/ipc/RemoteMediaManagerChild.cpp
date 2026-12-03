@@ -1372,6 +1372,51 @@ void RemoteMediaManagerChild::SetSupported(
 }
 
 /* static */
+RefPtr<PlatformDecoderModule::SupportsDecoderPromise>
+RemoteMediaManagerChild::CheckDecodeSupport(
+    RemoteMediaIn aLocation, const SupportDecoderParams& aParams) {
+  using SupportsDecoderPromise = PlatformDecoderModule::SupportsDecoderPromise;
+  MOZ_ASSERT(aLocation == RemoteMediaIn::GpuProcess ||
+             aLocation == RemoteMediaIn::RddProcess);
+  MOZ_ASSERT(aParams.mConfig.IsVideo());
+  nsCOMPtr<nsISerialEventTarget> managerThread = GetManagerThread();
+  if (!managerThread) {
+    return SupportsDecoderPromise::CreateAndReject(NS_ERROR_DOM_MEDIA_CANCELED,
+                                                   __func__);
+  }
+  // The codec support may be known without our connection to the process
+  // having been opened yet.
+  RefPtr<GenericNonExclusivePromise> p = aLocation == RemoteMediaIn::GpuProcess
+                                             ? EnsureGPUProcessReady()
+                                             : LaunchRDDProcessIfNeeded();
+  return p->Then(
+      managerThread, __func__,
+      [aLocation,
+       info = VideoDecoderInfoIPDL(*aParams.mConfig.GetAsVideoInfo(),
+                                   aParams.mRate.mValue),
+       options = aParams.mOptions](
+          const GenericNonExclusivePromise::ResolveOrRejectValue& aValue)
+          -> RefPtr<SupportsDecoderPromise> {
+        auto* manager = GetSingleton(aLocation);
+        if (aValue.IsReject() || !manager || !manager->CanSend()) {
+          return SupportsDecoderPromise::CreateAndReject(
+              NS_ERROR_DOM_MEDIA_CANCELED, __func__);
+        }
+        return manager->SendCheckDecodeSupport(info, options)
+            ->Then(
+                GetCurrentSerialEventTarget(), __func__,
+                [](media::DecodeSupportSet aSupport) {
+                  return SupportsDecoderPromise::CreateAndResolve(aSupport,
+                                                                  __func__);
+                },
+                [](const mozilla::ipc::ResponseRejectReason&) {
+                  return SupportsDecoderPromise::CreateAndReject(
+                      NS_ERROR_DOM_MEDIA_CANCELED, __func__);
+                });
+      });
+}
+
+/* static */
 RefPtr<RemoteMediaManagerChild::CodecSupportPromise>
 RemoteMediaManagerChild::EnsureCodecSupportFor(RemoteMediaIn aLocation,
                                                bool aForceRefresh) {
