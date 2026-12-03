@@ -31,12 +31,6 @@ const { MockEngineManager } = ChromeUtils.importESModule(
   "resource://testing-common/AIWindowTestUtils.sys.mjs"
 );
 
-/* import-globals-from head_aitab.js */
-Services.scriptloader.loadSubScript(
-  getRootDirectory(gTestPath) + "head_aitab.js",
-  this
-);
-
 function createMockConversation(id = "test-restore-id") {
   const conversation = new ChatConversation({
     id,
