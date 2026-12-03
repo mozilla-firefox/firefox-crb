@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -441,6 +442,7 @@ fun RadioButtonListItem(
             modifier.semantics(mergeDescendants = true) {
                 this.selected = selected
                 role = Role.RadioButton
+                if (!enabled) disabled()
             },
         maxLabelLines = maxLabelLines,
         description = description,
@@ -494,6 +496,7 @@ fun SwitchListItem(
             modifier.semantics(mergeDescendants = true) {
                 this.selected = checked
                 role = Role.Switch
+                if (!enabled) disabled()
             },
         maxLabelLines = maxLabelLines,
         description = description,
