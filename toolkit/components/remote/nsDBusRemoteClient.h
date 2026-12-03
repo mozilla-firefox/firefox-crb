@@ -15,7 +15,10 @@
 
 class nsDBusRemoteClient : public nsRemoteClient {
  public:
-  explicit nsDBusRemoteClient(nsACString& aStartupToken);
+  // A non-blocking client only waits for the bus daemon to tell whether the
+  // target instance is running, not for the instance itself to handle the
+  // command line.
+  nsDBusRemoteClient(nsACString& aStartupToken, bool aBlocking);
   ~nsDBusRemoteClient();
 
   nsresult Init() override { return NS_OK; };
@@ -31,6 +34,7 @@ class nsDBusRemoteClient : public nsRemoteClient {
                                  int aLength);
 
   nsACString& mStartupToken;
+  bool mBlocking;
 };
 
 #endif  // DBusRemoteClient_h_

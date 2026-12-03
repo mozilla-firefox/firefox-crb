@@ -240,7 +240,7 @@ already_AddRefed<nsStartupLock> nsRemoteService::LockStartup() {
 
 nsresult nsRemoteService::SendCommandLine(const nsACString& aProfile,
                                           size_t aArgc, const char** aArgv,
-                                          bool aRaise) {
+                                          bool aRaise, bool aBlocking) {
   if (aProfile.IsEmpty()) {
     return NS_ERROR_FAILURE;
   }
@@ -248,7 +248,7 @@ nsresult nsRemoteService::SendCommandLine(const nsACString& aProfile,
   UniquePtr<nsRemoteClient> client;
 #ifdef MOZ_WIDGET_GTK
 #  if defined(MOZ_ENABLE_DBUS)
-  client = std::make_unique<nsDBusRemoteClient>(mStartupToken);
+  client = std::make_unique<nsDBusRemoteClient>(mStartupToken, aBlocking);
 #  else
   client = std::make_unique<nsXRemoteClient>(mStartupToken);
 #  endif
@@ -294,17 +294,20 @@ nsRemoteService::SendCommandLine(const nsACString& aProfile,
     args.AppendElement(arg.get());
   }
 
-  return SendCommandLine(profileId, args.Length(), args.Elements(), aRaise);
+  // A running instance must not wait for another one, which may be waiting
+  // for it in turn.
+  return SendCommandLine(profileId, args.Length(), args.Elements(), aRaise,
+                         false);
 }
 
 nsresult nsRemoteService::StartClient() {
   const char** argv = const_cast<const char**>(gArgv);
-  nsresult rv = SendCommandLine(mProfileId, gArgc, argv, true);
+  nsresult rv = SendCommandLine(mProfileId, gArgc, argv, true, true);
   for (const nsCString& profileId : mLegacyProfileIds) {
     if (rv != NS_ERROR_NOT_AVAILABLE) {
       break;
     }
-    rv = SendCommandLine(profileId, gArgc, argv, true);
+    rv = SendCommandLine(profileId, gArgc, argv, true, true);
   }
   return rv;
 }
