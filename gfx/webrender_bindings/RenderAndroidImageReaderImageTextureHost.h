@@ -47,6 +47,8 @@ class RenderAndroidImageReaderImageTextureHost final
   void UnmapPlanes() override;
 
   void SetReadFenceFd(UniqueFileHandle&& aFenceFd) override;
+  void NotifyReadCompletionUnknown();
+  bool NeedsUpdateRetry() const;
 
   gfx::IntSize GetSize() const;
 
@@ -62,6 +64,8 @@ class RenderAndroidImageReaderImageTextureHost final
 
   RefPtr<gl::GLContext> mGL;
 
+  // Private to this host's immutable mFrameId. Other hosts must not rebind
+  // this texture or redirect its read fence to their current image.
   RefPtr<layers::AndroidImageConsumer> mAndroidImageConsumer;
 
   RefPtr<gfx::DataSourceSurface> mReadback;

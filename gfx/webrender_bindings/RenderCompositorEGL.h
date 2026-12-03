@@ -25,6 +25,12 @@ class RenderCompositorEGL : public RenderCompositor {
   virtual ~RenderCompositorEGL();
 
   bool BeginFrame() override;
+#ifdef MOZ_WIDGET_ANDROID
+  bool BeginOffscreenFrame() override;
+  RenderedFrameId EndOffscreenFrame() override;
+  void CancelFrame() override;
+  void CancelOffscreenFrame() override { CancelFrame(); }
+#endif
   RenderedFrameId EndFrame(const nsTArray<DeviceIntRect>& aDirtyRects) final;
   void Pause() override;
   bool Resume() override;
@@ -77,6 +83,16 @@ class RenderCompositorEGL : public RenderCompositor {
   RefPtr<layers::Fence> mReleaseFence;
 
   std::list<RefPtr<RenderTextureHost>> mWaitingForPendingReadFence;
+
+#ifdef MOZ_WIDGET_ANDROID
+  void ExportReadFence();
+  bool FinishReadWork();
+  void FailReadCompletion();
+
+  bool mReadWorkPending = false;
+  bool mReadsFinished = false;
+  bool mReadFailure = false;
+#endif
 };
 
 }  // namespace wr

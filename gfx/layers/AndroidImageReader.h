@@ -38,6 +38,25 @@ namespace layers {
 class AndroidImageConsumer;
 class AndroidImageReader;
 
+// Shared native lifetime, independent of the Gecko reader and its image cache.
+// Queued NDK callbacks reference this state, never a destroyed Gecko reader.
+class AndroidImageReaderState final {
+ public:
+  NS_INLINE_DECL_THREADSAFE_REFCOUNTING(AndroidImageReaderState);
+  AndroidImageReaderState() = default;
+
+ private:
+  friend class AndroidImageReader;
+  friend class AndroidImageWrapper;
+  ~AndroidImageReaderState();
+  void NotifyFrameAvailable();
+  Monitor mMonitor{"AndroidImageReaderState::mMonitor"};
+  // Adopted only after initialization succeeds; deleted after the last image.
+  AImageReader* mReader = nullptr;
+  Atomic<int32_t> mAcquiredImageCount{0};
+  bool mWaitingFrameAvailable MOZ_GUARDED_BY(mMonitor) = false;
+};
+
 /**
  * Common codec-side API for a compositor-owned AndroidImageReader. The base
  * class holds the output Surface and manages frame callback registration.
@@ -148,6 +167,9 @@ class AndroidImageWrapper {
   // On failure the existing fence is preserved; the caller must complete
   // its GL reads before dropping its reference to this image.
   bool SetReadFenceFd(UniqueFileHandle&& aFenceFd);
+  bool TrySetReadFenceFd(UniqueFileHandle& aFenceFd);
+  Maybe<UniqueFileHandle> TryCloneWriteFenceFd();
+  void NotifyReadCompletionUnknown();
 
   const AHardwareBuffer* mHardwareBuffer;
   const gfx::IntSize mSize;
@@ -159,7 +181,9 @@ class AndroidImageWrapper {
 
   Mutex mMutex;
 
-  const RefPtr<AndroidImageReader> mImageReader;
+  // Keep the image acquired if its consumer cannot prove read completion.
+  RefPtr<AndroidImageWrapper> mUnresolvedRead MOZ_GUARDED_BY(mMutex);
+  const RefPtr<AndroidImageReaderState> mReaderState;
   AImage* mImage;
   const mozilla::UniqueFileHandle mWriteFenceFd MOZ_GUARDED_BY(mMutex);
   mozilla::UniqueFileHandle mReadFenceFd MOZ_GUARDED_BY(mMutex);
@@ -190,12 +214,12 @@ class AndroidImageReader final
   void DisconnectRemote();
 
   // Stop acquiring images and drop the cached image when the decoder shuts
-  // down. Images retained by consumers keep this reader alive until they are
-  // released.
+  // down. Images retained by consumers keep the native reader state alive.
   void Shutdown();
 
   // Retain the requested frame before releasing the monitor.
-  RefPtr<AndroidImageWrapper> AcquireImage(AndroidMediaCodecFrameId aFrameId);
+  RefPtr<AndroidImageWrapper> AcquireImage(AndroidMediaCodecFrameId aFrameId,
+                                           bool* aNeedsRetry = nullptr);
 
   // Remote Canvas can use the last acquired image if the target is unavailable.
   RefPtr<AndroidImageWrapper> AcquireImageForCanvas(
@@ -212,22 +236,29 @@ class AndroidImageReader final
 
   bool MaybeReleaseFrameToCodec(const MonitorAutoLock& aProofOfLock,
                                 const AndroidMediaCodecFrameId aFrameId,
-                                const bool aRender) MOZ_REQUIRES(mMonitor);
+                                const bool aRender)
+      MOZ_REQUIRES(mReaderState->mMonitor);
 
-  void NotifyFrameAvailable();
-
+  // Allow three pending compositor GPU frames plus the next acquisition.
+  static constexpr int32_t kMaxAcquiredImages = 4;
   // Allow WebRender and Remote Canvas to hold different acquired images at
   // the same time.
-  const int32_t mMaxImageCount = 2;
+  static constexpr int32_t kDefaultAcquiredImages = 2;
+  const int32_t mMaxImageCount;
   const GpuProcessAndroidImageReaderId mImageReaderId;
 
  protected:
   friend class AndroidImageWrapper;
 
-  enum class AcquireImageResult { Success, NoBufferAvailable, Failure };
-  AcquireImageResult AcquirePendingImage() MOZ_REQUIRES(mMonitor);
+  enum class AcquireImageResult {
+    Success,
+    NoBufferAvailable,
+    AtCapacity,
+    Failure,
+  };
+  AcquireImageResult AcquirePendingImage() MOZ_REQUIRES(mReaderState->mMonitor);
 
-  bool IsStopped() const MOZ_REQUIRES(mMonitor) {
+  bool IsStopped() const MOZ_REQUIRES(mReaderState->mMonitor) {
     return mShuttingDown || IsRemoteDisconnected();
   }
 
@@ -238,23 +269,25 @@ class AndroidImageReader final
 
   // Waits until the notification is received, the pending request is
   // cleared, the reader stops, or the deadline expires.
-  void WaitForFrameNotification(TimeStamp aDeadline) MOZ_REQUIRES(mMonitor);
+  void WaitForFrameNotification(TimeStamp aDeadline)
+      MOZ_REQUIRES(mReaderState->mMonitor);
   bool IsPendingFrame(AndroidMediaCodecFrameId aFrameId) const
-      MOZ_REQUIRES(mMonitor) {
+      MOZ_REQUIRES(mReaderState->mMonitor) {
     return mPendingFrameId.isSome() && mPendingFrameId.value() == aFrameId;
   }
-  void ClearPendingFrame() MOZ_REQUIRES(mMonitor);
-  bool IsRemoteDisconnected() const MOZ_REQUIRES(mMonitor) {
+  void ClearPendingFrame() MOZ_REQUIRES(mReaderState->mMonitor);
+  bool IsRemoteDisconnected() const MOZ_REQUIRES(mReaderState->mMonitor) {
     return mRemoteState.isSome() && mRemoteState->mDisconnected;
   }
-  void StartRemoteFrameRequest() MOZ_REQUIRES(mMonitor);
+  void StartRemoteFrameRequest() MOZ_REQUIRES(mReaderState->mMonitor);
   // Returns true if the deadline has expired and the reader was disconnected.
-  bool HandleRemoteFrameNoBuffer() MOZ_REQUIRES(mMonitor);
+  bool HandleRemoteFrameNoBuffer() MOZ_REQUIRES(mReaderState->mMonitor);
   // Marks the remote reader as disconnected and transfers its cached image
-  // to the caller. Release the image after unlocking mMonitor.
-  RefPtr<AndroidImageWrapper> DisconnectRemoteLocked() MOZ_REQUIRES(mMonitor);
-  void ExpireRemoteFrame() MOZ_REQUIRES(mMonitor);
-  void ScheduleRemoteFrameTimeout() MOZ_REQUIRES(mMonitor);
+  // to the caller. Release the image after unlocking the reader monitor.
+  RefPtr<AndroidImageWrapper> DisconnectRemoteLocked()
+      MOZ_REQUIRES(mReaderState->mMonitor);
+  void ExpireRemoteFrame() MOZ_REQUIRES(mReaderState->mMonitor);
+  void ScheduleRemoteFrameTimeout() MOZ_REQUIRES(mReaderState->mMonitor);
   void OnRemoteFrameTimeout(AndroidMediaCodecFrameId aFrameId,
                             TimeStamp aDeadline);
 
@@ -270,26 +303,24 @@ class AndroidImageReader final
     bool mDisconnected = false;
   };
 
-  Monitor mMonitor;
+  const RefPtr<AndroidImageReaderState> mReaderState;
   // Only remote readers have this state. Disconnection is terminal, so keep
   // the state with mDisconnected set for the rest of the reader's lifetime.
-  Maybe<RemoteState> mRemoteState MOZ_GUARDED_BY(mMonitor);
+  Maybe<RemoteState> mRemoteState MOZ_GUARDED_BY(mReaderState->mMonitor);
 
   bool mRegistered = false;
-  bool mInited MOZ_GUARDED_BY(mMonitor) = false;
-  AImageReader* mAImageReader MOZ_GUARDED_BY(mMonitor) = nullptr;
-  ANativeWindow* mNativeWindow MOZ_GUARDED_BY(mMonitor) = nullptr;
-  AndroidMediaCodecFrameId mCurrentFrameId MOZ_GUARDED_BY(mMonitor);
-  RefPtr<AndroidImageWrapper> mCurrentImage MOZ_GUARDED_BY(mMonitor);
+  ANativeWindow* mNativeWindow MOZ_GUARDED_BY(mReaderState->mMonitor) = nullptr;
+  AndroidMediaCodecFrameId mCurrentFrameId
+      MOZ_GUARDED_BY(mReaderState->mMonitor);
+  RefPtr<AndroidImageWrapper> mCurrentImage
+      MOZ_GUARDED_BY(mReaderState->mMonitor);
   // Identifies the outstanding frame until its buffer is acquired or the
   // request is cleared. A frame-available notification or notification wait
   // timeout leaves the ID intact.
-  Maybe<AndroidMediaCodecFrameId> mPendingFrameId MOZ_GUARDED_BY(mMonitor);
-  bool mWaitingFrameAvailable MOZ_GUARDED_BY(mMonitor) = false;
-  bool mIsPendingNextImage MOZ_GUARDED_BY(mMonitor) = false;
-  bool mShuttingDown MOZ_GUARDED_BY(mMonitor) = false;
-
-  mozilla::Atomic<int32_t> mAcquiredImageCount{0};
+  Maybe<AndroidMediaCodecFrameId> mPendingFrameId
+      MOZ_GUARDED_BY(mReaderState->mMonitor);
+  bool mIsPendingNextImage MOZ_GUARDED_BY(mReaderState->mMonitor) = false;
+  bool mShuttingDown MOZ_GUARDED_BY(mReaderState->mMonitor) = false;
 
  private:
   enum class CachePolicy {
@@ -303,7 +334,8 @@ class AndroidImageReader final
 
   bool DoUpdateTexImage(const MonitorAutoLock& aProofOfLock,
                         AndroidMediaCodecFrameId aFrameId,
-                        CachePolicy aCachePolicy) MOZ_REQUIRES(mMonitor);
+                        CachePolicy aCachePolicy, bool* aNeedsRetry = nullptr)
+      MOZ_REQUIRES(mReaderState->mMonitor);
 };
 
 /**

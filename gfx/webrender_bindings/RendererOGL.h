@@ -59,6 +59,8 @@ class RendererOGL {
   /// This can be called on the render thread only.
   void Update();
 
+  void RequestExternalImageRetry() { mExternalImageRetry = true; }
+
   /// This can be called on the render thread only.
   RenderedFrameId UpdateAndRender(const Maybe<gfx::IntSize>& aReadbackSize,
                                   const Maybe<wr::ImageFormat>& aReadbackFormat,
@@ -202,6 +204,11 @@ class RendererOGL {
   // Tracks whether the last render rasterized any tiles.
   // Used by reftest to verify no rasterization occurred.
   bool mLastFrameDidRasterize = false;
+  bool mExternalImageRetry = false;
+  // Consecutive retries are bounded so an image that never becomes available
+  // cannot keep invalidating every tile.
+  static constexpr uint32_t kMaxExternalImageRetries = 8;
+  uint32_t mExternalImageRetryCount = 0;
 
  public:
   bool CheckAndClearDidRasterize();

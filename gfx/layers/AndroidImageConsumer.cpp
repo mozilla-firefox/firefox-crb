@@ -7,8 +7,6 @@
 #include "AndroidImageConsumer.h"
 
 #include "GLContext.h"
-#include "GLContextEGL.h"
-#include "GLLibraryEGL.h"
 #include "mozilla/layers/AndroidImageReader.h"
 #include "mozilla/webrender/RenderThread.h"
 
@@ -17,7 +15,7 @@ namespace layers {
 
 /* static */
 already_AddRefed<AndroidImageConsumer> AndroidImageConsumer::Create(
-    AndroidImageReader* aImageReader, gl::GLContext* aGL) {
+    AndroidImageReader* aImageReader, gl::GLContext* aGL, bool aIsShared) {
   MOZ_ASSERT(wr::RenderThread::IsInRenderThread());
   MOZ_ASSERT(aImageReader);
   MOZ_ASSERT(aGL);
@@ -28,20 +26,25 @@ already_AddRefed<AndroidImageConsumer> AndroidImageConsumer::Create(
     return nullptr;
   }
 
-  GLuint tex;
+  GLuint tex = 0;
   aGL->fGenTextures(1, &tex);
+  if (!tex) {
+    return nullptr;
+  }
 
   RefPtr<AndroidImageConsumer> imageConsumer =
-      new AndroidImageConsumer(aImageReader, aGL, tex);
+      new AndroidImageConsumer(aImageReader, aGL, tex, aIsShared);
   return imageConsumer.forget();
 }
 
 AndroidImageConsumer::AndroidImageConsumer(AndroidImageReader* aImageReader,
                                            gl::GLContext* aGL,
-                                           const GLuint aTextureHandle)
+                                           GLuint aTextureHandle,
+                                           bool aIsShared)
     : mImageReaderId(aImageReader->mImageReaderId),
       mGL(aGL),
       mTextureHandle(aTextureHandle),
+      mIsShared(aIsShared),
       mImageReader(aImageReader) {
   MOZ_RELEASE_ASSERT(mImageReader);
   MOZ_RELEASE_ASSERT(mGL);
@@ -50,27 +53,47 @@ AndroidImageConsumer::AndroidImageConsumer(AndroidImageReader* aImageReader,
 AndroidImageConsumer::~AndroidImageConsumer() {
   MOZ_ASSERT(wr::RenderThread::IsInRenderThread());
 
-  auto imageReaderMap = layers::GpuProcessAndroidImageReaderMap::Get();
-  if (imageReaderMap) {
-    imageReaderMap->UnregisterImageConsumer(mImageReaderId);
+  if (mIsShared) {
+    auto imageReaderMap = layers::GpuProcessAndroidImageReaderMap::Get();
+    if (imageReaderMap) {
+      imageReaderMap->UnregisterImageConsumer(mImageReaderId);
+    }
   }
 
-  mGL->fDeleteTextures(1, &mTextureHandle);
+  // Deferred host destruction need not have this consumer's context current.
+  if (mGL->MakeCurrent()) {
+    mGL->fDeleteTextures(1, &mTextureHandle);
+  }
 }
 
 bool AndroidImageConsumer::PrepareTexture(AndroidMediaCodecFrameId aFrameId) {
   MOZ_ASSERT(wr::RenderThread::IsInRenderThread());
-
-  // Release the previous image before requesting another acquisition slot.
-  mCurrentImage = nullptr;
-  RefPtr<AndroidImageWrapper> image = mImageReader->AcquireImage(aFrameId);
-  if (!image || !mGL->MakeCurrent() ||
-      !image->BindToTexture(mGL, mTextureHandle)) {
+  mNeedsUpdateRetry = false;
+  if (!mGL->MakeCurrent() || mGL->IsContextLost()) {
+    mTextureValid = false;
     return false;
   }
+  if (mTextureValid && mCurrentImage && mCurrentFrameId == aFrameId) {
+    return true;
+  }
 
+  mTextureValid = false;
+  RefPtr<AndroidImageWrapper> image =
+      mImageReader->AcquireImage(aFrameId, &mNeedsUpdateRetry);
+  if (!image || !image->BindToTexture(mGL, mTextureHandle) ||
+      !image->WaitForWriteFence(mGL)) {
+    return false;
+  }
   mCurrentImage = std::move(image);
-  return mCurrentImage->WaitForWriteFence(mGL);
+  mCurrentFrameId = aFrameId;
+  mTextureValid = true;
+  return true;
+}
+
+void AndroidImageConsumer::NotifyReadCompletionUnknown() {
+  if (mCurrentImage) {
+    mCurrentImage->NotifyReadCompletionUnknown();
+  }
 }
 
 gfx::SurfaceFormat AndroidImageConsumer::GetFormat() {
@@ -94,7 +117,15 @@ void AndroidImageConsumer::SetReadFenceFd(UniqueFileHandle&& aFenceFd) {
   if (!mCurrentImage->SetReadFenceFd(std::move(aFenceFd))) {
     // A failed merge leaves the other contexts' fences intact. Complete this
     // context's reads before the current acquired image can be replaced.
+    if (!mGL->MakeCurrent()) {
+      NotifyReadCompletionUnknown();
+      return;
+    }
+    gl::GLContext::LocalErrorScope scope(*mGL);
     mGL->fFinish();
+    if (scope.GetError() || mGL->IsContextLost()) {
+      NotifyReadCompletionUnknown();
+    }
   }
 }
 

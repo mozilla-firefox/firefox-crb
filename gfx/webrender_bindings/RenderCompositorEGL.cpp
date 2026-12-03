@@ -27,6 +27,7 @@
 #  include "mozilla/java/GeckoSurfaceTextureWrappers.h"
 #  include "mozilla/layers/AndroidHardwareBuffer.h"
 #  include "mozilla/layers/AndroidImageReader.h"
+#  include "mozilla/webrender/RenderAndroidImageReaderImageTextureHost.h"
 #  include "mozilla/widget/AndroidCompositorWidget.h"
 #endif
 
@@ -96,6 +97,7 @@ RenderCompositorEGL::RenderCompositorEGL(
 RenderCompositorEGL::~RenderCompositorEGL() {
   LOG("RenderCompositorEGL::~RenderCompositorEGL()");
 #ifdef MOZ_WIDGET_ANDROID
+  CancelFrame();
   java::GeckoSurfaceTexture::DestroyUnused((int64_t)gl());
 #endif
   DestroyEGLSurface();
@@ -103,6 +105,11 @@ RenderCompositorEGL::~RenderCompositorEGL() {
 
 bool RenderCompositorEGL::BeginFrame() {
   LOG("RenderCompositorEGL::BeginFrame()");
+#ifdef MOZ_WIDGET_ANDROID
+  if (mReadFailure) {
+    return false;
+  }
+#endif
   if (kIsLinux && mEGLSurface == EGL_NO_SURFACE) {
     gfxCriticalNote
         << "We don't have EGLSurface to draw into. Called too early?";
@@ -120,37 +127,147 @@ bool RenderCompositorEGL::BeginFrame() {
 
 #ifdef MOZ_WIDGET_ANDROID
   java::GeckoSurfaceTexture::DestroyUnused((int64_t)gl());
-  gl()->MakeCurrent();  // DestroyUnused can change the current context!
+  // DestroyUnused can change the current context.
+  if (!gl()->MakeCurrent()) {
+    return false;
+  }
+  mReleaseFence = nullptr;
+  mReadsFinished = false;
+  mReadWorkPending = true;
 #endif
 
   return true;
 }
 
+#ifdef MOZ_WIDGET_ANDROID
+bool RenderCompositorEGL::BeginOffscreenFrame() {
+  if (mReadFailure || !MakeCurrent()) {
+    return false;
+  }
+  mReleaseFence = nullptr;
+  mReadsFinished = false;
+  mReadWorkPending = true;
+  return true;
+}
+
+RenderedFrameId RenderCompositorEGL::EndOffscreenFrame() {
+  auto id = GetNextRenderFrameId();
+  ExportReadFence();
+  return id;
+}
+
+void RenderCompositorEGL::CancelFrame() {
+  if (mReadWorkPending && !FinishReadWork()) {
+    return;
+  }
+  // RenderThread does not collect read fences when rendering was canceled.
+  GetAndResetReadFence();
+}
+
+void RenderCompositorEGL::FailReadCompletion() {
+  mReleaseFence = nullptr;
+  for (auto& texture : mWaitingForPendingReadFence) {
+    // Do not return the exact image to its producer without a completion wait.
+    texture->AsRenderAndroidImageReaderImageTextureHost()
+        ->NotifyReadCompletionUnknown();
+  }
+  mWaitingForPendingReadFence.clear();
+  if (!mReadFailure) {
+    mReadFailure = true;
+    RenderThread::Get()->HandleWebRenderError(WebRenderError::NEW_SURFACE);
+  }
+}
+
+bool RenderCompositorEGL::FinishReadWork() {
+  if (mReadFailure) {
+    FailReadCompletion();
+    return false;
+  }
+  if (!MakeCurrent()) {
+    FailReadCompletion();
+    return false;
+  }
+  GLenum error;
+  {
+    gl::GLContext::LocalErrorScope scope(*gl());
+    gl()->fFinish();
+    error = scope.GetError();
+  }
+  if (error || gl()->IsContextLost()) {
+    FailReadCompletion();
+    return false;
+  }
+  mReadWorkPending = false;
+  mReadsFinished = true;
+  // An empty fence denotes completion only after this verified finish.
+  mReleaseFence = new layers::FenceFileHandle(UniqueFileHandle());
+  return true;
+}
+
+void RenderCompositorEGL::ExportReadFence() {
+  mReleaseFence = nullptr;
+  mReadsFinished = false;
+  if (mReadFailure) {
+    FailReadCompletion();
+    return;
+  }
+  if (!layers::AndroidHardwareBufferManager::Get() &&
+      !layers::GpuProcessAndroidImageReaderMap::Get() &&
+      mWaitingForPendingReadFence.empty()) {
+    // No fence-based inputs or clients need synchronization for this frame.
+    mReadWorkPending = false;
+    return;
+  }
+  mReadWorkPending = true;
+  if (!MakeCurrent()) {
+    FinishReadWork();
+    return;
+  }
+  const auto& egl = gl::GLContextEGL::Cast(gl())->mEgl;
+  if (!egl->IsExtensionSupported(gl::EGLExtension::KHR_fence_sync) ||
+      !egl->IsExtensionSupported(gl::EGLExtension::ANDROID_native_fence_sync)) {
+    FinishReadWork();
+    return;
+  }
+  const auto sync =
+      egl->fCreateSyncKHR(LOCAL_EGL_SYNC_NATIVE_FENCE_ANDROID, nullptr);
+  UniqueFileHandle fence;
+  if (sync) {
+    GLenum error;
+    {
+      gl::GLContext::LocalErrorScope scope(*gl());
+      gl()->fFlush();
+      error = scope.GetError();
+    }
+    if (!error && !gl()->IsContextLost()) {
+      fence = UniqueFileHandle(egl->fDupNativeFenceFDANDROID(sync));
+    }
+    if (!egl->fDestroySync(sync)) {
+      fence = nullptr;
+    }
+  }
+  if (!fence) {
+    FinishReadWork();
+    return;
+  }
+  mReadWorkPending = false;
+  mReleaseFence = new layers::FenceFileHandle(std::move(fence));
+}
+#endif
+
 RenderedFrameId RenderCompositorEGL::EndFrame(
     const nsTArray<DeviceIntRect>& aDirtyRects) {
   LOG("RenderCompositorEGL::EndFrame()");
 #ifdef MOZ_WIDGET_ANDROID
-  const auto& gle = gl::GLContextEGL::Cast(gl());
-  const auto& egl = gle->mEgl;
-
-  EGLSync sync = nullptr;
-  if (layers::AndroidHardwareBufferManager::Get() ||
-      layers::GpuProcessAndroidImageReaderMap::Get()) {
-    sync = egl->fCreateSyncKHR(LOCAL_EGL_SYNC_NATIVE_FENCE_ANDROID, nullptr);
-  }
-  if (sync) {
-    // Materialize the native fence before exporting its file descriptor.
-    gl()->fFlush();
-    int fenceFd = egl->fDupNativeFenceFDANDROID(sync);
-    if (fenceFd >= 0) {
-      mReleaseFence = new layers::FenceFileHandle(UniqueFileHandle(fenceFd));
-    }
-    egl->fDestroySync(sync);
-    sync = nullptr;
-  }
+  ExportReadFence();
 #endif
 
   RenderedFrameId frameId = GetNextRenderFrameId();
+#ifdef MOZ_WIDGET_ANDROID
+  if (mReadFailure) {
+    return frameId;
+  }
+#endif
 #ifdef MOZ_WIDGET_GTK
   if (mWidget->IsHidden()) {
     return frameId;
@@ -190,12 +307,21 @@ RenderedFrameId RenderCompositorEGL::EndFrame(
 
 void RenderCompositorEGL::Pause() {
   if (kIsAndroid) {
+#ifdef MOZ_WIDGET_ANDROID
+    CancelFrame();
+#endif
     DestroyEGLSurface();
   }
 }
 
 bool RenderCompositorEGL::Resume() {
   LOG("RenderCompositorEGL::Resume()");
+#ifdef MOZ_WIDGET_ANDROID
+  // An earlier read-completion failure requires compositor recreation.
+  if (mReadFailure) {
+    return false;
+  }
+#endif
   if (kIsAndroid) {
     // Destroy EGLSurface if it exists.
     DestroyEGLSurface();
@@ -291,23 +417,41 @@ void RenderCompositorEGL::MaybeWaitingForPendingReadFence(
   if (!aTexture || !aTexture->AsRenderAndroidImageReaderImageTextureHost()) {
     return;
   }
+#ifdef MOZ_WIDGET_ANDROID
+  // Image callbacks may also occur outside the normal Begin/EndFrame path.
+  // A previous frame's fence cannot cover these new reads.
+  mReleaseFence = nullptr;
+  mReadsFinished = false;
+  mReadWorkPending = true;
+#endif
   mWaitingForPendingReadFence.emplace_back(aTexture);
 }
 
 RefPtr<layers::Fence> RenderCompositorEGL::GetAndResetReadFence() {
 #ifdef MOZ_WIDGET_ANDROID
-  if (mReleaseFence && !mWaitingForPendingReadFence.empty()) {
-    auto* fileFence = mReleaseFence->AsFenceFileHandle();
-    MOZ_ASSERT(fileFence);
-
-    for (auto& textureHost : mWaitingForPendingReadFence) {
-      auto fence = fileFence->DuplicateFileHandle();
-      textureHost->SetReadFenceFd(std::move(fence));
+  if (mReadFailure) {
+    FailReadCompletion();
+    return nullptr;
+  }
+  if (mReadWorkPending ||
+      (!mReleaseFence && !mWaitingForPendingReadFence.empty())) {
+    if (!FinishReadWork()) {
+      return nullptr;
+    }
+  }
+  if (mReleaseFence) {
+    for (auto& texture : mWaitingForPendingReadFence) {
+      UniqueFileHandle fence;
+      if (!mReadsFinished) {
+        fence = mReleaseFence->AsFenceFileHandle()->DuplicateFileHandle();
+        if (!fence && !FinishReadWork()) {
+          return nullptr;
+        }
+      }
+      texture->SetReadFenceFd(std::move(fence));
     }
   }
   mWaitingForPendingReadFence.clear();
-
-  MOZ_ASSERT(!layers::AndroidHardwareBufferManager::Get() || mReleaseFence);
   return mReleaseFence.forget();
 #else
   return nullptr;

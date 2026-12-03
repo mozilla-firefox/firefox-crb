@@ -58,8 +58,21 @@ uint64_t AndroidHardwareBuffer::GetNextId() {
 }
 
 /* static */
+already_AddRefed<AndroidHardwareBuffer>
+AndroidHardwareBuffer::CreateForSurfaceControl(gfx::IntSize aSize) {
+  return Create(aSize, gfx::SurfaceFormat::R8G8B8A8,
+                AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
+                    AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT |
+                    AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY);
+}
+
+/* static */
 already_AddRefed<AndroidHardwareBuffer> AndroidHardwareBuffer::Create(
     gfx::IntSize aSize, gfx::SurfaceFormat aFormat, uint64_t aUsage) {
+  if (aSize.IsEmpty()) {
+    return nullptr;
+  }
+
   if (aFormat != gfx::SurfaceFormat::R8G8B8A8 &&
       aFormat != gfx::SurfaceFormat::R8G8B8X8 &&
       aFormat != gfx::SurfaceFormat::B8G8R8A8 &&

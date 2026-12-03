@@ -529,6 +529,22 @@ void CompositorBridgeParent::ScheduleRenderOnCompositorThread(
       &CompositorBridgeParent::ScheduleComposition, aReasons));
 }
 
+void CompositorBridgeParent::ScheduleForcedRenderOnCompositorThread(
+    wr::RenderReasons aReasons) {
+  MOZ_RELEASE_ASSERT(CompositorThread());
+  CompositorThread()->Dispatch(NS_NewRunnableFunction(
+      "layers::CompositorBridgeParent::ScheduleForcedGenerateFrame",
+      [self = RefPtr{this}, aReasons]() {
+        // Bridge and pause state belong to the compositor thread. Hold the
+        // parent until dispatch completes, and tolerate teardown before it
+        // runs.
+        if (self->mPaused || !self->mWrBridge) {
+          return;
+        }
+        self->mWrBridge->ScheduleForcedGenerateFrame(aReasons);
+      }));
+}
+
 void CompositorBridgeParent::PauseComposition() {
   MOZ_RELEASE_ASSERT(
       CompositorThreadHolder::IsInCompositorThread(),

@@ -10,6 +10,7 @@
 #include "gfx2DGlue.h"
 #include "gfxColor.h"
 #include "gfxTypes.h"
+#include "mozilla/CheckedInt.h"
 #include "mozilla/ScopeExit.h"
 #include "mozilla/gfx/2D.h"
 #include "mozilla/gfx/Swizzle.h"
@@ -197,20 +198,28 @@ bool GetActualReadFormats(GLContext* gl, GLenum destFormat, GLenum destType,
   }
 }
 
-static int CalcRowStride(int width, int pixelSize, int alignment) {
-  MOZ_ASSERT(alignment);
-
-  int rowStride = width * pixelSize;
-  if (rowStride % alignment) {  // Extra at the end of the line?
-    int alignmentCount = rowStride / alignment;
-    rowStride = (alignmentCount + 1) * alignment;
+static Maybe<int32_t> CalcRowStride(int width, int pixelSize, int alignment) {
+  if (width <= 0 || pixelSize <= 0 || alignment <= 0) {
+    return Nothing();
   }
-  return rowStride;
+  auto rowStride = CheckedInt<int32_t>(width) * pixelSize;
+  if (!rowStride.isValid()) {
+    return Nothing();
+  }
+  const int remainder = rowStride.value() % alignment;
+  if (remainder) {
+    rowStride += alignment - remainder;
+  }
+  return rowStride.isValid() ? Some(rowStride.value()) : Nothing();
 }
 
 static int GuessAlignment(int width, int pixelSize, int rowStride) {
+  if (width <= 0 || pixelSize <= 0 || rowStride <= 0) {
+    return 0;
+  }
   int alignment = 8;  // Max GLES allows.
-  while (CalcRowStride(width, pixelSize, alignment) != rowStride) {
+  // An overflowing larger alignment may still fit a smaller alignment.
+  while (CalcRowStride(width, pixelSize, alignment).valueOr(0) != rowStride) {
     alignment /= 2;
     if (!alignment) {
       NS_WARNING("Bad alignment for GLES. Will use temp surf for readback.");
@@ -255,7 +264,10 @@ bool ReadPixelsIntoBuffer(GLContext* gl, uint8_t* aData, int32_t aStride,
   }
   destPixelSize = BytesPerPixel(aFormat);
 
-  MOZ_ASSERT(aSize.width * destPixelSize <= aStride);
+  const auto rowBytes = CheckedInt<int32_t>(aSize.width) * destPixelSize;
+  if (!rowBytes.isValid() || rowBytes.value() > aStride) {
+    return false;
+  }
 
   GLenum readFormat = destFormat;
   GLenum readType = destType;
@@ -320,9 +332,13 @@ bool ReadPixelsIntoBuffer(GLContext* gl, uint8_t* aData, int32_t aStride,
       }
     }
 
-    int32_t stride = aSize.width * BytesPerPixel(readFormatGFX);
+    const auto stride =
+        CheckedInt<int32_t>(aSize.width) * BytesPerPixel(readFormatGFX);
+    if (!stride.isValid()) {
+      return false;
+    }
     tempSurf = Factory::CreateDataSourceSurfaceWithStride(aSize, readFormatGFX,
-                                                          stride);
+                                                          stride.value());
     if (NS_WARN_IF(!tempSurf)) {
       return false;
     }
@@ -341,15 +357,27 @@ bool ReadPixelsIntoBuffer(GLContext* gl, uint8_t* aData, int32_t aStride,
   GLsizei width = aSize.width;
   GLsizei height = aSize.height;
 
+  GLenum error;
+  Maybe<ScopedPackState> safePackState;
   {
-    ScopedPackState safePackState(gl);
+    // A failed pack reset must not reinterpret the CPU pointer as a PBO
+    // offset or leave row/skip settings that exceed the destination surface.
+    GLContext::LocalErrorScope scope(*gl);
+    safePackState.emplace(gl);
     gl->fPixelStorei(LOCAL_GL_PACK_ALIGNMENT, readAlignment);
-
-    GLContext::LocalErrorScope errorScope(*gl);
+    error = scope.GetError();
+  }
+  if (error || gl->IsContextLost()) {
+    return false;
+  }
+  {
+    GLContext::LocalErrorScope scope(*gl);
     gl->fReadPixels(0, 0, width, height, readFormat, readType, data);
-    if (errorScope.GetError()) {
-      return false;
-    }
+    safePackState.reset();
+    error = scope.GetError();
+  }
+  if (error || gl->IsContextLost()) {
+    return false;
   }
 
   if (tempMap) {
@@ -375,15 +403,28 @@ already_AddRefed<DataSourceSurface> ReadBackSurface(GLContext* gl,
                                                     GLuint aTexture,
                                                     bool aYInvert,
                                                     SurfaceFormat aFormat) {
-  gl->MakeCurrent();
-  gl->fActiveTexture(LOCAL_GL_TEXTURE0);
-  gl->fBindTexture(LOCAL_GL_TEXTURE_2D, aTexture);
-
+  if (!gl->MakeCurrent()) {
+    return nullptr;
+  }
+  // Binding guards outlive their error scope. LocalErrorScope requires
+  // exactly one GetError() call, so each GL phase gets its own scope.
+  Maybe<ScopedBindTextureUnit> textureUnit;
+  Maybe<ScopedBindTexture> texture;
   IntSize size;
-  gl->fGetTexLevelParameteriv(LOCAL_GL_TEXTURE_2D, 0, LOCAL_GL_TEXTURE_WIDTH,
-                              &size.width);
-  gl->fGetTexLevelParameteriv(LOCAL_GL_TEXTURE_2D, 0, LOCAL_GL_TEXTURE_HEIGHT,
-                              &size.height);
+  GLenum error;
+  {
+    GLContext::LocalErrorScope errorScope(*gl);
+    textureUnit.emplace(gl, LOCAL_GL_TEXTURE0);
+    texture.emplace(gl, aTexture);
+    gl->fGetTexLevelParameteriv(LOCAL_GL_TEXTURE_2D, 0, LOCAL_GL_TEXTURE_WIDTH,
+                                &size.width);
+    gl->fGetTexLevelParameteriv(LOCAL_GL_TEXTURE_2D, 0, LOCAL_GL_TEXTURE_HEIGHT,
+                                &size.height);
+    error = errorScope.GetError();
+  }
+  if (error || gl->IsContextLost()) {
+    return nullptr;
+  }
 
   const auto dstFormat = SurfaceFormat::B8G8R8A8;
   auto stride = GetAlignedStride<4>(size.width, BytesPerPixel(dstFormat));
@@ -398,22 +439,33 @@ already_AddRefed<DataSourceSurface> ReadBackSurface(GLContext* gl,
     return nullptr;
   }
 
-  uint32_t currentPackAlignment = 0;
-  gl->fGetIntegerv(LOCAL_GL_PACK_ALIGNMENT, (GLint*)&currentPackAlignment);
-  if (currentPackAlignment != 4) {
-    gl->fPixelStorei(LOCAL_GL_PACK_ALIGNMENT, 4);
-  }
-
   DataSourceSurface::ScopedMap map(surf, DataSourceSurface::READ_WRITE);
   if (!map.IsMapped()) {
     return nullptr;
   }
 
-  gl->fGetTexImage(LOCAL_GL_TEXTURE_2D, 0, LOCAL_GL_RGBA,
-                   LOCAL_GL_UNSIGNED_BYTE, map.GetData());
-
-  if (currentPackAlignment != 4) {
-    gl->fPixelStorei(LOCAL_GL_PACK_ALIGNMENT, currentPackAlignment);
+  {
+    // The destination is tightly packed CPU memory. Caller PBO/row/skip state
+    // must not reinterpret its pointer or write past the allocated surface.
+    Maybe<ScopedPackState> packState;
+    {
+      GLContext::LocalErrorScope errorScope(*gl);
+      packState.emplace(gl);
+      error = errorScope.GetError();
+    }
+    if (error || gl->IsContextLost()) {
+      return nullptr;
+    }
+    {
+      GLContext::LocalErrorScope errorScope(*gl);
+      gl->fGetTexImage(LOCAL_GL_TEXTURE_2D, 0, LOCAL_GL_RGBA,
+                       LOCAL_GL_UNSIGNED_BYTE, map.GetData());
+      packState.reset();
+      error = errorScope.GetError();
+    }
+  }
+  if (error || gl->IsContextLost()) {
+    return nullptr;
   }
 
   if (aYInvert) {
@@ -442,10 +494,17 @@ already_AddRefed<DataSourceSurface> GLReadTexImageHelper::ReadTexImage(
     GLuint aTextureId, GLenum aTextureTarget, const gfx::IntSize& aSize,
     const gfx::Matrix4x4& aTexMatrix,
     /* ShaderConfigOGL.mFeature */ int aConfig, bool aYInvert) {
+  if (aSize.IsEmpty()) {
+    return nullptr;
+  }
+  const auto stride =
+      CheckedInt<int32_t>(aSize.width) * BytesPerPixel(SurfaceFormat::R8G8B8A8);
+  if (!stride.isValid()) {
+    return nullptr;
+  }
   /* Allocate resulting image surface */
-  int32_t stride = aSize.width * BytesPerPixel(SurfaceFormat::R8G8B8A8);
   RefPtr<DataSourceSurface> isurf = Factory::CreateDataSourceSurfaceWithStride(
-      aSize, SurfaceFormat::R8G8B8A8, stride);
+      aSize, SurfaceFormat::R8G8B8A8, stride.value());
   if (NS_WARN_IF(!isurf)) {
     return nullptr;
   }
@@ -470,13 +529,15 @@ bool GLReadTexImageHelper::ReadTexImage(
     return false;
   }
 
-  GLint oldrb, oldfb, oldprog, oldTexUnit, oldTex;
+  ScopedBindFramebuffer scopedFramebuffer(mGL);
+  GLint oldrb = 0, oldprog = 0, oldTexUnit = LOCAL_GL_TEXTURE0, oldTex = 0;
+  GLint oldArrayBuffer = 0;
   GLuint rb = 0, fb = 0;
 
   do {
     mGL->fGetIntegerv(LOCAL_GL_RENDERBUFFER_BINDING, &oldrb);
-    mGL->fGetIntegerv(LOCAL_GL_FRAMEBUFFER_BINDING, &oldfb);
     mGL->fGetIntegerv(LOCAL_GL_CURRENT_PROGRAM, &oldprog);
+    mGL->fGetIntegerv(LOCAL_GL_ARRAY_BUFFER_BINDING, &oldArrayBuffer);
     mGL->fGetIntegerv(LOCAL_GL_ACTIVE_TEXTURE, &oldTexUnit);
     mGL->fActiveTexture(LOCAL_GL_TEXTURE0);
     switch (aTextureTarget) {
@@ -495,8 +556,8 @@ bool GLReadTexImageHelper::ReadTexImage(
 
     auto restore = MakeScopeExit([&] {
       mGL->fBindRenderbuffer(LOCAL_GL_RENDERBUFFER, oldrb);
-      mGL->fBindFramebuffer(LOCAL_GL_FRAMEBUFFER, oldfb);
       mGL->fUseProgram(oldprog);
+      mGL->fBindBuffer(LOCAL_GL_ARRAY_BUFFER, oldArrayBuffer);
       mGL->fDeleteRenderbuffers(1, &rb);
       mGL->fDeleteFramebuffers(1, &fb);
       if (aTextureId) {

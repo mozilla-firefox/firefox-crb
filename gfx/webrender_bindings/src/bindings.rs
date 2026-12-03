@@ -688,6 +688,12 @@ pub extern "C" fn wr_renderer_force_redraw(renderer: &mut Renderer) {
 }
 
 #[no_mangle]
+pub extern "C" fn wr_renderer_retry_external_images(renderer: &mut Renderer) {
+    renderer.invalidate_rendered_frames();
+    renderer.force_redraw();
+}
+
+#[no_mangle]
 pub extern "C" fn wr_renderer_record_frame(
     renderer: &mut Renderer,
     image_format: ImageFormat,

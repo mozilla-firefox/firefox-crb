@@ -47,6 +47,15 @@ class RenderCompositor {
   virtual ~RenderCompositor();
 
   virtual bool BeginFrame() = 0;
+  virtual bool NeedsRenderRetry() const { return false; }
+
+  // Offscreen rendering also submits GPU work, but must not present a window.
+  // Compositors that track completion can return a frame ID from
+  // EndOffscreenFrame so RenderThread collects their read fence through the
+  // normal completion path.
+  virtual bool BeginOffscreenFrame() { return MakeCurrent(); }
+  virtual RenderedFrameId EndOffscreenFrame() { return RenderedFrameId(); }
+  virtual void CancelOffscreenFrame() {}
 
   // Optional handler in case the frame was aborted allowing the compositor
   // to clean up relevant resources if required.

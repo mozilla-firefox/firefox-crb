@@ -23,6 +23,7 @@
 
 #ifdef MOZ_WIDGET_ANDROID
 #  include "mozilla/layers/AndroidHardwareBuffer.h"
+#  include "mozilla/webrender/RenderAndroidImageReaderImageTextureHost.h"
 #endif
 
 #ifdef MOZ_WAYLAND
@@ -92,16 +93,25 @@ wr::WrExternalImage wr_renderer_lock_external_image(void* aObj,
   }
 #endif
 
+  wr::WrExternalImage image;
   if (auto* gl = renderer->gl()) {
-    return texture->Lock(aChannelIndex, gl);
+    image = texture->Lock(aChannelIndex, gl);
   } else if (auto* swgl = renderer->swgl()) {
-    return texture->LockSWGL(aChannelIndex, swgl, renderer->GetCompositor());
+    image = texture->LockSWGL(aChannelIndex, swgl, renderer->GetCompositor());
   } else {
     gfxCriticalNoteOnce
         << "No GL or SWGL context available to lock ExternalImage for extId:"
         << AsUint64(aId);
     return InvalidToWrExternalImage();
   }
+#ifdef MOZ_WIDGET_ANDROID
+  if (auto* reader = texture->AsRenderAndroidImageReaderImageTextureHost()) {
+    if (reader->NeedsUpdateRetry()) {
+      renderer->RequestExternalImageRetry();
+    }
+  }
+#endif
+  return image;
 }
 
 void wr_renderer_unlock_external_image(void* aObj, wr::ExternalImageId aId,
@@ -217,12 +227,14 @@ RenderedFrameId RendererOGL::UpdateAndRender(
          layers::ProfilerScreenshots::IsEnabled())) {
       fullRender = true;
     }
-  } else if (!mCompositor->MakeCurrent()) {
-    // MakeCurrent is otherwise called by mCompositor->BeginFrame above.
-    return RenderedFrameId();
+  } else if (beginFrame && !mCompositor->BeginOffscreenFrame()) {
+    beginFrame = false;
   }
 
   if (!beginFrame) {
+    if (mCompositor->NeedsRenderRetry()) {
+      mBridge->ScheduleRenderOnCompositorThread(wr::RenderReasons::WIDGET);
+    }
     CheckGraphicsResetStatus(gfx::DeviceResetDetectPlace::WR_BEGIN_FRAME,
                              /* aForce */ true);
     if (needPostRenderCall) {
@@ -231,6 +243,7 @@ RenderedFrameId RendererOGL::UpdateAndRender(
     return RenderedFrameId();
   }
 
+  mExternalImageRetry = false;
   wr_renderer_update(mRenderer);
 
   // Order the frame after producers that synchronize with the sync object,
@@ -242,6 +255,8 @@ RenderedFrameId RendererOGL::UpdateAndRender(
                                gfx::DeviceResetReason::UNKNOWN);
     if (present) {
       mCompositor->CancelFrame();
+    } else {
+      mCompositor->CancelOffscreenFrame();
     }
     if (needPostRenderCall) {
       mCompositor->GetWidget()->PostRender(&widgetContext);
@@ -270,6 +285,8 @@ RenderedFrameId RendererOGL::UpdateAndRender(
   if (!rendered) {
     if (present) {
       mCompositor->CancelFrame();
+    } else {
+      mCompositor->CancelOffscreenFrame();
     }
     if (needPostRenderCall) {
       mCompositor->GetWidget()->PostRender(&widgetContext);
@@ -320,6 +337,8 @@ RenderedFrameId RendererOGL::UpdateAndRender(
     frameId = mCompositor->EndFrame(dirtyRects);
     MOZ_ASSERT(needPostRenderCall);
     mCompositor->GetWidget()->PostRender(&widgetContext);
+  } else {
+    frameId = mCompositor->EndOffscreenFrame();
   }
 
 #if defined(ENABLE_FRAME_LATENCY_LOG)
@@ -336,6 +355,18 @@ RenderedFrameId RendererOGL::UpdateAndRender(
     if (!mCompositor->MaybeProcessScreenshotQueue()) {
       mScreenshotGrabber.MaybeProcessQueue(this);
     }
+  }
+
+  if (!mExternalImageRetry) {
+    mExternalImageRetryCount = 0;
+  } else if (mExternalImageRetryCount < kMaxExternalImageRetries) {
+    mExternalImageRetryCount++;
+    // A full buffer redraw alone would reuse picture-cache tiles rasterized
+    // with an unavailable image. Rasterize those tiles again on the retry.
+    wr_renderer_retry_external_images(mRenderer);
+    // Renderer invalidation alone leaves the backend free to request an
+    // update without rendering. Invalidate that state on the compositor thread.
+    mBridge->ScheduleForcedRenderOnCompositorThread(wr::RenderReasons::WIDGET);
   }
 
   // TODO: Flush pending actions such as texture deletions/unlocks and

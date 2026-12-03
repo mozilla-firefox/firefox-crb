@@ -137,6 +137,7 @@ MozFramebuffer::CreateForBackingWithSharedDepthAndStencil(
                     << ", colorTarget:" << gfx::hexa(colorTarget)
                     << ", colorName:" << colorName << "): Incomplete: 0x"
                     << gfx::hexa(status);
+    gl->DeleteFramebuffer(fb);
     return nullptr;
   }
 
@@ -180,6 +181,10 @@ MozFramebuffer::CreateForBackingWithSharedDepthAndStencil(
     const auto err = errorScope.GetError();
     if (err) {
       MOZ_ASSERT(err == LOCAL_GL_OUT_OF_MEMORY);
+      gl->DeleteRenderbuffer(depthRB);
+      if (stencilRB != depthRB) {
+        gl->DeleteRenderbuffer(stencilRB);
+      }
       return nullptr;
     }
   }

@@ -391,6 +391,10 @@ class CompositorBridgeParent final : public CompositorBridgeParentBase {
   // Can be called from any thread
   void ScheduleRenderOnCompositorThread(wr::RenderReasons aReasons) override;
 
+  // Can be called from any thread. Also invalidate the backend's rendered
+  // frame so a retry with no scene changes cannot skip rendering.
+  void ScheduleForcedRenderOnCompositorThread(wr::RenderReasons aReasons);
+
   void ScheduleComposition(wr::RenderReasons aReasons);
 
   static void ScheduleForcedComposition(const LayersId& aLayersId,

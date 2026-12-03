@@ -8,6 +8,7 @@
 #define MOZILLA_LAYERS_AndroidImageConsumer
 
 #include "GLTypes.h"
+#include "mozilla/Maybe.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/StaticPtr.h"
 #include "mozilla/UniquePtrExtensions.h"
@@ -36,12 +37,14 @@ class AndroidImageConsumer final {
   NS_INLINE_DECL_THREADSAFE_REFCOUNTING(AndroidImageConsumer)
 
   static already_AddRefed<AndroidImageConsumer> Create(
-      AndroidImageReader* aImageReader, gl::GLContext* aGL);
+      AndroidImageReader* aImageReader, gl::GLContext* aGL, bool aIsShared);
 
   AndroidImageConsumer(AndroidImageReader* aImageReader, gl::GLContext* aGL,
-                       const GLuint aTextureHandle);
+                       GLuint aTextureHandle, bool aIsShared);
 
   bool PrepareTexture(AndroidMediaCodecFrameId aFrameId);
+  bool NeedsUpdateRetry() const { return mNeedsUpdateRetry; }
+  void NotifyReadCompletionUnknown();
 
   void SetReadFenceFd(UniqueFileHandle&& aFenceFd);
 
@@ -56,9 +59,16 @@ class AndroidImageConsumer final {
  protected:
   virtual ~AndroidImageConsumer();
 
+  // Only the map's shared consumer unregisters itself. A private consumer is
+  // owned by one frame's render host, keeping its image and texture stable.
+  const bool mIsShared;
   RefPtr<AndroidImageReader> mImageReader;
   AndroidMediaCodecFrameId mCurrentFrameId;
   RefPtr<AndroidImageWrapper> mCurrentImage;
+  bool mNeedsUpdateRetry = false;
+  // A failed import may have changed the texture binding. Keep the old image
+  // for fence routing, but never treat that texture as its cached pixels.
+  bool mTextureValid = false;
 };
 
 }  // namespace layers

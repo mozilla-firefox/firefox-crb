@@ -7,6 +7,8 @@
 #include "GLContext.h"
 #include "GLReadTexImageHelper.h"
 #include "OGLShaderConfig.h"
+#include "mozilla/CheckedInt.h"
+#include "mozilla/StaticPrefs_gfx.h"
 #include "mozilla/gfx/2D.h"
 #include "mozilla/layers/AndroidHardwareBuffer.h"
 #include "mozilla/layers/AndroidImageConsumer.h"
@@ -48,23 +50,42 @@ void RenderAndroidImageReaderImageTextureHost::SetReadFenceFd(
   mAndroidImageConsumer->SetReadFenceFd(std::move(aFenceFd));
 }
 
+void RenderAndroidImageReaderImageTextureHost::NotifyReadCompletionUnknown() {
+  if (mAndroidImageConsumer) {
+    mAndroidImageConsumer->NotifyReadCompletionUnknown();
+  }
+}
+
+bool RenderAndroidImageReaderImageTextureHost::NeedsUpdateRetry() const {
+  return mAndroidImageConsumer && mAndroidImageConsumer->NeedsUpdateRetry();
+}
+
 bool RenderAndroidImageReaderImageTextureHost::EnsureLockable() {
   MOZ_RELEASE_ASSERT(mGL);
+  if (!mGL->MakeCurrent()) {
+    return false;
+  }
 
   if (!mAndroidImageConsumer) {
     auto imageReaderMap = layers::GpuProcessAndroidImageReaderMap::Get();
     if (!imageReaderMap) {
       return false;
     }
-
-    mAndroidImageConsumer =
-        imageReaderMap->GetImageConsumer(mImageReaderId, mGL);
+    if (StaticPrefs::gfx_webrender_layer_compositor()) {
+      auto reader = imageReaderMap->GetImageReader(mImageReaderId);
+      if (!reader) {
+        return false;
+      }
+      mAndroidImageConsumer = layers::AndroidImageConsumer::Create(
+          reader, mGL, /* aIsShared */ false);
+    } else {
+      mAndroidImageConsumer =
+          imageReaderMap->GetImageConsumer(mImageReaderId, mGL);
+    }
     if (!mAndroidImageConsumer) {
       return false;
     }
   }
-
-  MOZ_ASSERT(mAndroidImageConsumer);
 
   if (!mAndroidImageConsumer->PrepareTexture(mFrameId)) {
     return false;
@@ -74,14 +95,15 @@ bool RenderAndroidImageReaderImageTextureHost::EnsureLockable() {
     gfxCriticalNoteOnce << "AndroidImageReader size mismatch: actual="
                         << mAndroidImageConsumer->GetSize()
                         << ", expected=" << mSize;
+    return false;
   }
-  MOZ_ASSERT(mAndroidImageConsumer->GetSize() == mSize);
   MOZ_RELEASE_ASSERT(mAndroidImageConsumer->GetFormat() == mFormat);
 
   const auto handle = mAndroidImageConsumer->GetGlTextureHandle();
+  gl::GLContext::LocalErrorScope scope(*mGL);
   ActivateBindAndTexParameteri(mGL, LOCAL_GL_TEXTURE0,
                                LOCAL_GL_TEXTURE_EXTERNAL_OES, handle);
-  return true;
+  return !scope.GetError() && !mGL->IsContextLost();
 }
 
 wr::WrExternalImage RenderAndroidImageReaderImageTextureHost::Lock(
@@ -115,7 +137,13 @@ wr::WrExternalImage RenderAndroidImageReaderImageTextureHost::Lock(
 void RenderAndroidImageReaderImageTextureHost::Unlock() {}
 
 size_t RenderAndroidImageReaderImageTextureHost::Bytes() {
-  return GetSize().width * GetSize().height * BytesPerPixel(GetFormat());
+  const auto size = GetSize();
+  if (size.IsEmpty()) {
+    return 0;
+  }
+  const auto bytes =
+      CheckedInt<size_t>(size.width) * size.height * BytesPerPixel(GetFormat());
+  return bytes.isValid() ? bytes.value() : 0;
 }
 
 gfx::SurfaceFormat RenderAndroidImageReaderImageTextureHost::GetFormat() const {
@@ -138,6 +166,17 @@ gfx::SurfaceFormat RenderAndroidImageReaderImageTextureHost::GetFormat() const {
 
 already_AddRefed<gfx::DataSourceSurface>
 RenderAndroidImageReaderImageTextureHost::ReadTexImage() {
+  const auto size = GetSize();
+  if (size.IsEmpty()) {
+    return nullptr;
+  }
+  const auto format = GetFormat();
+  // Reject an unrepresentable row size before acquiring an image or using GL.
+  const auto stride = CheckedInt<int32_t>(size.width) * BytesPerPixel(format);
+  if (!stride.isValid()) {
+    return nullptr;
+  }
+
   if (!mGL) {
     mGL = RenderThread::Get()->SingletonGL();
     if (!mGL) {
@@ -150,23 +189,33 @@ RenderAndroidImageReaderImageTextureHost::ReadTexImage() {
   }
 
   /* Allocate resulting image surface */
-  int32_t stride = GetSize().width * BytesPerPixel(GetFormat());
   RefPtr<gfx::DataSourceSurface> surf =
-      gfx::Factory::CreateDataSourceSurfaceWithStride(GetSize(), GetFormat(),
-                                                      stride);
+      gfx::Factory::CreateDataSourceSurfaceWithStride(size, format,
+                                                      stride.value());
   if (!surf) {
     return nullptr;
   }
 
   layers::ShaderConfigOGL config = layers::ShaderConfigFromTargetAndFormat(
-      LOCAL_GL_TEXTURE_EXTERNAL, GetFormat());
+      LOCAL_GL_TEXTURE_EXTERNAL, format);
   int shaderConfig = config.mFeatures;
 
   const auto handle = mAndroidImageConsumer->GetGlTextureHandle();
   bool ret = mGL->ReadTexImageHelper()->ReadTexImage(
-      surf, handle, LOCAL_GL_TEXTURE_EXTERNAL, GetSize(), gfx::Matrix4x4(),
+      surf, handle, LOCAL_GL_TEXTURE_EXTERNAL, size, gfx::Matrix4x4(),
       shaderConfig, /* aYInvert */ false);
-  if (!ret) {
+  if (!ret || mGL->IsContextLost()) {
+    // The helper may have sampled the AImage before readback failed. Its
+    // producer must not reuse that image until these reads have completed.
+    GLenum error;
+    {
+      gl::GLContext::LocalErrorScope scope(*mGL);
+      mGL->fFinish();
+      error = scope.GetError();
+    }
+    if (error || mGL->IsContextLost()) {
+      mAndroidImageConsumer->NotifyReadCompletionUnknown();
+    }
     return nullptr;
   }
 
