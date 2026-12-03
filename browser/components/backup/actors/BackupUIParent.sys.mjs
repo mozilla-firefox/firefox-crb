@@ -42,6 +42,16 @@ export class BackupUIParent extends JSWindowActorParent {
   #obs;
 
   /**
+   * The folder picked in the turn on backup dialog. It is kept for as long as
+   * this page is open, so that it is still shown across spotlight screens,
+   * and is only saved as the backup location once scheduled backups are
+   * enabled.
+   *
+   * @type {string|null}
+   */
+  #pendingParentDirPath = null;
+
+  /**
    * Create a BackupUIParent instance. If a BackupUIParent is instantiated
    * before BrowserGlue has a chance to initialize the BackupService, this
    * constructor will cause it to initialize first.
@@ -109,6 +119,51 @@ export class BackupUIParent extends JSWindowActorParent {
     }
   }
 
+  #setPendingParentDirPath(path) {
+    if (this.#pendingParentDirPath === path) {
+      return;
+    }
+    this.#pendingParentDirPath = path;
+    this.sendState();
+  }
+
+  /**
+   * Returns the folder that turning on backups would use: the folder picked
+   * on this page, or else the default folder.
+   *
+   * @returns {string}
+   */
+  #getParentDirPathToUse() {
+    return (
+      this.#pendingParentDirPath || lazy.BackupService.DEFAULT_PARENT_DIR_PATH
+    );
+  }
+
+  /**
+   * Returns the folder picked on this page, for the turn on backup dialog to
+   * show instead of the default folder.
+   *
+   * @returns {{path: string, label: string, iconURL: string}|null}
+   */
+  #getChosenBackupLocation() {
+    let path = this.#pendingParentDirPath;
+    if (!path) {
+      return null;
+    }
+    return {
+      path,
+      label: PathUtils.filename(path),
+      iconURL: this.#bs.getIconFromFilePath(path),
+    };
+  }
+
+  async #saveBackupLocation() {
+    let parentDirPath = this.#getParentDirPathToUse();
+    if (parentDirPath) {
+      await this.#bs.setParentDirPath(parentDirPath);
+    }
+  }
+
   /**
    * Handles messages sent by BackupUIChild.
    *
@@ -145,16 +200,9 @@ export class BackupUIParent extends JSWindowActorParent {
       try {
         let { password, source } = message.data;
 
-        // Persist the default backup directory path to the pref if the user
-        // hasn't explicitly chosen one. We do this here rather than in
-        // actorCreated() to avoid mutating the browser.backup.location pref
-        // as a side effect of opening about:preferences.
-        if (!this.#bs.state.backupDirPath) {
-          let defaultPath = lazy.BackupService.DEFAULT_PARENT_DIR_PATH;
-          if (defaultPath) {
-            await this.#bs.setParentDirPath(defaultPath);
-          }
-        }
+        // Persist the folder picked in the dialog, or the default backup
+        // directory path if the user hasn't chosen one.
+        await this.#saveBackupLocation();
 
         if (!this.#bs.state.backupDirPath) {
           lazy.logConsole.error(
@@ -176,6 +224,9 @@ export class BackupUIParent extends JSWindowActorParent {
           await this.#bs.enableEncryption(password);
           Glean.browserBackup.passwordAdded.record();
         }
+        // Cleared without sending state, since the page may already be gone.
+        // Enabling scheduled backups below sends a state update anyway.
+        this.#pendingParentDirPath = null;
         this.#bs.setScheduledBackups(true, source);
       } catch (e) {
         lazy.logConsole.error(`Failed to enable scheduled backups`, e);
@@ -189,8 +240,9 @@ export class BackupUIParent extends JSWindowActorParent {
       let { source } = message.data;
       await this.#bs.cleanupBackupFiles();
       this.#bs.setScheduledBackups(false, source);
+      Services.prefs.clearUserPref(lazy.BackupService.BACKUP_DIR_PREF_NAME);
     } else if (message.name == "ShowFilepicker") {
-      let { win, filter, existingBackupPath, alsoDeleteLastBackup } =
+      let { win, filter, existingBackupPath, alsoDeleteLastBackup, deferSave } =
         message.data;
 
       let fp = Cc["@mozilla.org/filepicker;1"].createInstance(Ci.nsIFilePicker);
@@ -233,6 +285,8 @@ export class BackupUIParent extends JSWindowActorParent {
         // Strictly update path picked from the file picker. No other message actions
         // should be able to set the backup file to restore path.
         this.#bs.setBackupFileToRestore(path);
+      } else if (deferSave) {
+        this.#setPendingParentDirPath(path);
       } else {
         if (alsoDeleteLastBackup) {
           try {
@@ -270,7 +324,7 @@ export class BackupUIParent extends JSWindowActorParent {
       });
     } else if (message.name == "ProbeDefaultBackupDir") {
       let readAccessGranted = await this.#bs.probeDefaultDirAccess(
-        this.#bs.state.embeddedComponentPersistentData?.path || undefined
+        this.#getParentDirPathToUse()
       );
       return { readAccessGranted };
     } else if (message.name == "PrepareRestoreDialog") {
@@ -352,10 +406,8 @@ export class BackupUIParent extends JSWindowActorParent {
           e
         );
       }
-    } else if (message.name == "SetEmbeddedComponentPersistentData") {
-      this.#bs.setEmbeddedComponentPersistentData(message.data);
-    } else if (message.name == "FlushEmbeddedComponentPersistentData") {
-      this.#bs.setEmbeddedComponentPersistentData({});
+    } else if (message.name == "ClearPendingBackupLocation") {
+      this.#setPendingParentDirPath(null);
     } else if (message.name == "ErrorBarDismissed") {
       Services.prefs.setIntPref(BACKUP_ERROR_CODE_PREF_NAME, lazy.ERRORS.NONE);
     }
@@ -365,11 +417,15 @@ export class BackupUIParent extends JSWindowActorParent {
 
   /**
    * Sends the StateUpdate message to the BackupUIChild, along with the most
-   * recent state object from BackupService.
+   * recent state object from BackupService and the backup location chosen on
+   * this page.
    */
   sendState() {
     this.sendAsyncMessage("StateUpdate", {
-      state: this.#bs.state,
+      state: {
+        ...this.#bs.state,
+        chosenBackupLocation: this.#getChosenBackupLocation(),
+      },
     });
   }
 }
