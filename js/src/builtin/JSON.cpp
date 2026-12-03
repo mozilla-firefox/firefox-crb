@@ -1283,10 +1283,7 @@ static bool FastSerializeJSONProperty(JSContext* cx, Handle<Value> v,
   }
 
   constexpr size_t MAX_STACK_DEPTH = 20;
-  Vector<FastStackEntry> stack(cx);
-  if (!stack.reserve(MAX_STACK_DEPTH - 1)) {
-    return false;
-  }
+  Vector<FastStackEntry, 4> stack(cx);
   // Construct an iterator for the object,
   // https://262.ecma-international.org/14.0/#sec-serializejsonobject step 6:
   // EnumerableOwnPropertyNames or
@@ -1357,9 +1354,13 @@ static bool FastSerializeJSONProperty(JSContext* cx, Handle<Value> v,
               *whySlow = BailReason::DEEP_RECURSION;
               return true;
             }
+            if (stack.length() == stack.capacity() &&
+                !stack.reserve(MAX_STACK_DEPTH - 1)) {
+              return false;
+            }
             // Save the current iterator position on the stack and
             // switch to processing the nested value.
-            stack.infallibleAppend(std::move(top));
+            MOZ_ALWAYS_TRUE(stack.append(std::move(top)));
             top = FastStackEntry(&val.toObject().as<NativeObject>());
             wroteMember = false;
             nestedObject = true;  // Break out to the outer loop.
@@ -1439,9 +1440,13 @@ static bool FastSerializeJSONProperty(JSContext* cx, Handle<Value> v,
               *whySlow = BailReason::DEEP_RECURSION;
               return true;
             }
+            if (stack.length() == stack.capacity() &&
+                !stack.reserve(MAX_STACK_DEPTH - 1)) {
+              return false;
+            }
             // Save the current iterator position on the stack and
             // switch to processing the nested value.
-            stack.infallibleAppend(std::move(top));
+            MOZ_ALWAYS_TRUE(stack.append(std::move(top)));
             top = FastStackEntry(&val.toObject().as<NativeObject>());
             wroteMember = false;
             nesting = true;  // Break out to the outer loop.
