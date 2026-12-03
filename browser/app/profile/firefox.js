@@ -2965,6 +2965,12 @@ pref("privacy.webrtc.showIndicatorsOnMacos14AndAbove", true);
 // Used for testing abort logic. 0 means no delay.
 pref("privacy.webrtc.preview.testGumDelayMs", 0);
 
+// Enables the screen sharing revamp: a "Choose what to share" dialog that
+// replaces the doorhanger picker and adds a Firefox tab option. This is the
+// fallbackPref for the screensharingRevamp Nimbus feature. Read it through
+// NimbusFeatures.screensharingRevamp.
+pref("browser.screensharing-revamp.enabled", false);
+
 // Enable Smartblock embed placeholders
 pref("extensions.webcompat.smartblockEmbeds.enabled", true);
 
