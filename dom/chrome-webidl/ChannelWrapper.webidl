@@ -596,7 +596,6 @@ dictionary MozWebRequestDetailsOptions {
   long long tabId = -1;
   ByteString documentId;
   ByteString parentDocumentId;
-  ByteString cookieStoreId;
   // For onErrorOccurred.
   DOMString error;
 };

@@ -19,14 +19,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
 ChromeUtils.defineLazyGetter(lazy, "tabTracker", () => {
   return lazy.ExtensionParent.apiManager.global.tabTracker;
 });
-ChromeUtils.defineLazyGetter(
-  lazy,
-  "getCookieStoreIdForOriginAttributes",
-  () => {
-    return lazy.ExtensionParent.apiManager.global
-      .getCookieStoreIdForOriginAttributes;
-  }
-);
 
 function runLater(job) {
   Services.tm.dispatchToMainThread(job);
@@ -469,7 +461,6 @@ HttpObserverManager = {
   },
 
   getRequestData(channel, kind, extraData) {
-    let originAttributes = channel.loadInfo?.originAttributes;
     let options = { tabId: this.getBrowserData(channel).tabId };
     let documentId = lazy.ExtensionDocumentId.getDocumentId(
       channel.documentInnerWindowId
@@ -482,10 +473,6 @@ HttpObserverManager = {
     );
     if (parentDocumentId) {
       options.parentDocumentId = parentDocumentId;
-    }
-    if (originAttributes) {
-      options.cookieStoreId =
-        lazy.getCookieStoreIdForOriginAttributes(originAttributes);
     }
     if (typeof extraData?.error === "string") {
       options.error = extraData.error;
