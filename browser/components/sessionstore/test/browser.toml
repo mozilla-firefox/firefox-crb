@@ -168,6 +168,8 @@ https_first_disabled = true
 
 ["browser_history_persist.js"]
 
+["browser_history_state_size.js"]
+
 ["browser_ignore_updates_crashed_tabs.js"]
 https_first_disabled = true
 run-if = [
