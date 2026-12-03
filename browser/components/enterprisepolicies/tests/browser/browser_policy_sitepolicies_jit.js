@@ -144,16 +144,19 @@ async function verifyWorkers(
   expectJitDisabled,
   siteJitDisabled
 ) {
-  await TestUtils.waitForCondition(() => {
-    return SpecialPowers.spawn(browsingContext, [], () => {
-      return (
-        content.document.getElementById("service-worker-status").textContent ==
+  info("Waiting for workers to respond");
+  await SpecialPowers.spawn(browsingContext, [], () => {
+    let doc = content.document;
+    return ContentTaskUtils.waitForMutationCondition(
+      doc.body,
+      { childList: true, subtree: true },
+      () =>
+        doc.getElementById("service-worker-status").textContent ==
           "service-worker-success" &&
-        content.document.getElementById("shared-worker-status").textContent ==
+        doc.getElementById("shared-worker-status").textContent ==
           "shared-worker-success"
-      );
-    });
-  }, "Waiting for workers to respond");
+    );
+  });
 
   let processes = ChromeUtils.getAllDOMProcesses();
   let webProcesses = processes.filter(p =>
