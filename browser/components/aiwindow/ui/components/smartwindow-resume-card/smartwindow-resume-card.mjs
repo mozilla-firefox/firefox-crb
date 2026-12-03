@@ -16,7 +16,7 @@ const MORE_MENU_ID = "resume-card-more-menu";
 /**
  * A card for resuming a browsing or chat journey.
  *
- * @property {{headline: string, status: string, previewTabs: Array<{url: string, title: string}>}} content - The journey's title, description, and preview tabs
+ * @property {{headline: string, status: string, previewTabs: Array<{url: string, title: string}>, followups: string[]}} content - The journey's title, description, preview tabs, and suggested follow-up queries
  * @property {string} journeyId - Opaque journey ID included in card events
  */
 export class SmartwindowResumeCard extends MozLitElement {

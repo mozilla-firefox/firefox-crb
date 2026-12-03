@@ -24,6 +24,8 @@ const lazy = XPCOMUtils.declareLazy({
  * @property {boolean} dismissed - Permanent dismissal; defaults to false.
  * @property {number|null} dismissed_until - Nonnegative safe integer epoch
  *   milliseconds; defaults to null. Retained after the dismissal expires.
+ * @property {string[]} [followups] - LLM-generated follow-up queries, each a
+ *   nonblank string. Absent until generated.
  */
 
 const nonblankString = value =>
@@ -37,7 +39,20 @@ const FIELD_VALIDATORS = new Map([
     "dismissed_until",
     value => value === null || (Number.isSafeInteger(value) && value >= 0),
   ],
+  ["followups", value => Array.isArray(value) && value.every(nonblankString)],
 ]);
+
+/**
+ * Deep copies so that array or object fields (e.g. followups) are not shared
+ * with the stored record, which would let callers mutate stored state without
+ * validation. A plain spread only copies top-level fields.
+ *
+ * @param {JourneyMetadata} record
+ * @returns {JourneyMetadata} Copy that shares no mutable state with record.
+ */
+function copyRecord(record) {
+  return structuredClone(record);
+}
 
 /**
  * Returns a validated copy containing only supported fields, or null for an
@@ -118,7 +133,7 @@ export const JourneyStore = {
     const record = gFile.data.journeys_metadata.find(
       metadata => metadata.memory_id === memoryId
     );
-    return record ? { ...record } : null;
+    return record ? copyRecord(record) : null;
   },
 
   /**
@@ -128,7 +143,7 @@ export const JourneyStore = {
    */
   async getAll() {
     await ensureInitialized();
-    return gFile.data.journeys_metadata.map(record => ({ ...record }));
+    return gFile.data.journeys_metadata.map(copyRecord);
   },
 
   /**
@@ -141,6 +156,8 @@ export const JourneyStore = {
    * @param {string} [journey.status] - Nonblank status, preserved verbatim.
    * @param {boolean} [journey.dismissed] - Permanent dismissal.
    * @param {number|null} [journey.dismissed_until] - Timed dismissal timestamp.
+   * @param {string[]} [journey.followups] - Nonblank follow-up queries,
+   *   preserved verbatim.
    * @returns {Promise<boolean>} True when created or updated; false if a new
    *   record lacks headline or status.
    * @throws {TypeError} Rejects invalid values, explicit undefined, or unknown
@@ -171,13 +188,13 @@ export const JourneyStore = {
     ) {
       return false;
     }
-    const record = {
+    const record = copyRecord({
       memory_id: memoryId,
       dismissed: false,
       dismissed_until: null,
       ...records[index],
       ...fields,
-    };
+    });
     if (index === -1) {
       records.push(record);
     } else {
