@@ -17,6 +17,7 @@ UNIFIED_SOURCES += [
     "WebNavigationContent.cpp",
     "WebRequestHeaders.cpp",
     "WebRequestInfo.cpp",
+    "WebRequestNative.cpp",
     "WebRequestResults.cpp",
     "WebRequestService.cpp",
 ]
@@ -43,6 +44,7 @@ EXPORTS.mozilla.extensions += [
     "WebNavigationContent.h",
     "WebRequestHeaders.h",
     "WebRequestInfo.h",
+    "WebRequestNative.h",
     "WebRequestResults.h",
 ]
 

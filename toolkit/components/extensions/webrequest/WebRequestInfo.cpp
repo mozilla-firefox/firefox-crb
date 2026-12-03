@@ -362,6 +362,17 @@ MozContentPolicyType WebRequestInfo::Type() const {
   return ContentPolicyTypeFor(mLoadInfo->GetExternalContentPolicyType());
 }
 
+uint64_t WebRequestInfo::BrowserId() const {
+  uint64_t id = 0;
+  if (mHttpChannel) {
+    (void)mHttpChannel->GetBrowserId(&id);
+  }
+  if (!id) {
+    id = mLoadInfo->AssociatedBrowserId();
+  }
+  return id;
+}
+
 bool WebRequestInfo::IsPrivate() const {
   return mLoadInfo->GetOriginAttributes().IsPrivateBrowsing();
 }
