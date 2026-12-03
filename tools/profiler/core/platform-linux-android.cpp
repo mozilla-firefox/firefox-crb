@@ -64,6 +64,9 @@
 #if defined(GP_OS_linux) || defined(GP_OS_android)
 #  include "common/linux/breakpad_getcontext.h"
 #endif
+#ifdef MOZ_TSAN
+#  include <sanitizer/tsan_interface.h>
+#endif
 
 using namespace mozilla;
 
@@ -237,6 +240,12 @@ static void SigprofHandler(int aSignal, siginfo_t* aInfo, void* aContext) {
   Sampler::sSigHandlerCoordinator->mUContext =
       *static_cast<ucontext_t*>(aContext);
 
+  // TSan does not see the semaphore handshake as ordering the sampled
+  // thread's accesses against the sampler's, so say so explicitly.
+#ifdef MOZ_TSAN
+  __tsan_release(&Sampler::sSigHandlerCoordinator->mMessage2);
+#endif
+
   // Send message 2: tell the sampler thread that the context has been copied
   // into |sSigHandlerCoordinator->mUContext|.  sem_post can never fail by
   // being interrupted by a signal, so there's no loop around this call.
@@ -257,6 +266,10 @@ static void SigprofHandler(int aSignal, siginfo_t* aInfo, void* aContext) {
     MOZ_ASSERT(r == 0);
     break;
   }
+
+#ifdef MOZ_TSAN
+  __tsan_acquire(&Sampler::sSigHandlerCoordinator->mMessage3);
+#endif
 
   // Send message 4: tell the sampler thread that we are finished accessing
   // |sSigHandlerCoordinator|.  After this point it is not safe to touch
@@ -449,6 +462,10 @@ void Sampler::SuspendAndSampleAndResumeThread(
       break;
     }
 
+#ifdef MOZ_TSAN
+    __tsan_acquire(&sSigHandlerCoordinator->mMessage2);
+#endif
+
     //----------------------------------------------------------------//
     // Sample the target thread.
 
@@ -474,6 +491,9 @@ void Sampler::SuspendAndSampleAndResumeThread(
     //----------------------------------------------------------------//
     // Resume the target thread.
 
+#ifdef MOZ_TSAN
+    __tsan_release(&sSigHandlerCoordinator->mMessage3);
+#endif
     // Send message 3 to the samplee, which tells it to resume.
     r = sem_post(&sSigHandlerCoordinator->mMessage3);
     MOZ_ASSERT(r == 0);
