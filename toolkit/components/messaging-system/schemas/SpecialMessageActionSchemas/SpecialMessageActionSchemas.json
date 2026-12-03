@@ -1164,6 +1164,10 @@
                 "source": {
                   "type": "string",
                   "description": "Identifies the surface that requested the launch, recorded as the `trigger` extra key on Smart Window telemetry. Defaults to \"asrouter\"."
+                },
+                "touAccepted": {
+                  "type": "boolean",
+                  "description": "Set to true only when the message displays the Smart Window Terms of Use inline and choosing the button accepts them. Records consent and skips the Terms of Use modal. Defaults to false."
                 }
               },
               "additionalProperties": false

@@ -24,11 +24,31 @@ add_task(async function test_FXA_AIWINDOW_SIGNIN_FLOW() {
 
   Assert.deepEqual(
     launchAIWindowStub.firstCall.args.slice(1),
-    [false, "asrouter"],
-    "Should default to the asrouter source"
+    [false, "asrouter", { touAccepted: false }],
+    "Should default to the asrouter source without accepting the ToU"
   );
 
   launchAIWindowStub.restore();
+});
+
+add_task(async function test_FXA_AIWINDOW_SIGNIN_FLOW_with_touAccepted() {
+  for (const touAccepted of [true, false]) {
+    let launchAIWindowStub = sinon.stub(AIWindow, "launchWindow");
+    launchAIWindowStub.resolves(true);
+
+    await SMATestUtils.executeAndValidateAction({
+      type: "FXA_AIWINDOW_SIGNIN_FLOW",
+      data: { source: "callout", touAccepted },
+    });
+
+    Assert.deepEqual(
+      launchAIWindowStub.firstCall.args.slice(1),
+      [false, "callout", { touAccepted }],
+      `Should forward touAccepted: ${touAccepted} along with the source`
+    );
+
+    launchAIWindowStub.restore();
+  }
 });
 
 add_task(async function test_FXA_AIWINDOW_SIGNIN_FLOW_with_source() {

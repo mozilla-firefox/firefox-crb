@@ -322,3 +322,128 @@ add_task(async function test_promptSignIn_runs_flow_when_allowed() {
     await SpecialPowers.popPrefEnv();
   }
 });
+
+/**
+ * Runs a task with no recorded Terms of Use consent and Smart Window enabled.
+ *
+ * @param {Function} task
+ */
+async function withNoToUConsent(task) {
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.smartwindow.enabled", true]],
+    clear: [["browser.smartwindow.tos.consentTime"]],
+  });
+  try {
+    await task();
+  } finally {
+    await SpecialPowers.popPrefEnv();
+  }
+}
+
+add_task(async function test_launchWindow_touAccepted_records_consent_first() {
+  await withNoToUConsent(async () => {
+    const sb = sinon.createSandbox();
+    let consentAtSignIn;
+    sb.stub(AuthProvider, "maybeSignIn").callsFake(async () => {
+      consentAtSignIn = AuthProvider.hasToUConsent;
+      return false;
+    });
+
+    try {
+      Assert.ok(!AuthProvider.hasToUConsent, "No consent before launching");
+      await AIWindow.launchWindow(gBrowser.selectedBrowser, false, "callout", {
+        touAccepted: true,
+      });
+
+      Assert.ok(
+        consentAtSignIn,
+        "Consent is recorded before sign-in is attempted"
+      );
+      Assert.ok(AuthProvider.hasToUConsent, "Consent is still recorded");
+    } finally {
+      sb.restore();
+    }
+  });
+});
+
+add_task(async function test_launchWindow_without_touAccepted_no_consent() {
+  await withNoToUConsent(async () => {
+    for (const [label, options] of [
+      ["omitted", undefined],
+      ["false", { touAccepted: false }],
+      ['"false"', { touAccepted: "false" }],
+    ]) {
+      const sb = sinon.createSandbox();
+      let consentAtSignIn;
+      sb.stub(AuthProvider, "maybeSignIn").callsFake(async () => {
+        consentAtSignIn = AuthProvider.hasToUConsent;
+        return false;
+      });
+
+      try {
+        await AIWindow.launchWindow(
+          gBrowser.selectedBrowser,
+          false,
+          "callout",
+          options
+        );
+
+        Assert.ok(!consentAtSignIn, `No consent when touAccepted is ${label}`);
+        Assert.ok(!AuthProvider.hasToUConsent, "No consent is recorded");
+      } finally {
+        sb.restore();
+      }
+    }
+  });
+});
+
+add_task(
+  async function test_launchWindow_touAccepted_not_recorded_if_blocked() {
+    await withNoToUConsent(async () => {
+      const sb = sinon.createSandbox();
+      sb.stub(AIWindow, "isBlocked").get(() => true);
+      const maybeSignIn = sb.stub(AuthProvider, "maybeSignIn").resolves(true);
+
+      try {
+        Assert.ok(
+          !(await AIWindow.launchWindow(
+            gBrowser.selectedBrowser,
+            false,
+            "callout",
+            { touAccepted: true }
+          )),
+          "launchWindow resolves to false"
+        );
+        Assert.ok(maybeSignIn.notCalled, "Sign-in is not attempted");
+        Assert.ok(!AuthProvider.hasToUConsent, "No consent is recorded");
+      } finally {
+        sb.restore();
+      }
+    });
+  }
+);
+
+add_task(async function test_launchWindow_touAccepted_survives_sign_in_error() {
+  await withNoToUConsent(async () => {
+    const sb = sinon.createSandbox();
+    sb.stub(AuthProvider, "maybeSignIn").rejects(new Error("sign-in failed"));
+
+    try {
+      Assert.ok(
+        !(await AIWindow.launchWindow(
+          gBrowser.selectedBrowser,
+          false,
+          "callout",
+          { touAccepted: true }
+        )),
+        "launchWindow resolves to false when sign-in throws"
+      );
+      Assert.ok(
+        AuthProvider.hasToUConsent,
+        "The accepted consent is kept after a sign-in failure"
+      );
+    } finally {
+      sb.restore();
+    }
+  });
+});
