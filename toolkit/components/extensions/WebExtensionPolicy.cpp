@@ -777,6 +777,26 @@ bool WebExtensionPolicy::IsRestrictedDoc(const DocInfo& aDoc) {
 }
 
 /* static */
+void WebExtensionPolicy::GetCookieStoreId(const OriginAttributes& aAttrs,
+                                          nsACString& aRetVal) {
+  if (aAttrs.IsPrivateBrowsing()) {
+    aRetVal.AssignLiteral("firefox-private");
+  } else if (aAttrs.mUserContextId) {
+    aRetVal.AssignLiteral("firefox-container-");
+    aRetVal.AppendInt(aAttrs.mUserContextId);
+  } else {
+    aRetVal.AssignLiteral("firefox-default");
+  }
+}
+
+/* static */
+void WebExtensionPolicy::GetCookieStoreIdForOriginAttributes(
+    dom::GlobalObject& aGlobal, const dom::OriginAttributesDictionary& aAttrs,
+    nsACString& aRetVal) {
+  GetCookieStoreId(OriginAttributes(aAttrs), aRetVal);
+}
+
+/* static */
 bool WebExtensionPolicy::IsRestrictedURI(const URLInfo& aURI) {
   RefPtr<AtomSet> restrictedDomains =
       ExtensionPolicyService::RestrictedDomains();
