@@ -366,18 +366,44 @@ inline bool isPlacementNew(const CXXNewExpr *Expression) {
   return true;
 }
 
-extern DenseMap<StringRef, bool> InThirdPartyPathCache;
+extern StringMap<bool> InThirdPartyPathCache;
 
 inline bool inThirdPartyPath(SourceLocation Loc, const SourceManager &SM) {
   StringRef OriginalFileName = getFilename(SM, Loc);
-  auto pair = InThirdPartyPathCache.find(OriginalFileName);
+  // Clang names files relative to the current directory, but a code generator
+  // may write a bare filename in a line marker, relative to the generated
+  // file. Resolve such a name against the directory of its includer.
+  StringRef IncluderDir;
+  if (sys::path::parent_path(OriginalFileName).empty()) {
+    PresumedLoc PL = SM.getPresumedLoc(Loc);
+    if (PL.isValid()) {
+      PresumedLoc Includer = SM.getPresumedLoc(PL.getIncludeLoc());
+      if (Includer.isValid()) {
+        IncluderDir = sys::path::parent_path(Includer.getFilename());
+      }
+    }
+  }
+
+  SmallString<1024> IncluderCacheKey;
+  StringRef CacheKey = OriginalFileName;
+  if (!IncluderDir.empty()) {
+    IncluderCacheKey = IncluderDir;
+    IncluderCacheKey.push_back('\0');
+    IncluderCacheKey += OriginalFileName;
+    CacheKey = IncluderCacheKey;
+  }
+  auto pair = InThirdPartyPathCache.find(CacheKey);
   if (pair != InThirdPartyPathCache.end()) {
     return pair->second;
   }
 
   SmallString<1024> FileName;
   if (llvm::sys::fs::real_path(OriginalFileName, FileName)) {
+    // A line marker may name a file that only exists on another machine.
+    FileName = IncluderDir;
+    sys::path::append(FileName, OriginalFileName);
     llvm::sys::fs::make_absolute(FileName);
+    sys::path::remove_dots(FileName, /*remove_dot_dot=*/true);
   }
 
   for (uint32_t i = 0; i < MOZ_THIRD_PARTY_PATHS_COUNT; ++i) {
@@ -401,13 +427,13 @@ inline bool inThirdPartyPath(SourceLocation Loc, const SourceManager &SM) {
 
       // We found a match!
       if (IThirdPartyB == ThirdPartyE) {
-        InThirdPartyPathCache.insert(std::make_pair(OriginalFileName, true));
+        InThirdPartyPathCache[CacheKey] = true;
         return true;
       }
     }
   }
 
-  InThirdPartyPathCache.insert(std::make_pair(OriginalFileName, false));
+  InThirdPartyPathCache[CacheKey] = false;
   return false;
 }
 
