@@ -553,6 +553,32 @@ Cell* refptr_test10() {
   return ref_unsafe10;
 }
 
+// Swapping values that hold a refcounted pointer cannot drop a refcount to zero,
+// even though their move assignment appears to be able to release (and GC).
+struct RefAndCell {
+  RefPtr<float> ref;
+  Cell* cell;
+  RefAndCell(RefAndCell&& other) : cell(other.cell) {}
+  RefAndCell& operator=(RefAndCell&& other) {
+    GC();
+    cell = other.cell;
+    return *this;
+  }
+};
+
+struct CellOnly {
+  Cell* cell;
+  CellOnly(CellOnly&& other) : cell(other.cell) {}
+  CellOnly& operator=(CellOnly&& other) {
+    GC();
+    cell = other.cell;
+    return *this;
+  }
+};
+
+void swap_refcounted(RefAndCell& a, RefAndCell& b) { std::swap(a, b); }
+void swap_unrefcounted(CellOnly& a, CellOnly& b) { std::swap(a, b); }
+
 std::pair<bool, AutoCheckCannotGC> pair_returning_function() {
   return std::make_pair(true, AutoCheckCannotGC());
 }
