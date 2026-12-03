@@ -88,10 +88,6 @@ add_task(async function test_redesign_view_content() {
     ),
     "The previous design's subview is not shown"
   );
-  Assert.ok(
-    view.hasAttribute("shrink-to-fit"),
-    "The subview opts out of the main view height"
-  );
 
   await UrlbarTestUtils.closeTrustPanel(window);
   BrowserTestUtils.removeTab(tab);
