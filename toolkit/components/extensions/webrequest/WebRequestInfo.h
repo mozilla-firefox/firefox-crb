@@ -1,0 +1,80 @@
+/* -*- Mode: C++; tab-width: 8; indent-tabs-mode: nil; c-basic-offset: 2 -*- */
+/* vim: set ts=8 sts=2 et sw=2 tw=80: */
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#ifndef mozilla_extensions_WebRequestInfo_h
+#define mozilla_extensions_WebRequestInfo_h
+
+#include "mozilla/Maybe.h"
+#include "mozilla/dom/ChannelWrapperBinding.h"
+#include "mozilla/extensions/MatchPattern.h"
+#include "nsCOMPtr.h"
+#include "nsIChannel.h"
+#include "nsILoadInfo.h"
+
+namespace mozilla::extensions {
+
+class WebExtensionPolicyCore;
+
+dom::MozContentPolicyType ContentPolicyTypeFor(ExtContentPolicyType aType);
+
+// What webRequest reads from a channel and its LoadInfo: the URLs, the frame
+// ids and document ids of the context that made the request, and whether a
+// listener filter matches it. Uses no main-thread objects, so it works on the
+// channel's thread, whichever that is.
+class WebRequestInfo {
+ public:
+  explicit WebRequestInfo(nsIChannel* aChannel);
+
+  nsIChannel* Channel() const { return mChannel; }
+  nsILoadInfo* LoadInfo() const { return mLoadInfo; }
+
+  dom::MozContentPolicyType Type() const;
+  bool IsPrivate() const;
+
+  // The final URL, with view-source: removed, and ws: or wss: for WebSocket
+  // requests.
+  const URLInfo& FinalURL();
+  already_AddRefed<nsIURI> DocumentURI() const;
+  already_AddRefed<nsIURI> OriginURI() const;
+  const URLInfo* DocumentURL();
+
+  // False for restricted URLs and requests from restricted or system
+  // documents.
+  bool CanModify();
+
+  // Whether a listener with this filter, of this extension, gets events for
+  // the request. aIsProxy: for the proxy phase of the request, where
+  // extensions with the proxy permission may access all URLs.
+  bool Matches(const Maybe<Span<const dom::MozContentPolicyType>>& aTypes,
+               const MatchPatternSetCore* aUrls, const Maybe<bool>& aIncognito,
+               const WebExtensionPolicyCore* aPolicy, bool aIsProxy);
+
+  // The frame ids are 0 for the top-level frame and -1 if unknown. They are
+  // computed from the ancestor ids that the parent records in the LoadInfo.
+  int64_t FrameId() const;
+  int64_t ParentFrameId() const;
+  uint64_t DocumentInnerWindowId() const;
+  uint64_t ParentDocumentInnerWindowId() const;
+  // Returns Nothing() when the request has no browsing context.
+  Result<Maybe<nsTArray<dom::MozFrameAncestorInfo>>, nsresult> FrameAncestors();
+
+ private:
+  uint64_t BrowsingContextId() const;
+  uint64_t ContextBrowsingContextId() const;
+  const nsTArray<uint64_t>& ContextAncestors() const;
+  uint64_t TopBrowsingContextId() const;
+  int64_t NormalizeFrameId(uint64_t aId) const;
+
+  nsCOMPtr<nsIChannel> mChannel;
+  nsCOMPtr<nsILoadInfo> mLoadInfo;
+  Maybe<URLInfo> mFinalURL;
+  Maybe<URLInfo> mDocumentURL;
+  bool mDocumentURLChecked = false;
+};
+
+}  // namespace mozilla::extensions
+
+#endif  // mozilla_extensions_WebRequestInfo_h
