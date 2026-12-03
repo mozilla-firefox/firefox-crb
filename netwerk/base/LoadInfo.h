@@ -111,7 +111,6 @@ nsresult LoadInfoArgsToLoadInfo(const mozilla::net::LoadInfoArgs& aLoadInfoArgs,
                                                                                \
   GETTER(uint64_t, AssociatedBrowsingContextID, associatedBrowsingContextID,   \
          0)                                                                    \
-  SETTER(uint64_t, AssociatedBrowsingContextID)                                \
                                                                                \
   GETTER(uint64_t, FrameBrowsingContextID, frameBrowsingContextID, 0)          \
                                                                                \
@@ -321,7 +320,15 @@ class LoadInfo final : public nsILoadInfo {
   static void ComputeAncestors(
       dom::CanonicalBrowsingContext* aBC,
       nsTArray<nsCOMPtr<nsIPrincipal>>& aAncestorPrincipals,
-      nsTArray<uint64_t>& aBrowsingContextIDs);
+      nsTArray<uint64_t>& aBrowsingContextIDs,
+      nsTArray<uint64_t>* aInnerWindowIDs = nullptr);
+
+  void SetAncestorInnerWindowIDs(nsTArray<uint64_t>&& aIDs) {
+    mAncestorInnerWindowIDs = std::move(aIDs);
+  }
+  // Fills AssociatedAncestorBrowsingContextIDs and AssociatedBrowserId.
+  // Parent process, main thread.
+  void ComputeAssociatedContext();
 
   // create an exact copy of the loadinfo
   already_AddRefed<nsILoadInfo> Clone() const;
@@ -501,6 +508,9 @@ class LoadInfo final : public nsILoadInfo {
   RedirectHistoryArray mRedirectChain;
   nsTArray<nsCOMPtr<nsIPrincipal>> mAncestorPrincipals;
   nsTArray<uint64_t> mAncestorBrowsingContextIDs;
+  nsTArray<uint64_t> mAncestorInnerWindowIDs;
+  nsTArray<uint64_t> mAssociatedAncestorBrowsingContextIDs;
+  uint64_t mAssociatedBrowserId = 0;
   nsTArray<nsCString> mCorsUnsafeHeaders;
   bool mLoadTriggeredFromExternal = false;
   nsString mCspNonce;
