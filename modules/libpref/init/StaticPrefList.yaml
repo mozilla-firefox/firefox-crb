@@ -10020,6 +10020,12 @@
   mirror: always
   set_spidermonkey_pref: startup
 
+# HTTPS hosts that keep WebAssembly when javascript.options.wasm is false.
+- name: javascript.options.wasm.exemptedDomains
+  type: DataMutexString
+  value: ""
+  mirror: always
+
 # Whether to expose the FinalizationRegistry.prototype.cleanupSome method.
 - name: javascript.options.experimental.weakrefs.expose_cleanupSome
   type: bool
