@@ -47,6 +47,9 @@ class RenderCompositor {
   virtual ~RenderCompositor();
 
   virtual bool BeginFrame() = 0;
+  // True if BeginFrame() failed only temporarily and rendering should be
+  // retried.
+  virtual bool NeedsRenderRetry() const { return false; }
 
   // Optional handler in case the frame was aborted allowing the compositor
   // to clean up relevant resources if required.
