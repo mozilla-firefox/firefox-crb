@@ -235,6 +235,7 @@ class PowerSaveModeFeatureTest {
 
     @Test
     fun `GIVEN Power Saving Mode is enabled manually but not allowed WHEN the app starts THEN it is not active`() {
+        settings.powerSavingModeAllowed = false
         settings.powerSavingModeManuallyEnabled = true
 
         feature(FakePowerManagerInfoProvider(powerSaveMode = false)).start()
@@ -244,8 +245,10 @@ class PowerSaveModeFeatureTest {
 
     @Test
     fun `GIVEN Power Saving Mode is enabled manually but not allowed WHEN it becomes allowed THEN it becomes active`() {
+        settings.powerSavingModeAllowed = false
         settings.powerSavingModeManuallyEnabled = true
         feature(FakePowerManagerInfoProvider(powerSaveMode = false)).start()
+        assertFalse(appStore.state.isPowerSavingModeActive)
 
         settings.powerSavingModeAllowed = true
 
