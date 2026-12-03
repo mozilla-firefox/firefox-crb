@@ -288,12 +288,10 @@ async function setupFormReviewTest() {
     });
     context.prefEnvPushed = true;
 
-    _setRemoteClientForTesting({
-      get: async () => [
-        ...MOCK_RS_RECORDS,
-        ...SMART_FORM_FILL_REMOTE_SETTINGS_RECORDS,
-      ],
-    });
+    await PromptRecordsTestUtils.serve([
+      ...MOCK_RS_RECORDS,
+      ...SMART_FORM_FILL_REMOTE_SETTINGS_RECORDS,
+    ]);
 
     context.win = await openAIWindow();
 
@@ -335,9 +333,7 @@ async function cleanupFormReviewTest(context) {
     return;
   }
 
-  _setRemoteClientForTesting({
-    get: async () => MOCK_RS_RECORDS,
-  });
+  await PromptRecordsTestUtils.serve(MOCK_RS_RECORDS);
   await context.mockEngineManager.cleanupMocks();
 
   try {
