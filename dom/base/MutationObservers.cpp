@@ -206,9 +206,12 @@ void MutationObservers::NotifyCharacterDataWillChange(
 void MutationObservers::NotifyCharacterDataChanged(
     nsIContent* aContent, const CharacterDataChangeInfo& aInfo) {
   aContent->OwnerDoc()->Changed();
+  // Appending data moves no live range boundary, since none is after the end
+  // of the data.
   Notify(aContent, NOTIFIER(CharacterDataChanged, aContent, aInfo),
          nsIMutationObserver::kCharacterDataChanged,
-         NotifyRangesRootedAtDocument::Yes);
+         aInfo.mAppend && !aInfo.mDetails ? NotifyRangesRootedAtDocument::No
+                                          : NotifyRangesRootedAtDocument::Yes);
 }
 
 void MutationObservers::NotifyAttributeWillChange(Element* aElement,
