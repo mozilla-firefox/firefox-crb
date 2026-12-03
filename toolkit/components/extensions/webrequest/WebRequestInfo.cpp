@@ -13,7 +13,9 @@
 #include "mozilla/extensions/WebExtensionPolicy.h"
 #include "mozIThirdPartyUtil.h"
 #include "mozilla/Try.h"
+#include "nsIClassOfService.h"
 #include "nsIClassifiedChannel.h"
+#include "prtime.h"
 #include "nsIHttpChannel.h"
 #include "nsIHttpChannelInternal.h"
 #include "nsINestedURI.h"
@@ -127,6 +129,24 @@ static already_AddRefed<nsIURI> PrincipalURI(nsIPrincipal* aPrincipal) {
     (void)BasePrincipal::Cast(aPrincipal)->GetURI(getter_AddRefs(uri));
   }
   return uri.forget();
+}
+
+static const char* const kEventNames[] = {
+    "onBeforeRequest",   "onBeforeSendHeaders", "onSendHeaders",
+    "onHeadersReceived", "onAuthRequired",      "onBeforeRedirect",
+    "onResponseStarted", "onCompleted",         "onErrorOccurred"};
+
+Maybe<WebRequestEvent> WebRequestEventFromName(const nsACString& aName) {
+  for (size_t i = 0; i < std::size(kEventNames); i++) {
+    if (aName.EqualsASCII(kEventNames[i])) {
+      return Some(WebRequestEvent(i));
+    }
+  }
+  return Nothing();
+}
+
+const char* WebRequestEventName(WebRequestEvent aEvent) {
+  return kEventNames[size_t(aEvent)];
 }
 
 static constexpr auto kRequestIdProp = u"webRequest.requestId"_ns;
@@ -529,6 +549,101 @@ uint64_t WebRequestInfo::ParentDocumentInnerWindowId() const {
   }
   const auto& windows = mLoadInfo->AncestorInnerWindowIDs();
   return windows.IsEmpty() ? 0 : windows[0];
+}
+
+// Classes of requests that should be sent immediately instead of batched.
+// Covers basically anything that can delay first paint or DOMContentLoaded:
+// top frame HTML, <head> blocking CSS, fonts preflight, sync JS and XHR.
+static constexpr uint32_t kUrgentClasses =
+    nsIClassOfService::Leader | nsIClassOfService::Unblocked |
+    nsIClassOfService::UrgentStart | nsIClassOfService::TailForbidden;
+
+static void RemoveSocialTracking(
+    dom::Sequence<MozUrlClassificationFlags>& aFlags) {
+  aFlags.RemoveElementsBy([](MozUrlClassificationFlags aFlag) {
+    return StringBeginsWith(dom::GetEnumString(aFlag), "socialtracking_"_ns);
+  });
+}
+
+nsresult WebRequestInfo::FillEventDetails(
+    WebRequestEvent aEvent, mozIThirdPartyUtil* aThirdPartyUtil,
+    const dom::MozWebRequestDetailsOptions& aOptions,
+    dom::MozWebRequestEventDetails& aOut) {
+  aOut.mRequestId.AppendInt(RequestIdFor(mChannel));
+  aOut.mUrl = FinalURL().Spec();
+  if (nsCOMPtr<nsIURI> uri = OriginURI()) {
+    (void)uri->GetSpec(aOut.mOriginUrl.Construct());
+  }
+  if (nsCOMPtr<nsIURI> uri = DocumentURI()) {
+    (void)uri->GetSpec(aOut.mDocumentUrl.Construct());
+  }
+  GetMethod(aOut.mMethod);
+  aOut.mType = Type();
+  aOut.mTimeStamp = double(PR_Now() / PR_USEC_PER_MSEC);
+  aOut.mTabId = aOptions.mTabId;
+  aOut.mFrameId = FrameId();
+  aOut.mParentFrameId = ParentFrameId();
+  aOut.mIncognito = IsPrivate();
+  aOut.mThirdParty = ThirdParty(aThirdPartyUtil);
+  if (aOptions.mCookieStoreId.WasPassed()) {
+    aOut.mCookieStoreId.Construct(aOptions.mCookieStoreId.Value());
+  }
+
+  uint32_t classFlags = 0;
+  if (nsCOMPtr<nsIClassOfService> cos = do_QueryInterface(mChannel)) {
+    (void)cos->GetClassFlags(&classFlags);
+  }
+  aOut.mUrgentSend = classFlags & kUrgentClasses;
+
+  switch (aEvent) {
+    case WebRequestEvent::HeadersReceived:
+    case WebRequestEvent::BeforeRedirect:
+    case WebRequestEvent::ResponseStarted:
+    case WebRequestEvent::Completed:
+      aOut.mFromCache.Construct(FromCache(mChannel));
+      [[fallthrough]];
+    case WebRequestEvent::AuthRequired:
+      aOut.mStatusCode.Construct(StatusCode());
+      GetStatusLine(aOut.mStatusLine.Construct());
+      break;
+    case WebRequestEvent::ErrorOccurred:
+      aOut.mFromCache.Construct(FromCache(mChannel));
+      break;
+    case WebRequestEvent::BeforeRequest:
+    case WebRequestEvent::BeforeSendHeaders:
+    case WebRequestEvent::SendHeaders:
+      break;
+  }
+  if (aOptions.mError.WasPassed()) {
+    aOut.mError.Construct(aOptions.mError.Value());
+  }
+
+  dom::Nullable<dom::MozProxyInfo> proxyInfo;
+  MOZ_TRY(GetProxyInfo(proxyInfo));
+  if (!proxyInfo.IsNull()) {
+    aOut.mProxyInfo.Construct(std::move(proxyInfo.Value()));
+  }
+  // Void, which is null in JS, if unknown.
+  GetRemoteAddress(aOut.mIp);
+  auto ancestors = FrameAncestors();
+  if (ancestors.isErr()) {
+    return ancestors.unwrapErr();
+  }
+  if (auto value = ancestors.unwrap()) {
+    aOut.mFrameAncestors.Construct().Assign(std::move(*value));
+  }
+  MOZ_TRY(GetUrlClassification(aOut.mUrlClassification));
+  RemoveSocialTracking(aOut.mUrlClassification.mFirstParty);
+  RemoveSocialTracking(aOut.mUrlClassification.mThirdParty);
+  aOut.mRequestSize = RequestSize();
+  aOut.mResponseSize = ResponseSize();
+  if (aOptions.mDocumentId.WasPassed()) {
+    aOut.mDocumentId.Construct(aOptions.mDocumentId.Value());
+  }
+  if (aOptions.mParentDocumentId.WasPassed()) {
+    aOut.mParentDocumentId.Construct(aOptions.mParentDocumentId.Value());
+  }
+  return NS_OK;
 }
 
 Result<Maybe<nsTArray<dom::MozFrameAncestorInfo>>, nsresult>
