@@ -202,7 +202,7 @@ void ChannelWrapper::SetChannel(nsIChannel* aChannel) {
   // Clear all fields whose state is derived from the channel's URL.
   ChannelWrapper_Binding::ClearCachedFinalURIValue(this);
   ChannelWrapper_Binding::ClearCachedFinalURLValue(this);
-  mFinalURLInfo.reset();
+  mInfo.reset();
   ChannelWrapper_Binding::ClearCachedProxyInfoValue(this);
   ChannelWrapper_Binding::ClearCachedThirdPartyValue(this);
   ChannelWrapper_Binding::ClearCachedCanModifyValue(this);
@@ -523,53 +523,25 @@ bool ChannelWrapper::IsServiceWorkerScript(const nsCOMPtr<nsIChannel>& chan) {
   return false;
 }
 
+WebRequestInfo& ChannelWrapper::Info() const {
+  MOZ_ASSERT(HaveChannel());
+  if (mInfo.isNothing()) {
+    nsCOMPtr<nsIChannel> chan = MaybeChannel();
+    mInfo.emplace(chan);
+  }
+  return mInfo.ref();
+}
+
 bool ChannelWrapper::CanModify() const {
-  if (!HaveChannel()) {
-    return false;
-  }
-  if (WebExtensionPolicy::IsRestrictedURI(FinalURLInfo())) {
-    return false;
-  }
-
-  if (nsCOMPtr<nsILoadInfo> loadInfo = GetLoadInfo()) {
-    if (nsIPrincipal* prin = loadInfo->GetLoadingPrincipal()) {
-      if (prin->IsSystemPrincipal()) {
-        return false;
-      }
-
-      auto* docURI = DocumentURLInfo();
-      if (docURI && WebExtensionPolicy::IsRestrictedURI(*docURI)) {
-        return false;
-      }
-    }
-  }
-  return true;
+  return HaveChannel() && Info().CanModify();
 }
 
 already_AddRefed<nsIURI> ChannelWrapper::GetOriginURI() const {
-  nsCOMPtr<nsIURI> uri;
-  if (nsCOMPtr<nsILoadInfo> loadInfo = GetLoadInfo()) {
-    if (nsIPrincipal* prin = loadInfo->TriggeringPrincipal()) {
-      if (prin->GetIsContentPrincipal()) {
-        auto* basePrin = BasePrincipal::Cast(prin);
-        (void)basePrin->GetURI(getter_AddRefs(uri));
-      }
-    }
-  }
-  return uri.forget();
+  return HaveChannel() ? Info().OriginURI() : nullptr;
 }
 
 already_AddRefed<nsIURI> ChannelWrapper::GetDocumentURI() const {
-  nsCOMPtr<nsIURI> uri;
-  if (nsCOMPtr<nsILoadInfo> loadInfo = GetLoadInfo()) {
-    if (nsIPrincipal* prin = loadInfo->GetLoadingPrincipal()) {
-      if (prin->GetIsContentPrincipal()) {
-        auto* basePrin = BasePrincipal::Cast(prin);
-        (void)basePrin->GetURI(getter_AddRefs(uri));
-      }
-    }
-  }
-  return uri.forget();
+  return HaveChannel() ? Info().DocumentURI() : nullptr;
 }
 
 void ChannelWrapper::GetOriginURL(nsCString& aRetVal) const {
@@ -585,48 +557,11 @@ void ChannelWrapper::GetDocumentURL(nsCString& aRetVal) const {
 }
 
 const URLInfo& ChannelWrapper::FinalURLInfo() const {
-  MOZ_ASSERT(HaveChannel());
-  if (mFinalURLInfo.isNothing()) {
-    ErrorResult rv;
-    nsCOMPtr<nsIURI> uri = GetFinalURI();
-    MOZ_ASSERT(uri);
-
-    // If this is a view-source scheme, get the nested uri.
-    while (uri && uri->SchemeIs("view-source")) {
-      nsCOMPtr<nsINestedURI> nested = do_QueryInterface(uri);
-      if (!nested) {
-        break;
-      }
-      nested->GetInnerURI(getter_AddRefs(uri));
-    }
-    mFinalURLInfo.emplace(uri.get(), true);
-
-    // If this is a WebSocket request, mangle the URL so that the scheme is
-    // ws: or wss:, as appropriate.
-    auto& url = mFinalURLInfo.ref();
-    if (Type() == MozContentPolicyType::Websocket &&
-        (url.Scheme() == nsGkAtoms::http || url.Scheme() == nsGkAtoms::https)) {
-      nsAutoCString spec(url.CSpec());
-      spec.Replace(0, 4, "ws"_ns);
-
-      (void)NS_NewURI(getter_AddRefs(uri), spec);
-      MOZ_RELEASE_ASSERT(uri);
-      mFinalURLInfo.reset();
-      mFinalURLInfo.emplace(uri.get(), true);
-    }
-  }
-  return mFinalURLInfo.ref();
+  return Info().FinalURL();
 }
 
 const URLInfo* ChannelWrapper::DocumentURLInfo() const {
-  if (mDocumentURLInfo.isNothing()) {
-    nsCOMPtr<nsIURI> uri = GetDocumentURI();
-    if (!uri) {
-      return nullptr;
-    }
-    mDocumentURLInfo.emplace(uri.get(), true);
-  }
-  return &mDocumentURLInfo.ref();
+  return HaveChannel() ? Info().DocumentURL() : nullptr;
 }
 
 bool ChannelWrapper::Matches(
@@ -635,211 +570,54 @@ bool ChannelWrapper::Matches(
   if (!HaveChannel()) {
     return false;
   }
-
-  if (!aFilter.mTypes.IsNull() && !aFilter.mTypes.Value().Contains(Type())) {
-    return false;
+  Maybe<bool> incognito;
+  if (!aFilter.mIncognito.IsNull()) {
+    incognito.emplace(aFilter.mIncognito.Value());
   }
-
-  auto& urlInfo = FinalURLInfo();
-  if (aFilter.mUrls && !aFilter.mUrls->Matches(urlInfo)) {
-    return false;
-  }
-
-  nsCOMPtr<nsILoadInfo> loadInfo = GetLoadInfo();
-  bool isPrivate =
-      loadInfo && loadInfo->GetOriginAttributes().IsPrivateBrowsing();
-  if (!aFilter.mIncognito.IsNull() && aFilter.mIncognito.Value() != isPrivate) {
-    return false;
-  }
-
-  if (aExtension) {
-    // Verify extension access to private requests
-    if (isPrivate && !aExtension->PrivateBrowsingAllowed()) {
-      return false;
-    }
-
-    bool isProxyRequest =
-        aOptions.mIsProxy && aExtension->HasPermission(nsGkAtoms::proxy);
-
-    // Proxies are allowed access to all urls, including restricted urls.
-    if (!aExtension->CanAccessURI(
-            urlInfo, isProxyRequest ? ACCESS_IGNORE_RESTRICTIONS : 0)) {
-      return false;
-    }
-
-    // If this isn't the proxy phase of the request, check that the extension
-    // has origin permissions for origin that originated the request.
-    if (!isProxyRequest) {
-      if (!CanModify()) {
-        return false;
-      }
-
-      auto origin = DocumentURLInfo();
-      // ACCESS_FILE_ALWAYS is passed instead of gating file access on
-      // aExtension->FileSchemeAllowed(), because we want extensions to have
-      // the ability to block http(s) requests from file origins (bug 1621935),
-      // without the user being required to grant access to all local files.
-      if (origin && !aExtension->CanAccessURI(
-                        *origin, ACCESS_FILE_ALWAYS | ACCESS_OWN_EXTENSION)) {
-        return false;
-      }
-    }
-  }
-  // In theory, we could still be checking CanModify() even if !aExtension
-  // because the check is independent of extensions. However, we do not because
-  // there is no way for unprivileged code to end up with !aExtension.
-
-  return true;
-}
-
-int64_t NormalizeFrameID(nsILoadInfo* aLoadInfo, uint64_t bcID) {
-  RefPtr<BrowsingContext> bc = aLoadInfo->GetAssociatedBrowsingContext();
-  if (!bc) {
-    bc = aLoadInfo->GetBrowsingContext();
-  }
-
-  if (!bc) {
-    return -1;
-  }
-  if (bcID == bc->Top()->Id()) {
-    return 0;
-  }
-  return bcID;
-}
-
-uint64_t ChannelWrapper::BrowsingContextId(nsILoadInfo* aLoadInfo) const {
-  auto frameID = aLoadInfo->GetFrameBrowsingContextID();
-  if (!frameID) {
-    frameID = aLoadInfo->GetAssociatedBrowsingContextID();
-  }
-  if (!frameID) {
-    frameID = aLoadInfo->GetBrowsingContextID();
-  }
-  return frameID;
+  bool isProxy = aExtension && aOptions.mIsProxy &&
+                 aExtension->HasPermission(nsGkAtoms::proxy);
+  return Info().Matches(
+      aFilter.mTypes.IsNull()
+          ? Nothing()
+          : Some(Span<const MozContentPolicyType>(aFilter.mTypes.Value())),
+      aFilter.mUrls ? aFilter.mUrls->Core() : nullptr, incognito,
+      aExtension ? aExtension->Core() : nullptr, isProxy);
 }
 
 int64_t ChannelWrapper::FrameId() const {
-  if (nsCOMPtr<nsILoadInfo> loadInfo = GetLoadInfo()) {
-    return NormalizeFrameID(loadInfo, BrowsingContextId(loadInfo));
-  }
-  return -1;
+  return HaveChannel() ? Info().FrameId() : -1;
 }
 
 int64_t ChannelWrapper::ParentFrameId() const {
-  if (nsCOMPtr<nsILoadInfo> loadInfo = GetLoadInfo()) {
-    RefPtr<BrowsingContext> bc = loadInfo->GetAssociatedBrowsingContext();
-    if (!bc) {
-      bc = loadInfo->GetBrowsingContext();
-    }
-    if (bc) {
-      if (BrowsingContextId(loadInfo) == bc->Top()->Id()) {
-        return -1;
-      }
-
-      uint64_t parentID = -1;
-      if (loadInfo->GetFrameBrowsingContextID()) {
-        parentID = loadInfo->GetBrowsingContextID();
-      } else if (bc->GetParent()) {
-        parentID = bc->GetParent()->Id();
-      }
-      return NormalizeFrameID(loadInfo, parentID);
-    }
-  }
-  return -1;
+  return HaveChannel() ? Info().ParentFrameId() : -1;
 }
 
 uint64_t ChannelWrapper::DocumentInnerWindowId() const {
-  if (nsCOMPtr<nsILoadInfo> loadInfo = GetLoadInfo()) {
-    auto type = loadInfo->GetExternalContentPolicyType();
-    // Exclude document requests: innerWindowId is used to compute documentId,
-    // which reflects the document for which the request is made. When a
-    // navigation request is initiated, the target document is unknown. There
-    // is not even a guarantee for the received document to be rendering when
-    // webRequest.onCompleted is received!
-    if (type == ExtContentPolicy::TYPE_DOCUMENT ||
-        type == ExtContentPolicy::TYPE_SUBDOCUMENT) {
-      return 0;
-    }
-    // Note: we are intentionally not checking the associated browsing context,
-    // because requests from web workers are not made by documents.
-    return loadInfo->GetInnerWindowID();
-  }
-  return 0;
+  return HaveChannel() ? Info().DocumentInnerWindowId() : 0;
 }
 
 uint64_t ChannelWrapper::ParentDocumentInnerWindowId() const {
-  if (nsCOMPtr<nsILoadInfo> loadInfo = GetLoadInfo()) {
-    RefPtr<BrowsingContext> parentBC;
-    if (loadInfo->GetFrameBrowsingContextID()) {
-      parentBC = loadInfo->GetBrowsingContext();
-    } else {
-      RefPtr<BrowsingContext> bc = loadInfo->GetBrowsingContext();
-      if (bc) {
-        parentBC = bc->GetParent();
-      }
-    }
-    if (parentBC) {
-      // This is a live read that could race against a parent navigation, but
-      // Cached+Constant in the WebIDL ensures a consistent value across all
-      // events for the same channel.
-      return parentBC->GetCurrentInnerWindowId();
-    }
-  }
-  return 0;
+  return HaveChannel() ? Info().ParentDocumentInnerWindowId() : 0;
 }
 
 void ChannelWrapper::GetFrameAncestors(
     dom::Nullable<nsTArray<dom::MozFrameAncestorInfo>>& aFrameAncestors,
     ErrorResult& aRv) const {
-  nsCOMPtr<nsILoadInfo> loadInfo = GetLoadInfo();
-  if (!loadInfo || BrowsingContextId(loadInfo) == 0) {
+  if (!HaveChannel()) {
     aFrameAncestors.SetNull();
     return;
   }
-
-  nsresult rv = GetFrameAncestors(loadInfo, aFrameAncestors.SetValue());
-  if (NS_FAILED(rv)) {
-    aRv.Throw(rv);
+  auto result = Info().FrameAncestors();
+  if (result.isErr()) {
+    aRv.Throw(result.unwrapErr());
+    return;
   }
-}
-
-nsresult ChannelWrapper::GetFrameAncestors(
-    nsILoadInfo* aLoadInfo,
-    nsTArray<dom::MozFrameAncestorInfo>& aFrameAncestors) const {
-  const nsTArray<nsCOMPtr<nsIPrincipal>>& ancestorPrincipals =
-      aLoadInfo->AncestorPrincipals();
-  const nsTArray<uint64_t>& ancestorBrowsingContextIDs =
-      aLoadInfo->AncestorBrowsingContextIDs();
-  uint32_t size = ancestorPrincipals.Length();
-  MOZ_DIAGNOSTIC_ASSERT(size == ancestorBrowsingContextIDs.Length());
-  if (size != ancestorBrowsingContextIDs.Length()) {
-    return NS_ERROR_UNEXPECTED;
+  auto ancestors = result.unwrap();
+  if (ancestors) {
+    aFrameAncestors.SetValue(std::move(*ancestors));
+  } else {
+    aFrameAncestors.SetNull();
   }
-
-  bool subFrame = aLoadInfo->GetExternalContentPolicyType() ==
-                  ExtContentPolicy::TYPE_SUBDOCUMENT;
-  if (!aFrameAncestors.SetCapacity(subFrame ? size : size + 1, fallible)) {
-    return NS_ERROR_OUT_OF_MEMORY;
-  }
-
-  // The immediate parent is always the first element in the ancestor arrays,
-  // however SUBDOCUMENTs do not have their immediate parent included, so we
-  // inject it here. This will force wrapper.parentBrowsingContextId ==
-  // wrapper.frameAncestors[0].frameId to always be true.  All ather requests
-  // already match this way.
-  if (subFrame) {
-    auto ancestor = aFrameAncestors.AppendElement();
-    GetDocumentURL(ancestor->mUrl);
-    ancestor->mFrameId = ParentFrameId();
-  }
-
-  for (uint32_t i = 0; i < size; ++i) {
-    auto ancestor = aFrameAncestors.AppendElement();
-    MOZ_TRY(ancestorPrincipals[i]->GetAsciiSpec(ancestor->mUrl));
-    ancestor->mFrameId =
-        NormalizeFrameID(aLoadInfo, ancestorBrowsingContextIDs[i]);
-  }
-  return NS_OK;
 }
 
 /*****************************************************************************
@@ -917,68 +695,9 @@ already_AddRefed<nsITraceableChannel> ChannelWrapper::GetTraceableChannel(
  * ...
  *****************************************************************************/
 
-MozContentPolicyType GetContentPolicyType(ExtContentPolicyType aType) {
-  // Note: Please keep this function in sync with the external types in
-  // nsIContentPolicy.idl
-  switch (aType) {
-    case ExtContentPolicy::TYPE_DOCUMENT:
-      return MozContentPolicyType::Main_frame;
-    case ExtContentPolicy::TYPE_SUBDOCUMENT:
-      return MozContentPolicyType::Sub_frame;
-    case ExtContentPolicy::TYPE_STYLESHEET:
-      return MozContentPolicyType::Stylesheet;
-    case ExtContentPolicy::TYPE_SCRIPT:
-      return MozContentPolicyType::Script;
-    case ExtContentPolicy::TYPE_IMAGE:
-      return MozContentPolicyType::Image;
-    case ExtContentPolicy::TYPE_OBJECT:
-      return MozContentPolicyType::Object;
-    case ExtContentPolicy::TYPE_XMLHTTPREQUEST:
-      return MozContentPolicyType::Xmlhttprequest;
-    // TYPE_FETCH returns xmlhttprequest for cross-browser compatibility.
-    case ExtContentPolicy::TYPE_FETCH:
-      return MozContentPolicyType::Xmlhttprequest;
-    case ExtContentPolicy::TYPE_XSLT:
-      return MozContentPolicyType::Xslt;
-    case ExtContentPolicy::TYPE_PING:
-      return MozContentPolicyType::Ping;
-    case ExtContentPolicy::TYPE_BEACON:
-      return MozContentPolicyType::Beacon;
-    case ExtContentPolicy::TYPE_DTD:
-      return MozContentPolicyType::Xml_dtd;
-    case ExtContentPolicy::TYPE_FONT:
-    case ExtContentPolicy::TYPE_UA_FONT:
-      return MozContentPolicyType::Font;
-    case ExtContentPolicy::TYPE_MEDIA:
-      return MozContentPolicyType::Media;
-    case ExtContentPolicy::TYPE_WEBSOCKET:
-      return MozContentPolicyType::Websocket;
-    case ExtContentPolicy::TYPE_CSP_REPORT:
-      return MozContentPolicyType::Csp_report;
-    case ExtContentPolicy::TYPE_IMAGESET:
-      return MozContentPolicyType::Imageset;
-    case ExtContentPolicy::TYPE_WEB_MANIFEST:
-      return MozContentPolicyType::Web_manifest;
-    case ExtContentPolicy::TYPE_SPECULATIVE:
-      return MozContentPolicyType::Speculative;
-    case ExtContentPolicy::TYPE_JSON:
-      return MozContentPolicyType::Json;
-    case ExtContentPolicy::TYPE_TEXT:
-    case ExtContentPolicy::TYPE_PROXIED_WEBRTC_MEDIA:
-    case ExtContentPolicy::TYPE_INVALID:
-    case ExtContentPolicy::TYPE_OTHER:
-    case ExtContentPolicy::TYPE_SAVEAS_DOWNLOAD:
-    case ExtContentPolicy::TYPE_WEB_TRANSPORT:
-    case ExtContentPolicy::TYPE_WEB_IDENTITY:
-      break;
-      // Do not add default: so that compilers can catch the missing case.
-  }
-  return MozContentPolicyType::Other;
-}
-
 MozContentPolicyType ChannelWrapper::Type() const {
   if (nsCOMPtr<nsILoadInfo> loadInfo = GetLoadInfo()) {
-    return GetContentPolicyType(loadInfo->GetExternalContentPolicyType());
+    return ContentPolicyTypeFor(loadInfo->GetExternalContentPolicyType());
   }
   return MozContentPolicyType::Other;
 }
