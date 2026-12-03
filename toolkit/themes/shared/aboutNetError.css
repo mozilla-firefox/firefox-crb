@@ -27,6 +27,7 @@ body.certerror {
 /* Normally, setting e.g. `display: flex` overrides the hidden attribute.
  * This allows for element hiding to be controlled entirely in HTML & JS. */
 [hidden] {
+  /* Error pages load no base sheet with a [hidden] rule. */
   display: none !important;
 }
 
