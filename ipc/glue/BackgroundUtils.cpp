@@ -656,6 +656,7 @@ nsresult LoadInfoArgsToLoadInfo(const LoadInfoArgs& loadInfoArgs,
   }
   nsTArray<nsCOMPtr<nsIPrincipal>> ancestorPrincipals;
   nsTArray<uint64_t> ancestorBrowsingContextIDs;
+  nsTArray<uint64_t> ancestorInnerWindowIDs;
   if (XRE_IsParentProcess() &&
       (nsContentUtils::InternalContentPolicyTypeToExternal(
            loadInfoArgs.contentPolicyType()) !=
@@ -666,7 +667,8 @@ nsresult LoadInfoArgsToLoadInfo(const LoadInfoArgs& loadInfoArgs,
         BrowsingContext::Get(loadInfoArgs.browsingContextID());
     if (parentBC) {
       LoadInfo::ComputeAncestors(parentBC->Canonical(), ancestorPrincipals,
-                                 ancestorBrowsingContextIDs);
+                                 ancestorBrowsingContextIDs,
+                                 &ancestorInnerWindowIDs);
     }
   } else {
     // Fill out (possibly redacted) ancestor principals for
@@ -788,6 +790,8 @@ nsresult LoadInfoArgsToLoadInfo(const LoadInfoArgs& loadInfoArgs,
       /* aIsSameDocumentNavigation */ false, overriddenFingerprintingSettings,
       loadingContext, loadInfoArgs.unstrippedURI(), interceptionInfo,
       loadInfoArgs.schemelessInput(), loadInfoArgs.userNavigationInvolvement());
+  loadInfo->SetAncestorInnerWindowIDs(std::move(ancestorInnerWindowIDs));
+  loadInfo->ComputeAssociatedContext();
 
   loadInfo.forget(outLoadInfo);
   return NS_OK;
