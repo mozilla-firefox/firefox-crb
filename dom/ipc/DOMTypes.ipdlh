@@ -282,6 +282,8 @@ union IPDLVariantValue
   uint16_t;  // but those conversions are only guaranteed in C++20.
   int32_t;
   uint32_t;
+  int64_t;
+  uint64_t;
   float;
   double;
   nsID;
