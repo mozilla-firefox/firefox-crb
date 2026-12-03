@@ -610,6 +610,26 @@ declare const profileAgeReset: undefined | UnixEpochNumber;
 type UnixEpochNumber = number;
 ```
 
+### `profileSource`
+
+How the profile was created, as recorded in `times.json`. See the `profiles.source` metric in `toolkit/profile/metrics.yaml` for the full list.
+
+#### Examples
+* Was the profile created by restoring a profile from backup copy?
+```java
+profileSource == 'backup'
+```
+* Was the profile created from the selectable profiles UI?
+```java
+profileSource in ['selector-startup', 'selector-runtime', 'profiles-panel', 'main-menu']
+```
+
+#### Definition
+```ts
+// profileSource can be undefined for profiles created before source was recorded
+declare const profileSource: undefined | string;
+```
+
 ### `profileLastUse`
 
 The date the profile was last used before the current session, as a UNIX Epoch
