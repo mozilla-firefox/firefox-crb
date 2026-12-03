@@ -99,9 +99,8 @@ export class MozTabbrowserTab extends MozElements.MozTab {
      * The description the tab's content document declares in a `description`,
      * `og:description` or `twitter:description` meta tag, which
      * `ContentMetaChild` reports about a second after the tag is parsed.
-     * Undefined until the tab's content document has declared one, and not
-     * cleared when the tab navigates, so it can belong to an earlier document
-     * (bug 2101155).
+     * Undefined until the tab's content document has declared one, and
+     * cleared when the tab navigates to another document, except on reload.
      *
      * @type {string|undefined}
      */
