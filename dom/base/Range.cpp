@@ -1302,17 +1302,18 @@ void Range::AssertIfMismatchRootAndRangeBoundaries(
 void Range::UpdateEnabledCallbacks() {
   // The boundaries validate their cached offsets with
   // nsINode::ChildListGeneration(), so child insertions do not need to
-  // invalidate them. Insertions are still needed for the new node of a split
-  // text, and to mark new children if the range is registered on a closest
-  // common inclusive ancestor which can get children.
-  const bool wantsChildInsertions =
-      mNewCharacterDataOnSplitText.HasSiblings() ||
-      (mRegisteredClosestCommonInclusiveAncestor &&
-       mRegisteredClosestCommonInclusiveAncestor->IsContainerNode());
+  // invalidate them. The new node of a split text still needs to be handled
+  // when it is inserted or appended. A range in a selection also notifies the
+  // selection when an inserted sibling moves one of its boundaries, which
+  // needs a registered closest common inclusive ancestor that can get
+  // children. An appended child moves no boundary.
   uint32_t callbacks =
       kCharacterDataChanged | kContentWillBeRemoved | kParentChainChanged;
-  if (wantsChildInsertions) {
+  if (mNewCharacterDataOnSplitText.HasSiblings()) {
     callbacks |= kContentInserted | kContentAppended;
+  } else if (mRegisteredClosestCommonInclusiveAncestor &&
+             mRegisteredClosestCommonInclusiveAncestor->IsContainerNode()) {
+    callbacks |= kContentInserted;
   }
   const bool enablesNewCallbacks = callbacks & ~EnabledCallbacks();
   SetEnabledCallbacks(callbacks);
