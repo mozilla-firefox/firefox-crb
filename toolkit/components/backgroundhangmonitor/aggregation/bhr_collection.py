@@ -33,13 +33,12 @@ from datetime import datetime, timedelta, timezone
 from client_metrics import HyperLogLog
 from heuristics import apply_hang_signature_heuristics
 from leaf_grouping import compute_leaf_groups
+from ping_window import build_ping_window_filter
 from profile_processor import ProfileProcessor
 from symbolication import UNSYMBOLICATED, symbolicate_modules
 
 _BQ_TABLE = "mozdata.firefox_desktop.hang_report_redacted"
 _MAX_SAMPLE_SLICES = 10000
-# How far either side of its build date a build's pings are read.
-_SUBMISSION_PADDING_DAYS = 5
 # Limits on one run's window, which the bhr-aggregate action also enforces and
 # sizes the task's run time for. Days times the effective sample size bounds the
 # pings read, at 3 days for the cron's 0.5; the day count bounds per-day work.
@@ -246,12 +245,6 @@ def build_query_sql(date, end_date, sample_slices, client_metrics=False):
     selected on its own, since a table can only be clustered on a top-level
     column.
     """
-    submission_start = date - timedelta(days=_SUBMISSION_PADDING_DAYS)
-    submission_end = end_date + timedelta(days=_SUBMISSION_PADDING_DAYS)
-    date_str = date.strftime("%Y%m%d")
-    end_date_str = end_date.strftime("%Y%m%d")
-    # SAFE so a malformed app_build drops its ping instead of failing the query.
-    ping_build_date = "SAFE.PARSE_DATE('%Y%m%d', SUBSTR(client_info.app_build, 1, 8))"
     client_id_field = (
         ",\n        client_info.client_id AS client_id" if client_metrics else ""
     )
@@ -275,14 +268,7 @@ def build_query_sql(date, end_date, sample_slices, client_metrics=False):
     WHERE
       -- Use document_id to sample
       ABS(MOD(FARM_FINGERPRINT(document_id), {_MAX_SAMPLE_SLICES})) < {sample_slices}
-      AND submission_timestamp BETWEEN '{submission_start}' AND '{submission_end}'
-      -- Keep only pings whose build date is in the requested window. app_build
-      -- starts with YYYYMMDD; compare those first 8 characters.
-      AND SUBSTR(client_info.app_build, 1, 8) BETWEEN '{date_str}' AND '{end_date_str}'
-      -- And submitted within its own build date's padded range.
-      AND submission_timestamp BETWEEN
-        TIMESTAMP(DATE_SUB({ping_build_date}, INTERVAL {_SUBMISSION_PADDING_DAYS} DAY))
-        AND TIMESTAMP(DATE_ADD({ping_build_date}, INTERVAL {_SUBMISSION_PADDING_DAYS} DAY))
+      AND {build_ping_window_filter(date, end_date)}
     """
 
 
