@@ -172,6 +172,12 @@ interface ChannelWrapper : EventTarget {
   [Pure]
   readonly attribute boolean suspended;
 
+  /**
+   * True if the response came from the cache. Set by WebRequest.sys.mjs from
+   * the http-on-examine-cached-response and -merged-response notifications.
+   */
+  attribute boolean fromCache;
+
 
   /**
    * The final URI of the channel (as returned by NS_GetFinalChannelURI) after

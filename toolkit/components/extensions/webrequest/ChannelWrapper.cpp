@@ -98,7 +98,9 @@ NS_INTERFACE_MAP_END
  *****************************************************************************/
 
 ChannelWrapper::ChannelWrapper(nsISupports* aParent, nsIChannel* aChannel)
-    : ChannelHolder(aChannel), mParent(aParent) {
+    : ChannelHolder(aChannel),
+      mId(WebRequestInfo::RequestIdFor(aChannel)),
+      mParent(aParent) {
   mStub = new ChannelWrapperStub(this);
 
   if (auto* list = GetChannelList()) {
@@ -383,7 +385,9 @@ void ChannelWrapper::GetRequestHeader(const nsCString& aHeader,
 void ChannelWrapper::GetResponseHeaders(nsTArray<dom::MozHTTPHeader>& aRetVal,
                                         ErrorResult& aRv) const {
   if (nsCOMPtr<nsIHttpChannel> chan = MaybeHttpChannel()) {
-    HeaderVisitor visitor(aRetVal, mContentTypeHdr);
+    nsAutoCString contentType;
+    WebRequestInfo::GetOverriddenContentType(chan, contentType);
+    HeaderVisitor visitor(aRetVal, contentType);
     visitor.VisitResponseHeaders(chan, aRv);
   } else {
     aRv.Throw(NS_ERROR_UNEXPECTED);
@@ -410,7 +414,7 @@ void ChannelWrapper::SetResponseHeader(const nsCString& aHeader,
     if (aHeader.LowerCaseEqualsLiteral("content-type")) {
       rv = chan->SetContentType(aValue);
       if (NS_SUCCEEDED(rv)) {
-        mContentTypeHdr = aValue;
+        WebRequestInfo::SetOverriddenContentType(chan, aValue);
       }
     } else {
       rv = chan->SetResponseHeader(aHeader, aValue, aMerge);
