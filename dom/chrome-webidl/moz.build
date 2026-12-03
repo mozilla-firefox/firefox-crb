@@ -29,6 +29,9 @@ with Files("Nimbus.webidl"):
 with Files("WebExtension*.webidl"):
     BUG_COMPONENT = ("WebExtensions", "General")
 
+with Files("WebRequestNative.webidl"):
+    BUG_COMPONENT = ("WebExtensions", "Request Handling")
+
 with Files("IOUtils.webidl"):
     BUG_COMPONENT = ("Core", "XPCOM")
 
@@ -107,6 +110,7 @@ WEBIDL_FILES = [
     "WebCompat.webidl",
     "WebExtensionContentScript.webidl",
     "WebExtensionPolicy.webidl",
+    "WebRequestNative.webidl",
     "WidevineCDMManifest.webidl",
     "WindowGlobalActors.webidl",
     "WindowRoot.webidl",
