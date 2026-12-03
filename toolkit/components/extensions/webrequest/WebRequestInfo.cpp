@@ -684,9 +684,8 @@ nsresult WebRequestInfo::FillEventDetails(
   aOut.mParentFrameId = ParentFrameId();
   aOut.mIncognito = IsPrivate();
   aOut.mThirdParty = ThirdParty(aThirdPartyUtil);
-  if (aOptions.mCookieStoreId.WasPassed()) {
-    aOut.mCookieStoreId.Construct(aOptions.mCookieStoreId.Value());
-  }
+  WebExtensionPolicy::GetCookieStoreId(mLoadInfo->GetOriginAttributes(),
+                                       aOut.mCookieStoreId.Construct());
 
   uint32_t classFlags = 0;
   if (nsCOMPtr<nsIClassOfService> cos = do_QueryInterface(mChannel)) {

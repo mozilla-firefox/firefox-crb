@@ -306,6 +306,14 @@ interface WebExtensionPolicy {
   static boolean isQuarantinedURI(URI uri);
 
   /**
+   * The cookieStoreId of the extension APIs for the given origin
+   * attributes: "firefox-private", "firefox-container-<userContextId>" or
+   * "firefox-default".
+   */
+  static ByteString getCookieStoreIdForOriginAttributes(
+      optional OriginAttributesDictionary originAttributes = {});
+
+  /**
    * Returns true if this extension is quarantined from the URI.
    */
   boolean quarantinedFromURI(URI uri);

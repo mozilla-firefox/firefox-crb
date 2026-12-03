@@ -443,6 +443,12 @@ class WebExtensionPolicy final : public nsISupports, public nsWrapperCache {
     return IsRestrictedURI(aURI);
   }
 
+  static void GetCookieStoreIdForOriginAttributes(
+      dom::GlobalObject& aGlobal, const dom::OriginAttributesDictionary& aAttrs,
+      nsACString& aRetVal);
+  static void GetCookieStoreId(const OriginAttributes& aAttrs,
+                               nsACString& aRetVal);
+
   static bool IsQuarantinedURI(dom::GlobalObject& aGlobal,
                                const URLInfo& aURI) {
     return IsQuarantinedURI(aURI);

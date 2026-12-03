@@ -44,15 +44,9 @@ global.getCookieStoreIdForTab = function (data, tab) {
 };
 
 global.getCookieStoreIdForOriginAttributes = function (originAttributes) {
-  if (originAttributes.privateBrowsingId) {
-    return PRIVATE_STORE;
-  }
-
-  if (originAttributes.userContextId) {
-    return getCookieStoreIdForContainer(originAttributes.userContextId);
-  }
-
-  return DEFAULT_STORE;
+  return WebExtensionPolicy.getCookieStoreIdForOriginAttributes(
+    originAttributes
+  );
 };
 
 global.isPrivateCookieStoreId = function (storeId) {
