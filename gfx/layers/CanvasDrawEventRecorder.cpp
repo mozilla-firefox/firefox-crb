@@ -42,7 +42,7 @@ CanvasDrawEventRecorder::CanvasDrawEventRecorder(
   mMaxDefaultBuffers = StaticPrefs::gfx_canvas_remote_max_default_buffers();
   mMaxSpinCount = StaticPrefs::gfx_canvas_remote_max_spin_count();
   mDropBufferLimit = StaticPrefs::gfx_canvas_remote_drop_buffer_limit();
-  mDropBufferOnZero = mDropBufferLimit;
+  mBufferDropCountdown = mDropBufferLimit;
 }
 
 CanvasDrawEventRecorder::~CanvasDrawEventRecorder() { MOZ_ASSERT(!mWorkerRef); }
@@ -203,28 +203,19 @@ gfx::ContiguousBuffer& CanvasDrawEventRecorder::GetContiguousBuffer(
     // Only queue default size buffers for recycling.
     if (mCurrentBuffer.Capacity() == mDefaultBufferSize) {
       WriteInternalEvent(RECYCLE_BUFFER);
-      mRecycledBuffers.emplace(std::move(mCurrentBuffer.shmem),
-                               mHeader->eventCount);
+      QueueCurrentBufferForReuse();
+      SwitchToNextRecycledBuffer();
     } else {
-      WriteInternalEvent(DROP_BUFFER);
+      DropCurrentAndSwitchToNextBuffer();
     }
-
-    mCurrentBuffer = CanvasBuffer(std::move(mRecycledBuffers.front().shmem));
-    mRecycledBuffers.pop();
 
     // If we have more than one recycled buffers free a configured number of
     // times in a row then drop one.
-    if (mRecycledBuffers.size() > 1 &&
-        mRecycledBuffers.front().eventCount < mHeader->processedCount) {
-      if (--mDropBufferOnZero == 0) {
-        WriteInternalEvent(DROP_BUFFER);
-        mCurrentBuffer =
-            CanvasBuffer(std::move(mRecycledBuffers.front().shmem));
-        mRecycledBuffers.pop();
-        mDropBufferOnZero = mDropBufferLimit;
-      }
-    } else {
-      mDropBufferOnZero = mDropBufferLimit;
+    if (!HasSpareRecycledBuffer()) {
+      mBufferDropCountdown = mDropBufferLimit;
+    } else if (--mBufferDropCountdown == 0) {
+      DropCurrentAndSwitchToNextBuffer();
+      mBufferDropCountdown = mDropBufferLimit;
     }
 
     return mCurrentBuffer;
@@ -235,8 +226,7 @@ gfx::ContiguousBuffer& CanvasDrawEventRecorder::GetContiguousBuffer(
 
   // Only queue default size buffers for recycling.
   if (mCurrentBuffer.Capacity() == mDefaultBufferSize) {
-    mRecycledBuffers.emplace(std::move(mCurrentBuffer.shmem),
-                             mHeader->eventCount);
+    QueueCurrentBufferForReuse();
   }
 
   size_t bufferSize = std::max(mDefaultBufferSize,
@@ -258,15 +248,33 @@ gfx::ContiguousBuffer& CanvasDrawEventRecorder::GetContiguousBuffer(
   return mCurrentBuffer;
 }
 
+void CanvasDrawEventRecorder::DropCurrentAndSwitchToNextBuffer() {
+  WriteInternalEvent(DROP_BUFFER);
+  SwitchToNextRecycledBuffer();
+}
+
+void CanvasDrawEventRecorder::QueueCurrentBufferForReuse() {
+  mRecycledBuffers.emplace(std::move(mCurrentBuffer.shmem),
+                           mHeader->eventCount);
+}
+
+void CanvasDrawEventRecorder::SwitchToNextRecycledBuffer() {
+  MOZ_ASSERT(!mRecycledBuffers.empty());
+  mCurrentBuffer = CanvasBuffer(std::move(mRecycledBuffers.front().shmem));
+  mRecycledBuffers.pop();
+}
+
+bool CanvasDrawEventRecorder::HasSpareRecycledBuffer() const {
+  return mRecycledBuffers.size() > 1 &&
+         mRecycledBuffers.front().eventCount < mHeader->processedCount;
+}
+
 void CanvasDrawEventRecorder::DropFreeBuffers() {
   // If we encountered an error, we may have invalidated mCurrentBuffer in
   // GetContiguousBuffer. We must not make it valid again, because the reader
   // would not know to switch to the new buffer.
-  while (mCurrentBuffer.IsValid() && mRecycledBuffers.size() > 1 &&
-         mRecycledBuffers.front().eventCount < mHeader->processedCount) {
-    WriteInternalEvent(DROP_BUFFER);
-    mCurrentBuffer = CanvasBuffer(std::move(mRecycledBuffers.front().shmem));
-    mRecycledBuffers.pop();
+  while (mCurrentBuffer.IsValid() && HasSpareRecycledBuffer()) {
+    DropCurrentAndSwitchToNextBuffer();
   }
 
   ClearProcessedExternalResources();
