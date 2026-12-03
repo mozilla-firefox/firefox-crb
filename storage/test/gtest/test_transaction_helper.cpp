@@ -97,6 +97,88 @@ TEST(storage_transaction_helper, AutoRollback)
   do_check_false(exists);
 }
 
+TEST(storage_transaction_helper, FailedCommitRollsBack)
+{
+  nsCOMPtr<mozIStorageConnection> db(getMemoryDatabase());
+
+  do_check_success(db->ExecuteSimpleSQL("PRAGMA foreign_keys = ON"_ns));
+  do_check_success(db->ExecuteSimpleSQL(
+      "CREATE TABLE parent (id INTEGER PRIMARY KEY); "
+      "CREATE TABLE child (id INTEGER PRIMARY KEY, parent_id INTEGER "
+      "REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED)"_ns));
+
+  // A deferred foreign key violation makes COMMIT fail while SQLite keeps the
+  // transaction open.
+  {
+    mozStorageTransaction transaction(db, false);
+    do_check_success(transaction.Start());
+    do_check_success(
+        db->ExecuteSimpleSQL("INSERT INTO child VALUES (1, 42)"_ns));
+    do_check_true(NS_FAILED(transaction.Commit()));
+    do_check_false(has_transaction(db));
+  }
+
+  // The next transaction must be a top level one again.
+  {
+    mozStorageTransaction transaction(db, false);
+    do_check_success(transaction.Start());
+    do_check_success(
+        db->ExecuteSimpleSQL("CREATE TABLE test (id INTEGER PRIMARY KEY)"_ns));
+    do_check_success(transaction.Commit());
+  }
+  do_check_false(has_transaction(db));
+
+  nsCOMPtr<mozIStorageStatement> stmt;
+  do_check_success(db->CreateStatement("SELECT COUNT(*) FROM child"_ns,
+                                       getter_AddRefs(stmt)));
+  bool hasResult = false;
+  do_check_success(stmt->ExecuteStep(&hasResult));
+  do_check_true(hasResult);
+  do_check_true(stmt->AsInt32(0) == 0);
+}
+
+TEST(storage_transaction_helper, FailedRollbackFinishes)
+{
+  nsCOMPtr<mozIStorageConnection> db(getMemoryDatabase());
+
+  // Rolling back behind the helper's back stands in for SQLite rolling back
+  // the transaction on its own, which makes the helper's ROLLBACK fail.
+  {
+    mozStorageTransaction transaction(db, false);
+    do_check_success(transaction.Start());
+    do_check_success(db->ExecuteSimpleSQL("ROLLBACK"_ns));
+    do_check_true(NS_FAILED(transaction.Rollback()));
+  }
+
+  {
+    mozStorageTransaction transaction(db, false);
+    do_check_success(transaction.Start());
+    {
+      mozStorageTransaction nestedTransaction(db, false);
+      do_check_success(nestedTransaction.Start());
+      do_check_success(db->ExecuteSimpleSQL("ROLLBACK"_ns));
+      do_check_true(NS_FAILED(nestedTransaction.Rollback()));
+    }
+    // The enclosing transaction must still be the current one.
+    do_check_true(NS_FAILED(transaction.Commit()));
+  }
+  do_check_false(has_transaction(db));
+
+  // The next transaction must be a top level one again.
+  {
+    mozStorageTransaction transaction(db, false);
+    do_check_success(transaction.Start());
+    do_check_success(
+        db->ExecuteSimpleSQL("CREATE TABLE test (id INTEGER PRIMARY KEY)"_ns));
+    do_check_success(transaction.Commit());
+  }
+  do_check_false(has_transaction(db));
+
+  bool exists = false;
+  do_check_success(db->TableExists("test"_ns, &exists));
+  do_check_true(exists);
+}
+
 TEST(storage_transaction_helper, null_database_connection)
 {
   // We permit the use of the Transaction helper when passing a null database
