@@ -624,20 +624,6 @@ export class PipelineOptions {
   flashAttn = false;
 
   /**
-   * Whether to use memory mapped for the model
-   *
-   * @type {?boolean}
-   */
-  useMmap = false;
-
-  /**
-   * Whether to lock in memory the full model.
-   *
-   * @type {?boolean}
-   */
-  useMlock = true;
-
-  /**
    * Number of threads used during decoding.
    *
    * @type {?number}
@@ -750,8 +736,6 @@ export class PipelineOptions {
       modelHub: ModelHub,
       kvCacheDtype: KVCacheQuantizationLevel,
       flashAttn: AllowedBoolean,
-      useMmap: AllowedBoolean,
-      useMlock: AllowedBoolean,
     };
     // Check if the value is part of the enum or null
     if (!Object.values(enums[field]).includes(value)) {
@@ -906,8 +890,6 @@ export class PipelineOptions {
       "kvCacheDtype",
       "numBatch",
       "flashAttn",
-      "useMmap",
-      "useMlock",
       "numThreadsDecoding",
       "modelFile",
       "backend",
@@ -1053,8 +1035,6 @@ export class PipelineOptions {
       kvCacheDtype: this.kvCacheDtype,
       numBatch: this.numBatch,
       flashAttn: this.flashAttn,
-      useMmap: this.useMmap,
-      useMlock: this.useMlock,
       numThreadsDecoding: this.numThreadsDecoding,
       modelFile: this.modelFile,
       backend: this.backend,
