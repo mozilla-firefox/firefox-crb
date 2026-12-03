@@ -157,6 +157,12 @@ class WebExtensionPolicyCore final {
     mIgnoreQuarantine = aIgnore;
   }
 
+  // Like allowedOrigins.matches(aURI).
+  bool HostPermissionsMatch(const URLInfo& aURI) const MOZ_EXCLUDES(mLock) {
+    AutoReadLock lock(mLock);
+    return mHostPermissions && mHostPermissions->Matches(aURI);
+  }
+
   bool QuarantinedFromDoc(const DocInfo& aDoc) const;
   bool QuarantinedFromURI(const URLInfo& aURI) const MOZ_EXCLUDES(mLock);
 
