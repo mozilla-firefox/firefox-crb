@@ -89,6 +89,10 @@ async function openAITabTestWindow() {
       ["ui.prefersReducedMotion", 1],
     ],
   });
+  // The prompts mocked by ../head.js lack the ones generateAITab loads.
+  _setRemoteClientForTesting({
+    get: async () => [...MOCK_RS_RECORDS, ...AITAB_GENERATION_RECORDS],
+  });
   const restoreSignIn = skipSignIn();
   const mockEngineManager = new MockEngineManager();
 
@@ -98,6 +102,7 @@ async function openAITabTestWindow() {
   } catch (error) {
     await mockEngineManager.cleanupMocks();
     restoreSignIn();
+    _setRemoteClientForTesting({ get: async () => MOCK_RS_RECORDS });
     await SpecialPowers.popPrefEnv();
     throw error;
   }
@@ -109,6 +114,7 @@ async function openAITabTestWindow() {
       await BrowserTestUtils.closeWindow(win);
       await mockEngineManager.cleanupMocks();
       restoreSignIn();
+      _setRemoteClientForTesting({ get: async () => MOCK_RS_RECORDS });
       await SpecialPowers.popPrefEnv();
     },
   };
