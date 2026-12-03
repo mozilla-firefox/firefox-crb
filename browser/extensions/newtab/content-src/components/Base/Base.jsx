@@ -68,6 +68,10 @@ const PREF_INFERRED_PERSONALIZATION_USER =
   "discoverystream.sections.personalization.inferred.user.enabled";
 // @nova-cleanup(remove-pref): Remove PREF_NOVA_ENABLED
 const PREF_NOVA_ENABLED = "nova.enabled";
+
+// Unique to this page, and stays the same for as long as the page is open.
+export const WALLPAPER_PAGE_KEY = crypto.randomUUID();
+
 // Returns a function will not be continuously triggered when called. The
 // function will be triggered if called again after `wait` milliseconds.
 function debounce(func, wait) {
@@ -751,7 +755,11 @@ export class BaseContent extends React.PureComponent {
 
     // uploaded wallpaper
     if (selectedWallpaper === "custom" && uploadedWallpaperUrl) {
-      url = uploadedWallpaperUrl;
+      // A custom wallpaper is cached once for all newtab pages, and an animated
+      // one stops animating while any of those pages is hidden (the preloaded
+      // newtab or a background tab). A per-page URL gives each page its own
+      // copy (bug 2069542).
+      url = `${uploadedWallpaperUrl}?page=${WALLPAPER_PAGE_KEY}`;
       color = "transparent";
       // Nobody picks a position. An upload is centered, and a saved Firefox
       // wallpaper keeps the crop it shipped with through this pref.

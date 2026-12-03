@@ -14,6 +14,7 @@ import {
   Base as ConnectedBase,
   _Base as Base,
   BaseContent,
+  WALLPAPER_PAGE_KEY,
   WithDsAdmin,
 } from "content-src/components/Base/Base";
 
@@ -2559,7 +2560,26 @@ describe("<BaseContent> wallpaper transitions (Bug 2057217)", () => {
     expect(decodeSpy).not.toHaveBeenCalled();
     expect(setPropertySpy).toHaveBeenCalledWith(
       "--newtab-wallpaper",
-      "url(custom-wallpaper.jpg)"
+      `url(custom-wallpaper.jpg?page=${WALLPAPER_PAGE_KEY})`
+    );
+  });
+
+  it("gives a saved wallpaper a URL that stays the same within the page", async () => {
+    const inst = makeInstance({
+      wallpaper: "custom",
+      uploadedWallpaper: "moz-newtab-wallpaper://saved-wallpaper",
+    });
+    jest.spyOn(inst, "decodeWallpaper").mockResolvedValue(true);
+
+    await inst.updateWallpaper();
+    const firstUrl = document.body.style.getPropertyValue("--newtab-wallpaper");
+    await inst.updateWallpaper();
+
+    expect(firstUrl).toBe(
+      `url(moz-newtab-wallpaper://saved-wallpaper?page=${WALLPAPER_PAGE_KEY})`
+    );
+    expect(document.body.style.getPropertyValue("--newtab-wallpaper")).toBe(
+      firstUrl
     );
   });
 
@@ -2583,7 +2603,7 @@ describe("<BaseContent> wallpaper transitions (Bug 2057217)", () => {
     );
     expect(setPropertySpy).not.toHaveBeenCalledWith(
       "--newtab-wallpaper",
-      "url(custom-wallpaper.jpg)"
+      `url(custom-wallpaper.jpg?page=${WALLPAPER_PAGE_KEY})`
     );
 
     pendingDecode.resolve(true);
@@ -2591,7 +2611,7 @@ describe("<BaseContent> wallpaper transitions (Bug 2057217)", () => {
 
     expect(setPropertySpy).toHaveBeenCalledWith(
       "--newtab-wallpaper",
-      "url(custom-wallpaper.jpg)"
+      `url(custom-wallpaper.jpg?page=${WALLPAPER_PAGE_KEY})`
     );
   });
 
@@ -2616,7 +2636,7 @@ describe("<BaseContent> wallpaper transitions (Bug 2057217)", () => {
     );
     expect(setPropertySpy).not.toHaveBeenCalledWith(
       "--newtab-wallpaper",
-      "url(custom-wallpaper.jpg)"
+      `url(custom-wallpaper.jpg?page=${WALLPAPER_PAGE_KEY})`
     );
   });
 
@@ -2664,7 +2684,7 @@ describe("<BaseContent> wallpaper transitions (Bug 2057217)", () => {
     );
     expect(setPropertySpy).not.toHaveBeenCalledWith(
       "--newtab-wallpaper",
-      "url(custom-wallpaper.jpg)"
+      `url(custom-wallpaper.jpg?page=${WALLPAPER_PAGE_KEY})`
     );
   });
 });
