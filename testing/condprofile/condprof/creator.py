@@ -30,6 +30,7 @@ import shutil
 
 from arsenic import get_session
 from arsenic.browsers import Firefox
+from pathlib import Path
 
 from condprof.util import fresh_profile, logger, obfuscate_file, obfuscate, get_version
 from condprof.helpers import close_extra_windows
@@ -70,16 +71,14 @@ class ProfileCreator:
         # archive dir is not provided
         if not self.archive:
             if os.environ.get("MOZ_UPLOAD_DIR"):
-                self.tmp_dir = os.path.join(
-                    os.environ.get("MOZ_UPLOAD_DIR"), "condprof"
-                )
+                self.tmp_dir = str(Path(os.environ.get("MOZ_UPLOAD_DIR"), "condprof"))
                 os.makedirs(self.tmp_dir, exist_ok=True)
             else:
                 self.tmp_dir = tempfile.mkdtemp()
 
     def _log_filename(self, name):
         filename = f"{name}-{self.scenario}-{self.customization_data['name']}.log"
-        return os.path.join(self.archive or self.tmp_dir, filename)
+        return str(Path(self.archive or self.tmp_dir, filename))
 
     async def run(self, headless=True):
         logger.info(f"Building {self.scenario} x {self.customization_data['name']}")
@@ -119,14 +118,14 @@ class ProfileCreator:
         for name in names:
             # The following removes files from the profile before archival. An
             # alternative is to exclude the file in the _filter of create_archive.
-            shutil.rmtree(os.path.join(self.env.profile, "cache"), ignore_errors=True)
-            shutil.rmtree(os.path.join(self.env.profile, "cache2"), ignore_errors=True)
+            shutil.rmtree(Path(self.env.profile, "cache"), ignore_errors=True)
+            shutil.rmtree(Path(self.env.profile, "cache2"), ignore_errors=True)
 
             archiver = Archiver(self.scenario, self.env.profile, self.archive)
             # the archive name is of the form
             # profile[-vXYZ.x]-<platform>-<scenario>-<customization>.tgz
             name = name % metadata
-            archive_name = os.path.join(self.archive, name)
+            archive_name = str(Path(self.archive, name))
             dir = os.path.dirname(archive_name)
             if not os.path.exists(dir):
                 os.makedirs(dir)
@@ -141,7 +140,7 @@ class ProfileCreator:
             for prefix, prefixed_logs in logs.items():
                 for log in prefixed_logs:
                     content = obfuscate(log["content"])[1]
-                    with open(os.path.join(dir, prefix + "-" + log["name"]), "wb") as f:
+                    with open(Path(dir, prefix + "-" + log["name"]), "wb") as f:
                         f.write(content.encode("utf-8"))
 
         if metadata.get("result", 0) != 0:
