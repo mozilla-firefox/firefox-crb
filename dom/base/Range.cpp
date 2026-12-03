@@ -153,7 +153,7 @@ class MOZ_STACK_CLASS Range::AutoCharacterDataChangedHandler {
 class MOZ_STACK_CLASS Range::AutoNewContentHandler {
  public:
   enum class Mutation : bool { Inserted, Appended };
-  AutoNewContentHandler(Mutation aMutation, const AbstractRange& aRange,
+  AutoNewContentHandler(Mutation aMutation, const Range& aRange,
                         nsIContent& aContent,
                         const NextSiblings& aNextSiblingsOnSplitText)
       : mRange(aRange),
@@ -171,7 +171,7 @@ class MOZ_STACK_CLASS Range::AutoNewContentHandler {
   [[nodiscard]] RangeBoundariesAndRoot
   HandleCachedNextSiblingsOfSplitCharacterData() const;
 
-  const AbstractRange& mRange;
+  const Range& mRange;
   nsIContent& mContent;
   const NextSiblings& mNextSiblingsOnSplitText;
   Mutation mMutation;
@@ -792,10 +792,14 @@ Range::AutoNewContentHandler::ComputeNewBoundaries() const {
   RangeBoundariesAndRoot newBoundaries;
   if (mMutation == Mutation::Inserted) {
     // Invalidate boundary offsets if a child that may have moved them was
-    // inserted.
+    // inserted. A boundary at the start of its container doesn't move, but
+    // setting it resets the CrossShadowBoundaryRange like for any other
+    // boundary in the parent.
     const auto MaybeRangeBoundaryWithInvalidatingOffset =
         [&](RangeBoundarySide aSide) -> RawRangeBoundary {
-      if (parentNode != mRange.GetContainer(aSide)) {
+      if (parentNode != mRange.GetContainer(aSide) ||
+          (!mRange.BoundaryRef(aSide).Ref() &&
+           !mRange.GetCrossShadowBoundaryRange())) {
         return RawRangeBoundary{};
       }
       RawRangeBoundary boundary = mRange.BoundaryRef(aSide).AsRaw();
@@ -894,6 +898,9 @@ RawRangeBoundary Range::AutoContentWillBeRemovedHandler::ComputeNewBoundary(
     nsIContent* const referenceChild = mRange.BoundaryRef(aSide).Ref();
     if (&mChild == referenceChild) {
       return {mParentNode, mChild.GetPreviousSibling()};
+    }
+    if (!referenceChild) {
+      return RawRangeBoundary{};
     }
     // aChild may be a preceding sibling of the referring child. Therefore,
     // we should invalidate the offset.
