@@ -135,6 +135,33 @@ RemoteDecoderModule::SupportsAsync(const SupportDecoderParams& aParams) const {
       });
 }
 
+RefPtr<RemoteDecoderModule::QueryDecodeSupportPromise>
+RemoteDecoderModule::QueryDecodeSupport(
+    const SupportDecoderParams& aParams) const {
+  // Let the process that would decode the video answer, so that it creates the
+  // decoder there only if it must, instead of creating a remote decoder here.
+  if (!aParams.mConfig.IsVideo() || (mLocation != RemoteMediaIn::GpuProcess &&
+                                     mLocation != RemoteMediaIn::RddProcess)) {
+    return QueryDecodeSupportPromise::CreateAndResolve(Nothing(), __func__);
+  }
+  if (mLocation == RemoteMediaIn::GpuProcess && !aParams.mKnowsCompositor) {
+    // As in RemoteMediaManagerChild::CreateVideoDecoder(), without an image
+    // bridge we cannot decode in the GPU process.
+    return QueryDecodeSupportPromise::CreateAndResolve(
+        Some(media::DecodeSupportSet{}), __func__);
+  }
+  return RemoteMediaManagerChild::CheckDecodeSupport(mLocation, aParams)
+      ->Then(
+          GetCurrentSerialEventTarget(), __func__,
+          [](media::DecodeSupportSet aSupport) {
+            return QueryDecodeSupportPromise::CreateAndResolve(Some(aSupport),
+                                                               __func__);
+          },
+          [](nsresult aRv) {
+            return QueryDecodeSupportPromise::CreateAndReject(aRv, __func__);
+          });
+}
+
 RefPtr<RemoteDecoderModule::CreateDecoderPromise>
 RemoteDecoderModule::AsyncCreateDecoder(const CreateDecoderParams& aParams) {
   if (aParams.mConfig.IsAudio()) {
