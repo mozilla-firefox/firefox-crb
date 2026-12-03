@@ -365,8 +365,12 @@ export class MozTabbrowserTabs extends MozElements.TabsBase {
     }
   }
 
-  cancelTabGroupPreview() {
+  cancelTabGroupPreview({ force = false } = {}) {
     this.previewPanel?.panelOpener.clear(this.previewPanel.tabGroupPanel);
+    // Deactivating a closed panel would skip the next preview's open delay.
+    if (this.previewPanel?.tabGroupPanel.panelElement.state != "closed") {
+      this.previewPanel?.tabGroupPanel.deactivate({ force });
+    }
   }
 
   showTabGroupPreview(group) {
@@ -794,14 +798,7 @@ export class MozTabbrowserTabs extends MozElements.TabsBase {
         this.ariaFocusedItem = this.selectedItem;
       }
     }
-    let focusReturnedFromGroupPanel = /** @type {Element} */ (
-      event.relatedTarget
-    )?.classList.contains("group-preview-button");
-    if (
-      !focusReturnedFromGroupPanel &&
-      this.tablistHasFocus &&
-      isTabGroupLabel(this.ariaFocusedItem)
-    ) {
+    if (this.tablistHasFocus && isTabGroupLabel(this.ariaFocusedItem)) {
       this.showTabGroupPreview(this.ariaFocusedItem.group);
     }
   }
@@ -810,6 +807,8 @@ export class MozTabbrowserTabs extends MozElements.TabsBase {
    * @param {FocusEvent} event
    */
   on_focusout(event) {
+    // Not forced: hiding the popup during a focus move sends focus back to the
+    // selected tab.
     this.cancelTabGroupPreview();
     if (event.target == this.selectedItem) {
       this.tablistHasFocus = false;
@@ -1185,6 +1184,10 @@ export class MozTabbrowserTabs extends MozElements.TabsBase {
     );
 
     let itemToFocus = this.ariaFocusableItems[newIndex];
+    // Proactively close tab group preview only if focus moved away
+    if (itemToFocus != this.ariaFocusedItem) {
+      this.cancelTabGroupPreview({ force: true });
+    }
     this.ariaFocusedItem = itemToFocus;
 
     // If the newly-focused item is a tab group label and the group is collapsed,
@@ -1254,17 +1257,6 @@ export class MozTabbrowserTabs extends MozElements.TabsBase {
    * @param {boolean} aWrap
    */
   advanceSelectedItem(aDir, aWrap) {
-    let groupPanel = this.previewPanel?.tabGroupPanel;
-    if (groupPanel && groupPanel.isActive) {
-      // if the group panel is open, it should receive keyboard focus here
-      // instead of moving to the next item in the tabstrip.
-      groupPanel.focusPanel(aDir);
-      return;
-    }
-
-    // cancel any pending group popup since we expect to deselect the label
-    this.cancelTabGroupPreview();
-
     let { ariaFocusableItems, ariaFocusedIndex } = this;
 
     // Advance relative to the ARIA-focused item if set, otherwise advance
@@ -1294,6 +1286,9 @@ export class MozTabbrowserTabs extends MozElements.TabsBase {
     if (currentItemIndex == newItemIndex) {
       return;
     }
+
+    // cancel or close any group preview popup since we expect to deselect the label
+    this.cancelTabGroupPreview({ force: true });
 
     // If the next item is a tab, select it. If the next item is a tab group
     // label, keep the active tab selected and just set ARIA focus on the tab
