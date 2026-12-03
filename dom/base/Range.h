@@ -385,6 +385,9 @@ class Range final : public AbstractRange, public nsStubMutationObserver {
       const CharacterDataChangeInfo& aInfo, const RawRangeBoundary& aBoundary);
 
  private:
+  // Tells aRoot, the root of this range, that its callbacks were enabled.
+  void AddEnabledCallbacksTo(nsINode& aRoot);
+
   void SetStartInternal(const RawRangeBoundary& aPoint,
                         AllowRangeCrossShadowBoundary aAllowCrossShadowBoundary,
                         ErrorResult& aRv);
