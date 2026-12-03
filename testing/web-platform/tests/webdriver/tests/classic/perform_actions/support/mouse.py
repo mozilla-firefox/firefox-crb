@@ -1,3 +1,6 @@
+from tests.support.classic.helpers import in_view_center_rect
+
+
 def get_viewport_rect(session):
     return session.execute_script("""
         return {
@@ -7,7 +10,10 @@ def get_viewport_rect(session):
     """)
 
 
-def get_inview_center(elem_rect, viewport_rect):
+def get_inview_center(element):
+    elem_rect = in_view_center_rect(element)
+    viewport_rect = get_viewport_rect(element.session)
+
     x = {
         "left": max(0, min(elem_rect["x"], elem_rect["x"] + elem_rect["width"])),
         "right": min(viewport_rect["width"], max(elem_rect["x"],
