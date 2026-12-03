@@ -38,6 +38,7 @@ import mozilla.components.service.fxa.manager.AccountState.NotAuthenticated
 import mozilla.components.service.fxa.manager.AccountState.Unknown
 import mozilla.components.service.fxa.store.SyncState
 import mozilla.components.service.fxa.store.SyncStore
+import mozilla.components.service.fxa.sync.SyncConnectionState
 import mozilla.components.support.ktx.android.util.dpToPx
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.NavGraphDirections
@@ -49,6 +50,7 @@ import org.mozilla.fenix.components.menu.MenuTarget
 import org.mozilla.fenix.components.menu.store.MenuAction
 import org.mozilla.fenix.components.menu.toFenixFxAEntryPoint
 import org.mozilla.fenix.ext.bitmapForUrl
+import org.mozilla.fenix.utils.Settings
 
 private const val AVATAR_SIZE_DP = 24
 
@@ -60,6 +62,7 @@ class MozillaAccountMenuItemProvider(
     private val accessPoint: MenuAccessPoint,
     private val target: MenuTarget,
     scope: CoroutineScope,
+    private val settings: Settings? = null,
 ) : MenuItemProvider {
     private val avatarSize = AVATAR_SIZE_DP.dpToPx(context.resources.displayMetrics)
     private val warningIcon =
@@ -69,6 +72,20 @@ class MozillaAccountMenuItemProvider(
             )
             ?.let(::MenuItemIconDrawable)
             ?: MenuItemIconRes(iconsR.drawable.mozac_ic_avatar_warning_circle_fill_multicolor_24)
+    private val syncIcon =
+        AppCompatResources.getDrawable(
+                context,
+                iconsR.drawable.mozac_ic_avatar_sync_circle_fill_multicolor_24,
+            )
+            ?.let(::MenuItemIconDrawable)
+            ?: MenuItemIconRes(iconsR.drawable.mozac_ic_avatar_sync_circle_fill_multicolor_24)
+    private val syncOffIcon =
+        AppCompatResources.getDrawable(
+                context,
+                iconsR.drawable.mozac_ic_avatar_warning_circle_fill_warning_multicolor_24,
+            )
+            ?.let(::MenuItemIconDrawable)
+            ?: MenuItemIconRes(iconsR.drawable.mozac_ic_avatar_warning_circle_fill_warning_multicolor_24)
     private val mutableItems: MutableStateFlow<List<MenuItem>>? =
         if (target == MenuTarget.CustomizeMenu || target == MenuTarget.Preview) {
             null
@@ -81,16 +98,16 @@ class MozillaAccountMenuItemProvider(
             MutableStateFlow(listOf(DEFAULT_MENU_ITEM)).asStateFlow()
         } else if (target == MenuTarget.Preview) {
             MutableStateFlow(
-                    listOf(
-                        DEFAULT_MENU_ITEM.copy(
-                            onClickEvent =
-                                MenuAction.Navigate.MozillaAccount(
-                                    accountState = NotAuthenticated,
-                                    accesspoint = accessPoint,
-                                )
-                        )
+                listOf(
+                    DEFAULT_MENU_ITEM.copy(
+                        onClickEvent =
+                            MenuAction.Navigate.MozillaAccount(
+                                accountState = NotAuthenticated,
+                                accesspoint = accessPoint,
+                            )
                     )
                 )
+            )
                 .asStateFlow()
         } else {
             mutableItems?.asStateFlow() ?: MutableStateFlow(listOf(DEFAULT_MENU_ITEM)).asStateFlow()
@@ -100,7 +117,7 @@ class MozillaAccountMenuItemProvider(
         if (target != MenuTarget.CustomizeMenu && target != MenuTarget.Preview) {
             scope.launch {
                 syncStore.stateFlow
-                    .distinctUntilChangedBy { it.account to it.accountState }
+                    .distinctUntilChangedBy { Triple(it.syncConnectionState, it.account, it.accountState) }
                     .collectLatest { state ->
                         updateMenuItem(state)
                     }
@@ -112,7 +129,12 @@ class MozillaAccountMenuItemProvider(
         val items = mutableItems ?: return
         items.value = listOf(state.toMenuItem())
 
-        if (state.accountState == AuthenticationProblem) {
+        if (state.accountState == AuthenticationProblem) return
+        if (
+            settings?.syncDecouplingEnabled == true &&
+                state.accountState == Authenticated &&
+                state.syncConnectionState != SyncConnectionState.Uninitialized
+        ) {
             return
         }
 
@@ -136,9 +158,18 @@ class MozillaAccountMenuItemProvider(
 
     private val SyncState.defaultIcon: MenuItemIcon
         get() =
-            when (accountState) {
-                AuthenticationProblem -> warningIcon
-                else -> MenuItemIconRes(iconsR.drawable.mozac_ic_avatar_circle_24)
+            if (settings?.syncDecouplingEnabled == true) {
+                when (accountState) {
+                    AuthenticationProblem -> warningIcon
+                    Authenticated if syncConnectionState == SyncConnectionState.Connected -> syncIcon
+                    Authenticated if syncConnectionState == SyncConnectionState.Disconnected -> syncOffIcon
+                    else -> MenuItemIconRes(iconsR.drawable.mozac_ic_avatar_circle_24)
+                }
+            } else {
+                when {
+                    accountState == AuthenticationProblem -> warningIcon
+                    else -> MenuItemIconRes(iconsR.drawable.mozac_ic_avatar_circle_24)
+                }
             }
 
     override fun handles(event: MenuEvent) =
@@ -168,49 +199,75 @@ class MozillaAccountMenuItemProvider(
                 icon = MenuItemIconRes(iconsR.drawable.mozac_ic_avatar_circle_24),
             )
     }
+
+    /** What to call the account. */
+    private val SyncState.title: Text
+        get() =
+            when (accountState) {
+                NotAuthenticated,
+                Unknown
+                    -> Text.Resource(R.string.browser_menu_sign_in)
+
+                AuthenticationProblem ->
+                    account?.displayName?.let(Text::String)
+                        ?: account?.email?.let(Text::String)
+                        ?: Text.Resource(R.string.browser_menu_sign_back_in_to_sync)
+
+                Authenticated ->
+                    account?.displayName?.let(Text::String)
+                        ?: account?.email?.let(Text::String)
+                        ?: Text.Resource(R.string.browser_menu_account_settings)
+            }
+
+    private val SyncState.summary: MenuItemSummary
+        get() =
+            when (accountState) {
+                NotAuthenticated,
+                Unknown
+                    ->
+                    MenuItemSummary(
+                        text = Text.Resource(R.string.browser_menu_sign_in_caption_3),
+                        maxLines = 2,
+                    )
+
+                AuthenticationProblem ->
+                    MenuItemSummary(
+                        text = Text.Resource(R.string.browser_menu_syncing_paused_caption),
+                        state = MenuItemState.WARNING,
+                        maxLines = 2,
+                    )
+
+                Authenticated ->
+                    if (settings?.syncDecouplingEnabled == true) {
+                        when (syncConnectionState) {
+                            SyncConnectionState.Uninitialized ->
+                                MenuItemSummary(
+                                    text = Text.Resource(R.string.browser_menu_signed_in_caption),
+                                    maxLines = 2,
+                                )
+
+                            SyncConnectionState.Connected ->
+                                MenuItemSummary(
+                                    text = Text.Resource(R.string.browser_menu_sync_on_caption),
+                                    state = MenuItemState.SUCCESS,
+                                    maxLines = 2,
+                                )
+
+                            SyncConnectionState.Disconnected ->
+                                MenuItemSummary(
+                                    text = Text.Resource(R.string.browser_menu_sync_off_caption),
+                                    state = MenuItemState.CAUTION,
+                                    maxLines = 2,
+                                )
+                        }
+                    } else {
+                        MenuItemSummary(
+                            text = Text.Resource(R.string.browser_menu_signed_in_caption),
+                            maxLines = 2,
+                        )
+                    }
+            }
 }
-
-/** What to call the account. */
-private val SyncState.title: Text
-    get() =
-        when (accountState) {
-            NotAuthenticated,
-            Unknown -> Text.Resource(R.string.browser_menu_sign_in)
-
-            AuthenticationProblem ->
-                account?.displayName?.let(Text::String)
-                    ?: account?.email?.let(Text::String)
-                    ?: Text.Resource(R.string.browser_menu_sign_back_in_to_sync)
-
-            Authenticated ->
-                account?.displayName?.let(Text::String)
-                    ?: account?.email?.let(Text::String)
-                    ?: Text.Resource(R.string.browser_menu_account_settings)
-        }
-
-private val SyncState.summary: MenuItemSummary
-    get() =
-        when (accountState) {
-            NotAuthenticated,
-            Unknown ->
-                MenuItemSummary(
-                    text = Text.Resource(R.string.browser_menu_sign_in_caption_3),
-                    maxLines = 2,
-                )
-
-            AuthenticationProblem ->
-                MenuItemSummary(
-                    text = Text.Resource(R.string.browser_menu_syncing_paused_caption),
-                    state = MenuItemState.WARNING,
-                    maxLines = 2,
-                )
-
-            Authenticated ->
-                MenuItemSummary(
-                    text = Text.Resource(R.string.browser_menu_signed_in_caption),
-                    maxLines = 2,
-                )
-        }
 
 private fun Bitmap.toCircularBitmap(): Bitmap {
     val size = min(width, height)
