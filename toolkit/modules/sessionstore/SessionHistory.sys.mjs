@@ -2,11 +2,22 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
 });
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "historyStateLimit",
+  "browser.sessionstore.history_state_limit"
+);
+
+// Keep oversized values available to in-process restores without serializing them.
+const inMemoryStates = new WeakMap();
 
 ChromeUtils.defineLazyGetter(lazy, "PolicyContainer", () => {
   return Components.Constructor(
@@ -24,23 +35,49 @@ export var SessionHistory = Object.freeze({
     return SessionHistoryInternal.isEmpty(docShell);
   },
 
-  collectFromParent(uri, documentHasChildNodes, history, aFromIdx = -1) {
+  collectFromParent(
+    uri,
+    documentHasChildNodes,
+    history,
+    aFromIdx = -1,
+    { limitStateSize = false } = {}
+  ) {
     return SessionHistoryInternal.collectCommon(
       uri,
       documentHasChildNodes,
       history,
-      aFromIdx
+      aFromIdx,
+      limitStateSize ? lazy.historyStateLimit : null
     );
   },
 
-  collectNonWebControlledLoadingSession(browsingContext) {
+  collectNonWebControlledLoadingSession(
+    browsingContext,
+    { limitStateSize = false } = {}
+  ) {
     return SessionHistoryInternal.collectNonWebControlledLoadingSession(
-      browsingContext
+      browsingContext,
+      limitStateSize ? lazy.historyStateLimit : null
     );
   },
 
   restoreFromParent(history, tabData) {
     return SessionHistoryInternal.restore(history, tabData);
+  },
+
+  cloneState(state) {
+    let copy = structuredClone(state);
+    SessionHistoryInternal.copyInMemoryStates(state, copy, new WeakSet());
+    return copy;
+  },
+
+  omitOversizedStatesFromDisk(entries) {
+    if (Array.isArray(entries)) {
+      SessionHistoryInternal.moveOversizedStatesToMemory(
+        entries,
+        lazy.historyStateLimit
+      );
+    }
   },
 });
 
@@ -69,7 +106,7 @@ var SessionHistoryInternal = {
     return uri == "about:blank" && history.count == 0;
   },
 
-  collectCommon(uri, documentHasChildNodes, shistory, aFromIdx) {
+  collectCommon(uri, documentHasChildNodes, shistory, aFromIdx, stateLimit) {
     let data = {
       entries: [],
       requestedIndex: shistory.requestedIndex + 1,
@@ -89,7 +126,7 @@ var SessionHistoryInternal = {
           skippedCount++;
           continue;
         }
-        let entry = this.serializeEntry(shEntry);
+        let entry = this.serializeEntry(shEntry, stateLimit);
         data.entries.push(entry);
       }
 
@@ -121,7 +158,7 @@ var SessionHistoryInternal = {
     return data;
   },
 
-  collectNonWebControlledLoadingSession(browsingContext) {
+  collectNonWebControlledLoadingSession(browsingContext, stateLimit) {
     if (
       browsingContext.sessionHistory?.count === 0 &&
       browsingContext.nonWebControlledLoadingURI &&
@@ -130,7 +167,8 @@ var SessionHistoryInternal = {
       return {
         entries: [
           this.serializeEntry(
-            browsingContext.mostRecentLoadingSessionHistoryEntry
+            browsingContext.mostRecentLoadingSessionHistoryEntry,
+            stateLimit
           ),
         ],
         // Set 1 to the index, as the array of session entries is 1-based.
@@ -148,9 +186,11 @@ var SessionHistoryInternal = {
    *
    * @param shEntry
    *        nsISHEntry instance
+   * @param stateLimit
+   *        Maximum state size in bytes, or null to serialize all states.
    * @return object
    */
-  serializeEntry(shEntry) {
+  serializeEntry(shEntry, stateLimit) {
     let entry = { url: shEntry.URI.displaySpec, title: shEntry.title };
 
     if (shEntry.isSubFrame) {
@@ -261,9 +301,14 @@ var SessionHistoryInternal = {
 
     entry.docIdentifier = shEntry.bfcacheID;
 
-    if (shEntry.stateData != null) {
-      let stateData = shEntry.stateData;
-      entry.structuredCloneState = stateData.getDataAsBase64();
+    let stateData = shEntry.stateData;
+    if (stateData != null) {
+      // Check the size first to avoid re-encoding large states on every collection.
+      if (stateLimit == null || stateData.serializedNBytes <= stateLimit) {
+        entry.structuredCloneState = stateData.getDataAsBase64();
+      } else {
+        inMemoryStates.set(entry, stateData);
+      }
     }
 
     if (shEntry.wireframe != null) {
@@ -276,7 +321,7 @@ var SessionHistoryInternal = {
         let child = shEntry.GetChildAt(i);
 
         if (child) {
-          children.push(this.serializeEntry(child));
+          children.push(this.serializeEntry(child, stateLimit));
         }
       }
 
@@ -291,6 +336,38 @@ var SessionHistoryInternal = {
     entry.navigationId = shEntry.navigationId.toString();
 
     return entry;
+  },
+
+  moveOversizedStatesToMemory(entries, limit) {
+    for (let entry of entries) {
+      let encoded = entry?.structuredCloneState;
+      if (typeof encoded == "string" && encoded.length * 3 > limit * 4) {
+        let padding = encoded.endsWith("==")
+          ? 2
+          : Number(encoded.endsWith("="));
+        if (Math.floor((encoded.length * 3) / 4) - padding > limit) {
+          inMemoryStates.set(entry, encoded);
+          delete entry.structuredCloneState;
+        }
+      }
+      if (Array.isArray(entry?.children)) {
+        this.moveOversizedStatesToMemory(entry.children, limit);
+      }
+    }
+  },
+
+  copyInMemoryStates(original, copy, visited) {
+    if (!copy || typeof copy != "object" || visited.has(copy)) {
+      return;
+    }
+    visited.add(copy);
+    let state = inMemoryStates.get(original);
+    if (state) {
+      inMemoryStates.set(copy, state);
+    }
+    for (let key of Object.keys(copy)) {
+      this.copyInMemoryStates(original[key], copy[key], visited);
+    }
   },
 
   /**
@@ -487,13 +564,17 @@ var SessionHistoryInternal = {
       shEntry.docshellID = Components.ID(entry.docshellUUID);
     }
 
-    if (entry.structuredCloneState) {
-      var stateData = Cc[
+    let state = entry.structuredCloneState ?? inMemoryStates.get(entry);
+    if (typeof state == "string" && state) {
+      let stateData = Cc[
         "@mozilla.org/docshell/structured-clone-container;1"
       ].createInstance(Ci.nsIStructuredCloneContainer);
 
-      stateData.initFromBase64(entry.structuredCloneState);
-      shEntry.stateData = stateData;
+      stateData.initFromBase64(state);
+      state = stateData;
+    }
+    if (state) {
+      shEntry.stateData = state;
     }
 
     if (entry.scrollRestorationIsManual) {
