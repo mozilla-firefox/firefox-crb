@@ -90,7 +90,7 @@ internal object FakeHomepagePreview {
                     /* no op */
                 }
 
-                override fun onMessageClosedClicked(message: Message) {
+                override fun onMessageClosedClicked(id: String) {
                     /* no op */
                 }
 
