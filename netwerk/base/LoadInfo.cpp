@@ -579,7 +579,8 @@ LoadInfo::LoadInfo(dom::WindowGlobalParent* aParentWGP,
       mInternalContentPolicyType(aContentPolicyType) {
   CanonicalBrowsingContext* parentBC = aParentWGP->BrowsingContext();
   MOZ_ASSERT(parentBC);
-  ComputeAncestors(parentBC, mAncestorPrincipals, mAncestorBrowsingContextIDs);
+  ComputeAncestors(parentBC, mAncestorPrincipals, mAncestorBrowsingContextIDs,
+                   &mAncestorInnerWindowIDs);
 
   RefPtr<WindowGlobalParent> topLevelWGP = aParentWGP->TopWindowContext();
 
@@ -731,6 +732,10 @@ LoadInfo::LoadInfo(const LoadInfo& rhs)
       mRedirectChain(rhs.mRedirectChain.Clone()),
       mAncestorPrincipals(rhs.mAncestorPrincipals.Clone()),
       mAncestorBrowsingContextIDs(rhs.mAncestorBrowsingContextIDs.Clone()),
+      mAncestorInnerWindowIDs(rhs.mAncestorInnerWindowIDs.Clone()),
+      mAssociatedAncestorBrowsingContextIDs(
+          rhs.mAssociatedAncestorBrowsingContextIDs.Clone()),
+      mAssociatedBrowserId(rhs.mAssociatedBrowserId),
       mCorsUnsafeHeaders(rhs.mCorsUnsafeHeaders.Clone()),
       mLoadTriggeredFromExternal(rhs.mLoadTriggeredFromExternal),
       mCspNonce(rhs.mCspNonce),
@@ -835,7 +840,8 @@ LoadInfo::LoadInfo(
 void LoadInfo::ComputeAncestors(
     CanonicalBrowsingContext* aBC,
     nsTArray<nsCOMPtr<nsIPrincipal>>& aAncestorPrincipals,
-    nsTArray<uint64_t>& aBrowsingContextIDs) {
+    nsTArray<uint64_t>& aBrowsingContextIDs,
+    nsTArray<uint64_t>* aInnerWindowIDs) {
   MOZ_ASSERT(aAncestorPrincipals.IsEmpty());
   MOZ_ASSERT(aBrowsingContextIDs.IsEmpty());
   CanonicalBrowsingContext* ancestorBC = aBC;
@@ -849,6 +855,9 @@ void LoadInfo::ComputeAncestors(
     MOZ_ASSERT(parentPrincipal, "Ancestor principal is null");
     aAncestorPrincipals.AppendElement(parentPrincipal.forget());
     aBrowsingContextIDs.AppendElement(ancestorBC->Id());
+    if (aInnerWindowIDs) {
+      aInnerWindowIDs->AppendElement(ancestorWGP->InnerWindowId());
+    }
   }
 }
 
@@ -1290,6 +1299,31 @@ LOADINFO_FOR_EACH_FIELD(DEFINE_GETTER, DEFINE_SETTER);
 #undef DEFINE_SETTER
 
 NS_IMETHODIMP
+LoadInfo::SetAssociatedBrowsingContextID(uint64_t aAssociatedBrowsingContextID) {
+  mAssociatedBrowsingContextID = aAssociatedBrowsingContextID;
+  ComputeAssociatedContext();
+  return NS_OK;
+}
+
+void LoadInfo::ComputeAssociatedContext() {
+  mAssociatedAncestorBrowsingContextIDs.Clear();
+  mAssociatedBrowserId = 0;
+  if (!mAssociatedBrowsingContextID || !XRE_IsParentProcess() ||
+      !NS_IsMainThread()) {
+    return;
+  }
+  if (RefPtr<BrowsingContext> bc =
+          BrowsingContext::Get(mAssociatedBrowsingContextID)) {
+    nsTArray<nsCOMPtr<nsIPrincipal>> principals;
+    ComputeAncestors(bc->Canonical(), principals,
+                     mAssociatedAncestorBrowsingContextIDs);
+    mAssociatedBrowserId = bc->BrowserId();
+  }
+}
+
+uint64_t LoadInfo::AssociatedBrowserId() { return mAssociatedBrowserId; }
+
+NS_IMETHODIMP
 LoadInfo::GetTargetBrowsingContextID(uint64_t* aResult) {
   return (nsILoadInfo::GetExternalContentPolicyType() ==
           ExtContentPolicy::TYPE_SUBDOCUMENT)
@@ -1617,6 +1651,14 @@ const nsTArray<nsCOMPtr<nsIPrincipal>>& LoadInfo::AncestorPrincipals() {
 
 const nsTArray<uint64_t>& LoadInfo::AncestorBrowsingContextIDs() {
   return mAncestorBrowsingContextIDs;
+}
+
+const nsTArray<uint64_t>& LoadInfo::AncestorInnerWindowIDs() {
+  return mAncestorInnerWindowIDs;
+}
+
+const nsTArray<uint64_t>& LoadInfo::AssociatedAncestorBrowsingContextIDs() {
+  return mAssociatedAncestorBrowsingContextIDs;
 }
 
 void LoadInfo::SetCorsPreflightInfo(const nsTArray<nsCString>& aHeaders,
