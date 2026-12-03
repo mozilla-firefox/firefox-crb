@@ -1,0 +1,23 @@
+# about:smartpage page, block and store tests.
+[DEFAULT]
+prefs = [
+  # A preloaded new tab can take the page openOnlyAIWindowTab opens.
+  "browser.newtab.preload=false",
+]
+support-files = [
+  "head.js",
+  "!/browser/components/aiwindow/ui/test/browser/head.js",
+  "!/browser/components/aiwindow/ui/test/browser/aitab/head.js",
+  "test_aitab_table_page.html",
+  "test_aitab_table.mjs",
+]
+
+["browser_aitab_actions.js"]
+
+["browser_aitab_blocks.js"]
+
+["browser_aitab_page.js"]
+
+["browser_aitab_store_integration.js"]
+
+["browser_aitab_table.js"]
