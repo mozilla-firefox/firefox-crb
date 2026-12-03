@@ -844,3 +844,15 @@ SettingGroupManager.registerGroups({
     ],
   },
 });
+
+document.addEventListener(
+  "paneshown",
+  (/** @type {PaneShownEvent} */ event) => {
+    if (
+      event.detail.category == "panePermissionsData" &&
+      event.detail.subcategory == "notifications"
+    ) {
+      showPermissionExceptions({ permissionType: "desktop-notification" });
+    }
+  }
+);
