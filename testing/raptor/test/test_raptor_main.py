@@ -3,17 +3,17 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import importlib.util
-import os
 import signal
 import sys
 from argparse import Namespace
+from pathlib import Path
 from unittest import mock
 
 import mozunit
 import pytest
 
-here = os.path.abspath(os.path.dirname(__file__))
-raptor_dir = os.path.join(os.path.dirname(here), "raptor")
+here = str(Path(__file__).absolute().parent)
+raptor_dir = str(Path(here).parent / "raptor")
 sys.path.insert(0, raptor_dir)
 
 import outputhandler
@@ -25,7 +25,7 @@ from signal_handler import SignalHandler, SignalHandlerException
 
 def load_raptor_entry_module_by_path():
     spec = importlib.util.spec_from_file_location(
-        "raptor_main_under_test", os.path.join(raptor_dir, "raptor.py")
+        "raptor_main_under_test", Path(raptor_dir, "raptor.py")
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
