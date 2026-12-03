@@ -910,15 +910,13 @@ export class SidebarBookmarks extends SidebarPage {
   }
 
   async #addSeparator() {
-    const fetchInfo = await lazy.PlacesUtils.bookmarks.fetch({
-      guid: this.triggerNode.guid,
-    });
-    if (!fetchInfo) {
+    const insertionPoint = await this.#getInsertionPoint();
+    if (!insertionPoint) {
       return;
     }
     await lazy.PlacesTransactions.NewSeparator({
-      parentGuid: fetchInfo.parentGuid,
-      index: fetchInfo.index,
+      parentGuid: insertionPoint.guid,
+      index: insertionPoint.getIndex(),
     }).transact();
   }
 
@@ -995,6 +993,8 @@ export class SidebarBookmarks extends SidebarPage {
       if (item.isSeparator) {
         return JSON.stringify({
           type: lazy.PlacesUtils.TYPE_X_MOZ_PLACE_SEPARATOR,
+          itemGuid: item.guid,
+          instanceId: lazy.PlacesUtils.instanceId,
         });
       }
       if (item.targetFolderGuid) {
