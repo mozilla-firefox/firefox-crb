@@ -635,8 +635,17 @@ class ChromeActions {
       return;
     }
 
-    const { originalUrl } = data;
+    let { originalUrl } = data;
     const blobUrl = data.blobUrl || originalUrl;
+    if (data.isAttachment) {
+      // Record the PDF as the source of an embedded file, but only when it
+      // comes from the web, so that local PDFs don't turn their attachments
+      // into local files on Windows.
+      const pdfUri = this.#viewerDocument.documentURIObject;
+      if (pdfUri.schemeIs("http") || pdfUri.schemeIs("https")) {
+        originalUrl = pdfUri.specIgnoringRef;
+      }
+    }
     let { filename } = data;
     if (
       typeof filename !== "string" ||

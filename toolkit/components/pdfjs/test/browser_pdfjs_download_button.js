@@ -127,3 +127,51 @@ add_task(async function test_downloading_pdf_nonprivate_window() {
 
   await SpecialPowers.popPrefEnv();
 });
+
+/**
+ * Check that saving an embedded file records the PDF's url as the download
+ * source rather than the viewer's blob: url.
+ */
+add_task(async function test_downloading_attachment_records_pdf_url() {
+  const pdfUrl = TESTROOT + "file_pdfjs_test.pdf";
+
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.download.always_ask_before_handling_new_types", false]],
+  });
+
+  await BrowserTestUtils.withNewTab(
+    { gBrowser, url: "about:blank" },
+    async function (browser) {
+      await waitForPdfJS(browser, pdfUrl + "#page=1");
+
+      const downloadList = await Downloads.getList(Downloads.PUBLIC);
+      const downloadFinishedPromise = promiseDownloadFinished(downloadList);
+      createPromiseForFilePicker();
+
+      await SpecialPowers.spawn(browser, [], () => {
+        const win = content.wrappedJSObject;
+        win.PDFViewerApplication.downloadManager.downloadData(
+          new win.Uint8Array(2),
+          "attachment.txt",
+          "text/plain"
+        );
+      });
+
+      const dl = await downloadFinishedPromise;
+      ok(dl.succeeded, "The attachment was saved");
+      is(
+        dl.source.originalUrl,
+        pdfUrl,
+        "The attachment download records the PDF's url as its source"
+      );
+      ok(
+        dl.source.url.startsWith("blob:"),
+        "The attachment data still comes from the blob url"
+      );
+
+      await waitForPdfJSClose(browser);
+    }
+  );
+
+  await SpecialPowers.popPrefEnv();
+});
