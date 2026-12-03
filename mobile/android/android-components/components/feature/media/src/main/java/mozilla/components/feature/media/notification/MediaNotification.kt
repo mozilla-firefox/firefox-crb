@@ -56,6 +56,14 @@ internal class MediaNotification(
                 .setLargeIcon(data.largeIcon)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setDeleteIntent(
+                    PendingIntent.getBroadcast(
+                        context,
+                        0,
+                        AbstractMediaSessionService.notificationDismissedIntent(context),
+                        getNotificationFlag(),
+                    )
+                )
 
         data.actions.all.forEach { builder.addAction(it) }
         if (data.actions.compactIndices.isNotEmpty()) {
