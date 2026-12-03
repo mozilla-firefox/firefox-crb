@@ -1410,6 +1410,17 @@ class MochitestDesktop:
         JS needs (eg; ICE server for webrtc testing)
         """
 
+        port = int(options.websocket_process_bridge_port)
+        if _port_in_use(port):
+            new_port = self.findFreePort(socket.SOCK_STREAM)
+            self.log.info(
+                f"websocket/process bridge port {port} already in use, "
+                f"falling back to port {new_port}"
+            )
+            port = new_port
+            options.websocket_process_bridge_port = str(port)
+        self.profile.set_preferences({"mochitest.websocketProcessBridgePort": port})
+
         command = [
             sys.executable,
             os.path.join("websocketprocessbridge", "websocketprocessbridge.py"),
@@ -1431,7 +1442,7 @@ class MochitestDesktop:
                 return
 
             try:
-                sock = socket.create_connection(("127.0.0.1", 8191))
+                sock = socket.create_connection(("127.0.0.1", port))
                 sock.close()
                 break
             except Exception:
