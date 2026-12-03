@@ -169,8 +169,8 @@ class AsyncTrackSourceSink final : public MediaStreamTrackSource::Sink {
  * borrows from the holder, see ConnectSource(), and mirrors its state from the
  * MediaTrackGraph itself. Settings and capabilities are mirrored from the real
  * source once the async sink has them. Requests from our track, i.e., its
- * enabled state, are dispatched to the main thread, which hands them to the
- * async sink.
+ * enabled state and constraints, are dispatched to the main thread, which
+ * hands them to the async sink.
  *
  * We own the async sink and the holder, unless our track was transferred
  * ended, until we detach. When our track stops (by JS) or ends (from the
@@ -189,8 +189,8 @@ class AsyncTrackSourceSink final : public MediaStreamTrackSource::Sink {
  *
  * Asynchronous round trips to the main thread or the graph started from this
  * thread follow one of two patterns:
- * - Handlers whose result must land, like the round trips that
- *   DisconnectSource() starts, capture mWorkerRef. The worker's run loop keeps
+ * - Handlers whose result must land, like the outcome of applyConstraints(),
+ *   capture mWorkerRef. The worker's run loop keeps
  *   going until the handler has run, and the worker will not have been
  *   destroyed underneath it.
  * - Handlers that may be dropped once we are detached track their request in a
@@ -198,10 +198,10 @@ class AsyncTrackSourceSink final : public MediaStreamTrackSource::Sink {
  *   than relying on the dispatch failing.
  *
  * Any Then(mOwningThread) on a promise that another thread settles must hold
- * mWorkerRef until it settles, like the round trips of DisconnectSource() and
- * the keep-alive in ConnectSource() on the promise our track waits for.
- * Otherwise the promise can dispatch to a worker past its last event
- * processing.
+ * mWorkerRef until it settles, like the round trips of DisconnectSource(),
+ * ProxyApplyConstraints() and the keep-alive in ConnectSource() on the promise
+ * our track waits for. Otherwise the promise can dispatch to a worker past its
+ * last event processing.
  */
 class AsyncTrackSourceProxy final : public MediaStreamTrack::SourceProxy {
  public:
@@ -271,6 +271,9 @@ class AsyncTrackSourceProxy final : public MediaStreamTrack::SourceProxy {
   // false if the worker is shutting down, in which case this is detached.
   bool Init(bool aEnabled);
 
+  RefPtr<ApplyConstraintsPromise> ProxyApplyConstraints(
+      const MediaTrackConstraints& aConstraints, CallerType aCallerType);
+
   // Has the async sink follow the enabled state of our track, on the main
   // thread.
   void SetEnabled(bool aEnabled);
@@ -305,6 +308,15 @@ class AsyncTrackSourceProxy final : public MediaStreamTrack::SourceProxy {
   // mSourceCanonicals has them until DisconnectSource().
   Mirror<MediaStreamTrackSourceSettings> mSettings;
   Mirror<MediaStreamTrackSourceCapabilities> mCapabilities;
+  // applyConstraints() requests made before the source is ready, in call
+  // order. Drained when the source becomes ready, or resolved as no-ops on
+  // DisconnectSource().
+  struct PendingApplyConstraints {
+    MediaTrackConstraints mConstraints;
+    CallerType mCallerType;
+    MozPromiseHolder<ApplyConstraintsPromise> mHolder;
+  };
+  nsTArray<PendingApplyConstraints> mPendingApplyConstraints;
   // What our track waits for before it uses the graph track, until it is given
   // to it in ConnectSource(): the promise of the transfer.
   RefPtr<GraphTrackPromise> mReady;
