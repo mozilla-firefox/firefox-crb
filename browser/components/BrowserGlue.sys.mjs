@@ -214,7 +214,7 @@ BrowserGlue.prototype = {
   observe: async function BG_observe(subject, topic, data) {
     switch (topic) {
       case "notifications-open-settings":
-        await this._openPreferences("privacy-permissions");
+        await this._openPreferences("panePermissionsData-notifications");
         break;
       case "final-ui-startup":
         this._beforeUIStartup();
