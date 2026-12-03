@@ -460,6 +460,20 @@ class PlatformDecoderModule {
                                                     __func__);
   }
 
+  using QueryDecodeSupportPromise =
+      MozPromise<Maybe<media::DecodeSupportSet>, nsresult,
+                 /* IsExclusive = */ true>;
+
+  // Resolves with the support of the decoder this module would create for
+  // aParams. Unlike Supports(), it may account for the whole configuration,
+  // e.g. its size, profile and frame rate. The default resolves with Nothing,
+  // so that PDMFactory::CheckDecodeSupport() creates the decoder to find out.
+  // Must be called off the main thread.
+  virtual RefPtr<QueryDecodeSupportPromise> QueryDecodeSupport(
+      const SupportDecoderParams& aParams) const {
+    return QueryDecodeSupportPromise::CreateAndResolve(Nothing(), __func__);
+  }
+
  protected:
   PlatformDecoderModule() = default;
   virtual ~PlatformDecoderModule() = default;
