@@ -19,6 +19,7 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.snackbar.BaseTransientBottomBar
 import kotlinx.coroutines.launch
 import org.mozilla.fenix.R
 import org.mozilla.fenix.compose.core.Action
@@ -62,6 +63,8 @@ internal fun lensUploadFailureSnackbarState(
  * @param overlay The view the loading screen is composed into.
  * @param removeCamera Takes the camera down as the loading screen goes up.
  * @param restoreCamera Brings the camera back once a cancelled or failed upload has taken the loading screen down.
+ * @param onCancelled Called after the user cancels an upload.
+ * @param onFailureDismissed Called once a failure snackbar goes away without the upload being retried.
  */
 internal class LensUploadOverlay(
     private val activity: ComponentActivity,
@@ -69,6 +72,8 @@ internal class LensUploadOverlay(
     private val overlay: ComposeView,
     private val removeCamera: () -> Unit,
     private val restoreCamera: () -> Unit,
+    private val onCancelled: () -> Unit = {},
+    private val onFailureDismissed: () -> Unit = {},
 ) {
 
     @VisibleForTesting
@@ -78,6 +83,10 @@ internal class LensUploadOverlay(
     @VisibleForTesting
     internal var failureSnackbarState: SnackbarState? = null
         private set
+
+    /** Whether a failure snackbar is up, waiting for the user to retry or let it go. */
+    val isShowingFailure: Boolean
+        get() = failureSnackbar?.isShownOrQueued == true
 
     /**
      * Uploads the image at [imageUri].
@@ -89,6 +98,7 @@ internal class LensUploadOverlay(
     fun start(imageUri: Uri, isPrivate: Boolean, source: String) {
         // The snackbar sits above the overlay, so it would otherwise cover the loading screen.
         failureSnackbar?.dismiss()
+        failureSnackbar = null
         // Shown first, so an upload that settles straight away finds the overlay to take down.
         show(animateIn = true)
         viewModel.start(imageUri, isPrivate, source)
@@ -148,6 +158,7 @@ internal class LensUploadOverlay(
     private fun cancel() {
         if (!activity.isFinishing && viewModel.cancel()) {
             returnToCamera()
+            onCancelled()
         }
     }
 
@@ -162,7 +173,20 @@ internal class LensUploadOverlay(
                 }
             }
         failureSnackbarState = state
-        failureSnackbar = Snackbar.make(overlay, state).also { it.show() }
+        failureSnackbar =
+            Snackbar.make(overlay, state).also { snackbar ->
+                snackbar.addCallback(
+                    object : BaseTransientBottomBar.BaseCallback<Snackbar>() {
+                        override fun onDismissed(transientBottomBar: Snackbar, event: Int) {
+                            // A retry has already replaced or cleared it.
+                            if (failureSnackbar !== snackbar) return
+                            failureSnackbar = null
+                            onFailureDismissed()
+                        }
+                    }
+                )
+                snackbar.show()
+            }
     }
 
     /** Brings the camera back itself, as a cancelled or failed upload doesn't pass through onResume. */
