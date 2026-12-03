@@ -1,0 +1,74 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+package org.mozilla.fenix.settings.account
+
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import androidx.appcompat.app.AppCompatDialogFragment
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.fragment.compose.content
+import mozilla.components.compose.base.button.TextButton
+import org.mozilla.fenix.R
+import org.mozilla.fenix.theme.FirefoxTheme
+
+@Composable
+internal fun TurnOffSyncDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceBright,
+        title = {
+            Text(
+                text = stringResource(R.string.preferences_turn_off_sync_dialog_title),
+                modifier = Modifier.fillMaxWidth(),
+                style = FirefoxTheme.typography.headline5,
+                textAlign = TextAlign.Center,
+            )
+        },
+        text = {
+            Text(
+                text = stringResource(R.string.preferences_turn_off_sync_dialog_message),
+                style = FirefoxTheme.typography.body2,
+            )
+        },
+        confirmButton = {
+            TextButton(
+                text = stringResource(R.string.preferences_turn_off_sync_dialog_confirm),
+                onClick = onConfirm,
+            )
+        },
+        dismissButton = {
+            TextButton(text = stringResource(android.R.string.cancel), onClick = onDismiss)
+        },
+    )
+}
+
+internal class TurnOffSyncDialogFragment : AppCompatDialogFragment() {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        content {
+            FirefoxTheme {
+                TurnOffSyncDialog(
+                    onConfirm = {
+                        parentFragmentManager.setFragmentResult(REQUEST_KEY, Bundle.EMPTY)
+                        dismiss()
+                    },
+                    onDismiss = ::dismiss,
+                )
+            }
+        }
+
+    companion object {
+        const val REQUEST_KEY = "turn_off_sync_confirmed"
+        const val TAG = "turn_off_sync_dialog"
+    }
+}
