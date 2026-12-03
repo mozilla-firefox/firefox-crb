@@ -125,7 +125,7 @@ def all_mozbuild_files(root, config):
     """Returns every non-excluded moz.build file under root, using the VCS
     when possible since walking the whole tree is slow."""
     try:
-        repo = get_repository_object(root)
+        repo = get_repository_object(os.path.join(root, config.get("repository", "")))
     except InvalidRepoPath:
         repo = None
 
