@@ -1404,7 +1404,7 @@ fn env_var_to_bool(key: &'static str) -> bool {
 }
 
 // Call MakeCurrent before this.
-fn wr_device_new(gl_context: *mut c_void, pc: Option<&mut WrProgramCache>) -> Device {
+fn wr_device_new(gl_context: *mut c_void, pc: Option<&mut WrProgramCache>) -> (Device, Rc<dyn gl::Gl>) {
     assert!(unsafe { is_in_render_thread() });
 
     let gl;
@@ -1440,8 +1440,8 @@ fn wr_device_new(gl_context: *mut c_void, pc: Option<&mut WrProgramCache>) -> De
 
     let cached_programs = pc.map(|cached_programs| Rc::clone(cached_programs.rc_get()));
 
-    Device::new(
-        GpuBackendConfig::Gl(GlBackendConfig::new(gl)),
+    let device = Device::new(
+        GpuBackendConfig::Gl(GlBackendConfig::new(Rc::clone(&gl))),
         DeviceOptions {
             crash_annotator: Some(Box::new(MozCrashAnnotator)),
             resource_override_path,
@@ -1453,7 +1453,8 @@ fn wr_device_new(gl_context: *mut c_void, pc: Option<&mut WrProgramCache>) -> De
             dump_shader_source: None,
             surface_origin_is_top_left: false,
         },
-    )
+    );
+    (device, gl)
 }
 
 extern "C" {
@@ -1814,6 +1815,7 @@ pub struct WrShaders {
     shaders: SharedShaders,
     shaders_to_precache: PendingShadersToPrecache,
     device: Device,
+    gl: Rc<dyn gl::Gl>,
 }
 
 pub struct WrGlyphRasterThread(GlyphRasterThread);
@@ -1895,6 +1897,9 @@ pub extern "C" fn wr_window_new(
         let ctx = swgl::Context::from(swgl_context);
         ctx.make_current();
         (Rc::new(ctx) as Rc<dyn gl::Gl>, Some(ctx))
+    } else if let Some(shaders) = &shaders {
+        let gl = Rc::clone(&shaders.gl);
+        (gl, None)
     } else {
         let gl = unsafe {
             if gl_context.is_null() {
@@ -4610,7 +4615,7 @@ pub extern "C" fn wr_shaders_new(
     program_cache: Option<&mut WrProgramCache>,
     precache_shaders: bool,
 ) -> *mut WrShaders {
-    let mut device = wr_device_new(gl_context, program_cache);
+    let (mut device, gl) = wr_device_new(gl_context, program_cache);
 
     device.begin_frame();
 
@@ -4643,6 +4648,7 @@ pub extern "C" fn wr_shaders_new(
         shaders: Rc::new(RefCell::new(shaders)),
         shaders_to_precache,
         device,
+        gl,
     };
 
     Box::into_raw(Box::new(shaders))
