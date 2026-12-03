@@ -2086,6 +2086,13 @@
   value: 1024*1024*50
   mirror: always
 
+# Maximum number of bytes of serialized history.state data saved to disk per
+# session history entry.
+- name: browser.sessionstore.history_state_limit
+  type: uint32_t
+  value: 64*1024
+  mirror: never
+
 # Minimal interval between two save operations in milliseconds (while the user is active).
 - name: browser.sessionstore.interval
   type: RelaxedAtomicUint32
