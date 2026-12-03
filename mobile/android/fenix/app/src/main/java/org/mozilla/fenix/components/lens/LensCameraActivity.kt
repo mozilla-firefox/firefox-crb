@@ -63,6 +63,7 @@ class LensCameraActivity : AppCompatActivity() {
 
     /** Set when the user picks "Scan a QR code" on the opt-out sheet, keeping this activity QR-only. */
     private var isQrOnlyForSession = false
+    private var imageSearchStarted = false
 
     private val requestPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
@@ -105,9 +106,14 @@ class LensCameraActivity : AppCompatActivity() {
             },
             // Added right away so a failure message is shown over the camera, not over the empty container.
             restoreCamera = {
-                launchCameraFragment()
-                supportFragmentManager.executePendingTransactions()
+                if (!isImageSearch) {
+                    launchCameraFragment()
+                    supportFragmentManager.executePendingTransactions()
+                }
             },
+            // An image search has no camera to return to, so it ends once the user gives up on the upload.
+            onCancelled = { if (isImageSearch) cancelAndFinish() },
+            onFailureDismissed = { if (isImageSearch) cancelAndFinish() },
         )
     }
 
@@ -136,6 +142,7 @@ class LensCameraActivity : AppCompatActivity() {
         setContentView(R.layout.activity_lens_camera)
         permissionRequested = savedInstanceState?.getBoolean(STATE_PERMISSION_REQUESTED, false) == true
         isQrOnlyForSession = savedInstanceState?.getBoolean(STATE_QR_ONLY_FOR_SESSION, false) == true
+        imageSearchStarted = savedInstanceState?.getBoolean(STATE_IMAGE_SEARCH_STARTED, false) == true
         if (savedInstanceState == null && !isQrOnly) {
             lifecycleScope.launch(Dispatchers.IO) { clearLensImageCache() }
         }
@@ -187,7 +194,8 @@ class LensCameraActivity : AppCompatActivity() {
                 finish()
             }
 
-            bundle.getBoolean(LensCameraFragment.RESULT_QR_GALLERY_REQUEST, false) -> launchQrGalleryPicker()
+            bundle.getBoolean(LensCameraFragment.RESULT_QR_GALLERY_REQUEST, false) ->
+                qrGalleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
 
             // QR-only scans skip the Google Lens opt-out sheet, so nothing may be sent to Google.
             isQrOnly -> {
@@ -195,7 +203,8 @@ class LensCameraActivity : AppCompatActivity() {
                 finish()
             }
 
-            bundle.getBoolean(LensCameraFragment.RESULT_GALLERY_REQUEST, false) -> launchGalleryPicker()
+            bundle.getBoolean(LensCameraFragment.RESULT_GALLERY_REQUEST, false) ->
+                galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
 
             imageUri != null ->
                 uploadOverlay.start(
@@ -215,6 +224,7 @@ class LensCameraActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_PERMISSION_REQUESTED, permissionRequested)
         outState.putBoolean(STATE_QR_ONLY_FOR_SESSION, isQrOnlyForSession)
+        outState.putBoolean(STATE_IMAGE_SEARCH_STARTED, imageSearchStarted)
     }
 
     override fun onResume() {
@@ -226,7 +236,9 @@ class LensCameraActivity : AppCompatActivity() {
         // The opt-out sheet gates everything else: while it is up neither the camera permission nor
         // LensCameraFragment - and therefore the camera itself - is touched. QR-only scans never reach
         // Google, so they skip it.
-        if (isQrOnly || components.settings.hasAcceptedGoogleLensFirstRun) {
+        if (isImageSearch && components.settings.hasAcceptedGoogleLensFirstRun) {
+            startImageSearch()
+        } else if (isQrOnly || components.settings.hasAcceptedGoogleLensFirstRun) {
             // A granted permission brings the camera back even if it was requested here: an upload removes the camera
             // fragment, so an upload lost with the process leaves no fragment to restore.
             if (!permissionRequested || hasCameraPermission()) {
@@ -320,7 +332,7 @@ class LensCameraActivity : AppCompatActivity() {
             GoogleLensOptOutBottomSheetFragment.ACTION_TRY_GOOGLE_LENS -> {
                 // Recorded even if the permission is subsequently denied: the user did opt in.
                 components.settings.hasAcceptedGoogleLensFirstRun = true
-                checkCameraPermission()
+                if (isImageSearch) startImageSearch() else checkCameraPermission()
             }
             GoogleLensOptOutBottomSheetFragment.ACTION_SCAN_QR_CODE -> {
                 // Neither setting is touched, so the next Google Lens launch shows the sheet again.
@@ -406,6 +418,33 @@ class LensCameraActivity : AppCompatActivity() {
                 isQrOnlyForSession ||
                 !components.settings.googleLensIntegrationUserEnabled
 
+    private val isImageSearch: Boolean
+        get() = intent.hasExtra(EXTRA_IMAGE_SOURCE)
+
+    /**
+     * Uploads the image handed over through [newImageSearchIntent], without ever opening the camera. Only starts from
+     * an idle state, so a resume or a recreation mid-upload does not start the upload over. Once started, coming back
+     * to an idle state with no failure on screen means the upload ended without a result, e.g. with the process or a
+     * recreation that dropped the failure snackbar, so the search ends rather than uploading again on its own.
+     */
+    @VisibleForTesting
+    internal fun startImageSearch() {
+        hideOptOutBackdrop()
+        if (uploadViewModel.state.value !is LensUploadState.Idle || uploadOverlay.isShowingFailure) return
+        if (imageSearchStarted) {
+            cancelAndFinish()
+            return
+        }
+        val imageUri = intent.data
+        val source = intent.getStringExtra(EXTRA_IMAGE_SOURCE)
+        if (imageUri == null || source == null) {
+            cancelAndFinish()
+            return
+        }
+        imageSearchStarted = true
+        uploadOverlay.start(imageUri, isPrivate = false, source = source)
+    }
+
     /**
      * [CameraMode.QR] in QR-only mode, otherwise the mode requested through [EXTRA_INITIAL_MODE], falling back to the
      * one the user last selected.
@@ -415,14 +454,6 @@ class LensCameraActivity : AppCompatActivity() {
         if (isQrOnly) return CameraMode.QR
         return CameraMode.fromNameOrNull(intent.getStringExtra(EXTRA_INITIAL_MODE))
             ?: components.settings.lensCameraLastMode
-    }
-
-    private fun launchGalleryPicker() {
-        galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-    }
-
-    private fun launchQrGalleryPicker() {
-        qrGalleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
 
     @VisibleForTesting
@@ -531,6 +562,7 @@ class LensCameraActivity : AppCompatActivity() {
         private const val QR_DECODE_MAX_DIMENSION = 2048
 
         private const val STATE_PERMISSION_REQUESTED = "permission_requested"
+        private const val STATE_IMAGE_SEARCH_STARTED = "image_search_started"
 
         private const val STATE_QR_ONLY_FOR_SESSION = "qr_only_for_session"
 
@@ -554,6 +586,8 @@ class LensCameraActivity : AppCompatActivity() {
 
         @VisibleForTesting internal const val EXTRA_QR_ONLY = "lens_qr_only"
 
+        @VisibleForTesting internal const val EXTRA_IMAGE_SOURCE = "lens_image_source"
+
         /**
          * Creates an intent to launch [LensCameraActivity].
          *
@@ -576,6 +610,23 @@ class LensCameraActivity : AppCompatActivity() {
          */
         fun newQrScannerIntent(context: Context): Intent {
             return Intent(context, LensCameraActivity::class.java).putExtra(EXTRA_QR_ONLY, true)
+        }
+
+        /**
+         * Creates an intent to launch [LensCameraActivity] as an uploader only: the image at [imageUri] is uploaded
+         * once the Google Lens opt-out sheet has been accepted, and the camera is never opened.
+         *
+         * @param context The context to launch the activity from.
+         * @param imageUri The image to upload. Read access is passed on with the intent.
+         * @param source Upload method the image came from, recorded as telemetry.
+         */
+        fun newImageSearchIntent(context: Context, imageUri: Uri, source: String): Intent {
+            return Intent(context, LensCameraActivity::class.java).apply {
+                data = imageUri
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                putExtra(EXTRA_IS_PRIVATE, false)
+                putExtra(EXTRA_IMAGE_SOURCE, source)
+            }
         }
     }
 }

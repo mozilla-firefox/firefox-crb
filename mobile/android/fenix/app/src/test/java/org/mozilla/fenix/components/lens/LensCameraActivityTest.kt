@@ -672,6 +672,161 @@ class LensCameraActivityTest {
         assertTrue(activity.isFinishing)
     }
 
+    @Test
+    fun `GIVEN an image URI WHEN newImageSearchIntent is called THEN the intent carries the image, its read grant and the source`() {
+        val intent = LensCameraActivity.newImageSearchIntent(testContext, pickedImageUri, IMAGE_SEARCH_SOURCE)
+
+        assertEquals(LensCameraActivity::class.java.name, intent.component?.className)
+        assertEquals(pickedImageUri, intent.data)
+        assertTrue(intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+        assertEquals(IMAGE_SEARCH_SOURCE, intent.getStringExtra(LensCameraActivity.EXTRA_IMAGE_SOURCE))
+        assertFalse(intent.getBooleanExtra(LensCameraActivity.EXTRA_IS_PRIVATE, true))
+    }
+
+    @Test
+    fun `GIVEN an image search WHEN the activity reaches onResume THEN the image is uploaded without the camera`() {
+        uploadNeverFinishes()
+        val activity = cameraActivityController(launchIntent = imageSearchIntent()).get()
+
+        assertNull(activity.supportFragmentManager.findFragmentById(R.id.lens_fragment_container_view))
+        assertFalse(activity.permissionRequested)
+        assertTrue(activity.findViewById<ComposeView>(R.id.lens_upload_overlay).isVisible)
+        coVerify(exactly = 1) { uploader.decodeImage(pickedImageUri) }
+    }
+
+    @Test
+    fun `GIVEN an image search WHEN the upload succeeds THEN the activity returns the Lens result URL and records the source`() {
+        coEvery { uploader.decodeImage(pickedImageUri) } returns pickedImage
+        coEvery { uploader.uploadImage(any(), any()) } returns
+            LensImageUploader.UploadResult(resultUrl = LENS_RESULT_URL, httpStatusCode = 200)
+        val activity = cameraActivityController(launchIntent = imageSearchIntent()).get()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val shadow = Shadows.shadowOf(activity)
+        assertEquals(Activity.RESULT_OK, shadow.resultCode)
+        assertEquals(LENS_RESULT_URL, shadow.resultIntent.getStringExtra(LensCameraActivity.EXTRA_LENS_RESULT_URL))
+        assertTrue(activity.isFinishing)
+        val events = assertNotNull(GoogleLens.searchCompleted.testGetValue())
+        assertEquals(IMAGE_SEARCH_SOURCE, events.single().extra?.get("source"))
+    }
+
+    @Test
+    fun `GIVEN an image search WHEN the upload fails THEN the failure snackbar is shown without opening the camera`() {
+        failUploadsOf(pickedImageUri)
+        val activity = cameraActivityController(launchIntent = imageSearchIntent()).get()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val snackbarState = assertNotNull(activity.uploadOverlay.failureSnackbarState)
+        assertEquals(testContext.getString(R.string.lens_camera_upload_failed), snackbarState.message)
+        assertTrue(activity.uploadOverlay.isShowingFailure)
+        assertFalse(activity.isFinishing)
+        assertNull(activity.supportFragmentManager.findFragmentById(R.id.lens_fragment_container_view))
+    }
+
+    @Test
+    fun `GIVEN an image search failure snackbar WHEN it times out THEN the activity finishes canceled`() {
+        failUploadsOf(pickedImageUri)
+        val activity = cameraActivityController(launchIntent = imageSearchIntent()).get()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(30))
+
+        assertEquals(Activity.RESULT_CANCELED, Shadows.shadowOf(activity).resultCode)
+        assertTrue(activity.isFinishing)
+    }
+
+    @Test
+    fun `GIVEN an image search failure snackbar WHEN Try again is tapped THEN the image is uploaded again and the activity stays open`() {
+        coEvery { uploader.decodeImage(pickedImageUri) } returns pickedImage
+        coEvery { uploader.uploadImage(any(), any()) } returns
+            LensImageUploader.UploadResult(resultUrl = null, httpStatusCode = 500) coAndThen
+            {
+                CompletableDeferred<LensImageUploader.UploadResult>().await()
+            }
+        val activity = cameraActivityController(launchIntent = imageSearchIntent()).get()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertNotNull(activity.uploadOverlay.failureSnackbarState?.action).onClick()
+        // Past the snackbar's exit animation.
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+
+        assertFalse(activity.isFinishing)
+        assertTrue(activity.findViewById<ComposeView>(R.id.lens_upload_overlay).isVisible)
+        coVerify(exactly = 2) { uploader.decodeImage(pickedImageUri) }
+    }
+
+    @Test
+    fun `GIVEN an image search failure snackbar WHEN the activity resumes again THEN the upload is not restarted`() {
+        failUploadsOf(pickedImageUri)
+        val controller = cameraActivityController(launchIntent = imageSearchIntent())
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        controller.pause().resume()
+
+        assertFalse(controller.get().isFinishing)
+        coVerify(exactly = 1) { uploader.decodeImage(pickedImageUri) }
+    }
+
+    @Test
+    fun `GIVEN an image search failed WHEN the activity is recreated THEN it finishes canceled instead of uploading again`() {
+        failUploadsOf(pickedImageUri)
+        val controller = cameraActivityController(launchIntent = imageSearchIntent())
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val activity = controller.recreate().get()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(Activity.RESULT_CANCELED, Shadows.shadowOf(activity).resultCode)
+        assertTrue(activity.isFinishing)
+        coVerify(exactly = 1) { uploader.decodeImage(pickedImageUri) }
+    }
+
+    @Test
+    fun `GIVEN an image search is uploading WHEN back is pressed THEN the activity finishes canceled`() {
+        uploadNeverFinishes()
+        val activity = cameraActivityController(launchIntent = imageSearchIntent()).get()
+
+        activity.onBackPressedDispatcher.onBackPressed()
+
+        assertEquals(Activity.RESULT_CANCELED, Shadows.shadowOf(activity).resultCode)
+        assertTrue(activity.isFinishing)
+        assertNull(activity.supportFragmentManager.findFragmentById(R.id.lens_fragment_container_view))
+    }
+
+    @Test
+    fun `GIVEN an image search is uploading WHEN the activity resumes again THEN the upload is not restarted`() {
+        uploadNeverFinishes()
+        val controller = cameraActivityController(launchIntent = imageSearchIntent())
+
+        controller.pause().resume()
+
+        coVerify(exactly = 1) { uploader.decodeImage(pickedImageUri) }
+    }
+
+    @Test
+    fun `GIVEN an image search and the opt-out sheet has not been acknowledged WHEN Try it now is chosen THEN the image is uploaded without the camera`() {
+        every { settings.hasAcceptedGoogleLensFirstRun } returns false
+        every { settings.hasAcceptedGoogleLensFirstRun = any() } returns Unit
+        uploadNeverFinishes()
+        val activity = cameraActivityController(launchIntent = imageSearchIntent()).get()
+        coVerify(exactly = 0) { uploader.decodeImage(any()) }
+
+        activity.handleOptOutResult(GoogleLensOptOutBottomSheetFragment.ACTION_TRY_GOOGLE_LENS)
+
+        assertFalse(activity.permissionRequested)
+        assertNull(activity.supportFragmentManager.findFragmentById(R.id.lens_fragment_container_view))
+        coVerify(exactly = 1) { uploader.decodeImage(pickedImageUri) }
+    }
+
+    private fun imageSearchIntent() =
+        LensCameraActivity.newImageSearchIntent(testContext, pickedImageUri, IMAGE_SEARCH_SOURCE)
+
+    private fun failUploadsOf(imageUri: Uri) {
+        coEvery { uploader.decodeImage(imageUri) } returns pickedImage
+        coEvery { uploader.uploadImage(any(), any()) } returns
+            LensImageUploader.UploadResult(resultUrl = null, httpStatusCode = 500)
+    }
+
     private fun returnCapturedImage(activity: LensCameraActivity) {
         activity.supportFragmentManager.setFragmentResult(
             LensCameraFragment.RESULT_REQUEST_KEY,
@@ -697,11 +852,16 @@ class LensCameraActivityTest {
         isPrivate: Boolean = false,
         savedState: Bundle? = null,
         qrOnly: Boolean = false,
+        launchIntent: Intent? = null,
     ): ActivityController<LensCameraActivity> {
-        Shadows.shadowOf(ApplicationProvider.getApplicationContext<Application>())
-            .grantPermissions(Manifest.permission.CAMERA)
+        if (launchIntent == null) {
+            Shadows.shadowOf(ApplicationProvider.getApplicationContext<Application>())
+                .grantPermissions(Manifest.permission.CAMERA)
+        }
         val intent =
-            if (qrOnly) {
+            if (launchIntent != null) {
+                launchIntent
+            } else if (qrOnly) {
                 LensCameraActivity.newQrScannerIntent(testContext)
             } else {
                 LensCameraActivity.newIntent(testContext, isPrivate)
@@ -1032,5 +1192,6 @@ class LensCameraActivityTest {
 
     private companion object {
         const val LENS_RESULT_URL = "https://lens.google.com/results"
+        const val IMAGE_SEARCH_SOURCE = "test_image_search"
     }
 }
