@@ -131,10 +131,16 @@ static inline nsINode* ForEachAncestorObserver(nsINode* aNode,
 // on the "old" DOM shape.
 enum class NotifyPresShell { No, Before, After };
 
+// Whether to notify the live ranges whose root is the document, see
+// Document::LiveRanges().
+enum class NotifyRangesRootedAtDocument : bool { No, Yes };
+
 template <NotifyPresShell aNotifyPresShell = NotifyPresShell::After,
           typename NotifyObserver>
-static inline void Notify(nsINode* aNode, NotifyObserver&& aNotify,
-                          uint32_t aCallback) {
+static inline void Notify(
+    nsINode* aNode, NotifyObserver&& aNotify, uint32_t aCallback,
+    NotifyRangesRootedAtDocument aNotifyRangesRootedAtDocument =
+        NotifyRangesRootedAtDocument::No) {
   Document* doc = aNode->OwnerDoc();
   if (doc->DOMNotificationsSuspended()) {
     return;
@@ -150,6 +156,23 @@ static inline void Notify(nsINode* aNode, NotifyObserver&& aNotify,
     }
   }
   nsINode* last = ForEachAncestorObserver(aNode, aNotify, aCallback);
+  if (aNotifyRangesRootedAtDocument == NotifyRangesRootedAtDocument::Yes &&
+      last == doc && doc->LiveRangesMayWant(aCallback)) {
+    const uint32_t generation = doc->LiveRangeCallbacksGeneration();
+    uint32_t enabledCallbacks = 0;
+    SafeDoublyLinkedList<nsIMutationObserver>& ranges = doc->LiveRanges();
+    for (auto iter = ranges.begin(); iter != ranges.end(); ++iter) {
+      enabledCallbacks |= iter->EnabledCallbacks();
+      if (iter->IsCallbackEnabled(aCallback)) {
+        aNotify(&*iter);
+      }
+    }
+    // A range may have enabled aCallback after the loop passed it.
+    if (!(enabledCallbacks & aCallback) &&
+        generation == doc->LiveRangeCallbacksGeneration()) {
+      doc->RemoveLiveRangeCallbacks(aCallback);
+    }
+  }
   // For non-removals, the pres shell gets notified last, since it needs to
   // operate on the "final" DOM shape.
   if constexpr (aNotifyPresShell == NotifyPresShell::After) {
@@ -184,7 +207,8 @@ void MutationObservers::NotifyCharacterDataChanged(
     nsIContent* aContent, const CharacterDataChangeInfo& aInfo) {
   aContent->OwnerDoc()->Changed();
   Notify(aContent, NOTIFIER(CharacterDataChanged, aContent, aInfo),
-         nsIMutationObserver::kCharacterDataChanged);
+         nsIMutationObserver::kCharacterDataChanged,
+         NotifyRangesRootedAtDocument::Yes);
 }
 
 void MutationObservers::NotifyAttributeWillChange(Element* aElement,
@@ -226,7 +250,8 @@ void MutationObservers::NotifyContentAppended(nsIContent* aContainer,
     AbstractRange::MarkInsertedContent(*aFirstNewContent, nullptr);
   }
   Notify(aContainer, NOTIFIER(ContentAppended, aFirstNewContent, aInfo),
-         nsIMutationObserver::kContentAppended);
+         nsIMutationObserver::kContentAppended,
+         NotifyRangesRootedAtDocument::Yes);
 }
 
 void MutationObservers::NotifyContentInserted(nsINode* aContainer,
@@ -239,7 +264,8 @@ void MutationObservers::NotifyContentInserted(nsINode* aContainer,
     AbstractRange::MarkInsertedContent(*aChild, aChild->GetNextSibling());
   }
   Notify(aContainer, NOTIFIER(ContentInserted, aChild, aInfo),
-         nsIMutationObserver::kContentInserted);
+         nsIMutationObserver::kContentInserted,
+         NotifyRangesRootedAtDocument::Yes);
 }
 
 void MutationObservers::NotifyContentWillBeRemoved(
@@ -249,9 +275,15 @@ void MutationObservers::NotifyContentWillBeRemoved(
   MOZ_ASSERT(aChild->GetParentNode() == aContainer,
              "We expect the parent link to be still around at this point");
   aContainer->OwnerDoc()->Changed();
-  Notify<NotifyPresShell::Before>(aContainer,
-                                  NOTIFIER(ContentWillBeRemoved, aChild, aInfo),
-                                  nsIMutationObserver::kContentWillBeRemoved);
+  // The live ranges move out of all the children of aContainer when the first
+  // one of them is removed.
+  const bool notifyRangesRootedAtDocument =
+      !aInfo.mBatchRemovalState || aInfo.mBatchRemovalState->mIsFirst;
+  Notify<NotifyPresShell::Before>(
+      aContainer, NOTIFIER(ContentWillBeRemoved, aChild, aInfo),
+      nsIMutationObserver::kContentWillBeRemoved,
+      notifyRangesRootedAtDocument ? NotifyRangesRootedAtDocument::Yes
+                                   : NotifyRangesRootedAtDocument::No);
   if (aContainer->IsMaybeSelected()) {
     AbstractRange::UnmarkContentWillBeRemoved(*aChild);
   }
