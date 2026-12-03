@@ -131,6 +131,16 @@ class ChannelWrapper final : public DOMEventTargetHelper,
 
   uint64_t Id() const { return mId; }
 
+  bool FromCache() const {
+    nsCOMPtr<nsIChannel> chan = MaybeChannel();
+    return chan && WebRequestInfo::FromCache(chan);
+  }
+  void SetFromCache(bool aFromCache) {
+    if (nsCOMPtr<nsIChannel> chan = MaybeChannel()) {
+      WebRequestInfo::SetFromCache(chan, aFromCache);
+    }
+  }
+
   already_AddRefed<nsIChannel> GetChannel() const { return MaybeChannel(); }
 
   void SetChannel(nsIChannel* aChannel);
@@ -278,11 +288,6 @@ class ChannelWrapper final : public DOMEventTargetHelper,
   const URLInfo& FinalURLInfo() const;
   const URLInfo* DocumentURLInfo() const;
 
-  static uint64_t GetNextId() {
-    static uint64_t sNextId = 1;
-    return ++sNextId;
-  }
-
   void CheckEventListeners();
 
   void ActivityErrorFallbackCheck();
@@ -313,10 +318,7 @@ class ChannelWrapper final : public DOMEventTargetHelper,
 
   UniquePtr<WebRequestChannelEntry> mChannelEntry;
 
-  // The overridden Content-Type header value.
-  nsCString mContentTypeHdr = VoidCString();
-
-  const uint64_t mId = GetNextId();
+  const uint64_t mId;
   nsCOMPtr<nsISupports> mParent;
 
   bool mAddedStreamListener = false;
