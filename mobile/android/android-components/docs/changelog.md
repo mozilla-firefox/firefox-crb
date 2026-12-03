@@ -43,6 +43,8 @@ permalink: /changelog/
   * 🆕 Added `CustomizableMenuItemsAction.AttemptedMoveAsSubItem`, which `EditMenuItemsContent` dispatches when the user lets go of an item inside another one it cannot be inside of, and `CustomizableMenuItemsAction.AttemptedEmptySection`, which it dispatches when the user drags the last item shown in the section to the hidden ones. [Bug 2090979](https://bugzilla.mozilla.org/show_bug.cgi?id=2090979)
   * ⚠️ **Breaking change**: `BannerMenuItem` takes `actionButtonText`, the text of the call to action button it now shows. `MenuBanner` is no longer public and the `mozac_menu_banner_bottom_padding` dimension was removed. [Bug 2098085](https://bugzilla.mozilla.org/show_bug.cgi?id=2098085)
   * 🆕 Added `CustomizableMenuItemsAction.BackPressed`, which a screen hosting `EditMenuItemsContent` dispatches when the user goes back. [Bug 2094049](https://bugzilla.mozilla.org/show_bug.cgi?id=2094049)
+* **service-firefox-accounts**
+  * ⚠️ **Breaking change**: Moved `FxaService` and `FxaScope` to `concept-firefox-accounts`. Add the `org.mozilla.components:concept-firefox-accounts` dependency and import both types from `mozilla.components.concept.fxa`. [Bug 2085000](https://bugzilla.mozilla.org/show_bug.cgi?id=2085000)
 
 # 162.0
 * **concept-engine**
