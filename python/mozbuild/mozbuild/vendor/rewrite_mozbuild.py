@@ -929,13 +929,24 @@ def renormalize_filename(
 def name_in_moz_build_files(normalized_filename, normalized_mozbuild_filenames):
     """
     Given a normalized filename and a list of normalized moz.build filenames, return whether
-    the file's name appears in any of those moz.build files.
+    any of those moz.build files has a string naming the file: its path relative to the
+    moz.build file, with or without a leading "/" to append it to a directory variable, its
+    path from the gecko root, or its bare name for a list joined to a directory elsewhere.
     """
     basename = os.path.basename(normalized_filename)
     for normalized_mozbuild_filename in normalized_mozbuild_filenames:
+        relative = os.path.relpath(
+            normalized_filename,
+            start=os.path.dirname(normalized_mozbuild_filename) or ".",
+        ).replace(os.path.sep, "/")
+        references = {relative, "/" + relative, "/" + normalized_filename, basename}
         with open(normalized_mozbuild_filename) as file:
-            if basename in file.read():
-                return True
+            tree = ast.parse(file.read(), normalized_mozbuild_filename)
+        if any(
+            isinstance(node, ast.Constant) and node.value in references
+            for node in ast.walk(tree)
+        ):
+            return True
     return False
 
 

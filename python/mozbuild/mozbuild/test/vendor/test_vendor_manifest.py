@@ -513,6 +513,46 @@ def test_update_moz_build_moved_files(
         assert errors == []
 
 
+@pytest.mark.parametrize(
+    "removed",
+    [
+        pytest.param("include/compat/msvc/stdatomic.h", id="same-name-elsewhere"),
+        pytest.param("src/a.c", id="name-inside-another-name"),
+    ],
+)
+def test_update_moz_build_unlisted_file_with_similar_name_removed(
+    tmp_path, monkeypatch, removed
+):
+    """A removed file is unlisted even when another listed file has the same
+    name or a name that contains it, so the vendor must neither edit moz.build
+    nor exit with an error."""
+    (tmp_path / ".arcconfig").touch()
+    mozbuild = tmp_path / "media" / "libfoo" / "moz.build"
+    mozbuild.parent.mkdir(parents=True)
+    contents = (
+        "SOURCES += [\n"
+        "    '../../third_party/foo/src/data.c',\n"
+        "]\n"
+        "if CONFIG['CC_TYPE'] == 'gcc':\n"
+        "    EXPORTS.foo += ['../../third_party/foo/include/compat/gcc/stdatomic.h']\n"
+    )
+    mozbuild.write_text(contents)
+    monkeypatch.chdir(tmp_path)
+
+    vm = VendorManifest.__new__(VendorManifest)
+    vm.log = mock.Mock()
+    vm.logInfo = mock.Mock()
+    vm.repository = mock.Mock()
+    vm.repository.get_changed_files.side_effect = lambda diff_filter, mode: (
+        [f"third_party/foo/{removed}"] if diff_filter == "D" else []
+    )
+
+    vm.update_moz_build("third_party/foo", "media/libfoo", False)
+
+    assert mozbuild.read_text() == contents
+    assert [c for c in vm.log.call_args_list if c.args[0] == logging.ERROR] == []
+
+
 @pytest.mark.skipif(shutil.which("git") is None, reason="requires git")
 @mock.patch(
     "mozbuild.vendor.vendor_manifest.moz_build_mentions_file", new=lambda *args: True
