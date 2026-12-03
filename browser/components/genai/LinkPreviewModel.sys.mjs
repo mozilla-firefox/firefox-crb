@@ -512,8 +512,6 @@ export const LinkPreviewModel = {
           modelId: "HuggingFaceTB/SmolLM2-360M-Instruct-GGUF",
           modelRevision: "main",
           taskName: "llama-text-generation",
-          useMlock: false,
-          useMmap: false,
           ...JSON.parse(lazy.config),
         },
         data => {
