@@ -298,7 +298,7 @@ function FindProxyForURL(url, host) {{
                     build_dir = pathlib.Path(os.environ.get("MOZ_UPLOAD_DIR")).parent
                     utility_path = pathlib.Path(build_dir, "tests", "bin")
                 else:
-                    utility_path = os.path.join(obj_dir, "dist", "bin")
+                    utility_path = pathlib.Path(obj_dir, "dist", "bin")
 
             # some tests like ts_paint return multiple results in a single iteration
             if test.get("firstpaint", False) or test.get("userready", None):
