@@ -11,13 +11,54 @@
 #include "mozilla/BasePrincipal.h"
 #include "mozilla/dom/WebExtensionPolicyBinding.h"
 #include "mozilla/extensions/WebExtensionPolicy.h"
+#include "mozIThirdPartyUtil.h"
+#include "mozilla/Try.h"
+#include "nsIClassifiedChannel.h"
+#include "nsIHttpChannel.h"
+#include "nsIHttpChannelInternal.h"
 #include "nsINestedURI.h"
+#include "nsIProxiedChannel.h"
+#include "nsIProxyInfo.h"
+#include "nsPrintfCString.h"
 #include "nsIPrincipal.h"
 #include "nsNetUtil.h"
 
 namespace mozilla::extensions {
 
 using dom::MozContentPolicyType;
+using dom::MozUrlClassificationFlags;
+
+using CF = nsIClassifiedChannel::ClassificationFlags;
+using MUC = MozUrlClassificationFlags;
+
+namespace {
+struct ClassificationStruct {
+  uint32_t mFlag;
+  MozUrlClassificationFlags mValue;
+};
+}  // namespace
+
+static const ClassificationStruct classificationArray[] = {
+    {CF::CLASSIFIED_FINGERPRINTING, MUC::Fingerprinting},
+    {CF::CLASSIFIED_FINGERPRINTING_CONTENT, MUC::Fingerprinting_content},
+    {CF::CLASSIFIED_CRYPTOMINING, MUC::Cryptomining},
+    {CF::CLASSIFIED_CRYPTOMINING_CONTENT, MUC::Cryptomining_content},
+    {CF::CLASSIFIED_EMAILTRACKING, MUC::Emailtracking},
+    {CF::CLASSIFIED_EMAILTRACKING_CONTENT, MUC::Emailtracking_content},
+    {CF::CLASSIFIED_TRACKING, MUC::Tracking},
+    {CF::CLASSIFIED_TRACKING_AD, MUC::Tracking_ad},
+    {CF::CLASSIFIED_TRACKING_ANALYTICS, MUC::Tracking_analytics},
+    {CF::CLASSIFIED_TRACKING_SOCIAL, MUC::Tracking_social},
+    {CF::CLASSIFIED_TRACKING_CONTENT, MUC::Tracking_content},
+    {CF::CLASSIFIED_SOCIALTRACKING, MUC::Socialtracking},
+    {CF::CLASSIFIED_SOCIALTRACKING_FACEBOOK, MUC::Socialtracking_facebook},
+    {CF::CLASSIFIED_SOCIALTRACKING_LINKEDIN, MUC::Socialtracking_linkedin},
+    {CF::CLASSIFIED_SOCIALTRACKING_TWITTER, MUC::Socialtracking_twitter},
+    {CF::CLASSIFIED_ANY_BASIC_TRACKING, MUC::Any_basic_tracking},
+    {CF::CLASSIFIED_ANY_STRICT_TRACKING, MUC::Any_strict_tracking},
+    {CF::CLASSIFIED_ANY_SOCIAL_TRACKING, MUC::Any_social_tracking},
+    {CF::CLASSIFIED_CONSENTMANAGER, MUC::Consentmanager},
+    {CF::CLASSIFIED_ANTIFRAUD, MUC::Antifraud}};
 
 MozContentPolicyType ContentPolicyTypeFor(ExtContentPolicyType aType) {
   // Note: Please keep this function in sync with the external types in
@@ -87,7 +128,140 @@ static already_AddRefed<nsIURI> PrincipalURI(nsIPrincipal* aPrincipal) {
 }
 
 WebRequestInfo::WebRequestInfo(nsIChannel* aChannel)
-    : mChannel(aChannel), mLoadInfo(aChannel->LoadInfo()) {}
+    : mChannel(aChannel),
+      mHttpChannel(do_QueryInterface(aChannel)),
+      mLoadInfo(aChannel->LoadInfo()) {}
+
+void WebRequestInfo::GetMethod(nsACString& aRetVal) const {
+  if (mHttpChannel) {
+    (void)mHttpChannel->GetRequestMethod(aRetVal);
+  }
+}
+
+uint32_t WebRequestInfo::StatusCode() const {
+  uint32_t result = 0;
+  if (mHttpChannel) {
+    (void)mHttpChannel->GetResponseStatus(&result);
+  }
+  return result;
+}
+
+void WebRequestInfo::GetStatusLine(nsACString& aRetVal) const {
+  nsCOMPtr<nsIHttpChannelInternal> internal = do_QueryInterface(mHttpChannel);
+  if (!internal) {
+    return;
+  }
+  nsAutoCString statusText;
+  uint32_t major, minor, status;
+  if (NS_FAILED(mHttpChannel->GetResponseStatus(&status)) ||
+      NS_FAILED(mHttpChannel->GetResponseStatusText(statusText)) ||
+      NS_FAILED(internal->GetResponseVersion(&major, &minor))) {
+    return;
+  }
+  aRetVal = nsPrintfCString("HTTP/%u.%u %u %s", major, minor, status,
+                            statusText.get());
+}
+
+uint64_t WebRequestInfo::ResponseSize() const {
+  uint64_t result = 0;
+  if (mHttpChannel) {
+    (void)mHttpChannel->GetTransferSize(&result);
+  }
+  return result;
+}
+
+uint64_t WebRequestInfo::RequestSize() const {
+  uint64_t result = 0;
+  if (mHttpChannel) {
+    (void)mHttpChannel->GetRequestSize(&result);
+  }
+  return result;
+}
+
+void WebRequestInfo::GetRemoteAddress(nsACString& aRetVal) const {
+  aRetVal.SetIsVoid(true);
+  if (nsCOMPtr<nsIHttpChannelInternal> internal = do_QueryInterface(mChannel)) {
+    (void)internal->GetRemoteAddress(aRetVal);
+  }
+}
+
+static nsresult FillProxyInfo(dom::MozProxyInfo& aDict,
+                              nsIProxyInfo* aProxyInfo) {
+  MOZ_TRY(aProxyInfo->GetHost(aDict.mHost));
+  MOZ_TRY(aProxyInfo->GetPort(&aDict.mPort));
+  MOZ_TRY(aProxyInfo->GetType(aDict.mType));
+  MOZ_TRY(aProxyInfo->GetUsername(aDict.mUsername));
+  MOZ_TRY(
+      aProxyInfo->GetProxyAuthorizationHeader(aDict.mProxyAuthorizationHeader));
+  MOZ_TRY(aProxyInfo->GetConnectionIsolationKey(aDict.mConnectionIsolationKey));
+  MOZ_TRY(aProxyInfo->GetFailoverTimeout(&aDict.mFailoverTimeout.Construct()));
+
+  uint32_t flags;
+  MOZ_TRY(aProxyInfo->GetFlags(&flags));
+  aDict.mProxyDNS = flags & nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST;
+
+  return NS_OK;
+}
+
+nsresult WebRequestInfo::GetProxyInfo(
+    dom::Nullable<dom::MozProxyInfo>& aRetVal) const {
+  nsCOMPtr<nsIProxyInfo> proxyInfo;
+  if (nsCOMPtr<nsIProxiedChannel> proxied = do_QueryInterface(mChannel)) {
+    (void)proxied->GetProxyInfo(getter_AddRefs(proxyInfo));
+  }
+  if (!proxyInfo) {
+    return NS_OK;
+  }
+  return FillProxyInfo(aRetVal.SetValue(), proxyInfo);
+}
+
+static nsresult FillClassification(
+    dom::Sequence<MozUrlClassificationFlags>& aClassifications,
+    uint32_t aClassificationFlags) {
+  if (aClassificationFlags == 0) {
+    return NS_OK;
+  }
+  for (const auto& entry : classificationArray) {
+    if (aClassificationFlags & entry.mFlag) {
+      if (!aClassifications.AppendElement(entry.mValue, fallible)) {
+        return NS_ERROR_OUT_OF_MEMORY;
+      }
+    }
+  }
+  return NS_OK;
+}
+
+nsresult WebRequestInfo::GetUrlClassification(
+    dom::MozUrlClassification& aRetVal) const {
+  if (!mHttpChannel) {
+    return NS_OK;
+  }
+  nsCOMPtr<nsIClassifiedChannel> classified = do_QueryInterface(mHttpChannel);
+  MOZ_DIAGNOSTIC_ASSERT(classified,
+                        "Must be an object inheriting from both nsIHttpChannel "
+                        "and nsIClassifiedChannel");
+  uint32_t flags;
+  classified->GetFirstPartyClassificationFlags(&flags);
+  MOZ_TRY(FillClassification(aRetVal.mFirstParty, flags));
+  classified->GetThirdPartyClassificationFlags(&flags);
+  return FillClassification(aRetVal.mThirdParty, flags);
+}
+
+bool WebRequestInfo::ThirdParty(mozIThirdPartyUtil* aThirdPartyUtil) const {
+  if (NS_WARN_IF(!aThirdPartyUtil)) {
+    return true;
+  }
+  if (!mHttpChannel) {
+    return false;
+  }
+  bool thirdParty = false;
+  nsresult rv =
+      aThirdPartyUtil->IsThirdPartyChannel(mHttpChannel, nullptr, &thirdParty);
+  if (NS_WARN_IF(NS_FAILED(rv))) {
+    return true;
+  }
+  return thirdParty;
+}
 
 MozContentPolicyType WebRequestInfo::Type() const {
   return ContentPolicyTypeFor(mLoadInfo->GetExternalContentPolicyType());
