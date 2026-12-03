@@ -9,9 +9,8 @@
 
 namespace mozilla::dom::fs {
 
-NS_IMPL_ISUPPORTS(SnapshotInputStream, nsIInputStream,
-                  nsICloneableInputStream, nsISeekableStream,
-                  nsITellableStream)
+NS_IMPL_ISUPPORTS(SnapshotInputStream, nsIInputStream, nsICloneableInputStream,
+                  nsISeekableStream, nsITellableStream)
 
 SnapshotInputStream::SnapshotInputStream(nsIInputStream* aInner,
                                          RefPtr<SnapshotState> aState)
@@ -53,8 +52,7 @@ NS_IMETHODIMP SnapshotInputStream::Read(char* aBuf, uint32_t aCount,
 }
 
 NS_IMETHODIMP SnapshotInputStream::ReadSegments(nsWriteSegmentFun aWriter,
-                                                void* aClosure,
-                                                uint32_t aCount,
+                                                void* aClosure, uint32_t aCount,
                                                 uint32_t* aResult) {
   if (NS_FAILED(mStatus)) {
     *aResult = 0;

@@ -298,6 +298,11 @@ mozilla::ipc::IPCResult FileSystemManagerParent::RecvGetWritable(
           this, entryId, fileId, mode == fs::FileMode::EXCLUSIVE,
           std::move(writeLease));
 
+  if (mode == fs::FileMode::EXCLUSIVE) {
+    writableFileStreamParent->SetSnapshotGroup(
+        mDataManager->GetOrCreateSnapshotGroup(fileId));
+  }
+
   RandomAccessStreamParams streamParams =
       mozilla::ipc::SerializeRandomAccessStream(
           WrapMovingNotNullUnchecked(std::move(stream)),
@@ -407,15 +412,11 @@ FileSystemManagerParent::GetFileProperties(const fs::EntryId& aEntryId,
     }
   }
 
-  // A sync access handle that is already open may have written the main
-  // file, so the snapshot starts out unreadable; one opened later invalidates
-  // the registered snapshot state.
+  // The holder of the exclusive lock invalidates the group before each write,
+  // so a snapshot taken while a sync access handle is open stays readable
+  // until the handle writes next.
   auto snapshotState = MakeRefPtr<fs::SnapshotState>();
-  if (mDataManager->IsExclusivelyLocked(aEntryId)) {
-    snapshotState->Invalidate(NS_ERROR_DOM_FILE_NOT_READABLE_ERR);
-  } else {
-    mDataManager->RegisterSnapshot(mainFileId, snapshotState);
-  }
+  mDataManager->RegisterSnapshot(mainFileId, snapshotState);
 
   // TODO: Currently, there is no way to assign type and it is empty.
   // See bug 1826780.
