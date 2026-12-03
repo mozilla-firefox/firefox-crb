@@ -24,6 +24,7 @@ import kotlin.test.assertNotNull
 import mozilla.components.browser.state.state.ActiveOptionsPage
 import mozilla.components.browser.state.state.BrowserState
 import mozilla.components.browser.state.state.WebExtensionState
+import mozilla.components.browser.state.state.createTab
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.support.test.robolectric.testContext
 import mozilla.components.support.utils.toSafeIntent
@@ -118,6 +119,65 @@ class HomeActivityTest {
             }
 
         assertFalse(activity.isActivityColdStarted(startingIntent, null))
+    }
+
+    @Test
+    fun `shouldReturnToBrowser is true when there are normal tabs`() {
+        val state =
+            BrowserState(
+                tabs = listOf(createTab("https://www.mozilla.org", id = "1")),
+                selectedTabId = "1",
+            )
+
+        assertTrue(HomeActivity.shouldReturnToBrowser(state, isHomepageAsNewTabEnabled = true))
+    }
+
+    @Test
+    fun `shouldReturnToBrowser is false when there are only private tabs`() {
+        val state =
+            BrowserState(
+                tabs = listOf(createTab("https://www.mozilla.org", id = "1", private = true)),
+                selectedTabId = "1",
+            )
+
+        assertFalse(HomeActivity.shouldReturnToBrowser(state, isHomepageAsNewTabEnabled = true))
+    }
+
+    @Test
+    fun `shouldReturnToBrowser is false when the homepage tab is selected`() {
+        val state =
+            BrowserState(
+                tabs = listOf(createTab("https://www.mozilla.org", id = "1"), createTab("about:home", id = "2")),
+                selectedTabId = "2",
+            )
+
+        assertFalse(HomeActivity.shouldReturnToBrowser(state, isHomepageAsNewTabEnabled = true))
+    }
+
+    @Test
+    fun `shouldReturnToBrowser is true when the homepage tab is selected but homepage as a new tab is disabled`() {
+        val state =
+            BrowserState(
+                tabs = listOf(createTab("about:home", id = "1")),
+                selectedTabId = "1",
+            )
+
+        assertTrue(HomeActivity.shouldReturnToBrowser(state, isHomepageAsNewTabEnabled = false))
+    }
+
+    @Test
+    fun `shouldReturnToBrowser is true when a private homepage tab is selected and there are normal tabs`() {
+        val state =
+            BrowserState(
+                tabs =
+                    listOf(
+                        createTab("https://www.mozilla.org", id = "1"),
+                        createTab("about:home", id = "2", private = true),
+                    ),
+                selectedTabId = "2",
+            )
+
+        assertTrue(HomeActivity.shouldReturnToBrowser(state, isHomepageAsNewTabEnabled = true))
     }
 
     @Test

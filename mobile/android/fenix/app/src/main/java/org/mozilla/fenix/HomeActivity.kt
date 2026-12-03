@@ -63,9 +63,11 @@ import mozilla.components.browser.state.search.SearchEngine
 import mozilla.components.browser.state.selector.getNormalOrPrivateTabs
 import mozilla.components.browser.state.selector.selectedTab
 import mozilla.components.browser.state.state.ActiveOptionsPage
+import mozilla.components.browser.state.state.BrowserState
 import mozilla.components.browser.state.state.WebExtensionState
 import mozilla.components.concept.engine.EngineSession
 import mozilla.components.concept.engine.EngineView
+import mozilla.components.concept.engine.utils.ABOUT_HOME_URL
 import mozilla.components.concept.storage.HistoryMetadataKey
 import mozilla.components.concept.sync.AccountObserver
 import mozilla.components.concept.sync.AuthType
@@ -972,9 +974,8 @@ open class HomeActivity : LocaleAwareAppCompatActivity(), NavHostActivity, Crash
     }
 
     final override fun onPause() {
-        // We should return to the browser if there were normal tabs when we left the app
         components.settings.shouldReturnToBrowser =
-            components.core.store.state.getNormalOrPrivateTabs(private = false).isNotEmpty()
+            shouldReturnToBrowser(components.core.store.state, components.settings.enableHomepageAsNewTab)
 
         lifecycleScope.launch(IO) {
             val desktopFolders =
@@ -1915,6 +1916,21 @@ open class HomeActivity : LocaleAwareAppCompatActivity(), NavHostActivity, Crash
                 R.id.turnOnSyncFragment,
                 R.id.pairFragment,
             )
+
+        /**
+         * Returns whether a cold start should open the browser: there are normal tabs, and the selected tab is not a
+         * homepage tab, which [HomeFragment] shows.
+         */
+        @VisibleForTesting
+        internal fun shouldReturnToBrowser(state: BrowserState, isHomepageAsNewTabEnabled: Boolean): Boolean {
+            val selectedTab = state.selectedTab
+            val isHomepageTabSelected =
+                isHomepageAsNewTabEnabled &&
+                    selectedTab != null &&
+                    !selectedTab.content.private &&
+                    selectedTab.content.url == ABOUT_HOME_URL
+            return state.getNormalOrPrivateTabs(private = false).isNotEmpty() && !isHomepageTabSelected
+        }
 
         /**
          * Opens the menu for a menu key [event] when [currentFragment] is home or the browser.
