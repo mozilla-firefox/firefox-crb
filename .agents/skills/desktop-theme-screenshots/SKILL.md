@@ -272,10 +272,8 @@ where you expected, such as an icon that takes its color from `fill` and not
 `color`.
 Under Nova, `contrast()` judges no tab strip text, because its walk ends on a
 background image on `body`.
-To post the result, attach the sheets to the bug with the `bug-filing` skill's
-`attach-to-bug.py`, with `notes.md` as the comment text, and link the bug
-comment it prints from the revision if a reviewer needs it. A sheet over
-Phabricator's 8 MiB upload limit comes split into numbered parts.
+To post the result, attach the sheets and write the comment as §7 says. A
+sheet over Phabricator's 8 MiB upload limit comes split into numbered parts.
 
 - **Each `<path>` is a file the browser loads.** For a `*.tokens.json` change,
   pass the generated token CSS that `./mach buildtokens` writes into the tree.
@@ -439,11 +437,14 @@ A `matrix.py` run already draws its sheets. `sheet.py` counts every differing
 pixel (`--threshold 0`) where `pixel-diff` ignores differences up to 20, so its
 count for a pair is the larger; say which threshold a quoted count used.
 
-Attach the sheet with the `bug-filing` skill's
+Attach the sheet, or a `matrix.py` run's sheets, with the `bug-filing` skill's
 `.agents/skills/bug-filing/attach-to-bug.py`, following that skill's dry-run
 steps. The comment names what every pair shares, as `--title` does, then gives
-one line per numbered pair saying what changed from before to after and whether
-the state was forced or the node hand-built. For a request on a review, reply
-there with the link to that comment, which the script prints after the
-attachment's, not with a link to the bug. Attaching is outward-facing and
-permanent: confirm with the user first and say which bug.
+one line per numbered pair saying what changed from before to after, whether the
+change meant it to, and whether the state was forced or the node hand-built. For
+a `matrix.py` run, write those lines from `notes.md` rather than posting it,
+since it lists every reading of every row; name a row identical in every regime
+only if the change was meant to reach it. For a request on a review, reply there
+with the link to that comment, which the script prints after the attachment's,
+not with a link to the bug. Attaching is outward-facing and permanent: confirm
+with the user first and say which bug.

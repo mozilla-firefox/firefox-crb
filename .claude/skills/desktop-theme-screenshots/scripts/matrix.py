@@ -163,8 +163,9 @@ numbered caption naming the shot and the regimes it stands for: before, after
 and difference side by side, or stacked when side by side would be wider
 than 1600 px, and below them the three cropped to the differing pixels and
 enlarged without smoothing, or the whole capture enlarged when those cover
-half its width or more and it is small enough, laid out the same way. OUTDIR/notes.md, the Markdown to post the sheets with, gives
-the notes of each numbered regime grouped by sheet, then the rows identical
+half its width or more and it is small enough, laid out the same way.
+OUTDIR/notes.md, the per-row notes to write the comment from, gives the
+notes of each numbered regime grouped by sheet, then the rows identical
 in every regime compared, the cells that failed, did not run or have a stale
 stamp, and each cell's context; a failed cell still adds the shots it read.
 `render` prints one line per row (its list, the shot, and per regime shown the
