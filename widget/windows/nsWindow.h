@@ -667,7 +667,7 @@ class nsWindow final : public nsIWidget {
   void MaybeInvalidateTranslucentRegion();
 
   void SetColorScheme(const mozilla::Maybe<mozilla::ColorScheme>&) override;
-  void SetMicaBackdrop(bool) override;
+  void SetNativeBackdrop(bool) override;
 
   bool DispatchTouchEventFromWMPointer(UINT msg, LPARAM aLParam,
                                        const WinPointerInfo& aPointerInfo,

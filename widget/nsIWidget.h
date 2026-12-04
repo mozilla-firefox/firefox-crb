@@ -854,8 +854,13 @@ class nsIWidget : public nsSupportsWeakReference {
    */
   virtual void SuppressAnimation(bool aSuppress) {}
 
-  /** Sets windows-specific mica backdrop on this widget. */
-  virtual void SetMicaBackdrop(bool) {}
+  /**
+   * Sets a semitransparent backdrop on this widget.
+   * FIXME(emilio): This only works on Windows and Linux right now, but also on
+   * macOS it's controlled by SetWindowShadowStyle, which needs more than a
+   * boolean.
+   */
+  virtual void SetNativeBackdrop(bool) {}
 
   /**
    * Return size mode (minimized, maximized, normalized).

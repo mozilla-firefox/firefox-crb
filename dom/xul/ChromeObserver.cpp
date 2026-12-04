@@ -121,7 +121,7 @@ void ChromeObserver::UpdateWindowClass(Element& aElement) {
 
 void ChromeObserver::SetMica(bool aEnable) {
   if (RefPtr mainWidget = GetWindowWidget()) {
-    mainWidget->SetMicaBackdrop(aEnable);
+    mainWidget->SetNativeBackdrop(aEnable);
   }
 }
 

@@ -67,6 +67,13 @@ menupopup {
   /* Also apply the padding in the inline axis for menus */
   --panel-padding: var(--panel-padding-block);
 
+  /* Forced-colors mostly to appease linters */
+  @media (-moz-gtk-popup-blur) and (not (forced-colors)) {
+    appearance: auto;
+    -moz-default-appearance: menupopup;
+    --panel-background-color: color-mix(in srgb, Menu 75%, transparent);
+  }
+
   @media (-moz-windows-mica-popups) {
     appearance: auto;
     -moz-default-appearance: menupopup;

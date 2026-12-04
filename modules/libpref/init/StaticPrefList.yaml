@@ -21642,6 +21642,12 @@
   value: true
   mirror: always
 
+# Whether we blur popups if possible.
+- name: widget.gtk.popup-blur.enabled
+  type: RelaxedAtomicBool
+  value: true
+  mirror: always
+
 # Whether we hide the pointer while typing on Linux
 - name: widget.gtk.hide-pointer-while-typing.enabled
   type: RelaxedAtomicBool

@@ -7,6 +7,8 @@
 
 #include "nsWindowWayland.h"
 
+struct ext_background_effect_surface_v1;
+
 namespace mozilla::widget {
 
 class nsWindowWaylandToplevelGtk;
@@ -69,6 +71,7 @@ class nsWindowWaylandPopupGtk final : public nsWindowWaylandPopup {
 
   void CreateNative() override;
   void DestroyNative() override;
+  void UpdateNativeRegions() override;
 
   void NativeShow(bool aAction) override;
 
@@ -107,6 +110,17 @@ class nsWindowWaylandPopupGtk final : public nsWindowWaylandPopup {
                                               GdkPoint* aOffset);
   void WaylandPopupSetDirectPosition();
   bool WaylandPopupFitsToplevelWindow();
+
+  void SetNativeBackdrop(bool) override;
+
+  void OnSurfaceMapped() override;
+  void OnUnmapNative() override;
+  void UpdateWindowBlurRegion();
+  void ClearWindowBlur();
+  void CreateWindowBlur();
+
+  bool mWantsBlurredBackground = false;
+  ext_background_effect_surface_v1* mBlurEffect = nullptr;
 };
 
 }  // namespace mozilla::widget

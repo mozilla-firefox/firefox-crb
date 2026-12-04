@@ -180,13 +180,13 @@ class nsMenuPopupFrame final : public nsBlockFrame, public nsIWidgetListener {
     Opacity,
     Shadow,
     Transform,
-    MicaBackdrop,
+    NativeBackdrop,
   };
   using WidgetStyleFlags = mozilla::EnumSet<WidgetStyle>;
   static constexpr WidgetStyleFlags AllWidgetStyleFlags() {
     return {WidgetStyle::ColorScheme, WidgetStyle::InputRegion,
             WidgetStyle::Opacity,     WidgetStyle::Shadow,
-            WidgetStyle::Transform,   WidgetStyle::MicaBackdrop};
+            WidgetStyle::Transform,   WidgetStyle::NativeBackdrop};
   }
   void PropagateStyleToWidget(WidgetStyleFlags = AllWidgetStyleFlags()) const;
 

@@ -37,6 +37,10 @@ class nsWindowWayland : public nsWindow {
 
   virtual bool ApplyEnterLeaveMutterWorkaround() = 0;
 
+  // Called when MozContainer maps its subsurface, which is the earliest point
+  // after map where our GdkWindow's wl_surface is guaranteed to exist.
+  virtual void OnSurfaceMapped() {}
+
   void SetToplevelOpaqueRegion(cairo_region_t* aRegion);
   void ForceToplevelCommit();
 

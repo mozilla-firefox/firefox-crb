@@ -424,6 +424,8 @@ class nsWindow : public nsIWidget {
   void SetTransparencyMode(TransparencyMode aMode) override;
   TransparencyMode GetTransparencyMode() override;
   void SetInputRegion(const InputRegion&) override;
+  void UpdateInputRegion();
+  virtual void UpdateNativeRegions() { UpdateInputRegion(); }
 
   nsresult SynthesizeNativeMouseEvent(
       LayoutDeviceIntPoint aPoint, NativeMouseMessage aNativeMessage,
