@@ -3,9 +3,11 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 #include "storage_test_harness.h"
+#include "mozilla/gtest/MozAssertions.h"
 
 #include "mozStorageHelper.h"
 #include "mozStorageConnection.h"
+#include "mozStorageStatement.h"
 
 using namespace mozilla;
 using namespace mozilla::storage;
@@ -95,6 +97,276 @@ TEST(storage_transaction_helper, AutoRollback)
   bool exists = true;
   (void)db->TableExists("test"_ns, &exists);
   do_check_false(exists);
+}
+
+static sqlite3* NativeHandle(mozIStorageConnection* aConnection) {
+  nsCOMPtr<mozIStorageStatement> stmt;
+  MOZ_RELEASE_ASSERT(NS_SUCCEEDED(
+      aConnection->CreateStatement("SELECT 1"_ns, getter_AddRefs(stmt))));
+
+  return sqlite3_db_handle(
+      static_cast<Statement*>(stmt.get())->nativeStatement());
+}
+
+static uint32_t NestingLevel(mozIStorageConnection* aConnection) {
+  SQLiteMutexAutoLock lock(aConnection->GetSharedDBMutex());
+
+  return aConnection->GetTransactionNestingLevel(lock);
+}
+
+TEST(storage_transaction_helper, BusyCommitRetriesOnce)
+{
+  nsCOMPtr<nsIFile> file;
+  ASSERT_NS_SUCCEEDED(
+      NS_GetSpecialDirectory(NS_APP_USER_PROFILE_50_DIR, getter_AddRefs(file)));
+  ASSERT_NS_SUCCEEDED(file->Append(u"busy-commit.sqlite"_ns));
+  ASSERT_NS_SUCCEEDED(file->CreateUnique(nsIFile::NORMAL_FILE_TYPE, 0600));
+  nsCOMPtr<mozIStorageService> service = getService();
+  nsCOMPtr<mozIStorageConnection> writer, reader;
+  ASSERT_NS_SUCCEEDED(
+      service->OpenUnsharedDatabase(file, 0, getter_AddRefs(writer)));
+  ASSERT_NS_SUCCEEDED(
+      service->OpenUnsharedDatabase(file, 0, getter_AddRefs(reader)));
+  ASSERT_NS_SUCCEEDED(
+      writer->ExecuteSimpleSQL("PRAGMA journal_mode=DELETE"_ns));
+  ASSERT_NS_SUCCEEDED(writer->ExecuteSimpleSQL("CREATE TABLE t(id)"_ns));
+  auto* native = NativeHandle(writer);
+  for (bool release : {false, true}) {
+    ASSERT_NS_SUCCEEDED(reader->ExecuteSimpleSQL("BEGIN; SELECT * FROM t"_ns));
+    mozStorageTransaction transaction(writer, false);
+    ASSERT_NS_SUCCEEDED(transaction.Start());
+    ASSERT_NS_SUCCEEDED(writer->ExecuteSimpleSQL("INSERT INTO t VALUES(1)"_ns));
+    struct BusyState {
+      mozIStorageConnection* reader;
+      int calls;
+    } state{release ? reader.get() : nullptr, 0};
+    sqlite3_busy_handler(
+        native,
+        [](void* data, int) {
+          auto& state = *static_cast<BusyState*>(data);
+          ++state.calls;
+          if (state.reader) {
+            do_check_success(state.reader->ExecuteSimpleSQL("ROLLBACK"_ns));
+          }
+
+          return 0;
+        },
+        &state);
+    nsresult rv = transaction.Commit();
+    sqlite3_busy_handler(native, nullptr, nullptr);
+    EXPECT_EQ(release ? NS_OK : NS_ERROR_STORAGE_BUSY, rv);
+    EXPECT_EQ(release ? 1 : 2, state.calls);
+    EXPECT_FALSE(has_transaction(writer));
+    if (!release) {
+      ASSERT_NS_SUCCEEDED(reader->ExecuteSimpleSQL("ROLLBACK"_ns));
+    }
+
+    nsCOMPtr<mozIStorageStatement> count;
+    ASSERT_NS_SUCCEEDED(reader->CreateStatement("SELECT count(*) FROM t"_ns,
+                                                getter_AddRefs(count)));
+    bool row;
+    ASSERT_NS_SUCCEEDED(count->ExecuteStep(&row));
+    ASSERT_TRUE(row);
+    EXPECT_EQ(release ? 1 : 0, count->AsInt32(0));
+  }
+
+  ASSERT_NS_SUCCEEDED(reader->Close());
+  ASSERT_NS_SUCCEEDED(writer->Close());
+  ASSERT_NS_SUCCEEDED(file->Remove(false));
+}
+
+TEST(storage_transaction_helper, FailedCommitRollsBack)
+{
+  nsCOMPtr<mozIStorageConnection> db(getMemoryDatabase());
+
+  do_check_success(db->ExecuteSimpleSQL("PRAGMA foreign_keys = ON"_ns));
+  do_check_success(db->ExecuteSimpleSQL(
+      "CREATE TABLE parent (id INTEGER PRIMARY KEY); "
+      "CREATE TABLE child (id INTEGER PRIMARY KEY, parent_id INTEGER "
+      "REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED)"_ns));
+
+  // A deferred foreign key violation makes COMMIT fail while SQLite keeps the
+  // transaction open.
+  {
+    mozStorageTransaction transaction(db, false);
+    do_check_success(transaction.Start());
+    do_check_success(
+        db->ExecuteSimpleSQL("INSERT INTO child VALUES (1, 42)"_ns));
+    do_check_true(NS_FAILED(transaction.Commit()));
+    do_check_false(has_transaction(db));
+  }
+
+  // The next transaction must be a top level one again.
+  {
+    mozStorageTransaction transaction(db, false);
+    do_check_success(transaction.Start());
+    do_check_success(
+        db->ExecuteSimpleSQL("CREATE TABLE test (id INTEGER PRIMARY KEY)"_ns));
+    do_check_success(transaction.Commit());
+  }
+
+  do_check_false(has_transaction(db));
+
+  nsCOMPtr<mozIStorageStatement> stmt;
+  do_check_success(db->CreateStatement("SELECT COUNT(*) FROM child"_ns,
+                                       getter_AddRefs(stmt)));
+  bool hasResult = false;
+  do_check_success(stmt->ExecuteStep(&hasResult));
+  do_check_true(hasResult);
+  do_check_true(stmt->AsInt32(0) == 0);
+}
+
+TEST(storage_transaction_helper, RollbackWithoutActiveTransactionMatchesSQL)
+{
+  nsCOMPtr<mozIStorageConnection> db(getMemoryDatabase());
+  mozStorageTransaction transaction(db, false);
+  ASSERT_NS_SUCCEEDED(transaction.Start());
+  ASSERT_NS_SUCCEEDED(db->ExecuteSimpleSQL("ROLLBACK"_ns));
+
+  ASSERT_FALSE(has_transaction(db));
+  nsresult sqlResult = db->ExecuteSimpleSQL("ROLLBACK"_ns);
+  ASSERT_TRUE(NS_FAILED(sqlResult));
+
+  ASSERT_FALSE(has_transaction(db));
+  EXPECT_EQ(sqlResult, transaction.Rollback());
+  EXPECT_EQ(0u, NestingLevel(db));
+}
+
+TEST(storage_transaction_helper, FailedRollbackFinishes)
+{
+  nsCOMPtr<mozIStorageConnection> db(getMemoryDatabase());
+
+  // Rolling back behind the helper's back stands in for SQLite rolling back
+  // the transaction on its own, which makes the helper's ROLLBACK fail.
+  {
+    mozStorageTransaction transaction(db, false);
+    do_check_success(transaction.Start());
+    do_check_success(db->ExecuteSimpleSQL("ROLLBACK"_ns));
+    do_check_true(NS_FAILED(transaction.Rollback()));
+  }
+
+  for (bool commit : {false, true}) {
+    mozStorageTransaction transaction(db, false);
+    do_check_success(transaction.Start());
+    {
+      mozStorageTransaction nestedTransaction(db, false);
+      do_check_success(nestedTransaction.Start());
+      do_check_success(db->ExecuteSimpleSQL("ROLLBACK"_ns));
+      do_check_true(NS_FAILED(commit ? nestedTransaction.Commit()
+                                     : nestedTransaction.Rollback()));
+    }
+
+    // The enclosing transaction must still be the current one.
+    EXPECT_EQ(1u, NestingLevel(db));
+    do_check_true(NS_FAILED(transaction.Commit()));
+    EXPECT_EQ(0u, NestingLevel(db));
+  }
+
+  do_check_false(has_transaction(db));
+
+  // The next transaction must be a top level one again.
+  {
+    mozStorageTransaction transaction(db, false);
+    do_check_success(transaction.Start());
+    do_check_success(
+        db->ExecuteSimpleSQL("CREATE TABLE test (id INTEGER PRIMARY KEY)"_ns));
+    do_check_success(transaction.Commit());
+  }
+
+  do_check_false(has_transaction(db));
+
+  bool exists = false;
+  do_check_success(db->TableExists("test"_ns, &exists));
+  do_check_true(exists);
+}
+
+TEST(storage_transaction_helper, FailedReleasePreservesParent)
+{
+  nsCOMPtr<mozIStorageConnection> db(getMemoryDatabase());
+  auto* native = NativeHandle(db);
+  mozStorageTransaction parent(db, false);
+  ASSERT_NS_SUCCEEDED(parent.Start());
+  ASSERT_NS_SUCCEEDED(db->ExecuteSimpleSQL("CREATE TABLE kept(id)"_ns));
+  mozStorageTransaction child(db, false);
+  ASSERT_NS_SUCCEEDED(child.Start());
+  ASSERT_NS_SUCCEEDED(db->ExecuteSimpleSQL("CREATE TABLE discarded(id)"_ns));
+
+  int releases = 0;
+  ASSERT_EQ(SQLITE_OK, sqlite3_set_authorizer(
+                           native,
+                           [](void* data, int action, const char* op,
+                              const char* name, const char*, const char*) {
+                             if (action == SQLITE_SAVEPOINT &&
+                                 !strcmp(op, "RELEASE") &&
+                                 !strcmp(name, "sp2")) {
+                               if (++*static_cast<int*>(data) == 1)
+                                 return SQLITE_DENY;
+                             }
+
+                             return SQLITE_OK;
+                           },
+                           &releases));
+  nsresult rv = child.Commit();
+  sqlite3_set_authorizer(native, nullptr, nullptr);
+  EXPECT_EQ(NS_ERROR_FAILURE, rv);
+  EXPECT_EQ(2, releases);
+  EXPECT_EQ(1u, NestingLevel(db));
+  ASSERT_NS_SUCCEEDED(parent.Commit());
+  bool exists;
+  ASSERT_NS_SUCCEEDED(db->TableExists("kept"_ns, &exists));
+  EXPECT_TRUE(exists);
+  ASSERT_NS_SUCCEEDED(db->TableExists("discarded"_ns, &exists));
+  EXPECT_FALSE(exists);
+}
+
+TEST(storage_transaction_helper, CommitVetoSkipsRollback)
+{
+  nsCOMPtr<mozIStorageConnection> db(getMemoryDatabase());
+  auto* native = NativeHandle(db);
+  mozStorageTransaction transaction(db, false);
+  ASSERT_NS_SUCCEEDED(transaction.Start());
+  ASSERT_NS_SUCCEEDED(db->ExecuteSimpleSQL("CREATE TABLE discarded(id)"_ns));
+  int rollbacks = 0;
+  ASSERT_EQ(SQLITE_OK,
+            sqlite3_set_authorizer(
+                native,
+                [](void* data, int action, const char* op, const char*,
+                   const char*, const char*) {
+                  if (action == SQLITE_TRANSACTION && !strcmp(op, "ROLLBACK")) {
+                    ++*static_cast<int*>(data);
+                  }
+
+                  return SQLITE_OK;
+                },
+                &rollbacks));
+  auto* connection = static_cast<Connection*>(db.get());
+  connection->setCommitHook([](void*) { return 1; });
+  nsresult rv = transaction.Commit();
+  connection->setCommitHook(nullptr);
+  sqlite3_set_authorizer(native, nullptr, nullptr);
+  EXPECT_EQ(NS_ERROR_STORAGE_CONSTRAINT, rv);
+  EXPECT_EQ(0, rollbacks);
+  EXPECT_FALSE(has_transaction(db));
+  EXPECT_EQ(0u, NestingLevel(db));
+}
+
+TEST(storage_transaction_helper, MissingSavepointAbortsParent)
+{
+  nsCOMPtr<mozIStorageConnection> db(getMemoryDatabase());
+  for (bool commit : {false, true}) {
+    mozStorageTransaction parent(db, false);
+    do_check_success(parent.Start());
+    mozStorageTransaction child(db, false);
+    do_check_success(child.Start());
+    do_check_success(db->ExecuteSimpleSQL("CREATE TABLE discarded(id)"_ns));
+    do_check_success(db->ExecuteSimpleSQL("RELEASE sp2"_ns));
+    do_check_true(NS_FAILED(commit ? child.Commit() : child.Rollback()));
+    do_check_false(has_transaction(db));
+    do_check_true(NS_FAILED(parent.Commit()));
+    bool exists = true;
+    do_check_success(db->TableExists("discarded"_ns, &exists));
+    do_check_false(exists);
+  }
 }
 
 TEST(storage_transaction_helper, null_database_connection)
