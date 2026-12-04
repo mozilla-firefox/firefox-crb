@@ -6,6 +6,7 @@
 
 package mozilla.components.browser.engine.gecko.ai
 
+import android.annotation.SuppressLint
 import androidx.annotation.OptIn
 import kotlin.test.assertIs
 import mozilla.components.browser.engine.gecko.ai.GeckoAIFeaturesUtils.intoAIFeaturesError
@@ -25,6 +26,8 @@ import org.robolectric.RobolectricTestRunner
 class GeckoAIFeaturesUtilsTest {
 
     @Test
+    // Deliberately not one of the defined error codes.
+    @SuppressLint("WrongConstant")
     fun `intoAIFeaturesError maps AIFeaturesException correctly`() {
         val couldNotParseException = AIFeaturesException(ERROR_COULD_NOT_PARSE)
         val error1 = couldNotParseException.intoAIFeaturesError()
