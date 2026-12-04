@@ -154,6 +154,7 @@ MOZ_SRC_FILES += [
     "BrowserThumbnails.sys.mjs",
     "CanvasPermissionPromptHelper.sys.mjs",
     "ContextId.sys.mjs",
+    "CustomTitlebar.sys.mjs",
     "ObserverForwarder.sys.mjs",
     "PrivateBrowsingUI.sys.mjs",
     "SerialDeviceSharingHelper.sys.mjs",

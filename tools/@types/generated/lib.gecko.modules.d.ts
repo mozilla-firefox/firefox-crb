@@ -595,6 +595,7 @@ export interface Modules {
   "moz-src:///browser/modules/BrowserThumbnails.sys.mjs": typeof import("moz-src:///browser/modules/BrowserThumbnails.sys.mjs"),
   "moz-src:///browser/modules/CanvasPermissionPromptHelper.sys.mjs": typeof import("moz-src:///browser/modules/CanvasPermissionPromptHelper.sys.mjs"),
   "moz-src:///browser/modules/ContextId.sys.mjs": typeof import("moz-src:///browser/modules/ContextId.sys.mjs"),
+  "moz-src:///browser/modules/CustomTitlebar.sys.mjs": typeof import("moz-src:///browser/modules/CustomTitlebar.sys.mjs"),
   "moz-src:///browser/modules/DataNotificationInfoBar.sys.mjs": typeof import("moz-src:///browser/modules/DataNotificationInfoBar.sys.mjs"),
   "moz-src:///browser/modules/DevelopmentHelpers.sys.mjs": typeof import("moz-src:///browser/modules/DevelopmentHelpers.sys.mjs"),
   "moz-src:///browser/modules/PrivateBrowsingUI.sys.mjs": typeof import("moz-src:///browser/modules/PrivateBrowsingUI.sys.mjs"),
