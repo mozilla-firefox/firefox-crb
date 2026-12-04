@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * @typedef {typeof import("../../../../toolkit/components/translations/actors/TranslationsParent.sys.mjs").TranslationsParent} TranslationsParent
+ * @typedef {typeof import("./actors/TranslationsParent.sys.mjs").TranslationsParent} TranslationsParent
  */
 
 /** @type {{ TranslationsParent: TranslationsParent }} */
