@@ -4,6 +4,19 @@
 
 import { PrivateBrowsingUtils } from "resource://gre/modules/PrivateBrowsingUtils.sys.mjs";
 
+const lazy = {};
+
+ChromeUtils.defineLazyGetter(lazy, "l10n", function () {
+  return new Localization(["browser/permissions.ftl"], true /* aSync */);
+});
+
+function formatButton(id) {
+  let [message] = lazy.l10n.formatMessagesSync([id]);
+  let getAttribute = name =>
+    message.attributes.find(attr => attr.name == name)?.value;
+  return { label: getAttribute("label"), accessKey: getAttribute("accesskey") };
+}
+
 export let CanvasPermissionPromptHelper = {
   _permissionsPrompt: "canvas-permissions-prompt",
   _permissionsPromptHideDoorHanger: "canvas-permissions-prompt-hide-doorhanger",
@@ -32,12 +45,9 @@ export let CanvasPermissionPromptHelper = {
       return;
     }
 
-    let { gNavigatorBundle, gBrowserBundle } = window;
-    let message = gNavigatorBundle.getFormattedString(
-      "canvas.siteprompt2",
-      ["<>"],
-      1
-    );
+    let message = lazy.l10n.formatValueSync("perm-canvas-site-prompt", {
+      host: "<>",
+    });
 
     let principal =
       Services.scriptSecurityManager.createContentPrincipalFromOrigin(aData);
@@ -54,8 +64,7 @@ export let CanvasPermissionPromptHelper = {
     }
 
     let mainAction = {
-      label: gNavigatorBundle.getString("canvas.allow2"),
-      accessKey: gNavigatorBundle.getString("canvas.allow2.accesskey"),
+      ...formatButton("perm-canvas-allow"),
       callback(state) {
         setCanvasPermission(
           Ci.nsIPermissionManager.ALLOW_ACTION,
@@ -66,8 +75,7 @@ export let CanvasPermissionPromptHelper = {
 
     let secondaryActions = [
       {
-        label: gNavigatorBundle.getString("canvas.block"),
-        accessKey: gNavigatorBundle.getString("canvas.block.accesskey"),
+        ...formatButton("perm-canvas-block"),
         callback(state) {
           setCanvasPermission(
             Ci.nsIPermissionManager.DENY_ACTION,
@@ -83,7 +91,7 @@ export let CanvasPermissionPromptHelper = {
     };
     if (checkbox.show) {
       checkbox.checked = true;
-      checkbox.label = gBrowserBundle.GetStringFromName("canvas.remember2");
+      checkbox.label = lazy.l10n.formatValueSync("perm-canvas-remember");
     }
 
     let options = {
@@ -93,15 +101,6 @@ export let CanvasPermissionPromptHelper = {
         Services.urlFormatter.formatURLPref("app.support.baseURL") +
         "fingerprint-permission",
       dismissed: aTopic == this._permissionsPromptHideDoorHanger,
-      eventCallback(e) {
-        if (e == "showing") {
-          this.browser.ownerDocument.getElementById(
-            "canvas-permissions-prompt-warning"
-          ).textContent = gBrowserBundle.GetStringFromName(
-            "canvas.siteprompt2.warning"
-          );
-        }
-      },
     };
     window.PopupNotifications.show(
       browser,
