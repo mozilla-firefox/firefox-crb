@@ -406,7 +406,6 @@ dependencies = [
  "log",
  "mozbuild",
  "nss-rs",
- "pkcs11-bindings",
  "rand",
  "runloop",
  "serde",

@@ -3,18 +3,11 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 use super::CryptoError;
+use nss_rs::aescbc::Unpadded;
 use nss_rs::der;
 use nss_rs::ec::{self, Curve};
 use nss_rs::hash::HashAlgorithm;
 use nss_rs::hmac::{hmac, HmacAlgorithm};
-use nss_rs::p11::{PK11Origin, PK11_Decrypt, PK11_Encrypt, PK11_ImportSymKey, Slot};
-use nss_rs::{IntoResult, SECItem, SECItemBorrowed};
-use pkcs11_bindings::{CKA_ENCRYPT, CKM_AES_CBC};
-use std::convert::TryFrom;
-use std::os::raw::c_uint;
-use std::ptr;
-
-const AES_BLOCK_SIZE: usize = 16;
 
 impl From<nss_rs::Error> for CryptoError {
     fn from(e: nss_rs::Error) -> Self {
@@ -52,126 +45,23 @@ pub fn ecdhe_p256_raw(peer: &super::COSEEC2Key) -> Result<(Vec<u8>, Vec<u8>)> {
     Ok((shared_point, keypair.public.key_data()?.to_vec()))
 }
 
-/// AES-256-CBC encryption for data that is a multiple of the AES block size (16 bytes) in length.
-/// Uses the zero IV if `iv` is None.
-pub fn encrypt_aes_256_cbc_no_pad(key: &[u8], iv: Option<&[u8]>, data: &[u8]) -> Result<Vec<u8>> {
-    nss_rs::init()?;
-
+fn aes_256_cbc(key: &[u8]) -> Result<Unpadded> {
     if key.len() != 32 {
         return Err(CryptoError::LibraryFailure);
     }
+    Ok(Unpadded::import_key(key)?)
+}
 
-    let iv = iv.unwrap_or(&[0u8; AES_BLOCK_SIZE]);
-
-    if iv.len() != AES_BLOCK_SIZE {
-        return Err(CryptoError::LibraryFailure);
-    }
-
-    let in_len = match c_uint::try_from(data.len()) {
-        Ok(in_len) => in_len,
-        _ => return Err(CryptoError::LibraryFailure),
-    };
-
-    if !data.len().is_multiple_of(AES_BLOCK_SIZE) {
-        return Err(CryptoError::LibraryFailure);
-    }
-
-    let slot = Slot::internal()?;
-
-    let sym_key = unsafe {
-        PK11_ImportSymKey(
-            *slot,
-            CKM_AES_CBC,
-            PK11Origin::PK11_OriginUnwrap,
-            CKA_ENCRYPT,
-            SECItemBorrowed::wrap(key).as_ptr().cast_mut(),
-            ptr::null_mut(),
-        )
-        .into_result()?
-    };
-
-    let params = SECItemBorrowed::wrap(iv);
-    let params_ptr: *mut SECItem = params.as_ptr().cast_mut();
-    let mut out_len: c_uint = 0;
-    let mut out = vec![0; data.len()];
-    unsafe {
-        PK11_Encrypt(
-            *sym_key,
-            CKM_AES_CBC,
-            params_ptr,
-            out.as_mut_ptr(),
-            &mut out_len,
-            in_len,
-            data.as_ptr(),
-            in_len,
-        )
-        .into_result()?
-    }
-    // CKM_AES_CBC should have output length equal to input length.
-    debug_assert_eq!(out_len, in_len);
-
-    Ok(out)
+/// AES-256-CBC encryption for data that is a multiple of the AES block size (16 bytes) in length.
+/// Uses the zero IV if `iv` is None.
+pub fn encrypt_aes_256_cbc_no_pad(key: &[u8], iv: Option<&[u8]>, data: &[u8]) -> Result<Vec<u8>> {
+    Ok(aes_256_cbc(key)?.encrypt(iv, data)?)
 }
 
 /// AES-256-CBC decryption for data that is a multiple of the AES block size (16 bytes) in length.
 /// Uses the zero IV if `iv` is None.
 pub fn decrypt_aes_256_cbc_no_pad(key: &[u8], iv: Option<&[u8]>, data: &[u8]) -> Result<Vec<u8>> {
-    nss_rs::init()?;
-
-    if key.len() != 32 {
-        return Err(CryptoError::LibraryFailure);
-    }
-
-    let iv = iv.unwrap_or(&[0u8; AES_BLOCK_SIZE]);
-
-    if iv.len() != AES_BLOCK_SIZE {
-        return Err(CryptoError::LibraryFailure);
-    }
-
-    let in_len = match c_uint::try_from(data.len()) {
-        Ok(in_len) => in_len,
-        _ => return Err(CryptoError::LibraryFailure),
-    };
-
-    if !data.len().is_multiple_of(AES_BLOCK_SIZE) {
-        return Err(CryptoError::LibraryFailure);
-    }
-
-    let slot = Slot::internal()?;
-
-    let sym_key = unsafe {
-        PK11_ImportSymKey(
-            *slot,
-            CKM_AES_CBC,
-            PK11Origin::PK11_OriginUnwrap,
-            CKA_ENCRYPT,
-            SECItemBorrowed::wrap(key).as_ptr().cast_mut(),
-            ptr::null_mut(),
-        )
-        .into_result()?
-    };
-
-    let params = SECItemBorrowed::wrap(iv);
-    let params_ptr: *mut SECItem = params.as_ptr().cast_mut();
-    let mut out_len: c_uint = 0;
-    let mut out = vec![0; data.len()];
-    unsafe {
-        PK11_Decrypt(
-            *sym_key,
-            CKM_AES_CBC,
-            params_ptr,
-            out.as_mut_ptr(),
-            &mut out_len,
-            in_len,
-            data.as_ptr(),
-            in_len,
-        )
-        .into_result()?
-    }
-    // CKM_AES_CBC should have output length equal to input length.
-    debug_assert_eq!(out_len, in_len);
-
-    Ok(out)
+    Ok(aes_256_cbc(key)?.decrypt(iv, data)?)
 }
 
 /// Textbook HMAC-SHA256
