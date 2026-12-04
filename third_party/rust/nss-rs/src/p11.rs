@@ -20,8 +20,9 @@ use std::{
 
 use crate::{
     err::{Error, Res, secstatus_to_res},
-    nss_prelude::SECITEM_FreeItem,
-    util::SECItemMut,
+    item::SECItemMut,
+    nss_prelude::SECITEM_ZfreeItem,
+    null_safe_slice,
 };
 
 #[must_use]
@@ -41,6 +42,7 @@ mod nss_p11 {
         non_snake_case,
         non_upper_case_globals,
         non_camel_case_types,
+        trivial_numeric_casts,
         unsafe_op_in_unsafe_fn,
         unused_qualifications,
         clippy::all,
@@ -54,8 +56,6 @@ mod nss_p11 {
 }
 
 pub use nss_p11::*;
-
-use crate::null_safe_slice;
 
 scoped_ptr!(Certificate, CERTCertificate, CERT_DestroyCertificate);
 scoped_ptr!(CertList, CERTCertList, CERT_DestroyCertList);
@@ -79,10 +79,10 @@ impl PublicKey {
     /// * [`Error::InvalidInput`][]: for non-HPKE key types.
     ///
     /// [0]: https://www.rfc-editor.org/rfc/rfc9180.html#section-7.1.1
-    /// [P256]: crate::ec::EcCurve::P256
-    /// [P384]: crate::ec::EcCurve::P384
-    /// [P521]: crate::ec::EcCurve::P521
-    /// [X25519]: crate::ec::EcCurve::X25519
+    /// [P256]: crate::ec::Curve::P256
+    /// [P384]: crate::ec::Curve::P384
+    /// [P521]: crate::ec::Curve::P521
+    /// [X25519]: crate::ec::Curve::X25519
     pub fn key_data(&self) -> Res<&[u8]> {
         let ptr = unsafe { self.ptr.as_ref() }.ok_or(Error::InvalidInput)?;
 
@@ -149,7 +149,7 @@ impl PrivateKey {
         // use the scoped `Item` implementation.  This is OK as long as nothing
         // panics between `PK11_ReadRawAttribute` succeeding and here.
         unsafe {
-            SECITEM_FreeItem(key_item.as_mut(), PRBool::from(false));
+            SECITEM_ZfreeItem(key_item.as_mut(), PRBool::from(false));
         }
         Ok(key)
     }

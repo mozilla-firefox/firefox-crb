@@ -456,3 +456,21 @@ gl_generator = { git = "https://github.com/jamienicol/gl-rs", rev = "71c792dbfe0
 
 # Implement mach2 0.4 in terms of 0.6
 mach2 = { path = "build/rust/mach2" }
+
+# nss-rs 0.17 is not yet released; neqo and mls-rs-crypto-nss carry local
+# patches to accept it.
+[patch."https://github.com/mozilla/nss-rs"]
+nss-rs = { git = "https://github.com/martinthomson/nss-rs", rev = "2e9cd879a77ea4fe340f338bb522babdacf4dfd1" }
+test-fixture = { git = "https://github.com/martinthomson/nss-rs", rev = "2e9cd879a77ea4fe340f338bb522babdacf4dfd1" }
+
+[patch."https://github.com/mozilla/neqo"]
+mtu = { path = "third_party/rust/mtu" }
+neqo-bin = { path = "third_party/rust/neqo-bin" }
+neqo-common = { path = "third_party/rust/neqo-common" }
+neqo-http3 = { path = "third_party/rust/neqo-http3" }
+neqo-qpack = { path = "third_party/rust/neqo-qpack" }
+neqo-transport = { path = "third_party/rust/neqo-transport" }
+neqo-udp = { path = "third_party/rust/neqo-udp" }
+
+[patch."https://github.com/mozilla/mls-platform-api"]
+mls-rs-crypto-nss = { path = "third_party/rust/mls-rs-crypto-nss" }
