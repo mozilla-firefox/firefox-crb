@@ -197,7 +197,7 @@ impl TimingDistribution for LabeledTimingDistributionMetric {
         }
     }
 
-    pub fn accumulate_samples(&self, samples: Vec<i64>) {
+    pub fn accumulate_samples(&self, samples: Vec<u64>) {
         #[cfg(feature = "with_gecko")]
         {
             if gecko_profiler::current_thread_is_being_profiled_for_markers() {
@@ -209,7 +209,7 @@ impl TimingDistribution for LabeledTimingDistributionMetric {
                         self.id.into(),
                         Some(self.label.clone()),
                         None,
-                        Some(TDMPayload::from_samples_signed(&samples)),
+                        Some(TDMPayload::from_samples(&samples)),
                     ),
                 );
             }
@@ -250,14 +250,14 @@ impl TimingDistribution for LabeledTimingDistributionMetric {
                     self.id.into(),
                     Some(self.label.clone()),
                     None,
-                    Some(TDMPayload::from_samples_unsigned(&samples)),
+                    Some(TDMPayload::from_samples(&samples)),
                 ),
             );
         }
         self.inner.accumulate_raw_samples_nanos(samples);
     }
 
-    pub fn accumulate_single_sample(&self, sample: i64) {
+    pub fn accumulate_single_sample(&self, sample: u64) {
         #[cfg(feature = "with_gecko")]
         {
             if gecko_profiler::current_thread_is_being_profiled_for_markers() {
@@ -366,7 +366,7 @@ impl TimingDistribution for LabeledTimingDistributionMetric {
         }
     }
 
-    pub fn test_get_num_recorded_errors(&self, error: ErrorType) -> i32 {
+    pub fn test_get_num_recorded_errors(&self, error: ErrorType) -> u32 {
         self.inner.test_get_num_recorded_errors(error)
     }
 }
@@ -411,10 +411,12 @@ mod test {
         // So let's cancel and make sure nothing blows up.
         metric.get("Americas/Toronto").cancel(id);
 
-        assert!(metric
-            .get("Americas/Toronto")
-            .test_get_value(None)
-            .is_none());
+        assert!(
+            metric
+                .get("Americas/Toronto")
+                .test_get_value(None)
+                .is_none()
+        );
     }
 
     #[test]

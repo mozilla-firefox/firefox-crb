@@ -13,8 +13,8 @@ use glean::traits::CustomDistribution;
 
 #[cfg(feature = "with_gecko")]
 use super::profiler_utils::{
-    truncate_vector_for_marker, DistributionMetricMarker, DistributionValues,
-    TelemetryProfilerCategory,
+    DistributionMetricMarker, DistributionValues, TelemetryProfilerCategory,
+    truncate_vector_for_marker,
 };
 
 /// A custom distribution metric.
@@ -39,9 +39,9 @@ impl CustomDistributionMetric {
     pub fn new(
         id: BaseMetricId,
         meta: CommonMetricData,
-        range_min: i64,
-        range_max: i64,
-        bucket_count: i64,
+        range_min: u64,
+        range_max: u64,
+        bucket_count: u64,
         histogram_type: HistogramType,
     ) -> Self {
         if need_ipc() {
@@ -96,7 +96,9 @@ impl CustomDistributionMetric {
             CustomDistributionMetric::Child(_) => {
                 // TODO(bug 1920957): Buffering not implemented for child processes yet. We don't
                 // want to panic though.
-                log::warn!("Can't get a local custom distribution from a child metric. No data will be recorded.");
+                log::warn!(
+                    "Can't get a local custom distribution from a child metric. No data will be recorded."
+                );
                 LocalCustomDistribution::Child
             }
         }
@@ -121,7 +123,7 @@ impl LocalCustomDistribution<'_> {
 
 #[inherent]
 impl CustomDistribution for CustomDistributionMetric {
-    pub fn accumulate_samples_signed(&self, samples: Vec<i64>) {
+    pub fn accumulate_samples(&self, samples: Vec<u64>) {
         #[cfg(feature = "with_gecko")]
         let marker_samples = truncate_vector_for_marker(&samples);
 
@@ -147,7 +149,7 @@ impl CustomDistribution for CustomDistributionMetric {
         gecko_profiler::lazy_add_marker!(
             "CustomDistribution::accumulate",
             TelemetryProfilerCategory,
-            DistributionMetricMarker::<CustomDistributionMetric, i64>::new(
+            DistributionMetricMarker::<CustomDistributionMetric, u64>::new(
                 id,
                 None,
                 DistributionValues::Samples(marker_samples),
@@ -155,7 +157,7 @@ impl CustomDistribution for CustomDistributionMetric {
         );
     }
 
-    pub fn accumulate_single_sample_signed(&self, sample: i64) {
+    pub fn accumulate_single_sample(&self, sample: u64) {
         #[allow(unused)]
         let id = match self {
             CustomDistributionMetric::Parent { id, inner } => {
@@ -177,7 +179,7 @@ impl CustomDistribution for CustomDistributionMetric {
         gecko_profiler::lazy_add_marker!(
             "CustomDistribution::accumulate",
             TelemetryProfilerCategory,
-            DistributionMetricMarker::<CustomDistributionMetric, i64>::new(
+            DistributionMetricMarker::<CustomDistributionMetric, u64>::new(
                 id,
                 None,
                 DistributionValues::Sample(sample)
@@ -185,7 +187,7 @@ impl CustomDistribution for CustomDistributionMetric {
         );
     }
 
-    pub fn test_get_num_recorded_errors(&self, error: ErrorType) -> i32 {
+    pub fn test_get_num_recorded_errors(&self, error: ErrorType) -> u32 {
         match self {
             CustomDistributionMetric::Parent { inner, .. } => {
                 inner.test_get_num_recorded_errors(error)
@@ -227,9 +229,11 @@ mod test {
 
         metric.accumulate_samples_signed(vec![1, 2, 3]);
 
-        assert!(metric
-            .test_get_value(Some("test-ping".to_string()))
-            .is_some());
+        assert!(
+            metric
+                .test_get_value(Some("test-ping".to_string()))
+                .is_some()
+        );
     }
 
     #[test]

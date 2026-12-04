@@ -158,7 +158,7 @@ void CounterStandalone<CounterType::eDualLabeled>::Add(int32_t aAmount) const {
 }
 
 template <>
-Result<Maybe<int32_t>, nsCString>
+Result<Maybe<uint32_t>, nsCString>
 CounterMetric<CounterType::eBaseOrLabeled>::TestGetValue(
     const nsACString& aPingName) const {
   nsCString err;
@@ -166,13 +166,13 @@ CounterMetric<CounterType::eBaseOrLabeled>::TestGetValue(
     return Err(err);
   }
   if (!fog_counter_test_has_value(mId, &aPingName)) {
-    return Maybe<int32_t>();  // can't use Nothing() or templates will fail.
+    return Maybe<uint32_t>();  // can't use Nothing() or templates will fail.
   }
   return Some(fog_counter_test_get_value(mId, &aPingName));
 }
 
 template <>
-Result<Maybe<int32_t>, nsCString>
+Result<Maybe<uint32_t>, nsCString>
 CounterMetric<CounterType::eDualLabeled>::TestGetValue(
     const nsACString& aPingName) const {
   nsCString err;
@@ -180,7 +180,7 @@ CounterMetric<CounterType::eDualLabeled>::TestGetValue(
     return Err(err);
   }
   if (!fog_dual_labeled_counter_test_has_value(mId, &aPingName)) {
-    return Maybe<int32_t>();  // can't use Nothing() or templates will fail.
+    return Maybe<uint32_t>();  // can't use Nothing() or templates will fail.
   }
   return Some(fog_dual_labeled_counter_test_get_value(mId, &aPingName));
 }
@@ -193,7 +193,7 @@ JSObject* GleanCounter::WrapObject(JSContext* aCx,
   return dom::GleanCounter_Binding::Wrap(aCx, this, aGivenProto);
 }
 
-void GleanCounter::Add(int32_t aAmount) {
+void GleanCounter::Add(uint32_t aAmount) {
   switch (mType) {
     case impl::CounterType::eBaseOrLabeled:
       impl::CounterMetric<impl::CounterType::eBaseOrLabeled>(mId).Add(aAmount);
@@ -206,10 +206,10 @@ void GleanCounter::Add(int32_t aAmount) {
   }
 }
 
-dom::Nullable<int32_t> GleanCounter::TestGetValue(const nsACString& aPingName,
+dom::Nullable<uint32_t> GleanCounter::TestGetValue(const nsACString& aPingName,
                                                   ErrorResult& aRv) {
-  dom::Nullable<int32_t> ret;
-  Result<Maybe<int32_t>, nsCString> result(Err(VoidCString()));
+  dom::Nullable<uint32_t> ret;
+  Result<Maybe<uint32_t>, nsCString> result(Err(VoidCString()));
   switch (mType) {
     case impl::CounterType::eBaseOrLabeled:
       result = impl::CounterMetric<impl::CounterType::eBaseOrLabeled>(mId)
