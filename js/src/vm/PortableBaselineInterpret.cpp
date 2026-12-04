@@ -6388,7 +6388,6 @@ PBIResult PortableBaselineInterpret(
         if (result) {
           ADVANCE(jumpOffset);
           PREDICT_NEXT(JumpTarget);
-          PREDICT_NEXT(LoopHead);
         } else {
           ADVANCE(JSOpLength_JumpIfTrue);
         }
