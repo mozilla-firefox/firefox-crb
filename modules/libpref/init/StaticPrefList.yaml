@@ -4992,9 +4992,9 @@
   value: true
   mirror: always
 
-# Let an async classic script wait on an in-flight async load of the same
-# resource in the same document instead of fetching it again, so that both
-# become ready to run together.
+# Let an async classic script wait on an async load of the same resource in
+# the same document, which is in flight or finished but not yet run, instead of
+# fetching it again, so that both run together.
 - name: dom.script_loader.coalesce_async_loads
   type: bool
   value: false

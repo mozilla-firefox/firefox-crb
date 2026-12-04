@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<script>
+  window.log = [];
+  window.pluginRuns = 0;
+  function report() {
+    parent.postMessage({ log, hasPlugin: !!window.Lib?.plugin }, "*");
+  }
+  function insertPlugin() {
+    const link = document.getElementById("plugin");
+    const script = document.createElement("script");
+    script.async = false;
+    script.src = link.href;
+    document.head.append(script);
+  }
+  // Both copies are inserted in one task once the preload has finished, so the
+  // first one takes the finished preload and the second finds it not yet run.
+  function insertLibs() {
+    for (let i = 0; i < 2; i++) {
+      const script = document.createElement("script");
+      script.src = "script_loader_coalesce_async.sjs";
+      script.onload = insertPlugin;
+      document.head.append(script);
+    }
+  }
+</script>
+<link id="plugin" rel="preload" as="script"
+      href="data:text/javascript,pluginRuns++; if (!window.pluginRan) { window.pluginRan = true; Lib.plugin = true; log.push('plugin on lib ' + Lib.id); } if (pluginRuns == 2) { report(); }">
+<link rel="preload" as="script" href="script_loader_coalesce_async.sjs"
+      onload="insertLibs()">

@@ -654,6 +654,7 @@ support-files = ["file_sandbox_and_document_uri.html"]
 ["test_script_loader_coalesce_async.html"]
 support-files = [
   "file_script_loader_coalesce_async.html",
+  "file_script_loader_coalesce_async_loaded.html",
   "script_loader_coalesce_async.sjs",
 ]
 
