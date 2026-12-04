@@ -4,7 +4,6 @@
 
 package mozilla.components.feature.listentopage
 
-import androidx.core.net.toUri
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -15,16 +14,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import mozilla.components.browser.state.selector.findTab
-import mozilla.components.browser.state.state.TabSessionState
-import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.feature.listentopage.content.Content
 import mozilla.components.feature.listentopage.content.ContentExtractor
 import mozilla.components.feature.listentopage.content.TextChunker
@@ -55,11 +50,12 @@ import mozilla.components.feature.listentopage.voices.Voice
 import mozilla.components.lib.state.Middleware
 import mozilla.components.lib.state.Store
 import mozilla.components.support.base.log.logger.Logger
-import mozilla.components.support.ktx.kotlin.stripCommonSubdomains
 
 /**
  * [Middleware] that extracts the article a listening session reads out, synthesizes it and plays it.
  *
+ * @property tabMonitor Describes the article in the listened tab, and reports when the session has to stop because of
+ *   what happened to that tab.
  * @property contentExtractor Provides the article text and language for a tab.
  * @property synthesizerProvider Builds the speech engine. A provider rather than an instance for two reasons: building
  *   one binds the platform engine over IPC, which must not happen on the caller's thread, and [SpeechSynthesizer.close]
@@ -77,7 +73,7 @@ import mozilla.components.support.ktx.kotlin.stripCommonSubdomains
  */
 @Suppress("TooManyFunctions")
 class ListenMiddleware(
-    private val browserStore: BrowserStore,
+    private val tabMonitor: ListenTabMonitor,
     private val contentExtractor: ContentExtractor,
     private val synthesizerProvider: () -> SpeechSynthesizer,
     private val audioCache: AudioFileCache,
@@ -262,28 +258,9 @@ class ListenMiddleware(
     private fun trackTabClosure(store: Store<ListenState, ListenAction>, tabId: String) {
         tabClosureJob?.cancel()
 
-        val startingTab = browserStore.state.findTab(tabId)
-        val startingTabUrl = startingTab?.content?.url
-        val startingTabPageUrl = startingTab?.pageUrl
-        val startedInReaderMode = startingTab?.readerState?.active == true
-
+        val stopSources = tabMonitor.stopSources(tabId)
         tabClosureJob = scope.launch {
-            val source =
-                browserStore.stateFlow
-                    .mapNotNull { state ->
-                        val tab = state.findTab(tabId)
-                        when {
-                            tab == null -> ListenAction.User.Session.StopSource.TabClosed
-                            // checks if the tab's url has been updated while listening to the tab
-                            tab.content.url != startingTabUrl && tab.pageUrl != startingTabPageUrl ->
-                                ListenAction.User.Session.StopSource.TabClosed
-                            startedInReaderMode && !tab.readerState.active ->
-                                ListenAction.User.Session.StopSource.ReaderModeClosed
-                            else -> null
-                        }
-                    }
-                    .first()
-            store.dispatch(ListenAction.User.Session.StopRequested(source))
+            store.dispatch(ListenAction.User.Session.StopRequested(stopSources.first()))
         }
     }
 
@@ -317,7 +294,7 @@ class ListenMiddleware(
         }
 
         val language = content.languageTag
-        val displayData = browserStore.state.findTab(tabId).describeArticle()
+        val displayData = tabMonitor.describeArticle(tabId)
         article =
             Article(
                 tabId = tabId,
@@ -980,9 +957,6 @@ private const val MIN_AUDIO_AFTER_SEEK_MS = 2_000L
 /**
  * The page this tab shows: in reader mode the article the reader view renders, rather than the reader view's own URL.
  */
-private val TabSessionState.pageUrl: String
-    get() = readerState.activeUrl ?: content.url
-
 /** The article of one listening session, the tab it was extracted from, and the language it is being read as. */
 private class Article(
     val tabId: String,
@@ -990,14 +964,6 @@ private class Article(
     val languageTag: String,
     val displayData: ArticleDisplayData,
 )
-
-/** What the playback notification and the lock screen say about the article in this tab. */
-private fun TabSessionState?.describeArticle(): ArticleDisplayData =
-    ArticleDisplayData(
-        title = this?.content?.title?.takeIf { it.isNotBlank() },
-        site = this?.pageUrl?.toUri()?.host?.takeIf { it.isNotBlank() }?.stripCommonSubdomains(),
-        isPrivate = this?.content?.private == true,
-    )
 
 /**
  * The language subtag of a BCP 47 tag, or the tag itself when it is too malformed to parse.

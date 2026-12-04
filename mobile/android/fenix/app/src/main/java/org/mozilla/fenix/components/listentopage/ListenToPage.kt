@@ -49,7 +49,8 @@ internal fun Context.openTabPendingIntent(tabId: String): PendingIntent? {
 /**
  * Provides access to the components that read a page out loud.
  *
- * @param browserStore Used to find the engine session of the tab an article is extracted from.
+ * @param browserStore Used to find the engine session of the tab an article is extracted from, and to follow that tab
+ *   while it is listened to.
  * @param context Used to reach the speech engine, the audio cache and the playback service.
  * @param scope The application scope. The [store] outlives any screen, because the audio keeps playing when the app is
  *   in the background, so its work cannot be tied to a fragment or a view model.
@@ -80,7 +81,7 @@ class ListenToPage(
                     listOfNotNull(
                         performanceMiddleware,
                         ListenMiddleware(
-                            browserStore = browserStore,
+                            tabMonitor = FenixListenTabMonitor(browserStore),
                             contentExtractor = { tabId -> contentProvider.extractorFor(tabId).getContent(tabId) },
                             // A provider, not an instance: building one binds the speech engine over IPC, and the
                             // middleware closes it when a session stops, so it needs a way to get another.
