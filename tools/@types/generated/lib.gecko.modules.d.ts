@@ -734,6 +734,7 @@ export interface Modules {
   "moz-src:///toolkit/components/search/UserSearchEngine.sys.mjs": typeof import("moz-src:///toolkit/components/search/UserSearchEngine.sys.mjs"),
   "moz-src:///toolkit/components/timermanager/UpdateTimerManager.sys.mjs": typeof import("moz-src:///toolkit/components/timermanager/UpdateTimerManager.sys.mjs"),
   "moz-src:///toolkit/components/translations/LanguageDetector.sys.mjs": typeof import("moz-src:///toolkit/components/translations/LanguageDetector.sys.mjs"),
+  "moz-src:///toolkit/components/translations/SelectTranslationsContextMenu.sys.mjs": typeof import("moz-src:///toolkit/components/translations/SelectTranslationsContextMenu.sys.mjs"),
   "moz-src:///toolkit/components/translations/TranslationsPanelShared.sys.mjs": typeof import("moz-src:///toolkit/components/translations/TranslationsPanelShared.sys.mjs"),
   "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAdsClient.sys.mjs": typeof import("moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAdsClient.sys.mjs"),
   "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAutofill.sys.mjs": typeof import("moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAutofill.sys.mjs"),
