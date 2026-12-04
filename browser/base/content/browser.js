@@ -215,7 +215,7 @@ XPCOMUtils.defineLazyScriptGetter(
 XPCOMUtils.defineLazyScriptGetter(
   this,
   "FullPageTranslationsPanel",
-  "chrome://browser/content/translations/fullPageTranslationsPanel.js"
+  "chrome://global/content/translations/fullPageTranslationsPanel.js"
 );
 XPCOMUtils.defineLazyScriptGetter(
   this,

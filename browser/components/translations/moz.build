@@ -12,5 +12,3 @@ BROWSER_CHROME_MANIFESTS += [
     "tests/browser/browser_telemetry.toml",
     "tests/browser/perftest.toml",
 ]
-
-JAR_MANIFESTS += ["jar.mn"]

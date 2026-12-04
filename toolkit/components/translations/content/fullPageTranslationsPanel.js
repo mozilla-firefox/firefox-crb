@@ -4,14 +4,18 @@
 
 /* eslint-disable jsdoc/valid-types */
 /**
- * @typedef {import("../../../../toolkit/components/translations/translations").LangTags} LangTags
+ * @typedef {import("../translations").LangTags} LangTags
  */
 /* eslint-enable jsdoc/valid-types */
 
+var { XPCOMUtils } = ChromeUtils.importESModule(
+  "resource://gre/modules/XPCOMUtils.sys.mjs"
+);
+
 ChromeUtils.defineESModuleGetters(this, {
-  PageActions: "resource:///modules/PageActions.sys.mjs",
   TranslationsFeature:
     "chrome://global/content/translations/TranslationsFeature.sys.mjs",
+  TranslationsParent: "resource://gre/actors/TranslationsParent.sys.mjs",
   TranslationsUtils:
     "chrome://global/content/translations/TranslationsUtils.mjs",
   TranslationsPanelShared:
@@ -221,6 +225,61 @@ var FullPageTranslationsPanel = new (class {
   detectedLanguages = null;
 
   /**
+   * The browser the panel was opened for, if it was passed to open().
+   *
+   * @type {?MozBrowser}
+   */
+  #browser = null;
+
+  /**
+   * The element the panel was asked to anchor to, if it was passed to open().
+   *
+   * @type {?Element}
+   */
+  #anchor = null;
+
+  /**
+   * The browser of the page the panel is for. This is the selected tab in
+   * Firefox, otherwise the browser passed to open().
+   *
+   * @type {?MozBrowser}
+   */
+  get #selectedBrowser() {
+    return window.gBrowser?.selectedBrowser ?? this.#browser;
+  }
+
+  /**
+   * The PanelMultiView of the window. It isn't part of toolkit, as Firefox and
+   * Thunderbird have their own, so the window needs to provide it.
+   *
+   * @returns {object}
+   */
+  get #panelMultiView() {
+    const { PanelMultiView } = window;
+    if (!PanelMultiView) {
+      throw new Error(
+        "The window needs to provide PanelMultiView for the FullPageTranslationsPanel."
+      );
+    }
+    return PanelMultiView;
+  }
+
+  /**
+   * Whether a translation companion can be opened beside the selected tab.
+   * This needs a tabbrowser with Split View.
+   *
+   * @returns {boolean}
+   */
+  #canOpenCompanion() {
+    const tab = window.gBrowser?.selectedTab;
+    return (
+      !!tab &&
+      this.#lazy.companionButtonEnabled &&
+      TranslationsParent.canOpenAboutTranslationsInSplitView(tab)
+    );
+  }
+
+  /**
    * Lazily get a console instance. Note that this script is loaded in very early to
    * the browser loading process, and may run before the console is avialable. In
    * this case the console will return as `undefined`.
@@ -272,7 +331,7 @@ var FullPageTranslationsPanel = new (class {
         "TabSplitViewActivate",
         "SplitViewRemoved",
       ]) {
-        gBrowser.tabContainer.addEventListener(event, this);
+        window.gBrowser?.tabContainer.addEventListener(event, this);
       }
 
       const settingsButton = document.getElementById(
@@ -410,7 +469,7 @@ var FullPageTranslationsPanel = new (class {
   async #getCachedDetectedLanguages() {
     if (!this.detectedLanguages) {
       return this.#fetchDetectedLanguages(
-        TranslationsParent.getTranslationsActor(gBrowser.selectedBrowser)
+        TranslationsParent.getTranslationsActor(this.#selectedBrowser)
       );
     }
     return this.detectedLanguages;
@@ -438,8 +497,7 @@ var FullPageTranslationsPanel = new (class {
   #isSelectedDocument(windowGlobal) {
     return (
       windowGlobal !== null &&
-      windowGlobal ===
-        gBrowser.selectedBrowser.browsingContext.currentWindowGlobal
+      windowGlobal === this.#selectedBrowser.browsingContext.currentWindowGlobal
     );
   }
 
@@ -453,24 +511,12 @@ var FullPageTranslationsPanel = new (class {
   #isCompanionRequestCurrent(sourceTab, sourceWindowGlobal) {
     return (
       // The user may have switched tabs during the language lookup.
-      gBrowser.selectedTab === sourceTab &&
+      !!sourceTab &&
+      window.gBrowser?.selectedTab === sourceTab &&
       // The source tab may have navigated during the lookup.
       this.#isSelectedDocument(sourceWindowGlobal) &&
       // The tab may have become ineligible for Split View.
       TranslationsParent.canOpenAboutTranslationsInSplitView(sourceTab)
-    );
-  }
-
-  /**
-   * Whether the companion button is enabled for the given tab.
-   *
-   * @param {MozTabbrowserTab} tab
-   * @returns {boolean}
-   */
-  #canShowCompanionButton(tab) {
-    return (
-      this.#lazy.companionButtonEnabled &&
-      TranslationsParent.canOpenAboutTranslationsInSplitView(tab)
     );
   }
 
@@ -482,7 +528,7 @@ var FullPageTranslationsPanel = new (class {
    */
   #updateViewFromTranslationStatus(
     languageState = TranslationsParent.getTranslationsActor(
-      gBrowser.selectedBrowser
+      this.#selectedBrowser
     ).languageState
   ) {
     const {
@@ -519,9 +565,7 @@ var FullPageTranslationsPanel = new (class {
     );
     const isTranslationLoading = isRequestedLanguagePair && !isEngineReady;
 
-    companionButton.hidden =
-      isTranslationLoading ||
-      !this.#canShowCompanionButton(gBrowser.selectedTab);
+    companionButton.hidden = isTranslationLoading || !this.#canOpenCompanion();
 
     if (isTranslationLoading) {
       // A translation has been requested, but is not ready yet.
@@ -753,13 +797,13 @@ var FullPageTranslationsPanel = new (class {
       if (language) {
         document.l10n.setAttributes(
           unsupportedHint,
-          "translations-panel-error-unsupported-hint-known-2",
+          "translations-panel-error-unsupported-hint-known",
           { language }
         );
       } else {
         document.l10n.setAttributes(
           unsupportedHint,
-          "translations-panel-error-unsupported-hint-unknown-2"
+          "translations-panel-error-unsupported-hint-unknown"
         );
       }
     }
@@ -834,7 +878,7 @@ var FullPageTranslationsPanel = new (class {
       ".never-translate-site-menuitem"
     );
     const neverTranslateSite = await TranslationsParent.getTranslationsActor(
-      gBrowser.selectedBrowser
+      this.#selectedBrowser
     ).shouldNeverTranslateSite();
 
     for (const menuitem of neverTranslateSiteMenuItems) {
@@ -1034,7 +1078,7 @@ var FullPageTranslationsPanel = new (class {
    * Hide the pop up (for event handlers).
    */
   close() {
-    PanelMultiView.hidePopup(this.elements.panel);
+    this.#panelMultiView.hidePopup(this.elements.panel);
   }
 
   /*
@@ -1051,10 +1095,7 @@ var FullPageTranslationsPanel = new (class {
    */
   onAboutTranslations() {
     TranslationsParent.telemetry().fullPagePanel().onAboutTranslations();
-    PanelMultiView.hidePopup(this.elements.panel);
-    const window =
-      gBrowser.selectedBrowser.browsingContext.top.embedderElement
-        .documentGlobal;
+    this.#panelMultiView.hidePopup(this.elements.panel);
     window.openTrustedLinkIn(
       "https://support.mozilla.org/kb/website-translation",
       "tab",
@@ -1082,15 +1123,15 @@ var FullPageTranslationsPanel = new (class {
 
     const { panel } = this.elements;
     const actor = TranslationsParent.getTranslationsActor(
-      gBrowser.selectedBrowser
+      this.#selectedBrowser
     );
     const sourceWindowGlobal = actor.manager;
-    PanelMultiView.hidePopup(panel);
+    this.#panelMultiView.hidePopup(panel);
 
     await this.#showDefaultView(actor, true /* force this view to be shown */);
 
     await this.#openPanelPopup(
-      this.elements.appMenuButton,
+      this.#anchor ?? this.elements.appMenuButton,
       sourceWindowGlobal,
       {
         event,
@@ -1120,7 +1161,7 @@ var FullPageTranslationsPanel = new (class {
       }
 
       const actor = TranslationsParent.getTranslationsActor(
-        gBrowser.selectedBrowser
+        this.#selectedBrowser
       );
       await this.#showDefaultView(actor);
     } catch (error) {
@@ -1225,8 +1266,9 @@ var FullPageTranslationsPanel = new (class {
       return;
     }
 
-    const { panel, appMenuButton } = this.elements;
-    const openedFromAppMenu = target.id === appMenuButton.id;
+    const { panel } = this.elements;
+    const openedFromAppMenu =
+      !this.#anchor && target === this.elements.appMenuButton;
     const { docLangTag } = await this.#getCachedDetectedLanguages();
 
     if (!this.#isSelectedDocument(sourceWindowGlobal)) {
@@ -1242,14 +1284,16 @@ var FullPageTranslationsPanel = new (class {
     });
 
     this.#panelWindowGlobal = sourceWindowGlobal;
-    if (!this.#canShowCompanionButton(gBrowser.selectedTab)) {
+    if (!this.#canOpenCompanion()) {
       this.elements.companionButton.hidden = true;
     }
 
-    PanelMultiView.openPopup(panel, target, {
-      position: "bottomright topright",
-      triggerEvent: event,
-    }).catch(error => this.console?.error(error));
+    this.#panelMultiView
+      .openPopup(panel, target, {
+        position: "bottomright topright",
+        triggerEvent: event,
+      })
+      .catch(error => this.console?.error(error));
   }
 
   /**
@@ -1265,12 +1309,22 @@ var FullPageTranslationsPanel = new (class {
    * @param {Event} event
    * @param {boolean} reportAsAutoShow
    *   True to report to telemetry that the panel was opened automatically, otherwise false.
+   * @param {object} [options] - For windows without a tabbrowser and a translations button.
+   * @param {MozBrowser} [options.browser] - The browser of the page to translate.
+   * @param {Element} [options.anchor] - The element to anchor the panel to.
    */
-  async open(event, reportAsAutoShow = false) {
+  async open(event, reportAsAutoShow = false, { browser, anchor } = {}) {
     if (this.#openPromise) {
       // There is already an open event happening, do not open.
       return;
     }
+
+    if (browser && browser !== this.#browser) {
+      // The cached languages are for a different page.
+      this.detectedLanguages = null;
+    }
+    this.#browser = browser ?? null;
+    this.#anchor = anchor ?? null;
 
     this.#openPromise = this.#openImpl(event, reportAsAutoShow);
     this.#openPromise.finally(() => {
@@ -1306,7 +1360,7 @@ var FullPageTranslationsPanel = new (class {
     const { button } = this.buttonElements;
 
     const actor = TranslationsParent.getTranslationsActor(
-      gBrowser.selectedBrowser
+      this.#selectedBrowser
     );
     const sourceWindowGlobal = actor.manager;
     const { requestedLanguagePair } = actor.languageState;
@@ -1326,12 +1380,16 @@ var FullPageTranslationsPanel = new (class {
     this.#populateSettingsMenuItems();
 
     const targetButton =
-      button.contains(event.target) ||
+      this.#anchor ??
+      (button.contains(event.target) ||
       event.type === "TranslationsParent:OfferTranslation"
         ? button
-        : this.elements.appMenuButton;
+        : this.elements.appMenuButton);
 
-    this.console?.log(`Showing a translation panel`, gBrowser.currentURI.spec);
+    this.console?.log(
+      `Showing a translation panel`,
+      this.#selectedBrowser.currentURI.spec
+    );
 
     await this.#openPanelPopup(targetButton, sourceWindowGlobal, {
       event,
@@ -1348,7 +1406,7 @@ var FullPageTranslationsPanel = new (class {
    */
   #isTranslationsActive() {
     const { requestedLanguagePair } = TranslationsParent.getTranslationsActor(
-      gBrowser.selectedBrowser
+      this.#selectedBrowser
     ).languageState;
     return requestedLanguagePair !== null;
   }
@@ -1360,10 +1418,10 @@ var FullPageTranslationsPanel = new (class {
    */
   async #translate() {
     this.#manuallySelectedToLanguage = null;
-    PanelMultiView.hidePopup(this.elements.panel);
+    this.#panelMultiView.hidePopup(this.elements.panel);
 
     const actor = TranslationsParent.getTranslationsActor(
-      gBrowser.selectedBrowser
+      this.#selectedBrowser
     );
     const [sourceLanguage, sourceVariant] =
       this.elements.fromMenuList.value.split(",");
@@ -1383,7 +1441,7 @@ var FullPageTranslationsPanel = new (class {
    */
   async onCompanionButton() {
     const { companionButton, fromMenuList, toMenuList, panel } = this.elements;
-    const sourceTab = gBrowser.selectedTab;
+    const sourceTab = window.gBrowser?.selectedTab;
     const sourceWindowGlobal = this.#panelWindowGlobal;
 
     if (
@@ -1401,7 +1459,7 @@ var FullPageTranslationsPanel = new (class {
     let targetLanguage = toMenuList.value.split(",")[0];
 
     TranslationsParent.telemetry().fullPagePanel().onCompanionButton();
-    PanelMultiView.hidePopup(panel);
+    this.#panelMultiView.hidePopup(panel);
 
     try {
       if (requestedLanguagePair && isEngineReady) {
@@ -1517,9 +1575,6 @@ var FullPageTranslationsPanel = new (class {
    */
   openManageLanguages() {
     TranslationsParent.telemetry().fullPagePanel().onManageLanguages();
-    const window =
-      gBrowser.selectedBrowser.browsingContext.top.embedderElement
-        .documentGlobal;
     window.openTrustedLinkIn("about:preferences#general-translations", "tab");
   }
 
@@ -1542,7 +1597,7 @@ var FullPageTranslationsPanel = new (class {
         break;
       }
       case PageAction.CLOSE_PANEL: {
-        PanelMultiView.hidePopup(this.elements.panel);
+        this.#panelMultiView.hidePopup(this.elements.panel);
         break;
       }
     }
@@ -1608,7 +1663,7 @@ var FullPageTranslationsPanel = new (class {
   async onNeverTranslateSite() {
     const pageAction = this.getCheckboxPageActionFor().neverTranslateSite();
     const toggledOn = await TranslationsParent.getTranslationsActor(
-      gBrowser.selectedBrowser
+      this.#selectedBrowser
     ).toggleNeverTranslateSitePermissions();
     TranslationsParent.telemetry()
       .fullPagePanel()
@@ -1624,15 +1679,15 @@ var FullPageTranslationsPanel = new (class {
    */
   async #restore() {
     const { panel } = this.elements;
-    PanelMultiView.hidePopup(panel);
+    this.#panelMultiView.hidePopup(panel);
     const { docLangTag } = await this.#getCachedDetectedLanguages();
     if (!docLangTag) {
       throw new Error("Expected to have a document language tag.");
     }
 
-    TranslationsParent.getTranslationsActor(
-      gBrowser.selectedBrowser
-    ).restorePage(docLangTag);
+    TranslationsParent.getTranslationsActor(this.#selectedBrowser).restorePage(
+      docLangTag
+    );
   }
 
   /**
@@ -1642,7 +1697,7 @@ var FullPageTranslationsPanel = new (class {
    * @param {tabbrowser} browser
    */
   onLocationChange(browser) {
-    if (browser !== gBrowser.selectedBrowser) {
+    if (browser !== this.#selectedBrowser) {
       // If the given browser is not for the active tab, we should not process it right now.
       // Its state will be processed accordingly whenever that tab becomes active.
       return;
@@ -1650,7 +1705,7 @@ var FullPageTranslationsPanel = new (class {
 
     if (
       TranslationsParent.isFullPageTranslationsRestrictedForPage(
-        gBrowser.selectedBrowser
+        this.#selectedBrowser
       )
     ) {
       this.buttonElements.button.hidden = true;
@@ -1677,7 +1732,11 @@ var FullPageTranslationsPanel = new (class {
     this.#showError({
       message: "translations-panel-error-translating",
     });
-    const targetButton = button.hidden ? this.elements.appMenuButton : button;
+    const targetButton =
+      this.#anchor ?? (button?.hidden ? this.elements.appMenuButton : button);
+    if (!targetButton?.isConnected) {
+      return;
+    }
 
     // Re-open the menu on an error.
     await this.#openPanelPopup(targetButton, sourceWindowGlobal, {
@@ -1755,6 +1814,111 @@ var FullPageTranslationsPanel = new (class {
   }
 
   /**
+   * Updates the translations button in the URL bar for the language state of the
+   * page in the selected tab, if there is such a button in this window.
+   *
+   * @param {TranslationsLanguageState} languageState
+   */
+  #updateTranslationsButton({
+    detectedLanguages,
+    requestedLanguagePair,
+    error,
+    isEngineReady,
+  }) {
+    const { button, buttonLocale, buttonCircleArrows } = this.buttonElements;
+    if (!button) {
+      return;
+    }
+
+    const hasSupportedLanguage =
+      detectedLanguages?.docLangTag &&
+      detectedLanguages?.userLangTag &&
+      detectedLanguages?.isDocLangTagSupported;
+
+    if (
+      // Only show the button if the Translations feature is enabled.
+      TranslationsFeature.isEnabled &&
+      // Full-Page Translations is allowed for this page.
+      !TranslationsParent.isFullPageTranslationsRestrictedForPage(
+        this.#selectedBrowser
+      ) &&
+      // We've already requested to translate this page, so always show the icon.
+      (requestedLanguagePair ||
+        // There was an error translating, so always show the icon. This can happen
+        // when a user manually invokes the translation and we wouldn't normally show
+        // the icon.
+        error ||
+        // Finally check that we can translate this language.
+        (hasSupportedLanguage &&
+          TranslationsParent.getIsTranslationsEngineSupported()))
+    ) {
+      // Keep track if the button was originally hidden, because it will be shown now.
+      const wasButtonHidden = button.hidden;
+
+      button.hidden = false;
+      if (requestedLanguagePair) {
+        // The translation is active, update the urlbar button.
+        button.setAttribute("translationsactive", true);
+        if (isEngineReady) {
+          const languageDisplayNames =
+            TranslationsParent.createLanguageDisplayNames();
+
+          document.l10n.setAttributes(
+            button,
+            "urlbar-translations-button-translated",
+            {
+              fromLanguage: languageDisplayNames.of(
+                requestedLanguagePair.sourceLanguage
+              ),
+              toLanguage: languageDisplayNames.of(
+                requestedLanguagePair.targetLanguage
+              ),
+            }
+          );
+          // Show the language tag of translated the page in the button.
+          buttonLocale.hidden = false;
+          buttonCircleArrows.hidden = true;
+          buttonLocale.innerText =
+            requestedLanguagePair.targetLanguage.split("-")[0];
+        } else {
+          document.l10n.setAttributes(
+            button,
+            "urlbar-translations-button-loading"
+          );
+          // Show the spinning circle arrows to indicate that the engine is
+          // still loading.
+          buttonCircleArrows.hidden = false;
+          buttonLocale.hidden = true;
+        }
+      } else {
+        // The translation is not active, update the urlbar button.
+        button.removeAttribute("translationsactive");
+        buttonLocale.hidden = true;
+        buttonCircleArrows.hidden = true;
+
+        // Follow the same rules for displaying the first-run intro text for the
+        // button's accessible tooltip label.
+        if (TranslationsParent.hasUserEverTranslated()) {
+          document.l10n.setAttributes(button, "urlbar-translations-button3");
+        } else {
+          document.l10n.setAttributes(
+            button,
+            "urlbar-translations-button-intro-2"
+          );
+        }
+      }
+
+      // The button was hidden, but now it is shown.
+      if (wasButtonHidden) {
+        window.PageActions.sendPlacedInUrlbarTrigger(button);
+      }
+    } else if (!button.hidden) {
+      // There are no translations visible, hide the button.
+      button.hidden = true;
+    }
+  }
+
+  /**
    * Set the state of the translations button in the URL bar.
    *
    * @param {CustomEvent} event
@@ -1799,7 +1963,10 @@ var FullPageTranslationsPanel = new (class {
         break;
       }
       case "TranslationsParent:OfferTranslation": {
-        if (Services.wm.getMostRecentBrowserWindow()?.gBrowser === gBrowser) {
+        if (
+          window.gBrowser &&
+          Services.wm.getMostRecentBrowserWindow()?.gBrowser === window.gBrowser
+        ) {
           this.open(event, /* reportAsAutoShow */ true);
         }
         break;
@@ -1808,7 +1975,7 @@ var FullPageTranslationsPanel = new (class {
         const { actor, reason } = event.detail;
 
         const innerWindowId =
-          gBrowser.selectedBrowser.browsingContext.top.embedderElement
+          this.#selectedBrowser?.browsingContext.top.embedderElement
             .innerWindowID;
 
         this.console?.debug("TranslationsParent:LanguageState", {
@@ -1829,20 +1996,7 @@ var FullPageTranslationsPanel = new (class {
           return;
         }
 
-        const {
-          detectedLanguages,
-          requestedLanguagePair,
-          error,
-          isEngineReady,
-        } = actor.languageState;
-
-        const { button, buttonLocale, buttonCircleArrows } =
-          this.buttonElements;
-
-        const hasSupportedLanguage =
-          detectedLanguages?.docLangTag &&
-          detectedLanguages?.userLangTag &&
-          detectedLanguages?.isDocLangTagSupported;
+        const { detectedLanguages, error } = actor.languageState;
 
         if (detectedLanguages) {
           // Ensure the cached detected languages are up to date, for instance whenever
@@ -1858,94 +2012,11 @@ var FullPageTranslationsPanel = new (class {
         ) {
           // Make sure to use the language state that is passed by the event.detail, and
           // don't read it from the actor here, as it's possible the actor isn't available
-          // via the gBrowser.selectedBrowser.
+          // via this.#selectedBrowser.
           this.#updateViewFromTranslationStatus(actor.languageState);
         }
 
-        if (
-          // Only show the button if the Translations feature is enabled.
-          TranslationsFeature.isEnabled &&
-          // Full-Page Translations is allowed for this page.
-          !TranslationsParent.isFullPageTranslationsRestrictedForPage(
-            gBrowser.selectedBrowser
-          ) &&
-          // We've already requested to translate this page, so always show the icon.
-          (requestedLanguagePair ||
-            // There was an error translating, so always show the icon. This can happen
-            // when a user manually invokes the translation and we wouldn't normally show
-            // the icon.
-            error ||
-            // Finally check that we can translate this language.
-            (hasSupportedLanguage &&
-              TranslationsParent.getIsTranslationsEngineSupported()))
-        ) {
-          // Keep track if the button was originally hidden, because it will be shown now.
-          const wasButtonHidden = button.hidden;
-
-          button.hidden = false;
-          if (requestedLanguagePair) {
-            // The translation is active, update the urlbar button.
-            button.setAttribute("translationsactive", true);
-            if (isEngineReady) {
-              const languageDisplayNames =
-                TranslationsParent.createLanguageDisplayNames();
-
-              document.l10n.setAttributes(
-                button,
-                "urlbar-translations-button-translated",
-                {
-                  fromLanguage: languageDisplayNames.of(
-                    requestedLanguagePair.sourceLanguage
-                  ),
-                  toLanguage: languageDisplayNames.of(
-                    requestedLanguagePair.targetLanguage
-                  ),
-                }
-              );
-              // Show the language tag of translated the page in the button.
-              buttonLocale.hidden = false;
-              buttonCircleArrows.hidden = true;
-              buttonLocale.innerText =
-                requestedLanguagePair.targetLanguage.split("-")[0];
-            } else {
-              document.l10n.setAttributes(
-                button,
-                "urlbar-translations-button-loading"
-              );
-              // Show the spinning circle arrows to indicate that the engine is
-              // still loading.
-              buttonCircleArrows.hidden = false;
-              buttonLocale.hidden = true;
-            }
-          } else {
-            // The translation is not active, update the urlbar button.
-            button.removeAttribute("translationsactive");
-            buttonLocale.hidden = true;
-            buttonCircleArrows.hidden = true;
-
-            // Follow the same rules for displaying the first-run intro text for the
-            // button's accessible tooltip label.
-            if (TranslationsParent.hasUserEverTranslated()) {
-              document.l10n.setAttributes(
-                button,
-                "urlbar-translations-button3"
-              );
-            } else {
-              document.l10n.setAttributes(
-                button,
-                "urlbar-translations-button-intro-2"
-              );
-            }
-          }
-
-          // The button was hidden, but now it is shown.
-          if (wasButtonHidden) {
-            PageActions.sendPlacedInUrlbarTrigger(button);
-          }
-        } else if (!button.hidden) {
-          // There are no translations visible, hide the button.
-          button.hidden = true;
-        }
+        this.#updateTranslationsButton(actor.languageState);
 
         switch (error) {
           case null:
