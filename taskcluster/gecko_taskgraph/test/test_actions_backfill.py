@@ -17,6 +17,7 @@ from gecko_taskgraph.actions import backfill
 from gecko_taskgraph.actions.backfill import (
     _is_perf_task,
     _lower_priority,
+    _raise_priority,
     add_task_with_original_manifests,
     backfill_action,
     backfill_modifier,
@@ -42,6 +43,21 @@ here = os.path.abspath(os.path.dirname(__file__))
 )
 def test_lower_priority(current, max_priority, expected):
     assert _lower_priority(current, max_priority) == expected
+
+
+@pytest.mark.parametrize(
+    "current,max_priority,expected",
+    [
+        ("very-low", "high", "low"),
+        ("medium", "high", "high"),
+        ("high", "high", "high"),
+        ("very-high", "high", "very-high"),
+        (None, "high", None),
+        ("unknown", "high", "unknown"),
+    ],
+)
+def test_raise_priority(current, max_priority, expected):
+    assert _raise_priority(current, max_priority) == expected
 
 
 @pytest.mark.parametrize(
@@ -73,23 +89,23 @@ def test_backfill_modifier_lowers_priority_for_all_tasks():
     target = _make_task("test-raptor", "low")
     dependency = _make_task("build-opt", "high")
     for task in (target, dependency):
-        backfill_modifier(task, input={"label": "test-raptor"}, lower_priority=True)
+        backfill_modifier(task, input={"label": "test-raptor"}, perf=True)
     assert target.task["priority"] == "very-low"
     assert dependency.task["priority"] == "very-low"
 
 
-def test_backfill_modifier_keeps_priority_when_not_lowered():
+def test_backfill_modifier_raises_priority_when_not_perf():
     target = _make_task("test-mochitest", "low")
     dependency = _make_task("build-opt", "high")
     for task in (target, dependency):
-        backfill_modifier(task, input={"label": "test-mochitest"}, lower_priority=False)
-    assert target.task["priority"] == "low"
+        backfill_modifier(task, input={"label": "test-mochitest"}, perf=False)
+    assert target.task["priority"] == "medium"
     assert dependency.task["priority"] == "high"
 
 
 def test_backfill_modifier_does_not_raise_when_already_lowest():
     task = _make_task("test-raptor", "lowest")
-    backfill_modifier(task, input={"label": "test-raptor"}, lower_priority=True)
+    backfill_modifier(task, input={"label": "test-raptor"}, perf=True)
     assert task.task["priority"] == "lowest"
 
 
@@ -134,6 +150,7 @@ def test_backfill_modifier_tags_manifests_scope(own_manifests, injected, expecte
             "revision": "f57af6c7a39f00000000",
             "test_manifests": injected,
         },
+        perf=False,
     )
     assert task.task["tags"]["manifests"] == expected
     assert task.task["tags"]["action"] == "backfill-task"
@@ -142,7 +159,7 @@ def test_backfill_modifier_tags_manifests_scope(own_manifests, injected, expecte
 
 def test_backfill_modifier_no_manifests_tag_without_test_manifests():
     task = _make_test_task("test-raptor", None)
-    backfill_modifier(task, input={"label": "test-raptor"})
+    backfill_modifier(task, input={"label": "test-raptor"}, perf=True)
     assert "manifests" not in task.task["tags"]
 
 
