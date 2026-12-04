@@ -135,6 +135,16 @@ describe("settings ai features", () => {
           "firefox-custom-widgets"
         );
       });
+
+      it("shows a Labs badge", async () => {
+        const doc = paneDoc;
+        await enrolInLabsAndWait(doc);
+        const fieldset = doc.getElementById("customWidgetsFieldset");
+        await fieldset.updateComplete;
+        const badge = fieldset.shadowRoot.querySelector("moz-badge");
+        Assert.ok(BrowserTestUtils.isVisible(badge), "The badge is visible");
+        Assert.equal(badge.getAttribute("type"), "labs");
+      });
     });
   });
 });

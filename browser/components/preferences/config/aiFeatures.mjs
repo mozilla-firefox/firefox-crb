@@ -1628,6 +1628,7 @@ SettingGroupManager.registerGroups({
         headingLevel: 2,
         controlAttrs: {
           iconsrc: "chrome://browser/skin/topsites.svg",
+          badge: "labs",
         },
         items: [
           {

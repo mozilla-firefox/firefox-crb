@@ -10,7 +10,7 @@ import { MozLitElement } from "../lit-utils.mjs";
 window.MozXULElement?.insertFTLIfNeeded("toolkit/global/mozBadge.ftl");
 
 /**
- * @typedef {"default" | "beta" | "new"} MozBadgeType Types of badges for moz-badge.
+ * @typedef {"default" | "beta" | "new" | "labs"} MozBadgeType Types of badges for moz-badge.
  */
 
 /**
@@ -65,6 +65,9 @@ export class MozBadge extends MozLitElement {
     }
     if (this.type == "new") {
       return "moz-badge-new2";
+    }
+    if (this.type == "labs") {
+      return "moz-badge-labs";
     }
 
     return undefined;

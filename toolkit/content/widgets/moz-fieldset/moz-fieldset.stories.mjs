@@ -38,7 +38,7 @@ export default {
       control: { type: "select" },
     },
     badge: {
-      options: ["", "beta", "new"],
+      options: ["", "beta", "new", "labs"],
       control: { type: "select" },
     },
   },
