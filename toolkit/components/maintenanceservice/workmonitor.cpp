@@ -607,8 +607,7 @@ BOOL ProcessSoftwareUpdateCommand(const UpdaterArgs& args) {
       // If the update process was started, then updater.exe is responsible for
       // setting the failure code.  If it could not be started then we do the
       // work.  We set an error instead of directly setting status pending
-      // so that the app.update.service.errors pref can be updated when
-      // the callback app restarts.
+      // so that the failure gets reported when the callback app restarts.
       if (!updateProcessWasStarted) {
         if (!WriteStatusFailure(args.patchDirPath,
                                 SERVICE_UPDATER_COULD_NOT_BE_STARTED)) {
