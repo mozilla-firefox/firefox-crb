@@ -1568,6 +1568,7 @@ update:
       been deployed to address a blocker for staged updates.
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2058359
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2094269
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2058359
     data_sensitivity:
