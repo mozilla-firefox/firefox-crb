@@ -209,6 +209,18 @@ def process_results(
         if artifact_type:
             run_command([copy_artifacts_script, artifact_type])
 
+        if os.environ.get("EFFICIENCY_REPORT") == "1":
+            run_command(
+                [
+                    sys.executable,
+                    os.path.join(SCRIPT_DIR, "generate-efficiency-report.py"),
+                    "--results",
+                    Worker.RESULTS_DIR.value,
+                    "--fetch",
+                ],
+                "flank.log",
+            )
+
     if test_type == "robo":
         run_command([copy_artifacts_script, "crash_log"])
 

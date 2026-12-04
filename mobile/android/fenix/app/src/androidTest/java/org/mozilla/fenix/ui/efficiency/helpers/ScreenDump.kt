@@ -25,6 +25,7 @@ import androidx.test.uiautomator.UiDevice
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
 import org.hamcrest.Matcher
 import org.hamcrest.Matchers
 import org.json.JSONArray
@@ -342,6 +343,20 @@ object ScreenDump {
             }
         } catch (t: Throwable) {
             Log.i(TAG, "screenshot unavailable: ${t.message}")
+        }
+
+        if (pngOk) {
+            try {
+                val outputDir = InstrumentationRegistry.getArguments().getString("efficiencyScreenshotDir")
+                if (!outputDir.isNullOrBlank()) {
+                    val directory = File(outputDir).apply { mkdirs() }
+                    val screenshot = File(directory, "eff-${UUID.randomUUID()}.png")
+                    File(filesDir, "eff-screendump.png").copyTo(screenshot)
+                    Log.i("Eff", "[SHOT] ${screenshot.name} — $label")
+                }
+            } catch (t: Throwable) {
+                Log.i(TAG, "screenshot publication unavailable: ${t.message}")
+            }
         }
 
         // Compose semantics layer (testTags live here)
