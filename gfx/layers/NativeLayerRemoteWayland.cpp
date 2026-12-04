@@ -226,22 +226,37 @@ void NativeLayerRemoteWayland::FlushDirtyLayerInfoToCommandQueue() {
   auto ID = reinterpret_cast<uint64_t>(this);
 
   if (mDirtyChangedSurface) {
-    Maybe<SurfaceDescriptorDMABuf> desc;
+    Maybe<WaylandSurfaceDescriptor> desc;
     RefPtr<widget::WaylandBuffer> buffer = FrontBuffer();
-    if (DMABufSurface* surface =
-            buffer ? buffer->GetDMABufSurface() : nullptr) {
+    BufferSurface* surface = buffer ? buffer->GetSurface() : nullptr;
+    if (DMABufSurface* dmabuf =
+            surface ? surface->GetAsDMABufSurface() : nullptr) {
       SurfaceDescriptor surfaceDesc;
-      if (surface->Serialize(surfaceDesc)) {
-        // Hold a global reference while the descriptor is in flight, so the
-        // buffer isn't recycled before the parent process imports it. The
-        // parent releases this reference once it has imported the surface.
-        if (surface->GetGlobalRefCountFd()) {
-          surface->GlobalRefAdd();
-        }
-        desc = Some(surfaceDesc.get_SurfaceDescriptorDMABuf());
+      if (dmabuf->Serialize(surfaceDesc)) {
+        desc = Some(WaylandSurfaceDescriptor(
+            surfaceDesc.get_SurfaceDescriptorDMABuf()));
       } else {
         gfxCriticalNoteOnce << "Failed to serialize DMABufSurface.";
       }
+    } else if (SHMBufSurface* shm =
+                   surface ? surface->GetAsSHMBufSurface() : nullptr) {
+      if (UniqueFileHandle shmFd = shm->CloneShmFileHandle()) {
+        Maybe<ipc::FileDescriptor> refCount;
+        if (int fd = shm->GetGlobalRefCountFd()) {
+          refCount = Some(ipc::FileDescriptor(fd));
+        }
+        desc = Some(WaylandSurfaceDescriptor(SurfaceDescriptorWaylandSHM(
+            ipc::FileDescriptor(std::move(shmFd)), shm->GetSize(),
+            shm->GetStride(), shm->GetFOURCCFormat(), refCount)));
+      } else {
+        gfxCriticalNoteOnce << "Failed to export SHMBufSurface.";
+      }
+    }
+    // Hold a global reference while the descriptor is in flight, so the
+    // buffer isn't recycled before the parent process imports it. The
+    // parent releases this reference once it has imported the surface.
+    if (desc && surface->GetGlobalRefCountFd()) {
+      surface->GlobalRefAdd();
     }
 
     mCommandQueue->AppendCommand(mozilla::layers::CommandChangedSurface(

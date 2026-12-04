@@ -134,8 +134,9 @@ RefPtr<WaylandBuffer> SurfacePoolWayland::ObtainBufferFromPool(
     buffer = widget::WaylandBuffer::CreateDMABuf(
         LayoutDeviceIntSize::FromUnknownSize(aSize), aGL, aFormat);
   } else if (XRE_IsGPUProcess()) {
-    // The parent process can only present DMABuf surfaces.
-    buffer = widget::WaylandBuffer::CreateMappableDMABuf(
+    // The GPU process has no Wayland connection, the shared memory is
+    // attached to wl_surface by the parent process.
+    buffer = widget::WaylandBuffer::CreateExportableSHM(
         LayoutDeviceIntSize::FromUnknownSize(aSize), aFormat);
   } else {
     buffer = widget::WaylandBuffer::CreateSHM(
@@ -145,8 +146,8 @@ RefPtr<WaylandBuffer> SurfacePoolWayland::ObtainBufferFromPool(
     RefPtr<widget::WaylandSurface> waylandSurface;
     if (aWaylandSurfaceLock) {
       waylandSurface = aWaylandSurfaceLock->GetSurface();
-    } else if (auto* dmabuf = buffer->GetDMABufSurface()) {
-      dmabuf->GlobalRefCountCreate();
+    } else {
+      buffer->GetSurface()->GlobalRefCountCreate();
     }
     mInUseEntries.insert(
         {buffer.get(),
@@ -360,8 +361,7 @@ bool SurfacePoolHandleWayland::IsBufferInUse(
   if (aWaylandSurfaceLock) {
     return aBuffer->IsAttached(*aWaylandSurfaceLock);
   }
-  auto* dmabuf = aBuffer->GetDMABufSurface();
-  return dmabuf && dmabuf->IsGlobalRefSet();
+  return aBuffer->GetSurface()->IsGlobalRefSet();
 }
 
 Maybe<GLuint> SurfacePoolHandleWayland::GetFramebufferForBuffer(

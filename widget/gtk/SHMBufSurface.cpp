@@ -160,11 +160,68 @@ SHMBufSurfaceRGBA::SHMBufSurfaceRGBA() {
   mBufferPlaneCount = 1;
 }
 
-bool SHMBufSurfaceRGBA::CreateImpl(const IntSize& aSize,
-                                   int32_t aFOURCCFormat) {
 #ifdef MOZ_WAYLAND
+/* static */
+RefPtr<SHMBufSurfaceRGBA> SHMBufSurfaceRGBA::CreateExportable(
+    const IntSize& aSize, int32_t aFOURCCFormat) {
+  RefPtr<SHMBufSurfaceRGBA> surface = new SHMBufSurfaceRGBA();
+  if (!surface->CreateImpl(aSize, aFOURCCFormat, /* aCreateShmPool */ false)) {
+    LOGDMABUFS(
+        "SHMBufSurfaceRGBA::CreateExportable() failed size [%d x %d] format %x",
+        aSize.width, aSize.height, aFOURCCFormat);
+    return nullptr;
+  }
+  LOGDMABUFS("SHMBufSurfaceRGBA::CreateExportable() [%p] [%d x %d] format %x",
+             (void*)surface, aSize.width, aSize.height, aFOURCCFormat);
+  return surface;
+}
+
+/* static */
+RefPtr<SHMBufSurfaceRGBA> SHMBufSurfaceRGBA::CreateFromExported(
+    UniqueFileHandle aShmFd, const IntSize& aSize, int32_t aStride,
+    int32_t aFOURCCFormat, UniqueFileHandle aRefCountFd) {
   nsWaylandDisplay* waylandDisplay = WaylandDisplayGet();
-  if (!waylandDisplay->GetShm()) {
+  if (!aShmFd || !waylandDisplay || !waylandDisplay->GetShm()) {
+    return nullptr;
+  }
+
+  RefPtr<SHMBufSurfaceRGBA> surface = new SHMBufSurfaceRGBA();
+  surface->mWidth[0] = aSize.width;
+  surface->mHeight[0] = aSize.height;
+  surface->mFOURCCFormat = aFOURCCFormat;
+  surface->mStrides[0] = aStride;
+  if (aStride < surface->GetWidth() * surface->GetFormatBPP()) {
+    return nullptr;
+  }
+
+  const int size = aStride * aSize.height;
+  surface->mShmPool = WUniquePtr<wl_shm_pool>(
+      wl_shm_create_pool(waylandDisplay->GetShm(), aShmFd.get(), size));
+  if (!surface->mShmPool) {
+    return nullptr;
+  }
+  if (aRefCountFd) {
+    surface->GlobalRefCountImport(aRefCountFd.release());
+  }
+  LOGDMABUFS("SHMBufSurfaceRGBA::CreateFromExported() [%p] [%d x %d] format %x",
+             (void*)surface, aSize.width, aSize.height, aFOURCCFormat);
+  return surface;
+}
+
+UniqueFileHandle SHMBufSurface::CloneShmFileHandle() const {
+  if (!mShmHandle) {
+    return nullptr;
+  }
+  return mShmHandle.Clone().TakePlatformHandle();
+}
+#endif
+
+bool SHMBufSurfaceRGBA::CreateImpl(const IntSize& aSize, int32_t aFOURCCFormat,
+                                   bool aCreateShmPool) {
+#ifdef MOZ_WAYLAND
+  nsWaylandDisplay* waylandDisplay =
+      aCreateShmPool ? WaylandDisplayGet() : nullptr;
+  if (aCreateShmPool && !waylandDisplay->GetShm()) {
     NS_WARNING("SHMBufSurfaceRGBA: Missing Wayland shm interface!");
     return false;
   }
@@ -180,6 +237,9 @@ bool SHMBufSurfaceRGBA::CreateImpl(const IntSize& aSize,
   if (!mShmHandle) {
     NS_WARNING("SHMBufSurfaceRGBA: Unable to allocate shared memory!");
     return false;
+  }
+  if (!aCreateShmPool) {
+    return true;
   }
   mShmPool = WUniquePtr<wl_shm_pool>(
       wl_shm_create_pool(waylandDisplay->GetShm(),
