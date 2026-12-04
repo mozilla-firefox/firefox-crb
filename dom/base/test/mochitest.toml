@@ -651,7 +651,14 @@ support-files = ["file_sandbox_and_document_uri.html"]
 
 ["test_screen_orientation.html"]
 
+["test_script_loader_coalesce_async.html"]
+support-files = [
+  "file_script_loader_coalesce_async.html",
+  "script_loader_coalesce_async.sjs",
+]
+
 ["test_script_loader_crossorigin_data_url.html"]
+
 
 ["test_selection_change_null_presshell.html"]
 support-files = ["file_selection_change_null_presshell.html"]
