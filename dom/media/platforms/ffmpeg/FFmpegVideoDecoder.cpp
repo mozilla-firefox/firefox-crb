@@ -1731,10 +1731,13 @@ MediaResult FFmpegVideoDecoder<LIBAV_VER>::DoDecode(
       mLib->av_strerror(res, errStr, AV_ERROR_MAX_STRING_SIZE);
       FFMPEG_LOG("avcodec_send_packet error: {} (code={})", errStr, res);
       nsresult rv;
-      if (res == int(AVERROR_EOF)) {
+      if (res == int(AVERROR_EOF) && !aData) {
         rv = MaybeQueueDrain(aResults) ? NS_ERROR_NOT_AVAILABLE
                                        : NS_ERROR_DOM_MEDIA_END_OF_STREAM;
       } else {
+        // AVERROR_EOF for data means that it was sent after a drain without a
+        // flush. The data is lost, so it is a decode error rather than the end
+        // of the stream.
         rv = NS_ERROR_DOM_MEDIA_DECODE_ERR;
       }
       return MediaResult(
@@ -2611,6 +2614,9 @@ bool FFmpegVideoDecoder<LIBAV_VER>::MaybeDropFrame(
   }
   FFMPEG_LOGV("  Dropping frame ending at {} before seek target {}",
               endTime.ToMicroseconds(), mSeekTarget->ToMicroseconds());
+  aResults.AppendElement(
+      MakeRefPtr<NullData>(aOffset, TimeUnit::FromMicroseconds(aPts),
+                           TimeUnit::FromMicroseconds(aDuration)));
   return true;
 }
 
