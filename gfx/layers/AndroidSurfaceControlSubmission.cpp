@@ -1,0 +1,263 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "AndroidSurfaceControlSubmission.h"
+
+#include <initializer_list>
+#include <memory>
+#include <utility>
+
+#include "mozilla/Assertions.h"
+#include "mozilla/Mutex.h"
+#include "mozilla/layers/AndroidHardwareBuffer.h"
+#include "mozilla/webrender/RenderThread.h"
+
+namespace mozilla::layers {
+struct AndroidSurfaceControlSubmission::Buffer {
+  RefPtr<AndroidSurfaceControl::Surface> mControl;
+  UniquePtr<DrawSurface> mSurface;
+  UniqueFileHandle mProducerFence;
+};
+
+struct AndroidSurfaceControlSubmission::Change {
+  RefPtr<AndroidSurfaceControl::Surface> mControl;
+  UniquePtr<Buffer> mPrevious;
+  UniqueFileHandle mReleaseFence;
+};
+
+struct AndroidSurfaceControlSubmission::Frame {
+  std::vector<Change> mChanges;
+  bool mCompleted = false;
+};
+
+class AndroidSurfaceControlSubmission::Mailbox final {
+ public:
+  NS_INLINE_DECL_THREADSAFE_REFCOUNTING(Mailbox)
+
+  struct Completion {
+    uint64_t mId;
+    UniquePtr<AndroidSurfaceControl::TransactionStats> mStats;
+  };
+
+  void Push(uint64_t aId,
+            UniquePtr<AndroidSurfaceControl::TransactionStats> aStats) {
+    MutexAutoLock lock(mMutex);
+    if (!mClosed) {
+      mCompletions.push_back({aId, std::move(aStats)});
+    }
+  }
+
+  std::vector<Completion> Take() {
+    MutexAutoLock lock(mMutex);
+    std::vector<Completion> result;
+    result.swap(mCompletions);
+    return result;
+  }
+
+  void Close() {
+    MutexAutoLock lock(mMutex);
+    mClosed = true;
+    mCompletions.clear();
+  }
+
+ private:
+  ~Mailbox() = default;
+  Mutex mMutex{"AndroidSurfaceControlSubmission::Mailbox"};
+  bool mClosed MOZ_GUARDED_BY(mMutex) = false;
+  std::vector<Completion> mCompletions MOZ_GUARDED_BY(mMutex);
+};
+
+AndroidSurfaceControlSubmission::AndroidSurfaceControlSubmission()
+    : mMailbox(new Mailbox()) {
+  MOZ_ASSERT(wr::RenderThread::IsInRenderThread());
+}
+
+AndroidSurfaceControlSubmission::~AndroidSurfaceControlSubmission() {
+  Shutdown();
+}
+
+void AndroidSurfaceControlSubmission::Shutdown() {
+  MOZ_ASSERT(wr::RenderThread::IsInRenderThread());
+  if (mClosed) {
+    return;
+  }
+  mClosed = true;
+  mMailbox->Close();
+  mFrames.clear();
+  mCurrent.clear();
+}
+
+void AndroidSurfaceControlSubmission::Fail() {
+  mFailed = true;
+  Shutdown();
+}
+
+bool AndroidSurfaceControlSubmission::ApplyCompletion(
+    Frame& aFrame, AndroidSurfaceControl::TransactionStats& aStats) {
+  if (!aStats.mFencesValid) {
+    return false;
+  }
+  for (auto& change : aFrame.mChanges) {
+    bool found = false;
+    for (auto& surfaceStats : aStats.mSurfaceStats) {
+      if (surfaceStats.mSurface == change.mControl->GetNativeSurface()) {
+        change.mReleaseFence = std::move(surfaceStats.mPreviousReleaseFence);
+        found = true;
+        break;
+      }
+    }
+    if (!found && change.mPrevious) {
+      // Without stats, it is unknown when the previous buffer is released.
+      return false;
+    }
+  }
+  aFrame.mCompleted = true;
+  return true;
+}
+
+FenceState AndroidSurfaceControlSubmission::GetFrameState(const Frame& aFrame) {
+  auto result = FenceState::Signaled;
+  for (const auto& change : aFrame.mChanges) {
+    if (!change.mPrevious) {
+      continue;
+    }
+    for (const UniqueFileHandle* fence :
+         std::initializer_list<const UniqueFileHandle*>{
+             &change.mReleaseFence, &change.mPrevious->mProducerFence}) {
+      const auto state = PollFence(*fence);
+      if (state == FenceState::Error) {
+        return state;
+      }
+      if (state == FenceState::Pending) {
+        result = state;
+      }
+    }
+  }
+  return result;
+}
+
+void AndroidSurfaceControlSubmission::Poll() {
+  MOZ_ASSERT(wr::RenderThread::IsInRenderThread());
+  if (mClosed) {
+    return;
+  }
+  for (auto& completion : mMailbox->Take()) {
+    auto it = mFrames.find(completion.mId);
+    if (it == mFrames.end()) {
+      continue;
+    }
+    auto& frame = *it->second;
+    if (!completion.mStats || frame.mCompleted) {
+      Fail();
+      return;
+    }
+    if (!ApplyCompletion(frame, *completion.mStats)) {
+      Fail();
+      return;
+    }
+  }
+
+  for (auto it = mFrames.begin(); it != mFrames.end();) {
+    auto& frame = *it->second;
+    if (!frame.mCompleted) {
+      ++it;
+      continue;
+    }
+    const auto state = GetFrameState(frame);
+    if (state == FenceState::Error) {
+      Fail();
+      return;
+    }
+    if (state == FenceState::Pending) {
+      ++it;
+      continue;
+    }
+    for (auto& change : frame.mChanges) {
+      if (change.mPrevious) {
+        change.mPrevious->mSurface->ReturnToPool(UniqueFileHandle());
+      }
+    }
+    it = mFrames.erase(it);
+  }
+}
+
+bool AndroidSurfaceControlSubmission::CanSubmit() {
+  Poll();
+  return !mClosed && mFrames.size() < kMaxInFlight;
+}
+
+bool AndroidSurfaceControlSubmission::HasFailed() const {
+  MOZ_ASSERT(wr::RenderThread::IsInRenderThread());
+  return mFailed;
+}
+
+bool AndroidSurfaceControlSubmission::Submit(
+    std::vector<Update>& aUpdates,
+    const std::function<void(AndroidSurfaceControl::Transaction&)>&
+        aConfigure) {
+  MOZ_ASSERT(wr::RenderThread::IsInRenderThread());
+  Poll();
+  if (mClosed || mFailed || mFrames.size() >= kMaxInFlight ||
+      (aUpdates.empty() && !aConfigure)) {
+    return false;
+  }
+  std::vector<UniquePtr<Buffer>> next;
+  next.reserve(aUpdates.size());
+  for (auto& update : aUpdates) {
+    MOZ_ASSERT(update.mControl);
+    UniquePtr<Buffer> buffer;
+    if (update.mSurface) {
+      auto fence = update.mSurface->DuplicateAcquireFence();
+      if (!fence) {
+        return false;
+      }
+      buffer = std::make_unique<Buffer>();
+      buffer->mControl = update.mControl;
+      buffer->mProducerFence = std::move(fence);
+    }
+    next.push_back(std::move(buffer));
+  }
+  auto transaction = AndroidSurfaceControl::Transaction::Create();
+  if (!transaction) {
+    return false;
+  }
+  if (aConfigure) {
+    aConfigure(*transaction);
+  }
+  auto frame = std::make_unique<Frame>();
+  for (size_t i = 0; i < aUpdates.size(); ++i) {
+    auto& update = aUpdates[i];
+    Change change;
+    change.mControl = update.mControl;
+    auto* control = update.mControl->GetNativeSurface();
+    auto previous = mCurrent.find(control);
+    if (previous != mCurrent.end()) {
+      change.mPrevious = std::move(previous->second);
+      mCurrent.erase(previous);
+    }
+    if (next[i]) {
+      next[i]->mSurface = std::move(update.mSurface);
+      transaction->SetBuffer(update.mControl,
+                             next[i]->mSurface->Buffer()->GetNativeBuffer(),
+                             next[i]->mSurface->TakeAcquireFence());
+      mCurrent.emplace(control, std::move(next[i]));
+    } else {
+      transaction->SetBuffer(update.mControl, nullptr, UniqueFileHandle());
+    }
+    frame->mChanges.push_back(std::move(change));
+  }
+  const uint64_t id = mNextId++;
+  MOZ_RELEASE_ASSERT(id);
+  mFrames.emplace(id, std::move(frame));
+  RefPtr<Mailbox> mailbox = mMailbox;
+  transaction->SetOnCompleteCallback(
+      [mailbox, id](UniquePtr<AndroidSurfaceControl::TransactionStats> aStats) {
+        mailbox->Push(id, std::move(aStats));
+      });
+  aUpdates.clear();
+  transaction->Apply();
+  return true;
+}
+
+}  // namespace mozilla::layers
