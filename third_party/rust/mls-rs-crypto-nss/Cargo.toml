@@ -68,7 +68,7 @@ version = "0.22"
 default-features = false
 
 [dependencies.nss-rs]
-version = "0.16"
+version = "0.17"
 git = "https://github.com/mozilla/nss-rs"
 default-features = false
 

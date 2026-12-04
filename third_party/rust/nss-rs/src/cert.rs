@@ -12,9 +12,10 @@ use std::{
 
 use log::error;
 
+pub use crate::item::{ScopedSECItemArray, ScopedSECItemArrayIterator};
 use crate::{
-    Res, SECItem, SECItemArray, ScopedSECItemArray, ScopedSECItemArrayIterator, experimental_api,
-    nss_prelude::SECStatus,
+    Res, SECStatus,
+    item::{SECItem, SECItemArray},
     null_safe_slice, p11,
     prio::PRFileDesc,
     ssl::{self, SSL_PeerSignedCertTimestamps, SSL_PeerStapledOCSPResponses},
@@ -96,7 +97,7 @@ impl CertificateInfo {
 
     #[must_use]
     pub fn iter(&self) -> ScopedSECItemArrayIterator<'_> {
-        self.certs.into_iter()
+        self.certs.iter()
     }
 
     #[must_use]
@@ -223,6 +224,9 @@ impl<T: CertificateCompressor> UnsafeCertCompression for T {
         };
 
         let output_slice = unsafe { slice::from_raw_parts_mut((*output).data, output_len) };
+        // SECITEM_AllocItem doesn't zero the buffer, and NSS sends `encoded_len`
+        // bytes of it whether or not the encoder wrote them.
+        output_slice.fill(0);
 
         let Ok(encoded_len) = T::encode(input_slice, output_slice) else {
             return ssl::SECFailure;

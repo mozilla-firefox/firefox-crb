@@ -25,7 +25,7 @@ mozilla-central-workspace-hack = { version = "0.1", features = ["http3server"], 
 
 [dependencies.nss-rs]
 git = "https://github.com/mozilla/nss-rs"
-version = "0.16"
+version = "0.17"
 default-features = false
 features = ["gecko"]
 

@@ -139,7 +139,7 @@ default-features = false
 path = "./../neqo-udp"
 
 [dependencies.nss]
-version = "0.16"
+version = "0.17"
 git = "https://github.com/mozilla/nss-rs"
 package = "nss-rs"
 
