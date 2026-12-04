@@ -16,6 +16,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -23,13 +27,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
-import mozilla.components.browser.state.action.ContentAction
-import mozilla.components.browser.state.action.ReaderAction
-import mozilla.components.browser.state.action.TabListAction
-import mozilla.components.browser.state.state.BrowserState
-import mozilla.components.browser.state.state.ReaderState
-import mozilla.components.browser.state.state.createTab
-import mozilla.components.browser.state.store.BrowserStore
+import mozilla.components.feature.listentopage.ListenAction.User.Session.StopSource
 import mozilla.components.feature.listentopage.content.Content
 import mozilla.components.feature.listentopage.content.ContentExtractor
 import mozilla.components.feature.listentopage.content.LanguageSource
@@ -70,7 +68,6 @@ import org.junit.runner.RunWith
 private const val TAB_ID = "tab-1"
 private const val OTHER_TAB_ID = "tab-2"
 private const val URL = "https://example.org/article"
-private const val READER_URL = "moz-extension://readerview/readerview.html?url=$URL&id=reader-1"
 private const val ENGINE = "com.example.tts"
 
 // Far enough past the window the lookahead fills that a seek there has to make the chunk itself.
@@ -419,7 +416,7 @@ class ListenMiddlewareTest {
             storeWith(
                 synthesizerProvider = { FakeSpeechSynthesizer(maxInputLength = 20) },
                 playbackController = playback,
-                browserStore = browserStoreWithOpenTabs(title = "An article"),
+                tabMonitor = FakeListenTabMonitor(ArticleDisplayData(title = "An article", site = "example.org")),
             ) {
                 Result.success(Content(text = "One. Two. Three is over the limit.", languageTag = "en-US"))
             }
@@ -435,52 +432,15 @@ class ListenMiddlewareTest {
     }
 
     @Test
-    fun `test that a reader view article is named by its own site rather than the reader URL`() = runTest {
-        val playback = FakePlaybackController()
-        val readerTab =
-            createTab(
-                url = READER_URL,
-                id = TAB_ID,
-                readerState = ReaderState(active = true, activeUrl = URL),
-            )
-        val store =
-            storeWith(
-                playbackController = playback,
-                browserStore = BrowserStore(BrowserState(tabs = listOf(readerTab), selectedTabId = TAB_ID)),
-            ) {
-                Result.success(Content(text = "Article text.", languageTag = "en-US"))
-            }
-        store.listenAndPlay(TAB_ID, URL)
-        advanceUntilIdle()
-
-        assertEquals("example.org", playback.displayDataList.first().site)
-    }
-
-    @Test
-    fun `test that a URL naming no site leaves the notification without one`() = runTest {
-        val playback = FakePlaybackController()
-        val hostless = createTab(url = "data:text/html,<p>Article</p>", id = TAB_ID)
-        val store =
-            storeWith(
-                playbackController = playback,
-                browserStore = BrowserStore(BrowserState(tabs = listOf(hostless), selectedTabId = TAB_ID)),
-            ) {
-                Result.success(Content(text = "Article text.", languageTag = "en-US"))
-            }
-        store.listenAndPlay(TAB_ID, URL)
-        advanceUntilIdle()
-
-        assertNull(playback.displayDataList.first().site)
-    }
-
-    @Test
     fun `test that an article from a private tab is described as private`() = runTest {
         val playback = FakePlaybackController()
-        val privateTab = createTab(url = URL, id = TAB_ID, title = "An article", private = true)
         val store =
             storeWith(
                 playbackController = playback,
-                browserStore = BrowserStore(BrowserState(tabs = listOf(privateTab), selectedTabId = TAB_ID)),
+                tabMonitor =
+                    FakeListenTabMonitor(
+                        ArticleDisplayData(title = "An article", site = "example.org", isPrivate = true)
+                    ),
             ) {
                 Result.success(Content(text = "Article text.", languageTag = "en-US"))
             }
@@ -515,7 +475,9 @@ class ListenMiddlewareTest {
     fun `test that the store holds the title and site the notification shows, before the article is read out`() =
         runTest {
             val store =
-                storeWith(browserStore = browserStoreWithOpenTabs(title = "An article")) {
+                storeWith(
+                    tabMonitor = FakeListenTabMonitor(ArticleDisplayData(title = "An article", site = "example.org"))
+                ) {
                     Result.success(Content(text = "Article text.", languageTag = "en-US"))
                 }
             store.dispatch(ListenAction.User.Session.ListenRequested(TAB_ID, URL))
@@ -1898,23 +1860,23 @@ class ListenMiddlewareTest {
     }
 
     @Test
-    fun `test that closing the tab being listened to stops the session`() = runTest {
-        val browserStore = browserStoreWithOpenTabs()
+    fun `test that the listened tab being closed stops the session`() = runTest {
+        val tabMonitor = FakeListenTabMonitor()
         val actions = mutableListOf<ListenAction>()
         val store =
-            storeWith(browserStore = browserStore, recordInto = actions) {
+            storeWith(tabMonitor = tabMonitor, recordInto = actions) {
                 Result.success(Content(text = "Article text.", languageTag = "en-US"))
             }
         store.listenAndPlay(TAB_ID, URL)
         advanceUntilIdle()
 
-        browserStore.dispatch(TabListAction.RemoveTabAction(TAB_ID))
+        tabMonitor.stop(TAB_ID, StopSource.TabClosed)
         advanceUntilIdle()
 
         assertEquals(
             listOf(
                 ListenAction.User.Session.ListenRequested(TAB_ID, URL),
-                ListenAction.User.Session.StopRequested(ListenAction.User.Session.StopSource.TabClosed),
+                ListenAction.User.Session.StopRequested(StopSource.TabClosed),
             ),
             actions.filterIsInstance<ListenAction.User.Session>(),
         )
@@ -2021,151 +1983,34 @@ class ListenMiddlewareTest {
     }
 
     @Test
-    fun `test that closing another tab does not stop the session`() = runTest {
-        val browserStore = browserStoreWithOpenTabs()
+    fun `test that the listened tab leaving reader mode stops the session`() = runTest {
+        val tabMonitor = FakeListenTabMonitor()
         val actions = mutableListOf<ListenAction>()
         val store =
-            storeWith(browserStore = browserStore, recordInto = actions) {
+            storeWith(tabMonitor = tabMonitor, recordInto = actions) {
                 Result.success(Content(text = "Article text.", languageTag = "en-US"))
             }
         store.listenAndPlay(TAB_ID, URL)
         advanceUntilIdle()
 
-        browserStore.dispatch(TabListAction.RemoveTabAction(OTHER_TAB_ID))
-        advanceUntilIdle()
-
-        assertEquals(
-            listOf(ListenAction.User.Session.ListenRequested(TAB_ID, URL)),
-            actions.filterIsInstance<ListenAction.User.Session>(),
-        )
-    }
-
-    @Test
-    fun `test that leaving reader mode stops the session`() = runTest {
-        val browserStore = browserStoreWithOpenTabs()
-        val actions = mutableListOf<ListenAction>()
-        val store =
-            storeWith(browserStore = browserStore, recordInto = actions) {
-                Result.success(Content(text = "Article text.", languageTag = "en-US"))
-            }
-        store.listenAndPlay(TAB_ID, URL)
-        advanceUntilIdle()
-
-        browserStore.dispatch(ReaderAction.UpdateReaderActiveAction(TAB_ID, false))
+        tabMonitor.stop(TAB_ID, StopSource.ReaderModeClosed)
         advanceUntilIdle()
 
         assertEquals(
             listOf(
                 ListenAction.User.Session.ListenRequested(TAB_ID, URL),
-                ListenAction.User.Session.StopRequested(ListenAction.User.Session.StopSource.ReaderModeClosed),
+                ListenAction.User.Session.StopRequested(StopSource.ReaderModeClosed),
             ),
-            actions.filterIsInstance<ListenAction.User.Session>(),
-        )
-    }
-
-    @Test
-    fun `test that leaving reader mode on another tab does not stop the session`() = runTest {
-        val browserStore = browserStoreWithOpenTabs()
-        val actions = mutableListOf<ListenAction>()
-        val store =
-            storeWith(browserStore = browserStore, recordInto = actions) {
-                Result.success(Content(text = "Article text.", languageTag = "en-US"))
-            }
-        store.listenAndPlay(TAB_ID, URL)
-        advanceUntilIdle()
-
-        browserStore.dispatch(ReaderAction.UpdateReaderActiveAction(OTHER_TAB_ID, false))
-        advanceUntilIdle()
-
-        assertEquals(
-            listOf(ListenAction.User.Session.ListenRequested(TAB_ID, URL)),
-            actions.filterIsInstance<ListenAction.User.Session>(),
-        )
-    }
-
-    @Test
-    fun `test that navigating the tab being listened to stops the session`() = runTest {
-        val browserStore = browserStoreWithOpenTabs()
-        val actions = mutableListOf<ListenAction>()
-        val store =
-            storeWith(browserStore = browserStore, recordInto = actions) {
-                Result.success(Content(text = "Article text.", languageTag = "en-US"))
-            }
-        store.listenAndPlay(TAB_ID, URL)
-        advanceUntilIdle()
-
-        browserStore.dispatch(ContentAction.UpdateUrlAction(TAB_ID, "https://example.org/other-article"))
-        advanceUntilIdle()
-
-        assertEquals(
-            listOf(
-                ListenAction.User.Session.ListenRequested(TAB_ID, URL),
-                ListenAction.User.Session.StopRequested(ListenAction.User.Session.StopSource.TabClosed),
-            ),
-            actions.filterIsInstance<ListenAction.User.Session>(),
-        )
-    }
-
-    @Test
-    fun `test that returning from reader view to the article does not stop the session`() = runTest {
-        val browserStore =
-            BrowserStore(
-                BrowserState(
-                    tabs =
-                        listOf(
-                            createTab(
-                                url = READER_URL,
-                                id = TAB_ID,
-                                readerState = ReaderState(active = true, activeUrl = URL),
-                            )
-                        ),
-                    selectedTabId = TAB_ID,
-                )
-            )
-        val actions = mutableListOf<ListenAction>()
-        val store =
-            storeWith(browserStore = browserStore, recordInto = actions) {
-                Result.success(Content(text = "Article text.", languageTag = "en-US"))
-            }
-        store.listenAndPlay(TAB_ID, READER_URL)
-        advanceUntilIdle()
-
-        browserStore.dispatch(ReaderAction.ClearReaderActiveUrlAction(TAB_ID))
-        browserStore.dispatch(ContentAction.UpdateUrlAction(TAB_ID, URL))
-        advanceUntilIdle()
-
-        assertEquals(
-            listOf(ListenAction.User.Session.ListenRequested(TAB_ID, READER_URL)),
-            actions.filterIsInstance<ListenAction.User.Session>(),
-        )
-    }
-
-    @Test
-    fun `test that navigating another tab does not stop the session`() = runTest {
-        val browserStore = browserStoreWithOpenTabs()
-        val actions = mutableListOf<ListenAction>()
-        val store =
-            storeWith(browserStore = browserStore, recordInto = actions) {
-                Result.success(Content(text = "Article text.", languageTag = "en-US"))
-            }
-        store.listenAndPlay(TAB_ID, URL)
-        advanceUntilIdle()
-
-        browserStore.dispatch(ContentAction.UpdateUrlAction(OTHER_TAB_ID, "https://example.org/other-article"))
-        advanceUntilIdle()
-
-        assertEquals(
-            listOf(ListenAction.User.Session.ListenRequested(TAB_ID, URL)),
             actions.filterIsInstance<ListenAction.User.Session>(),
         )
     }
 
     @Test
     fun `test that closing the tab an earlier session listened to does not stop the current session`() = runTest {
-        val browserStore = browserStoreWithOpenTabs()
+        val tabMonitor = FakeListenTabMonitor()
         val actions = mutableListOf<ListenAction>()
         val store =
-            storeWith(browserStore = browserStore, recordInto = actions) {
+            storeWith(tabMonitor = tabMonitor, recordInto = actions) {
                 Result.success(Content(text = "Article text.", languageTag = "en-US"))
             }
         store.listenAndPlay(TAB_ID, URL)
@@ -2173,7 +2018,7 @@ class ListenMiddlewareTest {
         store.listenAndPlay(OTHER_TAB_ID, URL)
         advanceUntilIdle()
 
-        browserStore.dispatch(TabListAction.RemoveTabAction(TAB_ID))
+        tabMonitor.stop(TAB_ID, StopSource.TabClosed)
         advanceUntilIdle()
 
         assertEquals(
@@ -3757,21 +3602,19 @@ class ListenMiddlewareTest {
             }
         }
 
-    /**
-     * A browser with both tabs open and in reader mode, and [TAB_ID] selected, which is what the middleware sees when a
-     * session starts: listening is only offered from the reader view of the selected tab.
-     */
-    private fun browserStoreWithOpenTabs(title: String = "") =
-        BrowserStore(
-            BrowserState(
-                tabs =
-                    listOf(
-                        createTab(url = URL, id = TAB_ID, title = title, readerState = ReaderState(active = true)),
-                        createTab(url = URL, id = OTHER_TAB_ID, readerState = ReaderState(active = true)),
-                    ),
-                selectedTabId = TAB_ID,
-            )
-        )
+    /** Describes every tab with [displayData], and stops a session when [stop] is called for its tab. */
+    private class FakeListenTabMonitor(
+        private val displayData: ArticleDisplayData = ArticleDisplayData(site = "example.org")
+    ) : ListenTabMonitor {
+        private val stops = MutableSharedFlow<Pair<String, StopSource>>()
+
+        override fun describeArticle(tabId: String) = displayData
+
+        override fun stopSources(tabId: String): Flow<StopSource> =
+            stops.filter { (stoppedTabId, _) -> stoppedTabId == tabId }.map { (_, source) -> source }
+
+        suspend fun stop(tabId: String, source: StopSource) = stops.emit(tabId to source)
+    }
 
     /** Starts a session, which reads the article out as soon as it can. */
     private fun ListenStore.listenAndPlay(tabId: String, url: String) {
@@ -3822,7 +3665,7 @@ class ListenMiddlewareTest {
         audioCache: AudioFileCache = FakeAudioFileCache(),
         settings: ListenSettings = ListenSettings.inMemory(),
         chunker: TextChunker = TextChunker.android(),
-        browserStore: BrowserStore = browserStoreWithOpenTabs(),
+        tabMonitor: ListenTabMonitor = FakeListenTabMonitor(),
         recordInto: MutableList<ListenAction>? = null,
         recordPositionsInto: MutableList<Long>? = null,
         contentExtractor: ContentExtractor,
@@ -3838,7 +3681,7 @@ class ListenMiddlewareTest {
                     recordInto?.let(::recordingMiddleware),
                     recordPositionsInto?.let(::positionRecordingMiddleware),
                     ListenMiddleware(
-                        browserStore = browserStore,
+                        tabMonitor = tabMonitor,
                         contentExtractor = contentExtractor,
                         synthesizerProvider = synthesizerProvider,
                         audioCache = audioCache,
