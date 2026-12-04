@@ -2671,13 +2671,6 @@ export const PREFS_CONFIG = new Map([
     },
   ],
   [
-    "nova.enabled",
-    {
-      title: "Boolean flag to enable Nova",
-      value: false,
-    },
-  ],
-  [
     "spaces.storiesOptOut",
     {
       title:
@@ -3016,6 +3009,12 @@ export class ActivityStream {
   }
 
   init() {
+    // @backward-compat { version 159 } Train-hop hosts still ship this pref
+    // and read it outside newtab (search handoff CSS, older CSS switcher), so
+    // a user-set false there would mismatch the Nova-only page we render.
+    Services.prefs.clearUserPref(
+      "browser.newtabpage.activity-stream.nova.enabled"
+    );
     this._updateDynamicPrefs();
     this._defaultPrefs.init();
     Services.obs.addObserver(this, "intl:app-locales-changed");
