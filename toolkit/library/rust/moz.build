@@ -25,6 +25,7 @@ RUST_TESTS = [
     "crash_helper_common",
     "firefox-on-glean",
     "l10nregistry",
+    "neqo_glue",
     "noise",
     "rsclientcerts-util",
     "selectors",
