@@ -261,8 +261,10 @@ smart_window:
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2022629
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2062688
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2093719
     data_reviews:
       - https://phabricator.services.mozilla.com/D282482
+      - https://phabricator.services.mozilla.com/D343737
     data_sensitivity:
       - interaction
     notification_emails: *emails
@@ -278,7 +280,7 @@ smart_window:
       starter_type:
         type: string
         description: >
-          The type of prompt that was clicked: default, resume, or followup
+          The type of prompt that was clicked: default, resume, followup, or watch
 
   quick_prompt_dismissed:
     type: event

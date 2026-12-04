@@ -56,18 +56,6 @@ const MENTION_QUERY_DEBOUNCE_MS = 150;
 const COMMAND_TRIGGER = "inline-command";
 
 /**
- * Whether agent command can run right now
- *
- * @returns {boolean}
- */
-function isAgentCommandAvailable() {
-  return (
-    UrlbarPrefs.get("browser.smartwindow.agent.enabled") &&
-    lazy.MonitorUIUtils.isMonitorRegionSupported()
-  );
-}
-
-/**
  * Whether the input begins with a known agent command, e.g. "/watch ...".
  *
  * @param {string} value - Raw smartbar input
@@ -85,7 +73,7 @@ export function isAgentCommand(value) {
  * @returns {?string}
  */
 export function getAgentCommandId(value) {
-  if (!isAgentCommandAvailable()) {
+  if (!lazy.MonitorUIUtils.isAgentCommandAvailable()) {
     return null;
   }
   const parsed = parseAgentCommand(value);
@@ -101,7 +89,7 @@ export function getAgentCommandId(value) {
  * @returns {Array<{headerL10nId: string, items: Array}>} Panel groups, empty when nothing matches
  */
 function getCommandSuggestions(query) {
-  if (!isAgentCommandAvailable()) {
+  if (!lazy.MonitorUIUtils.isAgentCommandAvailable()) {
     return [];
   }
   const items = matchAgentCommands(query).map(id => {
