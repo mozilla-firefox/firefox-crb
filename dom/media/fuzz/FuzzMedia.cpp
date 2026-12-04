@@ -37,7 +37,7 @@ class BenchmarkPlayback : public QueueObject {
   void Error(const MediaResult& aError);
   void InputExhausted();
 
-  // Shutdown trackdemuxer and demuxer if any and shutdown the task queues.
+  void ShutdownDecoderTaskQueue();
   void FinalizeShutdown();
 
   Atomic<Benchmark*> mGlobalState;
@@ -258,6 +258,15 @@ void BenchmarkPlayback::InitDecoder(UniquePtr<TrackInfo>&& aInfo) {
           [this, ref](const MediaResult& aError) { Error(aError); });
 }
 
+void BenchmarkPlayback::ShutdownDecoderTaskQueue() {
+  MOZ_ASSERT(OnThread());
+
+  RefPtr<Benchmark> ref(mGlobalState);
+  mDecoderTaskQueue->BeginShutdown()->Then(
+      Thread(), __func__, [ref, this]() { FinalizeShutdown(); },
+      []() { MOZ_CRASH("Decoder task queue shutdown should not reject"); });
+}
+
 void BenchmarkPlayback::FinalizeShutdown() {
   MOZ_ASSERT(OnThread());
 
@@ -296,14 +305,14 @@ void BenchmarkPlayback::GlobalShutdown() {
         Thread(), __func__,
         [ref, this]() {
           mDecoder->Shutdown()->Then(
-              Thread(), __func__, [ref, this]() { FinalizeShutdown(); },
+              Thread(), __func__, [ref, this]() { ShutdownDecoderTaskQueue(); },
               []() { MOZ_CRASH("not reached"); });
           mDecoder = nullptr;
           mInfo = nullptr;
         },
         []() { MOZ_CRASH("not reached"); });
   } else {
-    FinalizeShutdown();
+    ShutdownDecoderTaskQueue();
   }
 }
 
