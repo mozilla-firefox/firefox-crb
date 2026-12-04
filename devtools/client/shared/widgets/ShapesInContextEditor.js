@@ -5,7 +5,6 @@
 "use strict";
 
 const EventEmitter = require("resource://devtools/shared/event-emitter.js");
-const { debounce } = require("resource://devtools/shared/debounce.js");
 
 const DISABLE_CSS_EXPLAINERS_CUSTOM_PROPERTY = "--disable-css-explainers";
 
@@ -41,9 +40,6 @@ class ShapesInContextEditor extends EventEmitter {
     // Reference to DOM node of the toggle icon for shapes highlighter.
     this.swatch = null;
 
-    // Commit triggers expensive DOM changes in TextPropertyEditor.update()
-    // so we debounce it.
-    this.commit = debounce(this.commit, 200, this);
     this.onHighlighterEvent = this.onHighlighterEvent.bind(this);
     this.onNodeFrontChanged = this.onNodeFrontChanged.bind(this);
     this.onShapeValueUpdated = this.onShapeValueUpdated.bind(this);
@@ -243,7 +239,12 @@ class ShapesInContextEditor extends EventEmitter {
    *         - {String} type: the event type ("shape-change").
    */
   onShapeChange(data) {
-    this.commit(data.value);
+    if (!this.textProperty) {
+      return;
+    }
+
+    // Update the element's style to see live results.
+    this.rule.setPropertyValue(this.textProperty, data.value);
   }
 
   /**
@@ -312,22 +313,6 @@ class ShapesInContextEditor extends EventEmitter {
     } else {
       await this.hide();
     }
-  }
-
-  /**
-   * Commit a shape value change which triggers an expensive operation that rebuilds
-   * part of the DOM of the TextPropertyEditor. Called in a debounced manner; see
-   * constructor.
-   *
-   * @param {string} value
-   *        The shape value for the current property
-   */
-  commit(value) {
-    if (!this.textProperty) {
-      return;
-    }
-    // Update the element's style to see live results.
-    this.rule.setPropertyValue(this.textProperty, value);
   }
 
   destroy() {
