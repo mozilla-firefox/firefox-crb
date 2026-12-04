@@ -60,6 +60,7 @@ ScriptLoadContext::ScriptLoadContext(
       mWasCompiledOMT(false),
       mIsPreload(false),
       mIsCoalescedModulePreload(false),
+      mIsCoalescedLoad(false),
       mWasAbortedByNavigation(false),
       mUnreportedPreloadError(NS_OK),
       mLineNo(1),

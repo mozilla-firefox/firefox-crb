@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Async scripts of the same URL wait on one in-flight load</title>
+<script src="/tests/SimpleTest/SimpleTest.js"></script>
+<link rel="stylesheet" href="/tests/SimpleTest/test.css">
+<script>
+  SimpleTest.waitForExplicitFinish();
+
+  add_task(async function test_coalesced_async_scripts_run_together() {
+    await SpecialPowers.pushPrefEnv({
+      set: [["dom.script_loader.coalesce_async_loads", true]],
+    });
+
+    await fetch("script_loader_coalesce_async.sjs?reset");
+
+    const message = new Promise(resolve =>
+      addEventListener("message", e => resolve(e.data), { once: true })
+    );
+    const iframe = document.createElement("iframe");
+    iframe.src = "file_script_loader_coalesce_async.html";
+    document.body.append(iframe);
+    const { log, hasPlugin } = await message;
+
+    isDeeply(
+      log,
+      ["lib 1", "lib 2", "plugin on lib 2"],
+      "Both copies of the script run before the script their onload inserts"
+    );
+    ok(hasPlugin, "The plugin is on the final instance");
+
+    const count = await (
+      await fetch("script_loader_coalesce_async.sjs?count")
+    ).text();
+    is(count, "1", "The script is fetched once");
+  });
+</script>
+<body></body>

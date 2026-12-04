@@ -880,6 +880,21 @@ class ScriptLoader final : public JS::loader::ScriptLoaderInterface {
 
   void MaybeMoveToLoadedList(ScriptLoadRequest* aRequest);
 
+  // Makes aRequest, an async classic script which hasn't started loading, wait
+  // on an in-flight async load of the same resource.  Returns false if there
+  // is no compatible load to wait on.
+  bool MaybeCoalesceWithInFlightLoad(ScriptLoadRequest* aRequest,
+                                     nsIScriptElement* aElement,
+                                     const nsAString& aNonce);
+  ScriptLoadRequest* FindCoalescableLoad(ScriptLoadRequest* aRequest);
+  nsTArray<RefPtr<ScriptLoadRequest>> TakeCoalescedRequests(
+      ScriptLoadRequest* aLeader);
+  void CopyLoadedDataToCoalescedRequests(ScriptLoadRequest* aLeader);
+  // Called when aLeader is about to run, so that the requests waiting on it
+  // run right after it, ahead of scripts its execution makes ready.
+  void ReadyCoalescedRequests(ScriptLoadRequest* aLeader);
+  void StartCoalescedRequestLoad(ScriptLoadRequest* aRequest);
+
   bool IsBeforeFCP();
 
   bool UsesMemoryCache() const { return !!mCache; }
@@ -996,6 +1011,11 @@ class ScriptLoader final : public JS::loader::ScriptLoaderInterface {
   };
 
   nsTArray<PreloadInfo> mPreloads;
+
+  // In-flight loads which coalesced requests wait on, and the requests waiting
+  // on them, at the same index.
+  nsTArray<RefPtr<ScriptLoadRequest>> mCoalescedLeaders;
+  nsTArray<RefPtr<ScriptLoadRequest>> mCoalescedFollowers;
 
   nsCOMPtr<nsIScriptElement> mCurrentScript;
   nsCOMPtr<nsIScriptElement> mCurrentParserInsertedScript;

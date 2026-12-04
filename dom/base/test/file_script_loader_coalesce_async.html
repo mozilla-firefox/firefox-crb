@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<script>
+  window.log = [];
+  function insertPlugin() {
+    const link = document.getElementById("plugin");
+    const script = document.createElement("script");
+    script.async = false;
+    script.src = link.href;
+    document.head.append(script);
+  }
+  addEventListener("load", () => {
+    parent.postMessage({ log, hasPlugin: !!window.Lib?.plugin }, "*");
+  });
+</script>
+<link id="plugin" rel="preload" as="script"
+      href="data:text/javascript,if (!window.pluginRan) { window.pluginRan = true; Lib.plugin = true; log.push('plugin on lib ' + Lib.id); }">
+<script async src="script_loader_coalesce_async.sjs" onload="insertPlugin()"></script>
+<script async src="script_loader_coalesce_async.sjs" onload="insertPlugin()"></script>

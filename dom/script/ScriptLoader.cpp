@@ -211,7 +211,8 @@ NS_IMPL_CYCLE_COLLECTION_UNLINK_BEGIN(ScriptLoader)
       mLoadedAsyncRequests, mDeferRequests, mXSLTRequests,
       mParserBlockingRequest, mOffThreadCompilingRequests,
       mDiskCacheableDependencyModules, mDiskCacheQueue, mPreloads,
-      mPendingChildLoaders, mModuleLoader, mWebExtModuleLoaders)
+      mCoalescedLeaders, mCoalescedFollowers, mPendingChildLoaders,
+      mModuleLoader, mWebExtModuleLoaders)
 NS_IMPL_CYCLE_COLLECTION_UNLINK_END
 
 NS_IMPL_CYCLE_COLLECTION_TRAVERSE_BEGIN(ScriptLoader)
@@ -220,7 +221,8 @@ NS_IMPL_CYCLE_COLLECTION_TRAVERSE_BEGIN(ScriptLoader)
       mLoadedAsyncRequests, mDeferRequests, mXSLTRequests,
       mParserBlockingRequest, mOffThreadCompilingRequests,
       mDiskCacheableDependencyModules, mDiskCacheQueue, mPreloads,
-      mPendingChildLoaders, mModuleLoader, mWebExtModuleLoaders)
+      mCoalescedLeaders, mCoalescedFollowers, mPendingChildLoaders,
+      mModuleLoader, mWebExtModuleLoaders)
 NS_IMPL_CYCLE_COLLECTION_TRAVERSE_END
 
 NS_IMPL_CYCLE_COLLECTION_TRACE_BEGIN(ScriptLoader)
@@ -1677,7 +1679,9 @@ bool ScriptLoader::ProcessExternalScript(nsIScriptElement* aElement,
     LOG(("ScriptLoadRequest (%p): Created request for external script",
          request.get()));
 
-    nsresult rv = StartLoad(request);
+    nsresult rv = MaybeCoalesceWithInFlightLoad(request, aElement, nonce)
+                      ? NS_OK
+                      : StartLoad(request);
     if (NS_FAILED(rv)) {
       ReportErrorToConsole(request, rv);
       // The script never loads, so nothing else unblocks rendering for it.
@@ -2249,6 +2253,9 @@ void ScriptLoader::CancelAndClearScriptLoadRequests() {
     mPreloads[i].mRequest->Cancel();
   }
   mPreloads.Clear();
+
+  mCoalescedLeaders.Clear();
+  mCoalescedFollowers.Clear();
 }
 
 nsresult ScriptLoader::CompileOffThreadOrProcessRequest(
@@ -2256,7 +2263,10 @@ nsresult ScriptLoader::CompileOffThreadOrProcessRequest(
   NS_ASSERTION(nsContentUtils::IsSafeToRunScript(),
                "Processing requests when running scripts is unsafe.");
 
+  // A coalesced request must not fall behind scripts which its leader's
+  // execution makes ready, so it isn't compiled off-thread.
   if (!aRequest->IsRetrievedFromMemoryCache() &&
+      !aRequest->GetScriptLoadContext()->mIsCoalescedLoad &&
       !aRequest->GetScriptLoadContext()->mCompileOrDecodeTask &&
       !aRequest->GetScriptLoadContext()->CompileStarted()) {
     bool couldCompile = false;
@@ -2977,6 +2987,10 @@ nsresult ScriptLoader::ProcessRequest(ScriptLoadRequest* aRequest) {
 
   auto unblockOnload = MakeScopeExit(
       [&] { aRequest->GetScriptLoadContext()->MaybeUnblockOnload(); });
+
+  if (!mCoalescedLeaders.IsEmpty()) {
+    ReadyCoalescedRequests(aRequest);
+  }
 
   if (aRequest->IsModuleRequest()) {
     ModuleLoadRequest* request = aRequest->AsModuleRequest();
@@ -4991,6 +5005,9 @@ nsresult ScriptLoader::OnStreamComplete(
   NS_ENSURE_TRUE(aRequest, NS_ERROR_FAILURE);
 
   if (aRequest->IsCanceled()) {
+    for (const auto& follower : TakeCoalescedRequests(aRequest)) {
+      StartCoalescedRequestLoad(follower);
+    }
     return NS_BINDING_ABORTED;
   }
 
@@ -5363,6 +5380,10 @@ void ScriptLoader::HandleLoadError(ScriptLoadRequest* aRequest,
                aRequest->GetScriptLoadContext()->IsLinkPreloadScript());
     MOZ_ASSERT(!aRequest->isInList());
   }
+
+  for (const auto& follower : TakeCoalescedRequests(aRequest)) {
+    HandleLoadError(follower, aResult);
+  }
 }
 
 void ScriptLoader::HandleLoadErrorAndProcessPendingRequests(
@@ -5645,6 +5666,12 @@ nsresult ScriptLoader::PrepareLoadedRequest(ScriptLoadRequest* aRequest,
   // The script is now loaded and ready to run.
   aRequest->SetReady();
 
+  // Compilation takes the source text, so the waiting requests need their copy
+  // now even though they only become ready when this request runs.
+  if (!mCoalescedLeaders.IsEmpty()) {
+    CopyLoadedDataToCoalescedRequests(aRequest);
+  }
+
   // If speculative parsing is enabled attempt to compile all
   // external scripts off-main-thread.  Otherwise, only omt compile scripts
   // blocking the parser.
@@ -5840,6 +5867,156 @@ void ScriptLoader::MaybeMoveToLoadedList(ScriptLoadRequest* aRequest) {
     // Process dynamic imports with async scripts.
     MOZ_ASSERT(!aRequest->isInList());
     mLoadedAsyncRequests.AppendElement(aRequest);
+  }
+}
+
+bool ScriptLoader::MaybeCoalesceWithInFlightLoad(ScriptLoadRequest* aRequest,
+                                                 nsIScriptElement* aElement,
+                                                 const nsAString& aNonce) {
+  if (!StaticPrefs::dom_script_loader_coalesce_async_loads()) {
+    return false;
+  }
+
+  ScriptLoadContext* context = aRequest->GetScriptLoadContext();
+  if (!aRequest->IsClassicScript() || !context->IsAsyncScript() ||
+      aRequest->IsRetrievedFromMemoryCache() || aRequest->HasDirtyCache()) {
+    return false;
+  }
+
+  RefPtr<ScriptLoadRequest> leader = FindCoalescableLoad(aRequest);
+  if (!leader) {
+    return false;
+  }
+
+  // Without a channel of its own, nothing else checks the policy for this
+  // element.
+  if (NS_FAILED(CheckContentPolicy(aElement, aNonce, aRequest,
+                                   aRequest->FetchOptions(),
+                                   aRequest->URI()))) {
+    return false;
+  }
+
+  LOG(("ScriptLoadRequest (%p): Waiting on in-flight load (%p)", aRequest,
+       leader.get()));
+
+  context->mIsCoalescedLoad = true;
+  context->BlockOnload(mDocument);
+  mCoalescedLeaders.AppendElement(std::move(leader));
+  mCoalescedFollowers.AppendElement(aRequest);
+  return true;
+}
+
+ScriptLoadRequest* ScriptLoader::FindCoalescableLoad(
+    ScriptLoadRequest* aRequest) {
+  nsAutoString charset;
+  aRequest->GetScriptLoadContext()->GetHintCharset(charset);
+
+  for (ScriptLoadRequest* req = mLoadingAsyncRequests.getFirst(); req;
+       req = req->getNext()) {
+    ScriptLoadContext* context = req->GetScriptLoadContext();
+    if (!req->IsClassicScript() || !req->IsFetching() ||
+        context->mIsCoalescedLoad || req->IsRetrievedFromMemoryCache() ||
+        req->HasDirtyCache()) {
+      continue;
+    }
+
+    bool sameURI = false;
+    if (NS_FAILED(req->URI()->Equals(aRequest->URI(), &sameURI)) || !sameURI) {
+      continue;
+    }
+
+    // SRIMetadata::operator== only compares the algorithms, so only loads
+    // without integrity metadata are shared.
+    if (req->CORSMode() != aRequest->CORSMode() ||
+        req->ReferrerPolicy() != aRequest->ReferrerPolicy() ||
+        !req->mIntegrity.IsEmpty() || !aRequest->mIntegrity.IsEmpty() ||
+        !req->TriggeringPrincipal()->Equals(aRequest->TriggeringPrincipal())) {
+      continue;
+    }
+
+    nsAutoString leaderCharset;
+    context->GetHintCharset(leaderCharset);
+    if (leaderCharset != charset) {
+      continue;
+    }
+
+    return req;
+  }
+  return nullptr;
+}
+
+nsTArray<RefPtr<ScriptLoadRequest>> ScriptLoader::TakeCoalescedRequests(
+    ScriptLoadRequest* aLeader) {
+  nsTArray<RefPtr<ScriptLoadRequest>> followers;
+  for (size_t i = 0; i < mCoalescedLeaders.Length();) {
+    if (mCoalescedLeaders[i] != aLeader) {
+      ++i;
+      continue;
+    }
+    followers.AppendElement(std::move(mCoalescedFollowers[i]));
+    mCoalescedLeaders.RemoveElementAt(i);
+    mCoalescedFollowers.RemoveElementAt(i);
+  }
+  return followers;
+}
+
+void ScriptLoader::CopyLoadedDataToCoalescedRequests(
+    ScriptLoadRequest* aLeader) {
+  LoadedScript* source = aLeader->getLoadedScript();
+  // Anything but UTF-8 text, e.g. a serialized stencil from the disk cache, is
+  // left for the waiting requests to fetch themselves when they're readied.
+  if (!source->IsTextSource() || !source->IsUTF8Text()) {
+    return;
+  }
+
+  const auto& text = source->ScriptText<Utf8Unit>();
+  for (size_t i = 0; i < mCoalescedLeaders.Length(); ++i) {
+    if (mCoalescedLeaders[i] != aLeader) {
+      continue;
+    }
+
+    ScriptLoadRequest* follower = mCoalescedFollowers[i];
+    LoadedScript* dest = follower->getLoadedScript();
+    dest->SetTextSource(follower->GetScriptLoadContext());
+    if (!dest->ScriptText<Utf8Unit>().append(text.begin(), text.length())) {
+      dest->SetUnknownDataType();
+      continue;
+    }
+    dest->SetReceivedScriptTextLength(source->ReceivedScriptTextLength());
+
+    follower->SetBaseURL(aLeader->BaseURL());
+    follower->mOriginPrincipal = aLeader->mOriginPrincipal;
+    if (aLeader->HasSourceMapURL()) {
+      follower->SetSourceMapURL(aLeader->GetSourceMapURL());
+    }
+    follower->GetScriptLoadContext()->SetClassificationFlags(
+        aLeader->GetScriptLoadContext()->GetClassificationFlags());
+  }
+}
+
+void ScriptLoader::ReadyCoalescedRequests(ScriptLoadRequest* aLeader) {
+  for (const auto& follower : TakeCoalescedRequests(aLeader)) {
+    if (follower->IsCanceled()) {
+      continue;
+    }
+    if (!follower->getLoadedScript()->IsTextSource()) {
+      StartCoalescedRequestLoad(follower);
+      continue;
+    }
+    follower->SetReady();
+    MaybeMoveToLoadedList(follower);
+  }
+}
+
+void ScriptLoader::StartCoalescedRequestLoad(ScriptLoadRequest* aRequest) {
+  if (aRequest->IsCanceled()) {
+    return;
+  }
+  aRequest->GetScriptLoadContext()->mIsCoalescedLoad = false;
+  nsresult rv = StartLoad(aRequest);
+  if (NS_FAILED(rv)) {
+    ReportErrorToConsole(aRequest, rv);
+    HandleLoadError(aRequest, rv);
   }
 }
 

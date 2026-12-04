@@ -425,6 +425,10 @@ class ScriptLoadContext : public JS::loader::LoadContextBase,
   // because the element that coalesced onto it is still waiting for its event.
   bool mIsCoalescedModulePreload;
 
+  // Set on an async classic script that waits on an in-flight load of the same
+  // resource rather than fetching it.  See ScriptLoader::mCoalescedLeaders.
+  bool mIsCoalescedLoad;
+
   // Set when a navigation away from the document cancelled the load.
   bool mWasAbortedByNavigation;
 
