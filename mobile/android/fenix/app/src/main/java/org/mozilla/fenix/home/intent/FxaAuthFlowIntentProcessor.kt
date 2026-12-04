@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mozilla.components.concept.sync.SyncConfig
+import mozilla.components.feature.ipprotection.auth.fxa.IPProtectionFxaAuthFlow
 import mozilla.components.service.fxa.FxaService
 import mozilla.components.service.fxa.manager.FxaAccountManager
 import org.mozilla.fenix.BuildConfig
@@ -91,7 +92,12 @@ class FxaAuthFlowIntentProcessor(
                 } ?: return@launch
 
             withContext(mainDispatcher) {
-                context.startActivity(SupportUtils.createAuthCustomTabIntent(context, url))
+                val intent = SupportUtils.createAuthCustomTabIntent(context, url)
+                if (params.service == FxaService.IpProtection) {
+                    // VPN auth needs this extra to make the feature acknowledge the authentication
+                    intent.putExtra(IPProtectionFxaAuthFlow.INTENT_ON_COMPLETE, true)
+                }
+                context.startActivity(intent)
             }
         }
     }

@@ -24,6 +24,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import mozilla.components.concept.sync.SyncConfig
+import mozilla.components.feature.ipprotection.auth.fxa.IPProtectionFxaAuthFlow
 import mozilla.components.service.fxa.FxaScope
 import mozilla.components.service.fxa.FxaService
 import mozilla.components.service.fxa.manager.FxaAccountManager
@@ -184,6 +185,26 @@ class FxaAuthFlowIntentProcessorTest {
                 setOf(FxaScope.IP_PROTECTION.value, FxaScope.PROFILE.value, FxaScope.SYNC.value),
                 scopes.captured,
             )
+        }
+
+    @Test
+    fun `GIVEN an IP Protection auth deep link, WHEN authentication begins, THEN intent_on_complete extra is included in the intent`() =
+        runTest(testDispatcher) {
+            val authUrl = "https://example.com/oauth"
+            val intent =
+                authIntent(
+                    "entry_point" to FenixFxAEntryPoint.IPProtectionSettings.entryName,
+                    "service" to "vpn",
+                )
+
+            withActivity { activity ->
+                val processor = createProcessor(mockAccountManager(authUrl), context = activity)
+                assertTrue(processor.process(intent, NavController(testContext), Intent(), settings))
+                testScheduler.advanceUntilIdle()
+
+                val startedIntent = assertNotNull(shadowOf(activity).nextStartedActivity)
+                assertTrue(startedIntent.getBooleanExtra(IPProtectionFxaAuthFlow.INTENT_ON_COMPLETE, false))
+            }
         }
 
     @Test
