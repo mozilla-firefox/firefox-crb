@@ -2166,6 +2166,9 @@ nsCString CanvasUsageSourceToString(CanvasUsageSource aSource) {
   APPEND_IF_SET(Worker_OffscreenCanvasCanvas2D_Canvas2D_toBlob,
                 "Worker_OffscreenCanvasCanvas2D_Canvas2D_toBlob");
 
+  APPEND_IF_SET(MainThread_Canvas_captureStream,
+                "MainThread_Canvas_captureStream");
+
 #undef APPEND_IF_SET
 
   if (accumulated.IsEmpty()) {
@@ -2208,6 +2211,18 @@ CanvasUsageSource CanvasUsage::GetCanvasUsageSource(
              aComment, isOffscreen, static_cast<int>(contextType),
              static_cast<int>(api), isMainThread));
   };
+
+  // These have one source each, whatever the context type.
+  switch (api) {
+    case CanvasExtractionAPI::CaptureStream:
+      if (isOffscreen || !isMainThread) {
+        logImpossible("captureStream() off an HTMLCanvasElement");
+        return CanvasUsageSource::Impossible;
+      }
+      return MainThread_Canvas_captureStream;
+    default:
+      break;
+  }
 
   // Non-offscreen (HTMLCanvasElement) path (always main thread).
   if (!isOffscreen) {
