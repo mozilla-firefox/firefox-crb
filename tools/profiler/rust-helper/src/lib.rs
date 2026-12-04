@@ -2,14 +2,6 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-extern crate memmap2;
-extern crate rustc_demangle;
-extern crate thin_vec;
-extern crate uuid;
-
-#[cfg(feature = "parse_elf")]
-extern crate object;
-
 mod compact_symbol_table;
 
 #[cfg(feature = "parse_elf")]
