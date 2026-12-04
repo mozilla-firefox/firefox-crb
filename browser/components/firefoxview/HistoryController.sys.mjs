@@ -7,8 +7,8 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 /**
  * @import { HistoryContainerRegistry } from "moz-src:///browser/components/places/history/HistoryContainerBase.sys.mjs"
- * @import { HistoryDateContainer, HistoryDateRegistry } from "moz-src:///browser/components/places/history/HistoryDateRegistry.sys.mjs"
- * @import { HistorySiteContainer, HistorySiteRegistry } from "moz-src:///browser/components/places/history/HistorySiteRegistry.sys.mjs"
+ * @import { HistoryDateContainer } from "moz-src:///browser/components/places/history/HistoryDateRegistry.sys.mjs"
+ * @import { HistorySiteContainer } from "moz-src:///browser/components/places/history/HistorySiteRegistry.sys.mjs"
  */
 
 const lazy = XPCOMUtils.declareLazy({
@@ -176,7 +176,8 @@ export class HistoryController {
 
   hostDisconnected() {
     this.placesQuery.close();
-    this.#registry?.unloadAll();
+    this.#registry?.destroy();
+    this.#registry = null;
     if (this.#pendingSearch) {
       this.#pendingSearch.cancel();
       this.#pendingSearch = null;
@@ -342,7 +343,7 @@ export class HistoryController {
         }
       }
     }
-    this.#registry?.unloadAll();
+    this.#registry?.destroy();
     this.#registry = registry;
     this.historyCache = { entries, searchQuery, sortOption };
     this.host.requestUpdate();
@@ -528,7 +529,7 @@ export class HistoryController {
   /**
    * Use the `HistoryDateRegistry` API to fetch visits sorted by date.
    *
-   * @returns {Promise<{ entries: DateCardEntry[], registry: HistoryDateRegistry }>}
+   * @returns {Promise<{ entries: DateCardEntry[], registry: HistoryContainerRegistry }>}
    */
   async #getVisitsFromDateRegistry() {
     const now = new Date();
@@ -537,7 +538,7 @@ export class HistoryController {
       now.getMonth(),
       now.getDate() - 1
     );
-    const registry = await lazy.HistoryDateRegistry.create({ now });
+    const registry = await lazy.HistoryDateRegistry.create();
     const entries = registry.containers.map(container => {
       const { startDate } = container;
       let label = "history-date-prev-month";
@@ -563,7 +564,7 @@ export class HistoryController {
   /**
    * Use the `HistorySiteRegistry` API to fetch visits sorted by site.
    *
-   * @returns {Promise<{ entries: SiteCardEntry[], registry: HistorySiteRegistry }>}
+   * @returns {Promise<{ entries: SiteCardEntry[], registry: HistoryContainerRegistry }>}
    */
   async #getVisitsFromSiteRegistry() {
     const registry = await lazy.HistorySiteRegistry.create();
