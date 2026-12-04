@@ -10,6 +10,7 @@
 #include "NeckoCommon.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/PreloadHashKey.h"
+#include "mozilla/dom/FetchPriority.h"
 #include "mozilla/dom/ipc/IdType.h"
 #include "mozilla/net/NeckoChannelParams.h"
 #include "nsHashtablesFwd.h"
@@ -161,6 +162,9 @@ class EarlyHintPreloader final : public nsIStreamListener,
                        nsICookieJarSettings* aCookieJarSettings,
                        uint64_t aBrowsingContextID);
   void PriorizeAsPreload();
+  static int32_t PriorityAdjustmentFor(ASDestination aDestination,
+                                       bool aBlocking, bool aFromScriptElement,
+                                       dom::FetchPriority aFetchPriority);
   void SetLinkHeader(const LinkHeader& aLinkHeader);
 
   nsCOMPtr<nsIChannel> mChannel;
@@ -190,6 +194,9 @@ class EarlyHintPreloader final : public nsIStreamListener,
   // preload.
   bool mBlocking = false;
   nsString mInitiatorType;
+  // fetchpriority handling, as the document would apply it to the same load.
+  dom::FetchPriority mFetchPriority = dom::FetchPriority::Auto;
+  int32_t mPriorityAdjustment = 0;
   nsCOMPtr<nsIParentChannel> mParent;
   // Set to true after we've received the last OnStopRequest, and shouldn't
   // setup a reference from the ParentChannelListener to the replacement
