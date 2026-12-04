@@ -64,6 +64,7 @@
 #if defined(XP_WIN)
 #  include <mstcpip.h>
 #  include <winsock2.h>
+#  include "mozilla/WindowsVersion.h"
 #elif defined(XP_UNIX)
 #  include <errno.h>
 #  include <netinet/tcp.h>
@@ -1570,6 +1571,34 @@ nsresult nsSocketTransport::InitiateSocket() {
                          sizeof(notsentLowat)) != 0) {
             NS_WARNING("nsSocketTransport: Failed setting TCP_NOTSENT_LOWAT");
           }
+        }
+      }
+    }
+  }
+#endif
+
+#if defined(SO_RANDOMIZE_PORT) || defined(SO_RANDOMPORT)
+  if (StaticPrefs::network_tcp_randomize_source_port() && !mReuseAddrPort) {
+    PRFileDesc* bottom = PR_GetIdentitiesLayer(fd, PR_NSPR_IO_LAYER);
+    if (bottom) {
+      PROsfd sock = PR_FileDesc2NativeHandle(bottom);
+      if (sock != -1) {
+#  if defined(SO_RANDOMIZE_PORT)
+        // Older Windows builds may fall back to the first free port in the
+        // range instead of a random one, and reuse ports too quickly.
+        static const bool sSupported = IsWin1122H2OrLater();
+        DWORD on = 1;
+        int err = 0;
+        if (sSupported) {
+          err = setsockopt(sock, SOL_SOCKET, SO_RANDOMIZE_PORT,
+                           reinterpret_cast<const char*>(&on), sizeof(on));
+        }
+#  else
+        int on = 1;
+        int err = setsockopt(sock, SOL_SOCKET, SO_RANDOMPORT, &on, sizeof(on));
+#  endif
+        if (err != 0) {
+          SOCKET_LOG(("  Failed setting random source port option\n"));
         }
       }
     }

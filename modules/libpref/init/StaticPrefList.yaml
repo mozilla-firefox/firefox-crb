@@ -18115,6 +18115,15 @@
   value: 32768
   mirror: always
 
+# Ask the OS to pick a random ephemeral source port for outgoing TCP
+# connections (SO_RANDOMIZE_PORT on Windows 11 22H2+, SO_RANDOMPORT on macOS).
+# This prevents sites from counting connections made by other tabs.
+# Linux 5.12+ already randomizes ephemeral ports so this is a no-op there.
+- name: network.tcp.randomize_source_port
+  type: RelaxedAtomicBool
+  value: @IS_NIGHTLY_BUILD@
+  mirror: always
+
 # Whether to redirect a failing request to an essential domain
 # to a fallback domain that hosts the same content.
 - name: network.essential_domains_fallback

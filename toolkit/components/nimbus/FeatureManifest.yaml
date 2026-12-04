@@ -4066,6 +4066,20 @@ networkingDenyIpAddrAny:
         branch: default
         pref: network.socket.ip_addr_any.disabled
 
+networkingRandomizeSourcePort:
+  description: "Firefox Networking (Necko) TCP source port randomization"
+  owner: vgosu@mozilla.com
+  hasExposure: false
+  variables:
+    enabled:
+      description: >-
+        Whether outgoing TCP connections ask the OS for a random ephemeral
+        source port (Windows 11 22H2+ and macOS only)
+      type: boolean
+      setPref:
+        branch: default
+        pref: network.tcp.randomize_source_port
+
 compressionDictionaries:
   description: HTTP Compression Dictionaries
   owner: rjesup@mozilla.com

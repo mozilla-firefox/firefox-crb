@@ -1947,6 +1947,8 @@ skip-if = [
 
 ["test_synthesized_response.js"]
 
+["test_tcp_randomize_source_port.js"]
+
 ["test_tcpsocket_tls_open_race.js"]
 
 ["test_te_remove.js"]
