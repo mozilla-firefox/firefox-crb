@@ -1967,25 +1967,6 @@ bool imgLoader::ValidateEntry(
     FetchPriority aFetchPriority, const nsAString& aInitiatorType) {
   LOG_SCOPE(gImgLog, "imgLoader::ValidateEntry");
 
-  // If the expiration time is zero, then the request has not gotten far enough
-  // to know when it will expire, or we know it will never expire (see
-  // nsContentUtils::GetSubresourceCacheValidationInfo).
-  bool hasExpired = aEntry->GetExpiryTime().IsExpired();
-
-  // Special treatment for file URLs - aEntry has expired if file has changed
-  if (nsCOMPtr<nsIFileURL> fileUrl = do_QueryInterface(aURI)) {
-    uint32_t lastModTime = aEntry->GetLoadTime();
-    nsCOMPtr<nsIFile> theFile;
-    if (NS_SUCCEEDED(fileUrl->GetFile(getter_AddRefs(theFile)))) {
-      PRTime fileLastMod;
-      if (NS_SUCCEEDED(theFile->GetLastModifiedTime(&fileLastMod))) {
-        // nsIFile uses millisec, NSPR usec.
-        fileLastMod *= 1000;
-        hasExpired = SecondsFromPRTime((PRTime)fileLastMod) > lastModTime;
-      }
-    }
-  }
-
   RefPtr<imgRequest> request(aEntry->GetRequest());
 
   if (!request) {
@@ -2018,6 +1999,26 @@ bool imgLoader::ValidateEntry(
     if (MOZ_UNLIKELY(ChaosMode::isActive(ChaosFeature::ImageCache))) {
       if (ChaosMode::randomUint32LessThan(4) < 1) {
         return false;
+      }
+    }
+
+    // If the expiration time is zero, then the request has not gotten far
+    // enough to know when it will expire, or we know it will never expire (see
+    // nsContentUtils::GetSubresourceCacheValidationInfo).
+    bool hasExpired = aEntry->GetExpiryTime().IsExpired();
+
+    // Special treatment for file URLs - aEntry has expired if file has changed.
+    // This does main thread I/O, so only do it when the result is needed.
+    if (nsCOMPtr<nsIFileURL> fileUrl = do_QueryInterface(aURI)) {
+      uint32_t lastModTime = aEntry->GetLoadTime();
+      nsCOMPtr<nsIFile> theFile;
+      if (NS_SUCCEEDED(fileUrl->GetFile(getter_AddRefs(theFile)))) {
+        PRTime fileLastMod;
+        if (NS_SUCCEEDED(theFile->GetLastModifiedTime(&fileLastMod))) {
+          // nsIFile uses millisec, NSPR usec.
+          fileLastMod *= 1000;
+          hasExpired = SecondsFromPRTime((PRTime)fileLastMod) > lastModTime;
+        }
       }
     }
 
