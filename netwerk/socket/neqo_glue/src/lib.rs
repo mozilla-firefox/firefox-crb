@@ -547,7 +547,10 @@ impl NeqoHttp3Conn {
             .pacing(pacing_enabled)
             .spurious_recovery(spurious_recovery)
             .abe(static_prefs::pref!("network.http.http3.abe"))
-            .hystart_css_baseline(css_baseline);
+            .hystart_css_baseline(css_baseline)
+            .plaintext_resumption_export(static_prefs::pref!(
+                "network.ssl_tokens_cache_persistence"
+            ));
 
         // 0 means "use neqo's spec-compliant default PTO scaling".
         if fast_pto > 0 {
@@ -2239,6 +2242,7 @@ pub enum Http3Event {
     },
     ResumptionToken {
         expire_in: u64, // microseconds
+        plaintext_secret: bool,
     },
     EchFallbackAuthenticationNeeded,
     WebTransport(WebTransportEventExternal),
@@ -2344,7 +2348,10 @@ pub extern "C" fn neqo_http3conn_event(
                     let e = (token.expiration_time() - Instant::now()).as_micros();
                     u64::try_from(e).map_or(Http3Event::NoEvent, |expire_in| {
                         data.extend_from_slice(token.as_ref());
-                        Http3Event::ResumptionToken { expire_in }
+                        Http3Event::ResumptionToken {
+                            expire_in,
+                            plaintext_secret: token.is_plaintext(),
+                        }
                     })
                 } else {
                     Http3Event::NoEvent

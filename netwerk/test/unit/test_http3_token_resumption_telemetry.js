@@ -3,8 +3,9 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Tests the token telemetry of HTTP/3 connections: rejected and failed tokens in
-// network.ssl_token_resumption, and network.ssl_token_cache_wrapped_not_persisted
-// for the tokens HTTP/3 stores, whose secrets are never exported in plaintext.
+// network.ssl_token_resumption, and that HTTP/3 tokens never count toward
+// network.ssl_token_cache_wrapped_not_persisted, as neqo exports their secrets
+// in plaintext whenever persistence is enabled.
 
 "use strict";
 
@@ -125,17 +126,14 @@ add_task(
   }
 );
 
-add_task(async function test_wrapped_token_counted_only_with_persistence() {
-  for (let [persist, expected] of [
-    [false, null],
-    [true, 1],
-  ]) {
+add_task(async function test_h3_token_not_counted_as_wrapped() {
+  for (let persist of [false, true]) {
     await resetTokensAndTelemetry();
     Services.prefs.setBoolPref("network.ssl_tokens_cache_persistence", persist);
     await openFreshH3Connection();
     Assert.equal(
       Glean.network.sslTokenCacheWrappedNotPersisted.testGetValue(),
-      expected
+      null
     );
   }
 });

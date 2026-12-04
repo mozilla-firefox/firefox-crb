@@ -16612,6 +16612,7 @@
   type: RelaxedAtomicBool
   value: false
   mirror: always
+  rust: true
 
 # The maximum allowed length for a URL - 1MB default.
 - name: network.standard-url.max-length
