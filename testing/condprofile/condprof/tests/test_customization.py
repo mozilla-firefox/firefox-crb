@@ -17,7 +17,13 @@ def test_get_customizations_lists_bundled_files():
     names = sorted(
         os.path.basename(path) for path in customization.get_customizations()
     )
-    assert names == ["default.json", "qm_use.json", "webext.json", "youtube.json"]
+    assert names == [
+        "default.json",
+        "qm_init.json",
+        "qm_use.json",
+        "webext.json",
+        "youtube.json",
+    ]
 
 
 def test_find_customization_by_name():
