@@ -112,4 +112,10 @@
     <issue id="IconXmlAndPng">
         <ignore regexp="ic_logo_wordmark_normal" />
     </issue>
+    <!-- Checks about shipped code (API levels, permissions, security, resource leaks, performance and
+         logging) that don't apply to test sources. -->
+    <issue id="ApplySharedPref,AuthLeak,AutoboxingStateCreation,CommitTransaction,DiscouragedApi,DiscouragedPrivateApi,FactCollect,FetchResponseClose,ForegroundServiceType,HandlerLeak,InlinedApi,LogConditional,MissingFirebaseInstanceTokenRefresh,MissingPermission,NewApi,NoSystemCurrentTimeMillis,NotifyUsage,ObsoleteSdkInt,PrivateApi,QueryPermissionsNeeded,Range,Recycle,Resources.GetDimensionPixelSizeInsteadOfPixelSizeFor,RestrictedApi,SdCardPath,SetJavaScriptEnabled,SetTextI18n,SetWorldReadable,SetWorldWritable,SourceLockedOrientationActivity,StaticFieldLeak,SwitchIntDef,UnnecessaryArrayInit,UnsafeCompatGetDrawable,UseCompatLoadingForDrawables,UseKtx,UseRequireInsteadOfGet">
+        <ignore path="**/src/test/**" />
+        <ignore path="**/src/androidTest/**" />
+    </issue>
 </lint>
