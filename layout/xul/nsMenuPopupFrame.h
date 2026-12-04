@@ -446,7 +446,15 @@ class nsMenuPopupFrame final : public nsBlockFrame, public nsIWidgetListener {
     return false;
   }
 
-  void ShowWithPositionedEvent() { mPopupState = ePopupPositioning; }
+  void ShowWithPositionedEvent(bool aIsContextMenu, bool aSelectFirstItem) {
+    mPopupState = ePopupPositioning;
+    mPositioningIsContextMenu = aIsContextMenu;
+    mPositioningSelectFirstItem = aSelectFirstItem;
+  }
+  bool PositioningIsContextMenu() const { return mPositioningIsContextMenu; }
+  bool PositioningSelectFirstItem() const {
+    return mPositioningSelectFirstItem;
+  }
 
   // Checks for the anchor to change and either moves or hides the popup
   // accordingly. The original position of the anchor should be supplied as
@@ -652,6 +660,11 @@ class nsMenuPopupFrame final : public nsBlockFrame, public nsIWidgetListener {
 
   // Whether we have a pending `popuppositioned` event.
   bool mPendingPositionedEvent = false;
+
+  // The ShowPopupCallback arguments to use once the popuppositioned event that
+  // completes opening the popup has been dispatched.
+  bool mPositioningIsContextMenu = false;
+  bool mPositioningSelectFirstItem = false;
 
   // Whether this popup is source of D&D operation. We can't close such
   // popup on Wayland as it cancel whole D&D operation.
