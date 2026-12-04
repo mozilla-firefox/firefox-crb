@@ -6,6 +6,7 @@
 
 #if defined(XP_WIN)
 #  include <windows.h>
+#  include <winternl.h>
 
 #  include "nsIMemoryReporter.h"
 #endif
@@ -22,6 +23,18 @@
 #if defined(MOZ_MEMORY)
 #  include "mozmemory.h"
 #endif  // MOZ_MEMORY
+
+#if defined(XP_WIN) && defined(MOZ_MEMORY)
+#  include <atomic>
+
+#  include "mozilla/ClearOnShutdown.h"
+#  include "mozilla/ProfilerMarkers.h"
+#  include "mozilla/StaticMutex.h"
+#  include "mozilla/StaticPtr.h"
+#  include "mozilla/TaskController.h"
+#  include "mozilla/TimeStamp.h"
+#  include "nsString.h"
+#endif
 
 using namespace mozilla;
 
@@ -59,6 +72,114 @@ class LowEventsReporter final : public nsIMemoryReporter {
 NS_IMPL_ISUPPORTS(LowEventsReporter, nsIMemoryReporter)
 
 #endif  // defined(XP_WIN)
+
+#if defined(XP_WIN) && defined(MOZ_MEMORY)
+StaticMutex sCommitConditionMutex;
+
+// Windows sets these kernel events when the system commit charge gets close to
+// the commit limit. Every process then purges all its dirty pages, so that an
+// allocation that is failing and retrying in another process can succeed.
+struct CommitCondition {
+  const wchar_t* const mPath;
+  const char* const mName;
+  HANDLE mEvent = nullptr;
+  HANDLE mWait MOZ_GUARDED_BY(sCommitConditionMutex) = nullptr;
+  HANDLE mRearmTimer MOZ_GUARDED_BY(sCommitConditionMutex) = nullptr;
+};
+
+CommitCondition sCommitConditions[] = {
+    {.mPath = L"\\KernelObjects\\HighCommitCondition",
+     .mName = "HighCommitCondition"},
+    {.mPath = L"\\KernelObjects\\MaximumCommitCondition",
+     .mName = "MaximumCommitCondition"},
+};
+
+// The events stay set as long as the condition holds, so after each purge
+// we wait a bit before waiting on the event again.
+constexpr DWORD kCommitConditionRearmMs = 1000;
+
+void ArmCommitCondition(CommitCondition* aCond)
+    MOZ_REQUIRES(sCommitConditionMutex);
+
+void ReduceCommit(const char* aCondition) {
+  TimeStamp start = TimeStamp::Now();
+  jemalloc_free_dirty_pages();
+  PROFILER_MARKER_TEXT("CommitCondition", GCCC,
+                       MarkerOptions(MarkerThreadId::MainThread(),
+                                     MarkerTiming::IntervalUntilNowFrom(start)),
+                       nsDependentCString(aCondition));
+}
+
+// Main-thread-only arenas (the DOM arenas) can only be touched from the main
+// thread, so reduce the commit once more from there, with a task of the
+// highest priority.
+// The task is allocated once up front, since it is queued when allocations
+// are likely to fail.
+class ReduceMainThreadCommitTask final : public Task {
+ public:
+  ReduceMainThreadCommitTask()
+      : Task(Kind::MainThreadOnly, EventQueuePriority::Control) {}
+
+  bool GetName(nsACString& aName) override {
+    aName.AssignLiteral("ReduceMainThreadCommit");
+    return true;
+  }
+
+  // Queues the task unless it is already queued.
+  void MaybeQueue() MOZ_REQUIRES(sCommitConditionMutex) {
+    if (!mQueued.exchange(true)) {
+      TaskController::Get()->AddTask(do_AddRef(this));
+    }
+  }
+
+  TaskResult Run() override {
+    mQueued = false;
+    ReduceCommit("MainThread");
+    return TaskResult::Complete;
+  }
+
+ private:
+  ~ReduceMainThreadCommitTask() = default;
+
+  std::atomic<bool> mQueued{false};
+};
+
+// The waits are never unregistered, so the task is dropped at shutdown under
+// the lock instead.
+StaticRefPtr<ReduceMainThreadCommitTask> sReduceMainThreadCommitTask
+    MOZ_GUARDED_BY(sCommitConditionMutex);
+
+void CALLBACK OnCommitConditionRearm(PVOID aParam, BOOLEAN) {
+  auto* cond = static_cast<CommitCondition*>(aParam);
+  StaticMutexAutoLock lock(sCommitConditionMutex);
+  ::DeleteTimerQueueTimer(nullptr, cond->mRearmTimer, nullptr);
+  cond->mRearmTimer = nullptr;
+  ArmCommitCondition(cond);
+}
+
+void CALLBACK OnCommitCondition(PVOID aParam, BOOLEAN) {
+  auto* cond = static_cast<CommitCondition*>(aParam);
+  ReduceCommit(cond->mName);
+
+  StaticMutexAutoLock lock(sCommitConditionMutex);
+  // Registered with WT_EXECUTEONLYONCE, so the wait is done. Without a
+  // completion event this does not block.
+  ::UnregisterWaitEx(cond->mWait, nullptr);
+  cond->mWait = nullptr;
+  if (sReduceMainThreadCommitTask) {
+    sReduceMainThreadCommitTask->MaybeQueue();
+  }
+  ::CreateTimerQueueTimer(&cond->mRearmTimer, nullptr, OnCommitConditionRearm,
+                          cond, kCommitConditionRearmMs, 0, WT_EXECUTEONLYONCE);
+}
+
+void ArmCommitCondition(CommitCondition* aCond)
+    MOZ_REQUIRES(sCommitConditionMutex) {
+  ::RegisterWaitForSingleObject(&aCond->mWait, aCond->mEvent, OnCommitCondition,
+                                aCond, INFINITE, WT_EXECUTEONLYONCE);
+}
+
+#endif  // defined(XP_WIN) && defined(MOZ_MEMORY)
 
 /**
  * This runnable is executed in response to a memory-pressure event; we spin
@@ -165,6 +286,61 @@ void Init() {
   RegisterLowMemoryEventsPhysicalDistinguishedAmount(
       LowMemoryEventsPhysicalDistinguishedAmount);
 #endif  // defined(XP_WIN)
+
+  StartCommitConditionWatcher();
+}
+
+void OpenCommitConditionEventsEarly() {
+#if defined(XP_WIN) && defined(MOZ_MEMORY)
+  static bool sOpened = false;
+  if (sOpened) {
+    return;
+  }
+  sOpened = true;
+
+  using NtOpenEventFn =
+      NTSTATUS(NTAPI*)(PHANDLE, ACCESS_MASK, POBJECT_ATTRIBUTES);
+  auto ntOpenEvent = reinterpret_cast<NtOpenEventFn>(
+      ::GetProcAddress(::GetModuleHandleW(L"ntdll.dll"), "NtOpenEvent"));
+  if (!ntOpenEvent) {
+    return;
+  }
+
+  for (auto& cond : sCommitConditions) {
+    UNICODE_STRING name;
+    name.Buffer = const_cast<PWSTR>(cond.mPath);
+    name.Length = USHORT(wcslen(cond.mPath) * sizeof(wchar_t));
+    name.MaximumLength = name.Length + sizeof(wchar_t);
+    OBJECT_ATTRIBUTES attrs;
+    InitializeObjectAttributes(&attrs, &name, 0, nullptr, nullptr);
+    if (ntOpenEvent(&cond.mEvent, SYNCHRONIZE, &attrs) < 0) {
+      cond.mEvent = nullptr;
+    }
+  }
+#endif
+}
+
+void StartCommitConditionWatcher() {
+#if defined(XP_WIN) && defined(MOZ_MEMORY)
+  MOZ_ASSERT(NS_IsMainThread());
+  OpenCommitConditionEventsEarly();
+
+  RunOnShutdown(
+      [] {
+        StaticMutexAutoLock lock(sCommitConditionMutex);
+        sReduceMainThreadCommitTask = nullptr;
+      },
+      ShutdownPhase::XPCOMShutdown);
+
+  StaticMutexAutoLock lock(sCommitConditionMutex);
+  MOZ_ASSERT(!sReduceMainThreadCommitTask);
+  sReduceMainThreadCommitTask = new ReduceMainThreadCommitTask();
+  for (auto& cond : sCommitConditions) {
+    if (cond.mEvent) {
+      ArmCommitCondition(&cond);
+    }
+  }
+#endif
 }
 
 }  // namespace AvailableMemoryTracker
