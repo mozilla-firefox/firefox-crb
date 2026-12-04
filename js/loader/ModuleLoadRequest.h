@@ -121,10 +121,6 @@ class ModuleLoadRequest final : public ScriptLoadRequest {
 
   bool IsErroredLoadingImports() const { return mErroredLoadingImports; }
 
-  void UpdateReferrerPolicy(mozilla::dom::ReferrerPolicy aReferrerPolicy) {
-    FetchInfo()->UpdateReferrerPolicy(aReferrerPolicy);
-  }
-
  public:
   // Fields.
   const Kind mKind;

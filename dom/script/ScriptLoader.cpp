@@ -2168,6 +2168,28 @@ ScriptLoadRequest* ScriptLoader::LookupPreloadRequest(
     return nullptr;
   }
 
+  // A preload started from an Early Hint is created before the document's
+  // <meta name=referrer> is parsed, so its referrer policy can differ from the
+  // element's.  Use the element's, so that the script is cached under the key
+  // later loads look up, unless the cache already has it under that key.
+  ReferrerPolicy referrerPolicy = GetReferrerPolicy(aElement);
+  if (request->mEarlyHintPreloaderId &&
+      !request->GetScriptLoadContext()->mIsEarlyHintFromDocument &&
+      request->IsClassicScript() &&
+      request->ReferrerPolicy() != referrerPolicy) {
+    if (mCache && !request->IsRetrievedFromMemoryCache()) {
+      ScriptHashKey key(this, request, referrerPolicy, request->FetchOptions(),
+                        request->URI());
+      auto cacheResult = mCache->Lookup(*this, key, /* aSyncLoad = */ true);
+      if (cacheResult.mState == CachedSubResourceState::Complete &&
+          cacheResult.mCompleteValue->IsCachedStencil()) {
+        request->Cancel();
+        return nullptr;
+      }
+    }
+    request->UpdateReferrerPolicy(referrerPolicy);
+  }
+
   if (StaticPrefs::dom_multiple_import_maps_enabled()) {
     // During preload, the resolved module specifiers are stored in the module
     // script. Now the preload request is reused, so adding the resolved
