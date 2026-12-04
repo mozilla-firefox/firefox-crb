@@ -299,9 +299,12 @@ uint32_t AccessibleWrap::GetFlags(Accessible* aAccessible) {
   return flags;
 }
 
-void AccessibleWrap::GetRoleDescription(role aRole, AccAttributes* aAttributes,
+void AccessibleWrap::GetRoleDescription(Accessible* aAccessible, role aRole,
+                                        AccAttributes* aAttributes,
                                         nsAString& aGeckoRole,
                                         nsAString& aRoleDescription) {
+  GetAccService()->GetStringRole(aRole, aGeckoRole);
+
   if (aRole == roles::HEADING && aAttributes) {
     // The heading level is an attribute, so we need that.
     nsAutoString headingLevel;
@@ -314,9 +317,16 @@ void AccessibleWrap::GetRoleDescription(role aRole, AccAttributes* aAttributes,
     }
   }
 
-  if ((aRole == roles::LANDMARK || aRole == roles::REGION) && aAttributes) {
+  if ((aRole == roles::LANDMARK || aRole == roles::REGION) && aAccessible) {
+    if (nsStaticAtom* landmark = aAccessible->LandmarkRole()) {
+      if (LocalizeLandmark(landmark, aRoleDescription)) {
+        return;
+      }
+    }
+
     nsAutoString xmlRoles;
-    if (aAttributes->GetAttribute(nsGkAtoms::xmlroles, xmlRoles)) {
+    if (aAttributes &&
+        aAttributes->GetAttribute(nsGkAtoms::xmlroles, xmlRoles)) {
       nsWhitespaceTokenizer tokenizer(xmlRoles);
       while (tokenizer.hasMoreTokens()) {
         if (LocalizeString(tokenizer.nextToken(), aRoleDescription)) {
@@ -326,10 +336,7 @@ void AccessibleWrap::GetRoleDescription(role aRole, AccAttributes* aAttributes,
     }
   }
 
-  GetAccService()->GetStringRole(aRole, aGeckoRole);
-  nsAutoString stringRoleToken(aGeckoRole);
-  stringRoleToken.StripWhitespace();
-  LocalizeString(stringRoleToken, aRoleDescription);
+  LocalizeRole(aRole, aRoleDescription);
 }
 
 int32_t AccessibleWrap::AndroidClass(Accessible* aAccessible) {

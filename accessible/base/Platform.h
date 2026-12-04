@@ -10,14 +10,12 @@
 #include "Units.h"
 #include "nsStringFwd.h"
 
-#if defined(ANDROID)
-#  include "nsTArray.h"
-#endif
-
-#ifdef MOZ_WIDGET_COCOA
+#if defined(ANDROID) || defined(MOZ_WIDGET_COCOA)
 #  include "mozilla/a11y/Role.h"
 #  include "nsTArray.h"
 #endif
+
+class nsStaticAtom;
 
 namespace mozilla {
 namespace a11y {
@@ -133,6 +131,8 @@ void PlatformScrollingEvent(Accessible* aTarget, uint32_t aEventType,
                             uint32_t aMaxScrollX, uint32_t aMaxScrollY);
 
 bool LocalizeString(const nsAString& aToken, nsAString& aLocalized);
+void LocalizeRole(role aRole, nsAString& aLocalized);
+bool LocalizeLandmark(nsStaticAtom* aLandmark, nsAString& aLocalized);
 #endif
 
 #ifdef MOZ_WIDGET_COCOA

@@ -844,7 +844,7 @@ void SessionAccessibility::PopulateNodeInfo(
   nsAutoString geckoRole;
   nsAutoString roleDescription;
   if (virtualViewID != kNoID) {
-    AccessibleWrap::GetRoleDescription(role, attributes, geckoRole,
+    AccessibleWrap::GetRoleDescription(aAccessible, role, attributes, geckoRole,
                                        roleDescription);
   }
 
