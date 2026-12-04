@@ -32,8 +32,8 @@ static nsresult NormalizeModuleNameOut(const char* moduleNameIn,
   }
 
   nsAutoString localizedRootModuleName;
-  nsresult rv =
-      GetPIPNSSBundleString("RootCertModuleName", localizedRootModuleName);
+  nsresult rv = GetPIPNSSString("pipnss-root-cert-module-name"_ns,
+                                localizedRootModuleName);
   if (NS_FAILED(rv)) {
     return rv;
   }
