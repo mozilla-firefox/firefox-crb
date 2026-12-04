@@ -233,7 +233,8 @@ def png_bytes(im):
 
 def write_sheets(path, heading, blocks, fonts):
     """Write the blocks as `path`, a .png, or as its stem plus -1.png, -2.png
-    and so on when one image would exceed SHEET_LIMIT; return the paths."""
+    and so on when one image would exceed SHEET_LIMIT; return a (path, number
+    of blocks on it) pair per image, in order."""
     parts = [blocks]
     encoded = None
     while True:
@@ -258,7 +259,7 @@ def write_sheets(path, heading, blocks, fonts):
                 file=sys.stderr,
             )
         out.write_bytes(data)
-        paths.append(out)
+        paths.append((out, len(parts[i])))
     return paths
 
 
@@ -450,7 +451,7 @@ def main():
             blocks.append(block)
             if left_out:
                 print(f"pair {i}: no difference drawn, since {left_out}")
-    for path in write_sheets(out, args.title, blocks, sheet_fonts):
+    for path, _ in write_sheets(out, args.title, blocks, sheet_fonts):
         print(f"wrote {path}")
     return 0
 
