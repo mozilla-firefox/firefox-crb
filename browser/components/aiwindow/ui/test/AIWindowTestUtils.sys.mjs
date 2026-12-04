@@ -1149,6 +1149,12 @@ export const AIWindowTestUtils = {
    *   each streamed chunk. Defaults to 0.
    * @property {(index: number) => Promise<void>|void} [beforeStreamChunk]
    *   Called before sending each text chunk; may pause the stream.
+   * @property {string|null} [finishReason] - `finish_reason` sent with the
+   *   last streamChunks chunk, or null to end the stream without one.
+   *   Defaults to "stop".
+   * @property {object|null} [streamError] - When set, the stream fails after
+   *   streamChunks with this error payload instead of finishing, like a server
+   *   that errors mid-reply. Defaults to null.
    * @property {MockToolCall|null} [toolCall] - When non-null, the first
    *   streaming request that includes tools will respond with this tool call
    *   instead of text content. A subsequent request containing the tool result
@@ -1181,6 +1187,8 @@ export const AIWindowTestUtils = {
     streamChunks = ["Hello from mock."],
     streamChunkDelayMs = 0,
     beforeStreamChunk,
+    finishReason = "stop",
+    streamError = null,
     toolCall = null,
     followupChunks = ["Tool complete."],
     onRequest,
@@ -1325,12 +1333,19 @@ export const AIWindowTestUtils = {
                   index: 0,
                   delta: { content: chunk },
                   finish_reason:
-                    index === streamChunks.length - 1 ? "stop" : null,
+                    index === streamChunks.length - 1 && !streamError
+                      ? finishReason
+                      : null,
                 },
               ],
             });
           }
 
+          if (streamError) {
+            sendSSE({ error: streamError });
+            response.finish();
+            return;
+          }
           response.write("data: [DONE]\n\n");
           response.finish();
         })();

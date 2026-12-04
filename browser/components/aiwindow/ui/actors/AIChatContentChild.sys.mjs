@@ -26,6 +26,9 @@ export class AIChatContentChild extends JSWindowActorChild {
     "AIChatContent:TruncateConversation": {
       event: "aiChatContentActor:truncate",
     },
+    "AIChatContent:RemoveMessage": {
+      event: "aiChatContentActor:remove-message",
+    },
     "AIChatContent:RemoveAppliedMemory": {
       event: "aiChatContentActor:remove-applied-memory",
     },
