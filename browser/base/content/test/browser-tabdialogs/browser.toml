@@ -12,5 +12,7 @@ support-files = ["test_page.html"]
 ["browser_tabdialogbox_focus.js"]
 https_first_disabled = true
 
+["browser_tabdialogbox_narrow_browser.js"]
+
 ["browser_tabdialogbox_navigation.js"]
 https_first_disabled = true
