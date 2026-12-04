@@ -7,7 +7,6 @@
 #include "mozilla/ClearOnShutdown.h"
 #include "mozilla/StaticPrefs_fission.h"
 #include "mozilla/dom/ProcessIsolation.h"
-#include "nsILoginInfo.h"
 #include "nsILoginManager.h"
 #include "nsIObserver.h"
 #include "nsIXULRuntime.h"
@@ -56,6 +55,9 @@ void LoginDetectionService::MaybeStartMonitoring() {
     // submission detection heuristic. As for removing logins, it doesn't
     // provide security benefit just to NOT isolate the removed site. The site
     // will not be isolated when its permission expired.
+    //
+    // Only the origins are fetched, which doesn't decrypt the logins, as that
+    // prompts for the primary password on desktop.
     FetchLogins();
   }
 
@@ -83,7 +85,7 @@ void LoginDetectionService::FetchLogins() {
     return;
   }
 
-  (void)loginManager->GetAllLoginsWithCallback(this);
+  (void)loginManager->GetAllLoginOriginsWithCallback(this);
 }
 
 void LoginDetectionService::UnregisterObserver() {
@@ -123,14 +125,11 @@ NS_IMETHODIMP LoginDetectionService::IsLoginsLoaded(bool* aResult) {
 ///////////////////////////////////////////////////////////////////////////////
 // nsILoginSearchObserver implementation
 NS_IMETHODIMP
-LoginDetectionService::OnSearchComplete(
-    const nsTArray<RefPtr<nsILoginInfo>>& aLogins) {
+LoginDetectionService::OnOriginSearchComplete(
+    const nsTArray<nsCString>& aOrigins) {
   // Add all origins with saved passwords to the permission manager.
-  for (const auto& login : aLogins) {
-    nsString origin;
-    login->GetOrigin(origin);
-
-    AddHighValuePermission(NS_ConvertUTF16toUTF8(origin),
+  for (const auto& origin : aOrigins) {
+    AddHighValuePermission(origin,
                            mozilla::dom::kHighValueHasSavedLoginPermission);
   }
 

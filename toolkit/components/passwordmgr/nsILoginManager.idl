@@ -11,12 +11,12 @@ interface nsIPropertyBag;
 interface nsILoginSearchCallback : nsISupports
 {
   /**
-   * Called when a search is complete and the results are ready.
+   * Called when a search for the origins of all saved logins is complete.
    *
-   * @param aLogins
-   *        Logins found in the search.
+   * @param aOrigins
+   *        The distinct origins of all saved logins.
    */
-  void onSearchComplete(in Array<nsILoginInfo> aLogins);
+  void onOriginSearchComplete(in Array<AUTF8String> aOrigins);
 };
 
 [scriptable, uuid(406c5518-b20d-411c-bf01-1b1b545dab64)]
@@ -145,13 +145,14 @@ interface nsILoginManager : nsISupports {
   Promise getAllLogins();
 
   /**
-   * Like getAllLogins, but with a callback returning the search results.
+   * Fetch the distinct origins of all saved logins.  The logins aren't
+   * decrypted, so this never prompts for the primary password.
    *
    * @param {nsILoginSearchCallback} aCallback
-   *        The interface to notify when the search is complete.
-   *
+   *        The interface whose onOriginSearchComplete is called with the
+   *        origins.
    */
-  void getAllLoginsWithCallback(in nsILoginSearchCallback aCallback);
+  void getAllLoginOriginsWithCallback(in nsILoginSearchCallback aCallback);
 
   /**
    * For migration purposes, asynchronously reencrypt all logins in the

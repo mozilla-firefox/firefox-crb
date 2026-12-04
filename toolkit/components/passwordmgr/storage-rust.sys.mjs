@@ -944,6 +944,17 @@ export class LoginManagerRustStorage {
   }
 
   /**
+   * Returns the distinct origins of all saved logins.  This never needs the
+   * encryption key, so it never prompts for the primary password.
+   *
+   * @returns {Promise<string[]>}
+   */
+  async getAllLoginOrigins() {
+    const candidates = await this.#storageAdapter.listCandidates();
+    return [...new Set(candidates.map(candidate => candidate.origin))];
+  }
+
+  /**
    * Store operations fail to decrypt whenever the primary password is not
    * available: the user cancelled the prompt, or the authenticator declined to
    * prompt because NSS already has one on screen. Callers expect

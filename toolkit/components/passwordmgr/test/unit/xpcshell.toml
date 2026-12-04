@@ -84,6 +84,8 @@ run-if = [
 
 ["test_findRelatedRealms.js"]
 
+["test_getAllLoginOrigins.js"]
+
 ["test_getFormFields.js"]
 
 ["test_getPasswordFields.js"]

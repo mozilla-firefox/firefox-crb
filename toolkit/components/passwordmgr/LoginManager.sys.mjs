@@ -356,13 +356,20 @@ LoginManager.prototype = {
   },
 
   /**
-   * Get a dump of all stored logins asynchronously. Used by the login detection service.
+   * Get the origins of all stored logins asynchronously, without decrypting
+   * them. Used by the login detection service.
    */
-  getAllLoginsWithCallback(aCallback) {
-    lazy.log.debug("Searching a list of all logins asynchronously.");
-    this.getAllLogins().then(logins => {
-      aCallback.onSearchComplete(logins);
-    });
+  getAllLoginOriginsWithCallback(aCallback) {
+    lazy.log.debug("Searching the origins of all logins asynchronously.");
+    this._getStorage()
+      .then(storage => storage.getAllLoginOrigins())
+      .catch(e => {
+        lazy.log.error("Failed to get the origins of the saved logins:", e);
+        return [];
+      })
+      .then(origins => {
+        aCallback.onOriginSearchComplete(origins);
+      });
   },
 
   /**

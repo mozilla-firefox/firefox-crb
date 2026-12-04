@@ -92,6 +92,17 @@ export class LoginManagerStorage extends LoginManagerStorage_json {
     return this._getLoginsAsync({}, includeDeleted);
   }
 
+  /**
+   * Returns a promise resolving to the distinct origins of all saved logins.
+   * GeckoView has no primary password, so fetching the logins can't prompt.
+   *
+   * @returns {Promise<string[]>}
+   */
+  async getAllLoginOrigins() {
+    const logins = await this.getAllLogins();
+    return [...new Set(logins.map(login => login.origin))];
+  }
+
   async searchLoginsAsync(matchData, includeDeleted) {
     this.log(
       `Searching for matching saved logins for origin: ${matchData.origin}`

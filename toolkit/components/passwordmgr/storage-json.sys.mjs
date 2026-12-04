@@ -548,6 +548,24 @@ export class LoginManagerStorage_json {
   }
 
   /**
+   * Returns the distinct origins of all saved logins, which are stored
+   * unencrypted, so this never prompts for the primary password.
+   *
+   * @returns {Promise<string[]>}
+   */
+  async getAllLoginOrigins() {
+    this._store.ensureDataReady();
+
+    return [
+      ...new Set(
+        this._store.data.logins
+          .filter(loginItem => !loginItem.deleted)
+          .map(loginItem => loginItem.hostname)
+      ),
+    ];
+  }
+
+  /**
    * Public wrapper around _searchLogins to convert the nsIPropertyBag to a
    * JavaScript object and decrypt the results.
    *
