@@ -5896,7 +5896,11 @@ bool ScriptLoader::MaybeCoalesceWithInFlightLoad(ScriptLoadRequest* aRequest,
     return false;
   }
 
-  LOG(("ScriptLoadRequest (%p): Waiting on in-flight load (%p)", aRequest,
+  if (!leader->IsFetching() && !CopyLoadedData(leader, aRequest)) {
+    return false;
+  }
+
+  LOG(("ScriptLoadRequest (%p): Waiting on load (%p) to run", aRequest,
        leader.get()));
 
   context->mIsCoalescedLoad = true;
@@ -5911,36 +5915,52 @@ ScriptLoadRequest* ScriptLoader::FindCoalescableLoad(
   nsAutoString charset;
   aRequest->GetScriptLoadContext()->GetHintCharset(charset);
 
-  for (ScriptLoadRequest* req = mLoadingAsyncRequests.getFirst(); req;
-       req = req->getNext()) {
-    ScriptLoadContext* context = req->GetScriptLoadContext();
-    if (!req->IsClassicScript() || !req->IsFetching() ||
-        context->mIsCoalescedLoad || req->IsRetrievedFromMemoryCache() ||
-        req->HasDirtyCache()) {
-      continue;
+  auto isCompatible = [&](ScriptLoadRequest* aCandidate) {
+    ScriptLoadContext* context = aCandidate->GetScriptLoadContext();
+    if (!aCandidate->IsClassicScript() || context->mIsCoalescedLoad ||
+        aCandidate->IsRetrievedFromMemoryCache() ||
+        aCandidate->HasDirtyCache()) {
+      return false;
     }
 
     bool sameURI = false;
-    if (NS_FAILED(req->URI()->Equals(aRequest->URI(), &sameURI)) || !sameURI) {
-      continue;
+    if (NS_FAILED(aCandidate->URI()->Equals(aRequest->URI(), &sameURI)) ||
+        !sameURI) {
+      return false;
     }
 
     // SRIMetadata::operator== only compares the algorithms, so only loads
     // without integrity metadata are shared.
-    if (req->CORSMode() != aRequest->CORSMode() ||
-        req->ReferrerPolicy() != aRequest->ReferrerPolicy() ||
-        !req->mIntegrity.IsEmpty() || !aRequest->mIntegrity.IsEmpty() ||
-        !req->TriggeringPrincipal()->Equals(aRequest->TriggeringPrincipal())) {
-      continue;
+    if (aCandidate->CORSMode() != aRequest->CORSMode() ||
+        aCandidate->ReferrerPolicy() != aRequest->ReferrerPolicy() ||
+        !aCandidate->mIntegrity.IsEmpty() || !aRequest->mIntegrity.IsEmpty() ||
+        !aCandidate->TriggeringPrincipal()->Equals(
+            aRequest->TriggeringPrincipal())) {
+      return false;
     }
 
-    nsAutoString leaderCharset;
-    context->GetHintCharset(leaderCharset);
-    if (leaderCharset != charset) {
-      continue;
-    }
+    nsAutoString candidateCharset;
+    context->GetHintCharset(candidateCharset);
+    return candidateCharset == charset;
+  };
 
-    return req;
+  for (ScriptLoadRequest* req = mLoadingAsyncRequests.getFirst(); req;
+       req = req->getNext()) {
+    if (req->IsFetching() && isCompatible(req)) {
+      return req;
+    }
+  }
+
+  // A load which finished but hasn't run can be shared until compilation
+  // takes its source text.
+  for (ScriptLoadRequest* req = mLoadedAsyncRequests.getFirst(); req;
+       req = req->getNext()) {
+    if (req->mState == ScriptLoadRequest::State::Ready &&
+        !req->GetScriptLoadContext()->CompileStarted() &&
+        req->getLoadedScript()->IsTextSource() &&
+        req->getLoadedScript()->IsUTF8Text() && isCompatible(req)) {
+      return req;
+    }
   }
   return nullptr;
 }
@@ -5960,37 +5980,40 @@ nsTArray<RefPtr<ScriptLoadRequest>> ScriptLoader::TakeCoalescedRequests(
   return followers;
 }
 
-void ScriptLoader::CopyLoadedDataToCoalescedRequests(
-    ScriptLoadRequest* aLeader) {
+bool ScriptLoader::CopyLoadedData(ScriptLoadRequest* aLeader,
+                                  ScriptLoadRequest* aFollower) {
   LoadedScript* source = aLeader->getLoadedScript();
   // Anything but UTF-8 text, e.g. a serialized stencil from the disk cache, is
   // left for the waiting requests to fetch themselves when they're readied.
   if (!source->IsTextSource() || !source->IsUTF8Text()) {
-    return;
+    return false;
   }
 
   const auto& text = source->ScriptText<Utf8Unit>();
+  LoadedScript* dest = aFollower->getLoadedScript();
+  dest->SetTextSource(aFollower->GetScriptLoadContext());
+  if (!dest->ScriptText<Utf8Unit>().append(text.begin(), text.length())) {
+    dest->SetUnknownDataType();
+    return false;
+  }
+  dest->SetReceivedScriptTextLength(source->ReceivedScriptTextLength());
+
+  aFollower->SetBaseURL(aLeader->BaseURL());
+  aFollower->mOriginPrincipal = aLeader->mOriginPrincipal;
+  if (aLeader->HasSourceMapURL()) {
+    aFollower->SetSourceMapURL(aLeader->GetSourceMapURL());
+  }
+  aFollower->GetScriptLoadContext()->SetClassificationFlags(
+      aLeader->GetScriptLoadContext()->GetClassificationFlags());
+  return true;
+}
+
+void ScriptLoader::CopyLoadedDataToCoalescedRequests(
+    ScriptLoadRequest* aLeader) {
   for (size_t i = 0; i < mCoalescedLeaders.Length(); ++i) {
-    if (mCoalescedLeaders[i] != aLeader) {
-      continue;
+    if (mCoalescedLeaders[i] == aLeader) {
+      CopyLoadedData(aLeader, mCoalescedFollowers[i]);
     }
-
-    ScriptLoadRequest* follower = mCoalescedFollowers[i];
-    LoadedScript* dest = follower->getLoadedScript();
-    dest->SetTextSource(follower->GetScriptLoadContext());
-    if (!dest->ScriptText<Utf8Unit>().append(text.begin(), text.length())) {
-      dest->SetUnknownDataType();
-      continue;
-    }
-    dest->SetReceivedScriptTextLength(source->ReceivedScriptTextLength());
-
-    follower->SetBaseURL(aLeader->BaseURL());
-    follower->mOriginPrincipal = aLeader->mOriginPrincipal;
-    if (aLeader->HasSourceMapURL()) {
-      follower->SetSourceMapURL(aLeader->GetSourceMapURL());
-    }
-    follower->GetScriptLoadContext()->SetClassificationFlags(
-        aLeader->GetScriptLoadContext()->GetClassificationFlags());
   }
 }
 

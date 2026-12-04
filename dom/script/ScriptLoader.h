@@ -881,14 +881,15 @@ class ScriptLoader final : public JS::loader::ScriptLoaderInterface {
   void MaybeMoveToLoadedList(ScriptLoadRequest* aRequest);
 
   // Makes aRequest, an async classic script which hasn't started loading, wait
-  // on an in-flight async load of the same resource.  Returns false if there
-  // is no compatible load to wait on.
+  // on an async load of the same resource which is in flight, or finished but
+  // not yet run.  Returns false if there is no compatible load to wait on.
   bool MaybeCoalesceWithInFlightLoad(ScriptLoadRequest* aRequest,
                                      nsIScriptElement* aElement,
                                      const nsAString& aNonce);
   ScriptLoadRequest* FindCoalescableLoad(ScriptLoadRequest* aRequest);
   nsTArray<RefPtr<ScriptLoadRequest>> TakeCoalescedRequests(
       ScriptLoadRequest* aLeader);
+  bool CopyLoadedData(ScriptLoadRequest* aLeader, ScriptLoadRequest* aFollower);
   void CopyLoadedDataToCoalescedRequests(ScriptLoadRequest* aLeader);
   // Called when aLeader is about to run, so that the requests waiting on it
   // run right after it, ahead of scripts its execution makes ready.
