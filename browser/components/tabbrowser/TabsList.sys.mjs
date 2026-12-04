@@ -814,18 +814,6 @@ export class TabsPanel extends TabsListBase {
     row._tabGroup = group;
 
     row.style.setProperty(
-      "--tab-group-color",
-      `var(--tab-group-${group.color})`
-    );
-    row.style.setProperty(
-      "--tab-group-color-invert",
-      `var(--tab-group-${group.color}-invert)`
-    );
-    row.style.setProperty(
-      "--tab-group-color-pale",
-      `var(--tab-group-${group.color}-pale)`
-    );
-    row.style.setProperty(
       "--tab-group-background-color",
       `var(--tab-group-${group.color})`
     );

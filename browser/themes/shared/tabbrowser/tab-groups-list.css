@@ -56,14 +56,10 @@ tab-groups-list {
   -moz-context-properties: fill, stroke;
   /* These variable values are set inline by the TabGroupsList component */
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-  fill: light-dark(var(--tab-group-color), var(--tab-group-color-invert));
+  fill: var(--tab-group-background-color);
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-  stroke: light-dark(var(--tab-group-color), var(--tab-group-color-invert));
+  stroke: var(--tab-group-background-color);
   @media -moz-pref("browser.nova.enabled") {
-    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-    fill: var(--tab-group-background-color);
-    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-    stroke: var(--tab-group-background-color);
     /* This icon is intentionally sized between existing icon-size tokens. */
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     width: 22px;
