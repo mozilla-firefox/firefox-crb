@@ -250,7 +250,7 @@ pub fn pub_key_to_uncompressed(key: EcPublicKey) -> Result<Vec<u8>, EcError> {
 }
 
 pub fn generate_private_key(curve: Curve) -> Result<EcPrivateKey, EcError> {
-    let key_pair = nss_rs::ec::ecdh_keygen(&nss_rs::ec::EcCurve::P256).unwrap();
+    let key_pair = nss_rs::ec::ecdh_keygen(nss_rs::ec::EcCurve::P256).unwrap();
     match curve {
         Curve::P256 => return Ok(EcPrivateKey::P256(key_pair.private)),
         Curve::X25519 => return Ok(EcPrivateKey::X25519(key_pair.private)),
@@ -456,7 +456,7 @@ pub fn private_key_ecdh(
 
 pub fn sign_p256(private_key: &PrivateKey, data: &[u8]) -> Result<Vec<u8>, EcError> {
     let mut hashed_data = Hash::hash(&Hash::Sha256, data);
-    let signature = nss_rs::ec::sign_ecdsa(private_key, hashed_data.as_mut()).unwrap();
+    let signature = nss_rs::ec::sign_ecdsa(private_key, None, hashed_data.as_mut()).unwrap();
     Ok(signature)
 }
 
@@ -564,7 +564,7 @@ pub fn verify_p256_(
 ) -> Result<bool, EcError> {
     let mut hashed_data = Hash::hash(&Hash::Sha256, data);
     let result =
-        nss_rs::ec::verify_ecdsa(public_key, hashed_data.as_mut(), &signature).unwrap();
+        nss_rs::ec::verify_ecdsa(public_key, None, hashed_data.as_mut(), &signature).unwrap();
     Ok(result)
 }
 
@@ -637,19 +637,19 @@ pub fn verify_ed25519(
 pub fn generate_keypair(curve: Curve) -> Result<KeyPair, EcError> {
     match curve {
         Curve::P256 => {
-            let key = nss_rs::ec::ecdh_keygen(&nss_rs::ec::EcCurve::P256).unwrap();
+            let key = nss_rs::ec::ecdh_keygen(nss_rs::ec::EcCurve::P256).unwrap();
             let secret: Vec<u8> = private_key_to_bytes(EcPrivateKey::P256(key.private))?;
             let public: Vec<u8> = pub_key_to_uncompressed(EcPublicKey::P256(key.public))?;
             return Ok(KeyPair { public, secret });
         }
         Curve::Ed25519 => {
-            let key = nss_rs::ec::ecdh_keygen(&nss_rs::ec::EcCurve::Ed25519).unwrap();
+            let key = nss_rs::ec::ecdh_keygen(nss_rs::ec::EcCurve::Ed25519).unwrap();
             let secret: Vec<u8> = private_key_to_bytes(EcPrivateKey::Ed25519(key.private))?;
             let public: Vec<u8> = pub_key_to_uncompressed(EcPublicKey::Ed25519(key.public))?;
             return Ok(KeyPair { public, secret });
         }
         Curve::X25519 => {
-            let key = nss_rs::ec::ecdh_keygen(&nss_rs::ec::EcCurve::X25519).unwrap();
+            let key = nss_rs::ec::ecdh_keygen(nss_rs::ec::EcCurve::X25519).unwrap();
             let secret: Vec<u8> = private_key_to_bytes(EcPrivateKey::X25519(key.private))?;
             let public: Vec<u8> = pub_key_to_uncompressed(EcPublicKey::X25519(key.public))?;
             return Ok(KeyPair { public, secret });
