@@ -162,6 +162,17 @@ support-files = [
   "counter_server.sjs",
 ]
 
+["browser_scriptCache_early_hints_referrer.js"]
+support-files = [
+  "file_scriptCache_early_hints.js",
+  "file_scriptCache_early_hints.js^headers^",
+  "page_scriptCache_early_hints.html",
+  "page_scriptCache_early_hints.html^headers^",
+  "page_scriptCache_early_hints.html^informationalResponse^",
+  "page_scriptCache_early_hints_nohint.html",
+  "page_scriptCache_early_hints_nohint.html^headers^",
+]
+
 ["browser_scriptCache_evict_with_non_cacheable.js"]
 support-files = [
   "cacheable_non_cacheable_server.sjs",
