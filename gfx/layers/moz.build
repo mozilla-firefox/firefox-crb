@@ -310,14 +310,24 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "android":
         "AndroidHardwareBuffer.h",
         "AndroidImageConsumer.h",
         "AndroidImageReader.h",
+        "AndroidSurfaceControl.h",
+        "AndroidSurfaceControlSubmission.h",
+        "NativeLayerAndroid.h",
+        "NativeLayerAndroidSurfaceHandler.h",
+        "SurfacePoolAndroid.h",
     ]
     UNIFIED_SOURCES += [
         "AndroidHardwareBuffer.cpp",
         "AndroidImageConsumer.cpp",
         "AndroidImageReader.cpp",
+        "AndroidSurfaceControl.cpp",
+        "AndroidSurfaceControlSubmission.cpp",
         "apz/src/AndroidAPZ.cpp",
         "apz/src/AndroidFlingPhysics.cpp",
         "apz/src/AndroidVelocityTracker.cpp",
+        "NativeLayerAndroid.cpp",
+        "NativeLayerAndroidSurfaceHandler.cpp",
+        "SurfacePoolAndroid.cpp",
     ]
 
 UNIFIED_SOURCES += [

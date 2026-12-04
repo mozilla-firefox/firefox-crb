@@ -88,7 +88,7 @@ class RenderCompositorLayerNative : public RenderCompositor {
  protected:
   explicit RenderCompositorLayerNative(
       const RefPtr<widget::CompositorWidget>& aWidget,
-      gl::GLContext* aGL = nullptr);
+      gl::GLContext* aGL = nullptr, layers::NativeLayerRoot* aRoot = nullptr);
 
   virtual bool InitDefaultFramebuffer() = 0;
   virtual void DoSwap() = 0;
@@ -152,7 +152,7 @@ class RenderCompositorLayerNativeOGL : public RenderCompositorLayerNative {
 
   RenderCompositorLayerNativeOGL(
       const RefPtr<widget::CompositorWidget>& aWidget,
-      RefPtr<gl::GLContext>&& aGL);
+      RefPtr<gl::GLContext>&& aGL, layers::NativeLayerRoot* aRoot = nullptr);
   virtual ~RenderCompositorLayerNativeOGL();
 
   bool WaitForGPU() override;
