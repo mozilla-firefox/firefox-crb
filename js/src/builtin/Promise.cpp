@@ -1942,8 +1942,28 @@ struct MOZ_STACK_CLASS RunningJobHostDefinedData {
   HandleObject optionalHostDefinedData;
 };
 
+// Whether the host would return |runningJob|'s host defined data for a job
+// enqueued by the running job's own code.
+//
+// While a job runs, the host's incumbent and entry settings are the job's, and
+// script the job runs restores them when it returns. With no script on the
+// stack, the host reports the running job's incumbent global, unless it clamps
+// one which isn't the current global. A callback that the job's script runs in
+// a nested event loop may change the event loop's current scheduling state,
+// which the host reports as optional host defined data, but it leaves a null
+// state null. So the host reports none whenever the running job has none.
+static bool CanReuseRunningJobHostDefinedData(
+    JSContext* cx, const RunningJobHostDefinedData* runningJob) {
+  if (!runningJob || runningJob->optionalHostDefinedData) {
+    return false;
+  }
+  JSObject* incumbent = runningJob->incumbentGlobalRepresentative;
+  return incumbent && incumbent == &cx->global()->getObjectPrototype();
+}
+
 // Get the host defined data for a job enqueued while |runningJob| runs, by the
-// running job's own code rather than by script it calls.
+// running job's own code rather than by script it calls. The host isn't asked
+// when it would return the running job's data.
 //
 // |runningJob| is NoRunningJob for enqueues which aren't made by a running
 // job's own code.
@@ -1951,8 +1971,24 @@ struct MOZ_STACK_CLASS RunningJobHostDefinedData {
     JSContext* cx, const RunningJobHostDefinedData* runningJob,
     MutableHandleObject incumbentGlobalRepresentative,
     MutableHandleObject optionalHostDefinedData) {
-  return GetObjectFromHostDefinedData(cx, incumbentGlobalRepresentative,
-                                      optionalHostDefinedData);
+  if (!CanReuseRunningJobHostDefinedData(cx, runningJob)) {
+    return GetObjectFromHostDefinedData(cx, incumbentGlobalRepresentative,
+                                        optionalHostDefinedData);
+  }
+
+#ifdef DEBUG
+  if (!GetObjectFromHostDefinedData(cx, incumbentGlobalRepresentative,
+                                    optionalHostDefinedData)) {
+    return false;
+  }
+  MOZ_ASSERT(incumbentGlobalRepresentative ==
+             runningJob->incumbentGlobalRepresentative);
+  MOZ_ASSERT(!optionalHostDefinedData);
+#endif
+
+  incumbentGlobalRepresentative.set(runningJob->incumbentGlobalRepresentative);
+  optionalHostDefinedData.set(nullptr);
+  return true;
 }
 
 // For enqueues which aren't made by a running job's own code.

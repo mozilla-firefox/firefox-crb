@@ -58,6 +58,14 @@ class JS_PUBLIC_API JobQueue {
    *
    * incumbentGlobal and optionalHostDefinedData should be same compartment
    * as cx, and will be wrapped as necessary by the JS engine.
+   *
+   * The engine may not call this for a job enqueued by a running job's own
+   * code, with no script on the stack, when the running job's incumbent global
+   * is the current global and it has no optional host defined data. It reuses
+   * the running job's incumbent global, and no optional host defined data,
+   * instead. So, with no script on the stack, the incumbent global must be the
+   * one the embedding set up to run the job, and any optional host defined
+   * data must come from state that script run by the job leaves cleared.
    */
   virtual bool getHostDefinedData(
       JSContext* cx, JS::MutableHandle<JSObject*> incumbentGlobal,
