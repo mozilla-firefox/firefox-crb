@@ -1,7 +1,7 @@
 // |jit-test| --fast-warmup
 
-// &&, || and ! in conditions are compiled as branches. Check the result and
-// evaluation order against value context.
+// &&, ||, ! and the comma operator in conditions are compiled as branches.
+// Check the result and evaluation order against value context.
 
 var exprs = [
   "!t(0)",
@@ -26,6 +26,16 @@ var exprs = [
   "!(!(!t(0) || t(1)) && !t(2))",
   "((t(0) || t(1)) && t(2)) || (t(0) && !t(1))",
   "t(0) && (t(1) || (t(2) && (t(0) || !t(1))))",
+  "t(0), t(1)",
+  "t(0), t(1) && t(2)",
+  "t(0), t(1) || t(2)",
+  "(t(0), t(1)) && t(2)",
+  "t(0) || (t(1), t(2))",
+  "!(t(0), !t(1) && t(2))",
+  "t(0), (t(1), t(2) || t(0))",
+  "t(0) && t(1), t(2)",
+  "(t(0) || t(1), t(2)) && t(0)",
+  "t(0) || !(t(1), t(2) && (t(0), !t(1) || t(2)))",
 ];
 
 // Falsy and truthy values of different types.
@@ -84,6 +94,8 @@ var tdzTests = [
   "do {} while (!(a || x)); x;",
   "for (; a && x; ) {} x;",
   "(a || x) ? 1 : 2; x;",
+  "if ((a || x, x)) {}",
+  "if ((0, a || x)) {} x;",
 ];
 for (var body of tdzTests) {
   var f = Function("a", `
