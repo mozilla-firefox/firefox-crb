@@ -38,7 +38,12 @@ add_task(async function test_save_jsonview() {
   }
 
   // Open the JSONview
-  await BrowserTestUtils.withNewTab(TEST_URL, async _ => {
+  const random = await BrowserTestUtils.withNewTab(TEST_URL, async browser => {
+    const randomValue = await SpecialPowers.spawn(browser, [], function () {
+      return JSON.parse(content.wrappedJSObject.JSONView.json.textContent)
+        .random;
+    });
+
     await new Promise(resolve => {
       MockFilePicker.showCallback = function (fp) {
         saveFile.append("testfile");
@@ -52,6 +57,7 @@ add_task(async function test_save_jsonview() {
       // Download the JSONview page
       document.getElementById("Browser:SavePage").doCommand();
     });
+    return randomValue;
   });
 
   // Wait for the download and make sure it is the right size
@@ -59,14 +65,14 @@ add_task(async function test_save_jsonview() {
   Assert.ok(download.stopped);
   Assert.ok(download.hasProgress);
   Assert.equal(download.progress, 100);
-  Assert.equal(download.currentBytes, 45);
+  Assert.equal(download.currentBytes, 62);
   Assert.equal(download.source.url, TEST_URL);
   Assert.equal(
     await IOUtils.readUTF8(download.target.path),
-    '{"cookieHeaderValue":"cookieKey=cookieValue"}'
+    `{"cookieHeaderValue":"cookieKey=cookieValue","random":"${random}"}`
   );
 
-  Assert.equal(await expectNonZeroDownloadTargetSize(download.target), 45);
+  Assert.equal(await expectNonZeroDownloadTargetSize(download.target), 62);
 
   MockFilePicker.cleanup();
 });
