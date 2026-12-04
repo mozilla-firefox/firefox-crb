@@ -2081,13 +2081,6 @@ export const tokensTable = {
       value: "var(--motion-easing-standard)",
       name: "--sidebar-panel-content-motion-easing-fade",
     },
-    { value: "130ms", name: "--tab-preview-motion-duration-enter" },
-    {
-      value: "var(--motion-easing-standard)",
-      name: "--tab-preview-motion-easing",
-    },
-    { value: "-6px", name: "--tab-preview-motion-translate-x" },
-    { value: "-6px", name: "--tab-preview-motion-translate-y" },
     {
       value: "var(--motion-easing-standard)",
       name: "--confirmation-hint-motion-easing",
@@ -2099,6 +2092,13 @@ export const tokensTable = {
       value: "220ms",
       name: "--confirmation-hint-motion-checkmark-draw-duration",
     },
+    { value: "130ms", name: "--tab-preview-motion-duration-enter" },
+    {
+      value: "var(--motion-easing-standard)",
+      name: "--tab-preview-motion-easing",
+    },
+    { value: "-6px", name: "--tab-preview-motion-translate-x" },
+    { value: "-6px", name: "--tab-preview-motion-translate-y" },
   ],
   size: [
     { value: "40px", name: "--size-image-xsmall" },
