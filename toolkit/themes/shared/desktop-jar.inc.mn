@@ -50,6 +50,7 @@
   skin/classic/global/tabbox.css                           (../../shared/tabbox.css)
   skin/classic/global/toolbar.css                          (../../shared/toolbar.css)
   skin/classic/global/toolbarbutton.css                    (../../shared/toolbarbutton.css)
+  skin/classic/global/translations/panel.css               (../../shared/translations/panel.css)
   skin/classic/global/tree/tree.css                        (../../shared/tree/tree.css)
   skin/classic/global/dirListing/dirListing.css            (../../shared/dirListing/dirListing.css)
 #ifdef XP_MACOSX
