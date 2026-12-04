@@ -19,16 +19,21 @@ const DEFAULT_ICON = "default.png";
 const LIGHT_THEME_ICON = "black.png";
 const DARK_THEME_ICON = "white.png";
 
-async function testBrowserAction(extension, expectedIcon) {
+async function testBrowserAction(
+  extension,
+  expectedIcon,
+  win = window,
+  description = "Expected browser action icon"
+) {
   const browserActionWidget = getBrowserActionWidget(extension);
-  await promiseAnimationFrame();
+  await promiseAnimationFrame(win);
   const browserActionButton = browserActionWidget
-    .forWindow(window)
+    .forWindow(win)
     .node.querySelector(".unified-extensions-item-action-button");
   const image = getListStyleImage(browserActionButton);
   ok(
     image?.includes(expectedIcon),
-    `Expected browser action icon (${image}) to be ${expectedIcon}`
+    `${description} (${image}) to be ${expectedIcon}`
   );
 }
 
@@ -389,4 +394,110 @@ add_task(async function browseraction_theme_icons_dynamic_theme_light_system() {
 
 add_task(async function browseraction_theme_icons_dynamic_theme_dark_system() {
   await testDynamicTheme({ systemUsesDarkTheme: true });
+});
+
+add_task(async function browseraction_theme_icons_vertical_tabs_titlebar() {
+  if (!CustomTitlebar.systemSupported) {
+    info("Custom titlebars are not supported");
+    return;
+  }
+
+  const titlebarPref = "browser.tabs.inTitlebar";
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["sidebar.verticalTabs", true],
+      [titlebarPref, 1],
+      ["focusmanager.testmode", true],
+      ["ui.systemUsesDarkTheme", 0],
+      ["ui.useAccessibilityTheme", 0],
+      ["ui.useOverlayScrollbars", 0],
+      ["ui.windowsAccentColorInTitlebar", 0],
+    ],
+  });
+
+  const theme = ExtensionTestUtils.loadExtension({
+    manifest: {
+      theme: {
+        colors: {
+          frame: "#111111",
+          tab_background_text: "#ffffff",
+          toolbar: "#eeeeee",
+          toolbar_text: "#000000",
+        },
+      },
+    },
+  });
+  const extension = ExtensionTestUtils.loadExtension({
+    manifest: {
+      browser_action: {
+        default_area: "navbar",
+        default_icon: DEFAULT_ICON,
+        theme_icons: [
+          {
+            dark: LIGHT_THEME_ICON,
+            light: DARK_THEME_ICON,
+            size: 16,
+          },
+        ],
+      },
+    },
+  });
+
+  let win;
+  try {
+    await theme.startup();
+    await extension.startup();
+    win = await window.BrowserWindowTracker.promiseOpenWindow();
+
+    const navbar = win.document.getElementById(TOOLBAR_MAPPING.navbar);
+
+    const widget = getBrowserActionWidget(extension).forWindow(win);
+    ok(win.gBrowser.tabContainer.verticalMode, "Vertical tabs are enabled");
+    ok(navbar.contains(widget.node), "The action is pinned to the navbar");
+    ok(
+      navbar.classList.contains("browser-titlebar"),
+      "The navbar is part of the titlebar at startup"
+    );
+    await promiseAnimationFrame(win);
+
+    Services.prefs.setIntPref(titlebarPref, 0);
+    await promiseAnimationFrame(win);
+    ok(
+      !navbar.classList.contains("browser-titlebar"),
+      "The navbar leaves the titlebar when the custom titlebar is disabled"
+    );
+    Assert.equal(
+      win.getComputedStyle(navbar).color,
+      "rgb(0, 0, 0)",
+      "The navbar uses dark text with the custom titlebar disabled"
+    );
+
+    Services.prefs.setIntPref(titlebarPref, 1);
+    ok(
+      navbar.classList.contains("browser-titlebar"),
+      "The navbar returns to the titlebar when the custom titlebar is enabled"
+    );
+    await testBrowserAction(
+      extension,
+      DARK_THEME_ICON,
+      win,
+      "Expected browser action icon after re-enabling the custom titlebar"
+    );
+    Assert.equal(
+      win.getComputedStyle(navbar).color,
+      "rgb(255, 255, 255)",
+      "The navbar uses light text after re-enabling the custom titlebar"
+    );
+  } finally {
+    if (win) {
+      await BrowserTestUtils.closeWindow(win);
+    }
+    if (extension.state == "running") {
+      await extension.unload();
+    }
+    if (theme.state == "running") {
+      await theme.unload();
+    }
+    await SpecialPowers.popPrefEnv();
+  }
 });
