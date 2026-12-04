@@ -49,6 +49,15 @@ export class TranslationsUtils {
   }
 
   /**
+   * The name of the Remote Settings bucket that hosts the Translations
+   * collections. This is set explicitly so that other applications, whose
+   * default bucket differs, use the same records as Firefox.
+   */
+  static get translationsBucketName() {
+    return "main";
+  }
+
+  /**
    * Checks if the language tag string parses as a valid BCP-47 language tag.
    *
    * @param {string} langTag - A BCP-47 language tag.
@@ -184,7 +193,8 @@ export class TranslationsUtils {
       "resource://services-settings/remote-settings.sys.mjs"
     );
     const client = RemoteSettings(
-      TranslationsUtils.translationsModelsCollectionName
+      TranslationsUtils.translationsModelsCollectionName,
+      { bucketName: TranslationsUtils.translationsBucketName }
     );
 
     try {
