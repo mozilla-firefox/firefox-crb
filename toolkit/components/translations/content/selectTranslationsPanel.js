@@ -360,9 +360,9 @@ var SelectTranslationsPanel = new (class {
 
     try {
       const actor = TranslationsParent.getTranslationsActor(this.#browser);
-      const {
-        detectedLanguages: { docLangTag, isDocLangTagSupported },
-      } = actor.languageState;
+      // The languages may not have been detected yet, if the actor was just created.
+      const { docLangTag, isDocLangTagSupported } =
+        actor.languageState.detectedLanguages ?? {};
       this.#languageInfo = {
         docLangTag:
           // If Full-Page Translations (FPT) is active, we need to assume that the effective
