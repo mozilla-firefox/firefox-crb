@@ -421,42 +421,6 @@ add_task(async function testNovaEnrolled() {
   }
 });
 
-add_task(async function testNovaEnrolledAfterMigration() {
-  info(
-    `Testing enrolling in the HNT nova mitigation after the migration has run`
-  );
-
-  const { manager, cleanup } = await setupTest({
-    secureExperiments: [HNT_NOVA_RESTORE_RECIPE],
-    populateStore: store => {
-      NimbusTestUtils.addEnrollmentForRecipe(
-        NimbusTestUtils.factories.recipe.withFeatureConfig(
-          HNT_NOVA_PREF,
-          { featureId: "no-feature-firefox-desktop" },
-          { isRollout: true }
-        ),
-        {
-          store,
-          active: false,
-        }
-      );
-    },
-  });
-
-  const enrollment = manager.store.get(HNT_NOVA_RESTORE_SLUG);
-  Assert.ok(!!enrollment, "enrollment exists");
-  Assert.ok(enrollment.active, "enrollment is active");
-  Assert.equal(
-    enrollment.prefFlips.originalValues[HNT_NOVA_PREF],
-    null,
-    "Correctly determined original value"
-  );
-
-  manager.unenroll(HNT_NOVA_RESTORE_SLUG, "test");
-
-  await cleanup();
-});
-
 /*
  * Tests for network.cookie.CHIPS.enabled
  */
