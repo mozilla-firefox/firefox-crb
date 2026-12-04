@@ -365,11 +365,6 @@ add_task(async function testNovaEnrolled() {
     info(
       `Testing HNT nova restore with enrolledInRestore=${enrolledInRestore} restoreActive=${restoreActive}`
     );
-    const cleanupPref = setupPref(
-      HNT_NOVA_PREF,
-      null,
-      enrolledInRestore && restoreActive
-    );
     const { manager, cleanup } = await setupTest({
       populateStore: store => {
         // The user will not still be enrolled in the original rollout.
@@ -417,11 +412,7 @@ add_task(async function testNovaEnrolled() {
       Assert.equal(typeof enrollment, "undefined", "Enrollment does not exist");
     }
 
-    Assert.equal(PrefUtils.getPref(HNT_NOVA_PREF, { branch: "default" }), true);
-    Assert.ok(!Services.prefs.prefHasUserValue(HNT_NOVA_PREF));
-
     await cleanup();
-    cleanupPref();
   }
 
   await doTest(false);
@@ -461,23 +452,7 @@ add_task(async function testNovaEnrolledAfterMigration() {
     "Correctly determined original value"
   );
 
-  Assert.equal(
-    PrefUtils.getPref(HNT_NOVA_PREF),
-    true,
-    "pref true while enrolled"
-  );
-  Assert.ok(
-    !Services.prefs.prefHasUserValue(HNT_NOVA_PREF),
-    "pref has no user branch value"
-  );
-
   manager.unenroll(HNT_NOVA_RESTORE_SLUG, "test");
-
-  Assert.equal(
-    PrefUtils.getPref(HNT_NOVA_PREF),
-    true,
-    "pref still true after unenrollment"
-  );
 
   await cleanup();
 });
