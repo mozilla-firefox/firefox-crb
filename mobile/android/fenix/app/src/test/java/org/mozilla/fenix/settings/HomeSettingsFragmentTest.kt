@@ -4,6 +4,7 @@
 
 package org.mozilla.fenix.settings
 
+import android.annotation.SuppressLint
 import android.content.SharedPreferences
 import androidx.fragment.app.FragmentActivity
 import androidx.preference.CheckBoxPreference
@@ -225,7 +226,7 @@ internal class HomeSettingsFragmentTest {
         assertTrue(getWrexhamWidgetPreference().isVisible)
         assertFalse(getWrexhamWidgetPreference().isChecked)
 
-        getWrexhamWidgetPreference().performClick()
+        clickWrexhamWidgetPreference()
 
         assertTrue(getWrexhamWidgetPreference().isVisible)
         assertTrue(getWrexhamWidgetPreference().isChecked)
@@ -241,7 +242,7 @@ internal class HomeSettingsFragmentTest {
         }
         verify { appStore.dispatch(AppAction.SportsWidgetAction.VisibilityChanged(isVisible = true)) }
 
-        getWrexhamWidgetPreference().performClick()
+        clickWrexhamWidgetPreference()
 
         assertTrue(getWrexhamWidgetPreference().isVisible)
         assertFalse(getWrexhamWidgetPreference().isChecked)
@@ -302,6 +303,10 @@ internal class HomeSettingsFragmentTest {
         homeSettingsFragment.findPreference(
             homeSettingsFragment.getPreferenceKey(R.string.pref_key_show_homepage_weather_widget)
         )!!
+
+    // No public API clicks a SwitchPreferenceCompat the way a user does.
+    @SuppressLint("RestrictedApi")
+    private fun clickWrexhamWidgetPreference() = getWrexhamWidgetPreference().performClick()
 
     private fun getWrexhamWidgetPreference(): SwitchPreferenceCompat =
         homeSettingsFragment.findPreference(
