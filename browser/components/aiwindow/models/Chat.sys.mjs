@@ -33,6 +33,11 @@ import {
   runSearchTheWeb,
 } from "moz-src:///browser/components/aiwindow/models/search/SearchWorkflow.sys.mjs";
 
+import {
+  ToolBroker,
+  TOOL_CONTEXT,
+} from "moz-src:///browser/components/aiwindow/models/tools/ToolBroker.sys.mjs";
+
 import { expandUrlTokensInToolParams } from "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs";
 import { runLLMaJTelemetry } from "moz-src:///browser/components/aiwindow/models/TelemetryUtils.sys.mjs";
 import { getSmartPageName } from "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs";
@@ -513,7 +518,6 @@ Object.assign(Chat, {
      * comment above tool execution for further details.
      */
     const isVerbatimQuery = currentTurn === 0;
-    const chatToolsConfig = filterFeatureGatedTools(toolsConfig);
 
     let fullResponseText = "";
     /** @type {ChatTurnResult} */
@@ -531,14 +535,17 @@ Object.assign(Chat, {
     beginSearchTheWebRequest(conversation);
     let mustAnswer = false;
 
-    const streamModelResponse = () => {
+    const streamModelResponse = brokerTools => {
       const snapshot = conversation.compactChatCompletions();
 
       const stream = conversation.runWithGenerator({
         streamOptions: { enabled: true },
         token,
         chatId: conversation.id,
-        tools: chatToolsConfig,
+        tools: [
+          ...filterFeatureGatedTools(toolsConfig),
+          ...brokerTools.map(tool => tool.definition),
+        ],
         args: snapshot,
         inferenceParams: { tool_choice: mustAnswer ? "none" : "auto" },
         signal,
@@ -560,6 +567,12 @@ Object.assign(Chat, {
     };
 
     while (true) {
+      // The broker tools offered in this request, and the only ones its tool
+      // calls can run.
+      const brokerTools = ToolBroker.getTools(
+        conversation.task,
+        TOOL_CONTEXT.CHAT
+      );
       /** @type {ToolCall[] | null} */
       let pendingToolCalls = null;
 
@@ -572,7 +585,7 @@ Object.assign(Chat, {
       try {
         this.lastUsage = null;
         const response = await conversation.receiveResponse(
-          streamModelResponse()
+          streamModelResponse(brokerTools)
         );
         fullResponseText = response.fullResponseText;
         pendingToolCalls = response.pendingToolCalls;
@@ -828,7 +841,10 @@ Object.assign(Chat, {
         let result;
         let aiTabEndsTurn = false;
         let tabCardShown = false;
+        let brokerEndsTurn = false;
+        let refused = false;
         let toolCallError = "";
+        const brokerTool = brokerTools.find(tool => tool.name === toolName);
         const featureGatedHandler = FEATURE_GATED_HANDLERS.get(toolName);
         const dispatchTool = (name, handoffReason) =>
           executeToolByName(
@@ -846,10 +862,15 @@ Object.assign(Chat, {
         // body so the action log renders its pending row while the slow work
         // runs; the real result is reconciled into the same row below.
         // Show the action log's pending row when the slow tool starts.
-        const toolUIArgs = getToolUIArgs(toolName, toolParams);
+        const toolUIArgs = brokerTool
+          ? brokerTool.getUIArgs(toolParams)
+          : getToolUIArgs(toolName, toolParams);
+        const showsPendingRow = brokerTool
+          ? !!brokerTool.actionLog
+          : TOOLS_WITH_PENDING_ACTION_LOG.has(toolName);
         activeToolCall = toolCall;
         const pendingToolMessage = toolMessages.get(id);
-        if (TOOLS_WITH_PENDING_ACTION_LOG.has(toolName)) {
+        if (showsPendingRow) {
           conversation.updateToolCallMessage(pendingToolMessage, {
             tool_call_id: id,
             body: { pending: true },
@@ -858,10 +879,28 @@ Object.assign(Chat, {
           });
         }
 
-        turnResult.toolCallCount++;
-
         try {
-          if (featureGatedHandler) {
+          if (brokerTool) {
+            const outcome = await brokerTool.execute(toolParams, {
+              task: conversation.task,
+              conversation,
+              browsingContext,
+              mode,
+              signal,
+              toolCallId: id,
+            });
+            if (outcome.ui) {
+              conversation.addUIToolToCurrentMessage(id, outcome.ui);
+            }
+            result = outcome.result;
+            refused = !!outcome.refused;
+            toolCallError = outcome.refused ?? outcome.error ?? "";
+            brokerEndsTurn = !!outcome.endsTurn;
+            isSearchHandoff = !!outcome.handoff;
+            if (outcome.mustAnswer) {
+              mustAnswer = true;
+            }
+          } else if (featureGatedHandler) {
             result = await featureGatedHandler(
               toolParams,
               conversation,
@@ -960,6 +999,10 @@ Object.assign(Chat, {
           }
         }
 
+        if (!refused) {
+          turnResult.toolCallCount++;
+        }
+
         // A failed search returns an error-bearing result rather than
         // throwing, which would otherwise count as a success. The precise
         // category is on the search_the_web event.
@@ -986,7 +1029,8 @@ Object.assign(Chat, {
           return null;
         }
 
-        const endsTurn = tabCardShown || aiTabEndsTurn || isSearchHandoff;
+        const endsTurn =
+          tabCardShown || aiTabEndsTurn || brokerEndsTurn || isSearchHandoff;
         if (endsTurn) {
           resolveToolCalls(
             [...unresolvedToolCalls],
@@ -1000,7 +1044,7 @@ Object.assign(Chat, {
           .catch(() => {});
 
         // These successful tools finish their turns in the UI.
-        if (tabCardShown || aiTabEndsTurn) {
+        if (tabCardShown || aiTabEndsTurn || brokerEndsTurn) {
           // These tool calls need to return early so any staged
           // security flags that have accumulated up to this point
           // need to be committed before returning since the commit
