@@ -402,6 +402,11 @@ class VendorManifest(MozbuildObject):
             else:
                 self.logInfo({}, "Skipping updating the moz.yaml file.")
 
+        if self.should_perform_step("hg-add"):
+            # So the moz.build and moz.yaml edits are registered like the rest of the
+            # stage, rather than by the next stage
+            self.repository.add_remove_files(vendor_dir, yaml_dir)
+
         if moz_build_error:
             raise moz_build_error
 

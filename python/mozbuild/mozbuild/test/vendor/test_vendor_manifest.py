@@ -27,6 +27,7 @@ from mozbuild.vendor.moz_yaml import get_stages
 from mozbuild.vendor.rewrite_mozbuild import (
     MozBuildFileNotListedException,
     MozBuildRewriteException,
+    add_file_to_moz_build_file,
 )
 from mozbuild.vendor.vendor_manifest import (
     MozBuildUpdateError,
@@ -924,6 +925,54 @@ def test_moz_build_error_still_records_the_revision(stage_repo):
             _vendor(vm, manifest, [0])
 
     assert "  revision: new\n" in (repo / "lib" / "moz.yaml").read_text()
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="requires git")
+def test_stage_registers_its_moz_build_edits(stage_repo):
+    """A stage's moz.build edits are registered with version control like its other
+    changes, so a later stage doesn't stage them half-way through its own."""
+    vm, repo = stage_repo
+    manifest = _stage_manifest([{"name": "fetch"}])
+
+    def edit_moz_build(*args):
+        (repo / "lib" / "moz.build").write_text("SOURCES += []\n")
+
+    with mock.patch.object(
+        VendorManifest, "update_moz_build", side_effect=edit_moz_build
+    ):
+        _vendor(vm, manifest, [0])
+
+    def diff(*args):
+        return subprocess.run(
+            ["git", "diff", "--name-only", *args],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.split()
+
+    assert diff() == []
+    assert "lib/moz.build" in diff("--cached")
+
+
+def test_add_file_listed_in_an_included_mozbuild_file(tmp_path, monkeypatch):
+    """A file a moz.build file lists through an included .mozbuild file is already
+    listed, so adding it changes nothing; a file listed nowhere still can't be added."""
+    (tmp_path / ".arcconfig").touch()
+    lib = tmp_path / "lib"
+    (lib / "src").mkdir(parents=True)
+    moz_build = 'include("sources.mozbuild")\n\nUNIFIED_SOURCES += lib_sources\n'
+    sources = "lib_sources = [\n    'src/a.c',\n]\n"
+    (lib / "moz.build").write_text(moz_build)
+    (lib / "sources.mozbuild").write_text(sources)
+    monkeypatch.chdir(tmp_path)
+
+    add_file_to_moz_build_file("lib/src/a.c")
+    assert (lib / "moz.build").read_text() == moz_build
+    assert (lib / "sources.mozbuild").read_text() == sources
+
+    with pytest.raises(MozBuildRewriteException):
+        add_file_to_moz_build_file("lib/src/b.c")
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="requires git")

@@ -184,6 +184,7 @@ statistic
 
 import ast
 import copy
+import glob
 import os
 import re
 import shutil
@@ -939,6 +940,30 @@ def name_in_moz_build_files(normalized_filename, normalized_mozbuild_filenames):
     return False
 
 
+def path_in_build_files(normalized_filename, normalized_mozbuild_filenames):
+    """
+    Given a normalized filename and a list of normalized moz.build filenames, return whether
+    one of those moz.build files, or a .mozbuild file beside it (which a moz.build file
+    can include), lists the file by its path relative to that directory, as a quoted
+    string. This finds files listed where the source assignments can't, such as in a list
+    defined in an included .mozbuild file.
+    """
+    for normalized_mozbuild_filename in normalized_mozbuild_filenames:
+        directory = os.path.dirname(normalized_mozbuild_filename)
+        relative = os.path.relpath(normalized_filename, directory).replace(os.sep, "/")
+        if relative.startswith("../"):
+            continue
+        build_files = [normalized_mozbuild_filename] + sorted(
+            glob.glob(os.path.join(directory, "*.mozbuild"))
+        )
+        for build_file in build_files:
+            with open(build_file) as file:
+                contents = file.read()
+            if f'"{relative}"' in contents or f"'{relative}'" in contents:
+                return True
+    return False
+
+
 #########################################################
 # PUBLIC API
 #########################################################
@@ -1131,6 +1156,11 @@ def add_file_to_moz_build_file(
                 unnormalized_list_of_files,
             )
             return
+
+    if path_in_build_files(
+        original_normalized_filename_to_add, all_possible_normalized_mozbuild_filenames
+    ):
+        return
 
     raise MozBuildRewriteException(
         "Could not find a single moz.build file to add " + normalized_filename_to_add
