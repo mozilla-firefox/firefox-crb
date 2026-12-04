@@ -2168,6 +2168,14 @@ nsCString CanvasUsageSourceToString(CanvasUsageSource aSource) {
 
   APPEND_IF_SET(MainThread_Canvas_captureStream,
                 "MainThread_Canvas_captureStream");
+  APPEND_IF_SET(AnyThread_AnyCanvas_2D_VideoFrame,
+                "AnyThread_AnyCanvas_2D_VideoFrame");
+  APPEND_IF_SET(AnyThread_AnyCanvas_WebGL_VideoFrame,
+                "AnyThread_AnyCanvas_WebGL_VideoFrame");
+  APPEND_IF_SET(AnyThread_AnyCanvas_WebGPU_VideoFrame,
+                "AnyThread_AnyCanvas_WebGPU_VideoFrame");
+  APPEND_IF_SET(AnyThread_AnyCanvas_ImageBitmap_VideoFrame,
+                "AnyThread_AnyCanvas_ImageBitmap_VideoFrame");
 
 #undef APPEND_IF_SET
 
@@ -2212,7 +2220,27 @@ CanvasUsageSource CanvasUsage::GetCanvasUsageSource(
              static_cast<int>(api), isMainThread));
   };
 
-  // These have one source each, whatever the context type.
+  auto byContextType = [&](CanvasUsageSource a2D, CanvasUsageSource aWebGL,
+                           CanvasUsageSource aWebGPU,
+                           CanvasUsageSource aImageBitmap) {
+    switch (contextType) {
+      case dom::CanvasContextType::Canvas2D:
+      case dom::CanvasContextType::OffscreenCanvas2D:
+        return a2D;
+      case dom::CanvasContextType::WebGL1:
+      case dom::CanvasContextType::WebGL2:
+        return aWebGL;
+      case dom::CanvasContextType::WebGPU:
+        return aWebGPU;
+      case dom::CanvasContextType::ImageBitmap:
+        return aImageBitmap;
+      default:
+        logImpossible("Unknown context type");
+        return CanvasUsageSource::Impossible;
+    }
+  };
+
+  // These do not depend on the canvas or the thread.
   switch (api) {
     case CanvasExtractionAPI::CaptureStream:
       if (isOffscreen || !isMainThread) {
@@ -2220,6 +2248,11 @@ CanvasUsageSource CanvasUsage::GetCanvasUsageSource(
         return CanvasUsageSource::Impossible;
       }
       return MainThread_Canvas_captureStream;
+    case CanvasExtractionAPI::VideoFrameFromCanvas:
+      return byContextType(AnyThread_AnyCanvas_2D_VideoFrame,
+                           AnyThread_AnyCanvas_WebGL_VideoFrame,
+                           AnyThread_AnyCanvas_WebGPU_VideoFrame,
+                           AnyThread_AnyCanvas_ImageBitmap_VideoFrame);
     default:
       break;
   }
