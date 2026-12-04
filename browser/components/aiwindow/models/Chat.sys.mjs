@@ -572,7 +572,8 @@ Object.assign(Chat, {
       try {
         this.lastUsage = null;
         const response = await conversation.receiveResponse(
-          streamModelResponse()
+          streamModelResponse(),
+          { signal }
         );
         fullResponseText = response.fullResponseText;
         pendingToolCalls = response.pendingToolCalls;
