@@ -430,8 +430,9 @@ caption. Crop a screen grab to the popup with `--rect N=X,Y,W,H`, from its
 narrow change in a capture where something wider differs too.
 
 `sheet.py` draws the pixel difference beside a pair only when it is hard to
-see: no channel differs by more than 64, or the differing pixels cover at most
-1% of the capture. For the others it prints "no difference drawn" with the
+see: no channel differs by more than 64, the differing pixels cover at most
+1% of the capture, or they lie mostly along edges and text, as when a box grows
+or moves by a pixel or two. For the others it prints "no difference drawn" with the
 numbers. When a user is there to ask, ask whether to add those differences,
 and rerun with `--diff all` if they want them; without one, keep the default.
 A `matrix.py` run already draws its sheets. `sheet.py` counts every differing
