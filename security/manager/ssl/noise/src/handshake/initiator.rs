@@ -13,7 +13,7 @@ use crate::{
 use nserror::{nsresult, NS_OK};
 use nss_rs::{
     aead::Mode,
-    ec::{ecdh, ecdh_keygen, import_ec_public_key_from_spki, EcCurve, EcdhKeypair},
+    ec::{ecdh, ecdh_keygen, import_spki, Curve, Keypair},
     PublicKey,
 };
 use sha2::{digest, Sha256};
@@ -43,8 +43,8 @@ pub struct Initiator {
 /// [1]: https://noiseprotocol.org/noise.html#pre-shared-symmetric-keys
 pub struct InitiatorHandshake {
     ss: SymmetricState,
-    local_identity: Option<EcdhKeypair>,
-    ephemeral_key: EcdhKeypair,
+    local_identity: Option<Keypair>,
+    ephemeral_key: Keypair,
     initial_message: [u8; InitiatorHandshake::INITIAL_MESSAGE_LENGTH],
 }
 
@@ -65,7 +65,7 @@ impl InitiatorHandshake {
     /// * `local_identity`: local keypair
     ///
     /// [0]: https://fidoalliance.org/specs/fido-v2.3-ps-20260226/fido-client-to-authenticator-protocol-v2.3-ps-20260226.html#hybrid-qr-initiated
-    pub fn new_qr_initiated(psk: &[u8; 32], local_identity: EcdhKeypair) -> Result<Self> {
+    pub fn new_qr_initiated(psk: &[u8; 32], local_identity: Keypair) -> Result<Self> {
         let local_pub = ec2_pubkey_to_uncompressed_sec1(&local_identity.public)?;
 
         let mut ss = SymmetricState::initialize_symmetric(HandshakeType::KNpsk0);
@@ -88,7 +88,7 @@ impl InitiatorHandshake {
         peer_identity: &[u8; P256_X962_LENGTH],
     ) -> Result<Self> {
         let peer_der = sec1_ec2_key_to_der(peer_identity)?;
-        let peer_key = import_ec_public_key_from_spki(&peer_der)?;
+        let peer_key = import_spki(&peer_der)?;
 
         let mut ss = SymmetricState::initialize_symmetric(HandshakeType::NKpsk0);
         ss.mix_hash(&[0]);
@@ -100,7 +100,7 @@ impl InitiatorHandshake {
     fn new(
         mut ss: SymmetricState,
         psk: &[u8; 32],
-        local_identity: Option<EcdhKeypair>,
+        local_identity: Option<Keypair>,
         peer_identity: Option<&PublicKey>,
     ) -> Result<Self> {
         if local_identity.is_some() == peer_identity.is_some() {
@@ -108,7 +108,7 @@ impl InitiatorHandshake {
         }
         ss.mix_key_and_hash(psk, Mode::Encrypt)?;
 
-        let ephemeral_key = ecdh_keygen(EcCurve::P256)?;
+        let ephemeral_key = ecdh_keygen(Curve::P256)?;
         let ephemeral_key_bytes: [u8; P256_X962_LENGTH] =
             ec2_pubkey_to_uncompressed_sec1(&ephemeral_key.public)?;
 
@@ -157,7 +157,7 @@ impl InitiatorHandshake {
 
         let peer_key_der =
             sec1_ec2_key_to_der(peer_point_bytes.try_into().map_err(|_| Error::Internal)?)?;
-        let peer_key = import_ec_public_key_from_spki(&peer_key_der)?;
+        let peer_key = import_spki(&peer_key_der)?;
 
         self.ss.mix_hash(peer_point_bytes);
         self.ss.mix_key(peer_point_bytes, Mode::Decrypt)?;

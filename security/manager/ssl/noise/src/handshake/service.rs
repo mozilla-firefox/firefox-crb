@@ -10,7 +10,7 @@ use crate::{
     Error, InitiatorHandshake, Responder, Result,
 };
 use nserror::{nsresult, NS_OK};
-use nss_rs::ec::{import_ec_private_key_pkcs8, import_ec_public_key_from_spki};
+use nss_rs::ec::{import_pkcs8, import_spki};
 use thin_vec::ThinVec;
 use xpcom::{
     interfaces::{nsICtapCableInitiatorHandshake, nsICtapCableResponder},
@@ -37,8 +37,7 @@ impl CtapCableHandshakeService {
             .map_err(|_| Error::InvalidArgument)?;
 
         // If local_identity is on the wrong curve, initial_handshake_message() will fail.
-        let private =
-            import_ec_private_key_pkcs8(local_identity).map_err(|_| Error::InvalidArgument)?;
+        let private = import_pkcs8(local_identity).map_err(|_| Error::InvalidArgument)?;
         let local_identity = convert_to_keypair(private).map_err(|_| Error::InvalidArgument)?;
 
         let handshake = InitiatorHandshake::new_qr_initiated(psk, local_identity)?;
@@ -71,7 +70,7 @@ impl CtapCableHandshakeService {
             .try_into()
             .map_err(|_| Error::InvalidArgument)?;
         let peer_der = sec1_ec2_key_to_der(peer_pub_key)?;
-        let peer_identity = import_ec_public_key_from_spki(&peer_der)?;
+        let peer_identity = import_spki(&peer_der)?;
 
         let responder = Responder::new_qr_initiated(psk, &peer_identity, initial_message)?;
         let responder: RefPtr<CtapCableResponder> = responder.into();
