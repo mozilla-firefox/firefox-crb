@@ -6,8 +6,11 @@
 
 #include "AvailableMemoryWatcher.h"
 #include "mozilla/Atomics.h"
+#include "mozilla/AvailableMemoryTracker.h"
 #include "mozilla/Services.h"
+#include "mozilla/StaticMutex.h"
 #include "mozilla/StaticPrefs_browser.h"
+#include "mozilla/StaticPtr.h"
 #include "nsAppRunner.h"
 #include "nsExceptionHandler.h"
 #include "nsICrashReporter.h"
@@ -44,6 +47,7 @@ class nsAvailableMemoryWatcher final : public nsITimerCallback,
 
  private:
   static VOID CALLBACK LowMemoryCallback(PVOID aContext, BOOLEAN aIsTimer);
+  static void MaximumCommitConditionCallback();
   static void RecordLowMemoryEvent();
   static bool IsCommitSpaceLow();
 
@@ -87,6 +91,12 @@ class nsAvailableMemoryWatcher final : public nsITimerCallback,
   uint32_t mPollingInterval;
 };
 
+// The watcher that reacts to the maximum commit condition. GTests create
+// more watchers, only the first one is registered.
+static StaticMutex sCommitConditionWatcherMutex;
+static StaticRefPtr<nsAvailableMemoryWatcher> sCommitConditionWatcher
+    MOZ_GUARDED_BY(sCommitConditionWatcherMutex);
+
 NS_IMPL_ISUPPORTS_INHERITED(nsAvailableMemoryWatcher,
                             nsAvailableMemoryWatcherBase, nsIObserver,
                             nsITimerCallback, nsINamed)
@@ -125,6 +135,15 @@ nsresult nsAvailableMemoryWatcher::Init() {
       CrashReporter::Annotation::LowPhysicalMemoryEvents,
       reinterpret_cast<uint32_t*>(&sNumLowPhysicalMemEvents));
 
+  {
+    StaticMutexAutoLock lock(sCommitConditionWatcherMutex);
+    if (!sCommitConditionWatcher) {
+      sCommitConditionWatcher = this;
+      AvailableMemoryTracker::SetMaximumCommitConditionCallback(
+          MaximumCommitConditionCallback);
+    }
+  }
+
   return NS_OK;
 }
 
@@ -158,6 +177,12 @@ VOID CALLBACK nsAvailableMemoryWatcher::LowMemoryCallback(PVOID aContext,
   ::UnregisterWait(watcher->mWaitHandle);
   watcher->mWaitHandle = nullptr;
 
+  // The maximum commit condition started polling already, and polling
+  // listens again when it is over.
+  if (watcher->mUnderMemoryPressure) {
+    return;
+  }
+
   // On Windows, memory allocations fails when the available commit space is
   // not sufficient.  It's possible that this callback function is invoked
   // but there is still commit space enough for the application to continue
@@ -171,6 +196,24 @@ VOID CALLBACK nsAvailableMemoryWatcher::LowMemoryCallback(PVOID aContext,
     // continue watching memory.
     watcher->StartPollingIfUserInteracting(lock);
   }
+}
+
+// static
+void nsAvailableMemoryWatcher::MaximumCommitConditionCallback() {
+  RefPtr<nsAvailableMemoryWatcher> watcher;
+  {
+    StaticMutexAutoLock lock(sCommitConditionWatcherMutex);
+    watcher = sCommitConditionWatcher;
+  }
+  if (!watcher) {
+    return;
+  }
+
+  MutexAutoLock lock(watcher->mMutex);
+  if (watcher->mIsShutdown || watcher->mUnderMemoryPressure) {
+    return;
+  }
+  watcher->OnLowMemory(lock);
 }
 
 // static
@@ -207,6 +250,13 @@ void nsAvailableMemoryWatcher::UnregisterMemoryResourceHandler(
 
 void nsAvailableMemoryWatcher::Shutdown(const MutexAutoLock& aLock) {
   mIsShutdown = true;
+  {
+    StaticMutexAutoLock lock(sCommitConditionWatcherMutex);
+    if (sCommitConditionWatcher == this) {
+      AvailableMemoryTracker::SetMaximumCommitConditionCallback(nullptr);
+      sCommitConditionWatcher = nullptr;
+    }
+  }
   mNeedToRestartTimerOnUserInteracting = false;
 
   if (mTimer) {
@@ -297,6 +347,10 @@ void nsAvailableMemoryWatcher::OnHighMemory(const MutexAutoLock& aLock) {
 
 // static
 bool nsAvailableMemoryWatcher::IsCommitSpaceLow() {
+  if (AvailableMemoryTracker::IsMaximumCommitConditionSet()) {
+    return true;
+  }
+
   // Other options to get the available page file size:
   //   - GetPerformanceInfo
   //     Too slow, don't use it.
