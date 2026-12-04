@@ -3,9 +3,12 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 #include <unistd.h>
+#include <dlfcn.h>
 #include <sys/mman.h>
 #include <mach/mach_init.h>
 #include <mach-o/getsect.h>
+#include <mach-o/dyld_images.h>
+#include <mach-o/dyld.h>
 
 #include <AvailabilityMacros.h>
 
@@ -25,6 +28,8 @@
 #include <sys/sysctl.h>
 #include <errno.h>
 #include <math.h>
+
+#include "InProcessUnwinder.h"
 
 // this port is based off of v8 svn revision 9837
 
@@ -236,6 +241,29 @@ static void* ThreadEntry(void* aArg) {
   thread->Run();
   return nullptr;
 }
+
+namespace mozilla::profiler {
+#ifdef MOZ_GECKO_PROFILER_UNWIND
+static void AddModuleToUnwinder(const struct mach_header* mh,
+                                intptr_t vmaddr_slide) {
+  auto lockedUnwinder = *mozilla::profiler::GetInProcessUnwinderSingleton();
+  lockedUnwinder->AddModuleMachO(mh);
+}
+
+static void RemoveModuleFromUnwinder(const struct mach_header* mh,
+                                     intptr_t vmaddr_slide) {
+  auto lockedUnwinder = *mozilla::profiler::GetInProcessUnwinderSingleton();
+  lockedUnwinder->RemoveModuleMachO(mh);
+}
+
+void PlatformInitInProcessUnwinderSingleton() {
+  _dyld_register_func_for_add_image(AddModuleToUnwinder);
+  _dyld_register_func_for_remove_image(RemoveModuleFromUnwinder);
+}
+#else
+void PlatformInitInProcessUnwinderSingleton() {}
+#endif
+}  // namespace mozilla::profiler
 
 SamplerThread::SamplerThread(PSLockRef aLock, uint32_t aActivityGeneration,
                              double aIntervalMilliseconds, uint32_t aFeatures)

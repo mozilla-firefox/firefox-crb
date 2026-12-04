@@ -22,10 +22,108 @@ use std::fs::File;
 
 use compact_symbol_table::CompactSymbolTable;
 use rustc_demangle::try_demangle;
+#[cfg(all(feature = "unwind", target_os = "macos"))]
+use std::ffi::c_void;
 use std::ffi::CStr;
 use std::mem;
 use std::os::raw::c_char;
 use std::ptr;
+
+#[cfg(feature = "unwind")]
+pub use framehop_in_process::{
+    Unwinder as InProcessUnwinder, UnwinderCache as InProcessUnwinderCache,
+};
+
+#[cfg(feature = "unwind")]
+#[no_mangle]
+pub unsafe extern "C" fn profiler_unwind_create_unwinder() -> *mut InProcessUnwinder {
+    let unwinder = Box::new(InProcessUnwinder::new());
+    Box::into_raw(unwinder)
+}
+
+#[cfg(feature = "unwind")]
+#[no_mangle]
+pub unsafe extern "C" fn profiler_unwind_destroy_unwinder(unwinder: *mut InProcessUnwinder) {
+    let _ = unsafe { Box::from_raw(unwinder) };
+}
+
+#[cfg(feature = "unwind")]
+#[no_mangle]
+pub unsafe extern "C" fn profiler_unwind_create_unwinder_cache() -> *mut InProcessUnwinderCache {
+    let cache = Box::new(InProcessUnwinderCache::new());
+    Box::into_raw(cache)
+}
+
+#[cfg(feature = "unwind")]
+#[no_mangle]
+pub unsafe extern "C" fn profiler_unwind_destroy_unwinder_cache(
+    cache: *mut InProcessUnwinderCache,
+) {
+    let _ = unsafe { Box::from_raw(cache) };
+}
+
+#[cfg(all(feature = "unwind", target_os = "macos"))]
+#[no_mangle]
+pub unsafe extern "C" fn profiler_unwind_add_module_macho(
+    unwinder: &mut InProcessUnwinder,
+    base_ptr: *const c_void,
+) {
+    let _ = unwinder.add_module_macho(base_ptr);
+}
+
+#[cfg(all(feature = "unwind", target_os = "macos"))]
+#[no_mangle]
+pub unsafe extern "C" fn profiler_unwind_remove_module_macho(
+    unwinder: &mut InProcessUnwinder,
+    base_ptr: *const c_void,
+) {
+    unwinder.remove_module_macho(base_ptr);
+}
+
+#[cfg(all(feature = "unwind", target_arch = "aarch64"))]
+#[no_mangle]
+pub unsafe extern "C" fn profiler_unwind_walk_stack_aarch64(
+    unwinder: &InProcessUnwinder,
+    pc: u64,
+    lr: u64,
+    fp: u64,
+    sp: *const u64,
+    stack_base: *const u64,
+    cache: &mut InProcessUnwinderCache,
+    output_pc_buf: *mut usize,
+    output_sp_buf: *mut usize,
+    output_buf_len: usize,
+    output_count: *mut usize,
+) {
+    let regs = framehop_in_process::Regs::new(pc, lr, sp as usize as u64, fp);
+    let len = stack_base.offset_from(sp) as usize;
+    let stack_mem = std::slice::from_raw_parts(sp as *const usize, len);
+    let pcs = std::slice::from_raw_parts_mut(output_pc_buf, output_buf_len);
+    let sps = std::slice::from_raw_parts_mut(output_sp_buf, output_buf_len);
+    *output_count = unwinder.walk_stack_and_collect(&regs, stack_mem, cache, pcs, sps);
+}
+
+#[cfg(all(feature = "unwind", target_arch = "x86_64"))]
+#[no_mangle]
+pub unsafe extern "C" fn profiler_unwind_walk_stack_x86_64(
+    unwinder: &InProcessUnwinder,
+    ip: u64,
+    bp: u64,
+    sp: *const u64,
+    stack_base: *const u64,
+    cache: &mut InProcessUnwinderCache,
+    output_pc_buf: *mut usize,
+    output_sp_buf: *mut usize,
+    output_buf_len: usize,
+    output_count: *mut usize,
+) {
+    let regs = framehop_in_process::Regs::new(ip, sp as usize as u64, bp);
+    let len = stack_base.offset_from(sp) as usize;
+    let stack_mem = std::slice::from_raw_parts(sp as *const usize, len);
+    let pcs = std::slice::from_raw_parts_mut(output_pc_buf, output_buf_len);
+    let sps = std::slice::from_raw_parts_mut(output_sp_buf, output_buf_len);
+    *output_count = unwinder.walk_stack_and_collect(&regs, stack_mem, cache, pcs, sps);
+}
 
 #[cfg(feature = "parse_elf")]
 pub fn get_compact_symbol_table_from_file(

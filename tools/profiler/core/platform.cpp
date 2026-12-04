@@ -28,6 +28,7 @@
 
 #include "GeckoProfiler.h"
 #include "GeckoProfilerReporter.h"
+#include "InProcessUnwinder.h"
 #include "PageInformation.h"
 #include "PowerCounters.h"
 #include "ProfileBuffer.h"
@@ -180,6 +181,10 @@ BOOL WINAPI GetThreadInformation(
     _Out_writes_bytes_(ThreadInformationSize) LPVOID ThreadInformation,
     _In_ DWORD ThreadInformationSize);
 
+#endif
+
+#ifdef MOZ_GECKO_PROFILER_UNWIND
+#  define HAVE_NATIVE_UNWIND
 #endif
 
 // Win32 builds always have frame pointers, so FramePointerStackWalk() always
@@ -1145,6 +1150,8 @@ class CorePS {
 #if !defined(XP_WIN)
   Maybe<nsCOMPtr<nsIFile>> mAsyncSignalDumpDirectory;
 #endif
+
+  Maybe<mozilla::profiler::InProcessUnwinder> mUnwinder;
 };
 
 CorePS* CorePS::sInstance = nullptr;
@@ -1790,6 +1797,14 @@ class ActivePS {
   PS_GET(ProfilerCPUFreq*, MaybeCPUFreq);
 
   PS_GET_AND_SET(bool, IsPaused)
+
+  static Maybe<profiler::LockedUnwinder> MaybeUnwinder(PSLockRef lock) {
+    MOZ_ASSERT(sInstance);
+    if (FeatureStackWalk(lock)) {
+      return profiler::GetInProcessUnwinderSingleton();
+    }
+    return {};
+  }
 
   // True if sampling is paused (though generic `SetIsPaused()` or specific
   // `SetIsSamplingPaused()`).
@@ -2737,6 +2752,36 @@ static void DoFramePointerBacktrace(
 }
 #endif
 
+#if defined(MOZ_GECKO_PROFILER_UNWIND)
+static void DoProfilerUnwind(
+    profiler::LockedUnwinder& aUnwinder,
+    const ThreadRegistration::UnlockedReaderAndAtomicRWOnThread& aThreadData,
+    const Registers& aRegs, NativeStack& aNativeStack) {
+  uintptr_t start = reinterpret_cast<uintptr_t>(aRegs.mSP);
+  uintptr_t end = reinterpret_cast<uintptr_t>(aThreadData.StackTop());
+  uintptr_t ws = sizeof(void*);
+  start &= ~(ws - 1);
+  end &= ~(ws - 1);
+#  if defined(__aarch64__)
+  aUnwinder->WalkStackAarch64(
+      reinterpret_cast<uintptr_t*>(aNativeStack.mPCs),
+      reinterpret_cast<uintptr_t*>(aNativeStack.mSPs), &aNativeStack.mCount,
+      MAX_NATIVE_FRAMES, reinterpret_cast<size_t>(aRegs.mPC),
+      reinterpret_cast<size_t>(aRegs.mLR), reinterpret_cast<size_t>(aRegs.mFP),
+      reinterpret_cast<uint64_t*>(start), reinterpret_cast<uint64_t*>(end));
+#  elif defined(__x86_64__)
+  aUnwinder->WalkStackX86_64(
+      reinterpret_cast<uintptr_t*>(aNativeStack.mPCs),
+      reinterpret_cast<uintptr_t*>(aNativeStack.mSPs), &aNativeStack.mCount,
+      MAX_NATIVE_FRAMES, reinterpret_cast<size_t>(aRegs.mPC),
+      reinterpret_cast<size_t>(aRegs.mFP), reinterpret_cast<uint64_t*>(start),
+      reinterpret_cast<uint64_t*>(end));
+#  else
+#    error "MOZ_GECKO_PROFILER_UNWIND enabled on unsupported architecture"
+#  endif
+}
+#endif
+
 #if defined(USE_MOZ_STACK_WALK)
 static void DoMozStackWalkBacktrace(
     const ThreadRegistration::UnlockedReaderAndAtomicRWOnThread& aThreadData,
@@ -2996,13 +3041,19 @@ static void DoLULBacktrace(
 #ifdef HAVE_NATIVE_UNWIND
 static void DoNativeBacktrace(
     const ThreadRegistration::UnlockedReaderAndAtomicRWOnThread& aThreadData,
-    const Registers& aRegs, NativeStack& aNativeStack,
-    StackWalkControl* aStackWalkControlIfSupported) {
+    Maybe<profiler::LockedUnwinder>& aLockedUnwinder, const Registers& aRegs,
+    NativeStack& aNativeStack, StackWalkControl* aStackWalkControlIfSupported) {
   // This method determines which stackwalker is used for periodic and
   // synchronous samples. (Backtrace samples are treated differently, see
   // profiler_suspend_and_sample_thread() for details). The only part of the
   // ordering that matters is that LUL must precede FRAME_POINTER, because on
   // Linux they can both be present.
+#  if defined(MOZ_GECKO_PROFILER_UNWIND)
+  if (aLockedUnwinder) {
+    DoProfilerUnwind(*aLockedUnwinder, aThreadData, aRegs, aNativeStack);
+    return;
+  }
+#  endif
 #  if defined(USE_LUL_STACKWALK)
   DoLULBacktrace(aThreadData, aRegs, aNativeStack,
                  aStackWalkControlIfSupported);
@@ -3097,6 +3148,7 @@ static inline bool DoSharedSample(
     const ThreadRegistration::UnlockedReaderAndAtomicRWOnThread& aThreadData,
     JsFrame* aJsFrames, const Registers& aRegs, uint64_t aSamplePos,
     uint64_t aBufferRangeStart, ProfileBuffer& aBuffer,
+    Maybe<profiler::LockedUnwinder>& aLockedUnwinder,
     StackCaptureOptions aCaptureOptions = StackCaptureOptions::Full) {
   // WARNING: this function runs within the profiler's "critical section".
 
@@ -3122,7 +3174,7 @@ static inline bool DoSharedSample(
   NativeStack nativeStack{.mCount = 0};
 #if defined(HAVE_NATIVE_UNWIND)
   if (captureNative) {
-    DoNativeBacktrace(aThreadData, aRegs, nativeStack,
+    DoNativeBacktrace(aThreadData, aLockedUnwinder, aRegs, nativeStack,
                       stackWalkControlIfSupported);
 
     MergeStacks(aIsSynchronous, aThreadData, nativeStack, collector, aJsFrames,
@@ -3147,6 +3199,7 @@ static void DoSyncSample(
     uint32_t aFeatures,
     const ThreadRegistration::UnlockedReaderAndAtomicRWOnThread& aThreadData,
     const TimeStamp& aNow, const Registers& aRegs, ProfileBuffer& aBuffer,
+    Maybe<profiler::LockedUnwinder>& aLockedUnwinder,
     StackCaptureOptions aCaptureOptions) {
   // WARNING: this function runs within the profiler's "critical section".
 
@@ -3165,7 +3218,7 @@ static void DoSyncSample(
     // No JSContext, there is no JS frame buffer (and no need for it).
     DoSharedSample(/* aIsSynchronous = */ true, aFeatures, aThreadData,
                    /* aJsFrames = */ nullptr, aRegs, samplePos,
-                   bufferRangeStart, aBuffer, aCaptureOptions);
+                   bufferRangeStart, aBuffer, aLockedUnwinder, aCaptureOptions);
   } else {
     // JSContext is present, we need to lock the thread data to access the JS
     // frame buffer.
@@ -3176,7 +3229,7 @@ static void DoSyncSample(
             DoSharedSample(/* aIsSynchronous = */ true, aFeatures, aThreadData,
                            aLockedThreadData.GetJsFrameBuffer(), aRegs,
                            samplePos, bufferRangeStart, aBuffer,
-                           aCaptureOptions);
+                           aLockedUnwinder, aCaptureOptions);
           });
     });
   }
@@ -3190,7 +3243,7 @@ static inline bool DoPeriodicSample(
     PSLockRef aLock,
     const ThreadRegistration::UnlockedReaderAndAtomicRWOnThread& aThreadData,
     const Registers& aRegs, uint64_t aSamplePos, uint64_t aBufferRangeStart,
-    ProfileBuffer& aBuffer) {
+    ProfileBuffer& aBuffer, Maybe<profiler::LockedUnwinder>& aLockedUnwinder) {
   // WARNING: this function runs within the profiler's "critical section".
 
   MOZ_RELEASE_ASSERT(ActivePS::Exists(aLock));
@@ -3198,7 +3251,7 @@ static inline bool DoPeriodicSample(
   JsFrameBuffer& jsFrames = CorePS::JsFrames(aLock);
   return DoSharedSample(/* aIsSynchronous = */ false, ActivePS::Features(aLock),
                         aThreadData, jsFrames, aRegs, aSamplePos,
-                        aBufferRangeStart, aBuffer);
+                        aBufferRangeStart, aBuffer, aLockedUnwinder);
 }
 
 #undef UNWINDING_REGS_HAVE_ECX_EDX
@@ -4980,6 +5033,9 @@ void SamplerThread::Run() {
           // (bug 2033816).
           samplingState = SamplingState::SamplingCompleted;
 
+          Maybe<profiler::LockedUnwinder> lockedUnwinder =
+              ActivePS::MaybeUnwinder(lock);
+
           // Prevent threads from ending (or starting) and allow access to all
           // OffThreadRef's.
           ThreadRegistry::LockedRegistry lockedRegistry;
@@ -5087,7 +5143,7 @@ void SamplerThread::Run() {
                     profiledThreadData->LastSampleHasJitReturnAddrs() =
                         DoPeriodicSample(lock, lockedThreadData.DataCRef(),
                                          aRegs, samplePos, bufferRangeStart,
-                                         localProfileBuffer);
+                                         localProfileBuffer, lockedUnwinder);
 
                     // For "eventDelay", we want the input delay - but if
                     // there are no events in the input queue (or even if there
@@ -8233,6 +8289,7 @@ bool profiler_capture_backtrace_into(ProfileChunkedBuffer& aChunkedBuffer,
         }
 
         ProfileBuffer profileBuffer(aChunkedBuffer);
+        Maybe<profiler::LockedUnwinder> unwinder;
 
         Registers regs;
 #if defined(HAVE_NATIVE_UNWIND)
@@ -8243,7 +8300,8 @@ bool profiler_capture_backtrace_into(ProfileChunkedBuffer& aChunkedBuffer,
 
         DoSyncSample(*maybeFeatures,
                      aOnThreadRef.UnlockedReaderAndAtomicRWOnThreadCRef(),
-                     TimeStamp::Now(), regs, profileBuffer, aCaptureOptions);
+                     TimeStamp::Now(), regs, profileBuffer, unwinder,
+                     aCaptureOptions);
 
         return true;
       },

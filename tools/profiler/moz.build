@@ -217,6 +217,7 @@ TESTING_JS_MODULES += ["tests/ProfilerTestUtils.sys.mjs"]
 
 UNIFIED_SOURCES += [
     "core/ChromeProfilerCounter.cpp",
+    "core/InProcessUnwinder.cpp",
     "core/MicroGeckoProfiler.cpp",
     "core/ProfileAdditionalInformation.cpp",
     "core/ProfilerBindings.cpp",
