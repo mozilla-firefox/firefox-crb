@@ -496,3 +496,121 @@ add_task(async function test_runWithGenerator_ends_on_abort_while_waiting() {
     sb.restore();
   }
 });
+
+add_task(async function test_engine_reports_to_AccessService() {
+  const { AccessService, AccessStates } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/aiwindow/models/AccessService.sys.mjs"
+  );
+  Services.prefs.setBoolPref("browser.smartwindow.enabled", true);
+  AccessService.init();
+  AccessService.reset();
+
+  const sb = sinon.createSandbox();
+  try {
+    const guestPool = Object.assign(new Error("429 status code"), {
+      status: 429,
+      error: 11,
+    });
+    const fakeEngine = {
+      run: sb.stub().rejects(guestPool),
+      async *runWithGenerator() {
+        yield { text: "ok" };
+      },
+    };
+    sb.stub(openAIEngine, "_createEngine").resolves(fakeEngine);
+    const engine = await openAIEngine.build({
+      model: MODEL,
+      serviceType: SERVICE_TYPES.AI,
+      purpose: PURPOSES.CHAT,
+      flowId: null,
+      feature: MODEL_FEATURES.CHAT,
+    });
+
+    await Assert.rejects(engine.run({}), /429/);
+    Assert.equal(
+      AccessService.state,
+      AccessStates.GUEST_POOL_HOURLY_BUDGET,
+      "A refused request is reported"
+    );
+
+    const chunks = [];
+    for await (const chunk of engine.runWithGenerator({})) {
+      chunks.push(chunk);
+    }
+    Assert.deepEqual(chunks, [{ text: "ok" }], "The stream yields its chunks");
+    Assert.equal(
+      AccessService.state,
+      AccessStates.READY,
+      "A completed stream is reported as a success"
+    );
+
+    fakeEngine.run = sb.stub().resolves({ finalOutput: "ok" });
+    AccessService.reportError(guestPool);
+    await engine.run({});
+    Assert.equal(
+      AccessService.state,
+      AccessStates.READY,
+      "A successful request is reported"
+    );
+  } finally {
+    sb.restore();
+    AccessService.reset();
+    AccessService.uninit();
+    Services.prefs.clearUserPref("browser.smartwindow.enabled");
+  }
+});
+
+add_task(async function test_engine_reports_daily_budget_by_service_type() {
+  const { AccessService, AccessStates } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/aiwindow/models/AccessService.sys.mjs"
+  );
+  Services.prefs.setBoolPref("browser.smartwindow.enabled", true);
+  AccessService.init();
+  AccessService.reset();
+
+  const sb = sinon.createSandbox();
+  try {
+    const dailyBudget = Object.assign(new Error("429 status code"), {
+      status: 429,
+      error: 1,
+    });
+    sb.stub(openAIEngine, "_createEngine").resolves({
+      run: sb.stub().rejects(dailyBudget),
+    });
+    const build = (feature, serviceType) =>
+      openAIEngine.build({
+        model: MODEL,
+        serviceType,
+        purpose: PURPOSES.CHAT,
+        flowId: null,
+        feature,
+      });
+
+    const memories = await build(
+      MODEL_FEATURES.MEMORIES_MERGE,
+      SERVICE_TYPES.MEMORIES
+    );
+    await Assert.rejects(memories.run({}), /429/);
+    Assert.equal(
+      AccessService.state,
+      AccessStates.READY,
+      "The memories budget running out does not block chat"
+    );
+
+    const title = await build(
+      MODEL_FEATURES.TITLE_GENERATION,
+      SERVICE_TYPES.AI
+    );
+    await Assert.rejects(title.run({}), /429/);
+    Assert.equal(
+      AccessService.state,
+      AccessStates.DAILY_CHAT_BUDGET,
+      "Another feature on the ai service type shares chat's budget"
+    );
+  } finally {
+    sb.restore();
+    AccessService.reset();
+    AccessService.uninit();
+    Services.prefs.clearUserPref("browser.smartwindow.enabled");
+  }
+});
