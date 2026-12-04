@@ -10,7 +10,7 @@ const { EngineProcess } = ChromeUtils.importESModule(
   "chrome://global/content/ml/EngineProcess.sys.mjs"
 );
 const { TranslationsPanelShared } = ChromeUtils.importESModule(
-  "chrome://browser/content/translations/TranslationsPanelShared.sys.mjs"
+  "moz-src:///toolkit/components/translations/TranslationsPanelShared.sys.mjs"
 );
 const { TranslationsFeature } = ChromeUtils.importESModule(
   "chrome://global/content/translations/TranslationsFeature.sys.mjs"
