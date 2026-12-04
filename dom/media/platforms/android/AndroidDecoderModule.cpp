@@ -5,6 +5,7 @@
 #include <jni.h>
 
 #include "AOMDecoder.h"
+#include "MediaCodecDecodeSupport.h"
 #include "MediaInfo.h"
 #include "RemoteDataDecoder.h"
 #include "VPXDecoder.h"
@@ -211,6 +212,29 @@ media::DecodeSupportSet AndroidDecoderModule::Supports(
       MCSInfo::GetMediaCodecDecodeSupportForColorDepth(codec, support,
                                                        videoInfo->mColorDepth),
       videoInfo->mImage);
+}
+
+RefPtr<PlatformDecoderModule::QueryDecodeSupportPromise>
+AndroidDecoderModule::QueryDecodeSupport(
+    const SupportDecoderParams& aParams) const {
+  media::DecodeSupportSet support = Supports(aParams, nullptr);
+  const VideoInfo* videoInfo = aParams.mConfig.GetAsVideoInfo();
+  if (videoInfo && !support.isEmpty()) {
+    if (Maybe<media::DecodeSupportSet> platform =
+            media::QueryMediaCodecDecodeSupport(*videoInfo,
+                                                aParams.mRate.mValue)) {
+      // All of our decoding is done by MediaCodec.
+      for (const auto decodeSupport : {media::DecodeSupport::HardwareDecode,
+                                       media::DecodeSupport::SoftwareDecode}) {
+        if (!platform->contains(decodeSupport)) {
+          support -= decodeSupport;
+        }
+      }
+    }
+  }
+  // Never create a MediaCodec decoder to find out, as doing so while another
+  // one is decoding can hang some devices (bug 2097419).
+  return QueryDecodeSupportPromise::CreateAndResolve(Some(support), __func__);
 }
 
 RefPtr<PlatformDecoderModule::CreateDecoderPromise>
