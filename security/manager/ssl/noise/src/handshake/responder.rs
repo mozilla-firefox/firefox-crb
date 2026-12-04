@@ -131,7 +131,7 @@ impl Responder {
             return Err(Error::InvalidArgument);
         }
 
-        let ephemeral_key = ecdh_keygen(&EcCurve::P256)?;
+        let ephemeral_key = ecdh_keygen(EcCurve::P256)?;
         let ephemeral_key_bytes = ec2_pubkey_to_uncompressed_sec1(&ephemeral_key.public)?;
 
         ss.mix_hash(&ephemeral_key_bytes);

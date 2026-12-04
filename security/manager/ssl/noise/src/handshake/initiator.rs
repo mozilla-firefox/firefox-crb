@@ -108,7 +108,7 @@ impl InitiatorHandshake {
         }
         ss.mix_key_and_hash(psk, Mode::Encrypt)?;
 
-        let ephemeral_key = ecdh_keygen(&EcCurve::P256)?;
+        let ephemeral_key = ecdh_keygen(EcCurve::P256)?;
         let ephemeral_key_bytes: [u8; P256_X962_LENGTH] =
             ec2_pubkey_to_uncompressed_sec1(&ephemeral_key.public)?;
 

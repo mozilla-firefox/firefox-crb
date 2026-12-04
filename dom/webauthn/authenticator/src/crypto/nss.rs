@@ -68,8 +68,8 @@ fn generate_p256_nss() -> Result<(PrivateKey, PublicKey)> {
     // comparing it with P256. We'll fail in `PK11_GenerateKeyPairWithOpFlags` if peer_public is on
     // the wrong curve.
     let oid_bytes = der::object_id(der::OID_SECP256R1_BYTES)?;
-    let mut oid = SECItemBorrowed::wrap(&oid_bytes)?;
-    let oid_ptr: *mut SECItem = oid.as_mut();
+    let oid = SECItemBorrowed::wrap(&oid_bytes);
+    let oid_ptr: *mut SECItem = oid.as_ptr().cast_mut();
 
     let slot = Slot::internal()?;
 
@@ -127,7 +127,7 @@ pub fn ecdsa_p256_sha256_sign_raw(private: &[u8], data: &[u8]) -> Result<Vec<u8>
         let mut imported_private_ptr = ptr::null_mut();
         PK11_ImportDERPrivateKeyInfoAndReturnKey(
             *slot,
-            SECItemBorrowed::wrap(private)?.as_mut(),
+            SECItemBorrowed::wrap(private).as_ptr().cast_mut(),
             ptr::null_mut(),
             ptr::null_mut(),
             PR_FALSE,
@@ -145,8 +145,8 @@ pub fn ecdsa_p256_sha256_sign_raw(private: &[u8], data: &[u8]) -> Result<Vec<u8>
             *imported_private,
             CKM_ECDSA_SHA256,
             ptr::null_mut(),
-            SECItemBorrowed::wrap(&signature_buf)?.as_mut(),
-            SECItemBorrowed::wrap(data)?.as_mut(),
+            SECItemBorrowed::wrap(&signature_buf).as_ptr().cast_mut(),
+            SECItemBorrowed::wrap(data).as_ptr().cast_mut(),
         )
         .into_result()?;
     }
@@ -204,14 +204,14 @@ pub fn encrypt_aes_256_cbc_no_pad(key: &[u8], iv: Option<&[u8]>, data: &[u8]) ->
             CKM_AES_CBC,
             PK11Origin::PK11_OriginUnwrap,
             CKA_ENCRYPT,
-            SECItemBorrowed::wrap(key)?.as_mut(),
+            SECItemBorrowed::wrap(key).as_ptr().cast_mut(),
             ptr::null_mut(),
         )
         .into_result()?
     };
 
-    let mut params = SECItemBorrowed::wrap(iv)?;
-    let params_ptr: *mut SECItem = params.as_mut();
+    let params = SECItemBorrowed::wrap(iv);
+    let params_ptr: *mut SECItem = params.as_ptr().cast_mut();
     let mut out_len: c_uint = 0;
     let mut out = vec![0; data.len()];
     unsafe {
@@ -265,14 +265,14 @@ pub fn decrypt_aes_256_cbc_no_pad(key: &[u8], iv: Option<&[u8]>, data: &[u8]) ->
             CKM_AES_CBC,
             PK11Origin::PK11_OriginUnwrap,
             CKA_ENCRYPT,
-            SECItemBorrowed::wrap(key)?.as_mut(),
+            SECItemBorrowed::wrap(key).as_ptr().cast_mut(),
             ptr::null_mut(),
         )
         .into_result()?
     };
 
-    let mut params = SECItemBorrowed::wrap(iv)?;
-    let params_ptr: *mut SECItem = params.as_mut();
+    let params = SECItemBorrowed::wrap(iv);
+    let params_ptr: *mut SECItem = params.as_ptr().cast_mut();
     let mut out_len: c_uint = 0;
     let mut out = vec![0; data.len()];
     unsafe {
@@ -310,14 +310,14 @@ pub fn hmac_sha256(key: &[u8], data: &[u8]) -> Result<Vec<u8>> {
             CKM_SHA256_HMAC,
             PK11Origin::PK11_OriginUnwrap,
             CKA_SIGN,
-            SECItemBorrowed::wrap(key)?.as_mut(),
+            SECItemBorrowed::wrap(key).as_ptr().cast_mut(),
             ptr::null_mut(),
         )
         .into_result()?
     };
     let param = SECItemBorrowed::make_empty();
     let context = unsafe {
-        PK11_CreateContextBySymKey(CKM_SHA256_HMAC, CKA_SIGN, *sym_key, param.as_ref())
+        PK11_CreateContextBySymKey(CKM_SHA256_HMAC, CKA_SIGN, *sym_key, param.as_ptr())
             .into_result()?
     };
     unsafe { PK11_DigestOp(*context, data.as_ptr(), data_len).into_result()? };
@@ -432,8 +432,8 @@ pub fn test_ecdh_p256_raw(
 
     // Now we can import the private key.
     let slot = Slot::internal()?;
-    let mut priv_key_info_item = SECItemBorrowed::wrap(&priv_key_info)?;
-    let priv_key_info_item_ptr: *mut SECItem = priv_key_info_item.as_mut();
+    let priv_key_info_item = SECItemBorrowed::wrap(&priv_key_info);
+    let priv_key_info_item_ptr: *mut SECItem = priv_key_info_item.as_ptr().cast_mut();
     let mut client_private_ptr = ptr::null_mut();
     unsafe {
         PK11_ImportDERPrivateKeyInfoAndReturnKey(
@@ -470,8 +470,8 @@ pub fn test_ecdsa_p256_sha256_verify_raw(
             *public,
             CKM_ECDSA_SHA256,
             ptr::null_mut(),
-            SECItemBorrowed::wrap(&signature)?.as_mut(),
-            SECItemBorrowed::wrap(data)?.as_mut(),
+            SECItemBorrowed::wrap(&signature).as_ptr().cast_mut(),
+            SECItemBorrowed::wrap(data).as_ptr().cast_mut(),
             ptr::null_mut(),
         )
         .into_result()?
