@@ -18696,11 +18696,6 @@ void CodeGenerator::visitAddAndStoreSlot(LAddAndStoreSlot* ins) {
   ValueOperand value = ToValue(ins->value());
   Register maybeTemp = ToTempRegisterOrInvalid(ins->temp0());
 
-  Shape* shape = ins->mir()->shape();
-  masm.storeObjShape(shape, obj, [](MacroAssembler& masm, const Address& addr) {
-    EmitPreBarrier(masm, addr, MIRType::Shape);
-  });
-
   // Perform the store. No pre-barrier required since this is a new
   // initialization.
 
@@ -18713,6 +18708,11 @@ void CodeGenerator::visitAddAndStoreSlot(LAddAndStoreSlot* ins) {
     Address slot(maybeTemp, offset);
     masm.storeValue(value, slot);
   }
+
+  Shape* shape = ins->mir()->shape();
+  masm.storeObjShape(shape, obj, [](MacroAssembler& masm, const Address& addr) {
+    EmitPreBarrier(masm, addr, MIRType::Shape);
+  });
 }
 
 void CodeGenerator::visitAddAndStoreSlotPreserveWrapper(
@@ -18730,11 +18730,6 @@ void CodeGenerator::visitAddAndStoreSlotPreserveWrapper(
   masm.preserveWrapper(obj, temp0, temp1, liveRegs);
   bailoutIfFalseBool(temp0, ins->snapshot());
 
-  Shape* shape = ins->mir()->shape();
-  masm.storeObjShape(shape, obj, [](MacroAssembler& masm, const Address& addr) {
-    EmitPreBarrier(masm, addr, MIRType::Shape);
-  });
-
   // Perform the store. No pre-barrier required since this is a new
   // initialization.
 
@@ -18747,6 +18742,11 @@ void CodeGenerator::visitAddAndStoreSlotPreserveWrapper(
     Address slot(temp0, offset);
     masm.storeValue(value, slot);
   }
+
+  Shape* shape = ins->mir()->shape();
+  masm.storeObjShape(shape, obj, [](MacroAssembler& masm, const Address& addr) {
+    EmitPreBarrier(masm, addr, MIRType::Shape);
+  });
 }
 
 void CodeGenerator::visitAllocateAndStoreSlot(LAllocateAndStoreSlot* ins) {
@@ -18781,16 +18781,16 @@ void CodeGenerator::visitAllocateAndStoreSlot(LAllocateAndStoreSlot* ins) {
 
   bailoutIfFalseBool(temp0, ins->snapshot());
 
-  masm.storeObjShape(ins->mir()->shape(), obj,
-                     [](MacroAssembler& masm, const Address& addr) {
-                       EmitPreBarrier(masm, addr, MIRType::Shape);
-                     });
-
   // Perform the store. No pre-barrier required since this is a new
   // initialization.
   masm.loadPtr(Address(obj, NativeObject::offsetOfSlots()), temp0);
   Address slot(temp0, ins->mir()->slotOffset());
   masm.storeValue(value, slot);
+
+  masm.storeObjShape(ins->mir()->shape(), obj,
+                     [](MacroAssembler& masm, const Address& addr) {
+                       EmitPreBarrier(masm, addr, MIRType::Shape);
+                     });
 }
 
 void CodeGenerator::visitStoreFixedSlotV(LStoreFixedSlotV* ins) {
