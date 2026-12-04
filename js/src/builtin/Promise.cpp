@@ -1935,8 +1935,32 @@ static bool RejectPromiseFunction(JSContext* cx, unsigned argc, Value* vp) {
     JSContext* cx, HandleValue promiseToResolve, HandleValue thenable,
     HandleValue thenVal);
 
+// The host defined data of a running promise job. See
+// GetHostDefinedDataForJobEnqueuedByJob.
+struct MOZ_STACK_CLASS RunningJobHostDefinedData {
+  HandleObject incumbentGlobalRepresentative;
+  HandleObject optionalHostDefinedData;
+};
+
+// Get the host defined data for a job enqueued while |runningJob| runs, by the
+// running job's own code rather than by script it calls.
+//
+// |runningJob| is NoRunningJob for enqueues which aren't made by a running
+// job's own code.
+[[nodiscard]] static bool GetHostDefinedDataForJobEnqueuedByJob(
+    JSContext* cx, const RunningJobHostDefinedData* runningJob,
+    MutableHandleObject incumbentGlobalRepresentative,
+    MutableHandleObject optionalHostDefinedData) {
+  return GetObjectFromHostDefinedData(cx, incumbentGlobalRepresentative,
+                                      optionalHostDefinedData);
+}
+
+// For enqueues which aren't made by a running job's own code.
+static constexpr const RunningJobHostDefinedData* NoRunningJob = nullptr;
+
 [[nodiscard]] static bool EnqueuePromiseResolveThenableBuiltinJob(
-    JSContext* cx, HandleObject promiseToResolve, HandleObject thenable);
+    JSContext* cx, HandleObject promiseToResolve, HandleObject thenable,
+    const RunningJobHostDefinedData* runningJob);
 
 static bool Promise_then_impl(JSContext* cx, HandleValue promiseVal,
                               HandleValue onFulfilled, HandleValue onRejected,
@@ -1984,9 +2008,13 @@ static bool CanResolveWithBuiltinThenableJobWithoutLookup(
  *
  * Steps 7-15.
  */
-[[nodiscard]] bool js::ResolvePromiseInternal(
+//
+// |runningJob| is the host defined data of the running job, when the running
+// job's own code resolves the promise, or NoRunningJob.
+[[nodiscard]] static bool ResolvePromiseWithRunningJob(
     JSContext* cx, JS::Handle<JSObject*> promise,
-    JS::Handle<JS::Value> resolutionVal) {
+    JS::Handle<JS::Value> resolutionVal,
+    const RunningJobHostDefinedData* runningJob) {
   cx->check(promise, resolutionVal);
   MOZ_ASSERT(!IsSettledMaybeWrappedPromise(promise));
 
@@ -2018,7 +2046,8 @@ static bool CanResolveWithBuiltinThenableJobWithoutLookup(
 
   // Steps 9-15 for a resolution whose "then" property needn't be looked up.
   if (CanResolveWithBuiltinThenableJobWithoutLookup(cx, promise, resolution)) {
-    return EnqueuePromiseResolveThenableBuiltinJob(cx, promise, resolution);
+    return EnqueuePromiseResolveThenableBuiltinJob(cx, promise, resolution,
+                                                   runningJob);
   }
 
   // Step 9. Let then be Get(resolution, "then").
@@ -2069,12 +2098,19 @@ static bool CanResolveWithBuiltinThenableJobWithoutLookup(
   //                                       thenJobCallback).
   // Step 15. Perform HostEnqueuePromiseJob(job.[[Job]], job.[[Realm]]).
   if (CanResolveWithBuiltinThenableJob(cx, promise, resolution, thenVal)) {
-    return EnqueuePromiseResolveThenableBuiltinJob(cx, promise, resolution);
+    return EnqueuePromiseResolveThenableBuiltinJob(cx, promise, resolution,
+                                                   runningJob);
   }
 
   RootedField<Value, 4> promiseVal(roots, ObjectValue(*promise));
   return EnqueuePromiseResolveThenableJob(cx, promiseVal, resolutionVal,
                                           thenVal);
+}
+
+[[nodiscard]] bool js::ResolvePromiseInternal(
+    JSContext* cx, JS::Handle<JSObject*> promise,
+    JS::Handle<JS::Value> resolutionVal) {
+  return ResolvePromiseWithRunningJob(cx, promise, resolutionVal, NoRunningJob);
 }
 
 /**
@@ -2296,6 +2332,9 @@ class MOZ_RAII StackThenableJob {
 
   MicroTaskQueueElement::Kind kind() const { return kind_; }
   HandleObject promiseToResolve() const { return promiseToResolve_; }
+  RunningJobHostDefinedData hostDefinedData() const {
+    return {incumbentGlobalRepresentative_, optionalHostDefinedData_};
+  }
   HandleValue resolutionValue() const { return resolutionValue_; }
   HandleObject thenMethod() const { return thenMethod_; }
 
@@ -3218,10 +3257,9 @@ static bool ForEachReaction(JSContext* cx, HandleValue reactionsVal, F f) {
   });
 }
 
-[[nodiscard]] static bool CallPromiseResolveFunction(JSContext* cx,
-                                                     HandleObject resolveFun,
-                                                     HandleValue value,
-                                                     HandleObject promiseObj);
+[[nodiscard]] static bool CallPromiseResolveFunction(
+    JSContext* cx, HandleObject resolveFun, HandleValue value,
+    HandleObject promiseObj, const RunningJobHostDefinedData* runningJob);
 
 /**
  * ES2023 draft rev 714fa3dd1e8237ae9c666146270f81880089eca5
@@ -3281,7 +3319,8 @@ template <typename InlineOrObjectReaction>
   if (resolutionMode == ResolveMode) {
     callee = reaction->resolve();
 
-    return CallPromiseResolveFunction(cx, callee, handlerResult, promiseObj);
+    return CallPromiseResolveFunction(cx, callee, handlerResult, promiseObj,
+                                      NoRunningJob);
   }
 
   callee = reaction->reject();
@@ -3381,7 +3420,7 @@ template <typename InlineOrObjectReaction>
 static bool RunPromiseReactionJob(JSContext* cx,
                                   const InlineOrObjectReaction& reaction) {
   RootedTuple<Value, AsyncGeneratorObject*, Value, Value, SavedFrame*,
-              JSObject*, JSObject*>
+              JSObject*, JSObject*, JSObject*, JSObject*>
       roots(cx);
   if (reaction->isForwarding()) {
     return ForwardingPromiseReactionJob(cx, reaction);
@@ -3500,7 +3539,14 @@ static bool RunPromiseReactionJob(JSContext* cx,
   if (resolutionMode == ResolveMode) {
     callee = reaction->resolve();
 
-    return CallPromiseResolveFunction(cx, callee, handlerResult, promiseObj);
+    RootedField<JSObject*, 7> incumbentGlobalRepresentative(
+        roots, reaction->getIncumbentGlobalRepresentative().toObjectOrNull());
+    RootedField<JSObject*, 8> optionalHostDefinedData(
+        roots, reaction->getOptionalHostDefinedData().toObjectOrNull());
+    RunningJobHostDefinedData runningJob{incumbentGlobalRepresentative,
+                                         optionalHostDefinedData};
+    return CallPromiseResolveFunction(cx, callee, handlerResult, promiseObj,
+                                      &runningJob);
   }
 
   callee = reaction->reject();
@@ -3568,7 +3614,8 @@ static bool PerformPromiseResolveThenable(JSContext* cx, HandleObject promise,
 
 [[nodiscard]] static bool OriginalPromiseThenWithoutSettleHandlers(
     JSContext* cx, Handle<PromiseObject*> promise,
-    Handle<PromiseObject*> promiseToResolve);
+    Handle<PromiseObject*> promiseToResolve,
+    const RunningJobHostDefinedData& runningJob);
 
 /**
  * ES2022 draft rev d03c1ec6e235a5180fa772b6178727c17974cb14
@@ -3588,10 +3635,13 @@ static bool PerformPromiseResolveThenable(JSContext* cx, HandleObject promise,
  *
  * Usage of the function's extended slots is described in the ThenableJobSlots
  * enum.
+ *
+ * This only runs as a job, so |runningJob|, the job's own host defined data, is
+ * always present and taken by reference.
  */
-static bool PromiseResolveBuiltinThenableJob(JSContext* cx,
-                                             HandleObject promise,
-                                             HandleObject thenable) {
+static bool PromiseResolveBuiltinThenableJob(
+    JSContext* cx, HandleObject promise, HandleObject thenable,
+    const RunningJobHostDefinedData& runningJob) {
   cx->check(promise, thenable);
   MOZ_ASSERT(promise->is<PromiseObject>());
   MOZ_ASSERT(thenable->is<PromiseObject>());
@@ -3607,7 +3657,8 @@ static bool PromiseResolveBuiltinThenableJob(JSContext* cx,
   //
   // NOTE: In difference to the usual pattern, we return immediately on success.
   if (OriginalPromiseThenWithoutSettleHandlers(cx, thenable.as<PromiseObject>(),
-                                               promise.as<PromiseObject>())) {
+                                               promise.as<PromiseObject>(),
+                                               runningJob)) {
     // Step 1.d. Return Completion(thenCallResult).
     return true;
   }
@@ -3727,7 +3778,8 @@ static bool PromiseResolveBuiltinThenableJob(JSContext* cx,
  * thenable - The thenable to resolve the Promise with.
  */
 [[nodiscard]] static bool EnqueuePromiseResolveThenableBuiltinJob(
-    JSContext* cx, HandleObject promiseToResolve, HandleObject thenable) {
+    JSContext* cx, HandleObject promiseToResolve, HandleObject thenable,
+    const RunningJobHostDefinedData* runningJob) {
   cx->check(promiseToResolve, thenable);
   MOZ_ASSERT(promiseToResolve->is<PromiseObject>());
   MOZ_ASSERT(thenable->is<PromiseObject>());
@@ -3739,8 +3791,9 @@ static bool PromiseResolveBuiltinThenableJob(JSContext* cx,
   RootedTuple<JSObject*, JSObject*, Value> roots(cx);
   RootedField<JSObject*, 0> incumbentGlobalRepresentative(roots);
   RootedField<JSObject*, 1> optionalHostDefinedData(roots);
-  if (!GetObjectFromHostDefinedData(cx, &incumbentGlobalRepresentative,
-                                    &optionalHostDefinedData)) {
+  if (!GetHostDefinedDataForJobEnqueuedByJob(cx, runningJob,
+                                             &incumbentGlobalRepresentative,
+                                             &optionalHostDefinedData)) {
     return false;
   }
 
@@ -4624,7 +4677,8 @@ static bool Promise_static_allSettledKeyed(JSContext* cx, unsigned argc,
 [[nodiscard]] static bool PerformPromiseThenWithoutSettleHandlers(
     JSContext* cx, Handle<PromiseObject*> promise,
     Handle<PromiseObject*> promiseToResolve,
-    Handle<PromiseCapability> resultCapability);
+    Handle<PromiseCapability> resultCapability,
+    const RunningJobHostDefinedData* runningJob);
 
 static JSFunction* NewPromiseCombinatorElementFunction(
     JSContext* cx, Native native,
@@ -4890,9 +4944,9 @@ static JSFunction* CreatePromiseAllResolveElement(
   return resultCapability.promise();
 }
 
-static bool CallDefaultPromiseResolveFunction(JSContext* cx,
-                                              Handle<PromiseObject*> promise,
-                                              HandleValue resolutionValue);
+static bool CallDefaultPromiseResolveFunction(
+    JSContext* cx, Handle<PromiseObject*> promise, HandleValue resolutionValue,
+    const RunningJobHostDefinedData* runningJob);
 static bool CallDefaultPromiseRejectFunction(
     JSContext* cx, Handle<PromiseObject*> promise, HandleValue rejectionValue,
     JS::Handle<SavedFrame*> unwrappedRejectionStack = nullptr);
@@ -4910,10 +4964,9 @@ static bool CallDefaultPromiseRejectFunction(
  *
  * Steps 1.f-i. "type is Fulfill" case.
  */
-[[nodiscard]] static bool CallPromiseResolveFunction(JSContext* cx,
-                                                     HandleObject resolveFun,
-                                                     HandleValue value,
-                                                     HandleObject promiseObj) {
+[[nodiscard]] static bool CallPromiseResolveFunction(
+    JSContext* cx, HandleObject resolveFun, HandleValue value,
+    HandleObject promiseObj, const RunningJobHostDefinedData* runningJob) {
   cx->check(resolveFun, value, promiseObj);
 
   // NewPromiseReactionJob
@@ -4958,7 +5011,7 @@ static bool CallDefaultPromiseRejectFunction(
   //                    « handlerResult.[[Value]] »).
   Handle<PromiseObject*> promise = promiseObj.as<PromiseObject>();
   if (IsPromiseWithDefaultResolvingFunction(promise)) {
-    return CallDefaultPromiseResolveFunction(cx, promise, value);
+    return CallDefaultPromiseResolveFunction(cx, promise, value, runningJob);
   }
 
   // This case is used by resultCapabilityWithoutResolving in
@@ -5691,7 +5744,7 @@ static bool PromiseCombinatorElementFunctionAlreadyCalled(
     //                       « valuesArray »).
     return CallPromiseResolveFunction(cx, resultCapability.resolve(),
                                       values.value(),
-                                      resultCapability.promise());
+                                      resultCapability.promise(), NoRunningJob);
   }
 
   // Step 5.b.iii. Return resultCapability.[[Promise]].
@@ -5750,7 +5803,7 @@ static bool PromiseAllResolveElementFunction(JSContext* cx, unsigned argc,
     RootedObject resolveAllFun(cx, data->resolveOrRejectObj());
     RootedObject promiseObj(cx, data->promiseObj());
     if (!CallPromiseResolveFunction(cx, resolveAllFun, values.value(),
-                                    promiseObj)) {
+                                    promiseObj, NoRunningJob)) {
       return false;
     }
   }
@@ -5939,7 +5992,7 @@ static bool Promise_static_allSettled(JSContext* cx, unsigned argc, Value* vp) {
     //                       « valuesArray »).
     return CallPromiseResolveFunction(cx, resultCapability.resolve(),
                                       values.value(),
-                                      resultCapability.promise());
+                                      resultCapability.promise(), NoRunningJob);
   }
 
   return true;
@@ -6037,7 +6090,7 @@ static bool PromiseAllSettledElementFunction(JSContext* cx, unsigned argc,
     RootedObject resolveAllFun(cx, data->resolveOrRejectObj());
     RootedObject promiseObj(cx, data->promiseObj());
     if (!CallPromiseResolveFunction(cx, resolveAllFun, values.value(),
-                                    promiseObj)) {
+                                    promiseObj, NoRunningJob)) {
       return false;
     }
   }
@@ -6494,7 +6547,7 @@ template <typename CreateElementFunctionsCallback>
     //                          result »).
     JS::Rooted<JS::Value> resultVal(cx, ObjectValue(*resultObj));
     if (!CallPromiseResolveFunction(cx, resultCapability.resolve(), resultVal,
-                                    resultCapability.promise())) {
+                                    resultCapability.promise(), NoRunningJob)) {
       return false;
     }
   }
@@ -6682,7 +6735,8 @@ static bool PromiseKeyedElementFunction(JSContext* cx, unsigned argc, Value* vp,
     // Step 6.b.vi.6.b / Step 6.b.ix.2.h.ii. Return ?
     // Call(resultCapability.[[Resolve]], undefined, « result »).
     JS::Rooted<JS::Value> resultVal(cx, ObjectValue(*resultObj));
-    if (!CallPromiseResolveFunction(cx, resolveAllFun, resultVal, promiseObj)) {
+    if (!CallPromiseResolveFunction(cx, resolveAllFun, resultVal, promiseObj,
+                                    NoRunningJob)) {
       return false;
     }
   }
@@ -6887,7 +6941,8 @@ static bool PromiseAllSettledKeyedRejectElementFunction(JSContext* cx,
 
   // PromiseResolve
   // Step 4. Perform ? Call(promiseCapability.[[Resolve]], undefined, « x »).
-  if (!CallPromiseResolveFunction(cx, capability.resolve(), argVal, promise)) {
+  if (!CallPromiseResolveFunction(cx, capability.resolve(), argVal, promise,
+                                  NoRunningJob)) {
     return nullptr;
   }
 
@@ -7256,8 +7311,8 @@ template <typename InlineOrObjectReaction>
 static bool InitPromiseReaction(JSContext* cx,
                                 const InlineOrObjectReaction& reaction,
                                 Handle<PromiseCapability> resultCapability,
-                                HandleValue onFulfilled,
-                                HandleValue onRejected) {
+                                HandleValue onFulfilled, HandleValue onRejected,
+                                const RunningJobHostDefinedData* runningJob) {
 #ifdef DEBUG
   if (!resultCapability.promise()) {
     MOZ_ASSERT(!resultCapability.resolve());
@@ -7300,8 +7355,9 @@ static bool InitPromiseReaction(JSContext* cx,
   RootedField<JSObject*, 0> incumbentGlobalRepresentative(roots);
   RootedField<JSObject*, 1> optionalHostDefinedData(roots);
 
-  if (!GetObjectFromHostDefinedData(cx, &incumbentGlobalRepresentative,
-                                    &optionalHostDefinedData)) {
+  if (!GetHostDefinedDataForJobEnqueuedByJob(cx, runningJob,
+                                             &incumbentGlobalRepresentative,
+                                             &optionalHostDefinedData)) {
     return false;
   }
   cx->check(resultCapability.promise(), onFulfilled, onRejected,
@@ -7330,8 +7386,9 @@ static PromiseReactionRecord* NewReactionRecord(
     HandleValue onFulfilled, HandleValue onRejected) {
   Rooted<PromiseReactionRecord*> reaction(
       cx, NewBuiltinClassInstance<PromiseReactionRecord>(cx));
-  if (!reaction || !InitPromiseReaction(cx, reaction, resultCapability,
-                                        onFulfilled, onRejected)) {
+  if (!reaction ||
+      !InitPromiseReaction(cx, reaction, resultCapability, onFulfilled,
+                           onRejected, NoRunningJob)) {
     return nullptr;
   }
   return reaction;
@@ -7454,10 +7511,15 @@ static bool PromiseThenNewPromiseCapability(
  * https://tc39.es/ecma262/#sec-promise.prototype.then
  *
  * Steps 3-5.
+ *
+ * This is only called by a running PromiseResolveBuiltinThenableJob, so
+ * |runningJob|, that job's host defined data, is always present and taken by
+ * reference.
  */
 [[nodiscard]] static bool OriginalPromiseThenWithoutSettleHandlers(
     JSContext* cx, Handle<PromiseObject*> promise,
-    Handle<PromiseObject*> promiseToResolve) {
+    Handle<PromiseObject*> promiseToResolve,
+    const RunningJobHostDefinedData& runningJob) {
   cx->check(promise);
 
   // Step 3. Let C be ? SpeciesConstructor(promise, %Promise%).
@@ -7474,8 +7536,8 @@ static bool PromiseThenNewPromiseCapability(
 
   // Step 5. Return PerformPromiseThen(promise, onFulfilled, onRejected,
   //                                   resultCapability).
-  return PerformPromiseThenWithoutSettleHandlers(cx, promise, promiseToResolve,
-                                                 resultCapability);
+  return PerformPromiseThenWithoutSettleHandlers(
+      cx, promise, promiseToResolve, resultCapability, &runningJob);
 }
 
 [[nodiscard]] static bool PerformPromiseThenWithReaction(
@@ -7491,14 +7553,15 @@ template <typename ExtraStep>
 [[nodiscard]] static bool PerformPromiseThenWithNewReaction(
     JSContext* cx, Handle<PromiseObject*> promise,
     Handle<PromiseCapability> resultCapability, HandleValue onFulfilled,
-    HandleValue onRejected, ExtraStep extraStep) {
+    HandleValue onRejected, ExtraStep extraStep,
+    const RunningJobHostDefinedData* runningJob) {
   // Steps 7-8. Create the combined fulfill and reject reaction record.
   //
   // It is first held on the stack, so that it can be enqueued inline if the
   // promise is settled, or embedded in the promise if it is pending.
   StackPromiseReaction data(cx);
-  if (!InitPromiseReaction(cx, &data, resultCapability, onFulfilled,
-                           onRejected)) {
+  if (!InitPromiseReaction(cx, &data, resultCapability, onFulfilled, onRejected,
+                           runningJob)) {
     return false;
   }
   extraStep(&data);
@@ -7554,7 +7617,7 @@ template <typename ExtraStep>
   };
   return PerformPromiseThenWithNewReaction(cx, unwrappedPromise,
                                            resultCapability, onFulfilled,
-                                           onRejected, extraStep);
+                                           onRejected, extraStep, NoRunningJob);
 }
 
 static bool CanCallOriginalPromiseThenBuiltin(JSContext* cx,
@@ -7812,9 +7875,9 @@ template <typename T>
   RootedField<PromiseCapability, 4> resultCapability(roots);
   resultCapability.promise().set(resultPromise);
 
-  return PerformPromiseThenWithNewReaction(cx, unwrappedPromise,
-                                           resultCapability, onFulfilledValue,
-                                           onRejectedValue, extraStep);
+  return PerformPromiseThenWithNewReaction(
+      cx, unwrappedPromise, resultCapability, onFulfilledValue, onRejectedValue,
+      extraStep, NoRunningJob);
 }
 
 // Explicit Resource Management Proposal
@@ -8374,9 +8437,9 @@ bool js::Promise_then(JSContext* cx, unsigned argc, Value* vp) {
   }
 
   // Steps 9-14.
-  return PerformPromiseThenWithNewReaction(cx, promise, resultCapability,
-                                           onFulfilled, onRejected,
-                                           [](const auto&) {});
+  return PerformPromiseThenWithNewReaction(
+      cx, promise, resultCapability, onFulfilled, onRejected,
+      [](const auto&) {}, NoRunningJob);
 }
 
 /**
@@ -8389,7 +8452,8 @@ bool js::Promise_then(JSContext* cx, unsigned argc, Value* vp) {
 [[nodiscard]] static bool PerformPromiseThenWithoutSettleHandlers(
     JSContext* cx, Handle<PromiseObject*> promise,
     Handle<PromiseObject*> promiseToResolve,
-    Handle<PromiseCapability> resultCapability) {
+    Handle<PromiseCapability> resultCapability,
+    const RunningJobHostDefinedData* runningJob) {
   // Step 1. Assert: IsPromise(promise) is true.
   // Step 2. If resultCapability is not present, then
   // (implicit)
@@ -8408,7 +8472,8 @@ bool js::Promise_then(JSContext* cx, unsigned argc, Value* vp) {
 
   // Steps 9-12.
   return PerformPromiseThenWithNewReaction(cx, promise, resultCapability,
-                                           onFulfilled, onRejected, extraStep);
+                                           onFulfilled, onRejected, extraStep,
+                                           runningJob);
 }
 
 /**
@@ -8763,9 +8828,9 @@ bool PromiseObject::forEachReactionRecord(
  * Promise Reject Functions
  * https://tc39.es/ecma262/#sec-promise-reject-functions
  */
-static bool CallDefaultPromiseResolveFunction(JSContext* cx,
-                                              Handle<PromiseObject*> promise,
-                                              HandleValue resolutionValue) {
+static bool CallDefaultPromiseResolveFunction(
+    JSContext* cx, Handle<PromiseObject*> promise, HandleValue resolutionValue,
+    const RunningJobHostDefinedData* runningJob) {
   MOZ_ASSERT(IsPromiseWithDefaultResolvingFunction(promise));
 
   // Steps 1-3.
@@ -8782,7 +8847,7 @@ static bool CallDefaultPromiseResolveFunction(JSContext* cx,
 
   // Steps 7-15.
   // (implicit) Step 16. Return undefined.
-  return ResolvePromiseInternal(cx, promise, resolutionValue);
+  return ResolvePromiseWithRunningJob(cx, promise, resolutionValue, runningJob);
 }
 
 /* static */
@@ -8794,7 +8859,8 @@ bool PromiseObject::resolve(JSContext* cx, Handle<PromiseObject*> promise,
   }
 
   if (IsPromiseWithDefaultResolvingFunction(promise)) {
-    return CallDefaultPromiseResolveFunction(cx, promise, resolutionValue);
+    return CallDefaultPromiseResolveFunction(cx, promise, resolutionValue,
+                                             NoRunningJob);
   }
 
   JSFunction* resolveFun = GetResolveFunctionFromPromise(promise);
@@ -9395,7 +9461,8 @@ static bool RunThenableJob(JSContext* cx, const StackThenableJob& job) {
                                            thenMethod);
     case MicroTaskQueueElement::Kind::ResolveBuiltinThenable: {
       RootedObject thenableObj(cx, &resolutionValue.toObject());
-      return PromiseResolveBuiltinThenableJob(cx, promise, thenableObj);
+      return PromiseResolveBuiltinThenableJob(cx, promise, thenableObj,
+                                              job.hostDefinedData());
     }
     case MicroTaskQueueElement::Kind::DeferredResolve: {
       Handle<PromiseObject*> unwrappedPromise = promise.as<PromiseObject>();
