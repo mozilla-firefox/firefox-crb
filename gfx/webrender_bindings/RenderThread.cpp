@@ -762,6 +762,7 @@ void RenderThread::SetClearColor(wr::WindowId aWindowId, wr::ColorF aColor) {
   MOZ_ASSERT(it != mRenderers.end());
   if (it != mRenderers.end()) {
     wr_renderer_set_clear_color(it->second->GetRenderer(), aColor);
+    it->second->SetClearColor(aColor);
   }
 }
 
@@ -1561,7 +1562,7 @@ RenderThread::GetProgramsForCompositorOGL() {
 }
 
 RefPtr<layers::SurfacePool> RenderThread::SharedSurfacePool() {
-#if defined(XP_DARWIN) || defined(MOZ_WAYLAND)
+#if defined(XP_DARWIN) || defined(MOZ_WAYLAND) || defined(MOZ_WIDGET_ANDROID)
   if (!mSurfacePool) {
     size_t poolSizeLimit =
         StaticPrefs::gfx_webrender_compositor_surface_pool_size_AtStartup();

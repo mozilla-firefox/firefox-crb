@@ -23,6 +23,7 @@
 #  include "mozilla/ScopeExit.h"
 #  include "mozilla/gfx/2D.h"
 #  include "mozilla/layers/AndroidHardwareBuffer.h"
+#  include "mozilla/webrender/RenderCompositorAndroid.h"
 #endif
 
 #ifdef XP_WIN
@@ -261,6 +262,16 @@ UniquePtr<RenderCompositor> RenderCompositor::Create(
       return RenderCompositorLayerNativeOGL::Create(aWidget, aError);
     } else {
       return RenderCompositorNativeOGL::Create(aWidget, aError);
+    }
+  }
+#endif
+
+#ifdef MOZ_WIDGET_ANDROID
+  if (StaticPrefs::gfx_webrender_layer_compositor() &&
+      aWidget->GetCompositorOptions().AllowNativeCompositor()) {
+    auto compositor = RenderCompositorAndroid::Create(aWidget, aError);
+    if (compositor) {
+      return compositor;
     }
   }
 #endif
