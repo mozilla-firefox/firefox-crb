@@ -5,4 +5,3 @@
 browser.jar:
     content/browser/translations/selectTranslationsPanel.js      (content/selectTranslationsPanel.js)
     content/browser/translations/fullPageTranslationsPanel.js    (content/fullPageTranslationsPanel.js)
-    content/browser/translations/TranslationsPanelShared.sys.mjs (content/TranslationsPanelShared.sys.mjs)
