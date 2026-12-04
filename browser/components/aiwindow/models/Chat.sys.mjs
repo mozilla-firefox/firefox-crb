@@ -16,7 +16,6 @@ import {
   GET_PAGE_CONTENT,
   RUN_SEARCH,
   GET_USER_MEMORIES,
-  GET_NAVIGATION_INFO,
   MANAGE_TABS,
   AITAB_PREF,
   AITAB_TOOLS,
@@ -136,9 +135,6 @@ export async function executeToolByName(
       break;
     case GET_USER_MEMORIES:
       result = await toolFns.getUserMemories(conversation);
-      break;
-    case GET_NAVIGATION_INFO:
-      result = await toolFns.getNavigationInfo(toolParams);
       break;
     case GET_SKILL:
       result = await toolFns.getSkill({
