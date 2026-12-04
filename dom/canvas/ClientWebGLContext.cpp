@@ -37,6 +37,7 @@
 #include "mozilla/gfx/Swizzle.h"
 #include "mozilla/gfx/gfxVars.h"
 #include "mozilla/ipc/Shmem.h"
+#include "mozilla/layers/CanvasDrawEventRecorder.h"
 #include "mozilla/layers/CompositableForwarder.h"
 #include "mozilla/layers/CompositorBridgeChild.h"
 #include "mozilla/layers/ImageBridgeChild.h"
@@ -4588,6 +4589,8 @@ void ClientWebGLContext::TexImage(uint8_t funcDims, GLenum imageTarget,
   }
 
   const FuncScope funcScope(*this, "tex(Sub)Image[23]D");
+  layers::AutoCanvasReadbackReason readbackReason(
+      layers::CanvasWaitReason::WebGLUpload);
   if (!IsTexTargetForDims(ImageToTexTarget(imageTarget), mIsWebGL2, funcDims)) {
     EnqueueError_ArgEnum("imageTarget", imageTarget);
     return;

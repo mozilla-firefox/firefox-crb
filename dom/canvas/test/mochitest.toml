@@ -219,6 +219,8 @@ subsuite = "gpu"
 ["test_canvas.html"]
 subsuite = "gpu"
 
+["test_canvas2d_readback_telemetry.html"]
+
 ["test_canvas_drawImage_accelerated_small.html"]
 subsuite = "gpu"
 

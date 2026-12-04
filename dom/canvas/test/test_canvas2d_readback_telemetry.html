@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Telemetry for 2D canvas readbacks</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <link rel="stylesheet" href="/tests/SimpleTest/test.css"/>
+</head>
+<body>
+<script>
+"use strict";
+
+const BACKENDS = ["remote", "local", "local_wrf", "local_demoted"];
+const WAIT_REASONS = ["get_image_data", "draw_image", "encode", "image_bitmap",
+                      "webgl_upload", "other", "backpressure"];
+
+function getValues(aSizeClass) {
+  return SpecialPowers.spawnChrome([BACKENDS, WAIT_REASONS, aSizeClass], async (backends, reasons, sizeClass) => {
+    await Services.fog.testFlushAllChildren();
+    const Glean = this.browsingContext.topChromeWindow.Glean;
+    const result = { targets: {}, readbacks: {}, waits: {}, readbackSizes: {} };
+    for (const reason of reasons) {
+      result.waits[reason] = Glean.canvas.remoteWaitTime[reason].testGetValue()?.count ?? 0;
+      if (reason != "backpressure") {
+        result.readbackSizes[reason] =
+          Glean.canvas.remoteReadbackSize[reason].testGetValue()?.count ?? 0;
+      }
+    }
+    for (const backend of backends) {
+      result.targets[backend] =
+        Glean.canvas.context2dTargets.get(backend, sizeClass).testGetValue() ?? 0;
+      const readbacks = {};
+      for (const threshold of ["at_least_1", "at_least_2", "at_least_10", "at_least_100"]) {
+        readbacks[threshold] = Glean.canvas.readbackCanvases2d
+          .get(`${backend}_${sizeClass}`, threshold)
+          .testGetValue() ?? 0;
+      }
+      result.readbacks[backend] = readbacks;
+    }
+    return result;
+  });
+}
+
+function resetFOG() {
+  return SpecialPowers.spawnChrome([], async () => {
+    await Services.fog.testFlushAllChildren();
+    Services.fog.testResetFOG();
+  });
+}
+
+function sumReadbacks(aValues, aThreshold) {
+  return BACKENDS.reduce((sum, b) => sum + aValues.readbacks[b][aThreshold], 0);
+}
+
+function makeContext(aSize, aOptions) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = aSize;
+  return canvas.getContext("2d", aOptions);
+}
+
+add_task(async function test_readbacks_after_drawing() {
+  await resetFOG();
+
+  const ctx = makeContext(300);
+  for (let i = 0; i < 10; i++) {
+    ctx.fillRect(0, 0, 10 + i, 10);
+    ctx.getImageData(0, 0, 1, 1);
+    // A second readback without drawing in between doesn't count.
+    ctx.getImageData(0, 0, 1, 1);
+  }
+
+  const values = await getValues("medium");
+  is(sumReadbacks(values, "at_least_1"), 1, "one canvas read back at least once");
+  is(sumReadbacks(values, "at_least_2"), 1, "one canvas read back at least twice");
+  is(sumReadbacks(values, "at_least_10"), 1, "one canvas read back at least 10 times");
+  is(sumReadbacks(values, "at_least_100"), 0, "no canvas read back 100 times");
+  is(values.readbacks.local_wrf.at_least_1, 0, "not counted as willReadFrequently");
+  ok(BACKENDS.some(b => values.targets[b] >= 1), "target creation is counted");
+  if (values.targets.remote) {
+    ok(values.waits.get_image_data >= 10, "remote readbacks after drawing wait");
+    is(values.readbackSizes.get_image_data, values.waits.get_image_data,
+       "each readback wait records its size");
+  } else {
+    is(values.waits.get_image_data, 0, "local readbacks don't wait");
+  }
+});
+
+add_task(async function test_draw_image_readback() {
+  await resetFOG();
+
+  const source = makeContext(512);
+  source.fillRect(0, 0, 100, 100);
+  // Draw first so that the destination stays local despite drawing an
+  // accelerated canvas into it.
+  const dest = makeContext(64);
+  dest.fillRect(0, 0, 1, 1);
+  dest.drawImage(source.canvas, 0, 0, 64, 64);
+
+  const values = await getValues("large");
+  if (values.targets.remote) {
+    ok(values.waits.draw_image >= 1, "drawImage from a remote canvas waits");
+    is(values.waits.get_image_data, 0, "not attributed to getImageData");
+  } else {
+    is(values.waits.draw_image, 0, "drawImage between local canvases doesn't wait");
+  }
+});
+
+add_task(async function test_will_read_frequently() {
+  await resetFOG();
+
+  const ctx = makeContext(300, { willReadFrequently: true });
+  ctx.fillRect(0, 0, 10, 10);
+  ctx.getImageData(0, 0, 1, 1);
+
+  const values = await getValues("medium");
+  is(values.readbacks.local_wrf.at_least_1, 1, "counted as willReadFrequently");
+  is(values.targets.local_wrf, 1, "target counted as willReadFrequently");
+});
+
+add_task(async function test_undrawn_and_tiny() {
+  await resetFOG();
+
+  makeContext(300).getImageData(0, 0, 1, 1);
+  const medium = await getValues("medium");
+  is(sumReadbacks(medium, "at_least_1"), 0, "readback of an undrawn canvas isn't counted");
+
+  const tiny = makeContext(10);
+  tiny.fillRect(0, 0, 5, 5);
+  tiny.getImageData(0, 0, 1, 1);
+  const values = await getValues("tiny");
+  is(sumReadbacks(values, "at_least_1"), 1, "tiny canvas is counted as tiny");
+});
+</script>
+</body>
+</html>

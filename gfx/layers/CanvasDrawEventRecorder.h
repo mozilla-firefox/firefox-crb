@@ -14,6 +14,7 @@
 #include "mozilla/ipc/CrossProcessSemaphore.h"
 #include "mozilla/ipc/SharedMemoryMapping.h"
 #include "mozilla/layers/LayersTypes.h"
+#include "nsLiteralString.h"
 
 namespace mozilla {
 
@@ -26,6 +27,33 @@ class ThreadSafeWorkerRef;
 namespace layers {
 
 typedef mozilla::CrossProcessSemaphoreHandle CrossProcessSemaphoreHandle;
+
+// Why the content process waits for the remote canvas, for telemetry.
+enum class CanvasWaitReason : uint8_t {
+  Other,
+  GetImageData,
+  DrawImage,
+  Encode,
+  ImageBitmap,
+  WebGLUpload,
+  Backpressure,
+};
+
+// Attributes remote canvas readbacks on the current thread to aReason while
+// it is alive.
+class MOZ_RAII AutoCanvasReadbackReason final {
+ public:
+  explicit AutoCanvasReadbackReason(CanvasWaitReason aReason);
+  ~AutoCanvasReadbackReason();
+
+  static CanvasWaitReason Current();
+
+  // The telemetry label for aReason.
+  static nsLiteralCString Label(CanvasWaitReason aReason);
+
+ private:
+  CanvasWaitReason mPrevious;
+};
 
 class CanvasDrawEventRecorder final : public gfx::DrawEventRecorderPrivate,
                                       public gfx::ContiguousBufferStream {
@@ -126,10 +154,11 @@ class CanvasDrawEventRecorder final : public gfx::DrawEventRecorderPrivate,
    * Waits until the given checkpoint has been read by the translator.
    *
    * @params aCheckpoint the checkpoint to wait for
+   * @params aReason why we wait, for telemetry
    * @returns true if the checkpoint was reached, false if the reader is closed
    *          or we timeout.
    */
-  bool WaitForCheckpoint(int64_t aCheckpoint);
+  bool WaitForCheckpoint(int64_t aCheckpoint, CanvasWaitReason aReason);
 
   TextureType GetTextureType() { return mTextureType; }
 
