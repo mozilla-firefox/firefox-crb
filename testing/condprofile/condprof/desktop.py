@@ -32,6 +32,8 @@ class DesktopGeckodriver(Geckodriver):
             str(port),
             "--marionette-port",
             "2828",
+            # Scenarios run chrome scripts through Marionette.
+            "--allow-system-access",
         ]
         try:
             return await subprocess_based_service(

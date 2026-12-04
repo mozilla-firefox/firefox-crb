@@ -179,8 +179,9 @@ def test_get_profile_not_found(tmp_path):
 def test_get_profile_onerror_cannot_remove(tmp_path, monkeypatch):
     source = tmp_path / "source"
     source.mkdir()
-    (source / "prefs.js").write_text("")
-    path = tmp_path / "no-user-js.tgz"
+    # A directory where prefs.js should be makes the pref check fail.
+    (source / "prefs.js").mkdir()
+    path = tmp_path / "bad-prefs.tgz"
     with tarfile.open(path, "w:gz") as tar:
         tar.add(str(source), arcname=".")
     _service(client.TC_SERVICE)
