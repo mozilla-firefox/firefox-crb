@@ -3,6 +3,7 @@ MOCHITEST_CHROME_MANIFESTS += [
 ]
 
 BROWSER_CHROME_MANIFESTS += [
+    "browser-locale/browser.toml",
     "browser/browser.toml",
 ]
 

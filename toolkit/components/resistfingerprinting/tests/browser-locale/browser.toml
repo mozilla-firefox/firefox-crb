@@ -1,0 +1,7 @@
+[DEFAULT]
+# The OS locale language comes from LC_TIME on Linux.
+environment = ["LC_TIME=zh_CN.UTF-8"]
+run-if = ["os == 'linux'"]
+support-files = ["untagged.html"]
+
+["browser_font_default_language.js"]
