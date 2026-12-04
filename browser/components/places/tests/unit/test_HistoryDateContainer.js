@@ -4,7 +4,28 @@
 const { HistoryDateRegistry } = ChromeUtils.importESModule(
   "moz-src:///browser/components/places/history/HistoryDateRegistry.sys.mjs"
 );
+const { sinon } = ChromeUtils.importESModule(
+  "resource://testing-common/Sinon.sys.mjs"
+);
+const { TestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/TestUtils.sys.mjs"
+);
 registerCleanupFunction(() => PlacesUtils.history.clear());
+
+function stubDateNow(date) {
+  return sinon
+    .stub(Cu.getGlobalForObject(HistoryDateRegistry).Date, "now")
+    .returns(date.getTime());
+}
+
+async function createRegistryAt(date) {
+  const clock = stubDateNow(date);
+  try {
+    return HistoryDateRegistry.create();
+  } finally {
+    clock.restore();
+  }
+}
 
 /*
  * Tests that empty history does not create any containers.
@@ -25,9 +46,7 @@ add_task(async function test_load_and_unload() {
     url: "https://example.com/",
     visits: [{ date: new Date(2024, 0, 1, 12) }],
   });
-  const history = await HistoryDateRegistry.create({
-    now: new Date(2024, 0, 1, 12),
-  });
+  const history = await createRegistryAt(new Date(2024, 0, 1, 12));
   const [container] = history.containers;
   Assert.deepEqual(container.children, [], "A new container has no visits");
   Assert.deepEqual(
@@ -79,13 +98,11 @@ add_task(async function test_unload_while_loads_are_pending() {
     url: "https://example.com/",
     visits: [{ date: new Date(2024, 0, 1, 12) }],
   });
-  const history = await HistoryDateRegistry.create({
-    now: new Date(2024, 0, 1, 12),
-  });
+  const history = await createRegistryAt(new Date(2024, 0, 1, 12));
   const [container] = history.containers;
   const loads = [container.load(), container.load()];
 
-  history.unloadAll();
+  history.destroy();
   await Promise.all(loads);
   Assert.deepEqual(
     container.children,
@@ -108,9 +125,7 @@ add_task(async function test_discover_days_and_months() {
       { date: new Date(2023, 11, 15, 12) },
     ],
   });
-  const history = await HistoryDateRegistry.create({
-    now: new Date(2024, 0, 5, 12),
-  });
+  const history = await createRegistryAt(new Date(2024, 0, 5, 12));
   const expectedDatePeriods = [
     // Visit on the same month goes into a day bucket.
     {
@@ -157,9 +172,7 @@ add_task(async function test_yesterday_in_previous_month() {
       { date: new Date(2024, 0, 30, 12) },
     ],
   });
-  const history = await HistoryDateRegistry.create({
-    now: new Date(2024, 1, 1, 12),
-  });
+  const history = await createRegistryAt(new Date(2024, 1, 1, 12));
   Assert.deepEqual(
     history.containers.map(({ datePeriod }) => datePeriod),
     [
@@ -181,7 +194,82 @@ add_task(async function test_yesterday_in_previous_month() {
     [new Date(2024, 0, 31, 12)],
     "Yesterday's bucket contains one visit from January 31st."
   );
-  history.unloadAll();
+  history.destroy();
+});
+
+add_task(async function test_registry_observes_places_events() {
+  await PlacesUtils.history.clear();
+  const yesterdayURL = "https://example.com/yesterday";
+  const todayURL = "https://example.com/today";
+  const now = new Date(2024, 0, 2, 12);
+  await PlacesUtils.history.insert({
+    url: yesterdayURL,
+    visits: [{ date: new Date(2024, 0, 1, 12) }],
+  });
+
+  const clock = stubDateNow(now);
+  let history;
+  try {
+    history = await HistoryDateRegistry.create();
+    Assert.equal(
+      history.containers.length,
+      1,
+      "Registry starts with one group."
+    );
+
+    // Insert a visit on a new date.
+    await PlacesUtils.history.insert({
+      url: todayURL,
+      visits: [{ date: new Date(now.getTime() - 1000) }],
+    });
+    await TestUtils.waitForCondition(
+      () => history.containers.length === 2,
+      "The inserted visit creates a new group."
+    );
+    const [today] = history.containers;
+    Assert.deepEqual(
+      today.startDate,
+      new Date(2024, 0, 2),
+      "Today comes first."
+    );
+
+    // Update a visit's title.
+    await today.load();
+    const titleChangedPromise =
+      PlacesTestUtils.waitForNotification("page-title-changed");
+    await PlacesTestUtils.addVisits({
+      uri: todayURL,
+      title: "Updated title",
+      visitDate: now,
+    });
+    await titleChangedPromise;
+    await TestUtils.waitForCondition(
+      () => today.children[0]?.title === "Updated title",
+      "Changing a page title updates the loaded group."
+    );
+
+    // Remove the date's last visit.
+    await PlacesUtils.history.remove(yesterdayURL);
+    await TestUtils.waitForCondition(
+      () => history.containers.length === 1,
+      "Removing the last visit from a group removes that group."
+    );
+    Assert.deepEqual(
+      history.containers[0].startDate,
+      new Date(2024, 0, 2),
+      "The remaining group is today."
+    );
+
+    // Clear history.
+    await PlacesUtils.history.clear();
+    await TestUtils.waitForCondition(
+      () => history.containers.length === 0,
+      "Clearing history removes all groups."
+    );
+  } finally {
+    history?.destroy();
+    clock.restore();
+  }
 });
 
 /*
@@ -197,9 +285,7 @@ add_task(async function test_userContextId() {
       { date: new Date(2024, 0, 1, 12), userContextId: 2 },
     ],
   });
-  const history = await HistoryDateRegistry.create({
-    now: new Date(2024, 0, 1, 12),
-  });
+  const history = await createRegistryAt(new Date(2024, 0, 1, 12));
   const [container] = history.containers;
   await container.load();
   Assert.deepEqual(
@@ -210,5 +296,5 @@ add_task(async function test_userContextId() {
     ],
     "The page has one entry per container, with its most recent visit."
   );
-  history.unloadAll();
+  history.destroy();
 });

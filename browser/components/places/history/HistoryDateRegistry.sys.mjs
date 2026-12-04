@@ -56,6 +56,10 @@ export class HistoryDateContainer extends HistoryContainerBase {
     return new Date(this.#startDateTimestamp);
   }
 
+  key() {
+    return `${this.#startDateTimestamp}:${this.#endDateTimestamp}`;
+  }
+
   async fetchHistory() {
     const { startDate, endDate } = this.datePeriod;
     const db = await lazy.PlacesUtils.promiseDBConnection();
@@ -105,28 +109,16 @@ export class HistoryDateContainer extends HistoryContainerBase {
  */
 export class HistoryDateRegistry extends HistoryContainerRegistry {
   /**
-   * Construct a new registry, creating a new container for each of the date
-   * periods given.
-   *
-   * @private
-   * @param {DatePeriod[]} datePeriods
-   */
-  constructor(datePeriods) {
-    super(datePeriods.map(period => new HistoryDateContainer(period)));
-  }
-
-  /**
    * Create the date groups we expect to show in the UI. Filter groups based on
    * whether they currently have any history visits.
    *
-   * @param {object} [options]
-   * @param {Date} [options.now] The date used to determine the current day.
-   * @returns {Promise<HistoryDateRegistry>}
+   * @returns {Promise<HistoryDateContainer[]>}
    */
-  static async create({ now = new Date() } = {}) {
+  async discover() {
+    const now = new Date(Date.now());
     const oldestDate = await HistoryDateRegistry.#getOldestDateInHistory();
     if (oldestDate === null) {
-      return new HistoryDateRegistry([]);
+      return [];
     }
 
     const today = HistoryDateRegistry.#getDayPeriod(now);
@@ -139,8 +131,7 @@ export class HistoryDateRegistry extends HistoryContainerRegistry {
     ];
     const datePeriods =
       await HistoryDateRegistry.#getDatePeriodsWithVisits(candidatePeriods);
-
-    return new HistoryDateRegistry(datePeriods);
+    return datePeriods.map(period => new HistoryDateContainer(period));
   }
 
   /**

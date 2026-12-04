@@ -4,6 +4,9 @@
 const { HistorySiteRegistry } = ChromeUtils.importESModule(
   "moz-src:///browser/components/places/history/HistorySiteRegistry.sys.mjs"
 );
+const { TestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/TestUtils.sys.mjs"
+);
 
 add_setup(() => {
   Services.prefs.setBoolPref("browser.smartwindow.aitab.enabled", true);
@@ -190,5 +193,67 @@ add_task(async function test_local_files_are_separate() {
     [localhostURL],
     "HTTP localhost has its own hostname container"
   );
-  registry.unloadAll();
+  registry.destroy();
+});
+
+add_task(async function test_registry_observes_places_events() {
+  await PlacesUtils.history.clear();
+  const now = new Date();
+  const initialURL = "https://example.com/initial";
+  const addedURL = "https://mozilla.org/added";
+  await PlacesTestUtils.addVisits({
+    uri: initialURL,
+    visitDate: new Date(now.getTime() - 1000),
+  });
+
+  let registry;
+  try {
+    registry = await HistorySiteRegistry.create();
+    Assert.deepEqual(
+      registry.containers.map(({ host }) => host),
+      ["example.com"],
+      "Registry starts with one site."
+    );
+
+    // Insert a visit to a new site.
+    await PlacesTestUtils.addVisits({ uri: addedURL, visitDate: now });
+    await TestUtils.waitForCondition(
+      () => registry.containers.some(({ host }) => host === "mozilla.org"),
+      "Visiting a new site adds its group."
+    );
+    const addedSite = registry.containers.find(
+      ({ host }) => host === "mozilla.org"
+    );
+
+    // Update a visit's title.
+    await addedSite.load();
+    const titleChangedPromise =
+      PlacesTestUtils.waitForNotification("page-title-changed");
+    await PlacesTestUtils.addVisits({
+      uri: addedURL,
+      title: "Updated title",
+      visitDate: now,
+    });
+    await titleChangedPromise;
+    await TestUtils.waitForCondition(
+      () => addedSite.children[0]?.title === "Updated title",
+      "Changing a page title updates the loaded site."
+    );
+
+    // Remove the site's last visit.
+    await PlacesUtils.history.remove(addedURL);
+    await TestUtils.waitForCondition(
+      () => !registry.containers.some(({ host }) => host === "mozilla.org"),
+      "Removing the last visit from a site removes its group."
+    );
+
+    // Clear history.
+    await PlacesUtils.history.clear();
+    await TestUtils.waitForCondition(
+      () => registry.containers.length === 0,
+      "Clearing history removes all site groups."
+    );
+  } finally {
+    registry?.destroy();
+  }
 });
