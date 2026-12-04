@@ -909,8 +909,8 @@ class CrashReporterTest {
     fun `CrashReporter invokes PendingIntent if provided for foreground child process crashes`() = runTest {
         val context = Robolectric.buildActivity(Activity::class.java).setup().get()
 
-        val intent = Intent("action")
-        val pendingIntent = spy(PendingIntent.getActivity(context, 0, intent, 0))
+        val intent = Intent(context, Activity::class.java)
+        val pendingIntent = spy(PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_MUTABLE))
 
         val reporter =
             CrashReporter(
@@ -952,8 +952,8 @@ class CrashReporterTest {
     fun `CrashReporter does not invoke PendingIntent if provided for main process crashes`() = runTest {
         val context = Robolectric.buildActivity(Activity::class.java).setup().get()
 
-        val intent = Intent("action")
-        val pendingIntent = spy(PendingIntent.getActivity(context, 0, intent, 0))
+        val intent = Intent(context, Activity::class.java)
+        val pendingIntent = spy(PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_MUTABLE))
 
         val reporter =
             CrashReporter(
@@ -983,8 +983,8 @@ class CrashReporterTest {
     fun `CrashReporter does not invoke PendingIntent if provided for background child process crashes`() = runTest {
         val context = Robolectric.buildActivity(Activity::class.java).setup().get()
 
-        val intent = Intent("action")
-        val pendingIntent = spy(PendingIntent.getActivity(context, 0, intent, 0))
+        val intent = Intent(context, Activity::class.java)
+        val pendingIntent = spy(PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_MUTABLE))
 
         val reporter =
             CrashReporter(
