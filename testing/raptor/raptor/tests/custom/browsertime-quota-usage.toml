@@ -1,0 +1,4 @@
+[DEFAULT]
+apps = "firefox"
+
+["include:browsertime-quota-usage-common.toml"]
