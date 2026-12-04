@@ -1058,8 +1058,7 @@ export class TranslationsParent extends JSWindowActorParent {
       return false;
     }
 
-    const tabBrowser = browser.getTabBrowser();
-    const findBar = tabBrowser.getCachedFindBar();
+    const findBar = browser.getTabBrowser()?.getCachedFindBar();
     return findBar ? !findBar.hidden : false;
   }
 
@@ -2584,6 +2583,10 @@ export class TranslationsParent extends JSWindowActorParent {
     }
 
     const tabBrowser = browser.getTabBrowser();
+    if (!tabBrowser) {
+      // The browser is not in a tabbrowser, so there is no find bar to track.
+      return;
+    }
     const tab = tabBrowser.getTabForBrowser(browser);
     const findBar = tabBrowser.getCachedFindBar(tab);
 
@@ -2628,10 +2631,9 @@ export class TranslationsParent extends JSWindowActorParent {
       return;
     }
 
-    const tabBrowser = browser.getTabBrowser();
-    const tab = tabBrowser.getTabForBrowser(browser);
+    const tab = browser.getTabBrowser()?.getTabForBrowser(browser);
 
-    tab.removeEventListener("TabFindInitialized", this);
+    tab?.removeEventListener("TabFindInitialized", this);
     browser.removeEventListener("SwapDocShells", this);
   }
 
