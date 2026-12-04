@@ -114,6 +114,9 @@ ITEM_VALUE(WebGLVendorRandomize,        79)
 ITEM_VALUE(WebGLRendererConstant,       80)
 // How IME software in use chooses to style composition (exposed via EditContext)
 ITEM_VALUE(IMEStyle,                    81)
+// Do documents without a language of their own use en-US for font selection,
+// instead of the OS locale language?
+ITEM_VALUE(FontDefaultLanguage,         82)
 
 /*
  * In certain cases, we precompute the value of ShouldRFP for e.g. a Document.

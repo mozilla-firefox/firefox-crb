@@ -18975,6 +18975,14 @@ bool Document::RecomputeResistFingerprinting(bool aForceRefreshRTPCallerType) {
           ("Finished RecomputeResistFingerprinting with result %x",
            mShouldResistFingerprinting));
 
+  nsAtom* previousLanguage = mLanguageFromCharset;
+  RecomputeLanguageFromCharset();
+  if (mLanguageFromCharset != previousLanguage) {
+    if (nsPresContext* presContext = GetPresContext()) {
+      presContext->ContentLanguageChanged();
+    }
+  }
+
   bool changed = previous != mShouldResistFingerprinting;
   if (changed || aForceRefreshRTPCallerType) {
     if (auto win = nsGlobalWindowInner::Cast(GetInnerWindow())) {
@@ -21768,7 +21776,9 @@ const LangGroupFontPrefs* Document::GetFontPrefsForLang(
 }
 
 void Document::RecomputeLanguageFromCharset() {
-  nsAtom* language = mozilla::intl::EncodingToLang::Lookup(mCharacterSet);
+  nsAtom* language = mozilla::intl::EncodingToLang::Lookup(
+      mCharacterSet,
+      ShouldResistFingerprinting(RFPTarget::FontDefaultLanguage));
 
   if (language == mLanguageFromCharset) {
     return;
