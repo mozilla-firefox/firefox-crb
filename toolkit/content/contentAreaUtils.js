@@ -128,11 +128,21 @@ function saveBrowser(aBrowser, aSkipPrompt, aBrowsingContext = null) {
       // documents whose URL is different that their principal, e.g files in the
       // JSON viewer.
       let principal = null;
+      let cookieJarSettings = document.cookieJarSettings;
       if (document.principal?.spec == "resource://devtools/client/jsonview/") {
+        // Use the partition of the document URL so the cache lookup hits the correct entry
+        cookieJarSettings = null;
+        const originAttributes = {
+          ...document.principal.originAttributes,
+          partitionKey: ChromeUtils.getPartitionKeyFromURL(
+            document.documentURI,
+            ""
+          ),
+        };
         let ssm = Services.scriptSecurityManager;
         principal = ssm.createContentPrincipal(
           makeURI(document.documentURI),
-          document.principal.originAttributes
+          originAttributes
         );
       }
 
@@ -147,7 +157,7 @@ function saveBrowser(aBrowser, aSkipPrompt, aBrowsingContext = null) {
         null, // file picker title key
         null, // chosen file data
         document.referrerInfo,
-        document.cookieJarSettings,
+        cookieJarSettings,
         document,
         aSkipPrompt,
         document.cacheKey,
