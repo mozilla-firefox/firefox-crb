@@ -236,7 +236,7 @@ path = "../mtu"
 path = "../neqo-common"
 
 [dependencies.nss]
-version = "0.16"
+version = "0.17"
 git = "https://github.com/mozilla/nss-rs"
 package = "nss-rs"
 
