@@ -13,6 +13,8 @@
 #include "mozilla/EditorDOMPoint.h"
 #include "mozilla/Result.h"
 #include "mozilla/dom/Range.h"
+#include "mozilla/dom/SpellCheckProviderBinding.h"
+#include "nsTHashMap.h"
 #include "nsWeakReference.h"
 
 class InitEditorSpellCheckCallback;
@@ -196,6 +198,20 @@ class mozInlineSpellChecker final : public nsIInlineSpellChecker,
   // ignored when they finish.
   uint32_t mDisabledAsyncToken;
 
+  // The data of a spellcheck which waits for the spellcheck provider of the
+  // document. The native results are already in mIsMisspelled.
+  struct PendingProviderCheck {
+    nsTArray<NodeOffsetRange> mNodeOffsetRangesForWords;
+    nsTArray<RefPtr<mozilla::dom::Range>> mOldRangesForSomeWords;
+    nsTArray<nsString> mRawWords;
+    nsTArray<bool> mIsMisspelled;
+    // For each word sent to the provider, the index in the arrays above.
+    nsTArray<size_t> mProviderWordIndexes;
+  };
+  nsTHashMap<uint64_t, mozilla::UniquePtr<PendingProviderCheck>>
+      mPendingProviderChecks;
+  uint64_t mLastProviderCheckId = 0;
+
   // When mPendingSpellCheck is non-null, this is the callback passed when
   // it was initialized.
   RefPtr<InitEditorSpellCheckCallback> mPendingInitEditorSpellCheckCallback;
@@ -336,6 +352,22 @@ class mozInlineSpellChecker final : public nsIInlineSpellChecker,
       const nsTArray<RefPtr<mozilla::dom::Range>>& aOldRangesForSomeWords,
       const nsTArray<bool>& aIsMisspelled,
       mozilla::dom::Selection& aSpellCheckerSelection);
+
+  // Sends the words to the spellcheck provider of the document, if there is
+  // one, and then updates the ranges with the merged verdicts.
+  //
+  // @param aWords normalized words.
+  // @param aRawWords the words before normalization, to find words which have
+  //                  changed in the DOM while the provider was busy.
+  // @param aIsMisspelled the results of the native spellchecker.
+  MOZ_CAN_RUN_SCRIPT_BOUNDARY void CheckWordsWithProviderAndUpdateRanges(
+      nsTArray<NodeOffsetRange>&& aNodeOffsetRangesForWords,
+      nsTArray<RefPtr<mozilla::dom::Range>>&& aOldRangesForSomeWords,
+      nsTArray<nsString>&& aWords, nsTArray<nsString>&& aRawWords,
+      nsTArray<bool>&& aIsMisspelled);
+
+  void OnProviderCheckDone(
+      uint64_t aId, const nsTArray<mozilla::dom::SpellCheckVerdict>& aVerdicts);
 
   // called when async nsIEditorSpellCheck methods complete
   nsresult EditorSpellCheckInited();
