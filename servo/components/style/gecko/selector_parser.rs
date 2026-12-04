@@ -6,6 +6,7 @@
 
 use crate::computed_value_flags::ComputedValueFlags;
 use crate::derives::*;
+use crate::gecko::pseudo_element::CueSelector;
 use crate::invalidation::element::document_state::InvalidationMatchingData;
 use crate::properties::ComputedValues;
 use crate::selector_parser::{Direction, HorizontalDirection, SelectorParser};
@@ -15,7 +16,10 @@ use crate::values::{AtomIdent, AtomString, CSSInteger, CustomIdent};
 use cssparser::{BasicParseError, BasicParseErrorKind, Parser};
 use cssparser::{ToCss, Token, match_ignore_ascii_case};
 use dom::{DocumentState, ElementState, HEADING_LEVEL_OFFSET};
-use selectors::parser::SelectorParseErrorKind;
+use selectors::parser::{
+    ParseRelative, RelativeSelector, Selector, SelectorList, SelectorParseErrorKind,
+};
+use selectors::visitor::SelectorVisitor;
 use std::fmt;
 use style_traits::{CssWriter, ParseError, StyleParseErrorKind, ToCss as ToCss_};
 use thin_vec::ThinVec;
@@ -445,6 +449,37 @@ pub fn parse_functional_pseudo_element_with_name<'i>(
     })
 }
 
+impl<'a> SelectorParser<'a> {
+    /// Parses the argument of `::cue()` as a list of compound selectors. The spec
+    /// allows any selector there.
+    /// TODO(bug 2088742): Support complex selectors, :has() and &.
+    /// https://w3c.github.io/webvtt/#the-cue-pseudo-element
+    fn parse_cue_argument<'i>(&self, parser: &mut Parser<'i>) -> Result<PseudoElement, ParseError> {
+        let list = SelectorList::parse_disallow_pseudo(self, parser, ParseRelative::No)?;
+        struct NoRelativeSelector;
+        impl SelectorVisitor for NoRelativeSelector {
+            type Impl = SelectorImpl;
+            fn visit_relative_selector_list(
+                &mut self,
+                _: &[RelativeSelector<SelectorImpl>],
+            ) -> bool {
+                false
+            }
+        }
+        let is_supported = |selector: &Selector<SelectorImpl>| {
+            let mut iter = selector.iter();
+            for _ in &mut iter {}
+            iter.next_sequence().is_none()
+                && !selector.has_parent_selector()
+                && selector.visit(&mut NoRelativeSelector)
+        };
+        if !list.slice().iter().all(is_supported) {
+            return Err(ParseError::custom(SelectorParseErrorKind::InvalidState));
+        }
+        Ok(PseudoElement::Cue(CueSelector(Some(list))))
+    }
+}
+
 impl<'a, 'i> ::selectors::Parser<'i> for SelectorParser<'a> {
     type Impl = SelectorImpl;
     type Error = StyleParseErrorKind;
@@ -582,7 +617,11 @@ impl<'a, 'i> ::selectors::Parser<'i> for SelectorParser<'a> {
         name: &str,
         parser: &mut Parser<'i>,
     ) -> Result<PseudoElement, ParseError> {
-        let pseudo = parse_functional_pseudo_element_with_name(name, parser, Target::Selector)?;
+        let pseudo = if name.eq_ignore_ascii_case("cue") {
+            self.parse_cue_argument(parser)?
+        } else {
+            parse_functional_pseudo_element_with_name(name, parser, Target::Selector)?
+        };
         if self.is_pseudo_element_enabled(&pseudo) {
             return Ok(pseudo);
         }
