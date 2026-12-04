@@ -3360,6 +3360,39 @@ void nsIFrame::BuildDisplayListForStackingContext(
     dirtyRect.IntersectRect(dirtyRect, InkOverflowRect());
   }
 
+  // The root element's filter, mask and clip-path are applied in
+  // ScrollContainerFrame::MaybeCreateTopLayerAndWrapRootItems, so that they
+  // also apply to the canvas background
+  // (https://drafts.fxtf.org/compositing/#pagebackdrop).
+  const bool usingFilter = effects->HasFilters() && !style.IsRootElementStyle();
+  const SVGUtils::MaskUsage maskUsage =
+      SVGUtils::DetermineMaskUsage(this, false);
+  const bool usingMask =
+      maskUsage.UsingMaskOrClipPath() && !style.IsRootElementStyle();
+  const bool usingSVGEffects = usingFilter || usingMask;
+
+  // Filters don't affect hit-testing geometry, so when building for event
+  // delivery the area we need is the hit-test area itself, not the area the
+  // filter would need as its source.
+  const bool buildForFilterOutput =
+      !aBuilder->IsForEventDelivery() || aBuilder->HitTestIsForVisibility();
+  if (usingFilter && buildForFilterOutput &&
+      !HasAnyStateBits(NS_FRAME_FORCE_DISPLAY_LIST_DESCEND_INTO) &&
+      this != aBuilder->GetIgnoreScrollFrame() &&
+      this != aBuilder->GetPresShellIgnoreScrollFrame() && !IsTablePart()) {
+    // Our ink overflow includes our pre-filter area for the sake of
+    // hit-testing (see ComputeEffectsRect), but there is nothing to paint if
+    // the area we're building doesn't intersect what the filter outputs. This
+    // does the culling that DescendIntoChild would have done if our ink
+    // overflow were just our post-filter paint area, so it has the same
+    // exceptions.
+    const nsRect postFilter = PostFilterInkOverflowRect();
+    if (!dirtyRect.Intersects(postFilter) &&
+        !(ForceDescendIntoIfVisible() && visibleRect.Intersects(postFilter))) {
+      return;
+    }
+  }
+
   bool hasOverrideDirtyRect = false;
   // If we're doing a partial build, we're not invalid and we're capable
   // of having an override building rect (stacking context and fixed pos
@@ -3384,24 +3417,15 @@ void nsIFrame::BuildDisplayListForStackingContext(
     }
   }
 
-  // The root element's filter, mask and clip-path are applied in
-  // ScrollContainerFrame::MaybeCreateTopLayerAndWrapRootItems, so that they
-  // also apply to the canvas background
-  // (https://drafts.fxtf.org/compositing/#pagebackdrop).
-  const bool usingFilter = effects->HasFilters() && !style.IsRootElementStyle();
-  const SVGUtils::MaskUsage maskUsage =
-      SVGUtils::DetermineMaskUsage(this, false);
-  const bool usingMask =
-      maskUsage.UsingMaskOrClipPath() && !style.IsRootElementStyle();
-  const bool usingSVGEffects = usingFilter || usingMask;
-
   const nsRect visibleRectOutsideSVGEffects = visibleRect;
   nsDisplayList hoistedScrollInfoItemsStorage;
   if (usingSVGEffects) {
-    dirtyRect =
-        SVGIntegrationUtils::GetRequiredSourceForInvalidArea(this, dirtyRect);
-    visibleRect =
-        SVGIntegrationUtils::GetRequiredSourceForInvalidArea(this, visibleRect);
+    if (buildForFilterOutput) {
+      dirtyRect =
+          SVGIntegrationUtils::GetRequiredSourceForInvalidArea(this, dirtyRect);
+      visibleRect = SVGIntegrationUtils::GetRequiredSourceForInvalidArea(
+          this, visibleRect);
+    }
     aBuilder->EnterSVGEffectsContents(this, &hoistedScrollInfoItemsStorage);
   }
 
@@ -8717,6 +8741,25 @@ void nsIFrame::InvalidateLayer(DisplayItemType aDisplayItemKey,
   }
 }
 
+// Returns the ink overflow of a filtered frame. Filters don't change the
+// hit-testing geometry of the frame, so this includes the pre-filter area as
+// well as the post-filter paint area; otherwise display list building for
+// event delivery would skip the frame when the filter region doesn't cover its
+// content. The post-filter paint area is only stored if it differs from the
+// result.
+static nsRect UnionWithPostFilterRect(nsIFrame* aFrame,
+                                      const nsRect& aPreFilterRect,
+                                      const nsRect& aPostFilterRect) {
+  const nsRect inkOverflow = aPreFilterRect.Union(aPostFilterRect);
+  if (inkOverflow.IsEqualInterior(aPostFilterRect)) {
+    aFrame->RemoveProperty(nsIFrame::PostFilterInkOverflowProperty());
+  } else {
+    aFrame->SetOrUpdateDeletableProperty(
+        nsIFrame::PostFilterInkOverflowProperty(), aPostFilterRect);
+  }
+  return inkOverflow;
+}
+
 static nsRect ComputeEffectsRect(nsIFrame* aFrame, const nsRect& aOverflowRect,
                                  const nsSize& aNewSize) {
   nsRect r = aOverflowRect;
@@ -8728,7 +8771,8 @@ static nsRect ComputeEffectsRect(nsIFrame* aFrame, const nsRect& aOverflowRect,
     if (aFrame->StyleEffects()->HasFilters()) {
       aFrame->SetOrUpdateDeletableProperty(nsIFrame::PreEffectsBBoxProperty(),
                                            r);
-      r = SVGUtils::GetPostFilterInkOverflowRect(aFrame, aOverflowRect);
+      r = UnionWithPostFilterRect(
+          aFrame, r, SVGUtils::GetPostFilterInkOverflowRect(aFrame, r));
     }
     return r;
   }
@@ -8774,7 +8818,9 @@ static nsRect ComputeEffectsRect(nsIFrame* aFrame, const nsRect& aOverflowRect,
 
   if (SVGIntegrationUtils::UsingOverflowAffectingEffects(aFrame)) {
     aFrame->SetOrUpdateDeletableProperty(nsIFrame::PreEffectsBBoxProperty(), r);
-    r = SVGIntegrationUtils::ComputePostEffectsInkOverflowRect(aFrame, r);
+    r = UnionWithPostFilterRect(
+        aFrame, r,
+        SVGIntegrationUtils::ComputePostEffectsInkOverflowRect(aFrame, r));
   }
 
   return r;
@@ -8952,6 +8998,11 @@ nsRect nsIFrame::InkOverflowRectRelativeToSelf() const {
 
 nsRect nsIFrame::PreEffectsInkOverflowRect() const {
   nsRect* r = GetProperty(nsIFrame::PreEffectsBBoxProperty());
+  return r ? *r : InkOverflowRectRelativeToSelf();
+}
+
+nsRect nsIFrame::PostFilterInkOverflowRect() const {
+  nsRect* r = GetProperty(nsIFrame::PostFilterInkOverflowProperty());
   return r ? *r : InkOverflowRectRelativeToSelf();
 }
 

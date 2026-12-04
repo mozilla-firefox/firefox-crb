@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html class="reftest-wait">
+<title>Filter Effects: painting after the filter region changes dynamically</title>
+<link rel="help" href="https://drafts.fxtf.org/filter-effects/#FilterProperty">
+<link rel="help" href="https://drafts.fxtf.org/filter-effects/#FilterEffectsRegion">
+<link rel="match" href="reference/filter-region-dynamic-change-001-ref.html">
+<meta name="assert" content="After a filter region or a filter changes, content is painted only where the new filter outputs it.">
+<script src="/common/reftest-wait.js"></script>
+<script src="/common/rendering-utils.js"></script>
+<style>
+  body { margin: 0; }
+  #html { position: absolute; left: 0; top: 150px; width: 100px; height: 100px; background: green; filter: url(#farUser); }
+</style>
+<svg width="400" height="100">
+  <defs>
+    <filter id="becomesCovering" x="284.818" y="144.319" width="24" height="24">
+      <feOffset dx="0"/>
+    </filter>
+    <filter id="becomesFar">
+      <feOffset dx="0"/>
+    </filter>
+    <filter id="farUser" filterUnits="userSpaceOnUse" x="1000" y="1000" width="10" height="10">
+      <feOffset dx="0"/>
+    </filter>
+    <filter id="identity">
+      <feOffset dx="0"/>
+    </filter>
+  </defs>
+  <rect width="100" height="100" fill="green" filter="url(#becomesCovering)"/>
+  <rect x="150" width="100" height="100" fill="red" filter="url(#becomesFar)"/>
+  <rect id="svgFilterChanged" x="300" width="100" height="100" fill="green" filter="url(#farUser)"/>
+</svg>
+<div id="html"></div>
+<script>
+  waitForAtLeastOneFrame().then(() => {
+    const becomesCovering = document.getElementById("becomesCovering");
+    const becomesFar = document.getElementById("becomesFar");
+    const region = {x: "284.818", y: "144.319", width: "24", height: "24"};
+    for (const [name, value] of Object.entries(region)) {
+      becomesCovering.removeAttribute(name);
+      becomesFar.setAttribute(name, value);
+    }
+    document.getElementById("svgFilterChanged").setAttribute("filter", "url(#identity)");
+    document.getElementById("html").style.filter = "brightness(1)";
+    waitForAtLeastOneFrame().then(takeScreenshot);
+  });
+</script>
+</html>

@@ -9105,7 +9105,13 @@ nsDisplayFilters::nsDisplayFilters(nsDisplayListBuilder* aBuilder,
                                    bool aWrapsBackdropFilter)
     : nsDisplayEffectsBase(aBuilder, aFrame, aList),
       mStyle(aFrame == aStyleFrame ? nullptr : aStyleFrame->Style()),
-      mEffectsBounds(aFrame->InkOverflowRectRelativeToSelf()),
+      // The frame's ink overflow includes its pre-filter area so that it can
+      // be hit-tested (filters don't affect hit-testing), but we only paint
+      // the filter output.
+      mEffectsBounds(aBuilder->IsForEventDelivery() &&
+                             !aBuilder->HitTestIsForVisibility()
+                         ? aFrame->InkOverflowRectRelativeToSelf()
+                         : aFrame->PostFilterInkOverflowRect()),
       mWrapsBackdropFilter(aWrapsBackdropFilter) {
   MOZ_COUNT_CTOR(nsDisplayFilters);
   mVisibleRect = aBuilder->GetVisibleRect() +

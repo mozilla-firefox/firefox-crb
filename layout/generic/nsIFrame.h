@@ -1419,6 +1419,14 @@ class nsIFrame : public nsQueryFrame {
 
   NS_DECLARE_FRAME_PROPERTY_DELETABLE(OutlineInnerRectProperty, nsRect)
   NS_DECLARE_FRAME_PROPERTY_DELETABLE(PreEffectsBBoxProperty, nsRect)
+  // The area that a filtered frame's filters paint to (its "post-filter paint
+  // area"), relative to the frame and before transforms. Since filters don't
+  // affect hit-testing, the frame's ink overflow rect is the union of this
+  // area and its pre-filter area (PreEffectsBBoxProperty). This property is
+  // only stored if the pre-filter area extends outside the post-filter paint
+  // area, i.e. if that union differs from the post-filter paint area. See
+  // nsIFrame::PostFilterInkOverflowRect.
+  NS_DECLARE_FRAME_PROPERTY_DELETABLE(PostFilterInkOverflowProperty, nsRect)
   NS_DECLARE_FRAME_PROPERTY_DELETABLE(PreTransformOverflowAreasProperty,
                                       mozilla::OverflowAreas)
 
@@ -4142,6 +4150,16 @@ class nsIFrame : public nsQueryFrame {
    * this frame.
    */
   nsRect PreEffectsInkOverflowRect() const;
+
+  /**
+   * Returns the area this frame paints to after taking account of its filters
+   * (its "post-filter paint area"), relative to this frame and before
+   * transforms. Filters don't affect hit-testing, so a filtered frame's ink
+   * overflow rect also includes its pre-filter area and may be larger than
+   * this area. If it isn't larger, or the frame has no filters, this returns
+   * the ink overflow rect.
+   */
+  nsRect PostFilterInkOverflowRect() const;
 
   /**
    * Store the overflow area in the frame's mOverflow.mInkOverflowDeltas
