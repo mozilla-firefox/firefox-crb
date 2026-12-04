@@ -502,9 +502,6 @@
       "chrome://browser/content/tabbrowser/tabsplitview.mjs": [
         "../../../browser/components/tabbrowser/content/tabsplitview.mjs"
       ],
-      "chrome://browser/content/translations/TranslationsPanelShared.sys.mjs": [
-        "../../../browser/components/translations/content/TranslationsPanelShared.sys.mjs"
-      ],
       "chrome://browser/content/urlbar/L10nCache.mjs": [
         "../../../browser/components/urlbar/content/L10nCache.mjs"
       ],
