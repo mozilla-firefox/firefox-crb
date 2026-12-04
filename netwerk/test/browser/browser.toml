@@ -180,6 +180,9 @@ support-files = ["res_hello_h1.sjs"]
 
 ["browser_document_hints.js"]
 support-files = [
+  "document_hints_gzip.html.gz",
+  "document_hints_gzip.html.gz^headers^",
+  "document_hints_html.sjs",
   "early_hint_preload_test_helper.sys.mjs",
   "early_hint_referrer_policy_html.sjs",
 ]

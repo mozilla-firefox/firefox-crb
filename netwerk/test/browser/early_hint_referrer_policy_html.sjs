@@ -14,13 +14,18 @@ function handleRequest(request, response) {
   let attr = qs.get("attr_referrer_policy")
     ? ` referrerpolicy="${qs.get("attr_referrer_policy")}"`
     : "";
+  let meta = qs.get("meta_referrer_policy")
+    ? `<meta name="referrer" content="${qs.get("meta_referrer_policy")}">`
+    : "";
 
   // eslint-disable-next-line mozilla/use-services
   let uuidGenerator = Cc["@mozilla.org/uuid-generator;1"].getService(
     Ci.nsIUUIDGenerator
   );
   let uuid = uuidGenerator.generateUUID().toString();
-  let url = `early_hint_pixel.sjs?as=${asset}&uuid=${uuid}`;
+  let url = `early_hint_pixel.sjs?as=${asset}&uuid=${uuid}${
+    qs.has("nocache") ? "&nocache" : ""
+  }${qs.has("typed") ? "&typed" : ""}`;
 
   if (action === "get_request_referrer_results") {
     response.setHeader("Cache-Control", "no-cache", false);
@@ -66,6 +71,7 @@ function handleRequest(request, response) {
     body = `<!DOCTYPE html>
       <html>
       <head>
+      ${meta}
       <link rel="stylesheet" type="text/css" href="${url}"${attr}>
       </head>
       <body>
@@ -78,6 +84,7 @@ function handleRequest(request, response) {
     body = `<!DOCTYPE html>
       <html>
       <head>
+      ${meta}
       <script src="${url}"${attr}></script>
       </head>
       <body>
