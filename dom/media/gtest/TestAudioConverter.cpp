@@ -26,3 +26,32 @@ TEST(AudioConverterTest, ProcessRejectsResampleThatOverflowsOutputFrames)
       AudioDataBuffer<AudioConfig::FORMAT_S16>(std::move(input)));
   EXPECT_EQ(result.Length(), 0u);
 }
+
+TEST(AudioConverterTest, ResampleConsumesFrameAfterFullOutput)
+{
+  // Speex copies input in blocks of this many frames (buffer_size in
+  // resample.c), and stops once its output buffer is full. At this ratio, after
+  // a first call that leaves the resampler at the right phase, the last output
+  // frame of a call one frame longer than a block comes from the first block,
+  // so the last input frame is alone in the next block.
+  const uint32_t speexBlockFrames = 160;
+  const uint32_t inRate = 88200;
+  const uint32_t outRate = 48000;
+  const uint32_t channels = 2;
+  const size_t firstFrames = 60;
+  const size_t secondFrames = speexBlockFrames + 1;
+
+  AudioConfig inputConfig(channels, inRate, AudioConfig::FORMAT_FLT);
+  AudioConfig outputConfig(channels, outRate, AudioConfig::FORMAT_FLT);
+  AudioConverter converter(inputConfig, outputConfig);
+
+  for (size_t frames : {firstFrames, secondFrames}) {
+    AlignedFloatBuffer input(frames * channels);
+    ASSERT_TRUE(input);
+    // ResampleAudio asserts that every input frame is consumed.
+    auto result = converter.Process(
+        AudioDataBuffer<AudioConfig::FORMAT_FLT>(std::move(input)));
+    EXPECT_LE(result.Length() / channels,
+              (frames * outRate + inRate - 1) / inRate);
+  }
+}

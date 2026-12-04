@@ -361,6 +361,9 @@ size_t AudioConverter::ResampleAudio(void* aOut, const void* aIn,
   if (!mResampler) {
     return 0;
   }
+  // When downsampling, aOut may only hold aFrames frames, fewer than outframes
+  // for a very short input. Speex writes only the frames it produces, at most
+  // the rounded up ratio of aFrames, which is not more than aFrames.
   uint32_t outframes;
   if (!ResampleRecipientFrames(aFrames, &outframes)) {
     return 0;
@@ -492,10 +495,14 @@ bool AudioConverter::ResampleRecipientFrames(size_t aFrames,
     // We drain by pushing in get_input_latency() samples of 0
     aFrames = speex_resampler_get_input_latency(mResampler);
   }
-  CheckedInt<uint64_t> numerator = CheckedInt<uint64_t>(aFrames) * mOut.Rate();
+  CheckedInt<uint64_t> numerator =
+      CheckedInt<uint64_t>(aFrames) * mOut.Rate() + (mIn.Rate() - 1);
   if (!numerator.isValid()) {
     return false;
   }
+  // Speex stops once the output buffer is full, even if input frames that
+  // would produce no more output remain, so allow one frame more than the most
+  // it can output.
   CheckedUint32 outFrames(numerator.value() / mIn.Rate());
   outFrames += 1u;
   if (!outFrames.isValid()) {
