@@ -176,25 +176,37 @@ class mozStorageTransaction {
     nsresult rv;
 
     if (TopLevelTransaction(lock)) {
-      // TODO (bug 559659): this might fail with SQLITE_BUSY, but we don't
-      // handle it, thus the transaction might stay open until the next COMMIT.
       if (mAsyncCommit) {
         nsCOMPtr<mozIStoragePendingStatement> ps;
         rv = mConnection->ExecuteSimpleSQLAsync("COMMIT"_ns, nullptr,
                                                 getter_AddRefs(ps));
       } else {
         rv = mConnection->ExecuteSimpleSQL("COMMIT"_ns);
+        if (rv == NS_ERROR_STORAGE_BUSY &&
+            mConnection->HasActiveTransaction(lock)) {
+          // A reader on another connection may have just released its lock.
+          rv = mConnection->ExecuteSimpleSQL("COMMIT"_ns);
+        }
       }
     } else {
       rv = mConnection->ExecuteSimpleSQL("RELEASE sp"_ns +
                                          IntToCString(mNestingLevel));
     }
 
-    NS_ENSURE_SUCCESS(rv, rv);
+    // A failed COMMIT or RELEASE can leave the SQLite transaction open, for
+    // example on SQLITE_BUSY or a deferred constraint violation. Roll it back,
+    // and finish the transaction even if that fails too: keeping the nesting
+    // level would turn every later transaction on this connection into a
+    // savepoint of this one, so none of their changes would ever be committed.
+    // If the SQLite transaction is somehow still open after this, the next
+    // BEGIN fails instead of silently nesting.
+    if (NS_FAILED(rv)) {
+      (void)ExecuteRollback(lock);
+    }
 
     TransactionFinished(lock);
 
-    return NS_OK;
+    return rv;
   }
 
   /**
@@ -219,30 +231,54 @@ class mozStorageTransaction {
 
     mCompleted = true;
 
-    nsresult rv;
+    nsresult rv = ExecuteRollback(lock);
 
-    if (TopLevelTransaction(lock)) {
-      // TODO (bug 1062823): from Sqlite 3.7.11 on, rollback won't ever return
-      // a busy error, so this handling can be removed.
-      do {
-        rv = mConnection->ExecuteSimpleSQL("ROLLBACK"_ns);
-        if (rv == NS_ERROR_STORAGE_BUSY) (void)PR_Sleep(PR_INTERVAL_NO_WAIT);
-      } while (rv == NS_ERROR_STORAGE_BUSY);
-    } else {
+    // Finish the transaction even if ROLLBACK fails, so that the connection's
+    // nesting level matches the transactions that are actually open.
+    // Otherwise an enclosing transaction could no longer commit or roll back,
+    // and later transactions would only start savepoints. ROLLBACK mostly
+    // fails because SQLite has already rolled back the whole transaction on
+    // its own, e.g. after SQLITE_FULL or SQLITE_IOERR, and then nothing is
+    // left to clean up.
+    TransactionFinished(lock);
+
+    return rv;
+  }
+
+ protected:
+  nsresult ExecuteRollback(const SQLiteMutexAutoLock& aProofOfLock) {
+    if (!mConnection->HasActiveTransaction(aProofOfLock)) {
+      return NS_ERROR_FAILURE;
+    }
+
+    nsresult rv;
+    if (!TopLevelTransaction(aProofOfLock)) {
       const auto nestingLevelCString = IntToCString(mNestingLevel);
       rv = mConnection->ExecuteSimpleSQL(
           "ROLLBACK TO sp"_ns + nestingLevelCString + "; RELEASE sp"_ns +
           nestingLevelCString);
+      if (NS_SUCCEEDED(rv) ||
+          !mConnection->HasActiveTransaction(aProofOfLock)) {
+        return rv;
+      }
+      // Prevent the parent from committing changes we couldn't discard.
+      (void)RollbackWholeTransaction();
+      return rv;
     }
-
-    NS_ENSURE_SUCCESS(rv, rv);
-
-    TransactionFinished(lock);
-
-    return NS_OK;
+    return RollbackWholeTransaction();
   }
 
- protected:
+  nsresult RollbackWholeTransaction() {
+    // TODO (bug 1062823): from Sqlite 3.7.11 on, rollback won't ever return
+    // a busy error, so this handling can be removed.
+    nsresult rv;
+    do {
+      rv = mConnection->ExecuteSimpleSQL("ROLLBACK"_ns);
+      if (rv == NS_ERROR_STORAGE_BUSY) (void)PR_Sleep(PR_INTERVAL_NO_WAIT);
+    } while (rv == NS_ERROR_STORAGE_BUSY);
+    return rv;
+  }
+
   void TransactionStarted(const SQLiteMutexAutoLock& aProofOfLock) {
     MOZ_ASSERT(mConnection);
     MOZ_ASSERT(!mHasTransaction);
