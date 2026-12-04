@@ -1620,7 +1620,7 @@ class _SessionStore {
         let tab = /** @type {MozTabbrowserTab} */ (target);
         let { detail } = /** @type {CustomEvent} */ (aEvent);
         this.#onTabAdd(win);
-        if (detail.adoptedTab) {
+        if (detail.adoptedTab && !detail.adoptedTab.hasAttribute("pending")) {
           this.#moveCustomTabValue(detail.adoptedTab, tab);
         }
         break;
@@ -1637,7 +1637,9 @@ class _SessionStore {
         // `adoptedBy` will be set if the tab was closed because it is being
         // moved to a new window.
         if (detail.adoptedBy) {
-          this.#moveCustomTabValue(tab, detail.adoptedBy);
+          if (!tab.hasAttribute("pending")) {
+            this.#moveCustomTabValue(tab, detail.adoptedBy);
+          }
           this.#onMoveToNewWindow(
             tab.linkedBrowser,
             detail.adoptedBy.linkedBrowser
