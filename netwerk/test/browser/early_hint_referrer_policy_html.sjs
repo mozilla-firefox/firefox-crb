@@ -8,6 +8,12 @@ function handleRequest(request, response) {
   let httpCode = qs.get("code");
   let header_referrer_policy = qs.get("header_referrer_policy");
   let link_referrer_policy = qs.get("link_referrer_policy");
+  // Policies on the final response and on the element, for preloads started
+  // from the document itself.
+  let doc_referrer_policy = qs.get("doc_referrer_policy");
+  let attr = qs.get("attr_referrer_policy")
+    ? ` referrerpolicy="${qs.get("attr_referrer_policy")}"`
+    : "";
 
   // eslint-disable-next-line mozilla/use-services
   let uuidGenerator = Cc["@mozilla.org/uuid-generator;1"].getService(
@@ -60,7 +66,7 @@ function handleRequest(request, response) {
     body = `<!DOCTYPE html>
       <html>
       <head>
-      <link rel="stylesheet" type="text/css" href="${url}">
+      <link rel="stylesheet" type="text/css" href="${url}"${attr}>
       </head>
       <body>
       <h1>Test preload css<h1>
@@ -72,7 +78,7 @@ function handleRequest(request, response) {
     body = `<!DOCTYPE html>
       <html>
       <head>
-      <script src="${url}"></script>
+      <script src="${url}"${attr}></script>
       </head>
       <body>
       <h1>Test preload javascript<h1>
@@ -121,6 +127,9 @@ function handleRequest(request, response) {
     response.write(`HTTP/1.1 200 OK\r\n`);
   } else {
     response.write(`HTTP/1.1 ${httpCode} Error\r\n`);
+  }
+  if (doc_referrer_policy) {
+    response.write(`Referrer-Policy: ${doc_referrer_policy}\r\n`);
   }
   response.write("Content-Type: text/html;charset=utf-8\r\n");
   response.write("Cache-Control: no-cache\r\n");
