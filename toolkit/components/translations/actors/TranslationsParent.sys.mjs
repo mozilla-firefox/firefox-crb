@@ -2250,36 +2250,50 @@ export class TranslationsParent extends JSWindowActorParent {
   }
 
   /**
+   * The URI schemes of top-level pages that full-page translation may be offered for.
+   *
+   * This should be kept in sync with the schemes for which the actor may be created,
+   * listed in `toolkit/modules/ActorManagerParent.sys.mjs`, with a couple exceptions.
+   *
+   * The actor itself may be created for `about:blank` or `about:srcdoc` pages
+   * so that <iframe> content may correctly participate in the full-page Translation
+   * process, but we still do not want to offer translation for those kinds of pages
+   * at the top level.
+   *
+   * @type {Set<string>}
+   */
+  static #fullPageTranslationsSchemes = new Set([
+    "https",
+    "http",
+    "file",
+    "moz-extension",
+  ]);
+
+  /**
+   * Allows full-page translation of top-level pages with the given URI schemes.
+   * This is for applications that register the Translations actor for more schemes.
+   *
+   * @param {string[]} schemes
+   */
+  static addFullPageTranslationsSchemes(schemes) {
+    for (const scheme of schemes) {
+      TranslationsParent.#fullPageTranslationsSchemes.add(scheme);
+    }
+  }
+
+  /**
    * Restrict full-page translation offers to only top-level pages with supported schemes.
    *
    * @param {MozBrowser} browser
    * @returns {boolean}
    */
   static isFullPageTranslationsRestrictedForPage(browser) {
-    const contentType = browser.documentContentType;
-    const scheme = browser.currentURI.scheme;
-
-    if (contentType === "application/pdf") {
+    if (browser.documentContentType === "application/pdf") {
       return true;
     }
-
-    switch (scheme) {
-      // This list should be kept in sync with the schemes for which the actor
-      // may be created, listed in `toolkit/modules/ActorManagerParent.sys.mjs`,
-      // with a couple exceptions.
-      //
-      // The actor itself may be created for `about:blank` or `about:srcdoc` pages
-      // so that <iframe> content may correctly participate in the full-page Translation
-      // process, but we still do not want to offer translation for those kinds of pages
-      // at the top level.
-      case "https":
-      case "http":
-      case "file":
-      case "moz-extension": {
-        return false;
-      }
-    }
-    return true;
+    return !TranslationsParent.#fullPageTranslationsSchemes.has(
+      browser.currentURI.scheme
+    );
   }
 
   /**
