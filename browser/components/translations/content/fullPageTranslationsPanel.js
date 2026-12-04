@@ -15,7 +15,7 @@ ChromeUtils.defineESModuleGetters(this, {
   TranslationsUtils:
     "chrome://global/content/translations/TranslationsUtils.mjs",
   TranslationsPanelShared:
-    "chrome://browser/content/translations/TranslationsPanelShared.sys.mjs",
+    "moz-src:///toolkit/components/translations/TranslationsPanelShared.sys.mjs",
 });
 
 /**

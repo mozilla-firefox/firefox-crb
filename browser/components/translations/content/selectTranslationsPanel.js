@@ -11,7 +11,7 @@ ChromeUtils.defineESModuleGetters(this, {
   LanguageDetector:
     "moz-src:///toolkit/components/translations/LanguageDetector.sys.mjs",
   TranslationsPanelShared:
-    "chrome://browser/content/translations/TranslationsPanelShared.sys.mjs",
+    "moz-src:///toolkit/components/translations/TranslationsPanelShared.sys.mjs",
   TranslationsUtils:
     "chrome://global/content/translations/TranslationsUtils.mjs",
   Translator: "chrome://global/content/translations/Translator.mjs",
