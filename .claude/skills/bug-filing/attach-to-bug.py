@@ -16,11 +16,13 @@ The API key is read from ~/.config/python-bugzilla/bugzillarc:
 
 Pass --dry-run to print what would be posted without posting it. Attaching is
 outward-facing and permanent, so confirm with the user before the real run.
+It prints the attachment's URL, then the URL of the comment that holds it.
 """
 
 import argparse
 import base64
 import configparser
+import http.client
 import json
 import mimetypes
 import os
@@ -62,6 +64,35 @@ def bug_id(value):
 def guess_content_type(path):
     ext = os.path.splitext(path)[1].lower()
     return CONTENT_TYPES.get(ext) or mimetypes.guess_type(path)[0] or "text/plain"
+
+
+def comment_urls(bug, key):
+    """Map each attachment id on the bug, as a string, to the URL of the
+    comment that holds it. Prints the error and returns None when the lookup
+    fails."""
+    request = urllib.request.Request(
+        f"{BASE}/rest/bug/{bug}/comment?include_fields=count,attachment_id",
+        headers={"X-BUGZILLA-API-KEY": key},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            comments = json.load(response)["bugs"][str(bug)]["comments"]
+        urls = {}
+        for comment in comments:
+            if comment.get("attachment_id") is not None:
+                url = f"{BASE}/show_bug.cgi?id={bug}#c{comment['count']}"
+                urls[str(comment["attachment_id"])] = url
+        return urls
+    except (
+        OSError,
+        http.client.HTTPException,
+        ValueError,
+        LookupError,
+        TypeError,
+        AttributeError,
+    ) as e:
+        print(f"attach-to-bug: comment lookup failed: {e!r}", file=sys.stderr)
+        return None
 
 
 def main():
@@ -156,8 +187,19 @@ def main():
         ids = list(body.get("attachments") or body.get("ids") or [])
     if not ids:
         sys.exit(f"attach-to-bug: unexpected response: {text}")
+    urls = comment_urls(args.bug, key)
     for attachment_id in ids:
         print(f"{BASE}/attachment.cgi?id={attachment_id}")
+        url = (urls or {}).get(str(attachment_id))
+        if url:
+            print(url)
+            continue
+        if urls is not None:
+            print(
+                f"attach-to-bug: no comment found for attachment {attachment_id}",
+                file=sys.stderr,
+            )
+        print(f"attach-to-bug: see {BASE}/show_bug.cgi?id={args.bug}", file=sys.stderr)
 
 
 if __name__ == "__main__":
