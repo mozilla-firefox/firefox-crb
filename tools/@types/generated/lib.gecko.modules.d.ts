@@ -597,6 +597,7 @@ export interface Modules {
   "moz-src:///browser/modules/ContextId.sys.mjs": typeof import("moz-src:///browser/modules/ContextId.sys.mjs"),
   "moz-src:///browser/modules/DataNotificationInfoBar.sys.mjs": typeof import("moz-src:///browser/modules/DataNotificationInfoBar.sys.mjs"),
   "moz-src:///browser/modules/DevelopmentHelpers.sys.mjs": typeof import("moz-src:///browser/modules/DevelopmentHelpers.sys.mjs"),
+  "moz-src:///browser/modules/GfxUtils.sys.mjs": typeof import("moz-src:///browser/modules/GfxUtils.sys.mjs"),
   "moz-src:///browser/modules/PrivateBrowsingUI.sys.mjs": typeof import("moz-src:///browser/modules/PrivateBrowsingUI.sys.mjs"),
   "moz-src:///browser/modules/SerialDeviceSharingHelper.sys.mjs": typeof import("moz-src:///browser/modules/SerialDeviceSharingHelper.sys.mjs"),
   "moz-src:///browser/modules/UIDensityTelemetry.sys.mjs": typeof import("moz-src:///browser/modules/UIDensityTelemetry.sys.mjs"),
