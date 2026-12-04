@@ -93,6 +93,9 @@ CommitCondition sCommitConditions[] = {
     {.mPath = L"\\KernelObjects\\MaximumCommitCondition",
      .mName = "MaximumCommitCondition"},
 };
+CommitCondition& sMaximumCommitCondition = sCommitConditions[1];
+
+std::atomic<void (*)()> sMaximumCommitConditionCallback{nullptr};
 
 // The events stay set as long as the condition holds, so after each purge
 // we wait a bit before waiting on the event again.
@@ -161,16 +164,25 @@ void CALLBACK OnCommitCondition(PVOID aParam, BOOLEAN) {
   auto* cond = static_cast<CommitCondition*>(aParam);
   ReduceCommit(cond->mName);
 
-  StaticMutexAutoLock lock(sCommitConditionMutex);
-  // Registered with WT_EXECUTEONLYONCE, so the wait is done. Without a
-  // completion event this does not block.
-  ::UnregisterWaitEx(cond->mWait, nullptr);
-  cond->mWait = nullptr;
-  if (sReduceMainThreadCommitTask) {
-    sReduceMainThreadCommitTask->MaybeQueue();
+  {
+    StaticMutexAutoLock lock(sCommitConditionMutex);
+    // Registered with WT_EXECUTEONLYONCE, so the wait is done. Without a
+    // completion event this does not block.
+    ::UnregisterWaitEx(cond->mWait, nullptr);
+    cond->mWait = nullptr;
+    if (sReduceMainThreadCommitTask) {
+      sReduceMainThreadCommitTask->MaybeQueue();
+    }
+    ::CreateTimerQueueTimer(&cond->mRearmTimer, nullptr, OnCommitConditionRearm,
+                            cond, kCommitConditionRearmMs, 0,
+                            WT_EXECUTEONLYONCE);
   }
-  ::CreateTimerQueueTimer(&cond->mRearmTimer, nullptr, OnCommitConditionRearm,
-                          cond, kCommitConditionRearmMs, 0, WT_EXECUTEONLYONCE);
+
+  if (cond == &sMaximumCommitCondition) {
+    if (auto callback = sMaximumCommitConditionCallback.load()) {
+      callback();
+    }
+  }
 }
 
 void ArmCommitCondition(CommitCondition* aCond)
@@ -342,6 +354,23 @@ void StartCommitConditionWatcher() {
   }
 #endif
 }
+
+#if defined(XP_WIN)
+bool IsMaximumCommitConditionSet() {
+#  if defined(MOZ_MEMORY)
+  HANDLE event = sMaximumCommitCondition.mEvent;
+  return event && ::WaitForSingleObject(event, 0) == WAIT_OBJECT_0;
+#  else
+  return false;
+#  endif
+}
+
+void SetMaximumCommitConditionCallback(void (*aCallback)()) {
+#  if defined(MOZ_MEMORY)
+  sMaximumCommitConditionCallback = aCallback;
+#  endif
+}
+#endif
 
 }  // namespace AvailableMemoryTracker
 }  // namespace mozilla
