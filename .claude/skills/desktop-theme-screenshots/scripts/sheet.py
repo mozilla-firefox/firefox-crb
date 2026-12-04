@@ -15,11 +15,13 @@ the order given, so a CAPTION leaves the number out. A pixel differs when a chan
 pixel-diff's is 20, so the two report different counts for one pair. The
 difference is the after capture faded, with the differing pixels in magenta. By default
 (--diff auto) a pair shows the difference only when no channel differs by more
-than 64 or the differing pixels cover at most 1% of the capture, and the script
-prints each pair it leaves the difference off; --diff all and --diff none draw
-it for every pair or for none. --rect crops both captures of pair N, counted
+than 64, the differing pixels cover at most 1% of the capture, or at most a
+quarter of them lie in solid patches about 5 CSS px across, scaled by --dpr
+(default 1), as when a box grows or moves by a pixel or two; the script prints
+each pair it leaves the difference off; --diff all and --diff none draw it for
+every pair or for none. --rect crops both captures of pair N, counted
 from 1, to a rect in CSS px from the PNG's top-left corner, scaled by --dpr
-(default 1) to cover every device pixel it touches and clipped to the
+to cover every device pixel it touches and clipped to the
 capture; for a screen grab of a popup, its getOuterScreenRect() is already
 in the grab's coordinates. Below each pair, the captures are cropped to the
 differing pixels and enlarged without smoothing; when those cover half the
@@ -43,10 +45,16 @@ SHEET_GAP = 12
 ROW_CAP = 1600
 FONT_SIZE = 16
 ZOOM_PAD = 12
-# A difference is drawn by default only when it is this faint in every channel
-# or covers no more than this share of the capture.
+# A difference is drawn by default only when it is this faint in every channel,
+# covers no more than this share of the capture, or has no more than
+# SUBTLE_SOLID of its pixels in solid patches SUBTLE_PATCH CSS px across. A box
+# that grows or moves by a pixel or two differs only along its edges and text:
+# on one such pair 2.5% of the differing pixels lay in a solid 5 px patch,
+# against 81% for a tab's background changing color in the same capture.
 SUBTLE_DELTA = 64
 SUBTLE_SHARE = 0.01
+SUBTLE_PATCH = 5
+SUBTLE_SOLID = 0.25
 ZOOM_SIZE = 240
 
 
@@ -254,14 +262,28 @@ def write_sheets(path, heading, blocks, fonts):
     return paths
 
 
-def subtle(count, max_delta, size):
-    """Whether a difference is hard to see, by its largest channel difference
-    or by the share of the capture it covers."""
-    return max_delta <= SUBTLE_DELTA or count <= SUBTLE_SHARE * size[0] * size[1]
+def solid_share(mask, count, dpr):
+    """The share of the differing pixels that lie in a solid patch of them
+    about SUBTLE_PATCH CSS px across. On a black and white mask, repeating a
+    3x3 minimum filter gives the same result as one the patch's size."""
+    from PIL import ImageFilter
+
+    for _ in range(max(3, int(SUBTLE_PATCH * dpr) | 1) // 2):
+        mask = mask.filter(ImageFilter.MinFilter(3))
+    return mask.histogram()[255] / count
 
 
 def pair(
-    caption, before_path, after_path, rect, diff_mode, threshold, pixel_diff, tmp, fonts
+    caption,
+    before_path,
+    after_path,
+    rect,
+    diff_mode,
+    threshold,
+    dpr,
+    pixel_diff,
+    tmp,
+    fonts,
 ):
     """One sheet row for a pair, and why it leaves the difference out, or
     None."""
@@ -297,17 +319,20 @@ def pair(
             f"{count} pixels differ, from {bbox[0]},{bbox[1]} to {bbox[2]},{bbox[3]}"
         )
         share = count / (mask.width * mask.height)
-        if diff_mode == "all" or (
-            diff_mode == "auto" and subtle(count, max_delta, mask.size)
-        ):
+        hard_to_see = max_delta <= SUBTLE_DELTA or share <= SUBTLE_SHARE
+        if diff_mode == "auto" and not hard_to_see:
+            solid = solid_share(mask, count, dpr)
+            hard_to_see = solid <= SUBTLE_SOLID
+        if diff_mode == "all" or (diff_mode == "auto" and hard_to_see):
             diff_path = Path(tmp) / "diff.png"
             pixel_diff.write_diff_image(str(diff_path), after, mask, None)
             with Image.open(diff_path) as im:
                 images.append(im.convert("RGB"))
         elif diff_mode == "auto":
             left_out = (
-                f"the largest channel difference is {max_delta} and the "
-                f"differing pixels cover {share:.1%} of the capture"
+                f"the largest channel difference is {max_delta}, the "
+                f"differing pixels cover {share:.1%} of the capture and "
+                f"{solid:.0%} of them lie in solid patches"
             )
     else:
         notes.append("no pixel differs")
@@ -360,7 +385,8 @@ def get_parser():
         "--dpr",
         type=float,
         default=1.0,
-        help="device pixels per CSS px in the captures (default 1)",
+        help="device pixels per CSS px in the captures, which scales --rect "
+        "and the solid patches (default 1)",
     )
     ap.add_argument(
         "--diff",
@@ -416,6 +442,7 @@ def main():
                 rects.get(i),
                 args.diff,
                 args.threshold,
+                args.dpr,
                 pixel_diff,
                 tmp,
                 sheet_fonts,
