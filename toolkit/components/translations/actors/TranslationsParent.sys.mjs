@@ -3445,7 +3445,8 @@ export class TranslationsParent extends JSWindowActorParent {
 
     /** @type {RemoteSettingsClient} */
     const client = lazy.RemoteSettings(
-      lazy.TranslationsUtils.translationsModelsCollectionName
+      lazy.TranslationsUtils.translationsModelsCollectionName,
+      { bucketName: lazy.TranslationsUtils.translationsBucketName }
     );
     TranslationsParent.#translationModelsRemoteClient = client;
     client.on("sync", TranslationsParent.#handleTranslationsModelsSync);
@@ -3806,7 +3807,8 @@ export class TranslationsParent extends JSWindowActorParent {
 
     /** @type {RemoteSettingsClient} */
     const client = lazy.RemoteSettings(
-      lazy.TranslationsUtils.translationsWasmCollectionName
+      lazy.TranslationsUtils.translationsWasmCollectionName,
+      { bucketName: lazy.TranslationsUtils.translationsBucketName }
     );
     TranslationsParent.#translationsWasmRemoteClient = client;
     client.on("sync", TranslationsParent.#handleTranslationsWasmSync);
