@@ -119,7 +119,6 @@ export default [
       "browser/components/places/content/placesContextMenu.js",
       "browser/components/screenshots/screenshots-buttons.js",
       "browser/components/translations/content/fullPageTranslationsPanel.js",
-      "browser/components/translations/content/selectTranslationsPanel.js",
       "testing/mochitest/browser-test.js",
       "toolkit/components/printing/content/printPreviewPagination.js",
       "toolkit/components/printing/content/printUtils.js",

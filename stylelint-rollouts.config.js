@@ -279,6 +279,7 @@ module.exports = [
       "toolkit/themes/shared/radio.css",
       "toolkit/themes/shared/splitter.css",
       "toolkit/themes/shared/tabbox.css",
+      "toolkit/themes/shared/translations/panel.css",
       "toolkit/themes/shared/tree/tree.css",
       "toolkit/themes/windows/global/autocomplete.css",
       "toolkit/themes/windows/global/button.css",
