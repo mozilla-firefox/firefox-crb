@@ -52,3 +52,29 @@ fun TabsSnapshot.firstTabIdInTabGroup(tabGroupId: String): String? =
  */
 fun TabsSnapshot.lastTabIdInTabGroup(tabGroupId: String): String? =
     normalTabs.lastOrNull { it.tabGroupId == tabGroupId }?.id
+
+/**
+ * Returns the number of tabs shown in the Tab Manager for the given browsing mode. Normal tabs in a closed tab group,
+ * and ungrouped inactive tabs (when the feature is enabled), are excluded.
+ */
+fun TabsSnapshot.tabCount(isPrivate: Boolean): Int {
+    if (isPrivate) return privateTabs.size
+
+    val tabGroupsById = tabGroups.associateBy { it.id }
+    var count = 0
+
+    for (tab in normalTabs) {
+        val assignedGroup = tabGroupsById[tab.tabGroupId]
+        val isInTabGroup = assignedGroup != null
+        val isInOpenTabGroup = assignedGroup?.closed == false
+        val isHiddenAsInactive = inactiveTabsEnabled && tab.inactive
+
+        if (isInTabGroup) {
+            if (isInOpenTabGroup) count++
+        } else {
+            if (!isHiddenAsInactive) count++
+        }
+    }
+
+    return count
+}

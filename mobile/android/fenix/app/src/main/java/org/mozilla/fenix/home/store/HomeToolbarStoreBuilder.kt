@@ -76,6 +76,7 @@ object HomeToolbarStoreBuilder {
                             translationsFeatureSettings = TranslationsEnabledSettings.dataStore(context),
                             isWideScreen = { fragment.isWideWindow() },
                             isTallScreen = { fragment.isTallWindow() },
+                            tabDataCoordinator = context.components.tabDataCoordinator,
                             scope = lifecycleScope,
                         ),
                         BrowserToolbarSearchMiddleware(

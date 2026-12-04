@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -82,6 +83,8 @@ import mozilla.components.feature.pictureinpicture.PictureInPictureUseCases
 import mozilla.components.feature.session.SessionUseCases
 import mozilla.components.feature.session.TrackingProtectionUseCases
 import mozilla.components.feature.summarize.R as summariesR
+import mozilla.components.feature.tabdata.coordinator.TabDataCoordinator
+import mozilla.components.feature.tabdata.coordinator.data.tabCount
 import mozilla.components.lib.publicsuffixlist.PublicSuffixList
 import mozilla.components.lib.state.Action as MVIAction
 import mozilla.components.lib.state.Middleware
@@ -297,6 +300,7 @@ class BrowserToolbarMiddleware(
     private val settings: Settings,
     private val summarizationFeatureSettings: SummarizationFeatureDiscoveryConfiguration,
     private val translationsFeatureSettings: TranslationsEnabledSettings,
+    private val tabDataCoordinator: TabDataCoordinator,
     private val listenSettings: ListenSettings,
     private val menuCustomizationRepository: MenuCustomizationRepository? = null,
     private val navController: NavController,
@@ -1002,8 +1006,11 @@ class BrowserToolbarMiddleware(
     }
 
     private fun observeTabsCountUpdates(store: Store<BrowserToolbarState, BrowserToolbarAction>) {
-        browserStore.observeWhileActive {
-            distinctUntilChangedBy { it.tabs.size }
+        scope.launch {
+            tabDataCoordinator.tabsSnapshot
+                .filterNotNull()
+                .map { it.tabCount(isPrivate = false) to it.tabCount(isPrivate = true) }
+                .distinctUntilChanged()
                 .collect {
                     updateEndBrowserActions(store)
                     updateNavigationActions(store)
@@ -1427,7 +1434,9 @@ class BrowserToolbarMiddleware(
 
             ToolbarAction.TabCounter -> {
                 val isInPrivateMode = browsingModeManager.mode.isPrivate
-                val tabsCount = browserStore.state.getNormalOrPrivateTabs(isInPrivateMode).size
+                val tabsCount =
+                    tabDataCoordinator.tabsSnapshot.value?.tabCount(isInPrivateMode)
+                        ?: browserStore.state.getNormalOrPrivateTabs(isInPrivateMode).size
 
                 val tabCounterDescription =
                     if (isInPrivateMode) {

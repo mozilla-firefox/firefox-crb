@@ -15,8 +15,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import mozilla.components.browser.state.search.SearchEngine
 import mozilla.components.browser.state.selector.getNormalOrPrivateTabs
@@ -54,6 +57,8 @@ import mozilla.components.compose.browser.toolbar.store.BrowserToolbarState
 import mozilla.components.compose.browser.toolbar.store.Mode
 import mozilla.components.compose.browser.toolbar.ui.BrowserToolbarQuery
 import mozilla.components.feature.summarize.R as summariesR
+import mozilla.components.feature.tabdata.coordinator.TabDataCoordinator
+import mozilla.components.feature.tabdata.coordinator.data.tabCount
 import mozilla.components.lib.state.Action as MVIAction
 import mozilla.components.lib.state.Middleware
 import mozilla.components.lib.state.State
@@ -176,6 +181,7 @@ class BrowserToolbarMiddleware(
     private val translationsFeatureSettings: TranslationsEnabledSettings,
     private val isWideScreen: () -> Boolean,
     private val isTallScreen: () -> Boolean,
+    private val tabDataCoordinator: TabDataCoordinator,
     private val scope: CoroutineScope,
 ) : Middleware<BrowserToolbarState, BrowserToolbarAction> {
     private var syncCurrentSearchEngineJob: Job? = null
@@ -585,8 +591,11 @@ class BrowserToolbarMiddleware(
     }
 
     private fun updateTabsCount(store: Store<BrowserToolbarState, BrowserToolbarAction>) {
-        browserStore.observeWhileActive {
-            distinctUntilChangedBy { it.tabs.size }
+        scope.launch {
+            tabDataCoordinator.tabsSnapshot
+                .filterNotNull()
+                .map { it.tabCount(isPrivate = false) to it.tabCount(isPrivate = true) }
+                .distinctUntilChanged()
                 .collect {
                     updateEndBrowserActions(store)
                     updateNavigationActions(store)
@@ -713,7 +722,9 @@ class BrowserToolbarMiddleware(
         when (action) {
             HomeToolbarAction.TabCounter -> {
                 val isInPrivateMode = browsingModeManager.mode.isPrivate
-                val tabsCount = browserStore.state.getNormalOrPrivateTabs(isInPrivateMode).size
+                val tabsCount =
+                    tabDataCoordinator.tabsSnapshot.value?.tabCount(isInPrivateMode)
+                        ?: browserStore.state.getNormalOrPrivateTabs(isInPrivateMode).size
 
                 val tabCounterDescription =
                     if (isInPrivateMode) {

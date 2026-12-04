@@ -7,6 +7,7 @@ package org.mozilla.fenix.tabstray.data
 import mozilla.components.feature.tabdata.coordinator.data.Tab
 import mozilla.components.feature.tabdata.coordinator.data.TabGroup
 import mozilla.components.feature.tabdata.coordinator.data.TabsSnapshot
+import mozilla.components.feature.tabdata.coordinator.data.tabCount
 
 /** A tab group while the display models are being constructed. */
 private class MutableTabGroup(val metaData: TabGroup) {
@@ -24,12 +25,12 @@ private class MutableTabGroup(val metaData: TabGroup) {
  * Note that the precedence applied here is the Tab Manager's own: a tab which belongs to a tab group is displayed in
  * that group and counted as a normal tab, even when it is inactive.
  */
-fun TabsSnapshot.toTabStorageUpdate(): TabStorageUpdate {
+fun TabsSnapshot.toTabStorageUpdate():
+    TabStorageUpdate { // can't just call this for toolbar since it builds display each time?
     val tabGroups = tabGroups.associate { it.id to MutableTabGroup(metaData = it) }
     val normalItems: MutableList<Any> = mutableListOf()
     val inactiveTabs: MutableList<TabsTrayItem.Tab> = mutableListOf()
     val groupsIncludedInNormalItems = hashSetOf<String>()
-    var normalTabCount = 0
     var selectedNormalItemIndex = 0
 
     normalTabs.forEach { tab ->
@@ -38,9 +39,6 @@ fun TabsSnapshot.toTabStorageUpdate(): TabStorageUpdate {
 
         when {
             assignedGroup != null -> {
-                if (!assignedGroup.metaData.closed) {
-                    normalTabCount++
-                }
                 addToTabGroup(
                     tab = displayTab,
                     assignedGroup = assignedGroup,
@@ -53,7 +51,6 @@ fun TabsSnapshot.toTabStorageUpdate(): TabStorageUpdate {
             inactiveTabsEnabled && displayTab.inactive -> inactiveTabs.add(displayTab)
 
             else -> {
-                normalTabCount++
                 normalItems.add(displayTab)
                 if (displayTab.isFocused) {
                     selectedNormalItemIndex = normalItems.lastIndex
@@ -68,7 +65,7 @@ fun TabsSnapshot.toTabStorageUpdate(): TabStorageUpdate {
     return TabStorageUpdate(
         selectedTabId = selectedTab?.id,
         normalItems = displayNormalItems,
-        normalTabCount = normalTabCount,
+        normalTabCount = tabCount(isPrivate = false),
         selectedNormalItemIndex = selectedNormalItemIndex,
         inactiveTabs = inactiveTabs,
         privateTabs = displayPrivateTabs,
