@@ -223,6 +223,9 @@ RenderedFrameId RendererOGL::UpdateAndRender(
   }
 
   if (!beginFrame) {
+    if (mCompositor->NeedsRenderRetry()) {
+      mBridge->ScheduleRenderOnCompositorThread(wr::RenderReasons::WIDGET);
+    }
     CheckGraphicsResetStatus(gfx::DeviceResetDetectPlace::WR_BEGIN_FRAME,
                              /* aForce */ true);
     if (needPostRenderCall) {
@@ -580,6 +583,10 @@ void RendererOGL::AccumulateMemoryReport(MemoryReport* aReport) {
 void RendererOGL::SetProfilerUI(const nsACString& aUI) {
   wr_renderer_set_profiler_ui(GetRenderer(), (const uint8_t*)aUI.BeginReading(),
                               aUI.Length());
+}
+
+void RendererOGL::SetClearColor(wr::ColorF aColor) {
+  mCompositor->SetClearColor(aColor);
 }
 
 bool RendererOGL::CheckAndClearDidRasterize() {
