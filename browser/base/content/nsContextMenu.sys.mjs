@@ -35,10 +35,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SearchUIUtils: "moz-src:///browser/components/search/SearchUIUtils.sys.mjs",
   SearchUtils: "moz-src:///toolkit/components/search/SearchUtils.sys.mjs",
   SelectionUtils: "resource://gre/modules/SelectionUtils.sys.mjs",
+  SelectTranslationsContextMenu:
+    "moz-src:///toolkit/components/translations/SelectTranslationsContextMenu.sys.mjs",
   ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
-  TranslationsParent: "resource://gre/actors/TranslationsParent.sys.mjs",
-  TranslationsUtils:
-    "chrome://global/content/translations/TranslationsUtils.mjs",
   WebsiteFilter: "resource:///modules/policies/WebsiteFilter.sys.mjs",
 });
 
@@ -2762,90 +2761,16 @@ export class nsContextMenu {
   }
 
   /**
-   * Localizes the translate-selection menuitem.
-   *
-   * The item will either be localized with a target language's display name
-   * or localized in a generic way without a target language.
-   *
-   * @param {Element} translateSelectionItem
-   * @returns {Promise<void>}
-   */
-  async localizeTranslateSelectionItem(translateSelectionItem) {
-    const { sourceLanguage, targetLanguage } =
-      await this.#translationsLangPairPromise;
-
-    if (targetLanguage) {
-      if (
-        lazy.TranslationsUtils.langTagsMatch(sourceLanguage, targetLanguage)
-      ) {
-        translateSelectionItem.removeAttribute("target-language");
-        this.document.l10n.setAttributes(
-          translateSelectionItem,
-          this.isTextSelected
-            ? "main-context-menu-translate-selection"
-            : "main-context-menu-translate-link-text"
-        );
-        return;
-      }
-
-      let displayName;
-
-      try {
-        const languageDisplayNames =
-          lazy.TranslationsParent.createLanguageDisplayNames();
-        displayName = languageDisplayNames.of(targetLanguage);
-      } catch {
-        // languageDisplayNames.of threw, do nothing.
-      }
-
-      if (displayName) {
-        translateSelectionItem.setAttribute("target-language", targetLanguage);
-        this.document.l10n.setAttributes(
-          translateSelectionItem,
-          this.isTextSelected
-            ? "main-context-menu-translate-selection-to-language"
-            : "main-context-menu-translate-link-text-to-language",
-          { language: displayName }
-        );
-        return;
-      }
-    }
-
-    // Either no to-language exists, or an error occurred,
-    // so localize the menuitem without a target language.
-    translateSelectionItem.removeAttribute("target-language");
-    this.document.l10n.setAttributes(
-      translateSelectionItem,
-      this.isTextSelected
-        ? "main-context-menu-translate-selection"
-        : "main-context-menu-translate-link-text"
-    );
-  }
-
-  /**
    * Fetches text for translation, prioritizing selected text over link text.
    *
    * @returns {string} The text to translate.
    */
   #getTextToTranslate() {
-    if (this.isTextSelected) {
-      // If there is an active selection, we will always offer to translate.
-      return this.selectionInfo.fullText.trim();
-    }
-
-    const linkText = this.linkTextStr.trim();
-    if (!linkText) {
-      // There was no underlying link text, so do not offer to translate.
-      return "";
-    }
-
-    if (URL.canParse(linkText)) {
-      // The underlying link text is a URL, we should not offer to translate.
-      return "";
-    }
-
-    // Since the underlying link text is not a URL, we should offer to translate it.
-    return linkText;
+    return lazy.SelectTranslationsContextMenu.getTextToTranslate({
+      isTextSelected: this.isTextSelected,
+      selectedText: this.selectionInfo?.fullText,
+      linkText: this.linkTextStr,
+    });
   }
 
   turnOnHighlightMenu() {
@@ -2859,35 +2784,16 @@ export class nsContextMenu {
    * Displays or hides the translate-selection item in the context menu.
    */
   showTranslateSelectionItem() {
-    const translateSelectionItem = this.document.getElementById(
-      "context-translate-selection"
-    );
-    const translationsEnabled = lazy.TranslationsParent.AIFeature.isEnabled;
-    const selectTranslationsEnabled = Services.prefs.getBoolPref(
-      "browser.translations.select.enable"
-    );
-
-    const textToTranslate = this.#getTextToTranslate();
-
-    translateSelectionItem.hidden =
-      // Only show the item if the feature is enabled.
-      !(translationsEnabled && selectTranslationsEnabled) ||
-      // Only show the item if Translations is supported on this hardware.
-      !lazy.TranslationsParent.getIsTranslationsEngineSupported() ||
-      // If there is no text to translate, we have nothing to do.
-      textToTranslate.length === 0;
-
-    if (translateSelectionItem.hidden) {
-      translateSelectionItem.removeAttribute("target-language");
-      return;
-    }
-
     this.#translationsLangPairPromise =
-      this.window.SelectTranslationsPanel.getLangPairPromise(
-        this.browser,
-        textToTranslate
+      lazy.SelectTranslationsContextMenu.updateMenuItem(
+        this.document.getElementById("context-translate-selection"),
+        {
+          panelWindow: this.window,
+          browser: this.browser,
+          textToTranslate: this.#getTextToTranslate(),
+          isTextSelected: this.isTextSelected,
+        }
       );
-    this.localizeTranslateSelectionItem(translateSelectionItem);
   }
 
   /**
