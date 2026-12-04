@@ -23,6 +23,7 @@
 #include "mozilla/dom/BufferSourceBinding.h"
 #include "mozilla/dom/CanvasUtils.h"
 #include "mozilla/dom/DOMRect.h"
+#include "mozilla/dom/Document.h"
 #include "mozilla/dom/HTMLCanvasElement.h"
 #include "mozilla/dom/HTMLImageElement.h"
 #include "mozilla/dom/HTMLVideoElement.h"
@@ -38,9 +39,11 @@
 #include "mozilla/gfx/Swizzle.h"
 #include "mozilla/layers/LayersSurfaces.h"
 #include "mozilla/webgpu/ExternalTexture.h"
+#include "nsICanvasRenderingContextInternal.h"
 #include "nsIPrincipal.h"
 #include "nsIURI.h"
 #include "nsLayoutUtils.h"
+#include "nsRFPService.h"
 
 extern mozilla::LazyLogModule gWebCodecsLog;
 
@@ -1572,6 +1575,13 @@ already_AddRefed<VideoFrame> VideoFrame::Constructor(
     return nullptr;
   }
 
+  auto usage = CanvasUsage::CreateUsage(
+      false, aCanvasElement.GetCurrentContextType(),
+      CanvasExtractionAPI::VideoFrameFromCanvas,
+      CSSIntSize(aCanvasElement.Width(), aCanvasElement.Height()),
+      aCanvasElement.GetCurrentContext());
+  aCanvasElement.OwnerDoc()->RecordCanvasUsage(usage);
+
   if (!aInit.mTimestamp.WasPassed()) {
     aRv.ThrowTypeError("Missing timestamp");
     return nullptr;
@@ -1686,6 +1696,13 @@ already_AddRefed<VideoFrame> VideoFrame::Constructor(
   if (NS_WARN_IF(!surface)) {
     aRv.ThrowInvalidStateError("The canvas' surface acquisition failed");
     return nullptr;
+  }
+
+  if (nsICanvasRenderingContextInternal* context =
+          aOffscreenCanvas.GetContext()) {
+    context->RecordCanvasUsage(CanvasExtractionAPI::VideoFrameFromCanvas,
+                               CSSIntSize(aOffscreenCanvas.Width(),
+                                          aOffscreenCanvas.Height()));
   }
 
   if (!aInit.mTimestamp.WasPassed()) {
