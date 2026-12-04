@@ -3297,6 +3297,11 @@ Connection::GetQuotaObjects(QuotaObject** aDatabaseQuotaObject,
 
 SQLiteMutex& Connection::GetSharedDBMutex() { return sharedDBMutex; }
 
+bool Connection::HasActiveTransaction(
+    const mozilla::storage::SQLiteMutexAutoLock& aProofOfLock) {
+  return transactionInProgress(aProofOfLock);
+}
+
 uint32_t Connection::GetTransactionNestingLevel(
     const mozilla::storage::SQLiteMutexAutoLock& /*aProofOfLock*/) {
   return mTransactionNestingLevel;

@@ -281,6 +281,9 @@ interface mozIStorageConnection : mozIStorageAsyncConnection {
    */
   [notxpcom, nostdcall] readonly attribute SQLiteMutex sharedDBMutex;
 
+  [noscript, notxpcom, nostdcall] boolean hasActiveTransaction(
+      in SQLiteMutexAutoLock aProofOfLock);
+
   /**
    * Helper methods for managing the transaction nesting level. The methods
    * must be called with a proof of lock. Currently only used by
