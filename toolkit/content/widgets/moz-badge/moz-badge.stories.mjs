@@ -11,7 +11,7 @@ export default {
   argTypes: {
     type: {
       control: "select",
-      options: ["default", "beta", "new"],
+      options: ["default", "beta", "new", "labs"],
     },
   },
   parameters: {

@@ -119,7 +119,7 @@ export class MozFieldset extends MozLitElement {
     /**
      * Includes a badge of this type with matching text.
      *
-     * @type {"beta" | "new" | undefined}
+     * @type {"beta" | "new" | "labs" | undefined}
      */
     this.badge = undefined;
   }

@@ -89,6 +89,19 @@
         );
         mozBadge.remove();
       });
+      add_task(async function test_labs_label() {
+        const mozBadge = document.createElement("moz-badge");
+        mozBadge.type = "labs";
+        document.getElementById("content").append(mozBadge);
+        await mozBadge.updateComplete;
+        const label = mozBadge.shadowRoot.querySelector(".moz-badge-label");
+        await SimpleTest.promiseWaitForCondition(
+          () => label.textContent.trim(),
+          "Waiting for the labs label to be translated"
+        );
+        is(label.textContent.trim(), "LABS", "Labs label is shown");
+        mozBadge.remove();
+      });
     </script>
   </body>
 </html>

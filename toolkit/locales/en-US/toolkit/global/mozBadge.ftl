@@ -3,7 +3,8 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 ## A small badge added to feature (text in a bordered or coloured box)
-## labels or buttons to indicate "New" or in "Beta".
+## labels or buttons to indicate "New", in "Beta", or a Firefox Labs experiment.
 
 moz-badge-beta2 = BETA
 moz-badge-new2 = NEW
+moz-badge-labs = LABS
