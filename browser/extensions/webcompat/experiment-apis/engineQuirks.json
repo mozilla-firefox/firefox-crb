@@ -1,0 +1,30 @@
+[
+  {
+    "namespace": "engineQuirks",
+    "description": "experimental API to enable Gecko engine quirks on specific sites",
+    "functions": [
+      {
+        "name": "setSites",
+        "type": "function",
+        "description": "Set the sites on which an engine quirk is enabled",
+        "parameters": [
+          {
+            "name": "quirk",
+            "type": "string",
+            "enum": ["coalesce_async_script_loads"],
+            "description": "The engine quirk"
+          },
+          {
+            "name": "sites",
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Hosts, optionally followed by a path prefix, as for nsContentUtils::IsURIInList"
+          }
+        ],
+        "async": true
+      }
+    ]
+  }
+]

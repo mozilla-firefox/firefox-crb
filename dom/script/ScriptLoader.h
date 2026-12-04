@@ -880,6 +880,8 @@ class ScriptLoader final : public JS::loader::ScriptLoaderInterface {
 
   void MaybeMoveToLoadedList(ScriptLoadRequest* aRequest);
 
+  bool ShouldCoalesceAsyncLoads();
+
   // Makes aRequest, an async classic script which hasn't started loading, wait
   // on an async load of the same resource which is in flight, or finished but
   // not yet run.  Returns false if there is no compatible load to wait on.
@@ -1072,6 +1074,9 @@ class ScriptLoader final : public JS::loader::ScriptLoaderInterface {
   bool mEnabled = true;
   bool mDeferEnabled = false;
   bool mSpeculativeOMTParsingEnabled = false;
+
+  // Computed on first use, as the document URI isn't final at construction.
+  Maybe<bool> mShouldCoalesceAsyncLoads;
   bool mDeferCheckpointReached = false;
   bool mBlockingDOMContentLoaded = false;
   bool mLoadEventFired = false;

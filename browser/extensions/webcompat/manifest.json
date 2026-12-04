@@ -2,7 +2,7 @@
   "manifest_version": 2,
   "name": "Web Compatibility Interventions",
   "description": "Urgent post-release fixes for web compatibility.",
-  "version": "162.4.0",
+  "version": "162.5.0",
   "browser_specific_settings": {
     "gecko": {
       "id": "webcompat@mozilla.org",
@@ -33,6 +33,14 @@
         "scopes": ["addon_parent"],
         "script": "about-compat/aboutPage.js",
         "events": ["startup"]
+      }
+    },
+    "engineQuirks": {
+      "schema": "experiment-apis/engineQuirks.json",
+      "parent": {
+        "scopes": ["addon_parent"],
+        "script": "experiment-apis/engineQuirks.js",
+        "paths": [["engineQuirks"]]
       }
     },
     "matchPatterns": {

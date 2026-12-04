@@ -722,6 +722,7 @@ class Interventions {
     const customFunctionNames = new Set(Object.keys(this.#customFunctions));
 
     const contentScriptsToRegister = [];
+    const customFuncWork = [];
 
     for (const config of whichInterventions) {
       if (config.active) {
@@ -809,7 +810,12 @@ class Interventions {
             }
 
             if (
-              this.#enableOrDisableCustomFuncs("enable", intervention, config)
+              this.#enableOrDisableCustomFuncs(
+                "enable",
+                intervention,
+                config,
+                customFuncWork
+              )
             ) {
               usesCustomFuncs = true;
             }
@@ -889,6 +895,8 @@ class Interventions {
     }
 
     return Promise.resolve().then(async () => {
+      await Promise.all(customFuncWork);
+
       // If we're still booting up, we need to clean out any persisted content
       // scripts for which the intervention has been removed, before we register
       // the ones we have chosen to activate above.
@@ -1011,7 +1019,8 @@ class Interventions {
     return registrations;
   }
 
-  #enableOrDisableCustomFuncs(action, intervention, config) {
+  // Asynchronous work which custom functions start is added to pendingWork.
+  #enableOrDisableCustomFuncs(action, intervention, config, pendingWork) {
     let usesCustomFuncs = false;
     for (const [customFuncName, customFunc] of Object.entries(
       this.#customFunctions
@@ -1019,7 +1028,10 @@ class Interventions {
       if (customFuncName in intervention) {
         for (const details of intervention[customFuncName]) {
           try {
-            customFunc[action](details, config);
+            const work = customFunc[action](details, config);
+            if (work) {
+              pendingWork?.push(work);
+            }
             usesCustomFuncs = true;
           } catch (e) {
             console.trace(

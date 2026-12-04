@@ -12,6 +12,15 @@
       "content_scripts": {
         "js": ["bug2094490-www.oracle.com-keep-first-jquery.js"]
       }
+    },
+    {
+      "platforms": ["all"],
+      "engine_quirks": [
+        {
+          "quirk": "coalesce_async_script_loads",
+          "sites": ["www.oracle.com/java/technologies/downloads/"]
+        }
+      ]
     }
   ]
 }

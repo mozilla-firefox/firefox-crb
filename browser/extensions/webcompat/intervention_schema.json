@@ -158,6 +158,24 @@
       "anyOf": [{ "required": ["css"] }, { "required": ["js"] }],
       "additionalProperties": false
     },
+    "engine_quirks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "quirk": {
+            "enum": ["coalesce_async_script_loads"]
+          },
+          "sites": {
+            "$ref": "#/$defs/non_empty_string_array"
+          }
+        },
+        "required": ["quirk", "sites"],
+        "additionalProperties": false
+      },
+      "additionalItems": false
+    },
     "extension_url": {
       "$ref": "#/$defs/non_empty_string"
     },
@@ -277,6 +295,9 @@
               "additionalProperties": false
             }
           ]
+        },
+        "engine_quirks": {
+          "$ref": "#/$defs/engine_quirks"
         },
         "hide_alerts": {
           "$ref": "#/$defs/hide_alerts"

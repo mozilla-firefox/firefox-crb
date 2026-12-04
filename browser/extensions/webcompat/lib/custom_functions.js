@@ -123,9 +123,37 @@ function makeHeaderAlterer(headerType, webRequestAPI) {
   };
 }
 
+// For each engine quirk, how many enabled interventions want it on each site.
+const engineQuirkSites = new Map();
+
+function updateEngineQuirkSites(quirk, sites, delta) {
+  if (!engineQuirkSites.has(quirk)) {
+    engineQuirkSites.set(quirk, new Map());
+  }
+  const counts = engineQuirkSites.get(quirk);
+  for (const site of sites) {
+    const count = (counts.get(site) ?? 0) + delta;
+    if (count > 0) {
+      counts.set(site, count);
+    } else {
+      counts.delete(site);
+    }
+  }
+  return browser.engineQuirks.setSites(quirk, [...counts.keys()]);
+}
+
 var CUSTOM_FUNCTIONS = {
   alter_request_headers: makeHeaderAlterer("request", "onBeforeSendHeaders"),
   alter_response_headers: makeHeaderAlterer("response", "onHeadersReceived"),
+  engine_quirks: {
+    details: ["quirk", "sites"],
+    enable({ quirk, sites }) {
+      return updateEngineQuirkSites(quirk, sites, 1);
+    },
+    disable({ quirk, sites }) {
+      updateEngineQuirkSites(quirk, sites, -1);
+    },
+  },
   replace_string_in_request: {
     details: ["find", "replace", "urls"],
     optionalDetails: ["types"],

@@ -5870,10 +5870,21 @@ void ScriptLoader::MaybeMoveToLoadedList(ScriptLoadRequest* aRequest) {
   }
 }
 
+bool ScriptLoader::ShouldCoalesceAsyncLoads() {
+  if (mShouldCoalesceAsyncLoads.isNothing()) {
+    mShouldCoalesceAsyncLoads =
+        Some(StaticPrefs::dom_script_loader_coalesce_async_loads() ||
+             nsContentUtils::IsURIInPrefList(
+                 mDocument->GetDocumentURI(),
+                 "dom.script_loader.coalesce_async_loads.sites"));
+  }
+  return *mShouldCoalesceAsyncLoads;
+}
+
 bool ScriptLoader::MaybeCoalesceWithInFlightLoad(ScriptLoadRequest* aRequest,
                                                  nsIScriptElement* aElement,
                                                  const nsAString& aNonce) {
-  if (!StaticPrefs::dom_script_loader_coalesce_async_loads()) {
+  if (!ShouldCoalesceAsyncLoads()) {
     return false;
   }
 
