@@ -22,7 +22,7 @@ use backend::{
     random_bytes, sha256,
 };
 
-mod der;
+use nss_rs::der;
 
 pub use backend::ecdsa_p256_sha256_sign_raw;
 
@@ -762,7 +762,7 @@ impl COSEEC2Key {
         }
 
         // SubjectPublicKeyInfo
-        der::sequence(&[
+        Ok(der::sequence(&[
             // algorithm: AlgorithmIdentifier
             &der::sequence(&[
                 // algorithm
@@ -775,7 +775,7 @@ impl COSEEC2Key {
                 // SEC 1 uncompressed format
                 &[&[0x04], self.x.as_slice(), self.y.as_slice()].concat(),
             )?,
-        ])
+        ])?)
     }
 }
 
@@ -797,7 +797,7 @@ impl COSEOKPKey {
         }
 
         // SubjectPublicKeyInfo
-        der::sequence(&[
+        Ok(der::sequence(&[
             // algorithm: AlgorithmIdentifier
             &der::sequence(&[
                 // algorithm
@@ -810,7 +810,7 @@ impl COSEOKPKey {
                 // RFC 8410
                 self.x.as_slice(),
             )?,
-        ])
+        ])?)
     }
 }
 
@@ -825,12 +825,17 @@ pub struct COSERSAKey {
 
 impl COSERSAKey {
     pub fn der_spki(&self) -> Result<Vec<u8>, CryptoError> {
+        const OID_RSA_ENCRYPTION_BYTES: &[u8] = &[
+            /* RFC 4055 (rsaEncryption) */
+            0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01,
+        ];
+
         // SubjectPublicKeyInfo
-        der::sequence(&[
+        Ok(der::sequence(&[
             // algorithm: AlgorithmIdentifier
             &der::sequence(&[
                 // algorithm
-                &der::object_id(der::OID_RSA_ENCRYPTION_BYTES)?,
+                &der::object_id(OID_RSA_ENCRYPTION_BYTES)?,
                 // parameters
                 &der::null()?,
             ])?,
@@ -839,7 +844,7 @@ impl COSERSAKey {
                 // RFC 4055 RSAPublicKey
                 &der::sequence(&[&der::integer(&self.n)?, &der::integer(&self.e)?])?,
             )?,
-        ])
+        ])?)
     }
 }
 
