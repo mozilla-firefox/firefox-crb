@@ -110,6 +110,80 @@ export class BackupUIParent extends JSWindowActorParent {
   }
 
   /**
+   * Shows a file picker and applies the result, either as the backup file to
+   * restore (when a filter is given) or as the backup location.
+   *
+   * @param {object} data
+   *   The ShowFilepicker message data.
+   * @returns {Promise<{path: string, filename: string, iconURL: string|null}|null>}
+   *   The picked file details, or null if the picker was cancelled.
+   */
+  async #showFilepicker(data) {
+    let { win, filter, existingBackupPath, isChangingBackupLocation } = data;
+
+    let fp = Cc["@mozilla.org/filepicker;1"].createInstance(Ci.nsIFilePicker);
+
+    let mode = filter
+      ? Ci.nsIFilePicker.modeOpen
+      : Ci.nsIFilePicker.modeGetFolder;
+    fp.init(win || this.browsingContext, "", mode);
+
+    if (filter) {
+      fp.appendFilters(Ci.nsIFilePicker[filter]);
+    }
+
+    if (existingBackupPath) {
+      try {
+        let parentPath = PathUtils.parent(existingBackupPath);
+        if (await IOUtils.exists(parentPath)) {
+          let dir = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+          dir.initWithPath(parentPath);
+          fp.displayDirectory = dir;
+        }
+      } catch (_) {
+        // If the path isn't valid, don't bother setting the displayDirectory.
+      }
+    }
+
+    let result = await new Promise(resolve => fp.open(resolve));
+
+    if (result === Ci.nsIFilePicker.returnCancel) {
+      return null;
+    }
+
+    let path = fp.file.path;
+    let iconURL = this.#bs.getIconFromFilePath(path);
+    let filename = PathUtils.filename(path);
+
+    if (filter) {
+      // Strictly update path picked from the file picker. No other message actions
+      // should be able to set the backup file to restore path.
+      this.#bs.setBackupFileToRestore(path);
+    } else {
+      if (isChangingBackupLocation) {
+        try {
+          await this.#bs.deleteLastBackup();
+        } catch (e) {
+          lazy.logConsole.error(
+            "Error deleting last backup while editing the backup location.",
+            e
+          );
+        }
+      }
+      await this.#bs.setParentDirPath(path);
+      if (isChangingBackupLocation) {
+        this.#triggerCreateBackup({ reason: "location" });
+      }
+    }
+
+    return {
+      path,
+      filename,
+      iconURL,
+    };
+  }
+
+  /**
    * Handles messages sent by BackupUIChild.
    *
    * @param {ReceiveMessageArgument} message
@@ -190,68 +264,7 @@ export class BackupUIParent extends JSWindowActorParent {
       await this.#bs.cleanupBackupFiles();
       this.#bs.setScheduledBackups(false, source);
     } else if (message.name == "ShowFilepicker") {
-      let { win, filter, existingBackupPath, alsoDeleteLastBackup } =
-        message.data;
-
-      let fp = Cc["@mozilla.org/filepicker;1"].createInstance(Ci.nsIFilePicker);
-
-      let mode = filter
-        ? Ci.nsIFilePicker.modeOpen
-        : Ci.nsIFilePicker.modeGetFolder;
-      fp.init(win || this.browsingContext, "", mode);
-
-      if (filter) {
-        fp.appendFilters(Ci.nsIFilePicker[filter]);
-      }
-
-      if (existingBackupPath) {
-        try {
-          let parentPath = PathUtils.parent(existingBackupPath);
-          if (await IOUtils.exists(parentPath)) {
-            let dir = Cc["@mozilla.org/file/local;1"].createInstance(
-              Ci.nsIFile
-            );
-            dir.initWithPath(parentPath);
-            fp.displayDirectory = dir;
-          }
-        } catch (_) {
-          // If the path isn't valid, don't bother setting the displayDirectory.
-        }
-      }
-
-      let result = await new Promise(resolve => fp.open(resolve));
-
-      if (result === Ci.nsIFilePicker.returnCancel) {
-        return null;
-      }
-
-      let path = fp.file.path;
-      let iconURL = this.#bs.getIconFromFilePath(path);
-      let filename = PathUtils.filename(path);
-
-      if (filter) {
-        // Strictly update path picked from the file picker. No other message actions
-        // should be able to set the backup file to restore path.
-        this.#bs.setBackupFileToRestore(path);
-      } else {
-        if (alsoDeleteLastBackup) {
-          try {
-            await this.#bs.deleteLastBackup();
-          } catch (e) {
-            lazy.logConsole.error(
-              "Error deleting last backup while editing the backup location.",
-              e
-            );
-          }
-        }
-        await this.#bs.setParentDirPath(path);
-      }
-
-      return {
-        path,
-        filename,
-        iconURL,
-      };
+      return await this.#showFilepicker(message.data);
     } else if (message.name == "GetBackupFileInfo") {
       let backupFile = this.#bs.state.backupFileToRestore;
       if (backupFile) {
