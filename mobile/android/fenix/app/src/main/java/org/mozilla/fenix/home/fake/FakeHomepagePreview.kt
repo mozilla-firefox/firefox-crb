@@ -135,6 +135,10 @@ internal object FakeHomepagePreview {
                     /* no op */
                 }
 
+                override fun onSportsWidgetFullCalendarClicked() {
+                    /* no op */
+                }
+
                 override fun onSportsWidgetShown() {
                     /* no op */
                 }
