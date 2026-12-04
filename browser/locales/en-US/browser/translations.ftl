@@ -22,9 +22,6 @@ urlbar-translations-button-translated =
 urlbar-translations-button-loading =
   .tooltiptext = Translation in progress
 
-translations-panel-settings-button =
-  .aria-label = Manage translation settings
-
 ## Options in the Firefox Translations settings.
 
 translations-panel-settings-manage-languages =
@@ -118,8 +115,6 @@ translations-panel-revisit-to-label = Translate to
 #   $fromLanguage (string) - The original language of the document.
 #   $toLanguage (string) - The target language of the translation.
 translations-panel-revisit-header = This page is translated from { $fromLanguage } to { $toLanguage }
-translations-panel-choose-language =
-  .label = Choose a language
 translations-panel-restore-button =
   .label = Show original
 
@@ -203,68 +198,6 @@ main-context-menu-translate-link-text-to-language =
     .label = Translate Link Text to { $language }
     .accesskey = n
 
-# Text displayed in the select translations panel header.
-select-translations-panel-header = Translation
-
-# Text displayed above the from-language dropdown menu.
-select-translations-panel-from-label = From
-
-# Text displayed above the to-language dropdown menu.
-select-translations-panel-to-label = To
-
-# Text displayed above the try-another-source-language dropdown menu.
-select-translations-panel-try-another-language-label = Try another source language
-
-select-translations-panel-cancel-button =
-    .label = Cancel
-
-# Text displayed on the copy button before it is clicked.
-select-translations-panel-copy-button =
-    .label = Copy
-
-# Text displayed on the copy button after it is clicked.
-select-translations-panel-copy-button-copied =
-    .label = Copied
-
-select-translations-panel-done-button =
-    .label = Done
-
-select-translations-panel-translate-full-page-button =
-    .label = Translate full page
-
-select-translations-panel-translate-button =
-    .label = Translate
-
-select-translations-panel-try-again-button =
-    .label = Try again
-
-# Text displayed as a placeholder when the panel is idle.
-select-translations-panel-idle-placeholder-text = Translated text will appear here.
-
-# Text displayed as a placeholder when the panel is actively translating.
-select-translations-panel-translating-placeholder-text = Translating…
-
-select-translations-panel-init-failure-message =
-    .message = Couldn’t load languages. Check your internet connection and try again.
-
-# Text displayed when the translation fails to complete.
-select-translations-panel-translation-failure-message =
-    .message = There was a problem translating. Please try again.
-
-# If your language requires declining the language name, a possible solution
-# is to adapt the structure of the phrase, or use a support noun, e.g.
-# `Sorry, we don't support translations from { $language } yet.
-#
-# Variables:
-#   $language (string) - The language of the document.
-select-translations-panel-unsupported-language-message-known-2 =
-    .message = Sorry, we don’t support translations from { $language } yet.
-select-translations-panel-unsupported-language-message-unknown-2 =
-    .message = Sorry, we don’t support translations from this language yet.
-
 # Text displayed on the menuitem that opens the Translation Settings page.
 select-translations-panel-open-translations-settings-menuitem =
     .label = Translation settings
-
-# An announcement made to assistive technology when the translation is complete
-select-translations-panel-translation-complete-announcement = Translation complete
