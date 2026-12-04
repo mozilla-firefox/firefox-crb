@@ -6,16 +6,20 @@ package org.mozilla.fenix.ui.efficiency.tests
 
 import android.content.pm.ActivityInfo
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import mozilla.components.browser.state.action.TranslationsAction
 import org.junit.Test
 import org.mozilla.fenix.HomeActivity
 import org.mozilla.fenix.customannotations.Critical
 import org.mozilla.fenix.customannotations.SmokeTest
+import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.helpers.AppAndSystemHelper.enableOrDisableBackGestureNavigationOnDevice
 import org.mozilla.fenix.helpers.AppAndSystemHelper.setScreenOrientation
 import org.mozilla.fenix.helpers.Constants
 import org.mozilla.fenix.helpers.HomeActivityIntentTestRule
+import org.mozilla.fenix.helpers.TestAssetHelper.firstForeignWebPageAsset
 import org.mozilla.fenix.helpers.TestAssetHelper.getGenericAsset
 import org.mozilla.fenix.helpers.TestAssetHelper.tallPageAsset
+import org.mozilla.fenix.helpers.TestHelper.appContext
 import org.mozilla.fenix.ui.efficiency.helpers.BaseTest
 import org.mozilla.fenix.ui.efficiency.helpers.SwipeDirection
 import org.mozilla.fenix.ui.efficiency.navigation.LaunchConfig
@@ -28,6 +32,7 @@ import org.mozilla.fenix.ui.efficiency.selectors.SettingsCustomizeSelectors
 import org.mozilla.fenix.ui.efficiency.selectors.ShareOverlaySelectors
 import org.mozilla.fenix.ui.efficiency.selectors.TabDrawerSelectors
 import org.mozilla.fenix.ui.efficiency.selectors.ToolbarSelectors
+import org.mozilla.fenix.ui.efficiency.selectors.TranslationsSelectors
 
 class SettingsCustomizeExpandedToolbarTest : BaseTest(LaunchConfig(shouldUseExpandedToolbar = true)) {
 
@@ -493,5 +498,50 @@ class SettingsCustomizeExpandedToolbarTest : BaseTest(LaunchConfig(shouldUseExpa
             .mozVerify(SearchBarSelectors.AWESOMEBAR_SUGGESTION)
             .mozVerify(SearchBarSelectors.SEARCH_SUGGESTION_WITH_TEXT(firstWebPage.url.toString()))
             .mozVerifyKeyboardVisible()
+    }
+
+    // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/3908987
+    @Critical
+    @Test
+    fun verifyTheExpandedToolbarLayoutTranslationShortcutOptionTest() {
+        val testPage = mockWebServer.firstForeignWebPageAsset
+
+        composeRule.activityRule.applySettingsExceptions {
+            it.enableOrDisablePageLoadTranslationsPrompt(true)
+        }
+
+        // The Translate shortcut option only shows when the translation engine reports as supported. On a real
+        // device an async check sets this; in the test it never resolves, so force it before opening the screen.
+        val store = appContext.components.core.store
+        if (store.state.translationEngine.isEngineSupported != true) {
+            store.dispatch(TranslationsAction.SetEngineSupportedAction(isEngineSupported = true))
+        }
+
+        on.settingsCustomize.navigateToPage()
+        on.settingsCustomize.verifyOptionIsSelected(SettingsCustomizeSelectors.TOOLBAR_POSITION_TOP)
+        on.settingsCustomize
+            .verifyOptionIsSelected(SettingsCustomizeSelectors.SHORTCUT_ADD_BOOKMARK)
+            .mozClick(SettingsCustomizeSelectors.SHORTCUT_TRANSLATE)
+        on.settingsCustomize.verifyOptionIsSelected(SettingsCustomizeSelectors.SHORTCUT_TRANSLATE)
+        on.home.navigateToPage()
+        on.browserPage
+            .navigateToPage(testPage.url.toString())
+            .verifyTranslationSheetWithReload(testPage.url.toString())
+            .mozSwipeElementUntilAbsent(
+                TranslationsSelectors.TRANSLATION_SHEET_HANDLE,
+                SwipeDirection.DOWN,
+                maxSwipes = 3,
+            )
+            .mozVerify(ToolbarSelectors.EXPANDED_TOOLBAR_TRANSLATE_BUTTON)
+            .mozVerify(ToolbarSelectors.EXPANDED_TOOLBAR_SHARE_BUTTON)
+            .mozVerify(ToolbarSelectors.NEW_TAB_BUTTON)
+            .mozVerify(ToolbarSelectors.TAB_COUNTER_ANY_LAYOUT)
+            .mozVerify(ToolbarSelectors.MAIN_MENU_BUTTON)
+        on.browserPage.mozClick(ToolbarSelectors.EXPANDED_TOOLBAR_TRANSLATE_BUTTON)
+        on.browserPage
+            .verifyTranslationSheetWithReload(testPage.url.toString())
+            .mozClickIfPresent(BrowserPageSelectors.TRANSLATION_SHEET_TRANSLATE_BUTTON)
+            .mozWaitUntilAbsent(BrowserPageSelectors.TRANSLATION_SHEET_TRANSLATE_BUTTON)
+        on.browserPage.verifyPageContent("Article of the day")
     }
 }
