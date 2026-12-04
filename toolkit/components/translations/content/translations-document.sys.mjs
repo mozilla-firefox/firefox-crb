@@ -1131,7 +1131,8 @@ export class TranslationsDocument {
       // The elements with an attribute name of attr whose value can be exactly
       // value or can begin with value immediately followed by a hyphen, - (U+002D).
       // It is often used for language subcode matches.
-      `[lang]:not([lang|="${this.#documentLanguage}"])`,
+      // Private-use tags (x-...) do not identify a language, so ignore them.
+      `[lang]:not([lang|="${this.#documentLanguage}"]):not([lang|="x"])`,
       `[translate=no]`,
       `.notranslate`,
       `[contenteditable="true"]`,
@@ -3512,8 +3513,9 @@ export class TranslationsDocument {
    */
   #matchesDocumentLanguage(node) {
     const lang = asHTMLElement(node)?.lang;
-    if (!lang) {
-      // No `lang` was present, so assume it matches the language.
+    if (!lang || /^x(-|$)/i.test(lang)) {
+      // No `lang` was present, or it is a private-use tag that does not
+      // identify a language, so assume it matches the language.
       return true;
     }
 
