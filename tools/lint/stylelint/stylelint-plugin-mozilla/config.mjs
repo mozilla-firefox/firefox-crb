@@ -4,7 +4,11 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/.
  */
 
-import { SYSTEM_COLORS, createRawValuesObject } from "./helpers.mjs";
+import {
+  SYSTEM_COLORS,
+  createRawValuesObject,
+  extendPropertyConfig,
+} from "./helpers.mjs";
 
 /**
  * @typedef {object} PropertyTypeConfig
@@ -407,6 +411,12 @@ const Space = {
     "24px": "var(--space-xlarge)",
     "32px": "var(--space-xxlarge)",
   },
+};
+
+/** @type {PropertyTypeConfig} */
+const PixelSpace = {
+  allowUnits: true,
+  allowedUnits: ["px"],
 };
 
 /** @type {PropertyTypeConfig} */
@@ -970,3 +980,27 @@ export const propertyConfig = {
     validTypes: [Opacity],
   },
 };
+
+/**
+ * Builds a copy of propertyConfig adjusted by any secondary options provided
+ * for use-design-tokens. A copy is used for each file linted, so the validators
+ * the rule caches on its entries are not shared between files.
+ *
+ * @param {object} [options]
+ * @param {boolean} [options.allowPixelSpacing] Allow px values on properties
+ *   that accept Space tokens, and remove px customFixes for all of their
+ *   types, Size included, so autofix does not overwrite px values.
+ * @returns {Record<string, PropertyConfig>}
+ */
+export const customPropertyConfig = ({ allowPixelSpacing = false } = {}) =>
+  Object.fromEntries(
+    Object.entries(propertyConfig).map(([property, config]) => [
+      property,
+      allowPixelSpacing && config.validTypes.includes(Space)
+        ? extendPropertyConfig(config, {
+            propertyType: PixelSpace,
+            excludedFixUnit: "px",
+          })
+        : { ...config },
+    ])
+  );
