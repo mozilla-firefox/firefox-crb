@@ -3,6 +3,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 """Drives an android device."""
 
+import asyncio
 import contextlib
 import logging
 import os
@@ -14,9 +15,11 @@ import attr
 from arsenic.services import Geckodriver, free_port, subprocess_based_service
 from mozdevice import ADBDeviceFactory, ADBError
 
+from condprof.helpers import quit_browser
 from condprof.util import (
     DEFAULT_PREFS,
     BaseEnv,
+    default_remote_test_root,
     logger,
     write_yml_file,
 )
@@ -29,7 +32,7 @@ class AndroidDevice:
         app_name,
         marionette_port=2828,
         verbose=False,
-        remote_test_root="/sdcard/test_root/",
+        remote_test_root=None,
     ):
         self.app_name = app_name
 
@@ -97,6 +100,10 @@ class AndroidDevice:
         # checking that the app is installed
         if not device.is_app_installed(self.app_name):
             raise Exception(f"{self.app_name} is not installed")
+
+        if self.remote_test_root is None:
+            self.remote_test_root = default_remote_test_root(device, self.app_name)
+            logger.info(f"Using {self.remote_test_root} as the remote test root")
 
         if not device.confirm_clear_app_data(self.app_name):
             raise Exception(
@@ -188,7 +195,7 @@ class AndroidDevice:
             )
 
         logger.info(f"Pushing {self.profile} on the phone")
-        device.push(profile, remote_profile)
+        self._push(device, profile, remote_profile)
 
         # best-effort, FAT/scoped-storage paths reject chmod, push sets perms though
         try:
@@ -205,8 +212,16 @@ class AndroidDevice:
         # creating the yml file
         yml_data = {
             "args": ["-marionette", "-profile", self.remote_profile],
-            "prefs": DEFAULT_PREFS,
-            "env": {"LOG_VERBOSE": 1, "R_LOG_LEVEL": 6, "MOZ_LOG": ""},
+            "prefs": dict(DEFAULT_PREFS),
+            "env": {
+                "LOG_VERBOSE": 1,
+                "R_LOG_LEVEL": 6,
+                "MOZ_LOG": "",
+                # Lets scenarios run chrome scripts through Marionette. The
+                # app is started here, not by geckodriver, so its
+                # --allow-system-access flag cannot deliver this.
+                "MOZ_REMOTE_ALLOW_SYSTEM_ACCESS": "1",
+            },
         }
 
         yml_name = f"{self.app_name}-geckoview-config.yaml"
@@ -226,24 +241,55 @@ class AndroidDevice:
 
         # command line 'extra' args not used with geckoview apps; instead we use
         # an on-device config.yml file
-        intent = "android.intent.action.VIEW"
         device.stop_application(self.app_name)
-        device.launch_application(
-            self.app_name, self.activity, intent, extras=None, url="about:blank"
-        )
-        if not device.process_exist(self.app_name):
-            raise Exception(f"Could not start {self.app_name}")
-
         logger.info(f"Creating socket forwarding on port {self.marionette_port}")
         device.forward(
             local=f"tcp:{self.marionette_port}",
             remote=f"tcp:{self.marionette_port}",
         )
+        self._launch_app()
+
+    def _launch_app(self):
+        intent = "android.intent.action.VIEW"
+        self.device.launch_application(
+            self.app_name, self.activity, intent, extras=None, url="about:blank"
+        )
+        if not self.device.process_exist(self.app_name):
+            raise Exception(f"Could not start {self.app_name}")
 
         # we don't have a clean way for now to check that GV or Fenix
         # is ready to handle our tests. So here we just wait 30s
         logger.info("Sleeping for 30s")
         time.sleep(30)
+
+    # The app is not restarted by geckodriver between scenario steps as on
+    # desktop: geckodriver only connects to it. A step ends with the same
+    # Services.startup.quit Marionette's own quit uses, so Gecko shuts down
+    # cleanly (and Fenix exits once Gecko has), and the next step pushes the
+    # user.js the step prefs went into and launches the app again.
+    QUIT_TIMEOUT = 300
+
+    async def quit_browser(self, session):
+        logger.info(f"Quitting {self.app_name}")
+        await quit_browser(session)
+        deadline = time.monotonic() + self.QUIT_TIMEOUT
+        while self.device.process_exist(self.app_name):
+            if time.monotonic() > deadline:
+                raise Exception(
+                    f"{self.app_name} still running {self.QUIT_TIMEOUT}s after "
+                    "being asked to quit; the profile would not be cleanly shut down"
+                )
+            await asyncio.sleep(1)
+        logger.info(f"{self.app_name} has quit")
+
+    def relaunch_browser(self):
+        user_js = os.path.join(self.profile, "user.js")
+        if os.path.exists(user_js):
+            remote_user_js = posixpath.join(self.remote_profile, "user.js")
+            logger.info(f"Pushing {user_js} to {remote_user_js}")
+            self._push(self.device, user_js, remote_user_js)
+        logger.info(f"Launching {self.app_name} again")
+        self._launch_app()
 
     def stop_browser(self):
         logger.info(f"Stopping {self.app_name}")
@@ -265,9 +311,40 @@ class AndroidDevice:
                 time.sleep(1)
         logger.info(f"{self.app_name} stopped")
 
+    # adb push and pull run as the shell user, which cannot enter app data
+    # directories, so copies to and from there are staged through
+    # /data/local/tmp with the shell commands mozdevice runs through su.
+    STAGING_DIR = "/data/local/tmp/condprof-profile"
+
+    @staticmethod
+    def _in_app_data(path):
+        return path.startswith("/data/data/")
+
+    def _push(self, device, local, remote):
+        if not self._in_app_data(remote):
+            device.push(local, remote)
+            return
+        device.rm(self.STAGING_DIR, force=True, recursive=True)
+        try:
+            device.push(local, self.STAGING_DIR)
+            device.mkdir(posixpath.dirname(remote), parents=True)
+            device.cp(self.STAGING_DIR, remote, recursive=True)
+            device.chmod(remote, recursive=True)
+        finally:
+            device.rm(self.STAGING_DIR, force=True, recursive=True)
+
     def collect_profile(self):
         logger.info(f"Collecting profile from {self.remote_profile}")
-        self.device.pull(self.remote_profile, self.profile)
+        if not self._in_app_data(self.remote_profile):
+            self.device.pull(self.remote_profile, self.profile)
+            return
+        self.device.rm(self.STAGING_DIR, force=True, recursive=True)
+        try:
+            self.device.cp(self.remote_profile, self.STAGING_DIR, recursive=True)
+            self.device.chmod(self.STAGING_DIR, recursive=True)
+            self.device.pull(self.STAGING_DIR, self.profile)
+        finally:
+            self.device.rm(self.STAGING_DIR, force=True, recursive=True)
 
     def close(self):
         self._unset_adb_logger()
@@ -281,9 +358,7 @@ class AndroidDevice:
 
 # XXX redundant, remove
 @contextlib.contextmanager
-def device(
-    app_name, marionette_port=2828, verbose=True, remote_test_root="/sdcard/test_root/"
-):
+def device(app_name, marionette_port=2828, verbose=True, remote_test_root=None):
     device_ = AndroidDevice(
         app_name, marionette_port, verbose, remote_test_root=remote_test_root
     )
@@ -375,6 +450,12 @@ class AndroidEnv(BaseEnv):
 
     def collect_profile(self):
         self.device.collect_profile()
+
+    async def quit_browser(self, session):
+        await self.device.quit_browser(session)
+
+    def relaunch_browser(self):
+        self.device.relaunch_browser()
 
     def stop_browser(self):
         self.device.stop_browser()
