@@ -1479,6 +1479,17 @@ BrowserGlue.prototype = {
     } else if (profileDataVersion < APP_DATA_VERSION) {
       lazy.ProfileDataUpgrader.upgrade(profileDataVersion, APP_DATA_VERSION);
     }
+
+    // This one-time migration doesn't use APP_DATA_VERSION so that ESR, which
+    // can't bump it, runs it the same way.
+    const SERVICE_MIGRATED_PREF = "app.update.service.errorsMigrated";
+    if (
+      AppConstants.MOZ_MAINTENANCE_SERVICE &&
+      !Services.prefs.getBoolPref(SERVICE_MIGRATED_PREF, false)
+    ) {
+      Services.prefs.setBoolPref(SERVICE_MIGRATED_PREF, true);
+      lazy.ProfileDataUpgrader.reenableMaintenanceService(this._isNewProfile);
+    }
   },
 
   async _showUpgradeDialog() {

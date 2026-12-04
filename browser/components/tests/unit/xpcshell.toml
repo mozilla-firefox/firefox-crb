@@ -22,6 +22,8 @@ skip-if = [
 
 ["test_browserGlue_migration_places_xulstore.js"]
 
+["test_browserGlue_migration_reenable_update_service.js"]
+
 ["test_browserGlue_migration_removeABAPerms.js"]
 
 ["test_browserGlue_migration_removeContentBlockerPerms.js"]

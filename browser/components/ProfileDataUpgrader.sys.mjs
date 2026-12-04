@@ -1089,18 +1089,6 @@ export let ProfileDataUpgrader = {
       }
     }
 
-    if (existingDataVersion < 181) {
-      // Bug 2058359 - Re-enable "update service" setting for auto-disabled installations
-      if (
-        AppConstants.MOZ_MAINTENANCE_SERVICE &&
-        Services.prefs.prefHasUserValue("app.update.service.enabled") &&
-        !Services.prefs.getBoolPref("app.update.service.enabled", true)
-      ) {
-        Services.prefs.clearUserPref("app.update.service.enabled");
-        Glean.update.autoReenableStagedUpdates.record();
-      }
-    }
-
     if (existingDataVersion < 182) {
       // Bug 2031836 - Rename preferences related to a separate search engine
       // in default private browsing mode.
@@ -1165,5 +1153,33 @@ export let ProfileDataUpgrader = {
 
     // Update the migration version.
     Services.prefs.setIntPref("browser.migration.version", newVersion);
+  },
+
+  /**
+   * Bug 2094269 - Re-enables the Maintenance Service, since the retired
+   * app.update.service.errors count may have disabled it. Leaves alone a
+   * user value set by an enterprise policy, but clears one that hides a
+   * default value set by a policy. BrowserGlue runs this once per profile.
+   *
+   * @param {boolean} isNewProfile
+   */
+  reenableMaintenanceService(isNewProfile) {
+    Services.prefs.clearUserPref("app.update.service.errors");
+
+    const pref = "app.update.service.enabled";
+    if (
+      isNewProfile ||
+      !Services.prefs.prefHasUserValue(pref) ||
+      Services.prefs.getBoolPref(pref, true) ||
+      Services.prefs.prefIsLocked(pref) ||
+      Services.policies?.getActivePolicies()?.Preferences?.[pref]?.Status ==
+        "user"
+    ) {
+      return;
+    }
+    Services.prefs.clearUserPref(pref);
+    if (Services.prefs.getBoolPref(pref, true)) {
+      Glean.update.autoReenableStagedUpdates.record();
+    }
   },
 };
