@@ -9,11 +9,14 @@
 #include <stdint.h>
 
 #include "GLTypes.h"
+#include "mozilla/Mutex.h"
 #include "mozilla/RefPtr.h"
+#include "mozilla/Span.h"
 #include "mozilla/gfx/Point.h"
 #include "mozilla/gfx/Types.h"
 #include "nsISupportsImpl.h"
 #include "nsString.h"
+#include "nsTArray.h"
 
 typedef void* EGLImageKHR;
 struct wl_buffer;
@@ -208,6 +211,41 @@ class BufferSurface {
   bool CanRecycle() const { return mCanRecycle && mPID; }
   void DisableRecycle() { mCanRecycle = false; }
 
+  // Creates a global reference counter objects attached to the surface.
+  // It's created as unreferenced, i.e. IsGlobalRefSet() returns false
+  // right after GlobalRefCountCreate() call.
+  //
+  // The counter is shared by all surface instances across processes
+  // so it tracks global surface usage.
+  //
+  // The counter is automatically referenced when a new surface instance is
+  // created with SurfaceDescriptor (usually copied to another process over IPC)
+  // and it's unreferenced when surface is deleted.
+  //
+  // So without any additional GlobalRefAdd()/GlobalRefRelease() calls
+  // the IsGlobalRefSet() returns true if any other process use the surface.
+  void GlobalRefCountCreate();
+  void GlobalRefCountDelete();
+
+  // If global reference counter was created by GlobalRefCountCreate()
+  // returns true when there's an active surface reference.
+  bool IsGlobalRefSet();
+
+  // Returns the file descriptor of the global reference counter,
+  // or 0 if the counter was not created. The descriptor stays owned
+  // by the surface.
+  int GetGlobalRefCountFd();
+
+  // Query GlobalRefSet() once by a single poll() call and stores one result
+  // per file descriptor to aRefSet. aRefCountFds holds descriptors obtained
+  // by GetGlobalRefCountFd().
+  static void GetGlobalRefsSet(mozilla::Span<const int> aRefCountFds,
+                               nsTArray<bool>& aRefSet);
+
+  // Add/Remove additional reference to the surface global reference counter.
+  void GlobalRefAdd();
+  void GlobalRefRelease();
+
   // YUV 4:2:0 surfaces need at least 2x2 pixels to be imported by EGL and
   // Wayland compositors, smaller ones can't be used for direct composition.
   bool HasValidYUVSize() const;
@@ -233,6 +271,12 @@ class BufferSurface {
   static void SetTextureFilters(mozilla::gl::GLContext* aGL, GLuint aTexture);
 
   size_t GetUsedMemory(int aWidth, int aHeight) const;
+
+  // Import global ref count object from IPC by file descriptor.
+  // This adds global ref count reference to the surface.
+  void GlobalRefCountImport(int aFd);
+  // Export global ref count object by file descriptor.
+  int GlobalRefCountExport();
 
   // Actual FOURCC format of whole surface (includes all planes).
   // Some formats can't be described by fourcc only (YUV420P10 for instance)
@@ -287,6 +331,15 @@ class BufferSurface {
   // mUID/mPID consistency. Also mPID may be zero in this case.
   // Applies to copied DMABuf surfaces for instance.
   bool mCanRecycle = true;
+
+  // Global refcount tracks surface usage by other processes,
+  // it's used for surface recycle.
+  int mGlobalRefCountFd = 0;
+
+ private:
+  void GlobalRefAddLocked(const mozilla::MutexAutoLock& aProofOfLock);
+
+  mozilla::Mutex mGlobalRefLock MOZ_UNANNOTATED{"BufferSurface::GlobalRef"};
 };
 
 #endif
