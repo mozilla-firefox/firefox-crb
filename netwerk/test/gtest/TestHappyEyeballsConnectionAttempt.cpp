@@ -111,7 +111,7 @@ class FakeHttpConnection final : public HttpConnectionBase {
     return nsITRRSkipReason::TRR_UNSET;
   }
   bool GetEchConfigUsed() override { return false; }
-  PRIntervalTime LastWriteTime() override { return 0; }
+  TimeStamp LastWriteTime() override { return TimeStamp(); }
   [[nodiscard]] nsresult CreateTunnelStream(nsAHttpTransaction*,
                                             HttpConnectionBase**,
                                             bool) override {

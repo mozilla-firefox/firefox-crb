@@ -151,7 +151,6 @@ class HttpConnectionUDP final : public HttpConnectionBase,
   bool mForceSendPending = false;
   nsCOMPtr<nsITimer> mForceSendTimer;
 
-  PRIntervalTime mLastRequestBytesSentTime = 0;
   nsCOMPtr<nsIUDPSocket> mSocket;
 
   nsCOMPtr<nsINetAddr> mSelfAddr;
