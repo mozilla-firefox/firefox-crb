@@ -23,6 +23,11 @@ SP3_CRITICAL_TESTS = [
     "test-android-hw-a55-14-0-aarch64-shippable/opt-browsertime-benchmark-speedometer3-mobile-fenix",
 ]
 
+# The detect modes run the tests on two builds, and make the ones that restart
+# the browser run more browser cycles.
+DETECT_MODE_MAX_RUN_TIME = 10800  # seconds
+MULTI_BUILD_SCRIPT = "raptor_multi_build_script.py"
+
 # Tests that run on the Speedometer 3 harness, and therefore share its native
 # profiling setup, its power measurements and its longer run times.
 SPEEDOMETER_3_HARNESS_TEST_NAMES = ("speedometer3", "speedometer-experimental")
@@ -867,6 +872,41 @@ def mark_ab_profiles_support(config, tests):
             and uses_speedometer_3_harness(test)
         ):
             test.setdefault("attributes", {})["supports_ab_profiles"] = True
+        yield test
+
+
+@transforms.add
+def handle_detect_mode(config, tests):
+    """Runs the tasks that use a detect mode with the mozharness script that
+    tests more than one build, and gives them the time that it takes.
+
+    A detect mode is requested for a task with the --detect-mode mozharness
+    option, or for all the tasks of a try push by setting
+    MOZ_RAPTOR_DETECT_MODE in their environment. Only Firefox desktop tasks
+    use them, and not the ones that profile the browser.
+    """
+    try_env = config.params.get("try_task_config", {}).get("env", {})
+    detect_push = bool(try_env.get("MOZ_RAPTOR_DETECT_MODE"))
+    profiling_args = (
+        "--gecko-profile",
+        "--etw-profile",
+        "--samply-profile",
+        "--perf-profile",
+    )
+
+    for test in tests:
+        extra_options = test.get("mozharness", {}).get("extra-options", [])
+        if (
+            (
+                detect_push
+                or any(option.startswith("--detect-mode") for option in extra_options)
+            )
+            and test.get("app") == "firefox"
+            and "android" not in test["test-platform"]
+            and not any(arg in extra_options for arg in profiling_args)
+        ):
+            test["mozharness"]["script"] = MULTI_BUILD_SCRIPT
+            test["max-run-time"] = max(test["max-run-time"], DETECT_MODE_MAX_RUN_TIME)
         yield test
 
 
