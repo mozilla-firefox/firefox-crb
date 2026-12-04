@@ -893,21 +893,28 @@ class WindowsGPOPoliciesProvider extends PoliciesProvider {
           return;
         }
       }
-      wrk.open(root, regLocation, wrk.ACCESS_READ);
-      if (wrk.hasChild("Mozilla\\" + Services.appinfo.name)) {
-        lazy.log.debug(
-          `root = ${
-            root == wrk.ROOT_KEY_CURRENT_USER
-              ? "HKEY_CURRENT_USER"
-              : "HKEY_LOCAL_MACHINE"
-          }`
-        );
-        this._policies = lazy.WindowsGPOParser.readPolicies(
-          wrk,
-          this._policies
-        );
+      // Group Policy can rewrite these keys at any time. Hold its lock while
+      // reading so we never see a partially applied set of policies.
+      let locked = ChromeUtils.runInCriticalPolicySection(root, () => {
+        wrk.open(root, regLocation, wrk.ACCESS_READ);
+        if (wrk.hasChild("Mozilla\\" + Services.appinfo.name)) {
+          lazy.log.debug(
+            `root = ${
+              root == wrk.ROOT_KEY_CURRENT_USER
+                ? "HKEY_CURRENT_USER"
+                : "HKEY_LOCAL_MACHINE"
+            }`
+          );
+          this._policies = lazy.WindowsGPOParser.readPolicies(
+            wrk,
+            this._policies
+          );
+        }
+        wrk.close();
+      });
+      if (!locked) {
+        lazy.log.error("Reading Group Policy without its critical section");
       }
-      wrk.close();
     } catch (e) {
       lazy.log.error("Unable to access registry - ", e);
     }
