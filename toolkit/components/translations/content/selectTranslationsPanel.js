@@ -3,32 +3,31 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * @typedef {import("../../../../toolkit/components/translations/translations").SelectTranslationsPanelState} SelectTranslationsPanelState
- * @typedef {import("../../../../toolkit/components/translations/translations").LanguagePair} LanguagePair
+ * @typedef {import("../translations").SelectTranslationsPanelState} SelectTranslationsPanelState
+ * @typedef {import("../translations").LanguagePair} LanguagePair
  */
+
+var { AppConstants } = ChromeUtils.importESModule(
+  "resource://gre/modules/AppConstants.sys.mjs"
+);
 
 ChromeUtils.defineESModuleGetters(this, {
   LanguageDetector:
     "moz-src:///toolkit/components/translations/LanguageDetector.sys.mjs",
   TranslationsPanelShared:
     "moz-src:///toolkit/components/translations/TranslationsPanelShared.sys.mjs",
+  TranslationsParent: "resource://gre/actors/TranslationsParent.sys.mjs",
   TranslationsUtils:
     "chrome://global/content/translations/TranslationsUtils.mjs",
   Translator: "chrome://global/content/translations/Translator.mjs",
 });
 
-XPCOMUtils.defineLazyServiceGetter(
-  this,
-  "ClipboardHelper",
-  "@mozilla.org/widget/clipboardhelper;1",
-  Ci.nsIClipboardHelper
+ChromeUtils.defineLazyGetter(this, "ClipboardHelper", () =>
+  Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper)
 );
 
-XPCOMUtils.defineLazyServiceGetter(
-  this,
-  "GfxInfo",
-  "@mozilla.org/gfx/info;1",
-  Ci.nsIGfxInfo
+ChromeUtils.defineLazyGetter(this, "GfxInfo", () =>
+  Cc["@mozilla.org/gfx/info;1"].getService(Ci.nsIGfxInfo)
 );
 
 /**
@@ -348,9 +347,7 @@ var SelectTranslationsPanel = new (class {
     }
 
     this.#isFullPageTranslationsRestrictedForPage =
-      TranslationsParent.isFullPageTranslationsRestrictedForPage(
-        gBrowser.selectedBrowser
-      );
+      TranslationsParent.isFullPageTranslationsRestrictedForPage(this.#browser);
     this.#activeFullPageTranslationsTargetLanguage = this
       .#isFullPageTranslationsRestrictedForPage
       ? undefined
@@ -362,9 +359,7 @@ var SelectTranslationsPanel = new (class {
     };
 
     try {
-      const actor = TranslationsParent.getTranslationsActor(
-        gBrowser.selectedBrowser
-      );
+      const actor = TranslationsParent.getTranslationsActor(this.#browser);
       const {
         detectedLanguages: { docLangTag, isDocLangTagSupported },
       } = actor.languageState;
@@ -384,7 +379,7 @@ var SelectTranslationsPanel = new (class {
       // the final return fallback.
       if (
         !TranslationsParent.isFullPageTranslationsRestrictedForPage(
-          gBrowser.selectedBrowser
+          this.#browser
         )
       ) {
         // If we failed to retrieve the TranslationsParent actor on a non-restricted page,
@@ -405,11 +400,14 @@ var SelectTranslationsPanel = new (class {
    * Detects the language of the provided text and retrieves a language pair for translation
    * based on user settings.
    *
+   * @param {MozBrowser} browser - The browser whose content the text is from.
    * @param {string} textToTranslate - The text for which the language detection and target language retrieval are performed.
    * @returns {Promise<{sourceLanguage?: string, targetLanguage?: string}>} - An object containing the language pair for the translation.
    *   The `sourceLanguage` property is omitted if it is a language that is not currently supported by Firefox Translations.
    */
-  async getLangPairPromise(textToTranslate) {
+  async getLangPairPromise(browser, textToTranslate) {
+    this.#browser = browser;
+
     if (
       TranslationsParent.isInAutomation() &&
       !TranslationsParent.isTranslationsEngineMocked()
@@ -440,7 +438,7 @@ var SelectTranslationsPanel = new (class {
    * Close the Select Translations Panel.
    */
   close() {
-    PanelMultiView.hidePopup(this.elements.panel);
+    this.elements.panel.hidePopup();
     this.#mostRecentUIPhase = "closed";
   }
 
@@ -536,9 +534,17 @@ var SelectTranslationsPanel = new (class {
   }
 
   /**
+   * The browser whose content the panel was opened for.
+   *
+   * @type {?MozBrowser}
+   */
+  #browser = null;
+
+  /**
    * Opens the panel, ensuring the panel's UI and state are initialized correctly.
    *
    * @param {Event} event - The triggering event for opening the panel.
+   * @param {MozBrowser} browser - The browser whose content the text is from.
    * @param {number} screenX - The x-axis location of the screen at which to open the popup.
    * @param {number} screenY - The y-axis location of the screen at which to open the popup.
    * @param {string} sourceText - The text to translate.
@@ -550,6 +556,7 @@ var SelectTranslationsPanel = new (class {
    */
   async open(
     event,
+    browser,
     screenX,
     screenY,
     sourceText,
@@ -557,6 +564,8 @@ var SelectTranslationsPanel = new (class {
     langPairPromise,
     maintainFlow = false
   ) {
+    this.#browser = browser;
+
     if (this.#isOpen()) {
       await this.#forceReopen(
         event,
@@ -617,7 +626,7 @@ var SelectTranslationsPanel = new (class {
   #maybeGetActiveFullPageTranslationsTargetLanguage() {
     try {
       const { requestedLanguagePair } = TranslationsParent.getTranslationsActor(
-        gBrowser.selectedBrowser
+        this.#browser
       ).languageState;
       return requestedLanguagePair?.targetLanguage;
     } catch {
@@ -654,6 +663,7 @@ var SelectTranslationsPanel = new (class {
     this.#changeStateToClosed();
     await this.open(
       event,
+      this.#browser,
       screenX,
       screenY,
       sourceText,
@@ -783,9 +793,6 @@ var SelectTranslationsPanel = new (class {
       .onAboutTranslations();
 
     this.close();
-    const window =
-      gBrowser.selectedBrowser.browsingContext.top.embedderElement
-        .documentGlobal;
     window.openTrustedLinkIn(
       "https://support.mozilla.org/kb/website-translation",
       "tab",
@@ -806,9 +813,6 @@ var SelectTranslationsPanel = new (class {
       .onTranslationSettings();
 
     this.close();
-    const window =
-      gBrowser.selectedBrowser.browsingContext.top.embedderElement
-        .documentGlobal;
     window.openTrustedLinkIn("about:preferences#general-translations", "tab");
   }
 
@@ -1025,10 +1029,6 @@ var SelectTranslationsPanel = new (class {
         panel.getBoundingClientRect()
       : // The panel's location relative to the screen.
         panel.getOuterScreenRect();
-
-    const window =
-      gBrowser.selectedBrowser.browsingContext.top.embedderElement
-        .documentGlobal;
 
     if (isWayland) {
       if (panelTop < 0) {
@@ -1267,9 +1267,7 @@ var SelectTranslationsPanel = new (class {
     const languagePair = this.#getSelectedLanguagePair();
 
     try {
-      const actor = TranslationsParent.getTranslationsActor(
-        gBrowser.selectedBrowser
-      );
+      const actor = TranslationsParent.getTranslationsActor(this.#browser);
       panel.addEventListener(
         "popuphidden",
         () =>
@@ -1321,6 +1319,7 @@ var SelectTranslationsPanel = new (class {
           () =>
             this.open(
               event,
+              this.#browser,
               screenX,
               screenY,
               sourceText,
@@ -1852,10 +1851,7 @@ var SelectTranslationsPanel = new (class {
     this.#indicateTranslatedTextArea({ overflow: "auto" });
     this.#maybeEnableTextAreaResizer();
 
-    const window =
-      gBrowser.selectedBrowser.browsingContext.top.embedderElement
-        .documentGlobal;
-    window.A11yUtils.announce({
+    window.A11yUtils?.announce({
       id: "select-translations-panel-translation-complete-announcement",
     });
   }
@@ -2120,7 +2116,7 @@ var SelectTranslationsPanel = new (class {
       if (language) {
         document.l10n.setAttributes(
           unsupportedLanguageMessageBar,
-          "select-translations-panel-unsupported-language-message-known-2",
+          "select-translations-panel-unsupported-language-message-known",
           { language }
         );
       } else {
@@ -2132,7 +2128,7 @@ var SelectTranslationsPanel = new (class {
       // In either case, localize the message for an unknown language.
       document.l10n.setAttributes(
         unsupportedLanguageMessageBar,
-        "select-translations-panel-unsupported-language-message-unknown-2"
+        "select-translations-panel-unsupported-language-message-unknown"
       );
     }
     this.#updateConditionalUIEnabledState();

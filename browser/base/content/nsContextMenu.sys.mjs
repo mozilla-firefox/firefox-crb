@@ -2752,6 +2752,7 @@ export class nsContextMenu {
     let screenY = context.screenYDevPx / this.window.devicePixelRatio;
     this.window.SelectTranslationsPanel.open(
       event,
+      this.browser,
       screenX,
       screenY,
       this.#getTextToTranslate(),
@@ -2882,7 +2883,10 @@ export class nsContextMenu {
     }
 
     this.#translationsLangPairPromise =
-      this.window.SelectTranslationsPanel.getLangPairPromise(textToTranslate);
+      this.window.SelectTranslationsPanel.getLangPairPromise(
+        this.browser,
+        textToTranslate
+      );
     this.localizeTranslateSelectionItem(translateSelectionItem);
   }
 
