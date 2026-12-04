@@ -496,20 +496,13 @@ bool WindowGlobalChild::CanCollectDocumentLanguageMetadata() {
     return false;
   }
 
+  // Which documents may be translated is decided by the Translations actor
+  // that requests this metadata, so don't restrict the URI scheme here.
   Document* document = mWindowGlobal->GetExtantDoc();
-  if (!document || !document->IsTopLevelContentDocument() ||
-      document->IsInitialDocument() || !document->IsCurrentActiveDocument() ||
-      document->GetWindowGlobalChild() != this) {
-    return false;
-  }
-
-  nsIURI* uri = document->GetDocumentURI();
-  if (!uri) {
-    return false;
-  }
-
-  return net::SchemeIsHttpOrHttps(uri) || uri->SchemeIs("file") ||
-         uri->SchemeIs("moz-extension");
+  return document && document->IsTopLevelContentDocument() &&
+         !document->IsInitialDocument() &&
+         document->IsCurrentActiveDocument() &&
+         document->GetWindowGlobalChild() == this;
 }
 
 Maybe<DocumentLanguageMetadata> WindowGlobalChild::GetDocumentLanguageMetadata(
