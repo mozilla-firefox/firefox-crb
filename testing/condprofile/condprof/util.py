@@ -7,6 +7,7 @@
 import contextlib
 import os
 import platform
+import posixpath
 import shutil
 import sys
 import tempfile
@@ -331,6 +332,24 @@ def latest_nightly(binary=None):
                 shutil.rmtree("firefox")
 
 
+def default_remote_test_root(device, app_name):
+    """Where the app can open the pushed profile with a raw path.
+
+    Rooted devices get the app's internal data directory, the same place
+    geckodriver's "app" storage uses; the push goes through su. The per-app
+    external directory is not an option there: files root creates in it
+    after `pm clear` are invisible to the app under scoped storage, and
+    Gecko exits with "Could not find profile folder". Unrooted devices get
+    a condprof directory under /sdcard/Download, which the
+    MANAGE_EXTERNAL_STORAGE grant in AndroidDevice.prepare() opens up; the
+    subdirectory keeps the cleanup in prepare() away from anything else a
+    user keeps in Download."""
+    if device.is_rooted:
+        return posixpath.join("/data", "data", app_name, "test_root")
+    external = device.shell_output("echo $EXTERNAL_STORAGE").strip() or "/sdcard"
+    return posixpath.join(external, "Download", "condprof")
+
+
 def write_yml_file(yml_file, yml_data):
     logger.info(f"writing {yml_data} to {yml_file}")
     try:
@@ -408,6 +427,15 @@ class BaseEnv:
 
     def collect_profile(self):
         pass
+
+    async def quit_browser(self, session):
+        """Called at the end of a step; geckodriver quits the browser it
+        launched itself when the session closes, so only environments that
+        connect to an already running app have work to do here."""
+
+    def relaunch_browser(self):
+        """Called before every session but the first, for environments where
+        geckodriver does not launch the app."""
 
     def stop_browser(self):
         pass
