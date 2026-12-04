@@ -68,6 +68,17 @@ def _lower_priority(current, max_priority):
     return current
 
 
+def _raise_priority(current, max_priority):
+    """Return the priority one level above `current`, without going above
+    `max_priority` or below `current`."""
+    try:
+        index = _PRIORITIES.index(current)
+        max_index = _PRIORITIES.index(max_priority)
+    except ValueError:
+        return current
+    return _PRIORITIES[max(index, min(index + 1, max_index))]
+
+
 STANDALONE_RE = re.compile(r"(?<![\w-])standalone(?![\w-])")
 
 
@@ -455,9 +466,11 @@ def manifests_scope(task, test_manifests):
     return "partial"
 
 
-def backfill_modifier(task, input, lower_priority=False):
-    if lower_priority:
+def backfill_modifier(task, input, perf=False):
+    if perf:
         task.task["priority"] = _lower_priority(task.task.get("priority"), "very-low")
+    else:
+        task.task["priority"] = _raise_priority(task.task.get("priority"), "very-high")
 
     if task.label != input["label"]:
         return task
@@ -633,7 +646,7 @@ def add_task_with_original_manifests(
     # When backfilling a performance test, lower the priority of every task this
     # action schedules (the test and its dependencies) to avoid delaying the
     # tasks of regular pushes.
-    lower_priority = _is_perf_task(full_task_graph[label])
+    perf = _is_perf_task(full_task_graph[label])
 
     failing_groups = input.get("failing_groups")
     suffixes = ["0"]
@@ -660,7 +673,7 @@ def add_task_with_original_manifests(
             modifier=partial(
                 backfill_modifier,
                 input=failing_input,
-                lower_priority=lower_priority,
+                perf=perf,
             ),
         )
         suffixes.insert(0, "failing")
@@ -674,7 +687,7 @@ def add_task_with_original_manifests(
         parameters,
         decision_task_id,
         suffix="0",
-        modifier=partial(backfill_modifier, input=input, lower_priority=lower_priority),
+        modifier=partial(backfill_modifier, input=input, perf=perf),
     )
 
     # TODO Implement a way to write out artifacts without assuming there's
