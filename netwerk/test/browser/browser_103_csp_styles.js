@@ -5,6 +5,12 @@
 "use strict";
 
 Services.prefs.setBoolPref("network.early-hints.enabled", true);
+// These count the requests made for the hints in a 103 response.
+add_setup(async function () {
+  await SpecialPowers.pushPrefEnv({
+    set: [["network.early-hints.from-document.enabled", false]],
+  });
+});
 
 const { test_preload_hint_and_request } = ChromeUtils.importESModule(
   "resource://testing-common/early_hint_preload_test_helper.sys.mjs"
