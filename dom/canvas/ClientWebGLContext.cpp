@@ -3769,6 +3769,8 @@ void ClientWebGLContext::GetBufferSubData(GLenum target, GLintptr srcByteOffset,
       CanvasUtils::ImageExtraction extraction =
           ImageExtractionResult(self->mCanvasElement, self->mOffscreenCanvas);
 
+      self->RecordCanvasUsage(CanvasExtractionAPI::GetBufferSubData,
+                              CSSIntSize(self->GetWidth(), self->GetHeight()));
       if (extraction == CanvasUtils::ImageExtraction::Placeholder) {
         dom::GeneratePlaceholderCanvasData(destView->size_bytes(),
                                            destView->Elements());

@@ -2184,6 +2184,8 @@ nsCString CanvasUsageSourceToString(CanvasUsageSource aSource) {
                 "AnyThread_AnyCanvas_WebGPU_WebGPUCopyExternalImage");
   APPEND_IF_SET(AnyThread_AnyCanvas_ImageBitmap_WebGPUCopyExternalImage,
                 "AnyThread_AnyCanvas_ImageBitmap_WebGPUCopyExternalImage");
+  APPEND_IF_SET(AnyThread_AnyCanvas_WebGL2_getBufferSubData,
+                "AnyThread_AnyCanvas_WebGL2_getBufferSubData");
 
 #undef APPEND_IF_SET
 
@@ -2267,6 +2269,12 @@ CanvasUsageSource CanvasUsage::GetCanvasUsageSource(
           AnyThread_AnyCanvas_WebGL_WebGPUCopyExternalImage,
           AnyThread_AnyCanvas_WebGPU_WebGPUCopyExternalImage,
           AnyThread_AnyCanvas_ImageBitmap_WebGPUCopyExternalImage);
+    case CanvasExtractionAPI::GetBufferSubData:
+      if (contextType != dom::CanvasContextType::WebGL2) {
+        logImpossible("getBufferSubData() off a WebGL2 context");
+        return CanvasUsageSource::Impossible;
+      }
+      return AnyThread_AnyCanvas_WebGL2_getBufferSubData;
     default:
       break;
   }
