@@ -58,6 +58,14 @@ uint8_t const* moz_netaddr_get_ipv6(const NetAddr* addr) {
   return addr->inet6.ip.u8;
 }
 
+uint32_t moz_netaddr_get_ipv6_flowinfo(const NetAddr* addr) {
+  return addr->inet6.flowinfo;
+}
+
+uint32_t moz_netaddr_get_ipv6_scope_id(const NetAddr* addr) {
+  return addr->inet6.scope_id;
+}
+
 uint16_t moz_netaddr_get_network_order_port(const NetAddr* addr) {
   if (addr->raw.family == PR_AF_INET) {
     return addr->inet.port;
@@ -90,6 +98,26 @@ void NetAddrToPRNetAddr(const NetAddr* addr, PRNetAddr* prAddr) {
     memcpy(prAddr->local.path, addr->local.path, sizeof(addr->local.path));
   }
 #endif
+}
+
+nsresult RawBytesToNetAddr(uint16_t aFamily, const uint8_t* aRemoteAddr,
+                           uint16_t remotePort, uint32_t aFlowinfo,
+                           uint32_t aScopeId, NetAddr* netAddr) {
+  if (aFamily == AF_INET) {
+    netAddr->inet.family = AF_INET;
+    netAddr->inet.port = htons(remotePort);
+    memcpy(&netAddr->inet.ip, aRemoteAddr, 4);
+  } else if (aFamily == AF_INET6) {
+    netAddr->inet6.family = AF_INET6;
+    netAddr->inet6.port = htons(remotePort);
+    memcpy(&netAddr->inet6.ip.u8, aRemoteAddr, 16);
+    netAddr->inet6.flowinfo = aFlowinfo;
+    netAddr->inet6.scope_id = aScopeId;
+  } else {
+    return NS_ERROR_UNEXPECTED;
+  }
+
+  return NS_OK;
 }
 
 bool NetAddr::ToStringBuffer(char* buf, uint32_t bufSize) const {
