@@ -61,6 +61,7 @@ include PFileSystemParams;
 include ProtocolTypes;
 include RemoteWorkerTypes;
 include MIDITypes;
+include NeckoChannelParams;
 
 include "mozilla/dom/cache/IPCUtils.h";
 include "mozilla/dom/quota/SerializationHelpers.h";
@@ -121,6 +122,9 @@ sync protocol PBackground
   manages PFetch;
 
 parent:
+  // Speculative DNS lookups from content, resolved off the main thread.
+  async HTMLDNSPrefetchBatch(HTMLDNSPrefetchArgs[] prefetches);
+
   // Only called at startup during mochitests to check the basic infrastructure.
   async PBackgroundTest(nsCString testArg);
 
