@@ -9,8 +9,10 @@ from time import mktime
 
 import pytest
 from mozunit import main
+from taskgraph.graph import Graph
 from taskgraph.optimize.base import registry
 from taskgraph.task import Task
+from taskgraph.taskgraph import TaskGraph
 from taskgraph.util.copy import deepcopy
 from taskgraph.util.python_path import find_object
 from taskgraph.util.yaml import load_yaml
@@ -34,6 +36,7 @@ from gecko_taskgraph.optimize.perf_batching import (
     SkipUnlessTimeSinceLastBatch,
 )
 from gecko_taskgraph.optimize.strategies import SkipUnlessMissing, SkipUnlessSchedules
+from gecko_taskgraph.util import chunking
 from gecko_taskgraph.util.backstop import BACKSTOP_PUSH_INTERVAL
 from gecko_taskgraph.util.bugbug import (
     BUGBUG_BASE_URL,
@@ -432,6 +435,195 @@ def test_bugbug_max_groups_and_tasks(responses, params):
         "task-4-label",
         "task-6-label",
         "task-7-label",
+    ]
+
+
+def _config_selection_task(label, os_name, os_version, build_type, **platform):
+    return {
+        "label": label,
+        "attributes": {
+            "test_manifests": ["a/browser.toml"],
+            "unittest_suite": "mochitest-browser-chrome",
+        },
+        "task": {
+            "extra": {
+                "test-setting": {
+                    "platform": {
+                        "arch": "x86_64",
+                        "os": {"name": os_name, "version": os_version},
+                        **platform,
+                    },
+                    "build": {"type": build_type},
+                    "runtime": {},
+                }
+            },
+            "payload": {"env": {}},
+        },
+    }
+
+
+config_selection_tasks = list(
+    generate_tasks(
+        _config_selection_task(
+            "test-linux2404-64/opt-mochitest-browser-chrome-1",
+            "linux",
+            "2404",
+            "opt",
+            display="x11",
+        ),
+        _config_selection_task(
+            "test-linux2404-64/debug-mochitest-browser-chrome-1",
+            "linux",
+            "2404",
+            "debug",
+            display="x11",
+        ),
+        _config_selection_task(
+            "test-windows11-64-24h2/opt-mochitest-browser-chrome-1",
+            "windows",
+            "11",
+            "opt",
+        ),
+        _config_selection_task(
+            "test-macosx1500-aarch64/opt-mochitest-browser-chrome-1",
+            "macosx",
+            "1500",
+            "opt",
+            arch="aarch64",
+        ),
+        _config_selection_task(
+            "test-linux2404-64-wayland/opt-mochitest-browser-chrome-1",
+            "linux",
+            "2404",
+            "opt",
+            display="wayland",
+        ),
+        {
+            "label": "test-linux2404-64/opt-mochitest-browser-chrome-2",
+            "attributes": {"test_manifests": ["b/browser.toml"]},
+        },
+    )
+)
+
+config_selection_tests_by_path = {
+    path: [{"name": path, "manifest_relpath": "a/browser.toml", **annotations}]
+    for path, annotations in (
+        ("a/browser_runs_everywhere.js", {}),
+        (
+            "a/browser_skipped_on_x11.js",
+            {"skip-if": "debug\nos == 'linux' && display == 'x11'\nos == 'win'"},
+        ),
+        ("a/browser_skipped_everywhere.js", {"skip-if": "true"}),
+    )
+}
+
+
+@pytest.mark.parametrize(
+    "files_changed,configs,expected",
+    [
+        pytest.param(
+            ["a/browser_skipped_on_x11.js"],
+            ["test-linux2404-64/opt-*"],
+            [
+                "test-linux2404-64/opt-mochitest-browser-chrome-1",
+                "test-linux2404-64-wayland/opt-mochitest-browser-chrome-1",
+            ],
+            id="modified test skipped on the selected config",
+        ),
+        pytest.param(
+            ["a/browser_skipped_on_x11.js"],
+            ["test-macosx1500-aarch64/opt-*"],
+            ["test-macosx1500-aarch64/opt-mochitest-browser-chrome-1"],
+            id="modified test run on the selected config",
+        ),
+        pytest.param(
+            ["a/browser_runs_everywhere.js", "a/browser_skipped_on_x11.js"],
+            ["test-linux2404-64/opt-*"],
+            ["test-linux2404-64/opt-mochitest-browser-chrome-1"],
+            id="one of the modified tests run on the selected config",
+        ),
+        pytest.param(
+            ["a/head.js", "b/browser_foo.js"],
+            ["test-linux2404-64/opt-*"],
+            ["test-linux2404-64/opt-mochitest-browser-chrome-1"],
+            id="no test of the manifest modified",
+        ),
+        pytest.param(
+            ["a/browser_skipped_everywhere.js"],
+            ["test-linux2404-64/opt-*"],
+            ["test-linux2404-64/opt-mochitest-browser-chrome-1"],
+            id="modified test skipped everywhere",
+        ),
+        pytest.param(
+            ["a/browser_skipped_on_x11.js"],
+            ["test-unknown/opt-*"],
+            ["test-linux2404-64-wayland/opt-mochitest-browser-chrome-1"],
+            id="selected config matching no task",
+        ),
+    ],
+)
+def test_bugbug_select_configs_modified_tests(
+    monkeypatch, responses, params, files_changed, configs, expected
+):
+    monkeypatch.setattr(
+        chunking.resolver, "_tests_by_path", config_selection_tests_by_path
+    )
+    params["files_changed"] = files_changed
+    responses.add(
+        responses.GET,
+        BUGBUG_BASE_URL + "/push/{branch}/{head_rev}/schedules".format(**params),
+        json={
+            "groups": {"a/browser.toml": 0.9},
+            "config_groups": {"a/browser.toml": configs},
+        },
+        status=200,
+    )
+
+    graph = TaskGraph(
+        {t.label: t for t in config_selection_tasks},
+        Graph(frozenset(t.label for t in config_selection_tasks), frozenset()),
+    )
+    labels = list(graph.tasks)
+    args = {label: {} for label in labels}
+    opt = BugBugPushSchedules(0.1, False, True, None, 1, True)
+    removed = opt.should_remove_tasks(graph, labels, params, args)
+
+    assert sorted(set(labels) - removed) == sorted(expected)
+    for label in expected:
+        assert args[label] == {"a/browser.toml": "high"}
+
+
+def test_bugbug_select_configs_modified_tests_failure(monkeypatch, responses, params):
+    def raise_error(*args, **kwargs):
+        raise KeyError("test-setting")
+
+    monkeypatch.setattr(
+        chunking.resolver, "_tests_by_path", config_selection_tests_by_path
+    )
+    monkeypatch.setattr(chunking, "guess_mozinfo_from_task", raise_error)
+    params["files_changed"] = ["a/browser_skipped_on_x11.js"]
+    responses.add(
+        responses.GET,
+        BUGBUG_BASE_URL + "/push/{branch}/{head_rev}/schedules".format(**params),
+        json={
+            "groups": {"a/browser.toml": 0.9},
+            "config_groups": {"a/browser.toml": ["test-linux2404-64/opt-*"]},
+        },
+        status=200,
+    )
+
+    graph = TaskGraph(
+        {t.label: t for t in config_selection_tasks},
+        Graph(frozenset(t.label for t in config_selection_tasks), frozenset()),
+    )
+    labels = list(graph.tasks)
+    opt = BugBugPushSchedules(0.1, False, True, None, 1, True)
+    removed = opt.should_remove_tasks(
+        graph, labels, params, {label: {} for label in labels}
+    )
+
+    assert sorted(set(labels) - removed) == [
+        "test-linux2404-64/opt-mochitest-browser-chrome-1"
     ]
 
 

@@ -3,12 +3,17 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 
+import logging
+import posixpath
 from collections import defaultdict
 from fnmatch import fnmatch
 
+from manifestparser.filters import chunk_by_runtime
 from requests.exceptions import RetryError
 from taskgraph.optimize.base import OptimizationStrategy, register_strategy, registry
+from taskgraph.util import json
 
+from gecko_taskgraph.util import chunking
 from gecko_taskgraph.util.bugbug import (
     CT_HIGH,
     CT_LOW,
@@ -23,7 +28,24 @@ from gecko_taskgraph.util.bugbug import (
 )
 from gecko_taskgraph.util.hg import get_push_data
 
+logger = logging.getLogger(__name__)
+
 FALLBACK = "skip-unless-has-relevant-tests"
+
+# Rough relative cost of running a test task on each OS.
+OS_COSTS = {"linux": 0, "android": 1, "win": 2, "mac": 3}
+
+
+def _fallback_cost(task, mozinfo):
+    """Return a sort key ranking test tasks from the cheapest to the most
+    expensive: opt builds first, then by OS, then tasks without a variant,
+    breaking ties by label so that the choice is deterministic."""
+    return (
+        not mozinfo["opt"],
+        OS_COSTS.get(mozinfo["os"], len(OS_COSTS)),
+        bool(task.attributes.get("unittest_variant")),
+        task.label,
+    )
 
 
 def merge_bugbug_replies(data, new_data):
@@ -296,6 +318,128 @@ class BugBugPushSchedules(OptimizationStrategy):
         self._store_importance(data, test_manifests, importance)
 
         return False
+
+    def should_remove_tasks(self, graph, labels, params, args):
+        removed = super().should_remove_tasks(graph, labels, params, args)
+
+        if (
+            not self.select_configs
+            or self.timedout
+            or params["project"] not in SUPPORTED_PROJECTS
+        ):
+            return removed
+
+        try:
+            data = self._get_data(params)
+            kept = self._get_tasks_running_modified_tests(
+                graph, labels, removed, params, data
+            )
+        except Exception:
+            logger.exception(
+                "Failed to check whether the configurations selected by bugbug run "
+                "the tests modified by the push"
+            )
+            return removed
+
+        for label in kept:
+            self._store_importance(
+                data, graph.tasks[label].attributes["test_manifests"], args[label]
+            )
+
+        return removed - kept
+
+    def _get_tasks_running_modified_tests(self, graph, labels, removed, params, data):
+        """Return the tasks among `removed` that must be kept so that each group
+        selected by bugbug containing tests modified by the push runs at least
+        one of them. bugbug selects configurations without knowing about the
+        manifest annotations, so all those it selected for a group might skip the
+        modified tests.
+
+        For each such group, if no task kept in `labels` runs any of its
+        modified tests, the cheapest task (according to `_fallback_cost`) that
+        runs one of them is kept. Nothing is kept for a group if its modified
+        tests are skipped everywhere.
+        """
+        selectable_groups, groups_threshold = self._get_selectable_groups(data)
+        selected_groups = {
+            g for g, c in selectable_groups.items() if c > groups_threshold
+        }
+
+        # Avoid loading the tests metadata when no modified file can be a test of
+        # the selected groups.
+        group_dirs = tuple(posixpath.dirname(g) + "/" for g in selected_groups)
+        changed_paths = [
+            p for p in params.get("files_changed", []) if p.startswith(group_dirs)
+        ]
+
+        modified_tests = defaultdict(list)
+        for path in changed_paths:
+            for test in chunking.resolver.tests_by_path.get(path, []):
+                group = chunk_by_runtime.get_manifest(test)
+                if group in selected_groups:
+                    modified_tests[group].append(test)
+
+        if not modified_tests:
+            return set()
+
+        tasks_by_group = defaultdict(list)
+        for label in labels:
+            task = graph.tasks[label]
+            for group in task.attributes.get("test_manifests") or []:
+                if group in modified_tests:
+                    tasks_by_group[group].append(task)
+
+        mozinfos = {}
+
+        def get_mozinfo(task):
+            if task.label not in mozinfos:
+                env = task.task.get("payload", {}).get("env", {})
+                mozinfos[task.label] = chunking.guess_mozinfo_from_task(
+                    {
+                        "test-name": task.label,
+                        "test-setting": task.task["extra"]["test-setting"],
+                    },
+                    params.get("head_repository", ""),
+                    params.get("app_version", ""),
+                    json.loads(env.get("MOZHARNESS_TEST_TAG", "[]")),
+                )
+            return mozinfos[task.label]
+
+        def runs_modified_tests(task, group):
+            return bool(
+                chunking.get_active_tests(
+                    task.attributes["unittest_suite"],
+                    modified_tests[group],
+                    get_mozinfo(task),
+                )
+            )
+
+        kept = set()
+        for group in sorted(modified_tests):
+            tasks = tasks_by_group[group]
+            if any(
+                runs_modified_tests(task, group)
+                for task in tasks
+                if task.label not in removed or task.label in kept
+            ):
+                continue
+
+            candidates = [
+                task
+                for task in tasks
+                if task.label in removed and runs_modified_tests(task, group)
+            ]
+            if not candidates:
+                continue
+
+            task = min(candidates, key=lambda t: _fallback_cost(t, get_mozinfo(t)))
+            logger.info(
+                f"Keeping {task.label}, as the configurations selected by bugbug "
+                f"for {group} skip the tests modified by the push"
+            )
+            kept.add(task.label)
+
+        return kept
 
 
 @register_strategy("platform-debug")
