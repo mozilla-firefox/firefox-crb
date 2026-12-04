@@ -281,6 +281,16 @@ $side-col-width-px: $col-width-px * 2;
     box-shadow: var(--card-box-shadow-hover);
   }
 
+  // The card is see-through over a wallpaper, so field borders need more contrast.
+  // --input-border resolves on :root, so it has to be redeclared here.
+  :root.nova-tokens:is(.lightWallpaper, .darkWallpaper) & {
+    @media not all and (prefers-contrast) {
+      --border-color-interactive: light-dark(var(--color-gray-50), var(--color-gray-35));
+      --input-border-color: var(--border-color-interactive);
+      --input-border: var(--border-width) solid var(--input-border-color);
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     transition: none;
   }

@@ -106,6 +106,13 @@
       background: var(--newtab-background-color-secondary);
     }
 
+    // The card is see-through over a wallpaper, so the track needs a darker gray.
+    :root:is(.lightWallpaper, .darkWallpaper) & {
+      @media not all and (prefers-contrast) {
+        --timer-ring-idle-color: light-dark(var(--color-gray-50), var(--color-gray-20));
+      }
+    }
+
     .newtab-widget-timer-notification-title-wrapper {
       inset-block-start: var(--space-medium);
       inset-inline-end: var(--space-medium);
