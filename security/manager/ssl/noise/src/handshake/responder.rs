@@ -13,7 +13,7 @@ use crate::{
 use nserror::{nsresult, NS_OK};
 use nss_rs::{
     aead::Mode,
-    ec::{ecdh, ecdh_keygen, import_ec_public_key_from_spki, EcCurve, EcdhKeypair},
+    ec::{ecdh, ecdh_keygen, import_spki, Curve, Keypair},
     PublicKey,
 };
 use sha2::{digest, Sha256};
@@ -83,7 +83,7 @@ impl Responder {
     /// [0]: https://fidoalliance.org/specs/fido-v2.3-ps-20260226/fido-client-to-authenticator-protocol-v2.3-ps-20260226.html#hybrid-state-assisted
     pub fn new_state_assisted(
         psk: &[u8; 32],
-        local_identity: EcdhKeypair,
+        local_identity: Keypair,
         message: &[u8],
     ) -> Result<Self> {
         let mut ss = SymmetricState::initialize_symmetric(HandshakeType::NKpsk0);
@@ -96,7 +96,7 @@ impl Responder {
     fn new(
         mut ss: SymmetricState,
         psk: &[u8; 32],
-        local_identity: Option<EcdhKeypair>,
+        local_identity: Option<Keypair>,
         peer_identity: Option<&PublicKey>,
         message: &[u8],
     ) -> Result<Self> {
@@ -115,7 +115,7 @@ impl Responder {
                 .try_into()
                 .map_err(|_| Error::InvalidArgument)?,
         )?;
-        let peer_key = import_ec_public_key_from_spki(&peer_key_der)?;
+        let peer_key = import_spki(&peer_key_der)?;
 
         ss.mix_key_and_hash(psk, Mode::Decrypt)?;
         ss.mix_hash(peer_point_bytes);
@@ -131,7 +131,7 @@ impl Responder {
             return Err(Error::InvalidArgument);
         }
 
-        let ephemeral_key = ecdh_keygen(EcCurve::P256)?;
+        let ephemeral_key = ecdh_keygen(Curve::P256)?;
         let ephemeral_key_bytes = ec2_pubkey_to_uncompressed_sec1(&ephemeral_key.public)?;
 
         ss.mix_hash(&ephemeral_key_bytes);
