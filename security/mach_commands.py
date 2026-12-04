@@ -65,16 +65,29 @@ def next_firefox_version():
     return str(int(version.split(".")[0]) + 1)
 
 
-def create_next_nss_uplift_bug(bug, api_key):
-    data = json.dumps(bug).encode("utf-8")
-    req = urllib.request.Request(BUGZILLA_API_URL, data=data, method="POST")
+def bugzilla_request(url, payload, method, api_key):
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(url, data=data, method=method)
     req.add_header("Content-Type", "application/json")
     req.add_header("X-BUGZILLA-API-KEY", api_key)
     try:
         with urllib.request.urlopen(req) as resp:
-            return json.loads(resp.read())["id"]
+            return json.loads(resp.read())
     except urllib.error.HTTPError as e:
         raise UserError(f"Bugzilla API error {e.code}: {e.read().decode()}") from e
+
+
+def create_next_nss_uplift_bug(bug, api_key):
+    return bugzilla_request(BUGZILLA_API_URL, bug, "POST", api_key)["id"]
+
+
+def clear_leave_open(bug_id, api_key):
+    bugzilla_request(
+        f"{BUGZILLA_API_URL}/{bug_id}",
+        {"keywords": {"remove": ["leave-open"]}},
+        "PUT",
+        api_key,
+    )
 
 
 def update_blocking_bug(old_bug_id, new_bug_id):
@@ -181,6 +194,15 @@ def nss_uplift(command_context, tag):
             "Created bug {bug_id}: https://bugzilla.mozilla.org/{bug_id}",
         )
         update_blocking_bug(blocking_bug, new_bug_id)
+        try:
+            clear_leave_open(blocking_bug, api_key)
+        except UserError as e:
+            command_context.log(
+                logging.WARNING,
+                "nss_uplift",
+                {"bug_id": blocking_bug, "error": str(e)},
+                "Could not clear leave-open on bug {bug_id}: {error}",
+            )
 
     result = subprocess.run(
         [
