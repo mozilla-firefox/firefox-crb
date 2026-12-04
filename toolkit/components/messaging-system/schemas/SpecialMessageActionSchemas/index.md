@@ -193,6 +193,11 @@ window or tab closed before sign-in could be completed.
     // Identifies the surface that requested the launch, recorded as the
     // `trigger` extra key on Smart Window telemetry. Defaults to "asrouter".
     source?: string;
+    // Where onboarding opens when the user has not completed it yet.
+    // "current" (default) uses the current tab. "tab" keeps the current page:
+    // a New Tab or Home page is reused, otherwise onboarding opens in a new
+    // tab. Ignored once onboarding is complete.
+    where?: "current" | "tab";
   }
 }
 ```

@@ -1155,7 +1155,8 @@ export const SpecialMessageActions = {
         return lazy.AIWindow.launchWindow(
           browser,
           false,
-          action.data?.source ?? "asrouter"
+          action.data?.source ?? "asrouter",
+          { where: action.data?.where ?? "current" }
         );
       case "OPEN_SMARTWINDOW_MONITOR_CREATE":
         lazy.AIWindowUI.showMonitorCreateForm(window);
