@@ -96,8 +96,6 @@ const PREF_APP_UPDATE_NO_WINDOW_AUTO_RESTART_DELAY_MS =
   "app.update.noWindowAutoRestart.delayMs";
 const PREF_APP_UPDATE_PROMPTWAITTIME = "app.update.promptWaitTime";
 const PREF_APP_UPDATE_SERVICE_ENABLED = "app.update.service.enabled";
-const PREF_APP_UPDATE_SERVICE_ERRORS = "app.update.service.errors";
-const PREF_APP_UPDATE_SERVICE_MAXERRORS = "app.update.service.maxErrors";
 const PREF_APP_UPDATE_SOCKET_MAXERRORS = "app.update.socket.maxErrors";
 const PREF_APP_UPDATE_SOCKET_RETRYTIMEOUT = "app.update.socket.retryTimeout";
 const PREF_APP_UPDATE_STAGING_ENABLED = "app.update.staging.enabled";
@@ -256,10 +254,6 @@ const HRESULT_E_ACCESSDENIED = -2147024891;
 const BG_E_HTTP_ERROR_406 = -2145844842;
 
 const DOWNLOAD_CHUNK_SIZE = 300000; // bytes
-
-// The number of consecutive failures when updating using the service before
-// setting the app.update.service.enabled preference to false.
-const DEFAULT_SERVICE_MAX_ERRORS = 10;
 
 // The number of consecutive socket errors to allow before falling back to
 // downloading a different MAR file or failing if already downloading the full.
@@ -1751,26 +1745,6 @@ function handleUpdateFailure(update) {
   }
 
   if (SERVICE_ERRORS.includes(update.errorCode)) {
-    var failCount = Services.prefs.getIntPref(
-      PREF_APP_UPDATE_SERVICE_ERRORS,
-      0
-    );
-    var maxFail = Services.prefs.getIntPref(
-      PREF_APP_UPDATE_SERVICE_MAXERRORS,
-      DEFAULT_SERVICE_MAX_ERRORS
-    );
-    // As a safety, when the service reaches maximum failures, it will
-    // disable itself and fallback to using the normal update mechanism
-    // without the service.
-    if (failCount >= maxFail) {
-      Services.prefs.setBoolPref(PREF_APP_UPDATE_SERVICE_ENABLED, false);
-      Services.prefs.clearUserPref(PREF_APP_UPDATE_SERVICE_ERRORS);
-      Glean.update.autoDisableStagedUpdates.record();
-    } else {
-      failCount++;
-      Services.prefs.setIntPref(PREF_APP_UPDATE_SERVICE_ERRORS, failCount);
-    }
-
     LOG(
       "handleUpdateFailure - Got a service error. Try to update without the " +
         "service by setting the state to pending."
@@ -1778,10 +1752,6 @@ function handleUpdateFailure(update) {
     writeStatusFile(getReadyUpdateDir(), (update.state = STATE_PENDING));
     transitionState(Ci.nsIApplicationUpdateService.STATE_PENDING);
     return true;
-  }
-
-  if (Services.prefs.prefHasUserValue(PREF_APP_UPDATE_SERVICE_ERRORS)) {
-    Services.prefs.clearUserPref(PREF_APP_UPDATE_SERVICE_ERRORS);
   }
 
   return false;
@@ -3686,16 +3656,6 @@ export class UpdateService {
         PREF_APP_UPDATE_SERVICE_ENABLED,
         true,
         true
-      );
-      // Glean metric names:
-      // Glean.update.prefServiceErrorsExternal
-      // Glean.update.prefServiceErrorsNotify
-      // Glean.update.prefServiceErrorsSubsequent
-      AUSTLMY.pingIntPref(
-        Glean.update["prefServiceErrors" + this._pingSuffix],
-        PREF_APP_UPDATE_SERVICE_ERRORS,
-        0,
-        0
       );
       if (AppConstants.platform == "win") {
         // Glean metric names:
