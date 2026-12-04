@@ -57,6 +57,7 @@ const lazy = XPCOMUtils.declareLazy({
   AIWINDOW_URL:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
   AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
+  AIStorage: "moz-src:///toolkit/components/ai/AIStorage.sys.mjs",
   captureThumbnail:
     "moz-src:///browser/components/aiwindow/models/HistoryThumbnails.sys.mjs",
   getImageUrls:
@@ -398,6 +399,18 @@ export class AITabParent extends JSWindowActorParent {
         return { success: true, page: null };
       }
 
+      // Pages are served from their ai: origin once that is enabled, and
+      // older links to about:smartpage lead there.
+      const viewerURL = lazy.AITab.buildViewerURL(pageData.slug);
+      if (!viewerURL.startsWith("about:")) {
+        this.browsingContext.loadURI(Services.io.newURI(viewerURL), {
+          triggeringPrincipal:
+            Services.scriptSecurityManager.getSystemPrincipal(),
+          loadFlags: Ci.nsIWebNavigation.LOAD_FLAGS_REPLACE_HISTORY,
+        });
+        return { success: true, page: null };
+      }
+
       const page = this.#getPageForUI(pageData);
       if (!page) {
         return { success: true, page: null };
@@ -423,6 +436,15 @@ export class AITabParent extends JSWindowActorParent {
     const pageData = pageDataResults?.pageData;
     if (!pageData) {
       return { createdAtLabel: "" };
+    }
+
+    // Pages generated before ai: storage was enabled are only in the
+    // database until their first visit.
+    if (!(await lazy.AIStorage.pageExists(pageData.slug))) {
+      await lazy.AIStorage.putPage(pageData.slug, {
+        title: pageData.title,
+        components: pageData.components,
+      });
     }
 
     this.#storeFavicon(pageDataResults.url).catch(console.error);
@@ -504,7 +526,11 @@ export class AITabParent extends JSWindowActorParent {
    * @param {string} tabURL - The tab URL the slug was read from.
    */
   async #removeFromHistory(slug, tabURL) {
-    const urls = new Set([lazy.AITab.buildViewerURL(slug), tabURL]);
+    const urls = new Set([
+      `about:smartpage?page=${slug}`,
+      `ai://${slug}/`,
+      tabURL,
+    ]);
     await lazy.PlacesUtils.history.remove([...urls]);
   }
 
