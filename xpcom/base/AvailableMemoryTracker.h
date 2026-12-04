@@ -17,6 +17,14 @@ namespace AvailableMemoryTracker {
 
 void Init();
 
+// Opens the Windows commit condition events.
+// Called before establishing the sandbox in `XRE_InitChildProcess()`.
+void OpenCommitConditionEventsEarly();
+
+// Starts waiting on the commit condition events.
+// Called from Init() and NS_InitMinimalXPCOM().
+void StartCommitConditionWatcher();
+
 }  // namespace AvailableMemoryTracker
 }  // namespace mozilla
 
