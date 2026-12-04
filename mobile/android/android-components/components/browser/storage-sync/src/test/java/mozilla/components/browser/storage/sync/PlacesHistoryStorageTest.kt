@@ -7,6 +7,7 @@ package mozilla.components.browser.storage.sync
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.Configuration
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -687,7 +688,10 @@ class PlacesHistoryStorageTest {
 
         val workManager = WorkManager.getInstance(testContext)
         val testDriver = WorkManagerTestInitHelper.getTestDriver(testContext)
-        workManager.enqueue(request).result.get()
+        workManager
+            .enqueueUniquePeriodicWork(PlacesHistoryStorageWorker.UNIQUE_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+            .result
+            .get()
         testDriver?.setPeriodDelayMet(request.id)
 
         val workInfo = workManager.getWorkInfoById(request.id).get()!!
