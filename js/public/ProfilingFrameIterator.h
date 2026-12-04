@@ -231,6 +231,23 @@ class MOZ_NON_PARAM JS_PUBLIC_API ProfilingFrameIterator {
 JS_PUBLIC_API bool IsProfilingEnabledForContext(JSContext* cx);
 
 /**
+ * Gets the address range that holds all JIT code of this process, including
+ * wasm code. Returns false if the range isn't reserved, which is the case
+ * before JS_Init, after JS_ShutDown, and if the reservation failed. While it
+ * is reserved, the range doesn't change. Can be called on any thread.
+ *
+ * A native stack walker can use this to recognise JIT frames. SpiderMonkey's
+ * frames have the same frame record on every architecture: the caller's frame
+ * pointer is at fp, the return address at fp + sizeof(void*), and the caller's
+ * stack pointer is fp + 2 * sizeof(void*). This holds everywhere except in
+ * prologues, epilogues and code that doesn't push a frame, such as most
+ * Baseline IC stubs. On riscv64 and loongarch64, this layout differs from the
+ * native one, which puts the caller's frame pointer and return address below
+ * fp.
+ */
+JS_PUBLIC_API bool GetJitCodeRange(const void** start, size_t* length);
+
+/**
  * After each sample run, this method should be called with the current buffer
  * position at which the buffer contents start. This will update the
  * corresponding field on the JSRuntime.
