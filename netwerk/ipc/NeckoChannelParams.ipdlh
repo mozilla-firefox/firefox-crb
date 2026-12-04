@@ -510,6 +510,11 @@ struct DocumentChannelCreationArgs {
 struct EarlyHintConnectArgs {
   LinkHeader link;
   uint64_t earlyHintPreloaderId;
+  // Found in the document by the parent, rather than sent in a 103 response.
+  bool fromDocument;
+  // Found in the document for a parser-blocking script or a render-blocking
+  // stylesheet, so content prioritizes it like that element's load.
+  bool fromElement;
 };
 
 struct RedirectToRealChannelArgs {

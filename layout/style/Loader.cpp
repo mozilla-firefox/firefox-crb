@@ -1321,6 +1321,9 @@ nsresult Loader::LoadSheet(SheetLoadData& aLoadData, SheetState aSheetState,
   SheetLoadDataHashKey key(aLoadData);
 
   auto preloadKey = PreloadHashKey::CreateAsStyle(aLoadData);
+  if (aLoadData.mPreloadKind == StylePreloadKind::FromEarlyHintsStylesheet) {
+    aLoadData.SetForDocumentElement();
+  }
   if (mSheets) {
     if (MaybeDeferLoad(aLoadData, aSheetState, aPendingLoad, key)) {
       return NS_OK;
@@ -1343,7 +1346,10 @@ nsresult Loader::LoadSheet(SheetLoadData& aLoadData, SheetState aSheetState,
 
 void Loader::AdjustPriority(const SheetLoadData& aLoadData,
                             nsIChannel* aChannel) {
-  if (!aLoadData.ShouldDefer() && aLoadData.IsLinkRelPreloadOrEarlyHint()) {
+  const bool asPreload =
+      aLoadData.IsLinkRelPreloadOrEarlyHint() &&
+      aLoadData.mPreloadKind != StylePreloadKind::FromEarlyHintsStylesheet;
+  if (!aLoadData.ShouldDefer() && asPreload) {
     SheetLoadData::PrioritizeAsPreload(aChannel);
   }
 
@@ -1364,7 +1370,7 @@ void Loader::AdjustPriority(const SheetLoadData& aLoadData,
       return FETCH_PRIORITY_ADJUSTMENT_FOR(deferred_style,
                                            aLoadData.mFetchPriority);
     }
-    if (aLoadData.IsLinkRelPreloadOrEarlyHint()) {
+    if (asPreload) {
       return FETCH_PRIORITY_ADJUSTMENT_FOR(link_preload_style,
                                            aLoadData.mFetchPriority);
     }

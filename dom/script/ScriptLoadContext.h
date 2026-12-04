@@ -428,6 +428,11 @@ class ScriptLoadContext : public JS::loader::LoadContextBase,
   // Set when a navigation away from the document cancelled the load.
   bool mWasAbortedByNavigation;
 
+  // Set on an Early Hint preload that the parent found in the document, and
+  // for a <script> there.
+  bool mIsEarlyHintFromDocument = false;
+  bool mIsEarlyHintFromElement = false;
+
   // For preload requests, we defer reporting errors to the console until the
   // request is used.
   nsresult mUnreportedPreloadError;

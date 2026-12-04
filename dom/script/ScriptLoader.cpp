@@ -857,12 +857,22 @@ static void AdjustPriorityAndClassOfServiceForLinkPreloadScripts(
     nsIChannel* aChannel, ScriptLoadRequest* aRequest) {
   MOZ_ASSERT(aRequest->GetScriptLoadContext()->IsLinkPreloadScript());
 
-  // Put it to the group that is not blocked by leaders and doesn't block
-  // follower at the same time.
-  // Giving it a much higher priority will make this request be processed
-  // ahead of other Unblocked requests, but with the same weight as
-  // Leaders. This will make us behave similar way for both http2 and http1.
-  ScriptLoadContext::PrioritizeAsPreload(aChannel);
+  // An Early Hint for a <script> in the document is prioritized like the
+  // element's own load, as the parent did for it.
+  const bool fromElement =
+      aRequest->GetScriptLoadContext()->mIsEarlyHintFromElement;
+  if (fromElement) {
+    if (nsCOMPtr<nsIClassOfService> cos = do_QueryInterface(aChannel)) {
+      cos->AddClassFlags(nsIClassOfService::Unblocked);
+    }
+  } else {
+    // Put it to the group that is not blocked by leaders and doesn't block
+    // follower at the same time.
+    // Giving it a much higher priority will make this request be processed
+    // ahead of other Unblocked requests, but with the same weight as
+    // Leaders. This will make us behave similar way for both http2 and http1.
+    ScriptLoadContext::PrioritizeAsPreload(aChannel);
+  }
 
   if (!StaticPrefs::network_fetchpriority_enabled()) {
     return;
@@ -878,7 +888,9 @@ static void AdjustPriorityAndClassOfServiceForLinkPreloadScripts(
     // <https://html.spec.whatwg.org/#concept-script-fetch-options-fetch-priority>).
     // See corresponding preferences in StaticPrefList.yaml for more context.
     const int32_t supportsPriorityDelta =
-        FETCH_PRIORITY_ADJUSTMENT_FOR(link_preload_script, fetchPriority);
+        fromElement
+            ? FETCH_PRIORITY_ADJUSTMENT_FOR(script_in_head, fetchPriority)
+            : FETCH_PRIORITY_ADJUSTMENT_FOR(link_preload_script, fetchPriority);
     supportsPriority->AdjustPriority(supportsPriorityDelta);
 #ifdef DEBUG
     int32_t adjustedPriority;
@@ -991,7 +1003,13 @@ void ScriptLoader::PrepareRequestPriorityAndRequestDependencies(
 
 inline nsLiteralString GetInitiatorType(ScriptLoadRequest* aRequest) {
   if (aRequest->mEarlyHintPreloaderId) {
-    return u"early-hints"_ns;
+    // A hint the parent found in the document is reported as the element it
+    // came from.
+    const ScriptLoadContext* context = aRequest->GetScriptLoadContext();
+    if (!context->mIsEarlyHintFromDocument) {
+      return u"early-hints"_ns;
+    }
+    return context->mIsEarlyHintFromElement ? u"script"_ns : u"link"_ns;
   }
 
   if (aRequest->GetScriptLoadContext()->IsLinkPreloadScript()) {
@@ -5751,6 +5769,15 @@ void ScriptLoader::PreloadURI(
   request->GetScriptLoadContext()->SetScriptMode(aDefer, aAsync, aLinkPreload);
   request->GetScriptLoadContext()->SetIsPreloadRequest();
   request->mEarlyHintPreloaderId = aEarlyHintPreloaderId;
+  if (aEarlyHintPreloaderId) {
+    request->GetScriptLoadContext()->mIsEarlyHintFromDocument =
+        mDocument->IsEarlyHintFromDocument(aEarlyHintPreloaderId);
+    request->GetScriptLoadContext()->mIsEarlyHintFromElement =
+        mDocument->IsEarlyHintFromElement(aEarlyHintPreloaderId);
+    if (request->GetScriptLoadContext()->mIsEarlyHintFromElement) {
+      request->GetScriptLoadContext()->SetForDocumentElement();
+    }
+  }
 
   if (LOG_ENABLED()) {
     nsAutoCString url;

@@ -235,6 +235,13 @@ PreloadService::PreloadOrCoalesceResult PreloadService::PreloadOrCoalesce(
     const auto preloadKind = [&] {
       if (aEarlyHintPreloaderId) {
         MOZ_ASSERT(aFromHeader);
+        if (mDocument->IsEarlyHintFromElement(aEarlyHintPreloaderId)) {
+          return css::StylePreloadKind::FromEarlyHintsStylesheet;
+        }
+        // The document's own <link rel=preload>, which the parent found.
+        if (mDocument->IsEarlyHintFromDocument(aEarlyHintPreloaderId)) {
+          return css::StylePreloadKind::FromLinkRelPreloadHeader;
+        }
         return css::StylePreloadKind::FromEarlyHintsHeader;
       }
       return aFromHeader ? css::StylePreloadKind::FromLinkRelPreloadHeader
@@ -264,7 +271,9 @@ PreloadService::PreloadOrCoalesceResult PreloadService::PreloadOrCoalesce(
   }
 
   RefPtr<PreloaderBase> preload = LookupPreload(preloadKey);
-  if (preload && aEarlyHintPreloaderId) {
+  // Only real Early Hints count for their telemetry.
+  if (preload && aEarlyHintPreloaderId &&
+      !mDocument->IsEarlyHintFromDocument(aEarlyHintPreloaderId)) {
     preload->SetForEarlyHints();
   }
 

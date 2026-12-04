@@ -141,7 +141,7 @@ void PreloaderBase::NotifyOpen(const PreloadHashKey& aKey,
   // Start usage timer for rel="preload", but not for rel="modulepreload"
   // because modules may be loaded for functionality the user does not
   // immediately interact with after page load (e.g. a docs search box)
-  if (!aIsModule && !mIsUsed && !mUsageTimer) {
+  if (!aIsModule && !mIsUsed && !mUsageTimer && !mForDocumentElement) {
     auto callback = MakeRefPtr<UsageTimer>(this, aDocument);
     NS_NewTimerWithCallback(getter_AddRefs(mUsageTimer), callback, 10000,
                             nsITimer::TYPE_ONE_SHOT);
@@ -306,7 +306,8 @@ void PreloaderBase::CancelUsageTimer() {
 }
 
 void PreloaderBase::ReportUsageTelemetry() {
-  if (mUsageTelementryReported || !XRE_IsContentProcess()) {
+  if (mUsageTelementryReported || mForDocumentElement ||
+      !XRE_IsContentProcess()) {
     return;
   }
   mUsageTelementryReported = true;

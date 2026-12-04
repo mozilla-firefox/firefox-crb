@@ -1274,6 +1274,10 @@ class Document : public nsINode,
   const nsTArray<net::EarlyHintConnectArgs>& GetEarlyHints() const {
     return mEarlyHints;
   }
+  // Whether the parent found this Early Hint in the document, and whether it
+  // was for a parser-blocking script or render-blocking stylesheet there.
+  bool IsEarlyHintFromDocument(uint64_t aEarlyHintPreloaderId) const;
+  bool IsEarlyHintFromElement(uint64_t aEarlyHintPreloaderId) const;
 
   /**
    * Create a new presentation shell that will use aContext for its

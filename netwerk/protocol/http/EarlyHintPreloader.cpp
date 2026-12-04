@@ -400,6 +400,9 @@ void EarlyHintPreloader::MaybeCreateAndInsertPreload(
 
   earlyHintPreloader->mBlocking = aBlocking;
   earlyHintPreloader->mInitiatorType = aInitiatorType;
+  earlyHintPreloader->mConnectArgs.fromDocument() = !aInitiatorType.IsEmpty();
+  earlyHintPreloader->mConnectArgs.fromElement() =
+      aBlocking || aInitiatorType.EqualsLiteral("script");
   if (StaticPrefs::network_fetchpriority_enabled()) {
     dom::FetchPriority fetchPriority =
         nsGenericHTMLElement::ToFetchPriority(aLinkHeader.mFetchPriority);

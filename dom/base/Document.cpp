@@ -7810,6 +7810,27 @@ void Document::SetEarlyHints(
   mEarlyHints = std::move(aEarlyHints);
 }
 
+static const net::EarlyHintConnectArgs* FindEarlyHint(
+    const nsTArray<net::EarlyHintConnectArgs>& aEarlyHints,
+    uint64_t aEarlyHintPreloaderId) {
+  for (const auto& earlyHint : aEarlyHints) {
+    if (earlyHint.earlyHintPreloaderId() == aEarlyHintPreloaderId) {
+      return &earlyHint;
+    }
+  }
+  return nullptr;
+}
+
+bool Document::IsEarlyHintFromDocument(uint64_t aEarlyHintPreloaderId) const {
+  const auto* earlyHint = FindEarlyHint(mEarlyHints, aEarlyHintPreloaderId);
+  return earlyHint && earlyHint->fromDocument();
+}
+
+bool Document::IsEarlyHintFromElement(uint64_t aEarlyHintPreloaderId) const {
+  const auto* earlyHint = FindEarlyHint(mEarlyHints, aEarlyHintPreloaderId);
+  return earlyHint && earlyHint->fromElement();
+}
+
 void Document::TryChannelCharset(nsIChannel* aChannel, int32_t& aCharsetSource,
                                  NotNull<const Encoding*>& aEncoding,
                                  nsHtml5TreeOpExecutor* aExecutor) {
@@ -13762,9 +13783,10 @@ void Document::PreLoadImage(nsIURI* aUri, const nsAString& aCrossOriginAttr,
 
   RefPtr<imgRequestProxy> request;
 
-  nsLiteralString initiator = aEarlyHintPreloaderId
-                                  ? u"early-hints"_ns
-                                  : (aLinkPreload ? u"link"_ns : u"img"_ns);
+  nsLiteralString initiator =
+      aEarlyHintPreloaderId && !IsEarlyHintFromDocument(aEarlyHintPreloaderId)
+          ? u"early-hints"_ns
+          : (aLinkPreload ? u"link"_ns : u"img"_ns);
 
   nsresult rv = nsContentUtils::LoadImage(
       aUri, static_cast<nsINode*>(this), this, NodePrincipal(), 0, referrerInfo,

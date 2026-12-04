@@ -125,7 +125,8 @@ nsresult FetchPreloader::CreateChannel(
   }
 
   if (nsCOMPtr<nsITimedChannel> timedChannel = do_QueryInterface(channel)) {
-    if (aEarlyHintPreloaderId) {
+    if (aEarlyHintPreloaderId &&
+        !aDocument->IsEarlyHintFromDocument(aEarlyHintPreloaderId)) {
       timedChannel->SetInitiatorType(u"early-hints"_ns);
     } else {
       timedChannel->SetInitiatorType(u"link"_ns);

@@ -18,22 +18,29 @@ enum class StylePreloadKind : uint8_t {
   // A preload (speculative or not) for a <link rel="preload" as="style">
   // element.
   FromLinkRelPreloadElement,
-  // A preload for a "Link" rel=preload response header.
+  // A preload for a "Link" rel=preload response header, or for a
+  // <link rel=preload> the parent found in the document.
   FromLinkRelPreloadHeader,
   // A preload from an early-hints header.
   FromEarlyHintsHeader,
+  // A preload started by the parent for a render-blocking stylesheet in the
+  // document, consumed like FromEarlyHintsHeader but prioritized like the
+  // stylesheet's own load.
+  FromEarlyHintsStylesheet,
 };
 
 inline bool IsLinkRelPreloadOrEarlyHint(StylePreloadKind aKind) {
   return aKind == StylePreloadKind::FromLinkRelPreloadElement ||
          aKind == StylePreloadKind::FromLinkRelPreloadHeader ||
-         aKind == StylePreloadKind::FromEarlyHintsHeader;
+         aKind == StylePreloadKind::FromEarlyHintsHeader ||
+         aKind == StylePreloadKind::FromEarlyHintsStylesheet;
 }
 
 inline bool ShouldAssumeStandardsMode(StylePreloadKind aKind) {
   switch (aKind) {
     case StylePreloadKind::FromLinkRelPreloadHeader:
     case StylePreloadKind::FromEarlyHintsHeader:
+    case StylePreloadKind::FromEarlyHintsStylesheet:
       // For header preloads we guess non-quirks, because otherwise it is
       // useless for modern pages.
       //

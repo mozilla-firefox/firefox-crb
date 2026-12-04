@@ -124,6 +124,13 @@ class PreloaderBase : public SupportsWeakPtr, public nsISupports {
   const nsTArray<RedirectRecord>& Redirects() { return mRedirectRecords; }
 
   void SetForEarlyHints() { mIsEarlyHintsPreload = true; }
+  // The preload is for an element the parent found in the document, which
+  // will use it, so it isn't warned about or counted as a <link rel=preload>.
+  // Call before NotifyOpen.
+  void SetForDocumentElement() {
+    mForDocumentElement = true;
+    CancelUsageTimer();
+  }
 
  protected:
   virtual ~PreloaderBase();
@@ -188,6 +195,9 @@ class PreloaderBase : public SupportsWeakPtr, public nsISupports {
 
   // True when this is used to Early Hints preload.
   bool mIsEarlyHintsPreload = false;
+
+  // True for a preload of an element the parent found in the document.
+  bool mForDocumentElement = false;
 
   // Emplaced when the data delivery has finished, in NotifyStop, holds the
   // result of the load.
