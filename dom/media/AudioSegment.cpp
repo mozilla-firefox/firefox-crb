@@ -70,10 +70,13 @@ nsresult AudioSegment::Resample(nsAutoRef<SpeexResamplerState>& aResampler,
     bufferPtrs.SetLength(channels);
     // Round up in 64 bits, and reject a size that will not fit in uint32_t,
     // which would otherwise silently drop part of the chunk. Clearing keeps
-    // mDuration the sum of the chunk durations.
+    // mDuration the sum of the chunk durations. Speex stops once the output
+    // buffer is full, even if input frames that would produce no more output
+    // remain, so allow one frame more than the most it can output.
     CheckedUint32 outSizeChecked =
         ((CheckedInt<uint64_t>(c.mDuration) * aOutRate + (aInRate - 1)) /
-         aInRate)
+             aInRate +
+         1)
             .toChecked<uint32_t>();
     if (!outSizeChecked.isValid()) {
       Clear();

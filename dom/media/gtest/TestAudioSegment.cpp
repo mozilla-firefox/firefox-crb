@@ -508,4 +508,32 @@ TEST(AudioSegment, ResampleChunksAcceptsRepresentableSize)
   EXPECT_LE(s.GetDuration(), maxOutputFrames);
 }
 
+TEST(AudioSegment, ResampleChunksConsumesFrameAfterFullOutput)
+{
+  // Speex copies input in blocks of this many frames (buffer_size in
+  // resample.c), and stops once its output buffer is full.
+  const TrackTime speexBlockFrames = 160;
+  // At this ratio, the last output frame of a chunk one frame longer than a
+  // block comes from the first block, so the last input frame is alone in the
+  // next block.
+  const uint32_t inRate = 88200;
+  const uint32_t outRate = 48000;
+  const TrackTime duration = speexBlockFrames + 1;
+
+  AudioChunk c;
+  fillChunk<float, 2>(&c, duration);
+  AudioSegment s;
+  s.AppendAndConsumeChunk(std::move(c));
+
+  nsAutoRef<SpeexResamplerState> resampler;
+  uint32_t resamplerChannelCount = 0;
+  // Resample asserts that every input frame is consumed.
+  EXPECT_EQ(
+      s.ResampleChunks(resampler, &resamplerChannelCount, inRate, outRate),
+      NS_OK);
+  const TrackTime maxOutputFrames =
+      (duration * outRate + (inRate - 1)) / inRate;
+  EXPECT_EQ(s.GetDuration(), maxOutputFrames);
+}
+
 }  // namespace audio_segment
