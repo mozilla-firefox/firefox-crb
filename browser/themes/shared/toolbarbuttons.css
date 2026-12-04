@@ -393,7 +393,6 @@ toolbar .toolbaritem-combined-buttons {
     --animatable-image-frame-dimension: 16px; /* Size of each frame within the SVG sprite chevron-animation.svg */
 
     visibility: hidden;
-    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     top: calc(50% - calc(var(--animatable-image-frame-dimension) / 2));
     /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     width: var(--animatable-image-frame-dimension);
@@ -638,7 +637,6 @@ toolbarseparator {
     margin-top: -1px !important;
 
     :root[uidensity="touch"] & {
-      /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
       margin-top: -4px !important;
     }
   }
@@ -646,7 +644,6 @@ toolbarseparator {
   /* Remove a pixel of margin on the end so that the badge doesn't
    * overflow the toolbar and push the button into the overflow menu. */
   :root[uidensity="compact"] & {
-    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     margin-inline-end: -7px !important;
   }
 
@@ -659,9 +656,7 @@ toolbarseparator {
     border: none;
     padding: 0;
     display: block;
-    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     margin: -7px 0 0 !important;
-    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     margin-inline-end: -6px !important;
     background: url(chrome://global/skin/icons/badge-blue.svg);
   }
