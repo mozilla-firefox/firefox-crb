@@ -74,6 +74,37 @@ flowchart LR
    Android `*-shippable-lite` builds, and `linux64-aarch64-shippable`, which
    uses the x86_64 data of `linux64-shippable`.
 
+### Android
+
+The Android `generate-profile-*` tasks run
+{searchfox}`testing/mozharness/scripts/android_emulator_pgo.py` instead of
+`profileserver.py`. It installs the instrumented GeckoView test runner in an
+Android emulator, starts it through Marionette with the same `profileserver`
+prefs, and loads `build/pgo/index.html?android=true` from a server on the host.
+
+With `android=true`, `index.html` trains on a smaller corpus: the layout and
+form pages, SunSpider and Speedometer. It skips the
+{searchfox}`Talos singletons <firefox-main/rev/04739ed73236cc66af22c18efbf8451012af2241:build/pgo/index.html#284>`,
+{searchfox}`Web Audio and image decoding <firefox-main/rev/04739ed73236cc66af22c18efbf8451012af2241:build/pgo/index.html#310>`.
+It {searchfox}`doesn't run JetStream 3 <firefox-main/rev/04739ed73236cc66af22c18efbf8451012af2241:testing/mozharness/scripts/android_emulator_pgo.py#319>`
+either, even though the tasks fetch
+{searchfox}`pgo-extended-corpus <firefox-main/rev/04739ed73236cc66af22c18efbf8451012af2241:taskcluster/kinds/generate-profile/kind.yml#31>`.
+
+The emulator depends on the architecture:
+
+- `android-x86_64-*`: an x86_64 emulator on a Linux worker with KVM.
+- `android-aarch64-*`: an arm64 emulator on a macOS arm64 worker.
+- `android-arm-*`: an x86 emulator, which runs the ARM build through
+  translation. It is too slow for the benchmarks to finish, so
+  `pgo_slow_emulator` in its mozharness config adds `slowEmulator=true` to
+  the query. The two Speedometer benchmarks then run for a fixed 6 minutes,
+  and not finishing is no longer a training error.
+
+The task uploads a screen recording of the training run, `pgo-training.mp4`,
+or `pgo-training-partial.mp4` if ADB timed out. On the ARM emulator, which
+runs Android 11, `screenrecord` stops after 3 minutes, so the recording only
+covers the start of the training run.
+
 ### sccache and PGO
 
 - The instrumented build uses sccache only outside release branches, such as
