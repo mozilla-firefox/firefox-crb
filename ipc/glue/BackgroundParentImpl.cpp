@@ -24,6 +24,7 @@
 #include "mozilla/dom/FileSystemManagerParentFactory.h"
 #include "mozilla/dom/FileSystemRequestParent.h"
 #include "mozilla/dom/GamepadEventChannelParent.h"
+#include "mozilla/dom/HTMLDNSPrefetch.h"
 #include "mozilla/dom/GamepadTestChannelParent.h"
 #include "mozilla/dom/MIDIManagerParent.h"
 #include "mozilla/dom/MIDIPlatformService.h"
@@ -245,6 +246,22 @@ mozilla::ipc::IPCResult BackgroundParentImpl::RecvFlushPendingFileDeletions() {
 
   if (!mozilla::dom::indexedDB::RecvFlushPendingFileDeletions()) {
     return IPC_FAIL_NO_REASON(this);
+  }
+  return IPC_OK();
+}
+
+mozilla::ipc::IPCResult BackgroundParentImpl::RecvHTMLDNSPrefetchBatch(
+    nsTArray<net::HTMLDNSPrefetchArgs>&& aPrefetches) {
+  AssertIsInMainProcess();
+  AssertIsOnBackgroundThread();
+
+  // Only content processes make DNS prefetches.
+  if (!BackgroundParent::GetContentParentHandle(this)) {
+    return IPC_FAIL(this, "HTMLDNSPrefetchBatch from a non-content process");
+  }
+
+  for (const auto& prefetch : aPrefetches) {
+    mozilla::dom::HTMLDNSPrefetch::PrefetchOffMainThread(prefetch);
   }
   return IPC_OK();
 }

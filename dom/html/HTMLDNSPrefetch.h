@@ -9,6 +9,7 @@
 #include "nsIDNSService.h"
 #include "nsIRequest.h"
 #include "nsString.h"
+#include "nsTArray.h"
 
 class nsITimer;
 class nsIURI;
@@ -17,6 +18,7 @@ namespace mozilla {
 class OriginAttributes;
 
 namespace net {
+class HTMLDNSPrefetchArgs;
 class NeckoParent;
 }  // namespace net
 
@@ -73,6 +75,14 @@ class HTMLDNSPrefetch {
   static void ElementDestroyed(Element&, SupportsDNSPrefetch&);
 
   static nsIDNSService::DNSFlags PriorityToDNSServiceFlags(Priority);
+
+  // Sends speculative lookups from a content process to the parent: over
+  // PBackground when network.dns.prefetch_off_main_thread is set, so they
+  // don't wait for the parent's main thread, otherwise over PNecko.
+  static void SendPrefetches(nsTArray<net::HTMLDNSPrefetchArgs>&& aPrefetches);
+
+  // Issues a lookup received over PBackground, on the background thread.
+  static void PrefetchOffMainThread(const net::HTMLDNSPrefetchArgs& aArgs);
 
  private:
   static nsresult Prefetch(
