@@ -77,13 +77,28 @@ add_task(async function () {
     await forceSaveState();
 
     win = SessionStore.undoCloseWindow(0);
-    await TestUtils.topicObserved(
+    let windowRestored = TestUtils.topicObserved(
       "sessionstore-single-window-restored",
       subject => subject == win
     );
-    await BrowserTestUtils.browserLoaded(win.gBrowser.selectedBrowser, {
-      wantLoad: url,
+    // The selected tab can finish restoring before the restored notification
+    // arrives, so its restore is awaited from the moment tabs can exist.
+    await BrowserTestUtils.waitForEvent(win, "DOMContentLoaded");
+    let selectedTabRestored = new Promise(resolve => {
+      win.addEventListener("SSTabRestored", function onRestored(event) {
+        if (event.target == win.gBrowser.selectedTab) {
+          win.removeEventListener("SSTabRestored", onRestored);
+          resolve();
+        }
+      });
     });
+    await windowRestored;
+    await selectedTabRestored;
+    is(
+      win.gBrowser.currentURI.spec,
+      url,
+      `the selected tab has restored ${url}`
+    );
     await TabStateFlusher.flush(win.gBrowser.selectedBrowser);
 
     is(win.gURLBar.value, "", "URL bar should be empty");
