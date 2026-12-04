@@ -110,7 +110,9 @@ python3 .agents/skills/bug-filing/attach-to-bug.py --bug <N> --file <path> \
     --summary '<attachment description>' --comment-file <path>
 ```
 It reads the API key from `api_key` under `[bugzilla.mozilla.org]` in
-`~/.config/python-bugzilla/bugzillarc`, and prints the new attachment's URL.
+`~/.config/python-bugzilla/bugzillarc`, and prints the new attachment's URL,
+then the URL of the comment that holds it. Link that comment, not the bug, from
+a review or another bug.
 `--comment '<text>'` takes the comment inline, for short text without quotes.
 `--help` lists the other options, e.g. `--file-name`.
 
