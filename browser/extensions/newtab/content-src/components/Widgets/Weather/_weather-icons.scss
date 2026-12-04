@@ -14,7 +14,15 @@
       stroke: currentColor;
     }
 
-    &.iconId1 { content: url('chrome://browser/skin/weather/sunny.svg'); }
+    &.iconId1 {
+      content: url('chrome://browser/skin/weather/sunny.svg');
+
+      /* sunny.svg is also used by the urlbar, so the color is set here instead of in the SVG. */
+      @media (prefers-contrast: no-preference) {
+        -moz-context-properties: fill;
+        fill: var(--icon-color-warning);
+      }
+    }
     &.iconId2 { content: url('chrome://browser/skin/weather/mostly-sunny.svg'); }
     &:is(.iconId3, .iconId4, .iconId6) { content: url('chrome://browser/skin/weather/partly-sunny.svg'); }
     &.iconId5 { content: url('chrome://browser/skin/weather/hazy-sunshine.svg'); }

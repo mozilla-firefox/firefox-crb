@@ -162,6 +162,12 @@
 
     &.iconId1 {
       content: url('chrome://browser/skin/weather/sunny.svg');
+
+      /* sunny.svg is also used by the urlbar, so the color is set here instead of in the SVG. */
+      @media (prefers-contrast: no-preference) {
+        -moz-context-properties: fill;
+        fill: var(--icon-color-warning);
+      }
     }
 
     &.iconId2 {
