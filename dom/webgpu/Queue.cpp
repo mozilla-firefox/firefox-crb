@@ -26,6 +26,7 @@
 #include "mozilla/dom/WebGPUBinding.h"
 #include "mozilla/ipc/SharedMemoryHandle.h"
 #include "mozilla/ipc/SharedMemoryMapping.h"
+#include "mozilla/layers/CanvasDrawEventRecorder.h"
 #include "nsLayoutUtils.h"
 
 namespace mozilla::webgpu {
@@ -379,6 +380,8 @@ void Queue::CopyExternalImageToTexture(
     const dom::GPUCopyExternalImageSourceInfo& aSource,
     const dom::GPUCopyExternalImageDestInfo& aDestination,
     const dom::GPUExtent3D& aCopySize, ErrorResult& aRv) {
+  layers::AutoCanvasReadbackReason readbackReason(
+      layers::CanvasWaitReason::WebGPUCopy);
   if (aSource.mOrigin.IsRangeEnforcedUnsignedLongSequence()) {
     auto seq = aSource.mOrigin.GetAsRangeEnforcedUnsignedLongSequence();
     if (seq.Length() > 2) {

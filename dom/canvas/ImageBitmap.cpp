@@ -32,6 +32,7 @@
 #include "mozilla/gfx/Logging.h"
 #include "mozilla/gfx/Scale.h"
 #include "mozilla/gfx/Swizzle.h"
+#include "mozilla/layers/CanvasDrawEventRecorder.h"
 #include "nsGlobalWindowInner.h"
 #include "nsIAsyncInputStream.h"
 #include "nsISerialEventTarget.h"
@@ -1816,6 +1817,8 @@ already_AddRefed<Promise> ImageBitmap::Create(
     const Maybe<gfx::IntRect>& aCropRect, const ImageBitmapOptions& aOptions,
     ErrorResult& aRv) {
   MOZ_ASSERT(aGlobal);
+  layers::AutoCanvasReadbackReason readbackReason(
+      layers::CanvasWaitReason::ImageBitmap);
 
   RefPtr<Promise> promise = Promise::Create(aGlobal, aRv);
 

@@ -36,6 +36,7 @@
 #include "mozilla/dom/VideoFrameBinding.h"
 #include "mozilla/gfx/2D.h"
 #include "mozilla/gfx/Swizzle.h"
+#include "mozilla/layers/CanvasDrawEventRecorder.h"
 #include "mozilla/layers/LayersSurfaces.h"
 #include "mozilla/webgpu/ExternalTexture.h"
 #include "nsIPrincipal.h"
@@ -1535,6 +1536,8 @@ already_AddRefed<VideoFrame> VideoFrame::Constructor(
 already_AddRefed<VideoFrame> VideoFrame::Constructor(
     const GlobalObject& aGlobal, HTMLCanvasElement& aCanvasElement,
     const VideoFrameInit& aInit, ErrorResult& aRv) {
+  layers::AutoCanvasReadbackReason readbackReason(
+      layers::CanvasWaitReason::VideoFrame);
   nsCOMPtr<nsIGlobalObject> global = do_QueryInterface(aGlobal.GetAsSupports());
   if (!global) {
     aRv.Throw(NS_ERROR_FAILURE);
@@ -1651,6 +1654,8 @@ already_AddRefed<VideoFrame> VideoFrame::Constructor(
 already_AddRefed<VideoFrame> VideoFrame::Constructor(
     const GlobalObject& aGlobal, OffscreenCanvas& aOffscreenCanvas,
     const VideoFrameInit& aInit, ErrorResult& aRv) {
+  layers::AutoCanvasReadbackReason readbackReason(
+      layers::CanvasWaitReason::VideoFrame);
   nsCOMPtr<nsIGlobalObject> global = do_QueryInterface(aGlobal.GetAsSupports());
   if (!global) {
     aRv.Throw(NS_ERROR_FAILURE);
@@ -1709,6 +1714,8 @@ already_AddRefed<VideoFrame> VideoFrame::Constructor(
 already_AddRefed<VideoFrame> VideoFrame::Constructor(
     const GlobalObject& aGlobal, ImageBitmap& aImageBitmap,
     const VideoFrameInit& aInit, ErrorResult& aRv) {
+  layers::AutoCanvasReadbackReason readbackReason(
+      layers::CanvasWaitReason::VideoFrame);
   nsCOMPtr<nsIGlobalObject> global = do_QueryInterface(aGlobal.GetAsSupports());
   if (!global) {
     aRv.Throw(NS_ERROR_FAILURE);

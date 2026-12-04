@@ -14,6 +14,7 @@
 #include "mozilla/dom/CanvasRenderingContext2D.h"
 #include "mozilla/dom/OffscreenCanvasRenderingContext2D.h"
 #include "mozilla/glean/DomCanvasMetrics.h"
+#include "mozilla/layers/CanvasDrawEventRecorder.h"
 #include "mozilla/webgpu/CanvasContext.h"
 #include "nsContentUtils.h"
 #include "nsDOMJSUtils.h"
@@ -69,8 +70,12 @@ void CanvasRenderingContextHelper::ToBlob(
 
   int32_t format = 0;
   auto imageSize = gfx::IntSize{elementSize.width, elementSize.height};
-  UniquePtr<uint8_t[]> imageBuffer =
-      GetImageBuffer(aExtractionBehavior, &format, &imageSize);
+  UniquePtr<uint8_t[]> imageBuffer;
+  {
+    layers::AutoCanvasReadbackReason readbackReason(
+        layers::CanvasWaitReason::Encode);
+    imageBuffer = GetImageBuffer(aExtractionBehavior, &format, &imageSize);
+  }
   RefPtr<EncodeCompleteCallback> callback = aCallback;
 
   aRv = ImageEncoder::ExtractDataAsync(

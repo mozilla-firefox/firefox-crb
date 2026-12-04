@@ -674,6 +674,19 @@ class CanvasRenderingContext2D : public nsICanvasRenderingContextInternal,
 
   static MOZ_THREAD_LOCAL(mozilla::gfx::DrawTarget*) sErrorTarget;
 
+  enum class TelemetrySizeClass : uint8_t { Tiny, Small, Medium, Large, Count };
+
+  // Number of contexts in this process that have a buffer provider, per size
+  // class.
+  static mozilla::Atomic<uint32_t>
+      sLiveTargets[size_t(TelemetrySizeClass::Count)];
+
+  TelemetrySizeClass GetTelemetrySizeClass() const;
+  nsLiteralCString GetTelemetryBackendLabel() const;
+  void RecordNewTargetTelemetry();
+  void ForgetLiveTargetTelemetry();
+  void RecordReadbackTelemetry();
+
   void SetTransformInternal(const mozilla::gfx::Matrix& aTransform);
 
   // Some helpers.  Doesn't modify a color on failure.
@@ -938,6 +951,12 @@ class CanvasRenderingContext2D : public nsICanvasRenderingContextInternal,
   bool mWillReadFrequently = false;
   // Whether to force software rendering
   bool mForceSoftwareRendering = false;
+  // Whether the canvas was drawn to since the last getImageData call.
+  bool mDrawnSinceReadback = false;
+  // Number of getImageData calls that followed drawing, for telemetry.
+  uint32_t mReadbacksAfterDrawing = 0;
+  // The size class under which this context is counted in sLiveTargets.
+  mozilla::Maybe<TelemetrySizeClass> mLiveTargetSizeClass;
   // Whether or not we have already shutdown.
   bool mHasShutdown = false;
   // Whether or not remote canvas is currently unavailable.

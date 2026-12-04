@@ -5,13 +5,17 @@
 #include "CanvasDrawEventRecorder.h"
 
 #include "RecordedCanvasEventImpl.h"
+#include "mozilla/ScopeExit.h"
 #include "mozilla/StaticPrefs_gfx.h"
+#include "mozilla/TimeStamp.h"
 #include "mozilla/dom/WorkerCommon.h"
 #include "mozilla/dom/WorkerPrivate.h"
 #include "mozilla/dom/WorkerRef.h"
 #include "mozilla/dom/WorkerRunnable.h"
+#include "mozilla/glean/DomCanvasMetrics.h"
 #include "mozilla/layers/SharedSurfacesChild.h"
 #include "mozilla/layers/TextureRecorded.h"
+#include "nsXULAppAPI.h"
 
 namespace mozilla {
 namespace layers {
@@ -126,8 +130,65 @@ int64_t CanvasDrawEventRecorder::CreateCheckpoint() {
   return checkpoint;
 }
 
-bool CanvasDrawEventRecorder::WaitForCheckpoint(int64_t aCheckpoint) {
+static thread_local CanvasWaitReason sCurrentReadbackReason =
+    CanvasWaitReason::Other;
+
+AutoCanvasReadbackReason::AutoCanvasReadbackReason(CanvasWaitReason aReason)
+    : mPrevious(sCurrentReadbackReason) {
+  sCurrentReadbackReason = aReason;
+}
+
+AutoCanvasReadbackReason::~AutoCanvasReadbackReason() {
+  sCurrentReadbackReason = mPrevious;
+}
+
+/* static */
+CanvasWaitReason AutoCanvasReadbackReason::Current() {
+  return sCurrentReadbackReason;
+}
+
+/* static */
+nsLiteralCString AutoCanvasReadbackReason::Label(CanvasWaitReason aReason) {
+  switch (aReason) {
+    case CanvasWaitReason::GetImageData:
+      return "get_image_data"_ns;
+    case CanvasWaitReason::DrawImage:
+      return "draw_image"_ns;
+    case CanvasWaitReason::Encode:
+      return "encode"_ns;
+    case CanvasWaitReason::ImageBitmap:
+      return "image_bitmap"_ns;
+    case CanvasWaitReason::WebGLUpload:
+      return "webgl_upload"_ns;
+    case CanvasWaitReason::Pattern:
+      return "pattern"_ns;
+    case CanvasWaitReason::WebGPUCopy:
+      return "webgpu_copy"_ns;
+    case CanvasWaitReason::VideoFrame:
+      return "video_frame"_ns;
+    case CanvasWaitReason::Backpressure:
+      return "backpressure"_ns;
+    case CanvasWaitReason::Other:
+      break;
+  }
+  return "other"_ns;
+}
+
+bool CanvasDrawEventRecorder::WaitForCheckpoint(int64_t aCheckpoint,
+                                                CanvasWaitReason aReason) {
   NS_ASSERT_OWNINGTHREAD(CanvasDrawEventRecorder);
+
+  Maybe<TimeStamp> start;
+  if (XRE_IsContentProcess()) {
+    start = Some(TimeStamp::Now());
+  }
+  auto recordWait = MakeScopeExit([&] {
+    if (start) {
+      glean::canvas::remote_wait_time
+          .Get(AutoCanvasReadbackReason::Label(aReason))
+          .AccumulateRawDuration(TimeStamp::Now() - *start);
+    }
+  });
 
   uint32_t spinCount = mMaxSpinCount;
   do {
@@ -192,7 +253,8 @@ gfx::ContiguousBuffer& CanvasDrawEventRecorder::GetContiguousBuffer(
       // We wait for (eventCount - 1), as we check and signal in the translator
       // during the play event, before the processedCount has been updated.
       useRecycledBuffer = true;
-      if (!WaitForCheckpoint(mRecycledBuffers.front().eventCount - 1)) {
+      if (!WaitForCheckpoint(mRecycledBuffers.front().eventCount - 1,
+                             CanvasWaitReason::Backpressure)) {
         // The wait failed or we're shutting down, just return an empty buffer.
         mCurrentBuffer = CanvasBuffer();
         return mCurrentBuffer;

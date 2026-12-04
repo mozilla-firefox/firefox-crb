@@ -84,8 +84,10 @@
 #include "mozilla/gfx/PatternHelpers.h"
 #include "mozilla/gfx/Swizzle.h"
 #include "mozilla/gfx/Tools.h"
+#include "mozilla/glean/DomCanvasMetrics.h"
 #include "mozilla/intl/BidiEmbeddingLevel.h"
 #include "mozilla/layers/CanvasClient.h"
+#include "mozilla/layers/CanvasDrawEventRecorder.h"
 #include "mozilla/layers/ImageBridgeChild.h"
 #include "mozilla/layers/PersistentBufferProvider.h"
 #include "mozilla/layers/WebRenderCanvasRenderer.h"
@@ -1218,6 +1220,92 @@ void CanvasRenderingContext2D::ContextState::SetGradientStyle(
 // Initialize our static variables.
 MOZ_THREAD_LOCAL(uintptr_t) CanvasRenderingContext2D::sNumLivingContexts;
 MOZ_THREAD_LOCAL(DrawTarget*) CanvasRenderingContext2D::sErrorTarget;
+Atomic<uint32_t> CanvasRenderingContext2D::sLiveTargets[size_t(
+    CanvasRenderingContext2D::TelemetrySizeClass::Count)];
+
+static constexpr nsLiteralCString kTelemetrySizeClassLabels[] = {
+    "tiny"_ns, "small"_ns, "medium"_ns, "large"_ns};
+
+CanvasRenderingContext2D::TelemetrySizeClass
+CanvasRenderingContext2D::GetTelemetrySizeClass() const {
+  int64_t area = int64_t(mWidth) * mHeight;
+  if (std::min(mWidth, mHeight) < 16) {
+    return TelemetrySizeClass::Tiny;
+  }
+  if (area < 128 * 128) {
+    return TelemetrySizeClass::Small;
+  }
+  if (area < 512 * 512) {
+    return TelemetrySizeClass::Medium;
+  }
+  return TelemetrySizeClass::Large;
+}
+
+nsLiteralCString CanvasRenderingContext2D::GetTelemetryBackendLabel() const {
+  if (mBufferProvider && mBufferProvider->IsRemote()) {
+    return "remote"_ns;
+  }
+  if (UseSoftwareRendering()) {
+    return "local_wrf"_ns;
+  }
+  if (!mAllowAcceleration) {
+    return "local_demoted"_ns;
+  }
+  return "local"_ns;
+}
+
+void CanvasRenderingContext2D::RecordNewTargetTelemetry() {
+  if (!XRE_IsContentProcess()) {
+    return;
+  }
+  ForgetLiveTargetTelemetry();
+  TelemetrySizeClass sizeClass = GetTelemetrySizeClass();
+  const nsLiteralCString& sizeLabel =
+      kTelemetrySizeClassLabels[size_t(sizeClass)];
+  glean::canvas::context_2d_targets.Get(GetTelemetryBackendLabel(), sizeLabel)
+      .Add();
+  uint32_t live = sLiveTargets[size_t(sizeClass)]++;
+  glean::canvas::live_2d_targets_at_creation.Get(sizeLabel)
+      .AccumulateSingleSample(live);
+  mLiveTargetSizeClass = Some(sizeClass);
+}
+
+void CanvasRenderingContext2D::ForgetLiveTargetTelemetry() {
+  if (mLiveTargetSizeClass) {
+    sLiveTargets[size_t(*mLiveTargetSizeClass)]--;
+    mLiveTargetSizeClass = Nothing();
+  }
+}
+
+void CanvasRenderingContext2D::RecordReadbackTelemetry() {
+  if (!mDrawnSinceReadback || !XRE_IsContentProcess()) {
+    return;
+  }
+  mDrawnSinceReadback = false;
+  ++mReadbacksAfterDrawing;
+  const char* threshold;
+  switch (mReadbacksAfterDrawing) {
+    case 1:
+      threshold = "at_least_1";
+      break;
+    case 2:
+      threshold = "at_least_2";
+      break;
+    case 10:
+      threshold = "at_least_10";
+      break;
+    case 100:
+      threshold = "at_least_100";
+      break;
+    default:
+      return;
+  }
+  nsAutoCString key(GetTelemetryBackendLabel());
+  key.Append('_');
+  key.Append(kTelemetrySizeClassLabels[size_t(GetTelemetrySizeClass())]);
+  glean::canvas::readback_canvases_2d.Get(key, nsDependentCString(threshold))
+      .Add();
+}
 
 // Helpers to map Canvas2D WebIDL enum values to gfx constants for rendering.
 static JoinStyle CanvasToGfx(CanvasLineJoin aJoin) {
@@ -1403,6 +1491,7 @@ void CanvasRenderingContext2D::ResetBitmap(bool aFreeBuffer) {
   mTarget = nullptr;
   if (aFreeBuffer) {
     mBufferProvider = nullptr;
+    ForgetLiveTargetTelemetry();
   } else if (mBufferProvider) {
     // Try to keep the buffer around. However, we still need to clear the
     // contents as if it was recreated before next use.
@@ -1564,6 +1653,7 @@ void CanvasRenderingContext2D::StyleColorToString(const nscolor& aColor,
 
 nsresult CanvasRenderingContext2D::Redraw() {
   mFrameCaptureState = FrameCaptureState::DIRTY;
+  mDrawnSinceReadback = true;
 
   if (mIsEntireFrameInvalid) {
     return NS_OK;
@@ -1585,6 +1675,7 @@ nsresult CanvasRenderingContext2D::Redraw() {
 
 void CanvasRenderingContext2D::Redraw(const gfx::Rect& aR) {
   mFrameCaptureState = FrameCaptureState::DIRTY;
+  mDrawnSinceReadback = true;
 
   ++mInvalidateCount;
 
@@ -1611,6 +1702,7 @@ void CanvasRenderingContext2D::DidRefresh() {}
 
 void CanvasRenderingContext2D::RedrawUser(const gfxRect& aR) {
   mFrameCaptureState = FrameCaptureState::DIRTY;
+  mDrawnSinceReadback = true;
 
   if (mIsEntireFrameInvalid) {
     ++mInvalidateCount;
@@ -1908,6 +2000,8 @@ bool CanvasRenderingContext2D::EnsureTarget(ErrorResult& aError,
   mBufferNeedsClear = false;
   mTargetNeedsClipsAndTransforms = false;
 
+  RecordNewTargetTelemetry();
+
   RegisterAllocation();
   AddZoneWaitingForGC();
 
@@ -1920,10 +2014,12 @@ bool CanvasRenderingContext2D::EnsureTarget(ErrorResult& aError,
   }
   // EnsureTarget hasn't drawn anything. Preserve mFrameCaptureState.
   FrameCaptureState captureState = mFrameCaptureState;
+  bool drawnSinceReadback = mDrawnSinceReadback;
   // Calling Redraw() tells our invalidation machinery that the entire
   // canvas is already invalid, which can speed up future drawing.
   Redraw();
   mFrameCaptureState = captureState;
+  mDrawnSinceReadback = drawnSinceReadback;
 
   return true;
 }
@@ -1959,6 +2055,7 @@ void CanvasRenderingContext2D::SetErrorState() {
 
   mTarget = sErrorTarget.get();
   mBufferProvider = nullptr;
+  ForgetLiveTargetTelemetry();
 
   // clear transforms, clips, etc.
   SetInitialState();
@@ -2674,6 +2771,7 @@ already_AddRefed<CanvasGradient> CanvasRenderingContext2D::CreateConicGradient(
 already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(
     const CanvasImageSource& aSource, const nsAString& aRepeat,
     ErrorResult& aError) {
+  AutoCanvasReadbackReason readbackReason(CanvasWaitReason::Pattern);
   CanvasPattern::RepeatMode repeatMode = CanvasPattern::RepeatMode::NOREPEAT;
 
   if (aRepeat.IsEmpty() || aRepeat.EqualsLiteral("repeat")) {
@@ -3440,6 +3538,7 @@ void CanvasRenderingContext2D::ClearRect(double aX, double aY, double aW,
 void CanvasRenderingContext2D::FillRect(double aX, double aY, double aW,
                                         double aH) {
   mFeatureUsage |= CanvasFeatureUsage::FillRect;
+  AutoCanvasReadbackReason readbackReason(CanvasWaitReason::Pattern);
 
   if (!ValidateRect(aX, aY, aW, aH, true)) {
     return;
@@ -3525,6 +3624,7 @@ void CanvasRenderingContext2D::FillRect(double aX, double aY, double aW,
 
 void CanvasRenderingContext2D::StrokeRect(double aX, double aY, double aW,
                                           double aH) {
+  AutoCanvasReadbackReason readbackReason(CanvasWaitReason::Pattern);
   if (!aW && !aH) {
     return;
   }
@@ -3664,6 +3764,7 @@ void CanvasRenderingContext2D::FillImpl(const gfx::Path& aPath) {
 }
 
 void CanvasRenderingContext2D::Fill(const CanvasWindingRule& aWinding) {
+  AutoCanvasReadbackReason readbackReason(CanvasWaitReason::Pattern);
   EnsureTargetAndUserSpacePath(aWinding);
   if (!IsTargetValid()) {
     return;
@@ -3676,6 +3777,7 @@ void CanvasRenderingContext2D::Fill(const CanvasWindingRule& aWinding) {
 
 void CanvasRenderingContext2D::Fill(const CanvasPath& aPath,
                                     const CanvasWindingRule& aWinding) {
+  AutoCanvasReadbackReason readbackReason(CanvasWaitReason::Pattern);
   EnsureTarget();
   if (!IsTargetValid()) {
     return;
@@ -3726,6 +3828,7 @@ void CanvasRenderingContext2D::StrokeImpl(const gfx::Path& aPath) {
 }
 
 void CanvasRenderingContext2D::Stroke() {
+  AutoCanvasReadbackReason readbackReason(CanvasWaitReason::Pattern);
   mFeatureUsage |= CanvasFeatureUsage::Stroke;
 
   EnsureTargetAndUserSpacePath();
@@ -3739,6 +3842,7 @@ void CanvasRenderingContext2D::Stroke() {
 }
 
 void CanvasRenderingContext2D::Stroke(const CanvasPath& aPath) {
+  AutoCanvasReadbackReason readbackReason(CanvasWaitReason::Pattern);
   EnsureTarget();
   if (!IsTargetValid()) {
     return;
@@ -5220,6 +5324,7 @@ UniquePtr<TextMetrics> CanvasRenderingContext2D::DrawOrMeasureText(
     const nsAString& aText, float aX, float aY,
     const Optional<double>& aMaxWidth, TextDrawOperation aOp,
     ErrorResult& aError) {
+  AutoCanvasReadbackReason readbackReason(CanvasWaitReason::Pattern);
   RefPtr<gfxFontGroup> currentFontStyle = GetCurrentFontStyle();
   if (NS_WARN_IF(!currentFontStyle)) {
     aError = NS_ERROR_FAILURE;
@@ -6116,6 +6221,7 @@ bool CanvasRenderingContext2D::MaybeAccelerateForDrawImage(
   if (mBufferProvider && !mBufferProvider->IsAccelerated()) {
     // The kept buffer was going to be cleared anyway.
     mBufferProvider = nullptr;
+    ForgetLiveTargetTelemetry();
     mBufferNeedsClear = false;
   }
   return true;
@@ -6128,6 +6234,7 @@ void CanvasRenderingContext2D::DrawImage(const CanvasImageSource& aImage,
                                          uint8_t aOptional_argc,
                                          ErrorResult& aError) {
   MOZ_ASSERT(aOptional_argc == 0 || aOptional_argc == 2 || aOptional_argc == 6);
+  AutoCanvasReadbackReason readbackReason(CanvasWaitReason::DrawImage);
 
   if (!ValidateRect(aDx, aDy, aDw, aDh, true)) {
     return;
@@ -6936,6 +7043,9 @@ nsresult CanvasRenderingContext2D::GetImageDataArray(
   if (!GetBufferProvider() && !EnsureTarget()) {
     return NS_ERROR_FAILURE;
   }
+
+  RecordReadbackTelemetry();
+  AutoCanvasReadbackReason readbackReason(CanvasWaitReason::GetImageData);
 
   RefPtr<SourceSurface> snapshot = mBufferProvider->BorrowSnapshot();
   if (!snapshot) {

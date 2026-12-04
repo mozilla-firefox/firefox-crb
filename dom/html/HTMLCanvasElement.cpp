@@ -41,6 +41,7 @@
 #include "mozilla/dom/VideoStreamTrack.h"
 #include "mozilla/gfx/PrintTargetSkPDF.h"
 #include "mozilla/gfx/Rect.h"
+#include "mozilla/layers/CanvasDrawEventRecorder.h"
 #include "mozilla/layers/CanvasRenderer.h"
 #include "mozilla/layers/WebRenderCanvasRenderer.h"
 #include "mozilla/layers/WebRenderUserData.h"
@@ -1076,6 +1077,8 @@ nsresult HTMLCanvasElement::ExtractData(JSContext* aCx,
                                         nsAString& aType,
                                         const nsAString& aOptions,
                                         nsIInputStream** aStream) {
+  layers::AutoCanvasReadbackReason readbackReason(
+      layers::CanvasWaitReason::Encode);
   // Check site-specific permission and display prompt if appropriate.
   // If no permission, return all-white, opaque image data.
   CanvasUtils::ImageExtraction extractionBehaviour =

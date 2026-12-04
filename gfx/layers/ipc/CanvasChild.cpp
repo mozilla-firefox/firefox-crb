@@ -19,6 +19,7 @@
 #include "mozilla/gfx/Rect.h"
 #include "mozilla/gfx/Tools.h"
 #include "mozilla/gfx/gfxVars.h"
+#include "mozilla/glean/DomCanvasMetrics.h"
 #include "mozilla/ipc/Endpoint.h"
 #include "mozilla/ipc/ProcessChild.h"
 #include "mozilla/ipc/SharedMemoryHandle.h"
@@ -27,6 +28,7 @@
 #include "mozilla/layers/SourceSurfaceSharedData.h"
 #include "nsICanvasRenderingContextInternal.h"
 #include "nsIObserverService.h"
+#include "nsXULAppAPI.h"
 
 namespace mozilla {
 namespace layers {
@@ -691,6 +693,13 @@ already_AddRefed<gfx::DataSourceSurface> CanvasChild::GetDataSurface(
     return nullptr;
   }
 
+  CanvasWaitReason reason = AutoCanvasReadbackReason::Current();
+  if (XRE_IsContentProcess()) {
+    glean::canvas::remote_readback_size
+        .Get(AutoCanvasReadbackReason::Label(reason))
+        .Accumulate(sizeRequired);
+  }
+
   // Shmem is only valid if the surface is the latest snapshot (not detached).
   if (!aDetached) {
     // If there is a shmem associated with this snapshot id, then we want to try
@@ -703,7 +712,7 @@ already_AddRefed<gfx::DataSourceSurface> CanvasChild::GetDataSurface(
       MOZ_RELEASE_ASSERT(shmemPtr);
       mRecorder->RecordEvent(RecordedPrepareShmem(aTextureOwnerId));
       auto checkpoint = CreateCheckpoint();
-      if (NS_WARN_IF(!mRecorder->WaitForCheckpoint(checkpoint))) {
+      if (NS_WARN_IF(!mRecorder->WaitForCheckpoint(checkpoint, reason))) {
         return nullptr;
       }
       auto* closure =
@@ -731,7 +740,7 @@ already_AddRefed<gfx::DataSourceSurface> CanvasChild::GetDataSurface(
 
   RecordEvent(RecordedGetDataForSurface(mNextDataSurfaceShmemId, aSurface));
   auto checkpoint = CreateCheckpoint();
-  if (NS_WARN_IF(!mRecorder->WaitForCheckpoint(checkpoint))) {
+  if (NS_WARN_IF(!mRecorder->WaitForCheckpoint(checkpoint, reason))) {
     return nullptr;
   }
 

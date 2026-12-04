@@ -111,3 +111,147 @@ canvas:
       - gfx-telemetry-alerts@mozilla.com
       - rhunt@mozilla.com
     expires: never
+
+  context_2d_targets:
+    type: dual_labeled_counter
+    description: >
+      Number of 2D canvas contexts that got a draw target, by backend and
+      canvas size. This is the denominator for canvas.readback_canvases_2d.
+      A context is counted again if its target is recreated, for example after
+      a resize or a demotion from acceleration.
+    dual_labels:
+      key:
+        description: >
+          Backend at the time of creation: remote, local, local_wrf (local
+          because of willReadFrequently or forceSoftwareRendering) or
+          local_demoted (local because acceleration was disabled for this
+          context after it was accelerated).
+      category:
+        labels:
+          - tiny
+          - small
+          - medium
+          - large
+        description: >
+          Canvas area: tiny (a side shorter than 16px), small (below 128x128),
+          medium (below 512x512) or large.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2101661
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2101661
+    notification_emails:
+      - gfx-telemetry-alerts@mozilla.com
+      - mstange@mozilla.com
+    expires: 170
+
+  readback_canvases_2d:
+    type: dual_labeled_counter
+    description: >
+      Number of 2D canvas contexts that reached a given number of
+      getImageData calls that followed drawing. A readback counts only if the
+      canvas was drawn to since the previous readback, because those are the
+      readbacks that have to wait for pending drawing. A context is counted
+      once for each threshold it reaches, so the at_least_1 category includes
+      all contexts in the at_least_2 category and so on. The key is
+      "<backend>_<size>", using the labels of canvas.context_2d_targets, and
+      describes the context at the time it reached the threshold.
+    dual_labels:
+      key:
+        description: >
+          Backend and size class, such as remote_large or local_wrf_small.
+      category:
+        labels:
+          - at_least_1
+          - at_least_2
+          - at_least_10
+          - at_least_100
+        description: Number of readbacks after drawing that was reached.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2101661
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2101661
+    notification_emails:
+      - gfx-telemetry-alerts@mozilla.com
+      - mstange@mozilla.com
+    expires: 170
+
+  remote_wait_time:
+    type: labeled_timing_distribution
+    time_unit: microsecond
+    description: >
+      Time a content process thread waits for the remote canvas process to
+      catch up. This covers every synchronous readback of remote canvas pixels
+      and every wait for free recording buffers. The label is the canvas API
+      that caused the wait. A readback moves between APIs when canvases change
+      backend (for example, from drawImage of a remote canvas into a local one
+      to getImageData on a remote one), so compare the sum across labels.
+    labels:
+      - get_image_data
+      - draw_image
+      - encode
+      - image_bitmap
+      - webgl_upload
+      - pattern
+      - webgpu_copy
+      - video_frame
+      - other
+      - backpressure
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2101661
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2101661
+    notification_emails:
+      - gfx-telemetry-alerts@mozilla.com
+      - mstange@mozilla.com
+    expires: 170
+
+  remote_readback_size:
+    type: labeled_memory_distribution
+    memory_unit: byte
+    description: >
+      Size of each synchronous readback of remote canvas pixels into the
+      content process, labeled like canvas.remote_wait_time.
+    labels:
+      - get_image_data
+      - draw_image
+      - encode
+      - image_bitmap
+      - webgl_upload
+      - pattern
+      - webgpu_copy
+      - video_frame
+      - other
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2101661
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2101661
+    notification_emails:
+      - gfx-telemetry-alerts@mozilla.com
+      - mstange@mozilla.com
+    expires: 170
+
+  live_2d_targets_at_creation:
+    type: labeled_custom_distribution
+    description: >
+      When a 2D canvas context gets a draw target, the number of 2D canvas
+      contexts in the same process and size class that already have one.
+      Labeled by size class (see canvas.context_2d_targets). This estimates
+      how many contexts and shared memory handles accelerating small canvases
+      would add.
+    range_min: 0
+    range_max: 1000
+    bucket_count: 50
+    histogram_type: exponential
+    labels:
+      - tiny
+      - small
+      - medium
+      - large
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2101661
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2101661
+    notification_emails:
+      - gfx-telemetry-alerts@mozilla.com
+      - mstange@mozilla.com
+    expires: 170
