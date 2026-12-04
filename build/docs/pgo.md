@@ -74,6 +74,30 @@ flowchart LR
    Android `*-shippable-lite` builds, and `linux64-aarch64-shippable`, which
    uses the x86_64 data of `linux64-shippable`.
 
+### Android
+
+The Android `generate-profile-*` tasks run
+{searchfox}`testing/mozharness/scripts/android_emulator_pgo.py` instead of
+`profileserver.py`. It installs the instrumented GeckoView test runner in an
+Android emulator, starts it through Marionette with the same `profileserver`
+prefs, and loads `build/pgo/index.html?android=true` from a server on the host.
+
+With `android=true`, `index.html` trains on a smaller corpus: the layout and
+form pages, SunSpider and Speedometer. It skips the Talos singletons, Web
+Audio and image decoding. It doesn't run JetStream 3 either, even though the
+tasks fetch `pgo-extended-corpus`.
+
+The emulator depends on the architecture:
+
+- `android-x86_64-*`: an x86_64 emulator on a Linux worker with KVM.
+- `android-aarch64-*`: an arm64 emulator on a macOS arm64 worker.
+- `android-arm-*`: an x86 emulator, which runs the ARM build through
+  translation. It is too slow for the benchmarks to finish, so
+  `pgo_slow_emulator` in its mozharness config makes them run for a fixed
+  time instead.
+
+The task uploads a screen recording of the training run, `pgo-training.mp4`.
+
 ### sccache and PGO
 
 - The instrumented build uses sccache only outside release branches, such as
