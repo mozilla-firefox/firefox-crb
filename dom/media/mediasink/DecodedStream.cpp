@@ -5,6 +5,7 @@
 #include "DecodedStream.h"
 
 #include "AudioDecoderInputTrack.h"
+#include "AudioSink.h"
 #include "MediaData.h"
 #include "MediaDecoderStateMachine.h"
 #include "MediaQueue.h"
@@ -855,25 +856,30 @@ void DecodedStream::SendAudio(const PrincipalHandle& aPrincipalHandle) {
   TRACE("DecodedStream::SendAudio");
   // It's OK to hold references to the AudioData because AudioData
   // is ref-counted.
-  AutoTArray<RefPtr<AudioData>, 10> audio;
-  mAudioQueue.GetElementsAfter(mData->mNextAudioTime, &audio);
+  AutoTArray<RefPtr<AudioData>, 10> queued;
+  mAudioQueue.GetElementsAfter(mData->mNextAudioTime, &queued);
 
-  // This will happen everytime when the media sink switches from `AudioSink` to
-  // `DecodedStream`. If we don't insert the silence then the A/V will be out of
-  // sync.
-  RefPtr<AudioData> nextAudio = audio.IsEmpty() ? nullptr : audio[0];
-  if (RefPtr<AudioData> silence = CreateSilenceDataIfGapExists(nextAudio)) {
-    LOG_DS(LogLevel::Verbose, "Detect a gap in audio, insert silence={}",
-           silence->Frames());
-    audio.InsertElementAt(0, silence);
+  // Fill the gap before each packet, including the one left every time the
+  // media sink switches from `AudioSink` to `DecodedStream`. Otherwise the A/V
+  // will be out of sync.
+  AutoTArray<RefPtr<AudioData>, 10> audio;
+  for (RefPtr<AudioData>& data : queued) {
+    // A packet without frames has no first frame to hold, and leaves the gap
+    // to be filled before the next packet.
+    if (RefPtr<AudioData> gap =
+            data->Frames() ? CreateGapDataIfGapExists(*data) : nullptr) {
+      mData->mAudioFramesWritten += gap->Frames();
+      audio.AppendElement(std::move(gap));
+    }
+    mData->mAudioFramesWritten += data->Frames();
+    audio.AppendElement(std::move(data));
   }
 
   // Append data which hasn't been sent to audio track before.
   mData->mAudioTrack->AppendData(audio, aPrincipalHandle);
-  for (uint32_t i = 0; i < audio.Length(); ++i) {
-    CheckIsDataAudible(audio[i]);
-    mData->mNextAudioTime = audio[i]->GetEndTime();
-    mData->mAudioFramesWritten += audio[i]->Frames();
+  for (const RefPtr<AudioData>& data : audio) {
+    CheckIsDataAudible(data);
+    mData->mNextAudioTime = data->GetEndTime();
   }
 
   if (mAudioQueue.IsFinished() && !mData->mHaveSentFinishAudio) {
@@ -882,39 +888,42 @@ void DecodedStream::SendAudio(const PrincipalHandle& aPrincipalHandle) {
   }
 }
 
-already_AddRefed<AudioData> DecodedStream::CreateSilenceDataIfGapExists(
-    RefPtr<AudioData>& aNextAudio) {
+already_AddRefed<AudioData> DecodedStream::CreateGapDataIfGapExists(
+    const AudioData& aNextAudio) {
   AssertOwnerThread();
-  if (!aNextAudio) {
-    return nullptr;
-  }
   CheckedInt64 audioWrittenOffset =
       mData->mAudioFramesWritten +
-      TimeUnitToFrames(*mStartTime, aNextAudio->mRate);
+      TimeUnitToFrames(*mStartTime, aNextAudio.mRate);
   CheckedInt64 frameOffset =
-      TimeUnitToFrames(aNextAudio->mTime, aNextAudio->mRate);
+      TimeUnitToFrames(aNextAudio.mTime, aNextAudio.mRate);
   CheckedInt64 missingFrames = frameOffset - audioWrittenOffset;
-  if (!missingFrames.isValid() || missingFrames.value() <= 0) {
+  if (!missingFrames.isValid() ||
+      missingFrames.value() <= AudioSink::kFuzzFrames) {
     return nullptr;
   }
-  // We've written less audio than our frame offset, return a silence data so we
-  // have enough audio to be at the correct offset for our current frames.
-  AlignedAudioBuffer silenceBuffer(missingFrames.value() *
-                                   aNextAudio->mChannels);
-  if (!silenceBuffer) {
-    NS_WARNING("OOM in DecodedStream::CreateSilenceDataIfGapExists");
+  // We've written less audio than our frame offset, return gap data so we have
+  // enough audio to be at the correct offset for our current frames.
+  const bool holdFirstFrame =
+      missingFrames.value() <= AudioSink::kMaxHeldGapFrames;
+  LOG_DS(LogLevel::Verbose, "Detect a gap in audio, insert {} frames of {}",
+         missingFrames.value(),
+         holdFirstFrame ? "the next packet's first frame" : "silence");
+  AlignedAudioBuffer gapBuffer = AudioSink::CreateGapBuffer(
+      aNextAudio, missingFrames.value(), holdFirstFrame);
+  if (!gapBuffer) {
+    NS_WARNING("OOM in DecodedStream::CreateGapDataIfGapExists");
     return nullptr;
   }
-  auto duration = media::TimeUnit(missingFrames.value(), aNextAudio->mRate);
+  auto duration = media::TimeUnit(missingFrames.value(), aNextAudio.mRate);
   if (!duration.IsValid()) {
-    NS_WARNING("Int overflow in DecodedStream::CreateSilenceDataIfGapExists");
+    NS_WARNING("Int overflow in DecodedStream::CreateGapDataIfGapExists");
     return nullptr;
   }
-  RefPtr<AudioData> silenceData = new AudioData(
-      aNextAudio->mOffset, aNextAudio->mTime, std::move(silenceBuffer),
-      aNextAudio->mChannels, aNextAudio->mRate);
-  MOZ_DIAGNOSTIC_ASSERT(duration == silenceData->mDuration, "must be equal");
-  return silenceData.forget();
+  RefPtr<AudioData> gapData =
+      new AudioData(aNextAudio.mOffset, aNextAudio.mTime, std::move(gapBuffer),
+                    aNextAudio.mChannels, aNextAudio.mRate);
+  MOZ_DIAGNOSTIC_ASSERT(duration == gapData->mDuration, "must be equal");
+  return gapData.forget();
 }
 
 void DecodedStream::CheckIsDataAudible(const AudioData* aData) {
