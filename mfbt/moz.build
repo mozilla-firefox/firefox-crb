@@ -127,6 +127,7 @@ EXPORTS.mozilla = [
     "UsingEnum.h",
     "Utf16.h",
     "Utf8.h",
+    "Utf8Iter.h",
     "Variant.h",
     "Vector.h",
     "WeakPtr.h",
