@@ -5,14 +5,14 @@
 //! Noise handshake tests.
 
 use noise::*;
-use nss_rs::ec::{ecdh_keygen, EcCurve};
+use nss_rs::ec::{ecdh_keygen, Curve};
 
 /// Test KNpsk0 flow (QR-initiated transaction)
 #[test]
 fn qr_initiated() {
     nss_rs::init().expect("nss_rs::init");
 
-    let initiator_identity = ecdh_keygen(EcCurve::P256).expect("initiator_identity");
+    let initiator_identity = ecdh_keygen(Curve::P256).expect("initiator_identity");
     let initiator_pub = initiator_identity.public.clone();
 
     let psk = nss_rs::random();
@@ -58,7 +58,7 @@ fn qr_initiated() {
 fn state_assisted() {
     nss_rs::init().expect("nss_rs::init");
 
-    let initiator_identity = ecdh_keygen(EcCurve::P256).expect("initiator_identity");
+    let initiator_identity = ecdh_keygen(Curve::P256).expect("initiator_identity");
     let initiator_pub = initiator_identity
         .public
         .key_data()
@@ -67,7 +67,7 @@ fn state_assisted() {
     assert_eq!(65, initiator_pub.len());
     assert_eq!(4, initiator_pub[0]);
 
-    let responder_identity = ecdh_keygen(EcCurve::P256).expect("responder_identity");
+    let responder_identity = ecdh_keygen(Curve::P256).expect("responder_identity");
     let responder_pub = responder_identity
         .public
         .key_data()
@@ -114,10 +114,10 @@ fn state_assisted() {
 fn errors() {
     nss_rs::init().expect("nss_rs::init");
 
-    let initiator_identity = ecdh_keygen(EcCurve::P256).expect("initiator_identity");
+    let initiator_identity = ecdh_keygen(Curve::P256).expect("initiator_identity");
     let initiator_pub = initiator_identity.public.clone();
 
-    let responder_identity = ecdh_keygen(EcCurve::P256).expect("responder_identity");
+    let responder_identity = ecdh_keygen(Curve::P256).expect("responder_identity");
 
     let responder_pub: [u8; 65] = responder_identity
         .public

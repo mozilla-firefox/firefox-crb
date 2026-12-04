@@ -5,9 +5,12 @@
 //! EC helper functions.
 
 use crate::{Error, Result};
+use nss_rs::{der, p11::KeyType_ecKey, PublicKey};
 #[cfg(feature = "xpcom")]
-use nss_rs::ec::{convert_to_public, EcdhKeypair, EcdhPrivateKey};
-use nss_rs::{der, ec::EcdhPublicKey, p11::KeyType_ecKey};
+use nss_rs::{
+    ec::{convert_to_public, Keypair},
+    PrivateKey,
+};
 
 pub const P256_X962_LENGTH: usize = 65;
 const P256_X962_DER_LENGTH: usize = SECP256R1_DER_PUBKEY_HEADER.len() + P256_X962_LENGTH;
@@ -57,10 +60,10 @@ const P256_X962_DER_ALT_LENGTH: usize = P256_X962_LENGTH + 2;
 pub const P256_X962_COMPRESSED_LENGTH: usize = 33;
 
 #[cfg(feature = "xpcom")]
-/// Convert an [`EcdhPrivateKey`] into an [`EcdhKeypair`].
-pub fn convert_to_keypair(private: EcdhPrivateKey) -> Result<EcdhKeypair> {
+/// Convert a [`PrivateKey`] into a [`Keypair`].
+pub fn convert_to_keypair(private: PrivateKey) -> Result<Keypair> {
     let public = convert_to_public(&private)?;
-    Ok(EcdhKeypair { private, public })
+    Ok(Keypair { private, public })
 }
 
 /// Convert an uncompressed SEC.1 P-256 point into DER format for NSS.
@@ -77,10 +80,10 @@ pub fn sec1_ec2_key_to_der(key: &[u8; P256_X962_LENGTH]) -> Result<Vec<u8>> {
     Ok(o)
 }
 
-/// Convert a P-256 [`EcdhPublicKey`] to uncompressed SEC.1 bytes.
+/// Convert a P-256 [`PublicKey`] to uncompressed SEC.1 bytes.
 ///
 /// This returns [`P256_X962_LENGTH`] bytes.
-pub fn ec2_pubkey_to_uncompressed_sec1(key: &EcdhPublicKey) -> Result<[u8; P256_X962_LENGTH]> {
+pub fn ec2_pubkey_to_uncompressed_sec1(key: &PublicKey) -> Result<[u8; P256_X962_LENGTH]> {
     // TODO: Replace with a proper API https://github.com/mozilla/nss-rs/issues/140 / Bug 2070803
     //
     // `key_data()` returns the original form the key was imported in,
