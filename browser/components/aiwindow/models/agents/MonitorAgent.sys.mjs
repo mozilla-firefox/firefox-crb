@@ -58,7 +58,7 @@ const lazy = XPCOMUtils.declareLazy({
     }),
   l10n: () =>
     new Localization(
-      ["preview/aiWindow.ftl", "toolkit/branding/brandings.ftl"],
+      ["browser/aiWindow.ftl", "toolkit/branding/brandings.ftl"],
       true
     ),
 });

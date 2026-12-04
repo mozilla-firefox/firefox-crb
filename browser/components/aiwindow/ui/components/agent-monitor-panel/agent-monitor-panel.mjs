@@ -221,7 +221,7 @@ export class AgentMonitorPanel extends MozLitElement {
                 true
               )}
               ${this.#renderSection(
-                "smartwindow-monitor-panel-watching",
+                "smartwindow-monitor-panel-recent",
                 recent,
                 false
               )}
