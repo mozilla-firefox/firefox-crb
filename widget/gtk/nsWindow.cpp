@@ -4905,7 +4905,7 @@ void nsWindow::NativeMoveResize(bool aMoved, bool aResized) {
 
   if (aResized) {
     // Recompute the input region, in case the window grew or shrunk.
-    SetInputRegion(mInputRegion);
+    UpdateNativeRegions();
   }
 
   // Does it need to be shown because bounds were previously insane?
@@ -5041,14 +5041,17 @@ gint nsWindow::GetInputRegionMarginInGdkCoords() {
 
 void nsWindow::SetInputRegion(const InputRegion& aInputRegion) {
   mInputRegion = aInputRegion;
+  UpdateNativeRegions();
+}
 
+void nsWindow::UpdateInputRegion() {
   GdkWindow* window = GetToplevelGdkWindow();
   if (!window) {
     return;
   }
 
   int unscaledMargin = GetInputRegionMarginInGdkCoords();
-  LOG("nsWindow::SetInputRegion(%d, %d)", mInputRegion.mFullyTransparent,
+  LOG("nsWindow::UpdateNativeRegions(%d, %d)", mInputRegion.mFullyTransparent,
       unscaledMargin);
 
   cairo_rectangle_int_t rect = {0, 0, 0, 0};
@@ -6912,7 +6915,7 @@ void nsWindow::SetCustomTitlebar(bool aState) {
 
   // Recompute the input region (which should generally be null, but this is
   // enough to work around bug 1844497, which is probably a gtk bug).
-  SetInputRegion(mInputRegion);
+  UpdateNativeRegions();
 }
 
 GtkWindow* nsWindow::GetCurrentTopmostWindow() const {
@@ -7610,7 +7613,7 @@ void nsWindow::OnMap() {
 
   if (mWindowType == WindowType::Popup) {
     // If the popup ignores mouse events, set an empty input shape.
-    SetInputRegion(mInputRegion);
+    UpdateNativeRegions();
   }
 
   RefreshWindowClass();

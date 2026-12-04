@@ -395,8 +395,8 @@ void nsMenuPopupFrame::PropagateStyleToWidget(WidgetStyleFlags aFlags) const {
   if (aFlags.contains(WidgetStyle::Transform)) {
     widget->SetWindowTransform(ComputeWidgetTransform());
   }
-  if (aFlags.contains(WidgetStyle::MicaBackdrop)) {
-    widget->SetMicaBackdrop(StyleDisplay()->EffectiveAppearance() ==
+  if (aFlags.contains(WidgetStyle::NativeBackdrop)) {
+    widget->SetNativeBackdrop(StyleDisplay()->EffectiveAppearance() ==
                             StyleAppearance::Menupopup);
   }
 }
@@ -511,7 +511,7 @@ void nsMenuPopupFrame::DidSetComputedStyle(ComputedStyle* aOldStyle) {
 
   if (aOldStyle->StyleDisplay()->EffectiveAppearance() !=
       StyleDisplay()->EffectiveAppearance()) {
-    flags += WidgetStyle::MicaBackdrop;
+    flags += WidgetStyle::NativeBackdrop;
   }
 
   const auto& pc = *PresContext();

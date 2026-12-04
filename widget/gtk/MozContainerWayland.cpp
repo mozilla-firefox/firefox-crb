@@ -251,6 +251,8 @@ static bool moz_container_wayland_ensure_surface(MozContainer* container,
 
   moz_container_wayland_invalidate(container);
 
+  window->AsWayland()->OnSurfaceMapped();
+
   // We're set so run map callback now
   surface->RunMapCallbackLocked(lock);
 

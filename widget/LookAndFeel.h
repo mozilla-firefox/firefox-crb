@@ -248,6 +248,9 @@ class LookAndFeel {
      */
     GTKCSDReversedPlacement,
 
+    // A boolean value indicating whether the compositor can blur behind popups.
+    GTKPopupBlur,
+
     /*
      * A boolean value indicating whether or not the OS is using a dark theme,
      * which we may want to switch to as well if not overridden by the user.

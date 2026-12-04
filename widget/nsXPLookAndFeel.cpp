@@ -142,6 +142,7 @@ static const char sIntPrefs[][45] = {
     "ui.GtkCSDMaximizeButtonPosition",
     "ui.GtkCSDCloseButtonPosition",
     "ui.GtkCSDReversedPlacement",
+    "ui.GtkPopupBlur",
     "ui.systemUsesDarkTheme",
     "ui.prefersReducedMotion",
     "ui.prefersReducedTransparency",
@@ -512,6 +513,7 @@ static constexpr struct {
     // Affects media queries and scrollbar sizes, so gotta relayout.
     {"widget.gtk.overlay-scrollbars.enabled"_ns,
      widget::ThemeChangeKind::StyleAndLayout},
+    {"widget.gtk.popup-blur.enabled"_ns},
     // Affects zoom settings which includes text and full zoom.
     {"browser.display.os-zoom-behavior"_ns,
      widget::ThemeChangeKind::StyleAndLayout},

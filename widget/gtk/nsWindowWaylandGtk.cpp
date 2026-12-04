@@ -5,6 +5,10 @@
 #include "nsWindowWaylandGtk.h"
 
 #include <dlfcn.h>
+#include <gdk/gdkwayland.h>
+
+#include <algorithm>
+#include <cmath>
 
 #include "WidgetUtilsGtk.h"
 #include "mozilla/StaticPrefs_widget.h"
@@ -28,6 +32,44 @@ using namespace mozilla::widget;
 // chain).
 static nsWindowWaylandPopupGtk* PopupAsGtk(nsWindowWaylandPopup* aPopup) {
   return aPopup ? aPopup->AsGtk() : nullptr;
+}
+
+// We approximate the rounded corner with wl_region which kinda sucks for
+// antialiasing, but we cover it with a border so it looks ok-ish...
+static wl_region* CreateRoundedRegion(wl_compositor* aCompositor, int aX,
+                                      int aY, int aWidth, int aHeight,
+                                      int aRadius) {
+  wl_region* region = wl_compositor_create_region(aCompositor);
+  if (!region) {
+    return nullptr;
+  }
+
+  const int r = std::min({aRadius, aWidth / 2, aHeight / 2});
+  if (r <= 0) {
+    wl_region_add(region, aX, aY, aWidth, aHeight);
+    return region;
+  }
+
+  if (aHeight > 2 * r) {
+    wl_region_add(region, aX, aY + r, aWidth, aHeight - 2 * r);
+  }
+
+  for (int row = 0; row < r; ++row) {
+    const double dist = static_cast<double>(r) - (row + 0.5);
+    const double dx =
+        std::sqrt(std::max(0.0, static_cast<double>(r) * r - dist * dist));
+    const double edge = static_cast<double>(r) - dx;
+    const int inset = std::clamp(static_cast<int>(std::ceil(edge - 0.5)), 0, r);
+
+    const int rowWidth = aWidth - 2 * inset;
+    if (rowWidth <= 0) {
+      continue;
+    }
+    wl_region_add(region, aX + inset, aY + row, rowWidth, 1);
+    wl_region_add(region, aX + inset, aY + aHeight - 1 - row, rowWidth, 1);
+  }
+
+  return region;
 }
 
 /*
@@ -439,6 +481,7 @@ void nsWindowWaylandPopupGtk::CreateNative() {
 
 void nsWindowWaylandPopupGtk::DestroyNative() {
   LOG("nsWindowWaylandPopupGtk::DestroyNative()");
+  ClearWindowBlur();
   UnlockNativePointer();
 }
 
@@ -1431,4 +1474,78 @@ bool nsWindowWaylandPopupGtk::ApplyEnterLeaveMutterWorkaround() {
     return true;
   }
   return false;
+}
+
+void nsWindowWaylandPopupGtk::UpdateNativeRegions() {
+  nsWindowWaylandPopup::UpdateNativeRegions();
+  UpdateWindowBlurRegion();
+}
+
+void nsWindowWaylandPopupGtk::SetNativeBackdrop(bool aWantsBackdrop) {
+  if (mWantsBlurredBackground == aWantsBackdrop) {
+    return;
+  }
+  mWantsBlurredBackground = aWantsBackdrop;
+  if (!mIsMapped) {
+    // OnSurfaceMapped takes care of it.
+    return;
+  }
+  if (aWantsBackdrop) {
+    CreateWindowBlur();
+  } else {
+    ClearWindowBlur();
+  }
+}
+
+void nsWindowWaylandPopupGtk::OnSurfaceMapped() {
+  if (mWantsBlurredBackground && !mBlurEffect) {
+    CreateWindowBlur();
+  }
+}
+
+void nsWindowWaylandPopupGtk::CreateWindowBlur() {
+  MOZ_ASSERT(mWantsBlurredBackground);
+  MOZ_ASSERT(!mBlurEffect);
+  nsWaylandDisplay* display = WaylandDisplayGet();
+  if (!display->IsBackgroundEffectBlurSupported()) {
+    return;
+  }
+  wl_surface* surface =
+      gdk_wayland_window_get_wl_surface(GetToplevelGdkWindow());
+  if (!surface) {
+    return;
+  }
+  mBlurEffect = ext_background_effect_manager_v1_get_background_effect(
+      display->GetBackgroundEffectManager(), surface);
+  UpdateWindowBlurRegion();
+}
+
+void nsWindowWaylandPopupGtk::OnUnmapNative() {
+  ClearWindowBlur();
+  nsWindowWaylandPopup::OnUnmapNative();
+}
+
+void nsWindowWaylandPopupGtk::ClearWindowBlur() {
+  MozClearPointer(mBlurEffect, ext_background_effect_surface_v1_destroy);
+}
+
+void nsWindowWaylandPopupGtk::UpdateWindowBlurRegion() {
+  if (!mBlurEffect) {
+    return;
+  }
+
+  DesktopIntRect blurRect(DesktopIntPoint(), mClientArea.Size());
+  blurRect.Deflate(GetInputRegionMarginInGdkCoords());
+  if (blurRect.IsEmpty()) {
+    ext_background_effect_surface_v1_set_blur_region(mBlurEffect, nullptr);
+    return;
+  }
+
+  // From toolkit/themes/shared/popup.css
+  constexpr int kPopupMenuBorderRadius = 6;
+  wl_region* region = CreateRoundedRegion(
+      WaylandDisplayGet()->GetCompositor(), blurRect.x, blurRect.y,
+      blurRect.width, blurRect.height, kPopupMenuBorderRadius);
+  ext_background_effect_surface_v1_set_blur_region(mBlurEffect, region);
+  wl_region_destroy(region);
 }

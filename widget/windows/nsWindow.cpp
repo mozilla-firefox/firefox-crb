@@ -2709,7 +2709,7 @@ void nsWindow::SetColorScheme(const Maybe<ColorScheme>& aScheme) {
                         sizeof dark);
 }
 
-void nsWindow::SetMicaBackdrop(bool aEnabled) {
+void nsWindow::SetNativeBackdrop(bool aEnabled) {
   if (aEnabled == mMicaBackdrop) {
     return;
   }

@@ -31,8 +31,8 @@
   }
 }
 
-panel {
-  @media (forced-colors) and (-moz-windows-mica-popups) {
+@media (forced-colors) and (-moz-windows-mica-popups) {
+  panel {
     --panel-background-color: Canvas;
     --panel-text-color: CanvasText;
   }

@@ -41,6 +41,7 @@
 #include "nsGtkUtils.h"
 #include "nsString.h"
 #include "nsStyleConsts.h"
+#include "nsWaylandDisplay.h"
 #include "nsWindow.h"
 #include "prenv.h"
 
@@ -1231,6 +1232,17 @@ nsresult nsLookAndFeel::NativeGetInt(IntID aID, int32_t& aResult) {
           return 24;
         }
         return 0;
+      }();
+      break;
+
+    case IntID::GTKPopupBlur:
+      aResult = [] {
+        if (!GdkIsWaylandDisplay() ||
+            !StaticPrefs::widget_gtk_popup_blur_enabled()) {
+          return false;
+        }
+        nsWaylandDisplay* display = WaylandDisplayGet();
+        return display && display->IsBackgroundEffectBlurSupported();
       }();
       break;
     default:
