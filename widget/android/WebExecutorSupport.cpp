@@ -33,6 +33,7 @@
 #include "nsIUploadChannel2.h"
 #include "nsIX509Cert.h"
 #include "nsNetUtil.h"  // for NS_NewURI, NS_NewChannel, NS_NewStreamLoader
+#include "nsRFPService.h"
 
 namespace mozilla {
 using namespace net;
@@ -464,11 +465,24 @@ nsresult WebExecutorSupport::CreateStreamLoader(
     channel->SetLoadFlags(nsIRequest::LOAD_ANONYMOUS);
   }
 
+  // The channel's system principal is exempt from fingerprinting protection,
+  // but the embedder fetches on behalf of web content, e.g. favicons, so decide
+  // as for a load of the request URI itself.
+  OriginAttributes attrs;
+  attrs.SyncAttributesWithPrivateBrowsing(
+      (aFlags & java::GeckoWebExecutor::FETCH_FLAGS_PRIVATE) != 0);
+  static constexpr char kRFPJustification[] =
+      "GeckoWebExecutor channels have the system principal and no document";
+  bool spoofUserAgent = false;
+
   // Don't set the cookie jar settings for Ohttp requests
   if (!(aFlags & java::GeckoWebExecutor::FETCH_FLAGS_OHTTP)) {
     bool shouldResistFingerprinting =
-        nsContentUtils::ShouldResistFingerprinting(
-            channel, RFPTarget::IsAlwaysEnabledForPrecompute);
+        nsContentUtils::ShouldResistFingerprinting_dangerous(
+            uri, attrs, kRFPJustification,
+            RFPTarget::IsAlwaysEnabledForPrecompute);
+    spoofUserAgent = nsContentUtils::ShouldResistFingerprinting_dangerous(
+        uri, attrs, kRFPJustification, RFPTarget::HttpUserAgent);
     nsCOMPtr<nsICookieJarSettings> cookieJarSettings;
     if (aFlags & java::GeckoWebExecutor::FETCH_FLAGS_PRIVATE) {
       nsCOMPtr<nsIPrivateBrowsingChannel> pbChannel =
@@ -490,6 +504,16 @@ nsresult WebExecutorSupport::CreateStreamLoader(
   // setup http/https specific things
   nsCOMPtr<nsIHttpChannel> httpChannel(do_QueryInterface(channel, &rv));
   if (httpChannel) {
+    // The channel chose its User-Agent when it was created, without the
+    // cookie jar settings. Redirects copy them and choose the spoofed one
+    // themselves. A User-Agent from the request still takes precedence.
+    if (spoofUserAgent) {
+      nsAutoCString userAgent;
+      nsRFPService::GetSpoofedUserAgent(userAgent);
+      rv = httpChannel->SetRequestHeader("User-Agent"_ns, userAgent, false);
+      NS_ENSURE_SUCCESS(rv, rv);
+    }
+
     rv = SetupHttpChannel(httpChannel, channel, aRequest);
     NS_ENSURE_SUCCESS(rv, rv);
   }
