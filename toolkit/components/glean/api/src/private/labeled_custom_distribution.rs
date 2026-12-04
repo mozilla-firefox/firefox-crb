@@ -14,8 +14,8 @@ use std::collections::HashMap;
 
 #[cfg(feature = "with_gecko")]
 use super::profiler_utils::{
-    truncate_vector_for_marker, DistributionMetricMarker, DistributionValues,
-    TelemetryProfilerCategory,
+    DistributionMetricMarker, DistributionValues, TelemetryProfilerCategory,
+    truncate_vector_for_marker,
 };
 
 /// A custom_distribution metric that knows it's a labeled custom distribution's submetric.
@@ -49,15 +49,15 @@ impl LabeledCustomDistributionMetric {
 
 #[inherent]
 impl CustomDistribution for LabeledCustomDistributionMetric {
-    pub fn accumulate_samples_signed(&self, samples: Vec<i64>) {
+    pub fn accumulate_samples(&self, samples: Vec<u64>) {
         match self {
-            LabeledCustomDistributionMetric::Parent(p) => p.accumulate_samples_signed(samples),
+            LabeledCustomDistributionMetric::Parent(p) => p.accumulate_samples(samples),
             LabeledCustomDistributionMetric::Child { id, label } => {
                 #[cfg(feature = "with_gecko")]
                 gecko_profiler::lazy_add_marker!(
                     "CustomDistribution::accumulate",
                     TelemetryProfilerCategory,
-                    DistributionMetricMarker::<LabeledCustomDistributionMetric, i64>::new(
+                    DistributionMetricMarker::<LabeledCustomDistributionMetric, u64>::new(
                         (*id).into(),
                         Some(label.clone()),
                         DistributionValues::Samples(truncate_vector_for_marker(&samples)),
@@ -81,15 +81,15 @@ impl CustomDistribution for LabeledCustomDistributionMetric {
         }
     }
 
-    pub fn accumulate_single_sample_signed(&self, sample: i64) {
+    pub fn accumulate_single_sample(&self, sample: u64) {
         match self {
-            LabeledCustomDistributionMetric::Parent(p) => p.accumulate_single_sample_signed(sample),
+            LabeledCustomDistributionMetric::Parent(p) => p.accumulate_single_sample(sample),
             LabeledCustomDistributionMetric::Child { id, label } => {
                 #[cfg(feature = "with_gecko")]
                 gecko_profiler::lazy_add_marker!(
                     "CustomDistribution::accumulate",
                     TelemetryProfilerCategory,
-                    DistributionMetricMarker::<LabeledCustomDistributionMetric, i64>::new(
+                    DistributionMetricMarker::<LabeledCustomDistributionMetric, u64>::new(
                         (*id).into(),
                         Some(label.clone()),
                         DistributionValues::Sample(sample),
@@ -113,7 +113,7 @@ impl CustomDistribution for LabeledCustomDistributionMetric {
         }
     }
 
-    pub fn test_get_num_recorded_errors(&self, error: glean::ErrorType) -> i32 {
+    pub fn test_get_num_recorded_errors(&self, error: glean::ErrorType) -> u32 {
         match self {
             LabeledCustomDistributionMetric::Parent(p) => p.test_get_num_recorded_errors(error),
             LabeledCustomDistributionMetric::Child { id, .. } => panic!(
@@ -132,7 +132,10 @@ impl glean::TestGetValue for LabeledCustomDistributionMetric {
         match self {
             LabeledCustomDistributionMetric::Parent(p) => p.test_get_value(ping_name),
             LabeledCustomDistributionMetric::Child { id, .. } => {
-                panic!("Cannot get test value for labeled_custom_distribution {:?} in non-parent process!", id)
+                panic!(
+                    "Cannot get test value for labeled_custom_distribution {:?} in non-parent process!",
+                    id
+                )
             }
         }
     }
