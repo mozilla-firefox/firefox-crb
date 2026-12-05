@@ -16,7 +16,7 @@ const lazy = XPCOMUtils?.declareLazy({
 });
 
 /**
- * @import {SmartbarInput} from "moz-src:///browser/components/urlbar/content/SmartbarInput.mjs"
+ * @import {SmartbarInput, SapLocation} from "moz-src:///browser/components/urlbar/content/SmartbarInput.mjs"
  */
 
 /**
@@ -267,7 +267,7 @@ export class UrlbarTelemetryUtils {
    *
    * @param {object} input
    *   The `SmartbarInput`.
-   * @returns {{chatId: string, intent: string, model: string}}
+   * @returns {{chatId: string, intent: string, model: string, location: ?SapLocation}}
    */
   static smartbarData(input) {
     const smartbar = /** @type {SmartbarInput} */ (
@@ -277,6 +277,7 @@ export class UrlbarTelemetryUtils {
       chatId: smartbar.conversationTelemetryInfo?.chat_id ?? "",
       intent: smartbar.smartbarAction ?? "",
       model: smartbar.modelName ?? "",
+      location: smartbar.sapLocation ?? null,
     };
   }
 
@@ -790,7 +791,7 @@ export class UrlbarTelemetryUtils {
    * @param {object} engagementData
    *   `{searchMode, visibleResults, viewIsOpen, searchSource}`.
    * @param {object} smartbarData
-   *   `{chatId, intent, model}`.
+   *   `{chatId, intent, model, location}`.
    * @param {?Set<string>} previousSearchWords
    *   The prior session's search words, for the "refined" interaction check.
    * @returns {{built: ?{metric: string, eventInfo: object}, previousSearchWords: ?Set<string>}}
@@ -822,7 +823,7 @@ export class UrlbarTelemetryUtils {
    * @param {object} engagementData
    *   `{searchMode, visibleResults, viewIsOpen, searchSource}`.
    * @param {object} smartbarData
-   *   `{chatId, intent, model}`.
+   *   `{chatId, intent, model, location}`.
    * @param {?Set<string>} previousSearchWords
    *   The prior session's search words, for the "refined" interaction check.
    * @returns {?{metric: string, eventInfo: object}} The built event.
@@ -874,7 +875,7 @@ export class UrlbarTelemetryUtils {
       viewIsOpen: engagementData.viewIsOpen,
       selType: internalDetails.selType,
       pickedActionKey: internalDetails.pickedActionKey,
-      location: internalDetails.location,
+      location: internalDetails.location ?? smartbarData.location,
       chatId: smartbarData.chatId,
       intent: smartbarData.intent,
       model: smartbarData.model,
