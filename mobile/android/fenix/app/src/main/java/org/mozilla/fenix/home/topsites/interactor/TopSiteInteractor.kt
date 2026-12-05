@@ -20,11 +20,13 @@ interface TopSiteInteractor {
     fun onOpenInPrivateTabClicked(topSite: TopSite)
 
     /**
-     * Opens a dialog to edit the given top site. Called when an user clicks on the "Edit" top site menu item.
+     * Saves the new title and URL of the given top site. Called when the user saves the edit shortcut dialog.
      *
-     * @param topSite The top site that will be edited.
+     * @param topSite The top site that was edited.
+     * @param title The new title of the top site.
+     * @param url The new URL of the top site.
      */
-    fun onEditTopSiteClicked(topSite: TopSite)
+    fun onUpdateTopSite(topSite: TopSite, title: String, url: String)
 
     /**
      * Removes the given top site. Called when an user clicks on the "Remove" top site menu item.
@@ -98,8 +100,8 @@ class DefaultTopSiteInteractor(private val controller: TopSiteController) : TopS
         controller.handleOpenInPrivateTabClicked(topSite)
     }
 
-    override fun onEditTopSiteClicked(topSite: TopSite) {
-        controller.handleEditTopSiteClicked(topSite)
+    override fun onUpdateTopSite(topSite: TopSite, title: String, url: String) {
+        controller.handleUpdateTopSite(topSite = topSite, title = title, url = url)
     }
 
     override fun onRemoveTopSiteClicked(topSite: TopSite) {

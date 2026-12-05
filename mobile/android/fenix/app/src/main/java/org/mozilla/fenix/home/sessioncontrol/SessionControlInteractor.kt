@@ -178,8 +178,8 @@ class SessionControlInteractor(
         topSiteController.handleOpenInPrivateTabClicked(topSite)
     }
 
-    override fun onEditTopSiteClicked(topSite: TopSite) {
-        topSiteController.handleEditTopSiteClicked(topSite)
+    override fun onUpdateTopSite(topSite: TopSite, title: String, url: String) {
+        topSiteController.handleUpdateTopSite(topSite = topSite, title = title, url = url)
     }
 
     override fun onRemoveTopSiteClicked(topSite: TopSite) {

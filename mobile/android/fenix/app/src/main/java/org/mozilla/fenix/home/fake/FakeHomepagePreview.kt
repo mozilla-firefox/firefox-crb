@@ -197,7 +197,7 @@ internal object FakeHomepagePreview {
                     /* no op */
                 }
 
-                override fun onEditTopSiteClicked(topSite: TopSite) {
+                override fun onUpdateTopSite(topSite: TopSite, title: String, url: String) {
                     /* no op */
                 }
 
