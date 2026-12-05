@@ -210,7 +210,7 @@ class InfoBarNotification {
     }
     let { content } = this.message;
     let { gBrowser } = browser.documentGlobal;
-    let doc = gBrowser.ownerDocument;
+    let doc = gBrowser.document;
     let notificationContainer;
     if ([TYPES.GLOBAL, TYPES.UNIVERSAL].includes(content.type)) {
       notificationContainer = browser.documentGlobal.gNotificationBox;
