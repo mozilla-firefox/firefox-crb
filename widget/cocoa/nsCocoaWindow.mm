@@ -222,6 +222,10 @@ static uint32_t sUniqueKeyEventId = 0;
 
 - (bool)beginOrEndGestureForEventPhase:(NSEvent*)aEvent;
 
+- (BOOL)maybeRollupAtScreenPoint:(NSPoint)aScreenPoint
+                    isWheelEvent:(BOOL)aIsWheelEvent
+               rollupPointOrNull:(const NSPoint*)aRollupPoint;
+
 @end
 
 #pragma mark -
@@ -1903,6 +1907,35 @@ class WidgetsReleaserRunnable final : public mozilla::Runnable {
       if (aPhase != NSTouchPhaseBegan) {
         continue;
       }
+      // Touches that APZ handles don't reach mouseDown:, so roll up popups
+      // here. The mouse emulation path does it in mouseDown:.
+      if (RefPtr<nsCocoaWindow> widget =
+              static_cast<nsCocoaWindow*>([view widget]);
+          widget && widget->AsyncPanZoomEnabled()) {
+        NSPoint location = [touch locationInView:view];
+        if (!mTouchIds.count) {
+          // APZ sets :hover on the touched element in the document that
+          // handles the touch, and nothing else clears it. Without this, an
+          // element of another document, such as the browser UI when the
+          // page is touched, or the anchor of a popup that this touch rolls
+          // up, would keep :hover.
+          WidgetMouseEvent exitEvent(true, eMouseExitFromWidget, widget,
+                                     WidgetMouseEvent::eReal);
+          exitEvent.mRefPoint = widget->CocoaPointsToDevPixels(location);
+          exitEvent.mExitFrom = Some(WidgetMouseEvent::ePlatformTopLevel);
+          widget->DispatchEvent(&exitEvent);
+          if (![view widget]) {
+            break;
+          }
+        }
+        NSPoint screenPoint = [view.window
+            convertPointToScreen:[view convertPoint:location toView:nil]];
+        if ([view maybeRollupAtScreenPoint:screenPoint
+                              isWheelEvent:NO
+                         rollupPointOrNull:&screenPoint]) {
+          continue;
+        }
+      }
       touchId = @(mNextTouchId++);
       mTouchIds[touch.identity] = touchId;
     }
@@ -2287,16 +2320,30 @@ NSEvent* gLastDragMouseDownEvent = nil;  // [strong]
 // Returns true if the event should no longer be processed, false otherwise.
 // This does not return whether or not anything was rolled up.
 - (BOOL)maybeRollup:(NSEvent*)theEvent {
+  BOOL isWheelTypeEvent = [theEvent type] == NSEventTypeScrollWheel ||
+                          [theEvent type] == NSEventTypeMagnify ||
+                          [theEvent type] == NSEventTypeSmartMagnify;
+  NSPoint mouseLocation = [NSEvent mouseLocation];
+  return [self
+      maybeRollupAtScreenPoint:nsCocoaUtils::ScreenLocationForEvent(theEvent)
+                  isWheelEvent:isWheelTypeEvent
+             rollupPointOrNull:[theEvent type] == NSEventTypeLeftMouseDown
+                                   ? &mouseLocation
+                                   : nullptr];
+}
+
+// aScreenPoint and aRollupPoint are in Cocoa screen coordinates. The rollup
+// listener uses aRollupPoint to tell whether the press was on the popup's
+// anchor.
+- (BOOL)maybeRollupAtScreenPoint:(NSPoint)aScreenPoint
+                    isWheelEvent:(BOOL)isWheelTypeEvent
+               rollupPointOrNull:(const NSPoint*)aRollupPoint {
   NS_OBJC_BEGIN_TRY_BLOCK_RETURN;
 
   BOOL consumeEvent = NO;
 
   nsIRollupListener* rollupListener = nsIWidget::GetActiveRollupListener();
   NS_ENSURE_TRUE(rollupListener, false);
-
-  BOOL isWheelTypeEvent = [theEvent type] == NSEventTypeScrollWheel ||
-                          [theEvent type] == NSEventTypeMagnify ||
-                          [theEvent type] == NSEventTypeSmartMagnify;
 
   if (!isWheelTypeEvent && rollupListener->RollupNativeMenu()) {
     // A native menu was rolled up.
@@ -2315,7 +2362,7 @@ NSEvent* gLastDragMouseDownEvent = nil;  // [strong]
 
   NSWindow* currentPopup =
       static_cast<NSWindow*>(rollupWidget->GetNativeData(NS_NATIVE_WINDOW));
-  if (nsCocoaUtils::IsEventOverWindow(theEvent, currentPopup)) {
+  if (NSPointInRect(aScreenPoint, currentPopup.frame)) {
     return consumeEvent;
   }
 
@@ -2338,7 +2385,7 @@ NSEvent* gLastDragMouseDownEvent = nil;  // [strong]
   for (uint32_t i = 0; i < widgetChain.Length(); i++) {
     nsIWidget* widget = widgetChain[i];
     NSWindow* currWindow = (NSWindow*)widget->GetNativeData(NS_NATIVE_WINDOW);
-    if (nsCocoaUtils::IsEventOverWindow(theEvent, currWindow)) {
+    if (NSPointInRect(aScreenPoint, currWindow.frame)) {
       // don't roll up if the mouse event occurred within a menu of the
       // same type. If the mouse event occurred in a menu higher than
       // that, roll up, but pass the number of popups to Rollup so
@@ -2353,8 +2400,8 @@ NSEvent* gLastDragMouseDownEvent = nil;  // [strong]
 
   LayoutDeviceIntPoint devPoint;
   nsIRollupListener::RollupOptions rollupOptions{popupsToRollup};
-  if ([theEvent type] == NSEventTypeLeftMouseDown) {
-    NSPoint point = [NSEvent mouseLocation];
+  if (aRollupPoint) {
+    NSPoint point = *aRollupPoint;
     FlipCocoaScreenCoordinate(point);
     devPoint = mGeckoChild->CocoaPointsToDevPixels(point);
     rollupOptions.mPoint = &devPoint;
