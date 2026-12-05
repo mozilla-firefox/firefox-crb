@@ -5510,6 +5510,12 @@
   value: @IS_NIGHTLY_BUILD@
   mirror: always
 
+# Whether Document.registerSpellCheckProvider() is enabled.
+- name: dom.spellcheck_provider.enabled
+  type: bool
+  value: false
+  mirror: always
+
 - name: dom.storage.enabled
   type: RelaxedAtomicBool
   value: true
@@ -6867,6 +6873,19 @@
 - name: extensions.spellcheck.inline.max-misspellings
   type: int32_t
   value: 500
+  mirror: always
+
+# How long (ms) one inline spellcheck slice may run before it yields.
+- name: extensions.spellcheck.inline.slice-time-ms
+  type: uint32_t
+  value: 1
+  mirror: always
+
+# The maximum number of words in one request to the spellchecker. This is also
+# the batch size for the page spellcheck provider.
+- name: extensions.spellcheck.inline.words-per-request
+  type: uint32_t
+  value: 25
   mirror: always
 
 # Whether the extensions can register a service worker on its own.

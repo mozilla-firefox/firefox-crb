@@ -826,4 +826,12 @@ partial interface Document {
   static Document parseHTML(DOMString html, optional SetHTMLOptions options = {});
 };
 
+// Experimental, see https://github.com/whatwg/html/pull/12590 for background.
+partial interface Document {
+  [SecureContext, Pref="dom.spellcheck_provider.enabled"]
+  undefined registerSpellCheckProvider(
+      SpellCheckCallback check,
+      optional SpellCheckProviderOptions options = {});
+};
+
 Document includes ARIANotifyMixin;

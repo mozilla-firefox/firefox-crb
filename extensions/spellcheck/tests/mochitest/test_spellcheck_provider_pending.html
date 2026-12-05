@@ -1,0 +1,59 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Test a spellcheck provider which never settles its promises</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css"/>
+</head>
+<body>
+<script>
+  // The page keeps the resolve functions, so the promises, the requests and
+  // the words stay alive while the spellchecker waits. The leak checker of
+  // debug builds finds objects which are not released at shutdown.
+  const unresolved = [];
+  let resolveFirstCall;
+  let firstCall = new Promise(resolve => (resolveFirstCall = resolve));
+
+  function nextCall() {
+    firstCall = new Promise(resolve => (resolveFirstCall = resolve));
+  }
+
+  add_task(async function test_never_settled() {
+    await SimpleTest.promiseFocus(window);
+
+    document.registerSpellCheckProvider(words => {
+      resolveFirstCall(words);
+      return new Promise(resolve => unresolved.push({ resolve, words }));
+    });
+
+    const ta = document.createElement("textarea");
+    ta.value = "spellechek wrold";
+    document.body.appendChild(ta);
+    ta.focus();
+    let words = await firstCall;
+    ok(words.length, "The provider got the words of the textarea");
+    is(words[0].target, ta, "The target is the textarea");
+    ta.remove();
+
+    nextCall();
+    const div = document.createElement("div");
+    div.contentEditable = true;
+    div.textContent = "anothr mispeled";
+    document.body.appendChild(div);
+    div.focus();
+    words = await firstCall;
+    ok(words.length, "The provider got the words of the contenteditable");
+    div.remove();
+
+    // A verdict for a removed element must not cause problems.
+    for (const { words: pendingWords } of unresolved) {
+      for (const word of pendingWords) {
+        word.setVerdict("misspelled");
+      }
+    }
+    ok(unresolved.length, "Some batches are still pending");
+  });
+</script>
+</body>
+</html>
