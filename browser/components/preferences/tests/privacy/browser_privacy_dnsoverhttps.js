@@ -154,26 +154,26 @@ add_task(async function testStatusBoxRedesignPane() {
   await resetPrefs();
   await withStatusBox(async statusBox => {
     // [l10nId, l10nArgs, supportPage] of each reason shown.
+    function shownReason(span, supportPage) {
+      return [
+        span.getAttribute("data-l10n-id"),
+        JSON.parse(span.getAttribute("data-l10n-args") || "{}"),
+        supportPage,
+      ];
+    }
+
     function shownReasons() {
       let list = statusBox.querySelector("ul[slot=message]");
       if (list) {
-        return [...list.children].map(item => [
-          item.firstElementChild.getAttribute("data-l10n-id"),
-          {},
-          item.querySelector("a")?.getAttribute("support-page") ?? "",
-        ]);
+        return [...list.children].map(item =>
+          shownReason(
+            item.firstElementChild,
+            item.querySelector("a")?.getAttribute("support-page") ?? ""
+          )
+        );
       }
       let message = statusBox.querySelector("span[slot=message]");
-      if (!message) {
-        return [];
-      }
-      return [
-        [
-          message.getAttribute("data-l10n-id"),
-          JSON.parse(message.getAttribute("data-l10n-args") || "{}"),
-          statusBox.supportPage,
-        ],
-      ];
+      return message ? [shownReason(message, statusBox.supportPage)] : [];
     }
 
     async function checkReasons(reasons) {
@@ -193,32 +193,48 @@ add_task(async function testStatusBoxRedesignPane() {
     DoHController._setOffReason("rollback");
     await checkReasons([["preferences-doh-off-reason-region-unknown", {}, ""]]);
 
+    let regionReason = [
+      "preferences-doh-off-reason-region",
+      { region: "Germany" },
+      "",
+    ];
     Services.prefs.setStringPref("doh-rollout.home-region", "DE");
     DoHController._setOffReason("rollback");
-    await checkReasons([
-      ["preferences-doh-off-reason-region", { region: "Germany" }, ""],
-    ]);
+    await checkReasons([regionReason]);
 
-    DoHController._setOffReason("manuallyDisabled");
-    await checkReasons([["preferences-doh-off-reason-manual", {}, ""]]);
+    // [_setOffReason() arguments, reasons shown]
+    let offReasons = [
+      [["manuallyDisabled"], [["preferences-doh-off-reason-manual", {}, ""]]],
+      [["incomplete"], [["preferences-doh-off-reason-pending", {}, ""]]],
+      [[null], []],
+      [["disabled"], []],
+      [
+        ["disabled", ["canary"]],
+        [["preferences-doh-heuristic-canary", {}, "doh-status"]],
+      ],
+      [
+        ["disabled", ["vpn", "nrpt", "thirdPartyRoots"]],
+        [
+          ["preferences-doh-heuristic-vpn", {}, "doh-status"],
+          ["preferences-doh-heuristic-nrpt", {}, ""],
+        ],
+      ],
+      [["disabled", ["thirdPartyRoots"]], []],
+    ];
+    async function checkOffReasons(shownFirst) {
+      for (let [args, reasons] of offReasons) {
+        DoHController._setOffReason(...args);
+        await checkReasons([...shownFirst, ...reasons]);
+      }
+    }
+    await checkOffReasons([regionReason]);
 
-    DoHController._setOffReason("incomplete");
-    await checkReasons([["preferences-doh-off-reason-pending", {}, ""]]);
-
-    DoHController._setOffReason(null);
-    await checkReasons([]);
-
-    DoHController._setOffReason("disabled", ["vpn"]);
-    await checkReasons([["preferences-doh-heuristic-vpn", {}, "doh-status"]]);
-
-    DoHController._setOffReason("disabled", ["vpn", "nrpt", "thirdPartyRoots"]);
-    await checkReasons([
-      ["preferences-doh-heuristic-vpn", {}, "doh-status"],
-      ["preferences-doh-heuristic-nrpt", {}, ""],
-    ]);
-
-    DoHController._setOffReason("disabled", ["thirdPartyRoots"]);
-    await checkReasons([]);
+    info("With a DoH rollout in the home region, no region reason is shown");
+    Services.prefs.setBoolPref("doh-rollout.disable-heuristics", true);
+    let reloaded = TestUtils.topicObserved("doh:controller-reloaded");
+    Services.prefs.setBoolPref("doh-rollout.enabled", true);
+    await reloaded;
+    await checkOffReasons([]);
 
     Services.prefs.setIntPref(TRR_MODE_PREF, Ci.nsIDNSService.MODE_TRROFF);
     await checkReasons([["preferences-doh-off-reason-user", {}, ""]]);
