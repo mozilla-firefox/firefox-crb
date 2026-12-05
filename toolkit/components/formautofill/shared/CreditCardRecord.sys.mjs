@@ -26,6 +26,18 @@ export class CreditCardRecord {
   static SECRET_FIELDS = Object.freeze(["cc-number", "cc-csc"]);
 
   /**
+   * Drop the nickname unless nicknames are available. Applied to each record
+   * the Rust store reads out, unless the read is raw.
+   *
+   * @param {object} creditCard
+   */
+  static stripLabelWhenDisabled(creditCard) {
+    if (!FormAutofill.isCreditCardNicknameAvailable) {
+      delete creditCard["cc-label"];
+    }
+  }
+
+  /**
    * Whether a record keeps the ciphertext of this field.
    *
    * @param {string} field
@@ -125,6 +137,7 @@ export class CreditCardRecord {
     this.#normalizeCCExpirationDateFields(creditCard);
     this.#normalizeCCTypeFields(creditCard);
     this.#normalizeCCSecurityCodeFields(creditCard);
+    this.#normalizeCCLabelFields(creditCard);
   }
 
   static #normalizeCCNameFields(creditCard) {
@@ -184,5 +197,14 @@ export class CreditCardRecord {
     } else {
       delete creditCard["cc-csc"];
     }
+  }
+
+  static #normalizeCCLabelFields(creditCard) {
+    this.stripLabelWhenDisabled(creditCard);
+    if (!("cc-label" in creditCard)) {
+      return;
+    }
+    // An empty value is kept: an update reads it as clearing the nickname.
+    creditCard["cc-label"] = String(creditCard["cc-label"] ?? "").trim();
   }
 }
