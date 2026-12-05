@@ -77,3 +77,68 @@ add_task(async function test_newtab_animation_stopped_when_backgrounded() {
   BrowserTestUtils.removeTab(foregroundTab);
   BrowserTestUtils.removeTab(newtab);
 });
+
+/**
+ * Tests that a backgrounded about:newtab keeps animating while another
+ * about:newtab is visible. Newtab pages share cached images, and an image's
+ * animation mode applies to every page showing it, so stopping animations in
+ * the hidden page would also stop them in the visible one.
+ */
+add_task(async function test_newtab_animation_kept_while_another_is_visible() {
+  let firstNewtab = await BrowserTestUtils.openNewForegroundTab(
+    gBrowser,
+    "about:newtab",
+    false
+  );
+  let secondNewtab = await BrowserTestUtils.openNewForegroundTab(
+    gBrowser,
+    "about:newtab",
+    false
+  );
+
+  Assert.equal(
+    await getAnimationModeAfterVisibilityChange(
+      firstNewtab.linkedBrowser,
+      false
+    ),
+    Ci.imgIContainer.kNormalAnimMode,
+    "Animation should continue in a hidden newtab while another is visible"
+  );
+  Assert.equal(
+    await getAnimationModeAfterVisibilityChange(
+      secondNewtab.linkedBrowser,
+      true
+    ),
+    Ci.imgIContainer.kNormalAnimMode,
+    "Animation should continue in the visible newtab"
+  );
+
+  let foregroundTab = await BrowserTestUtils.openNewForegroundTab(
+    gBrowser,
+    "https://example.com"
+  );
+
+  Assert.equal(
+    await getAnimationModeAfterVisibilityChange(
+      secondNewtab.linkedBrowser,
+      false
+    ),
+    Ci.imgIContainer.kDontAnimMode,
+    "Animation should stop once no newtab is visible"
+  );
+
+  await BrowserTestUtils.switchTab(gBrowser, firstNewtab);
+
+  Assert.equal(
+    await getAnimationModeAfterVisibilityChange(
+      firstNewtab.linkedBrowser,
+      true
+    ),
+    Ci.imgIContainer.kNormalAnimMode,
+    "Animation should resume when a newtab is foregrounded again"
+  );
+
+  BrowserTestUtils.removeTab(foregroundTab);
+  BrowserTestUtils.removeTab(secondNewtab);
+  BrowserTestUtils.removeTab(firstNewtab);
+});

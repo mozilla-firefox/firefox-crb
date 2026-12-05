@@ -36,6 +36,12 @@ XPCOMUtils.defineLazyPreferenceGetter(
 
 let gNextPortID = 0;
 
+// Newtab pages in this process share one cached image per wallpaper, and an
+// image's animation mode applies to every page showing it, so the last page to
+// set it wins. Every page sets the same answer: animate while any newtab page
+// is visible, and stop only once none is (bug 2069542).
+const gVisibleNewTabPages = new Set();
+
 export class AboutNewTabChild extends RemotePageChild {
   async handleEvent(event) {
     if (event.type == "DOMDocElementInserted") {
@@ -125,6 +131,8 @@ export class AboutNewTabChild extends RemotePageChild {
         }
       }
     } else if (event.type == "unload") {
+      gVisibleNewTabPages.delete(this);
+      this.#updateImageAnimationMode();
       try {
         this.sendAsyncMessage("Unload");
       } catch (e) {
@@ -132,13 +140,15 @@ export class AboutNewTabChild extends RemotePageChild {
         // destroyed
       }
     } else if (event.type == "pageshow" || event.type == "visibilitychange") {
-      if (this.document.visibilityState != "visible") {
-        this.contentWindow.windowUtils.imageAnimationMode =
-          Ci.imgIContainer.kDontAnimMode;
+      const visible = this.document.visibilityState == "visible";
+      if (visible) {
+        gVisibleNewTabPages.add(this);
       } else {
-        this.contentWindow.windowUtils.imageAnimationMode =
-          Ci.imgIContainer.kNormalAnimMode;
+        gVisibleNewTabPages.delete(this);
+      }
+      this.#updateImageAnimationMode();
 
+      if (visible) {
         // Don't show the notification in non-permanent private windows
         // since it is expected to have very little opt-in here.
         let contentWindowPrivate = PrivateBrowsingUtils.isContentWindowPrivate(
@@ -157,6 +167,20 @@ export class AboutNewTabChild extends RemotePageChild {
         }
       }
     }
+  }
+
+  didDestroy() {
+    gVisibleNewTabPages.delete(this);
+  }
+
+  #updateImageAnimationMode() {
+    const win = this.contentWindow;
+    if (!win) {
+      return;
+    }
+    win.windowUtils.imageAnimationMode = gVisibleNewTabPages.size
+      ? Ci.imgIContainer.kNormalAnimMode
+      : Ci.imgIContainer.kDontAnimMode;
   }
 
   observe(subject, topic) {
