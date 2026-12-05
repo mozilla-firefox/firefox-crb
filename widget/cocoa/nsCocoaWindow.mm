@@ -593,6 +593,22 @@ void nsCocoaWindow::DispatchDirectTouchInput(MultiTouchInput& aInput) {
   DispatchTouchInput(aInput);
 }
 
+static uint32_t sActiveDirectTouchCount = 0;
+static NSString* const kCancelDirectTouchesNotification =
+    @"MOZCancelDirectTouches";
+
+// static
+bool nsCocoaWindow::IsDirectTouchActive() {
+  return sActiveDirectTouchCount > 0;
+}
+
+// static
+void nsCocoaWindow::CancelDirectTouches() {
+  [NSNotificationCenter.defaultCenter
+      postNotificationName:kCancelDirectTouchesNotification
+                    object:nil];
+}
+
 nsresult nsCocoaWindow::SynthesizeNativeTouchPoint(
     uint32_t aPointerId, TouchPointerState aPointerState,
     mozilla::LayoutDeviceIntPoint aPoint, double aPointerPressure,
@@ -1770,11 +1786,18 @@ class WidgetsReleaserRunnable final : public mozilla::Runnable {
   if (self) {
     self.allowedTouchTypes = NSTouchTypeMaskDirect;
     mTouchIds = [[NSMutableDictionary alloc] init];
+    [NSNotificationCenter.defaultCenter
+        addObserver:self
+           selector:@selector(cancelTouches:)
+               name:kCancelDirectTouchesNotification
+             object:nil];
   }
   return self;
 }
 
 - (void)dealloc {
+  [NSNotificationCenter.defaultCenter removeObserver:self];
+  sActiveDirectTouchCount -= mTouchIds.count;
   [mTouchIds release];
   [mMouseEmulationTouch release];
   [super dealloc];
@@ -1783,6 +1806,7 @@ class WidgetsReleaserRunnable final : public mozilla::Runnable {
 - (void)reset {
   [super reset];
   mTouchState.mTouches.Clear();
+  sActiveDirectTouchCount -= mTouchIds.count;
   [mTouchIds removeAllObjects];
   [mMouseEmulationTouch release];
   mMouseEmulationTouch = nil;
@@ -1793,6 +1817,42 @@ class WidgetsReleaserRunnable final : public mozilla::Runnable {
     return NSZeroPoint;
   }
   return [self.view convertPoint:mLastLocation toView:aView];
+}
+
+- (void)cancelTouches:(NSNotification*)aNotification {
+  if (!mTouchIds.count) {
+    return;
+  }
+  RefPtr<nsCocoaWindow> widget =
+      static_cast<nsCocoaWindow*>([(ChildView*)self.view widget]);
+  if (widget && widget->AsyncPanZoomEnabled() &&
+      !mTouchState.mTouches.IsEmpty()) {
+    MultiTouchInput input(mTouchState);
+    input.mType = MultiTouchInput::MULTITOUCH_CANCEL;
+    input.mTimeStamp = TimeStamp::Now();
+    widget->DispatchDirectTouchInput(input);
+  } else if (widget && mMouseEmulationTouch) {
+    ChildView* view = (ChildView*)self.view;
+    NSEvent* mouseUp =
+        [NSEvent mouseEventWithType:NSEventTypeLeftMouseUp
+                           location:[view convertPoint:mLastLocation toView:nil]
+                      modifierFlags:0
+                          timestamp:NSProcessInfo.processInfo.systemUptime
+                       windowNumber:view.window.windowNumber
+                            context:nil
+                        eventNumber:0
+                         clickCount:1
+                           pressure:0.0];
+    [view mouseUp:mouseUp];
+    [mMouseEmulationTouch release];
+    mMouseEmulationTouch = nil;
+  }
+  mTouchState.mTouches.Clear();
+  sActiveDirectTouchCount -= mTouchIds.count;
+  [mTouchIds removeAllObjects];
+  self.state = self.state == NSGestureRecognizerStatePossible
+                   ? NSGestureRecognizerStateFailed
+                   : NSGestureRecognizerStateCancelled;
 }
 
 - (void)mouseDown:(NSEvent*)aEvent {
@@ -1905,6 +1965,7 @@ class WidgetsReleaserRunnable final : public mozilla::Runnable {
       }
       touchId = @(mNextTouchId++);
       mTouchIds[touch.identity] = touchId;
+      sActiveDirectTouchCount++;
     }
     mLastLocation = [touch locationInView:view];
 
@@ -1926,6 +1987,7 @@ class WidgetsReleaserRunnable final : public mozilla::Runnable {
 
     if (pointerState != TOUCH_CONTACT) {
       [mTouchIds removeObjectForKey:touch.identity];
+      sActiveDirectTouchCount--;
     }
   }
 
