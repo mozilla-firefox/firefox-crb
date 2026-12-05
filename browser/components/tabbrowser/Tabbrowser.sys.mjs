@@ -530,6 +530,13 @@ export class Tabbrowser {
    */
   #windowIsClosing = false;
 
+  /**
+   * A browser that has loaded the new tab page ahead of time, for the next new
+   * tab to take over. It has no tab. NewTabPagePreloading creates it and sets
+   * it back to null when a tab takes it.
+   *
+   * @type {MozBrowser|null}
+   */
   preloadedBrowser = null;
 
   /**
@@ -3778,6 +3785,17 @@ export class Tabbrowser {
     return true;
   }
 
+  /**
+   * Flushes the tab's state to session store ahead of `discardBrowser`, so the
+   * tab restores from the latest data. It runs no beforeunload handlers and
+   * must stay safe to call for a tab that is then not discarded: the tab
+   * unloader and `tabs.discard` call it before `discardBrowser`, which can
+   * refuse. Does nothing for a tab that is closing, a tab in a closing window
+   * or a non-remote tab.
+   *
+   * @param {MozTabbrowserTab} aTab
+   * @returns {Promise<void>}
+   */
   async prepareDiscardBrowser(aTab) {
     let browser = aTab.linkedBrowser;
     // This is similar to the checks in #mayDiscardBrowser, but
@@ -7520,6 +7538,18 @@ export class Tabbrowser {
     return closedCount;
   }
 
+  /**
+   * Unloads tabs at the user's request, e.g. from the tab context menu's
+   * unload command. The tabs' beforeunload handlers run first. Tabs with a
+   * handler that asks to prompt the user prompt one at a time, and declining
+   * any of them cancels the whole unload. When the selected tab is among them,
+   * a tab that stays loaded is selected first; when every tab is unloaded,
+   * Firefox View opens if it is available, and a new tab otherwise. The tabs
+   * are then discarded even if they have open dialogs.
+   *
+   * @param {MozTabbrowserTab[]} tabs
+   * @returns {Promise<void>}
+   */
   async explicitUnloadTabs(tabs) {
     let unloadBlocked = await this.runBeforeUnloadForTabs(tabs);
     if (unloadBlocked) {
@@ -7966,6 +7996,16 @@ export class Tabbrowser {
     return true;
   }
 
+  /**
+   * Swaps two tabs' browsers and their content, keeping both open. They may be
+   * in different windows. `nsIBrowser.swapBrowsers` calls this when both
+   * browsers belong to a tab. Unlike `swapBrowsersAndCloseOther`, nothing here
+   * checks whether the swap is permitted.
+   *
+   * @param {MozTabbrowserTab} aOurTab
+   *   A tab in this window.
+   * @param {MozTabbrowserTab} aOtherTab
+   */
   swapBrowsers(aOurTab, aOtherTab) {
     let otherBrowser = aOtherTab.linkedBrowser;
 
@@ -9789,6 +9829,16 @@ export class Tabbrowser {
     return this._switcher;
   }
 
+  /**
+   * Warms the tab: has the async tab switcher render and upload its layers to
+   * the compositor ahead of a likely switch to it, e.g. while the pointer
+   * hovers over the tab. Unless the tab is selected, its layers are unloaded
+   * after `browser.tabs.remote.warmup.unloadDelayMs`, even if the pointer
+   * stays on it. Does nothing in a non-multiprocess window, for a tab that is
+   * lazy, closing or not remote, or when warming is disabled.
+   *
+   * @param {MozTabbrowserTab} aTab
+   */
   warmupTab(aTab) {
     if (this.documentGlobal.gMultiProcessBrowser) {
       this._getSwitcher().warmupTab(aTab);
