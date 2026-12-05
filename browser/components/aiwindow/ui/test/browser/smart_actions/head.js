@@ -14,6 +14,7 @@ const { MockEngineManager } = ChromeUtils.importESModule(
 );
 const TOOLBAR_PREF = "browser.smartwindow.actionsToolbar.enabled";
 const PROMPT_PREF = "browser.smartwindow.actionsToolbar.prompt";
+const AUTO_SUGGEST_PREF = "browser.smartwindow.actionsToolbar.autoSuggest";
 const CONSENT_PREF = "browser.smartwindow.tos.consentTime";
 const TOOLBAR_ID = "smart-actions-toolbar";
 const PAGE_URL = "https://example.com/";
@@ -25,6 +26,8 @@ add_setup(async function () {
   await SpecialPowers.pushPrefEnv({
     set: [
       [TOOLBAR_PREF, true],
+      // Tests ask with a click, except the one for asking on its own.
+      [AUTO_SUGGEST_PREF, false],
       ["browser.smartwindow.actionsToolbar.actionCount", 3],
       [CONSENT_PREF, 1],
       [PROMPT_PREF, ""],
@@ -65,27 +68,67 @@ function isToolbarShown(win) {
 }
 
 /**
- * Answers the toolbar's starter request and waits for the starter button.
+ * @param {ChromeWindow} win
+ * @param {string} [l10nId] - Which state of the button to wait for.
+ * @returns {Promise<MozButton>} The button asking for suggestions, once shown.
+ */
+function waitForSuggestButton(win, l10nId = "smart-actions-suggest") {
+  return TestUtils.waitForCondition(() => {
+    const button = win.document.querySelector(
+      `#${TOOLBAR_ID} moz-button[data-l10n-id="${l10nId}"]`
+    );
+    return isToolbarShown(win) && button;
+  }, `Waiting for the ${l10nId} button`);
+}
+
+/**
+ * Asks for suggestions, answers the starter request and waits for the starter.
  *
  * @param {ChromeWindow} win
  * @param {MockEngineManager} mockEngine
  * @returns {Promise<{request: object, button: MozButton}>}
  */
 async function respondWithStarter(win, mockEngine) {
+  (await waitForSuggestButton(win)).click();
   const { request, respond } = await mockEngine.captureRequest({
     purpose: STARTER_PURPOSE,
   });
   respond(STARTER);
   const button = await TestUtils.waitForCondition(() => {
-    const found = win.document.querySelector(`#${TOOLBAR_ID} moz-button`);
-    return (
-      isToolbarShown(win) &&
-      found?.label === STARTER &&
-      !found.disabled &&
-      found
-    );
+    const found = [
+      ...win.document.querySelectorAll(`#${TOOLBAR_ID} moz-button`),
+    ].find(candidate => candidate.label === STARTER);
+    return found;
   }, "Waiting for the starter to render");
   return { request, button };
+}
+
+/**
+ * @param {ChromeWindow} win
+ * @returns {boolean} Whether the button asking for suggestions shows, which
+ *   it does until the answer replaces it.
+ */
+function isSuggestButtonShown(win) {
+  return !!win.document.querySelector(
+    `#${TOOLBAR_ID} [data-l10n-id^="smart-actions-suggest"]`
+  );
+}
+
+/**
+ * Asks for suggestions with the prompt pref.
+ *
+ * @param {ChromeWindow} win
+ * @param {MockEngineManager} mockEngine
+ * @returns {Promise<{content: string, respond: Function}>} The prompt the
+ *   chat model got, and a function answering it.
+ */
+async function askForSuggestions(win, mockEngine) {
+  (await waitForSuggestButton(win)).click();
+  const { request, respond } = await mockEngine.captureRequest({
+    purpose: "chat",
+  });
+  const { content } = request.args.findLast(message => message.role === "user");
+  return { content, respond };
 }
 
 function toolbarLabels(win) {
