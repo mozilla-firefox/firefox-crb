@@ -179,15 +179,7 @@ export class UrlTokenizer {
       return text;
     }
     return text.replace(URL_REGEX, match => {
-      // Keep trailing sentence punctuation like "." or ")" and markdown
-      // emphasis like "*" outside the token, except a ")" that closes a "("
-      // in the URL, as in "Function_(math)". Markdown-escaped "\(" and "\)"
-      // always belong to the URL.
-      let url = match.replace(/(?:(?<!\\)[.,;:!?)\]}*])+$/, "");
-      let unclosed = countUnescaped(url, "(") - countUnescaped(url, ")");
-      while (unclosed-- > 0 && match[url.length] == ")") {
-        url += ")";
-      }
+      let url = trimTrailingUrlPunctuation(match);
       const trailing = match.slice(url.length);
       url = url.replace(/\\([()])/g, "$1");
       // If it doesn't parse, drop the scheme and keep the rest as plain text.
@@ -212,6 +204,23 @@ export class UrlTokenizer {
     const match = value.trim().match(EXACT_URL_TOKEN_REGEX);
     return (match && this.tokenToUrl.get(match[1])) || null;
   }
+}
+
+/**
+ * Trims trailing punctuation and markdown emphasis (e.g. ".", ":", "*") from a
+ * URL in text. Keeps a ")" that closes a "(" in the URL, as in
+ * "Function_(math)", and escaped "\(" and "\)".
+ *
+ * @param {string} text - A URL, possibly followed by punctuation.
+ * @returns {string} The URL without the trailing punctuation.
+ */
+export function trimTrailingUrlPunctuation(text) {
+  let url = text.replace(/(?:(?<!\\)[.,;:!?)\]}*])+$/, "");
+  let unclosed = countUnescaped(url, "(") - countUnescaped(url, ")");
+  while (unclosed-- > 0 && text[url.length] == ")") {
+    url += ")";
+  }
+  return url;
 }
 
 /**

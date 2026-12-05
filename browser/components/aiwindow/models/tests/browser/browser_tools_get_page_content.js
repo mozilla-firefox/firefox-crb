@@ -3,6 +3,19 @@
 
 "use strict";
 
+const { MockEngineManager, newChatConversation } = ChromeUtils.importESModule(
+  "resource://testing-common/AIWindowTestUtils.sys.mjs"
+);
+const { Chat } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/Chat.sys.mjs"
+);
+const { GET_PAGE_CONTENT } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs"
+);
+const { PURPOSES } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
+);
+
 /**
  * Test that the get_page_content tool call can extract content from pages.
  */
@@ -139,4 +152,70 @@ add_task(async function test_get_page_content_block_anchor_links() {
   );
 
   await cleanup();
+});
+
+/**
+ * A page that isn't open in a tab is read in the background and labeled with
+ * its bare URL. The model gets one token for that URL, in both the user message
+ * and the tool result, with the label's colon kept after it.
+ */
+add_task(async function test_get_page_content_background_read_url_token() {
+  const pageText = "This page was read without opening it in a tab.";
+  const { url, server } = serveHTML(`
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <title>Background Read</title>
+    </head>
+    <body>
+      <article>
+        <h1>Background Read</h1>
+        <p>${pageText}</p>
+      </article>
+    </body>
+    </html>
+  `);
+  const token = "LOCALHOST_TEST_PAGE_HTML_1";
+  const urlToken = `§url_token: ${token}§`;
+  const mockEngine = new MockEngineManager();
+
+  try {
+    const conversation = await newChatConversation();
+    conversation.addUserMessage(`Summarize ${url}`);
+    conversation.addAssistantMessage("text", "");
+    const turn = Chat.fetchWithHistory({ conversation });
+    const toolCallId = await mockEngine.respondToWithToolCall({
+      toolName: GET_PAGE_CONTENT,
+      toolParams: { url_list: [urlToken] },
+    });
+
+    const { request, respond } = await mockEngine.captureRequest({
+      purpose: PURPOSES.CHAT,
+    });
+
+    Assert.equal(
+      request.args.find(message => message.tool_call_id === toolCallId).content,
+      JSON.stringify([
+        `Content from ${urlToken}:\n\nBackground Read\n${pageText}`,
+      ]),
+      "The tool result labels the page with its token, followed by the colon"
+    );
+    Assert.equal(
+      request.args.find(message => message.role === "user").content,
+      `Summarize ${urlToken}`,
+      "The user message uses the same token"
+    );
+    Assert.deepEqual(
+      [...conversation.tokenToUrl],
+      [[token, url]],
+      "The page URL has a single token"
+    );
+
+    respond("");
+    await turn;
+  } finally {
+    await mockEngine.cleanupMocks();
+    await new Promise(resolve => server.stop(resolve));
+  }
 });
