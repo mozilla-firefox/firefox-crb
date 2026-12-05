@@ -181,71 +181,82 @@ gfx::ContiguousBuffer& CanvasDrawEventRecorder::GetContiguousBuffer(
     return mCurrentBuffer;
   }
 
-  bool useRecycledBuffer = false;
-  if (mRecycledBuffers.front().Capacity() > aSize) {
-    // The recycled buffer is big enough, check if it is free.
-    if (mRecycledBuffers.front().eventCount <= mHeader->processedCount) {
-      useRecycledBuffer = true;
-    } else if (mRecycledBuffers.size() >= mMaxDefaultBuffers) {
-      // We've hit he max number of buffers, wait for the next one to be free.
-      // We wait for (eventCount - 1), as we check and signal in the translator
-      // during the play event, before the processedCount has been updated.
-      useRecycledBuffer = true;
-      if (!WaitForCheckpoint(mRecycledBuffers.front().eventCount - 1)) {
-        // The wait failed or we're shutting down, just return an empty buffer.
-        mCurrentBuffer = CanvasBuffer();
-        return mCurrentBuffer;
-      }
+  // Only default size buffers are recycled, so a larger request never fits.
+  if (aSize >= mDefaultBufferSize) {
+    return AllocateAndSwitchBuffer(aSize);
+  }
+
+  // The recycled buffer is big enough, check if it is free.
+  const int64_t recycleEventCount = mRecycledBuffers.front().eventCount;
+  if (recycleEventCount > mHeader->processedCount) {
+    if (mRecycledBuffers.size() < mMaxDefaultBuffers) {
+      return AllocateAndSwitchBuffer(aSize);
+    }
+
+    // We've hit the max number of buffers, wait for the next one to be free.
+    // We wait for (eventCount - 1), as we check and signal in the translator
+    // during the play event, before the processedCount has been updated.
+    if (!WaitForCheckpoint(recycleEventCount - 1)) {
+      // The wait failed or we're shutting down, just return an empty buffer.
+      return FailAndInvalidateBuffer();
     }
   }
 
-  if (useRecycledBuffer) {
-    // Only queue default size buffers for recycling.
-    if (mCurrentBuffer.Capacity() == mDefaultBufferSize) {
-      WriteInternalEvent(RECYCLE_BUFFER);
-      QueueCurrentBufferForReuse();
-      SwitchToNextRecycledBuffer();
-    } else {
-      DropCurrentAndSwitchToNextBuffer();
-    }
+  return ReuseRecycledBuffer();
+}
 
-    // If we have more than one recycled buffers free a configured number of
-    // times in a row then drop one.
-    if (!HasSpareRecycledBuffer()) {
-      mBufferDropCountdown = mDropBufferLimit;
-    } else if (--mBufferDropCountdown == 0) {
-      DropCurrentAndSwitchToNextBuffer();
-      mBufferDropCountdown = mDropBufferLimit;
-    }
-
-    return mCurrentBuffer;
+gfx::ContiguousBuffer& CanvasDrawEventRecorder::ReuseRecycledBuffer() {
+  // Only queue default size buffers for recycling.
+  if (IsCurrentBufferDefaultSized()) {
+    WriteInternalEvent(RECYCLE_BUFFER);
+    QueueCurrentBufferForReuse();
+    SwitchToNextRecycledBuffer();
+  } else {
+    DropCurrentAndSwitchToNextBuffer();
   }
 
+  // If we have more than one recycled buffers free a configured number of
+  // times in a row then drop one.
+  if (!HasSpareRecycledBuffer()) {
+    mBufferDropCountdown = mDropBufferLimit;
+  } else if (--mBufferDropCountdown == 0) {
+    DropCurrentAndSwitchToNextBuffer();
+    mBufferDropCountdown = mDropBufferLimit;
+  }
+
+  return mCurrentBuffer;
+}
+
+gfx::ContiguousBuffer& CanvasDrawEventRecorder::AllocateAndSwitchBuffer(
+    size_t aSize) {
   // We don't have a buffer free or it is not big enough, so create a new one.
   WriteInternalEvent(PAUSE_TRANSLATION);
 
   // Only queue default size buffers for recycling.
-  if (mCurrentBuffer.Capacity() == mDefaultBufferSize) {
+  if (IsCurrentBufferDefaultSized()) {
     QueueCurrentBufferForReuse();
   }
 
   size_t bufferSize = std::max(mDefaultBufferSize,
                                ipc::shared_memory::PageAlignedSize(aSize + 1));
   auto newBuffer = CreateAndMapShmem(bufferSize);
-  if (NS_WARN_IF(newBuffer.isNothing())) {
-    mHeader->writerState = State::Failed;
-    mCurrentBuffer = CanvasBuffer();
-    return mCurrentBuffer;
-  }
-
-  if (!mHelpers->AddBuffer(std::move(newBuffer->handle).ToReadOnly())) {
-    mHeader->writerState = State::Failed;
-    mCurrentBuffer = CanvasBuffer();
-    return mCurrentBuffer;
+  if (NS_WARN_IF(newBuffer.isNothing()) ||
+      !mHelpers->AddBuffer(std::move(newBuffer->handle).ToReadOnly())) {
+    return FailAndInvalidateBuffer();
   }
 
   mCurrentBuffer = CanvasBuffer(std::move(newBuffer->shmem));
   return mCurrentBuffer;
+}
+
+gfx::ContiguousBuffer& CanvasDrawEventRecorder::FailAndInvalidateBuffer() {
+  mHeader->writerState = State::Failed;
+  mCurrentBuffer = CanvasBuffer();
+  return mCurrentBuffer;
+}
+
+bool CanvasDrawEventRecorder::IsCurrentBufferDefaultSized() const {
+  return mCurrentBuffer.Capacity() == mDefaultBufferSize;
 }
 
 void CanvasDrawEventRecorder::DropCurrentAndSwitchToNextBuffer() {
@@ -254,6 +265,7 @@ void CanvasDrawEventRecorder::DropCurrentAndSwitchToNextBuffer() {
 }
 
 void CanvasDrawEventRecorder::QueueCurrentBufferForReuse() {
+  MOZ_ASSERT(IsCurrentBufferDefaultSized());
   mRecycledBuffers.emplace(std::move(mCurrentBuffer.shmem),
                            mHeader->eventCount);
 }

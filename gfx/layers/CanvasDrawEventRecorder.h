@@ -155,6 +155,21 @@ class CanvasDrawEventRecorder final : public gfx::DrawEventRecorderPrivate,
  private:
   void WriteInternalEvent(EventType aEventType);
 
+  // Allocate a buffer with room for aSize bytes of event data and make it
+  // current. Return a reference to mCurrentBuffer. If allocation or sending
+  // fails, mark the writer as failed and invalidate mCurrentBuffer first.
+  gfx::ContiguousBuffer& AllocateAndSwitchBuffer(size_t aSize);
+
+  // Switch to the first recycled buffer, which must be free, and drop a spare
+  // buffer if enough reuses in a row have left one.
+  gfx::ContiguousBuffer& ReuseRecycledBuffer();
+
+  // Mark the writer as failed and invalidate mCurrentBuffer. Return a
+  // reference to it.
+  gfx::ContiguousBuffer& FailAndInvalidateBuffer();
+
+  bool IsCurrentBufferDefaultSized() const;
+
   // Discard the current buffer and switch to the first recycled buffer.
   // The caller must ensure the current buffer is valid and the first recycled
   // buffer is ready for reuse.
@@ -210,7 +225,7 @@ class CanvasDrawEventRecorder final : public gfx::DrawEventRecorderPrivate,
         : ContiguousBuffer(aShmem.DataAs<char>(), aShmem.Size()),
           shmem(std::move(aShmem)) {}
 
-    size_t Capacity() { return shmem ? shmem.Size() : 0; }
+    size_t Capacity() const { return shmem ? shmem.Size() : 0; }
   };
 
   struct RecycledBuffer {
@@ -221,7 +236,6 @@ class CanvasDrawEventRecorder final : public gfx::DrawEventRecorderPrivate,
     explicit RecycledBuffer(ipc::SharedMemoryMapping&& aShmem,
                             int64_t aEventCount)
         : shmem(std::move(aShmem)), eventCount(aEventCount) {}
-    size_t Capacity() { return shmem.Size(); }
   };
 
   CanvasBuffer mCurrentBuffer;
