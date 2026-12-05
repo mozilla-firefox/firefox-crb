@@ -4,6 +4,12 @@
 
 SOURCES += ["TestDecimal.cpp", "TestFmt.cpp"]
 
+# TEST(Fmt, IOError) passes a FILE* to fmt::println after fclose()ing it.
+# glibc declares fdopen() with __attr_dealloc(fclose, 1), so GCC treats fclose()
+# as freeing the FILE* and flags the later use with -Wuse-after-free.
+if CONFIG["CC_TYPE"] == "gcc":
+    SOURCES["TestFmt.cpp"].flags += ["-Wno-use-after-free"]
+
 if CONFIG["OS_ARCH"] == "WINNT":
     SOURCES += [
         "TestNativeNtGTest.cpp",
