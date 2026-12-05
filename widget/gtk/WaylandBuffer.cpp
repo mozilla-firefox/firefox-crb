@@ -173,18 +173,18 @@ RefPtr<WaylandBuffer> WaylandBuffer::CreateSHM(
 }
 
 /* static */
-already_AddRefed<WaylandBuffer> WaylandBuffer::CreateMappableDMABuf(
+already_AddRefed<WaylandBuffer> WaylandBuffer::CreateExportableSHM(
     const LayoutDeviceIntSize& aSize, RefPtr<DRMFormat> aFormat) {
   RefPtr<WaylandBuffer> buffer = new WaylandBuffer(aSize);
 
-  LOGWAYLAND("WaylandBuffer::CreateMappableDMABuf() [%p] [%d x %d]",
+  LOGWAYLAND("WaylandBuffer::CreateExportableSHM() [%p] [%d x %d]",
              (void*)buffer, aSize.width, aSize.height);
 
-  buffer->mBufferSurface = DMABufSurfaceRGBA::CreateDMABufSurface(
-      nullptr, aSize.width, aSize.height, DMABUF_ALPHA | DMABUF_CPU_ACCESS,
-      aFormat);
+  int32_t FOURCCFormat = aFormat ? aFormat->GetFormat() : GBM_FORMAT_ARGB8888;
+  buffer->mBufferSurface =
+      SHMBufSurfaceRGBA::CreateExportable(aSize.ToUnknownSize(), FOURCCFormat);
   if (!buffer->mBufferSurface) {
-    LOGWAYLAND("  failed to create DMABufSurface");
+    LOGWAYLAND("  failed to create SHMBufSurface");
     return nullptr;
   }
 

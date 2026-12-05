@@ -40,6 +40,12 @@ class SHMBufSurface : public BufferSurface {
     return nullptr;
   }
 
+#ifdef MOZ_WAYLAND
+  // Returns a new file handle to the underlying shared memory, or an invalid
+  // handle for surfaces backed by external memory.
+  mozilla::UniqueFileHandle CloneShmFileHandle() const;
+#endif
+
   SHMBufSurface();
 
  protected:
@@ -75,6 +81,21 @@ class SHMBufSurfaceRGBA final : public SHMBufSurface {
   static RefPtr<SHMBufSurfaceRGBA> Create(
       uint8_t* aBuffer, const mozilla::layers::BufferDescriptor& aDescriptor);
 
+#ifdef MOZ_WAYLAND
+  // Creates a surface backed by shared memory which can be drawn into and
+  // exported to another process by CloneShmFileHandle(). It doesn't need a
+  // Wayland connection so it can be used in the GPU process.
+  static RefPtr<SHMBufSurfaceRGBA> CreateExportable(
+      const mozilla::gfx::IntSize& aSize, int32_t aFOURCCFormat);
+  // Imports a surface created by CreateExportable() in another process.
+  // The surface can be attached to wl_surface but it's not CPU accessible.
+  // aRefCountFd is the exporter's global reference counter or invalid.
+  static RefPtr<SHMBufSurfaceRGBA> CreateFromExported(
+      mozilla::UniqueFileHandle aShmFd, const mozilla::gfx::IntSize& aSize,
+      int32_t aStride, int32_t aFOURCCFormat,
+      mozilla::UniqueFileHandle aRefCountFd);
+#endif
+
   already_AddRefed<mozilla::gfx::DataSourceSurface> GetAsSourceSurface()
       override;
   already_AddRefed<mozilla::gfx::DrawTarget> Lock() override;
@@ -98,7 +119,8 @@ class SHMBufSurfaceRGBA final : public SHMBufSurface {
 
   bool UploadTexture(int aPlane, bool aNeedInit) override;
 
-  bool CreateImpl(const mozilla::gfx::IntSize& aSize, int32_t aFOURCCFormat);
+  bool CreateImpl(const mozilla::gfx::IntSize& aSize, int32_t aFOURCCFormat,
+                  bool aCreateShmPool = true);
   bool CreateImpl(uint8_t* aBuffer,
                   const mozilla::layers::BufferDescriptor& aDescriptor);
 };

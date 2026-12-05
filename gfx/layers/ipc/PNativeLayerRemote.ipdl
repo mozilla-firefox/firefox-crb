@@ -36,8 +36,21 @@ struct SurfaceTransferMacOS {
   IOSurfacePort Surface;
 };
 
+struct SurfaceDescriptorWaylandSHM {
+  FileDescriptor Shm;
+  IntSize Size;
+  int32_t Stride;
+  uint32_t FourccFormat;
+  FileDescriptor? RefCount;
+};
+
+union WaylandSurfaceDescriptor {
+  SurfaceDescriptorDMABuf;
+  SurfaceDescriptorWaylandSHM;
+};
+
 struct SurfaceTransferWayland {
-  SurfaceDescriptorDMABuf? Surface;
+  WaylandSurfaceDescriptor? Surface;
 };
 
 struct CommandCreateLayer {

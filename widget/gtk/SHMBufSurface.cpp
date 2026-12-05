@@ -5,11 +5,14 @@
 #include "SHMBufSurface.h"
 
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "GLContextEGL.h"
 #include "GLUploadHelpers.h"
 #include "ScopedGLHelpers.h"
 #include "gfxPlatform.h"
+#include "mozilla/CheckedInt.h"
 #include "mozilla/ScopeExit.h"
 #include "mozilla/gfx/Tools.h"
 #include "mozilla/layers/ImageDataSerializer.h"
@@ -160,11 +163,92 @@ SHMBufSurfaceRGBA::SHMBufSurfaceRGBA() {
   mBufferPlaneCount = 1;
 }
 
-bool SHMBufSurfaceRGBA::CreateImpl(const IntSize& aSize,
-                                   int32_t aFOURCCFormat) {
 #ifdef MOZ_WAYLAND
+/* static */
+RefPtr<SHMBufSurfaceRGBA> SHMBufSurfaceRGBA::CreateExportable(
+    const IntSize& aSize, int32_t aFOURCCFormat) {
+  RefPtr<SHMBufSurfaceRGBA> surface = new SHMBufSurfaceRGBA();
+  if (!surface->CreateImpl(aSize, aFOURCCFormat, /* aCreateShmPool */ false)) {
+    LOGDMABUFS(
+        "SHMBufSurfaceRGBA::CreateExportable() failed size [%d x %d] format %x",
+        aSize.width, aSize.height, aFOURCCFormat);
+    return nullptr;
+  }
+  LOGDMABUFS("SHMBufSurfaceRGBA::CreateExportable() [%p] [%d x %d] format %x",
+             (void*)surface, aSize.width, aSize.height, aFOURCCFormat);
+  return surface;
+}
+
+/* static */
+RefPtr<SHMBufSurfaceRGBA> SHMBufSurfaceRGBA::CreateFromExported(
+    UniqueFileHandle aShmFd, const IntSize& aSize, int32_t aStride,
+    int32_t aFOURCCFormat, UniqueFileHandle aRefCountFd) {
+  // The exporter holds an in-flight reference which is normally dropped by
+  // the caller after a successful import. Drop it here if the import fails.
+  auto releaseInFlightRef = MakeScopeExit([&] {
+    if (!aRefCountFd) {
+      return;
+    }
+    uint64_t counter;
+    if (read(aRefCountFd.get(), &counter, sizeof(counter)) != sizeof(counter)) {
+      NS_WARNING("SHMBufSurfaceRGBA: Failed to release in-flight reference");
+    }
+  });
+
   nsWaylandDisplay* waylandDisplay = WaylandDisplayGet();
-  if (!waylandDisplay->GetShm()) {
+  if (!aShmFd || !waylandDisplay || !waylandDisplay->GetShm()) {
+    return nullptr;
+  }
+
+  if (aFOURCCFormat != GBM_FORMAT_ARGB8888 &&
+      aFOURCCFormat != GBM_FORMAT_XRGB8888) {
+    return nullptr;
+  }
+  if (aSize.width <= 0 || aSize.height <= 0 || aSize.width > aStride / 4) {
+    return nullptr;
+  }
+  CheckedInt<int32_t> size = CheckedInt<int32_t>(aStride) * aSize.height;
+  if (!size.isValid()) {
+    return nullptr;
+  }
+  struct stat st;
+  if (fstat(aShmFd.get(), &st) != 0 || st.st_size < size.value()) {
+    return nullptr;
+  }
+
+  RefPtr<SHMBufSurfaceRGBA> surface = new SHMBufSurfaceRGBA();
+  surface->mWidth[0] = aSize.width;
+  surface->mHeight[0] = aSize.height;
+  surface->mFOURCCFormat = aFOURCCFormat;
+  surface->mStrides[0] = aStride;
+
+  surface->mShmPool = WUniquePtr<wl_shm_pool>(
+      wl_shm_create_pool(waylandDisplay->GetShm(), aShmFd.get(), size.value()));
+  if (!surface->mShmPool) {
+    return nullptr;
+  }
+  if (aRefCountFd) {
+    surface->GlobalRefCountImport(aRefCountFd.release());
+  }
+  LOGDMABUFS("SHMBufSurfaceRGBA::CreateFromExported() [%p] [%d x %d] format %x",
+             (void*)surface, aSize.width, aSize.height, aFOURCCFormat);
+  return surface;
+}
+
+UniqueFileHandle SHMBufSurface::CloneShmFileHandle() const {
+  if (!mShmHandle) {
+    return nullptr;
+  }
+  return mShmHandle.Clone().TakePlatformHandle();
+}
+#endif
+
+bool SHMBufSurfaceRGBA::CreateImpl(const IntSize& aSize, int32_t aFOURCCFormat,
+                                   bool aCreateShmPool) {
+#ifdef MOZ_WAYLAND
+  nsWaylandDisplay* waylandDisplay =
+      aCreateShmPool ? WaylandDisplayGet() : nullptr;
+  if (aCreateShmPool && !waylandDisplay->GetShm()) {
     NS_WARNING("SHMBufSurfaceRGBA: Missing Wayland shm interface!");
     return false;
   }
@@ -180,6 +264,9 @@ bool SHMBufSurfaceRGBA::CreateImpl(const IntSize& aSize,
   if (!mShmHandle) {
     NS_WARNING("SHMBufSurfaceRGBA: Unable to allocate shared memory!");
     return false;
+  }
+  if (!aCreateShmPool) {
+    return true;
   }
   mShmPool = WUniquePtr<wl_shm_pool>(
       wl_shm_create_pool(waylandDisplay->GetShm(),

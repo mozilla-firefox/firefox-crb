@@ -32,8 +32,9 @@ class WaylandBuffer {
   static already_AddRefed<WaylandBuffer> CreateDMABuf(
       const LayoutDeviceIntSize& aSize, gl::GLContext* aGL,
       RefPtr<DRMFormat> aFormat);
-  // Creates a DMABuf buffer which can be mapped by Lock() for CPU rendering.
-  static already_AddRefed<WaylandBuffer> CreateMappableDMABuf(
+  // Creates a shared memory buffer for CPU rendering which can be exported
+  // to another process for presentation. It doesn't need a Wayland connection.
+  static already_AddRefed<WaylandBuffer> CreateExportableSHM(
       const LayoutDeviceIntSize& aSize, RefPtr<DRMFormat> aFormat);
   static RefPtr<WaylandBuffer> CreateSHM(
       const LayoutDeviceIntSize& aSize,

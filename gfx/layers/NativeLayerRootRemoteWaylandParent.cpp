@@ -4,10 +4,13 @@
 
 #include "mozilla/layers/NativeLayerRootRemoteWaylandParent.h"
 
+#include <unistd.h>
+
 #include "mozilla/CheckedInt.h"
 #include "mozilla/gfx/Logging.h"
 #include "mozilla/layers/NativeLayerWayland.h"
 #include "mozilla/widget/DMABufSurface.h"
+#include "mozilla/widget/SHMBufSurface.h"
 #include "mozilla/widget/WaylandBuffer.h"
 #include "xpcpublic.h"
 
@@ -204,22 +207,53 @@ void NativeLayerRootRemoteWaylandParent::HandleLayerInfo(
 }
 
 void NativeLayerRootRemoteWaylandParent::HandleChangedSurface(
-    uint64_t aID, const Maybe<SurfaceDescriptorDMABuf>& aDesc, bool aIsDRM,
+    uint64_t aID, const Maybe<WaylandSurfaceDescriptor>& aDesc, bool aIsDRM,
     bool aIsHDR, IntSize aSize) {
   // Import the surface first, even if the layer is unknown, so that the
   // reference the GPU process holds while the surface is in flight is always
   // released. Our imported surface holds its own reference until the Wayland
   // compositor releases the buffer, which tells the GPU process when it can
   // reuse it.
-  RefPtr<widget::WaylandBuffer> buffer;
+  RefPtr<BufferSurface> surface;
   if (aDesc) {
-    if (RefPtr<DMABufSurface> surface =
-            DMABufSurface::CreateDMABufSurface(SurfaceDescriptor(*aDesc))) {
-      surface->GlobalRefRelease();
-      buffer = widget::WaylandBuffer::Create(surface);
-    } else {
-      gfxCriticalNoteOnce << "Failed to import DMABufSurface from GPU process.";
+    switch (aDesc->type()) {
+      case WaylandSurfaceDescriptor::TSurfaceDescriptorDMABuf: {
+        const auto& dmabuf = aDesc->get_SurfaceDescriptorDMABuf();
+        surface = DMABufSurface::CreateDMABufSurface(SurfaceDescriptor(dmabuf));
+        if (!surface && !dmabuf.refCount().IsEmpty()) {
+          // Drop the in-flight reference, as there's no imported surface to
+          // release it.
+          UniqueFileHandle refCountFd =
+              dmabuf.refCount()[0].ClonePlatformHandle();
+          uint64_t counter;
+          if (refCountFd && read(refCountFd.get(), &counter, sizeof(counter)) !=
+                                sizeof(counter)) {
+            NS_WARNING("Failed to release in-flight DMABuf reference");
+          }
+        }
+        break;
+      }
+      case WaylandSurfaceDescriptor::TSurfaceDescriptorWaylandSHM: {
+        const auto& shm = aDesc->get_SurfaceDescriptorWaylandSHM();
+        surface = SHMBufSurfaceRGBA::CreateFromExported(
+            shm.Shm().ClonePlatformHandle(), shm.Size(), shm.Stride(),
+            shm.FourccFormat(),
+            shm.RefCount() ? shm.RefCount()->ClonePlatformHandle()
+                           : UniqueFileHandle());
+        break;
+      }
+      default:
+        MOZ_ASSERT_UNREACHABLE("Unknown WaylandSurfaceDescriptor type");
+        break;
     }
+    if (!surface) {
+      gfxCriticalNoteOnce << "Failed to import surface from GPU process.";
+    }
+  }
+  RefPtr<widget::WaylandBuffer> buffer;
+  if (surface) {
+    surface->GlobalRefRelease();
+    buffer = widget::WaylandBuffer::Create(surface);
   }
 
   auto entry = mKnownLayers.MaybeGet(aID);
