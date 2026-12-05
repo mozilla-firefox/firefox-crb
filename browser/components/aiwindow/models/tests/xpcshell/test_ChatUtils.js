@@ -416,20 +416,27 @@ add_task(function test_replaceUrlsWithTokens_serp_content_format() {
 
   const serpUrl = "https://www.google.com/search?q=example";
   const inlineUrl = "https://github.com/mozilla/gecko-dev";
-  replaceUrlsWithTokens(conversation, [
+  const messages = [
     {
       role: "tool",
-      content: `Search results from <${serpUrl}>:\n\nSee ${inlineUrl} for the source.`,
+      content: `Search results from ${serpUrl}:\n\nSee ${inlineUrl} for the source.`,
     },
-  ]);
+  ];
 
-  Assert.ok(
-    conversation.urlToToken.has(serpUrl),
-    "URL in angle-bracket header from #extractSerpContent should be extracted without trailing >"
+  replaceUrlsWithTokens(conversation, messages);
+
+  Assert.deepEqual(
+    [...conversation.tokenToUrl],
+    [
+      ["GOOGLE_COM_SEARCH_1", serpUrl],
+      ["GITHUB_COM_MOZILLA_GECKO_DEV_1", inlineUrl],
+    ],
+    "The URLs in the #extractSerpContent header and body are tokenized without the header's colon"
   );
-  Assert.ok(
-    conversation.urlToToken.has(inlineUrl),
-    "URL in SERP content body should also be extracted"
+  Assert.equal(
+    messages[0].content,
+    "Search results from §url_token: GOOGLE_COM_SEARCH_1§:\n\nSee §url_token: GITHUB_COM_MOZILLA_GECKO_DEV_1§ for the source.",
+    "The header's colon stays after the token"
   );
 });
 
@@ -490,20 +497,46 @@ add_task(function test_replaceUrlsWithTokens_runExtraction_content_format() {
 
   const pageUrl = "http://example.com/some/page";
   const inlineUrl = "https://mozilla.org/en-US/firefox";
-  replaceUrlsWithTokens(conversation, [
+  const messages = [
     {
       role: "tool",
-      content: `Content from <${pageUrl}>:\n\nVisit ${inlineUrl} for more info.`,
+      content: `Content from ${pageUrl}:\n\nVisit ${inlineUrl} for more info.`,
     },
-  ]);
+  ];
 
-  Assert.ok(
-    conversation.urlToToken.has(pageUrl),
-    "URL in angle-bracket header from #runExtraction should be extracted without trailing >"
+  replaceUrlsWithTokens(conversation, messages);
+
+  Assert.deepEqual(
+    [...conversation.tokenToUrl],
+    [
+      ["EXAMPLE_COM_SOME_PAGE_1", pageUrl],
+      ["MOZILLA_ORG_EN_US_FIREFOX_1", inlineUrl],
+    ],
+    "The URLs in the #runExtraction header and body are tokenized without the header's colon"
   );
-  Assert.ok(
-    conversation.urlToToken.has(inlineUrl),
-    "URL in extracted page content body should also be extracted"
+  Assert.equal(
+    messages[0].content,
+    "Content from §url_token: EXAMPLE_COM_SOME_PAGE_1§:\n\nVisit §url_token: MOZILLA_ORG_EN_US_FIREFOX_1§ for more info.",
+    "The header's colon stays after the token"
+  );
+});
+
+add_task(function test_replaceUrlsWithTokens_markdown_link_keeps_href() {
+  const conversation = new ChatConversation({});
+  const url = "https://example.com/page:";
+  const messages = [{ role: "tool", content: `See [the page](${url}).` }];
+
+  replaceUrlsWithTokens(conversation, messages);
+
+  Assert.deepEqual(
+    [...conversation.tokenToUrl],
+    [["EXAMPLE_COM_PAGE__1", url]],
+    "An explicit Markdown link keeps its exact href"
+  );
+  Assert.equal(
+    messages[0].content,
+    "See [the page](§url_token: EXAMPLE_COM_PAGE__1§).",
+    "The whole href is replaced by its token"
   );
 });
 

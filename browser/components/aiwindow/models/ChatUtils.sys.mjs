@@ -6,6 +6,7 @@
 
 import {
   expandUrlTokens,
+  trimTrailingUrlPunctuation,
   URL_TOKEN_REGEX,
 } from "moz-src:///browser/components/aiwindow/ui/modules/UrlTokenizer.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
@@ -387,7 +388,8 @@ export function expandUrlTokensInToolParams(toolParams, tokenToUrl) {
  * Recursively extracts URLs from message content and adds them to the conversation's
  * map of tokens to URLs.
  *
- * For text content, uses markdown-it's linkify feature.
+ * For text content, uses markdown-it's linkify feature, trimming the trailing
+ * punctuation it keeps on bare URLs (e.g. "https://example.com/page:").
  * For structured data (objects and arrays), recursively searches all values.
  *
  * @param {string|object|Array} content - Content to extract URLs from
@@ -412,7 +414,10 @@ function constructUrlTokensFromMessageContent(content, conversation, role) {
     for (const tok of lazy.md.parse(content, {})) {
       for (const child of tok.children ?? []) {
         if (child.type === "link_open") {
-          const href = child.attrGet("href");
+          let href = child.attrGet("href");
+          if (child.markup === "linkify") {
+            href = trimTrailingUrlPunctuation(href);
+          }
           if (href && URL.parse(href)) {
             urls.add(href);
           }
