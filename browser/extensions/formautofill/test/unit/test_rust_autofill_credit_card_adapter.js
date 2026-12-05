@@ -50,10 +50,14 @@ const CVV_ENABLED_PREF = "extensions.formautofill.creditCards.cvv.enabled";
 const RUST_ACTIVE_PREF =
   "extensions.formautofill.creditCards.storage.rust.active";
 
+const NICKNAME_ENABLED_PREF =
+  "extensions.formautofill.creditCards.nickname.enabled";
+
 function resetSecurityCode() {
   Services.prefs.clearUserPref(CVV_SUPPORTED_PREF);
   Services.prefs.clearUserPref(CVV_ENABLED_PREF);
   Services.prefs.clearUserPref(RUST_ACTIVE_PREF);
+  Services.prefs.clearUserPref(NICKNAME_ENABLED_PREF);
 }
 
 registerCleanupFunction(resetSecurityCode);
@@ -68,6 +72,11 @@ add_setup(() => {
 function enableSecurityCode() {
   Services.prefs.setStringPref(CVV_SUPPORTED_PREF, "on");
   Services.prefs.setBoolPref(CVV_ENABLED_PREF, true);
+  Services.prefs.setBoolPref(RUST_ACTIVE_PREF, true);
+}
+
+function enableNickname() {
+  Services.prefs.setBoolPref(NICKNAME_ENABLED_PREF, true);
   Services.prefs.setBoolPref(RUST_ACTIVE_PREF, true);
 }
 
@@ -700,6 +709,117 @@ add_task(async function test_security_code_while_disabled() {
     "add() does not store a code"
   );
   Services.prefs.clearUserPref(CVV_SUPPORTED_PREF);
+});
+
+add_task(async function test_label_round_trips() {
+  enableNickname();
+  const { store, adapter } = await newAdapter(
+    "autofill-cc-adapter-label.sqlite"
+  );
+  const guid = await adapter.add({
+    ...TEST_RECORD,
+    "cc-label": "  Travel card ",
+  });
+  const label = async () => (await adapter.get(guid))["cc-label"];
+  Assert.equal(await label(), "Travel card", "the label is trimmed");
+  Assert.equal(
+    (await adapter.getAll())[0]["cc-label"],
+    "Travel card",
+    "getAll() has it too"
+  );
+  Assert.equal(
+    (await store.getCreditCard(guid)).ccLabel,
+    "Travel card",
+    "and it is what the store holds"
+  );
+
+  await adapter.update(guid, { ...TEST_RECORD, "cc-name": "Jane Q. Doe" });
+  Assert.equal(
+    await label(),
+    "Travel card",
+    "a replacing update without a label keeps it"
+  );
+
+  await adapter.update(guid, { ...TEST_RECORD, "cc-label": "Joint account" });
+  Assert.equal(await label(), "Joint account", "an update changes it");
+
+  await adapter.update(guid, { ...TEST_RECORD, "cc-label": "" });
+  Assert.equal(await label(), undefined, "the empty string clears it");
+  Assert.equal(
+    (await adapter.get(guid))["cc-name"],
+    "Jane Doe",
+    "and the rest of the card is still written"
+  );
+  resetSecurityCode();
+});
+
+add_task(async function test_a_match_ignores_the_label() {
+  enableNickname();
+  const { adapter } = await newAdapter(
+    "autofill-cc-adapter-label-match.sqlite"
+  );
+  const guid = await adapter.add({ ...TEST_RECORD, "cc-label": "Work" });
+  const matching = async record =>
+    (await collect(adapter.getMatchRecords(record))).map(r => r.guid);
+  Assert.deepEqual(
+    await matching({ ...TEST_RECORD, "cc-label": "Other" }),
+    [guid],
+    "a different label still matches the same card"
+  );
+  resetSecurityCode();
+});
+
+add_task(async function test_label_while_disabled() {
+  const { store, adapter } = await newAdapter(
+    "autofill-cc-adapter-label-disabled.sqlite"
+  );
+  enableNickname();
+  const guid = await adapter.add({ ...TEST_RECORD, "cc-label": "Work" });
+  const storedLabel = async id => (await store.getCreditCard(id)).ccLabel;
+
+  for (const pref of [NICKNAME_ENABLED_PREF, RUST_ACTIVE_PREF]) {
+    Services.prefs.setBoolPref(pref, false);
+    Assert.ok(
+      !("cc-label" in (await adapter.get(guid))),
+      `get() hides the label while ${pref} is off`
+    );
+    Assert.ok(
+      !("cc-label" in (await adapter.getAll())[0]),
+      "and so does getAll()"
+    );
+    Assert.equal(
+      (await adapter.get(guid, { rawData: true }))["cc-label"],
+      "Work",
+      "a raw read still has it"
+    );
+    await adapter.update(guid, { ...TEST_RECORD, "cc-label": "" });
+    await adapter.update(guid, { ...TEST_RECORD, "cc-label": "Home" }, true);
+    Assert.equal(await storedLabel(guid), "Work", "an update can't change it");
+    enableNickname();
+  }
+
+  Services.prefs.setBoolPref(NICKNAME_ENABLED_PREF, false);
+  const added = await adapter.add({
+    ...TEST_RECORD,
+    "cc-number": TEST_NUMBER_AMEX,
+    "cc-label": "Home",
+  });
+  Assert.ok(!(await storedLabel(added)), "add() does not store a label");
+  resetSecurityCode();
+});
+
+add_task(async function test_migration_export_leaves_the_label_behind() {
+  enableNickname();
+  const { adapter } = await newAdapter(
+    "autofill-cc-adapter-label-export.sqlite"
+  );
+  const guid = await adapter.add({ ...TEST_RECORD, "cc-label": "Work" });
+  const exported = await adapter._recordForMigrationExport(
+    await adapter.get(guid)
+  );
+  Assert.ok(!("cc-label" in exported), "the export has no label");
+  Assert.equal(exported["cc-number"], TEST_NUMBER, "but has the card");
+  resetSecurityCode();
 });
 
 add_task(async function test_add_rejects_a_record_without_a_valid_number() {
