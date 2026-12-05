@@ -5,7 +5,8 @@
  */
 
 /**
- * Toolbar of actions for the http(s) page shown in a Smart Window.
+ * Toolbar of actions for the http(s) page shown in a Smart Window. A button
+ * asks the model for suggestions, which reads the page.
  */
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
@@ -22,10 +23,12 @@ const TOOLBAR_ID = "smart-actions-toolbar";
 
 /**
  * @typedef {object} ToolbarAction
- * @property {string} label - Button text.
+ * @property {string} [label] - Button text from a model.
+ * @property {string} [l10nId] - Fluent id giving the button its label and
+ *   tooltip, used instead of label.
  * @property {string} iconSrc - Icon shown before the label.
- * @property {() => Promise<void>} run - Called on click. The button stays
- *   disabled until it settles.
+ * @property {() => ?Promise<void>} run - Called on click, and not again until
+ *   a returned promise settles.
  */
 
 const lazy = XPCOMUtils.declareLazy({
@@ -39,6 +42,7 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
   generateConversationStartersSidebar:
     "moz-src:///browser/components/aiwindow/models/ConversationSuggestions.sys.mjs",
+  JsonSchema: "resource://gre/modules/JsonSchema.sys.mjs",
   makeJSONSchemaBlob:
     "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
   MODEL_FEATURES: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
@@ -47,7 +51,15 @@ const lazy = XPCOMUtils.declareLazy({
   renderPrompt: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
   sanitizeUntrustedContent:
     "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs",
+  console: () =>
+    console.createInstance({
+      logModule: "SmartActionsToolbar",
+      maxLogLevelPref: "browser.smartwindow.actionsToolbar.logLevel",
+    }),
+  suggestionValidator: () => new lazy.JsonSchema.Validator(SUGGESTION_SCHEMA),
   actionCount: { pref: "browser.smartwindow.actionsToolbar.actionCount" },
+  // Instead of waiting for a click, which sends each new page to the model.
+  autoSuggest: { pref: "browser.smartwindow.actionsToolbar.autoSuggest" },
   enabled: {
     pref: "browser.smartwindow.actionsToolbar.enabled",
     onUpdate: () => SmartActionsToolbar.updateAll(),
@@ -59,23 +71,35 @@ const lazy = XPCOMUtils.declareLazy({
   prompt: {
     pref: "browser.smartwindow.actionsToolbar.prompt",
     onUpdate: () => {
-      loadedKeys = new WeakMap();
+      for (const win of ChromeUtils.nondeterministicGetWeakMapKeys(
+        windowStates
+      )) {
+        const state = windowStates.get(win);
+        state.suggestions.clear();
+        // So update treats the page as new and asks again if it would.
+        state.page = null;
+      }
       SmartActionsToolbar.updateAll();
     },
   },
+  // How long a new page stays before asking on its own, so pages left right
+  // away don't ask.
   refreshDelayMs: { pref: "browser.smartwindow.actionsToolbar.refreshDelayMs" },
+  // How many pages a window keeps suggestions for.
+  suggestionCache: {
+    pref: "browser.smartwindow.actionsToolbar.suggestionCache",
+  },
 });
 
 /** @type {WeakMap<ChromeWindow, object>} */
 const windowStates = new WeakMap();
 
-// TODO: Bug 2092109 - proper cache including titles to reuse actions
 /**
- * Context key each window last loaded actions for.
+ * Actions whose run hasn't settled, which a click doesn't run again.
  *
- * @type {WeakMap<ChromeWindow, ?string>}
+ * @type {WeakSet<ToolbarAction>}
  */
-let loadedKeys = new WeakMap();
+const runningActions = new WeakSet();
 
 /**
  * Builds the toolbar action for each type of suggestion. Types that can run
@@ -232,6 +256,20 @@ function contextKey(win) {
 }
 
 /**
+ * One suggestion the model answers with, which runs only as one of
+ * ACTION_TYPES.
+ */
+const SUGGESTION_SCHEMA = {
+  type: "object",
+  properties: {
+    type: { type: "string", enum: Object.keys(ACTION_TYPES) },
+    label: { type: "string" },
+    detail: { type: "string" },
+  },
+  required: ["type", "label"],
+};
+
+/**
  * @param {ChromeWindow} win
  * @param {AbortSignal} signal
  * @returns {Promise<Suggestion[]>}
@@ -273,20 +311,7 @@ async function generateFromPrompt(win, signal) {
     inferenceParams: {
       response_format: lazy.makeJSONSchemaBlob("SmartActions", {
         type: "object",
-        properties: {
-          actions: {
-            type: "array",
-            items: {
-              type: "object",
-              properties: {
-                type: { type: "string", enum: Object.keys(ACTION_TYPES) },
-                label: { type: "string" },
-                detail: { type: "string" },
-              },
-              required: ["type", "label"],
-            },
-          },
-        },
+        properties: { actions: { type: "array", items: SUGGESTION_SCHEMA } },
         required: ["actions"],
       }),
     },
@@ -295,9 +320,7 @@ async function generateFromPrompt(win, signal) {
   return Array.isArray(actions)
     ? actions.filter(
         action =>
-          Object.hasOwn(ACTION_TYPES, action?.type) &&
-          typeof action.label == "string" &&
-          action.label.trim()
+          lazy.suggestionValidator.validate(action).valid && action.label.trim()
       )
     : [];
 }
@@ -305,9 +328,9 @@ async function generateFromPrompt(win, signal) {
 /**
  * @param {ChromeWindow} win
  * @param {AbortSignal} signal
- * @returns {Promise<ToolbarAction[]>}
+ * @returns {Promise<Suggestion[]>}
  */
-async function suggestActions(win, signal) {
+async function requestSuggestions(win, signal) {
   const suggestions = lazy.prompt
     ? await generateFromPrompt(win, signal)
     : (
@@ -324,17 +347,119 @@ async function suggestActions(win, signal) {
           signal
         )
       ).map(({ text, type }) => ({ type, label: text }));
-  // Built after generating, so the page title has had time to load.
-  return suggestions
-    .slice(0, lazy.actionCount)
-    .map(({ type, label, detail }) =>
-      ACTION_TYPES[type](win, label, detail?.trim?.() || label)
-    );
+  return suggestions.slice(0, lazy.actionCount);
+}
+
+/**
+ * Asks the model for suggestions, which reads the page.
+ *
+ * @param {ChromeWindow} win
+ * @param {object} state
+ * @param {number} [delayMs] - How long to wait before asking.
+ */
+async function suggest(win, state, delayMs = 0) {
+  const { page } = state;
+  state.controller = new AbortController();
+  const { signal } = state.controller;
+  state.loadingPage = page;
+  SmartActionsToolbar.update(win);
+  if (delayMs) {
+    await new Promise(resolve => win.setTimeout(resolve, delayMs));
+    if (signal.aborted) {
+      return;
+    }
+  }
+  let suggestions;
+  try {
+    suggestions = await requestSuggestions(win, signal);
+  } catch (error) {
+    if (!signal.aborted) {
+      lazy.console.error("Failed to suggest smart actions:", error);
+    }
+  }
+  if (signal.aborted) {
+    return;
+  }
+  state.loadingPage = null;
+  // A failed request leaves the button to ask again.
+  state.failedPage = suggestions ? null : page;
+  if (suggestions) {
+    state.suggestions.set(page, suggestions);
+    if (state.suggestions.size > lazy.suggestionCache) {
+      state.suggestions.delete(state.suggestions.keys().next().value);
+    }
+  }
+  SmartActionsToolbar.update(win);
 }
 
 /**
  * @param {ChromeWindow} win
- * @param {?ToolbarAction[]} actions - null while loading.
+ * @param {object} state
+ * @returns {ToolbarAction[]} The suggestions for the page, or the button
+ *   asking for them, which stays in place while they load and asks again
+ *   after a failure or an answer without any.
+ */
+function suggestionActions(win, state) {
+  const suggestions = state.suggestions.get(state.page);
+  if (suggestions?.length) {
+    // Built for the page shown now, so the title has had time to load.
+    return suggestions.map(({ type, label, detail }) =>
+      ACTION_TYPES[type](win, label, detail?.trim() || label)
+    );
+  }
+  const loading = state.loadingPage == state.page;
+  let l10nId = "smart-actions-suggest";
+  if (loading) {
+    l10nId = "smart-actions-suggest-loading";
+  } else if (state.failedPage == state.page) {
+    l10nId = "smart-actions-suggest-error";
+  } else if (suggestions) {
+    l10nId = "smart-actions-suggest-empty";
+  }
+  return [
+    {
+      l10nId,
+      iconSrc: "chrome://browser/skin/smart-window-simplified.svg",
+      run: () => {
+        if (!loading) {
+          suggest(win, state);
+        }
+      },
+    },
+  ];
+}
+
+/**
+ * @param {Document} doc
+ * @returns {MozButton} A toolbar button running its current action.
+ */
+function createButton(doc) {
+  const button = doc.createElement("moz-button");
+  button.type = "toolbar";
+  button.size = "small";
+  // Disabling the button while its action runs would drop the focus.
+  button.addEventListener("click", async () => {
+    const action = button.smartAction;
+    if (runningActions.has(action)) {
+      return;
+    }
+    runningActions.add(action);
+    try {
+      await action.run();
+    } finally {
+      runningActions.delete(action);
+    }
+  });
+  return button;
+}
+
+/**
+ * Updates the buttons in place, so a redraw keeps the focus and the labels,
+ * and the button in the same place, like the first suggestion after asking
+ * for them, stays focused.
+ *
+ * @param {ChromeWindow} win
+ * @param {ToolbarAction[]} actions
  */
 function render(win, actions) {
   const doc = win.document;
@@ -352,35 +477,29 @@ function render(win, actions) {
     doc.l10n.setAttributes(toolbar, "smart-actions-toolbar");
     doc.getElementById("nav-bar").after(toolbar);
   }
-
-  if (!actions) {
-    const loading = doc.createElement("span");
-    loading.className = "smart-actions-loading";
-    doc.l10n.setAttributes(loading, "smart-actions-loading");
-    toolbar.replaceChildren(loading);
-    toolbar.hidden = false;
-    return;
-  }
-  toolbar.replaceChildren(
-    ...actions.map(action => {
-      const button = doc.createElement("moz-button");
-      button.type = "toolbar";
-      button.size = "small";
-      button.iconSrc = action.iconSrc;
-      button.label = action.label;
-      button.title = action.label;
-      button.addEventListener("click", async () => {
-        button.disabled = true;
-        try {
-          await action.run();
-        } finally {
-          button.disabled = false;
-        }
-      });
-      return button;
-    })
-  );
   toolbar.hidden = !actions.length;
+
+  const buttons = [...toolbar.children];
+  actions.forEach((action, index) => {
+    const button = buttons[index] ?? toolbar.appendChild(createButton(doc));
+    button.smartAction = action;
+    button.iconSrc = action.iconSrc;
+    if (action.l10nId) {
+      doc.l10n.setAttributes(button, action.l10nId);
+    } else {
+      button.removeAttribute("data-l10n-id");
+      button.label = action.label;
+      // The whole label, when it doesn't fit. An attribute, so that Fluent
+      // replaces it when the button gets a Fluent label.
+      button.setAttribute("tooltiptext", action.label);
+    }
+  });
+  const removed = buttons.slice(actions.length);
+  const hadFocus = removed.some(button => button.contains(doc.activeElement));
+  removed.forEach(button => button.remove());
+  if (hadFocus) {
+    (toolbar.lastElementChild ?? win.gBrowser.selectedBrowser).focus();
+  }
 }
 
 export const SmartActionsToolbar = {
@@ -391,8 +510,14 @@ export const SmartActionsToolbar = {
     windowStates.set(win, {
       controller: null,
       listening: false,
+      // The page the actions are for, or null when it can't have any.
+      page: null,
       // Tabbrowser also sends onLocationChange on tab switches.
       progressListener: { onLocationChange: () => this.update(win) },
+      // The model's suggestions for each page, oldest first.
+      suggestions: new Map(),
+      loadingPage: null,
+      failedPage: null,
     });
     this.update(win);
   },
@@ -423,8 +548,8 @@ export const SmartActionsToolbar = {
   },
 
   /**
-   * Follows navigation only while the toolbar can show. When the context key
-   * changed, hides the toolbar or loads new actions.
+   * Follows navigation only while the toolbar can show, and shows the actions
+   * for the page, or hides the toolbar when it has none.
    *
    * @param {ChromeWindow} win
    */
@@ -442,38 +567,27 @@ export const SmartActionsToolbar = {
         win.gBrowser.removeProgressListener(state.progressListener);
       }
     }
-    const key = listen ? contextKey(win) : null;
-    if (key === loadedKeys.get(win)) {
-      return;
+    const page = listen ? contextKey(win) : null;
+    if (page !== state.page) {
+      state.page = page;
+      state.controller?.abort();
+      state.loadingPage = null;
+      state.failedPage = null;
+      if (page && lazy.autoSuggest && !state.suggestions.has(page)) {
+        suggest(win, state, lazy.refreshDelayMs);
+        return;
+      }
     }
-    loadedKeys.set(win, key);
-    state.controller?.abort();
-    if (!key) {
+    if (!page) {
       const toolbar = win.document.getElementById(TOOLBAR_ID);
+      if (toolbar?.contains(win.document.activeElement)) {
+        win.gBrowser.selectedBrowser.focus();
+      }
       if (toolbar) {
         toolbar.hidden = true;
       }
       return;
     }
-
-    state.controller = new AbortController();
-    const { signal } = state.controller;
-    render(win, null);
-    win.setTimeout(async () => {
-      if (signal.aborted) {
-        return;
-      }
-      let actions = [];
-      try {
-        actions = await suggestActions(win, signal);
-      } catch (error) {
-        if (!signal.aborted) {
-          console.error("Failed to suggest smart actions:", error);
-        }
-      }
-      if (!signal.aborted) {
-        render(win, actions);
-      }
-    }, lazy.refreshDelayMs);
+    render(win, suggestionActions(win, state));
   },
 };
