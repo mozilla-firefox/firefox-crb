@@ -4,6 +4,8 @@
 
 #include "nsCocoaWindow.h"
 
+#include <cmath>
+
 #include "CocoaCompositorWidget.h"
 #include "GLContextCGL.h"
 #include "MOZDynamicCursor.h"
@@ -1764,8 +1766,22 @@ NSGestureRecognizer* gLastDragGesture = nil;  // [weak]
   int32_t mNextTouchId;
   id mMouseEmulationTouch;
   NSPoint mLastLocation;
+  // Whether the current single touch hasn't moved further than a tap may.
+  BOOL mIsTap;
+  LayoutDeviceIntPoint mTapStartPoint;
+  NSTimeInterval mLastTapTimestamp;
+  LayoutDeviceIntPoint mLastTapPoint;
 }
 @end
+
+// Whether two touch points are as close as APZ requires for a tap.
+static bool IsWithinTapTolerance(const LayoutDeviceIntPoint& aPoint1,
+                                 const LayoutDeviceIntPoint& aPoint2,
+                                 nsCocoaWindow* aWidget) {
+  return std::hypot(double(aPoint1.x - aPoint2.x),
+                    double(aPoint1.y - aPoint2.y)) <=
+         StaticPrefs::apz_touch_start_tolerance() * aWidget->GetDPI();
+}
 
 @implementation MOZDirectTouchGestureRecognizer
 
@@ -1807,6 +1823,27 @@ NSGestureRecognizer* gLastDragGesture = nil;  // [weak]
   [mTouchIds removeAllObjects];
   [mMouseEmulationTouch release];
   mMouseEmulationTouch = nil;
+  mIsTap = NO;
+}
+
+// Runs the titlebar double-click action for a double tap outside of the
+// window's non-draggable region, like mouseUp: does for a double click.
+- (void)handleTapAt:(LayoutDeviceIntPoint)aPoint
+          timestamp:(NSTimeInterval)aTimestamp
+             widget:(nsCocoaWindow*)aWidget {
+  bool isDoubleTap =
+      mLastTapTimestamp &&
+      aTimestamp - mLastTapTimestamp <= NSEvent.doubleClickInterval &&
+      IsWithinTapTolerance(aPoint, mLastTapPoint, aWidget);
+  if (!isDoubleTap) {
+    mLastTapTimestamp = aTimestamp;
+    mLastTapPoint = aPoint;
+    return;
+  }
+  mLastTapTimestamp = 0;
+  if (!aWidget->GetNonDraggableRegion().Contains(aPoint.x, aPoint.y)) {
+    nsCocoaUtils::PerformTitlebarDoubleClickAction(self.view.window);
+  }
 }
 
 - (NSPoint)locationInView:(NSView*)aView {
@@ -1942,6 +1979,16 @@ NSGestureRecognizer* gLastDragGesture = nil;  // [weak]
                int(input.mType), input.mTouches[0].mScreenPoint.x.value,
                input.mTouches[0].mScreenPoint.y.value));
       widget->DispatchDirectTouchInput(input);
+      if (aPhase == NSTouchPhaseBegan) {
+        mIsTap = mTouchIds.count == 1;
+        mTapStartPoint = point;
+      } else if (mIsTap &&
+                 !IsWithinTapTolerance(point, mTapStartPoint, widget)) {
+        mIsTap = NO;
+      }
+      if (pointerState == TOUCH_REMOVE && mIsTap) {
+        [self handleTapAt:point timestamp:aEvent.timestamp widget:widget];
+      }
       if (aPhase == NSTouchPhaseBegan && mTouchIds.count == 1 &&
           widget->TouchDownStartsDragAt(point)) {
         WidgetMouseEvent dragEvent(true, eMouseTouchDrag, widget,
