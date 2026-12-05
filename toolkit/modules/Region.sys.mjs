@@ -234,7 +234,11 @@ class RegionDetector {
       result = await this.#getRegion();
     } catch (err) {
       telemetryResult = this.TELEMETRY[err.message] || this.TELEMETRY.ERROR;
-      log.error("Failed to fetch region", err);
+      if (telemetryResult === this.TELEMETRY.TIMEOUT) {
+        log.warn("Timed out fetching region");
+      } else {
+        log.error("Failed to fetch region", err);
+      }
       if (lazy.retryTimeout) {
         this._retryCount++;
         lazy.setTimeout(() => {
@@ -389,8 +393,13 @@ class RegionDetector {
       log.info("_#getRegion returning ", res.country_code);
       return res.country_code;
     } catch (err) {
-      log.error("Error fetching region", err);
-      let errCode = err.message in this.TELEMETRY ? err.message : "NO_RESULT";
+      log.info("Error fetching region", err);
+      let errCode = "NO_RESULT";
+      if (err.message in this.TELEMETRY) {
+        errCode = err.message;
+      } else if (err.name == "AbortError") {
+        errCode = "TIMEOUT";
+      }
       throw new Error(errCode);
     }
   }
@@ -786,7 +795,7 @@ class RegionDetector {
    */
   #idleDispatch(fun) {
     return new Promise(resolve => {
-      Services.tm.idleDispatchToMainThread(fun().then(resolve));
+      Services.tm.idleDispatchToMainThread(() => fun().then(resolve));
     });
   }
 
