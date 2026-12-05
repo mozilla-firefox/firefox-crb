@@ -11213,21 +11213,19 @@ bool BytecodeEmitter::emitGetPrivateBrandAtHops(uint32_t numHops) {
       TaggedParserAtomIndex::WellKnown::dot_privateBrand_(), loc);
 }
 
-bool BytecodeEmitter::emitInlinedFieldValue(const InlinedField& field) {
-  switch (field.valueKind) {
-    case InlinedFieldValueKind::Number:
-      return emitNumberOp(field.initialValue);
-    case InlinedFieldValueKind::True:
+bool BytecodeEmitter::emitInlinedConstant(InlinedFieldConstant constant) {
+  switch (constant) {
+    case InlinedFieldConstant::True:
       return emit1(JSOp::True);
-    case InlinedFieldValueKind::False:
+    case InlinedFieldConstant::False:
       return emit1(JSOp::False);
-    case InlinedFieldValueKind::Null:
+    case InlinedFieldConstant::Null:
       return emit1(JSOp::Null);
-    case InlinedFieldValueKind::Undefined:
+    case InlinedFieldConstant::Undefined:
       return emit1(JSOp::Undefined);
-    case InlinedFieldValueKind::EmptyArray:
+    case InlinedFieldConstant::EmptyArray:
       return emitUint32Operand(JSOp::NewArray, 0);
-    case InlinedFieldValueKind::EmptyObject: {
+    case InlinedFieldConstant::EmptyObject: {
       // Same as emitObject for a non-singleton `{}`: an empty-shape ObjLiteral.
       ObjLiteralWriter writer;
       writer.beginShape(JSOp::NewObject);
@@ -11237,31 +11235,42 @@ bool BytecodeEmitter::emitInlinedFieldValue(const InlinedField& field) {
       }
       return emitGCIndexOp(JSOp::NewObject, index);
     }
-    case InlinedFieldValueKind::StaticRead: {
-      // This read can run a getter or throw. It runs in the constructor's
-      // frame, so stack traces have no initializer frame for the field.
-      TaggedParserAtomIndex ownerName = sc->asFunctionBox()->explicitName();
-      MOZ_ASSERT(ownerName);
-      NameLocation owner = lookupName(ownerName);
-      bool skipTDZCheck = false;
-#ifndef ENABLE_DECORATORS
-      // A constructor only runs once the class binding is initialized.
-      skipTDZCheck = owner.kind() == NameLocation::Kind::EnvironmentCoordinate;
-#endif
-      if (skipTDZCheck ? !emitEnvCoordOp(JSOp::GetAliasedVar,
-                                         owner.environmentCoordinate())
-                       : !emitGetNameAtLocation(ownerName, owner)) {
-        return false;
-      }
-      if (field.staticMemberIsPrivate) {
-        PrivateOpEmitter xoe(this, PrivateOpEmitter::Kind::Get,
-                             field.staticMember);
-        return xoe.emitReference() && xoe.emitGet();
-      }
-      return emitAtomOp(JSOp::GetProp, field.staticMember);
-    }
   }
-  MOZ_CRASH("unexpected InlinedFieldValueKind");
+  MOZ_CRASH("unexpected InlinedFieldConstant");
+}
+
+bool BytecodeEmitter::emitInlinedStaticRead(const InlinedStaticRead& read) {
+  // This read can run a getter or throw. It runs in the constructor's frame,
+  // so stack traces have no initializer frame for the field.
+  TaggedParserAtomIndex ownerName = sc->asFunctionBox()->explicitName();
+  MOZ_ASSERT(ownerName);
+  NameLocation owner = lookupName(ownerName);
+  bool skipTDZCheck = false;
+#ifndef ENABLE_DECORATORS
+  // A constructor only runs once the class binding is initialized.
+  skipTDZCheck = owner.kind() == NameLocation::Kind::EnvironmentCoordinate;
+#endif
+  if (skipTDZCheck
+          ? !emitEnvCoordOp(JSOp::GetAliasedVar, owner.environmentCoordinate())
+          : !emitGetNameAtLocation(ownerName, owner)) {
+    return false;
+  }
+  if (read.isPrivate) {
+    PrivateOpEmitter xoe(this, PrivateOpEmitter::Kind::Get, read.member);
+    return xoe.emitReference() && xoe.emitGet();
+  }
+  return emitAtomOp(JSOp::GetProp, read.member);
+}
+
+bool BytecodeEmitter::emitInlinedFieldValue(const InlinedField& field) {
+  return field.value.match(
+      [&](InlinedFieldConstant constant) {
+        return emitInlinedConstant(constant);
+      },
+      [&](const InlinedNumber& number) { return emitNumberOp(number.value); },
+      [&](const InlinedStaticRead& read) {
+        return emitInlinedStaticRead(read);
+      });
 }
 
 bool BytecodeEmitter::emitInitializeInstanceMembers(

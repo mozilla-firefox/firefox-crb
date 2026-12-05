@@ -678,6 +678,8 @@ struct MOZ_STACK_CLASS BytecodeEmitter {
   [[nodiscard]] bool emitGetConstructorPrivateBrand(
       const MemberInitializers& memberInitializers);
   [[nodiscard]] bool emitGetPrivateBrandAtHops(uint32_t numHops);
+  [[nodiscard]] bool emitInlinedConstant(InlinedFieldConstant constant);
+  [[nodiscard]] bool emitInlinedStaticRead(const InlinedStaticRead& read);
   [[nodiscard]] bool emitInlinedFieldValue(const InlinedField& field);
   [[nodiscard]] bool emitInitializeInstanceMembers(
       bool isDerivedClassConstructor);
