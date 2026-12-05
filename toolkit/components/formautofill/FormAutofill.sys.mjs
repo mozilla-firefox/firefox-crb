@@ -241,6 +241,19 @@ export const FormAutofill = {
   },
 
   /**
+   * Whether credit cards can be given a nickname: the feature has been rolled
+   * out and the store serving credit cards has a column for it. The JSON store
+   * has none.
+   *
+   * @returns {boolean}
+   */
+  get isCreditCardNicknameAvailable() {
+    return (
+      this.isCreditCardNicknameSupported && this._isCreditCardRustStorageActive
+    );
+  },
+
+  /**
    * Whether any autofill data type is available to use in this browser.
    *
    * @returns {boolean}
@@ -336,8 +349,8 @@ XPCOMUtils.defineLazyPreferenceGetter(
 );
 /**
  * Whether credit card nicknames have been rolled out to this user, through the
- * creditcards-nickname Nimbus feature. Front-end code should check this before
- * offering nicknames.
+ * creditcards-nickname Nimbus feature. Front-end code should check
+ * `isCreditCardNicknameAvailable` before offering nicknames.
  *
  * @type {boolean}
  */
