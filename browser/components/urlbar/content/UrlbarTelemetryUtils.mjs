@@ -262,11 +262,12 @@ export class UrlbarTelemetryUtils {
   }
 
   /**
-   * The smartbar-only telemetry fields, gathered from the live input. Only call
-   * this when the SAP is `smartbar`, so the input is a `SmartbarInput`.
+   * The smartbar-only telemetry fields, gathered from the live input. The chat
+   * fields are only set when the SAP is `smartbar`, so the input is a
+   * `SmartbarInput`.
    *
    * @param {object} input
-   *   The `SmartbarInput`.
+   *   The input.
    * @returns {{chatId: string, intent: string, model: string, location: ?SapLocation}}
    */
   static smartbarData(input) {
