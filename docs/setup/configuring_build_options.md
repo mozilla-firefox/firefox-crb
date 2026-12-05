@@ -213,10 +213,11 @@ the initial build of Firefox will be slower.
 :::
 
 With sccache 0.20 or later, the build system sets `SCCACHE_BASEDIRS` to the
-object and source directories, as well as the sysroot and SDKs. sccache
+object and source directories, the directory of the bootstrapped toolchains
+(the mozbuild state directory), as well as the sysroot and SDKs. sccache
 rewrites paths under those prefixes to be relative before computing cache
-keys, so builds in different checkouts share cache entries instead of missing
-on differing absolute paths. Unless path remapping is enabled, an object file
+keys, so builds in different checkouts, and builds in automation, share cache
+entries instead of missing on differing absolute paths. Unless path remapping is enabled, an object file
 reused from another checkout still refers to that checkout's paths in its
 debug information. Set `SCCACHE_BASEDIRS` yourself at configure time
 to override the default. sccache reads it when its server starts, so stop the

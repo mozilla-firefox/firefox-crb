@@ -1352,19 +1352,24 @@ def sccache_basedirs_safe(version):
 
 @depends(
     build_environment,
+    toolchains_base_dir,
     target_sysroot.path,
     valid_windows_sdk_dir,
     vc_path,
     when=sccache_basedirs_safe,
 )
 @imports("os")
-def default_sccache_basedirs(build_env, sysroot_path, windows_sdk_dir, vc_path):
+def default_sccache_basedirs(
+    build_env, toolchains_base_dir, sysroot_path, windows_sdk_dir, vc_path
+):
     # sccache rewrites paths under these base directories to be relative
     # before computing cache keys, so builds in different checkouts hit the
     # same cache entries instead of missing on differing absolute paths. These
-    # are the same directories as the path remapping below: the object and
-    # source directories, plus the sysroot and SDKs.
-    basedirs = [build_env.topobjdir, build_env.topsrcdir]
+    # are the directories of the path remapping below: the object and source
+    # directories, plus the sysroot and SDKs. The directory of the
+    # bootstrapped toolchains is added so that local builds and automation,
+    # which fetch the same toolchains to different places, share entries.
+    basedirs = [build_env.topobjdir, build_env.topsrcdir, toolchains_base_dir]
     if sysroot_path:
         basedirs.append(sysroot_path)
     if windows_sdk_dir:

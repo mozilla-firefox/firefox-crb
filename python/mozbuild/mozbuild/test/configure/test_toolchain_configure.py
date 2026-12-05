@@ -2302,9 +2302,21 @@ class SccacheBasedirsTest(BaseConfigureTest):
         self.assertIsNone(self.get_basedirs("0.19.0"))
 
     def test_fixed_sccache(self):
+        state_path = mozpath.abspath("/state")
         self.assertEqual(
-            self.get_basedirs("0.20.0").split(os.pathsep)[:2],
-            [topobjdir, topsrcdir],
+            self.get_basedirs("0.20.0", {"MOZBUILD_STATE_PATH": state_path}).split(
+                os.pathsep
+            )[:3],
+            [topobjdir, topsrcdir, state_path],
+        )
+
+    def test_fetches_dir(self):
+        fetches_dir = mozpath.abspath("/fetches")
+        self.assertEqual(
+            self.get_basedirs(
+                "0.20.0", {"MOZ_AUTOMATION": "1", "MOZ_FETCHES_DIR": fetches_dir}
+            ).split(os.pathsep)[2],
+            fetches_dir,
         )
 
     def test_explicit(self):
