@@ -44,12 +44,17 @@
 #include "mozilla/Services.h"
 #include "mozilla/StaticPrefs_extensions.h"
 #include "mozilla/TextEvents.h"
+#include "mozilla/dom/Document.h"
+#include "mozilla/dom/Element.h"
 #include "mozilla/dom/Event.h"
 #include "mozilla/dom/KeyboardEvent.h"
 #include "mozilla/dom/KeyboardEventBinding.h"
 #include "mozilla/dom/MouseEvent.h"
 #include "mozilla/dom/NodeList.h"
 #include "mozilla/dom/Selection.h"
+#include "mozilla/dom/ShadowRoot.h"
+#include "mozilla/dom/SpellCheckProvider.h"
+#include "mozilla/dom/Text.h"
 #include "mozInlineSpellWordUtil.h"
 #include "nsCOMPtr.h"
 #include "nsCRT.h"
@@ -72,16 +77,14 @@ using namespace mozilla;
 using namespace mozilla::dom;
 using namespace mozilla::ipc;
 
-// the number of milliseconds that we will take at once to do spellchecking
-#define INLINESPELL_CHECK_TIMEOUT 1
-
 // The number of words to check before we look at the time to see if
-// INLINESPELL_CHECK_TIMEOUT ms have elapsed. This prevents us from getting
-// stuck and not moving forward because the INLINESPELL_CHECK_TIMEOUT might
-// be too short to a low-end machine.
+// extensions.spellcheck.inline.slice-time-ms have elapsed. This prevents us
+// from getting stuck and not moving forward because the time might be too
+// short for a low-end machine.
 #define INLINESPELL_MINIMUM_WORDS_BEFORE_TIMEOUT 5
 
-// The maximum number of words to check word via IPC.
+// The usual maximum number of words to check via IPC. The actual value is
+// extensions.spellcheck.inline.words-per-request.
 #define INLINESPELL_MAXIMUM_CHUNKED_WORDS_PER_TASK 25
 
 // These notifications are broadcast when spell check starts and ends.  STARTED
@@ -91,8 +94,6 @@ using namespace mozilla::ipc;
 
 static mozilla::LazyLogModule sInlineSpellCheckerLog("InlineSpellChecker");
 
-static const PRTime kMaxSpellCheckTimeInUsec =
-    INLINESPELL_CHECK_TIMEOUT * PR_USEC_PER_MSEC;
 
 mozInlineSpellStatus::mozInlineSpellStatus(
     mozInlineSpellChecker* aSpellChecker, const Operation aOp,
@@ -657,6 +658,10 @@ mozInlineSpellChecker::Cleanup(bool aDestroyingFrames) {
   // Increment this token so that pending UpdateCurrentDictionary calls and
   // scheduled spell checks are discarded when they finish.
   mDisabledAsyncToken++;
+
+  // Spellchecks which wait for the provider are counted in
+  // mNumPendingSpellChecks, and are handled below.
+  mPendingProviderChecks.Clear();
 
   if (mNumPendingUpdateCurrentDictionary > 0) {
     // Account for pending UpdateCurrentDictionary calls.
@@ -1380,6 +1385,8 @@ class MOZ_STACK_CLASS mozInlineSpellChecker::SpellCheckerSlice {
   // misspellings.
   //
   // @param aWords normalized words corresponding to aNodeOffsetRangesForWords.
+  // @param aRawWords the words before normalization. Empty if the document
+  //                  has no spellcheck provider.
   // @param aOldRangesForSomeWords ranges from previous spellcheckings which
   //                               might need to be removed. Its length might
   //                               differ from `aWords.Length()`.
@@ -1387,7 +1394,7 @@ class MOZ_STACK_CLASS mozInlineSpellChecker::SpellCheckerSlice {
   //                                  `aNodeOffsetRangesForWords.Length() ==
   //                                  aWords.Length()`.
   void CheckWordsAndUpdateRangesForMisspellings(
-      const nsTArray<nsString>& aWords,
+      const nsTArray<nsString>& aWords, nsTArray<nsString>&& aRawWords,
       nsTArray<RefPtr<dom::Range>>&& aOldRangesForSomeWords,
       nsTArray<NodeOffsetRange>&& aNodeOffsetRangesForWords);
 
@@ -1510,12 +1517,18 @@ nsresult mozInlineSpellChecker::SpellCheckerSlice::Execute() {
   int32_t wordsChecked = 0;
   PRTime beginTime = PR_Now();
 
+  const Document* document = editorBase->GetDocument();
+  const bool collectRawWords = document && document->GetSpellCheckProvider();
   nsTArray<nsString> normalizedWords;
+  nsTArray<nsString> rawWords;
   nsTArray<RefPtr<dom::Range>> oldRangesToRemove;
   nsTArray<NodeOffsetRange> checkRanges;
   mozInlineSpellWordUtil::Word word;
-  static const size_t requestChunkSize =
-      INLINESPELL_MAXIMUM_CHUNKED_WORDS_PER_TASK;
+  const size_t requestChunkSize = std::max<uint32_t>(
+      1, StaticPrefs::extensions_spellcheck_inline_words_per_request());
+  const PRTime maxSpellCheckTimeInUsec =
+      PRTime(StaticPrefs::extensions_spellcheck_inline_slice_time_ms()) *
+      PR_USEC_PER_MSEC;
 
   while (mWordUtil.GetNextWord(word)) {
     // get the range for the current word.
@@ -1527,15 +1540,15 @@ nsresult mozInlineSpellChecker::SpellCheckerSlice::Execute() {
 
     // see if we've done enough words in this round and run out of time.
     if (wordsChecked >= INLINESPELL_MINIMUM_WORDS_BEFORE_TIMEOUT &&
-        PR_Now() > PRTime(beginTime + kMaxSpellCheckTimeInUsec)) {
+        PR_Now() > beginTime + maxSpellCheckTimeInUsec) {
       // stop checking, our time limit has been exceeded.
       MOZ_LOG(
           sInlineSpellCheckerLog, LogLevel::Verbose,
           ("%s: we have run out of time, schedule next round.", __FUNCTION__));
 
-      CheckWordsAndUpdateRangesForMisspellings(normalizedWords,
-                                               std::move(oldRangesToRemove),
-                                               std::move(checkRanges));
+      CheckWordsAndUpdateRangesForMisspellings(
+          normalizedWords, std::move(rawWords), std::move(oldRangesToRemove),
+          std::move(checkRanges));
 
       // move the range to encompass the stuff that needs checking.
       nsresult rv = mStatus->mRange->SetStart(
@@ -1598,15 +1611,19 @@ nsresult mozInlineSpellChecker::SpellCheckerSlice::Execute() {
     }
 
     // check spelling and add to selection if misspelled
+    if (collectRawWords) {
+      rawWords.AppendElement(word.mText);
+    }
     mozInlineSpellWordUtil::NormalizeWord(word.mText);
     normalizedWords.AppendElement(word.mText);
     checkRanges.AppendElement(word.mNodeOffsetRange);
     wordsChecked++;
     if (normalizedWords.Length() >= requestChunkSize) {
-      CheckWordsAndUpdateRangesForMisspellings(normalizedWords,
-                                               std::move(oldRangesToRemove),
-                                               std::move(checkRanges));
+      CheckWordsAndUpdateRangesForMisspellings(
+          normalizedWords, std::move(rawWords), std::move(oldRangesToRemove),
+          std::move(checkRanges));
       normalizedWords.Clear();
+      rawWords = nsTArray<nsString>();
       oldRangesToRemove = {};
       // Set new empty data for spellcheck range in DOM to avoid
       // clang-tidy detection.
@@ -1614,8 +1631,9 @@ nsresult mozInlineSpellChecker::SpellCheckerSlice::Execute() {
     }
   }
 
-  CheckWordsAndUpdateRangesForMisspellings(
-      normalizedWords, std::move(oldRangesToRemove), std::move(checkRanges));
+  CheckWordsAndUpdateRangesForMisspellings(normalizedWords, std::move(rawWords),
+                                           std::move(oldRangesToRemove),
+                                           std::move(checkRanges));
 
   return NS_OK;
 }
@@ -1649,7 +1667,7 @@ class MOZ_RAII AutoChangeNumPendingSpellChecks final {
 
 void mozInlineSpellChecker::SpellCheckerSlice::
     CheckWordsAndUpdateRangesForMisspellings(
-        const nsTArray<nsString>& aWords,
+        const nsTArray<nsString>& aWords, nsTArray<nsString>&& aRawWords,
         nsTArray<RefPtr<dom::Range>>&& aOldRangesForSomeWords,
         nsTArray<NodeOffsetRange>&& aNodeOffsetRangesForWords) {
   MOZ_LOG(sInlineSpellCheckerLog, LogLevel::Verbose,
@@ -1657,6 +1675,7 @@ void mozInlineSpellChecker::SpellCheckerSlice::
            static_cast<int>(aWords.Length())));
 
   MOZ_ASSERT(aWords.Length() == aNodeOffsetRangesForWords.Length());
+  MOZ_ASSERT(aRawWords.IsEmpty() || aRawWords.Length() == aWords.Length());
 
   // TODO:
   // aOldRangesForSomeWords is sorted in the same order as aWords. Could be used
@@ -1677,7 +1696,8 @@ void mozInlineSpellChecker::SpellCheckerSlice::
       [inlineSpellChecker, spellCheckerSelection,
        nodeOffsetRangesForWords = std::move(aNodeOffsetRangesForWords),
        oldRangesForSomeWords = std::move(aOldRangesForSomeWords),
-       token](const nsTArray<bool>& aIsMisspelled) {
+       words = aWords.Clone(), rawWords = std::move(aRawWords),
+       token](const nsTArray<bool>& aIsMisspelled) mutable {
         if (token != inlineSpellChecker->GetDisabledAsyncToken()) {
           // This result is never used
           return;
@@ -1685,6 +1705,14 @@ void mozInlineSpellChecker::SpellCheckerSlice::
 
         if (!inlineSpellChecker->mEditorBase ||
             inlineSpellChecker->mEditorBase->Destroyed()) {
+          return;
+        }
+
+        if (!rawWords.IsEmpty()) {
+          inlineSpellChecker->CheckWordsWithProviderAndUpdateRanges(
+              std::move(nodeOffsetRangesForWords),
+              std::move(oldRangesForSomeWords), std::move(words),
+              std::move(rawWords), aIsMisspelled.Clone());
           return;
         }
 
@@ -1711,6 +1739,171 @@ void mozInlineSpellChecker::SpellCheckerSlice::
 
         inlineSpellChecker->ChangeNumPendingSpellChecks(-1);
       });
+}
+
+// Returns the element which the page sees as the target of a word. This is
+// never inside a native anonymous subtree or a shadow tree.
+static Element* GetSpellCheckWordTarget(nsIContent* aContent) {
+  nsIContent* target =
+      aContent->IsInNativeAnonymousSubtree()
+          ? aContent->GetClosestNativeAnonymousSubtreeRootParentOrHost()
+          : aContent->GetEditingHost();
+  while (target && target->IsInShadowTree()) {
+    target = target->GetContainingShadow()->GetHost();
+  }
+  return Element::FromNodeOrNull(target);
+}
+
+// Returns true if the DOM text in aRange is still aText.
+static bool NodeOffsetRangeHasText(const NodeOffsetRange& aRange,
+                                   const nsAString& aText) {
+  nsINode* beginNode = aRange.Begin().Node();
+  nsINode* endNode = aRange.End().Node();
+  if (!beginNode || !endNode || aRange.Begin().Offset() < 0 ||
+      aRange.End().Offset() < 0) {
+    return false;
+  }
+  const uint32_t beginOffset = AssertedCast<uint32_t>(aRange.Begin().Offset());
+  const uint32_t endOffset = AssertedCast<uint32_t>(aRange.End().Offset());
+  if (beginNode == endNode) {
+    if (const Text* text = Text::FromNode(beginNode)) {
+      if (endOffset < beginOffset || endOffset > text->TextDataLength()) {
+        return false;
+      }
+      const uint32_t length = endOffset - beginOffset;
+      if (length != aText.Length()) {
+        return false;
+      }
+      nsAutoString data;
+      text->DataBuffer().AppendTo(data, beginOffset, length);
+      return data == aText;
+    }
+  }
+  RefPtr<dom::Range> range = dom::Range::Create(beginNode, beginOffset, endNode,
+                                                endOffset, IgnoreErrors());
+  if (!range) {
+    return false;
+  }
+  nsAutoString rangeText;
+  range->ToString(rangeText, IgnoreErrors());
+  return rangeText == aText;
+}
+
+void mozInlineSpellChecker::CheckWordsWithProviderAndUpdateRanges(
+    nsTArray<NodeOffsetRange>&& aNodeOffsetRangesForWords,
+    nsTArray<RefPtr<dom::Range>>&& aOldRangesForSomeWords,
+    nsTArray<nsString>&& aWords, nsTArray<nsString>&& aRawWords,
+    nsTArray<bool>&& aIsMisspelled) {
+  MOZ_ASSERT(aWords.Length() == aNodeOffsetRangesForWords.Length());
+  MOZ_ASSERT(aRawWords.Length() == aWords.Length());
+  MOZ_ASSERT(aIsMisspelled.Length() == aWords.Length());
+
+  RefPtr<Document> document = mEditorBase->GetDocument();
+  RefPtr<SpellCheckProvider> provider =
+      document ? document->GetSpellCheckProvider() : nullptr;
+  nsIGlobalObject* global = provider ? provider->GetGlobal() : nullptr;
+
+  auto pending = std::make_unique<PendingProviderCheck>();
+  nsTArray<RefPtr<SpellCheckWord>> providerWords;
+  if (global) {
+    for (size_t i = 0; i < aWords.Length(); ++i) {
+      nsIContent* content = nsIContent::FromNodeOrNull(
+          aNodeOffsetRangesForWords[i].Begin().Node());
+      if (!content) {
+        continue;
+      }
+      // GetLang() does not go from native anonymous content to its host.
+      nsIContent* langContent =
+          content->IsInNativeAnonymousSubtree()
+              ? content->GetClosestNativeAnonymousSubtreeRootParentOrHost()
+              : content;
+      nsAutoString lang;
+      if (langContent) {
+        langContent->GetLang(lang);
+      }
+      if (!provider->HandlesLanguage(lang)) {
+        continue;
+      }
+      providerWords.AppendElement(MakeRefPtr<SpellCheckWord>(
+          global, aWords[i], lang, GetSpellCheckWordTarget(content)));
+      pending->mProviderWordIndexes.AppendElement(i);
+    }
+  }
+
+  pending->mNodeOffsetRangesForWords = std::move(aNodeOffsetRangesForWords);
+  pending->mOldRangesForSomeWords = std::move(aOldRangesForSomeWords);
+  pending->mRawWords = std::move(aRawWords);
+  pending->mIsMisspelled = std::move(aIsMisspelled);
+
+  const uint64_t id = ++mLastProviderCheckId;
+  mPendingProviderChecks.InsertOrUpdate(id, std::move(pending));
+
+  if (providerWords.IsEmpty()) {
+    OnProviderCheckDone(id, nsTArray<SpellCheckVerdict>());
+    return;
+  }
+
+  // The provider can keep the callback alive for as long as the page keeps
+  // the promise. Thus keep only a weak reference to this object.
+  nsWeakPtr weakThis = do_GetWeakReference(this);
+  provider->Check(std::move(providerWords),
+                  [weakThis, id](const nsTArray<SpellCheckVerdict>& aVerdicts) {
+                    nsCOMPtr<nsIInlineSpellChecker> spellChecker =
+                        do_QueryReferent(weakThis);
+                    if (spellChecker) {
+                      static_cast<mozInlineSpellChecker*>(spellChecker.get())
+                          ->OnProviderCheckDone(id, aVerdicts);
+                    }
+                  });
+}
+
+void mozInlineSpellChecker::OnProviderCheckDone(
+    uint64_t aId, const nsTArray<SpellCheckVerdict>& aVerdicts) {
+  // If Cleanup() was called, the entry is not there anymore and the pending
+  // spellcheck count is already decremented.
+  Maybe<UniquePtr<PendingProviderCheck>> entry =
+      mPendingProviderChecks.Extract(aId);
+  if (!entry) {
+    return;
+  }
+  PendingProviderCheck& pending = **entry;
+
+  if (!mEditorBase || mEditorBase->Destroyed()) {
+    return;
+  }
+
+  AutoChangeNumPendingSpellChecks pendingChecks(this, -1);
+
+  if (IsSpellCheckSelectionFull()) {
+    return;
+  }
+
+  RefPtr<Selection> spellCheckSelection = GetSpellCheckSelection();
+  if (!spellCheckSelection) {
+    return;
+  }
+
+  MOZ_ASSERT(aVerdicts.IsEmpty() ||
+             aVerdicts.Length() == pending.mProviderWordIndexes.Length());
+  for (size_t i = 0; i < aVerdicts.Length(); ++i) {
+    if (aVerdicts[i] == SpellCheckVerdict::Default) {
+      continue;
+    }
+    const size_t index = pending.mProviderWordIndexes[i];
+    // If the DOM changed while the provider was busy, the verdict is not
+    // about this text anymore. Use the native result, and let the new
+    // spellcheck of the changed text fix it.
+    if (!NodeOffsetRangeHasText(pending.mNodeOffsetRangesForWords[index],
+                                pending.mRawWords[index])) {
+      continue;
+    }
+    pending.mIsMisspelled[index] =
+        aVerdicts[i] == SpellCheckVerdict::Misspelled;
+  }
+
+  UpdateRangesForMisspelledWords(pending.mNodeOffsetRangesForWords,
+                                 pending.mOldRangesForSomeWords,
+                                 pending.mIsMisspelled, *spellCheckSelection);
 }
 
 // mozInlineSpellChecker::ResumeCheck

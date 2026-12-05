@@ -252,6 +252,9 @@ class EventListener;
 struct FailedCertSecurityInfo;
 class PermissionsPolicy;
 class FontFaceSet;
+class SpellCheckCallback;
+class SpellCheckProvider;
+struct SpellCheckProviderOptions;
 class FragmentDirective;
 class FrameRequestCallback;
 class HighlightRegistry;
@@ -4104,6 +4107,13 @@ class Document : public nsINode,
   FontFaceSet* GetFonts(ErrorResult&) { return Fonts(); }
   FontFaceSet* Fonts();
 
+  void RegisterSpellCheckProvider(SpellCheckCallback& aCheck,
+                                  const SpellCheckProviderOptions& aOptions);
+  void UnregisterSpellCheckProvider(SpellCheckProvider* aProvider);
+  SpellCheckProvider* GetSpellCheckProvider() const {
+    return mSpellCheckProvider;
+  }
+
   bool DidFireDOMContentLoaded() const { return mDidFireDOMContentLoaded; }
 
   bool IsSynthesized();
@@ -5219,6 +5229,8 @@ class Document : public nsINode,
 
   // container for per-context fonts (downloadable, SVG, etc.)
   RefPtr<FontFaceSet> mFontFaceSet;
+
+  RefPtr<SpellCheckProvider> mSpellCheckProvider;
 
   // Points to the previously-focused element when it becomes non-focusable,
   // or if the focused element is removed, it points to its previous sibling

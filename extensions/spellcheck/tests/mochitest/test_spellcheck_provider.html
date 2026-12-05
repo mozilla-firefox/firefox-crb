@@ -1,0 +1,145 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Test for Document.registerSpellCheckProvider()</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css"/>
+</head>
+<body>
+<div id="fi" lang="fi" contenteditable>talossanikin hello</div>
+<div id="en" lang="en" contenteditable>spellechek</div>
+<script>
+  const { maybeOnSpellCheck } = SpecialPowers.ChromeUtils.importESModule(
+    "resource://testing-common/AsyncSpellCheckTestHelper.sys.mjs"
+  );
+
+  function misspelledWords(editor, element) {
+    const sel = editor.selectionController.getSelection(
+      SpecialPowers.Ci.nsISelectionController.SELECTION_SPELLCHECK
+    );
+    const words = [];
+    for (let i = 0; i < sel.rangeCount; ++i) {
+      const range = sel.getRangeAt(i);
+      if (!element || element.contains(SpecialPowers.unwrap(range.startContainer))) {
+        words.push(range.toString());
+      }
+    }
+    return words.sort();
+  }
+
+  function htmlEditor() {
+    return SpecialPowers.wrap(window).docShell.editor;
+  }
+
+  async function focusAndWaitForSpellCheck(element) {
+    element.focus();
+    await new Promise(resolve => maybeOnSpellCheck(element, resolve));
+  }
+
+  const seenWords = [];
+
+  add_task(async function test_provider() {
+    await SimpleTest.promiseFocus(window);
+
+    document.registerSpellCheckProvider(
+      async words => {
+        // Answer asynchronously, like a spellchecker in a worker would.
+        await new Promise(resolve => SimpleTest.executeSoon(resolve));
+        for (const word of words) {
+          seenWords.push(word);
+          if (word.text == "talossanikin" || word.text == "kirjoissammekin") {
+            word.setVerdict("correct");
+          } else if (word.text == "hello") {
+            word.setVerdict("misspelled");
+          }
+        }
+      },
+      { languages: ["fi"] }
+    );
+
+    const fi = document.getElementById("fi");
+    await focusAndWaitForSpellCheck(fi);
+    isDeeply(
+      misspelledWords(htmlEditor(), fi),
+      ["hello"],
+      "The verdicts of the provider override the native spellchecker"
+    );
+
+    // A word can be checked more than once.
+    const fiWords = new Set(
+      seenWords.filter(w => w.target == fi).map(w => w.text)
+    );
+    isDeeply(
+      [...fiWords].sort(),
+      ["hello", "talossanikin"],
+      "The provider gets all the words, also words which are spelled correctly"
+    );
+    ok(
+      seenWords.every(w => w.lang == "fi"),
+      "The provider gets only words in the languages it asked for"
+    );
+
+    // A verdict after the promise settled has no effect.
+    seenWords[0].setVerdict("misspelled");
+
+    const en = document.getElementById("en");
+    await focusAndWaitForSpellCheck(en);
+    isDeeply(
+      misspelledWords(htmlEditor(), en),
+      ["spellechek"],
+      "Words in other languages use the native spellchecker"
+    );
+    ok(
+      !seenWords.some(w => w.target == en),
+      "The provider does not get words in other languages"
+    );
+
+    const ta = document.createElement("textarea");
+    ta.lang = "fi";
+    ta.value = "kirjoissammekin wrold";
+    document.body.appendChild(ta);
+    await focusAndWaitForSpellCheck(ta);
+    const taWords = new Set(
+      seenWords.filter(w => w.target == ta).map(w => w.text)
+    );
+    isDeeply(
+      [...taWords].sort(),
+      ["kirjoissammekin", "wrold"],
+      "The target of a word in a textarea is the textarea"
+    );
+    isDeeply(
+      misspelledWords(SpecialPowers.wrap(ta).editor),
+      ["wrold"],
+      "The provider works in a textarea"
+    );
+  });
+
+  add_task(async function test_abort() {
+    let called = false;
+    const controller = new AbortController();
+    document.registerSpellCheckProvider(
+      words => {
+        called = true;
+        for (const word of words) {
+          word.setVerdict("correct");
+        }
+      },
+      { signal: controller.signal }
+    );
+    controller.abort();
+
+    const div = document.createElement("div");
+    div.contentEditable = true;
+    div.textContent = "spellechek";
+    document.body.appendChild(div);
+    await focusAndWaitForSpellCheck(div);
+    ok(!called, "An aborted provider is not called");
+    ok(
+      misspelledWords(htmlEditor(), div).includes("spellechek"),
+      "The native spellchecker is used after abort"
+    );
+  });
+</script>
+</body>
+</html>

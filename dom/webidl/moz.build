@@ -940,6 +940,7 @@ WEBIDL_FILES = [
     "SocketCommon.webidl",
     "SourceBuffer.webidl",
     "SourceBufferList.webidl",
+    "SpellCheckProvider.webidl",
     "StaticRange.webidl",
     "StereoPannerNode.webidl",
     "Storage.webidl",

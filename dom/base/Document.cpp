@@ -139,6 +139,7 @@
 #include "mozilla/css/ImageLoader.h"
 #include "mozilla/css/Loader.h"
 #include "mozilla/css/Rule.h"
+#include "mozilla/dom/AbortSignal.h"
 #include "mozilla/dom/AncestorIterator.h"
 #include "mozilla/dom/AnonymousContent.h"
 #include "mozilla/dom/BindContext.h"
@@ -259,6 +260,7 @@
 #include "mozilla/dom/SpeculationRuleSet.h"
 #include "mozilla/dom/SpeculationRules.h"
 #include "mozilla/dom/SpeculationRulesManager.h"
+#include "mozilla/dom/SpellCheckProvider.h"
 #include "mozilla/dom/StyleSheetApplicableStateChangeEvent.h"
 #include "mozilla/dom/StyleSheetApplicableStateChangeEventBinding.h"
 #include "mozilla/dom/StyleSheetList.h"
@@ -2790,6 +2792,7 @@ NS_IMPL_CYCLE_COLLECTION_TRAVERSE_BEGIN_INTERNAL(Document)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mCachedAncestorOrigins)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mDisplayDocument)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mFontFaceSet)
+  NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mSpellCheckProvider)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mPreviouslyFocusedContent)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mReadyForIdle)
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mParsedPromise)
@@ -2961,6 +2964,10 @@ NS_IMPL_CYCLE_COLLECTION_UNLINK_BEGIN(Document)
   NS_IMPL_CYCLE_COLLECTION_UNLINK(mRenderBlockedSink);
   NS_IMPL_CYCLE_COLLECTION_UNLINK(mActiveEditContext)
   NS_IMPL_CYCLE_COLLECTION_UNLINK(mFontFaceSet)
+  if (tmp->mSpellCheckProvider) {
+    tmp->mSpellCheckProvider->Disconnect();
+  }
+  NS_IMPL_CYCLE_COLLECTION_UNLINK(mSpellCheckProvider)
   NS_IMPL_CYCLE_COLLECTION_UNLINK(mPreviouslyFocusedContent)
   NS_IMPL_CYCLE_COLLECTION_UNLINK(mReadyForIdle)
   NS_IMPL_CYCLE_COLLECTION_UNLINK(mParsedPromise)
@@ -19610,6 +19617,31 @@ FontFaceSet* Document::Fonts() {
     FlushUserFontSet();
   }
   return mFontFaceSet;
+}
+
+void Document::RegisterSpellCheckProvider(
+    SpellCheckCallback& aCheck, const SpellCheckProviderOptions& aOptions) {
+  if (aOptions.mSignal.WasPassed() && aOptions.mSignal.Value().Aborted()) {
+    return;
+  }
+
+  if (mSpellCheckProvider) {
+    mSpellCheckProvider->Disconnect();
+  }
+
+  nsTArray<nsString> languages;
+  languages.AppendElements(aOptions.mLanguages);
+  mSpellCheckProvider =
+      MakeRefPtr<SpellCheckProvider>(this, aCheck, std::move(languages));
+  if (aOptions.mSignal.WasPassed()) {
+    mSpellCheckProvider->Follow(&aOptions.mSignal.Value());
+  }
+}
+
+void Document::UnregisterSpellCheckProvider(SpellCheckProvider* aProvider) {
+  if (mSpellCheckProvider == aProvider) {
+    mSpellCheckProvider = nullptr;
+  }
 }
 
 void Document::ReportHasScrollLinkedEffect(
