@@ -171,8 +171,9 @@ below](#c-reflections-of-webidl-constructs). In addition to those, all [methods 
 allowed to throw](#throws-getterthrows-setterthrows) will get an `ErrorResult&` argument
 appended to their argument list. Non-static methods that use certain
 Web IDL types like `any` or `object` will get a `JSContext*`
-argument prepended to the argument list. Static methods will be passed a
-[`const GlobalObject&`](#globalobject) for the relevant global and
+argument prepended to the argument list.
+Static methods will be passed a [`const GlobalObject&`](#globalobject)
+for the method's global (i.e. the current global object) and
 can get a `JSContext*` by calling `Context()` on it.
 
 The name of the C++ method is simply the name of the Web IDL operation
