@@ -5890,7 +5890,7 @@ nsresult nsContentUtils::FormatLocalizedString(
 // lists the Fluent resources to load, including the ones referenced by the
 // messages, like branding.
 static const char* const gFluentResourceFilePaths[][2] = {
-    {"dom/dom.ftl"},
+    {"dom/dom.ftl", "branding/brand.ftl"},
     {"dom/deprecations.ftl"},
     {"dom/dialogs.ftl", "branding/brand.ftl"},
     {"dom/form-validation.ftl"},
