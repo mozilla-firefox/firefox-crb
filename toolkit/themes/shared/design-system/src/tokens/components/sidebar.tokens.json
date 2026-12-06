@@ -72,6 +72,12 @@
     }
   },
   "size": {
+    "max-width": {
+      "value": "75vw"
+    },
+    "min-width": {
+      "value": "14em"
+    },
     "width": {
       "@base": {
         "value": "280px"

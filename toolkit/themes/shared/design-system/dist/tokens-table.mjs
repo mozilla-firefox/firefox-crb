@@ -2080,6 +2080,8 @@ export const tokensTable = {
       name: "--page-main-content-width",
     },
     { value: "initial", name: "--panel-width" },
+    { value: "75vw", name: "--sidebar-size-max-width" },
+    { value: "14em", name: "--sidebar-size-min-width" },
     { value: "280px", name: "--sidebar-size-width" },
     { value: "118px", name: "--sidebar-size-width-narrow" },
     { value: "14px", name: "--toolbarbutton-badge-min-width" },
@@ -4836,6 +4838,8 @@ export const variableLookupTable = {
   "sidebar-panel-motion-duration-exit": "190ms",
   "sidebar-panel-content-motion-duration-fade": "130ms",
   "sidebar-panel-content-motion-easing-fade": "var(--motion-easing-standard)",
+  "sidebar-size-max-width": "75vw",
+  "sidebar-size-min-width": "14em",
   "sidebar-size-width": "280px",
   "sidebar-size-width-narrow": "118px",
   "table-background-color": {
