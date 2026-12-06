@@ -62,6 +62,7 @@ const logger = console.createInstance({
 const JS_TO_RUST_STRING_FIELD = {
   "cc-name": "ccName",
   "cc-type": "ccType",
+  "cc-label": "ccLabel",
 };
 
 // Split from the strings above only because these columns are i64: an empty
@@ -90,7 +91,7 @@ const VALID_FIELDS = [
 ];
 
 const storedFields = new Set([
-  ...VALID_FIELDS.filter(field => field != "cc-csc"),
+  ...VALID_FIELDS.filter(field => field != "cc-csc" && field != "cc-label"),
   ...INTERNAL_FIELDS,
 ]);
 
@@ -113,8 +114,8 @@ const storedFields = new Set([
  *    the detection table moves every stored card.
  * The name components and cc-exp are excluded for that reason.
  *
- * cc-csc is excluded too: the copy out of this store leaves it behind -- see
- * _recordForMigrationExport.
+ * cc-csc and cc-label are excluded too: the copy out of this store leaves them
+ * behind -- see _recordForMigrationExport.
  *
  * cc-number is included, but compared by its cleartext rather than its mask
  * -- see AutofillStorageMigrator.#verify.
@@ -235,7 +236,7 @@ function creditCardToJsRecord(creditCard) {
 
   for (const [jsKey, rustKey] of Object.entries(JS_TO_RUST_STRING_FIELD)) {
     const value = creditCard[rustKey];
-    if (value !== undefined && value !== "") {
+    if (value != null && value !== "") {
       record[jsKey] = value;
     }
   }
@@ -304,15 +305,17 @@ export class RustAutofillCreditCardsAdapter extends RustAutofillAdapterBase {
   }
 
   // The JSON store keeps cc-csc as an unknown field, which its update() never
-  // clears.
+  // clears. cc-label is kept so that a caller that does not know about
+  // nicknames, or is not allowed to see them, cannot remove one.
   get _fieldsKeptWhenOmitted() {
-    return ["cc-csc"];
+    return ["cc-csc", "cc-label"];
   }
 
   _recordFromRust(creditCard, { rawData = false } = {}) {
     const record = creditCardToJsRecord(creditCard);
     if (!rawData) {
       lazy.CreditCardRecord.stripSecurityCodeWhenDisabled(record);
+      lazy.CreditCardRecord.stripLabelWhenDisabled(record);
     }
     return record;
   }
@@ -480,7 +483,8 @@ export class RustAutofillCreditCardsAdapter extends RustAutofillAdapterBase {
    * CreditCardsBase.getMatchRecords.
    *
    * The secrets are compared in the clear: the stored record does not hold
-   * them.
+   * them. The nickname is not compared: it names the card for the user and is
+   * no part of the card, so the same card under another nickname still matches.
    *
    * @param {object} record A normalised credit card record.
    * @yields {object} Each stored record the given one is a subset of.
@@ -490,11 +494,13 @@ export class RustAutofillCreditCardsAdapter extends RustAutofillAdapterBase {
     for await (const { candidate, secrets } of this.#duplicates(record)) {
       const stored = this._recordFromRust(candidate);
       if (
-        this._validFields.every(field =>
-          agrees(
-            field,
-            SECRET_FIELDS.has(field) ? secrets[field] : stored[field]
-          )
+        this._validFields.every(
+          field =>
+            field == "cc-label" ||
+            agrees(
+              field,
+              SECRET_FIELDS.has(field) ? secrets[field] : stored[field]
+            )
         )
       ) {
         yield stored;
@@ -877,7 +883,7 @@ export class RustAutofillCreditCardsAdapter extends RustAutofillAdapterBase {
    * it.
    *
    * The security code is left behind: the JSON store would keep it in the
-   * clear.
+   * clear. So is the nickname, which the JSON store could not clear.
    *
    * @param {object} record
    * @returns {Promise<object>}
@@ -886,6 +892,7 @@ export class RustAutofillCreditCardsAdapter extends RustAutofillAdapterBase {
     const exported = { ...record };
     delete exported["cc-csc"];
     delete exported.hasSecurityCode;
+    delete exported["cc-label"];
     // A record that never had a number has no mask either, and crosses
     // unchanged.
     if (!exported["cc-number"]) {
