@@ -27,10 +27,24 @@ ChromeUtils.defineLazyGetter(
         "toolkit/formautofill/formAutofill.ftl",
         "branding/brand.ftl",
         "browser/preferences/preferences.ftl",
+        "locales-preview/formAutofillNickname.ftl",
       ],
       true
     )
 );
+
+// The message naming a card that has a nickname, by whether the card has an
+// expiry date to show and then whether it has a saved security code.
+const LABELLED_PAYMENT_L10N_IDS = [
+  [
+    "payment-moz-box-item-with-label",
+    "payment-moz-box-item-with-label-security-code",
+  ],
+  [
+    "payment-moz-box-item-with-label-expiry",
+    "payment-moz-box-item-with-label-expiry-security-code",
+  ],
+];
 
 const EDIT_ADDRESS_URL = "chrome://formautofill/content/editAddress.xhtml";
 const EDIT_CREDIT_CARD_URL =
@@ -166,13 +180,32 @@ export class FormAutofillPreferences {
               : "payment-moz-box-item-security-code-only-3";
           }
 
+          let cardNumber = record["cc-number"].replace(/^(\*+)(\d+)$/, "$1 $2");
+          const label = record["cc-label"];
+          if (label) {
+            l10nId = LABELLED_PAYMENT_L10N_IDS[+!!expDate][+hasSecurityCode];
+            const networkL10nId = lazy.CreditCard.getNetworkL10nId(
+              record["cc-type"]
+            );
+            if (networkL10nId) {
+              cardNumber = lazy.l10n.formatValueSync(
+                "autofill-card-network-and-number",
+                {
+                  network: lazy.l10n.formatValueSync(networkL10nId),
+                  number: cardNumber,
+                }
+              );
+            }
+          }
+
           const config = {
             id: "payment-item",
             control: "moz-box-item",
             l10nId,
             iconSrc: "chrome://browser/skin/payment-methods-16.svg",
             l10nArgs: {
-              cardNumber: record["cc-number"].replace(/^(\*+)(\d+)$/, "$1 $2"),
+              ...(label && { label }),
+              cardNumber,
               expDate,
               securityCode: hasSecurityCode
                 ? lazy.CreditCard.formatSecurityCodeName(record)
@@ -203,6 +236,11 @@ export class FormAutofillPreferences {
               },
             ],
           };
+          if (FormAutofill.isCreditCardNicknameAvailable) {
+            config.iconSrc = lazy.CreditCard.getCreditCardLogo(
+              record["cc-type"]
+            );
+          }
 
           return config;
         });
