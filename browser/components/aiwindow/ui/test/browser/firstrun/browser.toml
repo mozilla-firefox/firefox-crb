@@ -5,7 +5,7 @@ prefs = [
 ]
 support-files = [
   "head.js",
-  "!/browser/components/aiwindow/ui/test/browser/head.js",
+  "../head-common.js",
 ]
 
 ["browser_firstrun_multistage.js"]
@@ -13,3 +13,9 @@ support-files = [
 ["browser_firstrun_single_page.js"]
 
 ["browser_firstrun_window.js"]
+
+["browser_smartwindow_onboarding.js"]
+support-files = [
+  "test_smartwindow_onboarding_page.html",
+  "test_smartwindow_onboarding.mjs",
+]
