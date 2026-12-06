@@ -11,6 +11,7 @@
 
 #include "mozilla/dom/GamepadBinding.h"
 #include "mozilla/dom/GamepadHandle.h"
+#include "mozilla/dom/GamepadHapticActuatorBinding.h"
 
 class nsGlobalWindowInner;
 class nsIGlobalObject;
@@ -48,7 +49,8 @@ class GamepadManager final : public nsIObserver {
   void AddGamepad(GamepadHandle aHandle, const nsAString& aID,
                   GamepadMappingType aMapping, GamepadHand aHand,
                   uint32_t aNumButtons, uint32_t aNumAxes, uint32_t aNumHaptics,
-                  uint32_t aNumLightIndicator, uint32_t aNumTouchEvents);
+                  uint32_t aSupportedHapticEffects, uint32_t aNumLightIndicator,
+                  uint32_t aNumTouchEvents);
 
   // Remove the gamepad at |aIndex| from the list of known gamepads.
   void RemoveGamepad(GamepadHandle aHandle);
@@ -71,6 +73,16 @@ class GamepadManager final : public nsIObserver {
                                           ErrorResult& aRv);
   // Send stop haptic events to gamepad channels.
   void StopHaptics();
+
+  // Issue a haptic effect to gamepad channels, resolving aPromise when done.
+  void PlayHapticEffect(GamepadHandle aHandle, uint32_t aHapticIndex,
+                        GamepadHapticEffectType aType, uint64_t aDuration,
+                        uint64_t aStartDelay, double aStrongMagnitude,
+                        double aWeakMagnitude, Promise* aPromise);
+
+  // Stop any playing haptic effect, resolving aPromise when done.
+  void ResetHaptic(GamepadHandle aHandle, uint32_t aHapticIndex,
+                   Promise* aPromise);
 
   // Set light indicator color event to gamepad channels.
   already_AddRefed<Promise> SetLightIndicatorColor(GamepadHandle aHandle,

@@ -59,4 +59,14 @@ mozilla::ipc::IPCResult GamepadEventChannelChild::RecvReplyGamepadPromise(
   return IPC_OK();
 }
 
+mozilla::ipc::IPCResult GamepadEventChannelChild::RecvReplyGamepadHapticsResult(
+    const uint32_t& aPromiseID, const GamepadHapticsResult& aResult) {
+  auto p = mPromiseList.Extract(aPromiseID);
+  if (!p) {
+    return IPC_FAIL(this, "Unknown haptics promise ID");
+  }
+  (*p)->MaybeResolve(aResult);
+  return IPC_OK();
+}
+
 }  // namespace mozilla::dom
