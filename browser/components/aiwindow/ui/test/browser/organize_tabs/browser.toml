@@ -1,6 +1,8 @@
 [DEFAULT]
-# Panel animations take about a fifth of these files' runtime.
-prefs = ["ui.prefersReducedMotion=1"]
+prefs = [
+  # Panel animations take about a fifth of these files' runtime.
+  "ui.prefersReducedMotion=1",
+]
 support-files = [
   "head.js",
   "!/browser/components/aiwindow/ui/test/browser/head.js",
@@ -21,3 +23,9 @@ support-files = [
 ["browser_organize_tabs_suggestions.js"]
 
 ["browser_organize_tabs_visibility.js"]
+
+["browser_smartwindow_manage_tabs_fullpage_chat.js"]
+
+["browser_smartwindow_manage_tabs_tool.js"]
+
+["browser_smartwindow_manage_tabs_tool_telemetry.js"]
