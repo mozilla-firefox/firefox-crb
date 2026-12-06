@@ -190,6 +190,7 @@ void GamepadManager::AddGamepad(GamepadHandle aHandle, const nsAString& aId,
                                 GamepadMappingType aMapping, GamepadHand aHand,
                                 uint32_t aNumButtons, uint32_t aNumAxes,
                                 uint32_t aNumHaptics,
+                                uint32_t aSupportedHapticEffects,
                                 uint32_t aNumLightIndicator,
                                 uint32_t aNumTouchEvents) {
   // TODO: bug 852258: get initial button/axis state
@@ -197,7 +198,7 @@ void GamepadManager::AddGamepad(GamepadHandle aHandle, const nsAString& aId,
       new Gamepad(nullptr, aId,
                   0,  // index is set by global window
                   aHandle, aMapping, aHand, aNumButtons, aNumAxes, aNumHaptics,
-                  aNumLightIndicator, aNumTouchEvents);
+                  aSupportedHapticEffects, aNumLightIndicator, aNumTouchEvents);
 
   // We store the gamepad related to its index given by the parent process,
   // and no duplicate index is allowed.
@@ -458,12 +459,11 @@ void GamepadManager::SetWindowHasSeenGamepad(nsGlobalWindowInner* aWindow,
 
   if (aHasSeen) {
     aWindow->SetHasSeenGamepadInput(true);
-    nsCOMPtr<nsISupports> window = ToSupports(aWindow);
     RefPtr<Gamepad> gamepad = GetGamepad(aHandle);
     if (!gamepad) {
       return;
     }
-    RefPtr<Gamepad> clonedGamepad = gamepad->Clone(window);
+    RefPtr<Gamepad> clonedGamepad = gamepad->Clone(aWindow->AsGlobal());
     aWindow->AddGamepad(aHandle, clonedGamepad);
   } else {
     aWindow->RemoveGamepad(aHandle);
@@ -483,7 +483,8 @@ void GamepadManager::Update(const GamepadChangeEvent& aEvent) {
     const GamepadAdded& a = body.get_GamepadAdded();
     AddGamepad(handle, a.id(), static_cast<GamepadMappingType>(a.mapping()),
                static_cast<GamepadHand>(a.hand()), a.num_buttons(),
-               a.num_axes(), a.num_haptics(), a.num_lights(), a.num_touches());
+               a.num_axes(), a.num_haptics(), a.supported_haptic_effects(),
+               a.num_lights(), a.num_touches());
     return;
   }
   if (body.type() == GamepadChangeEventBody::TGamepadRemoved) {
@@ -704,6 +705,47 @@ void GamepadManager::StopHaptics() {
   }
 }
 
+void GamepadManager::PlayHapticEffect(
+    GamepadHandle aHandle, uint32_t aHapticIndex, GamepadHapticEffectType aType,
+    uint64_t aDuration, uint64_t aStartDelay, double aStrongMagnitude,
+    double aWeakMagnitude, Promise* aPromise) {
+  // The channel can be gone (e.g. during shutdown); resolve rather than leave
+  // the promise pending forever.
+  if (mChannelChild) {
+    mChannelChild->AddPromise(mPromiseID, aPromise);
+    mChannelChild->SendPlayHaptic(aHandle, aHapticIndex, aType, aDuration,
+                                  aStartDelay, aStrongMagnitude, aWeakMagnitude,
+                                  mPromiseID);
+  } else {
+    // Queued rather than resolved inline: per the playEffect() algorithm,
+    // step 8.2 must resolve via a queued global task, matching
+    // QueueResolvePreempted's identical pattern in GamepadHapticActuator.cpp,
+    // not via a plain microtask resolve.
+    (void)aPromise->GetGlobalObject()->Dispatch(NS_NewRunnableFunction(
+        "GamepadManager::PlayHapticEffect", [promise = RefPtr{aPromise}]() {
+          promise->MaybeResolve(GamepadHapticsResult::Complete);
+        }));
+  }
+
+  ++mPromiseID;
+}
+
+void GamepadManager::ResetHaptic(GamepadHandle aHandle, uint32_t aHapticIndex,
+                                 Promise* aPromise) {
+  if (mChannelChild) {
+    mChannelChild->AddPromise(mPromiseID, aPromise);
+    mChannelChild->SendResetHaptic(aHandle, aHapticIndex, mPromiseID);
+  } else {
+    // See the comment in PlayHapticEffect: queue rather than resolve inline.
+    (void)aPromise->GetGlobalObject()->Dispatch(NS_NewRunnableFunction(
+        "GamepadManager::ResetHaptic", [promise = RefPtr{aPromise}]() {
+          promise->MaybeResolve(GamepadHapticsResult::Complete);
+        }));
+  }
+
+  ++mPromiseID;
+}
+
 already_AddRefed<Promise> GamepadManager::SetLightIndicatorColor(
     GamepadHandle aHandle, uint32_t aLightColorIndex, uint8_t aRed,
     uint8_t aGreen, uint8_t aBlue, nsIGlobalObject* aGlobal, ErrorResult& aRv) {
@@ -744,12 +786,13 @@ already_AddRefed<Promise> GamepadManager::RequestAllGamepads(
         nsTArray<RefPtr<Gamepad>> gamepads;
 
         for (const auto& addedGamepad : aAddedGamepads) {
-          RefPtr<Gamepad> gamepad =
-              new Gamepad(nullptr, addedGamepad.id(), 0, GamepadHandle(),
-                          addedGamepad.mapping(), addedGamepad.hand(),
-                          addedGamepad.num_buttons(), addedGamepad.num_axes(),
-                          addedGamepad.num_haptics(), addedGamepad.num_lights(),
-                          addedGamepad.num_touches());
+          RefPtr<Gamepad> gamepad = new Gamepad(
+              nullptr, addedGamepad.id(), 0, GamepadHandle(),
+              addedGamepad.mapping(), addedGamepad.hand(),
+              addedGamepad.num_buttons(), addedGamepad.num_axes(),
+              addedGamepad.num_haptics(),
+              addedGamepad.supported_haptic_effects(),
+              addedGamepad.num_lights(), addedGamepad.num_touches());
           gamepads.AppendElement(gamepad);
         }
         promise->MaybeResolve(gamepads);
