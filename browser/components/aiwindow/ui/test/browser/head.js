@@ -27,6 +27,8 @@ ChromeUtils.defineESModuleGetters(this, {
     "moz-src:///browser/components/aiwindow/models/IntentClassifier.sys.mjs",
   MemoriesManager:
     "moz-src:///browser/components/aiwindow/models/memories/MemoriesManager.sys.mjs",
+  NewTabPagePreloading:
+    "moz-src:///browser/components/tabbrowser/NewTabPagePreloading.sys.mjs",
   MEMORY_SENSITIVITY_CATEGORY_NOT_SENSITIVE:
     "moz-src:///browser/components/aiwindow/models/memories/MemoriesConstants.sys.mjs",
   MENTION_TYPE:
@@ -328,8 +330,12 @@ add_setup(async function () {
       ["browser.smartwindow.enabled", true],
       ["browser.smartwindow.firstrun.hasCompleted", true],
       ["browser.smartwindow.chat.interactionCount", 0],
+      // A new Smart Window tab can otherwise take a preloaded new tab page and
+      // never finish loading.
+      ["browser.newtab.preload", false],
     ],
   });
+  NewTabPagePreloading.removePreloadedBrowser(window);
 
   // Typing in the smartbar fetches suggestions from the default engine, and a
   // submit that resolves to the "search" action loads its results page. Point
@@ -504,9 +510,7 @@ async function withMockedEngines(task) {
 /**
  * Replaces every tab in the window with a fresh Smart Window full page, so a
  * test starts on a new page and the window only holds the tabs it opens. The
- * replaced tabs skip session history, which the smartbar also offers. Needs
- * browser.newtab.preload=false: the new tab can otherwise take the preloaded
- * page and never finish loading.
+ * replaced tabs skip session history, which the smartbar also offers.
  *
  * @param {ChromeWindow} win
  * @returns {Promise<Element>} The page's ai-window element.

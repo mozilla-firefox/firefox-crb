@@ -1,15 +1,7 @@
 # AI window shell, chat content, smartbar and tool UI tests that predate the
 # feature subdirectories. Put new browser tests in a feature subdirectory with
 # its own manifest instead (see browser/components/aiwindow/TESTING.md).
-# The remaining Smart Window UI tests are in browser_smartwindow.toml, which
-# runs as a separate browser session so neither manifest exhausts a 32-bit
-# address space.
 [DEFAULT]
-prefs = [
-  # Tabs opening the Smart Window new tab page, as openOnlyAIWindowTab does, can
-  # otherwise take the preloaded page and never finish loading.
-  "browser.newtab.preload=false",
-]
 support-files = [
   "head.js",
   "test_ai_action_result_page.html",
@@ -20,29 +12,19 @@ support-files = [
   "test_applied_memories_page.html",
   "test_chat_assistant_citations_page.html",
   "test_chat_assistant_citations.mjs",
-  "test_chat_assistant_error.html",
-  "test_chat_assistant_error.mjs",
-  "test_chip_overflow_page.html",
-  "test_chip_overflow.mjs",
   "test_kit_mention_page.html",
-  "test_memories_icon_button_page.html",
-  "test_memories_icon_button.mjs",
   "test_grouped_chips_page.html",
   "test_grouped_chips.mjs",
   "test_smartwindow_promo_page.html",
   "test_smartwindow_promo.mjs",
-  "test_smartwindow_panel_list_page.html",
-  "test_smartwindow_panel_list.mjs",
   "test_website_chip_page.html",
   "test_website_chip.mjs",
   "test_website_select_page.html",
   "test_website_select.mjs",
   "test_website_confirmation_page.html",
   "test_website_confirmation.mjs",
-  "test_aiwindow_tab_close_integration.html",
   "test_context_url_page.html",
   "test_context_url_page2.html",
-  "test_context_url_injection_page.html"
 ]
 skip-if = [
   "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && tsan", # Bug 2057552
