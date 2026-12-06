@@ -110,6 +110,7 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
   PrivacyFilter: "resource://gre/modules/sessionstore/PrivacyFilter.sys.mjs",
+  SessionHistory: "resource://gre/modules/sessionstore/SessionHistory.sys.mjs",
   TabAttributes:
     "moz-src:///browser/components/sessionstore/TabAttributes.sys.mjs",
   TabStateCache:
@@ -328,7 +329,7 @@ class _TabState {
     }
 
     // now we need a deep copy
-    let newEntries = structuredClone(aEntries);
+    let newEntries = lazy.SessionHistory.cloneState(aEntries);
     newEntries.forEach((item, index, object) => {
       if (item.url === "about:restartrequired") {
         object.splice(index, 1);

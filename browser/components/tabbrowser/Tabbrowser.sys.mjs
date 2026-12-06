@@ -7578,10 +7578,7 @@ export class Tabbrowser {
       // (TabHide, TabPinned, TabUnpinned, "muted" attribute changes, etc.).
       aOurTab.initializing = true;
       delete ourBrowser._cachedCurrentURI;
-      lazy.SessionStore.setTabState(
-        aOurTab,
-        lazy.SessionStore.getTabState(aOtherTab)
-      );
+      lazy.SessionStore.copyTabState(aOtherTab, aOurTab);
       aOurTab.initializing = false;
 
       // Make sure to unregister any open URIs.
