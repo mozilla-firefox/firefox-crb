@@ -21,6 +21,9 @@ const CUSTOM_WIDGETS_SUPPORT_PAGE = "firefox-custom-widgets";
 const DELETE_DIALOG_URL =
   "chrome://browser/content/widgets/delete-widget-dialog.xhtml";
 
+const VIEW_ALL = "all";
+const VIEW_HOMEPAGE = "homepage";
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   AuthenticationController:
@@ -60,6 +63,7 @@ export class SidebarWidgetStudio extends SidebarPage {
     composing: { type: Boolean, state: true },
     editing: { type: Object, state: true },
     focusedWidgetId: { type: String, state: true },
+    view: { type: String, state: true },
   };
 
   static shadowRootOptions = {
@@ -70,6 +74,8 @@ export class SidebarWidgetStudio extends SidebarPage {
   static queries = {
     composeButton: "#compose-button",
     composer: "widget-composer",
+    emptyState: "#empty-state",
+    picker: "moz-segmented-control",
     placeholder: "widget-placeholder",
   };
 
@@ -82,6 +88,9 @@ export class SidebarWidgetStudio extends SidebarPage {
   widgets = new lazy.WidgetsController(this);
 
   #hadFocus = false;
+  #leaving = null;
+  #moving = null;
+  #lastWidgetsInView = [];
   #focusNewPlaceholder = false;
   /** @type {?Promise<?string>} */
   #creation = null;
@@ -91,6 +100,7 @@ export class SidebarWidgetStudio extends SidebarPage {
     this.composing = true;
     this.editing = null;
     this.focusedWidgetId = null;
+    this.view = VIEW_ALL;
   }
 
   connectedCallback() {
@@ -130,12 +140,23 @@ export class SidebarWidgetStudio extends SidebarPage {
   async #addToHomepage(widget) {
     widget.enabled = true;
     await this.updateComplete;
+    await this.#focusMoveToSidebarButton(widget);
+  }
+
+  async #focusMoveToSidebarButton(widget) {
     let card = this.#cardFor(widget);
     await card?.updateComplete;
     card?.querySelector(".move-to-sidebar-button")?.focus();
   }
 
   async #moveToSidebar(widget) {
+    if (this.view == VIEW_HOMEPAGE) {
+      // On macOS a click blurs the button before this runs, which clears
+      // focusedWidgetId, so remember which card is leaving the view.
+      this.#moving = widget.id;
+      widget.enabled = false;
+      return;
+    }
     widget.enabled = false;
     await this.updateComplete;
     await this.#focusWidget(widget.id);
@@ -215,7 +236,11 @@ export class SidebarWidgetStudio extends SidebarPage {
   }
 
   #cardActionsTemplate(widget) {
-    if (widget.enabled || widget.id != this.focusedWidgetId) {
+    if (
+      widget.enabled ||
+      this.view == VIEW_HOMEPAGE ||
+      widget.id != this.focusedWidgetId
+    ) {
       return nothing;
     }
     // Clicks focus this wrapper which keeps the buttons shown.
@@ -248,12 +273,18 @@ export class SidebarWidgetStudio extends SidebarPage {
   }
 
   handleSidebarFocusedEvent() {
-    (this.composer ?? this.placeholder ?? this.composeButton)?.focus();
+    (
+      this.composer ??
+      this.placeholder ??
+      this.composeButton ??
+      this.picker
+    )?.focus();
   }
 
   willUpdate(changes) {
     super.willUpdate(changes);
     this.#hadFocus = !!this.renderRoot.activeElement;
+    this.#leaving = this.#findLeavingCard();
     if (
       this.editing &&
       (!this.authentication.authenticated ||
@@ -269,6 +300,48 @@ export class SidebarWidgetStudio extends SidebarPage {
     // when moved with moveBefore().
     let slotted = this.renderSlotted();
     render(slotted, this, { host: this });
+    this.#lastWidgetsInView = this.#widgetsInView;
+  }
+
+  #findLeavingCard() {
+    if (this.view != VIEW_HOMEPAGE) {
+      return null;
+    }
+    let id = this.#moving;
+    if (!id && this.focusedWidgetId) {
+      let card = this.#cardFor({ id: this.focusedWidgetId });
+      if (card?.contains(this.ownerDocument.activeElement)) {
+        id = this.focusedWidgetId;
+      }
+    }
+    if (!id) {
+      return null;
+    }
+    let index = this.#lastWidgetsInView.findIndex(widget => widget.id == id);
+    return { id, index };
+  }
+
+  /**
+   * Moves focus to the next card in view, else the previous one, else the
+   * picker, once the card that had focus has left the view.
+   *
+   * @returns {boolean} whether the leaving card is gone and focus was moved
+   */
+  #moveFocusFromLeavingCard() {
+    let widgets = this.#widgetsInView;
+    if (!this.#leaving || widgets.some(({ id }) => id == this.#leaving.id)) {
+      return false;
+    }
+    let { index } = this.#leaving;
+    this.#leaving = null;
+    this.#moving = null;
+    let widget = widgets[index] ?? widgets[index - 1];
+    if (widget) {
+      this.#focusMoveToSidebarButton(widget);
+    } else {
+      this.picker?.focus();
+    }
+    return true;
   }
 
   get #finishedCreation() {
@@ -279,6 +352,9 @@ export class SidebarWidgetStudio extends SidebarPage {
   }
 
   async updated() {
+    if (this.#moveFocusFromLeavingCard()) {
+      return;
+    }
     let creation = this.#finishedCreation;
     if (this.#focusNewPlaceholder) {
       this.#focusNewPlaceholder = false;
@@ -298,7 +374,7 @@ export class SidebarWidgetStudio extends SidebarPage {
   async #focusWidget(widgetId) {
     let card = this.#cardFor({ id: widgetId });
     await card?.updateComplete;
-    if (!card?.frame) {
+    if (!card?.frame || !card.checkVisibility()) {
       return false;
     }
     card.frame.focus();
@@ -368,6 +444,9 @@ export class SidebarWidgetStudio extends SidebarPage {
     this.composing = false;
     this.editing = null;
     this.#focusNewPlaceholder = true;
+    if (!event.detail.widgetId) {
+      this.view = VIEW_ALL;
+    }
     this.#creation = this.widgets.create(
       event.detail.prompt,
       event.detail.widgetId
@@ -462,6 +541,58 @@ export class SidebarWidgetStudio extends SidebarPage {
   get #shownWidgets() {
     let updating = this.widgets.failed?.widgetId ?? this.widgets.widgetId;
     return this.widgets.all.filter(widget => widget.id != updating);
+  }
+
+  // Cards outside the view stay rendered, hidden by CSS, so their frames keep
+  // their content.
+  get #widgetsInView() {
+    return this.view == VIEW_HOMEPAGE
+      ? this.#shownWidgets.filter(widget => widget.enabled)
+      : this.#shownWidgets;
+  }
+
+  get #showsPicker() {
+    return !!this.widgets.all.length || this.authentication.authenticated;
+  }
+
+  pickerTemplate() {
+    if (!this.#showsPicker) {
+      return nothing;
+    }
+    return html`<moz-segmented-control
+      id="view-picker"
+      data-l10n-id="widget-studio-view-picker"
+      .value=${this.view}
+      @change=${e => (this.view = e.currentTarget.value)}
+    >
+      <moz-segmented-control-item
+        value=${VIEW_ALL}
+        data-l10n-id="widget-studio-view-all"
+      ></moz-segmented-control-item>
+      <moz-segmented-control-item
+        value=${VIEW_HOMEPAGE}
+        data-l10n-id="widget-studio-view-homepage"
+      ></moz-segmented-control-item>
+    </moz-segmented-control>`;
+  }
+
+  emptyStateTemplate() {
+    if (
+      !this.#showsPicker ||
+      this.view != VIEW_HOMEPAGE ||
+      this.#widgetsInView.length ||
+      this.#showsPlaceholder
+    ) {
+      return nothing;
+    }
+    return html`<section id="empty-state">
+      <img
+        src="chrome://browser/content/widgets/kit-sleep-inactive.svg"
+        alt=""
+      />
+      <h2 data-l10n-id="widget-studio-empty-title"></h2>
+      <p data-l10n-id="widget-studio-empty-description"></p>
+    </section>`;
   }
 
   cardsTemplate() {
@@ -571,12 +702,12 @@ export class SidebarWidgetStudio extends SidebarPage {
     </section>`;
   }
 
-  get #composerBlocked() {
+  get #showsPlaceholder() {
     return this.widgets.generating || !!this.widgets.failed;
   }
 
   get #editBlocked() {
-    return this.#composerBlocked || !!this.editing;
+    return this.#showsPlaceholder || !!this.editing;
   }
 
   composerTemplate() {
@@ -587,7 +718,7 @@ export class SidebarWidgetStudio extends SidebarPage {
       return html`<widget-composer
         autofocus
         .widget=${this.editing}
-        .submitDisabled=${this.#composerBlocked}
+        .submitDisabled=${this.#showsPlaceholder}
         @WidgetComposer:Dismiss=${this.#closeComposer}
         @WidgetComposer:RemoveWidget=${this.#removeEditedWidget}
         @WidgetComposer:Submit=${this.#create}
@@ -614,11 +745,16 @@ export class SidebarWidgetStudio extends SidebarPage {
         rel="stylesheet"
         href="chrome://browser/content/widgets/sidebar-widget-studio.css"
       />
-      ${this.signInTemplate()}
-      <div class="widgets" ?hidden=${!this.#shownWidgets.length}>
+      ${this.signInTemplate()} ${this.pickerTemplate()}
+      <div
+        class="widgets"
+        data-view=${this.view}
+        ?hidden=${!this.#widgetsInView.length}
+      >
         <slot></slot>
       </div>
-      ${this.placeholderTemplate()} ${this.composerTemplate()}`;
+      ${this.emptyStateTemplate()} ${this.placeholderTemplate()}
+      ${this.composerTemplate()}`;
   }
 }
 
