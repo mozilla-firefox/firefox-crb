@@ -18,6 +18,9 @@ support-files = ["test_gamepad_iframe.html"]
 ["test_gamepad_connect_events.html"]
 support-files = ["test_gamepad_connect_events_iframe.html"]
 
+["test_gamepad_dual_rumble.html"]
+support-files = ["test_gamepad_dual_rumble_iframe.html"]
+
 ["test_gamepad_extensions.html"]
 support-files = ["test_gamepad_extensions_iframe.html"]
 
