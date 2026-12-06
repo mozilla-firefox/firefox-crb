@@ -43,8 +43,8 @@ void GamepadTestChannelParent::AddGamepadToPlatformService(
   LossyCopyUTF16toASCII(a.id(), gamepadID);
   GamepadHandle handle = service->AddGamepad(
       gamepadID.get(), static_cast<GamepadMappingType>(a.mapping()), a.hand(),
-      a.num_buttons(), a.num_axes(), a.num_haptics(), a.num_lights(),
-      a.num_touches());
+      a.num_buttons(), a.num_axes(), a.num_haptics(),
+      a.supported_haptic_effects(), a.num_lights(), a.num_touches());
 
   (void)SendReplyGamepadHandle(aPromiseId, handle);
 }

@@ -21,6 +21,8 @@ class GamepadEventChannelChild final : public PGamepadEventChannelChild {
   mozilla::ipc::IPCResult RecvGamepadUpdate(
       const GamepadChangeEvent& aGamepadEvent);
   mozilla::ipc::IPCResult RecvReplyGamepadPromise(const uint32_t& aPromiseID);
+  mozilla::ipc::IPCResult RecvReplyGamepadHapticsResult(
+      const uint32_t& aPromiseID, const GamepadHapticsResult& aResult);
   void AddPromise(const uint32_t& aID, dom::Promise* aPromise);
 
   GamepadEventChannelChild(const GamepadEventChannelChild&) = delete;
