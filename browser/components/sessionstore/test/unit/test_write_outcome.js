@@ -143,6 +143,66 @@ add_task(async function test_success() {
   Assert.deepEqual(getFailureEvents(), [], "no write_failure is recorded");
 });
 
+add_task(async function test_history_state_scan_skips_unexpected_entries() {
+  await resetSession();
+
+  let encodedState = "A".repeat(96 * 1024);
+  let entry = {
+    url: "https://example.com/",
+    structuredCloneState: encodedState,
+  };
+  let frozenEntry = Object.freeze({
+    url: "https://example.com/frozen",
+    structuredCloneState: encodedState,
+  });
+  let state = {
+    windows: [{ tabs: [null, { entries: [frozenEntry, entry] }] }],
+  };
+
+  await SessionFile.write(state);
+
+  let saved = await IOUtils.readJSON(Paths.recovery, { decompress: true });
+  let [, savedTab] = saved.windows[0].tabs;
+  Assert.equal(
+    savedTab.entries[0].structuredCloneState.length,
+    encodedState.length,
+    "The write keeps the frozen entry's history state"
+  );
+  Assert.ok(
+    !("structuredCloneState" in savedTab.entries[1]),
+    "The scan trims the eligible entry after skipping the null tab and frozen entry"
+  );
+  Assert.deepEqual(getFailureEvents(), [], "The save still succeeds");
+});
+
+add_task(
+  async function test_history_state_scan_exception_does_not_block_save() {
+    await resetSession();
+
+    let entry = { url: "https://example.com/" };
+    let scanned = false;
+    Object.defineProperty(entry, "children", {
+      get() {
+        scanned = true;
+        throw new Error("Unexpected history entry shape");
+      },
+    });
+    let state = { windows: [{ tabs: [{ entries: [entry] }] }] };
+
+    await SessionFile.write(state);
+
+    Assert.ok(scanned, "The history-state scan hit the throwing entry");
+    let saved = await IOUtils.readJSON(Paths.recovery, { decompress: true });
+    Assert.equal(saved.windows[0].tabs[0].entries[0].url, entry.url);
+    Assert.equal(
+      getOutcomes().success,
+      1,
+      "The save succeeds after a scan exception"
+    );
+    Assert.deepEqual(getFailureEvents(), [], "No write failure is recorded");
+  }
+);
+
 add_task(async function test_repeated_failures_recorded_once() {
   await resetSession();
   await breakBackupsDir();
