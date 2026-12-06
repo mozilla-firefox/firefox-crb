@@ -71,7 +71,21 @@ mozilla::ipc::IPCResult GamepadEventChannelParent::RecvVibrateHaptic(
     const Tainted<GamepadHandle>& aHandle,
     const Tainted<uint32_t>& aHapticIndex, const Tainted<double>& aIntensity,
     const Tainted<double>& aDuration, const uint32_t& aPromiseID) {
-  // TODO: Bug 680289, implement for standard gamepads
+  // Route the legacy pulse() through the dual-rumble backend, driving both
+  // motors at the requested intensity. pulse() resolves its (boolean) promise
+  // immediately, so we pass kNoHapticToken and reply now rather than on
+  // completion.
+  const double intensity = ClampHapticMagnitude(
+      MOZ_NO_VALIDATE(aIntensity, "Clamped to [0, 1] here."));
+  const double duration =
+      MOZ_NO_VALIDATE(aDuration, "Clamped to [0, kMaxHapticDurationMs] here.");
+  const uint64_t durationMs =
+      std::isnan(duration) ? 0
+                           : static_cast<uint64_t>(std::clamp(
+                                 duration, 0.0, double(kMaxHapticDurationMs)));
+  PlayGamepadHapticEffect(aHandle, aHapticIndex,
+                          GamepadHapticEffectType::Dual_rumble, durationMs, 0,
+                          intensity, intensity, kNoHapticToken);
 
   if (SendReplyGamepadPromise(aPromiseID)) {
     return IPC_OK();
@@ -82,7 +96,7 @@ mozilla::ipc::IPCResult GamepadEventChannelParent::RecvVibrateHaptic(
 
 mozilla::ipc::IPCResult GamepadEventChannelParent::RecvStopVibrateHaptic(
     const Tainted<GamepadHandle>& aHandle) {
-  // TODO: Bug 680289, implement for standard gamepads
+  StopGamepadHapticEffect(aHandle, Tainted<uint32_t>(0), kNoHapticToken);
   return IPC_OK();
 }
 

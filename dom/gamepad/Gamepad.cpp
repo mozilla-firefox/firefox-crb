@@ -6,6 +6,7 @@
 
 #include "mozilla/StaticPrefs_dom.h"
 #include "mozilla/dom/GamepadBinding.h"
+#include "mozilla/dom/GamepadManager.h"
 #include "nsPIDOMWindow.h"
 #include "nsTArray.h"
 #include "nsVariant.h"
@@ -149,6 +150,22 @@ void Gamepad::SetTouchEvent(uint32_t aTouchIndex,
 }
 
 void Gamepad::SetHand(GamepadHand aHand) { mHand = aHand; }
+
+void Gamepad::HandleVisibilityHidden() {
+  if (mHapticActuators.IsEmpty()) {
+    mVibrationActuator->HandleVisibilityHidden();
+  }
+  for (const auto& actuator : mHapticActuators) {
+    actuator->HandleVisibilityHidden();
+  }
+  // The actuators don't track legacy pulse() effects; VR controllers have
+  // always had those stopped here.
+  if (mHandle.GetKind() == GamepadHandleKind::VR) {
+    if (RefPtr<GamepadManager> gamepadManager = GamepadManager::GetService()) {
+      gamepadManager->StopHaptics(mHandle);
+    }
+  }
+}
 
 void Gamepad::SyncState(Gamepad* aOther) {
   if (mButtons.Length() != aOther->mButtons.Length() ||
