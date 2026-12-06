@@ -62,6 +62,9 @@ class Gamepad final : public nsISupports, public nsWrapperCache {
   // Make the state of this gamepad equivalent to other.
   void SyncState(Gamepad* aOther);
 
+  // Stop this document's haptic effects because it became hidden.
+  void HandleVisibilityHidden();
+
   // Return a new Gamepad containing the same data as this object,
   // parented to aParent.
   already_AddRefed<Gamepad> Clone(nsIGlobalObject* aParent);
