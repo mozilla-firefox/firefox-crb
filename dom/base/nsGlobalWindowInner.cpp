@@ -7084,8 +7084,9 @@ void nsGlobalWindowInner::SyncGamepadState() {
 
 void nsGlobalWindowInner::StopGamepadHaptics() {
   if (mHasSeenGamepadInput) {
-    RefPtr<GamepadManager> gamepadManager(GamepadManager::GetService());
-    gamepadManager->StopHaptics();
+    for (const auto& entry : mGamepads) {
+      entry.GetWeak()->HandleVisibilityHidden();
+    }
   }
 }
 
