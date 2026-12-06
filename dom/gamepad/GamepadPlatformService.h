@@ -116,6 +116,12 @@ class GamepadPlatformService final {
   void NewLightIndicatorTypeEvent(GamepadHandle aHandle, uint32_t aLight,
                                   GamepadLightIndicatorType aType)
       MOZ_EXCLUDES(mMutex);
+  // Update the supported haptic effects of the gamepad at |aHandle|. Unlike
+  // the other hooks (called on the monitor thread), the macOS backend discovers
+  // haptics capability on the main thread, so this may be called there too.
+  void SetGamepadHapticEffects(GamepadHandle aHandle,
+                               uint32_t aSupportedHapticEffects)
+      MOZ_EXCLUDES(mMutex);
   // Update the state of |aState| for the gamepad at |aHandle| with
   // |aTouchArrayIndex| for all windows that are listening and visible.
   void NewMultiTouchEvent(GamepadHandle aHandle, uint32_t aTouchArrayIndex,
