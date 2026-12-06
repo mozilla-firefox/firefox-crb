@@ -347,7 +347,7 @@ void DarwinGamepadService::DeviceAdded(IOHIDDeviceRef device) {
 
   GamepadHandle handle = service->AddGamepad(
       buffer, remapper->GetMappingType(), mozilla::dom::GamepadHand::_empty,
-      remapper->GetButtonCount(), remapper->GetAxisCount(),
+      remapper->GetButtonCount(), remapper->GetAxisCount(), 0,
       0,  // TODO: Bug 680289, implement gamepad haptics for cocoa.
       remapper->GetLightIndicatorCount(), remapper->GetTouchEventCount());
 
@@ -700,6 +700,26 @@ void SetGamepadLightIndicatorColor(const Tainted<GamepadHandle>& aGamepadHandle,
   }
   gService->SetLightIndicatorColor(aGamepadHandle, aLightColorIndex, aRed,
                                    aGreen, aBlue);
+}
+
+void PlayGamepadHapticEffect(const Tainted<GamepadHandle>&,
+                             const Tainted<uint32_t>&, GamepadHapticEffectType,
+                             uint64_t, uint64_t, double, double,
+                             uint64_t aToken) {
+  RefPtr<GamepadPlatformService> svc =
+      GamepadPlatformService::GetParentService();
+  if (svc) {
+    svc->ResolveHapticPromise(aToken, GamepadHapticsResult::Complete);
+  }
+}
+
+void StopGamepadHapticEffect(const Tainted<GamepadHandle>&,
+                             const Tainted<uint32_t>&, uint64_t aToken) {
+  RefPtr<GamepadPlatformService> svc =
+      GamepadPlatformService::GetParentService();
+  if (svc) {
+    svc->ResolveHapticPromise(aToken, GamepadHapticsResult::Complete);
+  }
 }
 
 }  // namespace dom
