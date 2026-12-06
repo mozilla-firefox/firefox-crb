@@ -16,10 +16,13 @@
 #include <vector>
 
 #include "mozilla/Atomics.h"
+#include "mozilla/Logging.h"
 #include "mozilla/Mutex.h"
 #include "mozilla/Sprintf.h"
 #include "mozilla/StaticMutex.h"
+#include "mozilla/StaticPrefs_dom.h"
 #include "mozilla/Tainting.h"
+#include "mozilla/TimeStamp.h"
 #include "mozilla/UniquePtr.h"
 #include "mozilla/dom/GamepadHandle.h"
 #include "mozilla/dom/GamepadMonitoring.h"
@@ -28,6 +31,7 @@
 #include "mozilla/ipc/BackgroundParent.h"
 #include "nsComponentManagerUtils.h"
 #include "nsITimer.h"
+#include "nsPrintfCString.h"
 #include "nsString.h"
 #include "nsThreadUtils.h"
 
@@ -92,6 +96,113 @@ const unsigned kBackUsage = 0x224;
 // stop request that raced with entering the loop can be delayed.
 const CFTimeInterval kDarwinGamepadRunLoopTimeout = 1.0;
 
+// GameController input path (Xbox One/Series). These controllers are seized by
+// macOS's GameController framework, so their IOHIDDevice exposes no usable
+// buttons/axes; we read the normalized GCExtendedGamepad profile instead. The
+// profile already matches the W3C "standard" layout, so these pads are added
+// with GamepadMappingType::Standard and fed directly (no GamepadRemapper).
+//
+// Chrome polls every data fetcher (including its GameController fetcher) at a
+// fixed ~4ms/250Hz from a dedicated polling thread; it does not use an
+// event-driven path for input. We poll on the existing gamepad monitor thread
+// from a dedicated short-interval timer (8ms) so Xbox input latency is close to
+// Chrome's.  The timer is a CFRunLoopTimer on the monitor thread's run loop, so
+// it fires while that loop is blocked waiting for IOKit input.  It only runs
+// while a GameController controller may need reading: it's started at startup
+// and whenever GCControllerDidConnectNotification fires, and stops itself once
+// no Xbox controller is being tracked.
+//
+// ALTERNATIVE (option #2, not implemented): drive input from
+// GCExtendedGamepad.valueChangedHandler instead of polling. That is
+// event-driven (lower latency than any fixed poll) but the handler fires on the
+// GCController's handlerQueue (the main queue by default), whereas
+// GamepadPlatformService's NewButtonEvent/NewAxisMoveEvent assert
+// !NS_IsMainThread(). Each change would therefore have to be marshalled to the
+// monitor thread (a runnable per input event), trading poll overhead for
+// per-event dispatch overhead. Worth revisiting if 8ms polling proves too
+// coarse or too costly.
+const uint32_t kGameControllerPollInterval = 8;
+// How long a newly reported GameController pad waits for its IOKit HID device
+// before it is added without a vendor/product id; see PollGameControllers.
+const uint32_t kGameControllerHIDWaitMs = 250;
+
+// W3C "standard" gamepad layout sizes and button indices.
+const uint32_t kStandardNumButtons = 17;
+const uint32_t kStandardNumAxes = 4;
+enum StandardButton {
+  kButtonA = 0,
+  kButtonB,
+  kButtonX,
+  kButtonY,
+  kButtonLeftShoulder,
+  kButtonRightShoulder,
+  kButtonLeftTrigger,
+  kButtonRightTrigger,
+  kButtonBack,
+  kButtonStart,
+  kButtonLeftThumb,
+  kButtonRightThumb,
+  kButtonDpadUp,
+  kButtonDpadDown,
+  kButtonDpadLeft,
+  kButtonDpadRight,
+  kButtonGuide,
+};
+
+// Lets the main-thread GCController connect observer wake the monitor thread
+// to start the GameController poll.  The source is registered on the monitor
+// thread's run loop by StartupInternal and invalidated before the service is
+// destroyed.
+static StaticMutex sGCWakeMutex;
+static CFRunLoopRef sGCWakeRunLoop MOZ_GUARDED_BY(sGCWakeMutex) = nullptr;
+static CFRunLoopSourceRef sGCWakeSource MOZ_GUARDED_BY(sGCWakeMutex) = nullptr;
+
+// Any thread.
+static void WakeGameControllerPoll() {
+  StaticMutexAutoLock lock(sGCWakeMutex);
+  if (sGCWakeSource) {
+    CFRunLoopSourceSignal(sGCWakeSource);
+    CFRunLoopWakeUp(sGCWakeRunLoop);
+  }
+}
+
+// Whether to route Xbox controllers through the GameController framework.
+// Gated on the pref and macOS 11.3, the first version whose GameController
+// supports the Series X|S, Elite 2 and Adaptive controllers listed below.
+static bool UseGameController() {
+  if (@available(macOS 11.3, *)) {
+    return StaticPrefs::dom_gamepad_macos_use_game_controller_AtStartup();
+  }
+  return false;
+}
+
+// Bluetooth VID/PIDs of the Xbox One/Series controllers that GameController
+// reports with the "Xbox One" product category (see PollGameControllers).
+// These are skipped by the IOKit path so they aren't enumerated twice.  Over
+// USB these controllers aren't HID devices on macOS, so the USB IDs aren't
+// listed; if a driver does expose them as HID, the IOKit path handles them.
+// Xbox 360 controllers are intentionally absent: GameController does not
+// support them, so they must stay on the IOKit path.
+static bool ShouldDeferToGameController(unsigned int aVendorId,
+                                        unsigned int aProductId) {
+  if (aVendorId != 0x045e) {
+    return false;
+  }
+  switch (aProductId) {
+    case 0x02e0:  // Xbox One S
+    case 0x02fd:  // Xbox One S (2016 FW)
+    case 0x0b05:  // Xbox One Elite 2
+    case 0x0b0c:  // Xbox Adaptive
+    case 0x0b13:  // Xbox Series X|S
+    case 0x0b20:  // Xbox One S (2021 FW, BLE)
+    case 0x0b21:  // Xbox Adaptive (2021 FW, BLE)
+    case 0x0b22:  // Xbox One Elite 2 (2021 FW, BLE)
+      return true;
+    default:
+      return false;
+  }
+}
+
 // macOS haptics (GameController + CoreHaptics) cross-thread registry.
 //
 // GameController and CoreHaptics are main-thread only, but gamepads are
@@ -110,6 +221,11 @@ struct HapticDevice {
   // false when the GCController lost the connect-ordering race; flipped true
   // once RefreshHapticControllerNames matches it and enables haptics.
   bool mHasHaptics;
+  // The GCController a GameController-path gamepad was added for, so effects
+  // reach that controller even when another one has the same name.  Identity
+  // only; never dereferenced.  Null for IOKit-path gamepads, which can only be
+  // matched by name.
+  const void* mGCController = nullptr;
 };
 static StaticMutex sHapticRegistryMutex;
 // vendorName of every connected GCController that currently advertises haptics.
@@ -241,6 +357,35 @@ void Gamepad::init(IOHIDDeviceRef aDevice, bool aDefaultRemapper) {
   }
 }
 
+// A HID device that DeviceAdded skipped in favor of the GameController path.
+// GCController doesn't expose the vendor/product ids, so GCGamepadAdded looks
+// them up here by product name to build the same id string as the IOKit path.
+struct DeferredHIDDevice {
+  IOHIDDeviceRef device;
+  nsCString productName;
+  unsigned int vendorId;
+  unsigned int productId;
+};
+
+// A controller read through the GameController framework. Lives on, and is
+// only touched from, the monitor thread. Holds a manually retained GCController
+// (this file is not built with ARC) plus the last-reported input state so the
+// poll can emit only changes.
+struct GCGamepad {
+  GCController* controller;  // retained
+  GamepadHandle handle;
+  bool buttonPressed[kStandardNumButtons];
+  double buttonValue[kStandardNumButtons];
+  double axisValue[kStandardNumAxes];
+};
+
+// A GameController pad waiting for its IOKit HID device; see
+// PollGameControllers.  Monitor thread only.
+struct PendingGCController {
+  GCController* controller;  // retained
+  TimeStamp firstSeen;
+};
+
 // This service is created and destroyed in Background thread while
 // operates in a seperate thread(We call it Monitor thread here).
 class DarwinGamepadService {
@@ -256,18 +401,34 @@ class DarwinGamepadService {
   CFRunLoopRef mRunLoop MOZ_GUARDED_BY(mGamepadsMutex);
   Atomic<bool> mIsRunning;
 
+  // GameController input path. Monitor-thread only.
+  CFRunLoopTimerRef mGCPollingTimer = nullptr;
+  nsTArray<GCGamepad> mGCGamepads;
+  nsTArray<PendingGCController> mPendingGCControllers;
+  nsTArray<DeferredHIDDevice> mDeferredHIDDevices;
+
   static void DeviceAddedCallback(void* data, IOReturn result, void* sender,
                                   IOHIDDeviceRef device);
   static void DeviceRemovedCallback(void* data, IOReturn result, void* sender,
                                     IOHIDDeviceRef device);
   static void InputValueChangedCallback(void* data, IOReturn result,
                                         void* sender, IOHIDValueRef newValue);
+  static void GameControllerPollCallback(CFRunLoopTimerRef aTimer, void* aInfo);
+  static void GameControllerWakeCallback(void* aInfo);
 
   void DeviceAdded(IOHIDDeviceRef device);
   void DeviceRemoved(IOHIDDeviceRef device);
   void InputValueChanged(IOHIDValueRef value);
   void StartupInternal();
   void RunEventLoopOnce();
+
+  void StartGameControllerPoll();
+  void StopGameControllerPoll();
+  void PollGameControllers() API_AVAILABLE(macos(11.0));
+  void GCGamepadAdded(GCController* aController, const nsCString& aName,
+                      const DeferredHIDDevice* aHIDDevice)
+      API_AVAILABLE(macos(11.0));
+  void GCGamepadRemoved(size_t aIndex);
 
  public:
   DarwinGamepadService();
@@ -340,23 +501,6 @@ void DarwinGamepadService::DeviceAdded(IOHIDDeviceRef device) {
     return;
   }
 
-  // Holding the lock through IOHIDDeviceRegisterInputReportCallback is safe:
-  // ReportChangedCallback (which also acquires this lock) is only ever invoked
-  // from within CFRunLoopRunInMode on the monitor thread, which is not running
-  // while DeviceAdded is executing.
-  MutexAutoLock lock(mGamepadsMutex);
-
-  size_t slot = size_t(-1);
-  for (size_t i = 0; i < mGamepads.Length(); i++) {
-    if (mGamepads[i] == device) return;
-    if (slot == size_t(-1) && mGamepads[i].empty()) slot = i;
-  }
-
-  if (slot == size_t(-1)) {
-    slot = mGamepads.Length();
-    mGamepads.AppendElement(Gamepad());
-  }
-
   // Gather some identifying information
   auto uintProperty = [&](CFStringRef key) {
     int value;
@@ -378,6 +522,33 @@ void DarwinGamepadService::DeviceAdded(IOHIDDeviceRef device) {
       !CFStringGetCString(productRef, productName, sizeof(productName),
                           kCFStringEncodingASCII)) {
     SprintfLiteral(productName, "Unknown Device");
+  }
+
+  // Xbox One/Series controllers are read through the GameController framework
+  // (see PollGameControllers).  Skip them here to avoid double-enumeration.
+  if (UseGameController() && ShouldDeferToGameController(vendorId, productId)) {
+    HLOG("DeviceAdded: deferring %04x-%04x to the GameController path",
+         vendorId, productId);
+    mDeferredHIDDevices.AppendElement(
+        DeferredHIDDevice{device, nsCString(productName), vendorId, productId});
+    return;
+  }
+
+  // Holding the lock through IOHIDDeviceRegisterInputReportCallback is safe:
+  // ReportChangedCallback (which also acquires this lock) is only ever invoked
+  // from within CFRunLoopRunInMode on the monitor thread, which is not running
+  // while DeviceAdded is executing.
+  MutexAutoLock lock(mGamepadsMutex);
+
+  size_t slot = size_t(-1);
+  for (size_t i = 0; i < mGamepads.Length(); i++) {
+    if (mGamepads[i] == device) return;
+    if (slot == size_t(-1) && mGamepads[i].empty()) slot = i;
+  }
+
+  if (slot == size_t(-1)) {
+    slot = mGamepads.Length();
+    mGamepads.AppendElement(Gamepad());
   }
 
   char buffer[256];
@@ -478,6 +649,9 @@ void DarwinGamepadService::DeviceAdded(IOHIDDeviceRef device) {
 }
 
 void DarwinGamepadService::DeviceRemoved(IOHIDDeviceRef device) {
+  mDeferredHIDDevices.RemoveElementsBy(
+      [&](const DeferredHIDDevice& d) { return d.device == device; });
+
   RefPtr<GamepadPlatformService> service =
       GamepadPlatformService::GetParentService();
   if (!service) {
@@ -645,6 +819,16 @@ DarwinGamepadService::~DarwinGamepadService() {
     CFRelease(mRunLoop);
     mRunLoop = nullptr;
   }
+  // RunEventLoopOnce has invalidated the poll timer by now, so just drop the
+  // retained controllers.
+  for (GCGamepad& pad : mGCGamepads) {
+    [pad.controller release];
+  }
+  mGCGamepads.Clear();
+  for (PendingGCController& pending : mPendingGCControllers) {
+    [pending.controller release];
+  }
+  mPendingGCControllers.Clear();
 }
 
 void DarwinGamepadService::RunEventLoopOnce() {
@@ -662,6 +846,18 @@ void DarwinGamepadService::RunEventLoopOnce() {
     }
     mIsRunning = false;
   }
+
+  {
+    StaticMutexAutoLock lock(sGCWakeMutex);
+    if (sGCWakeSource) {
+      CFRunLoopSourceInvalidate(sGCWakeSource);
+      CFRelease(sGCWakeSource);
+      sGCWakeSource = nullptr;
+      CFRelease(sGCWakeRunLoop);
+      sGCWakeRunLoop = nullptr;
+    }
+  }
+  StopGameControllerPoll();
 
   // We schedule a task shutdown and cleaning up resources to Background
   // thread here to make sure no runloop is running to prevent potential race
@@ -728,6 +924,26 @@ void DarwinGamepadService::StartupInternal() {
 
   mManager = manager;
 
+  // Register the wake source before the first poll, so a controller that
+  // connects in between still starts the poll.  The first poll picks up
+  // controllers that were already connected, and stops the timer again if
+  // there are none.
+  if (UseGameController()) {
+    CFRunLoopSourceContext context = {};
+    context.info = this;
+    context.perform = GameControllerWakeCallback;
+    CFRunLoopSourceRef source =
+        CFRunLoopSourceCreate(kCFAllocatorDefault, 0, &context);
+    CFRunLoopAddSource(CFRunLoopGetCurrent(), source, kCFRunLoopDefaultMode);
+    {
+      StaticMutexAutoLock lock(sGCWakeMutex);
+      sGCWakeSource = source;
+      sGCWakeRunLoop = CFRunLoopGetCurrent();
+      CFRetain(sGCWakeRunLoop);
+    }
+    StartGameControllerPoll();
+  }
+
   mIsRunning = true;
   RunEventLoopOnce();
 }
@@ -736,6 +952,305 @@ void DarwinGamepadService::Startup() {
   mBackgroundThread = NS_GetCurrentThread();
   (void)NS_NewNamedThread("Gamepad", getter_AddRefs(mMonitorThread),
                           new DarwinGamepadServiceStartupRunnable(this));
+}
+
+// ===========================================================================
+// GameController input path (Xbox One/Series). Monitor-thread only. Reads the
+// normalized GCExtendedGamepad profile straight into the W3C standard layout.
+// ===========================================================================
+
+// Read the standard-layout button/axis state from a GCExtendedGamepad. The
+// optional buttons (View/Options, Guide/Home, thumbstick clicks) are absent on
+// some controllers; treat a missing input as released.
+API_AVAILABLE(macos(11.0))
+static void ReadExtendedGamepad(GCExtendedGamepad* aPad, bool* aPressed,
+                                double* aValue, double* aAxes) {
+  auto button = [&](StandardButton aIndex, GCControllerButtonInput* aButton) {
+    aPressed[aIndex] = aButton ? aButton.isPressed : false;
+    aValue[aIndex] = aButton ? aButton.value : 0.0;
+  };
+  button(kButtonA, aPad.buttonA);
+  button(kButtonB, aPad.buttonB);
+  button(kButtonX, aPad.buttonX);
+  button(kButtonY, aPad.buttonY);
+  button(kButtonLeftShoulder, aPad.leftShoulder);
+  button(kButtonRightShoulder, aPad.rightShoulder);
+  button(kButtonLeftTrigger, aPad.leftTrigger);
+  button(kButtonRightTrigger, aPad.rightTrigger);
+  button(kButtonBack, aPad.buttonOptions);  // View; nullable
+  button(kButtonStart, aPad.buttonMenu);
+  button(kButtonLeftThumb, aPad.leftThumbstickButton);    // nullable
+  button(kButtonRightThumb, aPad.rightThumbstickButton);  // nullable
+  button(kButtonDpadUp, aPad.dpad.up);
+  button(kButtonDpadDown, aPad.dpad.down);
+  button(kButtonDpadLeft, aPad.dpad.left);
+  button(kButtonDpadRight, aPad.dpad.right);
+  button(kButtonGuide, aPad.buttonHome);  // Guide/Xbox; nullable
+  // GameController reports the y axis as up-positive; the W3C layout is
+  // down-positive, so negate the y axes.
+  aAxes[0] = aPad.leftThumbstick.xAxis.value;
+  aAxes[1] = -aPad.leftThumbstick.yAxis.value;
+  aAxes[2] = aPad.rightThumbstick.xAxis.value;
+  aAxes[3] = -aPad.rightThumbstick.yAxis.value;
+}
+
+void DarwinGamepadService::GCGamepadAdded(GCController* aController,
+                                          const nsCString& aName,
+                                          const DeferredHIDDevice* aHIDDevice) {
+  RefPtr<GamepadPlatformService> service =
+      GamepadPlatformService::GetParentService();
+  if (!service) {
+    return;
+  }
+
+  const nsCString& name = aName;
+  // Use the same "vendor-product-name" id as the IOKit path when the HID
+  // device for this controller has been seen.
+  nsCString id(name);
+  if (aHIDDevice) {
+    id = nsPrintfCString("%04x-%04x-%s", aHIDDevice->vendorId,
+                         aHIDDevice->productId, name.get());
+  }
+
+  // Haptics capability is discovered on the main thread (the GameController
+  // connect notification, via RefreshHapticControllerNames); read its cached
+  // result here rather than touching the controller's haptics object off the
+  // main thread. If the GCController hasn't been processed there yet, report no
+  // effects now and let RefreshHapticControllerNames enable them once it
+  // catches up (it scans sHapticDevices). This mirrors DeviceAdded.
+  uint32_t supportedHapticEffects = 0;
+  {
+    StaticMutexAutoLock lock(sHapticRegistryMutex);
+    for (const nsCString& candidate : sHapticControllerNames) {
+      if (candidate.Equals(name)) {
+        supportedHapticEffects =
+            GamepadHapticEffectTypeBit(GamepadHapticEffectType::Dual_rumble);
+        break;
+      }
+    }
+  }
+
+  GamepadHandle handle = service->AddGamepad(
+      id.get(), GamepadMappingType::Standard, GamepadHand::_empty,
+      kStandardNumButtons, kStandardNumAxes, 0, supportedHapticEffects, 0, 0);
+
+  HLOG("GCGamepadAdded: '%s' added via GameController, supportedEffects=0x%x",
+       name.get(), supportedHapticEffects);
+
+  bool enableHapticsNow = false;
+  {
+    StaticMutexAutoLock lock(sHapticRegistryMutex);
+    bool hasHaptics = supportedHapticEffects != 0;
+    if (!hasHaptics) {
+      for (const nsCString& candidate : sHapticControllerNames) {
+        if (candidate.Equals(name)) {
+          hasHaptics = true;
+          enableHapticsNow = true;
+          break;
+        }
+      }
+    }
+    sHapticDevices.AppendElement(
+        HapticDevice{handle, name, hasHaptics, aController});
+  }
+  if (enableHapticsNow) {
+    service->SetGamepadHapticEffects(
+        handle,
+        GamepadHapticEffectTypeBit(GamepadHapticEffectType::Dual_rumble));
+  }
+
+  GCGamepad pad;
+  pad.controller = [aController retain];
+  pad.handle = handle;
+  // Zero the cached state so the first poll emits any non-default input.
+  for (uint32_t i = 0; i < kStandardNumButtons; i++) {
+    pad.buttonPressed[i] = false;
+    pad.buttonValue[i] = 0.0;
+  }
+  for (uint32_t i = 0; i < kStandardNumAxes; i++) {
+    pad.axisValue[i] = 0.0;
+  }
+  mGCGamepads.AppendElement(pad);
+}
+
+void DarwinGamepadService::GCGamepadRemoved(size_t aIndex) {
+  RefPtr<GamepadPlatformService> service =
+      GamepadPlatformService::GetParentService();
+  const GamepadHandle handle = mGCGamepads[aIndex].handle;
+
+  {
+    StaticMutexAutoLock lock(sHapticRegistryMutex);
+    sHapticDevices.RemoveElementsBy(
+        [&](const HapticDevice& d) { return d.mHandle == handle; });
+  }
+  // Stop any effect playing on the removed device (main thread).
+  NS_DispatchToMainThread(
+      NS_NewRunnableFunction("GCGamepadHapticRemoved", [handle] {
+        ClearActiveHaptic(handle, GamepadHapticsResult::Preempted);
+      }));
+
+  if (service) {
+    service->RemoveGamepad(handle);
+  }
+  [mGCGamepads[aIndex].controller release];
+  mGCGamepads.RemoveElementAt(aIndex);
+}
+
+void DarwinGamepadService::PollGameControllers() {
+  MOZ_ASSERT(NS_GetCurrentThread() == mMonitorThread);
+
+  RefPtr<GamepadPlatformService> service =
+      GamepadPlatformService::GetParentService();
+  if (!service) {
+    return;
+  }
+  // Nothing drains an autorelease pool on the monitor thread, so this poll
+  // needs its own.
+  @autoreleasepool {
+    NSArray<GCController*>* controllers = [GCController controllers];
+
+    // Drop controllers that have disconnected (iterate back-to-front because
+    // GCGamepadRemoved erases by index).
+    for (size_t i = mGCGamepads.Length(); i-- > 0;) {
+      if (![controllers containsObject:mGCGamepads[i].controller]) {
+        GCGamepadRemoved(i);
+      }
+    }
+    mPendingGCControllers.RemoveElementsBy(
+        [&](const PendingGCController& aPending) {
+          if ([controllers containsObject:aPending.controller]) {
+            return false;
+          }
+          [aPending.controller release];
+          return true;
+        });
+
+    // Add newly connected Xbox controllers. Series X|S also report the
+    // "Xbox One" product category. The GCProductCategoryXboxOne constant is
+    // macOS 12+, so compare the literal string (as Chrome does) to keep this
+    // path working on macOS 11.
+    for (GCController* controller in controllers) {
+      if (controller.extendedGamepad == nil ||
+          controller.productCategory == nil ||
+          ![controller.productCategory isEqualToString:@"Xbox One"]) {
+        continue;
+      }
+      bool tracked = false;
+      for (const GCGamepad& pad : mGCGamepads) {
+        if (pad.controller == controller) {
+          tracked = true;
+          break;
+        }
+      }
+      if (tracked) {
+        continue;
+      }
+
+      // A Bluetooth controller's IOKit HID device supplies the vendor and
+      // product ids for gamepad.id, but it can be matched after GameController
+      // reports the controller.  Wait briefly for it so the id doesn't depend
+      // on that ordering.  USB controllers have no HID device, so they are
+      // added with a name-only id once the wait runs out.
+      const nsCString name(controller.vendorName
+                               ? [controller.vendorName UTF8String]
+                               : "Xbox Controller");
+      const DeferredHIDDevice* hidDevice = nullptr;
+      for (const DeferredHIDDevice& deferred : mDeferredHIDDevices) {
+        if (deferred.productName.Equals(name)) {
+          hidDevice = &deferred;
+          break;
+        }
+      }
+      size_t pendingIndex = mPendingGCControllers.NoIndex;
+      for (size_t i = 0; i < mPendingGCControllers.Length(); i++) {
+        if (mPendingGCControllers[i].controller == controller) {
+          pendingIndex = i;
+          break;
+        }
+      }
+      if (!hidDevice) {
+        if (pendingIndex == mPendingGCControllers.NoIndex) {
+          mPendingGCControllers.AppendElement(
+              PendingGCController{[controller retain], TimeStamp::Now()});
+          continue;
+        }
+        if ((TimeStamp::Now() - mPendingGCControllers[pendingIndex].firstSeen)
+                .ToMilliseconds() < kGameControllerHIDWaitMs) {
+          continue;
+        }
+      }
+      if (pendingIndex != mPendingGCControllers.NoIndex) {
+        [mPendingGCControllers[pendingIndex].controller release];
+        mPendingGCControllers.RemoveElementAt(pendingIndex);
+      }
+      GCGamepadAdded(controller, name, hidDevice);
+    }
+
+    // Poll input and emit only changed buttons/axes.  If the profile goes away,
+    // report everything as released.
+    for (GCGamepad& pad : mGCGamepads) {
+      bool pressed[kStandardNumButtons] = {};
+      double value[kStandardNumButtons] = {};
+      double axes[kStandardNumAxes] = {};
+      if (GCExtendedGamepad* gamepad = pad.controller.extendedGamepad) {
+        ReadExtendedGamepad(gamepad, pressed, value, axes);
+      }
+      for (uint32_t b = 0; b < kStandardNumButtons; b++) {
+        if (pressed[b] != pad.buttonPressed[b] ||
+            value[b] != pad.buttonValue[b]) {
+          service->NewButtonEvent(pad.handle, b, pressed[b], value[b]);
+          pad.buttonPressed[b] = pressed[b];
+          pad.buttonValue[b] = value[b];
+        }
+      }
+      for (uint32_t a = 0; a < kStandardNumAxes; a++) {
+        if (axes[a] != pad.axisValue[a]) {
+          service->NewAxisMoveEvent(pad.handle, a, axes[a]);
+          pad.axisValue[a] = axes[a];
+        }
+      }
+    }
+  }
+
+  // The next GCControllerDidConnectNotification restarts it.
+  if (mGCGamepads.IsEmpty() && mPendingGCControllers.IsEmpty()) {
+    StopGameControllerPoll();
+  }
+}
+
+void DarwinGamepadService::StartGameControllerPoll() {
+  MOZ_ASSERT(NS_GetCurrentThread() == mMonitorThread);
+  if (mGCPollingTimer) {
+    return;
+  }
+  const CFTimeInterval interval = kGameControllerPollInterval / 1000.0;
+  CFRunLoopTimerContext context = {0, this, nullptr, nullptr, nullptr};
+  mGCPollingTimer = CFRunLoopTimerCreate(
+      kCFAllocatorDefault, CFAbsoluteTimeGetCurrent(), interval, 0, 0,
+      GameControllerPollCallback, &context);
+  CFRunLoopAddTimer(CFRunLoopGetCurrent(), mGCPollingTimer,
+                    kCFRunLoopDefaultMode);
+}
+
+void DarwinGamepadService::StopGameControllerPoll() {
+  MOZ_ASSERT(NS_GetCurrentThread() == mMonitorThread);
+  if (mGCPollingTimer) {
+    CFRunLoopTimerInvalidate(mGCPollingTimer);
+    CFRelease(mGCPollingTimer);
+    mGCPollingTimer = nullptr;
+  }
+}
+
+void DarwinGamepadService::GameControllerWakeCallback(void* aInfo) {
+  static_cast<DarwinGamepadService*>(aInfo)->StartGameControllerPoll();
+}
+
+void DarwinGamepadService::GameControllerPollCallback(CFRunLoopTimerRef aTimer,
+                                                      void* aInfo) {
+  DarwinGamepadService* service = static_cast<DarwinGamepadService*>(aInfo);
+  if (@available(macOS 11.0, *)) {
+    service->PollGameControllers();
+  }
 }
 
 void DarwinGamepadService::Shutdown() {
@@ -846,6 +1361,22 @@ struct ActiveHaptic {
 static nsTArray<UniquePtr<ActiveHaptic>> sActiveHaptics;
 static id sGCConnectObserver = nil;
 static id sGCDisconnectObserver = nil;
+
+// While Firefox is frontmost, pressing the Xbox button opens Launchpad (and
+// holding it opens the app switcher) unless the app opts out, so content
+// couldn't use it.  Opt out while gamepads are being monitored.  Main thread.
+API_AVAILABLE(macos(11.0))
+static void SetXboxHomeButtonSystemGestures(GCSystemGestureState aState) {
+  MOZ_ASSERT(NS_IsMainThread());
+  for (GCController* controller in [GCController controllers]) {
+    if (![controller.productCategory isEqualToString:@"Xbox One"]) {
+      continue;
+    }
+    if (GCControllerButtonInput* home = controller.extendedGamepad.buttonHome) {
+      home.preferredSystemGestureState = aState;
+    }
+  }
+}
 
 // Recompute the haptics-capable controller name set. Main thread.
 API_AVAILABLE(macos(11.0))
@@ -987,11 +1518,13 @@ static void PlayHapticMainThread(GamepadHandle aHandle, double aStrongMagnitude,
   MOZ_ASSERT(NS_IsMainThread());
   if (@available(macOS 11.0, *)) {
     nsCString name;
+    const void* gcController = nullptr;
     {
       StaticMutexAutoLock lock(sHapticRegistryMutex);
       for (const HapticDevice& device : sHapticDevices) {
         if (device.mHandle == aHandle) {
           name = device.mName;
+          gcController = device.mGCController;
           break;
         }
       }
@@ -1000,9 +1533,12 @@ static void PlayHapticMainThread(GamepadHandle aHandle, double aStrongMagnitude,
     GCController* match = nil;
     if (!name.IsEmpty()) {
       for (GCController* controller in [GCController controllers]) {
-        if (controller.haptics != nil && controller.vendorName != nil &&
-            name.Equals(
-                nsDependentCString([controller.vendorName UTF8String]))) {
+        if (controller.haptics == nil || controller.vendorName == nil) {
+          continue;
+        }
+        if (gcController ? controller == gcController
+                         : name.Equals(nsDependentCString(
+                               [controller.vendorName UTF8String]))) {
           match = controller;
           break;
         }
@@ -1082,21 +1618,36 @@ static void InitHapticRegistry() {
       return;
     }
     NSNotificationCenter* nc = [NSNotificationCenter defaultCenter];
-    sGCConnectObserver =
-        [[nc addObserverForName:GCControllerDidConnectNotification
-                         object:nil
-                          queue:[NSOperationQueue mainQueue]
-                     usingBlock:^(NSNotification*) {
-                       RefreshHapticControllerNames();
-                     }] retain];
+    sGCConnectObserver = [[nc
+        addObserverForName:GCControllerDidConnectNotification
+                    object:nil
+                     queue:[NSOperationQueue mainQueue]
+                usingBlock:^(NSNotification*) {
+                  // A notification queued before ShutdownHapticRegistry()
+                  // removed the observer can still be delivered.
+                  if (!sGCConnectObserver) {
+                    return;
+                  }
+                  RefreshHapticControllerNames();
+                  SetXboxHomeButtonSystemGestures(GCSystemGestureStateDisabled);
+                  WakeGameControllerPoll();
+                }] retain];
     sGCDisconnectObserver =
         [[nc addObserverForName:GCControllerDidDisconnectNotification
                          object:nil
                           queue:[NSOperationQueue mainQueue]
                      usingBlock:^(NSNotification*) {
+                       if (!sGCDisconnectObserver) {
+                         return;
+                       }
                        RefreshHapticControllerNames();
                      }] retain];
     RefreshHapticControllerNames();
+    SetXboxHomeButtonSystemGestures(GCSystemGestureStateDisabled);
+    if (@available(macOS 11.3, *)) {
+      // The IOKit path gets input while Firefox isn't frontmost; match that.
+      GCController.shouldMonitorBackgroundEvents = YES;
+    }
   }
 }
 
@@ -1104,6 +1655,12 @@ static void InitHapticRegistry() {
 static void ShutdownHapticRegistry() {
   MOZ_ASSERT(NS_IsMainThread());
   sActiveHaptics.Clear();
+  if (@available(macOS 11.0, *)) {
+    SetXboxHomeButtonSystemGestures(GCSystemGestureStateEnabled);
+  }
+  if (@available(macOS 11.3, *)) {
+    GCController.shouldMonitorBackgroundEvents = NO;
+  }
   if (sGCConnectObserver || sGCDisconnectObserver) {
     NSNotificationCenter* nc = [NSNotificationCenter defaultCenter];
     if (sGCConnectObserver) {
