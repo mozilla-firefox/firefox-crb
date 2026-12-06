@@ -37,11 +37,6 @@ where
     C: NestedRuleIterationCondition + 'static,
     CMM: Deref<Target = CustomMediaMap>,
 {
-    /// Returns the custom media map passed at construction.
-    pub fn custom_media(&mut self) -> &mut CMM {
-        &mut self.custom_media
-    }
-
     /// Creates a new `RulesIterator` to iterate over `rules`.
     pub fn new(
         device: &'a Device,
@@ -60,6 +55,39 @@ where
             stack,
             last_rule_had_children: false,
             _phantom: ::std::marker::PhantomData,
+        }
+    }
+
+    /// Visits the remaining rules with access to the custom media map.
+    pub fn for_each_with_custom_media<F>(mut self, mut f: F)
+    where
+        F: FnMut(&'a CssRule, &mut CMM),
+    {
+        while let Some(mut current) = self.stack.pop() {
+            while let Some(rule) = current.next() {
+                let mut effective = true;
+                let children = Self::children(
+                    rule,
+                    self.device,
+                    self.quirks_mode,
+                    &self.custom_media,
+                    self.guard,
+                    &mut effective,
+                );
+                if !effective {
+                    continue;
+                }
+                if !children.is_empty() {
+                    debug_assert_eq!(
+                        rule.children(self.guard).len(),
+                        children.len(),
+                        "Should agree with CssRule::children if effective"
+                    );
+                    self.stack.push(current);
+                    current = children.iter();
+                }
+                f(rule, &mut self.custom_media);
+            }
         }
     }
 

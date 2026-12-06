@@ -3945,13 +3945,12 @@ impl CascadeData {
             Arc::from_raw_addrefed(contents)
         }));
 
-        let mut iter = stylesheet
+        stylesheet
             .contents(guard)
-            .effective_rules(device, custom_media_map, guard);
-        while let Some(rule) = iter.next() {
-            match *rule {
+            .effective_rules(device, custom_media_map, guard)
+            .for_each_with_custom_media(|rule, custom_media_map| match *rule {
                 CssRule::CustomMedia(ref custom_media) => {
-                    iter.custom_media()
+                    custom_media_map
                         .insert(custom_media.name.0.clone(), custom_media.condition.clone());
                 },
                 CssRule::Import(ref lock) => {
@@ -3964,8 +3963,7 @@ impl CascadeData {
                     results.push(media_rule.to_media_list_key());
                 },
                 _ => {},
-            }
-        }
+            });
     }
 
     fn add_styles(
