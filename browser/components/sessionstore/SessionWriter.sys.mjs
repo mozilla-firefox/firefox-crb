@@ -5,6 +5,7 @@
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
+  SessionHistory: "resource://gre/modules/sessionstore/SessionHistory.sys.mjs",
   sessionStoreLogger:
     "moz-src:///browser/components/sessionstore/SessionLogger.sys.mjs",
 });
@@ -173,6 +174,48 @@ export const SessionWriter = new (class {
     }
   }
 
+  #omitOversizedHistoryStatesFromDisk(sessionState) {
+    let openWindows = Array.isArray(sessionState.windows)
+      ? sessionState.windows
+      : [];
+    let closedWindows = Array.isArray(sessionState._closedWindows)
+      ? sessionState._closedWindows
+      : [];
+    for (let windowState of [...openWindows, ...closedWindows]) {
+      if (Array.isArray(windowState?.tabs)) {
+        for (let tabState of windowState.tabs) {
+          lazy.SessionHistory.omitOversizedStatesFromDisk(tabState?.entries);
+        }
+      }
+      this.#omitOversizedStatesFromClosedTabs(windowState?._closedTabs);
+      this.#omitOversizedStatesFromGroups(windowState?.closedGroups);
+    }
+
+    this.#omitOversizedStatesFromGroups(sessionState.savedGroups);
+
+    if (sessionState.lastSessionState) {
+      this.#omitOversizedHistoryStatesFromDisk(sessionState.lastSessionState);
+    }
+  }
+
+  #omitOversizedStatesFromGroups(groups) {
+    if (Array.isArray(groups)) {
+      for (let group of groups) {
+        this.#omitOversizedStatesFromClosedTabs(group?.tabs);
+      }
+    }
+  }
+
+  #omitOversizedStatesFromClosedTabs(closedTabs) {
+    if (Array.isArray(closedTabs)) {
+      for (let closedTab of closedTabs) {
+        lazy.SessionHistory.omitOversizedStatesFromDisk(
+          closedTab?.state?.entries
+        );
+      }
+    }
+  }
+
   async #write(state, options) {
     let exn;
     /** @type {SessionWriteStep} */
@@ -250,9 +293,18 @@ export const SessionWriter = new (class {
         }
       }
 
+      // Entries from older files can bypass the size check in serializeEntry().
+      try {
+        this.#omitOversizedHistoryStatesFromDisk(state);
+      } catch (ex) {
+        lazy.sessionStoreLogger.warn(
+          "SessionWriter.write, Could not omit oversized history states:",
+          ex
+        );
+      }
+
       let startWriteMs = Date.now();
       let fileStat;
-
       if (options.isFinalWrite) {
         // We are shutting down. At this stage, we know that
         // $Paths.clean is either absent or corrupted. If it was

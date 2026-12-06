@@ -22,6 +22,8 @@ There's a handful of preferences that can be used to tweak or toggle session res
   : Maximum number of characters of form field data collected per field.
 - `browser.sessionstore.dom_form_max_limit`
   : Maximum number of characters of form data collected per origin.
+- `browser.sessionstore.history_state_limit`
+  : Maximum number of bytes of serialized `history.state` saved to disk per session history entry. Firefox can still restore larger states in memory when duplicating or unloading a tab.
 - `browser.sessionstore.interval`
   : Minimal interval between two save operations in milliseconds (while the user is active).
 - `browser.sessionstore.debug.no_auto_updates`
