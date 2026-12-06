@@ -71,8 +71,8 @@ class GamepadManager final : public nsIObserver {
                                           double aIntensity, double aDuration,
                                           nsIGlobalObject* aGlobal,
                                           ErrorResult& aRv);
-  // Send stop haptic events to gamepad channels.
-  void StopHaptics();
+  // Stop any haptic effect playing on aHandle.
+  void StopHaptics(GamepadHandle aHandle);
 
   // Issue a haptic effect to gamepad channels, resolving aPromise when done.
   void PlayHapticEffect(GamepadHandle aHandle, uint32_t aHapticIndex,
