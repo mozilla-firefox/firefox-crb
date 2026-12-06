@@ -2424,6 +2424,8 @@ already_AddRefed<GamepadRemapper> GetGamepadRemapper(const uint16_t aVendorId,
   const std::vector<GamepadRemappingData> remappingRules = {
 #ifdef XP_MACOSX
       {GamepadId::kAmazonProductLuna, new AmazonLunaRemapper()},
+#elif defined(XP_WIN)
+      {GamepadId::kAmazonProductLuna, new XboxSeriesXRemapper()},
 #endif
       {GamepadId::kAsusTekProduct4500, new ADT1Remapper()},
       {GamepadId::kDragonRiseProduct0011, new TwoAxesEightKeysRemapper()},

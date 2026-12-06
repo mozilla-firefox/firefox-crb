@@ -36,7 +36,16 @@ const uint32_t kAxesLengthCap = 16;
 
 // USB HID usage tables
 const uint32_t kDesktopUsagePage = 0x1;
+const uint32_t kSimUsagePage = 0x2;
 const uint32_t kButtonUsagePage = 0x9;
+const uint32_t kConsumerUsagePage = 0xC;
+const uint32_t kAcceleratorUsage = 0xC4;
+const uint32_t kBrakeUsage = 0xC5;
+const uint32_t kHomeUsage = 0x223;
+const uint32_t kBackUsage = 0x224;
+// Accelerator and Brake are indexed like the macOS backend does, which is what
+// the remappers expect for them.
+const uint32_t kSimAxesLengthCap = kBrakeUsage - kAxisMinimumUsageNumber + 1;
 
 // Multiple devices-changed notifications can be sent when a device
 // is connected, because USB devices consist of multiple logical devices.
@@ -246,6 +255,15 @@ double NormalizeSwitchAxis(uint16_t value) {
                         1.0;
   return std::clamp(scaled, -1.0, 1.0);
 }
+
+// Amazon Luna controller over Bluetooth LE.  It uses the Xbox BLE button
+// layout, except that Home and the Action (view) button are reported on the
+// Consumer page, so they are folded into the button slots the Xbox layout uses
+// for them.
+const uint16_t kLunaVendorId = 0x0171;
+const uint16_t kLunaProductId = 0x0419;
+const uint32_t kLunaHomeButton = 12;
+const uint32_t kLunaBackButton = 10;
 
 /*
  * Return true if this USB HID usage page and usage are of a type we
@@ -731,11 +749,17 @@ bool WindowsGamepadService::GetRawGamepad(HANDLE handle) {
                                parsed) != HIDP_STATUS_SUCCESS) {
     return false;
   }
+  // Buttons are indexed by usage, and some devices skip usages, so size the
+  // array by the highest Button page usage rather than by the number of
+  // buttons.
   uint32_t numButtons = 0;
   for (unsigned i = 0; i < count; i++) {
-    // Each buttonCaps is typically a range of buttons.
-    numButtons +=
-        buttonCaps[i].Range.UsageMax - buttonCaps[i].Range.UsageMin + 1;
+    if (buttonCaps[i].UsagePage != kButtonUsagePage) {
+      continue;
+    }
+    const USAGE maxUsage = buttonCaps[i].IsRange ? buttonCaps[i].Range.UsageMax
+                                                 : buttonCaps[i].NotRange.Usage;
+    numButtons = std::max<uint32_t>(numButtons, maxUsage);
   }
 
   // Enumerate value caps, which represent axes and d-pads.
@@ -748,10 +772,10 @@ bool WindowsGamepadService::GetRawGamepad(HANDLE handle) {
   }
 
   size_t numAxes = 0;
-  nsTArray<Gamepad::axisValue> axes(kAxesLengthCap);
+  nsTArray<Gamepad::axisValue> axes(kSimAxesLengthCap);
   // We store these value caps and handle the dpad info in GamepadRemapper
   // later.
-  axes.SetLength(kAxesLengthCap);
+  axes.SetLength(kSimAxesLengthCap);
 
   // Looking for the exisiting ramapping rule.
   bool defaultRemapper = false;
@@ -760,9 +784,12 @@ bool WindowsGamepadService::GetRawGamepad(HANDLE handle) {
   MOZ_ASSERT(remapper);
 
   for (size_t i = 0; i < count; i++) {
-    const size_t axisIndex =
-        axisCaps[i].Range.UsageMin - kAxisMinimumUsageNumber;
-    if (axisIndex < kAxesLengthCap && !axes[axisIndex].active) {
+    const USAGE usage = axisCaps[i].Range.UsageMin;
+    const size_t axisIndex = usage - kAxisMinimumUsageNumber;
+    const bool isSimAxis = !defaultRemapper &&
+                           axisCaps[i].UsagePage == kSimUsagePage &&
+                           (usage == kAcceleratorUsage || usage == kBrakeUsage);
+    if ((axisIndex < kAxesLengthCap || isSimAxis) && !axes[axisIndex].active) {
       axes[axisIndex].caps = axisCaps[i];
       axes[axisIndex].active = true;
       numAxes = std::max(numAxes, axisIndex + 1);
@@ -953,6 +980,28 @@ bool WindowsGamepadService::HandleRawInput(HRAWINPUT handle) {
     buttons[usages[i] - 1u] = true;
   }
 
+  if (gamepad->vendorId == kLunaVendorId &&
+      gamepad->productId == kLunaProductId &&
+      gamepad->numButtons > kLunaHomeButton) {
+    USAGE consumerUsages[4];
+    ULONG consumerLength = std::size(consumerUsages);
+    if (mHID.mHidP_GetUsages(HidP_Input, kConsumerUsagePage, 0, consumerUsages,
+                             &consumerLength, parsed,
+                             (PCHAR)raw->data.hid.bRawData,
+                             raw->data.hid.dwSizeHid) == HIDP_STATUS_SUCCESS) {
+      for (ULONG i = 0; i < consumerLength; i++) {
+        if (consumerUsages[i] == kHomeUsage) {
+          buttons[kLunaHomeButton] = true;
+        } else if (consumerUsages[i] == kBackUsage) {
+          buttons[kLunaBackButton] = true;
+        }
+      }
+    } else {
+      buttons[kLunaHomeButton] = gamepad->buttons[kLunaHomeButton];
+      buttons[kLunaBackButton] = gamepad->buttons[kLunaBackButton];
+    }
+  }
+
   for (unsigned i = 0; i < gamepad->numButtons; i++) {
     if (gamepad->buttons[i] != buttons[i]) {
       gamepad->remapper->RemapButtonEvent(gamepad->gamepadHandle, i,
@@ -963,6 +1012,9 @@ bool WindowsGamepadService::HandleRawInput(HRAWINPUT handle) {
 
   // Get all axis values.
   for (unsigned i = 0; i < gamepad->numAxes; i++) {
+    if (!gamepad->axes[i].active) {
+      continue;
+    }
     double new_value;
     if (gamepad->axes[i].caps.LogicalMin < 0) {
       LONG value;
