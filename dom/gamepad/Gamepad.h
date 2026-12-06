@@ -56,6 +56,9 @@ class Gamepad final : public nsISupports, public nsWrapperCache {
   void SetPose(const GamepadPoseState& aPose);
   void SetLightIndicatorType(uint32_t aLightIndex,
                              GamepadLightIndicatorType aType);
+  // Used when the platform backend discovers haptics capability after the
+  // gamepad was added.
+  void SetSupportedHapticEffects(uint32_t aSupportedEffects);
   void SetTouchEvent(uint32_t aTouchIndex, const GamepadTouchState& aTouch);
   void SetHand(GamepadHand aHand);
 
