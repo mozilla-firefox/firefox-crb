@@ -2335,6 +2335,12 @@ already_AddRefed<GamepadRemapper> GetGamepadRemapper(const uint16_t aVendorId,
       {GamepadId::kLogitechProductc219, new LogitechDInputRemapper()},
       {GamepadId::kMicrosoftProductXbox360Wireless, new Xbox360Remapper()},
       {GamepadId::kMicrosoftProductXbox360Wireless2, new Xbox360Remapper()},
+      // Wired (USB) Xbox One-generation controllers all present the same HID
+      // layout on macOS, matching MapperXboxOneS in Chromium.
+      {GamepadId::kMicrosoftProductXbox2013, new XboxOneSRemapper()},
+      {GamepadId::kMicrosoftProductXbox2015, new XboxOneSRemapper()},
+      {GamepadId::kMicrosoftProductXboxOneElite, new XboxOneSRemapper()},
+      {GamepadId::kMicrosoftProductXboxOneS, new XboxOneSRemapper()},
       {GamepadId::kMicrosoftProductXboxOneElite2Wireless,
        new XboxOneRemapper()},
       {GamepadId::kMicrosoftProductXboxOneSWireless, new XboxOneSRemapper()},
