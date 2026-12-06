@@ -1,0 +1,17 @@
+{
+  "label": "canva.com",
+  "bugs": {
+    "2031953": {
+      "issue": "broken-editor",
+      "matches": ["*://www.canva.com/*"]
+    }
+  },
+  "interventions": [
+    {
+      "platforms": ["desktop"],
+      "content_scripts": {
+        "js": ["bug2031953-canva.com-shim-eyedropper-color-input.js"]
+      }
+    }
+  ]
+}
