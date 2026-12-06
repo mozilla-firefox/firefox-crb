@@ -1,6 +1,35 @@
 [DEFAULT]
-support-files = ["!/browser/components/aiwindow/ui/test/browser/head.js"]
+support-files = [
+  "head.js",
+  "!/browser/components/aiwindow/ui/test/browser/head.js",
+]
 
 ["browser_chat_copy_message.js"]
 
 ["browser_chat_followup_prompts.js"]
+
+["browser_smartwindow_abort_on_tab_close.js"]
+
+["browser_smartwindow_assistant_ui_errors.js"]
+support-files = [
+  "test_chat_assistant_error.html",
+  "test_chat_assistant_error.mjs",
+]
+
+["browser_smartwindow_chat_browser_tabbable.js"]
+
+["browser_smartwindow_chat_markdown_parser.js"]
+
+["browser_smartwindow_content.js"]
+
+["browser_smartwindow_conversation_state.js"]
+
+["browser_smartwindow_disclaimer.js"]
+
+["browser_smartwindow_duplicate_chat_tabs.js"]
+
+["browser_smartwindow_footer.js"]
+
+["browser_smartwindow_jump_to_bottom.js"]
+
+["browser_smartwindow_retry_context.js"]
