@@ -6,21 +6,29 @@
 // http://alleg.svn.sourceforge.net/viewvc/alleg/allegro/branches/4.9/src/macosx/hidjoy.m?revision=13760&view=markup
 
 #include <CoreFoundation/CoreFoundation.h>
+#include <CoreHaptics/CoreHaptics.h>
+#include <GameController/GameController.h>
 #include <IOKit/hid/IOHIDBase.h>
 #include <IOKit/hid/IOHIDKeys.h>
 #include <IOKit/hid/IOHIDManager.h>
 
+#include <algorithm>
 #include <vector>
 
 #include "mozilla/Atomics.h"
 #include "mozilla/Mutex.h"
 #include "mozilla/Sprintf.h"
+#include "mozilla/StaticMutex.h"
 #include "mozilla/Tainting.h"
+#include "mozilla/UniquePtr.h"
 #include "mozilla/dom/GamepadHandle.h"
+#include "mozilla/dom/GamepadMonitoring.h"
 #include "mozilla/dom/GamepadPlatformService.h"
 #include "mozilla/dom/GamepadRemapping.h"
 #include "mozilla/ipc/BackgroundParent.h"
 #include "nsComponentManagerUtils.h"
+#include "nsITimer.h"
+#include "nsString.h"
 #include "nsThreadUtils.h"
 
 namespace {
@@ -78,6 +86,34 @@ const unsigned kBackUsage = 0x224;
 // wakes the loop as soon as it posts an event, so this only bounds how long a
 // stop request that raced with entering the loop can be delayed.
 const CFTimeInterval kDarwinGamepadRunLoopTimeout = 1.0;
+
+// macOS haptics (GameController + CoreHaptics) cross-thread registry.
+//
+// GameController and CoreHaptics are main-thread only, but gamepads are
+// enumerated on the monitor thread and the haptic hooks are called on the
+// PBackground thread. GCController also exposes no USB vendor/product id --
+// only `vendorName` (usually the product name) -- so we correlate against the
+// IOHIDDevice's product string. The main thread keeps the set of
+// haptics-capable controller names current (via GCController connect/disconnect
+// notifications); `DeviceAdded` (monitor thread) reads it to decide the
+// actuator count, and the play/stop hooks dispatch to the main thread and look
+// the controller up there.
+struct HapticDevice {
+  GamepadHandle mHandle;
+  nsCString mName;
+};
+static StaticMutex sHapticRegistryMutex;
+// vendorName of every connected GCController that currently advertises haptics.
+static nsTArray<nsCString> sHapticControllerNames
+    MOZ_GUARDED_BY(sHapticRegistryMutex);
+// Gamepads we reported an actuator for, so the main-thread play path can
+// recover the product name (hence the GCController) from a GamepadHandle.
+static nsTArray<HapticDevice> sHapticDevices
+    MOZ_GUARDED_BY(sHapticRegistryMutex);
+
+// Defined with the rest of the haptics code below; used by DeviceRemoved.
+static void ClearActiveHaptic(GamepadHandle aHandle,
+                              GamepadHapticsResult aResult);
 
 struct GamepadInputReportContext {
   DarwinGamepadService* service;
@@ -345,11 +381,33 @@ void DarwinGamepadService::DeviceAdded(IOHIDDeviceRef device) {
   remapper->SetAxisCount(mGamepads[slot].numAxes());
   remapper->SetButtonCount(mGamepads[slot].numButtons());
 
+  // Report dual-rumble when a haptics-capable GCController with this product
+  // name is connected (the main-thread registry below; macOS 11+ only).
+  // Note: if the GCController hasn't been seen yet (connect-ordering race) we
+  // report no effects for this session -- the effects are fixed here.
+  uint32_t supportedHapticEffects = 0;
+  {
+    StaticMutexAutoLock hapticLock(sHapticRegistryMutex);
+    for (const nsCString& candidate : sHapticControllerNames) {
+      if (candidate.Equals(nsDependentCString(productName))) {
+        supportedHapticEffects =
+            GamepadHapticEffectTypeBit(GamepadHapticEffectType::Dual_rumble);
+        break;
+      }
+    }
+  }
+
   GamepadHandle handle = service->AddGamepad(
       buffer, remapper->GetMappingType(), mozilla::dom::GamepadHand::_empty,
       remapper->GetButtonCount(), remapper->GetAxisCount(), 0,
-      0,  // TODO: Bug 680289, implement gamepad haptics for cocoa.
-      remapper->GetLightIndicatorCount(), remapper->GetTouchEventCount());
+      supportedHapticEffects, remapper->GetLightIndicatorCount(),
+      remapper->GetTouchEventCount());
+
+  if (supportedHapticEffects) {
+    StaticMutexAutoLock hapticLock(sHapticRegistryMutex);
+    sHapticDevices.AppendElement(
+        HapticDevice{handle, nsCString(nsDependentCString(productName))});
+  }
 
   nsTArray<GamepadLightIndicatorType> lightTypes;
   remapper->GetLightIndicators(lightTypes);
@@ -389,6 +447,18 @@ void DarwinGamepadService::DeviceRemoved(IOHIDDeviceRef device) {
           gamepad.mInputReportContext.get());
 
       gamepad.mInputReportContext.reset();
+
+      const GamepadHandle removed = gamepad.mHandle;
+      {
+        StaticMutexAutoLock hapticLock(sHapticRegistryMutex);
+        sHapticDevices.RemoveElementsBy(
+            [&](const HapticDevice& d) { return d.mHandle == removed; });
+      }
+      // Stop any effect playing on the removed device (main thread).
+      NS_DispatchToMainThread(
+          NS_NewRunnableFunction("GamepadHapticDeviceRemoved", [removed] {
+            ClearActiveHaptic(removed, GamepadHapticsResult::Preempted);
+          }));
 
       service->RemoveGamepad(gamepad.mHandle);
       gamepad.clear();
@@ -665,6 +735,268 @@ void DarwinGamepadService::SetLightIndicatorColor(
   }
 }
 
+// ===========================================================================
+// macOS dual-rumble haptics (GameController + CoreHaptics). Main-thread only,
+// except where it reads/writes the cross-thread registry under
+// sHapticRegistryMutex. This file is NOT built with ARC, so ObjC objects are
+// retained/released manually.
+// ===========================================================================
+
+static void ResolveHaptic(uint64_t aToken, GamepadHapticsResult aResult) {
+  RefPtr<GamepadPlatformService> svc =
+      GamepadPlatformService::GetParentService();
+  if (svc) {
+    svc->ResolveHapticPromise(aToken, aResult);
+  }
+}
+
+// One playing effect on a single gamepad. Main-thread only. Holds retained
+// CoreHaptics objects released in the destructor (no ARC).
+struct ActiveHaptic {
+  GamepadHandle mHandle;
+  uint64_t mToken = 0;
+  CHHapticEngine* mLeftEngine = nil;
+  CHHapticEngine* mRightEngine = nil;
+  id<CHHapticPatternPlayer> mLeftPlayer = nil;
+  id<CHHapticPatternPlayer> mRightPlayer = nil;
+  nsCOMPtr<nsITimer> mTimer;
+
+  ~ActiveHaptic() {
+    if (mTimer) {
+      mTimer->Cancel();
+    }
+    if (@available(macOS 11.0, *)) {
+      NSError* err = nil;
+      if (mLeftPlayer) {
+        [mLeftPlayer stopAtTime:0 error:&err];
+        [mLeftPlayer release];
+      }
+      if (mRightPlayer) {
+        [mRightPlayer stopAtTime:0 error:&err];
+        [mRightPlayer release];
+      }
+      if (mLeftEngine) {
+        [mLeftEngine stopWithCompletionHandler:nil];
+        [mLeftEngine release];
+      }
+      if (mRightEngine) {
+        [mRightEngine stopWithCompletionHandler:nil];
+        [mRightEngine release];
+      }
+    }
+  }
+};
+
+// Main-thread state.
+static nsTArray<UniquePtr<ActiveHaptic>> sActiveHaptics;
+static id sGCConnectObserver = nil;
+static id sGCDisconnectObserver = nil;
+
+// Recompute the haptics-capable controller name set. Main thread.
+API_AVAILABLE(macos(11.0))
+static void RefreshHapticControllerNames() {
+  MOZ_ASSERT(NS_IsMainThread());
+  nsTArray<nsCString> names;
+  for (GCController* controller in [GCController controllers]) {
+    if (controller.haptics != nil && controller.vendorName != nil) {
+      names.AppendElement(nsCString([controller.vendorName UTF8String]));
+    }
+  }
+  StaticMutexAutoLock lock(sHapticRegistryMutex);
+  sHapticControllerNames = std::move(names);
+}
+
+// Stop and remove any effect playing on aHandle, resolving its promise with
+// aResult. Main thread.
+static void ClearActiveHaptic(GamepadHandle aHandle,
+                              GamepadHapticsResult aResult) {
+  MOZ_ASSERT(NS_IsMainThread());
+  for (size_t i = 0; i < sActiveHaptics.Length(); i++) {
+    if (sActiveHaptics[i]->mHandle == aHandle) {
+      uint64_t token = sActiveHaptics[i]->mToken;
+      sActiveHaptics.RemoveElementAt(i);  // destructor stops the engines
+      ResolveHaptic(token, aResult);
+      return;
+    }
+  }
+}
+
+// Build, start, and return a retained engine playing a continuous effect of
+// aIntensity on aLocality; *aPlayerOut receives the retained player. Returns
+// nil (and leaves *aPlayerOut nil) on zero intensity or any failure.
+API_AVAILABLE(macos(11.0))
+static CHHapticEngine* StartLocalityEngine(
+    GCDeviceHaptics* aHaptics, GCHapticsLocality aLocality, double aIntensity,
+    uint32_t aDurationMs, uint32_t aStartDelayMs,
+    id<CHHapticPatternPlayer>* aPlayerOut) {
+  *aPlayerOut = nil;
+  if (aIntensity <= 0.0) {
+    return nil;
+  }
+  CHHapticEngine* engine = [aHaptics createEngineWithLocality:aLocality];
+  if (!engine) {
+    return nil;
+  }
+  [engine retain];
+
+  NSError* err = nil;
+  if (![engine startAndReturnError:&err]) {
+    [engine release];
+    return nil;
+  }
+
+  CHHapticEventParameter* intensity = [[[CHHapticEventParameter alloc]
+      initWithParameterID:CHHapticEventParameterIDHapticIntensity
+                    value:(float)aIntensity] autorelease];
+  CHHapticEvent* event = [[[CHHapticEvent alloc]
+      initWithEventType:CHHapticEventTypeHapticContinuous
+             parameters:@[ intensity ]
+           relativeTime:aStartDelayMs / 1000.0
+               duration:aDurationMs / 1000.0] autorelease];
+  CHHapticPattern* pattern =
+      [[[CHHapticPattern alloc] initWithEvents:@[ event ]
+                                    parameters:@[]
+                                         error:&err] autorelease];
+  if (!pattern) {
+    [engine stopWithCompletionHandler:nil];
+    [engine release];
+    return nil;
+  }
+  id<CHHapticPatternPlayer> player = [engine createPlayerWithPattern:pattern
+                                                               error:&err];
+  if (!player) {
+    [engine stopWithCompletionHandler:nil];
+    [engine release];
+    return nil;
+  }
+  [player retain];
+  (void)[player startAtTime:0 error:&err];
+  *aPlayerOut = player;
+  return engine;
+}
+
+static void PlayHapticMainThread(GamepadHandle aHandle, double aStrongMagnitude,
+                                 double aWeakMagnitude, uint64_t aDuration,
+                                 uint64_t aStartDelay, uint64_t aToken) {
+  MOZ_ASSERT(NS_IsMainThread());
+  if (@available(macOS 11.0, *)) {
+    nsCString name;
+    {
+      StaticMutexAutoLock lock(sHapticRegistryMutex);
+      for (const HapticDevice& device : sHapticDevices) {
+        if (device.mHandle == aHandle) {
+          name = device.mName;
+          break;
+        }
+      }
+    }
+
+    GCController* match = nil;
+    if (!name.IsEmpty()) {
+      for (GCController* controller in [GCController controllers]) {
+        if (controller.haptics != nil && controller.vendorName != nil &&
+            name.Equals(
+                nsDependentCString([controller.vendorName UTF8String]))) {
+          match = controller;
+          break;
+        }
+      }
+    }
+    if (!match) {
+      ResolveHaptic(aToken, GamepadHapticsResult::Complete);
+      return;
+    }
+
+    // A new effect preempts whatever is currently playing on this gamepad.
+    ClearActiveHaptic(aHandle, GamepadHapticsResult::Preempted);
+
+    const double strong = ClampHapticMagnitude(aStrongMagnitude);
+    const double weak = ClampHapticMagnitude(aWeakMagnitude);
+    const uint32_t durationMs =
+        std::min<uint64_t>(aDuration, kMaxHapticDurationMs);
+    const uint32_t startDelayMs =
+        std::min<uint64_t>(aStartDelay, kMaxHapticDurationMs);
+
+    auto active = std::make_unique<ActiveHaptic>();
+    active->mHandle = aHandle;
+    active->mToken = aToken;
+    active->mLeftEngine =
+        StartLocalityEngine(match.haptics, GCHapticsLocalityLeftHandle, strong,
+                            durationMs, startDelayMs, &active->mLeftPlayer);
+    active->mRightEngine =
+        StartLocalityEngine(match.haptics, GCHapticsLocalityRightHandle, weak,
+                            durationMs, startDelayMs, &active->mRightPlayer);
+
+    // CoreHaptics emits no completion event, so a timer is the single source of
+    // truth for resolving the promise (mirrors the Windows/Linux backends).
+    NS_NewTimerWithCallback(
+        getter_AddRefs(active->mTimer),
+        [aHandle](nsITimer*) {
+          MOZ_ASSERT(NS_IsMainThread());
+          ClearActiveHaptic(aHandle, GamepadHapticsResult::Complete);
+        },
+        startDelayMs + durationMs, nsITimer::TYPE_ONE_SHOT,
+        "GamepadHapticMac"_ns);
+
+    sActiveHaptics.AppendElement(std::move(active));
+  } else {
+    ResolveHaptic(aToken, GamepadHapticsResult::Complete);
+  }
+}
+
+static void StopHapticMainThread(GamepadHandle aHandle, uint64_t aToken) {
+  MOZ_ASSERT(NS_IsMainThread());
+  // Stop the playing effect (resolving it "preempted")...
+  ClearActiveHaptic(aHandle, GamepadHapticsResult::Preempted);
+  // ...then resolve reset()'s own promise.
+  ResolveHaptic(aToken, GamepadHapticsResult::Complete);
+}
+
+// Start observing GCController connect/disconnect. Main thread.
+static void InitHapticRegistry() {
+  MOZ_ASSERT(NS_IsMainThread());
+  if (@available(macOS 11.0, *)) {
+    if (sGCConnectObserver) {
+      return;
+    }
+    NSNotificationCenter* nc = [NSNotificationCenter defaultCenter];
+    sGCConnectObserver =
+        [[nc addObserverForName:GCControllerDidConnectNotification
+                         object:nil
+                          queue:[NSOperationQueue mainQueue]
+                     usingBlock:^(NSNotification*) {
+                       RefreshHapticControllerNames();
+                     }] retain];
+    sGCDisconnectObserver =
+        [[nc addObserverForName:GCControllerDidDisconnectNotification
+                         object:nil
+                          queue:[NSOperationQueue mainQueue]
+                     usingBlock:^(NSNotification*) {
+                       RefreshHapticControllerNames();
+                     }] retain];
+    RefreshHapticControllerNames();
+  }
+}
+
+// Stop any active effects and the GCController observers. Main thread.
+static void ShutdownHapticRegistry() {
+  MOZ_ASSERT(NS_IsMainThread());
+  sActiveHaptics.Clear();
+  if (sGCConnectObserver || sGCDisconnectObserver) {
+    NSNotificationCenter* nc = [NSNotificationCenter defaultCenter];
+    if (sGCConnectObserver) {
+      [nc removeObserver:sGCConnectObserver];
+      [sGCConnectObserver release];
+      sGCConnectObserver = nil;
+    }
+    if (sGCDisconnectObserver) {
+      [nc removeObserver:sGCDisconnectObserver];
+      [sGCDisconnectObserver release];
+      sGCDisconnectObserver = nil;
+    }
+  }
+}
+
 }  // namespace
 
 namespace mozilla {
@@ -678,6 +1010,9 @@ void StartGamepadMonitoring() {
 
   gService = new DarwinGamepadService();
   gService->Startup();
+
+  NS_DispatchToMainThread(NS_NewRunnableFunction("InitGamepadHapticRegistry",
+                                                 [] { InitHapticRegistry(); }));
 }
 
 void StopGamepadMonitoring() {
@@ -685,6 +1020,17 @@ void StopGamepadMonitoring() {
   if (!gService) {
     return;
   }
+
+  // Clear the registry now rather than in ShutdownHapticRegistry(): if
+  // monitoring restarts before that runnable runs, the new monitor thread may
+  // already have registered its gamepads.
+  {
+    StaticMutexAutoLock lock(sHapticRegistryMutex);
+    sHapticControllerNames.Clear();
+    sHapticDevices.Clear();
+  }
+  NS_DispatchToMainThread(NS_NewRunnableFunction(
+      "ShutdownGamepadHapticRegistry", [] { ShutdownHapticRegistry(); }));
 
   // Calling Shutdown() will delete gService as well
   gService->Shutdown();
@@ -702,24 +1048,39 @@ void SetGamepadLightIndicatorColor(const Tainted<GamepadHandle>& aGamepadHandle,
                                    aGreen, aBlue);
 }
 
-void PlayGamepadHapticEffect(const Tainted<GamepadHandle>&,
-                             const Tainted<uint32_t>&, GamepadHapticEffectType,
-                             uint64_t, uint64_t, double, double,
-                             uint64_t aToken) {
-  RefPtr<GamepadPlatformService> svc =
-      GamepadPlatformService::GetParentService();
-  if (svc) {
-    svc->ResolveHapticPromise(aToken, GamepadHapticsResult::Complete);
-  }
+// The handle and index are only used to look up the device on the main thread;
+// they never index memory, so they are untainted here. They must be untainted
+// before capture because Tainted<> cannot be copied into a lambda. Only
+// dual-rumble is supported, so aEffectType is ignored.
+void PlayGamepadHapticEffect(const Tainted<GamepadHandle>& aHandle,
+                             const Tainted<uint32_t>& aHapticIndex,
+                             GamepadHapticEffectType, uint64_t aDuration,
+                             uint64_t aStartDelay, double aStrongMagnitude,
+                             double aWeakMagnitude, uint64_t aToken) {
+  const GamepadHandle handle = MOZ_NO_VALIDATE(
+      aHandle, "Only used for a device lookup on the main thread.");
+  const uint32_t hapticIndex = MOZ_NO_VALIDATE(
+      aHapticIndex, "Only used to reject non-zero actuator indices.");
+  NS_DispatchToMainThread(NS_NewRunnableFunction(
+      "PlayGamepadHapticEffect", [handle, hapticIndex, aDuration, aStartDelay,
+                                  aStrongMagnitude, aWeakMagnitude, aToken] {
+        // A standard gamepad exposes a single haptic actuator, at index 0.
+        if (hapticIndex != 0) {
+          ResolveHaptic(aToken, GamepadHapticsResult::Complete);
+          return;
+        }
+        PlayHapticMainThread(handle, aStrongMagnitude, aWeakMagnitude,
+                             aDuration, aStartDelay, aToken);
+      }));
 }
 
-void StopGamepadHapticEffect(const Tainted<GamepadHandle>&,
+void StopGamepadHapticEffect(const Tainted<GamepadHandle>& aHandle,
                              const Tainted<uint32_t>&, uint64_t aToken) {
-  RefPtr<GamepadPlatformService> svc =
-      GamepadPlatformService::GetParentService();
-  if (svc) {
-    svc->ResolveHapticPromise(aToken, GamepadHapticsResult::Complete);
-  }
+  const GamepadHandle handle = MOZ_NO_VALIDATE(
+      aHandle, "Only used for a device lookup on the main thread.");
+  NS_DispatchToMainThread(NS_NewRunnableFunction(
+      "StopGamepadHapticEffect",
+      [handle, aToken] { StopHapticMainThread(handle, aToken); }));
 }
 
 }  // namespace dom
