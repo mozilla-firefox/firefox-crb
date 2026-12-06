@@ -21,6 +21,7 @@ ChromeUtils.defineLazyGetter(
         "branding/brand.ftl",
         "toolkit/formautofill/formAutofill.ftl",
         "toolkit/main-window/autocomplete.ftl",
+        "locales-preview/formAutofillNickname.ftl",
       ],
       true
     )
@@ -627,16 +628,39 @@ export class CreditCardResult extends ProfileAutoCompleteResult {
         const ccTypeName = ccTypeL10nId
           ? lazy.l10n.formatValueSync(ccTypeL10nId)
           : (ccType ?? ""); // Unknown card type
+        const label = profile["cc-label"];
+        // With a nickname, the card number field shows the nickname first and
+        // the number next to the network.
+        const labelIsPrimary = !!label && focusedFieldName == "cc-number";
         const ariaLabel = [
+          label,
           ccTypeName,
           primary.toString().replaceAll("•", ""),
-          secondary,
+          labelIsPrimary ? "" : secondary,
         ]
           .filter(chunk => !!chunk) // Exclude empty chunks.
           .join(" ");
+        let primaryText = primary.toString().replaceAll("*", "•");
+        let secondaryText = secondary.toString().replaceAll("*", "•");
+        if (labelIsPrimary) {
+          secondaryText = ccTypeName
+            ? lazy.l10n.formatValueSync("autofill-card-network-and-number", {
+                network: ccTypeName,
+                number: primaryText,
+              })
+            : primaryText;
+          primaryText = label;
+        } else if (label) {
+          secondaryText = secondaryText
+            ? lazy.l10n.formatValueSync("autofill-card-nickname-and-details", {
+                nickname: label,
+                details: secondaryText,
+              })
+            : label;
+        }
         return {
-          primary: primary.toString().replaceAll("*", "•"),
-          secondary: secondary.toString().replaceAll("*", "•"),
+          primary: primaryText,
+          secondary: secondaryText,
           ariaLabel,
           image,
           type: "payment",
