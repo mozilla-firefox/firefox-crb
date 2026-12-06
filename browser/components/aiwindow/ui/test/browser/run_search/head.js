@@ -35,3 +35,33 @@ async function setupMockSearchProvider() {
     ],
   });
 }
+
+const SERP_URL = "https://example.org/";
+
+/**
+ * Runs the search tool in the browser's tab, with the search itself replaced
+ * by a load of SERP_URL.
+ *
+ * @param {MozBrowser} browser
+ * @param {string} query
+ */
+async function driveRunSearch(browser, query) {
+  const sb = sinon.createSandbox();
+  sb.stub(AIWindow, "performSearch").callsFake(async (_query, win) => {
+    BrowserTestUtils.startLoadingURIString(
+      win.gBrowser.selectedBrowser,
+      SERP_URL
+    );
+  });
+  try {
+    await RunSearch.runSearch({ query }, browser.browsingContext, {
+      securityProperties: {
+        setPrivateData() {},
+        setUntrustedInput() {},
+      },
+      addSeenUrls() {},
+    });
+  } finally {
+    sb.restore();
+  }
+}

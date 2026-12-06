@@ -137,6 +137,40 @@ describe("run_search from a Smart Window chat", () => {
     });
   });
 
+  describe("when the search runs beside the sidebar", () => {
+    let sandbox;
+    let win;
+
+    beforeEach(() => {
+      sandbox = sinon.createSandbox();
+    });
+
+    afterEach(async () => {
+      sandbox.restore();
+      if (win) {
+        await BrowserTestUtils.closeWindow(win);
+      }
+      win = null;
+    });
+
+    it("shows the sidebar's searching indicator until it finishes", async () => {
+      let sidebarBrowser;
+      ({ win, sidebarBrowser } = await openAIWindowWithSidebar());
+      const aiWindow = AIWindowUI.findAiWindow(sidebarBrowser);
+      const indicatorSpy = sandbox.spy(aiWindow, "showSearchingIndicator");
+      await driveRunSearch(win.gBrowser.selectedBrowser, " test query ");
+
+      Assert.deepEqual(
+        indicatorSpy.args,
+        [
+          [true, "test query"],
+          [false, null],
+        ],
+        "The indicator shows the trimmed query, then hides"
+      );
+    });
+  });
+
   // Bug 2037648: when the assistant kicks off a search, the load must not
   // steal keyboard focus into the loaded search results.
   describe("when the assistant loads the search results", () => {
