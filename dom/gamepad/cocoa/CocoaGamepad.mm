@@ -217,10 +217,10 @@ static bool ShouldDeferToGameController(unsigned int aVendorId,
 struct HapticDevice {
   GamepadHandle mHandle;
   nsCString mName;
-  // Whether we have already reported a haptic actuator for this gamepad. Starts
-  // false when the GCController lost the connect-ordering race; flipped true
-  // once RefreshHapticControllerNames matches it and enables haptics.
-  bool mHasHaptics;
+  // Supported-effects bitmask (GamepadHapticEffectTypeBit). Zero until
+  // the GCController wins the connect-ordering race or
+  // RefreshHapticControllerNames enables it.
+  uint32_t mSupportedEffects;
   // The GCController a GameController-path gamepad was added for, so effects
   // reach that controller even when another one has the same name.  Identity
   // only; never dereferenced.  Null for IOKit-path gamepads, which can only be
@@ -231,12 +231,32 @@ static StaticMutex sHapticRegistryMutex;
 // vendorName of every connected GCController that currently advertises haptics.
 static nsTArray<nsCString> sHapticControllerNames
     MOZ_GUARDED_BY(sHapticRegistryMutex);
+// Subset of sHapticControllerNames: controllers that also support both
+// GCHapticsLocalityLeftTrigger and GCHapticsLocalityRightTrigger.
+static nsTArray<nsCString> sTriggerCapableControllerNames
+    MOZ_GUARDED_BY(sHapticRegistryMutex);
 // Every added gamepad and its product name, so the main-thread play path can
 // recover the product name (hence the GCController) from a GamepadHandle, and
 // so RefreshHapticControllerNames can enable haptics on a gamepad whose
 // GCController showed up after it was added.
 static nsTArray<HapticDevice> sHapticDevices
     MOZ_GUARDED_BY(sHapticRegistryMutex);
+
+// The effects mask for a gamepad whose IOKit product name or GCController
+// vendorName is aName.
+static uint32_t HapticEffectsForName(const nsACString& aName)
+    MOZ_REQUIRES(sHapticRegistryMutex) {
+  if (!sHapticControllerNames.Contains(aName)) {
+    return 0;
+  }
+  uint32_t effects =
+      GamepadHapticEffectTypeBit(GamepadHapticEffectType::Dual_rumble);
+  if (sTriggerCapableControllerNames.Contains(aName)) {
+    effects |=
+        GamepadHapticEffectTypeBit(GamepadHapticEffectType::Trigger_rumble);
+  }
+  return effects;
+}
 
 // Defined with the rest of the haptics code below; used by DeviceRemoved.
 static void ClearActiveHaptic(GamepadHandle aHandle,
@@ -576,30 +596,21 @@ void DarwinGamepadService::DeviceAdded(IOHIDDeviceRef device) {
   // effects here and RefreshHapticControllerNames enables them later once
   // GameController catches up (see SetGamepadHapticEffects).
   nsDependentCString name(productName);
-  uint32_t supportedHapticEffects = 0;
+  uint32_t supportedEffects = 0;
   {
     StaticMutexAutoLock hapticLock(sHapticRegistryMutex);
     HLOG("DeviceAdded: product='%s' vendor=%04x product=%04x; %zu "
          "haptics-capable GCController(s) currently known",
          productName, vendorId, productId, sHapticControllerNames.Length());
-    for (const nsCString& candidate : sHapticControllerNames) {
-      HLOG("  candidate GCController.vendorName='%s'%s", candidate.get(),
-           candidate.Equals(name) ? " [MATCH]" : "");
-      if (candidate.Equals(name)) {
-        supportedHapticEffects =
-            GamepadHapticEffectTypeBit(GamepadHapticEffectType::Dual_rumble);
-        break;
-      }
-    }
-    HLOG("DeviceAdded: supportedHapticEffects=0x%x for '%s'",
-         supportedHapticEffects, productName);
+    supportedEffects = HapticEffectsForName(name);
+    HLOG("DeviceAdded: supportedEffects=0x%x for '%s'", supportedEffects,
+         productName);
   }
 
   GamepadHandle handle = service->AddGamepad(
       buffer, remapper->GetMappingType(), mozilla::dom::GamepadHand::_empty,
-      remapper->GetButtonCount(), remapper->GetAxisCount(), 0,
-      supportedHapticEffects, remapper->GetLightIndicatorCount(),
-      remapper->GetTouchEventCount());
+      remapper->GetButtonCount(), remapper->GetAxisCount(), 0, supportedEffects,
+      remapper->GetLightIndicatorCount(), remapper->GetTouchEventCount());
 
   // Track every gamepad so the play path and RefreshHapticControllerNames can
   // recover its name. Re-check the registry under the lock after AddGamepad: a
@@ -608,24 +619,17 @@ void DarwinGamepadService::DeviceAdded(IOHIDDeviceRef device) {
   bool enableHapticsNow = false;
   {
     StaticMutexAutoLock hapticLock(sHapticRegistryMutex);
-    bool hasHaptics = supportedHapticEffects != 0;
-    if (!hasHaptics) {
-      for (const nsCString& candidate : sHapticControllerNames) {
-        if (candidate.Equals(name)) {
-          hasHaptics = true;
-          enableHapticsNow = true;
-          break;
-        }
-      }
+    if (supportedEffects == 0) {
+      supportedEffects = HapticEffectsForName(name);
+      enableHapticsNow = supportedEffects != 0;
     }
     sHapticDevices.AppendElement(
-        HapticDevice{handle, nsCString(name), hasHaptics});
+        HapticDevice{handle, nsCString(name), supportedEffects});
   }
   if (enableHapticsNow) {
-    HLOG("DeviceAdded: enabling haptics post-add for '%s'", productName);
-    service->SetGamepadHapticEffects(
-        handle,
-        GamepadHapticEffectTypeBit(GamepadHapticEffectType::Dual_rumble));
+    HLOG("DeviceAdded: enabling haptics post-add for '%s' (effects=0x%x)",
+         productName, supportedEffects);
+    service->SetGamepadHapticEffects(handle, supportedEffects);
   }
 
   nsTArray<GamepadLightIndicatorType> lightTypes;
@@ -1018,45 +1022,31 @@ void DarwinGamepadService::GCGamepadAdded(GCController* aController,
   // main thread. If the GCController hasn't been processed there yet, report no
   // effects now and let RefreshHapticControllerNames enable them once it
   // catches up (it scans sHapticDevices). This mirrors DeviceAdded.
-  uint32_t supportedHapticEffects = 0;
+  uint32_t supportedEffects = 0;
   {
     StaticMutexAutoLock lock(sHapticRegistryMutex);
-    for (const nsCString& candidate : sHapticControllerNames) {
-      if (candidate.Equals(name)) {
-        supportedHapticEffects =
-            GamepadHapticEffectTypeBit(GamepadHapticEffectType::Dual_rumble);
-        break;
-      }
-    }
+    supportedEffects = HapticEffectsForName(name);
   }
 
   GamepadHandle handle = service->AddGamepad(
       id.get(), GamepadMappingType::Standard, GamepadHand::_empty,
-      kStandardNumButtons, kStandardNumAxes, 0, supportedHapticEffects, 0, 0);
+      kStandardNumButtons, kStandardNumAxes, 0, supportedEffects, 0, 0);
 
   HLOG("GCGamepadAdded: '%s' added via GameController, supportedEffects=0x%x",
-       name.get(), supportedHapticEffects);
+       name.get(), supportedEffects);
 
   bool enableHapticsNow = false;
   {
     StaticMutexAutoLock lock(sHapticRegistryMutex);
-    bool hasHaptics = supportedHapticEffects != 0;
-    if (!hasHaptics) {
-      for (const nsCString& candidate : sHapticControllerNames) {
-        if (candidate.Equals(name)) {
-          hasHaptics = true;
-          enableHapticsNow = true;
-          break;
-        }
-      }
+    if (supportedEffects == 0) {
+      supportedEffects = HapticEffectsForName(name);
+      enableHapticsNow = supportedEffects != 0;
     }
     sHapticDevices.AppendElement(
-        HapticDevice{handle, name, hasHaptics, aController});
+        HapticDevice{handle, name, supportedEffects, aController});
   }
   if (enableHapticsNow) {
-    service->SetGamepadHapticEffects(
-        handle,
-        GamepadHapticEffectTypeBit(GamepadHapticEffectType::Dual_rumble));
+    service->SetGamepadHapticEffects(handle, supportedEffects);
   }
 
   GCGamepad pad;
@@ -1329,6 +1319,12 @@ struct ActiveHaptic {
   CHHapticEngine* mRightEngine = nil;
   id<CHHapticPatternPlayer> mLeftPlayer = nil;
   id<CHHapticPatternPlayer> mRightPlayer = nil;
+  // Trigger-locality engines (nil on controllers without trigger-rumble
+  // support).
+  CHHapticEngine* mLeftTriggerEngine = nil;
+  CHHapticEngine* mRightTriggerEngine = nil;
+  id<CHHapticPatternPlayer> mLeftTriggerPlayer = nil;
+  id<CHHapticPatternPlayer> mRightTriggerPlayer = nil;
   nsCOMPtr<nsITimer> mTimer;
 
   ~ActiveHaptic() {
@@ -1345,6 +1341,14 @@ struct ActiveHaptic {
         [mRightPlayer stopAtTime:0 error:&err];
         [mRightPlayer release];
       }
+      if (mLeftTriggerPlayer) {
+        [mLeftTriggerPlayer stopAtTime:0 error:&err];
+        [mLeftTriggerPlayer release];
+      }
+      if (mRightTriggerPlayer) {
+        [mRightTriggerPlayer stopAtTime:0 error:&err];
+        [mRightTriggerPlayer release];
+      }
       if (mLeftEngine) {
         [mLeftEngine stopWithCompletionHandler:nil];
         [mLeftEngine release];
@@ -1352,6 +1356,14 @@ struct ActiveHaptic {
       if (mRightEngine) {
         [mRightEngine stopWithCompletionHandler:nil];
         [mRightEngine release];
+      }
+      if (mLeftTriggerEngine) {
+        [mLeftTriggerEngine stopWithCompletionHandler:nil];
+        [mLeftTriggerEngine release];
+      }
+      if (mRightTriggerEngine) {
+        [mRightTriggerEngine stopWithCompletionHandler:nil];
+        [mRightTriggerEngine release];
       }
     }
   }
@@ -1378,11 +1390,12 @@ static void SetXboxHomeButtonSystemGestures(GCSystemGestureState aState) {
   }
 }
 
-// Recompute the haptics-capable controller name set. Main thread.
+// Recompute the haptics-capable controller name sets. Main thread.
 API_AVAILABLE(macos(11.0))
 static void RefreshHapticControllerNames() {
   MOZ_ASSERT(NS_IsMainThread());
   nsTArray<nsCString> names;
+  nsTArray<nsCString> triggerNames;
   NSArray<GCController*>* controllers = [GCController controllers];
   HLOG("RefreshHapticControllerNames: GameController sees %lu controller(s)",
        (unsigned long)[controllers count]);
@@ -1393,25 +1406,39 @@ static void RefreshHapticControllerNames() {
     HLOG("  GCController vendorName='%s' haptics=%s", vendor,
          hasHaptics ? "yes" : "NO");
     if (controller.haptics != nil && controller.vendorName != nil) {
-      names.AppendElement(nsCString([controller.vendorName UTF8String]));
+      nsCString name([controller.vendorName UTF8String]);
+      names.AppendElement(name);
+      NSSet* locs = controller.haptics.supportedLocalities;
+      if ([locs containsObject:GCHapticsLocalityLeftTrigger] &&
+          [locs containsObject:GCHapticsLocalityRightTrigger]) {
+        HLOG("  GCController '%s' supports trigger-rumble", vendor);
+        triggerNames.AppendElement(name);
+      }
     }
   }
-  HLOG("RefreshHapticControllerNames: %zu haptics-capable name(s) recorded",
-       names.Length());
+  HLOG("RefreshHapticControllerNames: %zu haptics-capable, %zu trigger-capable",
+       names.Length(), triggerNames.Length());
 
   // Enable haptics on any already-added gamepad whose GCController only just
   // became known (it lost the connect-ordering race in DeviceAdded). Collect
-  // the handles under the lock, then notify outside it to avoid holding the
-  // registry lock across the platform-service call.
-  nsTArray<GamepadHandle> toEnable;
+  // the handles + effects masks under the lock, then notify outside it to
+  // avoid holding the registry lock across the platform-service call.
+  struct EnableEntry {
+    GamepadHandle mHandle;
+    uint32_t mSupportedEffects;
+  };
+  nsTArray<EnableEntry> toEnable;
   {
     StaticMutexAutoLock lock(sHapticRegistryMutex);
     sHapticControllerNames = std::move(names);
+    sTriggerCapableControllerNames = std::move(triggerNames);
     for (HapticDevice& device : sHapticDevices) {
-      if (!device.mHasHaptics &&
-          sHapticControllerNames.Contains(device.mName)) {
-        device.mHasHaptics = true;
-        toEnable.AppendElement(device.mHandle);
+      if (device.mSupportedEffects == 0) {
+        uint32_t effects = HapticEffectsForName(device.mName);
+        if (effects) {
+          device.mSupportedEffects = effects;
+          toEnable.AppendElement(EnableEntry{device.mHandle, effects});
+        }
       }
     }
   }
@@ -1420,11 +1447,12 @@ static void RefreshHapticControllerNames() {
     RefPtr<GamepadPlatformService> service =
         GamepadPlatformService::GetParentService();
     if (service) {
-      for (const GamepadHandle& handle : toEnable) {
-        HLOG("RefreshHapticControllerNames: enabling haptics post-add");
-        service->SetGamepadHapticEffects(
-            handle,
-            GamepadHapticEffectTypeBit(GamepadHapticEffectType::Dual_rumble));
+      for (const EnableEntry& entry : toEnable) {
+        HLOG("RefreshHapticControllerNames: enabling haptics post-add "
+             "(effects=0x%x)",
+             entry.mSupportedEffects);
+        service->SetGamepadHapticEffects(entry.mHandle,
+                                         entry.mSupportedEffects);
       }
     }
   }
@@ -1513,7 +1541,8 @@ static CHHapticEngine* StartLocalityEngine(
 }
 
 static void PlayHapticMainThread(GamepadHandle aHandle, double aStrongMagnitude,
-                                 double aWeakMagnitude, uint64_t aDuration,
+                                 double aWeakMagnitude, double aLeftTrigger,
+                                 double aRightTrigger, uint64_t aDuration,
                                  uint64_t aStartDelay, uint64_t aToken) {
   MOZ_ASSERT(NS_IsMainThread());
   if (@available(macOS 11.0, *)) {
@@ -1545,10 +1574,11 @@ static void PlayHapticMainThread(GamepadHandle aHandle, double aStrongMagnitude,
       }
     }
     HLOG("PlayHapticMainThread: handle name='%s' matchedController=%s "
-         "strong=%.2f weak=%.2f duration=%llu startDelay=%llu",
+         "strong=%.2f weak=%.2f leftTrigger=%.2f rightTrigger=%.2f "
+         "duration=%llu startDelay=%llu",
          name.IsEmpty() ? "(none)" : name.get(), match ? "yes" : "NO",
-         aStrongMagnitude, aWeakMagnitude, (unsigned long long)aDuration,
-         (unsigned long long)aStartDelay);
+         aStrongMagnitude, aWeakMagnitude, aLeftTrigger, aRightTrigger,
+         (unsigned long long)aDuration, (unsigned long long)aStartDelay);
     if (!match) {
       ResolveHaptic(aToken, GamepadHapticsResult::Complete);
       return;
@@ -1559,8 +1589,7 @@ static void PlayHapticMainThread(GamepadHandle aHandle, double aStrongMagnitude,
       for (GCHapticsLocality locality in match.haptics.supportedLocalities) {
         [localities appendFormat:@"%@ ", locality];
       }
-      HLOG("PlayHapticMainThread: supportedLocalities=[ %s]; using LeftHandle "
-           "(strong) + RightHandle (weak)",
+      HLOG("PlayHapticMainThread: supportedLocalities=[ %s]",
            [localities UTF8String]);
     }
 
@@ -1583,6 +1612,21 @@ static void PlayHapticMainThread(GamepadHandle aHandle, double aStrongMagnitude,
     active->mRightEngine =
         StartLocalityEngine(match.haptics, GCHapticsLocalityRightHandle, weak,
                             durationMs, startDelayMs, &active->mRightPlayer);
+
+    // Trigger-locality engines: only available on Xbox One/Series controllers
+    // whose GCDeviceHaptics reports both trigger localities.
+    NSSet* locs = match.haptics.supportedLocalities;
+    if ([locs containsObject:GCHapticsLocalityLeftTrigger] &&
+        [locs containsObject:GCHapticsLocalityRightTrigger]) {
+      const double leftTrigger = ClampHapticMagnitude(aLeftTrigger);
+      const double rightTrigger = ClampHapticMagnitude(aRightTrigger);
+      active->mLeftTriggerEngine = StartLocalityEngine(
+          match.haptics, GCHapticsLocalityLeftTrigger, leftTrigger, durationMs,
+          startDelayMs, &active->mLeftTriggerPlayer);
+      active->mRightTriggerEngine = StartLocalityEngine(
+          match.haptics, GCHapticsLocalityRightTrigger, rightTrigger,
+          durationMs, startDelayMs, &active->mRightTriggerPlayer);
+    }
 
     // CoreHaptics emits no completion event, so a timer is the single source of
     // truth for resolving the promise (mirrors the Windows/Linux backends).
@@ -1706,6 +1750,7 @@ void StopGamepadMonitoring() {
   {
     StaticMutexAutoLock lock(sHapticRegistryMutex);
     sHapticControllerNames.Clear();
+    sTriggerCapableControllerNames.Clear();
     sHapticDevices.Clear();
   }
   NS_DispatchToMainThread(NS_NewRunnableFunction(
@@ -1729,28 +1774,35 @@ void SetGamepadLightIndicatorColor(const Tainted<GamepadHandle>& aGamepadHandle,
 
 // The handle and index are only used to look up the device on the main thread;
 // they never index memory, so they are untainted here. They must be untainted
-// before capture because Tainted<> cannot be copied into a lambda. Only
-// dual-rumble is supported, so aEffectType is ignored.
+// before capture because Tainted<> cannot be copied into a lambda.  Trigger
+// magnitudes only apply to trigger-rumble, so they are zeroed for dual-rumble.
 void PlayGamepadHapticEffect(const Tainted<GamepadHandle>& aHandle,
                              const Tainted<uint32_t>& aHapticIndex,
-                             GamepadHapticEffectType, uint64_t aDuration,
-                             uint64_t aStartDelay, double aStrongMagnitude,
-                             double aWeakMagnitude, double, double,
+                             GamepadHapticEffectType aEffectType,
+                             uint64_t aDuration, uint64_t aStartDelay,
+                             double aStrongMagnitude, double aWeakMagnitude,
+                             double aLeftTrigger, double aRightTrigger,
                              uint64_t aToken) {
   const GamepadHandle handle = MOZ_NO_VALIDATE(
       aHandle, "Only used for a device lookup on the main thread.");
   const uint32_t hapticIndex = MOZ_NO_VALIDATE(
       aHapticIndex, "Only used to reject non-zero actuator indices.");
+  if (aEffectType != GamepadHapticEffectType::Trigger_rumble) {
+    aLeftTrigger = 0.0;
+    aRightTrigger = 0.0;
+  }
   NS_DispatchToMainThread(NS_NewRunnableFunction(
-      "PlayGamepadHapticEffect", [handle, hapticIndex, aDuration, aStartDelay,
-                                  aStrongMagnitude, aWeakMagnitude, aToken] {
+      "PlayGamepadHapticEffect",
+      [handle, hapticIndex, aDuration, aStartDelay, aStrongMagnitude,
+       aWeakMagnitude, aLeftTrigger, aRightTrigger, aToken] {
         // A standard gamepad exposes a single haptic actuator, at index 0.
         if (hapticIndex != 0) {
           ResolveHaptic(aToken, GamepadHapticsResult::Complete);
           return;
         }
         PlayHapticMainThread(handle, aStrongMagnitude, aWeakMagnitude,
-                             aDuration, aStartDelay, aToken);
+                             aLeftTrigger, aRightTrigger, aDuration,
+                             aStartDelay, aToken);
       }));
 }
 
