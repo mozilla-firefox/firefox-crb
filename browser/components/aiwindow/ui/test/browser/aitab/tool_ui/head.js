@@ -3,7 +3,7 @@
 
 "use strict";
 
-/* import-globals-from ../../head.js */
+/* import-globals-from ../../head-common.js */
 /* import-globals-from ../head.js */
 Services.scriptloader.loadSubScript(
   "chrome://mochitests/content/browser/browser/components/aiwindow/ui/test/browser/aitab/head.js",
@@ -18,7 +18,7 @@ const { AITabStore } = ChromeUtils.importESModule(
 );
 
 const SOURCE_URL =
-  "https://example.com/browser/browser/components/aiwindow/ui/test/browser/test_context_url_page.html";
+  "https://example.com/browser/browser/components/aiwindow/ui/test/browser/smartbar/test_context_url_page.html";
 
 const SURFACE = {
   components: [
