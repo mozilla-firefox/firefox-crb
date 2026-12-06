@@ -38,7 +38,7 @@ class AndroidGamepadManager final
 
     const GamepadHandle gamepadHandle = service->AddGamepad(
         name.get(), GamepadMappingType::Standard, GamepadHand::_empty,
-        kStandardGamepadButtons, kStandardGamepadAxes, 0, 0, 0);
+        kStandardGamepadButtons, kStandardGamepadAxes, 0, 0, 0, 0);
 
     return mozilla::jni::ByteArray::New(
         reinterpret_cast<const int8_t*>(&gamepadHandle), sizeof(gamepadHandle));
@@ -120,6 +120,26 @@ void SetGamepadLightIndicatorColor(const Tainted<GamepadHandle>& aGamepadHandle,
                                    const uint8_t& aRed, const uint8_t& aGreen,
                                    const uint8_t& aBlue) {
   NS_WARNING("Android doesn't support gamepad light indicator.");
+}
+
+void PlayGamepadHapticEffect(const Tainted<GamepadHandle>&,
+                             const Tainted<uint32_t>&, GamepadHapticEffectType,
+                             uint64_t, uint64_t, double, double,
+                             uint64_t aToken) {
+  RefPtr<GamepadPlatformService> svc =
+      GamepadPlatformService::GetParentService();
+  if (svc) {
+    svc->ResolveHapticPromise(aToken, GamepadHapticsResult::Complete);
+  }
+}
+
+void StopGamepadHapticEffect(const Tainted<GamepadHandle>&,
+                             const Tainted<uint32_t>&, uint64_t aToken) {
+  RefPtr<GamepadPlatformService> svc =
+      GamepadPlatformService::GetParentService();
+  if (svc) {
+    svc->ResolveHapticPromise(aToken, GamepadHapticsResult::Complete);
+  }
 }
 
 }  // namespace dom
