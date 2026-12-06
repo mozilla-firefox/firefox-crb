@@ -132,6 +132,12 @@ void Gamepad::SetLightIndicatorType(uint32_t aLightIndex,
   UpdateTimestamp();
 }
 
+void Gamepad::SetSupportedHapticEffects(uint32_t aSupportedEffects) {
+  mSupportedHapticEffects = aSupportedEffects;
+  mVibrationActuator->SetSupportedEffects(aSupportedEffects);
+  UpdateTimestamp();
+}
+
 void Gamepad::SetTouchEvent(uint32_t aTouchIndex,
                             const GamepadTouchState& aTouch) {
   // Until we fix the synchronization errors in Bug 1682554, this can be
@@ -200,6 +206,9 @@ void Gamepad::SyncState(Gamepad* aOther) {
     for (uint32_t i = 0; i < mHapticActuators.Length(); ++i) {
       mHapticActuators[i]->Set(aOther->mHapticActuators[i]);
     }
+  }
+  if (mSupportedHapticEffects != aOther->mSupportedHapticEffects) {
+    SetSupportedHapticEffects(aOther->mSupportedHapticEffects);
   }
   if (StaticPrefs::dom_gamepad_extensions_lightindicator()) {
     for (uint32_t i = 0; i < mLightIndicators.Length(); ++i) {
