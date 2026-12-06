@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>PageUp/PageDown in a single-line text input scroll the nearest scrollable ancestor</title>
+<script src="/tests/SimpleTest/SimpleTest.js"></script>
+<script src="/tests/SimpleTest/EventUtils.js"></script>
+<link rel="stylesheet" href="/tests/SimpleTest/test.css"/>
+<style>
+  #scroller { height: 100px; overflow: auto; }
+  .tall { height: 5000px; }
+</style>
+</head>
+<body>
+<input id="text">
+<input id="search" type="search">
+<textarea id="textarea"></textarea>
+<div id="scroller"><input id="inner"><div class="tall"></div></div>
+<div class="tall"></div>
+<script>
+"use strict";
+
+SimpleTest.waitForExplicitFinish();
+
+function waitForPaint() {
+  return new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve))
+  );
+}
+
+async function pressKey(aId, aKey, aModifiers = {}) {
+  document.getElementById(aId).focus();
+  synthesizeKey(aKey, aModifiers);
+  await waitForPaint();
+}
+
+async function resetScroll() {
+  document.getElementById("scroller").scrollTop = 0;
+  window.scrollTo(0, 0);
+  await waitForPaint();
+}
+
+SimpleTest.waitForFocus(async () => {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["general.smoothScroll", false],
+      ["ui.key.textcontrol.single_line_page_keys_scroll_ancestor", true],
+    ],
+  });
+
+  for (const id of ["text", "search"]) {
+    await resetScroll();
+    await pressKey(id, "KEY_PageDown");
+    const scrolled = window.scrollY;
+    ok(scrolled > 0, `PageDown in <input id="${id}"> should scroll the document`);
+    is(document.activeElement.id, id, "Focus should stay in the input");
+    await pressKey(id, "KEY_PageUp");
+    ok(window.scrollY < scrolled, `PageUp in <input id="${id}"> should scroll the document back`);
+  }
+
+  await resetScroll();
+  await pressKey("inner", "KEY_PageDown");
+  ok(document.getElementById("scroller").scrollTop > 0,
+     "PageDown in an input should scroll its nearest scrollable ancestor");
+  is(window.scrollY, 0,
+     "PageDown in an input should not scroll the document when an inner ancestor can scroll");
+
+  await resetScroll();
+  await pressKey("text", "KEY_PageDown", { shiftKey: true });
+  is(window.scrollY, 0, "Shift+PageDown in an input should not scroll the document");
+
+  await resetScroll();
+  await pressKey("textarea", "KEY_PageDown");
+  is(window.scrollY, 0, "PageDown in a textarea should not scroll the document");
+
+  await SpecialPowers.pushPrefEnv({
+    set: [["ui.key.textcontrol.single_line_page_keys_scroll_ancestor", false]],
+  });
+  await resetScroll();
+  await pressKey("text", "KEY_PageDown");
+  is(window.scrollY, 0, "PageDown in an input should not scroll the document when disabled");
+
+  SimpleTest.finish();
+});
+</script>
+</body>
+</html>
