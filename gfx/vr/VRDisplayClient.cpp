@@ -473,7 +473,7 @@ void VRDisplayClient::FireGamepadEvents() {
       dom::GamepadAdded info(NS_ConvertUTF8toUTF16(state.controllerName.data()),
                              dom::GamepadMappingType::_empty, state.hand,
                              state.numButtons, state.numAxes, state.numHaptics,
-                             0, 0);
+                             0, 0, 0);
       dom::GamepadChangeEventBody body(info);
       dom::GamepadChangeEvent event(gamepadHandle, body);
       gamepadManager->Update(event);

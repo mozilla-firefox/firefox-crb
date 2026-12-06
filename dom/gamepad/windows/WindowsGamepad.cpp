@@ -485,7 +485,7 @@ bool WindowsGamepadService::ScanForXInputDevices() {
     gamepad.state = state;
     gamepad.gamepadHandle = service->AddGamepad(
         "xinput", GamepadMappingType::Standard, GamepadHand::_empty,
-        kStandardGamepadButtons, kStandardGamepadAxes, 0, 0,
+        kStandardGamepadButtons, kStandardGamepadAxes, 0, 0, 0,
         0);  // TODO: Bug 680289, implement gamepad haptics for Windows.
     mGamepads.AppendElement(std::move(gamepad));
   }
@@ -787,7 +787,7 @@ bool WindowsGamepadService::GetRawGamepad(HANDLE handle) {
   gamepad.gamepadHandle = service->AddGamepad(
       gamepad_id, gamepad.remapper->GetMappingType(), GamepadHand::_empty,
       gamepad.remapper->GetButtonCount(), gamepad.remapper->GetAxisCount(), 0,
-      gamepad.remapper->GetLightIndicatorCount(),
+      0, gamepad.remapper->GetLightIndicatorCount(),
       gamepad.remapper->GetTouchEventCount());
 
   nsTArray<GamepadLightIndicatorType> lightTypes;
@@ -1242,6 +1242,26 @@ void SetGamepadLightIndicatorColor(const Tainted<GamepadHandle>& aGamepadHandle,
   }
   gService->SetLightIndicatorColor(aGamepadHandle, aLightColorIndex, aRed,
                                    aGreen, aBlue);
+}
+
+void PlayGamepadHapticEffect(const Tainted<GamepadHandle>&,
+                             const Tainted<uint32_t>&, GamepadHapticEffectType,
+                             uint64_t, uint64_t, double, double,
+                             uint64_t aToken) {
+  RefPtr<GamepadPlatformService> svc =
+      GamepadPlatformService::GetParentService();
+  if (svc) {
+    svc->ResolveHapticPromise(aToken, GamepadHapticsResult::Complete);
+  }
+}
+
+void StopGamepadHapticEffect(const Tainted<GamepadHandle>&,
+                             const Tainted<uint32_t>&, uint64_t aToken) {
+  RefPtr<GamepadPlatformService> svc =
+      GamepadPlatformService::GetParentService();
+  if (svc) {
+    svc->ResolveHapticPromise(aToken, GamepadHapticsResult::Complete);
+  }
 }
 
 }  // namespace mozilla::dom

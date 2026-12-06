@@ -21,8 +21,8 @@ NS_INTERFACE_MAP_BEGIN_CYCLE_COLLECTION(Gamepad)
 NS_INTERFACE_MAP_END
 
 NS_IMPL_CYCLE_COLLECTION_WRAPPERCACHE(Gamepad, mParent, mButtons, mPose,
-                                      mHapticActuators, mLightIndicators,
-                                      mTouchEvents)
+                                      mVibrationActuator, mHapticActuators,
+                                      mLightIndicators, mTouchEvents)
 
 void Gamepad::UpdateTimestamp() {
   nsCOMPtr<nsPIDOMWindowInner> newWindow(do_QueryInterface(mParent));
@@ -34,11 +34,11 @@ void Gamepad::UpdateTimestamp() {
   }
 }
 
-Gamepad::Gamepad(nsISupports* aParent, const nsAString& aID, int32_t aIndex,
+Gamepad::Gamepad(nsIGlobalObject* aParent, const nsAString& aID, int32_t aIndex,
                  GamepadHandle aHandle, GamepadMappingType aMapping,
                  GamepadHand aHand, uint32_t aNumButtons, uint32_t aNumAxes,
-                 uint32_t aNumHaptics, uint32_t aNumLightIndicator,
-                 uint32_t aNumTouchEvents)
+                 uint32_t aNumHaptics, uint32_t aSupportedHapticEffects,
+                 uint32_t aNumLightIndicator, uint32_t aNumTouchEvents)
     : mParent(aParent),
       mID(aID),
       mIndex(aIndex),
@@ -49,15 +49,22 @@ Gamepad::Gamepad(nsISupports* aParent, const nsAString& aID, int32_t aIndex,
       mConnected(true),
       mButtons(aNumButtons),
       mAxes(aNumAxes),
-      mTimestamp(0) {
+      mTimestamp(0),
+      mSupportedHapticEffects(aSupportedHapticEffects) {
   for (unsigned i = 0; i < aNumButtons; i++) {
     mButtons.InsertElementAt(i, new GamepadButton(mParent));
   }
   mAxes.InsertElementsAt(0, aNumAxes, 0.0f);
   mPose = new GamepadPose(aParent);
-  for (uint32_t i = 0; i < aNumHaptics; ++i) {
-    mHapticActuators.AppendElement(
-        new GamepadHapticActuator(mParent, mHandle, i));
+  // https://w3c.github.io/gamepad/#dfn-a-new-gamepad
+  // "Set gamepad.[[vibrationActuator]] to the result of constructing a
+  // GamepadHapticActuator for gamepad."
+  // The deprecated hapticActuators array shares the same object, so it holds
+  // at most one actuator however many the backend reports.
+  mVibrationActuator = MakeRefPtr<GamepadHapticActuator>(
+      mParent, mHandle, 0, mSupportedHapticEffects);
+  if (aNumHaptics > 0) {
+    mHapticActuators.AppendElement(mVibrationActuator);
   }
   for (uint32_t i = 0; i < aNumLightIndicator; ++i) {
     mLightIndicators.AppendElement(
@@ -191,11 +198,11 @@ void Gamepad::SyncState(Gamepad* aOther) {
   UpdateTimestamp();
 }
 
-already_AddRefed<Gamepad> Gamepad::Clone(nsISupports* aParent) {
-  RefPtr<Gamepad> out =
-      new Gamepad(aParent, mID, mIndex, mHandle, mMapping, mHand,
-                  mButtons.Length(), mAxes.Length(), mHapticActuators.Length(),
-                  mLightIndicators.Length(), mTouchEvents.Length());
+already_AddRefed<Gamepad> Gamepad::Clone(nsIGlobalObject* aParent) {
+  RefPtr<Gamepad> out = new Gamepad(
+      aParent, mID, mIndex, mHandle, mMapping, mHand, mButtons.Length(),
+      mAxes.Length(), mHapticActuators.Length(), mSupportedHapticEffects,
+      mLightIndicators.Length(), mTouchEvents.Length());
   out->SyncState(this);
   return out.forget();
 }

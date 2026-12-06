@@ -21,6 +21,9 @@ struct GamepadAdded {
   uint32_t num_buttons;
   uint32_t num_axes;
   uint32_t num_haptics;
+  // Bitmask of the GamepadHapticEffectType values the vibrationActuator
+  // supports (see GamepadHapticEffectTypeBit).
+  uint32_t supported_haptic_effects;
   uint32_t num_lights;
   uint32_t num_touches;
 };
