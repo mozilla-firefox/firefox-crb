@@ -717,14 +717,15 @@ void GamepadManager::StopHaptics(GamepadHandle aHandle) {
 void GamepadManager::PlayHapticEffect(
     GamepadHandle aHandle, uint32_t aHapticIndex, GamepadHapticEffectType aType,
     uint64_t aDuration, uint64_t aStartDelay, double aStrongMagnitude,
-    double aWeakMagnitude, Promise* aPromise) {
+    double aWeakMagnitude, double aLeftTrigger, double aRightTrigger,
+    Promise* aPromise) {
   // The channel can be gone (e.g. during shutdown); resolve rather than leave
   // the promise pending forever.
   if (mChannelChild) {
     mChannelChild->AddPromise(mPromiseID, aPromise);
     mChannelChild->SendPlayHaptic(aHandle, aHapticIndex, aType, aDuration,
                                   aStartDelay, aStrongMagnitude, aWeakMagnitude,
-                                  mPromiseID);
+                                  aLeftTrigger, aRightTrigger, mPromiseID);
   } else {
     // Queued rather than resolved inline: per the playEffect() algorithm,
     // step 8.2 must resolve via a queued global task, matching

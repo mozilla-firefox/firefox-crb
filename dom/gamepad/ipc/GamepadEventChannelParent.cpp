@@ -85,7 +85,7 @@ mozilla::ipc::IPCResult GamepadEventChannelParent::RecvVibrateHaptic(
                                  duration, 0.0, double(kMaxHapticDurationMs)));
   PlayGamepadHapticEffect(aHandle, aHapticIndex,
                           GamepadHapticEffectType::Dual_rumble, durationMs, 0,
-                          intensity, intensity, kNoHapticToken);
+                          intensity, intensity, 0.0, 0.0, kNoHapticToken);
 
   if (SendReplyGamepadPromise(aPromiseID)) {
     return IPC_OK();
@@ -118,14 +118,16 @@ mozilla::ipc::IPCResult GamepadEventChannelParent::RecvPlayHaptic(
     const Tainted<uint32_t>& aHapticIndex,
     const GamepadHapticEffectType& aEffectType, const uint64_t& aDuration,
     const uint64_t& aStartDelay, const double& aStrongMagnitude,
-    const double& aWeakMagnitude, const uint32_t& aPromiseID) {
+    const double& aWeakMagnitude, const double& aLeftTrigger,
+    const double& aRightTrigger, const uint32_t& aPromiseID) {
   RefPtr<GamepadPlatformService> service =
       GamepadPlatformService::GetParentService();
   MOZ_ASSERT(service);
 
   uint64_t token = service->RegisterHapticPromise(this, aPromiseID);
   PlayGamepadHapticEffect(aHandle, aHapticIndex, aEffectType, aDuration,
-                          aStartDelay, aStrongMagnitude, aWeakMagnitude, token);
+                          aStartDelay, aStrongMagnitude, aWeakMagnitude,
+                          aLeftTrigger, aRightTrigger, token);
   return IPC_OK();
 }
 
