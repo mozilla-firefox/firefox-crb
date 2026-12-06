@@ -75,6 +75,19 @@ export class CreditCardRecord {
   }
 
   /**
+   * Drop the nickname unless nicknames are available. Applied to each record
+   * the Rust store reads out, unless the read is raw, and to every record a
+   * store normalises before writing it.
+   *
+   * @param {object} creditCard
+   */
+  static stripLabelWhenDisabled(creditCard) {
+    if (!FormAutofill.isCreditCardNicknameAvailable) {
+      delete creditCard["cc-label"];
+    }
+  }
+
+  /**
    * Computes derived fields from the basic fields in the CreditCard object.
    *
    * @param {object} creditCard The credit card object
@@ -125,6 +138,7 @@ export class CreditCardRecord {
     this.#normalizeCCExpirationDateFields(creditCard);
     this.#normalizeCCTypeFields(creditCard);
     this.#normalizeCCSecurityCodeFields(creditCard);
+    this.#normalizeCCLabelFields(creditCard);
   }
 
   static #normalizeCCNameFields(creditCard) {
@@ -184,5 +198,14 @@ export class CreditCardRecord {
     } else {
       delete creditCard["cc-csc"];
     }
+  }
+
+  static #normalizeCCLabelFields(creditCard) {
+    this.stripLabelWhenDisabled(creditCard);
+    if (!("cc-label" in creditCard)) {
+      return;
+    }
+    // An empty value is kept: an update reads it as clearing the nickname.
+    creditCard["cc-label"] = String(creditCard["cc-label"] ?? "").trim();
   }
 }
