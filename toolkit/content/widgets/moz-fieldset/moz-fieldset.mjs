@@ -25,6 +25,7 @@ const HEADING_LEVEL_TEMPLATES = {
  * Fieldset wrapper to lay out form inputs consistently.
  *
  * @tagname moz-fieldset
+ * @slot badge - A custom badge shown after the label when the badge property isn't set.
  */
 export class MozFieldset extends MozLitElement {
   static properties = {
@@ -213,7 +214,7 @@ export class MozFieldset extends MozLitElement {
 
   badgeTemplate() {
     if (!this.badge) {
-      return "";
+      return html`<slot name="badge"></slot>`;
     }
     return html`<moz-badge type=${this.badge}></moz-badge>`;
   }
