@@ -5130,6 +5130,7 @@ nsresult QuotaManager::InitializeOrigin(
 
   ClientUsageArray clientUsages;
   int64_t maxLastModifiedTime = kDefaultLastAccessTime;
+  bool localStorageInitialized = false;
 
   // A keeper to defer the return only in Nightly, so that the telemetry data
   // for whole profile can be collected
@@ -5151,7 +5152,8 @@ nsresult QuotaManager::InitializeOrigin(
               QM_TRY(
                   ([this, &file, trackQuota, aOriginIsNew, &aFullOriginMetadata,
                     &clientUsages,
-                    &maxLastModifiedTime]() -> Result<Ok, nsresult> {
+                    &maxLastModifiedTime,
+                    &localStorageInitialized]() -> Result<Ok, nsresult> {
                     QM_TRY_INSPECT(const auto& leafName,
                                    MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
                                        nsAutoString, file, GetLeafName));
@@ -5224,6 +5226,10 @@ nsresult QuotaManager::InitializeOrigin(
                                       aOriginIsNew)));
                         }
 
+                        if (clientType == Client::LS) {
+                          localStorageInitialized = true;
+                        }
+
                         break;
                       }
 
@@ -5272,6 +5278,17 @@ nsresult QuotaManager::InitializeOrigin(
     return statusKeeper;
   }
 #endif
+
+  if (!localStorageInitialized && NextGenLocalStorageEnabled() &&
+      (aFullOriginMetadata.mPersistenceType == PERSISTENCE_TYPE_DEFAULT ||
+       aFullOriginMetadata.mPersistenceType == PERSISTENCE_TYPE_PRIVATE)) {
+    QM_TRY_INSPECT(
+        const auto& usageInfo,
+        (*mClients)[Client::LS]->InitOrigin(
+            aFullOriginMetadata.mPersistenceType, aFullOriginMetadata,
+            /* aCanceled */ Atomic<bool>(false), aOriginIsNew));
+    clientUsages[Client::LS] = usageInfo.TotalUsage();
+  }
 
   if (trackQuota) {
     const auto usage = std::accumulate(
