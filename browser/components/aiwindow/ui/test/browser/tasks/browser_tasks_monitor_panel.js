@@ -310,7 +310,7 @@ describe("Monitor panel", () => {
 
       Assert.deepEqual(
         sectionLabels(contents),
-        ["smartwindow-monitor-panel-watching"],
+        ["smartwindow-monitor-panel-recent"],
         "A failed check does not open a New matches section"
       );
       const result = contents.shadowRoot.querySelector(".monitor-row-result");
@@ -355,7 +355,7 @@ describe("Monitor panel", () => {
         sectionLabels(contents),
         [
           "smartwindow-monitor-panel-new-matches",
-          "smartwindow-monitor-panel-watching",
+          "smartwindow-monitor-panel-recent",
         ],
         "The New matches section is listed above Recent"
       );
@@ -390,7 +390,7 @@ describe("Monitor panel", () => {
 
       Assert.deepEqual(
         sectionLabels(contents),
-        ["smartwindow-monitor-panel-watching"],
+        ["smartwindow-monitor-panel-recent"],
         "Reopening drops the New matches section"
       );
       Assert.deepEqual(

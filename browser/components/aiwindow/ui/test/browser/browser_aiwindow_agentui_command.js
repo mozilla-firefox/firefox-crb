@@ -315,7 +315,7 @@ add_task(async function test_cancel_monitor_replaces_setup_message() {
   Assert.equal(message.content.link, null, "No tasks link is carried over");
   Assert.equal(message.toolUIDraft, null, "The in-progress draft is dropped");
 
-  const l10n = new Localization(["preview/aiWindow.ftl"], true);
+  const l10n = new Localization(["browser/aiWindow.ftl"], true);
   Assert.ok(
     l10n.formatValueSync("smartwindow-agent-monitor-canceled"),
     "The cancellation message has a localized string"

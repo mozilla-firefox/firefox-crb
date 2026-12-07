@@ -58,7 +58,7 @@ const lazy = XPCOMUtils.declareLazy({
     }),
   l10n: () =>
     new Localization(
-      ["preview/aiWindow.ftl", "toolkit/branding/brandings.ftl"],
+      ["browser/aiWindow.ftl", "toolkit/branding/brandings.ftl"],
       true
     ),
 });
@@ -1211,11 +1211,14 @@ export const MonitorAgent = {
    */
   _notifyMonitorCreated(monitor) {
     const executionSeq = monitor.runCount;
+    const extraCount = monitor.watchUrls.length - 1;
     const shown = this._showMonitorAlert(monitor, {
-      textId: "ai-tasks-monitor-created-notification-body",
+      textId: extraCount
+        ? "ai-tasks-monitor-created-notification-body"
+        : "ai-tasks-monitor-created-notification-body-single",
       textArgs: {
         site: URL.parse(monitor.watchUrls[0])?.hostname ?? "",
-        extraCount: monitor.watchUrls.length - 1,
+        extraCount,
       },
       onClick: action => {
         if (!action) {

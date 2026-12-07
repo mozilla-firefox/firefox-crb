@@ -53,7 +53,7 @@ const lazy = XPCOMUtils.declareLazy({
       logModule: "AgentUI",
       maxLogLevelPref: "browser.smartwindow.agentUI.logLevel",
     }),
-  l10n: () => new Localization(["preview/aiWindow.ftl"], true),
+  l10n: () => new Localization(["browser/aiWindow.ftl"], true),
 });
 
 /**

@@ -4,7 +4,7 @@
 
 const localization = new Localization(
   [
-    "preview/aiWindow.ftl",
+    "browser/aiWindow.ftl",
     "branding/brand.ftl",
     "toolkit/branding/brandings.ftl",
   ],
