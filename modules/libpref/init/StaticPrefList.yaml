@@ -15994,6 +15994,13 @@
   value: false
   mirror: always
 
+# Send DNS prefetches from content processes to the parent over PBackground,
+# so they don't wait for the parent's main thread.
+- name: network.dns.prefetch_off_main_thread
+  type: RelaxedAtomicBool
+  value: false
+  mirror: always
+
 # Max time to shutdown the resolver threads
 - name: network.dns.resolver_shutdown_timeout_ms
   type: uint32_t
