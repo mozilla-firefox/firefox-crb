@@ -18,8 +18,7 @@ function config(codec, width, height) {
   return { codec, width, height, bitrate: 1000000, framerate: 30 };
 }
 
-// Even: an odd-width I420 VideoFrame cannot be constructed, so the odd size has
-// to come from the encoder configuration and be scaled to.
+// U and V have ceil(width / 2) samples per row and ceil(height / 2) rows.
 function makeI420Frame(width, height) {
   const chromaWidth = Math.ceil(width / 2);
   const chromaHeight = Math.ceil(height / 2);
@@ -79,9 +78,11 @@ async function expectEncodes(codec, width, height) {
   const state = makeEncoder();
   state.encoder.configure(cfg);
 
-  const frame = makeI420Frame(64, 64);
-  state.encoder.encode(frame, { keyFrame: true });
-  frame.close();
+  // One frame of the configured size, and one that has to be scaled to it.
+  for (const frame of [makeI420Frame(width, height), makeI420Frame(64, 64)]) {
+    state.encoder.encode(frame, { keyFrame: true });
+    frame.close();
+  }
   await state.encoder.flush();
 
   is(state.error, null, `${label}: encoder should not report an error`);
@@ -95,9 +96,11 @@ add_task(async function h264RefusesOddDimensions() {
   await expectRefused(kH264, 65, 65);
 });
 
-add_task(async function vpxEncodesOddWidth() {
+add_task(async function vpxEncodesOddDimensions() {
   for (const codec of ["vp8", "vp09.00.10.08"]) {
     await expectEncodes(codec, 65, 64);
+    await expectEncodes(codec, 64, 65);
+    await expectEncodes(codec, 65, 65);
     await expectEncodes(codec, 64, 64);
   }
 });
