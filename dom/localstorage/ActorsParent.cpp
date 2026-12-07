@@ -891,8 +891,8 @@ nsresult SetShadowJournalMode(mozIStorageConnection* aConnection) {
   return NS_OK;
 }
 
-Result<nsCOMPtr<mozIStorageConnection>, nsresult> CreateShadowStorageConnection(
-    const nsAString& aBasePath) {
+[[maybe_unused]] Result<nsCOMPtr<mozIStorageConnection>, nsresult>
+CreateShadowStorageConnection(const nsAString& aBasePath) {
   MOZ_ASSERT(IsOnIOThread() || IsOnGlobalConnectionThread());
   MOZ_ASSERT(!aBasePath.IsEmpty());
 
@@ -2877,7 +2877,7 @@ using UsageHashtable = nsTHashMap<nsCStringHashKey, int64_t>;
 StaticAutoPtr<ArchivedOriginHashtable> gArchivedOrigins;
 
 // Can only be touched on the Quota Manager I/O thread.
-bool gInitializedShadowStorage = false;
+[[maybe_unused]] bool gInitializedShadowStorage = false;
 
 StaticAutoPtr<LSInitializationInfo> gInitializationInfo;
 
@@ -4135,18 +4135,6 @@ nsresult Connection::EnsureStorageConnection() {
                     *directoryEntry, *usageFile, Origin(),
                     [] { MOZ_ASSERT_UNREACHABLE(); }, mMaybeCipherKey,
                     []() -> Result<Ok, nsresult> { return Ok{}; }));
-
-  MOZ_ASSERT(mQuotaClient);
-
-  MutexAutoLock shadowDatabaseLock(mQuotaClient->ShadowDatabaseMutex());
-
-  nsCOMPtr<mozIStorageConnection> shadowConnection;
-  if (!gInitializedShadowStorage) {
-    QM_TRY_UNWRAP(shadowConnection,
-                  CreateShadowStorageConnection(quotaManager->GetBasePath()));
-
-    gInitializedShadowStorage = true;
-  }
 
   autoRemove.release();
 
@@ -7405,21 +7393,9 @@ nsresult PrepareDatastoreOp::DatabaseWork() {
       mArchivedOriginScope->RemoveMatches(gArchivedOrigins);
     }
 
-    nsCOMPtr<mozIStorageConnection> shadowConnection;
-    if (!gInitializedShadowStorage) {
-      QM_TRY_UNWRAP(shadowConnection,
-                    CreateShadowStorageConnection(quotaManager->GetBasePath()));
-
-      gInitializedShadowStorage = true;
-    }
-
     // Must close connections before dispatching otherwise we might race with
     // the connection thread which needs to open the same databases.
     MOZ_ALWAYS_SUCCEEDS(connection->Close());
-
-    if (shadowConnection) {
-      MOZ_ALWAYS_SUCCEEDS(shadowConnection->Close());
-    }
 
     SleepIfEnabled(
         StaticPrefs::dom_storage_databaseInitialization_pauseOnIOThreadMs());
