@@ -140,10 +140,6 @@ class NeckoParent : public PNeckoParent {
       PBrowserParent* aBrowser, const IPC::SerializedLoadContext& aSerialized,
       nsIURI* aURI, nsIPrincipal* aPrincipal,
       Maybe<OriginAttributes>&& aOriginAttributes, const bool& aAnonymous);
-  mozilla::ipc::IPCResult RecvHTMLDNSPrefetch(
-      const nsAString& hostname, const bool& isHttps,
-      const OriginAttributes& aOriginAttributes,
-      const nsIDNSService::DNSFlags& flags);
   mozilla::ipc::IPCResult RecvHTMLDNSPrefetchBatch(
       nsTArray<HTMLDNSPrefetchArgs>&& aPrefetches);
   mozilla::ipc::IPCResult RecvCancelHTMLDNSPrefetch(
