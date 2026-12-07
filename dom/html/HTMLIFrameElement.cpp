@@ -309,6 +309,8 @@ void HTMLIFrameElement::RefreshPermissionsPolicy(bool aParseAllowAttribute) {
     GetAttr(nsGkAtoms::allow, allow);
 
     if (!allow.IsEmpty()) {
+      OwnerDoc()->SetUseCounter(
+          UseCounter::eUseCounter_custom_PermissionsPolicyAllowAttribute);
       // Set or reset the PermissionsPolicy directives.
       mPermissionsPolicy->SetDeclaredAttributePolicy(OwnerDoc(), allow,
                                                      NodePrincipal(), origin);
