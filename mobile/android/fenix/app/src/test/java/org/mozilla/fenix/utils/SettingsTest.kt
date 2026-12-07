@@ -28,6 +28,7 @@ import mozilla.components.feature.sitepermissions.SitePermissionsRules.Action.AS
 import mozilla.components.feature.sitepermissions.SitePermissionsRules.Action.BLOCKED
 import mozilla.components.feature.sitepermissions.SitePermissionsRules.AutoplayAction
 import mozilla.components.support.test.robolectric.testContext
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -38,6 +39,7 @@ import org.junit.runner.RunWith
 import org.mozilla.fenix.R
 import org.mozilla.fenix.browser.browsingmode.BrowsingMode
 import org.mozilla.fenix.components.toolbar.ToolbarPosition
+import org.mozilla.fenix.nimbus.AccountSyncDecoupleM1
 import org.mozilla.fenix.nimbus.AutomotiveSensitiveData
 import org.mozilla.fenix.nimbus.DefaultBrowserPrompt
 import org.mozilla.fenix.nimbus.FakeNimbusEventStore
@@ -74,6 +76,11 @@ class SettingsTest {
     @Before
     fun setUp() {
         settings = Settings(testContext)
+    }
+
+    @After
+    fun tearDown() {
+        FxNimbus.features.accountSyncDecoupleM1.withCachedValue(null)
     }
 
     @Test
@@ -1773,5 +1780,30 @@ class SettingsTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(listOf(false, true), values)
+    }
+
+    @Test
+    fun `GIVEN per-device-notice-enabled flag is false WHEN reading perDeviceSyncNoticeEnabled THEN it returns false`() {
+        FxNimbus.features.accountSyncDecoupleM1.withCachedValue(AccountSyncDecoupleM1(perDeviceNoticeEnabled = false))
+
+        assertFalse(settings.perDeviceSyncNoticeEnabled)
+    }
+
+    @Test
+    fun `GIVEN per-device-notice-enabled flag is true WHEN reading perDeviceSyncNoticeEnabled THEN it returns true`() {
+        FxNimbus.features.accountSyncDecoupleM1.withCachedValue(AccountSyncDecoupleM1(perDeviceNoticeEnabled = true))
+
+        assertTrue(settings.perDeviceSyncNoticeEnabled)
+    }
+
+    @Test
+    fun `GIVEN per-device-notice-enabled flag is false WHEN perDeviceSyncNoticeEnabled is set manually THEN it returns the manual value`() {
+        FxNimbus.features.accountSyncDecoupleM1.withCachedValue(AccountSyncDecoupleM1(perDeviceNoticeEnabled = false))
+
+        assertFalse(settings.perDeviceSyncNoticeEnabled)
+
+        settings.perDeviceSyncNoticeEnabled = true
+
+        assertTrue(settings.perDeviceSyncNoticeEnabled)
     }
 }
