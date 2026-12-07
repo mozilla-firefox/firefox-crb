@@ -56,7 +56,7 @@ bool NextGenLocalStorageEnabled() {
       gNextGenLocalStorageEnabled = enabled ? 1 : 0;
     }
 
-    return !!gNextGenLocalStorageEnabled;
+    return true;
   }
 
   return CachedNextGenLocalStorageEnabled();
@@ -73,7 +73,14 @@ void RecvInitNextGenLocalStorageEnabled(const bool aEnabled) {
 bool CachedNextGenLocalStorageEnabled() {
   MOZ_ASSERT(gNextGenLocalStorageEnabled != -1);
 
-  return !!gNextGenLocalStorageEnabled;
+  return true;
+}
+
+bool LegacyLocalStorageRequested() {
+  MOZ_ASSERT(XRE_IsParentProcess());
+  MOZ_ASSERT(gNextGenLocalStorageEnabled != -1);
+
+  return !gNextGenLocalStorageEnabled;
 }
 
 Result<std::pair<nsCString, nsCString>, nsresult> GenerateOriginKey2(
