@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import mozilla.components.compose.base.annotation.FlexibleWindowPreview
@@ -69,12 +71,19 @@ fun UngroupTabGroupConfirmationDialog(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = FirefoxTheme.layout.space.static100),
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .toggleable(
+                                value = dontAskAgain,
+                                role = Role.Checkbox,
+                                onValueChange = { dontAskAgain = it },
+                            )
+                            .padding(vertical = FirefoxTheme.layout.space.static100)
+                            .testTag(TabGroupsTestTag.UNGROUP_DIALOG_DONT_ASK_AGAIN_CHECKBOX),
                 ) {
                     Checkbox(
                         checked = dontAskAgain,
-                        onCheckedChange = { dontAskAgain = it },
-                        modifier = Modifier.testTag(TabGroupsTestTag.UNGROUP_DIALOG_DONT_ASK_AGAIN_CHECKBOX),
+                        onCheckedChange = null,
                     )
                     Text(
                         text = stringResource(R.string.ungroup_tab_group_confirmation_dialog_dont_ask_again),
