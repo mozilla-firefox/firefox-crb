@@ -565,6 +565,9 @@ Result<nsCOMPtr<mozIStorageConnection>, nsresult> CreateStorageConnection(
                 MOZ_TO_RESULT_INVOKE_MEMBER(connection, GetSchemaVersion));
 
   QM_TRY(OkIf(schemaVersion <= kSQLiteSchemaVersion), Err(NS_ERROR_FAILURE));
+  QM_TRY(OkIf(schemaVersion == 0 || schemaVersion == MakeSchemaVersion(4, 0) ||
+              schemaVersion == kSQLiteSchemaVersion),
+         Err(NS_ERROR_FILE_CORRUPTED));
 
   if (schemaVersion != kSQLiteSchemaVersion) {
     const bool newDatabase = !schemaVersion;
