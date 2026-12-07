@@ -222,14 +222,8 @@ class MOZ_STACK_CLASS LSNotifyInfo {
 };
 
 /**
- * A check of LSNG being enabled, the value is latched once initialized so
- * changing the preference during runtime has no effect. May be called on any
- * thread in the parent process, but you should call
- * CachedNextGenLocalStorageEnabled if you know that NextGenLocalStorageEnabled
- * was already called because it is faster. May be called on any thread in
- * content processes, but you should call CachedNextGenLocalStorageEnabled
- * directly if you know you are in a content process because it is slightly
- * faster.
+ * LSNG is always enabled. This also initializes the latched legacy preference
+ * used by LegacyLocalStorageRequested in the parent process.
  */
 bool NextGenLocalStorageEnabled();
 
@@ -244,6 +238,8 @@ void RecvInitNextGenLocalStorageEnabled(const bool aEnabled);
  * Cached any-thread version of NextGenLocalStorageEnabled().
  */
 bool CachedNextGenLocalStorageEnabled();
+
+bool LegacyLocalStorageRequested();
 
 /**
  * Returns a success value containing a pair of origin attribute suffix and

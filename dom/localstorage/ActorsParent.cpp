@@ -853,6 +853,29 @@ Result<nsCOMPtr<nsIFile>, nsresult> GetUsageJournalFile(
   return usageJournalFile;
 }
 
+/**
+ * True when the legacy backend is requested and the profile still holds a
+ * webappsstore.sqlite. The file is never read; its presence is the only sign
+ * that an origin without LSNG data may have been written by the legacy
+ * backend.
+ */
+Result<bool, nsresult> LegacyDataMayExist() {
+  AssertIsOnIOThread();
+
+  if (!LegacyLocalStorageRequested()) {
+    return false;
+  }
+
+  QuotaManager* quotaManager = QuotaManager::Get();
+  MOZ_ASSERT(quotaManager);
+
+  QM_TRY_UNWRAP(auto file, QM_NewLocalFile(quotaManager->GetBasePath()));
+
+  QM_TRY(MOZ_TO_RESULT(file->Append(u"webappsstore.sqlite"_ns)));
+
+  QM_TRY_RETURN(MOZ_TO_RESULT_INVOKE_MEMBER(file, Exists));
+}
+
 // Checks if aFile exists and is a file. Returns true if it exists and is a
 // file, false if it doesn't exist, and an error if it exists but isn't a file.
 Result<bool, nsresult> ExistsAsFile(nsIFile& aFile) {
@@ -8471,6 +8494,9 @@ Result<UsageInfo, nsresult> QuotaClient::InitOrigin(
   QM_TRY_INSPECT(const bool& directoryExists,
                  MOZ_TO_RESULT_INVOKE_MEMBER(directory, Exists));
   if (!directoryExists) {
+    QM_TRY_INSPECT(const bool& legacyDataMayExist, LegacyDataMayExist());
+    QM_TRY(OkIf(aOriginIsNew || !legacyDataMayExist),
+           Err(NS_ERROR_FILE_CORRUPTED));
     return UsageInfo{};
   }
 
@@ -8502,6 +8528,11 @@ Result<UsageInfo, nsresult> QuotaClient::InitOrigin(
                  CloneFileAndAppend(*directory, kDataFileName));
 
   QM_TRY_INSPECT(const bool& fileExists, ExistsAsFile(*file));
+
+  if (!fileExists && !aOriginIsNew) {
+    QM_TRY_INSPECT(const bool& legacyDataMayExist, LegacyDataMayExist());
+    QM_TRY(OkIf(!legacyDataMayExist), Err(NS_ERROR_FILE_CORRUPTED));
+  }
 
   Maybe<CipherKey> maybeCipherKey;
   if (aOriginMetadata.ShouldEncrypt()) {
@@ -8610,10 +8641,12 @@ nsresult QuotaClient::InitOriginWithoutTracking(
     const AtomicBool& aCanceled, bool aOriginIsNew) {
   AssertIsOnIOThread();
 
-  // This is called when a storage/permanent/${origin}/ls directory exists. Even
-  // though this shouldn't happen with a "good" profile, we shouldn't return an
-  // error here, since that would cause origin initialization to fail. We just
-  // warn and otherwise ignore that.
+  if (!aOriginIsNew) {
+    QM_TRY_INSPECT(const bool& legacyDataMayExist, LegacyDataMayExist());
+    QM_TRY(OkIf(!legacyDataMayExist), NS_ERROR_FILE_CORRUPTED);
+  }
+
+  // LSNG does not use permanent storage.
   UNKNOWN_FILE_WARNING(NS_LITERAL_STRING_FROM_CSTRING(LS_DIRECTORY_NAME));
   return NS_OK;
 }
