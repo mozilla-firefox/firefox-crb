@@ -17,6 +17,7 @@
 #include "InterceptedHttpChannel.h"
 #include "LNAPermissionRequest.h"
 #include "LoadContextInfo.h"
+#include "NavigationalPrefetchResponse.h"
 #include "NetworkMarker.h"
 #include "ThirdPartyUtil.h"
 #include "mozilla/AntiTrackingRedirectHeuristic.h"
@@ -1431,6 +1432,60 @@ nsresult nsHttpChannel::HandleOverrideResponse() {
   return NS_OK;
 }
 
+nsresult nsHttpChannel::ServeNavigationalPrefetchResponse(
+    NavigationalPrefetchResponse* aResponse) {
+  LOG(("nsHttpChannel::ServeNavigationalPrefetchResponse [this=%p]\n", this));
+  MOZ_ASSERT(!mCachePump && !mTransactionPump);
+
+  mResponseHead = std::move(aResponse->mHead);
+  mSecurityInfo = aResponse->mSecurityInfo;
+  mNavigationalPrefetchBodyCallback = aResponse->mBodyCallback.forget();
+
+  // There is no transaction or cache entry to tell where the response came
+  // from.
+  mSelfAddr = aResponse->mSelfAddr;
+  mPeerAddr = aResponse->mPeerAddr;
+  if (aResponse->mIPAddressSpace != nsILoadInfo::IPAddressSpace::Unknown) {
+    SetIPAddressSpace(aResponse->mIPAddressSpace);
+  }
+
+  // The navigation does not use the network, as when it is served from the
+  // cache entry of a prefetch that has finished. Observers and performance
+  // timing are told the same.
+  mCacheDisposition = kCacheHit;
+  if (mCacheReadStart.IsNull()) {
+    mCacheReadStart = TimeStamp::Now();
+  }
+
+  nsRunnableMethod<nsHttpChannel>* event = nullptr;
+  nsresult rv = AsyncCall(&nsHttpChannel::AsyncOnExamineCachedResponse, &event);
+  if (NS_FAILED(rv)) {
+    LOG(("  AsyncCall failed (%08x)", static_cast<uint32_t>(rv)));
+  }
+
+  rv = nsInputStreamPump::Create(getter_AddRefs(mCachePump), aResponse->mBody,
+                                 0, 0, true);
+  if (NS_SUCCEEDED(rv)) {
+    rv = mCachePump->AsyncRead(this);
+  }
+  if (NS_FAILED(rv)) {
+    if (event) {
+      event->Revoke();
+    }
+    return rv;
+  }
+
+  uint32_t suspendCount = mSuspendCount;
+  if (LoadAsyncResumePending()) {
+    ++suspendCount;
+  }
+  while (suspendCount--) {
+    mCachePump->Suspend();
+  }
+
+  return NS_OK;
+}
+
 nsresult nsHttpChannel::Connect() {
   LOG(("nsHttpChannel::Connect [this=%p]\n", this));
 
@@ -1454,6 +1509,12 @@ nsresult nsHttpChannel::Connect() {
   // immediately with a response built using the data from mOverrideResponse.
   if (mOverrideResponse) {
     return HandleOverrideResponse();
+  }
+
+  // A service worker has declined the navigation by now.
+  if (RefPtr<NavigationalPrefetchResponse> response =
+          TakeNavigationalPrefetchResponse()) {
+    return ServeNavigationalPrefetchResponse(response);
   }
 
   // Don't allow resuming when cache must be used
@@ -1745,6 +1806,11 @@ void nsHttpChannel::ReleaseListeners() {
   mChannelClassifier = nullptr;
   mWarningReporter = nullptr;
   mEarlyHintObserver = nullptr;
+  mNavigationalPrefetchResponse = nullptr;
+  if (nsCOMPtr<nsIInterceptedBodyCallback> callback =
+          mNavigationalPrefetchBodyCallback.forget()) {
+    callback->BodyComplete(mStatus);
+  }
   mWebTransportSessionEventListener = nullptr;
 
   for (StreamFilterRequest& request : mStreamFilterRequests) {
@@ -2336,6 +2402,10 @@ nsresult nsHttpChannel::CallOnStartRequest() {
   MOZ_RELEASE_ASSERT(!LoadRequireCORSPreflight() || LoadIsCorsPreflightDone(),
                      "CORS preflight must have been finished by the time we "
                      "call OnStartRequest");
+
+  // This channel has a response of its own, so the navigation did not get to
+  // the URL of a redirected prefetch's response.
+  DropNavigationalPrefetchResponse();
 
   MOZ_RELEASE_ASSERT(mCanceled || LoadProcessCrossOriginSecurityHeadersCalled(),
                      "Security headers need to have been processed before "
@@ -6945,6 +7015,19 @@ nsresult nsHttpChannel::SetupReplacementChannel(nsIURI* newURI,
   rv = CheckRedirectLimit(newURI, redirectFlags);
   NS_ENSURE_SUCCESS(rv, rv);
 
+  // A redirected prefetch is served by the channel for its response's URL,
+  // which the navigation gets to by replaying the prefetch's redirects.
+  if (RefPtr<NavigationalPrefetchResponse> response =
+          mNavigationalPrefetchResponse.forget()) {
+    RefPtr<nsHttpChannel> httpChannelImpl = do_QueryObject(newChannel);
+    if (httpChannelImpl && response->FollowsRedirect(redirectFlags)) {
+      httpChannelImpl->mNavigationalPrefetchResponse = response.forget();
+    } else {
+      nsCOMPtr<nsILoadInfo> newLoadInfo = newChannel->LoadInfo();
+      newLoadInfo->SetActivatedFromNavigationalPrefetch(false);
+    }
+  }
+
   // pass on the early hint observer to be able to process `103 Early Hints`
   // responses after cross origin redirects
   if (mEarlyHintObserver) {
@@ -9376,6 +9459,19 @@ nsresult nsHttpChannel::ProcessLNAActions() {
   return request->RequestPermission();
 }
 
+void nsHttpChannel::SetIPAddressSpace(nsILoadInfo::IPAddressSpace aSpace) {
+  mLoadInfo->SetIpAddressSpace(aSpace);
+  ExtContentPolicyType type = mLoadInfo->GetExternalContentPolicyType();
+  if (type == ExtContentPolicy::TYPE_DOCUMENT ||
+      type == ExtContentPolicy::TYPE_SUBDOCUMENT) {
+    RefPtr<mozilla::dom::BrowsingContext> bc;
+    mLoadInfo->GetTargetBrowsingContext(getter_AddRefs(bc));
+    if (bc) {
+      bc->SetCurrentIPAddressSpace(aSpace);
+    }
+  }
+}
+
 void nsHttpChannel::UpdateCurrentIpAddressSpace() {
   if (!mTransaction) {
     return;
@@ -9390,17 +9486,10 @@ void nsHttpChannel::UpdateCurrentIpAddressSpace() {
                                       echConfigUsed);
   }
 
-  nsILoadInfo::IPAddressSpace docAddressSpace = mPeerAddr.GetIpAddressSpace();
-  mLoadInfo->SetIpAddressSpace(docAddressSpace);
+  SetIPAddressSpace(mPeerAddr.GetIpAddressSpace());
   ExtContentPolicyType type = mLoadInfo->GetExternalContentPolicyType();
   if (type == ExtContentPolicy::TYPE_DOCUMENT ||
       type == ExtContentPolicy::TYPE_SUBDOCUMENT) {
-    RefPtr<mozilla::dom::BrowsingContext> bc;
-    mLoadInfo->GetTargetBrowsingContext(getter_AddRefs(bc));
-    if (bc) {
-      bc->SetCurrentIPAddressSpace(docAddressSpace);
-    }
-
     if (mCacheEntry) {
       // store the ipaddr information into the cache metadata entry
       if (mPeerAddr.GetIpAddressSpace() !=
@@ -11266,6 +11355,14 @@ nsHttpChannel::GetPreferCacheLoadOverBypass(bool* aPreferCacheLoadOverBypass) {
   return NS_OK;
 }
 
+nsresult nsHttpChannel::SetNavigationalPrefetchResponse(
+    already_AddRefed<NavigationalPrefetchResponse> aResponse) {
+  RefPtr<NavigationalPrefetchResponse> response = aResponse;
+  ENSURE_CALLED_BEFORE_ASYNC_OPEN();
+  mNavigationalPrefetchResponse = std::move(response);
+  return NS_OK;
+}
+
 nsresult nsHttpChannel::SetNavigationalPrefetchCacheURI(nsIURI* aURI) {
   ENSURE_CALLED_BEFORE_ASYNC_OPEN();
   mNavigationalPrefetchCacheURI = aURI;
@@ -12570,6 +12667,33 @@ NS_IMPL_ISUPPORTS(CopyNonDefaultHeaderVisitor, nsIHttpHeaderVisitor)
 
 }  // anonymous namespace
 
+already_AddRefed<NavigationalPrefetchResponse>
+nsHttpChannel::TakeNavigationalPrefetchResponse() {
+  if (!mNavigationalPrefetchResponse) {
+    return nullptr;
+  }
+  // A cache-bypassing reload wants a new response.
+  if (BYPASS_LOCAL_CACHE(mLoadFlags, LoadPreferCacheLoadOverBypass())) {
+    DropNavigationalPrefetchResponse();
+    return nullptr;
+  }
+  // Keep the response if this is not its channel: the channel may yet be
+  // redirected to the response's URL.
+  if (!mNavigationalPrefetchResponse->IsServedByChannelFor(mURI)) {
+    return nullptr;
+  }
+  return mNavigationalPrefetchResponse.forget();
+}
+
+void nsHttpChannel::DropNavigationalPrefetchResponse() {
+  if (!mNavigationalPrefetchResponse) {
+    return;
+  }
+  LOG(("nsHttpChannel::DropNavigationalPrefetchResponse [this=%p]", this));
+  mNavigationalPrefetchResponse = nullptr;
+  mLoadInfo->SetActivatedFromNavigationalPrefetch(false);
+}
+
 nsresult nsHttpChannel::RedirectToInterceptedChannel() {
   nsCOMPtr<nsINetworkInterceptController> controller;
   GetCallback(controller);
@@ -12585,9 +12709,19 @@ nsresult nsHttpChannel::RedirectToInterceptedChannel() {
       mURI, mCaps, static_cast<nsProxyInfo*>(mProxyInfo.get()),
       mProxyResolveFlags, mProxyURI, mChannelId, redirectLoadInfo);
 
+  // A service worker gets the navigation first. The intercepted channel keeps
+  // the prefetch's response for the case that the worker does not respond.
+  RefPtr<NavigationalPrefetchResponse> pendingResponse =
+      mNavigationalPrefetchResponse.forget();
+
   rv = SetupReplacementChannel(mURI, intercepted, true,
                                nsIChannelEventSink::REDIRECT_INTERNAL);
   NS_ENSURE_SUCCESS(rv, rv);
+
+  if (pendingResponse) {
+    intercepted->SetPendingNavigationalPrefetchResponse(
+        pendingResponse.forget());
+  }
 
   // Some APIs, like fetch(), allow content to set non-standard headers.
   // Normally these APIs are responsible for copying these headers across

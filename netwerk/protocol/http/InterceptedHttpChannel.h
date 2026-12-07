@@ -6,6 +6,7 @@
 #define mozilla_net_InterceptedHttpChannel_h
 
 #include "HttpBaseChannel.h"
+#include "NavigationalPrefetchResponse.h"
 #include "nsIAsyncVerifyRedirectCallback.h"
 #include "nsICacheInfoChannel.h"
 #include "nsIInputStream.h"
@@ -77,6 +78,7 @@ class InterceptedHttpChannel final
   nsCOMPtr<nsIInterceptedBodyCallback> mBodyCallback;
   nsCOMPtr<nsICacheInfoChannel> mSynthesizedCacheInfo;
   RefPtr<nsInputStreamPump> mPump;
+  RefPtr<NavigationalPrefetchResponse> mPendingPrefetchResponse;
   TimeStamp mInterceptedChannelCreationTimestamp;
 
   // For the profiler markers
@@ -228,6 +230,12 @@ class InterceptedHttpChannel final
   static already_AddRefed<InterceptedHttpChannel> CreateForInterception(
       PRTime aCreationTime, const TimeStamp& aCreationTimestamp,
       const TimeStamp& aAsyncOpenTimestamp);
+
+  // An in-flight prefetch's response, carried for a navigation that a service
+  // worker gets first: handed to the fallback channel if the worker does not
+  // respond, dropped if it does.
+  void SetPendingNavigationalPrefetchResponse(
+      already_AddRefed<NavigationalPrefetchResponse> aResponse);
 
   static already_AddRefed<InterceptedHttpChannel> CreateForSynthesis(
       const nsHttpResponseHead* aHead, nsIInputStream* aBody,
