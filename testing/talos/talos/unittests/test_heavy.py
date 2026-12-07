@@ -9,13 +9,14 @@ import sys
 import tarfile
 import time
 import types
+from pathlib import Path
 from unittest import mock
 
 import mozunit
 import pytest
 
 sys.modules.setdefault(
-    "xdg", types.SimpleNamespace(xdg_config_home=lambda: os.path.expanduser("~"))
+    "xdg", types.SimpleNamespace(xdg_config_home=lambda: str(Path("~").expanduser()))
 )
 
 from talos import heavy  # noqa: E402
@@ -108,12 +109,10 @@ def download():
 
 def test_download_profile(tmp_path, download, log):
     target = heavy.download_profile("simple", profiles_dir=str(tmp_path / "p"))
-    assert target == os.path.join(str(tmp_path / "p"), "simple")
-    with open(os.path.join(target, "prefs.js"), "rb") as f:
+    assert target == str(tmp_path / "p" / "simple")
+    with open(Path(target, "prefs.js"), "rb") as f:
         assert f.read() == b"user_pref('a', 1);"
-    assert os.path.exists(
-        os.path.join(str(tmp_path / "p"), ".cache", "today-simple.tgz")
-    )
+    assert (tmp_path / "p" / ".cache" / "today-simple.tgz").exists()
     download.follow.assert_called_once_with(heavy.TC_LINK % "simple")
     download.session.get.assert_called_once_with(
         "https://real/url", stream=True, timeout=20
@@ -143,14 +142,14 @@ def test_download_profile_default_dir_xdg(tmp_path, download, monkeypatch):
     monkeypatch.delenv("MOZ_LEGACY_HOME", raising=False)
     with mock.patch.object(heavy, "xdg_config_home", return_value=str(tmp_path)):
         target = heavy.download_profile("simple")
-    assert target == os.path.join(str(tmp_path), "mozilla", "profiles", "simple")
+    assert target == str(tmp_path / "mozilla" / "profiles" / "simple")
 
 
 def test_download_profile_default_dir_legacy(tmp_path, download, monkeypatch):
     monkeypatch.setenv("MOZ_LEGACY_HOME", "1")
     with mock.patch.object(heavy.os.path, "expanduser", return_value=str(tmp_path)):
         target = heavy.download_profile("simple")
-    assert target == os.path.join(str(tmp_path), ".mozilla", "profiles", "simple")
+    assert target == str(tmp_path / ".mozilla" / "profiles" / "simple")
 
 
 if __name__ == "__main__":

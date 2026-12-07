@@ -70,8 +70,10 @@ class FFSetup:
     @property
     def profile_data_dir(self):
         if "MOZ_DEVELOPER_REPO_DIR" in os.environ:
-            return Path(os.environ["MOZ_DEVELOPER_REPO_DIR"], "testing", "profiles")
-        return here / "profile_data"
+            return str(
+                Path(os.environ["MOZ_DEVELOPER_REPO_DIR"], "testing", "profiles")
+            )
+        return str(here / "profile_data")
 
     def _init_env(self):
         self.env = dict(os.environ)
@@ -128,11 +130,11 @@ class FFSetup:
         }
 
         # merge base profiles
-        with open(self.profile_data_dir / "profiles.json") as fh:
+        with open(Path(self.profile_data_dir, "profiles.json")) as fh:
             base_profiles = json.load(fh)["talos"]
 
         for name in base_profiles:
-            path = self.profile_data_dir / name
+            path = Path(self.profile_data_dir, name)
             LOG.info(f"Merging profile: {path}")
             profile.merge(str(path), interpolation=interpolation)
 
@@ -295,13 +297,13 @@ class FFSetup:
                 for _gcda in _gcda_files_found:
                     # want to copy the existing directory structure but put it under archive-dir
                     # need to remove preceding '/' from _gcda file name so can join the path
-                    gcda_archive_file = Path(
+                    gcda_archive_file = os.path.join(  # noqa: PTH118
                         gcov_prefix,
                         gcda_archive_folder_name,
                         self.test_config["name"],
                         _gcda.strip(gcov_prefix + "//"),
                     )
-                    gcda_archive_dest = gcda_archive_file.parent
+                    gcda_archive_dest = Path(os.path.dirname(gcda_archive_file))  # noqa: PTH120
 
                     # create archive folder, mirroring structure
                     if not gcda_archive_dest.exists():

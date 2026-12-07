@@ -5,13 +5,14 @@
 import os
 import sys
 import types
+from pathlib import Path
 from unittest import mock
 
 import mozunit
 import pytest
 
 sys.modules.setdefault(
-    "xdg", types.SimpleNamespace(xdg_config_home=lambda: os.path.expanduser("~"))
+    "xdg", types.SimpleNamespace(xdg_config_home=lambda: str(Path("~").expanduser()))
 )
 
 from talos import cmanager_base, utils  # noqa: E402
@@ -224,7 +225,7 @@ def env(tmp_path, monkeypatch):
                 "webserver": "127.0.0.1:8000",
                 "develop": True,
                 "process": "",
-                "browser_path": os.path.join("dir", "firefox"),
+                "browser_path": str(Path("dir", "firefox")),
                 "extensions": ["${talos}/ext"],
                 "bcontroller_config": "${talos}/bc.json",
                 "no_upload_results": False,
@@ -258,7 +259,9 @@ def test_run_tests_configures_browser_and_test_then_reports_success(env, capsys)
     env.webserver.assert_called_once_with("127.0.0.1:8000")
     env.webserver.return_value.start.assert_called_once_with()
     env.webserver.return_value.stop.assert_called_once_with()
-    env.output.assert_called_once_with({"output_urls": [os.path.abspath("local.json")]})
+    env.output.assert_called_once_with({
+        "output_urls": [str(Path("local.json").absolute())]
+    })
     assert "Thanks for running Talos locally" in capsys.readouterr().out
     env.log.test_end.assert_called_once_with("t1", status="OK")
 
@@ -377,8 +380,8 @@ def test_run_tests_screenshot_obj_dir(env):
     env.config["screenshot_on_failure"] = True
     os.environ["MOZ_DEVELOPER_OBJ_DIR"] = "obj"
     run(env)
-    assert env.runTest.call_args.kwargs["utility_path"] == os.path.join(
-        "obj", "dist", "bin"
+    assert env.runTest.call_args.kwargs["utility_path"] == str(
+        Path("obj", "dist", "bin")
     )
 
 

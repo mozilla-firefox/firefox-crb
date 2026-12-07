@@ -1483,8 +1483,8 @@ def test_determine_local_symbols_path_defaults_only_in_develop_mode(tmp_path):
     with mock.patch.dict(os.environ, env):
         config = {"symbols_path": None, "develop": True}
         determine_local_symbols_path(config)
-        assert config["symbols_path"] == os.path.join(
-            str(tmp_path), "dist", "crashreporter-symbols"
+        assert config["symbols_path"] == str(
+            pathlib.Path(tmp_path, "dist", "crashreporter-symbols")
         )
 
         config = {"symbols_path": "/symbols", "develop": True}
