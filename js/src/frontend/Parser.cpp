@@ -133,57 +133,54 @@ static bool ConstructorDeclaresName(FunctionBox* ctorbox,
   return false;
 }
 
-static bool GetInlinableValue(ParseNode* node, InlinedFieldValueKind* kind,
-                              double* initialValue,
-                              TaggedParserAtomIndex className,
-                              TaggedParserAtomIndex* staticMember,
-                              bool* staticMemberIsPrivate) {
+static bool IsClassName(ParseNode& node, TaggedParserAtomIndex className) {
+  return className && node.isKind(ParseNodeKind::Name) &&
+         node.as<NameNode>().name() == className;
+}
+
+static Maybe<InlinedFieldValue> GetInlinableValue(
+    ParseNode* node, TaggedParserAtomIndex className) {
   switch (node->getKind()) {
     case ParseNodeKind::TrueExpr:
-      *kind = InlinedFieldValueKind::True;
-      return true;
+      return Some(AsVariant(InlinedFieldConstant::True));
     case ParseNodeKind::FalseExpr:
-      *kind = InlinedFieldValueKind::False;
-      return true;
+      return Some(AsVariant(InlinedFieldConstant::False));
     case ParseNodeKind::NullExpr:
-      *kind = InlinedFieldValueKind::Null;
-      return true;
+      return Some(AsVariant(InlinedFieldConstant::Null));
     case ParseNodeKind::RawUndefinedExpr:
-      *kind = InlinedFieldValueKind::Undefined;
-      return true;
+      return Some(AsVariant(InlinedFieldConstant::Undefined));
     case ParseNodeKind::ArrayExpr:
-      *kind = InlinedFieldValueKind::EmptyArray;
-      return node->as<ListNode>().empty();
+      if (!node->as<ListNode>().empty()) {
+        return Nothing();
+      }
+      return Some(AsVariant(InlinedFieldConstant::EmptyArray));
     case ParseNodeKind::ObjectExpr:
-      *kind = InlinedFieldValueKind::EmptyObject;
-      return node->as<ListNode>().empty();
+      if (!node->as<ListNode>().empty()) {
+        return Nothing();
+      }
+      return Some(AsVariant(InlinedFieldConstant::EmptyObject));
     case ParseNodeKind::DotExpr: {
       auto& access = node->as<PropertyAccess>();
-      if (!className || !access.expression().isKind(ParseNodeKind::Name) ||
-          access.expression().as<NameNode>().name() != className) {
-        return false;
+      if (!IsClassName(access.expression(), className)) {
+        return Nothing();
       }
-
-      *kind = InlinedFieldValueKind::StaticRead;
-      *staticMember = access.name();
-      *staticMemberIsPrivate = false;
-      return true;
+      return Some(AsVariant(InlinedStaticRead{access.name(), false}));
     }
     case ParseNodeKind::PrivateMemberExpr: {
       auto& access = node->as<PrivateMemberAccess>();
-      if (!className || !access.expression().isKind(ParseNodeKind::Name) ||
-          access.expression().as<NameNode>().name() != className) {
-        return false;
+      if (!IsClassName(access.expression(), className)) {
+        return Nothing();
       }
-
-      *kind = InlinedFieldValueKind::StaticRead;
-      *staticMember = access.privateName().name();
-      *staticMemberIsPrivate = true;
-      return true;
+      return Some(
+          AsVariant(InlinedStaticRead{access.privateName().name(), true}));
     }
-    default:
-      *kind = InlinedFieldValueKind::Number;
-      return GetInlinableNumber(node, initialValue);
+    default: {
+      double value;
+      if (!GetInlinableNumber(node, &value)) {
+        return Nothing();
+      }
+      return Some(AsVariant(InlinedNumber{value}));
+    }
   }
 }
 
@@ -8103,7 +8100,7 @@ bool GeneralParser<ParseHandler, Unit>::finishClassConstructor(
       size_t numInlined = fields.length();
       if (ConstructorDeclaresName(ctorbox, className)) {
         for (size_t i = 0; i < fields.length(); i++) {
-          if (fields[i].valueKind == InlinedFieldValueKind::StaticRead) {
+          if (fields[i].value.template is<InlinedStaticRead>()) {
             numInlined = i;
             break;
           }
@@ -8118,7 +8115,8 @@ bool GeneralParser<ParseHandler, Unit>::finishClassConstructor(
           js::ReportOutOfMemory(fc_);
           return false;
         }
-        std::copy(fields.begin(), fields.begin() + numInlined, copy);
+        std::uninitialized_copy(fields.begin(), fields.begin() + numInlined,
+                                copy);
         inlinedFields = mozilla::Span(copy, numInlined);
       }
     }
@@ -8847,20 +8845,14 @@ GeneralParser<ParseHandler, Unit>::fieldInitializerOpt(
       bool isPlainName = propAtom && (isPrivate || !this->parserAtoms().isIndex(
                                                        propAtom, &index));
 
-      InlinedFieldValueKind valueKind;
-      double literalValue = 0;
-      TaggedParserAtomIndex staticMember;
-      bool staticMemberIsPrivate = false;
-      bool isInlinableValue =
-          GetInlinableValue(initializerExpr, &valueKind, &literalValue,
-                            className, &staticMember, &staticMemberIsPrivate);
+      Maybe<InlinedFieldValue> value =
+          GetInlinableValue(initializerExpr, className);
       bool hasMaxInlinedFields =
           classInitializedMembers.inlinableFields.length() >=
           MemberInitializers::MaxInlinedFields;
-      if (isPlainName && isInlinableValue && !hasMaxInlinedFields) {
+      if (isPlainName && value.isSome() && !hasMaxInlinedFields) {
         if (!classInitializedMembers.inlinableFields.append(
-                InlinedField{propAtom, isPrivate, valueKind, literalValue,
-                             staticMember, staticMemberIsPrivate})) {
+                InlinedField{propAtom, isPrivate, *value})) {
           js::ReportOutOfMemory(fc_);
           return errorResult();
         }

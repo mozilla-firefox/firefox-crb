@@ -9,6 +9,7 @@
 #include "mozilla/Attributes.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/Span.h"
+#include "mozilla/Variant.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -310,26 +311,32 @@ inline EvalSharedContext* SharedContext::asEvalContext() {
 
 enum class HasHeritage { No, Yes };
 
-enum class InlinedFieldValueKind : uint8_t {
-  Number,
+enum class InlinedFieldConstant : uint8_t {
   True,
   False,
   Null,
   Undefined,
   EmptyArray,
   EmptyObject,
-  StaticRead,
 };
+
+struct InlinedNumber {
+  double value;
+};
+
+// A read of a member of the class itself, as in `y = A.x` or `y = A.#x`.
+struct InlinedStaticRead {
+  TaggedParserAtomIndex member;
+  bool isPrivate;
+};
+
+using InlinedFieldValue =
+    mozilla::Variant<InlinedFieldConstant, InlinedNumber, InlinedStaticRead>;
 
 struct InlinedField {
   TaggedParserAtomIndex name;
   bool isPrivate;
-  InlinedFieldValueKind valueKind;
-  // Only meaningful when valueKind is Number.
-  double initialValue;
-  // Only meaningful when valueKind is StaticRead
-  TaggedParserAtomIndex staticMember;
-  bool staticMemberIsPrivate;
+  InlinedFieldValue value;
 };
 
 class SuspendableContext : public SharedContext {
