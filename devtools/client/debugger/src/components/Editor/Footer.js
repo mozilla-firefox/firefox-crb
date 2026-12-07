@@ -278,6 +278,22 @@ class SourceFooter extends PureComponent {
     );
   }
 
+  renderContentEditability() {
+    const { selectedSource } = this.props;
+
+    const postText = selectedSource?.isReadOnly ? "readonly" : "editable";
+    const text = L10N.getStr(`sourceFooter.${postText}`);
+    const tooltipText = L10N.getStr(`sourceFooter.tooltip.${postText}`);
+
+    return div(
+      {
+        className: "content-editability",
+        title: tooltipText,
+      },
+      `(${text})`
+    );
+  }
+
   getSourceMapLabel() {
     if (!this.props.selectedLocation) {
       return undefined;
@@ -443,6 +459,7 @@ class SourceFooter extends PureComponent {
         },
         this.renderMappedSource(),
         this.renderCursorPosition(),
+        this.renderContentEditability(),
         this.renderToggleButton()
       )
     );

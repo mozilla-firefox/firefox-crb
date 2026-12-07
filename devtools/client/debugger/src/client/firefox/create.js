@@ -277,6 +277,7 @@ function createSourceObject({
   isOriginal = false,
   isHTML = false,
   isStyleSheet = false,
+  isReadOnly = true,
   generatedSource = null,
   type,
 }) {
@@ -340,6 +341,9 @@ function createSourceObject({
 
     // True for only style sheet sources,
     isStyleSheet,
+
+    // True for sources that cannot be edited. Most sources are read-only atm except styles sheets"
+    isReadOnly,
 
     // If this is an original/pretty printed source, reference to the related generated/minimized source
     generatedSource,
