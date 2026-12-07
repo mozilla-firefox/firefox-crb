@@ -428,3 +428,31 @@ async function toggleStylesheetsVisibility(dbg) {
   clickElement(dbg, "toggleStyleSheetVisibilityButton");
   return buttonUpdated;
 }
+
+/**
+ * Asserts that the selected source is read-only or not.
+ *
+ * @param {object} dbg
+ * @param {boolean} expectedState
+ */
+async function assertFileIsReadOnly(dbg, expectedState) {
+  const isExpectedState = await waitFor(
+    async () => getCMEditor(dbg).isReadOnly() == expectedState
+  );
+  ok(
+    isExpectedState,
+    `The file should ${expectedState ? "be" : "not be"} readonly`
+  );
+
+  const contentEditabilityFooter = findElementWithSelector(
+    dbg,
+    ".source-footer .content-editability"
+  );
+
+  const expectedText = expectedState ? "(read-only)" : "(editable)";
+  is(
+    contentEditabilityFooter.textContent,
+    expectedText,
+    "The content editability footer has the expected text"
+  );
+}

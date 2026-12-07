@@ -33,6 +33,11 @@ import {
   isSelectedMappedSourceLoading,
 } from "../../selectors/index";
 
+const {
+  LocalizationProvider,
+  Localized,
+} = require("resource://devtools/client/shared/vendor/fluent-react.js");
+
 import { shouldBlackbox } from "../../utils/source";
 
 import { PaneToggleButton } from "../shared/Button/index";
@@ -278,6 +283,33 @@ class SourceFooter extends PureComponent {
     );
   }
 
+  renderContentEditability() {
+    const { selectedSource } = this.props;
+
+    if (!selectedSource) {
+      return null;
+    }
+
+    const { fluentBundles } = this.context;
+
+    // The LocalizationProvider is rendered here and not in an upper component as it
+    // would override the `l10n` context set in <App>.
+    return React.createElement(
+      LocalizationProvider,
+      { bundles: fluentBundles || [] },
+      React.createElement(
+        Localized,
+        {
+          id: selectedSource.isReadOnly
+            ? "debugger-source-footer-readonly-label"
+            : "debugger-source-footer-editable-label",
+          attrs: { title: true },
+        },
+        div({ className: "content-editability" })
+      )
+    );
+  }
+
   getSourceMapLabel() {
     if (!this.props.selectedLocation) {
       return undefined;
@@ -443,6 +475,7 @@ class SourceFooter extends PureComponent {
         },
         this.renderMappedSource(),
         this.renderCursorPosition(),
+        this.renderContentEditability(),
         this.renderToggleButton()
       )
     );
@@ -450,6 +483,7 @@ class SourceFooter extends PureComponent {
 }
 SourceFooter.contextTypes = {
   toolboxDoc: PropTypes.object,
+  fluentBundles: PropTypes.array,
 };
 // eslint-disable-next-line complexity
 const mapStateToProps = state => {
