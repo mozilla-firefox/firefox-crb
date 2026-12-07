@@ -1501,10 +1501,15 @@ features:
         description: If true, the new UI for Account Sync is shown.
         type: Boolean
         default: false
+      per-device-notice-enabled:
+        description: If true, the notice explaining per-device Sync choices is shown in Sync settings.
+        type: Boolean
+        default: false
     defaults:
       - channel: developer
         value:
           enabled: true
+          per-device-notice-enabled: true
       - channel: nightly
         value:
           enabled: true
