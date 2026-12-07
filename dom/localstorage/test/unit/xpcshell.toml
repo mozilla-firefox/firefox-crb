@@ -87,6 +87,15 @@ skip-if = [
 
 ["test_largeItems.js"]
 
+["test_legacyPreferenceRecovery.js"]
+prefs = [
+  "dom.storage.enable_unsupported_legacy_implementation=true",
+  "dom.quotaManager.loadQuotaFromCache=true",
+  "dom.quotaManager.loadQuotaFromSecondaryCache=true",
+  "security.storage.encryption.sqlite.enabled=false",
+]
+skip-if = ["privateBrowsing"]
+
 ["test_lsng_enabled.js"]
 
 ["test_migration.js"]
