@@ -599,7 +599,7 @@ static Result<RemoteType, nsresult> SpecialBehaviorRemoteType(
       // causes various actors to break.
       return {RemoteType(RemoteType::Kind::PrivilegedAbout)};
     case IsolationBehavior::Extension:
-      if (ExtensionPolicyService::GetSingleton().UseRemoteExtensions()) {
+      if (ExtensionPolicyService::UseRemoteExtensions()) {
         return {RemoteType(RemoteType::Kind::Extension)};
       }
       return {RemoteType(RemoteType::Kind::NotRemote)};
@@ -834,7 +834,7 @@ Result<NavigationIsolationOptions, nsresult> IsolationOptionsForNavigation(
       // for the subset extensions that will be allowed to access FxA web pages)
       // and when the extension process is completely disabled through prefs.
       const RemoteType& parentRemoteType = aParentWindow->GetRemoteType();
-      if (!ExtensionPolicyService::GetSingleton().UseRemoteExtensions() ||
+      if (!ExtensionPolicyService::UseRemoteExtensions() ||
           parentRemoteType.IsWeb() || parentRemoteType.IsFile() ||
           parentRemoteType.IsPrivilegedMozilla()) {
         MOZ_LOG(gProcessIsolationLog, LogLevel::Verbose,
@@ -936,7 +936,7 @@ Result<NavigationIsolationOptions, nsresult> IsolationOptionsForNavigation(
   if (mozilla::BFCacheInParent() && nsSHistory::GetMaxTotalViewers() > 0 &&
       !aForNewTab && !aParentWindow && !aTopBC->HadOriginalOpener() &&
       behavior != IsolationBehavior::Parent &&
-      (ExtensionPolicyService::GetSingleton().UseRemoteExtensions() ||
+      (ExtensionPolicyService::UseRemoteExtensions() ||
        behavior != IsolationBehavior::Extension) &&
       !aCurrentRemoteType.IsNotRemote() &&
       aTopBC->GetHasLoadedNonInitialDocument() &&

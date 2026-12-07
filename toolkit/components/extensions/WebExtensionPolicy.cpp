@@ -220,7 +220,8 @@ WebExtensionPolicyCore::WebExtensionPolicyCore(GlobalObject& aGlobal,
       mExtensionPageCSP(aInit.mExtensionPageCSP),
       mSandboxPageCSP(aInit.mSandboxPageCSP),
       mIsPrivileged(aInit.mIsPrivileged),
-      mAboutNewTabMayAccess(aInit.mIsPrivileged || EPS().UseRemoteExtensions()),
+      mAboutNewTabMayAccess(aInit.mIsPrivileged ||
+                            ExtensionPolicyService::UseRemoteExtensions()),
       mTemporarilyInstalled(aInit.mTemporarilyInstalled),
       mBackgroundWorkerScript(aInit.mBackgroundWorkerScript),
       mIgnoreQuarantine(aInit.mIsPrivileged || aInit.mIgnoreQuarantine),
@@ -661,7 +662,7 @@ void WebExtensionPolicy::InjectContentScripts(ErrorResult& aRv) {
 
 /* static */
 bool WebExtensionPolicy::UseRemoteWebExtensions(GlobalObject& aGlobal) {
-  return EPS().UseRemoteExtensions();
+  return ExtensionPolicyService::UseRemoteExtensions();
 }
 
 /* static */

@@ -708,7 +708,7 @@ bool nsContentSecurityUtils::IsEvalAllowed(JSContext* cx,
   }
 
   if (XRE_IsE10sParentProcess() &&
-      !StaticPrefs::extensions_webextensions_remote()) {
+      !ExtensionPolicyService::UseRemoteExtensions()) {
     MOZ_LOG(sCSMLog, LogLevel::Debug,
             ("Allowing eval() in parent process because the web extension "
              "process is disabled"));
@@ -2147,7 +2147,7 @@ bool nsContentSecurityUtils::ValidateScriptFilename(JSContext* cx,
   }
 
   if (XRE_IsE10sParentProcess() &&
-      !StaticPrefs::extensions_webextensions_remote()) {
+      !ExtensionPolicyService::UseRemoteExtensions()) {
     MOZ_LOG(sCSMLog, LogLevel::Debug,
             ("Allowing a javascript load of %s because the web extension "
              "process is disabled.",

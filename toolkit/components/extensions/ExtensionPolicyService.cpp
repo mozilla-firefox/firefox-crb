@@ -151,12 +151,9 @@ ExtensionPolicyService::~ExtensionPolicyService() {
   }
 }
 
-bool ExtensionPolicyService::UseRemoteExtensions() const {
-  static Maybe<bool> sRemoteExtensions;
-  if (MOZ_UNLIKELY(sRemoteExtensions.isNothing())) {
-    sRemoteExtensions = Some(StaticPrefs::extensions_webextensions_remote());
-  }
-  return sRemoteExtensions.value() && BrowserTabsRemoteAutostart();
+/* static */ bool ExtensionPolicyService::UseRemoteExtensions() {
+  return StaticPrefs::extensions_webextensions_remote_AtStartup() &&
+         BrowserTabsRemoteAutostart();
 }
 
 bool ExtensionPolicyService::IsExtensionProcess() const {

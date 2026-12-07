@@ -97,7 +97,7 @@ class ExtensionPolicyService final : public nsIAddonPolicyService,
   bool RegisterObserver(extensions::DocumentObserver& aPolicy);
   bool UnregisterObserver(extensions::DocumentObserver& aPolicy);
 
-  bool UseRemoteExtensions() const;
+  static bool UseRemoteExtensions();
   bool IsExtensionProcess() const;
   bool GetQuarantinedDomainsEnabled() const;
 
