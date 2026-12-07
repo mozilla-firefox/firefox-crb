@@ -108,6 +108,9 @@ add_task(async function testSourcemappedStyleSheets() {
   info("Check that the original file is readonly");
   await assertFileIsReadOnly(dbg, true);
 
+  info("Check the footer text specifies that the original stylesheet is read-only");
+  assertContentEditabilityFooterText(dbg, "(read-only)");
+
   info(
     "Click on jump to generated source link from editor's footer to go to the sourcemaps.css (bundle)"
   );
@@ -130,6 +133,9 @@ add_task(async function testSourcemappedStyleSheets() {
 
   info("Check that the bundle file is not readonly");
   await assertFileIsReadOnly(dbg, false);
+
+  info("Check the footer text specifies that the bundle file is read-only");
+  assertContentEditabilityFooterText(dbg, "(read-only)");
 
   info("Change the background color of the span on line 5");
   await editSelectedSourceContent(dbg, 5, 26, 3, "000");

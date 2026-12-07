@@ -78,10 +78,13 @@ class SourceFooter extends PureComponent {
       selectedSource,
     } = this.props;
     if (
+      // The toggle visibility button is only applicable to stylesheets.
       !selectedSource?.isStyleSheet ||
       // There's a limitation with toggling non pretty printed original stylesheets,
       // these will likely just toggle the whole bundle.
-      (selectedSource.isOriginal && !selectedSource.isPrettyPrinted)
+      (selectedSource.isOriginal && !selectedSource.isPrettyPrinted) ||
+      // User agent stylesheets are read-only and cannot be toggled.
+      selectedSource.isReadOnly
     ) {
       return null;
     }

@@ -257,8 +257,8 @@ export function createStyleSheet(stylesheetResource) {
     }),
     // Stylesheet specific properties
     isStyleSheet: true,
-    // All stylesheets are editable
-    isReadOnly: false,
+    // All stylesheets are editable, except for system stylesheets (e.g. user agent stylesheets)
+    isReadOnly: !!stylesheetResource.system,
     type: ResourceCommand.TYPES.STYLESHEET,
   };
 }

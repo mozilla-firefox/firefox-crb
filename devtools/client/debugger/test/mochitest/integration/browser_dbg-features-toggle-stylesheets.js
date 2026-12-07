@@ -175,3 +175,16 @@ span {
     "minified source is still correct"
   );
 });
+
+add_task(async function testNoToggleOfUserAgentStylesheets() { 
+    await pushPref("devtools.debugger.features.stylesheets-in-debugger", true);
+  const dbg = await initDebuggerWithAbsoluteURL("about:support", "forms.css");
+  await selectSource(dbg, "forms.css");
+
+  info("Check that the toggle stylesheet visibility button is not present for user agent stylesheets");
+  const toggleStyleSheetVisibilityButton = findElement(dbg, "toggleStyleSheetVisibilityButton");
+  ok(!toggleStyleSheetVisibilityButton, "The toggle stylesheet visibility button is not present");
+
+  info("Check the footer text specifies the user agent stylesheet is read-only");
+  assertContentEditabilityFooterText(dbg, "(read-only)");
+});
