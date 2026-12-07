@@ -404,6 +404,7 @@ class FenixBrowserUseCasesTest {
             tabsUseCases.addTab.invoke(
                 url = ABOUT_HOME_URL,
                 title = homepageTitle,
+                startLoading = false,
                 private = true,
             )
         }
@@ -414,6 +415,7 @@ class FenixBrowserUseCasesTest {
             tabsUseCases.addTab.invoke(
                 url = ABOUT_HOME_URL,
                 title = homepageTitle,
+                startLoading = false,
                 private = false,
             )
         }
@@ -509,7 +511,9 @@ class FenixBrowserUseCasesTest {
         assertEquals("home2", useCases.selectOrAddHomepageTab(private = false))
 
         verify { tabsUseCases.selectTab.invoke("home2") }
-        verify(exactly = 0) { tabsUseCases.addTab.invoke(url = any(), title = any(), private = any()) }
+        verify(exactly = 0) {
+            tabsUseCases.addTab.invoke(url = any(), title = any(), startLoading = any(), private = any())
+        }
     }
 
     @Test
@@ -537,7 +541,14 @@ class FenixBrowserUseCasesTest {
         useCases.selectOrAddHomepageTab(private = false)
 
         verify(exactly = 0) { tabsUseCases.selectTab.invoke(any()) }
-        verify { tabsUseCases.addTab.invoke(url = ABOUT_HOME_URL, title = homepageTitle, private = false) }
+        verify {
+            tabsUseCases.addTab.invoke(
+                url = ABOUT_HOME_URL,
+                title = homepageTitle,
+                startLoading = false,
+                private = false,
+            )
+        }
     }
 
     @Test
@@ -556,7 +567,9 @@ class FenixBrowserUseCasesTest {
             assertEquals("home", useCases.selectOrAddHomepageTabAfterRestore())
 
             verify(exactly = 0) { tabsUseCases.selectTab.invoke(any()) }
-            verify(exactly = 0) { tabsUseCases.addTab.invoke(url = any(), title = any(), private = any()) }
+            verify(exactly = 0) {
+                tabsUseCases.addTab.invoke(url = any(), title = any(), startLoading = any(), private = any())
+            }
         }
 
     @Test
@@ -571,7 +584,14 @@ class FenixBrowserUseCasesTest {
             useCases.selectOrAddHomepageTabAfterRestore()
 
             verify(exactly = 0) { tabsUseCases.selectTab.invoke(any()) }
-            verify { tabsUseCases.addTab.invoke(url = ABOUT_HOME_URL, title = homepageTitle, private = false) }
+            verify {
+                tabsUseCases.addTab.invoke(
+                    url = ABOUT_HOME_URL,
+                    title = homepageTitle,
+                    startLoading = false,
+                    private = false,
+                )
+            }
         }
 
     @Test
@@ -587,7 +607,9 @@ class FenixBrowserUseCasesTest {
             assertNull(useCases.selectOrAddHomepageTabAfterRestore())
 
             verify(exactly = 0) { tabsUseCases.selectTab.invoke(any()) }
-            verify(exactly = 0) { tabsUseCases.addTab.invoke(url = any(), title = any(), private = any()) }
+            verify(exactly = 0) {
+                tabsUseCases.addTab.invoke(url = any(), title = any(), startLoading = any(), private = any())
+            }
         }
 
     @Test
@@ -604,12 +626,21 @@ class FenixBrowserUseCasesTest {
             testScheduler.advanceUntilIdle()
 
             assertFalse(result.isCompleted)
-            verify(exactly = 0) { tabsUseCases.addTab.invoke(url = any(), title = any(), private = any()) }
+            verify(exactly = 0) {
+                tabsUseCases.addTab.invoke(url = any(), title = any(), startLoading = any(), private = any())
+            }
 
             store.dispatch(RestoreCompleteAction)
             result.await()
 
-            verify { tabsUseCases.addTab.invoke(url = ABOUT_HOME_URL, title = homepageTitle, private = false) }
+            verify {
+                tabsUseCases.addTab.invoke(
+                    url = ABOUT_HOME_URL,
+                    title = homepageTitle,
+                    startLoading = false,
+                    private = false,
+                )
+            }
         }
 
     private fun createHomepageTab(id: String, engineSessionState: EngineSessionState? = null) =

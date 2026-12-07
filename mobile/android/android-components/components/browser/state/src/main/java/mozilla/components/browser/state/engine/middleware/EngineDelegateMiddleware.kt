@@ -90,6 +90,7 @@ internal class EngineDelegateMiddleware(private val scope: CoroutineScope) : Mid
                 parent = parentEngineSession,
                 flags = action.flags,
                 additionalHeaders = action.additionalHeaders,
+                originalInput = action.originalInput,
                 textDirectiveUserActivation = action.textDirectiveUserActivation,
             )
     }

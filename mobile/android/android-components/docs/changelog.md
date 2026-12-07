@@ -7,6 +7,10 @@ permalink: /changelog/
 # 164.0 (In Development)
 * **service-nimbus**
   * ⚠️ **Breaking change**: Removed the `microsurvey` metrics and `NimbusMessagingControllerInterface.onMicrosurveyCompleted`, `onMicrosurveyShown`, `onMicrosurveyPrivacyNoticeTapped`, `onMicrosurveyDismissed`, `onMicrosurveySentConfirmationShown` and `onMicrosurveyStarted`. Apps define and record the microsurvey telemetry themselves, and use `onMessageClicked` and `onMessageDismissed` to record that a microsurvey was completed or dismissed. [Bug XXX](https://bugzilla.mozilla.org/show_bug.cgi?id=XXX)
+* **browser-state**
+  * 🆕 Added `originalInput` to `EngineAction.LoadUrlAction`, which is passed to `EngineSession.loadUrl`. [Bug 2073467](https://bugzilla.mozilla.org/show_bug.cgi?id=2073467)
+* **feature-session**
+  * ⚠️ **Behavior change for embedders**: `SessionUseCases.loadUrl` dispatches `EngineAction.LoadUrlAction` instead of loading directly on the engine session while an "about:home" tab has not added "about:home" to its session history yet, and keeps `originalInput` when it dispatches `EngineAction.LoadUrlAction`. [Bug 2073467](https://bugzilla.mozilla.org/show_bug.cgi?id=2073467)
 
 # 163.0
 * **compose-base**

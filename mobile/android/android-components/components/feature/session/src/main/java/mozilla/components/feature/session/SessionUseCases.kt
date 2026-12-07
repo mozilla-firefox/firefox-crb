@@ -10,11 +10,13 @@ import mozilla.components.browser.state.action.LastAccessAction
 import mozilla.components.browser.state.action.TabListAction
 import mozilla.components.browser.state.action.TranslationsAction
 import mozilla.components.browser.state.selector.findTabOrCustomTab
+import mozilla.components.browser.state.state.SessionState
 import mozilla.components.browser.state.state.TabSessionState
 import mozilla.components.browser.state.state.createTab
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.concept.engine.EngineSession.LoadUrlFlags
 import mozilla.components.concept.engine.translate.TranslationOptions
+import mozilla.components.concept.engine.utils.ABOUT_HOME_URL
 
 /** Contains use cases related to the session feature. */
 class SessionUseCases(
@@ -85,7 +87,7 @@ class SessionUseCases(
 
             // If we already have an engine session load Url directly to prevent
             // context switches.
-            if (engineSession != null) {
+            if (engineSession != null && !tab.isAwaitingAboutHomeCommit()) {
                 engineSession.loadUrl(
                     url = url,
                     flags = flags,
@@ -107,9 +109,23 @@ class SessionUseCases(
                         url,
                         flags,
                         additionalHeaders,
+                        originalInput = originalInput,
                     )
                 )
             }
+        }
+
+        /**
+         * Whether "about:home" may still be loading in this tab. Loading another URL directly on the engine session
+         * would cancel it before it is added to the session history, so the load goes through the store instead, where
+         * a middleware can decide whether to hold it back.
+         */
+        private fun SessionState.isAwaitingAboutHomeCommit(): Boolean {
+            if (content.url != ABOUT_HOME_URL || engineState.crashed) {
+                return false
+            }
+            val history = content.history
+            return history.items.getOrNull(history.currentIndex)?.uri != ABOUT_HOME_URL
         }
     }
 

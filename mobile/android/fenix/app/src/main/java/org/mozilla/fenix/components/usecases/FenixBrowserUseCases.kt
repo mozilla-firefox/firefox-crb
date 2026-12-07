@@ -143,7 +143,7 @@ class FenixBrowserUseCases(
      */
     fun addNewHomepageTab(
         private: Boolean = appStore.state.mode.isPrivate,
-        startLoading: Boolean = true,
+        startLoading: Boolean = false,
         selectTab: Boolean = true,
     ): String {
         return tabsUseCases.addTab.invoke(
