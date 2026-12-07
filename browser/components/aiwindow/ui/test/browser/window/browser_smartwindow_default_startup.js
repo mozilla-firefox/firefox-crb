@@ -11,15 +11,8 @@ describe("Smart Window as the default window", () => {
       usePrefs([[PREF_IS_DEFAULT_WINDOW, true]]);
 
       describe("and the user is signed in", () => {
-        let restoreSignIn;
-
         beforeEach(() => {
-          restoreSignIn = skipSignIn();
-        });
-
-        afterEach(() => {
-          restoreSignIn?.();
-          restoreSignIn = null;
+          onTestFinished(skipSignIn());
         });
 
         it("promotes the window to a Smart Window", async () => {
@@ -50,15 +43,11 @@ describe("Smart Window as the default window", () => {
       });
 
       describe("and the user declines sign-in", () => {
-        let authStub;
-
         beforeEach(() => {
-          authStub = sinon.stub(AuthProvider, "maybeSignIn").resolves(false);
-        });
-
-        afterEach(() => {
-          authStub?.restore();
-          authStub = null;
+          const authStub = sinon
+            .stub(AuthProvider, "maybeSignIn")
+            .resolves(false);
+          onTestFinished(() => authStub.restore());
         });
 
         it("leaves the window classic", async () => {

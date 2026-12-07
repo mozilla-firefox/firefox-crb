@@ -6,22 +6,14 @@
 const ICON = "chrome://branding/content/icon16.png";
 
 describe("smartwindow-panel-list", () => {
-  let tab;
   let browser;
 
   beforeEach(async () => {
-    tab = await openComponentTestPage(
+    const tab = await openComponentTestPage(
       "test_smartwindow_panel_list_page.html",
       "smartwindow-panel-list"
     );
     browser = tab.linkedBrowser;
-  });
-
-  afterEach(() => {
-    if (tab) {
-      BrowserTestUtils.removeTab(tab);
-    }
-    tab = null;
   });
 
   describe("rendering", () => {
@@ -354,9 +346,10 @@ describe("smartwindow-panel-list", () => {
         panelEl.groups = [{ items: [{ id: "tab1", label: "Tab 1" }] }];
         await panelEl.updateComplete;
 
-        await ContentTaskUtils.waitForCondition(
-          () => parseFloat(panelList.style.top) !== topBefore,
-          "Wait for the panel to move"
+        await ContentTaskUtils.waitForMutationCondition(
+          panelList,
+          { attributes: true, attributeFilter: ["style"] },
+          () => parseFloat(panelList.style.top) !== topBefore
         );
         Assert.notEqual(
           parseFloat(panelList.style.top),

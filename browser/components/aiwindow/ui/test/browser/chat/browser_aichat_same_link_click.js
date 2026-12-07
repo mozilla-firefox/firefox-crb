@@ -44,29 +44,17 @@ function createSameLinkClickStub() {
 }
 
 describe("AI Chat same-link click handling", () => {
+  const tabs = useTabs();
+
   describe("when clicking a link to the current tab", () => {
     let targetTab, chatTab, stub;
 
     beforeEach(async () => {
-      targetTab = await BrowserTestUtils.openNewForegroundTab(
-        gBrowser,
-        TEST_URL
-      );
-      chatTab = await BrowserTestUtils.openNewForegroundTab(
-        gBrowser,
-        "about:aichatcontent"
-      );
+      targetTab = await tabs.open(TEST_URL);
+      chatTab = await tabs.open("about:aichatcontent");
       stub = createSameLinkClickStub();
+      onTestFinished(() => stub.restore());
       gBrowser.selectedTab = targetTab;
-    });
-
-    afterEach(async () => {
-      stub.restore();
-      await BrowserTestUtils.removeTab(chatTab);
-      await BrowserTestUtils.removeTab(targetTab);
-      stub = null;
-      targetTab = null;
-      chatTab = null;
     });
 
     it("should call handleSameLinkClick and not open a new tab", async () => {
@@ -104,25 +92,11 @@ describe("AI Chat same-link click handling", () => {
     let currentTab, chatTab, stub;
 
     beforeEach(async () => {
-      currentTab = await BrowserTestUtils.openNewForegroundTab(
-        gBrowser,
-        TEST_URL
-      );
-      chatTab = await BrowserTestUtils.openNewForegroundTab(
-        gBrowser,
-        "about:aichatcontent"
-      );
+      currentTab = await tabs.open(TEST_URL);
+      chatTab = await tabs.open("about:aichatcontent");
       stub = createSameLinkClickStub();
+      onTestFinished(() => stub.restore());
       gBrowser.selectedTab = currentTab;
-    });
-
-    afterEach(async () => {
-      stub.restore();
-      await BrowserTestUtils.removeTab(chatTab);
-      await BrowserTestUtils.removeTab(currentTab);
-      stub = null;
-      currentTab = null;
-      chatTab = null;
     });
 
     it("should be ignored and not trigger any actions", async () => {

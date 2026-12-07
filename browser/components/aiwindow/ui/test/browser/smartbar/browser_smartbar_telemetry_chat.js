@@ -3,21 +3,19 @@
 
 "use strict";
 
-let win;
 let expectedModel;
 
 add_setup(async function () {
   expectedModel = await setupSmartbarTelemetry();
-  win = await openSharedAIWindow();
 });
 
 describe("Smartbar chat telemetry", () => {
+  const page = useSharedAIWindow();
+  useTelemetry();
   let browser;
 
-  beforeEach(async () => {
-    await resetTelemetry();
-    await openOnlyAIWindowTab(win);
-    browser = win.gBrowser.selectedBrowser;
+  beforeEach(() => {
+    browser = page.browser;
   });
 
   describe("when a chat is submitted", () => {
@@ -78,7 +76,7 @@ describe("Smartbar chat telemetry", () => {
 
     it("counts a mentioned tab group as one tab", async () => {
       const group = await addTabsInNewGroup(
-        win,
+        page.win,
         ["https://example.com/one", "https://example.com/two"],
         { label: "Group one", color: "blue" }
       );

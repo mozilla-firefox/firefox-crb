@@ -7,18 +7,16 @@ const TEST_PAGE =
   "chrome://mochitests/content/browser/browser/components/aiwindow/ui/test/browser/firstrun/test_smartwindow_onboarding_page.html";
 
 describe("smartwindow-onboarding", () => {
-  let tab;
+  const tabs = useTabs();
   let browser;
 
   beforeEach(async () => {
-    tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, TEST_PAGE);
+    const tab = await tabs.open(TEST_PAGE);
     browser = tab.linkedBrowser;
     await SpecialPowers.spawn(browser, [], async () => {
       await content.customElements.whenDefined("smartwindow-onboarding");
     });
   });
-
-  afterEach(() => BrowserTestUtils.removeTab(tab));
 
   it("automatically advances from welcome and focuses the setup heading", async () => {
     await SpecialPowers.spawn(browser, [], async () => {
@@ -33,7 +31,7 @@ describe("smartwindow-onboarding", () => {
         "Starts on welcome"
       );
       await ContentTaskUtils.waitForCondition(
-        () => onboarding.shadowRoot.activeElement?.id === "setup-title",
+        () => onboarding.shadowRoot?.activeElement?.id === "setup-title",
         "Setup heading receives focus after advancing"
       );
       Assert.ok(
@@ -59,9 +57,10 @@ describe("smartwindow-onboarding", () => {
         saved.push(event.detail)
       );
       content.document.body.append(onboarding);
-      await ContentTaskUtils.waitForCondition(
-        () => onboarding.shadowRoot?.getElementById("save"),
-        "Setup is rendered"
+      await ContentTaskUtils.waitForMutationCondition(
+        onboarding.shadowRoot,
+        { childList: true, subtree: true },
+        () => onboarding.shadowRoot.getElementById("save")
       );
       const model = onboarding.shadowRoot.getElementById("model");
       const memories = onboarding.shadowRoot.getElementById("memories");
@@ -79,15 +78,17 @@ describe("smartwindow-onboarding", () => {
       );
       Assert.ok(!toggle.pressed, "Supplied default-window choice is shown");
       model.button.click();
-      await ContentTaskUtils.waitForCondition(
-        () => model.panelList.open,
-        "Model menu is open"
+      await ContentTaskUtils.waitForMutationCondition(
+        model.panelList,
+        { attributes: true, attributeFilter: ["open"] },
+        () => model.panelList.open
       );
       model.shadowRoot.querySelector('[data-value="2"]').click();
       memories.button.click();
-      await ContentTaskUtils.waitForCondition(
-        () => memories.panelList.open,
-        "Memories menu is open"
+      await ContentTaskUtils.waitForMutationCondition(
+        memories.panelList,
+        { attributes: true, attributeFilter: ["open"] },
+        () => memories.panelList.open
       );
       memories.shadowRoot.querySelector('[data-value="none"]').click();
       toggle.click();
@@ -116,9 +117,10 @@ describe("smartwindow-onboarding", () => {
       );
       onboarding.autoAdvanceMS = 0;
       content.document.body.append(onboarding);
-      await ContentTaskUtils.waitForCondition(
-        () => onboarding.shadowRoot?.getElementById("save"),
-        "Setup is rendered"
+      await ContentTaskUtils.waitForMutationCondition(
+        onboarding.shadowRoot,
+        { childList: true, subtree: true },
+        () => onboarding.shadowRoot.getElementById("save")
       );
       const saved = new Promise(resolve =>
         onboarding.addEventListener("smartwindow-onboarding:save", resolve, {
