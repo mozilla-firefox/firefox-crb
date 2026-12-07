@@ -3584,6 +3584,13 @@ class Settings(
             default = { FxNimbus.features.accountSyncDecoupleM1.value().enabled },
         )
 
+    /** Whether the notice explaining per-device Sync choices can be shown in Sync settings. */
+    var perDeviceSyncNoticeEnabled by
+        booleanPreference(
+            key = appContext.getPreferenceKey(R.string.pref_key_enable_per_device_sync_notice),
+            default = { FxNimbus.features.accountSyncDecoupleM1.value().perDeviceNoticeEnabled },
+        )
+
     /** Whether or not accounts & sync decoupling is enabled */
     var syncDecouplingEnabled by
         booleanPreference(
