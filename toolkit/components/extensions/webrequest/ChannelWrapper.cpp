@@ -902,7 +902,7 @@ already_AddRefed<nsITraceableChannel> ChannelWrapper::GetTraceableChannel(
       // behalf we are handling the request for a traceable channel.
       // It can only be nullptr (=not from a content process) when extensions
       // are running in-process.
-      if (ExtensionPolicyService::GetSingleton().UseRemoteExtensions()) {
+      if (ExtensionPolicyService::UseRemoteExtensions()) {
         return nullptr;
       }
     }
