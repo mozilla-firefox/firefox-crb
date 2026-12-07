@@ -6,6 +6,16 @@ import re
 
 RAPTOR_SCRIPT = re.compile(r"(?<=[/\\])raptor_script\.py\b")
 
+# What the label, and the try name of the tasks that run a test in a detect
+# mode end with.
+DETECT_TASK_SUFFIX = "-detect"
+
+
+def is_detect_task(name):
+    """Whether a label, or a try name is the one of a task that runs a test in
+    a detect mode."""
+    return name.endswith(DETECT_TASK_SUFFIX)
+
 
 def is_external_browser(label):
     if any(
