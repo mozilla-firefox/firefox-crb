@@ -645,4 +645,35 @@ TEST_F(TestFileSystemOriginInitialization, RemovedFileSystemFile) {
   ASSERT_NO_FATAL_FAILURE(CheckUsageEqualTo(usageNow, beforeShutdownUsage));
 }
 
+TEST_F(TestFileSystemOriginInitialization, CorruptionRecoveryDoesNotRepeat) {
+  ASSERT_NO_FATAL_FAILURE(ShutdownStorage());
+  ASSERT_NO_FATAL_FAILURE(EnsureDataManager());
+
+  EntryId fileId;
+  ASSERT_NO_FATAL_FAILURE(CreateNewEmptyFile(fileId));
+  ASSERT_NO_FATAL_FAILURE(WriteDataToFile(fileId, GetTestData()));
+  ASSERT_NO_FATAL_FAILURE(ReleaseDataManager());
+  ASSERT_NO_FATAL_FAILURE(ShutdownStorage());
+
+  EXPECT_CALL(*sQuotaClient, InitOrigin(_, _, _, false))
+      .WillOnce([](auto, const auto&, const auto&,
+                   bool) -> Result<quota::UsageInfo, nsresult> {
+        return Err(NS_ERROR_FILE_CORRUPTED);
+      });
+
+  for (uint32_t attempt = 0; attempt < 2; ++attempt) {
+    ASSERT_NO_FATAL_FAILURE(InitializeStorage());
+    ASSERT_NO_FATAL_FAILURE(InitializeTemporaryStorage());
+    ASSERT_NO_FATAL_FAILURE(InitializeTemporaryOrigin());
+
+    quota::UsageInfo usage;
+    ASSERT_NO_FATAL_FAILURE(GetOriginUsage(usage));
+    ASSERT_NO_FATAL_FAILURE(CheckUsageIsNothing(usage));
+    ASSERT_NO_FATAL_FAILURE(GetCachedOriginUsage(usage));
+    ASSERT_NO_FATAL_FAILURE(CheckUsageEqualTo(usage, 0u));
+
+    ASSERT_NO_FATAL_FAILURE(ShutdownStorage());
+  }
+}
+
 }  // namespace mozilla::dom::fs::test
