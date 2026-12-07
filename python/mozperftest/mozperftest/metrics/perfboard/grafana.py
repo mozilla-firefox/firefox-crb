@@ -53,7 +53,6 @@ class Grafana:
 
         need_update = False
         if found is None:
-            # create the panel
             panel = panel_template
             panel["title"] = panel_title
             if ids != []:
@@ -67,7 +66,6 @@ class Grafana:
             self.layer.debug("Panel exists")
             panel = found
 
-        # check the metrics
         existing = [target["measurement"] for target in panel["targets"]]
 
         for metric in metrics:

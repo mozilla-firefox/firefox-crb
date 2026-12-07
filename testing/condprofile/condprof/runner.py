@@ -1,7 +1,6 @@
 # This Source Code Form is subject to the terms of the Mozilla Public
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
-"""Script that launches profiles creation."""
 
 import asyncio
 import os
@@ -43,11 +42,6 @@ class Runner:
         self.skip_logs = skip_logs
         self.remote_test_root = remote_test_root
         self.env = {}
-        # unpacking a dmg
-        # XXX do something similar if we get an apk (but later)
-        # XXX we want to do
-        #   adb install -r target.apk
-        #   and get the installed app name
         if firefox is not None and firefox.endswith("dmg"):
             target = os.path.join(os.path.dirname(firefox), "firefox.app")
             extract_from_dmg(firefox, target)
@@ -61,7 +55,6 @@ class Runner:
         self.scenario = scenario
         self.customization = customization
 
-        # early checks to avoid extra work
         if self.customization != "all":
             if find_customization(self.customization) is None:
                 raise OSError(f"Cannot find customization {self.customization!r}")
@@ -71,8 +64,6 @@ class Runner:
 
         if not self.android and self.firefox is not None:
             logger.info("Verifying Desktop Firefox binary")
-            # we want to verify we do have a firefox binary
-            # XXX so lame
             if not os.path.exists(self.firefox):
                 if "MOZ_FETCHES_DIR" in os.environ:
                     target = os.path.join(os.environ["MOZ_FETCHES_DIR"], self.firefox)
@@ -123,15 +114,8 @@ class Runner:
 
     def display_error(self, scenario, customization):
         logger.error(f"{scenario} x {customization} failed.", exc_info=True)
-        # TODO: this might avoid the exceptions that slip through in automation
-        # if self.strict:
-        #     raise
 
     async def one_run(self, scenario, customization):
-        """Runs one single conditioned profile.
-
-        Create an instance of the environment and run the ProfileCreator.
-        """
         self.env = self._create_env()
         return await ProfileCreator(
             scenario,
@@ -145,7 +129,6 @@ class Runner:
         ).run(not self.visible)
 
     async def run_all(self):
-        """Runs the conditioned profile builders"""
         if self.scenario != "all":
             selected_scenario = [self.scenario]
         else:

@@ -16,8 +16,6 @@ start_newssite_server() {
         export PATH="${MOZ_FETCHES_DIR}/node/bin:${PATH}"
     fi
 
-    # Probe for root: try su -c first, then check if adb
-    # is already running as root (emulators / adb root).
     if adb shell su -c 'id' >/dev/null 2>&1; then
         SHELL_CMD="adb shell su -c"
         HAS_ROOT=1
@@ -39,7 +37,6 @@ start_newssite_server() {
         $SHELL_CMD "chown system:system /data/misc/user/0/cacerts-added/${CA_HASH}.0"
         $SHELL_CMD "chmod 644 /data/misc/user/0/cacerts-added/${CA_HASH}.0"
 
-        # Start HTTP/2 server with TLS.
         node $SERVER_SCRIPT $SITE_DIR $SERVER_CERT $SERVER_KEY \
             > "$TESTING_DIR"/server.log 2>&1 &
         SERVER_PID=$!
@@ -52,7 +49,6 @@ start_newssite_server() {
         TEST_URL="https://localhost:8000"
         echo "HTTP/2 TLS server started with PID $SERVER_PID"
     else
-        # No root: plain HTTP.
         $PYTHON_PATH_SHELL_SCRIPT -m http.server \
             --directory $SITE_DIR \
             > "$TESTING_DIR"/server.log 2>&1 &
@@ -69,14 +65,11 @@ start_newssite_server() {
         echo "HTTP server started with PID $SERVER_PID"
     fi
 
-    # Reroute localhost:8000 on the device to the host.
     adb reverse tcp:8000 tcp:8000
 }
 
 stop_newssite_server() {
-    # Remove all reverse rules
     adb reverse --remove-all
 
-    # Kill server
     kill "$SERVER_PID"
 }

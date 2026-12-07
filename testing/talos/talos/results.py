@@ -18,8 +18,6 @@ from talos import filter, output, utils
 
 
 class TalosResults:
-    """Container class for Talos results"""
-
     def __init__(self):
         self.results = []
         self.extra_options = []
@@ -45,7 +43,6 @@ class TalosResults:
                 for url in urls:
                     _output.output(results, url)
         except utils.TalosError as e:
-            # print to results.out
             try:
                 _output = output.GraphserverOutput(self)
                 results = _output()
@@ -60,8 +57,6 @@ class TalosResults:
 
 
 class TestResults:
-    """container object for all test results across cycles"""
-
     def __init__(self, test_config, global_counters=None, framework=None):
         self.results = []
         self.test_config = test_config
@@ -84,7 +79,6 @@ class TestResults:
         - counter_results : counters accumulated for this cycle
         """
 
-        # convert to a results class via parsing the browser log
         format_pagename = True
         if not self.test_config["format_pagename"]:
             format_pagename = False
@@ -98,7 +92,6 @@ class TestResults:
         results = browserLog.results()
 
         self.using_xperf = browserLog.using_xperf
-        # ensure the results format matches previous results
         if self.results:
             if not results.format == self.results[0].format:
                 raise utils.TalosError("Conflicting formats for results")
@@ -126,14 +119,12 @@ class Results:
             data = result["runs"]
             remaining_filters = []
 
-            # ignore* functions return a filtered set of data
             for f in filters:
                 if f.func.__name__.startswith("ignore"):
                     data = f.apply(data)
                 else:
                     remaining_filters.append(f)
 
-            # apply the summarization filters
             for f in remaining_filters:
                 if f.func.__name__ == "v8_subtest":
                     # for v8_subtest we need to page for reference data
@@ -154,7 +145,6 @@ class Results:
         return [(result["page"], result["runs"]) for result in self.results]
 
     def values(self, testname, filters):
-        """return filtered (value, page) for each value"""
         return [
             [val, page]
             for val, page in self.filter(testname, filters)
@@ -163,10 +153,6 @@ class Results:
 
 
 class TsResults(Results):
-    """
-    results for Ts tests
-    """
-
     format = "tsformat"
 
     def __init__(self, string, counter_results=None, format_pagename=True):
@@ -175,7 +161,6 @@ class TsResults(Results):
         string = string.strip()
         lines = string.splitlines()
 
-        # gather the data
         self.results = []
         index = 0
 
@@ -191,7 +176,6 @@ class TsResults(Results):
                 result["runs"][str(event_label)] = [jsonResult[event_label]]
             self.results.append(result)
 
-        # Case where we support a pagename in the results
         if not self.results:
             for line in lines:
                 result = {}
@@ -206,7 +190,6 @@ class TsResults(Results):
                 self.results.append(result)
                 index += 1
 
-        # Original case where we just have numbers and no pagename
         if not self.results:
             result = {}
             result["index"] = index
@@ -240,7 +223,6 @@ class PageloaderResults(Results):
         # |i|pagename|runs|
         lines = [line for line in lines if ";" in line]
 
-        # gather the data
         self.results = []
         prev_line = ""
         for line in lines:
@@ -263,16 +245,12 @@ class PageloaderResults(Results):
             result["page"] = r[1]
             result["runs"] = [float(i) for i in r[2:]]
 
-            # fix up page
             if format_pagename:
                 result["page"] = self.format_pagename(result["page"])
 
             self.results.append(result)
 
     def format_pagename(self, page):
-        """
-        fix up the page for reporting
-        """
         page = page.rstrip("/")
         if "/" in page:
             if "base_page" in page or "ref_page" in page:
@@ -285,9 +263,6 @@ class PageloaderResults(Results):
 
 
 class BrowserLogResults:
-    """parse the results from the browser log output"""
-
-    # tokens for the report types
     report_tokens = [
         ("tsformat", ("__start_report", "__end_report")),
         ("tpformat", ("__start_tp_report", "__end_tp_report")),
@@ -307,10 +282,8 @@ class BrowserLogResults:
         ),
     ]
 
-    # regular expression for failure case if we can't parse the tokens
     RESULTS_REGEX_FAIL = re.compile("__FAIL(.*?)__FAIL", re.DOTALL | re.MULTILINE)
 
-    # classes for results types
     classes = {"tsformat": TsResults, "tpformat": PageloaderResults}
 
     # If we are using xperf, we do not upload the regular results, only
@@ -336,7 +309,6 @@ class BrowserLogResults:
         self.format_pagename = format_pagename
         self.results_raw = results_raw
 
-        # parse the results
         try:
             match = self.RESULTS_REGEX_FAIL.search(self.results_raw)
             if match:
@@ -345,21 +317,16 @@ class BrowserLogResults:
 
             self.parse()
         except utils.TalosError:
-            # TODO: consider investigating this further or adding additional
-            # information
-            raise  # reraise failing exception
+            raise
 
-        # accumulate counter results
         self.counters(self.counter_results, self.global_counters)
 
     def error(self, message):
-        """raise a TalosError for bad parsing of the browser log"""
         raise utils.TalosError(message)
 
     def parse(self):
         position = -1
 
-        # parse the report
         for format, tokens in self.report_tokens:
             report, position = self.get_single_token(*tokens)
             if report is None:
@@ -371,12 +338,9 @@ class BrowserLogResults:
         else:
             self.error(f"Could not find report in browser output: {self.report_tokens}")
 
-        # parse the timestamps
         for attr, tokens in self.time_tokens:
-            # parse the token contents
             value, _last_token = self.get_single_token(*tokens)
 
-            # check for errors
             if not value:
                 self.error(
                     f"Could not find {attr} in browser output: (tokens: {tokens})"
@@ -391,26 +355,22 @@ class BrowserLogResults:
                     f" [character position: {position}]"
                 )
 
-            # process
             setattr(self, attr, value)
             position = _last_token
             previous_tokens = tokens
 
     def get_single_token(self, start_token, end_token):
-        """browser logs should only have a single instance of token pairs"""
         try:
             parts, last_token = utils.tokenize(self.results_raw, start_token, end_token)
         except AssertionError as e:
             self.error(str(e))
         if not parts:
-            return None, -1  # no match
+            return None, -1
         if len(parts) != 1:
             self.error(f"Multiple matches for {start_token},{end_token}")
         return parts[0], last_token
 
     def results(self):
-        """return results instance appropriate to the format detected"""
-
         if self.format not in self.classes:
             raise utils.TalosError(
                 f"Unable to find a results class for format: {repr(self.format)}"
@@ -420,17 +380,11 @@ class BrowserLogResults:
             self.browser_results, format_pagename=self.format_pagename
         )
 
-    # methods for counters
-
     def counters(self, counter_results=None, global_counters=None):
-        """accumulate all counters"""
-
         if global_counters is not None:
             self.xperf(global_counters)
 
     def xperf(self, counter_results):
-        """record xperf counters in counter_results dictionary"""
-
         session_store_counter = "time_to_session_store_window_restored_ms"
 
         counters = [
@@ -472,22 +426,17 @@ class BrowserLogResults:
         reader = csv.reader(lines)
         header = None
         for row in reader:
-            # Read CSV
             row = [i.strip() for i in row]
             if not header:
-                # We are assuming the first row is the header and all other
-                # data is counters
                 header = row
                 continue
             values = dict(zip(header, row))
 
-            # Format for talos
             thread = values["thread"]
             counter = values["counter"].rsplit("_io_bytes", 1)[0]
             counter_name = f"{thread}_{values['stage']}_{counter}io"
             value = float(values["value"])
 
-            # Accrue counter
             if counter_name in counter_results:
                 counter_results.setdefault(counter_name, []).append(value)
                 self.using_xperf = True
@@ -507,8 +456,6 @@ class BrowserLogResults:
             for row in reader:
                 row = [i.strip() for i in row]
                 if not header:
-                    # We are assuming the first row is the header and all
-                    # other data is counters
                     header = row
                     continue
                 values = dict(zip(header, row))
@@ -530,8 +477,6 @@ class BrowserLogResults:
                     counter_results.setdefault(session_store_counter, []).append(value)
 
     def mainthread_io(self, counter_results):
-        """record mainthread IO counters in counter_results dictionary"""
-
         # we want to measure mtio on xperf runs.
         # this will be shoved into the xperf results as we ignore those
         SCRIPT_DIR = os.path.abspath(os.path.realpath(os.path.dirname(__file__)))

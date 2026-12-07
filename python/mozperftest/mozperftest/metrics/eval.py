@@ -53,7 +53,6 @@ class EvalMetrics(Layer):
                     requirement,
                 )
 
-            # Run the evals from toolkit/components/ml/eval.
             for test_name, payloads in eval_payloads:
                 self.info(f"[eval] Running {eval_name} on {test_name}")
                 results = eval_instance.run(payloads)

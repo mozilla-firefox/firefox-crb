@@ -77,7 +77,6 @@ Damp.prototype = {
     this.TalosParentProfiler = await getTalosParentProfiler();
   },
 
-  // Take a screenshot of the whole browser window and open it in a background tab
   async screenshot(label) {
     const win = this._win;
     const canvas = win.document.createElementNS(
@@ -121,7 +120,6 @@ Damp.prototype = {
       if (!this.allocationTracker) {
         this.allocationTracker = this.startAllocationTracker();
       }
-      // Flush the current allocations before running the test
       this.allocationTracker.flushAllocations();
     }
 
@@ -252,7 +250,6 @@ Damp.prototype = {
   // ChromeUtils.now() timestamp (ms) at which the current test started
   _startTime: null,
 
-  // Name of the test currently executed (i.e. path from /tests folder)
   _currentTest: null,
 
   _runNextTest() {
@@ -277,7 +274,6 @@ Damp.prototype = {
     dump(`Executing test '${test}'\n`);
     let promise = testMethod();
 
-    // If test method is an async function, ensure catching its exceptions
     if (promise && typeof promise.catch == "function") {
       promise.catch(e => {
         this.exception(e);
@@ -381,14 +377,12 @@ Damp.prototype = {
     // testing/talos/talos/talos_process.py
     dump("TEST-UNEXPECTED-FAIL | damp | ");
 
-    // Print the currently executed test, if we already started executing one
     if (this._currentTest) {
       dump(this._currentTest + ": ");
     }
 
     dump(message + "\n");
 
-    // Stop further test execution and immediatly close DAMP
     this._tests = [];
     this._results = null;
     this._doneInternal();
@@ -436,10 +430,6 @@ Damp.prototype = {
     await this.garbageCollect();
   },
 
-  /**
-   * This is the main entry point for DAMP, called from
-   * testing/talos/talos/tests/devtools/addon/api
-   */
   startTest() {
     let promise = new Promise(resolve => {
       this.testDone = resolve;
@@ -455,7 +445,6 @@ Damp.prototype = {
       this._dampTab = this._win.gBrowser.selectedTab;
       this._win.gBrowser.selectedBrowser.focus(); // Unfocus the URL bar to avoid caret blink
 
-      // Filter tests by name via `./mach talos-test --suite damp --subtests <filter>`
       let filter = Services.prefs.getCharPref("talos.subtests", "");
 
       const suite = Services.prefs.getCharPref("talos.damp.suite", "");
@@ -477,7 +466,6 @@ Damp.prototype = {
         this.error(`Unable to find any test matching '${filter}'`);
       }
 
-      // Run cold test only once
       let topWindow = getMostRecentBrowserWindow();
       if (topWindow.coldRunDAMPDone) {
         tests = tests.filter(test => !test.cold);
@@ -485,7 +473,6 @@ Damp.prototype = {
         topWindow.coldRunDAMPDone = true;
       }
 
-      // Construct the sequence array while filtering tests
       let sequenceArray = [];
       for (let test of tests) {
         sequenceArray.push(test.path);
@@ -506,10 +493,6 @@ Damp.prototype = {
     return promise;
   },
 
-  /**
-   * Wait for a page-show/load event on the provided browser element, using the
-   * JSWindowActor pair at content/actors/DampLoad.
-   */
   _awaitBrowserLoaded(browser) {
     dump(
       `Wait for a pageshow event for browsing context ${browser.browsingContext.id}\n`
@@ -545,7 +528,6 @@ Damp.prototype = {
         },
       },
 
-      // Only listen to top level content frame load.
       allFrames: false,
       includeChrome: false,
       safeForUntrustedWebProcess: true,

@@ -67,7 +67,6 @@ module.exports = logTest(
         await commands.measure.start(url);
         await startMeasurements(context, commands);
 
-        // Measure the GC perfstats counters over the entire sp3 run.
         if (context.options.browser === "firefox") {
           await commands.perfStats.start([
             "MinorGC",

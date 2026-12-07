@@ -35,7 +35,6 @@ function testScroll(target, stepSize, opt_reportFunc, opt_numSteps) {
   TalosPowersParent = {
     replyId: 1,
 
-    // dispatch an event to the framescript and register the result/callback event
     exec(commandName, arg, callback, opt_custom_window) {
       let win = opt_custom_window || window;
       let replyEvent = "TalosPowers:ParentExec:ReplyEvent:" + this.replyId++;
@@ -62,7 +61,6 @@ function testScroll(target, stepSize, opt_reportFunc, opt_numSteps) {
       );
     },
   };
-  // End of code from talos-powers
 
   var report;
   /**
@@ -186,7 +184,6 @@ function testScroll(target, stepSize, opt_reportFunc, opt_numSteps) {
   // The first tick runs on rAF; later ticks run after each scrollend.
   function P_syncScrollTest() {
     return new Promise(function (resolve) {
-      // We should be at the top of the page now.
       var start = win.performance.now();
       var lastScrollPos = getPos();
       var lastScrollTime = start;
@@ -202,7 +199,6 @@ function testScroll(target, stepSize, opt_reportFunc, opt_numSteps) {
 
         doScrollTick();
 
-        /* stop scrolling if we can't scroll more, or if we've reached requested number of steps */
         if (
           getPos() == lastScrollPos ||
           (opt_numSteps && durations.length >= opt_numSteps + 2)
@@ -227,13 +223,11 @@ function testScroll(target, stepSize, opt_reportFunc, opt_numSteps) {
               win.talosDebug.displayData = true;
             } // In a browser: also display all data points.
 
-            // For analysis (otherwise, it's too many data points for talos):
             var sum = 0;
             for (var i = 0; i < durations.length; i++) {
               sum += Number(durations[i]);
             }
 
-            // Report average interval or (failsafe) 0 if no intervls were recorded
             result.values.push(durations.length ? sum / durations.length : 0);
             result.names.push(testBaseName);
             resolve();
@@ -272,7 +266,6 @@ function testScroll(target, stepSize, opt_reportFunc, opt_numSteps) {
         handle = rv;
       });
 
-      // Get the measurements after APZ_MEASURE_MS of scrolling
       win.setTimeout(function () {
         stopFrameTimeRecording(handle, function (intervals) {
           function average(arr) {
@@ -283,7 +276,6 @@ function testScroll(target, stepSize, opt_reportFunc, opt_numSteps) {
             return arr.length ? sum / arr.length : 0;
           }
 
-          // remove two frames on each side of the recording to get a cleaner result
           result.values.push(average(intervals.slice(2, intervals.length - 2)));
           result.names.push("CSSOM." + testBaseName);
 
@@ -291,7 +283,7 @@ function testScroll(target, stepSize, opt_reportFunc, opt_numSteps) {
         });
       }, APZ_MEASURE_MS);
 
-      gotoBottom(); // trigger the APZ scroll
+      gotoBottom();
     });
   }
 

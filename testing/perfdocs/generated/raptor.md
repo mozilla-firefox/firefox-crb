@@ -21504,7 +21504,7 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * **browsertime args**: --pageCompleteWaitTime=1000 --pageCompleteCheckInactivity=true
 * **expected**: pass
 * **gecko profile interval**: 1
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/custom/browsertime-process-switch.toml#20`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/custom/browsertime-process-switch.toml#18`
 * **lower is better**: true
 * **measure**: fcp, loadtime, ContentfulSpeedIndex, PerceptualSpeedIndex, SpeedIndex, FirstVisualChange, LastVisualChange
 * **page cycles**: 25
@@ -23973,7 +23973,7 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 * **custom data**: true
 * **expected**: pass
 * **gecko profile interval**: 1
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/custom/browsertime-upload.toml#31`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/custom/browsertime-upload.toml#25`
 * **lower is better**: false
 * **output timeout**: 2000000
 * **page cycles**: 1
@@ -31074,7 +31074,7 @@ Tests for page-load performance. The links direct to the actual websites that ar
 * **browser cycles**: 25
 * **expected**: pass
 * **gecko profile interval**: 1
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp7/desktop/browsertime-tp7.toml#23`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp7/desktop/browsertime-tp7.toml#22`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -32946,7 +32946,7 @@ Tests for page-load performance. The links direct to the actual websites that ar
 * **browser cycles**: 25
 * **expected**: pass
 * **gecko profile interval**: 1
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp7/desktop/browsertime-tp7.toml#27`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp7/desktop/browsertime-tp7.toml#26`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -33364,7 +33364,7 @@ Tests for page-load performance. The links direct to the actual websites that ar
 * **browser cycles**: 25
 * **expected**: pass
 * **gecko profile interval**: 1
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp7/desktop/browsertime-tp7.toml#32`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp7/desktop/browsertime-tp7.toml#31`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -33547,7 +33547,7 @@ Tests for page-load performance. The links direct to the actual websites that ar
 * **browser cycles**: 25
 * **expected**: pass
 * **gecko profile interval**: 1
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp7/desktop/browsertime-tp7.toml#28`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp7/desktop/browsertime-tp7.toml#27`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -34009,7 +34009,7 @@ Tests for page-load performance. The links direct to the actual websites that ar
 * **browser cycles**: 25
 * **expected**: pass
 * **gecko profile interval**: 1
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp7/desktop/browsertime-tp7.toml#41`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp7/desktop/browsertime-tp7.toml#40`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -35616,7 +35616,7 @@ Page-load performance test suite on Android. The links direct to the actual webs
 * **benchmark page**: true
 * **browser cycles**: 15
 * **expected**: pass
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#22`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#21`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -35742,7 +35742,7 @@ Page-load performance test suite on Android. The links direct to the actual webs
 * **benchmark page**: true
 * **browser cycles**: 15
 * **expected**: pass
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#27`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#26`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -35878,7 +35878,7 @@ Page-load performance test suite on Android. The links direct to the actual webs
 * **benchmark page**: true
 * **browser cycles**: 15
 * **expected**: pass
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#30`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#29`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -35987,7 +35987,7 @@ Page-load performance test suite on Android. The links direct to the actual webs
 * **benchmark page**: true
 * **browser cycles**: 15
 * **expected**: pass
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#33`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#32`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -36096,7 +36096,7 @@ Page-load performance test suite on Android. The links direct to the actual webs
 * **benchmark page**: true
 * **browser cycles**: 15
 * **expected**: pass
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#38`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#37`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -36205,7 +36205,7 @@ Page-load performance test suite on Android. The links direct to the actual webs
 * **benchmark page**: true
 * **browser cycles**: 15
 * **expected**: pass
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#41`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#40`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -36314,7 +36314,7 @@ Page-load performance test suite on Android. The links direct to the actual webs
 * **benchmark page**: true
 * **browser cycles**: 15
 * **expected**: pass
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#49`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#48`
 * **login**: true
 * **lower is better**: true
 * **page cycles**: 25
@@ -36424,7 +36424,7 @@ Page-load performance test suite on Android. The links direct to the actual webs
 * **benchmark page**: true
 * **browser cycles**: 15
 * **expected**: pass
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#54`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#53`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -36533,7 +36533,7 @@ Page-load performance test suite on Android. The links direct to the actual webs
 * **benchmark page**: true
 * **browser cycles**: 15
 * **expected**: pass
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#60`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#59`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000

@@ -61,7 +61,6 @@ class BridgeLogger:
     def info(self, message, *args, **kw):
         if not isinstance(message, str):
             message = str(message)
-        # converting Arsenic request/response struct log
         if self._find(message, "request", "response"):
             self.logger.debug(self._convert(message), *args, **kw)
         else:
@@ -85,11 +84,9 @@ def get_logger():
     if new_logger is None:
         new_logger = mozlog.unstructured.getLogger("condprof")
 
-    # wrap the logger into the BridgeLogger
     new_logger = BridgeLogger(new_logger)
 
     try:
-        # bridge for Arsenic
         from arsenic import connection
         from structlog import wrap_logger
 
@@ -101,14 +98,12 @@ def get_logger():
     return logger
 
 
-# initializing the logger right away
 get_logger()
 
 
 def fresh_profile(profile, customization_data):
     from mozprofile import create_profile  # NOQA
 
-    # XXX on android we mgiht need to run it on the device?
     logger.info("Creating a fresh profile")
     new_profile = create_profile(app="firefox")
     prefs = customization_data["prefs"]
@@ -226,13 +221,11 @@ def download_file(url, target=None, mozfetches_subdir=None):
             current_etag = f.read()
         if etag == current_etag:
             logger.info("Already Downloaded.")
-            # should at least check the size?
             return target
         else:
             logger.info("Changed!")
     else:
         logger.info("Could not find an existing archive.")
-        # Add some debugging logs for the directory content
         try:
             archivedir = os.path.dirname(target)
             logger.info(
@@ -294,19 +287,14 @@ def extract_from_dmg(dmg, target):
 @contextlib.contextmanager
 def latest_nightly(binary=None):
     if binary is None:
-        # we want to use the latest nightly
         nightly_archive = get_firefox_download_link()
         logger.info(f"Downloading {nightly_archive}")
         target = download_file(nightly_archive)
-        # on macOs we just mount the DMG
-        # XXX replace with extract_from_dmg
         if platform.system() == "Darwin":
             cmd = "hdiutil attach -mountpoint /Volumes/Nightly %s"
             os.system(cmd % target)
             binary = "/Volumes/Nightly/Firefox Nightly.app/Contents/MacOS/firefox"
-        # on linux we unpack it
         elif platform.system() == "Linux":
-            # Tar should automatically recognize the compression algo (xz/bzip2)
             cmd = f"tar -xvf {target}"
             os.system(cmd)
             binary = "firefox/firefox"
@@ -317,14 +305,12 @@ def latest_nightly(binary=None):
     try:
         yield binary
     finally:
-        # XXX replace with extract_from_dmg
         if mounted:
             if platform.system() == "Darwin":
                 logger.info("Unmounting Firefox")
                 time.sleep(10)
                 os.system("hdiutil detach /Volumes/Nightly")
             elif platform.system() == "Linux":
-                # XXX we should keep it for next time
                 shutil.rmtree("firefox")
 
 

@@ -6,12 +6,7 @@ from mozdevice import ADBError
 
 
 def tune_performance(device, log=None, timeout=None, test_names=None):
-    """Set various performance-oriented parameters, to reduce jitter.
-
-    This includes some device-specific kernel tweaks.
-
-    For more information, see https://bugzilla.mozilla.org/show_bug.cgi?id=1547135.
-    """
+    """See https://bugzilla.mozilla.org/show_bug.cgi?id=1547135."""
     PerformanceTuner(
         device, log=log, timeout=timeout, test_names=test_names
     ).tune_performance()

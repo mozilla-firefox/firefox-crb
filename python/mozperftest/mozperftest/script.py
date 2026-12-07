@@ -15,7 +15,6 @@ from pathlib import Path
 
 import esprima
 
-# list of metadata, each item is the name and if the field is mandatory
 METADATA = [
     ("setUp", False),
     ("tearDown", False),
@@ -32,7 +31,6 @@ METADATA = [
     ("tags", False),
 ]
 
-# Metadata variable names to search for in test scripts
 METADATA_NAMES = ["perfMetadata", "evalMetadata"]
 
 
@@ -121,8 +119,6 @@ class HTMLScriptParser(HTMLParser):
 
 
 class ScriptInfo(defaultdict):
-    """Loads and parses a perftest script, or an alert summary ID."""
-
     def __init__(self, path):
         super().__init__()
         try:
@@ -138,7 +134,6 @@ class ScriptInfo(defaultdict):
         except Exception as e:
             raise ParseError(path, e)
 
-        # If a required field is missing, then an error is raised
         for field, required in METADATA:
             if not required or self.script_type == ScriptType.alert:
                 continue
@@ -168,9 +163,6 @@ class ScriptInfo(defaultdict):
                 self.script_type = ScriptType.mochitest
 
     def _get_node_builtins(self):
-        """
-        Returns a set of global variables/functions built into Node.js. (e.g. console, setTimeout)
-        """
         js = """
         const builtins = Object.getOwnPropertyNames(globalThis);
         console.log(JSON.stringify(builtins));
@@ -189,20 +181,12 @@ class ScriptInfo(defaultdict):
                 - undeclared_vars (set[str]): Identifiers used but not declared or built-in.
                 - member_calls (dict[str, set[str]]): Object method calls (e.g., Assert.ok → {'Assert': {'ok'}}).
         """
-        # A set of function names that are called directly.
-        # Example: add_task() → 'add_task'
         undeclared_funcs = set()
 
-        # A set of variable names that are declared via const, let, or var.
-        # Example: const metadata = "abc"; → 'metadata'
         declared_vars = set()
 
-        # A set of all identifiers used in the script.
-        # This includes variable names, function names, and objects.
         used_identifiers = set()
 
-        # A mapping of object names to the methods accessed on them.
-        # Example: Assert.ok() → {'Assert': {'ok'}}
         member_calls = defaultdict(set)
 
         def walk(node):
@@ -215,10 +199,8 @@ class ScriptInfo(defaultdict):
                 if node_type == "CallExpression":
                     callee = node.get("callee", {})
                     if callee["type"] == "Identifier":
-                        # Simple function call: add_task()
                         undeclared_funcs.add(callee["name"])
                     elif callee.get("type") == "MemberExpression":
-                        # Member function call: Assert.ok()
                         obj = callee.get("object")
                         prop = callee.get("property")
                         if (
@@ -232,7 +214,6 @@ class ScriptInfo(defaultdict):
                     for arg in node.get("arguments", []):
                         walk(arg)
                 elif node_type == "VariableDeclaration":
-                    # Variable declaration like: const x = ...;
                     for decl in node.get("declarations", []):
                         id_node = decl.get("id")
                         if id_node["type"] == "Identifier" and "init" in decl:
@@ -244,7 +225,6 @@ class ScriptInfo(defaultdict):
                         if "init" in decl and decl["init"]:
                             walk(decl["init"])
                 elif node_type == "Identifier":
-                    # Any usage of an identifier (variable, function, etc.)
                     used_identifiers.add(node["name"])
                 else:
                     for child in node.values():
@@ -253,7 +233,6 @@ class ScriptInfo(defaultdict):
         walk(self.parsed.toDict())
 
         js_builtins = self._get_node_builtins()
-        # Remove built-in objects from member_calls
         filtered_member_calls = {
             obj: methods
             for obj, methods in member_calls.items()
@@ -381,10 +360,8 @@ class ScriptInfo(defaultdict):
                 f"Failed to parse metadata dynamically, using static fallback. Error: {e}"
             )
 
-        # looking for the exports statement
         found_metadata = False
         for stmt in self.parsed.body:
-            #  detecting if the script has add_task()
             if (
                 stmt.type == "ExpressionStatement"
                 and stmt.expression is not None
@@ -396,7 +373,6 @@ class ScriptInfo(defaultdict):
                 self.script_type = ScriptType.xpcshell
                 continue
 
-            # plain xpcshell tests functions markers
             if stmt.type == "FunctionDeclaration" and stmt.id.name in XPCSHELL_FUNCS:
                 self["test"] = "xpcshell"
                 self.script_type = ScriptType.xpcshell
@@ -405,7 +381,6 @@ class ScriptInfo(defaultdict):
             if parsed_metadata_dynamic:
                 continue
 
-            # is this a metadata plain var?
             if stmt.type == "VariableDeclaration":
                 for decl in stmt.declarations:
                     if (
@@ -420,7 +395,6 @@ class ScriptInfo(defaultdict):
                     self.scan_properties(decl.init.properties)
                     continue
 
-            # or the module.exports map?
             if (
                 stmt.type != "ExpressionStatement"
                 or stmt.expression.left is None
@@ -431,7 +405,6 @@ class ScriptInfo(defaultdict):
             ):
                 continue
 
-            # now scanning the properties
             found_metadata = True
             for name in METADATA_NAMES:
                 if any(
@@ -515,7 +488,6 @@ class ScriptInfo(defaultdict):
             return value.value
 
         if value.type == "TemplateLiteral":
-            # ugly
             value = value.quasis[0].value.cooked.replace("\n", " ")
             return re.sub(r"\s+", " ", value).strip()
 
@@ -540,16 +512,12 @@ class ScriptInfo(defaultdict):
             self[name] = value
 
     def __str__(self):
-        """Used to generate docs."""
-
         def _render(value, level=0):
             if not isinstance(value, (list, tuple, dict)):
                 if not isinstance(value, str):
                     value = str(value)
-                # line wrapping
                 return "\n".join(textwrap.wrap(value, break_on_hyphens=False))
 
-            # options
             if isinstance(value, dict):
                 if level > 0:
                     return ",".join([f"{k}:{v}" for k, v in value.items()])
@@ -564,7 +532,6 @@ class ScriptInfo(defaultdict):
 
                 return "\n".join(res)
 
-            # simple flat list
             return ", ".join([_render(v, level + 1) for v in value])
 
         options = ""
@@ -604,7 +571,6 @@ class ScriptInfo(defaultdict):
         return cls(path).script_type
 
     def update_args(self, **args):
-        """Updates arguments with options from the script."""
         from mozperftest.utils import simple_platform
 
         # Order of precedence:

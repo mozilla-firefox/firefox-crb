@@ -26,8 +26,6 @@ RECORDING_LIST = Path(Path(__file__).parent, "pageload_sites.json")
 # sites in CI or locally. This is meant to be used by the perftest team.
 # RECORDING_LIST = Path(Path(__file__).parent, "tp7_desktop_sites.json")
 
-# Allow overriding the recording list via env var, so we don't need to edit
-# this file when switching between site lists.
 if os.environ.get("PERFTEST_RECORDING_LIST"):
     RECORDING_LIST = Path(os.environ["PERFTEST_RECORDING_LIST"])
 
@@ -52,8 +50,6 @@ def before_iterations(kw):
         site_list = site_list["desktop"]
 
     def __should_record(test):
-        # If a test page selection was provided, only select those
-        # tests and exclude all the others
         specified_tests = kw["proxy_perftest_page"]
         if specified_tests is not None:
             if test.get("name") == specified_tests:
@@ -63,8 +59,6 @@ def before_iterations(kw):
             else:
                 return False
 
-        # Only perform login recordings in automation or when
-        # RAPTOR_LOGINS is defined
         record = False
         if not test.get("login") or test.get("login-test"):
             record = True
@@ -94,8 +88,6 @@ def before_iterations(kw):
                     return False
                 return True
             elif "RAPTOR_LOGINS" in os.environ:
-                # Leave it to the user to have properly set up a local json file with
-                # the login websites of interest
                 return True
 
         return record
@@ -110,7 +102,6 @@ def before_iterations(kw):
 
     next_site = next_site()
 
-    # Set the number of test-iterations to the number of sites
     kw["test_iterations"] = len(sites)
     return kw
 

@@ -41,7 +41,7 @@ awsy-tp6:
     treeherder-symbol: SY(sy-tp6)
     run-on-projects:
         by-test-platform:
-            .*-devedition/.*: []  # don't run on devedition
+            .*-devedition/.*: []
             linux(?!.*shippable).*/opt: []
             windows(?!.*shippable).*/opt: []
             mac(?!.*shippable).*/opt: []
@@ -60,7 +60,7 @@ awsy-base:
     treeherder-symbol: SY(ab)
     run-on-projects:
         by-test-platform:
-            .*-devedition/.*: []  # don't run on devedition.
+            .*-devedition/.*: []
             linux(?!.*shippable).*/opt: []
             windows(?!.*shippable).*/opt: []
             mac(?!.*shippable).*/opt: []

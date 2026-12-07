@@ -20,8 +20,6 @@ SCORE_TARGET_MS = 60000.0
 
 
 def _parse_alias(alias):
-    """Split '<site>-<phase>' into (site, phase). Returns (None, None) if the
-    alias does not end with one of the known phase suffixes."""
     if not alias:
         return None, None
     for phase in PHASES:

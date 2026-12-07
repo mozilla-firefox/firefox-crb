@@ -1,9 +1,6 @@
 # This Source Code Form is subject to the terms of the Mozilla Public
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
-"""
-This transform passes options from `mach perftest` to the corresponding task.
-"""
 
 from datetime import date, timedelta
 from typing import Optional, Union
@@ -16,7 +13,6 @@ from taskgraph.util.treeherder import join_symbol, split_symbol
 
 transforms = TransformSequence()
 
-# Target tasks methods that only select tasks meant to be profiled.
 PROFILING_TARGET_TASKS_METHODS = {"perftest-applink-profiling"}
 
 
@@ -44,7 +40,6 @@ class PerftestDescriptionSchema(Schema, forbid_unknown_fields=False, kw_only=Tru
             use_msgspec=True,
         )
     ] = None
-    # Extra options to add to the test's command
     perftest_extra_options: Optional[
         optionally_keyed_by("perftest", list[str], use_msgspec=True)
     ] = None
@@ -115,7 +110,6 @@ def parse_perftest_metrics(config, jobs):
             continue
         perftest_metrics = job.pop("perftest-metrics")
 
-        # A list of metric names becomes a list of {"name": ...} dicts
         if isinstance(perftest_metrics, list):
             new_metrics_info = [{"name": metric} for metric in perftest_metrics]
         else:
@@ -168,7 +162,6 @@ def split_btime_variants(config, jobs):
         yield_existing = False
         for suffix, options in variants:
             if suffix is None:
-                # Append options to the existing job
                 job.setdefault("perftest-btime-variants", []).append(options)
                 yield_existing = True
             else:
@@ -180,11 +173,9 @@ def split_btime_variants(config, jobs):
                 job_new.setdefault("perftest-perfherder-global", {}).setdefault(
                     "extraOptions", []
                 ).append(suffix)
-                # Replace the existing options with the new ones
                 job_new["perftest-btime-variants"] = [options]
                 yield job_new
 
-        # The existing job has been modified so we should also return it
         if yield_existing:
             yield job
 
@@ -209,7 +200,6 @@ def setup_perftest_metrics(config, jobs):
             continue
         perftest_metrics = job.pop("perftest-metrics")
 
-        # Options to apply to each metric
         global_options = job.pop("perftest-perfherder-global", {})
         for metric_info in perftest_metrics:
             for opt, val in global_options.items():
@@ -278,9 +268,6 @@ def pass_perftest_options(config, jobs):
 def setup_gecko_profile_from_try_config(config, jobs):
     """Apply gecko-profile settings when --gecko-profile is used with ./mach try fuzzy,
     or when a cron selects tasks through a profiling target tasks method.
-
-    This mimics the logic from the gecko_profile action but applies it during
-    task generation instead of as a post-hoc action.
     """
     gecko_profile = (
         config.params.get("try_task_config", {}).get("gecko-profile", False)
@@ -295,13 +282,11 @@ def setup_gecko_profile_from_try_config(config, jobs):
     ]
 
     for job in jobs:
-        # For simpleperf-compatible tests, add simpleperf support
         if (
             any(test in job["name"] for test in simpleperf_compatible_tests)
             and gecko_profile
         ):
-            # Append simpleperf flags directly to the command
-            # This avoids conflicts with try_task_config_env overwriting PERF_FLAGS
+            # Passed in the command to avoid try_task_config_env overwriting PERF_FLAGS
             simpleperf_args = [
                 "--simpleperf",
                 "--simpleperf-path",
@@ -311,7 +296,6 @@ def setup_gecko_profile_from_try_config(config, jobs):
                 simpleperf_args.append("--geckoprofiler")
             job["run"]["command"] += " " + " ".join(simpleperf_args)
 
-            # Add required toolchain dependencies
             fetches = job.setdefault("fetches", {})
             fetch_toolchains = fetches.setdefault("toolchain", [])
 
@@ -324,26 +308,22 @@ def setup_gecko_profile_from_try_config(config, jobs):
                 if dep not in fetch_toolchains:
                     fetch_toolchains.append(dep)
 
-            # Add build dependency for symbols
             dependencies = job.setdefault("dependencies", {})
             if "android-aarch64-shippable" not in dependencies:
                 dependencies["android-aarch64-shippable"] = (
                     "build-android-aarch64-shippable/opt"
                 )
 
-            # Add symbols artifact fetch
             fetches.setdefault("android-aarch64-shippable", []).append({
                 "artifact": "target.crashreporter-symbols.zip",
                 "extract": False,
             })
 
-            # Add scope for android-simpleperf artifact
             scopes = job.setdefault("scopes", [])
             simpleperf_scope = "queue:get-artifact:project/gecko/android-simpleperf/*"
             if simpleperf_scope not in scopes:
                 scopes.append(simpleperf_scope)
 
-            # Update treeherder symbol to indicate profiling
             job["treeherder"]["symbol"] = job["treeherder"]["symbol"].replace(
                 ")", "-p)"
             )
@@ -376,7 +356,6 @@ def setup_regression_detector(config, jobs):
                 if "change-detector" in task:
                     continue
 
-                # Select these tasks
                 if "browsertime" in task:
                     tasks_to_analyze.append(task)
                 elif "talos" in task:
@@ -417,7 +396,6 @@ def setup_regression_detector(config, jobs):
                 ]
                 base_project = new_project
 
-                # Add all the required information to the task
                 job["run"]["command"] = job["run"]["command"].format(
                     task_name=task_names,
                     base_revision=base_revision,

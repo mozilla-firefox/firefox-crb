@@ -112,15 +112,11 @@ var TalosPowersParent;
     },
   };
 
-  /**
-   * Generic interface to service functions which run at the parent process.
-   */
   // If including this script proves too much trouble, you may embed the following
   // code verbatim instead, and keep the copy up to date with its source here:
   TalosPowersParent = {
     replyId: 1,
 
-    // dispatch an event to the framescript and register the result/callback event
     exec(commandName, arg, callback, opt_custom_window) {
       let win = opt_custom_window || window;
       let replyEvent = "TalosPowers:ParentExec:ReplyEvent:" + this.replyId++;

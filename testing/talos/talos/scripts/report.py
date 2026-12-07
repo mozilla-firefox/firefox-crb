@@ -97,12 +97,9 @@ def generate_report(tuple_list, filepath, mode="variance"):
 
 
 def is_normal(y):
-    # This is a crude initial attempt at detecting normal distributions
-    # TODO: Improve this
     limit = 1.5
     clean_week = []
     outliers = []
-    # find a baseline for the week
     if (min(y[0:4]) * limit) <= max(y[0:4]):
         for i in range(1, 5):
             if y[i] > (y[i - 1] * limit) or y[i] > (y[i + 1] * limit):
@@ -112,11 +109,9 @@ def is_normal(y):
     else:
         clean_week = y
 
-    # look at weekends now
     # pylint --py3k W1619
     avg = sum(clean_week) / len(clean_week)
     for i in range(5, 7):
-        # look for something outside of the 20% window
         if (y[i] * 1.2) < avg or y[i] > (avg * 1.2):
             outliers.append(i)
     return outliers

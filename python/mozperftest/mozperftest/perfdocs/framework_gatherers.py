@@ -32,14 +32,7 @@ must implement the FrameworkGatherer class.
 
 
 class FrameworkGatherer:
-    """
-    Abstract class for framework gatherers.
-    """
-
     def __init__(self, yaml_path, workspace_dir, taskgraph={}):
-        """
-        Generic initialization for a framework gatherer.
-        """
         self.workspace_dir = workspace_dir
         self._yaml_path = yaml_path
         self._taskgraph = taskgraph
@@ -54,67 +47,33 @@ class FrameworkGatherer:
         self._hardware_docs = HardwareDocs()
 
     def record_worker_pool(self, platform, task_def):
-        """
-        Returns the worker pool a task runs on, and records that the platform
-        was found running on it so that it can be documented under it.
-
-        :param str platform: The taskcluster platform label.
-        :param dict task_def: The task definition from the task graph.
-        :return str: The `<provisioner>/<worker type>` pool.
-        """
         worker_pool = f"{task_def['provisionerId']}/{task_def['workerType']}"
         self._hardware_docs.record_platform(platform, worker_pool)
         return worker_pool
 
     def get_platform_title(self, platform, tasks):
-        """
-        Returns the title to use for a platform, linking it to the hardware
-        the given tasks run on.
-
-        :param str platform: The taskcluster platform label.
-        :param list tasks: The task entries of `_task_list` for that platform.
-        :return str: The platform, linked to its hardware.
-        """
         return self._hardware_docs.get_platform_link(
             platform, [task["worker_pool"] for task in tasks]
         )
 
     def _build_section_with_header(self, title, content, header_type=None):
-        """
-        Adds a section to the documentation with the title as the type mentioned
-        and paragraph as content mentioned.
-        :param title: title of the section
-        :param content: content of section paragraph
-        :param header_type: type of the title heading
-        """
         heading_map = {"H2": "##", "H3": "###", "H4": "####", "H5": "#####"}
         prefix = heading_map.get(header_type, "#####")
         return [f"{prefix} {title}", "", content, ""]
 
     def _slugify(self, heading):
         """
-        Turns a heading into the anchor MyST generates for it.
-
         Mirrors mdit_py_plugins.anchors.index.slugify, which is what
         the `heading_anchors` MyST setting relies on.
-
-        :param str heading: the heading to build the anchor of
-        :return str: the anchor targeting the heading
         """
         return re.sub(r"[^\w一-鿿\- ]", "", heading.strip().lower().replace(" ", "-"))
 
     def _build_dropdown_with_anchor(self, anchor, dropdown_title):
         """
-        Opens a dropdown that can be targeted by a cross-reference.
-
         The MyST anchor makes the id known to Sphinx so that
         `[title](<file>.md#<anchor>)` links resolve, while the
         `anchor-id-` class is kept for the styling and the anchor
         handling done in docs/_static/sphinx_design.js.
-
-        :param str anchor: the id to make the dropdown targetable by
-        :param str dropdown_title: the title displayed on the dropdown
-        :return str: the opening of the dropdown directive
         """
         return (
             f"({anchor})=\n\n"
@@ -123,14 +82,6 @@ class FrameworkGatherer:
         )
 
     def _get_metric_heading(self, metric, metrics_info):
-        """
-        Gets the heading of a specific metric.
-
-        :param str metric: The metric to search for.
-        :param dict metrics_info: The information of all the
-            metrics that were documented.
-        :return str: The heading to use for the given metric.
-        """
         for metric_heading, metric_info in metrics_info.items():
             if metric == metric_heading or any(
                 metric == alias for alias in metric_info.get("aliases", [])
@@ -147,13 +98,6 @@ class FrameworkGatherer:
         return re.search(self._task_match_pattern, task_name)
 
     def get_manifest_path(self):
-        """
-        Returns the path to the manifest based on the
-        manifest entry in the frameworks YAML configuration
-        file.
-
-        :return str: Path to the manifest.
-        """
         if self._manifest_path:
             return self._manifest_path
 
@@ -179,35 +123,14 @@ class FrameworkGatherer:
 
     def build_metrics_documentation(self, yaml_content):
         """
-        Each framework that provides a page with descriptions about the
-        metrics it produces must implement this method. The metrics defined
-        for the framework can be found in the `yaml_content` variable.
-
         The framework gatherer is expected to produce the full documentation
         for all the metrics defined in the yaml_content at once. This is done
         to allow differentiation between how metrics are displayed between
         the different frameworks.
-
-        :param dict yaml_content: A dictionary of the YAML config file for
-            the specific framework.
-        :return list: A list of all the lines being added to the metrics
-            documentation.
         """
         raise NotImplementedError
 
     def build_command_to_run_locally(self, framework_command, title):
-        """
-        Each framework has specifics to running it locally. This command
-        passes arguments to this function to ensure we can construct those
-        commands consistently, and return it so it can be in the mozilla source docs.
-
-        :param str framework_command: A string that has the framework specific
-            commands needed to run tests
-        :param str title: A string of the test name, added on after the framework
-            specific commands (see above framework_command param:)
-        :return str: Returns the command to run locally, this output is added to
-            the mozilla source docs, and is formatted
-        """
         command_to_run_locally = "* **Command to Run Locally**\n\n"
         command_to_run_locally += "  ```\n"
         command_to_run_locally += f"  ./mach {framework_command} {title}\n"
@@ -216,39 +139,20 @@ class FrameworkGatherer:
 
 
 class RaptorGatherer(FrameworkGatherer):
-    """
-    Gatherer for the Raptor framework.
-    """
-
     def get_suite_list(self):
-        """
-        Returns a dictionary containing a mapping from suites
-        to the tests they contain.
-
-        :return dict: A dictionary with the following structure: {
-                "suite_name": [
-                    'testing/raptor/test1',
-                    'testing/raptor/test2'
-                ]
-            }
-        """
         if self._suite_list:
             return self._suite_list
 
         manifest_path = self.get_manifest_path()
 
-        # Get the tests from the manifest
         test_manifest = TestManifest([str(manifest_path)], strict=False)
         test_list = test_manifest.active_tests(exists=False, disabled=False)
 
-        # Parse the tests into the expected dictionary
         for test in test_list:
-            # Get the top-level suite
             s = os.path.basename(test["here"])
             if s not in self._suite_list:
                 self._suite_list[s] = []
 
-            # Get the individual test
             fpath = re.sub(".*testing", "testing", test["manifest"])
 
             if fpath not in self._suite_list[s]:
@@ -283,12 +187,6 @@ class RaptorGatherer(FrameworkGatherer):
                 )
 
     def _get_subtests_from_ini(self, manifest_path, suite_name):
-        """
-        Returns the (sub)tests from a manifest file containing the test definitions.
-
-        :param str manifest_path: path to the manifest file
-        :return dict: the descriptions of the tests, keyed by test name
-        """
         desc_exclusion = ["here", "manifest_relpath", "path", "relpath"]
         test_manifest = TestManifest(
             [str(manifest_path)], strict=False, document=True, add_line_no=True
@@ -303,7 +201,6 @@ class RaptorGatherer(FrameworkGatherer):
                 if key not in desc_exclusion:
                     description[key] = value
 
-            # Add searchfox link
             key = list(test_manifest.source_documents.keys())[0]
 
             if (
@@ -316,7 +213,6 @@ class RaptorGatherer(FrameworkGatherer):
                     + test_manifest.source_documents[key][subtest["name"]]["lineno"]
                 )
 
-            # Prepare alerting metrics for verification
             description["metrics"] = [
                 metric.strip()
                 for metric in description.get("alert_on", "").split(",")
@@ -337,22 +233,11 @@ class RaptorGatherer(FrameworkGatherer):
         return subtests
 
     def _get_metric_heading(self, metric, metrics_info):
-        """
-        Finds, and returns the correct heading for a metric to target in a reference link.
-
-        :param str metric: The metric to search for.
-        :param dict metrics_info: The information of all the
-            metrics that were documented.
-        :return str: A formatted string containing the reference link to the
-            documented metric.
-        """
         metric_heading = super()._get_metric_heading(metric, metrics_info)
         return f"[{metric}](raptor-metrics.md#{self._slugify(metric_heading)})"
 
     def get_test_list(self):
         """
-        Returns a dictionary containing the tests in every suite ini file.
-
         :return dict: A dictionary with the following structure: {
                 "suite_name": {
                     'raptor_test1',
@@ -365,8 +250,6 @@ class RaptorGatherer(FrameworkGatherer):
 
         suite_list = self.get_suite_list()
 
-        # Iterate over each manifest path from suite_list[suite_name]
-        # and place the subtests into self._test_list under the same key
         for suite_name, manifest_paths in suite_list.items():
             if not self._test_list.get(suite_name):
                 self._test_list[suite_name] = {}
@@ -535,14 +418,8 @@ class RaptorGatherer(FrameworkGatherer):
 
 
 class MozperftestGatherer(FrameworkGatherer):
-    """
-    Gatherer for the Mozperftest framework.
-    """
-
     def get_test_list(self):
         """
-        Returns a dictionary containing the tests that are in perftest.toml manifest.
-
         :return dict: A dictionary with the following structure: {
                 "suite_name": {
                     'perftest_test1',
@@ -567,7 +444,6 @@ class MozperftestGatherer(FrameworkGatherer):
             # because mozperftest tests exist in multiple places in-tree
             PerfDocLogger.PATHS.append(suite_name)
 
-            # Get the tests from perftest.toml
             test_manifest = TestManifest([str(path)], strict=False)
             test_list = test_manifest.active_tests(exists=False, disabled=True)
             for test in test_list:
@@ -671,7 +547,6 @@ class TalosGatherer(FrameworkGatherer):
         yml_descriptions = [s.strip() for s in test_description.split("- ") if s]
         for description in yml_descriptions:
             if "Example Data" in description:
-                # Example Data for using code block
                 example_list = [s.strip() for s in description.split("* ")]
                 result += f"* {example_list[0]}\n\n"
                 result += "  ```\n"
@@ -680,14 +555,12 @@ class TalosGatherer(FrameworkGatherer):
                 result += "  ```\n\n"
 
             elif "    * " in description:
-                # Sub List
                 sub_list = [s.strip() for s in description.split(" * ")]
                 result += f"* {sub_list[0]}\n"
                 for sub in sub_list[1:]:
                     result += f"  * {sub}\n"
 
             else:
-                # General List
                 result += f"* {description}\n"
 
         if title in self._descriptions:
@@ -743,10 +616,6 @@ class TalosGatherer(FrameworkGatherer):
 
 
 class AwsyGatherer(FrameworkGatherer):
-    """
-    Gatherer for the Awsy framework.
-    """
-
     def _generate_ci_tasks(self):
         for task_name in self._taskgraph.keys():
             task = self._taskgraph[task_name]
@@ -828,8 +697,4 @@ class AwsyGatherer(FrameworkGatherer):
 
 
 class StaticGatherer(FrameworkGatherer):
-    """
-    A noop gatherer for frameworks with static-only documentation.
-    """
-
     pass

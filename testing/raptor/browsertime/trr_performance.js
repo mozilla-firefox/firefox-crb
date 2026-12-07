@@ -26,7 +26,6 @@ module.exports = logTest(
       await commands.wait.byTime(2000);
     }
 
-    // Start measuring
     await commands.measure.start();
     await commands.navigate(url);
     await commands.measure.stop();

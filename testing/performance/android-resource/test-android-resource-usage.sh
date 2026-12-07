@@ -97,7 +97,6 @@ adb shell am start $LAUNCH_EXTRAS -n "$BROWSER_BINARY/$ACTIVITY"
 sleep 4
 
 if [[ $BROWSER_BINARY == *"chrome"* ]]; then
-    # navigate away from the first run prompt
     adb shell uiautomator dump
     adb pull /sdcard/window_dump.xml "$XML_FILE"
     sleep 1
@@ -111,7 +110,6 @@ if [[ $BROWSER_BINARY == *"chrome"* ]]; then
     fi
     sleep 2
 
-    # navigate away from privacy notice
     adb shell uiautomator dump
     adb pull /sdcard/window_dump.xml "$XML_FILE"
     sleep 1
@@ -125,7 +123,6 @@ if [[ $BROWSER_BINARY == *"chrome"* ]]; then
     fi
     sleep 1
 
-    # navigate away from notification permission prompt
     adb shell uiautomator dump
     adb pull /sdcard/window_dump.xml "$XML_FILE"
     sleep 1
@@ -144,7 +141,6 @@ adb shell uiautomator dump
 adb pull /sdcard/window_dump.xml "$XML_FILE"
 sleep 1
 
-# calculate toolbar coordinates
 TOOLBAR_BOUNDS=$($XMLSTARLET_CMD sel -t -v '//node[@resource-id = "'"$TOOLBAR_RESOURCE_ID"'"]/@bounds' "$XML_FILE")
 # Chrome may start on a non-NTP homepage (e.g. carrier builds), which only has the omnibox
 if [ -z "$TOOLBAR_BOUNDS" ] && [ -n "$TOOLBAR_FALLBACK_RESOURCE_ID" ]; then
@@ -157,7 +153,6 @@ calculate_tap_coords "$TOOLBAR_BOUNDS" "$TOOLBAR_RESOURCE_ID"
 TOOLBAR_X_COORDINATE=$TAP_X
 TOOLBAR_Y_COORDINATE=$TAP_Y
 
-# calculate tabs tray coordinates
 TABS_TRAY_BUTTON_BOUNDS=$($XMLSTARLET_CMD sel -t -v '//node[@resource-id = "'"$TABS_TRAY_BUTTON_RESOURCE_ID"'"]/@bounds' "$XML_FILE")
 sleep 1
 
@@ -171,7 +166,6 @@ sleep 2
 adb shell uiautomator dump
 adb pull /sdcard/window_dump.xml "$XML_FILE"
 
-# calculate new tab button coordinates
 if [[ $BROWSER_BINARY == *"chrome"* ]]; then
     ADD_TAB_BUTTON_BOUNDS=$($XMLSTARLET_CMD sel -t -v '//node[@resource-id="new_tab_view_button" or @resource-id="'"$BROWSER_BINARY"':id/toolbar_action_button"]/@bounds' "$XML_FILE")
 else
@@ -185,7 +179,6 @@ ADD_TAB_BUTTON_Y_COORDINATE=$TAP_Y
 
 rm "$XML_FILE"
 
-# go back to main page to start testing
 adb shell input keyevent KEYCODE_BACK
 sleep 1
 
@@ -262,9 +255,7 @@ if [ "$RUN_BACKGROUND" = True ]; then
     appToBackground
 fi
 
-# at this point our system is ready, the buttons' coordinates are generated
-# test starts after this line
 touch "$TESTING_DIR"/test_start.signal
-sleep $((TEST_TIME+10)) # wait TEST_TIME+10 seconds while the collectors run
+sleep $((TEST_TIME+10))
 touch "$TESTING_DIR"/test_end.signal
 adb shell am force-stop "$BROWSER_BINARY"

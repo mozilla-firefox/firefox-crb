@@ -2,8 +2,6 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-# Integrates Talos mozharness with mach
-
 import json
 import logging
 import os
@@ -19,13 +17,6 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 
 class TalosRunner(MozbuildObject):
     def run_test(self, talos_args):
-        """
-        We want to do couple of things before running Talos
-        1. Locate the in-tree mozharness
-        2. Make config for Talos Mozharness
-        3. Run mozharness
-        """
-        # Validate that the user is using a supported python version before doing anything else
         max_py_major, max_py_minor = 3, 13
         sys_maj, sys_min = sys.version_info.major, sys.version_info.minor
         if sys_min > max_py_minor:
@@ -123,7 +114,7 @@ class TalosRunner(MozbuildObject):
 
 
 def create_parser():
-    sys.path.insert(0, HERE)  # allow to import the talos package
+    sys.path.insert(0, HERE)
     from talos.cmdline import create_parser
 
     return create_parser(mach_interface=True)

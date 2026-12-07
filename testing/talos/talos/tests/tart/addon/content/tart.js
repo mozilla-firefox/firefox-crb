@@ -1,32 +1,3 @@
-// TODO:
-// V - Read transition duration from style instead of hardcoded 250ms (mconley)
-// V - Remove caret from tart.html (unfocus url bar)
-// V - Add fade-only tests (added icon @DPI2/current, simple @dpi current, lastTab @current. only icon@dpi2 runs on talos by default)
-// V - Output JSON results (OK to log, check with MattN if that's enough)
-// V - UI: Add tests descriptions, button to deselect all, Notice about profiling and Accurate 1st frame, copy JSON to clipboard.
-// V - Add profiler markers as start/done:[test-name]
-// V - Add custom subtests for talos by URL (tart.html)
-// V - Change repeat order from column to row major
-//     (now repeats each test N times then advances to next test - instead of repeating the entire set N times)
-// V - Objectify
-// V - make sure of window size (use pinned tart tab - enough even in scale 2 with australis)
-// V - Make sure test-cases work on australis (min tab width for 8th tab)
-// V - pref - disable paint starvation: docshell.event_starvation_delay_hint=1 -> will be set by talos or by the user
-// V - For manual test: display: relevent prefs instructions (rate, starve hint), instructions for many-tabs
-// V - allow API-less intervals recording (using rAF, since the API is b0rked with OMTC)
-//     (but using rAF appears to record spurious very short intervals which I think are not really frames)
-// V - Optimize cases (minimize test count without hurting cover):
-//     - v1: only single tab, open + close, DPI1: about:blank, with-icon-and-long-title. DPI2: only the icon case
-// V - Log output
-// X - Support scroll into view (no end event)
-// X - have preview images: hard to make work across versions
-// - Tests:
-//   V - With favicon
-//   V - Different DPIs
-//   V - with fade only (no tab open/close overhead)
-//   X - tab drag
-//   X - tab remove from the middle
-//   X - Without add-tab button -> can be hidden while testing manually. in talos always with the button
 ChromeUtils.defineESModuleGetters(this, {
   AboutNewTab: "resource:///modules/AboutNewTab.sys.mjs",
 });
@@ -133,9 +104,6 @@ Tart.prototype = {
     // Additionally, the global style overlay apparently messes with intervals recording when layout.frame_rate=10000:
     // Using the startFrameTimeRecording API, the first interval appears extra long (~1000ms) even with much widget tickling,
 
-    // --> many-tabs case which requires modified max-width will not go into v1. No need for now.
-    // this._win.gBrowser.selectedTab.style.minWidth = "1px"; // Prevent overflow regrdless of DPI scale.
-
     return this._win.gBrowser.selectedTab;
   },
 
@@ -210,7 +178,7 @@ Tart.prototype = {
     var self = this;
     var recordingHandle;
     var timeoutId = 0;
-    var detector; // will be assigned after calling trigger.
+    var detector;
     var rAF = window.requestAnimationFrame || window.mozRequestAnimationFrame;
 
     var _recording = [];
@@ -234,7 +202,6 @@ Tart.prototype = {
 
       var last = performance.now();
       function rec() {
-        // self._win.getComputedStyle(self._win.gBrowser.selectedTab).width; // force draw - not good - too much regression
         if (_abortRecording) {
           return;
         }
@@ -247,7 +214,7 @@ Tart.prototype = {
 
       rAF(rec);
 
-      return 1; // dummy
+      return 1;
     }
 
     var recordingAbsoluteDuration;
@@ -266,7 +233,7 @@ Tart.prototype = {
       }
 
       _abortRecording = true;
-      return _recording.slice(0); // clone
+      return _recording.slice(0);
     }
 
     function addResult(intervals) {
@@ -310,7 +277,6 @@ Tart.prototype = {
         let isMeasureNow = detector.measureNow(e);
 
         if (isMeasureNow) {
-          // Get the recorded frame intervals and append result if required
           let intervals = stopRecord();
           if (isReportResult) {
             addResult(intervals);
@@ -324,11 +290,9 @@ Tart.prototype = {
           return;
         }
       } else {
-        // No event == timeout
         dump("TART: TIMEOUT\n");
       }
 
-      // Cleanup
       detector.cleanup(transEnd, self._win);
       clearTimeout(timeoutId);
 
@@ -352,7 +316,7 @@ Tart.prototype = {
       function tickleLoop() {
         if (i++ < (isReportResult && self._config.tickle ? 17 : 0)) {
           self._win.document.getElementById(id).style.opacity =
-            (i % 10) / 10 + 0.05; // just some style modification which will force redraw
+            (i % 10) / 10 + 0.05;
           return rAF(tickleLoop);
         }
 
@@ -431,12 +395,11 @@ Tart.prototype = {
     this._win.gBrowser.selectedTab = this._tartTab;
 
     if (this._onTestComplete) {
-      this._onTestComplete(JSON.parse(JSON.stringify(this._results))); // Clone results
+      this._onTestComplete(JSON.parse(JSON.stringify(this._results)));
     }
   },
 
   _startTest() {
-    // Save prefs and states which will change during the test, to get restored when done.
     var origPreload = Services.prefs.getBoolPref("browser.newtab.preload");
     var origDpi = Services.prefs.getCharPref("layout.css.devPixelsPerPx");
     var origPinned = this._tartTab.pinned;
@@ -454,7 +417,7 @@ Tart.prototype = {
     var customizeExit = this.triggerCustomizeExit.bind(this);
 
     var next = this._nextCommand.bind(this);
-    var rest = 500; // 500ms default rest before measuring an animation
+    var rest = 500;
     if (this._config.rest) {
       rest = this._config.rest;
     }
@@ -495,7 +458,6 @@ Tart.prototype = {
       ],
 
       restore: [
-        // Restore prefs which were modified during the test
         function () {
           Services.prefs.setBoolPref("browser.newtab.preload", origPreload);
           Services.prefs.setCharPref("layout.css.devPixelsPerPx", origDpi);
@@ -942,7 +904,6 @@ Tart.prototype = {
       ],
 
       customize: [
-        // Test australis customize mode animation with default DPI.
         function () {
           Services.prefs.setCharPref("layout.css.devPixelsPerPx", "-1");
           next();

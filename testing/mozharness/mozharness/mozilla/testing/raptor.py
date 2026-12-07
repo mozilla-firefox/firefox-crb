@@ -82,10 +82,6 @@ FFMPEG_LOCAL_CACHE = {
 
 
 class Raptor(TestingMixin, MercurialScript, CodeCoverageMixin, AndroidMixin):
-    """
-    Install and run Raptor tests
-    """
-
     # Options to Browsertime.  Paths are expected to be absolute.
     browsertime_options = [
         [
@@ -744,12 +740,10 @@ class Raptor(TestingMixin, MercurialScript, CodeCoverageMixin, AndroidMixin):
         if not self.device_serial and self.config.get("device_serial"):
             self.device_serial = self.config["device_serial"]
 
-        # Convenience
         self.workdir = self.query_abs_dirs()["abs_work_dir"]
 
         self.run_local = self.config.get("run_local")
 
-        # App (browser testing on) defaults to firefox
         self.app = "firefox"
 
         if self.run_local:
@@ -760,8 +754,6 @@ class Raptor(TestingMixin, MercurialScript, CodeCoverageMixin, AndroidMixin):
             self.app = "firefox"
             if "raptor_cmd_line_args" in self.config:
                 sub_parser = argparse.ArgumentParser()
-                # It's not necessary to limit the allowed values: each value
-                # will be parsed and verifed by raptor/raptor.py.
                 sub_parser.add_argument("--app", default=None, dest="app")
                 sub_parser.add_argument("-i", "--intent", default=None, dest="intent")
                 sub_parser.add_argument(
@@ -779,7 +771,6 @@ class Raptor(TestingMixin, MercurialScript, CodeCoverageMixin, AndroidMixin):
                 if known.activity:
                     self.activity = known.activity
         else:
-            # Raptor initiated in production via mozharness
             self.test = self.config["test"]
             self.app = self.config.get("app", "firefox")
             self.binary_path = self.config.get("binary_path", None)
@@ -833,14 +824,12 @@ class Raptor(TestingMixin, MercurialScript, CodeCoverageMixin, AndroidMixin):
         self.screenshot_on_failure = self.config.get("screenshot_on_failure")
 
         for (arg,), details in Raptor.browsertime_options:
-            # Allow overriding defaults on the `./mach raptor-test ...` command-line.
             value = self.config.get(details["dest"])
             if value and arg not in self.config.get("raptor_cmd_line_args", []):
                 setattr(self, details["dest"], value)
 
     def query_gecko_profile_options(self):
         gecko_results = []
-        # If gecko_profile is set, we add that to Raptor's options
         if self.gecko_profile:
             gecko_results.append("--gecko-profile")
             if self.gecko_profile_interval:
@@ -1064,7 +1053,6 @@ class Raptor(TestingMixin, MercurialScript, CodeCoverageMixin, AndroidMixin):
         self.info(f"{chromium_dist} dest is: {self.chromium_dist_dest}")
         self.info(f"{chromium_dist} path is: {self.chromium_dist_path}")
 
-        # Now ensure Chromium binary exists
         if os.path.exists(self.chromium_dist_path):
             self.info(
                 f"Successfully installed {chromium_dist} to: {self.chromium_dist_path}"
@@ -1073,7 +1061,6 @@ class Raptor(TestingMixin, MercurialScript, CodeCoverageMixin, AndroidMixin):
             self.info(f"Abort: failed to install {chromium_dist}")
 
     def raptor_options(self, args=None, **kw):
-        """Return options to Raptor"""
         options = []
         kw_options = {}
 
@@ -1093,8 +1080,6 @@ class Raptor(TestingMixin, MercurialScript, CodeCoverageMixin, AndroidMixin):
                 self.fatal("Raptor requires a path to the binary.")
             kw_options["binary"] = binary_path
             if self.app in self.firefox_android_browsers:
-                # In production ensure we have correct app name,
-                # i.e. fennec_aurora or fennec_release etc.
                 kw_options["binary"] = self.query_package_name()
                 self.info(
                     f"Set binary to {kw_options['binary']} instead of {binary_path}"
@@ -1105,16 +1090,11 @@ class Raptor(TestingMixin, MercurialScript, CodeCoverageMixin, AndroidMixin):
         elif self.app == "safari-tp" and not self.run_local:
             binary_path = "/Applications/Safari Technology Preview.app/Contents/MacOS/Safari Technology Preview"
             kw_options["binary"] = binary_path
-        # Custom Chromium-as-Release for Android
         elif self.app == "cstm-car-m":
             kw_options["binary"] = "org.chromium.chrome"
-        # Running on Chromium
         elif not self.run_local:
-            # In production, we already installed Chromium, so set the binary path
-            # to our install.
             kw_options["binary"] = self.chromium_dist_path or ""
 
-        # Options overwritten from **kw
         if "test" in self.config:
             kw_options["test"] = self.config["test"]
         if "binary" in self.config:
@@ -1143,9 +1123,7 @@ class Raptor(TestingMixin, MercurialScript, CodeCoverageMixin, AndroidMixin):
         kw_options.update(kw)
         if self.host:
             kw_options["host"] = self.host
-        # Configure profiling options
         options.extend(self.query_gecko_profile_options())
-        # Extra arguments
         if args is not None:
             options += args
         if os.getenv("PERF_FLAGS"):
@@ -1227,10 +1205,8 @@ class Raptor(TestingMixin, MercurialScript, CodeCoverageMixin, AndroidMixin):
         if self.config.get("power_test", False):
             options.extend(["--power-test"])
         for (arg,), details in Raptor.browsertime_options:
-            # Allow overriding defaults on the `./mach raptor-test ...` command-line
             value = self.config.get(details["dest"])
             if value is None or value != getattr(self, details["dest"], None):
-                # Check for modifications done to the instance variables
                 value = getattr(self, details["dest"], None)
             if value and arg not in self.config.get("raptor_cmd_line_args", []):
                 if isinstance(value, str):
@@ -1350,7 +1326,7 @@ class Raptor(TestingMixin, MercurialScript, CodeCoverageMixin, AndroidMixin):
                 "pyssim==0.4",
                 "opencv-python==4.6.0.66",
             ])
-        else:  # python version >= 3.12
+        else:
             modules.extend([
                 "numpy==2.2.3",
                 "Pillow==11.1.0",
@@ -1432,7 +1408,6 @@ class Raptor(TestingMixin, MercurialScript, CodeCoverageMixin, AndroidMixin):
 
     def _artifact_perf_data(self, src, dest):
         if not os.path.isdir(os.path.dirname(dest)):
-            # create upload dir if it doesn't already exist
             self.info(f"Creating dir: {os.path.dirname(dest)}")
             os.makedirs(os.path.dirname(dest))
         self.info(f"Copying raptor results from {src} to {dest}")
@@ -1443,12 +1418,8 @@ class Raptor(TestingMixin, MercurialScript, CodeCoverageMixin, AndroidMixin):
             self.info(str(e))
 
     def run_tests(self, args=None, **kw):
-        """Run raptor tests"""
-
-        # Get Raptor options
         options = self.raptor_options(args=args, **kw)
 
-        # Python version check
         python = self.query_python_path()
         self.run_command([python, "--version"])
         parser = RaptorOutputParser(
@@ -1464,7 +1435,6 @@ class Raptor(TestingMixin, MercurialScript, CodeCoverageMixin, AndroidMixin):
             self.mkdir_p(env["MOZ_UPLOAD_DIR"])
         env = self.query_env(partial_env=env, log_level=INFO)
         power_profile = self.config.get("power_profile")
-        # adjust PYTHONPATH to be able to use raptor as a python package
         if "PYTHONPATH" in env:
             env["PYTHONPATH"] = self.raptor_path + os.pathsep + env["PYTHONPATH"]
         else:
@@ -1512,13 +1482,9 @@ class Raptor(TestingMixin, MercurialScript, CodeCoverageMixin, AndroidMixin):
         if self.mozbuild_path is not None:
             env["MOZ_MOZBUILD_DIR"] = self.mozbuild_path
 
-        # Sets a timeout for how long Raptor should run without output
         output_timeout = self.config.get("raptor_output_timeout", 3600)
-        # Run Raptor tests
         run_tests = os.path.join(self.raptor_path, "raptor", "raptor.py")
 
-        # Dynamically set the log level based on the raptor config for consistency
-        # throughout the test
         mozlog_opts = [f"--log-tbpl-level={self.config['log_level']}"]
 
         if not self.run_local and "suite" in self.config:
@@ -1582,7 +1548,6 @@ class Raptor(TestingMixin, MercurialScript, CodeCoverageMixin, AndroidMixin):
                 self.run_command(["ls", "-l", item])
 
         elif not self.run_local:
-            # Copy results to upload dir so they are included as an artifact
             self.info("Copying Raptor results to upload dir:")
 
             src = os.path.join(self.query_abs_dirs()["abs_work_dir"], "raptor.json")
@@ -1590,7 +1555,6 @@ class Raptor(TestingMixin, MercurialScript, CodeCoverageMixin, AndroidMixin):
             self.info(str(dest))
             self._artifact_perf_data(src, dest)
 
-            # Make individual perfherder data JSON's for each supporting data type
             for file in glob.glob(
                 os.path.join(self.query_abs_dirs()["abs_work_dir"], "*")
             ):
@@ -1659,7 +1623,7 @@ class RaptorOutputParser(OutputParser):
             self.tbpl_status = self.worst_level(
                 TBPL_RETRY, self.tbpl_status, levels=TBPL_WORST_LEVEL_TUPLE
             )
-            return  # skip base parse_single_line
+            return
         if line.startswith("raptor-browsertime Info: "):
             raptor_line = line[len("raptor-browsertime Info: ") :]
             if raptor_line.startswith("BEGIN: "):

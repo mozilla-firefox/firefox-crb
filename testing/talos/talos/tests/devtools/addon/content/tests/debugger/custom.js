@@ -186,13 +186,11 @@ async function testProjectSearch(dbg) {
     })
   );
 
-  // Wait till the first search result match is rendered
   await waitForDOMElement(
     dbg.win.document.querySelector("body"),
     ".project-text-search .tree-node .result"
   );
   firstSearchResultTest.done();
-  // Then wait for all results to be fetched and the loader spin to hide
   await waitUntil(() => {
     return !dbg.win.document.querySelector(
       ".project-text-search .search-field .dbg-img-loader.spin"
@@ -260,7 +258,6 @@ async function testLargeFileWithWrapping(dbg, toolbox) {
 
   dump("Scroll main.js with wrap editor switched on\n");
   const testScroll = runTest("custom.jsdebugger.with-wrap-editor.scroll.DAMP");
-  // Scroll the document until line 2 becomes visible (which is also the bottom of the document)
   await scrollEditorIntoView(dbg, 2);
   testScroll.done();
 

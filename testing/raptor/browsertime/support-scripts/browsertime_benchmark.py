@@ -46,7 +46,6 @@ class BenchmarkSupport(PageloadSupport):
             )
 
     def modify_command(self, cmd, test):
-        # Enable cpuTime, and wallclock-tracking metrics
         cmd.extend([
             "--browsertime.cpuTime_test",
             "true",
@@ -107,9 +106,7 @@ class BenchmarkSupport(PageloadSupport):
             unit=test["subtest_unit"],
             lower_is_better=test["subtest_lower_is_better"],
         ):
-            # build a list of subtests and append all related replicates
             if name not in _subtests:
-                # subtest not added yet, first pagecycle, so add new one
                 _subtests[name] = {
                     "name": name,
                     "unit": unit,
@@ -142,12 +139,10 @@ class BenchmarkSupport(PageloadSupport):
                     # if no frames have been decoded the playback failed completely
                     percent_dropped = 100.0
 
-                # Remove the not needed "PlaybackPerf." prefix from each test
                 _sub = _sub.split("PlaybackPerf", 1)[-1]
                 if _sub.startswith("."):
                     _sub = _sub[1:]
 
-                # build a list of subtests and append all related replicates
                 create_subtest_entry(
                     f"{_sub}_decoded_frames",
                     _value["decodedFrames"],
@@ -156,7 +151,6 @@ class BenchmarkSupport(PageloadSupport):
                 create_subtest_entry(f"{_sub}_dropped_frames", _value["droppedFrames"])
                 create_subtest_entry(f"{_sub}_%_dropped_frames", percent_dropped)
 
-        # Check if any youtube test failed and generate exception
         if len(self.failed_tests) > 0:
             self.youtube_playback_failure = True
         vals = []
@@ -256,7 +250,6 @@ class BenchmarkSupport(PageloadSupport):
                     # TODO: Add an option in the test manifest for this
                     continue
                 if metric not in _subtests:
-                    # subtest not added yet, first pagecycle, so add new one
                     _subtests[metric] = {
                         "unit": test["subtest_unit"],
                         "alertThreshold": float(test["alert_threshold"]),
@@ -494,8 +487,6 @@ class BenchmarkSupport(PageloadSupport):
             unit = "uWh"
         subtest["unit"] = unit
 
-        # Add the alert window settings if needed here too in case
-        # there is no summary value in the test
         for schema_name in (
             "minBackWindow",
             "maxBackWindow",
@@ -504,8 +495,6 @@ class BenchmarkSupport(PageloadSupport):
             if suite.get(schema_name, None) is not None:
                 subtest[schema_name] = suite[schema_name]
 
-        # if 'alert_on' is set for this particular measurement, then we want to set
-        # the flag in the perfherder output to turn on alerting for this subtest
         if self.subtest_alert_on is not None:
             if measurement_name in self.subtest_alert_on:
                 LOG.info(
@@ -555,7 +544,6 @@ class BenchmarkSupport(PageloadSupport):
 
         self.add_additional_metrics(test, suite)
 
-        # summarize results for both benchmark type tests
         if len(subtests) > 1:
             suite["value"] = self.construct_summary(vals, testname=test["name"])
         subtests.sort(key=lambda subtest: subtest["name"])

@@ -41,8 +41,6 @@ class VisualData:
 
 
 class VisualMetrics(Layer):
-    """Wrapper around Browsertime's visualmetrics.py script"""
-
     name = "visualmetrics"
     activated = False
     arguments = {}
@@ -51,7 +49,6 @@ class VisualMetrics(Layer):
         self.metrics = {}
         self.metrics_fields = []
 
-        # making sure we have ffmpeg and imagemagick available
         for tool in ("ffmpeg", "convert"):
             if sys.platform in ("win32", "msys"):
                 tool += ".exe"
@@ -203,7 +200,6 @@ class VisualMetrics(Layer):
         # so the trick here is to create a dict() with the reversed list
         percents = dict(reversed(percents))
 
-        # we are keeping the 5 lowest percents
         percents = list(percents.items())
         percents.sort()
         for percent, progress_value in percents[:5]:

@@ -16,7 +16,6 @@ from mozperftest.perfdocs.utils import read_yaml
 
 logger = PerfDocLogger()
 
-# TODO: Implement decorator/searcher to find the classes.
 frameworks = {
     "raptor": RaptorGatherer,
     "mozperftest": MozperftestGatherer,
@@ -24,22 +23,11 @@ frameworks = {
     "awsy": AwsyGatherer,
 }
 
-# List of file types allowed to be used as static files
 ALLOWED_STATIC_FILETYPES = ("md", "png")
 
 
 class Gatherer:
-    """
-    Gatherer produces the tree of the perfdoc's entries found
-    and can obtain manifest-based test lists. Used by the Verifier.
-    """
-
     def __init__(self, workspace_dir, taskgraph=None):
-        """
-        Initialzie the Gatherer.
-
-        :param str workspace_dir: Path to the gecko checkout.
-        """
         self.workspace_dir = workspace_dir
         self.taskgraph = taskgraph
         self._perfdocs_tree = []
@@ -48,14 +36,6 @@ class Gatherer:
 
     @property
     def perfdocs_tree(self):
-        """
-        Returns the perfdocs_tree, and computes it
-        if it doesn't exist.
-
-        :return dict: The perfdocs tree containing all
-            framework perfdoc entries. See `fetch_perfdocs_tree`
-            for information on the data structure.
-        """
         if self._perfdocs_tree:
             return self._perfdocs_tree
         else:
@@ -73,9 +53,6 @@ class Gatherer:
                     "static": Name of the static file.
                 }, ...
                 ]
-
-        This method doesn't return anything. The result can be found in
-        the perfdocs_tree attribute.
         """
         exclude_dir = [
             str(pathlib.Path(self.workspace_dir, ".hg")),
@@ -96,7 +73,6 @@ class Gatherer:
             matched = {"path": str(path), "yml": "", "rst": "", "static": []}
 
             for file in files:
-                # Add the yml/md/static file to its key if re finds the searched file
                 if file in {"config.yml", "config.yaml"}:
                     matched["yml"] = file
                 elif file == "index.md":
@@ -106,7 +82,6 @@ class Gatherer:
                 elif file.split(".")[-1] in ALLOWED_STATIC_FILETYPES:
                     matched["static"].append(file)
 
-            # Append to structdocs if all the searched files were found
             if all(val for val in matched.values() if type(val) is not list):
                 self._perfdocs_tree.append(matched)
 
@@ -119,9 +94,6 @@ class Gatherer:
 
     def get_test_list(self, sdt_entry):
         """
-        Use a perfdocs_tree entry to find the test list for
-        the framework that was found.
-
         :return: A framework info dictionary with fields: {
             'yml_path': Path to YAML,
             'yml_content': Content of YAML,
@@ -130,13 +102,11 @@ class Gatherer:
         }
         """
 
-        # If it was computed before, return it
         yaml_path = pathlib.Path(sdt_entry["path"], sdt_entry["yml"])
         for entry in self._test_list:
             if entry["yml_path"] == yaml_path:
                 return entry
 
-        # Set up framework entry with meta data
         yaml_content = read_yaml(yaml_path)
         framework = {
             "yml_content": yaml_content,
@@ -150,7 +120,6 @@ class Gatherer:
         else:
             framework_gatherer_cls = frameworks[framework["name"]]
 
-        # Get and then store the frameworks tests
         framework_gatherer = self.framework_gatherers[framework["name"]] = (
             framework_gatherer_cls(
                 framework["yml_path"], self.workspace_dir, self.taskgraph

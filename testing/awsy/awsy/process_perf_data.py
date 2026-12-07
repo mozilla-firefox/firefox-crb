@@ -15,7 +15,6 @@ if AWSY_PATH not in sys.path:
 
 import parse_about_memory
 
-# A description of each checkpoint and the root path to it.
 CHECKPOINTS = [
     {"name": "Fresh start", "path": "memory-report-Start-0.json.gz"},
     {"name": "Fresh start [+30s]", "path": "memory-report-StartSettled-0.json.gz"},
@@ -40,7 +39,6 @@ CHECKPOINTS = [
     },
 ]
 
-# A description of each perfherder suite and the path to its values.
 PERF_SUITES = [
     {"name": "Resident Memory", "node": "resident"},
     {"name": "Explicit Memory", "node": "explicit/"},
@@ -172,9 +170,6 @@ def create_suite(
 def create_perf_data(
     data_path, perf_suites=PERF_SUITES, checkpoints=CHECKPOINTS, extra_opts=None
 ):
-    """
-    Builds up a performance data blob suitable for submitting to perfherder.
-    """
     if ("GCOV_PREFIX" in os.environ) or ("JS_CODE_COVERAGE_OUTPUT_DIR" in os.environ):
         print(
             "Code coverage is being collected, performance data will not be gathered."

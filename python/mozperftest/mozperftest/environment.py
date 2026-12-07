@@ -28,7 +28,6 @@ class MachEnvironment(MachLogger):
         for layer in (pick_system, pick_test, pick_metrics):
             self.add_layer(layer(self, flavor, mach_cmd))
         if hooks is None:
-            # we just load an empty Hooks instance
             hooks = Hooks(mach_cmd)
         self.hooks = hooks
 
@@ -36,7 +35,6 @@ class MachEnvironment(MachLogger):
     def frozen(self):
         self.freeze()
         try:
-            # used to trigger __enter__/__exit__
             with self:
                 yield self
         finally:
@@ -48,8 +46,6 @@ class MachEnvironment(MachLogger):
         return name.replace("-", "_")
 
     def set_arg(self, name, value):
-        """Sets the argument"""
-        # see if we want to restrict to existing keys
         self._mach_args[self._normalize(name)] = value
 
     def get_arg(self, name, default=None, layer=None):
@@ -57,7 +53,6 @@ class MachEnvironment(MachLogger):
         marker = object()
         res = self._mach_args.get(name, marker)
         if res is marker:
-            # trying with the name prefixed with the layer name
             if layer is not None and not name.startswith(layer.name):
                 name = f"{layer.name}_{name}"
                 return self._mach_args.get(name, default)
@@ -78,7 +73,6 @@ class MachEnvironment(MachLogger):
         self.layers.append(layer)
 
     def freeze(self):
-        # freeze args  (XXX do we need to freeze more?)
         self._saved_mach_args = copy.deepcopy(self._mach_args)
 
     def unfreeze(self):
@@ -86,16 +80,13 @@ class MachEnvironment(MachLogger):
         self._saved_mach_args = None
 
     def run(self, metadata):
-        # run the system and test layers
         try:
             with self.layers[SYSTEM] as syslayer, self.layers[TEST] as testlayer:
                 metadata = testlayer(syslayer(metadata))
 
-            # then run the metrics layers
             with self.layers[METRICS] as metrics:
                 metadata = metrics(metadata)
         except StopRunError:
-            # ends the cycle but without bubbling up the error
             pass
         return metadata
 

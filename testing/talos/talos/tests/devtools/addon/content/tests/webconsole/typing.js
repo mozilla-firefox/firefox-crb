@@ -32,7 +32,6 @@ module.exports = async function () {
   const { hud } = toolbox.getPanel("webconsole");
   const { jsterm } = hud;
 
-  // Wait for all the logs to be displayed.
   await waitFor(() => {
     const messages = Array.from(
       hud.ui.outputNode.querySelectorAll(".message-body")
@@ -49,14 +48,12 @@ module.exports = async function () {
 
   const test = runTest(TEST_NAME);
 
-  // Simulate typing in the input.
   for (const char of Array.from(input)) {
     const onPopupOpened = jsterm.autocompletePopup.isOpen
       ? null
       : jsterm.autocompletePopup.once("popup-opened");
     const onAutocompleteUpdated = jsterm.once("autocomplete-updated");
     jsterm.editor.insertStringAtCursor(char, 0, "jsterm");
-    // We need to trigger autocompletion update to show the popup.
     jsterm.props.autocompleteUpdate();
     await onAutocompleteUpdated;
     await onPopupOpened;

@@ -20,7 +20,6 @@ class ConfigurationError(Exception):
 
 
 DEFAULTS = dict(
-    # args to pass to browser
     extra_args=[],
     buildid="testbuildid",
     init_url="getInfo.html",
@@ -63,7 +62,6 @@ DEFAULTS = dict(
 )
 
 
-# keys to generated self.config that are global overrides to tests
 GLOBAL_OVERRIDES = (
     "cycles",
     "gecko_profile",
@@ -89,12 +87,7 @@ CONF_VALIDATORS = []
 
 
 def validator(func):
-    """
-    A decorator that register configuration validators to execute against the
-    configuration.
-
-    They will be executed in the order of declaration.
-    """
+    """Validators are executed in the order of declaration."""
     CONF_VALIDATORS.append(func)
     return func
 
@@ -105,7 +98,6 @@ def convert_url(config, url):
         return url
 
     if "://" in url:
-        # assume a fully qualified url
         return url
 
     if ".html" in url:
@@ -130,7 +122,6 @@ def fix_xperf(config):
 
 @validator
 def set_webserver(config):
-    # pick a free port
     import socket
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -145,7 +136,6 @@ def set_webserver(config):
 def update_prefs(config):
     config.setdefault("preferences", {})
 
-    # update prefs from command line
     prefs = config.pop("extraPrefs")
     if prefs:
         for arg in prefs:
@@ -164,7 +154,6 @@ def determine_local_symbols_path(config):
     if "symbols_path" not in config:
         return
 
-    # use objdir/dist/crashreporter-symbols for symbolsPath if none provided
     if (
         not config["symbols_path"]
         and config["develop"]
@@ -178,7 +167,6 @@ def determine_local_symbols_path(config):
 def get_active_tests(config):
     activeTests = config.pop("activeTests").strip().split(":")
 
-    # ensure tests are available
     availableTests = test.test_dict()
     if not set(activeTests).issubset(availableTests):
         missing = [i for i in activeTests if i not in availableTests]
@@ -190,7 +178,6 @@ def get_active_tests(config):
 def get_global_overrides(config):
     global_overrides = {}
     for key in GLOBAL_OVERRIDES:
-        # get global overrides for all tests
         value = config[key]
         if value is not None:
             global_overrides[key] = value
@@ -201,7 +188,6 @@ def get_global_overrides(config):
 
 
 def setup_pdfpaint_test(config, test_instance):
-    # Get the root of the location of the PDFs artifact
     if os.environ.get("MOZ_FETCHES_DIR", None):
         pdfs_root = pathlib.Path(os.environ.get("MOZ_FETCHES_DIR"), "talos-pdfs")
     else:
@@ -213,13 +199,10 @@ def setup_pdfpaint_test(config, test_instance):
     test_manifest_path = pathlib.Path(pdfs_root, "test_manifest.json")
     test_manifest = json.loads(test_manifest_path.read_text(encoding="utf8"))
 
-    # If a pdfpaint test was specified, prevent any chunking
     chunk_number = config.get("pdfpaint_chunk", None)
     if config.get("pdfpaint_name") is not None:
         chunk_number = None
 
-    # Gather all the pdf files that can be used in the test, and write
-    # all the pdfs to be tested to the manifest file
     start_ind = 0
     end_ind = None
     pdfs_per_chunk = 100
@@ -240,7 +223,6 @@ def setup_pdfpaint_test(config, test_instance):
             config.get("pdfpaint_name", None) is not None
             and config["pdfpaint_name"] != pdf_name
         ):
-            # If a user passed a name of a pdf, skip all the others
             continue
 
         pdf_files.add(pdf_name)
@@ -277,11 +259,9 @@ def get_test_host(manifest_line):
 
 
 def build_manifest(config, is_multidomain, manifestName):
-    # read manifest lines
     with open(manifestName) as fHandle:
         manifestLines = fHandle.readlines()
 
-    # write modified manifest lines
     with open(manifestName + ".develop", "w") as newHandle:
         for line in manifestLines:
             new_host = get_test_host(line) if is_multidomain else config["webserver"]
@@ -291,7 +271,6 @@ def build_manifest(config, is_multidomain, manifestName):
 
     newManifestName = manifestName + ".develop"
 
-    # return new manifest
     return newManifestName
 
 
@@ -323,12 +302,10 @@ def get_test(config, global_overrides, counters, test_instance):
     if test_instance.pdfpaint:
         setup_pdfpaint_test(config, test_instance)
 
-    # fix up url
     url = getattr(test_instance, "url", None)
     if url:
         test_instance.url = utils.interpolate(convert_url(config, url))
 
-    # fix up tpmanifest
     tpmanifest = getattr(test_instance, "tpmanifest", None)
     if tpmanifest:
         is_multidomain = getattr(test_instance, "multidomain", False)
@@ -336,7 +313,6 @@ def get_test(config, global_overrides, counters, test_instance):
             config, is_multidomain, utils.interpolate(tpmanifest)
         )
 
-    # add any counters
     if counters:
         keys = (
             "linux_counters",
@@ -346,7 +322,6 @@ def get_test(config, global_overrides, counters, test_instance):
         )
         for key in keys:
             if key not in test_instance.keys:
-                # only populate attributes that will be output
                 continue
             if not isinstance(getattr(test_instance, key, None), list):
                 setattr(test_instance, key, [])
@@ -420,7 +395,6 @@ def get_config(argv=None):
     argv = argv or sys.argv[1:]
     cli_opts = parse_args(argv=argv)
     if cli_opts.suite:
-        # read the suite config, update the args
         try:
             suite_conf = suites_conf()[cli_opts.suite]
         except KeyError:
@@ -430,7 +404,6 @@ def get_config(argv=None):
         # options, so we prepend argv with talos_options so that, when parsed,
         # the command line options will clobber the suite config options.
         argv = suite_conf.get("talos_options", []) + argv
-        # args needs to be reparsed now
     elif not cli_opts.activeTests:
         raise ConfigurationError("--activeTests or --suite required!")
 
@@ -445,7 +418,6 @@ def get_config(argv=None):
     config.update(cli_opts.__dict__)
     for validate in CONF_VALIDATORS:
         validate(config)
-    # remove None Values
     for k, v in config.copy().items():
         if v is None:
             del config[k]

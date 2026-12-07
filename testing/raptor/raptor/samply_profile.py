@@ -18,9 +18,6 @@ LOG = RaptorLogger(component="raptor-samply")
 
 
 class SamplyProfile(RaptorProfiling):
-    """Record profiles using Samply on macOS and convert them to
-    Firefox Profiler JSON profiles."""
-
     def _get_build_symbols(self):
 
         if not self.local:
@@ -93,8 +90,6 @@ class SamplyProfile(RaptorProfiling):
         self.clang_path = toolchain_dir / "clang" / "bin" / "clang++"
 
         if self.clang_path.exists():
-            # Opt for the latest MacOSX SDK available if we are using
-            # clang++ from mozbuild
             sdk_dirs = sorted(toolchain_dir.glob("MacOSX*.sdk"), reverse=True)
             if sdk_dirs:
                 self.macosx_sdk = Path(sdk_dirs[0])
@@ -124,7 +119,6 @@ class SamplyProfile(RaptorProfiling):
         self.symbol_dir = self._get_build_symbols()
 
         if self.symbol_dir and self.symbol_dir.exists():
-            # Turn on crash reporter if we have symbols
             os.environ["MOZ_CRASHREPORTER_NO_REPORT"] = "1"
             if self.raptor_config.get("symbols_path"):
                 os.environ["MOZ_CRASHREPORTER"] = "1"
@@ -230,7 +224,6 @@ class SamplyProfile(RaptorProfiling):
             LOG.error(f"Failed to start samply: {e}")
             return False
 
-        # Check if Samply failed during startup
         try:
             samply_process.wait(timeout=1)
             stdout, stderr = samply_process.communicate()

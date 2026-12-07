@@ -82,7 +82,6 @@ class ETWProfile(RaptorProfiling):
             self.upload_dir / f"profile_etw_{self.test_name}_unprocessed.jslb.gz"
         )
 
-        # Temporary working directory for intermediate files
         self.temp_dir = Path(tempfile.mkdtemp())
 
         self.running = False

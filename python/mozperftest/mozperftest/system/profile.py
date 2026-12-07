@@ -71,7 +71,6 @@ class Profile(Layer):
         except Exception:
             raise
 
-        # now get the full directory path to our fetched conditioned profile
         condprof = Path(temp_dir, condprof)
         if not condprof.exists():
             raise OSError(str(condprof))
@@ -79,7 +78,6 @@ class Profile(Layer):
         return condprof
 
     def run(self, metadata):
-        # using a conditioned profile
         if self.get_arg("conditioned"):
             profile_dir = self._get_conditioned_profile()
             self.set_arg("profile-directory", str(profile_dir))
@@ -87,10 +85,8 @@ class Profile(Layer):
             return metadata
 
         if self.get_arg("directory") is not None:
-            # no need to create one or load a conditioned one
             return metadata
 
-        # fresh profile
         profile = create_profile(app="firefox")
 
         # mozprofile.Profile.__del__ silently deletes the profile
@@ -103,7 +99,6 @@ class Profile(Layer):
         if prefs == {}:
             prefs["mozperftest"] = "true"
 
-        # apply custom user prefs if any
         user_js = self.get_arg("user-js")
         if user_js is not None:
             self.info(f"Applying use prefs from {user_js}")

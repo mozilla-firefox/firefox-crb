@@ -207,13 +207,9 @@ async function waitForLoadedScopes(dbg) {
 }
 
 /**
- * Waits for the currently triggered scroll to complete
- *
- * @param {*} dbg
  * @param {object} options
  * @param {boolean} options.useTimeoutFallback - defaults to true. When set to false
  *                                               a scroll must happen for the wait for scrolling to complete
- * @returns
  */
 async function waitForScrolling(dbg, { useTimeoutFallback = true } = {}) {
   return new Promise(resolve => {
@@ -225,14 +221,6 @@ async function waitForScrolling(dbg, { useTimeoutFallback = true } = {}) {
   });
 }
 
-/**
- * Scrolls a specific line and column into view in the editor
- *
- * @param {*} dbg
- * @param {number} line
- * @param {number} column
- * @returns
- */
 async function scrollEditorIntoView(dbg, line, column) {
   const onScrolled = waitForScrolling(dbg);
   getCMEditor(dbg).scrollTo(line, column);

@@ -15,7 +15,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(here), "util"))
 
 
 def process_args():
-    """Process preview arguments."""
     argparser = argparse.ArgumentParser()
     argparser.add_argument(
         "-t",
@@ -42,7 +41,6 @@ def process_args():
 
 
 def plain_display(taskfile, description, line):
-    """Original preview window display."""
     with open(taskfile) as f:
         tasklist = [line.strip() for line in f]
     print("\n".join(sorted(tasklist)))

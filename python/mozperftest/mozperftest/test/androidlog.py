@@ -7,8 +7,6 @@ from mozperftest.layers import Layer
 
 
 class AndroidLog(Layer):
-    """Runs an android log test."""
-
     name = "androidlog"
     activated = False
     arguments = {
@@ -33,7 +31,6 @@ class AndroidLog(Layer):
         logcat = self.get_arg("android-capture-logcat")
         if logcat is None:
             raise NotImplementedError()
-        # check if the path is absolute or relative to output
         path = Path(logcat)
         if not path.is_absolute():
             return Path(self.get_arg("output"), path).resolve()

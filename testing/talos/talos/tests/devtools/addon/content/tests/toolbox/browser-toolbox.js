@@ -45,7 +45,6 @@ module.exports = async function () {
 
   test = runTest(`browser-toolbox.connect.DAMP`, true);
   const consoleFront = await connectToBrowserToolbox();
-  // Wait for the options panel to be fully initialized
   await evaluateInBrowserToolbox(consoleFront, [], async function () {
     /* global gToolbox */
     await gToolbox.selectTool("options");

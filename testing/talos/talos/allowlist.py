@@ -10,7 +10,6 @@ DEFAULT_DURATION = 100.0
 
 
 class Allowlist:
-    # we need to find the root dir of the profile at runtime
     PRE_PROFILE = ""
 
     def __init__(
@@ -62,7 +61,6 @@ class Allowlist:
                     # or {appdata}\local\temp\longna~1
                     self.listmap[fname] = {}
                     if not fname.endswith("~1"):
-                        # parse the longname into longna~1
                         dirs = fname.split("\\")
                         dirs[-1] = f"{dirs[-1][:6]}~1"
                         # now we want to ensure that every parent dir is

@@ -216,8 +216,6 @@ class PageloadSupport(BasePythonSupport):
             unit = "uWh"
         subtest["unit"] = unit
 
-        # Add the alert window settings if needed here too in case
-        # there is no summary value in the test
         for schema_name in (
             "minBackWindow",
             "maxBackWindow",
@@ -226,8 +224,6 @@ class PageloadSupport(BasePythonSupport):
             if suite.get(schema_name, None) is not None:
                 subtest[schema_name] = suite[schema_name]
 
-        # if 'alert_on' is set for this particular measurement, then we want to set
-        # the flag in the perfherder output to turn on alerting for this subtest
         if self.subtest_alert_on is not None:
             if measurement_name in self.subtest_alert_on:
                 LOG.info(
@@ -277,7 +273,6 @@ class PageloadSupport(BasePythonSupport):
 
         self.add_additional_metrics(test, suite, cycle_type=cycle_type)
 
-        # Don't alert on cpuTime metrics
         for measurement_name, measurement_info in suite["subtests"].items():
             if "cputime" in measurement_name.lower():
                 measurement_info["shouldAlert"] = False
@@ -308,7 +303,6 @@ class PageloadSupport(BasePythonSupport):
                 if subtest["replicates"]
             ]
 
-            # Duplicate for different summary values if needed
             if self.extra_summary_methods:
                 new_subtests = []
                 for subtest in suite["subtests"]:
@@ -321,7 +315,6 @@ class PageloadSupport(BasePythonSupport):
                             self._process(new_subtest, alternative_method)
                             new_subtests.append(new_subtest)
                     except Exception as e:
-                        # Ignore failures here
                         LOG.info(f"Failed to summarize with alternative methods: {e}")
                         pass
                 suite["subtests"].extend(new_subtests)

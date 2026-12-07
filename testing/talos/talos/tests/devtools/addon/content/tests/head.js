@@ -4,10 +4,6 @@
 
 "use strict";
 
-/**
- * This helper contains the public API that can be used by DAMP tests.
- */
-
 const { gDevTools } = require("devtools/client/framework/devtools");
 
 // With Bug 1588203, the talos server supports a dynamic proxy that will
@@ -93,17 +89,10 @@ async function waitForPendingPaints(toolbox) {
 }
 exports.waitForPendingPaints = waitForPendingPaints;
 
-/*
- * Waits until the element targeted by the provided selector
- * becomes available
- */
 exports.waitForDOMElement = async function (target, selector) {
   return waitForDOMPredicate(target, () => target.querySelector(selector));
 };
 
-/*
- * Wait for the predicate condition to be a truthy
- */
 function waitForDOMPredicate(
   target,
   predicate,

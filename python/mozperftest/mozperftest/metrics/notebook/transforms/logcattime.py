@@ -13,8 +13,6 @@ TIME_MATCHER = re.compile(r"(\s+[\d.:]+\s+)")
 
 
 class LogCatTimeTransformer:
-    """Used for parsing times/durations from logcat logs."""
-
     def open_data(self, file):
         with open(file) as f:
             return f.read()

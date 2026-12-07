@@ -47,7 +47,7 @@ class Bar:
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.done()
-        return False  # we're not suppressing exceptions
+        return False
 
     def __init__(
         self,
@@ -102,9 +102,7 @@ class Bar:
         # pylint --py3k W1619
         x = int(self.width * progress / self.expected_size)
         if not self.hide:
-            if (progress % self.every) == 0 or (  # True every "every" updates
-                progress == self.expected_size
-            ):  # And when we're done
+            if (progress % self.every) == 0 or (progress == self.expected_size):
                 STREAM.write(
                     BAR_TEMPLATE
                     % (
@@ -122,7 +120,6 @@ class Bar:
         self.elapsed = time.time() - self.start
         elapsed_disp = self.format_time(self.elapsed)
         if not self.hide:
-            # Print completed bar with elapsed time
             STREAM.write(
                 BAR_TEMPLATE
                 % (
@@ -151,8 +148,6 @@ def bar(
     expected_size=None,
     every=1,
 ):
-    """Progress iterator. Wrap your iterables with it."""
-
     count = len(it) if expected_size is None else expected_size
 
     with Bar(
@@ -170,8 +165,6 @@ def bar(
 
 
 def dots(it, label="", hide=None, every=1):
-    """Progress iterator. Prints a dot for each item being iterated"""
-
     count = 0
 
     if not hide:
@@ -179,7 +172,7 @@ def dots(it, label="", hide=None, every=1):
 
     for i, item in enumerate(it):
         if not hide:
-            if i % every == 0:  # True every "every" updates
+            if i % every == 0:
                 STREAM.write(DOTS_CHAR)
                 sys.stderr.flush()
 
@@ -192,8 +185,6 @@ def dots(it, label="", hide=None, every=1):
 
 
 def mill(it, label="", hide=None, expected_size=None, every=1):
-    """Progress iterator. Prints a mill while iterating over the items."""
-
     def _mill_char(_i):
         if _i >= count:
             return " "
@@ -202,9 +193,7 @@ def mill(it, label="", hide=None, expected_size=None, every=1):
 
     def _show(_i):
         if not hide:
-            if (_i % every) == 0 or (  # True every "every" updates
-                _i == count
-            ):  # And when we're done
+            if (_i % every) == 0 or (_i == count):
                 STREAM.write(MILL_TEMPLATE % (label, _mill_char(_i), _i, count))
                 STREAM.flush()
 

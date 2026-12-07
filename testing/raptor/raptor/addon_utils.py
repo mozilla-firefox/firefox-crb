@@ -2,8 +2,6 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-"""Helpers for resolving webextensions to install into the test profile."""
-
 import os
 
 import requests
@@ -24,11 +22,6 @@ def is_local_path(entry):
 
 
 def resolve_amo_addon(addon_id):
-    """Resolve an AMO addon GUID/slug to its current pinned .xpi download URL.
-
-    :param addon_id str: An addon GUID (e.g. ``uBlock0@raymondhill.net``) or slug.
-    :return str: The download URL of the addon's current version.
-    """
     api_url = AMO_API_ADDON_URL.format(addon_id=addon_id)
     try:
         resp = requests.get(api_url, headers={"User-Agent": "raptor"}, timeout=30)

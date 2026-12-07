@@ -83,13 +83,11 @@ def filterOutHeader(data):
             continue
 
         if state < 0:
-            # Keep looking for the header (denoted by "BeginHeader").
             if row[0] == "BeginHeader":
                 state = 0
             continue
 
         if state == 0:
-            # Eventually, we'll find the end (denoted by "EndHeader").
             if row[0] == "EndHeader":
                 state = 1
                 continue
@@ -132,16 +130,13 @@ def readFile(filename):
 def fileSummary(row, stage, retVal):
     event = row[EVENTNAME_INDEX]
 
-    # TODO: do we care about the other events?
     if event not in ("FileIoRead", "FileIoWrite"):
         return
     fname_index = getIndex(event, FNAME_COL)
 
-    # We only care about events that have a file name.
     if fname_index is None:
         return
 
-    # Some data rows are missing the filename?
     if len(row) <= fname_index:
         return
 
@@ -300,7 +295,6 @@ def loadAllowlist(filename):
         print(f"Warning: xperf allowlist {filename} was not found")
         return
     lines = open(filename).readlines()
-    # Expand paths
     lines = [os.path.expandvars(elem.strip()) for elem in lines]
     files = set()
     dirs = set()
@@ -346,7 +340,6 @@ def etlparser(
     debug=False,
 ):
 
-    # setup output file
     if outputFile:
         outFile = open(outputFile, "w")
     else:
@@ -395,8 +388,6 @@ def etlparser(
     header = "filename, tid, stage, readcount, readbytes, writecount, writebytes"
     outFile.write(header + "\n")
 
-    # Filter out stages, threads, and allowlisted files that we're not
-    # interested in
     filekeys = [
         x
         for x in files.keys()
@@ -420,7 +411,6 @@ def etlparser(
     else:
         outputData = filekeys
 
-    # output data
     for row in outputData:
         stats = files[row]
         output = (
@@ -431,13 +421,10 @@ def etlparser(
         outFile.write(output)
 
     if outputFile:
-        # close the file handle
         outFile.close()
         if debug:
             uploadFile(outputFile)
 
-    # We still like to have the outputfile to record the raw data, now
-    # filter out acceptable files/ranges
     allowlist_path = None
     wl_temp = {}
     dirname = os.path.dirname(__file__)
@@ -500,40 +487,6 @@ def etlparser(
         if filename in wl:
             if "ignore" in wl[filename] and wl[filename]["ignore"]:
                 continue
-
-        # too noisy
-        #            if wl[filename]['minbytes'] > (files[row]['DiskReadBytes'] +\
-        #                   files[row]['DiskWriteBytes']):
-        #                print "%s: read %s bytes, less than expected minimum: %s"
-        #                       % (filename, (files[row]['DiskReadBytes'] +
-        #                                     files[row]['DiskWriteBytes']),
-        #                          wl[filename]['minbytes'])
-
-        # don't report in first round
-        #            elif wl[filename]['maxbytes'] < (files[row]['DiskReadBytes'] +\
-        #                   files[row]['DiskWriteBytes']):
-        #                errors.append("%s: read %s bytes, more than expected maximum:"
-        #                              " %s"
-        #                              % (filename, (files[row]['DiskReadBytes'] +
-        #                                 files[row]['DiskWriteBytes']),
-        #                              wl[filename]['maxbytes']))
-
-        # too noisy
-        #            elif wl[filename]['mincount'] > (files[row]['DiskReadCount'] +\
-        #                   files[row]['DiskWriteCount']):
-        #                print "%s: %s accesses, less than expected minimum: %s"
-        #                       % (filename, (files[row]['DiskReadCount'] +
-        #                                     files[row]['DiskWriteCount']),
-        #                          wl[filename]['mincount'])
-
-        # don't report in first round
-        #            elif wl[filename]['maxcount'] < (files[row]['DiskReadCount'] +\
-        #                   files[row]['DiskWriteCount']):
-        #                errors.append("%s: %s accesses, more than expected maximum:"
-        #                              " %s"
-        #                              % (filename, (files[row]['DiskReadCount'] +
-        #                                            files[row]['DiskWriteCount']),
-        #                                 wl[filename]['maxcount']))
         else:
             errors.append(
                 f"File '{filename}' (normalized from '{original_filename}') was accessed and we were not expecting"
@@ -559,9 +512,6 @@ def etlparser(
 
 
 def etlparser_from_config(config_file, **kwargs):
-    """start from a JSON config file"""
-
-    # option defaults
     args = {
         "xperf_path": "xperf.exe",
         "etl_filename": "test.etl",
@@ -575,28 +525,22 @@ def etlparser_from_config(config_file, **kwargs):
     }
     args.update(kwargs)
 
-    # override from JSON config file
     args = xtalos.options_from_config(args, config_file)
 
-    # ensure process ID is given
     if not args.get("processID"):
         raise xtalos.XTalosError("No process ID option given")
 
-    # ensure path to xperf given
     if not os.path.exists(args["xperf_path"]):
         raise xtalos.XTalosError(
             f"ERROR: xperf_path '{args['xperf_path']}' does not exist"
         )
 
-    # update args with config file
     args["configFile"] = config_file
 
-    # call etlparser
     etlparser(**args)
 
 
 def main(args=sys.argv[1:]):
-    # parse command line arguments
     parser = xtalos.XtalosOptions()
     args = parser.parse_args(args)
     args = parser.verifyOptions(args)
@@ -605,7 +549,6 @@ def main(args=sys.argv[1:]):
     if not args.processID:
         parser.error("No process ID argument given")
 
-    # call API
     etlparser(
         args.xperf_path,
         args.etl_filename,

@@ -91,8 +91,6 @@ class ADBLoggedDevice(ADBDevice):
 
 
 class AndroidDevice(Layer):
-    """Use an android device via ADB"""
-
     name = "android"
     activated = False
 
@@ -200,7 +198,6 @@ class AndroidDevice(Layer):
     def _set_output_path(self, path):
         if path in (None, "stdout"):
             return path
-        # check if the path is absolute or relative to output
         path = Path(path)
         if not path.is_absolute():
             return Path(self.get_arg("output"), path)
@@ -210,7 +207,6 @@ class AndroidDevice(Layer):
         if not self.app_name:
             self.app_name = package_id
 
-        # Install APKs
         for apks in applications:
             apk = apks
             self.info("Uninstalling old version")
@@ -232,7 +228,6 @@ class AndroidDevice(Layer):
                 self.device.install_app(apk, replace=True)
             self.info("Done.")
 
-        # checking that the app is installed
         if not self.device.is_app_installed(self.app_name):
             raise Exception(f"{self.app_name} is not installed")
 
@@ -262,7 +257,6 @@ class AndroidDevice(Layer):
         if metadata.binary:
             self.app_name = metadata.binary
 
-        # capture the logs produced by ADBDevice
         logger_name = "mozperftest-adb"
         logger = mozlog.structuredlog.StructuredLogger(logger_name)
         if self.capture_adb == "stdout":
@@ -302,9 +296,7 @@ class AndroidDevice(Layer):
         if self.get_arg("android-perf-tuning", False):
             tune_performance(self.device)
 
-        # set up default activity with the app name if none given
         if self.android_activity is None:
-            # guess the activity, given the app
             if "fenix" in self.app_name:
                 self.android_activity = "org.mozilla.fenix.IntentReceiverActivity"
             elif "geckoview_example" in self.app_name:

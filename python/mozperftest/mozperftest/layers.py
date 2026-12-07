@@ -11,10 +11,8 @@ class StopRunError(Exception):
 
 
 class Layer(MachLogger):
-    # layer name
     name = "unset"
 
-    # activated by default ?
     activated = False
 
     # list of arguments grabbed by PerftestArgumentParser
@@ -41,7 +39,6 @@ class Layer(MachLogger):
         return [self._normalize_arg(arg) for arg in self.arguments]
 
     def set_arg(self, name, value):
-        """Sets the argument"""
         name = self._normalize_arg(name)
         if name not in self.get_arg_names():
             raise KeyError(f"{self.name!r} tried to set {name!r}, but does not own it")
@@ -56,7 +53,6 @@ class Layer(MachLogger):
         return self
 
     def __exit__(self, type, value, traceback):
-        # XXX deal with errors here
         self.info(f"Running {self.name}:teardown")
         self.teardown()
 
@@ -93,11 +89,8 @@ class Layers(Layer):
         super().__init__(env, mach_command)
 
         def _active(layer):
-            # if it's activated by default, see if we need to deactivate
-            # it by looking for the --no-layername option
             if layer.activated:
                 return not env.get_arg("no-" + layer.name, False)
-            # if it's deactivated by default, we look for --layername
             return env.get_arg(layer.name, False)
 
         self.layers = [
@@ -137,7 +130,6 @@ class Layers(Layer):
         return self
 
     def __exit__(self, type, value, traceback):
-        # XXX deal with errors here
         self.teardown()
 
     def setup(self):
@@ -156,7 +148,6 @@ class Layers(Layer):
         return metadata
 
     def set_arg(self, name, value):
-        """Sets the argument"""
         name = self._normalize_arg(name)
         found = False
         for layer in self.layers:

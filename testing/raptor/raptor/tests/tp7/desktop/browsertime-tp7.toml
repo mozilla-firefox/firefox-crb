@@ -18,7 +18,6 @@ benchmark_page = false
 support_class = "browsertime_pageload.py"
 
 # Keep this list in alphabetical order
-# TODO: maybe break up into categories
 
 ["docomo"]
 test_url = "https://www.docomo.ne.jp/"

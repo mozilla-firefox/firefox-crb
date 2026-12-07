@@ -100,7 +100,6 @@ module.exports = logTest(
         } else if (data) {
           await stopMeasurements();
 
-          // Reset benchmark results
           await commands.js.run(
             "return window.sessionStorage.removeItem('benchmark_results');"
           );
