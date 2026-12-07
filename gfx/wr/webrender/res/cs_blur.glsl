@@ -130,13 +130,8 @@ void main(void) {
 
 #ifdef WR_FRAGMENT_SHADER
 
-#if defined WR_FEATURE_COLOR_TARGET
 #define SAMPLE_TYPE vec4
 #define SAMPLE_TEXTURE(uv)  texture(sColor0, uv)
-#else
-#define SAMPLE_TYPE float
-#define SAMPLE_TEXTURE(uv)  texture(sColor0, uv).r
-#endif
 
 // TODO(gw): Write a fast path blur that handles smaller blur radii
 //           with a offset / weight uniform table and a constant
@@ -217,19 +212,11 @@ void main(void) {
 }
 
 #ifdef SWGL_DRAW_SPAN
-    #ifdef WR_FEATURE_COLOR_TARGET
 void swgl_drawSpanRGBA8() {
     vec2 uv = mix(vUvRect.xy, vUvRect.zw, vUv);
     swgl_commitGaussianBlurRGBA8(sColor0, uv, vUvClampRect, vOffsetScale.x != 0.0,
                                  vSupport.x, vGaussCoefficients);
 }
-    #else
-void swgl_drawSpanR8() {
-    vec2 uv = mix(vUvRect.xy, vUvRect.zw, vUv);
-    swgl_commitGaussianBlurR8(sColor0, uv, vUvClampRect, vOffsetScale.x != 0.0,
-                              vSupport.x, vGaussCoefficients);
-}
-    #endif
 #endif
 
 #endif
