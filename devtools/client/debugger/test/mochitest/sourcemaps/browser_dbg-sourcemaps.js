@@ -46,6 +46,9 @@ add_task(async function () {
   const bundleSrc = findSource(dbg, "bundle.js");
   await selectSource(dbg, bundleSrc);
 
+  info("Assert that the bundle is readonly");
+  await assertFileIsReadOnly(dbg, true);
+
   await clickGutter(dbg, 70);
   await waitForBreakpointCount(dbg, 1);
   await assertBreakpoint(dbg, 70);
@@ -56,6 +59,10 @@ add_task(async function () {
   const entrySrc = findSource(dbg, "entry.js");
 
   await selectSource(dbg, entrySrc);
+
+  info("Assert that the original source is readonly");
+  await assertFileIsReadOnly(dbg, true);
+
   ok(
     getEditorContent(dbg).includes("window.keepMeAlive"),
     "Original source text loaded correctly"
