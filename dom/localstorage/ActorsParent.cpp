@@ -962,8 +962,8 @@ Result<nsCOMPtr<mozIStorageConnection>, nsresult> CreateShadowStorageConnection(
   return connection;
 }
 
-Result<nsCOMPtr<mozIStorageConnection>, nsresult> GetShadowStorageConnection(
-    const nsAString& aBasePath) {
+[[maybe_unused]] Result<nsCOMPtr<mozIStorageConnection>, nsresult>
+GetShadowStorageConnection(const nsAString& aBasePath) {
   AssertIsOnIOThread();
   MOZ_ASSERT(!aBasePath.IsEmpty());
 
@@ -8844,17 +8844,16 @@ nsresult QuotaClient::AboutToClearOrigins(
   // data is still in the archive database), so the origin access time hasn't
   // been updated either. In the end, the origin would be evicted despite the
   // fact that there was recent local storage activity.
-  // So this method clears the archived data for given origin scope, and the
-  // shadow database when clearing everything, but only if it's a
-  // privacy-related origin clearing.
+  // So this method clears the archived data for the given origin scope only
+  // for privacy-related origin clearing.
 
   if (!aPersistenceScope.Matches(PersistenceScope::CreateFromSet(
           PERSISTENCE_TYPE_DEFAULT, PERSISTENCE_TYPE_PRIVATE))) {
     return NS_OK;
   }
 
-  // There can be no data for the system principal in the archive or the shadow
-  // database. This early return silences potential warnings caused by failed
+  // There can be no data for the system principal in the archive database.
+  // This early return silences potential warnings caused by failed
   // `CreateAerchivedOriginScope` because it calls `GenerateOriginKey2` which
   // doesn't support the system principal.
   if (aOriginScope.IsOrigin() &&
@@ -8876,95 +8875,49 @@ nsresult QuotaClient::AboutToClearOrigins(
   QuotaManager* quotaManager = QuotaManager::Get();
   MOZ_ASSERT(quotaManager);
 
-  const nsString& basePath = quotaManager->GetBasePath();
+  if (!hasDataForRemoval) {
+    return NS_OK;
+  }
+
+  QM_TRY_INSPECT(const auto& connection, CreateArchiveStorageConnection(
+                                             quotaManager->GetStoragePath()));
+  QM_TRY(OkIf(connection), NS_ERROR_FILE_CORRUPTED);
+
+  auto autoClose = MakeScopeExit(
+      [&connection] { MOZ_ALWAYS_SUCCEEDS(connection->Close()); });
 
   {
-    MutexAutoLock shadowDatabaseLock(mShadowDatabaseMutex);
+    mozStorageTransaction transaction(
+        connection, /* aCommitOnComplete */ false,
+        mozIStorageConnection::TRANSACTION_IMMEDIATE);
+    QM_TRY(MOZ_TO_RESULT(transaction.Start()));
 
-    QM_TRY_INSPECT(
-        const auto& connection,
-        ([&basePath]() -> Result<nsCOMPtr<mozIStorageConnection>, nsresult> {
-          if (gInitializedShadowStorage) {
-            QM_TRY_RETURN(GetShadowStorageConnection(basePath));
-          }
-
-          QM_TRY_UNWRAP(auto connection,
-                        CreateShadowStorageConnection(basePath));
-
-          gInitializedShadowStorage = true;
-
-          return connection;
-        }()));
-
-    {
-      Maybe<AutoDatabaseAttacher> maybeAutoArchiveDatabaseAttacher;
-
-      if (hasDataForRemoval) {
-        QM_TRY_INSPECT(const auto& archiveFile,
-                       GetArchiveFile(quotaManager->GetStoragePath()));
-
-        maybeAutoArchiveDatabaseAttacher.emplace(
-            AutoDatabaseAttacher(connection, archiveFile, "archive"_ns));
-
-        QM_TRY(MOZ_TO_RESULT(maybeAutoArchiveDatabaseAttacher->Attach()));
-      }
-
-      if (archivedOriginScope->IsPattern()) {
-        nsCOMPtr<mozIStorageFunction> function(
-            new MatchFunction(archivedOriginScope->GetPattern()));
-
-        QM_TRY(
-            MOZ_TO_RESULT(connection->CreateFunction("match"_ns, 2, function)));
-      }
-
-      {
-        QM_TRY_INSPECT(const auto& stmt,
-                       MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-                           nsCOMPtr<mozIStorageStatement>, connection,
-                           CreateStatement, "BEGIN IMMEDIATE;"_ns));
-
-        QM_TRY(MOZ_TO_RESULT(stmt->Execute()));
-      }
-
-      if (hasDataForRemoval) {
-        QM_TRY(MOZ_TO_RESULT(PerformDelete(connection, "archive"_ns,
-                                           archivedOriginScope.get())));
-      }
-
-      {
-        QM_TRY_INSPECT(const auto& stmt,
-                       MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-                           nsCOMPtr<mozIStorageStatement>, connection,
-                           CreateStatement, "COMMIT;"_ns));
-
-        QM_TRY(MOZ_TO_RESULT(stmt->Execute()));
-      }
-
-      if (archivedOriginScope->IsPattern()) {
-        QM_TRY(MOZ_TO_RESULT(connection->RemoveFunction("match"_ns)));
-      }
-
-      if (hasDataForRemoval) {
-        MOZ_ASSERT(maybeAutoArchiveDatabaseAttacher.isSome());
-        QM_TRY(MOZ_TO_RESULT(maybeAutoArchiveDatabaseAttacher->Detach()));
-
-        maybeAutoArchiveDatabaseAttacher.reset();
-
-        MOZ_ASSERT(gArchivedOrigins);
-        MOZ_ASSERT(archivedOriginScope->HasMatches(gArchivedOrigins));
-        archivedOriginScope->RemoveMatches(gArchivedOrigins);
-      }
+    if (archivedOriginScope->IsPattern()) {
+      nsCOMPtr<mozIStorageFunction> function(
+          new MatchFunction(archivedOriginScope->GetPattern()));
+      QM_TRY(
+          MOZ_TO_RESULT(connection->CreateFunction("match"_ns, 2, function)));
     }
-    QM_TRY(MOZ_TO_RESULT(connection->Close()));
+
+    // The archive is opened directly, so its schema is "main" rather than the
+    // former attached "archive" alias. Its table is still named webappsstore2;
+    // this does not access webappsstore.sqlite.
+    QM_TRY(MOZ_TO_RESULT(
+        PerformDelete(connection, "main"_ns, archivedOriginScope.get())));
+
+    if (archivedOriginScope->IsPattern()) {
+      QM_TRY(MOZ_TO_RESULT(connection->RemoveFunction("match"_ns)));
+    }
+
+    QM_TRY(MOZ_TO_RESULT(transaction.Commit()));
   }
 
-  if (aOriginScope.IsNull()) {
-    QM_TRY_INSPECT(const auto& shadowFile, GetShadowFile(basePath));
+  QM_TRY(MOZ_TO_RESULT(connection->Close()));
+  autoClose.release();
 
-    QM_TRY(MOZ_TO_RESULT(shadowFile->Remove(false)));
-
-    gInitializedShadowStorage = false;
-  }
+  MOZ_ASSERT(gArchivedOrigins);
+  MOZ_ASSERT(archivedOriginScope->HasMatches(gArchivedOrigins));
+  archivedOriginScope->RemoveMatches(gArchivedOrigins);
 
   return NS_OK;
 }
