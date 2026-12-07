@@ -198,6 +198,10 @@ class EarlyHintPreloader final : public nsIStreamListener,
                                        dom::FetchPriority aFetchPriority);
   void SetLinkHeader(const LinkHeader& aLinkHeader);
   static bool RedirectIsSameOrigin(nsIChannel* aOldChannel, nsIURI* aNewURI);
+  // Preloads from the document are requests the document would make itself,
+  // so they aren't marked as Early Hints unless a test needs to tell them
+  // apart.
+  bool MarkRequests() const;
 
   struct OpenArgs {
     nsCOMPtr<nsIURI> mURI;
