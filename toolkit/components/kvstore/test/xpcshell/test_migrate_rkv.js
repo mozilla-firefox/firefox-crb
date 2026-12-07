@@ -7,7 +7,7 @@
 // expects its data to be imported once, without overwriting existing values,
 // before the legacy file is deleted.
 
-const { SQLiteKeyValueService: KeyValueService } = ChromeUtils.importESModule(
+const { KeyValueService } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/kvstore/kvstore.sys.mjs"
 );
 const { Sqlite } = ChromeUtils.importESModule(
