@@ -124,13 +124,15 @@ class Client {
     return NS_OK;
   }
 
+  // aOriginIsNew describes the whole origin, not just this client's directory.
+  // It also applies when initializing an origin after corruption recovery.
   virtual Result<UsageInfo, nsresult> InitOrigin(
       PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-      const AtomicBool& aCanceled) = 0;
+      const AtomicBool& aCanceled, bool aOriginIsNew = false) = 0;
 
   virtual nsresult InitOriginWithoutTracking(
       PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-      const AtomicBool& aCanceled) = 0;
+      const AtomicBool& aCanceled, bool aOriginIsNew = false) = 0;
 
   virtual Result<UsageInfo, nsresult> GetUsageForOrigin(
       PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
