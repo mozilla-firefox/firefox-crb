@@ -68,8 +68,9 @@ void IPC::ParamTraits<mozilla::ipc::BigBuffer>::Write(MessageWriter* aWriter,
   }
 }
 
-bool IPC::ParamTraits<mozilla::ipc::BigBuffer>::Read(MessageReader* aReader,
-                                                     paramType* aResult) {
+static bool ReadBigBuffer(IPC::MessageReader* aReader,
+                          mozilla::Maybe<mozilla::ipc::BigBuffer>* aResult,
+                          bool aAllowMapFailure) {
   using namespace mozilla::ipc;
   size_t size = 0;
   bool isShmem = false;
@@ -80,17 +81,21 @@ bool IPC::ParamTraits<mozilla::ipc::BigBuffer>::Read(MessageReader* aReader,
 
   if (isShmem) {
     MutableSharedMemoryHandle handle;
-    size_t expected_size = shared_memory::PageAlignedSize(size);
-    if (!ReadParam(aReader, &handle) || !handle) {
+    if (!ReadParam(aReader, &handle) || !handle ||
+        handle.Size() != shared_memory::PageAlignedSize(size)) {
       aReader->FatalError("Failed to read data shmem");
       return false;
     }
     auto mapping = std::move(handle).MapWithHandle();
-    if (!mapping || mapping.Size() != expected_size) {
+    if (!mapping) {
+      if (aAllowMapFailure) {
+        aResult->reset();
+        return true;
+      }
       aReader->FatalError("Failed to map data shmem");
       return false;
     }
-    *aResult = BigBuffer(BigBuffer::Adopt{}, std::move(mapping), size);
+    aResult->emplace(BigBuffer::Adopt{}, std::move(mapping), size);
     return true;
   }
 
@@ -104,6 +109,21 @@ bool IPC::ParamTraits<mozilla::ipc::BigBuffer>::Read(MessageReader* aReader,
     aReader->FatalError("Failed to read data");
     return false;
   }
-  *aResult = BigBuffer(BigBuffer::Adopt{}, buf.release(), size);
+  aResult->emplace(BigBuffer::Adopt{}, buf.release(), size);
   return true;
+}
+
+bool IPC::ParamTraits<mozilla::ipc::BigBuffer>::Read(MessageReader* aReader,
+                                                     paramType* aResult) {
+  mozilla::Maybe<mozilla::ipc::BigBuffer> buffer;
+  if (!ReadBigBuffer(aReader, &buffer, /* aAllowMapFailure */ false)) {
+    return false;
+  }
+  *aResult = std::move(*buffer);
+  return true;
+}
+
+bool IPC::ReadBigBufferAllowingMapFailure(
+    MessageReader* aReader, mozilla::Maybe<mozilla::ipc::BigBuffer>* aResult) {
+  return ReadBigBuffer(aReader, aResult, /* aAllowMapFailure */ true);
 }
