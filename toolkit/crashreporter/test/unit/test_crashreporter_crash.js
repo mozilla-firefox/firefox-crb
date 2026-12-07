@@ -38,7 +38,9 @@ add_task(async function run_test() {
       [
         "SystemMemoryUsePercentage",
         "TotalVirtualMemory",
-        "AvailableVirtualMemory",
+        // TODO: reinstate the check for `AvailableVirtualMemory` once
+        // rust-minidump supports inferring it from the dump. We'll have to
+        // tweak this test to run the `minidump-analyzer` first.
         "AvailablePageFile",
         "AvailablePhysicalMemory",
       ].forEach(function (prop) {
