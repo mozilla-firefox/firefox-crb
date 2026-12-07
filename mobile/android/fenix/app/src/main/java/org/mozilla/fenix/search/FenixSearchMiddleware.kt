@@ -43,6 +43,7 @@ import mozilla.components.lib.state.ext.flow
 import mozilla.components.support.ktx.util.URLStringUtils
 import mozilla.components.support.utils.ClipboardHandler
 import mozilla.telemetry.glean.private.NoExtras
+import org.mozilla.fenix.GleanMetrics.Awesomebar
 import org.mozilla.fenix.GleanMetrics.BookmarksManagement
 import org.mozilla.fenix.GleanMetrics.Events
 import org.mozilla.fenix.GleanMetrics.History
@@ -214,6 +215,7 @@ class FenixSearchMiddleware(
                         )
                     )
                 }
+                Awesomebar.suggestionAutocompletedAndEdited.record()
             }
 
             is PrivateSuggestionsCardAccepted -> {
