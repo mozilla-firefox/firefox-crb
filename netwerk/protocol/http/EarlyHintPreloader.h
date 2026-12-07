@@ -11,6 +11,7 @@
 #include "mozilla/Maybe.h"
 #include "mozilla/PreloadHashKey.h"
 #include "mozilla/Result.h"
+#include "mozilla/UniquePtr.h"
 #include "mozilla/dom/ClientInfo.h"
 #include "mozilla/dom/FetchPriority.h"
 #include "mozilla/dom/ipc/IdType.h"
@@ -53,6 +54,11 @@ class OngoingEarlyHints final {
   bool Add(const PreloadHashKey& aKey, RefPtr<EarlyHintPreloader> aPreloader);
 
   void CancelAll(const nsACString& aReason);
+
+  // Starts the preloads that were created with aDeferOpen, dropping those
+  // that the policies in aPolicyClientInfo don't allow, or all of them if it
+  // is null.
+  void OpenDeferred(const Maybe<dom::ClientInfo>* aPolicyClientInfo);
 
   // registers all channels and returns the ids
   void RegisterLinksAndGetConnectArgs(
@@ -112,7 +118,9 @@ class EarlyHintPreloader final : public nsIStreamListener,
       const nsACString& aConnectionAllowlistHeader);
 
   // Create and insert a preload into OngoingEarlyHints if the same preload
-  // wasn't already issued and the LinkHeader can be parsed correctly.
+  // wasn't already issued and the LinkHeader can be parsed correctly.  With
+  // aDeferOpen, aPolicyClientInfo is ignored and
+  // OngoingEarlyHints::OpenDeferred starts it.
   static void MaybeCreateAndInsertPreload(
       OngoingEarlyHints* aOngoingEarlyHints, const LinkHeader& aHeader,
       nsIURI* aBaseURI, nsIPrincipal* aPrincipal,
@@ -121,7 +129,8 @@ class EarlyHintPreloader final : public nsIStreamListener,
       const Maybe<dom::ClientInfo>& aPolicyClientInfo,
       uint64_t aBrowsingContextID,
       dom::CanonicalBrowsingContext* aLoadingBrowsingContext,
-      bool aIsModulepreload, bool aBlocking, const nsAString& aInitiatorType);
+      bool aIsModulepreload, bool aBlocking, const nsAString& aInitiatorType,
+      bool aDeferOpen);
 
   // register Channel to EarlyHintRegistrar. Returns true and sets connect args
   // if successful
@@ -136,6 +145,9 @@ class EarlyHintPreloader final : public nsIStreamListener,
   // aLoadInfo is the request this preload was started for.
   bool MatchesRequest(nsIURI* aURI, nsILoadInfo* aLoadInfo) const;
 
+  // Content's load matched this preload, and will be linked to it.
+  void SetClaimedByContent() { mClaimedByContent = true; }
+
   // Should be called by the preloader service when the preload is not
   // needed after all, because the final response returns a non-2xx status
   // code. If aDeleteEntry is false, the calling function MUST make sure that
@@ -146,6 +158,11 @@ class EarlyHintPreloader final : public nsIStreamListener,
                          bool aDeleteEntry);
 
   void OnParentReady(nsIParentChannel* aParent);
+
+  bool IsOpenDeferred() const { return !!mOpenArgs; }
+  // Checks the load against the content policies and starts it.  Returns
+  // false if it wasn't started.
+  bool CheckPolicyAndOpen(const Maybe<dom::ClientInfo>& aPolicyClientInfo);
 
  private:
   void SetParentChannel();
@@ -176,11 +193,29 @@ class EarlyHintPreloader final : public nsIStreamListener,
                                        bool aBlocking, bool aFromScriptElement,
                                        dom::FetchPriority aFetchPriority);
   void SetLinkHeader(const LinkHeader& aLinkHeader);
+  static bool RedirectIsSameOrigin(nsIChannel* aOldChannel, nsIURI* aNewURI);
+
+  struct OpenArgs {
+    nsCOMPtr<nsIURI> mURI;
+    nsCOMPtr<nsIPrincipal> mPrincipal;
+    nsSecurityFlags mSecurityFlags;
+    nsContentPolicyType mContentPolicyType;
+    nsCOMPtr<nsIReferrerInfo> mReferrerInfo;
+    nsCOMPtr<nsICookieJarSettings> mCookieJarSettings;
+    uint64_t mBrowsingContextID;
+    nsCOMPtr<nsILoadInfo> mSecCheckLoadInfo;
+  };
+  // Set until the preload is started.
+  UniquePtr<OpenArgs> mOpenArgs;
 
   nsCOMPtr<nsIChannel> mChannel;
   nsCOMPtr<nsIChannel> mRedirectChannel;
   nsCOMPtr<nsIURI> mURI;
   nsCOMPtr<nsILoadInfo> mLoadInfo;
+  // For a preload from the document, the load info its policies were checked
+  // with, to check redirects to another origin with.
+  nsCOMPtr<nsILoadInfo> mPolicyLoadInfo;
+  bool mClaimedByContent = false;
 
   dom::ContentParentId mCpId;
   EarlyHintConnectArgs mConnectArgs;
