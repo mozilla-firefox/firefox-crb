@@ -22,16 +22,16 @@ use std::sync::Arc;
 /// We wrap it in a private module that is inaccessible outside of this module.
 mod private {
     use super::{
-        need_ipc, submetric_maps, BaseMetricId, LabeledBooleanMetric, LabeledCounterMetric,
-        LabeledCustomDistributionMetric, LabeledMemoryDistributionMetric, LabeledQuantityMetric,
-        LabeledStringMetric, LabeledTimingDistributionMetric, SubMetricId,
+        BaseMetricId, LabeledBooleanMetric, LabeledCounterMetric, LabeledCustomDistributionMetric,
+        LabeledMemoryDistributionMetric, LabeledQuantityMetric, LabeledStringMetric,
+        LabeledTimingDistributionMetric, SubMetricId, need_ipc, submetric_maps,
     };
     use crate::private::labeled_timing_distribution::LabeledTimingDistributionMetricKind;
     use crate::private::{
         BooleanMetric, ChildMetricMeta, CounterMetric, CustomDistributionMetric,
         MemoryDistributionMetric, TimeUnit, TimingDistributionMetric,
     };
-    use std::sync::{atomic::Ordering, Arc};
+    use std::sync::{Arc, atomic::Ordering};
 
     /// The sealed trait.
     ///
@@ -143,7 +143,7 @@ mod private {
     //
     // See [Labeled Counters](https://mozilla.github.io/glean/book/user/metrics/labeled_counters.html).
     impl Sealed for LabeledCounterMetric {
-        type Output = i32;
+        type Output = u32;
         type GleanMetric = glean::private::CounterMetric;
 
         fn from_glean_metric(
@@ -299,7 +299,7 @@ mod private {
     //
     // See [Labeled Quantities](https://mozilla.github.io/glean/book/user/metrics/labeled_quantities.html).
     impl Sealed for LabeledQuantityMetric {
-        type Output = i64;
+        type Output = u64;
         type GleanMetric = glean::private::QuantityMetric;
 
         fn from_glean_metric(
@@ -433,7 +433,7 @@ where
     pub(crate) fn get_submetric_id(&self, label: &str) -> u32 {
         T::from_glean_metric(self.id, &self.core, label, self.permit_unordered_ipc)
             .1
-             .0
+            .0
     }
 }
 
@@ -470,7 +470,7 @@ where
     /// # Returns
     ///
     /// The number of errors reported.
-    pub fn test_get_num_recorded_errors(&self, error: ErrorType) -> i32 {
+    pub fn test_get_num_recorded_errors(&self, error: ErrorType) -> u32 {
         if need_ipc() {
             panic!("Use of labeled metrics in IPC land not yet implemented!");
         } else {
@@ -557,10 +557,12 @@ mod test {
 
         metric.get("upload").set(true);
 
-        assert!(metric
-            .get("upload")
-            .test_get_value(Some("test-ping".to_string()))
-            .unwrap());
+        assert!(
+            metric
+                .get("upload")
+                .test_get_value(Some("test-ping".to_string()))
+                .unwrap()
+        );
         assert_eq!(
             None,
             metric

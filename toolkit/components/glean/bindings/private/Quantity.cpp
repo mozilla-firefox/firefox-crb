@@ -16,7 +16,7 @@ namespace mozilla::glean {
 
 namespace impl {
 
-void QuantityStandalone::Set(int64_t aValue) const {
+void QuantityStandalone::Set(uint64_t aValue) const {
   auto scalarId = ScalarIdForMetric(mId);
   if (aValue >= 0) {
     uint32_t theValue = static_cast<uint32_t>(aValue);
@@ -38,14 +38,14 @@ void QuantityStandalone::Set(int64_t aValue) const {
   fog_quantity_set(mId, aValue);
 }
 
-Result<Maybe<int64_t>, nsCString> QuantityMetric::TestGetValue(
+Result<Maybe<uint64_t>, nsCString> QuantityMetric::TestGetValue(
     const nsACString& aPingName) const {
   nsCString err;
   if (fog_quantity_test_get_error(mId, &err)) {
     return Err(err);
   }
   if (!fog_quantity_test_has_value(mId, &aPingName)) {
-    return Maybe<int64_t>();
+    return Maybe<uint64_t>();
   }
   return Some(fog_quantity_test_get_value(mId, &aPingName));
 }
@@ -58,11 +58,11 @@ JSObject* GleanQuantity::WrapObject(JSContext* aCx,
   return dom::GleanQuantity_Binding::Wrap(aCx, this, aGivenProto);
 }
 
-void GleanQuantity::Set(int64_t aValue) { mQuantity.Set(aValue); }
+void GleanQuantity::Set(uint64_t aValue) { mQuantity.Set(aValue); }
 
-dom::Nullable<int64_t> GleanQuantity::TestGetValue(const nsACString& aPingName,
+dom::Nullable<uint64_t> GleanQuantity::TestGetValue(const nsACString& aPingName,
                                                    ErrorResult& aRv) {
-  dom::Nullable<int64_t> ret;
+  dom::Nullable<uint64_t> ret;
   auto result = mQuantity.TestGetValue(aPingName);
   if (result.isErr()) {
     aRv.ThrowDataError(result.unwrapErr());

@@ -4,11 +4,11 @@
 
 use super::glean_metrics;
 use anyhow::Context;
+use glean::TestGetValue;
 use glean::private::{
     BooleanMetric, DatetimeMetric, ObjectMetric, QuantityMetric, StringListMetric, StringMetric,
     TimespanMetric,
 };
-use glean::TestGetValue;
 use std::borrow::Cow;
 
 pub struct Annotation {
@@ -91,7 +91,7 @@ macro_rules! TestGetValueToJson_passthrough {
     }
 }
 
-TestGetValueToJson_passthrough![serde_json::Value, String, bool, i64, Vec<String>];
+TestGetValueToJson_passthrough![serde_json::Value, String, bool, i64, Vec<String>, u64, u32];
 
 impl From<TestGetValueToJson<glean::Datetime>> for serde_json::Value {
     fn from(value: TestGetValueToJson<glean::Datetime>) -> Self {
