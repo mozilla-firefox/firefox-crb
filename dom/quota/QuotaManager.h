@@ -966,17 +966,6 @@ class QuotaManager final : public BackgroundThreadObject {
 
   nsresult MaybeCreateOrUpgradeStorage(mozIStorageConnection& aConnection);
 
-  OkOrErr MaybeRemoveLocalStorageArchiveTmpFile();
-
-  Result<nsCOMPtr<mozIStorageConnection>, nsresult>
-  CreateLocalStorageArchiveConnection(nsIFile& aLsArchiveFile) const;
-
-  Result<Ok, nsresult> MaybeCreateOrUpgradeLocalStorageArchive(
-      nsIFile& aLsArchiveFile);
-
-  Result<Ok, nsresult> CreateEmptyLocalStorageArchive(
-      nsIFile& aLsArchiveFile) const;
-
   template <typename OriginFunc>
   Result<Ok, nsresult> InitializeOriginDirectory(
       const nsCOMPtr<nsIFile>& aChildDirectory, const nsAutoString& aLeafName,
