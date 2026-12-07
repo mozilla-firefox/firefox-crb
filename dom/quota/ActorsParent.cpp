@@ -89,7 +89,6 @@
 #include "mozilla/dom/FlippedOnce.h"
 #include "mozilla/dom/IndexedDatabaseManager.h"
 #include "mozilla/dom/LocalStorageCommon.h"
-#include "mozilla/dom/StorageDBUpdater.h"
 #include "mozilla/dom/cache/QuotaClient.h"
 #include "mozilla/dom/indexedDB/ActorsParent.h"
 #include "mozilla/dom/ipc/IdType.h"
@@ -291,11 +290,6 @@ constexpr auto kStorageName = u"storage"_ns;
 #define DEFAULT_DIRECTORY_NAME u"default"
 #define PRIVATE_DIRECTORY_NAME u"private"
 #define TOBEREMOVED_DIRECTORY_NAME u"to-be-removed"
-
-#define LS_ARCHIVE_FILE_NAME u"ls-archive.sqlite"
-#define LS_ARCHIVE_TMP_FILE_NAME u"ls-archive-tmp.sqlite"
-
-const int32_t kLocalStorageArchiveVersion = 4;
 
 const char kProfileDoChangeTopic[] = "profile-do-change";
 const char kContextualIdentityServiceLoadFinishedTopic[] =
@@ -669,107 +663,6 @@ Result<CacheSetupInfo, nsresult> MaybeCreateOrUpgradeCache(
   }
 
   return cacheInfo;
-}
-
-Result<nsCOMPtr<nsIFile>, QMResult> GetLocalStorageArchiveFile(
-    const nsAString& aDirectoryPath) {
-  AssertIsOnIOThread();
-  MOZ_ASSERT(!aDirectoryPath.IsEmpty());
-
-  QM_TRY_UNWRAP(auto lsArchiveFile,
-                QM_TO_RESULT_TRANSFORM(QM_NewLocalFile(aDirectoryPath)));
-
-  QM_TRY(QM_TO_RESULT(
-      lsArchiveFile->Append(nsLiteralString(LS_ARCHIVE_FILE_NAME))));
-
-  return lsArchiveFile;
-}
-
-Result<nsCOMPtr<nsIFile>, nsresult> GetLocalStorageArchiveTmpFile(
-    const nsAString& aDirectoryPath) {
-  AssertIsOnIOThread();
-  MOZ_ASSERT(!aDirectoryPath.IsEmpty());
-
-  QM_TRY_UNWRAP(auto lsArchiveTmpFile, QM_NewLocalFile(aDirectoryPath));
-
-  QM_TRY(MOZ_TO_RESULT(
-      lsArchiveTmpFile->Append(nsLiteralString(LS_ARCHIVE_TMP_FILE_NAME))));
-
-  return lsArchiveTmpFile;
-}
-
-Result<bool, nsresult> IsLocalStorageArchiveInitialized(
-    mozIStorageConnection& aConnection) {
-  AssertIsOnIOThread();
-
-  QM_TRY_RETURN(
-      MOZ_TO_RESULT_INVOKE_MEMBER(aConnection, TableExists, "database"_ns));
-}
-
-nsresult InitializeLocalStorageArchive(mozIStorageConnection* aConnection) {
-  AssertIsOnIOThread();
-  MOZ_ASSERT(aConnection);
-
-#ifdef DEBUG
-  {
-    QM_TRY_INSPECT(const auto& initialized,
-                   IsLocalStorageArchiveInitialized(*aConnection));
-    MOZ_ASSERT(!initialized);
-  }
-#endif
-
-  QM_TRY(MOZ_TO_RESULT(aConnection->ExecuteSimpleSQL(
-      "CREATE TABLE database(version INTEGER NOT NULL DEFAULT 0);"_ns)));
-
-  QM_TRY_INSPECT(
-      const auto& stmt,
-      MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-          nsCOMPtr<mozIStorageStatement>, aConnection, CreateStatement,
-          "INSERT INTO database (version) VALUES (:version)"_ns));
-
-  QM_TRY(MOZ_TO_RESULT(stmt->BindInt32ByName("version"_ns, 0)));
-  QM_TRY(MOZ_TO_RESULT(stmt->Execute()));
-
-  return NS_OK;
-}
-
-Result<int32_t, nsresult> LoadLocalStorageArchiveVersion(
-    mozIStorageConnection& aConnection) {
-  AssertIsOnIOThread();
-
-  QM_TRY_INSPECT(const auto& stmt,
-                 CreateAndExecuteSingleStepStatement<
-                     SingleStepResult::ReturnNullIfNoResult>(
-                     aConnection, "SELECT version FROM database"_ns));
-
-  QM_TRY(OkIf(stmt), Err(NS_ERROR_FILE_CORRUPTED));
-
-  QM_TRY_RETURN(MOZ_TO_RESULT_INVOKE_MEMBER(stmt, GetInt32, 0));
-}
-
-nsresult SaveLocalStorageArchiveVersion(mozIStorageConnection* aConnection,
-                                        int32_t aVersion) {
-  AssertIsOnIOThread();
-  MOZ_ASSERT(aConnection);
-
-  nsCOMPtr<mozIStorageStatement> stmt;
-  nsresult rv = aConnection->CreateStatement(
-      "UPDATE database SET version = :version;"_ns, getter_AddRefs(stmt));
-  if (NS_WARN_IF(NS_FAILED(rv))) {
-    return rv;
-  }
-
-  rv = stmt->BindInt32ByName("version"_ns, aVersion);
-  if (NS_WARN_IF(NS_FAILED(rv))) {
-    return rv;
-  }
-
-  rv = stmt->Execute();
-  if (NS_WARN_IF(NS_FAILED(rv))) {
-    return rv;
-  }
-
-  return NS_OK;
 }
 
 template <typename FileFunc, typename DirectoryFunc>
@@ -5750,49 +5643,6 @@ nsresult QuotaManager::UpgradeStorageFrom2_3To2_4(
                                innerFunc);
 }
 
-Result<nsCOMPtr<mozIStorageConnection>, nsresult>
-QuotaManager::CreateLocalStorageArchiveConnection(
-    nsIFile& aLsArchiveFile) const {
-  AssertIsOnIOThread();
-  MOZ_ASSERT(CachedNextGenLocalStorageEnabled());
-
-#ifdef DEBUG
-  {
-    QM_TRY_INSPECT(const bool& exists,
-                   MOZ_TO_RESULT_INVOKE_MEMBER(aLsArchiveFile, Exists));
-    MOZ_ASSERT(exists);
-  }
-#endif
-
-  QM_TRY_INSPECT(const bool& isDirectory,
-                 MOZ_TO_RESULT_INVOKE_MEMBER(aLsArchiveFile, IsDirectory));
-
-  // A directory with the name of the archive file is treated as corruption
-  // (similarly as wrong content of the file).
-  QM_TRY(OkIf(!isDirectory), Err(NS_ERROR_FILE_CORRUPTED));
-
-  QM_TRY_INSPECT(const auto& ss,
-                 MOZ_TO_RESULT_GET_TYPED(nsCOMPtr<mozIStorageService>,
-                                         MOZ_SELECT_OVERLOAD(do_GetService),
-                                         MOZ_STORAGE_SERVICE_CONTRACTID));
-
-  // This may return NS_ERROR_FILE_CORRUPTED too.
-  QM_TRY_UNWRAP(auto connection,
-                MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-                    nsCOMPtr<mozIStorageConnection>, ss, OpenUnsharedDatabase,
-                    &aLsArchiveFile, mozIStorageService::CONNECTION_DEFAULT));
-
-  // The legacy LS implementation removes the database and creates an empty one
-  // when the schema can't be updated. The same effect can be achieved here by
-  // mapping all errors to NS_ERROR_FILE_CORRUPTED. One such case is tested by
-  // sub test case 3 of dom/localstorage/test/unit/test_archive.js
-  QM_TRY(
-      MOZ_TO_RESULT(StorageDBUpdater::Update(connection))
-          .mapErr([](const nsresult rv) { return NS_ERROR_FILE_CORRUPTED; }));
-
-  return connection;
-}
-
 #ifdef DEBUG
 
 void QuotaManager::AssertStorageIsInitializedInternal() const {
@@ -5956,88 +5806,6 @@ nsresult QuotaManager::MaybeCreateOrUpgradeStorage(
   return NS_OK;
 }
 
-OkOrErr QuotaManager::MaybeRemoveLocalStorageArchiveTmpFile() {
-  AssertIsOnIOThread();
-
-  QM_TRY_INSPECT(
-      const auto& lsArchiveTmpFile,
-      QM_TO_RESULT_TRANSFORM(GetLocalStorageArchiveTmpFile(*mStoragePath)));
-
-  QM_TRY_INSPECT(const bool& exists,
-                 QM_TO_RESULT_INVOKE_MEMBER(lsArchiveTmpFile, Exists));
-
-  if (exists) {
-    QM_TRY(QM_TO_RESULT(lsArchiveTmpFile->Remove(false)));
-  }
-
-  return Ok{};
-}
-
-Result<Ok, nsresult> QuotaManager::MaybeCreateOrUpgradeLocalStorageArchive(
-    nsIFile& aLsArchiveFile) {
-  AssertIsOnIOThread();
-
-  QM_TRY_INSPECT(const bool& exists,
-                 MOZ_TO_RESULT_INVOKE_MEMBER(aLsArchiveFile, Exists));
-  if (!exists) {
-    return CreateEmptyLocalStorageArchive(aLsArchiveFile);
-  }
-
-  QM_TRY_INSPECT(const auto& connection,
-                 CreateLocalStorageArchiveConnection(aLsArchiveFile));
-  auto autoClose = MakeScopeExit(
-      [&connection] { MOZ_ALWAYS_SUCCEEDS(connection->Close()); });
-
-  QM_TRY_INSPECT(const bool& initialized,
-                 IsLocalStorageArchiveInitialized(*connection));
-  QM_TRY(OkIf(initialized), Err(NS_ERROR_FILE_CORRUPTED));
-
-  QM_TRY_INSPECT(const int32_t& version,
-                 LoadLocalStorageArchiveVersion(*connection));
-  QM_TRY(OkIf(version == kLocalStorageArchiveVersion),
-         Err(NS_ERROR_FILE_CORRUPTED));
-
-  return Ok{};
-}
-
-Result<Ok, nsresult> QuotaManager::CreateEmptyLocalStorageArchive(
-    nsIFile& aLsArchiveFile) const {
-  AssertIsOnIOThread();
-
-  QM_TRY_INSPECT(const bool& exists,
-                 MOZ_TO_RESULT_INVOKE_MEMBER(aLsArchiveFile, Exists));
-
-  // If it exists, remove it. It might be a directory, so remove it recursively.
-  if (exists) {
-    QM_TRY(MOZ_TO_RESULT(aLsArchiveFile.Remove(true)));
-  }
-
-  QM_TRY_INSPECT(const auto& directory,
-                 MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(nsCOMPtr<nsIFile>,
-                                                   aLsArchiveFile, GetParent));
-  QM_TRY_INSPECT(const bool& created, EnsureDirectory(*directory));
-  (void)created;
-
-  QM_TRY_INSPECT(const auto& ss,
-                 MOZ_TO_RESULT_GET_TYPED(nsCOMPtr<mozIStorageService>,
-                                         MOZ_SELECT_OVERLOAD(do_GetService),
-                                         MOZ_STORAGE_SERVICE_CONTRACTID));
-
-  QM_TRY_UNWRAP(const auto connection,
-                MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-                    nsCOMPtr<mozIStorageConnection>, ss, OpenUnsharedDatabase,
-                    &aLsArchiveFile, mozIStorageService::CONNECTION_DEFAULT));
-
-  QM_TRY(MOZ_TO_RESULT(StorageDBUpdater::CreateCurrentSchema(connection)));
-
-  QM_TRY(MOZ_TO_RESULT(InitializeLocalStorageArchive(connection)));
-
-  QM_TRY(MOZ_TO_RESULT(
-      SaveLocalStorageArchiveVersion(connection, kLocalStorageArchiveVersion)));
-
-  return Ok{};
-}
-
 RefPtr<BoolPromise> QuotaManager::InitializeStorage() {
   AssertIsOnOwningThread();
 
@@ -6197,21 +5965,6 @@ nsresult QuotaManager::EnsureStorageIsInitializedInternal() {
 
     // Check to make sure that the storage version is correct.
     QM_TRY(MOZ_TO_RESULT(MaybeCreateOrUpgradeStorage(*connection)));
-
-    QM_TRY(MaybeRemoveLocalStorageArchiveTmpFile());
-
-    QM_TRY_INSPECT(const auto& lsArchiveFile,
-                   GetLocalStorageArchiveFile(*mStoragePath));
-
-    QM_TRY(QM_OR_ELSE_WARN_IF(
-        // Expression.
-        MaybeCreateOrUpgradeLocalStorageArchive(*lsArchiveFile),
-        // Predicate.
-        IsDatabaseCorruptionError,
-        // Fallback.
-        ([&](const nsresult rv) -> Result<Ok, nsresult> {
-          QM_TRY_RETURN(CreateEmptyLocalStorageArchive(*lsArchiveFile));
-        })));
 
     QM_TRY_INSPECT(const auto& cacheInfo,
                    MaybeCreateOrUpgradeCache(*connection));

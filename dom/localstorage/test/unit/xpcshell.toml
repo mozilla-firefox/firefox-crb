@@ -2,7 +2,6 @@
 head = "head.js"
 tags = "inc-origin-init privatebrowsing"
 support-files = [
-  "archive_profile.zip",
   "corruptedDatabase_profile.zip",
   "corruptedDatabase_missingUsageFile_profile.zip",
   "groupMismatch_profile.zip",
@@ -20,13 +19,6 @@ support-files = [
 ["make_somedata.js"]
 run-if = [
   "false", # Only used for recreating somedata_profile.zip
-]
-
-["test_archive.js"]
-# Archive DB only stages legacy webappsstore.sqlite migration data; PB has no
-# legacy data to archive.
-skip-if = [
-  "privateBrowsing"
 ]
 
 ["test_clientValidation.js"]

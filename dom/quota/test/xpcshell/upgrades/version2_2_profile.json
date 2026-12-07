@@ -10,7 +10,7 @@
       {
         "name": "storage",
         "dir": true,
-        "entries": [{ "name": "ls-archive.sqlite", "dir": false }]
+        "entries": []
       },
       { "name": "storage.sqlite", "dir": false }
     ]
