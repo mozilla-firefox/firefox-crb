@@ -168,6 +168,21 @@ objects:
           targeting expressions. The message will not be
           shown if any of the expressions are `true`.
         default: [ ]
+  MessageAction:
+    description: An action to perform when the user interacts with a message.
+    fields:
+      action:
+        type: ActionName
+        description: >
+          The name of the action, which is resolved to a URL of a page or a deeplink
+          with the `actions` table. This may contain substitution variables.
+        default: OPEN_URL
+      action-params:
+        description: >
+          A string map containing query parameters that will be appended to the action URL.
+          The values may contain substitution variables.
+        type: Map<String, String>
+        default: {}
   StyleData:
     description: >
       A group of properties (predominantly visual) to
