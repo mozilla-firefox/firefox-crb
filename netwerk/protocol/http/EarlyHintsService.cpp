@@ -205,37 +205,47 @@ void EarlyHintsService::ProcessLinks(
     return;
   }
 
+  // Preloads are only started if the policies can be parsed.
+  Result<Maybe<dom::ClientInfo>, nsresult> policyClientInfo =
+      EarlyHintPreloader::PolicyClientInfo(principal, aBaseURI, aCSPHeader,
+                                           aConnectionAllowlistHeader);
+  auto maybePreload = [&](const PreloadHint& aHint, bool aIsModulepreload,
+                          bool aBlocking, const nsAString& aInitiatorType) {
+    if (policyClientInfo.isOk()) {
+      EarlyHintPreloader::MaybeCreateAndInsertPreload(
+          mOngoingEarlyHints, aHint.mLink, aBaseURI, principal,
+          cookieJarSettings, aReferrerPolicy, policyClientInfo.inspect(),
+          loadInfo->GetBrowsingContextID(), aLoadingBrowsingContext,
+          aIsModulepreload, aBlocking, aInitiatorType);
+    }
+  };
+
   for (const auto& hint : aHints) {
     const LinkHeader& linkHeader = hint.mLink;
+    // Hints found in the document aren't Early Hints, and are left out of the
+    // Early Hints link type telemetry.
+    auto addLinkType = [&](uint32_t aLinkType) {
+      if (hint.mInitiatorType.IsEmpty()) {
+        mLinkType |= aLinkType;
+      }
+    };
     if (linkHeader.mRel.LowerCaseEqualsLiteral("preconnect")) {
-      mLinkType |= dom::LinkStyle::ePRECONNECT;
+      addLinkType(dom::LinkStyle::ePRECONNECT);
       OriginAttributes originAttributes;
       StoragePrincipalHelper::GetOriginAttributesForNetworkState(
           aChannel, originAttributes);
       EarlyHintPreconnect::MaybePreconnect(linkHeader, aBaseURI,
                                            std::move(originAttributes));
     } else if (linkHeader.mRel.LowerCaseEqualsLiteral("preload")) {
-      mLinkType |= dom::LinkStyle::ePRELOAD;
-      EarlyHintPreloader::MaybeCreateAndInsertPreload(
-          mOngoingEarlyHints, linkHeader, aBaseURI, principal,
-          cookieJarSettings, aReferrerPolicy, aCSPHeader,
-          aConnectionAllowlistHeader, loadInfo->GetBrowsingContextID(),
-          aLoadingBrowsingContext, false, hint.mBlocking, hint.mInitiatorType);
+      addLinkType(dom::LinkStyle::ePRELOAD);
+      maybePreload(hint, false, hint.mBlocking, hint.mInitiatorType);
     } else if (linkHeader.mRel.LowerCaseEqualsLiteral("modulepreload")) {
-      mLinkType |= dom::LinkStyle::eMODULE_PRELOAD;
-      EarlyHintPreloader::MaybeCreateAndInsertPreload(
-          mOngoingEarlyHints, linkHeader, aBaseURI, principal,
-          cookieJarSettings, aReferrerPolicy, aCSPHeader,
-          aConnectionAllowlistHeader, loadInfo->GetBrowsingContextID(),
-          aLoadingBrowsingContext, true, false, u""_ns);
+      addLinkType(dom::LinkStyle::eMODULE_PRELOAD);
+      maybePreload(hint, true, false, u""_ns);
     } else if (linkHeader.mRel.LowerCaseEqualsLiteral(
                    "compression-dictionary")) {
-      mLinkType |= dom::LinkStyle::eCOMPRESSION_DICTIONARY;
-      EarlyHintPreloader::MaybeCreateAndInsertPreload(
-          mOngoingEarlyHints, linkHeader, aBaseURI, principal,
-          cookieJarSettings, aReferrerPolicy, aCSPHeader,
-          aConnectionAllowlistHeader, loadInfo->GetBrowsingContextID(),
-          aLoadingBrowsingContext, true, false, u""_ns);
+      addLinkType(dom::LinkStyle::eCOMPRESSION_DICTIONARY);
+      maybePreload(hint, true, false, u""_ns);
     }
   }
 }
