@@ -6331,92 +6331,25 @@ Result<Ok, nsresult> QuotaManager::MaybeCreateOrUpgradeLocalStorageArchive(
     nsIFile& aLsArchiveFile) {
   AssertIsOnIOThread();
 
-  QM_TRY_INSPECT(
-      const bool& lsArchiveFileExisted,
-      ([this, &aLsArchiveFile]() -> Result<bool, nsresult> {
-        QM_TRY_INSPECT(const bool& exists,
-                       MOZ_TO_RESULT_INVOKE_MEMBER(aLsArchiveFile, Exists));
+  QM_TRY_INSPECT(const bool& exists,
+                 MOZ_TO_RESULT_INVOKE_MEMBER(aLsArchiveFile, Exists));
+  if (!exists) {
+    return CreateEmptyLocalStorageArchive(aLsArchiveFile);
+  }
 
-        if (!exists) {
-          QM_TRY(CopyLocalStorageArchiveFromWebAppsStore(aLsArchiveFile));
-        }
+  QM_TRY_INSPECT(const auto& connection,
+                 CreateLocalStorageArchiveConnection(aLsArchiveFile));
+  auto autoClose = MakeScopeExit(
+      [&connection] { MOZ_ALWAYS_SUCCEEDS(connection->Close()); });
 
-        return exists;
-      }()));
-
-  QM_TRY_UNWRAP(auto connection,
-                CreateLocalStorageArchiveConnection(aLsArchiveFile));
-
-  QM_TRY_INSPECT(const auto& initialized,
+  QM_TRY_INSPECT(const bool& initialized,
                  IsLocalStorageArchiveInitialized(*connection));
+  QM_TRY(OkIf(initialized), Err(NS_ERROR_FILE_CORRUPTED));
 
-  if (!initialized) {
-    QM_TRY(MOZ_TO_RESULT(InitializeLocalStorageArchive(connection)));
-  }
-
-  QM_TRY_UNWRAP(int32_t version, LoadLocalStorageArchiveVersion(*connection));
-
-  if (version > kLocalStorageArchiveVersion) {
-    // Close local storage archive connection. We are going to remove underlying
-    // file.
-    QM_TRY(MOZ_TO_RESULT(connection->Close()));
-
-    // This will wipe the archive and any migrated data and recopy the archive
-    // from webappsstore.sqlite.
-    QM_TRY_UNWRAP(connection, DowngradeLocalStorageArchive(aLsArchiveFile));
-
-    QM_TRY_UNWRAP(version, LoadLocalStorageArchiveVersion(*connection));
-
-    MOZ_ASSERT(version == kLocalStorageArchiveVersion);
-  } else if (version != kLocalStorageArchiveVersion) {
-    // The version can be zero either when the archive didn't exist or it did
-    // exist, but the archive was created without any version information.
-    // We don't need to do any upgrades only if it didn't exist because existing
-    // archives without version information must be recopied to really fix bug
-    // 1542104. See also bug 1546305 which introduced archive versions.
-    if (!lsArchiveFileExisted) {
-      MOZ_ASSERT(version == 0);
-
-      QM_TRY(MOZ_TO_RESULT(SaveLocalStorageArchiveVersion(
-          connection, kLocalStorageArchiveVersion)));
-    } else {
-      static_assert(kLocalStorageArchiveVersion == 4,
-                    "Upgrade function needed due to LocalStorage archive "
-                    "version increase.");
-
-      while (version != kLocalStorageArchiveVersion) {
-        if (version < 4) {
-          // Close local storage archive connection. We are going to remove
-          // underlying file.
-          QM_TRY(MOZ_TO_RESULT(connection->Close()));
-
-          // This won't do an "upgrade" in a normal sense. It will wipe the
-          // archive and any migrated data and recopy the archive from
-          // webappsstore.sqlite
-          QM_TRY_UNWRAP(connection, UpgradeLocalStorageArchiveFromLessThan4To4(
-                                        aLsArchiveFile));
-        } /* else if (version == 4) {
-          QM_TRY(MOZ_TO_RESULT(UpgradeLocalStorageArchiveFrom4To5(connection)));
-        } */
-        else {
-          QM_FAIL(Err(NS_ERROR_FAILURE), []() {
-            QM_WARNING(
-                "Unable to initialize LocalStorage archive, no upgrade path "
-                "is available!");
-          });
-        }
-
-        QM_TRY_UNWRAP(version, LoadLocalStorageArchiveVersion(*connection));
-      }
-
-      MOZ_ASSERT(version == kLocalStorageArchiveVersion);
-    }
-  }
-
-  // At this point, we have finished initializing the local storage archive, and
-  // can continue storage initialization. We don't know though if the actual
-  // data in the archive file is readable. We can't do a PRAGMA integrity_check
-  // here though, because that would be too heavyweight.
+  QM_TRY_INSPECT(const int32_t& version,
+                 LoadLocalStorageArchiveVersion(*connection));
+  QM_TRY(OkIf(version == kLocalStorageArchiveVersion),
+         Err(NS_ERROR_FILE_CORRUPTED));
 
   return Ok{};
 }
@@ -6431,14 +6364,13 @@ Result<Ok, nsresult> QuotaManager::CreateEmptyLocalStorageArchive(
   // If it exists, remove it. It might be a directory, so remove it recursively.
   if (exists) {
     QM_TRY(MOZ_TO_RESULT(aLsArchiveFile.Remove(true)));
-
-    // XXX If we crash right here, the next session will copy the archive from
-    // webappsstore.sqlite again!
-    // XXX Create a marker file before removing the archive which can be
-    // used in MaybeCreateOrUpgradeLocalStorageArchive to create an empty
-    // archive instead of recopying it from webapppstore.sqlite (in other
-    // words, finishing what was started here).
   }
+
+  QM_TRY_INSPECT(const auto& directory,
+                 MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(nsCOMPtr<nsIFile>,
+                                                   aLsArchiveFile, GetParent));
+  QM_TRY_INSPECT(const bool& created, EnsureDirectory(*directory));
+  (void)created;
 
   QM_TRY_INSPECT(const auto& ss,
                  MOZ_TO_RESULT_GET_TYPED(nsCOMPtr<mozIStorageService>,
