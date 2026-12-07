@@ -5035,11 +5035,13 @@ class QuotaClient final : public mozilla::dom::quota::Client {
 
   Result<UsageInfo, nsresult> InitOrigin(PersistenceType aPersistenceType,
                                          const OriginMetadata& aOriginMetadata,
-                                         const AtomicBool& aCanceled) override;
+                                         const AtomicBool& aCanceled,
+                                         bool aOriginIsNew = false) override;
 
   nsresult InitOriginWithoutTracking(PersistenceType aPersistenceType,
                                      const OriginMetadata& aOriginMetadata,
-                                     const AtomicBool& aCanceled) override;
+                                     const AtomicBool& aCanceled,
+                                     bool aOriginIsNew = false) override;
 
   Result<UsageInfo, nsresult> GetUsageForOrigin(
       PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
@@ -12813,7 +12815,7 @@ nsresult QuotaClient::UpgradeStorageFrom2_1To2_2(nsIFile* aDirectory) {
 
 Result<UsageInfo, nsresult> QuotaClient::InitOrigin(
     PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-    const AtomicBool& aCanceled) {
+    const AtomicBool& aCanceled, bool aOriginIsNew) {
   AssertIsOnIOThread();
 
   QM_TRY_RETURN(MOZ_TO_RESULT_INVOKE_MEMBER(this, GetUsageForOriginInternal,
@@ -12824,7 +12826,7 @@ Result<UsageInfo, nsresult> QuotaClient::InitOrigin(
 
 nsresult QuotaClient::InitOriginWithoutTracking(
     PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-    const AtomicBool& aCanceled) {
+    const AtomicBool& aCanceled, bool aOriginIsNew) {
   AssertIsOnIOThread();
 
   return GetUsageForOriginInternal(aPersistenceType, aOriginMetadata, aCanceled,
