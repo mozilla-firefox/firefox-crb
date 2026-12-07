@@ -414,10 +414,12 @@ browser.backup:
     type: quantity
     unit: kilobyte
     description: >
-      The file size of the current profiles extension-store-permissions/data.safe.bin
-      file, rounded to the nearest 10 kilobytes.
+      The file size of the current profiles extension-store-permissions/kvstore.sqlite
+      file, rounded to the nearest 10 kilobytes. Before bug 2021386, the size of the
+      extension-store-permissions/data.safe.bin file.
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1883655
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2021386
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1883655
     data_sensitivity:

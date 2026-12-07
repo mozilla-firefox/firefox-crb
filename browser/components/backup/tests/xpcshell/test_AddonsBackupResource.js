@@ -56,11 +56,11 @@ add_task(async function test_measure() {
     EXPECTED_KILOBYTES_FOR_EXTENSIONS_JSON
   );
 
-  // Create the extension store permissions data file.
+  // Create the extension store permissions database file.
   let extensionStorePermissionsDataSize = PathUtils.join(
     tempDir,
     "extension-store-permissions",
-    "data.safe.bin"
+    "kvstore.sqlite"
   );
   await createKilobyteSizedFile(
     extensionStorePermissionsDataSize,
@@ -284,13 +284,19 @@ add_task(async function test_backup() {
   ];
   await createTestFiles(sourcePath, simpleCopyFiles);
 
-  const junkFiles = [{ path: ["extensions", "junk"] }];
+  const junkFiles = [
+    { path: ["extensions", "junk"] },
+    { path: ["extension-store-permissions", "kvstore.sqlite-wal"] },
+  ];
   await createTestFiles(sourcePath, junkFiles);
 
-  // Create a fake storage-sync-v2 database file. We don't expect this to
-  // be copied to the staging directory in this test due to our stubbing
-  // of the backup method, so we don't include it in `simpleCopyFiles`.
-  await createTestFiles(sourcePath, [{ path: "storage-sync-v2.sqlite" }]);
+  // Create fake database files. We don't expect these to be copied to the
+  // staging directory in this test due to our stubbing of the backup method,
+  // so we don't include them in `simpleCopyFiles`.
+  await createTestFiles(sourcePath, [
+    { path: "storage-sync-v2.sqlite" },
+    { path: ["extension-store-permissions", "kvstore.sqlite"] },
+  ]);
 
   let fakeConnection = {
     backup: sandbox.stub().resolves(true),
@@ -310,16 +316,18 @@ add_task(async function test_backup() {
 
   await assertFilesExist(stagingPath, simpleCopyFiles);
 
-  let junkFile = PathUtils.join(stagingPath, "extensions", "junk");
-  Assert.equal(
-    await IOUtils.exists(junkFile),
-    false,
-    `${junkFile} should not exist in the staging folder`
-  );
+  for (let { path } of junkFiles) {
+    let junkFile = PathUtils.join(stagingPath, ...path);
+    Assert.equal(
+      await IOUtils.exists(junkFile),
+      false,
+      `${junkFile} should not exist in the staging folder`
+    );
+  }
 
-  // Make sure storage-sync-v2 database is backed up.
+  // Make sure the storage-sync-v2 and permissions databases are backed up.
   Assert.ok(
-    fakeConnection.backup.calledOnce,
+    fakeConnection.backup.calledTwice,
     "Called backup the expected number of times for all connections"
   );
   Assert.ok(
@@ -327,6 +335,16 @@ add_task(async function test_backup() {
       PathUtils.join(stagingPath, "storage-sync-v2.sqlite")
     ),
     "Called backup on the storage-sync-v2 Sqlite connection"
+  );
+  Assert.ok(
+    fakeConnection.backup.calledWith(
+      PathUtils.join(
+        stagingPath,
+        "extension-store-permissions",
+        "kvstore.sqlite"
+      )
+    ),
+    "Called backup on the extension store permissions Sqlite connection"
   );
 
   await maybeRemovePath(stagingPath);
@@ -359,6 +377,7 @@ add_task(async function test_recover() {
     { path: ["browser-extension-data", "addon@darkreader.org.xpi", "data"] },
     { path: ["extensions", "addon@darkreader.org.xpi"] },
     { path: ["extension-store-permissions", "data.safe.bin"] },
+    { path: ["extension-store-permissions", "kvstore.sqlite"] },
   ];
   await createTestFiles(recoveryPath, files);
 

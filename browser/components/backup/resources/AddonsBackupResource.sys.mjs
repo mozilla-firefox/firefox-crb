@@ -28,9 +28,28 @@ export class AddonsBackupResource extends BackupResource {
       "extension-preferences.json",
       "addonStartup.json.lz4",
       "browser-extension-data",
-      "extension-store-permissions",
     ];
     await BackupResource.copyFiles(profilePath, stagingPath, toCopy);
+
+    // The permissions store is a live SQLite database. A legacy data.safe.bin
+    // remains until the store is first opened, which migrates it.
+    let permissionsPath = PathUtils.join(
+      profilePath,
+      "extension-store-permissions"
+    );
+    let stagingPermissionsPath = PathUtils.join(
+      stagingPath,
+      "extension-store-permissions"
+    );
+    await IOUtils.makeDirectory(stagingPermissionsPath);
+    await BackupResource.copyFiles(permissionsPath, stagingPermissionsPath, [
+      "data.safe.bin",
+    ]);
+    await BackupResource.copySqliteDatabases(
+      permissionsPath,
+      stagingPermissionsPath,
+      ["kvstore.sqlite"]
+    );
 
     // Backup only the XPIs in the extensions directory.
     let xpiFiles = [];
@@ -109,7 +128,7 @@ export class AddonsBackupResource extends BackupResource {
     let extensionStorePermissionsDataPath = PathUtils.join(
       profilePath,
       "extension-store-permissions",
-      "data.safe.bin"
+      "kvstore.sqlite"
     );
     let extensionStorePermissionsDataSize = await BackupResource.getFileSize(
       extensionStorePermissionsDataPath
