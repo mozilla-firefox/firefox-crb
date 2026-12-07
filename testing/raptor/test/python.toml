@@ -52,3 +52,5 @@ subsuite = "raptor"
 ["test_simpleperf.py"]
 
 ["test_utils.py"]
+
+["test_verify_setup.py"]
