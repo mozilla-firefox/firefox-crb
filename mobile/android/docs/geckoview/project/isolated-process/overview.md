@@ -98,8 +98,9 @@ App zygote preloading requires Android 10 (level 29\) or higher.
 
 #### GeckoView Test Runner Locally
 
-[`ac_add_options --enable-isolated-zygote-process`](https://searchfox.org/firefox-main/rev/f37efeb9fd346125bfc98d132ae0dea48a1e2584/mobile/android/moz.configure#43)
-(Should apply to junit, supported mochitests, xpcshell, wpt, and reftests.)
+When running geckoview-junit, add the `--enable-isolated-zygote-process` argument. For all other tests, set the environment variable `MOZ_ANDROID_CONTENT_SERVICE_ISOLATED_WITH_ZYGOTE=1` using the `--setenv` argument.
+
+This enables app zygote preloading for supported tests.
 
 #### GeckoView Example
 
