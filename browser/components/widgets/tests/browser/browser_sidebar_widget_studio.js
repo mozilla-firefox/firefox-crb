@@ -485,6 +485,19 @@ add_task(
   }
 );
 
+function assertMoves(toNewtab, toSidebar, message) {
+  Assert.equal(
+    Glean.customWidgets.moveToNewtab.testGetValue()?.length ?? 0,
+    toNewtab,
+    `${message}: move_to_newtab events`
+  );
+  Assert.equal(
+    Glean.customWidgets.moveToSidebar.testGetValue()?.length ?? 0,
+    toSidebar,
+    `${message}: move_to_sidebar events`
+  );
+}
+
 add_task(
   { skip_if: () => !AppConstants.NIGHTLY_BUILD },
   async function test_add_to_homepage_button() {
@@ -493,6 +506,7 @@ add_task(
       Services.prefs.clearUserPref(NEWTAB_ORDER_PREF);
     });
     let panel = await openWidgetsSidebar();
+    Services.fog.testResetFOG();
     let id = await installGeneratedWidget({ name: "Widget A" });
     let card = () => panel.querySelector(`moz-widget[widget-id="${id}"]`);
     let button = () => panel.querySelector(".add-to-homepage-button");
@@ -528,6 +542,7 @@ add_task(
       "moz-src:///toolkit/components/widgets/WidgetManager.sys.mjs"
     );
     ok(WidgetManager.getWidgetByID(id).enabled, "Enabled");
+    assertMoves(1, 0, "Move to homepage button");
     SidebarController.hide();
   }
 );
@@ -555,6 +570,7 @@ add_task(
       Services.prefs.clearUserPref(NEWTAB_ORDER_PREF);
     });
     let panel = await openWidgetsSidebar();
+    Services.fog.testResetFOG();
     let card = () => panel.querySelector(`moz-widget[widget-id="${id}"]`);
     let header = () => card()?.querySelector(":scope > moz-widget-header");
     await TestUtils.waitForCondition(() => card()?.frame, "Card drawn");
@@ -563,6 +579,7 @@ add_task(
 
     widget.enabled = true;
     await TestUtils.waitForCondition(() => card().collapsed, "Collapsed");
+    assertMoves(0, 0, "Enabled outside the sidebar");
     await card().updateComplete;
     ok(!frame.isConnected, "Frame removed");
     ok(!card().frame, "No frame");
@@ -577,6 +594,7 @@ add_task(
     EventUtils.synthesizeMouseAtCenter(button, {}, panel.documentGlobal);
     await TestUtils.waitForCondition(() => !card().collapsed, "Expanded");
     ok(!widget.enabled, "Disabled");
+    assertMoves(0, 1, "Move to sidebar button");
     ok(!header(), "Header removed");
     await TestUtils.waitForCondition(
       () => panel.documentGlobal.document.activeElement == card().frame,
@@ -635,6 +653,7 @@ add_task(
       Services.prefs.clearUserPref(NEWTAB_ORDER_PREF);
     });
     let panel = await openWidgetsSidebar();
+    Services.fog.testResetFOG();
     let id = await installGeneratedWidget({ name: "Widget A" });
     let widget = WidgetManager.getWidgetByID(id);
     let card = () => panel.querySelector(`moz-widget[widget-id="${id}"]`);
@@ -653,6 +672,7 @@ add_task(
     );
     await TestUtils.waitForCondition(() => card().collapsed, "Collapsed");
     ok(widget.enabled, "Enabled");
+    assertMoves(1, 0, "Move to homepage menu item");
     await assertCardMenuButtonName(card(), "Widget A");
 
     menu = await openCardMenu(card());
@@ -666,6 +686,7 @@ add_task(
     );
     await TestUtils.waitForCondition(() => card().frame, "Expanded");
     ok(!widget.enabled, "Disabled");
+    assertMoves(1, 1, "Move to sidebar menu item");
     SidebarController.hide();
   }
 );
