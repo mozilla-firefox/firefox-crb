@@ -103,10 +103,6 @@ class RenderCompositor {
     return nullptr;
   }
 
-  virtual RenderCompositorLayersSWGL* AsRenderCompositorLayersSWGL() {
-    return nullptr;
-  }
-
   // True if AttachExternalImage supports being used with an external
   // image that maps to a RenderBufferTextureHost
   virtual bool SupportsExternalBufferTextures() const {
