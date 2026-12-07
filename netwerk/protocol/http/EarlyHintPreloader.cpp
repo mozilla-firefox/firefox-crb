@@ -30,6 +30,7 @@
 #include "nsContentSecurityManager.h"
 #include "nsContentUtils.h"
 #include "nsDebug.h"
+#include "nsGenericHTMLElement.h"
 #include "nsHttpChannel.h"
 #include "nsIAsyncVerifyRedirectCallback.h"
 #include "nsIChannel.h"
@@ -40,6 +41,7 @@
 #include "nsILoadInfo.h"
 #include "nsIParentChannel.h"
 #include "nsIReferrerInfo.h"
+#include "nsISupportsPriority.h"
 #include "nsITimer.h"
 #include "nsIURI.h"
 #include "nsInterfaceRequestorAgg.h"
@@ -398,6 +400,14 @@ void EarlyHintPreloader::MaybeCreateAndInsertPreload(
 
   earlyHintPreloader->mBlocking = aBlocking;
   earlyHintPreloader->mInitiatorType = aInitiatorType;
+  if (StaticPrefs::network_fetchpriority_enabled()) {
+    dom::FetchPriority fetchPriority =
+        nsGenericHTMLElement::ToFetchPriority(aLinkHeader.mFetchPriority);
+    earlyHintPreloader->mFetchPriority = fetchPriority;
+    earlyHintPreloader->mPriorityAdjustment = PriorityAdjustmentFor(
+        destination, aBlocking, aInitiatorType.EqualsLiteral("script"),
+        fetchPriority);
+  }
   NS_ENSURE_SUCCESS_VOID(earlyHintPreloader->OpenChannel(
       uri, aPrincipal, securityFlags, contentPolicyType, referrerInfo,
       aCookieJarSettings, aBrowsingContextID));
@@ -479,7 +489,42 @@ nsresult EarlyHintPreloader::OpenChannel(
   return NS_OK;
 }
 
+// static
+int32_t EarlyHintPreloader::PriorityAdjustmentFor(
+    ASDestination aDestination, bool aBlocking, bool aFromScriptElement,
+    dom::FetchPriority aFetchPriority) {
+  using dom::FetchPriority;
+  switch (aDestination) {
+    case ASDestination::DESTINATION_STYLE:
+      return aBlocking ? FETCH_PRIORITY_ADJUSTMENT_FOR(non_deferred_style,
+                                                       aFetchPriority)
+                       : FETCH_PRIORITY_ADJUSTMENT_FOR(link_preload_style,
+                                                       aFetchPriority);
+    case ASDestination::DESTINATION_SCRIPT:
+      return aFromScriptElement
+                 ? FETCH_PRIORITY_ADJUSTMENT_FOR(script_in_head, aFetchPriority)
+                 : FETCH_PRIORITY_ADJUSTMENT_FOR(link_preload_script,
+                                                 aFetchPriority);
+    case ASDestination::DESTINATION_FONT:
+      return FETCH_PRIORITY_ADJUSTMENT_FOR(link_preload_font, aFetchPriority);
+    case ASDestination::DESTINATION_FETCH:
+      return FETCH_PRIORITY_ADJUSTMENT_FOR(link_preload_fetch, aFetchPriority);
+    case ASDestination::DESTINATION_IMAGE:
+      return FETCH_PRIORITY_ADJUSTMENT_FOR(images, aFetchPriority);
+    default:
+      return 0;
+  }
+}
+
 void EarlyHintPreloader::PriorizeAsPreload() {
+  if (mPriorityAdjustment) {
+    if (nsCOMPtr<nsISupportsPriority> sp = do_QueryInterface(mChannel)) {
+      sp->AdjustPriority(mPriorityAdjustment);
+    }
+  }
+  if (nsCOMPtr<nsIClassOfService> cos = do_QueryInterface(mChannel)) {
+    cos->SetFetchPriorityDOM(mFetchPriority);
+  }
   if (mBlocking) {
     if (nsCOMPtr<nsIClassOfService> cos = do_QueryInterface(mChannel)) {
       (void)cos->AddClassFlags(nsIClassOfService::Leader);
