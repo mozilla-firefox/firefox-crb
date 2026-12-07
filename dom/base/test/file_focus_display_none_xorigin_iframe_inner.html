@@ -4,12 +4,28 @@
 <input></input><br>
 <script type="text/javascript">
 let input = document.querySelector("input");
+let blurCount = 0;
+window.addEventListener("blur", e => {
+  if (e.target == window) {
+    blurCount++;
+  }
+});
 
 window.onmessage = function(e) {
   info(`inner received message: ${e.data}`);
   if (e.data === "focus") {
     input.focus();
     window.parent.postMessage("done", "*");
+  } else if (e.data === "focuswindow") {
+    window.focus();
+    window.parent.postMessage("done", "*");
+  } else if (e.data === "getfocus") {
+    window.parent.postMessage(document.hasFocus(), "*");
+  } else if (e.data === "getblurcount") {
+    window.parent.postMessage(blurCount, "*");
   }
 };
+if (location.search == "?announce") {
+  window.onload = () => window.parent.postMessage("ready", "*");
+}
 </script>
