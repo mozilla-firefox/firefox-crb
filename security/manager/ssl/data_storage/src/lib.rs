@@ -22,10 +22,10 @@ use wr_malloc_size_of as malloc_size_of;
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
 use firefox_on_glean::metrics::data_storage;
 use malloc_size_of::{MallocSizeOf, MallocSizeOfOps};
-use moz_task::{create_background_task_queue, RunnableBuilder};
+use moz_task::{RunnableBuilder, create_background_task_queue};
 use nserror::{
-    nsresult, NS_ERROR_FAILURE, NS_ERROR_ILLEGAL_INPUT, NS_ERROR_INVALID_ARG,
-    NS_ERROR_NOT_AVAILABLE, NS_OK,
+    NS_ERROR_FAILURE, NS_ERROR_ILLEGAL_INPUT, NS_ERROR_INVALID_ARG, NS_ERROR_NOT_AVAILABLE, NS_OK,
+    nsresult,
 };
 use nsstring::{nsACString, nsAString, nsCStr, nsCString, nsString};
 use thin_vec::ThinVec;
@@ -33,7 +33,7 @@ use xpcom::interfaces::{
     nsIDataStorage, nsIDataStorageItem, nsIFile, nsIHandleReportCallback, nsIMemoryReporter,
     nsIMemoryReporterManager, nsIObserverService, nsIProperties, nsISerialEventTarget, nsISupports,
 };
-use xpcom::{xpcom_method, RefPtr, XpCom};
+use xpcom::{RefPtr, XpCom, xpcom_method};
 
 use std::collections::HashMap;
 use std::ffi::CStr;
@@ -336,13 +336,15 @@ impl DataStorageInner {
             .collect();
         let num_entries = self.persistent_table.len() as i64;
         match self.name.as_str() {
-            "AlternateServices" => data_storage::alternate_services.set(num_entries),
-            "ClientAuthRememberList" => data_storage::client_auth_remember_list.set(num_entries),
+            "AlternateServices" => data_storage::alternate_services.set(num_entries as u64),
+            "ClientAuthRememberList" => {
+                data_storage::client_auth_remember_list.set(num_entries as u64)
+            }
             "SiteSecurityServiceState" => {
-                data_storage::site_security_service_state.set(num_entries)
+                data_storage::site_security_service_state.set(num_entries as u64)
             }
             "SiteIntegrityServiceState" => {
-                data_storage::site_integrity_service_state.set(num_entries)
+                data_storage::site_integrity_service_state.set(num_entries as u64)
             }
             _ => panic!("unknown nsIDataStorageManager::DataStorage"),
         }
@@ -448,13 +450,15 @@ impl DataStorageInner {
         self.async_write_entries(self.persistent_slots.clone())?;
         let num_entries = self.persistent_table.len() as i64;
         match self.name.as_str() {
-            "AlternateServices" => data_storage::alternate_services.set(num_entries),
-            "ClientAuthRememberList" => data_storage::client_auth_remember_list.set(num_entries),
+            "AlternateServices" => data_storage::alternate_services.set(num_entries as u64),
+            "ClientAuthRememberList" => {
+                data_storage::client_auth_remember_list.set(num_entries as u64)
+            }
             "SiteSecurityServiceState" => {
-                data_storage::site_security_service_state.set(num_entries)
+                data_storage::site_security_service_state.set(num_entries as u64)
             }
             "SiteIntegrityServiceState" => {
-                data_storage::site_integrity_service_state.set(num_entries)
+                data_storage::site_integrity_service_state.set(num_entries as u64)
             }
             _ => panic!("unknown nsIDataStorageManager::DataStorage"),
         }
