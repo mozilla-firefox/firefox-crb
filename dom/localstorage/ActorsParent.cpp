@@ -8661,13 +8661,11 @@ Result<UsageInfo, nsresult> QuotaClient::InitOrigin(
   QM_TRY(MOZ_TO_RESULT(
       directory->Append(NS_LITERAL_STRING_FROM_CSTRING(LS_DIRECTORY_NAME))));
 
-#ifdef DEBUG
-  {
-    QM_TRY_INSPECT(const bool& exists,
-                   MOZ_TO_RESULT_INVOKE_MEMBER(directory, Exists));
-    MOZ_ASSERT(exists);
+  QM_TRY_INSPECT(const bool& directoryExists,
+                 MOZ_TO_RESULT_INVOKE_MEMBER(directory, Exists));
+  if (!directoryExists) {
+    return UsageInfo{};
   }
-#endif
 
   QM_TRY_INSPECT(const auto& directoryPath, MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
                                                 nsString, directory, GetPath));
