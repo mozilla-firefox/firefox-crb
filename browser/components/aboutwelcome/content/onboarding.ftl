@@ -26,3 +26,21 @@ smartwindow-guest-tou-title = { -smart-window-brand-name } Terms of Use
 smartwindow-guest-unavailable-title = { -smart-window-brand-name } is temporarily unavailable
 smartwindow-guest-unavailable-body = Please try again later or <a data-l10n-name="sign_in">sign in</a> to use { -smart-window-brand-name }.
 smartwindow-guest-unavailable-ok = OK
+
+## Shown when a request is refused because of a limit
+
+smartwindow-guests-disabled-title = Sign in to use { -smart-window-brand-name }
+smartwindow-guests-disabled-body = Using { -smart-window-brand-name } without an account is turned off right now. Sign in to your account to keep going.
+smartwindow-guest-cap-title = Sign in to use { -smart-window-brand-name }
+smartwindow-guest-cap-body = { -smart-window-brand-name } has reached its limit for people without an account. Sign in to your account to keep going.
+smartwindow-guest-pool-title = Try again in about an hour
+smartwindow-guest-pool-body = A lot of people are using { -smart-window-brand-name } right now. Try later or sign in to your account to keep going now.
+smartwindow-daily-limit-title = You’ve reached today’s limit
+smartwindow-daily-limit-body = It resets tomorrow. Sign in to your account to keep using it now.
+smartwindow-daily-limit-signed-in-body = It resets tomorrow.
+smartwindow-rate-limit-title = Give it a moment
+smartwindow-rate-limit-body = Try again in a minute.
+smartwindow-access-error-sign-in = Sign in
+smartwindow-access-error-not-now = Not now
+smartwindow-access-error-try-later = Try later
+smartwindow-access-error-try-again = Try again
