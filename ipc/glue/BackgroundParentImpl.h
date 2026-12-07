@@ -84,31 +84,6 @@ class BackgroundParentImpl : public PBackgroundParent {
   bool DeallocPBackgroundLSSimpleRequestParent(
       PBackgroundLSSimpleRequestParent* aActor) override;
 
-  PBackgroundLocalStorageCacheParent* AllocPBackgroundLocalStorageCacheParent(
-      Tainted<NotNull<RefPtr<nsIPrincipal>>>& aPrincipal,
-      const nsACString& aOriginKey,
-      const uint32_t& aPrivateBrowsingId) override;
-
-  mozilla::ipc::IPCResult RecvPBackgroundLocalStorageCacheConstructor(
-      PBackgroundLocalStorageCacheParent* aActor,
-      Tainted<NotNull<RefPtr<nsIPrincipal>>>&& aPrincipal,
-      const nsACString& aOriginKey,
-      const uint32_t& aPrivateBrowsingId) override;
-
-  bool DeallocPBackgroundLocalStorageCacheParent(
-      PBackgroundLocalStorageCacheParent* aActor) override;
-
-  PBackgroundStorageParent* AllocPBackgroundStorageParent(
-      const nsAString& aProfilePath,
-      const uint32_t& aPrivateBrowsingId) override;
-
-  mozilla::ipc::IPCResult RecvPBackgroundStorageConstructor(
-      PBackgroundStorageParent* aActor, const nsAString& aProfilePath,
-      const uint32_t& aPrivateBrowsingId) override;
-
-  bool DeallocPBackgroundStorageParent(
-      PBackgroundStorageParent* aActor) override;
-
   already_AddRefed<PBackgroundSessionStorageManagerParent>
   AllocPBackgroundSessionStorageManagerParent(
       const uint64_t& aTopContextId) override;
