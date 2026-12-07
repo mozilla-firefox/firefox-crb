@@ -20,6 +20,7 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///toolkit/components/search/OpenSearchLoader.sys.mjs",
   OpenSearchEngine:
     "moz-src:///toolkit/components/search/OpenSearchEngine.sys.mjs",
+  reportFailure: "resource://gre/modules/PoliciesHelpers.sys.mjs",
   PolicySearchEngine:
     "moz-src:///toolkit/components/search/PolicySearchEngine.sys.mjs",
   Region: "resource://gre/modules/Region.sys.mjs",
@@ -758,7 +759,7 @@ export const SearchService = new (class SearchService {
    *   The saved settings for the user.
    * @see browser/components/enterprisepolicies/schemas/policies-schema.json
    */
-  async #addPolicyEngine(details, settings) {
+  #addPolicyEngine(details, settings) {
     let newEngine = new lazy.PolicySearchEngine({ details, settings });
     lazy.logConsole.debug("Adding Policy Engine:", newEngine.name);
     this.#addEngineToStore(newEngine);
@@ -1900,7 +1901,7 @@ export const SearchService = new (class SearchService {
             return policyEngine;
           }
         }
-        if (activePolicies.SearchEngines.Remove?.includes(defaultEngine.name)) {
+        if (defaultEngine && this.isEngineRemovedByPolicy(defaultEngine)) {
           defaultEngine = null;
         }
       }
@@ -1967,6 +1968,8 @@ export const SearchService = new (class SearchService {
     // Settings file version 6 and below will need a migration to store the
     // engine ids rather than engine names.
     this._settings.migrateEngineIds(settings);
+
+    this.#removeEnginesByPolicy();
 
     lazy.logConsole.debug("#loadEngines: done");
 
@@ -2400,6 +2403,8 @@ export const SearchService = new (class SearchService {
       }
     }
 
+    this.#removeEnginesByPolicy();
+
     // Now set the sort out the default engines and notify as appropriate.
 
     // Clear the current values, so that we'll completely reset.
@@ -2679,6 +2684,69 @@ export const SearchService = new (class SearchService {
   }
 
   /**
+   * Whether enterprise policies have removed a search engine.
+   *
+   * @param {SearchEngine} engine
+   *   The engine to check.
+   * @returns {boolean}
+   */
+  isEngineRemovedByPolicy(engine) {
+    if (Services.policies.status != Ci.nsIEnterprisePolicies.ACTIVE) {
+      return false;
+    }
+    let policy = Services.policies.getActivePolicies().SearchEngines;
+    if (!policy) {
+      return false;
+    }
+    if (policy.Remove?.includes(engine.name)) {
+      return true;
+    }
+    if (!policy.RemoveAll) {
+      return false;
+    }
+    // RemoveAll is ignored unless an engine from Add installed, since at least
+    // one engine has to remain. Checking that they installed rather than that
+    // they were asked for means a malformed Add entry leaves the application
+    // provided engines alone instead of removing them all.
+    let kept = policy.Add?.filter(added => this.#getEngineByName(added.Name));
+    if (!kept?.length) {
+      return false;
+    }
+    // RemoveAll only applies to the engines the application provides.
+    return (
+      engine instanceof lazy.AppProvidedConfigEngine &&
+      !kept.some(added => added.Name == engine.name)
+    );
+  }
+
+  /**
+   * Hides the engines that enterprise policy has removed. Run after engines are
+   * loaded rather than as they are added, since RemoveAll depends on whether
+   * the engines named by Add actually installed.
+   */
+  #removeEnginesByPolicy() {
+    if (Services.policies.status != Ci.nsIEnterprisePolicies.ACTIVE) {
+      return;
+    }
+    let policy = Services.policies.getActivePolicies().SearchEngines;
+    if (
+      policy?.RemoveAll &&
+      !policy.Add?.some(added => this.#getEngineByName(added.Name))
+    ) {
+      lazy.reportFailure(
+        "SearchEngines",
+        "RemoveAll needs an engine from Add to be installed - ignoring it"
+      );
+    }
+
+    for (let engine of this._engines.values()) {
+      if (!engine.hidden && this.isEngineRemovedByPolicy(engine)) {
+        engine.hidden = true;
+      }
+    }
+  }
+
+  /**
    * Loads any search engines specified by enterprise policies.
    *
    * @param {object} [settings]
@@ -2694,7 +2762,14 @@ export const SearchService = new (class SearchService {
       return;
     }
     for (let engineDetails of activePolicies.SearchEngines.Add ?? []) {
-      this.#addPolicyEngine(engineDetails, settings);
+      try {
+        this.#addPolicyEngine(engineDetails, settings);
+      } catch (ex) {
+        lazy.reportFailure(
+          "SearchEngines",
+          `Unable to add the search engine ${engineDetails.Name} - ${ex}`
+        );
+      }
     }
   }
 
