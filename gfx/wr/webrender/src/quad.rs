@@ -3042,7 +3042,6 @@ pub fn add_to_batch<F>(
 }
 
 /// Classification result for a tile within a quad
-#[allow(dead_code)]
 #[cfg_attr(feature = "capture", derive(Serialize))]
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub enum QuadTileKind {
@@ -3095,7 +3094,6 @@ pub struct QuadTileClassifier {
     x_tiles: usize,
     y_tiles: usize,
     // Treat all tiles that have some coverage as masked.
-    force_masks: bool,
 }
 
 impl QuadTileClassifier {
@@ -3108,7 +3106,6 @@ impl QuadTileClassifier {
             rect: DeviceRect::zero(),
             x_tiles: 0,
             y_tiles: 0,
-            force_masks: false,
         }
     }
 
@@ -3129,7 +3126,6 @@ impl QuadTileClassifier {
         self.x_tiles = x_tiles;
         self.y_tiles = y_tiles;
         self.rect = rect;
-        self.force_masks = force_masks;
         self.mask_regions.clear();
         self.clip_in_regions.clear();
         self.clip_out_regions.clear();
