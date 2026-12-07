@@ -10,6 +10,8 @@
 #include "NeckoCommon.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/PreloadHashKey.h"
+#include "mozilla/Result.h"
+#include "mozilla/dom/ClientInfo.h"
 #include "mozilla/dom/FetchPriority.h"
 #include "mozilla/dom/ipc/IdType.h"
 #include "mozilla/net/NeckoChannelParams.h"
@@ -102,14 +104,22 @@ class EarlyHintPreloader final : public nsIStreamListener,
       const nsAString& aContentType) override;
 
  public:
+  // Returns a ClientInfo carrying the policies of the response's CSP and
+  // Connection-Allowlist headers, for checking preloads against them, or
+  // Nothing() if the response has neither.
+  static Result<Maybe<dom::ClientInfo>, nsresult> PolicyClientInfo(
+      nsIPrincipal* aPrincipal, nsIURI* aBaseURI, const nsACString& aCSPHeader,
+      const nsACString& aConnectionAllowlistHeader);
+
   // Create and insert a preload into OngoingEarlyHints if the same preload
   // wasn't already issued and the LinkHeader can be parsed correctly.
   static void MaybeCreateAndInsertPreload(
       OngoingEarlyHints* aOngoingEarlyHints, const LinkHeader& aHeader,
       nsIURI* aBaseURI, nsIPrincipal* aPrincipal,
       nsICookieJarSettings* aCookieJarSettings,
-      const nsACString& aReferrerPolicy, const nsACString& aCSPHeader,
-      const nsACString& aConnectionAllowlistHeader, uint64_t aBrowsingContextID,
+      const nsACString& aReferrerPolicy,
+      const Maybe<dom::ClientInfo>& aPolicyClientInfo,
+      uint64_t aBrowsingContextID,
       dom::CanonicalBrowsingContext* aLoadingBrowsingContext,
       bool aIsModulepreload, bool aBlocking, const nsAString& aInitiatorType);
 
