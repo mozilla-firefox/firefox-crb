@@ -433,6 +433,22 @@ notes = "Upstream project which we pin."
 audit-as-crates-io = true
 notes = "Upstream project which we pin."
 
+[policy."wgpu-core-deps-linux-android-bsd:30.0.0@git:bce463b5194ae1b28e05c1b7afc90af586df9210"]
+audit-as-crates-io = false
+notes = "Upstream project which we pin; this version is not on crates.io. TODO: when re-vendoring wgpu, replace with an unversioned `audit-as-crates-io = true` entry and audits, as for the other wgpu crates."
+
+[policy."wgpu-core-deps-windows:30.0.0@git:bce463b5194ae1b28e05c1b7afc90af586df9210"]
+audit-as-crates-io = false
+notes = "Upstream project which we pin; this version is not on crates.io. TODO: when re-vendoring wgpu, replace with an unversioned `audit-as-crates-io = true` entry and audits, as for the other wgpu crates."
+
+[policy."wgpu-core-remote-types:30.0.0@git:bce463b5194ae1b28e05c1b7afc90af586df9210"]
+audit-as-crates-io = false
+notes = "Upstream project which we pin; this version is not on crates.io. TODO: when re-vendoring wgpu, replace with an unversioned `audit-as-crates-io = true` entry and audits, as for the other wgpu crates."
+
+[policy."wgpu-core-remote:30.0.0@git:bce463b5194ae1b28e05c1b7afc90af586df9210"]
+audit-as-crates-io = false
+notes = "Upstream project which we pin; this version is not on crates.io. TODO: when re-vendoring wgpu, replace with an unversioned `audit-as-crates-io = true` entry and audits, as for the other wgpu crates."
+
 [policy.wgpu-hal]
 audit-as-crates-io = true
 notes = "Upstream project which we pin."
@@ -440,6 +456,10 @@ notes = "Upstream project which we pin."
 [policy.wgpu-naga-bridge]
 audit-as-crates-io = true
 notes = "Upstream project which we pin."
+
+[policy."wgpu-sync:30.0.0@git:bce463b5194ae1b28e05c1b7afc90af586df9210"]
+audit-as-crates-io = false
+notes = "Upstream project which we pin; this version is not on crates.io. TODO: when re-vendoring wgpu, replace with an unversioned `audit-as-crates-io = true` entry and audits, as for the other wgpu crates."
 
 [policy.wgpu-types]
 audit-as-crates-io = true
