@@ -504,13 +504,13 @@ class AccountSettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFr
                     syncEnginesStatus.getOrElse(it.engine) { false }
                 }
 
-        val summary =
-            if (isAnyEngineEnabled || syncEnginesStatus.isEmpty()) {
-                R.string.preferences_sync_category_summary
-            } else {
-                R.string.preferences_sync_category_no_engine_selected_summary
-            }
-        requirePreference<PreferenceCategory>(R.string.preferences_sync_category).setSummary(summary)
+        requirePreference<PreferenceCategory>(R.string.preferences_sync_category).summary =
+            syncedDataSectionSummary(
+                    isNewUiEnabled = isNewUiEnabled,
+                    hasEngineStatus = syncEnginesStatus.isNotEmpty(),
+                    isAnyEngineEnabled = isAnyEngineEnabled,
+                )
+                ?.let { getString(it) }
     }
 
     private fun Preference.tintIcon() {
@@ -783,3 +783,22 @@ class AccountSettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFr
         private const val DEVICE_NAME_MAX_LENGTH = 128
     }
 }
+
+/**
+ * Returns the summary of the synced data section of account settings, or null when it has none.
+ *
+ * @param isNewUiEnabled Whether the new account settings UI is shown.
+ * @param hasEngineStatus Whether a status has been stored for any sync engine.
+ * @param isAnyEngineEnabled Whether at least one of the sync engines is enabled.
+ */
+@StringRes
+internal fun syncedDataSectionSummary(
+    isNewUiEnabled: Boolean,
+    hasEngineStatus: Boolean,
+    isAnyEngineEnabled: Boolean,
+): Int? =
+    when {
+        !isAnyEngineEnabled && hasEngineStatus -> R.string.preferences_sync_category_no_engine_selected_summary
+        isNewUiEnabled -> null
+        else -> R.string.preferences_sync_category_summary
+    }
