@@ -62,8 +62,7 @@
                 ]
               }
             ]
-          },
-          { "name": "ls-archive.sqlite", "dir": false }
+          }
         ]
       },
       { "name": "storage.sqlite", "dir": false }

@@ -10,9 +10,6 @@ support-files = [
   "indexedDBDirectory_flatOriginDirectories_profile.zip",
   "indexedDBDirectory_profile.json",
   "indexedDBDirectory_profile.zip",
-  "localStorageArchive1upgrade_profile.zip",
-  "localStorageArchive4upgrade_profile.zip",
-  "localStorageArchiveDowngrade_profile.zip",
   "persistentAndDefaultStorageDirectory_profile.json",
   "persistentAndDefaultStorageDirectory_profile.zip",
   "persistentStorageDirectory_flatOriginDirectories_profile.json",
@@ -44,15 +41,6 @@ support-files = [
 run-if = [
   "false", # Only used for recreating upgradeStorageFrom3to4_profile.zip
 ]
-
-["test_localStorageArchive1upgrade.js"]
-prefs = ["security.storage.encryption.sqlite.enabled=false"]
-
-["test_localStorageArchive4upgrade.js"]
-prefs = ["security.storage.encryption.sqlite.enabled=false"]
-
-["test_localStorageArchiveDowngrade.js"]
-prefs = ["security.storage.encryption.sqlite.enabled=false"]
 
 ["test_upgradeCacheFrom1.js"]
 

@@ -10,7 +10,6 @@ support-files = [
   "clearStoragesForPrincipal_profile.zip",
   "clearStoragesForPrivateBrowsing_profile.json",
   "clearStoragesForPrivateBrowsing_profile.zip",
-  "createLocalStorage_profile.zip",
   "defaultStorageDirectory_shared.json",
   "defaultStorageDirectory_shared.zip",
   "getCachedUsageForPrincipal_profile.zip",
@@ -23,8 +22,6 @@ support-files = [
   "originMismatch_profile.zip",
   "persistentStorageDirectory_shared.json",
   "persistentStorageDirectory_shared.zip",
-  "removeLocalStorage1_profile.zip",
-  "removeLocalStorage2_profile.zip",
   "secondaryCacheValidity_profile.zip",
   "tempMetadataCleanup_profile.zip",
   "unknownFiles_profile.zip",
@@ -86,8 +83,6 @@ prefs = [
   "dom.storage.testing=true",
   "dom.storage.client_validation=false",
 ]
-
-["test_createLocalStorage.js"]
 
 ["test_estimateGroupUsage.js"]
 
@@ -168,8 +163,6 @@ skip-if = [
 ["test_quotaClientInteractions.js"]
 
 ["test_quotaUtilsService.js"]
-
-["test_removeLocalStorage.js"]
 
 ["test_secondaryCacheValidity.js"]
 prefs = ["security.storage.encryption.sqlite.enabled=false"]
