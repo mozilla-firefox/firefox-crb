@@ -3,16 +3,10 @@
 
 "use strict";
 
-const { ChatStore } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/ui/modules/ChatStore.sys.mjs"
-);
-
 describe("Storage metrics", () => {
-  beforeEach(() => {
-    // Unlike events, these metrics hold one value, which an earlier test or
-    // test-verify run may already have set.
-    Services.fog.testResetFOG();
-  });
+  // Unlike events, these metrics hold one value, which an earlier test or
+  // test-verify run may already have set.
+  useTelemetry();
 
   describe("with a chat saved", () => {
     let conversation;
@@ -29,10 +23,8 @@ describe("Storage metrics", () => {
       conversation.addUserMessage(largePayload);
       conversation.addAssistantMessage("text", largePayload);
       await ChatStore.updateConversation(conversation);
-    });
-
-    afterEach(async () => {
-      await ChatStore.deleteConversationById(conversation.id);
+      const { id } = conversation;
+      onTestFinished(() => ChatStore.deleteConversationById(id));
     });
 
     it("records the database size as chat_storage", async () => {

@@ -6,22 +6,12 @@
 const { UI_TYPES } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/ui/modules/ToolUI.sys.mjs"
 );
-const { ToolTabActions } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/ui/modules/ToolTabActions.sys.mjs"
-);
 
 const { tabManagementService } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/ui/modules/TabManagementService.sys.mjs"
 );
 
-const { TabStateFlusher } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sessionstore/TabStateFlusher.sys.mjs"
-);
-
 // Import toolFns to stub the manageTabs function
-const { toolFns } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs"
-);
 
 /**
  * Test suite for manage_tabs tool functionality in AI Window.
@@ -35,33 +25,24 @@ const { toolFns } = ChromeUtils.importESModule(
 let win;
 let otherWin;
 
+// Set up test preferences to avoid network issues
+useFilePrefs([["dom.security.https_first", false]]);
+
 add_setup(async function () {
-  // Set up test preferences to avoid network issues
-  await SpecialPowers.pushPrefEnv({
-    set: [["dom.security.https_first", false]],
-  });
   otherWin = await withMockedEngines(openSharedAIWindow);
   win = await withMockedEngines(openSharedAIWindow);
 });
 
 describe("manage_tabs tool", () => {
   describe("in a full-page chat", () => {
-    let sandbox;
-    let mockEngineManager;
+    const mock = useMockEngine();
+    const sandbox = useSandbox();
     let browser;
 
     beforeEach(async () => {
-      sandbox = sinon.createSandbox();
-      mockEngineManager = new MockEngineManager();
       await openOnlyAIWindowTab(win);
       await SimpleTest.promiseFocus(win);
       browser = win.gBrowser.selectedBrowser;
-    });
-
-    afterEach(async () => {
-      sandbox.restore();
-      await mockEngineManager?.cleanupMocks();
-      mockEngineManager = null;
     });
 
     it("shows a confirmation card with the tabs to close", async () => {
@@ -102,7 +83,7 @@ describe("manage_tabs tool", () => {
       await submitSmartbar(browser);
 
       await respondWithCloseTabsCall(
-        mockEngineManager,
+        mock.engine,
         "call_manage_1",
         "I found 2 shopping tabs that match your request. Please confirm which ones you'd like to close."
       );
@@ -150,7 +131,7 @@ describe("manage_tabs tool", () => {
       await typeInSmartbar(browser, "close amazon tab");
       await submitSmartbar(browser);
       await respondWithCloseTabsCall(
-        mockEngineManager,
+        mock.engine,
         "call_manage_3",
         "I found the Amazon tab. Please confirm if you'd like to close it."
       );
@@ -159,7 +140,7 @@ describe("manage_tabs tool", () => {
       // A new prompt auto-cancels the confirmation.
       await typeInSmartbar(browser, "what's the weather?");
       await submitSmartbar(browser);
-      await mockEngineManager.respondTo({
+      await mock.engine.respondTo({
         purpose: "chat",
         response:
           "I'd need access to real-time data to tell you the current weather.",
@@ -421,13 +402,12 @@ describe("manage_tabs tool", () => {
           win,
           "https://example.com/sidebar-origin"
         ));
-      });
-
-      afterEach(async () => {
-        if (AIWindowUI.isSidebarOpen(win)) {
-          AIWindowUI.closeSidebar(win);
-          await waitForSidebarClosed(win);
-        }
+        onTestFinished(async () => {
+          if (AIWindowUI.isSidebarOpen(win)) {
+            AIWindowUI.closeSidebar(win);
+            await waitForSidebarClosed(win);
+          }
+        });
       });
 
       it("leaves the active tab out of the group", async () => {
@@ -467,13 +447,12 @@ describe("manage_tabs tool", () => {
 
     beforeEach(async () => {
       lastTabWin = await openAIWindow();
-    });
-
-    afterEach(async () => {
-      if (lastTabWin && !lastTabWin.closed) {
-        await BrowserTestUtils.closeWindow(lastTabWin);
-      }
-      lastTabWin = null;
+      const opened = lastTabWin;
+      onTestFinished(async () => {
+        if (!opened.closed) {
+          await BrowserTestUtils.closeWindow(opened);
+        }
+      });
     });
 
     it("keeps that window open with the tab restorable", async () => {

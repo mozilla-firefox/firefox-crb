@@ -3,9 +3,6 @@
 
 "use strict";
 
-const { AITabStore } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/ui/modules/AITabStore.sys.mjs"
-);
 const { HttpServer } = ChromeUtils.importESModule(
   "resource://testing-common/httpd.sys.mjs"
 );
@@ -16,15 +13,13 @@ const { PageThumbsStorage } = ChromeUtils.importESModule(
 describe("AITab thumbnail recovery", () => {
   const heading = "An AITab with a missing thumbnail";
   let fixture;
+  usePrefs([
+    ["browser.smartwindow.aitab.enabled", true],
+    ["browser.pagethumbnails.capturing_disabled", false],
+  ]);
 
   beforeEach(async () => {
     fixture = null;
-    await SpecialPowers.pushPrefEnv({
-      set: [
-        ["browser.smartwindow.aitab.enabled", true],
-        ["browser.pagethumbnails.capturing_disabled", false],
-      ],
-    });
     const slug = `thumbnail-recovery-${crypto.randomUUID()}`;
     const png = await fetch("chrome://branding/content/about-logo.png");
     const imageBytes = String.fromCharCode(
@@ -41,6 +36,14 @@ describe("AITab thumbnail recovery", () => {
     server.start(-1);
     const imageUrl = `http://localhost:${server.identity.primaryPort}/thumbnail.png`;
     fixture = { slug, server, imageUrl, imageBytes, pendingResponse: null };
+    onTestFinished(async () => {
+      fixture.pendingResponse?.finish();
+      await Promise.all([
+        new Promise(resolve => server.stop(resolve)),
+        AITabStore.deleteBySlug(slug),
+        PageThumbsStorage.remove(imageUrl),
+      ]);
+    });
 
     await AITabStore.create({
       slug,
@@ -49,19 +52,6 @@ describe("AITab thumbnail recovery", () => {
       components: { surface: makeHighlightsSurface(heading, imageUrl) },
       context: { urlsUsed: [{ url: "https://example.com/", imageUrl }] },
     });
-  });
-
-  afterEach(async () => {
-    await SpecialPowers.popPrefEnv();
-    if (!fixture) {
-      return;
-    }
-    fixture.pendingResponse?.finish();
-    await Promise.all([
-      new Promise(resolve => fixture.server.stop(resolve)),
-      AITabStore.deleteBySlug(fixture.slug),
-      PageThumbsStorage.remove(fixture.imageUrl),
-    ]);
   });
 
   it("renders a saved AITab while a missing thumbnail is recovered", async () => {

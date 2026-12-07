@@ -8,34 +8,23 @@ const PREF_MEMORIES_CONVERSATION =
 const PREF_MEMORIES_HISTORY =
   "browser.smartwindow.memories.generateFromHistory";
 
-let win;
-
-add_setup(async function () {
-  win = await withMockedEngines(openSharedAIWindow);
-});
-
 describe("Memories button with stored memories", () => {
-  let mockEngine;
   let getAllMemories;
 
   beforeEach(() => {
-    mockEngine = new MockEngineManager();
     getAllMemories = sinon
       .stub(MemoriesManager, "getAllMemories")
       .resolves([{ memory_summary: "test memory" }]);
+    onTestFinished(() => getAllMemories.restore());
   });
 
-  afterEach(async () => {
-    getAllMemories.restore();
-    await mockEngine.cleanupMocks();
-  });
+  const page = useSharedAIWindow({ engine: true });
 
   describe("in the sidebar", () => {
     let sidebarBrowser;
 
     beforeEach(async () => {
-      await openOnlyAIWindowTab(win);
-      ({ sidebarBrowser } = await openAIWindowSidebar(win));
+      ({ sidebarBrowser } = await page.openSidebar());
       await TestUtils.waitForCondition(
         () => getMemoriesButton(sidebarBrowser),
         "Wait for the sidebar's memories button"
@@ -43,25 +32,16 @@ describe("Memories button with stored memories", () => {
     });
 
     describe("with the memories prefs turned off", () => {
-      let pushed = false;
-
       beforeEach(async () => {
         getAllMemories.resetHistory();
         // Turning the prefs off once the page is open runs the button's
         // pref observer against the stub.
         await turnMemoriesPrefsOff();
-        pushed = true;
+        onTestFinished(() => SpecialPowers.popPrefEnv());
         await TestUtils.waitForCondition(
           () => getAllMemories.called,
           "Wait for the pref change to look up stored memories"
         );
-      });
-
-      afterEach(async () => {
-        if (pushed) {
-          await SpecialPowers.popPrefEnv();
-          pushed = false;
-        }
       });
 
       it("is shown", async () => {
@@ -90,8 +70,7 @@ describe("Memories button with stored memories", () => {
     let browser;
 
     beforeEach(async () => {
-      await openOnlyAIWindowTab(win);
-      browser = win.gBrowser.selectedBrowser;
+      browser = page.browser;
       await TestUtils.waitForCondition(
         () => getMemoriesButton(browser),
         "Wait for the full page's memories button"
@@ -99,23 +78,14 @@ describe("Memories button with stored memories", () => {
     });
 
     describe("with the memories prefs turned off", () => {
-      let pushed = false;
-
       beforeEach(async () => {
         getAllMemories.resetHistory();
         await turnMemoriesPrefsOff();
-        pushed = true;
+        onTestFinished(() => SpecialPowers.popPrefEnv());
         await TestUtils.waitForCondition(
           () => getAllMemories.called,
           "Wait for the pref change to look up stored memories"
         );
-      });
-
-      afterEach(async () => {
-        if (pushed) {
-          await SpecialPowers.popPrefEnv();
-          pushed = false;
-        }
       });
 
       it("is shown", async () => {

@@ -5,26 +5,22 @@
 
 let win;
 
+useFilePrefs(RESUME_ACTIVITY_PREFS);
+
 add_setup(async function () {
-  await SpecialPowers.pushPrefEnv({ set: RESUME_ACTIVITY_PREFS });
   win = await openSharedAIWindow();
 });
 
 describe("Resume section telemetry", () => {
-  let sandbox;
   let stubs;
 
-  beforeEach(() => {
-    sandbox = sinon.createSandbox();
-    Services.fog.testResetFOG();
-  });
+  useTelemetry();
 
-  afterEach(async () => {
-    await stubs?.cleanup();
-    stubs = null;
-    sandbox.restore();
+  afterEach(() => {
     ResumeActivity.clearSectionHiddenForSession();
   });
+
+  const sandbox = useSandbox();
 
   describe("with three cards", () => {
     let aiWindow;
@@ -32,6 +28,7 @@ describe("Resume section telemetry", () => {
 
     beforeEach(async () => {
       stubs = await stubResumeActivityGenerationPool(sandbox, 3);
+      onTestFinished(stubs.cleanup);
       aiWindow = await openOnlyAIWindowTab(win);
       ({ section } = await waitForResumeCard(aiWindow));
     });
@@ -98,7 +95,8 @@ describe("Resume section telemetry", () => {
       );
       synthesizeClick(card.shadowRoot.querySelector(".resume-card-dismiss"));
 
-      await TestUtils.waitForCondition(
+      await waitForChildren(
+        section.shadowRoot,
         () =>
           section.shadowRoot.querySelectorAll("smartwindow-resume-card")
             .length === 2,
@@ -121,11 +119,13 @@ describe("Resume section telemetry", () => {
 
     beforeEach(async () => {
       stubs = await stubResumeActivityGeneration(sandbox);
+      onTestFinished(stubs.cleanup);
       aiWindow = await openOnlyAIWindowTab(win);
       ({ section } = await waitForResumeCard(aiWindow));
       await waitForDisplayed(aiWindow);
-      Services.fog.testResetFOG();
     });
+
+    useTelemetry();
 
     it("does not record cards that finish loading", async () => {
       // A restored chat hides the section while its cards are still loading.
@@ -155,6 +155,7 @@ describe("Resume section telemetry", () => {
     beforeEach(async () => {
       ResumeActivity.hideSectionForSession();
       stubs = await stubResumeActivityGeneration(sandbox);
+      onTestFinished(stubs.cleanup);
     });
 
     it("records cards that arrive", async () => {
@@ -177,6 +178,7 @@ describe("Resume section telemetry", () => {
 
     beforeEach(async () => {
       stubs = await stubResumeActivityGeneration(sandbox);
+      onTestFinished(stubs.cleanup);
       ResumeActivity.dismissMemory(stubs.memories[0].id);
       aiWindow = await openOnlyAIWindowTab(win);
     });

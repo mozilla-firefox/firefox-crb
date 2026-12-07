@@ -142,23 +142,26 @@ describe("Smartbar focus", () => {
         const whileTyping = state();
 
         EventUtils.synthesizeKey("KEY_ArrowDown", {}, content);
-        await ContentTaskUtils.waitForCondition(
-          hasActiveDescendant,
-          "Wait for a result to get keyboard selection"
+        await ContentTaskUtils.waitForMutationCondition(
+          smartbar.inputField,
+          { attributes: true, attributeFilter: ["aria-activedescendant"] },
+          hasActiveDescendant
         );
         const afterArrowDown = state();
 
         EventUtils.sendString("b", content);
-        await ContentTaskUtils.waitForCondition(
-          () => !hasActiveDescendant(),
-          "Wait for typing to move the selection back to the input"
+        await ContentTaskUtils.waitForMutationCondition(
+          smartbar.inputField,
+          { attributes: true, attributeFilter: ["aria-activedescendant"] },
+          () => !hasActiveDescendant()
         );
         const afterTypingAgain = state();
 
         smartbar.view.close();
-        await ContentTaskUtils.waitForCondition(
-          () => !smartbar.hasAttribute("open"),
-          "Wait for the view to close"
+        await ContentTaskUtils.waitForMutationCondition(
+          smartbar,
+          { attributes: true, attributeFilter: ["open"] },
+          () => !smartbar.hasAttribute("open")
         );
         return {
           whileTyping,
@@ -231,16 +234,15 @@ describe("Smartbar focus", () => {
     describe("with forced colors", () => {
       beforeEach(async () => {
         browser.browsingContext.forcedColorsOverride = "active";
+        onTestFinished(() => {
+          browser.browsingContext.forcedColorsOverride = "none";
+        });
         const forcedColors = await SpecialPowers.spawn(
           browser,
           [],
           () => content.matchMedia("(forced-colors)").matches
         );
         Assert.ok(forcedColors, "Sanity check: forced colors are active");
-      });
-
-      afterEach(() => {
-        browser.browsingContext.forcedColorsOverride = "none";
       });
 
       it("shows a focus indicator on script focus", async () => {
@@ -425,21 +427,8 @@ describe("Smartbar focus", () => {
     });
 
     describe("with new tab auto-focus disabled", () => {
-      let tab;
-
-      beforeEach(async () => {
-        await SpecialPowers.pushPrefEnv({
-          set: [["browser.smartwindow.newtab.focusSmartbar", false]],
-        });
-      });
-
-      afterEach(async () => {
-        if (tab) {
-          BrowserTestUtils.removeTab(tab, { skipSessionStore: true });
-          tab = null;
-        }
-        await SpecialPowers.popPrefEnv();
-      });
+      usePrefs([["browser.smartwindow.newtab.focusSmartbar", false]]);
+      const tabs = useTabs();
 
       it("leaves the focus in the address bar on a new tab", async () => {
         const win = browser.documentGlobal;
@@ -451,7 +440,7 @@ describe("Smartbar focus", () => {
 
         win.BrowserCommands.openTab();
 
-        tab = await opened;
+        const tab = tabs.track(await opened);
         const smartbarFocused = await SpecialPowers.spawn(
           tab.linkedBrowser,
           [],
@@ -535,9 +524,10 @@ async function clickAndTypeInSmartbar(pageBrowser, { suppressQueries }) {
     EventUtils.synthesizeMouseAtCenter(smartbar.inputField, {}, content);
     const rightAfterClick = outlineOf();
     EventUtils.sendString("draft", content);
-    await ContentTaskUtils.waitForCondition(
-      () => smartbar.hasAttribute("usertyping"),
-      "Wait for the typed text"
+    await ContentTaskUtils.waitForMutationCondition(
+      smartbar,
+      { attributes: true, attributeFilter: ["usertyping"] },
+      () => smartbar.hasAttribute("usertyping")
     );
     await smartbar.lastQueryContextPromise;
 

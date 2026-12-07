@@ -16,7 +16,9 @@ add_setup(async function () {
     gBrowser,
     new URL("test_applied_memories_page.html", getRootDirectory(gTestPath)).href
   );
-  registerCleanupFunction(() => BrowserTestUtils.removeTab(tab));
+  registerCleanupFunction(() =>
+    BrowserTestUtils.removeTab(tab, { skipSessionStore: true })
+  );
   browser = tab.linkedBrowser;
 });
 
@@ -153,10 +155,7 @@ describe("applied-memories-button", () => {
           // be tested by itself with the browser mochitests, therefore this
           // rule check shall be ignored by a11y-checks suite.
           AccessibilityUtils.setEnv({ mustHaveAccessibleRule: false });
-        });
-
-        afterEach(() => {
-          AccessibilityUtils.resetEnv();
+          onTestFinished(() => AccessibilityUtils.resetEnv());
         });
 
         it("closes the popover", async () => {

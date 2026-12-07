@@ -9,25 +9,6 @@ Services.scriptloader.loadSubScript(
   this
 );
 
-const { MockEngineManager } = ChromeUtils.importESModule(
-  "resource://testing-common/AIWindowTestUtils.sys.mjs"
-);
-const { MemoryStore } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/models/memories/MemoryStore.sys.mjs"
-);
-
-/**
- * Clears FOG, then opens the Smart Window that the file's tests share. A reset
- * per file keeps each test-verify run's events below the 500 at which Glean
- * submits the "events" ping and drops them, so tests need not reset FOG.
- *
- * @returns {Promise<ChromeWindow>}
- */
-function openTelemetryWindow() {
-  Services.fog.testResetFOG();
-  return openSharedAIWindow();
-}
-
 /**
  * Opens a fresh Smart Window full page in the shared window.
  *
@@ -79,10 +60,12 @@ function waitForChatEvents(metric, chatId) {
  */
 async function dispatchSmartbarCommit(browser, value, action) {
   await SpecialPowers.spawn(browser, [value, action], async (val, act) => {
-    const aiWindow = await ContentTaskUtils.waitForCondition(
-      () => content.document.querySelector("ai-window"),
-      "Wait for ai-window element"
+    await ContentTaskUtils.waitForMutationCondition(
+      content.document,
+      { childList: true, subtree: true },
+      () => content.document.querySelector("ai-window")
     );
+    const aiWindow = content.document.querySelector("ai-window");
     const smartbar = await ContentTaskUtils.waitForCondition(
       () => aiWindow.smartbar,
       "Wait for Smartbar to be rendered"
