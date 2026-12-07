@@ -198,6 +198,43 @@ add_task(async function test_userValueHasPrecedence() {
   cleanup();
 });
 
+// Check that a user value which matches the recommended value is not altered,
+// and is still saved to the profile's prefs.js file.
+add_task(async function test_userValueMatchingRecommendedValueIsSaved() {
+  Services.prefs.setBoolPref(PROTOCOL_1_PREF, PROTOCOL_1_PREF_VALUE);
+  ok(
+    Services.prefs.prefHasUserValue(PROTOCOL_1_PREF),
+    "The preference has a user value"
+  );
+
+  RecommendedPreferences.applyPreferences(PROTOCOL_1_RECOMMENDED_PREFS);
+  ok(
+    !RecommendedPreferences.alteredPrefs.has(PROTOCOL_1_PREF),
+    "The preference is not tracked as altered"
+  );
+  notEqual(
+    Services.prefs.getDefaultBranch("").getBoolPref(PROTOCOL_1_PREF),
+    PROTOCOL_1_PREF_VALUE,
+    "The default value was not modified"
+  );
+
+  const prefsFile = do_get_tempdir();
+  prefsFile.append("prefs.js");
+  Services.prefs.savePrefFile(prefsFile);
+
+  const content = await IOUtils.readUTF8(prefsFile.path);
+  ok(
+    content.includes(
+      `user_pref("${PROTOCOL_1_PREF}", ${PROTOCOL_1_PREF_VALUE});`
+    ),
+    "The user value was saved to the prefs file"
+  );
+
+  await IOUtils.remove(prefsFile.path);
+  Services.prefs.clearUserPref(PROTOCOL_1_PREF);
+  cleanup();
+});
+
 function checkPreferences({ common, protocol_1, protocol_2 }) {
   checkPreference(COMMON_PREF, COMMON_PREF_VALUE, { applied: common });
   checkPreference(PROTOCOL_1_PREF, PROTOCOL_1_PREF_VALUE, {
