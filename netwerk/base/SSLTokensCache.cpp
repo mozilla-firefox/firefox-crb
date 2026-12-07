@@ -5,6 +5,7 @@
 #include "SSLTokensCache.h"
 
 #include <algorithm>
+#include <functional>
 
 #include "CertVerifier.h"
 #include "CommonSocketControl.h"
@@ -52,7 +53,7 @@
 
 #define SSL_TOKENS_CACHE_DB_FILE "ssl_tokens_cache.sqlite"
 
-constexpr int32_t kSSLTokensCacheSchemaVersion = 3;
+constexpr int32_t kSSLTokensCacheSchemaVersion = 4;
 
 // Matches network.cookie.db.flushIntervalMs.
 constexpr uint32_t kDBDeleteFlushDelayMs = 500;
@@ -112,11 +113,15 @@ SessionCacheInfo SessionCacheInfo::Clone() const {
 }
 
 // Serialized payload layout (all integers little-endian):
+//   [1: has_server_cert_offset] if 1: [4: server_cert_offset]
 //   [4: token_len][token bytes]
 //   [1: ev_status]
 //   [2: ct_status]
 //   [1: overridable_error]
 //   [1: builtin_root] (0=Nothing, 1=Some(false), 2=Some(true))
+//
+// NSS tokens contain the server cert DER, which the cert store already holds.
+// The token is stored without its first copy, which was at server_cert_offset.
 //
 // Stored compressed with an LE original-size prefix.
 //
@@ -138,10 +143,6 @@ static constexpr size_t kMaxCertsPerChain = 0xFF;
 static constexpr uint32_t kMaxCertHashesSize =
     2 * (2 + kMaxCertsPerChain * kCertHashLen);
 
-// The presence marker distinguishes an absent chain from an empty one.
-static constexpr uint8_t kChainAbsent = 0;
-static constexpr uint8_t kChainPresent = 1;
-
 #ifdef ENABLE_TESTS
 static Atomic<uint32_t, Relaxed> sCertRowsLoadedForTest;
 #endif
@@ -150,6 +151,20 @@ template <typename T>
 static void AppendLE(nsTArray<uint8_t>& aBuf, T aVal) {
   T le = mozilla::NativeEndian::swapToLittleEndian(aVal);
   aBuf.AppendElements(reinterpret_cast<const uint8_t*>(&le), sizeof(T));
+}
+
+// The presence marker distinguishes an absent chain from an empty one, and an
+// absent server cert offset from offset 0.
+static void AppendPresenceMarker(nsTArray<uint8_t>& aBuf, bool aPresent) {
+  aBuf.AppendElement(aPresent);
+}
+
+template <typename T>
+static void AppendLE(nsTArray<uint8_t>& aBuf, const Maybe<T>& aVal) {
+  AppendPresenceMarker(aBuf, aVal.isSome());
+  if (aVal) {
+    AppendLE(aBuf, *aVal);
+  }
 }
 
 static nsDependentCSubstring AsHashKey(Span<const uint8_t> aHash) {
@@ -177,15 +192,14 @@ static bool ForEachCertHash(const SSLTokensCache::CertHashChain& aSucceeded,
 
 static void AppendChain(nsTArray<uint8_t>& aBuf,
                         const SSLTokensCache::CertHashChain& aChain) {
+  AppendPresenceMarker(aBuf, aChain.isSome());
   if (aChain.isNothing()) {
-    aBuf.AppendElement(kChainAbsent);
     return;
   }
 
   const auto length = aChain->Length();
   MOZ_RELEASE_ASSERT(length <= kMaxCertsPerChain);
 
-  aBuf.AppendElement(kChainPresent);
   aBuf.AppendElement(static_cast<uint8_t>(length));
   for (const auto& hash : *aChain) {
     MOZ_ASSERT(hash.Length() == kCertHashLen);
@@ -197,10 +211,33 @@ static nsTArray<uint8_t> SerializePayload(
     Span<const uint8_t> aToken, const SessionCacheInfo& aInfo,
     SSLTokensCache::CertHashChain& aSucceeded,
     SSLTokensCache::CertHashChain& aHandshake,
-    nsTArray<const nsTArray<uint8_t>*>& aCerts) {
+    nsTArray<const nsTArray<uint8_t>*>& aCerts,
+    size_t* aRemovedServerCertLen = nullptr) {
+  const Span<const uint8_t> serverCert = aInfo.mServerCertBytes;
+  const auto serverCertStart = std::search(
+      aToken.begin(), aToken.end(),
+      std::boyer_moore_horspool_searcher(serverCert.begin(), serverCert.end()));
+  Maybe<uint32_t> serverCertOffset;
+  Span<const uint8_t> tokenBeforeServerCert = aToken;
+  Span<const uint8_t> tokenAfterServerCert;
+  if (serverCertStart == aToken.end()) {
+    LOG(("SSLTokensCache: server cert not found in token"));
+  } else {
+    const size_t offset = serverCertStart - aToken.begin();
+    serverCertOffset.emplace(AssertedCast<uint32_t>(offset));
+    tokenBeforeServerCert = aToken.To(offset);
+    tokenAfterServerCert = aToken.From(offset + serverCert.Length());
+    if (aRemovedServerCertLen) {
+      *aRemovedServerCertLen = serverCert.Length();
+    }
+  }
+
   nsTArray<uint8_t> buf;
-  AppendLE(buf, AssertedCast<uint32_t>(aToken.Length()));
-  buf.AppendElements(aToken.Elements(), aToken.Length());
+  AppendLE(buf, serverCertOffset);
+  AppendLE(buf, AssertedCast<uint32_t>(tokenBeforeServerCert.Length() +
+                                       tokenAfterServerCert.Length()));
+  buf.AppendElements(tokenBeforeServerCert);
+  buf.AppendElements(tokenAfterServerCert);
   buf.AppendElement(aInfo.mEVStatus == psm::EVStatus::EV ? 1 : 0);
   AppendLE(buf, aInfo.mCertificateTransparencyStatus);
   buf.AppendElement(static_cast<uint8_t>(aInfo.mOverridableErrorCategory));
@@ -335,22 +372,36 @@ struct PayloadReader {
     pos += len;
     return true;
   }
+  bool ReadPresenceMarker(bool& aPresent) {
+    uint8_t marker;
+    if (!Read(marker) || marker > 1) return false;
+    aPresent = marker == 1;
+    return true;
+  }
+  template <typename T>
+  bool Read(Maybe<T>& out) {
+    bool present;
+    if (!ReadPresenceMarker(present)) return false;
+    out.reset();
+    if (!present) return true;
+    T value;
+    if (!Read(value)) return false;
+    out.emplace(value);
+    return true;
+  }
   bool AtEnd() const { return pos == buf.Length(); }
 };
 
 static bool ReadChain(PayloadReader& aReader,
                       SSLTokensCache::CertHashChain& aChain) {
-  uint8_t presence;
-  if (!aReader.Read(presence)) {
+  bool present;
+  if (!aReader.ReadPresenceMarker(present)) {
     return false;
   }
 
-  if (presence == kChainAbsent) {
+  if (!present) {
     aChain = Nothing();
     return true;
-  }
-  if (presence != kChainPresent) {
-    return false;
   }
 
   uint8_t count;
@@ -415,9 +466,12 @@ static bool DeserializeRecord(
     Span<const uint8_t> aBuf,
     const SSLTokensCache::CertHashChain& aSucceededHashes,
     const SSLTokensCache::CertHashChain& aHandshakeHashes,
-    CertLookup aLookupCert, nsTArray<uint8_t>& aToken,
-    SessionCacheInfo& aInfo) {
+    CertLookup aLookupCert, nsTArray<uint8_t>& aToken, SessionCacheInfo& aInfo,
+    size_t* aRestoredServerCertLen = nullptr) {
   PayloadReader r{aBuf};
+
+  Maybe<uint32_t> serverCertOffset;
+  if (!r.Read(serverCertOffset)) return false;
 
   uint32_t tokenLen;
   if (!r.Read(tokenLen)) return false;
@@ -482,7 +536,22 @@ static bool DeserializeRecord(
   // The first handshake certificate is the server certificate.
   aInfo.mServerCertBytes = (*aInfo.mHandshakeCertificatesBytes)[0].Clone();
 
-  return r.AtEnd();
+  if (!r.AtEnd()) {
+    return false;
+  }
+  if (serverCertOffset.isNothing()) {
+    return true;
+  }
+  const nsTArray<uint8_t>& serverCert = aInfo.mServerCertBytes;
+  if (*serverCertOffset > aToken.Length() ||
+      aToken.Length() + serverCert.Length() > kMaxTokenSize ||
+      !aToken.InsertElementsAt(*serverCertOffset, serverCert, fallible)) {
+    return false;
+  }
+  if (aRestoredServerCertLen) {
+    *aRestoredServerCertLen = serverCert.Length();
+  }
+  return true;
 }
 
 StaticRefPtr<SSLTokensCache> SSLTokensCache::gInstance;
@@ -836,10 +905,6 @@ bool SSLTokensCache::DecodeCompressedPayload(
   if (payload.IsEmpty()) {
     return false;
   }
-  if (aDecompressedLength) {
-    *aDecompressedLength = payload.Length();
-  }
-
   auto lookupCert =
       [&aCerts](
           const SSLTokensCacheCertHash& aHash) -> const nsTArray<uint8_t>* {
@@ -847,8 +912,15 @@ bool SSLTokensCache::DecodeCompressedPayload(
     return entry ? &entry.Data() : nullptr;
   };
 
-  return DeserializeRecord(payload, aRec.succeededHashes, aRec.handshakeHashes,
-                           lookupCert, aToken, aInfo);
+  size_t restoredServerCertLen = 0;
+  if (!DeserializeRecord(payload, aRec.succeededHashes, aRec.handshakeHashes,
+                         lookupCert, aToken, aInfo, &restoredServerCertLen)) {
+    return false;
+  }
+  if (aDecompressedLength) {
+    *aDecompressedLength = payload.Length() + restoredServerCertLen;
+  }
+  return true;
 }
 
 // static
@@ -1458,13 +1530,16 @@ nsresult SSLTokensCache::Put(const nsACString& aKey, const uint8_t* aToken,
   CertHashChain succeededHashes;
   CertHashChain handshakeHashes;
   nsTArray<const nsTArray<uint8_t>*> certs;
-  nsTArray<uint8_t> payload = SerializePayload(
-      {aToken, aTokenLen}, info, succeededHashes, handshakeHashes, certs);
+  size_t removedServerCertLen = 0;
+  nsTArray<uint8_t> payload =
+      SerializePayload({aToken, aTokenLen}, info, succeededHashes,
+                       handshakeHashes, certs, &removedServerCertLen);
 
   // Apply the size limit to the decoded record, including shared certificate
   // bytes.
   if (payload.IsEmpty() ||
-      DecodedRecordSize(payload.Length(), certs) > kMaxPayloadSize) {
+      DecodedRecordSize(payload.Length() + removedServerCertLen, certs) >
+          kMaxPayloadSize) {
     LOG(("SSLTokensCache::Put: serialization failed or record too large"));
     return NS_ERROR_FAILURE;
   }
