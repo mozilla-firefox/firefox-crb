@@ -723,7 +723,8 @@ add_task(async function keysWithWhitespace() {
 
 add_task(async function importFromRkv() {
   const databaseDir = await makeDatabaseDir("importFromRkv");
-  await copyRkvFixture("rkv-foo-bar", databaseDir);
+  const sourceDir = await makeDatabaseDir("importFromRkv-source");
+  await copyRkvFixture("rkv-foo-bar", sourceDir);
 
   const newFooDB = await SQLiteKeyValueService.getOrCreate(databaseDir, "foo");
   const newBarDB = await SQLiteKeyValueService.getOrCreate(databaseDir, "bar");
@@ -739,7 +740,7 @@ add_task(async function importFromRkv() {
       SQLiteKeyValueService.Importer.RKV_SAFE_MODE
     );
 
-    importer.addDatabase("foo");
+    importer.addPath(sourceDir).addDatabase("foo");
 
     await importer.import();
 
@@ -756,7 +757,7 @@ add_task(async function importFromRkv() {
       databaseDir
     );
 
-    importer.addDatabase("bar");
+    importer.addPath(sourceDir).addDatabase("bar");
 
     await importer.import();
 
@@ -772,14 +773,15 @@ add_task(async function importFromRkv() {
 
 add_task(async function importAllFromRkv() {
   const databaseDir = await makeDatabaseDir("importAllFromRkv");
-  await copyRkvFixture("rkv-foo-bar", databaseDir);
+  const sourceDir = await makeDatabaseDir("importAllFromRkv-source");
+  await copyRkvFixture("rkv-foo-bar", sourceDir);
 
   const importer = SQLiteKeyValueService.createImporter(
     SQLiteKeyValueService.Importer.RKV_SAFE_MODE,
     databaseDir
   );
 
-  importer.addAllDatabases();
+  importer.addPath(sourceDir).addAllDatabases();
 
   await importer.import();
 
@@ -801,7 +803,8 @@ add_task(async function importAllFromRkv() {
 
 add_task(async function importOrErrorFromRkv() {
   const databaseDir = await makeDatabaseDir("importOrErrorFromRkv");
-  await copyRkvFixture("rkv-foo-bool-int", databaseDir);
+  const sourceDir = await makeDatabaseDir("importOrErrorFromRkv-source");
+  await copyRkvFixture("rkv-foo-bool-int", sourceDir);
 
   // Pre-populate the SQLite database with the same values as the rkv fixture.
   const newFooDB = await SQLiteKeyValueService.getOrCreate(databaseDir, "foo");
@@ -814,6 +817,7 @@ add_task(async function importOrErrorFromRkv() {
   );
 
   importer
+    .addPath(sourceDir)
     .addDatabase("foo")
     .setConflictPolicy(KeyValueImporter.ConflictPolicy.ERROR);
 
@@ -830,7 +834,8 @@ add_task(async function importOrErrorFromRkv() {
 
 add_task(async function importOrIgnoreFromRkv() {
   const databaseDir = await makeDatabaseDir("importOrIgnoreFromRkv");
-  await copyRkvFixture("rkv-foo-int", databaseDir);
+  const sourceDir = await makeDatabaseDir("importOrIgnoreFromRkv-source");
+  await copyRkvFixture("rkv-foo-int", sourceDir);
 
   // Pre-populate the SQLite database with a different value.
   const newFooDB = await SQLiteKeyValueService.getOrCreate(databaseDir, "foo");
@@ -842,6 +847,7 @@ add_task(async function importOrIgnoreFromRkv() {
   );
 
   importer
+    .addPath(sourceDir)
     .addDatabase("foo")
     .setConflictPolicy(KeyValueImporter.ConflictPolicy.IGNORE);
 
@@ -856,7 +862,8 @@ add_task(async function importOrIgnoreFromRkv() {
 
 add_task(async function importOrReplaceFromRkv() {
   const databaseDir = await makeDatabaseDir("importOrReplaceFromRkv");
-  await copyRkvFixture("rkv-foo-int", databaseDir);
+  const sourceDir = await makeDatabaseDir("importOrReplaceFromRkv-source");
+  await copyRkvFixture("rkv-foo-int", sourceDir);
 
   // Pre-populate the SQLite database with a different value.
   const newFooDB = await SQLiteKeyValueService.getOrCreate(databaseDir, "foo");
@@ -868,6 +875,7 @@ add_task(async function importOrReplaceFromRkv() {
   );
 
   importer
+    .addPath(sourceDir)
     .addDatabase("foo")
     .setConflictPolicy(KeyValueImporter.ConflictPolicy.REPLACE);
 
@@ -882,14 +890,15 @@ add_task(async function importOrReplaceFromRkv() {
 
 add_task(async function importFromRkvAndKeep() {
   const databaseDir = await makeDatabaseDir("importFromRkvAndKeep");
-  await copyRkvFixture("rkv-foo-bar", databaseDir);
+  const sourceDir = await makeDatabaseDir("importFromRkvAndKeep-source");
+  await copyRkvFixture("rkv-foo-bar", sourceDir);
 
   const importer = SQLiteKeyValueService.createImporter(
     SQLiteKeyValueService.Importer.RKV_SAFE_MODE,
     databaseDir
   );
 
-  importer.addAllDatabases();
+  importer.addPath(sourceDir).addAllDatabases();
 
   await importer.import();
 
@@ -908,7 +917,7 @@ add_task(async function importFromRkvAndKeep() {
     SQLiteKeyValueService.Importer.RKV_SAFE_MODE,
     destDir
   );
-  reimporter.addPath(databaseDir).addAllDatabases();
+  reimporter.addPath(sourceDir).addAllDatabases();
   await reimporter.import();
 
   const verifyFooDB = await SQLiteKeyValueService.getOrCreate(destDir, "foo");
@@ -927,7 +936,8 @@ add_task(async function importFromRkvAndKeep() {
 
 add_task(async function importFromRkvAndDelete() {
   const databaseDir = await makeDatabaseDir("importFromRkvAndDelete");
-  await copyRkvFixture("rkv-foo-bar", databaseDir);
+  const sourceDir = await makeDatabaseDir("importFromRkvAndDelete-source");
+  await copyRkvFixture("rkv-foo-bar", sourceDir);
 
   const importer = SQLiteKeyValueService.createImporter(
     SQLiteKeyValueService.Importer.RKV_SAFE_MODE,
@@ -935,6 +945,7 @@ add_task(async function importFromRkvAndDelete() {
   );
 
   importer
+    .addPath(sourceDir)
     .addAllDatabases()
     .setCleanupPolicy(KeyValueImporter.CleanupPolicy.DELETE);
 
@@ -955,7 +966,7 @@ add_task(async function importFromRkvAndDelete() {
     SQLiteKeyValueService.Importer.RKV_SAFE_MODE,
     destDir
   );
-  reimporter.addPath(databaseDir).addAllDatabases();
+  reimporter.addPath(sourceDir).addAllDatabases();
   await reimporter.import();
 
   const verifyFooDB = await SQLiteKeyValueService.getOrCreate(destDir, "foo");
@@ -974,7 +985,8 @@ add_task(async function importFromMultipleRkvDirs() {
   const barDatabaseDir = PathUtils.join(destinationDir, "bar");
   await IOUtils.makeDirectory(barDatabaseDir);
 
-  await copyRkvFixture("rkv-baz-bool", destinationDir);
+  const sourceDir = await makeDatabaseDir("importFromMultipleRkvDirs-source");
+  await copyRkvFixture("rkv-baz-bool", sourceDir);
   await copyRkvFixture("rkv-qux-double-blarg-int", fooDatabaseDir);
   await copyRkvFixture("rkv-bork-string", barDatabaseDir);
 
@@ -987,7 +999,7 @@ add_task(async function importFromMultipleRkvDirs() {
   // directories. Delete the imported keys from the old `qux` and `bork
   // databases, but keep them in the old `baz` and `blarg` databases.
 
-  importer.addDatabase("baz");
+  importer.addPath(sourceDir).addDatabase("baz");
 
   let fooSpec = importer.addPath(fooDatabaseDir);
   fooSpec
@@ -1040,7 +1052,7 @@ add_task(async function importFromMultipleRkvDirs() {
     SQLiteKeyValueService.Importer.RKV_SAFE_MODE,
     verifyDir
   );
-  reimporter.addPath(destinationDir).addAllDatabases();
+  reimporter.addPath(sourceDir).addAllDatabases();
   reimporter.addPath(fooDatabaseDir).addAllDatabases();
   reimporter.addPath(barDatabaseDir).addAllDatabases();
   await reimporter.import();
@@ -1279,19 +1291,19 @@ add_task(async function recoveryRejectsInvalidStrategy() {
   );
 });
 
-add_task(async function recoveryKeepsValidLegacyFile() {
+add_task(async function recoveryMigratesValidLegacyFile() {
   for (const strategy of Object.values(
     SQLiteKeyValueService.RecoveryStrategy
   )) {
     const dir = await makeDatabaseDir(`recovery-valid-${strategy}`);
     await copyRkvFixture("rkv-foo-bar", dir);
     const file = PathUtils.join(dir, "data.safe.bin");
-    const contents = await IOUtils.read(file);
-    const db = await SQLiteKeyValueService.getOrCreateWithOptions(dir, "db", {
+    const foo = await SQLiteKeyValueService.getOrCreateWithOptions(dir, "foo", {
       strategy,
     });
-    await db.close();
-    Assert.deepEqual(await IOUtils.read(file), contents);
+    Assert.equal(await foo.get("bool-key"), true);
+    await foo.close();
+    Assert.ok(!(await IOUtils.exists(file)));
     Assert.ok(!(await IOUtils.exists(`${file}.corrupt`)));
   }
 });
