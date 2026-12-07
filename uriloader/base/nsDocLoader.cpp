@@ -5,6 +5,7 @@
 #include "nspr.h"
 #include "mozilla/dom/BrowserChild.h"
 #include "mozilla/dom/Document.h"
+#include "mozilla/AutoRestore.h"
 #include "mozilla/BasicEvents.h"
 #include "mozilla/Components.h"
 #include "mozilla/EventDispatcher.h"
@@ -260,6 +261,8 @@ MOZ_CAN_RUN_SCRIPT_BOUNDARY NS_IMETHODIMP nsDocLoader::Stop() {
 
   NS_OBSERVER_ARRAY_NOTIFY_XPCOM_OBSERVERS(mChildList, Stop, ());
 
+  CancelNavigationLoadGroup();
+
   if (mLoadGroup) {
     rv = mLoadGroup->CancelWithReason(NS_BINDING_ABORTED,
                                       "nsDocLoader::Stop"_ns);
@@ -301,6 +304,72 @@ MOZ_CAN_RUN_SCRIPT_BOUNDARY NS_IMETHODIMP nsDocLoader::Stop() {
   return rv;
 }
 
+bool nsDocLoader::BeginNavigationLoadGroup(uint64_t aRequestContextId) {
+  MOZ_ASSERT(!mOutgoingLoadGroup);
+  nsCOMPtr<nsILoadGroup> navigation = CreateLoadGroup(aRequestContextId);
+  if (!navigation) {
+    return false;
+  }
+  mOutgoingLoadGroup = std::exchange(mLoadGroup, navigation);
+  return true;
+}
+
+void nsDocLoader::CommitNavigationLoadGroup() {
+  nsCOMPtr<nsILoadGroup> outgoing = std::move(mOutgoingLoadGroup);
+  MOZ_ASSERT(outgoing);
+
+  NS_OBSERVER_ARRAY_NOTIFY_XPCOM_OBSERVERS(mChildList, Stop, ());
+  // Tag the cancellation as navigation-caused so that XHR can suppress abort
+  // events (bug 1505389).
+  outgoing->SetCanceledReason("navigation"_ns);
+  outgoing->CancelWithReason(NS_BINDING_ABORTED,
+                             "nsDocLoader::CommitNavigationLoadGroup"_ns);
+  outgoing->SetGroupObserver(nullptr);
+}
+
+void nsDocLoader::CancelNavigationLoadGroup() {
+  if (!mOutgoingLoadGroup) {
+    return;
+  }
+  // If the navigation's document load has started, ending it restores the
+  // outgoing group, see DocLoaderIsEmpty.
+  nsCOMPtr<nsILoadGroup> navigation = mLoadGroup;
+  navigation->CancelWithReason(NS_BINDING_ABORTED,
+                               "nsDocLoader::CancelNavigationLoadGroup"_ns);
+  if (mLoadGroup == navigation) {
+    (void)RestoreOutgoingLoadGroup();
+  }
+}
+
+/* static */
+bool nsDocLoader::HasRequests(nsILoadGroup* aLoadGroup) {
+  bool hasRequests = false;
+  aLoadGroup->VisitRequests([&](nsIRequest*) {
+    hasRequests = true;
+    return false;
+  });
+  return hasRequests;
+}
+
+void nsDocLoader::RevertNavigationLoadGroup() {
+  if (!mOutgoingLoadGroup) {
+    return;
+  }
+  MOZ_ASSERT(!HasRequests(mLoadGroup),
+             "Reverting a navigation load group that is already in use");
+  (void)RestoreOutgoingLoadGroup();
+}
+
+nsCOMPtr<nsILoadGroup> nsDocLoader::RestoreOutgoingLoadGroup() {
+  if (!mOutgoingLoadGroup) {
+    return nullptr;
+  }
+  // The navigation's group stays observed, so that requests still in it,
+  // which this may be called while they are being cancelled, are reported as
+  // they stop.
+  return std::exchange(mLoadGroup, std::move(mOutgoingLoadGroup));
+}
+
 bool nsDocLoader::IsBusy() {
   nsresult rv;
 
@@ -313,6 +382,13 @@ bool nsDocLoader::IsBusy() {
   //      loading, or has a busy child docloader.
   //   3. It's currently flushing layout in DocLoaderIsEmpty().
   //
+
+  // https://html.spec.whatwg.org/#beginning-navigation:delaying-load-events-mode
+  if (mOutgoingLoadGroup) {
+    bool busy = false;
+    return IsBlockingLoadEvent() &&
+           NS_SUCCEEDED(mLoadGroup->IsPending(&busy)) && busy;
+  }
 
   nsCOMPtr<nsIDocShell> ds = do_QueryInterface(GetAsSupports(this));
   Document* doc = ds ? ds->GetExtantDocument() : nullptr;
@@ -770,7 +846,7 @@ void nsDocLoader::DocLoaderIsEmpty(bool aFlushLayout,
     MOZ_ASSERT_IF(forceInitialSyncLoad, !mIsFlushingLayout);
 
     // Don't flush layout if we're still busy.
-    if (IsBusy() && !forceInitialSyncLoad) {
+    if (IsBusy() && !forceInitialSyncLoad && !mAbortingActiveDocumentLoad) {
       return;
     }
 
@@ -808,7 +884,8 @@ void nsDocLoader::DocLoaderIsEmpty(bool aFlushLayout,
     const bool hasActiveLoad = mDocumentRequest ||
                                mDocumentOpenedButNotLoaded ||
                                mIsLoadingJavascriptURI;
-    if ((IsBusy() && !forceInitialSyncLoad) || !hasActiveLoad) {
+    if ((IsBusy() && !forceInitialSyncLoad && !mAbortingActiveDocumentLoad) ||
+        !hasActiveLoad) {
       return;
     }
 
@@ -840,6 +917,14 @@ void nsDocLoader::DocLoaderIsEmpty(bool aFlushLayout,
       // the load group and the docloader...
       //
       mLoadGroup->SetDefaultLoadRequest(nullptr);
+
+      // If a navigation ended without committing, restore the outgoing load
+      // group.
+      if (nsCOMPtr<nsILoadGroup> navigation = RestoreOutgoingLoadGroup();
+          navigation && HasRequests(navigation)) {
+        navigation->CancelWithReason(NS_BINDING_ABORTED,
+                                     "nsDocLoader::DocLoaderIsEmpty"_ns);
+      }
 
       // Take a ref to our parent now so that we can call ChildDoneWithOnload()
       // on it even if our onload handler removes us from the docloader tree.
@@ -880,7 +965,11 @@ void nsDocLoader::DocLoaderIsEmpty(bool aFlushLayout,
       RefPtr<nsDocLoader> parent = mParent;
       if (!parent || parent->ChildEnteringOnload(this)) {
         nsresult loadGroupStatus = NS_OK;
-        mLoadGroup->GetStatus(&loadGroupStatus);
+        if (aOverrideStatus) {
+          loadGroupStatus = *aOverrideStatus;
+        } else {
+          mLoadGroup->GetStatus(&loadGroupStatus);
+        }
         // Make sure we're not canceling the loadgroup.  If we are, then just
         // like the normal navigation case we should not fire a load event.
         if (NS_SUCCEEDED(loadGroupStatus) ||
@@ -935,6 +1024,18 @@ void nsDocLoader::DocLoaderIsEmpty(bool aFlushLayout,
       }
     }
   }
+}
+
+MOZ_CAN_RUN_SCRIPT void nsDocLoader::AbortActiveDocumentLoad() {
+  // If we have a pending load group, the active document's load has already
+  // been aborted by a previous navigation.
+  if (!IsBlockingLoadEvent() || HasPendingNavigationLoadGroup()) {
+    return;
+  }
+
+  AutoRestore<bool> guard(mAbortingActiveDocumentLoad);
+  mAbortingActiveDocumentLoad = true;
+  DocLoaderIsEmpty(false, Some(NS_BINDING_ABORTED));
 }
 
 void nsDocLoader::NotifyDoneWithOnload(nsDocLoader* aParent) {
