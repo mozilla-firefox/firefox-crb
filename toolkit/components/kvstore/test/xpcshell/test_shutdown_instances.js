@@ -23,13 +23,15 @@ function call(object, method, ...args) {
 add_task(async function shutdownClosesAllServiceInstances() {
   do_get_profile();
   Services.prefs.setBoolPref("toolkit.asyncshutdown.testing", true);
+  const contracts = [
+    "@mozilla.org/key-value-service;1",
+    "@mozilla.org/sqlite-key-value-service;1",
+  ];
   const databases = [];
-  for (let index = 0; index < 2; index++) {
+  for (const [index, contract] of contracts.entries()) {
     const dir = PathUtils.join(PathUtils.profileDir, `instance-${index}`);
     await IOUtils.makeDirectory(dir);
-    const service = Cc[
-      "@mozilla.org/sqlite-key-value-service;1"
-    ].createInstance(Ci.nsIKeyValueService);
+    const service = Cc[contract].createInstance(Ci.nsIKeyValueService);
     const db = await call(service, "getOrCreate", dir, "db");
     await call(db, "put", "key", index);
     databases.push({ db, dir });
