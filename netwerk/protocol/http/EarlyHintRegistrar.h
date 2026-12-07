@@ -55,6 +55,10 @@ class EarlyHintRegistrar final : public RefCounted<EarlyHintRegistrar> {
                          uint64_t aEarlyHintPreloaderId,
                          nsIParentChannel* aParent);
 
+  // Marks a deferred preload that content asked for before it was opened.
+  void MarkRequestedByContent(dom::ContentParentId aCpId,
+                              uint64_t aEarlyHintPreloaderId);
+
   /*
    * Returns true if an EarlyHintPreloader is registered for
    * aEarlyHintPreloaderId and was started for the request described by aURI
