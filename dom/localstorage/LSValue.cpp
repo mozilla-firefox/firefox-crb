@@ -34,8 +34,6 @@ bool PutStringBytesToCString(const nsAString& aSrc, nsCString& aDest) {
 template <class T>
 using TypeBufferResult = Result<std::pair<T, nsCString>, nsresult>;
 
-}  // namespace
-
 bool PutCStringBytesToString(const nsACString& aSrc, nsString& aDest) {
   const char* bufferData;
   const size_t byteLength = aSrc.GetData(&bufferData);
@@ -51,6 +49,8 @@ bool PutCStringBytesToString(const nsACString& aSrc, nsString& aDest) {
               static_cast<const void*>(bufferData), byteLength);
   return true;
 }
+
+}  // namespace
 
 LSValue::Converter::Converter(const LSValue& aValue) {
   using ConversionType = LSValue::ConversionType;
