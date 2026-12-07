@@ -2214,6 +2214,34 @@ export var BrowserTestUtils = {
   },
 
   /**
+   * Waits until the window's prefers-reduced-motion media query matches the
+   * given value, e.g. after a test sets the ui.prefersReducedMotion pref.
+   * Media query change listeners run in the order their queries were created,
+   * so the browser window's cached reduced motion setting is up to date by
+   * the time this resolves.
+   *
+   * @param {Window} win
+   * @param {boolean} reduce
+   *   Whether motion should be reduced.
+   * @returns {Promise<void>}
+   */
+  async waitForReducedMotion(win, reduce) {
+    let query = win.matchMedia("(prefers-reduced-motion: reduce)");
+    if (query.matches == reduce) {
+      return;
+    }
+    await new Promise(resolve => {
+      let listener = () => {
+        if (query.matches == reduce) {
+          query.removeEventListener("change", listener);
+          resolve();
+        }
+      };
+      query.addEventListener("change", listener);
+    });
+  },
+
+  /**
    * Waits until every tab in the window has finished opening.
    *
    * @param {Window} win
