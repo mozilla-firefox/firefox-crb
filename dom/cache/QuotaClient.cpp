@@ -172,7 +172,7 @@ CacheQuotaClient::Type CacheQuotaClient::GetType() { return DOMCACHE; }
 
 Result<UsageInfo, nsresult> CacheQuotaClient::InitOrigin(
     PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-    const AtomicBool& aCanceled) {
+    const AtomicBool& aCanceled, bool aOriginIsNew) {
   GECKO_TRACE_SCOPE("dom::cache", "CacheQuotaClient::InitOrigin");
 
   AssertIsOnIOThread();
@@ -341,7 +341,7 @@ Result<UsageInfo, nsresult> CacheQuotaClient::InitOrigin(
 
 nsresult CacheQuotaClient::InitOriginWithoutTracking(
     PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-    const AtomicBool& aCanceled) {
+    const AtomicBool& aCanceled, bool aOriginIsNew) {
   AssertIsOnIOThread();
 
   // This is called when a storage/permanent/${origin}/cache directory exists.
