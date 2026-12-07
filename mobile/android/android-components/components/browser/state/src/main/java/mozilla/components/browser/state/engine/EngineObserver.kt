@@ -278,6 +278,10 @@ internal class EngineObserver(
         dispatchAsync(PictureInPictureAction.UpdateAvailabilityAction(tabId, true))
     }
 
+    override fun onPictureInPictureVideoResized(videoDetails: PictureInPictureVideoDetails) {
+        dispatchAsync(PictureInPictureAction.UpdateVideoDetailsAction(tabId, videoDetails))
+    }
+
     override fun onFullScreenChange(enabled: Boolean) {
         dispatchAsync(
             ContentAction.FullScreenChangedAction(
