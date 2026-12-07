@@ -9,6 +9,13 @@ const lazy = XPCOMUtils.declareLazy({
 });
 
 /**
+ * The stub targets of controllers waiting for a match, grouped by method name.
+ *
+ * @type {Map<string, Set<object>>}
+ */
+const stubTargetsByMethodName = new Map();
+
+/**
  * The names of promise-returning methods on the supplied owner.
  *
  * @template {object} Owner
@@ -122,6 +129,7 @@ class AsyncCallController {
     this.#stubTarget = stubTarget;
     this.#methodName = methodName;
 
+    const registeredTargets = this.#getStubTargetsForRegistration();
     this.#originalMethod = this.#getOriginalMethod();
 
     const controller = this;
@@ -142,6 +150,9 @@ class AsyncCallController {
     ) {
       throw new TypeError(`Could not wrap ${methodName} as a method`);
     }
+
+    registeredTargets.add(stubTarget);
+    stubTargetsByMethodName.set(methodName, registeredTargets);
 
     this.#stub = stub;
   }
@@ -294,6 +305,34 @@ class AsyncCallController {
   }
 
   /**
+   * Returns the registered targets for this method, or an empty set.
+   *
+   * @returns {Set<object>}
+   * @throws {TypeError} If a registered target overlaps this target.
+   */
+  #getStubTargetsForRegistration() {
+    const registeredTargets =
+      stubTargetsByMethodName.get(this.#methodName) ?? new Set();
+    const stubTarget = this.#stubTarget;
+
+    // A prototype stub and an instance stub can compete for the same call,
+    // so we need to check for overlap before installing the stub.
+    for (const registeredTarget of registeredTargets) {
+      if (
+        registeredTarget === stubTarget ||
+        Object.prototype.isPrototypeOf.call(registeredTarget, stubTarget) ||
+        Object.prototype.isPrototypeOf.call(stubTarget, registeredTarget)
+      ) {
+        throw new TypeError(
+          `A controller for ${this.#methodName} is already waiting on an overlapping target`
+        );
+      }
+    }
+
+    return registeredTargets;
+  }
+
+  /**
    * Gets the original method before the stub is installed.
    *
    * @returns {(...args: MethodArgs) => PromiseLike<MethodResult>}
@@ -362,6 +401,14 @@ class AsyncCallController {
     }
 
     this.#stub = null;
+
+    const registeredTargets = stubTargetsByMethodName.get(this.#methodName);
+    if (
+      registeredTargets?.delete(this.#stubTarget) &&
+      !registeredTargets.size
+    ) {
+      stubTargetsByMethodName.delete(this.#methodName);
+    }
   }
 
   /**
