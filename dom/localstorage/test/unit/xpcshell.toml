@@ -112,6 +112,9 @@ skip-if = [
   "privateBrowsing"
 ]
 
+["test_noShadowDatabase.js"]
+skip-if = ["privateBrowsing"]
+
 ["test_old_lsng_pref.js"]
 # Exercises the legacy dom.storage.next_gen=false code path; PB is always LSNG.
 skip-if = [
