@@ -576,6 +576,33 @@ const pipelineOptionsCases = [
     expected: { modelId: test.value },
   })),
 
+  // Remote (openai backend) model IDs may be multi-segment gateway routes.
+  {
+    description: "Valid openai modelId (gateway route)",
+    options: { backend: "openai", modelId: "gateway/org1/my-model-1.0" },
+    expected: { modelId: "gateway/org1/my-model-1.0" },
+  },
+  ...commonValidCases.map(test => ({
+    description: `Valid openai modelId (${test.description})`,
+    options: { backend: "openai", modelId: test.value },
+    expected: { modelId: test.value },
+  })),
+  ...commonInvalidCases.map(test => ({
+    description: `Invalid openai modelId (${test.description})`,
+    options: { backend: "openai", modelId: test.value },
+    expectedError: /Invalid value/,
+  })),
+  {
+    description: "Invalid openai modelId (empty segment)",
+    options: { backend: "openai", modelId: "gateway//my-model-1.0" },
+    expectedError: /Invalid value/,
+  },
+  {
+    description: "Invalid modelId (multi-segment without openai backend)",
+    options: { modelId: "gateway/org1/my-model-1.0" },
+    expectedError: /Invalid value/,
+  },
+
   // Invalid values
   {
     description: "Invalid hub",
