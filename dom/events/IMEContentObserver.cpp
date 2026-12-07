@@ -1994,12 +1994,11 @@ IMEContentObserver::IMENotificationSender::Run() {
   // Composition event handled notification should be sent after all the
   // other notifications because this notifies widget of finishing all pending
   // events are handled completely.
-  if (!observer->mNeedsToNotifyIMEOfTextChange &&
-      !observer->mNeedsToNotifyIMEOfSelectionChange &&
-      !observer->mTicksUntilNotifyIMEOfLayoutChange) {
-    if (observer->mNeedsToNotifyIMEOfCompositionEventHandled) {
-      observer->mNeedsToNotifyIMEOfCompositionEventHandled = false;
-      SendCompositionEventHandled(*observer);
+  if (observer->mNeedsToNotifyIMEOfCompositionEventHandled &&
+      !observer->NeedsToNotifyIMEOfContentChange()) {
+    SendCompositionEventHandled(*observer);
+    if (observer->mQueuedSender != this) {
+      return NS_OK;
     }
   }
 
@@ -2305,6 +2304,8 @@ void IMEContentObserver::IMENotificationSender::MaybeSendContentChange(
 
 void IMEContentObserver::IMENotificationSender::SendCompositionEventHandled(
     IMEContentObserver& aObserver) {
+  MOZ_ASSERT(aObserver.mNeedsToNotifyIMEOfCompositionEventHandled);
+
   if (!CanNotifyIME(aObserver, eChangeEventType_CompositionEventHandled))
       [[unlikely]] {
     MOZ_LOG_FMT(
@@ -2313,6 +2314,7 @@ void IMEContentObserver::IMENotificationSender::SendCompositionEventHandled(
         "Warning, does not send notification due to impossible to notify "
         "IME of composition event handled",
         static_cast<void*>(this));
+    aObserver.ClearPendingNotifications();
     return;
   }
 
@@ -2324,7 +2326,8 @@ void IMEContentObserver::IMENotificationSender::SendCompositionEventHandled(
         "Warning, does not send notification due to unsafe, retrying to "
         "send NOTIFY_IME_OF_COMPOSITION_EVENT_HANDLED...",
         static_cast<void*>(this));
-    aObserver.PostCompositionEventHandledNotification();
+    aObserver.mQueuedSender = MakeRefPtr<IMENotificationSender>(&aObserver);
+    aObserver.mQueuedSender->Dispatch(aObserver.mDocShell);
     return;
   }
 
@@ -2333,6 +2336,8 @@ void IMEContentObserver::IMENotificationSender::SendCompositionEventHandled(
       "{} IMENotificationSender::SendCompositionEventHandled(), sending "
       "NOTIFY_IME_OF_COMPOSITION_EVENT_HANDLED...",
       static_cast<void*>(this));
+
+  aObserver.ClearNotifyingIMEOfCompositionEventHandled();
 
   MOZ_RELEASE_ASSERT(aObserver.mSendingNotification == NOTIFY_IME_OF_NOTHING);
   aObserver.mSendingNotification = NOTIFY_IME_OF_COMPOSITION_EVENT_HANDLED;
@@ -2343,8 +2348,17 @@ void IMEContentObserver::IMENotificationSender::SendCompositionEventHandled(
 
   MOZ_LOG_FMT(sIMECOLog, LogLevel::Debug,
               "{}   IMENotificationSender::SendCompositionEventHandled(), sent "
-              "NOTIFY_IME_OF_COMPOSITION_EVENT_HANDLED",
-              static_cast<void*>(this));
+              "NOTIFY_IME_OF_COMPOSITION_EVENT_HANDLED, aObserver={{ "
+              "mQueuedSender={}, mNeedsToNotifyIMEOfTextChange={}, "
+              "mNeedsToNotifyIMEOfSelectionChange={}, "
+              "mTicksUntilNotifyIMEOfLayoutChange={}, "
+              "mNeedsToNotifyIMEOfCompositionEventHandled={} }}",
+              static_cast<void*>(this),
+              static_cast<void*>(aObserver.mQueuedSender),
+              aObserver.mNeedsToNotifyIMEOfTextChange,
+              aObserver.mNeedsToNotifyIMEOfSelectionChange,
+              aObserver.mTicksUntilNotifyIMEOfLayoutChange,
+              aObserver.mNeedsToNotifyIMEOfCompositionEventHandled);
 }
 
 /******************************************************************************
