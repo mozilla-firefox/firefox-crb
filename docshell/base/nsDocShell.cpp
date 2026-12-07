@@ -24,6 +24,7 @@
 #include "mozilla/Components.h"
 #include "mozilla/Encoding.h"
 #include "mozilla/EventStateManager.h"
+#include "mozilla/ExtensionPolicyService.h"
 #include "mozilla/HTMLEditor.h"
 #include "mozilla/InputTaskManager.h"
 #include "mozilla/LoadInfo.h"
@@ -39,7 +40,6 @@
 #include "mozilla/StaticPrefs_browser.h"
 #include "mozilla/StaticPrefs_docshell.h"
 #include "mozilla/StaticPrefs_dom.h"
-#include "mozilla/StaticPrefs_extensions.h"
 #include "mozilla/StaticPrefs_mathml.h"
 #include "mozilla/StaticPrefs_network.h"
 #include "mozilla/StaticPrefs_privacy.h"
@@ -9400,7 +9400,7 @@ bool nsDocShell::CanLoadInParentProcess(nsIURI* aURI) {
   // And allow moz-extension ones if we're running extension content in the
   // parent process.
   if (!uri || (uri->SchemeIs("about") && !NS_IsAboutSrcdoc(uri)) ||
-      (!StaticPrefs::extensions_webextensions_remote() &&
+      (!ExtensionPolicyService::UseRemoteExtensions() &&
        uri->SchemeIs("moz-extension"))) {
     return true;
   }
@@ -9417,7 +9417,7 @@ bool nsDocShell::CanLoadInParentProcess(nsIURI* aURI) {
   // Allow ext+foo URIs (extension-registered custom protocols). See
   // https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/protocol_handlers
   if (StringBeginsWith(scheme, "ext+"_ns) &&
-      !StaticPrefs::extensions_webextensions_remote()) {
+      !ExtensionPolicyService::UseRemoteExtensions()) {
     return true;
   }
   // Final exception for some legacy automated tests:
