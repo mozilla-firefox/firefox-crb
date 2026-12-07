@@ -5093,7 +5093,7 @@ bool BaselineCodeGen<Handler>::emit_TypeofEq() {
     return false;
   }
 
-  frame.push(R0);
+  frame.push(R0, JSVAL_TYPE_BOOLEAN);
   return true;
 }
 
@@ -6070,7 +6070,7 @@ bool BaselineCodeGen<Handler>::emit_OptimizeGetIterator() {
     return false;
   }
 
-  frame.push(R0);
+  frame.push(R0, JSVAL_TYPE_BOOLEAN);
   return true;
 }
 
