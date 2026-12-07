@@ -503,9 +503,20 @@ export class MozTabbrowserTabs extends MozElements.TabsBase {
    * @returns {boolean}
    */
   #hasPendingTransition(tab, propertyName) {
+    return !!this.#getPendingTransition(tab, propertyName);
+  }
+
+  /**
+   * Get this tab's pending transition for the given property, if any.
+   *
+   * @param {Element} tab
+   * @param {string} propertyName
+   * @returns {Animation|undefined}
+   */
+  #getPendingTransition(tab, propertyName) {
     return tab
       .getAnimations()
-      .some(
+      .find(
         animation =>
           CSSTransition.isInstance(animation) &&
           animation.transitionProperty == propertyName
@@ -1807,6 +1818,34 @@ export class MozTabbrowserTabs extends MozElements.TabsBase {
     } else {
       tab.toggleAttribute("height-animating", false);
       tab.setAttribute("fadein", "true");
+      window
+        .promiseDocumentFlushed(() =>
+          this.#getPendingTransition(tab, "max-width")
+        )
+        .then(async transition => {
+          // Moving the tab in the DOM (e.g. into a tab group) before its
+          // transition starts, or before its first event dispatch, ends the
+          // transition without any transition event.
+          if (transition) {
+            try {
+              await transition.finished;
+              return;
+            } catch {
+              // When the cancelled transition has a transitioncancel event,
+              // it is dispatched before the next animation frame callbacks.
+              await new Promise(resolve =>
+                window.requestAnimationFrame(resolve)
+              );
+            }
+          }
+          if (
+            tab.hasAttribute("fadein") &&
+            !this.openAnimationFinished(tab) &&
+            !this.#hasPendingTransition(tab, "max-width")
+          ) {
+            this.#finishTabAnimation(tab);
+          }
+        });
     }
   }
 
