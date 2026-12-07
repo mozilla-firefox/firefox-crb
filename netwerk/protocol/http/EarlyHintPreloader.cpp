@@ -400,6 +400,7 @@ void EarlyHintPreloader::MaybeCreateAndInsertPreload(
 
   earlyHintPreloader->mBlocking = aBlocking;
   earlyHintPreloader->mInitiatorType = aInitiatorType;
+  earlyHintPreloader->mConnectArgs.initiatorType() = aInitiatorType;
   if (StaticPrefs::network_fetchpriority_enabled()) {
     dom::FetchPriority fetchPriority =
         nsGenericHTMLElement::ToFetchPriority(aLinkHeader.mFetchPriority);
