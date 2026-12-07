@@ -148,20 +148,22 @@ void EarlyHintsService::DocumentHints(
     const nsACString& aReferrerPolicy, const nsACString& aCSPHeader,
     const nsACString& aConnectionAllowlistHeader,
     dom::CanonicalBrowsingContext* aLoadingBrowsingContext) {
-  if (!StaticPrefs::network_early_hints_from_document_skip_cached()) {
-    ProcessLinks(aHints, aBaseURI, aChannel, aReferrerPolicy, aCSPHeader,
-                 aConnectionAllowlistHeader, aLoadingBrowsingContext,
-                 /* aDeferOpen */ true);
-    return;
-  }
+  bool skipCached =
+      StaticPrefs::network_early_hints_from_document_skip_cached();
   OriginAttributes attrs;
-  StoragePrincipalHelper::GetOriginAttributesForNetworkState(aChannel, attrs);
+  if (skipCached) {
+    StoragePrincipalHelper::GetOriginAttributesForNetworkState(aChannel, attrs);
+  }
   nsTArray<PreloadHint> hints;
   for (const auto& hint : aHints) {
-    if (!IsInHttpCache(hint.mLink, aBaseURI, attrs)) {
+    if (!skipCached || !IsInHttpCache(hint.mLink, aBaseURI, attrs)) {
       hints.AppendElement(hint);
     }
   }
+  std::stable_sort(hints.begin(), hints.end(),
+                   [](const PreloadHint& aA, const PreloadHint& aB) {
+                     return aA.mBlocking && !aB.mBlocking;
+                   });
   ProcessLinks(hints, aBaseURI, aChannel, aReferrerPolicy, aCSPHeader,
                aConnectionAllowlistHeader, aLoadingBrowsingContext,
                /* aDeferOpen */ true);
