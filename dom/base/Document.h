@@ -1274,6 +1274,9 @@ class Document : public nsINode,
   const nsTArray<net::EarlyHintConnectArgs>& GetEarlyHints() const {
     return mEarlyHints;
   }
+  // For an Early Hint the parent found in the document, the initiator type
+  // of its element; empty for a 103's.
+  const nsString& EarlyHintInitiatorType(uint64_t aEarlyHintPreloaderId) const;
 
   /**
    * Create a new presentation shell that will use aContext for its
