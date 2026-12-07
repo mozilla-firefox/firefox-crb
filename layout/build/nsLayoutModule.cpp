@@ -32,7 +32,6 @@
 
 // view stuff
 #include "mozilla/dom/LocalStorageCommon.h"
-#include "mozilla/dom/LocalStorageManager.h"
 #include "mozilla/dom/LocalStorageManager2.h"
 #include "mozilla/dom/PushNotifier.h"
 #include "mozilla/dom/SessionStorageManager.h"
@@ -196,12 +195,7 @@ nsresult Construct_nsIScriptSecurityManager(REFNSIID aIID, void** aResult) {
 }
 
 nsresult LocalStorageManagerConstructor(REFNSIID aIID, void** aResult) {
-  if (NextGenLocalStorageEnabled()) {
-    auto manager = MakeRefPtr<LocalStorageManager2>();
-    return manager->QueryInterface(aIID, aResult);
-  }
-
-  auto manager = MakeRefPtr<LocalStorageManager>();
+  auto manager = MakeRefPtr<LocalStorageManager2>();
   return manager->QueryInterface(aIID, aResult);
 }
 
