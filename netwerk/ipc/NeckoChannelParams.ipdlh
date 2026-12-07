@@ -510,6 +510,9 @@ struct DocumentChannelCreationArgs {
 struct EarlyHintConnectArgs {
   LinkHeader link;
   uint64_t earlyHintPreloaderId;
+  // For a preload the parent found in the document rather than in a 103
+  // response, the Resource Timing initiator type of its element.
+  nsString initiatorType;
 };
 
 struct RedirectToRealChannelArgs {
