@@ -1422,6 +1422,28 @@ browsertime-indexeddb:
                 default:
                     - --extra-profiler-run
 
+browsertime-opfs:
+    description: Raptor (browsertime) tests for the Origin Private File System
+    treeherder-symbol: Btime(opfs)
+    raptor:
+        apps: [firefox, chrome]
+        run-visual-metrics: false
+        subtests:
+            - opfsAB
+            - opfsSt
+            - opfsSlice
+            - opfsSize
+    run-on-projects:
+        by-app:
+            firefox:
+                by-test-platform:
+                    .*64.*shippable.*: [autoland, mozilla-central]
+                    default: []
+            default: []
+    mozharness:
+        extra-options:
+            - --extra-profiler-run
+
 browsertime-trr-performance:
     raptor:
         apps: [firefox]
