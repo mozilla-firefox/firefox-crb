@@ -3278,6 +3278,10 @@ nsresult QuotaManager::LoadQuota() {
   };
 
   QM_TRY_UNWRAP(bool isCacheUseAllowed, ([this]() -> Result<bool, nsresult> {
+                  if (LegacyLocalStorageRequested()) {
+                    return false;
+                  }
+
                   if (!StaticPrefs::dom_quotaManager_loadQuotaFromCache()) {
                     return false;
                   }
@@ -5132,7 +5136,7 @@ nsresult QuotaManager::InitializeOrigin(
   // to the scan, which also gives clients a chance to repair them. The
   // row is left in the map so InitQuotaForOrigin claims it and finds it
   // matching, which keeps PopulateCacheAfterScan from rewriting it.
-  if (trackQuota && !aForGroup &&
+  if (trackQuota && !aForGroup && !LegacyLocalStorageRequested() &&
       StaticPrefs::dom_quotaManager_loadQuotaFromSecondaryCache()) {
     const FullOriginMetadata* cachedMetadata = aCacheMap.Lookup(
         aFullOriginMetadata.mPersistenceType, aFullOriginMetadata.mOrigin);
