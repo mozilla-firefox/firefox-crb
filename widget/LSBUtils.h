@@ -12,8 +12,12 @@ namespace mozilla {
 namespace widget {
 namespace lsb {
 
-// Fetches the LSB release data by parsing the lsb_release command.
-// Returns false if the lsb_release command was not found, or parsing failed.
+// Fetches the distribution's ID, description, release and codename.
+// Returns false if neither /etc/os-release nor lsb_release gave usable data;
+// the outputs are left untouched then.
+//
+// Thread-safe. The first call reads /etc/os-release, and runs lsb_release if
+// that file has no version; later calls return the same result.
 bool GetLSBRelease(nsACString& aDistributor, nsACString& aDescription,
                    nsACString& aRelease, nsACString& aCodename);
 
