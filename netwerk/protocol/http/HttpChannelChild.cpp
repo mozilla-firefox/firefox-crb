@@ -802,7 +802,7 @@ bool HttpChannelChild::NeedToReportBytesRead() {
   int64_t contentLength = -1;
   if (gHttpHandler->SendWindowSize() == 0 || mIsFromCache ||
       NS_FAILED(GetContentLength(&contentLength)) ||
-      contentLength < gHttpHandler->SendWindowSize()) {
+      (contentLength >= 0 && contentLength < gHttpHandler->SendWindowSize())) {
     mNeedToReportBytesRead = false;
   }
 
