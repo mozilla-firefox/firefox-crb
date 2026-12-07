@@ -450,3 +450,147 @@ add_task(async function validates_before_storing() {
     await JourneyStore.clear();
   }
 });
+
+add_task(async function followups_round_trip_and_validation() {
+  try {
+    const fields = {
+      headline: "Compare hotels",
+      status: "Compared two hotels.",
+    };
+    const expected = {
+      memory_id: "memory-1",
+      ...fields,
+      dismissed: false,
+      dismissed_until: null,
+      followups: ["Which hotel is closer to the airport?", "Pack list"],
+    };
+
+    Assert.strictEqual(
+      await JourneyStore.addOrUpdateJourney({
+        memoryId: "memory-1",
+        ...fields,
+        followups: expected.followups,
+      }),
+      true,
+      "Creating a journey with follow-ups returns true"
+    );
+    Assert.deepEqual(
+      await JourneyStore.get("memory-1"),
+      expected,
+      "Follow-ups are stored with the journey"
+    );
+
+    Assert.strictEqual(
+      await JourneyStore.addOrUpdateJourney({
+        memoryId: "memory-2",
+        ...fields,
+        followups: [],
+      }),
+      true,
+      "An empty follow-ups array is accepted"
+    );
+    Assert.deepEqual(
+      (await JourneyStore.get("memory-2")).followups,
+      [],
+      "An empty follow-ups array is stored"
+    );
+
+    const stored = [
+      await JourneyStore.get("memory-1"),
+      await JourneyStore.get("memory-2"),
+    ];
+    for (const followups of [
+      "Compare hotels",
+      ["Compare hotels", ""],
+      ["Compare hotels", "   "],
+      ["Compare hotels", 3],
+      [null],
+      {},
+      null,
+      undefined,
+    ]) {
+      await Assert.rejects(
+        JourneyStore.addOrUpdateJourney({
+          memoryId: "memory-1",
+          followups,
+        }),
+        /TypeError/,
+        `Reject invalid follow-ups: ${JSON.stringify(followups)}`
+      );
+    }
+    Assert.deepEqual(
+      [await JourneyStore.get("memory-1"), await JourneyStore.get("memory-2")],
+      stored,
+      "Rejected follow-ups do not change stored metadata"
+    );
+
+    const input = ["Original follow-up"];
+    await JourneyStore.addOrUpdateJourney({
+      memoryId: "memory-3",
+      ...fields,
+      followups: input,
+    });
+    input.push("Changed after saving");
+    const record = await JourneyStore.get("memory-3");
+    Assert.deepEqual(
+      record.followups,
+      ["Original follow-up"],
+      "Changing the saved input array does not change stored follow-ups"
+    );
+    record.followups.push("Changed from get");
+    (await JourneyStore.getAll())
+      .find(journey => journey.memory_id === "memory-3")
+      .followups.push("Changed from getAll");
+    Assert.deepEqual(
+      (await JourneyStore.get("memory-3")).followups,
+      ["Original follow-up"],
+      "Changing returned follow-up arrays does not change stored follow-ups"
+    );
+
+    await JourneyStore.testOnlyFlushAndResetCache();
+    Assert.deepEqual(
+      await JourneyStore.get("memory-1"),
+      expected,
+      "Follow-ups persist after reopening"
+    );
+  } finally {
+    await JourneyStore.clear();
+  }
+});
+
+add_task(async function followups_validated_on_load() {
+  try {
+    await JourneyStore.testOnlyFlushAndResetCache();
+    const base = {
+      headline: "Compare hotels",
+      status: "Compared two hotels.",
+      dismissed: false,
+      dismissed_until: null,
+    };
+    const usable = [
+      { memory_id: "with-followups", ...base, followups: ["Pack list"] },
+      { memory_id: "without-followups", ...base },
+    ];
+    await IOUtils.writeJSON(
+      path,
+      {
+        version: 1,
+        journeys_metadata: [
+          ...usable,
+          { memory_id: "bad-type", ...base, followups: "Pack list" },
+          { memory_id: "bad-item", ...base, followups: ["Pack list", ""] },
+        ],
+      },
+      { compress: true }
+    );
+    Assert.deepEqual(
+      (await JourneyStore.getAll()).sort((a, b) =>
+        a.memory_id.localeCompare(b.memory_id)
+      ),
+      usable.sort((a, b) => a.memory_id.localeCompare(b.memory_id)),
+      "Loading keeps valid follow-ups, allows records without them, and drops records with invalid ones"
+    );
+  } finally {
+    await JourneyStore.clear();
+  }
+});
