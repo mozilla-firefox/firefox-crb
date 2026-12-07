@@ -494,6 +494,7 @@ NS_InitMinimalXPCOM() {
   }
 
   mozilla::SharedThreadPool::InitStatics();
+  mozilla::AvailableMemoryTracker::StartCommitConditionWatcher();
   mozilla::gecko_trace::Init();
   mozilla::Telemetry::Init();
   mozilla::BackgroundHangMonitor::Startup();
