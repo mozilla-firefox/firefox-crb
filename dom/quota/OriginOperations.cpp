@@ -1687,7 +1687,8 @@ Result<UsageInfo, nsresult> OriginUsageHelper::GetUsageForOriginEntries(
                                               GetIsCanceledFlag())
                                         : client->InitOrigin(
                                               aPersistenceType, aOriginMetadata,
-                                              GetIsCanceledFlag()));
+                                              GetIsCanceledFlag(),
+                                              /* aOriginIsNew */ false));
             return oldUsageInfo + usageInfo;
           }
 
