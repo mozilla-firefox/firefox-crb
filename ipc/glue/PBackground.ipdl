@@ -8,10 +8,8 @@ include protocol PBackgroundSDBConnection;
 include protocol PBackgroundLSObserver;
 include protocol PBackgroundLSRequest;
 include protocol PBackgroundLSSimpleRequest;
-include protocol PBackgroundLocalStorageCache;
 include protocol PBackgroundSessionStorageManager;
 include protocol PBackgroundSessionStorageService;
-include protocol PBackgroundStorage;
 include protocol PBackgroundTest;
 include protocol PBoundStorageKey;
 include protocol PBroadcastChannel;
@@ -88,10 +86,8 @@ sync protocol PBackground
   manages PBackgroundLSObserver;
   manages PBackgroundLSRequest;
   manages PBackgroundLSSimpleRequest;
-  manages PBackgroundLocalStorageCache;
   manages PBackgroundSessionStorageManager;
   manages PBackgroundSessionStorageService;
-  manages PBackgroundStorage;
   manages PBackgroundTest;
   manages PBroadcastChannel;
   manages PCache;
@@ -152,15 +148,9 @@ parent:
    */
   async PBackgroundLSSimpleRequest(LSSimpleRequestParams params);
 
-  async PBackgroundLocalStorageCache(nsIPrincipal principal,
-                                     nsCString originKey,
-                                     uint32_t privateBrowsingId);
-
   async PBackgroundSessionStorageManager(uint64_t aTopContextId);
 
   async PBackgroundSessionStorageService();
-
-  async PBackgroundStorage(nsString profilePath, uint32_t privateBrowsingId);
 
   /**
    * Finish the setup of a new PFileSystemManager top level protocol.
