@@ -11240,19 +11240,9 @@ bool BytecodeEmitter::emitInlinedConstant(InlinedFieldConstant constant) {
 }
 
 bool BytecodeEmitter::emitInlinedStaticRead(const InlinedStaticRead& read) {
-  // This read can run a getter or throw. It runs in the constructor's frame,
-  // so stack traces have no initializer frame for the field.
-  TaggedParserAtomIndex ownerName = sc->asFunctionBox()->explicitName();
-  MOZ_ASSERT(ownerName);
-  NameLocation owner = lookupName(ownerName);
-  bool skipTDZCheck = false;
-#ifndef ENABLE_DECORATORS
-  // A constructor only runs once the class binding is initialized.
-  skipTDZCheck = owner.kind() == NameLocation::Kind::EnvironmentCoordinate;
-#endif
-  if (skipTDZCheck
-          ? !emitEnvCoordOp(JSOp::GetAliasedVar, owner.environmentCoordinate())
-          : !emitGetNameAtLocation(ownerName, owner)) {
+  // Callee is the class itself, so no constructor binding can hide it. The read
+  // can run a getter or throw, with no initializer frame in the stack trace.
+  if (!emit1(JSOp::Callee)) {
     return false;
   }
   if (read.isPrivate) {
