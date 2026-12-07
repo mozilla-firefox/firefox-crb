@@ -178,6 +178,12 @@ support-files = ["res_hello_h1.sjs"]
 
 ["browser_dns_prefetch_link_header.js"]
 
+["browser_document_hints.js"]
+support-files = [
+  "early_hint_preload_test_helper.sys.mjs",
+  "early_hint_referrer_policy_html.sjs",
+]
+
 ["browser_essential_domain_fallbacks.js"]
 
 ["browser_eventsource_worker_close.js"]
