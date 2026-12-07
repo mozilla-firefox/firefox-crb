@@ -48,7 +48,8 @@ quota::Client::Type FileSystemQuotaClient::GetType() {
 
 Result<quota::UsageInfo, nsresult> FileSystemQuotaClient::InitOrigin(
     quota::PersistenceType aPersistenceType,
-    const quota::OriginMetadata& aOriginMetadata, const AtomicBool& aCanceled) {
+    const quota::OriginMetadata& aOriginMetadata, const AtomicBool& aCanceled,
+    bool aOriginIsNew) {
   quota::AssertIsOnIOThread();
 
   DebugOnly<quota::QuotaManager*> quotaManager = quota::QuotaManager::Get();
@@ -93,7 +94,7 @@ Result<quota::UsageInfo, nsresult> FileSystemQuotaClient::InitOrigin(
 nsresult FileSystemQuotaClient::InitOriginWithoutTracking(
     quota::PersistenceType /* aPersistenceType */,
     const quota::OriginMetadata& /* aOriginMetadata */,
-    const AtomicBool& /* aCanceled */) {
+    const AtomicBool& /* aCanceled */, bool aOriginIsNew) {
   quota::AssertIsOnIOThread();
 
   // This is called when a storage/permanent/${origin}/fs directory exists. Even
