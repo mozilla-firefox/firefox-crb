@@ -33,6 +33,9 @@ DEFAULT_PROCESS_COUNT = 4 if sys.platform == "win32" else cpu_count()
 # Each worker that is not forked unpickles the parsed WebIDL, so more than
 # four of them cost more than they save.
 MAX_SPAWNED_WORKERS = 4
+# Starting and stopping spawned workers takes about 1.5s, as long as the
+# calling process takes to generate about 600 files on macOS.
+MIN_INPUTS_FOR_SPAWNED_WORKERS = 600
 
 
 class WebIDLPool:
@@ -413,7 +416,10 @@ class WebIDLCodegenManager(LoggingMixin):
             and not USE_THREADS
             and multiprocessing.get_start_method() != "fork"
         ):
-            processes = min(MAX_SPAWNED_WORKERS, cpu_count())
+            if len(ordered_changed_inputs) < MIN_INPUTS_FOR_SPAWNED_WORKERS:
+                processes = 1
+            else:
+                processes = min(MAX_SPAWNED_WORKERS, cpu_count())
         with WebIDLPool(self, processes=processes) as pool:
             generation_results = pool.run(ordered_changed_inputs)
 
