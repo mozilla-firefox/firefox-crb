@@ -120,25 +120,25 @@ widget-composer-examples-intro = Start with these examples, or write your own…
 
 widget-composer-example-plants =
   .label = A plant watering schedule
-  .prompt = Make a plant watering schedule where I list my plants, how often each needs water, and check off the ones I watered today.
+  .prompt = Make a plant watering schedule that starts with three plants due today: a monstera every 7 days, basil every 2 days and a cactus every 3 weeks. I can add, edit and remove plants and check off the ones I water.
 widget-composer-example-fitness =
-  .label = A daily fitness tracker
-  .prompt = Make a daily fitness tracker where I log my workout type and minutes each day and see my weekly total.
+  .label = A fitness tracker
+  .prompt = Make a fitness tracker that starts with this week’s workouts: a 30-minute run, 45 minutes of yoga and a 20-minute swim. I can add, edit and remove workouts and see my weekly total in hours and minutes.
 widget-composer-example-trivia =
   .label = A movie trivia quiz
-  .prompt = Make a movie trivia quiz with ten multiple-choice questions, a running score, and a new set of questions each time.
+  .prompt = Make a movie true-or-false quiz with ten questions from Open Trivia Database’s film category, one at a time, a running score, a credit link, and a new set each time I finish.
 widget-composer-example-books =
   .label = A book reading log
-  .prompt = Make a book reading log where I add titles, track the page I’m on, and mark books as finished with a star rating.
+  .prompt = Make a book reading log that starts with Pride and Prejudice at page 120 of 432 and The Hobbit finished with 5 stars. I can add, edit and remove books, update my page and rate finished books.
 widget-composer-example-recipe =
   .label = A recipe scaler
-  .prompt = Make a recipe scaler where I enter ingredients and amounts, choose how many servings I need, and see the amounts adjust.
+  .prompt = Make a recipe scaler that starts with a crêpe recipe for 4 servings: 500 ml milk, 300 g flour, 2 eggs. I can edit the title and ingredients, change the servings, and switch between metric and imperial.
 widget-composer-example-packing =
   .label = A packing checklist
-  .prompt = Make a packing checklist for a trip with sections for clothes, toiletries, and documents, where I can add items and check them off.
+  .prompt = Make a packing checklist that starts with three items: travel documents, a water bottle and a neck pillow. I can add, edit and remove items and check them off as I pack.
 widget-composer-example-word =
   .label = A word of the day
-  .prompt = Make a word of the day widget that shows a new word each day with its meaning and an example sentence.
+  .prompt = Make a word of the day widget that picks a new word each day from a built-in list of 30 words and shows its meaning and an example sentence, with arrows to go back through the past week’s words.
 
 ##
 
