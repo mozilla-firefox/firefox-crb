@@ -14,7 +14,6 @@
     )
 )]
 #![warn(missing_docs)]
-#![allow(non_local_definitions)]
 
 //! Efficient collections for Unicode data.
 //!

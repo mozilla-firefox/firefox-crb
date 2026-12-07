@@ -40,6 +40,9 @@
 //! and [`CanonicalCombiningClassMap`](properties::CanonicalCombiningClassMap) implement the [`harfbuzz_traits`] if
 //! the `harfbuzz_traits` Cargo feature is enabled.
 //!
+//! The `latin1` module provides fast paths for normalizing Latin1 input into UTF-16 and for finding the
+//! normalized prefix of Latin1 input. It is available if the `latin1` Cargo feature is enabled.
+//!
 //! Notably, this normalizer does _not_ provide the normalization “quick check” that can result in “maybe” in
 //! addition to “yes” and “no”. The normalization checks provided by this crate always give a definitive
 //! non-“maybe” answer.
@@ -58,29 +61,11 @@
 
 extern crate alloc;
 
-#[cfg(feature = "serde")]
-type Trie<'trie> = CodePointTrie<'trie, u32>;
-
-#[cfg(not(feature = "serde"))]
 type Trie<'trie> = FastCodePointTrie<'trie, u32>;
 
 type CombiningBuffer = SmallVec<[CharacterAndClass; 2]>;
 
 type CompositionTrie<'trie> = FastCodePointTrie<'trie, u16>;
-
-// We don't depend on icu_properties to minimize deps, but we want to be able
-// to ensure we're using the right CCC values
-macro_rules! ccc {
-    ($name:ident, $num:expr) => {
-        const {
-            #[cfg(feature = "icu_properties")]
-            if icu_properties::props::CanonicalCombiningClass::$name.to_icu4c_value() != $num {
-                panic!("icu_normalizer has incorrect ccc values")
-            }
-            CanonicalCombiningClass::from_icu4c_value($num)
-        }
-    };
-}
 
 #[cfg(feature = "harfbuzz_traits")]
 mod harfbuzz;
@@ -92,31 +77,26 @@ pub mod uts46;
 
 #[cfg(feature = "serde")]
 use crate::provider::CanonicalCompositions;
-use crate::provider::CanonicalCompositionsNew;
+use crate::provider::CanonicalCompositionsV2;
 use crate::provider::DecompositionData;
 use crate::provider::NormalizerNfdDataV1;
 use crate::provider::NormalizerNfkdDataV1;
 use crate::provider::NormalizerUts46DataV1;
 use alloc::borrow::Cow;
 use alloc::string::String;
-use core::char::REPLACEMENT_CHARACTER;
 use core::marker::PhantomData;
 #[cfg(feature = "serde")]
 use icu_collections::char16trie::Char16Trie;
-#[cfg(feature = "serde")]
-use icu_collections::char16trie::Char16TrieIterator;
-#[cfg(feature = "serde")]
-use icu_collections::char16trie::TrieResult;
-use icu_collections::codepointtrie::iter::CharIterWithTrie;
-use icu_collections::codepointtrie::iter::CharsWithTrieDefaultForAsciiEx;
-#[cfg(feature = "utf16_iter")]
-use icu_collections::codepointtrie::iter::Utf16CharsWithTrieEx;
-#[cfg(feature = "utf8_iter")]
-use icu_collections::codepointtrie::iter::Utf8CharsWithTrieDefaultForAsciiEx;
-use icu_collections::codepointtrie::iter::WithTrie;
 use icu_collections::codepointtrie::AbstractCodePointTrie;
 use icu_collections::codepointtrie::CodePointTrie;
 use icu_collections::codepointtrie::FastCodePointTrie;
+use icu_collections::codepointtrie::iter::CharIterWithTrie;
+use icu_collections::codepointtrie::iter::CharsWithTrieDefaultForAsciiEx;
+#[cfg(feature = "utf8_iter")]
+use icu_collections::codepointtrie::iter::Utf8CharsWithTrieDefaultForAsciiEx;
+#[cfg(feature = "utf16_iter")]
+use icu_collections::codepointtrie::iter::Utf16CharsWithTrieEx;
+use icu_collections::codepointtrie::iter::WithTrie;
 #[cfg(feature = "icu_properties")]
 use icu_properties::props::CanonicalCombiningClass;
 use icu_provider::prelude::*;
@@ -127,28 +107,23 @@ use provider::NormalizerNfcV2;
 use provider::NormalizerNfdTablesV1;
 use provider::NormalizerNfkdTablesV1;
 use smallvec::SmallVec;
+use utf_types::utf8::LeadForMultiByte;
 #[cfg(feature = "utf8_iter")]
 use utf8_iter::Utf8CharsEx;
-use utf_types::utf8::LeadForMultiByte;
-use zerovec::{zeroslice, ZeroSlice};
+use zerovec::{ZeroSlice, zeroslice};
 
 // The optimizations in the area where `likely` is used
-// are extremely brittle. `likely` is useful in the typed-trie
-// case on the UTF-16 fast path, but in order not to disturb
-// the untyped-trie case on the UTF-16 fast path, make the
-// annotations no-ops in the untyped-trie case.
+// are extremely brittle.
 
 // `cold_path` and `likely` come from
 // https://github.com/rust-lang/hashbrown/commit/64bd7db1d1b148594edfde112cdb6d6260e2cfc3 .
 // See https://github.com/rust-lang/hashbrown/commit/64bd7db1d1b148594edfde112cdb6d6260e2cfc3#commitcomment-164768806
 // for permission to relicense under Unicode-3.0.
 
-#[cfg(not(feature = "serde"))]
 #[inline(always)]
 #[cold]
 fn cold_path() {}
 
-#[cfg(not(feature = "serde"))]
 #[inline(always)]
 pub(crate) fn likely(b: bool) -> bool {
     if b {
@@ -159,7 +134,6 @@ pub(crate) fn likely(b: bool) -> bool {
     }
 }
 
-#[cfg(not(feature = "serde"))]
 #[inline(always)]
 pub(crate) fn unlikely(b: bool) -> bool {
     if b {
@@ -172,38 +146,20 @@ pub(crate) fn unlikely(b: bool) -> bool {
 
 // End import from https://github.com/rust-lang/hashbrown/commit/64bd7db1d1b148594edfde112cdb6d6260e2cfc3 .
 
-/// No-op for typed trie case.
-#[cfg(feature = "serde")]
-#[inline(always)]
-fn likely(b: bool) -> bool {
-    b
-}
-
-/// No-op for typed trie case.
-#[cfg(feature = "serde")]
-#[inline(always)]
-fn unlikely(b: bool) -> bool {
-    b
-}
-
-/// This type exists as a shim for icu_properties CanonicalCombiningClass when the crate is disabled
-/// It should not be exposed to users.
+// This type exists as a shim for `icu_properties` `CanonicalCombiningClass` when the crate is disabled
+// It should not be exposed to users.
 #[cfg(not(feature = "icu_properties"))]
 #[derive(Copy, Clone, Eq, PartialEq, PartialOrd, Ord)]
-struct CanonicalCombiningClass(pub(crate) u8);
+struct CanonicalCombiningClass(u8);
 
 #[cfg(not(feature = "icu_properties"))]
+#[allow(non_upper_case_globals)]
 impl CanonicalCombiningClass {
-    const fn from_icu4c_value(v: u8) -> Self {
-        Self(v)
-    }
-    const fn to_icu4c_value(self) -> u8 {
-        self.0
-    }
+    // See https://www.unicode.org/reports/tr44/#Canonical_Combining_Class_Values
+    const NotReordered: Self = Self(0);
+    const Above: Self = Self(230);
+    const KanaVoicing: Self = Self(8);
 }
-
-const CCC_NOT_REORDERED: CanonicalCombiningClass = ccc!(NotReordered, 0);
-const CCC_ABOVE: CanonicalCombiningClass = ccc!(Above, 230);
 
 const LEAD_FOR_NFC_PASSTHROUGH_BOUND: LeadForMultiByte = const {
     // 0x300 is 0xCC 0x80 in UTF-8, i.e. the lowest character with 0xCC lead.
@@ -237,56 +193,27 @@ impl IteratorPolicy for Uax15Policy {
     const IGNORABLE_BEHAVIOR: IgnorableBehavior = IgnorableBehavior::Unsupported;
 }
 
-/// Marker for UTS 46 ignorables.
-///
-/// See trie-value-format.md
-const IGNORABLE_MARKER: u32 = 0xFFFFFFFF;
-
-/// Marker that the decomposition does not round trip via NFC.
-///
-/// See trie-value-format.md
-const NON_ROUND_TRIP_MARKER: u32 = 1 << 30;
-
-/// Marker that the first character of the decomposition
-/// can combine backwards.
-///
-/// See trie-value-format.md
-const BACKWARD_COMBINING_MARKER: u32 = 1 << 31;
-
-/// Mask for the bits have to be zero for this to be a BMP
-/// singleton decomposition, or value baked into the surrogate
-/// range.
-///
-/// See trie-value-format.md
-const HIGH_ZEROS_MASK: u32 = 0x3FFF0000;
-
-/// Mask for the bits have to be zero for this to be a complex
-/// decomposition.
-///
-/// See trie-value-format.md
-const LOW_ZEROS_MASK: u32 = 0xFFE0;
-
 /// Checks if a trie value carries a (non-zero) canonical
 /// combining class.
 ///
 /// See trie-value-format.md
 #[inline]
 fn trie_value_has_ccc(trie_value: u32) -> bool {
-    (trie_value & 0x3FFFFE00) == 0xD800
+    (trie_value & 0x3FFFFE00) == DecompositionData::NON_STARTER_MARKER
 }
 
 /// Checks if the trie signifies a special non-starter decomposition.
 ///
 /// See trie-value-format.md
 fn trie_value_indicates_special_non_starter_decomposition(trie_value: u32) -> bool {
-    (trie_value & 0x3FFFFF00) == 0xD900
+    (trie_value & 0x3FFFFF00) == DecompositionData::SPECIAL_NON_STARTER_MARKER
 }
 
 /// Checks if the trie signifies a non-decomposing non-starter.
 ///
 /// See trie-value-format.md
 fn trie_value_indicates_non_decomposing_non_starter(trie_value: u32) -> bool {
-    (trie_value & 0x3FFFFF00) == 0xD800
+    (trie_value & 0x3FFFFF00) == DecompositionData::NON_STARTER_MARKER
 }
 
 /// Checks if a trie value signifies a character whose decomposition
@@ -302,24 +229,11 @@ fn decomposition_starts_with_non_starter(trie_value: u32) -> bool {
 /// See trie-value-format.md
 fn ccc_from_trie_value(trie_value: u32) -> CanonicalCombiningClass {
     if trie_value_has_ccc(trie_value) {
-        CanonicalCombiningClass::from_icu4c_value(trie_value as u8)
+        CanonicalCombiningClass(trie_value as u8)
     } else {
-        CCC_NOT_REORDERED
+        CanonicalCombiningClass::NotReordered
     }
 }
-
-/// The tail (everything after the first character) of the NFKD form U+FDFA
-/// as 16-bit units.
-static FDFA_NFKD: [u16; 17] = [
-    0x644, 0x649, 0x20, 0x627, 0x644, 0x644, 0x647, 0x20, 0x639, 0x644, 0x64A, 0x647, 0x20, 0x648,
-    0x633, 0x644, 0x645,
-];
-
-/// Marker value for U+FDFA in NFKD. (Unified with Hangul syllable marker,
-/// but they differ by `NON_ROUND_TRIP_MARKER`.)
-///
-/// See trie-value-format.md
-const FDFA_MARKER: u16 = 1;
 
 // These constants originate from page 143 of Unicode 14.0
 /// Syllable base
@@ -346,6 +260,17 @@ const HANGUL_JAMO_LIMIT: u32 = 0x1200;
 /// Trie value base corresponding for L
 const HANGUL_L_TRIE_VAL_BASE: u16 = 0xD6A7;
 
+/// Smallest surrogate code point
+const SURROGATE_BASE: u32 = 0xD800;
+
+// We later rely on this for safety.
+const _: () = assert!(
+    HANGUL_S_BASE
+        + (u16::MAX - HANGUL_L_TRIE_VAL_BASE) as u32
+        + (HANGUL_V_COUNT - 1) * HANGUL_T_COUNT
+        < SURROGATE_BASE
+);
+
 /// If `opt` is `Some`, unwrap it. If `None`, panic if debug assertions
 /// are enabled and return `default` if debug assertions are not enabled.
 ///
@@ -365,7 +290,7 @@ fn unwrap_or_gigo<T>(opt: Option<T>, default: T) -> T {
 /// Convert a `u32` _obtained from data provider data_ to `char`.
 #[inline(always)]
 fn char_from_u32(u: u32) -> char {
-    unwrap_or_gigo(core::char::from_u32(u), REPLACEMENT_CHARACTER)
+    unwrap_or_gigo(char::from_u32(u), char::REPLACEMENT_CHARACTER)
 }
 
 /// Convert a `u16` _obtained from data provider data_ to `char`.
@@ -397,6 +322,27 @@ pub(crate) enum CanonicalCompositionsPayload {
 }
 
 impl<'data> CanonicalCompositionsPayload {
+    /// Loads `NormalizerNfcV2` data, falling back to `NormalizerNfcV1` data
+    /// if the provider doesn't have V2 data.
+    #[cfg(feature = "serde")]
+    pub(crate) fn try_load_with_legacy_fallback<D>(provider: &D) -> Result<Self, DataError>
+    where
+        D: DataProvider<NormalizerNfcV2> + DataProvider<NormalizerNfcV1> + ?Sized,
+    {
+        match DataProvider::<NormalizerNfcV2>::load(provider, Default::default()) {
+            Ok(response) => Ok(CanonicalCompositionsPayload::Current(response.payload)),
+            Err(DataError {
+                kind: DataErrorKind::MarkerNotFound,
+                ..
+            }) => {
+                let payload: DataPayload<NormalizerNfcV1> =
+                    provider.load(Default::default())?.payload;
+                Ok(CanonicalCompositionsPayload::Legacy(payload))
+            }
+            Err(e) => Err(e),
+        }
+    }
+
     pub(crate) fn as_borrowed(&'data self) -> CanonicalCompositionsBorrowed<'data> {
         match self {
             CanonicalCompositionsPayload::Current(data_payload) => {
@@ -412,7 +358,7 @@ impl<'data> CanonicalCompositionsPayload {
 
 #[derive(Debug, Copy, Clone)]
 pub(crate) enum CanonicalCompositionsBorrowed<'data> {
-    Current(&'data CanonicalCompositionsNew<'data>),
+    Current(&'data CanonicalCompositionsV2<'data>),
     #[cfg(feature = "serde")]
     Legacy(&'data CanonicalCompositions<'data>),
 }
@@ -432,14 +378,11 @@ impl CanonicalCompositionsBorrowed<'static> {
 }
 
 impl<'data> CanonicalCompositionsBorrowed<'data> {
-    pub(crate) fn as_ref(&'data self) -> CanonicalCompositionsRef<'data> {
+    pub(crate) fn as_ref(self) -> CanonicalCompositionsRef<'data> {
         match self {
-            CanonicalCompositionsBorrowed::Current(s) => CanonicalCompositionsRef::Current(
-                <&CompositionTrie<'data>>::try_from(&s.trie)
-                    .unwrap_or_else(|_| unreachable!("Incompatible data")),
-                &s.linear16,
-                &s.linear24,
-            ),
+            CanonicalCompositionsBorrowed::Current(s) => {
+                CanonicalCompositionsRef::Current(&s.trie, &s.linear16, &s.linear24)
+            }
             #[cfg(feature = "serde")]
             CanonicalCompositionsBorrowed::Legacy(s) => {
                 CanonicalCompositionsRef::Legacy(s.canonical_compositions.clone())
@@ -528,15 +471,16 @@ impl<'data> CanonicalCompositionsRef<'data> {
 
                     let v = u32::from(second).wrapping_sub(HANGUL_V_BASE);
                     if v < HANGUL_V_COUNT {
-                        // Acconding to Compiler Explorer, multiplication by `HANGUL_T_COUNT`
+                        // According to Compiler Explorer, multiplication by `HANGUL_T_COUNT`
                         // optimizes to not actually using a multiplication instruction.
                         let lv = u32::from(packed - HANGUL_L_TRIE_VAL_BASE) + v * HANGUL_T_COUNT;
                         // SAFETY: Safe, because the inputs are known to be in range. Notably
                         // packed cannot have been above 0xFFFF, since it came from `u16`.
-                        // That is, this must be in scalar value range. However, the result
-                        // can still be GIGO if the trie value does not contain the right value
-                        // within its possible range, in which case either of the above debug
-                        // assertions should fail.
+                        // That is, this must be in scalar value range, because
+                        // 0xAC00 + (0xFFFF - 0xD6A7) + 20 * 28 = 0xD788 < 0xD800. However, the
+                        // result can still be GIGO if the trie value does not contain the right
+                        // value within its possible range, in which case either of the above
+                        // debug assertions should fail.
                         return Some(unsafe { char::from_u32_unchecked(HANGUL_S_BASE + lv) });
                     }
                     return None;
@@ -550,11 +494,11 @@ impl<'data> CanonicalCompositionsRef<'data> {
                 );
                 if in_inclusive_range(secondary, '\u{11A8}', '\u{11C2}') {
                     let lvt = u32::from(primary) + (u32::from(secondary) - HANGUL_T_BASE);
-                    if lvt < 0xD800 {
-                        // SAFETY: Immediately above we checked that `c32` is below the surrogate
+                    if lvt < SURROGATE_BASE {
+                        // SAFETY: Immediately above we checked that `lvt` is below the surrogate
                         // range. (Not using `char::from_u32` itself as a micro optimization.)
                         // This is only a check about the safe `char` range. The result could
-                        // still be GIGO, wich which case either of the above debug assertions
+                        // still be GIGO, in which case either of the above debug assertions
                         // should fail.
                         return Some(unsafe { char::from_u32_unchecked(lvt) });
                     } else {
@@ -568,7 +512,7 @@ impl<'data> CanonicalCompositionsRef<'data> {
             }
             #[cfg(feature = "serde")]
             CanonicalCompositionsRef::Legacy(char16_trie) => {
-                Self::compose_legacy(char16_trie.iter(), starter, second)
+                Self::compose_legacy(char16_trie, starter, second)
             }
         }
     }
@@ -624,15 +568,16 @@ impl<'data> CanonicalCompositionsRef<'data> {
 
                     let v = u32::from(second).wrapping_sub(HANGUL_V_BASE);
                     if v < HANGUL_V_COUNT {
-                        // Acconding to Compiler Explorer, multiplication by `HANGUL_T_COUNT`
+                        // According to Compiler Explorer, multiplication by `HANGUL_T_COUNT`
                         // optimizes to not actually using a multiplication instruction.
                         let lv = u32::from(packed - HANGUL_L_TRIE_VAL_BASE) + v * HANGUL_T_COUNT;
                         // SAFETY: Safe, because the inputs are known to be in range. Notably
                         // packed cannot have been above 0xFFFF, since it came from `u16`.
-                        // That is, this must be in scalar value range. However, the result
-                        // can still be GIGO if the trie value does not contain the right value
-                        // within its possible range, in which case either of the above debug
-                        // assertions should fail.
+                        // That is, this must be in scalar value range, because
+                        // 0xAC00 + (0xFFFF - 0xD6A7) + 20 * 28 = 0xD788 < 0xD800. However, the
+                        // result can still be GIGO if the trie value does not contain the right
+                        // value within its possible range, in which case either of the above
+                        // debug assertions should fail.
                         return Some((
                             unsafe { char::from_u32_unchecked(HANGUL_S_BASE + lv) },
                             true,
@@ -681,11 +626,11 @@ impl<'data> CanonicalCompositionsRef<'data> {
                 );
                 if in_inclusive_range(secondary, '\u{11A8}', '\u{11C2}') {
                     let lvt = u32::from(primary) + (u32::from(secondary) - HANGUL_T_BASE);
-                    if lvt < 0xD800 {
-                        // SAFETY: Immediately above we checked that `c32` is below the surrogate
+                    if lvt < SURROGATE_BASE {
+                        // SAFETY: Immediately above we checked that `lvt` is below the surrogate
                         // range. (Not using `char::from_u32` itself as a micro optimization.)
                         // This is only a check about the safe `char` range. The result could
-                        // still be GIGO, wich which case either of the above debug assertions
+                        // still be GIGO, in which case either of the above debug assertions
                         // should fail.
                         return Some((unsafe { char::from_u32_unchecked(lvt) }, false));
                     } else {
@@ -699,7 +644,7 @@ impl<'data> CanonicalCompositionsRef<'data> {
             }
             #[cfg(feature = "serde")]
             CanonicalCompositionsRef::Legacy(char16_trie) => {
-                Self::compose_legacy(char16_trie.iter(), starter, second).map(|c| (c, false))
+                Self::compose_legacy(char16_trie, starter, second).map(|c| (c, false))
             }
         }
     }
@@ -707,37 +652,40 @@ impl<'data> CanonicalCompositionsRef<'data> {
     #[cfg(feature = "serde")]
     #[cold]
     #[inline(never)]
-    fn compose_legacy(mut iter: Char16TrieIterator, starter: char, second: char) -> Option<char> {
+    fn compose_legacy(
+        canonical_compositions: &Char16Trie,
+        starter: char,
+        second: char,
+    ) -> Option<char> {
         let v = u32::from(second).wrapping_sub(HANGUL_V_BASE);
         if v >= HANGUL_JAMO_LIMIT - HANGUL_V_BASE {
             // To make the trie smaller, the pairs are stored second character first.
             // Given how this method is used in ways where it's known that `second`
             // is or isn't a starter. We could potentially split the trie into two
             // tries depending on whether `second` is a starter.
-            match iter.next(second) {
-                TrieResult::NoMatch => None,
-                TrieResult::NoValue => match iter.next(starter) {
-                    TrieResult::NoMatch => None,
-                    TrieResult::FinalValue(i) => {
-                        if let Some(c) = char::from_u32(i as u32) {
-                            Some(c)
-                        } else {
-                            // GIGO case
-                            debug_assert!(false);
-                            None
-                        }
-                    }
-                    TrieResult::NoValue | TrieResult::Intermediate(_) => {
-                        // GIGO case
-                        debug_assert!(false);
-                        None
-                    }
-                },
-                TrieResult::FinalValue(_) | TrieResult::Intermediate(_) => {
-                    // GIGO case
-                    debug_assert!(false);
-                    None
-                }
+            let mut cursor = canonical_compositions.cursor();
+            cursor.step(second);
+            if cursor.is_empty() {
+                return None;
+            }
+            if cursor.value().is_some() {
+                // GIGO case
+                debug_assert!(false);
+                return None;
+            }
+            cursor.step(starter);
+            let i = cursor.value()?;
+            if !cursor.is_empty() {
+                // GIGO case
+                debug_assert!(false);
+                return None;
+            }
+            if let Some(c) = char::from_u32(i as u32) {
+                Some(c)
+            } else {
+                // GIGO case
+                debug_assert!(false);
+                None
             }
         } else {
             if v < HANGUL_V_COUNT {
@@ -765,26 +713,102 @@ impl<'data> CanonicalCompositionsRef<'data> {
 /// See trie-value-format.md
 #[inline(always)]
 fn starter_and_decomposes_to_self_impl(trie_val: u32) -> bool {
-    // The REPLACEMENT CHARACTER has `NON_ROUND_TRIP_MARKER` set,
+    // The REPLACEMENT CHARACTER has `DecompositionData::NON_ROUND_TRIP_MARKER` set,
     // and this function needs to ignore that.
-    (trie_val & !(BACKWARD_COMBINING_MARKER | NON_ROUND_TRIP_MARKER)) == 0
+    (trie_val
+        & !(DecompositionData::BACKWARD_COMBINING_MARKER
+            | DecompositionData::NON_ROUND_TRIP_MARKER))
+        == 0
+}
+
+#[cold]
+#[inline(never)]
+fn push_special_decomposition(buffer: &mut CombiningBuffer, c: char) {
+    // The Tibetan special cases are starters that decompose into non-starters.
+    let mapped = match c {
+        '\u{0340}' => {
+            // COMBINING GRAVE TONE MARK
+            CharacterAndClass::new('\u{0300}', CanonicalCombiningClass::Above)
+        }
+        '\u{0341}' => {
+            // COMBINING ACUTE TONE MARK
+            CharacterAndClass::new('\u{0301}', CanonicalCombiningClass::Above)
+        }
+        '\u{0343}' => {
+            // COMBINING GREEK KORONIS
+            CharacterAndClass::new('\u{0313}', CanonicalCombiningClass::Above)
+        }
+        '\u{0344}' => {
+            // COMBINING GREEK DIALYTIKA TONOS
+            buffer.push(CharacterAndClass::new(
+                '\u{0308}',
+                CanonicalCombiningClass::Above,
+            ));
+            CharacterAndClass::new('\u{0301}', CanonicalCombiningClass::Above)
+        }
+        '\u{0F73}' => {
+            // TIBETAN VOWEL SIGN II
+            buffer.push(CharacterAndClass::new(
+                '\u{0F71}',
+                CanonicalCombiningClass(129),
+            ));
+            CharacterAndClass::new('\u{0F72}', CanonicalCombiningClass(130))
+        }
+        '\u{0F75}' => {
+            // TIBETAN VOWEL SIGN UU
+            buffer.push(CharacterAndClass::new(
+                '\u{0F71}',
+                CanonicalCombiningClass(129),
+            ));
+            CharacterAndClass::new('\u{0F74}', CanonicalCombiningClass(132))
+        }
+        '\u{0F81}' => {
+            // TIBETAN VOWEL SIGN REVERSED II
+            buffer.push(CharacterAndClass::new(
+                '\u{0F71}',
+                CanonicalCombiningClass(129),
+            ));
+            CharacterAndClass::new('\u{0F80}', CanonicalCombiningClass(130))
+        }
+        DecompositionData::HALF_WIDTH_VOICED_SOUND_MARK => {
+            // HALFWIDTH KATAKANA VOICED SOUND MARK
+            CharacterAndClass::new('\u{3099}', CanonicalCombiningClass::KanaVoicing)
+        }
+        DecompositionData::HALF_WIDTH_SEMI_VOICED_SOUND_MARK => {
+            // HALFWIDTH KATAKANA SEMI-VOICED SOUND MARK
+            CharacterAndClass::new('\u{309A}', CanonicalCombiningClass::KanaVoicing)
+        }
+        _ => {
+            // GIGO case
+            debug_assert!(false);
+            CharacterAndClass::new_with_placeholder(char::REPLACEMENT_CHARACTER)
+        }
+    };
+    buffer.push(mapped);
 }
 
 /// See trie-value-format.md
 #[inline(always)]
 #[cfg(feature = "utf8_iter")]
-pub fn starter_and_decomposes_to_self_except_replacement(trie_val: u32) -> bool {
-    // This intentionally leaves `NON_ROUND_TRIP_MARKER` in the value
+fn starter_and_decomposes_to_self_except_replacement(c: char, trie_val: u32) -> bool {
+    // This intentionally leaves `DecompositionData::NON_ROUND_TRIP_MARKER` in the value
     // to be compared with zero. U+FFFD has that flag set despite really
-    // being being round-tripping in order to make UTF-8 errors
+    // being round-tripping in order to make UTF-8 errors
     // ineligible for passthrough.
-    (trie_val & !BACKWARD_COMBINING_MARKER) == 0
+    //
+    // Lead jamo have `DecompositionData::NON_ROUND_TRIP_MARKER` set
+    // for the benefit of the composing normalizer, but they are
+    // starters that decompose to self.
+    ((trie_val & !DecompositionData::BACKWARD_COMBINING_MARKER) == 0)
+        || (u32::from(c).wrapping_sub(HANGUL_L_BASE) < HANGUL_L_COUNT)
 }
 
 /// See trie-value-format.md
 #[inline(always)]
 fn potential_passthrough_and_cannot_combine_backwards(trie_val: u32) -> bool {
-    (trie_val & (NON_ROUND_TRIP_MARKER | BACKWARD_COMBINING_MARKER)) == 0
+    (trie_val
+        & (DecompositionData::NON_ROUND_TRIP_MARKER | DecompositionData::BACKWARD_COMBINING_MARKER))
+        == 0
 }
 
 /// Struct for holding together a character and the value
@@ -815,12 +839,12 @@ impl CharacterAndTrieValue {
     /// See trie-value-format.md
     #[inline(always)]
     pub fn can_combine_backwards(&self) -> bool {
-        (self.trie_val & BACKWARD_COMBINING_MARKER) != 0
+        (self.trie_val & DecompositionData::BACKWARD_COMBINING_MARKER) != 0
     }
     /// See trie-value-format.md
     #[inline(always)]
     pub fn potential_passthrough(&self) -> bool {
-        (self.trie_val & NON_ROUND_TRIP_MARKER) == 0
+        (self.trie_val & DecompositionData::NON_ROUND_TRIP_MARKER) == 0
     }
 }
 
@@ -851,7 +875,7 @@ struct CharacterAndClass(u32);
 
 impl<'data> CharacterAndClass {
     pub fn new(c: char, ccc: CanonicalCombiningClass) -> Self {
-        CharacterAndClass(u32::from(c) | (u32::from(ccc.to_icu4c_value()) << 24))
+        CharacterAndClass(u32::from(c) | (u32::from(ccc.0) << 24))
     }
     pub fn new_with_placeholder(c: char) -> Self {
         CharacterAndClass(u32::from(c) | ((0xFF) << 24))
@@ -871,7 +895,7 @@ impl<'data> CharacterAndClass {
     }
     /// This method must exist for Pernosco to apply its special rendering.
     pub fn ccc(&self) -> CanonicalCombiningClass {
-        CanonicalCombiningClass::from_icu4c_value((self.0 >> 24) as u8)
+        CanonicalCombiningClass((self.0 >> 24) as u8)
     }
 
     pub fn character_and_ccc(&self) -> (char, CanonicalCombiningClass) {
@@ -887,8 +911,8 @@ impl<'data> CharacterAndClass {
         let scalar = self.0 & 0xFFFFFF;
         // SAFETY: Safe, because the low 24 bits came from a `char`
         // originally.
-        self.0 = ((ccc_from_trie_value(trie.scalar(unsafe { char::from_u32_unchecked(scalar) }))
-            .to_icu4c_value() as u32)
+        self.0 = ((ccc_from_trie_value(trie.scalar(unsafe { char::from_u32_unchecked(scalar) })).0
+            as u32)
             << 24)
             | scalar;
     }
@@ -933,7 +957,6 @@ where
             inner: DecompositionInner::new_with_supplements(
                 CharIterWithTrie::new(
                     delegate,
-                    #[allow(clippy::useless_conversion)]
                     <&Trie<'data>>::try_from(&decompositions.trie)
                         .unwrap_or_else(|_| unreachable!("Incompatible data")),
                 ),
@@ -941,7 +964,7 @@ where
                 None,
             ),
         };
-        let _ = ret.next();
+        ret.inner.init(); // Discard the U+0000; see `DecompositionInner::new_with_supplements`.
         ret
     }
 }
@@ -958,8 +981,15 @@ where
     }
 }
 
-/// The iterator first yields an extra U+FFFD and then
-/// the sequence actually corresponding to the input.
+/// Constructs a decomposing iterator adapter from a delegate
+/// iterator that also carries the NFD trie.
+///
+/// The trie carried by `delegate` must be the NFD trie that goes
+/// with `tables`.
+///
+/// The iterator first yields an extra U+0000 and then
+/// the sequence actually corresponding to the input;
+/// see `DecompositionInner::new_with_supplements`.
 #[doc(hidden)] // used in collator
 #[inline(always)]
 pub fn new_decomposition<'data, I, T>(
@@ -1012,9 +1042,10 @@ where
     ///
     /// The iterator first yields a U+0000 and only then the sequence
     /// corresponding to the input. Unfortunately, due to the way
-    /// stack placement of structs work in Rust, the caller is responsible
-    /// for dealing with the initial U+0000. Alternatively, callers in this
-    /// crate file can (and should) call `init()`.
+    /// stack placement of structs works in Rust, to avoid a concrete
+    /// move of the struct instance, the caller is responsible
+    /// for dealing with the initial U+0000. Callers within this crate
+    /// can (and should) do so by calling `init()`.
     #[inline(always)]
     fn new_with_supplements(
         delegate: I,
@@ -1065,7 +1096,7 @@ where
                 || {
                     // GIGO case
                     debug_assert!(false);
-                    (REPLACEMENT_CHARACTER, EMPTY_U16)
+                    (char::REPLACEMENT_CHARACTER, EMPTY_U16)
                 },
                 |(first, trail)| (char_from_u16(first), trail),
             );
@@ -1087,7 +1118,8 @@ where
                 ));
                 i += 1;
                 // Half-width kana and iota subscript don't occur in the tails
-                // of these multicharacter decompositions.
+                // of these multicharacter decompositions. See
+                // `DecompositionData::IOTA_SUBSCRIPT`.
                 if !decomposition_starts_with_non_starter(trie_value) {
                     combining_start = i;
                 }
@@ -1109,7 +1141,7 @@ where
             .unwrap_or_else(|| {
                 // GIGO case
                 debug_assert!(false);
-                (REPLACEMENT_CHARACTER, EMPTY_CHAR)
+                (char::REPLACEMENT_CHARACTER, EMPTY_CHAR)
             });
         if only_non_starters_in_trail {
             // All the rest are combining
@@ -1126,7 +1158,8 @@ where
                 ));
                 i += 1;
                 // Half-width kana and iota subscript don't occur in the tails
-                // of these multicharacter decompositions.
+                // of these multicharacter decompositions. See
+                // `DecompositionData::IOTA_SUBSCRIPT`.
                 if !decomposition_starts_with_non_starter(trie_value) {
                     combining_start = i;
                 }
@@ -1140,7 +1173,7 @@ where
         loop {
             let (c, trie_val) = self.delegate.next()?;
 
-            if trie_val == IGNORABLE_MARKER {
+            if trie_val == DecompositionData::IGNORABLE_MARKER {
                 match P::IGNORABLE_BEHAVIOR {
                     IgnorableBehavior::Unsupported => {
                         debug_assert!(false);
@@ -1148,7 +1181,8 @@ where
                     IgnorableBehavior::ReplacementCharacter => {
                         return Some(CharacterAndTrieValue::new(
                             c,
-                            u32::from(REPLACEMENT_CHARACTER) | NON_ROUND_TRIP_MARKER,
+                            u32::from(char::REPLACEMENT_CHARACTER)
+                                | DecompositionData::NON_ROUND_TRIP_MARKER,
                         ));
                     }
                     IgnorableBehavior::Ignored => {
@@ -1178,18 +1212,25 @@ where
             let c = c_and_trie_val.character;
             // See trie-value-format.md
             let decomposition = c_and_trie_val.trie_val;
-            // The REPLACEMENT CHARACTER has `NON_ROUND_TRIP_MARKER` set,
+            // The REPLACEMENT CHARACTER has `DecompositionData::NON_ROUND_TRIP_MARKER` set,
             // and that flag needs to be ignored here.
-            if (decomposition & !(BACKWARD_COMBINING_MARKER | NON_ROUND_TRIP_MARKER)) == 0 {
+            if (decomposition
+                & !(DecompositionData::BACKWARD_COMBINING_MARKER
+                    | DecompositionData::NON_ROUND_TRIP_MARKER))
+                == 0
+            {
                 // The character is its own decomposition
                 (c, 0)
             } else {
-                let high_zeros = (decomposition & HIGH_ZEROS_MASK) == 0;
-                let low_zeros = (decomposition & LOW_ZEROS_MASK) == 0;
+                let high_zeros = (decomposition & DecompositionData::HIGH_ZEROS_MASK) == 0;
+                let low_zeros = (decomposition & DecompositionData::LOW_ZEROS_MASK) == 0;
                 if !high_zeros && !low_zeros {
                     // Decomposition into two BMP characters: starter and non-starter
-                    let starter = char_from_u32(decomposition & 0x7FFF);
-                    let combining = char_from_u32((decomposition >> 15) & 0x7FFF);
+                    let starter = char_from_u32(decomposition & DecompositionData::PAIR_CHAR_MASK);
+                    let combining = char_from_u32(
+                        (decomposition >> DecompositionData::PAIR_TRAIL_SHIFT)
+                            & DecompositionData::PAIR_CHAR_MASK,
+                    );
                     self.buffer
                         .push(CharacterAndClass::new_with_placeholder(combining));
                     (starter, 0)
@@ -1199,7 +1240,7 @@ where
                     // we'd still have to check that `c` is in the Hangul syllable
                     // range in order for the subsequent interpretations as `char`
                     // to be safe.
-                    // Alternatively, `FDFA_MARKER` and the Hangul marker could
+                    // Alternatively, `DecompositionData::FDFA_MARKER` and the Hangul marker could
                     // be unified. That would add a branch for Hangul and remove
                     // a branch from singleton decompositions. It seems more
                     // important to favor Hangul syllables than singleton
@@ -1214,7 +1255,7 @@ where
                     // operations on `c` and `decomposition`.
                     let hangul_offset = u32::from(c).wrapping_sub(HANGUL_S_BASE); // SIndex in the spec
                     if hangul_offset < HANGUL_S_COUNT {
-                        debug_assert_eq!(decomposition, 1);
+                        debug_assert_eq!(decomposition, DecompositionData::HANGUL_SYLLABLE_MARKER);
                         // Hangul syllable
                         // The math here comes from page 144 of Unicode 14.0
                         let l = hangul_offset / HANGUL_N_COUNT;
@@ -1225,12 +1266,12 @@ where
                         // within the Hangul jamo block and, therefore, the scalar
                         // value range by construction.
                         self.buffer.push(CharacterAndClass::new_starter(unsafe {
-                            core::char::from_u32_unchecked(HANGUL_V_BASE + v)
+                            char::from_u32_unchecked(HANGUL_V_BASE + v)
                         }));
-                        let first = unsafe { core::char::from_u32_unchecked(HANGUL_L_BASE + l) };
+                        let first = unsafe { char::from_u32_unchecked(HANGUL_L_BASE + l) };
                         if t != 0 {
                             self.buffer.push(CharacterAndClass::new_starter(unsafe {
-                                core::char::from_u32_unchecked(HANGUL_T_BASE + t)
+                                char::from_u32_unchecked(HANGUL_T_BASE + t)
                             }));
                             (first, 2)
                         } else {
@@ -1238,17 +1279,17 @@ where
                         }
                     } else {
                         let singleton = decomposition as u16;
-                        if singleton != FDFA_MARKER {
+                        if singleton != DecompositionData::FDFA_MARKER {
                             // Decomposition into one BMP character
                             let starter = char_from_u16(singleton);
                             (starter, 0)
                         } else {
                             // Special case for the NFKD form of U+FDFA.
-                            self.buffer.extend(FDFA_NFKD.map(|u| {
-                                // SAFETY: `FDFA_NFKD` is known not to contain
+                            self.buffer.extend(DecompositionData::FDFA_NFKD.map(|u| {
+                                // SAFETY: `DecompositionData::FDFA_NFKD` is known not to contain
                                 // surrogates.
                                 CharacterAndClass::new_starter(unsafe {
-                                    core::char::from_u32_unchecked(u32::from(u))
+                                    char::from_u32_unchecked(u32::from(u))
                                 })
                             }));
                             ('\u{0635}', 17)
@@ -1257,10 +1298,17 @@ where
                 } else {
                     debug_assert!(low_zeros);
                     // Only 12 of 14 bits used as of Unicode 16.
-                    let offset = (((decomposition & !(0b11 << 30)) >> 16) as usize) - 1;
+                    let offset = (((decomposition
+                        & !(DecompositionData::NON_ROUND_TRIP_MARKER
+                            | DecompositionData::BACKWARD_COMBINING_MARKER))
+                        >> DecompositionData::COMPLEX_OFFSET_SHIFT)
+                        as usize)
+                        - 1;
                     // Only 3 of 4 bits used as of Unicode 16.
-                    let len_bits = decomposition & 0b1111;
-                    let only_non_starters_in_trail = (decomposition & 0b10000) != 0;
+                    let len_bits = decomposition & DecompositionData::COMPLEX_LENGTH_MASK;
+                    let only_non_starters_in_trail = (decomposition
+                        & DecompositionData::COMPLEX_ONLY_NON_STARTERS_IN_TRAIL_MARKER)
+                        != 0;
                     if offset < self.scalars16.len() {
                         self.push_decomposition16(
                             offset,
@@ -1323,60 +1371,6 @@ where
         slice.sort_by_key(|cc| cc.ccc());
     }
 
-    #[cold]
-    #[inline(never)]
-    fn push_special_decomposition(buffer: &mut CombiningBuffer, c: char) {
-        // The Tibetan special cases are starters that decompose into non-starters.
-        let mapped = match c {
-            '\u{0340}' => {
-                // COMBINING GRAVE TONE MARK
-                CharacterAndClass::new('\u{0300}', CCC_ABOVE)
-            }
-            '\u{0341}' => {
-                // COMBINING ACUTE TONE MARK
-                CharacterAndClass::new('\u{0301}', CCC_ABOVE)
-            }
-            '\u{0343}' => {
-                // COMBINING GREEK KORONIS
-                CharacterAndClass::new('\u{0313}', CCC_ABOVE)
-            }
-            '\u{0344}' => {
-                // COMBINING GREEK DIALYTIKA TONOS
-                buffer.push(CharacterAndClass::new('\u{0308}', CCC_ABOVE));
-                CharacterAndClass::new('\u{0301}', CCC_ABOVE)
-            }
-            '\u{0F73}' => {
-                // TIBETAN VOWEL SIGN II
-                buffer.push(CharacterAndClass::new('\u{0F71}', ccc!(CCC129, 129)));
-                CharacterAndClass::new('\u{0F72}', ccc!(CCC130, 130))
-            }
-            '\u{0F75}' => {
-                // TIBETAN VOWEL SIGN UU
-                buffer.push(CharacterAndClass::new('\u{0F71}', ccc!(CCC129, 129)));
-                CharacterAndClass::new('\u{0F74}', ccc!(CCC132, 132))
-            }
-            '\u{0F81}' => {
-                // TIBETAN VOWEL SIGN REVERSED II
-                buffer.push(CharacterAndClass::new('\u{0F71}', ccc!(CCC129, 129)));
-                CharacterAndClass::new('\u{0F80}', ccc!(CCC130, 130))
-            }
-            '\u{FF9E}' => {
-                // HALFWIDTH KATAKANA VOICED SOUND MARK
-                CharacterAndClass::new('\u{3099}', ccc!(KanaVoicing, 8))
-            }
-            '\u{FF9F}' => {
-                // HALFWIDTH KATAKANA VOICED SOUND MARK
-                CharacterAndClass::new('\u{309A}', ccc!(KanaVoicing, 8))
-            }
-            _ => {
-                // GIGO case
-                debug_assert!(false);
-                CharacterAndClass::new_with_placeholder(REPLACEMENT_CHARACTER)
-            }
-        };
-        buffer.push(mapped);
-    }
-
     fn gather_and_sort_combining(&mut self, combining_start: usize) {
         // Not a `for` loop to avoid holding a mutable reference to `self` across
         // the loop body.
@@ -1390,7 +1384,7 @@ where
                 self.buffer
                     .push(CharacterAndClass::new_with_trie_value(ch_and_trie_val));
             } else {
-                Self::push_special_decomposition(&mut self.buffer, ch_and_trie_val.character);
+                push_special_decomposition(&mut self.buffer, ch_and_trie_val.character);
             }
         }
         // Slicing succeeds by construction; we've always ensured that `combining_start`
@@ -1437,6 +1431,28 @@ where
         Trie<'data>,
         Uax15Policy,
     >,
+}
+
+// `compose` is `pub` by accident. Delegate for semver compat.
+// TODO: (#8707) Remove this in ICU4X 3.0.
+impl<I> Composition<'_, I>
+where
+    I: Iterator<Item = char>,
+{
+    /// Performs canonical composition (including Hangul) on a pair of
+    /// characters or returns `None` if these characters don't compose.
+    /// Composition exclusions are taken into account.
+    #[inline(always)]
+    pub fn compose(&self, starter: char, second: char) -> Option<char> {
+        match second {
+            'a' | 'e' | 'i' | 'o' | 'u' | 'A' | 'E' | 'I' | 'O' | 'U' => {
+                // Filter these out to avoid composing accent followed by vowel,
+                // since those pairs are reversed in the data.
+                None
+            }
+            _ => self.inner.compose(starter, second),
+        }
+    }
 }
 
 impl<I> Iterator for Composition<'_, I>
@@ -1491,6 +1507,16 @@ where
     /// Performs canonical composition (including Hangul) on a pair of
     /// characters or returns `None` if these characters don't compose.
     /// Composition exclusions are taken into account.
+    ///
+    /// It is assumed that the caller has made sure that this does not
+    /// get called with an accent as `starter` and
+    /// `'a' | 'e' | 'i' | 'o' | 'u' | 'A' | 'E' | 'I' | 'O' | 'U'` as
+    /// `second`. When `self` calls this, this is accomplished by
+    /// the structure of the rest of the code ensuring that `starter`
+    /// is indeed a starter (i.e. not an accent). The public wrappers
+    /// instead check that `second` is not one of those ASCII vowels.
+    /// (Not `unsafe`, because failure to uphold this precondition
+    /// is not a memory-safety problem.)
     #[inline(always)]
     pub(crate) fn compose(&self, starter: char, second: char) -> Option<char> {
         self.canonical_compositions.compose(starter, second)
@@ -1543,7 +1569,7 @@ where
                         self.decomposition.buffer.clear();
                         self.decomposition.buffer_pos = 0;
                     }
-                    if ccc == CCC_NOT_REORDERED {
+                    if ccc == CanonicalCombiningClass::NotReordered {
                         // Previous decomposition contains a starter. This must
                         // now become the `unprocessed_starter` for it to have
                         // a chance to compose with the upcoming characters.
@@ -1579,9 +1605,9 @@ where
             }
         }
         let mut starter = '\u{0}'; // The compiler can't figure out this gets overwritten before use.
-                                   // It would be fancier to bundle `starter` and `starter_is_lv` into an encapsulating
-                                   // struct, but that would result in lots of useless assignments to `starter_is_lv`.
-                                   // Using `debug_assert!(!starter_is_lv);` a lot instead.
+        // It would be fancier to bundle `starter` and `starter_is_lv` into an encapsulating
+        // struct, but that would result in lots of useless assignments to `starter_is_lv`.
+        // Using `debug_assert!(!starter_is_lv);` a lot instead.
         let mut starter_is_lv = false;
 
         // The point of having this boolean is to have only one call site to
@@ -1644,7 +1670,7 @@ where
                         .drain(0..self.decomposition.buffer_pos);
                 }
                 self.decomposition.buffer_pos = 0;
-                if most_recent_skipped_ccc == CCC_NOT_REORDERED {
+                if most_recent_skipped_ccc == CanonicalCombiningClass::NotReordered {
                     // We failed to compose a starter. Discontiguous match not allowed.
                     // We leave the starter in `buffer` for `next()` to find.
                     return Some(starter);
@@ -1658,7 +1684,7 @@ where
                     .get(i)
                     .map(|c| c.character_and_ccc())
                 {
-                    if ccc == CCC_NOT_REORDERED {
+                    if ccc == CanonicalCombiningClass::NotReordered {
                         // Discontiguous match not allowed.
                         return Some(starter);
                     }
@@ -1687,8 +1713,7 @@ where
                 return Some(starter);
             }
             // Now we need to check if composition with an upcoming starter is possible.
-            #[expect(clippy::unwrap_used)]
-            if self.decomposition.pending.is_some() {
+            if let Some(pending) = self.decomposition.pending.take() {
                 // We know that `pending_starter` decomposes to start with a starter.
                 // Otherwise, it would have been moved to `self.decomposition.buffer`
                 // by `self.decomposing_next()`. We do this set lookup here in order
@@ -1696,14 +1721,13 @@ where
                 // Note that this check has to happen _after_ checking that `pending`
                 // holds a character, because this flag isn't defined to be meaningful
                 // when `pending` isn't holding a character.
-                let pending = self.decomposition.pending.as_ref().unwrap();
                 if !pending.can_combine_backwards() {
                     // Won't combine backwards anyway.
+                    self.decomposition.pending = Some(pending);
                     return Some(starter);
                 }
-                // Consume what we peeked. `unwrap` OK, because we checked `is_some()`
-                // above.
-                undecomposed_starter = self.decomposition.pending.take().unwrap();
+                // Consume what we peeked.
+                undecomposed_starter = pending;
                 // The following line is OK, because we're about to loop back
                 // to `self.decomposition.decomposing_next(c);`, which will
                 // restore the between-`next()`-calls invariant of `pending`
@@ -1743,7 +1767,7 @@ macro_rules! composing_normalize_to {
         ) -> core::fmt::Result {
             $prolog
             let mut $composition = $self.normalize_iter_private::<_, Trie, Uax15Policy>($text.$chars_with_trie($self.trie()));
-            let _ = $composition.decomposition.init(); // Discard the U+0000.
+            $composition.decomposition.init(); // Discard the U+0000; see `DecompositionInner::new_with_supplements`.
 
             for cc in $composition.decomposition.buffer.drain(..) {
                 $sink.write_char(cc.character())?;
@@ -1762,7 +1786,7 @@ macro_rules! composing_normalize_to {
                     // We don't know if a `REPLACEMENT_CHARACTER` occurred in the slice or
                     // was returned in response to an error by the iterator. Assume the
                     // latter for correctness even though it pessimizes the former.
-                    if $always_valid_utf || $undecomposed_starter.character != REPLACEMENT_CHARACTER {
+                    if $always_valid_utf || $undecomposed_starter.character != char::REPLACEMENT_CHARACTER {
                         let $pending_slice = &$text[$text.len() - $composition.decomposition.delegate.$as_slice().len() - $undecomposed_starter.character.$len_utf()..];
                         // The `$fast` block must either:
                         // 1. Return due to reaching EOF
@@ -1801,7 +1825,7 @@ macro_rules! composing_normalize_to {
                             continue;
                         }
                         let mut most_recent_skipped_ccc = ccc;
-                        if most_recent_skipped_ccc == CCC_NOT_REORDERED {
+                        if most_recent_skipped_ccc == CanonicalCombiningClass::NotReordered {
                             // We failed to compose a starter. Discontiguous match not allowed.
                             // Write the current `starter` we've been composing, make the unmatched
                             // starter in the buffer the new `starter` (we know it's been decomposed)
@@ -1826,7 +1850,7 @@ macro_rules! composing_normalize_to {
                             .get(i)
                             .map(|c| c.character_and_ccc())
                         {
-                            if ccc == CCC_NOT_REORDERED {
+                            if ccc == CanonicalCombiningClass::NotReordered {
                                 // Discontiguous match not allowed.
                                 $sink.write_char(starter)?;
                                 for cc in $composition.decomposition.buffer.drain(..i) {
@@ -1946,7 +1970,7 @@ macro_rules! decomposing_normalize_to {
             $prolog
 
             let mut $decomposition = $self.normalize_iter_private::<_, Trie, Uax15Policy>($text.$chars_with_trie($self.trie()));
-            let _ = $decomposition.init(); // Discard the U+0000.
+            $decomposition.init(); // Discard the U+0000; see `DecompositionInner::new_with_supplements`.
 
             $outer: loop {
                 for cc in $decomposition.buffer.drain(..) {
@@ -1990,16 +2014,19 @@ macro_rules! decomposing_normalize_to {
                     let decomposition = $undecomposed_starter.trie_val;
                     // The REPLACEMENT CHARACTER has `NON_ROUND_TRIP_MARKER` set,
                     // and that flag needs to be ignored here.
-                    if unlikely((decomposition & !(BACKWARD_COMBINING_MARKER | NON_ROUND_TRIP_MARKER)) == 0) {
+                    if unlikely((decomposition & !(DecompositionData::BACKWARD_COMBINING_MARKER | DecompositionData::NON_ROUND_TRIP_MARKER)) == 0) {
                         // The character is its own decomposition
                         $sink.write_char(c)?;
                     } else {
-                        let high_zeros = (decomposition & HIGH_ZEROS_MASK) == 0;
-                        let low_zeros = (decomposition & LOW_ZEROS_MASK) == 0;
+                        let high_zeros = (decomposition & DecompositionData::HIGH_ZEROS_MASK) == 0;
+                        let low_zeros = (decomposition & DecompositionData::LOW_ZEROS_MASK) == 0;
                         if !high_zeros && !low_zeros {
                             // Decomposition into two BMP characters: starter and non-starter
-                            let starter = char_from_u32(decomposition & 0x7FFF);
-                            let combining = char_from_u32((decomposition >> 15) & 0x7FFF);
+                            let starter = char_from_u32(decomposition & DecompositionData::PAIR_CHAR_MASK);
+                            let combining = char_from_u32(
+                                (decomposition >> DecompositionData::PAIR_TRAIL_SHIFT)
+                                    & DecompositionData::PAIR_CHAR_MASK,
+                            );
                             $sink.write_char(starter)?;
                             $sink.write_char(combining)?;
                         } else if high_zeros {
@@ -2023,7 +2050,7 @@ macro_rules! decomposing_normalize_to {
                             // operations on `c` and `decomposition`.
                             let hangul_offset = u32::from(c).wrapping_sub(HANGUL_S_BASE); // SIndex in the spec
                             if hangul_offset < HANGUL_S_COUNT {
-                                debug_assert_eq!(decomposition, 1);
+                                debug_assert_eq!(decomposition, DecompositionData::HANGUL_SYLLABLE_MARKER);
                                 // Hangul syllable
                                 // The math here comes from page 144 of Unicode 14.0
                                 let l = hangul_offset / HANGUL_N_COUNT;
@@ -2033,64 +2060,85 @@ macro_rules! decomposing_normalize_to {
                                 // The unsafe blocks here are OK, because the values stay
                                 // within the Hangul jamo block and, therefore, the scalar
                                 // value range by construction.
-                                $sink.write_char(unsafe { core::char::from_u32_unchecked(HANGUL_L_BASE + l) })?;
+                                $sink.write_char(unsafe { char::from_u32_unchecked(HANGUL_L_BASE + l) })?;
                                 $sink.write_char(unsafe {
-                                    core::char::from_u32_unchecked(HANGUL_V_BASE + v)
+                                    char::from_u32_unchecked(HANGUL_V_BASE + v)
                                 })?;
                                 if t != 0 {
                                     $sink.write_char(unsafe {
-                                        core::char::from_u32_unchecked(HANGUL_T_BASE + t)
+                                        char::from_u32_unchecked(HANGUL_T_BASE + t)
                                     })?;
                                 }
                             } else {
                                 let singleton = decomposition as u16;
-                                if singleton != FDFA_MARKER {
+                                if singleton != DecompositionData::FDFA_MARKER {
                                     // Decomposition into one BMP character
                                     let starter = char_from_u16(singleton);
                                     $sink.write_char(starter)?;
                                 } else {
                                     // Special case for the NFKD form of U+FDFA.
                                     $sink.write_char('\u{0635}')?;
-                                    for u in FDFA_NFKD {
+                                    for u in DecompositionData::FDFA_NFKD {
                                         // SAFETY: `FDFA_NFKD` is known not to contain
                                         // surrogates.
-                                        $sink.write_char(unsafe { core::char::from_u32_unchecked(u32::from(u)) })?;
+                                        $sink.write_char(unsafe { char::from_u32_unchecked(u32::from(u)) })?;
                                     }
                                 }
                             }
                         } else {
                             debug_assert!(low_zeros);
                             // Only 12 of 14 bits used as of Unicode 16.
-                            let offset = (((decomposition & !(0b11 << 30)) >> 16) as usize) - 1;
+                            let offset = (((decomposition
+                                & !(DecompositionData::NON_ROUND_TRIP_MARKER
+                                    | DecompositionData::BACKWARD_COMBINING_MARKER))
+                                >> DecompositionData::COMPLEX_OFFSET_SHIFT)
+                                as usize)
+                                - 1;
                             // Only 3 of 4 bits used as of Unicode 16.
-                            let len_bits = decomposition & 0b1111;
-                            if let Some(subslice) = $decomposition.scalars16.get_subslice(offset..offset+((len_bits + 2) as usize)) {
-                                for u in subslice.iter() {
-                                    $sink.write_char(char_from_u16(u))?;
+                            let len_bits = (decomposition & DecompositionData::COMPLEX_LENGTH_MASK) as usize;
+                            // Choose the table by range comparisons like `decomposing_next` does
+                            // so that GIGO data cannot cause subtraction underflow.
+                            let scalars16_len = $decomposition.scalars16.len();
+                            let scalars24_end = scalars16_len + $decomposition.scalars24.len();
+                            let supplementary_scalars16_end = scalars24_end + $decomposition.supplementary_scalars16.len();
+                            if offset < scalars16_len {
+                                if let Some(subslice) = $decomposition.scalars16.get_subslice(offset..offset + len_bits + 2) {
+                                    for u in subslice.iter() {
+                                        $sink.write_char(char_from_u16(u))?;
+                                    }
+                                } else {
+                                    // GIGO case
+                                    debug_assert!(false);
                                 }
-                            } else {
-                                let offset = offset - $decomposition.scalars16.len();
-                                if let Some(subslice) = $decomposition.scalars24.get_subslice(offset..offset+((len_bits + 1) as usize)) {
+                            } else if offset < scalars24_end {
+                                let offset = offset - scalars16_len;
+                                if let Some(subslice) = $decomposition.scalars24.get_subslice(offset..offset + len_bits + 1) {
                                     for c in subslice.iter() {
                                         $sink.write_char(c)?;
                                     }
                                 } else {
-                                    let offset = offset - $decomposition.scalars24.len();
-                                    if let Some(subslice) = $decomposition.supplementary_scalars16.get_subslice(offset..offset+((len_bits + 2) as usize)) {
-                                        for u in subslice.iter() {
-                                            $sink.write_char(char_from_u16(u))?;
-                                        }
-                                    } else {
-                                        let offset = offset - $decomposition.supplementary_scalars16.len();
-                                        if let Some(subslice) = $decomposition.supplementary_scalars24.get_subslice(offset..offset+((len_bits + 1) as usize)) {
-                                            for c in subslice.iter() {
-                                                $sink.write_char(c)?;
-                                            }
-                                        } else {
-                                            // GIGO case
-                                            debug_assert!(false);
-                                        }
+                                    // GIGO case
+                                    debug_assert!(false);
+                                }
+                            } else if offset < supplementary_scalars16_end {
+                                let offset = offset - scalars24_end;
+                                if let Some(subslice) = $decomposition.supplementary_scalars16.get_subslice(offset..offset + len_bits + 2) {
+                                    for u in subslice.iter() {
+                                        $sink.write_char(char_from_u16(u))?;
                                     }
+                                } else {
+                                    // GIGO case
+                                    debug_assert!(false);
+                                }
+                            } else {
+                                let offset = offset - supplementary_scalars16_end;
+                                if let Some(subslice) = $decomposition.supplementary_scalars24.get_subslice(offset..offset + len_bits + 1) {
+                                    for c in subslice.iter() {
+                                        $sink.write_char(c)?;
+                                    }
+                                } else {
+                                    // GIGO case
+                                    debug_assert!(false);
                                 }
                             }
                         }
@@ -2237,7 +2285,7 @@ macro_rules! normalizer_methods {
             });
             // SAFETY: The normalization check also checks for
             // UTF-8 well-formedness.
-            (unsafe { core::str::from_utf8_unchecked(head) }, tail)
+            (unsafe { str::from_utf8_unchecked(head) }, tail)
         }
 
         /// Return the index a slice of potentially-invalid UTF-8 is normalized up to
@@ -2307,7 +2355,7 @@ impl DecomposingNormalizerBorrowed<'static> {
                 + provider::Baked::SINGLETON_NORMALIZER_NFD_TABLES_V1
                     .scalars24
                     .const_len()
-                <= 0xFFF,
+                <= DecompositionTables::MAX_COMBINED_LEN,
             "future extension"
         );
 
@@ -2340,7 +2388,7 @@ impl DecomposingNormalizerBorrowed<'static> {
                 + provider::Baked::SINGLETON_NORMALIZER_NFKD_TABLES_V1
                     .scalars24
                     .const_len()
-                <= 0xFFF,
+                <= DecompositionTables::MAX_COMBINED_LEN,
             "future extension"
         );
 
@@ -2393,7 +2441,7 @@ impl DecomposingNormalizerBorrowed<'static> {
                 + provider::Baked::SINGLETON_NORMALIZER_NFKD_TABLES_V1
                     .scalars24
                     .const_len()
-                <= 0xFFF,
+                <= DecompositionTables::MAX_COMBINED_LEN,
             "future extension"
         );
 
@@ -2454,11 +2502,12 @@ impl<'data> DecomposingNormalizerBorrowed<'data> {
         let mut ret = Decomposition {
             inner: self.normalize_iter_private(CharIterWithTrie::new(iter, self.trie())),
         };
-        ret.inner.init(); // Discard the U+0000.
+        ret.inner.init(); // Discard the U+0000; see `DecompositionInner::new_with_supplements`.
         ret
     }
 
-    /// There's an extra U+FFFD at the start. The caller must deal with it.
+    /// There's an extra U+0000 at the start. The caller must deal with it;
+    /// see `DecompositionInner::new_with_supplements`.
     #[inline(always)]
     fn normalize_iter_private<
         I: Iterator<Item = (char, u32)> + WithTrie<'data, T, u32>,
@@ -2497,7 +2546,7 @@ impl<'data> DecomposingNormalizerBorrowed<'data> {
                         continue 'fast;
                     }
 
-                    // Try to handle a single  combining mark followed by a starter in a way
+                    // Try to handle a single combining mark followed by a starter in a way
                     // that avoids `decomposition.buffer`.
 
                     if likely(trie_value_indicates_non_decomposing_non_starter(trie_val)) {
@@ -2531,7 +2580,7 @@ impl<'data> DecomposingNormalizerBorrowed<'data> {
                                 // Narrowing `trie_value` to `u8` is OK, because we already checked
                                 // `decomposition_starts_with_non_starter`.
                                 debug_assert!(trie_value_has_ccc(trie_val));
-                                decomposition.buffer.push(CharacterAndClass::new(upcoming, CanonicalCombiningClass::from_icu4c_value(trie_val as u8)));
+                                decomposition.buffer.push(CharacterAndClass::new(upcoming, CanonicalCombiningClass(trie_val as u8)));
 
                                 decomposition.pending = Some(CharacterAndTrieValue::new(after_mark, after_mark_trie_value));
                                 decomposition.gather_and_sort_combining(0);
@@ -2597,7 +2646,7 @@ impl<'data> DecomposingNormalizerBorrowed<'data> {
         {
             'fast: loop {
                 if let Some((mut upcoming, mut trie_val)) = decomposition.delegate.next() {
-                    if starter_and_decomposes_to_self_except_replacement(trie_val) {
+                    if starter_and_decomposes_to_self_except_replacement(upcoming, trie_val) {
                         // Note: The trie value of the REPLACEMENT CHARACTER is
                         // intentionally formatted to fail the
                         // `starter_and_decomposes_to_self` test even though it
@@ -2607,7 +2656,7 @@ impl<'data> DecomposingNormalizerBorrowed<'data> {
                         continue 'fast;
                     }
 
-                    // Try to handle a single  combining mark followed by a starter in a way
+                    // Try to handle a single combining mark followed by a starter in a way
                     // that avoids `decomposition.buffer`.
 
                     if likely(trie_value_indicates_non_decomposing_non_starter(trie_val)) {
@@ -2615,7 +2664,7 @@ impl<'data> DecomposingNormalizerBorrowed<'data> {
                         #[expect(clippy::never_loop)]
                         loop {
                             if let Some((after_mark, after_mark_trie_value)) = decomposition.delegate.next() {
-                                if likely(starter_and_decomposes_to_self_except_replacement(after_mark_trie_value)) {
+                                if likely(starter_and_decomposes_to_self_except_replacement(after_mark, after_mark_trie_value)) {
                                     continue 'fast;
                                 }
                                 if likely(!decomposition_starts_with_non_starter(after_mark_trie_value)) {
@@ -2639,28 +2688,28 @@ impl<'data> DecomposingNormalizerBorrowed<'data> {
                                     - decomposition.delegate.as_slice().len()
                                     - upcoming.len_utf8()
                                     - after_mark.len_utf8()];
-                                sink.write_str(unsafe { core::str::from_utf8_unchecked(consumed_so_far_slice) } )?;
+                                sink.write_str(unsafe { str::from_utf8_unchecked(consumed_so_far_slice) } )?;
 
                                 debug_assert!(decomposition.buffer.is_empty());
 
                                 // Narrowing `trie_value` to `u8` is OK, because we already checked
                                 // `decomposition_starts_with_non_starter`.
                                 debug_assert!(trie_value_has_ccc(trie_val));
-                                decomposition.buffer.push(CharacterAndClass::new(upcoming, CanonicalCombiningClass::from_icu4c_value(trie_val as u8)));
+                                decomposition.buffer.push(CharacterAndClass::new(upcoming, CanonicalCombiningClass(trie_val as u8)));
 
                                 decomposition.pending = Some(CharacterAndTrieValue::new(after_mark, after_mark_trie_value));
                                 decomposition.gather_and_sort_combining(0);
                                 continue 'outer;
                             }
                             // End of stream
-                            sink.write_str(unsafe { core::str::from_utf8_unchecked(pending_slice) } )?;
+                            sink.write_str(unsafe { str::from_utf8_unchecked(pending_slice) } )?;
                             return Ok(());
                         }
                     }
                     // End skipping over single combining mark
 
                     let upcoming_with_trie_value = CharacterAndTrieValue::new(upcoming, trie_val);
-                    if unlikely(upcoming == REPLACEMENT_CHARACTER) {
+                    if unlikely(upcoming == char::REPLACEMENT_CHARACTER) {
                         // We might have an error, so fall out of the fast path.
 
                         // Since the U+FFFD might signify an error, we can't
@@ -2668,9 +2717,9 @@ impl<'data> DecomposingNormalizerBorrowed<'data> {
                         #[expect(clippy::indexing_slicing)]
                         let mut consumed_so_far = pending_slice[..pending_slice.len() - decomposition.delegate.as_slice().len()].chars();
                         let back = consumed_so_far.next_back();
-                        debug_assert_eq!(back, Some(REPLACEMENT_CHARACTER));
+                        debug_assert_eq!(back, Some(char::REPLACEMENT_CHARACTER));
                         let consumed_so_far_slice = consumed_so_far.as_slice();
-                        sink.write_str(unsafe { core::str::from_utf8_unchecked(consumed_so_far_slice) } )?;
+                        sink.write_str(unsafe { str::from_utf8_unchecked(consumed_so_far_slice) } )?;
 
                         // We could call `gather_and_sort_combining` here and
                         // `continue 'outer`, but this should be better for code
@@ -2684,7 +2733,7 @@ impl<'data> DecomposingNormalizerBorrowed<'data> {
                     let consumed_so_far_slice = &pending_slice[..pending_slice.len()
                         - decomposition.delegate.as_slice().len()
                         - upcoming.len_utf8()];
-                    sink.write_str(unsafe { core::str::from_utf8_unchecked(consumed_so_far_slice) } )?;
+                    sink.write_str(unsafe { str::from_utf8_unchecked(consumed_so_far_slice) } )?;
 
                     // Now let's figure out if we got a starter or a non-starter.
                     if decomposition_starts_with_non_starter(
@@ -2701,7 +2750,7 @@ impl<'data> DecomposingNormalizerBorrowed<'data> {
                     break 'fast;
                 }
                 // End of stream
-                sink.write_str(unsafe { core::str::from_utf8_unchecked(pending_slice) } )?;
+                sink.write_str(unsafe { str::from_utf8_unchecked(pending_slice) } )?;
                 return Ok(());
             }
         },
@@ -2853,7 +2902,7 @@ impl<'data> DecomposingNormalizerBorrowed<'data> {
                                     // Narrowing `trie_value` to `u8` is OK, because we already checked
                                     // `decomposition_starts_with_non_starter`.
                                     debug_assert!(trie_value_has_ccc(trie_value));
-                                    decomposition.buffer.push(CharacterAndClass::new(upcoming, CanonicalCombiningClass::from_icu4c_value(trie_value as u8)));
+                                    decomposition.buffer.push(CharacterAndClass::new(upcoming, CanonicalCombiningClass(trie_value as u8)));
 
                                     // Sync with main iterator
                                     // SAFETY: `ptr` and `end` have been derived from the same allocation
@@ -2903,18 +2952,7 @@ impl<'data> DecomposingNormalizerBorrowed<'data> {
                                         upcoming32 = (upcoming32 << 10) + u32::from(low)
                                             - (((0xD800u32 << 10) - 0x10000u32) + 0xDC00u32);
                                         // Successfully-paired surrogate. Read from the trie again.
-                                        trie_value = {
-                                            // Semantically, this bit of conditional compilation makes no sense.
-                                            // The purpose is to keep LLVM seeing the untyped trie case the way
-                                            // it did before so as not to regress the performance of the untyped
-                                            // case due to unintuitive optimizer effects. If you care about the
-                                            // perf of the untyped trie case and have better ideas, please try
-                                            // something better.
-                                            #[cfg(feature = "serde")]
-                                            {decomposition.delegate.trie().code_point(upcoming32)}
-                                            #[cfg(not(feature = "serde"))]
-                                            {decomposition.delegate.trie().supplementary(upcoming32)}
-                                        };
+                                        trie_value = decomposition.delegate.trie().supplementary(upcoming32);
                                         if likely(starter_and_decomposes_to_self_impl(trie_value)) {
                                             continue 'fast;
                                         }
@@ -3037,9 +3075,13 @@ impl DecomposingNormalizer {
     {
         let decompositions: DataPayload<NormalizerNfdDataV1> =
             provider.load(Default::default())?.payload;
+        #[cfg(feature = "serde")]
+        let decompositions = provider::decomposition_data_with_fast_trie(decompositions);
         let tables: DataPayload<NormalizerNfdTablesV1> = provider.load(Default::default())?.payload;
 
-        if tables.get().scalars16.len() + tables.get().scalars24.len() > 0xFFF {
+        if tables.get().scalars16.len() + tables.get().scalars24.len()
+            > DecompositionTables::MAX_COMBINED_LEN
+        {
             // The data is from a future where there exists a normalization flavor whose
             // complex decompositions take more than 0xFFF but fewer than 0x1FFF code points
             // of space. If a good use case from such a decomposition flavor arises, we can
@@ -3051,8 +3093,23 @@ impl DecomposingNormalizer {
             );
         }
 
+        // The normalization methods assume the trie type `Trie`.
+        if <&Trie>::try_from(&decompositions.get().trie).is_err() {
+            return Err(
+                DataError::custom("incorrect trie type").with_marker(NormalizerNfdDataV1::INFO)
+            );
+        }
         let cap = decompositions.get().passthrough_cap;
         if cap > 0x0300 {
+            return Err(DataError::custom("invalid").with_marker(NormalizerNfdDataV1::INFO));
+        }
+        // SAFETY invariant: U+FFFD must have `NON_ROUND_TRIP_MARKER` set in the trie so that
+        // UTF-8 decoding errors (which yield U+FFFD) never pass the fast-path passthrough checks
+        // in `normalize_utf8_to` before `str::from_utf8_unchecked`.
+        if (decompositions.get().trie.get(char::REPLACEMENT_CHARACTER)
+            & DecompositionData::NON_ROUND_TRIP_MARKER)
+            == 0
+        {
             return Err(DataError::custom("invalid").with_marker(NormalizerNfdDataV1::INFO));
         }
         if cap < 0x80 {
@@ -3100,6 +3157,8 @@ impl DecomposingNormalizer {
     {
         let decompositions: DataPayload<NormalizerNfkdDataV1> =
             provider.load(Default::default())?.payload;
+        #[cfg(feature = "serde")]
+        let decompositions = provider::decomposition_data_with_fast_trie(decompositions);
         let tables: DataPayload<NormalizerNfdTablesV1> = provider.load(Default::default())?.payload;
         let supplementary_tables: DataPayload<NormalizerNfkdTablesV1> =
             provider.load(Default::default())?.payload;
@@ -3108,7 +3167,7 @@ impl DecomposingNormalizer {
             + tables.get().scalars24.len()
             + supplementary_tables.get().scalars16.len()
             + supplementary_tables.get().scalars24.len()
-            > 0xFFF
+            > DecompositionTables::MAX_COMBINED_LEN
         {
             // The data is from a future where there exists a normalization flavor whose
             // complex decompositions take more than 0xFFF but fewer than 0x1FFF code points
@@ -3121,12 +3180,27 @@ impl DecomposingNormalizer {
             );
         }
 
+        // The normalization methods assume the trie type `Trie`.
+        if <&Trie>::try_from(&decompositions.get().trie).is_err() {
+            return Err(
+                DataError::custom("incorrect trie type").with_marker(NormalizerNfkdDataV1::INFO)
+            );
+        }
         let cap = decompositions.get().passthrough_cap;
         if cap > 0x0300 {
             return Err(DataError::custom("invalid").with_marker(NormalizerNfkdDataV1::INFO));
         }
+        // SAFETY invariant: U+FFFD must have `NON_ROUND_TRIP_MARKER` set in the trie so that
+        // UTF-8 decoding errors (which yield U+FFFD) never pass the fast-path passthrough checks
+        // in `normalize_utf8_to` before `str::from_utf8_unchecked`.
+        if (decompositions.get().trie.get(char::REPLACEMENT_CHARACTER)
+            & DecompositionData::NON_ROUND_TRIP_MARKER)
+            == 0
+        {
+            return Err(DataError::custom("invalid").with_marker(NormalizerNfkdDataV1::INFO));
+        }
         if cap < 0x80 {
-            return Err(DataError::custom("invalid").with_marker(NormalizerNfdDataV1::INFO));
+            return Err(DataError::custom("invalid").with_marker(NormalizerNfkdDataV1::INFO));
         }
         let decomposition_capped = cap.min(0xC0);
         let composition_capped = cap.min(0x0300);
@@ -3175,7 +3249,7 @@ impl DecomposingNormalizer {
             + tables.get().scalars24.len()
             + supplementary_tables.get().scalars16.len()
             + supplementary_tables.get().scalars24.len()
-            > 0xFFF
+            > DecompositionTables::MAX_COMBINED_LEN
         {
             // The data is from a future where there exists a normalization flavor whose
             // complex decompositions take more than 0xFFF but fewer than 0x1FFF code points
@@ -3190,6 +3264,15 @@ impl DecomposingNormalizer {
 
         let cap = decompositions.get().passthrough_cap;
         if cap > 0x0300 {
+            return Err(DataError::custom("invalid").with_marker(NormalizerUts46DataV1::INFO));
+        }
+        // SAFETY invariant: U+FFFD must have `NON_ROUND_TRIP_MARKER` set in the trie so that
+        // UTF-8 decoding errors (which yield U+FFFD) never pass the fast-path passthrough checks
+        // in `normalize_utf8_to` before `str::from_utf8_unchecked`.
+        if (decompositions.get().trie.get(char::REPLACEMENT_CHARACTER)
+            & DecompositionData::NON_ROUND_TRIP_MARKER)
+            == 0
+        {
             return Err(DataError::custom("invalid").with_marker(NormalizerUts46DataV1::INFO));
         }
         // Can be below 0x80!
@@ -3279,22 +3362,23 @@ impl<'data> ComposingNormalizerBorrowed<'data> {
     /// Wraps a delegate iterator into a composing iterator
     /// adapter by using the data already held by this normalizer.
     #[inline]
-    pub fn normalize_iter<I: Iterator<Item = char>>(&'data self, iter: I) -> Composition<'data, I> {
+    pub fn normalize_iter<I: Iterator<Item = char>>(&self, iter: I) -> Composition<'data, I> {
         let mut ret = Composition {
             inner: self.normalize_iter_private(CharIterWithTrie::new(iter, self.trie())),
         };
-        ret.inner.decomposition.init(); // Discard the U+0000.
+        ret.inner.decomposition.init(); // Discard the U+0000; see `DecompositionInner::new_with_supplements`.
         ret
     }
 
-    /// There's an extra U+FFFD at the start. The caller must deal with it.
+    /// There's an extra U+0000 at the start. The caller must deal with it;
+    /// see `DecompositionInner::new_with_supplements`.
     #[inline(always)]
     fn normalize_iter_private<
         I: Iterator<Item = (char, u32)> + WithTrie<'data, T, u32>,
         T: AbstractCodePointTrie<'data, u32> + 'data,
         P: IteratorPolicy,
     >(
-        &'data self,
+        &self,
         iter: I,
     ) -> CompositionInner<'data, I, T, P> {
         CompositionInner::new(
@@ -3400,7 +3484,7 @@ impl<'data> ComposingNormalizerBorrowed<'data> {
                     // We need to fall off the fast path.
 
                     let upcoming_with_trie_value = CharacterAndTrieValue::new(upcoming, trie_val);
-                    if unlikely(upcoming == REPLACEMENT_CHARACTER) {
+                    if unlikely(upcoming == char::REPLACEMENT_CHARACTER) {
                         // Can't tell if this is an error or a literal U+FFFD in
                         // the input. Assuming the former to be sure.
 
@@ -3409,10 +3493,10 @@ impl<'data> ComposingNormalizerBorrowed<'data> {
                         #[expect(clippy::indexing_slicing)]
                         let mut consumed_so_far = pending_slice[..pending_slice.len() - composition.decomposition.delegate.as_slice().len()].chars();
                         let back = consumed_so_far.next_back();
-                        debug_assert_eq!(back, Some(REPLACEMENT_CHARACTER));
+                        debug_assert_eq!(back, Some(char::REPLACEMENT_CHARACTER));
                         let consumed_so_far_slice = consumed_so_far.as_slice();
-                        sink.write_str(unsafe { core::str::from_utf8_unchecked(consumed_so_far_slice) })?;
-                        undecomposed_starter = CharacterAndTrieValue::new(REPLACEMENT_CHARACTER, 0);
+                        sink.write_str(unsafe { str::from_utf8_unchecked(consumed_so_far_slice) })?;
+                        undecomposed_starter = CharacterAndTrieValue::new(char::REPLACEMENT_CHARACTER, 0);
                         composition.decomposition.pending = None;
                         break 'fast;
                     }
@@ -3430,11 +3514,11 @@ impl<'data> ComposingNormalizerBorrowed<'data> {
                         undecomposed_starter = CharacterAndTrieValue::new(undecomposed, undecomposed_trie_val);
                     }
                     let consumed_so_far_slice = consumed_so_far.as_slice();
-                    sink.write_str(unsafe { core::str::from_utf8_unchecked(consumed_so_far_slice)})?;
+                    sink.write_str(unsafe { str::from_utf8_unchecked(consumed_so_far_slice)})?;
                     break 'fast;
                 }
                 // End of stream
-                sink.write_str(unsafe { core::str::from_utf8_unchecked(pending_slice) })?;
+                sink.write_str(unsafe { str::from_utf8_unchecked(pending_slice) })?;
                 return Ok(());
             }
         },
@@ -3570,18 +3654,7 @@ impl<'data> ComposingNormalizerBorrowed<'data> {
                                             upcoming32 = (upcoming32 << 10) + u32::from(low)
                                                 - (((0xD800u32 << 10) - 0x10000u32) + 0xDC00u32);
                                             // Successfully-paired surrogate. Read from the trie again.
-                                            trie_value = {
-                                                // Semantically, this bit of conditional compilation makes no sense.
-                                                // The purpose is to keep LLVM seeing the untyped trie case the way
-                                                // it did before so as not to regress the performance of the untyped
-                                                // case due to unintuitive optimizer effects. If you care about the
-                                                // perf of the untyped trie case and have better ideas, please try
-                                                // something better.
-                                                #[cfg(feature = "serde")]
-                                                {composition.decomposition.delegate.trie().code_point(upcoming32)}
-                                                #[cfg(not(feature = "serde"))]
-                                                {composition.decomposition.delegate.trie().supplementary(upcoming32)}
-                                            };
+                                            trie_value = composition.decomposition.delegate.trie().supplementary(upcoming32);
                                             if likely(potential_passthrough_and_cannot_combine_backwards(trie_value)) {
                                                 // Fast-track succeeded!
                                                 continue 'fast;
@@ -3595,7 +3668,7 @@ impl<'data> ComposingNormalizerBorrowed<'data> {
                                 // unpaired surrogate
                                 upcoming32 = 0xFFFD; // Safe value for `char::from_u32_unchecked` and matches later potential error check.
                                 // trie_value already holds a decomposition to U+FFFD.
-                                debug_assert_eq!(trie_value, NON_ROUND_TRIP_MARKER | BACKWARD_COMBINING_MARKER | 0xFFFD);
+                                debug_assert_eq!(trie_value, DecompositionData::NON_ROUND_TRIP_MARKER | DecompositionData::BACKWARD_COMBINING_MARKER | 0xFFFD);
                                 break 'surrogateloop;
                             }
 
@@ -3684,15 +3757,21 @@ impl ComposingNormalizer {
         ComposingNormalizerBorrowed::new_nfc()
     }
 
-    icu_provider::gen_buffer_data_constructors!(
-        () -> error: DataError,
-        functions: [
-            new_nfc: skip,
-            try_new_nfc_with_buffer_provider,
-            try_new_nfc_unstable,
-            Self,
-        ]
-    );
+    #[doc = icu_provider::gen_buffer_unstable_docs!(BUFFER, Self::new_nfc)]
+    #[cfg(feature = "serde")]
+    pub fn try_new_nfc_with_buffer_provider(
+        provider: &(impl BufferProvider + ?Sized),
+    ) -> Result<Self, DataError> {
+        let decomposing_normalizer =
+            DecomposingNormalizer::try_new_nfd_with_buffer_provider(provider)?;
+
+        Ok(ComposingNormalizer {
+            decomposing_normalizer,
+            canonical_compositions: CanonicalCompositionsPayload::try_load_with_legacy_fallback(
+                &provider.as_deserializing(),
+            )?,
+        })
+    }
 
     #[doc = icu_provider::gen_buffer_unstable_docs!(UNSTABLE, Self::new_nfc)]
     pub fn try_new_nfc_unstable<D>(provider: &D) -> Result<Self, DataError>
@@ -3723,15 +3802,21 @@ impl ComposingNormalizer {
         ComposingNormalizerBorrowed::new_nfkc()
     }
 
-    icu_provider::gen_buffer_data_constructors!(
-        () -> error: DataError,
-        functions: [
-            new_nfkc: skip,
-            try_new_nfkc_with_buffer_provider,
-            try_new_nfkc_unstable,
-            Self,
-        ]
-    );
+    #[doc = icu_provider::gen_buffer_unstable_docs!(BUFFER, Self::new_nfkc)]
+    #[cfg(feature = "serde")]
+    pub fn try_new_nfkc_with_buffer_provider(
+        provider: &(impl BufferProvider + ?Sized),
+    ) -> Result<Self, DataError> {
+        let decomposing_normalizer =
+            DecomposingNormalizer::try_new_nfkd_with_buffer_provider(provider)?;
+
+        Ok(ComposingNormalizer {
+            decomposing_normalizer,
+            canonical_compositions: CanonicalCompositionsPayload::try_load_with_legacy_fallback(
+                &provider.as_deserializing(),
+            )?,
+        })
+    }
 
     #[doc = icu_provider::gen_buffer_unstable_docs!(UNSTABLE, Self::new_nfkc)]
     pub fn try_new_nfkc_unstable<D>(provider: &D) -> Result<Self, DataError>
@@ -3750,6 +3835,23 @@ impl ComposingNormalizer {
         Ok(ComposingNormalizer {
             decomposing_normalizer,
             canonical_compositions: CanonicalCompositionsPayload::Current(canonical_compositions),
+        })
+    }
+
+    #[doc = icu_provider::gen_buffer_unstable_docs!(BUFFER, Self::new_uts46)]
+    #[cfg(feature = "serde")]
+    pub(crate) fn try_new_uts46_with_buffer_provider(
+        provider: &(impl BufferProvider + ?Sized),
+    ) -> Result<Self, DataError> {
+        let provider = provider.as_deserializing();
+        let decomposing_normalizer =
+            DecomposingNormalizer::try_new_uts46_decomposed_unstable(&provider)?;
+
+        Ok(ComposingNormalizer {
+            decomposing_normalizer,
+            canonical_compositions: CanonicalCompositionsPayload::try_load_with_legacy_fallback(
+                &provider,
+            )?,
         })
     }
 

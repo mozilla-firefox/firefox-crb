@@ -75,7 +75,40 @@ const _: () = {
     use icu_properties_data::*;
     pub mod icu {
         pub use crate as properties;
-        pub use icu_collections as collections;
+        /// Adapts the baked data, which predates the `null_value` argument
+        /// of `CodePointTrie::from_parts_unstable_unchecked_v1`, to the
+        /// newer `icu_collections`. The baked tries all have a null value
+        /// equal to their error value.
+        pub mod collections {
+            pub use icu_collections::{codepointinvlist, codepointinvliststringlist};
+            pub mod codepointtrie {
+                pub use icu_collections::codepointtrie::{CodePointTrieHeader, TrieType};
+                use icu_collections::codepointtrie::TrieValue;
+                use zerovec::ZeroVec;
+                pub struct CodePointTrie;
+                impl CodePointTrie {
+                    /// # Safety
+                    ///
+                    /// See `icu_collections::codepointtrie::CodePointTrie::from_parts_unstable_unchecked_v1`.
+                    pub const unsafe fn from_parts_unstable_unchecked_v1<'trie, T: TrieValue>(
+                        header: CodePointTrieHeader,
+                        index: ZeroVec<'trie, u16>,
+                        data: ZeroVec<'trie, T>,
+                        error_value: T,
+                    ) -> icu_collections::codepointtrie::CodePointTrie<'trie, T> {
+                        unsafe {
+                            icu_collections::codepointtrie::CodePointTrie::from_parts_unstable_unchecked_v1(
+                                header,
+                                index,
+                                data,
+                                error_value,
+                                error_value,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
     make_provider!(Baked);
     impl_property_binary_alnum_v1!(Baked);

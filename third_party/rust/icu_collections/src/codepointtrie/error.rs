@@ -20,16 +20,27 @@ pub enum Error {
     #[displaydoc("CodePointTrie must be constructed from data vector with at least one element")]
     EmptyDataVector,
     /// [`CodePointTrie`](super::CodePointTrie) must be constructed from index vector long enough to accommodate fast-path access
-    #[displaydoc("CodePointTrie must be constructed from index vector long enough to accommodate fast-path access")]
+    #[displaydoc(
+        "CodePointTrie must be constructed from index vector long enough to accommodate fast-path access"
+    )]
     IndexTooShortForFastAccess,
     /// [`CodePointTrie`](super::CodePointTrie) must be constructed from data vector long enough to accommodate fast-path access
-    #[displaydoc("CodePointTrie must be constructed from data vector long enough to accommodate fast-path access")]
+    #[displaydoc(
+        "CodePointTrie must be constructed from data vector long enough to accommodate fast-path access"
+    )]
     DataTooShortForFastAccess,
+    /// The null value is not a valid `T`
+    #[displaydoc("The null value is not a valid `T`")]
+    InvalidNullValue,
     /// [`CodePointTrie`](super::CodePointTrie) must be constructed from data vector long enough to accommodate direct ASCII access
-    #[displaydoc("CodePointTrie must be constructed from data vector long enough to accommodate direct ASCII access")]
+    #[displaydoc(
+        "CodePointTrie must be constructed from data vector long enough to accommodate direct ASCII access"
+    )]
     DataTooShortForAsciiAccess,
     /// [`CodePointTrie`](super::CodePointTrie) must be constructed from index vector whose first two items are consistent with direct ASCII access
-    #[displaydoc("CodePointTrie must be constructed from index vector whose first two items are consistent with direct ASCII access")]
+    #[displaydoc(
+        "CodePointTrie must be constructed from index vector whose first two items are consistent with direct ASCII access"
+    )]
     IndexInconsistentWithAsciiAccess,
 }
 

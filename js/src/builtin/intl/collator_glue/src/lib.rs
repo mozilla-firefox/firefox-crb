@@ -429,6 +429,16 @@ pub unsafe extern "C" fn mozilla_collator_glue_is_supported_collation(
     )
 }
 
+fn collator_locales() -> impl Iterator<Item = (DataLocale, TinyAsciiStr<8>)> {
+    icu_collator::provider::list_locales().map(|id| {
+        (
+            id.locale,
+            TinyAsciiStr::<8>::try_from_str(id.marker_attributes.as_str())
+                .expect("Marker attribute invariants upheld"),
+        )
+    })
+}
+
 fn get_lang_coll_combinations() -> &'static [LangColl] {
     LANG_COLL_COMBINATIONS.get_or_init(|| {
         let mut set: HashSet<LangColl> = HashSet::new();
@@ -436,7 +446,7 @@ fn get_lang_coll_combinations() -> &'static [LangColl] {
         let mut eor_seen = false;
         #[cfg(debug_assertions)]
         let mut emoji_seen = false;
-        for (loc, collation) in icu_collator::provider::list_locales() {
+        for (loc, collation) in collator_locales() {
             if collation.is_empty() || collation.as_str() == "search" {
                 continue;
             }
@@ -539,7 +549,7 @@ fn list_locales() -> LocaleList {
             TinyLocaleStr::try_from_str(loc).expect("additional list should have valid locales"),
         );
     }
-    for (loc, _) in icu_collator::provider::list_locales() {
+    for (loc, _) in collator_locales() {
         // Root and Chinese modeled as `und` and filled in above instead.
         if loc.language == language!("und") {
             continue;

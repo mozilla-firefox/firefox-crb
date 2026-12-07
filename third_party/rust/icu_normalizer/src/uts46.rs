@@ -16,10 +16,12 @@ use crate::NormalizerNfcV2;
 use crate::NormalizerNfdTablesV1;
 use crate::NormalizerNfkdTablesV1;
 use crate::NormalizerUts46DataV1;
-use icu_collections::codepointtrie::iter::CharIterWithTrie;
 use icu_collections::codepointtrie::CodePointTrie;
+use icu_collections::codepointtrie::iter::CharIterWithTrie;
 use icu_provider::DataError;
 use icu_provider::DataProvider;
+#[cfg(feature = "serde")]
+use icu_provider::buf::BufferProvider;
 
 type Trie46<'trie> = CodePointTrie<'trie, u32>;
 
@@ -133,7 +135,7 @@ impl Uts46MapperBorrowed<'_> {
                 .normalize_iter_private::<_, Trie46, Uts46MapNormalizePolicy>(
                     CharIterWithTrie::new(iter, self.normalizer.trie::<Trie46<'_>>()),
                 );
-        ret.decomposition.init(); // Discard the U+0000.
+        ret.decomposition.init(); // Discard the U+0000; see `DecompositionInner::new_with_supplements`.
         ret
     }
 
@@ -175,7 +177,7 @@ impl Uts46MapperBorrowed<'_> {
             .normalize_iter_private::<_, Trie46, Uts46NormalizeValidatePolicy>(
                 CharIterWithTrie::new(iter, self.normalizer.trie::<Trie46<'_>>()),
             );
-        ret.decomposition.init(); // Discard the U+0000.
+        ret.decomposition.init(); // Discard the U+0000; see `DecompositionInner::new_with_supplements`.
         ret
     }
 }
@@ -209,7 +211,23 @@ impl Uts46Mapper {
         Uts46MapperBorrowed::new()
     }
 
+    /// Construct with buffer provider.
+    ///
+    /// Unlike [`Self::try_new`], this constructor also accepts data that
+    /// has `NormalizerNfcV1` instead of `NormalizerNfcV2`.
+    #[doc = icu_provider::gen_buffer_unstable_docs!(BUFFER, Self::new)]
+    #[cfg(feature = "serde")]
+    pub fn try_new_with_buffer_provider(
+        provider: &(impl BufferProvider + ?Sized),
+    ) -> Result<Self, DataError> {
+        let normalizer = ComposingNormalizer::try_new_uts46_with_buffer_provider(provider)?;
+
+        Ok(Uts46Mapper { normalizer })
+    }
+
     /// Construct with provider.
+    ///
+    /// Note: This constructor should have been named `try_new_unstable`.
     #[doc = icu_provider::gen_buffer_unstable_docs!(UNSTABLE, Self::new)]
     pub fn try_new<D>(provider: &D) -> Result<Self, DataError>
     where

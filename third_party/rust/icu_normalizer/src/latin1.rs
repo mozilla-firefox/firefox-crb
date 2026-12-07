@@ -6,12 +6,14 @@
 //!
 //! NFC is not available, since Latin1 input is already known to be
 //! in NFC.
+//!
+//! ✨ *Enabled with the `latin1` Cargo feature.*
 
 use write16::Write16;
 
 /// Entries start from U+00A0 NO-BREAK SPACE. If the character is
 /// always its own normalization, the value in the table is 0.
-/// If the character has a compatibility decompositons, the value
+/// If the character has a compatibility decomposition, the value
 /// in the table is the index into `COMPATIBILITY_DECOMPOSITIONS`
 /// shifted left by two and the length of the subslice of
 /// `COMPATIBILITY_DECOMPOSITIONS` in the low 2 bits. This means
@@ -124,6 +126,10 @@ static COMPATIBILITY_DECOMPOSITIONS: [u16; 20] = [
     0x2044, 0x0034, 0x0031, 0x2044, 0x0032, 0x0033, 0x2044, 0x0034,
 ];
 
+/// Bitfield for indicating which characters in the U+00A0..=U+00BF range change under NFKC.
+//
+// Indexing is OK, because it is evaluated at compile time.
+#[expect(clippy::indexing_slicing)]
 const NFKC_BITS: u32 = const {
     let mut accu = 0;
     let mut i = 0;
@@ -136,6 +142,10 @@ const NFKC_BITS: u32 = const {
     accu
 };
 
+/// Bitfield for indicating which characters in the U+00C0..=U+00FF range change under NFD.
+//
+// Indexing is OK, because it is evaluated at compile time.
+#[expect(clippy::indexing_slicing)]
 const NFD_BITS: u64 = const {
     let mut accu = 0;
     let mut i = 0x20;
@@ -148,6 +158,10 @@ const NFD_BITS: u64 = const {
     accu
 };
 
+/// Bitfield for indicating which characters in the U+0080..=U+00FF range change under NFKD.
+//
+// Indexing is OK, because it is evaluated at compile time.
+#[expect(clippy::indexing_slicing)]
 const NFKD_BITS: u128 = const {
     let mut accu = 0;
     let mut i = 0;
@@ -160,7 +174,7 @@ const NFKD_BITS: u128 = const {
     accu
 };
 
-/// Writes the compatibility decomposition of `c` to `sink`.
+/// Looks up compatibility decomposition by bits from `TABLE`.
 #[inline]
 fn compatibility_decomposition(val: u16) -> &'static [u16] {
     debug_assert!(val <= 0xFF);
@@ -175,12 +189,21 @@ fn compatibility_decomposition(val: u16) -> &'static [u16] {
         })
 }
 
-/// Normalize Latin1 `text` to NFD UTF-16 written to `sink`.
+/// Normalize UTF-16-encoded Latin1 `text` to NFD UTF-16 written to `sink`.
+///
+/// The output is bogus if the input does not, in fact, stay in the Latin1
+/// range. With debug assertions enabled, panics if the input is not in
+/// the Latin1 range.
+///
+/// Note: The input is `&[u16]` instead of `&[u8]`, because expanding the
+/// input first using SIMD is more efficient than expanding it piece-wise.
+///
+/// ✨ *Enabled with the `latin1` Cargo feature.*
 #[inline]
 pub fn normalize_nfd_to<W: Write16 + ?Sized>(text: &[u16], sink: &mut W) -> core::fmt::Result {
-    // Indexing is OK, because the index is statically in range.
-    #[expect(clippy::indexing_slicing)]
     let table = &TABLE[0x20..];
+    debug_assert!(text.iter().all(|&c| c <= 0xFF));
+    sink.size_hint(text.len())?;
     let mut text_left = text;
     let mut iter = text_left.iter();
     while let Some(u) = iter.next() {
@@ -204,9 +227,20 @@ pub fn normalize_nfd_to<W: Write16 + ?Sized>(text: &[u16], sink: &mut W) -> core
     Ok(())
 }
 
-/// Normalize Latin1 `text` to NFKD UTF-16 written to `sink`.
+/// Normalize UTF-16-encoded Latin1 `text` to NFKD UTF-16 written to `sink`.
+///
+/// The output is bogus if the input does not, in fact, stay in the Latin1
+/// range. With debug assertions enabled, panics if the input is not in
+/// the Latin1 range.
+///
+/// Note: The input is `&[u16]` instead of `&[u8]`, because expanding the
+/// input first using SIMD is more efficient than expanding it piece-wise.
+///
+/// ✨ *Enabled with the `latin1` Cargo feature.*
 #[inline]
 pub fn normalize_nfkd_to<W: Write16 + ?Sized>(text: &[u16], sink: &mut W) -> core::fmt::Result {
+    debug_assert!(text.iter().all(|&c| c <= 0xFF));
+    sink.size_hint(text.len())?;
     let mut text_left = text;
     let mut iter = text_left.iter();
     while let Some(u) = iter.next() {
@@ -235,12 +269,21 @@ pub fn normalize_nfkd_to<W: Write16 + ?Sized>(text: &[u16], sink: &mut W) -> cor
     Ok(())
 }
 
-/// Normalize Latin1 `text` to NFKC UTF-16 written to `sink`.
+/// Normalize UTF-16-encoded Latin1 `text` to NFKC UTF-16 written to `sink`.
+///
+/// The output is bogus if the input does not, in fact, stay in the Latin1
+/// range. With debug assertions enabled, panics if the input is not in
+/// the Latin1 range.
+///
+/// Note: The input is `&[u16]` instead of `&[u8]`, because expanding the
+/// input first using SIMD is more efficient than expanding it piece-wise.
+///
+/// ✨ *Enabled with the `latin1` Cargo feature.*
 #[inline]
 pub fn normalize_nfkc_to<W: Write16 + ?Sized>(text: &[u16], sink: &mut W) -> core::fmt::Result {
-    // Indexing is OK, because the index is statically in range.
-    #[expect(clippy::indexing_slicing)]
     let table = &TABLE[..0x20];
+    debug_assert!(text.iter().all(|&c| c <= 0xFF));
+    sink.size_hint(text.len())?;
     let mut text_left = text;
     let mut iter = text_left.iter();
     while let Some(u) = iter.next() {
@@ -267,22 +310,24 @@ pub fn normalize_nfkc_to<W: Write16 + ?Sized>(text: &[u16], sink: &mut W) -> cor
 /// Split Latin1 `text` into `(head, tail)` such that the first
 /// byte of `tail` is the first byte of input that is not in NFD.
 /// If `text` is fully in NFD, `tail` is empty.
+///
+/// ✨ *Enabled with the `latin1` Cargo feature.*
 #[inline]
 pub fn split_normalized_nfd(text: &[u8]) -> (&[u8], &[u8]) {
     let mut iter = text.iter();
     while let Some(c) = iter.next() {
         let b = *c;
-        if let Some(shifted) = 1u64.checked_shl(u32::from(b.wrapping_sub(0xC0))) {
-            if (NFD_BITS & shifted) != 0 {
-                let tail = iter.as_slice();
-                return text
-                    .split_at_checked(text.len() - tail.len() - 1)
-                    .unwrap_or_else(|| {
-                        // Internal bug, not even GIGO, never supposed to happen
-                        debug_assert!(false);
-                        (&[], text)
-                    });
-            }
+        if let Some(shifted) = 1u64.checked_shl(u32::from(b.wrapping_sub(0xC0)))
+            && (NFD_BITS & shifted) != 0
+        {
+            let tail = iter.as_slice();
+            return text
+                .split_at_checked(text.len() - tail.len() - 1)
+                .unwrap_or_else(|| {
+                    // Internal bug, not even GIGO, never supposed to happen
+                    debug_assert!(false);
+                    (&[], text)
+                });
         }
     }
     (text, &[])
@@ -291,22 +336,24 @@ pub fn split_normalized_nfd(text: &[u8]) -> (&[u8], &[u8]) {
 /// Split Latin1 `text` into `(head, tail)` such that the first
 /// byte of `tail` is the first byte of input that is not in NFKD.
 /// If `text` is fully in NFKD, `tail` is empty.
+///
+/// ✨ *Enabled with the `latin1` Cargo feature.*
 #[inline]
 pub fn split_normalized_nfkd(text: &[u8]) -> (&[u8], &[u8]) {
     let mut iter = text.iter();
     while let Some(c) = iter.next() {
         let b = *c;
-        if let Some(shifted) = 1u128.checked_shl(u32::from(b.wrapping_sub(0x80))) {
-            if (NFKD_BITS & shifted) != 0 {
-                let tail = iter.as_slice();
-                return text
-                    .split_at_checked(text.len() - tail.len() - 1)
-                    .unwrap_or_else(|| {
-                        // Internal bug, not even GIGO, never supposed to happen
-                        debug_assert!(false);
-                        (&[], text)
-                    });
-            }
+        if let Some(shifted) = 1u128.checked_shl(u32::from(b.wrapping_sub(0x80)))
+            && (NFKD_BITS & shifted) != 0
+        {
+            let tail = iter.as_slice();
+            return text
+                .split_at_checked(text.len() - tail.len() - 1)
+                .unwrap_or_else(|| {
+                    // Internal bug, not even GIGO, never supposed to happen
+                    debug_assert!(false);
+                    (&[], text)
+                });
         }
     }
     (text, &[])
@@ -315,6 +362,8 @@ pub fn split_normalized_nfkd(text: &[u8]) -> (&[u8], &[u8]) {
 /// Split Latin1 `text` into `(head, tail)` such that the first
 /// byte of `tail` is the first byte of input that is not in NFKC.
 /// If `text` is fully in NFKC, `tail` is empty.
+///
+/// ✨ *Enabled with the `latin1` Cargo feature.*
 #[inline]
 pub fn split_normalized_nfkc(text: &[u8]) -> (&[u8], &[u8]) {
     let mut iter = text.iter();
@@ -324,17 +373,17 @@ pub fn split_normalized_nfkc(text: &[u8]) -> (&[u8], &[u8]) {
         if b < 0xA0 {
             continue;
         }
-        if let Some(shifted) = 1u32.checked_shl(u32::from(b.wrapping_sub(0xA0))) {
-            if (NFKC_BITS & shifted) != 0 {
-                let tail = iter.as_slice();
-                return text
-                    .split_at_checked(text.len() - tail.len() - 1)
-                    .unwrap_or_else(|| {
-                        // Internal bug, not even GIGO, never supposed to happen
-                        debug_assert!(false);
-                        (&[], text)
-                    });
-            }
+        if let Some(shifted) = 1u32.checked_shl(u32::from(b.wrapping_sub(0xA0)))
+            && (NFKC_BITS & shifted) != 0
+        {
+            let tail = iter.as_slice();
+            return text
+                .split_at_checked(text.len() - tail.len() - 1)
+                .unwrap_or_else(|| {
+                    // Internal bug, not even GIGO, never supposed to happen
+                    debug_assert!(false);
+                    (&[], text)
+                });
         }
     }
     (text, &[])
