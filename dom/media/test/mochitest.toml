@@ -838,6 +838,12 @@ run-if = [
 ]
 tags = "hls"
 
+["test_hls_teardown_race.html"]
+run-if = [
+  "os == 'android'",
+]
+tags = "hls"
+
 ["test_android_gpu_process_decoding.html"]
 run-if = [
   "os == 'android'",

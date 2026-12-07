@@ -1,0 +1,70 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <title>Test tearing down HLS players while they are still loading</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css" />
+  <script type="text/javascript" src="manifest.js"></script>
+</head>
+<body>
+<div id="players"></div>
+<script class="testbody" type="text/javascript">
+
+// Several players are loaded at once and torn down before they finish, so that
+// a GeckoHlsPlayer release() runs while resource and demuxer callbacks are
+// still in flight on its player thread. A callback that reaches JNI after the
+// native handle is disposed crashes the content process.
+const PLAYER_COUNT = 8;
+const ROUNDS = 4;
+const LOAD_TIMEOUT_MS = 3000;
+
+const MANIFESTS = [
+  "/bipbop_4x3_single.m3u8",
+  "/bipbop_16x9_single.m3u8",
+  "/400x300_prog_index.m3u8",
+  "/640x480_prog_index.m3u8",
+];
+
+function timeout(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+add_task(async () => {
+  await SpecialPowers.pushPrefEnv({ set: [["media.hls.enabled", true]] });
+
+  const container = document.getElementById("players");
+  const videos = [];
+  for (let i = 0; i < PLAYER_COUNT; ++i) {
+    const v = document.createElement("video");
+    v.autoplay = true;
+    v.muted = true;
+    container.appendChild(v);
+    videos.push(v);
+  }
+
+  for (let round = 0; round < ROUNDS; ++round) {
+    const loaded = videos.map((v, i) => {
+      const p = once(v, "loadedmetadata");
+      v.src = serverUrl + MANIFESTS[(round + i) % MANIFESTS.length];
+      v.load();
+      return p;
+    });
+
+    // Tear down as soon as any player has metadata: the others are still
+    // opening channels and demuxing when their players are released.
+    await Promise.race(loaded.concat([timeout(LOAD_TIMEOUT_MS)]));
+
+    for (const v of videos) {
+      v.removeAttribute("src");
+      v.load();
+    }
+    await timeout(0);
+  }
+
+  // Reaching here without a crash or a hung load is the assertion.
+  ok(true, `tore down ${PLAYER_COUNT} HLS players over ${ROUNDS} rounds`);
+});
+
+</script>
+</body>
+</html>
