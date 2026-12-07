@@ -6,7 +6,6 @@ support-files = [
   "corruptedDatabase_profile.zip",
   "corruptedDatabase_missingUsageFile_profile.zip",
   "groupMismatch_profile.zip",
-  "migration_profile.zip",
   "open_and_multiple_preloads_child.js",
   "schema3upgrade_profile.zip",
   "schema4upgrade_profile.zip",
@@ -16,11 +15,6 @@ support-files = [
   "stringLength2_profile.zip",
   "stringLength_profile.zip",
   "usageAfterMigration_profile.zip",
-]
-
-["make_migration_emptyValue.js"]
-run-if = [
-  "false", # Only used for recreating migration_emptyValue_profile.zip
 ]
 
 ["make_somedata.js"]
@@ -34,9 +28,6 @@ run-if = [
 skip-if = [
   "privateBrowsing"
 ]
-
-["test_archiveClearing.js"]
-skip-if = ["privateBrowsing"]
 
 ["test_clientValidation.js"]
 
@@ -98,29 +89,6 @@ skip-if = ["privateBrowsing"]
 
 ["test_lsng_enabled.js"]
 
-["test_migration.js"]
-prefs = [
-  "dom.storage.enable_migration_from_unsupported_legacy_implementation=true",
-  "security.storage.encryption.sqlite.enabled=false",
-]
-# Tests recovery from a legacy webappsstore.sqlite profile; PB has no
-# legacy data.
-skip-if = [
-  "privateBrowsing"
-]
-
-["test_migration_emptyValue.js"]
-prefs = [
-  "dom.storage.enable_migration_from_unsupported_legacy_implementation=true",
-  "security.storage.encryption.sqlite.enabled=false",
-]
-support-files = ["migration_emptyValue_profile.zip",]
-# Tests recovery from a legacy webappsstore.sqlite profile; PB has no
-# legacy data.
-skip-if = [
-  "privateBrowsing"
-]
-
 ["test_noShadowDatabase.js"]
 skip-if = ["privateBrowsing"]
 
@@ -153,10 +121,7 @@ skip-if = [
 
 ["test_prepareDatastoreWriteLease.js"]
 requesttimeoutfactor = 4 # One-minute polling budget plus setup and cleanup.
-prefs = [
-  "dom.storage.enable_migration_from_unsupported_legacy_implementation=true",
-  "security.storage.encryption.sqlite.enabled=false",
-]
+prefs = ["security.storage.encryption.sqlite.enabled=false"]
 skip-if = ["privateBrowsing"]
 
 ["test_requestFinalizationStarted.js"]
@@ -244,10 +209,7 @@ skip-if = [
 ]
 
 ["test_stringLength.js"]
-prefs = [
-  "dom.storage.enable_migration_from_unsupported_legacy_implementation=true",
-  "security.storage.encryption.sqlite.enabled=false",
-]
+prefs = ["security.storage.encryption.sqlite.enabled=false"]
 # Installs a packaged unencrypted SQLite profile; the PB cipher key can't
 # decrypt it.
 skip-if = [
@@ -255,10 +217,7 @@ skip-if = [
 ]
 
 ["test_stringLength2.js"]
-prefs = [
-  "dom.storage.enable_migration_from_unsupported_legacy_implementation=true",
-  "security.storage.encryption.sqlite.enabled=false",
-]
+prefs = ["security.storage.encryption.sqlite.enabled=false"]
 # Installs a packaged unencrypted SQLite profile; the PB cipher key can't
 # decrypt it.
 skip-if = [
@@ -278,10 +237,7 @@ skip-if = [
 ["test_usage.js"]
 
 ["test_usageAfterMigration.js"]
-prefs = [
-  "dom.storage.enable_migration_from_unsupported_legacy_implementation=true",
-  "security.storage.encryption.sqlite.enabled=false",
-]
+prefs = ["security.storage.encryption.sqlite.enabled=false"]
 # Tests usage after recovery from a legacy webappsstore.sqlite profile; PB
 # has no legacy data.
 skip-if = [
