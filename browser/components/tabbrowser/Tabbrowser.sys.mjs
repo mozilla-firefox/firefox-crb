@@ -1792,7 +1792,7 @@ export class Tabbrowser {
     return aBrowser.tabDialogBox;
   }
 
-  getTabFromAudioEvent(aEvent) {
+  #getTabFromAudioEvent(aEvent) {
     if (!aEvent.isTrusted) {
       return null;
     }
@@ -10685,7 +10685,7 @@ export class Tabbrowser {
     );
 
     this.addEventListener("DOMAudioPlaybackBlockStarted", event => {
-      var tab = this.getTabFromAudioEvent(event);
+      var tab = this.#getTabFromAudioEvent(event);
       if (!tab) {
         return;
       }
@@ -10697,7 +10697,7 @@ export class Tabbrowser {
     });
 
     this.addEventListener("DOMAudioPlaybackBlockStopped", event => {
-      var tab = this.getTabFromAudioEvent(event);
+      var tab = this.#getTabFromAudioEvent(event);
       if (!tab) {
         return;
       }
