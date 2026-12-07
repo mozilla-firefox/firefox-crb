@@ -1791,6 +1791,10 @@ void DocumentLoadListener::FinishReplacementChannelSetup(nsresult aResult) {
       loadGroup->RemoveRequest(mChannel, nullptr, status);
     }
   }
+
+  // Started only now so that they don't delay handing the document to
+  // content.
+  mEarlyHintsService.OpenDeferredPreloads();
 }
 
 void DocumentLoadListener::ApplyPendingFunctions(
