@@ -35,6 +35,9 @@ skip-if = [
   "privateBrowsing"
 ]
 
+["test_archiveClearing.js"]
+skip-if = ["privateBrowsing"]
+
 ["test_clientValidation.js"]
 
 ["test_corruptedDatabase.js"]
