@@ -43,7 +43,6 @@ typedef NS_ENUM(NSInteger, UpdaterHelperApplyResult) {
 // took, it waits up to 10 seconds for the client to disconnect and removes
 // itself.
 - (void)applyUpdate:(NSArray<NSString*>*)aArguments
-       marChannelID:(NSString*)aMARChannelID
               reply:(void (^)(UpdaterHelperApplyResult aResult))aReply;
 
 // Lets a client reach a helper that is still installed from an earlier update
