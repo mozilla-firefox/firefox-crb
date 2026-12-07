@@ -9,7 +9,7 @@
 const { AsyncShutdown } = ChromeUtils.importESModule(
   "resource://gre/modules/AsyncShutdown.sys.mjs"
 );
-const { SQLiteKeyValueService: KeyValueService } = ChromeUtils.importESModule(
+const { KeyValueService } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/kvstore/kvstore.sys.mjs"
 );
 

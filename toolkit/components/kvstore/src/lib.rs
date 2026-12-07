@@ -28,7 +28,7 @@ use xpcom::nsIID;
 /// # Safety
 /// `result` must point to writable storage for an XPCOM interface pointer.
 #[no_mangle]
-pub unsafe extern "C" fn nsSQLiteKeyValueServiceConstructor(
+pub unsafe extern "C" fn nsKeyValueServiceConstructor(
     iid: &nsIID,
     result: *mut *mut c_void,
 ) -> nsresult {
