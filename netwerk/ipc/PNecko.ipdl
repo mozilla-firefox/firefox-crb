@@ -39,13 +39,6 @@ using nsIDNSService::DNSFlags from "nsIDNSService.h";
 namespace mozilla {
 namespace net {
 
-struct HTMLDNSPrefetchArgs {
-  nsString hostname;
-  bool isHttps;
-  OriginAttributes originAttributes;
-  DNSFlags flags;
-};
-
 //-------------------------------------------------------------------
 [NestedUpTo=inside_cpow] sync protocol PNecko
 {
@@ -96,8 +89,6 @@ parent:
                            [NoTaint="Bug 2089486"] nullable nsIPrincipal principal,
                            OriginAttributes? originAttributes,
                            bool anonymous);
-  async HTMLDNSPrefetch(nsString hostname, bool isHttps,
-                        OriginAttributes originAttributes, DNSFlags flags);
   async HTMLDNSPrefetchBatch(HTMLDNSPrefetchArgs[] prefetches);
   async CancelHTMLDNSPrefetch(nsString hostname, bool isHttps,
                               OriginAttributes originAttributes,
