@@ -398,7 +398,8 @@ export class UrlbarView {
         }
         if (
           result.source == UrlbarShared.RESULT_SOURCE.OTHER_LOCAL &&
-          result.heuristic
+          (result.heuristic ||
+            result.providerName == "UrlbarProviderSearchModeUrl")
         ) {
           return "visiturl";
         }
