@@ -5,6 +5,8 @@ permalink: /changelog/
 ---
 
 # 164.0 (In Development)
+* **service-nimbus**
+  * ⚠️ **Breaking change**: Removed the unused RecyclerView UI for Nimbus experiments and branches: `NimbusExperimentAdapter`, `NimbusExperimentItemViewHolder`, `NimbusExperimentsAdapterDelegate`, `NimbusBranchAdapter`, `NimbusBranchItemViewHolder`, `NimbusBranchesAdapterDelegate` and their layouts. [Bug 2101801](https://bugzilla.mozilla.org/show_bug.cgi?id=2101801)
 
 # 163.0
 * **compose-base**
