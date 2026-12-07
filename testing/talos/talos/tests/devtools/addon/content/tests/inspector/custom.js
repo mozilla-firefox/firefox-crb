@@ -84,7 +84,6 @@ async function openToolboxWithInspectNode(domReference, tab) {
 
   const test = runTest(`custom.inspector.open.DAMP`);
 
-  // Wait for "toolbox-ready" to easily get access to the created toolbox.
   const onToolboxReady = gDevTools.once("toolbox-ready");
 
   await gDevTools.inspectNode(tab, domReference);
@@ -104,21 +103,15 @@ async function getRootNodeFront(inspector) {
   const root = await inspector.walker.getRootNode();
   const iframeNodeFront = await inspector.walker.querySelector(root, "iframe");
 
-  // Using iframes, retrieve the document in the iframe front children.
   const { nodes } = await inspector.walker.children(iframeNodeFront);
   return nodes[0];
 }
 
-/**
- * Measure the time necessary to select a node and display the rule view when many rules
- * match the element.
- */
 async function selectNodeWithManyRulesAndLog(toolbox) {
   let inspector = toolbox.getPanel("inspector");
 
   let initialNodeFront = inspector.selection.nodeFront;
 
-  // Retrieve the node front for the test node.
   let root = await getRootNodeFront(inspector);
   let referenceNodeFront = await root.walkerFront.querySelector(
     root,
@@ -129,13 +122,11 @@ async function selectNodeWithManyRulesAndLog(toolbox) {
     ".many-css-rules"
   );
 
-  // Select test node and measure the time to display the rule view with many rules.
   dump("Selecting .many-css-rules test node front\n");
   let test = runTest("custom.inspector.manyrules.selectnode");
   await selectNodeFront(inspector, testNodeFront);
   test.done();
 
-  // Select reference node and measure the time to empty the rule view.
   dump("Move the selection to a node with no rules\n");
   test = runTest("custom.inspector.manyrules.deselectnode");
   await selectNodeFront(inspector, referenceNodeFront);
@@ -144,22 +135,16 @@ async function selectNodeWithManyRulesAndLog(toolbox) {
   await selectNodeFront(inspector, initialNodeFront);
 }
 
-/**
- * Measure the time necessary to select a node and display the rule view when many
- * CSS variables apply to the element.
- */
 async function selectNodeWithManyVariablesAndLog(toolbox) {
   let inspector = toolbox.getPanel("inspector");
   let initialNodeFront = inspector.selection.nodeFront;
 
-  // Retrieve the node front for the test node.
   let root = await getRootNodeFront(inspector);
   let testNodeFront = await root.walkerFront.querySelector(
     root,
     ".many-css-variables"
   );
 
-  // Select test node and measure the time to display the rule view with many variables.
   dump("Selecting .many-css-variables test node front\n");
   let test = runTest("custom.inspector.manycssvariables.selectnode");
   await selectNodeFront(inspector, testNodeFront);
@@ -181,15 +166,10 @@ async function selectNodeWithManyVariablesAndLog(toolbox) {
   await selectNodeFront(inspector, initialNodeFront);
 }
 
-/**
- * Measure the time necessary to select a node and display the rule view when a rule is
- * deeply nested
- */
 async function selectNodeWithDeeplyNestedRuleAndLog(toolbox, tab) {
   let inspector = toolbox.getPanel("inspector");
   let initialNodeFront = inspector.selection.nodeFront;
 
-  // Retrieve the node front for the test node.
   let root = await getRootNodeFront(inspector);
   let testNodeFront = await root.walkerFront.querySelector(
     root,
@@ -223,7 +203,6 @@ async function selectNodeWithDeeplyNestedRuleAndLog(toolbox, tab) {
     false
   );
 
-  // Select test node and measure the time to display the rule view with deeply nested rule.
   dump("Selecting .deeply-nested test node front\n");
   const selectNodeTest = runTest(
     "custom.inspector.deeplynestedrule.selectnode"
@@ -231,7 +210,6 @@ async function selectNodeWithDeeplyNestedRuleAndLog(toolbox, tab) {
   await selectNodeFront(inspector, testNodeFront);
   selectNodeTest.done();
 
-  // Resize window and measure the time it takes for the rule view to refresh.
   const onRuleViewRefreshed = inspector.once("rule-view-refreshed");
   const refreshTest = runTest("custom.inspector.deeplynestedrule.refresh");
   toolbox.topWindow.resizeBy(null, 10);

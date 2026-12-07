@@ -17,7 +17,6 @@ const protocol = require("devtools/shared/protocol");
 const { FrontClassWithSpec } = protocol;
 const { dampTestSpec } = require("damp-test/tests/server/spec");
 
-// Test parameters
 const ATTRIBUTES = 10;
 const STRING_SIZE = 1000;
 const ARRAY_SIZE = 50;
@@ -37,7 +36,6 @@ module.exports = async function () {
   let tab = await testSetup(SIMPLE_URL);
   let messageManager = tab.linkedBrowser.messageManager;
 
-  // Register a test actor within the content process
   messageManager.loadFrameScript(
     "data:,(" +
       encodeURIComponent(
@@ -56,7 +54,6 @@ module.exports = async function () {
     true
   );
 
-  // Create test payloads
   let bigString = "";
   for (let i = 0; i < STRING_SIZE; i++) {
     bigString += "x";
@@ -72,12 +69,9 @@ module.exports = async function () {
   // Open against options to avoid noise from tools
   let toolbox = await openToolbox("options");
 
-  // Instanciate a front for this test actor
   let { target } = toolbox;
   let front = await target.getFront("dampTest");
 
-  // Execute the core of this test, call one method multiple times
-  // and listen for an event sent by this method
   let test = runTest("server.protocoljs.DAMP");
   for (let i = 0; i < REPEAT; i++) {
     let onEvent = front.once("testEvent");

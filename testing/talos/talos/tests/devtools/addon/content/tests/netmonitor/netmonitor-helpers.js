@@ -32,16 +32,11 @@ const {
  * received so far. This can be helpful when the total number of requests
  * is intermittent enough to impact the quality of the measures.
  *
- * @param {number} minExpectedRequests
- *        Minimum number of expected requests.
- * @param {number} maxExpectedRequests
- *        Maximum number of expected requests.
  * @param {function|null} predicate
  *        Predicate provided if the caller needs to assert that specific request
  *        payloads have been received before considering the test as finished.
  *        Might be null. Will be called with the array of received network event
  *        resources.
- * @returns a promise that resolves when the wait is done.
  */
 async function waitForAllRequestsFinished(
   minExpectedRequests,
@@ -53,7 +48,6 @@ async function waitForAllRequestsFinished(
 
   const requests = [];
   return new Promise(resolve => {
-    // Explicitly waiting for specific number of requests arrived
     let payloadReady = 0;
     let resolveWithLessThanMaxRequestsTimer = null;
 
@@ -62,8 +56,6 @@ async function waitForAllRequestsFinished(
     function onPayloadReady(request) {
       payloadReady++;
 
-      // If a predicate was provided, store the received payload in the requests
-      // array.
       if (predicate != null) {
         requests.push(request);
       }
@@ -79,9 +71,7 @@ async function waitForAllRequestsFinished(
     }
 
     function doResolve() {
-      // All requests are done - unsubscribe from events and resolve!
       window.api.off(EVENTS.PAYLOAD_READY, onPayloadReady);
-      // Resolve after current frame
       setTimeout(resolve, 1);
     }
 
@@ -96,7 +86,6 @@ async function waitForAllRequestsFinished(
       }
 
       if (payloadReady >= maxExpectedRequests) {
-        // Have all the requests finished yet?
         dump(
           `[waitForAllRequestsFinished] Received more than ${maxExpectedRequests} (max) requests, resolving\n`
         );
@@ -104,8 +93,6 @@ async function waitForAllRequestsFinished(
         return;
       }
 
-      // If we're past the minimum threshold, wait to see if more requests come
-      // up, but resolve otherwise.
       if (payloadReady >= minExpectedRequests) {
         resolveWithLessThanMaxRequestsTimer = setTimeout(() => {
           dump(
@@ -161,7 +148,6 @@ exports.waitForNetworkRequests = async function (
 exports.exportHar = async function (label, toolbox) {
   let test = runTest(label + ".exportHar");
 
-  // Export HAR from the Network panel.
   await toolbox.getHARFromNetMonitor();
 
   test.done();
@@ -172,7 +158,6 @@ exports.openResponseDetailsPanel = async function (label, toolbox) {
   const { document, store } = win;
   const monitor = document.querySelector(".monitor-panel");
 
-  // html test
   const testHtml = runTest(label + ".responsePanel.html");
 
   store.dispatch(Actions.batchEnable(false));
@@ -192,7 +177,6 @@ exports.openResponseDetailsPanel = async function (label, toolbox) {
 
   testHtml.done();
 
-  // close the sidebar
   store.dispatch(Actions.toggleNetworkDetails());
 
   // Sort the request list on the size column (in descending order)
@@ -204,13 +188,10 @@ exports.openResponseDetailsPanel = async function (label, toolbox) {
     sizeColumnHeader.parentNode,
     "#requests-list-contentSize-button[data-sorted='descending']"
   );
-  // Click the size header twice to make sure the requests
-  // are sorted in descending order.
   clickElement(sizeColumnHeader, win);
   clickElement(sizeColumnHeader, win);
   await waitForDesc;
 
-  // editor test
   const testEditor = runTest(label + ".responsePanel.editor");
   const request = document.querySelectorAll(".request-list-item")[0];
   const waitForEditor = waitForDOMElement(

@@ -98,7 +98,6 @@ function waitForRequests(tab) {
 }
 
 module.exports = async function () {
-  // These numbers control the number of requests performed by the page.
   let requests = {
     bigFileRequests: 20,
     postDataRequests: 20,
@@ -140,7 +139,6 @@ module.exports = async function () {
 
   await exportHar("custom.netmonitor", toolbox);
 
-  // Fill the request list with many simple requests.
   dump("Test panel performance when the request list contains many requests\n");
 
   // For this test, we only want data requests, so they can fill the requests
@@ -175,7 +173,6 @@ module.exports = async function () {
   await toolbox.selectTool("netmonitor");
   test.done();
 
-  // Test handling of big data URIs.
   dump("Test panel performance with huge data URI requests\n");
 
   const bigDataRequestsCount = 3;

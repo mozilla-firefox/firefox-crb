@@ -42,7 +42,6 @@ module.exports = async function () {
           });
 
           addMessageListener("clear-and-do-info", function() {
-              // clear the output first so we don't have previous messages.
               content.console.clear();
               content.console.info(...new Array(${WARMUP_INFO_COUNT}).fill(obj));
           });
@@ -62,7 +61,6 @@ module.exports = async function () {
   objectExpandTest.done();
 
   // Expand an object when there are many objectInspector instances in the console (See Bug 1599317)
-  // First print a lot of objects and wait for them to be rendered
   const waitForInfoMessage = async () => {
     const infoMessage =
       webconsole.hud.ui.outputNode.querySelector(".info.message");
@@ -108,7 +106,6 @@ async function logAndWaitForExpandedObjectDirMessage(
     return waitForDirMessage();
   };
 
-  // Kick off the logging
   messageManager.sendAsyncMessage("do-dir");
   const message = await waitForDirMessage();
   const tree = message.querySelector(".tree");

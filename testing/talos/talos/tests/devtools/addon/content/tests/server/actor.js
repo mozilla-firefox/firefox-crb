@@ -13,10 +13,8 @@ class DampTestActor extends Actor {
   }
 
   testMethod(arg, { option }) {
-    // Emit an event with second argument's option.
     this.emit("testEvent", option);
 
-    // Returns back the first argument.
     return arg;
   }
 }

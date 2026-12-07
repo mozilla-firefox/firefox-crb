@@ -4,12 +4,6 @@
 
 "use strict";
 
-/**
- * This test cover the performance of the "Source Map Loader".
- * The layer on top of source-map npm package, specific to mozilla-central/gecko
- * from devtools/client/shared/source-map-loader.
- */
-
 const { testSetup, testTeardown, runTest } = require("damp-test/tests/head");
 
 const {

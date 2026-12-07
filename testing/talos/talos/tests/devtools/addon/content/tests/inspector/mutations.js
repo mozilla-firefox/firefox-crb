@@ -13,10 +13,6 @@ const {
   SIMPLE_URL,
 } = require("damp-test/tests/head");
 
-/**
- * Measure the time necessary to perform successive childList mutations in the content
- * page and update the markup-view accordingly.
- */
 module.exports = async function () {
   let tab = await testSetup(SIMPLE_URL);
   let messageManager = tab.linkedBrowser.messageManager;
@@ -36,7 +32,6 @@ module.exports = async function () {
       addMessageListener("start-mutations-test", function () {
         let addElement = function(index) {
           if (index == LIMIT) {
-            // LIMIT was reached, stop adding elements.
             return;
           }
           let div = content.document.createElement("div");
@@ -59,7 +54,6 @@ module.exports = async function () {
       let childListMutations = mutations.filter(m => m.type === "childList");
       childListMutationsCounter += childListMutations.length;
       if (childListMutationsCounter === LIMIT) {
-        // Wait until we received exactly n=LIMIT mutations in the markup view.
         resolve();
       }
     });

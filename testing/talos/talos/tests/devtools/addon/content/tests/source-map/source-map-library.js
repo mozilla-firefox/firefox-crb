@@ -21,7 +21,6 @@ module.exports = async function () {
   const testSourceMap = JSON.parse(testSourceMapString);
   const lines = testSourceMap.mappings;
 
-  // Track performance of SourceMapConsumer construction, one location mapping and destruction
   {
     const test = runTest(`source-map.simple.DAMP`);
     for (let x = 0; x < 30; x++) {

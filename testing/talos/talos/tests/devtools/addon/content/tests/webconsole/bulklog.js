@@ -65,7 +65,6 @@ module.exports = async function () {
     }
   );
 
-  // Kick off the logging
   const onContentProcessLogsDone = new Promise(resolve => {
     messageManager.addMessageListener("logs-done", function onLogsDone(msg) {
       messageManager.removeMessageListener("logs-done", onLogsDone);
@@ -81,7 +80,6 @@ module.exports = async function () {
   );
 
   await allMessagesreceived;
-  // Wait for the console to redraw
   await new Promise(resolve =>
     getBrowserWindow().requestAnimationFrame(resolve)
   );

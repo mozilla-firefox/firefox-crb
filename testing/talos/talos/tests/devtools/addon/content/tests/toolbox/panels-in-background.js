@@ -25,7 +25,6 @@ const {
 module.exports = async function () {
   await testSetup(PAGES_BASE_URL + "custom/panels-in-background/index.html");
 
-  // Make sure the Console and Network panels are initialized
   let toolbox = await openToolbox("webconsole");
   let monitor = await toolbox.selectTool("netmonitor");
   const debuggerPanel = await toolbox.selectTool("jsdebugger");

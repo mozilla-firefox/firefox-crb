@@ -32,7 +32,6 @@ this.damp = class extends ExtensionAPI {
           // Thus allowing to load damp files from the content folder via the DevTools loader.
           protocolHandler.setSubstitution("damp-test", dampRootDir);
 
-          // Expose the window to modules loaded for DAMP.
           loader.loader.globals.dampWindow = context.appWindow;
           loader.loader.globals.fetch = context.appWindow.fetch;
 

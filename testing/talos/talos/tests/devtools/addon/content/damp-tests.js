@@ -49,7 +49,6 @@ module.exports = {
       description: "Measure first open toolbox on accessibility panel",
       cold: true,
     },
-    // Run all tests against "simple" document
     {
       name: "simple.inspector",
       path: "inspector/simple.js",
@@ -70,7 +69,6 @@ module.exports = {
       // Bug 1660854 - disable on Windows due to frequent failures
       disabled: isWindows,
     },
-    // Run all tests against "complicated" document
     {
       name: "complicated.inspector",
       path: "inspector/complicated.js",
@@ -91,7 +89,6 @@ module.exports = {
       name: "custom.styleeditor",
       path: "styleeditor/custom.js",
     },
-    // Run individual tests covering a very precise tool feature.
     {
       name: "inspector.mutations",
       path: "inspector/mutations.js",
@@ -208,7 +205,6 @@ module.exports = {
     //    description:
     //      "Measure open/close toolbox on network monitor panel against complicated document",
     //  },
-    // Run all tests against a document specific to each tool
     {
       name: "custom.debugger",
       path: "debugger/custom.js",

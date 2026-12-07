@@ -12,7 +12,6 @@ export const EventDispatcher = {};
 
 EventEmitter.decorate(EventDispatcher);
 
-// Simple JSWindow actor pair to listen to page show events.
 export class DampLoadParent extends JSWindowActorParent {
   async receiveMessage(msg) {
     const { name, data } = msg;

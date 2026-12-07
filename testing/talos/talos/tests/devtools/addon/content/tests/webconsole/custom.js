@@ -38,7 +38,6 @@ module.exports = async function () {
 
   const toolbox = await openToolboxAndLog("custom.webconsole", "webconsole");
   const { hud } = toolbox.getPanel("webconsole");
-  // Wait for very last async messages to show up
   await waitForConsoleOutputChildListChange(hud, consoleOutput => {
     const messages = consoleOutput.querySelectorAll(".message-body");
     return (

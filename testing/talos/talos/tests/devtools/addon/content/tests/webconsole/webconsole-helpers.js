@@ -10,8 +10,6 @@ const {
 } = require("damp-test/tests/head");
 
 /**
- * @param {string} label: The name of the test.
- * @param {Toolbox} toolbox: The DevTools toolbox.
  * @param {number | Array} expectedMessages: This can be, either the number of messages that
  *        need to be displayed in the console, or an array of objects representing the
  *        messages that need to be in the output. The objects must have the following shape:
@@ -89,11 +87,9 @@ exports.reloadConsoleAndLog = async function (
       return foundAllMessages;
     };
 
-    // Messages might already be displayed in the console
     if (checkMessages(getConsoleOutputElement(hud))) {
       return;
     }
-    // if all messages weren't there, wait for mutations and check again
     await waitForConsoleOutputChildListChange(hud, checkMessages);
   };
   await reloadPageAndLog(label + ".webconsole", toolbox, onReload);
@@ -121,12 +117,6 @@ async function waitForConsoleOutputChildListChange(hud, predicate) {
 exports.waitForConsoleOutputChildListChange =
   waitForConsoleOutputChildListChange;
 
-/**
- * Return the webconsole output element from the hud.
- *
- * @param {WebConsole} hud
- * @returns {Element}
- */
 function getConsoleOutputElement(hud) {
   return hud.ui.document.querySelector(".webconsole-output");
 }

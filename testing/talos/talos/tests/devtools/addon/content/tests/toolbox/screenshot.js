@@ -16,7 +16,6 @@ const { Downloads } = require("resource://gre/modules/Downloads.sys.mjs");
 
 module.exports = async function () {
   await testSetup(COMPLICATED_URL);
-  // Enable the screenshot button
   Services.prefs.setBoolPref(
     "devtools.command-button-screenshot.enabled",
     true
@@ -30,7 +29,6 @@ module.exports = async function () {
   const filePath = await onScreenshotDownloaded;
   test.done();
 
-  // Remove the downloaded screenshot file
   await IOUtils.remove(filePath);
 
   // ⚠️ Even after removing the file, the test could still manage to reuse files from the

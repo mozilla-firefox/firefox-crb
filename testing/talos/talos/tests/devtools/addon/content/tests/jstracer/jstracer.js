@@ -112,18 +112,15 @@ async function testServerPerformance(tab, messageManager) {
     onAvailable,
   });
 
-  // Start listening for JS traces
   await startTracing(commands);
 
   let test = runTest("jstracer.server-performance.DAMP");
-  // Trigger a click on the page, to trigger some JS in the test page
   messageManager.loadFrameScript(
     "data:,(" +
       encodeURIComponent(`content.document.documentElement.click()`) +
       ")()",
     true
   );
-  // Wait for the last expected trace to be received
   await promise;
   test.done();
 
@@ -141,18 +138,15 @@ async function testWebConsoleOutputPerformance(messageManager, toolbox) {
   dump("Testing web console output performance\n");
   const { hud } = await toolbox.selectTool("webconsole");
 
-  // Start tracing to the console
   await startTracing(toolbox.commands);
 
   const test = runTest("jstracer.webconsole-performance.DAMP");
-  // Trigger another click on the page, to trigger some JS in the test page
   messageManager.loadFrameScript(
     "data:,(" +
       encodeURIComponent(`content.document.documentElement.click()`) +
       ")()",
     true
   );
-  // Wait for the very last message to become the expected last traced function call to "c"
   await waitForConsoleOutputChildListChange(hud, consoleOutput => {
     const messages = consoleOutput.querySelectorAll(".message-body");
     return (
@@ -173,18 +167,15 @@ async function testDebuggerSidebarOutputPerformance(messageManager, toolbox) {
 
   const panel = await toolbox.selectTool("jsdebugger");
 
-  // Start tracing to the debugger
   await startTracing(toolbox.commands);
 
   const test = runTest("jstracer.debugger-sidebar-performance.DAMP");
-  // Trigger another click on the page, to trigger some JS in the test page
   messageManager.loadFrameScript(
     "data:,(" +
       encodeURIComponent(`content.document.documentElement.click()`) +
       ")()",
     true
   );
-  // Wait for the very last message to become the expected last traced function call to "c"
   dump("Wait for tracer tree\n");
   const traceTree = await waitForDOMElement(
     panel.panelWin.document.body,
@@ -198,7 +189,6 @@ async function testDebuggerSidebarOutputPerformance(messageManager, toolbox) {
   dump("Expand the trace tree\n");
   firstTraceArrow.click();
 
-  // Scroll down in the tree and wait for the last expected call to "c" to be visible
   await waitForDOMPredicate(traceTree, function scrollDown() {
     traceTree.scrollBy(0, 1000000);
 
@@ -211,7 +201,6 @@ async function testDebuggerSidebarOutputPerformance(messageManager, toolbox) {
       ".frame-link-function-display-name"
     )?.textContent;
 
-    // Check if the last is the expected one
     if (traceDisplayName?.includes("λ c")) {
       return true;
     }
@@ -248,12 +237,9 @@ async function testProfilerOutputPerformance(messageManager, toolbox) {
     uriPath
   );
 
-  // Start tracing to the profiler
   await startTracing(toolbox.commands);
 
-  // First record the time it takes to run the observed JS code
   let test = runTest("jstracer.profiler-recording-performance.DAMP");
-  // Call `onclick` to trigger some JS activity in the test page
   const onContentCodeExecuted = new Promise(done => {
     messageManager.addMessageListener("executed", done);
   });
@@ -339,7 +325,6 @@ async function stopAndClearTracerData(commands) {
       resolve();
     });
   });
-  // Stop tracing
   await tracerCommand.toggle();
   await onTracingStopped;
 

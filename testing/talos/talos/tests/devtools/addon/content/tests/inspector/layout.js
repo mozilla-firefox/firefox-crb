@@ -14,12 +14,10 @@ const {
 } = require("damp-test/tests/head");
 
 module.exports = async function () {
-  // Backup current sidebar tab preference
   let sidebarTab = Services.prefs.getCharPref(
     "devtools.inspector.activeSidebar"
   );
 
-  // Set layoutview as the current inspector sidebar tab.
   Services.prefs.setCharPref("devtools.inspector.activeSidebar", "layoutview");
 
   let tab = await testSetup(SIMPLE_URL);
@@ -35,7 +33,6 @@ module.exports = async function () {
     label: "inspector.layout.many-grid-containers.open",
   });
 
-  // Restore sidebar tab preference.
   Services.prefs.setCharPref("devtools.inspector.activeSidebar", sidebarTab);
 
   await testTeardown();
@@ -44,7 +41,6 @@ module.exports = async function () {
 async function testLayoutPanel(tab, { nodes, gridNodes, label }) {
   let messageManager = tab.linkedBrowser.messageManager;
 
-  // Setup test page.
   await new Promise(resolve => {
     messageManager.addMessageListener("setup-test-done", resolve);
 
