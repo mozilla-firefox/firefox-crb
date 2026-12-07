@@ -110,7 +110,9 @@ def browser_kwargs(logger, test_type, run_info_data, config, subsuite, **kwargs)
     browser_kwargs = {"binary": kwargs["binary"],
                       "package_name": None,
                       "prefs_root": kwargs["prefs_root"],
-                      "extra_prefs": kwargs["extra_prefs"].copy(),
+                      "extra_prefs": get_async_input_prefs(kwargs["enable_async_input"],
+                                                           [test_type]) +
+                      kwargs["extra_prefs"],
                       "debug_info": kwargs["debug_info"],
                       "symbols_path": kwargs["symbols_path"],
                       "stackwalk_binary": kwargs["stackwalk_binary"],
@@ -268,9 +270,36 @@ def has_vmp_signature(binary):
     ))
 
 
-def run_info_extras(logger, default_prefs=None, **kwargs):
+def get_async_input_prefs(enable_async_input, test_types, default=None):
+    """Preferences for the input sources that dispatch async widget events.
+
+    :param enable_async_input: List of input sources to enable, or None to use
+                               the default for the given test types.
+    :param test_types: List of test types, or None for all test types.
+    :param default: List of input sources to enable by default, or None for
+                    the desktop default.
+    """
+    if enable_async_input is None:
+        # Async widget events stay disabled for wdspec until they can be
+        # enabled for all input sources.
+        if test_types is not None and all(
+                test_type in ("wdspec", "aamtest") for test_type in test_types):
+            enable_async_input = []
+        elif default is not None:
+            enable_async_input = default
+        else:
+            enable_async_input = ("wheel",)
+
+    return [(f"remote.events.async.{source}.enabled", source in enable_async_input)
+            for source in ("mouse", "touch", "wheel")]
+
+
+def run_info_extras(logger, default_prefs=None, async_input_default=None, **kwargs):
     extra_prefs = kwargs.get("extra_prefs", [])
     default_prefs = list(default_prefs.items()) if default_prefs is not None else []
+    default_prefs += get_async_input_prefs(kwargs.get("enable_async_input"),
+                                           kwargs.get("test_types"),
+                                           async_input_default)
 
     def bool_pref(pref):
         return get_bool_pref(default_prefs, extra_prefs, pref)
@@ -871,10 +900,6 @@ class ProfileCreator:
                         "https://web-platform.test:8444/webdriver/tests/support/http_handlers/geolocation_override.py",
                 }
             )
-        else:
-            # Dispatch wheel scroll as widget event by default. It stays
-            # disabled for wdspec until it can be enabled for all input sources.
-            prefs["remote.events.async.wheel.enabled"] = True
 
         if self.debug_test:
             prefs["devtools.console.stdout.content"] = True

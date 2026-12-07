@@ -17,6 +17,7 @@ from ..executors.executormarionette import (MarionetteTestharnessExecutor,  # no
 from .base import (Browser,
                    ExecutorBrowser)
 from .firefox import (get_timeout_multiplier,  # noqa: F401
+                      get_async_input_prefs,
                       run_info_browser_version,
                       run_info_extras as fx_run_info_extras,
                       update_properties,  # noqa: F401
@@ -42,6 +43,9 @@ __wptrunner__ = {"product": "firefox_android",
                  "update_properties": "update_properties",
                  "timeout_multiplier": "get_timeout_multiplier"}
 
+# Input sources that dispatch async widget events by default.
+ASYNC_INPUT_DEFAULT = ("wheel",)
+
 
 def check_args(**kwargs):
     pass
@@ -52,7 +56,10 @@ def browser_kwargs(logger, test_type, run_info_data, config, **kwargs):
                       "package_name": kwargs["package_name"],
                       "device_serial": kwargs["device_serial"],
                       "prefs_root": kwargs["prefs_root"],
-                      "extra_prefs": kwargs["extra_prefs"].copy(),
+                      "extra_prefs": get_async_input_prefs(kwargs["enable_async_input"],
+                                                           [test_type],
+                                                           ASYNC_INPUT_DEFAULT) +
+                      kwargs["extra_prefs"],
                       "debug_info": kwargs["debug_info"],
                       "symbols_path": kwargs["symbols_path"],
                       "stackwalk_binary": kwargs["stackwalk_binary"],
@@ -102,7 +109,10 @@ def env_extras(**kwargs):
 
 
 def run_info_extras(logger, **kwargs):
-    rv = fx_run_info_extras(logger, default_prefs=ProfileCreator.default_prefs(), **kwargs)
+    rv = fx_run_info_extras(logger,
+                            default_prefs=ProfileCreator.default_prefs(),
+                            async_input_default=ASYNC_INPUT_DEFAULT,
+                            **kwargs)
     rv.update({"headless": False})
 
     if kwargs["browser_version"] is None:
@@ -224,10 +234,6 @@ class ProfileCreator(FirefoxProfileCreator):
                         "https://web-platform.test:8444/webdriver/tests/support/http_handlers/geolocation_override.py",
                 }
             )
-        else:
-            # Dispatch wheel scroll as widget event by default. It stays
-            # disabled for wdspec until it can be enabled for all input sources.
-            prefs["remote.events.async.wheel.enabled"] = True
 
         return prefs
 
