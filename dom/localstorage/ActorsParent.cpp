@@ -380,47 +380,6 @@ nsresult CreateTables(mozIStorageConnection* aConnection) {
   return NS_OK;
 }
 
-nsresult UpgradeSchemaFrom1_0To2_0(mozIStorageConnection* aConnection) {
-  AssertIsOnIOThread();
-  MOZ_ASSERT(aConnection);
-
-  QM_TRY(MOZ_TO_RESULT(aConnection->ExecuteSimpleSQL(
-      "ALTER TABLE database ADD COLUMN usage INTEGER NOT NULL DEFAULT 0;"_ns)));
-
-  QM_TRY(MOZ_TO_RESULT(aConnection->ExecuteSimpleSQL(
-      "UPDATE database "
-      "SET usage = (SELECT total(utf16Length(key) + utf16Length(value)) "
-      "FROM data);"_ns)));
-
-  QM_TRY(MOZ_TO_RESULT(aConnection->SetSchemaVersion(MakeSchemaVersion(2, 0))));
-
-  return NS_OK;
-}
-
-nsresult UpgradeSchemaFrom2_0To3_0(mozIStorageConnection* aConnection) {
-  AssertIsOnIOThread();
-  MOZ_ASSERT(aConnection);
-
-  QM_TRY(MOZ_TO_RESULT(aConnection->ExecuteSimpleSQL(
-      "ALTER TABLE data ADD COLUMN utf16Length INTEGER NOT NULL DEFAULT 0;"_ns)));
-
-  QM_TRY(MOZ_TO_RESULT(aConnection->ExecuteSimpleSQL(
-      "UPDATE data SET utf16Length = utf16Length(value);"_ns)));
-
-  QM_TRY(MOZ_TO_RESULT(aConnection->SetSchemaVersion(MakeSchemaVersion(3, 0))));
-
-  return NS_OK;
-}
-
-nsresult UpgradeSchemaFrom3_0To4_0(mozIStorageConnection* aConnection) {
-  AssertIsOnIOThread();
-  MOZ_ASSERT(aConnection);
-
-  QM_TRY(MOZ_TO_RESULT(aConnection->SetSchemaVersion(MakeSchemaVersion(4, 0))));
-
-  return NS_OK;
-}
-
 nsresult UpgradeSchemaFrom4_0To5_0(mozIStorageConnection* aConnection) {
   AssertIsOnIOThread();
   MOZ_ASSERT(aConnection);
@@ -565,9 +524,6 @@ Result<nsCOMPtr<mozIStorageConnection>, nsresult> CreateStorageConnection(
                 MOZ_TO_RESULT_INVOKE_MEMBER(connection, GetSchemaVersion));
 
   QM_TRY(OkIf(schemaVersion <= kSQLiteSchemaVersion), Err(NS_ERROR_FAILURE));
-  QM_TRY(OkIf(schemaVersion == 0 || schemaVersion == MakeSchemaVersion(4, 0) ||
-              schemaVersion == kSQLiteSchemaVersion),
-         Err(NS_ERROR_FILE_CORRUPTED));
 
   if (schemaVersion != kSQLiteSchemaVersion) {
     const bool newDatabase = !schemaVersion;
@@ -639,20 +595,14 @@ Result<nsCOMPtr<mozIStorageConnection>, nsresult> CreateStorageConnection(
 
         QM_TRY(MOZ_TO_RESULT(transaction.Start()));
 
-        if (schemaVersion == MakeSchemaVersion(1, 0)) {
-          QM_TRY(MOZ_TO_RESULT(UpgradeSchemaFrom1_0To2_0(connection)));
-        } else if (schemaVersion == MakeSchemaVersion(2, 0)) {
-          QM_TRY(MOZ_TO_RESULT(UpgradeSchemaFrom2_0To3_0(connection)));
-        } else if (schemaVersion == MakeSchemaVersion(3, 0)) {
-          QM_TRY(MOZ_TO_RESULT(UpgradeSchemaFrom3_0To4_0(connection)));
-        } else if (schemaVersion == MakeSchemaVersion(4, 0)) {
+        if (schemaVersion == MakeSchemaVersion(4, 0)) {
           QM_TRY(MOZ_TO_RESULT(UpgradeSchemaFrom4_0To5_0(connection)));
           vacuumNeeded = true;
         } else {
           LS_WARNING(
               "Unable to open LocalStorage database, no upgrade path is "
               "available!");
-          return Err(NS_ERROR_FAILURE);
+          return Err(NS_ERROR_FILE_CORRUPTED);
         }
 
         QM_TRY(MOZ_TO_RESULT(transaction.Commit()));
