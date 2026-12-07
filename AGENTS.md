@@ -15,7 +15,11 @@ Before you edit, review or investigate files under any of the following director
  - `gfx/wr/`
  - `js/`
  - `layout/`
+ - `python/mozperftest/`
  - `security/nss/`
+ - `testing/mozharness/`
+ - `testing/raptor/`
+ - `testing/talos/`
  - `toolkit/`
  - `toolkit/themes/`
 
