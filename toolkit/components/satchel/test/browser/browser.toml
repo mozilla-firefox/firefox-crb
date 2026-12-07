@@ -20,6 +20,8 @@ skip-if = [
   "verify-standalone",
 ]
 
+["browser_popup_secondary_action_a11y.js"]
+
 ["browser_privbrowsing_perwindowpb.js"]
 
 ["browser_smartformfill_source_pills.js"]

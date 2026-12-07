@@ -200,6 +200,15 @@
 
       this.richlistbox.selectedIndex = val;
 
+      // The a11y engine only accepts an active item nested in a row when the
+      // grid has a resolvable active descendant.
+      const activeRow = this.richlistbox.selectedItem;
+      if (activeRow?.id && activeRow.getAttribute("role") == "row") {
+        this.richlistbox.setAttribute("aria-activedescendant", activeRow.id);
+      } else {
+        this.richlistbox.removeAttribute("aria-activedescendant");
+      }
+
       const prevSelectedItem = this.richlistbox.children[
         this._previousSelectedIndex
       ]?.querySelector("autocomplete-row-item");
@@ -404,6 +413,7 @@
       }
 
       this.richlistbox.classList.add("autocomplete-row-item-container");
+      this.richlistbox.setAttribute("role", "grid");
       this._appendAutocompleteResults();
     }
 
@@ -474,6 +484,8 @@
     _createAutocompleteRowItem() {
       const item = document.createXULElement("richlistitem");
       item.className = "autocomplete-row-item";
+      item.id = `autocomplete-row-${this.richlistbox.children.length}`;
+      item.setAttribute("role", "row");
       item.selectedByMouseOver = true;
       item.appendChild(document.createElement("autocomplete-row-item"));
       return item;
@@ -645,7 +657,14 @@
       );
     }
 
+    _fireActiveItemEvent(target) {
+      target?.dispatchEvent(
+        new Event("DOMMenuItemActive", { bubbles: true, composed: true })
+      );
+    }
+
     _setSecondaryActionFocused(focused) {
+      const wasFocused = this._secondaryActionFocused;
       this._secondaryActionFocused = focused;
       const rowItem = this._selectedRowItem;
       if (focused) {
@@ -661,10 +680,13 @@
       }
       if (focused && this.mPopupOpen && this.richlistbox.selectedItem) {
         this.richlistbox.ensureElementIsVisible(this.richlistbox.selectedItem);
-        const label = rowItem?.actions?.secondary?.label;
-        if (label) {
-          window.A11yUtils?.announce({ raw: label });
-        }
+        rowItem?.updateComplete.then(() => {
+          if (this._secondaryActionFocused && rowItem.subfocused) {
+            this._fireActiveItemEvent(rowItem.secondaryActionButton);
+          }
+        });
+      } else if (wasFocused && !focused && this.mPopupOpen) {
+        this._fireActiveItemEvent(this.richlistbox.selectedItem);
       }
     }
 

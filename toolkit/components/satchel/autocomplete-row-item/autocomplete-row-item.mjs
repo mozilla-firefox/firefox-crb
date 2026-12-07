@@ -92,6 +92,11 @@ class AutocompleteRowItem extends MozLitElement {
     }
   }
 
+  get secondaryActionButton() {
+    return this.shadowRoot.querySelector("moz-button.secondary-action")
+      ?.buttonEl;
+  }
+
   activateSecondaryAction() {
     const { action, actions } = this.actions?.secondary ?? {};
     if (action) {
@@ -125,19 +130,22 @@ class AutocompleteRowItem extends MozLitElement {
       this.activateSecondaryAction();
     };
 
-    return html`<moz-button
-      id="secondary-action-button"
-      @mousedown=${onMouseDown}
-      @mouseup=${stopMouseEvents}
-      @click=${onClick}
-      type="icon ghost"
-      title=${ifDefined(tooltip ?? label)}
-      .ariaLabel=${tooltip ? label : null}
-      .ariaHasPopup=${actions ? "menu" : null}
-      .ariaExpanded=${actions ? String(!!this.menuopen) : null}
-      .iconSrc=${this.getSecondaryActionItemIcon(type)}
-      class="secondary-action"
-    ></moz-button>`;
+    return html`<div role="gridcell" class="secondary-action-cell">
+      <moz-button
+        id="secondary-action-button"
+        .buttonRole=${"button"}
+        @mousedown=${onMouseDown}
+        @mouseup=${stopMouseEvents}
+        @click=${onClick}
+        type="icon ghost"
+        title=${ifDefined(tooltip ?? label)}
+        .ariaLabel=${tooltip ? label : null}
+        .ariaHasPopup=${actions ? "menu" : null}
+        .ariaExpanded=${actions ? String(!!this.menuopen) : null}
+        .iconSrc=${this.getSecondaryActionItemIcon(type)}
+        class="secondary-action"
+      ></moz-button>
+    </div>`;
   }
 
   renderSmartFormFillLoader() {
@@ -249,7 +257,7 @@ class AutocompleteRowItem extends MozLitElement {
           this.icon,
           () => html`<img role="presentation" class="icon" src=${this.icon} />`
         )}
-        <div class="labels-container">
+        <div class="labels-container" role="gridcell">
           ${this.type == "smartFormFill"
             ? this.renderSmartFormFillLabels()
             : this.renderDefaultLabels()}

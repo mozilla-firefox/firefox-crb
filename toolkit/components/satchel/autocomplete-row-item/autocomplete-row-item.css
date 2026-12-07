@@ -66,10 +66,13 @@
   stroke: var(--button-icon-stroke);
 }
 
-.secondary-action {
-  visibility: hidden;
+.secondary-action-cell {
   flex-shrink: 0;
   margin-inline-start: auto;
+}
+
+.secondary-action {
+  visibility: hidden;
 }
 
 :host(:is(:hover, [selected]:not([pointerselected]), [subfocused])) .secondary-action {
