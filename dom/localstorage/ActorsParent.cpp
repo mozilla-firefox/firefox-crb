@@ -69,7 +69,6 @@
 #include "mozilla/dom/PBackgroundLSSnapshotParent.h"
 #include "mozilla/dom/ProcessIsolation.h"
 #include "mozilla/dom/SnappyUtils.h"
-#include "mozilla/dom/StorageDBUpdater.h"
 #include "mozilla/dom/StorageUtils.h"
 #include "mozilla/dom/ipc/IdType.h"
 #include "mozilla/dom/quota/ArtificialFailure.h"
@@ -165,8 +164,6 @@ using namespace mozilla::ipc;
 
 namespace {
 
-struct ArchivedOriginInfo;
-class ArchivedOriginScope;
 class Connection;
 class ConnectionThread;
 class Database;
@@ -175,9 +172,6 @@ class PrepareDatastoreOp;
 class PreparedDatastore;
 class QuotaClient;
 class Snapshot;
-
-using ArchivedOriginHashtable =
-    nsClassHashtable<nsCStringHashKey, ArchivedOriginInfo>;
 
 /*******************************************************************************
  * Constants
@@ -314,12 +308,6 @@ const char kClientValidationPref[] = "dom.storage.client_validation";
  */
 const uint32_t kPreparedDatastoreTimeoutMs = 20000;
 
-/**
- * LocalStorage data extracted from webappsstore.sqlite by earlier versions
- * that has not yet been migrated to a per-origin directory.
- */
-#define LS_ARCHIVE_FILE_NAME u"ls-archive.sqlite"
-
 bool IsOnGlobalConnectionThread();
 
 void AssertIsOnGlobalConnectionThread();
@@ -331,11 +319,6 @@ void AssertIsOnGlobalConnectionThread();
 int32_t MakeSchemaVersion(uint32_t aMajorSchemaVersion,
                           uint32_t aMinorSchemaVersion) {
   return int32_t((aMajorSchemaVersion << 4) + aMinorSchemaVersion);
-}
-
-nsCString GetArchivedOriginHashKey(const nsACString& aOriginSuffix,
-                                   const nsACString& aOriginNoSuffix) {
-  return aOriginSuffix + ":"_ns + aOriginNoSuffix;
 }
 
 nsresult CreateDataTable(mozIStorageConnection* aConnection) {
@@ -705,71 +688,6 @@ Result<nsCOMPtr<mozIStorageConnection>, nsresult> GetStorageConnection(
                 OpenStorageConnection(*databaseFile, aMaybeCipherKey));
 
   QM_TRY(MOZ_TO_RESULT(SetDefaultPragmas(connection)));
-
-  return connection;
-}
-
-Result<nsCOMPtr<nsIFile>, nsresult> GetArchiveFile(
-    const nsAString& aStoragePath) {
-  AssertIsOnIOThread();
-  MOZ_ASSERT(!aStoragePath.IsEmpty());
-
-  QM_TRY_UNWRAP(auto archiveFile, QM_NewLocalFile(aStoragePath));
-
-  QM_TRY(MOZ_TO_RESULT(
-      archiveFile->Append(nsLiteralString(LS_ARCHIVE_FILE_NAME))));
-
-  return archiveFile;
-}
-
-Result<nsCOMPtr<mozIStorageConnection>, nsresult>
-CreateArchiveStorageConnection(const nsAString& aStoragePath) {
-  GECKO_TRACE_SCOPE("dom::localstorage", "CreateArchiveStorageConnection");
-
-  AssertIsOnIOThread();
-  MOZ_ASSERT(!aStoragePath.IsEmpty());
-
-  QM_TRY_INSPECT(const auto& archiveFile, GetArchiveFile(aStoragePath));
-
-  // QuotaManager ensures this file always exists.
-  DebugOnly<bool> exists;
-  MOZ_ASSERT(NS_SUCCEEDED(archiveFile->Exists(&exists)));
-  MOZ_ASSERT(exists);
-
-  QM_TRY_INSPECT(const bool& isDirectory,
-                 MOZ_TO_RESULT_INVOKE_MEMBER(archiveFile, IsDirectory));
-
-  if (isDirectory) {
-    LS_WARNING("ls-archive is not a file!");
-    return nsCOMPtr<mozIStorageConnection>{};
-  }
-
-  QM_TRY_INSPECT(const auto& ss,
-                 MOZ_TO_RESULT_GET_TYPED(nsCOMPtr<mozIStorageService>,
-                                         MOZ_SELECT_OVERLOAD(do_GetService),
-                                         MOZ_STORAGE_SERVICE_CONTRACTID));
-
-  QM_TRY_UNWRAP(
-      auto connection,
-      QM_OR_ELSE_WARN_IF(
-          // Expression.
-          MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-              nsCOMPtr<mozIStorageConnection>, ss, OpenUnsharedDatabase,
-              archiveFile, mozIStorageService::CONNECTION_DEFAULT),
-          // Predicate.
-          IsDatabaseCorruptionError,
-          // Fallback. Don't throw an error, leave a corrupted ls-archive
-          // database as it is.
-          ErrToDefaultOk<nsCOMPtr<mozIStorageConnection>>));
-
-  if (connection) {
-    const nsresult rv = StorageDBUpdater::Update(connection);
-    if (NS_FAILED(rv)) {
-      // Don't throw an error, leave a non-updateable ls-archive database as
-      // it is.
-      return nsCOMPtr<mozIStorageConnection>{};
-    }
-  }
 
   return connection;
 }
@@ -2100,9 +2018,6 @@ class PrepareDatastoreOp
       public SupportsCheckedUnsafePtr<CheckIf<DiagnosticAssertEnabled>> {
   class LoadDataOp;
 
-  class CompressFunction;
-  class CompressionTypeFunction;
-
   enum class NestedState {
     // The nesting has not yet taken place. Next step is
     // CheckExistingOperations.
@@ -2155,7 +2070,6 @@ class PrepareDatastoreOp
   ClientDirectoryLockHandle mExtraDirectoryLockHandle;
   RefPtr<Connection> mConnection;
   RefPtr<Datastore> mDatastore;
-  UniquePtr<ArchivedOriginScope> mArchivedOriginScope;
   LoadDataOp* mLoadDataOp;
   nsTHashMap<nsStringHashKey, LSValue> mValues;
   nsTArray<LSItemInfo> mOrderedItems;
@@ -2169,7 +2083,6 @@ class PrepareDatastoreOp
   uint64_t mDatastoreId;
   NestedState mNestedState;
   const bool mForPreload;
-  const bool mEnableMigration;
   bool mDatabaseNotAvailable;
   // Set when the Datastore has been registered with gPreparedDatastores so
   // that it can be unregistered if an error is encountered in
@@ -2303,23 +2216,6 @@ class PrepareDatastoreOp::LoadDataOp final
   void Cleanup() override;
 };
 
-class PrepareDatastoreOp::CompressFunction final : public mozIStorageFunction {
- private:
-  ~CompressFunction() = default;
-
-  NS_DECL_ISUPPORTS
-  NS_DECL_MOZISTORAGEFUNCTION
-};
-
-class PrepareDatastoreOp::CompressionTypeFunction final
-    : public mozIStorageFunction {
- private:
-  ~CompressionTypeFunction() = default;
-
-  NS_DECL_ISUPPORTS
-  NS_DECL_MOZISTORAGEFUNCTION
-};
-
 class PrepareObserverOp : public LSRequestBase {
   nsCString mOrigin;
 
@@ -2414,125 +2310,7 @@ class GetStateOp : public LSSimpleRequestBase {
  * Other class declarations
  ******************************************************************************/
 
-struct ArchivedOriginInfo {
-  OriginAttributes mOriginAttributes;
-  nsCString mOriginNoSuffix;
-
-  ArchivedOriginInfo(const OriginAttributes& aOriginAttributes,
-                     const nsACString& aOriginNoSuffix)
-      : mOriginAttributes(aOriginAttributes),
-        mOriginNoSuffix(aOriginNoSuffix) {}
-};
-
-class ArchivedOriginScope {
-  struct Origin {
-    nsCString mOriginSuffix;
-    nsCString mOriginNoSuffix;
-
-    Origin(const nsACString& aOriginSuffix, const nsACString& aOriginNoSuffix)
-        : mOriginSuffix(aOriginSuffix), mOriginNoSuffix(aOriginNoSuffix) {}
-
-    const nsACString& OriginSuffix() const { return mOriginSuffix; }
-
-    const nsACString& OriginNoSuffix() const { return mOriginNoSuffix; }
-  };
-
-  struct Prefix {
-    nsCString mOriginNoSuffix;
-
-    explicit Prefix(const nsACString& aOriginNoSuffix)
-        : mOriginNoSuffix(aOriginNoSuffix) {}
-
-    const nsACString& OriginNoSuffix() const { return mOriginNoSuffix; }
-  };
-
-  struct Pattern {
-    UniquePtr<OriginAttributesPattern> mPattern;
-
-    explicit Pattern(const OriginAttributesPattern& aPattern)
-        : mPattern(std::make_unique<OriginAttributesPattern>(aPattern)) {}
-
-    Pattern(const Pattern& aOther)
-        : mPattern(
-              std::make_unique<OriginAttributesPattern>(*aOther.mPattern)) {}
-
-    Pattern(Pattern&& aOther) = default;
-
-    const OriginAttributesPattern& GetPattern() const {
-      MOZ_ASSERT(mPattern);
-      return *mPattern;
-    }
-  };
-
-  struct Null {};
-
-  using DataType = Variant<Origin, Pattern, Prefix, Null>;
-
-  DataType mData;
-
- public:
-  static UniquePtr<ArchivedOriginScope> CreateFromOrigin(
-      const nsACString& aOriginAttrSuffix, const nsACString& aOriginKey);
-
-  static UniquePtr<ArchivedOriginScope> CreateFromPrefix(
-      const nsACString& aOriginKey);
-
-  static UniquePtr<ArchivedOriginScope> CreateFromPattern(
-      const OriginAttributesPattern& aPattern);
-
-  static UniquePtr<ArchivedOriginScope> CreateFromNull();
-
-  bool IsOrigin() const { return mData.is<Origin>(); }
-
-  bool IsPrefix() const { return mData.is<Prefix>(); }
-
-  bool IsPattern() const { return mData.is<Pattern>(); }
-
-  bool IsNull() const { return mData.is<Null>(); }
-
-  const nsACString& OriginSuffix() const {
-    MOZ_ASSERT(IsOrigin());
-
-    return mData.as<Origin>().OriginSuffix();
-  }
-
-  const nsACString& OriginNoSuffix() const {
-    MOZ_ASSERT(IsOrigin() || IsPrefix());
-
-    if (IsOrigin()) {
-      return mData.as<Origin>().OriginNoSuffix();
-    }
-    return mData.as<Prefix>().OriginNoSuffix();
-  }
-
-  const OriginAttributesPattern& GetPattern() const {
-    MOZ_ASSERT(IsPattern());
-
-    return mData.as<Pattern>().GetPattern();
-  }
-
-  nsLiteralCString GetBindingClause() const;
-
-  nsresult BindToStatement(mozIStorageStatement* aStatement) const;
-
-  bool HasMatches(ArchivedOriginHashtable* aHashtable) const;
-
-  void RemoveMatches(ArchivedOriginHashtable* aHashtable) const;
-
- private:
-  // Move constructors
-  explicit ArchivedOriginScope(const Origin&& aOrigin) : mData(aOrigin) {}
-
-  explicit ArchivedOriginScope(const Pattern&& aPattern) : mData(aPattern) {}
-
-  explicit ArchivedOriginScope(const Prefix&& aPrefix) : mData(aPrefix) {}
-
-  explicit ArchivedOriginScope(const Null&& aNull) : mData(aNull) {}
-};
-
 class QuotaClient final : public mozilla::dom::quota::Client {
-  class MatchFunction;
-
   static QuotaClient* sInstance;
 
   // Things touched on the QuotaManager IO thread only. The ThreadBound is
@@ -2590,9 +2368,6 @@ class QuotaClient final : public mozilla::dom::quota::Client {
       PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
       const AtomicBool& aCanceled) override;
 
-  nsresult AboutToClearOrigins(const PersistenceScope& aPersistenceScope,
-                               const OriginScope& aOriginScope) override;
-
   void OnOriginClearCompleted(const OriginMetadata& aOriginMetadata) override;
 
   void OnRepositoryClearCompleted(PersistenceType aPersistenceType) override;
@@ -2618,27 +2393,6 @@ class QuotaClient final : public mozilla::dom::quota::Client {
   nsCString GetShutdownStatus() const override;
   void ForceKillActors() override;
   void FinalizeShutdown() override;
-
-  Result<UniquePtr<ArchivedOriginScope>, nsresult> CreateArchivedOriginScope(
-      const OriginScope& aOriginScope);
-
-  nsresult PerformDelete(mozIStorageConnection* aConnection,
-                         const nsACString& aSchemaName,
-                         ArchivedOriginScope* aArchivedOriginScope) const;
-};
-
-class QuotaClient::MatchFunction final : public mozIStorageFunction {
-  OriginAttributesPattern mPattern;
-
- public:
-  explicit MatchFunction(const OriginAttributesPattern& aPattern)
-      : mPattern(aPattern) {}
-
- private:
-  ~MatchFunction() = default;
-
-  NS_DECL_ISUPPORTS
-  NS_DECL_MOZISTORAGEFUNCTION
 };
 
 /*******************************************************************************
@@ -2719,8 +2473,6 @@ Atomic<bool> gClientValidation(kDefaultClientValidation);
 
 using UsageHashtable = nsTHashMap<nsCStringHashKey, int64_t>;
 
-StaticAutoPtr<ArchivedOriginHashtable> gArchivedOrigins;
-
 StaticAutoPtr<LSInitializationInfo> gInitializationInfo;
 
 bool IsOnGlobalConnectionThread() {
@@ -2747,98 +2499,9 @@ already_AddRefed<Datastore> GetDatastore(const nsACString& aOrigin) {
   return nullptr;
 }
 
-nsresult LoadArchivedOrigins() {
-  GECKO_TRACE_SCOPE("dom::localstorage", "LoadArchivedOrigins");
-
-  AssertIsOnIOThread();
-  MOZ_ASSERT(!gArchivedOrigins);
-
-  QuotaManager* quotaManager = QuotaManager::Get();
-  MOZ_ASSERT(quotaManager);
-
-  QM_TRY_INSPECT(const auto& connection, CreateArchiveStorageConnection(
-                                             quotaManager->GetStoragePath()));
-
-  if (!connection) {
-    gArchivedOrigins = new ArchivedOriginHashtable();
-    return NS_OK;
-  }
-
-  QM_TRY_INSPECT(
-      const auto& stmt,
-      MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-          nsCOMPtr<mozIStorageStatement>, connection, CreateStatement,
-          "SELECT DISTINCT originAttributes, originKey "
-          "FROM webappsstore2;"_ns));
-
-  auto archivedOrigins = std::make_unique<ArchivedOriginHashtable>();
-
-  // XXX Actually, this could use a hashtable variant of
-  // CollectElementsWhileHasResult
-  QM_TRY(quota::CollectWhileHasResult(
-      *stmt, [&archivedOrigins](auto& stmt) -> Result<Ok, nsresult> {
-        QM_TRY_INSPECT(const auto& originSuffix,
-                       MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(nsCString, stmt,
-                                                         GetUTF8String, 0));
-        QM_TRY_INSPECT(const auto& originNoSuffix,
-                       MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(nsCString, stmt,
-                                                         GetUTF8String, 1));
-
-        const nsCString hashKey =
-            GetArchivedOriginHashKey(originSuffix, originNoSuffix);
-
-        OriginAttributes originAttributes;
-        QM_TRY(OkIf(originAttributes.PopulateFromSuffix(originSuffix)),
-               Err(NS_ERROR_FAILURE));
-
-        archivedOrigins->InsertOrUpdate(
-            hashKey, std::make_unique<ArchivedOriginInfo>(originAttributes,
-                                                          originNoSuffix));
-
-        return Ok{};
-      }));
-
-  gArchivedOrigins = archivedOrigins.release();
-  return NS_OK;
-}
-
-Result<int64_t, nsresult> GetUsage(mozIStorageConnection& aConnection,
-                                   ArchivedOriginScope* aArchivedOriginScope) {
-  AssertIsOnIOThread();
-
-  QM_TRY_INSPECT(
-      const auto& stmt,
-      ([aArchivedOriginScope,
-        &aConnection]() -> Result<nsCOMPtr<mozIStorageStatement>, nsresult> {
-        if (aArchivedOriginScope) {
-          QM_TRY_RETURN(CreateAndExecuteSingleStepStatement<
-                        SingleStepResult::ReturnNullIfNoResult>(
-              aConnection,
-              "SELECT "
-              "total(utf16Length(key) + utf16Length(value)) "
-              "FROM webappsstore2 "
-              "WHERE originKey = :originKey "
-              "AND originAttributes = :originAttributes;"_ns,
-              [aArchivedOriginScope](auto& stmt) -> Result<Ok, nsresult> {
-                QM_TRY(MOZ_TO_RESULT(
-                    aArchivedOriginScope->BindToStatement(&stmt)));
-                return Ok{};
-              }));
-        }
-
-        QM_TRY_RETURN(CreateAndExecuteSingleStepStatement<
-                      SingleStepResult::ReturnNullIfNoResult>(
-            aConnection, "SELECT usage FROM database"_ns));
-      }()));
-
-  QM_TRY(OkIf(stmt), Err(NS_ERROR_FAILURE));
-
-  QM_TRY_RETURN(MOZ_TO_RESULT_INVOKE_MEMBER(stmt, GetInt64, 0));
-}
-
-// Unlike GetUsage, which returns the running counter maintained by
-// ConnectionWriteOptimizer (`database.usage`), this sums the actual rows and is
-// therefore the ground truth.
+// Unlike the running counter maintained by ConnectionWriteOptimizer
+// (`database.usage`), this sums the actual rows and is therefore the ground
+// truth.
 Result<int64_t, nsresult> RecomputeUsage(mozIStorageConnection& aConnection) {
   MOZ_ASSERT(IsOnIOThread() || IsOnGlobalConnectionThread());
 
@@ -6579,9 +6242,6 @@ PrepareDatastoreOp::PrepareDatastoreOp(
       mNestedState(NestedState::BeforeNesting),
       mForPreload(aParams.type() ==
                   LSRequestParams::TLSRequestPreloadDatastoreParams),
-      mEnableMigration(
-          StaticPrefs::
-              dom_storage_enable_migration_from_unsupported_legacy_implementation()),
       mDatabaseNotAvailable(false),
       mInvalidated(false)
 #if defined(NIGHTLY_BUILD) || defined(DEBUG)
@@ -6770,7 +6430,6 @@ nsresult PrepareDatastoreOp::OpenDirectory() {
   const PrincipalInfo& storagePrincipalInfo =
       commonParams.storagePrincipalInfo();
 
-  nsCString originAttrSuffix;
   uint32_t privateBrowsingId;
 
   if (storagePrincipalInfo.type() == PrincipalInfo::TSystemPrincipalInfo) {
@@ -6781,15 +6440,8 @@ nsresult PrepareDatastoreOp::OpenDirectory() {
 
     const ContentPrincipalInfo& info =
         storagePrincipalInfo.get_ContentPrincipalInfo();
-    const OriginAttributes& attrs = info.attrs();
-    attrs.CreateSuffix(originAttrSuffix);
-
-    privateBrowsingId = attrs.mPrivateBrowsingId;
+    privateBrowsingId = info.attrs().mPrivateBrowsingId;
   }
-
-  mArchivedOriginScope = ArchivedOriginScope::CreateFromOrigin(
-      originAttrSuffix, commonParams.originKey());
-  MOZ_ASSERT(mArchivedOriginScope);
 
   // Normally it's safe to access member variables without a mutex because even
   // though we hop between threads, the variables are never accessed by multiple
@@ -6811,7 +6463,7 @@ nsresult PrepareDatastoreOp::OpenDirectory() {
   quotaManager
       ->OpenClientDirectory(
           {mOriginMetadata, mozilla::dom::quota::Client::LS},
-          /* aInitializeOrigin */ !mForPreload || mEnableMigration,
+          /* aInitializeOrigin */ !mForPreload,
           /* aCreateIfNonExistent */ false, SomeRef(mPendingDirectoryLock))
       ->Then(
           GetCurrentSerialEventTarget(), __func__,
@@ -6967,7 +6619,6 @@ nsresult PrepareDatastoreOp::DatabaseWork() {
   GECKO_TRACE_SCOPE("dom::localstorage", "PrepareDatastoreOp::DatabaseWork");
 
   AssertIsOnIOThread();
-  MOZ_ASSERT(mArchivedOriginScope);
   MOZ_ASSERT(mUsage == 0);
   MOZ_ASSERT(mState == State::Nesting);
   MOZ_ASSERT(mNestedState == NestedState::DatabaseWorkOpen);
@@ -7004,19 +6655,10 @@ nsresult PrepareDatastoreOp::DatabaseWork() {
     const bool hasUsage = usageInfo.DatabaseUsage().isSome();
     MOZ_ASSERT(usageInfo.FileUsage().isNothing());
 
-    if (!gArchivedOrigins) {
-      QM_TRY(MOZ_TO_RESULT(LoadArchivedOrigins()));
-      MOZ_ASSERT(gArchivedOrigins);
-    }
-
-    bool hasDataForMigration =
-        mEnableMigration && mArchivedOriginScope->HasMatches(gArchivedOrigins);
-
-    // If there's nothing to preload (except the case when we want to migrate
-    // data during preloading), then we can finish the operation without
+    // If there's nothing to preload, then we can finish the operation without
     // creating a datastore in GetResponse (GetResponse won't create a datastore
     // if mDatatabaseNotAvailable and mForPreload are both true).
-    if (mForPreload && !hasUsage && !hasDataForMigration) {
+    if (mForPreload && !hasUsage) {
       return DatabaseNotAvailable();
     }
 
@@ -7029,26 +6671,13 @@ nsresult PrepareDatastoreOp::DatabaseWork() {
       }
       return Ok{};
     };
-    if (hasDataForMigration) {
-      QM_TRY(ensureWriteLease());
-    }
 
-    // The origin directory doesn't need to be created when we don't have data
-    // for migration. It will be created on the connection thread in
-    // Connection::EnsureStorageConnection.
+    // The origin directory doesn't need to be created here. It will be created
+    // on the connection thread in Connection::EnsureStorageConnection.
     // However, origin quota must be initialized, GetQuotaObject in GetResponse
     // would fail otherwise.
-    QM_TRY_INSPECT(
-        const auto& directoryEntry,
-        ([hasDataForMigration, &quotaManager,
-          this]() -> mozilla::Result<nsCOMPtr<nsIFile>, nsresult> {
-          if (hasDataForMigration) {
-            QM_TRY_RETURN(quotaManager->GetOrCreateTemporaryOriginDirectory(
-                mOriginMetadata));
-          }
-
-          QM_TRY_RETURN(quotaManager->GetOriginDirectory(mOriginMetadata));
-        }()));
+    QM_TRY_INSPECT(const auto& directoryEntry,
+                   quotaManager->GetOriginDirectory(mOriginMetadata));
 
     QM_TRY(MOZ_TO_RESULT(directoryEntry->Append(
         NS_LITERAL_STRING_FROM_CSTRING(LS_DIRECTORY_NAME))));
@@ -7057,45 +6686,37 @@ nsresult PrepareDatastoreOp::DatabaseWork() {
         const auto& directoryPath,
         MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(nsString, directoryEntry, GetPath));
 
-    // The ls directory doesn't need to be created when we don't have data for
-    // migration. It will be created on the connection thread in
-    // Connection::EnsureStorageConnection.
-    QM_TRY(MOZ_TO_RESULT(
-        EnsureDirectoryEntry(directoryEntry,
-                             /* aCreateIfNotExists */ hasDataForMigration,
-                             /* aIsDirectory */ true)));
+    // The ls directory doesn't need to be created here. It will be created on
+    // the connection thread in Connection::EnsureStorageConnection.
+    QM_TRY(MOZ_TO_RESULT(EnsureDirectoryEntry(directoryEntry,
+                                              /* aCreateIfNotExists */ false,
+                                              /* aIsDirectory */ true)));
 
     QM_TRY(MOZ_TO_RESULT(directoryEntry->Append(kDataFileName)));
 
     QM_TRY(MOZ_TO_RESULT(directoryEntry->GetPath(mDatabaseFilePath)));
 
-    // The database doesn't need to be created when we don't have data for
-    // migration. It will be created on the connection thread in
-    // Connection::EnsureStorageConnection.
+    // The database doesn't need to be created here. It will be created on the
+    // connection thread in Connection::EnsureStorageConnection.
     bool alreadyExisted;
-    QM_TRY(MOZ_TO_RESULT(
-        EnsureDirectoryEntry(directoryEntry,
-                             /* aCreateIfNotExists */ hasDataForMigration,
-                             /* aIsDirectory */ false, &alreadyExisted)));
+    QM_TRY(MOZ_TO_RESULT(EnsureDirectoryEntry(directoryEntry,
+                                              /* aCreateIfNotExists */ false,
+                                              /* aIsDirectory */ false,
+                                              &alreadyExisted)));
 
-    if (alreadyExisted) {
-      // The database does exist.
-      MOZ_ASSERT(hasUsage);
-
-      // XXX Change type of mUsage to UsageInfo or DatabaseUsageType.
-      mUsage = usageInfo.DatabaseUsage().valueOr(0);
-    } else {
-      // The database doesn't exist.
+    if (!alreadyExisted) {
+      // The database doesn't exist. Finish the operation, but create an empty
+      // datastore in GetResponse (GetResponse will create an empty datastore
+      // if mDatabaseNotAvailable is true and mForPreload is false).
       MOZ_ASSERT(!hasUsage);
 
-      if (!hasDataForMigration) {
-        // The database doesn't exist and we don't have data for migration.
-        // Finish the operation, but create an empty datastore in GetResponse
-        // (GetResponse will create an empty datastore if mDatabaseNotAvailable
-        // is true and mForPreload is false).
-        return DatabaseNotAvailable();
-      }
+      return DatabaseNotAvailable();
     }
+
+    MOZ_ASSERT(hasUsage);
+
+    // XXX Change type of mUsage to UsageInfo or DatabaseUsageType.
+    mUsage = usageInfo.DatabaseUsage().valueOr(0);
 
     // We initialized mDatabaseFilePath and mUsage, GetQuotaObject can now be
     // called.
@@ -7104,9 +6725,6 @@ nsresult PrepareDatastoreOp::DatabaseWork() {
     QM_TRY(OkIf(quotaObject), Err(NS_ERROR_FAILURE));
 
     QM_TRY_INSPECT(const auto& usageFile, GetUsageFile(directoryPath));
-
-    QM_TRY_INSPECT(const auto& usageJournalFile,
-                   GetUsageJournalFile(directoryPath));
 
     QM_TRY_INSPECT(const auto& connection,
                    (CreateStorageConnectionWithRecovery(
@@ -7124,115 +6742,6 @@ nsresult PrepareDatastoreOp::DatabaseWork() {
                        mMaybeCipherKey, ensureWriteLease)));
 
     QM_TRY(MOZ_TO_RESULT(VerifyDatabaseInformation(connection)));
-
-    if (hasDataForMigration) {
-      MOZ_ASSERT(mUsage == 0);
-
-      {
-        QM_TRY_INSPECT(const auto& archiveFile,
-                       GetArchiveFile(quotaManager->GetStoragePath()));
-
-        auto autoArchiveDatabaseAttacher =
-            AutoDatabaseAttacher(connection, archiveFile, "archive"_ns);
-
-        QM_TRY(MOZ_TO_RESULT(autoArchiveDatabaseAttacher.Attach()));
-
-        QM_TRY_INSPECT(const int64_t& newUsage,
-                       GetUsage(*connection, mArchivedOriginScope.get()));
-
-        QM_TRY(
-            OkIf(quotaObject->MaybeUpdateSize(newUsage, /* aTruncate */ true)),
-            NS_ERROR_FILE_NO_DEVICE_SPACE);
-
-        auto autoUpdateSize = MakeScopeExit([&quotaObject] {
-          MOZ_ALWAYS_TRUE(
-              quotaObject->MaybeUpdateSize(0, /* aTruncate */ true));
-        });
-
-        mozStorageTransaction transaction(
-            connection, false, mozIStorageConnection::TRANSACTION_IMMEDIATE);
-
-        QM_TRY(MOZ_TO_RESULT(transaction.Start()));
-
-        {
-          nsCOMPtr<mozIStorageFunction> function = new CompressFunction();
-
-          QM_TRY(MOZ_TO_RESULT(
-              connection->CreateFunction("compress"_ns, 1, function)));
-
-          function = new CompressionTypeFunction();
-
-          QM_TRY(MOZ_TO_RESULT(
-              connection->CreateFunction("compressionType"_ns, 1, function)));
-
-          QM_TRY_INSPECT(
-              const auto& stmt,
-              MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-                  nsCOMPtr<mozIStorageStatement>, connection, CreateStatement,
-                  "INSERT INTO data (key, utf16_length, conversion_type, "
-                  "compression_type, value) "
-                  "SELECT key, utf16Length(value), :conversionType, "
-                  "compressionType(value), compress(value)"
-                  "FROM webappsstore2 "
-                  "WHERE originKey = :originKey "
-                  "AND originAttributes = :originAttributes;"_ns));
-
-          QM_TRY(MOZ_TO_RESULT(stmt->BindInt32ByName(
-              "conversionType"_ns,
-              static_cast<int32_t>(LSValue::ConversionType::UTF16_UTF8))));
-
-          QM_TRY(MOZ_TO_RESULT(mArchivedOriginScope->BindToStatement(stmt)));
-
-          QM_TRY(MOZ_TO_RESULT(stmt->Execute()));
-
-          QM_TRY(MOZ_TO_RESULT(connection->RemoveFunction("compress"_ns)));
-
-          QM_TRY(
-              MOZ_TO_RESULT(connection->RemoveFunction("compressionType"_ns)));
-        }
-
-        {
-          QM_TRY_INSPECT(
-              const auto& stmt,
-              MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-                  nsCOMPtr<mozIStorageStatement>, connection, CreateStatement,
-                  "UPDATE database SET usage = :usage;"_ns));
-
-          QM_TRY(MOZ_TO_RESULT(stmt->BindInt64ByName("usage"_ns, newUsage)));
-
-          QM_TRY(MOZ_TO_RESULT(stmt->Execute()));
-        }
-
-        {
-          QM_TRY_INSPECT(
-              const auto& stmt,
-              MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-                  nsCOMPtr<mozIStorageStatement>, connection, CreateStatement,
-                  "DELETE FROM webappsstore2 "
-                  "WHERE originKey = :originKey "
-                  "AND originAttributes = :originAttributes;"_ns));
-
-          QM_TRY(MOZ_TO_RESULT(mArchivedOriginScope->BindToStatement(stmt)));
-          QM_TRY(MOZ_TO_RESULT(stmt->Execute()));
-        }
-
-        QM_TRY(MOZ_TO_RESULT(
-            UpdateUsageFile(usageFile, usageJournalFile, newUsage)));
-        QM_TRY(MOZ_TO_RESULT(transaction.Commit()));
-
-        autoUpdateSize.release();
-
-        QM_TRY(MOZ_TO_RESULT(usageJournalFile->Remove(false)));
-
-        mUsage = newUsage;
-
-        QM_TRY(MOZ_TO_RESULT(autoArchiveDatabaseAttacher.Detach()));
-      }
-
-      MOZ_ASSERT(gArchivedOrigins);
-      MOZ_ASSERT(mArchivedOriginScope->HasMatches(gArchivedOrigins));
-      mArchivedOriginScope->RemoveMatches(gArchivedOrigins);
-    }
 
     // Must close connections before dispatching otherwise we might race with
     // the connection thread which needs to open the same databases.
@@ -7812,91 +7321,6 @@ void PrepareDatastoreOp::LoadDataOp::Cleanup() {
   ConnectionDatastoreOperationBase::Cleanup();
 }
 
-NS_IMPL_ISUPPORTS(PrepareDatastoreOp::CompressFunction, mozIStorageFunction)
-
-NS_IMETHODIMP
-PrepareDatastoreOp::CompressFunction::OnFunctionCall(
-    mozIStorageValueArray* aFunctionArguments, nsIVariant** aResult) {
-  AssertIsOnIOThread();
-  MOZ_ASSERT(aFunctionArguments);
-  MOZ_ASSERT(aResult);
-
-#ifdef DEBUG
-  {
-    uint32_t argCount;
-    MOZ_ALWAYS_SUCCEEDS(aFunctionArguments->GetNumEntries(&argCount));
-    MOZ_ASSERT(argCount == 1);
-
-    int32_t type;
-    MOZ_ALWAYS_SUCCEEDS(aFunctionArguments->GetTypeOfIndex(0, &type));
-    MOZ_ASSERT(type == mozIStorageValueArray::VALUE_TYPE_TEXT);
-  }
-#endif
-
-  QM_TRY_INSPECT(const auto& value,
-                 MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-                     nsCString, aFunctionArguments, GetUTF8String, 0));
-
-  nsCString compressed;
-  QM_TRY(OkIf(SnappyCompress(value, compressed)), NS_ERROR_OUT_OF_MEMORY);
-
-  const nsCString& buffer = compressed.IsVoid() ? value : compressed;
-
-  // mozStorage transforms empty blobs into null values, but our database
-  // schema doesn't allow null values. We can workaround this by storing
-  // empty buffers as UTF8 text (SQLite supports the type affinity, so the type
-  // of the column is not fixed).
-  nsCOMPtr<nsIVariant> result;
-  if (0u == buffer.Length()) {  // Otherwise empty string becomes null
-    result = new storage::UTF8TextVariant(buffer);
-  } else {
-    result = new storage::BlobVariant(std::make_pair(
-        static_cast<const void*>(buffer.get()), int(buffer.Length())));
-  }
-
-  result.forget(aResult);
-  return NS_OK;
-}
-
-NS_IMPL_ISUPPORTS(PrepareDatastoreOp::CompressionTypeFunction,
-                  mozIStorageFunction)
-
-NS_IMETHODIMP
-PrepareDatastoreOp::CompressionTypeFunction::OnFunctionCall(
-    mozIStorageValueArray* aFunctionArguments, nsIVariant** aResult) {
-  AssertIsOnIOThread();
-  MOZ_ASSERT(aFunctionArguments);
-  MOZ_ASSERT(aResult);
-
-#ifdef DEBUG
-  {
-    uint32_t argCount;
-    MOZ_ALWAYS_SUCCEEDS(aFunctionArguments->GetNumEntries(&argCount));
-    MOZ_ASSERT(argCount == 1);
-
-    int32_t type;
-    MOZ_ALWAYS_SUCCEEDS(aFunctionArguments->GetTypeOfIndex(0, &type));
-    MOZ_ASSERT(type == mozIStorageValueArray::VALUE_TYPE_TEXT);
-  }
-#endif
-
-  QM_TRY_INSPECT(const auto& value,
-                 MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-                     nsCString, aFunctionArguments, GetUTF8String, 0));
-
-  nsCString compressed;
-  QM_TRY(OkIf(SnappyCompress(value, compressed)), NS_ERROR_OUT_OF_MEMORY);
-
-  const int32_t compression = static_cast<int32_t>(
-      compressed.IsVoid() ? LSValue::CompressionType::UNCOMPRESSED
-                          : LSValue::CompressionType::SNAPPY);
-
-  nsCOMPtr<nsIVariant> result = new storage::IntegerVariant(compression);
-
-  result.forget(aResult);
-  return NS_OK;
-}
-
 /*******************************************************************************
  * PrepareObserverOp
  ******************************************************************************/
@@ -8223,163 +7647,6 @@ void GetStateOp::GetResponse(LSSimpleRequestResponse& aResponse) {
 }
 
 /*******************************************************************************
- * ArchivedOriginScope
- ******************************************************************************/
-
-// static
-UniquePtr<ArchivedOriginScope> ArchivedOriginScope::CreateFromOrigin(
-    const nsACString& aOriginAttrSuffix, const nsACString& aOriginKey) {
-  return WrapUnique(
-      new ArchivedOriginScope(Origin(aOriginAttrSuffix, aOriginKey)));
-}
-
-// static
-UniquePtr<ArchivedOriginScope> ArchivedOriginScope::CreateFromPrefix(
-    const nsACString& aOriginKey) {
-  return WrapUnique(new ArchivedOriginScope(Prefix(aOriginKey)));
-}
-
-// static
-UniquePtr<ArchivedOriginScope> ArchivedOriginScope::CreateFromPattern(
-    const OriginAttributesPattern& aPattern) {
-  return WrapUnique(new ArchivedOriginScope(Pattern(aPattern)));
-}
-
-// static
-UniquePtr<ArchivedOriginScope> ArchivedOriginScope::CreateFromNull() {
-  return WrapUnique(new ArchivedOriginScope(Null()));
-}
-
-nsLiteralCString ArchivedOriginScope::GetBindingClause() const {
-  return mData.match(
-      [](const Origin&) {
-        return " WHERE originKey = :originKey "
-               "AND originAttributes = :originAttributes"_ns;
-      },
-      [](const Pattern&) {
-        return " WHERE originAttributes MATCH :originAttributesPattern"_ns;
-      },
-      [](const Prefix&) { return " WHERE originKey = :originKey"_ns; },
-      [](const Null&) { return ""_ns; });
-}
-
-nsresult ArchivedOriginScope::BindToStatement(
-    mozIStorageStatement* aStmt) const {
-  MOZ_ASSERT(IsOnIOThread() || IsOnGlobalConnectionThread());
-  MOZ_ASSERT(aStmt);
-
-  struct Matcher {
-    mozIStorageStatement* mStmt;
-
-    explicit Matcher(mozIStorageStatement* aStmt) : mStmt(aStmt) {}
-
-    nsresult operator()(const Origin& aOrigin) {
-      QM_TRY(MOZ_TO_RESULT(mStmt->BindUTF8StringByName(
-          "originKey"_ns, aOrigin.OriginNoSuffix())));
-
-      QM_TRY(MOZ_TO_RESULT(mStmt->BindUTF8StringByName(
-          "originAttributes"_ns, aOrigin.OriginSuffix())));
-
-      return NS_OK;
-    }
-
-    nsresult operator()(const Prefix& aPrefix) {
-      QM_TRY(MOZ_TO_RESULT(mStmt->BindUTF8StringByName(
-          "originKey"_ns, aPrefix.OriginNoSuffix())));
-
-      return NS_OK;
-    }
-
-    nsresult operator()(const Pattern& aPattern) {
-      QM_TRY(MOZ_TO_RESULT(mStmt->BindUTF8StringByName(
-          "originAttributesPattern"_ns, "pattern1"_ns)));
-
-      return NS_OK;
-    }
-
-    nsresult operator()(const Null& aNull) { return NS_OK; }
-  };
-
-  QM_TRY(MOZ_TO_RESULT(mData.match(Matcher(aStmt))));
-
-  return NS_OK;
-}
-
-bool ArchivedOriginScope::HasMatches(
-    ArchivedOriginHashtable* aHashtable) const {
-  AssertIsOnIOThread();
-  MOZ_ASSERT(aHashtable);
-
-  return mData.match(
-      [aHashtable](const Origin& aOrigin) {
-        const nsCString hashKey = GetArchivedOriginHashKey(
-            aOrigin.OriginSuffix(), aOrigin.OriginNoSuffix());
-
-        return aHashtable->Contains(hashKey);
-      },
-      [aHashtable](const Pattern& aPattern) {
-        return std::any_of(
-            aHashtable->Values().cbegin(), aHashtable->Values().cend(),
-            [&aPattern](const auto& entry) {
-              return aPattern.GetPattern().Matches(entry->mOriginAttributes);
-            });
-      },
-      [aHashtable](const Prefix& aPrefix) {
-        return std::any_of(
-            aHashtable->Values().cbegin(), aHashtable->Values().cend(),
-            [&aPrefix](const auto& entry) {
-              return entry->mOriginNoSuffix == aPrefix.OriginNoSuffix();
-            });
-      },
-      [aHashtable](const Null& aNull) { return !aHashtable->IsEmpty(); });
-}
-
-void ArchivedOriginScope::RemoveMatches(
-    ArchivedOriginHashtable* aHashtable) const {
-  AssertIsOnIOThread();
-  MOZ_ASSERT(aHashtable);
-
-  struct Matcher {
-    ArchivedOriginHashtable* mHashtable;
-
-    explicit Matcher(ArchivedOriginHashtable* aHashtable)
-        : mHashtable(aHashtable) {}
-
-    void operator()(const Origin& aOrigin) {
-      nsCString hashKey = GetArchivedOriginHashKey(aOrigin.OriginSuffix(),
-                                                   aOrigin.OriginNoSuffix());
-
-      mHashtable->Remove(hashKey);
-    }
-
-    void operator()(const Prefix& aPrefix) {
-      for (auto iter = mHashtable->Iter(); !iter.Done(); iter.Next()) {
-        const auto& archivedOriginInfo = iter.Data();
-
-        if (archivedOriginInfo->mOriginNoSuffix == aPrefix.OriginNoSuffix()) {
-          iter.Remove();
-        }
-      }
-    }
-
-    void operator()(const Pattern& aPattern) {
-      for (auto iter = mHashtable->Iter(); !iter.Done(); iter.Next()) {
-        const auto& archivedOriginInfo = iter.Data();
-
-        if (aPattern.GetPattern().Matches(
-                archivedOriginInfo->mOriginAttributes)) {
-          iter.Remove();
-        }
-      }
-    }
-
-    void operator()(const Null& aNull) { mHashtable->Clear(); }
-  };
-
-  mData.match(Matcher(aHashtable));
-}
-
-/*******************************************************************************
  * QuotaClient
  ******************************************************************************/
 
@@ -8632,100 +7899,6 @@ Result<UsageInfo, nsresult> QuotaClient::GetUsageForOrigin(
                                          Client::LS);
 }
 
-nsresult QuotaClient::AboutToClearOrigins(
-    const PersistenceScope& aPersistenceScope,
-    const OriginScope& aOriginScope) {
-  AssertIsOnIOThread();
-
-  // This method is not called when the clearing is triggered by the eviction
-  // process. It's on purpose to avoid a problem with the origin access time
-  // which can be described as follows:
-  // When there's a storage pressure condition and quota manager starts
-  // collecting origins for eviction, there can be an origin that hasn't been
-  // touched for long time. However, the old implementation of local storage
-  // could have touched the origin only recently and the new implementation
-  // hasn't had a chance to create a new per origin database for it yet (the
-  // data is still in the archive database), so the origin access time hasn't
-  // been updated either. In the end, the origin would be evicted despite the
-  // fact that there was recent local storage activity.
-  // So this method clears the archived data for the given origin scope only
-  // for privacy-related origin clearing.
-
-  if (!aPersistenceScope.Matches(PersistenceScope::CreateFromSet(
-          PERSISTENCE_TYPE_DEFAULT, PERSISTENCE_TYPE_PRIVATE))) {
-    return NS_OK;
-  }
-
-  // There can be no data for the system principal in the archive database.
-  // This early return silences potential warnings caused by failed
-  // `CreateAerchivedOriginScope` because it calls `GenerateOriginKey2` which
-  // doesn't support the system principal.
-  if (aOriginScope.IsOrigin() &&
-      aOriginScope.GetOrigin() == quota::GetOriginForChrome()) {
-    return NS_OK;
-  }
-
-  QM_TRY_INSPECT(const auto& archivedOriginScope,
-                 CreateArchivedOriginScope(aOriginScope));
-
-  if (!gArchivedOrigins) {
-    QM_TRY(MOZ_TO_RESULT(LoadArchivedOrigins()));
-    MOZ_ASSERT(gArchivedOrigins);
-  }
-
-  const bool hasDataForRemoval =
-      archivedOriginScope->HasMatches(gArchivedOrigins);
-
-  QuotaManager* quotaManager = QuotaManager::Get();
-  MOZ_ASSERT(quotaManager);
-
-  if (!hasDataForRemoval) {
-    return NS_OK;
-  }
-
-  QM_TRY_INSPECT(const auto& connection, CreateArchiveStorageConnection(
-                                             quotaManager->GetStoragePath()));
-  QM_TRY(OkIf(connection), NS_ERROR_FILE_CORRUPTED);
-
-  auto autoClose = MakeScopeExit(
-      [&connection] { MOZ_ALWAYS_SUCCEEDS(connection->Close()); });
-
-  {
-    mozStorageTransaction transaction(
-        connection, /* aCommitOnComplete */ false,
-        mozIStorageConnection::TRANSACTION_IMMEDIATE);
-    QM_TRY(MOZ_TO_RESULT(transaction.Start()));
-
-    if (archivedOriginScope->IsPattern()) {
-      nsCOMPtr<mozIStorageFunction> function(
-          new MatchFunction(archivedOriginScope->GetPattern()));
-      QM_TRY(
-          MOZ_TO_RESULT(connection->CreateFunction("match"_ns, 2, function)));
-    }
-
-    // The archive is opened directly, so its schema is "main" rather than the
-    // former attached "archive" alias. Its table is still named webappsstore2;
-    // this does not access webappsstore.sqlite.
-    QM_TRY(MOZ_TO_RESULT(
-        PerformDelete(connection, "main"_ns, archivedOriginScope.get())));
-
-    if (archivedOriginScope->IsPattern()) {
-      QM_TRY(MOZ_TO_RESULT(connection->RemoveFunction("match"_ns)));
-    }
-
-    QM_TRY(MOZ_TO_RESULT(transaction.Commit()));
-  }
-
-  QM_TRY(MOZ_TO_RESULT(connection->Close()));
-  autoClose.release();
-
-  MOZ_ASSERT(gArchivedOrigins);
-  MOZ_ASSERT(archivedOriginScope->HasMatches(gArchivedOrigins));
-  archivedOriginScope->RemoveMatches(gArchivedOrigins);
-
-  return NS_OK;
-}
-
 void QuotaClient::OnOriginClearCompleted(
     const OriginMetadata& aOriginMetadata) {
   AssertIsOnIOThread();
@@ -8757,11 +7930,6 @@ void QuotaClient::ReleaseIOThreadObjects() {
 
   gInitializationInfo = nullptr;
   gLegacyDataExisted = false;
-
-  // Delete archived origins hashtable since QuotaManager clears the whole
-  // storage directory including ls-archive.sqlite.
-
-  gArchivedOrigins = nullptr;
 }
 
 void QuotaClient::AbortOperationsForLocks(
@@ -8965,87 +8133,6 @@ void QuotaClient::FinalizeShutdown() {
       database->Close();
     }
   }
-}
-
-Result<UniquePtr<ArchivedOriginScope>, nsresult>
-QuotaClient::CreateArchivedOriginScope(const OriginScope& aOriginScope) {
-  AssertIsOnIOThread();
-
-  if (aOriginScope.IsOrigin()) {
-    QM_TRY_INSPECT(const auto& principalInfo,
-                   QuotaManager::ParseOrigin(aOriginScope.GetOrigin()));
-
-    QM_TRY_INSPECT((const auto& [originAttrSuffix, originKey]),
-                   GenerateOriginKey2(principalInfo));
-
-    return ArchivedOriginScope::CreateFromOrigin(originAttrSuffix, originKey);
-  }
-
-  if (aOriginScope.IsPrefix()) {
-    QM_TRY_INSPECT(const auto& principalInfo,
-                   QuotaManager::ParseOrigin(aOriginScope.GetOriginNoSuffix()));
-
-    QM_TRY_INSPECT((const auto& [originAttrSuffix, originKey]),
-                   GenerateOriginKey2(principalInfo));
-
-    (void)originAttrSuffix;
-
-    return ArchivedOriginScope::CreateFromPrefix(originKey);
-  }
-
-  if (aOriginScope.IsPattern()) {
-    return ArchivedOriginScope::CreateFromPattern(aOriginScope.GetPattern());
-  }
-
-  MOZ_ASSERT(aOriginScope.IsNull());
-
-  return ArchivedOriginScope::CreateFromNull();
-}
-
-nsresult QuotaClient::PerformDelete(
-    mozIStorageConnection* aConnection, const nsACString& aSchemaName,
-    ArchivedOriginScope* aArchivedOriginScope) const {
-  AssertIsOnIOThread();
-  MOZ_ASSERT(aConnection);
-  MOZ_ASSERT(aArchivedOriginScope);
-
-  QM_TRY_INSPECT(
-      const auto& stmt,
-      MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-          nsCOMPtr<mozIStorageStatement>, aConnection, CreateStatement,
-          "DELETE FROM "_ns + aSchemaName + ".webappsstore2"_ns +
-              aArchivedOriginScope->GetBindingClause() + ";"_ns));
-
-  QM_TRY(MOZ_TO_RESULT(aArchivedOriginScope->BindToStatement(stmt)));
-
-  QM_TRY(MOZ_TO_RESULT(stmt->Execute()));
-
-  return NS_OK;
-}
-
-NS_IMPL_ISUPPORTS(QuotaClient::MatchFunction, mozIStorageFunction)
-
-NS_IMETHODIMP
-QuotaClient::MatchFunction::OnFunctionCall(
-    mozIStorageValueArray* aFunctionArguments, nsIVariant** aResult) {
-  AssertIsOnIOThread();
-  MOZ_ASSERT(aFunctionArguments);
-  MOZ_ASSERT(aResult);
-
-  QM_TRY_INSPECT(const auto& suffix,
-                 MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-                     nsAutoCString, aFunctionArguments, GetUTF8String, 1));
-
-  OriginAttributes oa;
-  QM_TRY(OkIf(oa.PopulateFromSuffix(suffix)), NS_ERROR_FAILURE);
-
-  const bool result = mPattern.Matches(oa);
-
-  RefPtr<nsVariant> outVar(new nsVariant());
-  QM_TRY(MOZ_TO_RESULT(outVar->SetAsBool(result)));
-
-  outVar.forget(aResult);
-  return NS_OK;
 }
 
 /*******************************************************************************
