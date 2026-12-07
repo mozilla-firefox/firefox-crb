@@ -639,6 +639,8 @@ class DocumentLoadListener : public nsIInterfaceRequestor,
   // Decodes a copy of the content-encoded document data for the scan.
   nsCOMPtr<nsIStreamListener> mHintDecoder;
   nsCString mHintScanData;
+  // How much of mHintScanData the last scan of it saw.
+  size_t mHintScannedLength = 0;
   // Whether the response gave the document's encoding, and whether that is
   // UTF-8.
   bool mHintCharsetKnown = false;
