@@ -250,6 +250,7 @@ export function createGeneratedSource(sourceResource) {
  * @returns
  */
 export function createStyleSheet(stylesheetResource) {
+  console.log(" -------  Stylesheet:", stylesheetResource.href, " > is system: ", !!stylesheetResource.system);
   return {
     ...createSourceObject({
       id: makeStyleSheetSourceId(stylesheetResource),
@@ -257,6 +258,8 @@ export function createStyleSheet(stylesheetResource) {
     }),
     // Stylesheet specific properties
     isStyleSheet: true,
+    // All stylesheets are editable, except for system stylesheets (e.g. user agent stylesheets)
+    isReadOnly: !!stylesheetResource.system,
     type: ResourceCommand.TYPES.STYLESHEET,
   };
 }
@@ -277,6 +280,7 @@ function createSourceObject({
   isOriginal = false,
   isHTML = false,
   isStyleSheet = false,
+  isReadOnly = true,
   generatedSource = null,
   type,
 }) {
@@ -340,6 +344,9 @@ function createSourceObject({
 
     // True for only style sheet sources,
     isStyleSheet,
+
+    // True for all sources that cannot be edited most source are read-only.
+    isReadOnly,
 
     // If this is an original/pretty printed source, reference to the related generated/minimized source
     generatedSource,
@@ -432,6 +439,7 @@ export function createPrettyPrintOriginalStyleSheetSource(
       url,
       isOriginal: true,
       isPrettyPrinted: true,
+      isReadOnly: generatedSource.isReadOnly,
       generatedSource,
     }),
     isStyleSheet: generatedSource.isStyleSheet,

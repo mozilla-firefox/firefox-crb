@@ -62,6 +62,10 @@ add_task(async function testEditingStyleSheets() {
     4,
     "Select the style sheet"
   );
+
+  info("Check the footer text specifies the stylesheet is editable");
+  assertContentEditabilityFooterText(dbg, "(editable)");
+
   const color = "powderblue";
   await assertEditorContent(dbg, `body { background-color: ${color}; }`);
 
@@ -137,6 +141,18 @@ add_task(async function testInspectorDebuggerStyleEdits() {
     "Check that the content of the stylesheet is updated based on the inspector changes"
   );
   await assertEditorContent(dbg, `body { background-color: red; }`);
+});
+
+/**
+ * This tests that user agent stylesheets are read-only aand cannot be edited in the debugger.
+ */
+add_task(async function testNoEditOfUserAgentStylesheets() { 
+    await pushPref("devtools.debugger.features.stylesheets-in-debugger", true);
+  const dbg = await initDebuggerWithAbsoluteURL("about:support", "forms.css");
+  await selectSource(dbg, "forms.css");
+
+  info("Check the footer text specifies the user agent stylesheet is read-only");
+  assertContentEditabilityFooterText(dbg, "(read-only)");
 });
 
 /**

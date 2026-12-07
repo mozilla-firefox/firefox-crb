@@ -128,3 +128,7 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+
+.source-footer .content-modification-state {
+  margin: 5px;
+}

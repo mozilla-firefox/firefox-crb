@@ -417,14 +417,29 @@ function getCurrentPageStylePropertyValue(property) {
  * @returns
  */
 async function toggleStylesheetsVisibility(dbg) {
-  const el = findElementWithSelector(
-    dbg,
-    ".toggleStyleSheetVisibility .dbg-img-eye-opened"
-  );
+  const el = findElement(dbg, "toggleStyleSheetVisibilityButton");
   const buttonUpdated = waitForElementWithSelector(
     dbg,
     `.toggleStyleSheetVisibility .dbg-img-eye-${el ? "closed" : "opened"}`
   );
   clickElement(dbg, "toggleStyleSheetVisibilityButton");
   return buttonUpdated;
+}
+
+/**
+ * Asserts the text content of the content editability footer.
+ *
+ * @param {object} dbg
+ * @param {string} expectedText
+ */
+function assertContentEditabilityFooterText(dbg, expectedText) {
+  const contentEditabilityFooter = findElementWithSelector(
+    dbg,
+    ".source-footer .content-editability"
+  );
+  is(
+    contentEditabilityFooter.textContent,
+    expectedText,
+    "The content editability footer has the expected text"
+  );
 }
