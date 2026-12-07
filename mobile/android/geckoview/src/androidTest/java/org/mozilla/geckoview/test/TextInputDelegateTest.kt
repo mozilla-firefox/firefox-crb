@@ -1342,6 +1342,35 @@ class TextInputDelegateTest : BaseSessionTest() {
     @WithDisplay(width = 512, height = 512)
     // Child process updates require having a display.
     @Test
+    fun keyboardEventCodeWithoutScanCode() {
+        assumeThat("Not in designmode", id, not(equalTo("#designmode")))
+
+        setupContent("")
+        val ic = mainSession.textInput.onCreateInputConnection(EditorInfo())!!
+
+        for ((type, keyCode, expected) in listOf(
+            Triple("keydown", KeyEvent.KEYCODE_5, "Digit5"),
+            Triple("keypress", KeyEvent.KEYCODE_5, "Digit5"),
+            Triple("keydown", KeyEvent.KEYCODE_ESCAPE, "Escape"),
+            Triple("keydown", KeyEvent.KEYCODE_DPAD_LEFT, "ArrowLeft"),
+            Triple("keydown", KeyEvent.KEYCODE_A, ""),
+        )) {
+            val promise =
+                mainSession.evaluatePromiseJS(
+                    "new Promise(r => document.querySelector('$id').addEventListener('$type', e => r(e.code), { once: true }))",
+                )
+            pressKeyNoWait(ic, keyCode)
+            assertThat(
+                "KeyboardEvent.code of $type for Android keycode $keyCode",
+                promise.value as String,
+                equalTo(expected),
+            )
+        }
+    }
+
+    @WithDisplay(width = 512, height = 512)
+    // Child process updates require having a display.
+    @Test
     fun editorInfo_default() {
         mainSession.textInput.view = View(InstrumentationRegistry.getInstrumentation().targetContext)
 

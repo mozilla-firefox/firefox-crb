@@ -381,6 +381,63 @@ static CodeNameIndex ConvertAndroidScanCodeToCodeNameIndex(int32_t scanCode) {
   }
 }
 
+// Key events from soft keyboards, and those synthesized from committed text,
+// have no scan code.  Guess one from the key code, but only for keys whose
+// physical position doesn't depend on the keyboard layout.
+static int32_t GuessAndroidScanCodeFromKeyCode(int32_t aKeyCode) {
+  if (aKeyCode >= AKEYCODE_1 && aKeyCode <= AKEYCODE_9) {
+    return aKeyCode - AKEYCODE_1 + 0x0002;
+  }
+  if (aKeyCode >= AKEYCODE_F1 && aKeyCode <= AKEYCODE_F10) {
+    return aKeyCode - AKEYCODE_F1 + 0x003B;
+  }
+
+  switch (aKeyCode) {
+    case AKEYCODE_0:
+      return 0x000B;
+    case AKEYCODE_YEN:
+      return 0x007C;
+    case AKEYCODE_RO:
+      return 0x0059;
+    case AKEYCODE_DEL:
+      return 0x000E;
+    case AKEYCODE_ENTER:
+      return 0x001C;
+    case AKEYCODE_SPACE:
+      return 0x0039;
+    case AKEYCODE_TAB:
+      return 0x000F;
+    case AKEYCODE_ESCAPE:
+      return 0x0001;
+    case AKEYCODE_FORWARD_DEL:
+      return 0x006F;
+    case AKEYCODE_INSERT:
+      return 0x006E;
+    case AKEYCODE_MOVE_HOME:
+      return 0x0066;
+    case AKEYCODE_MOVE_END:
+      return 0x006B;
+    case AKEYCODE_PAGE_UP:
+      return 0x0068;
+    case AKEYCODE_PAGE_DOWN:
+      return 0x006D;
+    case AKEYCODE_DPAD_UP:
+      return 0x0067;
+    case AKEYCODE_DPAD_DOWN:
+      return 0x006C;
+    case AKEYCODE_DPAD_LEFT:
+      return 0x0069;
+    case AKEYCODE_DPAD_RIGHT:
+      return 0x006A;
+    case AKEYCODE_F11:
+      return 0x0057;
+    case AKEYCODE_F12:
+      return 0x0058;
+    default:
+      return 0;
+  }
+}
+
 static void InitKeyEvent(WidgetKeyboardEvent& aEvent, int32_t aAction,
                          int32_t aKeyCode, int32_t aScanCode,
                          int32_t aMetaState, int64_t aTime,
@@ -398,6 +455,10 @@ static void InitKeyEvent(WidgetKeyboardEvent& aEvent, int32_t aAction,
   aEvent.mKeyNameIndex = ConvertAndroidKeyCodeToKeyNameIndex(
       aKeyCode, aAction, aDomPrintableKeyValue);
   aEvent.mCodeNameIndex = ConvertAndroidScanCodeToCodeNameIndex(aScanCode);
+  if (aEvent.mCodeNameIndex == CODE_NAME_INDEX_UNKNOWN) {
+    aEvent.mCodeNameIndex = ConvertAndroidScanCodeToCodeNameIndex(
+        GuessAndroidScanCodeFromKeyCode(aKeyCode));
+  }
 
   if (aEvent.mKeyNameIndex == KEY_NAME_INDEX_USE_STRING &&
       aDomPrintableKeyValue) {
