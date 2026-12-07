@@ -43,6 +43,26 @@ export const Preferences = {
   _unloaded: false,
 
   /**
+   * @type {Map<string, Set<string>>}
+   */
+  _depSubscribers: new Map(),
+
+  /**
+   * Register a setting as waiting for a dep to be registered.
+   *
+   * @param {string} depId - The ID of the setting being waited for
+   * @param {string} subscriberId - The ID of the setting that needs the dep
+   */
+  addDepSubscriber(depId, subscriberId) {
+    let subscribers = this._depSubscribers.get(depId);
+    if (!subscribers) {
+      subscribers = new Set();
+      this._depSubscribers.set(depId, subscribers);
+    }
+    subscribers.add(subscriberId);
+  },
+
+  /**
    * @param {PreferenceConfig} prefInfo
    */
   _add(prefInfo) {
@@ -104,10 +124,18 @@ export const Preferences = {
       // registers would never be removed.
       return;
     }
-    this._settings.set(
-      settingConfig.id,
-      new Setting(settingConfig.id, settingConfig)
-    );
+
+    let settingId = settingConfig.id;
+    let setting = new Setting(settingId, settingConfig);
+    this._settings.set(settingId, setting);
+
+    let subscriberIds = this._depSubscribers.get(settingId);
+    if (subscriberIds) {
+      this._depSubscribers.delete(settingId);
+      subscriberIds.forEach(id => {
+        this.getSetting(id)?.addDep(setting);
+      });
+    }
   },
 
   /**
@@ -195,6 +223,7 @@ export const Preferences = {
   onUnload(_) {
     this._unloaded = true;
     this._settings.forEach(setting => setting?.destroy?.());
+    this._depSubscribers.clear();
     Services.prefs.removeObserver("", /** @type {nsIObserver} */ (this));
   },
 
