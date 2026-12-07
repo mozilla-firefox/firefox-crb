@@ -18157,6 +18157,14 @@
   mirror: always
   rust: true
 
+# When true, UDP sockets are closed on a background thread instead of the socket
+# thread. On macOS, closing a socket that a content filter is attached to can
+# block for about a second.
+- name: network.socket.udp_background_close.enabled
+  type: RelaxedAtomicBool
+  value: @IS_NIGHTLY_BUILD@
+  mirror: always
+
 # When true, the socket transport service will have an additional queue for
 # runnables with increased priority.
 - name: network.socket.prioritize_runnables

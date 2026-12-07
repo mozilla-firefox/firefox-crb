@@ -770,6 +770,42 @@ nsUDPSocket::GetLocalAddr(nsINetAddr** aResult) {
   return NS_OK;
 }
 
+// Closes aFD and records how long PR_Close took. This can run on a background
+// thread; the state it reads from gIOService and gSocketTransportService is
+// atomic.
+static void CloseUDPSocketFD(PRFileDesc* aFD) {
+  PRIntervalTime closeStarted = PR_IntervalNow();
+  PR_Close(aFD);
+
+  // Both can be gone if this runs late in shutdown.
+  if (!gIOService || !gSocketTransportService ||
+      !gSocketTransportService->IsTelemetryEnabledAndNotSleepPhase()) {
+    return;
+  }
+  PRIntervalTime now = PR_IntervalNow();
+  TimeDuration delta = TimeDuration::FromMilliseconds(
+      PR_IntervalToMilliseconds(now - closeStarted));
+  if (gIOService->IsNetTearingDown()) {
+    glean::networking::prclose_udp_blocking_time_shutdown.AccumulateRawDuration(
+        delta);
+  } else if (PR_IntervalToSeconds(now - gIOService->LastConnectivityChange()) <
+             60) {
+    glean::networking::prclose_udp_blocking_time_connectivity_change
+        .AccumulateRawDuration(delta);
+  } else if (PR_IntervalToSeconds(now - gIOService->LastNetworkLinkChange()) <
+             60) {
+    glean::networking::prclose_udp_blocking_time_link_change
+        .AccumulateRawDuration(delta);
+  } else if (PR_IntervalToSeconds(now - gIOService->LastOfflineStateChange()) <
+             60) {
+    glean::networking::prclose_udp_blocking_time_offline.AccumulateRawDuration(
+        delta);
+  } else {
+    glean::networking::prclose_udp_blocking_time_normal.AccumulateRawDuration(
+        delta);
+  }
+}
+
 void nsUDPSocket::CloseSocket() {
   if (mFD) {
     if (gIOService->IsNetTearingDown() &&
@@ -778,36 +814,20 @@ void nsUDPSocket::CloseSocket() {
       // If shutdown last to long, let the socket leak and do not close it.
       UDPSOCKET_LOG(("Intentional leak"));
     } else {
-      PRIntervalTime closeStarted = 0;
-      if (gSocketTransportService->IsTelemetryEnabledAndNotSleepPhase()) {
-        closeStarted = PR_IntervalNow();
+      PRFileDesc* fd = mFD;
+      // During shutdown, close here rather than on a background thread, which
+      // may already be going away. The check above leaks the socket instead if
+      // shutdown is already taking too long.
+      bool closed = false;
+      if (StaticPrefs::network_socket_udp_background_close_enabled() &&
+          !gIOService->IsNetTearingDown()) {
+        closed = NS_SUCCEEDED(NS_DispatchBackgroundTask(
+            NS_NewRunnableFunction("nsUDPSocket::CloseSocket",
+                                   [fd]() { CloseUDPSocketFD(fd); }),
+            NS_DISPATCH_EVENT_MAY_BLOCK));
       }
-
-      PR_Close(mFD);
-
-      if (gSocketTransportService->IsTelemetryEnabledAndNotSleepPhase()) {
-        PRIntervalTime now = PR_IntervalNow();
-        TimeDuration delta = TimeDuration::FromMilliseconds(
-            PR_IntervalToMilliseconds(now - closeStarted));
-        if (gIOService->IsNetTearingDown()) {
-          glean::networking::prclose_udp_blocking_time_shutdown
-              .AccumulateRawDuration(delta);
-        } else if (PR_IntervalToSeconds(
-                       now - gIOService->LastConnectivityChange()) < 60) {
-          glean::networking::prclose_udp_blocking_time_connectivity_change
-              .AccumulateRawDuration(delta);
-        } else if (PR_IntervalToSeconds(
-                       now - gIOService->LastNetworkLinkChange()) < 60) {
-          glean::networking::prclose_udp_blocking_time_link_change
-              .AccumulateRawDuration(delta);
-        } else if (PR_IntervalToSeconds(
-                       now - gIOService->LastOfflineStateChange()) < 60) {
-          glean::networking::prclose_udp_blocking_time_offline
-              .AccumulateRawDuration(delta);
-        } else {
-          glean::networking::prclose_udp_blocking_time_normal
-              .AccumulateRawDuration(delta);
-        }
+      if (!closed) {
+        CloseUDPSocketFD(fd);
       }
     }
     mFD = nullptr;
