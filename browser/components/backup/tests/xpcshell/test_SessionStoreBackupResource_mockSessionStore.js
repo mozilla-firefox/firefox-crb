@@ -236,6 +236,35 @@ add_task(async function test_backups_have_correct_window_state() {
 });
 
 /**
+ * Test that filtering the session state for a backup does not modify the
+ * state owned by SessionStore.
+ */
+add_task(async function test_filtering_does_not_modify_session_state() {
+  let liveState = mockSessionStore.getCurrentState();
+  let resource = new SessionStoreBackupResource({
+    getCurrentState: () => liveState,
+  });
+
+  let filteredState = resource.filteredSessionStoreState;
+  Assert.equal(
+    filteredState.windows[0]._closedTabs[0].state.storage,
+    undefined,
+    "filtered state does not contain closed tab storage"
+  );
+  Assert.equal(
+    filteredState.savedGroups[0].tabs[0].state.storage,
+    undefined,
+    "filtered state does not contain saved group tab storage"
+  );
+
+  Assert.deepEqual(
+    liveState,
+    mockSessionStore.getCurrentState(),
+    "session state is unchanged after filtering"
+  );
+});
+
+/**
  * Minor test that the recover method correctly copies the session store from
  * the recovery directory into the destination profile directory.
  */

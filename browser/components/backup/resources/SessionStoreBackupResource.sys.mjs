@@ -63,7 +63,9 @@ export class SessionStoreBackupResource extends BackupResource {
   }
 
   get filteredSessionStoreState() {
-    let sessionStoreState = this.#sessionStore.getCurrentState(true);
+    let sessionStoreState = JSON.parse(
+      JSON.stringify(this.#sessionStore.getCurrentState(true))
+    );
     // Preserving session cookies in a backup used on a different machine
     // may break behavior for websites. So we leave them out of the backup.
     sessionStoreState.cookies = [];
