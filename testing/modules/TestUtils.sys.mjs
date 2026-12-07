@@ -17,6 +17,13 @@
  */
 
 import { clearTimeout, setTimeout } from "resource://gre/modules/Timer.sys.mjs";
+import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+
+/** @import { AsyncCallControllerFor, AsyncMethodName } from "resource://testing-common/AsyncCallController.sys.mjs" */
+
+const lazy = XPCOMUtils.declareLazy({
+  controlNextAsyncCall: "resource://testing-common/AsyncCallController.sys.mjs",
+});
 
 const ConsoleAPIStorage = Cc["@mozilla.org/consoleAPI-storage;1"].getService(
   Ci.nsIConsoleAPIStorage
@@ -376,5 +383,18 @@ export var TestUtils = {
         `This test requires a packaged build, run 'mach package' and then use ${arg}`
       );
     }
+  },
+
+  /**
+   * Creates a controller for the next call to a promise-returning method.
+   *
+   * @template {object} Owner
+   * @template {AsyncMethodName<Owner>} MethodName
+   * @param {Owner} owner - The object on which to control the method.
+   * @param {MethodName} methodName - The name of the method to control.
+   * @returns {AsyncCallControllerFor<Owner, MethodName>} The controller for the selected method.
+   */
+  controlNextAsyncCall(owner, methodName) {
+    return lazy.controlNextAsyncCall(owner, methodName);
   },
 };
