@@ -7810,6 +7810,16 @@ void Document::SetEarlyHints(
   mEarlyHints = std::move(aEarlyHints);
 }
 
+const nsString& Document::EarlyHintInitiatorType(
+    uint64_t aEarlyHintPreloaderId) const {
+  for (const auto& earlyHint : mEarlyHints) {
+    if (earlyHint.earlyHintPreloaderId() == aEarlyHintPreloaderId) {
+      return earlyHint.initiatorType();
+    }
+  }
+  return EmptyString();
+}
+
 void Document::TryChannelCharset(nsIChannel* aChannel, int32_t& aCharsetSource,
                                  NotNull<const Encoding*>& aEncoding,
                                  nsHtml5TreeOpExecutor* aExecutor) {
@@ -13762,9 +13772,11 @@ void Document::PreLoadImage(nsIURI* aUri, const nsAString& aCrossOriginAttr,
 
   RefPtr<imgRequestProxy> request;
 
-  nsLiteralString initiator = aEarlyHintPreloaderId
-                                  ? u"early-hints"_ns
-                                  : (aLinkPreload ? u"link"_ns : u"img"_ns);
+  nsLiteralString initiator =
+      aEarlyHintPreloaderId &&
+              EarlyHintInitiatorType(aEarlyHintPreloaderId).IsEmpty()
+          ? u"early-hints"_ns
+          : (aLinkPreload ? u"link"_ns : u"img"_ns);
 
   nsresult rv = nsContentUtils::LoadImage(
       aUri, static_cast<nsINode*>(this), this, NodePrincipal(), 0, referrerInfo,
