@@ -8,7 +8,6 @@
 #include "mozilla/dom/quota/CheckedUnsafePtr.h"
 #include "nsINamed.h"
 #include "nsIObserver.h"
-#include "nsITimer.h"
 #include "nsString.h"
 #include "nsTObserverArray.h"
 #include "nsWeakReference.h"
@@ -17,10 +16,9 @@ namespace mozilla::dom {
 
 class StorageObserver;
 
-// Main-thread interface implemented by legacy LocalStorageManager and current
-// SessionStorageManager for direct consumption. Also implemented by legacy
-// StorageDBParent and current SessionStorageObserverParent for propagation to
-// content processes.
+// Main-thread interface implemented by SessionStorageManager for direct
+// consumption and SessionStorageObserverParent for propagation to content
+// processes.
 class StorageObserverSink
     : public SupportsCheckedUnsafePtr<CheckIf<DiagnosticAssertEnabled>> {
  public:
@@ -53,23 +51,15 @@ class StorageObserver : public nsIObserver,
               const nsAString& aOriginAttributesPattern = u""_ns,
               const nsACString& aOriginScope = ""_ns);
 
-  void NoteBackgroundThread(uint32_t aPrivateBrowsingId,
-                            nsIEventTarget* aBackgroundThread);
-
  private:
   virtual ~StorageObserver() = default;
 
   nsresult GetOriginScope(const char16_t* aData, nsACString& aOriginScope);
 
-  static void TestingPrefChanged(const char* aPrefName, void* aClosure);
-
   static StorageObserver* sSelf;
-
-  nsCOMPtr<nsIEventTarget> mBackgroundThread[2];
 
   // Weak references
   nsTObserverArray<CheckedUnsafePtr<StorageObserverSink>> mSinks;
-  nsCOMPtr<nsITimer> mDBThreadStartDelayTimer;
 };
 
 }  // namespace mozilla::dom
