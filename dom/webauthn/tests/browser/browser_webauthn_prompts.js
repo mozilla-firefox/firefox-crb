@@ -4,12 +4,6 @@
 
 "use strict";
 
-XPCOMUtils.defineLazyScriptGetter(
-  this,
-  ["FullScreen"],
-  "chrome://browser/content/browser-fullScreenAndPointerLock.js"
-);
-
 const TEST_URL =
   "https://example.com/browser/dom/webauthn/tests/browser/tab_login_form.html";
 var gAuthenticatorId;

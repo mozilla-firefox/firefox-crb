@@ -2,19 +2,25 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+const lazy = {};
+
+ChromeUtils.defineESModuleGetters(lazy, {
+  PointerlockFsWarning: "moz-src:///browser/modules/FullScreen.sys.mjs",
+});
+
 export class DOMFullscreenParent extends JSWindowActorParent {
-  // These properties get set by browser-fullScreenAndPointerLock.js.
+  // These properties get set by FullScreen.sys.mjs.
   // TODO: Bug 1743703 - Consider moving the messaging component of
-  //       browser-fullScreenAndPointerLock.js into the actor
+  //       FullScreen.sys.mjs into the actor
   waitingForChildEnterFullscreen = false;
   waitingForChildExitFullscreen = false;
   // Cache the next message recipient actor and in-process browsing context that
-  // is computed by _getNextMsgRecipientActor() of
-  // browser-fullScreenAndPointerLock.js, this is used to ensure the fullscreen
+  // is computed by #getNextMsgRecipientActor() of
+  // FullScreen.sys.mjs, this is used to ensure the fullscreen
   // cleanup messages goes the same route as fullscreen request, especially for
   // the cleanup that happens after actor is destroyed.
   // TODO: Bug 1743703 - Consider moving the messaging component of
-  //       browser-fullScreenAndPointerLock.js into the actor
+  //       FullScreen.sys.mjs into the actor
   nextMsgRecipient = null;
 
   updateFullscreenWindowReference(aWindow) {
@@ -151,7 +157,7 @@ export class DOMFullscreenParent extends JSWindowActorParent {
       case "DOMFullscreen:NewOrigin": {
         // Don't show the warning if we've already exited fullscreen.
         if (window.document.fullscreen) {
-          window.PointerlockFsWarning.showFullScreen(
+          lazy.PointerlockFsWarning.forWindow(window).showFullScreen(
             topBrowsingContext,
             window.document.fullscreenKeyboardLock == "browser"
           );
@@ -203,8 +209,10 @@ export class DOMFullscreenParent extends JSWindowActorParent {
             : "none";
         if (window.document.fullscreenKeyboardLock != newLock) {
           this.manager.updateFullscreenKeyboardLockStatus(newLock);
-          window.PointerlockFsWarning.close("fullscreen-warning");
-          window.PointerlockFsWarning.showFullScreen(
+          lazy.PointerlockFsWarning.forWindow(window).close(
+            "fullscreen-warning"
+          );
+          lazy.PointerlockFsWarning.forWindow(window).showFullScreen(
             this.browsingContext,
             newLock == "browser"
           );
@@ -254,7 +262,7 @@ export class DOMFullscreenParent extends JSWindowActorParent {
         this.updateFullscreenWindowReference(window);
 
         if (!this.hasBeenDestroyed() && this.requestOrigin) {
-          window.PointerlockFsWarning.showFullScreen(
+          lazy.PointerlockFsWarning.forWindow(window).showFullScreen(
             this.requestOrigin.browsingContext,
             browser.documentGlobal.document.fullscreenKeyboardLock == "browser"
           );
@@ -284,7 +292,7 @@ export class DOMFullscreenParent extends JSWindowActorParent {
       }
       case "MozDOMFullscreen:WarnAboutKeyboardLock": {
         if (!this.hasBeenDestroyed() && this.requestOrigin) {
-          window.PointerlockFsWarning.showFullScreen(
+          lazy.PointerlockFsWarning.forWindow(window).showFullScreen(
             this.requestOrigin.browsingContext,
             window.document.fullscreenKeyboardLock == "browser"
           );

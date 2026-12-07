@@ -192,11 +192,18 @@ XPCOMUtils.defineLazyScriptGetter(
   ],
   "chrome://browser/content/browser-addons.js"
 );
-XPCOMUtils.defineLazyScriptGetter(
-  this,
-  ["PointerLock", "FullScreen"],
-  "chrome://browser/content/browser-fullScreenAndPointerLock.js"
-);
+ChromeUtils.defineLazyGetter(this, "PointerLock", () => {
+  let { PointerLock: PointerLockClass } = ChromeUtils.importESModule(
+    "moz-src:///browser/modules/FullScreen.sys.mjs"
+  );
+  return PointerLockClass.forWindow(window);
+});
+ChromeUtils.defineLazyGetter(this, "FullScreen", () => {
+  let { FullScreen: FullScreenClass } = ChromeUtils.importESModule(
+    "moz-src:///browser/modules/FullScreen.sys.mjs"
+  );
+  return FullScreenClass.forWindow(window);
+});
 XPCOMUtils.defineLazyScriptGetter(
   this,
   "gIdentityHandler",

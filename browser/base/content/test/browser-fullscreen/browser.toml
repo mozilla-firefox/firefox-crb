@@ -96,6 +96,8 @@ support-files = ["fullscreen.html"]
 
 ["browser_fullscreen_window_focus.js"]
 
+["browser_fullscreen_window_instances.js"]
+
 ["browser_fullscreen_window_open.js"]
 skip-if = [
   "os == 'linux' && os_version == '22.04' && arch == 'x86_64' && display == 'wayland' && swgl", # Bug 1795491

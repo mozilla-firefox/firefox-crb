@@ -2,6 +2,18 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+
+const lazy = XPCOMUtils.declareLazy({
+  BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+  ToolbarIconColor: "moz-src:///browser/themes/ToolbarIconColor.sys.mjs",
+  BrowserHandler: {
+    service: "@mozilla.org/browser/clh;1",
+    iid: Ci.nsIBrowserHandler,
+  },
+});
+
 /**
  * Timeout object for managing timeout request. If it is started when
  * the previous call hasn't finished, it would automatically cancelled
@@ -42,7 +54,22 @@ class PointerlockFsWarningTimeout {
   }
 }
 
-class PointerlockFsWarningController {
+export class PointerlockFsWarning {
+  static #instances = new WeakMap();
+
+  /**
+   * @param {Window} window
+   * @returns {PointerlockFsWarning} The window's instance.
+   */
+  static forWindow(window) {
+    let instance = PointerlockFsWarning.#instances.get(window);
+    if (!instance) {
+      instance = new PointerlockFsWarning(window);
+      PointerlockFsWarning.#instances.set(window, instance);
+    }
+    return instance;
+  }
+
   #window;
   #element = null;
   #origin = null;
@@ -148,7 +175,7 @@ class PointerlockFsWarningController {
     } else {
       textElem.removeAttribute("hidden");
       // Document's principal's URI has a host. Display a warning including it.
-      let displayHost = BrowserUtils.formatURIForDisplay(uri, {
+      let displayHost = lazy.BrowserUtils.formatURIForDisplay(uri, {
         onlyBaseDomain: true,
       });
       let l10nString = {
@@ -247,7 +274,7 @@ class PointerlockFsWarningController {
   #lastState = null;
   static #STATES = ["hidden", "ontop", "onscreen"];
   get #state() {
-    for (let state of PointerlockFsWarningController.#STATES) {
+    for (let state of PointerlockFsWarning.#STATES) {
       if (this.#element.hasAttribute(state)) {
         return state;
       }
@@ -340,9 +367,22 @@ class PointerlockFsWarningController {
   }
 }
 
-var PointerlockFsWarning = new PointerlockFsWarningController(window);
+export class PointerLock {
+  static #instances = new WeakMap();
 
-class PointerLockController {
+  /**
+   * @param {Window} window
+   * @returns {PointerLock} The window's instance.
+   */
+  static forWindow(window) {
+    let instance = PointerLock.#instances.get(window);
+    if (!instance) {
+      instance = new PointerLock(window);
+      PointerLock.#instances.set(window, instance);
+    }
+    return instance;
+  }
+
   #window;
   #isActive = false;
 
@@ -365,16 +405,16 @@ class PointerLockController {
   entered(originNoSuffix) {
     this.#isActive = true;
     Services.obs.notifyObservers(null, "pointer-lock-entered");
-    this.#window.PointerlockFsWarning.showPointerLock(originNoSuffix);
+    PointerlockFsWarning.forWindow(this.#window).showPointerLock(
+      originNoSuffix
+    );
   }
 
   exited() {
     this.#isActive = false;
-    this.#window.PointerlockFsWarning.close("pointerlock-warning");
+    PointerlockFsWarning.forWindow(this.#window).close("pointerlock-warning");
   }
 }
-
-var PointerLock = new PointerLockController(window);
 
 /*
  * So that the PiP doesn't interfere with the fullscreen notification,
@@ -414,7 +454,37 @@ function moveAllDocumentPiPForFullscreen() {
   }
 }
 
-class FullScreenController {
+export class FullScreen {
+  static #instances = new WeakMap();
+
+  /**
+   * @param {Window} window
+   * @returns {FullScreen} The window's instance.
+   */
+  static forWindow(window) {
+    let instance = FullScreen.#instances.get(window);
+    if (!instance) {
+      instance = new FullScreen(window);
+      FullScreen.#instances.set(window, instance);
+    }
+    return instance;
+  }
+
+  /**
+   * @param {Window} window
+   */
+  static init(window) {
+    FullScreen.forWindow(window).init();
+  }
+
+  /**
+   * @param {Window} window
+   */
+  static uninit(window) {
+    FullScreen.#instances.get(window)?.uninit();
+    FullScreen.#instances.delete(window);
+  }
+
   #window;
   #cachedFullScreenToggler;
   #cachedPermissionNotificationIDs;
@@ -520,7 +590,7 @@ class FullScreenController {
     );
 
     if (!document.fullscreenElement) {
-      ToolbarIconColor.inferFromText("fullscreen", enterFS);
+      lazy.ToolbarIconColor.inferFromText("fullscreen", enterFS);
     }
 
     if (enterFS) {
@@ -679,7 +749,7 @@ class FullScreenController {
 
     // If we have a current pointerlock warning shown then hide it
     // before transition.
-    this.#window.PointerlockFsWarning.close("pointerlock-warning");
+    PointerlockFsWarning.forWindow(this.#window).close("pointerlock-warning");
 
     // If it is a remote browser, send a message to ask the content
     // to enter fullscreen state. We don't need to do so if it is an
@@ -857,7 +927,7 @@ class FullScreenController {
       true
     );
 
-    this.#window.PointerlockFsWarning.close("fullscreen-warning");
+    PointerlockFsWarning.forWindow(this.#window).close("fullscreen-warning");
     this.#window.gBrowser.tabContainer.removeEventListener(
       "TabSelect",
       this.exitDomFullScreen
@@ -1199,7 +1269,7 @@ class FullScreenController {
   }
 
   showNavToolbox(trackMouse = true) {
-    if (BrowserHandler.kiosk) {
+    if (lazy.BrowserHandler.kiosk) {
       return;
     }
     let window = this.#window;
@@ -1288,7 +1358,7 @@ class FullScreenController {
       focused &&
       focused.ownerDocument == document &&
       focused.localName == "input" &&
-      !BrowserHandler.kiosk
+      !lazy.BrowserHandler.kiosk
     ) {
       // But try collapse the chrome again when anything happens which can make
       // it lose the focus. We cannot listen on "blur" event on focused here
@@ -1316,14 +1386,14 @@ class FullScreenController {
     }
 
     let { gBrowser, gNavToolbox } = window;
-    if (!BrowserHandler.kiosk) {
+    if (!lazy.BrowserHandler.kiosk) {
       this.fullScreenToggler.hidden = false;
     }
 
     if (
       aAnimate &&
       window.matchMedia("(prefers-reduced-motion: no-preference)").matches &&
-      !BrowserHandler.kiosk
+      !lazy.BrowserHandler.kiosk
     ) {
       gNavToolbox.setAttribute("fullscreenShouldAnimate", true);
     }
@@ -1400,5 +1470,3 @@ class FullScreenController {
     return this.#cachedPermissionNotificationIDs;
   }
 }
-
-var FullScreen = new FullScreenController(window);

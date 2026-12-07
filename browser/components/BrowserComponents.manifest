@@ -99,7 +99,7 @@ category browser-window-delayed-startup chrome://browser/content/browser.js#ctrl
 # The object handling the downloads indicator is initialized here in the delayed startup function,
 # but the actual indicator element is not loaded unless there are downloads to be displayed.
 category browser-window-delayed-startup chrome://browser/content/downloads/indicator.js DownloadsButton.initializeIndicator
-category browser-window-delayed-startup chrome://browser/content/browser-fullScreenAndPointerLock.js FullScreen.init
+category browser-window-delayed-startup moz-src:///browser/modules/FullScreen.sys.mjs FullScreen.init
 #ifdef MOZ_DATA_REPORTING
 category browser-window-delayed-startup moz-src:///browser/modules/DataNotificationInfoBar.sys.mjs DataNotificationInfoBar.init
 #endif
@@ -156,7 +156,7 @@ category browser-window-unload chrome://browser/content/browser.js#CombinedStopR
 category browser-window-unload chrome://browser/content/browser-addons.js#gUnifiedExtensions gUnifiedExtensions.uninit
 category browser-window-unload chrome://browser/content/browser.js#FirefoxViewHandler FirefoxViewHandler.uninit
 category browser-window-unload moz-src:///browser/components/tabbrowser/NewTabPagePreloading.sys.mjs NewTabPagePreloading.removePreloadedBrowser
-category browser-window-unload chrome://browser/content/browser-fullScreenAndPointerLock.js FullScreen.uninit
+category browser-window-unload moz-src:///browser/modules/FullScreen.sys.mjs FullScreen.uninit
 category browser-window-unload chrome://browser/content/browser-addons.js#gExtensionsNotifications gExtensionsNotifications.uninit
 category browser-window-unload chrome://browser/content/browser-places.js#PlacesToolbarHelper PlacesToolbarHelper.uninit
 category browser-window-unload chrome://browser/content/browser-places.js#BookmarkingUI BookmarkingUI.uninit
