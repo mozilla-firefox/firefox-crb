@@ -1,0 +1,69 @@
+<?xml version="1.0"?>
+<?xml-stylesheet href="chrome://global/skin" type="text/css"?>
+<?xml-stylesheet href="chrome://mochikit/content/tests/SimpleTest/test.css"
+                 type="text/css"?>
+
+<window xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
+        xmlns:html="http://www.w3.org/1999/xhtml"
+        title="Content inserted into a shown presentational panel">
+
+  <script src="chrome://mochikit/content/tests/SimpleTest/SimpleTest.js" />
+
+  <script type="application/javascript"
+          src="../common.js" />
+  <script type="application/javascript"
+          src="../events.js" />
+
+  <script type="application/javascript">
+  <![CDATA[
+    async function doTest() {
+      const panel = getNode("panel");
+      const shown = waitForEvent(EVENT_SHOW, "button1");
+      panel.openPopupAtScreen(100, 100, false);
+      await shown;
+      ok(isAccessible("button1"), "Button of the shown panel is accessible");
+
+      // The panel has no accessible, so the inserted button's container is
+      // the document. The outside button is inserted in the same tick, so
+      // its show event means the panel's insertion was processed too.
+      const button2 = document.createElementNS(
+        "http://www.w3.org/1999/xhtml", "button");
+      button2.id = "button2";
+      button2.textContent = "button2";
+      const outside = document.createElementNS(
+        "http://www.w3.org/1999/xhtml", "button");
+      outside.id = "outside";
+      outside.textContent = "outside";
+      const outsideShown = waitForEvent(EVENT_SHOW, "outside");
+      panel.appendChild(button2);
+      getNode("container").appendChild(outside);
+      await outsideShown;
+      ok(isAccessible("button2"),
+         "Button inserted into the shown panel is accessible");
+
+      panel.hidePopup();
+      SimpleTest.finish();
+    }
+
+    SimpleTest.waitForExplicitFinish();
+    addA11yLoadEvent(doTest);
+  ]]>
+  </script>
+
+  <panel id="panel" role="presentation" noautofocus="true">
+    <html:button id="button1">button1</html:button>
+  </panel>
+
+  <hbox flex="1" style="overflow: auto;">
+    <body xmlns="http://www.w3.org/1999/xhtml">
+      <p id="display"></p>
+      <div id="content" style="display: none">
+      </div>
+      <pre id="test">
+      </pre>
+    </body>
+
+    <vbox flex="1" id="container"/>
+  </hbox>
+
+</window>
