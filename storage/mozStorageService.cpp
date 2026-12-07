@@ -739,7 +739,6 @@ constexpr nsLiteralCString kSlowSqlDbAllowlist[] = {
     "places.sqlite"_ns,
     "search.sqlite"_ns,
     "urlclassifier3.sqlite"_ns,
-    "webappsstore.sqlite"_ns,
 };
 
 void Service::RecordSlowStatement(sqlite3_stmt* aStatement,
