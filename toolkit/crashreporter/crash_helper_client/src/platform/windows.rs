@@ -4,27 +4,134 @@
 
 use anyhow::{bail, Result};
 use crash_helper_common::{
-    messages::ProcessRendezVous, BreakpadChar, BreakpadData, BreakpadString, GeckoChildId,
-    IPCChannel, IPCConnector, IPCListener, Pid, ProcessHandle,
+    get_last_error, messages::ProcessRendezVous, BreakpadChar, BreakpadData, BreakpadString,
+    GeckoChildId, IPCChannel, IPCConnector, IPCListener, Pid, ProcessHandle,
 };
 use std::{
     ffi::{c_char, CStr, OsStr, OsString},
     mem::{size_of, zeroed},
     os::windows::{
         ffi::{OsStrExt, OsStringExt},
-        io::{FromRawHandle, OwnedHandle, RawHandle},
+        io::{AsHandle, AsRawHandle, BorrowedHandle, FromRawHandle, OwnedHandle, RawHandle},
     },
     ptr::{null, null_mut},
 };
 use windows_sys::Win32::{
-    Foundation::{CloseHandle, FALSE, TRUE},
-    System::Threading::{
-        CreateProcessW, GetCurrentProcessId, CREATE_UNICODE_ENVIRONMENT, DETACHED_PROCESS,
-        PROCESS_INFORMATION, STARTUPINFOW,
+    Foundation::{
+        CloseHandle, ERROR_INSUFFICIENT_BUFFER, FALSE, HANDLE, INVALID_HANDLE_VALUE, TRUE,
+    },
+    Storage::FileSystem::{GetFileType, FILE_TYPE_DISK, FILE_TYPE_PIPE},
+    System::{
+        Console::{GetStdHandle, STD_ERROR_HANDLE, STD_HANDLE, STD_OUTPUT_HANDLE},
+        Threading::{
+            CreateProcessW, DeleteProcThreadAttributeList, GetCurrentProcessId,
+            InitializeProcThreadAttributeList, UpdateProcThreadAttribute,
+            CREATE_UNICODE_ENVIRONMENT, DETACHED_PROCESS, EXTENDED_STARTUPINFO_PRESENT,
+            LPPROC_THREAD_ATTRIBUTE_LIST, PROCESS_INFORMATION, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+            STARTF_USESTDHANDLES, STARTUPINFOEXW, STARTUPINFOW,
+        },
     },
 };
 
 use crate::CrashHelperClient;
+
+struct ProcessThreadAttributeListStorage {
+    storage: Vec<u8>,
+}
+
+impl ProcessThreadAttributeListStorage {
+    fn new(n_attrs: u32) -> Result<ProcessThreadAttributeListStorage> {
+        let mut size: usize = 0;
+        // SAFETY: `size` is allocated on the stack and thus a pointer
+        // to it is valid for the lifetime of the call.
+        let res = unsafe {
+            InitializeProcThreadAttributeList(null_mut(), n_attrs, /* dwflags */ 0, &mut size)
+        };
+
+        if (res != FALSE) || get_last_error() != ERROR_INSUFFICIENT_BUFFER {
+            bail!("Could not compute the size of the attribute list");
+        }
+
+        let mut storage = vec![0u8; size];
+        // SAFETY: The `storage` vector is allocated on the heap and sized
+        // appropriately. `size` is allocated on the stack and thus valid for
+        // the duration of the call.
+        let res = unsafe {
+            InitializeProcThreadAttributeList(
+                storage.as_mut_ptr() as LPPROC_THREAD_ATTRIBUTE_LIST,
+                n_attrs,
+                /* dwflags */ 0,
+                &mut size,
+            )
+        };
+
+        if res == FALSE {
+            bail!(
+                "Could not initialize attribute list, error: {}",
+                get_last_error()
+            );
+        }
+
+        Ok(ProcessThreadAttributeListStorage { storage })
+    }
+
+    fn as_mut_ptr(&mut self) -> LPPROC_THREAD_ATTRIBUTE_LIST {
+        self.storage.as_mut_ptr() as _
+    }
+}
+
+impl Drop for ProcessThreadAttributeListStorage {
+    fn drop(&mut self) {
+        // SAFETY: The `storage` field always contains an object that was
+        // allocated using `InitializeProcThreadAttributeList()`.
+        unsafe {
+            DeleteProcThreadAttributeList(self.storage.as_mut_ptr() as LPPROC_THREAD_ATTRIBUTE_LIST);
+        }
+    }
+}
+
+struct ProcessThreadAttributeList<'a> {
+    storage: ProcessThreadAttributeListStorage,
+    #[allow(unused)]
+    // This stores the buffer we pass to `UpdateProcThreadAttribute()` which
+    // needs to remain valid at least until we dispose of the
+    // `PROC_THREAD_ATTRIBUTE_LIST` object.
+    handles: &'a [BorrowedHandle<'a>],
+}
+
+impl<'a> ProcessThreadAttributeList<'a> {
+    fn new(handles: &'a [BorrowedHandle]) -> Result<ProcessThreadAttributeList<'a>> {
+        let mut storage = ProcessThreadAttributeListStorage::new(1)?;
+
+        // SAFETY: The `storage` and `handles` pointers both point to objects we
+        // just allocated on the heap and which are guaranteed to be valid for the
+        // duration of the call.
+        let res = unsafe {
+            UpdateProcThreadAttribute(
+                storage.as_mut_ptr(),
+                /* dwflags */ 0,
+                PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
+                handles.as_ptr() as _,
+                handles.len() * size_of::<HANDLE>(),
+                null_mut(),
+                null_mut(),
+            )
+        };
+
+        if res == FALSE {
+            bail!(
+                "Could not add the inherited handles to the attribute list, error: {}",
+                get_last_error(),
+            );
+        }
+
+        Ok(ProcessThreadAttributeList { storage, handles })
+    }
+
+    fn as_mut_ptr(&mut self) -> LPPROC_THREAD_ATTRIBUTE_LIST {
+        self.storage.as_mut_ptr()
+    }
+}
 
 impl CrashHelperClient {
     pub(crate) fn new(
@@ -99,9 +206,31 @@ impl CrashHelperClient {
         cmd_line.push("\0");
         let mut cmd_line: Vec<u16> = cmd_line.encode_wide().collect();
 
+        let mut handles = Vec::with_capacity(6);
+        handles.extend([
+            breakpad_data.as_handle(),
+            endpoint.as_handle(),
+            listener.as_handle(),
+            handle.as_handle(),
+        ]);
+
+        let stdout = StdHandle::new(STD_OUTPUT_HANDLE);
+        stdout.add_if_inheritable(&mut handles);
+        let stderr = StdHandle::new(STD_ERROR_HANDLE);
+        stderr.add_if_inheritable(&mut handles);
+
+        let mut ptal = ProcessThreadAttributeList::new(&handles)?;
         let mut pi = unsafe { zeroed::<PROCESS_INFORMATION>() };
-        let si = STARTUPINFOW {
-            cb: size_of::<STARTUPINFOW>().try_into().unwrap(),
+        let si = STARTUPINFOEXW {
+            StartupInfo: STARTUPINFOW {
+                cb: size_of::<STARTUPINFOEXW>().try_into().unwrap(),
+                dwFlags: STARTF_USESTDHANDLES,
+                hStdOutput: stdout.as_raw_handle(),
+                hStdError: stderr.as_raw_handle(),
+                hStdInput: INVALID_HANDLE_VALUE,
+                ..unsafe { zeroed() }
+            },
+            lpAttributeList: ptal.as_mut_ptr(),
             ..unsafe { zeroed() }
         };
 
@@ -112,10 +241,10 @@ impl CrashHelperClient {
                 /* lpProcessAttributes */ null_mut(),
                 /* lpThreadAttributes */ null_mut(),
                 /* bInheritHandles */ TRUE,
-                CREATE_UNICODE_ENVIRONMENT | DETACHED_PROCESS,
+                CREATE_UNICODE_ENVIRONMENT | DETACHED_PROCESS | EXTENDED_STARTUPINFO_PRESENT,
                 /* lpEnvironment */ null_mut(),
                 /* lpCurrentDirectory */ null_mut(),
-                &si,
+                &si.StartupInfo,
                 &mut pi,
             )
         };
@@ -191,4 +320,43 @@ fn escape_cmd_line_arg(arg: &OsStr) -> OsString {
 
     escaped_arg.push(DOUBLE_QUOTES);
     OsString::from_wide(&escaped_arg)
+}
+
+struct StdHandle<'a> {
+    handle: BorrowedHandle<'a>,
+}
+
+impl<'a> StdHandle<'a> {
+    fn new(kind: STD_HANDLE) -> Self {
+        // SAFETY: This is always safe to call.
+        let handle = unsafe { GetStdHandle(kind) };
+        // TODO: Log a warning if this value is invalid
+
+        // `handle` is either valid or an `INVALID_HANDLE_VALUE` which works
+        // here for our purposes.
+        let handle = unsafe { BorrowedHandle::borrow_raw(handle) };
+
+        StdHandle { handle }
+    }
+
+    fn add_if_inheritable(&self, handles: &mut Vec<BorrowedHandle<'a>>) {
+        let handle = self.handle.as_raw_handle();
+
+        if handle == INVALID_HANDLE_VALUE {
+            return;
+        }
+
+        // `handle` is guarantedd to be valid.
+        let handle_type = unsafe { GetFileType(handle) };
+
+        if matches!(handle_type, FILE_TYPE_DISK | FILE_TYPE_PIPE) {
+            handles.push(self.handle)
+        }
+    }
+}
+
+impl<'a> AsRawHandle for StdHandle<'a> {
+    fn as_raw_handle(&self) -> RawHandle {
+        self.handle.as_raw_handle()
+    }
 }
