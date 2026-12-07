@@ -26,10 +26,13 @@ from mozfile import json
 # There are various imports in this file in functions to avoid adding
 # dependencies to config.status. See bug 949875.
 
+USE_THREADS = hasattr(sys, "_is_gil_enabled") and not sys._is_gil_enabled()
 # Limit the count on Windows, because of bug 1889842 and also the
 # inefficiency of fork on Windows.
-USE_THREADS = hasattr(sys, "_is_gil_enabled") and not sys._is_gil_enabled()
 DEFAULT_PROCESS_COUNT = 4 if sys.platform == "win32" else cpu_count()
+# Each worker that is not forked unpickles the parsed WebIDL, so more than
+# four of them cost more than they save.
+MAX_SPAWNED_WORKERS = 4
 
 
 class WebIDLPool:
@@ -405,6 +408,12 @@ class WebIDLCodegenManager(LoggingMixin):
         ordered_changed_inputs = sorted(changed_inputs)
         if len(ordered_changed_inputs) < 2:
             processes = 1
+        elif (
+            processes is None
+            and not USE_THREADS
+            and multiprocessing.get_start_method() != "fork"
+        ):
+            processes = min(MAX_SPAWNED_WORKERS, cpu_count())
         with WebIDLPool(self, processes=processes) as pool:
             generation_results = pool.run(ordered_changed_inputs)
 
