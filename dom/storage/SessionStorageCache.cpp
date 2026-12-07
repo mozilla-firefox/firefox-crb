@@ -4,8 +4,8 @@
 
 #include "SessionStorageCache.h"
 
-#include "LocalStorageManager.h"
 #include "StorageIPC.h"
+#include "StorageQuota.h"
 #include "mozilla/Assertions.h"
 #include "mozilla/dom/LSWriteOptimizer.h"
 #include "mozilla/dom/PBackgroundSessionStorageCache.h"
@@ -278,7 +278,7 @@ void SessionStorageCache::ClearActor() {
 bool SessionStorageCache::DataSet::ProcessUsageDelta(int64_t aDelta) {
   // Check limit per this origin
   uint64_t newOriginUsage = mOriginQuotaUsage + aDelta;
-  if (aDelta > 0 && newOriginUsage > LocalStorageManager::GetOriginQuota()) {
+  if (aDelta > 0 && newOriginUsage > GetStorageOriginQuota()) {
     return false;
   }
 
