@@ -15897,6 +15897,14 @@
   value: false
   mirror: always
 
+# Send "X-Moz: early hint" with preloads from the document's head too, as with
+# ones from 103 responses, so that tests can tell them from the document's own
+# requests.
+- name: network.early-hints.from-document.mark_requests
+  type: RelaxedAtomicBool
+  value: false
+  mirror: always
+
 # Don't preload resources from the document's head that are already in the HTTP
 # cache; the document will get them quickly, often from its own in-memory caches.
 - name: network.early-hints.from-document.skip_cached
