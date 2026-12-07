@@ -10,10 +10,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -65,6 +71,49 @@ class EditTabGroupTest {
         TabGroupTheme.entries.forEach { entry ->
             composeTestRule.onNodeWithTag("$BOTTOM_SHEET_COLOR_LIST.${entry.name}").assertIsDisplayed()
         }
+    }
+
+    @Test
+    fun `WHEN the color picker is shown THEN the colors are exposed as a labelled collection`() {
+        composeTestRule.setContent {
+            ComposableUnderTest()
+        }
+
+        composeTestRule
+            .onNodeWithContentDescription("Color")
+            .assert(
+                SemanticsMatcher("is a single-column collection of all colors") { node ->
+                    val collectionInfo = node.config[SemanticsProperties.CollectionInfo]
+                    collectionInfo.rowCount == TabGroupTheme.entries.size && collectionInfo.columnCount == 1
+                }
+            )
+
+        TabGroupTheme.entries.forEachIndexed { index, entry ->
+            composeTestRule
+                .onNodeWithTag("$BOTTOM_SHEET_COLOR_LIST.${entry.name}")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assert(
+                    SemanticsMatcher("is item $index of a single-column collection") { node ->
+                        val itemInfo = node.config[SemanticsProperties.CollectionItemInfo]
+                        itemInfo.rowIndex == index && itemInfo.columnIndex == 0
+                    }
+                )
+        }
+    }
+
+    @Test
+    fun `WHEN a color is clicked THEN it is checked and the previous color is unchecked`() {
+        composeTestRule.setContent {
+            ComposableUnderTest()
+        }
+
+        composeTestRule.onNodeWithTag("$BOTTOM_SHEET_COLOR_LIST.${TabGroupTheme.Yellow}").assertIsOn()
+        composeTestRule.onNodeWithTag("$BOTTOM_SHEET_COLOR_LIST.${TabGroupTheme.Green}").assertIsOff()
+
+        composeTestRule.onNodeWithTag("$BOTTOM_SHEET_COLOR_LIST.${TabGroupTheme.Green}").performClick()
+
+        composeTestRule.onNodeWithTag("$BOTTOM_SHEET_COLOR_LIST.${TabGroupTheme.Yellow}").assertIsOff()
+        composeTestRule.onNodeWithTag("$BOTTOM_SHEET_COLOR_LIST.${TabGroupTheme.Green}").assertIsOn()
     }
 
     @Test
