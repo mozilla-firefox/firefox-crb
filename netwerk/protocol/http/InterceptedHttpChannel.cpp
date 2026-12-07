@@ -54,6 +54,11 @@ InterceptedHttpChannel::InterceptedHttpChannel(
   mAsyncOpenTime = aAsyncOpenTimestamp;
 }
 
+void InterceptedHttpChannel::SetPendingNavigationalPrefetchResponse(
+    already_AddRefed<NavigationalPrefetchResponse> aResponse) {
+  mPendingPrefetchResponse = aResponse;
+}
+
 void InterceptedHttpChannel::ReleaseListeners() {
   if (mLoadGroup) {
     mLoadGroup->RemoveRequest(this, nullptr, mStatus);
@@ -67,6 +72,7 @@ void InterceptedHttpChannel::ReleaseListeners() {
   mHasProgressSink = false;
   mBodyCallback = nullptr;
   mPump = nullptr;
+  mPendingPrefetchResponse = nullptr;
 
   MOZ_DIAGNOSTIC_ASSERT(!LoadIsPending());
 }
@@ -815,6 +821,15 @@ InterceptedHttpChannel::ResetInterception(bool aBypass) {
   rv = SetupReplacementChannel(mURI, newChannel, true, flags);
   NS_ENSURE_SUCCESS(rv, rv);
 
+  if (RefPtr<NavigationalPrefetchResponse> response =
+          mPendingPrefetchResponse.forget()) {
+    RefPtr<nsHttpChannel> fallback = do_QueryObject(newChannel);
+    if (!fallback || NS_FAILED(fallback->SetNavigationalPrefetchResponse(
+                         response.forget()))) {
+      redirectLoadInfo->SetActivatedFromNavigationalPrefetch(false);
+    }
+  }
+
   // Restore the non-default headers for fallback channel.
   nsCOMPtr<nsIHttpChannel> httpChannel(do_QueryInterface(newChannel));
   nsCOMPtr<nsIHttpHeaderVisitor> visitor =
@@ -928,6 +943,10 @@ InterceptedHttpChannel::StartSynthesizedResponse(
     return NS_ERROR_NOT_AVAILABLE;
   }
   mInterceptionHandled = true;
+
+  // The response is the service worker's, not a prefetch's.
+  mPendingPrefetchResponse = nullptr;
+  mLoadInfo->SetActivatedFromNavigationalPrefetch(false);
 
   // Take ownership of the body callbacks  If a failure occurs we will
   // automatically Cancel() the channel.  This will then invoke OnStopRequest()

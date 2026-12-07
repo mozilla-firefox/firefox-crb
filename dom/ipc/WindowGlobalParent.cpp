@@ -2434,8 +2434,7 @@ RefPtr<PrefetchMatchPromise> WindowGlobalParent::WaitForMatchingPrefetchRecord(
   ManagedPPrefetchRecordParent(managed);
   for (auto* p : managed) {
     auto* rec = static_cast<PrefetchRecordParent*>(p);
-    if (rec->State() == PrefetchState::Ongoing &&
-        rec->IsExpectedToMatch(aURI)) {
+    if (rec->MayYetServeNavigation() && rec->IsExpectedToMatch(aURI)) {
       hasPotentialRecord = true;
       if (!rec->IsImmediate()) {
         hasNonImmediatePotentialRecord = true;
@@ -2480,8 +2479,7 @@ bool WindowGlobalParent::HasPotentialPrefetchMatch(nsIURI* aURI) {
   ManagedPPrefetchRecordParent(managed);
   for (auto* p : managed) {
     auto* rec = static_cast<PrefetchRecordParent*>(p);
-    if (rec->State() == PrefetchState::Ongoing &&
-        rec->IsExpectedToMatch(aURI)) {
+    if (rec->MayYetServeNavigation() && rec->IsExpectedToMatch(aURI)) {
       return true;
     }
   }
@@ -2587,6 +2585,13 @@ PrefetchRecordParent* WindowGlobalParent::FindMatchingPrefetchRecord(
     return nullptr;  // Step 6: no match
   }
 
+  // Another navigation took the prefetch's body stream, or the stream was cut
+  // off. The caller waits for the prefetch to finish; see
+  // HasPotentialPrefetchMatch.
+  if (!toUse->CanServeNavigation()) {
+    return nullptr;
+  }
+
   // Step 5b: "If recordToUse's expiry time is less than currentTime: Trigger
   // a prefetch status updated event ... "failure" status. Return null."
   if (toUse->ExpiryTime() < TimeStamp::Now()) {
@@ -2653,8 +2658,9 @@ uint32_t WindowGlobalParent::InFlightPrefetchCount() {
   ManagedPPrefetchRecordParent(managed);
   uint32_t count = 0;
   for (auto* p : managed) {
-    if (static_cast<PrefetchRecordParent*>(p)->State() ==
-        PrefetchState::Ongoing) {
+    // A record completes at the response head; its fetch takes up a slot
+    // until the body has arrived.
+    if (static_cast<PrefetchRecordParent*>(p)->IsPrefetching()) {
       ++count;
     }
   }

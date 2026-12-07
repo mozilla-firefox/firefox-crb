@@ -5073,9 +5073,9 @@
   value: true
   mirror: always
 
-# Maximum time (ms) a navigation waits for an in-flight prefetch to complete
-# before falling back to a normal navigation fetch, when every in-flight
-# prefetch it could use has "immediate" eagerness. Used by the
+# Maximum time (ms) a navigation waits for the response head of an in-flight
+# prefetch before falling back to a normal navigation fetch, when every
+# in-flight prefetch it could use has "immediate" eagerness. Used by the
 # "wait for a matching prefetch record" algorithm:
 # https://wicg.github.io/nav-speculation/prefetch.html#wait-for-a-matching-prefetch-record
 - name: dom.speculation_rules.wait_timeout_immediate_ms
@@ -5136,7 +5136,7 @@
   mirror: always
 
 # Time-to-live (ms) for a completed prefetch record, measured from the
-# moment the response is fully received. Implements the 5-minute expiry
+# moment the response head is received. Implements the 5-minute expiry
 # from the "complete a prefetch record" algorithm:
 # https://wicg.github.io/nav-speculation/prefetch.html#prefetch-record-complete
 # Set lower in tests to verify expiry without waiting 5 minutes.
