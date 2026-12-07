@@ -78,4 +78,5 @@ SOURCE_HEADERS += [
     "SessionStorageObserver.h",
     "StorageCommon.h",
     "StorageDBThread.h",
+    "StorageQuota.h",
 ]
