@@ -8,6 +8,7 @@ EXPORTS.mozilla += [
 
 EXPORTS.mozilla.gfx += [
     "2D.h",
+    "2DFmt.h",
     "BaseCoord.h",
     "BaseMargin.h",
     "BasePoint.h",
