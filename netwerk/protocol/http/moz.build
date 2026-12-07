@@ -232,7 +232,7 @@ EXTRA_JS_MODULES += [
     "WellKnownOpportunisticUtils.sys.mjs",
 ]
 
-DIRS += ["happy_eyeballs_glue"]
+DIRS += ["document_head_scan", "happy_eyeballs_glue"]
 
 XPCOM_MANIFESTS += [
     "components.conf",
