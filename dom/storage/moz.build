@@ -13,8 +13,6 @@ XPIDL_MODULE = "dom_storage"
 
 EXPORTS.mozilla.dom += [
     "BackgroundSessionStorageServiceParent.h",
-    "LocalStorage.h",
-    "LocalStorageManager.h",
     "PartitionedLocalStorage.h",
     "SessionStorageManager.h",
     "SessionStorageService.h",
@@ -33,9 +31,6 @@ XPCOM_MANIFESTS += [
 
 UNIFIED_SOURCES += [
     "BackgroundSessionStorageServiceParent.cpp",
-    "LocalStorage.cpp",
-    "LocalStorageCache.cpp",
-    "LocalStorageManager.cpp",
     "PartitionedLocalStorage.cpp",
     "SessionStorage.cpp",
     "SessionStorageCache.cpp",
@@ -44,7 +39,6 @@ UNIFIED_SOURCES += [
     "SessionStorageService.cpp",
     "Storage.cpp",
     "StorageActivityService.cpp",
-    "StorageDBThread.cpp",
     "StorageDBUpdater.cpp",
     "StorageIPC.cpp",
     "StorageNotifierService.cpp",
@@ -53,11 +47,9 @@ UNIFIED_SOURCES += [
 ]
 
 IPDL_SOURCES += [
-    "PBackgroundLocalStorageCache.ipdl",
     "PBackgroundSessionStorageCache.ipdl",
     "PBackgroundSessionStorageManager.ipdl",
     "PBackgroundSessionStorageService.ipdl",
-    "PBackgroundStorage.ipdl",
     "PSessionStorageObserver.ipdl",
 ]
 
@@ -72,11 +64,8 @@ if CONFIG["ENABLE_TESTS"]:
     DEFINES["DOM_STORAGE_TESTS"] = True
 
 SOURCE_HEADERS += [
-    "LocalStorageCache.h",
     "SessionStorage.h",
     "SessionStorageCache.h",
     "SessionStorageObserver.h",
-    "StorageCommon.h",
-    "StorageDBThread.h",
     "StorageQuota.h",
 ]

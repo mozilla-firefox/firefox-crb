@@ -4,16 +4,9 @@
 
 #include "StorageObserver.h"
 
-#include "LocalStorageCache.h"
-#include "StorageCommon.h"
-#include "StorageDBThread.h"
-#include "StorageIPC.h"
 #include "StorageUtils.h"
 #include "mozilla/BasePrincipal.h"
-#include "mozilla/Preferences.h"
 #include "mozilla/Services.h"
-#include "mozilla/SpinEventLoopUntil.h"
-#include "mozilla/dom/LocalStorageCommon.h"
 #include "nsCOMPtr.h"
 #include "nsEscape.h"
 #include "nsIClearBySiteEntry.h"
@@ -32,13 +25,6 @@ namespace mozilla::dom {
 
 using namespace StorageUtils;
 
-static const char kStartupTopic[] = "sessionstore-windows-restored";
-static const uint32_t kStartupDelay = 0;
-
-const char kTestingPref[] = "dom.storage.testing";
-
-constexpr auto kPrivateBrowsingPattern = u"{ \"privateBrowsingId\": 1 }"_ns;
-
 NS_IMPL_ISUPPORTS(StorageObserver, nsIObserver, nsINamed,
                   nsISupportsWeakReference)
 
@@ -46,8 +32,6 @@ StorageObserver* StorageObserver::sSelf = nullptr;
 
 // static
 nsresult StorageObserver::Init() {
-  static_assert(kPrivateBrowsingIdCount * sizeof(mBackgroundThread[0]) ==
-                sizeof(mBackgroundThread));
   if (sSelf) {
     return NS_OK;
   }
@@ -61,27 +45,15 @@ nsresult StorageObserver::Init() {
   NS_ADDREF(sSelf);
 
   // Chrome clear operations.
-  obs->AddObserver(sSelf, kStartupTopic, true);
   obs->AddObserver(sSelf, "cookie-changed", true);
   obs->AddObserver(sSelf, "perm-changed", true);
-  obs->AddObserver(sSelf, "last-pb-context-exited", true);
   obs->AddObserver(sSelf, "clear-origin-attributes-data", true);
   obs->AddObserver(sSelf, "dom-storage:clear-origin-attributes-data", true);
-  obs->AddObserver(sSelf, "extension:purge-localStorage", true);
   obs->AddObserver(sSelf, "browser:purge-sessionStorage", true);
   obs->AddObserver(sSelf, "extension:purge-sessionStorage", true);
 
   // Shutdown
   obs->AddObserver(sSelf, "profile-after-change", true);
-  if (XRE_IsParentProcess()) {
-    obs->AddObserver(sSelf, "profile-before-change", true);
-  }
-
-  // Testing
-#ifdef DOM_STORAGE_TESTS
-  Preferences::RegisterCallbackAndCall(TestingPrefChanged, kTestingPref);
-#endif
-
   return NS_OK;
 }
 
@@ -97,31 +69,6 @@ nsresult StorageObserver::Shutdown() {
 
   NS_RELEASE(sSelf);
   return NS_OK;
-}
-
-// static
-void StorageObserver::TestingPrefChanged(const char* aPrefName,
-                                         void* aClosure) {
-  nsCOMPtr<nsIObserverService> obs = mozilla::services::GetObserverService();
-  if (!obs || !sSelf) {
-    return;
-  }
-
-  if (Preferences::GetBool(kTestingPref)) {
-    obs->AddObserver(sSelf, "domstorage-test-flush-force", true);
-    if (XRE_IsParentProcess()) {
-      // Only to forward to child process.
-      obs->AddObserver(sSelf, "domstorage-test-flushed", true);
-    }
-    obs->AddObserver(sSelf, "domstorage-test-reload", true);
-  } else {
-    obs->RemoveObserver(sSelf, "domstorage-test-flush-force");
-    if (XRE_IsParentProcess()) {
-      // Only to forward to child process.
-      obs->RemoveObserver(sSelf, "domstorage-test-flushed");
-    }
-    obs->RemoveObserver(sSelf, "domstorage-test-reload");
-  }
 }
 
 void StorageObserver::AddSink(StorageObserverSink* aObs) {
@@ -150,13 +97,6 @@ void StorageObserver::Notify(const char* aTopic,
   for (auto const& sink : mSinks.ForwardRange()) {
     sink->Observe(aTopic, aOriginAttributesPattern, aOriginScope);
   }
-}
-
-void StorageObserver::NoteBackgroundThread(const uint32_t aPrivateBrowsingId,
-                                           nsIEventTarget* aBackgroundThread) {
-  MOZ_RELEASE_ASSERT(aPrivateBrowsingId < kPrivateBrowsingIdCount);
-
-  mBackgroundThread[aPrivateBrowsingId] = aBackgroundThread;
 }
 
 nsresult StorageObserver::GetOriginScope(const char16_t* aData,
@@ -190,48 +130,6 @@ StorageObserver::Observe(nsISupports* aSubject, const char* aTopic,
 
   nsresult rv;
 
-  // Start the thread that opens the database.
-  if (!strcmp(aTopic, kStartupTopic)) {
-    MOZ_ASSERT(XRE_IsParentProcess());
-
-    if (NextGenLocalStorageEnabled()) {
-      return NS_OK;
-    }
-
-    nsCOMPtr<nsIObserverService> obs = mozilla::services::GetObserverService();
-    obs->RemoveObserver(this, kStartupTopic);
-
-    return NS_NewTimerWithObserver(getter_AddRefs(mDBThreadStartDelayTimer),
-                                   this, nsITimer::TYPE_ONE_SHOT,
-                                   kStartupDelay);
-  }
-
-  // Timer callback used to start the database a short timer after startup
-  if (!strcmp(aTopic, NS_TIMER_CALLBACK_TOPIC)) {
-    MOZ_ASSERT(XRE_IsParentProcess());
-    MOZ_ASSERT(!NextGenLocalStorageEnabled());
-
-    nsCOMPtr<nsITimer> timer = do_QueryInterface(aSubject);
-    if (!timer) {
-      return NS_ERROR_UNEXPECTED;
-    }
-
-    if (timer == mDBThreadStartDelayTimer) {
-      mDBThreadStartDelayTimer = nullptr;
-
-      for (const uint32_t id : {0, 1}) {
-        StorageDBChild* storageChild = StorageDBChild::GetOrCreate(id);
-        if (NS_WARN_IF(!storageChild)) {
-          return NS_ERROR_FAILURE;
-        }
-
-        storageChild->SendStartup();
-      }
-    }
-
-    return NS_OK;
-  }
-
   // Clear everything, caches + database
   if (!strcmp(aTopic, "cookie-changed")) {
     nsCOMPtr<nsICookieNotification> notification = do_QueryInterface(aSubject);
@@ -240,21 +138,6 @@ StorageObserver::Observe(nsISupports* aSubject, const char* aTopic,
     if (notification->GetAction() !=
         nsICookieNotification::ALL_COOKIES_CLEARED) {
       return NS_OK;
-    }
-
-    if (!NextGenLocalStorageEnabled()) {
-      for (const uint32_t id : {0, 1}) {
-        StorageDBChild* storageChild = StorageDBChild::GetOrCreate(id);
-        if (NS_WARN_IF(!storageChild)) {
-          return NS_ERROR_FAILURE;
-        }
-
-        storageChild->AsyncClearAll();
-
-        if (XRE_IsParentProcess()) {
-          storageChild->SendClearAll();
-        }
-      }
     }
 
     Notify("cookie-cleared");
@@ -310,53 +193,6 @@ StorageObserver::Observe(nsISupports* aSubject, const char* aTopic,
     return NS_OK;
   }
 
-  if (!strcmp(aTopic, "extension:purge-localStorage")) {
-    if (NextGenLocalStorageEnabled()) {
-      return NS_OK;
-    }
-
-    const char topic[] = "extension:purge-localStorage-caches";
-
-    if (aData) {
-      nsCString originScope;
-
-      rv = GetOriginScope(aData, originScope);
-      if (NS_WARN_IF(NS_FAILED(rv))) {
-        return rv;
-      }
-
-      if (XRE_IsParentProcess()) {
-        for (const uint32_t id : {0, 1}) {
-          StorageDBChild* storageChild = StorageDBChild::GetOrCreate(id);
-          if (NS_WARN_IF(!storageChild)) {
-            return NS_ERROR_FAILURE;
-          }
-
-          storageChild->SendClearMatchingOrigin(originScope);
-        }
-      }
-
-      Notify(topic, u""_ns, originScope);
-    } else {
-      for (const uint32_t id : {0, 1}) {
-        StorageDBChild* storageChild = StorageDBChild::GetOrCreate(id);
-        if (NS_WARN_IF(!storageChild)) {
-          return NS_ERROR_FAILURE;
-        }
-
-        storageChild->AsyncClearAll();
-
-        if (XRE_IsParentProcess()) {
-          storageChild->SendClearAll();
-        }
-      }
-
-      Notify(topic);
-    }
-
-    return NS_OK;
-  }
-
   if (!strcmp(aTopic, "browser:purge-sessionStorage") ||
       !strcmp(aTopic, "extension:purge-sessionStorage")) {
     // The caller passed an nsIClearBySiteEntry object which consists of both
@@ -400,43 +236,6 @@ StorageObserver::Observe(nsISupports* aSubject, const char* aTopic,
     return NS_OK;
   }
 
-  // Clear all private-browsing caches
-  if (!strcmp(aTopic, "last-pb-context-exited")) {
-    if (NextGenLocalStorageEnabled()) {
-      return NS_OK;
-    }
-
-    // We get the notification in both processes (parent and content), but the
-    // clearing of the in-memory database should be triggered from the parent
-    // process only to avoid creation of redundant clearing operations.
-    // Also, if we create a new StorageDBChild instance late during content
-    // process shutdown, then it might be leaked in debug builds because it
-    // could happen that there is no chance to properly destroy it.
-    if (XRE_IsParentProcess()) {
-      // This doesn't use a loop with privateBrowsingId 0 and 1, since we only
-      // need to clear the in-memory database which is represented by
-      // privateBrowsingId 1.
-      static const uint32_t id = 1;
-
-      StorageDBChild* storageChild = StorageDBChild::GetOrCreate(id);
-      if (NS_WARN_IF(!storageChild)) {
-        return NS_ERROR_FAILURE;
-      }
-
-      OriginAttributesPattern pattern;
-      if (!pattern.Init(kPrivateBrowsingPattern)) {
-        NS_ERROR("Cannot parse origin attributes pattern");
-        return NS_ERROR_FAILURE;
-      }
-
-      storageChild->SendClearMatchingOriginAttributes(pattern);
-    }
-
-    Notify("private-browsing-data-cleared", kPrivateBrowsingPattern);
-
-    return NS_OK;
-  }
-
   // Clear data of the origins whose prefixes will match the suffix.
   if (!strcmp(aTopic, "clear-origin-attributes-data") ||
       !strcmp(aTopic, "dom-storage:clear-origin-attributes-data")) {
@@ -448,23 +247,8 @@ StorageObserver::Observe(nsISupports* aSubject, const char* aTopic,
       return NS_ERROR_FAILURE;
     }
 
-    if (NextGenLocalStorageEnabled()) {
-      Notify("session-storage:clear-origin-attributes-data",
-             nsDependentString(aData));
-      return NS_OK;
-    }
-
-    for (const uint32_t id : {0, 1}) {
-      StorageDBChild* storageChild = StorageDBChild::GetOrCreate(id);
-      if (NS_WARN_IF(!storageChild)) {
-        return NS_ERROR_FAILURE;
-      }
-
-      storageChild->SendClearMatchingOriginAttributes(pattern);
-    }
-
-    Notify(aTopic, nsDependentString(aData));
-
+    Notify("session-storage:clear-origin-attributes-data",
+           nsDependentString(aData));
     return NS_OK;
   }
 
@@ -473,73 +257,6 @@ StorageObserver::Observe(nsISupports* aSubject, const char* aTopic,
 
     return NS_OK;
   }
-
-  if (!strcmp(aTopic, "profile-before-change")) {
-    MOZ_ASSERT(XRE_IsParentProcess());
-
-    if (NextGenLocalStorageEnabled()) {
-      return NS_OK;
-    }
-
-    for (const uint32_t id : {0, 1}) {
-      if (mBackgroundThread[id]) {
-        bool done = false;
-
-        RefPtr<StorageDBThread::ShutdownRunnable> shutdownRunnable =
-            new StorageDBThread::ShutdownRunnable(id, done);
-        MOZ_ALWAYS_SUCCEEDS(mBackgroundThread[id]->Dispatch(
-            shutdownRunnable, NS_DISPATCH_NORMAL));
-
-        MOZ_ALWAYS_TRUE(SpinEventLoopUntil(
-            "StorageObserver::Observe profile-before-change"_ns,
-            [&]() { return done; }));
-
-        mBackgroundThread[id] = nullptr;
-      }
-    }
-
-    return NS_OK;
-  }
-
-#ifdef DOM_STORAGE_TESTS
-  if (!strcmp(aTopic, "domstorage-test-flush-force")) {
-    if (NextGenLocalStorageEnabled()) {
-      return NS_OK;
-    }
-
-    for (const uint32_t id : {0, 1}) {
-      StorageDBChild* storageChild = StorageDBChild::GetOrCreate(id);
-      if (NS_WARN_IF(!storageChild)) {
-        return NS_ERROR_FAILURE;
-      }
-
-      storageChild->SendAsyncFlush();
-    }
-
-    return NS_OK;
-  }
-
-  if (!strcmp(aTopic, "domstorage-test-flushed")) {
-    if (NextGenLocalStorageEnabled()) {
-      return NS_OK;
-    }
-
-    // Only used to propagate to IPC children
-    Notify("test-flushed");
-
-    return NS_OK;
-  }
-
-  if (!strcmp(aTopic, "domstorage-test-reload")) {
-    if (NextGenLocalStorageEnabled()) {
-      return NS_OK;
-    }
-
-    Notify("test-reload");
-
-    return NS_OK;
-  }
-#endif
 
   NS_ERROR("Unexpected topic");
   return NS_ERROR_UNEXPECTED;
