@@ -33,5 +33,12 @@ add_task(async function testSteps() {
 
   info("Verifying data");
 
-  is(storage.getItem(data.key), data.value, "Correct value");
+  is(storage.getItem(data.key), null, "Legacy data is not migrated");
+  storage.setItem(data.key, data.value);
+  await requestFinished(reset());
+  is(
+    getLocalStorage().getItem(data.key),
+    data.value,
+    "New empty values persist"
+  );
 });
