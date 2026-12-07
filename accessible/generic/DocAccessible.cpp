@@ -50,6 +50,7 @@
 #include "nsIWebNavigation.h"
 #include "nsImageFrame.h"
 #include "nsLayoutUtils.h"
+#include "nsMenuPopupFrame.h"
 #include "nsPIDOMWindow.h"
 #include "nsTextEquivUtils.h"
 #include "xpcAccessibleDocument.h"
@@ -1360,10 +1361,21 @@ LocalAccessible* DocAccessible::GetAccessibleOrContainer(
     }
 
     // A panel without an accessible is either hidden or about to get its
-    // whole subtree inserted by RootAccessible on popupshown. Tooltips are
-    // leaves, so their text has to stay exposed through their container.
+    // whole subtree inserted by RootAccessible on popupshown. A shown
+    // presentational panel never gets an accessible: its content belongs to
+    // the outer container. Tooltips are leaves, so their text has to stay
+    // exposed through their container.
     if (aNoContainerIfPruned && currNode->IsXULElement(nsGkAtoms::panel)) {
-      return nullptr;
+      const nsRoleMapEntry* roleMapEntry =
+          aria::GetRoleMap(currNode->AsElement());
+      nsMenuPopupFrame* popupFrame =
+          do_QueryFrame(currNode->AsContent()->GetPrimaryFrame());
+      if (!roleMapEntry ||
+          !(roleMapEntry->Is(nsGkAtoms::presentation) ||
+            roleMapEntry->Is(nsGkAtoms::none)) ||
+          !popupFrame || popupFrame->PopupState() != ePopupShown) {
+        return nullptr;
+      }
     }
   }
 
