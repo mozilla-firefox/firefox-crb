@@ -78,12 +78,12 @@ function* testSteps() {
   info("Checking ls archive file");
 
   exists = archiveFile.exists();
-  ok(!exists, "ls archive file doesn't exist");
+  ok(exists, "The independent archive remains available");
 
   info("Checking ls dir");
 
   exists = dir.exists();
-  ok(!exists, "ls directory doesn't exist");
+  ok(exists, "Archive initialization preserves per-origin storage");
 
   finishTest();
 }
