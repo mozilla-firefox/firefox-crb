@@ -12,6 +12,7 @@
 #include "nsISupports.h"
 #include "nsServiceManagerUtils.h"
 
+#include "mozilla/ipc/BigBuffer.h"
 #include "mozilla/ipc/SharedMemoryCursor.h"
 #include "mozilla/ipc/SharedMemoryHandle.h"
 #include "mozilla/ipc/SharedMemoryMapping.h"
@@ -669,6 +670,45 @@ TEST_F(SharedMemoryInternalTest, SizeChangeMsgDown) {
   auto mapping = handle.Map();
   ASSERT_TRUE(mapping.IsValid());
   EXPECT_EQ(kFakeSize, mapping.Size());
+}
+
+// Like SizeChangeMsg, but for a BigBuffer whose shared memory can't be mapped.
+TEST_F(SharedMemoryInternalTest, BigBufferMapFailure) {
+  static constexpr size_t kRealSize = 65536;
+  static constexpr size_t kBufferSize = kRealSize + 1;
+
+  auto writeBigBuffer = [&](IPC::Message& aMsg) {
+    auto handle = shared_memory::Create(kRealSize);
+    ASSERT_TRUE(handle);
+    UnsafeSetSize(handle, shared_memory::PageAlignedSize(kBufferSize));
+    IPC::MessageWriter writer(aMsg);
+    IPC::WriteParam(&writer, kBufferSize);
+    IPC::WriteParam(&writer, /* isShmem */ true);
+    IPC::WriteParam(&writer, std::move(handle));
+  };
+
+  IPC::Message tolerantMsg(MSG_ROUTING_NONE, 0);
+  writeBigBuffer(tolerantMsg);
+  MockActor tolerantActor;
+  IPC::MessageReader tolerantReader(tolerantMsg, &tolerantActor);
+  Maybe<BigBuffer> tolerantOut;
+  bool tolerantOk =
+      IPC::ReadBigBufferAllowingMapFailure(&tolerantReader, &tolerantOut);
+
+  IPC::Message strictMsg(MSG_ROUTING_NONE, 0);
+  writeBigBuffer(strictMsg);
+  MockActor strictActor;
+  IPC::MessageReader strictReader(strictMsg, &strictActor);
+  BigBuffer strictOut;
+  EXPECT_FALSE(IPC::ReadParam(&strictReader, &strictOut));
+
+#if defined(XP_UNIX) && !defined(XP_DARWIN)
+  // The handle itself is rejected, so this is a malformed message.
+  EXPECT_FALSE(tolerantOk);
+#else
+  EXPECT_TRUE(tolerantOk);
+  EXPECT_TRUE(tolerantOut.isNothing());
+#endif
 }
 
 class HandleMemoryReport final : public nsIHandleReportCallback {

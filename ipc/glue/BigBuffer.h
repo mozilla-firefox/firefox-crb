@@ -127,6 +127,12 @@ struct ParamTraits<mozilla::ipc::BigBuffer> {
   static bool Read(MessageReader* aReader, paramType* aResult);
 };
 
+// Like ReadParam for a BigBuffer, except that a shared memory region that can't
+// be mapped isn't a fatal error: aResult is left as Nothing() and true is
+// returned.
+bool ReadBigBufferAllowingMapFailure(
+    MessageReader* aReader, mozilla::Maybe<mozilla::ipc::BigBuffer>* aResult);
+
 }  // namespace IPC
 
 #endif  // mozilla_BigBuffer_h

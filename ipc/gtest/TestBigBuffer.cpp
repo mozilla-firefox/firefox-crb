@@ -73,4 +73,55 @@ TEST(BigBuffer, BigSize)
   EXPECT_TRUE(out.AsSpan() == Span(data));
 }
 
+static bool SerializeAndDeserializeAllowingMapFailure(BigBuffer&& aIn,
+                                                      Maybe<BigBuffer>* aOut) {
+  IPC::Message msg(MSG_ROUTING_NONE, 0);
+  {
+    IPC::MessageWriter writer(msg);
+    IPC::WriteParam(&writer, std::move(aIn));
+  }
+  MockActor actor;
+  IPC::MessageReader reader(msg, &actor);
+  return IPC::ReadBigBufferAllowingMapFailure(&reader, aOut);
+}
+
+TEST(BigBuffer, AllowingMapFailureEmpty)
+{
+  Maybe<BigBuffer> out;
+  ASSERT_TRUE(SerializeAndDeserializeAllowingMapFailure(BigBuffer(0), &out));
+
+  ASSERT_TRUE(out);
+  EXPECT_EQ(out->GetSharedMemory(), nullptr);
+  EXPECT_EQ(out->Size(), 0u);
+}
+
+TEST(BigBuffer, AllowingMapFailureSmallSize)
+{
+  uint8_t data[]{1, 2, 3};
+  Maybe<BigBuffer> out;
+  ASSERT_TRUE(
+      SerializeAndDeserializeAllowingMapFailure(BigBuffer{Span(data)}, &out));
+
+  ASSERT_TRUE(out);
+  EXPECT_EQ(out->GetSharedMemory(), nullptr);
+  EXPECT_TRUE(out->AsSpan() == Span(data));
+}
+
+TEST(BigBuffer, AllowingMapFailureBigSize)
+{
+  size_t size = BigBuffer::kShmemThreshold * 2 + 41;
+  nsTArray<uint8_t> data(size);
+  for (size_t i = 0; i < size; ++i) {
+    data.AppendElement(mozilla::RandomUint64OrDie());
+  }
+  Maybe<BigBuffer> out;
+  ASSERT_TRUE(
+      SerializeAndDeserializeAllowingMapFailure(BigBuffer{Span(data)}, &out));
+
+  ASSERT_TRUE(out);
+  EXPECT_NE(out->GetSharedMemory(), nullptr);
+  EXPECT_EQ(out->Size(), size);
+  EXPECT_TRUE(out->AsSpan() == Span(data));
+}
+
 }  // namespace mozilla::ipc
