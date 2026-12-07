@@ -991,7 +991,14 @@ void ScriptLoader::PrepareRequestPriorityAndRequestDependencies(
 
 inline nsLiteralString GetInitiatorType(ScriptLoadRequest* aRequest) {
   if (aRequest->mEarlyHintPreloaderId) {
-    return u"early-hints"_ns;
+    // A hint the parent found in the document is reported as the element it
+    // came from.
+    const nsString& type =
+        aRequest->GetScriptLoadContext()->mEarlyHintInitiatorType;
+    if (type.IsEmpty()) {
+      return u"early-hints"_ns;
+    }
+    return type.EqualsLiteral("script") ? u"script"_ns : u"link"_ns;
   }
 
   if (aRequest->GetScriptLoadContext()->IsLinkPreloadScript()) {
@@ -5751,6 +5758,13 @@ void ScriptLoader::PreloadURI(
   request->GetScriptLoadContext()->SetScriptMode(aDefer, aAsync, aLinkPreload);
   request->GetScriptLoadContext()->SetIsPreloadRequest();
   request->mEarlyHintPreloaderId = aEarlyHintPreloaderId;
+  if (aEarlyHintPreloaderId) {
+    request->GetScriptLoadContext()->mEarlyHintInitiatorType =
+        mDocument->EarlyHintInitiatorType(aEarlyHintPreloaderId);
+    if (!request->GetScriptLoadContext()->mEarlyHintInitiatorType.IsEmpty()) {
+      request->GetScriptLoadContext()->SetForDocumentHint();
+    }
+  }
 
   if (LOG_ENABLED()) {
     nsAutoCString url;
