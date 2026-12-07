@@ -4,6 +4,7 @@
 
 #include "gfxTextRun.h"
 
+#include "FontVisibilityProvider.h"
 #include "SharedFontList-impl.h"
 #include "TextDrawTarget.h"
 #include "gfx2DGlue.h"
@@ -31,6 +32,7 @@
 #include "mozilla/intl/String.h"
 #include "mozilla/intl/UnicodeProperties.h"
 #include "nsLayoutUtils.h"
+#include "nsRFPService.h"
 #include "nsReadableUtils.h"
 #include "nsStyleConsts.h"
 #include "nsStyleUtil.h"
@@ -4081,7 +4083,12 @@ already_AddRefed<gfxFont> gfxFontGroup::WhichPrefFontSupportsChar(
   eFontPrefLang prefLangs[kMaxLenPrefLangList];
   uint32_t i, numLangs = 0;
 
-  pfl->GetLangPrefs(prefLangs, numLangs, charLang, mPageLang);
+  // JSLocale: the locale is only hidden once the user agreed to spoof English.
+  pfl->GetLangPrefs(prefLangs, numLangs, charLang, mPageLang,
+                    gfxPlatformFontList::IsLangCJK(charLang) &&
+                        mFontVisibilityProvider &&
+                        mFontVisibilityProvider->ShouldResistFingerprinting(
+                            RFPTarget::JSLocale));
 
   for (i = 0; i < numLangs; i++) {
     eFontPrefLang currentLang = prefLangs[i];

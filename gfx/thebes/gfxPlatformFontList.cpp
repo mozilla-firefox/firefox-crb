@@ -167,6 +167,10 @@ static const char kFontSystemWhitelistPref[] = "font.system.whitelist";
 
 static const char kCJKFallbackOrderPref[] = "font.cjk_pref_fallback_order";
 
+static constexpr eFontPrefLang kDefaultCJKOrder[] = {
+    eFontPrefLang_ChineseCN, eFontPrefLang_ChineseHK, eFontPrefLang_ChineseTW,
+    eFontPrefLang_Japanese, eFontPrefLang_Korean};
+
 // Pref for the list of icon font families that still get to override the
 // default font from prefs, even when use_document_fonts is disabled.
 // (This is to enable ligature-based icon fonts to keep working.)
@@ -2588,10 +2592,12 @@ bool gfxPlatformFontList::IsLangCJK(eFontPrefLang aLang) {
 
 void gfxPlatformFontList::GetLangPrefs(eFontPrefLang aPrefLangs[],
                                        uint32_t& aLen, eFontPrefLang aCharLang,
-                                       eFontPrefLang aPageLang) {
+                                       eFontPrefLang aPageLang,
+                                       bool aResistFingerprinting) {
   AutoLock lock(mLock);
   if (IsLangCJK(aCharLang)) {
-    AppendCJKPrefLangs(aPrefLangs, aLen, aCharLang, aPageLang);
+    AppendCJKPrefLangs(aPrefLangs, aLen, aCharLang, aPageLang,
+                       aResistFingerprinting);
   } else {
     AppendPrefLang(aPrefLangs, aLen, aCharLang);
   }
@@ -2602,10 +2608,19 @@ void gfxPlatformFontList::GetLangPrefs(eFontPrefLang aPrefLangs[],
 void gfxPlatformFontList::AppendCJKPrefLangs(eFontPrefLang aPrefLangs[],
                                              uint32_t& aLen,
                                              eFontPrefLang aCharLang,
-                                             eFontPrefLang aPageLang) {
+                                             eFontPrefLang aPageLang,
+                                             bool aResistFingerprinting) {
   // prefer the lang specified by the page *if* CJK
   if (IsLangCJK(aPageLang)) {
     AppendPrefLang(aPrefLangs, aLen, aPageLang);
+  }
+
+  // kDefaultCJKOrder, without the locale-derived entries of FontPrefs::Init.
+  if (aResistFingerprinting) {
+    for (const auto lang : kDefaultCJKOrder) {
+      AppendPrefLang(aPrefLangs, aLen, lang);
+    }
+    return;
   }
 
   // append in cached CJK langs
@@ -3468,11 +3483,9 @@ void gfxPlatformFontList::FontPrefs::Init() {
   // risk of "ransom-note" effects.
   // (If the kCJKFallbackOrderPref was fully populated, as it is by default,
   // this will do nothing as all these values are already present.)
-  AppendPrefLang(tempPrefLangs, tempLen, eFontPrefLang_ChineseCN);
-  AppendPrefLang(tempPrefLangs, tempLen, eFontPrefLang_ChineseHK);
-  AppendPrefLang(tempPrefLangs, tempLen, eFontPrefLang_ChineseTW);
-  AppendPrefLang(tempPrefLangs, tempLen, eFontPrefLang_Japanese);
-  AppendPrefLang(tempPrefLangs, tempLen, eFontPrefLang_Korean);
+  for (const auto lang : kDefaultCJKOrder) {
+    AppendPrefLang(tempPrefLangs, tempLen, lang);
+  }
 
   // copy into the cached array
   for (const auto lang : Span<eFontPrefLang>(tempPrefLangs, tempLen)) {
