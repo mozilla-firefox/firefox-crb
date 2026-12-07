@@ -369,6 +369,45 @@ async function testSteps() {
   ok(exists, "ls directory in permanent origin directory does exist");
 
   await clearPersistentTestOrigin();
+
+  info("Stage 13 - Initializing an origin without a localStorage directory");
+
+  const database = getSimpleDatabase(principal, "default");
+  await requestFinished(database.open("data"));
+  await requestFinished(reset());
+
+  const localStorageDirectory = dataFile.parent;
+  const simpleDatabaseDirectory = getRelativeFile(
+    `${storageDirName}/${persistenceTypeDefaultDirName}/${originDirName}/sdb`
+  );
+
+  ok(!localStorageDirectory.exists(), "The origin has no ls directory");
+  ok(simpleDatabaseDirectory.exists(), "The origin has another storage client");
+
+  await initTestOrigin();
+
+  ok(
+    !localStorageDirectory.exists(),
+    "Initialization leaves localStorage lazy"
+  );
+  ok(
+    simpleDatabaseDirectory.exists(),
+    "Initialization preserves other clients"
+  );
+
+  await requestFinished(reset());
+  await initTestOrigin();
+
+  ok(
+    !localStorageDirectory.exists(),
+    "Reinitialization leaves localStorage lazy"
+  );
+  ok(
+    simpleDatabaseDirectory.exists(),
+    "Reinitialization preserves other clients"
+  );
+
+  await clearTestOrigin();
 }
 
 add_task(
