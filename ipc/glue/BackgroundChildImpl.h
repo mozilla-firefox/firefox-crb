@@ -73,21 +73,6 @@ class BackgroundChildImpl : public PBackgroundChild {
   virtual bool DeallocPBackgroundLSSimpleRequestChild(
       PBackgroundLSSimpleRequestChild* aActor) override;
 
-  virtual PBackgroundLocalStorageCacheChild*
-  AllocPBackgroundLocalStorageCacheChild(
-      NotNull<nsIPrincipal*> aPrincipal, const nsACString& aOriginKey,
-      const uint32_t& aPrivateBrowsingId) override;
-
-  virtual bool DeallocPBackgroundLocalStorageCacheChild(
-      PBackgroundLocalStorageCacheChild* aActor) override;
-
-  virtual PBackgroundStorageChild* AllocPBackgroundStorageChild(
-      const nsAString& aProfilePath,
-      const uint32_t& aPrivateBrowsingId) override;
-
-  virtual bool DeallocPBackgroundStorageChild(
-      PBackgroundStorageChild* aActor) override;
-
   virtual PTemporaryIPCBlobChild* AllocPTemporaryIPCBlobChild() override;
 
   virtual bool DeallocPTemporaryIPCBlobChild(
