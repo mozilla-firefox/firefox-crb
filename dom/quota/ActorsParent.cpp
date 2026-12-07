@@ -4826,9 +4826,12 @@ Result<Ok, nsresult> QuotaManager::InitializeOriginDirectory(
         // condition, and we need to remove all data
         // for the origin on disk.
 
-        QM_TRY(MOZ_TO_RESULT(aChildDirectory->Remove(true)));
+        QM_TRY(
+            MOZ_TO_RESULT(RemoveCorruptedOrigin(*aChildDirectory, metadata)));
 
-        RemoveTemporaryOrigin(metadata);
+        if (IsBestEffortPersistenceType(metadata.mPersistenceType)) {
+          RemoveTemporaryOrigin(metadata);
+        }
 
         return Ok{};
       })));
@@ -5054,9 +5057,55 @@ nsresult QuotaManager::InitializeOrigin(
     nsIFile* aDirectory, const FullOriginMetadata& aFullOriginMetadata,
     bool aForGroup, bool aDeriveAccessTimeFromDisk, bool aOriginIsNew) {
   int64_t unusedAccessTime = kDefaultLastAccessTime;
-  return InitializeOrigin(aDirectory, aFullOriginMetadata, aForGroup,
-                          OriginCacheMap::Inactive(), aDeriveAccessTimeFromDisk,
-                          unusedAccessTime, aOriginIsNew);
+  const nsresult rv = InitializeOrigin(
+      aDirectory, aFullOriginMetadata, aForGroup, OriginCacheMap::Inactive(),
+      aDeriveAccessTimeFromDisk, unusedAccessTime, aOriginIsNew);
+  if (!IsDatabaseCorruptionError(rv) || aOriginIsNew) {
+    return rv;
+  }
+
+  QM_TRY(
+      MOZ_TO_RESULT(RemoveCorruptedOrigin(*aDirectory, aFullOriginMetadata)));
+
+  QM_TRY_UNWRAP(DebugOnly<bool> created, EnsureOriginDirectory(*aDirectory));
+  MOZ_ASSERT(created);
+
+  const int64_t timestamp = PR_Now();
+  FullOriginMetadata metadata{
+      aFullOriginMetadata,
+      OriginStateMetadata{
+          /* aLastAccessTime */ timestamp,
+          /* aLastMaintenanceDate */ Date::FromTimestamp(timestamp).ToDays(),
+          /* aAccessed */ false,
+          /* aPersisted */
+          aFullOriginMetadata.mPersistenceType == PERSISTENCE_TYPE_PERSISTENT,
+          /* aDirty */ false},
+      ClientUsageArray(), /* aUsage */ 0, kCurrentQuotaVersion};
+
+  QM_TRY(MOZ_TO_RESULT(CreateDirectoryMetadata2(*aDirectory, metadata)));
+
+  return InitializeOrigin(aDirectory, metadata, aForGroup,
+                          OriginCacheMap::Inactive(),
+                          /* aDeriveAccessTimeFromDisk */ false,
+                          unusedAccessTime, /* aOriginIsNew */ true);
+}
+
+nsresult QuotaManager::RemoveCorruptedOrigin(
+    nsIFile& aDirectory, const OriginMetadata& aOriginMetadata) {
+  AssertIsOnIOThread();
+
+  QM_TRY(MOZ_TO_RESULT(AboutToClearOrigins(
+      PersistenceScope::CreateFromValue(aOriginMetadata.mPersistenceType),
+      OriginScope::FromOrigin(aOriginMetadata),
+      ClientStorageScope::CreateFromNull())));
+
+  QM_TRY(MOZ_TO_RESULT(aDirectory.Remove(/* recursive */ true)));
+
+  for (Client::Type type : AllClientTypes()) {
+    (*mClients)[type]->OnOriginClearCompleted(aOriginMetadata);
+  }
+
+  return NS_OK;
 }
 
 nsresult QuotaManager::InitializeOrigin(
@@ -7400,7 +7449,6 @@ Result<Ok, nsresult> QuotaManager::EnsureTemporaryGroupIsInitializedInternal(
       QM_TRY_INSPECT(const auto& metadata,
                      LoadFullOriginMetadataWithRestore(directory));
 
-      // XXX Check corruption here!
       QM_TRY(MOZ_TO_RESULT(
           InitializeOrigin(directory, metadata,
                            /* aForGroup */ true,
@@ -7788,9 +7836,18 @@ QuotaManager::EnsureTemporaryOriginIsInitializedInternal(
           }()));
 
       int64_t unusedAccessTime = kDefaultLastAccessTime;
+      const nsresult rv =
+          InitializeOrigin(directory, aMetadata, /* aForGroup */ false,
+                           cacheMap, /* aDeriveAccessTimeFromDisk */ true,
+                           unusedAccessTime);
+      if (!IsDatabaseCorruptionError(rv)) {
+        return rv;
+      }
+
+      // TODO: The overload without a cache map scans the origin once more
+      // before it recovers it. Recover directly instead of scanning twice.
       return InitializeOrigin(directory, aMetadata, /* aForGroup */ false,
-                              cacheMap, /* aDeriveAccessTimeFromDisk */ true,
-                              unusedAccessTime);
+                              /* aDeriveAccessTimeFromDisk */ true);
     };
 
     OriginMetadata originMetadataWithEncryption = aOriginMetadata;
