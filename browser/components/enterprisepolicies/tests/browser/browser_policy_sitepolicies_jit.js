@@ -412,3 +412,65 @@ add_task(async function test_workers_with_policy() {
 
   await waitForProcessesShutdown("https://example.org");
 });
+
+function getWasmTypes(browser) {
+  return SpecialPowers.spawn(browser, [], async () => {
+    const worker = new content.Worker(
+      content.URL.createObjectURL(
+        new content.Blob(["postMessage(typeof WebAssembly)"])
+      )
+    );
+    const inWorker = await new Promise(resolve => {
+      worker.onmessage = e => resolve(e.data);
+    });
+    worker.terminate();
+    return { window: typeof content.wrappedJSObject.WebAssembly, inWorker };
+  });
+}
+
+add_task(async function test_wasm_exempted_domains() {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["javascript.options.wasm", false],
+      ["javascript.options.wasm.exemptedDomains", "example.com"],
+    ],
+  });
+
+  for (const disableJit of [false, true]) {
+    await setupPolicyEngineWithJson({
+      policies: {
+        SitePolicies: [
+          {
+            // eslint-disable-next-line sdl/no-insecure-url
+            Match: ["*.example.com"],
+            Policies: disableJit ? { DisableJit: true } : {},
+          },
+        ],
+      },
+    });
+    await waitForProcessesShutdown("https://example.com");
+
+    await BrowserTestUtils.withNewTab("https://example.com/", async browser => {
+      assertJitStateForBrowsingContext(
+        browser.browsingContext,
+        disableJit,
+        "Expected the JIT state to match the policy"
+      );
+      const expected = disableJit ? "undefined" : "object";
+      const { window, inWorker } = await getWasmTypes(browser);
+      Assert.equal(
+        window,
+        expected,
+        `wasm in window, DisableJit=${disableJit}`
+      );
+      Assert.equal(
+        inWorker,
+        expected,
+        `wasm in worker, DisableJit=${disableJit}`
+      );
+    });
+  }
+
+  await waitForProcessesShutdown("https://example.com");
+  await SpecialPowers.popPrefEnv();
+});
