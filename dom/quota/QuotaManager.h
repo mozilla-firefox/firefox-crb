@@ -1019,13 +1019,15 @@ class QuotaManager final : public BackgroundThreadObject {
 
   nsresult InitializeOrigin(nsIFile* aDirectory,
                             const FullOriginMetadata& aFullOriginMetadata,
-                            bool aForGroup, bool aDeriveAccessTimeFromDisk);
+                            bool aForGroup, bool aDeriveAccessTimeFromDisk,
+                            bool aOriginIsNew = false);
 
   nsresult InitializeOrigin(nsIFile* aDirectory,
                             const FullOriginMetadata& aFullOriginMetadata,
                             bool aForGroup, OriginCacheMap& aCacheMap,
                             bool aDeriveAccessTimeFromDisk,
-                            int64_t& aComputedAccessTime);
+                            int64_t& aComputedAccessTime,
+                            bool aOriginIsNew = false);
 
   using OriginInfosFlatTraversable =
       nsTArray<NotNull<RefPtr<const OriginInfo>>>;
