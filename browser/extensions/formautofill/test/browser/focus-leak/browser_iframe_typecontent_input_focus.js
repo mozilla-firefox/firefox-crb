@@ -15,7 +15,7 @@ const INNER_HTML_FRAME_URI =
  * document does not leak.
  */
 add_task(async function () {
-  const doc = gBrowser.ownerDocument;
+  const doc = gBrowser.document;
   const linkedBrowser = gBrowser.selectedTab.linkedBrowser;
   const browserContainer = gBrowser.getBrowserContainer(linkedBrowser);
 
