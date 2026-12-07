@@ -103,8 +103,8 @@ prefs = [
   "dom.storage.enable_migration_from_unsupported_legacy_implementation=true",
   "security.storage.encryption.sqlite.enabled=false",
 ]
-# Tests migration from legacy webappsstore.sqlite; PB has no legacy data to
-# migrate.
+# Tests recovery from a legacy webappsstore.sqlite profile; PB has no
+# legacy data.
 skip-if = [
   "privateBrowsing"
 ]
@@ -115,8 +115,8 @@ prefs = [
   "security.storage.encryption.sqlite.enabled=false",
 ]
 support-files = ["migration_emptyValue_profile.zip",]
-# Tests migration from legacy webappsstore.sqlite; PB has no legacy data to
-# migrate.
+# Tests recovery from a legacy webappsstore.sqlite profile; PB has no
+# legacy data.
 skip-if = [
   "privateBrowsing"
 ]
@@ -282,8 +282,8 @@ prefs = [
   "dom.storage.enable_migration_from_unsupported_legacy_implementation=true",
   "security.storage.encryption.sqlite.enabled=false",
 ]
-# Tests usage reporting after migration from legacy webappsstore.sqlite; PB
-# has no legacy data to migrate.
+# Tests usage after recovery from a legacy webappsstore.sqlite profile; PB
+# has no legacy data.
 skip-if = [
   "privateBrowsing"
 ]
