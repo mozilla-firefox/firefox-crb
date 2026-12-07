@@ -5083,41 +5083,7 @@ Storage* nsGlobalWindowInner::GetLocalStorage(ErrorResult& aError) {
   if (!isolated) {
     RefPtr<Storage> storage;
 
-    if (NextGenLocalStorageEnabled()) {
-      aError = LSObject::CreateForWindow(this, getter_AddRefs(storage));
-    } else {
-      nsresult rv;
-      nsCOMPtr<nsIDOMStorageManager> storageManager =
-          do_GetService("@mozilla.org/dom/localStorage-manager;1", &rv);
-      if (NS_FAILED(rv)) {
-        aError.Throw(rv);
-        return nullptr;
-      }
-
-      nsString documentURI;
-      if (mDoc) {
-        aError = mDoc->GetDocumentURI(documentURI);
-        if (NS_WARN_IF(aError.Failed())) {
-          return nullptr;
-        }
-      }
-
-      nsIPrincipal* principal = GetPrincipal();
-      if (!principal) {
-        aError.Throw(NS_ERROR_DOM_SECURITY_ERR);
-        return nullptr;
-      }
-
-      nsIPrincipal* storagePrincipal = GetEffectiveStoragePrincipal();
-      if (!storagePrincipal) {
-        aError.Throw(NS_ERROR_DOM_SECURITY_ERR);
-        return nullptr;
-      }
-
-      aError = storageManager->CreateStorage(this, principal, storagePrincipal,
-                                             documentURI, IsPrivateBrowsing(),
-                                             getter_AddRefs(storage));
-    }
+    aError = LSObject::CreateForWindow(this, getter_AddRefs(storage));
 
     if (aError.Failed()) {
       return nullptr;
