@@ -10,6 +10,7 @@ UNIFIED_SOURCES += [
     "TestAvar2.cpp",
     "TestBSPTree.cpp",
     "TestBufferRotation.cpp",
+    "TestCJKFallbackOrder.cpp",
     "TestCOLRFonts.cpp",
     "TestConfigManager.cpp",
     "TestConvolutionFilter.cpp",

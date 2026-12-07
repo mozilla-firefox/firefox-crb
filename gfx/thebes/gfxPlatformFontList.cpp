@@ -2588,10 +2588,12 @@ bool gfxPlatformFontList::IsLangCJK(eFontPrefLang aLang) {
 
 void gfxPlatformFontList::GetLangPrefs(eFontPrefLang aPrefLangs[],
                                        uint32_t& aLen, eFontPrefLang aCharLang,
-                                       eFontPrefLang aPageLang) {
+                                       eFontPrefLang aPageLang,
+                                       bool aResistFingerprinting) {
   AutoLock lock(mLock);
   if (IsLangCJK(aCharLang)) {
-    AppendCJKPrefLangs(aPrefLangs, aLen, aCharLang, aPageLang);
+    AppendCJKPrefLangs(aPrefLangs, aLen, aCharLang, aPageLang,
+                       aResistFingerprinting);
   } else {
     AppendPrefLang(aPrefLangs, aLen, aCharLang);
   }
@@ -2602,10 +2604,21 @@ void gfxPlatformFontList::GetLangPrefs(eFontPrefLang aPrefLangs[],
 void gfxPlatformFontList::AppendCJKPrefLangs(eFontPrefLang aPrefLangs[],
                                              uint32_t& aLen,
                                              eFontPrefLang aCharLang,
-                                             eFontPrefLang aPageLang) {
+                                             eFontPrefLang aPageLang,
+                                             bool aResistFingerprinting) {
   // prefer the lang specified by the page *if* CJK
   if (IsLangCJK(aPageLang)) {
     AppendPrefLang(aPrefLangs, aLen, aPageLang);
+  }
+
+  // The default order of FontPrefs::Init, without the locale-derived entries.
+  if (aResistFingerprinting) {
+    for (const auto lang : {eFontPrefLang_ChineseCN, eFontPrefLang_ChineseHK,
+                            eFontPrefLang_ChineseTW, eFontPrefLang_Japanese,
+                            eFontPrefLang_Korean}) {
+      AppendPrefLang(aPrefLangs, aLen, lang);
+    }
+    return;
   }
 
   // append in cached CJK langs

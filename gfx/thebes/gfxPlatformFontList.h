@@ -616,8 +616,10 @@ class gfxPlatformFontList : public gfxFontInfoLoader {
 
   // in some situations, need to make decisions about ambiguous characters, may
   // need to look at multiple pref langs
+  // With aResistFingerprinting, the CJK order does not depend on the locales.
   void GetLangPrefs(eFontPrefLang aPrefLangs[], uint32_t& aLen,
-                    eFontPrefLang aCharLang, eFontPrefLang aPageLang);
+                    eFontPrefLang aCharLang, eFontPrefLang aPageLang,
+                    bool aResistFingerprinting);
 
   // convert a lang group to enum constant (i.e. "zh-TW" ==>
   // eFontPrefLang_ChineseTW)
@@ -881,8 +883,8 @@ class gfxPlatformFontList : public gfxFontInfoLoader {
   virtual bool UsesSystemFallback() { return false; }
 
   void AppendCJKPrefLangs(eFontPrefLang aPrefLangs[], uint32_t& aLen,
-                          eFontPrefLang aCharLang, eFontPrefLang aPageLang)
-      MOZ_REQUIRES(mLock);
+                          eFontPrefLang aCharLang, eFontPrefLang aPageLang,
+                          bool aResistFingerprinting) MOZ_REQUIRES(mLock);
 
   // verifies that a family contains a non-zero font count
   gfxFontFamily* CheckFamily(gfxFontFamily* aFamily) MOZ_REQUIRES(mLock);
