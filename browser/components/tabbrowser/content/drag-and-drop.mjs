@@ -1181,9 +1181,6 @@ export class TabDragAndDrop {
       this._tabbrowserTabs.style.removeProperty(
         "--dragover-tab-group-color-invert"
       );
-      this._tabbrowserTabs.style.removeProperty(
-        "--dragover-tab-group-color-pale"
-      );
       return;
     }
     this._tabbrowserTabs.style.setProperty(
@@ -1193,10 +1190,6 @@ export class TabDragAndDrop {
     this._tabbrowserTabs.style.setProperty(
       "--dragover-tab-group-color-invert",
       `var(--tab-group-${groupColorCode}-invert)`
-    );
-    this._tabbrowserTabs.style.setProperty(
-      "--dragover-tab-group-color-pale",
-      `var(--tab-group-${groupColorCode}-pale)`
     );
   }
 
