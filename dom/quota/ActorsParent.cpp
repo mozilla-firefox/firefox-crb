@@ -292,7 +292,6 @@ constexpr auto kStorageName = u"storage"_ns;
 #define PRIVATE_DIRECTORY_NAME u"private"
 #define TOBEREMOVED_DIRECTORY_NAME u"to-be-removed"
 
-#define WEB_APPS_STORE_FILE_NAME u"webappsstore.sqlite"
 #define LS_ARCHIVE_FILE_NAME u"ls-archive.sqlite"
 #define LS_ARCHIVE_TMP_FILE_NAME u"ls-archive-tmp.sqlite"
 
@@ -670,50 +669,6 @@ Result<CacheSetupInfo, nsresult> MaybeCreateOrUpgradeCache(
   }
 
   return cacheInfo;
-}
-
-Result<nsCOMPtr<mozIStorageConnection>, nsresult> CreateWebAppsStoreConnection(
-    nsIFile& aWebAppsStoreFile, mozIStorageService& aStorageService) {
-  AssertIsOnIOThread();
-
-  // Check if the old database exists at all.
-  QM_TRY_INSPECT(const bool& exists,
-                 MOZ_TO_RESULT_INVOKE_MEMBER(aWebAppsStoreFile, Exists));
-
-  if (!exists) {
-    // webappsstore.sqlite doesn't exist, return a null connection.
-    return nsCOMPtr<mozIStorageConnection>{};
-  }
-
-  QM_TRY_INSPECT(const bool& isDirectory,
-                 MOZ_TO_RESULT_INVOKE_MEMBER(aWebAppsStoreFile, IsDirectory));
-
-  if (isDirectory) {
-    QM_WARNING("webappsstore.sqlite is not a file!");
-    return nsCOMPtr<mozIStorageConnection>{};
-  }
-
-  QM_TRY_INSPECT(const auto& connection,
-                 QM_OR_ELSE_WARN_IF(
-                     // Expression.
-                     MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-                         nsCOMPtr<mozIStorageConnection>, aStorageService,
-                         OpenUnsharedDatabase, &aWebAppsStoreFile,
-                         mozIStorageService::CONNECTION_DEFAULT),
-                     // Predicate.
-                     IsDatabaseCorruptionError,
-                     // Fallback. Don't throw an error, leave a corrupted
-                     // webappsstore database as it is.
-                     ErrToDefaultOk<nsCOMPtr<mozIStorageConnection>>));
-
-  if (connection) {
-    // Don't propagate an error, leave a non-updateable webappsstore database as
-    // it is.
-    QM_TRY(MOZ_TO_RESULT(StorageDBUpdater::Update(connection)),
-           nsCOMPtr<mozIStorageConnection>{});
-  }
-
-  return connection;
 }
 
 Result<nsCOMPtr<nsIFile>, QMResult> GetLocalStorageArchiveFile(
@@ -5795,243 +5750,6 @@ nsresult QuotaManager::UpgradeStorageFrom2_3To2_4(
                                innerFunc);
 }
 
-nsresult QuotaManager::MaybeRemoveLocalStorageDataAndArchive(
-    nsIFile& aLsArchiveFile) {
-  AssertIsOnIOThread();
-  MOZ_ASSERT(!CachedNextGenLocalStorageEnabled());
-
-  QM_TRY_INSPECT(const bool& exists,
-                 MOZ_TO_RESULT_INVOKE_MEMBER(aLsArchiveFile, Exists));
-
-  if (!exists) {
-    // If the ls archive doesn't exist then ls directories can't exist either.
-    return NS_OK;
-  }
-
-  QM_TRY(MOZ_TO_RESULT(MaybeRemoveLocalStorageDirectories()));
-
-  // We just deleted on-disk LS data that the cache may reference; the cache
-  // is definitively inconsistent. Hard, not Soft — this should not be
-  // suppressed by the test-only checkBuildId pref.
-  InvalidateQuotaCache(CacheInvalidationLevel::Hard);
-
-  // Finally remove the ls archive, so we don't have to check all origin
-  // directories next time this method is called.
-  QM_TRY(MOZ_TO_RESULT(aLsArchiveFile.Remove(false)));
-
-  return NS_OK;
-}
-
-nsresult QuotaManager::MaybeRemoveLocalStorageDirectories() {
-  AssertIsOnIOThread();
-
-  QM_TRY_INSPECT(const auto& defaultStorageDir,
-                 QM_NewLocalFile(*mDefaultStoragePath));
-
-  QM_TRY_INSPECT(const bool& exists,
-                 MOZ_TO_RESULT_INVOKE_MEMBER(defaultStorageDir, Exists));
-
-  if (!exists) {
-    return NS_OK;
-  }
-
-  QM_TRY(CollectEachFile(
-      *defaultStorageDir,
-      [](const nsCOMPtr<nsIFile>& originDir) -> Result<Ok, nsresult> {
-#ifdef DEBUG
-        {
-          QM_TRY_INSPECT(const bool& exists,
-                         MOZ_TO_RESULT_INVOKE_MEMBER(originDir, Exists));
-          MOZ_ASSERT(exists);
-        }
-#endif
-
-        QM_TRY_INSPECT(const auto& dirEntryKind, GetDirEntryKind(*originDir));
-
-        switch (dirEntryKind) {
-          case nsIFileKind::ExistsAsDirectory: {
-            QM_TRY_INSPECT(
-                const auto& lsDir,
-                CloneFileAndAppend(*originDir, NS_LITERAL_STRING_FROM_CSTRING(
-                                                   LS_DIRECTORY_NAME)));
-
-            {
-              QM_TRY_INSPECT(const bool& exists,
-                             MOZ_TO_RESULT_INVOKE_MEMBER(lsDir, Exists));
-
-              if (!exists) {
-                return Ok{};
-              }
-            }
-
-            {
-              QM_TRY_INSPECT(const bool& isDirectory,
-                             MOZ_TO_RESULT_INVOKE_MEMBER(lsDir, IsDirectory));
-
-              if (!isDirectory) {
-                QM_WARNING("ls entry is not a directory!");
-
-                return Ok{};
-              }
-            }
-
-            nsString path;
-            QM_TRY(MOZ_TO_RESULT(lsDir->GetPath(path)));
-
-            QM_WARNING("Deleting %s directory!",
-                       NS_ConvertUTF16toUTF8(path).get());
-
-            QM_TRY(MOZ_TO_RESULT(lsDir->Remove(/* aRecursive */ true)));
-
-            break;
-          }
-
-          case nsIFileKind::ExistsAsFile: {
-            QM_TRY_INSPECT(const auto& leafName,
-                           MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-                               nsAutoString, originDir, GetLeafName));
-
-            // Unknown files during upgrade are allowed. Just warn if we find
-            // them.
-            if (!IsOSMetadata(leafName)) {
-              UNKNOWN_FILE_WARNING(leafName);
-            }
-
-            break;
-          }
-
-          case nsIFileKind::DoesNotExist:
-            // Ignore files that got removed externally while iterating.
-            break;
-        }
-        return Ok{};
-      }));
-
-  return NS_OK;
-}
-
-Result<Ok, nsresult> QuotaManager::CopyLocalStorageArchiveFromWebAppsStore(
-    nsIFile& aLsArchiveFile) const {
-  AssertIsOnIOThread();
-  MOZ_ASSERT(CachedNextGenLocalStorageEnabled());
-
-#ifdef DEBUG
-  {
-    QM_TRY_INSPECT(const bool& exists,
-                   MOZ_TO_RESULT_INVOKE_MEMBER(aLsArchiveFile, Exists));
-    MOZ_ASSERT(!exists);
-  }
-#endif
-
-  // Get the storage service first, we will need it at multiple places.
-  QM_TRY_INSPECT(const auto& ss,
-                 MOZ_TO_RESULT_GET_TYPED(nsCOMPtr<mozIStorageService>,
-                                         MOZ_SELECT_OVERLOAD(do_GetService),
-                                         MOZ_STORAGE_SERVICE_CONTRACTID));
-
-  // Get the web apps store file.
-  QM_TRY_INSPECT(const auto& webAppsStoreFile, QM_NewLocalFile(mBasePath));
-
-  QM_TRY(MOZ_TO_RESULT(
-      webAppsStoreFile->Append(nsLiteralString(WEB_APPS_STORE_FILE_NAME))));
-
-  // Now check if the web apps store is useable.
-  QM_TRY_INSPECT(const auto& connection,
-                 CreateWebAppsStoreConnection(*webAppsStoreFile, *ss));
-
-  if (connection) {
-    // Find out the journal mode.
-    QM_TRY_INSPECT(const auto& stmt,
-                   CreateAndExecuteSingleStepStatement(
-                       *connection, "PRAGMA journal_mode;"_ns));
-
-    QM_TRY_INSPECT(const auto& journalMode,
-                   MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(nsAutoCString, *stmt,
-                                                     GetUTF8String, 0));
-
-    QM_TRY(MOZ_TO_RESULT(stmt->Finalize()));
-
-    if (journalMode.EqualsLiteral("wal")) {
-      // We don't copy the WAL file, so make sure the old database is fully
-      // checkpointed.
-      QM_TRY(MOZ_TO_RESULT(
-          connection->ExecuteSimpleSQL("PRAGMA wal_checkpoint(TRUNCATE);"_ns)));
-    }
-
-    // Explicitely close the connection before the old database is copied.
-    QM_TRY(MOZ_TO_RESULT(connection->Close()));
-
-    // Copy the old database. The database is copied from
-    // <profile>/webappsstore.sqlite to
-    // <profile>/storage/ls-archive-tmp.sqlite
-    // We use a "-tmp" postfix since we are not done yet.
-    QM_TRY_INSPECT(const auto& storageDir, QM_NewLocalFile(*mStoragePath));
-
-    QM_TRY(MOZ_TO_RESULT(webAppsStoreFile->CopyTo(
-        storageDir, nsLiteralString(LS_ARCHIVE_TMP_FILE_NAME))));
-
-    QM_TRY_INSPECT(const auto& lsArchiveTmpFile,
-                   GetLocalStorageArchiveTmpFile(*mStoragePath));
-
-    if (journalMode.EqualsLiteral("wal")) {
-      QM_TRY_INSPECT(
-          const auto& lsArchiveTmpConnection,
-          MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-              nsCOMPtr<mozIStorageConnection>, ss, OpenUnsharedDatabase,
-              lsArchiveTmpFile, mozIStorageService::CONNECTION_DEFAULT));
-
-      // The archive will only be used for lazy data migration. There won't be
-      // any concurrent readers and writers that could benefit from Write-Ahead
-      // Logging. So switch to a standard rollback journal. The standard
-      // rollback journal also provides atomicity across multiple attached
-      // databases which is import for the lazy data migration to work safely.
-      QM_TRY(MOZ_TO_RESULT(lsArchiveTmpConnection->ExecuteSimpleSQL(
-          "PRAGMA journal_mode = DELETE;"_ns)));
-
-      // Close the connection explicitly. We are going to rename the file below.
-      QM_TRY(MOZ_TO_RESULT(lsArchiveTmpConnection->Close()));
-    }
-
-    // Finally, rename ls-archive-tmp.sqlite to ls-archive.sqlite
-    QM_TRY(MOZ_TO_RESULT(lsArchiveTmpFile->MoveTo(
-        nullptr, nsLiteralString(LS_ARCHIVE_FILE_NAME))));
-
-    return Ok{};
-  }
-
-  // If webappsstore database is not useable, just create an empty archive.
-  // XXX The code below should be removed and the caller should call us only
-  // when webappstore.sqlite exists. CreateWebAppsStoreConnection should be
-  // reworked to propagate database corruption instead of returning null
-  // connection.
-  // So, if there's no webappsstore.sqlite
-  // MaybeCreateOrUpgradeLocalStorageArchive will call
-  // CreateEmptyLocalStorageArchive instead of
-  // CopyLocalStorageArchiveFromWebAppsStore.
-  // If there's any corruption detected during
-  // MaybeCreateOrUpgradeLocalStorageArchive (including nested calls like
-  // CopyLocalStorageArchiveFromWebAppsStore and CreateWebAppsStoreConnection)
-  // EnsureStorageIsInitializedInternal will fallback to
-  // CreateEmptyLocalStorageArchive.
-
-  // Ensure the storage directory actually exists.
-  QM_TRY_INSPECT(const auto& storageDirectory, QM_NewLocalFile(*mStoragePath));
-
-  QM_TRY_INSPECT(const bool& created, EnsureDirectory(*storageDirectory));
-
-  (void)created;
-
-  QM_TRY_UNWRAP(auto lsArchiveConnection,
-                MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-                    nsCOMPtr<mozIStorageConnection>, ss, OpenUnsharedDatabase,
-                    &aLsArchiveFile, mozIStorageService::CONNECTION_DEFAULT));
-
-  QM_TRY(MOZ_TO_RESULT(
-      StorageDBUpdater::CreateCurrentSchema(lsArchiveConnection)));
-
-  return Ok{};
-}
-
 Result<nsCOMPtr<mozIStorageConnection>, nsresult>
 QuotaManager::CreateLocalStorageArchiveConnection(
     nsIFile& aLsArchiveFile) const {
@@ -6074,78 +5792,6 @@ QuotaManager::CreateLocalStorageArchiveConnection(
 
   return connection;
 }
-
-Result<nsCOMPtr<mozIStorageConnection>, nsresult>
-QuotaManager::RecopyLocalStorageArchiveFromWebAppsStore(
-    nsIFile& aLsArchiveFile) {
-  AssertIsOnIOThread();
-  MOZ_ASSERT(CachedNextGenLocalStorageEnabled());
-
-  QM_TRY(MOZ_TO_RESULT(MaybeRemoveLocalStorageDirectories()));
-
-#ifdef DEBUG
-  {
-    QM_TRY_INSPECT(const bool& exists,
-                   MOZ_TO_RESULT_INVOKE_MEMBER(aLsArchiveFile, Exists));
-
-    MOZ_ASSERT(exists);
-  }
-#endif
-
-  QM_TRY(MOZ_TO_RESULT(aLsArchiveFile.Remove(false)));
-
-  QM_TRY(CopyLocalStorageArchiveFromWebAppsStore(aLsArchiveFile));
-
-  QM_TRY_UNWRAP(auto connection,
-                CreateLocalStorageArchiveConnection(aLsArchiveFile));
-
-  QM_TRY(MOZ_TO_RESULT(InitializeLocalStorageArchive(connection)));
-
-  return connection;
-}
-
-Result<nsCOMPtr<mozIStorageConnection>, nsresult>
-QuotaManager::DowngradeLocalStorageArchive(nsIFile& aLsArchiveFile) {
-  AssertIsOnIOThread();
-  MOZ_ASSERT(CachedNextGenLocalStorageEnabled());
-
-  QM_TRY_UNWRAP(auto connection,
-                RecopyLocalStorageArchiveFromWebAppsStore(aLsArchiveFile));
-
-  QM_TRY(MOZ_TO_RESULT(
-      SaveLocalStorageArchiveVersion(connection, kLocalStorageArchiveVersion)));
-
-  return connection;
-}
-
-Result<nsCOMPtr<mozIStorageConnection>, nsresult>
-QuotaManager::UpgradeLocalStorageArchiveFromLessThan4To4(
-    nsIFile& aLsArchiveFile) {
-  AssertIsOnIOThread();
-  MOZ_ASSERT(CachedNextGenLocalStorageEnabled());
-
-  QM_TRY_UNWRAP(auto connection,
-                RecopyLocalStorageArchiveFromWebAppsStore(aLsArchiveFile));
-
-  QM_TRY(MOZ_TO_RESULT(SaveLocalStorageArchiveVersion(connection, 4)));
-
-  return connection;
-}
-
-/*
-nsresult QuotaManager::UpgradeLocalStorageArchiveFrom4To5(
-    nsCOMPtr<mozIStorageConnection>& aConnection) {
-  AssertIsOnIOThread();
-  MOZ_ASSERT(CachedNextGenLocalStorageEnabled());
-
-  nsresult rv = SaveLocalStorageArchiveVersion(aConnection, 5);
-  if (NS_WARN_IF(NS_FAILED(rv))) {
-    return rv;
-  }
-
-  return NS_OK;
-}
-*/
 
 #ifdef DEBUG
 
@@ -6557,20 +6203,15 @@ nsresult QuotaManager::EnsureStorageIsInitializedInternal() {
     QM_TRY_INSPECT(const auto& lsArchiveFile,
                    GetLocalStorageArchiveFile(*mStoragePath));
 
-    if (CachedNextGenLocalStorageEnabled()) {
-      QM_TRY(QM_OR_ELSE_WARN_IF(
-          // Expression.
-          MaybeCreateOrUpgradeLocalStorageArchive(*lsArchiveFile),
-          // Predicate.
-          IsDatabaseCorruptionError,
-          // Fallback.
-          ([&](const nsresult rv) -> Result<Ok, nsresult> {
-            QM_TRY_RETURN(CreateEmptyLocalStorageArchive(*lsArchiveFile));
-          })));
-    } else {
-      QM_TRY(
-          MOZ_TO_RESULT(MaybeRemoveLocalStorageDataAndArchive(*lsArchiveFile)));
-    }
+    QM_TRY(QM_OR_ELSE_WARN_IF(
+        // Expression.
+        MaybeCreateOrUpgradeLocalStorageArchive(*lsArchiveFile),
+        // Predicate.
+        IsDatabaseCorruptionError,
+        // Fallback.
+        ([&](const nsresult rv) -> Result<Ok, nsresult> {
+          QM_TRY_RETURN(CreateEmptyLocalStorageArchive(*lsArchiveFile));
+        })));
 
     QM_TRY_INSPECT(const auto& cacheInfo,
                    MaybeCreateOrUpgradeCache(*connection));
