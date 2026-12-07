@@ -174,6 +174,21 @@ class TestWebIDLCodegenManager(unittest.TestCase):
         futures.ProcessPoolExecutor.assert_not_called()
         futures.ThreadPoolExecutor.assert_not_called()
 
+    def _pool_worker_count(self, start_method, cpus=12):
+        get_start_method = mock.patch(
+            "multiprocessing.get_start_method", return_value=start_method
+        )
+        cpu_count = mock.patch("mozwebidlcodegen.cpu_count", return_value=cpus)
+        with mock.patch("mozwebidlcodegen.USE_THREADS", False), get_start_method:
+            with cpu_count, mock.patch("mozwebidlcodegen.futures") as futures:
+                self._get_manager().generate_build_files()
+        return futures.ProcessPoolExecutor.call_args.kwargs["max_workers"]
+
+    def test_spawned_pool_worker_count(self):
+        self.assertEqual(self._pool_worker_count("spawn"), 4)
+        self.assertEqual(self._pool_worker_count("forkserver"), 4)
+        self.assertEqual(self._pool_worker_count("spawn", cpus=2), 2)
+
     def test_pickled_init_disables_gc(self):
         self.addCleanup(
             setattr, WebIDLPool, "GeneratorState", WebIDLPool.GeneratorState
