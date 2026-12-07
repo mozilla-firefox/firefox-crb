@@ -45,7 +45,7 @@ internal fun SignOutDialog(
         },
         text = {
             Text(
-                text = stringResource(R.string.sign_out_dialog_message),
+                text = stringResource(R.string.sign_out_dialog_message_2, stringResource(R.string.app_name)),
                 style = FirefoxTheme.typography.body2,
             )
         },

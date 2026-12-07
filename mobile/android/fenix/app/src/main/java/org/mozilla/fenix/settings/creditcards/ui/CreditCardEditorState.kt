@@ -25,6 +25,8 @@ import mozilla.components.lib.state.State
  * @property isSecurityCodeChanged Indicates whether the user changed the security code. An unchanged security code
  *   keeps the stored one when the card is updated.
  * @property showSecurityCodeError Indicates whether to show an error on the "CVV" field.
+ * @property isPerDeviceSyncCopyEnabled Whether the deletion dialog explains that deleting a card also removes it from
+ *   all synced devices.
  */
 data class CreditCardEditorState(
     val guid: String,
@@ -42,6 +44,7 @@ data class CreditCardEditorState(
     val securityCode: String = "",
     val isSecurityCodeChanged: Boolean = false,
     val showSecurityCodeError: Boolean = false,
+    val isPerDeviceSyncCopyEnabled: Boolean = false,
 ) : State {
 
     companion object {
