@@ -4242,12 +4242,8 @@ name = "kvstore"
 version = "0.1.0"
 dependencies = [
  "atomic_refcell",
- "chrono",
  "crossbeam-utils",
- "cstr",
  "futures",
- "hashbrown 0.13.999",
- "lazy_static",
  "libc",
  "log",
  "moz_task",
@@ -4259,7 +4255,6 @@ dependencies = [
  "serde_json",
  "skv",
  "storage_variant",
- "tempfile",
  "thin-vec",
  "thiserror 1.999.999",
  "xpcom",
