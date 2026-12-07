@@ -8395,6 +8395,16 @@ criteria = "safe-to-deploy"
 delta = "30.0.0 -> 30.0.0@git:bce463b5194ae1b28e05c1b7afc90af586df9210"
 importable = false
 
+[[audits.wgpu-core-deps-linux-android-bsd]]
+who = "Andy Leiserson <aleiserson@mozilla.com>"
+criteria = "safe-to-deploy"
+version = "30.0.0@git:bce463b5194ae1b28e05c1b7afc90af586df9210"
+
+[[audits.wgpu-core-deps-windows]]
+who = "Andy Leiserson <aleiserson@mozilla.com>"
+criteria = "safe-to-deploy"
+version = "30.0.0@git:bce463b5194ae1b28e05c1b7afc90af586df9210"
+
 [[audits.wgpu-core-deps-windows-linux-android]]
 who = "Erich Gubler <erichdongubler@gmail.com>"
 criteria = "safe-to-deploy"
@@ -8449,6 +8459,22 @@ who = "Teodor Tanasoaia <ttanasoaia@mozilla.com>"
 criteria = "safe-to-deploy"
 delta = "30.0.0 -> 30.0.0@git:93e00976015c937fc86f02bd9efcf343c6ce5e5d"
 importable = false
+
+[[audits.wgpu-core-remote]]
+who = [
+    "Andy Leiserson <aleiserson@mozilla.com>",
+    "Teodor Tanasoaia <ttanasoaia@mozilla.com>",
+]
+criteria = "safe-to-deploy"
+version = "30.0.0@git:bce463b5194ae1b28e05c1b7afc90af586df9210"
+
+[[audits.wgpu-core-remote-types]]
+who = [
+    "Andy Leiserson <aleiserson@mozilla.com>",
+    "Teodor Tanasoaia <ttanasoaia@mozilla.com>",
+]
+criteria = "safe-to-deploy"
+version = "30.0.0@git:bce463b5194ae1b28e05c1b7afc90af586df9210"
 
 [[audits.wgpu-hal]]
 who = "Dzmitry Malyshau <kvark@fastmail.com>"
@@ -8617,6 +8643,11 @@ who = [
 criteria = "safe-to-deploy"
 delta = "30.0.0 -> 30.0.0@git:bce463b5194ae1b28e05c1b7afc90af586df9210"
 importable = false
+
+[[audits.wgpu-sync]]
+who = "Andy Leiserson <aleiserson@mozilla.com>"
+criteria = "safe-to-deploy"
+version = "30.0.0@git:bce463b5194ae1b28e05c1b7afc90af586df9210"
 
 [[audits.wgpu-types]]
 who = "Dzmitry Malyshau <kvark@fastmail.com>"
