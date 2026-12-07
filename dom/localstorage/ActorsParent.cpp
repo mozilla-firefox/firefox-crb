@@ -962,28 +962,6 @@ Result<nsCOMPtr<mozIStorageConnection>, nsresult> CreateShadowStorageConnection(
   return connection;
 }
 
-[[maybe_unused]] Result<nsCOMPtr<mozIStorageConnection>, nsresult>
-GetShadowStorageConnection(const nsAString& aBasePath) {
-  AssertIsOnIOThread();
-  MOZ_ASSERT(!aBasePath.IsEmpty());
-
-  QM_TRY_INSPECT(const auto& shadowFile, GetShadowFile(aBasePath));
-
-  QM_TRY_INSPECT(const bool& exists,
-                 MOZ_TO_RESULT_INVOKE_MEMBER(shadowFile, Exists));
-
-  QM_TRY(OkIf(exists), Err(NS_ERROR_FAILURE));
-
-  QM_TRY_INSPECT(const auto& ss,
-                 MOZ_TO_RESULT_GET_TYPED(nsCOMPtr<mozIStorageService>,
-                                         MOZ_SELECT_OVERLOAD(do_GetService),
-                                         MOZ_STORAGE_SERVICE_CONTRACTID));
-
-  QM_TRY_RETURN(MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-      nsCOMPtr<mozIStorageConnection>, ss, OpenUnsharedDatabase, shadowFile,
-      mozIStorageService::CONNECTION_DEFAULT));
-}
-
 Result<nsCOMPtr<nsIFile>, nsresult> GetUsageFile(
     const nsAString& aDirectoryPath) {
   MOZ_ASSERT(IsOnIOThread() || IsOnGlobalConnectionThread());
