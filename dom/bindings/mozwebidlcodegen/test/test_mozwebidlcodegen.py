@@ -7,6 +7,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import mozpack.path as mozpath
 from mozfile import NamedTemporaryFile, json, load_source
@@ -163,6 +164,36 @@ class TestWebIDLCodegenManager(unittest.TestCase):
         self.assertEqual(len(result.inputs), 0)
         self.assertEqual(len(result.created), 0)
         self.assertEqual(len(result.updated), 0)
+
+    def test_one_change_no_pool(self):
+        args = self._get_manager_args()
+        m1 = WebIDLCodegenManager(**args)
+        m1.generate_build_files()
+
+        child_path = next(p for p in m1._input_paths if p.endswith("Child.webidl"))
+        with open(child_path) as fh:
+            child_content = fh.read()
+
+        with MockedOpen({child_path: child_content + "\n/* */"}):
+            m2 = WebIDLCodegenManager(**args)
+            with mock.patch("mozwebidlcodegen.futures") as futures:
+                result = m2.generate_build_files()
+
+        self.assertEqual(result.inputs, {child_path})
+        futures.ProcessPoolExecutor.assert_not_called()
+        futures.ThreadPoolExecutor.assert_not_called()
+
+    def test_no_change_no_pool(self):
+        args = self._get_manager_args()
+        m1 = WebIDLCodegenManager(**args)
+        m1.generate_build_files()
+
+        m2 = WebIDLCodegenManager(**args)
+        with mock.patch("mozwebidlcodegen.futures") as futures:
+            m2.generate_build_files()
+
+        futures.ProcessPoolExecutor.assert_not_called()
+        futures.ThreadPoolExecutor.assert_not_called()
 
     def test_output_file_regenerated(self):
         """If an output file disappears, it is regenerated."""
