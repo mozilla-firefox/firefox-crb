@@ -43,6 +43,8 @@ add_task(async function test_save_reload() {
     timeLastUsed: Date.now(),
     timePasswordChanged: Date.now(),
     timesUsed: 1,
+    syncCounter: 0,
+    everSynced: false,
   };
   storeForSave.data.logins.push(rawLoginData);
 
@@ -138,6 +140,7 @@ add_task(async function test_load_string_predefined() {
     timeLastUsed: 1262390400000,
     timePasswordChanged: 1262476800000,
     timesUsed: 1,
+    syncCounter: 0,
   });
 });
 
@@ -308,7 +311,11 @@ add_task(async function test_load_unexpected_member_types() {
     await store.load();
 
     let name = JSON.stringify(data);
-    Assert.deepEqual(store.data.logins, expectedLogins, `${name}: logins`);
+    Assert.deepEqual(
+      store.data.logins,
+      expectedLogins.map(login => ({ ...login, syncCounter: 0 })),
+      `${name}: logins`
+    );
     Assert.deepEqual(
       store.data.potentiallyVulnerablePasswords,
       [],
@@ -318,6 +325,62 @@ add_task(async function test_load_unexpected_member_types() {
     Assert.ok(
       !("dismissedBreachAlertsByLoginGUID" in store.data),
       `${name}: dismissedBreachAlertsByLoginGUID is removed`
+    );
+  }
+});
+
+/**
+ * Gives logins from before syncCounter and everSynced existed a counter, and
+ * marks them as synced on a profile that has synced, so that deleting them
+ * leaves a tombstone that Sync uploads.
+ */
+add_task(async function test_load_marks_old_logins_as_synced() {
+  const { FXA_PWDMGR_HOST } = ChromeUtils.importESModule(
+    "resource://gre/modules/FxAccountsCommon.sys.mjs"
+  );
+  let logins = [
+    { id: 1, guid: "old", hostname: "https://old.example.com" },
+    {
+      id: 2,
+      guid: "local",
+      hostname: "https://local.example.com",
+      everSynced: false,
+      syncCounter: 1,
+    },
+    { id: 3, guid: "tombstone", deleted: true },
+    { id: 4, guid: "fxa", hostname: FXA_PWDMGR_HOST },
+  ];
+
+  for (let lastSync of [1700000000, undefined]) {
+    let store = new LoginStore(getTempFile(TEST_STORE_FILE_NAME).path);
+    await IOUtils.writeJSON(
+      store.path,
+      {
+        version: 3,
+        nextId: 5,
+        logins: structuredClone(logins),
+        ...(lastSync ? { sync: { lastSync } } : {}),
+      },
+      { tmpPath: store.path + ".tmp" }
+    );
+
+    await store.load();
+
+    let syncFields = Object.fromEntries(
+      store.data.logins.map(login => [
+        login.guid,
+        [login.everSynced, login.syncCounter],
+      ])
+    );
+    Assert.deepEqual(
+      syncFields,
+      {
+        old: [lastSync ? true : undefined, 0],
+        local: [false, 1],
+        tombstone: [undefined, 0],
+        fxa: [undefined, 0],
+      },
+      `everSynced and syncCounter with lastSync ${lastSync}`
     );
   }
 });

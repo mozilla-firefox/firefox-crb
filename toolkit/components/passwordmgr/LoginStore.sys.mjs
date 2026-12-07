@@ -207,6 +207,25 @@ LoginStore.prototype._dataPostProcessor = function (data) {
     }
   }
 
+  // Logins saved before Firefox 116 have neither syncCounter nor everSynced,
+  // and nothing sets them for a login that hasn't changed since. Incrementing
+  // the missing counter gives NaN, which never counts as a change, and without
+  // everSynced, deleting the login doesn't leave a tombstone. On a profile that
+  // has synced, those logins were uploaded along with everything else.
+  for (let login of data.logins) {
+    if (!Number.isSafeInteger(login.syncCounter)) {
+      login.syncCounter = 0;
+    }
+    if (
+      data.sync?.lastSync &&
+      !("everSynced" in login) &&
+      !login.deleted &&
+      login.hostname != lazy.FXA_PWDMGR_HOST
+    ) {
+      login.everSynced = true;
+    }
+  }
+
   // Indicate that the current version of the code has touched the file.
   data.version = kDataVersion;
 

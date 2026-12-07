@@ -1181,6 +1181,62 @@ add_task(async function test_roundtrip_unknown_fields() {
   }
 });
 
+add_task(async function test_delete_old_login_without_everSynced() {
+  _("Deleting a synced login saved before everSynced existed reaches Sync");
+
+  let engine = Service.engineManager.get("passwords");
+  let server = await serverForFoo(engine);
+  await SyncTestingInfrastructure(server);
+  let collection = server.user("foo").collection("passwords");
+  engine._tracker.start();
+
+  try {
+    await Services.logins.addLoginAsync(
+      new LoginInfo(
+        "https://old.example.com",
+        "https://old.example.com",
+        null,
+        "user",
+        "password",
+        "username",
+        "password"
+      )
+    );
+    await sync_engine_and_validate_telem(engine, false);
+    let [login] = await Services.logins.searchLoginsAsync({
+      origin: "https://old.example.com",
+    });
+    let guid = login.QueryInterface(Ci.nsILoginMetaInfo).guid;
+    ok(collection.cleartext(guid), "the login is on the server");
+
+    _("Make it look like a login saved before Firefox 116, then reload");
+    let store = engine._store.storage._store;
+    let stored = store.data.logins.find(l => l.guid == guid);
+    delete stored.everSynced;
+    delete stored.syncCounter;
+    store._dataPostProcessor(store.data);
+
+    [login] = await Services.logins.searchLoginsAsync({
+      origin: "https://old.example.com",
+    });
+    equal(login.everSynced, true, "everSynced is restored on load");
+
+    await Services.logins.removeLoginAsync(login);
+    ok(
+      (await engine.getChangedIDs())[guid]?.deleted,
+      "the deletion is a change"
+    );
+
+    await sync_engine_and_validate_telem(engine, false);
+    ok(
+      collection.cleartext(guid).deleted,
+      "the login is deleted on the server"
+    );
+  } finally {
+    await cleanup(engine, server);
+  }
+});
+
 add_task(async function test_new_passwords_from_csv() {
   _("Test syncing records imported from a csv file");
 
