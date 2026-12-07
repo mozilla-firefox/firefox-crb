@@ -335,6 +335,17 @@ struct GatherProfileThreadParameters
   ProfilerChild::GatherProfileResolver resolver;
 };
 
+// Returns the null-terminated message in a new buffer, or an empty buffer if it
+// couldn't be allocated.
+static ipc::BigBuffer MakeNullTerminatedBuffer(const nsACString& aMessage) {
+  auto buffer = ipc::BigBuffer::TryAlloc(aMessage.Length() + 1);
+  if (buffer.Size() != 0) {
+    memcpy(buffer.Data(), aMessage.BeginReading(), aMessage.Length());
+    buffer.Data()[aMessage.Length()] = '\0';
+  }
+  return buffer;
+}
+
 /* static */
 void ProfilerChild::GatherProfileThreadFunction(
     void* already_AddRefedParameters) {
@@ -383,68 +394,58 @@ void ProfilerChild::GatherProfileThreadFunction(
                   parameters->profilerChild->mGatherProfileProgress = nullptr;
                 }
 
-                // Shmem allocation and promise resolution must be made on the
-                // ProfilerChild thread, that's why this task was needed here.
-                mozilla::ipc::Shmem shmem;
+                // Promise resolution must be made on the ProfilerChild thread,
+                // that's why this task was needed here.
+                ipc::BigBuffer profileBuffer;
                 if (writer) {
                   if (const size_t len = writer->ChunkedWriteFunc().Length();
                       len < UINT32_MAX) {
-                    bool shmemSuccess = true;
+                    bool allocSuccess = true;
                     const bool copySuccess =
                         writer->ChunkedWriteFunc()
                             .CopyDataIntoLazilyAllocatedBuffer(
                                 [&](size_t allocationSize) -> char* {
                                   MOZ_ASSERT(allocationSize == len + 1);
-                                  if (parameters->profilerChild->AllocShmem(
-                                          allocationSize, &shmem)) {
-                                    return shmem.get<char>();
+                                  profileBuffer =
+                                      ipc::BigBuffer::TryAlloc(allocationSize);
+                                  if (profileBuffer.Size() == allocationSize) {
+                                    return reinterpret_cast<char*>(
+                                        profileBuffer.Data());
                                   }
-                                  shmemSuccess = false;
+                                  allocSuccess = false;
                                   return nullptr;
                                 });
-                    if (!shmemSuccess || !copySuccess) {
-                      const nsPrintfCString message(
-                          (!shmemSuccess)
-                              ? "*Could not create shmem for profile from pid "
-                                "%u (%zu B)"
+                    if (!allocSuccess || !copySuccess) {
+                      profileBuffer = MakeNullTerminatedBuffer(nsPrintfCString(
+                          (!allocSuccess)
+                              ? "*Could not allocate buffer for profile from "
+                                "pid %u (%zu B)"
                               : "*Could not write profile from pid %u (%zu B)",
                           unsigned(profiler_current_process_id().ToNumber()),
-                          len);
-                      if (parameters->profilerChild->AllocShmem(
-                              message.Length() + 1, &shmem)) {
-                        strcpy(shmem.get<char>(), message.get());
-                      }
+                          len));
                     }
                   } else {
-                    const nsPrintfCString message(
-                        "*Profile from pid %u bigger (%zu) than shmem max "
-                        "(%zu)",
+                    profileBuffer = MakeNullTerminatedBuffer(nsPrintfCString(
+                        "*Profile from pid %u bigger (%zu) than max (%zu)",
                         unsigned(profiler_current_process_id().ToNumber()), len,
-                        size_t(UINT32_MAX));
-                    if (parameters->profilerChild->AllocShmem(
-                            message.Length() + 1, &shmem)) {
-                      strcpy(shmem.get<char>(), message.get());
-                    }
+                        size_t(UINT32_MAX)));
                   }
                   writer = nullptr;
                 } else {
                   // No profile.
                   const char* failure =
                       parameters->failureLatchSource.GetFailure();
-                  const nsPrintfCString message(
+                  profileBuffer = MakeNullTerminatedBuffer(nsPrintfCString(
                       "*Could not generate profile from pid %u%s%s",
                       unsigned(profiler_current_process_id().ToNumber()),
-                      failure ? ", failure: " : "", failure ? failure : "");
-                  if (parameters->profilerChild->AllocShmem(
-                          message.Length() + 1, &shmem)) {
-                    strcpy(shmem.get<char>(), message.get());
-                  }
+                      failure ? ", failure: " : "", failure ? failure : ""));
                 }
 
                 Maybe<ProfileGenerationAdditionalInformation> additionalInfo =
                     rv.isOk() ? Some(rv.unwrap()) : Nothing();
                 parameters->resolver(IPCProfileAndAdditionalInformation{
-                    std::move(shmem), std::move(additionalInfo)});
+                    IPCProfileBuffer{std::move(profileBuffer)},
+                    std::move(additionalInfo)});
                 // Let's join the gather profile thread now since it's done.
                 // Note that this gets called inside the ProfilerChild thread
                 // and not inside the gather profile thread itself.
@@ -478,11 +479,8 @@ mozilla::ipc::IPCResult ProfilerChild::RecvGatherProfile(
 
   if (!mGatherProfileThread) {
     // Failed to create and start worker thread, resolve with an empty profile.
-    mozilla::ipc::Shmem shmem;
-    if (AllocShmem(1, &shmem)) {
-      shmem.get<char>()[0] = '\0';
-    }
-    parameters->resolver(IPCProfileAndAdditionalInformation{shmem, Nothing()});
+    parameters->resolver(IPCProfileAndAdditionalInformation{
+        IPCProfileBuffer{MakeNullTerminatedBuffer(""_ns)}, Nothing()});
     // And clean up.
     parameters.get()->Release();
     mGatherProfileProgress = nullptr;

@@ -238,6 +238,7 @@ EXPORTS += [
     "public/ChildProfilerController.h",
     "public/ETWTools.h",
     "public/GeckoProfiler.h",
+    "public/IPCProfileBuffer.h",
     "public/MicroGeckoProfiler.h",
     "public/ProfileAdditionalInformation.h",
     "public/ProfilerBindings.h",

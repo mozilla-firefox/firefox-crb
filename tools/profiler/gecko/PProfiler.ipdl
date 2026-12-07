@@ -30,8 +30,10 @@ child:
   async AwaitNextChunkManagerUpdate() returns (ProfileBufferChunkManagerUpdate update);
   async DestroyReleasedChunksAtOrBefore(TimeStamp timeStamp);
 
-  // The returned shmem may contain an empty string (unavailable), an error
-  // message starting with '*', or a profile as a stringified JSON object.
+  // The returned null-terminated profile buffer may contain an empty string
+  // (unavailable), an error message starting with '*', or a profile as a
+  // stringified JSON object. The buffer is empty if it couldn't be allocated
+  // or mapped.
   async GatherProfile() returns (IPCProfileAndAdditionalInformation profileAndAdditionalInformation);
   async GetGatherProfileProgress() returns (GatherProfileProgress progress);
 

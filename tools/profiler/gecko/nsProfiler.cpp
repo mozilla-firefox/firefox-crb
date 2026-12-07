@@ -24,6 +24,7 @@
 #include "mozilla/SharedLibraries.h"
 #include "mozilla/dom/Promise.h"
 #include "mozilla/dom/TypedArray.h"
+#include "mozilla/ipc/BigBuffer.h"
 #include "mozilla/Preferences.h"
 #include "nsComponentManagerUtils.h"
 #include "nsIInterfaceRequestor.h"
@@ -1325,23 +1326,22 @@ RefPtr<nsProfiler::GatheringPromise> nsProfiler::StartGathering(
           [self = RefPtr<nsProfiler>(this), childPid = profile.childPid](
               IPCProfileAndAdditionalInformation&& aResult) {
             PendingProfile* pendingProfile = self->GetPendingProfile(childPid);
-            mozilla::ipc::Shmem profileShmem = aResult.profileShmem();
+            mozilla::ipc::BigBuffer profileBuffer =
+                std::move(aResult.profile().mBuffer);
             LOG("GatherProfile(%u) response: %u bytes (%u were pending, %s %u)",
-                unsigned(childPid), unsigned(profileShmem.Size<char>()),
+                unsigned(childPid), unsigned(profileBuffer.Size()),
                 unsigned(self->mPendingProfiles.length()),
                 pendingProfile ? "including" : "excluding", unsigned(childPid));
-            if (profileShmem.IsReadable()) {
+            if (profileBuffer.Size() > 0) {
               self->LogEvent([&](Json::Value& aEvent) {
                 aEvent.append(
                     Json::StaticString{"Got profile from pid, with size:"});
                 aEvent.append(Json::Value::UInt64(childPid));
-                aEvent.append(Json::Value::UInt64{profileShmem.Size<char>()});
+                aEvent.append(Json::Value::UInt64{profileBuffer.Size()});
               });
-              const size_t profileLength = profileShmem.Size<char>() > 0
-                                               ? profileShmem.Size<char>() - 1
-                                               : 0;
               const nsDependentCSubstring profileString(
-                  profileShmem.get<char>(), profileLength);
+                  reinterpret_cast<const char*>(profileBuffer.Data()),
+                  profileBuffer.Size() - 1);
               if (profileString.IsEmpty() || profileString[0] != '*') {
                 self->GatheredOOPProfile(
                     childPid, profileString,
@@ -1357,8 +1357,8 @@ RefPtr<nsProfiler::GatheringPromise> nsProfiler::StartGathering(
                 self->GatheredOOPProfile(childPid, ""_ns, Nothing());
               }
             } else {
-              // This can happen if the child failed to allocate
-              // the Shmem (or maliciously sent an invalid Shmem).
+              // This can happen if the child failed to allocate the buffer, or
+              // if this process couldn't map it.
               self->LogEvent([&](Json::Value& aEvent) {
                 aEvent.append(Json::StaticString{"Got failure from pid:"});
                 aEvent.append(Json::Value::UInt64(childPid));
