@@ -4,6 +4,7 @@
 
 UNIFIED_SOURCES += [
     "FuzzingStreamListener.cpp",
+    "TestDocumentHintsFuzzing.cpp",
     "TestHttpFuzzing.cpp",
     "TestJARFuzzing.cpp",
     "TestURIFuzzing.cpp",
