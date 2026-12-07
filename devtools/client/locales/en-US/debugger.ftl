@@ -252,3 +252,13 @@ debugger-source-tree-ignore-outside-directory =
 debugger-source-tree-unignore-outside-directory =
     .label = Unignore files outside this directory
     .accesskey = o
+
+## The source editor footer
+
+# Displayed in the editor footer when the selected source can't be modified.
+debugger-source-footer-readonly-label = (read-only)
+    .title = The content of this source cannot be modified. Only non-user-agent style sheets can be edited.
+
+# Displayed in the editor footer when the selected source can be modified.
+debugger-source-footer-editable-label = (editable)
+    .title = The content of this source can be modified. Only non-user-agent style sheets can be edited.
