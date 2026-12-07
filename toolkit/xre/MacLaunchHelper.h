@@ -33,6 +33,8 @@ bool InstallPrivilegedHelperWithId(const char* helperId,
                                    bool* aIsCanceled = nullptr);
 // Sets *aIsCanceled when the user dismissed the authentication dialog.
 bool InstallElevatedUpdater(bool* aIsCanceled = nullptr);
+// Returns whether the privileged updater helper is handling an update.
+bool IsElevatedUpdaterBusy();
 }
 
 #endif
