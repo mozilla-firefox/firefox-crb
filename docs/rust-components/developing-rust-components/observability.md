@@ -1,13 +1,48 @@
 # Rust Component Observability
 
-There are several systems in place to help teams gain observability into Rust components.
-This document describes how to set them up.
+Teams can monitor their Rust components using [Yardstick](https://yardstick.mozilla.org) dashboards.
+Available visualizations include:
 
-## Component Errors
+* Component error counts
+* Sync success metrics for sync-able components.
+* Visualizations for other Glean Metrics.
 
-Components are encouraged to use the `error_support` crate to help handle Rust errors.
+This page describes the system and how you can generate dashboards for your team.
 
-`error_support` expects crates to define 2 different error enums:
+## What kinds of metrics can Rust components collect?
+
+Rust component metrics fall into several categories.
+Team dashboards combine visualizations for all of these into a single dashboard.
+
+### The Rust Components Error ping
+
+Errors are reported via the [`rust_component_errors` Glean ping](https://dictionary.telemetry.mozilla.org/apps/fenix/pings/rust-component-errors).
+This ping is supported on all platforms: Desktop, iOS, and Android.
+The error ping is used to create error count panels on the dashboard.
+
+### The Expected failures counter
+
+Some errors are expected and not caused by bugs in the code: network timeouts, disk corruption, etc.
+These errors are tracked using the [`rust_component_errors.expected_failures` counter](https://dictionary.telemetry.mozilla.org/apps/fenix/metrics/rust_component_errors_expected_failures) which provides simple counter for each (component, error type) pair.
+
+The expected failures counter is also used to create error count panels, but these are separate from the unexpected error count panels.
+This prevents high-volume, but expected, errors from dominating the graphs.
+
+### Sync metrics
+
+Syncable components can record metrics via the sync pings.
+
+The sync pings are used to generate sync success rate panels for the dashboard.
+The pings also track errors that occurred during sync.
+
+### Other Glean metrics
+
+Components can record "regular" Glean metrics (counters, distributions, etc.) and visualize them on their dashboards.
+
+## Handling errors in Rust code
+
+Use the `error_support` crate and framework to handle errors.
+This expects components to define two different error enums:
 
 * The `Error` enum is used internally by the crate, which means it's used for most of the code.
 * The `ApiError` enum is returned from the public API.
@@ -28,16 +63,6 @@ The `example` crate shows how this looks in practice:
   defines the `ExampleComponent` type which shows how `handle_error` can be used for top-level public functions.
   The bodies of each function evaluate to the `Result<T, Error>` type and that macro converts this to `Result<T, ApiError>`
 
-## Where do error reports go?
-
-Applications have flexibility in how these reports are handled.
-The mobile clients previously used Sentry, but we are in the process of moving all platforms to report these errors using the
-[`rust-component-errors` Glean ping](https://dictionary.telemetry.mozilla.org/apps/fenix/pings/rust-component-errors)
-
-During this transition process, the Glean error ping is currently only wired up on Android, errors will not be reported for iOS or Desktop.
-Also, Android is also sending error reports to both Sentry and the Glean.
-Work is currently in-progress to fix all of this.
-
 ### Reporting errors directly
 
 Use `error_support::report_error!` to record errors directly, outside the error conversion process.
@@ -49,17 +74,16 @@ Use `error_support::breadcrumb!` macro to record error breadcrumbs to provide er
 Error reports will include the most recent 20 breadcrumbs.
 `breadcrumb!` also uses the same formatting as `println!`.
 
-## Metrics
+## Viaduct errors
 
-Use [Glean](https://mozilla.github.io/glean/book/index.html) to record metrics for your components.
-Unfortunately, Glean metrics can not be recorded from Rust directly, but there is currently [work in progress to fix this](https://bugzilla.mozilla.org/show_bug.cgi?id=2012752).
-In the meantime, you'll need to use a workaround to record your metrics.
+Call `viaduct::handle_error()` to handle viaduct errors.
+For example, [here's how remote-settings does it](https://github.com/mozilla/application-services/blob/9690e4f568675f1380029b5ed90b4bdea2163497/components/remote_settings/src/error.rs#L125-L131).
+`viaduct::handle_error` contains the logic to report errors via the error ping vs the expected failures counter.
 
-On Kotlin, this usually means creating wrapper code in application-services ([example](https://github.com/mozilla/application-services/blob/d60a631522cff4a8a7df449e68e173f163dac70b/components/logins/android/src/main/java/mozilla/appservices/logins/DatabaseLoginsStorage.kt#L128-L133)).
-On Swift, the wrapper code lives in firefox-ios ([example](https://github.com/mozilla-mobile/firefox-ios/blob/87eedafa1244839c6ead660c118e65000afbb5f2/MozillaRustComponents/Sources/MozillaRustComponentsWrapper/Logins/LoginsStorage.swift#L44))
-On Desktop, we don't have a great story at the moment.
+## Glean Metrics
 
-### Defining new metrics
+Other metrics can be recorded via [Glean](https://mozilla.github.io/glean/book/index.html).
+Glean metrics can be recorded from Rust directly.
 
 * Create a `metrics.yaml` file if it doesn't exist and add new entries to it.
   See the [Glean book](https://mozilla.github.io/glean/book/user/metrics/adding-new-metrics.html) for details.
@@ -68,8 +92,13 @@ On Desktop, we don't have a great story at the moment.
 * If you created a new `metrics.yaml` file, you may need to hook it up to `probe-scraper` so that it's available there.
   See <https://bugzilla.mozilla.org/show_bug.cgi?id=2019535> for discussion.
   This issue will probably go away when we move the application-services code into moz-central.
+* Add your new `metrics.yaml` file to the list in the [metrics_support `build.rs`](https://github.com/mozilla/application-services/blob/9690e4f568675f1380029b5ed90b4bdea2163497/components/support/metrics/build.rs)
+* Start recording metrics in your Rust code
+  ([example](https://github.com/mozilla/application-services/blob/9690e4f568675f1380029b5ed90b4bdea2163497/components/logins/src/db.rs#L1128)).
+  The [Glean book](https://mozilla.github.io/glean/book/reference/metrics/index.html) contains
+  Rust API documentation for all metric types.
 
-## Dashboards
+## Generating dashboards
 
 The [generate-rust-dashboards tool](https://github.com/mozilla/application-services/tree/main/tools/generate-rust-dashboards)
 can be used to generate dashboards for your team's Rust components.
@@ -77,10 +106,14 @@ The dashboards can track both component errors and metrics in a single page.
 
 ### Rust code setup
 
-* Add your component as a variant of the [`Component` enum](https://github.com/mozilla/application-services/blob/dd910ef65ea4f4079e8730de5c0b0d7040afa422/tools/generate-rust-dashboards/src/component_config.rs#L10).
-  Update the methods below and add a case for your component variant.
-* Add your team config to the [all_dashboards()](https://github.com/mozilla/application-services/blob/dd910ef65ea4f4079e8730de5c0b0d7040afa422/tools/generate-rust-dashboards/src/team_config.rs#L9).
-  Use the existing `TeamConfig` instances as a template for your team.
+* Add configuration for your team to
+  [the `generate_rust_dashboards::teams` module](https://github.com/mozilla/application-services/tree/9690e4f568675f1380029b5ed90b4bdea2163497/tools/generate-rust-dashboards/src/teams).
+* Also, add your team to [mod.rs](https://github.com/mozilla/application-services/blob/9690e4f568675f1380029b5ed90b4bdea2163497/tools/generate-rust-dashboards/src/teams/mod.rs).
+* You can copy and paste from other team `.rs` to get started.  An LLM can also be helpful.
+* Run `cargo generate-rust-dashboards [team-slug] [output-dir]` to test if your changes work.
+  `team-slug` is your team name in lower-case, with spaces replaced by dashes.
+  The tool should generate several `.json` files in `output-dir`.
+  These can be uploaded to yardstick once you've set everything up.
 
 ### bigquery-etl
 
@@ -103,7 +136,7 @@ so you won't see anything until you complete this step.
 * Run `cargo generate-rust-dashboards [team-slug] [output-dir]`.
   This will generate a set of JSON files for each dashboard page in `[output-dir]`
 * Log in to [https://yardstick.mozilla.org/](https://yardstick.mozilla.org/)
-* Create a folder in yardstick for your team (optional, but highly recommended)
+* Highly recommended: create a folder in yardstick for your team
 * From that folder, use the `New` button, select `Import`, and upload each of the generated JSON files to create the dashboards.
 
 Congratulations, you now have a dashboard for your team's components!
