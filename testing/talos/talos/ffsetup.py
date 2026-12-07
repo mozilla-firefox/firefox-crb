@@ -179,7 +179,7 @@ class FFSetup:
                     filename = filename.replace("/", "\\")
                 if not filename.endswith(".xpi"):
                     continue
-                if not os.path.exists(filename):
+                if not Path(filename).exists():
                     continue
                 LOG.info(filename)
                 profile.addons.install(filename)
@@ -250,7 +250,7 @@ class FFSetup:
                 if _ccov_env is not None:
                     # ccov output dir env vars exist; now search for gcda files to remove
                     _ccov_path = os.path.abspath(_ccov_env)
-                    if os.path.exists(_ccov_path):
+                    if Path(_ccov_path).exists():
                         # now walk through and look for gcda files
                         LOG.info(f"Recursive search for gcda files in: {_ccov_path}")
                         for root, dirs, files in os.walk(_ccov_path):
@@ -287,7 +287,7 @@ class FFSetup:
                 LOG.info(
                     f"Found {len(_gcda_files_found)} gcda files to collect. Moving to gcda archive {gcda_archive_top}"
                 )
-                if not os.path.exists(gcda_archive_top):
+                if not gcda_archive_top.exists():
                     try:
                         os.makedirs(gcda_archive_top)
                     except OSError:
@@ -306,7 +306,7 @@ class FFSetup:
                     gcda_archive_dest = Path(os.path.dirname(gcda_archive_file))
 
                     # create archive folder, mirroring structure
-                    if not os.path.exists(gcda_archive_dest):
+                    if not gcda_archive_dest.exists():
                         try:
                             os.makedirs(gcda_archive_dest)
                         except OSError:
