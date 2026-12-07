@@ -99,6 +99,59 @@ describe("Smartbar engagement telemetry", () => {
         "smartbar lists the correct results"
       );
     });
+
+    it("carries the location for a dismissal", async () => {
+      const testUrl = "https://example.com/smartbar-dismiss-telemetry/";
+      await PlacesTestUtils.addVisits([
+        { uri: testUrl, title: "Smartbar Dismiss Telemetry" },
+      ]);
+      registerCleanupFunction(() => PlacesUtils.history.clear());
+
+      await promiseSmartbarSuggestionsOpen(browser, () =>
+        typeInSmartbar(browser, "smartbar-dismiss-telemetry")
+      );
+
+      await SpecialPowers.spawn(browser, [testUrl], async url => {
+        const smartbar = content.document
+          .querySelector("ai-window")
+          .shadowRoot.querySelector("#ai-window-smartbar");
+        await ContentTaskUtils.waitForCondition(
+          () =>
+            [...smartbar.querySelectorAll(".urlbarView-row")].some(
+              row => smartbar.view.getResultFromElement(row)?.payload.url == url
+            ),
+          "Wait for the history row"
+        );
+        for (let i = 0; i < 10; i++) {
+          if (smartbar.view.selectedResult?.payload.url == url) {
+            break;
+          }
+          EventUtils.synthesizeKey("KEY_ArrowDown", {}, content);
+        }
+        Assert.equal(
+          smartbar.view.selectedResult?.payload.url,
+          url,
+          "The history row is selected"
+        );
+        EventUtils.synthesizeKey("KEY_Delete", { shiftKey: true }, content);
+      });
+
+      const events = await TestUtils.waitForCondition(() => {
+        const dismissals = (
+          Glean.urlbar.engagement.testGetValue() ?? []
+        ).filter(
+          e =>
+            e.extra.sap === "smartbar" && e.extra.engagement_type === "dismiss"
+        );
+        return dismissals.length && dismissals;
+      }, "Wait for the dismissal engagement");
+      Assert.equal(events.length, 1, "One dismissal engagement was recorded");
+      Assert.equal(
+        events[0].extra.location,
+        "fullpage",
+        "dismissal has correct location"
+      );
+    });
   });
 
   describe("action menu", () => {
