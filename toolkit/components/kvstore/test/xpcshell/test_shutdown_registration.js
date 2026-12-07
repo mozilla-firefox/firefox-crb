@@ -13,7 +13,7 @@ const { AsyncShutdown } = ChromeUtils.importESModule(
 const { FileUtils } = ChromeUtils.importESModule(
   "resource://gre/modules/FileUtils.sys.mjs"
 );
-const { SQLiteKeyValueService } = ChromeUtils.importESModule(
+const { KeyValueService } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/kvstore/kvstore.sys.mjs"
 );
 
@@ -24,7 +24,7 @@ add_task(async function firstUseAfterShutdownRejects() {
   await IOUtils.makeDirectory(dir);
   AsyncShutdown.profileBeforeChange._trigger();
   AsyncShutdown.sendTelemetry._trigger();
-  await Assert.rejects(SQLiteKeyValueService.getOrCreate(dir, "db"), /abort/i);
+  await Assert.rejects(KeyValueService.getOrCreate(dir, "db"), /abort/i);
   // IOUtils refuses I/O once its shutdown blockers have run.
   Assert.ok(
     !new FileUtils.File(PathUtils.join(dir, "kvstore.sqlite")).exists()
