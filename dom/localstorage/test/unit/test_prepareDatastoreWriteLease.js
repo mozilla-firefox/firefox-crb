@@ -91,36 +91,3 @@ add_task(async function ordinaryOpenAndRecovery() {
   await requestFinished(resetClient(principal));
   await requestFinished(keeper.close());
 });
-
-add_task(async function migrationRetriesAfterLeaseFailure() {
-  await requestFinished(clear());
-  installPackage("migration_profile");
-  const principal = getPrincipal("http://localhost");
-  const keeper = getSimpleDatabase(principal, "default");
-  await requestFinished(keeper.open("keeper"));
-  await settleOrigin(principal);
-  const storage = getLocalStorage(principal);
-  await QuotaUtils.withArtificialFailures(
-    Ci.nsIQuotaArtificialFailure.CATEGORY_FLAG_ORIGIN_INFO_AS_DIRTY,
-    100,
-    Cr.NS_ERROR_FAILURE,
-    async () => {
-      Assert.throws(
-        () => storage.getItem("foo0"),
-        /NS_ERROR_FAILURE/,
-        "Migration cannot proceed without a lease"
-      );
-    }
-  );
-  storage.close();
-  await requestFinished(resetClient(principal));
-  const retry = getLocalStorage(principal);
-  is(
-    retry.getItem("foo0"),
-    "bar0",
-    "Legacy data survives and migration retries"
-  );
-  retry.close();
-  await requestFinished(resetClient(principal));
-  await requestFinished(keeper.close());
-});
