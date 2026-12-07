@@ -48,14 +48,18 @@ add_task(async function testSteps() {
     }
   }
 
-  info("Setting pref");
+  const allOrigins = principalInfos.map((_, index) => index);
 
-  Services.prefs.setBoolPref(
-    "dom.storage.enable_unsupported_legacy_implementation",
-    false
-  );
+  function writeFreshData() {
+    for (const [index, { url, attrs }] of principalInfos.entries()) {
+      getLocalStorage(getPrincipal(url, attrs)).setItem(
+        data.key + index,
+        data.value + index
+      );
+    }
+  }
 
-  info("Stage 1 - Testing archived data migration");
+  info("Stage 1 - Retired migration starts with fresh origins");
 
   info("Clearing");
 
@@ -70,9 +74,12 @@ add_task(async function testSteps() {
   // mach xpcshell-test --interactive dom/localstorage/test/unit/create_db.js
   installPackage("migration_profile");
 
+  verifyData(allOrigins);
+  writeFreshData();
+  await requestFinished(reset());
   verifyData([]);
 
-  info("Stage 2 - Testing archived data clearing");
+  info("Stage 2 - Testing clearing after recovery");
 
   for (let type of ["origin", "prefix", "pattern"]) {
     info("Clearing");
@@ -84,6 +91,8 @@ add_task(async function testSteps() {
 
     // See the comment for the first installPackage() call.
     installPackage("migration_profile");
+    verifyData(allOrigins);
+    writeFreshData();
 
     let clearedOrigins = [];
 

@@ -28,13 +28,6 @@ add_task(async function testSteps() {
     is(request.result.usage, expectedUsage, "Correct usage");
   }
 
-  info("Setting pref");
-
-  Services.prefs.setBoolPref(
-    "dom.storage.enable_unsupported_legacy_implementation",
-    false
-  );
-
   info("Stage 1 - Checking usage after profile installation");
 
   info("Clearing");
@@ -49,13 +42,19 @@ add_task(async function testSteps() {
 
   await checkUsage(0);
 
-  info("Stage 2 - Checking usage after archived data migration");
+  info("Stage 2 - Checking the fresh origin after a retired migration");
 
   info("Opening database");
 
   let storage = getLocalStorage(principal);
   storage.open();
+  is(storage.getItem(data.key), null, "Legacy data is not migrated");
+  await checkUsage(0);
 
+  storage.setItem(
+    data.key,
+    "\uD83D\uDE00".repeat((data.value.length - 1) / 2) + "\uD800"
+  );
   await checkUsage(data.usage);
 
   info("Stage 3 - Checking usage after copying the value");
