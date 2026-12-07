@@ -192,6 +192,15 @@ class TestMozbuildBin(unittest.TestCase):
         self.assertEqual((self.home / ".profile").read_text(), line)
         self.assertFalse((self.home / ".bash_profile").exists())
 
+    def test_bash_exe(self):
+        os.environ["SHELL"] = "/usr/bin/bash.exe"
+
+        self.bootstrapper.ensure_mozbuild_bin_in_path()
+
+        line = '. "$HOME/.mozbuild/env"\n'
+        self.assertEqual((self.home / ".bashrc").read_text(), line)
+        self.assertEqual((self.home / ".profile").read_text(), line)
+
     def test_sh(self):
         self._set_shell("sh")
 

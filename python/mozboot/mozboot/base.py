@@ -706,7 +706,7 @@ class BaseBootstrapper:
         return quoted
 
     def _user_shell(self):
-        shell = Path(os.environ.get("SHELL", "")).name
+        shell = Path(os.environ.get("SHELL", "")).name.removesuffix(".exe")
         if not shell and sys.platform.startswith("win"):
             shell = "bash"
         return shell
