@@ -481,6 +481,38 @@ def apply_raptor_device_optimization(config, tests):
         yield test
 
 
+# Files that decide how the raptor virtualenv is set up on a worker. Other raptor
+# changes are checked on mozilla-central, to keep the load on autoland low.
+SETUP_SMOKE_FILES_CHANGED = [
+    "python/mozbuild/mozbuild/action/test_archive.py",
+    "taskcluster/scripts/tester/**",
+    "testing/condprofile/**",
+    "testing/config/*requirements*.txt",
+    "testing/mozbase/*/setup.py",
+    "testing/mozharness/mozharness/base/python.py",
+    "testing/mozharness/mozharness/mozilla/testing/raptor.py",
+    "testing/performance/mozperfcommon/setup.py",
+    "testing/raptor/raptor/verify_setup.py",
+    "testing/raptor/requirements*.txt",
+]
+
+
+@transforms.add
+def setup_smoke_schedule(config, tests):
+    """Bug 2102488 - Schedule the perf setup smoke tests.
+
+    On mozilla-central they keep the perf cadence, so they run on every push and
+    catch changes on the workers themselves (system Python, browsers). Elsewhere
+    they only run when a push changes the raptor setup. `when` takes precedence
+    over the `optimization` that later transforms set for raptor tests.
+    """
+    for test in tests:
+        if test["test-name"].startswith("browsertime-setup-smoke"):
+            if config.params["project"] != "mozilla-central":
+                test["when"] = {"files-changed": SETUP_SMOKE_FILES_CHANGED}
+        yield test
+
+
 @task_transforms.add
 def add_scopes_and_proxy(config, tasks):
     for task in tasks:
@@ -541,6 +573,10 @@ def setup_task_env(config, tasks):
 @task_transforms.add
 def setup_internal_artifacts(config, tasks):
     for task in tasks:
+        # The setup smoke tasks skip run-tests, which creates this directory.
+        if "browsertime-setup-smoke" in task["label"]:
+            yield task
+            continue
         if (
             task["worker"]["os"] == "linux-bitbar"
             or task["worker"]["os"] == "linux-lambda"

@@ -1500,3 +1500,27 @@ browsertime-hev3-connection:
             default: []
     tier: 3
     treeherder-symbol: Btime(hev3conn)
+
+browsertime-setup-smoke:
+    # Bug 2102488 - Checks the raptor setup on each perf pool without running a
+    # test. Scheduled by setup_smoke_schedule in transforms/test/raptor.py.
+    description: Raptor (browsertime) setup smoke test
+    raptor:
+        apps: [firefox]
+        # Any valid test, it is only used to configure the setup. Desktop
+        # raptor tests must use subtests (see split_raptor_subtests). Not
+        # speedometer3, which adds profiling and power settings.
+        subtests: [[speedometer2, setup]]
+    max-run-time: 1200
+    run-on-projects:
+        by-test-platform:
+            # mozilla-central only schedules tests against shippable builds.
+            (linux2404-64|macosx1500-aarch64|windows11-64-24h2)/opt: [autoland]
+            (linux2404-64|macosx1500-aarch64|windows11-64-24h2)-shippable/opt: [mozilla-central]
+            default: []
+    tier: 2
+    treeherder-symbol: Btime(setup)
+    mozharness:
+        extra-options:
+            - --add-action=verify-setup
+            - --no-run-tests

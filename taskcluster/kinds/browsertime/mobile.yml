@@ -656,3 +656,26 @@ browsertime-nav-bench-m-a11y:
             # Bug 2011884 - annotate the videos.
             - --browsertime-arg=videoParams.convert=true
             - --browsertime-arg=videoParams.addTimer=true
+
+browsertime-setup-smoke-mobile:
+    # Bug 2102488 - See browsertime-setup-smoke in desktop.yml. The p6 and s24
+    # pools are not added until their virtualenv setup is fixed (bug 2099026).
+    description: Raptor (browsertime) setup smoke test on Android
+    raptor:
+        apps: [fenix]
+    max-run-time: 1200
+    run-on-projects:
+        by-test-platform:
+            # mozilla-central only schedules tests against shippable builds.
+            android-hw-a55-14-0-aarch64/opt: [autoland]
+            android-hw-a55-14-0-aarch64-shippable/opt: [mozilla-central]
+            default: []
+    tier: 2
+    treeherder-symbol: Btime(setup)
+    mozharness:
+        extra-options:
+            # Any valid test, it is only used to configure the setup. Not
+            # speedometer3, which adds profiling and power settings.
+            - --test=speedometer2
+            - --add-action=verify-setup
+            - --no-run-tests

@@ -2906,6 +2906,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-setup-smoke-mobile-fenix**
+  - ✅
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -2926,6 +2931,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * - **browsertime-benchmark-speedometer2-mobile-geckoview**
   - ❌
   - ❌
+  - ❌
+  - ❌
+* - **browsertime-setup-smoke-mobile-fenix**
+  - ❌
+  - ✅
   - ❌
   - ❌
 :::
@@ -3053,6 +3063,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-setup-smoke-firefox-speedometer2**
+  - ✅
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -3068,6 +3083,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * - **browsertime-benchmark-firefox-speedometer2**
   - ❌
   - ❌
+  - ❌
+  - ❌
+* - **browsertime-setup-smoke-firefox-speedometer2**
+  - ❌
+  - ✅
   - ❌
   - ❌
 :::
@@ -3112,6 +3132,28 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * - **browsertime-benchmark-firefox-speedometer2**
   - ❌
   - ❌
+  - ❌
+  - ❌
+* - **browsertime-setup-smoke-firefox-speedometer2**
+  - ✅
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-setup-smoke-firefox-speedometer2**
+  - ❌
+  - ✅
   - ❌
   - ❌
 :::
@@ -3175,6 +3217,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-setup-smoke-firefox-speedometer2**
+  - ✅
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -3190,6 +3237,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * - **browsertime-benchmark-firefox-speedometer2**
   - ❌
   - ❌
+  - ❌
+  - ❌
+* - **browsertime-setup-smoke-firefox-speedometer2**
+  - ❌
+  - ✅
   - ❌
   - ❌
 :::
@@ -3245,6 +3297,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-setup-smoke-mobile-fenix**
+  - ✅
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -3265,6 +3322,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * - **browsertime-benchmark-speedometer2-mobile-geckoview**
   - ❌
   - ❌
+  - ❌
+  - ❌
+* - **browsertime-setup-smoke-mobile-fenix**
+  - ❌
+  - ✅
   - ❌
   - ❌
 :::
@@ -3392,6 +3454,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-setup-smoke-firefox-speedometer2**
+  - ✅
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -3407,6 +3474,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * - **browsertime-benchmark-firefox-speedometer2**
   - ❌
   - ❌
+  - ❌
+  - ❌
+* - **browsertime-setup-smoke-firefox-speedometer2**
+  - ❌
+  - ✅
   - ❌
   - ❌
 :::
@@ -3451,6 +3523,28 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * - **browsertime-benchmark-firefox-speedometer2**
   - ❌
   - ❌
+  - ❌
+  - ❌
+* - **browsertime-setup-smoke-firefox-speedometer2**
+  - ✅
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-setup-smoke-firefox-speedometer2**
+  - ❌
+  - ✅
   - ❌
   - ❌
 :::
@@ -3514,6 +3608,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-setup-smoke-firefox-speedometer2**
+  - ✅
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -3529,6 +3628,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * - **browsertime-benchmark-firefox-speedometer2**
   - ❌
   - ❌
+  - ❌
+  - ❌
+* - **browsertime-setup-smoke-firefox-speedometer2**
+  - ❌
+  - ✅
   - ❌
   - ❌
 :::

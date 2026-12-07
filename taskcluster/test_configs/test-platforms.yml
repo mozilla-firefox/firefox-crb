@@ -42,6 +42,7 @@ linux2404-64/opt:
         - web-platform-tests
         - web-platform-tests-backlog
         - webgpu
+        - perf-setup-smoke
 
 linux2404-64-shippable/opt:
     build-platform: linux64-shippable/opt
@@ -57,6 +58,7 @@ linux2404-64-shippable/opt:
         - web-platform-tests
         - web-platform-tests-backlog
         - webgpu
+        - perf-setup-smoke
 
 linux2404-64/debug:
     build-platform: linux64/debug
@@ -252,6 +254,7 @@ windows11-64-24h2/opt:
         - windows-talos
         - browsertime
         - windows-talos-webgl
+        - perf-setup-smoke
 
 windows11-64-24h2-shippable/opt:
     build-platform: win64-shippable/opt
@@ -265,6 +268,7 @@ windows11-64-24h2-shippable/opt:
         - windows-talos
         - browsertime
         - windows-talos-webgl
+        - perf-setup-smoke
 
 windows11-64-24h2-asan/opt:
     build-platform: win64-asan/opt
@@ -378,6 +382,7 @@ macosx1500-aarch64/opt:
     test-sets:
         - desktop-screenshot-capture
         - macosx1500-aarch64-tests
+        - perf-setup-smoke
 
 macosx1500-aarch64-vms/debug:
     build-platform: macosx64-aarch64/debug
@@ -410,6 +415,7 @@ macosx1500-aarch64-shippable/opt:
         - macosx64-talos
         - talos-profiling
         - web-platform-tests-backlog
+        - perf-setup-smoke
 
 macosx1500-aarch64-devedition/opt:
     build-platform: macosx64-aarch64-devedition/opt
@@ -547,6 +553,7 @@ android-hw-a55-14-0-aarch64-shippable/opt:
         - android-hw-browsertime
         - android-hw-aarch64
         - android-hw-aarch64-pgo-unittests
+        - android-hw-perf-setup-smoke
 
 android-hw-a55-14-0-aarch64-nightlyasrelease/opt:
     build-platform: android-aarch64-nightlyasrelease/opt
@@ -562,6 +569,7 @@ android-hw-a55-14-0-aarch64/opt:
         - android-hw-browsertime
         - android-hw-aarch64
         - android-hw-aarch64-pgo-unittests
+        - android-hw-perf-setup-smoke
 
 android-hw-a55-14-0-aarch64/debug:
     build-platform: android-aarch64/debug

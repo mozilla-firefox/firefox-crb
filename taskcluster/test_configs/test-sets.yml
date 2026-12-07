@@ -151,6 +151,10 @@ browsertime-ref-hw:
     - browsertime-benchmark
     - browsertime-nav-bench
 
+# Bug 2102488 - Perf harness setup smoke tests, one per perf hardware pool.
+perf-setup-smoke:
+    - browsertime-setup-smoke
+
 devtools-compat:
     - devtools-compat-same-version
     - devtools-compat-beta
@@ -637,6 +641,9 @@ android-hw-aarch64:
     - mochitest-webgl1-core
     - mochitest-webgl1-ext
     - mochitest-webgl2-core
+
+android-hw-perf-setup-smoke:
+    - browsertime-setup-smoke-mobile
 
 android-hw-browsertime:
     - browsertime-tp6m

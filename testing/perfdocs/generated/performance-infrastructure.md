@@ -53,6 +53,7 @@ Apple Silicon Mac Minis running macOS 15. They also host the Android arm64 emula
     * `test-android-em-14-arm64-shippable/opt`
     * `test-macosx1500-aarch64-nightlyasrelease/opt`
     * `test-macosx1500-aarch64-shippable/opt`
+    * `test-macosx1500-aarch64/opt`
   * `releng-hardware/gecko-t-osx-2700-m4`
     * `test-macosx2700-aarch64-shippable/opt`
 
