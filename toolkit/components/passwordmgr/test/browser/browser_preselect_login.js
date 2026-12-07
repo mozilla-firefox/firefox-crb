@@ -265,7 +265,7 @@ add_task(async function test_edit_button_subfocus_cleared_by_navigation() {
   );
 });
 
-add_task(async function test_edit_button_subfocus_announced_to_a11y() {
+add_task(async function test_edit_button_subfocus_reports_a11y_focus() {
   await BrowserTestUtils.withNewTab(
     {
       gBrowser,
@@ -281,35 +281,43 @@ add_task(async function test_edit_button_subfocus_announced_to_a11y() {
         "autocomplete-row-item"
       );
 
-      const announced = [];
-      const originalAnnounce = window.A11yUtils.announce;
-      window.A11yUtils.announce = args => {
-        announced.push(args);
-        return originalAnnounce.call(window.A11yUtils, args);
-      };
+      await EventUtils.synthesizeKey("KEY_ArrowDown");
+      await EventUtils.synthesizeKey("KEY_ArrowDown");
+      await TestUtils.waitForCondition(
+        () => secondLoginItem.hasAttribute("selected"),
+        "Wait for second login to become active"
+      );
 
-      try {
-        await EventUtils.synthesizeKey("KEY_ArrowDown");
-        await EventUtils.synthesizeKey("KEY_ArrowDown");
-        await TestUtils.waitForCondition(
-          () => secondLoginItem.hasAttribute("selected"),
-          "Wait for second login to become active"
+      // Instantiating the service turns on accessibility for the test.
+      Cc["@mozilla.org/accessibilityService;1"].getService(
+        Ci.nsIAccessibilityService
+      );
+      const focused = TestUtils.topicObserved("accessible-event", subject => {
+        const event = subject.QueryInterface(Ci.nsIAccessibleEvent);
+        return (
+          event.eventType == Ci.nsIAccessibleEvent.EVENT_FOCUS &&
+          event.accessible.DOMNode == secondLoginRowItem.secondaryActionButton
         );
+      });
 
-        await EventUtils.synthesizeKey("KEY_Tab");
-        await TestUtils.waitForCondition(
-          () => secondLoginRowItem.hasAttribute("subfocused"),
-          "Wait for edit button to become sub-focused via Tab"
-        );
+      await EventUtils.synthesizeKey("KEY_Tab");
+      const [subject] = await focused;
+      const { accessible } = subject.QueryInterface(Ci.nsIAccessibleEvent);
 
-        const label = secondLoginRowItem.actions.secondary.label;
-        Assert.ok(
-          announced.some(args => args?.raw === label),
-          "Sub-focusing the edit button announces its label to assistive technology"
-        );
-      } finally {
-        window.A11yUtils.announce = originalAnnounce;
-      }
+      Assert.ok(
+        secondLoginRowItem.hasAttribute("subfocused"),
+        "The edit button is sub-focused via Tab"
+      );
+      Assert.equal(
+        accessible.role,
+        Ci.nsIAccessibleRole.ROLE_PUSHBUTTON,
+        "Sub-focusing the edit button moves accessibility focus to a button"
+      );
+      Assert.equal(
+        accessible.name,
+        secondLoginRowItem.actions.secondary.label,
+        "The focused button is named after the secondary action"
+      );
 
       await closePopup(popup);
     }
