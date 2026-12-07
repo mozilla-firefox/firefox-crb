@@ -30,7 +30,13 @@ def sleeps(monkeypatch):
 
 
 def test_registry_contains_expected_scenario_names():
-    assert sorted(scenarii) == ["full", "settled", "settled-youtube", "settled2"]
+    assert sorted(scenarii) == [
+        "full",
+        "qm_use",
+        "settled",
+        "settled-youtube",
+        "settled2",
+    ]
 
 
 @pytest.mark.parametrize("options,expected", [({}, [30]), ({"sleep": 2}, [2])])
