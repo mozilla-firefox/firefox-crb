@@ -1939,6 +1939,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "document_head_scan"
+version = "0.1.0"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "dogear"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3038,6 +3045,7 @@ dependencies = [
  "dap_ffi",
  "data-encoding-ffi",
  "data_storage",
+ "document_head_scan",
  "dom",
  "dom_fragmentdirectives",
  "dom_push",
