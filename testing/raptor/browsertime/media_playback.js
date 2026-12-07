@@ -86,7 +86,6 @@ const WAIT_READY_SCRIPT = `
   })();
 `;
 
-// Opens the page's measured interval and waits for its results.
 const MEASURE_SCRIPT = `
   const notifyDone = arguments[arguments.length - 1];
   const deadline = Date.now() + ${MEASURE_TIMEOUT_MS};
@@ -125,7 +124,6 @@ module.exports = logTest(
     await commands.navigate("about:blank");
     await commands.wait.byTime(post_startup_delay);
 
-    // Load the page once and bring it to steady-state playback.
     await commands.navigate(url);
 
     const staged =

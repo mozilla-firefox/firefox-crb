@@ -19,7 +19,6 @@ def find_customization(path_or_name):
     if not path_or_name.endswith(".json"):
         path_or_name += ".json"
     if not os.path.exists(path_or_name):
-        # trying relative
         rpath = os.path.join(HERE, path_or_name)
         if not os.path.exists(rpath):
             return None

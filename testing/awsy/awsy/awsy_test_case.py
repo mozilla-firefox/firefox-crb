@@ -32,10 +32,6 @@ from awsy import (
 
 
 class AwsyTestCase(MarionetteTestCase):
-    """
-    Base test case for AWSY tests.
-    """
-
     def urls(self):
         raise NotImplementedError()
 
@@ -55,9 +51,6 @@ class AwsyTestCase(MarionetteTestCase):
         return self._pages_to_load if self._pages_to_load else len(self.urls())
 
     def settle(self):
-        """
-        Pauses for the settle time.
-        """
         time.sleep(self._settleWaitTime)
 
     def setUp(self):
@@ -70,7 +63,6 @@ class AwsyTestCase(MarionetteTestCase):
         self._binary = self.testvars["bin"]
         self._run_local = self.testvars.get("run_local", False)
 
-        # Cleanup our files from previous runs.
         for patt in (
             "memory-report-*.json.gz",
             "perfherder-data.json",
@@ -79,7 +71,6 @@ class AwsyTestCase(MarionetteTestCase):
             for f in glob.glob(os.path.join(self._resultsDir, patt)):
                 os.unlink(f)
 
-        # Optional testvars.
         self._pages_to_load = self.testvars.get("entities", 0)
         self._iterations = self.testvars.get("iterations", ITERATIONS)
         self._perTabPause = self.testvars.get("perTabPause", PER_TAB_PAUSE)
@@ -120,7 +111,6 @@ class AwsyTestCase(MarionetteTestCase):
             if self._dmd:
                 self.cleanup_dmd()
 
-            # copy it to moz upload dir if set
             if "MOZ_UPLOAD_DIR" in os.environ:
                 for file in os.listdir(self._resultsDir):
                     file = os.path.join(self._resultsDir, file)
@@ -128,12 +118,8 @@ class AwsyTestCase(MarionetteTestCase):
                         shutil.copy2(file, os.environ["MOZ_UPLOAD_DIR"])
 
     def cleanup_dmd(self):
-        """
-        Handles moving DMD reports from the temp dir to our resultsDir.
-        """
         from dmd import fixStackTraces
 
-        # Move DMD files from temp dir to resultsDir.
         tmpdir = tempfile.gettempdir()
         tmp_files = os.listdir(tmpdir)
         for f in fnmatch.filter(tmp_files, "dmd-*.json.gz"):
@@ -146,7 +132,6 @@ class AwsyTestCase(MarionetteTestCase):
                 fixStackTraces(f, isZipped, gzip.open)
             shutil.move(f, self._resultsDir)
 
-        # Also attempt to cleanup the unified memory reports.
         for f in fnmatch.filter(tmp_files, "unified-memory-report-*.json.gz"):
             try:
                 os.remove(f)
@@ -156,7 +141,6 @@ class AwsyTestCase(MarionetteTestCase):
     def reset_state(self):
         self._pages_loaded = 0
 
-        # Close all tabs except one
         for x in self.marionette.window_handles[1:]:
             self.logger.info(f"closing window: {x}")
             self.marionette.switch_to_window(x)
@@ -216,7 +200,6 @@ class AwsyTestCase(MarionetteTestCase):
         else:
             self.logger.info(f"checkpoint created, stored in {checkpoint_path}")
 
-        # Now trigger a DMD report if requested.
         if self._dmd:
             self.do_dmd(checkpointName, iteration)
 
@@ -269,7 +252,6 @@ class AwsyTestCase(MarionetteTestCase):
 
             incomplete = fnmatch.filter(os.listdir(tmpdir), prefix)
             if incomplete:
-                # The memory reports never finished.
                 self.logger.error("Incomplete memory reports leftover.")
                 for f in incomplete:
                     os.remove(os.path.join(tmpdir, f))
@@ -320,7 +302,6 @@ class AwsyTestCase(MarionetteTestCase):
 
         tab = self._tabs[tab_idx]
 
-        # Tell marionette which tab we're on
         # NB: As a work-around for an e10s marionette bug, only select the tab
         #     if we're really switching tabs.
         if tabs_loaded > 1:
@@ -334,17 +315,12 @@ class AwsyTestCase(MarionetteTestCase):
             self.logger.info("loaded!")
 
         # The tab handle can change after actually loading content
-        # First build a set up w/o the current tab
         old_tabs = set(self._tabs)
         old_tabs.remove(tab)
-        # Perform a set diff to get the (possibly) new handle
         new_tabs = set(self.marionette.window_handles) - old_tabs
-        # Update the tab list at the current index to preserve the tab
-        # ordering
         if new_tabs:
             self._tabs[tab_idx] = list(new_tabs)[0]
 
-        # give the page time to settle
         time.sleep(self._perTabPause)
 
         self._pages_loaded += 1
@@ -375,9 +351,6 @@ class AwsyTestCase(MarionetteTestCase):
             self.marionette.actions.release()
 
     def open_pages(self):
-        """
-        Opens all pages with our given configuration.
-        """
         for _ in range(self.pages_to_load()):
             self.open_and_focus()
             self.signal_user_active()

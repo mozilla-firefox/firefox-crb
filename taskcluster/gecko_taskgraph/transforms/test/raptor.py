@@ -61,9 +61,7 @@ class RaptorSchema(Schema, kw_only=True):
 
 
 class RaptorDescriptionSchema(Schema, forbid_unknown_fields=False, kw_only=True):
-    # Raptor specific configs.
     raptor: Optional[RaptorSchema] = None
-    # Configs defined in the 'test_description_schema'.
     max_run_time: Optional[  # type: ignore
         optionally_keyed_by(
             "app",
@@ -139,7 +137,6 @@ def split_apps(config, tests):
             continue
 
         for app in apps:
-            # Only firefox, geckoview, fenix, chrome-m and cstm-car-m get variant tasks.
             if app not in [
                 "firefox",
                 "geckoview",
@@ -186,8 +183,6 @@ def handle_keyed_by_prereqs(config, tests):
 @transforms.add
 def split_raptor_subtests(config, tests):
     for test in tests:
-        # For tests that have 'subtests' listed, we want to create a separate
-        # test job for every subtest (i.e. split out each page-load URL into its own job)
         subtests = test["raptor"].pop("subtests", None)
         if not subtests:
             if all(
@@ -198,7 +193,6 @@ def split_raptor_subtests(config, tests):
             continue
 
         for chunk_number, subtest in enumerate(subtests):
-            # Create new test job
             chunked = deepcopy(test)
             chunked["chunk-number"] = 1 + chunk_number
             chunked["subtest"] = subtest
@@ -303,17 +297,14 @@ def split_page_load_by_url(config, tests):
         if test["test-name"].startswith("browsertime-"):
             test["raptor"]["test"] = subtest
 
-            # Remove youtube-playback in the test name to avoid duplication
             test["test-name"] = test["test-name"].replace("youtube-playback-", "")
         else:
             # Legacy raptor-tp6 test name; all current raptor tests are browsertime-*
             test["raptor"]["test"] = "raptor-tp6-" + subtest + "-{}".format(test["app"])
 
-        # Only run the subtest/single URL
         test["test-name"] += f"-{subtest}"
         test["try-name"] += f"-{subtest}"
 
-        # Set treeherder symbol and description
         group, _ = split_symbol(test["treeherder-symbol"])
         test["treeherder-symbol"] = join_symbol(group, subtest_symbol)
         test["description"] += f" on {subtest}"
@@ -349,7 +340,6 @@ def modify_extra_options(config, tests):
                     break
 
         if "unity-webgl" in test_name:
-            # Disable the extra-profiler-run for unity-webgl tests.
             extra_options = test.setdefault("mozharness", {}).setdefault(
                 "extra-options", []
             )
@@ -381,7 +371,6 @@ def add_extra_options(config, tests):
 
         extra_options = mozharness.setdefault("extra-options", [])
 
-        # Adding device name if we're on android
         test_platform = test["test-platform"]
         if test_platform.startswith("android-hw-a55"):
             extra_options.append("--device-name=a55")
@@ -524,7 +513,6 @@ def setup_autoland_retriggers(config, tasks):
 
 @task_transforms.add
 def setup_task_env(config, tasks):
-    """Sets up the env for the tasks."""
     for task in tasks:
         env = task.setdefault("worker", {}).setdefault("env", {})
 
@@ -613,9 +601,6 @@ def add_simpleperf(config, tests):
             np_test["test-name"] += "-native-profiling"
             np_test["try-name"] += "-native-profiling"
             _setup_simpleperf_profiling(np_test)
-
-            # On autoland, run a copy of the Speedometer 3 a55 Fenix task
-            # with native (Simpleperf) profiling
 
             is_autoland_job = (
                 app == "fenix"

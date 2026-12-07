@@ -25,10 +25,6 @@ PREFS = {
 
 
 class MLServices(Layer):
-    """
-    Define environment variable values to allow ML Services to be accessed by tests.
-    """
-
     name = "ml-services"
     activated = False
 

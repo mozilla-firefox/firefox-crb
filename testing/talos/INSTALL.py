@@ -21,7 +21,6 @@ try:
 except ImportError:
     from subprocess import call
 
-# globals
 here = os.path.dirname(os.path.abspath(__file__))
 VIRTUALENV = "https://raw.github.com/pypa/virtualenv/1.10/virtualenv.py"
 
@@ -36,12 +35,9 @@ def which(binary, path=os.environ["PATH"]):
 
 
 def main(args=sys.argv[1:]):
-    # sanity check
-    # ensure setup.py exists
     setup_py = os.path.join(here, "setup.py")
     assert os.path.exists(setup_py), "setup.py not found"
 
-    # create a virtualenv
     virtualenv = which("virtualenv") or which("virtualenv.py")
     if virtualenv:
         call([virtualenv, "--system-site-packages", here])
@@ -53,7 +49,6 @@ def main(args=sys.argv[1:]):
             input=urllib.request.urlopen(VIRTUALENV).read()
         )
 
-    # find the virtualenv's python
     for i in ("bin", "Scripts"):
         bindir = os.path.join(here, i)
         if os.path.exists(bindir):
@@ -67,7 +62,6 @@ def main(args=sys.argv[1:]):
     else:
         raise AssertionError("virtualenv python not found")
 
-    # install talos into the virtualenv
     call([os.path.abspath(virtualenv_python), "setup.py", "develop"], cwd=here)
 
 

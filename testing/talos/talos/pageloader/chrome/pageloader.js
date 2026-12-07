@@ -68,22 +68,10 @@ var browserWindow = null;
 var recordedName = null;
 var pageUrls;
 
-/**
- * SingleTimeout class. Allow to register one and only one callback using
- * setTimeout at a time.
- */
 var SingleTimeout = function () {
   this.timeoutEvent = undefined;
 };
 
-/**
- * Register a callback with the given timeout.
- *
- * If timeout is < 0, this is a no-op.
- *
- * If a callback was previously registered and has not been called yet, it is
- * first cleared with clear().
- */
 SingleTimeout.prototype.register = function (callback, timeout) {
   if (timeout >= 0) {
     if (this.timeoutEvent !== undefined) {
@@ -97,9 +85,6 @@ SingleTimeout.prototype.register = function (callback, timeout) {
   }
 };
 
-/**
- * Clear a registered callback.
- */
 SingleTimeout.prototype.clear = function () {
   if (this.timeoutEvent !== undefined) {
     clearTimeout(this.timeoutEvent);
@@ -196,7 +181,6 @@ async function plInit() {
       TalosParentProfiler.beginTest(getCurrentPageShortName());
     }
 
-    // Create a new chromed browser window for content
     var blank = Cc["@mozilla.org/supports-string;1"].createInstance(
       Ci.nsISupportsString
     );
@@ -216,7 +200,6 @@ async function plInit() {
     );
 
     gPaintWindow = browserWindow;
-    // get our window out of the way
     window.resizeTo(10, 10);
 
     await new Promise(resolve => {
@@ -234,7 +217,6 @@ async function plInit() {
     browserWindow.resizeTo(winWidth, winHeight);
     browserWindow.moveTo(0, 0);
     browserWindow.focus();
-    // This is hacky but pageloader has worked like this for a while...
     // eslint-disable-next-line no-global-assign
     gBrowser = browserWindow.gBrowser;
 
@@ -295,7 +277,6 @@ var ContentListener = {
   },
 };
 
-// load the current page, start timing
 var removeLastAddedMsgListener = null;
 function plLoadPage() {
   if (profilingInfo) {
@@ -318,7 +299,6 @@ function plLoadPage() {
   addMsgListeners(tab.linkedBrowser);
 
   failTimeout.register(loadFail, timeout);
-  // record which page we are about to open
   TalosParentProfiler.mark("Opening " + pages[pageIndex].url.pathQueryRef);
 
   if (useFNBPaint) {
@@ -334,7 +314,6 @@ function plLoadPage() {
 
 function addMsgListeners(browser) {
   let mm = browser.messageManager;
-  // messages to watch for page load
   mm.addMessageListener("PageLoader:LoadEvent", ContentListener);
   mm.addMessageListener("PageLoader:RecordTime", ContentListener);
   mm.addMessageListener("PageLoader:IdleCallbackSet", ContentListener);
@@ -356,10 +335,8 @@ function addMsgListeners(browser) {
 function loadFrameScripts(browser) {
   let mm = browser.messageManager;
 
-  // Load our frame scripts.
   mm.loadFrameScript("chrome://pageloader/content/utils.js", false, true);
 
-  // pick the right load handler
   if (useFNBPaint) {
     mm.loadFrameScript(
       "chrome://pageloader/content/lh_fnbpaint.js",
@@ -438,7 +415,6 @@ function getCurrentPageShortName() {
   }
   let parts = pageName.split("/");
   if (parts.length > 5) {
-    // Tear off the first parts and concatenate the rest into a name.
     let remainingParts = parts.slice(5);
     let remainingAsString = remainingParts.join("_");
     if (remainingAsString.includes("?")) {
@@ -482,7 +458,6 @@ function loadFail() {
         pageName +
         "__WARN"
     );
-    // TODO: make this a cleaner cleanup
     pageCycle--;
     gBrowser.removeEventListener("load", plLoadHandler, true);
     gBrowser.removeEventListener("load", plLoadHandlerCapturing, true);
@@ -493,7 +468,6 @@ function loadFail() {
     removeLastAddedMsgListener = null;
     gPaintListener = false;
 
-    // TODO: consider adding a tab and removing the old tab?!?
     setTimeout(plLoadPage, delay);
   }
 }
@@ -501,14 +475,12 @@ function loadFail() {
 var plNextPage = async function () {
   var doNextPage = false;
 
-  // ensure we've receive idle-callback before proceeding
   if (isIdleCallbackPending) {
     dumpLine("Waiting for idle-callback");
     await waitForIdleCallback();
   }
 
   if (useFNBPaint) {
-    // don't move to next page until we've received fnbpaint
     if (isFNBPaintPending) {
       dumpLine("Waiting for fnbpaint");
       await waitForFNBPaint();
@@ -516,7 +488,6 @@ var plNextPage = async function () {
   }
 
   if (usePDFPaint) {
-    // don't move to next page until we've received pdfpaint
     if (isPDFPaintPending) {
       dumpLine("Waiting for pdfpaint");
       await waitForPDFPaint();
@@ -544,7 +515,6 @@ var plNextPage = async function () {
       var tccend = window.performance.now();
       report.recordCCTime(tccend - tccstart);
 
-      // Now asynchronously trigger GC / CC in the content process
       await forceContentGC();
     }
 
@@ -661,7 +631,6 @@ function plRecordTime(time) {
 }
 
 function plLoadHandlerCapturing(evt) {
-  // make sure we pick up the right load event
   if (evt.type != "load" || evt.originalTarget.defaultView.frameElement) {
     return;
   }
@@ -688,7 +657,6 @@ function plLoadHandlerCapturing(evt) {
   setTimeout(plWaitForPaintingCapturing, 0);
 }
 
-// Asks tscroll.js in the content process to run testScroll.
 function sendScroll() {
   const SCROLL_TEST_STEP_PX = 10;
   const SCROLL_TEST_NUM_STEPS = 100;
@@ -756,9 +724,7 @@ function _loadHandlerCapturing() {
   }
 }
 
-// the onload handler
 function plLoadHandler(evt) {
-  // make sure we pick up the right load event
   if (evt.type != "load" || evt.originalTarget.defaultView.frameElement) {
     return;
   }
@@ -767,7 +733,6 @@ function plLoadHandler(evt) {
   setTimeout(waitForPainted, 0);
 }
 
-// This is called after we have received a load event, now we wait for painted
 function waitForPainted() {
   var utils = gPaintWindow.windowUtils;
 
@@ -811,15 +776,12 @@ function _loadHandler(paint_time = 0) {
 
   var duration;
   if (usePDFPaint) {
-    // PDF paint reports a duration.
     duration = end_time;
   } else {
     duration = end_time - start_time;
   }
   TalosParentProfiler.subtestEnd("Bubbling load handler fired.");
 
-  // does this page want to do its own timing?
-  // if so, we shouldn't be here
   if (plPageFlags() & TEST_DOES_OWN_TIMING) {
     dumpLine(
       "tp: Bubbling onload handler used with page that does its own timing?"
@@ -831,16 +793,11 @@ function _loadHandler(paint_time = 0) {
   plNextPage();
 }
 
-// the core handler
 function plLoadHandlerMessage(message) {
   let paint_time = 0;
-  // XXX message.json.name contains the name
-  // of the load handler, so in future versions
-  // we can record several times per load.
   if (message.json.time !== undefined) {
     paint_time = message.json.time;
     if (message.json.name == "fnbpaint") {
-      // we've received fnbpaint; no longer pending for this current pageload
       isFNBPaintPending = false;
     } else if (message.json.name == "pdfpaint") {
       isPDFPaintPending = false;
@@ -850,7 +807,6 @@ function plLoadHandlerMessage(message) {
   failTimeout.clear();
 
   if (plPageFlags() & EXECUTE_SCROLL_TEST) {
-    // Let the page settle down after its load event, then execute the scroll test.
     setTimeout(sendScroll, 500);
   } else if (plPageFlags() & TEST_DOES_OWN_TIMING) {
     var time;
@@ -877,7 +833,6 @@ function plLoadHandlerMessage(message) {
   }
 }
 
-// the record time handler
 function plRecordTimeMessage(message) {
   gTime = message.json.time;
   gStartTime = message.json.startTime;
@@ -889,7 +844,6 @@ function plRecordTimeMessage(message) {
   _loadHandlerCapturing();
 }
 
-// error
 function plErrorMessage(message) {
   if (message.json.msg) {
     dumpLine(message.json.msg);
@@ -913,7 +867,6 @@ function plStopAll(force) {
         return;
       }
 
-      /* output report */
       dumpLine(report.getReport());
       dumpLine(report.getReportSummary());
     }
@@ -956,7 +909,6 @@ function plStopAll(force) {
   goQuitApplication();
 }
 
-/* Returns array */
 function plLoadURLsFromURI(manifestUri) {
   var fstream = Cc["@mozilla.org/network/file-input-stream;1"].createInstance(
     Ci.nsIFileInputStream
@@ -989,10 +941,8 @@ function plLoadURLsFromURI(manifestUri) {
     more = lstream.readLine(line);
     var s = line.value;
 
-    // strip comments (only leading ones)
     s = s.replace(/^#.*/, "");
 
-    // strip leading and trailing whitespace
     s = s.replace(/^\s*/, "").replace(/\s*$/, "");
 
     if (!s) {
@@ -1003,7 +953,6 @@ function plLoadURLsFromURI(manifestUri) {
     var urlspec = s;
     baseVsRefIndex += 1;
 
-    // split on whitespace, and figure out if we have any flags
     var items = s.split(/\s+/);
     if (items[0] == "include") {
       if (items.length != 2) {
@@ -1046,7 +995,6 @@ function plLoadURLsFromURI(manifestUri) {
       // nothing (the scroll test will not execute, and the page will report with its
       // own tpRecordTime and not the one from the scroll test).
       if (scrollTest && items.length == 1) {
-        // scroll enabled and no "%"
         items.unshift("%");
         flags |= EXECUTE_SCROLL_TEST;
       }

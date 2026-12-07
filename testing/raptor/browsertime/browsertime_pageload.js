@@ -13,8 +13,6 @@ const DEFAULT_SERVER = "https://firefox-ci-tc.services.mozilla.com";
 const SCM_LOGIN_SITES = ["facebook", "netflix"];
 
 /**
- * This function obtains the perftest secret from Taskcluster.
- *
  * It will NOT work locally. Please see the get_logins function, you
  * will need to define a JSON file and set the RAPTOR_LOGINS
  * env variable to its path.
@@ -70,8 +68,6 @@ async function get_tc_secrets(context) {
 }
 
 /**
- * This function gets the login information required.
- *
  * It starts by looking for a local file whose path is defined
  * within RAPTOR_LOGINS. If we don't find this file, then we'll
  * attempt to get the login information from our Taskcluster secret.
@@ -83,7 +79,6 @@ async function get_logins(context) {
 
   let RAPTOR_LOGINS = process.env.RAPTOR_LOGINS;
   if (RAPTOR_LOGINS) {
-    // Get logins from a local file
     if (!RAPTOR_LOGINS.endsWith(".json")) {
       throw Error(
         `File given for logins does not end in '.json': ${RAPTOR_LOGINS}`
@@ -99,7 +94,6 @@ async function get_logins(context) {
 
     logins = await JSON.parse(logins_file);
   } else {
-    // Get logins from a perftest Taskcluster secret
     logins = await get_tc_secrets(context);
   }
 
@@ -107,9 +101,7 @@ async function get_logins(context) {
 }
 
 /**
- * This function returns the type of login to do.
- *
- * It returns the login function to use, based on the number of password
+ * Returns the login function to use, based on the number of password
  * inputs whose tabIndex is 0 or unset: none -> multi_page_login,
  * one -> single_page_login, several on a page with a form ->
  * single_form_login, otherwise null.
@@ -150,8 +142,6 @@ async function get_login_type(context, commands) {
 }
 
 /**
- * This function sets up the login for a single form.
- *
  * The username field is the first input whose type is neither hidden nor
  * password, within the selector prefix if one is given. We have to do this
  * in two steps because we need
@@ -160,14 +150,12 @@ async function get_login_type(context, commands) {
  * the form submission.
  */
 async function single_page_login(login_info, context, commands, prefix = "") {
-  // Get the first input field in the form that is not hidden and add the
-  // username. Assumes that email/username is always the first input field.
+  // Assumes that email/username is always the first input field.
   await commands.addText.bySelector(
     login_info.username,
     `${prefix}input:not([type=hidden]):not([type=password])`
   );
 
-  // Get the password field and ensure it's not hidden.
   await commands.addText.bySelector(
     login_info.password,
     `${prefix}input[type=password]:not([type=hidden])`
@@ -176,23 +164,16 @@ async function single_page_login(login_info, context, commands, prefix = "") {
   return undefined;
 }
 
-/**
- * See single_page_login.
- */
 async function single_form_login(login_info, context, commands) {
   return single_page_login(login_info, context, commands, "form ");
 }
 
 /**
- * Login to a website that uses multiple pages for the login.
- *
  * WARNING: Assumes that the first page is for the username.
  */
-// TODO cleanup comments
 async function multi_page_login(login_info, context, commands) {
   const driver = context.selenium.driver;
   const webdriver = context.selenium.webdriver;
-  //TODO fails here in netflix for Try...
   const username_field = await driver.findElement(
     webdriver.By.css(`input:not([type=hidden]):not([type=password])`)
   );
@@ -214,7 +195,6 @@ async function multi_page_login(login_info, context, commands) {
       await name_field.sendKeys(webdriver.Key.ENTER);
       await commands.wait.byTime(5000);
 
-      // Try getting the password field again
       password_field = await driver.findElement(
         webdriver.By.css(`input[type=password]:not([type=hidden])`)
       );
@@ -232,11 +212,7 @@ async function multi_page_login(login_info, context, commands) {
 }
 
 /**
- * This function sets up the login.
- *
- * This is done by first the login type, and then performing the
- * actual login setup. The return is a possible button to click
- * to perform the login.
+ * The return is a possible button to click to perform the login.
  */
 async function setup_login(login_info, context, commands) {
   let login_func = await get_login_type(context, commands);
@@ -252,8 +228,6 @@ async function setup_login(login_info, context, commands) {
 }
 
 /**
- * This function performs the login.
- *
  * It does this by either clicking on a button with a type
  * of "submit", or running a final_button function that was
  * obtained from the setup_login function. Some pages also ask
@@ -271,7 +245,6 @@ async function login(context, commands, final_button) {
       await final_button();
     }
 
-    // Some pages ask to setup 2FA, skip this based on the text
     const XPATHS = [
       "//a[contains(text(), 'skip')]",
       "//button[contains(text(), 'skip')]",
@@ -298,8 +271,6 @@ async function login(context, commands, final_button) {
 }
 
 /**
- * Grab the base URL from the browsertime url.
- *
  * This is a necessary step for getting the login values from the Taskcluster
  * secrets, which are hashed by the base URL.
  *
@@ -310,9 +281,6 @@ function get_base_URL(fullUrl) {
   return pathAsArray[0] + "//" + pathAsArray[2];
 }
 
-/**
- * This function attempts the login-login sequence for a live pageload test
- */
 async function perform_live_login(context, commands) {
   let testUrl = context.options.browsertime.url;
 
@@ -356,7 +324,6 @@ module.exports = logTest(
     await commands.wait.byTime(post_startup_delay);
     let cached = false;
 
-    // Login once before testing the test_url/secondary_url cycles
     // If the user has RAPTOR_LOGINS configured correctly, a local login pageload
     // test can be attempted. Otherwise if attempting it in CI, only sites with the
     // associated MOZ_SCM_LEVEL will be attempted (e.g. Try = 1, autoland = 3).

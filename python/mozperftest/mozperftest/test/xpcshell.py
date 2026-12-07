@@ -46,8 +46,6 @@ class XPCShellData:
 
 
 class XPCShell(Layer):
-    """Runs an xpcshell test."""
-
     name = "xpcshell"
     activated = True
 
@@ -89,7 +87,6 @@ class XPCShell(Layer):
     def run(self, metadata):
         test = Path(metadata.script["filename"])
 
-        # let's grab the manifest
         manifest = Path(test.parent, "xpcshell.ini")
         if not manifest.exists():
             manifest = Path(test.parent, "xpcshell.toml")

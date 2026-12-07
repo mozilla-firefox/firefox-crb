@@ -2,10 +2,6 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-# some parts of this originally taken from /testing/talos/talos/output.py
-
-"""output raptor test results"""
-
 import copy
 import json
 import os
@@ -41,14 +37,9 @@ METRIC_BLOCKLIST = [
 
 
 class PerftestOutput(metaclass=ABCMeta):
-    """Abstract base class to handle output of perftest results"""
-
     def __init__(
         self, results, supporting_data, subtest_alert_on, app, extra_summary_methods=[]
     ):
-        """
-        - results : list of result dicts built by the results handler
-        """
         self.app = app
         self.results = results
         self.summarized_results = {}
@@ -67,7 +58,6 @@ class PerftestOutput(metaclass=ABCMeta):
         raise NotImplementedError()
 
     def set_browser_meta(self, browser_name, browser_version):
-        # sets the browser metadata for the perfherder data
         self.browser_name = browser_name
         self.browser_version = browser_version
 
@@ -189,8 +179,6 @@ class PerftestOutput(metaclass=ABCMeta):
                     vals, testname="supporting_data", unit=data_set["unit"]
                 )
 
-        # split the supporting data by type, there will be one
-        # perfherder output per type
         for data_type in support_data_by_type:
             data = support_data_by_type[data_type]
             if self.browser_name:
@@ -198,7 +186,6 @@ class PerftestOutput(metaclass=ABCMeta):
                 if self.browser_version:
                     data["application"]["version"] = self.browser_version
 
-            # Add os info only for desktop
             if self.app not in ANDROID_APPS and self.os_name:
                 data["os"] = {"name": self.os_name}
                 self._set_platform_version()
@@ -209,7 +196,6 @@ class PerftestOutput(metaclass=ABCMeta):
         return
 
     def output(self, test_names):
-        """output to file and perfherder data json"""
         if os.getenv("MOZ_UPLOAD_DIR"):
             # i.e. testing/mozharness/build/raptor.json locally; in production it will
             # be at /tasks/task_*/build/ (where it will be picked up by mozharness later
@@ -250,8 +236,6 @@ class PerftestOutput(metaclass=ABCMeta):
                     LOG.info(f"no alias found on test, ignoring: {e}")
                     pass
 
-                # Since test names might have been modified, check if
-                # part of the test name exists in the test_names list entries
                 found = False
                 for test in test_names:
                     if tname in test:
@@ -271,8 +255,6 @@ class PerftestOutput(metaclass=ABCMeta):
                     f.write(f"{result}\n")
             LOG.info(f"screen captures can be found locally at: {screenshot_path}")
 
-        # now that we've checked for screen captures too, if there were no actual
-        # test results we can bail out here
         if self.summarized_results == {}:
             return success, 0
 
@@ -290,7 +272,6 @@ class PerftestOutput(metaclass=ABCMeta):
             if self.browser_version:
                 self.summarized_results["application"]["version"] = self.browser_version
 
-        # Add os info only for desktop
         if self.app not in ANDROID_APPS and self.os_name:
             self.summarized_results["os"] = {"name": self.os_name}
             self._set_platform_version()
@@ -341,9 +322,6 @@ class PerftestOutput(metaclass=ABCMeta):
             data_type = next_data_set["suites"][0]["type"]
 
             if os.environ["MOZ_UPLOAD_DIR"]:
-                # i.e. testing/mozharness/build/raptor.json locally; in production it will
-                # be at /tasks/task_*/build/ (where it will be picked up by mozharness later
-                # and made into a tc artifact accessible in treeherder as perfherder-data.json)
                 results_path = os.path.join(
                     os.path.dirname(os.environ["MOZ_UPLOAD_DIR"]),
                     f"raptor-{data_type}.json",
@@ -351,7 +329,6 @@ class PerftestOutput(metaclass=ABCMeta):
             else:
                 results_path = os.path.join(os.getcwd(), f"raptor-{data_type}.json")
 
-            # dump data to raptor-data.json artifact
             json.dump(next_data_set, open(results_path, "w"), indent=2, sort_keys=True)
 
             # the output that treeherder expects to find
@@ -562,7 +539,6 @@ class PerftestOutput(metaclass=ABCMeta):
                     # TODO: Add an option in the test manifest for this
                     continue
                 if metric not in _subtests:
-                    # subtest not added yet, first pagecycle, so add new one
                     _subtests[metric] = {
                         "unit": test["subtest_unit"],
                         "alertThreshold": float(test["alert_threshold"]),
@@ -619,9 +595,7 @@ class PerftestOutput(metaclass=ABCMeta):
         data = test["measurements"]["speedometer"]
         for page_cycle in data:
             for sub, replicates in page_cycle[0].items():
-                # for each pagecycle, build a list of subtests and append all related replicates
                 if sub not in _subtests:
-                    # subtest not added yet, first pagecycle, so add new one
                     _subtests[sub] = {
                         "unit": test["subtest_unit"],
                         "alertThreshold": float(test["alert_threshold"]),
@@ -728,9 +702,7 @@ class PerftestOutput(metaclass=ABCMeta):
 
         for page_cycle in data:
             for sub, replicates in page_cycle[0].items():
-                # for each pagecycle, build a list of subtests and append all related replicates
                 if sub not in _subtests:
-                    # subtest not added yet, first pagecycle, so add new one
                     _subtests[sub] = {
                         "unit": test["subtest_unit"],
                         "alertThreshold": float(test["alert_threshold"]),
@@ -802,7 +774,6 @@ class PerftestOutput(metaclass=ABCMeta):
                     LOG.warning(f"[{suite}][{sub}] : {e.__class__.__name__} - {e}")
 
                 if sub not in _subtests:
-                    # subtest not added yet, first pagecycle, so add new one
                     _subtests[sub] = {
                         "unit": test["subtest_unit"],
                         "alertThreshold": float(test["alert_threshold"]),
@@ -853,9 +824,7 @@ class PerftestOutput(metaclass=ABCMeta):
             unit=test["subtest_unit"],
             lower_is_better=test["subtest_lower_is_better"],
         ):
-            # build a list of subtests and append all related replicates
             if name not in _subtests:
-                # subtest not added yet, first pagecycle, so add new one
                 _subtests[name] = {
                     "name": name,
                     "unit": unit,
@@ -889,12 +858,10 @@ class PerftestOutput(metaclass=ABCMeta):
                     # if no frames have been decoded the playback failed completely
                     percent_dropped = 100.0
 
-                # Remove the not needed "PlaybackPerf." prefix from each test
                 _sub = _sub.split("PlaybackPerf", 1)[-1]
                 if _sub.startswith("."):
                     _sub = _sub[1:]
 
-                # build a list of subtests and append all related replicates
                 create_subtest_entry(
                     f"{_sub}_decoded_frames",
                     _value["decodedFrames"],
@@ -903,7 +870,6 @@ class PerftestOutput(metaclass=ABCMeta):
                 create_subtest_entry(f"{_sub}_dropped_frames", _value["droppedFrames"])
                 create_subtest_entry(f"{_sub}_%_dropped_frames", percent_dropped)
 
-        # Check if any youtube test failed and generate exception
         if len(failed_tests) > 0:
             [LOG.warning(f"Youtube sub-test FAILED: {test}") for test in failed_tests]
             # TODO: Change this to raise Exception after we figure out the failing tests
@@ -949,10 +915,8 @@ class PerftestOutput(metaclass=ABCMeta):
         for page_cycle in data:
             data = json.loads(page_cycle[0])
             for item in data:
-                # for each pagecycle, build a list of subtests and append all related replicates
                 sub = item["benchmark"]
                 if sub not in _subtests:
-                    # subtest not added yet, first pagecycle, so add new one
                     _subtests[sub] = {
                         "unit": test["subtest_unit"],
                         "alertThreshold": float(test["alert_threshold"]),
@@ -997,11 +961,9 @@ class PerftestOutput(metaclass=ABCMeta):
         for page_cycle in data:
             data = json.loads(page_cycle[0])
             for item in data:
-                # for each pagecycle, build a list of subtests and append all related replicates
                 sub = item["name"]
                 replicates = [item["duration"]]
                 if sub not in _subtests:
-                    # subtest not added yet, first pagecycle, so add new one
                     _subtests[sub] = {
                         "unit": test["subtest_unit"],
                         "alertThreshold": float(test["alert_threshold"]),
@@ -1043,10 +1005,8 @@ class PerftestOutput(metaclass=ABCMeta):
         print(data)
         for page_cycle in data:
             for item in page_cycle[0]:
-                # for each pagecycle, build a list of subtests and append all related replicates
                 sub = item["name"]
                 if sub not in _subtests:
-                    # subtest not added yet, first pagecycle, so add new one
                     _subtests[sub] = {
                         "unit": test["subtest_unit"],
                         "alertThreshold": float(test["alert_threshold"]),
@@ -1072,9 +1032,7 @@ class PerftestOutput(metaclass=ABCMeta):
         data = test["measurements"]["sunspider"]
         for page_cycle in data:
             for sub, replicates in page_cycle[0].items():
-                # for each pagecycle, build a list of subtests and append all related replicates
                 if sub not in _subtests:
-                    # subtest not added yet, first pagecycle, so add new one
                     _subtests[sub] = {
                         "unit": test["subtest_unit"],
                         "alertThreshold": float(test["alert_threshold"]),
@@ -1118,9 +1076,7 @@ class PerftestOutput(metaclass=ABCMeta):
         data = test["measurements"]["assorted-dom"]
         for pagecycle in data:
             for _sub, _value in pagecycle[0].items():
-                # build a list of subtests and append all related replicates
                 if _sub not in _subtests:
-                    # subtest not added yet, first pagecycle, so add new one
                     _subtests[_sub] = {
                         "unit": test["subtest_unit"],
                         "alertThreshold": float(test["alert_threshold"]),
@@ -1140,7 +1096,6 @@ class PerftestOutput(metaclass=ABCMeta):
                 round(filters.median(_subtests[name]["replicates"]), 2)
             )
             subtests.append(_subtests[name])
-            # only use the 'total's to compute the overall result
             if name == "total":
                 vals.append([_subtests[name]["value"], name])
 
@@ -1153,9 +1108,7 @@ class PerftestOutput(metaclass=ABCMeta):
         data = test["measurements"]["jetstream2"]
         for page_cycle in data:
             for sub, replicates in page_cycle[0].items():
-                # for each pagecycle, build a list of subtests and append all related replicates
                 if sub not in _subtests:
-                    # subtest not added yet, first pagecycle, so add new one
                     _subtests[sub] = {
                         "unit": test["subtest_unit"],
                         "alertThreshold": float(test["alert_threshold"]),
@@ -1194,10 +1147,8 @@ class PerftestOutput(metaclass=ABCMeta):
         data = test["measurements"]["wasm-misc"]
         for page_cycle in data:
             for item in page_cycle[0]:
-                # for each pagecycle, build a list of subtests and append all related replicates
                 sub = item["name"]
                 if sub not in _subtests:
-                    # subtest not added yet, first pagecycle, so add new one
                     _subtests[sub] = {
                         "unit": test["subtest_unit"],
                         "alertThreshold": float(test["alert_threshold"]),
@@ -1257,7 +1208,6 @@ class PerftestOutput(metaclass=ABCMeta):
 
         for metric_name, data in test["measurements"].items():
             if "perfstat-" not in metric_name and metric_name != "twitch-animation":
-                # Only keep perfstats or the run metric
                 continue
             if metric_name == "twitch-animation":
                 metric = "run"
@@ -1300,8 +1250,6 @@ class PerftestOutput(metaclass=ABCMeta):
 
 
 class RaptorOutput(PerftestOutput):
-    """class for raptor output"""
-
     def summarize(self, test_names):
         suites = []
         test_results = {"framework": {"name": "raptor"}, "suites": suites}
@@ -1325,7 +1273,6 @@ class RaptorOutput(PerftestOutput):
                 "alertThreshold": float(test["alert_threshold"]),
             }
 
-            # Check if optional properties have been set by the test
             if hasattr(test, "alert_change_type"):
                 suite["alertChangeType"] = test["alert_change_type"]
 
@@ -1341,11 +1288,7 @@ class RaptorOutput(PerftestOutput):
 
             suites.append(suite)
 
-            # process results for pageloader type of tests
             if test["type"] in ("pageload", "scenario"):
-                # each test can report multiple measurements per pageload
-                # each measurement becomes a subtest inside the 'suite'
-
                 # this is the format we receive the results in from the pageload test
                 # i.e. one test (subtest) in raptor-firefox-tp6:
 
@@ -1366,7 +1309,6 @@ class RaptorOutput(PerftestOutput):
                     new_subtest["unit"] = test["subtest_unit"]
 
                     if test["cold"] is False:
-                        # for warm page-load, ignore first value due to 1st pageload noise
                         LOG.info(
                             f"ignoring the first {measurement_name} value due to "
                             "initial pageload noise"
@@ -1375,7 +1317,6 @@ class RaptorOutput(PerftestOutput):
                             new_subtest["replicates"], 1
                         )
                     else:
-                        # for cold-load we want all the values
                         filtered_values = new_subtest["replicates"]
 
                     # for pageload tests that measure TTFI: TTFI is not guaranteed to be available
@@ -1389,8 +1330,6 @@ class RaptorOutput(PerftestOutput):
                         if len(filtered_values) < 1:
                             continue
 
-                    # if 'alert_on' is set for this particular measurement, then we want to set the
-                    # flag in the perfherder output to turn on alerting for this subtest
                     if self.subtest_alert_on is not None:
                         if measurement_name in self.subtest_alert_on:
                             LOG.info(
@@ -1473,48 +1412,13 @@ class RaptorOutput(PerftestOutput):
         browser cycles (i.e. cold load). In which case the results have one entry for each
         test for each browser cycle. For each test we need to combine the results for all
         browser cycles into one results entry.
-
-        For example, this is what the summarized results suites list looks like from a test that
-        was run with multiple (two) browser cycles:
-
-        [{'expected_browser_cycles': 2, 'extraOptions': [],
-            'name': u'raptor-tp6m-amazon-geckoview-cold', 'lowerIsBetter': True,
-            'alertThreshold': 2.0, 'value': 1776.94, 'browser_cycle': 1,
-            'subtests': [{'name': u'dcf', 'lowerIsBetter': True, 'alertThreshold': 2.0,
-                'value': 818, 'replicates': [818], 'unit': u'ms'}, {'name': u'fcp',
-                'lowerIsBetter': True, 'alertThreshold': 2.0, 'value': 1131, 'shouldAlert': True,
-                'replicates': [1131], 'unit': u'ms'}, {'name': u'fnbpaint', 'lowerIsBetter': True,
-                'alertThreshold': 2.0, 'value': 1056, 'replicates': [1056], 'unit': u'ms'},
-                {'name': u'ttfi', 'lowerIsBetter': True, 'alertThreshold': 2.0, 'value': 18074,
-                'replicates': [18074], 'unit': u'ms'}, {'name': u'loadtime', 'lowerIsBetter': True,
-                'alertThreshold': 2.0, 'value': 1002, 'shouldAlert': True, 'replicates': [1002],
-                'unit': u'ms'}],
-            'cold': True, 'type': u'pageload', 'unit': u'ms'},
-        {'expected_browser_cycles': 2, 'extraOptions': [],
-            'name': u'raptor-tp6m-amazon-geckoview-cold', 'lowerIsBetter': True,
-            'alertThreshold': 2.0, 'value': 840.25, 'browser_cycle': 2,
-            'subtests': [{'name': u'dcf', 'lowerIsBetter': True, 'alertThreshold': 2.0,
-                'value': 462, 'replicates': [462], 'unit': u'ms'}, {'name': u'fcp',
-                'lowerIsBetter': True, 'alertThreshold': 2.0, 'value': 718, 'shouldAlert': True,
-                'replicates': [718], 'unit': u'ms'}, {'name': u'fnbpaint', 'lowerIsBetter': True,
-                'alertThreshold': 2.0, 'value': 676, 'replicates': [676], 'unit': u'ms'},
-                {'name': u'ttfi', 'lowerIsBetter': True, 'alertThreshold': 2.0, 'value': 3084,
-                'replicates': [3084], 'unit': u'ms'}, {'name': u'loadtime', 'lowerIsBetter': True,
-                'alertThreshold': 2.0, 'value': 605, 'shouldAlert': True, 'replicates': [605],
-                'unit': u'ms'}],
-            'cold': True, 'type': u'pageload', 'unit': u'ms'}]
-
-        Need to combine those into a single entry.
         """
-        # check if we actually have any results
         if len(self.results) == 0:
             LOG.info(
                 "error: no raptor test results found, so no need to combine browser cycles"
             )
             return
 
-        # first build a list of entries that need to be combined; and as we do that, mark the
-        # original suite entry as up for deletion, so once combined we know which ones to del
         # note that summarized results are for all tests that were ran in the session, which
         # could include cold and / or warm page-load and / or benchnarks combined
         suites_to_be_combined = []
@@ -1530,8 +1434,6 @@ class RaptorOutput(PerftestOutput):
                 suites_to_be_combined.append({"name": _name, "details": _details})
                 suite["to_be_deleted"] = True
 
-        # now create a new suite entry that will have all the results from
-        # all of the browser cycles, but in one result entry for each test
         combined_suites = {}
 
         for next_suite in suites_to_be_combined:
@@ -1541,7 +1443,6 @@ class RaptorOutput(PerftestOutput):
                 f"combining results from browser cycle {browser_cycle} for {suite_name}"
             )
             if suite_name not in combined_suites:
-                # first browser cycle so just take entire entry to start with
                 combined_suites[suite_name] = next_suite["details"]
                 LOG.info("created new combined result with initial cycle replicates")
                 # remove the 'cold', 'browser_cycle', and 'expected_browser_cycles' info
@@ -1550,13 +1451,10 @@ class RaptorOutput(PerftestOutput):
                 del combined_suites[suite_name]["browser_cycle"]
                 del combined_suites[suite_name]["expected_browser_cycles"]
             else:
-                # subsequent browser cycles, already have an entry; just add subtest replicates
                 for next_subtest in next_suite["details"]["subtests"]:
-                    # find the existing entry for that subtest in our new combined test entry
                     found_subtest = False
                     for combined_subtest in combined_suites[suite_name]["subtests"]:
                         if combined_subtest["name"] == next_subtest["name"]:
-                            # add subtest (measurement type) replicates to the combined entry
                             LOG.info(f"adding replicates for {next_subtest['name']}")
                             combined_subtest["replicates"].extend(
                                 next_subtest["replicates"]
@@ -1571,26 +1469,19 @@ class RaptorOutput(PerftestOutput):
                             "subtests"
                         ].append(next_subtest)
 
-        # now we have a single entry for each test; with all replicates from all browser cycles
         for i, name in enumerate(combined_suites):
             vals = []
             for next_sub in combined_suites[name]["subtests"]:
-                # calculate sub-test results (i.e. each measurement type)
                 next_sub["value"] = filters.median(next_sub["replicates"])
-                # add to vals; vals is used to calculate overall suite result i.e. the
-                # geomean of all of the subtests / measurement types
                 vals.append([next_sub["value"], next_sub["name"]])
 
-            # calculate overall suite result ('value') which is geomean of all measures
             if len(combined_suites[name]["subtests"]) > 1:
                 combined_suites[name]["value"] = self.construct_summary(
                     vals, testname=name
                 )
 
-            # now add the combined suite entry to our overall summarized results!
             self.summarized_results["suites"].append(combined_suites[name])
 
-        # now it is safe to delete the original entries that were made by each cycle
         self.summarized_results["suites"] = [
             item
             for item in self.summarized_results["suites"]
@@ -1636,37 +1527,8 @@ class RaptorOutput(PerftestOutput):
 
 
 class BrowsertimeOutput(PerftestOutput):
-    """class for browsertime output"""
-
     def summarize(self, test_names):
         """
-        Summarize the parsed browsertime test output, and format accordingly so the output can
-        be ingested by Perfherder.
-
-        At this point each entry in self.results for browsertime-pageload tests is in this format:
-
-        {'statistics':{'fcp': {u'p99': 932, u'mdev': 10.0941, u'min': 712, u'p90': 810, u'max':
-        932, u'median': 758, u'p10': 728, u'stddev': 50, u'mean': 769}, 'dcf': {u'p99': 864,
-        u'mdev': 11.6768, u'min': 614, u'p90': 738, u'max': 864, u'median': 670, u'p10': 632,
-        u'stddev': 58, u'mean': 684}, 'fnbpaint': {u'p99': 830, u'mdev': 9.6851, u'min': 616,
-        u'p90': 719, u'max': 830, u'median': 668, u'p10': 642, u'stddev': 48, u'mean': 680},
-        'loadtime': {u'p99': 5818, u'mdev': 111.7028, u'min': 3220, u'p90': 4450, u'max': 5818,
-        u'median': 3476, u'p10': 3241, u'stddev': 559, u'mean': 3642}}, 'name':
-        'raptor-tp6-guardian-firefox', 'url': 'https://www.theguardian.co.uk', 'lower_is_better':
-        True, 'measurements': {'fcp': [932, 744, 744, 810, 712, 775, 759, 744, 777, 739, 809, 906,
-        734, 742, 760, 758, 728, 792, 757, 759, 742, 759, 775, 726, 730], 'dcf': [864, 679, 637,
-        662, 652, 651, 710, 679, 646, 689, 686, 845, 670, 694, 632, 703, 670, 738, 633, 703, 614,
-        703, 650, 622, 670], 'fnbpaint': [830, 648, 666, 704, 616, 683, 678, 650, 685, 651, 719,
-        820, 634, 664, 681, 664, 642, 703, 668, 670, 669, 668, 681, 652, 642], 'loadtime': [4450,
-        3592, 3770, 3345, 3453, 3220, 3434, 3621, 3511, 3416, 3430, 5818, 4729, 3406, 3506, 3588,
-        3245, 3381, 3707, 3241, 3595, 3483, 3236, 3390, 3476]}, 'subtest_unit': 'ms', 'bt_ver':
-        '4.9.2-android', 'alert_threshold': 2, 'cold': True, 'type': 'browsertime-pageload',
-        'unit': 'ms', 'browser': "{u'userAgent': u'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.13;
-        rv:70.0) Gecko/20100101 Firefox/70.0', u'windowSize': u'1366x694'}"}
-
-        Now we must process this further and prepare the result for output suitable for perfherder
-        ingestion.
-
         Note: The overall subtest values/results (i.e. for each measurement type) are computed
         from the replicates (geomean by default); the Browsertime-provided statistics are not
         used.
@@ -1697,7 +1559,6 @@ class BrowsertimeOutput(PerftestOutput):
             """
             data = np.asarray(data)
 
-            # Disable kmeans2 empty cluster warnings
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 kmeans, result = kmeans2(
@@ -1705,12 +1566,10 @@ class BrowsertimeOutput(PerftestOutput):
                 )
 
             if len(kmeans) < 2:
-                # Default to a gaussian filter if we didn't get 2 means
                 summary_method = np.mean
                 if method == "geomean":
                     filters.geometric_mean
 
-                # Apply a gaussian filter
                 data = data[
                     np.where(data > summary_method(data) - (np.std(data) * 2))[0]
                 ]
@@ -1760,7 +1619,6 @@ class BrowsertimeOutput(PerftestOutput):
             if alternative_method == "median":
                 subtest["value"] = filters.median(data)
 
-        # converting suites and subtests into lists, and sorting them
         def _process(subtest, method="geomean"):
             if test["type"] == "power":
                 subtest["value"] = filters.mean(subtest["replicates"])
@@ -1777,7 +1635,6 @@ class BrowsertimeOutput(PerftestOutput):
                 if subtest["replicates"]
             ]
 
-            # Duplicate for different summary values if needed
             if self.extra_summary_methods:
                 new_subtests = []
                 for subtest in suite["subtests"]:
@@ -1790,7 +1647,6 @@ class BrowsertimeOutput(PerftestOutput):
                             _process(new_subtest, alternative_method)
                             new_subtests.append(new_subtest)
                     except Exception as e:
-                        # Ignore failures here
                         LOG.info(f"Failed to summarize with alternative methods: {e}")
                         pass
                 suite["subtests"].extend(new_subtests)
@@ -1813,14 +1669,12 @@ class BrowsertimeOutput(PerftestOutput):
 
         LOG.info("preparing browsertime results for output")
 
-        # check if we actually have any results
         if len(self.results) == 0:
             LOG.error(f"no browsertime test results found for {', '.join(test_names)}")
             return
 
         test_results = {"framework": {"name": "browsertime"}}
 
-        # using a mapping so we can have a unique set of results given a name
         suites = {}
 
         for test in self.results:
@@ -1843,7 +1697,6 @@ class BrowsertimeOutput(PerftestOutput):
                 test_name = test_name + "-".join(list(missing))
 
                 if prev_name == test_name:
-                    # Kill the loop if we get the same name again
                     break
                 else:
                     prev_name = test_name
@@ -1860,12 +1713,10 @@ class BrowsertimeOutput(PerftestOutput):
                     "lowerIsBetter": test["lower_is_better"],
                     "unit": test["unit"],
                     "alertThreshold": float(test["alert_threshold"]),
-                    # like suites, subtests are identified by names
                     "subtests": {},
                 },
             )
 
-            # Add the alert window settings if needed
             for alert_option, schema_name in (
                 ("min_back_window", "minBackWindow"),
                 ("max_back_window", "maxBackWindow"),
@@ -1874,7 +1725,6 @@ class BrowsertimeOutput(PerftestOutput):
                 if test.get(alert_option, None) is not None:
                     suite[schema_name] = int(test[alert_option])
 
-            # Setting shouldAlert to False whenever self.app is any of the chrom* applications
             if self.app in (
                 "chrome",
                 "chrome-m",
@@ -1882,7 +1732,6 @@ class BrowsertimeOutput(PerftestOutput):
                 "cstm-car-m",
             ):
                 suite["shouldAlert"] = False
-            # Check if the test has set optional properties
             if (
                 test.get("alert_change_type", None) is not None
                 and "alertChangeType" not in suite
@@ -1911,8 +1760,6 @@ class BrowsertimeOutput(PerftestOutput):
                     if suite.get(schema_name, None) is not None:
                         subtest[schema_name] = suite[schema_name]
 
-                # if 'alert_on' is set for this particular measurement, then we want to set
-                # the flag in the perfherder output to turn on alerting for this subtest
                 if self.subtest_alert_on is not None:
                     if measurement_name in self.subtest_alert_on:
                         LOG.info(
@@ -2014,12 +1861,10 @@ class BrowsertimeOutput(PerftestOutput):
                     power_subtest["value"] = round(filters.mean(replicates), 2)
                     suite["subtests"].append(power_subtest)
 
-                # summarize results for both benchmark type tests
                 if len(subtests) > 1:
                     suite["value"] = self.construct_summary(vals, testname=test["name"])
                 subtests.sort(key=lambda subtest: subtest["name"])
 
-        # convert suites to list
         suites = [
             (
                 s

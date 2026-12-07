@@ -22,8 +22,8 @@ def _init(command_context):
 @Command("fetch-condprofile", category="testing")
 @CommandArgument("--target-dir", default=None, help="Target directory")
 @CommandArgument("--platform", default=None, help="Platform")
-@CommandArgument("--scenario", default="full", help="Scenario")  # grab choices
-@CommandArgument("--customization", default="default", help="Customization")  # same
+@CommandArgument("--scenario", default="full", help="Scenario")
+@CommandArgument("--customization", default="default", help="Customization")
 @CommandArgument("--task-id", default=None, help="Task ID")
 @CommandArgument("--download-cache", action="store_true", default=True)
 @CommandArgument(

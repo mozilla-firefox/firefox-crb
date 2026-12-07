@@ -87,20 +87,16 @@ def get_browser_test_list(browser_app, run_local):
 
 
 def validate_test_toml(test_details):
-    # validate all required test details were found in the test TOML
     valid_settings = True
 
     for setting in required_settings:
-        # measure setting not required for benchmark type tests
         if setting == "measure" and test_details["type"] == "benchmark":
             continue
         if setting == "scenario_time" and test_details["type"] != "scenario":
             continue
-        # subtest_alert_threshold is optional
         if setting == "subtest_alert_threshold":
             continue
         if test_details.get(setting) is None:
-            # if page-cycles is not specified, it's ok as long as browser-cycles is there
             if (
                 setting == "page-cycles"
                 and test_details.get("browser_cycles") is not None
@@ -114,7 +110,6 @@ def validate_test_toml(test_details):
 
     test_details.setdefault("page_timeout", 30000)
 
-    # if playback is specified, we need more playback settings
     if test_details.get("playback") is not None:
         for setting in playback_settings:
             if test_details.get(setting) is None:
@@ -124,11 +119,7 @@ def validate_test_toml(test_details):
                     f"{test_details['manifest']}"
                 )
 
-    # if 'alert-on' is specified, we need to make sure that the value given is valid
-    # i.e. any 'alert_on' values must be values that exist in the 'measure' toml setting
     if test_details.get("alert_on") is not None:
-        # support with or without spaces, i.e. 'measure = fcp, loadtime' or '= fcp,loadtime'
-        # convert to a list; and remove any spaces
         # when switching to .toml, values are \n separated, convert to a ',' and this will
         # support scenarios where we have older .ini format as well as embedded commas
         # this can also have regexes inside
@@ -137,24 +128,17 @@ def validate_test_toml(test_details):
             for _item in test_details["alert_on"].replace("\n", ",").split(",")
         ]
 
-        # this variable will store all the concrete values for alert_on elements
-        # that have a match in "measure" list
         valid_alerts = []
 
-        # if test is raptor-youtube-playback and measure is empty, use all the tests
         if test_details.get(
             "measure"
         ) is None and "youtube-playback" in test_details.get("name", ""):
             test_details["measure"] = YOUTUBE_PLAYBACK_MEASURE
 
-        # convert "measure" to string, so we can use it inside a regex
         measure_as_string = " ".join(test_details["measure"])
 
-        # now make sure each alert_on value provided is valid
         for alert_on_value in test_details["alert_on"]:
-            # replace the '*' with a valid regex pattern
             alert_on_value_pattern = alert_on_value.replace("*", "[a-zA-Z0-9.@_%]*")
-            # store all elements that have been found in "measure_as_string"
             matches = re.findall(alert_on_value_pattern, measure_as_string)
 
             if len(matches) == 0:
@@ -164,15 +148,10 @@ def validate_test_toml(test_details):
                 )
                 valid_settings = False
             else:
-                # add the matched elements to valid_alerts
                 valid_alerts.extend(matches)
 
-        # replace old alert_on values with valid elements (no more regexes inside)
-        # and also remove duplicates if any, by converting valid_alerts to a 'set' first
         test_details["alert_on"] = sorted(set(valid_alerts))
 
-    # if repository is defined, then a revision also needs to be defined
-    # the path is optional and we'll default to the root of the repo
     if test_details.get("repository", None) is not None:
         if test_details.get("repository_revision", None) is None:
             LOG.error(
@@ -189,9 +168,6 @@ def validate_test_toml(test_details):
 
 
 def add_test_url_params(url, extra_params):
-    # add extra parameters to the test_url query string
-    # the values that already exist are re-written
-
     # urlsplit returns a result as a tuple like (scheme, netloc, path, query, fragment)
     parsed_url = urlsplit(url)
 
@@ -199,12 +175,10 @@ def add_test_url_params(url, extra_params):
     parsed_extra_params = parse_qs(extra_params)
 
     for name, value in parsed_extra_params.items():
-        # overwrite the old value
         parsed_query_params[name] = value
 
     final_query_string = unquote(urlencode(parsed_query_params, doseq=True))
 
-    # reconstruct test_url with the changed query string
     return urlunsplit((
         parsed_url.scheme,
         parsed_url.netloc,
@@ -217,7 +191,6 @@ def add_test_url_params(url, extra_params):
 def write_test_settings_json(args, test_details, oskey):
     # write the legacy test settings json file (no longer read by the harness)
     test_url = transform_platform(test_details["test_url"], oskey)
-    # store the test_url with any {platform} argument replaced
     test_details["test_url"] = test_url
 
     test_settings = {
@@ -244,7 +217,6 @@ def write_test_settings_json(args, test_details, oskey):
                 ]
 
         if test_details.get("alert_on", None) is not None:
-            # alert_on was already converted to list above
             test_settings["raptor-options"]["alert_on"] = test_details["alert_on"]
 
     if test_details.get("page_timeout", None) is not None:
@@ -258,13 +230,11 @@ def write_test_settings_json(args, test_details, oskey):
         "lower_is_better", True
     )
 
-    # support optional subtest unit/lower_is_better fields
     val = test_details.get("subtest_unit", test_settings["raptor-options"]["unit"])
     test_settings["raptor-options"]["subtest_unit"] = val
     subtest_lower_is_better = test_details.get("subtest_lower_is_better")
 
     if subtest_lower_is_better is None:
-        # default to main test values if not set
         test_settings["raptor-options"]["subtest_lower_is_better"] = test_settings[
             "raptor-options"
         ]["lower_is_better"]
@@ -288,7 +258,6 @@ def write_test_settings_json(args, test_details, oskey):
             "screen_capture"
         )
 
-    # if Gecko profiling is enabled, write profiling settings
     if test_details.get("gecko_profile", False):
         threads = ["GeckoMain", "Compositor", "Renderer"]
 
@@ -346,40 +315,14 @@ def write_test_settings_json(args, test_details, oskey):
 
 
 def get_raptor_test_list(args, oskey):
-    """
-    A test toml (i.e. raptor-firefox-tp6.toml) will have one or more subtests inside,
-    each with it's own name ([the-toml-file-test-section]).
-
-    We want the ability to either:
-        - run * all * of the subtests listed inside the test toml; - or -
-        - just run a single one of those subtests that are inside the toml
-
-    A test name is received on the command line. This will either match the name
-    of a single subtest (within an toml) - or - if there's no matching single
-    subtest with that name, then the test name provided might be the name of a
-    test toml itself (i.e. raptor-firefox-tp6) that contains multiple subtests.
-
-    First look for a single matching subtest name in the list of all available tests,
-    and if it's found we will just run that single subtest.
-
-    Then look at the list of all available tests - each available test has a manifest
-    name associated to it - and pull out all subtests whose manifest name matches
-    the test name provided on the command line i.e. run all subtests in a specified toml.
-
-    If no tests are found at all then the test name is invalid.
-    """
     tests_to_run = []
-    # get list of all available tests for the browser we are testing against
     available_tests = get_browser_test_list(args.app, args.run_local)
 
-    # look for single subtest that matches test name provided on cmd line
     for next_test in available_tests:
         if next_test["name"] == args.test:
             tests_to_run.append(next_test)
             break
 
-    # Check to make sure that there isn't another test with the same name
-    # and raise an exception if that happens
     all_tests_available = [
         next_test for next_test in available_tests if next_test["name"] == args.test
     ]
@@ -390,14 +333,11 @@ def get_raptor_test_list(args, oskey):
             f"{[test['manifest'] for test in all_tests_available]}"
         )
 
-    # no matches, so now look for all subtests that come from a test toml
-    # manifest that matches the test name provided on the command line
     if len(tests_to_run) == 0:
         _toml = args.test + ".toml"
         for next_test in available_tests:
             head, tail = os.path.split(next_test["manifest"])
             if tail == _toml:
-                # subtest comes from matching test toml file name, so add it
                 tests_to_run.append(next_test)
 
     if args.collect_perfstats and args.app.lower() not in (
@@ -407,7 +347,6 @@ def get_raptor_test_list(args, oskey):
         for next_test in tests_to_run:
             next_test["perfstats"] = "true"
 
-    # enable live sites if requested with --live-sites
     if args.live_sites:
         for next_test in tests_to_run:
             # set use_live_sites to `true` and disable mitmproxy playback
@@ -415,7 +354,6 @@ def get_raptor_test_list(args, oskey):
             next_test["use_live_sites"] = "true"
             next_test["playback"] = None
 
-    # go through each test and set the page-cycles and page-timeout, and some config flags
     # the page-cycles value in the TOML can be overridden when debug-mode enabled, when
     # gecko-profiling enabled, or when --page-cycles cmd line arg was used (that overrides all)
     for next_test in tests_to_run:
@@ -436,18 +374,15 @@ def get_raptor_test_list(args, oskey):
                 next_test["playback_pageset_manifest"], next_test["name"]
             )
 
-        # Check if either --gecko-profile or --extra-profiler-run is enabled.
         if args.gecko_profile or (
             args.extra_profiler_run and (args.app in GECKO_PROFILER_APPS + TRACE_APPS)
         ):
             if args.gecko_profile:
-                # This is a --gecko-profile run.
                 next_test["gecko_profile"] = True
                 LOG.info("gecko-profiling enabled")
                 max_page_cycles = 3
                 max_browser_cycles = 3
             else:
-                # This is an --extra-profiler-run run.
                 next_test["extra_profiler_run"] = True
                 LOG.info("extra-profiler-run enabled")
                 next_test["extra_profiler_run_browser_cycles"] = 1
@@ -456,7 +391,6 @@ def get_raptor_test_list(args, oskey):
                 else:
                     next_test["extra_profiler_run_page_cycles"] = 1
 
-            # Both --gecko-profiler and --extra-profiler-run shares the same arguments for Firefox.
             if args.app in GECKO_PROFILER_APPS:
                 if (
                     "gecko_profile_entries" in args
@@ -503,8 +437,6 @@ def get_raptor_test_list(args, oskey):
                     next_test["gecko_profile_features"] = args.gecko_profile_features
                     LOG.info(f"gecko-profiling features {args.gecko_profile_features}")
         else:
-            # if the gecko profiler or extra profiler run is not enabled, ignore all of its
-            # settings.
             args.extra_profiler_run = False
             next_test.pop("gecko_profile_entries", None)
             next_test.pop("gecko_profile_interval", None)
@@ -516,9 +448,6 @@ def get_raptor_test_list(args, oskey):
             LOG.info("debug-mode enabled")
             max_page_cycles = 2
 
-        # if --page-cycles was provided on the command line, use that instead of TOML
-        # if just provided in the TOML use that but cap at 3 if gecko-profiling is enabled
-        # (2 in debug mode)
         if args.page_cycles is not None:
             next_test["page_cycles"] = args.page_cycles
             LOG.info(
@@ -531,8 +460,6 @@ def get_raptor_test_list(args, oskey):
                 "gecko-profling is enabled"
             )
 
-        # if --browser-cycles was provided on the command line, use that instead of TOML
-        # if just provided in the TOML use that but cap at 3 if gecko-profiling is enabled
         if args.browser_cycles is not None:
             next_test["browser_cycles"] = args.browser_cycles
             LOG.info(
@@ -546,7 +473,6 @@ def get_raptor_test_list(args, oskey):
                 "gecko-profilng is enabled"
             )
 
-        # if --page-timeout was provided on the command line, use that instead of TOML
         if args.page_timeout is not None:
             LOG.info(
                 f"setting page-timeout to {args.page_timeout} as specified on cmd line"
@@ -555,12 +481,9 @@ def get_raptor_test_list(args, oskey):
 
         _running_cold = False
 
-        # check command line to see if we set cold page load from command line
         if args.cold or next_test.get("cold"):
-            # cold page-load is also enabled by the 'cold' key in the test manifest TOML
             _running_cold = True
         else:
-            # if it's a warm load test ignore browser_cycles if set
             next_test["browser_cycles"] = 1
 
         if _running_cold:
@@ -574,15 +497,11 @@ def get_raptor_test_list(args, oskey):
             else:
                 next_test["page_cycles"] = 1
         else:
-            # when running in warm mode, just set test-cycles to 1 and leave page-cycles as/is
             next_test["cold"] = False
             next_test["expected_browser_cycles"] = 1
 
-        # either warm or cold-mode, initialize the starting current 'browser-cycle'
         next_test["browser_cycle"] = 1
 
-        # if --test-url-params was provided on the command line, add the params to the test_url
-        # provided in the TOML
         if args.test_url_params is not None:
             initial_test_url = next_test["test_url"]
             next_test["test_url"] = add_test_url_params(
@@ -595,13 +514,11 @@ def get_raptor_test_list(args, oskey):
             )
 
         if next_test.get("use_live_sites"):
-            # when using live sites we want to turn off playback
             LOG.info("using live sites so turning playback off!")
             next_test["playback"] = None
             # Only for the legacy raptor-youtube-playback tests, which no longer exist
             if "raptor-youtube-playback" in next_test["name"]:
                 next_test["name"] = next_test["name"] + "-live"
-            # allow a slightly higher page timeout due to remote page loads
             next_test["page_timeout"] = (
                 int(next_test["page_timeout"]) * LIVE_SITE_TIMEOUT_MULTIPLIER
             )
@@ -630,19 +547,15 @@ def get_raptor_test_list(args, oskey):
                 "largestContentfulPaint"
             )
 
-        # convert 'measure =' test TOML line to list
         if next_test.get("measure") is not None:
             _measures = []
             for measure in [m.strip() for m in next_test["measure"].split(",")]:
-                # build the 'measures =' list
                 _measures.append(measure)
             next_test["measure"] = _measures
 
             # if using live sites, don't measure hero element as it only exists in recordings
             if "hero" in next_test["measure"] and next_test.get("use_live_sites"):
-                # remove 'hero' from the 'measures =' list
                 next_test["measure"].remove("hero")
-                # remove the 'hero =' line since no longer measuring hero
                 del next_test["hero"]
 
         if next_test.get("support_class", None) is not None:
@@ -658,13 +571,11 @@ def get_raptor_test_list(args, oskey):
             next_test["support_class"] = support_class()
             next_test["support_class"].setup_test(next_test, args)
 
-    # validate the tests and write out the legacy .json test setting files
     if len(tests_to_run) != 0:
         for test in tests_to_run:
             if validate_test_toml(test):
                 write_test_settings_json(args, test, oskey)
             else:
-                # test doesn't have valid settings, remove it from available list
                 LOG.info(f"test {test['name']} is not valid due to missing settings")
                 tests_to_run.remove(test)
 

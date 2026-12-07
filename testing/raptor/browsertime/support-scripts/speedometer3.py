@@ -55,10 +55,6 @@ class Speedometer3Support(BasePythonSupport):
             self.profiling = True
 
     def handle_result(self, bt_result, raw_result, **kwargs):
-        """Parse a result for the required results.
-
-        See base_python_support.py for what's expected from this method.
-        """
         for res in raw_result["extras"]:
             sp3_mean_score = round(res["s3"]["score"]["mean"], 3)
             flattened_metrics_s3_internal = flatten(res["s3_internal"], ())
@@ -128,10 +124,6 @@ class Speedometer3Support(BasePythonSupport):
         return subtest
 
     def summarize_test(self, test, suite, **kwargs):
-        """Summarize the measurements found in the test as a suite with subtests.
-
-        See base_python_support.py for what's expected from this method.
-        """
         suite["type"] = "benchmark"
         suite["minBackWindow"] = 24
         suite["maxBackWindow"] = 48
@@ -177,14 +169,6 @@ class Speedometer3Support(BasePythonSupport):
                 subtest["shouldAlert"] = False
 
     def modify_command(self, cmd, test):
-        """Modify the browsertime command for speedometer 3.
-
-        Presently we need to modify the command to accommodate profiling
-        on android devices by modifying the test url to lower the iteration
-        counts.
-
-        """
-
         # Bug 1934266
         # For profiling on android + speedometer3 we set the iteration count to 5.
         # Otherwise the profiles are too large and use too much of the allocated

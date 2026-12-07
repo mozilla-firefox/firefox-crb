@@ -2,10 +2,6 @@
 # This Source Code Form is subject to the terms of the Mozilla Public
 # License, v. 2.0. If a copy of the MPL was not distributed with this file,
 # You can obtain one at http://mozilla.org/MPL/2.0/.
-"""
-run talos tests in a virtualenv
-"""
-
 import copy
 import json
 import multiprocessing
@@ -67,8 +63,6 @@ GeckoProfilerSettings = (
     "gecko_profile_threads",
 )
 
-# TODO: check for running processes on script invocation
-
 
 class TalosOutputParser(OutputParser):
     minidump_regex = re.compile(
@@ -99,12 +93,11 @@ class TalosOutputParser(OutputParser):
         if m:
             self.found_perf_data.append(m.group(1))
 
-        # now let's check if we should retry
         harness_retry_re = TinderBoxPrintRe["harness_error"]["retry_regex"]
         if harness_retry_re.search(line):
             self.critical(f" {line}")
             self.update_worst_log_and_tbpl_levels(CRITICAL, TBPL_RETRY)
-            return  # skip base parse_single_line
+            return
 
         if line.startswith("SUITE-START "):
             SystemResourceMonitor.begin_marker("suite", "")
@@ -123,10 +116,6 @@ class TalosOutputParser(OutputParser):
 
 
 class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
-    """
-    install and run Talos tests
-    """
-
     config_options = (
         [
             [
@@ -318,7 +307,7 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
         kwargs.setdefault("config", {})
         super().__init__(**kwargs)
 
-        self.workdir = self.query_abs_dirs()["abs_work_dir"]  # convenience
+        self.workdir = self.query_abs_dirs()["abs_work_dir"]
 
         self.run_local = self.config.get("run_local")
         self.installer_url = self.config.get("installer_url")
@@ -340,7 +329,7 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
                 try:
                     value = extra_opts[extra_opts.index(arg) + 1]
                 except ValueError:
-                    pass  # Not found
+                    pass
             if value is not None:
                 setattr(self, setting, value)
                 if not self.gecko_profile:
@@ -352,7 +341,6 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
 
     def query_gecko_profile_options(self):
         gecko_results = []
-        # finally, if gecko_profile is set, we add that to the talos options
         if self.gecko_profile:
             gecko_results.append("--gecko-profile")
             for setting in GeckoProfilerSettings:
@@ -376,7 +364,6 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
         return self.abs_dirs
 
     def query_talos_json_config(self):
-        """Return the talos json config."""
         if self.talos_json_config:
             return self.talos_json_config
         if not self.talos_json:
@@ -424,8 +411,6 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
             directory_pieces = directory_pieces[1:]
         path = os.path.join(directory, filename)
 
-        # XXX: ugh, is there a better way to account for multiple encodings than just
-        # trying each of them?
         encodings = ["utf-8", "latin-1"]
         iframe_pattern = re.compile(r'(iframe.*")(\.\./.*\.html)"')
         for encoding in encodings:
@@ -453,9 +438,6 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
                 pass
 
     def query_pagesets_name(self):
-        """Certain suites require external pagesets to be downloaded and
-        extracted.
-        """
         if self.pagesets_name:
             return self.pagesets_name
         if self.query_talos_json_config() and self.suite is not None:
@@ -466,9 +448,6 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
             return self.pagesets_name
 
     def query_benchmark_zip(self):
-        """Certain suites require external benchmarks to be downloaded and
-        extracted.
-        """
         if self.benchmark_zip:
             return self.benchmark_zip
         if self.query_talos_json_config() and self.suite is not None:
@@ -479,9 +458,6 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
             return self.benchmark_zip
 
     def query_webextensions_zip(self):
-        """Certain suites require external WebExtension sets to be downloaded and
-        extracted.
-        """
         if self.webextensions_zip:
             return self.webextensions_zip
         if self.query_talos_json_config() and self.suite is not None:
@@ -492,9 +468,6 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
             return self.webextensions_zip
 
     def get_suite_from_test(self):
-        """Retrieve the talos suite name from a given talos test name."""
-        # running locally, single test name provided instead of suite; go through tests and
-        # find suite name
         suite_name = None
         if self.query_talos_json_config():
             if "-a" in self.config["talos_extra_options"]:
@@ -511,7 +484,6 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
                     ):
                         suite_name = talos_suite
             if not suite_name:
-                # no suite found to contain the specified test, error out
                 self.fatal("Test name is missing or invalid")
         else:
             self.fatal("Talos json config not found, cannot verify suite")
@@ -532,20 +504,16 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
                 )
 
     def talos_options(self, args=None, **kw):
-        """return options to talos"""
-        # binary path
         binary_path = self.binary_path or self.config.get("binary_path")
         if not binary_path:
             msg = """Talos requires a path to the binary.  You can specify binary_path or add
             download-and-extract to your action list."""
             self.fatal(msg)
 
-        # talos options
         options = []
         # talos can't gather data if the process name ends with '.exe'
         if binary_path.endswith(".exe"):
             binary_path = binary_path[:-4]
-        # options overwritten from **kw
         kw_options = {"executablePath": binary_path}
         if "suite" in self.config:
             kw_options["suite"] = self.config["suite"]
@@ -562,13 +530,11 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
         # talos expects tests to be in the format (e.g.) 'ts:tp5:tsvg'
         tests = kw_options.get("activeTests")
         if tests and not isinstance(tests, str):
-            tests = ":".join(tests)  # Talos expects this format
+            tests = ":".join(tests)
             kw_options["activeTests"] = tests
         for key, value in kw_options.items():
             options.extend([f"--{key}", value])
-        # configure profiling options
         options.extend(self.query_gecko_profile_options())
-        # extra arguments
         if args is not None:
             options += args
         if "talos_extra_options" in self.config:
@@ -581,9 +547,7 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
         ):
             options.extend(["--screenshot-on-failure"])
 
-        # Add extra_prefs defined by individual test suites in talos.json
         extra_prefs = self.query_suite_extra_prefs()
-        # Add extra_prefs from the configuration
         if self.config["extra_prefs"]:
             extra_prefs.extend(self.config["extra_prefs"])
 
@@ -599,23 +563,18 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
         return options
 
     def populate_webroot(self):
-        """Populate the production test machines' webroots"""
         self.talos_path = os.path.join(
             self.query_abs_dirs()["abs_test_install_dir"], "talos"
         )
 
-        # need to determine if talos pageset is required to be downloaded
         if self.config.get("run_local") and "talos_extra_options" in self.config:
-            # talos initiated locally, get and verify test/suite from cmd line
             self.talos_path = os.path.dirname(self.talos_json)
             if (
                 "-a" in self.config["talos_extra_options"]
                 or "--activeTests" in self.config["talos_extra_options"]
             ):
-                # test name (-a or --activeTests) specified, find out what suite it is a part of
                 self.suite = self.get_suite_from_test()
             elif "--suite" in self.config["talos_extra_options"]:
-                # --suite specified, get suite from cmd line and ensure is valid
                 suite_name_index = (
                     self.config["talos_extra_options"].index("--suite") + 1
                 )
@@ -625,7 +584,6 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
                 else:
                     self.fatal("Suite name not provided")
         else:
-            # talos initiated in production via mozharness
             self.suite = self.config["suite"]
 
         tooltool_artifacts = []
@@ -669,8 +627,6 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
                 "dest": webextension_dest,
             })
 
-        # now that have the suite name, check if artifact is required, if so download it
-        # the --no-download option will override this
         for artifact in tooltool_artifacts:
             if "--no-download" not in self.config.get("talos_extra_options", []):
                 self.info(f"Downloading {artifact} with tooltool...")
@@ -698,7 +654,6 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
                     f"Not downloading {artifact} because the no-download option was specified"
                 )
 
-        # if running webkit tests locally, need to copy webkit source into talos/tests
         if self.config.get("run_local") and (
             "stylebench" in self.suite or "motionmark" in self.suite
         ):
@@ -720,9 +675,6 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
             shutil.copytree(src, dest)
         except Exception:
             self.critical(f"Error copying webkit benchmarks from {src} to {dest}")
-
-    # Action methods. {{{1
-    # clobber defined in BaseScript
 
     def download_and_extract(self, extract_dirs=None, suite_categories=None):
         # Use in-tree wptserve for Python 3.10 compatibility
@@ -772,7 +724,6 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
             sys.path.append(_path)
             return
 
-        # virtualenv doesn't already exist so create it
         # install mozbase first, so we use in-tree versions
         # Additionally, decide where to pull talos requirements from.
         if not self.run_local:
@@ -796,8 +747,6 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
             editable=True,
         )
         super().create_virtualenv()
-        # talos in harness requires what else is
-        # listed in talos requirements.txt file.
         self.install_module(requirements=[talos_requirements])
 
     def _validate_treeherder_data(self, parser):
@@ -831,9 +780,6 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
             parser.update_worst_log_and_tbpl_levels(CRITICAL, TBPL_FAILURE)
 
     def run_tests(self, args=None, **kw):
-        """run Talos tests"""
-
-        # get talos options
         options = self.talos_options(args=args, **kw)
 
         python = self.query_python_path()
@@ -852,7 +798,6 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
         if not os.path.isdir(env["MOZ_UPLOAD_DIR"]):
             self.mkdir_p(env["MOZ_UPLOAD_DIR"])
         env = self.query_env(partial_env=env, log_level=INFO)
-        # adjust PYTHONPATH to be able to use talos as a python package
         if "PYTHONPATH" in env:
             env["PYTHONPATH"] = self.talos_path + os.pathsep + env["PYTHONPATH"]
         else:
@@ -864,13 +809,9 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
         if self.obj_path is not None:
             env["MOZ_DEVELOPER_OBJ_DIR"] = self.obj_path
 
-        # sets a timeout for how long talos should run without output
         output_timeout = self.config.get("talos_output_timeout", 3600)
-        # run talos tests
         run_tests = os.path.join(self.talos_path, "talos", "run_tests.py")
 
-        # Dynamically set the log level based on the talos config for consistency
-        # throughout the test
         mozlog_opts = [f"--log-tbpl-level={self.config['log_level']}"]
 
         if not self.run_local and "suite" in self.config:
@@ -906,7 +847,6 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
                 self.run_command(["ls", "-l", item])
 
         if self.return_code not in [0]:
-            # update the worst log level and tbpl status
             log_level = ERROR
             tbpl_level = TBPL_FAILURE
             if self.return_code == 1:
@@ -921,7 +861,6 @@ class Talos(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
             if not self.gecko_profile:
                 self._validate_treeherder_data(parser)
                 if not self.run_local:
-                    # copy results to upload dir so they are included as an artifact
                     dest = os.path.join(env["MOZ_UPLOAD_DIR"], "perfherder-data.json")
                     self._artifact_perf_data(parser, dest)
 

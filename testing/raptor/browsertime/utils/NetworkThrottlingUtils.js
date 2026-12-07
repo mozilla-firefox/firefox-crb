@@ -9,12 +9,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "resource://devtools/shared/network-observer/NetworkObserver.sys.mjs",
 });
 
-/**
- * The NetworkThrottler uses the dev tools NetworkObserver to provide api to throttle all network activity.
- * This can be used to fix network conditions in browsertime pageload tests.
- *
- */
-
 // A minimal struct for onNetworkEvent handling
 class NetworkEventRecord {
   addCacheDetails() {}

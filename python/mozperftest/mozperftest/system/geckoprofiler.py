@@ -99,7 +99,6 @@ class GeckoProfilerController:
         return pkg
 
     def start(self, geckoprofiler_opts=None):
-        """Create a temporary geckoview-config.yaml on device and enable startup profiling."""
         default_opts = (
             MARKERS_ONLY_GECKOPROFILER_OPTS
             if self.markers_only
@@ -168,7 +167,6 @@ class GeckoProfilerController:
         if not self.profiling_active:
             raise GeckoProfilerNotActiveError("No active profiling session found")
 
-        # Use content provider to stop profiling and stream raw profile data
         # This command blocks until the profile data is fully streamed
         prefix = GECKO_MARKERS_PROFILE_PREFIX if self.markers_only else "profile-"
         output_filename = f"{prefix}{index}.json"
@@ -244,8 +242,6 @@ class GeckoProfiler(Layer):
         return GeckoProfilerController(markers_only=markers_only)
 
     def _archive_profiles(self):
-        """Collect Gecko profiles and add to archive."""
-
         if not self.output_dir:
             self.info("No output directory set, skipping profile archiving")
             return
@@ -275,10 +271,6 @@ class GeckoProfiler(Layer):
                 shutil.rmtree(work_dir)
 
     def _cleanup(self):
-        """Cleanup step, called during setup and teardown
-
-        Remove the config files, clear debug app, and unset env flag.
-        """
         self.device.shell(
             f"rm -f {GECKOVIEW_CONFIG_PATH_PREFIX}/*-geckoview-config.yaml"
         )
@@ -291,8 +283,6 @@ class GeckoProfiler(Layer):
         os.environ["MOZPERFTEST_GECKOPROFILE"] = "1"
 
     def teardown(self):
-        """Cleanup on teardown and add profiles to shared archive."""
-        # Collect gecko profiles and add them to a zip file
         self._archive_profiles()
         self._cleanup()
 

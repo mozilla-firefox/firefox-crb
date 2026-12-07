@@ -14,7 +14,6 @@ class RaptorLogger:
         self.logger = ProxyLogger(component)
 
     def set_app(self, app_name):
-        """Sets the app name to prefix messages with."""
         RaptorLogger.app = " [" + app_name + "]"
 
     def exception(self, message, **kwargs):

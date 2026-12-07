@@ -94,7 +94,6 @@ class VideoPlaybackLatency(BasePythonSupport):
             "lastFrame": total_duration_ms - frame_duration_ms,
         }
 
-        # Gather the key frame start times of each page/cycle
         for cycle in raw_result["visualMetrics"]:
             measurement = {}
             for key, frames in cycle["KeyColorFrames"].items():

@@ -50,10 +50,6 @@ this.tabpaint = class extends ExtensionAPI {
     Services.prefs.setIntPref(REDUCE_MOTION_PREF, 1);
     Services.prefs.setIntPref(PROCESS_COUNT_PREF, 1);
 
-    /**
-     * We'll store a callback here to be fired once the target page
-     * reports that it has painted.
-     */
     this.paintCallback = null;
   }
 
@@ -75,13 +71,11 @@ this.tabpaint = class extends ExtensionAPI {
 
     switch (msg.name) {
       case "TabPaint:Go": {
-        // Our document has loaded, and we're off to the races!
         this.go(browser.messageManager, gBrowser, msg.data.target);
         break;
       }
 
       case "TabPaint:Painted": {
-        // Content has reported that it has painted.
         if (!this.paintCallback) {
           throw new Error("TabPaint:Painted fired without a paintCallback set");
         }
@@ -94,14 +88,6 @@ this.tabpaint = class extends ExtensionAPI {
     }
   }
 
-  /**
-   * Start a single run of the test. This will measure the time
-   * to open a new tab from the parent, and then measure the time
-   * to open a new tab from content.
-   *
-   * @param gBrowser (<xul:tabbrowser>)
-   *        The tabbrowser of the window to use.
-   */
   async go(mm, gBrowser, target) {
     let fromParent = await this.openTabFromParent(gBrowser, target);
     let fromContent = await this.openTabFromContent(gBrowser);
@@ -110,12 +96,6 @@ this.tabpaint = class extends ExtensionAPI {
   }
 
   /**
-   * Opens a tab from the parent, waits until it is displayed, then
-   * removes the tab.
-   *
-   * @param gBrowser (<xul:tabbrowser>)
-   *        The tabbrowser of the window to use.
-   *
    * @return Promise
    *         Resolves once the tab has been fully removed. Resolves
    *         with the time (in ms) it took to open the tab from the parent.
@@ -147,9 +127,6 @@ this.tabpaint = class extends ExtensionAPI {
   }
 
   /**
-   * Opens a tab from content, waits until it is displayed, then
-   * removes the tab.
-   *
    * @return Promise
    *         Resolves once the tab has been fully removed. Resolves
    *         with the time (in ms) it took to open the tab from content.
@@ -169,27 +146,12 @@ this.tabpaint = class extends ExtensionAPI {
     return delta;
   }
 
-  /**
-   * Returns a Promise that will resolve once the next tab reports
-   * it has shown.
-   *
-   * @return Promise
-   */
   whenTabShown() {
     return new Promise(resolve => {
       this.paintCallback = resolve;
     });
   }
 
-  /**
-   * Returns a Promise that removes a tab, and resolves once the final
-   * message from that tab has come up.
-   *
-   * @param tab (<xul:tab>)
-   *        The tab to remove.
-   *
-   * @return Promise
-   */
   removeTab(tab) {
     TalosParentProfiler.mark("Tabpaint: Remove Tab");
     return new Promise(resolve => {

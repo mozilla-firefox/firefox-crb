@@ -72,7 +72,6 @@ TREEHERDER_ALERT_TASKS_URL = (
 # but it's more likely that a query is broken and is selecting far too much.
 MAX_PERF_TASKS = 600
 
-# Name of the base category with no variants applied to it
 BASE_CATEGORY_NAME = "base"
 
 
@@ -86,14 +85,10 @@ class InvalidCategoryException(Exception):
 
 
 class UnsupportedRepoException(Exception):
-    """Thrown when pushing to a repo that perf.compare doesn't support."""
-
     pass
 
 
 class InvalidRegressionDetectorQuery(Exception):
-    """Thrown when the detector query produces anything other than 1 task."""
-
     pass
 
 
@@ -357,7 +352,6 @@ class PerfParser(CompareParser):
         return selected_tasks
 
     def get_perf_tasks(base_cmd, all_tg_tasks, perf_categories, query=None):
-        # Convert the categories to tasks
         selected_tasks = set()
         queries = []
 
@@ -372,8 +366,6 @@ class PerfParser(CompareParser):
 
             category_tasks = set()
             for suite in PerfParser.suites:
-                # Either perform a query to get the tasks (recommended), or
-                # use a hardcoded task list
                 suite_queries = category_info["queries"].get(suite)
 
                 category_suite_tasks = set()
@@ -382,12 +374,10 @@ class PerfParser(CompareParser):
 
                     for perf_query in suite_queries:
                         if not category_suite_tasks:
-                            # Get all tasks selected with the first query
                             category_suite_tasks |= PerfParser.get_tasks(
                                 base_cmd, queries, perf_query, all_tg_tasks
                             )
                         else:
-                            # Keep only those tasks that matched in all previous queries
                             category_suite_tasks &= PerfParser.get_tasks(
                                 base_cmd, queries, perf_query, category_suite_tasks
                             )
@@ -410,19 +400,16 @@ class PerfParser(CompareParser):
             if not category_tasks:
                 print(f"Could not find any tasks for category {category}")
             else:
-                # Add the new tasks to the currently selected ones
                 selected_tasks |= category_tasks
 
         return selected_tasks, selected_categories, queries
 
     def _check_app(app, target):
-        """Checks if the app exists in the target."""
         if app.value in target:
             return True
         return False
 
     def _check_platform(platform, target):
-        """Checks if the platform, or it's type exists in the target."""
         if (
             platform.value in target
             or PerfParser.platforms[platform.value]["platform"] in target
@@ -431,7 +418,6 @@ class PerfParser(CompareParser):
         return False
 
     def _build_initial_decision_matrix():
-        # Build first stage of matrix APPS X PLATFORMS
         initial_decision_matrix = []
         for platform in Platforms:
             platform_row = []
@@ -439,7 +425,6 @@ class PerfParser(CompareParser):
                 if PerfParser._check_platform(
                     platform, PerfParser.apps[app.value]["platforms"]
                 ):
-                    # This app can run on this platform
                     platform_row.append(True)
                 else:
                     platform_row.append(False)
@@ -447,8 +432,6 @@ class PerfParser(CompareParser):
         return initial_decision_matrix
 
     def _build_intermediate_decision_matrix():
-        # Second stage of matrix building applies the 2D matrix found above
-        # to each suite
         initial_decision_matrix = PerfParser._build_initial_decision_matrix()
 
         intermediate_decision_matrix = []
@@ -456,7 +439,6 @@ class PerfParser(CompareParser):
             suite_matrix = copy.deepcopy(initial_decision_matrix)
             suite_info = PerfParser.suites[suite.value]
 
-            # Restric the platforms for this suite now
             for platform in Platforms:
                 for app in Apps:
                     runnable = False
@@ -472,10 +454,6 @@ class PerfParser(CompareParser):
         return intermediate_decision_matrix
 
     def _build_variants_matrix():
-        # Third stage is expanding the intermediate matrix
-        # across all the variants (non-expanded). Start with the
-        # intermediate matrix in the list since it provides our
-        # base case with no variants
         intermediate_decision_matrix = PerfParser._build_intermediate_decision_matrix()
 
         variants_matrix = []
@@ -500,7 +478,6 @@ class PerfParser(CompareParser):
                             ):
                                 variant_matrix[suite][platform][app] = False
                 else:
-                    # This variant matrix needs to be completely False
                     variant_matrix[suite] = [
                         [False] * len(platform_row)
                         for platform_row in variant_matrix[suite]
@@ -530,35 +507,25 @@ class PerfParser(CompareParser):
         no variants applied to it. At this stage, it's a catch-all for those
         categories. The query it uses is reduced further in later stages.
         """
-        # Get the variants matrix (see methods above) and the intermediate decision
-        # matrix to act as the base category
         (
             variants_matrix,
             intermediate_decision_matrix,
         ) = PerfParser._build_variants_matrix()
 
-        # Get all possible combinations of the variants
         expanded_variants = [
             variant_combination
             for set_size in range(len(Variants) + 1)
             for variant_combination in itertools.combinations(list(Variants), set_size)
         ]
 
-        # Final stage combines the intermediate matrix with the
-        # expanded variants and leaves a "base" category which
-        # doesn't have any variant specifications (it catches them all)
         decision_matrix = {(BASE_CATEGORY_NAME,): intermediate_decision_matrix}
         for variant_combination in expanded_variants:
             expanded_variant_matrix = []
 
-            # Perform an AND operation on the combination of variants
-            # to determine where this particular combination can run
             for suite in Suites:
                 suite_matrix = []
                 suite_variants = PerfParser.suites[suite.value]["variants"]
 
-                # Disable the variant combination if none of them
-                # are found in the suite
                 disable_variant = not any([
                     variant.value in suite_variants for variant in variant_combination
                 ])
@@ -609,12 +576,8 @@ class PerfParser(CompareParser):
         requested_platforms = kwargs.get("requested_platforms", [])
         requested_apps = kwargs.get("requested_apps", [])
 
-        # Build the base decision matrix
         decision_matrix = PerfParser._build_decision_matrix()
 
-        # Here, the variants are further restricted by the category settings
-        # using the `_skip_with_restrictions` method. This part also handles
-        # explicitly requested platforms, apps, and variants.
         category_decision_matrix = {}
         for category, category_info in PerfParser.categories.items():
             category_matrix = copy.deepcopy(decision_matrix)
@@ -622,8 +585,6 @@ class PerfParser(CompareParser):
             for variant_combination, variant_matrix in decision_matrix.items():
                 variant_runnable = True
                 if BASE_CATEGORY_NAME not in variant_combination:
-                    # Make sure that all portions of the variant combination
-                    # target at least one of the suites in the category
                     tmp_variant_combination = set([
                         v.value for v in variant_combination
                     ])
@@ -637,17 +598,11 @@ class PerfParser(CompareParser):
                             in PerfParser.suites[suite.value]["variants"]
                         ])
                     if tmp_variant_combination:
-                        # If it's not empty, then some variants
-                        # are non-existent
                         variant_runnable = False
 
                 for suite, platform, app in itertools.product(Suites, Platforms, Apps):
                     runnable = variant_runnable
 
-                    # Disable this combination if there are any variant
-                    # restrictions for this suite, or if the user didn't request it
-                    # (and did request some variants). The same is done below with
-                    # the apps, and platforms.
                     if any(
                         PerfParser._skip_with_restrictions(
                             variant.value if not isinstance(variant, str) else variant,
@@ -667,9 +622,6 @@ class PerfParser(CompareParser):
                     ):
                         runnable = False
 
-                    # If the platform is restricted, check if the appropriate
-                    # flags were provided (or appropriate conditions hit). We do
-                    # the same thing for apps below.
                     if (
                         PerfParser.platforms[platform.value].get("restriction", None)
                         is not None
@@ -700,17 +652,14 @@ class PerfParser(CompareParser):
         return category_decision_matrix
 
     def _enable_restriction(restriction, **kwargs):
-        """Used to simplify checking a restriction."""
         return restriction is not None and restriction(**kwargs)
 
     def _category_suites(category_info):
-        """Returns all the suite enum entries in this category."""
         return [suite for suite in Suites if suite.value in category_info["suites"]]
 
     def _add_variant_queries(
         category_info, variant_matrix, variant_combination, platform, queries, app=None
     ):
-        """Used to add the variant queries to various categories."""
         for variant in variant_combination:
             for suite in PerfParser._category_suites(category_info):
                 if (app is not None and variant_matrix[suite][platform][app]) or (
@@ -721,7 +670,6 @@ class PerfParser(CompareParser):
                     )
 
     def _build_categories(category, category_info, category_matrix, **kwargs):
-        """Builds the categories to display."""
         categories = {}
 
         for variant_combination, variant_matrix in category_matrix.items():
@@ -732,8 +680,6 @@ class PerfParser(CompareParser):
                     any(variant_matrix[suite][platform])
                     for suite in PerfParser._category_suites(category_info)
                 ):
-                    # There are no apps available on this platform in either
-                    # of the requested suites
                     continue
 
                 # This code has the effect of restricting all suites to
@@ -784,12 +730,8 @@ class PerfParser(CompareParser):
                         variant_matrix[suite][platform][app]
                         for suite in PerfParser._category_suites(category_info)
                     ):
-                        # This app is not available on the given platform
-                        # for any of the suites
                         continue
 
-                    # Add the queries for the app for any suites that need it and
-                    # the variant queries if needed
                     app_queries = copy.deepcopy(platform_queries)
                     for suite in Suites:
                         if suite.value not in app_queries:
@@ -860,13 +802,11 @@ class PerfParser(CompareParser):
                 # wasn't requested negate it
                 continue
             if variant.value in category:
-                # If this variant is in the category name, skip negations
                 continue
             if not PerfParser._check_platform(
                 category_info["platform"],
                 PerfParser.variants[variant.value]["platforms"],
             ):
-                # Make sure the variant applies to the platform
                 continue
 
             for suite in category_info["suites"]:
@@ -890,11 +830,8 @@ class PerfParser(CompareParser):
                 in category_info["queries"][suite]
                 for suite in category_info["suites"]
             ):
-                # Already added the negations
                 continue
             if category_info.get("app", None) is not None:
-                # We only need to handle this for categories that
-                # don't specify an app
                 continue
 
             if PerfParser.apps[app.value].get("restriction", None) is None:
@@ -904,10 +841,8 @@ class PerfParser(CompareParser):
                 # was provided (checked above), unless this app was requested.
                 requested_apps = kwargs.get("requested_apps", [])
                 if requested_apps and app.value in requested_apps:
-                    # Apps were requested, and this was is included
                     continue
                 elif not requested_apps:
-                    # Apps were not requested, so we should keep this one
                     continue
 
             if PerfParser._enable_restriction(
@@ -944,7 +879,6 @@ class PerfParser(CompareParser):
         """
         categories = {}
 
-        # Setup the restrictions, and ease-of-use variants requested (if any)
         for variant in Variants:
             if PerfParser._enable_restriction(
                 PerfParser.variants[variant.value].get("restriction", None), **kwargs
@@ -953,7 +887,6 @@ class PerfParser(CompareParser):
 
         category_decision_matrix = PerfParser.build_category_matrix(**kwargs)
 
-        # Now produce the categories by finding all the entries that are True
         for category, category_matrix in category_decision_matrix.items():
             categories.update(
                 PerfParser._build_categories(
@@ -961,15 +894,12 @@ class PerfParser(CompareParser):
                 )
             )
 
-        # Handle the restricted app queries, and variant negations
         for category, category_info in categories.items():
             PerfParser._handle_negations(category, category_info, **kwargs)
 
         return categories
 
     def _get_common_test_task_substring(tasks):
-        """Returns the longest common substring among a set of task labels"""
-
         def __substrings(task_label):
             return {
                 task_label[i:j]
@@ -980,7 +910,6 @@ class PerfParser(CompareParser):
         return max(set.intersection(*map(__substrings, tasks)), key=len)
 
     def filter_tasks_by_worker_type(full_task_set_path, tasks, worker_types):
-        """Returns the tasks whose worker type is in worker_types."""
         with full_task_set_path.open() as f:
             full_task_set = json.load(f)
         return [
@@ -1048,7 +977,6 @@ class PerfParser(CompareParser):
         selected_tasks |= set(mwu_task)
 
     def determine_lando_instance(push_to_vcs=False):
-        """Determine the lando instance id that a push will use."""
         return "" if push_to_vcs else get_lando_instance_id(vcs)
 
     def check_cached_revision(selected_tasks, base_commit=None, push_to_vcs=True):
@@ -1072,8 +1000,6 @@ class PerfParser(CompareParser):
 
         The list represents different pushes with different task selections.
 
-        TODO: See if we can request additional tests on a given base revision.
-
         :param selected_tasks list: The list of tasks selected by the user
         :param base_commit str: The base commit to search
         :return: the cached base_revision_treeherder if found, else None
@@ -1088,7 +1014,6 @@ class PerfParser(CompareParser):
         with cache_file.open("r") as f:
             cache_data = json.load(f)
 
-        # Remove expired cache data
         if base_commit is None:
             for cached_base_commit in list(cache_data):
                 if not isinstance(cache_data[cached_base_commit], list):
@@ -1096,12 +1021,10 @@ class PerfParser(CompareParser):
                     # with the previous cache structure
                     cache_data.pop(cached_base_commit)
                 else:
-                    # Go through the pushes, and expire any that are too old
                     new_pushes = []
                     for push in cache_data[cached_base_commit]:
                         if push["date"] > expired_date:
                             new_pushes.append(push)
-                    # If no pushes are left after expiration, expire the base commit
                     if new_pushes:
                         cache_data[cached_base_commit] = new_pushes
                     else:
@@ -1127,11 +1050,6 @@ class PerfParser(CompareParser):
         """
         Save the base revision of treeherder to the cache.
         See "check_cached_revision" for more information about the data structure.
-
-        :param selected_tasks list: The list of tasks selected by the user
-        :param base_commit str: The base commit to save
-        :param push_to_vcs bool: True if the pushes bypass Lando.
-        :return: None
         """
         today = datetime.now().strftime("%Y-%m-%d")
         new_revision = {
@@ -1162,13 +1080,6 @@ class PerfParser(CompareParser):
             json.dump(cache_data, f, indent=4)
 
     def setup_try_config(try_config_params, extra_args):
-        """
-        Setup the try config for a push.
-
-        :param try_config_params dict: The current try config to be modified.
-        :param extra_args list: A list of extra options to add to the tasks being run.
-        :return: None
-        """
         if try_config_params is None:
             try_config_params = {}
 
@@ -1192,8 +1103,6 @@ class PerfParser(CompareParser):
         """
         Get the base push info to add to the commit message so we can link to
         perfcompare from treeherder.
-
-        :param push_to_vcs bool: True if the pushes bypass Lando.
         :return str: The lines to add, empty if we can't find a base push.
         """
         push_info = PerfParser.push_info
@@ -1257,7 +1166,6 @@ class PerfParser(CompareParser):
             vcs, None
         )
 
-        # Build commit message, and limit first line to 200 characters
         selected_categories_msg = ", ".join(selected_categories)
         if len(selected_categories_msg) > 200:
             selected_categories_msg = f"{selected_categories_msg[:200]}...\n...{selected_categories_msg[200:]}"
@@ -1268,7 +1176,6 @@ class PerfParser(CompareParser):
         new_commit_message = msg
         base_commit_message = msg
 
-        # Get the comparator to run
         comparator_klass = get_comparator(comparator)
         comparator_obj = comparator_klass(
             vcs, compare_commit, current_revision_ref, comparator_args
@@ -1329,9 +1236,6 @@ class PerfParser(CompareParser):
                 # When pushing to lando, capturing the log can trigger failures
                 # if the user has not logged in yet
                 if not push_to_vcs:
-                    # XXX Figure out if we can use the `again` selector in some way
-                    # Right now we would need to modify it to be able to do this.
-                    # XXX Fix up the again selector for the perf selector (if it makes sense to)
                     push_data = push_to_try(
                         "perf-again",
                         f"{base_commit_message}",
@@ -1396,7 +1300,6 @@ class PerfParser(CompareParser):
                     "perf",
                     f"{new_commit_message}",
                     metrics,
-                    # XXX Figure out if changing `fuzzy` to `perf` will break something
                     try_task_config=generate_try_task_config(
                         "fuzzy", selected_tasks, params=try_config_params
                     ),
@@ -1423,7 +1326,6 @@ class PerfParser(CompareParser):
                         "perf",
                         f"{new_commit_message}",
                         metrics,
-                        # XXX Figure out if changing `fuzzy` to `perf` will break something
                         try_task_config=generate_try_task_config(
                             "fuzzy", selected_tasks, params=try_config_params
                         ),
@@ -1484,7 +1386,6 @@ class PerfParser(CompareParser):
                 )
             return try_config_params
 
-        # No per-task patterns, fall back to a single rebuild count for all tasks.
         default_rebuilds = {
             categories.get(cat, {}).get("try-config-defaults", {}).get("rebuild", 1)
             for cat in selected_categories
@@ -1516,7 +1417,6 @@ class PerfParser(CompareParser):
         full_task_graph=True,
         **kwargs,
     ):
-        # Setup fzf
         fzf = fzf_bootstrap(update)
 
         if not fzf:
@@ -1558,7 +1458,6 @@ class PerfParser(CompareParser):
                 print(f"Could not find any tasks running on workers: {worker_types}")
                 return
 
-        # Perform the selection, then push to try and return the revisions
         queries = []
         selected_categories = []
         alert_summary_id = kwargs.get("alert")
@@ -1585,7 +1484,6 @@ class PerfParser(CompareParser):
                     f"Not exist tasks: {alert_tasks - set(all_tasks)}\n"
                 )
         elif not show_all:
-            # Expand the categories first
             categories = PerfParser.get_categories(**kwargs)
             PerfParser.build_category_description(base_cmd, categories)
 
@@ -1636,8 +1534,6 @@ class PerfParser(CompareParser):
         )
 
     def run_category_checks():
-        # XXX: Add a jsonschema check for the category definition
-        # Make sure the queries don't specify variants in them
         variant_queries = {
             suite: [
                 PerfParser.variants[variant]["query"]
@@ -1657,7 +1553,6 @@ class PerfParser(CompareParser):
         for category, category_info in PerfParser.categories.items():
             for suite, query in category_info["query"].items():
                 if len(variant_queries[suite]) == 0:
-                    # This suite has no variants
                     continue
                 if any(any(v in q for q in query) for v in variant_queries[suite]):
                     raise InvalidCategoryException(
@@ -1693,8 +1588,6 @@ class PerfParser(CompareParser):
 
 
 def run(**kwargs):
-    # Make sure the categories are following
-    # the rules we've setup
     PerfParser.run_category_checks()
 
     remote = get_try_remote(not kwargs.get("dry_run", False))
@@ -1723,7 +1616,6 @@ def run(**kwargs):
     if not PerfParser.push_info.finished_run:
         return
 
-    # Provide link to perfherder for comparisons now
     if not kwargs.get("single_run", False) and not kwargs.get("dry_run", False):
         repo = PerfParser.push_info.repo
         perfcompare_url = (

@@ -43,7 +43,6 @@ module.exports = logTest(
         context.log.info("Cycle %d, starting the measure", count);
 
         if (background_app) {
-          // Background the application and disable doze for it
           await commands.android.shell(`dumpsys deviceidle whitelist +${app}`);
           await commands.android.shell(`input keyevent 3`);
           await commands.wait.byTime(1000);
@@ -57,14 +56,12 @@ module.exports = logTest(
           }
         }
 
-        // Run the test
         await commands.measure.start("about:blank test");
         context.log.info("Waiting for %d ms for this scenario", scenario_time);
         await commands.wait.byTime(scenario_time);
         await commands.measure.stop();
 
         if (background_app) {
-          // Foreground the application and enable doze again
           await commands.android.shell(`am start --activity-single-top ${app}`);
           await commands.android.shell(`dumpsys deviceidle enable`);
         }

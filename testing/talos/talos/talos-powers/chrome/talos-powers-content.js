@@ -39,7 +39,7 @@ addEventListener(
     Cu.forceShrinkingGC();
     sendSyncMessage("TalosPowersContent:ForceCCAndGC");
   },
-  { wantUntrusted: true } // since we're exposing to unprivileged
+  { wantUntrusted: true }
 );
 
 addEventListener(
@@ -65,7 +65,7 @@ addEventListener(
       new content.CustomEvent("TalosPowersContentFocused", contentEvent)
     );
   },
-  { capture: true, wantUntrusted: true } // since we're exposing to unprivileged
+  { capture: true, wantUntrusted: true }
 );
 
 addEventListener(
@@ -96,7 +96,7 @@ addEventListener(
       }
     );
   },
-  { wantUntrusted: true } // since we're exposing to unprivileged
+  { wantUntrusted: true }
 );
 
 addEventListener(
@@ -114,7 +114,7 @@ addEventListener(
       dump(messages[i].message + "\n");
     }
   },
-  { wantUntrusted: true } // since we're exposing to unprivileged
+  { wantUntrusted: true }
 );
 
 /**
@@ -136,7 +136,7 @@ addEventListener(
       sendAsyncMessage("Talos:ForceQuit", e.detail);
     }
   },
-  { wantUntrusted: true } // since we're exposing to unprivileged
+  { wantUntrusted: true }
 );
 
 /**
@@ -152,7 +152,7 @@ addEventListener(
       dump("Unable to obtain DOMWindowUtils for TalosPowersWebRenderCapture\n");
     }
   },
-  { wantUntrusted: true } // since we're exposing to unprivileged
+  { wantUntrusted: true }
 );
 
 /* *
@@ -181,7 +181,6 @@ addEventListener(
       content.window.performance.now() +
       Math.random();
 
-    // Listener for the reply from the parent process
     addMessageListener("TalosPowers:ParentExec:ReplyMsg", function done(reply) {
       if (reply.data.id != uniqueMessageId) {
         return;
@@ -189,7 +188,6 @@ addEventListener(
 
       removeMessageListener("TalosPowers:ParentExec:ReplyMsg", done);
 
-      // reply to content via an event
       let contentEvent = Cu.cloneInto(
         {
           bubbles: true,
@@ -202,11 +200,10 @@ addEventListener(
       );
     });
 
-    // Send the query to the parent process
     sendAsyncMessage("TalosPowers:ParentExec:QueryMsg", {
       command: e.detail.command,
       id: uniqueMessageId,
     });
   },
-  { wantUntrusted: true } // since we're exposing to unprivileged
+  { wantUntrusted: true }
 );

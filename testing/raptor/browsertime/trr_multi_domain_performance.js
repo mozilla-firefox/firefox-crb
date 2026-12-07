@@ -30,21 +30,17 @@ module.exports = logTest(
       await commands.wait.byTime(2000);
     }
 
-    // Start measuring
     await commands.measure.start();
     await commands.navigate(url);
 
-    // Wait for all domains to load (or fail)
     await commands.wait.byTime(10000);
 
     await commands.measure.stop();
 
-    // Get pageload time
     let pageload_time = await commands.js.run(`
       return (window.performance.timing.loadEventEnd - window.performance.timing.navigationStart);
     `);
 
-    // Extract timing data from the page
     let timing_data = await commands.js.run(`
       const entries = window.performance.getEntriesByType('resource');
 

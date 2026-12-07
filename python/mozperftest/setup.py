@@ -25,7 +25,6 @@ setup(
     description="Mozilla's mach perftest command",
     classifiers=["Programming Language :: Python :: 3 :: Only"],
     python_requires=">=3.10",
-    # Get strings from http://pypi.python.org/pypi?%3Aaction=list_classifiers
     keywords="",
     author="Mozilla Performance Test Engineering Team",
     author_email="tools@lists.mozilla.org",

@@ -38,7 +38,6 @@ function runTest(testName, canvasType, videoUri) {
       dump("[talos offscreen-canvas-webcodecs result] " + msg);
 
       if (window.tpRecordTime) {
-        // Within talos - report the results
         tpRecordTime(value, 0, name);
       } else {
         alert(msg);
@@ -48,7 +47,6 @@ function runTest(testName, canvasType, videoUri) {
       let msg = "caught error " + e;
       dump("[talos offscreen-canvas-webcodecs result] " + msg);
       if (window.tpRecordTime) {
-        // Within talos - report the results
         tpRecordTime("", 0, "");
       } else {
         alert(msg);

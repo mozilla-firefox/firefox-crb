@@ -163,24 +163,12 @@ TalosPowersService.prototype = {
     });
   },
 
-  /**
-   * Add a parent process marker to the profiler to indicate the subtest duration.
-   *
-   * @param marker (string, optional)
-   *        Marker name.
-   */
   profilerSubtestEnd(marker = null, startTime = undefined) {
     if (marker) {
       this.addIntervalMarker(marker, startTime ?? profilerSubtestStartTime);
     }
   },
 
-  /**
-   * * Add a parent process marker to the profiler to indicate the start of the subtest.
-   *
-   * @param marker (string, optional)
-   *        Marker name.
-   */
   profilerSubtestStart(marker = null) {
     profilerSubtestStartTime = ChromeUtils.now();
 
@@ -189,11 +177,6 @@ TalosPowersService.prototype = {
     }
   },
 
-  /**
-   * Adds an instant marker to the Profile in the parent process.
-   *
-   * @param marker (string)  A marker to set.
-   */
   addInstantMarker(marker) {
     ChromeUtils.addProfilerMarker("Talos", { category: "Test" }, marker);
   },
@@ -232,7 +215,6 @@ TalosPowersService.prototype = {
       }
 
       case "Profiler:Finish": {
-        // The test is done. Dump the profile.
         this.profilerFinish(data.profileDir, data.profileFile).then(() => {
           mm.sendAsyncMessage(ACK_NAME, { name });
         });
@@ -364,15 +346,6 @@ TalosPowersService.prototype = {
   // To add a service: add a method at ParentExecServices here, then at the content:
   // <script src="resource://talos-powers/TalosPowersContent.js"></script>
   // and then e.g. TalosPowersParent.exec("sampleParentService", myArg, myCallback)
-  // Sample service:
-  /*
-    // arg: anything. return: sample reply
-    sampleParentService: function(arg, callback, win) {
-      win.setTimeout(function() {
-        callback("sample reply for: " + arg);
-      }, 500);
-    },
-  */
   ParentExecServices: {
     ping(arg, callback) {
       callback();

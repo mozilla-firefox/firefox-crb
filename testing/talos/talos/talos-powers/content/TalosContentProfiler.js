@@ -28,25 +28,14 @@ var TalosContentProfiler;
   // initFromURLQueryParams.
   var initted = false;
 
-  // The subtest name that beginTest() was called with.
   var currentTest = "unknown";
 
-  // Profiler settings.
   var interval, entries, featuresArray, threadsArray, profileDir;
 
   /**
    * Emits a TalosContentProfiler prefixed event and then returns a Promise
    * that resolves once a corresponding acknowledgement event is
    * dispatched on our document.
-   *
-   * @param name
-   *        The name of the event that will be TalosContentProfiler prefixed and
-   *        eventually sent to the parent.
-   * @param data (optional)
-   *        The data that will be sent to the parent.
-   * @returns Promise
-   *        Resolves when a corresponding acknowledgement event is dispatched
-   *        on this document.
    */
   function sendEventAndWait(name, data = {}) {
     // If we're running as a frame script, we can send messages directly to
@@ -94,15 +83,6 @@ var TalosContentProfiler;
     });
   }
 
-  /**
-   * Parses an url query string into a JS object.
-   *
-   * @param locationSearch (string)
-   *        The location string to parse.
-   * @returns Object
-   *        The GET params from the location string as
-   *        key-value pairs in the Object.
-   */
   function searchToObject(locationSearch) {
     var pairs = locationSearch.substring(1).split("&");
     var result = {};
@@ -119,8 +99,6 @@ var TalosContentProfiler;
 
   TalosContentProfiler = {
     /**
-     * Initialize the profiler using profiler settings supplied in a JS object.
-     *
      * @param obj (object)
      *   The following properties on the object are respected:
      *     gecko_profile_interval (int)
@@ -157,12 +135,6 @@ var TalosContentProfiler;
       }
     },
 
-    /**
-     * Initialize the profiler using a string from a location string.
-     *
-     * @param locationSearch (string)
-     *        The location string to initialize with.
-     */
     initFromURLQueryParams(locationSearch) {
       this.initFromObject(searchToObject(locationSearch));
     },
@@ -171,10 +143,7 @@ var TalosContentProfiler;
      * A Talos test is about to start. This will return a Promise that
      * resolves once the Profiler has been initialized.
      *
-     * @param testName (string)
-     *        The name of the test to use in Profiler markers.
      * @returns Promise
-     *        Resolves once the Gecko Profiler has been initialized.
      *        If the TalosContentProfiler is not initialized, then this resolves
      *        without doing anything.
      */
@@ -230,14 +199,10 @@ var TalosContentProfiler;
     /**
      * Add a marker to the profiler to indicate the start of the subtest.
      *
-     * @param marker (string, optional)
-     *        If non-empty, will set an instant marker immediately.
      * @param inittedInParent (bool, optional)
      *        If true, it is assumed that the parent has already started profiling
      *        for us, and we can skip the initialization check. This is usually
      *        true for pageloader tests.
-     * @returns Promise
-     *        Resolves once the marker has been set.
      */
     subtestStart(marker = "", inittedInParent = false) {
       if (initted || inittedInParent) {
@@ -249,8 +214,6 @@ var TalosContentProfiler;
     /**
      * Add a marker to the profiler to indicate the subtest duration.
      *
-     * @param marker (string, optional)
-     *        If non-empty, will set a marker immediately.
      * @param inittedInParent (bool, optional)
      *        If true, it is assumed that the parent has already started profiling
      *        for us, and we can skip the initialization check. This is usually
@@ -258,8 +221,6 @@ var TalosContentProfiler;
      * @param startTime (number, optional)
      *        Start time of the interval profile marker. If undefined, the
      *        time of the last subtestStart() is used.
-     * @returns Promise
-     *        Resolves once the marker has been set.
      */
     subtestEnd(marker = "", inittedInParent = false, startTime = undefined) {
       if (initted || inittedInParent) {
@@ -272,8 +233,6 @@ var TalosContentProfiler;
     /**
      * Adds a marker to the profile.
      *
-     * @param marker (string)
-     *        If non-empty, will set a marker immediately.
      * @param inittedInParent (bool, optional)
      *        If true, it is assumed that the parent has already started profiling
      *        for us, and we can skip the initialization check. This is usually
@@ -281,12 +240,9 @@ var TalosContentProfiler;
      * @param startTime (number, optional)
      *        Start time, used to create an interval profile marker. If
      *        undefined, a single instance marker will be placed.
-     * @returns Promise
-     *          Resolves once the marker has been set.
      */
     mark(marker, inittedInParent = false, startTime = undefined) {
       if (initted || inittedInParent) {
-        // If marker is omitted, just use the test name
         if (!marker) {
           marker = currentTest;
         }

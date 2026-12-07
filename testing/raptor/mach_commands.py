@@ -2,10 +2,6 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-# Originally taken from /talos/mach_commands.py
-
-# Integrates raptor mozharness with mach
-
 import json
 import logging
 import os
@@ -25,15 +21,6 @@ ANDROID_BROWSERS = ["geckoview", "refbrow", "fenix", "chrome-m", "cstm-car-m"]
 
 class RaptorRunner(MozbuildObject):
     def run_test(self, raptor_args, kwargs):
-        """Setup and run mozharness.
-
-        We want to do a few things before running Raptor:
-
-        1. Check the Python version
-        2. Make and write the config for Raptor mozharness
-        3. Run the in-tree mozharness
-        """
-        # Validate that the user is using a supported python version before doing anything else
         max_py_major, max_py_minor = 3, 13
         sys_maj, sys_min = sys.version_info.major, sys.version_info.minor
         if sys_min > max_py_minor:
@@ -177,21 +164,17 @@ class RaptorRunner(MozbuildObject):
                     return _get_browsertime_package()["_from"]
 
             def _should_install():
-                # If ffmpeg doesn't exist in the .mozbuild directory,
-                # then we should install
                 btime_cache = os.path.join(self.config["mozbuild_path"], "browsertime")
                 if not os.path.exists(btime_cache) or not any([
                     "ffmpeg" in cache_dir for cache_dir in os.listdir(btime_cache)
                 ]):
                     return True
 
-                # If browsertime doesn't exist, install it
                 if not os.path.exists(
                     self.config["browsertime_browsertimejs"]
                 ) or not os.path.exists(self.config["browsertime_vismet_script"]):
                     return True
 
-                # Browsertime exists, check if it's outdated
                 with open(
                     os.path.join(self.topsrcdir, "tools", "browsertime", "package.json")
                 ) as new:
@@ -208,10 +191,7 @@ class RaptorRunner(MozbuildObject):
                     _get_browsertime_resolved(),
                 )
 
-            # Check if browsertime scripts exist and try to install them if
-            # they aren't
             if _should_install():
-                # TODO: Make this "integration" nicer in the near future
                 print("Missing browsertime files...attempting to install")
                 subprocess.check_output(
                     [
@@ -262,7 +242,6 @@ class RaptorRunner(MozbuildObject):
 
 
 def setup_node(command_context):
-    """Fetch the pinned node toolchain and install it into the .mozbuild directory."""
     import platform
 
     from mozbuild.artifact_commands import artifact_toolchain
@@ -291,14 +270,12 @@ def setup_node(command_context):
     cache_path = os.path.join(state_dir, "browsertime", f"node-{node_major}")
 
     def __check_for_node():
-        # Check standard locations first
         node_exe = find_node_executable(min_version=Version(f"{node_major}.0.0"))
         if node_exe and (node_exe[0] is not None):
             return node_exe[0]
         if not os.path.exists(cache_path):
             return None
 
-        # Check the browsertime-specific node location next
         node_name = "node"
         if platform.system() == "Windows":
             node_name = "node.exe"
@@ -349,7 +326,7 @@ def setup_node(command_context):
 
 
 def create_parser():
-    sys.path.insert(0, HERE)  # allow to import the raptor package
+    sys.path.insert(0, HERE)
     from raptor.cmdline import create_parser
 
     return create_parser(mach_interface=True)
@@ -364,7 +341,6 @@ def create_parser():
 def run_raptor(command_context, **kwargs):
     build_obj = command_context
 
-    # Setup node for browsertime
     kwargs["browsertime_node"] = setup_node(command_context)
 
     is_android = Conditions.is_android(build_obj) or kwargs["app"] in ANDROID_BROWSERS
@@ -399,7 +375,7 @@ def run_raptor(command_context, **kwargs):
             app=kwargs["binary"],
             verbose=verbose,
             xre=True,
-        ):  # Equivalent to 'run_local' = True.
+        ):
             print(
                 "****************************************************************************"
             )

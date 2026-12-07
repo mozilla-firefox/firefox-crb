@@ -89,7 +89,6 @@ class SimpleperfController:
         self.package_id = None
 
     def _list_jit_files(self):
-        """List the jitdump files that Gecko wrote for simpleperf."""
         if not self.jit_frames or not self.package_id:
             return []
         spew_dir = perf_spew_dir(self.package_id)
@@ -217,11 +216,6 @@ class SimpleperfProfiler(Layer):
         return SimpleperfController(jit_frames=jit_frames)
 
     def setup_simpleperf_path(self):
-        """Sets up and verifies that the simpleperf NDK exists.
-
-        If no simpleperf path is provided, this step will try to install
-        the Android NDK locally.
-        """
         if self.get_arg("path", None) is None:
             import platform
 
@@ -243,7 +237,6 @@ class SimpleperfProfiler(Layer):
 
             self.set_arg("path", Path(android.NDK_PATH, "simpleperf"))
 
-        # Make sure the arm64 binary exists in the NDK path.
         binary_path = Path(
             self.get_arg("path"), "bin", "android", "arm64", "simpleperf"
         )
@@ -253,21 +246,10 @@ class SimpleperfProfiler(Layer):
             )
 
     def _cleanup(self):
-        """Cleanup step, called during setup and teardown.
-
-        Remove any leftover profiles and simpleperf binaries on the device,
-        and also undefine the $MOZPERFTEST_SIMPLEPERF environment variable.
-        """
         self.device.shell("rm -f /data/local/tmp/perf.data /data/local/tmp/simpleperf")
         os.environ.pop("MOZPERFTEST_SIMPLEPERF", None)
 
     def setup(self):
-        """Setup the simpleperf layer
-
-        First verify that the simpleperf NDK and ARM64 binary exists.
-        Next, install the ARM64 simpleperf binary in /data/local/tmp on the device.
-        Finally, define $MOZPERFTEST_SIMPLEPERF to indicate layer is active.
-        """
         self.setup_simpleperf_path()
         self._cleanup()
         self.device.push(
@@ -323,7 +305,6 @@ class SimpleperfProfiler(Layer):
             self.node_path = Path(moz_fetch, "node", "bin", "node")
             self.profiler_node_tools_dir = Path(moz_fetch, "profiler-node-tools")
 
-            # Extracting crashreporter symbols
             zip_path = f"{self.breakpad_symbol_dir}.zip"
             with zipfile.ZipFile(zip_path, "r") as zipf:
                 zipf.extractall(self.breakpad_symbol_dir)
@@ -447,7 +428,6 @@ class SimpleperfProfiler(Layer):
         :param base_dir pathlib.Path: Base directory to preserve relative paths in archive.
         """
 
-        # Archive and export symbolicated profiles
         archive_files(
             symbolicated_profiles,
             self.output_dir,
@@ -476,8 +456,6 @@ class SimpleperfProfiler(Layer):
                 self.output_dir, self.test_name, ["*.data"]
             )
 
-            # For local runs, work_dir will be None,
-
             self.info("Converting perf.data files to symbolicated profile.json files")
             symbolicated_profiles = self._import_perf_data(perf_data, work_dir)
 
@@ -492,7 +470,7 @@ class SimpleperfProfiler(Layer):
 
         finally:
             if work_dir:
-                shutil.rmtree(work_dir)  # Ensure cleanup
+                shutil.rmtree(work_dir)
 
     def teardown(self):
         self._symbolicate()

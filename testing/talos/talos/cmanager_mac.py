@@ -2,8 +2,6 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-"""CounterManager for Mac OSX"""
-
 import subprocess
 import sys
 
@@ -11,9 +9,7 @@ from talos.cmanager_base import CounterManager
 
 
 def GetProcessData(pid):
-    """Runs a ps on the process identified by pid and returns the output line
-    as a list (pid, vsz, rss)
-    """
+    """Returns the ps output line as a list (pid, vsz, rss)"""
     command = ["ps -o pid,vsize,rss -p" + str(pid)]
     try:
         handle = subprocess.Popen(
@@ -35,24 +31,18 @@ def GetProcessData(pid):
 
 
 def GetPrivateBytes(pid):
-    """Return the virtual size (VSZ from ps) of a process, in bytes.
-    This is not private, writeable memory.
-    """
+    """Returns the virtual size (VSZ), not private, writeable memory."""
     psData = GetProcessData(pid)
-    return int(psData[1]) * 1024  # convert to bytes
+    return int(psData[1]) * 1024
 
 
 def GetResidentSize(pid):
-    """Retrieve the current resident memory for a given process"""
     psData = GetProcessData(pid)
-    return int(psData[2]) * 1024  # convert to bytes
+    return int(psData[2]) * 1024
 
 
 class MacCounterManager(CounterManager):
-    """This class manages the monitoring of a process with any number of
-    counters.
-
-    A counter can be any function that takes an argument of one pid and
+    """A counter can be any function that takes an argument of one pid and
     returns a piece of data about that process.
     Some examples are: GetResidentSize and GetPrivateBytes
     """
@@ -74,7 +64,6 @@ class MacCounterManager(CounterManager):
         self.registerCounters(counters)
 
     def getCounterValue(self, counterName):
-        """Returns the last value of the counter 'counterName'"""
         if counterName not in self.registeredCounters:
             print(
                 f"Warning: attempting to collect counter {counterName} and it is not"

@@ -6,7 +6,6 @@ source "$1"/common.sh
 
 TEST_TIME=$2
 
-# waiting for test start signal
 while true; do
     if [ -f "$TESTING_DIR"/test_start.signal ]; then
         break
@@ -31,10 +30,10 @@ collect_resources_at() {
 }
 
 collect_resources_info() {
-    collect_resources_at 0 "01" & # at start
-    collect_resources_at $((TEST_TIME/10)) "02" & # at 10%
-    collect_resources_at $((TEST_TIME/2)) "03" & # at 50%
-    collect_resources_at "$TEST_TIME" "04" # at test end
+    collect_resources_at 0 "01" &
+    collect_resources_at $((TEST_TIME/10)) "02" &
+    collect_resources_at $((TEST_TIME/2)) "03" &
+    collect_resources_at "$TEST_TIME" "04"
 }
 
 print_info "$1" & print_info_pid=$!

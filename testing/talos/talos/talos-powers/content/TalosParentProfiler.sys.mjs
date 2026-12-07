@@ -20,9 +20,7 @@ export const TalosParentProfiler = {
   // state of the Gecko Profiler should only be called after calling either
   // initFromObject or initFromURLQueryParams.
   initted: false,
-  // The subtest name that beginTest() was called with.
   currentTest: "unknown",
-  // Profiler settings.
   interval: undefined,
   entries: undefined,
   featuresArray: undefined,
@@ -30,16 +28,12 @@ export const TalosParentProfiler = {
   profileDir: undefined,
 
   get TalosPowers() {
-    // Use a bit of XPCOM hackery to get at the Talos Powers service
-    // implementation...
     return Cc["@mozilla.org/talos/talos-powers-service;1"].getService(
       Ci.nsISupports
     ).wrappedJSObject;
   },
 
   /**
-   * Initialize the profiler using profiler settings supplied in a JS object.
-   *
    * @param obj (object)
    *   The following properties on the object are respected:
    *     gecko_profile_interval (int)
@@ -76,25 +70,10 @@ export const TalosParentProfiler = {
     }
   },
 
-  /**
-   * Initialize the profiler using a string from a location string.
-   *
-   * @param locationSearch (string)
-   *        The location string to initialize with.
-   */
   initFromURLQueryParams(locationSearch) {
     this.initFromObject(this.searchToObject(locationSearch));
   },
 
-  /**
-   * Parses an url query string into a JS object.
-   *
-   * @param locationSearch (string)
-   *        The location string to parse.
-   * @returns Object
-   *        The GET params from the location string as
-   *        key-value pairs in the Object.
-   */
   searchToObject(locationSearch) {
     let pairs = locationSearch.substring(1).split("&");
     let result = {};
@@ -109,12 +88,6 @@ export const TalosParentProfiler = {
     return result;
   },
 
-  /**
-   * A Talos test is about to start.
-   *
-   * @param testName (string)
-   *        The name of the test to use in Profiler markers.
-   */
   beginTest(testName) {
     if (this.initted) {
       this.currentTest = testName;
@@ -170,10 +143,6 @@ export const TalosParentProfiler = {
     return Promise.resolve();
   },
 
-  /**
-   * Set a marker indicating the start of the subtest.
-   *
-   */
   subtestStart(marker = "") {
     if (this.initted) {
       this.TalosPowers.profilerSubtestStart(marker);
@@ -206,7 +175,6 @@ export const TalosParentProfiler = {
    */
   mark(marker, startTime = undefined) {
     if (this.initted) {
-      // If marker is omitted, just use the test name
       if (!marker) {
         marker = this.currentTest;
       }

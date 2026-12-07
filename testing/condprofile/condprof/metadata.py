@@ -1,7 +1,6 @@
 # This Source Code Form is subject to the terms of the Mozilla Public
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
-"""Manages a metadata file."""
 
 import datetime
 import json
@@ -14,8 +13,6 @@ METADATA_NAME = "condprofile.json"
 
 
 class Metadata(MutableMapping):
-    """dict-like class that holds metadata for a profile."""
-
     def __init__(self, profile_dir):
         self.metadata_file = os.path.join(profile_dir, METADATA_NAME)
         logger.info(f"Reading existing metadata at {self.metadata_file}")
@@ -51,12 +48,11 @@ class Metadata(MutableMapping):
             return "weeks"
         if days < 30 * 6:
             return "months"
-        return "old"  # :)
+        return "old"
 
     def _delta(self, created, updated):
         created = created[:26]
         updated = updated[:26]
-        # tz..
         format = "%Y-%m-%d %H:%M:%S.%f"
         created = datetime.datetime.strptime(created, format)
         updated = datetime.datetime.strptime(updated, format)
@@ -64,20 +60,15 @@ class Metadata(MutableMapping):
         return delta.days
 
     def write(self, **extras):
-        # writing metadata
         logger.info("Creating metadata...")
         self._data.update(**extras)
         ts = str(datetime.datetime.now())
         if "created" not in self._data:
             self._data["created"] = ts
         self._data["updated"] = ts
-        # XXX need android arch version here
         days = self._delta(self._data["created"], self._data["updated"])
         self._data["days"] = days
         self._data["age"] = self._days2age(days)
-        # adding info about the firefox version
-        # XXX build ID ??
-        # XXX android ??
         logger.info(f"Saving metadata file in {self.metadata_file}")
         with open(self.metadata_file, "w") as f:
             f.write(json.dumps(self._data))

@@ -137,7 +137,6 @@ class Options:
 
 for layer in system_layers() + test_layers() + metrics_layers():
     if layer.activated:
-        # add an option to deactivate it
         option_name = f"--no-{layer.name}"
         option_help = f"Deactivates the {layer.name} layer"
     else:
@@ -164,7 +163,6 @@ class PerftestArgumentParser(ArgumentParser):
         ArgumentParser.__init__(
             self, usage=self.__doc__, conflict_handler="resolve", **kwargs
         )
-        # XXX see if this list will vary depending on the flavor & app
         self.oldcwd = os.getcwd()
         self.app = app
         if not self.app and build_obj:
@@ -187,7 +185,6 @@ class PerftestArgumentParser(ArgumentParser):
                 args.append(layer_name)
 
     def get_user_args(self, args):
-        # suppress args that were not provided by the user.
         res = {}
         for key, value in args.items():
             if key not in self.set_by_user:
@@ -196,11 +193,6 @@ class PerftestArgumentParser(ArgumentParser):
         return res
 
     def _parse_known_args(self, arg_strings, namespace, intermixed=False):
-        # at this point, the namespace is filled with default values
-        # defined in the args
-
-        # let's parse what the user really gave us in the CLI
-        # in a new namespace
         # The private _parse_known_args gained `intermixed` (but parse_args did
         # not); detect it rather than gating on version, since it was backported.
         if (
@@ -215,7 +207,6 @@ class PerftestArgumentParser(ArgumentParser):
 
         self.set_by_user = list([name for name, value in user_namespace._get_kwargs()])
 
-        # we can now merge both
         for key, value in user_namespace._get_kwargs():
             setattr(namespace, key, value)
 

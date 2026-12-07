@@ -38,7 +38,6 @@ async function runTest(callback, locationSearch) {
     });
   }
 
-  // Position the initial window and set up profiling...
   const kTargetInnerSize = 425;
   let windowSize = {
     height: window.outerHeight - window.innerHeight + kTargetInnerSize,

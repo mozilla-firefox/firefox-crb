@@ -21,21 +21,10 @@ logger = PerfDocLogger()
 
 
 class Generator:
-    """
-    After each perfdocs directory was validated, the generator uses the templates
-    for each framework, fills them with the test descriptions in config and saves
-    the perfdocs in the form index.md as index file and framework_name.md for
-    each framework.
-    """
-
     def __init__(self, verifier, workspace, generate=False):
         """
-        Initialize the Generator.
-
         :param verifier: Verifier object. It should not be a fresh Verifier object,
         but an initialized one with validate_tree() method already called
-        :param workspace: Path to the top-level checkout directory.
-        :param generate: Flag for generating the documentation
         """
         self._workspace = workspace
         if not self._workspace:
@@ -51,8 +40,6 @@ class Generator:
 
     def build_perfdocs_from_tree(self):
         """
-        Builds up a document for each framework that was found.
-
         :return dict: A dictionary containing a mapping from each framework
             to the document that was built for it, i.e:
             {
@@ -61,7 +48,6 @@ class Generator:
             }
         """
 
-        # Using the verified `perfdocs_tree`, build up the documentation.
         frameworks_info = {}
         for framework in self._perfdocs_tree:
             yaml_content = read_yaml(pathlib.Path(framework["path"], framework["yml"]))
@@ -80,14 +66,11 @@ class Generator:
                     stringify=True,
                 )
 
-            # Gather all tests and descriptions and format them into
-            # documentation content
             documentation = []
             suites = yaml_content["suites"]
             for suite_name in sorted(suites.keys()):
                 suite_info = suites[suite_name]
 
-                # Add the suite section
                 documentation.extend(
                     self._verifier._gatherer.framework_gatherers[
                         yaml_content["name"]
@@ -105,9 +88,6 @@ class Generator:
                     documentation.extend(test_description)
                 documentation.append("")
 
-            # For each framework, we may want to organize the metrics differently
-            # so delegate the complete setup of the metric documentation to the
-            # framework-specific gatherers
             metrics_rst = ""
             if metrics_rst_content:
                 metrics_documentation = gatherer.build_metrics_documentation(
@@ -124,7 +104,6 @@ class Generator:
                     rst_content,
                 )
 
-            # Insert documentation into `.md` file
             framework_rst = re.sub(
                 r"{documentation}", "\n".join(documentation), rst_content
             )
@@ -139,7 +118,6 @@ class Generator:
                 "static": [],
             }
 
-            # For static `.md` file
             for static_file in framework["static"]:
                 if static_file.endswith("md"):
                     frameworks_info[yaml_content["name"]]["static"].append({
@@ -158,12 +136,6 @@ class Generator:
         return frameworks_info
 
     def _create_temp_dir(self):
-        """
-        Create a temp directory as preparation of saving the documentation tree.
-        :return: str the location of perfdocs_tmpdir
-        """
-        # Build the directory that will contain the final result (a tmp dir
-        # that will be moved to the final location afterwards)
         try:
             tmpdir = pathlib.Path(tempfile.mkdtemp())
             perfdocs_tmpdir = pathlib.Path(tmpdir, "generated")
@@ -177,16 +149,9 @@ class Generator:
         return False
 
     def _create_perfdocs(self):
-        """
-        Creates the perfdocs documentation.
-        :return: str path of the temp dir it is saved in
-        """
-        # All directories that are kept in the perfdocs tree are valid,
-        # so use it to build up the documentation.
         framework_docs = self.build_perfdocs_from_tree()
         perfdocs_tmpdir = self._create_temp_dir()
 
-        # Save the documentation files
         frameworks = []
         for framework_name in sorted(framework_docs.keys(), key=str.lower):
             frameworks.append(framework_name)
@@ -216,7 +181,6 @@ class Generator:
                         pathlib.Path(perfdocs_tmpdir, static_name["file"]),
                     )
 
-        # Get the main page and add the framework links to it
         mainpage = read_file(
             pathlib.Path(self.templates_path, "index.md"), stringify=True
         )
@@ -232,13 +196,6 @@ class Generator:
         return perfdocs_tmpdir
 
     def _save_perfdocs(self, perfdocs_tmpdir):
-        """
-        Copies the perfdocs tree after it was saved into the perfdocs_tmpdir
-        :param perfdocs_tmpdir: str location of the temp dir where the
-        perfdocs was saved
-        """
-        # Remove the old docs and copy the new version there without
-        # checking if they need to be regenerated.
         logger.log("Regenerating perfdocs...")
 
         if self.perfdocs_path.exists():
@@ -257,8 +214,6 @@ class Generator:
 
     def generate_perfdocs(self):
         """
-        Generate the performance documentation.
-
         If `self._generate` is True, then the documentation will be regenerated
         without any checks. Otherwise, if it is False, the new documentation will be
         prepare and compare with the existing documentation to determine if
@@ -266,13 +221,6 @@ class Generator:
         """
 
         def get_possibly_changed_files():
-            """
-            Returns files that might have been modified
-            (used to output a linter warning for regeneration)
-            :return: list - files that might have been modified
-            """
-            # Returns files that might have been modified
-            # (used to output a linter warning for regeneration)
             files = []
             for entry in self._perfdocs_tree:
                 files.extend([
@@ -281,10 +229,7 @@ class Generator:
                 ])
             return files
 
-        # Throw a warning if the docs are missing and we are not generating
         if not self.perfdocs_path.exists() and not self._generate:
-            # If they don't exist and we are not generating, then throw
-            # a linting error and exit.
             logger.warning(
                 "PerfDocs need to be regenerated.", files=get_possibly_changed_files()
             )
@@ -294,8 +239,6 @@ class Generator:
         if self._generate:
             self._save_perfdocs(perfdocs_tmpdir)
         elif not are_dirs_equal(perfdocs_tmpdir, self.perfdocs_path):
-            # If we are not generating, then at least check if they
-            # should be regenerated by comparing the directories.
             logger.warning(
                 "PerfDocs are outdated, run `./mach perfdocs --generate` "
                 + "to update them. You can also apply the "

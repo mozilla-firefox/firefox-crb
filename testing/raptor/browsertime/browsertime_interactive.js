@@ -50,13 +50,8 @@ async function stopProfiler(context, commands) {
 }
 
 async function get_command_function(cmd, commands) {
-  /*
-  Converts a string such as `measure.start` into the actual
-  function that is found in the `commands` module.
-
-  XXX: Find a way to share this function between
-  perftest_record.js and browsertime_interactive.js
-  */
+  // XXX: Find a way to share this function between
+  // perftest_record.js and browsertime_interactive.js
   if (cmd == "") {
     throw new Error("A blank command was given.");
   } else if (cmd.endsWith(".")) {
@@ -118,7 +113,6 @@ module.exports = logTest(
     );
     await commands.wait.byTime(post_startup_delay);
 
-    // unpack commands from python
     let cmds = input_cmds.split(";;;");
 
     let measuredCount = commands.measure.result?.length || 0;
@@ -167,7 +161,6 @@ module.exports = logTest(
           }
         }
 
-        // Log the number of pages visited for results parsing
         context.log.info("[] metrics: pages_visited: " + pages_visited);
       });
     }

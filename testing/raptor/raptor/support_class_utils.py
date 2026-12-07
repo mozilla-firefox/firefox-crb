@@ -10,17 +10,11 @@ from base_python_support import BasePythonSupport
 
 
 def import_support_class(path):
-    """This function returns a BasePythonSupport subclass from the given path.
-
-    :param str path: The path pointing to the custom support subclass.
-    :return: A subclass of BasePythonSupport.
-    """
     file = pathlib.Path(path)
 
     if not file.exists():
         raise Exception(f"The support_class path {path} does not exist.")
 
-    # Importing a source file directly
     spec = importlib.util.spec_from_file_location(name=file.name, location=path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

@@ -35,7 +35,6 @@ module.exports = logTest(
 
     commands.js.runPrivileged(script);
 
-    // More than enough time for the connection to be made
     await commands.wait.byTime(1000);
 
     await commands.measure.start();

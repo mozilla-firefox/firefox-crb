@@ -1,7 +1,6 @@
 # This Source Code Form is subject to the terms of the Mozilla Public
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
-"""Helpers to build scenarii"""
 
 from condprof.util import logger
 
@@ -13,8 +12,6 @@ def is_mobile(platform):
 
 
 class TabSwitcher:
-    """Helper used to create tabs and circulate in them."""
-
     def __init__(self, session, options):
         self.handles = None
         self.current = 0
@@ -29,7 +26,6 @@ class TabSwitcher:
         # see https://bugzil.la/1559120
         if self._mobile:
             return
-        # creating tabs
         for i in range(self.num_tabs):
             # see https://github.com/HDE/arsenic/issues/71
             await self.session._request(
@@ -63,7 +59,6 @@ _SCRIPT_TIMEOUT = 10 * 60 * 1000
 
 
 async def execute_async_script(session, script, *args):
-    # switch to the right context if needed
     current_context = await session._request(url="/moz/context", method="GET")
     if current_context != "chrome":
         await session._request(
@@ -104,7 +99,6 @@ async def execute_async_script(session, script, *args):
 async def close_extra_windows(session):
     logger.info("Closing all tabs")
     handles = await session.get_window_handles()
-    # we're closing all tabs except the last one
     for handle in handles[:-1]:
         await session.switch_to_window(handle)
         await session._request(url="/window", method="DELETE")

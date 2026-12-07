@@ -11,13 +11,11 @@ const { PlacesUtils } = ChromeUtils.importESModule(
 let resolve = arguments[3];
 
 try {
-  // Get the number of current bookmarks
   PlacesUtils.promiseBookmarksTree(PlacesUtils.bookmarks.unfiledGuid, {
     includeItemIds: true,
   }).then(root => {
     let count = root.itemsCount;
     let maxBookmarks = arguments[2];
-    // making sure we don't exceed the maximum number of bookmarks
     if (count >= maxBookmarks) {
       let toRemove = count - maxBookmarks + 1;
       console.log("We've reached the maximum number of bookmarks");
@@ -35,7 +33,6 @@ try {
         );
       }
     }
-    // now adding the bookmark
     PlacesUtils.bookmarks
       .insert({
         parentGuid: PlacesUtils.bookmarks.unfiledGuid,

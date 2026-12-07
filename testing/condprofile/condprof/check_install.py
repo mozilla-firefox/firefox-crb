@@ -1,11 +1,6 @@
 # This Source Code Form is subject to the terms of the Mozilla Public
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
-"""Installs dependencies at runtime to simplify deployment.
-
-This module tries to make sure we have all dependencies installed on
-all our environments.
-"""
 
 import os
 import subprocess
@@ -15,7 +10,6 @@ TOPDIR = os.path.join(os.path.dirname(__file__), "..")
 
 
 def install_reqs():
-    """Install local packages and their dependencies in one resolver run."""
     try:
         import arsenic  # NOQA
 
@@ -47,11 +41,6 @@ def install_reqs():
 
 
 def check():
-    """Called by the runner.
-
-    The check function will restart the app after
-    all deps have been installed.
-    """
     if install_reqs():
         os.execl(sys.executable, sys.executable, *sys.argv)
         os._exit(0)

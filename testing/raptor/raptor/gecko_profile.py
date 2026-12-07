@@ -2,10 +2,6 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-"""
-Module to handle Gecko profiling.
-"""
-
 import os
 import tempfile
 import zipfile
@@ -21,22 +17,13 @@ from raptor_profiling import RaptorProfiling, _profile_archive_paths
 
 
 class GeckoProfile(RaptorProfiling):
-    """
-    Handle Gecko profiling.
-
-    This allows us to collect Gecko profiling data and to zip results into one file.
-    """
-
     def __init__(
         self, upload_dir, raptor_config, test_config, source_path_mappings=None
     ):
         super().__init__(upload_dir, raptor_config, test_config, source_path_mappings)
 
-        # define the key in the results json for gecko profiles
         self.profile_entry_string = "geckoProfiles"
 
-        # Each test manifest can specify gecko_profile_interval and entries but they
-        # can be overridden by user input.
         gecko_profile_interval = raptor_config.get(
             "gecko_profile_interval", None
         ) or test_config.get("gecko_profile_interval", 1)
@@ -44,8 +31,6 @@ class GeckoProfile(RaptorProfiling):
             "gecko_profile_entries", None
         ) or test_config.get("gecko_profile_entries", 1000000)
 
-        # We need symbols_path; if it wasn't passed in on cmdline, set it
-        # to use objdir/dist/crashreporter-symbols if none provided
         if (
             not self.raptor_config["symbols_path"]
             and self.raptor_config["run_local"]
@@ -55,15 +40,12 @@ class GeckoProfile(RaptorProfiling):
                 os.environ["MOZ_DEVELOPER_OBJ_DIR"], "dist", "crashreporter-symbols"
             )
 
-        # turn on crash reporter if we have symbols
         os.environ["MOZ_CRASHREPORTER_NO_REPORT"] = "1"
         if self.raptor_config["symbols_path"]:
             os.environ["MOZ_CRASHREPORTER"] = "1"
         else:
             os.environ["MOZ_CRASHREPORTER_DISABLE"] = "1"
 
-        # Make sure no archive already exists in the location where
-        # we plan to output our profiler archive
         self.profile_arcname = os.path.join(
             self.upload_dir, "profile_{}.zip".format(self.test_config["name"])
         )
@@ -95,10 +77,6 @@ class GeckoProfile(RaptorProfiling):
             return False
 
     def symbolicate(self):
-        """
-        Symbolicate Gecko profiling data for all cycles of the test.
-
-        """
         profiles = self.collect_profiles()
         if len(profiles) == 0:
             if self._is_extra_profiler_run:

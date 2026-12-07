@@ -45,7 +45,6 @@ def xrestop(binary="xrestop"):
             f"Unexpected error executing '{subprocess.list2cmdline(command)}':\n{stdout}"
         )
 
-    # process output
     retval = {}
     index = name = pid = None
     for line in stdout.strip().splitlines():
@@ -56,7 +55,6 @@ def xrestop(binary="xrestop"):
             try:
                 pid = int(pid)
             except ValueError:
-                # ignore processes without PIDs
                 index = name = pid = None
                 continue
             index = int(index)
@@ -73,10 +71,7 @@ def xrestop(binary="xrestop"):
 
 
 def GetPrivateBytes(pids):
-    """Calculate the amount of private, writeable memory allocated to a
-    process.
-    This code was adapted from 'pmap.c', part of the procps project.
-    """
+    """Adapted from 'pmap.c', part of the procps project."""
     privateBytes = 0
     for pid in pids:
         mapfile = f"/proc/{pid}/maps"
@@ -84,7 +79,6 @@ def GetPrivateBytes(pids):
             private = 0
 
             for line in maps:
-                # split up
                 (range, line) = line.split(" ", 1)
 
                 (start, end) = range.split("-")
@@ -102,7 +96,6 @@ def GetPrivateBytes(pids):
 
 
 def GetResidentSize(pids):
-    """Retrieve the current resident memory for a given process"""
     # for some reason /proc/PID/stat doesn't give accurate information
     # so we use status instead
 
@@ -119,8 +112,6 @@ def GetResidentSize(pids):
 
 
 def GetXRes(pids):
-    """Returns the total bytes used by X or raises an error if total bytes
-    is not available"""
     XRes = 0
     xres_output = xrestop()
     for pid in pids:
@@ -139,10 +130,7 @@ def GetXRes(pids):
 
 
 class LinuxCounterManager(CounterManager):
-    """This class manages the monitoring of a process with any number of
-    counters.
-
-    A counter can be any function that takes a list of pids (the browser and
+    """A counter can be any function that takes a list of pids (the browser and
     its children) and returns a piece of data about those processes.
     Some examples are: GetResidentSize, GetPrivateBytes and GetXRes
     """
@@ -166,14 +154,12 @@ class LinuxCounterManager(CounterManager):
         self.registerCounters(counters)
 
     def getCounterValue(self, counterName):
-        """Returns the last value of the counter 'counterName'"""
         try:
             return self.registeredCounters[counterName][0](self.pidList())
         except Exception:
             return None
 
     def pidList(self):
-        """Updates the list of PIDs we're interested in"""
         try:
             return [self.process.pid] + [child.pid for child in self.process.children()]
         except Exception:

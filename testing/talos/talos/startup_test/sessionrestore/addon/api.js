@@ -146,7 +146,6 @@ this.sessionrestore = class extends ExtensionAPI {
       let duration = restoreTime - startup_info.process;
       let win = BrowserWindowTracker.getTopWindow();
 
-      // Report data to Talos, if possible.
       dump("__start_report" + duration + "__end_report\n\n");
 
       // Next one is required by the test harness but not used.

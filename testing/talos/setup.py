@@ -28,7 +28,6 @@ setup(
         "Programming Language :: Python :: 2.7",
         "Programming Language :: Python :: 2 :: Only",
     ],
-    # Get strings from http://www.python.org/pypi?%3Aaction=list_classifiers
     author="Mozilla Foundation",
     author_email="tools@lists.mozilla.org",
     url="https://wiki.mozilla.org/Buildbot/Talos",

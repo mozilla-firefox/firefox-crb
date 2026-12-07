@@ -44,8 +44,6 @@ class OutputHandler:
             return
 
         if isinstance(data, dict) and "action" in data:
-            # Retrieve the port number for the proxy server from the logs of
-            # our subprocess.
             m = re.match(r"Proxy running on port (\d+)", data.get("message", ""))
             if m:
                 self.port = int(m.group(1))
@@ -69,8 +67,6 @@ class OutputHandler:
 
 
 class ProxyRunner(Layer):
-    """Use a proxy"""
-
     name = "proxy"
     activated = False
 
@@ -117,7 +113,6 @@ class ProxyRunner(Layer):
         try:
             import mozproxy  # noqa: F401
         except ImportError:
-            # Install mozproxy and its vendored deps.
             mozbase = pathlib.Path(self.mach_cmd.topsrcdir, "testing", "mozbase")
             mozproxy_deps = ["mozinfo", "mozlog", "mozproxy"]
             for i in mozproxy_deps:
@@ -132,7 +127,6 @@ class ProxyRunner(Layer):
         self.metadata = metadata
         replay_file = self.get_arg("file")
 
-        # Check if we have a replay file
         if replay_file is None:
             raise ValueError("Proxy file not provided!!")
 
@@ -200,8 +194,6 @@ class ProxyRunner(Layer):
         self.output_handler.proc = self.proxy
         self.proxy.run()
 
-        # Wait until we've retrieved the proxy server's port number so we can
-        # configure the browser properly.
         port = self.output_handler.wait_for_port()
         if port is None:
             raise ValueError("Unable to retrieve the port number from mozproxy")
@@ -230,7 +222,6 @@ class ProxyRunner(Layer):
         if self.proxy is not None:
             returncode = self.proxy.wait(0)
             if returncode is None:
-                # Process still running, signal it and wait for exit
                 kill_signal = getattr(signal, "CTRL_BREAK_EVENT", signal.SIGINT)
                 os.kill(self.proxy.pid, kill_signal)
                 self.proxy.wait()

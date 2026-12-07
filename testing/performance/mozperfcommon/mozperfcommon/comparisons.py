@@ -6,7 +6,6 @@ import statistics
 
 DEFAULT_COMPARISON = "mean"
 
-# Default number of std. devs. to exceed and trigger a regression
 DEFAULT_THRESHOLD = 10
 
 # Used to estimate std. dev. with median comparisons
@@ -18,7 +17,6 @@ ZERO_SPREAD_PERCENTAGE = 50
 # Magnitude of change needed to trigger extreme regressions for 0-value tests
 ZERO_VALUE_THRESHOLD = 12
 
-# Minimum number of historical values needed to determine the spread
 HISTORICAL_MIN_NUMS = 15
 
 # Number of MADs a new value must be worse than the median of the new values
@@ -113,7 +111,6 @@ def _compare_statistic(
 
     exceeds_variance = None
     if limit is not None:
-        # Only regressions are flagged
         if lower_is_better:
             exceeds_variance = difference > limit
         else:

@@ -57,9 +57,6 @@ def stop(xperf_path, debug=False):
 
 
 def stop_from_config(config_file=None, debug=False, **kwargs):
-    """stop xperf and parse its output, using a JSON config file"""
-
-    # required options and associated error messages
     required = {
         "xperf_path": "xperf_path not given",
         "etl_filename": "No etl_filename given",
@@ -69,26 +66,21 @@ def stop_from_config(config_file=None, debug=False, **kwargs):
             kwargs[key] = None
 
     if config_file:
-        # override options from JSON config file
         kwargs = xtalos.options_from_config(kwargs, config_file)
 
-    # ensure the required options are given
     for key, msg in required.items():
         if not kwargs.get(key):
             raise xtalos.XTalosError(msg)
 
-    # ensure path to xperf actually exists
     if not os.path.exists(kwargs["xperf_path"]):
         raise xtalos.XTalosError(
             f"ERROR: xperf_path '{kwargs['xperf_path']}' does not exist"
         )
 
-    # make calling arguments
     stopargs = {}
     stopargs["xperf_path"] = kwargs["xperf_path"]
     stopargs["debug"] = debug
 
-    # call stop
     stop(**stopargs)
 
     etlparser.etlparser_from_config(
@@ -106,11 +98,9 @@ def stop_from_config(config_file=None, debug=False, **kwargs):
 
 
 def main(args=sys.argv[1:]):
-    # parse command line arguments
     parser = xtalos.XtalosOptions()
     args = parser.parse_args(args)
 
-    # stop xperf
     try:
         stop_from_config(
             config_file=args.configFile,

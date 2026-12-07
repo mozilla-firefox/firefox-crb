@@ -12,11 +12,6 @@ TIME_METRICS = ["Runtime", "Startup", "First", "Worst", "Average", "MainRun", "S
 
 class JetStreamSupport(BasePythonSupport):
     def handle_result(self, bt_result, raw_result, **kwargs):
-        """Parse a result for the required results.
-
-        See base_python_support.py for what's expected from this method.
-        """
-
         score_tracker = {}
 
         for k, v in raw_result["extras"][0]["js3_res"]["tests"].items():
@@ -61,10 +56,6 @@ class JetStreamSupport(BasePythonSupport):
         return subtest
 
     def summarize_test(self, test, suite, **kwargs):
-        """Summarize the measurements found in the test as a suite with subtests.
-
-        See base_python_support.py for what's expected from this method.
-        """
         suite["type"] = "benchmark"
         if suite["subtests"] == {}:
             suite["subtests"] = []
@@ -91,8 +82,4 @@ class JetStreamSupport(BasePythonSupport):
         suite["replicates"] = replicates
 
     def modify_command(self, cmd, test):
-        """Modify the browsertime command to have the appropriate suite name in
-        cases where we have multiple variants/versions
-        """
-
         cmd += ["--browsertime.suite_name", test.get("suite_name")]
