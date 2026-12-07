@@ -6,7 +6,6 @@
   --addon-icon-size: 32px;
   --main-margin-start: var(--space-xlarge);
   --main-margin-end: var(--space-xlarge);
-  --sidebar-width: var(--size-sidebar);
   --z-index-sticky-container: 5;
   --z-index-popup: 10;
 
@@ -24,7 +23,7 @@
     --main-margin-start: var(--space-large);
     --main-margin-end: var(--space-large);
     /* Maintain a main margin so card shadows don't overlap the sidebar. */
-    --sidebar-width: calc(var(--size-sidebar-narrow) - var(--main-margin-start));
+    --sidebar-width: calc(var(--sidebar-width-narrow) - var(--main-margin-start));
   }
 
   /* Hide the label and expand the moz-input-search field when the sidebar is also collapsing. */
