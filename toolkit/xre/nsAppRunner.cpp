@@ -563,53 +563,35 @@ static ArgResult CheckArgExists(const char* aArg) {
 
 bool gSafeMode = false;
 
-enum E10sStatus {
-  kE10sEnabledByDefault,
-  kE10sForceDisabled,
-};
-
-static bool gBrowserTabsRemoteAutostart = false;
-static E10sStatus gBrowserTabsRemoteStatus;
-static bool gBrowserTabsRemoteAutostartInitialized = false;
-
 namespace mozilla {
 
 bool BrowserTabsRemoteAutostart() {
-  if (gBrowserTabsRemoteAutostartInitialized) {
-    return gBrowserTabsRemoteAutostart;
-  }
-  gBrowserTabsRemoteAutostartInitialized = true;
-
-  // If we're not in the parent process, we are running E10s.
-  if (!XRE_IsParentProcess()) {
-    gBrowserTabsRemoteAutostart = true;
-    return gBrowserTabsRemoteAutostart;
-  }
-
-  gBrowserTabsRemoteAutostart = true;
-  E10sStatus status = kE10sEnabledByDefault;
+  static bool sAutostart = [] {
+    // If we're not in the parent process, we are running E10s.
+    if (!XRE_IsParentProcess()) {
+      return true;
+    }
 
 // We are checking to ensure that either MOZILLA_OFFICIAL is undefined or that
 // xpc::AreNonLocalConnectionsDisabled() is true. If either check matches,
 // we move on to check the MOZ_FORCE_DISABLE_E10S environment variable which
 // must equal "1" to proceed with disabling e10s.
 #if defined(MOZILLA_OFFICIAL)
-  bool allowDisablingE10s = xpc::AreNonLocalConnectionsDisabled();
+    bool allowDisablingE10s = xpc::AreNonLocalConnectionsDisabled();
 #else
-  bool allowDisablingE10s = true;
+    bool allowDisablingE10s = true;
 #endif
 
-  if (gBrowserTabsRemoteAutostart && allowDisablingE10s) {
-    const char* forceDisable = PR_GetEnv("MOZ_FORCE_DISABLE_E10S");
-    if (forceDisable && !strcmp(forceDisable, "1")) {
-      gBrowserTabsRemoteAutostart = false;
-      status = kE10sForceDisabled;
+    if (allowDisablingE10s) {
+      const char* forceDisable = PR_GetEnv("MOZ_FORCE_DISABLE_E10S");
+      if (forceDisable && !strcmp(forceDisable, "1")) {
+        return false;
+      }
     }
-  }
 
-  gBrowserTabsRemoteStatus = status;
-
-  return gBrowserTabsRemoteAutostart;
+    return true;
+  }();
+  return sAutostart;
 }
 
 }  // namespace mozilla
@@ -962,11 +944,7 @@ static void EnsureFissionAutostartInitialized() {
 
   if (!BrowserTabsRemoteAutostart()) {
     gFissionAutostart = false;
-    if (gBrowserTabsRemoteStatus == kE10sForceDisabled) {
-      gFissionDecisionStatus = nsIXULRuntime::eFissionDisabledByE10sEnv;
-    } else {
-      gFissionDecisionStatus = nsIXULRuntime::eFissionDisabledByE10sOther;
-    }
+    gFissionDecisionStatus = nsIXULRuntime::eFissionDisabledByE10sEnv;
   } else if (EnvHasValue("MOZ_FORCE_ENABLE_FISSION")) {
     gFissionAutostart = true;
     gFissionDecisionStatus = nsIXULRuntime::eFissionEnabledByEnv;
