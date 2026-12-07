@@ -209,10 +209,9 @@ TEST(ProcessIsolationTest, WorkerOptions)
   nsCOMPtr<nsIPrincipal> nullSecureComPrecursorPrincipal =
       NullPrincipal::CreateWithInheritedAttributes(secureComPrincipal);
 
-  RemoteType extensionRemoteType =
-      ExtensionPolicyService::GetSingleton().UseRemoteExtensions()
-          ? RemoteType(RemoteType::Kind::Extension)
-          : RemoteType::NotRemote();
+  RemoteType extensionRemoteType = ExtensionPolicyService::UseRemoteExtensions()
+                                       ? RemoteType(RemoteType::Kind::Extension)
+                                       : RemoteType::NotRemote();
   RemoteType fileRemoteType =
       StaticPrefs::browser_tabs_remote_separateFileUriProcess()
           ? RemoteType(RemoteType::Kind::File)

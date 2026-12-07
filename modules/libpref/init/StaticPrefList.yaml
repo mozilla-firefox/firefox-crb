@@ -6882,10 +6882,13 @@
 
 # This pref governs whether we run webextensions in a separate process (true)
 # or the parent/main process (false)
+# FIXME: This is not `mirror: once` as xpcshell tests currently don't set prefs
+# before once-prefs are initialized.
 - name: extensions.webextensions.remote
   type: RelaxedAtomicBool
   value: false
   mirror: always
+  do_not_use_directly: true
 
 # Whether to expose the MockExtensionAPI test interface in tests.
 # The interface MockExtensionAPI doesn't represent a real extension API,
