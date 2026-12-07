@@ -1001,6 +1001,10 @@ class QuotaManager final : public BackgroundThreadObject {
   nsresult RemoveCorruptedOrigin(nsIFile& aDirectory,
                                  const OriginMetadata& aOriginMetadata);
 
+  nsresult RecoverCorruptedOrigin(nsIFile& aDirectory,
+                                  const FullOriginMetadata& aFullOriginMetadata,
+                                  bool aForGroup);
+
   using OriginInfosFlatTraversable =
       nsTArray<NotNull<RefPtr<const OriginInfo>>>;
 

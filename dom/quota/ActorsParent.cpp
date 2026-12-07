@@ -4916,10 +4916,17 @@ nsresult QuotaManager::InitializeOrigin(
     return rv;
   }
 
-  QM_TRY(
-      MOZ_TO_RESULT(RemoveCorruptedOrigin(*aDirectory, aFullOriginMetadata)));
+  return RecoverCorruptedOrigin(*aDirectory, aFullOriginMetadata, aForGroup);
+}
 
-  QM_TRY_UNWRAP(DebugOnly<bool> created, EnsureOriginDirectory(*aDirectory));
+nsresult QuotaManager::RecoverCorruptedOrigin(
+    nsIFile& aDirectory, const FullOriginMetadata& aFullOriginMetadata,
+    bool aForGroup) {
+  AssertIsOnIOThread();
+
+  QM_TRY(MOZ_TO_RESULT(RemoveCorruptedOrigin(aDirectory, aFullOriginMetadata)));
+
+  QM_TRY_UNWRAP(DebugOnly<bool> created, EnsureOriginDirectory(aDirectory));
   MOZ_ASSERT(created);
 
   const int64_t timestamp = PR_Now();
@@ -4934,9 +4941,10 @@ nsresult QuotaManager::InitializeOrigin(
           /* aDirty */ false},
       ClientUsageArray(), /* aUsage */ 0, kCurrentQuotaVersion};
 
-  QM_TRY(MOZ_TO_RESULT(CreateDirectoryMetadata2(*aDirectory, metadata)));
+  QM_TRY(MOZ_TO_RESULT(CreateDirectoryMetadata2(aDirectory, metadata)));
 
-  return InitializeOrigin(aDirectory, metadata, aForGroup,
+  int64_t unusedAccessTime = kDefaultLastAccessTime;
+  return InitializeOrigin(&aDirectory, metadata, aForGroup,
                           OriginCacheMap::Inactive(),
                           /* aDeriveAccessTimeFromDisk */ false,
                           unusedAccessTime, /* aOriginIsNew */ true);
@@ -7174,10 +7182,8 @@ QuotaManager::EnsureTemporaryOriginIsInitializedInternal(
         return rv;
       }
 
-      // TODO: The overload without a cache map scans the origin once more
-      // before it recovers it. Recover directly instead of scanning twice.
-      return InitializeOrigin(directory, aMetadata, /* aForGroup */ false,
-                              /* aDeriveAccessTimeFromDisk */ true);
+      return RecoverCorruptedOrigin(*directory, aMetadata,
+                                    /* aForGroup */ false);
     };
 
     OriginMetadata originMetadataWithEncryption = aOriginMetadata;
