@@ -283,6 +283,11 @@ addAccessibleTask(
     is(noKey.accessKey, "", "noKey has no accesskey");
     const key = findAccessibleChildByID(docAcc, "key");
     is(key.accessKey, MAC ? "⌃⌥a" : "Alt+Shift+a", "key has correct accesskey");
+    is(
+      key.firstChild.accessKey,
+      key.accessKey,
+      "Text leaf inherits its action ancestor's accesskey"
+    );
 
     info("Changing accesskey");
     await invokeContentTask(browser, [], () => {
