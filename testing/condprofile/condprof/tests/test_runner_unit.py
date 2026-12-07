@@ -170,7 +170,7 @@ def test_prepare_android_reads_remote_changelog_for_device(
 def test_prepare_skip_logs_avoids_changelog_fetch(firefox, geckodriver, no_network):
     run = _runner(firefox, geckodriver, None, skip_logs=True)
     run.prepare("settled", "default")
-    assert run.changelog == []
+    assert run.changelog is None
     assert no_network[1] == []
 
 
