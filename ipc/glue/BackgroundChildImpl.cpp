@@ -67,7 +67,6 @@ using mozilla::net::PUDPSocketChild;
 using mozilla::dom::PServiceWorkerChild;
 using mozilla::dom::PServiceWorkerContainerChild;
 using mozilla::dom::PServiceWorkerRegistrationChild;
-using mozilla::dom::StorageDBChild;
 using mozilla::dom::cache::PCacheChild;
 using mozilla::dom::cache::PCacheStreamControlChild;
 
@@ -194,23 +193,6 @@ bool BackgroundChildImpl::DeallocPBackgroundLSRequestChild(
   return true;
 }
 
-BackgroundChildImpl::PBackgroundLocalStorageCacheChild*
-BackgroundChildImpl::AllocPBackgroundLocalStorageCacheChild(
-    NotNull<nsIPrincipal*> /*aPrincipal*/, const nsACString& /*aOriginKey*/,
-    const uint32_t& /*aPrivateBrowsingId*/) {
-  MOZ_CRASH(
-      "PBackgroundLocalStorageChild actors should be manually "
-      "constructed!");
-}
-
-bool BackgroundChildImpl::DeallocPBackgroundLocalStorageCacheChild(
-    PBackgroundLocalStorageCacheChild* aActor) {
-  MOZ_ASSERT(aActor);
-
-  delete aActor;
-  return true;
-}
-
 BackgroundChildImpl::PBackgroundLSSimpleRequestChild*
 BackgroundChildImpl::AllocPBackgroundLSSimpleRequestChild(
     const LSSimpleRequestParams& /*aParams*/) {
@@ -224,21 +206,6 @@ bool BackgroundChildImpl::DeallocPBackgroundLSSimpleRequestChild(
   MOZ_ASSERT(aActor);
 
   delete aActor;
-  return true;
-}
-
-BackgroundChildImpl::PBackgroundStorageChild*
-BackgroundChildImpl::AllocPBackgroundStorageChild(
-    const nsAString& /*aProfilePath*/, const uint32_t& /*aPrivateBrowsingId*/) {
-  MOZ_CRASH("PBackgroundStorageChild actors should be manually constructed!");
-}
-
-bool BackgroundChildImpl::DeallocPBackgroundStorageChild(
-    PBackgroundStorageChild* aActor) {
-  MOZ_ASSERT(aActor);
-
-  StorageDBChild* child = static_cast<StorageDBChild*>(aActor);
-  child->ReleaseIPDLReference();
   return true;
 }
 
