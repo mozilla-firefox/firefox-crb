@@ -2755,11 +2755,13 @@ class QuotaClient final : public mozilla::dom::quota::Client {
 
   Result<UsageInfo, nsresult> InitOrigin(PersistenceType aPersistenceType,
                                          const OriginMetadata& aOriginMetadata,
-                                         const AtomicBool& aCanceled) override;
+                                         const AtomicBool& aCanceled,
+                                         bool aOriginIsNew = false) override;
 
   nsresult InitOriginWithoutTracking(PersistenceType aPersistenceType,
                                      const OriginMetadata& aOriginMetadata,
-                                     const AtomicBool& aCanceled) override;
+                                     const AtomicBool& aCanceled,
+                                     bool aOriginIsNew = false) override;
 
   Result<UsageInfo, nsresult> GetUsageForOrigin(
       PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
@@ -8642,7 +8644,7 @@ mozilla::dom::quota::Client::Type QuotaClient::GetType() {
 
 Result<UsageInfo, nsresult> QuotaClient::InitOrigin(
     PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-    const AtomicBool& aCanceled) {
+    const AtomicBool& aCanceled, bool aOriginIsNew) {
   AssertIsOnIOThread();
   MOZ_ASSERT(aPersistenceType == PERSISTENCE_TYPE_DEFAULT ||
              aPersistenceType == PERSISTENCE_TYPE_PRIVATE);
@@ -8800,7 +8802,7 @@ Result<UsageInfo, nsresult> QuotaClient::InitOrigin(
 
 nsresult QuotaClient::InitOriginWithoutTracking(
     PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-    const AtomicBool& aCanceled) {
+    const AtomicBool& aCanceled, bool aOriginIsNew) {
   AssertIsOnIOThread();
 
   // This is called when a storage/permanent/${origin}/ls directory exists. Even
