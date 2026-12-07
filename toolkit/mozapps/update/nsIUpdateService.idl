@@ -748,6 +748,17 @@ interface nsIUpdateProcessor : nsISupports
   boolean getServiceRegKeyExists();
 
   /**
+   * Checks whether the macOS privileged updater helper is applying an update.
+   *
+   * This function should only be called on macOS.
+   *
+   * @returns true if the helper is applying an update, false if it is not.
+   * @throws  NS_ERROR_NOT_IMPLEMENTED
+   *          If this is called on a platform other than macOS.
+   */
+  boolean isElevatedUpdateInProgress();
+
+  /**
   * Attempts to restart the application manually on program exit with the same
   * arguments it was started with, while accepting additional arguments.
   *

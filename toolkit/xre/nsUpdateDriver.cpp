@@ -1018,6 +1018,16 @@ nsUpdateProcessor::GetServiceRegKeyExists(bool* aResult) {
 }
 
 NS_IMETHODIMP
+nsUpdateProcessor::IsElevatedUpdateInProgress(bool* aResult) {
+#ifdef XP_MACOSX
+  *aResult = IsElevatedUpdaterBusy();
+  return NS_OK;
+#else
+  return NS_ERROR_NOT_IMPLEMENTED;
+#endif
+}
+
+NS_IMETHODIMP
 nsUpdateProcessor::AttemptAutomaticApplicationRestartWithLaunchArgs(
     const nsTArray<nsString>& argvExtra, int32_t* pidRet) {
 #ifndef XP_WIN
