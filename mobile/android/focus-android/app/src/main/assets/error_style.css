@@ -36,6 +36,13 @@ ul {
   list-style: round outside none;
 }
 
+#errorImage {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  height: auto;
+}
+
 #errorShortDesc,
 li:not(:last-of-type) {
   /* Margins between the li and buttons below it won't be collapsed. Remove the bottom margin here. */
@@ -101,6 +108,7 @@ button {
   min-height: calc(100% - var(--moz-background-height) - var(--moz-vertical-spacing));
   display: flex;
   flex-direction: column;
+  justify-content: center;
 }
 
 /* On large screen devices (hopefully a 7+ inch tablet, we already center content (see #errorPageContainer above).
