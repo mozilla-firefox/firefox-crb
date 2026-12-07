@@ -1,4 +1,5 @@
 [DEFAULT]
+requirements = "testing/condprofile/condprof/tests/requirements.txt"
 subsuite = "condprof"
 
 ["test_android.py"]
@@ -13,6 +14,8 @@ subsuite = "condprof"
 
 ["test_client.py"]
 
+["test_client_cache.py"]
+
 ["test_creator.py"]
 
 ["test_customization.py"]
@@ -24,6 +27,8 @@ subsuite = "condprof"
 ["test_main.py"]
 
 ["test_metadata.py"]
+
+["test_origin_server.py"]
 
 ["test_patch.py"]
 
