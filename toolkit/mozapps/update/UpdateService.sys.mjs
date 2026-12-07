@@ -1277,6 +1277,25 @@ function isServiceInstalled() {
 }
 
 /**
+ * Determines if the macOS privileged updater helper is applying an update.
+ *
+ * @return  true if the helper is applying an update.
+ */
+function isElevatedUpdateInProgress() {
+  if (AppConstants.platform != "macosx") {
+    return false;
+  }
+  try {
+    return Cc["@mozilla.org/updates/update-processor;1"]
+      .createInstance(Ci.nsIUpdateProcessor)
+      .isElevatedUpdateInProgress();
+  } catch (e) {
+    LOG(`isElevatedUpdateInProgress - unable to check: ${e}`);
+    return false;
+  }
+}
+
+/**
  * Gets the appropriate pending update state. Returns STATE_PENDING_SERVICE,
  * STATE_PENDING_ELEVATE, or STATE_PENDING.
  */
@@ -3210,6 +3229,18 @@ export class UpdateService {
     }
 
     let update = lazy.UM.internal.readyUpdate;
+
+    if (status == STATE_APPLYING && update && isElevatedUpdateInProgress()) {
+      // The application was started while the privileged helper applies the
+      // update. Keep the update and its files for the helper, which records the
+      // result in the status file. A restart then picks up that result.
+      LOG(
+        "UpdateService:#asyncInit - the privileged helper is applying the " +
+          "update. Leaving it in place."
+      );
+      transitionState(Ci.nsIApplicationUpdateService.STATE_PENDING);
+      return;
+    }
 
     if (status == STATE_APPLYING) {
       // This indicates that the background updater service is in either of the

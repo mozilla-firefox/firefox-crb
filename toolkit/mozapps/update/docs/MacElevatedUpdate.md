@@ -16,6 +16,8 @@ Installing the helper with `SMJobBless` stops a helper that is already running, 
 
 Firefox never counts a busy result as a cancellation, however often it happens, so it doesn't give up an update because another one was in the way. When the busy request comes from the same user for the same update directory, it's for the update that the helper is handling, and the updater leaves the status file to the helper. When the helper goes away before it replies, for example because it crashed, the updater records `ELEVATED_UPDATE_HELPER_LOST_ERROR`, which Firefox handles like a dismissed authentication dialog.
 
+Firefox can also be started while the helper applies an update. The status file then says `applying`, which would otherwise make Firefox discard the update as abandoned, remove its files and download it again. While the helper is running, Firefox leaves the update and its files in place and only offers a restart, which picks up the result that the helper records.
+
 ## UI Flowchart
 
 This flow is what the user experiences in order to initiate an elevated update:
