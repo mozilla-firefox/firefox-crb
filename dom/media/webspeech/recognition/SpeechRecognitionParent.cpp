@@ -1106,6 +1106,21 @@ void SpeechRecognitionParent::ProcessAudioStreaming() {
 
   // Flush the end-of-stream tail, then close the utterance in progress.
   TimeStamp finalizeStart = TimeStamp::Now();
+  // The flush decodes the last encoder chunk without the right context the
+  // others get, and after an utterance boundary the decoder and the encoder
+  // caches start empty too: over near-silence, that chunk decodes to a word
+  // nobody said ("I", "Uh."). Appending more than a chunk of silence first
+  // decodes every captured sample as a mid-stream chunk, leaving the flush
+  // only silence. Its events are ignored, so feeding it in one call can't merge
+  // utterances: everything left goes out as one final result below.
+  chunk.SetLength(2 * maxFeed);
+  std::fill(chunk.begin(), chunk.end(), 0.0f);
+  char* padded = lib->parakeet_capi_stream_feed(
+      mCapiStream, chunk.Elements(), AssertedCast<int>(chunk.Length()),
+      nullptr);
+  if (padded) {
+    lib->parakeet_capi_free_string(padded);  // text comes from drain_words
+  }
   char* tail = lib->parakeet_capi_stream_finalize(mCapiStream);
   if (tail) {
     lib->parakeet_capi_free_string(tail);
