@@ -1117,6 +1117,10 @@
     <string name="preferences_sync_category">Choose what to sync</string>
     <!-- Title of the section in account settings that lists the types of data (bookmarks, history, passwords...) the user can choose to sync. These choices only apply to the current device. -->
     <string name="preferences_category_sync_2">Manage what syncs on this device</string>
+    <!-- Message of the notice at the top of the Sync settings explaining that Sync choices now apply to this device only. -->
+    <string name="per_device_sync_notice_message">Your sync choices now apply only to this device.</string>
+    <!-- Label of the link in the per-device Sync notice that opens a support page about how Sync choices work across devices. -->
+    <string name="per_device_sync_notice_learn_more">Learn more</string>
     <!-- Preference title for the toggle that allows user to turn sync on or off for the device they are on -->
     <string name="preferences_enable_sync_title">Sync this device</string>
     <!-- Preference summary for the toggle that turns sync on or off for the device, shown when sync is on. -->
