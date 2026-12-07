@@ -49,7 +49,7 @@ run-if = [
 prefs = ["security.storage.encryption.sqlite.enabled=false"]
 
 ["test_localStorageArchive4upgrade.js"]
-prefs = ["dom.storage.enable_migration_from_unsupported_legacy_implementation=true", "security.storage.encryption.sqlite.enabled=false"]
+prefs = ["security.storage.encryption.sqlite.enabled=false"]
 
 ["test_localStorageArchiveDowngrade.js"]
 prefs = ["security.storage.encryption.sqlite.enabled=false"]
