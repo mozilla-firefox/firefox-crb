@@ -5052,17 +5052,17 @@ nsresult QuotaManager::InitializeRepository(PersistenceType aPersistenceType,
 
 nsresult QuotaManager::InitializeOrigin(
     nsIFile* aDirectory, const FullOriginMetadata& aFullOriginMetadata,
-    bool aForGroup, bool aDeriveAccessTimeFromDisk) {
+    bool aForGroup, bool aDeriveAccessTimeFromDisk, bool aOriginIsNew) {
   int64_t unusedAccessTime = kDefaultLastAccessTime;
   return InitializeOrigin(aDirectory, aFullOriginMetadata, aForGroup,
                           OriginCacheMap::Inactive(), aDeriveAccessTimeFromDisk,
-                          unusedAccessTime);
+                          unusedAccessTime, aOriginIsNew);
 }
 
 nsresult QuotaManager::InitializeOrigin(
     nsIFile* aDirectory, const FullOriginMetadata& aFullOriginMetadata,
     bool aForGroup, OriginCacheMap& aCacheMap, bool aDeriveAccessTimeFromDisk,
-    int64_t& aComputedAccessTime) {
+    int64_t& aComputedAccessTime, bool aOriginIsNew) {
   GECKO_TRACE_SCOPE("dom::quota", "QuotaManager::InitializeOrigin");
 
   QM_LOG(("Starting origin initialization for: %s",
@@ -5149,7 +5149,7 @@ nsresult QuotaManager::InitializeOrigin(
               }
 
               QM_TRY(
-                  ([this, &file, trackQuota, &aFullOriginMetadata,
+                  ([this, &file, trackQuota, aOriginIsNew, &aFullOriginMetadata,
                     &clientUsages,
                     &maxLastModifiedTime]() -> Result<Ok, nsresult> {
                     QM_TRY_INSPECT(const auto& leafName,
@@ -5177,7 +5177,8 @@ nsresult QuotaManager::InitializeOrigin(
                               (*mClients)[clientType]->InitOrigin(
                                   aFullOriginMetadata.mPersistenceType,
                                   aFullOriginMetadata,
-                                  /* aCanceled */ Atomic<bool>(false)));
+                                  /* aCanceled */ Atomic<bool>(false),
+                                  aOriginIsNew));
 
                           MOZ_ASSERT(!clientUsages[clientType]);
 
@@ -5219,7 +5220,8 @@ nsresult QuotaManager::InitializeOrigin(
                                   ->InitOriginWithoutTracking(
                                       aFullOriginMetadata.mPersistenceType,
                                       aFullOriginMetadata,
-                                      /* aCanceled */ Atomic<bool>(false))));
+                                      /* aCanceled */ Atomic<bool>(false),
+                                      aOriginIsNew)));
                         }
 
                         break;
@@ -7565,10 +7567,11 @@ QuotaManager::EnsurePersistentOriginIsInitializedInternal(
           return metadata;
         }()));
 
-    QM_TRY(
-        MOZ_TO_RESULT(InitializeOrigin(directory, fullOriginMetadata,
-                                       /* aForGroup */ false,
-                                       /* aDeriveAccessTimeFromDisk */ true)));
+    QM_TRY(MOZ_TO_RESULT(
+        InitializeOrigin(directory, fullOriginMetadata,
+                         /* aForGroup */ false,
+                         /* aDeriveAccessTimeFromDisk */ true,
+                         /* aOriginIsNew */ created)));
 
     mInitializedOriginsInternal.AppendElement(aOriginMetadata.mOrigin);
 
