@@ -30,7 +30,6 @@
 #include "mozilla/dom/EventTarget.h"
 #include "mozilla/dom/HTMLIFrameElement.h"
 #include "mozilla/dom/LSObject.h"
-#include "mozilla/dom/LocalStorage.h"
 #include "mozilla/dom/MaybeCrossOriginObject.h"
 #include "mozilla/dom/Performance.h"
 #include "mozilla/dom/ProxyHandlerUtils.h"

@@ -134,7 +134,6 @@
 #include "mozilla/dom/IntlUtils.h"
 #include "mozilla/dom/JSExecutionUtils.h"  // mozilla::dom::Compile, mozilla::dom::EvaluationExceptionToNSResult
 #include "mozilla/dom/LSObject.h"
-#include "mozilla/dom/LocalStorage.h"
 #include "mozilla/dom/LocalStorageCommon.h"
 #include "mozilla/dom/Location.h"
 #include "mozilla/dom/MediaDevices.h"
@@ -5678,19 +5677,6 @@ already_AddRefed<StorageEvent> nsGlobalWindowInner::CloneStorageEvent(
   // If null, this is a localStorage event received by IPC.
   if (!storageArea) {
     storage = GetLocalStorage(aRv);
-    if (!NextGenLocalStorageEnabled()) {
-      if (aRv.Failed() || !storage) {
-        return nullptr;
-      }
-
-      if (storage->Type() == Storage::eLocalStorage) {
-        RefPtr<LocalStorage> localStorage =
-            static_cast<LocalStorage*>(storage.get());
-
-        // We must apply the current change to the 'local' localStorage.
-        localStorage->ApplyEvent(aEvent);
-      }
-    }
   } else if (storageArea->Type() == Storage::eSessionStorage) {
     storage = GetSessionStorage(aRv);
   } else {
