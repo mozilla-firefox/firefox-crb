@@ -38,7 +38,6 @@
 #include "mozilla/Logging.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/Monitor.h"
-#include "mozilla/Mutex.h"
 #include "mozilla/NotNull.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
@@ -328,13 +327,6 @@ const uint32_t kPreparedDatastoreTimeoutMs = 20000;
  * future.
  */
 #define LS_ARCHIVE_FILE_NAME u"ls-archive.sqlite"
-/**
- * The legacy LocalStorage database, also called the "shadow" database.
- */
-#define WEB_APPS_STORE_FILE_NAME u"webappsstore.sqlite"
-
-// Shadow database Write Ahead Log's maximum size is 512KB
-const uint32_t kShadowMaxWALSize = 512 * 1024;
 
 bool IsOnGlobalConnectionThread();
 
@@ -837,131 +829,6 @@ CreateArchiveStorageConnection(const nsAString& aStoragePath) {
   return connection;
 }
 
-Result<nsCOMPtr<nsIFile>, nsresult> GetShadowFile(const nsAString& aBasePath) {
-  MOZ_ASSERT(IsOnIOThread() || IsOnGlobalConnectionThread());
-  MOZ_ASSERT(!aBasePath.IsEmpty());
-
-  QM_TRY_UNWRAP(auto archiveFile, QM_NewLocalFile(aBasePath));
-
-  QM_TRY(MOZ_TO_RESULT(
-      archiveFile->Append(nsLiteralString(WEB_APPS_STORE_FILE_NAME))));
-
-  return archiveFile;
-}
-
-nsresult SetShadowJournalMode(mozIStorageConnection* aConnection) {
-  MOZ_ASSERT(IsOnIOThread() || IsOnGlobalConnectionThread());
-  MOZ_ASSERT(aConnection);
-
-  // Try enabling WAL mode. This can fail in various circumstances so we have to
-  // check the results here.
-  constexpr auto journalModeQueryStart = "PRAGMA journal_mode = "_ns;
-  constexpr auto journalModeWAL = "wal"_ns;
-
-  QM_TRY_INSPECT(const auto& stmt,
-                 CreateAndExecuteSingleStepStatement(
-                     *aConnection, journalModeQueryStart + journalModeWAL));
-
-  QM_TRY_INSPECT(const auto& journalMode,
-                 MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(nsAutoCString, *stmt,
-                                                   GetUTF8String, 0));
-
-  if (journalMode.Equals(journalModeWAL)) {
-    // WAL mode successfully enabled. Set limits on its size here.
-
-    // Set the threshold for auto-checkpointing the WAL. We don't want giant
-    // logs slowing down us.
-    QM_TRY_INSPECT(const auto& stmt, CreateAndExecuteSingleStepStatement(
-                                         *aConnection, "PRAGMA page_size;"_ns));
-
-    QM_TRY_INSPECT(const int32_t& pageSize,
-                   MOZ_TO_RESULT_INVOKE_MEMBER(*stmt, GetInt32, 0));
-
-    MOZ_ASSERT(pageSize >= 512 && pageSize <= 65536);
-
-    // Note there is a default journal_size_limit set by mozStorage.
-    QM_TRY(MOZ_TO_RESULT(aConnection->ExecuteSimpleSQL(
-        "PRAGMA wal_autocheckpoint = "_ns +
-        IntToCString(static_cast<int32_t>(kShadowMaxWALSize / pageSize)))));
-  } else {
-    QM_TRY(MOZ_TO_RESULT(
-        aConnection->ExecuteSimpleSQL(journalModeQueryStart + "truncate"_ns)));
-  }
-
-  return NS_OK;
-}
-
-[[maybe_unused]] Result<nsCOMPtr<mozIStorageConnection>, nsresult>
-CreateShadowStorageConnection(const nsAString& aBasePath) {
-  MOZ_ASSERT(IsOnIOThread() || IsOnGlobalConnectionThread());
-  MOZ_ASSERT(!aBasePath.IsEmpty());
-
-  QM_TRY_INSPECT(const auto& shadowFile, GetShadowFile(aBasePath));
-
-  QM_TRY_INSPECT(const auto& ss,
-                 MOZ_TO_RESULT_GET_TYPED(nsCOMPtr<mozIStorageService>,
-                                         MOZ_SELECT_OVERLOAD(do_GetService),
-                                         MOZ_STORAGE_SERVICE_CONTRACTID));
-
-  QM_TRY_UNWRAP(
-      auto connection,
-      QM_OR_ELSE_WARN_IF(
-          // Expression.
-          MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-              nsCOMPtr<mozIStorageConnection>, ss, OpenUnsharedDatabase,
-              shadowFile, mozIStorageService::CONNECTION_DEFAULT),
-          // Predicate.
-          IsDatabaseCorruptionError,
-          // Fallback.
-          ([&shadowFile, &ss](const nsresult rv)
-               -> Result<nsCOMPtr<mozIStorageConnection>, nsresult> {
-            QM_TRY(MOZ_TO_RESULT(shadowFile->Remove(false)));
-
-            QM_TRY_RETURN(MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-                nsCOMPtr<mozIStorageConnection>, ss, OpenUnsharedDatabase,
-                shadowFile, mozIStorageService::CONNECTION_DEFAULT));
-          })));
-
-  QM_TRY(MOZ_TO_RESULT(SetShadowJournalMode(connection)));
-
-  // XXX Depending on whether the *first* call to OpenUnsharedDatabase above
-  // failed, we (a) might or (b) might not be dealing with a fresh database
-  // here. This is confusing, since in a failure of case (a) we would do the
-  // same thing again. Probably, the control flow should be changed here so that
-  // it's clear we only delete & create a fresh database once. If we still have
-  // a failure then, we better give up. Or, if we really want to handle that,
-  // the number of 2 retries seems arbitrary, and we should better do this in
-  // some loop until a maximum number of retries is reached.
-  //
-  // Compare this with QuotaManager::CreateLocalStorageArchiveConnection, which
-  // actually tracks if the file was removed before, but it's also more
-  // complicated than it should be. Maybe these two methods can be merged (which
-  // would mean that a parameter must be added that indicates whether it's
-  // handling the shadow file or not).
-  QM_TRY(QM_OR_ELSE_WARN(
-      // Expression.
-      MOZ_TO_RESULT(StorageDBUpdater::Update(connection)),
-      // Fallback.
-      ([&connection, &shadowFile, &ss](const nsresult) -> Result<Ok, nsresult> {
-        QM_TRY(MOZ_TO_RESULT(connection->Close()));
-        QM_TRY(MOZ_TO_RESULT(shadowFile->Remove(false)));
-
-        QM_TRY_UNWRAP(connection, MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-                                      nsCOMPtr<mozIStorageConnection>, ss,
-                                      OpenUnsharedDatabase, shadowFile,
-                                      mozIStorageService::CONNECTION_DEFAULT));
-
-        QM_TRY(MOZ_TO_RESULT(SetShadowJournalMode(connection)));
-
-        QM_TRY(
-            MOZ_TO_RESULT(StorageDBUpdater::CreateCurrentSchema(connection)));
-
-        return Ok{};
-      })));
-
-  return connection;
-}
-
 Result<nsCOMPtr<nsIFile>, nsresult> GetUsageFile(
     const nsAString& aDirectoryPath) {
   MOZ_ASSERT(IsOnIOThread() || IsOnGlobalConnectionThread());
@@ -1244,7 +1111,6 @@ class Connection final : public CachingDatabaseConnection {
   class CloseOp;
 
   RefPtr<ConnectionThread> mConnectionThread;
-  RefPtr<QuotaClient> mQuotaClient;
   nsCOMPtr<nsITimer> mFlushTimer;
   // Set when Close is called while a flush is in progress. The close is then
   // deferred until the flush finishes.
@@ -2682,8 +2548,6 @@ class QuotaClient final : public mozilla::dom::quota::Client {
 
   static QuotaClient* sInstance;
 
-  Mutex mShadowDatabaseMutex MOZ_UNANNOTATED;
-
   // Things touched on the QuotaManager IO thread only. The ThreadBound is
   // lazily emplaced on the first IO thread access (see IOThreadData below).
   // We can't construct/Transfer it in the QuotaClient constructor because
@@ -2716,12 +2580,6 @@ class QuotaClient final : public mozilla::dom::quota::Client {
     AssertIsOnBackgroundThread();
 
     return sInstance;
-  }
-
-  mozilla::Mutex& ShadowDatabaseMutex() {
-    MOZ_ASSERT(IsOnIOThread() || IsOnGlobalConnectionThread());
-
-    return mShadowDatabaseMutex;
   }
 
   Result<RefPtr<LSCipherKeyManager>, nsresult> GetOrCreateCipherKeyManager(
@@ -2875,9 +2733,6 @@ Atomic<bool> gClientValidation(kDefaultClientValidation);
 using UsageHashtable = nsTHashMap<nsCStringHashKey, int64_t>;
 
 StaticAutoPtr<ArchivedOriginHashtable> gArchivedOrigins;
-
-// Can only be touched on the Quota Manager I/O thread.
-[[maybe_unused]] bool gInitializedShadowStorage = false;
 
 StaticAutoPtr<LSInitializationInfo> gInitializationInfo;
 
@@ -3944,7 +3799,6 @@ Connection::Connection(ConnectionThread* aConnectionThread,
                        bool aDatabaseWasNotAvailable,
                        const Maybe<CipherKey>& aMaybeCipherKey)
     : mConnectionThread(aConnectionThread),
-      mQuotaClient(QuotaClient::GetInstance()),
       mOriginMetadata(aOriginMetadata),
       mMaybeCipherKey(aMaybeCipherKey),
       mDatabaseWasNotAvailable(aDatabaseWasNotAvailable),
@@ -8544,8 +8398,7 @@ void ArchivedOriginScope::RemoveMatches(
 
 QuotaClient* QuotaClient::sInstance = nullptr;
 
-QuotaClient::QuotaClient()
-    : mShadowDatabaseMutex("LocalStorage mShadowDatabaseMutex") {
+QuotaClient::QuotaClient() {
   AssertIsOnBackgroundThread();
   MOZ_ASSERT(!sInstance, "We expect this to be a singleton!");
 
