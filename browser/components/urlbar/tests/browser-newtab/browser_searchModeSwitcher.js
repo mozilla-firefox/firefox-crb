@@ -320,7 +320,9 @@ add_task(async function urlInSearchModeNavigates() {
   Assert.ok(details.heuristic, "the result is the heuristic");
 
   // Schemeless HTTPS-First may upgrade the load, so check only the host.
-  await doEnter(browser);
+  let loaded = BrowserTestUtils.browserLoaded(browser);
+  await BrowserTestUtils.synthesizeKey("KEY_Enter", {}, browser);
+  await loaded;
   Assert.equal(browser.currentURI.host, "example.org", "the URL loaded");
 
   BrowserTestUtils.removeTab(tab);
