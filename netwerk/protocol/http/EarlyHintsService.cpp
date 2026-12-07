@@ -139,7 +139,8 @@ void EarlyHintsService::EarlyHint(
     hints.AppendElement(PreloadHint{std::move(link)});
   }
   ProcessLinks(hints, aBaseURI, aChannel, aReferrerPolicy, aCSPHeader,
-               aConnectionAllowlistHeader, aLoadingBrowsingContext);
+               aConnectionAllowlistHeader, aLoadingBrowsingContext,
+               /* aDeferOpen */ false);
 }
 
 void EarlyHintsService::DocumentHints(
@@ -149,7 +150,8 @@ void EarlyHintsService::DocumentHints(
     dom::CanonicalBrowsingContext* aLoadingBrowsingContext) {
   if (!StaticPrefs::network_early_hints_from_document_skip_cached()) {
     ProcessLinks(aHints, aBaseURI, aChannel, aReferrerPolicy, aCSPHeader,
-                 aConnectionAllowlistHeader, aLoadingBrowsingContext);
+                 aConnectionAllowlistHeader, aLoadingBrowsingContext,
+                 /* aDeferOpen */ true);
     return;
   }
   OriginAttributes attrs;
@@ -161,14 +163,15 @@ void EarlyHintsService::DocumentHints(
     }
   }
   ProcessLinks(hints, aBaseURI, aChannel, aReferrerPolicy, aCSPHeader,
-               aConnectionAllowlistHeader, aLoadingBrowsingContext);
+               aConnectionAllowlistHeader, aLoadingBrowsingContext,
+               /* aDeferOpen */ true);
 }
 
 void EarlyHintsService::ProcessLinks(
     const nsTArray<PreloadHint>& aHints, nsIURI* aBaseURI, nsIChannel* aChannel,
     const nsACString& aReferrerPolicy, const nsACString& aCSPHeader,
     const nsACString& aConnectionAllowlistHeader,
-    dom::CanonicalBrowsingContext* aLoadingBrowsingContext) {
+    dom::CanonicalBrowsingContext* aLoadingBrowsingContext, bool aDeferOpen) {
   nsCOMPtr<nsILoadInfo> loadInfo = aChannel->LoadInfo();
   // We only follow Early Hints sent on the main document. Make sure that we got
   // the main document channel here.
@@ -205,18 +208,33 @@ void EarlyHintsService::ProcessLinks(
     return;
   }
 
+  // Stylesheets and scripts that block the document are opened right away
+  // even with aDeferOpen, since it can't be shown before they're loaded.
+  auto blocksDocument = [](bool aBlocking, const nsAString& aInitiatorType) {
+    return aBlocking || aInitiatorType.EqualsLiteral("script");
+  };
+  bool openAnyNow = !aDeferOpen;
+  for (const auto& hint : aHints) {
+    openAnyNow |= blocksDocument(hint.mBlocking, hint.mInitiatorType);
+  }
   // Preloads are only started if the policies can be parsed.
   Result<Maybe<dom::ClientInfo>, nsresult> policyClientInfo =
-      EarlyHintPreloader::PolicyClientInfo(principal, aBaseURI, aCSPHeader,
-                                           aConnectionAllowlistHeader);
+      Maybe<dom::ClientInfo>();
+  if (openAnyNow) {
+    policyClientInfo = EarlyHintPreloader::PolicyClientInfo(
+        principal, aBaseURI, aCSPHeader, aConnectionAllowlistHeader);
+  }
+  bool anyDeferred = false;
   auto maybePreload = [&](const PreloadHint& aHint, bool aIsModulepreload,
                           bool aBlocking, const nsAString& aInitiatorType) {
     if (policyClientInfo.isOk()) {
+      bool defer = aDeferOpen && !blocksDocument(aBlocking, aInitiatorType);
+      anyDeferred |= defer;
       EarlyHintPreloader::MaybeCreateAndInsertPreload(
           mOngoingEarlyHints, aHint.mLink, aBaseURI, principal,
           cookieJarSettings, aReferrerPolicy, policyClientInfo.inspect(),
           loadInfo->GetBrowsingContextID(), aLoadingBrowsingContext,
-          aIsModulepreload, aBlocking, aInitiatorType);
+          aIsModulepreload, aBlocking, aInitiatorType, defer);
     }
   };
 
@@ -248,9 +266,29 @@ void EarlyHintsService::ProcessLinks(
       maybePreload(hint, true, false, u""_ns);
     }
   }
+
+  if (anyDeferred) {
+    mOpenDeferred = [ongoing = mOngoingEarlyHints, principal,
+                     baseURI = nsCOMPtr<nsIURI>(aBaseURI),
+                     csp = nsCString(aCSPHeader),
+                     allowlist = nsCString(aConnectionAllowlistHeader)]() {
+      Result<Maybe<dom::ClientInfo>, nsresult> policyClientInfo =
+          EarlyHintPreloader::PolicyClientInfo(principal, baseURI, csp,
+                                               allowlist);
+      ongoing->OpenDeferred(
+          policyClientInfo.isOk() ? &policyClientInfo.inspect() : nullptr);
+    };
+  }
+}
+
+void EarlyHintsService::OpenDeferredPreloads() {
+  if (std::function<void()> open = std::exchange(mOpenDeferred, nullptr)) {
+    open();
+  }
 }
 
 void EarlyHintsService::Cancel(const nsACString& aReason) {
+  mOpenDeferred = nullptr;
   Reset();
   mOngoingEarlyHints->CancelAll(aReason);
 }
