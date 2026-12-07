@@ -249,6 +249,16 @@ void EarlyHintPreloader::MaybeCreateAndInsertPreload(
     return;
   }
 
+  // The document ignores a preload of a type its destination doesn't support.
+  if (!aIsModulepreload && !aLinkHeader.mType.IsEmpty()) {
+    nsAutoString mimeType;
+    nsAutoString notUsed;
+    nsContentUtils::SplitMimeType(aLinkHeader.mType, mimeType, notUsed);
+    if (!CheckPreloadAttrs(as, mimeType, u""_ns, nullptr)) {
+      return;
+    }
+  }
+
   if (aOngoingEarlyHints->Contains(*hashKey)) {
     return;
   }
@@ -271,7 +281,7 @@ void EarlyHintPreloader::MaybeCreateAndInsertPreload(
           aLinkHeader.mReferrerPolicy);
 
   dom::ReferrerPolicy responseReferrerPolicy =
-      dom::ReferrerInfo::ReferrerPolicyAttributeFromString(
+      dom::ReferrerInfo::ReferrerPolicyFromHeaderString(
           NS_ConvertUTF8toUTF16(aResponseReferrerPolicy));
 
   // The early hint may have two referrer policies, one from the response header
