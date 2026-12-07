@@ -4,19 +4,18 @@
 
 package org.mozilla.fenix.ui.robots
 
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
 import androidx.test.uiautomator.UiSelector
 import org.mozilla.fenix.R
-import org.mozilla.fenix.helpers.MatcherHelper.assertUIObjectExists
-import org.mozilla.fenix.helpers.MatcherHelper.itemContainingText
-import org.mozilla.fenix.helpers.MatcherHelper.itemWithResId
-import org.mozilla.fenix.helpers.TestHelper.packageName
 import org.mozilla.fenix.helpers.click
 
 /** Implementation of Robot Pattern for the experiments sub menu. */
-class SettingsSubMenuExperimentsRobot {
+class SettingsSubMenuExperimentsRobot(private val composeTestRule: ComposeTestRule) {
 
     class Transition {
 
@@ -49,27 +48,29 @@ class SettingsSubMenuExperimentsRobot {
     }
 
     fun verifyExperimentEnrolled(title: String) {
-        itemContainingText(title).click()
-        assertUIObjectExists(checkIcon())
+        openExperimentBranches(title)
+        selectedBranch().assertExists()
         goBackButton().click()
     }
 
     fun verifyExperimentNotEnrolled(title: String) {
-        itemContainingText(title).click()
-        assertUIObjectExists(checkIcon(), exists = false)
+        openExperimentBranches(title)
+        selectedBranch().assertDoesNotExist()
         goBackButton().click()
     }
 
     fun unenrollfromExperiment(title: String) {
-        val branch = itemWithResId("$packageName:id/nimbus_branch_name")
-
-        itemContainingText(title).click()
-        assertUIObjectExists(checkIcon())
-        branch.click()
-        assertUIObjectExists(checkIcon(), exists = false)
+        openExperimentBranches(title)
+        selectedBranch().performClick()
+        selectedBranch().assertDoesNotExist()
     }
+
+    private fun openExperimentBranches(title: String) {
+        composeTestRule.onNodeWithText(title, substring = true).performClick()
+        composeTestRule.waitForIdle()
+    }
+
+    private fun selectedBranch() = composeTestRule.onNode(isSelected())
 }
 
 private fun goBackButton() = onView(withContentDescription(R.string.action_bar_up_description))
-
-private fun checkIcon() = itemWithResId("$packageName:id/selected_icon")
