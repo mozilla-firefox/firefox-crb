@@ -24,20 +24,17 @@ void CustomDistributionStandalone::AccumulateSingleSample(
   (void)mId;
 }
 
-void CustomDistributionStandalone::AccumulateSingleSampleSigned(
-    int64_t aSample) const {}
-
-void DenominatorStandalone::Add(int32_t aAmount) const { (void)mId; }
+void DenominatorStandalone::Add(uint32_t aAmount) const { (void)mId; }
 
 void MemoryDistributionStandalone::Accumulate(size_t) const { (void)mId; }
 
-void NumeratorStandalone::AddToNumerator(int32_t) const { (void)mId; }
+void NumeratorStandalone::AddToNumerator(uint32_t) const { (void)mId; }
 
-void QuantityStandalone::Set(int64_t) const { (void)mId; }
+void QuantityStandalone::Set(uint64_t) const { (void)mId; }
 
-void RateStandalone::AddToNumerator(int32_t) const { (void)mId; }
+void RateStandalone::AddToNumerator(uint32_t) const { (void)mId; }
 
-void RateStandalone::AddToDenominator(int32_t) const {}
+void RateStandalone::AddToDenominator(uint32_t) const {}
 
 void TimespanStandalone::Start() const { (void)mId; }
 

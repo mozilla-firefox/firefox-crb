@@ -336,13 +336,15 @@ impl DataStorageInner {
             .collect();
         let num_entries = self.persistent_table.len() as i64;
         match self.name.as_str() {
-            "AlternateServices" => data_storage::alternate_services.set(num_entries),
-            "ClientAuthRememberList" => data_storage::client_auth_remember_list.set(num_entries),
+            "AlternateServices" => data_storage::alternate_services.set(num_entries as u64),
+            "ClientAuthRememberList" => {
+                data_storage::client_auth_remember_list.set(num_entries as u64)
+            }
             "SiteSecurityServiceState" => {
-                data_storage::site_security_service_state.set(num_entries)
+                data_storage::site_security_service_state.set(num_entries as u64)
             }
             "SiteIntegrityServiceState" => {
-                data_storage::site_integrity_service_state.set(num_entries)
+                data_storage::site_integrity_service_state.set(num_entries as u64)
             }
             _ => panic!("unknown nsIDataStorageManager::DataStorage"),
         }
@@ -448,13 +450,15 @@ impl DataStorageInner {
         self.async_write_entries(self.persistent_slots.clone())?;
         let num_entries = self.persistent_table.len() as i64;
         match self.name.as_str() {
-            "AlternateServices" => data_storage::alternate_services.set(num_entries),
-            "ClientAuthRememberList" => data_storage::client_auth_remember_list.set(num_entries),
+            "AlternateServices" => data_storage::alternate_services.set(num_entries as u64),
+            "ClientAuthRememberList" => {
+                data_storage::client_auth_remember_list.set(num_entries as u64)
+            }
             "SiteSecurityServiceState" => {
-                data_storage::site_security_service_state.set(num_entries)
+                data_storage::site_security_service_state.set(num_entries as u64)
             }
             "SiteIntegrityServiceState" => {
-                data_storage::site_integrity_service_state.set(num_entries)
+                data_storage::site_integrity_service_state.set(num_entries as u64)
             }
             _ => panic!("unknown nsIDataStorageManager::DataStorage"),
         }
