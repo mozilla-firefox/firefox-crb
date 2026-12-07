@@ -4,8 +4,6 @@ skip-if = [
 ]
 support-files = ["data/**"]
 
-["test_kvstore.js"]
-
 ["test_migrate_rkv.js"]
 
 ["test_shutdown_instances.js"]
