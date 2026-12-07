@@ -120,12 +120,6 @@ class LSValue final {
 
 const LSValue& VoidLSValue();
 
-/**
- * XXX: This function doesn't have to be public
- * once the support for shadow writes is removed.
- */
-bool PutCStringBytesToString(const nsACString& aSrc, nsString& aDest);
-
 }  // namespace mozilla::dom
 
 #endif  // mozilla_dom_localstorage_LSValue_h

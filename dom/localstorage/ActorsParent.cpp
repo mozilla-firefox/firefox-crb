@@ -315,16 +315,8 @@ const char kClientValidationPref[] = "dom.storage.client_validation";
 const uint32_t kPreparedDatastoreTimeoutMs = 20000;
 
 /**
- * Cold storage for LocalStorage data extracted from webappsstore.sqlite at
- * LSNG first-run that has not yet been migrated to its own per-origin directory
- * by use.
- *
- * In other words, at first run, LSNG copies the contents of webappsstore.sqlite
- * into this database.  As requests are made for that LocalStorage data, the
- * contents are removed from this database and placed into per-origin QM
- * storage.  So the contents of this database are always old, unused
- * LocalStorage data that we can potentially get rid of at some point in the
- * future.
+ * LocalStorage data extracted from webappsstore.sqlite by earlier versions
+ * that has not yet been migrated to a per-origin directory.
  */
 #define LS_ARCHIVE_FILE_NAME u"ls-archive.sqlite"
 
