@@ -2,57 +2,77 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-var PointerlockFsWarning = {
-  _element: null,
-  _origin: null,
+/**
+ * Timeout object for managing timeout request. If it is started when
+ * the previous call hasn't finished, it would automatically cancelled
+ * the previous one.
+ */
+class PointerlockFsWarningTimeout {
+  #window;
+  #id = 0;
+  #func;
+  #delay;
 
   /**
-   * Timeout object for managing timeout request. If it is started when
-   * the previous call hasn't finished, it would automatically cancelled
-   * the previous one.
+   * @param {Window} window The window whose timers this uses.
+   * @param {Function} func
+   * @param {number} delay
    */
-  Timeout: class {
-    constructor(func, delay) {
-      this._id = 0;
-      this._func = func;
-      this._delay = delay;
+  constructor(window, func, delay) {
+    this.#window = window;
+    this.#func = func;
+    this.#delay = delay;
+  }
+  start() {
+    this.cancel();
+    this.#id = this.#window.setTimeout(() => this.#handle(), this.#delay);
+  }
+  cancel() {
+    if (this.#id) {
+      this.#window.clearTimeout(this.#id);
+      this.#id = 0;
     }
-    start() {
-      this.cancel();
-      this._id = setTimeout(() => this._handle(), this._delay);
-    }
-    cancel() {
-      if (this._id) {
-        clearTimeout(this._id);
-        this._id = 0;
-      }
-    }
-    _handle() {
-      this._id = 0;
-      this._func();
-    }
-    get delay() {
-      return this._delay;
-    }
-  },
+  }
+  #handle() {
+    this.#id = 0;
+    this.#func();
+  }
+  get delay() {
+    return this.#delay;
+  }
+}
+
+class PointerlockFsWarningController {
+  #window;
+  #element = null;
+  #origin = null;
+  #timeoutHide;
+  #timeoutShow;
+
+  /**
+   * @param {Window} window The browser window whose warning this shows.
+   */
+  constructor(window) {
+    this.#window = window;
+  }
 
   showPointerLock(aOrigin) {
-    if (!document.fullscreenElement) {
+    if (!this.#window.document.fullscreenElement) {
       let timeout = Services.prefs.getIntPref(
         "pointer-lock-api.warning.timeout"
       );
       this.show(aOrigin, "pointerlock-warning", timeout, 0, false);
     }
-  },
+  }
 
-  _getTimeout(keyboardLockEnabled) {
+  #getTimeout(keyboardLockEnabled) {
     if (keyboardLockEnabled) {
       return Services.prefs.getIntPref(
         "full-screen-api.keyboardlock-warning.timeout"
       );
     }
     return Services.prefs.getIntPref("full-screen-api.warning.timeout");
-  },
+  }
 
   // Show info that top level has entered fullscreen. Ultimately, it is always
   // ancestors who are in control of what is displayed on screen.
@@ -60,7 +80,7 @@ var PointerlockFsWarning = {
   showFullScreen(browsingContext, keyboardLockEnabled) {
     const origin =
       browsingContext.top.currentWindowGlobal.documentPrincipal.originNoSuffix;
-    const timeout = this._getTimeout(keyboardLockEnabled);
+    const timeout = this.#getTimeout(keyboardLockEnabled);
     let delay = Services.prefs.getIntPref("full-screen-api.warning.delay");
     this.show(
       origin,
@@ -69,49 +89,58 @@ var PointerlockFsWarning = {
       delay,
       keyboardLockEnabled
     );
-  },
+  }
 
   // Shows a warning that the site has entered fullscreen or
   // pointer lock for a short duration.
   show(aOrigin, elementId, timeout, delay, keyboardLockEnabled) {
-    if (!this._element) {
-      this._element = document.getElementById(elementId);
+    let { document } = this.#window;
+    if (!this.#element) {
+      this.#element = document.getElementById(elementId);
       // Setup event listeners
-      this._element.addEventListener("transitionend", this);
-      this._element.addEventListener("transitioncancel", this);
-      window.addEventListener("mousemove", this, true);
+      this.#element.addEventListener("transitionend", this);
+      this.#element.addEventListener("transitioncancel", this);
+      this.#window.addEventListener("mousemove", this, true);
       // If the user explicitly disables the prompt, there's no need to detect
       // activation.
       if (timeout > 0) {
-        window.addEventListener("activate", this);
-        window.addEventListener("deactivate", this);
+        this.#window.addEventListener("activate", this);
+        this.#window.addEventListener("deactivate", this);
       }
       // The timeout to hide the warning box after a while.
-      this._timeoutHide = new this.Timeout(() => {
-        window.removeEventListener("activate", this);
-        window.removeEventListener("deactivate", this);
-        this._state = "hidden";
-      }, timeout);
+      this.#timeoutHide = new PointerlockFsWarningTimeout(
+        this.#window,
+        () => {
+          this.#window.removeEventListener("activate", this);
+          this.#window.removeEventListener("deactivate", this);
+          this.#state = "hidden";
+        },
+        timeout
+      );
       // The timeout to show the warning box when the pointer is at the top
-      this._timeoutShow = new this.Timeout(() => {
-        this._state = "ontop";
-        this._timeoutHide.start();
-      }, delay);
+      this.#timeoutShow = new PointerlockFsWarningTimeout(
+        this.#window,
+        () => {
+          this.#state = "ontop";
+          this.#timeoutHide.start();
+        },
+        delay
+      );
     }
 
     // Set the strings on the warning UI.
     if (aOrigin) {
-      this._origin = aOrigin;
+      this.#origin = aOrigin;
     }
-    let uri = Services.io.newURI(this._origin);
+    let uri = Services.io.newURI(this.#origin);
     let host = null;
     // Make an exception for PDF.js - we'll show "This document" instead.
-    if (this._origin != "resource://pdf.js") {
+    if (this.#origin != "resource://pdf.js") {
       try {
         host = uri.host;
       } catch (e) {}
     }
-    let textElem = this._element.querySelector(
+    let textElem = this.#element.querySelector(
       ".pointerlockfswarning-domain-text"
     );
     if (!host) {
@@ -131,7 +160,7 @@ var PointerlockFsWarning = {
       });
     }
 
-    let buttonElement = this._element.querySelector("#fullscreen-exit-button");
+    let buttonElement = this.#element.querySelector("#fullscreen-exit-button");
     if (buttonElement) {
       if (AppConstants.platform == "macosx") {
         document.l10n.setAttributes(
@@ -150,20 +179,20 @@ var PointerlockFsWarning = {
       }
     }
 
-    this._element.dataset.identity =
-      gIdentityHandler.pointerlockFsWarningClassName;
+    this.#element.dataset.identity =
+      this.#window.gIdentityHandler.pointerlockFsWarningClassName;
 
     // User should be allowed to explicitly disable
     // the prompt if they really want.
-    if (this._timeoutHide.delay <= 0) {
+    if (this.#timeoutHide.delay <= 0) {
       return;
     }
 
-    if (Services.focus.activeWindow == window) {
-      this._state = "onscreen";
-      this._timeoutHide.start();
+    if (Services.focus.activeWindow == this.#window) {
+      this.#state = "onscreen";
+      this.#timeoutHide.start();
     }
-  },
+  }
 
   /**
    * Close the full screen or pointerlock warning.
@@ -176,110 +205,110 @@ var PointerlockFsWarning = {
     if (!elementId) {
       throw new Error("Must pass id of warning element to close");
     }
-    if (!this._element || this._element.id != elementId) {
+    if (!this.#element || this.#element.id != elementId) {
       return;
     }
     // Cancel any pending timeout
-    this._timeoutHide.cancel();
-    this._timeoutShow.cancel();
+    this.#timeoutHide.cancel();
+    this.#timeoutShow.cancel();
     // Reset state of the warning box
-    this._state = "hidden";
-    this._doHide();
+    this.#state = "hidden";
+    this.#doHide();
     // Reset state of the text so we don't persist or retranslate it.
-    this._element
+    this.#element
       .querySelector(".pointerlockfswarning-domain-text")
       .removeAttribute("data-l10n-id");
-    let buttonElement = this._element.querySelector("#fullscreen-exit-button");
+    let buttonElement = this.#element.querySelector("#fullscreen-exit-button");
     if (buttonElement) {
       buttonElement.removeAttribute("data-l10n-id");
     }
     // Remove all event listeners
-    this._element.removeEventListener("transitionend", this);
-    this._element.removeEventListener("transitioncancel", this);
-    window.removeEventListener("mousemove", this, true);
-    window.removeEventListener("activate", this);
-    window.removeEventListener("deactivate", this);
+    this.#element.removeEventListener("transitionend", this);
+    this.#element.removeEventListener("transitioncancel", this);
+    this.#window.removeEventListener("mousemove", this, true);
+    this.#window.removeEventListener("activate", this);
+    this.#window.removeEventListener("deactivate", this);
     // Clear fields
-    this._element = null;
-    this._timeoutHide = null;
-    this._timeoutShow = null;
+    this.#element = null;
+    this.#timeoutHide = null;
+    this.#timeoutShow = null;
 
     // Ensure focus switches away from the (now hidden) warning box.
     // If the user clicked buttons in the warning box, it would have
     // been focused, and any key events would be directed at the (now
     // hidden) chrome document instead of the target document.
-    gBrowser.selectedBrowser.focus();
-  },
+    this.#window.gBrowser.selectedBrowser.focus();
+  }
 
   // State could be one of "onscreen", "ontop", "hiding", and
   // "hidden". Setting the state to "onscreen" and "ontop" takes
   // effect immediately, while setting it to "hidden" actually
   // turns the state to "hiding" before the transition finishes.
-  _lastState: null,
-  _STATES: ["hidden", "ontop", "onscreen"],
-  get _state() {
-    for (let state of this._STATES) {
-      if (this._element.hasAttribute(state)) {
+  #lastState = null;
+  static #STATES = ["hidden", "ontop", "onscreen"];
+  get #state() {
+    for (let state of PointerlockFsWarningController.#STATES) {
+      if (this.#element.hasAttribute(state)) {
         return state;
       }
     }
     return "hiding";
-  },
+  }
 
-  _doHide() {
+  #doHide() {
     try {
-      this._element.hidePopover();
+      this.#element.hidePopover();
     } catch (e) {}
-    this._element.hidden = true;
-  },
+    this.#element.hidden = true;
+  }
 
-  set _state(newState) {
-    let currentState = this._state;
+  set #state(newState) {
+    let currentState = this.#state;
     if (currentState == newState) {
       return;
     }
     if (currentState != "hiding") {
-      this._lastState = currentState;
-      this._element.removeAttribute(currentState);
+      this.#lastState = currentState;
+      this.#element.removeAttribute(currentState);
     }
     if (currentState == "hidden") {
-      this._element.showPopover();
+      this.#element.showPopover();
     }
-    // hidden is dealt with on transitionend or close(), see _doHide().
+    // hidden is dealt with on transitionend or close(), see #doHide().
     if (newState != "hidden") {
-      this._element.setAttribute(newState, "");
+      this.#element.setAttribute(newState, "");
     }
-  },
+  }
 
   handleEvent(event) {
     switch (event.type) {
       case "mousemove": {
-        let state = this._state;
+        let state = this.#state;
         if (state == "hidden") {
           // If the warning box is currently hidden, show it after
           // a short delay if the pointer is at the top.
           if (event.clientY != 0) {
-            this._timeoutShow.cancel();
-          } else if (this._timeoutShow.delay >= 0) {
-            this._timeoutShow.start();
+            this.#timeoutShow.cancel();
+          } else if (this.#timeoutShow.delay >= 0) {
+            this.#timeoutShow.start();
           }
         } else if (state != "onscreen") {
-          let elemRect = this._element.getBoundingClientRect();
-          if (state == "hiding" && this._lastState != "hidden") {
+          let elemRect = this.#element.getBoundingClientRect();
+          if (state == "hiding" && this.#lastState != "hidden") {
             // If we are on the hiding transition, and the pointer
             // moved near the box, restore to the previous state.
             if (event.clientY <= elemRect.bottom + 50) {
-              this._state = this._lastState;
-              this._timeoutHide.start();
+              this.#state = this.#lastState;
+              this.#timeoutHide.start();
             }
-          } else if (state == "ontop" || this._lastState != "hidden") {
+          } else if (state == "ontop" || this.#lastState != "hidden") {
             // State being "ontop" or the previous state not being
             // "hidden" indicates this current warning box is shown
             // in response to user's action. Hide it immediately when
             // the pointer leaves that area.
             if (event.clientY > elemRect.bottom + 50) {
-              this._state = "hidden";
-              this._timeoutHide.cancel();
+              this.#state = "hidden";
+              this.#timeoutHide.cancel();
             }
           }
         }
@@ -287,50 +316,65 @@ var PointerlockFsWarning = {
       }
       case "transitionend":
       case "transitioncancel": {
-        if (this._state == "hiding") {
-          this._doHide();
+        if (this.#state == "hiding") {
+          this.#doHide();
         }
-        if (this._state == "onscreen") {
-          window.dispatchEvent(new CustomEvent("FullscreenWarningOnScreen"));
+        if (this.#state == "onscreen") {
+          this.#window.dispatchEvent(
+            new this.#window.CustomEvent("FullscreenWarningOnScreen")
+          );
         }
         break;
       }
       case "activate": {
-        this._state = "onscreen";
-        this._timeoutHide.start();
+        this.#state = "onscreen";
+        this.#timeoutHide.start();
         break;
       }
       case "deactivate": {
-        this._state = "hidden";
-        this._timeoutHide.cancel();
+        this.#state = "hidden";
+        this.#timeoutHide.cancel();
         break;
       }
     }
-  },
-};
+  }
+}
 
-var PointerLock = {
-  _isActive: false,
+var PointerlockFsWarning = new PointerlockFsWarningController(window);
+
+class PointerLockController {
+  #window;
+  #isActive = false;
+
+  /**
+   * @param {Window} window The browser window whose pointer lock state this
+   *   tracks.
+   */
+  constructor(window) {
+    this.#window = window;
+  }
 
   /**
    * @returns {boolean} - true if pointer lock is currently active for the
    * associated window.
    */
   get isActive() {
-    return this._isActive;
-  },
+    return this.#isActive;
+  }
 
   entered(originNoSuffix) {
-    this._isActive = true;
+    this.#isActive = true;
     Services.obs.notifyObservers(null, "pointer-lock-entered");
-    PointerlockFsWarning.showPointerLock(originNoSuffix);
-  },
+    this.#window.PointerlockFsWarning.showPointerLock(originNoSuffix);
+  }
 
   exited() {
-    this._isActive = false;
-    PointerlockFsWarning.close("pointerlock-warning");
-  },
-};
+    this.#isActive = false;
+    this.#window.PointerlockFsWarning.close("pointerlock-warning");
+  }
+}
+
+var PointerLock = new PointerLockController(window);
 
 /*
  * So that the PiP doesn't interfere with the fullscreen notification,
@@ -370,8 +414,21 @@ function moveAllDocumentPiPForFullscreen() {
   }
 }
 
-var FullScreen = {
+class FullScreenController {
+  #window;
+  #cachedFullScreenToggler;
+  #cachedPermissionNotificationIDs;
+
+  /**
+   * @param {Window} window The browser window whose fullscreen mode this
+   *   manages.
+   */
+  constructor(window) {
+    this.#window = window;
+  }
+
   init() {
+    let { document } = this.#window;
     XPCOMUtils.defineLazyPreferenceGetter(
       this,
       "permissionsFullScreenAllowed",
@@ -384,41 +441,49 @@ var FullScreen = {
     notificationExitButton.addEventListener("click", this.exitDomFullScreen);
 
     // Called when the Firefox window go into fullscreen.
-    addEventListener("fullscreen", this, true);
+    this.#window.addEventListener("fullscreen", this, true);
 
     // Called only when fullscreen is requested
     // by the parent (eg: via the browser-menu).
     // Should not be called when the request comes from
     // the content.
-    addEventListener("willenterfullscreen", this, true);
-    addEventListener("willexitfullscreen", this, true);
-    addEventListener("MacFullscreenMenubarRevealUpdate", this, true);
+    this.#window.addEventListener("willenterfullscreen", this, true);
+    this.#window.addEventListener("willexitfullscreen", this, true);
+    this.#window.addEventListener(
+      "MacFullscreenMenubarRevealUpdate",
+      this,
+      true
+    );
 
-    if (window.fullScreen) {
+    if (this.#window.fullScreen) {
       this.toggle();
     }
-  },
+  }
 
   uninit() {
     this.cleanup();
-  },
+  }
 
   willToggle(aWillEnterFullscreen) {
+    let { document } = this.#window;
     if (aWillEnterFullscreen) {
       document.documentElement.setAttribute("inFullscreen", true);
     } else {
       document.documentElement.removeAttribute("inFullscreen");
     }
-  },
+  }
 
   get fullScreenToggler() {
-    delete this.fullScreenToggler;
-    return (this.fullScreenToggler =
-      document.getElementById("fullscr-toggler"));
-  },
+    if (this.#cachedFullScreenToggler === undefined) {
+      this.#cachedFullScreenToggler =
+        this.#window.document.getElementById("fullscr-toggler");
+    }
+    return this.#cachedFullScreenToggler;
+  }
 
   toggle() {
-    var enterFS = window.fullScreen;
+    let { document } = this.#window;
+    var enterFS = this.#window.fullScreen;
 
     // Toggle the View:FullScreen command, which controls elements like the
     // fullscreen menuitem, and menubars.
@@ -433,9 +498,9 @@ var FullScreen = {
     }
 
     let fstoggler = this.fullScreenToggler;
-    fstoggler.addEventListener("mouseover", this._expandCallback);
-    fstoggler.addEventListener("dragenter", this._expandCallback);
-    fstoggler.addEventListener("touchmove", this._expandCallback, {
+    fstoggler.addEventListener("mouseover", this.#expandCallback);
+    fstoggler.addEventListener("dragenter", this.#expandCallback);
+    fstoggler.addEventListener("touchmove", this.#expandCallback, {
       passive: true,
     });
 
@@ -459,10 +524,10 @@ var FullScreen = {
     }
 
     if (enterFS) {
-      document.addEventListener("keypress", this._keyToggleCallback);
-      document.addEventListener("popupshown", this._setPopupOpen);
-      document.addEventListener("popuphidden", this._setPopupOpen);
-      gURLBar.controller.addListener(this);
+      document.addEventListener("keypress", this.#keyToggleCallback);
+      document.addEventListener("popupshown", this.#setPopupOpen);
+      document.addEventListener("popuphidden", this.#setPopupOpen);
+      this.#window.gURLBar.controller.addListener(this);
 
       // In DOM fullscreen mode, we hide toolbars with CSS
       if (!document.fullscreenElement) {
@@ -473,21 +538,20 @@ var FullScreen = {
     } else {
       this.showNavToolbox(false);
       // This is needed if they use the context menu to quit fullscreen
-      this._isPopupOpen = false;
+      this.#isPopupOpen = false;
       this.cleanup();
     }
-    this._toggleShortcutKeys();
-  },
+    this.#toggleShortcutKeys();
+  }
 
-  exitDomFullScreen() {
-    // Don't use `this` here. It does not reliably refer to this object.
+  exitDomFullScreen = () => {
+    let { document } = this.#window;
     if (document.fullscreenElement) {
       document.exitFullscreen();
     }
-  },
+  };
 
-  _currentToolbarShift: 0,
-  _menubarShift: 0,
+  #menubarShift = 0;
 
   /**
    * Shifts the browser toolbar down when it is moused over on macOS in
@@ -502,8 +566,8 @@ var FullScreen = {
       return;
     }
 
-    let wasRevealed = this._menubarShift > 0;
-    this._menubarShift = shiftSize;
+    let wasRevealed = this.#menubarShift > 0;
+    this.#menubarShift = shiftSize;
 
     // Only the frame that starts the slide reveals the toolbox, in case the
     // mouse tracking missed the fullScreenToggler: taking every frame as a
@@ -514,7 +578,7 @@ var FullScreen = {
     }
 
     this.updateMacToolbarShift();
-  },
+  }
 
   /**
    * Apply the menubar's shift, unless the toolbar is collapsed: it is parked
@@ -523,8 +587,9 @@ var FullScreen = {
    * through here, since either can happen with the menubar already down.
    */
   updateMacToolbarShift() {
-    let shiftSize = this._isChromeCollapsed ? 0 : this._menubarShift;
-    // _menubarShift originates from Cocoa widget code as a very precise
+    let { document, gNavToolbox, gURLBar } = this.#window;
+    let shiftSize = this._isChromeCollapsed ? 0 : this.#menubarShift;
+    // #menubarShift originates from Cocoa widget code as a very precise
     // double. We don't need that kind of precision in our CSS.
     shiftSize = shiftSize.toFixed(2);
     let translate = shiftSize > 0 ? `0 ${shiftSize}px` : "";
@@ -550,8 +615,7 @@ var FullScreen = {
         element.style.translate = translate;
       }
     }
-    this._currentToolbarShift = shiftSize;
-  },
+  }
 
   handleEvent(event) {
     switch (event.type) {
@@ -568,12 +632,13 @@ var FullScreen = {
         this.shiftMacToolbarDown(event.detail);
         break;
       case "mouseout":
-        this._onWindowMouseOut(event);
+        this.#onWindowMouseOut(event);
         break;
     }
-  },
+  }
 
-  async _logWarningPermissionPromptFS(l10nId) {
+  async #logWarningPermissionPromptFS(l10nId) {
+    let { document, gBrowser } = this.#window;
     let uri = gBrowser.currentURI.spec;
     let innerWindowID = gBrowser.selectedBrowser.innerWindowID;
     let message = await document.l10n.formatValue(l10nId);
@@ -590,22 +655,23 @@ var FullScreen = {
       innerWindowID
     );
     Services.console.logMessage(consoleMsg);
-  },
+  }
 
-  _handlePermPromptShow() {
+  #handlePermPromptShow() {
     if (
-      !FullScreen.permissionsFullScreenAllowed &&
-      window.fullScreen &&
-      PopupNotifications.getNotification(
-        this._permissionNotificationIDs
+      !this.permissionsFullScreenAllowed &&
+      this.#window.fullScreen &&
+      this.#window.PopupNotifications.getNotification(
+        this.#permissionNotificationIDs
       ).filter(n => !n.dismissed).length
     ) {
       this.exitDomFullScreen();
-      this._logWarningPermissionPromptFS("perm-fullscreen-exited");
+      this.#logWarningPermissionPromptFS("perm-fullscreen-exited");
     }
-  },
+  }
 
   enterDomFullscreen(aBrowser, aActor) {
+    let { document } = this.#window;
     if (!document.fullscreenElement) {
       aActor.requestOrigin = null;
       return;
@@ -613,7 +679,7 @@ var FullScreen = {
 
     // If we have a current pointerlock warning shown then hide it
     // before transition.
-    PointerlockFsWarning.close("pointerlock-warning");
+    this.#window.PointerlockFsWarning.close("pointerlock-warning");
 
     // If it is a remote browser, send a message to ask the content
     // to enter fullscreen state. We don't need to do so if it is an
@@ -627,10 +693,10 @@ var FullScreen = {
     // that the content document handles the pending request. Doing so
     // before the check is fine since we also check the activeness of
     // the requesting document in content-side handling code.
-    if (this._isRemoteBrowser(aBrowser)) {
+    if (this.#isRemoteBrowser(aBrowser)) {
       // The cached message recipient in actor is used for fullscreen state
       // cleanup, we should not use it while entering fullscreen.
-      let [targetActor, inProcessBC] = this._getNextMsgRecipientActor(
+      let [targetActor, inProcessBC] = this.#getNextMsgRecipientActor(
         aActor,
         false /* aUseCache */
       );
@@ -638,7 +704,7 @@ var FullScreen = {
         // If there is no appropriate actor to send the message we have
         // no way to complete the transition and should abort by exiting
         // fullscreen.
-        this._abortEnterFullscreen(aActor);
+        this.#abortEnterFullscreen(aActor);
         return;
       }
       // Record that the actor is waiting for its child to enter
@@ -660,26 +726,26 @@ var FullScreen = {
     // actually visible now.
     if (
       !aBrowser ||
-      gBrowser.selectedBrowser != aBrowser ||
+      this.#window.gBrowser.selectedBrowser != aBrowser ||
       // The top-level window has lost focus since the request to enter
       // full-screen was made. Cancel full-screen.
-      Services.focus.activeWindow != window
+      Services.focus.activeWindow != this.#window
     ) {
-      this._abortEnterFullscreen(aActor);
+      this.#abortEnterFullscreen(aActor);
       return;
     }
 
     // Remove permission prompts when entering full-screen.
-    if (!FullScreen.permissionsFullScreenAllowed) {
-      let notifications = PopupNotifications.getNotification(
-        this._permissionNotificationIDs
+    if (!this.permissionsFullScreenAllowed) {
+      let notifications = this.#window.PopupNotifications.getNotification(
+        this.#permissionNotificationIDs
       ).filter(n => !n.dismissed);
-      PopupNotifications.remove(
+      this.#window.PopupNotifications.remove(
         notifications,
         /* withoutUserResponse = */ true
       );
       if (notifications.length) {
-        this._logWarningPermissionPromptFS("perm-fullscreen-prompt-canceled");
+        this.#logWarningPermissionPromptFS("perm-fullscreen-prompt-canceled");
       }
     }
     document.documentElement.setAttribute("inDOMFullscreen", true);
@@ -689,46 +755,51 @@ var FullScreen = {
       true
     );
 
-    XULBrowserWindow.onEnterDOMFullscreen();
+    this.#window.XULBrowserWindow.onEnterDOMFullscreen();
 
-    if (gFindBarInitialized) {
-      gFindBar.close(true);
+    if (this.#window.gFindBarInitialized) {
+      this.#window.gFindBar.close(true);
     }
 
     // Exit DOM full-screen mode when switching to a different tab.
-    gBrowser.tabContainer.addEventListener("TabSelect", this.exitDomFullScreen);
+    this.#window.gBrowser.tabContainer.addEventListener(
+      "TabSelect",
+      this.exitDomFullScreen
+    );
 
     // Addon installation should be cancelled when entering DOM fullscreen for security and usability reasons.
     // Installation prompts in fullscreen can trick the user into installing unwanted addons.
     // In fullscreen the notification box does not have a clear visual association with its parent anymore.
-    if (gXPInstallObserver.removeAllNotifications(aBrowser)) {
+    if (this.#window.gXPInstallObserver.removeAllNotifications(aBrowser)) {
       // If notifications have been removed, log a warning to the website console
-      gXPInstallObserver.logWarningFullScreenInstallBlocked();
+      this.#window.gXPInstallObserver.logWarningFullScreenInstallBlocked();
     }
 
-    PopupNotifications.panel.addEventListener(
+    this.#window.PopupNotifications.panel.addEventListener(
       "popupshowing",
-      () => this._handlePermPromptShow(),
+      () => this.#handlePermPromptShow(),
       true
     );
-  },
+  }
 
   cleanup() {
-    if (!window.fullScreen) {
-      this._expandedMouseTargetRect = null;
-      this._mouseTargetRectObserver?.disconnect();
-      this._collapsedToolboxObserver?.disconnect();
-      MousePosTracker.removeListener(this);
-      MousePosTracker.removeListener(this._launcherEdgeListener);
-      window.removeEventListener("mouseout", this);
-      document.removeEventListener("keypress", this._keyToggleCallback);
-      document.removeEventListener("popupshown", this._setPopupOpen);
-      document.removeEventListener("popuphidden", this._setPopupOpen);
-      gURLBar.controller.removeListener(this);
+    let { document } = this.#window;
+    if (!this.#window.fullScreen) {
+      this.#expandedMouseTargetRect = null;
+      this.#mouseTargetRectObserver?.disconnect();
+      this.#collapsedToolboxObserver?.disconnect();
+      this.#window.MousePosTracker.removeListener(this);
+      this.#window.MousePosTracker.removeListener(this._launcherEdgeListener);
+      this.#window.removeEventListener("mouseout", this);
+      document.removeEventListener("keypress", this.#keyToggleCallback);
+      document.removeEventListener("popupshown", this.#setPopupOpen);
+      document.removeEventListener("popuphidden", this.#setPopupOpen);
+      this.#window.gURLBar.controller.removeListener(this);
     }
-  },
+  }
 
-  _toggleShortcutKeys() {
+  #toggleShortcutKeys() {
+    let { document } = this.#window;
     const kEnterKeyIds = [
       "key_enterFullScreen",
       "key_enterFullScreen_old",
@@ -739,13 +810,13 @@ var FullScreen = {
       "key_exitFullScreen_old",
       "key_exitFullScreen_compat",
     ];
-    for (let id of window.fullScreen ? kEnterKeyIds : kExitKeyIds) {
+    for (let id of this.#window.fullScreen ? kEnterKeyIds : kExitKeyIds) {
       document.getElementById(id)?.setAttribute("disabled", "true");
     }
-    for (let id of window.fullScreen ? kExitKeyIds : kEnterKeyIds) {
+    for (let id of this.#window.fullScreen ? kExitKeyIds : kEnterKeyIds) {
       document.getElementById(id)?.removeAttribute("disabled");
     }
-  },
+  }
 
   /**
    * Clean up full screen, starting from the request origin's first ancestor
@@ -762,7 +833,7 @@ var FullScreen = {
     // Use the message recipient cached in the actor if possible, especially for
     // the case that actor is destroyed, which we are unable to find it by
     // walking up the browsing context tree.
-    let [target, inProcessBC] = this._getNextMsgRecipientActor(
+    let [target, inProcessBC] = this.#getNextMsgRecipientActor(
       aActor,
       true /* aUseCache */
     );
@@ -779,14 +850,15 @@ var FullScreen = {
       }
     }
 
-    PopupNotifications.panel.removeEventListener(
+    let { document } = this.#window;
+    this.#window.PopupNotifications.panel.removeEventListener(
       "popupshowing",
-      () => this._handlePermPromptShow(),
+      () => this.#handlePermPromptShow(),
       true
     );
 
-    PointerlockFsWarning.close("fullscreen-warning");
-    gBrowser.tabContainer.removeEventListener(
+    this.#window.PointerlockFsWarning.close("fullscreen-warning");
+    this.#window.gBrowser.tabContainer.removeEventListener(
       "TabSelect",
       this.exitDomFullScreen
     );
@@ -800,22 +872,25 @@ var FullScreen = {
     );
 
     return needToWaitForChildExit;
-  },
+  }
 
-  _abortEnterFullscreen(aActor) {
+  #abortEnterFullscreen(aActor) {
     // This function is called synchronously in fullscreen change, so
     // we have to avoid calling exitFullscreen synchronously here.
     //
     // This could reject if we're not currently in fullscreen
     // so just ignore rejection.
-    setTimeout(() => document.exitFullscreen().catch(() => {}), 0);
+    this.#window.setTimeout(
+      () => this.#window.document.exitFullscreen().catch(() => {}),
+      0
+    );
     if (aActor.timerId) {
       // Cancel the stopwatch for any fullscreen change to avoid
       // errors if it is started again.
       Glean.fullscreen.change.cancel(aActor.timerId);
       aActor.timerId = null;
     }
-  },
+  }
 
   /**
    * Search for the first ancestor of aActor that lives in a different process.
@@ -835,7 +910,7 @@ var FullScreen = {
    *         the calling actor has been destroyed or its associated
    *         WindowContext is in BFCache.
    */
-  _getNextMsgRecipientActor(aActor, aUseCache) {
+  #getNextMsgRecipientActor(aActor, aUseCache) {
     // Walk up the cached nextMsgRecipient to find the next available actor if
     // any.
     if (aUseCache && aActor.nextMsgRecipient) {
@@ -896,38 +971,39 @@ var FullScreen = {
       return [null, null];
     }
     return [target, inProcessBC];
-  },
+  }
 
-  _isRemoteBrowser(aBrowser) {
-    return gMultiProcessBrowser && aBrowser.hasAttribute("remote");
-  },
+  #isRemoteBrowser(aBrowser) {
+    return this.#window.gMultiProcessBrowser && aBrowser.hasAttribute("remote");
+  }
 
   // The mouse-target rect measured while the chrome was last expanded. The
   // collapsed layout is not usable for this: the sidebar takes no space there.
-  _expandedMouseTargetRect: null,
+  #expandedMouseTargetRect = null;
 
   // Reaching the launcher's edge of the screen brings the chrome back, since
   // the launcher collapses with the toolbox and its tabs would otherwise only
   // be reachable from the top (bug 2064638). Watching the pointer rather than
   // putting a hover target at the edge keeps a pointer that merely rests there
   // from reviving the chrome the moment it collapsed, and off the content.
-  _launcherEdgeListener: {
+  _launcherEdgeListener = {
     _suppressEnter: false,
     // Measured on demand, as SidebarController's own listener does: the
     // launcher can be moved to the other edge, or turned off, while the chrome
     // is collapsed. getBoundsWithoutFlushing never forces a flush, and the
     // collapsed launcher's own box only says which side it lives on.
-    getMouseTargetRect() {
-      let { width, height } = window.windowUtils.getBoundsWithoutFlushing(
+    getMouseTargetRect: () => {
+      let { document, windowUtils } = this.#window;
+      let { width, height } = windowUtils.getBoundsWithoutFlushing(
         document.documentElement
       );
-      let container = SidebarController.sidebarContainer;
+      let container = this.#window.SidebarController.sidebarContainer;
       if (!container || container.hidden) {
         // Nothing to reach for: a rect no pointer can be inside.
         return { top: 0, bottom: -1, left: 0, right: -1 };
       }
       let atStart =
-        window.windowUtils.getBoundsWithoutFlushing(container).left < width / 2;
+        windowUtils.getBoundsWithoutFlushing(container).left < width / 2;
       return {
         top: 0,
         bottom: height,
@@ -935,17 +1011,18 @@ var FullScreen = {
         right: atStart ? 2 : width,
       };
     },
-    onMouseEnter() {
-      if (!this._suppressEnter) {
-        FullScreen.showNavToolbox();
+    onMouseEnter: () => {
+      if (!this._launcherEdgeListener._suppressEnter) {
+        this.showNavToolbox();
       }
     },
-  },
+  };
 
-  _watchLauncherEdge() {
+  #watchLauncherEdge() {
+    let { MousePosTracker } = this.#window;
     let listener = this._launcherEdgeListener;
     MousePosTracker.removeListener(listener);
-    if (document.documentElement.hasAttribute("inDOMFullscreen")) {
+    if (this.#window.document.documentElement.hasAttribute("inDOMFullscreen")) {
       return;
     }
     // Record where the pointer is without taking a pointer already at the edge
@@ -953,23 +1030,27 @@ var FullScreen = {
     listener._suppressEnter = true;
     MousePosTracker.addListener(listener);
     listener._suppressEnter = false;
-  },
+  }
+
+  #mouseTargetRect;
+  #mouseTargetRectObserver;
+  #collapsedToolboxObserver;
 
   getMouseTargetRect() {
-    return this._mouseTargetRect;
-  },
+    return this.#mouseTargetRect;
+  }
 
   // The region that hides the nav toolbox when the pointer enters it: the given
   // tabpanels bounds, minus a 50px band at the top so the toolbox stays up while
   // the pointer is near it.
-  _mouseTargetRectFromBounds(rect) {
+  #mouseTargetRectFromBounds(rect) {
     return {
       top: rect.top + 50,
       bottom: rect.bottom,
       left: rect.left,
       right: rect.right,
     };
-  },
+  }
 
   // Recompute the mouse-target region against the current layout. The sidebar
   // stays visible in fullscreen and reveals with an animation, so tabpanels
@@ -979,59 +1060,60 @@ var FullScreen = {
   // geometry with getBoundsWithoutFlushing so measuring never forces a
   // synchronous flush.
   _updateMouseTargetRect() {
+    let window = this.#window;
     return window
       .promiseDocumentFlushed(() =>
-        window.windowUtils.getBoundsWithoutFlushing(gBrowser.tabpanels)
+        window.windowUtils.getBoundsWithoutFlushing(window.gBrowser.tabpanels)
       )
       .then(rect => {
         if (!window.fullScreen) {
           return;
         }
-        this._mouseTargetRect = this._mouseTargetRectFromBounds(rect);
+        this.#mouseTargetRect = this.#mouseTargetRectFromBounds(rect);
       })
       .catch(() => {});
-  },
+  }
 
   // Event callbacks
-  _expandCallback() {
-    FullScreen.showNavToolbox();
-  },
+  #expandCallback = () => {
+    this.showNavToolbox();
+  };
 
   onMouseEnter() {
     this.hideNavToolbox();
-  },
+  }
 
   // The pointer can leave the window from the toolbox without crossing the
   // content area, e.g. onto a monitor above it. On macOS that is also how it
   // reaches the revealed menubar, which should keep the toolbox up. Mouseouts
   // from in-process subdocuments such as the sidebar panel also lack a
   // relatedTarget when the pointer moves into this document, so ignore them.
-  _onWindowMouseOut(aEvent) {
+  #onWindowMouseOut(aEvent) {
     if (
       !aEvent.relatedTarget &&
-      aEvent.originalTarget.ownerDocument == document &&
-      !this._menubarShift
+      aEvent.originalTarget.ownerDocument == this.#window.document &&
+      !this.#menubarShift
     ) {
       this.hideNavToolbox(true);
     }
-  },
+  }
 
-  _keyToggleCallback(aEvent) {
+  #keyToggleCallback = aEvent => {
     // if we can use the keyboard (eg Ctrl+L or Ctrl+E) to open the toolbars, we
     // should provide a way to collapse them too.
     if (aEvent.keyCode == aEvent.DOM_VK_ESCAPE) {
-      FullScreen.hideNavToolbox();
+      this.hideNavToolbox();
     } else if (aEvent.keyCode == aEvent.DOM_VK_F6) {
       // F6 is another shortcut to the address bar, but its not covered in OpenLocation()
-      FullScreen.showNavToolbox();
+      this.showNavToolbox();
     }
-  },
+  };
 
   // Checks whether we are allowed to collapse the chrome
-  _isPopupOpen: false,
-  _isChromeCollapsed: false,
+  #isPopupOpen = false;
+  _isChromeCollapsed = false;
 
-  _setPopupOpen(aEvent) {
+  #setPopupOpen = aEvent => {
     // Popups should only veto chrome collapsing if they were opened when the chrome was not collapsed.
     // Otherwise, they would not affect chrome and the user would expect the chrome to go away.
     // e.g. we wouldn't want the autoscroll icon firing this event, so when the user
@@ -1042,33 +1124,33 @@ var FullScreen = {
     }
     if (
       aEvent.type == "popupshown" &&
-      !FullScreen._isChromeCollapsed &&
+      !this._isChromeCollapsed &&
       target.getAttribute("nopreventnavboxhide") != "true"
     ) {
-      FullScreen._isPopupOpen = true;
+      this.#isPopupOpen = true;
     } else if (aEvent.type == "popuphidden") {
-      FullScreen._isPopupOpen = false;
+      this.#isPopupOpen = false;
       // Try again to hide toolbar when we close the popup.
-      FullScreen.hideNavToolbox(true);
+      this.hideNavToolbox(true);
     }
-  },
+  };
 
   // UrlbarChildController listener method
   onViewOpen() {
     if (!this._isChromeCollapsed) {
-      this._isPopupOpen = true;
+      this.#isPopupOpen = true;
     }
-  },
+  }
 
   // UrlbarChildController listener method
   onViewClose() {
-    this._isPopupOpen = false;
+    this.#isPopupOpen = false;
     this.hideNavToolbox(true);
-  },
+  }
 
   get navToolboxHidden() {
     return this._isChromeCollapsed;
-  },
+  }
 
   // Autohide helpers for the context menu item
   updateAutohideMenuitem(aItem) {
@@ -1076,50 +1158,55 @@ var FullScreen = {
       "checked",
       Services.prefs.getBoolPref("browser.fullscreen.autohide", false)
     );
-  },
+  }
   setAutohide() {
     Services.prefs.setBoolPref(
       "browser.fullscreen.autohide",
       !Services.prefs.getBoolPref("browser.fullscreen.autohide", false)
     );
     // Try again to hide toolbar when we change the pref.
-    FullScreen.hideNavToolbox(true);
-  },
+    this.hideNavToolbox(true);
+  }
 
   // Pull the toolbox up by exactly its own height so it sits fully offscreen.
   // Skipping the write when the margin already matches keeps the
   // ResizeObserver below from scheduling another pass for our own mutation.
-  _setCollapsedToolboxMargin(height) {
+  #setCollapsedToolboxMargin(height) {
+    let { gNavToolbox } = this.#window;
     let marginTop = `${-height}px`;
     if (gNavToolbox.style.marginTop != marginTop) {
       gNavToolbox.style.marginTop = marginTop;
     }
-  },
+  }
 
   // Re-measure the collapsed toolbox once layout has settled. This is driven by
   // a ResizeObserver, so we go through promiseDocumentFlushed to debounce bursts
   // of resizes, and read the height with getBoundsWithoutFlushing so measuring
   // never forces a synchronous flush.
-  _updateCollapsedToolboxMargin() {
+  #updateCollapsedToolboxMargin() {
+    let window = this.#window;
     return window
       .promiseDocumentFlushed(
-        () => window.windowUtils.getBoundsWithoutFlushing(gNavToolbox).height
+        () =>
+          window.windowUtils.getBoundsWithoutFlushing(window.gNavToolbox).height
       )
       .then(height => {
         if (this._isChromeCollapsed) {
-          this._setCollapsedToolboxMargin(height);
+          this.#setCollapsedToolboxMargin(height);
         }
       })
       .catch(() => {});
-  },
+  }
 
   showNavToolbox(trackMouse = true) {
     if (BrowserHandler.kiosk) {
       return;
     }
+    let window = this.#window;
+    let { document, gBrowser, gNavToolbox } = window;
     this.fullScreenToggler.hidden = true;
     gNavToolbox.removeAttribute("fullscreenShouldAnimate");
-    this._collapsedToolboxObserver?.disconnect();
+    this.#collapsedToolboxObserver?.disconnect();
     gNavToolbox.style.marginTop = "";
 
     if (!this._isChromeCollapsed) {
@@ -1136,24 +1223,24 @@ var FullScreen = {
       // that layout: measured now, the strip the vertical tabs are about to
       // reveal into would count as content and hide the chrome again as the
       // pointer reaches them (bug 2064638).
-      this._mouseTargetRect =
-        this._expandedMouseTargetRect ??
-        this._mouseTargetRectFromBounds(
+      this.#mouseTargetRect =
+        this.#expandedMouseTargetRect ??
+        this.#mouseTargetRectFromBounds(
           window.windowUtils.getBoundsWithoutFlushing(gBrowser.tabpanels)
         );
       this._updateMouseTargetRect();
-      if (!this._mouseTargetRectObserver) {
-        this._mouseTargetRectObserver = new ResizeObserver(() =>
+      if (!this.#mouseTargetRectObserver) {
+        this.#mouseTargetRectObserver = new window.ResizeObserver(() =>
           this._updateMouseTargetRect()
         );
       }
-      this._mouseTargetRectObserver.observe(gBrowser.tabpanels);
+      this.#mouseTargetRectObserver.observe(gBrowser.tabpanels);
       // addListener calls back synchronously, so onMouseEnter can run here if
       // the pointer already sits in the target rect. Keep _isChromeCollapsed
       // set until after it so hideNavToolbox bails out instead of undoing the
       // toolbox we're showing.
-      MousePosTracker.removeListener(this._launcherEdgeListener);
-      MousePosTracker.addListener(this);
+      window.MousePosTracker.removeListener(this._launcherEdgeListener);
+      window.MousePosTracker.addListener(this);
       // That enter bailed out but is recorded, and the tracker only reports
       // transitions, so leaving it be would keep the chrome up for good
       // (bug 2064638).
@@ -1162,7 +1249,7 @@ var FullScreen = {
     }
 
     this._isChromeCollapsed = false;
-    if (this._menubarShift) {
+    if (this.#menubarShift) {
       this.updateMacToolbarShift();
     }
     document.documentElement.removeAttribute("fullscreenNavToolboxHidden");
@@ -1171,24 +1258,26 @@ var FullScreen = {
       "fullscreen-nav-toolbox",
       "shown"
     );
-  },
+  }
 
   hideNavToolbox(aAnimate = false) {
     if (this._isChromeCollapsed) {
       return;
     }
+    let window = this.#window;
+    let { document } = window;
     // showNavToolbox() returns early for a kiosk window, so toolbars left up
     // stay up for good. From lockdown level 1 the pref is therefore ignored.
     // It is off by default on macOS, where honoring it would leave the tab
     // strip and the URL bar on screen for the whole session.
     if (
-      gBrowserInit.kioskLockdown < 1 &&
+      window.gBrowserInit.kioskLockdown < 1 &&
       !Services.prefs.getBoolPref("browser.fullscreen.autohide", false)
     ) {
       return;
     }
     // a popup menu is open in chrome: don't collapse chrome
-    if (this._isPopupOpen) {
+    if (this.#isPopupOpen) {
       return;
     }
 
@@ -1209,8 +1298,8 @@ var FullScreen = {
       let retryHideNavToolbox = () => {
         // Wait for at least a frame to give it a chance to be passed down to
         // the content.
-        requestAnimationFrame(() => {
-          setTimeout(() => {
+        window.requestAnimationFrame(() => {
+          window.setTimeout(() => {
             // In the meantime, it's possible that we exited fullscreen somehow,
             // so only hide the toolbox if we're still in fullscreen mode.
             if (window.fullScreen) {
@@ -1226,6 +1315,7 @@ var FullScreen = {
       return;
     }
 
+    let { gBrowser, gNavToolbox } = window;
     if (!BrowserHandler.kiosk) {
       this.fullScreenToggler.hidden = false;
     }
@@ -1239,7 +1329,7 @@ var FullScreen = {
     }
 
     // For the next reveal to seed its mouse-target rect from.
-    this._expandedMouseTargetRect = this._mouseTargetRectFromBounds(
+    this.#expandedMouseTargetRect = this.#mouseTargetRectFromBounds(
       window.windowUtils.getBoundsWithoutFlushing(gBrowser.tabpanels)
     );
 
@@ -1247,11 +1337,11 @@ var FullScreen = {
     // getBoundsWithoutFlushing never forces a flush, so this height can be
     // stale; the ResizeObserver set up below always delivers an initial
     // observation, which corrects it against settled layout.
-    this._setCollapsedToolboxMargin(
+    this.#setCollapsedToolboxMargin(
       window.windowUtils.getBoundsWithoutFlushing(gNavToolbox).height
     );
     this._isChromeCollapsed = true;
-    if (this._menubarShift) {
+    if (this.#menubarShift) {
       this.updateMacToolbarShift();
     }
     document.documentElement.toggleAttribute(
@@ -1264,10 +1354,10 @@ var FullScreen = {
       "hidden"
     );
 
-    this._mouseTargetRectObserver?.disconnect();
-    MousePosTracker.removeListener(this);
+    this.#mouseTargetRectObserver?.disconnect();
+    window.MousePosTracker.removeListener(this);
     window.removeEventListener("mouseout", this);
-    this._watchLauncherEdge();
+    this.#watchLauncherEdge();
 
     // The toolbox can still change height after it has been collapsed, which
     // would leave the bottom of the toolbars peeking into view. On Windows the
@@ -1276,36 +1366,39 @@ var FullScreen = {
     // mode grows the toolbox right after we measured it (bug 2058900). Keep the
     // negative margin in sync with the measured height instead of relying on
     // that ordering.
-    if (!this._collapsedToolboxObserver) {
-      this._collapsedToolboxObserver = new ResizeObserver(() =>
-        this._updateCollapsedToolboxMargin()
+    if (!this.#collapsedToolboxObserver) {
+      this.#collapsedToolboxObserver = new window.ResizeObserver(() =>
+        this.#updateCollapsedToolboxMargin()
       );
     }
-    this._collapsedToolboxObserver.observe(gNavToolbox);
-  },
-};
+    this.#collapsedToolboxObserver.observe(gNavToolbox);
+  }
 
-ChromeUtils.defineLazyGetter(FullScreen, "_permissionNotificationIDs", () => {
-  let { PermissionUI } = ChromeUtils.importESModule(
-    "resource:///modules/PermissionUI.sys.mjs"
-  );
-  return (
-    Object.values(PermissionUI)
-      .filter(value => {
-        let returnValue;
-        try {
-          returnValue = value.prototype.notificationID;
-        } catch (err) {
-          if (err.message === "Not implemented.") {
-            returnValue = false;
-          } else {
-            throw err;
+  get #permissionNotificationIDs() {
+    if (this.#cachedPermissionNotificationIDs === undefined) {
+      let { PermissionUI } = ChromeUtils.importESModule(
+        "resource:///modules/PermissionUI.sys.mjs"
+      );
+      this.#cachedPermissionNotificationIDs = Object.values(PermissionUI)
+        .filter(value => {
+          let returnValue;
+          try {
+            returnValue = value.prototype.notificationID;
+          } catch (err) {
+            if (err.message === "Not implemented.") {
+              returnValue = false;
+            } else {
+              throw err;
+            }
           }
-        }
-        return returnValue;
-      })
-      .map(value => value.prototype.notificationID)
-      // Additionally include webRTC permission prompt which does not use PermissionUI
-      .concat(["webRTC-shareDevices"])
-  );
-});
+          return returnValue;
+        })
+        .map(value => value.prototype.notificationID)
+        // Additionally include webRTC permission prompt which does not use PermissionUI
+        .concat(["webRTC-shareDevices"]);
+    }
+    return this.#cachedPermissionNotificationIDs;
+  }
+}
+
+var FullScreen = new FullScreenController(window);
