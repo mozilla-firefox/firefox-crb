@@ -143,6 +143,63 @@ update:
     no_lint:
       - UNKNOWN_PING_REFERENCED  # Bug 2097441
 
+  update_outcome:
+    type: event
+    description: >
+      Result of an update installation attempt, recorded during update-service
+      initialization when the saved update status is succeeded or failed.
+    extra_keys:
+      is_success:
+        description: >
+          Whether the installation succeeded, according to the saved update status.
+        type: boolean
+      can_stage:
+        description: >
+          Whether staging is enabled and supported for the recording process.
+          Temporary update-lock contention is ignored. This does not indicate
+          whether this update was staged.
+        type: boolean
+      is_background:
+        description: >
+          Whether this event was recorded by a background task.
+        type: boolean
+      is_patch:
+        description: >
+          Whether the selected patch is a partial MAR (true) or a complete MAR
+          (false). Omitted when the selected patch is unavailable.
+        type: boolean
+      target_version:
+        description: >
+          Application version the update was intended to install. Omitted when
+          update metadata is unavailable.
+        type: string
+      previous_version:
+        description: >
+          Application version saved before the update. After a successful update,
+          this can differ from client_info.app_display_version. Omitted when
+          update metadata is unavailable.
+        type: string
+      total_retries:
+        description: >
+          Number of previously recorded installation attempts across all patches
+          for this update. Excludes the current attempt. Zero when update metadata
+          is unavailable.
+        type: quantity
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2058359
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2074867
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2058359
+    data_sensitivity:
+      - technical
+    notification_emails:
+      - spohl@mozilla.com
+      - yjuglaret@mozilla.com
+    expires: never
+    send_in_pings:
+      - events
+      - background-update
+
   version_pin:
     type: string
     description: >

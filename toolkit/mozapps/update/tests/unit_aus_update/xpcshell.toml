@@ -132,13 +132,15 @@ reason = "Update directory migration is currently Windows only"
 ["updateFailureFallBack.js"]
 
 ["updateManagerXML.js"]
-
-["updateManagerXMLReader.js"]
+run-sequentially = ["os == 'win'"] # Uses the shared update directory.
 
 ["updateMutexShutdown.js"]
 run-sequentially = [
   "os == 'win'", # Copies of the test share the update directory, bug 2100017
 ]
+
+["updateOutcomeTelemetry.js"]
+run-sequentially = ["os == 'win'"] # Uses the shared update directory.
 
 ["updateSyncManager.js"]
 

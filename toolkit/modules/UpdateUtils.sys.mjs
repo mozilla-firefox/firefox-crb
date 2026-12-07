@@ -505,23 +505,22 @@ export var UpdateUtils = {
     return policyValue !== null;
   },
 
-  summarizeLatestUpdate(history) {
+  summarizeUpdate(update) {
     let is_patch = null;
     let target_version = null;
     let previous_version = null;
     let total_retries = 0;
-    if (history && history.length) {
-      is_patch = history[0]?.isCompleteUpdate != "true";
-      // In updates.xml, 'appVersion' is the version we are updating to.
-      target_version = history[0]?.appVersion;
-      previous_version = history[0]?.previousAppVersion;
-      if (history[0]?.childNodes && history[0]?.childNodes.length) {
-        total_retries = history[0].childNodes.reduce(
-          (accum, item) =>
-            item?.numTotalInstallAttempts
-              ? accum + item.numTotalInstallAttempts
-              : accum,
-          0
+    if (update) {
+      let patch = update.selectedPatch;
+      is_patch = patch ? patch.type == "partial" : null;
+      target_version = update.appVersion;
+      previous_version = update.previousAppVersion;
+      for (let i = 0; i < update.patchCount; ++i) {
+        total_retries += Number(
+          update
+            .getPatchAt(i)
+            .QueryInterface(Ci.nsIPropertyBag)
+            .getProperty("totalInstallAttempts") ?? 0
         );
       }
     }

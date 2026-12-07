@@ -1618,7 +1618,7 @@ function handleUpdateFailure(update) {
     let totalInstallAttempts =
       update.selectedPatch
         .QueryInterface(Ci.nsIWritablePropertyBag)
-        .getProperty("numTotalInstallAttempts") ?? 0;
+        .getProperty("totalInstallAttempts") ?? 0;
     // Out of retries, unable to handle the update failure here
     if (totalInstallAttempts >= MAX_TOTAL_INSTALL_ATTEMPTS) {
       return false;
@@ -2201,6 +2201,19 @@ class UpdatePatch {
           }
           break;
       }
+    }
+
+    let legacyAttempts = this.getProperty("numTotalInstallAttempts");
+    if (legacyAttempts !== null) {
+      if (this.getProperty("totalInstallAttempts") === null) {
+        // The legacy counter stored one "1" per attempt.
+        if (/^1+$/.test(legacyAttempts)) {
+          this.setProperty("totalInstallAttempts", legacyAttempts.length);
+        } else {
+          LOG("UpdatePatch:init - Invalid legacy installation attempt count");
+        }
+      }
+      this.deleteProperty("numTotalInstallAttempts");
     }
   }
 
@@ -2991,25 +3004,15 @@ export class UpdateService {
       }
       case STATE_SUCCEEDED:
       case STATE_FAILED:
-        {
-          // There is more handing and validation to be done in this state, so
-          // we never want to return early here or lose any of the available state
-          // information, even if it is inconsistent.
-          let history = null;
-          try {
-            history = this._getUpdates();
-          } catch (ex) {
-            LOG(
-              "UpdateService:#asyncInit: couldn't read update type from updates.xml"
-            );
-          }
-          Glean.update.updateOutcome.record({
-            is_success: status == STATE_SUCCEEDED,
-            can_stage: getCanStageUpdates(false),
-            is_background: lazy.gIsBackgroundTaskMode,
-            ...lazy.UpdateUtils.summarizeLatestUpdate(history),
-          });
-        }
+        // There is more handling and validation to be done in this state, so
+        // we never want to return early here or lose any of the available state
+        // information, even if it is inconsistent.
+        Glean.update.updateOutcome.record({
+          is_success: status == STATE_SUCCEEDED,
+          can_stage: getCanStageUpdates(false),
+          is_background: lazy.gIsBackgroundTaskMode,
+          ...lazy.UpdateUtils.summarizeUpdate(lazy.UM.internal.readyUpdate),
+        });
         break;
       case STATE_DOWNLOAD_FAILED:
         // This is an odd state to start up in since we usually handle this
@@ -3271,14 +3274,15 @@ export class UpdateService {
       update.selectedPatch &&
       [STATE_SUCCEEDED, STATE_FAILED].includes(status)
     ) {
-      let totalInstallAttempts =
+      let totalInstallAttempts = Number(
         update.selectedPatch
           .QueryInterface(Ci.nsIWritablePropertyBag)
-          .getProperty("numTotalInstallAttempts") ?? 0;
+          .getProperty("totalInstallAttempts") ?? 0
+      );
 
       update.selectedPatch
         .QueryInterface(Ci.nsIWritablePropertyBag)
-        .setProperty("numTotalInstallAttempts", totalInstallAttempts + 1);
+        .setProperty("totalInstallAttempts", totalInstallAttempts + 1);
     }
 
     if (status == STATE_SUCCEEDED) {

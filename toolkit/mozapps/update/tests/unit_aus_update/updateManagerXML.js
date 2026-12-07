@@ -304,7 +304,7 @@ async function run_test() {
   );
   Assert.equal(
     results[2].name,
-    "numTotalInstallAttempts",
+    "totalInstallAttempts",
     "the third property name" + MSG_SHOULD_EQUAL
   );
   Assert.equal(
