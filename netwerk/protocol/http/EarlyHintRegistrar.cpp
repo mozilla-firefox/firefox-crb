@@ -126,6 +126,15 @@ bool EarlyHintRegistrar::LinkParentChannel(dom::ContentParentId aCpId,
   return found;
 }
 
+void EarlyHintRegistrar::MarkRequestedByContent(
+    dom::ContentParentId aCpId, uint64_t aEarlyHintPreloaderId) {
+  MOZ_ASSERT(NS_IsMainThread());
+  if (RefPtr<EarlyHintPreloader> ehp = mEarlyHint.Get(aEarlyHintPreloaderId);
+      ehp && ehp->IsFromContentParent(aCpId) && ehp->IsOpenDeferred()) {
+    ehp->MarkRequestedByContent();
+  }
+}
+
 bool EarlyHintRegistrar::MatchesRequest(uint64_t aEarlyHintPreloaderId,
                                         nsIURI* aURI, nsILoadInfo* aLoadInfo) {
   MOZ_ASSERT(NS_IsMainThread());
