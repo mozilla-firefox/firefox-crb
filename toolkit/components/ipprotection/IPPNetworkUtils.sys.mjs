@@ -47,6 +47,7 @@ export const IPPNetworkUtils = {
   get isOffline() {
     try {
       return (
+        !Services.io.connectivity ||
         Services.io.offline ||
         lazy.CaptivePortalService.state ==
           lazy.CaptivePortalService.LOCKED_PORTAL ||
