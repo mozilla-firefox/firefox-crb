@@ -87,9 +87,8 @@ struct Http3TestServer {
     wt_unidi_echo_back: HashMap<Http3OrWebTransportStream, Http3OrWebTransportStream>,
     received_datagram: Option<Bytes>,
     // Sessions opened on /echo_datagrams, which echo every datagram back.
-    // Keyed by session ID only, as ServerSession has no identity; the tests
-    // using this run sequentially.
-    echo_datagram_sessions: HashSet<StreamId>,
+    // Keyed by connection too, as session IDs repeat across connections.
+    echo_datagram_sessions: HashSet<(ConnectionRef, StreamId)>,
     // Sessions opened on /flood_datagrams/<count>/<size>, with the payload
     // and the number of datagrams still to send.
     datagram_floods: Vec<(WebTransportRequest, Vec<u8>, usize)>,
@@ -864,7 +863,8 @@ impl HttpServer for Http3TestServer {
                                 ));
                             } else if path == b"/echo_datagrams" {
                                 session.response(&SessionAcceptAction::Accept, now).unwrap();
-                                self.echo_datagram_sessions.insert(session.stream_id());
+                                self.echo_datagram_sessions
+                                    .insert((session.conn.clone(), session.stream_id()));
                             } else if path == b"/create_bidi_stream_and_stop_sending" {
                                 session.response(&SessionAcceptAction::Accept, now).unwrap();
                                 self.sessions_to_create_bidi_and_stop_sending
@@ -894,7 +894,8 @@ impl HttpServer for Http3TestServer {
                         "WebTransportServerEvent::SessionClosed {:?} {:?}",
                         session, reason
                     );
-                    self.echo_datagram_sessions.remove(&session.stream_id());
+                    self.echo_datagram_sessions
+                        .remove(&(session.conn.clone(), session.stream_id()));
                 }
                 Http3ServerEvent::WebTransport(WebTransportServerEvent::NewStream(stream)) => {
                     // new stream could be from client-outgoing unidirectional
@@ -921,7 +922,10 @@ impl HttpServer for Http3TestServer {
                         "WebTransportServerEvent::Datagram {:?} {:?}",
                         session, datagram
                     );
-                    if self.echo_datagram_sessions.contains(&session.stream_id()) {
+                    if self
+                        .echo_datagram_sessions
+                        .contains(&(session.conn.clone(), session.stream_id()))
+                    {
                         // A full outgoing queue drops the echo, which the
                         // client counts as loss.
                         _ = session.send_datagram(
