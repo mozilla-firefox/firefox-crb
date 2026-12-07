@@ -21,7 +21,7 @@ import mozilla.components.support.base.log.logger.Logger
 class LocaleMiddleware(
     private val applicationContext: Context,
     coroutineContext: CoroutineContext = Dispatchers.IO,
-    private val localeManager: LocaleManager,
+    private val localeManager: LocaleManager = LocaleManager,
 ) : Middleware<BrowserState, BrowserAction> {
 
     private val logger = Logger("LocaleMiddleware")

@@ -13,6 +13,7 @@ import androidx.annotation.VisibleForTesting
 import androidx.core.content.edit
 import androidx.core.os.ConfigurationCompat
 import java.util.Locale
+import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.support.base.R as supportBaseR
 import mozilla.components.support.locale.LocaleManager.getCurrentLocale
 import mozilla.components.support.locale.LocaleManager.setNewLocale
@@ -20,8 +21,10 @@ import mozilla.components.support.locale.LocaleManager.setNewLocale
 /** Helper for apps that want to change locale defined by the system. */
 object LocaleManager {
     /**
-     * Change the system defined locale to the indicated in the [language] parameter. This new [language] will be stored
-     * and will be the new current locale returned by [getCurrentLocale].
+     * Change the system defined locale to the indicated in the [locale] parameter. This new [locale] will be stored and
+     * will be the new current locale returned by [getCurrentLocale].
+     *
+     * Prefer using the [LocaleUseCases] over this API to keep the [BrowserStore] in sync.
      *
      * After calling this function, to visualize the locale changes you have to make sure all your visible activities
      * get recreated. If your app is using the single activity approach, this will be trivial just call
@@ -30,8 +33,8 @@ object LocaleManager {
      *
      * @param context The [Context]
      * @param localeUseCase The [LocaleUseCases] used to notify the [BrowserStore] of the [Locale] changes.
-     * @param language The new [Locale] that has been selected
-     * @return A new Context object for whose resources are adjusted to match the new [language].
+     * @param locale The new [Locale] that has been selected
+     * @return A new Context object for whose resources are adjusted to match the new [locale].
      */
     fun setNewLocale(context: Context, localeUseCase: LocaleUseCases? = null, locale: Locale?): Context {
         Storage.save(context, locale?.toLanguageTag())
@@ -67,9 +70,14 @@ object LocaleManager {
         notifyStore(locale, localeUseCase)
     }
 
-    /** Returns the locale set by the system */
-    fun getSystemDefault(): Locale {
-        val config = Resources.getSystem().configuration
+    /**
+     * Returns the locale set by the system or provided context.
+     *
+     * @param context An Android context.
+     */
+    fun getSystemDefault(context: Context? = null): Locale {
+        val resources = context?.resources ?: Resources.getSystem()
+        val config = resources.configuration
         return ConfigurationCompat.getLocales(config).get(0) ?: Locale.getDefault()
     }
 

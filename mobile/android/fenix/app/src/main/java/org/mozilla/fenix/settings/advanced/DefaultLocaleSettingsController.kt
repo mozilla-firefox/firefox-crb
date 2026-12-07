@@ -112,13 +112,13 @@ class DefaultLocaleSettingsController(
      */
     @VisibleForTesting
     internal fun updateLocale(locale: Locale) {
-        LocaleManager.setNewLocale(activity, localeUseCase, locale)
+        localeUseCase.notifyLocaleChanged(locale)
     }
 
     /** Resets the application's locale to the system's default locale. */
     @VisibleForTesting
     internal fun resetToSystemDefault() {
-        LocaleManager.resetToSystemDefault(activity, localeUseCase)
+        localeUseCase.resetDefaultLocale(activity)
     }
 
     /** Update the locale for the configuration of the app context's resources */

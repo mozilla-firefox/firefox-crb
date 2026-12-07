@@ -35,10 +35,11 @@ fun LocaleManager.getSupportedLocales(): List<Locale> {
  * default.
  */
 fun LocaleManager.getSelectedLocale(context: Context): Locale {
-    val selectedLocaleTag = getCurrentLocale(context)?.toLanguageTag()
     val defaultLocale = getSystemDefault()
+    val selectedLocale = getCurrentLocale(context) ?: defaultLocale
+    val selectedLocaleTag = selectedLocale.toLanguageTag()
 
-    return if (selectedLocaleTag == null) {
+    return if (selectedLocale == defaultLocale) {
         defaultLocale
     } else if (BuildConfig.SUPPORTED_LOCALE_ARRAY.contains(selectedLocaleTag)) {
         selectedLocaleTag.toLocale()
@@ -48,5 +49,6 @@ fun LocaleManager.getSelectedLocale(context: Context): Locale {
 }
 
 fun LocaleManager.isDefaultLocaleSelected(context: Context): Boolean {
-    return getCurrentLocale(context) == null
+    val currentLocale = getCurrentLocale(context)
+    return currentLocale == null || currentLocale == getSystemDefault(context)
 }

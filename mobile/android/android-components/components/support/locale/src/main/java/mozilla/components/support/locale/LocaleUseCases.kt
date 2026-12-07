@@ -4,6 +4,7 @@
 
 package mozilla.components.support.locale
 
+import android.content.Context
 import java.util.Locale
 import mozilla.components.browser.state.action.LocaleAction
 import mozilla.components.browser.state.action.LocaleAction.UpdateLocaleAction
@@ -31,11 +32,24 @@ class LocaleUseCases(browserStore: BrowserStore) {
         }
     }
 
+    /** Use case for resetting to the default [Locale]. */
+    class ResetToDefaultLocale(private val browserStore: BrowserStore) {
+        /** Reset the locale to the system default or using the provided [Context]. */
+        operator fun invoke(context: Context) {
+            val systemLocale = LocaleManager.getSystemDefault(context)
+            browserStore.dispatch(UpdateLocaleAction(systemLocale))
+        }
+    }
+
     val notifyLocaleChanged: UpdateLocaleUseCase by lazy {
         UpdateLocaleUseCase(browserStore)
     }
 
     val restore: RestoreUseCase by lazy {
         RestoreUseCase(browserStore)
+    }
+
+    val resetDefaultLocale: ResetToDefaultLocale by lazy {
+        ResetToDefaultLocale(browserStore)
     }
 }
