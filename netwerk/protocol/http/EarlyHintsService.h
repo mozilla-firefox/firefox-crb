@@ -5,6 +5,8 @@
 #ifndef mozilla_net_EarlyHintsService_h
 #define mozilla_net_EarlyHintsService_h
 
+#include <functional>
+
 #include "mozilla/Maybe.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/TimeStamp.h"
@@ -62,6 +64,9 @@ class EarlyHintsService {
   static bool ScanDocumentHead(const nsACString& aData, bool aCharsetKnown,
                                nsTArray<PreloadHint>& aHints);
 
+  // Starts the preloads that DocumentHints created without opening them.
+  void OpenDeferredPreloads();
+
   void Reset();
   void Cancel(const nsACString& aReason);
 
@@ -71,16 +76,21 @@ class EarlyHintsService {
   uint32_t LinkType() const { return mLinkType; }
 
  private:
+  // With aDeferOpen, the preloads are only created and registered, and
+  // OpenDeferredPreloads starts them.  Content loads a resource normally if it
+  // asks for it before the preload is started.
   void ProcessLinks(const nsTArray<PreloadHint>& aHints, nsIURI* aBaseURI,
                     nsIChannel* aChannel, const nsACString& aReferrerPolicy,
                     const nsACString& aCSPHeader,
                     const nsACString& aConnectionAllowlistHeader,
-                    dom::CanonicalBrowsingContext* aLoadingBrowsingContext);
+                    dom::CanonicalBrowsingContext* aLoadingBrowsingContext,
+                    bool aDeferOpen);
 
   Maybe<TimeStamp> mFirstEarlyHint;
   uint32_t mEarlyHintsCount{0};
 
   RefPtr<OngoingEarlyHints> mOngoingEarlyHints;
+  std::function<void()> mOpenDeferred;
   uint32_t mLinkType = 0;
 };
 
