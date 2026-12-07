@@ -133,13 +133,18 @@ function asyncCheckCacheEntryPresence(
             " checking cache key " +
             key +
             " exists @ " +
-            where
+            where +
+            "\n"
         );
         Assert.equal(status, Cr.NS_OK);
         Assert.ok(!!entry);
       } else {
         dump(
-          "TEST-INFO | checking cache key " + key + " doesn't exist @ " + where
+          "TEST-INFO | checking cache key " +
+            key +
+            " doesn't exist @ " +
+            where +
+            "\n"
         );
         Assert.equal(status, Cr.NS_ERROR_CACHE_KEY_NOT_FOUND);
         Assert.equal(null, entry);
