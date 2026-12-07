@@ -5476,6 +5476,14 @@ pqcrypto:
         pref: media.webrtc.enable_pq_hybrid_kex
       description: >-
         Whether to enable mlkem768x25519 for DTLS in WebRTC.
+    tlsSendP384Keyshare:
+      type: boolean
+      setPref:
+        branch: default
+        pref: security.tls.client_hello.send_p384_keyshare
+      description: >-
+        Whether to send a P-384 key share, in place of a P-256 key share, in
+        TLS and HTTP/3 client hellos.
 
 
 dtlsWebRTC:

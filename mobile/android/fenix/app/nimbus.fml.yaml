@@ -842,6 +842,13 @@ features:
         gecko-pref:
           pref: "security.tls.enable_mldsa"
           branch: "default"
+      p384KeyshareEnabled:
+        description: >
+          Toggles the security.tls.client_hello.send_p384_keyshare preference.
+        type: Option<Boolean>
+        gecko-pref:
+          pref: "security.tls.client_hello.send_p384_keyshare"
+          branch: "default"
 
   javascript:
     no-lint: [MISSING_CONTACTS]
