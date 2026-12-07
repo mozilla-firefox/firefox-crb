@@ -128,6 +128,21 @@ def get_repository_object(path: Optional[Union[str, Path]]):
     raise InvalidRepoPath(f"Unknown VCS, or not a source checkout: {path}")
 
 
+def get_vcs_tracked_files(
+    path: Union[str, Path], patterns: list[str]
+) -> Optional[list[str]]:
+    """Return what `Repository.get_tracked_files` returns for the repository
+    at `path`, or None when `path` is a source checkout, is not a repository,
+    or its version control tool is missing."""
+    try:
+        repo = get_repository_object(path)
+    except (InvalidRepoPath, MissingVCSTool):
+        return None
+    if repo.name == "src":
+        return None
+    return repo.get_tracked_files(patterns)
+
+
 def get_repository_from_build_config(config):
     """Obtain a repository from the build configuration.
 
