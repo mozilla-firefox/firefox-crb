@@ -32,9 +32,6 @@ class LocalStorageManager final : public nsIDOMStorageManager,
  public:
   LocalStorageManager();
 
-  // Reads the preference for DOM storage quota
-  static uint32_t GetOriginQuota();
-
   // Reads the preference for DOM storage site quota
   static uint32_t GetSiteQuota();
 
