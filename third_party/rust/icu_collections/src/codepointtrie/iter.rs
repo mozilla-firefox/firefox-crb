@@ -7,26 +7,26 @@
 
 use core::iter::FusedIterator;
 use core::marker::PhantomData;
-use utf16_iter::Utf16CharIndicesWithHandler;
-use utf16_iter::Utf16CharsEx;
-use utf16_iter::Utf16CharsWithHandler;
-use utf16_iter::Utf16Handler;
+use utf_types::utf8::Ascii;
+use utf_types::utf8::FourByteSequence;
+use utf_types::utf8::ThreeByteSequence;
+use utf_types::utf8::TwoByteSequence;
+use utf_types::utf16::Bmp;
+use utf_types::utf16::SurrogatePair;
 use utf8_iter::CharIndicesWithHandler;
 use utf8_iter::CharsWithHandler;
 use utf8_iter::Utf8CharIndicesWithHandler;
 use utf8_iter::Utf8CharsEx;
 use utf8_iter::Utf8CharsWithHandler;
 use utf8_iter::Utf8Handler;
-use utf_types::utf16::Bmp;
-use utf_types::utf16::SurrogatePair;
-use utf_types::utf8::Ascii;
-use utf_types::utf8::FourByteSequence;
-use utf_types::utf8::ThreeByteSequence;
-use utf_types::utf8::TwoByteSequence;
+use utf16_iter::Utf16CharIndicesWithHandler;
+use utf16_iter::Utf16CharsEx;
+use utf16_iter::Utf16CharsWithHandler;
+use utf16_iter::Utf16Handler;
 
-use crate::codepointtrie::cptrie::BmpScalarBits;
 use crate::codepointtrie::AbstractCodePointTrie;
 use crate::codepointtrie::TrieValue;
+use crate::codepointtrie::cptrie::BmpScalarBits;
 
 /// Implementation of `utf8_iter::Utf8Handler` around
 /// `AbstractCodePointTrie`.

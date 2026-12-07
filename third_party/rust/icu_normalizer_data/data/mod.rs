@@ -3,7 +3,6 @@ include!("normalizer_nfd_tables_v1.rs.data");
 include!("normalizer_nfd_supplement_v1.rs.data");
 include!("normalizer_nfkd_data_v1.rs.data");
 include!("normalizer_nfkd_tables_v1.rs.data");
-include!("normalizer_nfc_v1.rs.data");
 include!("normalizer_nfd_data_v1.rs.data");
 include!("normalizer_nfc_v2.rs.data");
 include!("normalizer_uts46_data_v1.rs.data");
@@ -22,7 +21,7 @@ include!("normalizer_uts46_data_v1.rs.data");
 #[macro_export]
 macro_rules! __make_provider {
     ($ name : ty) => {
-        #[clippy::msrv = "1.83"]
+        #[clippy::msrv = "1.88"]
         impl $name {
             #[allow(dead_code)]
             pub(crate) const MUST_USE_MAKE_PROVIDER_MACRO: () = ();
@@ -44,7 +43,6 @@ macro_rules! impl_data_provider {
         impl_normalizer_nfd_supplement_v1!($provider);
         impl_normalizer_nfkd_data_v1!($provider);
         impl_normalizer_nfkd_tables_v1!($provider);
-        impl_normalizer_nfc_v1!($provider);
         impl_normalizer_nfd_data_v1!($provider);
         impl_normalizer_nfc_v2!($provider);
         impl_normalizer_uts46_data_v1!($provider);

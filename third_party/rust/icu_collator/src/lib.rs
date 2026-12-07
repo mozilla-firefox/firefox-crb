@@ -355,13 +355,12 @@ mod elements;
 
 pub mod options;
 pub mod provider;
+mod search;
+mod spans;
 
 pub use comparison::Collator;
 pub use comparison::CollatorBorrowed;
 pub use comparison::CollatorPreferences;
-
-#[cfg(feature = "datagen")]
-pub use elements::is_self_contained;
 
 #[cfg(feature = "unstable")]
 pub use comparison::CollationKeySink;
