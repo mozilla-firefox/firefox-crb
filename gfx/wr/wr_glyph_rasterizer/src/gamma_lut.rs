@@ -107,13 +107,9 @@ fn compute_luminance(r: u8, g: u8, b: u8) -> u8 {
 
 // Skia uses 3 bits per channel for luminance.
 const LUM_BITS: u8 = 3;
-// Mask of the highest used bits.
-const LUM_MASK: u8 = ((1 << LUM_BITS) - 1) << (8 - LUM_BITS);
 
 pub trait ColorLut {
     fn quantize(&self) -> ColorU;
-    fn quantized_floor(&self) -> ColorU;
-    fn quantized_ceil(&self) -> ColorU;
     fn luminance(&self) -> u8;
     fn luminance_color(&self) -> ColorU;
 }
@@ -131,25 +127,6 @@ impl ColorLut for ColorU {
         )
     }
 
-    // Quantize to the smallest value that yields the same table index.
-    fn quantized_floor(&self) -> ColorU {
-        ColorU::new(
-            self.r & LUM_MASK,
-            self.g & LUM_MASK,
-            self.b & LUM_MASK,
-            255,
-        )
-    }
-
-    // Quantize to the largest value that yields the same table index.
-    fn quantized_ceil(&self) -> ColorU {
-        ColorU::new(
-            self.r | !LUM_MASK,
-            self.g | !LUM_MASK,
-            self.b | !LUM_MASK,
-            255,
-        )
-    }
 
     // Compute a luminance value suitable for grayscale preblend table
     // lookups.
@@ -271,9 +248,6 @@ impl GammaLut {
         }
     }
 
-    pub fn table_count(&self) -> usize {
-        self.tables.len()
-    }
 
     pub fn get_table(&self, color: u8) -> &[u8; 256] {
         &self.tables[(color >> (8 - LUM_BITS)) as usize]
