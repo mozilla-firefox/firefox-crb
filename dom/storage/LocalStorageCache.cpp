@@ -8,6 +8,7 @@
 #include "Storage.h"
 #include "StorageDBThread.h"
 #include "StorageIPC.h"
+#include "StorageQuota.h"
 #include "StorageUtils.h"
 #include "nsDOMString.h"
 #include "nsProxyRelease.h"
@@ -191,7 +192,7 @@ bool LocalStorageCache::ProcessUsageDelta(uint32_t aGetDataSetIndex,
   Data& data = mData[aGetDataSetIndex];
   uint64_t newOriginUsage = data.mOriginQuotaUsage + aDelta;
   if (aSource == ContentMutation && aDelta > 0 &&
-      newOriginUsage > LocalStorageManager::GetOriginQuota()) {
+      newOriginUsage > GetStorageOriginQuota()) {
     return false;
   }
 
