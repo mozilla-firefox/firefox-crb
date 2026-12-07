@@ -60,9 +60,6 @@ LOCAL_INCLUDES += [
     "/dom/base",
 ]
 
-if CONFIG["ENABLE_TESTS"]:
-    DEFINES["DOM_STORAGE_TESTS"] = True
-
 SOURCE_HEADERS += [
     "SessionStorage.h",
     "SessionStorageCache.h",
