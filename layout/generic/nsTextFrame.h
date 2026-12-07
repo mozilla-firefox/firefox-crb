@@ -424,6 +424,17 @@ class nsTextFrame : public nsIFrame {
    */
   bool IsEntirelyWhitespace() const;
 
+  // Whether the text can be painted with an opacity applied to its colors
+  // (nsDisplayText::CanApplyOpacity).
+  bool CanPaintWithOpacity();
+
+  // Whether the frame draws text decoration lines (resolved colors).
+  bool HasDecorationLines();
+  // Whether painting this frame draws nothing (no glyphs, or transparent
+  // text without shadows, and no selection or decorations), so that
+  // BuildDisplayList adds no item.
+  bool PaintsNothing();
+
   ContentOffsets CalcContentOffsetsFromFramePoint(const nsPoint& aPoint) final;
   ContentOffsets GetCharacterOffsetAtFramePoint(const nsPoint& aPoint);
 
