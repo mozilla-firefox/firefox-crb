@@ -968,28 +968,8 @@ class QuotaManager final : public BackgroundThreadObject {
 
   OkOrErr MaybeRemoveLocalStorageArchiveTmpFile();
 
-  nsresult MaybeRemoveLocalStorageDataAndArchive(nsIFile& aLsArchiveFile);
-
-  nsresult MaybeRemoveLocalStorageDirectories();
-
-  Result<Ok, nsresult> CopyLocalStorageArchiveFromWebAppsStore(
-      nsIFile& aLsArchiveFile) const;
-
   Result<nsCOMPtr<mozIStorageConnection>, nsresult>
   CreateLocalStorageArchiveConnection(nsIFile& aLsArchiveFile) const;
-
-  Result<nsCOMPtr<mozIStorageConnection>, nsresult>
-  RecopyLocalStorageArchiveFromWebAppsStore(nsIFile& aLsArchiveFile);
-
-  Result<nsCOMPtr<mozIStorageConnection>, nsresult>
-  DowngradeLocalStorageArchive(nsIFile& aLsArchiveFile);
-
-  Result<nsCOMPtr<mozIStorageConnection>, nsresult>
-  UpgradeLocalStorageArchiveFromLessThan4To4(nsIFile& aLsArchiveFile);
-
-  /*
-  nsresult UpgradeLocalStorageArchiveFrom4To5();
-  */
 
   Result<Ok, nsresult> MaybeCreateOrUpgradeLocalStorageArchive(
       nsIFile& aLsArchiveFile);
