@@ -198,7 +198,26 @@
 
       this.richlistbox.toggleAttribute("pointerselected", pointer);
 
+      const prevActiveRow = this.richlistbox.selectedItem;
       this.richlistbox.selectedIndex = val;
+
+      // The a11y engine only accepts an active item nested in a row when the
+      // grid has a resolvable active descendant.
+      const activeRow = this.richlistbox.selectedItem;
+      if (activeRow?.id && activeRow.getAttribute("role") == "row") {
+        this.richlistbox.setAttribute("aria-activedescendant", activeRow.id);
+      } else {
+        this.richlistbox.removeAttribute("aria-activedescendant");
+      }
+      if (this.richlistbox.suppressMenuItemEvent && changed) {
+        if (activeRow) {
+          this._fireActiveItemEvent(this._primaryCellFor(activeRow));
+        } else if (prevActiveRow) {
+          prevActiveRow.dispatchEvent(
+            new Event("DOMMenuItemInactive", { bubbles: true, composed: true })
+          );
+        }
+      }
 
       const prevSelectedItem = this.richlistbox.children[
         this._previousSelectedIndex
@@ -404,6 +423,10 @@
       }
 
       this.richlistbox.classList.add("autocomplete-row-item-container");
+      this.richlistbox.setAttribute("role", "grid");
+      // Rows report a11y focus on their labels gridcell rather than on the
+      // richlistitem, see _setSelectedIndex.
+      this.richlistbox.suppressMenuItemEvent = true;
       this._appendAutocompleteResults();
     }
 
@@ -474,6 +497,8 @@
     _createAutocompleteRowItem() {
       const item = document.createXULElement("richlistitem");
       item.className = "autocomplete-row-item";
+      item.id = `autocomplete-row-${this.richlistbox.children.length}`;
+      item.setAttribute("role", "row");
       item.selectedByMouseOver = true;
       item.appendChild(document.createElement("autocomplete-row-item"));
       return item;
@@ -596,8 +621,14 @@
 
         if (parsedComment?.ariaLabel) {
           item.setAttribute("aria-label", parsedComment.ariaLabel);
+          if (row) {
+            row.cellLabel = parsedComment.ariaLabel;
+          }
         } else {
           item.removeAttribute("aria-label");
+          if (row) {
+            row.cellLabel = null;
+          }
         }
 
         if (parsedComment?.type) {
@@ -645,7 +676,18 @@
       );
     }
 
+    _primaryCellFor(item) {
+      return item?.querySelector("autocomplete-row-item")?.primaryCell ?? item;
+    }
+
+    _fireActiveItemEvent(target) {
+      target?.dispatchEvent(
+        new Event("DOMMenuItemActive", { bubbles: true, composed: true })
+      );
+    }
+
     _setSecondaryActionFocused(focused) {
+      const wasFocused = this._secondaryActionFocused;
       this._secondaryActionFocused = focused;
       const rowItem = this._selectedRowItem;
       if (focused) {
@@ -661,10 +703,15 @@
       }
       if (focused && this.mPopupOpen && this.richlistbox.selectedItem) {
         this.richlistbox.ensureElementIsVisible(this.richlistbox.selectedItem);
-        const label = rowItem?.actions?.secondary?.label;
-        if (label) {
-          window.A11yUtils?.announce({ raw: label });
-        }
+        rowItem?.updateComplete.then(() => {
+          if (this._secondaryActionFocused && rowItem.subfocused) {
+            this._fireActiveItemEvent(rowItem.secondaryActionButton);
+          }
+        });
+      } else if (wasFocused && !focused && this.mPopupOpen) {
+        this._fireActiveItemEvent(
+          this._primaryCellFor(this.richlistbox.selectedItem)
+        );
       }
     }
 

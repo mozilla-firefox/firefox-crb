@@ -16,6 +16,8 @@ class AutocompleteRowItem extends MozLitElement {
     value: { type: String },
     icon: { type: String },
     actions: { type: Object },
+    // Accessible name of the labels gridcell, when it differs from its text.
+    cellLabel: { type: String },
     selected: { type: Boolean, reflect: true },
     pointerselected: { type: Boolean, reflect: true },
     subfocused: { type: Boolean, reflect: true },
@@ -92,6 +94,29 @@ class AutocompleteRowItem extends MozLitElement {
     }
   }
 
+  // The gridcell is named explicitly and its text is hidden, because a cell
+  // named from its content has that content read twice by VoiceOver.
+  get #cellName() {
+    if (this.cellLabel) {
+      return this.cellLabel;
+    }
+    if (this.type == "smartFormFill") {
+      return undefined;
+    }
+    return (
+      [this.label, this.description].filter(Boolean).join(" ") || undefined
+    );
+  }
+
+  get primaryCell() {
+    return this.shadowRoot.querySelector("#labels-cell");
+  }
+
+  get secondaryActionButton() {
+    return this.shadowRoot.querySelector("moz-button.secondary-action")
+      ?.buttonEl;
+  }
+
   activateSecondaryAction() {
     const { action, actions } = this.actions?.secondary ?? {};
     if (action) {
@@ -125,19 +150,22 @@ class AutocompleteRowItem extends MozLitElement {
       this.activateSecondaryAction();
     };
 
-    return html`<moz-button
-      id="secondary-action-button"
-      @mousedown=${onMouseDown}
-      @mouseup=${stopMouseEvents}
-      @click=${onClick}
-      type="icon ghost"
-      title=${ifDefined(tooltip ?? label)}
-      .ariaLabel=${tooltip ? label : null}
-      .ariaHasPopup=${actions ? "menu" : null}
-      .ariaExpanded=${actions ? String(!!this.menuopen) : null}
-      .iconSrc=${this.getSecondaryActionItemIcon(type)}
-      class="secondary-action"
-    ></moz-button>`;
+    return html`<div role="gridcell" class="secondary-action-cell">
+      <moz-button
+        id="secondary-action-button"
+        .buttonRole=${"button"}
+        @mousedown=${onMouseDown}
+        @mouseup=${stopMouseEvents}
+        @click=${onClick}
+        type="icon ghost"
+        title=${ifDefined(tooltip ?? label)}
+        .ariaLabel=${tooltip ? label : null}
+        .ariaHasPopup=${actions ? "menu" : null}
+        .ariaExpanded=${actions ? String(!!this.menuopen) : null}
+        .iconSrc=${this.getSecondaryActionItemIcon(type)}
+        class="secondary-action"
+      ></moz-button>
+    </div>`;
   }
 
   renderSmartFormFillLoader() {
@@ -224,7 +252,10 @@ class AutocompleteRowItem extends MozLitElement {
 
   renderSmartFormFillLabels() {
     return html`
-      <span class="description smart-form-fill-sources">
+      <span
+        class="description smart-form-fill-sources"
+        aria-hidden=${ifDefined(this.#cellName ? "true" : undefined)}
+      >
         <span class="sources-label">${this.sourcesLabel}</span>
         ${this.renderSourcesValue()}
       </span>
@@ -232,9 +263,16 @@ class AutocompleteRowItem extends MozLitElement {
   }
 
   renderDefaultLabels() {
-    return html`<span class="label">${this.label}</span> ${when(
+    const hidden = this.#cellName ? "true" : undefined;
+    return html`<span class="label" aria-hidden=${ifDefined(hidden)}
+        >${this.label}</span
+      >
+      ${when(
         this.description,
-        () => html`<span class="description">${this.description}</span>`
+        () =>
+          html`<span class="description" aria-hidden=${ifDefined(hidden)}
+            >${this.description}</span
+          >`
       )}`;
   }
 
@@ -249,7 +287,12 @@ class AutocompleteRowItem extends MozLitElement {
           this.icon,
           () => html`<img role="presentation" class="icon" src=${this.icon} />`
         )}
-        <div class="labels-container">
+        <div
+          id="labels-cell"
+          class="labels-container"
+          role="gridcell"
+          aria-label=${ifDefined(this.#cellName)}
+        >
           ${this.type == "smartFormFill"
             ? this.renderSmartFormFillLabels()
             : this.renderDefaultLabels()}
