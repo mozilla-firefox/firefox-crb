@@ -3940,6 +3940,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ✅
   - ❌
   - ❌
+* - **browsertime-benchmark-firefox-speedometer3-detect**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
 * - **browsertime-benchmark-firefox-speedometer3-native-profiling**
   - ❌
   - ✅
@@ -4013,6 +4018,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
 * - **browsertime-benchmark-firefox-speedometer3**
   - ✅
+  - ✅
+  - ❌
+  - ❌
+* - **browsertime-benchmark-firefox-speedometer3-detect**
+  - ❌
   - ✅
   - ❌
   - ❌
@@ -4158,6 +4168,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
 * - **browsertime-benchmark-firefox-speedometer3**
   - ✅
+  - ✅
+  - ❌
+  - ❌
+* - **browsertime-benchmark-firefox-speedometer3-detect**
+  - ❌
   - ✅
   - ❌
   - ❌
@@ -4587,6 +4602,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ✅
   - ❌
   - ❌
+* - **browsertime-benchmark-firefox-speedometer3-detect**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
 * - **browsertime-benchmark-firefox-speedometer3-native-profiling**
   - ❌
   - ✅
@@ -4660,6 +4680,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
 * - **browsertime-benchmark-firefox-speedometer3**
   - ✅
+  - ✅
+  - ❌
+  - ❌
+* - **browsertime-benchmark-firefox-speedometer3-detect**
+  - ❌
   - ✅
   - ❌
   - ❌
@@ -4805,6 +4830,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
 * - **browsertime-benchmark-firefox-speedometer3**
   - ✅
+  - ✅
+  - ❌
+  - ❌
+* - **browsertime-benchmark-firefox-speedometer3-detect**
+  - ❌
   - ✅
   - ❌
   - ❌
