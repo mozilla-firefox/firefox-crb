@@ -8,8 +8,8 @@
 
 #include "RemoteWorkerServiceParent.h"
 #include "mozilla/AppShutdown.h"
+#include "mozilla/ExtensionPolicyService.h"
 #include "mozilla/SchedulerGroup.h"
-#include "mozilla/StaticPrefs_extensions.h"
 #include "mozilla/dom/ContentChild.h"  // ContentChild::GetSingleton
 #include "mozilla/dom/PRemoteWorkerNonLifeCycleOpControllerChild.h"
 #include "mozilla/dom/PRemoteWorkerNonLifeCycleOpControllerParent.h"
@@ -436,7 +436,7 @@ RemoteWorkerManager::SelectTargetActor(const RemoteWorkerData& aData,
   // Extension principal workers are allowed to run on the parent process
   // when "extensions.webextensions.remote" pref is false.
   if (aChildID == XRE_GetChildID() && aData.remoteType().IsNotRemote() &&
-      !StaticPrefs::extensions_webextensions_remote() &&
+      !ExtensionPolicyService::UseRemoteExtensions() &&
       HasExtensionPrincipal(aData)) {
     MOZ_ASSERT(mParentActor);
     return {mParentActor, nullptr};

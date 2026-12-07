@@ -155,7 +155,7 @@ bool IsWebAuthnAllowedInContext(WindowGlobalParent* aContext) {
                         RemoteType::Kind::Extension)) != contentParent) {
         return false;
       }
-    } else if (ExtensionPolicyService::GetSingleton().UseRemoteExtensions()) {
+    } else if (ExtensionPolicyService::UseRemoteExtensions()) {
       // A null ContentParent means that the document is in the parent process,
       // which only hosts extension documents when extensions are not remote.
       return false;
