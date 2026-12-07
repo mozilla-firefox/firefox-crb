@@ -129,9 +129,9 @@ class Storage : public nsISupports, public nsWrapperCache {
   // notification via StorageNotifierService (not observers like in the past),
   // while devtools does receive the notification via the observer service.
   //
-  // aStorage can be null if this method is called by LocalStorageCacheChild.
+  // aStorage can be null if this method is called by localStorage IPC.
   //
-  // aImmediateDispatch is for use by child IPC code (LocalStorageCacheChild)
+  // aImmediateDispatch is for use by child IPC code (localStorage IPC)
   // so that PBackground ordering can be maintained.  Without this, the event
   // would be enqueued and run in a future turn of the event loop, potentially
   // allowing other PBackground Recv* methods to trigger script that wants to
