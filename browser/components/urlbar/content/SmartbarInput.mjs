@@ -3216,7 +3216,25 @@ ${
     this.#updateSmartbarCTAButton(queryContext.results[0]);
   }
 
-  onQueryFinished() {
+  /**
+   * Invoked by the controller when a query is cancelled, before
+   * onQueryFinished.
+   */
+  onQueryCancelled() {
+    this.#smartbarActionPending = false;
+  }
+
+  /**
+   * Invoked by the controller when a query finishes.
+   *
+   * @param {UrlbarQueryContext} queryContext
+   */
+  onQueryFinished(queryContext) {
+    // Update the button if no results notification did.
+    if (this.#smartbarActionPending) {
+      this.#smartbarActionPending = false;
+      this.#updateSmartbarCTAButton(queryContext.results[0]);
+    }
     // Calling #updatePanelScrollFade to ensure `has-overflow` is not stale.
     this.#updatePanelScrollFade();
   }
