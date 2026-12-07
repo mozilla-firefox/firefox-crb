@@ -3591,6 +3591,13 @@ class Settings(
             default = { FxNimbus.features.accountSyncDecoupleM1.value().perDeviceNoticeEnabled },
         )
 
+    /** Whether the per-device Sync notice should be shown, until the user dismisses it. */
+    var shouldShowPerDeviceSyncNotice by
+        booleanPreference(
+            key = appContext.getPreferenceKey(R.string.pref_key_show_per_device_sync_notice),
+            default = true,
+        )
+
     /** Whether or not accounts & sync decoupling is enabled */
     var syncDecouplingEnabled by
         booleanPreference(
