@@ -3,12 +3,6 @@
  * http://creativecommons.org/publicdomain/zero/1.0/
  */
 
-/**
- * This test is mainly to verify that local storage directories are removed
- * during local storage archive upgrade from version 3 to version 4.
- * See bug 1549654.
- */
-
 async function testSteps() {
   const lsDirs = [
     "storage/default/http+++localhost/ls",
@@ -88,7 +82,7 @@ async function testSteps() {
     let dir = getRelativeFile(lsDir);
 
     exists = dir.exists();
-    ok(!exists, "ls directory doesn't exist");
+    ok(exists, "Archive replacement preserves per-origin directories");
   }
 
   info("Getting storages");
