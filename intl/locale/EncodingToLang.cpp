@@ -34,18 +34,26 @@ nsAtom* EncodingToLang::sLangs[] = {
 #undef _
 };
 
+nsAtom* EncodingToLang::sLangsWithoutLocale[] = {
+#define _(encoding, lang) lang,
+#include "EncodingsByFrequency.inc"
+#undef _
+};
+
 // static
-nsAtom* EncodingToLang::Lookup(NotNull<const mozilla::Encoding*> aEncoding) {
+nsAtom* EncodingToLang::Lookup(NotNull<const mozilla::Encoding*> aEncoding,
+                               bool aIgnoreLocale) {
+  nsAtom** langs = aIgnoreLocale ? sLangsWithoutLocale : sLangs;
   // Linear search should be fine, since in the vast, vast majority of cases,
   // the search stops at the first or second item.
   unsigned int i = 0;
   for (; i < std::size(kEncodingsByRoughFrequency); i++) {
     if (*kEncodingsByRoughFrequency[i] == aEncoding) {
-      return sLangs[i];
+      return langs[i];
     }
   }
   MOZ_ASSERT(false, "The encoding is always supposed to be found in the array");
-  return sLangs[0];
+  return langs[0];
 }
 
 // static
@@ -59,7 +67,17 @@ void EncodingToLang::Initialize() {
       sLangs[i] = sLangs[0];
     }
   }
+
+  sLangsWithoutLocale[0] = NS_Atomize("en-us").take();
+  for (size_t i = 1; i < std::size(sLangsWithoutLocale); ++i) {
+    if (!sLangsWithoutLocale[i]) {
+      sLangsWithoutLocale[i] = sLangsWithoutLocale[0];
+    }
+  }
 }
 
 // static
-void EncodingToLang::Shutdown() { NS_RELEASE(sLangs[0]); }
+void EncodingToLang::Shutdown() {
+  NS_RELEASE(sLangs[0]);
+  NS_RELEASE(sLangsWithoutLocale[0]);
+}
