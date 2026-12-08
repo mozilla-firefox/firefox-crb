@@ -1305,7 +1305,7 @@ parent:
                                bool isFromChromeContext, StructuredCloneData stack);
 
     // Places the items within dataTransfer on the clipboard.
-    async SetClipboard([NoTaint="TODO"] IPCTransferable aTransferable,
+    async SetClipboard(IPCTransferable aTransferable,
                        ClipboardType aWhichClipboard, MaybeDiscardedWindowContext aRequestingWindowContext);
 
     // Given a list of supported types, returns the clipboard data for the

@@ -982,7 +982,7 @@ class ContentParent final : public PContentParent,
       const MaybeDiscarded<BrowsingContext>& aContext);
 
   mozilla::ipc::IPCResult RecvSetClipboard(
-      const IPCTransferable& aTransferable,
+      Tainted<IPCTransferable>&& aTransferable,
       const nsIClipboard::ClipboardType& aWhichClipboard,
       const MaybeDiscarded<WindowContext>& aRequestingWindowContext);
 

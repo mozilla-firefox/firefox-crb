@@ -47,7 +47,7 @@ class ClipboardContentAnalysisParent final
       const uint64_t& aRequestingWindowContextId,
       GetClipboardDataIfSmallerThanResolver&& aResolver);
   ipc::IPCResult RecvSetClipboard(
-      dom::IPCTransferable&& aTransferable,
+      Tainted<dom::IPCTransferable>&& aTransferable,
       const nsIClipboard::ClipboardType& aWhichClipboard,
       const uint64_t& aSettingWindowContextId, nsresult* aRv);
 };

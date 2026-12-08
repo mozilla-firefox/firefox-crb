@@ -16,7 +16,7 @@ protocol PClipboardWriteRequest {
   manager PContent;
 
  parent:
-  async SetData([NoTaint="TODO"] IPCTransferable aTransferable);
+  async SetData(IPCTransferable aTransferable);
 
  both:
   async __delete__(nsresult aResult);
