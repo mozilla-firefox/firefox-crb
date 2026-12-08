@@ -101,6 +101,7 @@ def test_geckodriver_start_launches_service_on_free_port(env, service_calls):
                 str(port),
                 "--marionette-port",
                 "2828",
+                "--allow-system-access",
             ],
             url,
             "log",
