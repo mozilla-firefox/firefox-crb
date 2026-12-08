@@ -67,12 +67,11 @@ bool RenderAndroidImageReaderImageTextureHost::EnsureLockable() {
     return false;
   }
 
-  if (mAndroidImageConsumer->GetSize() != mSize) {
+  if (mAndroidImageConsumer->GetCropRect().Size() != mSize) {
     gfxCriticalNoteOnce << "AndroidImageReader size mismatch: actual="
-                        << mAndroidImageConsumer->GetSize()
+                        << mAndroidImageConsumer->GetCropRect()
                         << ", expected=" << mSize;
   }
-  MOZ_ASSERT(mAndroidImageConsumer->GetSize() == mSize);
   MOZ_RELEASE_ASSERT(mAndroidImageConsumer->GetFormat() == mFormat);
 
   const auto handle = mAndroidImageConsumer->GetGlTextureHandle();
@@ -103,10 +102,10 @@ wr::WrExternalImage RenderAndroidImageReaderImageTextureHost::Lock(
   }
 
   const auto handle = mAndroidImageConsumer->GetGlTextureHandle();
-  const gfx::IntSize size = GetSize();
-  return NativeTextureToWrExternalImage(handle, 0.0, 0.0,
-                                        static_cast<float>(size.width),
-                                        static_cast<float>(size.height));
+  const gfx::IntRect crop = mAndroidImageConsumer->GetCropRect();
+  return NativeTextureToWrExternalImage(
+      handle, static_cast<float>(crop.x), static_cast<float>(crop.y),
+      static_cast<float>(crop.XMost()), static_cast<float>(crop.YMost()));
 }
 
 void RenderAndroidImageReaderImageTextureHost::Unlock() {}
@@ -160,8 +159,15 @@ RenderAndroidImageReaderImageTextureHost::ReadTexImage() {
   int shaderConfig = config.mFeatures;
 
   const auto handle = mAndroidImageConsumer->GetGlTextureHandle();
+  const gfx::IntSize bufferSize = mAndroidImageConsumer->GetSize();
+  const gfx::IntRect crop = mAndroidImageConsumer->GetCropRect();
+  gfx::Matrix4x4 transform;
+  transform._11 = float(crop.width) / bufferSize.width;
+  transform._22 = float(crop.height) / bufferSize.height;
+  transform._41 = float(crop.x) / bufferSize.width;
+  transform._42 = float(crop.y) / bufferSize.height;
   bool ret = mGL->ReadTexImageHelper()->ReadTexImage(
-      surf, handle, LOCAL_GL_TEXTURE_EXTERNAL, GetSize(), gfx::Matrix4x4(),
+      surf, handle, LOCAL_GL_TEXTURE_EXTERNAL, GetSize(), transform,
       shaderConfig, /* aYInvert */ false);
   if (!ret) {
     return nullptr;

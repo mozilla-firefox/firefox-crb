@@ -48,6 +48,8 @@ class AndroidImageConsumer final {
   GLuint GetGlTextureHandle() { return mTextureHandle; }
   gfx::SurfaceFormat GetFormat();
   gfx::IntSize GetSize();
+  // Visible region of the acquired buffer, in buffer pixels.
+  gfx::IntRect GetCropRect();
 
   const RefPtr<gl::GLContext> mGL;
   const GLuint mTextureHandle;

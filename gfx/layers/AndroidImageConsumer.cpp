@@ -82,6 +82,13 @@ gfx::IntSize AndroidImageConsumer::GetSize() {
   return mCurrentImage->mSize;
 }
 
+gfx::IntRect AndroidImageConsumer::GetCropRect() {
+  if (!mCurrentImage) {
+    return gfx::IntRect();
+  }
+  return mCurrentImage->mCropRect;
+}
+
 void AndroidImageConsumer::SetReadFenceFd(UniqueFileHandle&& aFenceFd) {
   if (!mCurrentImage) {
     return;
