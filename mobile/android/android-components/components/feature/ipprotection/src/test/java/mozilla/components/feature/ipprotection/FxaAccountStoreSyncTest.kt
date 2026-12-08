@@ -61,6 +61,7 @@ class FxaAccountStoreSyncTest {
         val cases =
             listOf(
                 AccountState.AuthenticationProblem to AccountStatus.NeedsAuthentication,
+                AccountState.RestoredIdentity to AccountStatus.NeedsAuthentication,
                 AccountState.NotAuthenticated to AccountStatus.NoAccount,
             )
 
