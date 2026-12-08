@@ -13296,7 +13296,7 @@ void Document::OnPageHide(bool aPersisted, EventTarget* aDispatchStartTarget,
                                  });
   NotifyActivityChanged();
 
-  ScreenOrientation::ReleaseLock(this);
+  ScreenOrientation::ReleaseLock(this, "The document was hidden."_ns);
 
   ClearPendingFullscreenRequests(this);
   if (Fullscreen()) {

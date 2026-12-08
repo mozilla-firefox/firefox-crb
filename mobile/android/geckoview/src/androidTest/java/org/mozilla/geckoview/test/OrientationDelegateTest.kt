@@ -893,6 +893,35 @@ class OrientationDelegateTest : BaseSessionTest() {
         goFullscreen()
         lockLandscapeWithHeldResult()
         exitFullscreenAndWaitForUnlock()
+        assertHeldLockAborted()
+    }
+
+    @Test
+    fun pendingLockAbortedOnPageHide() {
+        loadWithNonFullscreenLock()
+        addIframes(1)
+        lockLandscapeWithHeldResult(iframeOrientation)
+        mainSession.evaluateJS("document.querySelector('iframe').remove()")
+        waitForUnlock()
+        assertHeldLockAborted()
+    }
+
+    @WithDisplay(width = 300, height = 200)
+    @Test
+    fun lockTaskAfterFullscreenExitAborts() {
+        goFullscreen()
+        sessionRule.delegateDuringNextWait(
+            object : OrientationController.OrientationDelegate {
+                @AssertCalled(false)
+                override fun onOrientationLock(aOrientation: Int): GeckoResult<AllowOrDeny> = GeckoResult.allow()
+            }
+        )
+        val lock =
+            mainSession.evaluatePromiseJS(
+                "(() => { const lock = screen.orientation.lock('landscape-primary').then(() => 'resolved', e => e.name); document.querySelector('#fullscreen').remove(); return lock; })()"
+            )
+        assertThat("The lock should be aborted", lock.value, equalTo("AbortError"))
+        mainSession.waitForRoundTrip()
     }
 
     @Test

@@ -195,6 +195,12 @@ ScreenOrientation::LockOrientationTask::Run() {
     return NS_OK;
   }
 
+  if (mIsFullscreen && !mDocument->Fullscreen()) {
+    mPromise->MaybeRejectWithAbortError("The document exited fullscreen.");
+    mDocument->ClearOrientationPendingPromise();
+    return NS_OK;
+  }
+
   BrowsingContext* bc = mDocument->GetBrowsingContext();
   if (!bc || (!XRE_IsParentProcess() && !mDocument->GetWindowGlobalChild())) {
     mPromise->MaybeRejectWithAbortError(
@@ -699,7 +705,12 @@ void ScreenOrientation::CleanupFullscreenListener() {
 }
 
 // static
-void ScreenOrientation::ReleaseLock(Document* aDocument) {
+void ScreenOrientation::ReleaseLock(Document* aDocument,
+                                    const nsACString& aAbortReason) {
+  if (RefPtr<Promise> promise = aDocument->GetOrientationPendingPromise()) {
+    promise->MaybeRejectWithAbortError(aAbortReason);
+    aDocument->ClearOrientationPendingPromise();
+  }
   if (auto* win = nsGlobalWindowInner::Cast(aDocument->GetInnerWindow());
       win && win->HasScreen()) {
     win->Screen()->Orientation()->ReleaseOwnLock();
@@ -1274,6 +1285,6 @@ ScreenOrientation::FullscreenEventListener::HandleEvent(Event* aEvent) {
     return NS_OK;
   }
 
-  ScreenOrientation::ReleaseLock(doc);
+  ScreenOrientation::ReleaseLock(doc, "The document exited fullscreen."_ns);
   return NS_OK;
 }

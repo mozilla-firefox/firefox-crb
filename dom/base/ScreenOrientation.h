@@ -65,9 +65,10 @@ class ScreenOrientation final : public DOMEventTargetHelper {
   JSObject* WrapObject(JSContext* aCx,
                        JS::Handle<JSObject*> aGivenProto) override;
 
-  // Releases the lock aDocument's ScreenOrientation holds, once the document is
-  // hidden or, for a lock taken while fullscreen, leaves fullscreen.
-  static void ReleaseLock(Document* aDocument);
+  // Rejects aDocument's pending lock promise with an AbortError and releases
+  // the lock aDocument's ScreenOrientation holds, once the document is hidden
+  // or, for a lock taken while fullscreen, leaves fullscreen.
+  static void ReleaseLock(Document* aDocument, const nsACString& aAbortReason);
 
   // Asks the device to lock aTop to aOrientation for the document with inner
   // window ID aOwnerWindowId, and records the lock once the device accepts it.
