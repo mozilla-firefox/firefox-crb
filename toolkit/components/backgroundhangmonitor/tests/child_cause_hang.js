@@ -16,11 +16,14 @@ function ensureProfilerInitialized() {
 add_task(async function childCauseHang() {
   ensureProfilerInitialized();
 
-  executeSoon(() => {
+  // BHR ignores a hang when its timer fires late, as it can on a loaded
+  // machine, so keep hanging until the parent has seen a hang from us.
+  let detected = false;
+  do_await_remote_message("bhr_hangs_detected").then(() => (detected = true));
+  while (!detected) {
     let startTime = Date.now();
     // eslint-disable-next-line no-empty
     while (Date.now() - startTime < 2000) {}
-  });
-
-  await do_await_remote_message("bhr_hangs_detected");
+    await new Promise(resolve => do_timeout(500, resolve));
+  }
 });
