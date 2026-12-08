@@ -16647,6 +16647,14 @@
   value: true
   mirror: always
 
+# Seconds to wait after a failed Alt-Svc validation before validating the same
+# alternate again. Each further failure doubles the wait, up to 2 days. Failed
+# validations are retried after a network change. 0 retries after 2 seconds.
+- name: network.http.altsvc.validation_retry_base_delay
+  type: RelaxedAtomicUint32
+  value: 300
+  mirror: always
+
 - name: network.http.stale_while_revalidate.enabled
   type: RelaxedAtomicBool
   value: true

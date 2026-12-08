@@ -2381,6 +2381,10 @@ nsHttpHandler::Observe(nsISupports* subject, const char* topic,
       if (NS_FAILED(rv)) {
         LOG(("    VerifyTraffic failed (%08x)\n", static_cast<uint32_t>(rv)));
       }
+      // Failed Alt-Svc validations are worth retrying on the new network.
+      if (mAltSvcCache) {
+        mAltSvcCache->OnNetworkChanged();
+      }
       // We exclude HTTP/3 for an origin when any error occurs during
       // connection establishment. A common error is caused by UDP being blocked
       // by the network. When the network changes, it’s likely that UDP is no

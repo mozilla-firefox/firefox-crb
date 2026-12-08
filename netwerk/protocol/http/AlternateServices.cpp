@@ -395,8 +395,16 @@ void AltSvcMapping::Sync() {
   if (!mStorage) {
     return;
   }
-  if (mSyncOnlyOnSuccess && !mValidated) {
+  if (mSyncOnlyOnSuccess && !Validated()) {
     return;
+  }
+  // A validation that started before a network change must not overwrite what
+  // a newer validation stored under the same key.
+  if (!Validated() && gHttpHandler) {
+    AltSvcCache* cache = gHttpHandler->AltServiceCache();
+    if (cache && mStorageEpoch != cache->StorageEpoch()) {
+      return;
+    }
   }
   nsCString value;
   Serialize(value);
@@ -414,8 +422,40 @@ void AltSvcMapping::Sync() {
                                : nsIDataStorage::DataType::Persistent);
 }
 
-void AltSvcMapping::SetValidated(bool val) {
-  mValidated = val;
+void AltSvcMapping::SetValidated() {
+  mValidationState = ValidationState::Validated;
+  mValidationFailures = 0;
+  mRetryAt = 0;
+  Sync();
+}
+
+void AltSvcMapping::SetValidationFailed() {
+  // Like Chrome's broken alternative services: 5 minutes by default, doubled
+  // on each further failure, up to 2 days.
+  static constexpr uint32_t kMaxRetryDelay = 2 * 24 * 60 * 60;
+  static constexpr uint32_t kMaxShift = 18;
+
+  uint32_t baseDelay =
+      StaticPrefs::network_http_altsvc_validation_retry_base_delay();
+  if (!baseDelay) {
+    // Retry soon, as before.
+    mValidationState = ValidationState::Validating;
+    SetExpiresAt(NowInSeconds() + 2);
+    return;
+  }
+
+  uint32_t shift = std::min(mValidationFailures, kMaxShift);
+  uint64_t delay =
+      std::min<uint64_t>(uint64_t(baseDelay) << shift, kMaxRetryDelay);
+  mValidationFailures++;
+  mValidationState = ValidationState::Failed;
+  mRetryAt = NowInSeconds() + uint32_t(delay);
+  // Keep the failure history past the retry time, even if the advertisement
+  // expires sooner, so the next failure backs off further.
+  mExpiresAt =
+      uint32_t(std::max<uint64_t>(mExpiresAt, uint64_t(mRetryAt) + delay));
+  LOG(("AltSvcMapping::SetValidationFailed %p failures=%u retry in %u s", this,
+       mValidationFailures, uint32_t(delay)));
   Sync();
 }
 
@@ -480,7 +520,10 @@ void AltSvcMapping::Serialize(nsCString& out) {
   out.Append(':');
   out.Append(mNPNToken);
   out.Append(':');
-  out.Append(mValidated ? 'y' : 'n');
+  // Builds that predate the 'f' (failed) state read it as not validated.
+  out.Append(mValidationState == ValidationState::Validated ? 'y'
+             : mValidationState == ValidationState::Failed  ? 'f'
+                                                            : 'n');
   out.Append(':');
   out.AppendInt(mStorageEpoch);
   out.Append(':');
@@ -496,13 +539,16 @@ void AltSvcMapping::Serialize(nsCString& out) {
   out.Append(':');
   out.Append(mIsHttp3 ? 'y' : 'n');
   out.Append(':');
+  out.AppendInt(mValidationFailures);
+  out.Append(':');
+  out.AppendInt(mRetryAt);
+  out.Append(':');
   // Add code to serialize new members here!
 }
 
 AltSvcMapping::AltSvcMapping(nsIDataStorage* storage, int32_t epoch,
                              const nsCString& str)
     : mStorage(storage), mStorageEpoch(epoch) {
-  mValidated = false;
   nsresult code;
   char separator = ':';
 
@@ -540,7 +586,13 @@ AltSvcMapping::AltSvcMapping(nsIDataStorage* storage, int32_t epoch,
     _NS_NEXT_TOKEN;
     mNPNToken = Substring(str, start, idx - start);
     _NS_NEXT_TOKEN;
-    mValidated = Substring(str, start, idx - start).EqualsLiteral("y");
+    {
+      const auto& state = Substring(str, start, idx - start);
+      mValidationState = state.EqualsLiteral("y") ? ValidationState::Validated
+                         : state.EqualsLiteral("f")
+                             ? ValidationState::Failed
+                             : ValidationState::Validating;
+    }
     _NS_NEXT_TOKEN;
     mStorageEpoch =
         nsCString(Substring(str, start, idx - start)).ToInteger(&code);
@@ -559,11 +611,16 @@ AltSvcMapping::AltSvcMapping(nsIDataStorage* storage, int32_t epoch,
     // mIsolated used to be encoded here. Now it's unused.
     _NS_NEXT_TOKEN;
     mIsHttp3 = Substring(str, start, idx - start).EqualsLiteral("y");
-    // Add code to deserialize new members here!
-#undef _NS_NEXT_TOKEN
-
+    // Entries written by older builds stop here and keep the defaults.
     MakeHashKey(mHashKey, mHttps ? "https"_ns : "http"_ns, mOriginHost,
                 mOriginPort, mPrivate, mOriginAttributes, mIsHttp3);
+    _NS_NEXT_TOKEN;
+    mValidationFailures =
+        nsCString(Substring(str, start, idx - start)).ToInteger(&code);
+    _NS_NEXT_TOKEN;
+    mRetryAt = nsCString(Substring(str, start, idx - start)).ToInteger(&code);
+    // Add code to deserialize new members here!
+#undef _NS_NEXT_TOKEN
   } while (false);
 }
 
@@ -573,9 +630,8 @@ AltSvcTransaction::AltSvcTransaction(nsHttpConnectionInfo* ci,
     : SpeculativeTransaction(ci, callbacks, caps),
       mMapping(aMap),
       mIsHttp3(aMap->IsHttp3()),
-      mTriedToValidate(false),
-      mTriedToWrite(false),
-      mValidatedResult(false) {
+      mValidationFinished(false),
+      mTriedToWrite(false) {
   LOG(("AltSvcTransaction ctor %p map %p [%s -> %s]", this, aMap,
        aMap->OriginHost().get(), aMap->AlternateHost().get()));
   MOZ_ASSERT(XRE_IsParentProcess());
@@ -585,22 +641,31 @@ AltSvcTransaction::AltSvcTransaction(nsHttpConnectionInfo* ci,
 }
 
 AltSvcTransaction::~AltSvcTransaction() {
-  mValidatedResult = MaybeValidate(NS_OK);
-  mMapping->SetValidated(mValidatedResult);
-  if (!mMapping->Validated()) {
-    // try again later
+  if (!mValidationFinished && !mConnection) {
+    // Never closed and never connected: the speculative connect was skipped
+    // (e.g. connection limits), so the alternate was not tried. Don't count it
+    // as a failure; let the next Alt-Svc header try again soon.
     mMapping->SetExpiresAt(NowInSeconds() + 2);
+  } else {
+    FinishValidation(NS_OK);
   }
   LOG(("AltSvcTransaction dtor %p map %p validated %d [%s]", this,
        mMapping.get(), mMapping->Validated(), mMapping->HashKey().get()));
 }
 
-bool AltSvcTransaction::MaybeValidate(nsresult reason) {
-  if (mTriedToValidate) {
-    return mValidatedResult;
+void AltSvcTransaction::FinishValidation(nsresult reason) {
+  if (mValidationFinished) {
+    return;
   }
-  mTriedToValidate = true;
+  mValidationFinished = true;
+  if (MaybeValidate(reason)) {
+    mMapping->SetValidated();
+  } else {
+    mMapping->SetValidationFailed();
+  }
+}
 
+bool AltSvcTransaction::MaybeValidate(nsresult reason) {
   LOG(("AltSvcTransaction::MaybeValidate() %p reason=%" PRIx32
        " conn=%p write=%d",
        this, static_cast<uint32_t>(reason), mConnection.get(), mTriedToWrite));
@@ -657,11 +722,10 @@ void AltSvcTransaction::Close(nsresult reason) {
   LOG(("AltSvcTransaction::Close() %p reason=%" PRIx32, this,
        static_cast<uint32_t>(reason)));
 
-  mValidatedResult = MaybeValidate(reason);
-  mMapping->SetValidated(mValidatedResult);
+  FinishValidation(reason);
   LOG(("AltSvcTransaction::Close() %p map %p validated %d [%s]", this,
        mMapping.get(), mMapping->Validated(), mMapping->HashKey().get()));
-  if (!mValidatedResult && mConnection) {
+  if (!mMapping->Validated() && mConnection) {
     mConnection->DontReuse();
   }
   NullHttpTransaction::Close(reason);
@@ -815,7 +879,7 @@ void AltSvcCache::UpdateAltServiceMappingWithoutValidation(
        "existing %p %s",
        this, map, existing.get(), map->AlternateHost().get()));
   if (!existing) {
-    map->SetValidated(true);
+    map->SetValidated();
   }
 }
 
@@ -864,11 +928,16 @@ void AltSvcCache::UpdateAltServiceMapping(
         .Add();
   }
 
-  if (existing && !existing->Validated()) {
+  // A failed validation is retried once its backoff has passed.
+  bool retryFailed = existing && existing->ValidationFailed() &&
+                     NowInSeconds() >= existing->RetryAt();
+  if (existing && !existing->Validated() && !retryFailed) {
     LOG(
         ("AltSvcCache::UpdateAltServiceMapping %p map %p ignored because %p "
-         "still in progress\n",
-         this, map, existing.get()));
+         "%s\n",
+         this, map, existing.get(),
+         existing->ValidationFailed() ? "failed recently"
+                                      : "still in progress"));
     return;
   }
 
@@ -886,7 +955,11 @@ void AltSvcCache::UpdateAltServiceMapping(
   // start new validation, but don't overwrite a valid existing mapping unless
   // this completes successfully
   MOZ_ASSERT(!map->Validated());
-  if (!existing) {
+  if (retryFailed) {
+    // Keep counting, so that another failure backs off longer.
+    map->SetValidationFailures(existing->ValidationFailures());
+    map->Sync();
+  } else if (!existing) {
     map->Sync();
   } else {
     map->SetSyncOnlyOnSuccess(true);
@@ -1049,6 +1122,16 @@ void AltSvcCache::ClearHostMapping(nsHttpConnectionInfo* ci) {
     ClearHostMapping(ci->GetOrigin(), ci->OriginPort(),
                      ci->GetOriginAttributes());
   }
+}
+
+void AltSvcCache::OnNetworkChanged() {
+  MOZ_ASSERT(NS_IsMainThread());
+  if (!mStorage) {
+    return;
+  }
+  // LookupMapping drops mappings that are not validated and come from another
+  // epoch, so failed validations start over on the new network.
+  mStorageEpoch = std::max(int32_t(NowInSeconds()), mStorageEpoch + 1);
 }
 
 void AltSvcCache::ClearAltServiceMappings() {

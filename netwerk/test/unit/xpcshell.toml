@@ -114,6 +114,8 @@ skip-if = [
 
 ["test_altsvc_proxy_dns_leak.js"]
 
+["test_altsvc_validation_backoff.js"]
+
 ["test_android_content_uri.js"]
 run-if = [
   "os == 'android'",

@@ -22,6 +22,7 @@ https://tools.ietf.org/html/draft-ietf-httpbis-alt-svc-06
 #define mozilla_net_AlternateServices_h
 
 #include "SpeculativeTransaction.h"
+#include "mozilla/Atomics.h"
 #include "mozilla/BasePrincipal.h"
 #include "nsHttp.h"
 #include "nsIDataStorage.h"
@@ -74,7 +75,14 @@ class AltSvcMapping {
   uint32_t OriginPort() const { return mOriginPort; }
   const nsCString& HashKey() const { return mHashKey; }
   uint32_t AlternatePort() const { return mAlternatePort; }
-  bool Validated() { return mValidated; }
+  bool Validated() { return mValidationState == ValidationState::Validated; }
+  // A failed validation is kept until RetryAt(), so later Alt-Svc headers
+  // don't validate the alternate again in the meantime.
+  bool ValidationFailed() {
+    return mValidationState == ValidationState::Failed;
+  }
+  uint32_t ValidationFailures() { return mValidationFailures; }
+  uint32_t RetryAt() { return mRetryAt; }
   int32_t GetExpiresAt() { return mExpiresAt; }
   bool RouteEquals(AltSvcMapping* map);
   bool HTTPS() { return mHttps; }
@@ -86,7 +94,14 @@ class AltSvcMapping {
   int32_t StorageEpoch() { return mStorageEpoch; }
   bool Private() { return mPrivate; }
 
-  void SetValidated(bool val);
+  void SetValidated();
+  // Records a failed validation and schedules the next retry with an
+  // exponential backoff.
+  void SetValidationFailed();
+  // Carries the failure count over when a failed mapping is validated again.
+  void SetValidationFailures(uint32_t aFailures) {
+    mValidationFailures = aFailures;
+  }
   void SetMixedScheme(bool val);
   void SetExpiresAt(int32_t val);
   void SetExpired();
@@ -135,7 +150,11 @@ class AltSvcMapping {
   // alt-svc mappping
   uint32_t mExpiresAt{0};
 
-  bool mValidated{false};
+  enum class ValidationState : uint8_t { Validating, Validated, Failed };
+  ValidationState mValidationState{ValidationState::Validating};
+  // Consecutive failed validations, and when the next one is allowed.
+  uint32_t mValidationFailures{0};
+  uint32_t mRetryAt{0};
   // origin is https://
   MOZ_INIT_OUTSIDE_CTOR bool mHttps{false};
   // .wk allows http and https on same con
@@ -208,13 +227,17 @@ class AltSvcCache {
   nsIDataStorage* GetStoragePtr() { return mStorage.get(); }
   int32_t StorageEpoch() { return mStorageEpoch; }
   nsresult GetAltSvcCacheKeys(nsTArray<nsCString>& value);
+  // Starts a new storage epoch, which drops every mapping that is not
+  // validated, so failed validations are retried on the new network.
+  void OnNetworkChanged();  // main thread
 
  private:
   void EnsureStorageInited();
   already_AddRefed<AltSvcMapping> LookupMapping(const nsCString& key,
                                                 bool privateBrowsing);
   nsCOMPtr<nsIDataStorage> mStorage;
-  int32_t mStorageEpoch{0};
+  // Read off the main thread by GetAltServiceMapping.
+  Atomic<int32_t> mStorageEpoch{0};
 };
 
 // This is the asynchronous null transaction used to validate
@@ -236,6 +259,9 @@ class AltSvcTransaction final : public SpeculativeTransaction {
   // check on alternate route.
   // also evaluate 'reasonable assurances' for opportunistic security
   bool MaybeValidate(nsresult reason);
+  // Records the validation result on mMapping. Only the first call does
+  // anything.
+  void FinishValidation(nsresult reason);
 
  public:
   void Close(nsresult reason) override;
@@ -245,9 +271,8 @@ class AltSvcTransaction final : public SpeculativeTransaction {
  private:
   RefPtr<AltSvcMapping> mMapping;
   uint32_t mIsHttp3 : 1;
-  uint32_t mTriedToValidate : 1;
+  uint32_t mValidationFinished : 1;
   uint32_t mTriedToWrite : 1;
-  uint32_t mValidatedResult : 1;
 };
 
 }  // namespace net
