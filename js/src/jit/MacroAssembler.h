@@ -1955,12 +1955,12 @@ class MacroAssembler : public MacroAssemblerSpecific {
                                  Register scratch, Register spectreRegToZero,
                                  Label* label);
 
-  inline void branchTestObjShape(Condition cond, Register obj,
-                                 const Shape* shape, Register scratch,
-                                 Register spectreRegToZero, Label* label);
+  inline void branchTestObjShape(Condition cond, Register obj, ImmGCPtr shape,
+                                 Register scratch, Register spectreRegToZero,
+                                 Label* label);
   inline void branchTestObjShapeNoSpectreMitigations(Condition cond,
                                                      Register obj,
-                                                     const Shape* shape,
+                                                     ImmGCPtr shape,
                                                      Label* label);
 
  private:
