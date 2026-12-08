@@ -466,6 +466,11 @@ class TrackBuffersManager final
                         TrackData& aTrackData, uint32_t aStartIndex,
                         RemovalMode aMode);
   // Recalculate track's evictable amount.
+  // Evict data from the buffered ranges that contain neither aPlaybackTime nor
+  // the next sample to demux, furthest from aPlaybackTime first, until the
+  // SourceBuffer size is at most aFinalSize.
+  void EvictFarRanges(TrackData& aTrack, const media::TimeUnit& aPlaybackTime,
+                      int64_t aFinalSize) MOZ_REQUIRES(mTaskQueueCapability);
   void ResetEvictionIndex(TrackData& aTrackData);
   void UpdateEvictionIndex(TrackData& aTrackData, uint32_t aCurrentIndex);
   // Find index of sample. Return a negative value if not found.

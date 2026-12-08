@@ -302,6 +302,8 @@ support-files = [
 
 ["test_Eviction_mp4.html"]
 
+["test_EvictionPrefersFarRanges_mp4.html"]
+
 ["test_ExperimentalAsync.html"]
 
 ["test_FrameEndsAcrossFragments_mp4.html"]
