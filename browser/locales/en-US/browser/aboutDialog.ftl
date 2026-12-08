@@ -49,6 +49,11 @@ update-otherInstanceHandlingUpdates = { -brand-short-name } is being updated by 
 settings-update-other-instance-handling-updates =
     .label = { -brand-short-name } is being updated by another instance
 
+# "Microsoft Store" is the name of Microsoft's app store on Windows.
+aboutdialog-update-microsoft-store-button =
+    .label = Update from Microsoft Store
+    .accesskey = U
+
 ## Variables:
 ##   $displayUrl (String): URL to page with download instructions. Example: www.mozilla.org/firefox/nightly/
 
