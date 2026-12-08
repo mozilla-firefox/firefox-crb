@@ -501,6 +501,15 @@ uint32_t PreferredSampleRate(bool aShouldResistFingerprinting) {
   return sPreferredSampleRate;
 }
 
+static bool IsValidStreamParams(const cubeb_stream_params* aParams) {
+  // These limits match the server-side validation in audioipc2-server.
+  constexpr uint32_t kMaxChannels = 64;
+  constexpr uint32_t kMinRate = 1'000;
+  constexpr uint32_t kMaxRate = 768'000;
+  return aParams->channels >= 1 && aParams->channels <= kMaxChannels &&
+         aParams->rate >= kMinRate && aParams->rate <= kMaxRate;
+}
+
 int CubebStreamInit(cubeb* context, cubeb_stream** stream,
                     char const* stream_name, cubeb_devid input_device,
                     cubeb_stream_params* input_stream_params,
@@ -508,6 +517,14 @@ int CubebStreamInit(cubeb* context, cubeb_stream** stream,
                     cubeb_stream_params* output_stream_params,
                     uint32_t latency_frames, cubeb_data_callback data_callback,
                     cubeb_state_callback state_callback, void* user_ptr) {
+  if (input_stream_params && !IsValidStreamParams(input_stream_params)) {
+    MOZ_LOG(gCubebLog, LogLevel::Error, ("Invalid input stream params"));
+    return CUBEB_ERROR_INVALID_PARAMETER;
+  }
+  if (output_stream_params && !IsValidStreamParams(output_stream_params)) {
+    MOZ_LOG(gCubebLog, LogLevel::Error, ("Invalid output stream params"));
+    return CUBEB_ERROR_INVALID_PARAMETER;
+  }
   uint32_t ms = StaticPrefs::media_cubeb_slow_stream_init_ms();
   if (ms) {
     std::this_thread::sleep_for(std::chrono::milliseconds(ms));
