@@ -51,6 +51,9 @@
     .tab-preview-thumbnail-container {
       order: 2;
     }
+    .tab-preview-sharing-indicator {
+      order: 3;
+    }
   }
 }
 
@@ -129,6 +132,17 @@
   @media -moz-pref("browser.nova.enabled") {
     order: 2;
     color: var(--identity-color);
+  }
+}
+
+.tab-preview-sharing-indicator {
+  border-block-start: var(--border-width) solid var(--panel-separator-color);
+  margin-block-start: var(--space-xsmall);
+  padding: var(--space-small) var(--space-small) 0;
+  color: var(--text-color-deemphasized);
+
+  &[hidden] {
+    display: none;
   }
 }
 
