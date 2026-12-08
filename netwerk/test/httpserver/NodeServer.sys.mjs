@@ -1062,7 +1062,20 @@ export class NodeLegacyHTTP2Server extends BaseNodeServer {
 // Base HTTP proxy
 
 class BaseProxyCode {
+  static needsAuth(req) {
+    return !!global.proxy_auth_realm && !req.headers["proxy-authorization"];
+  }
+
   static proxyHandler(req, res) {
+    if (BaseProxyCode.needsAuth(req)) {
+      res.writeHead(407, {
+        "Proxy-Authenticate": `Basic realm="${global.proxy_auth_realm}"`,
+        Connection: "close",
+        "Content-Length": 0,
+      });
+      res.end();
+      return;
+    }
     if (req.url.startsWith("/")) {
       res.writeHead(405);
       res.end();
@@ -1116,6 +1129,16 @@ class BaseProxyCode {
       global.connect_handler(req, clientSocket, head);
       return;
     }
+    if (BaseProxyCode.needsAuth(req)) {
+      clientSocket.end(
+        "HTTP/1.1 407 Proxy Authentication Required\r\n" +
+          `Proxy-Authenticate: Basic realm="${global.proxy_auth_realm}"\r\n` +
+          "Connection: close\r\n" +
+          "Content-Length: 0\r\n" +
+          "\r\n"
+      );
+      return;
+    }
     const net = require("net");
     // Connect to an origin server. The test-only hostnames below have no DNS
     // entry: Gecko resolves them via network.dns.native-is-localhost, but this
@@ -1159,14 +1182,18 @@ class BaseProxyCode {
 }
 
 class BaseHTTPProxy extends BaseNodeServer {
-  registerFilter() {
+  /// Routes requests through this proxy, replacing any filter it registered.
+  /// @onlyFor - optional {host, port}: only requests to it use the proxy.
+  registerFilter(onlyFor) {
+    this.unregisterFilter();
     const pps =
       Cc["@mozilla.org/network/protocol-proxy-service;1"].getService();
     this.filter = new NodeProxyFilter(
       this.protocol(),
       "localhost",
       this.port(),
-      0
+      0,
+      onlyFor
     );
     pps.registerFilter(this.filter, 10);
   }
@@ -1194,14 +1221,24 @@ class BaseHTTPProxy extends BaseNodeServer {
 // HTTP1 Proxy
 
 export class NodeProxyFilter {
-  constructor(type, host, port, flags) {
+  /// @onlyFor - optional {host, port}: other requests keep their proxy info.
+  constructor(type, host, port, flags, onlyFor) {
     this._type = type;
     this._host = host;
     this._port = port;
     this._flags = flags;
+    this._onlyFor = onlyFor;
     this.QueryInterface = ChromeUtils.generateQI(["nsIProtocolProxyFilter"]);
   }
   applyFilter(uri, pi, cb) {
+    if (this._onlyFor) {
+      const port =
+        uri.port == -1 ? Services.io.getDefaultPort(uri.scheme) : uri.port;
+      if (uri.host != this._onlyFor.host || port != this._onlyFor.port) {
+        cb.onProxyFilterResult(pi);
+        return;
+      }
+    }
     const pps =
       Cc["@mozilla.org/network/protocol-proxy-service;1"].getService();
     cb.onProxyFilterResult(
@@ -1262,13 +1299,19 @@ export class NodeHTTPProxyServer extends BaseHTTPProxy {
   /// Starts the server
   /// @port - default 0
   ///    when provided, will attempt to listen on that port.
-  async start(port = 0) {
+  /// @authRealm - default null
+  ///    when provided, requests without Proxy-Authorization get a Basic
+  ///    challenge for this realm.
+  async start(port = 0, authRealm = null) {
     this.processId = await NodeServer.fork();
 
     await this.execute(BaseProxyCode);
     await this.execute(HTTPProxyCode);
     await this.execute(ADB);
     await this.execute(`global.connect_handler = null;`);
+    await this.execute(
+      `global.proxy_auth_realm = ${JSON.stringify(authRealm)};`
+    );
     this._port = await this.execute(`HTTPProxyCode.startServer(${port})`);
 
     this.registerFilter();
