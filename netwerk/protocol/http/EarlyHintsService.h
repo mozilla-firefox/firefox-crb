@@ -9,6 +9,7 @@
 #include "mozilla/RefPtr.h"
 #include "mozilla/TimeStamp.h"
 #include "mozilla/dom/ipc/IdType.h"
+#include "nsNetUtil.h"
 #include "nsStringFwd.h"
 #include "nsTArray.h"
 
@@ -21,9 +22,16 @@ class CanonicalBrowsingContext;
 
 namespace mozilla::net {
 
-struct LinkHeader;
 class EarlyHintConnectArgs;
 class OngoingEarlyHints;
+
+struct PreloadHint {
+  LinkHeader mLink;
+  // From a render-blocking stylesheet in the document, so it is prioritized
+  // the way the document would load it.  Scripts aren't, as a Leader holds
+  // back other loads from the same connection, such as the page's images.
+  bool mBlocking = false;
+};
 
 class EarlyHintsService {
  public:
@@ -37,7 +45,7 @@ class EarlyHintsService {
   // Preloads for resources found in the document itself (see
   // ScanDocumentHead), with the final response's policy headers.  Unlike
   // EarlyHint, this may be called after an Early Hint response.
-  void DocumentHints(const nsTArray<LinkHeader>& aLinks, nsIURI* aBaseURI,
+  void DocumentHints(const nsTArray<PreloadHint>& aHints, nsIURI* aBaseURI,
                      nsIChannel* aChannel, const nsACString& aReferrerPolicy,
                      const nsACString& aCSPHeader,
                      const nsACString& aConnectionAllowlistHeader,
@@ -50,7 +58,7 @@ class EarlyHintsService {
   // aCharsetKnown says the response gave the document's encoding; without it,
   // hints are only found if the document's start says it is UTF-8.
   static bool ScanDocumentHead(const nsACString& aData, bool aCharsetKnown,
-                               nsTArray<LinkHeader>& aLinks);
+                               nsTArray<PreloadHint>& aHints);
 
   void Reset();
   void Cancel(const nsACString& aReason);
@@ -61,7 +69,7 @@ class EarlyHintsService {
   uint32_t LinkType() const { return mLinkType; }
 
  private:
-  void ProcessLinks(const nsTArray<LinkHeader>& aLinks, nsIURI* aBaseURI,
+  void ProcessLinks(const nsTArray<PreloadHint>& aHints, nsIURI* aBaseURI,
                     nsIChannel* aChannel, const nsACString& aReferrerPolicy,
                     const nsACString& aCSPHeader,
                     const nsACString& aConnectionAllowlistHeader,
