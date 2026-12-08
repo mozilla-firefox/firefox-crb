@@ -13851,36 +13851,9 @@ nsresult Maintenance::DirectoryWork() {
     MOZ_DIAGNOSTIC_ASSERT(
         persistent || quotaManager->IsTemporaryStorageInitializedInternal());
 
-    // XXX persistenceType == PERSISTENCE_TYPE_PERSISTENT shouldn't be a special
-    // case...
-    const auto persistenceTypeString =
-        persistenceType == PERSISTENCE_TYPE_PERSISTENT
-            ? "permanent"_ns
-            : PersistenceTypeToString(persistenceType);
-
-    QM_TRY_INSPECT(const auto& persistenceDir,
-                   CloneFileAndAppend(*storageDir, NS_ConvertASCIItoUTF16(
-                                                       persistenceTypeString)));
-
-    {
-      QM_TRY_INSPECT(const bool& exists,
-                     MOZ_TO_RESULT_INVOKE_MEMBER(persistenceDir, Exists));
-
-      if (!exists) {
-        continue;
-      }
-
-      QM_TRY_INSPECT(const bool& isDirectory,
-                     MOZ_TO_RESULT_INVOKE_MEMBER(persistenceDir, IsDirectory));
-
-      if (NS_WARN_IF(!isDirectory)) {
-        continue;
-      }
-    }
-
     // Loop over "<origin>/idb" directories.
-    QM_TRY(CollectEachFile(
-        *persistenceDir,
+    auto collected = quotaManager->CollectOriginDirectories(
+        persistenceType, nullptr,
         [this, &quotaManager, persistenceType, persistent, &idbDirName](
             const nsCOMPtr<nsIFile>& originDir) -> Result<Ok, nsresult> {
           if (NS_WARN_IF(QuotaClient::IsShuttingDownOnNonBackgroundThread()) ||
@@ -14069,7 +14042,15 @@ nsresult Maintenance::DirectoryWork() {
           }
 
           return Ok{};
-        }));
+        });
+
+    // A repository that is not a directory is skipped.
+    if (collected.isErr() &&
+        NS_WARN_IF(collected.inspectErr() == NS_ERROR_FILE_NOT_DIRECTORY)) {
+      continue;
+    }
+
+    QM_TRY(std::move(collected));
   }
 
   mState = State::BeginDatabaseMaintenance;
