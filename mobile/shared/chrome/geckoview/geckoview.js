@@ -827,6 +827,21 @@ function startup() {
               events: {
                 UAWidgetSetupOrChange: {},
                 pageshow: { mozSystemGroup: true },
+                MozTogglePictureInPicture: { capture: true },
+              },
+            },
+            allFrames: true,
+            messageManagerGroups: ["browsers"],
+            safeForUntrustedWebProcess: true,
+          },
+          // Toolkit's toggle shown over videos, revealed by a tap.
+          PictureInPictureToggle: {
+            child: {
+              esModuleURI:
+                "moz-src:///toolkit/actors/PictureInPictureChild.sys.mjs",
+              events: {
+                UAWidgetSetupOrChange: {},
+                contextmenu: { capture: true },
               },
             },
             allFrames: true,

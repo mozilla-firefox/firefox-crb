@@ -39,6 +39,14 @@ import { GeckoViewModule } from "resource://gre/modules/GeckoViewModule.sys.mjs"
 let gPiP = null;
 
 /**
+ * The video whose toggle the user last tapped in each session, which the
+ * embedder's next request for that session acts on.
+ *
+ * @type {WeakMap<Element, {wgp: WindowGlobalParent, video: {videoRef: object, videoDetails: object}}>}
+ */
+const gToggledVideos = new WeakMap();
+
+/**
  * Process-global state coordinating a picture-in-picture window with the session
  * whose video it clones.
  */
@@ -111,9 +119,23 @@ export const GeckoViewPictureInPictureController = {
     return { browsingContextGroupId: bcGroupId, remoteType };
   },
 
-  // Requests picture-in-picture for the first playing video of the session in tree order, or else its
-  // first paused video that has played.
+  // Remembers the video whose toggle the user tapped in `browser`, and lets the embedder decide
+  // whether to request picture-in-picture for it.
+  toggle(browser, wgp, video, sourceDispatcher) {
+    gToggledVideos.set(browser, { wgp, video });
+    sourceDispatcher.sendRequest("GeckoView:PictureInPicture:Toggle");
+  },
+
+  // Requests picture-in-picture for the video whose toggle was last tapped, or otherwise the first
+  // playing video of the session in tree order, or else its first paused video that has played.
   async requestForCurrentMedia(browser, sourceDispatcher) {
+    const toggled = gToggledVideos.get(browser);
+    gToggledVideos.delete(browser);
+    if (toggled && !toggled.wgp.isClosed) {
+      await this.request(toggled.wgp, toggled.video, sourceDispatcher);
+      return;
+    }
+
     const contexts = browser.browsingContext.getAllBrowsingContextsInSubtree();
     const answers = await Promise.all(
       contexts.map(async bc => {

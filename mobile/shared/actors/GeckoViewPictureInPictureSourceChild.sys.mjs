@@ -24,6 +24,20 @@ export class GeckoViewPictureInPictureSourceChild extends PictureInPictureEligib
   }
 
   handleEvent(event) {
+    if (event.type == "MozTogglePictureInPicture") {
+      if (!event.isTrusted) {
+        return;
+      }
+      const video = event.target;
+      this.sendAsyncMessage("GeckoView:PictureInPicture:Toggle", {
+        videoRef: lazy.ContentDOMReference.get(video),
+        videoDetails: {
+          videoWidth: video.videoWidth,
+          videoHeight: video.videoHeight,
+        },
+      });
+      return;
+    }
     // A page restored from bfcache gets a fresh onPageStart, which hides the
     // button, so ask the parent to report the video again.
     if (

@@ -4,6 +4,12 @@
 
 import { GeckoViewActorParent } from "resource://gre/modules/GeckoViewActorParent.sys.mjs";
 
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  GeckoViewPictureInPictureController:
+    "resource://gre/modules/GeckoViewPictureInPicture.sys.mjs",
+});
+
 // Top-level documents that reported an eligible video in any frame.
 const gDocumentsWithVideo = new WeakSet();
 
@@ -38,6 +44,18 @@ export class GeckoViewPictureInPictureSourceParent extends GeckoViewActorParent 
           );
         }
         break;
+      case "GeckoView:PictureInPicture:Toggle": {
+        const { browser, eventDispatcher } = this;
+        if (browser && eventDispatcher) {
+          lazy.GeckoViewPictureInPictureController.toggle(
+            browser,
+            this.manager,
+            aMsg.data,
+            eventDispatcher
+          );
+        }
+        break;
+      }
     }
     return null;
   }

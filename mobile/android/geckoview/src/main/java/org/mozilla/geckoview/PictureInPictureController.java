@@ -49,6 +49,7 @@ public class PictureInPictureController {
     private static final String CLOSE_EVENT = "GeckoView:PictureInPicture:Close";
     private static final String AVAILABLE_EVENT = "GeckoView:PictureInPicture:Available";
     private static final String RESIZE_EVENT = "GeckoView:PictureInPicture:Resize";
+    private static final String TOGGLE_EVENT = "GeckoView:PictureInPicture:Toggle";
 
     private final GeckoSession mSession;
     private final Handler mHandler;
@@ -186,6 +187,17 @@ public class PictureInPictureController {
       @UiThread
       default void onPictureInPictureResized(
           final @NonNull GeckoSession session, final @NonNull VideoDetails videoDetails) {}
+
+      /**
+       * Called when the user taps the picture-in-picture toggle shown over a video in {@code
+       * session}.
+       *
+       * <p>Call {@link #request} to open a window for that video.
+       *
+       * @param session The session the video belongs to.
+       */
+      @UiThread
+      default void onTogglePictureInPicture(final @NonNull GeckoSession session) {}
     }
 
     /* package */ static class Handler extends GeckoSessionHandler<Delegate> {
@@ -196,7 +208,7 @@ public class PictureInPictureController {
         super(
             "GeckoViewPictureInPicture",
             session,
-            new String[] {LAUNCH_EVENT, CLOSE_EVENT, AVAILABLE_EVENT, RESIZE_EVENT});
+            new String[] {LAUNCH_EVENT, CLOSE_EVENT, AVAILABLE_EVENT, RESIZE_EVENT, TOGGLE_EVENT});
         mSession = session;
       }
 
@@ -218,6 +230,8 @@ public class PictureInPictureController {
         } else if (RESIZE_EVENT.equals(event)) {
           delegate.onPictureInPictureResized(
               mSession, new VideoDetails(message.getBundle("videoDetails")));
+        } else if (TOGGLE_EVENT.equals(event)) {
+          delegate.onTogglePictureInPicture(mSession);
         }
       }
     }
