@@ -1852,7 +1852,7 @@ open class HomeActivity : LocaleAwareAppCompatActivity(), NavHostActivity, Crash
             )
 
         researchSurfaceDialogFragment.onAccept = {
-            processIntent(messaging.getIntentForMessage(nextMessage))
+            messaging.getIntentForMessage(nextMessage)?.let { processIntent(it) }
             components.appStore.dispatch(AppAction.MessagingAction.MessageClicked(nextMessage.id))
         }
 
