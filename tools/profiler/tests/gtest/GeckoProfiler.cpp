@@ -6082,12 +6082,15 @@ class GeckoProfilerMarkerBench : public ::testing::Test {
   // buffer before the timed insertions.
   virtual void PrepareBuffer() {}
 
+  virtual uint32_t Features() const {
+    return ProfilerFeature::NoStackSampling |
+           ProfilerFeature::MarkersAllThreads;
+  }
+
   void SetUp() override {
     // Make sure first call to LargeMarkerText is not part of the measurement.
     (void)LargeMarkerText();
-    uint32_t features =
-        ProfilerFeature::NoStackSampling | ProfilerFeature::MarkersAllThreads;
-    profiler_start(BufferCapacity(), PROFILER_DEFAULT_INTERVAL, features,
+    profiler_start(BufferCapacity(), PROFILER_DEFAULT_INTERVAL, Features(),
                    nullptr, 0, 0);
     mThreadPool =
         std::make_unique<MarkerBenchThreadPool>(kMarkerInsertionThreads);
@@ -6222,6 +6225,153 @@ DEFINE_HISTO_TESTS(GeckoProfilerMarkerBenchNoRecycle, "NoRecycle")
 DEFINE_HISTO_TESTS(GeckoProfilerMarkerBenchRecycle, "Recycle")
 
 #undef DEFINE_HISTO_TESTS
+
+// Stack-capture cases: Full vs NonNative capture, from the test body's own
+// stack depth and from kBenchExtraStackDepth frames deeper.
+static constexpr uint32_t kBenchExtraStackDepth = 32;
+
+template <typename Op>
+MOZ_NEVER_INLINE void RunAtExtraStackDepth(uint32_t aDepth, Op& aOp) {
+  if (aDepth == 0) {
+    aOp();
+    return;
+  }
+  RunAtExtraStackDepth(aDepth - 1, aOp);
+  // Prevents tail-call optimization, so that each level keeps its frame.
+  asm volatile("" ::: "memory");
+}
+
+static void AddBenchStackMarker(StackCaptureOptions aCaptureOptions) {
+  profiler_add_marker("M", geckoprofiler::category::OTHER,
+                      MarkerStack::WithCaptureOptions(aCaptureOptions),
+                      BenchFieldsMarker{}, 42, 43.0, "bench");
+}
+
+class GeckoProfilerMarkerBenchStackWalk : public GeckoProfilerMarkerBench {
+ protected:
+  uint32_t Features() const override {
+    return GeckoProfilerMarkerBench::Features() | ProfilerFeature::StackWalk;
+  }
+};
+
+#define DEFINE_STACK_HISTO_TESTS(aFixture, aPrefix, aName, aCaptureOptions, \
+                                 aDepth)                                    \
+  TEST_F(aFixture, HistoSingleThreadStack##aName) {                         \
+    LatencyHist hist;                                                       \
+    auto run = [&]() {                                                      \
+      TimedInsert(kMarkerInsertionCount, hist,                              \
+                  []() { AddBenchStackMarker(aCaptureOptions); });          \
+    };                                                                      \
+    RunAtExtraStackDepth(aDepth, run);                                      \
+    ReportHistogram(aPrefix "SingleThreadStack" #aName, hist);              \
+  }                                                                         \
+  TEST_F(aFixture, HistoMultiThreadStack##aName) {                          \
+    std::vector<LatencyHist> perThread(mThreadPool->ThreadCount());         \
+    mThreadPool->RunOnAll(                                                  \
+        kMarkerInsertionCount,                                              \
+        [&perThread](uint32_t aThreadIdx, uint32_t aPerThread) {            \
+          auto run = [&]() {                                                \
+            TimedInsert(aPerThread, perThread[aThreadIdx],                  \
+                        []() { AddBenchStackMarker(aCaptureOptions); });    \
+          };                                                                \
+          RunAtExtraStackDepth(aDepth, run);                                \
+        });                                                                 \
+    LatencyHist hist;                                                       \
+    for (const auto& h : perThread) {                                       \
+      hist.Merge(h);                                                        \
+    }                                                                       \
+    ReportHistogram(aPrefix "MultiThreadStack" #aName, hist);               \
+  }
+
+#define DEFINE_STACK_HISTO_FIXTURE_TESTS(aFixture, aPrefix)                    \
+  DEFINE_STACK_HISTO_TESTS(aFixture, aPrefix, Full, StackCaptureOptions::Full, \
+                           0)                                                  \
+  DEFINE_STACK_HISTO_TESTS(aFixture, aPrefix, FullDeep,                        \
+                           StackCaptureOptions::Full, kBenchExtraStackDepth)   \
+  DEFINE_STACK_HISTO_TESTS(aFixture, aPrefix, NonNative,                       \
+                           StackCaptureOptions::NonNative, 0)                  \
+  DEFINE_STACK_HISTO_TESTS(aFixture, aPrefix, NonNativeDeep,                   \
+                           StackCaptureOptions::NonNative,                     \
+                           kBenchExtraStackDepth)
+
+DEFINE_STACK_HISTO_FIXTURE_TESTS(GeckoProfilerMarkerBench, "")
+DEFINE_STACK_HISTO_FIXTURE_TESTS(GeckoProfilerMarkerBenchStackWalk, "StackWalk")
+
+#undef DEFINE_STACK_HISTO_FIXTURE_TESTS
+#undef DEFINE_STACK_HISTO_TESTS
+
+// profiler_capture_backtrace() cases: the "cause" stacks that callers capture
+// first and attach to a marker later (e.g. style/reflow causes, timeouts).
+static void CaptureBenchBacktrace() {
+  UniquePtr<ProfileChunkedBuffer> backtrace = profiler_capture_backtrace();
+  MOZ_RELEASE_ASSERT(backtrace);
+}
+
+static void CaptureBenchBacktraceIntoMarker() {
+  PROFILER_MARKER_UNTYPED(
+      "M", OTHER, MarkerStack::TakeBacktrace(profiler_capture_backtrace()));
+}
+
+static void InsertBenchBacktraces(uint32_t aCount) {
+  for (uint32_t i = 0; i < aCount; ++i) {
+    CaptureBenchBacktrace();
+  }
+}
+
+static void InsertBenchBacktraceMarkers(uint32_t aCount) {
+  for (uint32_t i = 0; i < aCount; ++i) {
+    CaptureBenchBacktraceIntoMarker();
+  }
+}
+
+class GeckoProfilerMarkerBenchRecycleStackWalk
+    : public GeckoProfilerMarkerBenchRecycle {
+ protected:
+  uint32_t Features() const override {
+    return GeckoProfilerMarkerBenchRecycle::Features() |
+           ProfilerFeature::StackWalk;
+  }
+};
+
+#define DEFINE_BACKTRACE_BENCH_TESTS(aFixture)                               \
+  MOZ_GTEST_BENCH_F(aFixture, BacktraceCaptureSingleThread,                  \
+                    []() { InsertBenchBacktraces(kMarkerInsertionCount); }); \
+  MOZ_GTEST_BENCH_F(aFixture, BacktraceMarkerSingleThread, []() {            \
+    InsertBenchBacktraceMarkers(kMarkerInsertionCount);                      \
+  });                                                                        \
+  MOZ_GTEST_BENCH_F(aFixture, BacktraceMarkerMultiThread, [this]() {         \
+    mThreadPool->RunOnAll(kMarkerInsertionCount,                             \
+                          &InsertBenchBacktraceMarkers);                     \
+  });
+
+DEFINE_BACKTRACE_BENCH_TESTS(GeckoProfilerMarkerBenchRecycle)
+DEFINE_BACKTRACE_BENCH_TESTS(GeckoProfilerMarkerBenchRecycleStackWalk)
+
+#undef DEFINE_BACKTRACE_BENCH_TESTS
+
+#define DEFINE_BACKTRACE_HISTO_TESTS(aFixture, aPrefix)               \
+  TEST_F(aFixture, HistoSingleThreadBacktraceCapture) {               \
+    LatencyHist hist;                                                 \
+    TimedInsert(kMarkerInsertionCount, hist, &CaptureBenchBacktrace); \
+    ReportHistogram(aPrefix "SingleThreadBacktraceCapture", hist);    \
+  }                                                                   \
+  TEST_F(aFixture, HistoSingleThreadBacktraceMarker) {                \
+    LatencyHist hist;                                                 \
+    TimedInsert(kMarkerInsertionCount, hist,                          \
+                &CaptureBenchBacktraceIntoMarker);                    \
+    ReportHistogram(aPrefix "SingleThreadBacktraceMarker", hist);     \
+  }                                                                   \
+  TEST_F(aFixture, HistoMultiThreadBacktraceMarker) {                 \
+    LatencyHist hist;                                                 \
+    TimedInsertMultiThread(*mThreadPool, kMarkerInsertionCount, hist, \
+                           &CaptureBenchBacktraceIntoMarker);         \
+    ReportHistogram(aPrefix "MultiThreadBacktraceMarker", hist);      \
+  }
+
+DEFINE_BACKTRACE_HISTO_TESTS(GeckoProfilerMarkerBench, "")
+DEFINE_BACKTRACE_HISTO_TESTS(GeckoProfilerMarkerBenchStackWalk, "StackWalk")
+
+#undef DEFINE_BACKTRACE_HISTO_TESTS
 
 // Verifies that when an OS thread id is recycled across several streaming
 // contexts, ProcessStreamingContext::SelectStreamingContextIndex routes a
