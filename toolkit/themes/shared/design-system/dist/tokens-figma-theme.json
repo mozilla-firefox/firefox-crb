@@ -939,6 +939,11 @@
     "dark": "rgb(82, 82, 94)",
     "forcedColors": "transparent"
   },
+  "popup/text/color": {
+    "light": "{Theme$text/color}",
+    "dark": "{Theme$text/color}",
+    "forcedColors": "{Theme$text/color}"
+  },
   "sidebar/background/color": {
     "light": "white",
     "dark": "rgb(28, 27, 34)",
