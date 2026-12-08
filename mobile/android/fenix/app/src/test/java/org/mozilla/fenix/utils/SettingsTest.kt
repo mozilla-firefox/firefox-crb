@@ -39,6 +39,7 @@ import org.junit.runner.RunWith
 import org.mozilla.fenix.R
 import org.mozilla.fenix.browser.browsingmode.BrowsingMode
 import org.mozilla.fenix.components.toolbar.ToolbarPosition
+import org.mozilla.fenix.nimbus.AccountSyncDecoupleM1
 import org.mozilla.fenix.nimbus.AutomotiveSensitiveData
 import org.mozilla.fenix.nimbus.CustomizableMenu
 import org.mozilla.fenix.nimbus.DefaultBrowserPrompt
@@ -82,6 +83,7 @@ class SettingsTest {
     @After
     fun tearDown() {
         FxNimbus.features.powerSavingMode.withCachedValue(null)
+        FxNimbus.features.accountSyncDecoupleM1.withCachedValue(null)
     }
 
     @Test
@@ -1927,5 +1929,30 @@ class SettingsTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(listOf(false, true), values)
+    }
+
+    @Test
+    fun `GIVEN per-device-notice-enabled flag is false WHEN reading perDeviceSyncNoticeEnabled THEN it returns false`() {
+        FxNimbus.features.accountSyncDecoupleM1.withCachedValue(AccountSyncDecoupleM1(perDeviceNoticeEnabled = false))
+
+        assertFalse(settings.perDeviceSyncNoticeEnabled)
+    }
+
+    @Test
+    fun `GIVEN per-device-notice-enabled flag is true WHEN reading perDeviceSyncNoticeEnabled THEN it returns true`() {
+        FxNimbus.features.accountSyncDecoupleM1.withCachedValue(AccountSyncDecoupleM1(perDeviceNoticeEnabled = true))
+
+        assertTrue(settings.perDeviceSyncNoticeEnabled)
+    }
+
+    @Test
+    fun `GIVEN per-device-notice-enabled flag is false WHEN perDeviceSyncNoticeEnabled is set manually THEN it returns the manual value`() {
+        FxNimbus.features.accountSyncDecoupleM1.withCachedValue(AccountSyncDecoupleM1(perDeviceNoticeEnabled = false))
+
+        assertFalse(settings.perDeviceSyncNoticeEnabled)
+
+        settings.perDeviceSyncNoticeEnabled = true
+
+        assertTrue(settings.perDeviceSyncNoticeEnabled)
     }
 }
