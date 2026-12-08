@@ -136,3 +136,17 @@ If clobbering your environment and/or removing your `obj-*` directory does not w
 For example if you choose to use pyenv, after following the [installation instructions](https://github.com/pyenv/pyenv#installation) you can use pyenv to install and manage multiple Python versions, and easily switch back and forth between them. Pyenv uses shim executables to intercept your Python commands, and as a result, provide a way to supersede the system python/mozilla-central virtual env issues mentioned above. Further information on how it works can be [found here](https://github.com/pyenv/pyenv#how-it-works). **Note** you `may` have to reinstall moz-phab upon installing and using a new Python version through pyenv, but this is fairly simple to do so.
 
 If these suggestions do not work, reach out to #perftest on Element!
+
+## Setup Smoke Tests
+
+The `Btime(setup)` tasks (`browsertime-setup-smoke*`) check the Raptor setup on a perf hardware pool without running a test. They create the virtualenv, install the browser and import every Raptor module with `raptor/verify_setup.py`, so they finish in a few minutes. They only run on try. Use them to check a change to the perf setup (requirements, `setup.py` files, the mozharness setup) on every pool before you run the real tests:
+
+```
+./mach try fuzzy --full -q "'setup-smoke"
+```
+
+To run the check locally, use the Raptor virtualenv:
+
+```
+python testing/raptor/raptor/verify_setup.py
+```

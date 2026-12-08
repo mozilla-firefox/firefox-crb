@@ -541,6 +541,10 @@ def setup_task_env(config, tasks):
 @task_transforms.add
 def setup_internal_artifacts(config, tasks):
     for task in tasks:
+        # The setup smoke tasks skip run-tests, which creates this directory.
+        if "browsertime-setup-smoke" in task["label"]:
+            yield task
+            continue
         if (
             task["worker"]["os"] == "linux-bitbar"
             or task["worker"]["os"] == "linux-lambda"
