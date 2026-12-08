@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /* exported pairWalk */
-/* global parentOf, lockState, finishTransitions, liftRemoteControl, textOf */
+/* global parentOf, lockState, finishTransitions, liftRemoteControl, isVisible, textOf */
 
 /* eslint-disable complexity */
 /**
@@ -185,15 +185,6 @@ async function pairWalk(win, { selectors, states, surfaceSelector }) {
   };
   const nameOf = surface =>
     surface.canvas ? "(canvas)" : describe(surface.el);
-  const visible = el => {
-    const r = el.getBoundingClientRect();
-    return (
-      r.width > 0 &&
-      r.height > 0 &&
-      (!el.checkVisibility ||
-        el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
-    );
-  };
   // The border colors the stylesheets asked for, read with the forced color adjustment off.
   const authoredBorders = el => {
     const attr = el.getAttribute("style");
@@ -307,7 +298,7 @@ async function pairWalk(win, { selectors, states, surfaceSelector }) {
           };
           const skipped = new Set();
           for (const el of walk(subject)) {
-            if (!visible(el)) {
+            if (!isVisible(el)) {
               continue;
             }
             const surface = surfaceOf(el);
