@@ -138,8 +138,11 @@ void IonIC::trace(JSTracer* trc, IonScript* ionScript) {
 }
 
 void IonIC::traceWeak(JSTracer* trc, IonScript* ionScript) {
-  mozilla::DebugOnly<uint8_t*> nextCodeRaw = codeRaw_;
+  uint8_t* nextCodeRaw = codeRaw_;
   for (IonICStub* stub = firstStub_; stub; stub = stub->next()) {
+    JitCode* code = JitCode::FromExecutable(nextCodeRaw);
+    code->traceWeakChildren(trc);
+
     TraceWeakCacheIRStub(trc, stub, stub->stubInfo());
 
     nextCodeRaw = stub->nextCodeRaw();

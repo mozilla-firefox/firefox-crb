@@ -671,6 +671,9 @@ void JitCode::copyFrom(MacroAssembler& masm) {
   dataRelocTableBytes_ = masm.dataRelocationTableBytes();
   masm.copyDataRelocationTable(raw() + dataRelocTableOffset());
 
+  weakDataRelocTableBytes_ = masm.weakDataRelocationTableBytes();
+  masm.copyWeakDataRelocationTable(raw() + weakDataRelocTableOffset());
+
   masm.processCodeLabels(raw());
 }
 
@@ -689,7 +692,25 @@ void JitCode::traceChildren(JSTracer* trc) {
   if (dataRelocTableBytes_) {
     uint8_t* start = raw() + dataRelocTableOffset();
     CompactBufferReader reader(start, start + dataRelocTableBytes_);
-    MacroAssembler::TraceDataRelocations(trc, this, reader);
+    MacroAssembler::TraceDataRelocations(trc, this, reader, ImmGCPtr::Strong);
+  }
+
+  if (weakDataRelocTableBytes_ && trc->traceWeakEdges()) {
+    uint8_t* start = raw() + weakDataRelocTableOffset();
+    CompactBufferReader reader(start, start + weakDataRelocTableBytes_);
+    MacroAssembler::TraceDataRelocations(trc, this, reader, ImmGCPtr::Weak);
+  }
+}
+
+void JitCode::traceWeakChildren(JSTracer* trc) {
+  if (invalidated()) {
+    return;
+  }
+
+  if (weakDataRelocTableBytes_) {
+    uint8_t* start = raw() + weakDataRelocTableOffset();
+    CompactBufferReader reader(start, start + weakDataRelocTableBytes_);
+    MacroAssembler::TraceDataRelocations(trc, this, reader, ImmGCPtr::Weak);
   }
 }
 
@@ -855,6 +876,12 @@ void IonScript::trace(JSTracer* trc) {
 }
 
 void IonScript::traceWeak(JSTracer* trc) {
+  if (method_) {
+    MOZ_RELEASE_ASSERT(
+        !method_->hasWeakPointers(),
+        "Weak pointers in Ion scripts are not supported yet; see bug 2078910");
+  }
+
   for (size_t i = 0; i < numICs(); i++) {
     getICFromIndex(i).traceWeak(trc, this);
   }

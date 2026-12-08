@@ -104,6 +104,12 @@ void AssemblerMIPSShared::copyDataRelocationTable(uint8_t* dest) {
   }
 }
 
+void AssemblerMIPSShared::copyWeakDataRelocationTable(uint8_t* dest) {
+  if (weakDataRelocations_.length()) {
+    memcpy(dest, weakDataRelocations_.buffer(), weakDataRelocations_.length());
+  }
+}
+
 AssemblerMIPSShared::Condition AssemblerMIPSShared::InvertCondition(
     Condition cond) {
   switch (cond) {
@@ -184,7 +190,7 @@ Instruction* BOffImm16::getDest(Instruction* src) const {
 
 bool AssemblerMIPSShared::oom() const {
   return AssemblerShared::oom() || m_buffer.oom() || jumpRelocations_.oom() ||
-         dataRelocations_.oom();
+         dataRelocations_.oom() || weakDataRelocations_.oom();
 }
 
 // Size of the instruction stream, in bytes. Note this doesn't take
@@ -203,9 +209,14 @@ size_t AssemblerMIPSShared::dataRelocationTableBytes() const {
   return dataRelocations_.length();
 }
 
+size_t AssemblerMIPSShared::weakDataRelocationTableBytes() const {
+  return weakDataRelocations_.length();
+}
+
 // Size of the data table, in bytes.
 size_t AssemblerMIPSShared::bytesNeeded() const {
-  return size() + jumpRelocationTableBytes() + dataRelocationTableBytes();
+  return size() + jumpRelocationTableBytes() + dataRelocationTableBytes() +
+         weakDataRelocationTableBytes();
 }
 
 // write a blob of binary into the instruction stream

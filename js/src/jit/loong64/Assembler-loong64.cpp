@@ -183,6 +183,12 @@ void AssemblerLOONG64::copyDataRelocationTable(uint8_t* dest) {
   }
 }
 
+void AssemblerLOONG64::copyWeakDataRelocationTable(uint8_t* dest) {
+  if (weakDataRelocations_.length()) {
+    memcpy(dest, weakDataRelocations_.buffer(), weakDataRelocations_.length());
+  }
+}
+
 AssemblerLOONG64::Condition AssemblerLOONG64::InvertCondition(Condition cond) {
   switch (cond) {
     case Equal:
@@ -298,7 +304,7 @@ Instruction* BOffImm16::getDest(Instruction* src) const {
 
 bool AssemblerLOONG64::oom() const {
   return AssemblerShared::oom() || m_buffer.oom() || jumpRelocations_.oom() ||
-         dataRelocations_.oom();
+         dataRelocations_.oom() || weakDataRelocations_.oom();
 }
 
 // Size of the instruction stream, in bytes.
@@ -316,9 +322,14 @@ size_t AssemblerLOONG64::dataRelocationTableBytes() const {
   return dataRelocations_.length();
 }
 
+size_t AssemblerLOONG64::weakDataRelocationTableBytes() const {
+  return weakDataRelocations_.length();
+}
+
 // Size of the data table, in bytes.
 size_t AssemblerLOONG64::bytesNeeded() const {
-  return size() + jumpRelocationTableBytes() + dataRelocationTableBytes();
+  return size() + jumpRelocationTableBytes() + dataRelocationTableBytes() +
+         weakDataRelocationTableBytes();
 }
 
 // write a blob of binary into the instruction stream
@@ -4236,7 +4247,8 @@ void Assembler::TraceJumpRelocations(JSTracer* trc, JitCode* code,
 
 static void TraceOneDataRelocation(JSTracer* trc,
                                    mozilla::Maybe<AutoWritableJitCode>& awjc,
-                                   JitCode* code, Instruction* inst) {
+                                   JitCode* code, Instruction* inst,
+                                   ImmGCPtr::Type type) {
   void* ptr = (void*)Assembler::ExtractLoad64Value(inst);
   void* prior = ptr;
 
@@ -4248,13 +4260,22 @@ static void TraceOneDataRelocation(JSTracer* trc,
   if (word >> JSVAL_TAG_SHIFT) {
     // This relocation is a Value with a non-zero tag.
     Value v = Value::fromRawBits(word);
-    TraceManuallyBarrieredEdge(trc, &v, "jit-masm-value");
+    if (type == ImmGCPtr::Weak) {
+      TraceOrClearManuallyBarrieredWeakEdge(trc, &v, "jit-masm-weak-value");
+    } else {
+      TraceManuallyBarrieredEdge(trc, &v, "jit-masm-value");
+    }
     ptr = (void*)v.bitsAsPunboxPointer();
   } else {
     // This relocation is a raw pointer or a Value with a zero tag.
     // No barrier needed since these are constants.
-    TraceManuallyBarrieredGenericPointerEdge(
-        trc, reinterpret_cast<gc::Cell**>(&ptr), "jit-masm-ptr");
+    if (type == ImmGCPtr::Weak) {
+      TraceOrClearManuallyBarrieredGenericPointerWeakEdge(
+          trc, reinterpret_cast<gc::Cell**>(&ptr), "jit-masm-weak-ptr");
+    } else {
+      TraceManuallyBarrieredGenericPointerEdge(
+          trc, reinterpret_cast<gc::Cell**>(&ptr), "jit-masm-ptr");
+    }
   }
 
   if (ptr != prior) {
@@ -4267,12 +4288,13 @@ static void TraceOneDataRelocation(JSTracer* trc,
 
 /* static */
 void Assembler::TraceDataRelocations(JSTracer* trc, JitCode* code,
-                                     CompactBufferReader& reader) {
+                                     CompactBufferReader& reader,
+                                     ImmGCPtr::Type type) {
   mozilla::Maybe<AutoWritableJitCode> awjc;
   while (reader.more()) {
     size_t offset = reader.readUnsigned();
     Instruction* inst = (Instruction*)(code->raw() + offset);
-    TraceOneDataRelocation(trc, awjc, code, inst);
+    TraceOneDataRelocation(trc, awjc, code, inst, type);
   }
 }
 
