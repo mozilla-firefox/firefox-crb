@@ -276,8 +276,23 @@ const CookieCleaner = {
     return this.deleteByHost(aPrincipal.host, aPrincipal.originAttributes);
   },
 
-  async deleteBySite(aSchemelessSite, aOriginAttributesPattern) {
-    Services.cookies.cookies
+  async deleteBySite(aSchemelessSite, aOriginAttributesPattern = {}) {
+    let cookies = [];
+    if (!aOriginAttributesPattern.privateBrowsingId) {
+      cookies = Services.cookies.cookies;
+    }
+    // nsICookieManager.cookies doesn't contain private browsing cookies.
+    if (
+      !("privateBrowsingId" in aOriginAttributesPattern) ||
+      aOriginAttributesPattern.privateBrowsingId
+    ) {
+      cookies = cookies.concat(
+        Services.cookies.getCookiesWithOriginAttributes(
+          JSON.stringify({ privateBrowsingId: 1 })
+        )
+      );
+    }
+    cookies
       .filter(({ rawHost, originAttributes }) =>
         hasSite(
           { host: rawHost, originAttributes },

@@ -506,3 +506,53 @@ add_task(async function test_ipv6_cookies() {
   });
   Assert.equal(Services.cookies.cookies.length, 0);
 });
+
+/**
+ * Tests that deleting cookies by site respects the private browsing
+ * attribute of the origin attributes pattern.
+ */
+add_task(async function test_site_private_cookies() {
+  const PRIVATE_OA = { privateBrowsingId: 1 };
+
+  async function runTest(pattern, expectNormalCleared, expectPrivateCleared) {
+    Services.cookies.removeAll();
+    setTestCookie({ host: "example.net" });
+    setTestCookie({ host: "example.net", originAttributes: PRIVATE_OA });
+    setTestCookie({
+      host: "example.com",
+      topLevelBaseDomain: "example.net",
+      originAttributes: PRIVATE_OA,
+    });
+    setTestCookie({ host: "example.org", originAttributes: PRIVATE_OA });
+
+    await new Promise(aResolve => {
+      Services.clearData.deleteDataFromSite(
+        "example.net",
+        pattern,
+        false,
+        Ci.nsIClearDataService.CLEAR_COOKIES,
+        aResolve
+      );
+    });
+
+    testCookieExists({ host: "example.net", expected: !expectNormalCleared });
+    testCookieExists({
+      host: "example.net",
+      originAttributes: PRIVATE_OA,
+      expected: !expectPrivateCleared,
+    });
+    testCookieExists({
+      host: "example.com",
+      topLevelBaseDomain: "example.net",
+      originAttributes: PRIVATE_OA,
+      expected: !expectPrivateCleared,
+    });
+    testCookieExists({ host: "example.org", originAttributes: PRIVATE_OA });
+  }
+
+  await runTest({}, true, true);
+  await runTest({ privateBrowsingId: 0 }, true, false);
+  await runTest(PRIVATE_OA, false, true);
+
+  Services.cookies.removeAll();
+});
