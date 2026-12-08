@@ -488,6 +488,9 @@ class nsFrameLoader final : public nsStubMutationObserver,
       mozilla::OriginAttributes& aAttr);
 
   bool EnsureBrowsingContextAttached();
+  // The URI which is about to be loaded into a newly created browsing context,
+  // if there is one.
+  already_AddRefed<nsIURI> GetCreationURI() const;
 
   // Invoke the callback from nsOpenWindowInfo to indicate that a
   // browsing context for a newly opened tab/window is ready.

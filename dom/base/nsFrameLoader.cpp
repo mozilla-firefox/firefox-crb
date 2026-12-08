@@ -49,7 +49,9 @@
 #include "mozilla/dom/FrameCrashedEvent.h"
 #include "mozilla/dom/FrameLoaderBinding.h"
 #include "mozilla/dom/HTMLBodyElement.h"
+#include "mozilla/dom/HTMLEmbedElement.h"
 #include "mozilla/dom/HTMLIFrameElement.h"
+#include "mozilla/dom/HTMLObjectElement.h"
 #include "mozilla/dom/InProcessChild.h"
 #include "mozilla/dom/MozFrameLoaderOwnerBinding.h"
 #include "mozilla/dom/PBackgroundSessionStorageCache.h"
@@ -3778,6 +3780,30 @@ void nsFrameLoader::MaybeNotifyCrashed(BrowsingContext* aBrowsingContext,
                                     nullptr);
 }
 
+already_AddRefed<nsIURI> nsFrameLoader::GetCreationURI() const {
+  if (mOpenWindowInfo) {
+    return do_AddRef(mOpenWindowInfo->CreationURI());
+  }
+  if (mURIToLoad) {
+    return do_AddRef(mURIToLoad);
+  }
+
+  nsCOMPtr<nsIURI> uri;
+  if (auto* object = HTMLObjectElement::FromNode(*mOwnerContent)) {
+    uri = object->GetSrcURI();
+  } else if (auto* embed = HTMLEmbedElement::FromNode(*mOwnerContent)) {
+    uri = embed->GetSrcURI();
+  } else if (mOwnerContent->IsHTMLElement(nsGkAtoms::iframe)) {
+    // Lazy iframes attach before LoadFrame resolves their source.
+    if (mOwnerContent->HasAttr(nsGkAtoms::srcdoc)) {
+      NS_NewURI(getter_AddRefs(uri), "about:srcdoc"_ns);
+    } else if (mOwnerContent->HasNonEmptyAttr(nsGkAtoms::src)) {
+      mOwnerContent->GetURIAttr(nsGkAtoms::src, nullptr, getter_AddRefs(uri));
+    }
+  }
+  return uri.forget();
+}
+
 bool nsFrameLoader::EnsureBrowsingContextAttached() {
   nsresult rv;
 
@@ -3848,7 +3874,8 @@ bool nsFrameLoader::EnsureBrowsingContextAttached() {
   NS_ENSURE_SUCCESS(rv, false);
 
   // Finish attaching.
-  mPendingBrowsingContext->EnsureAttached();
+  nsCOMPtr<nsIURI> creationURI = GetCreationURI();
+  mPendingBrowsingContext->EnsureAttached(creationURI);
   return true;
 }
 
