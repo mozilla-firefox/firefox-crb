@@ -210,7 +210,7 @@ class MessageNotificationWorker(
             } catch (e: CancellationException) {
                 LOGGER.debug(
                     "Stopped waiting for message notification worker cancellation because" +
-                        " the coroutine was cancelled."
+                        " the coroutine was cancelled.",
                 )
 
                 // Rethrow the exception so it propagates instead of being swallowed by the
@@ -340,7 +340,12 @@ class NotificationClickedReceiverActivity : ComponentActivity() {
                 }
 
                 // Create the intent.
-                val intent = messaging.getIntentForMessage(message, MessageController.ActionName.PRIMARY_BUTTON.value)
+                val intent =
+                    messaging.getIntentForMessageAction(
+                        message.id,
+                        MessageController.ActionName.PRIMARY_BUTTON.value,
+                        message.messageAction,
+                    )
                 if (intent != null) {
                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
