@@ -173,7 +173,8 @@ class Assembler : public AssemblerMIPSShared {
   static void TraceJumpRelocations(JSTracer* trc, JitCode* code,
                                    CompactBufferReader& reader);
   static void TraceDataRelocations(JSTracer* trc, JitCode* code,
-                                   CompactBufferReader& reader);
+                                   CompactBufferReader& reader,
+                                   ImmGCPtr::Type type);
 
   void bind(InstImm* inst, uintptr_t branch, uintptr_t target);
 

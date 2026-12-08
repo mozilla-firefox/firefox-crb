@@ -2101,7 +2101,8 @@ void MacroAssembler::moveValue(const ValueOperand& src,
   movePtr(src.valueReg(), dest.valueReg());
 }
 
-void MacroAssembler::moveValue(const Value& src, const ValueOperand& dest) {
+void MacroAssembler::moveValue(const Value& src, const ValueOperand& dest,
+                               ImmGCPtr::Type type) {
   if (!src.isGCThing()) {
     movePtr(ImmWord(src.asRawBits()), dest.valueReg());
     return;
@@ -2109,7 +2110,7 @@ void MacroAssembler::moveValue(const Value& src, const ValueOperand& dest) {
 
   BufferOffset load =
       movePatchableGCPtr(ImmPtr(src.bitsAsPunboxPointer()), dest.valueReg());
-  writeDataRelocation(src, load);
+  writeDataRelocation(src, load, type);
 }
 
 // ===============================================================

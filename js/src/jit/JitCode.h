@@ -56,10 +56,11 @@ class JitCode : public gc::TenuredCellWithNonGCPointer<uint8_t> {
   uint32_t bufferSize_;  // Total buffer size. Does not include headerSize_.
   uint32_t insnSize_;    // Instruction stream size.
   uint32_t dataSize_;    // Size of the read-only data area.
-  uint32_t jumpRelocTableBytes_;  // Size of the jump relocation table.
-  uint32_t dataRelocTableBytes_;  // Size of the data relocation table.
-  uint8_t headerSize_ : 5;        // Number of bytes allocated before codeStart.
-  uint8_t kind_ : 3;              // jit::CodeKind, for the memory reporters.
+  uint32_t jumpRelocTableBytes_;      // Size of the jump relocation table.
+  uint32_t dataRelocTableBytes_;      // Size of the data relocation table.
+  uint32_t weakDataRelocTableBytes_;  // Size of the weak data relocation table.
+  uint8_t headerSize_ : 5;   // Number of bytes allocated before codeStart.
+  uint8_t kind_ : 3;         // jit::CodeKind, for the memory reporters.
   bool invalidated_ : 1;     // Whether the code object has been invalidated.
                              // This is necessary to prevent GC tracing.
   bool hasBytecodeMap_ : 1;  // Whether the code object has been registered with
@@ -77,6 +78,7 @@ class JitCode : public gc::TenuredCellWithNonGCPointer<uint8_t> {
         dataSize_(0),
         jumpRelocTableBytes_(0),
         dataRelocTableBytes_(0),
+        weakDataRelocTableBytes_(0),
         headerSize_(headerSize),
         kind_(uint8_t(kind)),
         invalidated_(false),
@@ -92,6 +94,9 @@ class JitCode : public gc::TenuredCellWithNonGCPointer<uint8_t> {
   uint32_t dataRelocTableOffset() const {
     return jumpRelocTableOffset() + jumpRelocTableBytes_;
   }
+  uint32_t weakDataRelocTableOffset() const {
+    return dataRelocTableOffset() + dataRelocTableBytes_;
+  }
 
  public:
   uint8_t* rawEnd() const { return raw() + insnSize_; }
@@ -105,6 +110,7 @@ class JitCode : public gc::TenuredCellWithNonGCPointer<uint8_t> {
   size_t allocatedSize() const { return bufferSize_ + headerSize_; }
 
   void traceChildren(JSTracer* trc);
+  void traceWeakChildren(JSTracer* trc);
   void finalize(JS::GCContext* gcx);
   void setInvalidated() { invalidated_ = true; }
 
@@ -113,6 +119,8 @@ class JitCode : public gc::TenuredCellWithNonGCPointer<uint8_t> {
   void setLocalTracingSlots(uint8_t localTracingSlots) {
     localTracingSlots_ = localTracingSlots;
   }
+
+  bool hasWeakPointers() const { return weakDataRelocTableBytes_ != 0; }
 
   bool isProfilerInstrumented() const { return profilerInstrumented_; }
   void setProfilerInstrumented(bool enable) { profilerInstrumented_ = enable; }

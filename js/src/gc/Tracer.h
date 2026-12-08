@@ -282,6 +282,18 @@ inline TraceWeakResult<T> TraceManuallyBarrieredWeakEdge(JSTracer* trc,
               gc::TraceEdgeInternal(trc, gc::ConvertToBase(thingp), name);
   return TraceWeakResult<T>{live, initial, *thingp};
 }
+template <typename T>
+inline bool TraceOrClearManuallyBarrieredWeakEdge(JSTracer* trc, T* thingp,
+                                                  const char* name) {
+  T initial = *thingp;
+  if (!InternalBarrierMethods<T>::isMarkable(initial) ||
+      gc::TraceEdgeInternal(trc, gc::ConvertToBase(thingp), name)) {
+    return true;
+  }
+
+  *thingp = JS::SafelyInitialized<T>::create();
+  return false;
+}
 
 // Trace through a weak edge. If tracing returns false (indicating the target is
 // dying), clear the edge. Return false if that happened.
@@ -298,6 +310,10 @@ inline bool TraceOrClearWeakEdge(JSTracer* trc, BarrieredBase<T>* thingp,
   *addr = JS::SafelyInitialized<T>::create();
   return false;
 }
+
+bool TraceOrClearManuallyBarrieredGenericPointerWeakEdge(JSTracer* trc,
+                                                         gc::Cell** thingp,
+                                                         const char* name);
 
 // Trace all edges contained in the given array.
 
