@@ -49,6 +49,7 @@ namespace net {
 
 class nsChannelClassifier;
 class HttpChannelSecurityWarningReporter;
+class NavigationalPrefetchResponse;
 
 //-----------------------------------------------------------------------------
 // nsHttpChannel
@@ -237,6 +238,12 @@ class nsHttpChannel final : public HttpBaseChannel,
   // different No-Vary-Search-equivalent entry. Must be called before
   // AsyncOpen().
   nsresult SetNavigationalPrefetchCacheURI(nsIURI* aURI);
+  // For a navigation activated from a speculation-rules prefetch whose body
+  // is still arriving: respond with aResponse instead of fetching, unless a
+  // service worker responds to the navigation. Must be called before
+  // AsyncOpen().
+  nsresult SetNavigationalPrefetchResponse(
+      already_AddRefed<NavigationalPrefetchResponse> aResponse);
 
   [[nodiscard]] nsresult OpenCacheEntry(bool isHttps);
   [[nodiscard]] nsresult OpenCacheEntryInternal(bool isHttps);
@@ -387,6 +394,9 @@ class nsHttpChannel final : public HttpBaseChannel,
       const nsACString& aPermissionType);
   void MaybeUpdateDocumentIPAddressSpaceFromCache();
   nsresult ProcessLNAActions();
+  // Sets the address space of the response on the load info and, for a
+  // document, on its browsing context.
+  void SetIPAddressSpace(nsILoadInfo::IPAddressSpace aSpace);
   void UpdateCurrentIpAddressSpace();
 
  public:
@@ -450,6 +460,7 @@ class nsHttpChannel final : public HttpBaseChannel,
   [[nodiscard]] nsresult CheckPartial(nsICacheEntry* aEntry, int64_t* aSize,
                                       int64_t* aContentLength);
   [[nodiscard]] nsresult ReadFromCache(void);
+  [[nodiscard]] nsresult StartCachePump(nsIInputStream* aStream);
   void CloseCacheEntry(bool doomOnFailure);
   [[nodiscard]] nsresult InitCacheEntry();
   void UpdateInhibitPersistentCachingFlag();
@@ -587,6 +598,15 @@ class nsHttpChannel final : public HttpBaseChannel,
   // Start an internal redirect to a new InterceptedHttpChannel which will
   // resolve in firing a ServiceWorker FetchEvent.
   [[nodiscard]] nsresult RedirectToInterceptedChannel();
+  // Responds with aResponse, read through mCachePump, without a cache entry
+  // or a transaction.
+  [[nodiscard]] nsresult ServeNavigationalPrefetchResponse(
+      NavigationalPrefetchResponse* aResponse);
+  // Returns the prefetch response if this channel is the one to serve it.
+  already_AddRefed<NavigationalPrefetchResponse>
+  TakeNavigationalPrefetchResponse();
+  // Gives up on the prefetch response; the navigation is not served from it.
+  void DropNavigationalPrefetchResponse();
 
   // Start an internal redirect to a new channel for auth retry
   [[nodiscard]] nsresult RedirectToNewChannelForAuthRetry();
@@ -667,6 +687,7 @@ class nsHttpChannel final : public HttpBaseChannel,
 
   nsCOMPtr<nsIURI> mCacheEntryURI;
   nsCOMPtr<nsIURI> mNavigationalPrefetchCacheURI;
+  RefPtr<NavigationalPrefetchResponse> mNavigationalPrefetchResponse;
   nsCString mCacheIdExtension;
 
   // We must close mCacheInputStream explicitly to avoid leaks.
