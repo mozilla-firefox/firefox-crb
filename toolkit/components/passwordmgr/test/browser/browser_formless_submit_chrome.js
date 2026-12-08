@@ -9,20 +9,13 @@ async function fillTestPage(
   username = "my_username",
   password = "my_password"
 ) {
-  let notif = getCaptureDoorhanger("any", undefined, aBrowser);
+  const notif = getCaptureDoorhanger("any", undefined, aBrowser);
   Assert.ok(!notif, "No doorhangers should be present before filling the form");
 
   await changeContentFormValues(aBrowser, {
     "#form-basic-username": username,
     "#form-basic-password": password,
   });
-  if (LoginHelper.passwordEditCaptureEnabled) {
-    // Filling the password will generate a dismissed doorhanger.
-    // Check and remove that before running the rest of the task
-    notif = await waitForDoorhanger(aBrowser, "any");
-    Assert.ok(notif.dismissed, "Only a dismissed doorhanger should be present");
-    await cleanupDoorhanger(notif);
-  }
 }
 
 function withTestPage(aTaskFn) {
@@ -48,6 +41,14 @@ function withTestPage(aTaskFn) {
 }
 
 add_setup(async function () {
+  // Typing into the password field sends one capture message per keystroke and
+  // each one is handled asynchronously in the parent, so the dismissed
+  // doorhanger they produce can land after this test removed it again. Only
+  // capture on navigation is of interest here, so turn edit capture off rather
+  // than racing with it.
+  await SpecialPowers.pushPrefEnv({
+    set: [["signon.passwordEditCapture.enabled", false]],
+  });
   await SimpleTest.promiseFocus(window);
 });
 
