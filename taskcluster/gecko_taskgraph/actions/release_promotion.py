@@ -273,6 +273,13 @@ def release_promotion_action(parameters, graph_config, input, task_group_id, tas
     rebuild_kinds = input.get(
         "rebuild_kinds", promotion_config.get("rebuild-kinds", [])
     )
+    if release_promotion_flavor in (
+        "promote_firefox_partner_repack",
+        "promote_firefox_partner_attribution",
+    ):
+        rebuild_kinds = list(
+            dict.fromkeys(rebuild_kinds + promotion_config["rebuild-kinds"])
+        )
     do_not_optimize = input.get(
         "do_not_optimize", promotion_config.get("do-not-optimize", [])
     )
