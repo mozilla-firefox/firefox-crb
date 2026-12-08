@@ -1,0 +1,4 @@
+[DEFAULT]
+apps = "fenix"
+
+["include:browsertime-quota-usage-common.toml"]
