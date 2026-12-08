@@ -21,6 +21,9 @@ XPCSHELL_TESTS_MANIFESTS += [
     "unit_update_binary/xpcshell_base.toml",
 ]
 
+if CONFIG["OS_ARCH"] == "WINNT":
+    XPCSHELL_TESTS_MANIFESTS += ["unit_store_update/xpcshell.toml"]
+
 if CONFIG["MOZ_MAINTENANCE_SERVICE"]:
     XPCSHELL_TESTS_MANIFESTS += ["unit_update_binary/xpcshell_service.toml"]
 
