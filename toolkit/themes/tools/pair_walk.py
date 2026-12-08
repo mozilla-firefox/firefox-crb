@@ -16,7 +16,10 @@ checks the element's text color (`-webkit-text-fill-color`, which paints the
 glyphs over `color`), an image's fill, an SVG's stroke, and its
 border and outline colors against the foregrounds that pair allows. A value
 outside the pair is a finding. A surface that is translucent or equals no system
-color is listed as not judged, since a pair check means nothing there.
+color is listed as not judged, since a pair check means nothing there; under
+forced colors, though, an opaque one is judged the other way round, and a
+foreground that equals a system foreground color on it is a finding, with
+`problem` saying so.
 
 Text means a direct text-node child, the value of an input or textarea, and the
 `value` of a XUL label or description. Other generated content (`::before`,
