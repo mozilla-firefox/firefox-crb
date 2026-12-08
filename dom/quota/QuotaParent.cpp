@@ -205,6 +205,22 @@ bool Quota::VerifyRequestParams(const RequestParams& aParams) const {
       break;
     }
 
+    case RequestParams::TGetOriginDirectoryPathParams: {
+      const GetOriginDirectoryPathParams& params =
+          aParams.get_GetOriginDirectoryPathParams();
+      if (NS_WARN_IF(!IsValidPersistenceType(params.persistenceType()))) {
+        MOZ_CRASH_UNLESS_FUZZING();
+        return false;
+      }
+
+      if (NS_WARN_IF(!VerifyPrincipalInfo(params.principalInfo()))) {
+        MOZ_CRASH_UNLESS_FUZZING();
+        return false;
+      }
+
+      break;
+    }
+
     case RequestParams::TPersistedParams: {
       const PersistedParams& params = aParams.get_PersistedParams();
 
@@ -286,6 +302,14 @@ PQuotaRequestParent* Quota::AllocPQuotaRequestParent(
     return nullptr;
   }
 
+  // The location of an origin on disk reveals the profile path and must not be
+  // exposed to content processes.
+  if (aParams.type() == RequestParams::TGetOriginDirectoryPathParams &&
+      NS_WARN_IF(VerifyIsParentProcessActor().isErr())) {
+    MOZ_CRASH_UNLESS_FUZZING();
+    return nullptr;
+  }
+
   QM_TRY_UNWRAP(const NotNull<RefPtr<QuotaManager>> quotaManager,
                 QuotaManager::GetOrCreate(), nullptr);
 
@@ -297,6 +321,10 @@ PQuotaRequestParent* Quota::AllocPQuotaRequestParent(
       case RequestParams::TGetFullOriginMetadataParams:
         return CreateGetFullOriginMetadataOp(
             quotaManager, aParams.get_GetFullOriginMetadataParams());
+
+      case RequestParams::TGetOriginDirectoryPathParams:
+        return CreateGetOriginDirectoryPathOp(
+            quotaManager, aParams.get_GetOriginDirectoryPathParams());
 
       case RequestParams::TPersistedParams:
         return CreatePersistedOp(quotaManager, aParams);

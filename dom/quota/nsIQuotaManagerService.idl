@@ -251,6 +251,25 @@ interface nsIQuotaManagerService : nsISupports
                         in nsIPrincipal aPrincipal);
 
   /**
+   * Gets the path of the directory that holds the data of the given origin
+   * for the given persistence type. The directory doesn't have to exist. This
+   * can be used in tests which need to inspect or prepare files on disk
+   * without knowing how origins are laid out in the storage directory.
+   *
+   * If the dom.quotaManager.testing preference is not true the call will
+   * fail.
+   *
+   * @param aPersistenceType
+   *        A string that tells what persistence type the directory is for
+   *        ("persistent", "temporary", "default" or "private").
+   * @param aPrincipal
+   *        A principal that tells which origin the directory is for.
+   */
+  [must_use] nsIQuotaRequest
+  getOriginDirectoryPath(in ACString aPersistenceType,
+                         in nsIPrincipal aPrincipal);
+
+  /**
    * Schedules an asynchronous callback that will inspect all origins and
    * return the total amount of disk space being used by storages for each
    * origin separately.
