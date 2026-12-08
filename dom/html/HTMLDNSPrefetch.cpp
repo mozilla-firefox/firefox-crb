@@ -6,6 +6,7 @@
 
 #include "base/basictypes.h"
 #include "mozilla/Components.h"
+#include "mozilla/DataMutex.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/StaticPrefs_network.h"
@@ -14,9 +15,13 @@
 #include "mozilla/dom/Element.h"
 #include "mozilla/dom/HTMLAnchorElement.h"
 #include "mozilla/dom/HTMLLinkElement.h"
+#include "mozilla/ipc/BackgroundChild.h"
+#include "mozilla/ipc/PBackgroundChild.h"
+#include "mozilla/net/NeckoChannelParams.h"
 #include "mozilla/net/NeckoChild.h"
 #include "mozilla/net/NeckoCommon.h"
 #include "nsCOMPtr.h"
+#include "nsDNSService2.h"
 #include "nsICancelable.h"
 #include "nsIDNSListener.h"
 #include "nsIDNSRecord.h"
@@ -123,6 +128,10 @@ static bool sInitialized = false;
 static nsIDNSService* sDNSService = nullptr;
 static DeferredDNSPrefetches* sPrefetches = nullptr;
 static NoOpDNSListener* sDNSListener = nullptr;
+// The listener of the lookups made on the parent's background thread for
+// content processes, which their cancels have to match.
+constinit static StaticDataMutex<StaticRefPtr<NoOpDNSListener>>
+    sOffMainThreadListener("sOffMainThreadListener");
 
 nsresult HTMLDNSPrefetch::Initialize() {
   if (sInitialized) {
@@ -135,6 +144,11 @@ nsresult HTMLDNSPrefetch::Initialize() {
 
   sDNSListener = new NoOpDNSListener();
   NS_ADDREF(sDNSListener);
+
+  if (XRE_IsParentProcess()) {
+    auto listener = sOffMainThreadListener.Lock();
+    *listener = new NoOpDNSListener();
+  }
 
   sPrefetches->Activate();
 
@@ -153,6 +167,10 @@ nsresult HTMLDNSPrefetch::Shutdown() {
   NS_IF_RELEASE(sDNSService);
   NS_IF_RELEASE(sPrefetches);
   NS_IF_RELEASE(sDNSListener);
+  {
+    auto listener = sOffMainThreadListener.Lock();
+    *listener = nullptr;
+  }
 
   return NS_OK;
 }
@@ -222,13 +240,14 @@ nsresult HTMLDNSPrefetch::DeferPrefetch(SupportsDNSPrefetch& aSupports,
 // lookup so a later HE connection can reuse them; the AAAA lookup is skipped
 // when IPv6 is disabled. Returns the result of the first issued lookup.
 static nsresult IssueSpeculativeAddrPrefetch(
+    nsIDNSService* aDNSService, nsIDNSListener* aListener,
     const nsACString& aHost, nsIDNSService::DNSFlags aFlags,
     const OriginAttributes& aOriginAttributes) {
   auto resolve = [&](nsIDNSService::DNSFlags aResolveFlags) -> nsresult {
     nsCOMPtr<nsICancelable> tmpOutstanding;
-    return sDNSService->AsyncResolveNative(
+    return aDNSService->AsyncResolveNative(
         aHost, nsIDNSService::RESOLVE_TYPE_DEFAULT,
-        aResolveFlags | nsIDNSService::RESOLVE_SPECULATE, nullptr, sDNSListener,
+        aResolveFlags | nsIDNSService::RESOLVE_SPECULATE, nullptr, aListener,
         nullptr, aOriginAttributes, getter_AddRefs(tmpOutstanding));
   };
 
@@ -246,15 +265,34 @@ static nsresult IssueSpeculativeAddrPrefetch(
   return rv;
 }
 
+// Issues the HTTPS RR lookup, when it would be used, and the address lookups
+// for a speculative prefetch of aHost.
+static nsresult IssueSpeculativePrefetch(
+    nsIDNSService* aDNSService, nsIDNSListener* aListener,
+    const nsACString& aHost, nsIDNSService::DNSFlags aFlags,
+    const OriginAttributes& aOriginAttributes) {
+  if (StaticPrefs::network_dns_upgrade_with_https_rr() ||
+      StaticPrefs::network_dns_use_https_rr_as_altsvc()) {
+    nsCOMPtr<nsICancelable> tmpOutstanding;
+    (void)aDNSService->AsyncResolveNative(
+        aHost, nsIDNSService::RESOLVE_TYPE_HTTPSSVC,
+        aFlags | nsIDNSService::RESOLVE_SPECULATE, nullptr, aListener, nullptr,
+        aOriginAttributes, getter_AddRefs(tmpOutstanding));
+  }
+  return IssueSpeculativeAddrPrefetch(aDNSService, aListener, aHost, aFlags,
+                                      aOriginAttributes);
+}
+
 // Cancels a prefetch issued by IssueSpeculativeAddrPrefetch, cancelling both
 // per-family lookups when Happy Eyeballs is enabled to match what was issued.
 static nsresult CancelSpeculativeAddrPrefetch(
+    nsIDNSService* aDNSService, nsIDNSListener* aListener,
     const nsACString& aHost, nsIDNSService::DNSFlags aFlags, nsresult aReason,
     const OriginAttributes& aOriginAttributes) {
   auto cancel = [&](nsIDNSService::DNSFlags aResolveFlags) -> nsresult {
-    return sDNSService->CancelAsyncResolveNative(
+    return aDNSService->CancelAsyncResolveNative(
         aHost, nsIDNSService::RESOLVE_TYPE_DEFAULT,
-        aResolveFlags | nsIDNSService::RESOLVE_SPECULATE, nullptr, sDNSListener,
+        aResolveFlags | nsIDNSService::RESOLVE_SPECULATE, nullptr, aListener,
         aReason, aOriginAttributes);
   };
 
@@ -269,6 +307,54 @@ static nsresult CancelSpeculativeAddrPrefetch(
   return rv;
 }
 
+// Cancels a prefetch issued by IssueSpeculativePrefetch.
+static nsresult CancelSpeculativePrefetch(
+    nsIDNSService* aDNSService, nsIDNSListener* aListener,
+    const nsACString& aHost, nsIDNSService::DNSFlags aFlags, nsresult aReason,
+    const OriginAttributes& aOriginAttributes) {
+  nsresult rv = CancelSpeculativeAddrPrefetch(
+      aDNSService, aListener, aHost, aFlags, aReason, aOriginAttributes);
+  if (StaticPrefs::network_dns_upgrade_with_https_rr() ||
+      StaticPrefs::network_dns_use_https_rr_as_altsvc()) {
+    (void)aDNSService->CancelAsyncResolveNative(
+        aHost, nsIDNSService::RESOLVE_TYPE_HTTPSSVC,
+        aFlags | nsIDNSService::RESOLVE_SPECULATE, nullptr, aListener, aReason,
+        aOriginAttributes);
+  }
+  return rv;
+}
+
+// The actor that carries a content process's prefetches and their cancels
+// to the parent's background thread, if they go there.
+static mozilla::ipc::PBackgroundChild* OffMainThreadActor() {
+  if (!StaticPrefs::network_dns_prefetch_off_main_thread()) {
+    return nullptr;
+  }
+  return mozilla::ipc::BackgroundChild::GetOrCreateForCurrentThread();
+}
+
+// Gets what a lookup on the parent's background thread for content needs,
+// returning false if aHost isn't valid or the lookup can't be made.
+static bool PrepareOffMainThread(const nsACString& aHost,
+                                 nsCOMPtr<nsIDNSService>& aDNSService,
+                                 RefPtr<NoOpDNSListener>& aListener) {
+  MOZ_ASSERT(!NS_IsMainThread());
+  // We need to check IsEmpty() because net_IsValidDNSHost() considers empty
+  // strings to be valid hostnames.
+  if (aHost.IsEmpty() || !net_IsValidDNSHost(aHost)) {
+    return false;
+  }
+  {
+    auto listener = sOffMainThreadListener.Lock();
+    aListener = *listener;
+  }
+  if (!aListener) {
+    return false;
+  }
+  aDNSService = GetOrInitDNSService();
+  return !!aDNSService;
+}
+
 nsresult HTMLDNSPrefetch::Prefetch(
     const nsAString& hostname, bool isHttps,
     const OriginAttributes& aPartitionedPrincipalOriginAttributes,
@@ -278,11 +364,11 @@ nsresult HTMLDNSPrefetch::Prefetch(
     // considers empty strings to be valid hostnames
     if (!hostname.IsEmpty() &&
         net_IsValidDNSHost(NS_ConvertUTF16toUTF8(hostname))) {
-      // during shutdown gNeckoChild might be null
-      if (gNeckoChild) {
-        gNeckoChild->SendHTMLDNSPrefetch(
-            hostname, isHttps, aPartitionedPrincipalOriginAttributes, flags);
-      }
+      nsTArray<HTMLDNSPrefetchArgs> prefetches;
+      prefetches.AppendElement(
+          HTMLDNSPrefetchArgs(nsString(hostname), isHttps,
+                              aPartitionedPrincipalOriginAttributes, flags));
+      SendPrefetches(std::move(prefetches));
     }
     return NS_OK;
   }
@@ -290,18 +376,46 @@ nsresult HTMLDNSPrefetch::Prefetch(
   if (!(sInitialized && sPrefetches && sDNSListener) || !EnsureDNSService())
     return NS_ERROR_NOT_AVAILABLE;
 
-  if (StaticPrefs::network_dns_upgrade_with_https_rr() ||
-      StaticPrefs::network_dns_use_https_rr_as_altsvc()) {
-    nsCOMPtr<nsICancelable> tmpOutstanding;
-    (void)sDNSService->AsyncResolveNative(
-        NS_ConvertUTF16toUTF8(hostname), nsIDNSService::RESOLVE_TYPE_HTTPSSVC,
-        flags | nsIDNSService::RESOLVE_SPECULATE, nullptr, sDNSListener,
-        nullptr, aPartitionedPrincipalOriginAttributes,
-        getter_AddRefs(tmpOutstanding));
-  }
+  return IssueSpeculativePrefetch(sDNSService, sDNSListener,
+                                  NS_ConvertUTF16toUTF8(hostname), flags,
+                                  aPartitionedPrincipalOriginAttributes);
+}
 
-  return IssueSpeculativeAddrPrefetch(NS_ConvertUTF16toUTF8(hostname), flags,
-                                      aPartitionedPrincipalOriginAttributes);
+/* static */
+void HTMLDNSPrefetch::SendPrefetches(
+    nsTArray<HTMLDNSPrefetchArgs>&& aPrefetches) {
+  MOZ_ASSERT(IsNeckoChild());
+  if (mozilla::ipc::PBackgroundChild* background = OffMainThreadActor()) {
+    (void)background->SendHTMLDNSPrefetchBatch(aPrefetches);
+    return;
+  }
+  // during shutdown gNeckoChild might be null
+  if (gNeckoChild) {
+    (void)gNeckoChild->SendHTMLDNSPrefetchBatch(std::move(aPrefetches));
+  }
+}
+
+/* static */
+void HTMLDNSPrefetch::PrefetchOffMainThread(const HTMLDNSPrefetchArgs& aArgs) {
+  NS_ConvertUTF16toUTF8 host(aArgs.hostname());
+  nsCOMPtr<nsIDNSService> dns;
+  RefPtr<NoOpDNSListener> listener;
+  if (PrepareOffMainThread(host, dns, listener)) {
+    (void)IssueSpeculativePrefetch(dns, listener, host, aArgs.flags(),
+                                   aArgs.originAttributes());
+  }
+}
+
+/* static */
+void HTMLDNSPrefetch::CancelPrefetchOffMainThread(
+    const HTMLDNSPrefetchArgs& aArgs, nsresult aReason) {
+  NS_ConvertUTF16toUTF8 host(aArgs.hostname());
+  nsCOMPtr<nsIDNSService> dns;
+  RefPtr<NoOpDNSListener> listener;
+  if (PrepareOffMainThread(host, dns, listener)) {
+    (void)CancelSpeculativePrefetch(dns, listener, host, aArgs.flags(), aReason,
+                                    aArgs.originAttributes());
+  }
 }
 
 nsresult HTMLDNSPrefetch::Prefetch(
@@ -354,6 +468,14 @@ nsresult HTMLDNSPrefetch::CancelPrefetch(
     // considers empty strings to be valid hostnames
     if (!hostname.IsEmpty() &&
         net_IsValidDNSHost(NS_ConvertUTF16toUTF8(hostname))) {
+      // The cancel has to follow its prefetch.
+      if (mozilla::ipc::PBackgroundChild* background = OffMainThreadActor()) {
+        (void)background->SendCancelHTMLDNSPrefetch(
+            HTMLDNSPrefetchArgs(nsString(hostname), isHttps,
+                                aPartitionedPrincipalOriginAttributes, flags),
+            aReason);
+        return NS_OK;
+      }
       // during shutdown gNeckoChild might be null
       if (gNeckoChild && gNeckoChild->CanSend()) {
         gNeckoChild->SendCancelHTMLDNSPrefetch(
@@ -369,19 +491,9 @@ nsresult HTMLDNSPrefetch::CancelPrefetch(
   }
 
   // Forward cancellation to DNS service
-  nsresult rv = CancelSpeculativeAddrPrefetch(
-      NS_ConvertUTF16toUTF8(hostname), flags, aReason,
-      aPartitionedPrincipalOriginAttributes);
-
-  if (StaticPrefs::network_dns_upgrade_with_https_rr() ||
-      StaticPrefs::network_dns_use_https_rr_as_altsvc()) {
-    (void)sDNSService->CancelAsyncResolveNative(
-        NS_ConvertUTF16toUTF8(hostname), nsIDNSService::RESOLVE_TYPE_HTTPSSVC,
-        flags | nsIDNSService::RESOLVE_SPECULATE,
-        nullptr,  // AdditionalInfo
-        sDNSListener, aReason, aPartitionedPrincipalOriginAttributes);
-  }
-  return rv;
+  return CancelSpeculativePrefetch(
+      sDNSService, sDNSListener, NS_ConvertUTF16toUTF8(hostname), flags,
+      aReason, aPartitionedPrincipalOriginAttributes);
 }
 
 nsresult HTMLDNSPrefetch::CancelPrefetch(
@@ -434,23 +546,13 @@ void HTMLDNSPrefetch::SendRequest(Element& aElement,
   bool isHttps = uri->SchemeIs("https");
 
   if (IsNeckoChild()) {
-    // during shutdown gNeckoChild might be null
-    if (gNeckoChild) {
-      gNeckoChild->SendHTMLDNSPrefetch(NS_ConvertUTF8toUTF16(hostName), isHttps,
-                                       oa, aFlags);
-    }
+    nsTArray<HTMLDNSPrefetchArgs> prefetches;
+    prefetches.AppendElement(HTMLDNSPrefetchArgs(
+        NS_ConvertUTF8toUTF16(hostName), isHttps, oa, aFlags));
+    SendPrefetches(std::move(prefetches));
   } else {
-    // Fetch HTTPS RR if needed.
-    if (StaticPrefs::network_dns_upgrade_with_https_rr() ||
-        StaticPrefs::network_dns_use_https_rr_as_altsvc()) {
-      nsCOMPtr<nsICancelable> tmpOutstanding;
-      sDNSService->AsyncResolveNative(
-          hostName, nsIDNSService::RESOLVE_TYPE_HTTPSSVC,
-          aFlags | nsIDNSService::RESOLVE_SPECULATE, nullptr, sDNSListener,
-          nullptr, oa, getter_AddRefs(tmpOutstanding));
-    }
-
-    rv = IssueSpeculativeAddrPrefetch(hostName, aFlags, oa);
+    rv = IssueSpeculativePrefetch(sDNSService, sDNSListener, hostName, aFlags,
+                                  oa);
     if (NS_FAILED(rv)) {
       return;
     }
@@ -604,8 +706,8 @@ void DeferredDNSPrefetches::SubmitQueue() {
         batch.AppendElement(std::move(args));
       }
     }
-    if (!batch.IsEmpty() && gNeckoChild) {
-      gNeckoChild->SendHTMLDNSPrefetchBatch(std::move(batch));
+    if (!batch.IsEmpty()) {
+      HTMLDNSPrefetch::SendPrefetches(std::move(batch));
     }
   } else {
     for (; mHead != mTail; mTail = (mTail + 1) & sMaxDeferredMask) {

@@ -221,6 +221,7 @@ LOCAL_INCLUDES += [
     "/layout/style",
     "/layout/tables",
     "/layout/xul",
+    "/netwerk/dns",  # For nsDNSService2.h
     "/parser/htmlparser",
 ]
 
