@@ -20,6 +20,12 @@ struct NativeStack {
   void* mPCs[MAX_NATIVE_FRAMES];
   void* mSPs[MAX_NATIVE_FRAMES];
   size_t mCount;  // Number of frames filled.
+
+#ifdef __cplusplus
+  // Only the first mCount frames are read, so the arrays are left
+  // uninitialized rather than zero-filling 16 KiB on every sample.
+  NativeStack() : mCount(0) {}
+#endif
 };
 
 #endif  // ProfilerNativeStack_h

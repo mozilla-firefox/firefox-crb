@@ -137,7 +137,6 @@ void SandboxProfiler::ReportInit(const void* top) {
   }
 
   SandboxProfilerPayload payload = {
-      .mStack = NativeStack{.mCount = 0},
       .mType = SandboxProfilerPayloadType::Init,
   };
   uprofiler.native_backtrace(top, &payload.mStack);
@@ -189,7 +188,6 @@ void SandboxProfiler::ReportLog(const char* aBuf) {
   }
 
   SandboxProfilerPayload payload = {
-      .mStack = NativeStack{.mCount = 0},
       .mType = SandboxProfilerPayloadType::Log,
   };
 
@@ -239,7 +237,6 @@ void SandboxProfiler::ReportRequest(const void* top, uint64_t aId,
 
   // Take a stack, this should be safe to do in the context of SIGSYS
   SandboxProfilerPayload payload = {
-      .mStack = NativeStack{.mCount = 0},
       .mId = aId,
       .mOp = aOp,
       .mFlags = aFlags,

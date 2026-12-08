@@ -3119,7 +3119,7 @@ static inline bool DoSharedSample(
       aJsFrames ? ExtractJsFrames(aIsSynchronous, aThreadData, aRegs, collector,
                                   aJsFrames, stackWalkControlIfSupported)
                 : 0;
-  NativeStack nativeStack{.mCount = 0};
+  NativeStack nativeStack;
 #if defined(HAVE_NATIVE_UNWIND)
   if (captureNative) {
     DoNativeBacktrace(aThreadData, aRegs, nativeStack,
@@ -8455,7 +8455,7 @@ static void profiler_suspend_and_sample_thread(
   }
 
   // Allocate the space for the native stack
-  NativeStack nativeStack{.mCount = 0};
+  NativeStack nativeStack;
 
   auto collectStack = [&](const Registers& aRegs,
                           [[maybe_unused]] const TimeStamp& aNow) {

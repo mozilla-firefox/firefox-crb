@@ -1197,7 +1197,9 @@ struct NativeStack {
   void* mSPs[MAX_NATIVE_FRAMES];
   size_t mCount;  // Number of frames filled.
 
-  NativeStack() : mPCs(), mSPs(), mCount(0) {}
+  // Only the first mCount frames are read, so the arrays are left
+  // uninitialized rather than zero-filling 16 KiB on every sample.
+  NativeStack() : mCount(0) {}
 };
 
 // Merges the profiling stack and native stack, outputting the details to
