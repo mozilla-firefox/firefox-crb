@@ -1025,7 +1025,31 @@ export const AIWindow = {
       const newWin = await windowPromise;
 
       if (!isAuthorized) {
-        return this._authorizeAndToggleWindow(newWin, trigger);
+        const initialTab = newWin.gBrowser.selectedTab;
+        const initialURI = initialTab.linkedBrowser.currentURI;
+        const newTabPref = newWin.BROWSER_NEW_TAB_URL;
+        const authorizedNewWin = await this._authorizeAndToggleWindow(
+          newWin,
+          trigger
+        );
+        if (
+          !authorizedNewWin &&
+          !newWin.closed &&
+          newWin.gBrowser.tabs.length === 1 &&
+          newWin.gBrowser.selectedTab === initialTab
+        ) {
+          const currentURI = initialTab.linkedBrowser.currentURI;
+
+          // initialURI may still be about:blank before the start page loads.
+          // Also allow closing the original tab if it now shows New Tab or Home.
+          if (
+            currentURI.equals(initialURI) ||
+            this._isNewTabPage(currentURI, newTabPref)
+          ) {
+            newWin.close();
+          }
+        }
+        return authorizedNewWin;
       }
 
       // The new window already has the ai-window attribute; toggleAIWindow
