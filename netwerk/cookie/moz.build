@@ -23,6 +23,7 @@ EXPORTS.mozilla.net = [
     "Cookie.h",
     "CookieCommons.h",
     "CookieJarSettings.h",
+    "CookieJarSettingsValidator.h",
     "CookieKey.h",
     "CookieNotification.h",
     "CookieParser.h",

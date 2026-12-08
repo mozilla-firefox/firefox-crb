@@ -79,7 +79,7 @@ struct IPCTransferable
   IPCTransferableData data;
   bool isPrivateData;
   nullable nsIPrincipal dataPrincipal;
-  [NoTaint="TODO"] CookieJarSettingsArgs? cookieJarSettings;
+  CookieJarSettingsArgs? cookieJarSettings;
   nsContentPolicyType contentPolicyType;
   nullable nsIReferrerInfo referrerInfo;
 };

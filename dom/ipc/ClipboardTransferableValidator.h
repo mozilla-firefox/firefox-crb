@@ -9,6 +9,7 @@
 
 #include "mozilla/dom/ContentParent.h"
 #include "mozilla/dom/IPCTransferable.h"
+#include "mozilla/net/CookieJarSettingsValidator.h"
 #include "nsIPrincipal.h"
 
 namespace mozilla::dom {
@@ -27,8 +28,14 @@ class MOZ_STACK_CLASS ClipboardTransferableValidator final
                                       {ValidatePrincipalOptions::AllowNullPtr});
   }
 
+  net::CookieJarSettingsArgsValidator& ValidatorForCookieJarSettings()
+      override {
+    return mCookieJarSettingsValidator;
+  }
+
  private:
   ThreadsafeContentParentHandle* mHandle;
+  net::ContentCookieJarSettingsArgsValidator mCookieJarSettingsValidator;
 };
 
 }  // namespace mozilla::dom
