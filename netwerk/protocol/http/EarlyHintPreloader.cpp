@@ -192,12 +192,52 @@ nsSecurityFlags EarlyHintPreloader::ComputeSecurityFlags(CORSMode aCORSMode,
 }
 
 // static
+Result<Maybe<dom::ClientInfo>, nsresult> EarlyHintPreloader::PolicyClientInfo(
+    nsIPrincipal* aPrincipal, nsIURI* aBaseURI, const nsACString& aCSPHeader,
+    const nsACString& aConnectionAllowlistHeader) {
+  if (aCSPHeader.IsEmpty() && aConnectionAllowlistHeader.IsEmpty()) {
+    return Maybe<dom::ClientInfo>();
+  }
+  RefPtr<PolicyContainer> policyContainer =
+      MOZ_TRY(PolicyContainer::CreateForNonDocument(
+          aPrincipal, aBaseURI,
+          {.mContentSecurityPolicy = nsCString(aCSPHeader),
+           .mConnectionAllowlist = nsCString(aConnectionAllowlistHeader)}));
+
+  // We create a temporary ClientInfo. This is required on the loadInfo as
+  // that is how the CSP is queried. More specificially, as a hack to be able
+  // to call NS_CheckContentLoadPolicy on nsILoadInfo which exclusively
+  // accesses the CSP from the ClientInfo, we create a synthetic ClientInfo to
+  // hold the CSP we are creating. This is not a safe thing to do in any other
+  // circumstance because ClientInfos are always describing a ClientSource
+  // that corresponds to a global or potential global, so creating an info
+  // without a source is unsound. For the purposes of doing things before a
+  // global exists, fetch has the concept of a
+  // https://fetch.spec.whatwg.org/#concept-request-reserved-client and
+  // nsILoadInfo explicity has methods around GiveReservedClientSource which
+  // are primarily used by ClientChannelHelper. If you are trying to do real
+  // CSP stuff and the ClientInfo is not there yet, please enhance the logic
+  // around ClientChannelHelper.
+  mozilla::ipc::PrincipalInfo principalInfo;
+  MOZ_TRY(PrincipalToPrincipalInfo(aPrincipal, &principalInfo));
+  dom::ClientInfo clientInfo(nsID::GenerateUUID(), Nothing(),
+                             dom::ClientType::Window, principalInfo,
+                             TimeStamp::Now(), ""_ns, dom::FrameType::None);
+
+  ipc::PolicyContainerArgs policyContainerArgs;
+  PolicyContainer::ToArgs(policyContainer, policyContainerArgs);
+  clientInfo.SetPolicyContainerArgs(policyContainerArgs);
+  return Some(std::move(clientInfo));
+}
+
+// static
 void EarlyHintPreloader::MaybeCreateAndInsertPreload(
     OngoingEarlyHints* aOngoingEarlyHints, const LinkHeader& aLinkHeader,
     nsIURI* aBaseURI, nsIPrincipal* aPrincipal,
     nsICookieJarSettings* aCookieJarSettings,
-    const nsACString& aResponseReferrerPolicy, const nsACString& aCSPHeader,
-    const nsACString& aConnectionAllowlistHeader, uint64_t aBrowsingContextID,
+    const nsACString& aResponseReferrerPolicy,
+    const Maybe<dom::ClientInfo>& aPolicyClientInfo,
+    uint64_t aBrowsingContextID,
     dom::CanonicalBrowsingContext* aLoadingBrowsingContext,
     bool aIsModulepreload, bool aBlocking, const nsAString& aInitiatorType) {
   nsAttrValue as;
@@ -344,45 +384,8 @@ void EarlyHintPreloader::MaybeCreateAndInsertPreload(
   }
   nsCOMPtr<nsILoadInfo> secCheckLoadInfo = maybeLoadInfo.unwrap();
 
-  if (!aCSPHeader.IsEmpty() || !aConnectionAllowlistHeader.IsEmpty()) {
-    auto policyContainerOrErr = PolicyContainer::CreateForNonDocument(
-        aPrincipal, aBaseURI,
-        {.mContentSecurityPolicy = nsCString(aCSPHeader),
-         .mConnectionAllowlist = nsCString(aConnectionAllowlistHeader)});
-    if (NS_WARN_IF(policyContainerOrErr.isErr())) {
-      return;
-    }
-    RefPtr<PolicyContainer> policyContainer = policyContainerOrErr.unwrap();
-
-    // We create a temporary ClientInfo. This is required on the loadInfo as
-    // that is how the CSP is queried. More specificially, as a hack to be able
-    // to call NS_CheckContentLoadPolicy on nsILoadInfo which exclusively
-    // accesses the CSP from the ClientInfo, we create a synthetic ClientInfo to
-    // hold the CSP we are creating. This is not a safe thing to do in any other
-    // circumstance because ClientInfos are always describing a ClientSource
-    // that corresponds to a global or potential global, so creating an info
-    // without a source is unsound. For the purposes of doing things before a
-    // global exists, fetch has the concept of a
-    // https://fetch.spec.whatwg.org/#concept-request-reserved-client and
-    // nsILoadInfo explicity has methods around GiveReservedClientSource which
-    // are primarily used by ClientChannelHelper. If you are trying to do real
-    // CSP stuff and the ClientInfo is not there yet, please enhance the logic
-    // around ClientChannelHelper.
-
-    mozilla::ipc::PrincipalInfo principalInfo;
-    nsresult rv = PrincipalToPrincipalInfo(aPrincipal, &principalInfo);
-    NS_ENSURE_SUCCESS_VOID(rv);
-    dom::ClientInfo clientInfo(nsID::GenerateUUID(), Nothing(),
-                               dom::ClientType::Window, principalInfo,
-                               TimeStamp::Now(), ""_ns, dom::FrameType::None);
-
-    ipc::PolicyContainerArgs policyContainerArgs;
-    PolicyContainer::ToArgs(policyContainer, policyContainerArgs);
-    clientInfo.SetPolicyContainerArgs(policyContainerArgs);
-
-    // This ClientInfo is then set on the new loadInfo.
-    // It can now be used to test the resource against the policy
-    secCheckLoadInfo->SetClientInfo(clientInfo);
+  if (aPolicyClientInfo) {
+    secCheckLoadInfo->SetClientInfo(*aPolicyClientInfo);
   }
 
   dom::RequestMode requestMode =
