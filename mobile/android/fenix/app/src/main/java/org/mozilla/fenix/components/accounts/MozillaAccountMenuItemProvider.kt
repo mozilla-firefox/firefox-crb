@@ -185,8 +185,7 @@ private val SyncState.title: Text
                     ?: account?.email?.let(Text::String)
                     ?: Text.Resource(R.string.browser_menu_sign_back_in_to_sync)
 
-            RestoredIdentity ->
-                Text.Resource(R.string.browser_menu_sign_back_in_to_sync)
+            RestoredIdentity -> Text.Resource(R.string.browser_menu_sign_back_in_to_sync)
 
             Authenticated ->
                 account?.displayName?.let(Text::String)
