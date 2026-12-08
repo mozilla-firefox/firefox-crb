@@ -637,6 +637,7 @@ class Components(
                     browserStore = core.store,
                     tabsUseCases = useCases.tabsUseCases,
                     fenixBrowserUseCases = useCases.fenixBrowserUseCases,
+                    isHomepageAsNewTabEnabled = settings::enableHomepageAsNewTab,
                 ),
             tabGroupRepository = core.tabGroupRepository,
             tabSettingsRepository = tabSettingsRepository,
