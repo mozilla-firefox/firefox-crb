@@ -198,6 +198,36 @@ Given an alert summary ID from a regression bug (Perfherder's alert table):
 `--alert-exact` pulls the options from the task that triggered the alert, which
 is what you want when a local run disagrees with CI.
 
+## When a local run fails because of the harness
+
+A failed local run is not always the user's problem. Before retrying or working
+around it, decide where the failure comes from:
+
+- **Harness bug** — the traceback ends in harness code (`testing/raptor/`,
+  `testing/talos/`, `python/mozperftest/`, `testing/awsy/`,
+  `testing/mozharness/`, `tools/tryselect/selectors/perf.py`), or a documented
+  flag or test name crashes, is ignored, or errors on valid input.
+- **Not a harness bug** — the user's patch, a stale or missing build, a missing
+  device or emulator, network trouble, or a dependency `./mach bootstrap` fixes.
+
+When it is a harness bug, tell the user plainly that it should be filed, even if
+a workaround gets the run going. Give the failing command, the error, and the
+harness file the traceback points at, then offer to draft the bug with the
+**bug-filing** skill. Pick the component from the file the traceback ends in:
+
+- `testing/raptor/`, or the mozharness raptor scripts
+  (`testing/mozharness/scripts/raptor_*.py`,
+  `testing/mozharness/mozharness/mozilla/testing/raptor*.py`): Testing :: Raptor
+- `testing/talos/`, or the mozharness talos scripts: Testing :: Talos
+- `testing/awsy/`, or `testing/mozharness/scripts/awsy_script.py`:
+  Testing :: AWSY
+- `python/mozperftest/`: Testing :: mozperftest
+- `tools/tryselect/selectors/perf.py` (`mach try perf`): Testing :: Performance
+- any other `testing/mozharness/` code:
+  Release Engineering :: Applications: MozharnessCore
+
+Do not file it, or patch the harness, unless the user asks.
+
 ## Gotchas
 
 - **The base push is cached.** `--rebuild N` only applies to the first try run
