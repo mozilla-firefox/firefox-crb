@@ -50,6 +50,7 @@ import mozilla.components.support.utils.ext.pixelSizeFor
 import mozilla.components.ui.widgets.withCenterAlignedButtons
 import mozilla.telemetry.glean.private.NoExtras
 import org.mozilla.fenix.GleanMetrics.SyncAccount
+import org.mozilla.fenix.GleanMetrics.SyncSettingsNotice
 import org.mozilla.fenix.NavGraphDirections
 import org.mozilla.fenix.R
 import org.mozilla.fenix.components.accounts.FenixFxAEntryPoint
@@ -422,8 +423,13 @@ class AccountSettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFr
         val settings = requireComponents.settings
         requirePreference<PerDeviceSyncNoticePreference>(R.string.pref_key_per_device_sync_notice).apply {
             isVisible = settings.perDeviceSyncNoticeEnabled && settings.shouldShowPerDeviceSyncNotice
-            onLearnMoreClick = ::openPerDeviceSyncSumoTopic
+            onShown = { SyncSettingsNotice.shown.record() }
+            onLearnMoreClick = {
+                SyncSettingsNotice.learnMoreClicked.record()
+                openPerDeviceSyncSumoTopic()
+            }
             onDismiss = {
+                SyncSettingsNotice.dismissed.record()
                 settings.shouldShowPerDeviceSyncNotice = false
                 isVisible = false
             }
@@ -480,20 +486,21 @@ class AccountSettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFr
     /**
      * UI configuration for a sync engine preference in account settings.
      *
-     * Associates each [SyncEngine] with its preference resource and whether changing it requires showing the PIN
-     * protection warning.
+     * Associates each [SyncEngine] with its preference resource, whether changing it requires showing the PIN
+     * protection warning and its telemetryId.
      */
     enum class SyncEngineUiData(
         val engine: SyncEngine,
         @StringRes val prefId: Int,
         val needsPinWarning: Boolean,
+        val telemetryId: String,
     ) {
-        HISTORY(SyncEngine.History, R.string.pref_key_sync_history, false),
-        BOOKMARKS(SyncEngine.Bookmarks, R.string.pref_key_sync_bookmarks, false),
-        PASSWORDS(SyncEngine.Passwords, R.string.pref_key_sync_logins, true),
-        TABS(SyncEngine.Tabs, R.string.pref_key_sync_tabs, false),
-        CREDIT_CARDS(SyncEngine.CreditCards, R.string.pref_key_sync_credit_cards, true),
-        ADDRESS(SyncEngine.Addresses, R.string.pref_key_sync_address, false),
+        HISTORY(SyncEngine.History, R.string.pref_key_sync_history, false, "history"),
+        BOOKMARKS(SyncEngine.Bookmarks, R.string.pref_key_sync_bookmarks, false, "bookmarks"),
+        PASSWORDS(SyncEngine.Passwords, R.string.pref_key_sync_logins, true, "passwords"),
+        TABS(SyncEngine.Tabs, R.string.pref_key_sync_tabs, false, "tabs"),
+        CREDIT_CARDS(SyncEngine.CreditCards, R.string.pref_key_sync_credit_cards, true, "credit_cards"),
+        ADDRESS(SyncEngine.Addresses, R.string.pref_key_sync_address, false, "addresses"),
     }
 
     private fun setupSyncCategoriesPreferenceListeners() {
@@ -512,9 +519,9 @@ class AccountSettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFr
                             // 'Passwords' and 'Credit card' listeners are special, since we also display a pin
                             // protection
                             // warning.
-                            updateSyncEngineStateWithPinWarning(engineUiData.engine, newValue as Boolean)
+                            updateSyncEngineStateWithPinWarning(engineUiData, newValue as Boolean)
                         } else {
-                            updateSyncEngineState(engineUiData.engine, newValue as Boolean)
+                            updateSyncEngineState(engineUiData, newValue as Boolean)
                         }
                         true
                     }
@@ -558,32 +565,36 @@ class AccountSettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFr
      *
      * Currently used for logins and credit cards.
      *
-     * @param syncEngine the sync engine whose preference has changed.
+     * @param engineUiData the UI data of the sync engine whose preference has changed.
      * @param newValue the value denoting whether or not to sync the specified preference.
      */
     private fun updateSyncEngineStateWithPinWarning(
-        syncEngine: SyncEngine,
+        engineUiData: SyncEngineUiData,
         newValue: Boolean,
     ) {
         val manager = activity?.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
 
         if (manager.isKeyguardSecure || !newValue || !requireComponents.settings.shouldShowSecurityPinWarningSync) {
-            updateSyncEngineState(syncEngine, newValue)
+            updateSyncEngineState(engineUiData, newValue)
         } else {
-            showPinDialogWarning(syncEngine, newValue)
+            showPinDialogWarning(engineUiData, newValue)
         }
     }
 
     /**
      * Updates the sync engine status with the new state of the preference and triggers a sync event.
      *
-     * @param engine the sync engine whose preference has changed.
+     * @param engineUiData the UI data of the sync engine whose preference has changed.
      * @param newValue the new value of the sync preference, where true indicates sync for that preference and false
      *   indicates not synced.
      */
-    private fun updateSyncEngineState(engine: SyncEngine, newValue: Boolean) {
+    @VisibleForTesting
+    internal fun updateSyncEngineState(engineUiData: SyncEngineUiData, newValue: Boolean) {
+        SyncAccount.engineToggled.record(
+            SyncAccount.EngineToggledExtra(engine = engineUiData.telemetryId, enabled = newValue)
+        )
         viewLifecycleOwner.lifecycleScope.launch {
-            requireContext().components.backgroundServices.accountManager.setEngineEnabled(engine, newValue)
+            accountManager.setEngineEnabled(engineUiData.engine, newValue)
             updateSyncedDataSectionDescription()
         }
     }
@@ -593,11 +604,11 @@ class AccountSettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFr
      * none is detected. The user has the option to continue with updating their sync preferences (updates the
      * [SyncEngine] state) or navigating to device security settings to create a pin/password.
      *
-     * @param syncEngine the sync engine whose preference has changed.
+     * @param engineUiData the UI data of the sync engine whose preference has changed.
      * @param newValue the new value of the sync preference, where true indicates sync for that preference and false
      *   indicates not synced.
      */
-    private fun showPinDialogWarning(syncEngine: SyncEngine, newValue: Boolean) {
+    private fun showPinDialogWarning(engineUiData: SyncEngineUiData, newValue: Boolean) {
         context?.let {
             MaterialAlertDialogBuilder(it)
                 .apply {
@@ -605,7 +616,7 @@ class AccountSettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFr
                     setMessage(getString(R.string.logins_warning_dialog_message_2))
 
                     setNegativeButton(getString(R.string.logins_warning_dialog_later)) { _: DialogInterface, _ ->
-                        updateSyncEngineState(syncEngine, newValue)
+                        updateSyncEngineState(engineUiData, newValue)
                     }
 
                     setPositiveButton(getString(R.string.logins_warning_dialog_set_up_now)) { it: DialogInterface, _ ->
