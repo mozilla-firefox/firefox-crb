@@ -1278,8 +1278,7 @@ nsresult FileSystemDatabaseManagerVersion001::UpdateCachedQuotaUsage(
                 mFileManager->GetFile(aFileId).mapErr(toNSResult));
 
   RefPtr<quota::QuotaObject> quotaObject = quotaManager->GetQuotaObject(
-      mClientMetadata.mPersistenceType, mClientMetadata,
-      quota::Client::FILESYSTEM, fileObj, aOldUsage);
+      mClientMetadata, quota::Client::FILESYSTEM, fileObj, aOldUsage);
   MOZ_ASSERT(quotaObject);
 
   QM_TRY(OkIf(quotaObject->MaybeUpdateSize(aNewUsage, /* aTruncate */ true)),
