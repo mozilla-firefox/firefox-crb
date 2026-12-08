@@ -1173,6 +1173,28 @@ class AsyncPanZoomController {
   // deltas. Should only be accessed on the controller thread.
   RecentEventsBuffer<PanGestureDisplacement> mPanGestureEventBuffer;
 
+  // Autodir for pan gestures: if the dominant direction of a pan gesture is
+  // perpendicular to the only direction in which this APZC scrolls, the
+  // displacement is redirected along the scrollable direction.
+  enum class PanAutoDirState : uint8_t {
+    // Autodir does not apply to the current pan gesture.
+    Disabled,
+    // Autodir applies, but the pan has not yet shown a dominant direction.
+    Undecided,
+    // The pan is perpendicular to the scrollable direction. Displacements are
+    // redirected until the end of the gesture, including its momentum phase.
+    Redirecting,
+    // The pan is along the scrollable direction. Displacements are untouched.
+    NotRedirecting,
+  };
+
+  // Autodir state of the current pan gesture. Reset in OnPanBegin() and
+  // OnPanMomentumEnd(). Hold mRecursiveMutex when accessing these.
+  PanAutoDirState mPanAutoDirState = PanAutoDirState::Disabled;
+  bool mPanAutoDirHonoursRoot = false;
+  // Physical displacement accumulated while the state is Undecided.
+  ScreenPoint mPanAutoDirDisplacement;
+
   // Most up-to-date constraints on zooming. These should always be reasonable
   // values; for example, allowing a min zoom of 0.0 can cause very bad things
   // to happen. Hold mRecursiveMutex when accessing this.
@@ -1437,6 +1459,22 @@ class AsyncPanZoomController {
    */
   std::tuple<ParentLayerPoint, ScreenPoint> GetDisplacementsForPanGesture(
       const PanGestureInput& aEvent);
+
+  /**
+   * Decides at the start of a pan gesture whether autodir applies to it.
+   * Returns true if it does.
+   */
+  bool BeginPanAutoDir();
+
+  void ResetPanAutoDir();
+
+  /**
+   * Redirects |aLogicalDisplacement| and |aPhysicalDisplacement| for autodir if
+   * the current pan gesture requires it. Also latches the decision once the pan
+   * has a dominant direction.
+   */
+  void AdjustPanDisplacementsForAutoDir(ParentLayerPoint& aLogicalDisplacement,
+                                        ScreenPoint& aPhysicalDisplacement);
 
   CSSPoint ToCSSPixels(ParentLayerPoint value) const;
   CSSCoord ToCSSPixels(ParentLayerCoord value) const;

@@ -55,6 +55,7 @@
 #include "mozilla/StaticPrefs_slider.h"
 #include "mozilla/StaticPrefs_test.h"
 #include "mozilla/StaticPrefs_toolkit.h"
+#include "mozilla/StaticPrefs_touchpad.h"
 #include "mozilla/Telemetry.h"  // for Telemetry
 #include "mozilla/TimeStamp.h"  // for TimeDuration, TimeStamp
 #include "mozilla/dom/CheckerboardReportService.h"  // for CheckerboardEventStorage
@@ -2854,7 +2855,13 @@ nsEventStatus AsyncPanZoomController::OnPanBegin(
   StartTouch(aEvent.mLocalPanStartPoint, aEvent.mTimeStamp);
   mPanGestureEventBuffer.clear();
 
-  if (!UsingStatefulAxisLock()) {
+  const bool autoDirApplies = BeginPanAutoDir();
+
+  // An axis lock chosen from the raw displacement would lock out the axis that
+  // autodir redirects the pan to, so for autodir pans leave the axes unlocked
+  // here. HandlePanningUpdate() can still lock them, using the redirected
+  // displacements.
+  if (!UsingStatefulAxisLock() || autoDirApplies) {
     SetState(PANNING);
   } else {
     HandlePanning(aEvent.mLocalPanDisplacement);
@@ -2865,9 +2872,18 @@ nsEventStatus AsyncPanZoomController::OnPanBegin(
   // as a result of this state change. In such cases, we should not post a
   // TransformBegin and TransformEnd until there is some scroll offset change or
   // an animation occurs.
-  bool couldScroll = CanScrollOrOverscroll(ViewAs<ParentLayerPixel>(
+  const ParentLayerPoint panDisplacement = ViewAs<ParentLayerPixel>(
       aEvent.mPanDisplacement,
-      PixelCastJustification::ScreenIsParentLayerForRoot));
+      PixelCastJustification::ScreenIsParentLayerForRoot);
+  bool couldScroll = CanScrollOrOverscroll(panDisplacement);
+  if (!couldScroll && autoDirApplies) {
+    // Autodir may redirect the displacement to the other axis, in either
+    // direction depending on the RTL state.
+    const ParentLayerPoint swapped(panDisplacement.y, panDisplacement.x);
+    couldScroll =
+        CanScrollOrOverscroll(swapped) ||
+        CanScrollOrOverscroll(ParentLayerPoint(-swapped.x, -swapped.y));
+  }
 
 #ifdef DEBUG
   CSSPoint scrollOffsetBefore;
@@ -2979,6 +2995,95 @@ AsyncPanZoomController::GetDisplacementsForPanGesture(
   return {logicalPanDisplacement, physicalPanDisplacement};
 }
 
+bool AsyncPanZoomController::BeginPanAutoDir() {
+  RecursiveMutexAutoLock lock(mRecursiveMutex);
+  mPanAutoDirState = PanAutoDirState::Disabled;
+  mPanAutoDirHonoursRoot = false;
+  mPanAutoDirDisplacement = ScreenPoint();
+
+  const bool forced = mScrollMetadata.ForceMousewheelAutodir();
+  if (!forced && !StaticPrefs::touchpad_autodir_enabled()) {
+    return false;
+  }
+  mPanAutoDirHonoursRoot =
+      forced ? mScrollMetadata.ForceMousewheelAutodirHonourRoot()
+             : StaticPrefs::touchpad_autodir_honourroot();
+
+  // Autodir only applies to a frame that scrolls in exactly one direction.
+  if (mX.CanScroll() == mY.CanScroll()) {
+    return false;
+  }
+  mPanAutoDirState = PanAutoDirState::Undecided;
+  return true;
+}
+
+void AsyncPanZoomController::ResetPanAutoDir() {
+  RecursiveMutexAutoLock lock(mRecursiveMutex);
+  mPanAutoDirState = PanAutoDirState::Disabled;
+  mPanAutoDirHonoursRoot = false;
+  mPanAutoDirDisplacement = ScreenPoint();
+}
+
+void AsyncPanZoomController::AdjustPanDisplacementsForAutoDir(
+    ParentLayerPoint& aLogicalDisplacement,
+    ScreenPoint& aPhysicalDisplacement) {
+  bool scrollsHorizontally;
+  bool honoursRoot;
+  bool undecided;
+  ScreenPoint accumulated;
+  {
+    RecursiveMutexAutoLock lock(mRecursiveMutex);
+    if (mPanAutoDirState == PanAutoDirState::Disabled ||
+        mPanAutoDirState == PanAutoDirState::NotRedirecting) {
+      return;
+    }
+    scrollsHorizontally = mX.CanScroll();
+    if (scrollsHorizontally == mY.CanScroll()) {
+      return;
+    }
+    honoursRoot = mPanAutoDirHonoursRoot;
+    undecided = mPanAutoDirState == PanAutoDirState::Undecided;
+    if (undecided) {
+      mPanAutoDirDisplacement += aPhysicalDisplacement;
+      accumulated = mPanAutoDirDisplacement;
+    }
+  }
+
+  // The transform lookup may acquire the APZ tree lock, so it must happen
+  // outside mRecursiveMutex to respect the lock ordering.
+  if (undecided) {
+    const ParentLayerPoint vector =
+        ToParentLayerCoordinates(accumulated, mStartTouch);
+    const float lockAngle = StaticPrefs::apz_axis_lock_lock_angle();
+    const bool closeToScrollableAxis =
+        scrollsHorizontally ? apz::IsCloseToHorizontal(vector, lockAngle)
+                            : apz::IsCloseToVertical(vector, lockAngle);
+    const bool closeToOtherAxis =
+        scrollsHorizontally ? apz::IsCloseToVertical(vector, lockAngle)
+                            : apz::IsCloseToHorizontal(vector, lockAngle);
+    if (!closeToOtherAxis) {
+      if (closeToScrollableAxis) {
+        RecursiveMutexAutoLock lock(mRecursiveMutex);
+        mPanAutoDirState = PanAutoDirState::NotRedirecting;
+      }
+      return;
+    }
+    RecursiveMutexAutoLock lock(mRecursiveMutex);
+    mPanAutoDirState = PanAutoDirState::Redirecting;
+  }
+
+  const bool isRTL = IsContentOfHonouredTargetRightToLeft(honoursRoot);
+  const float sign = isRTL ? -1.0f : 1.0f;
+  auto redirect = [&](auto& aDisplacement) {
+    const float x = aDisplacement.x;
+    const float y = aDisplacement.y;
+    aDisplacement.x = scrollsHorizontally ? sign * y : 0.0f;
+    aDisplacement.y = scrollsHorizontally ? 0.0f : sign * x;
+  };
+  redirect(aLogicalDisplacement);
+  redirect(aPhysicalDisplacement);
+}
+
 CSSPoint AsyncPanZoomController::ToCSSPixels(ParentLayerPoint value) const {
   if (this->Metrics().GetZoom() == CSSToParentLayerScale(0)) {
     return CSSPoint{0, 0};
@@ -3026,6 +3131,8 @@ nsEventStatus AsyncPanZoomController::OnPan(
 
   auto [logicalPanDisplacement, physicalPanDisplacement] =
       GetDisplacementsForPanGesture(aEvent);
+  AdjustPanDisplacementsForAutoDir(logicalPanDisplacement,
+                                   physicalPanDisplacement);
 
   {
     // Grab the lock to protect the animation from being canceled on the updater
@@ -3254,11 +3361,13 @@ nsEventStatus AsyncPanZoomController::OnPanMomentumEnd(
                   ToString(mState).c_str());
 
   if (mState == OVERSCROLL_ANIMATION) {
+    ResetPanAutoDir();
     return nsEventStatus_eConsumeNoDefault;
   }
 
   // Call into OnPan in order to process any delta included in this event.
   OnPan(aEvent, FingersOnTouchpad::No);
+  ResetPanAutoDir();
 
   // We need to reset the velocity to zero. We don't really have a "touch"
   // here because the touch has already ended long before the momentum
