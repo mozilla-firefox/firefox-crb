@@ -531,9 +531,10 @@ void Assembler::TraceJumpRelocations(JSTracer* trc, JitCode* code,
 }
 
 /* static */
-void Assembler::TraceDataRelocations(JSTracer* trc, JitCode* code,
+bool Assembler::TraceDataRelocations(JSTracer* trc, JitCode* code,
                                      CompactBufferReader& reader,
                                      ImmGCPtr::Type type) {
+  bool allSurvived = true;
   mozilla::Maybe<AutoWritableJitCode> awjc;
 
   uint8_t* buffer = code->raw();
@@ -558,7 +559,10 @@ void Assembler::TraceDataRelocations(JSTracer* trc, JitCode* code,
       // This relocation is a Value with a non-zero tag.
       Value v = Value::fromRawBits(literal);
       if (type == ImmGCPtr::Weak) {
-        TraceOrClearManuallyBarrieredWeakEdge(trc, &v, "jit-masm-weak-value");
+        if (!TraceOrClearManuallyBarrieredWeakEdge(trc, &v,
+                                                   "jit-masm-weak-value")) {
+          allSurvived = false;
+        }
       } else {
         TraceManuallyBarrieredEdge(trc, &v, "jit-masm-value");
       }
@@ -579,8 +583,10 @@ void Assembler::TraceDataRelocations(JSTracer* trc, JitCode* code,
         continue;
       }
       MOZ_ASSERT(gc::IsCellPointerValid(cell));
-      TraceOrClearManuallyBarrieredGenericPointerWeakEdge(trc, &cell,
-                                                          "jit-masm-weak-ptr");
+      if (!TraceOrClearManuallyBarrieredGenericPointerWeakEdge(
+              trc, &cell, "jit-masm-weak-ptr")) {
+        allSurvived = false;
+      }
     } else {
       MOZ_ASSERT(gc::IsCellPointerValid(cell));
       TraceManuallyBarrieredGenericPointerEdge(trc, &cell, "jit-masm-ptr");
@@ -592,6 +598,7 @@ void Assembler::TraceDataRelocations(JSTracer* trc, JitCode* code,
       *literalAddr = uintptr_t(cell);
     }
   }
+  return allSurvived;
 }
 
 void Assembler::retarget(Label* label, Label* target) {

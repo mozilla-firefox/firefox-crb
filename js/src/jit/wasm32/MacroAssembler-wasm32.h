@@ -51,7 +51,7 @@ class MacroAssemblerWasm32 : public Assembler {
   static void TraceJumpRelocations(JSTracer*, JitCode*, CompactBufferReader&) {
     MOZ_CRASH();
   }
-  static void TraceDataRelocations(JSTracer*, JitCode*, CompactBufferReader&,
+  static bool TraceDataRelocations(JSTracer*, JitCode*, CompactBufferReader&,
                                    ImmGCPtr::Type) {
     MOZ_CRASH();
   }
