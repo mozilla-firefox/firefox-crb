@@ -29,7 +29,7 @@ mach eslint --setup
 and try again.
 """.strip()
 
-TYPESCRIPT_FORMAT_REGEX = re.compile(r"(.*)\((\d+),(\d+)\): (\w*) (.*)")
+TYPESCRIPT_FORMAT_REGEX = re.compile(r"(.+)\((\d+),(\d+)\): (\w+) (TS\d+): (.*)")
 
 
 def lint(paths, config, binary=None, setup=None, **lintargs):
@@ -72,6 +72,8 @@ def lint(paths, config, binary=None, setup=None, **lintargs):
     cmd_args = [
         binary,
         os.path.join(module_path, "node_modules", "typescript", "bin", "tsc"),
+        "--pretty",
+        "false",
     ] + extra_args
 
     results = []
@@ -123,24 +125,29 @@ def run(cmd_args, project, config, log):
         print(TYPESCRIPT_ERROR_MESSAGE.format(errors))
         return 1
 
-    results = []
+    issues = []
     for line in output.split("\n"):
         if len(line.strip()) == 0:
             continue
 
-        try:
-            match = TYPESCRIPT_FORMAT_REGEX.match(line)
-            abspath, lineno, _, type, msg = match.groups()
-        except AttributeError:
+        # Chained diagnostic messages are printed on following lines, indented.
+        if issues and line.startswith("  "):
+            issues[-1]["message"] += " " + line.strip()
+            continue
+
+        match = TYPESCRIPT_FORMAT_REGEX.match(line)
+        if not match:
             print(f"Unable to match regex against output: {line}")
             continue
 
-        res = {
-            "path": abspath,
+        path, lineno, column, level, rule, msg = match.groups()
+        issues.append({
+            "path": path,
             "message": msg,
-            "level": type,
+            "level": level,
             "lineno": lineno,
-        }
-        results.append(result.from_config(config, **res))
+            "column": column,
+            "rule": rule,
+        })
 
-    return results
+    return [result.from_config(config, **issue) for issue in issues]
