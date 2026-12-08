@@ -3536,9 +3536,9 @@ void TrackBuffersManager::GetDebugInfo(
     aInfo.mBufferSize = AssertedCast<int32_t>(mAudioTracks.mSizeBuffer);
     aInfo.mEvictable = AssertedCast<int32_t>(Evictable(TrackInfo::kAudioTrack));
     aInfo.mNextGetSampleIndex =
-        AssertedCast<int32_t>(mAudioTracks.mNextGetSampleIndex.valueOr(-1));
+        AssertedCast<int32_t>(mAudioTracks.mNextGetSampleIndex).valueOr(-1);
     aInfo.mNextInsertionIndex =
-        AssertedCast<int32_t>(mAudioTracks.mNextInsertionIndex.valueOr(-1));
+        AssertedCast<int32_t>(mAudioTracks.mNextInsertionIndex).valueOr(-1);
     media::TimeIntervals ranges = SafeBuffered(TrackInfo::kAudioTrack);
     dom::Sequence<dom::BufferRange> items;
     for (uint32_t i = 0; i < ranges.Length(); ++i) {
@@ -3558,9 +3558,9 @@ void TrackBuffersManager::GetDebugInfo(
     aInfo.mBufferSize = AssertedCast<int32_t>(mVideoTracks.mSizeBuffer);
     aInfo.mEvictable = AssertedCast<int32_t>(Evictable(TrackInfo::kVideoTrack));
     aInfo.mNextGetSampleIndex =
-        AssertedCast<int32_t>(mVideoTracks.mNextGetSampleIndex.valueOr(-1));
+        AssertedCast<int32_t>(mVideoTracks.mNextGetSampleIndex).valueOr(-1);
     aInfo.mNextInsertionIndex =
-        AssertedCast<int32_t>(mVideoTracks.mNextInsertionIndex.valueOr(-1));
+        AssertedCast<int32_t>(mVideoTracks.mNextInsertionIndex).valueOr(-1);
     media::TimeIntervals ranges = SafeBuffered(TrackInfo::kVideoTrack);
     dom::Sequence<dom::BufferRange> items;
     for (uint32_t i = 0; i < ranges.Length(); ++i) {
