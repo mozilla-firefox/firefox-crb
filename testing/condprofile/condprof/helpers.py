@@ -21,7 +21,7 @@ class TabSwitcher:
         self.session = session
         self._max = options.get("max_urls", 10)
         self.platform = options.get("platform", "")
-        self.num_tabs = self._max >= 100 and 100 or self._max
+        self.num_tabs = min(self._max, options.get("max_tabs", 100))
         self._mobile = is_mobile(self.platform)
 
     async def create_windows(self):
@@ -99,6 +99,25 @@ async def execute_async_script(session, script, *args):
             await session._request(
                 url="/moz/context", method="POST", data={"context": current_context}
             )
+
+
+# Returns before the quit starts so Marionette can still answer; the delay
+# gives the response time to leave before the socket goes away.
+_QUIT_SCRIPT = """
+const done = arguments[arguments.length - 1];
+const { setTimeout } = ChromeUtils.importESModule(
+  "resource://gre/modules/Timer.sys.mjs"
+);
+setTimeout(() => Services.startup.quit(Ci.nsIAppStartup.eForceQuit), 500);
+done({ result: 0 });
+"""
+
+
+async def quit_browser(session):
+    """Shut the browser down cleanly through a chrome script."""
+    result = await execute_async_script(session, _QUIT_SCRIPT)
+    if isinstance(result, dict) and result.get("result", 0) != 0:
+        raise Exception(f"Could not ask the browser to quit: {result}")
 
 
 async def close_extra_windows(session):
