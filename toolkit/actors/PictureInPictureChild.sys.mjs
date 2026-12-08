@@ -702,7 +702,7 @@ export class PictureInPictureToggleChild extends PictureInPictureEligibilityChil
         break;
       }
       case "contextmenu": {
-        if (this.toggleEnabled) {
+        if (this.toggleEnabled && AppConstants.platform != "android") {
           this.checkContextMenu(event);
         }
         break;
@@ -728,6 +728,10 @@ export class PictureInPictureToggleChild extends PictureInPictureEligibilityChil
         break;
       }
       case "pointerdown": {
+        if (AppConstants.platform == "android") {
+          this.onTapDown(event);
+          break;
+        }
         this.onPointerDown(event);
         break;
       }
@@ -1096,7 +1100,7 @@ export class PictureInPictureToggleChild extends PictureInPictureEligibilityChil
   onVisibilityChange() {
     // Ignore if the document was unloaded or unloading
     let state = this.docState;
-    if (state.isUnloaded) {
+    if (state.isUnloaded || AppConstants.platform == "android") {
       return;
     }
 
@@ -1186,6 +1190,34 @@ export class PictureInPictureToggleChild extends PictureInPictureEligibilityChil
       event.stopImmediatePropagation();
 
       this.startPictureInPicture(event, video, toggle);
+    }
+  }
+
+  /**
+   * Touch screens have no hover to reveal the toggle, so a tap on a video
+   * reveals it instead, and only a tap on an already revealed toggle starts
+   * Picture-in-Picture.
+   *
+   * @param {Event} event The pointerdown event.
+   */
+  onTapDown(event) {
+    let state = this.docState;
+    let controlsOverlay =
+      this.getWeakOverVideo()?.openOrClosedShadowRoot?.querySelector(
+        ".controlsOverlay"
+      );
+    if (controlsOverlay && !controlsOverlay.hasAttribute("hidetoggle")) {
+      this.onPointerDown(event);
+      if (state.isClickingToggle) {
+        return;
+      }
+    }
+
+    state.lastMouseMoveEvent = event;
+    this.checkLastMouseMove();
+    if (state.hideToggleDeferredTask) {
+      state.hideToggleDeferredTask.disarm();
+      state.hideToggleDeferredTask.arm();
     }
   }
 
