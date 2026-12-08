@@ -166,8 +166,7 @@ Result<nsCOMPtr<nsISupports>, nsresult> BodyStartWriteStream(
                               /* aCreateDirIfNotExists */ true));
 
   QM_TRY_UNWRAP(nsCOMPtr<nsIOutputStream> fileStream,
-                CreateFileOutputStream(aDirectoryMetadata.mPersistenceType,
-                                       aDirectoryMetadata, Client::DOMCACHE,
+                CreateFileOutputStream(aDirectoryMetadata, Client::DOMCACHE,
                                        tmpFile.get()));
 
   if (aDirectoryMetadata.ShouldEncrypt()) {
@@ -239,8 +238,7 @@ Result<MovingNotNull<nsCOMPtr<nsIInputStream>>, nsresult> BodyOpen(
                  BodyIdToFile(aBaseDir, aId, BODY_FILE_FINAL));
 
   QM_TRY_UNWRAP(nsCOMPtr<nsIInputStream> fileInputStream,
-                CreateFileInputStream(aDirectoryMetadata.mPersistenceType,
-                                      aDirectoryMetadata, Client::DOMCACHE,
+                CreateFileInputStream(aDirectoryMetadata, Client::DOMCACHE,
                                       finalFile.get()));
 
   if (aDirectoryMetadata.ShouldEncrypt()) {
@@ -266,8 +264,7 @@ nsresult BodyMaybeUpdatePaddingSize(
 
   int64_t fileSize = 0;
   RefPtr<QuotaObject> quotaObject = quotaManager->GetQuotaObject(
-      aDirectoryMetadata.mPersistenceType, aDirectoryMetadata, Client::DOMCACHE,
-      bodyFile.get(), -1, &fileSize);
+      aDirectoryMetadata, Client::DOMCACHE, bodyFile.get(), -1, &fileSize);
   MOZ_DIAGNOSTIC_ASSERT(quotaObject);
   MOZ_DIAGNOSTIC_ASSERT(fileSize >= 0);
   // XXXtt: bug: https://bugzilla.mozilla.org/show_bug.cgi?id=1422815
