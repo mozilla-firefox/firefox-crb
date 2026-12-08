@@ -21,7 +21,8 @@ forced colors, though, an opaque one is judged the other way round, and a
 foreground that equals a system foreground color on it is a finding, with
 `problem` saying so.
 
-Text means a direct text-node child, the value of an input or textarea, and the
+Text means a direct text-node child (for a slot, the text nodes assigned to it;
+a shadow host paints none of its own), the value of an input or textarea, and the
 `value` of a XUL label or description. Other generated content (`::before`,
 `::after`, `::marker`), `::placeholder`, `::selection`, text decorations,
 shadows, the caret and the pixels of a raster image or canvas are not checked.
