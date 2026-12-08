@@ -19,6 +19,9 @@ sealed class SyncAction : Action {
     /** Update the [SyncState.accountState] of the [SyncStore]. */
     data class UpdateAccountState(val accountState: AccountState) : SyncAction()
 
+    /** Update the [SyncState.restoredIdentity] of the [SyncStore]. */
+    data class UpdateRestoredIdentity(val restoredIdentity: RestoredIdentityInfo?) : SyncAction()
+
     /** Update the [SyncState.constellationState] of the [SyncStore]. */
     data class UpdateDeviceConstellation(val deviceConstellation: ConstellationState) : SyncAction()
 }

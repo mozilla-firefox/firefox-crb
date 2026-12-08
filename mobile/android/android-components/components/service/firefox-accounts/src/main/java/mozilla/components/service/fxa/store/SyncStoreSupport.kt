@@ -117,6 +117,7 @@ internal class FxaAccountObserver(
                     autoPause = autoPause,
                 )
         }
+        store.dispatch(SyncAction.UpdateRestoredIdentity(null))
         store.dispatch(SyncAction.UpdateAccountState(AccountState.Authenticated))
         scope.launch {
             val syncAccount = account.getProfile()?.toAccount() ?: return@launch
@@ -131,11 +132,13 @@ internal class FxaAccountObserver(
     override fun onLoggedOut() {
         store.dispatch(SyncAction.UpdateSyncStatus(SyncStatus.LoggedOut))
         store.dispatch(SyncAction.UpdateAccount(null))
+        store.dispatch(SyncAction.UpdateRestoredIdentity(null))
         store.dispatch(SyncAction.UpdateAccountState(accountState = AccountState.NotAuthenticated))
     }
 
     override fun onFlowError(error: AuthFlowError) {
         store.dispatch(SyncAction.UpdateAccount(account = null))
+        store.dispatch(SyncAction.UpdateRestoredIdentity(null))
         store.dispatch(SyncAction.UpdateAccountState(accountState = AccountState.NotAuthenticated))
     }
 
