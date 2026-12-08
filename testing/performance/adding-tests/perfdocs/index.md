@@ -387,6 +387,19 @@ MOZ_GTEST_BENCH(Stylo, Servo_StyleSheet_FromUTF8Bytes_Bench,
 There is also `MOZ_GTEST_BENCH_F` for fixture-based tests (wraps `TEST_F`
 instead of `TEST`).
 
+`MOZ_GTEST_BENCH_N` and `MOZ_GTEST_BENCH_N_F` take an extra iteration
+multiplier, for a benchmark cheap enough that extra replicates are worth the
+time they cost:
+
+```cpp
+MOZ_GTEST_BENCH_N(Stylo, Servo_StyleSheet_FromUTF8Bytes_Bench, 10,
+                  [] { ServoParsingBench(); });
+```
+
+The multiplier scales whichever iteration count is already in effect, rather
+than replacing it, so that example runs 50 times by default and 20 times under
+`MOZ_GTEST_NUM_ITERATIONS=2`.
+
 When the test runs in CI, it outputs:
 
 ```
