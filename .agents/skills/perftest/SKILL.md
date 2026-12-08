@@ -135,8 +135,7 @@ For a fully custom page-load run, Raptor exposes a generic `browsertime` test:
 ```
 
 `test_script` accepts `pageload`, `interactive`, or a path. This generic test is
-local-only. Use `./mach raptor`, not `./mach browsertime`, when you care about
-profiles — `./mach browsertime` does not symbolicate.
+local-only.
 
 ## Find a test's name
 

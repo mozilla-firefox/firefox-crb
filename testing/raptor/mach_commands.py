@@ -10,7 +10,6 @@ import json
 import logging
 import os
 import socket
-import subprocess
 import sys
 
 from mach.decorators import Command
@@ -129,110 +128,35 @@ class RaptorRunner(MozbuildObject):
             "screenshot_on_failure": self.screenshot_on_failure,
         }
 
-        sys.path.insert(0, os.path.join(self.topsrcdir, "tools", "browsertime"))
-        try:
-            import platform
+        from mozperfcommon import browsertime
 
-            import mach_commands as browsertime
+        browsertime_root = os.path.join(self.topsrcdir, "tools", "browsertime")
+        # We don't set `browsertime_{chromedriver,geckodriver}`: browsertime finds
+        # them in its `node_modules` directory, which is appropriate for local builds.
+        self.config.update({
+            "browsertime_browsertimejs": str(
+                browsertime.browsertime_js(browsertime_root)
+            ),
+            "browsertime_vismet_script": str(
+                browsertime.visualmetrics_py(browsertime_root)
+            ),
+        })
 
-            # We don't set `browsertime_{chromedriver,geckodriver} -- those will be found by
-            # browsertime in its `node_modules` directory, which is appropriate for local builds.
-            # We don't set `browsertime_ffmpeg` yet: it will need to be on the path.  There is code
-            # to configure the environment including the path in
-            # `tools/browsertime/mach_commands.py` but integrating it here will take more effort.
-            self.config.update({
-                "browsertime_browsertimejs": browsertime.browsertime_path(),
-                "browsertime_vismet_script": browsertime.visualmetrics_path(),
-            })
+        if not browsertime.ffmpeg_dir(self.config["mozbuild_path"]).exists():
+            browsertime.install_ffmpeg(self.config["mozbuild_path"], log=self.log)
 
-            def _get_browsertime_package():
-                with open(
-                    os.path.join(
-                        self.topsrcdir,
-                        "tools",
-                        "browsertime",
-                        "node_modules",
-                        "browsertime",
-                        "package.json",
-                    )
-                ) as package:
-                    return json.load(package)
-
-            def _get_browsertime_resolved():
-                try:
-                    with open(
-                        os.path.join(
-                            self.topsrcdir,
-                            "tools",
-                            "browsertime",
-                            "node_modules",
-                            ".package-lock.json",
-                        )
-                    ) as package_lock:
-                        return json.load(package_lock)["packages"][
-                            "node_modules/browsertime"
-                        ]["resolved"]
-                except FileNotFoundError:
-                    # Older versions of node/npm add this metadata to package.json
-                    return _get_browsertime_package()["_from"]
-
-            def _should_install():
-                # If ffmpeg doesn't exist in the .mozbuild directory,
-                # then we should install
-                btime_cache = os.path.join(self.config["mozbuild_path"], "browsertime")
-                if not os.path.exists(btime_cache) or not any([
-                    "ffmpeg" in cache_dir for cache_dir in os.listdir(btime_cache)
-                ]):
-                    return True
-
-                # If browsertime doesn't exist, install it
-                if not os.path.exists(
-                    self.config["browsertime_browsertimejs"]
-                ) or not os.path.exists(self.config["browsertime_vismet_script"]):
-                    return True
-
-                # Browsertime exists, check if it's outdated
-                with open(
-                    os.path.join(self.topsrcdir, "tools", "browsertime", "package.json")
-                ) as new:
-                    new_pkg = json.load(new)
-
-                return not _get_browsertime_resolved().endswith(
-                    new_pkg["devDependencies"]["browsertime"]
+        if browsertime.should_install(browsertime_root, browsertime_root):
+            print("Missing or outdated browsertime, installing it...")
+            browsertime.install(
+                browsertime_root, clobber=True, node=self.browsertime_node
+            )
+            if browsertime.should_install(browsertime_root, browsertime_root):
+                raise browsertime.BrowsertimeInstallError(
+                    "Cannot find the browsertime scripts after the installation."
                 )
 
-            def _get_browsertime_version():
-                # Returns the (version number, current commit) used
-                return (
-                    _get_browsertime_package()["version"],
-                    _get_browsertime_resolved(),
-                )
-
-            # Check if browsertime scripts exist and try to install them if
-            # they aren't
-            if _should_install():
-                # TODO: Make this "integration" nicer in the near future
-                print("Missing browsertime files...attempting to install")
-                subprocess.check_output(
-                    [
-                        os.path.join(self.topsrcdir, "mach"),
-                        "browsertime",
-                        "--setup",
-                        "--clobber",
-                    ],
-                    shell="windows" in platform.system().lower(),
-                )
-                if _should_install():
-                    raise Exception(
-                        "Failed installation attempt. Cannot find browsertime scripts. "
-                        "Run `./mach browsertime --setup --clobber` to set it up."
-                    )
-
-            version, src = _get_browsertime_version()
-            print(f"Using browsertime version {version} from {src}")
-
-        finally:
-            sys.path = sys.path[1:]
+        version, src = browsertime.installed_version(browsertime_root)
+        print(f"Using browsertime version {version} from {src}")
 
     def make_args(self):
         self.args = {

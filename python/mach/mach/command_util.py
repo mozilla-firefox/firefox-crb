@@ -71,7 +71,6 @@ MACH_COMMANDS = {
     "bootstrap": MachCommandReference(
         "python/mozboot/mozboot/mach_commands.py",
     ),
-    "browsertime": MachCommandReference("tools/browsertime/mach_commands.py"),
     "build": MachCommandReference(
         "python/mozbuild/mozbuild/build_commands.py",
     ),

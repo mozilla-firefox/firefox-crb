@@ -3,7 +3,8 @@
 Mozperfcommon contains code shared between the performance test harnesses,
 such as Raptor and Talos. It currently provides extreme regression
 detection which compares the results of a test run with the recent history of the
-same tests in Perfherder and raises these regressions as failures.
+same tests in Perfherder and raises these regressions as failures, and the
+installation of Browsertime.
 
 ## Extreme regression detection
 
@@ -194,4 +195,18 @@ prior to failing (such as Raptor).
 
 .. automodule:: mozperfcommon.utils
    :members: get_ci_revision, get_framework_id, format_date, signature_key, UnknownFrameworkError
+```
+
+## Browsertime installation
+
+{mod}`mozperfcommon.browsertime` installs the Browsertime version pinned in
+`tools/browsertime/package.json`. Raptor and mozperftest call `should_install` before a
+test, and `install` when Browsertime is missing or outdated. Raptor installs it in
+`tools/browsertime`, and mozperftest in `~/.mozbuild/browsertime`. Raptor also uses
+`install_ffmpeg` for the ffmpeg binary that visual metrics need.
+
+The browsertime toolchain task, and upgrades of the pinned version, use a script:
+
+```
+./mach python testing/performance/setup_browsertime.py --upstream-url <TARBALL-URL>
 ```

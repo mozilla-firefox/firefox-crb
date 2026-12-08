@@ -73,7 +73,7 @@ RaptorErrorList = (
 
 # When running raptor locally, we can attempt to make use of
 # the users locally cached ffmpeg binary from from when the user
-# ran `./mach browsertime --setup`
+# ran a Raptor test
 FFMPEG_LOCAL_CACHE = {
     "mac": "ffmpeg-7.1",
     "linux": "ffmpeg-master-latest-linux64-gpl-shared",

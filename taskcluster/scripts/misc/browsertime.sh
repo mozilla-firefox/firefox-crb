@@ -10,7 +10,7 @@ cd $GECKO_PATH
 
 export PATH=$PATH:$MOZ_FETCHES_DIR/node/bin
 
-./mach browsertime --setup
+./mach python testing/performance/setup_browsertime.py
 
 # We have tools/browsertime/{package.json,node_modules,...} and want
 # browsertime/{package.json,node_modules}.

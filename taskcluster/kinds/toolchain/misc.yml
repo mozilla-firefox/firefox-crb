@@ -326,7 +326,8 @@ browsertime:
         resources:
             - 'tools/browsertime/package.json'
             - 'tools/browsertime/package-lock.json'
-            - 'tools/browsertime/mach_commands.py'
+            - 'testing/performance/setup_browsertime.py'
+            - 'testing/performance/mozperfcommon/mozperfcommon/browsertime.py'
         toolchain-artifact: public/build/browsertime.tar.zst
     fetches:
         toolchain:

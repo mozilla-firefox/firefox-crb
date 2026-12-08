@@ -1,6 +1,8 @@
 [DEFAULT]
 subsuite = "mozperfcommon"
 
+["test_browsertime.py"]
+
 ["test_comparisons.py"]
 
 ["test_detect.py"]

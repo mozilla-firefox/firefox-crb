@@ -38,20 +38,8 @@ This custom test is only available locally.
 
 ## Page-load tests
 
-There are two ways to run performance tests through Browsertime listed below.
-
-**Note that** `./mach browsertime` **should not be used when debugging performance issues with profiles as it does not do symbolication.**
-
-- Raptor-Browsertime (recommended):
-
 ```
 ./mach raptor -t google-search
-```
-
-- Browsertime-"native":
-
-```
-./mach browsertime https://www.sitespeed.io --firefox.binaryPath '/Users/{userdir}/moz_src/mozilla-unified/obj-x86_64-apple-darwin18.7.0/dist/Nightly.app/Contents/MacOS/firefox'
 ```
 
 ## Benchmark tests
@@ -66,8 +54,6 @@ There are two ways to run performance tests through Browsertime listed below.
 
 To run on Android, the device needs to have Geckoview or Fenix installed on it. Our tests will only work with physical devices, and [bug 1881570](https://bugzilla.mozilla.org/show_bug.cgi?id=1881570) tracks progress for enabling virtual devices (emulators). Running either of the commands below will attempt to install locally built APKs to the device **while uninstalling/removing any existing APKs of the package on the device**, but this can be skipped by setting `MOZ_DISABLE_ADB_INSTALL=1` in your environment. When that environment variable exists, we expect the APK to be pre-installed on the device.
 
-Running on Raptor-Browsertime (recommended):
-
 - Running on Fenix
 
 ```
@@ -80,20 +66,6 @@ Running on Raptor-Browsertime (recommended):
 ./mach raptor -t amazon --app geckoview --binary org.mozilla.geckoview_example
 ```
 
-Running on vanilla Browsertime:
-
-- Running on Fenix/Firefox Preview
-
-```
-./mach browsertime --android --browser firefox --firefox.android.package org.mozilla.fenix.debug --firefox.android.activity org.mozilla.fenix.IntentReceiverActivity https://www.sitespeed.io
-```
-
-- Running on the GeckoView Example app
-
-```
-./mach browsertime --android --browser firefox https://www.sitespeed.io
-```
-
 ## Running Power Usage tests on Mobile
 
 To gather power usage tests on mobile, you can pass `--power-test` to `./mach raptor`. This will only work if the phone is hooked up to a [supported USB power meter](https://github.com/fqueze/usb-power-profiling/tree/5a6fc823ea4dd0553f810f29a04c43a3c9c49147?tab=readme-ov-file#supported-devices).
@@ -102,27 +74,7 @@ The data output is originally in picoWattHours, but are converted to microWattHo
 
 ## Running on Google Chrome
 
-Chrome releases are tied to a specific version of ChromeDriver -- you will need to ensure the two are aligned.
-
-There are two ways of doing this:
-
-- Download the ChromeDriver that matches the chrome you wish to run from <https://chromedriver.chromium.org/> and specify the path:
-
-```
-./mach browsertime https://www.sitespeed.io -b chrome --chrome.chromedriverPath <PATH/TO/VERSIONED/CHROMEDRIVER>
-```
-
-- Upgrade the ChromeDriver version in `tools/browsertime/package-lock.json` (see <https://www.npmjs.com/package/@sitespeed.io/chromedriver> for versions).
-
-Run `npm install`.
-
-Launch vanilla Browsertime as follows:
-
-```
-./mach browsertime https://www.sitespeed.io -b chrome
-```
-
-Or for Raptor-Browsertime (use `chrome` for desktop, and `chrome-m` for mobile):
+Chrome releases are tied to a specific version of ChromeDriver -- you will need to ensure the two are aligned. Download the ChromeDriver that matches the Chrome you wish to run from <https://chromedriver.chromium.org/> and pass its path (use `chrome` for desktop, and `chrome-m` for mobile):
 
 ```
 ./mach raptor -t amazon --app chrome --browsertime-chromedriver <PATH/TO/CHROMEDRIVER>
@@ -136,13 +88,7 @@ Safari Technology Preview comes bundled with an appropriate `safaridriver` binar
 
 You will need to have installed the most up-to-date application version either by updating an existing installation on your MacOS or downloading it from <https://developer.apple.com/safari/resources/> and ensure you download the one appropriate to your MacOS version
 
-You can launch vanilla Browsertime with Safari Technology Preview as follows:
-
-```
-./mach browsertime https://www.sitespeed.io -b safari --safari.useTechnologyPreview
-```
-
-Or with Raptor-Browsertime
+You can run it with Raptor-Browsertime as follows:
 
 ```
 ./mach raptor -t speedometer3 --app safari-tp
@@ -266,8 +212,6 @@ To run gecko profiling using Raptor-Browsertime you can add the `--gecko-profile
 
 It's also possible to specify more configuration such as the profiled threads, the sampling interval or the profiler features being enabled. The parameters used in a profiling run can be copied directly from the <about:profiling> page in any Nightly build: click the button at the top of the page, then pick the option "Copy parameters for performance tests".
 
-Note that vanilla Browsertime does support Gecko Profiling but **it does not symbolicate the profiles** so it is **not recommended** to use for debugging performance regressions/improvements.
-
 ## Gathering a Chrome trace with Raptor-Browsertime
 
 Browsertime supports the ability to profile Chrome applications and this functionality is now available in Raptor.
@@ -333,10 +277,10 @@ The Simpleperf commands are implemented with Simpleperf's [app_profiler.py](http
 
 ## Upgrading Browsertime In-Tree
 
-To upgrade the Browsertime version used in-tree you can run, then commit the changes made to `package.json` and `package-lock.json`:
+To upgrade the Browsertime version used in-tree, run the following with the tarball URL of the new commit, then commit the changes made to `package.json` and `package-lock.json`:
 
 ```
-./mach browsertime --update-upstream-url <TARBALL-URL>
+./mach python testing/performance/setup_browsertime.py --upstream-url <TARBALL-URL>
 ```
 
 Here is a sample URL that we can update to: <https://github.com/sitespeedio/browsertime/tarball/89771a1d6be54114db190427dbc281582cba3d47>
@@ -367,31 +311,15 @@ We have some scripts that can produce side-by-side comparison videos for you of 
 
 Once the side-by-side comparison is produced, the video on the left is the old/base video, and the video on the right is the new video.
 
-## Mach Browsertime Setup
+## Browsertime Setup
 
-**WARNING**
-
-: Raptor-Browsertime (i.e. `./mach raptor -t <TEST>`) is currently required to be ran first in order to acquire the Node-16 binary. In general, it is also not recommended to use `./mach browsertime` for testing as it will be deprecated soon.
-
-Note that if you are running Raptor-Browsertime then it will get installed automatically and also update itself. Otherwise, you can run:
-
-- `./mach browsertime --clobber --setup --install-vismet-reqs`
-
-This will automatically check your setup and install the necessary dependencies if required. If successful, the output should read as something similar to:
-
-```
-browsertime installed successfully!
-
-NOTE: Your local browsertime binary is at <...>/mozilla-unified/tools/browsertime/node_modules/.bin/browsertime
-```
-
-- To manually check your setup, you can also run `./mach browsertime --check`
+Raptor and mozperftest install Browsertime automatically when it is missing or outdated, so no setup command is necessary. The installation code is in `testing/performance/mozperfcommon/mozperfcommon/browsertime.py`.
 
 ### Known Issues
 
 With the replacement of ImageMagick, former cross platform installation issues have been resolved. The details of this can be viewed in the meta bug tracker
 [Bug 1735410](https://bugzilla.mozilla.org/show_bug.cgi?id=1735410)
 
-- For other issues, try deleting the `~/.mozbuild/browsertime` folder and re-running the browsertime setup command or a Raptor-Browsertime test. Alternatively, you may need to delete the `tools/browsertime/node_modules` folder.
+- For other issues, try deleting the `~/.mozbuild/browsertime` folder and the `tools/browsertime/node_modules` folder, then run a Raptor test again.
 - If you plan on running Browsertime on Android, your Android device must already be set up (see more above in the :ref: `Running on Android` section)
 - **If you encounter any issues not mentioned here, please** [file a bug](https://bugzilla.mozilla.org/enter_bug.cgi?product=Testing&component=Raptor) **in the** `Testing::Raptor` **component.**

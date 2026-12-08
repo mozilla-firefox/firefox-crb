@@ -1,12 +1,14 @@
 # This Source Code Form is subject to the terms of the Mozilla Public
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
-import json
 import os
 import pathlib
 import re
 import shutil
 from pathlib import Path
+
+from mozperfcommon.browsertime import install as install_browsertime
+from mozperfcommon.browsertime import set_upstream_url, should_install
 
 from mozperftest.test.browsertime.visualtools import get_dependencies, xvfb
 from mozperftest.test.noderunner import NodeRunner
@@ -141,41 +143,13 @@ class BrowsertimeRunner(NodeRunner):
             os.environ["VISUALMETRICS_PY"] = str(path)
         return path
 
-    def _get_browsertime_package(self):
-        with Path(
-            os.environ.get("BROWSERTIME", self.state_path),
-            "node_modules",
-            "browsertime",
-            "package.json",
-        ).open() as package:
-            return json.load(package)
-
-    def _get_browsertime_resolved(self):
-        try:
-            with Path(
-                os.environ.get("BROWSERTIME", self.state_path),
-                "node_modules",
-                ".package-lock.json",
-            ).open() as package_lock:
-                return json.load(package_lock)["packages"]["node_modules/browsertime"][
-                    "resolved"
-                ]
-
-        except FileNotFoundError:
-            # Older versions of node/npm add this metadata to package.json
-            return self._get_browsertime_package().get("_from")
-
     def _should_install(self):
-        # If browsertime doesn't exist, install it
+        # The properties also export BROWSERTIME_JS and VISUALMETRICS_PY.
         if not self.visualmetrics_py.exists() or not self.browsertime_js.exists():
             return True
 
-        # Browsertime exists, check if it's outdated
-        with Path(self.browsertime_src_root, "package.json").open() as new:
-            new_pkg = json.load(new)
-
-        return not self._get_browsertime_resolved().endswith(
-            new_pkg["devDependencies"]["browsertime"]
+        return should_install(
+            os.environ.get("BROWSERTIME", self.state_path), self.browsertime_src_root
         )
 
     def setup(self):
@@ -212,58 +186,19 @@ class BrowsertimeRunner(NodeRunner):
         package_json_path = self.state_path / "package.json"
 
         if install_url is not None:
-            self.info(
-                "Updating browsertime node module version in {package_json_path} "
-                "to {install_url}",
-                install_url=install_url,
-                package_json_path=str(package_json_path),
-            )
-
-            expr = r"/tarball/[a-f0-9]{40}$"
-            if not re.search(expr, install_url):
-                raise ValueError(
-                    f"New upstream URL does not end with {expr[:-1]}: '{install_url}'"
-                )
-
-            with package_json_path.open() as f:
-                existing_body = json.loads(f.read())
-
-            existing_body["devDependencies"]["browsertime"] = install_url
-            updated_body = json.dumps(existing_body)
-            with package_json_path.open("w") as f:
-                f.write(updated_body)
+            set_upstream_url(package_json_path, install_url)
 
         self._setup_node_packages(package_json_path)
 
     def _setup_node_packages(self, package_json_path):
-        # Install the browsertime Node.js requirements.
-        from mozbuild.nodeutil import check_node_executables_valid, package_setup
-
-        if not check_node_executables_valid():
-            return
-
-        should_clobber = self.get_arg("clobber")
-        # To use a custom `geckodriver`, set
-        # os.environ[b"GECKODRIVER_BASE_URL"] = bytes(url)
-        # to an endpoint with binaries named like
-        # https://github.com/sitespeedio/geckodriver/blob/master/install.js#L31.
-
-        if ON_TRY:
-            os.environ["CHROMEDRIVER_SKIP_DOWNLOAD"] = "true"
-            os.environ["GECKODRIVER_SKIP_DOWNLOAD"] = "true"
-
         self.info(
             "Installing browsertime node module from {package_json}",
             package_json=str(package_json_path),
         )
-        install_url = self.get_arg("install-url")
-
-        package_setup(
-            str(self.state_path),
-            "browsertime",
-            should_update=install_url is not None,
-            should_clobber=should_clobber,
-            no_optional=install_url or ON_TRY,
+        install_browsertime(
+            self.state_path,
+            clobber=self.get_arg("clobber"),
+            update=self.get_arg("install-url") is not None,
         )
 
     def extra_default_args(self, args=[]):

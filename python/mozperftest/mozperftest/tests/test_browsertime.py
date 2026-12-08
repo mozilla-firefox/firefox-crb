@@ -8,6 +8,7 @@ from unittest import mock
 
 import mozunit
 import pytest
+from mozperfcommon.browsertime import BrowsertimeInstallError
 
 from mozperftest.environment import SYSTEM, TEST
 from mozperftest.test.browsertime import add_options
@@ -21,52 +22,9 @@ from mozperftest.utils import silence, temporary_env
 
 HERE = os.path.dirname(__file__)
 
-# Combine these dictionaries as required for mocking the
-# Browsertime installation related methods
-BTIME_PKG_DEP = {
-    "devDependencies": {"browsertime": "89771a1d6be54114db190427dbc281582cba3d47"}
-}
-BTIME_PKG_NO_INSTALL = {
-    "packages": {
-        "node_modules/browsertime": {
-            "resolved": (
-                "browsertime@https://github.com/sitespeedio/browsertime"
-                "/tarball/89771a1d6be54114db190427dbc281582cba3d47"
-            )
-        }
-    }
-}
-BTIME_PKG_REINSTALL = {
-    "packages": {
-        "node_modules/browsertime": {
-            "resolved": (
-                "browsertime@https://github.com/sitespeedio/browsertime"
-                "/tarball/98747854be54114db190427dbc281582cba3d47"
-            )
-        }
-    }
-}
-
 
 def fetch(self, url):
     return os.path.join(HERE, "fetched_artifact.zip")
-
-
-def mocked_jsonload(val):
-    return val.__iter__.return_value
-
-
-def build_mock_open(files_data):
-    mocked_opens = []
-
-    for data in files_data:
-        mocked_file = mock.MagicMock()
-        mocked_file.__enter__.return_value.__iter__.return_value = data
-        mocked_opens.append(mocked_file)
-
-    m = mock.mock_open()
-    m.side_effect = mocked_opens
-    return m
 
 
 @mock.patch("mozperftest.test.browsertime.runner.install_package")
@@ -137,10 +95,11 @@ def test_browsertime_not_existing():
     assert btime_layer._should_install()
 
 
+@pytest.mark.parametrize("should_install", [True, False])
 @mock.patch(
     "mozperftest.test.browsertime.runner.pathlib.Path.exists", new=lambda x: True
 )
-def test_browsertime_no_reinstall():
+def test_browsertime_version_check(should_install):
     _, _, env = get_running_env(
         android=True,
         android_app_name="something",
@@ -149,36 +108,17 @@ def test_browsertime_no_reinstall():
         browsertime_extra_options="one=1,two=2",
         tests=[EXAMPLE_TEST],
     )
+    btime_layer = env.layers[TEST].layers[0]
 
     with mock.patch(
-        "mozperftest.test.browsertime.runner.pathlib.Path.open",
-        build_mock_open([BTIME_PKG_DEP, BTIME_PKG_NO_INSTALL]),
-    ), mock.patch("mozperftest.test.browsertime.runner.json.load", new=mocked_jsonload):
-        browser = env.layers[TEST]
-        btime_layer = browser.layers[0]
-        assert not btime_layer._should_install()
+        "mozperftest.test.browsertime.runner.should_install",
+        return_value=should_install,
+    ) as version_check:
+        assert btime_layer._should_install() is should_install
 
-
-@mock.patch(
-    "mozperftest.test.browsertime.runner.pathlib.Path.exists", new=lambda x: True
-)
-def test_browsertime_should_reinstall():
-    _, _, env = get_running_env(
-        android=True,
-        android_app_name="something",
-        browsertime_geckodriver="GECKODRIVER",
-        browsertime_iterations=1,
-        browsertime_extra_options="one=1,two=2",
-        tests=[EXAMPLE_TEST],
+    version_check.assert_called_once_with(
+        btime_layer.state_path, btime_layer.browsertime_src_root
     )
-
-    with mock.patch(
-        "mozperftest.test.browsertime.runner.pathlib.Path.open",
-        build_mock_open([BTIME_PKG_DEP, BTIME_PKG_REINSTALL]),
-    ), mock.patch("mozperftest.test.browsertime.runner.json.load", new=mocked_jsonload):
-        browser = env.layers[TEST]
-        btime_layer = browser.layers[0]
-        assert btime_layer._should_install()
 
 
 @mock.patch("mozperftest.test.browsertime.runner.install_package")
@@ -343,7 +283,7 @@ def test_matches():
     assert not matches(args, "arg3")
 
 
-@mock.patch("mozbuild.nodeutil.package_setup")
+@mock.patch("mozbuild.nodeutil.package_setup", return_value=0)
 @mock.patch("mozbuild.nodeutil.check_node_executables_valid", return_value=True)
 def test_setup_node_packages(*mocked):
     from mozperftest.test.browsertime.runner import BrowsertimeRunner
@@ -376,7 +316,8 @@ def test_setup_node_packages_node_not_valid(*mocked):
     )
 
     browser = BrowsertimeRunner(env, mach_cmd)
-    browser._setup_node_packages(pathlib.Path("/fake/package.json"))
+    with pytest.raises(BrowsertimeInstallError):
+        browser._setup_node_packages(pathlib.Path("/fake/package.json"))
 
     # Verify check_node_executables_valid was called
     check_node_mock = mocked[0]

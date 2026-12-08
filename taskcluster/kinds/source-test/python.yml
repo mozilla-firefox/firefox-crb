@@ -580,6 +580,7 @@ mozperftest:
             - 'testing/mochitest/**'
             - 'testing/xpcshell/**'
             - 'python/mozperftest/**'
+            - 'testing/performance/mozperfcommon/**'
 
 nimbus:
     description: >
