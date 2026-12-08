@@ -241,9 +241,13 @@ class ImmGCPtr;
 // Used for immediates which require relocation.
 class ImmGCPtr {
  public:
-  const gc::Cell* value;
+  enum Type : uint8_t { Strong, Weak };
 
-  explicit ImmGCPtr(const gc::Cell* ptr) : value(ptr) {
+  const gc::Cell* value;
+  const Type type;
+
+  explicit ImmGCPtr(const gc::Cell* ptr, Type ptrType)
+      : value(ptr), type(ptrType) {
     // Nursery pointers can't be used if the main thread might be currently
     // performing a minor GC.
     MOZ_ASSERT_IF(ptr && !ptr->isTenured(),
@@ -252,10 +256,11 @@ class ImmGCPtr {
     // wasm shouldn't be creating GC things
     MOZ_ASSERT(!IsCompilingWasm());
   }
+  explicit ImmGCPtr(const gc::Cell* ptr) : ImmGCPtr(ptr, Strong) {}
   explicit ImmGCPtr(const JSOffThreadAtom* atom) : ImmGCPtr(atom->raw()) {}
 
  private:
-  ImmGCPtr() : value(nullptr) {}
+  ImmGCPtr() : value(nullptr), type(Strong) {}
 };
 
 // Pointer to trampoline code. Trampoline code is kept alive until the runtime

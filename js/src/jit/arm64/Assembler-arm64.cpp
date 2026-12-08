@@ -532,7 +532,8 @@ void Assembler::TraceJumpRelocations(JSTracer* trc, JitCode* code,
 
 /* static */
 void Assembler::TraceDataRelocations(JSTracer* trc, JitCode* code,
-                                     CompactBufferReader& reader) {
+                                     CompactBufferReader& reader,
+                                     ImmGCPtr::Type type) {
   mozilla::Maybe<AutoWritableJitCode> awjc;
 
   uint8_t* buffer = code->raw();
@@ -556,7 +557,11 @@ void Assembler::TraceDataRelocations(JSTracer* trc, JitCode* code,
     if (literal >> JSVAL_TAG_SHIFT) {
       // This relocation is a Value with a non-zero tag.
       Value v = Value::fromRawBits(literal);
-      TraceManuallyBarrieredEdge(trc, &v, "jit-masm-value");
+      if (type == ImmGCPtr::Weak) {
+        TraceOrClearManuallyBarrieredWeakEdge(trc, &v, "jit-masm-weak-value");
+      } else {
+        TraceManuallyBarrieredEdge(trc, &v, "jit-masm-value");
+      }
       if (*literalAddr != v.asRawBits()) {
         if (awjc.isNothing()) {
           awjc.emplace(code);
@@ -569,8 +574,17 @@ void Assembler::TraceDataRelocations(JSTracer* trc, JitCode* code,
     // This relocation is a raw pointer or a Value with a zero tag.
     // No barriers needed since the pointers are constants.
     gc::Cell* cell = reinterpret_cast<gc::Cell*>(literal);
-    MOZ_ASSERT(gc::IsCellPointerValid(cell));
-    TraceManuallyBarrieredGenericPointerEdge(trc, &cell, "jit-masm-ptr");
+    if (type == ImmGCPtr::Weak) {
+      if (!cell) {
+        continue;
+      }
+      MOZ_ASSERT(gc::IsCellPointerValid(cell));
+      TraceOrClearManuallyBarrieredGenericPointerWeakEdge(trc, &cell,
+                                                          "jit-masm-weak-ptr");
+    } else {
+      MOZ_ASSERT(gc::IsCellPointerValid(cell));
+      TraceManuallyBarrieredGenericPointerEdge(trc, &cell, "jit-masm-ptr");
+    }
     if (uintptr_t(cell) != literal) {
       if (awjc.isNothing()) {
         awjc.emplace(code);
