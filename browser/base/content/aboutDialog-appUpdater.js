@@ -14,6 +14,9 @@ var { XPCOMUtils } = ChromeUtils.importESModule(
 ChromeUtils.defineESModuleGetters(this, {
   AppUpdater: "resource://gre/modules/AppUpdater.sys.mjs",
   DownloadUtils: "resource://gre/modules/DownloadUtils.sys.mjs",
+  StoreUpdateChecker:
+    "moz-src:///toolkit/mozapps/update/StoreUpdateChecker.sys.mjs",
+  UpdateListener: "resource://gre/modules/UpdateListener.sys.mjs",
   UpdateUtils: "resource://gre/modules/UpdateUtils.sys.mjs",
 });
 
@@ -194,8 +197,36 @@ appUpdater.prototype = {
       case AppUpdater.STATUS.NO_UPDATER:
       default:
         this.selectPanel("noUpdater");
+        if (this.options.checkMicrosoftStore) {
+          this._checkMicrosoftStore();
+        }
         break;
     }
+  },
+
+  async _checkMicrosoftStore() {
+    if (!StoreUpdateChecker.isEnabled) {
+      return;
+    }
+    this.selectPanel("checkingForUpdates");
+    let panel;
+    try {
+      this._storeUpdate = await StoreUpdateChecker.checkForUpdate();
+      panel = this._storeUpdate ? "microsoftStoreUpdate" : "noUpdatesFound";
+    } catch (e) {
+      console.error(e);
+      panel = "checkingFailed";
+    }
+    if (!window.closed) {
+      this.selectPanel(panel);
+    }
+  },
+
+  /**
+   * Handles oncommand for the button that opens the Microsoft Store page.
+   */
+  openMicrosoftStore() {
+    UpdateListener.openStoreUpdatePage(this._storeUpdate?.storeProductId);
   },
 
   /**
