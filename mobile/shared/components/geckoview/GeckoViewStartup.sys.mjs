@@ -9,11 +9,14 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   ActorManagerParent: "resource://gre/modules/ActorManagerParent.sys.mjs",
+  Blocklist: "resource://gre/modules/Blocklist.sys.mjs",
   DoHController: "moz-src:///toolkit/components/doh/DoHController.sys.mjs",
   EventDispatcher: "resource://gre/modules/Messaging.sys.mjs",
   PdfJs: "resource://pdf.js/PdfJs.sys.mjs",
   GeckoViewPreferences:
     "moz-src:///mobile/shared/components/geckoview/GeckoViewPreferences.sys.mjs",
+  RemoteSecuritySettings:
+    "moz-src:///security/manager/ssl/RemoteSecuritySettings.sys.mjs",
 });
 
 const { debug, warn } = GeckoViewUtils.initLogging("Startup");
@@ -361,9 +364,24 @@ export class GeckoViewStartup {
         // Initialize the cookie service early so the DB is loaded by
         // the time we make the first HTTP request. Skip in xpcshell tests,
         // which expect to control when (and against which DB file) the
-        // cookie service first opens the database.
+        // cookie service first opens the database. They also start the
+        // other tasks below themselves.
         if (!Services.env.exists("XPCSHELL_TEST_PROFILE_DIR")) {
           Services.cookies;
+
+          InitLater(() => {
+            lazy.RemoteSecuritySettings.init();
+          });
+
+          InitLater(() => {
+            Services.fog.registerCustomPings();
+          });
+
+          InitLater(() => {
+            lazy.Blocklist.ExtensionBlocklist.ensureInitialized();
+          });
+
+          Services.obs.addObserver(this, "browser-delayed-startup-finished");
         }
 
         GeckoViewUtils.addLazyGetter(this, "DownloadTracker", {
@@ -393,8 +411,18 @@ export class GeckoViewStartup {
         this.#requestLocalNetworkPermission();
         break;
       }
+      case "browser-delayed-startup-finished": {
+        // Only the first window matters.
+        Services.obs.removeObserver(this, aTopic);
+
+        InitLater(() => {
+          lazy.Blocklist.loadBlocklistAsync();
+        });
+
+        break;
+      }
       case "browser-idle-startup-tasks-finished": {
-        // TODO bug 1730026: when an alternative is introduced that runs once,
+        // TODO bug <file new bug>: when an alternative is introduced that runs once,
         // replace this observer topic with that alternative.
         // This only needs to happen once during startup.
         Services.obs.removeObserver(this, aTopic);

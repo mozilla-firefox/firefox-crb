@@ -9,3 +9,5 @@ run-if = [
 ["test_geckoview_brokensitereporter.html"]
 
 ["test_geckoview_translations.html"]
+
+["test_process_startup_tasks.html"]

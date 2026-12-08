@@ -248,7 +248,7 @@ export var RemoteSecuritySettings = {
    * @returns {object} instantiated clients for security remote settings.
    */
   init() {
-    // Avoid repeated initialization (work-around for bug 1730026).
+    // Avoid repeated initialization.
     if (this._initialized) {
       return this;
     }

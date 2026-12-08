@@ -1601,8 +1601,7 @@ export let Blocklist = {
 
   loadBlocklistAsync() {
     // Need to ensure we notify gfx of new stuff.
-    // Geckoview calls this for each new tab (bug 1730026), so ensure we only
-    // check for entries when first initialized.
+    // Only check for entries when first initialized.
     if (!GfxBlocklistRS._initialized) {
       GfxBlocklistRS.checkForEntries();
     }
