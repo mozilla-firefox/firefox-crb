@@ -112,7 +112,11 @@ using u8 = unsigned char;
 #define WAL_FRAMEHDRSIZE 24
 
 using namespace mozilla;
-using namespace mozilla::dom::quota;
+// The names are imported one by one because the Windows SDK declares types
+// that clash with names in the quota namespace in unified builds.
+using mozilla::dom::quota::CipherMode;
+using mozilla::dom::quota::IPCStreamCipherStrategy;
+using mozilla::dom::quota::QuotaObject;
 
 // Derived from the cipher's own KeyType so this file stays correct if the
 // cipher ever switches to a different key length. Matches the canonical
