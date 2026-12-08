@@ -165,8 +165,12 @@ class UnifiedTrustPanelTest : BaseTest() {
         on.customTabs.launchCustomTab(customTabPage)
         // Web-content text isn't reliably matched in a custom tab, so confirm the load via the toolbar host.
         on.customTabs.verifyUrl(customTabPage)
+        // The trust panel's per-site blocked-tracker count comes from the engine's content-blocking log, which a single
+        // live load does not reliably write; reload until it reports blocked trackers so the panel does not open on an
+        // empty log and settle on "protected, none blocked".
+        on.customTabs.reloadUntilTrackersBlocked(host)
 
-        // Opening the trust panel shows a secure connection with trackers blocked (the count can lag, so poll for it).
+        // Opening the trust panel shows a secure connection with trackers blocked.
         on.unifiedTrustPanel.navigateToPage()
         on.unifiedTrustPanel.mozVerify(UnifiedTrustPanelSelectors.TRACKERS_BLOCKED_ON_SITE, timeout = waitingTimeLong)
         on.unifiedTrustPanel.verifyUnifiedTrustPanelItems(
