@@ -18,6 +18,7 @@ version = "0.62.0"
 features = [
   "Foundation",
   "Security_Authorization_AppCapabilityAccess",
+  "Services_Store",
   "UI_Notifications",
 ]
 
