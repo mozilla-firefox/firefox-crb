@@ -474,7 +474,7 @@ class QuotaClient final : public mozilla::dom::quota::Client {
 
   void OnOriginClearCompleted(const OriginMetadata& aOriginMetadata) override;
 
-  void OnRepositoryClearCompleted(PersistenceType aPersistenceType) override;
+  void OnPrivateRepositoryClearCompleted() override;
 
   void ReleaseIOThreadObjects() override;
 
@@ -1754,9 +1754,7 @@ void QuotaClient::OnOriginClearCompleted(
   AssertIsOnIOThread();
 }
 
-void QuotaClient::OnRepositoryClearCompleted(PersistenceType aPersistenceType) {
-  AssertIsOnIOThread();
-}
+void QuotaClient::OnPrivateRepositoryClearCompleted() { AssertIsOnIOThread(); }
 
 void QuotaClient::ReleaseIOThreadObjects() { AssertIsOnIOThread(); }
 
