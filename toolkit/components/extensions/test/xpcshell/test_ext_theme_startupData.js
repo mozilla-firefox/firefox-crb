@@ -12,7 +12,7 @@ const gFallbackHistory = [];
 // Simulates opening a browser window and retrieves the color.
 async function getColorFromAppliedTheme() {
   const { LightweightThemeConsumer } = ChromeUtils.importESModule(
-    "resource://gre/modules/LightweightThemeConsumer.sys.mjs"
+    "moz-src:///toolkit/modules/LightweightThemeConsumer.sys.mjs"
   );
 
   // The LightweightThemeConsumer class expects a document (browser.xhtml), so

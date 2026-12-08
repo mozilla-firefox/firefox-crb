@@ -18,7 +18,7 @@ ChromeUtils.defineESModuleGetters(this, {
   JsonSchemaValidator:
     "resource://gre/modules/components-utils/JsonSchemaValidator.sys.mjs",
   TelemetryController: "resource://gre/modules/TelemetryController.sys.mjs",
-  UpdateUtils: "resource://gre/modules/UpdateUtils.sys.mjs",
+  UpdateUtils: "moz-src:///toolkit/modules/UpdateUtils.sys.mjs",
 });
 
 const FAKE_UUID = "{foo-123-foo}";

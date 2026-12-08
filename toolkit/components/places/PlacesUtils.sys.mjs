@@ -10,10 +10,10 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   Bookmarks: "resource://gre/modules/Bookmarks.sys.mjs",
-  BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+  BrowserUtils: "moz-src:///toolkit/modules/BrowserUtils.sys.mjs",
   History: "resource://gre/modules/History.sys.mjs",
   PlacesSyncUtils: "resource://gre/modules/PlacesSyncUtils.sys.mjs",
-  Sqlite: "resource://gre/modules/Sqlite.sys.mjs",
+  Sqlite: "moz-src:///toolkit/modules/Sqlite.sys.mjs",
 });
 
 ChromeUtils.defineLazyGetter(lazy, "MOZ_ACTION_REGEX", () => {
@@ -30,7 +30,7 @@ ChromeUtils.defineLazyGetter(lazy, "CryptoHash", () => {
 
 /**
  * @import {PageInfo} from "resource://gre/modules/History.sys.mjs"
- * @import {OpenedConnection} from "resource://gre/modules/Sqlite.sys.mjs"
+ * @import {OpenedConnection} from "moz-src:///toolkit/modules/Sqlite.sys.mjs"
  */
 
 // On Mac OSX, the transferable system converts "\r\n" to "\n\n", where

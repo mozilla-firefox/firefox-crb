@@ -5,7 +5,7 @@
 // @ts-check
 
 /**
- * @import { HiddenFrame } from "resource://gre/modules/HiddenFrame.sys.mjs"
+ * @import { HiddenFrame } from "moz-src:///toolkit/modules/HiddenFrame.sys.mjs"
  * @import { GetTextOptions, ExtractionResult, PageMetadata } from './PageExtractor.d.ts'
  * @import { PageExtractorChild } from './PageExtractorChild.sys.mjs'
  * @import { PageExtractorPhase, TraceId } from './PageExtractorEvents.sys.mjs'
@@ -14,7 +14,7 @@
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
-  HiddenBrowserManager: "resource://gre/modules/HiddenFrame.sys.mjs",
+  HiddenBrowserManager: "moz-src:///toolkit/modules/HiddenFrame.sys.mjs",
   console: () =>
     console.createInstance({
       logModule: "PageExtractorChild",
@@ -25,8 +25,8 @@ const lazy = XPCOMUtils.declareLazy({
   PageExtractorEvent:
     "moz-src:///toolkit/components/pageextractor/PageExtractorEvents.sys.mjs",
   Phase: () => lazy.PageExtractorEvent.Phase,
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
-  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
+  clearTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
   headlessTimeoutMs: {
     pref: "browser.ml.pageExtractor.headlessTimeoutMs",
     default: 15000,

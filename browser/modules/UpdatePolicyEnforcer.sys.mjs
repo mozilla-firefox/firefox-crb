@@ -9,7 +9,7 @@ let deferredRestartTasks = null;
 const postWakeRestartDeferralMilliseconds = 5 * 60 * 1000; // 5 minutes
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  ScheduledTask: "resource://gre/modules/ScheduledTask.sys.mjs",
+  ScheduledTask: "moz-src:///toolkit/modules/ScheduledTask.sys.mjs",
   InfoBar: "resource:///modules/asrouter/InfoBar.sys.mjs",
 });
 

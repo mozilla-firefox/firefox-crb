@@ -5,7 +5,8 @@
 
 ChromeUtils.defineESModuleGetters(this, {
   ExtensionDocumentId: "resource://gre/modules/ExtensionDocumentId.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  PrivateBrowsingUtils:
+    "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs",
 });
 
 XPCOMUtils.defineLazyPreferenceGetter(

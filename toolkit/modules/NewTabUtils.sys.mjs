@@ -11,7 +11,7 @@ import {
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  BinarySearch: "resource://gre/modules/BinarySearch.sys.mjs",
+  BinarySearch: "moz-src:///toolkit/modules/BinarySearch.sys.mjs",
   PageThumbs: "resource://gre/modules/PageThumbs.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
 });

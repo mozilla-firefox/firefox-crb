@@ -9,11 +9,12 @@ const SERVER_PATH = "/api/v1/create";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  JsonSchema: "resource://gre/modules/JsonSchema.sys.mjs",
+  JsonSchema: "moz-src:///toolkit/modules/JsonSchema.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
-  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
+  PrivateBrowsingUtils:
+    "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
+  clearTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
   URILoadingHelper: "resource:///modules/URILoadingHelper.sys.mjs",
 });
 XPCOMUtils.defineLazyPreferenceGetter(

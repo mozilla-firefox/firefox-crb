@@ -5,7 +5,7 @@
 "use strict";
 
 var { setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 
 const { Http3ProxyFilter, NodeHTTP2Server, NodeHTTP2ProxyServer } =

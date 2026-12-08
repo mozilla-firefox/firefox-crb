@@ -15,7 +15,7 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs",
   GenAI: "moz-src:///browser/components/genai/GenAI.sys.mjs",
   LinkPreview: "moz-src:///browser/components/genai/LinkPreview.sys.mjs",
-  ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
+  ShortcutUtils: "moz-src:///toolkit/modules/ShortcutUtils.sys.mjs",
   TransientPrefs: "resource:///modules/TransientPrefs.sys.mjs",
 });
 

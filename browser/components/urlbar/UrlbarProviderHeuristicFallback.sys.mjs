@@ -19,7 +19,7 @@ const lazy = XPCOMUtils.declareLazy({
   UrlbarSearchUtils:
     "moz-src:///browser/components/urlbar/UrlbarSearchUtils.sys.mjs",
   UrlbarShared: "chrome://browser/content/urlbar/UrlbarShared.mjs",
-  UrlUtils: "resource://gre/modules/UrlUtils.sys.mjs",
+  UrlUtils: "moz-src:///toolkit/modules/UrlUtils.sys.mjs",
 });
 
 /**

@@ -10,7 +10,7 @@ const {
   logger,
 } = require("resource://devtools/client/shared/remote-debugging/adb/adb-logger.js");
 const { setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 const {
   adbProcess,

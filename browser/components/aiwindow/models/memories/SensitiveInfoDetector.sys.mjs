@@ -13,7 +13,7 @@
  * - Physical addresses
  *
  */
-import { CreditCard } from "resource://gre/modules/CreditCard.sys.mjs";
+import { CreditCard } from "moz-src:///toolkit/modules/CreditCard.sys.mjs";
 
 const SENSITIVE_KEYWORDS = {
   medical: [

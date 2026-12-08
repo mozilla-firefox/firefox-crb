@@ -7,7 +7,7 @@ import { StartupCache } from "resource://gre/modules/ExtensionParent.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
-  FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
+  FileUtils: "moz-src:///toolkit/modules/FileUtils.sys.mjs",
   KeyValueService: "moz-src:///toolkit/components/kvstore/kvstore.sys.mjs",
 });
 

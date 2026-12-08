@@ -7,7 +7,10 @@
 // occasionally modify their rules (e.g. via the updateSessionRules API).
 const gRuleManagers = [];
 
-import { setTimeout, clearTimeout } from "resource://gre/modules/Timer.sys.mjs";
+import {
+  setTimeout,
+  clearTimeout,
+} from "moz-src:///toolkit/modules/Timer.sys.mjs";
 
 let gInvalidateResourceCacheTimer = null;
 

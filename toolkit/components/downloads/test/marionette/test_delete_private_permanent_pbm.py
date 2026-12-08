@@ -42,7 +42,7 @@ class DeletePrivateDownloadsInPermanentPBM(MarionetteTestCase):
                 self.marionette.execute_script(
                     """
                     const { PrivateBrowsingUtils } = ChromeUtils.importESModule(
-                      "resource://gre/modules/PrivateBrowsingUtils.sys.mjs"
+                      "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs"
                     );
                     return PrivateBrowsingUtils.permanentPrivateBrowsing;
                     """

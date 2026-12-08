@@ -10,7 +10,7 @@ const { AppConstants } = ChromeUtils.importESModule(
 );
 
 const { ObjectUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/ObjectUtils.sys.mjs"
+  "moz-src:///toolkit/modules/ObjectUtils.sys.mjs"
 );
 
 const ARTIFACT_BUILD = Services.prefs.getBoolPref(

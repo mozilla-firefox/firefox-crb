@@ -18,7 +18,7 @@
 // IPv6 connectivity is required.
 
 var { setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 
 const { NodeHTTP2Server } = ChromeUtils.importESModule(

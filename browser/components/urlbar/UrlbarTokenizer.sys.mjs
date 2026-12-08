@@ -18,7 +18,7 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 const lazy = XPCOMUtils.declareLazy({
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
-  UrlUtils: "resource://gre/modules/UrlUtils.sys.mjs",
+  UrlUtils: "moz-src:///toolkit/modules/UrlUtils.sys.mjs",
   logger: () => UrlbarShared.getLogger({ prefix: "Tokenizer" }),
   gFluentStrings: () => new Localization(["browser/browser.ftl"]),
 });

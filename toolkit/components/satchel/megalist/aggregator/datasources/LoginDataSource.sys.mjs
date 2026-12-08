@@ -7,7 +7,10 @@ import { LoginHelper } from "resource://gre/modules/LoginHelper.sys.mjs";
 import { DataSourceBase } from "resource://gre/modules/megalist/aggregator/datasources/DataSourceBase.sys.mjs";
 import { LoginCSVImport } from "resource://gre/modules/LoginCSVImport.sys.mjs";
 import { LoginExport } from "resource://gre/modules/LoginExport.sys.mjs";
-import { setTimeout, clearTimeout } from "resource://gre/modules/Timer.sys.mjs";
+import {
+  setTimeout,
+  clearTimeout,
+} from "moz-src:///toolkit/modules/Timer.sys.mjs";
 
 const AUTH_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
 

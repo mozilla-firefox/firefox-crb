@@ -13,7 +13,8 @@ const lazy = XPCOMUtils.declareLazy({
   },
   l10n: () => new Localization(["browser/recentlyClosed.ftl"], true),
   PlacesUIUtils: "moz-src:///browser/components/places/PlacesUIUtils.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  PrivateBrowsingUtils:
+    "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs",
   SessionStore:
     "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
   SessionWindowUI:

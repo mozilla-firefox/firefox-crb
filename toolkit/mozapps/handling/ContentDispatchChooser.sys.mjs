@@ -6,7 +6,7 @@
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
-import { E10SUtils } from "resource://gre/modules/E10SUtils.sys.mjs";
+import { E10SUtils } from "moz-src:///toolkit/modules/E10SUtils.sys.mjs";
 
 const lazy = {};
 

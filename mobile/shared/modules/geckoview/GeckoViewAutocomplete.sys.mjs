@@ -13,8 +13,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///mobile/shared/components/geckoview/GeckoViewPrompter.sys.mjs",
   AddressRecord: "resource://gre/modules/shared/AddressRecord.sys.mjs",
   CreditCardRecord: "resource://gre/modules/shared/CreditCardRecord.sys.mjs",
-  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  clearTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
 });
 
 // How long to keep an autocomplete selection prompt open after its field loses

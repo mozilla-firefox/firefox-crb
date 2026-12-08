@@ -2,11 +2,14 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { FileUtils } from "resource://gre/modules/FileUtils.sys.mjs";
+import { FileUtils } from "moz-src:///toolkit/modules/FileUtils.sys.mjs";
 
 import { globals } from "resource://reftest/globals.sys.mjs";
 
-import { setTimeout, clearTimeout } from "resource://gre/modules/Timer.sys.mjs";
+import {
+  setTimeout,
+  clearTimeout,
+} from "moz-src:///toolkit/modules/Timer.sys.mjs";
 
 const {
   XHTML_NS,
@@ -46,7 +49,7 @@ import {
 import { StructuredLogger } from "resource://reftest/StructuredLog.sys.mjs";
 import { PerTestCoverageUtils } from "resource://reftest/PerTestCoverageUtils.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
-import { E10SUtils } from "resource://gre/modules/E10SUtils.sys.mjs";
+import { E10SUtils } from "moz-src:///toolkit/modules/E10SUtils.sys.mjs";
 
 const lazy = {};
 

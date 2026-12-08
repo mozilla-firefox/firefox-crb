@@ -12,7 +12,7 @@ ChromeUtils.defineESModuleGetters(this, {
   DomainToCategoriesStore:
     "moz-src:///browser/components/search/SERPCategorization.sys.mjs",
   sinon: "resource://testing-common/Sinon.sys.mjs",
-  Sqlite: "resource://gre/modules/Sqlite.sys.mjs",
+  Sqlite: "moz-src:///toolkit/modules/Sqlite.sys.mjs",
 });
 
 let store = new DomainToCategoriesStore();

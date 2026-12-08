@@ -7,7 +7,7 @@
 const DELAY = 2 * 1000; // Delay two seconds before completing the request.
 
 let { setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 
 function handleRequest(request, response) {

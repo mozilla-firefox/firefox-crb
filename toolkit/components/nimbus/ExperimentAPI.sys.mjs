@@ -14,7 +14,7 @@ const lazy = XPCOMUtils.declareLazy({
   AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
   ExperimentManager: "resource://nimbus/lib/ExperimentManager.sys.mjs",
   FeatureManifest: "resource://nimbus/FeatureManifest.sys.mjs",
-  FirstStartup: "resource://gre/modules/FirstStartup.sys.mjs",
+  FirstStartup: "moz-src:///toolkit/modules/FirstStartup.sys.mjs",
   LegacyHeartbeatFeature:
     // eslint-disable-next-line mozilla/no-browser-refs-in-toolkit
     "moz-src:///browser/components/nimbus/LegacyHeartbeatFeature.sys.mjs",

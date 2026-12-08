@@ -14,7 +14,7 @@ const { NodeHTTPSServer } = ChromeUtils.importESModule(
 );
 
 const { setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 
 do_get_profile();

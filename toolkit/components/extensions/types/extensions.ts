@@ -36,9 +36,9 @@ type Conduit<Send> = PointConduit & { [s in `send${Items<Send>}`]: callback };
 type Init<Send> = ConduitAddress & { send: Send };
 
 type PreferencesNS =
-  typeof import("resource://gre/modules/Preferences.sys.mjs").Preferences;
+  typeof import("moz-src:///toolkit/modules/Preferences.sys.mjs").Preferences;
 
-declare module "resource://gre/modules/Preferences.sys.mjs" {
+declare module "moz-src:///toolkit/modules/Preferences.sys.mjs" {
   class Preferences {
     get: PreferencesNS["get"];
   }
@@ -58,7 +58,7 @@ declare module "resource://gre/modules/addons/XPIDatabase.sys.mjs" {
   }
 }
 
-declare module "resource://gre/modules/IndexedDB.sys.mjs" {
+declare module "moz-src:///toolkit/modules/IndexedDB.sys.mjs" {
   interface Cursor extends IDBCursor {}
 
   interface CursorWithValue {

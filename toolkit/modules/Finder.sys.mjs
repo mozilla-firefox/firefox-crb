@@ -4,18 +4,19 @@
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
-import { Rect } from "resource://gre/modules/Geometry.sys.mjs";
+import { Rect } from "moz-src:///toolkit/modules/Geometry.sys.mjs";
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 
-import { playSound } from "resource://gre/modules/FinderSound.sys.mjs";
+import { playSound } from "moz-src:///toolkit/modules/FinderSound.sys.mjs";
 
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  FinderIterator: "resource://gre/modules/FinderIterator.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
-  SelectionUtils: "resource://gre/modules/SelectionUtils.sys.mjs",
+  FinderIterator: "moz-src:///toolkit/modules/FinderIterator.sys.mjs",
+  PrivateBrowsingUtils:
+    "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs",
+  SelectionUtils: "moz-src:///toolkit/modules/SelectionUtils.sys.mjs",
 });
 
 XPCOMUtils.defineLazyServiceGetter(
@@ -180,7 +181,7 @@ Finder.prototype = {
     }
 
     const { FinderHighlighter } = ChromeUtils.importESModule(
-      "resource://gre/modules/FinderHighlighter.sys.mjs"
+      "moz-src:///toolkit/modules/FinderHighlighter.sys.mjs"
     );
     return (this._highlighter = new FinderHighlighter(this));
   },

@@ -23,7 +23,7 @@ const XPCOMUtils = ChromeUtils.importESModule(
 ).XPCOMUtils;
 
 const PrivateBrowsingUtils = ChromeUtils.importESModule(
-  "resource://gre/modules/PrivateBrowsingUtils.sys.mjs"
+  "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs"
 ).PrivateBrowsingUtils;
 
 const lazy = XPCOMUtils.declareLazy({

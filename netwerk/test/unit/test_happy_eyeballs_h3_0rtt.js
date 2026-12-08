@@ -20,7 +20,7 @@ const { HTTP3Server } = ChromeUtils.importESModule(
 );
 
 var { setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 
 const override = Cc["@mozilla.org/network/native-dns-override;1"].getService(

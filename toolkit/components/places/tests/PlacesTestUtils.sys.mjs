@@ -13,7 +13,7 @@ ChromeUtils.defineLazyGetter(lazy, "PlacesFrecencyRecalculator", () => {
 });
 
 /**
- * @import {OpenedConnection} from "resource://gre/modules/Sqlite.sys.mjs"
+ * @import {OpenedConnection} from "moz-src:///toolkit/modules/Sqlite.sys.mjs"
  */
 
 export var PlacesTestUtils = Object.freeze({

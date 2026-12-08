@@ -36,7 +36,7 @@
  * Uses the effective-TLD service, so this runs with chrome privileges.
  */
 
-import { SEARCH_CTA_STOP_WORDS } from "resource://gre/modules/URLKeywordStopWords.sys.mjs";
+import { SEARCH_CTA_STOP_WORDS } from "moz-src:///toolkit/modules/URLKeywordStopWords.sys.mjs";
 
 const lazy = {};
 

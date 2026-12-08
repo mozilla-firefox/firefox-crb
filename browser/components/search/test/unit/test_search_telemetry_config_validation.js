@@ -8,7 +8,7 @@ ChromeUtils.defineESModuleGetters(this, {
   RemoteSettings: "resource://services-settings/remote-settings.sys.mjs",
   TELEMETRY_SETTINGS_KEY:
     "moz-src:///browser/components/search/SearchSERPTelemetry.sys.mjs",
-  JsonSchema: "resource://gre/modules/JsonSchema.sys.mjs",
+  JsonSchema: "moz-src:///toolkit/modules/JsonSchema.sys.mjs",
   SearchEngineSelector:
     "moz-src:///toolkit/components/search/SearchEngineSelector.sys.mjs",
   SearchUtils: "moz-src:///toolkit/components/search/SearchUtils.sys.mjs",

@@ -240,7 +240,7 @@ var dataProviders = {
 
     if (AppConstants.MOZ_UPDATER) {
       data.updateChannel = ChromeUtils.importESModule(
-        "resource://gre/modules/UpdateUtils.sys.mjs"
+        "moz-src:///toolkit/modules/UpdateUtils.sys.mjs"
       ).UpdateUtils.UpdateChannel;
     }
 

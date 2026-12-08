@@ -7,9 +7,10 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
   ASRouter: "resource:///modules/asrouter/ASRouter.sys.mjs",
-  BinarySearch: "resource://gre/modules/BinarySearch.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  BinarySearch: "moz-src:///toolkit/modules/BinarySearch.sys.mjs",
+  PrivateBrowsingUtils:
+    "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
 });
 
 const ACTION_ID_BOOKMARK = "bookmark";

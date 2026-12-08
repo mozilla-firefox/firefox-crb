@@ -6,7 +6,7 @@
 // Also responsible for ensuring that FxA/Sync identifiers are plumbed into
 // the "deletion-request" ping so they can be deleted on user request.
 
-import { Log } from "resource://gre/modules/Log.sys.mjs";
+import { Log } from "moz-src:///toolkit/modules/Log.sys.mjs";
 
 const lazy = {};
 

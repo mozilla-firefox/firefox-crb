@@ -26,7 +26,7 @@ XPCOMUtils.defineLazyServiceGetter(
 );
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  Integration: "resource://gre/modules/Integration.sys.mjs",
+  Integration: "moz-src:///toolkit/modules/Integration.sys.mjs",
 });
 
 const PREF_BRANCH = "browser.download.viewableInternally.";

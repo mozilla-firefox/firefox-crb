@@ -21,9 +21,9 @@ ChromeUtils.defineLazyGetter(lazy, "logConsole", function () {
 });
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
-  IndexedDB: "resource://gre/modules/IndexedDB.sys.mjs",
-  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
+  IndexedDB: "moz-src:///toolkit/modules/IndexedDB.sys.mjs",
+  clearTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
 });
 
 const DB_NAME = "SubmissionCap";

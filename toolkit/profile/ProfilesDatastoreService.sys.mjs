@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { DeferredTask } from "resource://gre/modules/DeferredTask.sys.mjs";
+import { DeferredTask } from "moz-src:///toolkit/modules/DeferredTask.sys.mjs";
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 
 const NOTIFY_TIMEOUT = 200;
@@ -12,7 +12,7 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
-  Sqlite: "resource://gre/modules/Sqlite.sys.mjs",
+  Sqlite: "moz-src:///toolkit/modules/Sqlite.sys.mjs",
 });
 ChromeUtils.defineLazyGetter(lazy, "MigrationUtils", () => {
   // MigrationUtils is currently only available in browser builds.

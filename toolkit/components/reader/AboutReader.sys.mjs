@@ -11,7 +11,7 @@ let gScrollPositions = new Map();
 let lastSelectedTheme = "auto";
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  AsyncPrefs: "resource://gre/modules/AsyncPrefs.sys.mjs",
+  AsyncPrefs: "moz-src:///toolkit/modules/AsyncPrefs.sys.mjs",
   NarrateControls: "resource://gre/modules/narrate/NarrateControls.sys.mjs",
 });
 

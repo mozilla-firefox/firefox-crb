@@ -9,7 +9,7 @@ const { systemDelay } = ChromeUtils.importESModule(
 let lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  ScheduledTask: "resource://gre/modules/ScheduledTask.sys.mjs",
+  ScheduledTask: "moz-src:///toolkit/modules/ScheduledTask.sys.mjs",
 });
 
 function delay(delayMilliseconds, callback = null) {

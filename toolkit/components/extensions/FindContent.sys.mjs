@@ -5,9 +5,9 @@
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
-  Finder: "resource://gre/modules/Finder.sys.mjs",
-  FinderHighlighter: "resource://gre/modules/FinderHighlighter.sys.mjs",
-  FinderIterator: "resource://gre/modules/FinderIterator.sys.mjs",
+  Finder: "moz-src:///toolkit/modules/Finder.sys.mjs",
+  FinderHighlighter: "moz-src:///toolkit/modules/FinderHighlighter.sys.mjs",
+  FinderIterator: "moz-src:///toolkit/modules/FinderIterator.sys.mjs",
 });
 
 export class FindContent {

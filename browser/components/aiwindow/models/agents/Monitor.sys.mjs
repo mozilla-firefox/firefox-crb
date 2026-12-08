@@ -17,12 +17,12 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
   loadPrompt:
     "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
-  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
+  clearTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
   GetPageContent: "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs",
   MonitorAgent:
     "moz-src:///browser/components/aiwindow/models/agents/MonitorAgent.sys.mjs",
-  ScheduledTask: "resource://gre/modules/ScheduledTask.sys.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  ScheduledTask: "moz-src:///toolkit/modules/ScheduledTask.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
   log: () =>
     console.createInstance({
       logModule: "MonitorAgent",

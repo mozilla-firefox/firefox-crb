@@ -32,13 +32,13 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   AddonRepository: "resource://gre/modules/addons/AddonRepository.sys.mjs",
   AddonSettings: "resource://gre/modules/addons/AddonSettings.sys.mjs",
-  CertUtils: "resource://gre/modules/CertUtils.sys.mjs",
+  CertUtils: "moz-src:///toolkit/modules/CertUtils.sys.mjs",
   ExtensionData: "resource://gre/modules/Extension.sys.mjs",
-  FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
+  FileUtils: "moz-src:///toolkit/modules/FileUtils.sys.mjs",
   ProductAddonChecker:
     "resource://gre/modules/addons/ProductAddonChecker.sys.mjs",
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
-  UpdateUtils: "resource://gre/modules/UpdateUtils.sys.mjs",
+  UpdateUtils: "moz-src:///toolkit/modules/UpdateUtils.sys.mjs",
 });
 
 ChromeUtils.defineLazyGetter(lazy, "IconDetails", () => {
@@ -177,7 +177,7 @@ const MSG_JAR_FLUSH = "Extension:FlushJarCache";
 var gIDTest =
   /^(\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}|[a-z0-9-\._]*\@[a-z0-9-\._]+)$/i;
 
-import { Log } from "resource://gre/modules/Log.sys.mjs";
+import { Log } from "moz-src:///toolkit/modules/Log.sys.mjs";
 
 const LOGGER_ID = "addons.xpi";
 

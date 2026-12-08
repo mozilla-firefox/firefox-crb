@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { HiddenFrame } from "resource://gre/modules/HiddenFrame.sys.mjs";
+import { HiddenFrame } from "moz-src:///toolkit/modules/HiddenFrame.sys.mjs";
 
 // Refrences to the progress listeners to keep them from being gc'ed
 // before they are called.

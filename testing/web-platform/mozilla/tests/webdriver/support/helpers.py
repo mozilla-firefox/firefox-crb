@@ -273,7 +273,7 @@ def clear_pref(session, pref):
         session.execute_script(
             """
            const { Preferences } = ChromeUtils.importESModule(
-             "resource://gre/modules/Preferences.sys.mjs"
+             "moz-src:///toolkit/modules/Preferences.sys.mjs"
            );
            Preferences.reset(arguments[0]);
            """,
@@ -321,7 +321,7 @@ def get_pref(session, pref):
         pref_value = session.execute_script(
             """
             const { Preferences } = ChromeUtils.importESModule(
-              "resource://gre/modules/Preferences.sys.mjs"
+              "moz-src:///toolkit/modules/Preferences.sys.mjs"
             );
 
             let pref = arguments[0];
@@ -373,7 +373,7 @@ def set_pref(session, pref, value):
         session.execute_script(
             """
             const { Preferences } = ChromeUtils.importESModule(
-              "resource://gre/modules/Preferences.sys.mjs"
+              "moz-src:///toolkit/modules/Preferences.sys.mjs"
             );
 
             const [pref, value] = arguments;

@@ -2,7 +2,7 @@
 http://creativecommons.org/publicdomain/zero/1.0/ */
 
 const { BrowserUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/BrowserUtils.sys.mjs"
+  "moz-src:///toolkit/modules/BrowserUtils.sys.mjs"
 );
 
 const { EnterprisePolicyTesting } = ChromeUtils.importESModule(
@@ -10,7 +10,7 @@ const { EnterprisePolicyTesting } = ChromeUtils.importESModule(
 );
 
 const { Region } = ChromeUtils.importESModule(
-  "resource://gre/modules/Region.sys.mjs"
+  "moz-src:///toolkit/modules/Region.sys.mjs"
 );
 
 const { updateAppInfo } = ChromeUtils.importESModule(

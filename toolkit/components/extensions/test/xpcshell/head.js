@@ -21,7 +21,7 @@ var {
   setIntervalWithTarget,
   setTimeout,
   setTimeoutWithTarget,
-} = ChromeUtils.importESModule("resource://gre/modules/Timer.sys.mjs");
+} = ChromeUtils.importESModule("moz-src:///toolkit/modules/Timer.sys.mjs");
 var { AddonTestUtils, MockAsyncShutdown } = ChromeUtils.importESModule(
   "resource://testing-common/AddonTestUtils.sys.mjs"
 );
@@ -33,7 +33,7 @@ ChromeUtils.defineESModuleGetters(this, {
   ExtensionParent: "resource://gre/modules/ExtensionParent.sys.mjs",
   ExtensionTestUtils:
     "resource://testing-common/ExtensionXPCShellUtils.sys.mjs",
-  FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
+  FileUtils: "moz-src:///toolkit/modules/FileUtils.sys.mjs",
   Management: "resource://gre/modules/Extension.sys.mjs",
   MessageChannel: "resource://testing-common/MessageChannel.sys.mjs",
   MockRegistrar: "resource://testing-common/MockRegistrar.sys.mjs",

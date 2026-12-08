@@ -6,7 +6,7 @@ import {
   SelectableProfileService,
   PROFILE_THEMES_MAP,
 } from "resource:///modules/profiles/SelectableProfileService.sys.mjs";
-import { ProfileAge } from "resource://gre/modules/ProfileAge.sys.mjs";
+import { ProfileAge } from "moz-src:///toolkit/modules/ProfileAge.sys.mjs";
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 
 const lazy = {};

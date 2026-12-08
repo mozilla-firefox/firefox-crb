@@ -17,7 +17,7 @@
  * nsContentPermissionHelper. The system add-on could then do the following:
  *
  * const { Integration } = ChromeUtils.importESModule(
- *   "resource://gre/modules/Integration.sys.mjs"
+ *   "moz-src:///toolkit/modules/Integration.sys.mjs"
  * );
  * const { PermissionUI } = ChromeUtils.importESModule(
  *   "resource:///modules/PermissionUI.sys.mjs"
@@ -73,10 +73,11 @@ ChromeUtils.defineESModuleGetters(lazy, {
   DownloadUtils: "resource://gre/modules/DownloadUtils.sys.mjs",
   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  PrivateBrowsingUtils:
+    "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs",
   SitePermissions: "resource:///modules/SitePermissions.sys.mjs",
-  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  clearTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
   PERMISSION_UI_FEATURE_ID:
     "resource:///modules/PermissionPromptTargeting.sys.mjs",
   evalPermissionPromptTargeting:

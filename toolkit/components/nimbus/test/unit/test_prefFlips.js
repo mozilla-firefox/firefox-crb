@@ -6,7 +6,7 @@ const { PrefUtils } = ChromeUtils.importESModule(
   "moz-src:///toolkit/modules/PrefUtils.sys.mjs"
 );
 const { JsonSchema } = ChromeUtils.importESModule(
-  "resource://gre/modules/JsonSchema.sys.mjs"
+  "moz-src:///toolkit/modules/JsonSchema.sys.mjs"
 );
 
 const {

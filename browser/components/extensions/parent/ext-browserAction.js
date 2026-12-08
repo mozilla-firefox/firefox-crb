@@ -12,8 +12,8 @@ ChromeUtils.defineESModuleGetters(this, {
   OriginControls: "resource://gre/modules/ExtensionPermissions.sys.mjs",
   ViewPopup: "resource:///modules/ExtensionPopups.sys.mjs",
   isGloballyBlockingOpenPopup: "resource:///modules/ExtensionPopups.sys.mjs",
-  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  clearTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
 });
 
 var { DefaultWeakMap, ExtensionError } = ExtensionUtils;

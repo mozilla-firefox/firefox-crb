@@ -26,7 +26,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   DownloadsManager: "resource://newtab/lib/DownloadsManager.sys.mjs",
   FilterAdult: "resource:///modules/FilterAdult.sys.mjs",
   LinksCache: "resource:///modules/LinksCache.sys.mjs",
-  NewTabUtils: "resource://gre/modules/NewTabUtils.sys.mjs",
+  NewTabUtils: "moz-src:///toolkit/modules/NewTabUtils.sys.mjs",
   PageThumbs: "resource://gre/modules/PageThumbs.sys.mjs",
   Screenshots: "resource://newtab/lib/Screenshots.sys.mjs",
   SectionsManager: "resource://newtab/lib/SectionsManager.sys.mjs",

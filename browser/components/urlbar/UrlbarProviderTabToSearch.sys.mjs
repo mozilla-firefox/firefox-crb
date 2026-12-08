@@ -25,7 +25,7 @@ const lazy = XPCOMUtils.declareLazy({
   UrlbarShared: "chrome://browser/content/urlbar/UrlbarShared.mjs",
   UrlbarSearchUtils:
     "moz-src:///browser/components/urlbar/UrlbarSearchUtils.sys.mjs",
-  UrlUtils: "resource://gre/modules/UrlUtils.sys.mjs",
+  UrlUtils: "moz-src:///toolkit/modules/UrlUtils.sys.mjs",
 });
 
 const DYNAMIC_RESULT_TYPE = "onboardTabToSearch";

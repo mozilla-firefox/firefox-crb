@@ -21,13 +21,13 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   AutofillDataTypes: "resource://gre/modules/shared/AutofillDataTypes.sys.mjs",
-  CreditCard: "resource://gre/modules/CreditCard.sys.mjs",
+  CreditCard: "moz-src:///toolkit/modules/CreditCard.sys.mjs",
   AddressStorageMigrator: "resource://autofill/AutofillStorageMigrator.sys.mjs",
   CreditCardStorageMigrator:
     "resource://autofill/AutofillStorageMigrator.sys.mjs",
-  JSONFile: "resource://gre/modules/JSONFile.sys.mjs",
+  JSONFile: "moz-src:///toolkit/modules/JSONFile.sys.mjs",
   LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
-  OSKeyStore: "resource://gre/modules/OSKeyStore.sys.mjs",
+  OSKeyStore: "moz-src:///toolkit/modules/OSKeyStore.sys.mjs",
   Passports: "resource://autofill/PassportStorage.sys.mjs",
   RustAutofillAddressesAdapter:
     "resource://autofill/RustAutofillAddressStorage.sys.mjs",

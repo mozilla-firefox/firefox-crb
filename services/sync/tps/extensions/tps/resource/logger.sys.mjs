@@ -10,7 +10,7 @@
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  ObjectUtils: "resource://gre/modules/ObjectUtils.sys.mjs",
+  ObjectUtils: "moz-src:///toolkit/modules/ObjectUtils.sys.mjs",
 });
 
 export var Logger = {

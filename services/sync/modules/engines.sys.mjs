@@ -4,8 +4,8 @@
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
-import { JSONFile } from "resource://gre/modules/JSONFile.sys.mjs";
-import { Log } from "resource://gre/modules/Log.sys.mjs";
+import { JSONFile } from "moz-src:///toolkit/modules/JSONFile.sys.mjs";
+import { Log } from "moz-src:///toolkit/modules/Log.sys.mjs";
 
 import { Async } from "resource://services-common/async.sys.mjs";
 import { Observers } from "resource://services-common/observers.sys.mjs";

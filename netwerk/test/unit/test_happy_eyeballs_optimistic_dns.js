@@ -19,7 +19,7 @@
 // everything in TRR tests, out of the picture as well.
 
 var { setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 
 const { NodeHTTP2Server } = ChromeUtils.importESModule(

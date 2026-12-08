@@ -88,7 +88,7 @@ const lazy = XPCOMUtils?.declareLazy({
   AIWindow:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
   BrowserUIUtils: "resource:///modules/BrowserUIUtils.sys.mjs",
-  BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+  BrowserUtils: "moz-src:///toolkit/modules/BrowserUtils.sys.mjs",
   CustomizableUI:
     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
   ExtensionSearchHandler:
@@ -105,7 +105,7 @@ const lazy = XPCOMUtils?.declareLazy({
     "moz-src:///browser/components/urlbar/UrlbarValueFormatter.sys.mjs",
   UrlbarSearchTermsPersistence:
     "moz-src:///browser/components/urlbar/UrlbarSearchTermsPersistence.sys.mjs",
-  UrlUtils: "resource://gre/modules/UrlUtils.sys.mjs",
+  UrlUtils: "moz-src:///toolkit/modules/UrlUtils.sys.mjs",
   ClipboardHelper: {
     service: "@mozilla.org/widget/clipboardhelper;1",
     iid: Ci.nsIClipboardHelper,

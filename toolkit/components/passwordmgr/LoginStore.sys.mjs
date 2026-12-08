@@ -40,7 +40,7 @@
 
 // Globals
 
-import { JSONFile } from "resource://gre/modules/JSONFile.sys.mjs";
+import { JSONFile } from "moz-src:///toolkit/modules/JSONFile.sys.mjs";
 
 const lazy = {};
 

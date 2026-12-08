@@ -3,11 +3,14 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // _AboutLogins is only exported for testing
-import { setTimeout, clearTimeout } from "resource://gre/modules/Timer.sys.mjs";
+import {
+  setTimeout,
+  clearTimeout,
+} from "moz-src:///toolkit/modules/Timer.sys.mjs";
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
-import { E10SUtils } from "resource://gre/modules/E10SUtils.sys.mjs";
+import { E10SUtils } from "moz-src:///toolkit/modules/E10SUtils.sys.mjs";
 
 const lazy = {};
 

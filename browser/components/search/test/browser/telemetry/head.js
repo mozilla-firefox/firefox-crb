@@ -10,7 +10,7 @@ ChromeUtils.defineESModuleGetters(this, {
     "moz-src:///browser/components/search/SERPCategorization.sys.mjs",
   CustomizableUITestUtils:
     "resource://testing-common/CustomizableUITestUtils.sys.mjs",
-  Region: "resource://gre/modules/Region.sys.mjs",
+  Region: "moz-src:///toolkit/modules/Region.sys.mjs",
   RemoteSettings: "resource://services-settings/remote-settings.sys.mjs",
   SEARCH_TELEMETRY_SHARED:
     "moz-src:///browser/components/search/SearchSERPTelemetry.sys.mjs",

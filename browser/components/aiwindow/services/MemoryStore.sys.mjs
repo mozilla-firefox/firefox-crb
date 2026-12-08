@@ -6,7 +6,7 @@
  * Implementation of all the disk I/O required by the Memory store
  */
 
-import { JSONFile } from "resource://gre/modules/JSONFile.sys.mjs";
+import { JSONFile } from "moz-src:///toolkit/modules/JSONFile.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 import {
   MEMORY_FILTER_COMPARATOR,

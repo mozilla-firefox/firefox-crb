@@ -40,7 +40,7 @@ const lazy = XPCOMUtils.declareLazy({
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   TOTAL_NUM_URLS_IN_MONITOR:
     "moz-src:///browser/components/aiwindow/models/agents/Monitor.sys.mjs",
-  Region: "resource://gre/modules/Region.sys.mjs",
+  Region: "moz-src:///toolkit/modules/Region.sys.mjs",
   RegionLocaleMap: "moz-src:///toolkit/modules/RegionLocaleMap.sys.mjs",
   SCHEDULE_TYPES:
     "moz-src:///browser/components/aiwindow/models/agents/Schedule.sys.mjs",

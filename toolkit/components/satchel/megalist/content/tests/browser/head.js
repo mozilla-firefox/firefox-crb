@@ -24,7 +24,7 @@ const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
 );
 
 const { OSKeyStore } = ChromeUtils.importESModule(
-  "resource://gre/modules/OSKeyStore.sys.mjs"
+  "moz-src:///toolkit/modules/OSKeyStore.sys.mjs"
 );
 
 const nsLoginInfo = new Components.Constructor(

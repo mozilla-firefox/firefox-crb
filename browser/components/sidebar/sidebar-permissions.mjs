@@ -4,7 +4,7 @@
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  PopupNotifications: "resource://gre/modules/PopupNotifications.sys.mjs",
+  PopupNotifications: "moz-src:///toolkit/modules/PopupNotifications.sys.mjs",
   SitePermissions: "resource:///modules/SitePermissions.sys.mjs",
 });
 

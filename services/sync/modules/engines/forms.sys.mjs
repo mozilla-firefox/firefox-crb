@@ -18,7 +18,7 @@ import {
 } from "resource://services-sync/collection_validator.sys.mjs";
 
 import { Async } from "resource://services-common/async.sys.mjs";
-import { Log } from "resource://gre/modules/Log.sys.mjs";
+import { Log } from "moz-src:///toolkit/modules/Log.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {

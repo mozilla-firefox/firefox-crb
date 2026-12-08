@@ -6,7 +6,7 @@ const { AddonTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/AddonTestUtils.sys.mjs"
 );
 const { AppMenuNotifications } = ChromeUtils.importESModule(
-  "resource://gre/modules/AppMenuNotifications.sys.mjs"
+  "moz-src:///toolkit/modules/AppMenuNotifications.sys.mjs"
 );
 
 const { AddonSettings } = ChromeUtils.importESModule(

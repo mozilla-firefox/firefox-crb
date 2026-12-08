@@ -17,11 +17,11 @@ ChromeUtils.defineESModuleGetters(lazy, {
   AddonManagerPrivate: "resource://gre/modules/AddonManager.sys.mjs",
   AddonSettings: "resource://gre/modules/addons/AddonSettings.sys.mjs",
   Blocklist: "resource://gre/modules/Blocklist.sys.mjs",
-  CertUtils: "resource://gre/modules/CertUtils.sys.mjs",
-  ServiceRequest: "resource://gre/modules/ServiceRequest.sys.mjs",
+  CertUtils: "moz-src:///toolkit/modules/CertUtils.sys.mjs",
+  ServiceRequest: "moz-src:///toolkit/modules/ServiceRequest.sys.mjs",
 });
 
-import { Log } from "resource://gre/modules/Log.sys.mjs";
+import { Log } from "moz-src:///toolkit/modules/Log.sys.mjs";
 
 const LOGGER_ID = "addons.update-checker";
 

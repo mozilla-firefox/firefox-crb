@@ -10,7 +10,7 @@ ChromeUtils.defineESModuleGetters(this, {
   LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
   ServiceWorkerCleanUp:
     "moz-src:///toolkit/components/cleardata/ServiceWorkerCleanUp.sys.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
 });
 
 /**

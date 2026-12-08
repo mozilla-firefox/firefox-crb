@@ -39,10 +39,11 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/customizableui/CustomizableWidgets.sys.mjs",
   PanelMultiView:
     "moz-src:///browser/components/customizableui/PanelMultiView.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  PrivateBrowsingUtils:
+    "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs",
   ProfilerMenuButton:
     "resource://devtools/client/performance-new/popup/menu-button.sys.mjs",
-  WebChannel: "resource://gre/modules/WebChannel.sys.mjs",
+  WebChannel: "moz-src:///toolkit/modules/WebChannel.sys.mjs",
 });
 
 // We don't want to spend time initializing the full loader here so we create

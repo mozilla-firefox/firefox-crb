@@ -11,7 +11,7 @@ XPCOMUtils.defineLazyServiceGetter(
 );
 
 const { Sqlite } = ChromeUtils.importESModule(
-  "resource://gre/modules/Sqlite.sys.mjs"
+  "moz-src:///toolkit/modules/Sqlite.sys.mjs"
 );
 
 ChromeUtils.defineLazyGetter(this, "DB_PATH", function () {

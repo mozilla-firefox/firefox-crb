@@ -19,7 +19,7 @@ const {
 );
 
 const { Region } = ChromeUtils.importESModule(
-  "resource://gre/modules/Region.sys.mjs"
+  "moz-src:///toolkit/modules/Region.sys.mjs"
 );
 
 const CHAT_MODEL = "generic";

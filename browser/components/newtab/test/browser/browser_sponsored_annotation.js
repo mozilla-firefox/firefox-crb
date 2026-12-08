@@ -12,7 +12,7 @@ if (AppConstants.platform === "macosx") {
 }
 
 ChromeUtils.defineESModuleGetters(this, {
-  NewTabUtils: "resource://gre/modules/NewTabUtils.sys.mjs",
+  NewTabUtils: "moz-src:///toolkit/modules/NewTabUtils.sys.mjs",
   PlacesTestUtils: "resource://testing-common/PlacesTestUtils.sys.mjs",
   QueryCache: "resource:///modules/asrouter/ASRouterTargeting.sys.mjs",
   SponsorProtection:

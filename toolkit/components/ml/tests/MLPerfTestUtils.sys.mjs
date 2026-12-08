@@ -35,7 +35,7 @@ import { MLTestUtils } from "resource://testing-common/MLTestUtils.sys.mjs";
 import {
   clearInterval,
   setInterval,
-} from "resource://gre/modules/Timer.sys.mjs";
+} from "moz-src:///toolkit/modules/Timer.sys.mjs";
 import { TestUtils } from "resource://testing-common/TestUtils.sys.mjs";
 
 /** The number of bytes in one mebibyte. */

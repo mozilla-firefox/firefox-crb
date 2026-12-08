@@ -11,7 +11,7 @@
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
-  HiddenBrowserManager: "resource://gre/modules/HiddenFrame.sys.mjs",
+  HiddenBrowserManager: "moz-src:///toolkit/modules/HiddenFrame.sys.mjs",
   OpenSearchParser:
     "moz-src:///toolkit/components/search/OpenSearchParser.sys.mjs",
   SearchEngineInstallError:

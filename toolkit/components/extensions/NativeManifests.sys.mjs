@@ -7,7 +7,7 @@ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
   Schemas: "resource://gre/modules/Schemas.sys.mjs",
-  WindowsRegistry: "resource://gre/modules/WindowsRegistry.sys.mjs",
+  WindowsRegistry: "moz-src:///toolkit/modules/WindowsRegistry.sys.mjs",
 });
 
 const DASHED = AppConstants.platform === "linux";

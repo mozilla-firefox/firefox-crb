@@ -8,7 +8,7 @@
 ChromeUtils.defineESModuleGetters(this, {
   CUSTOM_SEARCH_SHORTCUTS:
     "moz-src:///toolkit/components/search/SearchShortcuts.sys.mjs",
-  NewTabUtils: "resource://gre/modules/NewTabUtils.sys.mjs",
+  NewTabUtils: "moz-src:///toolkit/modules/NewTabUtils.sys.mjs",
   SEARCH_SHORTCUTS:
     "moz-src:///toolkit/components/search/SearchShortcuts.sys.mjs",
   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",

@@ -6,7 +6,7 @@ import { TelemetryControllerBase } from "resource://gre/modules/TelemetryControl
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  UpdateUtils: "resource://gre/modules/UpdateUtils.sys.mjs",
+  UpdateUtils: "moz-src:///toolkit/modules/UpdateUtils.sys.mjs",
 });
 
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;

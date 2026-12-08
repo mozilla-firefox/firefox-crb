@@ -5,7 +5,7 @@
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
-import { BrowserUtils } from "resource://gre/modules/BrowserUtils.sys.mjs";
+import { BrowserUtils } from "moz-src:///toolkit/modules/BrowserUtils.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -25,7 +25,7 @@ XPCOMUtils.defineLazyServiceGetter(
   Ci.nsIMIMEService
 );
 
-import { Integration } from "resource://gre/modules/Integration.sys.mjs";
+import { Integration } from "moz-src:///toolkit/modules/Integration.sys.mjs";
 
 Integration.downloads.defineESModuleGetter(
   lazy,
@@ -156,7 +156,7 @@ import { DownloadPaths } from "resource://gre/modules/DownloadPaths.sys.mjs";
 
 import { DownloadUtils } from "resource://gre/modules/DownloadUtils.sys.mjs";
 import { Downloads } from "resource://gre/modules/Downloads.sys.mjs";
-import { FileUtils } from "resource://gre/modules/FileUtils.sys.mjs";
+import { FileUtils } from "moz-src:///toolkit/modules/FileUtils.sys.mjs";
 
 export class nsUnknownContentTypeDialog {
   // Todo (bug 1986787): these should be private, but some are used from tests.

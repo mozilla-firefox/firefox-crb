@@ -4,7 +4,7 @@
 "use strict";
 
 const { ResetProfile } = ChromeUtils.importESModule(
-  "resource://gre/modules/ResetProfile.sys.mjs"
+  "moz-src:///toolkit/modules/ResetProfile.sys.mjs"
 );
 
 add_task(async function test_RESET_PROFILE() {

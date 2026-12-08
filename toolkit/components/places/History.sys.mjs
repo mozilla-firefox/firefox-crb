@@ -70,7 +70,7 @@
  */
 
 /**
- * @import {OpenedConnection} from "resource://gre/modules/Sqlite.sys.mjs"
+ * @import {OpenedConnection} from "moz-src:///toolkit/modules/Sqlite.sys.mjs"
  */
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";

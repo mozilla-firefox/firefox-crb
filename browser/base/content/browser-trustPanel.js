@@ -8,10 +8,10 @@ ChromeUtils.defineESModuleGetters(this, {
   BreachAlertStorage: "resource://gre/modules/BreachAlertStore.sys.mjs",
   BreachAlertsData:
     "moz-src:///toolkit/components/passwordmgr/BreachAlertsData.sys.mjs",
-  BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+  BrowserUtils: "moz-src:///toolkit/modules/BrowserUtils.sys.mjs",
   ContentBlockingAllowList:
     "moz-src:///toolkit/components/antitracking/ContentBlockingAllowList.sys.mjs",
-  E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
+  E10SUtils: "moz-src:///toolkit/modules/E10SUtils.sys.mjs",
   FX_MONITOR_OAUTH_CLIENT_ID: "resource://gre/modules/FxAccountsCommon.sys.mjs",
   identifyType:
     "moz-src:///toolkit/components/antitracking/TrackingDBService.sys.mjs",

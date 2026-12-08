@@ -66,7 +66,7 @@ To use the console API from a traditional or bootstrapped add-on, get it from th
 One exported symbol from `Console.sys.mjs` is `console`. Below is an example of how to access it, which adds a message to the Browser Console.
 
 ```JavaScript
-const { console } = ChromeUtils.importESModule("resource://gre/modules/Console.sys.mjs");
+const { console } = ChromeUtils.importESModule("moz-src:///toolkit/modules/Console.sys.mjs");
 console.log("Hello from Firefox code"); //output messages to the console
 ```
 

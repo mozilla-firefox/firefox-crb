@@ -14,7 +14,7 @@ ChromeUtils.defineLazyGetter(lazy, "logConsole", function () {
   });
 });
 ChromeUtils.defineESModuleGetters(lazy, {
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
   ObliviousHTTP: "resource://gre/modules/ObliviousHTTP.sys.mjs",
 });
 

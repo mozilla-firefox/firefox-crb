@@ -5,10 +5,10 @@
 "use strict";
 
 const { Troubleshoot } = ChromeUtils.importESModule(
-  "resource://gre/modules/Troubleshoot.sys.mjs"
+  "moz-src:///toolkit/modules/Troubleshoot.sys.mjs"
 );
 const { ResetProfile } = ChromeUtils.importESModule(
-  "resource://gre/modules/ResetProfile.sys.mjs"
+  "moz-src:///toolkit/modules/ResetProfile.sys.mjs"
 );
 const { AppConstants } = ChromeUtils.importESModule(
   "resource://gre/modules/AppConstants.sys.mjs"
@@ -17,7 +17,7 @@ const { AppConstants } = ChromeUtils.importESModule(
 ChromeUtils.defineESModuleGetters(this, {
   DownloadUtils: "resource://gre/modules/DownloadUtils.sys.mjs",
   PlacesDBUtils: "resource://gre/modules/PlacesDBUtils.sys.mjs",
-  ProcessType: "resource://gre/modules/ProcessType.sys.mjs",
+  ProcessType: "moz-src:///toolkit/modules/ProcessType.sys.mjs",
 });
 
 window.addEventListener("load", function onload() {

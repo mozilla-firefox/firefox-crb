@@ -4,7 +4,7 @@
 // See also browser/base/content/test/newtab/.
 
 const { NewTabUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/NewTabUtils.sys.mjs"
+  "moz-src:///toolkit/modules/NewTabUtils.sys.mjs"
 );
 const { PlacesTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/PlacesTestUtils.sys.mjs"

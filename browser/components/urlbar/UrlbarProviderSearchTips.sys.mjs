@@ -16,7 +16,8 @@ import {
 import { UrlbarShared } from "chrome://browser/content/urlbar/UrlbarShared.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
-  AppMenuNotifications: "resource://gre/modules/AppMenuNotifications.sys.mjs",
+  AppMenuNotifications:
+    "moz-src:///toolkit/modules/AppMenuNotifications.sys.mjs",
   DefaultBrowserCheck:
     "moz-src:///browser/components/DefaultBrowserCheck.sys.mjs",
   LaterRun: "resource:///modules/LaterRun.sys.mjs",
@@ -27,7 +28,7 @@ const lazy = XPCOMUtils.declareLazy({
   UrlbarProviderTopSites:
     "moz-src:///browser/components/urlbar/UrlbarProviderTopSites.sys.mjs",
   UrlbarResult: "chrome://browser/content/urlbar/UrlbarResult.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
   cfrFeaturesUserPref: {
     pref: "browser.newtabpage.activity-stream.asrouter.userprefs.cfr.features",
     default: true,

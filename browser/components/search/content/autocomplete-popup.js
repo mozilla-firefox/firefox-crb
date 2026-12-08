@@ -10,7 +10,7 @@
   ChromeUtils.defineESModuleGetters(lazy, {
     BrowserSearchTelemetry:
       "moz-src:///browser/components/search/BrowserSearchTelemetry.sys.mjs",
-    BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+    BrowserUtils: "moz-src:///toolkit/modules/BrowserUtils.sys.mjs",
     SearchOneOffs: "moz-src:///browser/components/search/SearchOneOffs.sys.mjs",
     SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
   });

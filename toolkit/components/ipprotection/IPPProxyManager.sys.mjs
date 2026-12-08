@@ -33,14 +33,14 @@ ChromeUtils.defineLazyGetter(
   lazy,
   "setTimeout",
   () =>
-    ChromeUtils.importESModule("resource://gre/modules/Timer.sys.mjs")
+    ChromeUtils.importESModule("moz-src:///toolkit/modules/Timer.sys.mjs")
       .setTimeout
 );
 ChromeUtils.defineLazyGetter(
   lazy,
   "clearTimeout",
   () =>
-    ChromeUtils.importESModule("resource://gre/modules/Timer.sys.mjs")
+    ChromeUtils.importESModule("moz-src:///toolkit/modules/Timer.sys.mjs")
       .clearTimeout
 );
 

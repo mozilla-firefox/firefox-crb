@@ -14,8 +14,8 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/TelemetryUtils.sys.mjs",
   openAIEngine:
     "moz-src:///browser/components/aiwindow/models/openAIEngine.sys.mjs",
-  setInterval: "resource://gre/modules/Timer.sys.mjs",
-  clearInterval: "resource://gre/modules/Timer.sys.mjs",
+  setInterval: "moz-src:///toolkit/modules/Timer.sys.mjs",
+  clearInterval: "moz-src:///toolkit/modules/Timer.sys.mjs",
   console() {
     return console.createInstance({
       logModule: "LLMTelemetry",

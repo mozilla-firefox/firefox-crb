@@ -2,7 +2,7 @@
 "use strict";
 
 const { setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 
 const { Subprocess } = ChromeUtils.importESModule(

@@ -34,7 +34,7 @@ export class MozSupportLink extends StylesMixin(HTMLAnchorElement, styles) {
   #register() {
     if (window.document.nodePrincipal?.isSystemPrincipal) {
       ChromeUtils.defineESModuleGetters(MozSupportLink, {
-        BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+        BrowserUtils: "moz-src:///toolkit/modules/BrowserUtils.sys.mjs",
       });
 
       // eslint-disable-next-line no-shadow

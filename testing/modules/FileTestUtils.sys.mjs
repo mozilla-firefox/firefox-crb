@@ -7,7 +7,7 @@
  */
 
 import { DownloadPaths } from "resource://gre/modules/DownloadPaths.sys.mjs";
-import { FileUtils } from "resource://gre/modules/FileUtils.sys.mjs";
+import { FileUtils } from "moz-src:///toolkit/modules/FileUtils.sys.mjs";
 
 import { Assert } from "resource://testing-common/Assert.sys.mjs";
 

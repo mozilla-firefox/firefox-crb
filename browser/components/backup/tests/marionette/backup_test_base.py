@@ -151,7 +151,7 @@ class BackupTestBase(MarionetteTestCase):
                 .getService(Ci.nsIToolkitProfileService);
             profileSvc.createProfile(profD, profileName, "backup-legacy-source");
             let { ProfileAge } = ChromeUtils.importESModule(
-                "resource://gre/modules/ProfileAge.sys.mjs"
+                "moz-src:///toolkit/modules/ProfileAge.sys.mjs"
             );
 
             // Manually patch times.json as createNewProfile will not do this for existing directories.
@@ -175,7 +175,7 @@ class BackupTestBase(MarionetteTestCase):
                 "resource:///modules/profiles/SelectableProfileService.sys.mjs"
             );
             const { ProfileAge } = ChromeUtils.importESModule(
-                "resource://gre/modules/ProfileAge.sys.mjs"
+                "moz-src:///toolkit/modules/ProfileAge.sys.mjs"
             );
             let newProfile = await SelectableProfileService.createNewProfile(false, null, "backup-selectable-source");
             let profileCount = (await SelectableProfileService.getAllProfiles()).length;
@@ -284,7 +284,7 @@ class BackupTestBase(MarionetteTestCase):
         source = self.run_async(
             """
             const { ProfileAge } = ChromeUtils.importESModule(
-                "resource://gre/modules/ProfileAge.sys.mjs"
+                "moz-src:///toolkit/modules/ProfileAge.sys.mjs"
             );
             let profileAge = await ProfileAge(arguments[0]);
             return profileAge.source;

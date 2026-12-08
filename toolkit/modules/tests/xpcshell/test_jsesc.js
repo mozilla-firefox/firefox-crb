@@ -2,7 +2,7 @@
  * http://creativecommons.org/publicdomain/zero/1.0/ */
 
 const { jsesc } = ChromeUtils.importESModule(
-  "resource://gre/modules/third_party/jsesc/jsesc.mjs"
+  "moz-src:///toolkit/modules/third_party/jsesc/jsesc.mjs"
 );
 
 function run_test() {

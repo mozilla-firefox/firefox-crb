@@ -29,7 +29,8 @@ const { HttpServer } = ChromeUtils.importESModule(
 );
 ChromeUtils.defineESModuleGetters(this, {
   AddonTestUtils: "resource://testing-common/AddonTestUtils.sys.mjs",
-  AppMenuNotifications: "resource://gre/modules/AppMenuNotifications.sys.mjs",
+  AppMenuNotifications:
+    "moz-src:///toolkit/modules/AppMenuNotifications.sys.mjs",
 });
 
 /* import-globals-from ../../../toolkit/mozapps/extensions/test/xpinstall/helpers_addons_install_dialogs.js */

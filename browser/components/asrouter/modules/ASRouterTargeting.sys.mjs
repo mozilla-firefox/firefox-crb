@@ -25,7 +25,7 @@ const { AppConstants } = ChromeUtils.importESModule(
 
 // eslint-disable-next-line mozilla/use-static-import
 const { NewTabUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/NewTabUtils.sys.mjs"
+  "moz-src:///toolkit/modules/NewTabUtils.sys.mjs"
 );
 
 // eslint-disable-next-line mozilla/use-static-import
@@ -84,12 +84,13 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "resource:///modules/asrouter/FeatureCalloutBroker.sys.mjs",
   FormHistory: "resource://gre/modules/FormHistory.sys.mjs",
   HomePage: "resource:///modules/HomePage.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
-  ProfileAge: "resource://gre/modules/ProfileAge.sys.mjs",
+  PrivateBrowsingUtils:
+    "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs",
+  ProfileAge: "moz-src:///toolkit/modules/ProfileAge.sys.mjs",
   PushService: PUSH_SERVICE_SYS_MJS,
-  Region: "resource://gre/modules/Region.sys.mjs",
+  Region: "moz-src:///toolkit/modules/Region.sys.mjs",
   ReinstallCheck: "moz-src:///browser/components/ReinstallCheck.sys.mjs",
-  ResetProfile: "resource://gre/modules/ResetProfile.sys.mjs",
+  ResetProfile: "moz-src:///toolkit/modules/ResetProfile.sys.mjs",
   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
   // eslint-disable-next-line mozilla/no-browser-refs-in-toolkit
   SelectableProfileService:

@@ -7,7 +7,7 @@
 ChromeUtils.defineESModuleGetters(this, {
   ActionsProviderQuickActions:
     "moz-src:///browser/components/urlbar/ActionsProviderQuickActions.sys.mjs",
-  ResetProfile: "resource://gre/modules/ResetProfile.sys.mjs",
+  ResetProfile: "moz-src:///toolkit/modules/ResetProfile.sys.mjs",
   UpdateService: "resource://gre/modules/UpdateService.sys.mjs",
   UrlbarProviderActionsSearchMode:
     "moz-src:///browser/components/urlbar/UrlbarProviderActionsSearchMode.sys.mjs",

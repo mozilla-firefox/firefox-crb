@@ -6,10 +6,10 @@ Rejects usage of `Preferences.sys.mjs`, which is deprecated. Use
 ## Examples of incorrect code for this rule
 
 ```js
-import { Preferences } from "resource://gre/modules/Preferences.sys.mjs";
+import { Preferences } from "moz-src:///toolkit/modules/Preferences.sys.mjs";
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  Preferences: "resource://gre/modules/Preferences.sys.mjs",
+  Preferences: "moz-src:///toolkit/modules/Preferences.sys.mjs",
 });
 ```
 

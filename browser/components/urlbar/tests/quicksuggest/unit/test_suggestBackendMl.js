@@ -8,7 +8,7 @@
 
 ChromeUtils.defineESModuleGetters(this, {
   MLSuggest: "moz-src:///browser/components/urlbar/private/MLSuggest.sys.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
 });
 
 const ML_PREFS = ["browser.ml.enable", "quicksuggest.mlEnabled"];

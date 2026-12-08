@@ -7,7 +7,7 @@ import {
   clearTimeout,
   setInterval,
   setTimeout,
-} from "resource://gre/modules/Timer.sys.mjs";
+} from "moz-src:///toolkit/modules/Timer.sys.mjs";
 
 import { getFxAccountsSingleton } from "resource://gre/modules/FxAccounts.sys.mjs";
 import { FxAccountsConfig } from "resource://gre/modules/FxAccountsConfig.sys.mjs";

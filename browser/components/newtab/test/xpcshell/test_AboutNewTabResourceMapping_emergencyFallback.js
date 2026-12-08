@@ -10,7 +10,7 @@ const { AboutNewTabResourceMapping } = ChromeUtils.importESModule(
 );
 
 const { FileUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/FileUtils.sys.mjs"
+  "moz-src:///toolkit/modules/FileUtils.sys.mjs"
 );
 
 const { sinon } = ChromeUtils.importESModule(

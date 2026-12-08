@@ -589,7 +589,7 @@ class TestFirefoxRefresh(MarionetteTestCase):
             """
             let resolve = arguments[arguments.length - 1]
             let { ProfileAge } = ChromeUtils.importESModule(
-              "resource://gre/modules/ProfileAge.sys.mjs"
+              "moz-src:///toolkit/modules/ProfileAge.sys.mjs"
             );
             ProfileAge().then(age => age.source).then(resolve)
             """
@@ -630,7 +630,7 @@ class TestFirefoxRefresh(MarionetteTestCase):
             """
             let resolve = arguments[arguments.length - 1];
             let { ProfileAge } = ChromeUtils.importESModule(
-              "resource://gre/modules/ProfileAge.sys.mjs"
+              "moz-src:///toolkit/modules/ProfileAge.sys.mjs"
             );
 
             ProfileAge().then(times => {
@@ -648,7 +648,7 @@ class TestFirefoxRefresh(MarionetteTestCase):
           global.LoginInfo = Components.Constructor("@mozilla.org/login-manager/loginInfo;1", "nsILoginInfo", "init");
           global.profSvc = Cc["@mozilla.org/toolkit/profile-service;1"].getService(Ci.nsIToolkitProfileService);
           global.Preferences = ChromeUtils.importESModule(
-            "resource://gre/modules/Preferences.sys.mjs"
+            "moz-src:///toolkit/modules/Preferences.sys.mjs"
           ).Preferences;
           global.FormHistory = ChromeUtils.importESModule(
             "resource://gre/modules/FormHistory.sys.mjs"

@@ -5,7 +5,7 @@
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  UrlUtils: "resource://gre/modules/UrlUtils.sys.mjs",
+  UrlUtils: "moz-src:///toolkit/modules/UrlUtils.sys.mjs",
 });
 
 ChromeUtils.defineLazyGetter(

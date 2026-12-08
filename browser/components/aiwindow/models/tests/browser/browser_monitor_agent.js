@@ -27,7 +27,7 @@ const { MonitorStore } = ChromeUtils.importESModule(
 );
 
 const { IndexedDB } = ChromeUtils.importESModule(
-  "resource://gre/modules/IndexedDB.sys.mjs"
+  "moz-src:///toolkit/modules/IndexedDB.sys.mjs"
 );
 
 const { PURPOSES } = ChromeUtils.importESModule(

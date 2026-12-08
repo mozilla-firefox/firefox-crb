@@ -31,7 +31,7 @@ const lazy = {};
  * @type {Integration}
  */
 var Integration = ChromeUtils.importESModule(
-  "resource://gre/modules/Integration.sys.mjs"
+  "moz-src:///toolkit/modules/Integration.sys.mjs"
 ).Integration;
 Integration.downloads.defineESModuleGetter(
   lazy,
@@ -49,7 +49,7 @@ if (Cc["@mozilla.org/gio-service;1"]) {
 }
 
 var { FileUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/FileUtils.sys.mjs"
+  "moz-src:///toolkit/modules/FileUtils.sys.mjs"
 );
 
 var Downloads = ChromeUtils.importESModule(

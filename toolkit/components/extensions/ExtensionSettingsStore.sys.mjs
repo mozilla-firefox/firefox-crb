@@ -41,7 +41,7 @@ import { ExtensionParent } from "resource://gre/modules/ExtensionParent.sys.mjs"
 
 const lazy = XPCOMUtils.declareLazy({
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
-  JSONFile: "resource://gre/modules/JSONFile.sys.mjs",
+  JSONFile: "moz-src:///toolkit/modules/JSONFile.sys.mjs",
 });
 
 // Defined for readability of precedence and selection code.  keyInfo.selected will be

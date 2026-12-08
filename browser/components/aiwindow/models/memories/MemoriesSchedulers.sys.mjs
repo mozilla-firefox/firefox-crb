@@ -6,8 +6,8 @@
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
-  setInterval: "resource://gre/modules/Timer.sys.mjs",
-  clearInterval: "resource://gre/modules/Timer.sys.mjs",
+  setInterval: "moz-src:///toolkit/modules/Timer.sys.mjs",
+  clearInterval: "moz-src:///toolkit/modules/Timer.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   MemoriesManager:
     "moz-src:///browser/components/aiwindow/models/memories/MemoriesManager.sys.mjs",

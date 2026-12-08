@@ -9,7 +9,8 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   PageDataSchema:
     "moz-src:///browser/components/pagedata/PageDataSchema.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  PrivateBrowsingUtils:
+    "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs",
 });
 
 // We defer any attempt to check for page data for a short time after a page

@@ -5,7 +5,7 @@
 "use strict";
 
 const { DateNormalizationUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/DateNormalizationUtils.sys.mjs"
+  "moz-src:///toolkit/modules/DateNormalizationUtils.sys.mjs"
 );
 
 add_task(function test_normalizeMonth() {

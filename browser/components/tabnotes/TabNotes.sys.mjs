@@ -2,9 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/** @import { OpenedConnection } from "resource://gre/modules/Sqlite.sys.mjs" */
+/** @import { OpenedConnection } from "moz-src:///toolkit/modules/Sqlite.sys.mjs" */
 
-import { Sqlite } from "resource://gre/modules/Sqlite.sys.mjs";
+import { Sqlite } from "moz-src:///toolkit/modules/Sqlite.sys.mjs";
 
 /**
  * @param {string} url

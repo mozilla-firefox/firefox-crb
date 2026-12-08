@@ -4,11 +4,12 @@
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 import { PromptUtils } from "resource://gre/modules/PromptUtils.sys.mjs";
-import { BrowserUtils } from "resource://gre/modules/BrowserUtils.sys.mjs";
+import { BrowserUtils } from "moz-src:///toolkit/modules/BrowserUtils.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  ClipboardContextMenu: "resource://gre/modules/ClipboardContextMenu.sys.mjs",
+  ClipboardContextMenu:
+    "moz-src:///toolkit/modules/ClipboardContextMenu.sys.mjs",
 });
 
 const {

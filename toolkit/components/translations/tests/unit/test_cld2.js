@@ -568,7 +568,7 @@ const kTestPairs = [
 ];
 
 const { setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 let { LanguageDetector, workerManager } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/translations/LanguageDetector.sys.mjs"

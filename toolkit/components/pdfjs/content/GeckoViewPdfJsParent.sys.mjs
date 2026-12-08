@@ -18,7 +18,8 @@ import { GeckoViewActorParent } from "resource://gre/modules/GeckoViewActorParen
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   PdfJsTelemetry: "resource://pdf.js/PdfJsTelemetry.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  PrivateBrowsingUtils:
+    "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs",
 });
 
 class FindHandler {

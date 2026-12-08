@@ -11,7 +11,7 @@ var { DefaultMap, DefaultWeakMap } = ExtensionUtils;
 
 const lazy = XPCOMUtils.declareLazy({
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
-  ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
+  ShortcutUtils: "moz-src:///toolkit/modules/ShortcutUtils.sys.mjs",
   StartupCache: "resource://gre/modules/ExtensionParent.sys.mjs",
   contentPolicyService: {
     service: "@mozilla.org/addons/content-policy;1",

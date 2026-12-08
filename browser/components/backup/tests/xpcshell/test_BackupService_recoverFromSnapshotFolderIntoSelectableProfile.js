@@ -10,7 +10,7 @@ const { ArchiveUtils } = ChromeUtils.importESModule(
   "moz-src:///browser/components/backup/ArchiveUtils.sys.mjs"
 );
 const { JsonSchema } = ChromeUtils.importESModule(
-  "resource://gre/modules/JsonSchema.sys.mjs"
+  "moz-src:///toolkit/modules/JsonSchema.sys.mjs"
 );
 
 /**

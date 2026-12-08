@@ -13,7 +13,7 @@ const lazy = XPCOMUtils.declareLazy({
   FeatureCalloutBroker:
     "resource:///modules/asrouter/FeatureCalloutBroker.sys.mjs",
   InfoBar: "resource:///modules/asrouter/InfoBar.sys.mjs",
-  JsonSchema: "resource://gre/modules/JsonSchema.sys.mjs",
+  JsonSchema: "moz-src:///toolkit/modules/JsonSchema.sys.mjs",
   MessageLoaderUtils: "resource:///modules/asrouter/ASRouter.sys.mjs",
   SidebarChatBotPromo:
     "resource:///modules/asrouter/SidebarChatBotPromo.sys.mjs",

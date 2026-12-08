@@ -15,7 +15,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SCORE_INCREMENT_MEDIUM: "resource://services-sync/constants.sys.mjs",
   Svc: "resource://services-sync/util.sys.mjs",
   extensionStorageSync: "resource://gre/modules/ExtensionStorageSync.sys.mjs",
-  setupLoggerForTarget: "resource://gre/modules/AppServicesTracing.sys.mjs",
+  setupLoggerForTarget: "moz-src:///toolkit/modules/AppServicesTracing.sys.mjs",
   storageSyncService:
     "resource://gre/modules/ExtensionStorageComponents.sys.mjs",
 

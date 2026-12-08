@@ -46,7 +46,7 @@ import { LoginManagerStorage } from "resource://passwordmgr/passwordstorage.sys.
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  setupLoggerForTarget: "resource://gre/modules/AppServicesTracing.sys.mjs",
+  setupLoggerForTarget: "moz-src:///toolkit/modules/AppServicesTracing.sys.mjs",
 });
 
 // Sync and many tests rely on having an time that is rounded to the nearest

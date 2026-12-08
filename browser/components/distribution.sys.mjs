@@ -348,7 +348,7 @@ DistributionCustomizer.prototype = {
     }
 
     let { ProfileAge } = ChromeUtils.importESModule(
-      "resource://gre/modules/ProfileAge.sys.mjs"
+      "moz-src:///toolkit/modules/ProfileAge.sys.mjs"
     );
     let profileAge = await ProfileAge();
     let resetDate = await profileAge.reset;

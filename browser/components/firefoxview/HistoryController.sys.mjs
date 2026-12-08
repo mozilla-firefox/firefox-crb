@@ -15,7 +15,7 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/places/history/HistoryDateRegistry.sys.mjs",
   PlacesQuery: "resource://gre/modules/PlacesQuery.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
-  ProfileAge: "resource://gre/modules/ProfileAge.sys.mjs",
+  ProfileAge: "moz-src:///toolkit/modules/ProfileAge.sys.mjs",
 });
 
 const HAS_IMPORTED_HISTORY_PREF = "browser.migrate.interactions.history";

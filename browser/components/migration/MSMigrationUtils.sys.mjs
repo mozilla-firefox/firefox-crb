@@ -9,7 +9,7 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
-  WindowsRegistry: "resource://gre/modules/WindowsRegistry.sys.mjs",
+  WindowsRegistry: "moz-src:///toolkit/modules/WindowsRegistry.sys.mjs",
 });
 
 const EDGE_FAVORITES = "AC\\MicrosoftEdge\\User\\Default\\Favorites";

@@ -7,13 +7,13 @@ const kModalHighlightPref = "findbar.modalHighlight";
 import {
   initSound,
   playSound,
-} from "resource://gre/modules/FinderSound.sys.mjs";
+} from "moz-src:///toolkit/modules/FinderSound.sys.mjs";
 
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  GetClipboardSearchString: "resource://gre/modules/Finder.sys.mjs",
-  Rect: "resource://gre/modules/Geometry.sys.mjs",
+  GetClipboardSearchString: "moz-src:///toolkit/modules/Finder.sys.mjs",
+  Rect: "moz-src:///toolkit/modules/Geometry.sys.mjs",
 });
 
 export function FinderParent(browser) {

@@ -15,8 +15,8 @@ ChromeUtils.defineESModuleGetters(this, {
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   AddonSettings: "resource://gre/modules/addons/AddonSettings.sys.mjs",
-  CertUtils: "resource://gre/modules/CertUtils.sys.mjs",
-  ServiceRequest: "resource://gre/modules/ServiceRequest.sys.mjs",
+  CertUtils: "moz-src:///toolkit/modules/CertUtils.sys.mjs",
+  ServiceRequest: "moz-src:///toolkit/modules/ServiceRequest.sys.mjs",
 });
 
 const { sinon } = ChromeUtils.importESModule(

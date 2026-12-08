@@ -415,7 +415,7 @@ addDebuggerToGlobal(globalThis);
     };
 
     const Timer = ChromeUtils.importESModule(
-      "resource://gre/modules/Timer.sys.mjs"
+      "moz-src:///toolkit/modules/Timer.sys.mjs"
     );
 
     const setImmediate = function (callback) {

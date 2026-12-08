@@ -76,7 +76,7 @@ var WindowListener = {
   setupWindow(win) {
     win.nativeConsole = win.console;
     let { ConsoleAPI } = ChromeUtils.importESModule(
-      "resource://gre/modules/Console.sys.mjs"
+      "moz-src:///toolkit/modules/Console.sys.mjs"
     );
     win.console = new ConsoleAPI();
     // Add createInstance to the native wrapper so that it can be called from

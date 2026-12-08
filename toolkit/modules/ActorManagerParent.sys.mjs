@@ -18,10 +18,10 @@ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 let JSPROCESSACTORS = {
   AsyncPrefs: {
     parent: {
-      esModuleURI: "resource://gre/modules/AsyncPrefs.sys.mjs",
+      esModuleURI: "moz-src:///toolkit/modules/AsyncPrefs.sys.mjs",
     },
     child: {
-      esModuleURI: "resource://gre/modules/AsyncPrefs.sys.mjs",
+      esModuleURI: "moz-src:///toolkit/modules/AsyncPrefs.sys.mjs",
     },
     safeForUntrustedWebProcess: true,
   },

@@ -10,7 +10,7 @@ const { AsyncShutdown } = ChromeUtils.importESModule(
   "resource://gre/modules/AsyncShutdown.sys.mjs"
 );
 const { IndexedDB } = ChromeUtils.importESModule(
-  "resource://gre/modules/IndexedDB.sys.mjs"
+  "moz-src:///toolkit/modules/IndexedDB.sys.mjs"
 );
 const { MAX_HISTORY_ENTRIES } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/agents/Monitor.sys.mjs"

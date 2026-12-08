@@ -43,7 +43,7 @@ const { addDebuggerToGlobal } = ChromeUtils.importESModule(
   "moz-src:///devtools/platform/jsdebugger.sys.mjs"
 );
 const { console } = ChromeUtils.importESModule(
-  "resource://gre/modules/Console.sys.mjs"
+  "moz-src:///toolkit/modules/Console.sys.mjs"
 );
 
 // This defines 'Debugger' in this Scratchpad;

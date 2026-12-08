@@ -70,7 +70,7 @@ const PING_COUNT = 1000;
 const PING_TIMEOUT_MS = 200;
 
 var { clearTimeout, setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 
 let gMetrics = {};

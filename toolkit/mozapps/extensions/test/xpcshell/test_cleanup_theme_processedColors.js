@@ -10,7 +10,7 @@
 const THEME_ID = "theme@tests.mozilla.org";
 
 const { JSONFile } = ChromeUtils.importESModule(
-  "resource://gre/modules/JSONFile.sys.mjs"
+  "moz-src:///toolkit/modules/JSONFile.sys.mjs"
 );
 const { LightweightThemeManager } = ChromeUtils.importESModule(
   "resource://gre/modules/LightweightThemeManager.sys.mjs"

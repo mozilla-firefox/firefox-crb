@@ -5,7 +5,7 @@ const { EXIT_CODE } = ChromeUtils.importESModule(
   "resource://gre/modules/BackgroundTasksManager.sys.mjs"
 );
 const { setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 
 /**

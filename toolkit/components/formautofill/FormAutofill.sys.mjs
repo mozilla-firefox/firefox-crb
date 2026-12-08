@@ -4,7 +4,7 @@
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
-import { Region } from "resource://gre/modules/Region.sys.mjs";
+import { Region } from "moz-src:///toolkit/modules/Region.sys.mjs";
 import { AddressMetaDataLoader } from "resource://gre/modules/shared/AddressMetaDataLoader.sys.mjs";
 
 const lazy = {};
@@ -278,7 +278,7 @@ export const FormAutofill = {
     };
 
     let { ConsoleAPI } = ChromeUtils.importESModule(
-      "resource://gre/modules/Console.sys.mjs"
+      "moz-src:///toolkit/modules/Console.sys.mjs"
     );
     return new ConsoleAPI({
       maxLogLevelPref: "extensions.formautofill.loglevel",

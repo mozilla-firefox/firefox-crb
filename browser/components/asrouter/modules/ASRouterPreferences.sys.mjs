@@ -90,7 +90,7 @@ export class _ASRouterPreferences {
     ChromeUtils.defineLazyGetter(this, "console", () => {
       let { ConsoleAPI } = ChromeUtils.importESModule(
         /* eslint-disable mozilla/use-console-createInstance */
-        "resource://gre/modules/Console.sys.mjs"
+        "moz-src:///toolkit/modules/Console.sys.mjs"
       );
       let consoleOptions = {
         maxLogLevel: "error",

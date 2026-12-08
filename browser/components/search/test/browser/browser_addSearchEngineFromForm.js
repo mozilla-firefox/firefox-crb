@@ -4,7 +4,7 @@
 "use strict";
 
 const { SpellCheckHelper } = ChromeUtils.importESModule(
-  "resource://gre/modules/InlineSpellChecker.sys.mjs"
+  "moz-src:///toolkit/modules/InlineSpellChecker.sys.mjs"
 );
 
 ChromeUtils.defineLazyGetter(this, "UrlbarTestUtils", () => {

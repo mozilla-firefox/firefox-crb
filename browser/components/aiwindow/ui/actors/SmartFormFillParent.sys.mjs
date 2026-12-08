@@ -10,7 +10,7 @@ const lazy = XPCOMUtils.declareLazy({
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   FORM_REVIEW_ERRORS:
     "chrome://browser/content/aiwindow/modules/SmartFormFillConstants.mjs",
-  Region: "resource://gre/modules/Region.sys.mjs",
+  Region: "moz-src:///toolkit/modules/Region.sys.mjs",
   NonPrivateTabs: "resource:///modules/OpenTabs.sys.mjs",
   SmartFormFillController:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartFormFillController.sys.mjs",

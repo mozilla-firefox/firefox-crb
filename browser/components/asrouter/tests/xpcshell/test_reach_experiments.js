@@ -2,7 +2,7 @@
    http://creativecommons.org/publicdomain/zero/1.0/ */
 
 const { ObjectUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/ObjectUtils.sys.mjs"
+  "moz-src:///toolkit/modules/ObjectUtils.sys.mjs"
 );
 
 const MESSAGES = [

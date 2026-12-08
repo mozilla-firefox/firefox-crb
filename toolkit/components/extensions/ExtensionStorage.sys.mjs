@@ -9,7 +9,7 @@ const { DefaultWeakMap, ExtensionError } = ExtensionUtils;
 
 const lazy = XPCOMUtils.declareLazy({
   ExtensionCommon: "resource://gre/modules/ExtensionCommon.sys.mjs",
-  JSONFile: "resource://gre/modules/JSONFile.sys.mjs",
+  JSONFile: "moz-src:///toolkit/modules/JSONFile.sys.mjs",
   enforceSessionQuota: {
     pref: "webextensions.storage.session.enforceQuota",
     default: false,
@@ -89,7 +89,7 @@ function serialize(name, anonymizedName, value) {
   return value;
 }
 
-/** @import {JSONFile} from "resource://gre/modules/JSONFile.sys.mjs" */
+/** @import {JSONFile} from "moz-src:///toolkit/modules/JSONFile.sys.mjs" */
 
 export var ExtensionStorage = {
   /** @type {Map<string, Promise<JSONFile>>} */

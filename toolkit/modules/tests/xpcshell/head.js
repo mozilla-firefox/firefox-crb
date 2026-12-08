@@ -3,9 +3,9 @@
 
 ChromeUtils.defineESModuleGetters(this, {
   AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
-  FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
-  Preferences: "resource://gre/modules/Preferences.sys.mjs",
-  Sqlite: "resource://gre/modules/Sqlite.sys.mjs",
+  FileUtils: "moz-src:///toolkit/modules/FileUtils.sys.mjs",
+  Preferences: "moz-src:///toolkit/modules/Preferences.sys.mjs",
+  Sqlite: "moz-src:///toolkit/modules/Sqlite.sys.mjs",
   TestUtils: "resource://testing-common/TestUtils.sys.mjs",
 });
 

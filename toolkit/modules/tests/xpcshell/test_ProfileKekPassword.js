@@ -4,7 +4,7 @@
 "use strict";
 
 const { ProfileKekPassword } = ChromeUtils.importESModule(
-  "resource://gre/modules/ProfileKekPassword.sys.mjs"
+  "moz-src:///toolkit/modules/ProfileKekPassword.sys.mjs"
 );
 
 const PREF = "security.lockstore.unlock.enabled";

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { WebChannelBroker } from "resource://gre/modules/WebChannel.sys.mjs";
+import { WebChannelBroker } from "moz-src:///toolkit/modules/WebChannel.sys.mjs";
 
 // Note: ERRNO 1 deprecated and unused.
 // We used to err for cases where the child did not send a principal,

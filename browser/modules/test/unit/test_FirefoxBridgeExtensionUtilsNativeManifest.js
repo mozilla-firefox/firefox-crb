@@ -7,7 +7,7 @@ const { AppConstants } = ChromeUtils.importESModule(
   "resource://gre/modules/AppConstants.sys.mjs"
 );
 const { FileUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/FileUtils.sys.mjs"
+  "moz-src:///toolkit/modules/FileUtils.sys.mjs"
 );
 const { FirefoxBridgeExtensionUtils } = ChromeUtils.importESModule(
   "resource:///modules/FirefoxBridgeExtensionUtils.sys.mjs"

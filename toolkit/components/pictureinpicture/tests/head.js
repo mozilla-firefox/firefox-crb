@@ -527,7 +527,7 @@ async function getToggleClientRect(
   let args = { videoID, toggleID: toggleStyles.rootID };
   return SpecialPowers.spawn(browser, [args], async args => {
     const { Rect } = ChromeUtils.importESModule(
-      "resource://gre/modules/Geometry.sys.mjs"
+      "moz-src:///toolkit/modules/Geometry.sys.mjs"
     );
 
     let { videoID, toggleID } = args;

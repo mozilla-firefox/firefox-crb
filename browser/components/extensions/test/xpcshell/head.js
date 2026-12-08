@@ -12,7 +12,7 @@ ChromeUtils.defineESModuleGetters(this, {
   ExtensionData: "resource://gre/modules/Extension.sys.mjs",
   ExtensionTestUtils:
     "resource://testing-common/ExtensionXPCShellUtils.sys.mjs",
-  FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
+  FileUtils: "moz-src:///toolkit/modules/FileUtils.sys.mjs",
   HttpServer: "resource://testing-common/httpd.sys.mjs",
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
   Schemas: "resource://gre/modules/Schemas.sys.mjs",

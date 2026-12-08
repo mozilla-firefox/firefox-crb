@@ -11,22 +11,22 @@ const {
   GMPInstallManager,
   GMPInstallManagerTestUtils,
 } = ChromeUtils.importESModule(
-  "resource://gre/modules/GMPInstallManager.sys.mjs"
+  "moz-src:///toolkit/modules/GMPInstallManager.sys.mjs"
 );
 const { AppConstants } = ChromeUtils.importESModule(
   "resource://gre/modules/AppConstants.sys.mjs"
 );
 const { setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 const { HttpServer } = ChromeUtils.importESModule(
   "resource://testing-common/httpd.sys.mjs"
 );
 const { UpdateUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/UpdateUtils.sys.mjs"
+  "moz-src:///toolkit/modules/UpdateUtils.sys.mjs"
 );
 const { GMPPrefs, OPEN_H264_ID } = ChromeUtils.importESModule(
-  "resource://gre/modules/GMPUtils.sys.mjs"
+  "moz-src:///toolkit/modules/GMPUtils.sys.mjs"
 );
 const { ProductAddonCheckerTestUtils } = ChromeUtils.importESModule(
   "resource://gre/modules/addons/ProductAddonChecker.sys.mjs"

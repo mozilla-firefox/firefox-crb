@@ -5,7 +5,7 @@
 "use strict";
 
 const { Rect } = ChromeUtils.importESModule(
-  "resource://gre/modules/Geometry.sys.mjs"
+  "moz-src:///toolkit/modules/Geometry.sys.mjs"
 );
 
 /**

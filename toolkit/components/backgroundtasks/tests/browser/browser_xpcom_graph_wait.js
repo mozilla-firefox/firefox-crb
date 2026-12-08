@@ -30,7 +30,7 @@ const backgroundtaskPhases = {
         "resource://gre/modules/AppConstants.sys.mjs",
         "resource://gre/modules/AsyncShutdown.sys.mjs",
         "resource://gre/modules/BackgroundTasksManager.sys.mjs",
-        "resource://gre/modules/Console.sys.mjs",
+        "moz-src:///toolkit/modules/Console.sys.mjs",
         "resource://gre/modules/EnterprisePolicies.sys.mjs",
         "resource://gre/modules/EnterprisePoliciesParent.sys.mjs",
         "resource://gre/modules/XPCOMUtils.sys.mjs",
@@ -103,7 +103,7 @@ const backgroundtaskPhases = {
         "resource:///modules/backgroundtasks/BackgroundTask_wait.sys.mjs",
 
         "moz-src:///dom/console/ConsoleAPIStorage.sys.mjs",
-        "resource://gre/modules/Timer.sys.mjs",
+        "moz-src:///toolkit/modules/Timer.sys.mjs",
 
         // We have a profile marker for this, even though it failed to load!
         "resource://gre/modules/backgroundtasks/BackgroundTask_wait.sys.mjs",

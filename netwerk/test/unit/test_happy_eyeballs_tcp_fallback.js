@@ -9,7 +9,7 @@ const { AppConstants } = ChromeUtils.importESModule(
 );
 
 var { setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 
 const { NodeHTTPSServer } = ChromeUtils.importESModule(

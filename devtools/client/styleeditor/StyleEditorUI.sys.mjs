@@ -41,7 +41,7 @@ loader.lazyRequireGetter(
 );
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
+  FileUtils: "moz-src:///toolkit/modules/FileUtils.sys.mjs",
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
   LocalModeMappings:
     "resource://devtools/client/framework/LocalModeMappings.sys.mjs",

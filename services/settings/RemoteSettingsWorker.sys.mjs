@@ -7,7 +7,10 @@
  */
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
-import { setTimeout, clearTimeout } from "resource://gre/modules/Timer.sys.mjs";
+import {
+  setTimeout,
+  clearTimeout,
+} from "moz-src:///toolkit/modules/Timer.sys.mjs";
 
 const lazy = {};
 

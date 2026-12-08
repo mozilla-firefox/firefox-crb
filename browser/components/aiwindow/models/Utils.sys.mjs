@@ -5,7 +5,10 @@
  */
 
 import { openAIEngine } from "moz-src:///browser/components/aiwindow/models/openAIEngine.sys.mjs";
-import { clearTimeout, setTimeout } from "resource://gre/modules/Timer.sys.mjs";
+import {
+  clearTimeout,
+  setTimeout,
+} from "moz-src:///toolkit/modules/Timer.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 // Re-exported for back-compat with existing tests that import openAIEngine

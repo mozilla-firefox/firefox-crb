@@ -9,7 +9,7 @@
 /* import-globals-from head_channels.js */
 
 ChromeUtils.defineESModuleGetters(this, {
-  ObjectUtils: "resource://gre/modules/ObjectUtils.sys.mjs",
+  ObjectUtils: "moz-src:///toolkit/modules/ObjectUtils.sys.mjs",
 });
 
 const {

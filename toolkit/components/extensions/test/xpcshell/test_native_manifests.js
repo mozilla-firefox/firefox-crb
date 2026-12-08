@@ -7,7 +7,7 @@ const { NativeManifests } = ChromeUtils.importESModule(
   "resource://gre/modules/NativeManifests.sys.mjs"
 );
 const { FileUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/FileUtils.sys.mjs"
+  "moz-src:///toolkit/modules/FileUtils.sys.mjs"
 );
 const { Schemas } = ChromeUtils.importESModule(
   "resource://gre/modules/Schemas.sys.mjs"

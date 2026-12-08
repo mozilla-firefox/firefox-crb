@@ -1,5 +1,5 @@
 ChromeUtils.defineESModuleGetters(this, {
-  Sqlite: "resource://gre/modules/Sqlite.sys.mjs",
+  Sqlite: "moz-src:///toolkit/modules/Sqlite.sys.mjs",
 });
 
 const selectDownloads = `

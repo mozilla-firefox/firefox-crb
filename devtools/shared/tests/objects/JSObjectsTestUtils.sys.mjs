@@ -2,7 +2,7 @@
  * http://creativecommons.org/publicdomain/zero/1.0/
  */
 
-import { ObjectUtils } from "resource://gre/modules/ObjectUtils.sys.mjs";
+import { ObjectUtils } from "moz-src:///toolkit/modules/ObjectUtils.sys.mjs";
 import { TEST_PAGE_HTML, CONTEXTS, AllObjects } from "resource://testing-common/AllJavascriptTypes.mjs";
 import { AddonTestUtils } from "resource://testing-common/AddonTestUtils.sys.mjs"
 

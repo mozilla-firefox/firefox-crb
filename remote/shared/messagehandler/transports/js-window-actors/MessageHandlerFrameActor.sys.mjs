@@ -5,7 +5,7 @@
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  ActorManagerParent: "resource://gre/modules/ActorManagerParent.sys.mjs",
+  ActorManagerParent: "moz-src:///toolkit/modules/ActorManagerParent.sys.mjs",
 
   Log: "chrome://remote/content/shared/Log.sys.mjs",
   RemoteAgent: "chrome://remote/content/components/RemoteAgent.sys.mjs",

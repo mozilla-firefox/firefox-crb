@@ -6,7 +6,7 @@
 /* General Partial MAR File Patch Apply Test */
 
 const { setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 
 const { BackgroundTasksTestUtils } = ChromeUtils.importESModule(

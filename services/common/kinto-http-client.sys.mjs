@@ -16,13 +16,13 @@
  */
 
 /* eslint @typescript-eslint/no-unused-vars: off */
-import { setTimeout, clearTimeout } from "resource://gre/modules/Timer.sys.mjs";
+import { setTimeout, clearTimeout } from "moz-src:///toolkit/modules/Timer.sys.mjs";
 
 /*
  * Version 17.0.0 - f643998
  */
 
-import { EventEmitter } from "resource://gre/modules/EventEmitter.sys.mjs";
+import { EventEmitter } from "moz-src:///toolkit/modules/EventEmitter.sys.mjs";
 
 /******************************************************************************
 Copyright (c) Microsoft Corporation.

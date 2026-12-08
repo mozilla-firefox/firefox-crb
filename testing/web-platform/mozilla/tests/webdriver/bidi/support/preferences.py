@@ -11,7 +11,7 @@ async def clear_pref(bidi_session, chrome_context, pref_name):
     await bidi_session.script.call_function(
         function_declaration="""prefName => {
             const { Preferences } = ChromeUtils.importESModule(
-                "resource://gre/modules/Preferences.sys.mjs"
+                "moz-src:///toolkit/modules/Preferences.sys.mjs"
             );
             Preferences.reset(prefName);
         }
@@ -30,7 +30,7 @@ async def get_pref(bidi_session, chrome_context, pref_name):
     result = await bidi_session.script.call_function(
         function_declaration="""prefName => {
             const { Preferences } = ChromeUtils.importESModule(
-              "resource://gre/modules/Preferences.sys.mjs"
+              "moz-src:///toolkit/modules/Preferences.sys.mjs"
             );
 
             return JSON.stringify(Preferences.get(prefName, null));
@@ -59,7 +59,7 @@ async def set_pref(bidi_session, chrome_context, pref_name, pref_value):
     await bidi_session.script.call_function(
         function_declaration="""(prefName, json) => {
             const { Preferences } = ChromeUtils.importESModule(
-              "resource://gre/modules/Preferences.sys.mjs"
+              "moz-src:///toolkit/modules/Preferences.sys.mjs"
             );
 
             const prefValue = JSON.parse(json);

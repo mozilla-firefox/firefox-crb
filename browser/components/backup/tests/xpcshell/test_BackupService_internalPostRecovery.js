@@ -58,7 +58,7 @@ add_task(async function test_internal_post_recovery() {
   );
 
   let { ProfileAge } = ChromeUtils.importESModule(
-    "resource://gre/modules/ProfileAge.sys.mjs"
+    "moz-src:///toolkit/modules/ProfileAge.sys.mjs"
   );
   let profileAge = await ProfileAge();
   expectedRestoreAttributes.intermediate_profile_creation_date =

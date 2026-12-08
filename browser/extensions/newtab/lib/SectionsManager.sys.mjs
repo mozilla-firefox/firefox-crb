@@ -12,7 +12,7 @@
 
 // eslint-disable-next-line mozilla/use-static-import
 const { EventEmitter } = ChromeUtils.importESModule(
-  "resource://gre/modules/EventEmitter.sys.mjs"
+  "moz-src:///toolkit/modules/EventEmitter.sys.mjs"
 );
 import {
   actionCreators as ac,

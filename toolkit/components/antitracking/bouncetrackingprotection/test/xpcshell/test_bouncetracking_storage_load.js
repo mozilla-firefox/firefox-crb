@@ -8,7 +8,7 @@ https://creativecommons.org/publicdomain/zero/1.0/ */
 // the loaded state.
 
 const { Sqlite } = ChromeUtils.importESModule(
-  "resource://gre/modules/Sqlite.sys.mjs"
+  "moz-src:///toolkit/modules/Sqlite.sys.mjs"
 );
 
 const TYPE_BOUNCE_TRACKER = 0;

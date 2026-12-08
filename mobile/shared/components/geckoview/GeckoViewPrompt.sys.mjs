@@ -7,7 +7,7 @@ import { GeckoViewUtils } from "resource://gre/modules/GeckoViewUtils.sys.mjs";
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  DeferredTask: "resource://gre/modules/DeferredTask.sys.mjs",
+  DeferredTask: "moz-src:///toolkit/modules/DeferredTask.sys.mjs",
   GeckoViewPrompter:
     "moz-src:///mobile/shared/components/geckoview/GeckoViewPrompter.sys.mjs",
   GeckoViewClipboardPermission:

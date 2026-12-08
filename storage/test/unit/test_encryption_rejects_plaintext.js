@@ -13,7 +13,7 @@
 // encryption off.
 
 const { Sqlite } = ChromeUtils.importESModule(
-  "resource://gre/modules/Sqlite.sys.mjs"
+  "moz-src:///toolkit/modules/Sqlite.sys.mjs"
 );
 
 add_task(async function test_encryption_rejects_foreign_plaintext_database() {

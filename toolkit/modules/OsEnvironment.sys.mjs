@@ -7,7 +7,7 @@ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  WindowsRegistry: "resource://gre/modules/WindowsRegistry.sys.mjs",
+  WindowsRegistry: "moz-src:///toolkit/modules/WindowsRegistry.sys.mjs",
 });
 
 export let OsEnvironment = {

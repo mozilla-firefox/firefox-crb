@@ -16,7 +16,7 @@ ChromeUtils.defineESModuleGetters(this, {
     "resource://testing-common/PerTestCoverageUtils.sys.mjs",
   SessionStore:
     "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
 });
 
 XPCOMUtils.defineLazyServiceGetter(
@@ -402,7 +402,7 @@ TalosPowersService.prototype = {
 
     dumpAboutSupport(arg, callback) {
       const { Troubleshoot } = ChromeUtils.importESModule(
-        "resource://gre/modules/Troubleshoot.sys.mjs"
+        "moz-src:///toolkit/modules/Troubleshoot.sys.mjs"
       );
       Troubleshoot.snapshot().then(snapshot => {
         dump("about:support\t" + JSON.stringify(snapshot) + "\n");

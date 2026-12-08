@@ -16,7 +16,7 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   PlacesPreviews: "resource://gre/modules/PlacesPreviews.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
-  Sqlite: "resource://gre/modules/Sqlite.sys.mjs",
+  Sqlite: "moz-src:///toolkit/modules/Sqlite.sys.mjs",
 });
 
 export var PlacesDBUtils = {

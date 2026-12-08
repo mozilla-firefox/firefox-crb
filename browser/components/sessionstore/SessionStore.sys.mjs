@@ -323,7 +323,7 @@ const WARN_LEVEL_FORGET_SAVED_GROUP_REASONS = new Set([
   "deferred-session-restored",
 ]);
 
-import { PrivateBrowsingUtils } from "resource://gre/modules/PrivateBrowsingUtils.sys.mjs";
+import { PrivateBrowsingUtils } from "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs";
 
 import { TabMetrics } from "moz-src:///browser/components/tabbrowser/TabMetrics.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
@@ -338,23 +338,25 @@ const lazy = XPCOMUtils.declareLazy({
   AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   DevToolsShim: "chrome://devtools-startup/content/DevToolsShim.sys.mjs",
-  E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
+  E10SUtils: "moz-src:///toolkit/modules/E10SUtils.sys.mjs",
   HomePage: "resource:///modules/HomePage.sys.mjs",
-  JsonSchema: "resource://gre/modules/JsonSchema.sys.mjs",
-  PrivacyFilter: "resource://gre/modules/sessionstore/PrivacyFilter.sys.mjs",
+  JsonSchema: "moz-src:///toolkit/modules/JsonSchema.sys.mjs",
+  PrivacyFilter:
+    "moz-src:///toolkit/modules/sessionstore/PrivacyFilter.sys.mjs",
   sessionStoreLogger:
     "moz-src:///browser/components/sessionstore/SessionLogger.sys.mjs",
   RunState: "moz-src:///browser/components/sessionstore/RunState.sys.mjs",
   SessionCookies:
     "moz-src:///browser/components/sessionstore/SessionCookies.sys.mjs",
   SessionFile: "moz-src:///browser/components/sessionstore/SessionFile.sys.mjs",
-  SessionHistory: "resource://gre/modules/sessionstore/SessionHistory.sys.mjs",
+  SessionHistory:
+    "moz-src:///toolkit/modules/sessionstore/SessionHistory.sys.mjs",
   SessionSaver:
     "moz-src:///browser/components/sessionstore/SessionSaver.sys.mjs",
   SessionStartup:
     "moz-src:///browser/components/sessionstore/SessionStartup.sys.mjs",
   SessionStoreHelper:
-    "resource://gre/modules/sessionstore/SessionStoreHelper.sys.mjs",
+    "moz-src:///toolkit/modules/sessionstore/SessionStoreHelper.sys.mjs",
   TabAttributes:
     "moz-src:///browser/components/sessionstore/TabAttributes.sys.mjs",
   TabCrashHandler: "resource:///modules/ContentCrashHandlers.sys.mjs",
@@ -365,7 +367,7 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/sessionstore/TabStateCache.sys.mjs",
   TabStateFlusher:
     "moz-src:///browser/components/sessionstore/TabStateFlusher.sys.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
   blankURI: () => Services.io.newURI("about:blank"),
   gRestoreWindowsToVirtualDesktop: {
     pref: "browser.sessionstore.restore_windows_to_virtual_desktop",

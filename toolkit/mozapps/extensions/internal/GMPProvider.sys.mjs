@@ -11,9 +11,9 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   AddonManagerPrivate: "resource://gre/modules/AddonManager.sys.mjs",
-  GMPInstallManager: "resource://gre/modules/GMPInstallManager.sys.mjs",
-  Log: "resource://gre/modules/Log.sys.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  GMPInstallManager: "moz-src:///toolkit/modules/GMPInstallManager.sys.mjs",
+  Log: "moz-src:///toolkit/modules/Log.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
 });
 
 import {
@@ -22,7 +22,7 @@ import {
   OPEN_H264_ID,
   WIDEVINE_L1_ID,
   WIDEVINE_L3_ID,
-} from "resource://gre/modules/GMPUtils.sys.mjs";
+} from "moz-src:///toolkit/modules/GMPUtils.sys.mjs";
 
 const SEC_IN_A_DAY = 24 * 60 * 60;
 // How long to wait after a user enabled EME before attempting to download CDMs.

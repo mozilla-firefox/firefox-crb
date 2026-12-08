@@ -21,14 +21,14 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   ADDRESS_SCHEMA_VERSION: "resource://autofill/FormAutofillStorageBase.sys.mjs",
-  Log: "resource://gre/modules/Log.sys.mjs",
+  Log: "moz-src:///toolkit/modules/Log.sys.mjs",
   RustAutofillAddressesAdapter:
     "resource://autofill/RustAutofillAddressStorage.sys.mjs",
   RustAutofillCreditCardsAdapter:
     "resource://autofill/RustAutofillCreditCardStorage.sys.mjs",
   RustAutofillStore: "resource://autofill/RustAutofillStore.sys.mjs",
   formAutofillStorage: "resource://autofill/FormAutofillStorage.sys.mjs",
-  setupLoggerForTarget: "resource://gre/modules/AppServicesTracing.sys.mjs",
+  setupLoggerForTarget: "moz-src:///toolkit/modules/AppServicesTracing.sys.mjs",
 });
 
 // A helper to sanitize address and creditcard records suitable for logging.

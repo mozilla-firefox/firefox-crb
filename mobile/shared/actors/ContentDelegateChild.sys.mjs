@@ -8,8 +8,8 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   ManifestObtainer: "moz-src:///dom/manifest/ManifestObtainer.sys.mjs",
-  SelectionUtils: "resource://gre/modules/SelectionUtils.sys.mjs",
-  SpellCheckHelper: "resource://gre/modules/InlineSpellChecker.sys.mjs",
+  SelectionUtils: "moz-src:///toolkit/modules/SelectionUtils.sys.mjs",
+  SpellCheckHelper: "moz-src:///toolkit/modules/InlineSpellChecker.sys.mjs",
 });
 
 const MAX_TEXT_LENGTH = 4096;

@@ -5,12 +5,12 @@
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  ContentDOMReference: "resource://gre/modules/ContentDOMReference.sys.mjs",
-  DeferredTask: "resource://gre/modules/DeferredTask.sys.mjs",
+  ContentDOMReference: "moz-src:///toolkit/modules/ContentDOMReference.sys.mjs",
+  DeferredTask: "moz-src:///toolkit/modules/DeferredTask.sys.mjs",
   KEYBOARD_CONTROLS:
     "moz-src:///toolkit/components/pictureinpicture/PictureInPictureControls.sys.mjs",
   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
-  Rect: "resource://gre/modules/Geometry.sys.mjs",
+  Rect: "moz-src:///toolkit/modules/Geometry.sys.mjs",
   TOGGLE_POLICIES:
     "moz-src:///toolkit/components/pictureinpicture/PictureInPictureControls.sys.mjs",
   TOGGLE_POLICY_STRINGS:
@@ -19,7 +19,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { WebVTT } from "moz-src:///dom/media/webvtt/vtt.sys.mjs";
-import { setTimeout, clearTimeout } from "resource://gre/modules/Timer.sys.mjs";
+import {
+  setTimeout,
+  clearTimeout,
+} from "moz-src:///toolkit/modules/Timer.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 XPCOMUtils.defineLazyPreferenceGetter(

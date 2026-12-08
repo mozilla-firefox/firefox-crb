@@ -13,7 +13,9 @@ ChromeUtils.importESModule(
 
 // Need to import ActorManagerParent.sys.mjs so that the actors are initialized
 // before running extension XPCShell tests.
-ChromeUtils.importESModule("resource://gre/modules/ActorManagerParent.sys.mjs");
+ChromeUtils.importESModule(
+  "moz-src:///toolkit/modules/ActorManagerParent.sys.mjs"
+);
 
 const lazy = {};
 

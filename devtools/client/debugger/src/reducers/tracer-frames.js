@@ -8,7 +8,7 @@ const {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  BinarySearch: "resource://gre/modules/BinarySearch.sys.mjs",
+  BinarySearch: "moz-src:///toolkit/modules/BinarySearch.sys.mjs",
 });
 
 export const NO_SEARCH_VALUE = Symbol("no-search-value");

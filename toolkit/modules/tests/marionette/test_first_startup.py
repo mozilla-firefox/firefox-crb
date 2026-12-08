@@ -26,7 +26,7 @@ class TestFirstStartup(MarionetteTestCase):
         self.marionette.set_context("chrome")
         firstStartupInittedSuccessfully = self.marionette.execute_script(
             """
-          const { FirstStartup } = ChromeUtils.importESModule("resource://gre/modules/FirstStartup.sys.mjs");
+          const { FirstStartup } = ChromeUtils.importESModule("moz-src:///toolkit/modules/FirstStartup.sys.mjs");
           return FirstStartup.state == FirstStartup.SUCCESS
         """
         )
@@ -46,7 +46,7 @@ class TestFirstStartup(MarionetteTestCase):
         self.marionette.set_context("chrome")
         firstStartupSkipped = self.marionette.execute_script(
             """
-          const { FirstStartup } = ChromeUtils.importESModule("resource://gre/modules/FirstStartup.sys.mjs");
+          const { FirstStartup } = ChromeUtils.importESModule("moz-src:///toolkit/modules/FirstStartup.sys.mjs");
           return FirstStartup.state == FirstStartup.NOT_STARTED
         """
         )

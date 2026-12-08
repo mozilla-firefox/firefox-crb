@@ -10,7 +10,7 @@ ChromeUtils.defineESModuleGetters(this, {
     "resource://gre/modules/PlacesSemanticHistoryManager.sys.mjs",
   PlacesSemanticHistoryDatabase:
     "resource://gre/modules/PlacesSemanticHistoryDatabase.sys.mjs",
-  Region: "resource://gre/modules/Region.sys.mjs",
+  Region: "moz-src:///toolkit/modules/Region.sys.mjs",
 });
 
 ChromeUtils.defineLazyGetter(this, "QuickSuggestTestUtils", () => {

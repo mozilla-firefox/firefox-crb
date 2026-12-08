@@ -8,10 +8,10 @@ var { XPCOMUtils } = ChromeUtils.importESModule(
   "resource://gre/modules/XPCOMUtils.sys.mjs"
 );
 var { ObjectUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/ObjectUtils.sys.mjs"
+  "moz-src:///toolkit/modules/ObjectUtils.sys.mjs"
 );
 var { FormLikeFactory } = ChromeUtils.importESModule(
-  "resource://gre/modules/FormLikeFactory.sys.mjs"
+  "moz-src:///toolkit/modules/FormLikeFactory.sys.mjs"
 );
 var { FormAutofillHandler } = ChromeUtils.importESModule(
   "resource://gre/modules/shared/FormAutofillHandler.sys.mjs"
@@ -42,7 +42,7 @@ ChromeUtils.defineESModuleGetters(this, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   AddonManagerPrivate: "resource://gre/modules/AddonManager.sys.mjs",
   ExtensionParent: "resource://gre/modules/ExtensionParent.sys.mjs",
-  FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
+  FileUtils: "moz-src:///toolkit/modules/FileUtils.sys.mjs",
 });
 
 {

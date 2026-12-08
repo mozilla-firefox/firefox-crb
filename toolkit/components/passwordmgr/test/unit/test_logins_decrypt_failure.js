@@ -196,7 +196,7 @@ add_task(
     victim.QueryInterface(Ci.nsILoginMetaInfo);
 
     const { Sqlite } = ChromeUtils.importESModule(
-      "resource://gre/modules/Sqlite.sys.mjs"
+      "moz-src:///toolkit/modules/Sqlite.sys.mjs"
     );
     const db = await Sqlite.openConnection({
       path: PathUtils.join(PathUtils.profileDir, "logins.db"),

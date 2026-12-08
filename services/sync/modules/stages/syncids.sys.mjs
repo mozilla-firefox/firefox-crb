@@ -8,7 +8,7 @@
  * legacy engine choices; existing meta/global entries remain authoritative.
  */
 
-import { Log } from "resource://gre/modules/Log.sys.mjs";
+import { Log } from "moz-src:///toolkit/modules/Log.sys.mjs";
 import { WBORecord } from "resource://services-sync/record.sys.mjs";
 import { VERSION_OUT_OF_DATE } from "resource://services-sync/constants.sys.mjs";
 

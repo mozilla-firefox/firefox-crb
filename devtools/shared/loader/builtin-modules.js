@@ -184,22 +184,34 @@ function lazyGlobal(name, getter) {
 // Lazily define a few things so that the corresponding modules are only loaded
 // when used.
 lazyGlobal("clearTimeout", () => {
-  return ChromeUtils.importESModule("resource://gre/modules/Timer.sys.mjs", {
-    global: "contextual",
-  }).clearTimeout;
+  return ChromeUtils.importESModule(
+    "moz-src:///toolkit/modules/Timer.sys.mjs",
+    {
+      global: "contextual",
+    }
+  ).clearTimeout;
 });
 lazyGlobal("setTimeout", () => {
-  return ChromeUtils.importESModule("resource://gre/modules/Timer.sys.mjs", {
-    global: "contextual",
-  }).setTimeout;
+  return ChromeUtils.importESModule(
+    "moz-src:///toolkit/modules/Timer.sys.mjs",
+    {
+      global: "contextual",
+    }
+  ).setTimeout;
 });
 lazyGlobal("clearInterval", () => {
-  return ChromeUtils.importESModule("resource://gre/modules/Timer.sys.mjs", {
-    global: "contextual",
-  }).clearInterval;
+  return ChromeUtils.importESModule(
+    "moz-src:///toolkit/modules/Timer.sys.mjs",
+    {
+      global: "contextual",
+    }
+  ).clearInterval;
 });
 lazyGlobal("setInterval", () => {
-  return ChromeUtils.importESModule("resource://gre/modules/Timer.sys.mjs", {
-    global: "contextual",
-  }).setInterval;
+  return ChromeUtils.importESModule(
+    "moz-src:///toolkit/modules/Timer.sys.mjs",
+    {
+      global: "contextual",
+    }
+  ).setInterval;
 });

@@ -10,7 +10,7 @@
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
+  FileUtils: "moz-src:///toolkit/modules/FileUtils.sys.mjs",
   NetworkOverride:
     "resource://devtools/shared/network-observer/NetworkOverride.sys.mjs",
 });

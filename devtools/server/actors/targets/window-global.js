@@ -38,7 +38,8 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(
   lazy,
   {
-    PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+    PrivateBrowsingUtils:
+      "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs",
     WEBEXTENSION_FALLBACK_DOC_URL:
       "resource://devtools/server/actors/watcher/browsing-context-helpers.sys.mjs",
     getAddonIdForWindowGlobal:

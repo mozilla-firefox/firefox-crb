@@ -15,8 +15,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   FilterExpressions:
     "resource://gre/modules/components-utils/FilterExpressions.sys.mjs",
   TelemetryEnvironment: "resource://gre/modules/TelemetryEnvironment.sys.mjs",
-  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  clearTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
 });
 
 const DEFAULT_TIMEOUT = 5000;

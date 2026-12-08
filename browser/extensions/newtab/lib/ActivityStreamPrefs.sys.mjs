@@ -14,7 +14,7 @@ const { AppConstants } = ChromeUtils.importESModule(
 );
 // eslint-disable-next-line mozilla/use-static-import
 const { Preferences } = ChromeUtils.importESModule(
-  "resource://gre/modules/Preferences.sys.mjs"
+  "moz-src:///toolkit/modules/Preferences.sys.mjs"
 );
 
 // Preferences is its own prototype, so tsc sees its methods only as statics

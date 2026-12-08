@@ -14,7 +14,7 @@ const { AddonManager } = ChromeUtils.importESModule(
   { global: "shared" }
 );
 const { FileUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/FileUtils.sys.mjs",
+  "moz-src:///toolkit/modules/FileUtils.sys.mjs",
   { global: "contextual" }
 );
 

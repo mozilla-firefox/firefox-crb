@@ -7,7 +7,7 @@ const { WindowsInstallsInfo } = ChromeUtils.importESModule(
   "resource://gre/modules/components-utils/WindowsInstallsInfo.sys.mjs"
 );
 const { FileUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/FileUtils.sys.mjs"
+  "moz-src:///toolkit/modules/FileUtils.sys.mjs"
 );
 
 async function makeTestDir() {

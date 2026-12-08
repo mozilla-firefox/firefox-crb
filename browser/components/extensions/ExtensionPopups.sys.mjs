@@ -10,7 +10,7 @@ const lazy = XPCOMUtils.declareLazy({
   CustomizableUI:
     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
   ExtensionParent: "resource://gre/modules/ExtensionParent.sys.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
 
   // Delay defaults to 500 ms via modules/libpref/init/all.js, for all builds:
   delayBeforeEnablingButtons: { pref: "security.notification_enable_delay" },

@@ -14,7 +14,7 @@ XPCOMUtils.defineLazyServiceGetter(
 );
 
 ChromeUtils.defineLazyGetter(lazy, "Timer", () =>
-  ChromeUtils.importESModule("resource://gre/modules/Timer.sys.mjs")
+  ChromeUtils.importESModule("moz-src:///toolkit/modules/Timer.sys.mjs")
 );
 
 /**

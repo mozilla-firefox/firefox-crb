@@ -1,7 +1,7 @@
 "use strict";
 
 const { BrowserUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/BrowserUtils.sys.mjs"
+  "moz-src:///toolkit/modules/BrowserUtils.sys.mjs"
 );
 const { EnrollmentsContext, MatchStatus } = ChromeUtils.importESModule(
   "resource://nimbus/lib/RemoteSettingsExperimentLoader.sys.mjs"

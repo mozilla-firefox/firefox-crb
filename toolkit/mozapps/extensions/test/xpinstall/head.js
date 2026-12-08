@@ -315,7 +315,7 @@ var Harness = {
         // AddonInstall install method doesn't get resolved until the dialog
         // is explicitly dismissed).
         const { AppMenuNotifications } = ChromeUtils.importESModule(
-          "resource://gre/modules/AppMenuNotifications.sys.mjs"
+          "moz-src:///toolkit/modules/AppMenuNotifications.sys.mjs"
         );
         let notification = AppMenuNotifications.activeNotification;
         if (notification?.id === "addon-installed") {

@@ -4,7 +4,10 @@
 
 import { Database } from "resource://services-settings/Database.sys.mjs";
 import { RemoteSettings } from "resource://services-settings/remote-settings.sys.mjs";
-import { clearTimeout, setTimeout } from "resource://gre/modules/Timer.sys.mjs";
+import {
+  clearTimeout,
+  setTimeout,
+} from "moz-src:///toolkit/modules/Timer.sys.mjs";
 
 const COLLECTION_NAME = "content-classifier-lists";
 

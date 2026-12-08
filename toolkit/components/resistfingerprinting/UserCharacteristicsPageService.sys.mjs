@@ -7,10 +7,10 @@
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  HiddenBrowserManager: "resource://gre/modules/HiddenFrame.sys.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
-  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
-  ProcessType: "resource://gre/modules/ProcessType.sys.mjs",
+  HiddenBrowserManager: "moz-src:///toolkit/modules/HiddenFrame.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
+  clearTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
+  ProcessType: "moz-src:///toolkit/modules/ProcessType.sys.mjs",
 });
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";

@@ -4,7 +4,7 @@
 "use strict";
 
 const { HiddenBrowserManager } = ChromeUtils.importESModule(
-  "resource://gre/modules/HiddenFrame.sys.mjs"
+  "moz-src:///toolkit/modules/HiddenFrame.sys.mjs"
 );
 
 add_task(async function test_windowless_browser_child_does_not_paint() {

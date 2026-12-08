@@ -5,10 +5,10 @@
 // other aspects of this.
 
 const { LogManager } = ChromeUtils.importESModule(
-  "resource://gre/modules/LogManager.sys.mjs"
+  "moz-src:///toolkit/modules/LogManager.sys.mjs"
 );
 const { Log } = ChromeUtils.importESModule(
-  "resource://gre/modules/Log.sys.mjs"
+  "moz-src:///toolkit/modules/Log.sys.mjs"
 );
 const logManagerDefaultOptions = {
   logFileSubDirectoryEntries: ["weave", "logs"],

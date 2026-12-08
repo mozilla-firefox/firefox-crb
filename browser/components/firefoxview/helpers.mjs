@@ -6,8 +6,8 @@ const lazy = {};
 const loggersByName = new Map();
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
-  Log: "resource://gre/modules/Log.sys.mjs",
+  BrowserUtils: "moz-src:///toolkit/modules/BrowserUtils.sys.mjs",
+  Log: "moz-src:///toolkit/modules/Log.sys.mjs",
   PlacesUIUtils: "moz-src:///browser/components/places/PlacesUIUtils.sys.mjs",
   AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
 });

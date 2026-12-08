@@ -97,7 +97,7 @@ add_task(async function test_rankTopSites_reuses_order_without_scoring() {
     "resource://newtab/lib/SmartShortcutsRanker/RankShortcuts.mjs"
   );
   const { NewTabUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/NewTabUtils.sys.mjs"
+    "moz-src:///toolkit/modules/NewTabUtils.sys.mjs"
   );
   await NewTabUtils.init();
   const sandbox = sinon.createSandbox();
@@ -224,7 +224,7 @@ add_task(async function test_weightedSampleTopSites_no_guid_last() {
   attachLocalWorker(provider, Worker);
   // We are going to stub a database call
   const { NewTabUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/NewTabUtils.sys.mjs"
+    "moz-src:///toolkit/modules/NewTabUtils.sys.mjs"
   );
 
   await NewTabUtils.init();
@@ -284,7 +284,7 @@ add_task(
     );
     const provider = new Ranker.RankShortcutsProvider();
     const { NewTabUtils } = ChromeUtils.importESModule(
-      "resource://gre/modules/NewTabUtils.sys.mjs"
+      "moz-src:///toolkit/modules/NewTabUtils.sys.mjs"
     );
 
     await NewTabUtils.init();
@@ -390,7 +390,7 @@ add_task(
       "resource://newtab/lib/SmartShortcutsRanker/RankShortcutsWorkerClass.mjs"
     );
     const { NewTabUtils } = ChromeUtils.importESModule(
-      "resource://gre/modules/NewTabUtils.sys.mjs"
+      "moz-src:///toolkit/modules/NewTabUtils.sys.mjs"
     );
     await NewTabUtils.init();
 
@@ -605,7 +605,7 @@ add_task(
     };
 
     const { NewTabUtils } = ChromeUtils.importESModule(
-      "resource://gre/modules/NewTabUtils.sys.mjs"
+      "moz-src:///toolkit/modules/NewTabUtils.sys.mjs"
     );
     await NewTabUtils.init();
     sandbox
@@ -643,7 +643,7 @@ add_task(async function test_rankTopSites_uses_trainhop_tau() {
   );
   const provider = new Ranker.RankShortcutsProvider();
   const { NewTabUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/NewTabUtils.sys.mjs"
+    "moz-src:///toolkit/modules/NewTabUtils.sys.mjs"
   );
 
   await NewTabUtils.init();
@@ -1373,7 +1373,7 @@ add_task(async function test_rankshortcuts_queries_returning_nothing() {
     "resource://newtab/lib/SmartShortcutsRanker/RankShortcuts.mjs"
   );
   const { NewTabUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/NewTabUtils.sys.mjs"
+    "moz-src:///toolkit/modules/NewTabUtils.sys.mjs"
   );
   await NewTabUtils.init();
 
@@ -1482,7 +1482,7 @@ add_task(async function test_rankshortcuts_no_topsites_inputs() {
     "resource://newtab/lib/SmartShortcutsRanker/RankShortcuts.mjs"
   );
   const { NewTabUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/NewTabUtils.sys.mjs"
+    "moz-src:///toolkit/modules/NewTabUtils.sys.mjs"
   );
   await NewTabUtils.init();
 
@@ -1542,7 +1542,7 @@ add_task(async function test_rankTopSites_sql_pipeline_happy_path() {
     "resource://newtab/lib/SmartShortcutsRanker/RankShortcutsWorkerClass.mjs"
   );
   const { NewTabUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/NewTabUtils.sys.mjs"
+    "moz-src:///toolkit/modules/NewTabUtils.sys.mjs"
   );
 
   await NewTabUtils.init();
@@ -2231,7 +2231,7 @@ add_task(async function test_rankTopSites_feature_matrix() {
     "resource://newtab/lib/SmartShortcutsRanker/RankShortcutsWorkerClass.mjs"
   );
   const { NewTabUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/NewTabUtils.sys.mjs"
+    "moz-src:///toolkit/modules/NewTabUtils.sys.mjs"
   );
   const { sinon } = ChromeUtils.importESModule(
     "resource://testing-common/Sinon.sys.mjs"
@@ -2545,7 +2545,7 @@ add_task(async function test_rankTopSites_old_rollout_payload_keeps_weights() {
     "resource://newtab/lib/SmartShortcutsRanker/RankShortcuts.mjs"
   );
   const { NewTabUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/NewTabUtils.sys.mjs"
+    "moz-src:///toolkit/modules/NewTabUtils.sys.mjs"
   );
   await NewTabUtils.init();
 
@@ -2716,7 +2716,7 @@ async function withLocalRanking({ cache = {}, interactions = {} }, testFn) {
     "resource://newtab/lib/SmartShortcutsRanker/RankShortcutsWorkerClass.mjs"
   );
   const { NewTabUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/NewTabUtils.sys.mjs"
+    "moz-src:///toolkit/modules/NewTabUtils.sys.mjs"
   );
   await NewTabUtils.init();
 
@@ -3012,7 +3012,7 @@ add_task(async function test_rankTopSites_proposed_state_stays_isolated() {
     "resource://newtab/lib/SmartShortcutsRanker/RankShortcutsWorkerClass.mjs"
   );
   const { NewTabUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/NewTabUtils.sys.mjs"
+    "moz-src:///toolkit/modules/NewTabUtils.sys.mjs"
   );
   await NewTabUtils.init();
 
@@ -3188,7 +3188,7 @@ add_task(async function test_rankTopSites_gates_runtime_thom_weight_and_eta() {
   );
   const provider = new Ranker.RankShortcutsProvider();
   const { NewTabUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/NewTabUtils.sys.mjs"
+    "moz-src:///toolkit/modules/NewTabUtils.sys.mjs"
   );
 
   await NewTabUtils.init();
@@ -3456,7 +3456,7 @@ add_task(async function test_computeCtr2_default_priors() {
     "resource://newtab/lib/SmartShortcutsRanker/RankShortcuts.mjs"
   );
   const { NewTabUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/NewTabUtils.sys.mjs"
+    "moz-src:///toolkit/modules/NewTabUtils.sys.mjs"
   );
   const sandbox = sinon.createSandbox();
   const stub = sandbox
@@ -3492,7 +3492,7 @@ add_task(async function test_computeCtr2_empirical_priors() {
     "resource://newtab/lib/SmartShortcutsRanker/RankShortcuts.mjs"
   );
   const { NewTabUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/NewTabUtils.sys.mjs"
+    "moz-src:///toolkit/modules/NewTabUtils.sys.mjs"
   );
   const sandbox = sinon.createSandbox();
   const stub = sandbox.stub(
@@ -3564,7 +3564,7 @@ add_task(async function test_computeCtr2_cold_start_blend() {
     "resource://newtab/lib/SmartShortcutsRanker/RankShortcuts.mjs"
   );
   const { NewTabUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/NewTabUtils.sys.mjs"
+    "moz-src:///toolkit/modules/NewTabUtils.sys.mjs"
   );
   const sandbox = sinon.createSandbox();
   const stub = sandbox.stub(
@@ -3598,7 +3598,7 @@ add_task(async function test_computeCtr2_floor_and_fallback() {
     "resource://newtab/lib/SmartShortcutsRanker/RankShortcuts.mjs"
   );
   const { NewTabUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/NewTabUtils.sys.mjs"
+    "moz-src:///toolkit/modules/NewTabUtils.sys.mjs"
   );
   const sandbox = sinon.createSandbox();
   const stub = sandbox.stub(

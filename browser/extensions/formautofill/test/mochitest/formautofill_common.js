@@ -19,7 +19,7 @@ const { FormAutofillUtils } = SpecialPowers.ChromeUtils.importESModule(
 );
 
 const { OSKeyStore } = SpecialPowers.ChromeUtils.importESModule(
-  "resource://gre/modules/OSKeyStore.sys.mjs"
+  "moz-src:///toolkit/modules/OSKeyStore.sys.mjs"
 );
 
 async function sleep(ms = 500, reason = "Intentionally wait for UI ready") {

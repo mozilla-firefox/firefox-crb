@@ -7,7 +7,7 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+  BrowserUtils: "moz-src:///toolkit/modules/BrowserUtils.sys.mjs",
 });
 
 export class FindBarChild extends JSWindowActorChild {
@@ -21,7 +21,7 @@ export class FindBarChild extends JSWindowActorChild {
 
     ChromeUtils.defineLazyGetter(this, "FindBarContent", () => {
       const { FindBarContent } = ChromeUtils.importESModule(
-        "resource://gre/modules/FindBarContent.sys.mjs"
+        "moz-src:///toolkit/modules/FindBarContent.sys.mjs"
       );
 
       let findBarContent = new FindBarContent(this);

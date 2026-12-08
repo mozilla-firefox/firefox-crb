@@ -4,7 +4,7 @@
 /* globals window */ // We are running in a document.
 
 const { DeferredTask } = ChromeUtils.importESModule(
-  "resource://gre/modules/DeferredTask.sys.mjs"
+  "moz-src:///toolkit/modules/DeferredTask.sys.mjs"
 );
 
 const task1 = new DeferredTask(

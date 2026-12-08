@@ -15,7 +15,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   Database: "resource://services-settings/Database.sys.mjs",
   IDBHelpers: "resource://services-settings/IDBHelpers.sys.mjs",
   KintoHttpClient: "resource://services-common/kinto-http-client.sys.mjs",
-  ObjectUtils: "resource://gre/modules/ObjectUtils.sys.mjs",
+  ObjectUtils: "moz-src:///toolkit/modules/ObjectUtils.sys.mjs",
   RemoteSettingsWorker:
     "resource://services-settings/RemoteSettingsWorker.sys.mjs",
   RemoteSettings: "resource://services-settings/remote-settings.sys.mjs",

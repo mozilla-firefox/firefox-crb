@@ -15,7 +15,7 @@ const EXIT_CODE = {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
   // eslint-disable-next-line mozilla/no-browser-refs-in-toolkit
   ShellService: "moz-src:///browser/components/shell/ShellService.sys.mjs",
   WindowsInstallsInfo:
@@ -26,7 +26,7 @@ XPCOMUtils.defineLazyServiceGetters(lazy, {
 });
 ChromeUtils.defineLazyGetter(lazy, "log", () => {
   let { ConsoleAPI } = ChromeUtils.importESModule(
-    "resource://gre/modules/Console.sys.mjs"
+    "moz-src:///toolkit/modules/Console.sys.mjs"
   );
   let consoleOptions = {
     maxLogLevel: "error",

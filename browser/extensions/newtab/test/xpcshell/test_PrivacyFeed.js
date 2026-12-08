@@ -16,7 +16,7 @@ ChromeUtils.defineESModuleGetters(this, {
     "moz-src:///browser/components/protections/PrivacyMetricsService.sys.mjs",
   SpecialMessageActions:
     "resource://messaging-system/lib/SpecialMessageActions.sys.mjs",
-  Sqlite: "resource://gre/modules/Sqlite.sys.mjs",
+  Sqlite: "moz-src:///toolkit/modules/Sqlite.sys.mjs",
   sinon: "resource://testing-common/Sinon.sys.mjs",
 });
 

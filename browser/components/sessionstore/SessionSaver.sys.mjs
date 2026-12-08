@@ -7,7 +7,7 @@ import {
   clearTimeout,
   requestIdleCallback,
   setTimeout,
-} from "resource://gre/modules/Timer.sys.mjs";
+} from "moz-src:///toolkit/modules/Timer.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 
@@ -46,8 +46,10 @@ const WRAPPER_KEYWORDS = new Set([
 ]);
 
 const lazy = XPCOMUtils.declareLazy({
-  PrivacyFilter: "resource://gre/modules/sessionstore/PrivacyFilter.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  PrivacyFilter:
+    "moz-src:///toolkit/modules/sessionstore/PrivacyFilter.sys.mjs",
+  PrivateBrowsingUtils:
+    "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs",
   RunState: "moz-src:///browser/components/sessionstore/RunState.sys.mjs",
   SessionFile: "moz-src:///browser/components/sessionstore/SessionFile.sys.mjs",
   SessionStore:

@@ -4,7 +4,7 @@
 "use strict";
 
 ChromeUtils.defineESModuleGetters(this, {
-  IgnoreLists: "resource://gre/modules/IgnoreLists.sys.mjs",
+  IgnoreLists: "moz-src:///toolkit/modules/IgnoreLists.sys.mjs",
   RemoteSettings: "resource://services-settings/remote-settings.sys.mjs",
   RemoteSettingsClient:
     "resource://services-settings/RemoteSettingsClient.sys.mjs",

@@ -4,7 +4,7 @@
 "use strict";
 
 const { Region } = ChromeUtils.importESModule(
-  "resource://gre/modules/Region.sys.mjs"
+  "moz-src:///toolkit/modules/Region.sys.mjs"
 );
 
 const SUPPORTED_REGIONS_PREF = "browser.smartwindow.agent.supportedRegions";

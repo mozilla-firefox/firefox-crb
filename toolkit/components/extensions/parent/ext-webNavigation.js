@@ -11,7 +11,8 @@
 ChromeUtils.defineESModuleGetters(this, {
   ExtensionDocumentId: "resource://gre/modules/ExtensionDocumentId.sys.mjs",
   MatchURLFilters: "resource://gre/modules/MatchURLFilters.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  PrivateBrowsingUtils:
+    "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs",
   WebNavigation: "resource://gre/modules/WebNavigation.sys.mjs",
   WebNavigationFrames: "resource://gre/modules/WebNavigationFrames.sys.mjs",
 });

@@ -80,7 +80,7 @@ function promisePopupNotificationShown(name) {
 
 function promiseAppMenuNotificationShown(id) {
   const { AppMenuNotifications } = ChromeUtils.importESModule(
-    "resource://gre/modules/AppMenuNotifications.sys.mjs"
+    "moz-src:///toolkit/modules/AppMenuNotifications.sys.mjs"
   );
   return new Promise(resolve => {
     function popupshown() {

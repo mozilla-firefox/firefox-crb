@@ -7,7 +7,7 @@
 // - Schedules final DeferredTask that should run quickly at the end.
 
 const { DeferredTask } = ChromeUtils.importESModule(
-  "resource://gre/modules/DeferredTask.sys.mjs"
+  "moz-src:///toolkit/modules/DeferredTask.sys.mjs"
 );
 
 // Sanity checks: tasks that should never run.

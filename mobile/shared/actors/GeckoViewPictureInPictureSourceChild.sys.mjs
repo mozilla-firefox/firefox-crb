@@ -11,7 +11,7 @@ const { debug } = GeckoViewUtils.initLogging(
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  ContentDOMReference: "resource://gre/modules/ContentDOMReference.sys.mjs",
+  ContentDOMReference: "moz-src:///toolkit/modules/ContentDOMReference.sys.mjs",
 });
 
 export class GeckoViewPictureInPictureSourceChild extends GeckoViewActorChild {

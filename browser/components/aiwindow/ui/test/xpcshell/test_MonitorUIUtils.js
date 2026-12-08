@@ -20,7 +20,7 @@ const { PlacesTestUtils } = ChromeUtils.importESModule(
 );
 
 const { Region } = ChromeUtils.importESModule(
-  "resource://gre/modules/Region.sys.mjs"
+  "moz-src:///toolkit/modules/Region.sys.mjs"
 );
 
 const originalDelete = MonitorAgent.deleteMonitor;

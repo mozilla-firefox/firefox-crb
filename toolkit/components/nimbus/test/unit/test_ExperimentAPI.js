@@ -1,7 +1,7 @@
 "use strict";
 
 const { FirstStartup } = ChromeUtils.importESModule(
-  "resource://gre/modules/FirstStartup.sys.mjs"
+  "moz-src:///toolkit/modules/FirstStartup.sys.mjs"
 );
 const { NimbusTelemetry } = ChromeUtils.importESModule(
   "resource://nimbus/lib/Telemetry.sys.mjs"

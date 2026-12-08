@@ -20,7 +20,7 @@ import { ManifestIcons } from "moz-src:///dom/manifest/ManifestIcons.sys.mjs";
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  JSONFile: "resource://gre/modules/JSONFile.sys.mjs",
+  JSONFile: "moz-src:///toolkit/modules/JSONFile.sys.mjs",
 });
 
 /**

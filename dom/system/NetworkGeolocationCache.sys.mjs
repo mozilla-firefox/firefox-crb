@@ -8,7 +8,7 @@ import { NetworkGeoPositionObject } from "moz-src:///dom/system/NetworkGeoPositi
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  JSONFile: "resource://gre/modules/JSONFile.sys.mjs",
+  JSONFile: "moz-src:///toolkit/modules/JSONFile.sys.mjs",
 });
 
 // A cached location is only valid on the network it was obtained from, so the

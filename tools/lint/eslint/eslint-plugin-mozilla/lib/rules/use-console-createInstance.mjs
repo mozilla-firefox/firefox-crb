@@ -27,8 +27,8 @@ export default {
         }
         /* eslint-disable mozilla/use-console-createInstance */
         if (
-          node.value == "resource://gre/modules/Console.sys.mjs" ||
-          node.value == "resource://gre/modules/Log.sys.mjs"
+          node.value == "moz-src:///toolkit/modules/Console.sys.mjs" ||
+          node.value == "moz-src:///toolkit/modules/Log.sys.mjs"
         ) {
           context.report({
             node,

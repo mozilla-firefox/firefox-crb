@@ -18,9 +18,9 @@ const lazy = XPCOMUtils.declareLazy({
   ExtensionData: "resource://gre/modules/Extension.sys.mjs",
   ExtensionParent: "resource://gre/modules/ExtensionParent.sys.mjs",
   ExtensionPermissions: "resource://gre/modules/ExtensionPermissions.sys.mjs",
-  FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
-  clearInterval: "resource://gre/modules/Timer.sys.mjs",
-  setInterval: "resource://gre/modules/Timer.sys.mjs",
+  FileUtils: "moz-src:///toolkit/modules/FileUtils.sys.mjs",
+  clearInterval: "moz-src:///toolkit/modules/Timer.sys.mjs",
+  setInterval: "moz-src:///toolkit/modules/Timer.sys.mjs",
   apiManager: () => lazy.ExtensionParent.apiManager,
 });
 

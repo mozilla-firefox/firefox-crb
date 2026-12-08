@@ -4,7 +4,9 @@
 
 /* import-globals-from head_global.js */
 
-var { Log } = ChromeUtils.importESModule("resource://gre/modules/Log.sys.mjs");
+var { Log } = ChromeUtils.importESModule(
+  "moz-src:///toolkit/modules/Log.sys.mjs"
+);
 var { CommonUtils } = ChromeUtils.importESModule(
   "resource://services-common/utils.sys.mjs"
 );

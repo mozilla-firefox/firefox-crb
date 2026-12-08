@@ -5,7 +5,7 @@
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
-  PrivacyLevel: "resource://gre/modules/sessionstore/PrivacyLevel.sys.mjs",
+  PrivacyLevel: "moz-src:///toolkit/modules/sessionstore/PrivacyLevel.sys.mjs",
 });
 
 const MAX_EXPIRY = Number.MAX_SAFE_INTEGER;

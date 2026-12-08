@@ -7,7 +7,7 @@ const backgroundTaskDefaultAgent = ChromeUtils.importESModule(
   "resource://gre/modules/backgroundtasks/BackgroundTask_defaultagent.sys.mjs"
 );
 const { FileUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/FileUtils.sys.mjs"
+  "moz-src:///toolkit/modules/FileUtils.sys.mjs"
 );
 
 const IS_MSIX = Services.sysinfo.getProperty("hasWinPackageId");

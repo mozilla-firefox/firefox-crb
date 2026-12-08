@@ -44,7 +44,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PdfJsPrint: "resource://pdf.js/PdfJsPrint.sys.mjs",
   PdfJsTelemetryContent: "resource://pdf.js/PdfJsTelemetry.sys.mjs",
   PdfSandbox: "resource://pdf.js/PdfSandbox.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  PrivateBrowsingUtils:
+    "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs",
 });
 
 var Svc = {};

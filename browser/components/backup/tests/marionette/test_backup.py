@@ -97,7 +97,7 @@ class BackupTest(MarionetteTestCase):
         backupOSKeyStoreLabel = self.marionette.execute_script(
             """
           const { OSKeyStore } = ChromeUtils.importESModule(
-            "resource://gre/modules/OSKeyStore.sys.mjs"
+            "moz-src:///toolkit/modules/OSKeyStore.sys.mjs"
           );
 
           const BACKUP_OSKEYSTORE_LABEL = "test-" + Math.random().toString(36).substr(2);
@@ -124,7 +124,7 @@ class BackupTest(MarionetteTestCase):
         self.marionette.execute_script(
             """
           const { OSKeyStore } = ChromeUtils.importESModule(
-            "resource://gre/modules/OSKeyStore.sys.mjs"
+            "moz-src:///toolkit/modules/OSKeyStore.sys.mjs"
           );
 
           const BACKUP_OSKEYSTORE_LABEL = arguments[0];
@@ -164,7 +164,7 @@ class BackupTest(MarionetteTestCase):
         self.marionette.execute_async_script(
             """
            const { OSKeyStore } = ChromeUtils.importESModule(
-             "resource://gre/modules/OSKeyStore.sys.mjs"
+             "moz-src:///toolkit/modules/OSKeyStore.sys.mjs"
            );
 
            let [outerResolve] = arguments;
@@ -194,7 +194,7 @@ class BackupTest(MarionetteTestCase):
             osKeyStoreLabel,
         ] = self.marionette.execute_async_script(
             """
-          const { OSKeyStore } = ChromeUtils.importESModule("resource://gre/modules/OSKeyStore.sys.mjs");
+          const { OSKeyStore } = ChromeUtils.importESModule("moz-src:///toolkit/modules/OSKeyStore.sys.mjs");
           const { ClientID } = ChromeUtils.importESModule("resource://gre/modules/ClientID.sys.mjs");
           const { BackupService } = ChromeUtils.importESModule("moz-src:///browser/components/backup/BackupService.sys.mjs");
           let bs = BackupService.get();
@@ -278,7 +278,7 @@ class BackupTest(MarionetteTestCase):
         # Clean up the temporary OSKeyStore label
         self.marionette.execute_async_script(
             """
-          const { OSKeyStore } = ChromeUtils.importESModule("resource://gre/modules/OSKeyStore.sys.mjs");
+          const { OSKeyStore } = ChromeUtils.importESModule("moz-src:///toolkit/modules/OSKeyStore.sys.mjs");
           let [osKeyStoreLabel, outerResolve] = arguments;
 
           OSKeyStore.STORE_LABEL = osKeyStoreLabel;

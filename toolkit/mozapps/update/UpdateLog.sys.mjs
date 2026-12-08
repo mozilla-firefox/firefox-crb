@@ -31,7 +31,7 @@ const KEY_PROFILE_DIR = "ProfD";
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
+  FileUtils: "moz-src:///toolkit/modules/FileUtils.sys.mjs",
 });
 
 ChromeUtils.defineLazyGetter(

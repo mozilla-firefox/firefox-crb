@@ -8,7 +8,7 @@
 // since the extensions only exist on Windows).
 
 const { Troubleshoot } = ChromeUtils.importESModule(
-  "resource://gre/modules/Troubleshoot.sys.mjs"
+  "moz-src:///toolkit/modules/Troubleshoot.sys.mjs"
 );
 
 // Microsoft Store product IDs each codec's "Install extension" link must point

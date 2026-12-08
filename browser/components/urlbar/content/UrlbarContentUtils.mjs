@@ -88,7 +88,7 @@ export class UrlbarContentUtils {
   static isWindowPrivate(win) {
     if (!port()) {
       return ChromeUtils.importESModule(
-        "resource://gre/modules/PrivateBrowsingUtils.sys.mjs"
+        "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs"
       ).PrivateBrowsingUtils.isWindowPrivate(win);
     }
     return port().isWindowPrivate;
@@ -230,7 +230,7 @@ export class UrlbarContentUtils {
   static whereToOpenLink(event) {
     if (!port()) {
       return ChromeUtils.importESModule(
-        "resource://gre/modules/BrowserUtils.sys.mjs"
+        "moz-src:///toolkit/modules/BrowserUtils.sys.mjs"
       ).BrowserUtils.whereToOpenLink(event, false, false);
     }
     return port().whereToOpenLink(event);
@@ -248,7 +248,7 @@ export class UrlbarContentUtils {
   static willLoadInBackground(where, params) {
     if (!port()) {
       return ChromeUtils.importESModule(
-        "resource://gre/modules/BrowserUtils.sys.mjs"
+        "moz-src:///toolkit/modules/BrowserUtils.sys.mjs"
       ).BrowserUtils.willLoadInBackground(where, params);
     }
     return port().willLoadInBackground(where, params);

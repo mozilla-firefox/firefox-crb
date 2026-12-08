@@ -7,7 +7,7 @@ const { PinnableSitesProvider } = ChromeUtils.importESModule(
   "resource:///modules/asrouter/PinnableSitesProvider.sys.mjs"
 );
 const { NewTabUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/NewTabUtils.sys.mjs"
+  "moz-src:///toolkit/modules/NewTabUtils.sys.mjs"
 );
 const { TaskbarTabs } = ChromeUtils.importESModule(
   "moz-src:///browser/components/taskbartabs/TaskbarTabs.sys.mjs"

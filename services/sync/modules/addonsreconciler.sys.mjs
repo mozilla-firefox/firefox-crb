@@ -15,7 +15,7 @@
  * hopefully ported.
  */
 
-import { Log } from "resource://gre/modules/Log.sys.mjs";
+import { Log } from "moz-src:///toolkit/modules/Log.sys.mjs";
 
 import { Svc, Utils } from "resource://services-sync/util.sys.mjs";
 

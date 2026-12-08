@@ -2,12 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/** @import {ObjectStore} from "resource://gre/modules/IndexedDB.sys.mjs" */
+/** @import {ObjectStore} from "moz-src:///toolkit/modules/IndexedDB.sys.mjs" */
 
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  IndexedDB: "resource://gre/modules/IndexedDB.sys.mjs",
+  IndexedDB: "moz-src:///toolkit/modules/IndexedDB.sys.mjs",
   DAPSender: "resource://gre/modules/DAPSender.sys.mjs",
   ObliviousHTTP: "resource://gre/modules/ObliviousHTTP.sys.mjs",
   HPKEConfigManager: "resource://gre/modules/HPKEConfigManager.sys.mjs",

@@ -33,7 +33,7 @@ Services.prefs
 
 async function runTest() {
   let { AsyncPrefs } = ChromeUtils.importESModule(
-    "resource://gre/modules/AsyncPrefs.sys.mjs"
+    "moz-src:///toolkit/modules/AsyncPrefs.sys.mjs"
   );
 
   // Need to define these again because when run in a content task we have no scope access.

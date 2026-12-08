@@ -245,7 +245,7 @@ class BackupReplaceCurrentProfileTest(BackupTestBase):
                 "resource:///modules/profiles/SelectableProfileService.sys.mjs"
             );
             const { FileUtils } = ChromeUtils.importESModule(
-                "resource://gre/modules/FileUtils.sys.mjs"
+                "moz-src:///toolkit/modules/FileUtils.sys.mjs"
             );
 
             let filePath = new FileUtils.File(arguments[0]);

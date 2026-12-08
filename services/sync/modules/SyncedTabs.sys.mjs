@@ -43,7 +43,7 @@ const TABS_FRESH_ENOUGH_INTERVAL_SECONDS = 30;
 
 ChromeUtils.defineLazyGetter(lazy, "log", () => {
   const { Log } = ChromeUtils.importESModule(
-    "resource://gre/modules/Log.sys.mjs"
+    "moz-src:///toolkit/modules/Log.sys.mjs"
   );
   let log = Log.repository.getLogger("Sync.RemoteTabs");
   log.manageLevelFromPref("services.sync.log.logger.tabs");

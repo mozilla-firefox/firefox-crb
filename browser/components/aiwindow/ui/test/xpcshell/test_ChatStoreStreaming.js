@@ -12,7 +12,7 @@ const { createParserState } = ChromeUtils.importESModule(
 );
 
 const { setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 
 // Must stay above STREAM_PERSIST_INTERVAL_MS in ChatStore.sys.mjs, so a

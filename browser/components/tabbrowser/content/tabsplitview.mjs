@@ -8,7 +8,7 @@ const { Tabbrowser } = ChromeUtils.importESModule(
   "moz-src:///browser/components/tabbrowser/Tabbrowser.sys.mjs"
 );
 const { DeferredTask } = ChromeUtils.importESModule(
-  "resource://gre/modules/DeferredTask.sys.mjs"
+  "moz-src:///toolkit/modules/DeferredTask.sys.mjs"
 );
 
 const { XPCOMUtils } = ChromeUtils.importESModule(

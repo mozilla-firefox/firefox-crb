@@ -34,13 +34,14 @@
 const lazy = {};
 
 ChromeUtils.defineLazyGetter(lazy, "JsonSchema", () => {
-  return ChromeUtils.importESModule("resource://gre/modules/JsonSchema.sys.mjs")
-    .JsonSchema;
+  return ChromeUtils.importESModule(
+    "moz-src:///toolkit/modules/JsonSchema.sys.mjs"
+  ).JsonSchema;
 });
 
 ChromeUtils.defineLazyGetter(lazy, "log", () => {
   let { ConsoleAPI } = ChromeUtils.importESModule(
-    "resource://gre/modules/Console.sys.mjs"
+    "moz-src:///toolkit/modules/Console.sys.mjs"
   );
   return new ConsoleAPI({
     prefix: "PolicySchemaValidator",

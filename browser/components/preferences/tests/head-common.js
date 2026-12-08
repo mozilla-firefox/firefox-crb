@@ -595,7 +595,7 @@ async function changeMozSelectValue(selectEl, value) {
 const initialSidebarState = { ...SidebarController.getUIState(), command: "" };
 registerCleanupFunction(async function () {
   const { ObjectUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/ObjectUtils.sys.mjs"
+    "moz-src:///toolkit/modules/ObjectUtils.sys.mjs"
   );
   if (
     !ObjectUtils.deepEqual(SidebarController.getUIState(), initialSidebarState)

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Rect, Point } from "resource://gre/modules/Geometry.sys.mjs";
+import { Rect, Point } from "moz-src:///toolkit/modules/Geometry.sys.mjs";
 
 export const MIN_WIDTH = 200;
 export const MIN_HEIGHT = 150;

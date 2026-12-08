@@ -5,7 +5,7 @@
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  Integration: "resource://gre/modules/Integration.sys.mjs",
+  Integration: "moz-src:///toolkit/modules/Integration.sys.mjs",
   PermissionUI: "resource:///modules/PermissionUI.sys.mjs",
 });
 /**

@@ -12,7 +12,7 @@ const { AppConstants } = ChromeUtils.importESModule(
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   ExtensionShortcutKeyMap: "resource://gre/modules/ExtensionShortcuts.sys.mjs",
-  ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
+  ShortcutUtils: "moz-src:///toolkit/modules/ShortcutUtils.sys.mjs",
 });
 
 const FALLBACK_ICON = "chrome://mozapps/skin/extensions/extensionGeneric.svg";

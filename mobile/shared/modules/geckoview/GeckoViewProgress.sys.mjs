@@ -22,7 +22,8 @@ XPCOMUtils.defineLazyServiceGetter(
 );
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  BrowserTelemetryUtils: "resource://gre/modules/BrowserTelemetryUtils.sys.mjs",
+  BrowserTelemetryUtils:
+    "moz-src:///toolkit/modules/BrowserTelemetryUtils.sys.mjs",
   GleanStopwatch: "resource://gre/modules/GeckoViewTelemetry.sys.mjs",
   QWACs: "moz-src:///security/manager/ssl/QWACs.sys.mjs",
 });

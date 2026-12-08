@@ -15,14 +15,14 @@
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 import { PdfJsTelemetry } from "resource://pdf.js/PdfJsTelemetry.sys.mjs";
-import { playSound } from "resource://gre/modules/FinderSound.sys.mjs";
+import { playSound } from "moz-src:///toolkit/modules/FinderSound.sys.mjs";
 
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
+  clearTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
   createEngine: "chrome://global/content/ml/EngineProcess.sys.mjs",
-  IndexedDB: "resource://gre/modules/IndexedDB.sys.mjs",
+  IndexedDB: "moz-src:///toolkit/modules/IndexedDB.sys.mjs",
   MLUninstallService: "chrome://global/content/ml/Utils.sys.mjs",
   MultiProgressAggregator: "chrome://global/content/ml/Utils.sys.mjs",
   PdfJsFeaturesNotification:
@@ -30,9 +30,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PdfJsGuessAltTextFeature: "resource://pdf.js/PdfJsAIFeature.sys.mjs",
   Progress: "chrome://global/content/ml/Utils.sys.mjs",
   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
-  SetClipboardSearchString: "resource://gre/modules/Finder.sys.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  PrivateBrowsingUtils:
+    "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs",
+  SetClipboardSearchString: "moz-src:///toolkit/modules/Finder.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
 });
 
 const IMAGE_TO_TEXT_TASK = "moz-image-to-text";

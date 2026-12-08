@@ -208,7 +208,7 @@ class BackupCompatibilityTest(BackupTestBase):
         return self.run_async(
             """
             const { OSKeyStore } = ChromeUtils.importESModule(
-                "resource://gre/modules/OSKeyStore.sys.mjs"
+                "moz-src:///toolkit/modules/OSKeyStore.sys.mjs"
             );
             const { BackupService } = ChromeUtils.importESModule(
                 "moz-src:///browser/components/backup/BackupService.sys.mjs"

@@ -13,8 +13,9 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
-  ConsoleAPI: "resource://gre/modules/Console.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  ConsoleAPI: "moz-src:///toolkit/modules/Console.sys.mjs",
+  PrivateBrowsingUtils:
+    "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs",
   SchemaRoot: "resource://gre/modules/Schemas.sys.mjs",
   Schemas: "resource://gre/modules/Schemas.sys.mjs",
   styleSheetService: {

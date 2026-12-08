@@ -13,7 +13,7 @@
 
 ChromeUtils.defineESModuleGetters(this, {
   MerinoClient: "moz-src:///browser/components/urlbar/MerinoClient.sys.mjs",
-  Region: "resource://gre/modules/Region.sys.mjs",
+  Region: "moz-src:///toolkit/modules/Region.sys.mjs",
   UrlbarProviderPlaces:
     "moz-src:///browser/components/urlbar/UrlbarProviderPlaces.sys.mjs",
 });

@@ -4,7 +4,7 @@
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
+  E10SUtils: "moz-src:///toolkit/modules/E10SUtils.sys.mjs",
 });
 
 class BrowserTestUtilsChildObserver {
@@ -294,7 +294,7 @@ export class BrowserTestUtilsChild extends JSWindowActorChild {
 
         if (aMessage.data.asyncCrash) {
           let { setTimeout } = ChromeUtils.importESModule(
-            "resource://gre/modules/Timer.sys.mjs"
+            "moz-src:///toolkit/modules/Timer.sys.mjs"
           );
           // Get out of the stack.
           setTimeout(dies, 0);

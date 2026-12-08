@@ -15,7 +15,7 @@
 async function interceptPermissionPrompt(trigger) {
   const promptPromise = SpecialPowers.spawnChrome([], () => {
     const { Integration } = ChromeUtils.importESModule(
-      "resource://gre/modules/Integration.sys.mjs"
+      "moz-src:///toolkit/modules/Integration.sys.mjs"
     );
     const { promise, resolve } = Promise.withResolvers();
 

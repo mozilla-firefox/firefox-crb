@@ -9,7 +9,7 @@
 "use strict";
 
 const { PrivateBrowsingUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/PrivateBrowsingUtils.sys.mjs"
+  "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs"
 );
 const { PlacesUIUtils } = ChromeUtils.importESModule(
   "moz-src:///browser/components/places/PlacesUIUtils.sys.mjs"

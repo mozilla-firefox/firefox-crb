@@ -16,7 +16,7 @@ const { AGENT_COMMANDS } = ChromeUtils.importESModule(
 );
 
 const { Region } = ChromeUtils.importESModule(
-  "resource://gre/modules/Region.sys.mjs"
+  "moz-src:///toolkit/modules/Region.sys.mjs"
 );
 
 const { MockEngineManager } = ChromeUtils.importESModule(

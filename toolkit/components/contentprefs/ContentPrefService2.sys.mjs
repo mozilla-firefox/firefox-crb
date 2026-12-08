@@ -13,7 +13,7 @@ import { ContentPrefStore } from "moz-src:///toolkit/components/contentprefs/Con
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  Sqlite: "resource://gre/modules/Sqlite.sys.mjs",
+  Sqlite: "moz-src:///toolkit/modules/Sqlite.sys.mjs",
 });
 
 const CACHE_MAX_GROUP_ENTRIES = 100;

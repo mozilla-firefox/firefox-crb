@@ -6,10 +6,10 @@ const { PictureInPicture } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/pictureinpicture/PictureInPicture.sys.mjs"
 );
 const { ShortcutUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/ShortcutUtils.sys.mjs"
+  "moz-src:///toolkit/modules/ShortcutUtils.sys.mjs"
 );
 const { DeferredTask } = ChromeUtils.importESModule(
-  "resource://gre/modules/DeferredTask.sys.mjs"
+  "moz-src:///toolkit/modules/DeferredTask.sys.mjs"
 );
 const { AppConstants } = ChromeUtils.importESModule(
   "resource://gre/modules/AppConstants.sys.mjs"

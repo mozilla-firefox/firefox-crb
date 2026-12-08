@@ -5,7 +5,7 @@
 "use strict";
 
 const { BrowserUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/BrowserUtils.sys.mjs"
+  "moz-src:///toolkit/modules/BrowserUtils.sys.mjs"
 );
 const { TelemetryTimestamps } = ChromeUtils.importESModule(
   "resource://gre/modules/TelemetryTimestamps.sys.mjs"
@@ -24,7 +24,7 @@ const { AppConstants } = ChromeUtils.importESModule(
   "resource://gre/modules/AppConstants.sys.mjs"
 );
 ChromeUtils.defineESModuleGetters(this, {
-  ObjectUtils: "resource://gre/modules/ObjectUtils.sys.mjs",
+  ObjectUtils: "moz-src:///toolkit/modules/ObjectUtils.sys.mjs",
 });
 
 const Telemetry = Services.telemetry;

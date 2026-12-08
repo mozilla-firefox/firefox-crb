@@ -10,7 +10,7 @@ const AVIF_MIME = "image/avif";
 const JXL_MIME = "image/jxl";
 
 const { Integration } = ChromeUtils.importESModule(
-  "resource://gre/modules/Integration.sys.mjs"
+  "moz-src:///toolkit/modules/Integration.sys.mjs"
 );
 const {
   DownloadsViewableInternally,

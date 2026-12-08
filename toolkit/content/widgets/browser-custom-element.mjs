@@ -21,11 +21,11 @@ const { XPCOMUtils } = ChromeUtils.importESModule(
 let lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+  BrowserUtils: "moz-src:///toolkit/modules/BrowserUtils.sys.mjs",
   ContentAnalysisUtils:
     "moz-src:///toolkit/components/contentanalysis/ContentAnalysisUtils.sys.mjs",
-  Finder: "resource://gre/modules/Finder.sys.mjs",
-  FinderParent: "resource://gre/modules/FinderParent.sys.mjs",
+  Finder: "moz-src:///toolkit/modules/Finder.sys.mjs",
+  FinderParent: "moz-src:///toolkit/modules/FinderParent.sys.mjs",
   PopupAndRedirectBlocker:
     "moz-src:///toolkit/actors/PopupAndRedirectBlockingParent.sys.mjs",
   SelectParentHelper: "moz-src:///toolkit/actors/SelectParent.sys.mjs",

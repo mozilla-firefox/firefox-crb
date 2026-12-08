@@ -34,7 +34,7 @@ ChromeUtils.defineLazyGetter(lazy, "LocalFile", () =>
 );
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
+  FileUtils: "moz-src:///toolkit/modules/FileUtils.sys.mjs",
   LocalModeMappings:
     "resource://devtools/client/framework/LocalModeMappings.sys.mjs",
 });

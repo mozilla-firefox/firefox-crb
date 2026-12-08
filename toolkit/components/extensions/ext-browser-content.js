@@ -6,8 +6,8 @@
 
 ChromeUtils.defineESModuleGetters(this, {
   ExtensionCommon: "resource://gre/modules/ExtensionCommon.sys.mjs",
-  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  clearTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
 });
 
 // Minimum time between two resizes.

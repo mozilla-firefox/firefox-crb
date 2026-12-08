@@ -26,7 +26,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/attribution/AttributionCode.sys.mjs",
   ASRouterScreenUtils:
     "resource:///modules/asrouter/ASRouterScreenUtils.sys.mjs",
-  BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+  BrowserUtils: "moz-src:///toolkit/modules/BrowserUtils.sys.mjs",
 });
 
 const isMSIX =

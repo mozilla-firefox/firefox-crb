@@ -12,11 +12,14 @@
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 
 import { ClientID } from "resource://gre/modules/ClientID.sys.mjs";
-import { Log } from "resource://gre/modules/Log.sys.mjs";
-import { ServiceRequest } from "resource://gre/modules/ServiceRequest.sys.mjs";
+import { Log } from "moz-src:///toolkit/modules/Log.sys.mjs";
+import { ServiceRequest } from "moz-src:///toolkit/modules/ServiceRequest.sys.mjs";
 
 import { TelemetryUtils } from "resource://gre/modules/TelemetryUtils.sys.mjs";
-import { clearTimeout, setTimeout } from "resource://gre/modules/Timer.sys.mjs";
+import {
+  clearTimeout,
+  setTimeout,
+} from "moz-src:///toolkit/modules/Timer.sys.mjs";
 
 const lazy = {};
 

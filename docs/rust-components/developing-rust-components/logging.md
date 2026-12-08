@@ -43,7 +43,7 @@ The main reason to do this is to connect to an existing logger like the Sync log
 ```
 // At the top of your JS module
 ChromeUtils.defineESModuleGetters(lazy, {
-  setupLoggerForTarget: "resource://gre/modules/AppServicesTracing.sys.mjs",
+  setupLoggerForTarget: "moz-src:///toolkit/modules/AppServicesTracing.sys.mjs",
 });
 
 // In your initialization code

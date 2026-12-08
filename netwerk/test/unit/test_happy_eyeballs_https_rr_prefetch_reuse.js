@@ -23,7 +23,7 @@ const { NodeHTTP2Server } = ChromeUtils.importESModule(
 );
 
 var { setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 
 let trrServer;

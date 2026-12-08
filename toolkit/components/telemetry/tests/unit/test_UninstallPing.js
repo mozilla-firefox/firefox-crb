@@ -10,7 +10,7 @@ const { TelemetryStorage } = ChromeUtils.importESModule(
   "resource://gre/modules/TelemetryStorage.sys.mjs"
 );
 const { FileUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/FileUtils.sys.mjs"
+  "moz-src:///toolkit/modules/FileUtils.sys.mjs"
 );
 
 const gFakeInstallPathHash = "0123456789ABCDEF";

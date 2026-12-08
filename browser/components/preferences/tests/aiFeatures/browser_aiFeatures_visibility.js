@@ -323,7 +323,7 @@ describe("settings ai features", () => {
   describe("showUnavailable pref", () => {
     it("shows Link Preview control in restricted regions when enabled", async () => {
       const { Region } = ChromeUtils.importESModule(
-        "resource://gre/modules/Region.sys.mjs"
+        "moz-src:///toolkit/modules/Region.sys.mjs"
       );
       const currentRegion = Region.home;
 

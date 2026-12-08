@@ -4,7 +4,7 @@
 /* eslint complexity: ["error", 53] */
 
 /**
- * @import {OpenedConnection} from "resource://gre/modules/Sqlite.sys.mjs"
+ * @import {OpenedConnection} from "moz-src:///toolkit/modules/Sqlite.sys.mjs"
  */
 
 /**
@@ -95,8 +95,8 @@ import {
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
-  KeywordUtils: "resource://gre/modules/KeywordUtils.sys.mjs",
-  ObjectUtils: "resource://gre/modules/ObjectUtils.sys.mjs",
+  KeywordUtils: "moz-src:///toolkit/modules/KeywordUtils.sys.mjs",
+  ObjectUtils: "moz-src:///toolkit/modules/ObjectUtils.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
   UrlbarShared: "chrome://browser/content/urlbar/UrlbarShared.mjs",

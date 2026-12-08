@@ -7,7 +7,7 @@ const { BasePromiseWorker } = ChromeUtils.importESModule(
   "resource://gre/modules/PromiseWorker.sys.mjs"
 );
 const { JsonSchema } = ChromeUtils.importESModule(
-  "resource://gre/modules/JsonSchema.sys.mjs"
+  "moz-src:///toolkit/modules/JsonSchema.sys.mjs"
 );
 const { UIState } = ChromeUtils.importESModule(
   "resource://services-sync/UIState.sys.mjs"

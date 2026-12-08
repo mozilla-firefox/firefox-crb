@@ -130,7 +130,7 @@ You can use this command with Firefox's browser console to determine the
 update directory:
 
 ```
-ChromeUtils.importESModule("resource://gre/modules/FileUtils.sys.mjs").FileUtils.getDir("UpdRootD", []).path
+ChromeUtils.importESModule("moz-src:///toolkit/modules/FileUtils.sys.mjs").FileUtils.getDir("UpdRootD", []).path
 ```
 
 Once you have determined the update directory, close Firefox, browse to

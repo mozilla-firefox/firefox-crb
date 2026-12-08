@@ -5,23 +5,23 @@
 // 1 day default
 const DEFAULT_SECONDS_BETWEEN_CHECKS = 60 * 60 * 24;
 
-import { Log } from "resource://gre/modules/Log.sys.mjs";
+import { Log } from "moz-src:///toolkit/modules/Log.sys.mjs";
 import {
   GMPPrefs,
   GMPUtils,
   GMP_PLUGIN_IDS,
   WIDEVINE_L1_ID,
   WIDEVINE_L3_ID,
-} from "resource://gre/modules/GMPUtils.sys.mjs";
+} from "moz-src:///toolkit/modules/GMPUtils.sys.mjs";
 
 import { ProductAddonChecker } from "resource://gre/modules/addons/ProductAddonChecker.sys.mjs";
 
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
-  ServiceRequest: "resource://gre/modules/ServiceRequest.sys.mjs",
-  UpdateUtils: "resource://gre/modules/UpdateUtils.sys.mjs",
+  FileUtils: "moz-src:///toolkit/modules/FileUtils.sys.mjs",
+  ServiceRequest: "moz-src:///toolkit/modules/ServiceRequest.sys.mjs",
+  UpdateUtils: "moz-src:///toolkit/modules/UpdateUtils.sys.mjs",
 });
 
 function getScopedLogger(prefix) {
@@ -813,7 +813,7 @@ GMPExtractor.prototype = {
     let zipFile = new lazy.FileUtils.File(zipPath);
     let zipURI = Services.io.newFileURI(zipFile).spec;
     let worker = new ChromeWorker(
-      "resource://gre/modules/GMPExtractor.worker.js"
+      "moz-src:///toolkit/modules/GMPExtractor.worker.js"
     );
     worker.onmessage = function (msg) {
       let log = getScopedLogger("GMPExtractor");

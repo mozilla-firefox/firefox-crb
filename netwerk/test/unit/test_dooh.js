@@ -6,7 +6,7 @@
 /* import-globals-from trr_common.js */
 
 const { setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 
 let httpServer;

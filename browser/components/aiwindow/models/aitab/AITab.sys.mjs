@@ -36,7 +36,7 @@ const lazy = XPCOMUtils.declareLazy({
   ConversationStore:
     "moz-src:///browser/components/aiwindow/ui/modules/ConversationStore.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
-  JsonSchema: "resource://gre/modules/JsonSchema.sys.mjs",
+  JsonSchema: "moz-src:///toolkit/modules/JsonSchema.sys.mjs",
   GetPageContent: "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs",
   isAllowedURLProtocol:
     "moz-src:///browser/components/aiwindow/models/SecurityProperties.sys.mjs",

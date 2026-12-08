@@ -3,7 +3,7 @@
 ChromeUtils.defineESModuleGetters(this, {
   ExtensionPreferencesManager:
     "resource://gre/modules/ExtensionPreferencesManager.sys.mjs",
-  Preferences: "resource://gre/modules/Preferences.sys.mjs",
+  Preferences: "moz-src:///toolkit/modules/Preferences.sys.mjs",
 });
 
 const { createAppInfo, promiseShutdownManager, promiseStartupManager } =

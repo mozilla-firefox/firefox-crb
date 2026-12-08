@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Log as StdLog } from "resource://gre/modules/Log.sys.mjs";
+import { Log as StdLog } from "moz-src:///toolkit/modules/Log.sys.mjs";
 
 const PREF_REMOTE_LOG_LEVEL = "remote.log.level";
 

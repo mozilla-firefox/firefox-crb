@@ -319,7 +319,7 @@ async function deferBackgroundTasks(context, commands) {
       // Load GMP code now instead of during its late idle callback.
       "GMP": () => {
         ChromeUtils.importESModule(
-          "resource://gre/modules/GMPInstallManager.sys.mjs"
+          "moz-src:///toolkit/modules/GMPInstallManager.sys.mjs"
         );
       },
       // Write the pending session now. The interval prefs from the Raptor

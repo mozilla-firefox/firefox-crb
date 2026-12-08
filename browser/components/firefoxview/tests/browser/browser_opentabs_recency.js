@@ -8,7 +8,7 @@
 SimpleTest.requestCompleteLog();
 
 const { ObjectUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/ObjectUtils.sys.mjs"
+  "moz-src:///toolkit/modules/ObjectUtils.sys.mjs"
 );
 let origBrowserState;
 

@@ -26,7 +26,7 @@ XPCOMUtils.defineLazyServiceGetter(
 ChromeUtils.defineESModuleGetters(
   lazy,
   {
-    setTimeout: "resource://gre/modules/Timer.sys.mjs",
+    setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
   },
   { global: "contextual" }
 );

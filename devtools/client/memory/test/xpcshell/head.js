@@ -16,7 +16,7 @@ registerCleanupFunction(() => {
 });
 
 var { FileUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/FileUtils.sys.mjs"
+  "moz-src:///toolkit/modules/FileUtils.sys.mjs"
 );
 var { expectState } = require("resource://devtools/server/actors/common.js");
 var HeapSnapshotFileUtils = require("resource://devtools/shared/heapsnapshot/HeapSnapshotFileUtils.js");

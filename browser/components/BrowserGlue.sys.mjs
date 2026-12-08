@@ -18,7 +18,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   BackupService: "moz-src:///browser/components/backup/BackupService.sys.mjs",
   BrowserSearchTelemetry:
     "moz-src:///browser/components/search/BrowserSearchTelemetry.sys.mjs",
-  BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+  BrowserUtils: "moz-src:///toolkit/modules/BrowserUtils.sys.mjs",
   BrowserUsageTelemetry: "resource:///modules/BrowserUsageTelemetry.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   ContentBlockingPrefs:
@@ -51,7 +51,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/places/PlacesBrowserStartup.sys.mjs",
   PreonboardingSplash:
     "resource:///modules/asrouter/PreonboardingSplash.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  PrivateBrowsingUtils:
+    "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs",
   ProfileDataUpgrader:
     "moz-src:///browser/components/ProfileDataUpgrader.sys.mjs",
   RemoteSettings: "resource://services-settings/remote-settings.sys.mjs",
@@ -64,7 +65,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/search/SearchSERPTelemetry.sys.mjs",
   SessionStartup:
     "moz-src:///browser/components/sessionstore/SessionStartup.sys.mjs",
-  ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
+  ShortcutUtils: "moz-src:///toolkit/modules/ShortcutUtils.sys.mjs",
   SpecialMessageActions:
     "resource://messaging-system/lib/SpecialMessageActions.sys.mjs",
   Spotlight: "resource:///modules/asrouter/Spotlight.sys.mjs",
@@ -74,10 +75,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "resource://gre/modules/TelemetryReportingPolicy.sys.mjs",
   TRRRacer: "resource:///modules/TRRPerformance.sys.mjs",
   WeaveService: "moz-src:///services/sync/Weave.sys.mjs",
-  WebChannel: "resource://gre/modules/WebChannel.sys.mjs",
+  WebChannel: "moz-src:///toolkit/modules/WebChannel.sys.mjs",
   WebProtocolHandlerRegistrar:
     "moz-src:///browser/components/protocolhandler/WebProtocolHandlerRegistrar.sys.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
 });
 
 XPCOMUtils.defineLazyServiceGetters(lazy, {
@@ -738,7 +739,7 @@ BrowserGlue.prototype = {
     channel.listen((id, data, target) => {
       if (data.command == "request") {
         let { Troubleshoot } = ChromeUtils.importESModule(
-          "resource://gre/modules/Troubleshoot.sys.mjs"
+          "moz-src:///toolkit/modules/Troubleshoot.sys.mjs"
         );
         Troubleshoot.snapshot().then(snapshotData => {
           // for privacy we remove crash IDs and all preferences (but bug 1091944
@@ -867,7 +868,7 @@ BrowserGlue.prototype = {
 
     if (AppConstants.ASAN_REPORTER) {
       var { AsanReporter } = ChromeUtils.importESModule(
-        "resource://gre/modules/AsanReporter.sys.mjs"
+        "moz-src:///toolkit/modules/AsanReporter.sys.mjs"
       );
       AsanReporter.init();
     }
@@ -1239,7 +1240,7 @@ BrowserGlue.prototype = {
     const idleTasks = [
       function GMPInstallManagerSimpleCheckAndInstall() {
         let { GMPInstallManager } = ChromeUtils.importESModule(
-          "resource://gre/modules/GMPInstallManager.sys.mjs"
+          "moz-src:///toolkit/modules/GMPInstallManager.sys.mjs"
         );
         this._gmpInstallManager = new GMPInstallManager();
         // We don't really care about the results, if someone is interested they

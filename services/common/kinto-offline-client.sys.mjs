@@ -2573,7 +2573,7 @@ class KintoBase {
 */
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-    EventEmitter: "resource://gre/modules/EventEmitter.sys.mjs",
+    EventEmitter: "moz-src:///toolkit/modules/EventEmitter.sys.mjs",
     // Use standalone kinto-http module landed in FFx.
     KintoHttpClient: "resource://services-common/kinto-http-client.sys.mjs"
 });

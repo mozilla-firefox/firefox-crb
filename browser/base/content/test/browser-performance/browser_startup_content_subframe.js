@@ -42,7 +42,7 @@ const known_scripts = {
 
     // Logging related
     // eslint-disable-next-line mozilla/use-console-createInstance
-    "resource://gre/modules/Log.sys.mjs",
+    "moz-src:///toolkit/modules/Log.sys.mjs",
 
     // Telemetry
     "resource://gre/modules/TelemetryControllerBase.sys.mjs", // bug 1470339
@@ -64,7 +64,7 @@ const intermittently_loaded_scripts = {
   modules: new Set([
     "resource://gre/modules/nsAsyncShutdown.sys.mjs",
 
-    "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+    "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs",
 
     // Test related
     "chrome://remote/content/marionette/actors/MarionetteEventsChild.sys.mjs",

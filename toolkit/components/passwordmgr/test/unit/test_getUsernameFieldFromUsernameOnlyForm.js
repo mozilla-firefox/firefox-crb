@@ -9,7 +9,7 @@ const { LoginManagerChild } = ChromeUtils.importESModule(
 );
 
 const { FormLikeFactory } = ChromeUtils.importESModule(
-  "resource://gre/modules/FormLikeFactory.sys.mjs"
+  "moz-src:///toolkit/modules/FormLikeFactory.sys.mjs"
 );
 
 // expectation[0] tests cases when a form doesn't have a sign-in keyword.

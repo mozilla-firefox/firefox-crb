@@ -10,7 +10,7 @@ const { BackupService } = ChromeUtils.importESModule(
   "moz-src:///browser/components/backup/BackupService.sys.mjs"
 );
 const { ProfileAge } = ChromeUtils.importESModule(
-  "resource://gre/modules/ProfileAge.sys.mjs"
+  "moz-src:///toolkit/modules/ProfileAge.sys.mjs"
 );
 const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/OSKeyStoreTestUtils.sys.mjs"

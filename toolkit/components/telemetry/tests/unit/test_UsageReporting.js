@@ -1,7 +1,7 @@
 "use strict";
 
 const { ProfileAge } = ChromeUtils.importESModule(
-  "resource://gre/modules/ProfileAge.sys.mjs"
+  "moz-src:///toolkit/modules/ProfileAge.sys.mjs"
 );
 
 const { UsageReporting } = ChromeUtils.importESModule(

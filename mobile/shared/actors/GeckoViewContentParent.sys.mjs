@@ -8,9 +8,10 @@ import { GeckoViewActorParent } from "resource://gre/modules/GeckoViewActorParen
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  SessionHistory: "resource://gre/modules/sessionstore/SessionHistory.sys.mjs",
+  SessionHistory:
+    "moz-src:///toolkit/modules/sessionstore/SessionHistory.sys.mjs",
   SessionStoreHelper:
-    "resource://gre/modules/sessionstore/SessionStoreHelper.sys.mjs",
+    "moz-src:///toolkit/modules/sessionstore/SessionStoreHelper.sys.mjs",
 });
 
 const { debug, warn } = GeckoViewUtils.initLogging("GeckoViewContentParent");

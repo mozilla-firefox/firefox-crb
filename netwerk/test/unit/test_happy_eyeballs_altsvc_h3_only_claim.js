@@ -17,7 +17,7 @@ const { NodeHTTPSServer, NodeHTTP2Server, HTTP3Server } =
   ChromeUtils.importESModule("resource://testing-common/NodeServer.sys.mjs");
 
 const { setTimeout, clearTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 
 let originServer;

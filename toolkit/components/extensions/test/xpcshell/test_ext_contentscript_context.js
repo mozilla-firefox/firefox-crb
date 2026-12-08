@@ -239,7 +239,7 @@ add_task(async function test_contentscript_context_unload_while_in_bfcache() {
           // Yield to the event loop once more to ensure that all pageshow event
           // handlers have been dispatched before fulfilling the promise.
           let { setTimeout } = ChromeUtils.importESModule(
-            "resource://gre/modules/Timer.sys.mjs"
+            "moz-src:///toolkit/modules/Timer.sys.mjs"
           );
           setTimeout(resolve, 0);
         },
@@ -276,7 +276,7 @@ add_task(async function test_contentscript_context_unload_while_in_bfcache() {
     // Now wait a little bit and check again to ensure that the contentWindow
     // property is not somehow restored.
     const { setTimeout } = ChromeUtils.importESModule(
-      "resource://gre/modules/Timer.sys.mjs"
+      "moz-src:///toolkit/modules/Timer.sys.mjs"
     );
     await new Promise(resolve => setTimeout(resolve, 0));
     Assert.equal(

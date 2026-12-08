@@ -26,7 +26,7 @@ will be updated.
 To set the users region for testing you can use:
 
 ```javascript
-let {Region} = ChromeUtils.importESModule("resource://gre/modules/Region.sys.mjs");
+let {Region} = ChromeUtils.importESModule("moz-src:///toolkit/modules/Region.sys.mjs");
 Region._setHomeRegion("US", false)
 ```
 

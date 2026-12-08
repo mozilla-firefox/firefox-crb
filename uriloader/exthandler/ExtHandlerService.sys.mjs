@@ -20,8 +20,8 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   kHandlerList: "resource://gre/modules/handlers/HandlerList.sys.mjs",
   kHandlerListVersion: "resource://gre/modules/handlers/HandlerList.sys.mjs",
-  FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
-  JSONFile: "resource://gre/modules/JSONFile.sys.mjs",
+  FileUtils: "moz-src:///toolkit/modules/FileUtils.sys.mjs",
+  JSONFile: "moz-src:///toolkit/modules/JSONFile.sys.mjs",
   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
 });
 

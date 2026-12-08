@@ -527,7 +527,7 @@ function readAddonStartupData() {
 
 async function promiseWriteAddonStartupData(data) {
   const { JSONFile } = ChromeUtils.importESModule(
-    "resource://gre/modules/JSONFile.sys.mjs"
+    "moz-src:///toolkit/modules/JSONFile.sys.mjs"
   );
   let jsonFile = new JSONFile({
     path: PathUtils.join(AddonTestUtils.addonStartup.path),

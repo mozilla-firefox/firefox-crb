@@ -64,7 +64,7 @@ function isXdgEnabled() {
 // Report the exception's error code in .code as well.
 function createFile(path) {
   const { FileUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/FileUtils.sys.mjs"
+    "moz-src:///toolkit/modules/FileUtils.sys.mjs"
   );
 
   try {
@@ -144,7 +144,7 @@ function createSymlink(path) {
 // Report the exception's error code in .code as well.
 function deleteFile(path) {
   const { FileUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/FileUtils.sys.mjs"
+    "moz-src:///toolkit/modules/FileUtils.sys.mjs"
   );
 
   try {
@@ -209,7 +209,7 @@ function unlinkNullPath() {
 // Report the exception's error code in .code as well.
 function readDir(path) {
   const { FileUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/FileUtils.sys.mjs"
+    "moz-src:///toolkit/modules/FileUtils.sys.mjs"
   );
 
   let numEntries = 0;
@@ -236,7 +236,7 @@ function readDir(path) {
 // Report the exception's error code in .code as well.
 function readFile(path) {
   const { FileUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/FileUtils.sys.mjs"
+    "moz-src:///toolkit/modules/FileUtils.sys.mjs"
   );
 
   try {
@@ -268,7 +268,7 @@ function readFile(path) {
 // Report the exception's error code in .code as well.
 function statPath(path) {
   const { FileUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/FileUtils.sys.mjs"
+    "moz-src:///toolkit/modules/FileUtils.sys.mjs"
   );
 
   try {

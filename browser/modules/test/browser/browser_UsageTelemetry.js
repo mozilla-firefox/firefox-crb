@@ -24,7 +24,7 @@ ChromeUtils.defineESModuleGetters(this, {
 });
 
 const { ObjectUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/ObjectUtils.sys.mjs"
+  "moz-src:///toolkit/modules/ObjectUtils.sys.mjs"
 );
 
 BrowserUsageTelemetry._onTabsOpenedTask._idleTimeoutMs = 0;
@@ -635,7 +635,7 @@ add_task(async function test_restored_max_pinned_count() {
   // https://searchfox.org/mozilla-central/rev/1843375acbbca68127713e402be222350ac99301/browser/components/sessionstore/test/browser_pinned_tabs.js
   resetTelemetry();
   const { E10SUtils } = ChromeUtils.importESModule(
-    "resource://gre/modules/E10SUtils.sys.mjs"
+    "moz-src:///toolkit/modules/E10SUtils.sys.mjs"
   );
   const BACKUP_STATE = SessionStore.getBrowserState();
   const triggeringPrincipal_base64 = E10SUtils.SERIALIZED_SYSTEMPRINCIPAL;

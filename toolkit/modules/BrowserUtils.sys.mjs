@@ -8,7 +8,7 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
   ReaderMode: "moz-src:///toolkit/components/reader/ReaderMode.sys.mjs",
-  Region: "resource://gre/modules/Region.sys.mjs",
+  Region: "moz-src:///toolkit/modules/Region.sys.mjs",
   IDNService: {
     service: "@mozilla.org/network/idn-service;1",
     iid: Ci.nsIIDNService,
@@ -445,7 +445,7 @@ export var BrowserUtils = {
   },
 
   isFindbarVisible(docShell) {
-    const FINDER_SYS_MJS = "resource://gre/modules/Finder.sys.mjs";
+    const FINDER_SYS_MJS = "moz-src:///toolkit/modules/Finder.sys.mjs";
     return (
       Cu.isESModuleLoaded(FINDER_SYS_MJS) &&
       ChromeUtils.importESModule(FINDER_SYS_MJS).Finder.isFindbarVisible(

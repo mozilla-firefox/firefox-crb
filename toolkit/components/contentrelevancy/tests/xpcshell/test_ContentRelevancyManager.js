@@ -8,11 +8,11 @@ ChromeUtils.defineESModuleGetters(this, {
   ContentRelevancyManager:
     "moz-src:///toolkit/components/contentrelevancy/ContentRelevancyManager.sys.mjs",
   SharedRemoteSettingsService:
-    "resource://gre/modules/RustSharedRemoteSettingsService.sys.mjs",
+    "moz-src:///toolkit/modules/RustSharedRemoteSettingsService.sys.mjs",
   exposedForTesting:
     "moz-src:///toolkit/components/contentrelevancy/ContentRelevancyManager.sys.mjs",
   TestUtils: "resource://testing-common/TestUtils.sys.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
   sinon: "resource://testing-common/Sinon.sys.mjs",
 });
 

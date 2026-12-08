@@ -4,7 +4,7 @@
 "use strict";
 
 const { JsonSchema } = ChromeUtils.importESModule(
-  "resource://gre/modules/JsonSchema.sys.mjs"
+  "moz-src:///toolkit/modules/JsonSchema.sys.mjs"
 );
 
 let stripOnShareMergedList, stripOnShareLGPLParams, stripOnShareList;

@@ -53,7 +53,7 @@
 // TypeScript.
 /**
  * @typedef {any} Barrier
- * @import {OpenedConnection} from "resource://gre/modules/Sqlite.sys.mjs"
+ * @import {OpenedConnection} from "moz-src:///toolkit/modules/Sqlite.sys.mjs"
  * @typedef {any} PlacesItem
  */
 
@@ -61,7 +61,7 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   Async: "resource://services-common/async.sys.mjs",
-  Log: "resource://gre/modules/Log.sys.mjs",
+  Log: "moz-src:///toolkit/modules/Log.sys.mjs",
   PlacesSyncUtils: "resource://gre/modules/PlacesSyncUtils.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
 });

@@ -16,7 +16,7 @@ var gBroken;
 var gNeedReset;
 
 const { PrivateBrowsingUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/PrivateBrowsingUtils.sys.mjs"
+  "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs"
 );
 
 function initExceptionDialog() {

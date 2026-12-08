@@ -37,7 +37,7 @@ import {
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
-import { ShortcutUtils } from "resource://gre/modules/ShortcutUtils.sys.mjs";
+import { ShortcutUtils } from "moz-src:///toolkit/modules/ShortcutUtils.sys.mjs";
 import { SELECTION_MODES } from "moz-src:///browser/components/screenshots/ScreenshotsSelectionModes.sys.mjs";
 
 const STATES = {

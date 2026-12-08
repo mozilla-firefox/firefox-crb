@@ -10,7 +10,7 @@ import { UrlbarProvider } from "moz-src:///browser/components/urlbar/UrlbarUtils
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
-  AboutPagesUtils: "resource://gre/modules/AboutPagesUtils.sys.mjs",
+  AboutPagesUtils: "moz-src:///toolkit/modules/AboutPagesUtils.sys.mjs",
   UrlbarResult: "chrome://browser/content/urlbar/UrlbarResult.mjs",
   UrlbarShared: "chrome://browser/content/urlbar/UrlbarShared.mjs",
 });

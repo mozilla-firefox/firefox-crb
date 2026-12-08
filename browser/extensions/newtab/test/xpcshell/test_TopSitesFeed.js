@@ -11,7 +11,7 @@ ChromeUtils.defineESModuleGetters(this, {
   ContextId: "moz-src:///browser/modules/ContextId.sys.mjs",
   DEFAULT_TOP_SITES: "resource://newtab/lib/TopSitesFeed.sys.mjs",
   FilterAdult: "resource:///modules/FilterAdult.sys.mjs",
-  NewTabUtils: "resource://gre/modules/NewTabUtils.sys.mjs",
+  NewTabUtils: "moz-src:///toolkit/modules/NewTabUtils.sys.mjs",
   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
   ObliviousHTTP: "resource://gre/modules/ObliviousHTTP.sys.mjs",
   PageThumbs: "resource://gre/modules/PageThumbs.sys.mjs",

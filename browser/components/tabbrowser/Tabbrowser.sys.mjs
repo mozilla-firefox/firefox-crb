@@ -19,9 +19,9 @@ const lazy = XPCOMUtils.declareLazy({
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   ContextualIdentityService:
     "moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs",
-  E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
+  E10SUtils: "moz-src:///toolkit/modules/E10SUtils.sys.mjs",
   FaviconUtils: "moz-src:///toolkit/modules/FaviconUtils.sys.mjs",
-  KeyboardLockUtils: "resource://gre/modules/KeyboardLockUtils.sys.mjs",
+  KeyboardLockUtils: "moz-src:///toolkit/modules/KeyboardLockUtils.sys.mjs",
   MiniWindowManager:
     "moz-src:///browser/components/miniwindow/MiniWindowManager.sys.mjs",
   NewTabPagePreloading:
@@ -35,7 +35,8 @@ const lazy = XPCOMUtils.declareLazy({
   PictureInPicture:
     "moz-src:///toolkit/components/pictureinpicture/PictureInPicture.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  PrivateBrowsingUtils:
+    "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs",
   ReducedProtectionNotification:
     "resource:///modules/ReducedProtectionNotification.sys.mjs",
   remoteSVGIconDecoding: {
@@ -46,7 +47,7 @@ const lazy = XPCOMUtils.declareLazy({
     "resource:///modules/profiles/SelectableProfileService.sys.mjs",
   SessionStore:
     "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
-  ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
+  ShortcutUtils: "moz-src:///toolkit/modules/ShortcutUtils.sys.mjs",
   shouldExposeContentTitle: {
     pref: "privacy.exposeContentTitleInWindow",
     default: true,

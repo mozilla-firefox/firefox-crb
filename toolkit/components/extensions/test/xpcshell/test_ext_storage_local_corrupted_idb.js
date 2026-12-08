@@ -9,7 +9,7 @@ ChromeUtils.defineESModuleGetters(this, {
     "resource://gre/modules/ExtensionStorageIDB.sys.mjs",
   ERROR_OPEN_ON_INACTIVE_POLICY:
     "resource://gre/modules/ExtensionStorageIDB.sys.mjs",
-  Sqlite: "resource://gre/modules/Sqlite.sys.mjs",
+  Sqlite: "moz-src:///toolkit/modules/Sqlite.sys.mjs",
   sinon: "resource://testing-common/Sinon.sys.mjs",
 });
 
@@ -334,7 +334,7 @@ add_task(async function test_corrupted_idb_key() {
     if (WebExtensionPolicy.isExtensionProcess) {
       PromiseTestUtils.expectUncaughtRejection(rejectInfo => {
         const EXPECTED_IN_REJECT_STACK =
-          "transaction.onerror@resource://gre/modules/IndexedDB.sys.mjs";
+          "transaction.onerror@moz-src:///toolkit/modules/IndexedDB.sys.mjs";
         // We expect this kind of rejection to be hit internally by the
         // Promise-based IndexedDB wrapper defined in IndexedDB.sys.mjs.
         return (

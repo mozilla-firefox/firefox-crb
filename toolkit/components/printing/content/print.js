@@ -6,7 +6,7 @@ const { PrintUtils, Services, AppConstants } =
   window.docShell.chromeEventHandler.documentGlobal;
 
 ChromeUtils.defineESModuleGetters(this, {
-  DeferredTask: "resource://gre/modules/DeferredTask.sys.mjs",
+  DeferredTask: "moz-src:///toolkit/modules/DeferredTask.sys.mjs",
   DownloadPaths: "resource://gre/modules/DownloadPaths.sys.mjs",
 });
 
@@ -25,7 +25,7 @@ var logger = (function () {
     Services.prefs.getBoolPref("print.debug", false) ? "all" : "warn";
 
   let { ConsoleAPI } = ChromeUtils.importESModule(
-    "resource://gre/modules/Console.sys.mjs"
+    "moz-src:///toolkit/modules/Console.sys.mjs"
   );
   // Create a new instance of the ConsoleAPI so we can control the maxLogLevel with a pref.
   let _logger = new ConsoleAPI({

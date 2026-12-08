@@ -148,7 +148,7 @@ SPHINX_TREES["toolkit_modules"] = "docs"
 with Files("docs/**"):
     SCHEDULES.exclusive = ["docs"]
 
-EXTRA_JS_MODULES += [
+MOZ_SRC_FILES += [
     "AboutPagesUtils.sys.mjs",
     "ActorManagerParent.sys.mjs",
     "AppMenuNotifications.sys.mjs",
@@ -230,25 +230,25 @@ MOZ_SRC_FILES += [
 ]
 
 if CONFIG["MOZ_ASAN_REPORTER"]:
-    EXTRA_JS_MODULES += [
+    MOZ_SRC_FILES += [
         "AsanReporter.sys.mjs",
     ]
 
 if CONFIG["MOZ_WIDGET_TOOLKIT"] == "cocoa":
-    EXTRA_JS_MODULES += [
+    MOZ_SRC_FILES += [
         "PropertyListUtils.sys.mjs",
         "RosettaUtils.sys.mjs",
     ]
 
-EXTRA_JS_MODULES.third_party.jsesc += ["third_party/jsesc/jsesc.mjs"]
-EXTRA_JS_MODULES.sessionstore += [
+MOZ_SRC_FILES += ["third_party/jsesc/jsesc.mjs"]
+MOZ_SRC_FILES += [
     "sessionstore/PrivacyFilter.sys.mjs",
     "sessionstore/PrivacyLevel.sys.mjs",
     "sessionstore/SessionHistory.sys.mjs",
     "sessionstore/SessionStoreHelper.sys.mjs",
 ]
 
-EXTRA_JS_MODULES.third_party.fathom += ["third_party/fathom/fathom.mjs"]
+MOZ_SRC_FILES += ["third_party/fathom/fathom.mjs"]
 
 if CONFIG["MOZ_WIDGET_TOOLKIT"] in ("windows", "gtk", "cocoa"):
     DEFINES["HAVE_SHELL_SERVICE_BOOL"] = "true"
@@ -264,7 +264,7 @@ EXTRA_PP_JS_MODULES += [
 PP_FILES_EXTRA_DEPS += ["!/buildid.h", "!/source-repo.h"]
 
 if "Android" != CONFIG["OS_TARGET"]:
-    EXTRA_JS_MODULES += [
+    MOZ_SRC_FILES += [
         "ClipboardContextMenu.sys.mjs",
         "GMPExtractor.worker.js",
         "GMPInstallManager.sys.mjs",
@@ -286,7 +286,7 @@ if CONFIG["OS_TARGET"] not in ("Android", "WINNT"):
     )
 
 if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
-    EXTRA_JS_MODULES += [
+    MOZ_SRC_FILES += [
         "WindowsRegistry.sys.mjs",
     ]
 

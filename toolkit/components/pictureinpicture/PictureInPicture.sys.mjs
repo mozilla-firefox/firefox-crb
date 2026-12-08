@@ -6,7 +6,7 @@ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
-import { ShortcutUtils } from "resource://gre/modules/ShortcutUtils.sys.mjs";
+import { ShortcutUtils } from "moz-src:///toolkit/modules/ShortcutUtils.sys.mjs";
 
 const lazy = {};
 XPCOMUtils.defineLazyServiceGetters(lazy, {
@@ -18,10 +18,11 @@ ChromeUtils.defineESModuleGetters(lazy, {
     // eslint-disable-next-line mozilla/no-browser-refs-in-toolkit
     "resource:///modules/asrouter/ASRouter.sys.mjs",
   PageActions: "resource:///modules/PageActions.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  PrivateBrowsingUtils:
+    "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs",
 });
 
-import { Rect, Point } from "resource://gre/modules/Geometry.sys.mjs";
+import { Rect, Point } from "moz-src:///toolkit/modules/Geometry.sys.mjs";
 
 const PLAYER_URI = "chrome://global/content/pictureinpicture/player.xhtml";
 // Currently, we need titlebar="yes" on macOS in order for the player window

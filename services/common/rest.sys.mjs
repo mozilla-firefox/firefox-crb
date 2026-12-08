@@ -4,7 +4,7 @@
 
 import { NetUtil } from "resource://gre/modules/NetUtil.sys.mjs";
 
-import { Log } from "resource://gre/modules/Log.sys.mjs";
+import { Log } from "moz-src:///toolkit/modules/Log.sys.mjs";
 
 import { CommonUtils } from "resource://services-common/utils.sys.mjs";
 

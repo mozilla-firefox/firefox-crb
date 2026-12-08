@@ -1,8 +1,8 @@
 ChromeUtils.defineESModuleGetters(this, {
   FormHistory: "resource://gre/modules/FormHistory.sys.mjs",
   NetErrorParent: "moz-src:///toolkit/actors/NetErrorParent.sys.mjs",
-  SEARCH_CTA_ACTIONS: "resource://gre/modules/URLKeywordAnalyzer.sys.mjs",
-  SEARCH_CTA_REASONS: "resource://gre/modules/URLKeywordAnalyzer.sys.mjs",
+  SEARCH_CTA_ACTIONS: "moz-src:///toolkit/modules/URLKeywordAnalyzer.sys.mjs",
+  SEARCH_CTA_REASONS: "moz-src:///toolkit/modules/URLKeywordAnalyzer.sys.mjs",
   SearchTestUtils: "resource://testing-common/SearchTestUtils.sys.mjs",
   sinon: "resource://testing-common/Sinon.sys.mjs",
 });

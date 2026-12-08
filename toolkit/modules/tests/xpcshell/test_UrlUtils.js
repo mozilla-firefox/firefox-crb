@@ -4,7 +4,7 @@
 "use strict";
 
 const { UrlUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/UrlUtils.sys.mjs"
+  "moz-src:///toolkit/modules/UrlUtils.sys.mjs"
 );
 
 add_task(function test_looksLikeUrl() {

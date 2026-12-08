@@ -9,10 +9,10 @@
 // These files are imported into the worker scope, and are not shared singletons
 // with the main thread.
 /* eslint-disable mozilla/reject-import-system-module-from-non-system */
-import { CanonicalJSON } from "resource://gre/modules/CanonicalJSON.sys.mjs";
+import { CanonicalJSON } from "moz-src:///toolkit/modules/CanonicalJSON.sys.mjs";
 import { IDBHelpers } from "resource://services-settings/IDBHelpers.sys.mjs";
 import { SharedUtils } from "resource://services-settings/SharedUtils.sys.mjs";
-import { jsesc } from "resource://gre/modules/third_party/jsesc/jsesc.mjs";
+import { jsesc } from "moz-src:///toolkit/modules/third_party/jsesc/jsesc.mjs";
 /* eslint-enable mozilla/reject-import-system-module-from-non-system */
 
 const IDB_RECORDS_STORE = "records";

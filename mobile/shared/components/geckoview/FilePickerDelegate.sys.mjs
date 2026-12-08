@@ -8,7 +8,7 @@ import { GeckoViewUtils } from "resource://gre/modules/GeckoViewUtils.sys.mjs";
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
+  FileUtils: "moz-src:///toolkit/modules/FileUtils.sys.mjs",
   GeckoViewPrompter:
     "moz-src:///mobile/shared/components/geckoview/GeckoViewPrompter.sys.mjs",
 });

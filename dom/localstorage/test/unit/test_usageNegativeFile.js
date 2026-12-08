@@ -105,7 +105,7 @@ add_task(async function testSteps() {
   await requestFinished(request);
 
   const { Sqlite } = ChromeUtils.importESModule(
-    "resource://gre/modules/Sqlite.sys.mjs"
+    "moz-src:///toolkit/modules/Sqlite.sys.mjs"
   );
   const connection = await Sqlite.openConnection({
     path: databaseFile.path,

@@ -16,8 +16,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/ipprotection/IPProtectionToolbarButton.sys.mjs",
   IPPProxyManager:
     "moz-src:///toolkit/components/ipprotection/IPPProxyManager.sys.mjs",
-  requestIdleCallback: "resource://gre/modules/Timer.sys.mjs",
-  cancelIdleCallback: "resource://gre/modules/Timer.sys.mjs",
+  requestIdleCallback: "moz-src:///toolkit/modules/Timer.sys.mjs",
+  cancelIdleCallback: "moz-src:///toolkit/modules/Timer.sys.mjs",
 });
 
 const FXA_WIDGET_ID = "fxa-toolbar-menu-button";

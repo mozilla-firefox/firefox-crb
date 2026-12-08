@@ -4,7 +4,7 @@
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  ProfileKekPassword: "resource://gre/modules/ProfileKekPassword.sys.mjs",
+  ProfileKekPassword: "moz-src:///toolkit/modules/ProfileKekPassword.sys.mjs",
 });
 
 function init() {

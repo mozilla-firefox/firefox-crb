@@ -13,16 +13,16 @@ const PREF_SSL_IMPACT_ROOTS = [
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+  BrowserUtils: "moz-src:///toolkit/modules/BrowserUtils.sys.mjs",
   HomePage: "resource:///modules/HomePage.sys.mjs",
   IPPNetErrorUtils:
     "moz-src:///toolkit/components/ipprotection/IPPNetErrorUtils.sys.mjs",
   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
   SearchUIUtils: "moz-src:///browser/components/search/SearchUIUtils.sys.mjs",
-  SEARCH_CTA_ACTIONS: "resource://gre/modules/URLKeywordAnalyzer.sys.mjs",
-  analyzeURL: "resource://gre/modules/URLKeywordAnalyzer.sys.mjs",
-  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  SEARCH_CTA_ACTIONS: "moz-src:///toolkit/modules/URLKeywordAnalyzer.sys.mjs",
+  analyzeURL: "moz-src:///toolkit/modules/URLKeywordAnalyzer.sys.mjs",
+  clearTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
 });
 
 // Reasons this decision layer adds on top of the ones URLKeywordAnalyzer can

@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * @import {OpenedConnection} from "resource://gre/modules/Sqlite.sys.mjs"
+ * @import {OpenedConnection} from "moz-src:///toolkit/modules/Sqlite.sys.mjs"
  * @import {Query} from "./UrlbarProvidersManager.sys.mjs"
  * @import {UrlbarAutofillData} from "chrome://browser/content/urlbar/UrlbarResult.mjs"
  */
@@ -21,12 +21,12 @@ import {
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
-  AboutPagesUtils: "resource://gre/modules/AboutPagesUtils.sys.mjs",
+  AboutPagesUtils: "moz-src:///toolkit/modules/AboutPagesUtils.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
   UrlbarResult: "chrome://browser/content/urlbar/UrlbarResult.mjs",
   UrlbarShared: "chrome://browser/content/urlbar/UrlbarShared.mjs",
-  UrlUtils: "resource://gre/modules/UrlUtils.sys.mjs",
+  UrlUtils: "moz-src:///toolkit/modules/UrlUtils.sys.mjs",
   pageFrecencyThreshold: () => {
     return lazy.PlacesUtils.history.pageFrecencyThreshold(90, 0, true);
   },

@@ -8,7 +8,7 @@ const kSoundURLPref = "accessibility.typeaheadfind.soundURL";
 const kWrappedSoundURLPref = "accessibility.typeaheadfind.wrappedSoundURL";
 
 const { resetSound, playSound } = ChromeUtils.importESModule(
-  "resource://gre/modules/FinderSound.sys.mjs"
+  "moz-src:///toolkit/modules/FinderSound.sys.mjs"
 );
 
 const MockSound = SpecialPowers.MockSound;

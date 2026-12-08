@@ -3,19 +3,19 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
-import { LogManager } from "resource://gre/modules/LogManager.sys.mjs";
+import { LogManager } from "moz-src:///toolkit/modules/LogManager.sys.mjs";
 // See Bug 1889052
 // eslint-disable-next-line mozilla/use-console-createInstance
-import { Log } from "resource://gre/modules/Log.sys.mjs";
+import { Log } from "moz-src:///toolkit/modules/Log.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
   AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
-  cancelIdleCallback: "resource://gre/modules/Timer.sys.mjs",
+  cancelIdleCallback: "moz-src:///toolkit/modules/Timer.sys.mjs",
   logFlushIntervalSeconds: {
     pref: "browser.sessionstore.logFlushIntervalSeconds",
     default: 3600,
   },
-  requestIdleCallback: "resource://gre/modules/Timer.sys.mjs",
+  requestIdleCallback: "moz-src:///toolkit/modules/Timer.sys.mjs",
 });
 
 const loggerNames = ["SessionStore"];

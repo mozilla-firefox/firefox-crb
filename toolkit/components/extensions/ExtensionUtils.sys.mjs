@@ -6,7 +6,7 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy(
   {
-    setTimeout: "resource://gre/modules/Timer.sys.mjs",
+    setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
     // xpcshell doesn't handle idle callbacks well.
     idleTimeout: () => (Services.appinfo.name === "XPCShell" ? 500 : undefined),
   },

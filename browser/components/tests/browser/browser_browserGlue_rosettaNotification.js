@@ -37,7 +37,7 @@ async function getNotification(shouldBeNull = false) {
 }
 
 const { RosettaUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/RosettaUtils.sys.mjs"
+  "moz-src:///toolkit/modules/RosettaUtils.sys.mjs"
 );
 
 add_setup(function setup() {

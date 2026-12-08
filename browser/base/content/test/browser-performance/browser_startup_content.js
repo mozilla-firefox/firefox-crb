@@ -24,12 +24,12 @@ const known_scripts = {
 
     // General utilities
     "resource://gre/modules/AppConstants.sys.mjs",
-    "resource://gre/modules/Timer.sys.mjs",
+    "moz-src:///toolkit/modules/Timer.sys.mjs",
     "resource://gre/modules/XPCOMUtils.sys.mjs",
 
     // Logging related
     // eslint-disable-next-line mozilla/use-console-createInstance
-    "resource://gre/modules/Log.sys.mjs",
+    "moz-src:///toolkit/modules/Log.sys.mjs",
 
     // Browser front-end
     "resource:///actors/AboutReaderChild.sys.mjs",
@@ -73,9 +73,9 @@ const intermittently_loaded_scripts = {
     "moz-src:///dom/console/ConsoleAPIStorage.sys.mjs", // Logging related.
 
     // Session store.
-    "resource://gre/modules/sessionstore/SessionHistory.sys.mjs",
+    "moz-src:///toolkit/modules/sessionstore/SessionHistory.sys.mjs",
 
-    "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+    "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs",
 
     // Canonical URL detection behind pref `browser.tabs.notes.enabled`
     "resource:///actors/CanonicalURLChild.sys.mjs",

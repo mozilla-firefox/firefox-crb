@@ -11,7 +11,7 @@ let { SkippableTimer } = ChromeUtils.importESModule(
   "moz-src:///browser/components/urlbar/UrlbarUtils.sys.mjs"
 );
 const { setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 
 add_task(async function test_basic() {

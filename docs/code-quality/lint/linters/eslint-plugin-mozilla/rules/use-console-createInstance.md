@@ -6,8 +6,8 @@ Rejects usage of Console.sys.mjs or Log.sys.mjs, preferring use of
 ## Examples of incorrect code for this rule
 
 ```js
-"resource://gre/modules/Console.sys.mjs"
-"resource://gre/modules/Log.sys.mjs"
+"moz-src:///toolkit/modules/Console.sys.mjs"
+"moz-src:///toolkit/modules/Log.sys.mjs"
 ```
 
 ## Examples of correct code for this rule

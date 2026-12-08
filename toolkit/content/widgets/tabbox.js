@@ -13,9 +13,9 @@
 
   let imports = {};
   ChromeUtils.defineESModuleGetters(imports, {
-    DeferredTask: "resource://gre/modules/DeferredTask.sys.mjs",
-    KeyboardLockUtils: "resource://gre/modules/KeyboardLockUtils.sys.mjs",
-    ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
+    DeferredTask: "moz-src:///toolkit/modules/DeferredTask.sys.mjs",
+    KeyboardLockUtils: "moz-src:///toolkit/modules/KeyboardLockUtils.sys.mjs",
+    ShortcutUtils: "moz-src:///toolkit/modules/ShortcutUtils.sys.mjs",
     XPCOMUtils: "resource://gre/modules/XPCOMUtils.sys.mjs",
   });
 

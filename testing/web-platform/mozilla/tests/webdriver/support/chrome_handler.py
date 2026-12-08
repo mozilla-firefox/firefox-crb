@@ -8,7 +8,7 @@ def register_chrome_handler(session, manifest_path, entries):
         return session.execute_script(
             """
                 const { FileUtils } = ChromeUtils.importESModule(
-                    "resource://gre/modules/FileUtils.sys.mjs"
+                    "moz-src:///toolkit/modules/FileUtils.sys.mjs"
                   );
 
                 const [manifestPath, entries] = arguments;

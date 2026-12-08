@@ -106,7 +106,8 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  */
 
 const lazy = XPCOMUtils.declareLazy({
-  PrivacyFilter: "resource://gre/modules/sessionstore/PrivacyFilter.sys.mjs",
+  PrivacyFilter:
+    "moz-src:///toolkit/modules/sessionstore/PrivacyFilter.sys.mjs",
   TabAttributes:
     "moz-src:///browser/components/sessionstore/TabAttributes.sys.mjs",
   TabStateCache:

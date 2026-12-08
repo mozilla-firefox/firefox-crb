@@ -9,7 +9,7 @@ import { PushCrypto } from "moz-src:///dom/push/PushCrypto.sys.mjs";
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  ObjectUtils: "resource://gre/modules/ObjectUtils.sys.mjs",
+  ObjectUtils: "moz-src:///toolkit/modules/ObjectUtils.sys.mjs",
   pushBroadcastService: "moz-src:///dom/push/PushBroadcastService.sys.mjs",
 });
 

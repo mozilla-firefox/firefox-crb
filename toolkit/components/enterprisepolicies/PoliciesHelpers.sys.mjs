@@ -19,7 +19,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   AddonUpdateChecker:
     "resource://gre/modules/addons/AddonUpdateChecker.sys.mjs",
   setEnterpriseGuards: "resource://gre/modules/ExtensionPermissions.sys.mjs",
-  FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
+  FileUtils: "moz-src:///toolkit/modules/FileUtils.sys.mjs",
   SitePolicyUtils: "resource://gre/modules/SitePolicyUtils.sys.mjs",
 });
 
@@ -29,7 +29,7 @@ const PREF_EM_UPDATE_BACKGROUND_URL = "extensions.update.background.url";
 
 ChromeUtils.defineLazyGetter(lazy, "log", () => {
   let { ConsoleAPI } = ChromeUtils.importESModule(
-    "resource://gre/modules/Console.sys.mjs"
+    "moz-src:///toolkit/modules/Console.sys.mjs"
   );
   return new ConsoleAPI({
     prefix: "Policies",

@@ -21,7 +21,8 @@ const SCREEN_ORIENTATION_LANDSCAPE = 1;
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  PrivacyFilter: "resource://gre/modules/sessionstore/PrivacyFilter.sys.mjs",
+  PrivacyFilter:
+    "moz-src:///toolkit/modules/sessionstore/PrivacyFilter.sys.mjs",
 });
 
 export class GeckoViewContentChild extends GeckoViewActorChild {

@@ -8,7 +8,7 @@ const { XPIExports } = ChromeUtils.importESModule(
   "resource://gre/modules/addons/XPIExports.sys.mjs"
 );
 const { setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 
 AddonTestUtils.init(this);

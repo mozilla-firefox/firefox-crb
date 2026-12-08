@@ -12,7 +12,7 @@ ChromeUtils.defineESModuleGetters(this, {
     "moz-src:///browser/components/sessionstore/SessionStartup.sys.mjs",
   StartupPerformance:
     "moz-src:///browser/components/sessionstore/StartupPerformance.sys.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  setTimeout: "moz-src:///toolkit/modules/Timer.sys.mjs",
 });
 
 /* globals ExtensionAPI */

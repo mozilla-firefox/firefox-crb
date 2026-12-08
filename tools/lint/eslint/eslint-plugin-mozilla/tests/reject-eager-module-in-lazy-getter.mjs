@@ -22,7 +22,7 @@ ruleTester.run("reject-eager-module-in-lazy-getter", rule, {
   valid: [
     `
     ChromeUtils.defineESModuleGetters(lazy, {
-      Integration: "resource://gre/modules/Integration.sys.mjs",
+      Integration: "moz-src:///toolkit/modules/Integration.sys.mjs",
     });
 `,
   ],

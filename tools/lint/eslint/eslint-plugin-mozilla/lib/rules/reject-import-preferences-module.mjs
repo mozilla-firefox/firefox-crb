@@ -26,7 +26,7 @@ export default {
           return;
         }
         /* eslint-disable-next-line mozilla/reject-import-preferences-module */
-        if (node.value == "resource://gre/modules/Preferences.sys.mjs") {
+        if (node.value == "moz-src:///toolkit/modules/Preferences.sys.mjs") {
           context.report({ node, messageId: "rejectPreferencesModule" });
         }
       },

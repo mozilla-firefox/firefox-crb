@@ -7,7 +7,7 @@
 /* import-globals-from http3_proxy_common.js */
 
 var { setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 
 add_setup(async function () {

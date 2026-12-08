@@ -4,7 +4,7 @@
 
 // Import these directly, since we're going to be using them immediately to construct SharedRemoteSettingsService
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
-import { Region } from "resource://gre/modules/Region.sys.mjs";
+import { Region } from "moz-src:///toolkit/modules/Region.sys.mjs";
 import {
   RemoteSettingsConfig,
   RemoteSettingsContext,

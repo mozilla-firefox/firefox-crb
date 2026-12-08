@@ -241,7 +241,7 @@ add_setup(async () => {
 });
 
 const { BrowserUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/BrowserUtils.sys.mjs"
+  "moz-src:///toolkit/modules/BrowserUtils.sys.mjs"
 );
 
 add_task(async function test_checkStringFormatting() {

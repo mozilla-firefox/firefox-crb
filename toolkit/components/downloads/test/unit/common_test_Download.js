@@ -23,7 +23,7 @@ const kDecodeContentForKnownCompressedExtensions =
   "network.http.decode_content_for_known_compressed_extensions";
 
 ChromeUtils.defineESModuleGetters(this, {
-  FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
+  FileUtils: "moz-src:///toolkit/modules/FileUtils.sys.mjs",
 });
 
 /**

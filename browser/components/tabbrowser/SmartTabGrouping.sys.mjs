@@ -32,7 +32,7 @@ import { embeddingsGeneratorFactory } from "chrome://global/content/ml/Embedding
  */
 
 const lazy = XPCOMUtils.declareLazy({
-  NLP: "resource://gre/modules/NLP.sys.mjs",
+  NLP: "moz-src:///toolkit/modules/NLP.sys.mjs",
   MLEngineParent:
     "moz-src:///toolkit/components/ml/actors/MLEngineParent.sys.mjs",
   MultiProgressAggregator: "chrome://global/content/ml/Utils.sys.mjs",

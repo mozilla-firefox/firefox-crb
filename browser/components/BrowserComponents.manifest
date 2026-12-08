@@ -37,7 +37,7 @@ category browser-quit-application-granted moz-src:///browser/modules/ASWebAuthSe
 # Browser window lifecycle consumers
 category browser-window-before-initial-xul-layout-document-preparation chrome://browser/content/browser-customization.js AutoHideMenubar.init
 
-category browser-window-before-initial-xul-layout resource://gre/modules/LightweightThemeConsumer.sys.mjs LightweightThemeConsumer.init
+category browser-window-before-initial-xul-layout moz-src:///toolkit/modules/LightweightThemeConsumer.sys.mjs LightweightThemeConsumer.init
 category browser-window-before-initial-xul-layout moz-src:///browser/themes/ToolbarIconColor.sys.mjs ToolbarIconColor.init
 category browser-window-before-initial-xul-layout chrome://browser/content/browser-customtitlebar.js CustomTitlebar.init
 
@@ -80,7 +80,7 @@ category browser-window-delayed-startup moz-src:///browser/components/search/Sea
 category browser-window-delayed-startup moz-src:///browser/components/sharing/SharePageAction.sys.mjs SharePageAction.init
 category browser-window-delayed-startup moz-src:///browser/components/taskbartabs/TaskbarTabsPageAction.sys.mjs TaskbarTabsPageAction.init
 #ifdef XP_MACOSX
-category browser-window-delayed-startup resource://gre/modules/RosettaUtils.sys.mjs RosettaUtils.maybeWarnAboutRosetta
+category browser-window-delayed-startup moz-src:///toolkit/modules/RosettaUtils.sys.mjs RosettaUtils.maybeWarnAboutRosetta
 #endif
 category browser-window-delayed-startup resource:///modules/ReducedProtectionNotification.sys.mjs ReducedProtectionNotification.observePref
 category browser-window-delayed-startup chrome://browser/content/browser.js#BrowserOffline BrowserOffline.init
@@ -182,7 +182,7 @@ category browser-first-window-ready resource:///modules/AboutNewTab.sys.mjs Abou
 category browser-first-window-ready resource:///modules/ContentCrashHandlers.sys.mjs TabCrashHandler.init
 category browser-first-window-ready resource:///modules/ProcessHangMonitor.sys.mjs ProcessHangMonitor.init
 category browser-first-window-ready resource://gre/modules/PageThumbs.sys.mjs PageThumbs.init
-category browser-first-window-ready resource://gre/modules/NewTabUtils.sys.mjs NewTabUtils.init
+category browser-first-window-ready moz-src:///toolkit/modules/NewTabUtils.sys.mjs NewTabUtils.init
 category browser-first-window-ready resource:///modules/PageActions.sys.mjs PageActions.init
 category browser-first-window-ready moz-src:///toolkit/components/doh/DoHController.sys.mjs DoHController.init
 category browser-first-window-ready moz-src:///toolkit/profile/ProfilesDatastoreService.sys.mjs ProfilesDatastoreService.init
@@ -213,7 +213,7 @@ category browser-idle-startup moz-src:///browser/components/urlbar/QuickActionsL
 category browser-idle-startup moz-src:///browser/components/urlbar/UrlbarSearchTermsPersistence.sys.mjs UrlbarSearchTermsPersistence.init
 category browser-idle-startup moz-src:///browser/components/search/SERPCategorization.sys.mjs SERPCategorization.init
 category browser-idle-startup moz-src:///toolkit/components/contentrelevancy/ContentRelevancyManager.sys.mjs ContentRelevancyManager.init
-category browser-idle-startup resource://gre/modules/AppServicesTracing.sys.mjs RustLogForwarder.init
+category browser-idle-startup moz-src:///toolkit/modules/AppServicesTracing.sys.mjs RustLogForwarder.init
 category browser-idle-startup moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs ContextualIdentityService.load
 category browser-idle-startup resource:///modules/asrouter/ASRouterTargeting.sys.mjs WebPushTargeting.init
 category browser-idle-startup resource://autofill/FormAutofillParent.sys.mjs FormAutofillStatus.loadStorageOnIdle
@@ -243,7 +243,7 @@ category browser-quit-application-granted resource:///modules/BrowserUsageTeleme
 category browser-quit-application-granted moz-src:///browser/components/places/Interactions.sys.mjs Interactions.uninit
 category browser-quit-application-granted moz-src:///browser/components/pagedata/PageDataService.sys.mjs PageDataService.uninit
 category browser-quit-application-granted resource://gre/modules/PageThumbs.sys.mjs PageThumbs.uninit
-category browser-quit-application-granted resource://gre/modules/NewTabUtils.sys.mjs NewTabUtils.uninit
+category browser-quit-application-granted moz-src:///toolkit/modules/NewTabUtils.sys.mjs NewTabUtils.uninit
 category browser-quit-application-granted resource://gre/modules/RFPHelper.sys.mjs RFPHelper.uninit
 category browser-quit-application-granted resource:///modules/asrouter/ASRouterNewTabHook.sys.mjs ASRouterNewTabHook.destroy
 category browser-quit-application-granted moz-src:///browser/components/search/SERPCategorization.sys.mjs SERPCategorization.uninit

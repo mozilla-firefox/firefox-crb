@@ -249,7 +249,7 @@ add_task(async function testEndToEndGeolocationPromptFlow() {
 
   await SpecialPowers.spawn(browser, [], async () => {
     const { E10SUtils } = ChromeUtils.importESModule(
-      "resource://gre/modules/E10SUtils.sys.mjs"
+      "moz-src:///toolkit/modules/E10SUtils.sys.mjs"
     );
     E10SUtils.wrapHandlingUserInput(content, true, () => {
       content.document.getElementById("geo").click();

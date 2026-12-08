@@ -15,7 +15,7 @@ const ONE_GIB = 1024 ** 3;
 const lazy = XPCOMUtils.declareLazy({
   AuthProvider:
     "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs",
-  BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+  BrowserUtils: "moz-src:///toolkit/modules/BrowserUtils.sys.mjs",
   SMART_TAB_GROUPING_CONFIG:
     "moz-src:///browser/components/tabbrowser/SmartTabGrouping.sys.mjs",
   SmartTabGroupingManager:

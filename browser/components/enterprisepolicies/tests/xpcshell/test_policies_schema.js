@@ -8,7 +8,7 @@
 // Schema can express belongs in policies-schema.meta.json.
 
 const { JsonSchema } = ChromeUtils.importESModule(
-  "resource://gre/modules/JsonSchema.sys.mjs"
+  "moz-src:///toolkit/modules/JsonSchema.sys.mjs"
 );
 
 let metaSchema;

@@ -21,10 +21,10 @@ if (!isWorker) {
     lazy,
     {
       DownloadPaths: "resource://gre/modules/DownloadPaths.sys.mjs",
-      FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
+      FileUtils: "moz-src:///toolkit/modules/FileUtils.sys.mjs",
       NetworkHelper:
         "resource://devtools/shared/network-observer/NetworkHelper.sys.mjs",
-      ObjectUtils: "resource://gre/modules/ObjectUtils.sys.mjs",
+      ObjectUtils: "moz-src:///toolkit/modules/ObjectUtils.sys.mjs",
     },
     { global: "contextual" }
   );

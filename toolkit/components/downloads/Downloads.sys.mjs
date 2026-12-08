@@ -6,7 +6,7 @@
  * Main entry point to get references to all the back-end objects.
  */
 
-import { Integration } from "resource://gre/modules/Integration.sys.mjs";
+import { Integration } from "moz-src:///toolkit/modules/Integration.sys.mjs";
 
 import {
   Download,

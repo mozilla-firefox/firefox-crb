@@ -17,7 +17,7 @@ const { AboutNewTabResourceMapping, TRAINHOP_ANY_VERSION_SENTINEL } =
   );
 
 const { FileUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/FileUtils.sys.mjs"
+  "moz-src:///toolkit/modules/FileUtils.sys.mjs"
 );
 
 const { sinon } = ChromeUtils.importESModule(

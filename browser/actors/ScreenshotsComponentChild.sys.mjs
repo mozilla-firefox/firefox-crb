@@ -7,7 +7,7 @@ import { SELECTION_MODES } from "moz-src:///browser/components/screenshots/Scree
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  DeferredTask: "resource://gre/modules/DeferredTask.sys.mjs",
+  DeferredTask: "moz-src:///toolkit/modules/DeferredTask.sys.mjs",
   ScreenshotsOverlay:
     "moz-src:///browser/components/screenshots/ScreenshotsOverlayChild.sys.mjs",
 });

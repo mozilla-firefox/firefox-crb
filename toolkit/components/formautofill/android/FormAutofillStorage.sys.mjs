@@ -12,7 +12,7 @@ import {
   AddressesBase,
 } from "resource://autofill/FormAutofillStorageBase.sys.mjs";
 import { FormAutofill } from "resource://autofill/FormAutofill.sys.mjs";
-import { JSONFile } from "resource://gre/modules/JSONFile.sys.mjs";
+import { JSONFile } from "moz-src:///toolkit/modules/JSONFile.sys.mjs";
 
 const lazy = {};
 

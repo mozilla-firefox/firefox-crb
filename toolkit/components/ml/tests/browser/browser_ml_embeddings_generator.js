@@ -14,7 +14,7 @@ ChromeUtils.defineESModuleGetters(this, {
   EmbeddingsGenerator: "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs",
   EmbeddingsGeneratorFactory:
     "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs",
-  Region: "resource://gre/modules/Region.sys.mjs",
+  Region: "moz-src:///toolkit/modules/Region.sys.mjs",
   sinon: "resource://testing-common/Sinon.sys.mjs",
 });
 

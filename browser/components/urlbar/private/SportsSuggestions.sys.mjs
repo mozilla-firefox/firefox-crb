@@ -9,7 +9,7 @@ import { RealtimeSuggestProvider } from "moz-src:///browser/components/urlbar/pr
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  ObjectUtils: "resource://gre/modules/ObjectUtils.sys.mjs",
+  ObjectUtils: "moz-src:///toolkit/modules/ObjectUtils.sys.mjs",
   UrlbarShared: "chrome://browser/content/urlbar/UrlbarShared.mjs",
 });
 

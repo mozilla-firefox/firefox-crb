@@ -159,7 +159,7 @@ function _EU_roundDevicePixels(aMaybeFractionalPixels) {
 function _EU_getWindowsUBR() {
   try {
     const { WindowsRegistry } = _EU_ChromeUtils.importESModule(
-      "resource://gre/modules/WindowsRegistry.sys.mjs"
+      "moz-src:///toolkit/modules/WindowsRegistry.sys.mjs"
     );
     const ubr = WindowsRegistry.readRegKey(
       _EU_Ci.nsIWindowsRegKey.ROOT_KEY_LOCAL_MACHINE,
@@ -2249,7 +2249,7 @@ function isJapanese106KeyboardDriverLoaded() {
   }
 
   const { WindowsRegistry } = _EU_ChromeUtils.importESModule(
-    "resource://gre/modules/WindowsRegistry.sys.mjs"
+    "moz-src:///toolkit/modules/WindowsRegistry.sys.mjs"
   );
   const driverName = WindowsRegistry.readRegKey(
     _EU_Ci.nsIWindowsRegKey.ROOT_KEY_LOCAL_MACHINE,

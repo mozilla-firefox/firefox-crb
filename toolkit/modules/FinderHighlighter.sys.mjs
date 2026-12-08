@@ -5,8 +5,8 @@
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  Color: "resource://gre/modules/Color.sys.mjs",
-  Rect: "resource://gre/modules/Geometry.sys.mjs",
+  Color: "moz-src:///toolkit/modules/Color.sys.mjs",
+  Rect: "moz-src:///toolkit/modules/Geometry.sys.mjs",
 });
 ChromeUtils.defineLazyGetter(lazy, "kDebug", () => {
   const kDebugPref = "findbar.modalHighlight.debug";

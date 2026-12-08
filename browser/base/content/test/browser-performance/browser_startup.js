@@ -32,7 +32,7 @@ const startupPhases = {
         "moz-src:///browser/components/DesktopActorRegistry.sys.mjs",
         "moz-src:///browser/components/StartupRecorder.sys.mjs",
         "resource://gre/modules/AppConstants.sys.mjs",
-        "resource://gre/modules/ActorManagerParent.sys.mjs",
+        "moz-src:///toolkit/modules/ActorManagerParent.sys.mjs",
         "resource://gre/modules/CustomElementsListener.sys.mjs",
         "resource://gre/modules/MainProcessSingleton.sys.mjs",
         "resource://gre/modules/XPCOMUtils.sys.mjs",
@@ -61,13 +61,13 @@ const startupPhases = {
         "resource:///modules/BrowserUsageTelemetry.sys.mjs",
         "resource:///modules/ContentCrashHandlers.sys.mjs",
         "moz-src:///browser/components/shell/ShellService.sys.mjs",
-        "resource://gre/modules/NewTabUtils.sys.mjs",
+        "moz-src:///toolkit/modules/NewTabUtils.sys.mjs",
         "resource://gre/modules/PageThumbs.sys.mjs",
         "resource://gre/modules/PlacesUtils.sys.mjs",
-        "resource://gre/modules/Preferences.sys.mjs",
+        "moz-src:///toolkit/modules/Preferences.sys.mjs",
         "moz-src:///toolkit/components/search/SearchService.sys.mjs",
         // Sqlite.sys.mjs commented out because of bug 1828735.
-        // "resource://gre/modules/Sqlite.sys.mjs"
+        // "moz-src:///toolkit/modules/Sqlite.sys.mjs"
       ]),
     },
   },
@@ -99,7 +99,7 @@ const startupPhases = {
   "before becoming idle": {
     denylist: {
       modules: new Set([
-        "resource://gre/modules/AsyncPrefs.sys.mjs",
+        "moz-src:///toolkit/modules/AsyncPrefs.sys.mjs",
         "resource://gre/modules/LoginManagerContextMenu.sys.mjs",
         "resource://pdf.js/PdfStreamConverter.sys.mjs",
       ]),

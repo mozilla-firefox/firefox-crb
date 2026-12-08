@@ -7,7 +7,7 @@
 const ToolkitModules = {};
 
 ChromeUtils.defineESModuleGetters(ToolkitModules, {
-  EventEmitter: "resource://gre/modules/EventEmitter.sys.mjs",
+  EventEmitter: "moz-src:///toolkit/modules/EventEmitter.sys.mjs",
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
 });
 

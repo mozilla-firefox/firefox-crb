@@ -9,9 +9,9 @@ const { XPCOMUtils } = ChromeUtils.importESModule(
 );
 const lazy = XPCOMUtils.declareLazy({
   AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
-  KeyboardLockUtils: "resource://gre/modules/KeyboardLockUtils.sys.mjs",
+  KeyboardLockUtils: "moz-src:///toolkit/modules/KeyboardLockUtils.sys.mjs",
   PageThumbs: "resource://gre/modules/PageThumbs.sys.mjs",
-  ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
+  ShortcutUtils: "moz-src:///toolkit/modules/ShortcutUtils.sys.mjs",
   maxTabPreviews: {
     pref: "browser.ctrlTab.maxPreviews",
     default: 7,

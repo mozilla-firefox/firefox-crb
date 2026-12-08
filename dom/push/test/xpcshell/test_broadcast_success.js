@@ -10,7 +10,7 @@ const { BroadcastService } = ChromeUtils.importESModule(
   "moz-src:///dom/push/PushBroadcastService.sys.mjs"
 );
 const { JSONFile } = ChromeUtils.importESModule(
-  "resource://gre/modules/JSONFile.sys.mjs"
+  "moz-src:///toolkit/modules/JSONFile.sys.mjs"
 );
 
 const { FileTestUtils } = ChromeUtils.importESModule(

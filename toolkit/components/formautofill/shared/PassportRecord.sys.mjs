@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { DateNormalizationUtils } from "resource://gre/modules/DateNormalizationUtils.sys.mjs";
+import { DateNormalizationUtils } from "moz-src:///toolkit/modules/DateNormalizationUtils.sys.mjs";
 import { FormAutofillNameUtils } from "resource://gre/modules/shared/FormAutofillNameUtils.sys.mjs";
 
 /**

@@ -22,7 +22,7 @@
 
       ChromeUtils.defineESModuleGetters(this, {
         PrivateBrowsingUtils:
-          "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+          "moz-src:///toolkit/modules/PrivateBrowsingUtils.sys.mjs",
       });
 
       XPCOMUtils.defineLazyPreferenceGetter(

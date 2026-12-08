@@ -12,7 +12,7 @@ import { sortThreads } from "./sources-tree.js";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  BinarySearch: "resource://gre/modules/BinarySearch.sys.mjs",
+  BinarySearch: "moz-src:///toolkit/modules/BinarySearch.sys.mjs",
 });
 
 export function initialThreadsState() {

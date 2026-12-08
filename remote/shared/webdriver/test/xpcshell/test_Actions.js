@@ -9,7 +9,7 @@ const { actions, CLICK_INTERVAL, ClickTracker } = ChromeUtils.importESModule(
 );
 
 const { setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 
 const XHTMLNS = "http://www.w3.org/1999/xhtml";

@@ -19,7 +19,10 @@
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
-import { clearTimeout, setTimeout } from "resource://gre/modules/Timer.sys.mjs";
+import {
+  clearTimeout,
+  setTimeout,
+} from "moz-src:///toolkit/modules/Timer.sys.mjs";
 
 const lazy = {};
 
@@ -27,7 +30,7 @@ ChromeUtils.defineESModuleGetters(
   lazy,
   {
     AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
-    FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
+    FileUtils: "moz-src:///toolkit/modules/FileUtils.sys.mjs",
   },
   { global: "contextual" }
 );

@@ -15,7 +15,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs",
   Conversation:
     "moz-src:///browser/components/aiwindow/models/Conversation.sys.mjs",
-  FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
+  FileUtils: "moz-src:///toolkit/modules/FileUtils.sys.mjs",
   GeneratedWidgetsFeature:
     "moz-src:///browser/components/widgets/GeneratedWidgetsFeature.sys.mjs",
   getLocalIsoTime:

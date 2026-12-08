@@ -1,5 +1,5 @@
 ChromeUtils.defineESModuleGetters(this, {
-  WindowsRegistry: "resource://gre/modules/WindowsRegistry.sys.mjs",
+  WindowsRegistry: "moz-src:///toolkit/modules/WindowsRegistry.sys.mjs",
 });
 
 const kRegPath = `Software\\Mozilla\\${AppConstants.MOZ_APP_BASENAME}\\PreXULSkeletonUISettings`;

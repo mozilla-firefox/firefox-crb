@@ -10,7 +10,7 @@
 "use strict";
 
 const { Troubleshoot } = ChromeUtils.importESModule(
-  "resource://gre/modules/Troubleshoot.sys.mjs"
+  "moz-src:///toolkit/modules/Troubleshoot.sys.mjs"
 );
 
 function getSysinfoProperty(propertyName, defaultValue) {

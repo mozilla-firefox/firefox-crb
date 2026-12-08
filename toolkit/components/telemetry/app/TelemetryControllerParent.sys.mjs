@@ -4,7 +4,7 @@
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { AsyncShutdown } from "resource://gre/modules/AsyncShutdown.sys.mjs";
-import { DeferredTask } from "resource://gre/modules/DeferredTask.sys.mjs";
+import { DeferredTask } from "moz-src:///toolkit/modules/DeferredTask.sys.mjs";
 
 import { TelemetryUtils } from "resource://gre/modules/TelemetryUtils.sys.mjs";
 import { TelemetryControllerBase } from "resource://gre/modules/TelemetryControllerBase.sys.mjs";

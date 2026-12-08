@@ -33,7 +33,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   FormValidator: "resource://services-sync/engines/forms.sys.mjs",
   HistoryEntry: "resource://tps/modules/history.sys.mjs",
   Livemark: "resource://tps/modules/bookmarks.sys.mjs",
-  Log: "resource://gre/modules/Log.sys.mjs",
+  Log: "moz-src:///toolkit/modules/Log.sys.mjs",
   Logger: "resource://tps/logger.sys.mjs",
   Password: "resource://tps/modules/passwords.sys.mjs",
   PasswordValidator: "resource://services-sync/engines/passwords.sys.mjs",

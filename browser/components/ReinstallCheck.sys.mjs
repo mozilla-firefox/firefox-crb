@@ -7,7 +7,7 @@ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  WindowsRegistry: "resource://gre/modules/WindowsRegistry.sys.mjs",
+  WindowsRegistry: "moz-src:///toolkit/modules/WindowsRegistry.sys.mjs",
 });
 
 // Reads and clears the registry value the Windows uninstaller writes
@@ -23,7 +23,7 @@ function readAndClearUninstalledValue() {
   let updateChannel;
   try {
     updateChannel = ChromeUtils.importESModule(
-      "resource://gre/modules/UpdateUtils.sys.mjs"
+      "moz-src:///toolkit/modules/UpdateUtils.sys.mjs"
     ).UpdateUtils.UpdateChannel;
   } catch (ex) {}
   if (updateChannel) {

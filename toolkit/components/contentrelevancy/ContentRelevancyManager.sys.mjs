@@ -18,7 +18,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   RelevancyStore:
     "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustRelevancy.sys.mjs",
   SharedRemoteSettingsService:
-    "resource://gre/modules/RustSharedRemoteSettingsService.sys.mjs",
+    "moz-src:///toolkit/modules/RustSharedRemoteSettingsService.sys.mjs",
   score:
     "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustRelevancy.sys.mjs",
 });

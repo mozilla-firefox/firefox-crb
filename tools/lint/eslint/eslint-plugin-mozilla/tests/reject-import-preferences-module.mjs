@@ -16,16 +16,16 @@ ruleTester.run("reject-import-preferences-module", rule, {
   ],
   invalid: [
     {
-      code: '"resource://gre/modules/Preferences.sys.mjs"',
+      code: '"moz-src:///toolkit/modules/Preferences.sys.mjs"',
       errors: [{ messageId: "rejectPreferencesModule" }],
     },
     {
-      code: `import { Preferences } from "resource://gre/modules/Preferences.sys.mjs";`,
+      code: `import { Preferences } from "moz-src:///toolkit/modules/Preferences.sys.mjs";`,
       errors: [{ messageId: "rejectPreferencesModule" }],
     },
     {
       code: `ChromeUtils.defineESModuleGetters(lazy, {
-        Preferences: "resource://gre/modules/Preferences.sys.mjs",
+        Preferences: "moz-src:///toolkit/modules/Preferences.sys.mjs",
       });`,
       errors: [{ messageId: "rejectPreferencesModule" }],
     },

@@ -7,7 +7,7 @@ import { AIWindowUI } from "moz-src:///browser/components/aiwindow/ui/modules/AI
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
-  BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+  BrowserUtils: "moz-src:///toolkit/modules/BrowserUtils.sys.mjs",
 });
 
 const MAX_RECENT_CHATS = 4;

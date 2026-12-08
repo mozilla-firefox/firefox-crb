@@ -12,7 +12,7 @@ import { PlacesUtils } from "resource://gre/modules/PlacesUtils.sys.mjs";
 import "chrome://browser/content/sidebar/sidebar-panel-header.mjs";
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+  BrowserUtils: "moz-src:///toolkit/modules/BrowserUtils.sys.mjs",
   PlacesUIUtils: "moz-src:///browser/components/places/PlacesUIUtils.sys.mjs",
 });
 

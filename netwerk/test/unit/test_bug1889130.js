@@ -13,7 +13,7 @@ const { HttpServer } = ChromeUtils.importESModule(
 );
 
 var { setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 
 const ip = "0.0.0.0";

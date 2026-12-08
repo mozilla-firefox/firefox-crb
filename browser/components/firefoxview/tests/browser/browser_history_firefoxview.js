@@ -10,7 +10,7 @@ ChromeUtils.defineESModuleGetters(globalThis, {
     "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
 });
 const { ProfileAge } = ChromeUtils.importESModule(
-  "resource://gre/modules/ProfileAge.sys.mjs"
+  "moz-src:///toolkit/modules/ProfileAge.sys.mjs"
 );
 
 const HAS_IMPORTED_HISTORY_PREF = "browser.migrate.interactions.history";

@@ -2,7 +2,7 @@
  * http://creativecommons.org/publicdomain/zero/1.0/ */
 
 const { SelectionUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/SelectionUtils.sys.mjs"
+  "moz-src:///toolkit/modules/SelectionUtils.sys.mjs"
 );
 
 const ELLIPSIS = Services.locale.ellipsis;

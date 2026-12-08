@@ -9,7 +9,7 @@
 // context must not allow 0-RTT resumption in a different first-party context.
 
 var { setTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 
 registerCleanupFunction(async () => {

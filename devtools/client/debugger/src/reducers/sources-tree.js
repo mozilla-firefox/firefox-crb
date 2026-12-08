@@ -31,7 +31,7 @@ import TargetCommand from "resource://devtools/shared/commands/target/target-com
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  BinarySearch: "resource://gre/modules/BinarySearch.sys.mjs",
+  BinarySearch: "moz-src:///toolkit/modules/BinarySearch.sys.mjs",
 });
 
 // Allow css if the stylesheetsInDebugger pref is enabled

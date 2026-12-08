@@ -15,7 +15,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   generateName:
     "moz-src:///browser/components/taskbartabs/TaskbarTabsRegistry.sys.mjs",
   HomePage: "resource:///modules/HomePage.sys.mjs",
-  NewTabUtils: "resource://gre/modules/NewTabUtils.sys.mjs",
+  NewTabUtils: "moz-src:///toolkit/modules/NewTabUtils.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
   TaskbarTabs: "moz-src:///browser/components/taskbartabs/TaskbarTabs.sys.mjs",

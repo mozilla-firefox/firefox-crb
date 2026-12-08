@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
-import { IndexedDB } from "resource://gre/modules/IndexedDB.sys.mjs";
+import { IndexedDB } from "moz-src:///toolkit/modules/IndexedDB.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
   ExtensionStorage: "resource://gre/modules/ExtensionStorage.sys.mjs",

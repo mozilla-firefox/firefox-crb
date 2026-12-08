@@ -184,7 +184,7 @@ You may import types from other files to be able to reuse them.
  */
 
 /**
- * @import { OpenedConnection } from "resource://gre/modules/Sqlite.sys.mjs"
+ * @import { OpenedConnection } from "moz-src:///toolkit/modules/Sqlite.sys.mjs"
  */
 ```
 

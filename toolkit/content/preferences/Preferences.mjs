@@ -8,7 +8,7 @@ import { Setting } from "chrome://global/content/preferences/Setting.mjs";
 
 /** @import {PreferenceConfig} from "chrome://global/content/preferences/Preference.mjs" */
 /** @import {SettingConfig} from "chrome://global/content/preferences/Setting.mjs" */
-/** @import {DeferredTask} from "resource://gre/modules/DeferredTask.sys.mjs" */
+/** @import {DeferredTask} from "moz-src:///toolkit/modules/DeferredTask.sys.mjs" */
 
 /**
  * @typedef {{ _deferredValueUpdateTask: DeferredTask }} DeferredValueObject
@@ -19,7 +19,7 @@ import { Setting } from "chrome://global/content/preferences/Setting.mjs";
 // @ts-expect-error bug 1996860
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  DeferredTask: "resource://gre/modules/DeferredTask.sys.mjs",
+  DeferredTask: "moz-src:///toolkit/modules/DeferredTask.sys.mjs",
 });
 
 const domContentLoadedPromise = new Promise(resolve => {

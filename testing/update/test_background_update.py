@@ -48,7 +48,7 @@ class TestBackgroundUpdate(MarionetteTestCase):
             """
             (async function() {
                 let { UpdateUtils } = ChromeUtils.importESModule(
-                    "resource://gre/modules/UpdateUtils.sys.mjs"
+                    "moz-src:///toolkit/modules/UpdateUtils.sys.mjs"
                 );
                 let url = await UpdateUtils.formatUpdateURL(Services.appinfo.updateURL);
                 return url;

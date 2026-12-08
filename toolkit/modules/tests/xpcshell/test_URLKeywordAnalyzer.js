@@ -5,7 +5,7 @@
 
 const { analyzeURL, SEARCH_CTA_ACTIONS, SEARCH_CTA_REASONS } =
   ChromeUtils.importESModule(
-    "resource://gre/modules/URLKeywordAnalyzer.sys.mjs"
+    "moz-src:///toolkit/modules/URLKeywordAnalyzer.sys.mjs"
   );
 
 function checkAnalyze(url, expected, options) {

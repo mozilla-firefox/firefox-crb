@@ -9,7 +9,7 @@
  * import { AndroidAppender } from "moz-src:///mobile/android/modules/geckoview/AndroidLog.sys.mjs";
  *
  * // Add the appender to a Log.sys.mjs appender:
- * import { Log } from "resource://gre/modules/Log.sys.mjs";
+ * import { Log } from "moz-src:///toolkit/modules/Log.sys.mjs";
  * let logger = Log.repository.getLogger("Example");
  * logger.addAppender(new AndroidAppender());
  *
@@ -21,7 +21,7 @@
  */
 
 import { ctypes } from "resource://gre/modules/ctypes.sys.mjs";
-import { Log } from "resource://gre/modules/Log.sys.mjs";
+import { Log } from "moz-src:///toolkit/modules/Log.sys.mjs";
 
 // From <https://android.googlesource.com/platform/system/core/+/master/include/android/log.h>.
 const ANDROID_LOG_VERBOSE = 2;

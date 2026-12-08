@@ -10,11 +10,11 @@ const {
 } = ChromeUtils.importESModule("resource://nimbus/lib/Migrations.sys.mjs");
 
 const { FirstStartup } = ChromeUtils.importESModule(
-  "resource://gre/modules/FirstStartup.sys.mjs"
+  "moz-src:///toolkit/modules/FirstStartup.sys.mjs"
 );
 
 const { IndexedDB } = ChromeUtils.importESModule(
-  "resource://gre/modules/IndexedDB.sys.mjs"
+  "moz-src:///toolkit/modules/IndexedDB.sys.mjs"
 );
 
 const { NimbusTelemetry } = ChromeUtils.importESModule(

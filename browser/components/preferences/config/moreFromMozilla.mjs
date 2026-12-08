@@ -8,8 +8,8 @@ import { SettingGroupManager } from "chrome://browser/content/preferences/config
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
-  Region: "resource://gre/modules/Region.sys.mjs",
+  BrowserUtils: "moz-src:///toolkit/modules/BrowserUtils.sys.mjs",
+  Region: "moz-src:///toolkit/modules/Region.sys.mjs",
 });
 
 ChromeUtils.defineLazyGetter(lazy, "NimbusFeatures", () => {

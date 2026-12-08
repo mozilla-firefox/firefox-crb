@@ -4,7 +4,7 @@
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { CustomKeys } from "moz-src:///browser/components/customkeys/CustomKeys.sys.mjs";
-import { ShortcutUtils } from "resource://gre/modules/ShortcutUtils.sys.mjs";
+import { ShortcutUtils } from "moz-src:///toolkit/modules/ShortcutUtils.sys.mjs";
 
 const KEY_NAMES_TO_CODES = {
   ArrowDown: "VK_DOWN",

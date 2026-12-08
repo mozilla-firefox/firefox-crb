@@ -25,7 +25,7 @@ function cacheClientDirName() {
 }
 
 const { Sqlite } = ChromeUtils.importESModule(
-  "resource://gre/modules/Sqlite.sys.mjs"
+  "moz-src:///toolkit/modules/Sqlite.sys.mjs"
 );
 
 // services required be initialized in order to run CacheStorage

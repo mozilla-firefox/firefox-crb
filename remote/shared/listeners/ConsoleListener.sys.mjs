@@ -5,7 +5,7 @@
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  EventEmitter: "resource://gre/modules/EventEmitter.sys.mjs",
+  EventEmitter: "moz-src:///toolkit/modules/EventEmitter.sys.mjs",
 
   getFramesFromStack: "chrome://remote/content/shared/Stack.sys.mjs",
   Log: "chrome://remote/content/shared/Log.sys.mjs",

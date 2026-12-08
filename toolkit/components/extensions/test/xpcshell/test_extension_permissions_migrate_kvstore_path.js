@@ -13,7 +13,7 @@ const { FileTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/FileTestUtils.sys.mjs"
 );
 const { FileUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/FileUtils.sys.mjs"
+  "moz-src:///toolkit/modules/FileUtils.sys.mjs"
 );
 const { KeyValueService } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/kvstore/kvstore.sys.mjs"

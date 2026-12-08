@@ -33,7 +33,7 @@ ChromeUtils.defineLazyGetter(
   lazy,
   "hiddenBrowserManager",
   () =>
-    ChromeUtils.importESModule("resource://gre/modules/HiddenFrame.sys.mjs")
+    ChromeUtils.importESModule("moz-src:///toolkit/modules/HiddenFrame.sys.mjs")
       .HiddenBrowserManager
 );
 ChromeUtils.defineLazyGetter(lazy, "logConsole", () =>

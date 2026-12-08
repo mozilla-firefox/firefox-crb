@@ -8,7 +8,7 @@
 requestLongerTimeout(2);
 
 const { Log } = ChromeUtils.importESModule(
-  "resource://gre/modules/Log.sys.mjs"
+  "moz-src:///toolkit/modules/Log.sys.mjs"
 );
 
 class TestAppender extends Log.Appender {

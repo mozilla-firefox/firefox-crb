@@ -331,7 +331,7 @@ def install_addon(session, addon_file_path):
             "resource://gre/modules/ExtensionPermissions.sys.mjs"
         );
         const { FileUtils } = ChromeUtils.importESModule(
-            "resource://gre/modules/FileUtils.sys.mjs"
+            "moz-src:///toolkit/modules/FileUtils.sys.mjs"
         );
         const file = new FileUtils.File(arguments[0]);
         installAsBuiltinExtension(file).then(addon => {

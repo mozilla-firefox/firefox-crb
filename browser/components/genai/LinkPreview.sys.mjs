@@ -12,7 +12,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/genai/LinkPreviewModel.sys.mjs",
   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
   PrefUtils: "moz-src:///toolkit/modules/PrefUtils.sys.mjs",
-  Region: "resource://gre/modules/Region.sys.mjs",
+  Region: "moz-src:///toolkit/modules/Region.sys.mjs",
   MLUninstallService: "chrome://global/content/ml/Utils.sys.mjs",
 });
 

@@ -6,7 +6,7 @@
 ChromeUtils.defineESModuleGetters(this, {
   FaviconProvider: "moz-src:///browser/components/topsites/TopSites.sys.mjs",
   HttpServer: "resource://testing-common/httpd.sys.mjs",
-  NewTabUtils: "resource://gre/modules/NewTabUtils.sys.mjs",
+  NewTabUtils: "moz-src:///toolkit/modules/NewTabUtils.sys.mjs",
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
   PlacesTestUtils: "resource://testing-common/PlacesTestUtils.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",

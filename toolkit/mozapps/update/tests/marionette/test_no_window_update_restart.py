@@ -42,7 +42,7 @@ class TestNoWindowUpdateRestart(MarionetteTestCase):
                 Services.prefs.clearUserPref("testing.no_window_update_restart.silent_restart_env");
 
                 let { UpdateUtils } = ChromeUtils.importESModule(
-                    "resource://gre/modules/UpdateUtils.sys.mjs"
+                    "moz-src:///toolkit/modules/UpdateUtils.sys.mjs"
                 );
                 let origAppUpdateAuto = await UpdateUtils.getAppUpdateAutoEnabled();
                 await UpdateUtils.setAppUpdateAutoEnabled(true);
@@ -91,7 +91,7 @@ class TestNoWindowUpdateRestart(MarionetteTestCase):
 
             (async () => {
                 const { UpdateUtils } = ChromeUtils.importESModule(
-                    "resource://gre/modules/UpdateUtils.sys.mjs"
+                    "moz-src:///toolkit/modules/UpdateUtils.sys.mjs"
                 );
                 await UpdateUtils.setAppUpdateAutoEnabled(origAppUpdateAuto);
             })().then(resolve);
@@ -189,7 +189,7 @@ class TestNoWindowUpdateRestart(MarionetteTestCase):
                 UpdateListener.reset();
 
                 let { AppMenuNotifications } = ChromeUtils.importESModule(
-                    "resource://gre/modules/AppMenuNotifications.sys.mjs"
+                    "moz-src:///toolkit/modules/AppMenuNotifications.sys.mjs"
                 );
                 AppMenuNotifications.removeNotification(/.*/);
 

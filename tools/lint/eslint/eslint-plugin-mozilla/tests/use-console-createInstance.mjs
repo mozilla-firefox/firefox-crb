@@ -18,7 +18,7 @@ ruleTester.run("use-console-createInstance", rule, {
   valid: ['"resource://gre/modules/Foo.sys.mjs"'],
   invalid: [
     {
-      code: '"resource://gre/modules/Console.sys.mjs"',
+      code: '"moz-src:///toolkit/modules/Console.sys.mjs"',
       errors: [
         {
           messageId: "useConsoleRatherThanModule",
@@ -27,7 +27,7 @@ ruleTester.run("use-console-createInstance", rule, {
       ],
     },
     {
-      code: '"resource://gre/modules/Log.sys.mjs"',
+      code: '"moz-src:///toolkit/modules/Log.sys.mjs"',
       errors: [
         {
           messageId: "useConsoleRatherThanModule",

@@ -31,7 +31,7 @@ const { Sanitizer } = ChromeUtils.importESModule(
   "resource:///modules/Sanitizer.sys.mjs"
 );
 const { NewTabUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/NewTabUtils.sys.mjs"
+  "moz-src:///toolkit/modules/NewTabUtils.sys.mjs"
 );
 const { CookieXPCShellUtils } = ChromeUtils.importESModule(
   "resource://testing-common/CookieXPCShellUtils.sys.mjs"

@@ -7,7 +7,7 @@ const { AboutNewTab } = ChromeUtils.importESModule(
   "resource:///modules/AboutNewTab.sys.mjs"
 );
 const { NewTabUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/NewTabUtils.sys.mjs"
+  "moz-src:///toolkit/modules/NewTabUtils.sys.mjs"
 );
 const { UrlbarProviderTopSites } = ChromeUtils.importESModule(
   "moz-src:///browser/components/urlbar/UrlbarProviderTopSites.sys.mjs"

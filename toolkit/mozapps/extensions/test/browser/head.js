@@ -1402,7 +1402,7 @@ function waitAppMenuNotificationShown(
   win = window
 ) {
   const { AppMenuNotifications } = ChromeUtils.importESModule(
-    "resource://gre/modules/AppMenuNotifications.sys.mjs"
+    "moz-src:///toolkit/modules/AppMenuNotifications.sys.mjs"
   );
   return new Promise(resolve => {
     let { document, PanelUI } = win;

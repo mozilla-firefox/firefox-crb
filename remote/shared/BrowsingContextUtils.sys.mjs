@@ -5,7 +5,7 @@
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
+  E10SUtils: "moz-src:///toolkit/modules/E10SUtils.sys.mjs",
 
   error: "chrome://remote/content/shared/messagehandler/Errors.sys.mjs",
   PollPromise: "chrome://remote/content/shared/Sync.sys.mjs",

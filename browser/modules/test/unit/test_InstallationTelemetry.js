@@ -10,7 +10,7 @@ const { BrowserUsageTelemetry } = ChromeUtils.importESModule(
   "resource:///modules/BrowserUsageTelemetry.sys.mjs"
 );
 ChromeUtils.defineESModuleGetters(this, {
-  FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
+  FileUtils: "moz-src:///toolkit/modules/FileUtils.sys.mjs",
 });
 
 const TIMESTAMP_PREF = "app.installation.timestamp";

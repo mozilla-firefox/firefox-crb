@@ -13,11 +13,11 @@ const PRIVACY_ENCRYPTED = 1;
 const PRIVACY_FULL = 2;
 
 const { PrivacyLevel } = ChromeUtils.importESModule(
-  "resource://gre/modules/sessionstore/PrivacyLevel.sys.mjs"
+  "moz-src:///toolkit/modules/sessionstore/PrivacyLevel.sys.mjs"
 );
 
 const { PrivacyFilter } = ChromeUtils.importESModule(
-  "resource://gre/modules/sessionstore/PrivacyFilter.sys.mjs"
+  "moz-src:///toolkit/modules/sessionstore/PrivacyFilter.sys.mjs"
 );
 
 const kFormInsecureData = {

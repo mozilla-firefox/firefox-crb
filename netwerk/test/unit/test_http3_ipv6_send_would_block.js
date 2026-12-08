@@ -13,7 +13,7 @@
 "use strict";
 
 var { setTimeout, clearTimeout } = ChromeUtils.importESModule(
-  "resource://gre/modules/Timer.sys.mjs"
+  "moz-src:///toolkit/modules/Timer.sys.mjs"
 );
 
 const { NodeHTTP2Server, HTTP3Server } = ChromeUtils.importESModule(

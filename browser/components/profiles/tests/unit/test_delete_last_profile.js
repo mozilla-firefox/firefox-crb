@@ -12,7 +12,7 @@ const { TestUtils } = ChromeUtils.importESModule(
 );
 
 const { ProfileAge } = ChromeUtils.importESModule(
-  "resource://gre/modules/ProfileAge.sys.mjs"
+  "moz-src:///toolkit/modules/ProfileAge.sys.mjs"
 );
 
 const execProcess = sinon.fake();

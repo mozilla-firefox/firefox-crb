@@ -10,7 +10,7 @@ import { DIGEST_FILTERS } from "moz-src:///browser/components/aiwindow/models/me
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
-  JSONFile: "resource://gre/modules/JSONFile.sys.mjs",
+  JSONFile: "moz-src:///toolkit/modules/JSONFile.sys.mjs",
   console: () =>
     console.createInstance({
       logModule: "DigestStore",

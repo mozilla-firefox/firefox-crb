@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { ActorManagerParent } from "resource://gre/modules/ActorManagerParent.sys.mjs";
+import { ActorManagerParent } from "moz-src:///toolkit/modules/ActorManagerParent.sys.mjs";
 
 let attributionActorRegister = null;
 let attributionActorUnregister = null;

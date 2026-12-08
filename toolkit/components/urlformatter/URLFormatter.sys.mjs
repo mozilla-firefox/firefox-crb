@@ -21,8 +21,8 @@ const PREF_APP_DISTRIBUTION_VERSION = "distribution.version";
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  Region: "resource://gre/modules/Region.sys.mjs",
-  UpdateUtils: "resource://gre/modules/UpdateUtils.sys.mjs",
+  Region: "moz-src:///toolkit/modules/Region.sys.mjs",
+  UpdateUtils: "moz-src:///toolkit/modules/UpdateUtils.sys.mjs",
 });
 
 export function nsURLFormatterService() {

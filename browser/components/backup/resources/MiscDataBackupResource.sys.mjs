@@ -7,7 +7,7 @@ import { BackupResource } from "moz-src:///browser/components/backup/resources/B
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   ASRouterStorage: "resource:///modules/asrouter/ASRouterStorage.sys.mjs",
-  ProfileAge: "resource://gre/modules/ProfileAge.sys.mjs",
+  ProfileAge: "moz-src:///toolkit/modules/ProfileAge.sys.mjs",
 });
 
 const SNIPPETS_TABLE_NAME = "snippets";

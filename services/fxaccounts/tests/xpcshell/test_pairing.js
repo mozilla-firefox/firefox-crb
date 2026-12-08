@@ -7,7 +7,7 @@ const { FxAccountsPairingFlow } = ChromeUtils.importESModule(
   "resource://gre/modules/FxAccountsPairing.sys.mjs"
 );
 const { EventEmitter } = ChromeUtils.importESModule(
-  "resource://gre/modules/EventEmitter.sys.mjs"
+  "moz-src:///toolkit/modules/EventEmitter.sys.mjs"
 );
 const { FxAccountsOAuth } = ChromeUtils.importESModule(
   "resource://gre/modules/FxAccountsOAuth.sys.mjs"

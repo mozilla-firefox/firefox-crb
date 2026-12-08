@@ -8,11 +8,11 @@ var { XPCOMUtils } = ChromeUtils.importESModule(
 );
 
 ChromeUtils.defineESModuleGetters(this, {
-  ObjectUtils: "resource://gre/modules/ObjectUtils.sys.mjs",
+  ObjectUtils: "moz-src:///toolkit/modules/ObjectUtils.sys.mjs",
   PermissionTestUtils: "resource://testing-common/PermissionTestUtils.sys.mjs",
   PlacesTestUtils: "resource://testing-common/PlacesTestUtils.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
-  Preferences: "resource://gre/modules/Preferences.sys.mjs",
+  Preferences: "moz-src:///toolkit/modules/Preferences.sys.mjs",
   PushCrypto: "moz-src:///dom/push/PushCrypto.sys.mjs",
   PushService: "moz-src:///dom/push/PushService.sys.mjs",
   PushServiceWebSocket: "moz-src:///dom/push/PushServiceWebSocket.sys.mjs",
@@ -26,7 +26,7 @@ var {
   setIntervalWithTarget,
   setTimeout,
   setTimeoutWithTarget,
-} = ChromeUtils.importESModule("resource://gre/modules/Timer.sys.mjs");
+} = ChromeUtils.importESModule("moz-src:///toolkit/modules/Timer.sys.mjs");
 
 XPCOMUtils.defineLazyServiceGetter(
   this,

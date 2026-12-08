@@ -543,7 +543,7 @@ async function getSessionHistory(browser) {
     }
   );
   const { SessionHistory } = ChromeUtils.importESModule(
-    "resource://gre/modules/sessionstore/SessionHistory.sys.mjs"
+    "moz-src:///toolkit/modules/sessionstore/SessionHistory.sys.mjs"
   );
   return SessionHistory.collectFromParent(uri, documentHasChildNodes, history);
 }
