@@ -3171,11 +3171,12 @@ static bool MoveToPending(nsIFile* dumpFile, nsIFile* extraFile,
   return true;
 }
 
-nsresult OOPInit(nsIFile* aXREDirectory, bool force /*=false*/) {
+nsresult OOPInit(nsIFile* aXREDirectory, bool aBackgroundMode,
+                 bool aForce /*=false*/) {
   // Android is exempt from early return because the helper has already been
   // started and is unconditionally expecting a rendezvous.
 #if !defined(MOZ_WIDGET_ANDROID)
-  if (!CrashReporterIsEnabled(force)) {
+  if (!CrashReporterIsEnabled(aForce)) {
     return NS_OK;
   }
 #endif
@@ -3224,7 +3225,7 @@ nsresult OOPInit(nsIFile* aXREDirectory, bool force /*=false*/) {
   crashHelperClient = crash_helper_launch(
       mozilla::BitwiseCast<const BreakpadChar*>(crashHelperPath.c_str()),
       notifyPipe, mozilla::BitwiseCast<const BreakpadChar*>(tempPath.get()),
-      gToolkitBuildID);
+      gToolkitBuildID, aBackgroundMode);
 #elif defined(XP_LINUX)
 #  if !defined(MOZ_WIDGET_ANDROID)
   if (!CrashGenerationServer::CreateReportChannel(&serverSocketFd,
@@ -3232,8 +3233,9 @@ nsresult OOPInit(nsIFile* aXREDirectory, bool force /*=false*/) {
     MOZ_CRASH("can't create crash reporter socketpair()");
   }
 
-  crashHelperClient = crash_helper_launch(
-      crashHelperPath.c_str(), serverSocketFd, tempPath.get(), gToolkitBuildID);
+  crashHelperClient =
+      crash_helper_launch(crashHelperPath.c_str(), serverSocketFd,
+                          tempPath.get(), gToolkitBuildID, aBackgroundMode);
   close(serverSocketFd);
 #  else
   crashHelperClient = crash_helper_connect(crashHelperClientFd);
@@ -3248,7 +3250,7 @@ nsresult OOPInit(nsIFile* aXREDirectory, bool force /*=false*/) {
 
   crashHelperClient = crash_helper_launch(
       crashHelperPath.c_str(), (BreakpadRawData)childCrashNotifyPipe.get(),
-      tempPath.get(), gToolkitBuildID);
+      tempPath.get(), gToolkitBuildID, aBackgroundMode);
 #endif
   if (!crashHelperClient) {
     return NS_ERROR_FAILURE;

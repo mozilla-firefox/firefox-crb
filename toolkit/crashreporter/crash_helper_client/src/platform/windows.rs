@@ -32,6 +32,7 @@ impl CrashHelperClient {
         breakpad_data: BreakpadData,
         minidump_path: *const BreakpadChar,
         build_id: *const c_char,
+        background_mode: bool,
     ) -> Result<CrashHelperClient> {
         // SAFETY: `program` points to a valid string passed in by Firefox
         let program = unsafe { <OsString as BreakpadString>::from_ptr(program) };
@@ -59,6 +60,7 @@ impl CrashHelperClient {
                 minidump_path,
                 server_endpoint,
                 build_id,
+                background_mode,
                 listener,
             )
         });
@@ -75,11 +77,17 @@ impl CrashHelperClient {
         minidump_path: OsString,
         endpoint: IPCConnector,
         build_id: OsString,
+        background_mode: bool,
         listener: IPCListener,
     ) -> Result<ProcessHandle> {
         // SAFETY: `GetCurrentProcessId()` takes no arguments and should always work
         let pid = OsString::from(unsafe { GetCurrentProcessId() }.to_string());
         let handle = ProcessHandle::current_process()?;
+        let background_arg = OsString::from(if background_mode {
+            "background"
+        } else {
+            "foreground"
+        });
 
         let mut cmd_line = escape_cmd_line_arg(&program);
         cmd_line.push(" ");
@@ -92,6 +100,8 @@ impl CrashHelperClient {
         cmd_line.push(escape_cmd_line_arg(&endpoint.serialize()?));
         cmd_line.push(" ");
         cmd_line.push(escape_cmd_line_arg(&build_id));
+        cmd_line.push(" ");
+        cmd_line.push(escape_cmd_line_arg(&background_arg));
         cmd_line.push(" ");
         cmd_line.push(escape_cmd_line_arg(&listener.serialize()?));
         cmd_line.push(" ");
