@@ -17,6 +17,7 @@
 #include "nsTArray.h"
 
 #include "mozilla/Logging.h"
+#include "mozilla/ScopeExit.h"
 #include "mozilla/dom/BindingUtils.h"
 #include "nsFmtString.h"
 #include "GeckoProfiler.h"
@@ -54,6 +55,15 @@ void LlamaBackend::LlamaContextDeleter::operator()(llama_context* aCtx) const {
   if (auto* lib = mozinference::MozInferenceRuntimeLinker::Get()) {
     if (lib->fallible.llama_free) {
       lib->llama_free(aCtx);
+    }
+  }
+}
+
+void LlamaBackend::LlamaChatTemplatesDeleter::operator()(
+    common_chat_templates* aTemplates) const {
+  if (auto* lib = mozinference::MozInferenceRuntimeLinker::Get()) {
+    if (lib->fallible.DestroyChatTemplates) {
+      lib->DestroyChatTemplates(aTemplates);
     }
   }
 }
@@ -244,6 +254,7 @@ ResultStatus LlamaBackend::LoadOnFirstDevice(const LlamaModelOptions& aOptions,
     aParams.n_gpu_layers = cpu ? kNoGpuLayers : kAllGpuLayers;
     rewind(aFp);
     const TimeStamp loadStart = TimeStamp::Now();
+    mChatTemplates = nullptr;
     auto model = mLib->fallible.llama_model_load_from_file_handle(aFp, aParams);
     mModel.reset(model.isOk() ? *model : nullptr);
     PROFILER_MARKER(
@@ -423,7 +434,7 @@ LlamaBackend::ContextResult LlamaBackend::CreateContext(int aNumContext) {
   return ctx;
 }
 
-ChatMessageResult LlamaBackend::FormatChat(
+FormattedChatResult LlamaBackend::FormatChat(
     const LlamaFormatChatOptions& aOptions) {
   LOGV("Entered {}", __PRETTY_FUNCTION__);
 
@@ -433,70 +444,46 @@ ChatMessageResult LlamaBackend::FormatChat(
     auto msg = nsFmtCString("{}: Model not loaded when trying to format chat",
                             __PRETTY_FUNCTION__);
     LOGE("{}", msg);
-    return ChatMessageResult(Error{std::move(msg)});
+    return FormattedChatResult(Error{std::move(msg)});
+  }
+
+  if (!mChatTemplates) {
+    auto templates = mLib->fallible.CreateChatTemplates(mModel.get());
+    mChatTemplates.reset(templates.isOk() ? *templates : nullptr);
+    if (!mChatTemplates) {
+      auto msg = nsFmtCString("{}: failed to read the chat template{}",
+                              __PRETTY_FUNCTION__, ErrorOrEmpty(templates));
+      LOGE("{}", msg);
+      return FormattedChatResult(Error{std::move(msg)});
+    }
   }
 
   nsTArray<llama_chat_message> chatMessages;
   chatMessages.SetCapacity(aOptions.mMessages.Length());
   for (const auto& msg : aOptions.mMessages) {
-    // llama_chat_message is a simple struct that stores raw `const char*`
-    // pointers. It does not take ownership of the strings — the caller must
-    // ensure that msg.mRole and msg.mContent outlive any use of chatMessages.
-    // Here, we build it on the stack, so the pointers are valid during the
-    // function call.
     chatMessages.AppendElement(
         llama_chat_message{msg.mRole.get(), msg.mContent.get()});
   }
 
-  // This returns a pointer to a template string stored inside mModel.
-  // Since we own mModel, the pointer remains valid throughout this function.
-  const char* tmpl =
-      mLib->llama_model_chat_template(mModel.get(), /* name */ nullptr);
-
-  int32_t numCharInMessages = 0;
-  for (const auto& msg : aOptions.mMessages) {
-    numCharInMessages += msg.mRole.Length() + msg.mContent.Length();
-  }
-  numCharInMessages *= 2;
-  LOGD("{}: Estimated number of chars {}, for the formatted message {}",
-       numCharInMessages, __PRETTY_FUNCTION__, mModelGeneralName);
-
-  // Preallocate buffer based on rough estimate
-  nsCString formatted;
-  formatted.SetLength(numCharInMessages);
-
-  // llama_chat_apply_template does not retain any of the pointers passed to it.
-  // All data must remain valid only during the call.
-  int32_t chatTemplateLength = mLib->llama_chat_apply_template(
-      tmpl, chatMessages.Elements(), chatMessages.Length(),
-      aOptions.mAddAssistant, formatted.BeginWriting(), formatted.Length());
-
-  if (chatTemplateLength < 0) {
-    auto msg = nsFmtCString("{}: failed to apply the chat template",
-                            __PRETTY_FUNCTION__);
+  ChatTemplateParams params{};
+  params.mAddAssistant = aOptions.mAddAssistant;
+  auto applied = mLib->fallible.ApplyChatTemplate(
+      mChatTemplates.get(), mModel.get(), chatMessages.Elements(),
+      chatMessages.Length(), &params);
+  FormattedChat* chat = applied.isOk() ? *applied : nullptr;
+  if (!chat) {
+    auto msg = nsFmtCString("{}: failed to apply the chat template{}",
+                            __PRETTY_FUNCTION__, ErrorOrEmpty(applied));
     LOGE("{}", msg);
-    return ChatMessageResult(Error{std::move(msg)});
+    return FormattedChatResult(Error{std::move(msg)});
   }
-
-  // Retry if the estimated buffer size was too small
-  if (mozilla::AssertedCast<size_t>(chatTemplateLength) > formatted.Length()) {
-    LOGD(
-        "{}: Wrong estimate for format chat. Retrying with the correct value "
-        "{}, {}",
-        __PRETTY_FUNCTION__, chatTemplateLength, mModelGeneralName);
-
-    formatted.SetLength(chatTemplateLength);
-    chatTemplateLength = mLib->llama_chat_apply_template(
-        tmpl, chatMessages.Elements(), chatMessages.Length(),
-        aOptions.mAddAssistant, formatted.BeginWriting(), formatted.Length());
-  }
-
-  // Trim to actual size returned by llama
-  formatted.SetLength(chatTemplateLength);
+  auto destroyChat = MakeScopeExit([&] { mLib->DestroyFormattedChat(chat); });
+  LlamaFormattedChat formatted;
+  formatted.mPrompt = mLib->FormattedChatPrompt(chat);
 
   LOGD("{}: Successfully formatted chat", __PRETTY_FUNCTION__);
 
-  return ChatMessageResult(std::move(formatted));
+  return FormattedChatResult(std::move(formatted));
 }
 
 LlamaBackend::SamplerResult LlamaBackend::InitializeSampler(
