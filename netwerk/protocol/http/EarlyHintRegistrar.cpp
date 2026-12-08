@@ -131,7 +131,12 @@ bool EarlyHintRegistrar::MatchesRequest(uint64_t aEarlyHintPreloaderId,
   MOZ_ASSERT(NS_IsMainThread());
 
   RefPtr<EarlyHintPreloader> ehp = mEarlyHint.Get(aEarlyHintPreloaderId);
-  return ehp && ehp->MatchesRequest(aURI, aLoadInfo);
+  if (!ehp || !ehp->MatchesRequest(aURI, aLoadInfo)) {
+    return false;
+  }
+  // Content's load now waits for this preload rather than making its own.
+  ehp->SetClaimedByContent();
+  return true;
 }
 
 }  // namespace mozilla::net
