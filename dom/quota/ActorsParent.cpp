@@ -10110,12 +10110,12 @@ Result<Ok, nsresult> QuotaManager::ArchiveOrigins(
         const auto& moved,
         QM_OR_ELSE_WARN_IF(
             // Expression.
-            MOZ_TO_RESULT(
-                directory->MoveTo(fullOriginMetadata.mPersistenceType ==
-                                          PERSISTENCE_TYPE_DEFAULT
-                                      ? defaultStorageArchiveDir
-                                      : temporaryStorageArchiveDir,
-                                  u""_ns))
+            mStorageLayout
+                ->ArchiveOriginDirectory(*directory,
+                                         fullOriginMetadata.mPersistenceType ==
+                                                 PERSISTENCE_TYPE_DEFAULT
+                                             ? *defaultStorageArchiveDir
+                                             : *temporaryStorageArchiveDir)
                 .map([](Ok) { return true; }),
             // Predicate.
             ([](const nsresult rv) { return rv == NS_ERROR_FILE_NOT_FOUND; }),

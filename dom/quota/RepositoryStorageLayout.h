@@ -39,6 +39,9 @@ class RepositoryStorageLayout final : public StorageLayout {
   Result<Ok, nsresult> OriginDirectoryRemoved(
       nsIFile& aOriginDirectory) override;
 
+  Result<Ok, nsresult> ArchiveOriginDirectory(
+      nsIFile& aOriginDirectory, nsIFile& aArchiveDirectory) override;
+
   Result<Ok, nsresult> EnsureRepository(
       PersistenceType aPersistenceType) override;
 

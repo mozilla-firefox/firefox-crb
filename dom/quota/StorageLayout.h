@@ -74,6 +74,14 @@ class StorageLayout {
   virtual Result<Ok, nsresult> OriginDirectoryRemoved(
       nsIFile& aOriginDirectory) = 0;
 
+  // Moves an origin directory obtained from GetOriginDirectory into
+  // aArchiveDirectory, under a name that is unique there, and drops anything
+  // the layout keeps for the origin once its last origin directory is gone.
+  // Fails with NS_ERROR_FILE_NOT_FOUND when the origin directory doesn't
+  // exist.
+  virtual Result<Ok, nsresult> ArchiveOriginDirectory(
+      nsIFile& aOriginDirectory, nsIFile& aArchiveDirectory) = 0;
+
   // Creates whatever directory holds the origin directories of
   // aPersistenceType.
   virtual Result<Ok, nsresult> EnsureRepository(
