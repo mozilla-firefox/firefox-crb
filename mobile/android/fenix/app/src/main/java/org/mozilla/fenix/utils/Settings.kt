@@ -3231,6 +3231,13 @@ class Settings(
             default = "",
         )
 
+    /** Whether the saved logins list shows sort chips and is split into sections. */
+    var isLoginsListSectionsEnabled by
+        booleanPreference(
+            key = appContext.getPreferenceKey(R.string.pref_key_enable_logins_list_sections),
+            default = { false },
+        )
+
     /** Indicates whether or not we should use the new compose autofill settings UI */
     var enableComposeAutofillSettings by
         booleanPreference(

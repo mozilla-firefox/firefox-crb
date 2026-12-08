@@ -5,6 +5,7 @@
 package org.mozilla.fenix.settings.logins.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,12 +16,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -35,15 +40,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CollectionInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.collectionInfo
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
@@ -53,6 +63,7 @@ import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.flow.map
 import mozilla.components.compose.base.LinkText
 import mozilla.components.compose.base.LinkTextState
+import mozilla.components.compose.base.SelectableChip
 import mozilla.components.compose.base.annotation.FlexibleWindowPreview
 import mozilla.components.compose.base.button.IconButton
 import mozilla.components.compose.base.menu.DropdownMenu
@@ -146,42 +157,86 @@ private fun LoginsList(store: LoginsStore) {
         }
 
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.padding(paddingValues).fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            LazyColumn(
-                modifier =
-                    Modifier.padding(paddingValues)
-                        .width(FirefoxTheme.layout.size.containerMaxWidth)
-                        .weight(1f, false)
-                        .semantics {
-                            testTag = LoginsTestingTags.SAVED_LOGINS_LIST
-                            collectionInfo = CollectionInfo(rowCount = state.loginItems.size, columnCount = 1)
-                        }
-            ) {
-                itemsIndexed(state.loginItems) { _, item ->
-                    if (state.isGuidToDelete(item.guid)) {
-                        return@itemsIndexed
-                    }
-
-                    SelectableFaviconListItem(
-                        label = item.url.trimmed(),
-                        url = item.url,
-                        isSelected = false,
-                        onClick = { store.dispatch(LoginClicked(item)) },
-                        description = item.username.trimmed(),
-                        modifier =
-                            Modifier.semantics {
-                                testTag = LoginsTestingTags.SAVED_LOGINS_LIST_ITEM + ".${item.url.trimmed()}"
-                            },
-                    )
-                }
+            if (state.isListSectionsEnabled) {
+                SingleSelectChipRow(
+                    options = loginsSortOrderOptions,
+                    selectedOption = state.sortOrder,
+                    label = { stringResource(it.labelRes) },
+                    modifier =
+                        Modifier.width(FirefoxTheme.layout.size.containerMaxWidth).semantics {
+                            testTag = LoginsTestingTags.SAVED_LOGINS_SORT_CHIPS
+                        },
+                    onOptionSelected = { store.dispatch(it.sortAction) },
+                )
             }
+
+            LoginsSectionedList(
+                state = state,
+                onLoginClicked = { store.dispatch(LoginClicked(it)) },
+                modifier = Modifier.width(FirefoxTheme.layout.size.containerMaxWidth).weight(1f, false),
+            )
 
             AddPasswordItem(
                 modifier = Modifier.width(FirefoxTheme.layout.size.containerMaxWidth),
                 onAddPasswordClicked = { store.dispatch(AddLoginAction.InitAdd) },
             )
+        }
+    }
+}
+
+@Composable
+private fun LoginsSectionedList(
+    state: LoginsState,
+    onLoginClicked: (LoginItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val sections =
+        remember(state.loginItems, state.sortOrder, state.isListSectionsEnabled) {
+            if (state.isListSectionsEnabled) {
+                state.loginItems.toSections(state.sortOrder)
+            } else {
+                listOf(LoginsListSection(header = null, items = state.loginItems))
+            }
+        }
+
+    val listState = rememberLazyListState()
+    LaunchedEffect(state.sortOrder) { listState.scrollToItem(0) }
+
+    LazyColumn(
+        state = listState,
+        modifier =
+            modifier.semantics {
+                testTag = LoginsTestingTags.SAVED_LOGINS_LIST
+                collectionInfo = CollectionInfo(rowCount = state.loginItems.size, columnCount = 1)
+            },
+    ) {
+        sections.forEach { section ->
+            section.header?.let { header ->
+                stickyHeader(key = "header:$header", contentType = header::class) {
+                    ListSectionHeader(text = header.text())
+                }
+            }
+
+            items(items = section.items, key = { it.guid }) { item ->
+                if (state.isGuidToDelete(item.guid)) {
+                    return@items
+                }
+
+                SelectableFaviconListItem(
+                    label = item.url.trimmed(),
+                    url = item.url,
+                    isSelected = false,
+                    onClick = { onLoginClicked(item) },
+                    description = item.username.trimmed(),
+                    modifier =
+                        Modifier.semantics {
+                            testTag = LoginsTestingTags.SAVED_LOGINS_LIST_ITEM + ".${item.url.trimmed()}"
+                        },
+                )
+            }
         }
     }
 }
@@ -304,27 +359,29 @@ private fun LoginsListTopBar(
                 )
             }
 
-            Box {
-                IconButton(
-                    onClick = {
-                        showMenu = true
-                    },
-                    contentDescription =
-                        stringResource(R.string.saved_logins_menu_dropdown_chevron_icon_content_description_2),
-                ) {
-                    Icon(
-                        painter = painterResource(iconsR.drawable.mozac_ic_sort_24),
-                        contentDescription = null,
+            if (!store.state.isListSectionsEnabled) {
+                Box {
+                    IconButton(
+                        onClick = {
+                            showMenu = true
+                        },
+                        contentDescription =
+                            stringResource(R.string.saved_logins_menu_dropdown_chevron_icon_content_description_2),
+                    ) {
+                        Icon(
+                            painter = painterResource(iconsR.drawable.mozac_ic_sort_24),
+                            contentDescription = null,
+                        )
+                    }
+
+                    LoginListSortMenu(
+                        showMenu = showMenu,
+                        onDismissRequest = {
+                            showMenu = false
+                        },
+                        store = store,
                     )
                 }
-
-                LoginListSortMenu(
-                    showMenu = showMenu,
-                    onDismissRequest = {
-                        showMenu = false
-                    },
-                    store = store,
-                )
             }
 
             if (store.state.showPasswordsImport) {
@@ -427,6 +484,108 @@ private fun LoginListSortMenu(
     )
 }
 
+private val loginsSortOrderOptions =
+    listOf(
+        LoginsSortOrder.Alphabetical,
+        LoginsSortOrder.LastUsed,
+        LoginsSortOrder.RecentlyAdded,
+        LoginsSortOrder.MostUsed,
+    )
+
+private val LoginsSortOrder.labelRes: Int
+    get() =
+        when (this) {
+            LoginsSortOrder.Alphabetical -> R.string.saved_logins_sort_strategy_alphabetically
+            LoginsSortOrder.LastUsed -> R.string.saved_logins_sort_strategy_last_used
+            LoginsSortOrder.RecentlyAdded -> R.string.saved_logins_sort_strategy_recently_added
+            LoginsSortOrder.MostUsed -> R.string.saved_logins_sort_strategy_most_used
+        }
+
+private val LoginsSortOrder.sortAction: LoginsListSortMenuAction
+    get() =
+        when (this) {
+            LoginsSortOrder.Alphabetical -> LoginsListSortMenuAction.OrderByNameClicked
+            LoginsSortOrder.LastUsed -> LoginsListSortMenuAction.OrderByLastUsedClicked
+            LoginsSortOrder.RecentlyAdded -> LoginsListSortMenuAction.OrderByRecentlyAddedClicked
+            LoginsSortOrder.MostUsed -> LoginsListSortMenuAction.OrderByMostUsedClicked
+        }
+
+@Composable
+private fun LoginsSectionHeader.text(): String =
+    when (this) {
+        is LoginsSectionHeader.Letter -> letter
+        is LoginsSectionHeader.TimePeriod -> stringResource(period.stringRes)
+    }
+
+/**
+ * A horizontally scrollable row of chips where exactly one option is selected at a time.
+ *
+ * @param options The options to display, in order.
+ * @param selectedOption The option that is currently selected.
+ * @param label Provides the text displayed for an option.
+ * @param modifier [Modifier] to be applied to the row.
+ * @param contentPadding Padding around the chips, inside the scrollable area.
+ * @param onOptionSelected Invoked when an option is clicked.
+ */
+@Composable
+private fun <T> SingleSelectChipRow(
+    options: List<T>,
+    selectedOption: T,
+    label: @Composable (T) -> String,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues =
+        PaddingValues(
+            horizontal = FirefoxTheme.layout.space.static200,
+            vertical = FirefoxTheme.layout.space.static100,
+        ),
+    onOptionSelected: (T) -> Unit,
+) {
+    LazyRow(
+        modifier = modifier.selectableGroup(),
+        contentPadding = contentPadding,
+        horizontalArrangement = Arrangement.spacedBy(FirefoxTheme.layout.space.static100),
+    ) {
+        items(options) { option ->
+            val selected = option == selectedOption
+            SelectableChip(
+                text = label(option),
+                selected = selected,
+                modifier = Modifier.semantics { role = Role.RadioButton },
+                onClick = { onOptionSelected(option) },
+            )
+        }
+    }
+}
+
+/**
+ * A header labelling a section of a list. It has an opaque background so it can be used as a sticky header.
+ *
+ * @param text The header text.
+ * @param modifier [Modifier] to be applied to the header.
+ * @param backgroundColor The color behind the header text.
+ */
+@Composable
+private fun ListSectionHeader(
+    text: String,
+    modifier: Modifier = Modifier,
+    backgroundColor: Color = MaterialTheme.colorScheme.surface,
+) {
+    Text(
+        text = text,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(backgroundColor)
+                .padding(
+                    horizontal = FirefoxTheme.layout.space.static200,
+                    vertical = FirefoxTheme.layout.space.static100,
+                )
+                .semantics { heading() },
+        color = MaterialTheme.colorScheme.primary,
+        style = FirefoxTheme.typography.headline8,
+    )
+}
+
 @Composable
 private fun ImportPasswordsOverflowMenu(store: LoginsStore) {
     val showMenu by remember {
@@ -450,22 +609,29 @@ private fun ImportPasswordsOverflowMenu(store: LoginsStore) {
 }
 
 private const val LOGINS_LIST_SIZE = 15
-private val loginItems =
+private const val PREVIEW_DAY_IN_MILLIS = 24 * 60 * 60 * 1000L
+private val PREVIEW_SITES = listOf("amazon", "bank", "github", "mozilla", "reddit")
+
+private fun previewLoginItems(now: Long = System.currentTimeMillis()) =
     List(LOGINS_LIST_SIZE) {
         LoginItem(
             guid = "$it",
-            url = "https://www.justanothersite$it.com",
+            url = "https://www.${PREVIEW_SITES[it % PREVIEW_SITES.size]}$it.com",
             username = "username $it",
             password = "password $it",
+            timeLastUsed = now - it * PREVIEW_DAY_IN_MILLIS * it,
+            timeCreated = now - it * PREVIEW_DAY_IN_MILLIS * 2,
+            timesUsed = (LOGINS_LIST_SIZE - it).toLong(),
         )
     }
 
-private fun createStore() =
+private fun createStore(isListSectionsEnabled: Boolean = false) =
     LoginsStore(
         initialState =
             LoginsState.default.copy(
-                loginItems = loginItems,
+                loginItems = previewLoginItems().sortedWith(loginsByDisplayHostComparator),
                 searchText = "",
+                isListSectionsEnabled = isListSectionsEnabled,
             )
     )
 
@@ -474,6 +640,39 @@ private fun createStore() =
 private fun LoginsListScreenPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
     FirefoxTheme(theme) {
         LoginsList(store = createStore())
+    }
+}
+
+@FlexibleWindowPreview
+@Composable
+private fun SectionedLoginsListScreenPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
+    FirefoxTheme(theme) {
+        LoginsList(store = createStore(isListSectionsEnabled = true))
+    }
+}
+
+@PreviewLightDark
+@Composable
+private fun SingleSelectChipRowPreview() {
+    FirefoxTheme {
+        Surface {
+            SingleSelectChipRow(
+                options = listOf("One", "Two", "Three"),
+                selectedOption = "Two",
+                label = { it },
+                onOptionSelected = {},
+            )
+        }
+    }
+}
+
+@PreviewLightDark
+@Composable
+private fun ListSectionHeaderPreview() {
+    FirefoxTheme {
+        Surface {
+            ListSectionHeader(text = "A")
+        }
     }
 }
 

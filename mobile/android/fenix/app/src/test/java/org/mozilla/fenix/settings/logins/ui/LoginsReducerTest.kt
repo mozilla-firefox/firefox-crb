@@ -106,6 +106,59 @@ class LoginsReducerTest {
     }
 
     @Test
+    fun `GIVEN a logins list WHEN the recently added sort is clicked THEN sort by newest creation date first`() {
+        val items =
+            List(3) { LoginItem(guid = "$it", url = "url", username = "", password = "", timeCreated = 0L + it) }
+        val state = LoginsState.default.copy(loginItems = items)
+
+        val result = loginsReducer(state, LoginsListSortMenuAction.OrderByRecentlyAddedClicked)
+
+        assertEquals(LoginsSortOrder.RecentlyAdded, result.sortOrder)
+        assertEquals(listOf(items[2], items[1], items[0]), result.loginItems)
+    }
+
+    @Test
+    fun `GIVEN a logins list WHEN the most used sort is clicked THEN sort by usage count first`() {
+        val items = List(3) { LoginItem(guid = "$it", url = "url", username = "", password = "", timesUsed = 0L + it) }
+        val state = LoginsState.default.copy(loginItems = items)
+
+        val result = loginsReducer(state, LoginsListSortMenuAction.OrderByMostUsedClicked)
+
+        assertEquals(LoginsSortOrder.MostUsed, result.sortOrder)
+        assertEquals(listOf(items[2], items[1], items[0]), result.loginItems)
+    }
+
+    @Test
+    fun `GIVEN list sections are enabled WHEN sorting alphabetically THEN ignore the scheme and www prefix`() {
+        val items =
+            listOf(
+                LoginItem(guid = "0", url = "https://www.zebra.com", username = "", password = ""),
+                LoginItem(guid = "1", url = "https://apple.com", username = "", password = ""),
+                LoginItem(guid = "2", url = "http://mozilla.org", username = "", password = ""),
+            )
+        val state = LoginsState.default.copy(loginItems = items, isListSectionsEnabled = true)
+
+        val result = loginsReducer(state, LoginsListSortMenuAction.OrderByNameClicked)
+
+        assertEquals(listOf(items[1], items[2], items[0]), result.loginItems)
+    }
+
+    @Test
+    fun `GIVEN list sections are disabled WHEN sorting alphabetically THEN sort by the full url`() {
+        val items =
+            listOf(
+                LoginItem(guid = "0", url = "https://www.zebra.com", username = "", password = ""),
+                LoginItem(guid = "1", url = "https://apple.com", username = "", password = ""),
+                LoginItem(guid = "2", url = "http://mozilla.org", username = "", password = ""),
+            )
+        val state = LoginsState.default.copy(loginItems = items)
+
+        val result = loginsReducer(state, LoginsListSortMenuAction.OrderByNameClicked)
+
+        assertEquals(listOf(items[2], items[1], items[0]), result.loginItems)
+    }
+
+    @Test
     fun `GIVEN a logins list WHEN the search is used THEN filter the logins list`() {
         val items =
             List(7) {

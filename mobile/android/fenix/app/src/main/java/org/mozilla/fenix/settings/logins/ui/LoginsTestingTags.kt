@@ -12,6 +12,9 @@ internal object LoginsTestingTags {
     // Saved login item
     const val SAVED_LOGINS_LIST_ITEM = "saved.logins.list.item"
 
+    // Saved logins sort chips
+    const val SAVED_LOGINS_SORT_CHIPS = "saved.logins.sort.chips"
+
     // Saved logins search
     const val SAVED_LOGINS_PASSWORD_SEARCH_FIELD = "saved.logins.password.search.field"
 

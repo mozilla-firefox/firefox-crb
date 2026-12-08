@@ -14,6 +14,7 @@ import mozilla.components.lib.state.State
  * @property sortOrder The order to display the login items.
  * @property importPasswordsMenuShown Whether the import passwords menu is shown.
  * @property showPasswordsImport Whether the import passwords UI should be shown.
+ * @property isListSectionsEnabled Whether the list shows sort chips and is split into sections.
  * @property loginsListState State representing the list login subscreen, if visible.
  * @property loginsAddLoginState State representing the add login subscreen, if visible.
  * @property loginsEditLoginState State representing the edit login subscreen, if visible.
@@ -28,6 +29,7 @@ internal data class LoginsState(
     val sortOrder: LoginsSortOrder,
     val importPasswordsMenuShown: Boolean,
     val showPasswordsImport: Boolean,
+    val isListSectionsEnabled: Boolean,
     val loginsListState: LoginsListState?,
     val loginsAddLoginState: LoginsAddLoginState?,
     val loginsEditLoginState: LoginsEditLoginState?,
@@ -44,6 +46,7 @@ internal data class LoginsState(
                 sortOrder = LoginsSortOrder.default,
                 importPasswordsMenuShown = false,
                 showPasswordsImport = true,
+                isListSectionsEnabled = false,
                 loginsListState = null,
                 loginsAddLoginState = null,
                 loginsEditLoginState = null,
@@ -113,6 +116,24 @@ sealed class LoginsSortOrder {
             get() = compareByDescending { it.timeLastUsed }
     }
 
+    /** Represents the ordering of the logins list when sorted by the creation date. */
+    data object RecentlyAdded : LoginsSortOrder() {
+        override val asString: String
+            get() = "recently-added"
+
+        override val comparator: Comparator<LoginItem>
+            get() = compareByDescending { it.timeCreated }
+    }
+
+    /** Represents the ordering of the logins list when sorted by the number of times used. */
+    data object MostUsed : LoginsSortOrder() {
+        override val asString: String
+            get() = "most-used"
+
+        override val comparator: Comparator<LoginItem>
+            get() = compareByDescending<LoginItem> { it.timesUsed }.thenByDescending { it.timeLastUsed }
+    }
+
     /** Represents the [LoginsSortOrder] object. */
     companion object {
         val default: LoginsSortOrder
@@ -123,6 +144,8 @@ sealed class LoginsSortOrder {
             return when (value) {
                 "alphabetical" -> Alphabetical
                 "last-used" -> LastUsed
+                "recently-added" -> RecentlyAdded
+                "most-used" -> MostUsed
                 else -> default
             }
         }

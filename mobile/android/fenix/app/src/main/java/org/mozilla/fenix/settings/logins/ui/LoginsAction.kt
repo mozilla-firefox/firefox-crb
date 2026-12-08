@@ -25,6 +25,10 @@ internal sealed class LoginsListSortMenuAction : LoginsAction {
     data object OrderByNameClicked : LoginsListSortMenuAction()
 
     data object OrderByLastUsedClicked : LoginsListSortMenuAction()
+
+    data object OrderByRecentlyAddedClicked : LoginsListSortMenuAction()
+
+    data object OrderByMostUsedClicked : LoginsListSortMenuAction()
 }
 
 internal data class SearchLogins(val searchText: String, val loginItems: List<LoginItem>) : LoginsAction

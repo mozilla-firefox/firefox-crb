@@ -72,15 +72,22 @@ class SavedLoginsFragment : SecureFragment(), SystemInsetsPaddedFragment {
         val buildStore = { composeNavController: NavHostController ->
             val navController = findNavController()
 
+            val isListSectionsEnabled = requireComponents.settings.isLoginsListSectionsEnabled
             val store by
                 fragmentStore(
                     LoginsState.default.copy(
                         showPasswordsImport = requireComponents.settings.isImportPasswordsAvailable,
+                        isListSectionsEnabled = isListSectionsEnabled,
                         sortOrder =
                             LoginsSortOrder.fromString(
-                                value = requireComponents.settings.loginsListSortOrder,
-                                default = LoginsSortOrder.Alphabetical,
-                            ),
+                                    value = requireComponents.settings.loginsListSortOrder,
+                                    default = LoginsSortOrder.Alphabetical,
+                                )
+                                .takeIf {
+                                    isListSectionsEnabled ||
+                                        it == LoginsSortOrder.Alphabetical ||
+                                        it == LoginsSortOrder.LastUsed
+                                } ?: LoginsSortOrder.Alphabetical,
                     )
                 ) {
                     LoginsStore(

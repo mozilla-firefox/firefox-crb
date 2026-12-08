@@ -97,9 +97,9 @@ private fun LoginsState.handleLoginsLoadedAction(action: LoginsLoaded): LoginsSt
     copy(
         loginItems =
             if (searchText.isNullOrEmpty()) {
-                action.loginItems.sortedWith(sortOrder.comparator)
+                action.loginItems.sortedWith(itemComparator)
             } else {
-                action.loginItems.sortedWith(sortOrder.comparator).filter {
+                action.loginItems.sortedWith(itemComparator).filter {
                     it.url.contains(
                         other = searchText,
                         ignoreCase = true,
@@ -118,9 +118,19 @@ private fun LoginsState.handleSortMenuAction(action: LoginsListSortMenuAction): 
     when (action) {
         LoginsListSortMenuAction.OrderByLastUsedClicked -> copy(sortOrder = LoginsSortOrder.LastUsed)
         LoginsListSortMenuAction.OrderByNameClicked -> copy(sortOrder = LoginsSortOrder.Alphabetical)
+        LoginsListSortMenuAction.OrderByRecentlyAddedClicked -> copy(sortOrder = LoginsSortOrder.RecentlyAdded)
+        LoginsListSortMenuAction.OrderByMostUsedClicked -> copy(sortOrder = LoginsSortOrder.MostUsed)
     }.let {
-        it.copy(loginItems = it.loginItems.sortedWith(it.sortOrder.comparator))
+        it.copy(loginItems = it.loginItems.sortedWith(it.itemComparator))
     }
+
+private val LoginsState.itemComparator: Comparator<LoginItem>
+    get() =
+        if (isListSectionsEnabled && sortOrder == LoginsSortOrder.Alphabetical) {
+            loginsByDisplayHostComparator
+        } else {
+            sortOrder.comparator
+        }
 
 private fun LoginsState.handleEditLoginAction(action: EditLoginAction): LoginsState =
     when (action) {

@@ -12,6 +12,8 @@ package org.mozilla.fenix.settings.logins.ui
  * @property username The username of the login.
  * @property password The password of the login.
  * @property timeLastUsed The time in milliseconds when the login was last used.
+ * @property timeCreated The time in milliseconds when the login was created.
+ * @property timesUsed The number of times the login has been used.
  */
 data class LoginItem(
     val guid: String,
@@ -19,4 +21,6 @@ data class LoginItem(
     val username: String,
     val password: String,
     val timeLastUsed: Long = 0L,
+    val timeCreated: Long = 0L,
+    val timesUsed: Long = 0L,
 )

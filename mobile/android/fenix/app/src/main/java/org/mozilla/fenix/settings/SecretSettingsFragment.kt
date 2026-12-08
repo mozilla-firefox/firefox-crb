@@ -416,6 +416,12 @@ class SecretSettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFra
             onPreferenceChangeListener = SharedPreferenceUpdater()
         }
 
+        requirePreference<SwitchPreferenceCompat>(R.string.pref_key_enable_logins_list_sections).apply {
+            isVisible = true
+            isChecked = context.components.settings.isLoginsListSectionsEnabled
+            onPreferenceChangeListener = SharedPreferenceUpdater()
+        }
+
         requirePreference<SwitchPreferenceCompat>(R.string.pref_key_enable_account_settings_new_ui).apply {
             isChecked = settings.accountSettingsNewUi
             onPreferenceChangeListener = SharedPreferenceUpdater()

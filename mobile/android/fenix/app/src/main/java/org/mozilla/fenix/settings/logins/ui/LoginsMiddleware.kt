@@ -155,6 +155,8 @@ internal class LoginsMiddleware(
                     username = login.username,
                     password = login.password,
                     timeLastUsed = login.timeLastUsed,
+                    timeCreated = login.timeCreated,
+                    timesUsed = login.timesUsed,
                 )
             )
         }

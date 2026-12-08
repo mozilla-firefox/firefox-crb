@@ -2827,6 +2827,20 @@
     <string name="saved_logins_sort_strategy_alphabetically">Name (A-Z)</string>
     <!-- Saved logins sorting strategy menu item -by last used- (if selected, it will sort saved logins by last used) -->
     <string name="saved_logins_sort_strategy_last_used">Last used</string>
+    <!-- Saved logins sorting option -by date added- (if selected, it will sort saved logins with the most recently added first) -->
+    <string name="saved_logins_sort_strategy_recently_added">Recently added</string>
+    <!-- Saved logins sorting option -by usage- (if selected, it will sort saved logins with the most frequently used first) -->
+    <string name="saved_logins_sort_strategy_most_used">Most used</string>
+    <!-- Header for the section of saved logins that were last used or added today -->
+    <string name="saved_logins_section_today">Today</string>
+    <!-- Header for the section of saved logins that were last used or added yesterday -->
+    <string name="saved_logins_section_yesterday">Yesterday</string>
+    <!-- Header for the section of saved logins that were last used or added in the last 7 days -->
+    <string name="saved_logins_section_last_7_days">Last 7 days</string>
+    <!-- Header for the section of saved logins that were last used or added in the last 30 days -->
+    <string name="saved_logins_section_last_30_days">Last 30 days</string>
+    <!-- Header for the section of saved logins that were last used or added more than 30 days ago -->
+    <string name="saved_logins_section_older">Older</string>
     <!-- Content description (not visible, for screen readers etc.) -->
     <string name="saved_logins_menu_dropdown_chevron_icon_content_description_2">Sort passwords menu</string>
     <!-- Label for button to import passwords from file. -->

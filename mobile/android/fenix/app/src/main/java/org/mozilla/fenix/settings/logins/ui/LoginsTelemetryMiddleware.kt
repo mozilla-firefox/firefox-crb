@@ -75,6 +75,8 @@ internal class LoginsTelemetryMiddleware : Middleware<LoginsState, LoginsAction>
             LoginsListBackClicked,
             LoginsListSortMenuAction.OrderByLastUsedClicked,
             LoginsListSortMenuAction.OrderByNameClicked,
+            LoginsListSortMenuAction.OrderByRecentlyAddedClicked,
+            LoginsListSortMenuAction.OrderByMostUsedClicked,
             is LoginsLoaded,
             is SearchLogins,
             is ImportPasswordsOverflowMenuClicked,
