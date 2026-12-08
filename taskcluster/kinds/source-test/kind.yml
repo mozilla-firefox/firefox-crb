@@ -39,6 +39,7 @@ tasks-from:
     - python-android.yml
     - shadow-scheduler.yml
     - taskgraph.yml
+    - tsan.yml
     - vendor.yml
     - vendor-verify.yml
     - webidl.yml
