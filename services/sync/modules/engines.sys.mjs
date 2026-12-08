@@ -1027,18 +1027,6 @@ SyncEngine.prototype = {
   },
 
   /**
-   * Resets the local sync ID for the engine, wipes the server, and resets all
-   * local Sync state to start over as a first sync.
-   *
-   * @return the new sync ID.
-   */
-  async resetSyncID() {
-    let newSyncID = await this.resetLocalSyncID();
-    await this.wipeServer();
-    return newSyncID;
-  },
-
-  /**
    * Resets the local sync ID for the engine, signaling that we're starting over
    * as a first sync.
    *
@@ -1192,9 +1180,12 @@ SyncEngine.prototype = {
       }
     }
 
-    // Clear the server and reupload everything on bad version or missing
-    // meta. Note that we don't regenerate per-collection keys here.
-    if (await this._reconcileEngineData(engineData, () => this.resetSyncID())) {
+    // Reupload everything on bad version or missing meta, without deleting
+    // data that per-device clients may still sync. Note that we don't
+    // regenerate per-collection keys here.
+    if (
+      await this._reconcileEngineData(engineData, () => this.resetLocalSyncID())
+    ) {
       // Put the new data back into meta/global and mark for upload
       engines[this.name] = engineData;
       metaGlobal.payload.engines = engines;
@@ -2191,7 +2182,7 @@ SyncEngine.prototype = {
   /**
    * Deletes the collection for this engine on the server, and removes all local
    * Sync metadata for this engine. This does *not* remove any existing data on
-   * other clients. This is called when we reset the sync ID.
+   * other clients.
    */
   async wipeServer() {
     await this._deleteServerCollection();
@@ -2204,11 +2195,9 @@ SyncEngine.prototype = {
    * remove any user data on other clients, but will force other clients to
    * start over as a first sync.
    */
-  async _deleteServerCollection({ confirm = false } = {}) {
+  async _deleteServerCollection() {
     let res = this.service.resource(this.engineURL);
-    if (confirm) {
-      res.setHeader("X-Confirm-Delete", "1");
-    }
+    res.setHeader("X-Confirm-Delete", "1");
     let response = await res.delete();
     if (response.status != 200 && response.status != 404) {
       throw response;

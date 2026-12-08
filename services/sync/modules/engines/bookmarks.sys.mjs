@@ -343,17 +343,12 @@ BookmarksEngine.prototype = {
       null,
       { reason: "bookmark-restore" }
     );
-    await this._deleteServerCollection({ confirm: true });
+    await this._deleteServerCollection();
     return this.resetLocalSyncID();
   },
 
   async getSyncID() {
     return lazy.PlacesSyncUtils.bookmarks.getSyncId();
-  },
-
-  async resetSyncID() {
-    await this._deleteServerCollection();
-    return this.resetLocalSyncID();
   },
 
   async resetLocalSyncID() {
