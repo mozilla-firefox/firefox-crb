@@ -3442,6 +3442,16 @@ UniquePtr<ProfileChunkedBuffer> profiler_capture_backtrace() {
     return nullptr;
   }
 
+  if (mozilla::base_profiler_markers_detail::AutoClearedBufferForAddMarker
+          scratch;
+      scratch.get()) {
+    if (!profiler_capture_backtrace_into(*scratch.get(),
+                                         StackCaptureOptions::Full)) {
+      return nullptr;
+    }
+    return mozilla::profiler::detail::CopyToRightSizedBuffer(*scratch.get());
+  }
+
   ProfileChunkedBuffer captureBuffer(
       ProfileChunkedBuffer::ThreadSafety::WithoutMutex,
       std::make_unique<ProfileBufferChunkManagerSingle>(

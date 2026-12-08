@@ -146,7 +146,15 @@ Streaming::LockedMarkerTypeFunctionsList::~LockedMarkerTypeFunctionsList() {
 static int sBufferForMainThreadAddMarkerRefCount = 0;
 static ProfileChunkedBuffer* sBufferForMainThreadAddMarker = nullptr;
 
-ProfileChunkedBuffer* GetClearedBufferForAddMarker() {
+// Set while this thread's buffer is in use, so that a nested capture (e.g.
+// from an allocation made while copying from it) doesn't clear it.
+static thread_local bool sBufferForAddMarkerInUse = false;
+
+ProfileChunkedBuffer* TakeClearedBufferForAddMarker() {
+  if (sBufferForAddMarkerInUse) {
+    return nullptr;
+  }
+
   ProfileChunkedBuffer* buffer = sBufferForMainThreadAddMarker;
   if (!mozilla::baseprofiler::profiler_is_main_thread()) {
     // Other threads keep their buffer until they exit, so that each marker
@@ -166,9 +174,15 @@ ProfileChunkedBuffer* GetClearedBufferForAddMarker() {
     buffer->Clear();
     MOZ_ASSERT(buffer->IsInSession(),
                "Cleared buffer should still be in-session");
+    sBufferForAddMarkerInUse = true;
   }
 
   return buffer;
+}
+
+void ReturnBufferForAddMarker() {
+  MOZ_ASSERT(sBufferForAddMarkerInUse);
+  sBufferForAddMarkerInUse = false;
 }
 
 MFBT_API void EnsureBufferForMainThreadAddMarker() {

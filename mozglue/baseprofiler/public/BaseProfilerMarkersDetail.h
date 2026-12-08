@@ -298,9 +298,29 @@ static ProfileBufferBlockIndex AddMarkerWithOptionalStackToBuffer(
 using OptionalBacktraceCaptureFunction = bool (*)(ProfileChunkedBuffer&,
                                                   StackCaptureOptions);
 
-// Use a pre-allocated and cleared chunked buffer in `AddMarkerToBuffer()`.
-// On the main thread, null if profilers are not active.
-MFBT_API ProfileChunkedBuffer* GetClearedBufferForAddMarker();
+// A pre-allocated and cleared chunked buffer to capture a stack into, owned by
+// the current thread. Null if it's already in use on this thread, or on the
+// main thread if profilers are not active.
+MFBT_API ProfileChunkedBuffer* TakeClearedBufferForAddMarker();
+MFBT_API void ReturnBufferForAddMarker();
+
+class MOZ_RAII AutoClearedBufferForAddMarker {
+ public:
+  AutoClearedBufferForAddMarker() : mBuffer(TakeClearedBufferForAddMarker()) {}
+  ~AutoClearedBufferForAddMarker() {
+    if (mBuffer) {
+      ReturnBufferForAddMarker();
+    }
+  }
+  AutoClearedBufferForAddMarker(const AutoClearedBufferForAddMarker&) = delete;
+  AutoClearedBufferForAddMarker& operator=(
+      const AutoClearedBufferForAddMarker&) = delete;
+
+  ProfileChunkedBuffer* get() const { return mBuffer; }
+
+ private:
+  ProfileChunkedBuffer* const mBuffer;
+};
 // Called by the profiler(s) when starting/stopping. Safe to nest.
 MFBT_API void EnsureBufferForMainThreadAddMarker();
 MFBT_API void ReleaseBufferForMainThreadAddMarker();
@@ -343,11 +363,11 @@ ProfileBufferBlockIndex AddMarkerToBuffer(
           aBuffer, aName, aCategory, std::move(aOptions), aTs...);
     };
 
-    if (ProfileChunkedBuffer* buffer = GetClearedBufferForAddMarker(); buffer) {
+    if (AutoClearedBufferForAddMarker buffer; buffer.get()) {
       // Use a pre-allocated buffer, so that it's not allocated for each
-      // marker. It could be null on the main thread if no profilers are
-      // currently active.
-      return CaptureStackAndAddMarker(*buffer);
+      // marker. It could be null if it's already in use on this thread, or on
+      // the main thread if no profilers are currently active.
+      return CaptureStackAndAddMarker(*buffer.get());
     }
     // TODO use a local on-stack byte buffer to remove last allocation.
     ProfileBufferChunkManagerSingle chunkManager(
