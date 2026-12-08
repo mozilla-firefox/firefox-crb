@@ -455,22 +455,20 @@ toolbar .toolbaritem-combined-buttons {
    enough to be visible but not long enough to explain anything to users. */
 #reload-button[disabled]:not(:-moz-window-inactive) {
   opacity: 1;
+  color: inherit;
+  fill: var(--toolbarbutton-icon-fill);
 
-  @media (forced-colors) {
-    color: inherit;
-    fill: var(--toolbarbutton-icon-fill);
-
-    > .toolbarbutton-icon {
-      outline-color: var(--toolbarbutton-outline-color);
-    }
-
-    &:hover {
-      fill: var(--toolbarbutton-icon-fill-hover);
-    }
+  > .toolbarbutton-icon {
+    outline-color: var(--toolbarbutton-outline-color);
   }
 
-  &:hover > .toolbarbutton-icon {
-    background-color: var(--toolbarbutton-background-color-hover);
+  &:hover {
+    fill: var(--toolbarbutton-icon-fill-hover);
+
+    > .toolbarbutton-icon {
+      background-color: var(--toolbarbutton-background-color-hover);
+      outline-color: var(--toolbarbutton-outline-color-hover);
+    }
   }
 }
 
