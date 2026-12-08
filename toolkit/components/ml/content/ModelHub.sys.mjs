@@ -6,7 +6,7 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 /**
  * @import { ProgressAndStatusCallbackParams } from "./Utils.sys.mjs"
- * @import { ModelFileHeaders } from "../ml.d.ts"
+ * @import { ModelFileHeaders, ParsedModelHubUrl } from "../ml.d.ts"
  */
 
 /**
@@ -1896,9 +1896,7 @@ export class ModelHub {
    * @param {object} [options]
    * @param {string} [options.rootUrl]
    * @param {string} [options.urlTemplate]
-   * @returns {object} An object containing the parsed components of the URL. The
-   *                   object has properties `model`, `modelWithHostname` and `file`,
-   *                   and optionally `revision` if the URL includes a version.
+   * @returns {ParsedModelHubUrl} An object containing the parsed components of the URL.
    * @throws {Error} Throws an error if the URL does not start with `this.rootUrl` or
    *                 if the URL format does not match the expected structure.
    *
