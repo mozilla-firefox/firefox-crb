@@ -1273,17 +1273,6 @@ ICCacheIRStub* ICCacheIRStub::clone(JSRuntime* rt, ICStubSpace& newSpace,
   return newStub;
 }
 
-template <typename T>
-static inline bool ShouldTraceWeakEdgeInStub(JSTracer* trc) {
-  if constexpr (std::is_same_v<T, IonICStub>) {
-    // 'Weak' edges are traced strongly in IonICs.
-    return true;
-  } else {
-    static_assert(std::is_same_v<T, ICCacheIRStub>);
-    return trc->traceWeakEdges();
-  }
-}
-
 class GetCacheIROpsFunctor : public JS::TracingContext::Functor {
   const CacheIRStubInfo* stubInfo;
 
@@ -1352,7 +1341,7 @@ void jit::TraceCacheIRStub(JSTracer* trc, T* stub,
         break;
       }
       case Type::WeakShape:
-        if (ShouldTraceWeakEdgeInStub<T>(trc)) {
+        if (trc->traceWeakEdges()) {
           WeakHeapPtr<Shape*>& shapeField =
               stubInfo->getStubField<T, Type::WeakShape>(stub, offset);
           if (shapeField) {
@@ -1369,7 +1358,7 @@ void jit::TraceCacheIRStub(JSTracer* trc, T* stub,
         break;
       }
       case Type::WeakObject:
-        if (ShouldTraceWeakEdgeInStub<T>(trc)) {
+        if (trc->traceWeakEdges()) {
           TraceEdge(trc,
                     &stubInfo->getStubField<T, Type::WeakObject>(stub, offset),
                     "cacheir-weak-object");
@@ -1390,7 +1379,7 @@ void jit::TraceCacheIRStub(JSTracer* trc, T* stub,
         break;
       }
       case Type::WeakBaseScript:
-        if (ShouldTraceWeakEdgeInStub<T>(trc)) {
+        if (trc->traceWeakEdges()) {
           TraceEdge(
               trc,
               &stubInfo->getStubField<T, Type::WeakBaseScript>(stub, offset),
@@ -1413,7 +1402,7 @@ void jit::TraceCacheIRStub(JSTracer* trc, T* stub,
         break;
       }
       case Type::WeakValue:
-        if (ShouldTraceWeakEdgeInStub<T>(trc)) {
+        if (trc->traceWeakEdges()) {
           TraceEdge(trc,
                     &stubInfo->getStubField<T, Type::WeakValue>(stub, offset),
                     "cacheir-weak-value");
