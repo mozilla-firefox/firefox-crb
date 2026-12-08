@@ -503,8 +503,10 @@ nsresult EarlyHintPreloader::OpenChannel(
   }
   DebugOnly<nsresult> success = httpChannel->SetReferrerInfo(aReferrerInfo);
   MOZ_ASSERT(NS_SUCCEEDED(success));
-  success = httpChannel->SetRequestHeader("X-Moz"_ns, "early hint"_ns, false);
-  MOZ_ASSERT(NS_SUCCEEDED(success));
+  if (MarkRequests()) {
+    success = httpChannel->SetRequestHeader("X-Moz"_ns, "early hint"_ns, false);
+    MOZ_ASSERT(NS_SUCCEEDED(success));
+  }
 
   httpChannelObject->SetWarningReporter(this);
   if (!mInitiatorType.IsEmpty()) {
@@ -1005,8 +1007,10 @@ EarlyHintPreloader::AsyncOnChannelRedirect(
   nsCOMPtr<nsIHttpChannel> httpChannel = do_QueryInterface(aNewChannel);
   NS_ENSURE_STATE(httpChannel);
 
-  rv = httpChannel->SetRequestHeader("X-Moz"_ns, "early hint"_ns, false);
-  MOZ_ASSERT(NS_SUCCEEDED(rv));
+  if (MarkRequests()) {
+    rv = httpChannel->SetRequestHeader("X-Moz"_ns, "early hint"_ns, false);
+    MOZ_ASSERT(NS_SUCCEEDED(rv));
+  }
 
   // Assign to mChannel after we get notification about success of the
   // redirect in OnRedirectResult.
@@ -1014,6 +1018,11 @@ EarlyHintPreloader::AsyncOnChannelRedirect(
 
   callback->OnRedirectVerifyCallback(NS_OK);
   return NS_OK;
+}
+
+bool EarlyHintPreloader::MarkRequests() const {
+  return mConnectArgs.initiatorType().IsEmpty() ||
+         StaticPrefs::network_early_hints_from_document_mark_requests();
 }
 
 // static
