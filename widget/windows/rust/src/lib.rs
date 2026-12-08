@@ -3,6 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 mod permission_monitor;
+mod store_update_service;
 
 use nserror::{nsresult, NS_OK};
 use nsstring::{nsAString, nsString};
