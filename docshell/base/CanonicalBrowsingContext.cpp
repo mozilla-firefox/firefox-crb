@@ -569,17 +569,17 @@ void CanonicalBrowsingContext::AddLoadingSessionHistoryEntry(
   mLoadingEntries.AppendElement(LoadingSessionHistoryEntry{aLoadId, aEntry});
 }
 
-void CanonicalBrowsingContext::AdoptChildSHEntry(
-    Maybe<LoadingSessionHistoryInfo>& aLoadingInfo) {
+already_AddRefed<SessionHistoryEntry> CanonicalBrowsingContext::GetChildSHEntry(
+    SessionHistoryEntry** aParentEntry) {
   nsISHistory* shistory = GetSessionHistory();
   if (!shistory || !GetParent()) {
-    return;
+    return nullptr;
   }
 
-  SessionHistoryEntry* parentSHE =
+  RefPtr<SessionHistoryEntry> parentSHE =
       GetParent()->Canonical()->GetActiveSessionHistoryEntry();
   if (!parentSHE) {
-    return;
+    return nullptr;
   }
 
   int32_t index = -1;
@@ -592,6 +592,65 @@ void CanonicalBrowsingContext::AdoptChildSHEntry(
 
   RefPtr<SessionHistoryEntry> entry;
   parentSHE->GetChildAt(index, getter_AddRefs(entry));
+  parentSHE.forget(aParentEntry);
+  return entry.forget();
+}
+
+// Whether the frames of a document loaded from aParentEntry load their own
+// session history entries instead of their original src.
+static bool RestoresSubframes(SessionHistoryEntry* aParentEntry) {
+  uint32_t loadType = aParentEntry->Info().LoadType();
+
+  bool dynamicallyAddedChild = false;
+  aParentEntry->HasDynamicallyAddedChild(&dynamicallyAddedChild);
+
+  // Never restore subframes for shift-reload or refresh.
+  // Also don't reload the child frame from history if the parent frame has
+  // expired from cache.
+  return !IsForceReloadType(loadType) && loadType != LOAD_REFRESH &&
+         !dynamicallyAddedChild &&
+         (loadType != LOAD_RELOAD_NORMAL ||
+          (!aParentEntry->SharedInfo()->mExpired &&
+           StaticPrefs::docshell_shistory_restoreSubframesOnReload()));
+}
+
+void CanonicalBrowsingContext::InitHasPlannedNavigationForWebDriver(
+    nsIURI* aCreationURI) {
+  nsCOMPtr<nsIURI> uri = aCreationURI;
+  bool checkForRecursion = true;
+
+  // A parser-created frame whose parent is being loaded from session history
+  // loads its own entry rather than its original src, see
+  // nsDocShell::MaybeHandleSubframeHistory.
+  if (GetParent() && !CreatedDynamically()) {
+    RefPtr<SessionHistoryEntry> parentSHE;
+    RefPtr<SessionHistoryEntry> entry =
+        GetChildSHEntry(getter_AddRefs(parentSHE));
+    if (entry &&
+        (parentSHE->Info().LoadType() &
+         (nsIDocShell::LOAD_CMD_HISTORY | nsIDocShell::LOAD_CMD_RELOAD)) &&
+        RestoresSubframes(parentSHE)) {
+      uri = entry->Info().GetURI();
+      checkForRecursion = false;
+    }
+  }
+
+  // WebDriver BiDi doesn't count loading about:blank into a new context as a
+  // navigation.
+  if (!uri || NS_IsAboutBlankAllowQueryAndFragment(uri)) {
+    return;
+  }
+
+  mHasPlannedNavigationForWebDriver =
+      !checkForRecursion || !net::DocumentLoadListener::IsRecursiveFrameLoad(
+                                uri, GetParentWindowContext());
+}
+
+void CanonicalBrowsingContext::AdoptChildSHEntry(
+    Maybe<LoadingSessionHistoryInfo>& aLoadingInfo) {
+  RefPtr<SessionHistoryEntry> parentSHE;
+  RefPtr<SessionHistoryEntry> entry =
+      GetChildSHEntry(getter_AddRefs(parentSHE));
   if (!entry) {
     return;
   }
@@ -614,16 +673,9 @@ void CanonicalBrowsingContext::AdoptChildSHEntry(
       loadType != LOAD_REFRESH && !(loadType & nsIDocShell::LOAD_CMD_RELOAD),
       !dynamicallyAddedChild);
 
-  // Never restore subframes for shift-reload or refresh.
-  // Also don't reload the child frame from history if the parent frame has
-  // expired from cache.
   MOZ_ASSERT(!IsForceReloadType(loadType),
              "Should've purged entry in PrepareReloadEntry");
-  if (IsForceReloadType(loadType) || loadType == LOAD_REFRESH ||
-      dynamicallyAddedChild ||
-      (loadType == LOAD_RELOAD_NORMAL &&
-       (parentSHE->SharedInfo()->mExpired ||
-        !StaticPrefs::docshell_shistory_restoreSubframesOnReload()))) {
+  if (!RestoresSubframes(parentSHE)) {
     parentSHE->RemoveChild(entry);
     return;
   }
