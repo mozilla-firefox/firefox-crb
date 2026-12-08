@@ -995,7 +995,6 @@ skip-if = [
 ]
 
 ["test_http2-proxy.js"]
-run-sequentially = ["true"] # one http2 node proxy is used for all tests, this test is using global session counter
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'",
 ]
@@ -1303,7 +1302,6 @@ skip-if = [
 ]
 
 ["test_http3_too_many_ptos.js"]
-run-sequentially = ["true"] # http3server
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'x86_64'", # Bug 1982955
   "os == 'win' && os_version == '11.26200' && arch == 'x86_64' && msix", # Bug 1807925
