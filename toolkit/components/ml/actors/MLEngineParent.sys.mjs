@@ -112,19 +112,6 @@ export class NotEnoughMemoryError extends Error {
 }
 
 /**
- * Makes the handler for an engine's port messages. It lives as long as the
- * port, so it is built here rather than in setupPortCommunication, whose
- * scope holds the caller's abort signal and would keep its window alive.
- *
- * @param {MLEngine} engine
- * @param {PromiseWithResolvers<void>} newPortResolvers
- * @returns {(message: MessageEvent) => void}
- */
-function portMessageHandler(engine, newPortResolvers) {
-  return message => engine.handlePortMessage(message, newPortResolvers);
-}
-
-/**
  * Thrown when the inference process dies, and when an engine stops reopening
  * after repeated crashes.
  */
@@ -154,7 +141,7 @@ export class MLEngineParent extends JSProcessActorParent {
   /**
    * Locks to prevent race conditions when creating engines.
    *
-   * @type {Map<string, Promise<void>>}
+   * @type {Map<string | null, Promise<void>>}
    */
   static engineLocks = new Map();
 
@@ -239,7 +226,7 @@ export class MLEngineParent extends JSProcessActorParent {
    * The failed step of the last model file request of each engine being
    * created. Null when the file arrived.
    *
-   * @type {Map<string, FailedStep | null>}
+   * @type {Map<string | null, FailedStep | null>}
    */
   #lastModelFileStep = new Map();
 
@@ -303,7 +290,7 @@ export class MLEngineParent extends JSProcessActorParent {
     // Parent-owned controller used to cancel engine-related operations
     // (e.g. model downloads) when the engine is terminated.
     let abortController = null;
-    /** @type {?Function} */
+    /** @type {(() => void) | null} */
     let forwardCallerAbort = null;
     /** @type {?PromiseWithResolvers<void>} */
     let lock = null;
@@ -375,7 +362,7 @@ export class MLEngineParent extends JSProcessActorParent {
 
       // Forward the caller's abort without its reason: the stored signal
       // outlives the caller and must not keep its window alive.
-      forwardCallerAbort = () => abortController.abort();
+      forwardCallerAbort = () => abortController?.abort();
       abortSignal?.addEventListener("abort", forwardCallerAbort, {
         once: true,
       });
@@ -437,7 +424,9 @@ export class MLEngineParent extends JSProcessActorParent {
 
       throw error;
     } finally {
-      abortSignal?.removeEventListener("abort", forwardCallerAbort);
+      if (forwardCallerAbort) {
+        abortSignal?.removeEventListener("abort", forwardCallerAbort);
+      }
       // Only the request that took the lock releases it.
       if (lock) {
         this.#lastModelFileStep.delete(engineId);
@@ -694,21 +683,24 @@ export class MLEngineParent extends JSProcessActorParent {
    */
   static async #getWasmArrayRecord(client, backend) {
     const wasmRecords = /** @type {WasmRecord[]} */ (
-      await lazy.TranslationsParent.getMaxSupportedVersionRecords(client, {
-        filters: {
-          name: MLEngineParent.WASM_FILENAME[
-            backend || MLEngineParent.DEFAULT_BACKEND
-          ],
-        },
-        minSupportedMajorVersion:
-          MLEngineParent.WASM_MAJOR_VERSION[
-            backend || MLEngineParent.DEFAULT_BACKEND
-          ],
-        maxSupportedMajorVersion:
-          MLEngineParent.WASM_MAJOR_VERSION[
-            backend || MLEngineParent.DEFAULT_BACKEND
-          ],
-      })
+      await lazy.TranslationsParent.getMaxSupportedVersionRecords(
+        /** @type {any} */ (client),
+        {
+          filters: {
+            name: MLEngineParent.WASM_FILENAME[
+              backend || MLEngineParent.DEFAULT_BACKEND
+            ],
+          },
+          minSupportedMajorVersion:
+            MLEngineParent.WASM_MAJOR_VERSION[
+              backend || MLEngineParent.DEFAULT_BACKEND
+            ],
+          maxSupportedMajorVersion:
+            MLEngineParent.WASM_MAJOR_VERSION[
+              backend || MLEngineParent.DEFAULT_BACKEND
+            ],
+        }
+      )
     );
 
     if (wasmRecords.length === 0) {
@@ -761,6 +753,13 @@ export class MLEngineParent extends JSProcessActorParent {
    * @returns {Promise<ModelHub>}
    */
   static async createModelHub({ rootUrl, urlTemplate } = {}) {
+    /**
+     * @type {{
+     *   rootUrl?: string,
+     *   urlTemplate?: string,
+     *   allowDenyList: RecordsML["ml-model-allow-deny-list"][],
+     * }}
+     */
     const config = {
       allowDenyList: await MLEngineParent.getAllowDenyList(),
     };
@@ -1360,7 +1359,7 @@ export class MLEngine {
         `The inference process was shutdown (pid=${pid}), childId=${childID}`
       );
       this.setEngineStatus(
-        MLEngine.#consecutiveCrashes.get(this.engineId) >=
+        (MLEngine.#consecutiveCrashes.get(this.engineId) ?? 0) >=
           MAX_CONSECUTIVE_CRASHES
           ? "crashed"
           : "suspended"
@@ -1521,8 +1520,12 @@ export class MLEngine {
 
     // Wire messages before attempting to send the port
 
+    /** @param {MessageEvent} message */
+    const onPortMessage = message =>
+      this.handlePortMessage(message, newPortResolvers);
+
     // @ts-expect-error - The onmessage event isn't particularly well typed at this time.
-    this.#port.onmessage = portMessageHandler(this, newPortResolvers);
+    this.#port.onmessage = onPortMessage;
 
     /**
      * Helper to clean up on failure
@@ -1590,6 +1593,7 @@ export class MLEngine {
     // aborts it, which must not end a reopen.
     const { childID } = this.mlEngineParent;
     const shutdownObserver = {
+      /** @param {any} subject */
       observe(subject) {
         subject.QueryInterface(Ci.nsIPropertyBag2);
         if (subject.get("childID") === childID) {
@@ -1842,7 +1846,8 @@ export class MLEngine {
    */
   async #resolveLiveEngine() {
     if (
-      MLEngine.#consecutiveCrashes.get(this.engineId) >= MAX_CONSECUTIVE_CRASHES
+      (MLEngine.#consecutiveCrashes.get(this.engineId) ?? 0) >=
+      MAX_CONSECUTIVE_CRASHES
     ) {
       this.setEngineStatus("crashed");
       throw new InferenceProcessCrash(
@@ -1965,7 +1970,7 @@ export class MLEngine {
    * @param {EngineRequests[FeatureID]} request
    * @param {object} [options]
    * @param {AbortSignal} [options.signal]
-   * @param {string} [options.purpose] - The purpose of the run. Defaults
+   * @param {string | null} [options.purpose] - The purpose of the run. Defaults
    *   to the engine's purpose option, then to its feature id.
    * @param {string | symbol} [options.flowId] - The flow of the run.
    *   Defaults to the engine's flow. MLTelemetry.NO_FLOW records none.
@@ -2019,7 +2024,7 @@ export class MLEngine {
       }
       this.#canceledRequests.add(requestId);
       this.#requests.delete(requestId);
-      resolvers.reject(signal.reason);
+      resolvers.reject(signal?.reason);
       this.#port?.postMessage({ type: "EnginePort:Cancel", requestId });
     };
     signal?.addEventListener("abort", onAbort, { once: true });
@@ -2039,13 +2044,16 @@ export class MLEngine {
       signal?.removeEventListener("abort", onAbort);
     }
 
+    // Not every feature's response carries these fields, but the backends that
+    // report them attach them to the response regardless of the feature type.
+    const untypedResult = /** @type {any} */ (result);
     this.#recordRun({
       beforeRun,
       ...who,
       resourcesBefore: result.resourcesBefore,
       resourcesAfter: result.resourcesAfter,
-      finishReason: result.finishReason,
-      ...runTokenCounts(result.metrics, result.usage),
+      finishReason: untypedResult.finishReason,
+      ...runTokenCounts(untypedResult.metrics, untypedResult.usage),
     });
 
     return result;
@@ -2056,7 +2064,7 @@ export class MLEngine {
    *
    * @param {EngineRequests[FeatureID]} request - The inference request containing the input data.
    * @param {object} [options]
-   * @param {string} [options.purpose] - The purpose of the run. Defaults
+   * @param {string | null} [options.purpose] - The purpose of the run. Defaults
    *   to the engine's purpose option, then to its feature id.
    * @param {string | symbol} [options.flowId] - The flow of the run.
    *   Defaults to the engine's flow. MLTelemetry.NO_FLOW records none.
@@ -2134,10 +2142,13 @@ export class MLEngine {
     let tokenCount = 0;
     let characterCount = 0;
     // Sent by a completions endpoint in the last chunk of a stream.
+    /** @type {any} */
     let usage = null;
 
     // Only generated (non-prompt) chunks are counted for cadence telemetry.
+    /** @type {number | null} */
     let firstChunkTime = null;
+    /** @type {number | null} */
     let lastChunkTime = null;
     let generatedChunkCount = 0;
     let interChunkTimeTotal = 0;
@@ -2224,6 +2235,9 @@ export class MLEngine {
             if (firstChunkTime === null) {
               firstChunkTime = now;
             } else {
+              if (lastChunkTime == null) {
+                throw new Error("Expected lastChunkTime to be a number");
+              }
               interChunkTimeTotal += now - lastChunkTime;
             }
             lastChunkTime = now;

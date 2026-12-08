@@ -227,8 +227,8 @@ export class MLTelemetry {
    * @param {string | null} options.modelId
    * @param {string | null} options.backend
    * @param {number} options.beforeRun
-   * @param {{cpuTime: number | null, memory: number | null}} [options.resourcesBefore]
-   * @param {{cpuTime: number | null, memory: number | null}} [options.resourcesAfter]
+   * @param {{cpuTime: number | null, memory: number | null} | null} [options.resourcesBefore]
+   * @param {{cpuTime: number | null, memory: number | null} | null} [options.resourcesAfter]
    * @param {number | null} [options.inputTokens]
    * @param {number | null} [options.cachedInputTokens]
    * @param {number | null} [options.outputTokens]
