@@ -40,25 +40,19 @@ class FileQuotaStream : public FileStreamBase {
   Close() override;
 
  protected:
-  FileQuotaStream(PersistenceType aPersistenceType,
-                  const OriginMetadata& aOriginMetadata,
+  FileQuotaStream(const OriginMetadata& aOriginMetadata,
                   Client::Type aClientType)
-      : mPersistenceType(aPersistenceType),
-        mOriginMetadata(aOriginMetadata),
+      : mOriginMetadata(aOriginMetadata),
         mClientType(aClientType),
         mDeserialized(false) {}
 
-  FileQuotaStream()
-      : mPersistenceType(PERSISTENCE_TYPE_INVALID),
-        mClientType(Client::TYPE_MAX),
-        mDeserialized(true) {}
+  FileQuotaStream() : mClientType(Client::TYPE_MAX), mDeserialized(true) {}
 
   ~FileQuotaStream() { Close(); }
 
   // nsFileStreamBase override
   virtual nsresult DoOpen() override;
 
-  PersistenceType mPersistenceType;
   OriginMetadata mOriginMetadata;
   Client::Type mClientType;
   RefPtr<QuotaObject> mQuotaObject;
@@ -73,11 +67,9 @@ class FileQuotaStreamWithWrite : public FileQuotaStream<FileStreamBase> {
   Write(const char* aBuf, uint32_t aCount, uint32_t* _retval) override;
 
  protected:
-  FileQuotaStreamWithWrite(PersistenceType aPersistenceType,
-                           const OriginMetadata& aOriginMetadata,
+  FileQuotaStreamWithWrite(const OriginMetadata& aOriginMetadata,
                            Client::Type aClientType)
-      : FileQuotaStream<FileStreamBase>(aPersistenceType, aOriginMetadata,
-                                        aClientType) {}
+      : FileQuotaStream<FileStreamBase>(aOriginMetadata, aClientType) {}
 
   FileQuotaStreamWithWrite() = default;
 };
@@ -87,11 +79,9 @@ class FileInputStream : public FileQuotaStream<nsFileInputStream> {
   NS_INLINE_DECL_REFCOUNTING_INHERITED(FileInputStream,
                                        FileQuotaStream<nsFileInputStream>)
 
-  FileInputStream(PersistenceType aPersistenceType,
-                  const OriginMetadata& aOriginMetadata,
+  FileInputStream(const OriginMetadata& aOriginMetadata,
                   Client::Type aClientType)
-      : FileQuotaStream<nsFileInputStream>(aPersistenceType, aOriginMetadata,
-                                           aClientType) {}
+      : FileQuotaStream<nsFileInputStream>(aOriginMetadata, aClientType) {}
 
  private:
   virtual ~FileInputStream() { Close(); }
@@ -102,11 +92,10 @@ class FileOutputStream : public FileQuotaStreamWithWrite<nsFileOutputStream> {
   NS_INLINE_DECL_REFCOUNTING_INHERITED(
       FileOutputStream, FileQuotaStreamWithWrite<nsFileOutputStream>);
 
-  FileOutputStream(PersistenceType aPersistenceType,
-                   const OriginMetadata& aOriginMetadata,
+  FileOutputStream(const OriginMetadata& aOriginMetadata,
                    Client::Type aClientType)
-      : FileQuotaStreamWithWrite<nsFileOutputStream>(
-            aPersistenceType, aOriginMetadata, aClientType) {}
+      : FileQuotaStreamWithWrite<nsFileOutputStream>(aOriginMetadata,
+                                                     aClientType) {}
 
  private:
   virtual ~FileOutputStream() { Close(); }
@@ -126,11 +115,10 @@ class FileRandomAccessStream
       FileRandomAccessStream,
       FileQuotaStreamWithWrite<nsFileRandomAccessStream>)
 
-  FileRandomAccessStream(PersistenceType aPersistenceType,
-                         const OriginMetadata& aOriginMetadata,
+  FileRandomAccessStream(const OriginMetadata& aOriginMetadata,
                          Client::Type aClientType)
-      : FileQuotaStreamWithWrite<nsFileRandomAccessStream>(
-            aPersistenceType, aOriginMetadata, aClientType) {}
+      : FileQuotaStreamWithWrite<nsFileRandomAccessStream>(aOriginMetadata,
+                                                           aClientType) {}
 
   FileRandomAccessStream() = default;
 
@@ -151,20 +139,18 @@ class FileRandomAccessStream
 };
 
 Result<MovingNotNull<nsCOMPtr<nsIInputStream>>, nsresult> CreateFileInputStream(
-    PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-    Client::Type aClientType, nsIFile* aFile, int32_t aIOFlags = -1,
-    int32_t aPerm = -1, int32_t aBehaviorFlags = 0);
+    const OriginMetadata& aOriginMetadata, Client::Type aClientType,
+    nsIFile* aFile, int32_t aIOFlags = -1, int32_t aPerm = -1,
+    int32_t aBehaviorFlags = 0);
 
 Result<MovingNotNull<nsCOMPtr<nsIOutputStream>>, nsresult>
-CreateFileOutputStream(PersistenceType aPersistenceType,
-                       const OriginMetadata& aOriginMetadata,
+CreateFileOutputStream(const OriginMetadata& aOriginMetadata,
                        Client::Type aClientType, nsIFile* aFile,
                        int32_t aIOFlags = -1, int32_t aPerm = -1,
                        int32_t aBehaviorFlags = 0);
 
 Result<MovingNotNull<nsCOMPtr<nsIRandomAccessStream>>, nsresult>
-CreateFileRandomAccessStream(PersistenceType aPersistenceType,
-                             const OriginMetadata& aOriginMetadata,
+CreateFileRandomAccessStream(const OriginMetadata& aOriginMetadata,
                              Client::Type aClientType, nsIFile* aFile,
                              int32_t aIOFlags = -1, int32_t aPerm = -1,
                              int32_t aBehaviorFlags = 0);

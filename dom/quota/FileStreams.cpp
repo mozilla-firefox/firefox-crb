@@ -66,8 +66,7 @@ nsresult FileQuotaStream<FileStreamBase>::DoOpen() {
 
   MOZ_ASSERT(!mQuotaObject, "Creating quota object more than once?");
   mQuotaObject = quotaManager->GetQuotaObject(
-      mPersistenceType, mOriginMetadata, mClientType,
-      FileStreamBase::mOpenParams.localFile);
+      mOriginMetadata, mClientType, FileStreamBase::mOpenParams.localFile);
 
   QM_TRY(MOZ_TO_RESULT(FileStreamBase::DoOpen()));
 
@@ -142,8 +141,8 @@ mozilla::ipc::RandomAccessStreamParams FileRandomAccessStream::Serialize(
     QuotaManager* quotaManager = QuotaManager::Get();
     MOZ_ASSERT(quotaManager);
 
-    quotaObject = quotaManager->GetQuotaObject(
-        mPersistenceType, mOriginMetadata, mClientType, mOpenParams.localFile);
+    quotaObject = quotaManager->GetQuotaObject(mOriginMetadata, mClientType,
+                                               mOpenParams.localFile);
   }
   MOZ_ASSERT(quotaObject);
 
@@ -186,11 +185,9 @@ bool FileRandomAccessStream::Deserialize(
 }
 
 Result<MovingNotNull<nsCOMPtr<nsIInputStream>>, nsresult> CreateFileInputStream(
-    PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-    Client::Type aClientType, nsIFile* aFile, int32_t aIOFlags, int32_t aPerm,
-    int32_t aBehaviorFlags) {
-  auto stream = MakeRefPtr<FileInputStream>(aPersistenceType, aOriginMetadata,
-                                            aClientType);
+    const OriginMetadata& aOriginMetadata, Client::Type aClientType,
+    nsIFile* aFile, int32_t aIOFlags, int32_t aPerm, int32_t aBehaviorFlags) {
+  auto stream = MakeRefPtr<FileInputStream>(aOriginMetadata, aClientType);
 
   QM_TRY(MOZ_TO_RESULT(stream->Init(aFile, aIOFlags, aPerm, aBehaviorFlags)));
 
@@ -199,13 +196,11 @@ Result<MovingNotNull<nsCOMPtr<nsIInputStream>>, nsresult> CreateFileInputStream(
 }
 
 Result<MovingNotNull<nsCOMPtr<nsIOutputStream>>, nsresult>
-CreateFileOutputStream(PersistenceType aPersistenceType,
-                       const OriginMetadata& aOriginMetadata,
+CreateFileOutputStream(const OriginMetadata& aOriginMetadata,
                        Client::Type aClientType, nsIFile* aFile,
                        int32_t aIOFlags, int32_t aPerm,
                        int32_t aBehaviorFlags) {
-  auto stream = MakeRefPtr<FileOutputStream>(aPersistenceType, aOriginMetadata,
-                                             aClientType);
+  auto stream = MakeRefPtr<FileOutputStream>(aOriginMetadata, aClientType);
 
   QM_TRY(MOZ_TO_RESULT(stream->Init(aFile, aIOFlags, aPerm, aBehaviorFlags)));
 
@@ -214,13 +209,12 @@ CreateFileOutputStream(PersistenceType aPersistenceType,
 }
 
 Result<MovingNotNull<nsCOMPtr<nsIRandomAccessStream>>, nsresult>
-CreateFileRandomAccessStream(PersistenceType aPersistenceType,
-                             const OriginMetadata& aOriginMetadata,
+CreateFileRandomAccessStream(const OriginMetadata& aOriginMetadata,
                              Client::Type aClientType, nsIFile* aFile,
                              int32_t aIOFlags, int32_t aPerm,
                              int32_t aBehaviorFlags) {
-  auto stream = MakeRefPtr<FileRandomAccessStream>(
-      aPersistenceType, aOriginMetadata, aClientType);
+  auto stream =
+      MakeRefPtr<FileRandomAccessStream>(aOriginMetadata, aClientType);
 
   QM_TRY(MOZ_TO_RESULT(stream->Init(aFile, aIOFlags, aPerm, aBehaviorFlags)));
 
