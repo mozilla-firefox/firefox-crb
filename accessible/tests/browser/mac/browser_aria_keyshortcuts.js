@@ -101,3 +101,47 @@ addAccessibleTask(
     );
   }
 );
+
+/**
+ * Test that Command and Option are localized via Fluent when exposed in
+ * AXKeyShortcutsValue.
+ */
+addAccessibleTask(
+  `
+  <div id="meta" role="button" aria-keyshortcuts="Meta+Shift+M">a</div>
+  <div id="alt" role="button" aria-keyshortcuts="Alt+Shift+f">b</div>
+  <div id="both" role="button" aria-keyshortcuts="Meta+Alt+Control+K">c</div>
+  `,
+  async (browser, accDoc) => {
+    await SpecialPowers.pushPrefEnv({
+      set: [["intl.l10n.pseudo", "accented"]],
+    });
+
+    const l10n = new Localization(["dom/accessible.ftl"], true);
+    // Fetch the localised strings from the fluent file
+    const localizedCommand = l10n.formatValueSync("a11y-key-command");
+    const localizedOption = l10n.formatValueSync("a11y-key-option");
+
+    const meta = getNativeInterface(accDoc, "meta");
+    const alt = getNativeInterface(accDoc, "alt");
+    const both = getNativeInterface(accDoc, "both");
+
+    is(
+      meta.getAttributeValue("AXKeyShortcutsValue"),
+      `${localizedCommand}+Shift+M`,
+      "Meta is localized in AXKeyShortcutsValue"
+    );
+    is(
+      alt.getAttributeValue("AXKeyShortcutsValue"),
+      `${localizedOption}+Shift+f`,
+      "Alt is localized in AXKeyShortcutsValue"
+    );
+    is(
+      both.getAttributeValue("AXKeyShortcutsValue"),
+      `${localizedCommand}+${localizedOption}+Control+K`,
+      "Both Meta and Alt are localized while other keys are unchanged"
+    );
+
+    await SpecialPowers.popPrefEnv();
+  }
+);

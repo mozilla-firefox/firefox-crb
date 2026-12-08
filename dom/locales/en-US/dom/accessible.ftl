@@ -93,3 +93,11 @@ a11y-role-summary = summary
 #   $green (Number) - Green component of the color, as a percentage.
 #   $blue (Number) - Blue component of the color, as a percentage.
 a11y-input-color-value = { $red }% red { $green }% green { $blue }% blue
+
+## Keyboard modifier key names spoken by screen readers on macOS (VoiceOver)
+## when exposing aria-keyshortcuts via AXKeyShortcutsValue.
+
+# The Command modifier key on Apple keyboards (mapped from ARIA "Meta").
+a11y-key-command = Command
+# The Option modifier key on Apple keyboards (mapped from ARIA "Alt").
+a11y-key-option = Option
