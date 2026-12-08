@@ -2694,6 +2694,7 @@ export const tokensTable = {
       },
       name: "--panel-text-color",
     },
+    { value: { default: "var(--text-color)" }, name: "--popup-text-color" },
     {
       value: {
         light: "rgb(21, 20, 26)",
@@ -4772,6 +4773,7 @@ export const variableLookupTable = {
   },
   "popup-border-radius": "var(--border-radius-medium)",
   "popup-box-shadow": "var(--box-shadow-level-3)",
+  "popup-text-color": { default: "var(--text-color)" },
   "sidebar-background-color": {
     light: "white",
     dark: "rgb(28, 27, 34)",
