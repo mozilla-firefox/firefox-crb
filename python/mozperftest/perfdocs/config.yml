@@ -96,7 +96,7 @@ suites:
         tests:
             "browser_speech_recognition_perf.js": ""
 
-    toolkit/components/ml/tests/browser:
+    toolkit/components/ml/tests/browser_perf:
         description: "Performance tests running through Mochitest for ML Models"
         tests:
             "browser_ml_engine_perf.js": ""
