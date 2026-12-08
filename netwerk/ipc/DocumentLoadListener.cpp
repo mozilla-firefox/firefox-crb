@@ -3822,7 +3822,9 @@ NS_IMETHODIMP DocumentLoadListener::OnStatus(nsIRequest* aRequest,
 
 namespace {
 
-// Appends the decoded output of a content-encoding converter to a string.
+// Appends the decoded output of a content-encoding converter to a string, up
+// to the part the scan looks at.  Fails once that is reached, which stops the
+// converter: a small compressed slice can decode to gigabytes.
 class DecodedDataCollector final : public nsIStreamListener {
  public:
   NS_DECL_ISUPPORTS
@@ -3833,11 +3835,17 @@ class DecodedDataCollector final : public nsIStreamListener {
   NS_IMETHOD OnStopRequest(nsIRequest*, nsresult) override { return NS_OK; }
   NS_IMETHOD OnDataAvailable(nsIRequest*, nsIInputStream* aStream, uint64_t,
                              uint32_t aCount) override {
+    size_t room = EarlyHintsService::kMaxDocumentScanBytes -
+                  std::min<size_t>(mOut.Length(),
+                                   EarlyHintsService::kMaxDocumentScanBytes);
     nsAutoCString chunk;
-    nsresult rv = NS_ReadInputStreamToString(aStream, chunk, aCount);
+    nsresult rv = NS_ReadInputStreamToString(aStream, chunk,
+                                             std::min<size_t>(aCount, room));
     NS_ENSURE_SUCCESS(rv, rv);
     mOut.Append(chunk);
-    return NS_OK;
+    return mOut.Length() < EarlyHintsService::kMaxDocumentScanBytes
+               ? NS_OK
+               : NS_BASE_STREAM_CLOSED;
   }
 
  private:
@@ -3985,29 +3993,58 @@ bool DocumentLoadListener::StartDocumentScan(
 
 void DocumentLoadListener::ScanDocumentData(const nsACString& aData,
                                             uint64_t aEnd) {
-  if (mHintDecoder) {
+  // Decode in slices, so that no more than the part the scan looks at is
+  // decoded.
+  constexpr size_t kSliceBytes = 16 * 1024;
+  for (size_t offset = 0;
+       offset < aData.Length() &&
+       mHintScanData.Length() < EarlyHintsService::kMaxDocumentScanBytes;
+       offset += kSliceBytes) {
+    const nsDependentCSubstring slice = Substring(aData, offset, kSliceBytes);
+    if (!mHintDecoder) {
+      mHintScanData.Append(Substring(
+          slice, 0,
+          EarlyHintsService::kMaxDocumentScanBytes - mHintScanData.Length()));
+      continue;
+    }
     nsCOMPtr<nsIInputStream> stream;
-    if (NS_FAILED(NS_NewByteInputStream(getter_AddRefs(stream), Span(aData),
+    if (NS_FAILED(NS_NewByteInputStream(getter_AddRefs(stream), Span(slice),
                                         NS_ASSIGNMENT_DEPEND)) ||
-        NS_FAILED(mHintDecoder->OnDataAvailable(nullptr, stream, 0,
-                                                aData.Length()))) {
+        (NS_FAILED(mHintDecoder->OnDataAvailable(nullptr, stream, 0,
+                                                 slice.Length())) &&
+         mHintScanData.Length() < EarlyHintsService::kMaxDocumentScanBytes)) {
       FinishDocumentScan(false);
       return;
     }
-  } else {
-    mHintScanData.Append(aData);
   }
+  // Each scan starts from the beginning, so rescan at most once per KB of new
+  // data; data without a '>' can't complete a tag, so it can't add hints.
+  // The final scan in FinishDocumentScan sees everything.
+  constexpr size_t kRescanBytes = 1024;
+  const bool full =
+      mHintScanData.Length() >= EarlyHintsService::kMaxDocumentScanBytes;
   nsTArray<PreloadHint> hints;
-  if (EarlyHintsService::ScanDocumentHead(mHintScanData, mHintCharsetKnown,
-                                          hints)) {
-    FinishDocumentScan(true);
-    return;
+  if (full || ((!mHintScannedLength ||
+                mHintScanData.Length() - mHintScannedLength >= kRescanBytes) &&
+               Substring(mHintScanData, mHintScannedLength).FindChar('>') !=
+                   kNotFound)) {
+    mHintScannedLength = mHintScanData.Length();
+    if (EarlyHintsService::ScanDocumentHead(mHintScanData, mHintCharsetKnown,
+                                            hints)) {
+      FinishDocumentScan(true);
+      return;
+    }
   }
   // The channel mustn't complete before the redirect to the real channel, so
-  // stop at the last data, or, if that can't be told, the first data.
+  // stop at the last data, or, if that can't be told, the first data.  The
+  // data is held until the redirect, so stop too once there is a lot of it
+  // that decodes to little.
+  constexpr uint64_t kMaxRawScanBytes =
+      4 * EarlyHintsService::kMaxDocumentScanBytes;
   int64_t length = -1;
   (void)mChannel->GetContentLength(&length);
-  if (length < 0 ? !mHintScanData.IsEmpty() : aEnd >= uint64_t(length)) {
+  if (aEnd >= kMaxRawScanBytes ||
+      (length < 0 ? !mHintScanData.IsEmpty() : aEnd >= uint64_t(length))) {
     FinishDocumentScan(true);
   }
 }
