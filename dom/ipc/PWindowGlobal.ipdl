@@ -125,7 +125,7 @@ child:
   async RestoreTabContent(nullable SessionStoreRestoreData aData) returns (bool success);
 
 both:
-  async RawMessage(JSActorMessageMeta aMetadata, JSIPCValue aData,
+  async RawMessage(JSActorMessageMeta aMetadata, [NoTaint="TODO"] JSIPCValue aData,
                    nullable StructuredCloneData aStack);
 
 parent:
@@ -169,7 +169,7 @@ parent:
   [LazySend] async UpdateDocumentCspSettings(bool aBlockAllMixedContent, bool aUpgradeInsecureRequests);
 
   // Update document's cookie settings in this WindowGlobal.
-  [LazySend] async UpdateCookieJarSettings(CookieJarSettingsArgs cookieJarSettings);
+  [LazySend] async UpdateCookieJarSettings([NoTaint="TODO"] CookieJarSettingsArgs cookieJarSettings);
 
   // Update the title of the document in this WindowGlobal.
   [LazySend] async UpdateDocumentTitle(nsString aTitle);

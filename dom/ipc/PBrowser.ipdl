@@ -532,7 +532,7 @@ parent:
                            uint32_t aFlags, bool aCanGoBack,
                            bool aCanGoBackIgnoringUserInteraction,
                            bool aCanGoForward,
-                           WebProgressLocationChangeData? aLocationChangeData);
+                           [NoTaint="TODO"] WebProgressLocationChangeData? aLocationChangeData);
 
     // NOTE: ProgressChange and StatusChange notifications here are throttled by
     // nsBrowserStatusFilter, which passes meaningless values for all other
@@ -622,7 +622,7 @@ parent:
                             LayoutDeviceIntRect dragRect,
                             nullable nsIPrincipal principal,
                             nullable nsIPolicyContainer policyContainer,
-                            CookieJarSettingsArgs cookieJarSettings,
+                            [NoTaint="TODO"] CookieJarSettingsArgs cookieJarSettings,
                             MaybeDiscardedWindowContext sourceWindowContext,
                             MaybeDiscardedWindowContext sourceTopWindowContext);
 
@@ -1107,7 +1107,7 @@ parent:
      * Construct a new WindowGlobal for an existing global in the content process
      */
     async NewWindowGlobal(ManagedEndpoint<PWindowGlobalParent> aEndpoint,
-                          WindowGlobalInit aInit);
+                          [NoTaint="TODO"] WindowGlobalInit aInit);
 
     async UpdateDropEffect(uint32_t aDragAction, uint32_t aDropEffect);
 

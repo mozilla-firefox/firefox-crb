@@ -37,7 +37,7 @@ protocol PFetch {
   manager PBackground;
 
   parent:
-    async FetchOp(FetchOpArgs aArgs);
+    async FetchOp([NoTaint="TODO"] FetchOpArgs aArgs);
 
     async AbortFetchOp(bool aForceAbort);
 

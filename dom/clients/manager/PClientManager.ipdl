@@ -26,8 +26,8 @@ parent:
   async Teardown();
 
   async PClientHandle(IPCClientInfo aClientInfo);
-  async PClientManagerOp(ClientOpConstructorArgs aArgs);
-  async PClientSource(ClientSourceConstructorArgs aArgs);
+  async PClientManagerOp([NoTaint="TODO"] ClientOpConstructorArgs aArgs);
+  async PClientSource([NoTaint="TODO"] ClientSourceConstructorArgs aArgs);
 
   async ExpectFutureClientSource(IPCClientInfo aClientInfo);
   async ForgetFutureClientSource(IPCClientInfo aClientInfo);

@@ -22,7 +22,7 @@ parent:
   async ExecutionReady(ClientSourceExecutionReadyArgs aArgs);
   async Freeze();
   async Thaw();
-  async InheritController(ClientControlledArgs aArgs);
+  async InheritController([NoTaint="TODO"] ClientControlledArgs aArgs);
   async NoteDOMContentLoaded();
 
 child:

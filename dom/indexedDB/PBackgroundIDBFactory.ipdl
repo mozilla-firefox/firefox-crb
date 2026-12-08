@@ -57,7 +57,7 @@ sync protocol PBackgroundIDBFactory
 parent:
   async DeleteMe();
 
-  async PBackgroundIDBFactoryRequest(FactoryRequestParams params);
+  async PBackgroundIDBFactoryRequest([NoTaint="TODO"] FactoryRequestParams params);
 
   async GetDatabases(PersistenceType persistenceType,
                      PrincipalInfo principalInfo)

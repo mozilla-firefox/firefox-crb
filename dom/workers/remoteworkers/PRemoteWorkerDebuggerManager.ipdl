@@ -21,7 +21,7 @@ namespace dom{
 protocol PRemoteWorkerDebuggerManager
 {
 parent:
-  async Register(RemoteWorkerDebuggerInfo aDebuggerInfo,
+  async Register([NoTaint="TODO"] RemoteWorkerDebuggerInfo aDebuggerInfo,
       Endpoint<PRemoteWorkerDebuggerParent> aParentEp);
 };
 

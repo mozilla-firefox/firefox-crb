@@ -15,7 +15,7 @@ protocol PFetchEventOp {
   manager PRemoteWorkerController;
 
  parent:
-  async PreloadResponse(ParentToParentInternalResponse aResponse);
+  async PreloadResponse([NoTaint="TODO"] ParentToParentInternalResponse aResponse);
 
   async PreloadResponseTiming(ResponseTiming aTiming);
 

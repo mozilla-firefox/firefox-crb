@@ -184,7 +184,7 @@ struct LoadInfoArgs
    * window/worker client.  We must send this across IPC to support
    * performing interception in the parent.
    */
-  IPCServiceWorkerDescriptor? controller;
+  [NoTaint="TODO"] IPCServiceWorkerDescriptor? controller;
 
   nsCString[]                 corsUnsafeHeaders;
   bool                        forcePreflight;
@@ -207,9 +207,9 @@ struct LoadInfoArgs
   RequestMode?                requestMode;
   bool                        isFromProcessingFrameAttributes;
   bool                        isMediaRequest;
-  CookieJarSettingsArgs       cookieJarSettings;
+  [NoTaint="TODO"] CookieJarSettingsArgs       cookieJarSettings;
   uint32_t                    requestBlockingReason;
-  PolicyContainerArgs?        policyContainerToInherit;
+  [NoTaint="TODO"] PolicyContainerArgs?        policyContainerToInherit;
   StoragePermissionState      storagePermission;
   IPAddressSpace              parentIPAddressSpace;
   IPAddressSpace              ipAddressSpace;
