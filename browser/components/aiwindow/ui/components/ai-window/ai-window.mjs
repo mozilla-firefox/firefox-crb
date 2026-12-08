@@ -6,6 +6,7 @@ import { html, nothing } from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 import { installClientErrorListeners } from "chrome://browser/content/aiwindow/modules/ClientErrorTelemetry.mjs";
 import { isSmartPageURL } from "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs";
+import { ERROR_CODES } from "chrome://browser/content/aiwindow/modules/ErrorCodes.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/smartwindow-prompts.mjs";
 // Not imported by smartwindow-prompts, which the chat page also loads in the
@@ -114,6 +115,7 @@ const lazy = XPCOMUtils.declareLazy({
   isTabGroupMember: "chrome://browser/content/urlbar/SmartbarMentionUtils.mjs",
   tabManagementService:
     "moz-src:///browser/components/aiwindow/ui/modules/TabManagementService.sys.mjs",
+  maxChatTurns: { pref: "browser.smartwindow.chat.maxTurns" },
   log() {
     return console.createInstance({
       logModule: "AIWindow",
@@ -241,15 +243,14 @@ function formatResumeTabGroupLabel(headline) {
   return stripped.charAt(0).toUpperCase() + stripped.slice(1);
 }
 
-// 1-6 are MLPA spec codes; 7 is set locally for Fastly-blocked 406s.
 const ERROR_TELEMETRY_NAME_BY_CODE = {
-  1: "budgetExceeded",
-  2: "rateLimitExceeded",
-  3: "contextTooLarge",
-  4: "maxUsersReached",
-  5: "upstreamRateLimit",
-  6: "fastlyWafRateLimit",
-  7: "fastlyBlocked",
+  [ERROR_CODES.BUDGET_EXCEEDED]: "budgetExceeded",
+  [ERROR_CODES.RATE_LIMIT_EXCEEDED]: "rateLimitExceeded",
+  [ERROR_CODES.CHAT_MAX_LENGTH]: "contextTooLarge",
+  [ERROR_CODES.MAX_USERS_REACHED]: "maxUsersReached",
+  [ERROR_CODES.UPSTREAM_RATE_LIMIT]: "upstreamRateLimit",
+  [ERROR_CODES.FASTLY_WAF_RATE_LIMIT]: "fastlyWafRateLimit",
+  [ERROR_CODES.FASTLY_BLOCKED]: "fastlyBlocked",
 };
 
 // Fastly errors don't have the error attribute; map the 406 to fastlyBlocked.
@@ -257,7 +258,7 @@ function getErrorCode(error) {
   return (
     error.error ??
     error.metadata?.errorMessage ??
-    (error.status === 406 ? 7 : undefined)
+    (error.status === 406 ? ERROR_CODES.FASTLY_BLOCKED : undefined)
   );
 }
 
@@ -2375,6 +2376,11 @@ export class AIWindow extends MozLitElement {
       return;
     }
 
+    if (this.#isAtTurnLimit(this.#conversation)) {
+      this.#dispatchTurnLimitError();
+      return;
+    }
+
     // Auto-cancel any active website confirmation when starting a new prompt
     lazy.ToolUI.autoCancelActiveConfirmation(
       this.#conversation,
@@ -3061,6 +3067,15 @@ export class AIWindow extends MozLitElement {
         });
       }
 
+      if (
+        turnResult &&
+        !signal.aborted &&
+        conversation === this.#conversation &&
+        this.#isAtTurnLimit(conversation)
+      ) {
+        this.#dispatchTurnLimitError();
+      }
+
       ChromeUtils.addProfilerMarker(
         "SmartWindow",
         { startTime: requestStart },
@@ -3370,6 +3385,29 @@ export class AIWindow extends MozLitElement {
       { isRetry }
     );
     this.#dispatchMessageToChatContent(newErrorMessage);
+  }
+
+  #isAtTurnLimit(conversation) {
+    return (
+      lazy.maxChatTurns > 0 &&
+      !!conversation &&
+      conversation.currentTurnIndex() + 1 >= lazy.maxChatTurns
+    );
+  }
+
+  /**
+   * Shows the same notice as the server's chat max length error, which offers
+   * to start a new chat.
+   */
+  #dispatchTurnLimitError() {
+    this.#dispatchMessageToChatContent({
+      role: "",
+      content: {
+        isError: true,
+        error: ERROR_CODES.CHAT_MAX_LENGTH,
+        clientReason: "turnLimitReached",
+      },
+    });
   }
 
   /**

@@ -4,21 +4,7 @@
 
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 import { html, nothing } from "chrome://global/content/vendor/lit.all.mjs";
-
-/**
- * Numeric error codes received from the back-end via error.error.
- * Codes 1-6 are MLPA spec codes; 7 is set locally for Fastly-blocked 406s
- * (e.g. when the user's IP is blocked behind a VPN).
- */
-const ERROR_CODES = {
-  BUDGET_EXCEEDED: 1,
-  RATE_LIMIT_EXCEEDED: 2,
-  CHAT_MAX_LENGTH: 3,
-  MAX_USERS_REACHED: 4,
-  UPSTREAM_RATE_LIMIT: 5,
-  FASTLY_WAF_RATE_LIMIT: 6,
-  FASTLY_BLOCKED: 7,
-};
+import { ERROR_CODES } from "chrome://browser/content/aiwindow/modules/ErrorCodes.mjs";
 
 /**
  * Shows an error message based on an error code
