@@ -437,6 +437,16 @@ class WindowGlobalParent final : public WindowContext,
   mozilla::ipc::IPCResult RecvNotifyAudioSessionTypeOverride(
       const dom::AudioSessionType& aType);
 
+  mozilla::ipc::IPCResult RecvLockOrientation(
+      const hal::ScreenOrientation& aOrientation,
+      LockOrientationResolver&& aResolve);
+
+  mozilla::ipc::IPCResult RecvUnlockOrientation();
+
+  mozilla::ipc::IPCResult RecvReleaseOrientationLock();
+
+  mozilla::ipc::IPCResult RecvCancelOrientationLockRequest();
+
   already_AddRefed<dom::PSerialManagerParent> AllocPSerialManagerParent();
 
   mozilla::ipc::IPCResult RecvPSerialManagerConstructor(

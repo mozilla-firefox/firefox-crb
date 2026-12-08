@@ -3298,6 +3298,10 @@ void BrowsingContext::ActivenessChanged(bool aIsActive) {
 
   Group()->UpdateToplevelsSuspendedIfNeeded();
   if (XRE_IsParentProcess()) {
+    // Before the top descendants, which apply their own locks.
+    if (aIsActive) {
+      ScreenOrientation::ApplyLockInParent(Canonical());
+    }
     if (BrowserParent* bp = Canonical()->GetBrowserParent()) {
       bp->RecomputeProcessPriority();
 #if defined(XP_WIN) && defined(ACCESSIBILITY)
