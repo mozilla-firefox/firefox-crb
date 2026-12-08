@@ -333,10 +333,7 @@ nsresult AbstractRange::SetStartAndEndInternal(
     // XXX: Offsets - handle this more efficiently.
     // If the end offset is less than the start offset, this should be
     // collapsed at the end offset.
-    if (*aStartBoundary.Offset(
-            RangeBoundaryBase<SPT, SRT>::OffsetFilter::kValidOffsets) >
-        *aEndBoundary.Offset(
-            RangeBoundaryBase<EPT, ERT>::OffsetFilter::kValidOffsets)) {
+    if (*aStartBoundary.ValidOffset() > *aEndBoundary.ValidOffset()) {
       aRange->DoSetRange(aEndBoundary, aEndBoundary, newStartRoot);
     } else {
       aRange->DoSetRange(aStartBoundary, aEndBoundary, newStartRoot);
@@ -669,14 +666,12 @@ bool AbstractRange::MayCrossShadowBoundary() const {
 
 uint32_t AbstractRange::MayCrossShadowBoundaryStartOffset() const {
   return IsRange() ? AsRange()->MayCrossShadowBoundaryStartOffset()
-                   : static_cast<uint32_t>(*mStart.Offset(
-                         RangeBoundary::OffsetFilter::kValidOrInvalidOffsets));
+                   : mStart.ValidOrInvalidOffset();
 }
 
 uint32_t AbstractRange::MayCrossShadowBoundaryEndOffset() const {
   return IsRange() ? AsRange()->MayCrossShadowBoundaryEndOffset()
-                   : static_cast<uint32_t>(*mEnd.Offset(
-                         RangeBoundary::OffsetFilter::kValidOrInvalidOffsets));
+                   : mEnd.ValidOrInvalidOffset();
 }
 
 nsINode* AbstractRange::GetParentObject() const { return mOwner; }
@@ -1006,12 +1001,9 @@ already_AddRefed<DOMRect> AbstractRange::GetBoundingClientRect(
   }
 
   nsLayoutUtils::RectAccumulator accumulator;
-  CollectClientRectsAndText(
-      &accumulator, nullptr, this, mStart.GetContainer(),
-      *mStart.Offset(RangeBoundary::OffsetFilter::kValidOffsets),
-      mEnd.GetContainer(),
-      *mEnd.Offset(RangeBoundary::OffsetFilter::kValidOffsets), aClampToEdge,
-      aFlushLayout);
+  CollectClientRectsAndText(&accumulator, nullptr, this, mStart.GetContainer(),
+                            *mStart.ValidOffset(), mEnd.GetContainer(),
+                            *mEnd.ValidOffset(), aClampToEdge, aFlushLayout);
 
   nsRect r = accumulator.mResultRect.IsEmpty() ? accumulator.mFirstRect
                                                : accumulator.mResultRect;
@@ -1039,10 +1031,8 @@ void AbstractRange::CollectClientRects(RectCallback& aCallback,
   }
   CollectClientRectsAndText(
       &aCallback, nullptr, const_cast<AbstractRange*>(this),
-      mStart.GetContainer(),
-      *mStart.Offset(RangeBoundary::OffsetFilter::kValidOffsets),
-      mEnd.GetContainer(),
-      *mEnd.Offset(RangeBoundary::OffsetFilter::kValidOffsets), aClampToEdge,
+      mStart.GetContainer(), *mStart.ValidOffset(), mEnd.GetContainer(),
+      *mEnd.ValidOffset(), aClampToEdge,
       /* aFlushLayout */ false);
 }
 
@@ -1066,12 +1056,9 @@ already_AddRefed<DOMRectList> AbstractRange::GetClientRectsInner(
           ? MayCrossShadowBoundaryEndRef()
           : mEnd;
 
-  CollectClientRectsAndText(
-      &builder, nullptr, this, startRef.GetContainer(),
-      *startRef.Offset(RangeBoundary::OffsetFilter::kValidOffsets),
-      endRef.GetContainer(),
-      *endRef.Offset(RangeBoundary::OffsetFilter::kValidOffsets), aClampToEdge,
-      aFlushLayout);
+  CollectClientRectsAndText(&builder, nullptr, this, startRef.GetContainer(),
+                            *startRef.ValidOffset(), endRef.GetContainer(),
+                            *endRef.ValidOffset(), aClampToEdge, aFlushLayout);
   return rectList.forget();
 }
 
@@ -1085,11 +1072,10 @@ void AbstractRange::GetClientRectsAndTexts(
 
   nsLayoutUtils::RectListBuilder builder(aResult.mRectList);
 
-  CollectClientRectsAndText(
-      &builder, &aResult.mTextList, this, mStart.GetContainer(),
-      *mStart.Offset(RangeBoundary::OffsetFilter::kValidOffsets),
-      mEnd.GetContainer(),
-      *mEnd.Offset(RangeBoundary::OffsetFilter::kValidOffsets), true, true);
+  CollectClientRectsAndText(&builder, &aResult.mTextList, this,
+                            mStart.GetContainer(), *mStart.ValidOffset(),
+                            mEnd.GetContainer(), *mEnd.ValidOffset(), true,
+                            true);
 }
 
 void ClosestCommonInclusiveAncestorSelectionData::AddRangeOf(
