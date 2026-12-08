@@ -34,7 +34,7 @@ class AbstractCustomTabsServiceTest {
     @Test
     fun customTabService() = runTest {
         val customTabsService =
-            object : MockCustomTabsService(this) {
+            object : MockCustomTabsService(backgroundScope) {
                 override val customTabsServiceStore = CustomTabsServiceStore()
 
                 override fun getPackageManager(): PackageManager = mock()
@@ -82,7 +82,7 @@ class AbstractCustomTabsServiceTest {
         var engineAccessed = false
 
         val customTabsService =
-            object : MockCustomTabsService(this) {
+            object : MockCustomTabsService(backgroundScope) {
                 override val engine: Engine
                     get() {
                         engineAccessed = true
@@ -103,7 +103,7 @@ class AbstractCustomTabsServiceTest {
         val engine: Engine = mock()
 
         val customTabsService =
-            object : MockCustomTabsService(this) {
+            object : MockCustomTabsService(backgroundScope) {
                 override val engine: Engine = engine
             }
 
@@ -117,11 +117,11 @@ class AbstractCustomTabsServiceTest {
 
     @Test
     fun `verifier is only created when store and client are provided`() = runTest {
-        val basic = MockCustomTabsService(this)
+        val basic = MockCustomTabsService(backgroundScope)
         assertNull(basic.verifier)
 
         val both =
-            object : MockCustomTabsService(this) {
+            object : MockCustomTabsService(backgroundScope) {
                 override val relationChecker: RelationChecker = mock()
 
                 override fun getPackageManager(): PackageManager = mock()
@@ -131,7 +131,8 @@ class AbstractCustomTabsServiceTest {
         assertNotNull(both.verifier)
     }
 
-    private open class MockCustomTabsService(override val scope: CoroutineScope) : AbstractCustomTabsService() {
+    private open class MockCustomTabsService(override val applicationScope: CoroutineScope) :
+        AbstractCustomTabsService() {
         override val engine: Engine = mock()
         override val customTabsServiceStore: CustomTabsServiceStore = mock()
     }

@@ -11,8 +11,9 @@ import android.os.Bundle
 import androidx.annotation.VisibleForTesting
 import androidx.browser.customtabs.CustomTabsService
 import androidx.browser.customtabs.CustomTabsSessionToken
-import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import mozilla.components.concept.engine.Engine
 import mozilla.components.feature.customtabs.feature.OriginVerifierFeature
@@ -32,7 +33,15 @@ private const val MAX_SPECULATIVE_URLS = 50
 /** [Service] providing Custom Tabs related functionality. */
 abstract class AbstractCustomTabsService : CustomTabsService() {
     private val logger = Logger("CustomTabsService")
-    open val scope = MainScope()
+    abstract val applicationScope: CoroutineScope
+
+    private val serviceJob by lazy {
+        SupervisorJob(applicationScope.coroutineContext[Job])
+    }
+
+    protected val scope by lazy {
+        CoroutineScope(applicationScope.coroutineContext + serviceJob)
+    }
 
     abstract val engine: Engine
     abstract val customTabsServiceStore: CustomTabsServiceStore
@@ -51,8 +60,8 @@ abstract class AbstractCustomTabsService : CustomTabsService() {
     }
 
     override fun onDestroy() {
+        serviceJob.cancel()
         super.onDestroy()
-        scope.cancel()
     }
 
     override fun warmup(flags: Long): Boolean {
