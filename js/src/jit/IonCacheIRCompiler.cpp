@@ -722,10 +722,12 @@ bool IonCacheIRCompiler::emitGuardShape(ObjOperandId objId,
   }
 
   if (needSpectreMitigations) {
-    masm.branchTestObjShape(Assembler::NotEqual, obj, shape, *maybeScratch, obj,
+    masm.branchTestObjShape(Assembler::NotEqual, obj,
+                            ImmGCPtr(shape, ImmGCPtr::Weak), *maybeScratch, obj,
                             failure->label());
   } else {
-    masm.branchTestObjShapeNoSpectreMitigations(Assembler::NotEqual, obj, shape,
+    masm.branchTestObjShapeNoSpectreMitigations(Assembler::NotEqual, obj,
+                                                ImmGCPtr(shape, ImmGCPtr::Weak),
                                                 failure->label());
   }
 
@@ -829,7 +831,7 @@ bool IonCacheIRCompiler::emitGuardSpecificObject(ObjOperandId objId,
     return false;
   }
 
-  masm.branchPtr(Assembler::NotEqual, obj, ImmGCPtr(expected),
+  masm.branchPtr(Assembler::NotEqual, obj, ImmGCPtr(expected, ImmGCPtr::Weak),
                  failure->label());
   return true;
 }
@@ -1973,7 +1975,7 @@ bool IonCacheIRCompiler::emitGuardDOMExpandoMissingOrGuardShape(
   // The expando object is not used in this case, so we don't need Spectre
   // mitigations.
   masm.branchTestObjShapeNoSpectreMitigations(Assembler::NotEqual, objScratch,
-                                              shape, failure->label());
+                                              ImmGCPtr(shape), failure->label());
 
   masm.bind(&done);
   return true;
