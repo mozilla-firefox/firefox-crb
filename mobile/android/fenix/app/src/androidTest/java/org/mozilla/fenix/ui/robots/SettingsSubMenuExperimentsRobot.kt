@@ -4,19 +4,23 @@
 
 package org.mozilla.fenix.ui.robots
 
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
 import androidx.test.uiautomator.UiSelector
 import org.mozilla.fenix.R
-import org.mozilla.fenix.helpers.MatcherHelper.assertUIObjectExists
-import org.mozilla.fenix.helpers.MatcherHelper.itemContainingText
-import org.mozilla.fenix.helpers.MatcherHelper.itemWithResId
-import org.mozilla.fenix.helpers.TestHelper.packageName
+import org.mozilla.fenix.helpers.TestAssetHelper.waitingTime
 import org.mozilla.fenix.helpers.click
+import org.mozilla.fenix.nimbus.view.NIMBUS_BRANCH_ITEM_TEST_TAG
 
 /** Implementation of Robot Pattern for the experiments sub menu. */
-class SettingsSubMenuExperimentsRobot {
+class SettingsSubMenuExperimentsRobot(private val composeTestRule: ComposeTestRule) {
 
     class Transition {
 
@@ -49,27 +53,31 @@ class SettingsSubMenuExperimentsRobot {
     }
 
     fun verifyExperimentEnrolled(title: String) {
-        itemContainingText(title).click()
-        assertUIObjectExists(checkIcon())
+        openExperimentBranches(title)
+        selectedBranch().assertExists()
         goBackButton().click()
     }
 
     fun verifyExperimentNotEnrolled(title: String) {
-        itemContainingText(title).click()
-        assertUIObjectExists(checkIcon(), exists = false)
+        openExperimentBranches(title)
+        selectedBranch().assertDoesNotExist()
         goBackButton().click()
     }
 
     fun unenrollfromExperiment(title: String) {
-        val branch = itemWithResId("$packageName:id/nimbus_branch_name")
-
-        itemContainingText(title).click()
-        assertUIObjectExists(checkIcon())
-        branch.click()
-        assertUIObjectExists(checkIcon(), exists = false)
+        openExperimentBranches(title)
+        selectedBranch().performClick()
+        selectedBranch().assertDoesNotExist()
+        goBackButton().click()
     }
+
+    private fun openExperimentBranches(title: String) {
+        composeTestRule.waitUntilAtLeastOneExists(hasText(title, substring = true), waitingTime)
+        composeTestRule.onNodeWithText(title, substring = true).performClick()
+        composeTestRule.waitUntilAtLeastOneExists(hasTestTag(NIMBUS_BRANCH_ITEM_TEST_TAG), waitingTime)
+    }
+
+    private fun selectedBranch() = composeTestRule.onNode(isSelected())
 }
 
 private fun goBackButton() = onView(withContentDescription(R.string.action_bar_up_description))
-
-private fun checkIcon() = itemWithResId("$packageName:id/selected_icon")
