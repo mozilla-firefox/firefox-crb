@@ -146,21 +146,29 @@ Streaming::LockedMarkerTypeFunctionsList::~LockedMarkerTypeFunctionsList() {
 static int sBufferForMainThreadAddMarkerRefCount = 0;
 static ProfileChunkedBuffer* sBufferForMainThreadAddMarker = nullptr;
 
-ProfileChunkedBuffer* GetClearedBufferForMainThreadAddMarker() {
+ProfileChunkedBuffer* GetClearedBufferForAddMarker() {
+  ProfileChunkedBuffer* buffer = sBufferForMainThreadAddMarker;
   if (!mozilla::baseprofiler::profiler_is_main_thread()) {
-    return nullptr;
+    // Other threads keep their buffer until they exit, so that each marker
+    // with a stack doesn't allocate and free a buffer this large.
+    static thread_local std::unique_ptr<ProfileChunkedBuffer> sThreadBuffer;
+    if (!sThreadBuffer) {
+      sThreadBuffer = std::make_unique<ProfileChunkedBuffer>(
+          ProfileChunkedBuffer::ThreadSafety::WithoutMutex,
+          std::make_unique<ProfileBufferChunkManagerSingle>(
+              ProfileBufferChunkManager::scExpectedMaximumStackSize));
+    }
+    buffer = sThreadBuffer.get();
   }
 
-  if (sBufferForMainThreadAddMarker) {
-    MOZ_ASSERT(sBufferForMainThreadAddMarker->IsInSession(),
-               "sBufferForMainThreadAddMarker should always be in-session");
-    sBufferForMainThreadAddMarker->Clear();
-    MOZ_ASSERT(
-        sBufferForMainThreadAddMarker->IsInSession(),
-        "Cleared sBufferForMainThreadAddMarker should still be in-session");
+  if (buffer) {
+    MOZ_ASSERT(buffer->IsInSession(), "buffer should always be in-session");
+    buffer->Clear();
+    MOZ_ASSERT(buffer->IsInSession(),
+               "Cleared buffer should still be in-session");
   }
 
-  return sBufferForMainThreadAddMarker;
+  return buffer;
 }
 
 MFBT_API void EnsureBufferForMainThreadAddMarker() {

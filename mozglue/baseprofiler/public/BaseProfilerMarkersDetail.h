@@ -298,10 +298,9 @@ static ProfileBufferBlockIndex AddMarkerWithOptionalStackToBuffer(
 using OptionalBacktraceCaptureFunction = bool (*)(ProfileChunkedBuffer&,
                                                   StackCaptureOptions);
 
-// Use a pre-allocated and cleared chunked buffer in the main thread's
-// `AddMarkerToBuffer()`.
-// Null if not the main thread, or if profilers are not active.
-MFBT_API ProfileChunkedBuffer* GetClearedBufferForMainThreadAddMarker();
+// Use a pre-allocated and cleared chunked buffer in `AddMarkerToBuffer()`.
+// On the main thread, null if profilers are not active.
+MFBT_API ProfileChunkedBuffer* GetClearedBufferForAddMarker();
 // Called by the profiler(s) when starting/stopping. Safe to nest.
 MFBT_API void EnsureBufferForMainThreadAddMarker();
 MFBT_API void ReleaseBufferForMainThreadAddMarker();
@@ -344,12 +343,10 @@ ProfileBufferBlockIndex AddMarkerToBuffer(
           aBuffer, aName, aCategory, std::move(aOptions), aTs...);
     };
 
-    if (ProfileChunkedBuffer* buffer = GetClearedBufferForMainThreadAddMarker();
-        buffer) {
-      // Use a pre-allocated buffer for the main thread (because it's the most
-      // used thread, and most sensitive to overhead), so it's only allocated
-      // once. It could be null if this is not the main thread, or no profilers
-      // are currently active.
+    if (ProfileChunkedBuffer* buffer = GetClearedBufferForAddMarker(); buffer) {
+      // Use a pre-allocated buffer, so that it's not allocated for each
+      // marker. It could be null on the main thread if no profilers are
+      // currently active.
       return CaptureStackAndAddMarker(*buffer);
     }
     // TODO use a local on-stack byte buffer to remove last allocation.
