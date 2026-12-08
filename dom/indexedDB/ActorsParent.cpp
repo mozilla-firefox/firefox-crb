@@ -831,8 +831,7 @@ void CheckpointBeforeCloseOnIOThread(
   quota::WriteLease writeLease;
   // Origin initialization uses untracked connections and measures usage after
   // closing them. Other best-effort connections need a lease to checkpoint.
-  if (aDirectoryLockId >= 0 &&
-      IsBestEffortPersistenceType(aOriginMetadata.mPersistenceType)) {
+  if (aDirectoryLockId >= 0) {
     QuotaManager* const quotaManager = QuotaManager::Get();
     MOZ_ASSERT(quotaManager);
     QM_TRY_UNWRAP(writeLease,
@@ -3168,7 +3167,6 @@ class FactoryOp : public DatabaseOperationBase,
   const PersistenceType mPersistenceType;
   State mState;
   bool mWaitingForPermissionRetry;
-  bool mEnforcingQuota;
   const bool mDeleting;
   FlippedOnce<false> mInPrivateBrowsing;
 
@@ -12150,8 +12148,7 @@ DatabaseFileManager::DatabaseFileManager(
     PersistenceType aPersistenceType,
     const quota::OriginMetadata& aOriginMetadata,
     const nsAString& aDatabaseName, const nsCString& aDatabaseID,
-    const nsAString& aDatabaseFilePath, bool aEnforcingQuota,
-    bool aIsInPrivateBrowsingMode,
+    const nsAString& aDatabaseFilePath, bool aIsInPrivateBrowsingMode,
     RefPtr<IndexedDBCipherKeyManager> aCipherKeyManager)
     : mPersistenceType(aPersistenceType),
       mOriginMetadata(aOriginMetadata),
@@ -12160,7 +12157,6 @@ DatabaseFileManager::DatabaseFileManager(
       mDatabaseFilePath(aDatabaseFilePath),
       mCipherKeyManager(std::move(aCipherKeyManager)),
       mDatabaseVersion(0),
-      mEnforcingQuota(aEnforcingQuota),
       mIsInPrivateBrowsingMode(aIsInPrivateBrowsingMode) {}
 
 // static
@@ -12543,9 +12539,8 @@ nsresult DatabaseFileManager::SyncDeleteFile(const int64_t aId) {
 
 nsresult DatabaseFileManager::SyncDeleteFile(nsIFile& aFile,
                                              nsIFile& aJournalFile) const {
-  QuotaManager* const quotaManager =
-      EnforcingQuota() ? QuotaManager::Get() : nullptr;
-  MOZ_ASSERT_IF(EnforcingQuota(), quotaManager);
+  QuotaManager* const quotaManager = QuotaManager::Get();
+  MOZ_ASSERT(quotaManager);
 
   QM_TRY(MOZ_TO_RESULT(DeleteFile(aFile, quotaManager, Type(), OriginMetadata(),
                                   Idempotency::No)));
@@ -13446,30 +13441,27 @@ void DeleteFilesRunnable::DoDatabaseWork() {
   if (!mFileManager->Invalidated()) {
     // Deleting stored files lowers the origin usage, so the dirty flag has to
     // be on disk first.
-    quota::WriteLease writeLease;
-    if (mFileManager->EnforcingQuota()) {
-      QuotaManager* const quotaManager = QuotaManager::Get();
-      MOZ_ASSERT(quotaManager);
+    QuotaManager* const quotaManager = QuotaManager::Get();
+    MOZ_ASSERT(quotaManager);
 
-      auto leaseOrErr = quotaManager->AcquireWriteLeaseOnIOThread(
+    auto leaseOrErr = quotaManager->AcquireWriteLeaseOnIOThread(
+        mFileManager->OriginMetadata());
+    if (leaseOrErr.isErr()) {
+      leaseOrErr = quotaManager->AcquireWriteLeaseOnIOThread(
           mFileManager->OriginMetadata());
-      if (leaseOrErr.isErr()) {
-        leaseOrErr = quotaManager->AcquireWriteLeaseOnIOThread(
-            mFileManager->OriginMetadata());
-      }
-      if (leaseOrErr.isErr()) {
-        // The database no longer references these files, so skipping the
-        // deletion leaves them orphaned on disk. Usage stays consistent since
-        // nothing was decremented, and the next origin initialization reclaims
-        // them through the journal entries that are left behind. Unlike
-        // ClearClientOp, which is a user request and propagates the failure,
-        // there is no caller to report the failure to here.
-        NS_WARNING("Failed to acquire a write lease, not deleting files!");
-        Finish();
-        return;
-      }
-      writeLease = leaseOrErr.unwrap();
     }
+    if (leaseOrErr.isErr()) {
+      // The database no longer references these files, so skipping the
+      // deletion leaves them orphaned on disk. Usage stays consistent since
+      // nothing was decremented, and the next origin initialization reclaims
+      // them through the journal entries that are left behind. Unlike
+      // ClearClientOp, which is a user request and propagates the failure,
+      // there is no caller to report the failure to here.
+      NS_WARNING("Failed to acquire a write lease, not deleting files!");
+      Finish();
+      return;
+    }
+    const quota::WriteLease writeLease = leaseOrErr.unwrap();
 
     for (int64_t fileId : mFileIds) {
       if (NS_FAILED(mFileManager->SyncDeleteFile(fileId))) {
@@ -15281,7 +15273,6 @@ FactoryOp::FactoryOp(SafeRefPtr<Factory> aFactory,
       mPersistenceType(aPersistenceType),
       mState(State::Initial),
       mWaitingForPermissionRetry(false),
-      mEnforcingQuota(true),
       mDeleting(aDeleting) {
   AssertIsOnBackgroundThread();
   MOZ_ASSERT(mFactory);
@@ -15466,8 +15457,6 @@ nsresult FactoryOp::Open() {
 
   if (mPrincipalInfo.type() == PrincipalInfo::TSystemPrincipalInfo) {
     MOZ_ASSERT(mPersistenceType == PERSISTENCE_TYPE_PERSISTENT);
-
-    mEnforcingQuota = false;
   } else if (mPrincipalInfo.type() == PrincipalInfo::TContentPrincipalInfo) {
     const ContentPrincipalInfo& contentPrincipalInfo =
         mPrincipalInfo.get_ContentPrincipalInfo();
@@ -15475,8 +15464,6 @@ nsresult FactoryOp::Open() {
     MOZ_ASSERT_IF(
         QuotaManager::IsOriginInternal(contentPrincipalInfo.originNoSuffix()),
         mPersistenceType == PERSISTENCE_TYPE_PERSISTENT);
-
-    mEnforcingQuota = mPersistenceType != PERSISTENCE_TYPE_PERSISTENT;
 
     if (mOriginMetadata.mIsPrivate) {
       if (StaticPrefs::dom_indexedDB_privateBrowsing_enabled()) {
@@ -16045,16 +16032,12 @@ nsresult OpenDatabaseOp::DoDatabaseWork() {
   if (exists) {
     // Delete the database and directroy since they should be deleted in
     // previous operation.
-    // Note: only update usage to the QuotaManager when mEnforcingQuota == true
     quota::WriteLease writeLease;
-    if (mEnforcingQuota) {
-      QM_TRY_UNWRAP(writeLease,
-                    quotaManager->AcquireWriteLeaseOnIOThread(mOriginMetadata));
-    }
+    QM_TRY_UNWRAP(writeLease,
+                  quotaManager->AcquireWriteLeaseOnIOThread(mOriginMetadata));
 
     QM_TRY(MOZ_TO_RESULT(RemoveDatabaseFilesAndDirectory(
-        *dbDirectory, *mDatabaseFilenameBase,
-        mEnforcingQuota ? quotaManager : nullptr, persistenceType,
+        *dbDirectory, *mDatabaseFilenameBase, quotaManager, persistenceType,
         mOriginMetadata, databaseName)));
   }
 
@@ -16091,7 +16074,7 @@ nsresult OpenDatabaseOp::DoDatabaseWork() {
                       mOriginMetadata, mInPrivateBrowsing));
     fileManager = MakeSafeRefPtr<DatabaseFileManager>(
         persistenceType, mOriginMetadata, databaseName, mDatabaseId.ref(),
-        mDatabaseFilePath.ref(), mEnforcingQuota, mInPrivateBrowsing,
+        mDatabaseFilePath.ref(), mInPrivateBrowsing,
         std::move(cipherKeyManager));
   }
 
@@ -16103,10 +16086,8 @@ nsresult OpenDatabaseOp::DoDatabaseWork() {
   }
 
   quota::WriteLease writeLease;
-  if (mEnforcingQuota) {
-    QM_TRY_UNWRAP(writeLease,
-                  quotaManager->AcquireWriteLeaseOnIOThread(mOriginMetadata));
-  }
+  QM_TRY_UNWRAP(writeLease,
+                quotaManager->AcquireWriteLeaseOnIOThread(mOriginMetadata));
 
   QM_TRY_UNWRAP(NotNull<nsCOMPtr<mozIStorageConnection>> connection,
                 CreateStorageConnection(*dbFile, *fmDirectory, databaseName,
@@ -17177,7 +17158,7 @@ nsresult DeleteDatabaseOp::LoadPreviousVersion(nsIFile& aDatabaseFile) {
                       mOriginMetadata, mInPrivateBrowsing));
     fileManager = MakeSafeRefPtr<DatabaseFileManager>(
         persistenceType, mOriginMetadata, databaseName, mDatabaseId.ref(),
-        mDatabaseFilePath.ref(), mEnforcingQuota, mInPrivateBrowsing,
+        mDatabaseFilePath.ref(), mInPrivateBrowsing,
         std::move(cipherKeyManager));
   }
 
@@ -17433,10 +17414,8 @@ nsresult DeleteDatabaseOp::VersionChangeOp::RunOnIOThread() {
   const PersistenceType& persistenceType =
       mDeleteDatabaseOp->mCommonParams.metadata().persistenceType();
 
-  QuotaManager* quotaManager =
-      mDeleteDatabaseOp->mEnforcingQuota ? QuotaManager::Get() : nullptr;
-
-  MOZ_ASSERT_IF(mDeleteDatabaseOp->mEnforcingQuota, quotaManager);
+  QuotaManager* quotaManager = QuotaManager::Get();
+  MOZ_ASSERT(quotaManager);
 
   nsCOMPtr<nsIFile> directory =
       GetFileForPath(mDeleteDatabaseOp->mDatabaseDirectoryPath);
@@ -17448,10 +17427,8 @@ nsresult DeleteDatabaseOp::VersionChangeOp::RunOnIOThread() {
   // Removing the database lowers the origin usage, so the dirty flag has to be
   // on disk first.
   quota::WriteLease writeLease;
-  if (quotaManager) {
-    QM_TRY_UNWRAP(writeLease, quotaManager->AcquireWriteLeaseOnIOThread(
-                                  mDeleteDatabaseOp->mOriginMetadata));
-  }
+  QM_TRY_UNWRAP(writeLease, quotaManager->AcquireWriteLeaseOnIOThread(
+                                mDeleteDatabaseOp->mOriginMetadata));
 
   nsresult rv = RemoveDatabaseFilesAndDirectory(
       *directory, *mDeleteDatabaseOp->mDatabaseFilenameBase, quotaManager,
@@ -17711,10 +17688,8 @@ nsresult GetDatabasesOp::DoDatabaseWork() {
                            databaseFilename + kFileManagerDirectoryNameSuffix));
 
     quota::WriteLease writeLease;
-    if (IsBestEffortPersistenceType(mPersistenceType)) {
-      QM_TRY_UNWRAP(writeLease,
-                    quotaManager->AcquireWriteLeaseOnIOThread(mOriginMetadata));
-    }
+    QM_TRY_UNWRAP(writeLease,
+                  quotaManager->AcquireWriteLeaseOnIOThread(mOriginMetadata));
 
     QM_TRY_UNWRAP(
         const NotNull<nsCOMPtr<mozIStorageConnection>> connection,
