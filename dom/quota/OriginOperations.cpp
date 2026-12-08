@@ -3777,8 +3777,8 @@ nsresult PersistOp::DoDirectoryWork(QuotaManager& aQuotaManager) {
   QM_TRY_INSPECT(const auto& directory,
                  aQuotaManager.GetOriginDirectory(originMetadata));
 
-  QM_TRY_INSPECT(const bool& created,
-                 aQuotaManager.EnsureOriginDirectory(*directory));
+  QM_TRY_INSPECT(const bool& created, aQuotaManager.EnsureOriginDirectory(
+                                          originMetadata, *directory));
 
   if (created) {
     // A new origin directory has been created.
