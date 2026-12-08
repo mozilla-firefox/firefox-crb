@@ -1379,9 +1379,13 @@ async function cleanupAfterSanitization(flags) {
 
 // Extracts the principals matching matchUri as root domain.
 function extractMatchingPrincipals(principals, matchHost) {
-  return principals.filter(principal => {
-    return Services.eTLD.hasRootDomain(matchHost, principal.host);
-  });
+  return principals.filter(
+    principal =>
+      Services.eTLD.hasRootDomain(matchHost, principal.host) ||
+      // clear the principal if it is a subdomain of the matchHost
+      (Services.eTLD.hasRootDomain(principal.host, matchHost) &&
+        isCookieSession(principal))
+  );
 }
 
 /**
