@@ -146,6 +146,14 @@ pref("app.update.elevate.maxAttempts", 2);
 // an update is being downloaded.
 pref("app.update.notifyDuringDownload", false);
 
+#ifdef XP_WIN
+  // When Firefox runs from the Microsoft Store package, check the Store for
+  // updates and show the update notification when one is available. When
+  // false, Store installs show no update notification, as before this check
+  // existed, which is a way back if the check misbehaves.
+  pref("app.update.storeUpdateCheck.enabled", true);
+#endif
+
 // If set to true, the Update Service will automatically download updates if the
 // user can apply updates. This pref is no longer used on Windows, except as the
 // default value to migrate to the new location that this data is now stored

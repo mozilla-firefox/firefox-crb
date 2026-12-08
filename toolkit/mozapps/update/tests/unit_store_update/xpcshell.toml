@@ -1,0 +1,7 @@
+[DEFAULT]
+tags = "appupdate"
+run-if = [
+  "os == 'win'", # The Microsoft Store update service only exists on Windows
+]
+
+["test_StoreUpdateChecker.js"]
