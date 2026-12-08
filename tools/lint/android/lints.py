@@ -519,6 +519,10 @@ def lint(_paths, config, **lintargs):
     # each emit their own lint report.
     for plugin in (
         "gradle/plugins/conventions",
+        "gradle/plugins/android-test-keep-rules",
+        "gradle/plugins/apilint/apilint",
+        "gradle/plugins/nimbus-gradle-plugin",
+        "android-components/plugins/config",
         "android-components/plugins/dependencies",
         "android-components/plugins/publicsuffixlist",
         "fenix/plugins/apksize",
