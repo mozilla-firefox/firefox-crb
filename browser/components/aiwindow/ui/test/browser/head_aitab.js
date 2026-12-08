@@ -237,7 +237,7 @@ const PAGE_CONFIG = {
  * Returns the tab's Smart Page creation infobar with the given value.
  *
  * @param {MozTabbrowserTab} tab
- * @param {"aitab-creating"|"aitab-ready"} value
+ * @param {"aitab-creating"|"aitab-ready"|"aitab-failed"} value
  * @returns {?Element}
  */
 function getAITabNotification(tab, value) {

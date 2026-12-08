@@ -9,6 +9,7 @@
 "use strict";
 
 ChromeUtils.defineESModuleGetters(this, {
+  AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
   AITabStore:
     "moz-src:///browser/components/aiwindow/ui/modules/AITabStore.sys.mjs",
 });
@@ -177,6 +178,10 @@ describe("Create AI Tab menu triggers in a Smart Window", () => {
         !getAITabNotification(gTab, "aitab-ready"),
         "No ready infobar appears"
       );
+      Assert.ok(
+        !getAITabNotification(gTab, "aitab-failed"),
+        "No failed infobar appears"
+      );
       Assert.ok(gCreate.notCalled, "No page is saved");
     });
 
@@ -188,7 +193,7 @@ describe("Create AI Tab menu triggers in a Smart Window", () => {
       Assert.ok(gCreate.notCalled, "No page is saved");
     });
 
-    it("closes the infobar when it fails", async () => {
+    it("says so in the infobar when it fails", async () => {
       const created = AIWindow.createAITab(gWin, [TEST_URL], "tab_list");
       const { reject } = await gMockEngineManager.captureRequest({
         purpose: "aitab",
@@ -200,10 +205,33 @@ describe("Create AI Tab menu triggers in a Smart Window", () => {
         "The creating infobar closes"
       );
       Assert.ok(
+        getAITabNotification(gTab, "aitab-failed"),
+        "The failed infobar appears"
+      );
+      Assert.ok(
         !getAITabNotification(gTab, "aitab-ready"),
         "No ready infobar appears"
       );
       Assert.ok(gCreate.notCalled, "No page is saved");
+    });
+
+    it("says so in the infobar when it throws", async () => {
+      const generate = sinon
+        .stub(AITab, "generateAITab")
+        .rejects(new Error("Generation threw"));
+      try {
+        await AIWindow.createAITab(gWin, [TEST_URL], "tab_list");
+      } finally {
+        generate.restore();
+      }
+      Assert.ok(
+        !getAITabNotification(gTab, "aitab-creating"),
+        "The creating infobar closes"
+      );
+      Assert.ok(
+        getAITabNotification(gTab, "aitab-failed"),
+        "The failed infobar appears"
+      );
     });
 
     it("keeps going when the tab navigates", async () => {
