@@ -1,0 +1,13 @@
+[package]
+name = "document_head_scan"
+version = "0.1.0"
+authors = ["The Mozilla Necko Team <necko@mozilla.com>"]
+edition = "2021"
+license = "MPL-2.0"
+description = "Finds resources worth preloading in the head of an HTML document"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+memchr = "2"
