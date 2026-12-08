@@ -483,6 +483,8 @@ Literals.h:
     - _KiB
     - _MiB
     - _percent
+    - _000
+    - _000_000
 
 MacroArgs.h:
   macros:
