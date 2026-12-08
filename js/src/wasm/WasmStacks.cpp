@@ -1237,23 +1237,39 @@ ContStack* ContStackAllocator::findForAddress(uintptr_t address) const {
   return arena->findForAddress(address);
 }
 
+bool ContStackAllocator::addNurseryCont(ContObject* cont) {
+  if (nurseryConts_.length == nurseryConts_.capacity) {
+    if (nurseryConts_.capacity > UINT32_MAX / 2) {
+      return false;
+    }
+    uint32_t newCapacity = std::max(nurseryConts_.capacity * 2, 64u);
+    ContObject** newBegin = js_pod_realloc<ContObject*>(
+        nurseryConts_.begin, nurseryConts_.capacity, newCapacity);
+    if (!newBegin) {
+      return false;
+    }
+    nurseryConts_.begin = newBegin;
+    nurseryConts_.capacity = newCapacity;
+  }
+  nurseryConts_.begin[nurseryConts_.length++] = cont;
+  return true;
+}
+
 void ContStackAllocator::sweepAfterMinorGC(JSContext* cx, Nursery& nursery) {
   AutoEnterOOMUnsafeRegion oomUnsafe;
-  Vector<ContObject*, 0, SystemAllocPolicy> conts;
-  std::swap(nurseryConts_, conts);
-  for (ContObject* cont : conts) {
+  uint32_t kept = 0;
+  for (uint32_t i = 0; i < nurseryConts_.length; i++) {
+    ContObject* cont = nurseryConts_.begin[i];
     if (!nursery.inCollectedRegion(cont)) {
-      if (!nurseryConts_.append(cont)) {
-        oomUnsafe.crash("ContStackAllocator::sweepAfterMinorGC");
-      }
+      nurseryConts_.begin[kept++] = cont;
       continue;
     }
     if (gc::IsForwarded(cont)) {
       // A tenured ContObject is finalized as usual. One moved within the
       // nursery (semispace) is still tracked here.
       ContObject* moved = gc::Forwarded(cont);
-      if (IsInsideNursery(moved) && !nurseryConts_.append(moved)) {
-        oomUnsafe.crash("ContStackAllocator::sweepAfterMinorGC");
+      if (IsInsideNursery(moved)) {
+        nurseryConts_.begin[kept++] = moved;
       }
       continue;
     }
@@ -1265,6 +1281,7 @@ void ContStackAllocator::sweepAfterMinorGC(JSContext* cx, Nursery& nursery) {
       }
     }
   }
+  nurseryConts_.length = kept;
 }
 
 void ContStackAllocator::freeDeadNurseryStacks(JSContext* cx) {
@@ -1347,8 +1364,11 @@ ContObject* ContObject::create(JSContext* cx, Handle<JSFunction*> target,
 }
 
 /* static */
-ContObject* ContObject::createEmpty(JSContext* cx) {
-  Rooted<ContObject*> cont(cx, NewBuiltinClassInstance<ContObject>(cx));
+ContObject* ContObject::createEmpty(JSContext* cx, gc::AllocSite* site) {
+  NewObjectOptions options;
+  options.site = site;
+  Rooted<ContObject*> cont(cx,
+                           NewBuiltinClassInstance<ContObject>(cx, options));
   if (!cont) {
     ReportOutOfMemory(cx);
     return nullptr;

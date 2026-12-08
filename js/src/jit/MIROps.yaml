@@ -5142,6 +5142,18 @@
   type_policy: none
   generate_lir: true
   lir_temps: 1
+
+# Allocates an empty ContObject, inline in the nursery when possible.
+- name: WasmNewEmptyCont
+  operands:
+    instance: Pointer
+    allocSite: Pointer
+  arguments:
+    trapSiteDesc: wasm::TrapSiteDesc
+  result_type: WasmAnyRef
+  guard: true
+  movable: false
+  type_policy: none
 #endif
 
 - name: WasmSelect

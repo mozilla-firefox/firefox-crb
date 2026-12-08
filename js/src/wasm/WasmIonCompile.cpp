@@ -3183,6 +3183,19 @@ class FunctionCompiler {
     return instanceCall(&callState, callee, bytecodeOffset, result);
   }
 
+#ifdef ENABLE_WASM_JSPI
+  MDefinition* newEmptyCont(uint32_t allocSiteIndex) {
+    MDefinition* allocSite = loadAllocSiteInstanceData(allocSiteIndex);
+    if (!allocSite) {
+      return nullptr;
+    }
+    auto* cont = MWasmNewEmptyCont::New(alloc(), instancePointer_, allocSite,
+                                        trapSiteDesc());
+    curBlock_->add(cont);
+    return cont;
+  }
+#endif
+
   [[nodiscard]]
   bool emitInstanceCall0(uint32_t lineOrBytecode,
                          const SymbolicAddressSignature& callee,
@@ -9431,6 +9444,8 @@ bool FunctionCompiler::emitContBind() {
     return false;
   }
 
+  uint32_t allocSiteIndex = readAllocSiteIndex(outputContTypeIndex);
+
   if (inDeadCode()) {
     return true;
   }
@@ -9451,9 +9466,8 @@ bool FunctionCompiler::emitContBind() {
   curBlock_->add(destBase);
 
   // Allocate the output continuation before changing inputCont.
-  MDefinition* outputCont = nullptr;
-  if (!emitInstanceCall0(readBytecodeOffset(), SASigContNewEmpty,
-                         &outputCont)) {
+  MDefinition* outputCont = newEmptyCont(allocSiteIndex);
+  if (!outputCont) {
     return false;
   }
 
@@ -9575,12 +9589,14 @@ bool FunctionCompiler::emitSuspend() {
     return false;
   }
 
+  const TagDesc& tagDesc = codeMeta().tags[tagIndex];
+  const TagType& tagType = *tagDesc.type;
+  uint32_t allocSiteIndex =
+      readAllocSiteIndex(codeMeta().types->indexOf(tagType.type()));
+
   if (inDeadCode()) {
     return true;
   }
-
-  const TagDesc& tagDesc = codeMeta().tags[tagIndex];
-  const TagType& tagType = *tagDesc.type;
 
   // TODO: Temporary restriction that we can't be in a try block yet. A
   // resume_throw will be able to trigger an exception that we need to handle.
@@ -9619,9 +9635,8 @@ bool FunctionCompiler::emitSuspend() {
   curBlock_->add(paramsArea);
 
   // Allocate a new continuation that will hold our stack when we suspend.
-  MDefinition* suspendedCont = nullptr;
-  if (!emitInstanceCall0(readBytecodeOffset(), SASigContNewEmpty,
-                         &suspendedCont)) {
+  MDefinition* suspendedCont = newEmptyCont(allocSiteIndex);
+  if (!suspendedCont) {
     return false;
   }
 
