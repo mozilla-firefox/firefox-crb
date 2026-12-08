@@ -2066,6 +2066,11 @@ criteria = "safe-to-deploy"
 delta = "0.32.0 -> 0.34.1"
 notes = "Mozilla-developed package."
 
+[[audits.cubeb]]
+criteria = "safe-to-deploy"
+delta = "0.34.1 -> 0.39.0"
+notes = "Mozilla-developed package. Reviewed the changes used by Firefox."
+
 [[audits.cubeb-backend]]
 who = "Matthew Gregan <kinetik@flim.org>"
 criteria = "safe-to-deploy"
@@ -2122,6 +2127,11 @@ who = "Paul Adenot <padenot@mozilla.com>"
 criteria = "safe-to-deploy"
 delta = "0.32.0 -> 0.34.1"
 notes = "Mozilla-developed package."
+
+[[audits.cubeb-backend]]
+criteria = "safe-to-deploy"
+delta = "0.34.1 -> 0.39.0"
+notes = "Mozilla-developed package. Reviewed the changes used by Firefox."
 
 [[audits.cubeb-core]]
 who = "Matthew Gregan <kinetik@flim.org>"
@@ -2185,6 +2195,11 @@ criteria = "safe-to-deploy"
 delta = "0.32.0 -> 0.34.1"
 notes = "Mozilla-developed package."
 
+[[audits.cubeb-core]]
+criteria = "safe-to-deploy"
+delta = "0.34.1 -> 0.39.0"
+notes = "Mozilla-developed package. Reviewed the changes used by Firefox."
+
 [[audits.cubeb-sys]]
 who = "Matthew Gregan <kinetik@flim.org>"
 criteria = "safe-to-deploy"
@@ -2241,6 +2256,11 @@ who = "Paul Adenot <padenot@mozilla.com>"
 criteria = "safe-to-deploy"
 delta = "0.32.0 -> 0.34.1"
 notes = "Mozilla-developed package."
+
+[[audits.cubeb-sys]]
+criteria = "safe-to-deploy"
+delta = "0.34.1 -> 0.39.0"
+notes = "Mozilla-developed package. Reviewed the changes used by Firefox."
 
 [[audits.cvt]]
 who = "Erich Gubler <erichdongubler@gmail.com>"
