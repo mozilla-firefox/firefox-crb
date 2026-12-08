@@ -984,13 +984,20 @@ static bool ProvidesTitle(const Accessible* aAccessible, nsString& aName) {
     return nil;
   }
 
-  // Rename the Meta and Alt keys to the labels printed on Apple keyboards.
+  // Rename the Meta and Alt keys to the localized labels printed on Apple
+  // keyboards.
   nsAutoString platformShortcut;
   auto processAndAppendKey = [&](const nsAString& aKey) {
     if (aKey.LowerCaseEqualsLiteral("meta")) {
-      platformShortcut.AppendLiteral("Command");
+      nsAutoString commandStr;
+      Accessible::TranslateString("a11y-key-command"_ns, commandStr);
+      platformShortcut.Append(commandStr.IsEmpty() ? u"Command"
+                                                   : commandStr.get());
     } else if (aKey.LowerCaseEqualsLiteral("alt")) {
-      platformShortcut.AppendLiteral("Option");
+      nsAutoString optionStr;
+      Accessible::TranslateString("a11y-key-option"_ns, optionStr);
+      platformShortcut.Append(optionStr.IsEmpty() ? u"Option"
+                                                  : optionStr.get());
     } else {
       platformShortcut.Append(aKey);
     }
