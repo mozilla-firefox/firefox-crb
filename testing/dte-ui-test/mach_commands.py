@@ -182,6 +182,15 @@ def build(command_context, binary_path, **kwargs):
         environ["LOCAL_FX"] = binary_path
 
     if kwargs.get("dry_run"):
-        print("pytest " + " ".join(cmd + flags))
-        return 0
-    return pytest.main(cmd + flags)
+        try:
+            print("pytest " + " ".join(cmd + flags))
+            return 0
+        except Exception:
+            print(traceback.format_exc())
+            return 1
+
+    try:
+        return pytest.main(cmd + flags)
+    except Exception:
+        print(traceback.format_exc())
+        return 1

@@ -57,7 +57,7 @@ tasks:
             cwd: '{checkout}'
             using: run-task
             command:
-                . $HOME/scripts/xvfb.sh && start_xvfb '1600x1200x24' 0 && ./mach dte-ui-test --select-split diagnostic
+                . $HOME/scripts/xvfb.sh && start_xvfb '1600x1200x24' 0 && ./mach dte-ui-test --select-split tree-stable1
 
     win11:
         fetches:
@@ -73,7 +73,7 @@ tasks:
                 build_type: opt
         run:
             using: mach
-            mach: dte-ui-test --select-split diagnostic
+            mach: dte-ui-test --select-split tree-stable1
 
     macos:
         fetches:
@@ -89,4 +89,4 @@ tasks:
                 build_type: opt
         run:
             using: mach
-            mach: dte-ui-test --select-split diagnostic
+            mach: dte-ui-test --select-split tree-stable1
