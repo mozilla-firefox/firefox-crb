@@ -91,8 +91,8 @@ impl Parse for LinkParameters {
             input.expect_function_matching("param")?;
             input.parse_nested_block(|input| {
                 let name = DashedIdent::parse(context, input)?;
-                input.expect_comma()?;
-                // if a comma exists then parse it and set value as specified, even if no value provided
+                input.expect_colon()?;
+                // if a colon exists then parse it and set value as specified, even if no value provided
                 // need to handle url references properly https://bugzilla.mozilla.org/show_bug.cgi?id=2028998
                 let parsed = VariableValue::parse(context, input)?;
                 let value = LinkParamValue(OwnedStr::from(parsed.css));
@@ -111,7 +111,7 @@ impl ToCss for LinkParam {
     {
         dest.write_str("param(")?;
         self.name.to_css(dest)?;
-        dest.write_str(", ")?;
+        dest.write_str(": ")?;
         if !self.value.0.is_empty() {
             // Don't use to_css, instead write the raw CSS value without extra quoting.
             dest.write_str(&self.value.0)?;
