@@ -124,10 +124,6 @@ void FileSystemQuotaClient::OnOriginClearCompleted(
     const quota::OriginMetadata& aOriginMetadata) {
   quota::AssertIsOnIOThread();
 
-  if (!aOriginMetadata.mIsPrivate) {
-    return;
-  }
-
   if (auto entry = mCipherKeyManagers.Lookup(aOriginMetadata.mOrigin)) {
     entry.Data()->Invalidate();
     entry.Remove();
