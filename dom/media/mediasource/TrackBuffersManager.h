@@ -465,6 +465,11 @@ class TrackBuffersManager final
   uint32_t RemoveFrames(const media::TimeIntervals& aIntervals,
                         TrackData& aTrackData, uint32_t aStartIndex,
                         RemovalMode aMode);
+  // Evict data from the buffered ranges that contain neither aPlaybackTime nor
+  // the next sample to demux, furthest from aPlaybackTime first, until the
+  // SourceBuffer size is at most aFinalSize.
+  void EvictFarRanges(TrackData& aTrack, const media::TimeUnit& aPlaybackTime,
+                      int64_t aFinalSize) MOZ_REQUIRES(mTaskQueueCapability);
   // Recalculate track's evictable amount.
   void ResetEvictionIndex(TrackData& aTrackData);
   void UpdateEvictionIndex(TrackData& aTrackData, uint32_t aCurrentIndex);

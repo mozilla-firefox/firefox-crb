@@ -648,11 +648,19 @@ void TrackBuffersManager::DoEvictData(const TimeUnit& aPlaybackTime,
     return;
   }
 
+  int64_t sizeToEvict = *aSizeToEvict;
+  const int64_t finalSize = mSizeSourceBuffer - sizeToEvict;
+
+  EvictFarRanges(track, aPlaybackTime, finalSize);
+  if (mSizeSourceBuffer <= finalSize) {
+    return;
+  }
+  sizeToEvict = mSizeSourceBuffer - finalSize;
+
   // Remove any data we've already played, or before the next sample to be
   // demuxed whichever is lowest.
   TimeUnit lowerLimit = std::min(track.mNextSampleTime, aPlaybackTime);
   uint32_t lastKeyFrameIndex = 0;
-  int64_t sizeToEvict = *aSizeToEvict;
   int64_t toEvict = sizeToEvict;
   int64_t partialEvict = 0;
   for (uint32_t i = 0; i < buffer.Length(); i++) {
@@ -670,8 +678,6 @@ void TrackBuffersManager::DoEvictData(const TimeUnit& aPlaybackTime,
     }
     partialEvict += AssertedCast<int64_t>(frame->ComputedSizeOfIncludingThis());
   }
-
-  const int64_t finalSize = mSizeSourceBuffer - sizeToEvict;
 
   if (lastKeyFrameIndex > 0) {
     MSE_DEBUG("Step1. Evicting {} bytes prior currentTime",
@@ -724,6 +730,74 @@ void TrackBuffersManager::DoEvictData(const TimeUnit& aPlaybackTime,
               mSizeSourceBuffer - finalSize - toEvict);
     CodedFrameRemoval(TimeInterval(buffer[evictedFramesStartIndex]->mTime,
                                    TimeUnit::FromInfinity()));
+  }
+}
+
+void TrackBuffersManager::EvictFarRanges(TrackData& aTrack,
+                                         const TimeUnit& aPlaybackTime,
+                                         int64_t aFinalSize) {
+  const TrackBuffer& buffer = aTrack.GetTrackBuffer();
+  TimeIntervals ranges = aTrack.mBufferedRanges;
+  ranges.SetFuzz(MediaSourceDemuxer::EOS_FUZZ / 2);
+  const auto playbackIndex = ranges.Find(aPlaybackTime);
+  const auto nextSampleIndex = ranges.Find(aTrack.mNextSampleTime);
+
+  nsTArray<TimeInterval> farRanges;
+  for (TimeIntervals::IndexType i = 0; i < ranges.Length(); i++) {
+    if (i != playbackIndex && i != nextSampleIndex) {
+      farRanges.AppendElement(ranges[i]);
+    }
+  }
+  auto distance = [&](const TimeInterval& aInterval) {
+    return aInterval.mStart > aPlaybackTime ? aInterval.mStart - aPlaybackTime
+                                            : aPlaybackTime - aInterval.mEnd;
+  };
+  std::stable_sort(farRanges.begin(), farRanges.end(),
+                   [&](const TimeInterval& aA, const TimeInterval& aB) {
+                     return distance(aA) > distance(aB);
+                   });
+
+  for (const auto& interval : farRanges) {
+    int64_t toEvict = mSizeSourceBuffer - aFinalSize;
+    if (toEvict <= 0) {
+      return;
+    }
+    TimeInterval removal = interval;
+    if (interval.mStart > aPlaybackTime) {
+      // Ahead of the playback position: evict from the tail of the range.
+      removal.mStart = interval.mEnd;
+      for (uint32_t i = buffer.Length(); i-- > 0 && toEvict > 0;) {
+        const auto& frame = buffer[i];
+        if (!interval.ContainsStrict(frame->mTime)) {
+          continue;
+        }
+        removal.mStart = std::min(removal.mStart, frame->mTime);
+        toEvict -= AssertedCast<int64_t>(frame->ComputedSizeOfIncludingThis());
+      }
+    } else {
+      // Behind the playback position: evict from the head of the range, up to
+      // a keyframe so the remaining frames stay decodable.
+      int64_t partialEvict = 0;
+      for (const auto& frame : buffer) {
+        if (!interval.ContainsStrict(frame->mTime)) {
+          continue;
+        }
+        if (frame->mKeyframe && frame->mTime > interval.mStart) {
+          toEvict -= partialEvict;
+          partialEvict = 0;
+          if (toEvict <= 0) {
+            removal.mEnd = frame->mTime;
+            break;
+          }
+        }
+        partialEvict +=
+            AssertedCast<int64_t>(frame->ComputedSizeOfIncludingThis());
+      }
+    }
+    MSE_DEBUG("Evicting [{}, {}] away from the playback position {}",
+              removal.mStart.ToMicroseconds(), removal.mEnd.ToMicroseconds(),
+              aPlaybackTime.ToMicroseconds());
+    CodedFrameRemoval(removal);
   }
 }
 
