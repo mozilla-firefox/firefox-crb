@@ -792,18 +792,18 @@ void MacroAssembler::branchTestObjIsFunctionNoSpectreMitigations(
 }
 
 void MacroAssembler::branchTestObjShape(Condition cond, Register obj,
-                                        const Shape* shape, Register scratch,
+                                        ImmGCPtr shape, Register scratch,
                                         Register spectreRegToZero,
                                         Label* label) {
   MOZ_ASSERT(obj != scratch);
   MOZ_ASSERT(spectreRegToZero != scratch);
+  MOZ_ASSERT(shape.value->is<Shape>());
 
   if (JitOptions.spectreObjectMitigations) {
     move32(Imm32(0), scratch);
   }
 
-  branchPtr(cond, Address(obj, JSObject::offsetOfShape()), ImmGCPtr(shape),
-            label);
+  branchPtr(cond, Address(obj, JSObject::offsetOfShape()), shape, label);
 
   if (JitOptions.spectreObjectMitigations) {
     spectreMovePtr(cond, scratch, spectreRegToZero);
@@ -812,10 +812,10 @@ void MacroAssembler::branchTestObjShape(Condition cond, Register obj,
 
 void MacroAssembler::branchTestObjShapeNoSpectreMitigations(Condition cond,
                                                             Register obj,
-                                                            const Shape* shape,
+                                                            ImmGCPtr shape,
                                                             Label* label) {
-  branchPtr(cond, Address(obj, JSObject::offsetOfShape()), ImmGCPtr(shape),
-            label);
+  MOZ_ASSERT(shape.value->is<Shape>());
+  branchPtr(cond, Address(obj, JSObject::offsetOfShape()), shape, label);
 }
 
 void MacroAssembler::branchTestObjShape(Condition cond, Register obj,

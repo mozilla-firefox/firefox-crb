@@ -4642,8 +4642,8 @@ void CodeGenerator::visitGuardShape(LGuardShape* guard) {
   Register obj = ToRegister(guard->object());
   Register temp = ToTempRegisterOrInvalid(guard->temp0());
   Label bail;
-  masm.branchTestObjShape(Assembler::NotEqual, obj, guard->mir()->shape(), temp,
-                          obj, &bail);
+  masm.branchTestObjShape(Assembler::NotEqual, obj,
+                          ImmGCPtr(guard->mir()->shape()), temp, obj, &bail);
   bailoutFrom(&bail, guard->snapshot());
 }
 
@@ -9769,8 +9769,8 @@ void CodeGenerator::visitNewPlainObject(LNewPlainObject* lir) {
   // ever fail, we may end up with uninitialized fixed slots, which can confuse
   // the GC.
   Label ok;
-  masm.branchTestObjShape(Assembler::Equal, objReg, shape, temp0Reg, objReg,
-                          &ok);
+  masm.branchTestObjShape(Assembler::Equal, objReg, ImmGCPtr(shape), temp0Reg,
+                          objReg, &ok);
   masm.assumeUnreachable("Newly created object has the correct shape");
   masm.bind(&ok);
 #endif
@@ -20874,8 +20874,8 @@ void CodeGenerator::visitGuardDOMExpandoMissingOrGuardShape(
   // The expando object is not used in this case, so we don't need Spectre
   // mitigations.
   Label bail;
-  masm.branchTestObjShapeNoSpectreMitigations(Assembler::NotEqual, temp,
-                                              ins->mir()->shape(), &bail);
+  masm.branchTestObjShapeNoSpectreMitigations(
+      Assembler::NotEqual, temp, ImmGCPtr(ins->mir()->shape()), &bail);
   bailoutFrom(&bail, ins->snapshot());
 
   masm.bind(&done);
@@ -21367,8 +21367,8 @@ void CodeGenerator::visitAssertShape(LAssertShape* ins) {
   Register obj = ToRegister(ins->object());
 
   Label success;
-  masm.branchTestObjShapeNoSpectreMitigations(Assembler::Equal, obj,
-                                              ins->mir()->shape(), &success);
+  masm.branchTestObjShapeNoSpectreMitigations(
+      Assembler::Equal, obj, ImmGCPtr(ins->mir()->shape()), &success);
   masm.assumeUnreachable("Wrong Shape during run-time");
   masm.bind(&success);
 }
