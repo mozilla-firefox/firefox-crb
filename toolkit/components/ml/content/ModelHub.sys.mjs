@@ -2290,12 +2290,15 @@ export class ModelHub {
     }
     Glean.firefoxAiRuntime.modelDownload.record({
       engine_id: engineId,
-      purpose: lazy.MLTelemetry.enginePurpose({ purpose, featureId }),
+      purpose:
+        lazy.MLTelemetry.enginePurpose({ purpose, featureId }) ?? undefined,
       model_id: model,
       model_revision: revision,
       outcome,
       error:
-        outcome === "error" ? lazy.MLTelemetry.errorName(download.error) : null,
+        outcome === "error"
+          ? lazy.MLTelemetry.errorName(download.error)
+          : undefined,
       // The engine reports completion after it loads the model.
       duration: Math.floor(download.end - download.start),
       files: download.files,
