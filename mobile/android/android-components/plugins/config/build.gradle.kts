@@ -5,6 +5,7 @@
 plugins {
     alias(libs.plugins.dependency.analysis)
     `kotlin-dsl`
+    alias(libs.plugins.android.lint.plugin)
 }
 
 val mozconfig = gradle.extra["mozconfig"] as Map<*, *>
@@ -23,4 +24,8 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
     compilerOptions {
         allWarningsAsErrors.set(true)
     }
+}
+
+dependencies {
+    lintChecks(libs.androidx.lint)
 }
