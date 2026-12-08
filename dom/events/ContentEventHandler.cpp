@@ -217,8 +217,8 @@ nsresult ContentEventHandler::SimpleRangeBase<
     if (!aEnd.IsSetAndValid()) {
       return NS_ERROR_DOM_INDEX_SIZE_ERR;
     }
-    MOZ_ASSERT(*aStart.Offset(RawRangeBoundary::OffsetFilter::kValidOffsets) <=
-               *aEnd.Offset(RawRangeBoundary::OffsetFilter::kValidOffsets));
+    MOZ_ASSERT(*aStart.Offset(RangeBoundaryOffsetFilter::kValidOffsets) <=
+               *aEnd.Offset(RangeBoundaryOffsetFilter::kValidOffsets));
     mRoot = newStartRoot;
     mStart.CopyFrom(aStart, RangeBoundarySetBy::Ref);
     mEnd.CopyFrom(aEnd, RangeBoundarySetBy::Ref);
@@ -1505,7 +1505,7 @@ nsresult ContentEventHandler::OnQuerySelectedText(
 
   Result<nsIFrame*, nsresult> frameForTextRectOrError = GetFrameForTextRect(
       focusRef.GetContainer(),
-      focusRef.Offset(RawRangeBoundary::OffsetFilter::kValidOffsets).valueOr(0),
+      focusRef.Offset(RangeBoundaryOffsetFilter::kValidOffsets).valueOr(0),
       true);
   if (NS_WARN_IF(frameForTextRectOrError.isErr()) ||
       !frameForTextRectOrError.inspect()) {
@@ -1653,13 +1653,13 @@ ContentEventHandler::GetFirstFrameInRangeForTextRect(
 
   Result<nsIFrame*, nsresult> firstFrameOrError = GetFrameForTextRect(
       nodePosition.GetContainer(),
-      *nodePosition.Offset(RawNodePosition::OffsetFilter::kValidOffsets), true);
+      *nodePosition.Offset(RangeBoundaryOffsetFilter::kValidOffsets), true);
   if (NS_WARN_IF(firstFrameOrError.isErr()) || !firstFrameOrError.inspect()) {
     return FrameAndNodeOffset();
   }
   return FrameAndNodeOffset(
       firstFrameOrError.inspect(),
-      *nodePosition.Offset(RawNodePosition::OffsetFilter::kValidOffsets));
+      *nodePosition.Offset(RangeBoundaryOffsetFilter::kValidOffsets));
 }
 
 template <typename NodeType, typename RangeBoundaryType>
@@ -1737,8 +1737,7 @@ ContentEventHandler::GetLastFrameInRangeForTextRect(
       // is 0, we should store current position but continue looking for
       // previous node (If there are no nodes before it, we should use current
       // node position for returning its frame).
-      if (*nodePosition.Offset(RawNodePosition::OffsetFilter::kValidOffsets) ==
-          0) {
+      if (*nodePosition.Offset(RangeBoundaryOffsetFilter::kValidOffsets) == 0) {
         continue;
       }
       break;
@@ -1757,7 +1756,7 @@ ContentEventHandler::GetLastFrameInRangeForTextRect(
 
   Result<nsIFrame*, nsresult> lastFrameOrError = GetFrameForTextRect(
       nodePosition.GetContainer(),
-      *nodePosition.Offset(RawNodePosition::OffsetFilter::kValidOffsets), true);
+      *nodePosition.Offset(RangeBoundaryOffsetFilter::kValidOffsets), true);
   if (NS_WARN_IF(lastFrameOrError.isErr()) || !lastFrameOrError.inspect()) {
     return FrameAndNodeOffset();
   }
@@ -1768,7 +1767,7 @@ ContentEventHandler::GetLastFrameInRangeForTextRect(
   if (!lastFrameOrError.inspect()->IsTextFrame()) {
     return FrameAndNodeOffset(
         lastFrameOrError.inspect(),
-        *nodePosition.Offset(RawNodePosition::OffsetFilter::kValidOffsets));
+        *nodePosition.Offset(RangeBoundaryOffsetFilter::kValidOffsets));
   }
 
   int32_t start = lastFrameOrError.inspect()->GetOffsets().first;
@@ -1777,17 +1776,16 @@ ContentEventHandler::GetLastFrameInRangeForTextRect(
   // node and it's not 0, the frame shouldn't be added to the text rect.  So,
   // this should return previous text frame and its last offset if there is
   // at least one text frame.
-  if (*nodePosition.Offset(RawNodePosition::OffsetFilter::kValidOffsets) &&
-      *nodePosition.Offset(RawNodePosition::OffsetFilter::kValidOffsets) ==
+  if (*nodePosition.Offset(RangeBoundaryOffsetFilter::kValidOffsets) &&
+      *nodePosition.Offset(RangeBoundaryOffsetFilter::kValidOffsets) ==
           static_cast<uint32_t>(start)) {
     const uint32_t newNodePositionOffset =
-        *nodePosition.Offset(RawNodePosition::OffsetFilter::kValidOffsets);
+        *nodePosition.Offset(RangeBoundaryOffsetFilter::kValidOffsets);
     MOZ_ASSERT(newNodePositionOffset != 0);
     nodePosition = {nodePosition.GetContainer(), newNodePositionOffset - 1u};
     lastFrameOrError = GetFrameForTextRect(
         nodePosition.GetContainer(),
-        *nodePosition.Offset(RawNodePosition::OffsetFilter::kValidOffsets),
-        true);
+        *nodePosition.Offset(RangeBoundaryOffsetFilter::kValidOffsets), true);
     if (NS_WARN_IF(lastFrameOrError.isErr()) || !lastFrameOrError.inspect()) {
       return FrameAndNodeOffset();
     }
@@ -1795,7 +1793,7 @@ ContentEventHandler::GetLastFrameInRangeForTextRect(
 
   return FrameAndNodeOffset(
       lastFrameOrError.inspect(),
-      *nodePosition.Offset(RawNodePosition::OffsetFilter::kValidOffsets));
+      *nodePosition.Offset(RangeBoundaryOffsetFilter::kValidOffsets));
 }
 
 ContentEventHandler::FrameRelativeRect
@@ -3301,9 +3299,8 @@ Result<uint32_t, nsresult> ContentEventHandler::GetFlatTextLengthInRange(
         // NOTE: We should have an offset here, as endPosition.GetContainer() is
         // a nsINode::eTEXT, which always has an offset.
         length += GetTextLength(
-            *textNode,
-            *endPosition.Offset(
-                RawNodePosition::OffsetFilter::kValidOrInvalidOffsets));
+            *textNode, *endPosition.Offset(
+                           RangeBoundaryOffsetFilter::kValidOrInvalidOffsets));
       } else {
         length += GetTextLength(*textNode);
       }

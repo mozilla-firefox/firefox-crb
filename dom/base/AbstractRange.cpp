@@ -333,10 +333,8 @@ nsresult AbstractRange::SetStartAndEndInternal(
     // XXX: Offsets - handle this more efficiently.
     // If the end offset is less than the start offset, this should be
     // collapsed at the end offset.
-    if (*aStartBoundary.Offset(
-            RangeBoundaryBase<SPT, SRT>::OffsetFilter::kValidOffsets) >
-        *aEndBoundary.Offset(
-            RangeBoundaryBase<EPT, ERT>::OffsetFilter::kValidOffsets)) {
+    if (*aStartBoundary.Offset(RangeBoundaryOffsetFilter::kValidOffsets) >
+        *aEndBoundary.Offset(RangeBoundaryOffsetFilter::kValidOffsets)) {
       aRange->DoSetRange(aEndBoundary, aEndBoundary, newStartRoot);
     } else {
       aRange->DoSetRange(aStartBoundary, aEndBoundary, newStartRoot);
@@ -670,13 +668,13 @@ bool AbstractRange::MayCrossShadowBoundary() const {
 uint32_t AbstractRange::MayCrossShadowBoundaryStartOffset() const {
   return IsRange() ? AsRange()->MayCrossShadowBoundaryStartOffset()
                    : static_cast<uint32_t>(*mStart.Offset(
-                         RangeBoundary::OffsetFilter::kValidOrInvalidOffsets));
+                         RangeBoundaryOffsetFilter::kValidOrInvalidOffsets));
 }
 
 uint32_t AbstractRange::MayCrossShadowBoundaryEndOffset() const {
   return IsRange() ? AsRange()->MayCrossShadowBoundaryEndOffset()
                    : static_cast<uint32_t>(*mEnd.Offset(
-                         RangeBoundary::OffsetFilter::kValidOrInvalidOffsets));
+                         RangeBoundaryOffsetFilter::kValidOrInvalidOffsets));
 }
 
 nsINode* AbstractRange::GetParentObject() const { return mOwner; }
@@ -1008,9 +1006,9 @@ already_AddRefed<DOMRect> AbstractRange::GetBoundingClientRect(
   nsLayoutUtils::RectAccumulator accumulator;
   CollectClientRectsAndText(
       &accumulator, nullptr, this, mStart.GetContainer(),
-      *mStart.Offset(RangeBoundary::OffsetFilter::kValidOffsets),
+      *mStart.Offset(RangeBoundaryOffsetFilter::kValidOffsets),
       mEnd.GetContainer(),
-      *mEnd.Offset(RangeBoundary::OffsetFilter::kValidOffsets), aClampToEdge,
+      *mEnd.Offset(RangeBoundaryOffsetFilter::kValidOffsets), aClampToEdge,
       aFlushLayout);
 
   nsRect r = accumulator.mResultRect.IsEmpty() ? accumulator.mFirstRect
@@ -1040,9 +1038,9 @@ void AbstractRange::CollectClientRects(RectCallback& aCallback,
   CollectClientRectsAndText(
       &aCallback, nullptr, const_cast<AbstractRange*>(this),
       mStart.GetContainer(),
-      *mStart.Offset(RangeBoundary::OffsetFilter::kValidOffsets),
+      *mStart.Offset(RangeBoundaryOffsetFilter::kValidOffsets),
       mEnd.GetContainer(),
-      *mEnd.Offset(RangeBoundary::OffsetFilter::kValidOffsets), aClampToEdge,
+      *mEnd.Offset(RangeBoundaryOffsetFilter::kValidOffsets), aClampToEdge,
       /* aFlushLayout */ false);
 }
 
@@ -1068,9 +1066,9 @@ already_AddRefed<DOMRectList> AbstractRange::GetClientRectsInner(
 
   CollectClientRectsAndText(
       &builder, nullptr, this, startRef.GetContainer(),
-      *startRef.Offset(RangeBoundary::OffsetFilter::kValidOffsets),
+      *startRef.Offset(RangeBoundaryOffsetFilter::kValidOffsets),
       endRef.GetContainer(),
-      *endRef.Offset(RangeBoundary::OffsetFilter::kValidOffsets), aClampToEdge,
+      *endRef.Offset(RangeBoundaryOffsetFilter::kValidOffsets), aClampToEdge,
       aFlushLayout);
   return rectList.forget();
 }
@@ -1087,9 +1085,9 @@ void AbstractRange::GetClientRectsAndTexts(
 
   CollectClientRectsAndText(
       &builder, &aResult.mTextList, this, mStart.GetContainer(),
-      *mStart.Offset(RangeBoundary::OffsetFilter::kValidOffsets),
+      *mStart.Offset(RangeBoundaryOffsetFilter::kValidOffsets),
       mEnd.GetContainer(),
-      *mEnd.Offset(RangeBoundary::OffsetFilter::kValidOffsets), true, true);
+      *mEnd.Offset(RangeBoundaryOffsetFilter::kValidOffsets), true, true);
 }
 
 void ClosestCommonInclusiveAncestorSelectionData::AddRangeOf(

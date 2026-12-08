@@ -1156,7 +1156,7 @@ AccessibleCaretManager::GetFirstVisibleLeafFrameOrUnselectableChildFrame(
   }
   if (aOutOffsetInContent) {
     *aOutOffsetInContent = static_cast<int32_t>(
-        *shrunkenStart.Offset(RawRangeBoundary::OffsetFilter::kValidOffsets));
+        *shrunkenStart.Offset(RangeBoundaryOffsetFilter::kValidOffsets));
   }
   if (nsIContent* const child = shrunkenStart.GetChildAtOffset()) {
     if (nsIFrame* const childFrame = child->GetPrimaryFrame()) {
@@ -1185,7 +1185,7 @@ AccessibleCaretManager::GetFirstVisibleLeafFrameOrUnselectableChildFrame(
   }
   MOZ_ASSERT(frame->IsSelectable());
   const uint32_t offsetInFrameContent =
-      *shrunkenStart.Offset(RawRangeBoundary::OffsetFilter::kValidOffsets);
+      *shrunkenStart.Offset(RangeBoundaryOffsetFilter::kValidOffsets);
   nsIFrame* const frameAtOffset = GetChildFrameContainingOffset(
       frame, offsetInFrameContent, CaretAssociationHint::After);
   MOZ_ASSERT(frameAtOffset);
@@ -1220,7 +1220,7 @@ AccessibleCaretManager::GetLastVisibleLeafFrameOrUnselectableChildFrame(
   }
   if (aOutOffsetInContent) {
     *aOutOffsetInContent = static_cast<int32_t>(
-        *shrunkenEnd.Offset(RawRangeBoundary::OffsetFilter::kValidOffsets));
+        *shrunkenEnd.Offset(RangeBoundaryOffsetFilter::kValidOffsets));
   }
   if (nsIContent* const previousSiblingOfChildAtOffset = shrunkenEnd.Ref()) {
     if (nsIFrame* const childFrame =
@@ -1251,7 +1251,7 @@ AccessibleCaretManager::GetLastVisibleLeafFrameOrUnselectableChildFrame(
   }
   MOZ_ASSERT(frame->IsSelectable());
   const uint32_t offsetInFrameContent =
-      *shrunkenEnd.Offset(RawRangeBoundary::OffsetFilter::kValidOffsets);
+      *shrunkenEnd.Offset(RangeBoundaryOffsetFilter::kValidOffsets);
   nsIFrame* const frameAtOffset = GetChildFrameContainingOffset(
       frame, offsetInFrameContent, CaretAssociationHint::Before);
   MOZ_ASSERT(frameAtOffset);

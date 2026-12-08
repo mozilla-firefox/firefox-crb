@@ -223,7 +223,7 @@ void CrossShadowBoundaryRange::CharacterDataChanged(
         // offset of aBoundary needs to be adjusted.
         aInfo.mChangeStart <
             *aBoundary.Offset(
-                RangeBoundary::OffsetFilter::kValidOrInvalidOffsets)) {
+                RangeBoundaryOffsetFilter::kValidOrInvalidOffsets)) {
       RawRangeBoundary newStart =
           Range::ComputeNewBoundaryWhenBoundaryInsideChangedText(
               aInfo, aBoundary.AsRaw());

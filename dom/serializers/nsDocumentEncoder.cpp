@@ -2018,8 +2018,6 @@ Result<RawRangeBoundary, nsresult> nsHTMLCopyEncoder::GetPromotedStartPoint(
     const RawRangeBoundary& aPoint, const nsINode* const aCommon) const {
   MOZ_ASSERT(aPoint.IsSet());
 
-  using OffsetFilter = RawRangeBoundary::OffsetFilter;
-
   // default values
   if (aCommon == aPoint.GetContainer() ||
       IsRoot(aPoint.GetContainer(), aPoint.GetTreeKind())) {
@@ -2036,8 +2034,8 @@ Result<RawRangeBoundary, nsresult> nsHTMLCopyEncoder::GetPromotedStartPoint(
       // unless everything before us in just whitespace.  NOTE: we need a more
       // general solution that truly detects all cases of non-significant
       // whitesace with no false alarms.
-      if (!nodeAsText->TextStartsWithOnlyWhitespace(
-              *aPoint.Offset(OffsetFilter::kValidOrInvalidOffsets))) {
+      if (!nodeAsText->TextStartsWithOnlyWhitespace(*aPoint.Offset(
+              RangeBoundaryOffsetFilter::kValidOrInvalidOffsets))) {
         return aPoint;
       }
       resetPromotion = true;
@@ -2140,8 +2138,6 @@ Result<RawRangeBoundary, nsresult> nsHTMLCopyEncoder::GetPromotedEndPoint(
     const RawRangeBoundary& aPoint, const nsINode* const aCommon) const {
   MOZ_ASSERT(aPoint.IsSet());
 
-  using OffsetFilter = RawRangeBoundary::OffsetFilter;
-
   // default values
   if (aCommon == aPoint.GetContainer() ||
       IsRoot(aPoint.GetContainer(), aPoint.GetTreeKind())) {
@@ -2159,8 +2155,8 @@ Result<RawRangeBoundary, nsresult> nsHTMLCopyEncoder::GetPromotedEndPoint(
         // unless everything after us is just whitespace.  NOTE: we need a more
         // general solution that truly detects all cases of non-significant
         // whitespace with no false alarms.
-        if (!nodeAsText->TextEndsWithOnlyWhitespace(
-                *aPoint.Offset(OffsetFilter::kValidOrInvalidOffsets))) {
+        if (!nodeAsText->TextEndsWithOnlyWhitespace(*aPoint.Offset(
+                RangeBoundaryOffsetFilter::kValidOrInvalidOffsets))) {
           return aPoint;
         }
         resetPromotion = true;

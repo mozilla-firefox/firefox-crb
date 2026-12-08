@@ -25,9 +25,9 @@ namespace mozilla::dom {
 class Range;
 
 extern LazyLogModule gFragmentDirectiveLog;
-#define TEXT_FRAGMENT_LOG_FN(msg, func, ...)                              \
-  MOZ_LOG_FMT(gFragmentDirectiveLog, LogLevel::Debug, "{}(): " msg, func, \
-              ##__VA_ARGS__)
+#define TEXT_FRAGMENT_LOG_FN(msg, func, ...)                        \
+  MOZ_LOG_FMT(gFragmentDirectiveLog, LogLevel::Debug, "{}(): " msg, \
+              func, ##__VA_ARGS__)
 
 // Shortcut macro for logging, which includes the current function name.
 // To customize (eg. if in a lambda), use `TEXT_FRAGMENT_LOG_FN`.
@@ -394,8 +394,7 @@ template <TextScanDirection direction>
       direction == TextScanDirection::Left && node ? node->Length() : 0;
   if (!node) {
     node = aPoint.GetContainer();
-    offset =
-        *aPoint.Offset(RangeBoundary::OffsetFilter::kValidOrInvalidOffsets);
+    offset = *aPoint.Offset(RangeBoundaryOffsetFilter::kValidOrInvalidOffsets);
   }
   while (node->HasChildNodes()) {
     if constexpr (direction == TextScanDirection::Left) {
@@ -448,8 +447,8 @@ template <TextScanDirection direction>
     BreakOnPunctuation aBreakOnPunctuation) {
   MOZ_ASSERT(aRangeBoundary.IsSetAndValid());
   nsINode* node = aRangeBoundary.GetContainer();
-  uint32_t offset = *aRangeBoundary.Offset(
-      RangeBoundary::OffsetFilter::kValidOrInvalidOffsets);
+  uint32_t offset =
+      *aRangeBoundary.Offset(RangeBoundaryOffsetFilter::kValidOrInvalidOffsets);
 
   // Collect text content into this buffer.
   // The following algorithm pulls in the next text node if required
@@ -634,7 +633,7 @@ template <TextScanDirection direction>
         direction == TextScanDirection::Left ? text->Length() - 1 : 0;
     if (text == aBoundaryPoint.GetContainer()) {
       offset = *aBoundaryPoint.Offset(
-          RangeBoundary::OffsetFilter::kValidOrInvalidOffsets);
+          RangeBoundaryOffsetFilter::kValidOrInvalidOffsets);
       if (offset && direction == TextScanDirection::Left) {
         // when looking left, the offset is _behind_ the actual char.
         // Therefore, the value is decremented, and incremented when returning.

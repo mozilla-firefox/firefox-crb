@@ -66,12 +66,10 @@ class MOZ_STACK_CLASS ContentEventHandler {
     nsINode* GetStartContainer() const { return mStart.GetContainer(); }
     nsINode* GetEndContainer() const { return mEnd.GetContainer(); }
     uint32_t StartOffset() const {
-      return *mStart.Offset(
-          RangeBoundaryType::OffsetFilter::kValidOrInvalidOffsets);
+      return *mStart.Offset(RangeBoundaryOffsetFilter::kValidOrInvalidOffsets);
     }
     uint32_t EndOffset() const {
-      return *mEnd.Offset(
-          RangeBoundaryType::OffsetFilter::kValidOrInvalidOffsets);
+      return *mEnd.Offset(RangeBoundaryOffsetFilter::kValidOrInvalidOffsets);
     }
     nsIContent* StartRef() const { return mStart.Ref(); }
     nsIContent* EndRef() const { return mEnd.Ref(); }

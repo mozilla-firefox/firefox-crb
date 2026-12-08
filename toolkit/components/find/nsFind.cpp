@@ -429,7 +429,7 @@ void nsFind::State::Initialize() {
   }
 
   mIterOffset = int(
-      *mStartPoint.Offset(RangeBoundary::OffsetFilter::kValidOrInvalidOffsets));
+      *mStartPoint.Offset(RangeBoundaryOffsetFilter::kValidOrInvalidOffsets));
 }
 
 class MOZ_STACK_CLASS nsFind::StateRestorer final {

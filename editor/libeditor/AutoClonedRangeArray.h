@@ -304,7 +304,7 @@ class MOZ_STACK_CLASS AutoClonedRangeArray {
   [[nodiscard]] uint32_t GetAnchorOffset() const {
     return AnchorRef().IsSet()
                ? AnchorRef()
-                     .Offset(RangeBoundary::OffsetFilter::kValidOffsets)
+                     .Offset(RangeBoundaryOffsetFilter::kValidOffsets)
                      .valueOr(0)
                : 0;
   }
@@ -326,7 +326,7 @@ class MOZ_STACK_CLASS AutoClonedRangeArray {
   [[nodiscard]] uint32_t FocusOffset() const {
     return FocusRef().IsSet()
                ? FocusRef()
-                     .Offset(RangeBoundary::OffsetFilter::kValidOffsets)
+                     .Offset(RangeBoundaryOffsetFilter::kValidOffsets)
                      .valueOr(0)
                : 0;
   }

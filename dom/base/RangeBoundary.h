@@ -116,6 +116,8 @@ inline std::ostream& operator<<(std::ostream& aStream, RangeBoundaryFor aFor) {
 
 inline auto format_as(RangeBoundaryFor aFor) { return ToString(aFor); }
 
+enum class RangeBoundaryOffsetFilter { kValidOffsets, kValidOrInvalidOffsets };
+
 // This class has two types of specializations, one using reference counting
 // pointers and one using raw pointers (both non-const and const versions). The
 // latter help us avoid unnecessary AddRef/Release calls.
@@ -535,8 +537,8 @@ class RangeBoundaryBase {
         mOffsetGeneration(aOther.mOffsetGeneration) {
     // Like CopyFrom(), do not keep a stale offset as the source of truth.
     if (IsSetByOffset() && !mHasOffset && mParent) {
-      SetCachedOffset(aOther.Offset(
-          RangeBoundaryBase<PT, RT>::OffsetFilter::kValidOrInvalidOffsets));
+      SetCachedOffset(
+          aOther.Offset(RangeBoundaryOffsetFilter::kValidOrInvalidOffsets));
     }
   }
 
@@ -607,16 +609,19 @@ class RangeBoundaryBase {
         // `mOffset` is out of bounds.
         return nullptr;
       }
-      MOZ_ASSERT_IF(mTreeKind == TreeKind::DOM,
-                    *Offset(OffsetFilter::kValidOrInvalidOffsets) == 0);
+      MOZ_ASSERT_IF(
+          mTreeKind == TreeKind::DOM,
+          *Offset(RangeBoundaryOffsetFilter::kValidOrInvalidOffsets) == 0);
       NS_ASSERTION(
-          *Offset(OffsetFilter::kValidOrInvalidOffsets) == 0,
+          *Offset(RangeBoundaryOffsetFilter::kValidOrInvalidOffsets) == 0,
           nsFmtCString(FMT_STRING("Invalid range boundary:\nthis=%{}"), *this)
               .get());
       return GetFirstChild(mParent);
     }
     NS_ASSERTION(
-        GetChildAt(mParent, *Offset(OffsetFilter::kValidOrInvalidOffsets)) ==
+        GetChildAt(
+            mParent,
+            *Offset(RangeBoundaryOffsetFilter::kValidOrInvalidOffsets)) ==
             GetNextSibling(ref),
         nsFmtCString(
             "Invalid range "
@@ -624,7 +629,9 @@ class RangeBoundaryBase {
             *this,
             ToString(
                 RefPtr{GetChildAt(
-                    mParent, *Offset(OffsetFilter::kValidOrInvalidOffsets))})
+                    mParent,
+                    *Offset(
+                        RangeBoundaryOffsetFilter::kValidOrInvalidOffsets))})
                 .c_str(),
             ToString(RefPtr{GetNextSibling(ref)}).c_str())
             .get());
@@ -647,7 +654,7 @@ class RangeBoundaryBase {
         // `mOffset` is out of bounds.
         return nullptr;
       }
-      MOZ_ASSERT(*Offset(OffsetFilter::kValidOffsets) == 0,
+      MOZ_ASSERT(*Offset(RangeBoundaryOffsetFilter::kValidOffsets) == 0,
                  "invalid RangeBoundary");
       nsIContent* firstChild = GetFirstChild(mParent);
       if (!firstChild) {
@@ -685,8 +692,6 @@ class RangeBoundaryBase {
    */
   [[nodiscard]] bool HasOffset() const { return HasValidCachedOffset(); }
 
-  enum class OffsetFilter { kValidOffsets, kValidOrInvalidOffsets };
-
   /**
    * @return maybe an offset, depending on aOffsetFilter. If it is:
    *         kValidOffsets: if the offset is valid, it, Nothing{} otherwise.
@@ -694,9 +699,9 @@ class RangeBoundaryBase {
    *                                 invalid, or if not available, a defined
    *                                 default value. That is, always some value.
    */
-  Maybe<uint32_t> Offset(const OffsetFilter aOffsetFilter) const {
+  Maybe<uint32_t> Offset(const RangeBoundaryOffsetFilter aOffsetFilter) const {
     switch (aOffsetFilter) {
-      case OffsetFilter::kValidOffsets: {
+      case RangeBoundaryOffsetFilter::kValidOffsets: {
         if (IsSetAndValid()) {
           MOZ_ASSERT_IF(IsSetByOffset(), mHasOffset);
           if (IsSetByRef() && !HasValidCachedOffset()) {
@@ -707,7 +712,7 @@ class RangeBoundaryBase {
                    ? Nothing{}
                    : ValidCachedOffset();
       }
-      case OffsetFilter::kValidOrInvalidOffsets: {
+      case RangeBoundaryOffsetFilter::kValidOrInvalidOffsets: {
         MOZ_ASSERT_IF(IsSetByOffset(), mHasOffset);
         if (Maybe<uint32_t> offset = ValidCachedOffset()) {
           return offset;
@@ -1079,8 +1084,8 @@ class RangeBoundaryBase {
       // further mutations and aOther has not computed the offset of its mRef.
       // XXX What should we do if aOther is not updated for mutations and
       // mOffset has already been invalid?
-      SetCachedOffset(aOther.Offset(
-          RangeBoundaryBase<PT, RT>::OffsetFilter::kValidOrInvalidOffsets));
+      SetCachedOffset(
+          aOther.Offset(RangeBoundaryOffsetFilter::kValidOrInvalidOffsets));
       MOZ_DIAGNOSTIC_ASSERT(mHasOffset);
     } else {
       mOffsetValue = aOther.mOffsetValue;
@@ -1105,7 +1110,8 @@ class RangeBoundaryBase {
       return false;
     }
 
-    const Maybe<uint32_t> offset = Offset(OffsetFilter::kValidOffsets);
+    const Maybe<uint32_t> offset =
+        Offset(RangeBoundaryOffsetFilter::kValidOffsets);
     return offset && (*offset == aOffset);
   }
 
@@ -1125,9 +1131,8 @@ class RangeBoundaryBase {
       return false;
     }
 
-    return Offset(OffsetFilter::kValidOrInvalidOffsets) ==
-           aOther.Offset(
-               RangeBoundaryBase<A, B>::OffsetFilter::kValidOrInvalidOffsets);
+    return Offset(RangeBoundaryOffsetFilter::kValidOrInvalidOffsets) ==
+           aOther.Offset(RangeBoundaryOffsetFilter::kValidOrInvalidOffsets);
   }
 
   template <typename A, typename B>

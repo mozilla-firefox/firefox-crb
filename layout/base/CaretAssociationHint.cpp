@@ -32,8 +32,8 @@ CaretAssociationHint ComputeCaretAssociationHint(
   }
   const nsCaret::CaretPosition pos{
       aCaretPoint.GetContainer(),
-      static_cast<int32_t>(*aCaretPoint.Offset(
-          RangeBoundaryBase<PT, CT>::OffsetFilter::kValidOffsets)),
+      static_cast<int32_t>(
+          *aCaretPoint.Offset(RangeBoundaryOffsetFilter::kValidOffsets)),
       aDefault, aBidiLevel};
   CaretFrameData frameData = nsCaret::GetFrameAndOffset(pos);
   nsTextFrame* f = do_QueryFrame(frameData.mFrame);
@@ -45,9 +45,8 @@ CaretAssociationHint ComputeCaretAssociationHint(
     // method, nsINode::ComputeIndexOf().
     const bool caretPointIsAtEndOfFrame =
         aCaretPoint.GetContainer() == f->GetContent() &&
-        f->GetContentEnd() ==
-            static_cast<int32_t>(*aCaretPoint.Offset(
-                RangeBoundaryBase<PT, CT>::OffsetFilter::kValidOffsets));
+        f->GetContentEnd() == static_cast<int32_t>(*aCaretPoint.Offset(
+                                  RangeBoundaryOffsetFilter::kValidOffsets));
     const bool caretPointIsImmediatelyAfterFrameContent =
         aCaretPoint.GetContainer() == f->GetContent()->GetParentNode() &&
         f->GetContent() == aCaretPoint.GetPreviousSiblingOfChildAtOffset();

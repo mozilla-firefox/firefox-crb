@@ -110,7 +110,7 @@ bool NodeOffset::operator==(
   }
 
   const Maybe<uint32_t> rangeBoundaryOffset =
-      aRangeBoundary.Offset(RangeBoundary::OffsetFilter::kValidOffsets);
+      aRangeBoundary.Offset(RangeBoundaryOffsetFilter::kValidOffsets);
 
   MOZ_ASSERT(mOffset >= 0);
   return rangeBoundaryOffset &&
