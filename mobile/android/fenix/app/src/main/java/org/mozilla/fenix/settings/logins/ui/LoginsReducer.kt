@@ -73,7 +73,29 @@ internal fun loginsReducer(state: LoginsState, action: LoginsAction) =
             state.copy(loginsSnackbarState = LoginsSnackbarState.ImportFailed(action.error.toMessageResId()))
         is ImportAction.ImportStarted,
         is ImportAction.ImportCancelled -> state
+        is ImportAction -> state.handleImportAction(action)
         is SnackbarAction.Dismissed -> state.copy(loginsSnackbarState = LoginsSnackbarState.None)
+    }
+
+private fun LoginsState.handleImportAction(action: ImportAction): LoginsState =
+    when (action) {
+        is ImportAction.ImportFileClicked ->
+            copy(
+                importPasswordsMenuShown = false,
+                loginsImportState = LoginsImportState.OpeningFilePicker,
+            )
+        is ImportAction.ImportSucceeded ->
+            copy(
+                loginsImportState = LoginsImportState.ImportSuccess,
+                loginsSnackbarState = LoginsSnackbarState.ImportSucceeded(),
+            )
+        is ImportAction.ImportFailed ->
+            copy(
+                loginsImportState = LoginsImportState.ImportFailed,
+                loginsSnackbarState = LoginsSnackbarState.ImportFailed(action.error.toMessageResId()),
+            )
+        is ImportAction.ImportStarted -> copy(loginsImportState = LoginsImportState.ImportStarted)
+        is ImportAction.ImportCancelled -> copy(loginsImportState = LoginsImportState.ImportCancelled)
     }
 
 private fun LoginsState.withDeletedLoginRemoved(): LoginsState =
