@@ -2,10 +2,6 @@
 
 ["test_BHRObserver.js"]
 # BHR is disabled outside of nightly
-run-sequentially = [
-  "os == 'win'", # almost perma-fail in parallel on Windows
-  "os == 'linux'", # almost perma-fail in parallel on Linux
-]
 support-files = ["child_cause_hang.js"]
 skip-if = [
   "debug",
@@ -19,10 +15,6 @@ skip-if = [
 
 ["test_BHRShutdownAnnotation.js"]
 # BHR is disabled outside of nightly
-run-sequentially = [
-  "os == 'win'", # almost perma-fail in parallel on Windows
-  "os == 'linux'", # almost perma-fail in parallel on Linux
-]
 skip-if = [
   "debug",
   "os == 'android' && arch == 'armeabi-v7a'", # Bug 1969481
