@@ -74,6 +74,9 @@ SAMPLY_PROFILE_APPS = (FIREFOX,)
 
 PERF_PROFILE_APPS = (FIREFOX,)
 
+DETECT_SEQUENCE = "sequence"
+DETECT_MODES = (DETECT_SEQUENCE,)
+
 APP_BINARIES = {
     "fenix": "org.mozilla.fenix",
     "focus": "org.mozilla.focus",
