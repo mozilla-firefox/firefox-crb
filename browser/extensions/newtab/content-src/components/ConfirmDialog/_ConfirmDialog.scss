@@ -8,6 +8,9 @@
   width: 400px;
   box-shadow: var(--dialog-box-shadow, var(--popup-box-shadow));
   background-color: var(--dialog-background-color, var(--popup-background-color));
+  // @backward-compat { version 164 }
+  // --popup-text-color is only defined from Firefox 164.
+  color: var(--popup-text-color, var(--text-color));
 
   &::backdrop {
     background: var(--newtab-overlay-color);
