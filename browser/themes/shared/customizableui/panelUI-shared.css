@@ -2642,8 +2642,10 @@ radiogroup:focus-visible > .subviewradio[focused="true"] {
 
   &:hover {
     background-color: var(--color-accent-primary-hover);
+    color: var(--button-text-color-primary-hover);
     &:active {
       background-color: var(--color-accent-primary-active);
+      color: var(--button-text-color-primary-active);
     }
   }
 }
