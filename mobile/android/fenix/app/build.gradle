@@ -649,6 +649,8 @@ dependencies {
     implementation libs.androidx.room.runtime
     ksp libs.androidx.room.compiler
 
+    runtimeOnly libs.androidx.credentials.play.services.auth
+
     debugImplementation libs.androidx.compose.ui.tooling
     debugImplementation libs.androidx.glance.appwidget.preview
     debugImplementation libs.leakcanary
