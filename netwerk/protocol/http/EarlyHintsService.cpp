@@ -4,11 +4,15 @@
 
 #include "EarlyHintsService.h"
 
+#include <algorithm>
+#include <utility>
+
 #include "EarlyHintPreconnect.h"
 #include "EarlyHintPreloader.h"
 #include "mozilla/PreloadHashKey.h"
 #include "mozilla/StoragePrincipalHelper.h"
 #include "mozilla/dom/LinkStyle.h"
+#include "mozilla/net/document_head_scan.h"
 #include "nsContentUtils.h"
 #include "nsIChannel.h"
 #include "nsICookieJarSettings.h"
@@ -18,6 +22,47 @@
 #include "nsString.h"
 
 namespace mozilla::net {
+
+namespace {
+
+constexpr size_t kMaxDocumentHints = 16;
+
+// Copies a hint from the Rust scanner, whose bytes are only valid during the
+// callback.
+void AppendRustHint(void* aLinks, const DocumentHeadHint* aHint) {
+  auto toString = [](const DocumentHeadBytes& aBytes) {
+    return NS_ConvertUTF8toUTF16(AsChars(Span(aBytes.data, aBytes.len)));
+  };
+  auto copyOptional = [&](const DocumentHeadBytes& aBytes, nsString& aOut) {
+    if (aBytes.data) {
+      aOut = toString(aBytes);
+    }
+  };
+  LinkHeader link;
+  link.mRel.AssignLiteral(u"preload");
+  link.mHref = toString(aHint->href);
+  link.mAs = toString(aHint->as_type);
+  copyOptional(aHint->srcset, link.mSrcset);
+  copyOptional(aHint->cross_origin, link.mCrossOrigin);
+  copyOptional(aHint->referrer_policy, link.mReferrerPolicy);
+  copyOptional(aHint->integrity, link.mIntegrity);
+  copyOptional(aHint->fetch_priority, link.mFetchPriority);
+  copyOptional(aHint->preload_type, link.mType);
+  static_cast<nsTArray<LinkHeader>*>(aLinks)->AppendElement(std::move(link));
+}
+
+}  // namespace
+
+/* static */
+bool EarlyHintsService::ScanDocumentHead(const nsACString& aData,
+                                         bool aCharsetKnown,
+                                         nsTArray<LinkHeader>& aLinks) {
+  size_t room =
+      kMaxDocumentHints - std::min(kMaxDocumentHints, size_t(aLinks.Length()));
+  return document_head_scan(
+      reinterpret_cast<const uint8_t*>(aData.BeginReading()), aData.Length(),
+      room, aCharsetKnown, AppendRustHint, &aLinks);
+}
 
 EarlyHintsService::EarlyHintsService()
     : mOngoingEarlyHints(new OngoingEarlyHints()) {}
@@ -44,6 +89,27 @@ void EarlyHintsService::EarlyHint(
     return;
   }
 
+  // TODO: find out why LinkHeaderParser uses utf16 and check if it can be
+  //       changed to utf8
+  ProcessLinks(ParseLinkHeader(NS_ConvertUTF8toUTF16(aLinkHeader)), aBaseURI,
+               aChannel, aReferrerPolicy, aCSPHeader,
+               aConnectionAllowlistHeader, aLoadingBrowsingContext);
+}
+
+void EarlyHintsService::DocumentHints(
+    const nsTArray<LinkHeader>& aLinks, nsIURI* aBaseURI, nsIChannel* aChannel,
+    const nsACString& aReferrerPolicy, const nsACString& aCSPHeader,
+    const nsACString& aConnectionAllowlistHeader,
+    dom::CanonicalBrowsingContext* aLoadingBrowsingContext) {
+  ProcessLinks(aLinks, aBaseURI, aChannel, aReferrerPolicy, aCSPHeader,
+               aConnectionAllowlistHeader, aLoadingBrowsingContext);
+}
+
+void EarlyHintsService::ProcessLinks(
+    const nsTArray<LinkHeader>& aLinks, nsIURI* aBaseURI, nsIChannel* aChannel,
+    const nsACString& aReferrerPolicy, const nsACString& aCSPHeader,
+    const nsACString& aConnectionAllowlistHeader,
+    dom::CanonicalBrowsingContext* aLoadingBrowsingContext) {
   nsCOMPtr<nsILoadInfo> loadInfo = aChannel->LoadInfo();
   // We only follow Early Hints sent on the main document. Make sure that we got
   // the main document channel here.
@@ -80,11 +146,7 @@ void EarlyHintsService::EarlyHint(
     return;
   }
 
-  // TODO: find out why LinkHeaderParser uses utf16 and check if it can be
-  //       changed to utf8
-  auto linkHeaders = ParseLinkHeader(NS_ConvertUTF8toUTF16(aLinkHeader));
-
-  for (auto& linkHeader : linkHeaders) {
+  for (const auto& linkHeader : aLinks) {
     if (linkHeader.mRel.LowerCaseEqualsLiteral("preconnect")) {
       mLinkType |= dom::LinkStyle::ePRECONNECT;
       OriginAttributes originAttributes;
