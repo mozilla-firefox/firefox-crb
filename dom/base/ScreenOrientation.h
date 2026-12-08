@@ -15,6 +15,7 @@ class nsScreen;
 
 namespace mozilla::dom {
 
+class CanonicalBrowsingContext;
 class Promise;
 
 class ScreenOrientation final : public DOMEventTargetHelper {
@@ -68,7 +69,30 @@ class ScreenOrientation final : public DOMEventTargetHelper {
   // hidden or, for a lock taken while fullscreen, leaves fullscreen.
   static void ReleaseLock(Document* aDocument);
 
-  static void UpdateActiveOrientationLock(hal::ScreenOrientation aOrientation);
+  // Asks the device to lock aTop to aOrientation for the document with inner
+  // window ID aOwnerWindowId, and records the lock once the device accepts it.
+  // An inactive aTop keeps it pending, and settles the returned promise once it
+  // becomes active and the device answers.
+  static RefPtr<GenericNonExclusivePromise> LockInParent(
+      CanonicalBrowsingContext* aTop, uint64_t aOwnerWindowId,
+      hal::ScreenOrientation aOrientation);
+  // Releases aTop's lock and cancels its pending lock request, whichever
+  // document made them, as unlock() does.
+  static void UnlockInParent(CanonicalBrowsingContext* aTop);
+  // Releases aTop's lock and cancels its pending lock request, each only if
+  // the document with inner window ID aOwnerWindowId made it.
+  static void ReleaseLockInParent(CanonicalBrowsingContext* aTop,
+                                  uint64_t aOwnerWindowId);
+  // Cancels aTop's pending lock request if the document with inner window ID
+  // aOwnerWindowId made it, as another lock() call aborting its promise does.
+  static void CancelLockRequestInParent(CanonicalBrowsingContext* aTop,
+                                        uint64_t aOwnerWindowId);
+  // Asks the device for aTop's lock, or sends its pending lock request again,
+  // if aTop is active.
+  static void ApplyLockInParent(CanonicalBrowsingContext* aTop);
+  // Unlocks the device if aTop made its last lock request.
+  static void DiscardLockInParent(CanonicalBrowsingContext* aTop);
+
   static void AbortInProcessOrientationPromises(
       BrowsingContext* aBrowsingContext);
 
@@ -96,11 +120,23 @@ class ScreenOrientation final : public DOMEventTargetHelper {
   RefPtr<GenericNonExclusivePromise> LockDeviceOrientation(
       hal::ScreenOrientation aOrientation, bool aIsFullscreen);
 
-  // This method calls in to the HAL to unlock the device and removes
-  // full screen change listener.
-  void UnlockDeviceOrientation();
   void CleanupFullscreenListener();
   void ReleaseOwnLock();
+  void CancelOwnLockRequest();
+
+  // Sends aOrientation for aDocument to the parent, which applies and records
+  // it with LockInParent.
+  static RefPtr<GenericNonExclusivePromise> SendLockRequest(
+      Document* aDocument, hal::ScreenOrientation aOrientation);
+  // Sends aDocument's unlock() to the parent, which runs UnlockInParent.
+  static void SendUnlockRequest(Document* aDocument);
+  static RefPtr<GenericNonExclusivePromise> UpdateActiveOrientationLock(
+      uint64_t aTopId, hal::ScreenOrientation aOrientation);
+  // Sends aTop's pending lock request to the device.
+  static void SendPendingLock(CanonicalBrowsingContext* aTop);
+  static void RecordLock(CanonicalBrowsingContext* aTop,
+                         hal::ScreenOrientation aOrientation,
+                         uint64_t aOwnerWindowId);
 
   // This method performs the same function as |Lock| except it takes
   // a hal::ScreenOrientation argument instead of an OrientationType.
@@ -126,10 +162,9 @@ class ScreenOrientation final : public DOMEventTargetHelper {
   RefPtr<VisibleEventListener> mVisibleListener;
   OrientationType mType{};
   uint16_t mAngle{};
-  // Whether this object asked hal for a lock it has not released yet. It stays
-  // set if hal rejects the request, because the top browsing context still
-  // records the lock and ReleaseOwnLock has to clear it.
-  bool mLocked = false;
+  // Whether this object may own the top's lock or pending request, so it
+  // releases on pagehide or fullscreen exit.
+  bool mSentLockRequest = false;
 };
 
 }  // namespace mozilla::dom

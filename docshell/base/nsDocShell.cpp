@@ -4960,14 +4960,6 @@ void nsDocShell::ActivenessMaybeChanged() {
   if (mScriptGlobal) {
     mScriptGlobal->SetIsBackground(!isActive);
     if (RefPtr<Document> doc = mScriptGlobal->GetExtantDoc()) {
-      // Update orientation when the top-level browsing context becomes active.
-      if (isActive && mBrowsingContext->IsTop() &&
-          !mBrowsingContext->Windowless()) {
-        // We only care about the top-level browsing context.
-        auto orientation = mBrowsingContext->GetOrientationLock();
-        ScreenOrientation::UpdateActiveOrientationLock(orientation);
-      }
-
       doc->PostVisibilityUpdateEvent();
     }
   }
@@ -9231,20 +9223,6 @@ nsresult nsDocShell::InternalLoad(nsDocShellLoadState* aLoadState,
       !DocumentChannel::CanUseDocumentChannel(aLoadState->URI()) &&
       !CanLoadInParentProcess(aLoadState->URI())) {
     return NS_ERROR_FAILURE;
-  }
-
-  // Whenever a top-level browsing context is navigated, the user agent MUST
-  // lock the orientation of the document to the document's default
-  // orientation. We don't explicitly check for a top-level browsing context
-  // here because orientation is only set on top-level browsing contexts.
-  if (mBrowsingContext->GetOrientationLock() != hal::ScreenOrientation::None) {
-    MOZ_ASSERT(mBrowsingContext->IsTop());
-    MOZ_ALWAYS_SUCCEEDS(
-        mBrowsingContext->SetOrientationLock(hal::ScreenOrientation::None));
-    if (mBrowsingContext->IsActive()) {
-      ScreenOrientation::UpdateActiveOrientationLock(
-          hal::ScreenOrientation::None);
-    }
   }
 
   // Do a check so that we know if there are ongoing requests

@@ -1,0 +1,7 @@
+<!doctype html>
+<meta charset="utf-8" />
+<script>
+  addEventListener("message", e => {
+    screen.orientation.lock(e.data).catch(() => {});
+  });
+</script>
