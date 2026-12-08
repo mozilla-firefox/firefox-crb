@@ -186,6 +186,12 @@ abstract class EngineSession(private val delegate: Observable<Observer> = Observ
         fun onPictureInPictureAvailable() = Unit
 
         /**
+         * The user tapped the picture-in-picture toggle shown over a video, asking for a picture-in-picture window for
+         * it.
+         */
+        fun onTogglePictureInPicture() = Unit
+
+        /**
          * Based on the webpage current state the toolbar should be expanded to it's full height previously specified in
          * [EngineView.setDynamicToolbarMaxHeight].
          */

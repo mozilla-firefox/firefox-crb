@@ -5450,6 +5450,31 @@ class GeckoEngineSessionTest {
 
     @OptIn(ExperimentalGeckoViewApi::class)
     @Test
+    fun `notifies observers when the user taps the picture-in-picture toggle`() {
+        mockSessionPictureInPicture()
+        val engineSession =
+            GeckoEngineSession(
+                runtime,
+                geckoSessionProvider = geckoSessionProvider,
+                defaultSettings = pictureInPictureSettings,
+            )
+        val delegate = capturePictureInPictureDelegate()
+        var toggled = false
+        engineSession.register(
+            object : EngineSession.Observer {
+                override fun onTogglePictureInPicture() {
+                    toggled = true
+                }
+            }
+        )
+
+        delegate.onTogglePictureInPicture(geckoSession)
+
+        assertTrue(toggled)
+    }
+
+    @OptIn(ExperimentalGeckoViewApi::class)
+    @Test
     fun `source session is kept active while its picture-in-picture window is open`() {
         val sessionPictureInPicture = mockSessionPictureInPicture()
         GeckoEngineSession(

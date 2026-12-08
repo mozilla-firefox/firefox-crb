@@ -278,6 +278,10 @@ internal class EngineObserver(
         dispatchAsync(PictureInPictureAction.UpdateAvailabilityAction(tabId, true))
     }
 
+    override fun onTogglePictureInPicture() {
+        dispatchAsync(PictureInPictureAction.RequestAction(tabId))
+    }
+
     override fun onPictureInPictureResized(videoDetails: PictureInPictureVideoDetails) {
         dispatchAsync(PictureInPictureAction.UpdateDetailsAction(tabId, videoDetails))
     }

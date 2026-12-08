@@ -1876,6 +1876,10 @@ class GeckoEngineSession(
                 notifyObservers { onPictureInPictureAvailable() }
             }
 
+            override fun onTogglePictureInPicture(session: GeckoSession) {
+                notifyObservers { onTogglePictureInPicture() }
+            }
+
             override fun onPictureInPictureResized(
                 session: GeckoSession,
                 videoDetails: PictureInPictureController.VideoDetails,

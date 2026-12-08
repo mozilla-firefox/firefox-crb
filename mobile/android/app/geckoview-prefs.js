@@ -302,6 +302,13 @@ pref("media.mediadrm-widevinecdm.visible", true);
 // Ask for permission when enumerating WebRTC devices (bug 1369108)
 pref("media.navigator.permission.device", true);
 
+// Show the Picture-in-Picture toggle when a video is tapped
+#ifdef NIGHTLY_BUILD
+  pref("media.videocontrols.picture-in-picture.enabled", true);
+  pref("media.videocontrols.picture-in-picture.video-toggle.enabled", true);
+  pref("media.videocontrols.picture-in-picture.video-toggle.has-used", true);
+#endif
+
 // On mobile we throttle the download once the readahead_limit is hit
 // if we're using a cellular connection, even if the download is slow,
 // this is to preserve battery and data (bug 1540573)
