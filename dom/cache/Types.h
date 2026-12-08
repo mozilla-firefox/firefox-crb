@@ -11,6 +11,7 @@
 
 #include "mozilla/dom/quota/CommonMetadata.h"
 #include "mozilla/dom/quota/PersistenceType.h"
+#include "mozilla/dom/quota/PrincipalUtils.h"
 #include "nsCOMPtr.h"
 #include "nsIFile.h"
 #include "nsIInputStream.h"
@@ -41,10 +42,9 @@ struct CacheDirectoryMetadata : quota::ClientMetadata {
   explicit CacheDirectoryMetadata(
       const quota::PrincipalMetadata& aPrincipalMetadata)
       : quota::ClientMetadata(
-            quota::OriginMetadata{aPrincipalMetadata,
-                                  aPrincipalMetadata.mIsPrivate
-                                      ? quota::PERSISTENCE_TYPE_PRIVATE
-                                      : quota::PERSISTENCE_TYPE_DEFAULT},
+            quota::OriginMetadata{
+                aPrincipalMetadata,
+                quota::PersistenceTypeForPrincipal(aPrincipalMetadata)},
             quota::Client::Type::DOMCACHE) {}
 
   explicit CacheDirectoryMetadata(quota::OriginMetadata aOriginMetadata)
