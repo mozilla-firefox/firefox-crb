@@ -47,6 +47,9 @@ skip-if = [
   "os == 'win' && os_version == '11.26200' && arch == 'x86_64' && msix && verify-standalone",
 ]
 
+["browser_aboutDialog_microsoftStore.js"]
+run-if = ["os == 'win' && updater"]
+
 ["browser_aboutDialog_referrals.js"]
 
 ["browser_aboutNetError.js"]

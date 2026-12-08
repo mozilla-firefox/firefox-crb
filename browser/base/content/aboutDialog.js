@@ -103,7 +103,10 @@ function init() {
   }
 
   if (AppConstants.MOZ_UPDATER) {
-    gAppUpdater = new appUpdater({ buttonAutoFocus: true });
+    gAppUpdater = new appUpdater({
+      buttonAutoFocus: true,
+      checkMicrosoftStore: AppConstants.platform == "win",
+    });
 
     let channelLabel = document.getElementById("currentChannelText");
     let channelAttrs = document.l10n.getAttributes(channelLabel);
@@ -194,6 +197,11 @@ function init() {
     document.getElementById("updateButton").addEventListener("command", () => {
       gAppUpdater.buttonRestartAfterDownload();
     });
+    document
+      .getElementById("microsoftStoreUpdateButton")
+      .addEventListener("command", () => {
+        gAppUpdater.openMicrosoftStore();
+      });
     window.addEventListener("unload", e => {
       onUnload(e);
     });
