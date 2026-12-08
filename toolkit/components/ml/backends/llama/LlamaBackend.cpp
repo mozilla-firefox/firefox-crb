@@ -5,6 +5,7 @@
 #include "LlamaBackend.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstddef>
 #include <cstdio>
@@ -588,6 +589,84 @@ LlamaBackend::SamplerResult LlamaBackend::InitializeSampler(
   return SamplerResult(std::move(sampler));
 }
 
+mozilla::Result<llama_token, Error> LlamaBackend::SampleWithGrammar(
+    llama_sampler* aSampler, llama_sampler* aGrammar, llama_context* aCtx,
+    const llama_vocab* aVocab, nsTArray<llama_token_data>& aCandidates) {
+  auto fail = [&](const char* aReason) {
+    auto msg = nsFmtCString("{}: {} {}", __PRETTY_FUNCTION__, aReason,
+                            mModelGeneralName);
+    LOGE("{}", msg);
+    return mozilla::Err(Error{std::move(msg)});
+  };
+
+  const float* logits = mLib->llama_get_logits_ith(aCtx, -1);
+  if (!logits) {
+    return fail("no logits to sample");
+  }
+  const int32_t nVocab = mLib->llama_vocab_n_tokens(aVocab);
+  auto allTokens = [&] {
+    aCandidates.ClearAndRetainStorage();
+    aCandidates.SetCapacity(nVocab);
+    for (llama_token id = 0; id < nVocab; id++) {
+      aCandidates.AppendElement(llama_token_data{id, logits[id], 0.0f});
+    }
+    return llama_token_data_array{aCandidates.Elements(), aCandidates.Length(),
+                                  -1, false};
+  };
+  auto selected = [](const llama_token_data_array& aArray) {
+    return aArray.selected >= 0 &&
+                   static_cast<size_t>(aArray.selected) < aArray.size
+               ? &aArray.data[aArray.selected]
+               : nullptr;
+  };
+  auto allowed = [](const llama_token_data& aToken) {
+    return aToken.logit > -INFINITY;
+  };
+
+  auto apply = [&](llama_sampler* aApplied, llama_token_data_array* aArray) {
+    auto applied = mLib->fallible.llama_sampler_apply(aApplied, aArray);
+    return applied.isErr() ? Some(nsCString(applied.Message())) : Nothing();
+  };
+
+  llama_token_data_array candidates = allTokens();
+  if (Maybe<nsCString> error = apply(aSampler, &candidates)) {
+    return fail(error->get());
+  }
+  Maybe<llama_token> token;
+  if (const llama_token_data* sampled = selected(candidates)) {
+    llama_token_data checked = {sampled->id, 1.0f, 0.0f};
+    llama_token_data_array one = {&checked, 1, -1, false};
+    if (Maybe<nsCString> error = apply(aGrammar, &one)) {
+      return fail(error->get());
+    }
+    if (allowed(checked)) {
+      token = Some(sampled->id);
+    }
+  }
+  if (!token) {
+    candidates = allTokens();
+    Maybe<nsCString> error = apply(aGrammar, &candidates);
+    if (!error) {
+      error = apply(aSampler, &candidates);
+    }
+    if (error) {
+      return fail(error->get());
+    }
+    const llama_token_data* constrained = selected(candidates);
+    if (!constrained || !allowed(*constrained)) {
+      return fail("the grammar leaves no token to sample");
+    }
+    token = Some(constrained->id);
+  }
+  for (llama_sampler* accepting : {aSampler, aGrammar}) {
+    auto accepted = mLib->fallible.llama_sampler_accept(accepting, *token);
+    if (accepted.isErr()) {
+      return fail(accepted.Message());
+    }
+  }
+  return *token;
+}
+
 ResultStatus LlamaBackend::Generate(
     const LlamaChatOptions& aOptions,
     std::function<ResultStatus(const LlamaChatResponse&)> aTokenCallback,
@@ -620,6 +699,29 @@ ResultStatus LlamaBackend::Generate(
   }
 
   auto sampler = samplerResult.unwrap();
+
+  LlamaSamplerUPtr grammar;
+  nsTArray<llama_token_data> grammarCandidates;
+  if (!aOptions.mJsonSchema.IsEmpty()) {
+    auto text = mLib->fallible.JsonSchemaToGrammar(aOptions.mJsonSchema.get());
+    if (text.isErr() || !*text) {
+      auto msg = nsFmtCString("{}: failed to convert the JSON schema{}",
+                              __PRETTY_FUNCTION__, ErrorOrEmpty(text));
+      LOGE("{}", msg);
+      return mozilla::Err(Error{std::move(msg)});
+    }
+    auto initialized =
+        mLib->fallible.llama_sampler_init_grammar(vocab, *text, "root");
+    mLib->FreeString(*text);
+    grammar.reset(initialized.isOk() ? *initialized : nullptr);
+    if (!grammar) {
+      auto msg = nsFmtCString(
+          "{}: llama.cpp cannot use the grammar of the JSON schema {}{}",
+          __PRETTY_FUNCTION__, mModelGeneralName, ErrorOrEmpty(initialized));
+      LOGE("{}", msg);
+      return mozilla::Err(Error{std::move(msg)});
+    }
+  }
 
   auto tokenize = [&](llama_token* aTokens, int32_t aMaxTokens) {
     return mLib->fallible.llama_tokenize(
@@ -738,15 +840,25 @@ ResultStatus LlamaBackend::Generate(
 
     LOGV("{}: Sampling the generated probabilities to generate next token {}",
          __PRETTY_FUNCTION__, mModelGeneralName);
-    auto sampled = mLib->fallible.llama_sampler_sample(sampler.get(), ctx.get(),
-                                                       lastTokenLogitIndex);
-    if (sampled.isErr()) {
-      auto msg = nsFmtCString("{}: failed to sample {}{}", __PRETTY_FUNCTION__,
-                              mModelGeneralName, ErrorOrEmpty(sampled));
-      LOGE("{}", msg);
-      return mozilla::Err(Error{std::move(msg)});
+    if (grammar) {
+      auto sampled = SampleWithGrammar(sampler.get(), grammar.get(), ctx.get(),
+                                       vocab, grammarCandidates);
+      if (sampled.isErr()) {
+        return mozilla::Err(sampled.unwrapErr());
+      }
+      token = sampled.unwrap();
+    } else {
+      auto sampled = mLib->fallible.llama_sampler_sample(
+          sampler.get(), ctx.get(), lastTokenLogitIndex);
+      if (sampled.isErr()) {
+        auto msg =
+            nsFmtCString("{}: failed to sample {}{}", __PRETTY_FUNCTION__,
+                         mModelGeneralName, ErrorOrEmpty(sampled));
+        LOGE("{}", msg);
+        return mozilla::Err(Error{std::move(msg)});
+      }
+      token = *sampled;
     }
-    token = *sampled;
 
     // Sending the end of prompt once we get the first token to ensure
     // all operations are indeed completed.
