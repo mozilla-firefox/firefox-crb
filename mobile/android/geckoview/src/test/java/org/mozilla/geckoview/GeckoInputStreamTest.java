@@ -85,6 +85,18 @@ public class GeckoInputStreamTest {
     assertFalse(stream.shouldSuspend());
   }
 
+  @Test
+  public void readReturnsSingleBytes() throws IOException {
+    final TestStream stream = new TestStream();
+    stream.appendBuffer(new byte[0]);
+    stream.appendBuffer(new byte[] {(byte) 0xff, 1});
+    stream.sendEof();
+
+    assertEquals(0xff, stream.read());
+    assertEquals(1, stream.read());
+    assertEquals(-1, stream.read());
+  }
+
   private static final class BlockedRead extends Thread {
     final TestStream stream = new TestStream();
     int bytesRead;

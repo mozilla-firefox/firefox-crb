@@ -30,6 +30,7 @@ import org.mozilla.gecko.mozglue.JNIObject;
   /* package */ static final long RESUME_BUFFERED_BYTES = 2 * 1024 * 1024;
 
   private LinkedList<ByteBuffer> mBuffers = new LinkedList<>();
+  private final byte[] mSingleByte = new byte[1];
   private boolean mEOF;
   private boolean mClosed;
   private boolean mHaveError;
@@ -83,23 +84,7 @@ import org.mozilla.gecko.mozglue.JNIObject;
 
   @Override
   public synchronized int read() throws IOException {
-    ensureNotClosed();
-
-    final int expect = Integer.SIZE / 8;
-    final byte[] bytes = new byte[expect];
-
-    int count = 0;
-    while (count < expect) {
-      final int bytesRead = read(bytes, count, expect - count);
-      if (bytesRead < 0) {
-        return -1;
-      }
-
-      count += bytesRead;
-    }
-
-    final ByteBuffer buffer = ByteBuffer.wrap(bytes);
-    return buffer.getInt();
+    return read(mSingleByte, 0, 1) < 0 ? -1 : mSingleByte[0] & 0xff;
   }
 
   @Override
@@ -245,6 +230,11 @@ import org.mozilla.gecko.mozglue.JNIObject;
 
     if (mEOF) {
       throw new IllegalStateException("EOF, no more data expected");
+    }
+
+    // A read must not return 0 bytes, so an empty buffer is never queued.
+    if (buf.length == 0) {
+      return;
     }
 
     mBuffers.add(ByteBuffer.wrap(buf));
