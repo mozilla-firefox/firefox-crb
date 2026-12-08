@@ -57,8 +57,9 @@ To add a new message type to the Messaging Experiments schema:
 
    If your message requires `targeting`, you must add a targeting field.
 
-   If your message supports triggering, there is a definition you can reference
-   the `MessageTrigger` [shared definition](#shared-definitions).
+   If your message supports triggering, you can reference the `Trigger`
+   [shared definition](#shared-definitions). If it requires a trigger, reference
+   `TriggerRequired`.
 
    The `groups`, `frequency`, and `priority` fields will automatically be
    inherited by your message.
@@ -120,8 +121,10 @@ schema will be rewritten in the generated schema.
 The definitions listed in this file are:
 
 - `Message`, which defines the common fields present in each FxMS message;
-- `MessageTrigger`, which defines a method that may trigger the message to be
+- `Trigger`, which defines a method that may trigger the message to be
   presented to the user;
+- `TriggerRequired`, for when a message must have either `trigger` or
+  `triggers`;
 - `localizableText`, for when either a string or a string ID (for translation
   purposes) can be used; and
 - `localizedText`, for when a string ID is required.

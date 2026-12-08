@@ -69,9 +69,19 @@ targeting, use separate messages instead.
 - [`ipProtectionPanelClosed`](#ipprotectionpanelclosed)
 - [`ipProtectionBandwidthReset`](#ipprotectionbandwidthreset)
 - [`selectableProfilesUpdated`](#selectableprofilesupdated)
+- [`tabSwitch`](#tabswitch)
 - [`smartWindowNewTab`](#smartwindownewtab)
 - [`nimbusUpdate`](#nimbusupdate)
 - [`lastWindowClose`](#lastwindowclose)
+- [`splitViewUsed`](#splitviewused)
+- [`menuOpened`](#menuopened)
+- [`newtabMessageCheck`](#newtabmessagecheck)
+- [`momentsUpdate`](#momentsupdate)
+- [`toolbarBadgeUpdate`](#toolbarbadgeupdate)
+- [`selectableProfileCreated`](#selectableprofilecreated)
+- [`backgroundTask`](#backgroundtask)
+- [`feedbackThumbClick`](#feedbackthumbclick)
+- [`privateWindowBasicsLinkClick`](#privatewindowbasicslinkclick)
 
 ### `openArticleURL`
 
@@ -756,5 +766,93 @@ countdown; returning starts a fresh one.
 {
   trigger: { id: "splitViewUsed" },
   targeting: "splitViewCreateCount > 1"
+}
+```
+
+### `menuOpened`
+
+Fires when the user opens the app menu or the Firefox Accounts toolbar menu.
+Used for `menu_message` messages. A `source` context variable is set to
+`"app_menu"` or `"pxi_menu"`.
+
+```js
+{
+  trigger: { id: "menuOpened" },
+  template: "menu_message"
+}
+```
+
+### `newtabMessageCheck`
+
+Fires when about:newtab or about:home becomes visible. Used for `newtab_message`
+messages.
+
+```js
+{
+  trigger: { id: "newtabMessageCheck" },
+  template: "newtab_message"
+}
+```
+
+### `momentsUpdate`
+
+Requested for `update_action` messages at startup and every 5 minutes after.
+Deprecated, use [`nimbusUpdate`](#nimbusupdate) instead.
+
+### `toolbarBadgeUpdate`
+
+Requested for `toolbar_badge` messages when the toolbar badge hub initializes.
+
+```js
+{
+  trigger: { id: "toolbarBadgeUpdate" },
+  template: "toolbar_badge"
+}
+```
+
+### `selectableProfileCreated`
+
+Fires when the user finishes creating a new profile and the about:newprofile tab
+closes.
+
+```js
+{
+  trigger: { id: "selectableProfileCreated" }
+}
+```
+
+### `backgroundTask`
+
+Fires when a background task enables the Firefox Messaging System. A
+`defaultProfile` context variable holds a snapshot of targeting attributes from
+the default browsing profile.
+
+```js
+{
+  trigger: { id: "backgroundTask" },
+  template: "toast_notification"
+}
+```
+
+### `feedbackThumbClick`
+
+Requested for `spotlight` messages when the user clicks a Smart Window feedback
+thumbs up or thumbs down button. Use `params` to match one of them.
+
+```js
+{
+  trigger: { id: "feedbackThumbClick", params: ["thumbs-down"] },
+  template: "spotlight"
+}
+```
+
+### `privateWindowBasicsLinkClick`
+
+Fires when the user clicks the private window basics link on
+about:privatebrowsing.
+
+```js
+{
+  trigger: { id: "privateWindowBasicsLinkClick" }
 }
 ```
