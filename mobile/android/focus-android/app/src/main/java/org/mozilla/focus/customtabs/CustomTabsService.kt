@@ -13,4 +13,5 @@ import org.mozilla.focus.ext.components
 class CustomTabsService : AbstractCustomTabsService() {
     override val customTabsServiceStore: CustomTabsServiceStore by lazy { components.customTabsStore }
     override val engine: Engine by lazy { components.engine }
+    override val applicationScope by lazy { components.applicationScope }
 }

@@ -14,4 +14,5 @@ class CustomTabsService : AbstractCustomTabsService() {
     override val engine: Engine by lazy { components.engine }
     override val customTabsServiceStore: CustomTabsServiceStore by lazy { components.customTabsStore }
     override val relationChecker: RelationChecker by lazy { components.relationChecker }
+    override val applicationScope by lazy { components.applicationScope }
 }

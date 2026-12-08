@@ -11,4 +11,5 @@ import org.mozilla.fenix.ext.components
 class CustomTabsService : AbstractCustomTabsService() {
     override val engine: Engine by lazy { components.core.engine }
     override val customTabsServiceStore by lazy { components.core.customTabsStore }
+    override val applicationScope by lazy { components.applicationScope }
 }
