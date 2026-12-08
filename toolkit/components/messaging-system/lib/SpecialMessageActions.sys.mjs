@@ -58,6 +58,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/migration/MigrationUtils.sys.mjs",
   ON_SERVICE_ENABLED_NOTIFICATION:
     "resource://gre/modules/FxAccountsCommon.sys.mjs",
+  OnDeviceModelManager:
+    // eslint-disable-next-line mozilla/no-browser-refs-in-toolkit
+    "moz-src:///browser/components/preferences/OnDeviceModelManager.sys.mjs",
   PlacesTransactions: "resource://gre/modules/PlacesTransactions.sys.mjs",
   // eslint-disable-next-line mozilla/no-browser-refs-in-toolkit
   PlacesUIUtils: "moz-src:///browser/components/places/PlacesUIUtils.sys.mjs",
@@ -1335,6 +1338,15 @@ export const SpecialMessageActions = {
         await Services.prefs.setStringPref(
           "browser.ml.chat.provider",
           action.data.value
+        );
+        break;
+      }
+      case "SET_AI_CONTROL_DEFAULT": {
+        if (Services.prefs.prefIsLocked("browser.ai.control.default")) {
+          break;
+        }
+        await lazy.OnDeviceModelManager.updateAiControlDefault(
+          action.data?.state
         );
         break;
       }
