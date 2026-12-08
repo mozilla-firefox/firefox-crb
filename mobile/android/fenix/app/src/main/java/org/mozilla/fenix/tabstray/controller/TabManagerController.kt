@@ -26,7 +26,6 @@ import mozilla.components.concept.engine.utils.ABOUT_HOME_URL
 import mozilla.components.feature.accounts.push.CloseTabsUseCases
 import mozilla.components.feature.downloads.ui.DownloadCancelDialogFragment
 import mozilla.components.feature.tabdata.coordinator.TabDataCoordinator
-import mozilla.components.feature.tabdata.coordinator.currentTabSettings
 import mozilla.components.feature.tabs.TabsUseCases
 import mozilla.components.lib.state.DelicateAction
 import mozilla.components.service.fxa.manager.FxaAccountManager
@@ -50,7 +49,6 @@ import org.mozilla.fenix.ext.DEFAULT_ACTIVE_DAYS
 import org.mozilla.fenix.ext.nav
 import org.mozilla.fenix.ext.openToBrowser
 import org.mozilla.fenix.ext.potentialInactiveTabs
-import org.mozilla.fenix.ext.removeAllActiveNormalTabs
 import org.mozilla.fenix.home.HomeScreenViewModel.Companion.ALL_ACTIVE_NORMAL_TABS
 import org.mozilla.fenix.home.HomeScreenViewModel.Companion.ALL_NORMAL_TABS
 import org.mozilla.fenix.home.HomeScreenViewModel.Companion.ALL_PRIVATE_TABS
@@ -181,7 +179,8 @@ interface TabManagerController : SyncedTabsController, InactiveTabsController, T
  * @param appStore [AppStore] used to dispatch any [AppAction].
  * @param tabsTrayStore [TabsTrayStore] used to read/update the [TabsTrayState].
  * @param browserStore [BrowserStore] used to read/update the current [BrowserState].
- * @param tabDataCoordinator [TabDataCoordinator] used to read the tab-related user settings.
+ * @param tabDataCoordinator [TabDataCoordinator] used to read the tab-related user settings, and for removing tabs
+ *   while accounting for tab groups.
  * @param settings [Settings] used to update any user preferences.
  * @param browsingModeManager [BrowsingModeManager] used to read/update the current [BrowsingMode].
  * @param navController [NavController] used to navigate away from the tab manager.
@@ -747,11 +746,10 @@ class DefaultTabManagerController(
         val tabsCount =
             when (sessionId) {
                 ALL_NORMAL_TABS -> browserStore.state.normalTabs.size.also { tabsUseCases.removeNormalTabs() }
-                ALL_ACTIVE_NORMAL_TABS ->
-                    tabsUseCases.removeAllActiveNormalTabs(
-                        state = browserStore.state,
-                        inactiveTabsEnabled = tabDataCoordinator.currentTabSettings.inactiveTabsEnabled,
-                    )
+                ALL_ACTIVE_NORMAL_TABS -> {
+                    val result = tabDataCoordinator.closeAllNormalTabs(includeInactiveTabs = false)
+                    result.removedTabCount
+                }
                 ALL_PRIVATE_TABS -> browserStore.state.privateTabs.size.also { tabsUseCases.removePrivateTabs() }
                 else -> return
             }
