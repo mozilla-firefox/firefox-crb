@@ -28,6 +28,7 @@ struct ClientMetadata;
 class EstimateGroupUsageParams;
 class EstimateParams;
 class GetFullOriginMetadataParams;
+class GetOriginDirectoryPathParams;
 class NormalOriginOperationBase;
 class OriginDirectoryLock;
 struct OriginMetadata;
@@ -134,6 +135,10 @@ RefPtr<ResolvableNormalOriginOp<bool>> CreateInitializeTemporaryClientOp(
 RefPtr<QuotaRequestBase> CreateGetFullOriginMetadataOp(
     MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
     const GetFullOriginMetadataParams& aParams);
+
+RefPtr<QuotaRequestBase> CreateGetOriginDirectoryPathOp(
+    MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,
+    const GetOriginDirectoryPathParams& aParams);
 
 RefPtr<ResolvableNormalOriginOp<uint64_t>> CreateGetCachedOriginUsageOp(
     MovingNotNull<RefPtr<QuotaManager>> aQuotaManager,

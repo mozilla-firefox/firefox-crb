@@ -23,6 +23,11 @@ struct GetFullOriginMetadataResponse
   FullOriginMetadata? maybeFullOriginMetadata;
 };
 
+struct GetOriginDirectoryPathResponse
+{
+  nsString path;
+};
+
 struct PersistedResponse
 {
   bool persisted;
@@ -43,6 +48,7 @@ union RequestResponse
   nsresult;
   StorageNameResponse;
   GetFullOriginMetadataResponse;
+  GetOriginDirectoryPathResponse;
   PersistedResponse;
   PersistResponse;
   EstimateResponse;

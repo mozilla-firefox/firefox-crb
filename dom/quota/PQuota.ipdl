@@ -77,6 +77,12 @@ struct GetFullOriginMetadataParams
   PrincipalInfo principalInfo;
 };
 
+struct GetOriginDirectoryPathParams
+{
+  PersistenceType persistenceType;
+  PrincipalInfo principalInfo;
+};
+
 struct ClearResetOriginParams
 {
   PrincipalInfo principalInfo;
@@ -110,6 +116,7 @@ union RequestParams
 {
   StorageNameParams;
   GetFullOriginMetadataParams;
+  GetOriginDirectoryPathParams;
   PersistedParams;
   PersistParams;
   EstimateParams;

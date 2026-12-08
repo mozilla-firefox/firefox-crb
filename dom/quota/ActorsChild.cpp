@@ -210,6 +210,10 @@ mozilla::ipc::IPCResult QuotaRequestChild::Recv__delete__(
       HandleResponse(aResponse.get_GetFullOriginMetadataResponse());
       break;
 
+    case RequestResponse::TGetOriginDirectoryPathResponse:
+      HandleResponse(aResponse.get_GetOriginDirectoryPathResponse().path());
+      break;
+
     case RequestResponse::TPersistedResponse:
       HandleResponse(aResponse.get_PersistedResponse().persisted());
       break;
