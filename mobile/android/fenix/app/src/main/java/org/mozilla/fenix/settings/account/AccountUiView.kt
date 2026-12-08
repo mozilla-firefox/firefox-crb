@@ -10,7 +10,9 @@ import androidx.preference.PreferenceFragmentCompat
 import kotlinx.coroutines.CoroutineScope
 import mozilla.components.concept.fetch.Client
 import mozilla.components.concept.sync.Profile
+import mozilla.components.service.fxa.manager.AccountState
 import mozilla.components.service.fxa.manager.FxaAccountManager
+import mozilla.components.service.fxa.store.SyncStore
 import org.mozilla.fenix.R
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.settings.requirePreference
@@ -19,6 +21,7 @@ class AccountUiView(
     fragment: PreferenceFragmentCompat,
     private val scope: CoroutineScope,
     private val accountManager: FxaAccountManager,
+    private val syncStore: SyncStore,
     private val httpClient: Client,
 ) {
 
@@ -49,6 +52,9 @@ class AccountUiView(
         val accountIsHealthy = account != null && !needsReauth
         val showAccountErrorCard = newUiEnabled && account != null && needsReauth
 
+        val syncStoreState = syncStore.state
+        val hasRestoredIdentity = syncStoreState.accountState == AccountState.RestoredIdentity
+
         accountErrorCard.isVisible = showAccountErrorCard
 
         // Signed-in or showing an authentication error in the new UI.
@@ -62,13 +68,14 @@ class AccountUiView(
             accountPreferenceCategory.isVisible = true
 
             // Signed-in, need to re-authenticate.
-        } else if (account != null && needsReauth) {
+        } else if (account != null || hasRestoredIdentity) {
             preferenceFirefoxAccount.isVisible = false
             preferenceFirefoxAccountAuthError.isVisible = true
             accountPreferenceCategory.isVisible = true
 
             preferenceSignInPromo.isVisible = false
 
+            // A restored identity does not provide profile data.
             preferenceFirefoxAccountAuthError.email = profile?.email
 
             // Signed-out.
