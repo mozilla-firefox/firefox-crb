@@ -467,6 +467,7 @@ FormattedChatResult LlamaBackend::FormatChat(
 
   ChatTemplateParams params{};
   params.mAddAssistant = aOptions.mAddAssistant;
+  params.mReasoning = aOptions.mReasoning;
   auto applied = mLib->fallible.ApplyChatTemplate(
       mChatTemplates.get(), mModel.get(), chatMessages.Elements(),
       chatMessages.Length(), &params);
@@ -480,10 +481,42 @@ FormattedChatResult LlamaBackend::FormatChat(
   auto destroyChat = MakeScopeExit([&] { mLib->DestroyFormattedChat(chat); });
   LlamaFormattedChat formatted;
   formatted.mPrompt = mLib->FormattedChatPrompt(chat);
+  if (aOptions.mReasoning) {
+    auto fail = [&](const char* aReason) {
+      auto msg = nsFmtCString("{}: {}", __PRETTY_FUNCTION__, aReason);
+      LOGE("{}", msg);
+      return FormattedChatResult(Error{std::move(msg)});
+    };
+    if (!mLib->FormattedChatSupportsReasoning(chat)) {
+      return fail("the chat template has no reasoning to turn on");
+    }
+    const nsDependentCString start(mLib->FormattedChatReasoningStart(chat));
+    const nsDependentCString end(mLib->FormattedChatReasoningEnd(chat));
+    if (!mLib->FormattedChatReasoningIsOpen(chat)) {
+      formatted.mPrompt.Append(start);
+    }
+    Maybe<llama_token> endToken = SingleToken(end);
+    if (!endToken) {
+      return fail("the end of the reasoning is not a token of its own");
+    }
+    formatted.mReasoning = Some(LlamaReasoningFormat{*endToken});
+  }
 
   LOGD("{}: Successfully formatted chat", __PRETTY_FUNCTION__);
 
   return FormattedChatResult(std::move(formatted));
+}
+
+Maybe<llama_token> LlamaBackend::SingleToken(const nsACString& aText) {
+  const llama_vocab* vocab = mLib->llama_model_get_vocab(mModel.get());
+  llama_token tokens[2];
+  auto count =
+      mLib->fallible.llama_tokenize(vocab, aText.BeginReading(), aText.Length(),
+                                    tokens, std::size(tokens), false, true);
+  if (count.isErr() || *count != 1) {
+    return Nothing();
+  }
+  return Some(tokens[0]);
 }
 
 LlamaBackend::SamplerResult LlamaBackend::InitializeSampler(
@@ -654,6 +687,42 @@ mozilla::Result<llama_token, Error> LlamaBackend::SampleWithGrammar(
   return *token;
 }
 
+namespace {
+
+class ReasoningSplitter {
+ public:
+  explicit ReasoningSplitter(llama_token aEnd) : mEnd(aEnd) {}
+
+  bool IsReasoning() const { return mPart == Part::Reasoning; }
+
+  LlamaChatPhase Split(llama_token aToken, nsCString& aPiece) {
+    switch (mPart) {
+      case Part::Reasoning:
+        if (aToken == mEnd) {
+          mPart = Part::AnswerStart;
+        }
+        return LlamaChatPhase::Reasoning;
+      case Part::AnswerStart:
+        aPiece.Trim(" \t\r\n", true, false);
+        if (!aPiece.IsEmpty()) {
+          mPart = Part::Answer;
+        }
+        return LlamaChatPhase::Generation;
+      case Part::Answer:
+        return LlamaChatPhase::Generation;
+    }
+    MOZ_CRASH("bad Part");
+  }
+
+ private:
+  enum class Part : uint8_t { Reasoning, AnswerStart, Answer };
+
+  const llama_token mEnd;
+  Part mPart = Part::Reasoning;
+};
+
+}  // namespace
+
 ResultStatus LlamaBackend::Generate(
     const LlamaChatOptions& aOptions,
     std::function<ResultStatus(const LlamaChatResponse&)> aTokenCallback,
@@ -708,6 +777,11 @@ ResultStatus LlamaBackend::Generate(
       LOGE("{}", msg);
       return mozilla::Err(Error{std::move(msg)});
     }
+  }
+
+  Maybe<ReasoningSplitter> reasoning;
+  if (aOptions.mReasoning) {
+    reasoning.emplace(aOptions.mReasoning->mEnd);
   }
 
   auto tokenize = [&](llama_token* aTokens, int32_t aMaxTokens) {
@@ -827,7 +901,7 @@ ResultStatus LlamaBackend::Generate(
 
     LOGV("{}: Sampling the generated probabilities to generate next token {}",
          __PRETTY_FUNCTION__, mModelGeneralName);
-    if (grammar) {
+    if (grammar && !(reasoning && reasoning->IsReasoning())) {
       auto sampled = SampleWithGrammar(sampler.get(), grammar.get(), ctx.get(),
                                        vocab, grammarCandidates);
       if (sampled.isErr()) {
@@ -898,10 +972,12 @@ ResultStatus LlamaBackend::Generate(
     }
     buffer.SetLength(*n);
 
+    const LlamaChatPhase phase = reasoning ? reasoning->Split(token, buffer)
+                                           : LlamaChatPhase::Generation;
+
     LOGV("{}: Sending the generated token to the callback {}",
          __PRETTY_FUNCTION__, mModelGeneralName);
-    auto onTokenResult =
-        onToken(std::move(buffer), {token}, LlamaChatPhase::Generation, false);
+    auto onTokenResult = onToken(std::move(buffer), {token}, phase, false);
     if (onTokenResult.isErr()) {
       LOGE("{}", onTokenResult.inspectErr().mMessage);
       return onTokenResult;
