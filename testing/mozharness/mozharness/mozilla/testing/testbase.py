@@ -618,6 +618,19 @@ You can set this by specifying --test-url URL
                     if gtest_symbols_url:
                         self.download_unpack(gtest_symbols_url, self.symbols_path)
 
+    def _is_artifact_build(self):
+        dirs = self.query_abs_dirs()
+        mozinfo_path = os.path.join(
+            dirs.get(
+                "abs_test_install_dir", os.path.join(dirs["abs_work_dir"], "tests")
+            ),
+            "mozinfo.json",
+        )
+        if not os.path.isfile(mozinfo_path):
+            return False
+        with open(mozinfo_path) as f:
+            return json.load(f).get("artifact", False)
+
     def download_and_extract(self, extract_dirs=None, suite_categories=None):
         """
         download and extract test zip / download installer
@@ -659,6 +672,9 @@ You can set this by specifying --test-url URL
 
         self._download_installer()
         if self.config.get("download_symbols"):
+            if self._is_artifact_build():
+                self.info("Artifact builds have no crash symbols, not downloading them")
+                return
             self._download_and_extract_symbols(
                 include_gtest="gtest" in (suite_categories or [])
             )
