@@ -3463,12 +3463,17 @@ const DOH_HEURISTIC_REASONS = {
   nrpt: { l10nId: "preferences-doh-heuristic-nrpt" },
 };
 
+const DOH_OFF_REASONS = {
+  manuallyDisabled: { l10nId: "preferences-doh-off-reason-manual" },
+  incomplete: { l10nId: "preferences-doh-off-reason-pending" },
+};
+
 /**
- * @param {{l10nId: string, supportPage?: string}} reason
+ * @param {{l10nId: string, l10nArgs?: object, supportPage?: string}} reason
  * @returns {object} A list item option for the status box.
  */
-function dohOffReasonListItem({ l10nId, supportPage }) {
-  let options = [{ control: "span", l10nId }];
+function dohOffReasonListItem({ l10nId, l10nArgs = {}, supportPage }) {
+  let options = [{ control: "span", l10nId, l10nArgs }];
   if (supportPage) {
     options.push(
       { control: "span", controlAttrs: { ".textContent": " " } },
@@ -3493,35 +3498,32 @@ function getDoHOffReasons(mode) {
   if (mode == Ci.nsIDNSService.MODE_TRROFF) {
     return [{ l10nId: "preferences-doh-off-reason-user" }];
   }
-  switch (reason) {
-    case "rollback": {
-      let region = Services.prefs.getStringPref("doh-rollout.home-region", "");
-      if (!region) {
-        return [{ l10nId: "preferences-doh-off-reason-region-unknown" }];
-      }
-      return [
-        {
-          l10nId: "preferences-doh-off-reason-region",
-          l10nArgs: {
-            region: new Intl.DisplayNames(undefined, { type: "region" }).of(
-              region
-            ),
-          },
-        },
-      ];
-    }
-    case "manuallyDisabled":
-      return [{ l10nId: "preferences-doh-off-reason-manual" }];
-    case "incomplete":
-      return [{ l10nId: "preferences-doh-off-reason-pending" }];
-    case "disabled": {
-      let reasons = trippedHeuristics
-        .map(heuristic => DOH_HEURISTIC_REASONS[heuristic])
-        .filter(Boolean);
-      return reasons.length ? reasons : null;
-    }
+  let reasons = [];
+  if (!lazy.DoHConfigController.currentConfig.enabled) {
+    let homeRegion = Services.prefs.getStringPref(
+      "doh-rollout.home-region",
+      ""
+    );
+    reasons.push(
+      homeRegion
+        ? {
+            l10nId: "preferences-doh-off-reason-region",
+            l10nArgs: {
+              region: new Intl.DisplayNames(undefined, { type: "region" }).of(
+                homeRegion
+              ),
+            },
+          }
+        : { l10nId: "preferences-doh-off-reason-region-unknown" }
+    );
   }
-  return null;
+  reasons.push(
+    ...(reason == "disabled"
+      ? trippedHeuristics.map(heuristic => DOH_HEURISTIC_REASONS[heuristic])
+      : [DOH_OFF_REASONS[reason]]
+    ).filter(Boolean)
+  );
+  return reasons.length ? reasons : null;
 }
 
 /**

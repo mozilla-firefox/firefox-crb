@@ -5,11 +5,15 @@ requestLongerTimeout(4);
 ChromeUtils.defineESModuleGetters(this, {
   DoHConfigController: "moz-src:///toolkit/components/doh/DoHConfig.sys.mjs",
   DoHController: "moz-src:///toolkit/components/doh/DoHController.sys.mjs",
+  DoHDiscovery: "moz-src:///toolkit/components/doh/DoHDiscovery.sys.mjs",
   DoHTestUtils: "resource://testing-common/DoHTestUtils.sys.mjs",
 });
 
 const { MockRegistrar } = ChromeUtils.importESModule(
   "resource://testing-common/MockRegistrar.sys.mjs"
+);
+const { sinon } = ChromeUtils.importESModule(
+  "resource://testing-common/Sinon.sys.mjs"
 );
 
 const gDNSOverride = Cc[
@@ -20,10 +24,14 @@ const TRR_MODE_PREF = "network.trr.mode";
 const TRR_URI_PREF = "network.trr.uri";
 const TRR_CUSTOM_URI_PREF = "network.trr.custom_uri";
 const FIRST_RESOLVER_VALUE = DoHTestUtils.providers[0].uri;
+const DDR_USE_RESOLVER_PREF = "network.trr.ddr.use_resolver";
+const DDR_HOST = "ddr.example.com";
+const DDR_URI = `https://${DDR_HOST}/dns-query`;
 
 // See bug 1741554. Override the IP to a local address so that any background
 // connection attempts to the DoH endpoint don't try to reach a real server.
 gDNSOverride.addIPOverride("mozilla.cloudflare-dns.com", "127.0.0.1");
+gDNSOverride.addIPOverride(DDR_HOST, "127.0.0.1");
 
 Services.prefs.setStringPref("network.trr.confirmationNS", "skip");
 
@@ -154,26 +162,26 @@ add_task(async function testStatusBoxRedesignPane() {
   await resetPrefs();
   await withStatusBox(async statusBox => {
     // [l10nId, l10nArgs, supportPage] of each reason shown.
+    function shownReason(span, supportPage) {
+      return [
+        span.getAttribute("data-l10n-id"),
+        JSON.parse(span.getAttribute("data-l10n-args") || "{}"),
+        supportPage,
+      ];
+    }
+
     function shownReasons() {
       let list = statusBox.querySelector("ul[slot=message]");
       if (list) {
-        return [...list.children].map(item => [
-          item.firstElementChild.getAttribute("data-l10n-id"),
-          {},
-          item.querySelector("a")?.getAttribute("support-page") ?? "",
-        ]);
+        return [...list.children].map(item =>
+          shownReason(
+            item.firstElementChild,
+            item.querySelector("a")?.getAttribute("support-page") ?? ""
+          )
+        );
       }
       let message = statusBox.querySelector("span[slot=message]");
-      if (!message) {
-        return [];
-      }
-      return [
-        [
-          message.getAttribute("data-l10n-id"),
-          JSON.parse(message.getAttribute("data-l10n-args") || "{}"),
-          statusBox.supportPage,
-        ],
-      ];
+      return message ? [shownReason(message, statusBox.supportPage)] : [];
     }
 
     async function checkReasons(reasons) {
@@ -193,32 +201,76 @@ add_task(async function testStatusBoxRedesignPane() {
     DoHController._setOffReason("rollback");
     await checkReasons([["preferences-doh-off-reason-region-unknown", {}, ""]]);
 
+    let regionReason = [
+      "preferences-doh-off-reason-region",
+      { region: "Germany" },
+      "",
+    ];
     Services.prefs.setStringPref("doh-rollout.home-region", "DE");
     DoHController._setOffReason("rollback");
-    await checkReasons([
-      ["preferences-doh-off-reason-region", { region: "Germany" }, ""],
-    ]);
+    await checkReasons([regionReason]);
 
-    DoHController._setOffReason("manuallyDisabled");
-    await checkReasons([["preferences-doh-off-reason-manual", {}, ""]]);
+    let canaryReason = ["preferences-doh-heuristic-canary", {}, "doh-status"];
 
-    DoHController._setOffReason("incomplete");
-    await checkReasons([["preferences-doh-off-reason-pending", {}, ""]]);
+    // [_setOffReason() arguments, reasons shown]
+    let offReasons = [
+      [["manuallyDisabled"], [["preferences-doh-off-reason-manual", {}, ""]]],
+      [["incomplete"], [["preferences-doh-off-reason-pending", {}, ""]]],
+      [[null], []],
+      [["disabled"], []],
+      [["disabled", ["canary"]], [canaryReason]],
+      [
+        ["disabled", ["vpn", "nrpt", "thirdPartyRoots"]],
+        [
+          ["preferences-doh-heuristic-vpn", {}, "doh-status"],
+          ["preferences-doh-heuristic-nrpt", {}, ""],
+        ],
+      ],
+      [["disabled", ["thirdPartyRoots"]], []],
+    ];
+    async function checkOffReasons(shownFirst) {
+      for (let [args, reasons] of offReasons) {
+        DoHController._setOffReason(...args);
+        await checkReasons([...shownFirst, ...reasons]);
+      }
+    }
+    await checkOffReasons([regionReason]);
 
-    DoHController._setOffReason(null);
-    await checkReasons([]);
+    info("A designated resolver in use is shown as the provider, no reasons");
+    let sandbox = sinon.createSandbox();
+    try {
+      sandbox.stub(DoHDiscovery, "discover").resolves({ uri: DDR_URI });
+      sandbox.stub(DoHDiscovery, "verify").resolves(true);
+      Services.prefs.setBoolPref(DDR_USE_RESOLVER_PREF, true);
+      DoHController._setOffReason("disabled", ["canary"]);
+      await checkReasons([regionReason, canaryReason]);
+      await DoHController.runDDR();
+      await TestUtils.waitForCondition(
+        () =>
+          statusBox.getAttribute("data-l10n-id") ==
+            "preferences-doh-status-item-active" &&
+          JSON.parse(statusBox.getAttribute("data-l10n-args")).name == DDR_HOST,
+        "waiting for the designated resolver to be shown as the provider"
+      );
+      Assert.deepEqual(shownReasons(), []);
+    } finally {
+      sandbox.restore();
+      Services.prefs.clearUserPref(DDR_USE_RESOLVER_PREF);
+      Services.prefs.clearUserPref("doh-rollout.mode");
+      // Restores the TRR URI set by setDetectedTrrURI().
+      Services.obs.notifyObservers(
+        null,
+        "network:link-status-changed",
+        "changed"
+      );
+    }
 
-    DoHController._setOffReason("disabled", ["vpn"]);
-    await checkReasons([["preferences-doh-heuristic-vpn", {}, "doh-status"]]);
-
-    DoHController._setOffReason("disabled", ["vpn", "nrpt", "thirdPartyRoots"]);
-    await checkReasons([
-      ["preferences-doh-heuristic-vpn", {}, "doh-status"],
-      ["preferences-doh-heuristic-nrpt", {}, ""],
-    ]);
-
-    DoHController._setOffReason("disabled", ["thirdPartyRoots"]);
-    await checkReasons([]);
+    info("With a DoH rollout in the home region, no region reason is shown");
+    Services.prefs.setBoolPref("doh-rollout.disable-heuristics", true);
+    let reloaded = TestUtils.topicObserved("doh:controller-reloaded");
+    Services.prefs.setBoolPref("doh-rollout.enabled", true);
+    await reloaded;
+    await checkOffReasons([]);
 
     Services.prefs.setIntPref(TRR_MODE_PREF, Ci.nsIDNSService.MODE_TRROFF);
     await checkReasons([["preferences-doh-off-reason-user", {}, ""]]);

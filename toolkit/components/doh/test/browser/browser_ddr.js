@@ -130,10 +130,14 @@ add_task(async function test_ddr_failing_heuristics() {
   discoverStub.resolves(discovered());
   verifyStub.resolves(true);
 
-  await startDDR();
+  await waitForOffReason(startDDR, "disabled", ["zscalerCanary"]);
   await ensureTRRMode(0);
   Assert.ok(discoverStub.notCalled, "no discovery when heuristics fail");
+
   setPassingHeuristics();
+  simulateNetworkChange();
+  await ensureTRRMode(2);
+  checkOffReason(null);
 });
 
 add_task(async function test_ddr_policy_off_reason() {
