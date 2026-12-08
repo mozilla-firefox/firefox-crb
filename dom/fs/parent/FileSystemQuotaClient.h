@@ -46,8 +46,7 @@ class FileSystemQuotaClient : public quota::Client {
   void OnOriginClearCompleted(
       const quota::OriginMetadata& aOriginMetadata) override;
 
-  void OnRepositoryClearCompleted(
-      quota::PersistenceType aPersistenceType) override;
+  void OnPrivateRepositoryClearCompleted() override;
 
   void ReleaseIOThreadObjects() override;
 

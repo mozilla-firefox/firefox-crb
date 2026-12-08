@@ -1514,7 +1514,7 @@ nsresult ClearPrivateRepositoryOp::DoDirectoryWork(
 
   aQuotaManager.RemoveQuotaForRepository(PERSISTENCE_TYPE_PRIVATE);
 
-  aQuotaManager.RepositoryClearCompleted(PERSISTENCE_TYPE_PRIVATE);
+  aQuotaManager.PrivateRepositoryClearCompleted();
 
   return NS_OK;
 }

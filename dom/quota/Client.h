@@ -147,7 +147,10 @@ class Client {
   virtual void OnOriginClearCompleted(
       const OriginMetadata& aOriginMetadata) = 0;
 
-  virtual void OnRepositoryClearCompleted(PersistenceType aPersistenceType) = 0;
+  // Called after the private repository, which holds the private browsing
+  // data of all origins, has been cleared. It is the only repository that is
+  // cleared as a whole.
+  virtual void OnPrivateRepositoryClearCompleted() = 0;
 
   virtual void ReleaseIOThreadObjects() = 0;
 
