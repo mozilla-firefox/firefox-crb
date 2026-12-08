@@ -6,7 +6,7 @@ export const getOpenedURLs = state => state.tabs.urls;
 
 // Return the list of source objects which are opened.
 // i.e. sources which have a tab currently opened.
-export const getOpenedSources = state => state.tabs.openedSources;
+export const getOpenedSources = state => state.tabs.openedSourceLocations;
 
 export const getPrettyPrintedURLs = state => state.tabs.prettyPrintedURLs;
 
