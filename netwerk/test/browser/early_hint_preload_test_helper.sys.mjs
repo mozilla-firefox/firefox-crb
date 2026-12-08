@@ -116,7 +116,9 @@ export async function test_preload_hint_and_request(input, expected_results) {
     input.csp_in_early_hint
       ? "&csp_in_early_hint=" + input.csp_in_early_hint
       : ""
-  }${input.host ? "&host=" + input.host : ""}`;
+  }${input.host ? "&host=" + input.host : ""}${
+    input.nocache ? "&nocache=1" : ""
+  }${input.typed ? "&typed=1" : ""}`;
 
   await BrowserTestUtils.openNewForegroundTab(gBrowser, requestUrl, true);
 

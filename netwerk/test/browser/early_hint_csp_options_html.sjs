@@ -14,7 +14,9 @@ function handleRequest(request, response) {
     Ci.nsIUUIDGenerator
   );
   let uuid = uuidGenerator.generateUUID().toString();
-  let url = `early_hint_pixel.sjs?as=${asset}&uuid=${uuid}`;
+  let url = `early_hint_pixel.sjs?as=${asset}&uuid=${uuid}${
+    qs.has("nocache") ? "&nocache" : ""
+  }${qs.has("typed") ? "&typed" : ""}`;
   if (host) {
     url = host + url;
   }
