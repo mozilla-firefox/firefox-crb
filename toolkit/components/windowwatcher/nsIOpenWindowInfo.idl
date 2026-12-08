@@ -40,7 +40,7 @@ interface nsIBrowsingContextReadyCallback : nsISupports
  * new content windows. This object is used to correctly create new initial
  * content documents when creating a new window.
  */
-[scriptable, builtinclass, uuid(30359edb-126c-4f65-ae80-07fb158697f9)]
+[scriptable, builtinclass, uuid(7b9b0fcb-0492-4d86-a222-cd7ac662df30)]
 interface nsIOpenWindowInfo : nsISupports {
   /** BrowsingContext which requested the creation of this new window */
   [infallible]
@@ -101,6 +101,12 @@ interface nsIOpenWindowInfo : nsISupports {
    */
   [notxpcom, nostdcall, binaryname(BaseUriToInheritForAboutBlank)]
   nsIURI binaryGetBaseUriToInheritForAboutBlank();
+
+  /**
+   * The URI which the opener is about to load into the new window, if any.
+   */
+  [notxpcom, nostdcall, binaryname(CreationURI)]
+  nsIURI binaryGetCreationURI();
 
   /**
    * The CSP to inherit into the initial about:blank.
