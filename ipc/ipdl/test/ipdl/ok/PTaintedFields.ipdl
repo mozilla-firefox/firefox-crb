@@ -1,0 +1,47 @@
+//expect: PTaintedFieldsParent.cpp: maybe__a = IPC::ReadParam<Tainted<LoadArgs>>
+//expect: PTaintedFieldsParent.cpp: maybe__b = IPC::ReadParam<Tainted<nsTArray<PrincipalArgs>>>
+//expect: PTaintedFieldsChild.cpp: maybe__a = IPC::ReadParam<LoadArgs>
+//expect: PTaintedFields.h: class PrincipalArgsValidator {
+//expect: PTaintedFields.h: virtual bool ValidatePrincipal(mozilla::NotNull<::nsIPrincipal*> aPrincipal) = 0;
+//expect: PTaintedFields.h: virtual ::PrincipalArgsValidator& ValidatorForLoading() = 0;
+//expect: PTaintedFields.h: virtual ::PrincipalArgsValidator& ValidatorForRedirectChain() = 0;
+//expect: PTaintedFields.h: virtual ::PrincipalArgsValidator& ValidatorForPrincipalArgs() = 0;
+//expect: PTaintedFields.h: virtual bool ValidateTriggering(::nsIPrincipal* aTriggering) = 0;
+//expect: PTaintedFields.h: virtual bool ValidatensIPrincipal(mozilla::NotNull<::nsIPrincipal*> ansIPrincipal) = 0;
+//expect: PTaintedFieldsParent.cpp: maybe__c = IPC::ReadParam<OnlyPassback>
+//expect: PTaintedFields.h: [[nodiscard]] mozilla::Result<LoadArgs, nsCString> ValidateTaintedFields(
+//expect: PTaintedFields.cpp: mozilla::Result<mozilla::Ok, nsCString> ValidateTaintedFields(
+
+[RefCounted, Tainted] using class nsIPrincipal from "nsIPrincipal.h";
+
+struct PrincipalArgs {
+    nsIPrincipal principal;
+    uint32_t flags;
+};
+
+union PrincipalOrArgs {
+    nsIPrincipal;
+    PrincipalArgs;
+    int;
+};
+
+struct LoadArgs {
+    nullable nsIPrincipal triggering;
+    PrincipalArgs? loading;
+    PrincipalArgs[] redirectChain;
+    PrincipalOrArgs topLevel;
+    [NoTaint=passback] nsIPrincipal loadingPrincipalFromParent;
+    nsCString url;
+};
+
+struct OnlyPassback {
+    [NoTaint=passback] nsIPrincipal principal;
+};
+
+[ChildProc=any]
+protocol PTaintedFields {
+parent:
+    async Foo(LoadArgs a, PrincipalArgs[] b, OnlyPassback c);
+child:
+    async Bar(LoadArgs a);
+};
