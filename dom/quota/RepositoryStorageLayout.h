@@ -51,6 +51,17 @@ class RepositoryStorageLayout final : public StorageLayout {
 
   nsresult RemoveRepository(PersistenceType aPersistenceType) override;
 
+  Result<OriginMetadata, nsresult> GetOriginMetadata(
+      nsIFile& aOriginDirectory) override;
+
+  Result<std::pair<FullOriginMetadata, bool>, nsresult>
+  LoadFullOriginMetadataWithRestoreAndStatus(
+      nsIFile& aOriginDirectory) override;
+
+  nsresult PersistOriginMetadata(
+      nsIFile& aOriginDirectory,
+      const FullOriginMetadata& aFullOriginMetadata) override;
+
  private:
   Result<nsCOMPtr<nsIFile>, nsresult> GetRepositoryDirectory(
       PersistenceType aPersistenceType) const;

@@ -1170,6 +1170,15 @@ class QuotaManager final : public BackgroundThreadObject {
 
   Result<bool, nsresult> EnsureRepositoryOriginDirectory(nsIFile& aDirectory);
 
+  Result<OriginMetadata, nsresult> GetRepositoryOriginMetadata(
+      nsIFile* aDirectory);
+
+  Result<std::pair<FullOriginMetadata, bool /* restore status */>, nsresult>
+  LoadRepositoryFullOriginMetadataWithRestoreAndStatus(nsIFile* aDirectory);
+
+  nsresult WriteRepositoryDirectoryMetadata2(
+      nsIFile& aDirectory, const FullOriginMetadata& aFullOriginMetadata);
+
   Result<nsCString, nsresult> EnsureStorageOriginFromOrigin(
       const nsACString& aOrigin);
 
