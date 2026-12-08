@@ -14,7 +14,7 @@ protocol PClientNavigateOp
   manager PClientManager;
 
 parent:
-  async __delete__(ClientOpResult aResult);
+  async __delete__([NoTaint="TODO"] ClientOpResult aResult);
 };
 
 } // namespace dom

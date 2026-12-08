@@ -18,7 +18,7 @@ protocol PFetchEventOpProxy {
                  uint32_t aColumnNumber, nsCString aMessageName,
                  nsString[] aParams);
 
-  async RespondWith(ChildToParentFetchEventRespondWithResult aResult);
+  async RespondWith([NoTaint="TODO"] ChildToParentFetchEventRespondWithResult aResult);
 
   async __delete__(ServiceWorkerFetchEventOpResult aResult);
 

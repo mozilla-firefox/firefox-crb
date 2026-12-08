@@ -21,7 +21,7 @@ protocol PClientHandle
 parent:
   async Teardown();
 
-  async PClientHandleOp(ClientOpConstructorArgs aArgs);
+  async PClientHandleOp([NoTaint="TODO"] ClientOpConstructorArgs aArgs);
 
 child:
   async ExecutionReady(IPCClientInfo aClientInfo);

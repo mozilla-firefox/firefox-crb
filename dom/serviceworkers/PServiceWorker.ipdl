@@ -18,7 +18,7 @@ protocol PServiceWorker
 parent:
   async Teardown();
 
-  async PostMessage(nullable StructuredCloneData aClonedData, PostMessageSource aSource);
+  async PostMessage(nullable StructuredCloneData aClonedData, [NoTaint="TODO"] PostMessageSource aSource);
 
 child:
   async __delete__();

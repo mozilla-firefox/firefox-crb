@@ -22,7 +22,7 @@ parent:
                   nsCString aLocalAddress,
                   uint16_t aLocalPort,
                   bool aUseTls,
-                  WebrtcProxyConfig? aProxyConfig);
+                  [NoTaint="TODO"] WebrtcProxyConfig? aProxyConfig);
   async Write(uint8_t[] aWriteData);
   async Close();
 

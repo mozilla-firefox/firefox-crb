@@ -127,7 +127,7 @@ protocol PQuota
 parent:
   async __delete__();
 
-  async PQuotaRequest(RequestParams params);
+  async PQuotaRequest([NoTaint="TODO"] RequestParams params);
 
   async StorageInitialized()
       returns(BoolResponse response);

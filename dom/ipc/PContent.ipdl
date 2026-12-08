@@ -568,7 +568,7 @@ parent:
     async ConstructPopupBrowser(ManagedEndpoint<PBrowserParent> browserEp,
                                 ManagedEndpoint<PWindowGlobalParent> windowEp,
                                 TabId tabId, IPCTabContext context,
-                                WindowGlobalInit windowInit,
+                                [NoTaint="TODO"] WindowGlobalInit windowInit,
                                 uint32_t chromeFlags);
 
     // TODO: Do I need to make this return something to watch for completion?
@@ -600,7 +600,7 @@ both:
     async PWebBrowserPersistDocument(nullable PBrowser aBrowser,
                                      MaybeDiscardedBrowsingContext aContext);
 
-    async RawMessage(JSActorMessageMeta aMetadata, JSIPCValue aData,
+    async RawMessage(JSActorMessageMeta aMetadata, [NoTaint="TODO"] JSIPCValue aData,
                      nullable StructuredCloneData aStack);
 
 child:
@@ -1282,7 +1282,7 @@ parent:
     // Pass true for aForceSave to always save this content to disk, regardless of
     // nsIMIMEInfo and other such influences.
     async PExternalHelperApp(nullable nsIURI uri,
-                             LoadInfoArgs loadInfoArgs,
+                             [NoTaint="TODO"] LoadInfoArgs loadInfoArgs,
                              nsCString aMimeContentType,
                              nsCString aContentDisposition,
                              uint32_t aContentDispositionHint,
@@ -1305,7 +1305,7 @@ parent:
                                bool isFromChromeContext, StructuredCloneData stack);
 
     // Places the items within dataTransfer on the clipboard.
-    async SetClipboard(IPCTransferable aTransferable,
+    async SetClipboard([NoTaint="TODO"] IPCTransferable aTransferable,
                        ClipboardType aWhichClipboard, MaybeDiscardedWindowContext aRequestingWindowContext);
 
     // Given a list of supported types, returns the clipboard data for the
@@ -1666,7 +1666,7 @@ parent:
      async StoreAndBroadcastBlobURLRegistration(nsCString url, IPCBlob blob,
                                                 nsIPrincipal principal, nsCString aPartitionKey);
 
-     async UnstoreAndBroadcastBlobURLUnregistration(BroadcastBlobURLUnregistrationRequest[] aRequests);
+     async UnstoreAndBroadcastBlobURLUnregistration([NoTaint="TODO"] BroadcastBlobURLUnregistrationRequest[] aRequests);
 
     /**
      * Messages for communicating child Glean data to the parent process
@@ -1906,7 +1906,7 @@ both:
      * loadInfo is passed in order to enforce same-origin security checks
      * aData must be non-null.
      */
-    async ReportFrameTimingData(LoadInfoArgs loadInfo, nsString entryName,
+    async ReportFrameTimingData([NoTaint="TODO"] LoadInfoArgs loadInfo, nsString entryName,
                                 nsString initiatorType,
                                 UniquePtr<PerformanceTimingData> aData);
 
@@ -1991,7 +1991,7 @@ both:
     async MaybeExitFullscreen(MaybeDiscardedBrowsingContext aContext);
     async WindowPostMessage(MaybeDiscardedBrowsingContext aContext,
                             nullable StructuredCloneData aMessage,
-                            PostMessageData aData);
+                            [NoTaint="TODO"] PostMessageData aData);
 
     async CommitWindowContextTransaction(MaybeDiscardedWindowContext aContext,
                                          WindowContextTransaction aTransaction,

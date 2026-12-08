@@ -25,7 +25,7 @@ protocol PCache
   manages PCacheOp;
 
 parent:
-  async PCacheOp(CacheOpArgs aOpArgs);
+  async PCacheOp([NoTaint="TODO"] CacheOpArgs aOpArgs);
   async Teardown();
 
 child:
