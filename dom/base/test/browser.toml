@@ -180,6 +180,14 @@ support-files = [
   "file_prefetch_limits_source.html",
 ]
 
+["browser_prefetch_slow_body.js"]
+# All channels: the test enables the prefs it needs.
+support-files = [
+  "file_pageload_prefetch_source.html",
+  "file_pageload_prefetch_target.sjs",
+  "file_prefetch_slow_body_sw.js",
+]
+
 ["browser_sizeToContent_tab.js"]
 
 ["browser_speculation_rules_hover_delays.js"]
