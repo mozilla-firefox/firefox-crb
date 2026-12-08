@@ -6,52 +6,22 @@
 /**
  * @type {import("../../../../../../../toolkit/components/ml/tests/MLTestUtils.sys.mjs")}
  */
-const { MLTestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/MLTestUtils.sys.mjs"
-);
-
-/**
- * @type {import("../../AIWindowTestUtils.sys.mjs")}
- */
-const { MockEngineManager } = ChromeUtils.importESModule(
-  "resource://testing-common/AIWindowTestUtils.sys.mjs"
-);
-
-const { GET_PAGE_CONTENT } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs"
-);
-
-const { PageExtractorParent } = ChromeUtils.importESModule(
-  "resource://gre/actors/PageExtractorParent.sys.mjs"
-);
 
 /**
  * @import { ChatConversation } from "../../../modules/ChatConversation.sys.mjs"
  */
 
 describe("get_page_content read failures", () => {
-  let mockEngineManager;
-  let win;
+  const testWindow = useAIWindowPerTest({ engine: true });
   let sidebarBrowser;
 
   beforeEach(async () => {
-    mockEngineManager = new MockEngineManager();
-    ({ win, sidebarBrowser } = await openAIWindowWithSidebar());
+    ({ sidebarBrowser } = await openAIWindowSidebar(testWindow.win));
 
-    await mockEngineManager.respondTo({
+    await testWindow.engine.respondTo({
       purpose: "convo-starters-sidebar",
       response: "A suggested conversation starter.",
     });
-  });
-
-  afterEach(async () => {
-    await mockEngineManager.cleanupMocks();
-    if (win) {
-      await BrowserTestUtils.closeWindow(win);
-    }
-    mockEngineManager = null;
-    win = null;
-    sidebarBrowser = null;
   });
 
   /**
@@ -62,25 +32,23 @@ describe("get_page_content read failures", () => {
     let url;
     let stopServer;
 
-    beforeEach(async () => {
-      await SpecialPowers.pushPrefEnv({
-        set: [["browser.ml.pageExtractor.headlessTimeoutMs", 500]],
-      });
+    usePrefs([["browser.ml.pageExtractor.headlessTimeoutMs", 500]]);
+
+    beforeEach(() => {
       ({ url, cleanup: stopServer } = MLTestUtils.serveStalledPage());
     });
 
     afterEach(async () => {
       if (stopServer) {
         await stopServer();
+        stopServer = null;
       }
-      stopServer = null;
-      await SpecialPowers.popPrefEnv();
     });
 
     it("tells the model the read timed out and still completes the turn", async () => {
-      await askAboutPage(sidebarBrowser, mockEngineManager, url);
+      await askAboutPage(sidebarBrowser, testWindow.engine, url);
 
-      const { respond } = await mockEngineManager.captureRequest({
+      const { respond } = await testWindow.engine.captureRequest({
         purpose: "chat",
       });
 
@@ -93,12 +61,12 @@ describe("get_page_content read failures", () => {
       // Nothing renders below unless the turn ran to completion.
       const answer = "That page did not respond, so I could not read it.";
       respond(answer);
-      await mockEngineManager.respondTo({
+      await testWindow.engine.respondTo({
         purpose: "title-generation",
         response: "Page read",
       });
 
-      const rendered = await waitForRenderedReply(sidebarBrowser);
+      const rendered = await waitForAssistantReply(sidebarBrowser);
       Assert.equal(
         rendered.message,
         answer,
@@ -126,8 +94,8 @@ describe("get_page_content read failures", () => {
     afterEach(async () => {
       if (stopServer) {
         await stopServer();
+        stopServer = null;
       }
-      stopServer = null;
     });
 
     it("tells the model the page blocks automated access and still completes the turn", async () => {
@@ -135,12 +103,12 @@ describe("get_page_content read failures", () => {
         "page-extractor-headless-location",
         (_subject, data) => data === challengeURL
       );
-      await askAboutPage(sidebarBrowser, mockEngineManager, url);
+      await askAboutPage(sidebarBrowser, testWindow.engine, url);
       await reachedChallenge;
 
       PageExtractorParent.expireHeadlessLoadsForTesting();
 
-      const { respond } = await mockEngineManager.captureRequest({
+      const { respond } = await testWindow.engine.captureRequest({
         purpose: "chat",
       });
       Assert.equal(
@@ -153,12 +121,12 @@ describe("get_page_content read failures", () => {
       const answer =
         "That page blocks automated access, so I could not read it.";
       respond(answer);
-      await mockEngineManager.respondTo({
+      await testWindow.engine.respondTo({
         purpose: "title-generation",
         response: "Page read",
       });
 
-      const rendered = await waitForRenderedReply(sidebarBrowser);
+      const rendered = await waitForAssistantReply(sidebarBrowser);
       Assert.equal(
         rendered.message,
         answer,
@@ -210,18 +178,4 @@ function getPageContentResult(sidebarBrowser) {
     );
   }
   return toolMessage;
-}
-
-/**
- * @param {MozBrowser} sidebarBrowser
- * @returns {Promise<{role: string, message: string}>} The assistant reply,
- *   once the sidebar chat renders it.
- */
-function waitForRenderedReply(sidebarBrowser) {
-  return TestUtils.waitForCondition(async () => {
-    const messages = await getSidebarChatMessages(sidebarBrowser);
-    return messages.find(
-      message => message.role === "assistant" && message.hasRendered
-    );
-  }, "The assistant should render a reply once the turn completes.");
 }

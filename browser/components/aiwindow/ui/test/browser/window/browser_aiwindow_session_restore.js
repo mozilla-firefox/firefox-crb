@@ -3,67 +3,30 @@
 
 "use strict";
 
-const { ChatConversation } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs"
-);
-
-const { ChatMessage } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/ui/modules/ChatMessage.sys.mjs"
-);
-
-const { ChatStore, MESSAGE_ROLE } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/ui/modules/ChatStore.sys.mjs"
-);
-
 const { sinon } = ChromeUtils.importESModule(
   "resource://testing-common/Sinon.sys.mjs"
 );
 
-const { TabStateFlusher } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sessionstore/TabStateFlusher.sys.mjs"
-);
-
-function createMockConversation(id = "test-restore-id") {
-  const conversation = new ChatConversation({
-    id,
-    title: "Restored Conversation",
-    pageUrl: new URL("https://example.com/"),
-  });
-
-  conversation.messages = [
-    new ChatMessage({
-      ordinal: 0,
-      role: MESSAGE_ROLE.USER,
-      content: { text: "Hello" },
-    }),
-    new ChatMessage({
-      ordinal: 1,
-      role: MESSAGE_ROLE.ASSISTANT,
-      content: { text: "Hi there" },
-    }),
-  ];
-
-  return conversation;
-}
-
 describe("AI Window session restore", () => {
-  let win, browser, sb, mockConversation, findStub;
+  let win, browser, mockConversation, findStub;
 
-  beforeEach(async () => {
-    sb = sinon.createSandbox();
+  const sb = useSandbox();
+
+  beforeEach(() => {
     findStub = sb.stub(ChatStore, "findConversationById");
-    win = await openAIWindow();
-    browser = win.gBrowser.selectedBrowser;
   });
 
-  afterEach(async () => {
-    await BrowserTestUtils.closeWindow(win);
-    sb.restore();
+  afterEach(() => {
     win = null;
     browser = null;
-    sb = null;
     mockConversation = null;
     findStub = null;
+  });
+
+  const page = useAIWindowPerTest();
+
+  beforeEach(() => {
+    ({ win, browser } = page);
   });
 
   describe("fullpage AI window", () => {
@@ -114,6 +77,10 @@ describe("AI Window session restore", () => {
 
     it("should not clear an existing conversation when OpenConversation fires with no detail", async () => {
       const contentWin = browser.contentWindow;
+      const opened = BrowserTestUtils.waitForEvent(
+        win,
+        "ai-window:opened-conversation"
+      );
 
       // Open a conversation with messages by dispatching OpenConversation with detail.
       contentWin.document.dispatchEvent(
@@ -122,12 +89,7 @@ describe("AI Window session restore", () => {
         })
       );
 
-      await TestUtils.waitForCondition(
-        () =>
-          contentWin.document.querySelector("ai-window")?.conversationId ===
-          mockConversation.id,
-        "conversation should be set after OpenConversation with detail"
-      );
+      await opened;
 
       // Dispatch OpenConversation with no detail — should not clear the conversation.
       contentWin.document.dispatchEvent(
@@ -162,7 +124,8 @@ describe("AI Window session restore", () => {
       BrowserTestUtils.startLoadingURIString(browser, "https://example.com/");
       await BrowserTestUtils.browserLoaded(browser);
 
-      sidebarBrowser = await TestUtils.waitForCondition(
+      sidebarBrowser = await waitForChildren(
+        win.document.getElementById("ai-window-box"),
         () => win.document.getElementById("ai-window-browser"),
         "Sidebar browser should be in the DOM"
       );
@@ -220,21 +183,12 @@ describe("AI Window session restore", () => {
   });
 
   describe("tab switching", () => {
-    let newTab;
-
     beforeEach(async () => {
       mockConversation = createMockConversation("tab-a-conv");
       findStub.resolves(mockConversation);
 
       BrowserTestUtils.startLoadingURIString(browser, "https://example.com/");
       await BrowserTestUtils.browserLoaded(browser);
-    });
-
-    afterEach(async () => {
-      if (newTab) {
-        await BrowserTestUtils.removeTab(newTab);
-        newTab = null;
-      }
     });
 
     it("should open a fresh chat on a new tab and restore the conversation when switching back", async () => {
@@ -253,10 +207,7 @@ describe("AI Window session restore", () => {
       );
 
       // Open a new tab with no conversation.
-      newTab = await BrowserTestUtils.openNewForegroundTab(
-        win.gBrowser,
-        "https://example.org/"
-      );
+      await page.openTab("https://example.org/");
 
       await TestUtils.waitForCondition(
         () => AIWindowUI.isSidebarOpen(win),
@@ -302,11 +253,14 @@ describe("AI Window session restore", () => {
   });
 
   describe("reopen closed tab", () => {
-    let convId, mockEngineManager, reopenedTab;
+    let convId;
+
+    const tabs = useTabs();
+
+    const mock = useMockEngine();
 
     beforeEach(async () => {
       findStub.restore();
-      mockEngineManager = new MockEngineManager();
       await SpecialPowers.pushPrefEnv({
         set: [["browser.smartwindow.sidebar.openByDefault", true]],
       });
@@ -319,19 +273,12 @@ describe("AI Window session restore", () => {
         "Closed tab should be recorded by SessionStore"
       );
 
-      reopenedTab = SessionStore.undoCloseTab(win, 0, win);
-    });
-
-    afterEach(async () => {
-      if (reopenedTab) {
-        await BrowserTestUtils.removeTab(reopenedTab);
-        reopenedTab = null;
-      }
-      await mockEngineManager.cleanupMocks();
+      tabs.track(SessionStore.undoCloseTab(win, 0, win));
     });
 
     async function getSidebarBrowser() {
-      const sidebarBrowser = await TestUtils.waitForCondition(
+      const sidebarBrowser = await waitForChildren(
+        win.document.getElementById("ai-window-box"),
         () => win.document.getElementById("ai-window-browser"),
         "Sidebar browser should be in the DOM"
       );
@@ -354,7 +301,7 @@ describe("AI Window session restore", () => {
 
       await typeInSmartbar(sidebarBrowser, "hello");
       await submitSmartbar(sidebarBrowser);
-      await mockEngineManager.respondTo({
+      await mock.engine.respondTo({
         purpose: "chat",
         response: "Response from assistant",
       });
@@ -380,10 +327,30 @@ describe("AI Window session restore", () => {
       const sidebarBrowser = await getSidebarBrowser();
 
       // the restored conversation should reload its messages into the sidebar
-      const messages = await TestUtils.waitForCondition(async () => {
-        const msgs = await getSidebarChatMessages(sidebarBrowser);
-        return msgs.length === 2 ? msgs : null;
-      }, "Sidebar should restore both messages");
+      const aichatBrowser = await getAichatBrowser(sidebarBrowser);
+      const messages = await SpecialPowers.spawn(
+        aichatBrowser,
+        [],
+        async () => {
+          await ContentTaskUtils.waitForMutationCondition(
+            content.document,
+            { childList: true, subtree: true },
+            () => content.document.querySelector("ai-chat-content")
+          );
+          const chatRoot =
+            content.document.querySelector("ai-chat-content").shadowRoot;
+          await ContentTaskUtils.waitForMutationCondition(
+            chatRoot,
+            { childList: true, subtree: true },
+            () => chatRoot.querySelectorAll("ai-chat-message").length === 2
+          );
+          const messageEls = chatRoot.querySelectorAll("ai-chat-message");
+          return Array.from(messageEls, el => {
+            const elJS = el.wrappedJSObject || el;
+            return { role: elJS.role, message: elJS.message };
+          });
+        }
+      );
 
       const reloadedConvId = await getConversationId(sidebarBrowser);
       Assert.equal(

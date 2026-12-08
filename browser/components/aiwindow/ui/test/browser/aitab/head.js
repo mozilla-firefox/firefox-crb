@@ -101,69 +101,48 @@ async function selectTabs(win, tabs) {
 }
 
 /**
- * Open an AI Window for AITab tests, with AITab enabled, sign-in skipped and
- * the model engine mocked. Call the returned cleanup function to undo all of
- * it, including closing the window.
+ * Shares one Smart Window among the tests of the enclosing `describe`, as
+ * `useSharedAIWindow()` does, with AITab and its menus enabled before it opens.
  *
- * @returns {Promise<{win: Window, mockEngineManager: MockEngineManager, cleanup: Function}>}
+ * @param {object} [options] - As for `useSharedAIWindow()`.
+ * @returns {AIWindowTestPage}
  */
-async function openAITabTestWindow() {
-  const { MockEngineManager } = ChromeUtils.importESModule(
-    "resource://testing-common/AIWindowTestUtils.sys.mjs"
-  );
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      ["browser.smartwindow.aitab.enabled", true],
-      ["browser.smartwindow.aitab.menus", true],
-    ],
-  });
-  const restoreSignIn = skipSignIn();
-  const mockEngineManager = new MockEngineManager();
-
-  let win;
-  try {
-    win = await AIWindowTestUtils.openReadyAIWindow();
-  } catch (error) {
-    await mockEngineManager.cleanupMocks();
-    restoreSignIn();
-    await SpecialPowers.popPrefEnv();
-    throw error;
-  }
-
-  return {
-    win,
-    mockEngineManager,
-    async cleanup() {
-      await BrowserTestUtils.closeWindow(win);
-      await mockEngineManager.cleanupMocks();
-      restoreSignIn();
-      await SpecialPowers.popPrefEnv();
-    },
-  };
+function useSharedAITabWindow(options) {
+  useFilePrefs([
+    ["browser.smartwindow.aitab.enabled", true],
+    ["browser.smartwindow.aitab.menus", true],
+  ]);
+  return useSharedAIWindow(options);
 }
 
 async function waitForAITabReadyCard(browser, title) {
   const chatBrowser = await getAichatBrowser(browser);
-  return TestUtils.waitForCondition(async () => {
-    return SpecialPowers.spawn(chatBrowser, [title], async expectedTitle => {
-      const chatContent = content.document.querySelector("ai-chat-content");
-      const card = Array.from(
-        chatContent?.shadowRoot.querySelectorAll("aitab-tool-ui") ?? []
-      ).at(-1);
-      if (!card) {
-        return null;
-      }
+  // A debug build can take over 5 seconds to generate the page.
+  return SpecialPowers.spawn(chatBrowser, [title], expectedTitle =>
+    ContentTaskUtils.waitForCondition(
+      async () => {
+        const chatContent = content.document.querySelector("ai-chat-content");
+        const card = Array.from(
+          chatContent?.shadowRoot?.querySelectorAll("aitab-tool-ui") ?? []
+        ).at(-1);
+        if (!card) {
+          return null;
+        }
 
-      await card.wrappedJSObject.updateComplete;
-      if (
-        card.wrappedJSObject.state !== "choose" ||
-        card.wrappedJSObject.title !== expectedTitle
-      ) {
-        return null;
-      }
-      return card.wrappedJSObject.viewerURL;
-    });
-  }, `The generated page card shows "${title}"`);
+        await card.wrappedJSObject.updateComplete;
+        if (
+          card.wrappedJSObject.state !== "choose" ||
+          card.wrappedJSObject.title !== expectedTitle
+        ) {
+          return null;
+        }
+        return card.wrappedJSObject.viewerURL;
+      },
+      `The generated page card shows "${expectedTitle}"`,
+      100,
+      300
+    )
+  );
 }
 
 async function waitForAITabPromptComplete(browser) {
@@ -171,9 +150,10 @@ async function waitForAITabPromptComplete(browser) {
     const aiWindow = content.document.querySelector("ai-window");
     const smartbar = aiWindow.smartbar;
     const inputCta = smartbar.querySelector("input-cta");
-    await ContentTaskUtils.waitForCondition(
-      () => inputCta.getAttribute("action") !== "stop",
-      "The smartbar finishes processing the prompt"
+    await ContentTaskUtils.waitForMutationCondition(
+      inputCta,
+      { attributes: true, attributeFilter: ["action"] },
+      () => inputCta.getAttribute("action") !== "stop"
     );
   });
 }
@@ -269,10 +249,10 @@ async function activateAndWaitForAITab(
  *
  * @param {MozTabbrowserTab} tab - Tab hosting the submitted conversation.
  * @param {string[]} urls - Expected context URLs, in prompt order.
- * @param {MockEngineManager} mockEngineManager - Mock handling the chat request.
+ * @param {MockEngineManager} engine - Mock handling the chat request.
  * @returns {Promise<void>}
  */
-async function assertAITabCreationPrompt(tab, urls, mockEngineManager) {
+async function assertAITabCreationPrompt(tab, urls, engine) {
   const l10n = new Localization(["preview/aiWindow.ftl"]);
   const userMessages = getTabConversation(tab).messages.filter(
     m => m.role === MESSAGE_ROLE.USER
@@ -290,7 +270,7 @@ async function assertAITabCreationPrompt(tab, urls, mockEngineManager) {
     !userMessages[0].content.contextPageUrl,
     "The user turn carries no page context besides the listed URLs"
   );
-  const { request, respond } = await mockEngineManager.captureRequest({
+  const { request, respond } = await engine.captureRequest({
     purpose: "chat",
   });
   Assert.ok(request, "The submitted conversation requested a model response");

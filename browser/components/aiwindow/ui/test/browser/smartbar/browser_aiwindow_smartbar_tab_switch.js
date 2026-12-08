@@ -14,32 +14,13 @@
 
 const TEST_URL = "https://example.com/";
 
-let win;
-
-add_setup(async function () {
-  win = await openSharedAIWindow();
-});
-
 describe("Smartbar switch-to-tab result", () => {
+  const page = useSharedAIWindow();
   let chatBrowser;
-  let openedTab;
 
   beforeEach(async () => {
-    await openOnlyAIWindowTab(win);
-    chatBrowser = win.gBrowser.selectedBrowser;
-    openedTab = BrowserTestUtils.addTab(win.gBrowser, TEST_URL);
-    await BrowserTestUtils.browserLoaded(
-      openedTab.linkedBrowser,
-      false,
-      TEST_URL
-    );
-  });
-
-  afterEach(() => {
-    if (openedTab) {
-      BrowserTestUtils.removeTab(openedTab, { skipSessionStore: true });
-      openedTab = null;
-    }
+    chatBrowser = page.browser;
+    await page.openTab(TEST_URL, { background: true });
   });
 
   it("renders the switch-tab chiclet", async () => {
@@ -49,10 +30,14 @@ describe("Smartbar switch-to-tab result", () => {
 
     await SpecialPowers.spawn(chatBrowser, [], async () => {
       const smartbar = content.document.querySelector("ai-window").smartbar;
-      const switchTabRow = await ContentTaskUtils.waitForCondition(
-        () => smartbar.querySelector('.urlbarView-row[type="switchtab"]'),
-        "Wait for switch-tab row to render"
+      const find = () =>
+        smartbar.querySelector('.urlbarView-row[type="switchtab"]');
+      await ContentTaskUtils.waitForMutationCondition(
+        smartbar,
+        { childList: true, subtree: true, attributes: true },
+        find
       );
+      const switchTabRow = find();
 
       const actionNode = switchTabRow.querySelector(".urlbarView-action");
       Assert.equal(

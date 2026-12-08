@@ -10,22 +10,14 @@ const EXA_LINK = {
 };
 
 describe("ai-action-result", () => {
-  let tab;
   let browser;
 
   beforeEach(async () => {
-    tab = await openComponentTestPage(
+    const tab = await openComponentTestPage(
       "test_ai_action_result_page.html",
       "ai-action-result"
     );
     browser = tab.linkedBrowser;
-  });
-
-  afterEach(async () => {
-    if (tab) {
-      await BrowserTestUtils.removeTab(tab);
-    }
-    tab = null;
   });
 
   describe("labels", () => {
@@ -246,11 +238,12 @@ describe("ai-action-result", () => {
     await SpecialPowers.spawn(browser, [], async () => {
       const el = content.document.getElementById("test-action-result");
       const shadow = el.shadowRoot;
-      await ContentTaskUtils.waitForCondition(
+      await ContentTaskUtils.waitForMutationCondition(
+        shadow,
+        { childList: true, subtree: true, characterData: true },
         () =>
-          shadow.querySelector(".action-result-label").textContent.trim() ==
-          "Searching the web with Exa",
-        "Pending label is translated with its link"
+          shadow.querySelector(".action-result-label")?.textContent.trim() ==
+          "Searching the web with Exa"
       );
 
       el.isLoading = false;
@@ -258,22 +251,24 @@ describe("ai-action-result", () => {
       el.labelL10nArgs = { count: 1 };
       el.labelLink = null;
 
-      await ContentTaskUtils.waitForCondition(
+      await ContentTaskUtils.waitForMutationCondition(
+        shadow,
+        { childList: true, subtree: true, characterData: true },
         () =>
-          shadow.querySelector(".action-result-label").textContent.trim() ==
-          "Completed 1 step",
-        "Completed label replaces the linked pending label"
+          shadow.querySelector(".action-result-label")?.textContent.trim() ==
+          "Completed 1 step"
       );
 
       shadow.querySelector(".action-result-header").click();
       await el.updateComplete;
 
-      await ContentTaskUtils.waitForCondition(
+      await ContentTaskUtils.waitForMutationCondition(
+        shadow,
+        { childList: true, subtree: true, characterData: true },
         () =>
           shadow
             .querySelector(".action-result-expanded-row-label")
-            ?.textContent.trim() == "Searched the web with Exa",
-        "Expanded row renders after the linked label completes"
+            ?.textContent.trim() == "Searched the web with Exa"
       );
     });
   });
@@ -451,9 +446,10 @@ describe("ai-action-result", () => {
       await SpecialPowers.spawn(browser, [], async () => {
         const el = content.document.getElementById("test-action-result");
         const shadow = el.shadowRoot;
-        await ContentTaskUtils.waitForCondition(
-          () => !el.hasAttribute("shimmering"),
-          "shimmering clears once the action completes"
+        await ContentTaskUtils.waitForMutationCondition(
+          el,
+          { attributes: true, attributeFilter: ["shimmering"] },
+          () => !el.hasAttribute("shimmering")
         );
         Assert.ok(
           !el.hasAttribute("is-loading"),

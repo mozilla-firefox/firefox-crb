@@ -14,23 +14,14 @@ const AGENT = {
 };
 
 describe("agent-monitor-item", () => {
-  let tab = null;
   let browser = null;
 
   beforeEach(async () => {
-    tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, TEST_PAGE);
+    const tab = await useTabs().open(TEST_PAGE);
     browser = tab.linkedBrowser;
     await SpecialPowers.spawn(browser, [], async () => {
       await content.customElements.whenDefined("agent-monitor-item");
     });
-  });
-
-  afterEach(() => {
-    if (tab) {
-      BrowserTestUtils.removeTab(tab);
-    }
-    tab = null;
-    browser = null;
   });
 
   describe("in display mode", () => {
@@ -1455,10 +1446,11 @@ describe("agent-monitor-item", () => {
           // Assert on substitution rather than copy: the cap has to reach Fluent
           // under the name the string expects, or the message never resolves.
           // data-l10n-id fills text asynchronously, so wait for the cap to appear.
-          await ContentTaskUtils.waitForCondition(
+          await ContentTaskUtils.waitForMutationCondition(
+            shadow,
+            { childList: true, subtree: true, characterData: true },
             () =>
-              shadow.querySelector(".error-message")?.textContent.includes("1"),
-            "Waiting for the max URLs error to interpolate the cap"
+              shadow.querySelector(".error-message")?.textContent.includes("1")
           );
           const errorText = shadow
             .querySelector(".error-message")

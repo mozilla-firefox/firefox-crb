@@ -8,25 +8,12 @@
 
 "use strict";
 
-let win;
-
-add_setup(async function () {
-  win = await withMockedEngines(openSharedAIWindow);
-});
-
 describe("Smartbar suggestions view with a chat", () => {
-  let mockEngineManager;
+  const page = useSharedAIWindow({ engine: true });
   let browser;
 
   beforeEach(async () => {
-    mockEngineManager = new MockEngineManager();
-    await openOnlyAIWindowTab(win);
-    browser = win.gBrowser.selectedBrowser;
-  });
-
-  afterEach(async () => {
-    await mockEngineManager?.cleanupMocks();
-    mockEngineManager = null;
+    browser = page.browser;
   });
 
   it("closes after submitting the first prompt", async () => {
@@ -60,30 +47,23 @@ describe("Smartbar suggestions view with a chat", () => {
       const aiWindowElement = content.document.querySelector("ai-window");
       const smartbar = aiWindowElement.smartbar;
 
-      let action = null;
-      content.document.addEventListener(
-        "smartbar-commit",
-        e => {
-          action = e.detail.action;
-        },
-        { once: true }
+      const committed = ContentTaskUtils.waitForEvent(
+        content.document,
+        "smartbar-commit"
       );
 
       const inputCta = smartbar.querySelector("input-cta");
-      await ContentTaskUtils.waitForCondition(
-        () => inputCta.getAttribute("action") !== "stop",
-        "Wait for generation to complete before submitting via Enter"
+      await ContentTaskUtils.waitForMutationCondition(
+        inputCta,
+        { attributes: true, attributeFilter: ["action"] },
+        () => inputCta.getAttribute("action") !== "stop"
       );
 
       smartbar.inputField.focus();
       EventUtils.synthesizeKey("KEY_Enter", {}, content);
 
-      await ContentTaskUtils.waitForCondition(
-        () => action !== null,
-        "Wait for the smartbar-commit event"
-      );
-
-      return action;
+      const { detail } = await committed;
+      return detail.action;
     });
 
     Assert.equal(
@@ -104,9 +84,11 @@ describe("Smartbar suggestions view with a chat", () => {
       );
       aiWindowElement =
         browser.contentWindow.document.querySelector("ai-window");
-      await TestUtils.waitForCondition(
+      await waitForAttribute(
+        aiWindowElement,
+        "class",
         () => aiWindowElement.classList.contains("chat-active"),
-        "Wait for the chat layout to be active"
+        "chat-active is applied"
       );
     });
 
