@@ -169,6 +169,7 @@ SOURCES["WindowsUIUtils.cpp"].flags += [
 
 XPIDL_SOURCES += [
     "nsIAlertsServiceRust.idl",
+    "nsIStoreUpdateService.idl",
     "nsIWindowsTestDebug.idl",
 ]
 
