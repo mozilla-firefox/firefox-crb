@@ -63,6 +63,85 @@ ChromeUtils.defineLazyGetter(lazy, "console", () => {
 });
 
 /**
+ * Wraps an auth prompt to call `onUserCancel` when the user cancels it.
+ */
+class CancelObservingAuthPrompt {
+  QueryInterface = ChromeUtils.generateQI(["nsIAuthPrompt2"]);
+
+  constructor(prompt, onUserCancel) {
+    this.prompt = prompt;
+    this.onUserCancel = onUserCancel;
+  }
+
+  promptAuth(channel, level, authInfo) {
+    let ok = this.prompt.promptAuth(channel, level, authInfo);
+    if (!ok) {
+      this.onUserCancel();
+    }
+    return ok;
+  }
+
+  asyncPromptAuth(channel, callback, context, level, authInfo) {
+    let wrappedCallback = {
+      QueryInterface: ChromeUtils.generateQI(["nsIAuthPromptCallback"]),
+      onAuthAvailable: (ctx, info) => callback.onAuthAvailable(ctx, info),
+      onAuthCancelled: (ctx, userCancel) => {
+        if (userCancel) {
+          this.onUserCancel();
+        }
+        callback.onAuthCancelled(ctx, userCancel);
+      },
+    };
+    return this.prompt.asyncPromptAuth(
+      channel,
+      wrappedCallback,
+      context,
+      level,
+      authInfo
+    );
+  }
+}
+
+/**
+ * Notification callbacks for the push WebSocket. They only hand out an auth
+ * prompt for proxy authentication, so a proxy that requires credentials can be
+ * answered with a saved login or a prompt, like other proxied requests.
+ */
+const ProxyAuthCallbacks = {
+  // Once the user cancels a proxy prompt, reconnects don't prompt again for the
+  // rest of the session. Credentials other requests cache are still used.
+  userCancelledPrompt: false,
+
+  QueryInterface: ChromeUtils.generateQI([
+    "nsIInterfaceRequestor",
+    "nsIAuthPromptProvider",
+  ]),
+
+  getInterface(iid) {
+    if (iid.equals(Ci.nsIAuthPromptProvider)) {
+      return this;
+    }
+    throw Components.Exception("", Cr.NS_ERROR_NO_INTERFACE);
+  },
+
+  getAuthPrompt(reason, iid) {
+    if (
+      reason != Ci.nsIAuthPromptProvider.PROMPT_PROXY ||
+      this.userCancelledPrompt
+    ) {
+      throw Components.Exception("", Cr.NS_ERROR_NOT_AVAILABLE);
+    }
+    let prompt = Cc["@mozilla.org/prompter;1"]
+      .getService(Ci.nsIPromptFactory)
+      .getPrompt(null, Ci.nsIAuthPrompt2);
+    return new CancelObservingAuthPrompt(prompt, () => {
+      lazy.console.info("Proxy prompt cancelled, not prompting again.");
+      this.userCancelledPrompt = true;
+    }).QueryInterface(iid);
+  },
+};
+
+/**
  * A proxy between the PushService and the WebSocket. The listener is used so
  * that the PushService can silence messages from the WebSocket by setting
  * PushWebSocketListener._pushService to null. This is required because
@@ -500,6 +579,7 @@ export var PushServiceWebSocket = {
     );
     // Allow deprecated HTTP request from SystemPrincipal
     socket.loadInfo.allowDeprecatedSystemRequests = true;
+    socket.notificationCallbacks = ProxyAuthCallbacks;
 
     return socket;
   },

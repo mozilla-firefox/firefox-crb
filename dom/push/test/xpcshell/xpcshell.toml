@@ -113,3 +113,5 @@ skip-if = [
 ["test_unregister_success.js"]
 
 ["test_updateRecordNoEncryptionKeys_ws.js"]
+
+["test_websocket_proxy_auth_callbacks.js"]
