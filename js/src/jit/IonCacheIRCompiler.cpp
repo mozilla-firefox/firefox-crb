@@ -748,7 +748,7 @@ bool IonCacheIRCompiler::emitGuardProto(ObjOperandId objId,
   }
 
   masm.loadObjProto(obj, scratch);
-  masm.branchPtr(Assembler::NotEqual, scratch, ImmGCPtr(proto),
+  masm.branchPtr(Assembler::NotEqual, scratch, ImmGCPtr(proto, ImmGCPtr::Weak),
                  failure->label());
   return true;
 }
@@ -2236,8 +2236,8 @@ bool IonCacheIRCompiler::emitGuardFunctionScript(ObjOperandId funId,
 
   masm.loadPrivate(Address(fun, JSFunction::offsetOfJitInfoOrScript()),
                    scratch);
-  masm.branchPtr(Assembler::NotEqual, scratch, ImmGCPtr(expected),
-                 failure->label());
+  masm.branchPtr(Assembler::NotEqual, scratch,
+                 ImmGCPtr(expected, ImmGCPtr::Weak), failure->label());
   return true;
 }
 
