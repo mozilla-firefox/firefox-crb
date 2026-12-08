@@ -13,9 +13,9 @@ async function testSteps() {
   };
 
   const resultAfterInstall = {
-    databaseUsage: 147456,
+    databaseUsage: 98304,
     fileUsage: 0,
-    usage: 147456,
+    usage: 98304,
   };
 
   function verifyResult(result, expectedResult) {

@@ -972,6 +972,8 @@ class QuotaManager final : public BackgroundThreadObject {
 
   nsresult UpgradeStorageFrom2_3To2_4(mozIStorageConnection* aConnection);
 
+  nsresult UpgradeStorageFrom2_4To2_5(mozIStorageConnection* aConnection);
+
   nsresult MaybeCreateOrUpgradeStorage(mozIStorageConnection& aConnection);
 
   OkOrErr MaybeRemoveLocalStorageArchiveTmpFile();
