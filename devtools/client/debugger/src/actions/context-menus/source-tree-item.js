@@ -53,7 +53,7 @@ export function showSourceTreeItemContextMenu(
       isSourceOnSourceMapIgnoreList(state, item.source);
     const projectRoot = getProjectDirectoryRoot(state);
 
-    if (item.type == sourceTree.itemTypes.SOURCE) {
+    if (item.type == sourceTree.itemTypes.SOURCE || item.type == sourceTree.itemTypes.DIRECTORY && item.source) {
       const { source } = item;
       const copySourceUri2 = {
         id: "node-menu-copy-source",
@@ -95,6 +95,22 @@ export function showSourceTreeItemContextMenu(
         blackBoxMenuItem,
         downloadFileItem,
         overridesItem
+      );
+    }
+
+    if (item.type == sourceTree.itemTypes.DIRECTORY && item.source) {
+      const { source } = item;
+
+      const ImportFileItem = {
+        id: "node-menu-download-file",
+        label: L10N.getStr("downloadFile.label"),
+        accesskey: L10N.getStr("downloadFile.accesskey"),
+        disabled: false,
+        click: () => saveLocalFile(dispatch, source),
+      };
+
+      menuOptions.push(
+        ImportFileItem,
       );
     }
 
