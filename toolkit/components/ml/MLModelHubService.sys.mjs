@@ -4,6 +4,33 @@
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
+/**
+ * @import { ModelHub } from "./content/ModelHub.sys.mjs"
+ * @import { ProgressAndStatusCallbackParams } from "./content/Utils.sys.mjs"
+ * @import { ModelFileHeaders } from "./ml.d.ts"
+ */
+
+/**
+ * @typedef {{ onProgress: (progress: number, currentLoaded: number, totalLoaded: number, total: number) => void }} MLModelDownloadProgressCallback
+ */
+
+/**
+ * @typedef {object} DownloadInfo
+ * @property {string} sessionId
+ * @property {string} engineId
+ * @property {string} taskName
+ * @property {string} model
+ * @property {string} revision
+ * @property {string[]} files
+ * @property {string} progressToken
+ * @property {AbortController} abortController
+ * @property {MLModelDownloadProgressCallback | null} progressCallback
+ * @property {nsIMLModelDownloadCompletionCallback} completionCallback
+ * @property {Map<string, { localPath: string, headers: ModelFileHeaders }>} downloadedFiles
+ * @property {number} totalFiles
+ * @property {number} completedFiles
+ */
+
 const lazy = XPCOMUtils.declareLazy({
   ModelHub: "chrome://global/content/ml/ModelHub.sys.mjs",
   MLEngineParent:
@@ -16,68 +43,88 @@ const lazy = XPCOMUtils.declareLazy({
   },
 });
 
-// Thin XPCOM layer around ModelHub.sys.mjs, to be able to interact with it from
-// native code.
+/**
+ * Thin XPCOM layer around ModelHub.sys.mjs, to be able to interact with it from
+ * native code.
+ */
 export class MLModelHubService {
-  constructor() {
-    this._modelHub = null;
-    this._activeDownloads = new Map();
-  }
+  /** @type {ModelHub | null} */
+  #modelHub = null;
+
+  /** @type {Map<string, DownloadInfo>} */
+  #activeDownloads = new Map();
 
   classID = Components.ID("{e381b167-cb68-429c-9d57-35acf9054505}");
   QueryInterface = ChromeUtils.generateQI([Ci.nsIMLModelHub]);
 
-  async _getModelHub() {
-    if (!this._modelHub) {
+  /**
+   * @returns {Promise<ModelHub>}
+   */
+  async #getModelHub() {
+    if (!this.#modelHub) {
       const MODEL_HUB_ROOT_URL = Services.prefs.getStringPref(
         "browser.ml.modelHubRootUrl"
       );
       const MODEL_HUB_URL_TEMPLATE = Services.prefs.getStringPref(
         "browser.ml.modelHubUrlTemplate"
       );
-      this._modelHub = new lazy.ModelHub({
-        MODEL_HUB_ROOT_URL,
-        MODEL_HUB_URL_TEMPLATE,
+      this.#modelHub = new lazy.ModelHub({
+        rootUrl: MODEL_HUB_ROOT_URL,
+        urlTemplate: MODEL_HUB_URL_TEMPLATE,
         allowDenyList: await lazy.MLEngineParent.getAllowDenyList(),
       });
     }
 
-    return this._modelHub;
+    return this.#modelHub;
   }
 
-  async isModelAvailable(aEngineId, aModel, aRevision, aFilename) {
-    if (!aEngineId || !aModel || !aRevision || !aFilename) {
+  /**
+   * @param {string} engineId
+   * @param {string} model
+   * @param {string} revision
+   * @param {string} filenae
+   * @returns {Promise<boolean>}
+   */
+  async isModelAvailable(engineId, model, revision, filenae) {
+    if (!engineId || !model || !revision || !filenae) {
       lazy.console.error(
-        `isModelAvailable, invalid arguments: {aEngineId: ${aEngineId},
-         aModel: ${aModel}, aRevision: ${aRevision}, aFilename: ${aFilename}}`
+        `isModelAvailable, invalid arguments: {engineId: ${engineId}, ` +
+          `model: ${model}, revision: ${revision}, filename: ${filenae}}`
       );
       return false;
     }
 
     try {
-      const modelHub = await this._getModelHub();
+      const modelHub = await this.#getModelHub();
 
       lazy.console.debug(
-        `[XPCOM] Checking actual availability for ${aEngineId}:${aModel}/${aRevision}/${aFilename}`
+        `[XPCOM] Checking actual availability for ${engineId}:${model}/${revision}/${filenae}`
       );
 
-      const isAvailable = await modelHub.isModelAvailable(aModel, aRevision, {
-        file: aFilename,
+      const isAvailable = await modelHub.isModelAvailable(model, revision, {
+        file: filenae,
       });
 
       lazy.console.debug(
-        `[XPCOM] Model ${aEngineId}:${aModel}@${aRevision} availability: ${isAvailable}`
+        `[XPCOM] Model ${engineId}:${model}@${revision} availability: ${isAvailable}`
       );
 
       return isAvailable;
     } catch (error) {
       lazy.console.error(
-        `[XPCOM] ERROR: Exception checking model availability for ${aEngineId}:${aModel}@${aRevision}: ${error}`
+        `[XPCOM] ERROR: Exception checking model availability for ${engineId}:${model}@${revision}: ${error}`
       );
       return false;
     }
   }
 
+  /**
+   * @param {string} aEngineId
+   * @param {string} aModel
+   * @param {string} aRevision
+   * @param {string} aFilename
+   * @returns {Promise<boolean>}
+   */
   async isModelInstalled(aEngineId, aModel, aRevision, aFilename) {
     if (!aEngineId || !aModel || !aRevision || !aFilename) {
       lazy.console.error(
@@ -88,7 +135,7 @@ export class MLModelHubService {
     }
 
     try {
-      const modelHub = await this._getModelHub();
+      const modelHub = await this.#getModelHub();
 
       lazy.console.debug(
         `[XPCOM] Checking installed status for ${aEngineId}:${aModel}/${aRevision}/${aFilename}`
@@ -111,28 +158,39 @@ export class MLModelHubService {
     }
   }
 
+  /**
+   * @param {string} engineId
+   * @param {string} taskName
+   * @param {string} model
+   * @param {string} revision
+   * @param {string[]} files
+   * @param {string} progressToken
+   * @param {MLModelDownloadProgressCallback | null} progressCallback
+   * @param {nsIMLModelDownloadCompletionCallback} completionCallback
+   * @returns {string} The session id, or an error message if validation failed.
+   */
   downloadModel(
-    aEngineId,
-    aTaskName,
-    aModel,
-    aRevision,
-    aFiles,
-    aProgressToken,
-    aProgressCallback,
-    aCompletionCallback
+    engineId,
+    taskName,
+    model,
+    revision,
+    files,
+    progressToken,
+    progressCallback,
+    completionCallback
   ) {
     lazy.console.debug(
-      `MLModelHubService.downloadModel called for ${aModel}@${aRevision} with ${
-        aFiles ? aFiles.length : 0
+      `MLModelHubService.downloadModel called for ${model}@${revision} with ${
+        files ? files.length : 0
       } files`
     );
 
-    if (!aTaskName || !aModel || !aRevision || !aFiles || aFiles.length === 0) {
+    if (!taskName || !model || !revision || !files || files.length === 0) {
       const error = "Task name, model, revision, and files must be provided";
       lazy.console.error(`Download argument validation failed: ${error}`);
-      if (aCompletionCallback) {
+      if (completionCallback) {
         try {
-          aCompletionCallback.onError(error);
+          completionCallback.onError(error);
         } catch (e) {
           lazy.console.error("Error calling completion callback:", e);
         }
@@ -141,39 +199,44 @@ export class MLModelHubService {
     }
 
     const sessionId = `${Date.now()}-${Math.random()}`;
+
+    /** @type {DownloadInfo} */
     const downloadInfo = {
       sessionId,
-      engineId: aEngineId,
-      taskName: aTaskName,
-      model: aModel,
-      revision: aRevision,
-      files: Array.from(aFiles),
-      progressToken: aProgressToken,
+      engineId,
+      taskName,
+      model,
+      revision,
+      files: Array.from(files),
+      progressToken,
       abortController: new AbortController(),
-      progressCallback: aProgressCallback,
-      completionCallback: aCompletionCallback,
+      progressCallback,
+      completionCallback,
       downloadedFiles: new Map(),
-      totalFiles: aFiles.length,
+      totalFiles: files.length,
       completedFiles: 0,
     };
 
-    this._activeDownloads.set(sessionId, downloadInfo);
+    this.#activeDownloads.set(sessionId, downloadInfo);
 
     lazy.console.debug(
-      `Created download session ${sessionId} for ${aModel}@${aRevision}, starting async download`
+      `Created download session ${sessionId} for ${model}@${revision}, starting async download`
     );
 
-    this._startDownload(downloadInfo).catch(async error => {
+    this.#startDownload(downloadInfo).catch(async error => {
       lazy.console.error(`Download failed for session ${sessionId}:`, error);
-      await this._recordDownload(downloadInfo);
-      this._completeDownload(sessionId, false, error.message);
+      await this.#recordDownload(downloadInfo);
+      this.#completeDownload(sessionId, false, error.message);
     });
 
     return sessionId;
   }
 
+  /**
+   * @param {string} aProgressToken
+   */
   cancelDownload(aProgressToken) {
-    for (const downloadInfo of this._activeDownloads.values()) {
+    for (const downloadInfo of this.#activeDownloads.values()) {
       if (downloadInfo.progressToken === aProgressToken) {
         lazy.console.debug(
           `Cancelling download session ${downloadInfo.sessionId}`
@@ -184,8 +247,11 @@ export class MLModelHubService {
     }
   }
 
-  async _startDownload(downloadInfo) {
-    const modelHub = await this._getModelHub();
+  /**
+   * @param {DownloadInfo} downloadInfo
+   */
+  async #startDownload(downloadInfo) {
+    const modelHub = await this.#getModelHub();
     const {
       sessionId,
       engineId,
@@ -216,6 +282,9 @@ export class MLModelHubService {
 
         let lastLogTime = Date.now();
         let lastLoggedBytes = 0;
+        /**
+         * @type {((progressData: ProgressAndStatusCallbackParams) => void) | null}
+         */
         const progressWrapper = progressCallback
           ? progressData => {
               const {
@@ -233,19 +302,22 @@ export class MLModelHubService {
 
                   const now = Date.now();
                   if (now - lastLogTime >= 1000) {
-                    const bytesDownloaded = fileTotalLoaded - lastLoggedBytes;
+                    const bytesDownloaded =
+                      (fileTotalLoaded || 0) - lastLoggedBytes;
                     const timeDiff = (now - lastLogTime) / 1000;
                     const speed = bytesDownloaded / timeDiff;
                     const speedMBps = (speed / (1024 * 1024)).toFixed(2);
 
                     lazy.console.debug(
-                      `Download progress - File: ${file}, Progress: ${progress.toFixed(
+                      `Download progress - File: ${file}, Progress: ${(
+                        progress || 0
+                      ).toFixed(
                         1
                       )}%, Overall: ${overallProgress}%, Loaded: ${fileTotalLoaded}/${total} bytes, Speed: ${speedMBps} MB/s`
                     );
 
                     lastLogTime = now;
-                    lastLoggedBytes = fileTotalLoaded;
+                    lastLoggedBytes = fileTotalLoaded || 0;
                   }
 
                   progressCallback.onProgress(
@@ -296,8 +368,8 @@ export class MLModelHubService {
       `Download session ${sessionId} completed successfully - downloaded
        ${files.length} files, total size: ${totalLoaded} bytes`
     );
-    await this._recordDownload(downloadInfo);
-    this._completeDownload(sessionId, true);
+    await this.#recordDownload(downloadInfo);
+    this.#completeDownload(sessionId, true);
   }
 
   /**
@@ -311,9 +383,9 @@ export class MLModelHubService {
    * @param {string} downloadInfo.model
    * @param {string} downloadInfo.revision
    */
-  async _recordDownload({ sessionId, engineId, taskName, model, revision }) {
+  async #recordDownload({ sessionId, engineId, taskName, model, revision }) {
     try {
-      const modelHub = await this._getModelHub();
+      const modelHub = await this.#getModelHub();
       await modelHub.endDownloadSession({
         engineId,
         model,
@@ -326,8 +398,13 @@ export class MLModelHubService {
     }
   }
 
-  _completeDownload(sessionId, success, errorMessage = null) {
-    const downloadInfo = this._activeDownloads.get(sessionId);
+  /**
+   * @param {string} sessionId
+   * @param {boolean} success
+   * @param {string | null} [errorMessage]
+   */
+  #completeDownload(sessionId, success, errorMessage = null) {
+    const downloadInfo = this.#activeDownloads.get(sessionId);
     if (!downloadInfo) {
       lazy.console.error(`Download session ${sessionId} not found`);
       return;
@@ -351,15 +428,23 @@ export class MLModelHubService {
       }
     }
 
-    this._activeDownloads.delete(sessionId);
+    this.#activeDownloads.delete(sessionId);
   }
 
-  async getModelBlob(aEngineId, aTaskName, aModel, aRevision, aFile) {
+  /**
+   * @param {string} engineId
+   * @param {string} taskName
+   * @param {string} model
+   * @param {string} revision
+   * @param {string} file
+   * @returns {Promise<Blob>}
+   */
+  async getModelBlob(engineId, taskName, model, revision, file) {
     lazy.console.debug(
-      `getModelBlob called for ${aModel}/${aRevision}/${aFile} with engine ${aEngineId} and task ${aTaskName}`
+      `getModelBlob called for ${model}/${revision}/${file} with engine ${engineId} and task ${taskName}`
     );
 
-    if (!aEngineId || !aTaskName || !aModel || !aRevision || !aFile) {
+    if (!engineId || !taskName || !model || !revision || !file) {
       lazy.console.error(
         "ERROR: Engine ID, task name, model, revision, and file must be provided"
       );
@@ -369,7 +454,7 @@ export class MLModelHubService {
     }
 
     try {
-      const modelHub = await this._getModelHub();
+      const modelHub = await this.#getModelHub();
       const MODEL_HUB_ROOT_URL = Services.prefs.getStringPref(
         "browser.ml.modelHubRootUrl"
       );
@@ -377,28 +462,28 @@ export class MLModelHubService {
         "browser.ml.modelHubUrlTemplate"
       );
 
-      const sessionId = `${aTaskName}-${Date.now()}`;
+      const sessionId = `${taskName}-${Date.now()}`;
       let result;
       try {
         result = await modelHub.getModelFileAsBlob({
-          engineId: aEngineId,
-          taskName: aTaskName,
-          model: aModel,
-          revision: aRevision,
-          file: aFile,
+          engineId,
+          taskName,
+          model,
+          revision,
+          file,
           modelHubRootUrl: MODEL_HUB_ROOT_URL,
           modelHubUrlTemplate: MODEL_HUB_URL_TEMPLATE,
           progressCallback: null,
-          featureId: aTaskName,
+          featureId: taskName,
           sessionId,
         });
       } finally {
-        await this._recordDownload({
+        await this.#recordDownload({
           sessionId,
-          engineId: aEngineId,
-          taskName: aTaskName,
-          model: aModel,
-          revision: aRevision,
+          engineId,
+          taskName,
+          model,
+          revision,
         });
       }
 
