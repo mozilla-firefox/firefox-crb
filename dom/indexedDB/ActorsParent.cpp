@@ -6636,9 +6636,11 @@ nsresult DispatchAndReturnFileReferences(
       MOZ_ASSERT(mgr);
 
       const SafeRefPtr<DatabaseFileManager> fileManager =
-          mgr->GetFileManager(aPersistenceType, aOrigin, aDatabaseName);
+          mgr->GetFileManager(aOrigin, aDatabaseName);
 
-      if (fileManager) {
+      // The caller derives the persistence type on its own, so it can differ
+      // from the one the database uses.
+      if (fileManager && fileManager->Type() == aPersistenceType) {
         const SafeRefPtr<DatabaseFileInfo> fileInfo =
             fileManager->GetFileInfo(aFileId);
 
@@ -16052,8 +16054,8 @@ nsresult OpenDatabaseOp::DoDatabaseWork() {
   IndexedDatabaseManager* const idm = IndexedDatabaseManager::Get();
   MOZ_ASSERT(idm);
 
-  SafeRefPtr<DatabaseFileManager> fileManager = idm->GetFileManager(
-      persistenceType, mOriginMetadata.mOrigin, databaseName);
+  SafeRefPtr<DatabaseFileManager> fileManager =
+      idm->GetFileManager(mOriginMetadata.mOrigin, databaseName);
 
   if (!fileManager) {
     QM_TRY_UNWRAP(auto cipherKeyManager,
@@ -17136,8 +17138,8 @@ nsresult DeleteDatabaseOp::LoadPreviousVersion(nsIFile& aDatabaseFile) {
       mCommonParams.metadata().persistenceType();
   const nsAString& databaseName = mCommonParams.metadata().name();
 
-  SafeRefPtr<DatabaseFileManager> fileManager = idm->GetFileManager(
-      persistenceType, mOriginMetadata.mOrigin, databaseName);
+  SafeRefPtr<DatabaseFileManager> fileManager =
+      idm->GetFileManager(mOriginMetadata.mOrigin, databaseName);
 
   if (!fileManager) {
     QM_TRY_UNWRAP(auto cipherKeyManager,
@@ -17538,8 +17540,7 @@ nsresult GetDatabasesOp::DoDirectoryWork() {
   IndexedDatabaseManager* const idm = IndexedDatabaseManager::Get();
   MOZ_ASSERT(idm);
 
-  const auto& fileManagers =
-      idm->GetFileManagers(mPersistenceType, mOriginMetadata.mOrigin);
+  const auto& fileManagers = idm->GetFileManagers(mOriginMetadata.mOrigin);
 
   for (const auto& fileManager : fileManagers) {
     auto& metadata =
