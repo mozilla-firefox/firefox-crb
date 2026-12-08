@@ -639,8 +639,33 @@ static void PlatformInit(PSLockRef aLock) {}
 #endif
 
 #if defined(HAVE_NATIVE_UNWIND)
-#  define REGISTERS_SYNC_POPULATE(regs)                         \
-    if (!getcontext(&regs.mContextSyncStorage)) {               \
-      PopulateRegsFromContext(regs, &regs.mContextSyncStorage); \
-    }
+// clang-format off
+#  if defined(GP_PLAT_amd64_linux) || defined(GP_PLAT_amd64_android)
+// getcontext() makes a system call to save the signal mask, which no unwinder
+// needs. Fill in only the registers they read, as on macOS: the caller resumes
+// at the return address, with its stack pointer past the saved frame pointer
+// and return address. R10 and R12 only matter in JIT code, where synchronous
+// samples are never taken.
+#    define REGISTERS_SYNC_POPULATE(regs)                                      \
+      {                                                                        \
+        greg_t* gregs = regs.mContextSyncStorage.uc_mcontext.gregs;            \
+        gregs[REG_RSP] = reinterpret_cast<greg_t>(                             \
+            reinterpret_cast<char*>(__builtin_frame_address(0)) + 0x10);       \
+        _Pragma("GCC diagnostic push")                                         \
+        _Pragma("GCC diagnostic ignored \"-Wframe-address\"")                  \
+        gregs[REG_RBP] = reinterpret_cast<greg_t>(__builtin_frame_address(1)); \
+        _Pragma("GCC diagnostic pop")                                          \
+        gregs[REG_RIP] = reinterpret_cast<greg_t>(                             \
+            __builtin_extract_return_addr(__builtin_return_address(0)));       \
+        gregs[REG_R10] = 0;                                                    \
+        gregs[REG_R12] = 0;                                                    \
+        PopulateRegsFromContext(regs, &regs.mContextSyncStorage);              \
+      }
+#  else
+#    define REGISTERS_SYNC_POPULATE(regs)                         \
+      if (!getcontext(&regs.mContextSyncStorage)) {               \
+        PopulateRegsFromContext(regs, &regs.mContextSyncStorage); \
+      }
+#  endif
+// clang-format on
 #endif
