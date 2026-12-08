@@ -15,7 +15,10 @@ const lazy = XPCOMUtils.declareLazy({
   Sanitizer: "resource:///modules/Sanitizer.sys.mjs",
   ScreenshotsUtils:
     "moz-src:///browser/components/screenshots/ScreenshotsUtils.sys.mjs",
+  StoreUpdateChecker:
+    "moz-src:///toolkit/mozapps/update/StoreUpdateChecker.sys.mjs",
   TranslationsParent: "resource://gre/actors/TranslationsParent.sys.mjs",
+  UpdateListener: "resource://gre/modules/UpdateListener.sys.mjs",
   AUS: {
     service: "@mozilla.org/updates/update-service;1",
     iid: Ci.nsIApplicationUpdateService,
@@ -58,6 +61,10 @@ let openAddonsUrl = url => {
 
 let currentWindow = () => lazy.BrowserWindowTracker.getTopWindow();
 let currentBrowser = () => currentWindow().gBrowser.selectedBrowser;
+let storeUpdate = () =>
+  lazy.StoreUpdateChecker.isEnabled
+    ? lazy.StoreUpdateChecker.latestUpdate
+    : null;
 
 let unmutedAudioTabs = () =>
   lazy.BrowserWindowTracker.orderedWindows.flatMap(win =>
@@ -318,10 +325,20 @@ const DEFAULT_ACTIONS = {
     icon: "chrome://global/skin/icons/update-icon.svg",
     label: "quickactions-update",
     isUnsupported: () =>
-      !AppConstants.MOZ_UPDATER || !lazy.AUS.canUsuallyCheckForUpdates,
+      !AppConstants.MOZ_UPDATER ||
+      (!lazy.AUS.canUsuallyCheckForUpdates &&
+        !lazy.StoreUpdateChecker.isEnabled),
     isInactive: () =>
+      !storeUpdate() &&
       lazy.AUS.currentState != Ci.nsIApplicationUpdateService.STATE_PENDING,
-    onPick: restartBrowser,
+    onPick: () => {
+      let update = storeUpdate();
+      if (update) {
+        lazy.UpdateListener.openStoreUpdatePage(update.storeProductId);
+        return;
+      }
+      restartBrowser();
+    },
   },
   viewsource: {
     l10nCommands: ["quickactions-cmd-viewsource2"],

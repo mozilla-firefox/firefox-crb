@@ -10,6 +10,9 @@
 ChromeUtils.defineESModuleGetters(this, {
   AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
   ExperimentAPI: "resource://nimbus/ExperimentAPI.sys.mjs",
+  StoreUpdateChecker:
+    "moz-src:///toolkit/mozapps/update/StoreUpdateChecker.sys.mjs",
+  UpdateListener: "resource://gre/modules/UpdateListener.sys.mjs",
   UpdateService: "resource://gre/modules/UpdateService.sys.mjs",
   ActionsProviderQuickActions:
     "moz-src:///browser/components/urlbar/ActionsProviderQuickActions.sys.mjs",
@@ -382,6 +385,42 @@ add_task(async function test_update_in_actions_mode() {
   } finally {
     sandbox.restore();
     await exitActionsMode();
+  }
+});
+
+add_task(async function test_update_microsoft_store() {
+  if (!AppConstants.MOZ_UPDATER) {
+    return;
+  }
+
+  const sandbox = sinon.createSandbox();
+  let storeUpdate = null;
+  // Our updater is turned off in the Store package.
+  sandbox
+    .stub(UpdateService.prototype, "canUsuallyCheckForUpdates")
+    .get(() => false);
+  sandbox.stub(StoreUpdateChecker, "isEnabled").get(() => true);
+  sandbox.stub(StoreUpdateChecker, "latestUpdate").get(() => storeUpdate);
+  let openStorePage = sandbox.stub(UpdateListener, "openStoreUpdatePage");
+
+  try {
+    await doUpdateActionTest(false);
+
+    storeUpdate = { storeProductId: "9NZVDKPMR9RD" };
+    await doUpdateActionTest(true);
+
+    let engaged = UrlbarTestUtils.promiseProviderEngagement(window);
+    EventUtils.synthesizeKey("KEY_Tab", {}, window);
+    assertAccessibilityWhenSelected("update");
+    EventUtils.synthesizeKey("KEY_Enter", {}, window);
+    await engaged;
+    Assert.ok(
+      openStorePage.calledOnceWith("9NZVDKPMR9RD"),
+      "The action opens the Store page of the product"
+    );
+  } finally {
+    sandbox.restore();
+    await UrlbarTestUtils.promisePopupClose(window);
   }
 });
 

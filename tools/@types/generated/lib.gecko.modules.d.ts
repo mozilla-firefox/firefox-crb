@@ -770,6 +770,7 @@ export interface Modules {
   "moz-src:///toolkit/modules/PrefUtils.sys.mjs": typeof import("moz-src:///toolkit/modules/PrefUtils.sys.mjs"),
   "moz-src:///toolkit/modules/RegionLocaleMap.sys.mjs": typeof import("moz-src:///toolkit/modules/RegionLocaleMap.sys.mjs"),
   "moz-src:///toolkit/modules/WebAuthnPromptHelper.sys.mjs": typeof import("moz-src:///toolkit/modules/WebAuthnPromptHelper.sys.mjs"),
+  "moz-src:///toolkit/mozapps/update/StoreUpdateChecker.sys.mjs": typeof import("moz-src:///toolkit/mozapps/update/StoreUpdateChecker.sys.mjs"),
   "moz-src:///toolkit/profile/ProfileMetrics.sys.mjs": typeof import("moz-src:///toolkit/profile/ProfileMetrics.sys.mjs"),
   "moz-src:///toolkit/profile/ProfilesDatastoreService.sys.mjs": typeof import("moz-src:///toolkit/profile/ProfilesDatastoreService.sys.mjs"),
   "resource:///actors/AboutNewTabParent.sys.mjs": typeof import("resource:///actors/AboutNewTabParent.sys.mjs"),
