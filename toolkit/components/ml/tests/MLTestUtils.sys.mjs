@@ -2,15 +2,18 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { PipelineOptions } from "chrome://global/content/ml/EngineProcess.sys.mjs";
+import { MLEngineParent } from "moz-src:///toolkit/components/ml/actors/MLEngineParent.sys.mjs";
+import { createFileUrl } from "chrome://global/content/ml/Utils.sys.mjs";
+import { TextGenerationEngine } from "moz-src:///toolkit/components/ml/textgeneration/TextGenerationEngine.sys.mjs";
+import { BrowserTestUtils } from "resource://testing-common/BrowserTestUtils.sys.mjs";
+import { HttpServer } from "resource://testing-common/httpd.sys.mjs";
+import { setTimeout } from "resource://gre/modules/Timer.sys.mjs";
+
 /**
- * @import {
- *   ChunkResponse,
- *   EngineCreationInterception,
- *   EngineCreationInterceptionOptions,
- *   EngineFeatureIds,
- *   EngineRequests,
- *   EngineResponses,
- * } from "../ml.d.ts"
+ * @import { ChunkResponse, EngineCreationInterception, EngineFeatureIds, EngineRequests, EngineResponses } from "../ml.d.ts"
+ * @import { MLEngine } from "../actors/MLEngineParent.sys.mjs"
+ * @import { PageExtractorParent } from "../../pageextractor/PageExtractorParent.sys.mjs"
  */
 
 /**
@@ -23,18 +26,6 @@
  * @property {(response: MockedResponse) => void} resolve
  * @property {(reason: any) => void} reject
  */
-
-/**
- * @import { PageExtractorParent } from "../../pageextractor/PageExtractorParent.sys.mjs"
- */
-
-import { PipelineOptions } from "chrome://global/content/ml/EngineProcess.sys.mjs";
-import { MLEngineParent } from "moz-src:///toolkit/components/ml/actors/MLEngineParent.sys.mjs";
-import { createFileUrl } from "chrome://global/content/ml/Utils.sys.mjs";
-import { TextGenerationEngine } from "moz-src:///toolkit/components/ml/textgeneration/TextGenerationEngine.sys.mjs";
-import { BrowserTestUtils } from "resource://testing-common/BrowserTestUtils.sys.mjs";
-import { HttpServer } from "resource://testing-common/httpd.sys.mjs";
-import { setTimeout } from "resource://gre/modules/Timer.sys.mjs";
 
 /**
  * @param {TemplateStringsArray} strings
@@ -68,11 +59,13 @@ const EXTRA_RESPONSE_ARGS = {
  */
 const engineCreationInterceptors = new Map();
 
-/** @type {MLEngineParent["getEngine"] | null} */
-let originalGetEngine = null;
-
-/** @type {typeof TextGenerationEngine.create | null} */
-let originalCreateTextGenerationEngine = null;
+/**
+ * @type {{
+ *   getEngine: MLEngineParent["getEngine"],
+ *   createTextGenerationEngine: typeof TextGenerationEngine.create,
+ * } | null}
+ */
+let productionEngineCreation = null;
 
 /**
  * Restores production engine creation.
@@ -80,14 +73,14 @@ let originalCreateTextGenerationEngine = null;
  * @returns {void}
  */
 function restoreEngineCreation() {
-  if (!originalGetEngine) {
+  if (!productionEngineCreation) {
     return;
   }
 
-  MLEngineParent.prototype.getEngine = originalGetEngine;
-  TextGenerationEngine.create = originalCreateTextGenerationEngine;
-  originalGetEngine = null;
-  originalCreateTextGenerationEngine = null;
+  MLEngineParent.prototype.getEngine = productionEngineCreation.getEngine;
+  TextGenerationEngine.create =
+    productionEngineCreation.createTextGenerationEngine;
+  productionEngineCreation = null;
 }
 
 /**
@@ -100,9 +93,9 @@ function restoreEngineCreation() {
  */
 async function createEngineWithInterception(pipelineOptions, create) {
   const { featureId } = pipelineOptions;
-  const interceptor = engineCreationInterceptors.get(featureId);
+  const interceptor = featureId && engineCreationInterceptors.get(featureId);
 
-  if (!interceptor) {
+  if (!featureId || !interceptor) {
     return create(pipelineOptions);
   }
 
@@ -117,7 +110,8 @@ async function createEngineWithInterception(pipelineOptions, create) {
     }
 
     for (const [name, expectedValue] of Object.entries(expectedOptions)) {
-      const actualValue = pipelineOptions[name];
+      const actualValue =
+        pipelineOptions[/** @type {keyof PipelineOptions} */ (name)];
 
       if (actualValue !== expectedValue) {
         throw new Error(
@@ -144,13 +138,17 @@ async function createEngineWithInterception(pipelineOptions, create) {
 /**
  * Intercepts armed engine creations in the inference process.
  *
+ * @template {EngineFeatureIds} FeatureId
  * @this {MLEngineParent}
  * @param {Parameters<MLEngineParent["getEngine"]>[0]} params - The engine
  *   creation parameters.
- * @returns {ReturnType<MLEngineParent["getEngine"]>} The production engine.
+ * @returns {Promise<MLEngine<FeatureId>>} The production engine.
  */
 function getEngineWithInterception(params) {
-  const getEngine = originalGetEngine;
+  if (!productionEngineCreation) {
+    throw new Error("Expected the production engine creation to be captured.");
+  }
+  const { getEngine } = productionEngineCreation;
 
   return createEngineWithInterception(params.pipelineOptions, pipelineOptions =>
     getEngine.call(this, { ...params, pipelineOptions })
@@ -172,10 +170,13 @@ function createTextGenerationEngineWithInterception(
   notificationsCallback,
   abortSignal
 ) {
-  const create = originalCreateTextGenerationEngine;
+  if (!productionEngineCreation) {
+    throw new Error("Expected the production engine creation to be captured.");
+  }
+  const { createTextGenerationEngine } = productionEngineCreation;
 
   return createEngineWithInterception(pipelineOptions, options =>
-    create.call(
+    createTextGenerationEngine.call(
       TextGenerationEngine,
       options,
       notificationsCallback,
@@ -188,8 +189,7 @@ function createTextGenerationEngineWithInterception(
  * Observes the next engine creation with the given feature ID.
  *
  * @param {string} featureId - The expected feature ID.
- * @param {EngineCreationInterceptionOptions} [config={}] - The interception
- *   options.
+ * @param {object} [config={}] - The interception options.
  * @param {Partial<PipelineOptions>} [config.expectedOptions={}] -
  *   Engine-creation options to assert against.
  * @param {Partial<PipelineOptions>} [config.overrides={}] - Engine-creation
@@ -206,10 +206,12 @@ function interceptEngineCreation(
     );
   }
 
-  if (!originalGetEngine) {
-    originalGetEngine = MLEngineParent.prototype.getEngine;
+  if (!productionEngineCreation) {
+    productionEngineCreation = {
+      getEngine: MLEngineParent.prototype.getEngine,
+      createTextGenerationEngine: TextGenerationEngine.create,
+    };
     MLEngineParent.prototype.getEngine = getEngineWithInterception;
-    originalCreateTextGenerationEngine = TextGenerationEngine.create;
     TextGenerationEngine.create = createTextGenerationEngineWithInterception;
   }
 
@@ -246,7 +248,7 @@ function cleanupEngineCreationInterceptions() {
 /**
  * Start a server and return the URL for one of its registered paths.
  *
- * @param {HttpServer} server
+ * @param {InstanceType<typeof HttpServer>} server
  * @param {string} path
  * @returns {string}
  */
@@ -512,7 +514,7 @@ export class MockLLMEngine {
     this.#runRequests.set(requestId, { request, resolve, reject });
     const onAbort = () => {
       this.#runRequests.delete(requestId);
-      reject(signal.reason);
+      reject(signal?.reason);
     };
     signal?.addEventListener("abort", onAbort, { once: true });
     this.#notifyRunRequestWaiters();
@@ -767,11 +769,16 @@ export const MLTestUtils = {
     /** @type {any} */
     let heldResponse;
 
-    server.registerPathHandler("/stalled.html", (_request, response) => {
-      response.processAsync();
-      response.setHeader("Content-Type", "text/html; charset=utf-8");
-      heldResponse = response;
-    });
+    server.registerPathHandler(
+      "/stalled.html",
+      /** @type {nsIHttpRequestHandler} */ (
+        (_request, response) => {
+          response.processAsync();
+          response.setHeader("Content-Type", "text/html; charset=utf-8");
+          heldResponse = response;
+        }
+      )
+    );
 
     return {
       url: startServer(server, "/stalled.html"),
@@ -794,10 +801,15 @@ export const MLTestUtils = {
   serveRedirect({ to }) {
     const server = new HttpServer();
 
-    server.registerPathHandler("/redirect.html", (request, response) => {
-      response.setStatusLine(request.httpVersion, 302, "Found");
-      response.setHeader("Location", to);
-    });
+    server.registerPathHandler(
+      "/redirect.html",
+      /** @type {nsIHttpRequestHandler} */ (
+        (request, response) => {
+          response.setStatusLine(request.httpVersion, 302, "Found");
+          response.setHeader("Location", to);
+        }
+      )
+    );
 
     return {
       url: startServer(server, "/redirect.html"),
@@ -928,8 +940,10 @@ export const MLTestUtils = {
         "text/html"
       );
       doc.title = title;
-      doc.body.innerHTML = body;
-      const markup = `<!DOCTYPE html>${doc.documentElement.outerHTML}`;
+      /** @type {HTMLElement} */ (doc.body).innerHTML = body;
+      const markup = `<!DOCTYPE html>${
+        /** @type {HTMLElement} */ (doc.documentElement).outerHTML
+      }`;
       const htmlUtf8 = encoder.encode(markup);
 
       /** @type {nsIHttpRequestHandler} */
