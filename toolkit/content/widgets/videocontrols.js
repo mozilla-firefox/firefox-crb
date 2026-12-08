@@ -3078,8 +3078,9 @@ this.NoControlsPictureInPictureToggleUtils = {
 };
 
 this.NoControlsMobileImplWidget = class {
-  constructor(shadowRoot) {
+  constructor(shadowRoot, prefs) {
     this.shadowRoot = shadowRoot;
+    this.prefs = prefs;
     this.element = shadowRoot.host;
     this.document = this.element.ownerDocument;
     this.window = this.document.defaultView;
@@ -3091,9 +3092,12 @@ this.NoControlsMobileImplWidget = class {
     this.shadowRoot.firstElementChild.setAttribute("localedir", direction);
 
     this.Utils = {
+      __proto__: NoControlsPictureInPictureToggleUtils,
       videoEvents: ["play", "playing"],
       videoControlEvents: ["MozNoControlsBlockedVideo"],
       terminate() {
+        this.terminatePictureInPictureToggle();
+
         for (let event of this.videoEvents) {
           try {
             this.video.removeEventListener(event, this, {
@@ -3124,6 +3128,9 @@ this.NoControlsMobileImplWidget = class {
       },
 
       handleEvent(aEvent) {
+        if (this.handlePictureInPictureToggleEvent(aEvent)) {
+          return;
+        }
         switch (aEvent.type) {
           case "play":
             this.noControlsOverlay.hidden = true;
@@ -3159,8 +3166,9 @@ this.NoControlsMobileImplWidget = class {
         });
       },
 
-      init(shadowRoot) {
+      init(shadowRoot, prefs) {
         this.shadowRoot = shadowRoot;
+        this.prefs = prefs;
         this.video = shadowRoot.host;
         this.videocontrols = shadowRoot.firstChild;
         this.document = this.videocontrols.ownerDocument;
@@ -3170,8 +3178,10 @@ this.NoControlsMobileImplWidget = class {
         this.controlsContainer =
           this.shadowRoot.getElementById("controlsContainer");
         this.clickToPlay = this.shadowRoot.getElementById("clickToPlay");
+        // The container stays visible so that the Picture-in-Picture toggle can
+        // show while the click-to-play button is hidden.
         this.noControlsOverlay =
-          this.shadowRoot.getElementById("controlsContainer");
+          this.shadowRoot.getElementById("controlsSpacerStack");
 
         let isMobile = this.window.navigator.appVersion.includes("Android");
         if (isMobile) {
@@ -3198,19 +3208,24 @@ this.NoControlsMobileImplWidget = class {
         for (let event of this.videoControlEvents) {
           this.videocontrols.addEventListener(event, this);
         }
+
+        this.initPictureInPictureToggle();
       },
     };
-    this.Utils.init(this.shadowRoot);
+    this.Utils.init(this.shadowRoot, this.prefs);
   }
 
   onchange() {}
 
   teardown() {
     this.Utils.terminate();
+    this.l10n.disconnectRoot(this.shadowRoot);
+    this.l10n = null;
   }
 
   onPrefChange(prefName, prefValue) {
     this.prefs[prefName] = prefValue;
+    this.Utils.updatePictureInPictureToggleDisplay();
   }
 
   generateContent() {
@@ -3219,16 +3234,19 @@ this.NoControlsMobileImplWidget = class {
       "nocontrols-mobile",
       `<div class="videocontrols" xmlns="http://www.w3.org/1999/xhtml" role="none">
         <link rel="stylesheet" href="resource://content-accessible/media/videocontrols.css" />
-        <div id="controlsContainer" class="controlsContainer" role="none" hidden="true">
+        <link rel="stylesheet" href="resource://content-accessible/media/pipToggle.css" />
+        <div id="controlsContainer" class="controlsContainer" role="none">
           <div class="controlsOverlay stackItem">
-            <div class="controlsSpacerStack">
+            <div id="controlsSpacerStack" class="controlsSpacerStack" hidden="true">
               <button id="clickToPlay" class="clickToPlay"></button>
             </div>
+            ${NoControlsPictureInPictureToggleUtils.markup}
           </div>
         </div>
       </div>`
     );
     this.shadowRoot.importNodeAndAppendChildAt(this.shadowRoot, template, true);
+    NoControlsPictureInPictureToggleUtils.connectL10n(this);
   }
 };
 
