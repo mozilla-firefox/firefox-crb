@@ -234,6 +234,12 @@ class CamerasParent : public PCamerasParent {
  protected:
   virtual ~CamerasParent();
 
+  // The ChildID of the content process that this actor talks to, or Nothing()
+  // if it is not a content process. Windows passed to RecvAllocateCapture must
+  // belong to this process.
+  virtual Maybe<uint64_t> GetSenderChildId()
+      MOZ_REQUIRES(mPBackgroundEventTarget);
+
   struct GetOrCreateAggregatorResult {
     AggregateCapturer* mAggregator{};
     int mStreamId{};

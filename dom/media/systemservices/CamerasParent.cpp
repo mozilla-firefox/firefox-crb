@@ -1292,6 +1292,21 @@ static bool HasCameraPermission(const uint64_t& aWindowId) {
   return allowed;
 }
 
+Maybe<uint64_t> CamerasParent::GetSenderChildId() {
+  mPBackgroundEventTarget.AssertOnCurrentThread();
+  PBackgroundParent* manager = Manager();
+  MOZ_ASSERT_IF(!manager, RunningGTest());
+  if (!manager) {
+    return Nothing();
+  }
+  RefPtr<dom::ThreadsafeContentParentHandle> contentParent =
+      ipc::BackgroundParent::GetContentParentHandle(manager);
+  if (!contentParent) {
+    return Nothing();
+  }
+  return Some(uint64_t(contentParent->ChildID()));
+}
+
 ipc::IPCResult CamerasParent::RecvAllocateCapture(
     const CaptureEngine& aCapEngine, const nsACString& aUniqueIdUTF8,
     const uint64_t& aWindowID) {
@@ -1300,22 +1315,18 @@ ipc::IPCResult CamerasParent::RecvAllocateCapture(
 
   LOG("CamerasParent({})::{}: Verifying permissions", fmt::ptr(this), __func__);
 
-  PBackgroundParent* manager = Manager();
-  MOZ_ASSERT_IF(!manager, RunningGTest());
-  RefPtr<dom::ThreadsafeContentParentHandle> contentParent =
-      manager ? ipc::BackgroundParent::GetContentParentHandle(manager)
-              : nullptr;
+  const Maybe<uint64_t> senderChildId = GetSenderChildId();
 
   enum class CapturePermission { Invalid, Allowed, NotAllowed };
   using Promise1 = MozPromise<CapturePermission, bool, true>;
   using Promise2 = MozPromise<Maybe<int>, bool, true>;
   InvokeAsync(
       GetMainThreadSerialEventTarget(), __func__,
-      [aWindowID, contentParent] {
-        if (contentParent) {
+      [aWindowID, senderChildId] {
+        if (senderChildId) {
           RefPtr<dom::WindowGlobalParent> wgp =
               dom::WindowGlobalParent::GetByInnerWindowId(aWindowID);
-          if (!wgp || wgp->ContentParentId() != contentParent->ChildID()) {
+          if (!wgp || wgp->ContentParentId() != *senderChildId) {
             LOG("Window does not belong to sending process");
             return Promise1::CreateAndResolve(
                 CapturePermission::Invalid,
