@@ -27,7 +27,19 @@ def hydrate_subtests(entry: dict, prefix: str, manifest: dict):
     for subtest in entry:
         entry[subtest]["result"] = hydrate_result(entry[subtest])
         key = prefix + ".py::" + subtest
+        if "exclusions" in entry[subtest]:
+            if exclude_test(entry[subtest]["exclusions"]):
+                print(f"Excluding {key} for above reason.")
+                continue
         manifest[key] = entry[subtest]
+
+
+def exclude_test(exclusions: list) -> bool:
+    # This will need to be expanded as we find more ways to exclude tests
+    if mozinfo.os in exclusions:
+        print(f"Test excluded because os is {mozinfo.os}")
+        return True
+    return False
 
 
 def hydrate(manifest: dict) -> dict:
@@ -35,6 +47,10 @@ def hydrate(manifest: dict) -> dict:
     for suite in manifest:
         for testname in manifest[suite]:
             prefix = str(test_root / suite / testname)
+            if "exclusions" in manifest[suite][testname]:
+                if exclude_test(manifest[suite][testname]["exclusions"]):
+                    print(f"Excluding {prefix} for above reason.")
+                    continue
             if "result" not in manifest[suite][testname]:
                 hydrate_subtests(manifest[suite][testname], prefix, hydrated)
                 continue
@@ -182,6 +198,15 @@ def build(command_context, binary_path, **kwargs):
         environ["LOCAL_FX"] = binary_path
 
     if kwargs.get("dry_run"):
-        print("pytest " + " ".join(cmd + flags))
-        return 0
-    return pytest.main(cmd + flags)
+        try:
+            print("pytest " + " ".join(cmd + flags))
+            return 0
+        except Exception:
+            print(traceback.format_exc())
+            return 1
+
+    try:
+        return pytest.main(cmd + flags)
+    except Exception:
+        print(traceback.format_exc())
+        return 1
