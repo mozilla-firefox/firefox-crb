@@ -1,0 +1,1099 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/** @import { A2UICatalog, A2UISurface } from "moz-src:///browser/components/aiwindow/models/aitab/AITabValidation.sys.mjs" */
+
+/**
+ * A2UI Express for AITab: a compact text form of a surface that a model writes
+ * with fewer tokens than the surface JSON. One statement per line assigns a
+ * component to a variable (`hdr = Header(title="Trip")`) or a value to a data
+ * model path (`$/rows = [...]`). Arguments are positional in the property
+ * order of the catalog, or given by keyword.
+ *
+ * This module compiles Express to the surface JSON the validator and the
+ * renderer already take, writes a surface back as Express, and describes the
+ * catalog as Express signatures for the prompt. It has no dependencies.
+ *
+ * Format: https://a2ui.org/specification/proposals/express/a2ui_express/
+ * AITab has no functions, events or checks, so those parts are not supported.
+ */
+
+const SENTINEL_OPEN = "<a2ui>";
+const SENTINEL_CLOSE = "</a2ui>";
+
+const IDENTIFIER = /[\p{L}_][\p{L}\p{N}_]*/uy;
+const WHOLE_IDENTIFIER = /^[\p{L}_][\p{L}\p{N}_]*$/u;
+const NUMBER = /[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/y;
+const DATA_PATH = /\$[^\s,()[\]{}=:"']*/y;
+const PUNCTUATION = "=()[]{},:";
+const RESERVED_WORDS = new Set(["true", "false", "null", "_"]);
+const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const ESCAPES = {
+  n: "\n",
+  t: "\t",
+  r: "\r",
+  b: "\b",
+  f: "\f",
+};
+
+const TEMPLATE_HELPER = "_template";
+// A statement the compiler accepts and ignores: AITab has one surface.
+const SURFACE_STATEMENT = "surface";
+const ROOT_ID = "root";
+
+// How the prompt names the catalog's shared building blocks. Every other
+// `$defs` entry is a map type and is listed under its own name.
+const BUILTIN_TYPES = {
+  ComponentId: "id",
+  DataBinding: "$/path",
+  DynamicString: "string or $/path",
+  DynamicArray: "[...] or $/path",
+  ChildList: "[id, ...]",
+};
+
+/**
+ * @typedef {object} ExpressError
+ * @property {number} line - 1-based line of the Express text.
+ * @property {string} message - What the compiler found, in plain words.
+ */
+
+/** A syntax error in one statement, with the line it is on. */
+class ExpressSyntaxError extends Error {
+  constructor(message, line) {
+    super(message);
+    this.line = line;
+  }
+}
+
+/**
+ * Split Express text into tokens. Stops at the first lexical error (an
+ * unterminated string), which is reported with the tokens before it.
+ *
+ * @param {string} text
+ * @returns {{tokens: object[], error: ExpressError|null}}
+ */
+function tokenize(text) {
+  const tokens = [];
+  let line = 1;
+  let lineStart = 0;
+  let i = 0;
+  const push = (type, value, start) =>
+    tokens.push({ type, value, line, column: start - lineStart });
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch == "\n") {
+      line++;
+      lineStart = ++i;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      i++;
+      continue;
+    }
+    if (ch == "#" || text.startsWith("//", i)) {
+      const end = text.indexOf("\n", i);
+      i = end < 0 ? text.length : end;
+      continue;
+    }
+    const raw = ch == "r" && (text[i + 1] == '"' || text[i + 1] == "'");
+    if (raw || ch == '"' || ch == "'") {
+      const start = i;
+      const startLine = line;
+      const read = readString(text, raw ? i + 1 : i, raw);
+      if (!read) {
+        return {
+          tokens,
+          error: {
+            line: startLine,
+            message: "the string has no closing quote",
+          },
+        };
+      }
+      push("string", read.value, start);
+      for (let j = start; j < read.end; j++) {
+        if (text[j] == "\n") {
+          line++;
+          lineStart = j + 1;
+        }
+      }
+      i = read.end;
+      continue;
+    }
+    if (ch == "$") {
+      DATA_PATH.lastIndex = i;
+      const [path] = DATA_PATH.exec(text);
+      push("path", path, i);
+      i += path.length;
+      continue;
+    }
+    NUMBER.lastIndex = i;
+    const number = NUMBER.exec(text);
+    if (number) {
+      push("number", Number(number[0]), i);
+      i += number[0].length;
+      continue;
+    }
+    IDENTIFIER.lastIndex = i;
+    const identifier = IDENTIFIER.exec(text);
+    if (identifier) {
+      push("identifier", identifier[0], i);
+      i += identifier[0].length;
+      // A model that thinks in JSON closes a bare map key with a quote now
+      // and then (`{title: "A", body": "B"}`). The quote is left out.
+      if (/^"\s*:/.test(text.slice(i, i + 8))) {
+        i++;
+      }
+      continue;
+    }
+    // Anything else is one punctuation token; the parser rejects the ones
+    // the grammar has no use for.
+    push(PUNCTUATION.includes(ch) ? ch : "unknown", ch, i);
+    i++;
+  }
+  return { tokens, error: null };
+}
+
+/**
+ * Read a string literal that starts at `text[start]`, which is its opening
+ * quote. Quotes are `"`, `"""`, or `'`.
+ *
+ * @param {string} text
+ * @param {number} start
+ * @param {boolean} raw - No escape sequence is processed.
+ * @returns {{value: string, end: number}|null} Null when the string does not
+ *   close.
+ */
+function readString(text, start, raw) {
+  const quote = text[start];
+  const close = text.startsWith(quote.repeat(3), start)
+    ? quote.repeat(3)
+    : quote;
+  let i = start + close.length;
+  let value = "";
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch == "\\" && !raw && i + 1 < text.length) {
+      const next = text[i + 1];
+      const hex = next == "u" ? text.slice(i + 2, i + 6) : "";
+      if (/^[0-9a-fA-F]{4}$/.test(hex)) {
+        value += String.fromCharCode(parseInt(hex, 16));
+        i += 6;
+      } else {
+        // An unknown escape keeps the character and drops the backslash.
+        value += ESCAPES[next] ?? next;
+        i += 2;
+      }
+      continue;
+    }
+    if (text.startsWith(close, i)) {
+      return { value, end: i + close.length };
+    }
+    value += ch;
+    i++;
+  }
+  return null;
+}
+
+/**
+ * Recursive-descent parser for Express statements. Line breaks carry no
+ * meaning: a statement ends where the next one starts.
+ */
+class Parser {
+  #tokens;
+  #pos = 0;
+
+  /** @type {ExpressError[]} */
+  errors = [];
+
+  /**
+   * What the compiler corrected for the model, which are not errors.
+   *
+   * @type {ExpressError[]}
+   */
+  repairs = [];
+
+  constructor(tokens) {
+    this.#tokens = tokens;
+  }
+
+  /**
+   * Parse every statement. A statement with a syntax error is reported and
+   * dropped, and parsing continues at the next line that starts a statement.
+   *
+   * @returns {object[]}
+   */
+  parseProgram() {
+    const statements = [];
+    while (this.#pos < this.#tokens.length) {
+      const start = this.#pos;
+      try {
+        statements.push(this.#parseStatement());
+      } catch (error) {
+        if (!(error instanceof ExpressSyntaxError)) {
+          throw error;
+        }
+        this.errors.push({ line: error.line, message: error.message });
+        this.#pos = Math.max(this.#pos, start + 1);
+        while (this.#pos < this.#tokens.length && !this.#atStatementStart()) {
+          this.#pos++;
+        }
+      }
+    }
+    return statements;
+  }
+
+  #atStatementStart() {
+    const token = this.#tokens[this.#pos];
+    const next = this.#tokens[this.#pos + 1];
+    return (
+      token?.column == 0 &&
+      (token.type == "identifier" || token.type == "path") &&
+      next?.type == "="
+    );
+  }
+
+  /**
+   * A model drops the last bracket of a long statement now and then. The next
+   * statement starts on its own line, so the open bracket is closed there and
+   * the statement is kept.
+   *
+   * @param {string} close - The closing bracket that must be here.
+   * @returns {boolean} True when the next token starts a statement.
+   */
+  #closesAtNextStatement(close) {
+    if (!this.#atStatementStart()) {
+      return false;
+    }
+    this.repairs.push({
+      line: this.#tokens[this.#pos - 1].line,
+      message: `added the missing "${close}"`,
+    });
+    return true;
+  }
+
+  #peek(offset = 0) {
+    return this.#tokens[this.#pos + offset];
+  }
+
+  #next() {
+    const token = this.#tokens[this.#pos];
+    if (!token) {
+      const last = this.#tokens.at(-1);
+      throw new ExpressSyntaxError("the text ends too soon", last?.line ?? 1);
+    }
+    this.#pos++;
+    return token;
+  }
+
+  #expect(type) {
+    const token = this.#next();
+    if (token.type != type) {
+      throw this.#unexpected(token, `"${type}"`);
+    }
+    return token;
+  }
+
+  #unexpected(token, wanted) {
+    const found =
+      token.type == "string" ? "a string" : `"${String(token.value)}"`;
+    return new ExpressSyntaxError(
+      `found ${found} where ${wanted} must be`,
+      token.line
+    );
+  }
+
+  #parseStatement() {
+    const token = this.#next();
+    if (token.type == "path") {
+      this.#expect("=");
+      return {
+        kind: "data",
+        path: token.value,
+        value: this.#parseValue(),
+        line: token.line,
+      };
+    }
+    if (token.type == "identifier" && this.#peek()?.type == "=") {
+      this.#pos++;
+      return {
+        kind: "variable",
+        name: token.value,
+        value: this.#parseValue(),
+        line: token.line,
+      };
+    }
+    if (token.type == "identifier" && this.#peek()?.type == "(") {
+      return { kind: "call", call: this.#parseCall(token), line: token.line };
+    }
+    throw this.#unexpected(token, "a statement");
+  }
+
+  #parseValue() {
+    const token = this.#next();
+    switch (token.type) {
+      case "string":
+      case "number":
+        return { type: "literal", value: token.value };
+      case "path":
+        return { type: "path", value: token.value };
+      case "[":
+        return { type: "list", items: this.#parseItems("]") };
+      case "{":
+        return { type: "map", entries: this.#parseEntries() };
+      case "identifier":
+        if (token.value == "true" || token.value == "false") {
+          return { type: "literal", value: token.value == "true" };
+        }
+        if (token.value == "null") {
+          return { type: "literal", value: null };
+        }
+        if (token.value == "_") {
+          return { type: "skip" };
+        }
+        if (this.#peek()?.type == "(") {
+          return this.#parseCall(token);
+        }
+        return { type: "reference", name: token.value, line: token.line };
+    }
+    throw this.#unexpected(token, "a value");
+  }
+
+  #parseItems(close) {
+    const items = [];
+    while (this.#peek()?.type != close) {
+      if (this.#closesAtNextStatement(close)) {
+        return items;
+      }
+      items.push(this.#parseValue());
+      if (this.#peek()?.type == ",") {
+        this.#pos++;
+      } else if (this.#peek()?.type != close) {
+        if (this.#closesAtNextStatement(close)) {
+          return items;
+        }
+        throw this.#unexpected(this.#next(), `"," or "${close}"`);
+      }
+    }
+    this.#pos++;
+    return items;
+  }
+
+  #parseEntries() {
+    const entries = [];
+    while (this.#peek()?.type != "}") {
+      if (this.#closesAtNextStatement("}")) {
+        return entries;
+      }
+      const key = this.#next();
+      if (!["identifier", "string", "number"].includes(key.type)) {
+        throw this.#unexpected(key, "a map key");
+      }
+      // Models that think in Python write `key=value` now and then.
+      const separator = this.#next();
+      if (separator.type != ":" && separator.type != "=") {
+        throw this.#unexpected(separator, '":"');
+      }
+      entries.push([String(key.value), this.#parseValue()]);
+      if (this.#peek()?.type == ",") {
+        this.#pos++;
+      } else if (this.#peek()?.type != "}") {
+        if (this.#closesAtNextStatement("}")) {
+          return entries;
+        }
+        throw this.#unexpected(this.#next(), '"," or "}"');
+      }
+    }
+    this.#pos++;
+    return entries;
+  }
+
+  #parseCall(nameToken) {
+    this.#expect("(");
+    const call = {
+      type: "call",
+      name: nameToken.value,
+      line: nameToken.line,
+      positional: [],
+      keywords: [],
+    };
+    while (this.#peek()?.type != ")") {
+      if (this.#closesAtNextStatement(")")) {
+        return call;
+      }
+      if (this.#peek()?.type == "identifier" && this.#peek(1)?.type == "=") {
+        const key = this.#next().value;
+        this.#pos++;
+        call.keywords.push([key, this.#parseValue()]);
+      } else {
+        call.positional.push(this.#parseValue());
+      }
+      if (this.#peek()?.type == ",") {
+        this.#pos++;
+      } else if (this.#peek()?.type != ")") {
+        if (this.#closesAtNextStatement(")")) {
+          return call;
+        }
+        throw this.#unexpected(this.#next(), '"," or ")"');
+      }
+    }
+    this.#pos++;
+    return call;
+  }
+}
+
+/**
+ * Follow a `#/$defs/<name>` reference to its schema.
+ *
+ * @param {object} schema
+ * @param {A2UICatalog} catalog
+ * @returns {object}
+ */
+function resolveSchema(schema, catalog) {
+  let resolved = schema;
+  for (let depth = 0; resolved?.$ref && depth < 8; depth++) {
+    resolved = catalog.$defs?.[refName(resolved)];
+  }
+  return resolved ?? {};
+}
+
+function refName(schema) {
+  return schema?.$ref?.split("/").pop();
+}
+
+/**
+ * The properties of a component in catalog order, which is the order of the
+ * positional arguments.
+ *
+ * @param {A2UICatalog} catalog
+ * @param {string} type
+ * @returns {Record<string, object>}
+ */
+function componentProperties(catalog, type) {
+  return resolveSchema(catalog.components[type], catalog).properties ?? {};
+}
+
+/** Builds the surface from parsed statements. */
+class Compiler {
+  #catalog;
+  #errors;
+  // Lower-case component name -> catalog name; models vary the case.
+  #types = new Map();
+  // Variable name -> the value node assigned to it.
+  #variables = new Map();
+  // Variable name -> id of the component the variable holds.
+  #componentIds = new Map();
+  #usedIds = new Set();
+  #resolving = new Set();
+  #components = [];
+  #repairs;
+
+  constructor(catalog, errors, repairs) {
+    this.#catalog = catalog;
+    this.#errors = errors;
+    this.#repairs = repairs;
+    for (const name of Object.keys(catalog.components ?? {})) {
+      this.#types.set(name.toLowerCase(), name);
+    }
+  }
+
+  /**
+   * @param {object[]} statements
+   * @returns {A2UISurface|null} Null when the text defines no component.
+   */
+  run(statements) {
+    const dataStatements = [];
+    for (const statement of statements) {
+      if (statement.kind == "variable") {
+        this.#variables.set(statement.name, statement.value);
+      } else if (statement.kind == "data") {
+        dataStatements.push(statement);
+      } else if (statement.call.name != SURFACE_STATEMENT) {
+        this.#error(
+          statement.line,
+          `"${statement.call.name}" is not supported`
+        );
+      }
+    }
+    for (const [name, node] of this.#variables) {
+      if (this.#componentType(node)) {
+        const id = this.#explicitId(node) ?? name;
+        this.#componentIds.set(name, id);
+        this.#usedIds.add(id);
+      }
+    }
+    for (const [name, node] of this.#variables) {
+      if (this.#componentIds.has(name)) {
+        this.#buildComponent(node, this.#componentIds.get(name));
+      }
+    }
+    if (!this.#components.length) {
+      return null;
+    }
+    this.#dropMissingChildren();
+    const dataModel = {};
+    for (const statement of dataStatements) {
+      const value = this.#evaluate(statement.value);
+      if (value !== undefined) {
+        this.#assignData(dataModel, statement.path, value, statement.line);
+      }
+    }
+    return { components: this.#components, dataModel };
+  }
+
+  #error(line, message) {
+    this.#errors.push({ line, message });
+  }
+
+  /**
+   * A model lists a child in the page outline now and then, and writes no
+   * statement for it. The reference is taken out of the child list, so the
+   * page keeps the components it does have.
+   */
+  #dropMissingChildren() {
+    const ids = new Set(this.#components.map(component => component.id));
+    for (const component of this.#components) {
+      const properties = componentProperties(
+        this.#catalog,
+        component.component
+      );
+      for (const [key, schema] of Object.entries(properties)) {
+        const children = component[key];
+        if (refName(schema) != "ChildList" || !Array.isArray(children)) {
+          continue;
+        }
+        component[key] = children.filter(id => {
+          if (typeof id != "string" || ids.has(id)) {
+            return true;
+          }
+          this.#repairs.push({
+            line: 0,
+            message: `removed "${id}" from ${component.id}.${key}: no such component`,
+          });
+          return false;
+        });
+      }
+    }
+  }
+
+  #componentType(node) {
+    return node?.type == "call"
+      ? this.#types.get(node.name.toLowerCase())
+      : undefined;
+  }
+
+  #explicitId(node) {
+    const id = node.keywords.find(([key]) => key == "id")?.[1];
+    return id?.type == "literal" && typeof id.value == "string"
+      ? id.value
+      : undefined;
+  }
+
+  #buildComponent(node, id) {
+    const type = this.#componentType(node);
+    const properties = componentProperties(this.#catalog, type);
+    const names = Object.keys(properties);
+    const component = { id, component: type };
+    const assign = (key, valueNode) => {
+      let value = this.#evaluate(valueNode);
+      if (typeof value == "string" && refName(properties[key]) == "ChildList") {
+        value = [value];
+      }
+      // A null argument means "not set", as "_" does.
+      if (value !== undefined && value !== null && !UNSAFE_KEYS.has(key)) {
+        component[key] = value;
+      }
+    };
+    if (node.positional.length > names.length) {
+      this.#error(
+        node.line,
+        `${type} takes at most ${names.length} arguments: ${names.join(", ")}`
+      );
+    }
+    node.positional.slice(0, names.length).forEach((valueNode, index) => {
+      assign(names[index], valueNode);
+    });
+    for (const [key, valueNode] of node.keywords) {
+      if (key != "id") {
+        // An unknown keyword stays on the component, so validation names it.
+        assign(key, valueNode);
+      }
+    }
+    this.#components.push(component);
+  }
+
+  /**
+   * The JSON value of a node. Undefined means "leave the property out".
+   *
+   * @param {object} node
+   * @returns {any}
+   */
+  #evaluate(node) {
+    switch (node.type) {
+      case "literal":
+        return node.value;
+      case "skip":
+        return undefined;
+      case "path":
+        return { path: node.value.slice(1) };
+      case "list":
+        return node.items
+          .map(item => this.#evaluate(item))
+          .filter(item => item !== undefined);
+      case "map": {
+        const map = {};
+        for (const [key, valueNode] of node.entries) {
+          const value = this.#evaluate(valueNode);
+          if (value !== undefined && !UNSAFE_KEYS.has(key)) {
+            map[key] = value;
+          }
+        }
+        return map;
+      }
+      case "reference":
+        return this.#evaluateReference(node);
+      case "call":
+        return this.#evaluateCall(node);
+    }
+    return undefined;
+  }
+
+  #evaluateReference(node) {
+    const { name } = node;
+    if (this.#componentIds.has(name)) {
+      return this.#componentIds.get(name);
+    }
+    if (!this.#variables.has(name)) {
+      // The id of a component that this text does not define. Validation
+      // reports it when the surface has no such component.
+      return name;
+    }
+    if (this.#resolving.has(name)) {
+      this.#error(node.line, `"${name}" refers to itself`);
+      return undefined;
+    }
+    // A variable that holds a plain value is written out where it is used.
+    this.#resolving.add(name);
+    const value = this.#evaluate(this.#variables.get(name));
+    this.#resolving.delete(name);
+    return value;
+  }
+
+  #evaluateCall(node) {
+    if (node.name == TEMPLATE_HELPER) {
+      const [path, template] = node.positional.map(arg => this.#evaluate(arg));
+      if (typeof path?.path != "string" || typeof template != "string") {
+        this.#error(
+          node.line,
+          `${TEMPLATE_HELPER} takes a data path and a component`
+        );
+        return undefined;
+      }
+      return { componentId: template, path: path.path };
+    }
+    const type = this.#componentType(node);
+    if (!type) {
+      this.#error(node.line, `"${node.name}" is not a component`);
+      return undefined;
+    }
+    // A component written inside another one gets an id and is referred to
+    // by it, as the flat component list requires.
+    let id = this.#explicitId(node);
+    for (let n = 1; !id || this.#usedIds.has(id); n++) {
+      id = `${type.toLowerCase()}_${n}`;
+    }
+    this.#usedIds.add(id);
+    this.#buildComponent(node, id);
+    return id;
+  }
+
+  /**
+   * Set `value` at a `$/a/b/0` path of the data model. Missing parents are
+   * made: a list when the next segment is an index, a map otherwise.
+   *
+   * @param {object} dataModel
+   * @param {string} path - The path token, with its `$`.
+   * @param {any} value
+   * @param {number} line
+   */
+  #assignData(dataModel, path, value, line) {
+    const segments = path
+      .slice(1)
+      .split("/")
+      .filter(Boolean)
+      .map(segment => segment.replaceAll("~1", "/").replaceAll("~0", "~"));
+    if (segments.some(segment => UNSAFE_KEYS.has(segment))) {
+      this.#error(line, `"${path}" is not a usable data path`);
+      return;
+    }
+    if (!segments.length) {
+      if (!value || typeof value != "object" || Array.isArray(value)) {
+        this.#error(line, "the data model root must be a map");
+        return;
+      }
+      Object.assign(dataModel, value);
+      return;
+    }
+    const isIndex = segment => /^(0|[1-9]\d{0,3})$/.test(segment);
+    let target = dataModel;
+    segments.slice(0, -1).forEach((segment, index) => {
+      if (!target[segment] || typeof target[segment] != "object") {
+        target[segment] = isIndex(segments[index + 1]) ? [] : {};
+      }
+      target = target[segment];
+    });
+    const last = segments.at(-1);
+    if (Array.isArray(target) && isIndex(last)) {
+      while (target.length < Number(last)) {
+        target.push(null);
+      }
+    }
+    target[last] = value;
+  }
+}
+
+/**
+ * How a property schema reads in a signature, for example `string or $/path`
+ * or `[Field, ...] (1 to 6 items)`.
+ *
+ * @param {object} schema
+ * @returns {string}
+ */
+function typeText(schema) {
+  if (!schema) {
+    return "any";
+  }
+  if (schema.$ref) {
+    const name = refName(schema);
+    return BUILTIN_TYPES[name] ?? name;
+  }
+  if (schema.enum) {
+    return schema.enum.map(value => JSON.stringify(value)).join(" | ");
+  }
+  if (schema.oneOf) {
+    return [...new Set(schema.oneOf.map(typeText))].join(" or ");
+  }
+  switch (schema.type) {
+    case "array": {
+      const items = schema.items ? `[${typeText(schema.items)}, ...]` : "[...]";
+      const { minItems, maxItems } = schema;
+      if (minItems != null && maxItems != null) {
+        return `${items} (${minItems} to ${maxItems} items)`;
+      }
+      if (maxItems != null) {
+        return `${items} (at most ${maxItems} items)`;
+      }
+      return minItems ? `${items} (not empty)` : items;
+    }
+    case "object":
+      return mapText(schema);
+    case "string":
+      return "string";
+    case "number":
+    case "integer":
+      return "number";
+    case "boolean":
+      return "true | false";
+  }
+  return "any";
+}
+
+function mapText(schema) {
+  const required = new Set(schema.required ?? []);
+  const entries = Object.entries(schema.properties ?? {}).map(
+    ([key, property]) =>
+      `${key}${required.has(key) ? "" : "?"}: ${typeText(property)}`
+  );
+  if (schema.additionalProperties !== false) {
+    entries.push("...");
+  }
+  return `{${entries.join(", ")}}`;
+}
+
+/**
+ * The rules a schema sets across its properties, as sentences.
+ *
+ * @param {object} schema
+ * @returns {string[]}
+ */
+function crossPropertyRules(schema) {
+  const rules = [];
+  const alternatives = (schema.anyOf ?? [])
+    .map(option => option.required?.join(" and "))
+    .filter(Boolean);
+  if (alternatives.length) {
+    rules.push(`Needs at least one of: ${alternatives.join(", ")}.`);
+  }
+  for (const [key, needed] of Object.entries(schema.dependentRequired ?? {})) {
+    rules.push(`"${key}" needs ${needed.map(n => `"${n}"`).join(" and ")}.`);
+  }
+  return rules;
+}
+
+function describeProperties(schema) {
+  return Object.entries(schema.properties ?? {})
+    .filter(([, property]) => property.description)
+    .map(([key, property]) => `  ${key}: ${property.description}`);
+}
+
+/** Turns a surface back into Express text. */
+class Decompiler {
+  #catalog;
+  // Component id -> the variable that holds the component.
+  #variableNames = new Map();
+
+  constructor(catalog) {
+    this.#catalog = catalog;
+  }
+
+  /**
+   * @param {A2UISurface} surface
+   * @returns {string}
+   */
+  run(surface) {
+    const components = surface.components ?? [];
+    const taken = new Set();
+    for (const { id } of components) {
+      let name = WHOLE_IDENTIFIER.test(id) ? id : toIdentifier(id);
+      for (let n = 2; taken.has(name) || RESERVED_WORDS.has(name); n++) {
+        name = `${toIdentifier(id)}_${n}`;
+      }
+      taken.add(name);
+      this.#variableNames.set(id, name);
+    }
+    // The root first: it is the outline of the page. The data comes last, as
+    // it does in the JSON form of a surface.
+    const lines = [
+      ...components.filter(component => component.id == ROOT_ID),
+      ...components.filter(component => component.id != ROOT_ID),
+    ].map(component => this.#statement(component));
+    for (const [key, value] of Object.entries(surface.dataModel ?? {})) {
+      lines.push(`${pathText(`/${escapeSegment(key)}`)} = ${rowsText(value)}`);
+    }
+    return `${SENTINEL_OPEN}\n${lines.join("\n")}\n${SENTINEL_CLOSE}`;
+  }
+
+  #statement(component) {
+    const { id, component: type, ...values } = component;
+    const properties = this.#catalog.components?.[type]
+      ? componentProperties(this.#catalog, type)
+      : {};
+    const args = [];
+    // Positional while no property is left out, then by keyword.
+    let positional = true;
+    for (const [key, schema] of Object.entries(properties)) {
+      if (!(key in values)) {
+        positional = false;
+        continue;
+      }
+      const text = this.#propertyText(values[key], schema);
+      args.push(positional ? text : `${key}=${text}`);
+      delete values[key];
+    }
+    for (const [key, value] of Object.entries(values)) {
+      if (WHOLE_IDENTIFIER.test(key)) {
+        args.push(`${key}=${valueText(value)}`);
+      }
+    }
+    const name = this.#variableNames.get(id);
+    if (name != id) {
+      args.push(`id=${JSON.stringify(id)}`);
+    }
+    return `${name} = ${type}(${args.join(", ")})`;
+  }
+
+  #propertyText(value, schema) {
+    const kind = refName(schema);
+    if (kind == "ComponentId" && typeof value == "string") {
+      return this.#reference(value);
+    }
+    if (kind == "ChildList") {
+      if (Array.isArray(value)) {
+        return `[${value.map(id => this.#reference(id)).join(", ")}]`;
+      }
+      if (typeof value?.componentId == "string") {
+        return `${TEMPLATE_HELPER}(${pathText(value.path)}, ${this.#reference(value.componentId)})`;
+      }
+    }
+    return valueText(value);
+  }
+
+  #reference(id) {
+    return this.#variableNames.get(id) ?? JSON.stringify(id);
+  }
+}
+
+function toIdentifier(id) {
+  const name = String(id).replace(/[^\p{L}\p{N}_]/gu, "_");
+  return /^[\p{L}_]/u.test(name) ? name : `_${name}`;
+}
+
+function escapeSegment(segment) {
+  return segment.replaceAll("~", "~0").replaceAll("/", "~1");
+}
+
+/**
+ * A binding as `$/path`, or as a map when the path has characters the short
+ * form cannot hold.
+ *
+ * @param {string} path
+ * @returns {string}
+ */
+function pathText(path) {
+  const token = `$${path}`;
+  DATA_PATH.lastIndex = 0;
+  return DATA_PATH.exec(token)?.[0] == token
+    ? token
+    : `{path: ${JSON.stringify(path)}}`;
+}
+
+function valueText(value) {
+  if (Array.isArray(value)) {
+    return `[${value.map(valueText).join(", ")}]`;
+  }
+  if (value && typeof value == "object") {
+    const keys = Object.keys(value);
+    if (
+      keys.length == 1 &&
+      keys[0] == "path" &&
+      typeof value.path == "string"
+    ) {
+      return pathText(value.path);
+    }
+    const entries = keys.map(
+      key =>
+        `${WHOLE_IDENTIFIER.test(key) && !RESERVED_WORDS.has(key) ? key : JSON.stringify(key)}: ${valueText(value[key])}`
+    );
+    return `{${entries.join(", ")}}`;
+  }
+  return JSON.stringify(value ?? null);
+}
+
+/**
+ * A data model value, with a list of maps written one map per line.
+ *
+ * @param {any} value
+ * @returns {string}
+ */
+function rowsText(value) {
+  const isRows =
+    Array.isArray(value) &&
+    value.length > 1 &&
+    value.every(item => item && typeof item == "object");
+  return isRows
+    ? `[\n${value.map(item => `  ${valueText(item)}`).join(",\n")}\n]`
+    : valueText(value);
+}
+
+export const AITabExpress = {
+  /**
+   * The Express part of a model reply, or null when the reply is not Express
+   * (a JSON surface or a JSON error object).
+   *
+   * @param {string} text
+   * @returns {string|null}
+   */
+  extract(text) {
+    const open = text.indexOf(SENTINEL_OPEN);
+    if (open >= 0) {
+      const start = open + SENTINEL_OPEN.length;
+      const close = text.indexOf(SENTINEL_CLOSE, start);
+      // A reply that stops before the closing tag is still compiled, so the
+      // errors say what is missing. A closing tag with a typing error
+      // ("</aui>") is cut off.
+      return close < 0
+        ? text.slice(start).replace(/<\/[\w-]*>\s*$/, "")
+        : text.slice(start, close);
+    }
+    // A model can forget the tags. A line that assigns the root component is
+    // enough to know that this is Express and not JSON.
+    if (/^\s*root\s*=/m.test(text) && !/^\s*(```\w*\s*)?\{/.test(text)) {
+      return text.replace(/^\s*```.*$/gm, "");
+    }
+    return null;
+  },
+
+  /**
+   * Compile Express text to a surface. The surface is not validated here.
+   *
+   * @param {string} text - The Express statements, without the tags.
+   * @param {A2UICatalog} catalog
+   * @returns {{surface: A2UISurface|null, errors: ExpressError[],
+   *   repairs: ExpressError[]}} `surface` is null when the text defines no
+   *   component. `errors` lists what the compiler dropped; a surface can
+   *   still come back with them. `repairs` lists what it corrected.
+   */
+  compile(text, catalog) {
+    const { tokens, error } = tokenize(text);
+    const parser = new Parser(tokens);
+    const statements = parser.parseProgram();
+    const errors = [...parser.errors];
+    if (error) {
+      errors.push(error);
+    }
+    const surface = new Compiler(catalog, errors, parser.repairs).run(
+      statements
+    );
+    errors.sort((a, b) => a.line - b.line);
+    return { surface, errors, repairs: parser.repairs };
+  },
+
+  /**
+   * Write a surface as Express text, with the tags. `compile` of the result
+   * gives the same surface back.
+   *
+   * @param {A2UISurface} surface
+   * @param {A2UICatalog} catalog
+   * @returns {string}
+   */
+  decompile(surface, catalog) {
+    return new Decompiler(catalog).run(surface);
+  },
+
+  /**
+   * Describe the catalog for a prompt's `{signatures}` placeholder: one
+   * signature for each component, with its arguments in positional order,
+   * then the map types the arguments use.
+   *
+   * @param {A2UICatalog} catalog
+   * @returns {string}
+   */
+  signatures(catalog) {
+    const parts = ["COMPONENTS"];
+    for (const [name, entry] of Object.entries(catalog.components ?? {})) {
+      const schema = resolveSchema(entry, catalog);
+      const required = new Set(schema.required ?? []);
+      const properties = Object.entries(schema.properties ?? {});
+      const signature = properties
+        .map(([key]) => (required.has(key) ? key : `${key}?`))
+        .join(", ");
+      const description = entry.description ?? schema.description;
+      parts.push(
+        [
+          `${name}(${signature})`,
+          ...(description ? [`  ${description}`] : []),
+          ...properties.map(
+            ([key, property]) =>
+              `  ${key}: ${typeText(property)}${property.description ? `. ${property.description}` : ""}`
+          ),
+          ...crossPropertyRules(schema).map(rule => `  ${rule}`),
+        ].join("\n")
+      );
+    }
+    parts.push("MAP TYPES");
+    for (const [name, schema] of Object.entries(catalog.$defs ?? {})) {
+      if (name in BUILTIN_TYPES) {
+        continue;
+      }
+      parts.push(
+        [
+          `${name} = ${typeText(schema)}`,
+          ...(schema.description ? [`  ${schema.description}`] : []),
+          ...describeProperties(schema),
+          ...crossPropertyRules(schema).map(rule => `  ${rule}`),
+        ].join("\n")
+      );
+    }
+    return parts.join("\n\n");
+  },
+};
