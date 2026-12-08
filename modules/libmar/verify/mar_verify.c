@@ -190,26 +190,27 @@ int mar_extract_and_verify_signatures(MarFile* mar,
   uint8_t* extractedSignatures[MAX_SIGNATURES];
   uint32_t i;
   size_t mar_position = 0;
+  int rv = CryptoX_Error;
 
   memset(signatureAlgorithmIDs, 0, sizeof(signatureAlgorithmIDs));
   memset(extractedSignatures, 0, sizeof(extractedSignatures));
 
   if (!mar) {
     fprintf(stderr, "ERROR: Invalid file pointer passed.\n");
-    return CryptoX_Error;
+    goto failure;
   }
 
   /* Skip to the start of the signature block */
   if (mar_buffer_seek(mar, &mar_position, SIGNATURE_BLOCK_OFFSET) != 0) {
     fprintf(stderr, "ERROR: Could not seek to the signature block.\n");
-    return CryptoX_Error;
+    goto failure;
   }
 
   /* Get the number of signatures */
   if (mar_read_buffer(mar, &signatureCount, &mar_position,
                       sizeof(signatureCount)) != 0) {
     fprintf(stderr, "ERROR: Could not read number of signatures.\n");
-    return CryptoX_Error;
+    goto failure;
   }
   signatureCount = ntohl(signatureCount);
 
@@ -218,7 +219,7 @@ int mar_extract_and_verify_signatures(MarFile* mar,
   if (signatureCount > MAX_SIGNATURES) {
     fprintf(stderr, "ERROR: At most %d signatures can be specified.\n",
             MAX_SIGNATURES);
-    return CryptoX_Error;
+    goto failure;
   }
 
   for (i = 0; i < signatureCount; i++) {
@@ -226,14 +227,14 @@ int mar_extract_and_verify_signatures(MarFile* mar,
     if (mar_read_buffer(mar, &signatureAlgorithmIDs[i], &mar_position,
                         sizeof(uint32_t)) != 0) {
       fprintf(stderr, "ERROR: Could not read signatures algorithm ID.\n");
-      return CryptoX_Error;
+      goto failure;
     }
     signatureAlgorithmIDs[i] = ntohl(signatureAlgorithmIDs[i]);
 
     if (mar_read_buffer(mar, &signatureLen, &mar_position, sizeof(uint32_t)) !=
         0) {
       fprintf(stderr, "ERROR: Could not read signatures length.\n");
-      return CryptoX_Error;
+      goto failure;
     }
     signatureLen = ntohl(signatureLen);
 
@@ -241,49 +242,38 @@ int mar_extract_and_verify_signatures(MarFile* mar,
        isn't too big. */
     if (signatureLen > MAX_SIGNATURE_LENGTH) {
       fprintf(stderr, "ERROR: Signature length is too large to verify.\n");
-      return CryptoX_Error;
+      goto failure;
     }
 
     extractedSignatures[i] = malloc(signatureLen);
     if (!extractedSignatures[i]) {
       fprintf(stderr, "ERROR: Could not allocate buffer for signature.\n");
-      return CryptoX_Error;
+      goto failure;
     }
     if (mar_read_buffer(mar, extractedSignatures[i], &mar_position,
                         signatureLen) != 0) {
       fprintf(stderr, "ERROR: Could not read extracted signature.\n");
-      for (i = 0; i < signatureCount; ++i) {
-        free(extractedSignatures[i]);
-      }
-      return CryptoX_Error;
+      goto failure;
     }
 
     /* We don't try to verify signatures we don't know about */
     if (signatureAlgorithmIDs[i] != 2) {
       fprintf(stderr, "ERROR: Unknown signature algorithm ID.\n");
-      for (i = 0; i < signatureCount; ++i) {
-        free(extractedSignatures[i]);
-      }
-      return CryptoX_Error;
+      goto failure;
     }
   }
 
   if (mar_verify_extracted_signatures(
           mar, provider, keys, (const uint8_t* const*)extractedSignatures,
           signatureCount, &numVerified) == CryptoX_Error) {
-    return CryptoX_Error;
-  }
-  for (i = 0; i < signatureCount; ++i) {
-    free(extractedSignatures[i]);
+    goto failure;
   }
 
   /* If we reached here and we verified every
      signature, return success. */
   if (numVerified == signatureCount && keyCount == numVerified) {
-    return CryptoX_Success;
-  }
-
-  if (numVerified == 0) {
+    rv = CryptoX_Success;
+  } else if (numVerified == 0) {
     fprintf(stderr, "ERROR: Not all signatures were verified.\n");
   } else {
     fprintf(stderr,
@@ -291,7 +281,12 @@ int mar_extract_and_verify_signatures(MarFile* mar,
             " signatures were verified.\n",
             numVerified, signatureCount);
   }
-  return CryptoX_Error;
+
+failure:
+  for (i = 0; i < MAX_SIGNATURES; ++i) {
+    free(extractedSignatures[i]);
+  }
+  return rv;
 }
 
 /**

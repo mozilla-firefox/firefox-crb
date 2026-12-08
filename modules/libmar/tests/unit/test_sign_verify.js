@@ -2,6 +2,16 @@
    http://creativecommons.org/publicdomain/zero/1.0/ */
 
 function run_test() {
+  // On builds with LeakSanitizer, make a leak in signmar exit with a code that
+  // signmar itself doesn't use.
+  const leakExitCode = 42;
+  const lsanOptions = Services.env.get("LSAN_OPTIONS");
+  Services.env.set(
+    "LSAN_OPTIONS",
+    (lsanOptions ? lsanOptions + ":" : "") + "exitcode=" + leakExitCode
+  );
+  registerCleanupFunction(() => Services.env.set("LSAN_OPTIONS", lsanOptions));
+
   /**
    * Signs a MAR file.
    *
@@ -193,6 +203,7 @@ function run_test() {
       Assert.equal(exitValue, 0);
     } else {
       Assert.notEqual(exitValue, 0);
+      Assert.notEqual(exitValue, leakExitCode, "signmar should not leak");
     }
   }
 
@@ -369,6 +380,39 @@ function run_test() {
       verifyMAR(signedBadMAR, wantFailure, ["mycert"], true);
       verifyMAR(signedBadMAR, wantFailure, ["mycert"], false);
     },
+    // Test verifying a MAR file fails without leaking when a signature after
+    // the first one has a length above MAX_SIGNATURE_LENGTH.
+    test_verify_second_sig_too_long:
+      function _test_verify_second_sig_too_long() {
+        let data = new Uint8Array(
+          getBinaryFileData(do_get_file("data/multiple_signed_pib.mar"))
+        );
+        let view = new DataView(data.buffer);
+        // The signature block starts at offset 16 with the signature count.
+        // Each signature then has an algorithm ID, a length and its data.
+        const firstSigLenOffset = 16 + 4 + 4;
+        let firstSigLen = view.getUint32(firstSigLenOffset);
+        let secondSigLenOffset = firstSigLenOffset + 4 + firstSigLen + 4;
+        Assert.equal(view.getUint32(secondSigLenOffset), firstSigLen);
+        const maxSignatureLength = 2048;
+        view.setUint32(secondSigLenOffset, maxSignatureLength + 1);
+
+        let outMAR = tempDir.clone();
+        outMAR.append("second_sig_too_long.mar");
+        let fileStream = Cc[
+          "@mozilla.org/network/file-output-stream;1"
+        ].createInstance(Ci.nsIFileOutputStream);
+        fileStream.init(outMAR, -1, -1, 0);
+        let stream = Cc["@mozilla.org/binaryoutputstream;1"].createInstance(
+          Ci.nsIBinaryOutputStream
+        );
+        stream.setOutputStream(fileStream);
+        stream.writeByteArray(data);
+        stream.close();
+
+        verifyMAR(outMAR, wantFailure, ["mycert", "mycert2", "mycert3"]);
+        outMAR.remove(false);
+      },
     // Test verifying a file that doesn't exist fails
     test_bad_path_verify_fails: function _test_bad_path_verify_fails() {
       let noMAR = do_get_file("data/does_not_exist.mar", true);
