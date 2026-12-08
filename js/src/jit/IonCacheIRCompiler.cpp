@@ -1974,8 +1974,8 @@ bool IonCacheIRCompiler::emitGuardDOMExpandoMissingOrGuardShape(
   masm.unboxObject(val, objScratch);
   // The expando object is not used in this case, so we don't need Spectre
   // mitigations.
-  masm.branchTestObjShapeNoSpectreMitigations(Assembler::NotEqual, objScratch,
-                                              ImmGCPtr(shape), failure->label());
+  masm.branchTestObjShapeNoSpectreMitigations(
+      Assembler::NotEqual, objScratch, ImmGCPtr(shape), failure->label());
 
   masm.bind(&done);
   return true;

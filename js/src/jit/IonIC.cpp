@@ -137,18 +137,21 @@ void IonIC::trace(JSTracer* trc, IonScript* ionScript) {
   MOZ_ASSERT(nextCodeRaw == fallbackAddr(ionScript));
 }
 
-void IonIC::traceWeak(JSTracer* trc, IonScript* ionScript) {
+bool IonIC::traceWeak(JSTracer* trc, IonScript* ionScript) {
+  bool allSurvived = true;
   uint8_t* nextCodeRaw = codeRaw_;
   for (IonICStub* stub = firstStub_; stub; stub = stub->next()) {
     JitCode* code = JitCode::FromExecutable(nextCodeRaw);
-    code->traceWeakChildren(trc);
-
-    TraceWeakCacheIRStub(trc, stub, stub->stubInfo());
+    if (!code->traceWeakChildren(trc) ||
+        !TraceWeakCacheIRStub(trc, stub, stub->stubInfo())) {
+      allSurvived = false;
+    }
 
     nextCodeRaw = stub->nextCodeRaw();
   }
 
   MOZ_ASSERT(nextCodeRaw == fallbackAddr(ionScript));
+  return allSurvived;
 }
 
 // This helper handles ICState updates/transitions while attaching CacheIR
