@@ -44,6 +44,12 @@ class BackgroundParentImpl : public PBackgroundParent {
 
   mozilla::ipc::IPCResult RecvFlushPendingFileDeletions() override;
 
+  mozilla::ipc::IPCResult RecvHTMLDNSPrefetchBatch(
+      nsTArray<net::HTMLDNSPrefetchArgs>&& aPrefetches) override;
+  mozilla::ipc::IPCResult RecvCancelHTMLDNSPrefetch(
+      const net::HTMLDNSPrefetchArgs& aPrefetch,
+      const nsresult& aReason) override;
+
   already_AddRefed<PBackgroundSDBConnectionParent>
   AllocPBackgroundSDBConnectionParent(
       const PersistenceType& aPersistenceType,
