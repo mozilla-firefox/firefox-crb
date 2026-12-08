@@ -83,7 +83,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   TaskbarTabs: "moz-src:///browser/components/taskbartabs/TaskbarTabs.sys.mjs",
   UIState: "resource://services-sync/UIState.sys.mjs",
   UITour: "moz-src:///browser/components/uitour/UITour.sys.mjs",
-  LaunchOnLogin: "resource://gre/modules/LaunchOnLogin.sys.mjs",
+  LaunchOnLogin:
+    "moz-src:///toolkit/modules/launchonlogin/LaunchOnLogin.sys.mjs",
 });
 
 export const SpecialMessageActions = {
