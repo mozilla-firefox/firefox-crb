@@ -27,6 +27,8 @@ namespace css {
  * Usage:
  *  1. allocate an object using WillProcessLines
  *  2. then call ProcessLine for each line you are building display lists for
+ * Without a display list builder, allocate it with
+ * WillProcessLines(nsBlockFrame*) and call AnalyzeLine for each line instead.
  *
  * Note that this class is non-reassignable; we don't want to be making
  * arbitrary copies. (But we do have a move constructor, since that's required
@@ -39,7 +41,7 @@ class TextOverflow final {
    * WillProcessLines(), which is basically the factory function for
    * TextOverflow instances.
    */
-  TextOverflow(nsDisplayListBuilder* aBuilder, nsBlockFrame*);
+  explicit TextOverflow(nsBlockFrame*);
 
  public:
   ~TextOverflow() = default;
@@ -50,6 +52,8 @@ class TextOverflow final {
    */
   static UniquePtr<TextOverflow> WillProcessLines(
       nsDisplayListBuilder* aBuilder, nsBlockFrame*);
+  // The same, when painting to the window without a display list builder.
+  static UniquePtr<TextOverflow> WillProcessLines(nsBlockFrame*);
 
   /**
    * This is a factory-constructed non-reassignable class, so we delete nearly
@@ -68,7 +72,8 @@ class TextOverflow final {
    * the content edges.  Add display items for text-overflow markers as needed
    * and remove or clip items that would overlap a marker.
    */
-  void ProcessLine(const nsDisplayListSet& aLists, nsLineBox* aLine,
+  void ProcessLine(nsDisplayListBuilder* aBuilder,
+                   const nsDisplayListSet& aLists, nsLineBox* aLine,
                    uint32_t aLineNumber);
 
   /**
@@ -92,6 +97,53 @@ class TextOverflow final {
                                      BeforeReflow = BeforeReflow::No);
 
   typedef nsTHashSet<nsIFrame*> FrameHashtable;
+
+  // A marker to draw for a line, in the block's coordinates.
+  struct LineMarker {
+    nsRect mRect;
+    // The clip of ClipMarker, if the marker doesn't fit the content area.
+    Maybe<nsRect> mClip;
+    nscoord mAscent = 0;
+    const StyleAtomString* mString = nullptr;
+    // Owned by the TextOverflow, and only valid while it is alive.
+    gfxTextRun* mTextRun = nullptr;
+    // The display item index of nsDisplayTextOverflowMarker.
+    uint32_t mIndex = 0;
+  };
+
+  // What ProcessLine does to a line, without the display list.
+  struct LineResult {
+    explicit LineResult(const mozilla::LogicalRect& aInsideMarkersArea)
+        : mFramesToHide(64), mInsideMarkersArea(aInsideMarkersArea) {}
+    FrameHashtable mFramesToHide;
+    mozilla::LogicalRect mInsideMarkersArea;
+    // Whether text is clipped at each edge (the markers' IsNeeded()).
+    bool mClipIStart = false;
+    bool mClipIEnd = false;
+    AutoTArray<LineMarker, 2> mMarkers;
+  };
+
+  /**
+   * Analyzes aLine like ProcessLine. Nothing() if the line needs no markers.
+   */
+  Maybe<LineResult> AnalyzeLine(nsLineBox* aLine, uint32_t aLineNumber);
+
+  // Whether items of aFrame are removed from the line.
+  bool IsHidden(const LineResult& aResult, nsIFrame* aFrame) const;
+
+  // Whether aFrame's nearest block (or itself) is the block.
+  bool IsInBlock(nsIFrame* aFrame) const;
+
+  // The visible edges (nsDisplayText::VisIStartEdge / VisIEndEdge) of text
+  // frame aFrame of the block, at most clipped to the markers.
+  void GetTextVisEdges(const LineResult& aResult, nsIFrame* aFrame,
+                       nscoord* aVisIStartEdge, nscoord* aVisIEndEdge) const;
+
+  // nsDisplayTextOverflowMarker::Paint, for a marker of aBlock at aRect.
+  static void PaintMarker(gfxContext& aCtx, nsIFrame* aBlock,
+                          const nsRect& aRect, nscoord aAscent,
+                          const nsAtom* aString, gfxTextRun* aTextRun,
+                          const nsRect& aDirtyRect, uint32_t aImageFlags);
 
  private:
   typedef mozilla::WritingMode WritingMode;
@@ -230,31 +282,33 @@ class TextOverflow final {
    * Clip or remove items given the final marker edges. ("clip" here just means
    * assigning mVisIStartEdge/mVisIEndEdge for any nsCharClipDisplayItem that
    * needs it; see nsDisplayList.h for a description of that item).
-   * @param aFramesToHide remove display items for these frames
-   * @param aInsideMarkersArea is the area inside the markers
+   * @param aResult the frames to hide and the area inside the markers
    */
-  void PruneDisplayListContents(nsDisplayList* aList,
-                                const FrameHashtable& aFramesToHide,
-                                const LogicalRect& aInsideMarkersArea);
+  void PruneDisplayListContents(nsDisplayListBuilder* aBuilder,
+                                nsDisplayList* aList,
+                                const LineResult& aResult);
 
   /**
-   * ProcessLine calls this to create display items for the markers and insert
-   * them into mMarkerList.
+   * AnalyzeLine calls this to record the markers of aLine in aResult.
    * @param aLine the line we're processing
    * @param aCreateIStart if true, create a marker on the inline start side
    * @param aCreateIEnd if true, create a marker on the inline end side
    * @param aInsideMarkersArea is the area inside the markers
    * @param aContentArea is the area inside which we should add the markers;
    *   this is the block's content area narrowed by any floats on this line.
+   * @param aResult receives the markers
    */
   void CreateMarkers(const nsLineBox* aLine, bool aCreateIStart,
                      bool aCreateIEnd, const LogicalRect& aInsideMarkersArea,
-                     const LogicalRect& aContentArea, uint32_t aLineNumber);
+                     const LogicalRect& aContentArea, uint32_t aLineNumber,
+                     LineResult& aResult);
+  // Adds aResult's markers to mMarkerList.
+  void AppendMarkerItems(nsDisplayListBuilder* aBuilder,
+                         const LineResult& aResult);
 
   gfxTextRun* GetEllipsisTextRun();
 
   LogicalRect mContentArea;
-  nsDisplayListBuilder* mBuilder;
   nsBlockFrame* mBlock;
   ScrollContainerFrame* mScrollContainerFrame;
   nsDisplayList mMarkerList;
