@@ -1298,7 +1298,7 @@ static PRFileDesc* nsSSLIOLayerImportFD(PRFileDesc* fd,
 }
 
 static const SSLSignatureScheme sEnabledSignatureSchemes[] = {
-#define SCHEME(NAME, _) NAME,
+#define SCHEME(NSS_NAME, _HUMAN_NAME, _GLEAN_NAME) NSS_NAME,
 
     FOR_EACH_ENABLED_SIGNATURE_SCHEME(SCHEME)
 
