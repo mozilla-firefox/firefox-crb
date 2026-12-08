@@ -221,6 +221,10 @@ void JitScript::traceWeak(JSTracer* trc) {
     notePurgedStubs();
   }
 
+  if (hasBaselineScript()) {
+    baselineScript()->traceWeak(trc);
+  }
+
   if (hasInliningRoot()) {
     if (!inliningRoot()->traceWeak(trc)) {
       notePurgedStubs();

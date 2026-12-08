@@ -2133,10 +2133,15 @@ class MacroAssemblerCompat : public vixl::MacroAssembler {
       if (gc::IsInsideNursery(ptr.value)) {
         embedsNurseryPointers_ = true;
       }
-      dataRelocations_.writeUnsigned(load.getOffset());
+      if (ptr.type == ImmGCPtr::Weak) {
+        weakDataRelocations_.writeUnsigned(load.getOffset());
+      } else {
+        dataRelocations_.writeUnsigned(load.getOffset());
+      }
     }
   }
-  void writeDataRelocation(const Value& val, BufferOffset load) {
+  void writeDataRelocation(const Value& val, BufferOffset load,
+                           ImmGCPtr::Type type = ImmGCPtr::Strong) {
     MOZ_ASSERT(val.isGCThing(), "only called for gc-things");
 
     // Raw GC pointer relocations and Value relocations both end up in
@@ -2145,7 +2150,11 @@ class MacroAssemblerCompat : public vixl::MacroAssembler {
     if (cell && gc::IsInsideNursery(cell)) {
       embedsNurseryPointers_ = true;
     }
-    dataRelocations_.writeUnsigned(load.getOffset());
+    if (type == ImmGCPtr::Weak) {
+      weakDataRelocations_.writeUnsigned(load.getOffset());
+    } else {
+      dataRelocations_.writeUnsigned(load.getOffset());
+    }
   }
 
   void computeEffectiveAddress(const Address& address, Register dest) {

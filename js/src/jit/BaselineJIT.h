@@ -344,6 +344,7 @@ class MOZ_EMPTY_BASES alignas(uintptr_t) BaselineScript final
   static void Destroy(JS::Zone* zone, BaselineScript* script);
 
   void trace(JSTracer* trc);
+  void traceWeak(JSTracer* trc);
 
   static inline size_t offsetOfMethod() {
     return offsetof(BaselineScript, method_);
