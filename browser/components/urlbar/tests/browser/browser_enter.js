@@ -382,3 +382,25 @@ add_task(async function repeatedEnterLoadsOnce() {
   BrowserTestUtils.removeTab(tab);
   loadURLSpy.restore();
 });
+
+add_task(async function firstEnterWithRepeatLoads() {
+  info("Enter keydown with repeat=true still loads if no load started before.");
+  let tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, START_VALUE);
+  let loadURLSpy = sinon.spy(gURLBar.parentController, "loadURL");
+
+  gURLBar.focus();
+  gURLBar.value = "https://example.com/some/url";
+  let onLoad = BrowserTestUtils.browserLoaded(gBrowser.selectedBrowser);
+  gURLBar.inputField.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: "Enter",
+      keyCode: KeyEvent.DOM_VK_RETURN,
+      repeat: true,
+    })
+  );
+  await onLoad;
+  Assert.ok(loadURLSpy.calledOnce, "The keydown started one load");
+
+  BrowserTestUtils.removeTab(tab);
+  loadURLSpy.restore();
+});

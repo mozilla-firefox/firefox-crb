@@ -5980,6 +5980,17 @@ ${
       return;
     }
 
+    if (
+      event.keyCode == KeyEvent.DOM_VK_RETURN &&
+      event.repeat &&
+      this._keyDownEnterDeferred
+    ) {
+      // Ignore repeated Enter, so holding it loads only once.
+      // We look at repeat and _keyDownEnterDeferred because of bug 2102006.
+      event.preventDefault();
+      return;
+    }
+
     // Repeated KeyboardEvents can easily cause subtle bugs in this logic, if
     // not properly handled, so let's first handle things that should not be
     // evaluated repeatedly.
@@ -6015,10 +6026,6 @@ ${
         event.keyCode == KeyEvent.DOM_VK_LEFT;
 
       this._toggleActionOverride(event);
-    } else if (event.keyCode == KeyEvent.DOM_VK_RETURN) {
-      // Ignore repeated Enter, so holding it loads only once.
-      event.preventDefault();
-      return;
     }
 
     // Due to event deferring, it's possible preventDefault() won't be invoked
