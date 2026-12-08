@@ -9,6 +9,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.nio.ByteBuffer;
 import java.util.LinkedList;
 import org.mozilla.gecko.annotation.WrapForJNI;
@@ -56,6 +57,7 @@ import org.mozilla.gecko.mozglue.JNIObject;
   public synchronized void close() throws IOException {
     super.close();
     mClosed = true;
+    notifyAll();
 
     if (mSupport != null) {
       mSupport.close();
@@ -110,9 +112,11 @@ import org.mozilla.gecko.mozglue.JNIObject;
       throws IOException {
     ensureNotClosed();
 
-    final long startTime = System.currentTimeMillis();
+    final long timeout = mReadTimeout;
+    final long startNanos = System.nanoTime();
     while (!mEOF && mBuffers.size() == 0) {
-      if (mReadTimeout > 0 && (System.currentTimeMillis() - startTime) >= mReadTimeout) {
+      final long remaining = timeout - (System.nanoTime() - startNanos) / 1_000_000;
+      if (timeout > 0 && remaining <= 0) {
         throw new IOException("Timed out");
       }
 
@@ -124,9 +128,13 @@ import org.mozilla.gecko.mozglue.JNIObject;
       }
 
       try {
-        wait(mReadTimeout);
+        // A negative timeout is invalid: let wait() reject it.
+        wait(timeout != 0 ? remaining : 0);
       } catch (final InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new InterruptedIOException();
       }
+      ensureNotClosed();
     }
 
     if (mEOF && mBuffers.size() == 0) {
