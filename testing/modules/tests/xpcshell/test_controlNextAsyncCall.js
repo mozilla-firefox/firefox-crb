@@ -66,6 +66,96 @@ class TestOperation {
 
     return result;
   }
+
+  /**
+   * Prepares the base class and reports the implementation and receiver.
+   *
+   * @returns {Promise<{ implementation: string, receiver: typeof TestOperation }>}
+   */
+  static async prepare() {
+    return { implementation: "base static", receiver: this };
+  }
+
+  /**
+   * Prepares a base operation and reports the implementation and receiver.
+   *
+   * @returns {Promise<{ implementation: string, receiver: TestOperation }>}
+   */
+  async prepare() {
+    return { implementation: "base instance", receiver: this };
+  }
+
+  /**
+   * Returns the class receiver, including when a subclass inherits the method.
+   *
+   * @returns {Promise<typeof TestOperation>}
+   */
+  static async getReceiver() {
+    return this;
+  }
+
+  /**
+   * Returns the receiver without requiring an initialized instance.
+   *
+   * @returns {Promise<TestOperation>}
+   */
+  async getReceiver() {
+    return this;
+  }
+}
+
+/**
+ * An operation that inherits getReceiver(), overrides prepare(), and adds
+ * finish() on both the class and its prototype.
+ */
+class DerivedTestOperation extends TestOperation {
+  /**
+   * Prepares the derived class, optionally delegating to the base method.
+   *
+   * @param {object} [options]
+   * @param {boolean} [options.useBase=false] Whether to call the base method.
+   * @returns {Promise<{ implementation: string, receiver: typeof TestOperation }>}
+   */
+  static async prepare({ useBase = false } = {}) {
+    if (useBase) {
+      return super.prepare();
+    }
+
+    return { implementation: "derived static", receiver: this };
+  }
+
+  /**
+   * Prepares a derived operation, optionally delegating to the base method.
+   *
+   * @param {object} [options]
+   * @param {boolean} [options.useBase=false] Whether to call the base method.
+   * @returns {Promise<{ implementation: string, receiver: TestOperation }>}
+   */
+  async prepare({ useBase = false } = {}) {
+    if (useBase) {
+      return super.prepare();
+    }
+
+    return { implementation: "derived instance", receiver: this };
+  }
+
+  /**
+   * Finishes preparation for the derived class.
+   *
+   * @returns {Promise<string>}
+   */
+  static async finish() {
+    return "static finish";
+  }
+
+  /**
+   * Finishes preparation for this derived operation.
+   *
+   * @returns {Promise<string>}
+   */
+  async finish() {
+    return "instance finish";
+  }
 }
 
 /**
@@ -980,6 +1070,352 @@ add_task(async function test_controls_global_method() {
 });
 
 /**
+ * This test case ensures that controllers can independently capture different
+ * methods on the same target and same-named methods on separate targets.
+ */
+add_task(async function test_independent_static_and_instance_controllers() {
+  using staticPrepareController = TestUtils.controlNextAsyncCall(
+    TestOperation,
+    "prepare"
+  );
+  using getReceiverController = TestUtils.controlNextAsyncCall(
+    TestOperation,
+    "getReceiver"
+  );
+  using instancePrepareController = TestUtils.controlNextAsyncCall(
+    TestOperation.prototype,
+    "prepare"
+  );
+
+  const operation = new TestOperation();
+  const staticResult = TestOperation.prepare();
+  const receiverResult = TestOperation.getReceiver();
+  const instanceResult = operation.prepare();
+
+  staticPrepareController.releaseToCaller();
+  getReceiverController.releaseToCaller();
+  instancePrepareController.releaseToCaller();
+
+  Assert.equal(
+    (await staticResult).implementation,
+    "base static",
+    "The class selects the static method"
+  );
+  Assert.strictEqual(
+    await receiverResult,
+    TestOperation,
+    "The second static method is captured independently"
+  );
+  Assert.equal(
+    (await instanceResult).implementation,
+    "base instance",
+    "The prototype selects the instance method"
+  );
+});
+
+/**
+ * This test case ensures that a class target requires a static method, even
+ * when its prototype has a method of the same name.
+ */
+add_task(async function test_class_target_never_falls_back_to_prototype() {
+  class Operation {
+    static label = "static label";
+
+    async name() {
+      return "instance name";
+    }
+
+    async length() {
+      return "instance length";
+    }
+
+    async label() {
+      return "instance label";
+    }
+
+    async sync() {
+      return "instance sync";
+    }
+  }
+
+  const operation = new Operation();
+
+  for (const method of ["name", "length", "label", "sync"]) {
+    Assert.throws(
+      () => TestUtils.controlNextAsyncCall(Operation, method),
+      new RegExp(`Expected ${method} to be a method`),
+      "The class must have the requested static method"
+    );
+
+    using controller = TestUtils.controlNextAsyncCall(
+      Operation.prototype,
+      method
+    );
+    const result = operation[method]();
+    controller.releaseToCaller();
+    Assert.equal(
+      await result,
+      `instance ${method}`,
+      "The controller captures the instance method call"
+    );
+  }
+});
+
+/**
+ * This test case ensures that controllers on derived targets capture inherited
+ * methods and remove their temporary own properties after capture.
+ */
+add_task(async function test_controls_inherited_static_and_instance_methods() {
+  const derivedPrototype = DerivedTestOperation.prototype;
+  using staticController = TestUtils.controlNextAsyncCall(
+    DerivedTestOperation,
+    "getReceiver"
+  );
+  using instanceController = TestUtils.controlNextAsyncCall(
+    derivedPrototype,
+    "getReceiver"
+  );
+
+  const baseOperation = new TestOperation();
+  Assert.strictEqual(
+    await TestOperation.getReceiver(),
+    TestOperation,
+    "The base static method runs while the derived controller waits"
+  );
+  Assert.strictEqual(
+    await baseOperation.getReceiver(),
+    baseOperation,
+    "The base instance method runs while the derived controller waits"
+  );
+
+  const derivedOperation = new DerivedTestOperation();
+  const staticResult = DerivedTestOperation.getReceiver();
+  const instanceResult = derivedOperation.getReceiver();
+  staticController.releaseToCaller();
+  instanceController.releaseToCaller();
+
+  Assert.strictEqual(
+    await staticResult,
+    DerivedTestOperation,
+    "The inherited static method receives the derived class"
+  );
+  Assert.strictEqual(
+    await instanceResult,
+    derivedOperation,
+    "The inherited instance method receives the derived instance"
+  );
+  Assert.ok(
+    !Object.hasOwn(DerivedTestOperation, "getReceiver"),
+    "Capture removes the class's temporary own method"
+  );
+  Assert.ok(
+    !Object.hasOwn(derivedPrototype, "getReceiver"),
+    "Capture removes the prototype's temporary own method"
+  );
+});
+
+/**
+ * This test case ensures that a controller on a base prototype captures
+ * an inherited instance method before it runs.
+ */
+add_task(async function test_base_prototype_captures_inherited_calls() {
+  const operation = new DerivedTestOperation();
+  using runController = TestUtils.controlNextAsyncCall(
+    TestOperation.prototype,
+    "run"
+  );
+
+  const result = operation.run("inherited");
+  await runController.waitForCapture();
+  Assert.equal(operation.callCount, 0, "The inherited method has yet to run");
+
+  runController.releaseToCaller();
+
+  Assert.equal(await result, "value", "The caller gets the base result");
+  Assert.equal(operation.callCount, 1, "The base method runs once");
+  Assert.equal(
+    operation.lastInput,
+    "inherited",
+    "The base method gets its input"
+  );
+});
+
+/**
+ * This test case ensures that a class and its prototype each select their
+ * own implementation when both classes define static and instance methods
+ * with the same name.
+ */
+add_task(async function test_controls_same_named_base_and_derived_methods() {
+  for (const [Operation, expectedImplementation] of [
+    [TestOperation, "base"],
+    [DerivedTestOperation, "derived"],
+  ]) {
+    using staticController = TestUtils.controlNextAsyncCall(
+      Operation,
+      "prepare"
+    );
+    using instanceController = TestUtils.controlNextAsyncCall(
+      Operation.prototype,
+      "prepare"
+    );
+
+    const staticResult = Operation.prepare();
+    const instanceResult = new Operation().prepare();
+
+    staticController.releaseToCaller();
+    instanceController.releaseToCaller();
+
+    Assert.equal(
+      (await staticResult).implementation,
+      `${expectedImplementation} static`,
+      `The class target captures ${Operation.name}.prepare()`
+    );
+    Assert.equal(
+      (await instanceResult).implementation,
+      `${expectedImplementation} instance`,
+      `The prototype target captures an instance method on ${Operation.name}`
+    );
+  }
+});
+
+/**
+ * This test case ensures that a base class controller captures static calls
+ * through super while a standalone static override runs independently.
+ */
+add_task(async function test_base_class_captures_static_super_call() {
+  using prepareController = TestUtils.controlNextAsyncCall(
+    TestOperation,
+    "prepare"
+  );
+
+  const independentResult = DerivedTestOperation.prepare();
+  const delegatedResult = DerivedTestOperation.prepare({ useBase: true });
+
+  await prepareController.waitForCapture();
+  Assert.equal(
+    (await independentResult).implementation,
+    "derived static",
+    "The independent static override finishes while the call to super is held"
+  );
+
+  prepareController.releaseToCaller();
+
+  const { implementation, receiver } = await delegatedResult;
+  Assert.equal(
+    implementation,
+    "base static",
+    "The call to super runs the base method"
+  );
+  Assert.strictEqual(
+    receiver,
+    DerivedTestOperation,
+    "The static call to super preserves the derived class as its receiver"
+  );
+});
+
+/**
+ * This test case ensures that a base prototype controller captures instance
+ * calls through super while a standalone instance override runs independently.
+ */
+add_task(async function test_base_prototype_captures_instance_super_call() {
+  const operation = new DerivedTestOperation();
+  using prepareController = TestUtils.controlNextAsyncCall(
+    TestOperation.prototype,
+    "prepare"
+  );
+
+  const independentResult = operation.prepare();
+  const delegatedResult = operation.prepare({ useBase: true });
+
+  await prepareController.waitForCapture();
+  Assert.equal(
+    (await independentResult).implementation,
+    "derived instance",
+    "The independent instance override finishes while the call to super is held"
+  );
+
+  prepareController.releaseToCaller();
+
+  const { implementation, receiver } = await delegatedResult;
+  Assert.equal(
+    implementation,
+    "base instance",
+    "The call to super runs the base method"
+  );
+  Assert.strictEqual(
+    receiver,
+    operation,
+    "The instance call to super preserves the derived instance as its receiver"
+  );
+});
+
+/**
+ * This test case ensures that a subclass can control its own static method.
+ */
+add_task(async function test_subclass_controls_its_own_static_method() {
+  using finishController = TestUtils.controlNextAsyncCall(
+    DerivedTestOperation,
+    "finish"
+  );
+
+  const result = DerivedTestOperation.finish();
+  await finishController.waitForCapture();
+  finishController.releaseToCaller();
+
+  Assert.equal(await result, "static finish", "Runs the static method");
+});
+
+/**
+ * This test case ensures that a base class cannot control a static method
+ * defined only on a subclass.
+ */
+add_task(function test_base_class_cannot_control_subclass_static_method() {
+  Assert.throws(
+    () => TestUtils.controlNextAsyncCall(TestOperation, "finish").restore(),
+    /Expected finish to be a method/,
+    "The base class cannot control the subclass's static finish method"
+  );
+});
+
+/**
+ * This test case ensures that a subclass prototype can control its own
+ * instance method.
+ */
+add_task(
+  async function test_subclass_prototype_controls_its_own_instance_method() {
+    const operation = new DerivedTestOperation();
+    using finishController = TestUtils.controlNextAsyncCall(
+      DerivedTestOperation.prototype,
+      "finish"
+    );
+
+    const result = operation.finish();
+    await finishController.waitForCapture();
+    finishController.releaseToCaller();
+
+    Assert.equal(await result, "instance finish", "Runs the instance method");
+  }
+);
+
+/**
+ * This test case ensures that a base prototype cannot control an instance
+ * method defined only on a subclass prototype.
+ */
+add_task(
+  function test_base_prototype_cannot_control_subclass_instance_method() {
+    Assert.throws(
+      () =>
+        TestUtils.controlNextAsyncCall(
+          TestOperation.prototype,
+          "finish"
+        ).restore(),
+      /Expected finish to be a method/,
+      "The base prototype cannot control the subclass's instance finish method"
+    );
+  }
+);
+
+/**
  * This test case ensures that a failed attempt to create a second controller
  * leaves the first controller waiting for a call.
  */
@@ -1009,6 +1445,310 @@ add_task(async function test_duplicate_controller_preserves_first() {
 });
 
 /**
+ * This test case ensures that instance controllers can wait independently and
+ * that a prototype controller can be created once both calls are captured.
+ */
+add_task(
+  async function test_instance_controls_block_prototype_until_captured() {
+    const firstOperation = new TestOperation("first");
+    const secondOperation = new TestOperation("second");
+    using firstRunController = TestUtils.controlNextAsyncCall(
+      firstOperation,
+      "run"
+    );
+    using secondRunController = TestUtils.controlNextAsyncCall(
+      secondOperation,
+      "run"
+    );
+
+    Assert.throws(
+      () =>
+        TestUtils.controlNextAsyncCall(
+          TestOperation.prototype,
+          "run"
+        ).restore(),
+      /A controller for run is already waiting on an overlapping target/,
+      "Creating a prototype controller fails while both instance controllers are waiting"
+    );
+
+    const firstResult = firstOperation.run("first call");
+    await firstRunController.waitForCapture();
+    Assert.throws(
+      () =>
+        TestUtils.controlNextAsyncCall(
+          TestOperation.prototype,
+          "run"
+        ).restore(),
+      /A controller for run is already waiting on an overlapping target/,
+      "The remaining instance control still blocks the prototype"
+    );
+
+    const secondResult = secondOperation.run("second call");
+    await secondRunController.waitForCapture();
+    using prototypeRunController = TestUtils.controlNextAsyncCall(
+      TestOperation.prototype,
+      "run"
+    );
+    Assert.equal(
+      firstOperation.lastInput,
+      null,
+      "The first call is still paused"
+    );
+    Assert.equal(
+      secondOperation.lastInput,
+      null,
+      "The second call is still paused"
+    );
+
+    const prototypeResult = firstOperation.run("prototype call");
+    await prototypeRunController.waitForCapture();
+    prototypeRunController.releaseToCaller();
+    Assert.equal(
+      await prototypeResult,
+      "first",
+      "The prototype captures a later call"
+    );
+    Assert.equal(
+      firstOperation.lastInput,
+      "prototype call",
+      "The later call runs first"
+    );
+
+    firstRunController.releaseToCaller();
+    secondRunController.releaseToCaller();
+    Assert.equal(
+      await firstResult,
+      "first",
+      "The first control releases its call"
+    );
+    Assert.equal(
+      await secondResult,
+      "second",
+      "The second control releases its call"
+    );
+    Assert.equal(
+      firstOperation.lastInput,
+      "first call",
+      "The first call runs on release"
+    );
+  }
+);
+
+/**
+ * This test case ensures that a prototype controller waiting for a call
+ * blocks instance controllers
+ * until it captures a call.
+ */
+add_task(async function test_prototype_control_blocks_instance_controls() {
+  const firstOperation = new TestOperation("first");
+  const secondOperation = new TestOperation("second");
+  const selectedOperation = new TestOperation("selected");
+  using prototypeRunController = TestUtils.controlNextAsyncCall(
+    TestOperation.prototype,
+    "run"
+  );
+
+  for (const operation of [firstOperation, secondOperation]) {
+    Assert.throws(
+      () => TestUtils.controlNextAsyncCall(operation, "run").restore(),
+      /A controller for run is already waiting on an overlapping target/,
+      "The prototype controller blocks creation of an instance controller"
+    );
+  }
+
+  const selectedResult = selectedOperation.run("selected");
+  await prototypeRunController.waitForCapture();
+  using firstRunController = TestUtils.controlNextAsyncCall(
+    firstOperation,
+    "run"
+  );
+  using secondRunController = TestUtils.controlNextAsyncCall(
+    secondOperation,
+    "run"
+  );
+  Assert.equal(
+    selectedOperation.lastInput,
+    null,
+    "The prototype call is still paused"
+  );
+
+  const firstResult = firstOperation.run("first call");
+  const secondResult = secondOperation.run("second call");
+  firstRunController.releaseToCaller();
+  secondRunController.releaseToCaller();
+  prototypeRunController.releaseToCaller();
+  Assert.equal(
+    await firstResult,
+    "first",
+    "The first instance captures its own call"
+  );
+  Assert.equal(
+    await secondResult,
+    "second",
+    "The second instance captures its own call"
+  );
+  Assert.equal(
+    await selectedResult,
+    "selected",
+    "The prototype still releases its call"
+  );
+});
+
+/**
+ * This test case ensures that restoring or disposing an unused controller
+ * allows another controller to be created on an overlapping target.
+ */
+add_task(async function test_restore_unused_control_clears_overlap() {
+  const operation = new TestOperation();
+  using instanceRunController = TestUtils.controlNextAsyncCall(
+    operation,
+    "run"
+  );
+  instanceRunController.restore();
+
+  {
+    using prototypeRunController = TestUtils.controlNextAsyncCall(
+      TestOperation.prototype,
+      "run"
+    );
+    Assert.ok(
+      prototypeRunController,
+      "Restoring the instance controller lets us create a prototype controller"
+    );
+    instanceRunController.restore();
+    Assert.throws(
+      () => TestUtils.controlNextAsyncCall(operation, "run").restore(),
+      /A controller for run is already waiting on an overlapping target/,
+      "Restoring the old instance leaves the prototype controller waiting"
+    );
+  }
+
+  using nextRunController = TestUtils.controlNextAsyncCall(operation, "run");
+  const result = operation.run();
+  nextRunController.releaseToCaller();
+  Assert.equal(
+    await result,
+    "value",
+    "Disposal lets us create an instance controller again"
+  );
+});
+
+/**
+ * This test case ensures that a base class and a derived class cannot both
+ * wait for the same static method, and that capture preserves the receiver.
+ */
+add_task(async function test_inherited_static_controllers_overlap() {
+  for (const [owner, overlappingOwner] of [
+    [TestOperation, DerivedTestOperation],
+    [DerivedTestOperation, TestOperation],
+  ]) {
+    using getReceiverController = TestUtils.controlNextAsyncCall(
+      owner,
+      "getReceiver"
+    );
+
+    Assert.throws(
+      () =>
+        TestUtils.controlNextAsyncCall(
+          overlappingOwner,
+          "getReceiver"
+        ).restore(),
+      /A controller for getReceiver is already waiting on an overlapping target/,
+      `The controller on ${owner.name} blocks a controller on ${overlappingOwner.name}`
+    );
+
+    const callerPromise = DerivedTestOperation.getReceiver();
+    await getReceiverController.waitForCapture();
+    getReceiverController.releaseToCaller();
+
+    Assert.strictEqual(
+      await callerPromise,
+      DerivedTestOperation,
+      "The inherited static method runs with the derived class as its receiver"
+    );
+  }
+});
+
+/**
+ * This test case ensures that either prototype can capture an inherited
+ * method invoked directly on the derived prototype.
+ */
+add_task(async function test_overlapping_prototypes_capture_inherited_method() {
+  const basePrototype = TestOperation.prototype;
+  const derivedPrototype = DerivedTestOperation.prototype;
+
+  for (const [owner, overlappingOwner] of [
+    [basePrototype, derivedPrototype],
+    [derivedPrototype, basePrototype],
+  ]) {
+    using getReceiverController = TestUtils.controlNextAsyncCall(
+      owner,
+      "getReceiver"
+    );
+
+    Assert.throws(
+      () =>
+        TestUtils.controlNextAsyncCall(
+          overlappingOwner,
+          "getReceiver"
+        ).restore(),
+      /A controller for getReceiver is already waiting on an overlapping target/,
+      "The other prototype cannot control the inherited method while waiting"
+    );
+
+    const result = derivedPrototype.getReceiver();
+    await getReceiverController.waitForCapture();
+
+    using nextController = TestUtils.controlNextAsyncCall(
+      overlappingOwner,
+      "getReceiver"
+    );
+    nextController.restore();
+    getReceiverController.releaseToCaller();
+
+    Assert.strictEqual(
+      await result,
+      derivedPrototype,
+      "The direct prototype call preserves the derived prototype as its receiver"
+    );
+  }
+});
+
+/**
+ * This test case ensures that overrides do not make related targets eligible
+ * to wait on the same method name concurrently.
+ */
+add_task(function test_overriding_methods_still_have_overlapping_targets() {
+  for (const [firstTarget, secondTarget] of [
+    [TestOperation, DerivedTestOperation],
+    [DerivedTestOperation, TestOperation],
+    [TestOperation.prototype, DerivedTestOperation.prototype],
+    [DerivedTestOperation.prototype, TestOperation.prototype],
+  ]) {
+    using firstController = TestUtils.controlNextAsyncCall(
+      firstTarget,
+      "prepare"
+    );
+
+    Assert.throws(
+      () => TestUtils.controlNextAsyncCall(secondTarget, "prepare").restore(),
+      /A controller for prepare is already waiting on an overlapping target/,
+      "Related targets conflict even when both define the method"
+    );
+
+    firstController.restore();
+    using secondController = TestUtils.controlNextAsyncCall(
+      secondTarget,
+      "prepare"
+    );
+    Assert.ok(
+      secondController,
+      "Restoring the first controller clears overlap"
+    );
+  }
+});
+
+/**
  * This test case ensures that a method with a name JavaScript may invoke
  * implicitly can still be controlled when the test selects that name.
  */
@@ -1026,6 +1766,56 @@ add_task(async function test_controls_explicitly_named_to_json_method() {
 
   toJSONController.releaseToCaller();
   Assert.equal(await callerPromise, "value", "The caller gets the result");
+});
+
+/**
+ * This test case ensures that function built-ins do not interfere with
+ * controlling inherited methods named call and bind.
+ */
+add_task(async function test_inherited_methods_named_call_and_bind() {
+  class Operation {
+    async call() {
+      return "instance call";
+    }
+
+    async bind() {
+      return "instance bind";
+    }
+
+    static async bind() {
+      return "static bind";
+    }
+  }
+  class DerivedOperation extends Operation {}
+
+  using callController = TestUtils.controlNextAsyncCall(
+    DerivedOperation.prototype,
+    "call"
+  );
+  using bindController = TestUtils.controlNextAsyncCall(
+    DerivedOperation,
+    "bind"
+  );
+
+  Assert.strictEqual(
+    DerivedOperation.call,
+    Function.prototype.call,
+    "Installing the instance controller leaves the built-in unchanged"
+  );
+
+  const operation = new DerivedOperation();
+  const callResult = operation.call();
+  const bindResult = DerivedOperation.bind();
+  callController.releaseToCaller();
+  bindController.releaseToCaller();
+
+  Assert.equal(await callResult, "instance call", "Captures the instance call");
+  Assert.equal(await bindResult, "static bind", "Captures the static bind");
+  Assert.equal(
+    await operation.bind(),
+    "instance bind",
+    "The instance bind runs independently"
+  );
 });
 
 /**
@@ -1140,6 +1930,52 @@ add_task(function test_callable_accessor_cannot_be_controlled() {
     Object.getOwnPropertyDescriptor(target, "run"),
     original,
     "The accessor should be unchanged"
+  );
+});
+
+/**
+ * This test case ensures that creating a controller for a static accessor
+ * fails without reading the accessor or affecting the instance method.
+ */
+add_task(async function test_rejects_static_accessors() {
+  let getterReads = 0;
+  class Operation extends TestOperation {
+    static get run() {
+      getterReads++;
+
+      return async () => 42;
+    }
+  }
+  class DerivedOperation extends Operation {}
+
+  for (const owner of [Operation, DerivedOperation]) {
+    Assert.throws(
+      () => TestUtils.controlNextAsyncCall(owner, "run").restore(),
+      /Cannot control accessor run/,
+      "A static accessor should prevent creating a controller for that property"
+    );
+  }
+
+  const operation = new DerivedOperation();
+  using runController = TestUtils.controlNextAsyncCall(
+    DerivedOperation.prototype,
+    "run"
+  );
+  const result = operation.run("target");
+
+  await runController.waitForCapture();
+  Assert.equal(operation.lastInput, null, "The instance call was captured");
+
+  runController.releaseToCaller();
+  Assert.equal(
+    await result,
+    "value",
+    "The instance method remains controllable"
+  );
+  Assert.equal(
+    getterReads,
+    0,
+    "Creating a controller should leave the static getter unread"
   );
 });
 
