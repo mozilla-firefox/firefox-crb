@@ -7,6 +7,8 @@
 #ifndef DOM_QUOTA_STORAGELAYOUT_H_
 #define DOM_QUOTA_STORAGELAYOUT_H_
 
+#include <utility>
+
 #include "ErrorList.h"
 #include "mozilla/Atomics.h"
 #include "mozilla/FunctionRef.h"
@@ -21,6 +23,7 @@ class nsIFile;
 
 namespace mozilla::dom::quota {
 
+struct FullOriginMetadata;
 struct OriginMetadata;
 
 // Describes how origin data is laid out under the storage directory.
@@ -87,6 +90,23 @@ class StorageLayout {
 
   // Removes every origin directory of aPersistenceType.
   virtual nsresult RemoveRepository(PersistenceType aPersistenceType) = 0;
+
+  // Identifies the origin an origin directory belongs to without reading
+  // its metadata. Fails with NS_ERROR_MALFORMED_URI when the directory cannot
+  // be attributed to an origin.
+  virtual Result<OriginMetadata, nsresult> GetOriginMetadata(
+      nsIFile& aOriginDirectory) = 0;
+
+  // Loads the full metadata of an origin directory, rebuilding it when the
+  // stored copy is unusable. The bool reports whether a rebuild happened.
+  virtual Result<std::pair<FullOriginMetadata, bool>, nsresult>
+  LoadFullOriginMetadataWithRestoreAndStatus(nsIFile& aOriginDirectory) = 0;
+
+  // Records aFullOriginMetadata next to the origin data. The origin table of
+  // storage.sqlite is updated by the caller.
+  virtual nsresult PersistOriginMetadata(
+      nsIFile& aOriginDirectory,
+      const FullOriginMetadata& aFullOriginMetadata) = 0;
 };
 
 }  // namespace mozilla::dom::quota
