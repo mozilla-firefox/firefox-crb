@@ -467,6 +467,10 @@ void ICCacheIRStub::trace(JSTracer* trc) {
 }
 
 bool ICCacheIRStub::traceWeak(JSTracer* trc) {
+  if (hasJitCode()) {
+    MOZ_RELEASE_ASSERT(!jitCode()->hasWeakPointers(),
+                       "Weak pointers in IC stub code are not supported yet");
+  }
   return TraceWeakCacheIRStub(trc, this, stubInfo());
 }
 

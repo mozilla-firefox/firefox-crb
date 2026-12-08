@@ -3242,6 +3242,31 @@ inline bool SweepingTracer::onEdge(T** thingp, const char* name) {
   return TenuredThingIsMarkedAny(thing);
 }
 
+bool js::TraceOrClearManuallyBarrieredGenericPointerWeakEdge(JSTracer* trc,
+                                                             Cell** thingp,
+                                                             const char* name) {
+  MOZ_ASSERT(thingp);
+  Cell* thing = *thingp;
+  if (!*thingp) {
+    return true;
+  }
+
+  auto result =
+      MapGCThingTyped(thing, thing->getTraceKind(), [trc, name](auto t) {
+        auto result = TraceManuallyBarrieredWeakEdge(trc, &t, name);
+        return TraceWeakResult<Cell*>{result.live_, result.initial_,
+                                      result.final_};
+      });
+  if (result.isDead()) {
+    *thingp = nullptr;
+    return false;
+  }
+  if (result.wasMoved()) {
+    *thingp = result.finalTarget();
+  }
+  return true;
+}
+
 namespace js::gc {
 
 template <typename T>

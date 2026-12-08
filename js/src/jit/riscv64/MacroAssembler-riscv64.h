@@ -709,7 +709,8 @@ class MacroAssemblerRiscv64Compat : public MacroAssemblerRiscv64 {
   void mov(Register src, Address dest) { MOZ_CRASH("NYI-IC"); }
   void mov(Address src, Register dest) { MOZ_CRASH("NYI-IC"); }
 
-  void writeDataRelocation(const Value& val, CodeOffset offset) {
+  void writeDataRelocation(const Value& val, CodeOffset offset,
+                           ImmGCPtr::Type type = ImmGCPtr::Strong) {
     MOZ_ASSERT(val.isGCThing(), "only called for gc-things");
 
     // Raw GC pointer relocations and Value relocations both end up in
@@ -718,7 +719,11 @@ class MacroAssemblerRiscv64Compat : public MacroAssemblerRiscv64 {
     if (cell && gc::IsInsideNursery(cell)) {
       embedsNurseryPointers_ = true;
     }
-    dataRelocations_.writeUnsigned(offset.offset());
+    if (type == ImmGCPtr::Weak) {
+      weakDataRelocations_.writeUnsigned(offset.offset());
+    } else {
+      dataRelocations_.writeUnsigned(offset.offset());
+    }
   }
 
   void branch(JitCode* c) {

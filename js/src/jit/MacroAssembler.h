@@ -1089,7 +1089,10 @@ class MacroAssembler : public MacroAssemblerSpecific {
                         const ValueOperand& dest);
   void moveValue(const TypedOrValueRegister& src, const ValueOperand& dest);
   void moveValue(const ValueOperand& src, const ValueOperand& dest) PER_ARCH;
-  void moveValue(const Value& src, const ValueOperand& dest) PER_ARCH;
+  inline void moveValue(const Value& src,
+                        const ValueOperand& dest) OOL_IN_HEADER;
+  void moveValue(const Value& src, const ValueOperand& dest,
+                 ImmGCPtr::Type type) PER_ARCH;
 
   void movePropertyKey(PropertyKey key, Register dest);
 
@@ -6506,6 +6509,11 @@ inline void MacroAssembler::implicitPop(uint32_t bytes) {
   MOZ_ASSERT(bytes % sizeof(intptr_t) == 0);
   MOZ_ASSERT(bytes <= INT32_MAX);
   adjustFrame(-int32_t(bytes));
+}
+
+inline void MacroAssembler::moveValue(const Value& src,
+                                      const ValueOperand& dest) {
+  moveValue(src, dest, ImmGCPtr::Strong);
 }
 //}}} check_macroassembler_style
 

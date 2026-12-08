@@ -958,10 +958,11 @@ void MacroAssembler::moveValue(const ValueOperand& src,
   }
 }
 
-void MacroAssembler::moveValue(const Value& src, const ValueOperand& dest) {
+void MacroAssembler::moveValue(const Value& src, const ValueOperand& dest,
+                               ImmGCPtr::Type type) {
   movl(Imm32(src.toNunboxTag()), dest.typeReg());
   if (src.isGCThing()) {
-    movl(ImmGCPtr(src.toGCThing()), dest.payloadReg());
+    movl(ImmGCPtr(src.toGCThing(), type), dest.payloadReg());
   } else {
     movl(Imm32(src.toNunboxPayload()), dest.payloadReg());
   }

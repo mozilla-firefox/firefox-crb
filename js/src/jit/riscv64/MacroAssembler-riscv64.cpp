@@ -3995,14 +3995,15 @@ void MacroAssembler::moveValue(const ValueOperand& src,
   movePtr(src.valueReg(), dest.valueReg());
 }
 
-void MacroAssembler::moveValue(const Value& src, const ValueOperand& dest) {
+void MacroAssembler::moveValue(const Value& src, const ValueOperand& dest,
+                               ImmGCPtr::Type type) {
   if (!src.isGCThing()) {
     ma_li(dest.valueReg(), ImmWord(src.asRawBits()));
     return;
   }
 
   CodeOffset offset = movWithPatch(ImmWord(src.asRawBits()), dest.valueReg());
-  writeDataRelocation(src, offset);
+  writeDataRelocation(src, offset, type);
 }
 
 void MacroAssembler::nearbyIntDouble(RoundingMode mode, FloatRegister src,
