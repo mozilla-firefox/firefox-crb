@@ -9,15 +9,22 @@
 
 #include "EarlyHintPreconnect.h"
 #include "EarlyHintPreloader.h"
+#include "LoadContextInfo.h"
+#include "mozilla/Components.h"
 #include "mozilla/PreloadHashKey.h"
+#include "mozilla/StaticPrefs_network.h"
 #include "mozilla/StoragePrincipalHelper.h"
+#include "mozilla/dom/Element.h"
 #include "mozilla/dom/LinkStyle.h"
 #include "mozilla/net/document_head_scan.h"
 #include "nsContentUtils.h"
+#include "nsICacheStorage.h"
+#include "nsICacheStorageService.h"
 #include "nsIChannel.h"
 #include "nsICookieJarSettings.h"
 #include "nsILoadInfo.h"
 #include "nsIPrincipal.h"
+#include "nsIScriptSecurityManager.h"
 #include "nsNetUtil.h"
 #include "nsString.h"
 
@@ -56,6 +63,35 @@ void AppendRustHint(void* aHints, const DocumentHeadHint* aHint) {
   copyOptional(aHint->fetch_priority, link.mFetchPriority);
   copyOptional(aHint->preload_type, link.mType);
   static_cast<nsTArray<PreloadHint>*>(aHints)->AppendElement(std::move(hint));
+}
+
+bool IsInHttpCache(const LinkHeader& aLink, nsIURI* aBaseURI,
+                   const OriginAttributes& aOriginAttributes) {
+  nsCOMPtr<nsIURI> uri;
+  if (NS_FAILED(aLink.NewResolveHref(getter_AddRefs(uri), aBaseURI))) {
+    return false;
+  }
+  nsCOMPtr<nsICacheStorageService> service =
+      components::CacheStorage::Service();
+  if (!service) {
+    return false;
+  }
+  // The load is anonymous, and so uses the anonymous cache storage, only for
+  // crossorigin=anonymous to another origin.
+  bool anonymous =
+      dom::Element::StringToCORSMode(aLink.mCrossOrigin) == CORS_ANONYMOUS &&
+      NS_FAILED(nsContentUtils::GetSecurityManager()->CheckSameOriginURI(
+          aBaseURI, uri, false, false));
+  RefPtr<LoadContextInfo> info =
+      GetLoadContextInfo(anonymous, aOriginAttributes);
+  nsCOMPtr<nsICacheStorage> storage;
+  if (NS_FAILED(service->DiskCacheStorage(info, getter_AddRefs(storage)))) {
+    return false;
+  }
+  // This only consults the in-memory entry tables and cache index; it doesn't
+  // block on disk I/O.
+  bool exists = false;
+  return NS_SUCCEEDED(storage->Exists(uri, ""_ns, &exists)) && exists;
 }
 
 }  // namespace
@@ -111,7 +147,20 @@ void EarlyHintsService::DocumentHints(
     const nsACString& aReferrerPolicy, const nsACString& aCSPHeader,
     const nsACString& aConnectionAllowlistHeader,
     dom::CanonicalBrowsingContext* aLoadingBrowsingContext) {
-  ProcessLinks(aHints, aBaseURI, aChannel, aReferrerPolicy, aCSPHeader,
+  if (!StaticPrefs::network_early_hints_from_document_skip_cached()) {
+    ProcessLinks(aHints, aBaseURI, aChannel, aReferrerPolicy, aCSPHeader,
+                 aConnectionAllowlistHeader, aLoadingBrowsingContext);
+    return;
+  }
+  OriginAttributes attrs;
+  StoragePrincipalHelper::GetOriginAttributesForNetworkState(aChannel, attrs);
+  nsTArray<PreloadHint> hints;
+  for (const auto& hint : aHints) {
+    if (!IsInHttpCache(hint.mLink, aBaseURI, attrs)) {
+      hints.AppendElement(hint);
+    }
+  }
+  ProcessLinks(hints, aBaseURI, aChannel, aReferrerPolicy, aCSPHeader,
                aConnectionAllowlistHeader, aLoadingBrowsingContext);
 }
 
