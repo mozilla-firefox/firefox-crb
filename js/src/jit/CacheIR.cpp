@@ -821,7 +821,7 @@ static void GuardProtoChainHasNoIndexedProps(JSContext* cx,
       return;
     }
 
-    ObjOperandId protoId = writer.loadProtoObject(pobj, objId);
+    ObjOperandId protoId = writer.loadProtoForShapeGuard(pobj, objId);
     writer.guardShape(protoId, pobj->shape());
     if (!allowDenseElements) {
       writer.guardNoDenseElements(protoId);
@@ -883,7 +883,7 @@ static void ShapeGuardProtoChain(CacheIRWriter& writer, NativeObject* obj,
     // in the cross-compartment case.
     if (depth < MAX_CACHED_LOADS &&
         MaybeCrossCompartment == IsCrossCompartment::No) {
-      objId = writer.loadProtoObject(obj, receiverObjId);
+      objId = writer.loadProtoForShapeGuard(obj, receiverObjId);
     } else {
       objId = writer.loadProto(objId);
     }

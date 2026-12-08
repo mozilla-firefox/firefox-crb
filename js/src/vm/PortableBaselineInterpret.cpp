@@ -644,7 +644,7 @@ uint64_t ICInterpretOps(uint64_t arg0, uint64_t arg1, ICStub* stub,
     DECLARE_CACHEOP_CASE(GuardArrayIsPacked);
     DECLARE_CACHEOP_CASE(GuardArgumentsObjectFlags);
     DECLARE_CACHEOP_CASE(LoadObject);
-    DECLARE_CACHEOP_CASE(LoadProtoObject);
+    DECLARE_CACHEOP_CASE(LoadProtoForShapeGuard);
     DECLARE_CACHEOP_CASE(LoadProto);
     DECLARE_CACHEOP_CASE(LoadEnclosingEnvironment);
     DECLARE_CACHEOP_CASE(LoadWrapperTarget);
@@ -1772,8 +1772,8 @@ uint64_t ICInterpretOps(uint64_t arg0, uint64_t arg1, ICStub* stub,
         DISPATCH_CACHEOP();
       }
 
-      CACHEOP_CASE(LoadProtoObject) {
-        auto args = cacheIRReader.argsForLoadProtoObject();
+      CACHEOP_CASE(LoadProtoForShapeGuard) {
+        auto args = cacheIRReader.argsForLoadProtoForShapeGuard();
         BOUNDSCHECK(args.resultId);
         intptr_t obj = stubInfo->getStubRawWord(cstub, args.protoObjOffset);
         WRITE_REG(args.resultId.id(), obj, OBJECT);

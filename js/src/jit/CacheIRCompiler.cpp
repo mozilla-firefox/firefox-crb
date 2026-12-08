@@ -10066,7 +10066,7 @@ bool CacheIRCompiler::emitLoadObject(ObjOperandId resultId,
   return true;
 }
 
-bool CacheIRCompiler::emitLoadProtoObject(ObjOperandId resultId,
+bool CacheIRCompiler::emitLoadProtoForShapeGuard(ObjOperandId resultId,
                                           uint32_t objOffset,
                                           ObjOperandId receiverObjId) {
   JitSpew(JitSpew_Codegen, "%s", __FUNCTION__);

@@ -1890,7 +1890,7 @@ bool WarpCacheIRTranspiler::emitLoadObject(ObjOperandId resultId,
   return defineOperand(resultId, ins);
 }
 
-bool WarpCacheIRTranspiler::emitLoadProtoObject(ObjOperandId resultId,
+bool WarpCacheIRTranspiler::emitLoadProtoForShapeGuard(ObjOperandId resultId,
                                                 uint32_t objOffset,
                                                 ObjOperandId receiverObjId) {
   MInstruction* ins = objectStubField(objOffset);
