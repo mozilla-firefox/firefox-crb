@@ -86,12 +86,12 @@ pub trait BreakpadString {
     fn into_raw(self) -> *mut BreakpadChar;
 
     /// Retake ownership of a nul-terminated C string created via a call to
-    /// `BreakpadString::from_raw()`.
+    /// `BreakpadString::into_raw()`.
     ///
     /// # Safety
     ///
     /// The `ptr` argument must have been created via a call to the
-    /// `BreakpadString::from_raw()` function.
+    /// `BreakpadString::into_raw()` function.
     unsafe fn from_raw(ptr: *mut BreakpadChar) -> OsString;
 }
 
