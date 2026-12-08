@@ -469,8 +469,10 @@ class EngineDispatcher {
     this.pipelineOptions = mergedOptions;
 
     const requestedBackend = pipelineOptions.backend;
-    this.pipelineOptions.backend =
-      await this.mlEngineChild.chooseBestBackend(requestedBackend);
+    if (requestedBackend) {
+      this.pipelineOptions.backend =
+        await this.mlEngineChild.chooseBestBackend(requestedBackend);
+    }
 
     // Retrigger validation
     this.pipelineOptions = new lazy.PipelineOptions(this.pipelineOptions);
