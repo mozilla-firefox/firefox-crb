@@ -11,6 +11,12 @@ const { AppConstants } = ChromeUtils.importESModule(
   "resource://gre/modules/AppConstants.sys.mjs"
 );
 
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  StoreUpdateChecker:
+    "moz-src:///toolkit/mozapps/update/StoreUpdateChecker.sys.mjs",
+});
+
 const AUTO_UPDATE_CHANGED_TOPIC =
   UpdateUtils.PER_INSTALLATION_PREFS["app.update.auto"].observerTopic;
 const BACKGROUND_UPDATE_CHANGED_TOPIC =
@@ -31,6 +37,9 @@ if (AppConstants.MOZ_UPDATER) {
 
 // Firefox updates settings
 const UpdatesHelpers = {
+  /** @type {{ storeProductId: string } | null} */
+  microsoftStoreUpdate: null,
+
   get showUpdatesSettings() {
     // When we're running inside an app package, there's no point in
     // displaying any update content here, and it would get confusing if we
@@ -146,8 +155,45 @@ const UpdatesHelpers = {
 };
 
 Preferences.addSetting({
+  id: "microsoftStoreUpdate",
+  setup(emitChange) {
+    if (AppConstants.platform != "win" || !lazy.StoreUpdateChecker.isEnabled) {
+      return undefined;
+    }
+    let isActive = true;
+    lazy.StoreUpdateChecker.checkForUpdate().then(
+      storeUpdate => {
+        if (isActive) {
+          UpdatesHelpers.microsoftStoreUpdate = storeUpdate;
+          emitChange();
+        }
+      },
+      e => console.error(e)
+    );
+    return () => {
+      isActive = false;
+    };
+  },
+  get() {
+    return !!UpdatesHelpers.microsoftStoreUpdate;
+  },
+  visible: (_, setting) => setting.value,
+});
+
+Preferences.addSetting({
+  id: "microsoftStoreUpdateButton",
+  onUserClick: () => {
+    UpdateListener.openStoreUpdatePage(
+      UpdatesHelpers.microsoftStoreUpdate?.storeProductId
+    );
+  },
+});
+
+Preferences.addSetting({
   id: "updatesManagedByOS",
-  visible: () => !UpdatesHelpers.showUpdatesSettings,
+  deps: ["microsoftStoreUpdate"],
+  visible: deps =>
+    !UpdatesHelpers.showUpdatesSettings && !deps.microsoftStoreUpdate.value,
 });
 
 Preferences.addSetting({
@@ -492,6 +538,22 @@ SettingGroupManager.registerGroups({
     subcategory: "update-state",
     headingLevel: 2,
     items: [
+      {
+        id: "microsoftStoreUpdate",
+        l10nId: "update-application-microsoft-store-update",
+        control: "moz-message-bar",
+        controlAttrs: {
+          role: "status",
+        },
+        items: [
+          {
+            id: "microsoftStoreUpdateButton",
+            control: "moz-button",
+            l10nId: "update-application-microsoft-store-button",
+            slot: "actions",
+          },
+        ],
+      },
       {
         id: "updatesManagedByOS",
         l10nId: "update-application-updates-managed-by-os",

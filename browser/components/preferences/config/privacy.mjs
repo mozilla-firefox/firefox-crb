@@ -42,6 +42,8 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/protections/PrivacyMetricsService.sys.mjs",
   Sanitizer: "resource:///modules/Sanitizer.sys.mjs",
   SiteDataManager: "resource:///modules/SiteDataManager.sys.mjs",
+  StoreUpdateChecker:
+    "moz-src:///toolkit/mozapps/update/StoreUpdateChecker.sys.mjs",
   IPProtection:
     "moz-src:///browser/components/ipprotection/IPProtection.sys.mjs",
   IPPPermissionRules:
@@ -1848,8 +1850,29 @@ if (SECURITY_PRIVACY_STATUS_CARD_ENABLED) {
       id: "appUpdateStatus",
       cachedValue: undefined,
       setup(emitChange) {
-        if (!lazy.AppConstants.MOZ_UPDATER || lazy.isPackagedApp) {
+        if (!lazy.AppConstants.MOZ_UPDATER) {
           return () => {};
+        }
+        if (lazy.isPackagedApp) {
+          if (
+            lazy.AppConstants.platform != "win" ||
+            !lazy.StoreUpdateChecker.isEnabled
+          ) {
+            return () => {};
+          }
+          let isActive = true;
+          lazy.StoreUpdateChecker.checkForUpdate().then(
+            storeUpdate => {
+              if (isActive && storeUpdate) {
+                this.cachedValue = lazy.AppUpdater.STATUS.MANUAL_UPDATE;
+                emitChange();
+              }
+            },
+            e => console.error(e)
+          );
+          return () => {
+            isActive = false;
+          };
         }
         // Reuse the AppUpdater driven by about-firefox.mjs's updateState
         // setting so we don't kick off a parallel update check and download.
