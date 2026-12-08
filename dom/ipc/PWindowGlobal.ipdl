@@ -139,6 +139,14 @@ parent:
 
   async AddSecurityState(uint32_t aStateFlags);
 
+  // Screen orientation locks are recorded on the top browsing context and
+  // applied to the device only by the parent, so that the lock record and the
+  // device follow one order across processes.
+  async LockOrientation(ScreenOrientation aOrientation) returns (nsresult aResult);
+  async UnlockOrientation();
+  async ReleaseOrientationLock();
+  async CancelOrientationLockRequest();
+
   /// Update the URI of the document in this WindowGlobal.
   [LazySend] async UpdateDocumentURI(nsIURI aUri);
 

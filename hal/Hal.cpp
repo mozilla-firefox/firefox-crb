@@ -370,12 +370,14 @@ void NotifyWakeLockChange(const WakeLockInformation& aInfo) {
 RefPtr<GenericNonExclusivePromise> LockScreenOrientation(
     const ScreenOrientation& aOrientation) {
   AssertMainThread();
-  RETURN_PROXY_IF_SANDBOXED(LockScreenOrientation(aOrientation), nullptr);
+  MOZ_ASSERT(XRE_IsParentProcess());
+  return hal_impl::LockScreenOrientation(aOrientation);
 }
 
 void UnlockScreenOrientation() {
   AssertMainThread();
-  PROXY_IF_SANDBOXED(UnlockScreenOrientation());
+  MOZ_ASSERT(XRE_IsParentProcess());
+  hal_impl::UnlockScreenOrientation();
 }
 
 void SetProcessPriority(int aPid, ProcessPriority aPriority) {

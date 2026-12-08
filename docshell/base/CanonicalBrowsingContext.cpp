@@ -27,6 +27,7 @@
 #include "mozilla/dom/PWindowGlobalParent.h"
 #include "mozilla/dom/Promise.h"
 #include "mozilla/dom/Promise-inl.h"
+#include "mozilla/dom/ScreenOrientation.h"
 #include "mozilla/dom/WindowGlobalParent.h"
 #include "mozilla/dom/ContentProcessManager.h"
 #include "mozilla/dom/MediaController.h"
@@ -379,6 +380,10 @@ void CanonicalBrowsingContext::ReplacedBy(
   selfTxn.SetHasRestoreData(false);
   selfTxn.SetExplicitActive(ExplicitActiveStatus::Inactive);
   MOZ_ALWAYS_SUCCEEDS(selfTxn.Commit(this));
+  if (IsTop() && !aNewContext->EverAttached()) {
+    // aNewContext took this context's activeness without running DidSet.
+    dom::ScreenOrientation::ApplyLockInParent(aNewContext);
+  }
 
   // XXXBFCache name handling is still a bit broken in Fission in general,
   // at least in case name should be cleared.
@@ -2059,6 +2064,7 @@ void CanonicalBrowsingContext::CanonicalDiscard() {
 
   if (IsTop()) {
     BackgroundSessionStorageManager::RemoveManager(Id());
+    dom::ScreenOrientation::DiscardLockInParent(this);
   }
 
   CancelSessionStoreUpdate();

@@ -31,10 +31,17 @@ async function enterFullscreenAndLock(browser) {
   });
   await promiseFsState;
 
-  await SpecialPowers.spawn(innerFrame, [], async function () {
-    content.screen.orientation.lock("landscape").catch(() => {});
-    await new Promise(resolve => content.setTimeout(resolve, 0));
-  });
+  let rejected = await SpecialPowers.spawn(innerFrame, [], () =>
+    content.screen.orientation.lock("landscape").then(
+      () => false,
+      () => true
+    )
+  );
+  is(
+    (await getOrientationLock(browser)) != 0,
+    !rejected,
+    "Only an accepted lock should stay recorded"
+  );
   return innerFrame;
 }
 
@@ -58,14 +65,6 @@ async function checkLockedFrameGone(url, goAway) {
   info(`url: ${url}`);
   await BrowserTestUtils.withNewTab({ gBrowser, url }, async browser => {
     let innerFrame = await enterFullscreenAndLock(browser);
-    // Linux and macOS reject lock() before the top browsing context records it.
-    if (AppConstants.platform == "win") {
-      isnot(
-        await getOrientationLock(browser),
-        0,
-        "lock() should set the top browsing context's lock"
-      );
-    }
     let promiseFsExit = waitForFullscreenExit(document);
     await goAway(browser, innerFrame);
     await promiseFsExit;

@@ -228,7 +228,7 @@ struct EmbedderColorSchemes {
   FIELD(CurrentOrientationType, mozilla::dom::OrientationType,                 \
         {.mCanSet = CanSet::Unrestricted})                                     \
   FIELD(OrientationLock, mozilla::hal::ScreenOrientation,                      \
-        {.mTopOnly = true, .mCanSet = CanSet::Unrestricted, .mDefault = [] {   \
+        {.mTopOnly = true, .mCanSet = CanSet::ParentOnly, .mDefault = [] {     \
            return mozilla::hal::ScreenOrientation::None;                       \
          }})                                                                   \
   FIELD(HasOrientationOverride, bool, {.mCanSet = CanSet::Unrestricted})       \

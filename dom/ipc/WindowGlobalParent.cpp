@@ -60,6 +60,7 @@
 #include "mozilla/dom/PrefetchLog.h"
 #include "mozilla/dom/PrefetchMatchWaiter.h"
 #include "mozilla/dom/PrefetchRecordParent.h"
+#include "mozilla/dom/ScreenOrientation.h"
 #include "mozilla/dom/SerialManagerParent.h"
 #include "mozilla/dom/UseCounterMetrics.h"
 #include "mozilla/dom/WebAuthnTransactionParent.h"
@@ -1905,6 +1906,9 @@ IPCResult WindowGlobalParent::RecvGetStorageAccessPermission(
 }
 
 void WindowGlobalParent::ActorDestroy(ActorDestroyReason aWhy) {
+  dom::ScreenOrientation::ReleaseLockInParent(BrowsingContext()->Top(),
+                                              InnerWindowId());
+
   if (GetBrowsingContext()->IsTopContent()) {
     glean::orb::did_ever_block_response
         .EnumGet(mShouldReportHasBlockedOpaqueResponse
@@ -2235,6 +2239,50 @@ IPCResult WindowGlobalParent::RecvNotifyAudioSessionTypeOverride(
       controller->SetAudioSessionTypeOverride(BrowsingContext()->Id(), aType);
     }
   }
+  return IPC_OK();
+}
+
+IPCResult WindowGlobalParent::RecvLockOrientation(
+    const hal::ScreenOrientation& aOrientation,
+    LockOrientationResolver&& aResolve) {
+  // FIXME/bug 777980: unprivileged content may only lock
+  // orientation while fullscreen.  We should check whether the
+  // request comes from an actor in a process that might be
+  // fullscreen.  We don't have that information currently.
+  if (aOrientation == hal::ScreenOrientation::None) {
+    return IPC_FAIL(this, "LockOrientation needs an orientation");
+  }
+  if (BrowsingContext()->IsDiscarded() || !IsCurrentGlobal()) {
+    aResolve(NS_ERROR_DOM_ABORT_ERR);
+    return IPC_OK();
+  }
+  dom::ScreenOrientation::LockInParent(BrowsingContext()->Top(),
+                                       InnerWindowId(), aOrientation)
+      ->Then(
+          GetMainThreadSerialEventTarget(), __func__,
+          [aResolve = std::move(aResolve)](
+              const GenericNonExclusivePromise::ResolveOrRejectValue& aValue) {
+            aResolve(aValue.IsResolve() ? NS_OK : aValue.RejectValue());
+          });
+  return IPC_OK();
+}
+
+IPCResult WindowGlobalParent::RecvUnlockOrientation() {
+  if (!BrowsingContext()->IsDiscarded() && IsCurrentGlobal()) {
+    dom::ScreenOrientation::UnlockInParent(BrowsingContext()->Top());
+  }
+  return IPC_OK();
+}
+
+IPCResult WindowGlobalParent::RecvReleaseOrientationLock() {
+  dom::ScreenOrientation::ReleaseLockInParent(BrowsingContext()->Top(),
+                                              InnerWindowId());
+  return IPC_OK();
+}
+
+IPCResult WindowGlobalParent::RecvCancelOrientationLockRequest() {
+  dom::ScreenOrientation::CancelLockRequestInParent(BrowsingContext()->Top(),
+                                                    InnerWindowId());
   return IPC_OK();
 }
 
