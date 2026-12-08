@@ -791,6 +791,14 @@ update-in-progress-ok-button = &Discard
 # method of closing the UI will not discard the update.
 update-in-progress-cancel-button = &Continue
 
+## "Microsoft Store" is the name of Microsoft's app store on Windows.
+## Do not translate or transliterate, as Microsoft uses English across languages.
+
+update-application-microsoft-store-update =
+    .message = An update for { -brand-short-name } is available from Microsoft Store.
+update-application-microsoft-store-button =
+    .label = Open Microsoft Store
+
 ## Firefox support
 
 support-application-heading =
