@@ -27,6 +27,13 @@ XPCOMUtils.defineLazyServiceGetter(
   Ci.nsIUpdateManager
 );
 
+XPCOMUtils.defineLazyServiceGetter(
+  lazy,
+  "ExternalProtocolService",
+  "@mozilla.org/uriloader/external-protocol-service;1",
+  Ci.nsIExternalProtocolService
+);
+
 const PREF_APP_UPDATE_UNSUPPORTED_URL = "app.update.unsupported.url";
 const PREF_APP_UPDATE_SUPPRESS_PROMPTS = "app.update.suppressPrompts";
 
@@ -42,6 +49,8 @@ export var UpdateListener = {
   timeouts: [],
 
   restartDoorhangerShown: false,
+
+  storeUpdateDoorhangerShown: false,
 
   // Once a restart badge/doorhanger is scheduled, these store the time that
   // they were scheduled at (as milliseconds elapsed since the UNIX epoch). This
@@ -135,6 +144,7 @@ export var UpdateListener = {
   reset() {
     this.clearPendingAndActiveNotifications();
     this.restartDoorhangerShown = false;
+    this.storeUpdateDoorhangerShown = false;
     this.updateFirstReadyTime = null;
   },
 
@@ -180,6 +190,16 @@ export var UpdateListener = {
       "app.update.url.manual"
     );
     win.openURL(manualUpdateUrl);
+  },
+
+  openStoreUpdatePage(storeProductId) {
+    let spec = storeProductId
+      ? `ms-windows-store://pdp/?ProductId=${encodeURIComponent(storeProductId)}`
+      : "ms-windows-store://downloadsandupdates";
+    let handlerInfo =
+      lazy.ExternalProtocolService.getProtocolHandlerInfo("ms-windows-store");
+    handlerInfo.preferredAction = Ci.nsIHandlerInfo.useSystemDefault;
+    handlerInfo.launchWithURI(Services.io.newURI(spec));
   },
 
   openUnsupportedUpdateUrl(win, detailsURL) {
@@ -297,6 +317,30 @@ export var UpdateListener = {
       { dismissed, learnMoreURL }
     );
     lazy.NimbusFeatures.updatePrompt.recordExposureEvent({ once: true });
+  },
+
+  /**
+   * Shows the manual update notification for an update that the Microsoft
+   * Store has for the Store package. Its main action opens the Store page.
+   *
+   * @param {string} storeProductId
+   *   The Store product ID of the running app, or an empty string to open the
+   *   Store's "Downloads and updates" page instead.
+   */
+  showStoreUpdateNotification(storeProductId) {
+    // Leave a notification from an earlier check as the user left it.
+    if (
+      lazy.AppMenuNotifications.notifications.some(n => n.id == "update-manual")
+    ) {
+      return;
+    }
+    this.showUpdateNotification(
+      "manual",
+      () => this.openStoreUpdatePage(storeProductId),
+      false,
+      { dismissed: this.storeUpdateDoorhangerShown }
+    );
+    this.storeUpdateDoorhangerShown = true;
   },
 
   showUnsupportedUpdateNotification(update, dismissed) {
