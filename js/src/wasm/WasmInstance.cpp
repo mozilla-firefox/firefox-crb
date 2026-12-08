@@ -1866,7 +1866,8 @@ static bool ArrayCopyFromElem(JSContext* cx, Handle<WasmArrayObject*> arrayObj,
 
 /* static */ void* Instance::contNew(Instance* instance, void* funcRef,
                                      void* baseFrameStub,
-                                     uint32_t paramsAreaBytes) {
+                                     uint32_t paramsAreaBytes,
+                                     gc::AllocSite* allocSite) {
   MOZ_ASSERT(SASigContNew.failureMode == FailureMode::FailOnNullPtr);
   JSContext* cx = instance->cx();
   Rooted<JSFunction*> target(cx, static_cast<JSFunction*>(funcRef));
@@ -1878,7 +1879,7 @@ static bool ArrayCopyFromElem(JSContext* cx, Handle<WasmArrayObject*> arrayObj,
 
   const Code& creatorCode = instance->code();
   ContObject* cont = ContObject::create(cx, target, paramsAreaBytes,
-                                        baseFrameStub, &creatorCode);
+                                        baseFrameStub, &creatorCode, allocSite);
   return AnyRef::fromJSObjectOrNull(cont).forCompiledCode();
 }
 
