@@ -1902,4 +1902,16 @@ class SettingsTest {
 
         assertTrue(settings.perDeviceSyncNoticeEnabled)
     }
+
+    @Test
+    fun `GIVEN no value has been set WHEN reading shouldShowPerDeviceSyncNotice THEN it defaults to true`() {
+        assertTrue(settings.shouldShowPerDeviceSyncNotice)
+    }
+
+    @Test
+    fun `GIVEN the per-device-notice was dismissed WHEN reading shouldShowPerDeviceSyncNotice THEN it returns false`() {
+        settings.shouldShowPerDeviceSyncNotice = false
+
+        assertFalse(settings.shouldShowPerDeviceSyncNotice)
+    }
 }
