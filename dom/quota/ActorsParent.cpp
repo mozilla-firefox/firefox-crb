@@ -2892,7 +2892,11 @@ void QuotaManager::InitQuotaForOrigin(
 void QuotaManager::DecreaseUsageForClient(const ClientMetadata& aClientMetadata,
                                           int64_t aSize) {
   MOZ_ASSERT(!NS_IsMainThread());
-  MOZ_ASSERT(IsBestEffortPersistenceType(aClientMetadata.mPersistenceType));
+
+  // Usage is only tracked for origins that quota is enforced for.
+  if (!IsBestEffortPersistenceType(aClientMetadata.mPersistenceType)) {
+    return;
+  }
 
   DirtyTrackingAutoLock lock(mQuotaMutex, mGroupInfoPairs, aClientMetadata);
   if (!lock.IsValid()) {
@@ -2913,7 +2917,11 @@ Result<OriginCacheMap, nsresult> LoadOriginCacheIntoMap(
 
 void QuotaManager::ResetUsageForClient(const ClientMetadata& aClientMetadata) {
   MOZ_ASSERT(!NS_IsMainThread());
-  MOZ_ASSERT(IsBestEffortPersistenceType(aClientMetadata.mPersistenceType));
+
+  // Usage is only tracked for origins that quota is enforced for.
+  if (!IsBestEffortPersistenceType(aClientMetadata.mPersistenceType)) {
+    return;
+  }
 
   {
     DirtyTrackingAutoLock lock(
@@ -8604,8 +8612,13 @@ Result<WriteLease, nsresult> QuotaManager::AcquireWriteLeaseSync(
 Result<WriteLease, nsresult> QuotaManager::AcquireWriteLeaseOnIOThread(
     const OriginMetadata& aOriginMetadata) {
   AssertIsOnIOThread();
-  MOZ_ASSERT(IsBestEffortPersistenceType(aOriginMetadata.mPersistenceType));
   AssertNotCurrentThreadOwnsQuotaMutex();
+
+  // Usage is only tracked for origins that quota is enforced for, so there is
+  // nothing to lease for the others.
+  if (!IsBestEffortPersistenceType(aOriginMetadata.mPersistenceType)) {
+    return WriteLease();
+  }
 
   RefPtr<OriginInfo> originInfo;
   {

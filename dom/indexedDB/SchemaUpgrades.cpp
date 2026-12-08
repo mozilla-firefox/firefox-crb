@@ -2876,8 +2876,7 @@ nsresult UpgradeFileIdsFunction::Init(nsIFile* aFMDirectory,
   auto fileManager = MakeSafeRefPtr<DatabaseFileManager>(
       PERSISTENCE_TYPE_INVALID, quota::OriginMetadata{},
       /* aDatabaseName */ u""_ns, /* aDatabaseID */ ""_ns,
-      /* aDatabaseFilePath */ u""_ns, /* aEnforcingQuota */ false,
-      /* aIsInPrivateBrowsingMode */ false,
+      /* aDatabaseFilePath */ u""_ns, /* aIsInPrivateBrowsingMode */ false,
       /* aCipherKeyManager */ nullptr);
 
   nsresult rv =
