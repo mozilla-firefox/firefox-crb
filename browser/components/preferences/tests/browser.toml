@@ -103,6 +103,9 @@ support-files = ["subdialog.xhtml", "subdialog2.xhtml"]
 
 ["browser_updates_managed_by_os.js"]
 
+["browser_updates_microsoft_store.js"]
+run-if = ["os == 'win' && updater"]
+
 ["browser_windows_launch_on_login.js"]
 run-if = [
   "os == 'win' && !msix",

@@ -738,6 +738,14 @@ update-application-suppress-prompts-heading =
 update-application-updates-managed-by-os =
     .message = Updates are managed by your operating system
 
+# "Microsoft Store" is the name of Microsoft's app store on Windows.
+update-application-microsoft-store-update =
+    .message = An update for { -brand-short-name } is available from Microsoft Store.
+
+# "Microsoft Store" is the name of Microsoft's app store on Windows.
+update-application-microsoft-store-button =
+    .label = Open Microsoft Store
+
 # Variables:
 # $version (string) - Firefox version
 update-application-version = Version { $version } <a data-l10n-name="learn-more">What’s new</a>
