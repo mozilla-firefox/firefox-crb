@@ -574,6 +574,14 @@ private val PreviewTabGroupRepository =
             // no-op
         }
 
+        override suspend fun closeTabGroups(tabGroupIds: List<String>) {
+            // no-op
+        }
+
+        override suspend fun openTabGroups(tabGroupIds: List<String>) {
+            // no-op
+        }
+
         override suspend fun closeAllTabGroups() {
             // no-op
         }
