@@ -71,6 +71,7 @@ private fun CreditCardEditorState.handleInitialization(
                 securityCode = action.state.securityCode,
                 isSecurityCodeChanged = action.state.isSecurityCodeChanged,
                 showSecurityCodeError = action.state.showSecurityCodeError,
+                isPerDeviceSyncCopyEnabled = action.state.isPerDeviceSyncCopyEnabled,
             )
 
         else -> this
