@@ -229,6 +229,9 @@ category browser-idle-startup resource://autofill/FormAutofillParent.sys.mjs For
 category browser-idle-startup resource://gre/modules/UpdateListener.sys.mjs UpdateListener.maybeShowUnsupportedNotification
 category browser-idle-startup resource:///modules/UpdatePolicyEnforcer.sys.mjs UpdatePolicyEnforcer.registerObservers
 #endif
+#if defined(XP_WIN) && defined(MOZ_UPDATER)
+category browser-idle-startup moz-src:///toolkit/mozapps/update/StoreUpdateChecker.sys.mjs StoreUpdateChecker.init
+#endif
 #ifdef XP_WIN
 category browser-idle-startup resource:///modules/WindowsJumpLists.sys.mjs WinTaskbarJumpList.startup
 category browser-idle-startup resource://gre/modules/PushNotificationHelper.sys.mjs PushNotificationHelper.init
