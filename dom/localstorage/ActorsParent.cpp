@@ -8972,11 +8972,16 @@ void QuotaClient::OnOriginClearCompleted(
 void QuotaClient::OnPrivateRepositoryClearCompleted() {
   AssertIsOnIOThread();
 
-  auto ioThreadData = IOThreadData();
-  for (auto& entry : ioThreadData->mCipherKeyManagers) {
-    entry.GetData()->Invalidate();
-  }
-  ioThreadData->mCipherKeyManagers.Clear();
+  // The private repository only holds data of private browsing origins, whose
+  // keys are ephemeral. The keys of all other origins are still needed.
+  IOThreadData()->mCipherKeyManagers.RemoveIf([](const auto& aIter) {
+    if (!aIter.Data()->IsEphemeral()) {
+      return false;
+    }
+
+    aIter.Data()->Invalidate();
+    return true;
+  });
 }
 
 void QuotaClient::ReleaseIOThreadObjects() {

@@ -375,11 +375,16 @@ void CacheQuotaClient::OnOriginClearCompleted(
 void CacheQuotaClient::OnPrivateRepositoryClearCompleted() {
   AssertIsOnIOThread();
 
-  for (const auto& cipherKeyManager : mCipherKeyManagers.Values()) {
-    cipherKeyManager->Invalidate();
-  }
+  // The private repository only holds data of private browsing origins, whose
+  // keys are ephemeral. The keys of all other origins are still needed.
+  mCipherKeyManagers.RemoveIf([](const auto& aIter) {
+    if (!aIter.Data()->IsEphemeral()) {
+      return false;
+    }
 
-  mCipherKeyManagers.Clear();
+    aIter.Data()->Invalidate();
+    return true;
+  });
 }
 
 void CacheQuotaClient::ReleaseIOThreadObjects() {

@@ -141,15 +141,16 @@ class CipherKeyManager {
  public:
   static already_AddRefed<CipherKeyManager> Create(
       const char* aName, RefPtr<IKeyProvider<CipherStrategy>> aProvider,
-      RefPtr<IKeyPersister<CipherStrategy>> aPersister) {
+      RefPtr<IKeyPersister<CipherStrategy>> aPersister, bool aIsEphemeral) {
     RefPtr<CipherKeyManager> mgr = new CipherKeyManager(
-        aName, std::move(aProvider), std::move(aPersister));
+        aName, std::move(aProvider), std::move(aPersister), aIsEphemeral);
     return mgr.forget();
   }
 
   static already_AddRefed<CipherKeyManager> CreateEphemeral(const char* aName) {
     return Create(aName, MakeRefPtr<InMemoryKeyProvider<CipherStrategy>>(),
-                  MakeRefPtr<InMemoryKeyPersister<CipherStrategy>>());
+                  MakeRefPtr<InMemoryKeyPersister<CipherStrategy>>(),
+                  /* aIsEphemeral */ true);
   }
 
   static already_AddRefed<CipherKeyManager> CreatePersistent(
@@ -161,8 +162,13 @@ class CipherKeyManager {
         aStore, nsCString(aOrigin), nsCString(aClientType));
     auto persister = MakeRefPtr<StoreBackedKeyPersister<CipherStrategy>>(
         std::move(aStore), nsCString(aOrigin), nsCString(aClientType));
-    return Create(aName, std::move(provider), std::move(persister));
+    return Create(aName, std::move(provider), std::move(persister),
+                  /* aIsEphemeral */ false);
   }
+
+  // Whether the keys only live in memory, which is the case for the keys of
+  // private browsing origins.
+  bool IsEphemeral() const { return mIsEphemeral; }
 
   Result<Maybe<CipherKey>, nsresult> Get(const nsACString& aKeyId) {
     auto lockedCipherKeys = mCipherKeys.Lock();
@@ -228,10 +234,12 @@ class CipherKeyManager {
  private:
   CipherKeyManager(const char* aName,
                    RefPtr<IKeyProvider<CipherStrategy>> aProvider,
-                   RefPtr<IKeyPersister<CipherStrategy>> aPersister)
+                   RefPtr<IKeyPersister<CipherStrategy>> aPersister,
+                   bool aIsEphemeral)
       : mCipherKeys(aName),
         mProvider(std::move(aProvider)),
-        mPersister(std::move(aPersister)) {};
+        mPersister(std::move(aPersister)),
+        mIsEphemeral(aIsEphemeral) {};
 
   ~CipherKeyManager() = default;
 
@@ -239,6 +247,8 @@ class CipherKeyManager {
 
   const RefPtr<IKeyProvider<CipherStrategy>> mProvider;
   const RefPtr<IKeyPersister<CipherStrategy>> mPersister;
+
+  const bool mIsEphemeral;
 
   FlippedOnce<false> mInvalidated;
 };
