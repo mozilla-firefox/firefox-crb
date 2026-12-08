@@ -50,9 +50,8 @@ mozilla::ipc::IPCResult CreateFileSystemManagerParent(
 
   // Private browsing data belongs to the private repository, which is wiped
   // when the private browsing session ends.
-  const auto persistenceType = principalMetadata.mIsPrivate
-                                   ? quota::PERSISTENCE_TYPE_PRIVATE
-                                   : quota::PERSISTENCE_TYPE_DEFAULT;
+  const auto persistenceType =
+      quota::PersistenceTypeForPrincipal(principalMetadata);
 
   quota::OriginMetadata originMetadata(std::move(principalMetadata),
                                        persistenceType);
