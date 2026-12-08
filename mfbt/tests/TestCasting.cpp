@@ -12,10 +12,15 @@
 #include <type_traits>
 
 #include "mozilla/Casting.h"
+#include "mozilla/Maybe.h"
 
 using mozilla::AssertedCast;
 using mozilla::BitwiseCast;
+using mozilla::Maybe;
+using mozilla::Nothing;
+using mozilla::ReleaseAssertedCast;
 using mozilla::SaturatingCast;
+using mozilla::Some;
 using mozilla::detail::IsInBounds;
 
 static const uint8_t floatMantissaBitsPlusOne = 24;
@@ -432,6 +437,36 @@ void TestSaturatingCast() {
                     uint16_t, int32_t, uint32_t, int64_t, uint64_t>();
 }
 
+static void TestMaybeCast() {
+  static_assert(std::is_same_v<decltype(AssertedCast<int32_t>(Some(1u))),
+                               Maybe<int32_t>>);
+  static_assert(std::is_same_v<decltype(ReleaseAssertedCast<int32_t>(Some(1u))),
+                               Maybe<int32_t>>);
+
+  MOZ_RELEASE_ASSERT(AssertedCast<int32_t>(Some(uint32_t(42))) == Some(42));
+  MOZ_RELEASE_ASSERT(AssertedCast<int32_t>(Maybe<uint32_t>()).isNothing());
+  MOZ_RELEASE_ASSERT(ReleaseAssertedCast<int32_t>(Some(uint32_t(42))) ==
+                     Some(42));
+  MOZ_RELEASE_ASSERT(
+      ReleaseAssertedCast<int32_t>(Maybe<uint32_t>()).isNothing());
+
+  // valueOr applies after the cast, so the fallback only has to fit the
+  // destination type.
+  const Maybe<uint32_t> unset;
+  MOZ_RELEASE_ASSERT(AssertedCast<int32_t>(unset).valueOr(-1) == -1);
+  MOZ_RELEASE_ASSERT(AssertedCast<int32_t>(Some(uint32_t(7))).valueOr(-1) == 7);
+
+  const Maybe<int64_t> limit =
+      Some(int64_t(std::numeric_limits<int32_t>::max()));
+  MOZ_RELEASE_ASSERT(AssertedCast<int32_t>(limit) ==
+                     Some(std::numeric_limits<int32_t>::max()));
+  MOZ_RELEASE_ASSERT(AssertedCast<uint8_t>(Some(int16_t(255))) ==
+                     Some(uint8_t(255)));
+  MOZ_RELEASE_ASSERT(AssertedCast<double>(Some(3)) == Some(3.0));
+  MOZ_RELEASE_ASSERT(
+      AssertedCast<int32_t>(Maybe<double>(Nothing())).isNothing());
+}
+
 int main() {
   TestBitwiseCast();
   TestBitwiseCastNaN();
@@ -441,6 +476,7 @@ int main() {
   TestToSmallerSize();
   TestFloatConversion();
   TestSaturatingCast();
+  TestMaybeCast();
 
   return 0;
 }
