@@ -1675,6 +1675,40 @@ export function parseNpy(buffer) {
 }
 
 /**
+ * Safely use a promise with an abort signal. If the abort signal fires, the rejection
+ * reason is surfaced as a the rejection, otherwise the promise's resolve/reject values
+ * are in the promise.
+ *
+ * @template [T=undefined]
+ * @overload
+ * @param {Promise<T>} [promise]
+ * @param {?AbortSignal} [abortSignal]
+ * @returns {Promise<T>}
+ */
+export async function abortablePromise(promise, abortSignal) {
+  if (promise && abortSignal?.aborted) {
+    // Mark the promise as caught, as it lost the race with the abort.
+    promise.catch(() => {});
+  }
+  abortSignal?.throwIfAborted();
+  if (!promise) {
+    return undefined;
+  }
+  if (!abortSignal) {
+    return promise;
+  }
+  const { promise: abortPromise, reject: abortReject } =
+    Promise.withResolvers();
+  const onAbort = () => abortReject(abortSignal.reason);
+  abortSignal.addEventListener("abort", onAbort, { once: true });
+  try {
+    return await Promise.race([promise, abortPromise]);
+  } finally {
+    abortSignal.removeEventListener("abort", onAbort);
+  }
+}
+
+/**
  * Resolves with all values if all promises succeed, otherwise rejects with all errors.
  *
  * @param {Promise[]} promises Promises to wait for.

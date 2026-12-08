@@ -1561,6 +1561,33 @@ add_task(async function test_engine_creation_ends_when_aborted_before_ready() {
   await cleanup();
 });
 
+add_task(async function test_engine_creation_rejects_when_already_aborted() {
+  const { cleanup } = await setup();
+  const controller = new AbortController();
+  const reason = new DOMException("Canceled before starting", "AbortError");
+  const failureCount = failedCreations();
+  controller.abort(reason);
+
+  await Assert.rejects(
+    createEngine(MOZ_ECHO_OPTIONS_RAW, null, controller.signal),
+    e => e === reason,
+    "Engine creation rejects with the caller's own reason, not a synthesized one"
+  );
+  Assert.equal(
+    MLEngineParent.engineLocks.size,
+    0,
+    "An already-aborted signal never takes the engine lock"
+  );
+  Assert.equal(
+    failedCreations(),
+    failureCount,
+    "Rejecting before creation starts does not record a failure"
+  );
+
+  await EngineProcess.destroyMLEngine();
+  await cleanup();
+});
+
 add_task(async function test_engine_lock_waiter_ends_when_aborted() {
   const { cleanup } = await setup();
   const { sandbox, mlEngineParent } = await dropNewPortMessages();
