@@ -264,7 +264,9 @@ PreloadService::PreloadOrCoalesceResult PreloadService::PreloadOrCoalesce(
   }
 
   RefPtr<PreloaderBase> preload = LookupPreload(preloadKey);
-  if (preload && aEarlyHintPreloaderId) {
+  // Only real Early Hints count for their telemetry.
+  if (preload && aEarlyHintPreloaderId &&
+      mDocument->EarlyHintInitiatorType(aEarlyHintPreloaderId).IsEmpty()) {
     preload->SetForEarlyHints();
   }
 
