@@ -370,3 +370,30 @@ add_task(async function test_document_hints_compressed_document() {
   );
   Services.cache2.clear();
 });
+
+// The usage telemetry of <link rel=preload> is the same with and without
+// preloads from the document head.
+add_task(async function test_document_hints_link_preload_telemetry() {
+  const labels = [
+    "TYPE_STYLE_USED",
+    "TYPE_STYLE_UNUSED",
+    "TYPE_SCRIPT_USED",
+    "TYPE_SCRIPT_UNUSED",
+  ];
+  let counts = async enabled => {
+    await SpecialPowers.pushPrefEnv({
+      set: [["network.early-hints.from-document.enabled", enabled]],
+    });
+    await Services.fog.testFlushAllChildren();
+    Services.fog.testResetFOG();
+    let uuid = Services.uuid.generateUUID().toString();
+    await BrowserTestUtils.withNewTab(
+      { gBrowser, url: caseUrl("applied", uuid) },
+      () => Services.fog.testFlushAllChildren()
+    );
+    await SpecialPowers.popPrefEnv();
+    return labels.map(l => Glean.network.relPreloadMissRatio[l].testGetValue());
+  };
+  Assert.deepEqual(await counts(true), await counts(false));
+  Services.cache2.clear();
+});
