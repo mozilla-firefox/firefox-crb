@@ -5031,16 +5031,14 @@ class QuotaClient final : public mozilla::dom::quota::Client {
 
   nsresult UpgradeStorageFrom2_1To2_2(nsIFile* aDirectory) override;
 
-  Result<UsageInfo, nsresult> InitOrigin(PersistenceType aPersistenceType,
-                                         const OriginMetadata& aOriginMetadata,
+  Result<UsageInfo, nsresult> InitOrigin(const OriginMetadata& aOriginMetadata,
                                          const AtomicBool& aCanceled) override;
 
-  nsresult InitOriginWithoutTracking(PersistenceType aPersistenceType,
-                                     const OriginMetadata& aOriginMetadata,
+  nsresult InitOriginWithoutTracking(const OriginMetadata& aOriginMetadata,
                                      const AtomicBool& aCanceled) override;
 
   Result<UsageInfo, nsresult> GetUsageForOrigin(
-      PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
+      const OriginMetadata& aOriginMetadata,
       const AtomicBool& aCanceled) override;
 
   void OnOriginClearCompleted(const OriginMetadata& aOriginMetadata) override;
@@ -12807,33 +12805,31 @@ nsresult QuotaClient::UpgradeStorageFrom2_1To2_2(nsIFile* aDirectory) {
 }
 
 Result<UsageInfo, nsresult> QuotaClient::InitOrigin(
-    PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-    const AtomicBool& aCanceled) {
+    const OriginMetadata& aOriginMetadata, const AtomicBool& aCanceled) {
   AssertIsOnIOThread();
 
   QM_TRY_RETURN(MOZ_TO_RESULT_INVOKE_MEMBER(this, GetUsageForOriginInternal,
-                                            aPersistenceType, aOriginMetadata,
-                                            aCanceled,
+                                            aOriginMetadata.mPersistenceType,
+                                            aOriginMetadata, aCanceled,
                                             /* aInitializing*/ true));
 }
 
 nsresult QuotaClient::InitOriginWithoutTracking(
-    PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-    const AtomicBool& aCanceled) {
+    const OriginMetadata& aOriginMetadata, const AtomicBool& aCanceled) {
   AssertIsOnIOThread();
 
-  return GetUsageForOriginInternal(aPersistenceType, aOriginMetadata, aCanceled,
+  return GetUsageForOriginInternal(aOriginMetadata.mPersistenceType,
+                                   aOriginMetadata, aCanceled,
                                    /* aInitializing*/ true, nullptr);
 }
 
 Result<UsageInfo, nsresult> QuotaClient::GetUsageForOrigin(
-    PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-    const AtomicBool& aCanceled) {
+    const OriginMetadata& aOriginMetadata, const AtomicBool& aCanceled) {
   AssertIsOnIOThread();
 
   QM_TRY_RETURN(MOZ_TO_RESULT_INVOKE_MEMBER(this, GetUsageForOriginInternal,
-                                            aPersistenceType, aOriginMetadata,
-                                            aCanceled,
+                                            aOriginMetadata.mPersistenceType,
+                                            aOriginMetadata, aCanceled,
                                             /* aInitializing*/ false));
 }
 
@@ -22177,8 +22173,7 @@ nsresult FileHelper::CreateFileFromStream(nsIFile& aFile, nsIFile& aJournalFile,
 
   // Now try to copy the stream.
   QM_TRY_UNWRAP(nsCOMPtr<nsIOutputStream> fileOutputStream,
-                CreateFileOutputStream(mFileManager->Type(),
-                                       mFileManager->OriginMetadata(),
+                CreateFileOutputStream(mFileManager->OriginMetadata(),
                                        Client::IDB, &aFile));
 
   AutoTArray<char, kFileCopyBufferSize> buffer;
