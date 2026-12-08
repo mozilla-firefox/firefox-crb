@@ -19,6 +19,7 @@ import io.mockk.spyk
 import io.mockk.verify
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -35,6 +36,8 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mozilla.fenix.GleanMetrics.SyncAccount
+import org.mozilla.fenix.GleanMetrics.SyncSettingsNotice
 import org.mozilla.fenix.R
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.helpers.FenixGleanTestRule
@@ -191,6 +194,68 @@ class AccountSettingsFragmentTest {
 
         verify(exactly = 0) { settings.shouldShowPerDeviceSyncNotice = false }
         assertTrue(notice.isVisible)
+    }
+
+    @Test
+    fun `GIVEN a per-device sync notice WHEN setting it up THEN shown is not recorded until it is actually displayed`() {
+        every { settings.perDeviceSyncNoticeEnabled } returns true
+        every { settings.shouldShowPerDeviceSyncNotice } returns true
+
+        fragment.setUpPerDeviceSyncNotice()
+
+        assertNull(SyncSettingsNotice.shown.testGetValue())
+    }
+
+    @Test
+    fun `GIVEN a per-device sync notice WHEN it is displayed THEN shown is recorded`() {
+        every { settings.perDeviceSyncNoticeEnabled } returns true
+        every { settings.shouldShowPerDeviceSyncNotice } returns true
+        val notice = perDeviceSyncNotice()
+        fragment.setUpPerDeviceSyncNotice()
+
+        notice.onShown?.invoke()
+
+        assertEquals(1, SyncSettingsNotice.shown.testGetValue()?.size)
+    }
+
+    @Test
+    fun `GIVEN a per-device sync notice WHEN it is dismissed THEN dismissed is recorded`() {
+        every { settings.perDeviceSyncNoticeEnabled } returns true
+        every { settings.shouldShowPerDeviceSyncNotice } returns true
+        val notice = perDeviceSyncNotice()
+        fragment.setUpPerDeviceSyncNotice()
+
+        notice.onDismiss?.invoke()
+
+        assertEquals(1, SyncSettingsNotice.dismissed.testGetValue()?.size)
+        assertNull(SyncSettingsNotice.learnMoreClicked.testGetValue())
+    }
+
+    @Test
+    fun `GIVEN a per-device sync notice WHEN learn more is clicked THEN learnMoreClicked is recorded`() {
+        every { settings.perDeviceSyncNoticeEnabled } returns true
+        every { settings.shouldShowPerDeviceSyncNotice } returns true
+        every { fragment.openPerDeviceSyncSumoTopic() } just Runs
+        val notice = perDeviceSyncNotice()
+        fragment.setUpPerDeviceSyncNotice()
+
+        notice.onLearnMoreClick?.invoke()
+
+        assertEquals(1, SyncSettingsNotice.learnMoreClicked.testGetValue()?.size)
+        assertNull(SyncSettingsNotice.dismissed.testGetValue())
+    }
+
+    @Test
+    fun `GIVEN a sync engine WHEN it is toggled THEN engineToggled is recorded`() {
+        fragment.updateSyncEngineState(AccountSettingsFragment.SyncEngineUiData.HISTORY, true)
+        fragment.updateSyncEngineState(AccountSettingsFragment.SyncEngineUiData.BOOKMARKS, false)
+
+        val events = SyncAccount.engineToggled.testGetValue()!!
+        assertEquals(2, events.size)
+        assertEquals("history", events[0].extra!!["engine"])
+        assertEquals("true", events[0].extra!!["enabled"])
+        assertEquals("bookmarks", events[1].extra!!["engine"])
+        assertEquals("false", events[1].extra!!["enabled"])
     }
 
     private fun perDeviceSyncNotice() =
