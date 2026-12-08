@@ -469,6 +469,16 @@ trait PrivateMatchMethods: TElement {
             }
         }
 
+        // Elements whose display computes to none need their in-progress animations and
+        // transitions cancelled, see the end of UpdateAnimations() / UpdateTransitions().
+        if new_styles.primary_style().get_display().is_none()
+            && (self.has_css_animations(&context.shared, /* pseudo_element */ None)
+                || self.has_css_transitions(&context.shared, /* pseudo_element */ None))
+        {
+            tasks.insert(UpdateAnimationsTasks::CSS_ANIMATIONS);
+            tasks.insert(UpdateAnimationsTasks::CSS_TRANSITIONS);
+        }
+
         if !tasks.is_empty() {
             let task = crate::context::SequentialTask::update_animations(
                 *self,

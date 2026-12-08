@@ -49,6 +49,14 @@ class nsAnimationManager final
                         const mozilla::PseudoStyleRequest& aPseudoRequest,
                         const mozilla::ComputedStyle* aComputedValues);
 
+  /**
+   * Cancels the animations of the element that are still active. Finished
+   * animations are left untouched.
+   */
+  void CancelCurrentAnimationsForElement(
+      mozilla::dom::Element* aElement,
+      const mozilla::PseudoStyleRequest& aPseudoRequest);
+
   void RemoveNamedTimelineAnimation(const nsAtom* aName,
                                     mozilla::dom::CSSAnimation* aAnimation);
 

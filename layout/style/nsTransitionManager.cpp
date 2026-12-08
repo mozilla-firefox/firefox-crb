@@ -8,6 +8,7 @@
 
 #include "AnimatedPropertyIDSet.h"
 #include "CSSPropertyId.h"
+#include "mozilla/AnimationUtils.h"
 #include "mozilla/ComputedStyle.h"
 #include "mozilla/EffectSet.h"
 #include "mozilla/ElementAnimationData.h"
@@ -38,7 +39,7 @@ using namespace mozilla::css;
 
 bool nsTransitionManager::UpdateTransitions(
     dom::Element* aElement, const PseudoStyleRequest& aPseudoRequest,
-    const ComputedStyle& aOldStyle, const ComputedStyle& aNewStyle) {
+    const ComputedStyle* aOldStyle, const ComputedStyle& aNewStyle) {
   if (mPresContext->Medium() == nsGkAtoms::print) {
     // For print or print preview, ignore transitions.
     return false;
@@ -51,9 +52,38 @@ bool nsTransitionManager::UpdateTransitions(
     return false;
   }
 
+  bool updated = false;
+  if (aOldStyle) {
+    auto* collection = CSSTransitionCollection::Get(aElement, aPseudoRequest);
+    updated =
+        DoUpdateTransitions(*aNewStyle.StyleUIReset(), aElement, aPseudoRequest,
+                            collection, *aOldStyle, aNewStyle);
+  }
+
+  // Cancelling transitions for `display: none` comes after the update above
+  // since a running display transition keeps the element rendered.
+  if (AnimationUtils::ShouldTerminateAnimationsForDisplayNone(
+          *mPresContext, aElement, aPseudoRequest, aNewStyle)) {
+    CancelCurrentTransitionsForElement(aElement, aPseudoRequest);
+    return false;
+  }
+  return updated;
+}
+
+void nsTransitionManager::CancelCurrentTransitionsForElement(
+    dom::Element* aElement, const PseudoStyleRequest& aPseudoRequest) {
+  MOZ_ASSERT(aElement);
   auto* collection = CSSTransitionCollection::Get(aElement, aPseudoRequest);
-  return DoUpdateTransitions(*aNewStyle.StyleUIReset(), aElement,
-                             aPseudoRequest, collection, aOldStyle, aNewStyle);
+  if (!collection) {
+    return;
+  }
+
+  nsAutoAnimationMutationBatch mb(aElement->OwnerDoc());
+  for (size_t i = collection->mAnimations.Length(); i-- != 0 && collection;) {
+    if (collection->mAnimations[i]->HasCurrentEffect()) {
+      DoCancelTransition(aElement, aPseudoRequest, collection, i);
+    }
+  }
 }
 
 // This function expands the shorthands and "all" keyword specified in
