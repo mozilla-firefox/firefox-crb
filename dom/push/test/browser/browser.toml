@@ -8,3 +8,6 @@ support-files = [
 ]
 
 ["browser_push_message_handled.js"]
+
+["browser_push_proxy_auth.js"]
+support-files = ["!/netwerk/test/unit/http2-ca.pem"] # for node server

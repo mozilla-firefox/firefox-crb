@@ -63,6 +63,34 @@ ChromeUtils.defineLazyGetter(lazy, "console", () => {
 });
 
 /**
+ * Notification callbacks for the push WebSocket. They only hand out an auth
+ * prompt for proxy authentication, so a proxy that requires credentials can be
+ * answered with a saved login or a prompt, like other proxied requests.
+ */
+const ProxyAuthCallbacks = {
+  QueryInterface: ChromeUtils.generateQI([
+    "nsIInterfaceRequestor",
+    "nsIAuthPromptProvider",
+  ]),
+
+  getInterface(iid) {
+    if (iid.equals(Ci.nsIAuthPromptProvider)) {
+      return this;
+    }
+    throw Components.Exception("", Cr.NS_ERROR_NO_INTERFACE);
+  },
+
+  getAuthPrompt(reason, iid) {
+    if (reason != Ci.nsIAuthPromptProvider.PROMPT_PROXY) {
+      throw Components.Exception("", Cr.NS_ERROR_NOT_AVAILABLE);
+    }
+    return Cc["@mozilla.org/prompter;1"]
+      .getService(Ci.nsIPromptFactory)
+      .getPrompt(null, iid);
+  },
+};
+
+/**
  * A proxy between the PushService and the WebSocket. The listener is used so
  * that the PushService can silence messages from the WebSocket by setting
  * PushWebSocketListener._pushService to null. This is required because
@@ -500,6 +528,7 @@ export var PushServiceWebSocket = {
     );
     // Allow deprecated HTTP request from SystemPrincipal
     socket.loadInfo.allowDeprecatedSystemRequests = true;
+    socket.notificationCallbacks = ProxyAuthCallbacks;
 
     return socket;
   },
