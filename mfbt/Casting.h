@@ -26,6 +26,9 @@
 
 namespace mozilla {
 
+template <class T>
+class Maybe;
+
 /**
  * Sets the outparam value of type |To| with the same underlying bit pattern of
  * |aFrom|.
@@ -254,6 +257,25 @@ inline To ReleaseAssertedCast(const From aFrom) {
   static_assert(std::is_arithmetic_v<To> && std::is_arithmetic_v<From>);
   MOZ_RELEASE_ASSERT((detail::IsInBounds<From, To>(aFrom)));
   return static_cast<To>(aFrom);
+}
+
+/**
+ * Cast the value held by a Maybe, if any, as AssertedCast does. Nothing stays
+ * Nothing.
+ */
+template <typename To, typename From>
+inline Maybe<To> AssertedCast(const Maybe<From>& aFrom) {
+  return aFrom.map([](const From& aValue) { return AssertedCast<To>(aValue); });
+}
+
+/**
+ * Cast the value held by a Maybe, if any, as ReleaseAssertedCast does. Nothing
+ * stays Nothing.
+ */
+template <typename To, typename From>
+inline Maybe<To> ReleaseAssertedCast(const Maybe<From>& aFrom) {
+  return aFrom.map(
+      [](const From& aValue) { return ReleaseAssertedCast<To>(aValue); });
 }
 
 /**
