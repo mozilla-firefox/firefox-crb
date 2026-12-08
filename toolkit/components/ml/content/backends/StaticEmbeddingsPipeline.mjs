@@ -83,12 +83,9 @@ export class StaticEmbeddingsPipeline {
   #initializeStart;
 
   /**
-   * Snapshots captured during initialization, prepended onto the per-run
-   * runTimestamps timeline when a request completes.
-   *
    * @type {Array<{name: string, when: number}>}
    */
-  #metrics = [];
+  #initTimestamps = [];
 
   /**
    * Get a native JS double out of the backing data array.
@@ -96,18 +93,6 @@ export class StaticEmbeddingsPipeline {
    * @type {(index: number) => number}
    */
   #getFloat;
-
-  /**
-   * @param {object} entry
-   * @param {string} entry.name
-   * @param {{when?: number}} [entry.snapshot]
-   */
-  #metricsSnapShot({ name, snapshot = {} }) {
-    if (!("when" in snapshot)) {
-      snapshot.when = ChromeUtils.now();
-    }
-    this.#metrics.push({ name, ...snapshot });
-  }
 
   /**
    * @type {TypedArray}
@@ -272,11 +257,16 @@ export class StaticEmbeddingsPipeline {
       dimensions,
       initializeStart
     );
-    pipeline.#metricsSnapShot({
+
+    pipeline.#initTimestamps.push({
       name: "initializationStart",
-      snapshot: { when: initializeStart },
+      when: initializeStart,
     });
-    pipeline.#metricsSnapShot({ name: "initializationEnd" });
+    pipeline.#initTimestamps.push({
+      name: "initializationEnd",
+      when: ChromeUtils.now(),
+    });
+
     return pipeline;
   }
 
@@ -372,13 +362,11 @@ export class StaticEmbeddingsPipeline {
     let charCount = 0;
     const sequenceCount = request.args.length;
 
-    const metrics = { runTimestamps: [] };
-    const snapshot = (name, when = ChromeUtils.now()) => {
-      metrics.runTimestamps.push({ name, when });
-    };
+    const runTimestamps = this.#initTimestamps.slice();
 
     let beforeResponse = ChromeUtils.now();
-    snapshot("runStart", beforeResponse);
+    runTimestamps.push({ name: "runStart", when: beforeResponse });
+
     const output = request.args.map(text => {
       // Always do the vector math in f32 space, even if the underlying precision
       // is lower.
@@ -431,7 +419,7 @@ export class StaticEmbeddingsPipeline {
     });
 
     const endTime = ChromeUtils.now();
-    snapshot("runEnd", endTime);
+    runTimestamps.push({ name: "runEnd", when: endTime });
     const inferenceTime = endTime - beforeResponse;
 
     ChromeUtils.addProfilerMarker(
@@ -452,7 +440,7 @@ export class StaticEmbeddingsPipeline {
     return {
       output,
       metrics: {
-        runTimestamps: [...this.#metrics, ...metrics.runTimestamps],
+        runTimestamps,
         inputChars: charCount,
         inputTokens: tokenCount,
         inferenceTime,
