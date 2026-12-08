@@ -16,8 +16,10 @@ moz_task = { path = "../../../xpcom/rust/moz_task" }
 [dependencies.windows]
 version = "0.62.0"
 features = [
+  "ApplicationModel",
   "Foundation",
   "Security_Authorization_AppCapabilityAccess",
+  "Services_Store",
   "UI_Notifications",
 ]
 
