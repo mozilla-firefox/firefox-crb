@@ -1359,6 +1359,7 @@ class AssemblerLOONG64 : public AssemblerShared {
 
   CompactBufferWriter jumpRelocations_;
   CompactBufferWriter dataRelocations_;
+  CompactBufferWriter weakDataRelocations_;
 
   LOONGBufferWithExecutableCopy m_buffer;
 
@@ -1402,13 +1403,18 @@ class AssemblerLOONG64 : public AssemblerShared {
       if (gc::IsInsideNursery(ptr.value)) {
         embedsNurseryPointers_ = true;
       }
-      dataRelocations_.writeUnsigned(nextOffset().getOffset());
+      if (ptr.type == ImmGCPtr::Weak) {
+        weakDataRelocations_.writeUnsigned(nextOffset().getOffset());
+      } else {
+        dataRelocations_.writeUnsigned(nextOffset().getOffset());
+      }
     }
   }
 
   void assertNoGCThings() const {
 #ifdef DEBUG
     MOZ_ASSERT(dataRelocations_.length() == 0);
+    MOZ_ASSERT(weakDataRelocations_.length() == 0);
     for (auto& j : jumps_) {
       MOZ_ASSERT(j.kind == RelocationKind::HARDCODED);
     }
@@ -1438,6 +1444,7 @@ class AssemblerLOONG64 : public AssemblerShared {
   void executableCopy(void* buffer);
   void copyJumpRelocationTable(uint8_t* dest);
   void copyDataRelocationTable(uint8_t* dest);
+  void copyWeakDataRelocationTable(uint8_t* dest);
 
   // Size of the instruction stream, in bytes.
   size_t size() const;
@@ -1446,6 +1453,7 @@ class AssemblerLOONG64 : public AssemblerShared {
   // Size of the jump relocation table, in bytes.
   size_t jumpRelocationTableBytes() const;
   size_t dataRelocationTableBytes() const;
+  size_t weakDataRelocationTableBytes() const;
 
   // Size of the data table, in bytes.
   size_t bytesNeeded() const;
@@ -2881,7 +2889,8 @@ class Assembler : public AssemblerLOONG64 {
   static void TraceJumpRelocations(JSTracer* trc, JitCode* code,
                                    CompactBufferReader& reader);
   static void TraceDataRelocations(JSTracer* trc, JitCode* code,
-                                   CompactBufferReader& reader);
+                                   CompactBufferReader& reader,
+                                   ImmGCPtr::Type type);
 
   void bind(InstImm* inst, uintptr_t branch, uintptr_t target);
 

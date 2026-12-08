@@ -37,9 +37,16 @@ void AssemblerX86Shared::copyDataRelocationTable(uint8_t* dest) {
   }
 }
 
+void AssemblerX86Shared::copyWeakDataRelocationTable(uint8_t* dest) {
+  if (weakDataRelocations_.length()) {
+    memcpy(dest, weakDataRelocations_.buffer(), weakDataRelocations_.length());
+  }
+}
+
 /* static */
 void AssemblerX86Shared::TraceDataRelocations(JSTracer* trc, JitCode* code,
-                                              CompactBufferReader& reader) {
+                                              CompactBufferReader& reader,
+                                              ImmGCPtr::Type type) {
   mozilla::Maybe<AutoWritableJitCode> awjc;
 
   while (reader.more()) {
@@ -61,7 +68,12 @@ void AssemblerX86Shared::TraceDataRelocations(JSTracer* trc, JitCode* code,
       Value value = Value::fromRawBits(word);
       MOZ_ASSERT_IF(value.isGCThing(),
                     gc::IsCellPointerValid(value.toGCThing()));
-      TraceManuallyBarrieredEdge(trc, &value, "jit-masm-value");
+      if (type == ImmGCPtr::Weak) {
+        TraceOrClearManuallyBarrieredWeakEdge(trc, &value,
+                                              "jit-masm-weak-value");
+      } else {
+        TraceManuallyBarrieredEdge(trc, &value, "jit-masm-value");
+      }
       if (word != value.asRawBits()) {
         if (awjc.isNothing()) {
           awjc.emplace(code);
@@ -74,8 +86,17 @@ void AssemblerX86Shared::TraceDataRelocations(JSTracer* trc, JitCode* code,
 
     // This relocation is a raw pointer or a Value with a zero tag.
     gc::Cell* cell = static_cast<gc::Cell*>(data);
-    MOZ_ASSERT(gc::IsCellPointerValid(cell));
-    TraceManuallyBarrieredGenericPointerEdge(trc, &cell, "jit-masm-ptr");
+    if (type == ImmGCPtr::Weak) {
+      if (!cell) {
+        continue;
+      }
+      MOZ_ASSERT(gc::IsCellPointerValid(cell));
+      TraceOrClearManuallyBarrieredGenericPointerWeakEdge(trc, &cell,
+                                                          "jit-masm-weak-ptr");
+    } else {
+      MOZ_ASSERT(gc::IsCellPointerValid(cell));
+      TraceManuallyBarrieredGenericPointerEdge(trc, &cell, "jit-masm-ptr");
+    }
     if (cell != data) {
       if (awjc.isNothing()) {
         awjc.emplace(code);

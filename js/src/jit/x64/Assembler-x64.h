@@ -357,6 +357,7 @@ class Assembler : public AssemblerX86Shared {
   void assertNoGCThings() const {
 #ifdef DEBUG
     MOZ_ASSERT(dataRelocations_.length() == 0);
+    MOZ_ASSERT(weakDataRelocations_.length() == 0);
     for (auto& j : codeJumps_) {
       MOZ_ASSERT(j.kind == RelocationKind::HARDCODED);
     }
