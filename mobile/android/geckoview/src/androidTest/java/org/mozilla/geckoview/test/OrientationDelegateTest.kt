@@ -239,6 +239,72 @@ class OrientationDelegateTest : BaseSessionTest() {
         )
     }
 
+    private fun oppositeType(): String {
+        val current = mainSession.evaluateJS("screen.orientation.type") as String
+        return if (current.startsWith("portrait")) "landscape-primary" else "portrait-primary"
+    }
+
+    private fun rotateTo(type: String) =
+        sessionRule.runtime.orientationChanged(
+            if (type.startsWith("landscape")) Configuration.ORIENTATION_LANDSCAPE
+            else Configuration.ORIENTATION_PORTRAIT
+        )
+
+    private fun sendLockThenRotateCalling(listenerCall: String): Int {
+        loadWithNonFullscreenLock()
+        val type = oppositeType()
+        applyNextLock()
+        mainSession.evaluateJS(
+            """
+            window.sentLock = screen.orientation.lock('$type').then(() => 'resolved', e => e.name);
+            screen.orientation.addEventListener('change', () => $listenerCall, { once: true });
+            true;
+            """
+                .trimIndent()
+        )
+        sessionRule.waitUntilCalled(OrientationController.OrientationDelegate::class, "onOrientationLock")
+        rotateTo(type)
+        return if (type.startsWith("landscape")) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    }
+
+    private fun assertSentLockResolved() {
+        assertThat(
+            "A change listener's call should not abort a sent lock",
+            mainSession.evaluatePromiseJS("sentLock").value as String,
+            equalTo("resolved"),
+        )
+    }
+
+    private fun lockTrackingEvents(type: String, changeListenerCall: String = "") {
+        mainSession.evaluateJS(
+            """
+            window.events = [];
+            window.rotated = new Promise(resolve => {
+                screen.addEventListener('mozorientationchange', resolve, { once: true });
+            });
+            screen.orientation.addEventListener('change', () => {
+                events.push('change');
+                $changeListenerCall
+            }, { once: true });
+            window.heldLock = screen.orientation
+                .lock('$type')
+                .then(() => events.push('resolved'), e => events.push(e.name))
+                .then(() => events.join());
+            true;
+            """
+                .trimIndent()
+        )
+    }
+
+    private fun assertTrackedLock(expected: String) {
+        assertThat(
+            "The lock should settle after the change event",
+            mainSession.evaluatePromiseJS("heldLock").value as String,
+            equalTo(expected),
+        )
+    }
+
     private fun assertHeldLockAborted() {
         assertThat(
             "The held lock should be aborted",
@@ -498,6 +564,84 @@ class OrientationDelegateTest : BaseSessionTest() {
         mainSession.waitForRoundTrip()
 
         exitFullscreenAndWaitForUnlock()
+    }
+
+    @WithDisplay(width = 300, height = 200)
+    @Test
+    fun iframeLockFromTopChangeEventLocksDevice() {
+        goFullscreenInIframe()
+        val type = oppositeType()
+        applyNextLock()
+        mainSession.evaluateJS(
+            """
+            $iframeOrientation.type;
+            window.lockResult = new Promise(resolve => {
+                screen.orientation.addEventListener('change', () => resolve($iframeOrientation.lock('$type')), {
+                    once: true,
+                });
+            });
+            true;
+            """
+                .trimIndent()
+        )
+        rotateTo(type)
+        mainSession.evaluatePromiseJS("window.lockResult").value
+        mainSession.waitForRoundTrip()
+
+        exitFullscreenAndWaitForUnlock("document.querySelector('iframe').contentDocument")
+    }
+
+    @WithDisplay(width = 300, height = 200)
+    @Test
+    fun lockAcceptedAfterItsRotationResolves() {
+        loadWithNonFullscreenLock()
+        val type = oppositeType()
+        val deviceResult = holdNextLock { lockTrackingEvents(type, "screen.orientation.unlock();") }
+        rotateTo(type)
+        mainSession.evaluatePromiseJS("window.rotated").value
+
+        deviceResult.complete(AllowOrDeny.ALLOW)
+        waitForUnlock()
+        assertTrackedLock("change,resolved")
+    }
+
+    @WithDisplay(width = 300, height = 200)
+    @Test
+    fun newerLockAcceptedFirstResolvesAfterItsRotation() {
+        loadWithNonFullscreenLock()
+        val type = oppositeType()
+        val olderResult = holdNextLock {
+            mainSession.evaluateJS("screen.orientation.lock('$type').catch(() => {}); true")
+        }
+        val newerResult = holdNextLock { lockTrackingEvents(type) }
+        newerResult.complete(AllowOrDeny.ALLOW)
+        mainSession.waitForRoundTrip()
+        rotateTo(type)
+        mainSession.evaluatePromiseJS("window.rotated").value
+
+        olderResult.complete(AllowOrDeny.ALLOW)
+        assertTrackedLock("change,resolved")
+
+        mainSession.evaluateJS("screen.orientation.unlock()")
+        waitForUnlock()
+    }
+
+    @WithDisplay(width = 300, height = 200)
+    @Test
+    fun changeListenerLockKeepsSentLock() {
+        waitForLock(sendLockThenRotateCalling("screen.orientation.lock(screen.orientation.type)"))
+        assertSentLockResolved()
+
+        mainSession.evaluateJS("screen.orientation.unlock()")
+        waitForUnlock()
+    }
+
+    @WithDisplay(width = 300, height = 200)
+    @Test
+    fun changeListenerUnlockKeepsSentLock() {
+        sendLockThenRotateCalling("screen.orientation.unlock()")
+        waitForUnlock()
+        assertSentLockResolved()
     }
 
     @Test
@@ -784,6 +928,40 @@ class OrientationDelegateTest : BaseSessionTest() {
         assertThat("The lock should be rejected", promise.value, equalTo("SecurityError"))
 
         assertNotRelockedOnActivation()
+    }
+
+    @Test
+    fun changeEventKeepsLockWaitingForFullscreenPending() {
+        sessionRule.setPrefsUntilTestEnd(mapOf("full-screen-api.allow-trusted-requests-only" to false))
+        mainSession.loadTestPath(FULLSCREEN_PATH)
+        mainSession.waitForPageStop()
+        val type = mainSession.evaluateJS("screen.orientation.type") as String
+        mainSession.evaluateJS(
+            """
+            window.lockState = 'pending';
+            window.fullscreenSettled = false;
+            screen.addEventListener('mozorientationchange', () => {
+                document.querySelector('#fullscreen').requestFullscreen().then(() => fullscreenSettled = true, () => fullscreenSettled = true);
+                screen.orientation.lock('$type').then(() => lockState = 'resolved', e => lockState = e.name);
+            }, { once: true });
+            window.changed = new Promise(resolve =>
+                screen.orientation.addEventListener('change', () => setTimeout(() => {
+                    window.fullscreenPending = !fullscreenSettled;
+                    resolve(lockState);
+                }), { once: true }));
+            true
+            """
+                .trimIndent()
+        )
+        rotateTo(oppositeType())
+        val lockState = mainSession.evaluatePromiseJS("changed").value as String
+
+        assertThat(
+            "Fullscreen should still be pending",
+            mainSession.evaluateJS("fullscreenPending") as Boolean,
+            equalTo(true),
+        )
+        assertThat("A change event should not resolve a lock that was not sent yet", lockState, equalTo("pending"))
     }
 
     @Test
