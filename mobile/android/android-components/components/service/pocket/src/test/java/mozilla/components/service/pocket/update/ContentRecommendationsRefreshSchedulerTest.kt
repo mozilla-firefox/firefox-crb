@@ -5,10 +5,13 @@
 package mozilla.components.service.pocket.update
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.Configuration
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequest
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.testing.WorkManagerTestInitHelper
 import java.util.concurrent.TimeUnit
 import mozilla.components.lib.fetch.httpurlconnection.HttpURLConnectionClient
 import mozilla.components.service.pocket.PocketStoriesConfig
@@ -74,15 +77,16 @@ class ContentRecommendationsRefreshSchedulerTest {
         val scheduler = spy(ContentRecommendationsRefreshScheduler(mock()))
 
         val result = scheduler.createPeriodicWorkRequest(Frequency(1, TimeUnit.HOURS))
+        val workInfo = enqueue(result)
 
         verify(scheduler).getWorkerConstraints()
-        assertTrue(result.workSpec.intervalDuration == TimeUnit.HOURS.toMillis(1))
-        assertFalse(result.workSpec.constraints.requiresBatteryNotLow())
-        assertFalse(result.workSpec.constraints.requiresCharging())
-        assertFalse(result.workSpec.constraints.hasContentUriTriggers())
-        assertFalse(result.workSpec.constraints.requiresStorageNotLow())
-        assertFalse(result.workSpec.constraints.requiresDeviceIdle())
-        assertTrue(result.workSpec.constraints.requiredNetworkType == NetworkType.CONNECTED)
+        assertTrue(workInfo.periodicityInfo?.repeatIntervalMillis == TimeUnit.HOURS.toMillis(1))
+        assertFalse(workInfo.constraints.requiresBatteryNotLow())
+        assertFalse(workInfo.constraints.requiresCharging())
+        assertTrue(workInfo.constraints.contentUriTriggers.isEmpty())
+        assertFalse(workInfo.constraints.requiresStorageNotLow())
+        assertFalse(workInfo.constraints.requiresDeviceIdle())
+        assertTrue(workInfo.constraints.requiredNetworkType == NetworkType.CONNECTED)
         assertTrue(result.tags.contains(REFRESH_WORK_TAG))
     }
 
@@ -94,9 +98,19 @@ class ContentRecommendationsRefreshSchedulerTest {
 
         assertFalse(result.requiresBatteryNotLow())
         assertFalse(result.requiresCharging())
-        assertFalse(result.hasContentUriTriggers())
+        assertTrue(result.contentUriTriggers.isEmpty())
         assertFalse(result.requiresStorageNotLow())
         assertFalse(result.requiresDeviceIdle())
         assertTrue(result.requiredNetworkType == NetworkType.CONNECTED)
+    }
+
+    private fun enqueue(workRequest: PeriodicWorkRequest): WorkInfo {
+        WorkManagerTestInitHelper.initializeTestWorkManager(testContext, Configuration.Builder().build())
+        val workManager = WorkManager.getInstance(testContext)
+        workManager
+            .enqueueUniquePeriodicWork(REFRESH_WORK_TAG, ExistingPeriodicWorkPolicy.KEEP, workRequest)
+            .result
+            .get()
+        return workManager.getWorkInfoById(workRequest.id).get()!!
     }
 }
