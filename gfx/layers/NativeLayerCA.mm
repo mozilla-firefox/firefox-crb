@@ -1825,7 +1825,7 @@ bool NativeLayerCARepresentation::ApplyChanges(
         CMTimebaseCreateWithMasterClock(kCFAllocatorDefault,
                                         CMClockGetHostTimeClock(), &timebase);
 #endif
-        CMTimebaseSetRate(timebase, 1.0f);
+        CMTimebaseSetRate(timebase, 0.0f);
         [(AVSampleBufferDisplayLayer*)mContentCALayer
             setControlTimebase:timebase];
         CFRelease(timebase);
