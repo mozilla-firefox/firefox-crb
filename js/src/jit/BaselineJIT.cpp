@@ -1198,7 +1198,10 @@ static void ToggleProfilerInstrumentation(JitCode* code,
   CodeLocationLabel exitToggleLocation(code,
                                        CodeOffset(profilerExitToggleOffset));
 
-  code->setProfilerInstrumented(enable);
+  // Synchronise with concurrent marking tracing the code.
+  gc::AutoMarkingLock lock(code->zone(), code->markingLock());
+
+  code->setProfilerInstrumented(enable, lock);
   if (enable) {
     Assembler::ToggleToCmp(enterToggleLocation);
     Assembler::ToggleToCmp(exitToggleLocation);

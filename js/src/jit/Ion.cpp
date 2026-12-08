@@ -683,6 +683,9 @@ void JitCode::copyFrom(MacroAssembler& masm) {
 }
 
 void JitCode::traceChildren(JSTracer* trc) {
+  // Synchronise with invalidation, which patches the code.
+  gc::AutoMarkingLock lock(trc, markingLock_);
+
   // Note that we cannot mark invalidated scripts, since we've basically
   // corrupted the code stream by injecting bailouts.
   if (invalidated()) {
@@ -2553,7 +2556,10 @@ static void InvalidateFrame(const JSJitFrameIter& frame, JSScript* script) {
     code->traceChildren(trc);
   });
 
-  ionCode->setInvalidated();
+  // Prevent concurrent marking from tracing the code while we patch it.
+  gc::AutoMarkingLock lock(script->zone(), ionCode->markingLock());
+
+  ionCode->setInvalidated(lock);
 
   // Don't adjust OSI points in a bailout path.
   if (frame.isBailoutJS()) {
