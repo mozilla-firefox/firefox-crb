@@ -2,6 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import io
 import itertools
 import re
 from copy import deepcopy
@@ -9,6 +10,7 @@ from copy import deepcopy
 import ipdl.ast
 import ipdl.builtin
 from ipdl.cxx.ast import *
+from ipdl.cxx.cgen import CxxCodeGen
 from ipdl.cxx.code import *
 from ipdl.type import (
     ActorType,
@@ -16,6 +18,7 @@ from ipdl.type import (
     UnionType,
     builtinHeaderIncludes,
     hasTaintedBaseType,
+    taintedFieldKind,
 )
 from ipdl.util import hash_str
 
@@ -588,8 +591,8 @@ def _cxxRefType(ipdltype, side):
     return t
 
 
-def _cxxConstRefType(ipdltype, side):
-    t = _cxxBareType(ipdltype, side)
+def _cxxConstRefType(ipdltype, side, fq=False):
+    t = _cxxBareType(ipdltype, side, fq=fq)
     if ipdltype.isIPDL() and ipdltype.isActor():
         return t
     if ipdltype.isIPDL() and ipdltype.isShmem():
@@ -597,13 +600,13 @@ def _cxxConstRefType(ipdltype, side):
         return t
     if ipdltype.isIPDL() and ipdltype.isNotNull():
         # If the inner type chooses to use a raw pointer, wrap that instead.
-        inner = _cxxConstRefType(ipdltype.basetype, side)
+        inner = _cxxConstRefType(ipdltype.basetype, side, fq=fq)
         if inner.ptr:
             t = _cxxNotNullType(inner)
             return t
     if ipdltype.isIPDL() and ipdltype.hasBaseType():
         # Keep same constness as inner type.
-        inner = _cxxConstRefType(ipdltype.basetype, side)
+        inner = _cxxConstRefType(ipdltype.basetype, side, fq=fq)
         t.const = inner.const or not inner.ref
         t.ref = True
         return t
@@ -1133,7 +1136,12 @@ class MessageDecl(ipdl.ast.MessageDecl):
         trusted process."""
         if "NoTaint" in d.attributes:
             return False
-        if self.decl.type.tainted:
+        mtype = self.decl.type
+        if side == "parent" and not (mtype.isIn() or mtype.isInout()):
+            return False
+        if side == "child" and not (mtype.isOut() or mtype.isInout()):
+            return False
+        if mtype.tainted:
             return True
         return hasTaintedBaseType(
             d.ipdltype
@@ -1570,6 +1578,14 @@ class _GenerateProtocolCode(ipdl.ast.Visitor):
 
             aggregateTypeIncludes.update(typedeps.includeHeaders)
 
+            if su.decl.type.hasTaintedFields():
+                aggregateTypeIncludes.update([
+                    "mozilla/Result.h",
+                    "mozilla/ResultVariant.h",
+                    "mozilla/Tainting.h",
+                    "nsString.h",
+                ])
+
         if len(aggregateTypeIncludes) != 0:
             hf.addthing(Whitespace.NL)
             hf.addthings([Whitespace("// Headers for typedefs"), Whitespace.NL])
@@ -1656,6 +1672,20 @@ class _GenerateProtocolCode(ipdl.ast.Visitor):
 
             clsdecl, methoddefns = _splitClassDeclDefn(cls)
 
+            validator = []
+            validatorDefns = []
+            if su.decl.type.hasTaintedFields():
+                vfwd, vdecl, vdefn = _generateTaintedFieldsValidator(su)
+                validator = [
+                    Whitespace.NL,
+                    Whitespace(vfwd),
+                    _putInNamespaces(Whitespace(vdecl), su.namespaces),
+                ]
+                validatorDefns = [
+                    Whitespace.NL,
+                    _putInNamespaces(Whitespace(vdefn), su.namespaces),
+                ]
+
             # Store the declarations in the decls map so we can emit in
             # dependency order.
             decls[su.decl.type] = (
@@ -1673,22 +1703,26 @@ class _GenerateProtocolCode(ipdl.ast.Visitor):
                     ),
                     _putInNamespaces(clsdecl, su.namespaces),
                 ]
-                + [Whitespace.NL, traitsdecl],
+                + [Whitespace.NL, traitsdecl]
+                + validator,
             )
 
-            self.structUnionDefns.extend([
-                Whitespace(
-                    """
+            self.structUnionDefns.extend(
+                [
+                    Whitespace(
+                        """
 //-----------------------------------------------------------------------------
 // Method definitions for the IPDL type |%s %s|
 //
 """
-                    % (which, su.name)
-                ),
-                _putInNamespaces(methoddefns, su.namespaces),
-                Whitespace.NL,
-                traitsdefns,
-            ])
+                        % (which, su.name)
+                    ),
+                    _putInNamespaces(methoddefns, su.namespaces),
+                    Whitespace.NL,
+                    traitsdefns,
+                ]
+                + validatorDefns
+            )
 
         # Generate the declarations structs in dependency order.
         def gen_struct(deps, defn):
@@ -2471,6 +2505,172 @@ def _fieldStaticAssertions(sd):
         )
 
     return staticasserts
+
+
+def _cxxTypeStr(t):
+    buf = io.StringIO()
+    t.accept(CxxCodeGen(outf=buf))
+    return buf.getvalue()
+
+
+def _indentLines(lines, n):
+    return [" " * n + l if l else l for l in lines]
+
+
+def _generateTaintedFieldsValidator(su):
+    """Generate, for a struct or union |su| containing [Tainted] data, an
+    abstract C++ class |<Name>Validator| with one pure virtual hook per tainted
+    member, and the |ValidateTaintedFields| functions that run those hooks to
+    remove the Tainted<> wrapper. Returns (forwarddecls, header, cpp) source
+    strings, where |forwarddecls| has to be emitted outside of any namespace.
+
+    A [Tainted] member |foo| of type T requires the hook
+    |bool ValidateFoo(const T&)|. A member |bar| of a struct or union type U
+    which contains [Tainted] data, and so has its own validator, requires the
+    hook |UValidator& ValidatorForBar()|, and is validated with the returned
+    validator. Union members are named after their variant instead. Array,
+    Maybe and UniquePtr members apply the hook to each present element. Members
+    marked [NoTaint] are skipped.
+
+    On failure |ValidateTaintedFields| returns the path of the member which
+    failed to validate, e.g. |Outer.bar > U.foo|."""
+    name = su.name
+    validator = name + "Validator"
+
+    if isinstance(su, StructDecl):
+        members = [
+            (
+                f.ipdltype,
+                f.name[0].upper() + f.name[1:],
+                f.name,
+                "value.%s()" % f.name,
+                None,
+            )
+            for f, noTaint in zip(su.fields_ipdl_order(), su.decl.type.fieldNoTaint)
+            if not noTaint
+        ]
+    else:
+        members = [
+            (
+                c.ipdltype,
+                c.flattypename,
+                c.flattypename,
+                "value.%s()" % c.getTypeName(),
+                "%s::%s" % (name, c.enum()),
+            )
+            for c in su.components
+        ]
+
+    hooks = []
+    cases = []
+    forwarddecls = {}
+    for ipdltype, hookname, fieldname, getter, enum in members:
+        wrappers, kind, base = taintedFieldKind(ipdltype)
+        if kind is None:
+            continue
+
+        paramtype = _cxxTypeStr(_cxxConstRefType(base, None, fq=True))
+        if kind == "nested":
+            paramtype = "mozilla::Tainted<%s>" % paramtype
+            nestedValidator = base.fullname() + "Validator"
+            forwarddecls[nestedValidator] = "".join(
+                ["namespace %s {\n" % q for q in base.qname.quals]
+                + ["class %sValidator;\n" % base.name()]
+                + ["}  // namespace %s\n" % q for q in reversed(base.qname.quals)]
+            )
+            hooks.append(
+                "virtual %s& ValidatorFor%s() = 0;" % (nestedValidator, hookname)
+            )
+        else:
+            hooks.append(
+                "virtual bool Validate%s(%s a%s) = 0;" % (hookname, paramtype, hookname)
+            )
+
+        def wrap(expr, depth, ws):
+            if not ws:
+                path = "%s.%s" % (name, fieldname)
+                if kind == "nested":
+                    return [
+                        "auto result = ValidateTaintedFields(",
+                        "    %s(%s)," % (paramtype, expr),
+                        "    aValidator.ValidatorFor%s());" % hookname,
+                        "if (result.isErr()) {",
+                        "  return mozilla::Err(",
+                        '      nsCString("%s > "_ns + result.unwrapErr()));' % path,
+                        "}",
+                    ]
+                return [
+                    "if (!aValidator.Validate%s(%s)) {" % (hookname, expr),
+                    '  return mozilla::Err(nsCString("%s"_ns));' % path,
+                    "}",
+                ]
+            elem = "e%d" % depth
+            if ws[0].isArray():
+                head = "for (const auto& %s : %s) {" % (elem, expr)
+                inner = wrap(elem, depth + 1, ws[1:])
+            else:
+                head = "if (const auto& %s = %s) {" % (elem, expr)
+                inner = wrap("*" + elem, depth + 1, ws[1:])
+            return [head] + _indentLines(inner, 2) + ["}"]
+
+        cases.append((enum, wrap(getter, 0, wrappers)))
+
+    taintedRef = "mozilla::Tainted<const %s&>" % name
+    header = [
+        "",
+        "// Validates the tainted members of |%s|." % name,
+        "class %s {" % validator,
+        " public:",
+    ]
+    header += _indentLines(hooks, 2)
+    header += [
+        "",
+        " protected:",
+        "  virtual ~%s() = default;" % validator,
+        "};",
+        "",
+        "// Checks that every tainted member of |aTainted| is valid according to",
+        "// |aValidator|. Otherwise returns the path of the member which failed",
+        "// to validate.",
+        "[[nodiscard]] mozilla::Result<mozilla::Ok, nsCString> ValidateTaintedFields(",
+        "    %s aTainted, %s& aValidator);" % (taintedRef, validator),
+        "",
+        "// Validates every tainted member of |aTainted| using |aValidator|, and",
+        "// returns the untainted value if all of them are valid. Otherwise",
+        "// returns the path of the member which failed to validate.",
+        "[[nodiscard]] mozilla::Result<%s, nsCString> ValidateTaintedFields(" % name,
+        "    mozilla::Tainted<%s>&& aTainted, %s& aValidator);" % (name, validator),
+        "",
+    ]
+
+    cpp = [
+        "",
+        "mozilla::Result<mozilla::Ok, nsCString> ValidateTaintedFields(",
+        "    %s aTainted, %s& aValidator) {" % (taintedRef, validator),
+        "  const %s& value = aTainted.Coerce();" % name,
+    ]
+    if isinstance(su, StructDecl):
+        for _, body in cases:
+            cpp += ["  {"] + _indentLines(body, 4) + ["  }"]
+        cpp += ["  return mozilla::Ok();"]
+    else:
+        cpp += ["  switch (value.type()) {"]
+        for enum, body in cases:
+            cpp += ["    case %s: {" % enum] + _indentLines(body, 6)
+            cpp += ["      return mozilla::Ok();", "    }"]
+        cpp += ["    default:", "      return mozilla::Ok();", "  }"]
+    cpp += [
+        "}",
+        "",
+        "mozilla::Result<%s, nsCString> ValidateTaintedFields(" % name,
+        "    mozilla::Tainted<%s>&& aTainted, %s& aValidator) {" % (name, validator),
+        "  %s& value = aTainted.Coerce();" % name,
+        "  MOZ_TRY(ValidateTaintedFields(%s(value), aValidator));" % taintedRef,
+        "  return std::move(value);",
+        "}",
+        "",
+    ]
+    return "".join(forwarddecls.values()), "\n".join(header), "\n".join(cpp)
 
 
 def _generateCxxStruct(sd):
