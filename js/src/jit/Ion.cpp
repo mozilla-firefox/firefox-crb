@@ -855,8 +855,9 @@ void IonScript::trace(JSTracer* trc) {
 }
 
 void IonScript::traceWeak(JSTracer* trc) {
-  // IonICs do not currently contain weak pointers. If this is added then they
-  // should be traced here.
+  for (size_t i = 0; i < numICs(); i++) {
+    getICFromIndex(i).traceWeak(trc, this);
+  }
 }
 
 /* static */
