@@ -95,6 +95,7 @@
 #include "mozilla/dom/CancelContentJSOptionsBinding.h"
 #include "mozilla/dom/CanonicalBrowsingContext.h"
 #include "mozilla/dom/ClientManager.h"
+#include "mozilla/dom/ClipboardTransferableValidator.h"
 #include "mozilla/dom/ContentChild.h"
 #include "mozilla/dom/DataTransfer.h"
 #include "mozilla/dom/Document.h"
@@ -3197,16 +3198,16 @@ void ContentParent::OnVarChanged(const nsTArray<GfxVarUpdate>& aVar) {
 }
 
 mozilla::ipc::IPCResult ContentParent::RecvSetClipboard(
-    const IPCTransferable& aTransferable,
+    Tainted<IPCTransferable>&& aTransferable,
     const nsIClipboard::ClipboardType& aWhichClipboard,
     const MaybeDiscarded<WindowContext>& aRequestingWindowContext) {
-  // aRequestingPrincipal is allowed to be nullptr here.
-
-  if (!ValidatePrincipal(aTransferable.dataPrincipal(),
-                         {ValidatePrincipalOptions::AllowNullPtr})) {
-    return PrincipalValidationIpcFail(aTransferable.dataPrincipal(), this,
-                                      __func__);
+  ClipboardTransferableValidator validator(mThreadsafeHandle);
+  auto result = ValidateTaintedFields(std::move(aTransferable), validator);
+  if (result.isErr()) {
+    return IPC_FAIL_UNSAFE_PRINTF(this, "Invalid %s",
+                                  result.inspectErr().get());
   }
+  IPCTransferable transferable = result.unwrap();
 
   nsresult rv;
   nsCOMPtr<nsIClipboard> clipboard(do_GetService(kCClipboardCID, &rv));
@@ -3218,7 +3219,7 @@ mozilla::ipc::IPCResult ContentParent::RecvSetClipboard(
   trans->Init(nullptr);
 
   rv = nsContentUtils::IPCTransferableToTransferable(
-      aTransferable, true /* aAddDataFlavor */, trans,
+      transferable, true /* aAddDataFlavor */, trans,
       true /* aFilterUnknownFlavors */);
   NS_ENSURE_SUCCESS(rv, IPC_OK());
 

@@ -4,6 +4,7 @@
 
 #include "mozilla/ClipboardWriteRequestParent.h"
 
+#include "mozilla/dom/ClipboardTransferableValidator.h"
 #include "mozilla/dom/ContentParent.h"
 #include "mozilla/net/CookieJarSettings.h"
 #include "nsComponentManagerUtils.h"
@@ -56,13 +57,14 @@ NS_IMETHODIMP ClipboardWriteRequestParent::OnComplete(nsresult aResult) {
 }
 
 IPCResult ClipboardWriteRequestParent::RecvSetData(
-    const IPCTransferable& aTransferable) {
-  if (!mManager->ValidatePrincipal(
-          aTransferable.dataPrincipal(),
-          {dom::ValidatePrincipalOptions::AllowNullPtr})) {
-    return ContentParent::PrincipalValidationIpcFail(
-        aTransferable.dataPrincipal(), this, __func__);
+    Tainted<IPCTransferable>&& aTransferable) {
+  dom::ClipboardTransferableValidator validator(mManager->ThreadsafeHandle());
+  auto result = ValidateTaintedFields(std::move(aTransferable), validator);
+  if (result.isErr()) {
+    return IPC_FAIL_UNSAFE_PRINTF(this, "Invalid %s",
+                                  result.inspectErr().get());
   }
+  IPCTransferable transferable = result.unwrap();
 
   if (!mAsyncSetClipboardData) {
     return IPC_OK();
@@ -78,7 +80,7 @@ IPCResult ClipboardWriteRequestParent::RecvSetData(
 
   trans->Init(nullptr);
   rv = nsContentUtils::IPCTransferableToTransferable(
-      aTransferable, true /* aAddDataFlavor */, trans,
+      transferable, true /* aAddDataFlavor */, trans,
       true /* aFilterUnknownFlavors */);
   if (NS_FAILED(rv)) {
     mAsyncSetClipboardData->Abort(rv);

@@ -7,6 +7,7 @@
 #include "ContentAnalysis.h"
 #include "mozilla/ClipboardReadRequestParent.h"
 #include "mozilla/MozPromise.h"
+#include "mozilla/dom/ClipboardTransferableValidator.h"
 #include "mozilla/dom/ContentParent.h"
 #include "mozilla/dom/WindowContext.h"
 #include "mozilla/dom/WindowGlobalParent.h"
@@ -259,7 +260,7 @@ static RefPtr<SetClipboardPromise> SetClipboardImpl(
 }  // namespace
 
 ipc::IPCResult ClipboardContentAnalysisParent::RecvSetClipboard(
-    dom::IPCTransferable&& aTransferable,
+    Tainted<dom::IPCTransferable>&& aTransferable,
     const nsIClipboard::ClipboardType& aWhichClipboard,
     const uint64_t& aSettingWindowContextId, nsresult* aRv) {
   // Running on a background thread is the whole point: the content process
@@ -268,12 +269,13 @@ ipc::IPCResult ClipboardContentAnalysisParent::RecvSetClipboard(
   // See bug 1901197.
   MOZ_ASSERT(!NS_IsMainThread());
 
-  if (!mThreadsafeContentParentHandle->ValidatePrincipal(
-          aTransferable.dataPrincipal(),
-          {dom::ValidatePrincipalOptions::AllowNullPtr})) {
-    return dom::ContentParent::PrincipalValidationIpcFail(
-        aTransferable.dataPrincipal(), this, __func__);
+  dom::ClipboardTransferableValidator validator(mThreadsafeContentParentHandle);
+  auto result = ValidateTaintedFields(std::move(aTransferable), validator);
+  if (result.isErr()) {
+    return IPC_FAIL_UNSAFE_PRINTF(this, "Invalid %s",
+                                  result.inspectErr().get());
   }
+  dom::IPCTransferable transferable = result.unwrap();
 
   *aRv = NS_ERROR_FAILURE;
   bool done = false;
@@ -281,7 +283,7 @@ ipc::IPCResult ClipboardContentAnalysisParent::RecvSetClipboard(
   InvokeAsync(GetMainThreadSerialEventTarget(), __func__,
               [&]() {
                 return SetClipboardImpl(
-                    std::move(aTransferable), aWhichClipboard,
+                    std::move(transferable), aWhichClipboard,
                     aSettingWindowContextId, mThreadsafeContentParentHandle);
               })
       ->Then(GetMainThreadSerialEventTarget(), __func__,

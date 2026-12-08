@@ -43,6 +43,7 @@ EXPORTS.mozilla.dom += [
     "BrowserChild.h",
     "BrowserHost.h",
     "BrowserParent.h",
+    "ClipboardTransferableValidator.h",
     "ClonedErrorHolder.h",
     "CoalescedInputData.h",
     "CoalescedMouseData.h",

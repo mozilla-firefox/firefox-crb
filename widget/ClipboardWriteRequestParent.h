@@ -29,7 +29,7 @@ class ClipboardWriteRequestParent final
   nsresult Init(const nsIClipboard::ClipboardType aClipboardType,
                 mozilla::dom::WindowContext* aSettingWindowContext);
 
-  IPCResult RecvSetData(const IPCTransferable& aTransferable);
+  IPCResult RecvSetData(Tainted<IPCTransferable>&& aTransferable);
   IPCResult Recv__delete__(nsresult aReason);
 
   void ActorDestroy(ActorDestroyReason aReason) override final;
