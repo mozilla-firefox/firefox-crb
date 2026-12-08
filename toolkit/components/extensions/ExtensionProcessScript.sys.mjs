@@ -42,36 +42,41 @@ function getData(extension, key = "") {
   return sharedData.get(`extension/${extension.id}/${key}`);
 }
 
-/** Applies guard layers from GuardSets to policies, in every process. */
-var GuardManager = {
-  /** @type {Map<string, ExtensionGuardSet?>} Default GuardSet per layer. */
-  defaults: new Map(),
+// Guard layers from GuardSets, applied to policies in every process.
 
-  /** Compile layer defaults, then re-apply guards to all active extensions. */
-  updateAll() {
-    this.defaults.clear();
-    for (let [layer, init] of sharedData.get("extensions/guards") ?? []) {
-      this.defaults.set(layer, init && new ExtensionGuardSet(init));
-    }
-    for (let policy of WebExtensionPolicy.getActiveExtensions()) {
-      this.updateFor(policy, getData(policy)?.ownGuards ?? {});
-    }
-  },
+/** @type {Map<string, ExtensionGuardSet?>} Default GuardSet per layer. */
+let guardDefaults = new Map();
 
-  /**
-   * Apply layer defaults, replaced by the extension's own entries if any.
-   *
-   * @param {WebExtensionPolicy} policy
-   * @param {{[layer: string]: ExtensionGuardSetInit | false}} ownGuards
-   */
-  updateFor(policy, ownGuards) {
-    let guards = new Map(this.defaults);
-    for (let [layer, init] of Object.entries(ownGuards)) {
-      guards.set(layer, init && new ExtensionGuardSet(init));
+/** Compile layer defaults, then re-apply guards to all active extensions. */
+function updateAllGuards() {
+  guardDefaults.clear();
+  for (let [layer, init] of sharedData.get("extensions/guards") ?? []) {
+    guardDefaults.set(layer, init && new ExtensionGuardSet(init));
+  }
+  for (let policy of WebExtensionPolicy.getActiveExtensions()) {
+    updateGuards(policy, getData(policy)?.ownGuards ?? {});
+  }
+}
+
+/**
+ * Apply layer defaults, replaced by the extension's own entries if any.
+ *
+ * @param {WebExtensionPolicy} policy
+ * @param {{[layer: string]: ExtensionGuardSetInit | false}} ownGuards
+ */
+function updateGuards(policy, ownGuards) {
+  let sets = [];
+  for (let layer of guardDefaults.keys()) {
+    let set = guardDefaults.get(layer);
+    if (layer in ownGuards) {
+      set = ownGuards[layer] && new ExtensionGuardSet(ownGuards[layer]);
     }
-    policy.guardSets = Array.from(guards.values()).filter(Boolean);
-  },
-};
+    if (set) {
+      sets.push(set);
+    }
+  }
+  policy.guardSets = sets;
+}
 
 var extensions = new DefaultWeakMap(policy => {
   return new lazy.ExtensionChild(policy);
@@ -101,7 +106,7 @@ ExtensionManager = {
 
     // eslint-disable-next-line mozilla/balanced-listeners
     Services.cpmm.sharedData.addEventListener("change", this);
-    GuardManager.updateAll();
+    updateAllGuards();
 
     this.updateStubExtensions();
 
@@ -200,7 +205,7 @@ ExtensionManager = {
         contentScripts: extension.contentScripts,
       });
 
-      GuardManager.updateFor(policy, extension.ownGuards);
+      updateGuards(policy, extension.ownGuards);
 
       policy.debugName = `${JSON.stringify(policy.name)} (ID: ${
         policy.id
@@ -258,7 +263,7 @@ ExtensionManager = {
       event.type === "change" &&
       event.changedKeys.includes("extensions/guards")
     ) {
-      GuardManager.updateAll();
+      updateAllGuards();
     }
     // TODO bug 1642012: previous "extensions/pending" branch was unreachable.
   },
