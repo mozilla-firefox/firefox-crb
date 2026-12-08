@@ -1854,7 +1854,9 @@ open class HomeActivity : LocaleAwareAppCompatActivity(), NavHostActivity, Crash
 
         researchSurfaceDialogFragment.onAccept = {
             val actionName = MessageController.ActionName.PRIMARY_BUTTON.value
-            messaging.getIntentForMessage(nextMessage, actionName)?.let { processIntent(it) }
+            messaging.getIntentForMessageAction(nextMessage.id, actionName, nextMessage.messageAction)?.let {
+                processIntent(it)
+            }
             components.appStore.dispatch(AppAction.MessagingAction.MessageClicked(nextMessage.id, actionName))
         }
 
