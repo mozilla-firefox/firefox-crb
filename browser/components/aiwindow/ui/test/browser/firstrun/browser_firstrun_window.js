@@ -28,11 +28,13 @@ describe("Before first run completes", () => {
   describe("launching from a Classic Window", () => {
     let restoreSignIn;
     let tab;
+    let baseTabs;
 
     beforeEach(async () => {
       restoreSignIn = skipSignIn();
       // Ensure we start in classic mode
       document.documentElement.removeAttribute("ai-window");
+      baseTabs = new Set(gBrowser.tabs);
       tab = await BrowserTestUtils.openNewForegroundTab(
         gBrowser,
         "about:blank"
@@ -42,10 +44,15 @@ describe("Before first run completes", () => {
     afterEach(() => {
       AIWindow.toggleAIWindow(window, false);
       restoreSignIn();
-      BrowserTestUtils.removeTab(tab);
+      for (const t of Array.from(gBrowser.tabs)) {
+        if (!baseTabs.has(t)) {
+          BrowserTestUtils.removeTab(t);
+        }
+      }
     });
 
     it("shows first run in the same window", async () => {
+      const tabCount = gBrowser.tabs.length;
       await AIWindow.launchWindow(gBrowser.selectedBrowser);
 
       await TestUtils.waitForCondition(
@@ -56,6 +63,77 @@ describe("Before first run completes", () => {
         gBrowser.selectedBrowser.currentURI.spec,
         FIRSTRUN_URL,
         "launchWindow should load firstrun.html when firstrun not completed"
+      );
+      Assert.equal(gBrowser.selectedTab, tab, "The current tab is reused");
+      Assert.equal(gBrowser.tabs.length, tabCount, "No tab is added");
+    });
+
+    for (const url of ["about:newtab", "about:home"]) {
+      it(`reuses ${url} for first run from the switcher`, async () => {
+        await promiseNavigateAndLoad(tab.linkedBrowser, url);
+        const tabCount = gBrowser.tabs.length;
+
+        await AIWindow.launchWindow(tab.linkedBrowser, false, "switch", {
+          where: "tab",
+        });
+
+        await TestUtils.waitForCondition(
+          () => tab.linkedBrowser.currentURI.spec === FIRSTRUN_URL,
+          "First run loads in the existing tab"
+        );
+        Assert.equal(gBrowser.selectedTab, tab, "The current tab is reused");
+        Assert.equal(gBrowser.tabs.length, tabCount, "No tab is added");
+      });
+    }
+
+    it("reuses the configured New Tab URL for first run from the switcher", async () => {
+      const { AboutNewTab } = ChromeUtils.importESModule(
+        "resource:///modules/AboutNewTab.sys.mjs"
+      );
+      AboutNewTab.newTabURL = "https://example.com/";
+      try {
+        await promiseNavigateAndLoad(tab.linkedBrowser, "https://example.com/");
+        const tabCount = gBrowser.tabs.length;
+
+        await AIWindow.launchWindow(tab.linkedBrowser, false, "switch", {
+          where: "tab",
+        });
+
+        await TestUtils.waitForCondition(
+          () => tab.linkedBrowser.currentURI.spec === FIRSTRUN_URL,
+          "First run loads in the existing tab"
+        );
+        Assert.equal(gBrowser.selectedTab, tab, "The current tab is reused");
+        Assert.equal(gBrowser.tabs.length, tabCount, "No tab is added");
+      } finally {
+        AboutNewTab.resetNewTabURL();
+      }
+    });
+
+    it("preserves a page matching the custom homepage when switching", async () => {
+      await SpecialPowers.pushPrefEnv({
+        set: [["browser.startup.homepage", "https://example.com/"]],
+      });
+      await promiseNavigateAndLoad(tab.linkedBrowser, "https://example.com/");
+      const tabCount = gBrowser.tabs.length;
+
+      await AIWindow.launchWindow(gBrowser.selectedBrowser, false, "switch", {
+        where: "tab",
+      });
+
+      await TestUtils.waitForCondition(
+        () => gBrowser.selectedBrowser.currentURI.spec === FIRSTRUN_URL,
+        "Should navigate to firstrun.html"
+      );
+      Assert.equal(
+        gBrowser.tabs.length,
+        tabCount + 1,
+        "First run opens in a new tab"
+      );
+      Assert.equal(
+        tab.linkedBrowser.currentURI.spec,
+        "https://example.com/",
+        "The homepage tab is not replaced"
       );
     });
 
@@ -113,6 +191,53 @@ describe("Before first run completes", () => {
       );
 
       await BrowserTestUtils.closeWindow(newWindow);
+    });
+  });
+
+  describe("launching from the switcher after first run completes", () => {
+    let restoreSignIn;
+    let tab;
+
+    beforeEach(async () => {
+      await SpecialPowers.pushPrefEnv({
+        set: [["browser.smartwindow.firstrun.hasCompleted", true]],
+      });
+      restoreSignIn = skipSignIn();
+      document.documentElement.removeAttribute("ai-window");
+      tab = await BrowserTestUtils.openNewForegroundTab(
+        gBrowser,
+        "about:blank"
+      );
+    });
+
+    afterEach(() => {
+      AIWindow.toggleAIWindow(window, false);
+      restoreSignIn();
+      BrowserTestUtils.removeTab(tab);
+    });
+
+    it("does not open first run in a new tab", async () => {
+      const tabCount = gBrowser.tabs.length;
+
+      const launched = await AIWindow.launchWindow(
+        gBrowser.selectedBrowser,
+        false,
+        "switch",
+        { where: "tab" }
+      );
+
+      Assert.ok(launched, "launchWindow resolves to true");
+      Assert.ok(
+        document.documentElement.hasAttribute("ai-window"),
+        "The window switches to Smart Window"
+      );
+      Assert.equal(gBrowser.tabs.length, tabCount, "No tab is added");
+      Assert.ok(
+        Array.from(gBrowser.tabs).every(
+          t => t.linkedBrowser.currentURI.spec !== FIRSTRUN_URL
+        ),
+        "First run is not loaded in any tab"
+      );
     });
   });
 
