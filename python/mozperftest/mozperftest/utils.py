@@ -440,10 +440,10 @@ def convert_day(day):
         if day == "yesterday":
             curr = curr - timedelta(1)
         day = curr.strftime("%Y.%m.%d")
-    else:
-        # verify that the user provided string is in the expected format
-        # if it can't parse it, it'll raise a value error
-        datetime.strptime(day, "%Y.%m.%d")
+    # verify that the user provided string is in the expected format
+    # if it can't parse it, it'll raise a value error
+    elif datetime.strptime(day, "%Y.%m.%d").date() > date.today():
+        raise ValueError(f"The date {day} is in the future")
 
     return day
 

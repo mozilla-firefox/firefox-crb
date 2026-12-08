@@ -367,6 +367,16 @@ def test_convert_day():
     assert convert_day("yesterday") == yesterday.strftime("%Y.%m.%d")
 
 
+def test_convert_day_accepts_todays_date():
+    today = date.today().strftime("%Y.%m.%d")
+    assert convert_day(today) == today
+
+
+def test_convert_day_rejects_future_date():
+    with pytest.raises(ValueError, match="in the future"):
+        convert_day("9999.12.31")
+
+
 def test_revision_namespace_url():
     route = "FakeBuildRoute"
     day = "2020.06.08"
