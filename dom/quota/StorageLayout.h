@@ -8,8 +8,11 @@
 #define DOM_QUOTA_STORAGELAYOUT_H_
 
 #include "ErrorList.h"
+#include "mozilla/Atomics.h"
+#include "mozilla/FunctionRef.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/Result.h"
+#include "mozilla/dom/quota/PersistenceType.h"
 #include "nsCOMPtr.h"
 #include "nsString.h"
 
@@ -27,6 +30,11 @@ struct OriginMetadata;
 // storage/<persistence type>/<sanitized origin> tree.
 class StorageLayout {
  public:
+  // The callback is only invoked during the call it is passed to, so it does
+  // not need to own what it captures.
+  using OriginDirectoryCallback =
+      FunctionRef<Result<Ok, nsresult>(nsCOMPtr<nsIFile>&&)>;
+
   virtual ~StorageLayout() = default;
 
   // Called on the IO thread right after storage.sqlite has been opened.
@@ -49,6 +57,36 @@ class StorageLayout {
   // directory was newly created.
   virtual Result<bool, nsresult> EnsureOriginDirectory(
       const OriginMetadata& aOriginMetadata, nsIFile& aOriginDirectory) = 0;
+
+  // Removes an origin directory obtained from GetOriginDirectory, together
+  // with anything the layout keeps for the origin once its last origin
+  // directory is gone.
+  virtual Result<Ok, nsresult> RemoveOriginDirectory(
+      nsIFile& aOriginDirectory) = 0;
+
+  // Called on the IO thread after an origin directory obtained from
+  // GetOriginDirectory has been removed without RemoveOriginDirectory, as
+  // origin eviction does from the thread that needs the space. Drops anything
+  // the layout keeps for the origin once its last origin directory is gone.
+  virtual Result<Ok, nsresult> OriginDirectoryRemoved(
+      nsIFile& aOriginDirectory) = 0;
+
+  // Creates whatever directory holds the origin directories of
+  // aPersistenceType.
+  virtual Result<Ok, nsresult> EnsureRepository(
+      PersistenceType aPersistenceType) = 0;
+
+  virtual Result<bool, nsresult> DoesRepositoryExist(
+      PersistenceType aPersistenceType) = 0;
+
+  // Invokes aCallback for every origin directory of aPersistenceType; a null
+  // aCanceled means the walk cannot be interrupted.
+  virtual Result<Ok, nsresult> CollectOriginDirectories(
+      PersistenceType aPersistenceType, const Atomic<bool>* aCanceled,
+      const OriginDirectoryCallback& aCallback) = 0;
+
+  // Removes every origin directory of aPersistenceType.
+  virtual nsresult RemoveRepository(PersistenceType aPersistenceType) = 0;
 };
 
 }  // namespace mozilla::dom::quota

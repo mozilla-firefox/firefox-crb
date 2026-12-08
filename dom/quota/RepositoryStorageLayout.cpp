@@ -46,4 +46,73 @@ Result<bool, nsresult> RepositoryStorageLayout::EnsureOriginDirectory(
   return mQuotaManager.EnsureRepositoryOriginDirectory(aOriginDirectory);
 }
 
+Result<Ok, nsresult> RepositoryStorageLayout::RemoveOriginDirectory(
+    nsIFile& aOriginDirectory) {
+  return mQuotaManager.RemoveOrDeferDirectoryRemoval(aOriginDirectory);
+}
+
+Result<Ok, nsresult> RepositoryStorageLayout::OriginDirectoryRemoved(
+    nsIFile& aOriginDirectory) {
+  return Ok{};
+}
+
+Result<nsCOMPtr<nsIFile>, nsresult>
+RepositoryStorageLayout::GetRepositoryDirectory(
+    PersistenceType aPersistenceType) const {
+  return QM_NewLocalFile(mQuotaManager.GetStoragePath(aPersistenceType));
+}
+
+Result<Ok, nsresult> RepositoryStorageLayout::EnsureRepository(
+    PersistenceType aPersistenceType) {
+  QM_TRY_INSPECT(const auto& directory,
+                 GetRepositoryDirectory(aPersistenceType));
+
+  QM_TRY_INSPECT(const bool& created, EnsureDirectory(*directory));
+
+  (void)created;
+
+  return Ok{};
+}
+
+Result<bool, nsresult> RepositoryStorageLayout::DoesRepositoryExist(
+    PersistenceType aPersistenceType) {
+  QM_TRY_INSPECT(const auto& directory,
+                 GetRepositoryDirectory(aPersistenceType));
+
+  QM_TRY_RETURN(MOZ_TO_RESULT_INVOKE_MEMBER(directory, Exists));
+}
+
+Result<Ok, nsresult> RepositoryStorageLayout::CollectOriginDirectories(
+    PersistenceType aPersistenceType, const Atomic<bool>* aCanceled,
+    const OriginDirectoryCallback& aCallback) {
+  QM_TRY_INSPECT(const auto& directory,
+                 GetRepositoryDirectory(aPersistenceType));
+
+  QM_TRY_INSPECT(const bool& exists,
+                 MOZ_TO_RESULT_INVOKE_MEMBER(directory, Exists));
+
+  if (!exists) {
+    return Ok{};
+  }
+
+  if (aCanceled) {
+    return CollectEachFileAtomicCancelable(*directory, *aCanceled, aCallback);
+  }
+
+  return CollectEachFile(*directory, aCallback);
+}
+
+nsresult RepositoryStorageLayout::RemoveRepository(
+    PersistenceType aPersistenceType) {
+  QM_TRY_INSPECT(const auto& directory,
+                 GetRepositoryDirectory(aPersistenceType));
+
+  nsresult rv = directory->Remove(true);
+  if (rv != NS_ERROR_FILE_NOT_FOUND && NS_FAILED(rv)) {
+    return rv;
+  }
+
+  return NS_OK;
+}
+
 }  // namespace mozilla::dom::quota

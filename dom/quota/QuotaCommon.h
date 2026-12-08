@@ -1332,6 +1332,10 @@ void CacheUseDOSDevicePathSyntaxPrefValue();
 
 Result<nsCOMPtr<nsIFile>, nsresult> QM_NewLocalFile(const nsAString& aPath);
 
+// Creates aDirectory and any missing ancestors. Returns whether the directory
+// was newly created; an existing non-directory entry is an error.
+Result<bool, nsresult> EnsureDirectory(nsIFile& aDirectory);
+
 nsDependentCSubstring GetLeafName(const nsACString& aPath);
 
 Result<nsCOMPtr<nsIFile>, nsresult> CloneFileAndAppend(
