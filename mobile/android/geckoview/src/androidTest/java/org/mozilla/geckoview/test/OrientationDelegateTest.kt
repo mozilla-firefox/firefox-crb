@@ -8,7 +8,10 @@ import android.content.res.Configuration
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
+import androidx.test.platform.app.InstrumentationRegistry
 import org.hamcrest.Matchers.equalTo
+import org.hamcrest.Matchers.not
+import org.junit.Assume.assumeThat
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -21,7 +24,11 @@ import org.mozilla.geckoview.GeckoSession.ContentDelegate
 import org.mozilla.geckoview.OrientationController
 import org.mozilla.geckoview.test.rule.GeckoSessionTestRule
 import org.mozilla.geckoview.test.rule.GeckoSessionTestRule.AssertCalled
+import org.mozilla.geckoview.test.rule.GeckoSessionTestRule.IgnoreCrash
 import org.mozilla.geckoview.test.rule.GeckoSessionTestRule.WithDisplay
+import org.mozilla.geckoview.test.util.TestServer
+
+private const val COOP_PORT = GeckoSessionTestRule.TEST_PORT + 1
 
 @RunWith(AndroidJUnit4::class)
 @MediumTest
@@ -77,6 +84,78 @@ class OrientationDelegateTest : BaseSessionTest() {
         enterFullscreen("document.querySelector('iframe').contentDocument")
     }
 
+    private fun loadWithNonFullscreenLock() {
+        sessionRule.setPrefsUntilTestEnd(mapOf("dom.screenorientation.testing.non_fullscreen_lock_allow" to true))
+        mainSession.loadTestPath(HELLO_HTML_PATH)
+        mainSession.waitForPageStop()
+    }
+
+    private fun addIframes(count: Int, src: String = HELLO_HTML_PATH) {
+        mainSession
+            .evaluatePromiseJS(
+                """
+                Promise.all(Array.from({ length: $count }, () => new Promise(resolve => {
+                    const iframe = document.createElement('iframe');
+                    iframe.onload = resolve;
+                    iframe.src = '$src';
+                    document.body.append(iframe);
+                })))
+                """
+                    .trimIndent()
+            )
+            .value
+    }
+
+    // Returns the pid of the iframe's process.
+    private fun loadWithOutOfProcessIframe(): Int {
+        assumeThat(sessionRule.env.isFission, equalTo(true))
+        sessionRule.setPrefsUntilTestEnd(mapOf("dom.ipc.processCount.webIsolated" to 1))
+        val iframeUrl = "http://127.0.0.1:${GeckoSessionTestRule.TEST_PORT}/assets/www/orientation_lock_frame.html"
+        val iframeProcessSession = sessionRule.createOpenSession()
+        iframeProcessSession.loadUri(iframeUrl)
+        iframeProcessSession.waitForPageStop()
+        val iframePid = sessionRule.getSessionPid(iframeProcessSession)
+        mainSession.setActive(true)
+        loadWithNonFullscreenLock()
+        assertThat(
+            "The iframe process should differ from the top process",
+            iframePid,
+            not(equalTo(sessionRule.getSessionPid(mainSession))),
+        )
+        addIframes(1, iframeUrl)
+        return iframePid
+    }
+
+    private fun lockOutOfProcessIframe(type: String) {
+        mainSession.evaluateJS("document.querySelector('iframe').contentWindow.postMessage('$type', '*'); true")
+    }
+
+    private fun abortWithRemovedIframeLock() {
+        mainSession.evaluateJS(
+            "$iframeOrientation.lock('portrait-primary').catch(() => {}); document.querySelector('iframe').remove()"
+        )
+    }
+
+    private fun assertRelockedOnActivation(orientation: Int) {
+        applyNextLock()
+        mainSession.setActive(false)
+        mainSession.setActive(true)
+        waitForLock(orientation)
+    }
+
+    private fun assertNotRelockedOnActivation() {
+        mainSession.setActive(false)
+        mainSession.setActive(true)
+        sessionRule.waitUntilCalled(
+            object : OrientationController.OrientationDelegate {
+                @AssertCalled(false)
+                override fun onOrientationLock(aOrientation: Int): GeckoResult<AllowOrDeny> = GeckoResult.allow()
+
+                @AssertCalled(count = 1) override fun onOrientationUnlock() {}
+            }
+        )
+    }
+
     private fun exitFullscreenAndWaitForUnlock(doc: String = "document") {
         val promise = mainSession.evaluatePromiseJS("$doc.exitFullscreen()")
         sessionRule.waitUntilCalled(
@@ -129,8 +208,63 @@ class OrientationDelegateTest : BaseSessionTest() {
         promise.value
     }
 
-    private fun lockPortrait() =
-        lock("portrait-primary", ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, Configuration.ORIENTATION_PORTRAIT)
+    private fun waitForLock(orientation: Int) {
+        sessionRule.waitUntilCalled(
+            object : OrientationController.OrientationDelegate {
+                @AssertCalled(count = 1)
+                override fun onOrientationLock(aOrientation: Int): GeckoResult<AllowOrDeny> {
+                    assertThat("The recorded lock should be applied", aOrientation, equalTo(orientation))
+                    return GeckoResult.allow()
+                }
+            }
+        )
+    }
+
+    private fun holdNextLock(trigger: () -> Unit): GeckoResult<AllowOrDeny> {
+        val deviceResult = GeckoResult<AllowOrDeny>()
+        sessionRule.delegateDuringNextWait(
+            object : OrientationController.OrientationDelegate {
+                @AssertCalled(count = 1)
+                override fun onOrientationLock(aOrientation: Int): GeckoResult<AllowOrDeny> = deviceResult
+            }
+        )
+        trigger()
+        sessionRule.waitUntilCalled(OrientationController.OrientationDelegate::class, "onOrientationLock")
+        return deviceResult
+    }
+
+    private fun lockLandscapeWithHeldResult(orientation: String = "screen.orientation") = holdNextLock {
+        mainSession.evaluateJS(
+            "window.heldLock = $orientation.lock('landscape-primary').then(() => 'resolved', e => e.name); true"
+        )
+    }
+
+    private fun assertHeldLockAborted() {
+        assertThat(
+            "The held lock should be aborted",
+            mainSession.evaluateJS("heldLock") as String,
+            equalTo("AbortError"),
+        )
+    }
+
+    private fun applyNextLock() =
+        sessionRule.delegateDuringNextWait(
+            object : OrientationController.OrientationDelegate {
+                @AssertCalled(count = 1)
+                override fun onOrientationLock(aOrientation: Int): GeckoResult<AllowOrDeny> {
+                    activityRule.scenario.onActivity { it.requestedOrientation = aOrientation }
+                    return GeckoResult.allow()
+                }
+            }
+        )
+
+    private fun lockPortrait(orientation: String = "screen.orientation") =
+        lock(
+            "portrait-primary",
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+            Configuration.ORIENTATION_PORTRAIT,
+            orientation,
+        )
 
     private fun lockLandscape(orientation: String = "screen.orientation") =
         lock(
@@ -302,6 +436,50 @@ class OrientationDelegateTest : BaseSessionTest() {
         waitForUnlock()
     }
 
+    @Test
+    fun orientationUnlockByNavigating() {
+        loadWithNonFullscreenLock()
+        lockLandscape()
+        mainSession.loadTestPath(HELLO_HTML_PATH)
+        waitForUnlock()
+        assertNotRelockedOnActivation()
+    }
+
+    @Test
+    fun orientationUnlockByNavigatingToNewBrowsingContext() {
+        val coopServer =
+            TestServer(
+                InstrumentationRegistry.getInstrumentation().targetContext,
+                mapOf("Cross-Origin-Opener-Policy" to "same-origin"),
+            )
+        coopServer.start(COOP_PORT)
+        try {
+            loadWithNonFullscreenLock()
+            lockLandscape()
+            val unlocked = GeckoResult<Void>()
+            sessionRule.delegateUntilTestEnd(
+                object : OrientationController.OrientationDelegate {
+                    override fun onOrientationUnlock() {
+                        activityRule.scenario.onActivity { activity ->
+                            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                        }
+                        unlocked.complete(null)
+                    }
+                }
+            )
+            mainSession.evaluateJS("window.name = 'old'; location.href = 'http://localhost:$COOP_PORT$HELLO_HTML_PATH'")
+            mainSession.waitForPageStop()
+            sessionRule.waitForResult(unlocked)
+            assertThat(
+                "The browsing context should be replaced",
+                mainSession.evaluateJS("window.name") as String,
+                equalTo(""),
+            )
+        } finally {
+            coopServer.stop()
+        }
+    }
+
     @WithDisplay(width = 300, height = 200)
     @Test
     fun orientationLockKeptWhenUnlockedIframeIsRemoved() {
@@ -323,11 +501,311 @@ class OrientationDelegateTest : BaseSessionTest() {
     }
 
     @Test
+    fun orientationLockKeptWhenSupersededIframeIsRemoved() {
+        loadWithNonFullscreenLock()
+        addIframes(2)
+        lockLandscape(iframeOrientation)
+        lockPortrait("document.querySelectorAll('iframe')[1].contentWindow.screen.orientation")
+
+        mainSession.evaluateJS("document.querySelector('iframe').remove()")
+        assertRelockedOnActivation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
+
+        mainSession.evaluateJS("document.querySelector('iframe').remove()")
+        waitForUnlock()
+    }
+
+    @Test
+    fun heldLockSettledByItsAnswerWhenLockOwnerIsRemoved() {
+        loadWithNonFullscreenLock()
+        addIframes(1)
+        lockPortrait(iframeOrientation)
+        val deviceResult = lockLandscapeWithHeldResult()
+
+        sessionRule.delegateDuringNextWait(
+            object : OrientationController.OrientationDelegate {
+                @AssertCalled(false)
+                override fun onOrientationLock(aOrientation: Int): GeckoResult<AllowOrDeny> = GeckoResult.allow()
+
+                @AssertCalled(false) override fun onOrientationUnlock() {}
+            }
+        )
+        mainSession.evaluateJS("document.querySelector('iframe').remove()")
+        mainSession.waitForRoundTrip()
+
+        deviceResult.complete(AllowOrDeny.DENY)
+        waitForUnlock()
+        assertNotRelockedOnActivation()
+    }
+
+    @Test
+    fun iframeUnlockReleasesTopLock() {
+        loadWithNonFullscreenLock()
+        addIframes(1)
+        lockLandscape()
+        mainSession.evaluateJS("$iframeOrientation.unlock(); document.querySelector('iframe').remove()")
+        waitForUnlock()
+
+        assertNotRelockedOnActivation()
+    }
+
+    @Test
+    fun unlockKeptWhenNextLockIsDenied() {
+        loadWithNonFullscreenLock()
+        lockLandscape()
+        holdNextLock {
+                mainSession.evaluateJS(
+                    "screen.orientation.unlock(); screen.orientation.lock('portrait-primary').catch(() => {}); true"
+                )
+            }
+            .complete(AllowOrDeny.DENY)
+        waitForUnlock()
+
+        assertNotRelockedOnActivation()
+    }
+
+    @Test
+    fun lockReachingInactiveTopSettlesWithDeviceAnswer() {
+        loadWithNonFullscreenLock()
+        // The busy timer keeps the page visible to lock() until after the
+        // session goes inactive, so the lock reaches an inactive top.
+        mainSession.evaluateJS(
+            """
+            window.lockState = 'unsent';
+            setTimeout(() => {
+                const end = Date.now() + 1000;
+                while (Date.now() < end) {}
+                lockState = 'pending';
+                window.heldLock = screen.orientation.lock('landscape-primary').then(
+                    () => (lockState = 'resolved'),
+                    e => (lockState = e.name),
+                );
+            });
+            true
+            """
+                .trimIndent()
+        )
+        sessionRule.delegateDuringNextWait(
+            object : OrientationController.OrientationDelegate {
+                @AssertCalled(false)
+                override fun onOrientationLock(aOrientation: Int): GeckoResult<AllowOrDeny> = GeckoResult.allow()
+            }
+        )
+        mainSession.setActive(false)
+        assertThat(
+            "The lock should wait for its top to become active",
+            mainSession.evaluateJS("lockState") as String,
+            equalTo("pending"),
+        )
+        mainSession.waitForRoundTrip()
+
+        holdNextLock { mainSession.setActive(true) }.complete(AllowOrDeny.DENY)
+        waitForUnlock()
+        assertHeldLockAborted()
+    }
+
+    @Test
+    fun orientationLockKeptWhenAnotherLockAborts() {
+        loadWithNonFullscreenLock()
+        addIframes(1)
+        lockLandscape()
+
+        abortWithRemovedIframeLock()
+
+        assertRelockedOnActivation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
+    }
+
+    @Test fun deniedOrientationLockReleasedAfterItsPromiseAborts() = assertAbortedLockReleasedAfter(AllowOrDeny.DENY)
+
+    @Test fun acceptedOrientationLockReleasedAfterItsPromiseAborts() = assertAbortedLockReleasedAfter(AllowOrDeny.ALLOW)
+
+    private fun assertAbortedLockReleasedAfter(answer: AllowOrDeny) {
+        loadWithNonFullscreenLock()
+        addIframes(1)
+        val deviceResult = lockLandscapeWithHeldResult()
+
+        abortWithRemovedIframeLock()
+        assertHeldLockAborted()
+
+        deviceResult.complete(answer)
+        waitForUnlock()
+
+        assertNotRelockedOnActivation()
+    }
+
+    @Test
+    fun lateDenialOfAbortedLockKeepsNewerLock() {
+        loadWithNonFullscreenLock()
+        val firstResult = lockLandscapeWithHeldResult()
+        val newerResult = holdNextLock {
+            mainSession.evaluateJS("screen.orientation.lock('portrait-primary').catch(() => {}); true")
+        }
+        assertHeldLockAborted()
+
+        firstResult.complete(AllowOrDeny.DENY)
+        mainSession.waitForRoundTrip()
+        newerResult.complete(AllowOrDeny.ALLOW)
+        mainSession.waitForRoundTrip()
+
+        assertRelockedOnActivation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
+    }
+
+    @Test
+    fun lateDenialOfAbortedLockKeepsNewerOutOfProcessLock() {
+        loadWithOutOfProcessIframe()
+        val firstResult = lockLandscapeWithHeldResult()
+        val newerResult = holdNextLock { lockOutOfProcessIframe("portrait-primary") }
+        assertHeldLockAborted()
+
+        firstResult.complete(AllowOrDeny.DENY)
+        mainSession.waitForRoundTrip()
+        newerResult.complete(AllowOrDeny.ALLOW)
+        mainSession.waitForRoundTrip()
+
+        assertRelockedOnActivation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
+    }
+
+    private fun reactivateWithHeldReapply() = holdNextLock {
+        mainSession.setActive(false)
+        mainSession.setActive(true)
+    }
+
+    private fun denyHeldLockAfterReactivation(firstResult: GeckoResult<AllowOrDeny>) {
+        val resendResult = reactivateWithHeldReapply()
+        firstResult.complete(AllowOrDeny.DENY)
+        mainSession.waitForRoundTrip()
+        resendResult.complete(AllowOrDeny.ALLOW)
+        mainSession.waitForRoundTrip()
+    }
+
+    @Test
+    fun resentLockSettledByResendAnswer() {
+        loadWithNonFullscreenLock()
+        denyHeldLockAfterReactivation(lockLandscapeWithHeldResult())
+        sessionRule.runtime.orientationChanged(Configuration.ORIENTATION_LANDSCAPE)
+        assertThat(
+            "A resent lock should be settled by the answer to its resend",
+            mainSession.evaluatePromiseJS("heldLock").value as String,
+            equalTo("resolved"),
+        )
+
+        assertRelockedOnActivation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
+    }
+
+    @WithDisplay(width = 300, height = 200)
+    @Test
+    fun lateDenialAfterReactivationKeepsFullscreenExitUnlock() {
+        goFullscreen()
+        denyHeldLockAfterReactivation(lockLandscapeWithHeldResult())
+
+        exitFullscreenAndWaitForUnlock()
+    }
+
+    @Test
+    fun closingOtherSessionKeepsDeviceLock() {
+        loadWithNonFullscreenLock()
+        val otherSession = sessionRule.createOpenSession()
+        otherSession.setActive(false)
+        lockLandscape()
+        sessionRule.delegateUntilTestEnd(
+            object : OrientationController.OrientationDelegate {
+                @AssertCalled(count = 1)
+                override fun onOrientationUnlock() {
+                    activityRule.scenario.onActivity { activity ->
+                        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    }
+                }
+            }
+        )
+        otherSession.close()
+        mainSession.waitForRoundTrip()
+
+        mainSession.evaluateJS("screen.orientation.unlock()")
+        sessionRule.waitUntilCalled(OrientationController.OrientationDelegate::class, "onOrientationUnlock")
+        mainSession.waitForRoundTrip()
+    }
+
+    private fun assertPendingLockUnlockedBy(trigger: () -> Unit) {
+        loadWithNonFullscreenLock()
+        lockLandscapeWithHeldResult()
+        trigger()
+        waitForUnlock()
+    }
+
+    @Test
+    fun closingInactiveSessionUnlocksPendingLock() = assertPendingLockUnlockedBy {
+        mainSession.setActive(false)
+        mainSession.close()
+    }
+
+    @Test
+    fun tabSwitchUnlocksPendingLock() = assertPendingLockUnlockedBy {
+        mainSession.setActive(false)
+        sessionRule.createOpenSession().setActive(true)
+    }
+
+    @WithDisplay(width = 300, height = 200)
+    @Test
+    fun fullscreenExitUnlocksPendingLock() {
+        goFullscreen()
+        lockLandscapeWithHeldResult()
+        exitFullscreenAndWaitForUnlock()
+    }
+
+    @Test
+    fun deniedOrientationLockNotReappliedOnActivation() {
+        loadWithNonFullscreenLock()
+        lockLandscapeWithHeldResult().complete(AllowOrDeny.DENY)
+        waitForUnlock()
+        assertHeldLockAborted()
+
+        assertNotRelockedOnActivation()
+    }
+
+    @WithDisplay(width = 300, height = 200)
+    @Test
+    fun canceledFullscreenOrientationLockNotReappliedOnActivation() {
+        sessionRule.setPrefsUntilTestEnd(mapOf("full-screen-api.allow-trusted-requests-only" to false))
+        mainSession.loadTestPath(FULLSCREEN_PATH)
+        mainSession.waitForPageStop()
+
+        val promise =
+            mainSession.evaluatePromiseJS(
+                """
+                (() => {
+                    const element = document.querySelector('#fullscreen');
+                    element.requestFullscreen().catch(() => {});
+                    const lock = screen.orientation.lock('landscape-primary').then(() => 'resolved', e => e.name);
+                    element.remove();
+                    return lock;
+                })()
+                """
+                    .trimIndent()
+            )
+        assertThat("The lock should be rejected", promise.value, equalTo("SecurityError"))
+
+        assertNotRelockedOnActivation()
+    }
+
+    @Test
     fun orientationUnlockByClosingSession() {
         goFullscreen()
         lockLandscape()
         mainSession.close()
         waitForUnlock()
+    }
+
+    @IgnoreCrash
+    @Test
+    fun orientationUnlockByKillingIframeProcess() {
+        val iframePid = loadWithOutOfProcessIframe()
+        applyNextLock()
+        lockOutOfProcessIframe("landscape-primary")
+        sessionRule.waitUntilCalled(OrientationController.OrientationDelegate::class, "onOrientationLock")
+
+        sessionRule.killContentProcess(iframePid)
+        waitForUnlock()
+
+        assertNotRelockedOnActivation()
     }
 
     @WithDisplay(width = 200, height = 300)

@@ -776,6 +776,37 @@ class CanonicalBrowsingContext final : public BrowsingContext {
 
   uint32_t mDocumentPiPWindowCount = 0;
 
+  friend class ScreenOrientation;
+  // The newest orientation lock request of this top browsing context the device
+  // has not answered yet. It becomes the OrientationLock only once the device
+  // accepts it, and mRequest tells a device answer whether it is still the
+  // newest request. mOwner is 0 when no request is waiting, or when the
+  // waiting request was canceled after it was sent, whose answer then applies
+  // the OrientationLock instead of recording it. mAnswer settles the lock()
+  // call with the device's answer to the request's last send.
+  struct PendingOrientationLock {
+    uint64_t mRequest = 0;
+    uint64_t mOwner = 0;
+    hal::ScreenOrientation mOrientation = hal::ScreenOrientation::None;
+    RefPtr<GenericNonExclusivePromise::Private> mAnswer;
+    bool mSent = false;
+
+    // A sent request is still settled by its device answer.
+    void Cancel() {
+      if (RefPtr<GenericNonExclusivePromise::Private> answer =
+              std::move(mAnswer);
+          answer && !mSent) {
+        answer->Reject(NS_ERROR_DOM_ABORT_ERR, __func__);
+      }
+      ++mRequest;
+      mOwner = 0;
+      mSent = false;
+    }
+  };
+  PendingOrientationLock mPendingOrientationLock;
+  // Inner window ID of the document that set OrientationLock.
+  uint64_t mOrientationLockOwner = 0;
+
   bool mIsReplaced = false;
 
 #ifdef ANDROID

@@ -8,10 +8,12 @@
 #include "mozilla/Hal.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/StaticPrefs_browser.h"
+#include "mozilla/dom/CanonicalBrowsingContext.h"
 #include "mozilla/dom/ContentChild.h"
 #include "mozilla/dom/Document.h"
 #include "mozilla/dom/Event.h"
 #include "mozilla/dom/Promise.h"
+#include "mozilla/dom/WindowGlobalChild.h"
 #include "nsContentUtils.h"
 #include "nsGlobalWindowInner.h"
 #include "nsIDocShell.h"
@@ -193,23 +195,10 @@ ScreenOrientation::LockOrientationTask::Run() {
     return NS_OK;
   }
 
-  if (mDocument->Hidden()) {
-    // Active orientation lock is not the document's orientation lock.
-    mPromise->MaybeResolveWithUndefined();
-    mDocument->ClearOrientationPendingPromise();
-    return NS_OK;
-  }
-
-  if (mOrientationLock == hal::ScreenOrientation::None) {
-    mScreenOrientation->UnlockDeviceOrientation();
-    mPromise->MaybeResolveWithUndefined();
-    mDocument->ClearOrientationPendingPromise();
-    return NS_OK;
-  }
-
   BrowsingContext* bc = mDocument->GetBrowsingContext();
-  if (!bc) {
-    mPromise->MaybeResolveWithUndefined();
+  if (!bc || (!XRE_IsParentProcess() && !mDocument->GetWindowGlobalChild())) {
+    mPromise->MaybeRejectWithAbortError(
+        "The top-level browsing context is unavailable.");
     mDocument->ClearOrientationPendingPromise();
     return NS_OK;
   }
@@ -232,7 +221,9 @@ ScreenOrientation::LockOrientationTask::Run() {
               // causes something device error, we should throw it, instead of
               // abort.
               self->mPromise->MaybeReject(aValue.RejectValue());
-              self->mDocument->ClearOrientationPendingPromise();
+              if (self->mDocument) {
+                self->mDocument->ClearOrientationPendingPromise();
+              }
               return;
             }
 
@@ -242,16 +233,7 @@ ScreenOrientation::LockOrientationTask::Run() {
               self->mPromise->MaybeReject(NS_ERROR_DOM_ABORT_ERR);
               // Since orientation.lock is failed, but system side might be
               // successful, reset orientation lock.
-              if (self->mDocument) {
-                BrowsingContext* bc = self->mDocument->GetBrowsingContext();
-                bc = bc ? bc->Top() : nullptr;
-                if (bc) {
-                  bc->SetOrientationLock(hal::ScreenOrientation::None,
-                                         IgnoreErrors());
-                  self->mScreenOrientation->UnlockDeviceOrientation();
-                }
-              }
-
+              self->mScreenOrientation->ReleaseOwnLock();
               return;
             }
 
@@ -446,6 +428,10 @@ void ScreenOrientation::AbortInProcessOrientationPromises(
         if (promise) {
           promise->MaybeReject(NS_ERROR_DOM_ABORT_ERR);
           doc->ClearOrientationPendingPromise();
+          if (auto* win = nsGlobalWindowInner::Cast(doc->GetInnerWindow());
+              win && win->HasScreen()) {
+            win->Screen()->Orientation()->CancelOwnLockRequest();
+          }
         }
       }
     }
@@ -575,14 +561,19 @@ already_AddRefed<Promise> ScreenOrientation::LockInternal(
     return nullptr;
   }
 
-  bc->SetOrientationLock(aOrientation, aRv);
-  if (aRv.Failed()) {
-    return nullptr;
-  }
-
   AbortInProcessOrientationPromises(bc);
   dom::ContentChild::GetSingleton()->SendAbortOtherOrientationPendingPromises(
       bc);
+
+  // Sent now, since a later lock() call or this document's removal can skip a
+  // queued task.
+  if (aOrientation == hal::ScreenOrientation::None) {
+    CleanupFullscreenListener();
+    mSentLockRequest = false;
+    SendUnlockRequest(doc);
+    p->MaybeResolveWithUndefined();
+    return p.forget();
+  }
 
   if (!doc->SetOrientationPendingPromise(p)) {
     p->MaybeReject(NS_ERROR_DOM_SECURITY_ERR);
@@ -635,17 +626,12 @@ already_AddRefed<Promise> ScreenOrientation::LockInternal(
 
 RefPtr<GenericNonExclusivePromise> ScreenOrientation::LockDeviceOrientation(
     hal::ScreenOrientation aOrientation, bool aIsFullscreen) {
-  if (!GetOwnerWindow()) {
-    return GenericNonExclusivePromise::CreateAndReject(NS_ERROR_DOM_ABORT_ERR,
-                                                       __func__);
-  }
-
-  nsCOMPtr<EventTarget> target = GetOwnerWindow()->GetDoc();
+  RefPtr<Document> target = GetResponsibleDocument();
   // We need to register a listener so we learn when we leave fullscreen
   // and when we will have to unlock the screen.
   // This needs to be done before LockScreenOrientation call to make sure
   // the locking can be unlocked.
-  if (aIsFullscreen && !target) {
+  if (!target) {
     return GenericNonExclusivePromise::CreateAndReject(NS_ERROR_DOM_ABORT_ERR,
                                                        __func__);
   }
@@ -665,8 +651,8 @@ RefPtr<GenericNonExclusivePromise> ScreenOrientation::LockDeviceOrientation(
     }
   }
 
-  mLocked = true;
-  return hal::LockScreenOrientation(aOrientation);
+  mSentLockRequest = true;
+  return SendLockRequest(target, aOrientation);
 }
 
 void ScreenOrientation::Unlock(ErrorResult& aRv) {
@@ -677,20 +663,13 @@ void ScreenOrientation::Unlock(ErrorResult& aRv) {
   }
 }
 
-void ScreenOrientation::UnlockDeviceOrientation() {
-  hal::UnlockScreenOrientation();
-  mLocked = false;
-  CleanupFullscreenListener();
-}
-
 void ScreenOrientation::CleanupFullscreenListener() {
-  if (!mFullscreenListener || !GetOwnerWindow()) {
-    mFullscreenListener = nullptr;
+  if (!mFullscreenListener) {
     return;
   }
 
   // Remove event listener in case of fullscreen lock.
-  if (nsCOMPtr<EventTarget> target = GetOwnerWindow()->GetDoc()) {
+  if (nsCOMPtr<EventTarget> target = GetResponsibleDocument()) {
     target->RemoveSystemEventListener(u"fullscreenchange"_ns,
                                       mFullscreenListener,
                                       /* useCapture */ true);
@@ -709,21 +688,216 @@ void ScreenOrientation::ReleaseLock(Document* aDocument) {
 
 void ScreenOrientation::ReleaseOwnLock() {
   CleanupFullscreenListener();
-  if (!mLocked) {
-    return;
-  }
-  mLocked = false;
 
   Document* doc = GetResponsibleDocument();
-  BrowsingContext* bc = doc ? doc->GetBrowsingContext() : nullptr;
-  bc = bc ? bc->Top() : nullptr;
-  if (!bc || bc->GetOrientationLock() == hal::ScreenOrientation::None) {
+  if (!mSentLockRequest || !doc) {
     return;
   }
-  bc->SetOrientationLock(hal::ScreenOrientation::None, IgnoreErrors());
-  if (bc->IsActive()) {
-    hal::UnlockScreenOrientation();
+  mSentLockRequest = false;
+  if (XRE_IsParentProcess()) {
+    if (BrowsingContext* bc = doc->GetBrowsingContext()) {
+      ReleaseLockInParent(bc->Top()->Canonical(), doc->InnerWindowID());
+    }
+  } else if (WindowGlobalChild* wgc = doc->GetWindowGlobalChild()) {
+    wgc->SendReleaseOrientationLock();
   }
+}
+
+void ScreenOrientation::CancelOwnLockRequest() {
+  Document* doc = GetResponsibleDocument();
+  if (!mSentLockRequest || !doc) {
+    return;
+  }
+  if (XRE_IsParentProcess()) {
+    if (BrowsingContext* bc = doc->GetBrowsingContext()) {
+      CancelLockRequestInParent(bc->Top()->Canonical(), doc->InnerWindowID());
+    }
+  } else if (WindowGlobalChild* wgc = doc->GetWindowGlobalChild()) {
+    wgc->SendCancelOrientationLockRequest();
+  }
+}
+
+// static
+RefPtr<GenericNonExclusivePromise> ScreenOrientation::SendLockRequest(
+    Document* aDocument, hal::ScreenOrientation aOrientation) {
+  MOZ_ASSERT(aOrientation != hal::ScreenOrientation::None);
+  if (XRE_IsParentProcess()) {
+    BrowsingContext* bc = aDocument->GetBrowsingContext();
+    if (!bc || bc->IsDiscarded()) {
+      return GenericNonExclusivePromise::CreateAndReject(NS_ERROR_DOM_ABORT_ERR,
+                                                         __func__);
+    }
+    return LockInParent(bc->Top()->Canonical(), aDocument->InnerWindowID(),
+                        aOrientation);
+  }
+
+  WindowGlobalChild* wgc = aDocument->GetWindowGlobalChild();
+  if (!wgc) {
+    return GenericNonExclusivePromise::CreateAndReject(NS_ERROR_DOM_ABORT_ERR,
+                                                       __func__);
+  }
+  return wgc->SendLockOrientation(aOrientation)
+      ->Then(
+          GetMainThreadSerialEventTarget(), __func__,
+          [](nsresult aResult) {
+            return NS_SUCCEEDED(aResult)
+                       ? GenericNonExclusivePromise::CreateAndResolve(true,
+                                                                      __func__)
+                       : GenericNonExclusivePromise::CreateAndReject(aResult,
+                                                                     __func__);
+          },
+          [](mozilla::ipc::ResponseRejectReason) {
+            return GenericNonExclusivePromise::CreateAndReject(
+                NS_ERROR_DOM_ABORT_ERR, __func__);
+          });
+}
+
+// static
+void ScreenOrientation::SendUnlockRequest(Document* aDocument) {
+  if (XRE_IsParentProcess()) {
+    BrowsingContext* bc = aDocument->GetBrowsingContext();
+    if (bc && !bc->IsDiscarded()) {
+      UnlockInParent(bc->Top()->Canonical());
+    }
+  } else if (WindowGlobalChild* wgc = aDocument->GetWindowGlobalChild()) {
+    wgc->SendUnlockOrientation();
+  }
+}
+
+// static
+RefPtr<GenericNonExclusivePromise> ScreenOrientation::LockInParent(
+    CanonicalBrowsingContext* aTop, uint64_t aOwnerWindowId,
+    hal::ScreenOrientation aOrientation) {
+  MOZ_ASSERT(XRE_IsParentProcess());
+  MOZ_ASSERT(aTop->IsTop());
+  MOZ_ASSERT(aOrientation != hal::ScreenOrientation::None);
+  if (aTop->IsDiscarded()) {
+    return GenericNonExclusivePromise::CreateAndReject(NS_ERROR_DOM_ABORT_ERR,
+                                                       __func__);
+  }
+  auto& pending = aTop->mPendingOrientationLock;
+  pending.Cancel();
+  pending.mOwner = aOwnerWindowId;
+  pending.mOrientation = aOrientation;
+  pending.mAnswer = new GenericNonExclusivePromise::Private(__func__);
+  RefPtr<GenericNonExclusivePromise> answer = pending.mAnswer;
+  // Otherwise ApplyLockInParent sends it once aTop becomes active.
+  if (aTop->IsActive()) {
+    SendPendingLock(aTop);
+  }
+  return answer;
+}
+
+// static
+void ScreenOrientation::SendPendingLock(CanonicalBrowsingContext* aTop) {
+  MOZ_ASSERT(aTop->IsTop());
+  auto& pending = aTop->mPendingOrientationLock;
+  MOZ_ASSERT(pending.mOrientation != hal::ScreenOrientation::None);
+  pending.mSent = true;
+  uint64_t request = ++pending.mRequest;
+  (void)UpdateActiveOrientationLock(aTop->Id(), pending.mOrientation)
+      ->Then(
+          GetMainThreadSerialEventTarget(), __func__,
+          [top = RefPtr{aTop}, request, answer = pending.mAnswer,
+           owner = pending.mOwner, orientation = pending.mOrientation](
+              const GenericNonExclusivePromise::ResolveOrRejectValue& aValue) {
+            auto& pending = top->mPendingOrientationLock;
+            if (pending.mRequest == request) {
+              bool canceled = !std::exchange(pending.mOwner, 0);
+              pending.mAnswer = nullptr;
+              if (aValue.IsResolve() && !canceled) {
+                RecordLock(top, orientation, owner);
+              } else {
+                // The device may have accepted an older request, or this
+                // canceled one.
+                ApplyLockInParent(top);
+              }
+            } else if (pending.mAnswer == answer) {
+              // The answer to its resend settles it.
+              return;
+            }
+            answer->ResolveOrReject(aValue, __func__);
+          });
+}
+
+// static
+void ScreenOrientation::RecordLock(CanonicalBrowsingContext* aTop,
+                                   hal::ScreenOrientation aOrientation,
+                                   uint64_t aOwnerWindowId) {
+  MOZ_ASSERT(aTop->IsTop());
+  aTop->mOrientationLockOwner = aOwnerWindowId;
+  (void)aTop->SetOrientationLock(aOrientation);
+}
+
+// static
+void ScreenOrientation::UnlockInParent(CanonicalBrowsingContext* aTop) {
+  MOZ_ASSERT(XRE_IsParentProcess());
+  MOZ_ASSERT(aTop->IsTop());
+  if (aTop->IsDiscarded()) {
+    return;
+  }
+  aTop->mPendingOrientationLock.Cancel();
+  RecordLock(aTop, hal::ScreenOrientation::None, 0);
+  ApplyLockInParent(aTop);
+}
+
+// static
+void ScreenOrientation::ReleaseLockInParent(CanonicalBrowsingContext* aTop,
+                                            uint64_t aOwnerWindowId) {
+  MOZ_ASSERT(XRE_IsParentProcess());
+  MOZ_ASSERT(aTop->IsTop());
+  if (aTop->IsDiscarded()) {
+    return;
+  }
+  auto& pending = aTop->mPendingOrientationLock;
+  bool ownsPending = pending.mOwner == aOwnerWindowId;
+  bool ownsLock = aTop->GetOrientationLock() != hal::ScreenOrientation::None &&
+                  aTop->mOrientationLockOwner == aOwnerWindowId;
+  if (!ownsPending && !ownsLock) {
+    return;
+  }
+  if (ownsPending) {
+    pending.Cancel();
+  }
+  if (ownsLock) {
+    RecordLock(aTop, hal::ScreenOrientation::None, 0);
+  }
+  // Another document's request is already sent, and its answer applies the
+  // lock.
+  if (!pending.mOwner) {
+    ApplyLockInParent(aTop);
+  }
+}
+
+// static
+void ScreenOrientation::CancelLockRequestInParent(
+    CanonicalBrowsingContext* aTop, uint64_t aOwnerWindowId) {
+  MOZ_ASSERT(XRE_IsParentProcess());
+  MOZ_ASSERT(aTop->IsTop());
+  auto& pending = aTop->mPendingOrientationLock;
+  if (pending.mOwner != aOwnerWindowId) {
+    return;
+  }
+  if (pending.mSent) {
+    // The device may accept it, so its answer applies the recorded lock.
+    pending.mOwner = 0;
+  } else {
+    pending.Cancel();
+  }
+}
+
+// static
+void ScreenOrientation::ApplyLockInParent(CanonicalBrowsingContext* aTop) {
+  MOZ_ASSERT(XRE_IsParentProcess());
+  MOZ_ASSERT(aTop->IsTop());
+  if (aTop->IsDiscarded() || !aTop->IsActive() || aTop->Windowless()) {
+    return;
+  }
+  if (aTop->mPendingOrientationLock.mOwner) {
+    SendPendingLock(aTop);
+    return;
+  }
+  (void)UpdateActiveOrientationLock(aTop->Id(), aTop->GetOrientationLock());
 }
 
 OrientationType ScreenOrientation::DeviceType(CallerType aCallerType) const {
@@ -930,18 +1104,32 @@ void ScreenOrientation::MaybeDispatchEventsForOverride(
   }
 }
 
-void ScreenOrientation::UpdateActiveOrientationLock(
-    hal::ScreenOrientation aOrientation) {
+// The orientation the parent last asked the device for, and for which top.
+static hal::ScreenOrientation sDeviceOrientation = hal::ScreenOrientation::None;
+static uint64_t sDeviceTopId = 0;
+
+// static
+RefPtr<GenericNonExclusivePromise>
+ScreenOrientation::UpdateActiveOrientationLock(
+    uint64_t aTopId, hal::ScreenOrientation aOrientation) {
+  MOZ_ASSERT(XRE_IsParentProcess());
+  sDeviceTopId = aTopId;
+  sDeviceOrientation = aOrientation;
   if (aOrientation == hal::ScreenOrientation::None) {
     hal::UnlockScreenOrientation();
-  } else {
-    hal::LockScreenOrientation(aOrientation)
-        ->Then(
-            GetMainThreadSerialEventTarget(), __func__,
-            [](const GenericNonExclusivePromise::ResolveOrRejectValue& aValue) {
-              NS_WARNING_ASSERTION(aValue.IsResolve(),
-                                   "hal::LockScreenOrientation failed");
-            });
+    return GenericNonExclusivePromise::CreateAndResolve(true, __func__);
+  }
+  return hal::LockScreenOrientation(aOrientation);
+}
+
+// static
+void ScreenOrientation::DiscardLockInParent(CanonicalBrowsingContext* aTop) {
+  MOZ_ASSERT(XRE_IsParentProcess());
+  MOZ_ASSERT(aTop->IsTop());
+  aTop->mPendingOrientationLock.Cancel();
+  if (sDeviceTopId == aTop->Id() &&
+      sDeviceOrientation != hal::ScreenOrientation::None) {
+    (void)UpdateActiveOrientationLock(aTop->Id(), hal::ScreenOrientation::None);
   }
 }
 

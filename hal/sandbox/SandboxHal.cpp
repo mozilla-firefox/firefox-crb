@@ -94,36 +94,6 @@ void GetCurrentNetworkInformation(NetworkInformation* aNetworkInfo) {
   }
 }
 
-RefPtr<GenericNonExclusivePromise> LockScreenOrientation(
-    const hal::ScreenOrientation& aOrientation) {
-  PHalChild* hal = GetHal();
-  if (!hal) {
-    return GenericNonExclusivePromise::CreateAndReject(NS_ERROR_FAILURE,
-                                                       __func__);
-  }
-  return hal->SendLockScreenOrientation(aOrientation)
-      ->Then(GetCurrentSerialEventTarget(), __func__,
-             [](const mozilla::MozPromise<nsresult, ipc::ResponseRejectReason,
-                                          true>::ResolveOrRejectValue& aValue) {
-               if (aValue.IsResolve()) {
-                 if (NS_SUCCEEDED(aValue.ResolveValue())) {
-                   return GenericNonExclusivePromise::CreateAndResolve(
-                       true, __func__);
-                 }
-                 return GenericNonExclusivePromise::CreateAndReject(
-                     aValue.ResolveValue(), __func__);
-               }
-               return GenericNonExclusivePromise::CreateAndReject(
-                   NS_ERROR_FAILURE, __func__);
-             });
-}
-
-void UnlockScreenOrientation() {
-  if (PHalChild* hal = GetHal()) {
-    hal->SendUnlockScreenOrientation();
-  }
-}
-
 void EnableSensorNotifications(SensorType aSensor) {
   if (PHalChild* hal = GetHal()) {
     hal->SendEnableSensorNotifications(aSensor);
@@ -249,34 +219,6 @@ class HalParent : public PHalParent,
 
   void Notify(const NetworkInformation& aNetworkInfo) override {
     (void)SendNotifyNetworkChange(aNetworkInfo);
-  }
-
-  virtual mozilla::ipc::IPCResult RecvLockScreenOrientation(
-      const ScreenOrientation& aOrientation,
-      LockScreenOrientationResolver&& aResolve) override {
-    // FIXME/bug 777980: unprivileged content may only lock
-    // orientation while fullscreen.  We should check whether the
-    // request comes from an actor in a process that might be
-    // fullscreen.  We don't have that information currently.
-
-    hal::LockScreenOrientation(aOrientation)
-        ->Then(GetMainThreadSerialEventTarget(), __func__,
-               [aResolve = std::move(aResolve)](
-                   const GenericNonExclusivePromise::ResolveOrRejectValue&
-                       aValue) {
-                 if (aValue.IsResolve()) {
-                   MOZ_ASSERT(aValue.ResolveValue());
-                   aResolve(NS_OK);
-                   return;
-                 }
-                 aResolve(aValue.RejectValue());
-               });
-    return IPC_OK();
-  }
-
-  virtual mozilla::ipc::IPCResult RecvUnlockScreenOrientation() override {
-    hal::UnlockScreenOrientation();
-    return IPC_OK();
   }
 
   virtual mozilla::ipc::IPCResult RecvEnableSensorNotifications(
