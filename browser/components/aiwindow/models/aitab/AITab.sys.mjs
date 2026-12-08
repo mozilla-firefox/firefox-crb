@@ -11,6 +11,7 @@ import { isSmartPageURL } from "chrome://browser/content/aiwindow/modules/Truste
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 import { UrlTokenizer } from "moz-src:///browser/components/aiwindow/ui/modules/UrlTokenizer.sys.mjs";
 import { sanitizeUntrustedContent } from "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs";
+import { AITabExpress } from "moz-src:///browser/components/aiwindow/models/aitab/AITabExpress.sys.mjs";
 import {
   AITabSources,
   CANCELED_RESULT,
@@ -703,24 +704,67 @@ export class AITab {
    *
    * @param {Conversation} conversation
    * @param {UrlTokenizer} urlTokenizer - The tokenizer for this request.
+   * @param {ValidationEnv} env
    * @returns {object[]} Messages in the chat-completions format.
    */
-  static #tokenizedMessages(conversation, urlTokenizer) {
+  static #tokenizedMessages(conversation, urlTokenizer, env) {
     return conversation.getMessagesInChatCompletionsFormat().map(message => {
       if (message.role == "system" || typeof message.content != "string") {
         return message;
       }
-      const surface =
+      const reply =
         message.role == "assistant"
-          ? AITabSurface.parsePageConfig(message.content)
+          ? AITab.#parseReply(message.content, env)
           : null;
-      const content = surface
-        ? JSON.stringify(
-            AITabSurface.tokenizeSurfaceUrls(surface, urlTokenizer)
-          )
-        : urlTokenizer.tokenizeText(message.content);
-      return { ...message, content };
+      if (!reply?.surface) {
+        return {
+          ...message,
+          content: urlTokenizer.tokenizeText(message.content),
+        };
+      }
+      // The model reads its earlier page in the format it wrote the page in.
+      const surface = AITabSurface.tokenizeSurfaceUrls(
+        reply.surface,
+        urlTokenizer
+      );
+      return {
+        ...message,
+        content: reply.isExpress
+          ? AITabExpress.decompile(surface, env.catalog)
+          : JSON.stringify(surface),
+      };
     });
+  }
+
+  /**
+   * Read a surface out of model text. The text is A2UI Express (see
+   * AITabExpress) or JSON; the prompt decides which one the model writes, and
+   * an error object is JSON in both cases.
+   *
+   * @param {string} text
+   * @param {ValidationEnv} env
+   * @returns {{surface: A2UISurface|null, isExpress: boolean,
+   *   hasErrors: boolean}} The candidate surface, not yet validated, or null
+   *   when the text holds none. `hasErrors` is true when the Express compiler
+   *   dropped a statement, so the surface is not all of the page.
+   */
+  static #parseReply(text, env) {
+    const express = AITabExpress.extract(text);
+    if (express === null) {
+      return {
+        surface: AITabSurface.parsePageConfig(text),
+        isExpress: false,
+        hasErrors: false,
+      };
+    }
+    const { surface, errors, repairs } = AITabExpress.compile(
+      express,
+      env.catalog
+    );
+    if (errors.length || repairs.length) {
+      lazy.console.warn("A2UI Express errors", errors, "repairs", repairs);
+    }
+    return { surface, isExpress: true, hasErrors: !!errors.length };
   }
 
   /**
@@ -771,6 +815,7 @@ export class AITab {
         lazy.renderPrompt(system, {
           ...promptEnv,
           schemas: AITab.#schemaText(env),
+          signatures: AITabExpress.signatures(env.catalog),
         })
       );
 
@@ -803,7 +848,7 @@ export class AITab {
       // URLs only reach the model as tokens, so any link it emits can be traced
       // back to a URL it was actually given.
       const urlTokenizer = new UrlTokenizer();
-      const args = AITab.#tokenizedMessages(conversation, urlTokenizer);
+      const args = AITab.#tokenizedMessages(conversation, urlTokenizer, env);
 
       // Measured on the wire format, so this is the payload run() sends rather
       // than an estimate of it. Only a continued conversation can reach the
@@ -852,12 +897,25 @@ export class AITab {
         };
       }
 
-      const parsed = AITabSurface.parsePageConfig(text);
+      const {
+        surface: parsed,
+        isExpress,
+        hasErrors,
+      } = AITab.#parseReply(text, env);
       if (!parsed) {
-        lazy.console.error("model did not return valid JSON:", text);
+        lazy.console.error("model did not return a page:", text);
         return {
           error: "the model did not return valid JSON",
           code: "invalid_json",
+        };
+      }
+      // A statement with a syntax error is a part of the page that is lost.
+      // The page fails as a whole, as a page with an invalid component does.
+      if (hasErrors) {
+        lazy.console.error("model returned Express with errors:", text);
+        return {
+          error: "the generated page did not match the required format",
+          code: "invalid_format",
         };
       }
 
@@ -886,7 +944,11 @@ export class AITab {
       // are. `run()` does not add its own reply, and a later modification
       // continues this conversation to revise this surface, so without this
       // there would be nothing there to revise.
-      conversation.addAssistantMessage(JSON.stringify(result.surface));
+      conversation.addAssistantMessage(
+        isExpress
+          ? AITabExpress.decompile(result.surface, env.catalog)
+          : JSON.stringify(result.surface)
+      );
 
       lazy.console.debug("structured surface validated successfully");
       return { surface: result.surface, conversation };
