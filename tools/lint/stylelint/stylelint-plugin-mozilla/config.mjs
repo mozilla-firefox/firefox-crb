@@ -96,7 +96,6 @@ const BackgroundColor = {
   allowAlias: [...SYSTEM_COLORS],
   allowedTokens: [
     "--dragover-tab-group-color-invert",
-    "--dragover-tab-group-color-pale",
     "--dragover-tab-group-color",
     "--fc-accent-color",
     "--fc-background",
@@ -146,7 +145,6 @@ const BackgroundColor = {
     "--newtab-weather-background-color",
     "--sidebar-background-color",
     "--sidebar-box-background",
-    "--tab-group-color-invert",
     "--tab-group-color-pale",
     "--tab-group-color",
     "--tab-group-background-color",
