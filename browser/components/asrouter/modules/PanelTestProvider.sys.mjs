@@ -3659,6 +3659,73 @@ const MESSAGES = () => [
     },
     targeting: "true",
   },
+  {
+    id: "SMARTWINDOW_INLINE_TOU_CALLOUT_TEST",
+    template: "feature_callout",
+    groups: [],
+    content: {
+      id: "SMARTWINDOW_INLINE_TOU_CALLOUT_TEST",
+      template: "multistage",
+      backdrop: "transparent",
+      transitions: false,
+      screens: [
+        {
+          id: "SMARTWINDOW_INLINE_TOU_CALLOUT_TEST",
+          anchors: [
+            {
+              selector: "#ai-window-toggle .toolbarbutton-icon",
+              panel_position: {
+                anchor_attachment: "bottomcenter",
+                callout_attachment: "topright",
+              },
+            },
+          ],
+          content: {
+            position: "callout",
+            title: { string_id: "smartwindow-guest-tou-title" },
+            above_button_content: [
+              {
+                type: "text",
+                text: { string_id: "smartwindow-existing-user-fx-tou-body" },
+                link_keys: ["terms_of_use", "privacy_notice"],
+              },
+            ],
+            terms_of_use: {
+              action: {
+                type: "OPEN_URL",
+                data: {
+                  where: "chromeless",
+                  args: "https://www.mozilla.org/about/legal/terms/smart-window/",
+                },
+              },
+            },
+            privacy_notice: {
+              action: {
+                type: "OPEN_URL",
+                data: {
+                  where: "chromeless",
+                  args: "https://www.mozilla.org/privacy/smart-window/",
+                },
+              },
+            },
+            primary_button: {
+              label: { string_id: "smartwindow-existing-user-fx-tou-accept" },
+              action: {
+                type: "FXA_AIWINDOW_SIGNIN_FLOW",
+                data: { source: "callout", touAccepted: true },
+                dismiss: true,
+              },
+            },
+            secondary_button: {
+              label: { string_id: "smartwindow-existing-user-fx-tou-go-back" },
+              action: { dismiss: true },
+            },
+            dismiss_button: { action: { dismiss: true } },
+          },
+        },
+      ],
+    },
+  },
   // For manually testing the splitViewUsed trigger. See the "trigger" field.
   {
     id: "SPLIT_VIEW_SMART_WINDOW_CALLOUT",
