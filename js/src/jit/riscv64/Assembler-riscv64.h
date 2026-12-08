@@ -161,6 +161,7 @@ class Assembler : public AssemblerShared,
  protected:
   CompactBufferWriter jumpRelocations_;
   CompactBufferWriter dataRelocations_;
+  CompactBufferWriter weakDataRelocations_;
   Buffer m_buffer;
   bool isFinished = false;
 
@@ -261,8 +262,10 @@ class Assembler : public AssemblerShared,
   // Size of the jump relocation table, in bytes.
   size_t jumpRelocationTableBytes() const;
   size_t dataRelocationTableBytes() const;
+  size_t weakDataRelocationTableBytes() const;
   void copyJumpRelocationTable(uint8_t* dest);
   void copyDataRelocationTable(uint8_t* dest);
+  void copyWeakDataRelocationTable(uint8_t* dest);
   // Copy the assembly code to the given buffer, and perform any pending
   // relocations relying on the target address.
   void executableCopy(uint8_t* buffer);
@@ -427,7 +430,8 @@ class Assembler : public AssemblerShared,
   static void TraceJumpRelocations(JSTracer* trc, JitCode* code,
                                    CompactBufferReader& reader);
   static void TraceDataRelocations(JSTracer* trc, JitCode* code,
-                                   CompactBufferReader& reader);
+                                   CompactBufferReader& reader,
+                                   ImmGCPtr::Type type);
 
   static void ToggleToJmp(CodeLocationLabel inst_);
   static void ToggleToCmp(CodeLocationLabel inst_);
@@ -487,7 +491,11 @@ class Assembler : public AssemblerShared,
       if (gc::IsInsideNursery(ptr.value)) {
         embedsNurseryPointers_ = true;
       }
-      dataRelocations_.writeUnsigned(offset.getOffset());
+      if (ptr.type == ImmGCPtr::Weak) {
+        weakDataRelocations_.writeUnsigned(offset.getOffset());
+      } else {
+        dataRelocations_.writeUnsigned(offset.getOffset());
+      }
     }
   }
 
@@ -496,6 +504,7 @@ class Assembler : public AssemblerShared,
   void assertNoGCThings() const {
 #ifdef DEBUG
     MOZ_ASSERT(dataRelocations_.length() == 0);
+    MOZ_ASSERT(weakDataRelocations_.length() == 0);
     for (const auto& j : jumps_) {
       MOZ_ASSERT(j.kind == RelocationKind::HARDCODED);
     }

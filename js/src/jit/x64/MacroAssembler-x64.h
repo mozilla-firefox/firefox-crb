@@ -115,7 +115,8 @@ class MacroAssemblerX64 : public MacroAssemblerX86Shared {
   // token on the current shadow stack so that it can be switched back to later.
   void switchToShadowStackPtr(Register newShstkPtr);
 
-  void writeDataRelocation(const Value& val) {
+  void writeDataRelocation(const Value& val,
+                           ImmGCPtr::Type type = ImmGCPtr::Strong) {
     MOZ_ASSERT(val.isGCThing(), "only called for gc-things");
 
     // Raw GC pointer relocations and Value relocations both end up in
@@ -124,7 +125,11 @@ class MacroAssemblerX64 : public MacroAssemblerX86Shared {
     if (cell && gc::IsInsideNursery(cell)) {
       embedsNurseryPointers_ = true;
     }
-    dataRelocations_.writeUnsigned(masm.currentOffset());
+    if (type == ImmGCPtr::Weak) {
+      weakDataRelocations_.writeUnsigned(masm.currentOffset());
+    } else {
+      dataRelocations_.writeUnsigned(masm.currentOffset());
+    }
   }
 
   // Refers to the upper 32 bits of a 64-bit Value operand.

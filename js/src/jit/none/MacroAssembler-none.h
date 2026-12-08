@@ -42,6 +42,7 @@ class MacroAssemblerNone : public Assembler {
   size_t bytesNeeded() const { MOZ_CRASH(); }
   size_t jumpRelocationTableBytes() const { MOZ_CRASH(); }
   size_t dataRelocationTableBytes() const { MOZ_CRASH(); }
+  size_t weakDataRelocationTableBytes() const { MOZ_CRASH(); }
   size_t preBarrierTableBytes() const { MOZ_CRASH(); }
 
   size_t numCodeLabels() const { MOZ_CRASH(); }
@@ -56,7 +57,8 @@ class MacroAssemblerNone : public Assembler {
   static void TraceJumpRelocations(JSTracer*, JitCode*, CompactBufferReader&) {
     MOZ_CRASH();
   }
-  static void TraceDataRelocations(JSTracer*, JitCode*, CompactBufferReader&) {
+  static void TraceDataRelocations(JSTracer*, JitCode*, CompactBufferReader&,
+                                   ImmGCPtr::Type) {
     MOZ_CRASH();
   }
 
@@ -70,6 +72,7 @@ class MacroAssemblerNone : public Assembler {
   void executableCopy(void*, bool = true) { MOZ_CRASH(); }
   void copyJumpRelocationTable(uint8_t*) { MOZ_CRASH(); }
   void copyDataRelocationTable(uint8_t*) { MOZ_CRASH(); }
+  void copyWeakDataRelocationTable(uint8_t*) { MOZ_CRASH(); }
   void copyPreBarrierTable(uint8_t*) { MOZ_CRASH(); }
   void processCodeLabels(uint8_t*) { MOZ_CRASH(); }
 

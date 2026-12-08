@@ -101,7 +101,8 @@ void Assembler::TraceJumpRelocations(JSTracer* trc, JitCode* code,
 
 static void TraceOneDataRelocation(JSTracer* trc,
                                    mozilla::Maybe<AutoWritableJitCode>& awjc,
-                                   JitCode* code, Instruction* inst) {
+                                   JitCode* code, Instruction* inst,
+                                   ImmGCPtr::Type type) {
   void* ptr = (void*)Assembler::ExtractLoad64Value(inst);
   void* prior = ptr;
 
@@ -113,13 +114,22 @@ static void TraceOneDataRelocation(JSTracer* trc,
   if (word >> JSVAL_TAG_SHIFT) {
     // This relocation is a Value with a non-zero tag.
     Value v = Value::fromRawBits(word);
-    TraceManuallyBarrieredEdge(trc, &v, "jit-masm-value");
+    if (type == ImmGCPtr::Weak) {
+      TraceOrClearManuallyBarrieredWeakEdge(trc, &v, "jit-masm-weak-value");
+    } else {
+      TraceManuallyBarrieredEdge(trc, &v, "jit-masm-value");
+    }
     ptr = (void*)v.bitsAsPunboxPointer();
   } else {
     // This relocation is a raw pointer or a Value with a zero tag.
     // No barrier needed since these are constants.
-    TraceManuallyBarrieredGenericPointerEdge(
-        trc, reinterpret_cast<gc::Cell**>(&ptr), "jit-masm-ptr");
+    if (type == ImmGCPtr::Weak) {
+      TraceOrClearManuallyBarrieredGenericPointerWeakEdge(
+          trc, reinterpret_cast<gc::Cell**>(&ptr), "jit-masm-weak-ptr");
+    } else {
+      TraceManuallyBarrieredGenericPointerEdge(
+          trc, reinterpret_cast<gc::Cell**>(&ptr), "jit-masm-ptr");
+    }
   }
 
   if (ptr != prior) {
@@ -132,12 +142,13 @@ static void TraceOneDataRelocation(JSTracer* trc,
 
 /* static */
 void Assembler::TraceDataRelocations(JSTracer* trc, JitCode* code,
-                                     CompactBufferReader& reader) {
+                                     CompactBufferReader& reader,
+                                     ImmGCPtr::Type type) {
   mozilla::Maybe<AutoWritableJitCode> awjc;
   while (reader.more()) {
     size_t offset = reader.readUnsigned();
     Instruction* inst = (Instruction*)(code->raw() + offset);
-    TraceOneDataRelocation(trc, awjc, code, inst);
+    TraceOneDataRelocation(trc, awjc, code, inst, type);
   }
 }
 

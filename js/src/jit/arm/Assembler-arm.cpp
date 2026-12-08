@@ -697,15 +697,21 @@ void Assembler::TraceJumpRelocations(JSTracer* trc, JitCode* code,
 
 static void TraceOneDataRelocation(JSTracer* trc,
                                    mozilla::Maybe<AutoWritableJitCode>& awjc,
-                                   JitCode* code, InstructionIterator iter) {
+                                   JitCode* code, InstructionIterator iter,
+                                   ImmGCPtr::Type type) {
   Register dest;
   Assembler::RelocStyle rs;
   const void* prior = Assembler::GetPtr32Target(iter, &dest, &rs);
   void* ptr = const_cast<void*>(prior);
 
   // No barrier needed since these are constants.
-  TraceManuallyBarrieredGenericPointerEdge(
-      trc, reinterpret_cast<gc::Cell**>(&ptr), "jit-masm-ptr");
+  if (type == ImmGCPtr::Weak) {
+    TraceOrClearManuallyBarrieredGenericPointerWeakEdge(
+        trc, reinterpret_cast<gc::Cell**>(&ptr), "jit-masm-weak-ptr");
+  } else {
+    TraceManuallyBarrieredGenericPointerEdge(
+        trc, reinterpret_cast<gc::Cell**>(&ptr), "jit-masm-ptr");
+  }
 
   if (ptr != prior) {
     if (awjc.isNothing()) {
@@ -719,12 +725,13 @@ static void TraceOneDataRelocation(JSTracer* trc,
 
 /* static */
 void Assembler::TraceDataRelocations(JSTracer* trc, JitCode* code,
-                                     CompactBufferReader& reader) {
+                                     CompactBufferReader& reader,
+                                     ImmGCPtr::Type type) {
   mozilla::Maybe<AutoWritableJitCode> awjc;
   while (reader.more()) {
     size_t offset = reader.readUnsigned();
     InstructionIterator iter((Instruction*)(code->raw() + offset));
-    TraceOneDataRelocation(trc, awjc, code, iter);
+    TraceOneDataRelocation(trc, awjc, code, iter, type);
   }
 }
 
@@ -737,6 +744,12 @@ void Assembler::copyJumpRelocationTable(uint8_t* dest) {
 void Assembler::copyDataRelocationTable(uint8_t* dest) {
   if (dataRelocations_.length()) {
     memcpy(dest, dataRelocations_.buffer(), dataRelocations_.length());
+  }
+}
+
+void Assembler::copyWeakDataRelocationTable(uint8_t* dest) {
+  if (weakDataRelocations_.length()) {
+    memcpy(dest, weakDataRelocations_.buffer(), weakDataRelocations_.length());
   }
 }
 
@@ -1138,7 +1151,7 @@ VFPRegister VFPRegister::uintOverlay(unsigned int which) const {
 
 bool Assembler::oom() const {
   return AssemblerShared::oom() || m_buffer.oom() || jumpRelocations_.oom() ||
-         dataRelocations_.oom();
+         dataRelocations_.oom() || weakDataRelocations_.oom();
 }
 
 // Size of the instruction stream, in bytes. Including pools. This function
@@ -1158,9 +1171,14 @@ size_t Assembler::dataRelocationTableBytes() const {
   return dataRelocations_.length();
 }
 
+size_t Assembler::weakDataRelocationTableBytes() const {
+  return weakDataRelocations_.length();
+}
+
 // Size of the data table, in bytes.
 size_t Assembler::bytesNeeded() const {
-  return size() + jumpRelocationTableBytes() + dataRelocationTableBytes();
+  return size() + jumpRelocationTableBytes() + dataRelocationTableBytes() +
+         weakDataRelocationTableBytes();
 }
 
 // Allocate memory for a branch instruction, it will be overwritten
