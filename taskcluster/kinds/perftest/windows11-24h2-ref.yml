@@ -46,7 +46,7 @@ ml-perf-wasm: &ml-perf
             --flavor mochitest
             --output $MOZ_FETCHES_DIR/../artifacts
             --hooks toolkit/components/ml/tests/tools/hooks_local_hub.py
-            toolkit/components/ml/tests/browser/browser_ml_engine_perf.js
+            toolkit/components/ml/tests/browser_perf/browser_ml_engine_perf.js
 
 ml-perf-native:
     <<: *ml-perf
@@ -80,7 +80,7 @@ ml-llama-summarizer-perf:
             --flavor mochitest
             --output $MOZ_FETCHES_DIR/../artifacts
             --hooks toolkit/components/ml/tests/tools/hooks_local_hub.py
-            toolkit/components/ml/tests/browser/browser_ml_llama_summarizer_perf.js
+            toolkit/components/ml/tests/browser_perf/browser_ml_llama_summarizer_perf.js
 
 ml-multi-perf-wasm: &ml-multi-perf
     fetches:
@@ -110,7 +110,7 @@ ml-multi-perf-wasm: &ml-multi-perf
             --flavor mochitest
             --output $MOZ_FETCHES_DIR/../artifacts
             --hooks toolkit/components/ml/tests/tools/hooks_local_hub.py
-            toolkit/components/ml/tests/browser/browser_ml_engine_multi_perf.js
+            toolkit/components/ml/tests/browser_perf/browser_ml_engine_multi_perf.js
 
 ml-multi-perf-native:
     <<: *ml-multi-perf
@@ -146,7 +146,7 @@ ml-perf-semantic-ft-wasm: &ml-perf-semantic-ft
             --hooks toolkit/components/ml/tests/tools/hooks_local_hub.py
             --mochitest-extra-args setenv=MOZ_DISABLE_CONTENT_SANDBOX=1
             --mochitest-name-change
-            toolkit/components/ml/tests/browser/browser_ml_semantic_history_search_perf.js
+            toolkit/components/ml/tests/browser_perf/browser_ml_semantic_history_search_perf.js
 
 ml-perf-semantic-ft-native:
     <<: *ml-perf-semantic-ft
@@ -184,7 +184,7 @@ ml-perf-suggest-ft-wasm: &ml-perf-suggest-ft
             --flavor mochitest
             --output $MOZ_FETCHES_DIR/../artifacts
             --hooks toolkit/components/ml/tests/tools/hooks_local_hub.py
-            toolkit/components/ml/tests/browser/browser_ml_suggest_feature_perf.js
+            toolkit/components/ml/tests/browser_perf/browser_ml_suggest_feature_perf.js
 
 ml-perf-suggest-ft-native:
     <<: *ml-perf-suggest-ft
@@ -222,7 +222,7 @@ ml-perf-suggest-inf-wasm: &ml-perf-suggest-inf
             --flavor mochitest
             --output $MOZ_FETCHES_DIR/../artifacts
             --hooks toolkit/components/ml/tests/tools/hooks_local_hub.py
-            toolkit/components/ml/tests/browser/browser_ml_suggest_inference.js
+            toolkit/components/ml/tests/browser_perf/browser_ml_suggest_inference.js
 
 ml-perf-suggest-inf-native:
     <<: *ml-perf-suggest-inf
@@ -261,7 +261,7 @@ ml-perf-autofill-wasm: &ml-perf-autofill
             --flavor mochitest
             --output $MOZ_FETCHES_DIR/../artifacts
             --hooks toolkit/components/ml/tests/tools/hooks_local_hub.py
-            toolkit/components/ml/tests/browser/browser_ml_autofill_perf.js
+            toolkit/components/ml/tests/browser_perf/browser_ml_autofill_perf.js
 
 ml-perf-autofill-native:
     <<: *ml-perf-autofill
@@ -299,7 +299,7 @@ ml-perf-smart-tab-wasm: &ml-perf-smart-tab
             --flavor mochitest
             --output $MOZ_FETCHES_DIR/../artifacts
             --hooks toolkit/components/ml/tests/tools/hooks_local_hub.py
-            toolkit/components/ml/tests/browser/browser_ml_smart_tab_perf.js
+            toolkit/components/ml/tests/browser_perf/browser_ml_smart_tab_perf.js
 
 ml-perf-smart-tab-native:
     <<: *ml-perf-smart-tab
@@ -339,7 +339,7 @@ ml-perf-smart-tab-cluster-wasm: &ml-perf-smart-tab-cluster
             --output $MOZ_FETCHES_DIR/../artifacts
             --hooks toolkit/components/ml/tests/tools/hooks_local_hub.py
             --mochitest-name-change
-            toolkit/components/ml/tests/browser/browser_ml_smart_tab_clustering_perf.js
+            toolkit/components/ml/tests/browser_perf/browser_ml_smart_tab_clustering_perf.js
 
 ml-perf-smart-tab-cluster-native:
     <<: *ml-perf-smart-tab-cluster

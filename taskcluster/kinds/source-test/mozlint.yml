@@ -923,7 +923,7 @@ perfdocs-verify:
             - 'testing/talos/**'
             - 'testing/performance/**'
             - 'testing/perfdocs/**'
-            - 'toolkit/components/ml/tests/browser/**'
+            - 'toolkit/components/ml/tests/browser_perf/**'
             - '**/*_perf.js'
     fetches:
         toolchain:
