@@ -27,7 +27,12 @@
 namespace {
 
 using namespace mozilla;
-using namespace mozilla::dom::quota;
+// The names are imported one by one because the Windows SDK declares types
+// that clash with names in the quota namespace in unified builds.
+using mozilla::dom::quota::QM_NewLocalFile;
+using mozilla::dom::quota::QuotaManager;
+using mozilla::dom::quota::QuotaObject;
+using mozilla::dom::quota::ReportUsageDriftIfAny;
 
 struct QuotaFile {
   // Base class.  Must be first
