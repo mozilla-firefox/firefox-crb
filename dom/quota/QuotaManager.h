@@ -34,6 +34,7 @@
 #include "mozilla/dom/quota/OpenClientDirectoryInfo.h"
 #include "mozilla/dom/quota/OriginOperationCallbacks.h"
 #include "mozilla/dom/quota/PersistenceType.h"
+#include "mozilla/dom/quota/StorageLayout.h"
 #include "mozilla/dom/quota/WriteLease.h"
 #include "nsCOMPtr.h"
 #include "nsClassHashtable.h"
@@ -98,7 +99,6 @@ class OriginScope;
 class OriginUpserter;
 class QuotaObject;
 class SaveOriginAccessTimeOp;
-class StorageLayout;
 class UniversalDirectoryLock;
 
 namespace test {
@@ -357,6 +357,28 @@ class QuotaManager final : public BackgroundThreadObject {
   Result<OriginMetadata, nsresult> GetOriginMetadata(nsIFile* aDirectory);
 
   Result<Ok, nsresult> RemoveOriginDirectory(nsIFile& aDirectory);
+
+  // Tells the storage layout that the origin directory of aOriginMetadata has
+  // been removed by DeleteOriginDirectory.
+  void NoteOriginDirectoryRemoved(const OriginMetadata& aOriginMetadata);
+
+  // Removes aDirectory, or moves it aside for later removal when shutdown is
+  // too far along for a recursive removal to be safe.
+  Result<Ok, nsresult> RemoveOrDeferDirectoryRemoval(nsIFile& aDirectory);
+
+  Result<Ok, nsresult> EnsureRepositoryDirectory(
+      PersistenceType aPersistenceType);
+
+  Result<bool, nsresult> DoesRepositoryDirectoryExist(
+      PersistenceType aPersistenceType);
+
+  // Invokes aCallback for every entry of the repository holding origins of
+  // aPersistenceType, see StorageLayout::CollectOriginDirectories.
+  Result<Ok, nsresult> CollectOriginDirectories(
+      PersistenceType aPersistenceType, const Atomic<bool>* aCanceled,
+      const StorageLayout::OriginDirectoryCallback& aCallback);
+
+  nsresult RemoveRepositoryDirectory(PersistenceType aPersistenceType);
 
   Result<bool, nsresult> DoesClientDirectoryExist(
       const ClientMetadata& aClientMetadata) const;

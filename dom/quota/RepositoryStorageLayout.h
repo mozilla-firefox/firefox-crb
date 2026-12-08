@@ -33,7 +33,28 @@ class RepositoryStorageLayout final : public StorageLayout {
       const OriginMetadata& aOriginMetadata,
       nsIFile& aOriginDirectory) override;
 
+  Result<Ok, nsresult> RemoveOriginDirectory(
+      nsIFile& aOriginDirectory) override;
+
+  Result<Ok, nsresult> OriginDirectoryRemoved(
+      nsIFile& aOriginDirectory) override;
+
+  Result<Ok, nsresult> EnsureRepository(
+      PersistenceType aPersistenceType) override;
+
+  Result<bool, nsresult> DoesRepositoryExist(
+      PersistenceType aPersistenceType) override;
+
+  Result<Ok, nsresult> CollectOriginDirectories(
+      PersistenceType aPersistenceType, const Atomic<bool>* aCanceled,
+      const OriginDirectoryCallback& aCallback) override;
+
+  nsresult RemoveRepository(PersistenceType aPersistenceType) override;
+
  private:
+  Result<nsCOMPtr<nsIFile>, nsresult> GetRepositoryDirectory(
+      PersistenceType aPersistenceType) const;
+
   QuotaManager& mQuotaManager;
 };
 
