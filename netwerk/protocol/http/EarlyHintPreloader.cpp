@@ -92,11 +92,14 @@ void OngoingEarlyHints::OpenDeferred(
   // preloads and clear mPreloaders.
   for (const RefPtr<EarlyHintPreloader>& preloader : mPreloaders.Clone()) {
     if (!preloader->IsOpenDeferred() ||
-        (aPolicyClientInfo &&
+        (!preloader->RequestedByContent() && aPolicyClientInfo &&
          preloader->CheckPolicyAndOpen(*aPolicyClientInfo))) {
       continue;
     }
-    preloader->CancelChannel(NS_ERROR_ABORT, "not-allowed"_ns,
+    preloader->CancelChannel(NS_ERROR_ABORT,
+                             preloader->RequestedByContent()
+                                 ? "requested-by-content"_ns
+                                 : "not-allowed"_ns,
                              /* aDeleteEntry */ true);
     mPreloaders.RemoveElement(preloader);
   }

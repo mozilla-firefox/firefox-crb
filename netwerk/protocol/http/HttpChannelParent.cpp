@@ -485,6 +485,11 @@ bool HttpChannelParent::DoAsyncOpen(
         ->Track(mRequest);
     return true;
   }
+  if (registrar) {
+    registrar->MarkRequestedByContent(
+        mozilla::ipc::ActorCast<ContentParent>(Manager()->Manager())->ChildID(),
+        aEarlyHintPreloaderId);
+  }
 
   if (!aURI) {
     // this check is neccessary to prevent null deref
