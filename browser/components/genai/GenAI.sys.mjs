@@ -242,6 +242,10 @@ function markSelectionCalloutSeen() {
   }
 }
 
+function focusControl(element) {
+  (element?.buttonEl ?? element)?.focus();
+}
+
 XPCOMUtils.defineLazyServiceGetter(
   lazy,
   "parserUtils",
@@ -979,7 +983,30 @@ export const GenAI = {
         0
       );
     };
-    const openBelowBar = popup => {
+    const openBelowBar = (popup, viaKeyboard) => {
+      if (viaKeyboard && lazy.highlightToSearchFeatureGate) {
+        const abort = new AbortController();
+        const { signal } = abort;
+        popup.addEventListener(
+          "popupshown",
+          () =>
+            focusControl(
+              popup.querySelector(
+                ":is(toolbarbutton, textarea, moz-toggle, moz-button):not([hidden])"
+              )
+            ),
+          { once: true, signal }
+        );
+        popup.addEventListener(
+          "popuphidden",
+          event => {
+            if (event.target == popup) {
+              abort.abort();
+            }
+          },
+          { signal }
+        );
+      }
       if (lazy.highlightToSearchFeatureGate) {
         const content = panel.shadowRoot?.querySelector("[part=content]");
         popup.openPopup(content ?? panel, "after_start", 0, 2);
@@ -1072,6 +1099,14 @@ export const GenAI = {
       if (event.target == panel) {
         panel.recordDismissed();
         panel.hideCallout();
+        const windowGlobal = panel.selectionData?.windowGlobal;
+        if (
+          lazy.highlightToSearchFeatureGate &&
+          panel.state == "closed" &&
+          windowGlobal?.isCurrentGlobal
+        ) {
+          windowGlobal.getActor("GenAI").sendAsyncMessage("ShortcutsHidden");
+        }
       }
     });
     aiActionButton.setAttribute("type", buttonDefaultState);
@@ -1085,6 +1120,21 @@ export const GenAI = {
       aiActionButton.ariaExpanded = "false";
     });
     chatShortcutsOptionsPanel.firstChild.id = "ask-chat-shortcuts";
+    for (const [dropdown, button] of [
+      [chatShortcutsOptionsPanel, aiActionButton],
+      [moreActionsPanel, moreActionsButton],
+    ]) {
+      dropdown.addEventListener("popuphidden", event => {
+        if (
+          event.target == dropdown &&
+          lazy.highlightToSearchFeatureGate &&
+          panel.state == "open" &&
+          dropdown.contains(document.activeElement)
+        ) {
+          button.focus();
+        }
+      });
+    }
 
     const aiToggle = document.getElementById("more-actions-ai-toggle");
     const searchToggle = document.getElementById("more-actions-search-toggle");
@@ -1199,7 +1249,7 @@ export const GenAI = {
         }
       }
     });
-    moreActionsButton.addEventListener("click", async () => {
+    moreActionsButton.addEventListener("click", async clickEvent => {
       panel.hideCallout();
       if (moreActionsPanel.state != "closed") {
         moreActionsPanel.hidePopup();
@@ -1214,7 +1264,7 @@ export const GenAI = {
         return;
       }
       moreActionsButton.setAttribute("type", buttonActiveState);
-      openBelowBar(moreActionsPanel);
+      openBelowBar(moreActionsPanel, !clickEvent.detail);
       const state = toggle => {
         if (toggle.hidden) {
           return "absent";
@@ -1268,7 +1318,7 @@ export const GenAI = {
     };
 
     // build the ask popup
-    const buildPopup = async () => {
+    const buildPopup = async viaKeyboard => {
       moreActionsPanel.hidePopup();
       panel.hideCallout();
       aiActionButton.setAttribute("type", buttonActiveState);
@@ -1378,7 +1428,7 @@ export const GenAI = {
         });
       }
 
-      openBelowBar(chatShortcutsOptionsPanel);
+      openBelowBar(chatShortcutsOptionsPanel, viaKeyboard);
       Glean.genaiChatbot.shortcutsExpanded.record({
         selection: panel.selectionData.selection.length,
         provider: this.getProviderId(),
@@ -1412,12 +1462,12 @@ export const GenAI = {
     aiActionButton.addEventListener("mouseover", hasMouseoverOnPopup);
 
     // Detect click to build and toggle the popup
-    aiActionButton.addEventListener("click", async () => {
+    aiActionButton.addEventListener("click", async clickEvent => {
       if (chatShortcutsOptionsPanel.state != "closed") {
         chatShortcutsOptionsPanel.hidePopup();
         return;
       }
-      buildPopup();
+      buildPopup(!clickEvent.detail);
     });
   },
 
@@ -1484,6 +1534,16 @@ export const GenAI = {
       case "GenAI:HideDropdowns":
         shortcutPanel.hideDropdowns();
         break;
+      case "GenAI:FocusShortcuts": {
+        if (shortcutPanel.state != "open") {
+          break;
+        }
+        const buttons = [
+          ...shortcutPanel.querySelectorAll("moz-button:not([hidden])"),
+        ];
+        focusControl(data.reverse ? buttons.at(-1) : buttons[0]);
+        break;
+      }
       case "GenAI:HideShortcuts": {
         // For an IME selection change, hide via CSS
         // to avoid hidePopup() cancelling the active IME composition.

@@ -895,6 +895,7 @@ address-footer {
     moz-button {
       --button-min-height: var(--selection-button-size);
       --button-size-icon: var(--selection-button-size);
+      --focus-outline-offset: var(--focus-outline-inset);
     }
 
     #ai-action-button::part(button)::after {
@@ -948,6 +949,7 @@ address-footer {
 
 #more-actions-manage-settings {
   --button-font-weight: normal;
+  --focus-outline-offset: var(--focus-outline-inset);
 
   &::part(button) {
     gap: var(--selection-row-icon-inset);
