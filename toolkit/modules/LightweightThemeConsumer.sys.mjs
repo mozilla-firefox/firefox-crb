@@ -332,18 +332,11 @@ LightweightThemeConsumer.prototype = {
       !!lazy.BuiltInThemeConfig.get(themeId)?.inApp;
 
     if (this._isAIWindow) {
-      const useNova = lazy.BROWSER_NOVA_ENABLED;
-      const cachedData = useNova
-        ? manager.aiNovaThemeData
-        : manager.aiThemeData;
-      if (cachedData) {
-        themeData = cachedData;
+      if (manager.aiThemeData) {
+        themeData = manager.aiThemeData;
         isDefaultOrInApp = true;
       } else {
-        const promise = useNova
-          ? manager.promiseAINovathemeData()
-          : manager.promiseAIThemeData();
-        promise.then(() => {
+        manager.promiseAIThemeData().then(() => {
           if (this._isAIWindow && this._win && !this._win.closed) {
             this._update(this._lastData);
           }
