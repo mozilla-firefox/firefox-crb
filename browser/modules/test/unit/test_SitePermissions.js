@@ -330,24 +330,25 @@ add_task(async function testPersistDataOnShutdownPermission() {
     "Exposes the default and keep states"
   );
 
+  let l10n = new Localization(["browser/sitePermissions.ftl"]);
   Assert.equal(
-    SitePermissions.getPermissionLabel("persist-data-on-shutdown"),
+    await l10n.formatValue(
+      SitePermissions.getPermissionL10nId("persist-data-on-shutdown")
+    ),
     "Keep site data when closing"
   );
-  Assert.equal(
-    SitePermissions.getMultichoiceStateLabel(
+  let [clearLabel, persistLabel] = await l10n.formatMessages([
+    SitePermissions.getMultichoiceStateL10nId(
       "persist-data-on-shutdown",
       SitePermissions.UNKNOWN
     ),
-    "Clear when closing"
-  );
-  Assert.equal(
-    SitePermissions.getMultichoiceStateLabel(
+    SitePermissions.getMultichoiceStateL10nId(
       "persist-data-on-shutdown",
       SitePermissions.ALLOW
     ),
-    "Always keep site data"
-  );
+  ]);
+  Assert.equal(clearLabel.attributes[0].value, "Clear when closing");
+  Assert.equal(persistLabel.attributes[0].value, "Always keep site data");
 
   // Setting ALLOW persists the exception.
   SitePermissions.setForPrincipal(
