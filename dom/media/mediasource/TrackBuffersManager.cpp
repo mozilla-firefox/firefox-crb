@@ -339,7 +339,7 @@ TrackBuffersManager::EvictDataResult TrackBuffersManager::EvictData(
   }
   const int64_t toEvict = GetSize() + aSize - EvictionThreshold(aType);
 
-  const uint32_t canEvict =
+  const int64_t canEvict =
       Evictable(HasVideo() ? TrackInfo::kVideoTrack : TrackInfo::kAudioTrack);
 
   MSE_DEBUG(
@@ -353,22 +353,30 @@ TrackBuffersManager::EvictDataResult TrackBuffersManager::EvictData(
     return EvictDataResult::NO_DATA_EVICTED;
   }
 
-  EvictDataResult result;
+  EvictDataResult result = EvictDataResult::NO_DATA_EVICTED;
 
-  if (mBufferFull && mEvictionState == EvictionState::EVICTION_COMPLETED &&
-      canEvict < uint32_t(toEvict)) {
-    // Our buffer is currently full. We will make another eviction attempt.
-    // However, the current appendBuffer will fail as we can't know ahead of
-    // time if the eviction will later succeed.
-    result = EvictDataResult::BUFFER_FULL;
-  } else {
-    mEvictionState = EvictionState::EVICTION_NEEDED;
-    result = EvictDataResult::NO_DATA_EVICTED;
+  int64_t evictableAfter = -1;
+  if (mBufferFull && mEvictionState == EvictionState::EVICTION_COMPLETED) {
+    evictableAfter = EstimateEvictableAfter(aPlaybackTime);
+    if (canEvict + evictableAfter < toEvict) {
+      // Our buffer is currently full. We will make another eviction attempt.
+      // However, the current appendBuffer will fail as we can't know ahead of
+      // time if the eviction will later succeed.
+      result = EvictDataResult::BUFFER_FULL;
+    }
   }
-  MSE_DEBUG("Reached our size limit, schedule eviction of {} bytes ({})",
-            toEvict,
-            result == EvictDataResult::BUFFER_FULL ? "buffer full"
-                                                   : "no data evicted");
+
+  if (result == EvictDataResult::NO_DATA_EVICTED) {
+    mEvictionState = EvictionState::EVICTION_NEEDED;
+  }
+
+  MSE_DEBUG(
+      "Reached our size limit, schedule eviction of {} bytes ({}), "
+      "estimated evictable after playback={}kB",
+      toEvict,
+      result == EvictDataResult::BUFFER_FULL ? "buffer full"
+                                             : "no data evicted",
+      evictableAfter >= 0 ? evictableAfter / 1024 : -1);
   QueueTask(new EvictDataTask(aPlaybackTime, toEvict));
 
   return result;
@@ -3496,6 +3504,28 @@ int32_t TrackBuffersManager::FindCurrentPosition(TrackInfo::TrackType aTrack,
 uint32_t TrackBuffersManager::Evictable(TrackInfo::TrackType aTrack) const {
   MutexAutoLock mut(mMutex);
   return GetTracksData(aTrack).mEvictionIndex.mEvictable;
+}
+
+int64_t TrackBuffersManager::EstimateEvictableAfter(
+    const TimeUnit& aPlaybackTime) const {
+  MutexAutoLock mut(mMutex);
+  const TimeIntervals& ranges =
+      HasVideo() ? mVideoBufferedRanges : mAudioBufferedRanges;
+  TimeUnit total = TimeUnit::Zero();
+  TimeUnit after = TimeUnit::Zero();
+  for (const auto& interval : ranges) {
+    const TimeUnit length = interval.mEnd - interval.mStart;
+    total += length;
+    if (interval.mStart > aPlaybackTime) {
+      after += length;
+    }
+  }
+  if (!total.IsPositive()) {
+    return 0;
+  }
+  // Assume the buffered bytes are spread evenly over the buffered time.
+  return static_cast<int64_t>(static_cast<double>(GetSize()) *
+                              after.ToSeconds() / total.ToSeconds());
 }
 
 TimeUnit TrackBuffersManager::GetNextRandomAccessPoint(
