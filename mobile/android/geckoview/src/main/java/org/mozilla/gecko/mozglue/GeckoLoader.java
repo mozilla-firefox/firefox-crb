@@ -124,12 +124,8 @@ public final class GeckoLoader {
       putenv("HOME=" + profilePath);
 
       // setup the downloads path
-      File f = Environment.getDownloadCacheDirectory();
+      final File f = Environment.getDownloadCacheDirectory();
       putenv("EXTERNAL_STORAGE=" + f.getPath());
-
-      // setup the app-specific cache path
-      f = context.getCacheDir();
-      putenv("CACHE_DIRECTORY=" + f.getPath());
 
       final android.os.UserManager um =
           (android.os.UserManager) context.getSystemService(Context.USER_SERVICE);
@@ -148,6 +144,9 @@ public final class GeckoLoader {
     }
 
     if (!GeckoAppShell.isIsolatedProcess()) {
+      // setup the app-specific cache path
+      putenv("CACHE_DIRECTORY=" + context.getCacheDir().getPath());
+
       final File f = context.getExternalFilesDir(null);
       if (f != null) {
         putenv("PUBLIC_STORAGE=" + f.getPath());
