@@ -83,23 +83,13 @@ import org.mozilla.gecko.mozglue.JNIObject;
 
   @Override
   public synchronized int read() throws IOException {
-    ensureNotClosed();
-
-    final int expect = Integer.SIZE / 8;
-    final byte[] bytes = new byte[expect];
-
-    int count = 0;
-    while (count < expect) {
-      final int bytesRead = read(bytes, count, expect - count);
-      if (bytesRead < 0) {
-        return -1;
-      }
-
-      count += bytesRead;
-    }
-
-    final ByteBuffer buffer = ByteBuffer.wrap(bytes);
-    return buffer.getInt();
+    final byte[] b = new byte[1];
+    int bytesRead;
+    // An empty buffer from appendBuffer() makes a read return 0 bytes.
+    do {
+      bytesRead = read(b, 0, 1);
+    } while (bytesRead == 0);
+    return bytesRead < 0 ? -1 : b[0] & 0xff;
   }
 
   @Override
