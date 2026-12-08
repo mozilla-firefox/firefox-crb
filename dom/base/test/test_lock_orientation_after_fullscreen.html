@@ -12,16 +12,6 @@ https://bugzilla.mozilla.org/show_bug.cgi?id=1757431
 <a target="_blank" href="https://bugzilla.mozilla.org/show_bug.cgi?id=1757431">Mozilla Bug 1757431</a>
 <div id="fullscreen">fullscreen</div>
 <script>
-// The lock is recorded once the device accepts it, which can be after lock()
-// resolves on the orientation change.
-function waitForLock(type) {
-  const expected = type == "portrait-primary" ? 1 : 4;
-  return SimpleTest.promiseWaitForCondition(
-    () => SpecialPowers.getDOMWindowUtils(window).orientationLock == expected,
-    `Orientation lock in browsing context should be ${type}`
-  );
-}
-
 add_task(async () => {
   await SpecialPowers.pushPrefEnv({
     set: [["dom.screenorientation.allow-lock", true]]
@@ -38,10 +28,20 @@ add_task(async () => {
   const newOrientationType = originalOrientationType.startsWith("landscape") ? "portrait-primary" : "landscape-primary";
 
   await window.screen.orientation.lock(newOrientationType);
-  await waitForLock(newOrientationType);
+  newOrientationLock = SpecialPowers.getDOMWindowUtils(window).orientationLock;
+  if (newOrientationType == "portrait-primary") {
+    is(newOrientationLock, 1, "Orientation lock in browsing context should be portrait-primary");
+  } else {
+    is(newOrientationLock, 4, "Orientation lock in browsing context should be landscape-primary");
+  }
 
   await window.screen.orientation.lock(originalOrientationType);
-  await waitForLock(originalOrientationType);
+  newOrientationLock = SpecialPowers.getDOMWindowUtils(window).orientationLock;
+  if (originalOrientationType == "portrait-primary") {
+    is(newOrientationLock, 1, "Orientation lock in browsing context should be portrait-primary");
+  } else {
+    is(newOrientationLock, 4, "Orientation lock in browsing context should be landscape-primary");
+  }
 
   await document.exitFullscreen();
 

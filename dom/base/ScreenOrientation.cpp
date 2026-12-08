@@ -25,7 +25,7 @@ using namespace mozilla;
 using namespace mozilla::dom;
 
 NS_IMPL_CYCLE_COLLECTION_INHERITED(ScreenOrientation, DOMEventTargetHelper,
-                                   mScreen);
+                                   mScreen, mLockResolvedAfterChangeEvent);
 
 NS_INTERFACE_MAP_BEGIN_CYCLE_COLLECTION(ScreenOrientation)
 NS_INTERFACE_MAP_END_INHERITING(DOMEventTargetHelper)
@@ -203,16 +203,35 @@ ScreenOrientation::LockOrientationTask::Run() {
     return NS_OK;
   }
 
-  OrientationType previousOrientationType = bc->GetCurrentOrientationType();
+  mScreenOrientation->mUnansweredLockRequests++;
   mScreenOrientation->LockDeviceOrientation(mOrientationLock, mIsFullscreen)
       ->Then(
           GetCurrentSerialEventTarget(), __func__,
-          [self = RefPtr{this}, previousOrientationType](
+          [self = RefPtr{this}](
               const GenericNonExclusivePromise::ResolveOrRejectValue& aValue) {
+            ScreenOrientation* orientation = self->mScreenOrientation;
+            MOZ_ASSERT(orientation->mUnansweredLockRequests);
+            orientation->mUnansweredLockRequests--;
+            MOZ_ASSERT(
+                aValue.IsReject() ||
+                    orientation->mUnansweredLockRequests == 0 ||
+                    self->mPromise->State() != Promise::PromiseState::Pending,
+                "The device accepted lock requests out of order");
+            bool changeEventHeld = false;
+            if (orientation->mUnansweredLockRequests == 0) {
+              changeEventHeld =
+                  std::exchange(orientation->mChangeEventHeld, false);
+            }
+
+            if (changeEventHeld &&
+                (self->mPromise->State() != Promise::PromiseState::Pending ||
+                 aValue.IsReject() || !self->mDocument ||
+                 !self->mDocument->IsFullyActive())) {
+              orientation->DispatchChangeEventThenResolve(nullptr);
+            }
+
             if (self->mPromise->State() != Promise::PromiseState::Pending) {
-              // mPromise is already resolved or rejected by
-              // DispatchChangeEventAndResolvePromise() or
-              // AbortInProcessOrientationPromises().
+              // mPromise was aborted before the answer.
               return;
             }
 
@@ -221,7 +240,9 @@ ScreenOrientation::LockOrientationTask::Run() {
               // causes something device error, we should throw it, instead of
               // abort.
               self->mPromise->MaybeReject(aValue.RejectValue());
-              if (self->mDocument) {
+              if (self->mDocument &&
+                  self->mDocument->GetOrientationPendingPromise() ==
+                      self->mPromise) {
                 self->mDocument->ClearOrientationPendingPromise();
               }
               return;
@@ -237,28 +258,33 @@ ScreenOrientation::LockOrientationTask::Run() {
               return;
             }
 
-            if (self->mDocument->GetOrientationPendingPromise() !=
-                self->mPromise) {
-              // mPromise is old promise now and document has new promise by
-              // later `orientation.lock` call. Old promise is already rejected
-              // by AbortInProcessOrientationPromises()
-              return;
+            MOZ_ASSERT(self->mDocument->GetOrientationPendingPromise() ==
+                       self->mPromise);
+            BrowsingContext* bc = self->mDocument->GetBrowsingContext();
+            bool inLockedOrientation =
+                bc &&
+                (self->OrientationLockContains(
+                     bc->GetCurrentOrientationType()) ||
+                 (self->mOrientationLock == hal::ScreenOrientation::Default &&
+                  bc->GetCurrentOrientationAngle() == 0));
+            if (changeEventHeld) {
+              orientation->DispatchChangeEventThenResolve(
+                  inLockedOrientation ? self->mPromise.get() : nullptr);
+            } else if (inLockedOrientation) {
+              // No rotation may follow. Resolving from a task lets a change
+              // event that the rotation queued before this answer fire first.
+              (void)NS_DispatchToMainThread(NS_NewRunnableFunction(
+                  "dom::ScreenOrientation::ResolveLock",
+                  [promise = self->mPromise,
+                   doc = RefPtr{self->mDocument.get()}]() {
+                    if (doc->GetOrientationPendingPromise() == promise) {
+                      doc->ClearOrientationPendingPromise();
+                      promise->MaybeResolveWithUndefined();
+                    }
+                  }));
             }
-
-            // LockDeviceOrientation won't change orientation, so change
-            // event isn't fired.
-            if (BrowsingContext* bc = self->mDocument->GetBrowsingContext()) {
-              OrientationType currentOrientationType =
-                  bc->GetCurrentOrientationType();
-              if ((previousOrientationType == currentOrientationType &&
-                   self->OrientationLockContains(currentOrientationType)) ||
-                  (self->mOrientationLock == hal::ScreenOrientation::Default &&
-                   bc->GetCurrentOrientationAngle() == 0)) {
-                // Orientation lock will not cause an orientation change, so
-                // we need to manually resolve the promise here.
-                self->mPromise->MaybeResolveWithUndefined();
-                self->mDocument->ClearOrientationPendingPromise();
-              }
+            if (!inLockedOrientation) {
+              orientation->mLockResolvedAfterChangeEvent = self->mPromise;
             }
           });
 
@@ -1157,23 +1183,33 @@ void ScreenOrientation::DispatchChangeEventToChildren(
 
 nsCOMPtr<nsIRunnable>
 ScreenOrientation::DispatchChangeEventAndResolvePromise() {
-  RefPtr<Document> doc = GetResponsibleDocument();
   RefPtr<ScreenOrientation> self = this;
   return NS_NewRunnableFunction(
-      "dom::ScreenOrientation::DispatchChangeEvent", [self, doc]() {
-        RefPtr<Promise> pendingPromise;
-        if (doc) {
-          pendingPromise = doc->GetOrientationPendingPromise();
-          if (pendingPromise) {
-            doc->ClearOrientationPendingPromise();
-          }
-        }
-        DebugOnly<nsresult> rv = self->DispatchTrustedEvent(u"change"_ns);
-        NS_WARNING_ASSERTION(NS_SUCCEEDED(rv), "DispatchTrustedEvent failed");
-        if (pendingPromise) {
-          pendingPromise->MaybeResolveWithUndefined();
+      "dom::ScreenOrientation::DispatchChangeEvent", [self]() {
+        if (self->mUnansweredLockRequests) {
+          // Change events that arrive while a request is unanswered are merged
+          // into one, which the last answer fires.
+          self->mChangeEventHeld = true;
+        } else {
+          self->DispatchChangeEventThenResolve(
+              std::move(self->mLockResolvedAfterChangeEvent));
         }
       });
+}
+
+void ScreenOrientation::DispatchChangeEventThenResolve(
+    RefPtr<Promise> aPromise) {
+  RefPtr<Document> doc = GetResponsibleDocument();
+  if (aPromise && doc && doc->GetOrientationPendingPromise() == aPromise) {
+    doc->ClearOrientationPendingPromise();
+  } else {
+    aPromise = nullptr;
+  }
+  DebugOnly<nsresult> rv = DispatchTrustedEvent(u"change"_ns);
+  NS_WARNING_ASSERTION(NS_SUCCEEDED(rv), "DispatchTrustedEvent failed");
+  if (aPromise) {
+    aPromise->MaybeResolveWithUndefined();
+  }
 }
 
 JSObject* ScreenOrientation::WrapObject(JSContext* aCx,

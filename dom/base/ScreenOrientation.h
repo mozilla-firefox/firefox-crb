@@ -146,6 +146,10 @@ class ScreenOrientation final : public DOMEventTargetHelper {
                                          ErrorResult& aRv);
 
   nsCOMPtr<nsIRunnable> DispatchChangeEventAndResolvePromise();
+  // Fires the change event. If aPromise is still the document's pending
+  // promise, it is taken before the listeners run, so a lock() or unlock()
+  // from them does not abort it, and resolved after them.
+  void DispatchChangeEventThenResolve(RefPtr<Promise> aPromise);
 
   // The common safety checks
   static bool CommonSafetyChecks(nsPIDOMWindowInner* aOwner,
@@ -165,6 +169,15 @@ class ScreenOrientation final : public DOMEventTargetHelper {
   // Whether this object may own the top's lock or pending request, so it
   // releases on pagehide or fullscreen exit.
   bool mSentLockRequest = false;
+  // Lock requests sent to the device and not answered yet. A change event that
+  // arrives meanwhile is held, and the answer that brings this back to zero
+  // fires it, so the promise is settled the same way whether the rotation or
+  // the device's answer comes first.
+  uint32_t mUnansweredLockRequests = 0;
+  bool mChangeEventHeld = false;
+  // An accepted lock's promise that waits for its rotation. The next change
+  // event resolves it after its listeners.
+  RefPtr<Promise> mLockResolvedAfterChangeEvent;
 };
 
 }  // namespace mozilla::dom
