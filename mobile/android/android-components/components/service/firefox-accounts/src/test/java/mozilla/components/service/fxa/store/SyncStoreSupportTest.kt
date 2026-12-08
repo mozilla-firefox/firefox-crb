@@ -6,6 +6,7 @@ package mozilla.components.service.fxa.store
 
 import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import mozilla.components.concept.sync.AuthFlowError
 import mozilla.components.concept.sync.AuthType
@@ -61,6 +62,7 @@ class SyncStoreSupportTest {
                 store = store,
                 fxaAccountManager = lazyOf(accountManager),
                 lifecycleOwner = lifecycleOwner,
+                scope = TestScope(testDispatcher),
                 autoPause = autoPause,
                 ioDispatcher = testDispatcher,
                 mainDispatcher = testDispatcher,
@@ -68,7 +70,7 @@ class SyncStoreSupportTest {
     }
 
     @Test
-    fun `GIVEN integration WHEN initialize is called THEN observers registered`() {
+    fun `GIVEN integration WHEN initialize is called THEN observers registered`() = runTest {
         integration.initialize()
 
         verify(accountManager).registerForSyncEvents(any(), eq(lifecycleOwner), eq(autoPause))
