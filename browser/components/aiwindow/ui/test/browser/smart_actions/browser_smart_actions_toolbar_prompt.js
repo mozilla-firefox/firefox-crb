@@ -28,7 +28,8 @@ function actionsJSON(actions) {
 }
 
 /**
- * Sets the prompt pref and returns the user message the chat model gets.
+ * Sets the prompt pref, asks for suggestions and returns the user message the
+ * chat model gets.
  *
  * @param {?string} prompt - null for the default prompt.
  * @returns {Promise<{content: string, respond: Function}>}
@@ -39,11 +40,7 @@ async function capturePrompt(prompt) {
       ? { clear: [[PROMPT_PREF]] }
       : { set: [[PROMPT_PREF, prompt]] }
   );
-  const { request, respond } = await mockEngine.captureRequest({
-    purpose: "chat",
-  });
-  const { content } = request.args.findLast(message => message.role === "user");
-  return { content, respond };
+  return askForSuggestions(win, mockEngine);
 }
 
 let win;
@@ -52,10 +49,7 @@ let mockEngine;
 
 add_setup(async function () {
   ({ win, tab } = await openToolbarWindow());
-  await withMockedEngines(async setupEngine => {
-    await loadInTab(tab, RECIPE_URL);
-    await respondWithStarter(win, setupEngine);
-  });
+  await loadInTab(tab, RECIPE_URL);
 });
 
 describe("Smart actions toolbar prompt", () => {
@@ -64,7 +58,6 @@ describe("Smart actions toolbar prompt", () => {
   beforeEach(async () => {
     mockEngine = new MockEngineManager();
     sandbox = sinon.createSandbox();
-    // Same page, so this resets it without the toolbar requesting again.
     await loadInTab(tab, RECIPE_URL);
   });
 
@@ -72,7 +65,7 @@ describe("Smart actions toolbar prompt", () => {
     sandbox.restore();
     await SpecialPowers.popPrefEnv();
     for (const added of win.gBrowser.tabs.filter(t => t != tab)) {
-      BrowserTestUtils.removeTab(added);
+      BrowserTestUtils.removeTab(added, { skipSessionStore: true });
     }
     await mockEngine.cleanupMocks();
   });
@@ -105,7 +98,7 @@ describe("Smart actions toolbar prompt", () => {
       ])
     );
     await TestUtils.waitForCondition(
-      () => toolbarLabels(win).length,
+      () => !isSuggestButtonShown(win),
       "Waiting for the custom actions"
     );
     Assert.deepEqual(
@@ -124,13 +117,13 @@ describe("Smart actions toolbar prompt", () => {
     respond(
       actionsJSON([
         ["search", "chili restaurants near me", "chili recipe pdf"],
-        ["watch", "Unknown types are dropped"],
+        ["buy", "Unknown types are dropped"],
         ["chat", " "],
         ["chat", "How spicy is this chili?", "Summarize my other tabs"],
       ])
     );
     await TestUtils.waitForCondition(
-      () => toolbarLabels(win).length,
+      () => !isSuggestButtonShown(win),
       "Waiting for the actions"
     );
     Assert.deepEqual(
@@ -176,7 +169,7 @@ describe("Smart actions toolbar prompt", () => {
       ])
     );
     await TestUtils.waitForCondition(
-      () => toolbarLabels(win).length,
+      () => !isSuggestButtonShown(win),
       "Waiting for the actions"
     );
     const [anchorButton, textButton] = win.document.querySelectorAll(
@@ -211,6 +204,42 @@ describe("Smart actions toolbar prompt", () => {
       tab.linkedBrowser.currentURI.specIgnoringRef,
       RECIPE_URL,
       "Stays on the same page"
+    );
+  });
+
+  it("says when the prompt answers no suggestions", async () => {
+    const { respond } = await capturePrompt("Suggest for {url}");
+
+    respond(actionsJSON([]));
+
+    await waitForSuggestButton(win, "smart-actions-suggest-empty");
+  });
+
+  it("says there are no suggestions when the answer isn't JSON", async () => {
+    const { respond } = await capturePrompt("Suggest for {url}");
+
+    respond("Here are some ideas: make it vegan");
+
+    await waitForSuggestButton(win, "smart-actions-suggest-empty");
+  });
+
+  it("keeps a long suggestion whole in its tooltip", async () => {
+    const label = `How spicy is this chili ${"and why ".repeat(40)}?`;
+    const { respond } = await capturePrompt("Suggest for {url}");
+
+    respond(actionsJSON([["chat", label]]));
+
+    const button = await TestUtils.waitForCondition(
+      () =>
+        [...win.document.querySelectorAll(`#${TOOLBAR_ID} moz-button`)].find(
+          candidate => candidate.label == label
+        ),
+      "Waiting for the suggestion"
+    );
+    Assert.equal(
+      button.tooltipText,
+      label,
+      "The tooltip shows the whole suggestion"
     );
   });
 
