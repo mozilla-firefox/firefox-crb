@@ -1300,6 +1300,7 @@ address-footer {
     box-shadow: var(--dialog-box-shadow);
     border-radius: var(--dialog-border-radius);
     background-color: var(--dialog-background-color);
+    color: var(--dialog-text-color);
   }
 
   /*
