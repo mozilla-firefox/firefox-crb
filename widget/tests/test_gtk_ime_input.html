@@ -261,5 +261,60 @@ add_task(function test_bug2082322() {
   ], "Test for bug 2082322");
 });
 
+// If composition string becomes empty, we should fire compositionend, even if
+// the IME doesn't send preedit_end
+add_task(function test_bug640884() {
+  emulator.sendKeyPress("a", () => {
+    emulator.sendPreeditStartSignal();
+    emulator.sendPreeditChangedSignal("A");
+    return true;
+  });
+  emulator.sendKeyRelease("a", false);
+  emulator.sendKeyPress(GDK_KEY_BackSpace, () => {
+    emulator.sendPreeditChangedSignal("");
+    return false;
+  });
+  // This should fire compositionend.
+  emulator.sendKeyRelease(GDK_KEY_BackSpace, false);
+  // Now if the preedit string changes again, it should start a new composition.
+  emulator.sendKeyPress("b", () => {
+    emulator.sendPreeditChangedSignal("B");
+    return true;
+  });
+  emulator.sendKeyRelease("b", false);
+  emulator.sendKeyPress("c", () => {
+    emulator.sendCommitSignal("B");
+    emulator.sendPreeditEndSignal();
+    return true;
+  });
+  emulator.sendKeyRelease("c", false);
+  is(input.value, "B", "Final value is correct.");
+  checkEvents([
+    {type:"keydown", key:"Process"},
+    {type:"compositionstart", data:""},
+    {type:"compositionupdate", data:"A"},
+    {type:"input", data:"A"},
+    {type:"keyup", key:"a"},
+    {type:"keydown", key:"Process"},
+    {type:"compositionupdate", data:""},
+    {type:"input", data:""},
+    {type:"keydown", key:"Process"},
+    {type:"compositionend", data:""},
+    {type:"input", data:""},
+    {type:"keyup", key:"Backspace"},
+    {type:"keydown", key:"Process"},
+    {type:"compositionstart", data:""},
+    {type:"compositionupdate", data:"B"},
+    {type:"input", data:"B"},
+    {type:"keyup", key:"b"},
+    {type:"keydown", key:"Process"},
+    {type:"input", data:"B"},
+    {type:"compositionend", data:"B"},
+    {type:"input", data:"B"},
+    {type:"keyup", key:"c"}
+  ], "Test for bug 640884");
+});
+
+
 </script>
 </body>
