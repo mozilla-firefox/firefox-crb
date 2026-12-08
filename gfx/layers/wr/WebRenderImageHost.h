@@ -92,6 +92,15 @@ class WebRenderImageHost : public CompositableHost, public ImageComposite {
 
   CompositableTextureHostRef mCurrentTextureHost;
 
+  // Whether the native layer showing these frames presents each one at its
+  // presentation time, which lets us choose frames ahead of time.
+  bool mPresentsFramesAtTime = false;
+  // Set while ChooseImageIndex() runs for a layer that presents frames at their
+  // time. GetCompositionTime() then returns a later time, so we pick the frame
+  // that is due up to that much later and hand it to the layer before it is
+  // due. The layer holds it until its timestamp, so it isn't shown any later.
+  bool mIsChoosingFrameAhead = false;
+
   std::deque<CompositableTextureHostRef> mPendingRemoteTextureWrappers;
   bool mWaitingReadyCallback = false;
   // Identifies the pending ready check, so that stale callbacks are ignored.
