@@ -4114,6 +4114,26 @@ nsresult QuotaManager::CreateDirectoryMetadata2(
   QM_TRY(ArtificialFailure(
       nsIQuotaArtificialFailure::CATEGORY_CREATE_DIRECTORY_METADATA2));
 
+  QM_TRY(MOZ_TO_RESULT(
+      mStorageLayout->PersistOriginMetadata(aDirectory, aFullOriginMetadata)));
+
+  // Upsert is the last step - if it fails, SettleOriginMetadata
+  // sets origin back dirty.
+  // .metadata-v2 data is only relied on when storage database is unusable:
+  // all the origins with accessed flag will be scanned regardless of the
+  // dirty flag state.
+  if (!aFullOriginMetadata.mIsPrivate) {
+    MOZ_ASSERT(mOriginUpserter, "We must have an origin upserter here");
+    QM_TRY(mOriginUpserter->Refresh(aFullOriginMetadata));
+  }
+
+  return NS_OK;
+}
+
+nsresult QuotaManager::WriteRepositoryDirectoryMetadata2(
+    nsIFile& aDirectory, const FullOriginMetadata& aFullOriginMetadata) {
+  AssertIsOnIOThread();
+
   QM_TRY_INSPECT(const auto& file, MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
                                        nsCOMPtr<nsIFile>, aDirectory, Clone));
 
@@ -4170,16 +4190,6 @@ nsresult QuotaManager::CreateDirectoryMetadata2(
 
   QM_TRY(MOZ_TO_RESULT(
       file->RenameTo(nullptr, nsLiteralString(METADATA_V2_FILE_NAME))));
-
-  // Upsert is the last step - if it fails, SettleOriginMetadata
-  // sets origin back dirty.
-  // .metadata-v2 data is only relied on when storage database is unusable:
-  // all the origins with accessed flag will be scanned regardless of the
-  // dirty flag state.
-  if (!aFullOriginMetadata.mIsPrivate) {
-    MOZ_ASSERT(mOriginUpserter, "We must have an origin upserter here");
-    QM_TRY(mOriginUpserter->Refresh(aFullOriginMetadata));
-  }
 
   return NS_OK;
 }
@@ -4589,6 +4599,15 @@ QuotaManager::LoadFullOriginMetadataWithRestore(nsIFile* aDirectory) {
 
 Result<std::pair<FullOriginMetadata, bool /* restore status */>, nsresult>
 QuotaManager::LoadFullOriginMetadataWithRestoreAndStatus(nsIFile* aDirectory) {
+  MOZ_ASSERT(aDirectory);
+
+  return mStorageLayout->LoadFullOriginMetadataWithRestoreAndStatus(
+      *aDirectory);
+}
+
+Result<std::pair<FullOriginMetadata, bool /* restore status */>, nsresult>
+QuotaManager::LoadRepositoryFullOriginMetadataWithRestoreAndStatus(
+    nsIFile* aDirectory) {
   // XXX Once the persistence type is stored in the metadata file, this block
   // for getting the persistence type from the parent directory name can be
   // removed.
@@ -4621,6 +4640,14 @@ QuotaManager::LoadFullOriginMetadataWithRestoreAndStatus(nsIFile* aDirectory) {
 }
 
 Result<OriginMetadata, nsresult> QuotaManager::GetOriginMetadata(
+    nsIFile* aDirectory) {
+  MOZ_ASSERT(aDirectory);
+  MOZ_ASSERT(mStorageConnection);
+
+  return mStorageLayout->GetOriginMetadata(*aDirectory);
+}
+
+Result<OriginMetadata, nsresult> QuotaManager::GetRepositoryOriginMetadata(
     nsIFile* aDirectory) {
   MOZ_ASSERT(aDirectory);
   MOZ_ASSERT(mStorageConnection);

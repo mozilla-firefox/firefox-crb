@@ -115,4 +115,22 @@ nsresult RepositoryStorageLayout::RemoveRepository(
   return NS_OK;
 }
 
+Result<OriginMetadata, nsresult> RepositoryStorageLayout::GetOriginMetadata(
+    nsIFile& aOriginDirectory) {
+  return mQuotaManager.GetRepositoryOriginMetadata(&aOriginDirectory);
+}
+
+Result<std::pair<FullOriginMetadata, bool>, nsresult>
+RepositoryStorageLayout::LoadFullOriginMetadataWithRestoreAndStatus(
+    nsIFile& aOriginDirectory) {
+  return mQuotaManager.LoadRepositoryFullOriginMetadataWithRestoreAndStatus(
+      &aOriginDirectory);
+}
+
+nsresult RepositoryStorageLayout::PersistOriginMetadata(
+    nsIFile& aOriginDirectory, const FullOriginMetadata& aFullOriginMetadata) {
+  return mQuotaManager.WriteRepositoryDirectoryMetadata2(aOriginDirectory,
+                                                         aFullOriginMetadata);
+}
+
 }  // namespace mozilla::dom::quota
