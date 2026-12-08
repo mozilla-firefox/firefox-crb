@@ -479,7 +479,8 @@ void MacroAssembler::moveValue(const ValueOperand& src,
   MOZ_CRASH();
 }
 
-void MacroAssembler::moveValue(const Value& src, const ValueOperand& dest) {
+void MacroAssembler::moveValue(const Value& src, const ValueOperand& dest,
+                               ImmGCPtr::Type type) {
   MOZ_CRASH();
 }
 
