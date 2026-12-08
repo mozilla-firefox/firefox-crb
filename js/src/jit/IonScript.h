@@ -286,7 +286,7 @@ class MOZ_EMPTY_BASES alignas(8) IonScript final
   static void Destroy(JS::Zone* zone, IonScript* script);
 
   void trace(JSTracer* trc);
-  void traceWeak(JSTracer* trc);
+  void traceWeak(JSTracer* trc, Zone* zone);
 
   static inline size_t offsetOfInvalidationCount() {
     return offsetof(IonScript, invalidationCount_);

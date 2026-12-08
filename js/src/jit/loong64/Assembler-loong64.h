@@ -2888,7 +2888,7 @@ class Assembler : public AssemblerLOONG64 {
 
   static void TraceJumpRelocations(JSTracer* trc, JitCode* code,
                                    CompactBufferReader& reader);
-  static void TraceDataRelocations(JSTracer* trc, JitCode* code,
+  static bool TraceDataRelocations(JSTracer* trc, JitCode* code,
                                    CompactBufferReader& reader,
                                    ImmGCPtr::Type type);
 

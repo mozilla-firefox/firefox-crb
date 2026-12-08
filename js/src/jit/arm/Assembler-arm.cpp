@@ -695,10 +695,11 @@ void Assembler::TraceJumpRelocations(JSTracer* trc, JitCode* code,
   }
 }
 
-static void TraceOneDataRelocation(JSTracer* trc,
+static bool TraceOneDataRelocation(JSTracer* trc,
                                    mozilla::Maybe<AutoWritableJitCode>& awjc,
                                    JitCode* code, InstructionIterator iter,
                                    ImmGCPtr::Type type) {
+  bool survived = true;
   Register dest;
   Assembler::RelocStyle rs;
   const void* prior = Assembler::GetPtr32Target(iter, &dest, &rs);
@@ -706,7 +707,7 @@ static void TraceOneDataRelocation(JSTracer* trc,
 
   // No barrier needed since these are constants.
   if (type == ImmGCPtr::Weak) {
-    TraceOrClearManuallyBarrieredGenericPointerWeakEdge(
+    survived = TraceOrClearManuallyBarrieredGenericPointerWeakEdge(
         trc, reinterpret_cast<gc::Cell**>(&ptr), "jit-masm-weak-ptr");
   } else {
     TraceManuallyBarrieredGenericPointerEdge(
@@ -721,18 +722,23 @@ static void TraceOneDataRelocation(JSTracer* trc,
     MacroAssemblerARM::ma_mov_patch(Imm32(int32_t(ptr)), dest,
                                     Assembler::Always, rs, iter);
   }
+  return survived;
 }
 
 /* static */
-void Assembler::TraceDataRelocations(JSTracer* trc, JitCode* code,
+bool Assembler::TraceDataRelocations(JSTracer* trc, JitCode* code,
                                      CompactBufferReader& reader,
                                      ImmGCPtr::Type type) {
+  bool allSurvived = true;
   mozilla::Maybe<AutoWritableJitCode> awjc;
   while (reader.more()) {
     size_t offset = reader.readUnsigned();
     InstructionIterator iter((Instruction*)(code->raw() + offset));
-    TraceOneDataRelocation(trc, awjc, code, iter, type);
+    if (!TraceOneDataRelocation(trc, awjc, code, iter, type)) {
+      allSurvived = false;
+    }
   }
+  return allSurvived;
 }
 
 void Assembler::copyJumpRelocationTable(uint8_t* dest) {

@@ -1241,10 +1241,11 @@ void Assembler::TraceJumpRelocations(JSTracer* trc, JitCode* code,
   }
 }
 
-static void TraceOneDataRelocation(JSTracer* trc,
+static bool TraceOneDataRelocation(JSTracer* trc,
                                    mozilla::Maybe<AutoWritableJitCode>& awjc,
                                    JitCode* code, Instruction* inst,
                                    ImmGCPtr::Type type) {
+  bool survived = true;
   void* ptr = (void*)Assembler::ExtractLoad64Value(inst);
   void* prior = ptr;
 
@@ -1257,7 +1258,8 @@ static void TraceOneDataRelocation(JSTracer* trc,
     // This relocation is a Value with a non-zero tag.
     Value v = Value::fromRawBits(word);
     if (type == ImmGCPtr::Weak) {
-      TraceOrClearManuallyBarrieredWeakEdge(trc, &v, "jit-masm-weak-value");
+      survived =
+          TraceOrClearManuallyBarrieredWeakEdge(trc, &v, "jit-masm-weak-value");
     } else {
       TraceManuallyBarrieredEdge(trc, &v, "jit-masm-value");
     }
@@ -1266,7 +1268,7 @@ static void TraceOneDataRelocation(JSTracer* trc,
     // This relocation is a raw pointer or a Value with a zero tag.
     // No barrier needed since these are constants.
     if (type == ImmGCPtr::Weak) {
-      TraceOrClearManuallyBarrieredGenericPointerWeakEdge(
+      survived = TraceOrClearManuallyBarrieredGenericPointerWeakEdge(
           trc, reinterpret_cast<gc::Cell**>(&ptr), "jit-masm-weak-ptr");
     } else {
       TraceManuallyBarrieredGenericPointerEdge(
@@ -1280,18 +1282,23 @@ static void TraceOneDataRelocation(JSTracer* trc,
     }
     Assembler::UpdateLoad64Value(inst, uint64_t(ptr));
   }
+  return survived;
 }
 
 /* static */
-void Assembler::TraceDataRelocations(JSTracer* trc, JitCode* code,
+bool Assembler::TraceDataRelocations(JSTracer* trc, JitCode* code,
                                      CompactBufferReader& reader,
                                      ImmGCPtr::Type type) {
+  bool allSurvived = true;
   mozilla::Maybe<AutoWritableJitCode> awjc;
   while (reader.more()) {
     size_t offset = reader.readUnsigned();
     Instruction* inst = Instruction::At(code->raw() + offset);
-    TraceOneDataRelocation(trc, awjc, code, inst, type);
+    if (!TraceOneDataRelocation(trc, awjc, code, inst, type)) {
+      allSurvived = false;
+    }
   }
+  return allSurvived;
 }
 
 UseScratchRegisterScope::UseScratchRegisterScope(Assembler& assembler)
