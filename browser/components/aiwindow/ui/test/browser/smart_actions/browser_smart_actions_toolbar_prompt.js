@@ -256,12 +256,14 @@ describe("Smart actions toolbar prompt", () => {
   it("only reads what a prompt uses", async () => {
     const getText = sandbox.spy(PageExtractorParent.prototype, "getText");
     const { content } = await capturePrompt(
-      "Suggest {n} for {url} on {date}{#open_tabs} and {open_tabs}{/open_tabs}"
+      "Suggest {n} for {url} at {time}{#open_tabs} and {open_tabs}{/open_tabs}"
     );
-    Assert.equal(
+    Assert.stringMatches(
       content,
-      `Suggest 3 for ${RECIPE_URL} on ${getLocalIsoTime().slice(0, 10)}`,
-      "Drops the empty open tabs section"
+      new RegExp(
+        `^Suggest 3 for ${RegExp.escape(RECIPE_URL)} at ${getLocalIsoTime().slice(0, 10)}T\\d{2}:\\d{2}:\\d{2} ${RegExp.escape(Intl.DateTimeFormat().resolvedOptions().timeZone)}$`
+      ),
+      "Has the local time and its timezone, and drops the empty open tabs section"
     );
     Assert.ok(getText.notCalled, "Doesn't read the page text");
   });

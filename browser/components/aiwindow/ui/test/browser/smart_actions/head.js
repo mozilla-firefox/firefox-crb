@@ -143,3 +143,86 @@ function loadInTab(tab, uriString) {
     uriString,
   });
 }
+
+const KIND_PAGE_URL =
+  getRootDirectory(gTestPath).replace(
+    "chrome://mochitests/content",
+    "https://example.com"
+  ) + "smart_actions_page.sjs";
+const SUGGEST = ["smart-actions-suggest"];
+
+/**
+ * Opens a Smart Window with the Smart Window features the toolbar can offer,
+ * closed after the file's tests.
+ *
+ * @returns {Promise<{win: ChromeWindow, tab: MozTabbrowserTab}>}
+ */
+async function openFeaturesWindow() {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["browser.smartwindow.aitab.enabled", true],
+      ["browser.smartwindow.agent.enabled", true],
+      ["browser.smartwindow.agent.toolbar.enabled", true],
+      [
+        "browser.smartwindow.agent.supportedRegions",
+        JSON.stringify([["US", ["en-*"]]]),
+      ],
+    ],
+  });
+  // The Tasks button that monitors open from depends on the region.
+  const originalRegion = Region.home;
+  Region._setHomeRegion("US", false);
+  AIWindowToolbarButtons.updateMonitorRegistration();
+  registerCleanupFunction(() => {
+    Region._setHomeRegion(originalRegion, false);
+    AIWindowToolbarButtons.updateMonitorRegistration();
+  });
+  return openToolbarWindow();
+}
+
+/**
+ * @param {string} kind - What the page declares, see smart_actions_page.sjs.
+ * @returns {string}
+ */
+function kindUrl(kind) {
+  return `${KIND_PAGE_URL}?kind=${kind}`;
+}
+
+/**
+ * @param {ChromeWindow} win
+ * @returns {Array<string|Array>} The Fluent id of each button, with its
+ *   arguments when it has any.
+ */
+function toolbarIds(win) {
+  return [...win.document.querySelectorAll(`#${TOOLBAR_ID} moz-button`)].map(
+    button => {
+      const { id, args } = win.document.l10n.getAttributes(button);
+      return args ? [id, args] : id;
+    }
+  );
+}
+
+/**
+ * Waits for the toolbar to show these actions before the suggest button.
+ *
+ * @param {ChromeWindow} win
+ * @param {Array<string|Array>} ids - Fluent ids, with arguments where the
+ *   action has any.
+ */
+async function waitForLocalActions(win, ids) {
+  const expected = JSON.stringify([...ids, ...SUGGEST]);
+  await TestUtils.waitForCondition(
+    () => JSON.stringify(toolbarIds(win)) == expected,
+    `Waiting for ${expected}`
+  ).catch(() => Assert.deepEqual(toolbarIds(win), [...ids, ...SUGGEST]));
+}
+
+/**
+ * @param {ChromeWindow} win
+ * @param {string} l10nId - Which action's button to click.
+ */
+function clickAction(win, l10nId) {
+  win.document
+    .querySelector(`#${TOOLBAR_ID} moz-button[data-l10n-id="${l10nId}"]`)
+    .click();
+}
