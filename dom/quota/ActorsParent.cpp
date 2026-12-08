@@ -27,6 +27,7 @@
 #include "QuotaCommon.h"
 #include "QuotaManager.h"
 #include "QuotaPrefs.h"
+#include "RepositoryStorageLayout.h"
 #include "ResolvableNormalOriginOp.h"
 #include "SanitizationUtils.h"
 #include "ScopedLogExtraInfo.h"
@@ -2418,6 +2419,8 @@ nsresult QuotaManager::Init() {
       do_Init(mToBeRemovedStoragePath),
       GetPathForStorage(*baseDir, nsLiteralString(TOBEREMOVED_DIRECTORY_NAME)));
 
+  mStorageLayout = std::make_unique<RepositoryStorageLayout>(*this);
+
   QM_TRY_UNWRAP(do_Init(mIOThread),
                 MOZ_TO_RESULT_INVOKE_TYPED(
                     nsCOMPtr<nsIThread>, MOZ_SELECT_OVERLOAD(NS_NewNamedThread),
@@ -4021,14 +4024,7 @@ void QuotaManager::AbortOperationsForProcess(ContentParentId aContentParentId) {
 
 Result<nsCOMPtr<nsIFile>, nsresult> QuotaManager::GetOriginDirectory(
     const OriginMetadata& aOriginMetadata) const {
-  QM_TRY_UNWRAP(
-      auto directory,
-      QM_NewLocalFile(GetStoragePath(aOriginMetadata.mPersistenceType)));
-
-  QM_TRY(MOZ_TO_RESULT(directory->Append(
-      MakeSanitizedOriginString(aOriginMetadata.mStorageOrigin))));
-
-  return directory;
+  return mStorageLayout->GetOriginDirectory(aOriginMetadata);
 }
 
 Result<bool, nsresult> QuotaManager::DoesOriginDirectoryExist(
@@ -4082,7 +4078,8 @@ QuotaManager::GetOrCreateTemporaryOriginDirectory(
 
   QM_TRY_UNWRAP(auto directory, GetOriginDirectory(aOriginMetadata));
 
-  QM_TRY_INSPECT(const bool& created, EnsureOriginDirectory(*directory));
+  QM_TRY_INSPECT(const bool& created,
+                 EnsureOriginDirectory(aOriginMetadata, *directory));
 
   if (created) {
     // A new origin directory has been created.
@@ -4781,19 +4778,22 @@ Result<Ok, nsresult> QuotaManager::InitializeOriginDirectory(
   // be removed once we have an upgrade to traverse origin
   // directories and check through the directory metadata
   // files.
-  const auto originSanitized = MakeSanitizedOriginCString(metadata.mOrigin);
+  const auto maybeExpectedLeafName =
+      mStorageLayout->GetSanitizedOriginDirectoryName(metadata);
 
-  NS_ConvertUTF16toUTF8 utf8LeafName(aLeafName);
-  if (!originSanitized.Equals(utf8LeafName)) {
+  if (maybeExpectedLeafName && *maybeExpectedLeafName != aLeafName) {
+    NS_ConvertUTF16toUTF8 utf8LeafName(aLeafName);
+    NS_ConvertUTF16toUTF8 utf8ExpectedLeafName(*maybeExpectedLeafName);
+
     QM_WARNING(
         "The name of the origin directory (%s) doesn't "
         "match the sanitized origin string (%s) in the "
         "metadata file!",
-        utf8LeafName.get(), originSanitized.get());
+        utf8LeafName.get(), utf8ExpectedLeafName.get());
 
     // If it's the known case, we try to restore the
     // origin directory name if it's possible.
-    if (originSanitized.Equals(utf8LeafName + "."_ns)) {
+    if (utf8ExpectedLeafName.Equals(utf8LeafName + "."_ns)) {
       aRenameAndInitInfos.AppendElement(
           RenameAndInitInfo{std::move(aChildDirectory), std::move(metadata)});
       return Ok{};
@@ -6607,6 +6607,8 @@ nsresult QuotaManager::EnsureStorageIsInitializedInternal() {
     mStorageConnection = std::move(connection);
     mOriginUpserter = MakeRefPtr<OriginUpserter>(mStorageConnection);
 
+    QM_TRY(MOZ_TO_RESULT(mStorageLayout->Init(*mStorageConnection)));
+
     mCipherKeyStore = gCipherKeyStore;
     mStorageEncryptionEnabled = gStorageEncryptionEnabled;
     if (mStorageEncryptionEnabled) {
@@ -7535,7 +7537,8 @@ QuotaManager::EnsurePersistentOriginIsInitializedInternal(
       return std::pair(std::move(directory), false);
     }
 
-    QM_TRY_INSPECT(const bool& created, EnsureOriginDirectory(*directory));
+    QM_TRY_INSPECT(const bool& created,
+                   EnsureOriginDirectory(aOriginMetadata, *directory));
 
     QM_TRY_INSPECT(
         const FullOriginMetadata& fullOriginMetadata,
@@ -7816,7 +7819,8 @@ QuotaManager::EnsureTemporaryOriginIsInitializedInternal(
       return std::pair(std::move(directory), false);
     }
 
-    QM_TRY_INSPECT(const bool& created, EnsureOriginDirectory(*directory));
+    QM_TRY_INSPECT(const bool& created,
+                   EnsureOriginDirectory(aOriginMetadata, *directory));
 
     if (created) {
       // Usually, infallible operations are placed after fallible ones.
@@ -9048,6 +9052,8 @@ void QuotaManager::ShutdownStorageInternal() {
 
     ReleaseIOThreadObjects();
 
+    mStorageLayout->Shutdown();
+
     mOriginUpserter = nullptr;
     mFlagOriginInfoAsDirtyStmt = nullptr;
     mStorageConnection = nullptr;
@@ -9059,6 +9065,13 @@ void QuotaManager::ShutdownStorageInternal() {
 }
 
 Result<bool, nsresult> QuotaManager::EnsureOriginDirectory(
+    const OriginMetadata& aOriginMetadata, nsIFile& aDirectory) {
+  AssertIsOnIOThread();
+
+  return mStorageLayout->EnsureOriginDirectory(aOriginMetadata, aDirectory);
+}
+
+Result<bool, nsresult> QuotaManager::EnsureRepositoryOriginDirectory(
     nsIFile& aDirectory) {
   AssertIsOnIOThread();
 

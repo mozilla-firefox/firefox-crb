@@ -98,6 +98,7 @@ class OriginScope;
 class OriginUpserter;
 class QuotaObject;
 class SaveOriginAccessTimeOp;
+class StorageLayout;
 class UniversalDirectoryLock;
 
 namespace test {
@@ -122,6 +123,7 @@ class QuotaManager final : public BackgroundThreadObject {
   friend class InitializeTemporaryGroupOp;
   friend class InitializeTemporaryOriginOp;
   friend class InitTemporaryStorageOp;
+  friend class RepositoryStorageLayout;
   friend class ListCachedOriginsOp;
   friend class OriginInfo;
   friend class PersistOp;
@@ -711,7 +713,8 @@ class QuotaManager final : public BackgroundThreadObject {
   void ShutdownStorageInternal();
 
   // Returns a bool indicating whether the directory was newly created.
-  Result<bool, nsresult> EnsureOriginDirectory(nsIFile& aDirectory);
+  Result<bool, nsresult> EnsureOriginDirectory(
+      const OriginMetadata& aOriginMetadata, nsIFile& aDirectory);
 
   nsresult AboutToClearOrigins(const PersistenceScope& aPersistenceScope,
                                const OriginScope& aOriginScope,
@@ -1143,6 +1146,8 @@ class QuotaManager final : public BackgroundThreadObject {
 
   bool IsSanitizedOriginValid(const nsACString& aSanitizedOrigin);
 
+  Result<bool, nsresult> EnsureRepositoryOriginDirectory(nsIFile& aDirectory);
+
   Result<nsCString, nsresult> EnsureStorageOriginFromOrigin(
       const nsACString& aOrigin);
 
@@ -1399,6 +1404,9 @@ class QuotaManager final : public BackgroundThreadObject {
   LazyInitializedOnce<const nsString> mDefaultStoragePath;
   LazyInitializedOnce<const nsString> mPrivateStoragePath;
   LazyInitializedOnce<const nsString> mToBeRemovedStoragePath;
+
+  // Created in Init() and never replaced afterwards.
+  UniquePtr<StorageLayout> mStorageLayout;
 
   MozPromiseHolder<BoolPromise> mInitializeAllTemporaryOriginsPromiseHolder;
 
