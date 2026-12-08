@@ -42,7 +42,7 @@ async function openPanelCreateForm(win) {
   (
     contents.shadowRoot.querySelector(".monitor-empty-watch") ??
     contents.shadowRoot.querySelector(
-      '.monitor-footer-row[data-l10n-id="smartwindow-monitor-panel-create"]'
+      '.monitor-footer-row[data-l10n-id="smartwindow-tasks-panel-create"]'
     )
   ).click();
   await formShown;

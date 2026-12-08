@@ -140,7 +140,7 @@ async function getDisplayCardActionDetail(
           await ContentTaskUtils.waitForCondition(
             () =>
               card.shadowRoot.querySelector(
-                'moz-button[data-l10n-id="ai-tasks-alert-save-button"]'
+                'moz-button[data-l10n-id="smartwindow-tasks-form-save-button"]'
               ),
             "Wait for edit mode Save button"
           );
@@ -277,7 +277,7 @@ add_task(async function test_monitor_start_dispatches_create_update() {
       );
 
       const startButton = card.shadowRoot.querySelector(
-        'moz-button[data-l10n-id="ai-tasks-alert-create-button"]'
+        'moz-button[data-l10n-id="smartwindow-tasks-form-create-button"]'
       );
       Assert.ok(startButton, "Create alert button exists");
       startButton.click();
@@ -445,7 +445,7 @@ add_task(async function test_monitor_cancel_dispatches_cancel_update() {
 
 add_task(async function test_display_save_dispatches_update_update() {
   const detail = await getDisplayCardActionDetail(
-    'moz-button[data-l10n-id="ai-tasks-alert-save-button"]',
+    'moz-button[data-l10n-id="smartwindow-tasks-form-save-button"]',
     {
       edit: true,
     }
@@ -466,7 +466,7 @@ add_task(async function test_display_save_dispatches_update_update() {
 
 add_task(async function test_delete_dispatches_delete_update() {
   const detail = await getDisplayCardActionDetail(
-    'moz-button[data-l10n-id="ai-tasks-alert-delete-button"]'
+    'moz-button[data-l10n-id="smartwindow-tasks-delete-button"]'
   );
   Assert.ok(detail, "ToolUIUpdate fires on delete");
   Assert.equal(detail.updateType, "delete-watch", "updateType is delete-watch");
@@ -479,7 +479,7 @@ add_task(async function test_delete_dispatches_delete_update() {
 
 add_task(async function test_pause_dispatches_pause_update() {
   const detail = await getDisplayCardActionDetail(
-    'moz-button[data-l10n-id="ai-tasks-alert-pause-button"]'
+    'moz-button[data-l10n-id="smartwindow-tasks-pause-button"]'
   );
   Assert.ok(detail, "ToolUIUpdate fires on pause");
   Assert.equal(detail.updateType, "pause-watch", "updateType is pause-watch");
@@ -492,7 +492,7 @@ add_task(async function test_pause_dispatches_pause_update() {
 
 add_task(async function test_check_now_dispatches_check_update() {
   const detail = await getDisplayCardActionDetail(
-    'moz-button[data-l10n-id="ai-tasks-alert-check-now-button"]',
+    'moz-button[data-l10n-id="smartwindow-tasks-check-now-button"]',
     {}
   );
   Assert.ok(detail, "ToolUIUpdate fires on check now");

@@ -236,8 +236,8 @@ describe("Monitor panel", () => {
       Assert.deepEqual(
         metas.map(meta => meta.getAttribute("data-l10n-id")),
         [
-          "ai-tasks-alert-schedule-daily-at",
-          "ai-tasks-alert-schedule-weekly-wednesday",
+          "smartwindow-tasks-details-schedule-daily",
+          "smartwindow-tasks-details-schedule-weekly-wednesday",
         ],
         "Rows state the schedule the monitor checks on"
       );
@@ -310,7 +310,7 @@ describe("Monitor panel", () => {
 
       Assert.deepEqual(
         sectionLabels(contents),
-        ["smartwindow-monitor-panel-watching"],
+        ["smartwindow-tasks-panel-recent"],
         "A failed check does not open a New matches section"
       );
       const result = contents.shadowRoot.querySelector(".monitor-row-result");
@@ -320,15 +320,15 @@ describe("Monitor panel", () => {
       );
       Assert.equal(
         result.getAttribute("data-l10n-id"),
-        "smartwindow-monitor-panel-result-could-not-check",
+        "smartwindow-tasks-panel-result-could-not-check",
         "The row says the check failed rather than that nothing matched"
       );
       // The row and the task card report the same run, so they have to say
       // the same thing about it.
       const [rowCopy, cardCopy] =
         await contents.ownerDocument.l10n.formatValues([
-          { id: "smartwindow-monitor-panel-result-could-not-check" },
-          { id: "ai-tasks-alert-last-result-could-not-check" },
+          { id: "smartwindow-tasks-panel-result-could-not-check" },
+          { id: "smartwindow-tasks-last-result-could-not-check" },
         ]);
       Assert.equal(
         rowCopy,
@@ -354,8 +354,8 @@ describe("Monitor panel", () => {
       Assert.deepEqual(
         sectionLabels(contents),
         [
-          "smartwindow-monitor-panel-new-matches",
-          "smartwindow-monitor-panel-watching",
+          "smartwindow-tasks-panel-new-matches",
+          "smartwindow-tasks-panel-recent",
         ],
         "The New matches section is listed above Recent"
       );
@@ -390,7 +390,7 @@ describe("Monitor panel", () => {
 
       Assert.deepEqual(
         sectionLabels(contents),
-        ["smartwindow-monitor-panel-watching"],
+        ["smartwindow-tasks-panel-recent"],
         "Reopening drops the New matches section"
       );
       Assert.deepEqual(
@@ -439,7 +439,7 @@ describe("Monitor panel", () => {
       );
       Assert.deepEqual(
         sectionLabels(contents),
-        ["smartwindow-monitor-panel-new-matches"],
+        ["smartwindow-tasks-panel-new-matches"],
         "Only the New matches section is labelled"
       );
     });

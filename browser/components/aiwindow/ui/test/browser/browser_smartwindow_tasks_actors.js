@@ -31,7 +31,7 @@ add_task(
       async browser => {
         await SpecialPowers.spawn(browser, [], async () => {
           const message = await content.document.l10n.formatValue(
-            "ai-tasks-alert-history-error-interrupted"
+            "smartwindow-tasks-history-error-interrupted"
           );
           Assert.ok(message, "The interrupted check error should be localized");
           Assert.ok(

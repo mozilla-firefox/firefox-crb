@@ -20,7 +20,7 @@ const { MockEngineManager } = ChromeUtils.importESModule(
 const WATCHABLE_PAGE = "https://example.com/";
 const MODEL_REPLY = "Hello from mock.";
 
-const l10n = new Localization(["preview/aiWindow.ftl"]);
+const l10n = new Localization(["browser/aiWindow.ftl"]);
 
 /**
  * Waits for the last assistant message to show `text`, then clicks a button
@@ -130,7 +130,7 @@ describe("when the user copies an assistant message", () => {
 
       await assertLastAssistantMessageCopied(
         gAichatBrowser,
-        await l10n.formatValue("smartwindow-agent-monitor-canceled")
+        await l10n.formatValue("smartwindow-tasks-chat-canceled")
       );
     });
   });

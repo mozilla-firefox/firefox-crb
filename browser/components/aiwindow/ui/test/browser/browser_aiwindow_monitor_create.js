@@ -133,7 +133,7 @@ add_task(async function test_dialog_opens() {
       const pageInput = cardShadow.querySelector("moz-input-url");
       const cancelButton = cardShadow.querySelector("#cancel-create-button");
       const startButton = cardShadow.querySelector(
-        'moz-button[data-l10n-id="ai-tasks-alert-create-button"]'
+        'moz-button[data-l10n-id="smartwindow-tasks-form-create-button"]'
       );
 
       Assert.ok(nameInput, "Name input exists");
@@ -212,7 +212,7 @@ add_task(async function test_form_validation() {
       const pageInput = cardShadow.querySelector("moz-input-url");
       const addPageButton = cardShadow.querySelector(".add-page-btn");
       const startButton = cardShadow.querySelector(
-        'moz-button[data-l10n-id="ai-tasks-alert-create-button"]'
+        'moz-button[data-l10n-id="smartwindow-tasks-form-create-button"]'
       );
 
       const errorIds = () =>
@@ -232,9 +232,9 @@ add_task(async function test_form_validation() {
       Assert.deepEqual(
         errorIds(),
         [
-          "ai-tasks-alert-error-condition-required",
-          "ai-tasks-alert-error-name-required",
-          "ai-tasks-alert-error-no-pages",
+          "smartwindow-tasks-form-error-condition-required",
+          "smartwindow-tasks-form-error-name-required",
+          "smartwindow-tasks-form-error-no-pages",
         ],
         "Submitting empty surfaces name, condition and pages errors"
       );
@@ -245,7 +245,7 @@ add_task(async function test_form_validation() {
       await cardJS.updateComplete;
       Assert.ok(
         !cardShadow.querySelector(
-          "[data-l10n-id='ai-tasks-alert-error-name-required']"
+          "[data-l10n-id='smartwindow-tasks-form-error-name-required']"
         ),
         "Name error clears once a name is entered"
       );
@@ -254,7 +254,7 @@ add_task(async function test_form_validation() {
       await cardJS.updateComplete;
       Assert.ok(
         !cardShadow.querySelector(
-          "[data-l10n-id='ai-tasks-alert-error-condition-required']"
+          "[data-l10n-id='smartwindow-tasks-form-error-condition-required']"
         ),
         "Condition error clears once a description is entered"
       );
@@ -376,7 +376,7 @@ add_task(async function test_monitor_creation() {
         const alertTextarea = cardShadow.querySelector("moz-textarea");
         const pageInput = cardShadow.querySelector("moz-input-url");
         const startButton = cardShadow.querySelector(
-          'moz-button[data-l10n-id="ai-tasks-alert-create-button"]'
+          'moz-button[data-l10n-id="smartwindow-tasks-form-create-button"]'
         );
 
         // Fill in the form

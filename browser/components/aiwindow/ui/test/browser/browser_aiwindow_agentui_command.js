@@ -146,7 +146,7 @@ add_task(async function test_monitor_command_rejects_non_watchable_page() {
       );
       Assert.deepEqual(
         l10nMessages,
-        ["smartwindow-agent-monitor-page-not-watchable"],
+        ["smartwindow-tasks-chat-page-not-watchable"],
         `The page-not-watchable message is shown for "${contextPageUrl}"`
       );
     }
@@ -309,15 +309,15 @@ add_task(async function test_cancel_monitor_replaces_setup_message() {
   Assert.ok(dismissed, "The create card is dismissed");
   Assert.equal(
     message.content.l10nId,
-    "smartwindow-agent-monitor-canceled",
+    "smartwindow-tasks-chat-canceled",
     "The setup prompt is replaced with the cancellation message"
   );
   Assert.equal(message.content.link, null, "No tasks link is carried over");
   Assert.equal(message.toolUIDraft, null, "The in-progress draft is dropped");
 
-  const l10n = new Localization(["preview/aiWindow.ftl"], true);
+  const l10n = new Localization(["browser/aiWindow.ftl"], true);
   Assert.ok(
-    l10n.formatValueSync("smartwindow-agent-monitor-canceled"),
+    l10n.formatValueSync("smartwindow-tasks-chat-canceled"),
     "The cancellation message has a localized string"
   );
 });

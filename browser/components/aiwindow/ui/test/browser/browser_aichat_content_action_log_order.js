@@ -537,7 +537,7 @@ add_task(async function test_localized_message_after_reply_stays_separate() {
         id: "msg-l10n",
         content: {
           body: "",
-          l10nId: "smartwindow-agent-monitor-limit-reached",
+          l10nId: "smartwindow-tasks-chat-limit-reached",
           l10nArgs: { count: 3 },
         },
       });
