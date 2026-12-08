@@ -171,12 +171,10 @@ CacheQuotaClient* CacheQuotaClient::Get() {
 CacheQuotaClient::Type CacheQuotaClient::GetType() { return DOMCACHE; }
 
 Result<UsageInfo, nsresult> CacheQuotaClient::InitOrigin(
-    PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-    const AtomicBool& aCanceled) {
+    const OriginMetadata& aOriginMetadata, const AtomicBool& aCanceled) {
   GECKO_TRACE_SCOPE("dom::cache", "CacheQuotaClient::InitOrigin");
 
   AssertIsOnIOThread();
-  MOZ_ASSERT(aOriginMetadata.mPersistenceType == aPersistenceType);
 
   QuotaManager* const qm = QuotaManager::Get();
   MOZ_DIAGNOSTIC_ASSERT(qm);
@@ -340,8 +338,7 @@ Result<UsageInfo, nsresult> CacheQuotaClient::InitOrigin(
 }
 
 nsresult CacheQuotaClient::InitOriginWithoutTracking(
-    PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-    const AtomicBool& aCanceled) {
+    const OriginMetadata& aOriginMetadata, const AtomicBool& aCanceled) {
   AssertIsOnIOThread();
 
   // This is called when a storage/permanent/${origin}/cache directory exists.
@@ -353,8 +350,7 @@ nsresult CacheQuotaClient::InitOriginWithoutTracking(
 }
 
 Result<UsageInfo, nsresult> CacheQuotaClient::GetUsageForOrigin(
-    PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-    const AtomicBool& aCanceled) {
+    const OriginMetadata& aOriginMetadata, const AtomicBool& aCanceled) {
   AssertIsOnIOThread();
 
   // We can't open the database at this point, since it can be already used by
@@ -363,8 +359,7 @@ Result<UsageInfo, nsresult> CacheQuotaClient::GetUsageForOrigin(
   QuotaManager* quotaManager = QuotaManager::Get();
   MOZ_ASSERT(quotaManager);
 
-  return quotaManager->GetUsageForClient(aOriginMetadata.mPersistenceType,
-                                         aOriginMetadata, Client::DOMCACHE);
+  return quotaManager->GetUsageForClient(aOriginMetadata, Client::DOMCACHE);
 }
 
 void CacheQuotaClient::OnOriginClearCompleted(

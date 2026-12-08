@@ -47,7 +47,6 @@ quota::Client::Type FileSystemQuotaClient::GetType() {
 }
 
 Result<quota::UsageInfo, nsresult> FileSystemQuotaClient::InitOrigin(
-    quota::PersistenceType aPersistenceType,
     const quota::OriginMetadata& aOriginMetadata, const AtomicBool& aCanceled) {
   quota::AssertIsOnIOThread();
 
@@ -91,7 +90,6 @@ Result<quota::UsageInfo, nsresult> FileSystemQuotaClient::InitOrigin(
 }
 
 nsresult FileSystemQuotaClient::InitOriginWithoutTracking(
-    quota::PersistenceType /* aPersistenceType */,
     const quota::OriginMetadata& /* aOriginMetadata */,
     const AtomicBool& /* aCanceled */) {
   quota::AssertIsOnIOThread();
@@ -107,13 +105,9 @@ nsresult FileSystemQuotaClient::InitOriginWithoutTracking(
 }
 
 Result<quota::UsageInfo, nsresult> FileSystemQuotaClient::GetUsageForOrigin(
-    quota::PersistenceType aPersistenceType,
     const quota::OriginMetadata& aOriginMetadata,
     const AtomicBool& /* aCanceled */) {
   quota::AssertIsOnIOThread();
-
-  MOZ_ASSERT(aPersistenceType == quota::PERSISTENCE_TYPE_DEFAULT ||
-             aPersistenceType == quota::PERSISTENCE_TYPE_PRIVATE);
 
   quota::QuotaManager* quotaManager = quota::QuotaManager::Get();
   MOZ_ASSERT(quotaManager);
@@ -122,7 +116,7 @@ Result<quota::UsageInfo, nsresult> FileSystemQuotaClient::GetUsageForOrigin(
 
   // We can't open the database at this point because the quota manager may not
   // allow it. Use the cached value instead.
-  return quotaManager->GetUsageForClient(aPersistenceType, aOriginMetadata,
+  return quotaManager->GetUsageForClient(aOriginMetadata,
                                          quota::Client::FILESYSTEM);
 }
 

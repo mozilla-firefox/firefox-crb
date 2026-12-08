@@ -288,9 +288,8 @@ mozilla::ipc::IPCResult FileSystemManagerParent::RecvGetWritable(
                     ? fs::CreateEncryptedFileRandomAccessStream(
                           originMetadata, *cipherKeyManager, fileId, file)
                     : CreateFileRandomAccessStream(
-                          originMetadata.mPersistenceType, originMetadata,
-                          quota::Client::FILESYSTEM, file, -1, -1,
-                          nsIFileRandomAccessStream::DEFER_OPEN),
+                          originMetadata, quota::Client::FILESYSTEM, file, -1,
+                          -1, nsIFileRandomAccessStream::DEFER_OPEN),
                 IPC_OK(), reportError);
 
   auto writableFileStreamParent =
