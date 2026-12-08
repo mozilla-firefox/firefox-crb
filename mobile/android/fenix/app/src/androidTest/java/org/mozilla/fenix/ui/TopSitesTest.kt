@@ -74,37 +74,6 @@ class TopSitesTest {
         }
     }
 
-    // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/532598
-    @Converted(
-        replacedBy = ["org.mozilla.fenix.ui.efficiency.tests.ShortcutsTest#addAWebsiteAsATopSiteTest"],
-        bug = 2048243,
-        since = "2026-06",
-    )
-    @SmokeTest
-    @Test
-    fun addAWebsiteAsATopSiteTest() {
-        val defaultWebPage = mockWebServer.getGenericAsset(1)
-
-        homeScreen(composeTestRule) {
-            verifyExistingTopSitesList()
-        }
-        navigationToolbar(composeTestRule) {}
-            .enterURLAndEnterToBrowser(defaultWebPage.url) {
-                verifyPageContent(defaultWebPage.content)
-            }
-            .openThreeDotMenu {
-                clickTheMoreButton()
-                verifyAddToShortcutsButton(isDisplayed = true)
-            }
-            .clickAddToShortcutsButton {
-                verifySnackBarText(getStringResource(R.string.snackbar_added_to_shortcuts))
-            }
-            .goToHomescreen {
-                verifyExistingTopSitesList()
-                verifyExistingTopSitesTabs(defaultWebPage.title)
-            }
-    }
-
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/532599
     @Test
     fun openTopSiteInANewTabTest() {

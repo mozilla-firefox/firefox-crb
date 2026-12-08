@@ -41,44 +41,6 @@ class SettingsHTTPSOnlyModeTest {
 
     @get:Rule(order = 2) val memoryLeaksRule = DetectMemoryLeaksRule(composeTestRule = { composeTestRule })
 
-    // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/2091057
-    @Converted(
-        replacedBy =
-            [
-                "org.mozilla.fenix.ui.efficiency.tests.SettingsHTTPSOnlyModeTest#httpsOnlyModeExceptionPersistsForCurrentSessionTest"
-            ],
-        bug = 2076438,
-        since = "2026-10",
-    )
-    @Critical
-    @Test
-    fun httpsOnlyModeExceptionPersistsForCurrentSessionTest() {
-        homeScreen(composeTestRule) {}
-            .openThreeDotMenu {}
-            .clickSettingsButton {}
-            .openHttpsOnlyModeMenu {
-                clickHttpsOnlyModeSwitch()
-                verifyHttpsOnlyOptionSelected(
-                    allTabsOptionSelected = true,
-                    privateTabsOptionSelected = false,
-                )
-                exitMenu()
-            }
-        navigationToolbar(composeTestRule) {}
-            .enterURLAndEnterToBrowser(insecureHttpPage.toUri()) {
-                verifyPageContent(httpsOnlyErrorTitle)
-                clickPageObject(composeTestRule, itemContainingText(httpsOnlyContinueButton))
-                verifyPageContent("http.badssl.com")
-            }
-            .openTabDrawer(composeTestRule) {
-                closeTab()
-            }
-        navigationToolbar(composeTestRule) {}
-            .enterURLAndEnterToBrowser(insecureHttpPage.toUri()) {
-                verifyPageContent("http.badssl.com")
-            }
-    }
-
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/1724828
     @Test
     fun httpsOnlyModeEnabledOnlyInPrivateBrowsingTest() {

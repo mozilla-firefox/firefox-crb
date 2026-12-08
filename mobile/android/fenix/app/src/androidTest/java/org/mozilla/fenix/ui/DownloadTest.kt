@@ -96,37 +96,6 @@ class DownloadTest {
             }
     }
 
-    // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/451563
-    @Converted(
-        replacedBy = ["org.mozilla.fenix.ui.efficiency.tests.DownloadTest#pauseResumeCancelDownloadTest"],
-        bug = 2063195,
-        since = "2026-08",
-    )
-    @SmokeTest
-    @Test
-    fun pauseResumeCancelDownloadTest() {
-        downloadRobot(composeTestRule) {
-            openPageAndDownloadFile(url = downloadTestPage.toUri(), downloadFile = "3GB.zip")
-            verifySnackBarText("Download in progress")
-            waitUntilDownloadSnackbarGone()
-        }
-        mDevice.openNotification()
-        notificationShade {
-            expandNotificationMessage("3GB.zip")
-            clickDownloadNotificationControlButton("PAUSE")
-            verifySystemNotificationExists("Download paused")
-            clickDownloadNotificationControlButton("RESUME")
-            clickDownloadNotificationControlButton("CANCEL")
-            verifySystemNotificationDoesNotExist("3GB.zip")
-            mDevice.pressBack()
-        }
-        browserScreen(composeTestRule) {}
-            .openThreeDotMenu {}
-            .clickDownloadsButton {
-                verifyEmptyDownloadsListAfterCancel()
-            }
-    }
-
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/2301474
     @Test
     fun openDownloadedFileFromDownloadsMenuTest() {

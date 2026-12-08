@@ -51,40 +51,6 @@ class CustomTabsTest {
 
     @get:Rule(order = 2) val memoryLeaksRule = DetectMemoryLeaksRule(composeTestRule = { composeTestRule })
 
-    // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/2334762
-    @Converted(
-        replacedBy = ["org.mozilla.fenix.ui.efficiency.tests.CustomTabsTest#copyCustomTabToolbarUrlTest"],
-        bug = 2078545,
-        since = "2026-10",
-    )
-    @Critical
-    @Test
-    fun copyCustomTabToolbarUrlTest() {
-        val customTabPage = mockWebServer.getGenericAsset(1)
-
-        intentReceiverActivityTestRule.launchActivity(
-            createCustomTabIntent(
-                customTabPage.url.toString(),
-                customMenuItem,
-            )
-        )
-
-        customTabScreen(composeTestRule) {
-            verifyCustomTabUrl(customTabPage.url.toString())
-            longClickAndCopyToolbarUrl()
-        }
-
-        openAppFromExternalLink(composeTestRule, customTabPage.url.toString())
-
-        browserScreen(composeTestRule) {}
-            .openSearch {
-                clickClearButton()
-                longClickToolbar()
-                clickPasteText()
-                verifyTypedToolbarText(customTabPage.url.toString(), exists = true)
-            }
-    }
-
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/249645
     // The test opens a link in a custom tab then sends it to the browser
     @Converted(

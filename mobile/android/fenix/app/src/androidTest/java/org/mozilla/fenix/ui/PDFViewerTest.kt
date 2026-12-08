@@ -46,31 +46,6 @@ class PDFViewerTest {
 
     @get:Rule(order = 2) val memoryLeaksRule = DetectMemoryLeaksRule(composeTestRule = { composeTestRule })
 
-    // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/2145448
-    // Download PDF file using the download toolbar button
-    @Converted(
-        replacedBy = ["org.mozilla.fenix.ui.efficiency.tests.PDFViewerTest#verifyPDFViewerDownloadButtonTest"],
-        bug = 2083697,
-        since = "2026-10",
-    )
-    @Critical
-    @Test
-    fun verifyPDFViewerDownloadButtonTest() {
-        val genericURL = mockWebServer.getGenericAsset(3)
-        val downloadFile = "pdfForm.pdf"
-
-        navigationToolbar(composeTestRule) {}
-            .enterURLAndEnterToBrowser(genericURL.url) {
-                clickPageObject(composeTestRule, itemWithText("PDF form file"))
-                clickPageObject(composeTestRule, itemContainingText("Stay in"))
-            }
-            .clickDownloadPDFButton {
-                verifyDownloadCompleteSnackbar(fileName = downloadFile)
-                clickSnackbarButton(composeTestRule = composeTestRule, "OPEN")
-                assertExternalAppOpens(GOOGLE_DOCS)
-            }
-    }
-
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/2283305
     @Test
     fun pdfFindInPageTest() {

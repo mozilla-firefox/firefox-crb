@@ -130,34 +130,6 @@ class TextSelectionTest {
         }
     }
 
-    // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/243839
-    @Converted(
-        replacedBy = ["org.mozilla.fenix.ui.efficiency.tests.TextSelectionTest#verifyCopyPDFTextOptionTest"],
-        bug = 2063396,
-        since = "2026-08",
-    )
-    @SmokeTest
-    @Test
-    fun verifyCopyPDFTextOptionTest() {
-        val genericURL = mockWebServer.getGenericAsset(3)
-
-        navigationToolbar(composeTestRule) {}
-            .enterURLAndEnterToBrowser(genericURL.url) {
-                clickPageObject(composeTestRule, itemContainingText("PDF form file"))
-                clickStayInAppPromptButton()
-                longClickPageObject(composeTestRule, itemContainingText("Crossing"))
-                clickContextMenuItem("Copy")
-            }
-            .openNavigationToolbar {}
-        searchScreen(retryableComposeTestRule.current) {
-            clickClearButton()
-            verifySearchBarPlaceholder("Search or enter address")
-            longClickToolbar()
-            clickContextMenuItem("Paste")
-            verifyTypedToolbarText("Crossing", exists = true)
-        }
-    }
-
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/2326835
     @Test
     fun verifyShareSelectedPDFTextOptionTest() {

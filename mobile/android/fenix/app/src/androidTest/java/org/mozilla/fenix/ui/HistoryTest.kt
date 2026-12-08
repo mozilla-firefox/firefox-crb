@@ -364,24 +364,4 @@ class HistoryTest {
                 verifySuggestionsAreNotDisplayed(thirdWebPage.url.toString())
             }
     }
-
-    // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/243287
-    @Converted(
-        replacedBy = ["org.mozilla.fenix.ui.efficiency.tests.HistoryTest#openHistoryItemTest"],
-        bug = 2071852,
-        since = "2026-09",
-    )
-    @Critical
-    @Test
-    fun openHistoryItemTest() {
-        val defaultWebPage = mockWebServer.getGenericAsset(1)
-
-        navigationToolbar(composeTestRule) {}
-            .enterURLAndEnterToBrowser(defaultWebPage.url) {}
-            .openThreeDotMenu {}
-            .clickHistoryButton {}
-            .openWebsite(defaultWebPage.url) {
-                verifyUrl(defaultWebPage.url.toString())
-            }
-    }
 }
