@@ -179,6 +179,17 @@ async function pairWalk(win, { selectors, states, surfaceSelector }) {
   const nameOf = surface =>
     surface.canvas ? "(canvas)" : describe(surface.el);
   const visible = el => {
+    if (el.localName == "slot" && !el.getBoundingClientRect().width) {
+      const range = el.ownerDocument.createRange();
+      return el.assignedNodes({ flatten: true }).some(n => {
+        if (n.nodeType != 3) {
+          return false;
+        }
+        range.selectNodeContents(n);
+        const r = range.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && visible(parentOf(el));
+      });
+    }
     const r = el.getBoundingClientRect();
     return (
       r.width > 0 &&

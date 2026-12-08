@@ -109,7 +109,8 @@ function liftRemoteControl(roots) {
 
 /**
  * The text el paints and its -webkit-text-fill-color (which paints the
- * glyphs over `color`), or null when it has no text the walk can see.
+ * glyphs over `color`), or null when it has no text the walk can see. A slot
+ * paints the text nodes assigned to it, so a shadow host paints none itself.
  *
  * @param {Element} el The element to read the text of.
  * @param {CSSStyleDeclaration} cs The computed style of el.
@@ -143,7 +144,14 @@ function textOf(el, cs) {
   ) {
     return el.value ? { text: el.value, color: cs.webkitTextFillColor } : null;
   }
-  const text = [...el.childNodes]
+  if (el.shadowRoot) {
+    return null;
+  }
+  const text = [
+    ...(el.localName == "slot"
+      ? el.assignedNodes({ flatten: true })
+      : el.childNodes),
+  ]
     .filter(n => n.nodeType == 3)
     .map(n => n.textContent)
     .join("")
