@@ -12,19 +12,22 @@
 // the |ssl_sig_rsa_pss_*| defines alias, meaning we will not currently accept
 // any RSA DC.
 
-#define FOR_EACH_ENABLED_SIGNATURE_SCHEME(SCHEME)             \
-  SCHEME(ssl_sig_mldsa44, "ML-DSA-44")                        \
-  SCHEME(ssl_sig_mldsa65, "ML-DSA-65")                        \
-  SCHEME(ssl_sig_mldsa87, "ML-DSA-87")                        \
-  SCHEME(ssl_sig_ecdsa_secp256r1_sha256, "ECDSA-P256-SHA256") \
-  SCHEME(ssl_sig_ecdsa_secp384r1_sha384, "ECDSA-P384-SHA384") \
-  SCHEME(ssl_sig_ecdsa_secp521r1_sha512, "ECDSA-P521-SHA512") \
-  SCHEME(ssl_sig_rsa_pss_rsae_sha256, "RSA-PSS-SHA256")       \
-  SCHEME(ssl_sig_rsa_pss_rsae_sha384, "RSA-PSS-SHA384")       \
-  SCHEME(ssl_sig_rsa_pss_rsae_sha512, "RSA-PSS-SHA512")       \
-  SCHEME(ssl_sig_rsa_pkcs1_sha256, "RSA-PKCS1-SHA256")        \
-  SCHEME(ssl_sig_rsa_pkcs1_sha384, "RSA-PKCS1-SHA384")        \
-  SCHEME(ssl_sig_rsa_pkcs1_sha512, "RSA-PKCS1-SHA512")        \
-  SCHEME(ssl_sig_ecdsa_sha1, "ECDSA-SHA1")                    \
-  SCHEME(ssl_sig_rsa_pkcs1_sha1, "RSA-PKCS1-SHA1")
+#define FOR_EACH_ENABLED_SIGNATURE_SCHEME(SCHEME)                         \
+  SCHEME(ssl_sig_mldsa44, "ML-DSA-44", Mldsa44)                           \
+  SCHEME(ssl_sig_mldsa65, "ML-DSA-65", Mldsa65)                           \
+  SCHEME(ssl_sig_mldsa87, "ML-DSA-87", Mldsa87)                           \
+  SCHEME(ssl_sig_ecdsa_secp256r1_sha256, "ECDSA-P256-SHA256",             \
+         EcdsaSecp256r1Sha256)                                            \
+  SCHEME(ssl_sig_ecdsa_secp384r1_sha384, "ECDSA-P384-SHA384",             \
+         EcdsaSecp384r1Sha384)                                            \
+  SCHEME(ssl_sig_ecdsa_secp521r1_sha512, "ECDSA-P521-SHA512",             \
+         EcdsaSecp521r1Sha512)                                            \
+  SCHEME(ssl_sig_rsa_pss_rsae_sha256, "RSA-PSS-SHA256", RsaPssRsaeSha256) \
+  SCHEME(ssl_sig_rsa_pss_rsae_sha384, "RSA-PSS-SHA384", RsaPssRsaeSha384) \
+  SCHEME(ssl_sig_rsa_pss_rsae_sha512, "RSA-PSS-SHA512", RsaPssRsaeSha512) \
+  SCHEME(ssl_sig_rsa_pkcs1_sha256, "RSA-PKCS1-SHA256", RsaPkcs1Sha256)    \
+  SCHEME(ssl_sig_rsa_pkcs1_sha384, "RSA-PKCS1-SHA384", RsaPkcs1Sha384)    \
+  SCHEME(ssl_sig_rsa_pkcs1_sha512, "RSA-PKCS1-SHA512", RsaPkcs1Sha512)    \
+  SCHEME(ssl_sig_ecdsa_sha1, "ECDSA-SHA1", EcdsaSha1)                     \
+  SCHEME(ssl_sig_rsa_pkcs1_sha1, "RSA-PKCS1-SHA1", RsaPkcs1Sha1)
 #endif

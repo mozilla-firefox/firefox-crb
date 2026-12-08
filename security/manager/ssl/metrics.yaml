@@ -242,6 +242,37 @@ tls:
       - seceng-telemetry@mozilla.com
     expires: never
 
+  signature_scheme:
+    type: labeled_counter
+    description: >
+      Signature scheme used to authenticate the full TLS handshake. See
+      SSLSignatureScheme in sslt.h and EnabledSignatureSchemes.h.
+    labels:
+      - none
+      - rsa_pkcs1_sha1md5
+      - mldsa44
+      - mldsa65
+      - mldsa87
+      - ecdsa_secp256r1_sha256
+      - ecdsa_secp384r1_sha384
+      - ecdsa_secp521r1_sha512
+      - rsa_pss_rsae_sha256
+      - rsa_pss_rsae_sha384
+      - rsa_pss_rsae_sha512
+      - rsa_pkcs1_sha256
+      - rsa_pkcs1_sha384
+      - rsa_pkcs1_sha512
+      - ecdsa_sha1
+      - rsa_pkcs1_sha1
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2054587
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2054587
+    notification_emails:
+      - seceng-telemetry@mozilla.com
+      - dkeeler@mozilla.com
+    expires: never
+
 cert_compression:
     failures:
       type: labeled_counter

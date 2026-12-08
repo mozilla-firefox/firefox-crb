@@ -794,17 +794,17 @@ nsCString getSignatureName(uint32_t aSignatureScheme) {
       signatureName = "RSA-PKCS1-SHA1MD5"_ns;
       break;
 
-#define ENABLED_SCHEME(SCHEME, NAME) \
-  case SCHEME:                       \
-    signatureName = NAME##_ns;       \
+#define ENABLED_SCHEME(SCHEME, NAME, _) \
+  case SCHEME:                          \
+    signatureName = NAME##_ns;          \
     break;
 
       FOR_EACH_ENABLED_SIGNATURE_SCHEME(ENABLED_SCHEME);
 
 #undef ENABLED_SCHEME
 
-    // All other groups are not enabled in Firefox. See sEnabledSignatureSchemes
-    // in nsNSSIOLayer.cpp.
+    // All other signature schemes are not enabled in Firefox. See
+    // sEnabledSignatureSchemes in nsNSSIOLayer.cpp.
     default:
       // This really shouldn't happen!
       MOZ_ASSERT_UNREACHABLE("Invalid signature scheme.");
@@ -1097,6 +1097,30 @@ glean::tls::AuthEcdsaCurveLabel AuthCurveLabelFromBitLength(
   }
 }
 
+glean::tls::SignatureSchemeLabel SignatureSchemeToLabel(
+    SSLSignatureScheme signatureScheme) {
+  switch (signatureScheme) {
+    case ssl_sig_none:
+      return glean::tls::SignatureSchemeLabel::eNone;
+    case ssl_sig_rsa_pkcs1_sha1md5:
+      return glean::tls::SignatureSchemeLabel::eRsaPkcs1Sha1md5;
+
+#define ENABLED_SCHEME(SCHEME, _, GLEAN_NAME) \
+  case SCHEME:                                \
+    return glean::tls::SignatureSchemeLabel::e##GLEAN_NAME;
+
+      FOR_EACH_ENABLED_SIGNATURE_SCHEME(ENABLED_SCHEME);
+
+#undef ENABLED_SCHEME
+
+    // All other signature schemes are not enabled in Firefox. See
+    // sEnabledSignatureSchemes in nsNSSIOLayer.cpp.
+    default:
+      MOZ_ASSERT_UNREACHABLE("unhandled or invalid signature scheme");
+      return glean::tls::SignatureSchemeLabel::e__Other__;
+  }
+}
+
 void HandshakeCallback(PRFileDesc* fd, void* client_data) {
   // Do the bookkeeping that needs to be done after the
   // server's ServerHello...ServerHelloDone have been processed, but that
@@ -1162,6 +1186,10 @@ void HandshakeCallback(PRFileDesc* fd, void* client_data) {
           .EnumGet(AuthCurveLabelFromBitLength(channelInfo.authKeyBits))
           .Add();
     }
+
+    glean::tls::signature_scheme
+        .EnumGet(SignatureSchemeToLabel(channelInfo.signatureScheme))
+        .Add();
   }
 
   PRBool siteSupportsSafeRenego;
