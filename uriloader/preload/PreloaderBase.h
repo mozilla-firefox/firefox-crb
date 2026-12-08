@@ -124,6 +124,15 @@ class PreloaderBase : public SupportsWeakPtr, public nsISupports {
   const nsTArray<RedirectRecord>& Redirects() { return mRedirectRecords; }
 
   void SetForEarlyHints() { mIsEarlyHintsPreload = true; }
+  // The parent found the preload in the document, rather than the document
+  // asking for it, so it isn't warned about when unused, and is only counted
+  // once its element uses it, as the element's own load would be.  Call
+  // before NotifyOpen.
+  void SetForDocumentHint() {
+    mIsDocumentHint = true;
+    CancelUsageTimer();
+  }
+  bool IsDocumentHint() const { return mIsDocumentHint; }
 
  protected:
   virtual ~PreloaderBase();
@@ -188,6 +197,9 @@ class PreloaderBase : public SupportsWeakPtr, public nsISupports {
 
   // True when this is used to Early Hints preload.
   bool mIsEarlyHintsPreload = false;
+
+  // True for a preload the parent found in the document.
+  bool mIsDocumentHint = false;
 
   // Emplaced when the data delivery has finished, in NotifyStop, holds the
   // result of the load.

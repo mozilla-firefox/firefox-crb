@@ -1321,6 +1321,10 @@ nsresult Loader::LoadSheet(SheetLoadData& aLoadData, SheetState aSheetState,
   SheetLoadDataHashKey key(aLoadData);
 
   auto preloadKey = PreloadHashKey::CreateAsStyle(aLoadData);
+  if (aEarlyHintPreloaderId && mDocument &&
+      !mDocument->EarlyHintInitiatorType(aEarlyHintPreloaderId).IsEmpty()) {
+    aLoadData.SetForDocumentHint();
+  }
   if (mSheets) {
     if (MaybeDeferLoad(aLoadData, aSheetState, aPendingLoad, key)) {
       return NS_OK;
@@ -1900,7 +1904,8 @@ nsLiteralString SheetLoadData::InitiatorTypeString() {
   MOZ_ASSERT(mURI, "Inline sheet doesn't have the initiator type string");
 
   if (mPreloadKind == StylePreloadKind::FromEarlyHintsHeader) {
-    return u"early-hints"_ns;
+    // A hint the parent found in the document is reported as its <link>.
+    return IsDocumentHint() ? u"link"_ns : u"early-hints"_ns;
   }
 
   if (mParentData) {
