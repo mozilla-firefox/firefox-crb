@@ -117,22 +117,6 @@ static bool GetInlinableNumber(ParseNode* node, double* initialValue) {
   return true;
 }
 
-// FunctionScriptEmitter::prepareForParameters() emits inlined fields before the
-// body scopes are entered, so only the function scope can hide the class name.
-static bool ConstructorDeclaresName(FunctionBox* ctorbox,
-                                    TaggedParserAtomIndex name) {
-  auto* data = ctorbox->functionScopeBindings();
-  if (!data) {
-    return false;
-  }
-  for (const auto& binding : GetScopeDataTrailingNames(data)) {
-    if (binding.name() == name) {
-      return true;
-    }
-  }
-  return false;
-}
-
 static bool IsClassName(ParseNode& node, TaggedParserAtomIndex className) {
   return className && node.isKind(ParseNodeKind::Name) &&
          node.as<NameNode>().name() == className;
@@ -8094,31 +8078,15 @@ bool GeneralParser<ParseHandler, Unit>::finishClassConstructor(
       const auto& fields = classInitializedMembers.inlinableFields;
       MOZ_ASSERT(fields.length() <= classInitializedMembers.instanceFields);
 
-      // A constructor binding with the same name as the class would hide the
-      // class from a static read, so stop before the first one. Inlined
-      // fields must stay a prefix: .initializers is indexed by skipping them.
-      size_t numInlined = fields.length();
-      if (ConstructorDeclaresName(ctorbox, className)) {
-        for (size_t i = 0; i < fields.length(); i++) {
-          if (fields[i].value.template is<InlinedStaticRead>()) {
-            numInlined = i;
-            break;
-          }
-        }
+      InlinedField* copy =
+          this->alloc_.template newArrayUninitialized<InlinedField>(
+              fields.length());
+      if (!copy) {
+        js::ReportOutOfMemory(fc_);
+        return false;
       }
-
-      if (numInlined > 0) {
-        InlinedField* copy =
-            this->alloc_.template newArrayUninitialized<InlinedField>(
-                numInlined);
-        if (!copy) {
-          js::ReportOutOfMemory(fc_);
-          return false;
-        }
-        std::uninitialized_copy(fields.begin(), fields.begin() + numInlined,
-                                copy);
-        inlinedFields = mozilla::Span(copy, numInlined);
-      }
+      std::uninitialized_copy(fields.begin(), fields.end(), copy);
+      inlinedFields = mozilla::Span(copy, fields.length());
     }
     MemberInitializers initializers(
         hasPrivateBrand,

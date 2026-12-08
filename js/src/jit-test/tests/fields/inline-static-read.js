@@ -192,6 +192,40 @@ function checkConstructorDeclaresName() {
   assertEq(new DirectEval().e, 2);
 }
 
+function checkFieldsAfterHiddenStaticRead() {
+  class A {
+    static x = 1;
+    static #p = 2;
+    a = 1;
+    b = A.x;
+    #c = A.#p;
+    d = 3;
+    constructor(A) {
+      this.param = A;
+    }
+    getC() {
+      return this.#c;
+    }
+  }
+  const o = new A("arg");
+  assertEq(JSON.stringify(Object.keys(o)), '["a","b","d","param"]');
+  assertEq(o.a, 1);
+  assertEq(o.b, 1);
+  assertEq(o.getC(), 2);
+  assertEq(o.d, 3);
+  assertEq(o.param, "arg");
+
+  const E = class Inner {
+    static x = 4;
+    y = Inner.x;
+    constructor(Inner) {
+      this.p = Inner;
+    }
+  };
+  assertEq(new E(null).y, 4);
+  assertEq(new E(null).p, null);
+}
+
 function checkGetterOrder() {
   class G {
     static get g() {
@@ -281,6 +315,7 @@ for (let i = 0; i < 50; i++) {
   checkStaticChangesAreSeen();
   checkInnerBinding();
   checkConstructorDeclaresName();
+  checkFieldsAfterHiddenStaticRead();
   checkGetterOrder();
   checkThrowingGetter();
   checkSubclassReadsOwnClass();
