@@ -11,6 +11,8 @@ permalink: /changelog/
     * Added `LoginDelegate.onSelectLogin`, invoked when a login is selected from the select login prompt before it is filled, e.g. to ask the user to authenticate first. [Bug 2081840](https://bugzilla.mozilla.org/show_bug.cgi?id=2081840)
 * **service-nimbus**
   * ⚠️ **Breaking change**: Removed the `microsurvey` metrics and `NimbusMessagingControllerInterface.onMicrosurveyCompleted`, `onMicrosurveyShown`, `onMicrosurveyPrivacyNoticeTapped`, `onMicrosurveyDismissed`, `onMicrosurveySentConfirmationShown` and `onMicrosurveyStarted`. Apps define and record the microsurvey telemetry themselves, and use `onMessageClicked` and `onMessageDismissed` to record that a microsurvey was completed or dismissed. [Bug XXX](https://bugzilla.mozilla.org/show_bug.cgi?id=XXX)
+* **service-firefox-accounts**
+    * 🆕 Added `FxaAccountManager.connectSync` and `FxaAccountManager.disconnectSync` to connect and disconnect sync on this device. [Bug 2094119](https://bugzilla.mozilla.org/show_bug.cgi?id=2094119)
 
 # 163.0
 * **compose-base**
