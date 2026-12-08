@@ -137,6 +137,17 @@ void IonIC::trace(JSTracer* trc, IonScript* ionScript) {
   MOZ_ASSERT(nextCodeRaw == fallbackAddr(ionScript));
 }
 
+void IonIC::traceWeak(JSTracer* trc, IonScript* ionScript) {
+  mozilla::DebugOnly<uint8_t*> nextCodeRaw = codeRaw_;
+  for (IonICStub* stub = firstStub_; stub; stub = stub->next()) {
+    TraceWeakCacheIRStub(trc, stub, stub->stubInfo());
+
+    nextCodeRaw = stub->nextCodeRaw();
+  }
+
+  MOZ_ASSERT(nextCodeRaw == fallbackAddr(ionScript));
+}
+
 // This helper handles ICState updates/transitions while attaching CacheIR
 // stubs.
 template <typename IRGenerator, typename... Args>
