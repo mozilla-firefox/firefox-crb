@@ -1,0 +1,36 @@
+/* -*- Mode: C++; tab-width: 2; indent-tabs-mode: nil; c-basic-offset: 2 -*-
+ *
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "nsISupports.idl"
+
+[scriptable, uuid(5cbc2b7a-9d93-4700-8b52-e06e21f49f6a)]
+interface nsIStoreUpdate : nsISupports {
+  /**
+   * The Microsoft Store product ID of the running app, or an empty string if
+   * the Store didn't provide one.
+   */
+  readonly attribute AString storeProductId;
+};
+
+[scriptable, function, uuid(f5349e43-93e9-43f1-b020-7bbb21a0aa8b)]
+interface nsIStoreUpdateCheckCallback : nsISupports {
+  /**
+   * @param aUpdate
+   *        The available update, or null if there is none or the check failed.
+   * @param aStatus
+   *        NS_OK if the Microsoft Store could be asked for updates.
+   */
+  void callback(in nsIStoreUpdate aUpdate, in nsresult aStatus);
+};
+
+[scriptable, uuid(dcfce915-5287-4be0-968b-01645a894e64)]
+interface nsIStoreUpdateService : nsISupports {
+  /**
+   * Asks the Microsoft Store whether an update to the running app package is
+   * available.
+   */
+  void checkForUpdate(in nsIStoreUpdateCheckCallback aCallback);
+};
