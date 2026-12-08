@@ -7,7 +7,6 @@ package org.mozilla.fenix.settings.account
 import android.content.Intent
 import android.os.Looper
 import androidx.core.net.toUri
-import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -33,7 +32,7 @@ class AuthIntentReceiverActivityTest {
         val activity = controller.get()
         every { activity.components.settings.lastKnownMode.isPrivate } returns false
         every { activity.components.intentProcessors.authCustomTabIntentProcessor } returns
-            mockk { coEvery { process(any()) } returns true }
+            mockk { every { process(any()) } returns true }
 
         controller.create()
         shadowOf(Looper.getMainLooper()).idle()

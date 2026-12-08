@@ -13,8 +13,6 @@ import androidx.test.espresso.intent.matcher.IntentMatchers.hasComponent
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasExtra
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasExtraWithKey
 import io.mockk.Runs
-import io.mockk.coEvery
-import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -85,7 +83,7 @@ class IntentReceiverActivityTest {
         every { fenixOnboarding.userHasBeenOnboarded() } returns true
         every { settings.onboardingFeatureEnabled } returns true
 
-        coEvery { intentProcessors.intentProcessor.process(any()) } returns true
+        every { intentProcessors.intentProcessor.process(any()) } returns true
     }
 
     @Test
@@ -112,8 +110,8 @@ class IntentReceiverActivityTest {
         val intent = Intent("", uri)
         assertNull(Events.openedLink.testGetValue())
 
-        coEvery { intentProcessors.intentProcessor.process(any()) } returns false
-        coEvery { intentProcessors.externalDeepLinkIntentProcessor.process(any()) } returns true
+        every { intentProcessors.intentProcessor.process(any()) } returns false
+        every { intentProcessors.externalDeepLinkIntentProcessor.process(any()) } returns true
 
         val activity = Robolectric.buildActivity(IntentReceiverActivity::class.java, intent).get()
         attachMocks(activity)
@@ -135,8 +133,8 @@ class IntentReceiverActivityTest {
             intent.action = NewTabShortcutIntentProcessor.ACTION_OPEN_PRIVATE_TAB
             assertNull(Events.openedLink.testGetValue())
 
-            coEvery { intentProcessors.intentProcessor.process(intent) } returns false
-            coEvery { intentProcessors.customTabIntentProcessor.process(intent) } returns false
+            every { intentProcessors.intentProcessor.process(intent) } returns false
+            every { intentProcessors.customTabIntentProcessor.process(intent) } returns false
             val activity = Robolectric.buildActivity(IntentReceiverActivity::class.java, intent).get()
             attachMocks(activity)
             activity.processIntent(intent)
@@ -169,8 +167,8 @@ class IntentReceiverActivityTest {
             intent.action = NewTabShortcutIntentProcessor.ACTION_OPEN_PRIVATE_TAB
             assertNull(Events.openedLink.testGetValue())
 
-            coEvery { intentProcessors.intentProcessor.process(intent) } returns false
-            coEvery { intentProcessors.customTabIntentProcessor.process(intent) } returns false
+            every { intentProcessors.intentProcessor.process(intent) } returns false
+            every { intentProcessors.customTabIntentProcessor.process(intent) } returns false
             val activity = Robolectric.buildActivity(IntentReceiverActivity::class.java, intent).get()
             attachMocks(activity)
             activity.processIntent(intent)
@@ -231,8 +229,8 @@ class IntentReceiverActivityTest {
 
         every { settings.openLinksInAPrivateTab } returns true
 
-        coEvery { intentProcessors.intentProcessor.process(any()) } returns false
-        coEvery { intentProcessors.privateIntentProcessor.process(any()) } returns true
+        every { intentProcessors.intentProcessor.process(any()) } returns false
+        every { intentProcessors.privateIntentProcessor.process(any()) } returns true
 
         val intent = Intent()
         val activity = Robolectric.buildActivity(IntentReceiverActivity::class.java, intent).get()
@@ -259,8 +257,8 @@ class IntentReceiverActivityTest {
         attachMocks(activity)
         activity.processIntent(intent)
 
-        coVerify(exactly = 0) { intentProcessors.privateIntentProcessor.process(intent) }
-        coVerify { intentProcessors.intentProcessor.process(intent) }
+        verify(exactly = 0) { intentProcessors.privateIntentProcessor.process(intent) }
+        verify { intentProcessors.intentProcessor.process(intent) }
         assertNotNull(Events.openedLink.testGetValue())
     }
 
@@ -268,8 +266,8 @@ class IntentReceiverActivityTest {
     fun `process intent with launchLinksInPrivateTab set to false but with external flag`() = runTest {
         assertNull(Events.openedLink.testGetValue())
 
-        coEvery { intentProcessors.intentProcessor.process(any()) } returns false
-        coEvery { intentProcessors.privateIntentProcessor.process(any()) } returns true
+        every { intentProcessors.intentProcessor.process(any()) } returns false
+        every { intentProcessors.privateIntentProcessor.process(any()) } returns true
 
         val intent = Intent()
         intent.putExtra(HomeActivity.PRIVATE_BROWSING_MODE, true)
@@ -293,16 +291,16 @@ class IntentReceiverActivityTest {
     fun `process custom tab intent`() = runTest {
         assertNull(Events.openedLink.testGetValue())
         val intent = Intent()
-        coEvery { intentProcessors.intentProcessor.process(intent) } returns false
-        coEvery { intentProcessors.customTabIntentProcessor.process(intent) } returns true
+        every { intentProcessors.intentProcessor.process(intent) } returns false
+        every { intentProcessors.customTabIntentProcessor.process(intent) } returns true
         assertNull(Events.openedLink.testGetValue())
 
         val activity = Robolectric.buildActivity(IntentReceiverActivity::class.java, intent).get()
         attachMocks(activity)
         activity.processIntent(intent)
 
-        coVerify(exactly = 0) { intentProcessors.privateCustomTabIntentProcessor.process(intent) }
-        coVerify { intentProcessors.customTabIntentProcessor.process(intent) }
+        verify(exactly = 0) { intentProcessors.privateCustomTabIntentProcessor.process(intent) }
+        verify { intentProcessors.customTabIntentProcessor.process(intent) }
 
         assertEquals(ExternalAppBrowserActivity::class.java.name, intent.component!!.className)
         assertTrue(intent.getBooleanExtra(HomeActivity.OPEN_TO_BROWSER, false))
@@ -315,15 +313,15 @@ class IntentReceiverActivityTest {
         every { settings.openLinksInAPrivateTab } returns true
 
         val intent = Intent()
-        coEvery { intentProcessors.privateCustomTabIntentProcessor.process(intent) } returns true
+        every { intentProcessors.privateCustomTabIntentProcessor.process(intent) } returns true
 
         val activity = Robolectric.buildActivity(IntentReceiverActivity::class.java, intent).get()
         attachMocks(activity)
         activity.processIntent(intent)
 
         val normalProcessor = intentProcessors.customTabIntentProcessor
-        coVerify(exactly = 0) { normalProcessor.process(intent) }
-        coVerify { intentProcessors.privateCustomTabIntentProcessor.process(intent) }
+        verify(exactly = 0) { normalProcessor.process(intent) }
+        verify { intentProcessors.privateCustomTabIntentProcessor.process(intent) }
 
         assertEquals(ExternalAppBrowserActivity::class.java.name, intent.component!!.className)
         assertTrue(intent.getBooleanExtra(HomeActivity.OPEN_TO_BROWSER, false))
@@ -399,8 +397,8 @@ class IntentReceiverActivityTest {
             )
             assertTrue(activity.isFinishing)
             assertNull(Events.openedLink.testGetValue())
-            coVerify(exactly = 0) { intentProcessors.intentProcessor.process(any()) }
-            coVerify(exactly = 0) { intentProcessors.customTabIntentProcessor.process(any()) }
+            verify(exactly = 0) { intentProcessors.intentProcessor.process(any()) }
+            verify(exactly = 0) { intentProcessors.customTabIntentProcessor.process(any()) }
         }
 
     @Test
@@ -438,7 +436,7 @@ class IntentReceiverActivityTest {
             activity.processIntent(intent)
 
             assertNull(SyncAuth.pairingLinkOpened.testGetValue())
-            coVerify { intentProcessors.intentProcessor.process(any()) }
+            verify { intentProcessors.intentProcessor.process(any()) }
             assertThat(
                 shadowOf(activity).peekNextStartedActivity(),
                 not(hasComponent(AuthIntentReceiverActivity::class.java.name)),
@@ -476,7 +474,7 @@ class IntentReceiverActivityTest {
             assertEquals(HomeActivity::class.java.name, actualIntent.component?.className)
             assertNull(actualIntent.data)
             assertTrue(activity.isFinishing)
-            coVerify(exactly = 0) { intentProcessors.intentProcessor.process(any()) }
+            verify(exactly = 0) { intentProcessors.intentProcessor.process(any()) }
         }
 
     @Test
@@ -527,7 +525,7 @@ class IntentReceiverActivityTest {
             val actualIntent = shadowOf(activity).peekNextStartedActivity()
             assertEquals(HomeActivity::class.java.name, actualIntent.component?.className)
             assertEquals(url, actualIntent.dataString)
-            coVerify { intentProcessors.intentProcessor.process(any()) }
+            verify { intentProcessors.intentProcessor.process(any()) }
         }
 
     private fun attachMocks(activity: Activity) {
@@ -541,7 +539,7 @@ class IntentReceiverActivityTest {
 
     private inline fun <reified T : IntentProcessor> mockIntentProcessor(): T {
         return mockk {
-            coEvery { process(any()) } returns false
+            every { process(any()) } returns false
         }
     }
 }
