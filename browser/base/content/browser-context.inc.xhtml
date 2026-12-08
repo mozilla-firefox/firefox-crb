@@ -138,6 +138,10 @@
                 data-l10n-id="main-context-menu-copy-clean-link"
                 hidden="true"
                 />
+      <menuitem id="context-copyOriginalLink"
+                data-l10n-id="main-context-menu-copy-original-link"
+                hidden="true"
+                />
       <menuseparator id="context-sep-copylink"/>
       <menuitem id="context-savelink"
                 data-l10n-id="main-context-menu-save-link"
@@ -306,7 +310,7 @@
       <menuitem id="context-undo"
                 data-l10n-id="text-action-undo"
                 command="cmd_undo"
-                intended-duplicate-accesskey="context-stripOnShareLink"/>
+                intended-duplicate-accesskey="context-stripOnShareLink context-copyOriginalLink"/>
       <menuitem id="context-redo"
                 data-l10n-id="text-action-redo"
                 command="cmd_redo"
@@ -347,7 +351,7 @@
       <menuseparator id="context-sep-selectall"/>
       <menuitem id="context-remove-highlight"
                 data-l10n-id="text-action-remove-highlight-2"
-                intended-duplicate-accesskey="context-copy-link-to-highlight"
+                intended-duplicate-accesskey="context-copy-link-to-highlight context-copy-clean-link-to-highlight"
                 />
       <menuseparator id="context-sep-highlights"/>
 
@@ -410,6 +414,11 @@
       <menuitem id="context-copy-clean-link-to-highlight"
                 data-l10n-id="text-action-copy-clean-link-to-highlight-2"
                 intended-duplicate-accesskey="context-savelink"
+                />
+      <menuitem id="context-copy-original-link-to-highlight"
+                data-l10n-id="text-action-copy-original-link-to-highlight"
+                intended-duplicate-accesskey="context-savelink"
+                hidden="true"
                 />
 
       <menuseparator id="frame-sep"/>

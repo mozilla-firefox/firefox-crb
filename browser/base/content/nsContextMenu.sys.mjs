@@ -78,6 +78,12 @@ XPCOMUtils.defineLazyPreferenceGetter(
   "privacy.query_stripping.strip_on_share.enabled",
   false
 );
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "DEFAULT_CLEAN_COPY",
+  "privacy.query_stripping.strip_on_share.default_clean_copy",
+  false
+);
 
 XPCOMUtils.defineLazyPreferenceGetter(
   lazy,
@@ -439,15 +445,43 @@ export class nsContextMenu {
       ) &&
       (this.hasTextFragments || this.isContentSelected) &&
       !this.onLink;
-    this.showItem("context-copy-link-to-highlight", shouldShow);
+    let cleanByDefault = lazy.STRIP_ON_SHARE_ENABLED && lazy.DEFAULT_CLEAN_COPY;
+    this.showItem(
+      "context-copy-link-to-highlight",
+      shouldShow && !cleanByDefault
+    );
     this.showItem(
       "context-copy-clean-link-to-highlight",
       shouldShow && lazy.STRIP_ON_SHARE_ENABLED
     );
+    this.showItem(
+      "context-copy-original-link-to-highlight",
+      shouldShow && cleanByDefault
+    );
 
-    // disables both options by default, while API tries to build a text fragment
+    let cleanHighlightItem = this.document.getElementById(
+      "context-copy-clean-link-to-highlight"
+    );
+    let cleanHighlightL10nId = cleanByDefault
+      ? "text-action-copy-link-to-highlight-2"
+      : "text-action-copy-clean-link-to-highlight-2";
+    if (
+      cleanHighlightItem.getAttribute("data-l10n-id") != cleanHighlightL10nId
+    ) {
+      this.document.l10n.setAttributes(
+        cleanHighlightItem,
+        cleanHighlightL10nId
+      );
+    }
+
+    // disables all options by default, while API tries to build a text fragment
     this.setItemAttr("context-copy-link-to-highlight", "disabled", true);
     this.setItemAttr("context-copy-clean-link-to-highlight", "disabled", true);
+    this.setItemAttr(
+      "context-copy-original-link-to-highlight",
+      "disabled",
+      true
+    );
 
     // Only show remove option if there are text fragments on the page.
     this.showItem("context-sep-highlights", this.hasTextFragments);
@@ -460,6 +494,11 @@ export class nsContextMenu {
     // enable menu items when a text fragment can be built
     if (this.textFragmentURL) {
       this.setItemAttr("context-copy-link-to-highlight", "disabled", null);
+      this.setItemAttr(
+        "context-copy-original-link-to-highlight",
+        "disabled",
+        null
+      );
       let link = this.getLinkURI(this.textFragmentURL);
       let disabledAttr = this.#canStripParams(link) ? null : true;
       this.setItemAttr(
@@ -1141,26 +1180,60 @@ export class nsContextMenu {
     // Copy phone link depends on whether we're on a phone link.
     this.showItem("context-copyphone", this.onTelLink);
 
+    // Showing "Copy Clean link" depends on whether the strip-on-share feature is enabled
+    // and the user is selecting a valid link to be stripped
+    let canOfferCleanCopy =
+      lazy.STRIP_ON_SHARE_ENABLED &&
+      (this.onLink || this.onPlainTextLink) &&
+      !this.onMailtoLink &&
+      !this.onTelLink &&
+      !this.onMozExtLink &&
+      !this.isSecureAboutPage();
+    let canStrip = this.#canStripParams();
+    let cleanByDefault = canOfferCleanCopy && lazy.DEFAULT_CLEAN_COPY;
+
     // Copy link location depends on whether we're on a non-mailto link.
+    // When cleaning is the default, "Copy Link" is the strip item instead.
     this.showItem(
       "context-copylink",
-      this.onLink && !this.onMailtoLink && !this.onTelLink
+      this.onLink && !this.onMailtoLink && !this.onTelLink && !cleanByDefault
     );
 
-    // Showing "Copy Clean link" depends on whether the strip-on-share feature is enabled
-    // and the user is selecting a URL
-    this.showItem(
-      "context-stripOnShareLink",
-      lazy.STRIP_ON_SHARE_ENABLED &&
-        (this.onLink || this.onPlainTextLink) &&
-        !this.onMailtoLink &&
-        !this.onTelLink &&
-        !this.onMozExtLink &&
-        !this.isSecureAboutPage()
+    this.showItem("context-stripOnShareLink", canOfferCleanCopy);
+    this.showItem("context-copyOriginalLink", cleanByDefault);
+
+    // id= context-stripOnShareLink, data-l10n-id= main-context-menu-copy-clean-link , label = Copy Clean Link
+    let stripOnShareItem = this.document.getElementById(
+      "context-stripOnShareLink"
     );
 
-    let disabledAttr = this.#canStripParams() ? null : true;
-    this.setItemAttr("context-stripOnShareLink", "disabled", disabledAttr);
+    // If Default Copy Clean Link is on, show label "Copy Link", otherwise show "Copy Clean Link"
+    let stripOnShareItemL10nId;
+
+    if (cleanByDefault) {
+      stripOnShareItemL10nId = "main-context-menu-copy-link-simple";
+    } else {
+      stripOnShareItemL10nId = "main-context-menu-copy-clean-link";
+    }
+    // First right-click sets the label, every subsequent one compares two strings and does nothing
+    // If the label the element has now is different from the label it should have, update the label
+    if (
+      stripOnShareItem.getAttribute("data-l10n-id") != stripOnShareItemL10nId
+    ) {
+      this.document.l10n.setAttributes(
+        stripOnShareItem,
+        stripOnShareItemL10nId
+      );
+    }
+
+    if (canStrip) {
+      this.setItemAttr("context-stripOnShareLink", "disabled", null);
+      // keep the original link enabled so the user can decide, copy clean link is set to default copy link anyway
+      this.setItemAttr("context-copyOriginalLink", "disabled", null);
+    } else {
+      this.setItemAttr("context-stripOnShareLink", "disabled", true);
+      this.setItemAttr("context-copyOriginalLink", "disabled", null);
+    }
 
     this.showItem("context-copyvideourl", this.onVideo);
     this.showItem("context-copyaudiourl", this.onAudio);
