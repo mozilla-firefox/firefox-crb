@@ -20,6 +20,10 @@ EXTRA_COMPONENTS += [
     "nsUpdateService.manifest",
 ]
 
+MOZ_SRC_FILES += [
+    "StoreUpdateChecker.sys.mjs",
+]
+
 EXTRA_JS_MODULES += [
     "AppUpdater.sys.mjs",
     "UpdateListener.sys.mjs",
