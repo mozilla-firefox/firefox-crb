@@ -106,9 +106,7 @@ add_task(async () => {
   // telemetry can race with the telemetry in the next test.
   // See Bug 1686836, Bug 1686894.
   await SpecialPowers.pushPrefEnv({
-    set: [
-      ["privacy.restrict3rdpartystorage.heuristic.recently_visited", false],
-    ],
+    set: [],
   });
 });
 
