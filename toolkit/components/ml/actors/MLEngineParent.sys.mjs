@@ -33,6 +33,7 @@ const lazy = XPCOMUtils.declareLazy({
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   ModelHub: "chrome://global/content/ml/ModelHub.sys.mjs",
   Progress: "chrome://global/content/ml/Utils.sys.mjs",
+  abortablePromise: "chrome://global/content/ml/Utils.sys.mjs",
   OPFS: "chrome://global/content/ml/OPFS.sys.mjs",
   BACKENDS: "chrome://global/content/ml/EngineProcess.sys.mjs",
   EngineProcess: "chrome://global/content/ml/EngineProcess.sys.mjs",
@@ -108,52 +109,6 @@ export class NotEnoughMemoryError extends Error {
   getDetails() {
     return `Required Memory: ${(this.requiredMemory / ONE_GiB).toFixed(2)} GiB, Available Memory: ${(this.availableMemory / ONE_GiB).toFixed(2)} GiB`;
   }
-}
-
-/**
- * Waits for a promise, rejecting with the signal's reason instead once the
- * signal aborts, so an abandoned caller doesn't stay queued behind it.
- *
- * @param {Promise<void>} promise
- * @param {?AbortSignal} signal
- * @returns {Promise<void>}
- */
-async function waitUnlessAborted(promise, signal) {
-  if (!signal) {
-    await promise;
-    return;
-  }
-  const { promise: settled, resolve, reject } = Promise.withResolvers();
-  const settle = { resolve, reject };
-  forwardSettlement(promise, settle);
-  const onAbort = () => settle.reject?.(signal.reason);
-  if (signal.aborted) {
-    onAbort();
-  } else {
-    signal.addEventListener("abort", onAbort, { once: true });
-  }
-  try {
-    await settled;
-  } finally {
-    signal.removeEventListener("abort", onAbort);
-    settle.resolve = settle.reject = null;
-  }
-}
-
-/**
- * Settles `settle` the way `promise` settles. The reaction holds only
- * `settle`, so a long-lived `promise` releases a caller that gave up, and its
- * abort reason, once `settle` is emptied. Defined outside async functions so
- * the reaction doesn't capture their scope.
- *
- * @param {Promise<void>} promise
- * @param {{resolve: ?Function, reject: ?Function}} settle
- */
-function forwardSettlement(promise, settle) {
-  promise.then(
-    value => settle.resolve?.(value),
-    error => settle.reject?.(error)
-  );
 }
 
 /**
@@ -377,14 +332,12 @@ export class MLEngineParent extends JSProcessActorParent {
       // Allow notifications callback changes even when reusing engine.
       this.notificationsCallback = notificationsCallback;
 
-      if (MLEngineParent.engineLocks.has(engineId)) {
-        // Wait for the existing lock to resolve
-        await waitUnlessAborted(
-          MLEngineParent.engineLocks.get(engineId),
-          abortSignal
-        );
-      }
+      await lazy.abortablePromise(
+        MLEngineParent.engineLocks.get(engineId),
+        abortSignal
+      );
       lock = Promise.withResolvers();
+
       MLEngineParent.engineLocks.set(engineId, lock.promise);
       this.#lastModelFileStep.delete(engineId);
       start = ChromeUtils.now();
@@ -1652,7 +1605,7 @@ export class MLEngine {
     };
     Services.obs.addObserver(shutdownObserver, "ipc:content-shutdown");
     try {
-      await waitUnlessAborted(newPortResolvers.promise, abortSignal);
+      await lazy.abortablePromise(newPortResolvers.promise, abortSignal);
       this.setEngineStatus("ready");
     } catch (error) {
       // If the resolver rejected for any other reason, still tidy up
