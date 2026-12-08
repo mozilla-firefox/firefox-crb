@@ -5,6 +5,7 @@
 if CONFIG["OS_TARGET"] != "Android":
     UNIFIED_SOURCES += [
         "TestJemalloc.cpp",
+        "TestJemallocBench.cpp",
     ]
 
     if CONFIG["MOZ_PHC"]:
