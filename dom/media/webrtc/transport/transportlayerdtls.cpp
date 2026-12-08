@@ -605,37 +605,56 @@ bool TransportLayerDtls::Setup() {
               "advertised, nor will the ML-KEM key share be sent.");
   }
 
+  // As in TLS and HTTP/3, send a P-384 key share ahead of x25519.
+  const bool send_p384 =
+      StaticPrefs::security_tls_client_hello_send_p384_keyshare();
+
   std::vector<SSLNamedGroup> namedGroups;
+  unsigned int additionalShares = 0;
 
   if (enable_mlkem && send_mlkem) {
-    // RFC 8446: client_shares:  A list of offered KeyShareEntry values in
-    // descending order of client preference.
-    // {ssl_grp_kem_mlkem768x25519}, {ssl_grp_ec_curve2551} key shared to be
-    // sent ML-KEM has the highest preference, so it's sent first.
-    namedGroups = {ssl_grp_kem_mlkem768x25519, ssl_grp_ec_curve25519,
-                   ssl_grp_ec_secp256r1,       ssl_grp_ec_secp384r1,
-                   ssl_grp_ffdhe_2048,         ssl_grp_ffdhe_3072};
-
-    if (SECSuccess != SSL_SendAdditionalKeyShares(ssl_fd.get(), 1)) {
-      MOZ_MTLOG(ML_ERROR, "Couldn't set up additional key shares");
-      return false;
+    // ML-KEM has the highest preference, so it's sent first.
+    if (send_p384) {
+      namedGroups = {ssl_grp_kem_mlkem768x25519, ssl_grp_ec_secp384r1,
+                     ssl_grp_ec_curve25519,      ssl_grp_ec_secp256r1,
+                     ssl_grp_ffdhe_2048,         ssl_grp_ffdhe_3072};
+      additionalShares = 2;
+    } else {
+      namedGroups = {ssl_grp_kem_mlkem768x25519, ssl_grp_ec_curve25519,
+                     ssl_grp_ec_secp256r1,       ssl_grp_ec_secp384r1,
+                     ssl_grp_ffdhe_2048,         ssl_grp_ffdhe_3072};
+      additionalShares = 1;
+    }
+  } else if (enable_mlkem && !send_mlkem) {
+    // ML-KEM is supported, but comes after the groups sent as key shares.
+    if (send_p384) {
+      namedGroups = {ssl_grp_ec_secp384r1,       ssl_grp_ec_curve25519,
+                     ssl_grp_kem_mlkem768x25519, ssl_grp_ec_secp256r1,
+                     ssl_grp_ffdhe_2048,         ssl_grp_ffdhe_3072};
+      additionalShares = 1;
+    } else {
+      namedGroups = {ssl_grp_ec_curve25519, ssl_grp_kem_mlkem768x25519,
+                     ssl_grp_ec_secp256r1,  ssl_grp_ec_secp384r1,
+                     ssl_grp_ffdhe_2048,    ssl_grp_ffdhe_3072};
+    }
+  } else {
+    // ML-KEM is disabled.
+    if (send_p384) {
+      namedGroups = {ssl_grp_ec_secp384r1, ssl_grp_ec_curve25519,
+                     ssl_grp_ec_secp256r1, ssl_grp_ffdhe_2048,
+                     ssl_grp_ffdhe_3072};
+      additionalShares = 1;
+    } else {
+      namedGroups = {ssl_grp_ec_curve25519, ssl_grp_ec_secp256r1,
+                     ssl_grp_ec_secp384r1, ssl_grp_ffdhe_2048,
+                     ssl_grp_ffdhe_3072};
     }
   }
-  // Else we don't send any additional key share
-  else if (enable_mlkem && !send_mlkem) {
-    // Here the order of the namedGroups is different than in the first if
-    // {ssl_grp_ec_curve25519} is first because it's the key share
-    // that will be sent by default
-    namedGroups = {ssl_grp_ec_curve25519, ssl_grp_kem_mlkem768x25519,
-                   ssl_grp_ec_secp256r1,  ssl_grp_ec_secp384r1,
-                   ssl_grp_ffdhe_2048,    ssl_grp_ffdhe_3072};
-  }
-  // ml_kem is disabled
-  // {ssl_grp_ec_curve25519} will be send as a default key_share
-  else {
-    namedGroups = {ssl_grp_ec_curve25519, ssl_grp_ec_secp256r1,
-                   ssl_grp_ec_secp384r1, ssl_grp_ffdhe_2048,
-                   ssl_grp_ffdhe_3072};
+
+  if (additionalShares && SECSuccess != SSL_SendAdditionalKeyShares(
+                                            ssl_fd.get(), additionalShares)) {
+    MOZ_MTLOG(ML_ERROR, "Couldn't set up additional key shares");
+    return false;
   }
 
   rv = SSL_NamedGroupConfig(ssl_fd.get(), namedGroups.data(),
