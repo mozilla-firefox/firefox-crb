@@ -5684,6 +5684,15 @@ void GCRuntime::collectNursery(JS::GCOptions options, JS::GCReason reason,
     nursery().disable();
   }
 
+#ifdef ENABLE_WASM_JSPI
+  // Free the stacks of wasm continuations that died in the nursery (see
+  // ContStackAllocator::sweepAfterMinorGC). This waits until the minor GC is
+  // over because freeing a stack terminates its Debugger.Frames, which reads
+  // and updates GC things.
+  JSContext* cx = rt->mainContextFromOwnThread();
+  cx->wasm().contStacks().freeDeadNurseryStacks(cx);
+#endif
+
   if (wasMarking) {
     resumeBackgroundMarking();
   }
