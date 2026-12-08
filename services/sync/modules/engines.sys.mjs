@@ -2204,8 +2204,12 @@ SyncEngine.prototype = {
    * remove any user data on other clients, but will force other clients to
    * start over as a first sync.
    */
-  async _deleteServerCollection() {
-    let response = await this.service.resource(this.engineURL).delete();
+  async _deleteServerCollection({ confirm = false } = {}) {
+    let res = this.service.resource(this.engineURL);
+    if (confirm) {
+      res.setHeader("X-Confirm-Delete", "1");
+    }
+    let response = await res.delete();
     if (response.status != 200 && response.status != 404) {
       throw response;
     }

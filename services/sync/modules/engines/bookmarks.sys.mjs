@@ -343,8 +343,8 @@ BookmarksEngine.prototype = {
       null,
       { reason: "bookmark-restore" }
     );
-    let assignedSyncID = await this.resetSyncID();
-    return assignedSyncID;
+    await this._deleteServerCollection({ confirm: true });
+    return this.resetLocalSyncID();
   },
 
   async getSyncID() {
