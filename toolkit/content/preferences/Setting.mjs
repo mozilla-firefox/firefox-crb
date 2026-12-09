@@ -395,7 +395,7 @@ export class Setting extends EventEmitter {
     }
   }
 
-  async disableControllingExtension() {
+  disableControllingExtension = async () => {
     if (
       this.controllingExtensionInfo.name &&
       this.controllingExtensionInfo.id
@@ -410,7 +410,7 @@ export class Setting extends EventEmitter {
         await addon.disable();
       }
     }
-  }
+  };
 
   _checkForControllingExtension = async () => {
     // Make sure all settings API modules are loaded
