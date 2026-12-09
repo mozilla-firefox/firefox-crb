@@ -88,6 +88,7 @@ class BaseCompileChecks(unittest.TestCase):
                     type='gcc',
                     compiler=os.path.abspath('/usr/bin/mockcc'),
                     wrapper=[],
+                    probe_wrapper=[],
                     language='C',
                 )
 
@@ -99,6 +100,7 @@ class BaseCompileChecks(unittest.TestCase):
                     type='gcc',
                     compiler=os.path.abspath('/usr/bin/mockcc'),
                     wrapper=[],
+                    probe_wrapper=[],
                     language='C',
                 )
 
@@ -110,6 +112,7 @@ class BaseCompileChecks(unittest.TestCase):
                     type='gcc',
                     compiler=os.path.abspath('/usr/bin/mockcc'),
                     wrapper=[],
+                    probe_wrapper=[],
                     language='C++',
                 )
 
@@ -121,6 +124,7 @@ class BaseCompileChecks(unittest.TestCase):
                     type='gcc',
                     compiler=os.path.abspath('/usr/bin/mockcc'),
                     wrapper=[],
+                    probe_wrapper=[],
                     language='C++',
                 )
         """
