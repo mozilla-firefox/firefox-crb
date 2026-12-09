@@ -41,6 +41,8 @@ def compiler_class(compiler, host_or_target):
                     flags.extend(ldflags)
                     return flags
 
+            lookahead.pure(flags)
+
             @depends(dependable(includes))
             def header(includes):
                 includes = includes or []
@@ -154,6 +156,28 @@ def compiler_class(compiler, host_or_target):
             # So, create a similar @depends function when it's not already one.
             if not isinstance(onerror, SandboxDependsFunction):
                 onerror = dependable(lambda: onerror)
+                lookahead.pure(onerror)
+
+            def prepare(compiler, flags, extra_flags, header, onerror, configure_cache):
+                flags = list(flags or [])
+                if is_target:
+                    flags += extra_flags
+                header = header or ""
+                if isinstance(header, (list, tuple)):
+                    header = "\n".join(header)
+                if header:
+                    header += "\n"
+
+                return prepare_compiler_check(
+                    configure_cache,
+                    [compiler.compiler] + compiler.flags,
+                    compiler.language,
+                    header + source,
+                    flags,
+                    wrapper=compiler.probe_wrapper,
+                )
+
+            check = namespace(prepare=prepare, prefetched={})
 
             @depends(
                 self,
@@ -165,36 +189,24 @@ def compiler_class(compiler, host_or_target):
                 when=when,
             )
             @checking_fn
-            def func(
-                compiler,
-                flags,
-                extra_flags,
-                header,
-                onerror,
-                configure_cache,
-            ):
-                flags = list(flags or [])
-                if is_target:
-                    flags += extra_flags
-                header = header or ""
-                if isinstance(header, (list, tuple)):
-                    header = "\n".join(header)
-                if header:
-                    header += "\n"
-
+            def func(compiler, flags, extra_flags, header, onerror, configure_cache):
+                prepared = prepare(
+                    compiler, flags, extra_flags, header, onerror, configure_cache
+                )
+                output = None
+                if not prepared.cached:
+                    output = check.prefetched.pop(compiler_check_key(prepared), None)
+                    if output is None:
+                        output = run_compiler_checks(prepared, lookahead.ready(check))
                 if (
-                    try_invoke_compiler(
-                        configure_cache,
-                        [compiler.compiler] + compiler.flags,
-                        compiler.language,
-                        header + source,
-                        flags,
-                        onerror=onerror,
-                        wrapper=compiler.probe_wrapper,
+                    finish_compiler_check(
+                        configure_cache, prepared, output, onerror=onerror
                     )
                     is not None
                 ):
                     return True
+
+            lookahead.register(func, check)
 
             return func
 
