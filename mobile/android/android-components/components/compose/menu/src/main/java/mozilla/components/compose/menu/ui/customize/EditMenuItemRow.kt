@@ -39,8 +39,14 @@ import mozilla.components.compose.menu.ui.utils.DISABLED_ALPHA
 import mozilla.components.compose.menu.ui.utils.DRAGGED_GROUP_ALPHA
 
 /**
+ * Key that matches no row, making the container skip the list's move and fade-out animations while rows change height
+ * by an animation of their own.
+ */
+private data object RowsAnimatingKey
+
+/**
  * A row of the list of the screen customizing the items of a menu section, which the user can drag if it is of an item
- * which is not an expanded item.
+ * which is not expanded or collapsing, while no expandable item animates.
  *
  * @param row What to show.
  * @param position Position in the list of the row.
@@ -49,8 +55,12 @@ import mozilla.components.compose.menu.ui.utils.DRAGGED_GROUP_ALPHA
  * @param actions What the rows do for accessibility services, when an expandable item is expanded or collapsed, and
  *   when the user long presses a drag handle.
  * @param isHighlighted Whether to highlight the row, as the one the open actions sheet acts on.
+ * @param expansionPart Window of its group's expansion in which this row, or the divider above its expandable item, is
+ *   revealed, if any.
+ * @param expansions Expansion animation state for the screen.
  * @param modifier The [Modifier] to be applied to the row.
  */
+@Suppress("LongParameterList")
 @Composable
 internal fun LazyItemScope.EditMenuItemRow(
     row: EditMenuItemsRow,
@@ -59,11 +69,14 @@ internal fun LazyItemScope.EditMenuItemRow(
     itemSpacing: Dp,
     actions: EditMenuItemsActions,
     isHighlighted: Boolean,
+    expansionPart: ExpansionPart?,
+    expansions: ExpansionAnimations,
     modifier: Modifier = Modifier,
 ) {
     val interactionState = dragState.interactionState
     val isDragged by
         remember(interactionState, row.key) { derivedStateOf { interactionState.draggedItem.key == row.key } }
+    val reveal = Modifier.revealed(expansionPart, expansions)
 
     InteractableDragItemContainer(
         state = interactionState,
@@ -71,8 +84,10 @@ internal fun LazyItemScope.EditMenuItemRow(
         position = position,
         modifier =
             modifier
+                .then(if (row.parentId != null) reveal else Modifier)
                 .drawnOnlyInView(row.key, dragState)
                 .dragPlacement(key = row.key, isDragged = isDragged, dragState = dragState, itemSpacing = itemSpacing),
+        enteringItemKey = RowsAnimatingKey.takeIf { expansions.isAnimating },
     ) {
         when (row) {
             is EditMenuItemsRow.Item ->
@@ -81,9 +96,11 @@ internal fun LazyItemScope.EditMenuItemRow(
                     actions = actions,
                     dragState = dragState,
                     dragKey = row.key.takeIf { row.isDraggable },
+                    dragEnabled = !expansions.isAnimating,
                     isDragged = isDragged,
                     isHighlighted = isHighlighted,
                     itemSpacing = itemSpacing,
+                    dividerModifier = if (row.parentId == null) reveal else Modifier,
                 )
             is EditMenuItemsRow.SubItemsEnd ->
                 RowFrame(
@@ -98,15 +115,18 @@ internal fun LazyItemScope.EditMenuItemRow(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun ItemRow(
     row: EditMenuItemsRow.Item,
     actions: EditMenuItemsActions,
     dragState: CustomizeMenuDragState<*>,
     dragKey: Any?,
+    dragEnabled: Boolean,
     isDragged: Boolean,
     isHighlighted: Boolean,
     itemSpacing: Dp,
+    dividerModifier: Modifier,
 ) {
     val item = row.item.item ?: return
     val pillModifier =
@@ -124,11 +144,20 @@ private fun ItemRow(
         semantics = Modifier.editMenuItemSemantics(row, item, actions),
         isHighlighted = isHighlighted,
         isHidden = row.isHidden,
+        dragEnabled = dragEnabled,
         onDragHandleLongPress = { actions.onShowActions(row.item.id) },
     ) {
         CustomizedGroupTheme(containerColor = rowContainerColor(row.isHidden, isHighlighted)) {
             if (item is ExpandableMenuItem) {
-                ExpandableItemPill(row, item, actions.onExpansionToggle, dragState, itemSpacing, pillModifier)
+                ExpandableItemPill(
+                    row = row,
+                    item = item,
+                    onExpansionToggle = actions.onExpansionToggle,
+                    dragState = dragState,
+                    itemSpacing = itemSpacing,
+                    dividerModifier = dividerModifier,
+                    modifier = pillModifier,
+                )
             } else {
                 ItemPill(item, pillModifier)
             }
@@ -151,12 +180,15 @@ private fun ExpandableItemPill(
     onExpansionToggle: (itemId: String) -> Unit,
     dragState: CustomizeMenuDragState<*>,
     itemSpacing: Dp,
+    dividerModifier: Modifier,
     modifier: Modifier,
 ) {
     Column {
-        if (row.isExpanded) {
-            SubItemsDivider()
-            Spacer(Modifier.height(itemSpacing))
+        if (row.isExpanded || row.isCollapsing) {
+            Column(modifier = dividerModifier) {
+                SubItemsDivider()
+                Spacer(Modifier.height(itemSpacing))
+            }
         }
         ExpandableMenuItemHeader(
             title = item.title,
@@ -201,6 +233,7 @@ private fun ItemPill(item: MenuItem, modifier: Modifier) {
  * @param semantics The [Modifier] making the row, with its content and handle, a node for accessibility services.
  * @param isHighlighted Whether to highlight the row, as the one the open actions sheet acts on.
  * @param isHidden Whether the row is of a hidden item.
+ * @param dragEnabled Whether drag gestures and the drag handle long press are enabled.
  * @param onDragHandleLongPress Called when the user long presses the drag handle without moving.
  * @param content The content of the row.
  */
@@ -213,6 +246,7 @@ private fun RowFrame(
     semantics: Modifier = Modifier,
     isHighlighted: Boolean = false,
     isHidden: Boolean = false,
+    dragEnabled: Boolean = true,
     onDragHandleLongPress: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
@@ -233,9 +267,11 @@ private fun RowFrame(
             modifier =
                 Modifier.weight(1f)
                     .then(
-                        dragKey?.let {
-                            Modifier.dragAfterLongPress(dragState.interactionState, dragState.listState, it)
-                        } ?: Modifier
+                        if (dragEnabled && dragKey != null) {
+                            Modifier.dragAfterLongPress(dragState.interactionState, dragState.listState, dragKey)
+                        } else {
+                            Modifier
+                        }
                     )
                     .highlight(isHighlighted, isHidden, MaterialTheme.shapes.extraLarge),
             propagateMinConstraints = true,
@@ -247,9 +283,13 @@ private fun RowFrame(
         } else {
             CustomizeMenuDragIndicator(
                 modifier =
-                    Modifier.dragOnVerticalMove(dragState.interactionState, dragState.listState, dragKey) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        currentOnDragHandleLongPress()
+                    if (dragEnabled) {
+                        Modifier.dragOnVerticalMove(dragState.interactionState, dragState.listState, dragKey) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            currentOnDragHandleLongPress()
+                        }
+                    } else {
+                        Modifier
                     }
             )
         }
