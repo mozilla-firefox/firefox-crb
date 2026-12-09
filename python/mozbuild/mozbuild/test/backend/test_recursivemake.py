@@ -6,6 +6,7 @@ import functools
 import os
 import pickle
 import unittest
+from unittest import mock
 
 import mozpack.path as mozpath
 from mozfile import json
@@ -288,6 +289,31 @@ class TestRecursiveMakeBackend(BackendTester):
         self.assertEqual(len(lines), 10)
 
         self.assertTrue(lines[0].startswith("# THIS FILE WAS AUTOMATICALLY"))
+
+    def test_missing_makefile_in_substitution(self):
+        substitution_paths = RecursiveMakeBackend._substitution_paths
+
+        def paths(backend, obj):
+            return {**substitution_paths(backend, obj), "topobjdir": "@srcdir@"}
+
+        with mock.patch.object(RecursiveMakeBackend, "_substitution_paths", paths):
+            env = self._consume("stub0", RecursiveMakeBackend)
+
+        srcdir = mozpath.join(env.topsrcdir, "dir2")
+        with open(mozpath.join(env.topobjdir, "dir2", "Makefile")) as fh:
+            self.assertEqual(
+                fh.read(),
+                "# THIS FILE WAS AUTOMATICALLY GENERATED. DO NOT MODIFY BY HAND.\n"
+                "DEPTH := ..\n"
+                "topobjdir := @srcdir@\n"
+                f"topsrcdir := {env.topsrcdir}\n"
+                f"srcdir := {srcdir}\n"
+                f"srcdir_rel := {mozpath.relpath(srcdir, mozpath.join(env.topobjdir, 'dir2'))}\n"
+                "relativesrcdir := dir2\n"
+                "include $(DEPTH)/config/autoconf.mk\n"
+                "\n"
+                "include $(topsrcdir)/config/recurse.mk\n",
+            )
 
     def test_backend_mk(self):
         """Ensure backend.mk file is written out properly."""
