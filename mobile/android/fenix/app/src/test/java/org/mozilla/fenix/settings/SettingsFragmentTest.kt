@@ -24,7 +24,10 @@ import mozilla.components.concept.fetch.Client
 import mozilla.components.feature.ipprotection.store.IPProtectionStore
 import mozilla.components.feature.ipprotection.store.state.EligibilityStatus
 import mozilla.components.feature.ipprotection.store.state.IPProtectionState
+import mozilla.components.service.fxa.manager.AccountState
 import mozilla.components.service.fxa.manager.FxaAccountManager
+import mozilla.components.service.fxa.store.RestoredIdentityInfo
+import mozilla.components.service.fxa.store.SyncStore
 import mozilla.components.service.fxrelay.eligibility.Eligible
 import mozilla.components.service.fxrelay.eligibility.Ineligible
 import mozilla.components.service.fxrelay.eligibility.RelayEligibilityStore
@@ -62,7 +65,10 @@ class SettingsFragmentTest {
         every { testContext.components.core.store.state.translationEngine } returns mockk(relaxed = true)
         every { testContext.components.addonManager } returns mockk(relaxed = true)
         every { testContext.components.analytics } returns mockk(relaxed = true)
-        every { testContext.components.backgroundServices } returns mockk(relaxed = true)
+        every { testContext.components.backgroundServices } returns
+            mockk(relaxed = true) {
+                every { syncStore } returns SyncStore()
+            }
 
         activityController = Robolectric.buildActivity(FragmentActivity::class.java).create()
         val activity = activityController.get()
@@ -75,11 +81,20 @@ class SettingsFragmentTest {
     @Test
     fun `account and error card visibility follows account state in new settings`() {
         val accountManager: FxaAccountManager = mockk(relaxed = true)
+        val syncStore: SyncStore =
+            mockk(relaxed = true) {
+                every { state } returns
+                    mockk(relaxed = true) {
+                        every { accountState } returns AccountState.Unknown
+                        every { restoredIdentity } returns null
+                    }
+            }
         val accountUi =
             AccountUiView(
                 settingsFragment,
                 settingsFragment.lifecycleScope,
                 accountManager,
+                syncStore,
                 testContext.components.core.client,
             )
         val account = settingsFragment.requirePreference<Preference>(R.string.pref_key_account)
@@ -112,6 +127,13 @@ class SettingsFragmentTest {
     @Test
     fun `legacy settings show the original authentication error row`() {
         val accountManager: FxaAccountManager = mockk(relaxed = true)
+        val syncStore: SyncStore =
+            mockk(relaxed = true) {
+                every { state } returns
+                    mockk(relaxed = true) {
+                        every { accountState } returns AccountState.Unknown
+                    }
+            }
         every { accountManager.authenticatedAccount() } returns mockk()
         every { accountManager.accountNeedsReauth() } returns true
         every { testContext.components.settings.accountSettingsNewUi } returns false
@@ -120,6 +142,7 @@ class SettingsFragmentTest {
                 settingsFragment,
                 settingsFragment.lifecycleScope,
                 accountManager,
+                syncStore,
                 testContext.components.core.client,
             )
 
@@ -127,6 +150,36 @@ class SettingsFragmentTest {
 
         assertFalse(settingsFragment.requirePreference<Preference>(R.string.pref_key_account).isVisible)
         assertFalse(settingsFragment.requirePreference<Preference>(R.string.pref_key_account_error_card_auth).isVisible)
+        assertTrue(settingsFragment.requirePreference<Preference>(R.string.pref_key_account_auth_error).isVisible)
+    }
+
+    @Test
+    fun `account shows the authentication error row for a restored identity with no local account`() {
+        val accountManager: FxaAccountManager = mockk(relaxed = true)
+        val syncStore: SyncStore =
+            mockk(relaxed = true) {
+                every { state } returns
+                    mockk(relaxed = true) {
+                        every { restoredIdentity } returns RestoredIdentityInfo("uid")
+                    }
+            }
+        every { accountManager.authenticatedAccount() } returns null
+        every { accountManager.accountNeedsReauth() } returns false
+        every { testContext.components.settings.accountSettingsNewUi } returns true
+        val accountUi =
+            AccountUiView(
+                settingsFragment,
+                settingsFragment.lifecycleScope,
+                accountManager,
+                syncStore,
+                testContext.components.core.client,
+            )
+
+        accountUi.updateAccountUIState(testContext, null)
+
+        assertFalse(settingsFragment.requirePreference<Preference>(R.string.pref_key_account).isVisible)
+        assertFalse(settingsFragment.requirePreference<Preference>(R.string.pref_key_account_error_card_auth).isVisible)
+        assertFalse(settingsFragment.requirePreference<Preference>(R.string.pref_key_sign_in_promo).isVisible)
         assertTrue(settingsFragment.requirePreference<Preference>(R.string.pref_key_account_auth_error).isVisible)
     }
 
