@@ -1,0 +1,137 @@
+<!doctype html>
+<title>An ended media element whose MediaStream becomes active again</title>
+<meta name="timeout" content="long">
+<link rel="help" href="https://w3c.github.io/mediacapture-main/#dfn-ended-video-playback">
+<link rel="help" href="https://w3c.github.io/mediacapture-main/#dfn-ended-audio-playback">
+<link rel="help" href="https://github.com/w3c/mediacapture-main/issues/519">
+<body>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/resources/testdriver.js></script>
+<script src=/resources/testdriver-vendor.js></script>
+<script src=permission-helper.js></script>
+<script>
+'use strict';
+
+const loadEvents = ["abort", "emptied", "loadstart", "loadedmetadata", "loadeddata"];
+
+function recordLoadEvents(t, element) {
+  const events = [];
+  const record = e => events.push(e.type);
+  for (const name of loadEvents) {
+    element.addEventListener(name, record);
+    t.add_cleanup(() => element.removeEventListener(name, record));
+  }
+  return events;
+}
+
+function eventOrTimeout(t, target, name, ms = 5000) {
+  return Promise.race([
+    new Promise(r => target.addEventListener(name, r, {once: true})),
+    new Promise((r, reject) => t.step_timeout(() =>
+      reject(new Error(`No ${name} event within ${ms}ms`)), ms))
+  ]);
+}
+
+function canvasTrack(t) {
+  const canvas = Object.assign(document.createElement("canvas"), {width: 160, height: 120});
+  const ctx = canvas.getContext("2d");
+  const draw = () => ctx.fillRect(0, 0, canvas.width, canvas.height);
+  draw();
+  const interval = setInterval(draw, 50);
+  t.add_cleanup(() => clearInterval(interval));
+  return canvas.captureStream().getVideoTracks()[0];
+}
+
+async function getTrack(t, kind) {
+  let track;
+  if (kind == "video") {
+    track = canvasTrack(t);
+  } else {
+    await setMediaPermission("granted", ["microphone"]);
+    [track] = (await navigator.mediaDevices.getUserMedia({audio: true})).getTracks();
+  }
+  t.add_cleanup(() => track.stop());
+  return track;
+}
+
+function createElement(t, kind, autoplay) {
+  const element = document.createElement(kind);
+  element.muted = true;
+  element.autoplay = autoplay;
+  document.body.append(element);
+  t.add_cleanup(() => {
+    element.srcObject = null;
+    element.remove();
+  });
+  return element;
+}
+
+async function playThenEnd(t, kind, how, autoplay) {
+  const element = createElement(t, kind, autoplay);
+  const track = await getTrack(t, kind);
+  const spare = track.clone();
+  t.add_cleanup(() => spare.stop());
+  const stream = new MediaStream([track]);
+  element.srcObject = stream;
+  if (autoplay) {
+    await eventOrTimeout(t, element, "playing");
+  } else {
+    await element.play();
+  }
+  await eventOrTimeout(t, element, "timeupdate");
+
+  if (how == "removeTrack") {
+    stream.removeTrack(track);
+  } else {
+    track.stop();
+  }
+  await eventOrTimeout(t, element, "ended");
+  assert_true(element.ended, "ended after the stream became inactive");
+  assert_true(element.paused, "paused after the stream became inactive");
+  const endedTime = element.currentTime;
+  assert_greater_than(endedTime, 0, "currentTime advanced before ending");
+  const events = recordLoadEvents(t, element);
+  const reactivate = () => stream.addTrack(how == "removeTrack" ? track : spare);
+  return {element, endedTime, events, reactivate};
+}
+
+function assertNotReloaded(element, events, endedTime) {
+  assert_array_equals(events, [],
+    "No events from the load algorithm or resource fetch algorithm");
+  assert_greater_than_equal(element.currentTime, endedTime,
+    "currentTime didn't reset");
+}
+
+for (const kind of ["video", "audio"]) {
+  for (const how of ["removeTrack", "stop"]) {
+    promise_test(async t => {
+      const {element, endedTime, events, reactivate} =
+        await playThenEnd(t, kind, how, false);
+      element.onplaying = t.unreached_func("playing must not fire before play()");
+      reactivate();
+      await new Promise(r => t.step_timeout(r, 500));
+      assert_true(element.ended, "still ended after the stream became active again");
+      assert_true(element.paused, "still paused after the stream became active again");
+      assertNotReloaded(element, events, endedTime);
+      element.onplaying = null;
+
+      await element.play();
+      assert_false(element.ended, "not ended after play()");
+      assert_false(element.paused, "not paused after play()");
+      await eventOrTimeout(t, element, "timeupdate");
+      assertNotReloaded(element, events, endedTime);
+    }, `Ended ${kind} element (${how}) stays ended when its MediaStream becomes active again, until play() is called`);
+
+    promise_test(async t => {
+      const {element, endedTime, events, reactivate} =
+        await playThenEnd(t, kind, how, true);
+      reactivate();
+      await eventOrTimeout(t, element, "playing");
+      assert_false(element.ended, "not ended after the stream became active again");
+      assert_false(element.paused, "not paused after the stream became active again");
+      assertNotReloaded(element, events, endedTime);
+    }, `Ended autoplay ${kind} element (${how}) resumes without reloading when its MediaStream becomes active again`);
+  }
+}
+</script>
