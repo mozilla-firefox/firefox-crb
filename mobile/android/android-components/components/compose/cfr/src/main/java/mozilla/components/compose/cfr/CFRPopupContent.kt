@@ -107,7 +107,7 @@ fun CFRPopupContent(
             Column(
                 modifier =
                     Modifier.padding(
-                        start = 16.dp,
+                        start = AcornTheme.layout.space.static200,
                         top =
                             16.dp +
                                 if (indicatorDirection == CFRPopup.IndicatorDirection.UP) {
@@ -115,7 +115,7 @@ fun CFRPopupContent(
                                 } else {
                                     0.dp
                                 },
-                        end = 16.dp,
+                        end = AcornTheme.layout.space.static200,
                         bottom =
                             16.dp +
                                 if (indicatorDirection == CFRPopup.IndicatorDirection.DOWN) {
@@ -128,14 +128,19 @@ fun CFRPopupContent(
                 Box(
                     modifier =
                         Modifier.padding(
-                            end = if (showDismissButton) 24.dp else 16.dp // 8.dp extra padding to the "X" icon
+                            end =
+                                if (showDismissButton) {
+                                    AcornTheme.layout.space.static300 // 8dp extra padding to the "X" icon
+                                } else {
+                                    AcornTheme.layout.space.static200
+                                }
                         )
                 ) {
                     Column {
                         title?.let {
                             title()
 
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(AcornTheme.layout.space.static100))
                         }
 
                         text()
