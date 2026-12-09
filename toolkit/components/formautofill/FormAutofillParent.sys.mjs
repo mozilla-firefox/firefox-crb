@@ -1067,6 +1067,13 @@ export class FormAutofillParent extends JSWindowActorParent {
   async _onCreditCardSubmit(creditCard, browser) {
     const storage = lazy.gFormAutofillStorage.creditCards;
 
+    // Normalizing leaves the security code out while saving security codes is
+    // off, so that nothing compares or stores it, but the save prompt offers
+    // to turn saving back on. Keep what was submitted for it.
+    const submittedSecurityCode = lazy.CreditCardRecord.normalizeSecurityCode(
+      creditCard.record["cc-csc"]
+    );
+
     // Make sure record is normalized before comparing with records in the storage
     try {
       storage._normalizeRecord(creditCard.record);
@@ -1109,7 +1116,11 @@ export class FormAutofillParent extends JSWindowActorParent {
         browser,
         storage,
         creditCard.flowId,
-        { oldRecord: duplicateRecord, newRecord: creditCard.record }
+        {
+          oldRecord: duplicateRecord,
+          newRecord: creditCard.record,
+          submittedSecurityCode,
+        }
       );
     };
   }

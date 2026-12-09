@@ -172,14 +172,26 @@ export class CreditCardRecord {
     creditCard["cc-type"] = CreditCard.getType(creditCard["cc-number"]) ?? "";
   }
 
+  /**
+   * A submitted security code in the form it would be stored in, or null if
+   * it is not one a card could have.
+   *
+   * @param {string|number} securityCode
+   * @returns {?string}
+   */
+  static normalizeSecurityCode(securityCode) {
+    const normalized = String(securityCode ?? "").trim();
+    return /^\d{3,4}$/.test(normalized) ? normalized : null;
+  }
+
   static #normalizeCCSecurityCodeFields(creditCard) {
     this.stripSecurityCodeWhenDisabled(creditCard);
     // An empty value is kept: an update reads it as clearing the stored code.
     if (!creditCard["cc-csc"]) {
       return;
     }
-    const securityCode = String(creditCard["cc-csc"]).trim();
-    if (/^\d{3,4}$/.test(securityCode)) {
+    const securityCode = this.normalizeSecurityCode(creditCard["cc-csc"]);
+    if (securityCode) {
       creditCard["cc-csc"] = securityCode;
     } else {
       delete creditCard["cc-csc"];

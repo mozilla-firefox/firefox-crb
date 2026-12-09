@@ -345,12 +345,13 @@ export class FormAutofillSection {
     };
 
     for (const detail of this.fieldDetails) {
-      // The security code is historically never captured. The CVV prefs let it
-      // be saved along with the card, the same way shouldAutofillField() gates
-      // autofilling it.
+      // The security code is historically never captured. Once the CVV
+      // feature is supported it is, even while the user has saving it off, so
+      // that the save prompt can offer to start saving it. Whether it is kept
+      // is decided in the parent -- see FormAutofillParent._onCreditCardSubmit.
       if (
         detail.fieldName == "cc-csc" &&
-        !lazy.FormAutofill.isAutofillCreditCardCVVEnabled
+        !lazy.FormAutofill.isAutofillCreditCardCVVSupported
       ) {
         continue;
       }

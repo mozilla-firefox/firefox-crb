@@ -919,8 +919,19 @@ export class CreditCardSaveDoorhanger extends AutofillDoorhanger {
     },
   };
 
-  constructor(browser, oldRecord, newRecord, flowId) {
+  /**
+   * The security code the form was submitted with, which the record only
+   * holds while saving security codes is on. The user can turn saving back on
+   * from this prompt, so the code it would then save is kept here.
+   *
+   * @type {?string}
+   */
+  submittedSecurityCode = null;
+
+  constructor(browser, oldRecord, newRecord, flowId, submittedSecurityCode) {
     super(browser, oldRecord, newRecord, flowId);
+    this.submittedSecurityCode =
+      submittedSecurityCode ?? newRecord["cc-csc"] ?? null;
   }
 
   /**
@@ -964,14 +975,13 @@ export class CreditCardSaveDoorhanger extends AutofillDoorhanger {
   }
 
   /**
-   * Whether a security code came with the card that is about to be saved. The
-   * code is only part of the record once CVV capture is enabled, and is empty
-   * when the form asked for one but was submitted without it.
+   * Whether a security code came with the card that is about to be saved. It
+   * is empty when the form asked for one but was submitted without it.
    *
    * @returns {boolean}
    */
   get hasSubmittedSecurityCode() {
-    return !!this.newRecord["cc-csc"];
+    return !!this.submittedSecurityCode;
   }
 
   get savesSecurityCode() {
@@ -1209,12 +1219,12 @@ export class CreditCardSaveDoorhanger extends AutofillDoorhanger {
 
     this.appendDescription();
 
-    // Only offered while saving security codes is on. Once it's off, only
-    // Settings turns it back on. A null securityCodeToggleSource means this
-    // doorhanger has no toggle.
+    // Offered whenever security codes are supported, so a user who turned
+    // saving them off can turn it back on from here. A null
+    // securityCodeToggleSource means this doorhanger has no toggle.
     if (
       this.constructor.securityCodeToggleSource &&
-      FormAutofill.isAutofillCreditCardCVVEnabled
+      FormAutofill.isAutofillCreditCardCVVSupported
     ) {
       this.appendSecurityCodeToggle();
     }
@@ -1238,15 +1248,16 @@ export class CreditCardSaveDoorhanger extends AutofillDoorhanger {
     }
   }
 
-  // The record to be saved by this doorhanger. The security code is left out
-  // when the user turns saving security codes off, so that an update keeps the
-  // stored one.
+  // The record to be saved by this doorhanger. The submitted security code is
+  // put back once the user turns saving security codes on, and left out while
+  // it is off, so that an update keeps the stored one.
   recordToSave() {
-    if (FormAutofill.isAutofillCreditCardCVVEnabled) {
-      return this.newRecord;
-    }
     const record = { ...this.newRecord };
-    delete record["cc-csc"];
+    if (this.savesSecurityCode) {
+      record["cc-csc"] = this.submittedSecurityCode;
+    } else {
+      delete record["cc-csc"];
+    }
     return record;
   }
 }
@@ -1255,10 +1266,6 @@ export class CreditCardUpdateDoorhanger extends CreditCardSaveDoorhanger {
   static dataType = AutofillDataTypes.CREDIT_CARD;
   static telemetryObject = "update_doorhanger";
   static securityCodeToggleSource = null;
-
-  constructor(browser, oldRecord, newRecord, flowId) {
-    super(browser, oldRecord, newRecord, flowId);
-  }
 
   get showsSecurityCode() {
     return !!this.oldRecord["cc-csc"];
@@ -2030,13 +2037,16 @@ export let FormAutofillPrompter = {
    * @param {object} options
    * @param {object} [options.oldRecord] Existing record to merge into; empty when saving a new record
    * @param {object} options.newRecord Record captured from the submitted form
+   * @param {string} [options.submittedSecurityCode] The security code a credit
+   *   card form was submitted with, which the record only holds while saving
+   *   security codes is on
    */
   async promptToSave(
     type,
     browser,
     storage,
     flowId,
-    { oldRecord = {}, newRecord }
+    { oldRecord = {}, newRecord, submittedSecurityCode }
   ) {
     if (!browser) {
       return;
@@ -2061,12 +2071,14 @@ export let FormAutofillPrompter = {
       ? config.securityCodeUpdateDoorhanger
       : config.updateDoorhanger;
 
+    const args = [browser, oldRecord, newRecord, flowId, submittedSecurityCode];
+
     let doorhanger;
     let action;
     while (true) {
       doorhanger = showUpdateDoorhanger
-        ? new updateDoorhanger(browser, oldRecord, newRecord, flowId)
-        : new config.saveDoorhanger(browser, oldRecord, newRecord, flowId);
+        ? new updateDoorhanger(...args)
+        : new config.saveDoorhanger(...args);
       action = await doorhanger.show();
 
       if (config.editDoorhanger && action == "edit-address") {
