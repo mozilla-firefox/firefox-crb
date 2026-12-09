@@ -22,10 +22,12 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaController
 import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import mozilla.components.feature.listentopage.ListenAction
 import mozilla.components.support.test.mock
 import mozilla.components.support.test.robolectric.testContext
 import mozilla.components.support.test.whenever
@@ -49,6 +51,7 @@ class ListenMediaSessionServiceTest {
 
     @After
     fun tearDown() {
+        ListenMediaSessionService.onAction = null
         services.forEach {
             try {
                 it.destroy()
@@ -141,7 +144,7 @@ class ListenMediaSessionServiceTest {
         val session = startSession()
         val openTab = openTabPendingIntent()
 
-        ListenSessionCallback(session.player as SessionPlayer, ownPackage = testContext.packageName)
+        ListenSessionCallback(session.player as SessionPlayer, ownPackage = testContext.packageName, onAction = {})
             .onCustomCommand(
                 session,
                 controllerFrom(testContext.packageName),
@@ -254,6 +257,57 @@ class ListenMediaSessionServiceTest {
         assertEquals(PlaybackSpeed.X0_25, playerAt(2f).nextSpeed())
     }
 
+    @Test
+    fun `test that the speed control of the notification hands the next speed to the app`() {
+        val actions = mutableListOf<ListenAction>()
+        ListenMediaSessionService.onAction = { actions.add(it) }
+        val session = startSession()
+
+        pressSpeedControl(session)
+
+        assertEquals(listOf(speedSelectedFromNotification(PlaybackSpeed.Default.next())), actions)
+    }
+
+    @Test
+    fun `test that a service started before the app is ready hands over what is asked of it once the app is`() {
+        val session = startSession()
+        val actions = mutableListOf<ListenAction>()
+        ListenMediaSessionService.onAction = { actions.add(it) }
+
+        pressSpeedControl(session)
+
+        assertEquals(listOf(speedSelectedFromNotification(PlaybackSpeed.Default.next())), actions)
+    }
+
+    @Test
+    fun `test that the speed control does nothing for an app that is not ready`() {
+        val session = startSession()
+
+        pressSpeedControl(session)
+
+        assertEquals(1f, session.player.playbackParameters.speed)
+    }
+
+    private fun pressSpeedControl(session: MediaSession) {
+        val connecting = MediaController.Builder(testContext, session.token).buildAsync()
+        idleMainLooper()
+        val notification = connecting.get()
+
+        notification.sendCustomCommand(SessionCommand(ACTION_CYCLE_SPEED, Bundle.EMPTY), Bundle.EMPTY)
+        idleMainLooper()
+
+        notification.release()
+        idleMainLooper()
+    }
+
+    // Media3 hands each message over on the main looper, and some of them post further ones.
+    private fun idleMainLooper() {
+        repeat(MAX_IDLES) { shadowOf(Looper.getMainLooper()).idle() }
+    }
+
+    private fun speedSelectedFromNotification(speed: PlaybackSpeed) =
+        ListenAction.User.Controls.PlaybackSpeedSelected(speed, ListenAction.UiSource.Notification)
+
     private fun startService(): ListenMediaSessionService =
         Robolectric.buildService(ListenMediaSessionService::class.java).create().also { services.add(it) }.get()
 
@@ -319,3 +373,6 @@ class ListenMediaSessionServiceTest {
             /* isPackageNameVerified = */ true,
         )
 }
+
+// Enough idling for media3 to deliver a command and everything it posts in turn.
+private const val MAX_IDLES = 20
