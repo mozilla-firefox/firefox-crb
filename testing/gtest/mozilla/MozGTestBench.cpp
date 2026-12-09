@@ -58,9 +58,10 @@ static void GTestBenchInternal(const char* aSuite, const char* aName,
     }
   }
 
+  // Format the replicates string.
   std::string replicatesStr = "[" + std::to_string(durations[0]);
-  for (int i = 1; i < iterations; i++) {
-    replicatesStr += "," + std::to_string(durations[i]);
+  for (auto duration : durations) {
+    replicatesStr += "," + std::to_string(duration);
   }
   replicatesStr += "]";
 
