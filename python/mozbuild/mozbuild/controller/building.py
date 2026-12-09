@@ -31,7 +31,7 @@ except Exception:
 import mozfile
 import mozpack.path as mozpath
 from mach.mixin.logging import LoggingMixin
-from mach.util import get_state_dir, get_virtualenv_base_dir
+from mach.util import get_state_dir, get_virtualenv_base_dir, resource_marker
 from mozsystemmonitor.resourcemonitor import SystemResourceMonitor
 from mozversioncontrol import (
     InvalidRepoPath,
@@ -150,6 +150,19 @@ class TierStatus:
         self.tier_status = {}
         self.resources = resources
         self.metrics = metrics
+        self._setup_active = False
+
+    def begin_setup(self):
+        """Record that the steps preceding the first tier have begun."""
+        self.resources.begin_phase("setup")
+        self._setup_active = True
+
+    def finish_setup(self):
+        """Record that the steps preceding the first tier have finished, if
+        that wasn't already recorded."""
+        if self._setup_active:
+            self._setup_active = False
+            self.resources.finish_phase("setup")
 
     def set_tiers(self, tiers):
         """Record the set of known tiers."""
@@ -163,6 +176,7 @@ class TierStatus:
 
     def begin_tier(self, tier):
         """Record that execution of a tier has begun."""
+        self.finish_setup()
         self.tier_status[tier] = "active"
         t = self.tiers[tier]
         t["begin_time"] = time.monotonic()
@@ -1455,15 +1469,19 @@ class BuildDriver(MozbuildObject):
                     directory = directory[1:]
 
             monitor.start_resource_recording()
+            monitor.tiers.begin_setup()
 
-            if self._check_clobber(self.mozconfig, os.environ):
+            with resource_marker("BuildSetup", "check clobber"):
+                clobber_failed = self._check_clobber(self.mozconfig, os.environ)
+            if clobber_failed:
                 return 1
 
             self.mach_context.command_attrs["clobber"] = False
             self.metrics.mozbuild.clobber.set(False)
             config = None
             try:
-                config = self.config_environment
+                with resource_marker("BuildSetup", "load config environment"):
+                    config = self.config_environment
             except Exception:
                 # If we don't already have a config environment this is either
                 # a fresh objdir or $OBJDIR/config.status has been removed for
@@ -1486,12 +1504,17 @@ class BuildDriver(MozbuildObject):
             config_rc = None
             # Even if we have a config object, it may be out of date
             # if something that influences its result has changed.
-            if config is None or self.build_out_of_date(
-                mozpath.join(self.topobjdir, "config.status"),
-                mozpath.join(self.topobjdir, "config_status_deps.in"),
-            ):
+            needs_configure = config is None
+            if not needs_configure:
+                with resource_marker("BuildSetup", "check config.status deps"):
+                    needs_configure = self.build_out_of_date(
+                        mozpath.join(self.topobjdir, "config.status"),
+                        mozpath.join(self.topobjdir, "config_status_deps.in"),
+                    )
+            if needs_configure:
                 if previous_backend and "Make" not in previous_backend:
-                    clobber_requested = self._clobber_configure()
+                    with resource_marker("BuildSetup", "clobber configure"):
+                        clobber_requested = self._clobber_configure()
 
                 if config is None:
                     self.log(
@@ -1569,6 +1592,8 @@ class BuildDriver(MozbuildObject):
             backend_cls = get_backend_class(active_backend)
             if what:
                 what = backend_cls.resolve_targets(what)
+
+            monitor.tiers.finish_setup()
 
             if "Make" not in active_backend:
                 status = backend_cls(config).build(
@@ -1967,7 +1992,8 @@ class BuildDriver(MozbuildObject):
             "build",
             get_virtualenv_base_dir(self.topsrcdir),
         )
-        build_site.ensure()
+        with resource_marker("BuildSetup", "ensure build site"):
+            build_site.ensure()
 
         command = [build_site.python_path, mozpath.join(self.topsrcdir, "configure.py")]
         if options:
