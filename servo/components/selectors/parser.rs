@@ -109,7 +109,7 @@ fn to_ascii_lowercase(s: &str) -> Cow<'_, str> {
 bitflags! {
     /// Flags that indicate at which point of parsing a selector are we.
     #[derive(Copy, Clone)]
-    struct SelectorParsingState: u16 {
+    pub struct SelectorParsingState: u16 {
         /// Whether we should avoid adding default namespaces to selectors that
         /// aren't type or universal selectors.
         const SKIP_DEFAULT_NAMESPACE = 1 << 0;
@@ -462,7 +462,7 @@ impl SelectorKey {
 
 /// Whether or not we're using forgiving parsing mode
 #[derive(PartialEq)]
-enum ForgivingParsing {
+pub enum ForgivingParsing {
     /// Discard the entire selector list upon encountering any invalid selector.
     /// This is the default behavior for almost all of CSS.
     No,
@@ -553,8 +553,9 @@ impl<Impl: SelectorImpl> SelectorList<Impl> {
         )
     }
 
+    /// Parse a comma-separated list of Selectors with the given parsing state.
     #[inline]
-    fn parse_with_state<'i, P>(
+    pub fn parse_with_state<'i, P>(
         parser: &P,
         input: &mut CssParser<'i>,
         state: SelectorParsingState,

@@ -159,6 +159,11 @@ impl PseudoElement {
             PseudoStyleType::${pseudo.capitalized} => functional_pseudo_parameter.map(|p| {
                 PseudoElement::${pseudo.capitalized}(PtNameAndClassSelector::from_name(p.0))
             }),
+            % elif pseudo.argument == "CueSelector":
+            PseudoStyleType::${pseudo.capitalized} => {
+                debug_assert!(functional_pseudo_parameter.is_none());
+                Some(PseudoElement::${pseudo.capitalized}(CueSelector(None)))
+            },
             % elif pseudo.argument == "HighlightNameSelector":
             PseudoStyleType::${pseudo.capitalized} => functional_pseudo_parameter.map(|p| {
                 PseudoElement::${pseudo.capitalized}(HighlightNameSelector::Name(p))
@@ -228,6 +233,8 @@ impl PseudoElement {
                 % for pseudo in PSEUDOS:
                 % if not pseudo.argument:
                 "${pseudo.name}" => ${pseudo_element_variant(pseudo)},
+                % elif pseudo.argument == "CueSelector":
+                "${pseudo.name}" => PseudoElement::${pseudo.capitalized}(CueSelector(None)),
                 % endif
                 % endfor
                 // Alias some legacy prefixed pseudos to their standardized name at parse time:
@@ -321,6 +328,16 @@ impl ToCss for PseudoElement {
                 }
                 Ok(())
             },
+            % elif pseudo.argument == "CueSelector":
+                PseudoElement::${pseudo.capitalized}(ref arg) => {
+                    dest.write_str("::${pseudo.name}")?;
+                    if arg.0.is_none() {
+                        return Ok(());
+                    }
+                    dest.write_char('(')?;
+                    arg.to_css(dest)?;
+                    dest.write_char(')')
+                }
             % elif pseudo.argument:
                 PseudoElement::${pseudo.capitalized}(ref arg) => {
                     dest.write_str("::${pseudo.name}(")?;
