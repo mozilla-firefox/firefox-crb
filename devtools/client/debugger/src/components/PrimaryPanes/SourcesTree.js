@@ -12,6 +12,8 @@ import {
   button,
   span,
   footer,
+  input,
+  form,
 } from "devtools/client/shared/vendor/react-dom-factories";
 import PropTypes from "devtools/client/shared/vendor/react-prop-types";
 import { connect } from "devtools/client/shared/vendor/react-redux";
@@ -362,6 +364,29 @@ class SourcesTree extends Component {
     return null;
   }
 
+  renderToolBar() { 
+    return div(
+      { class: "command-bar" },
+      this.renderAppendStyleSheetButton(),
+      this.renderSettingsButton(),
+    );
+  }
+
+  renderAppendStyleSheetButton() { 
+    return button(
+      {
+        className: "devtools-button command-bar-button sources-tree-append-stylesheet-menu-button",
+        onClick: () => { },
+        title: L10N.getFormatStr("removeDirectoryRoot.label"),
+      },
+      React.createElement(DebuggerImage, {
+        name: "import",
+      })
+    );
+  }
+
+  import
+
   renderSettingsButton() {
     const { toolboxDoc } = this.context;
     return React.createElement(
@@ -416,7 +441,7 @@ class SourcesTree extends Component {
           "sources-list-has-overflow": this.state.hasOverflow,
         }),
       },
-      this.renderSettingsButton(),
+      this.renderToolBar(),
       this.renderProjectRootHeader(),
       this.isEmpty()
         ? this.renderEmptyElement(
