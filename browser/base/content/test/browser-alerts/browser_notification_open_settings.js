@@ -2,10 +2,22 @@
 
 var notificationURL =
   "https://example.org/browser/browser/base/content/test/browser-alerts/file_dom_notifications.html";
-// BrowserGlue passes "privacy-permissions" to openPreferences when the
-// notifications-open-settings observer fires; the Settings Redesign
-// LegacyPaneMappings shim routes that to the permissionsData pane.
+// BrowserGlue passes "panePermissionsData-notifications" to openPreferences
+// when the notifications-open-settings observer fires. The page rewrites the
+// hash to the pane and opens the notifications dialog.
 var expectedURL = "about:preferences#permissionsData";
+var dialogURL =
+  "chrome://browser/content/preferences/dialogs/sitePermissions.xhtml";
+
+function waitForNotificationsDialog(browser) {
+  return TestUtils.waitForCondition(
+    () =>
+      browser.contentWindow?.gSubDialog?._dialogs.some(
+        dialog => dialog._frame.contentWindow?.location.toString() == dialogURL
+      ),
+    "The notifications dialog opened"
+  );
+}
 
 add_task(async function test_settingsOpen_observer() {
   info(
@@ -33,6 +45,7 @@ add_task(async function test_settingsOpen_observer() {
       let tab = await tabPromise;
       ok(tab, "The notification settings tab opened");
       await syncPaneLoadedPromise;
+      await waitForNotificationsDialog(tab.linkedBrowser);
       BrowserTestUtils.removeTab(tab);
     }
   );
@@ -68,6 +81,7 @@ add_task(
         () => win.gBrowser.selectedBrowser.currentURI.spec == expectedURL,
         "The new window shows the notification settings"
       );
+      await waitForNotificationsDialog(win.gBrowser.selectedBrowser);
       await BrowserTestUtils.closeWindow(win);
     } finally {
       sandbox.restore();
@@ -112,6 +126,7 @@ add_task(async function test_settingsOpen_button() {
       ok(tab, "The notification settings tab opened");
 
       await syncPaneLoadedPromise;
+      await waitForNotificationsDialog(tab.linkedBrowser);
       await closePromise;
       BrowserTestUtils.removeTab(tab);
     }
