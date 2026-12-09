@@ -597,6 +597,10 @@ _MDDEPEND_FILES += $(addsuffix .pp,$(notdir $(sort $(HOST_OBJS) $(HOST_PROGOBJS)
 endif
 
 MDDEPEND_FILES := $(strip $(wildcard $(addprefix $(MDDEPDIR)/,$(_MDDEPEND_FILES))))
+ifeq ($(MAKELEVEL),$(MOZ_DIST_INCLUDE_UNCHANGED_MAKELEVEL))
+_MDDEPEND_NODIST_FILES := $(wildcard $(addsuffix .nodist,$(MDDEPEND_FILES)))
+MDDEPEND_FILES := $(filter-out $(_MDDEPEND_NODIST_FILES:.nodist=),$(MDDEPEND_FILES)) $(_MDDEPEND_NODIST_FILES)
+endif
 MDDEPEND_FILES += $(EXTRA_MDDEPEND_FILES)
 
 ifneq (,$(MDDEPEND_FILES))
