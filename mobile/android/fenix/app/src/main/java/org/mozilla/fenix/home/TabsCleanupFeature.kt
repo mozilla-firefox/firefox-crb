@@ -17,6 +17,8 @@ import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.concept.engine.utils.ABOUT_HOME_URL
 import mozilla.components.feature.tabdata.coordinator.TabDataCoordinator
 import mozilla.components.feature.tabdata.coordinator.currentTabSettings
+import mozilla.components.feature.tabdata.coordinator.data.TabCloseResult
+import mozilla.components.feature.tabdata.coordinator.data.groupedTabIds
 import mozilla.components.feature.tabs.TabsUseCases
 import mozilla.components.support.base.feature.LifecycleAwareFeature
 import org.mozilla.fenix.R
@@ -25,7 +27,7 @@ import org.mozilla.fenix.components.usecases.FenixBrowserUseCases
 import org.mozilla.fenix.ext.actualInactiveTabs
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.ext.tabClosedUndoMessage
-import org.mozilla.fenix.ext.tabsClosedUndoMessage
+import org.mozilla.fenix.ext.tabsAndTabGroupsClosedUndoMessage
 import org.mozilla.fenix.home.HomeScreenViewModel.Companion.ALL_ACTIVE_NORMAL_TABS
 import org.mozilla.fenix.home.HomeScreenViewModel.Companion.ALL_NORMAL_TABS
 import org.mozilla.fenix.home.HomeScreenViewModel.Companion.ALL_PRIVATE_TABS
@@ -105,16 +107,25 @@ class TabsCleanupFeature(
         // homepage tab before the tabs are removed.
         val isRestoringHomepageTab = browserStore.state.selectedTab?.content?.url == ABOUT_HOME_URL
 
-        val tabsCount =
-            when (sessionCode) {
-                ALL_PRIVATE_TABS -> removeAllPrivateTabs()
-                ALL_NORMAL_TABS -> removeAllNormalTabs()
-                ALL_ACTIVE_NORMAL_TABS -> removeAllActiveNormalTabs()
-                else -> return
+        val tabCloseResult: TabCloseResult?
+        val tabsCount: Int
+        when (sessionCode) {
+            ALL_PRIVATE_TABS -> {
+                tabCloseResult = null
+                tabsCount = removeAllPrivateTabs()
             }
+            ALL_NORMAL_TABS,
+            ALL_ACTIVE_NORMAL_TABS -> {
+                tabCloseResult =
+                    tabDataCoordinator.closeAllNormalTabs(includeInactiveTabs = sessionCode == ALL_NORMAL_TABS)
+                tabsCount = tabCloseResult.removedTabCount
+            }
+            else -> return
+        }
 
         var tabId: String? = null
-        if (settings.enableHomepageAsNewTab) {
+        // The tab data coordinator may have already added a tab to select in place of a tab in a closed tab group.
+        if (settings.enableHomepageAsNewTab && tabCloseResult?.addedTabId == null) {
             // Add a new tab after all the tabs are removed to ensure there's always 1 tab.
             // Hold onto the new tab ID so that the new tab can be removed if the tabs are restored
             // by the undo action.
@@ -122,11 +133,16 @@ class TabsCleanupFeature(
         }
 
         showUndoSnackbar(
-            message = context.tabsClosedUndoMessage(count = tabsCount),
+            message =
+                context.tabsAndTabGroupsClosedUndoMessage(
+                    tabCount = tabsCount,
+                    tabGroupCount = tabCloseResult?.closedTabGroupIds?.size ?: 0,
+                ),
             onCancel = {
                 onUndoTabsRemoved(
                     tabId = tabId,
                     isRestoringHomepageTab = isRestoringHomepageTab,
+                    tabCloseResult = tabCloseResult,
                 )
             },
         )
@@ -135,28 +151,25 @@ class TabsCleanupFeature(
     private fun removeAllPrivateTabs(): Int =
         browserStore.state.privateTabs.size.also { tabsUseCases.removePrivateTabs() }
 
-    private fun removeAllNormalTabs(): Int = browserStore.state.normalTabs.size.also { tabsUseCases.removeNormalTabs() }
-
-    private fun removeAllActiveNormalTabs(): Int {
-        val result = tabDataCoordinator.closeAllNormalTabs(includeInactiveTabs = false)
-        return result.removedTabCount
-    }
-
     private fun removeTabAndShowSnackbar(sessionId: String) {
         val tab = browserStore.state.findTab(sessionId) ?: return
         val isPrivate = browsingModeManager.mode.isPrivate
 
-        // Check if this is the last tab being removed.
+        val inactiveTabIds =
+            browserStore.state.actualInactiveTabs(inactiveTabsEnabled = inactiveTabsEnabled).map { it.id }
+        val groupedTabIds = tabDataCoordinator.tabsSnapshot.value?.groupedTabIds().orEmpty()
+        val excludedFallbackTabIds = inactiveTabIds.toSet() + groupedTabIds
+
+        // Check if another tab can be selected once this tab is removed. Inactive and grouped tabs are excluded from
+        // being selected, so they don't count as remaining tabs.
         val hasTabsRemaining =
             if (isPrivate) {
                 browserStore.state.privateTabs.size > 1
             } else {
-                browserStore.state.normalTabs.size > 1
+                browserStore.state.normalTabs.any { it.id != sessionId && it.id !in excludedFallbackTabIds }
             }
 
-        val inactiveTabs = browserStore.state.actualInactiveTabs(inactiveTabsEnabled = inactiveTabsEnabled)
-
-        tabsUseCases.removeTab(tabId = sessionId, excludedFallbackTabIds = inactiveTabs.map { it.id }.toSet())
+        tabsUseCases.removeTab(tabId = sessionId, excludedFallbackTabIds = excludedFallbackTabIds)
 
         var tabId = ""
         if (settings.enableHomepageAsNewTab && !hasTabsRemaining) {
@@ -182,13 +195,20 @@ class TabsCleanupFeature(
      *
      * @param tabId Optional ID of the tab that should be removed after the tab removal is undone.
      * @param isRestoringHomepageTab Whether the restored selected tab is a homepage tab.
+     * @param tabCloseResult The [TabCloseResult] of closing normal tabs and tab groups, which is undone instead of only
+     *   restoring the removed tabs.
      */
     @VisibleForTesting
     internal fun onUndoTabsRemoved(
         tabId: String?,
         isRestoringHomepageTab: Boolean = false,
+        tabCloseResult: TabCloseResult? = null,
     ) {
-        tabsUseCases.undo.invoke()
+        if (tabCloseResult != null) {
+            tabDataCoordinator.undoTabClose(tabCloseResult)
+        } else {
+            tabsUseCases.undo.invoke()
+        }
 
         if (tabId?.isNotBlank() == true) {
             tabsUseCases.removeTab.invoke(tabId)
