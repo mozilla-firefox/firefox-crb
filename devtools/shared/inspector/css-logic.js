@@ -34,6 +34,21 @@ loader.lazyRequireGetter(
   "resource://devtools/server/actors/inspector/utils.js",
   true
 );
+/*loader.lazyRequireGetter(
+  this,
+  "sourceMap",
+  "resource://devtools/client/shared/vendor/source-map/source-map.js",
+  true
+);*/
+
+const {
+  SourceMapGenerator,
+} = require("resource://devtools/client/shared/vendor/source-map/source-map.js");
+
+const { LocalizationHelper } = require("resource://devtools/shared/l10n.js");
+const styleInspectorL10N = new LocalizationHelper(
+  "devtools/shared/locales/styleinspector.properties"
+);
 
 /**
  * Special values for filter, in addition to an href these values can be used
@@ -175,7 +190,7 @@ function getLineCountInComments(text) {
  *          }
  */
 // eslint-disable-next-line complexity
-function prettifyCSS(text, ruleCount) {
+function prettifyCSS(text, ruleCount, options) {
   if (prettifyCSS.LINE_SEPARATOR == null) {
     const os = Services.appinfo.OS;
     prettifyCSS.LINE_SEPARATOR = os === "WINNT" ? "\r\n" : "\n";
@@ -215,6 +230,13 @@ function prettifyCSS(text, ruleCount) {
   const lexer = new InspectorCSSParserWrapper(text);
   // List of mappings of token positions from original source to prettified source.
   const mappings = [];
+  let cssSourceMap;
+  console.log(`CSS_LOGC >>> `, options.url, options.generatedFile)
+  if (options.url) {
+    cssSourceMap = new SourceMapGenerator({
+      file: options.url
+    });
+  }
   // Line and column offsets used to shift the token positions after prettyfication.
   let lineOffset = 0;
   let columnOffset = 0;
@@ -298,6 +320,22 @@ function prettifyCSS(text, ruleCount) {
           column: columnOffset,
         },
       });
+
+      if (options.generatedFile) {
+        cssSourceMap.addMapping({
+          source: options.generatedFile,
+          generated: {
+            line: lineOffset + line + 1,
+            column: columnOffset + 1,
+          },
+          original: {
+            line: line + 1,
+            column: column + 1,
+          },
+          name: null,
+        });
+      }
+    
       // Shift the column offset for the next token by the current token's length.
       columnOffset += token.endOffset - token.startOffset;
 
@@ -458,7 +496,7 @@ function prettifyCSS(text, ruleCount) {
     }
   }
 
-  return { result, mappings };
+  return { result, mappings, sourceMap: cssSourceMap };
 }
 
 exports.prettifyCSS = prettifyCSS;

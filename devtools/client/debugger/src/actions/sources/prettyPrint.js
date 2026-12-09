@@ -105,9 +105,9 @@ export async function prettyPrintSourceTextContent(
       actors,
     });
   } else if (generatedSource.isStyleSheet) {
-    const { result } = prettifyCSS(contentValue.value, null);
+    prettyPrintWorkerResult = prettifyCSS(contentValue.value, null, { url, generatedFile: generatedSource.url });
     return {
-      text: result,
+      text: prettyPrintWorkerResult.result,
       contentType: contentValue.contentType,
     };
   } else {
