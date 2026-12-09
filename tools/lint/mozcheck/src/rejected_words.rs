@@ -32,13 +32,14 @@ pub fn check_reject_words(
     message: &str,
     rule: &str,
 ) -> Vec<LintIssue> {
-    let content = match std::fs::read_to_string(path) {
-        Ok(c) => c,
+    let bytes = match std::fs::read(path) {
+        Ok(b) => b,
         Err(e) => {
             eprintln!("Warning: could not read {path}: {e}");
             return Vec::new();
         }
     };
+    let content = String::from_utf8_lossy(&bytes);
 
     let mut issues = Vec::new();
     for (lineno, line) in content.lines().enumerate() {
@@ -113,6 +114,28 @@ mod tests {
         );
 
         assert!(issues.is_empty());
+    }
+
+    #[test]
+    fn test_check_reject_words_invalid_utf8() {
+        let dir = tempfile::tempdir().unwrap();
+        let file_path = dir.path().join("latin1.txt");
+        std::fs::write(&file_path, b"ok\ncaf\xe9 blacklist\n").unwrap();
+
+        let re = RegexBuilder::new(r"[^\x00-\x7F]|blacklist")
+            .build()
+            .unwrap();
+
+        let issues = check_reject_words(
+            file_path.to_str().unwrap(),
+            &re,
+            "test-linter",
+            "msg",
+            "rule",
+        );
+
+        let positions: Vec<_> = issues.iter().map(|i| (i.lineno, i.column)).collect();
+        assert_eq!(positions, vec![(Some(2), Some(4)), (Some(2), Some(8))]);
     }
 
     #[test]
