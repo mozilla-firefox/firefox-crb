@@ -6,11 +6,17 @@
 
 "use strict";
 
-const msgs = window.wrappedJSObject.__webcompat;
+// Scripts running in the page set the page's __webcompat, while isolated ones
+// set it on our view of the window.
+const msgs = new Set([
+  ...(window.wrappedJSObject.__webcompat ?? []),
+  ...(window.__webcompat ?? []),
+]);
 delete window.wrappedJSObject.__webcompat;
+delete window.__webcompat;
 delete window.wrappedJSObject.__webcompat_spoof_platform;
 
-if (msgs?.size) {
+if (msgs.size) {
   window.metadata ??= new Promise(resolve => {
     const port = browser.runtime.connect();
     port.onMessage.addListener(metadata => {

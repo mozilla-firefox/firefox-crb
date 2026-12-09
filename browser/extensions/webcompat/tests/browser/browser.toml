@@ -31,6 +31,12 @@ skip-if = [
 ["browser_custom_functions.js"]
 support-files = ["download_server.sjs", "echo_headers.sjs"]
 
+["browser_ignore_script_async.js"]
+support-files = [
+  "ignore_script_async.sjs",
+  "ignore_script_async_test.html",
+]
+
 ["browser_intervention_gating.js"]
 
 ["browser_interventions.js"]

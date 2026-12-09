@@ -295,6 +295,13 @@ class nsIScriptElement : public nsIScriptLoaderObserver {
    */
   void DetermineKindFromType(const mozilla::dom::Document* aOwnerDoc);
 
+  /**
+   * Set mAsync and mDefer from the element's async and defer state, which the
+   * owner document may override to ignore async.
+   */
+  void FreezeAsyncAndDefer(const mozilla::dom::Document* aOwnerDoc, bool aAsync,
+                           bool aDefer);
+
   bool IsClassicNonAsyncDefer();
 
   /**

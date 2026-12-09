@@ -330,11 +330,9 @@ void HTMLScriptElement::FreezeExecutionAttrs(const Document* aOwnerDoc) {
     mExternal = true;
   }
 
-  bool async = (mExternal || mKind == ScriptKind::eModule) && Async();
-  bool defer = mExternal && Defer();
-
-  mDefer = !async && defer;
-  mAsync = async;
+  FreezeAsyncAndDefer(aOwnerDoc,
+                      (mExternal || mKind == ScriptKind::eModule) && Async(),
+                      mExternal && Defer());
 
   mFrozen = true;
 }

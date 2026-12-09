@@ -496,6 +496,9 @@ skip-if = [
   "http3",
 ]
 
+["test_ignoreScriptAsync.html"]
+support-files = ["file_ignoreScriptAsync.sjs"]
+
 ["test_innerHTML_fast_path.html"]
 
 ["test_innerHTML_fast_path_csp.html"]

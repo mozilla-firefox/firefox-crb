@@ -117,3 +117,15 @@ void nsIScriptElement::DetermineKindFromType(
     }
   }
 }
+
+void nsIScriptElement::FreezeAsyncAndDefer(
+    const mozilla::dom::Document* aOwnerDoc, bool aAsync, bool aDefer) {
+  if (aAsync && aOwnerDoc->IgnoreScriptAsync()) {
+    aAsync = false;
+    // The HTML parser has already decided not to block on a parser-inserted
+    // async script, so the closest we can get is to defer it.
+    aDefer = mExternal && mParserCreated != mozilla::dom::NOT_FROM_PARSER;
+  }
+  mDefer = !aAsync && aDefer;
+  mAsync = aAsync;
+}
