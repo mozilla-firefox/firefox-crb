@@ -47,6 +47,12 @@ interface TabGroupRepository {
     /** Mark the specified tab group as open. */
     suspend fun openTabGroup(tabGroupId: String)
 
+    /** Mark the tab groups with the provided [tabGroupIds] as closed. */
+    suspend fun closeTabGroups(tabGroupIds: List<String>)
+
+    /** Mark the tab groups with the provided [tabGroupIds] as open. */
+    suspend fun openTabGroups(tabGroupIds: List<String>)
+
     /** Mark all tab groups as closed. */
     suspend fun closeAllTabGroups()
 
@@ -187,6 +193,22 @@ class DefaultTabGroupRepository : TabGroupRepository {
     override suspend fun openTabGroup(tabGroupId: String) {
         database.tabGroupOperationsDao.updateTabGroupCloseState(
             id = tabGroupId,
+            closed = false,
+            currentTime = dateTimeProvider.currentTimeMillis(),
+        )
+    }
+
+    override suspend fun closeTabGroups(tabGroupIds: List<String>) {
+        database.tabGroupOperationsDao.updateTabGroupsCloseState(
+            ids = tabGroupIds,
+            closed = true,
+            currentTime = dateTimeProvider.currentTimeMillis(),
+        )
+    }
+
+    override suspend fun openTabGroups(tabGroupIds: List<String>) {
+        database.tabGroupOperationsDao.updateTabGroupsCloseState(
+            ids = tabGroupIds,
             closed = false,
             currentTime = dateTimeProvider.currentTimeMillis(),
         )
