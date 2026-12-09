@@ -492,6 +492,7 @@ class nsGridContainerFrame final : public nsContainerFrame,
      * edge to the fragmentainer end.
      */
     nscoord mToFragmentainerEnd;
+    bool mIsPageFragmentainer;
     /**
      * True if the current fragment is at the start of the fragmentainer.
      */
