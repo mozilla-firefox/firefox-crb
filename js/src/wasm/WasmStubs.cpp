@@ -2650,25 +2650,39 @@ bool wasm::GenerateBuiltinThunk(MacroAssembler& masm, ABIFunctionType abiType,
     // This loop doesn't handle all the possible cases of differing ABI's and
     // relies on the wasm argument ABI being very close to the system ABI.
     MOZ_ASSERT(!callArgs.done());
-    MOZ_ASSERT(selfArgs->argInRegister() == callArgs->argInRegister());
     MOZ_ASSERT(selfArgs.mirType() == callArgs.mirType());
 
-    if (selfArgs->argInRegister()) {
 #ifdef JS_CODEGEN_ARM
-      // The system ABI may use soft-FP, while the wasm ABI will always use
-      // hard-FP. We must adapt FP args in this case.
-      if (!ARMFlags::UseHardFpABI() &&
-          IsFloatingPointType(selfArgs.mirType())) {
-        FloatRegister input = selfArgs->fpu();
-        if (selfArgs.mirType() == MIRType::Float32) {
-          masm.ma_vxfer(input, Register::FromCode(input.id()));
-        } else if (selfArgs.mirType() == MIRType::Double) {
-          uint32_t regId = input.singleOverlay().id();
-          masm.ma_vxfer(input, Register::FromCode(regId),
-                        Register::FromCode(regId + 1));
+    // The system ABI may use soft-FP, while the wasm ABI will always use
+    // hard-FP. We must adapt FP args in this case.
+    if (!ARMFlags::UseHardFpABI() && IsFloatingPointType(selfArgs.mirType()) &&
+        selfArgs->argInRegister()) {
+      FloatRegister input = selfArgs->fpu();
+      switch (callArgs->kind()) {
+        case ABIArg::GPR:
+          masm.ma_vxfer(input, callArgs->gpr());
+          break;
+        case ABIArg::GPR_PAIR:
+          masm.ma_vxfer(input, callArgs->evenGpr(), callArgs->oddGpr());
+          break;
+        case ABIArg::Stack: {
+          Address dst(masm.getStackPointer(), callArgs->offsetFromArgBase());
+          if (selfArgs.mirType() == MIRType::Float32) {
+            masm.storeFloat32(input, dst);
+          } else {
+            masm.storeDouble(input, dst);
+          }
+          break;
         }
+        default:
+          MOZ_CRASH("unexpected soft-FP arg kind");
       }
+      continue;
+    }
 #endif
+
+    MOZ_ASSERT(selfArgs->argInRegister() == callArgs->argInRegister());
+    if (selfArgs->argInRegister()) {
       continue;
     }
 
