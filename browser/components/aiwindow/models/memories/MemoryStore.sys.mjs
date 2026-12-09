@@ -459,16 +459,21 @@ export class MemoryStoreImpl extends JSONFileStoreBase {
    * Any missing fields on {@link MemoryPartial} are defaulted.
    *
    * @param {MemoryPartial} memoryPartial
-   * @returns {Promise<Memory>}
+   * @param {object} [options]
+   * @param {boolean} [options.createOnly] - Return null if the ID already exists.
+   * @returns {Promise<Memory|null>}
    */
-  async addMemory(memoryPartial) {
+  async addMemory(memoryPartial, { createOnly = false } = {}) {
     await this.ensureInitialized();
 
     const now = Date.now();
     const id = makeMemoryId(memoryPartial);
 
-    // Try to update an existing memory first
-    let memory = await this.updateMemory(id, memoryPartial);
+    const existing = this.#state.memories.find(memory => memory.id === id);
+    if (createOnly && existing) {
+      return null;
+    }
+    let memory = existing && this.#updateMemory(existing, memoryPartial);
 
     // Otherwise create a new one
     if (!memory) {
@@ -540,16 +545,26 @@ export class MemoryStoreImpl extends JSONFileStoreBase {
    *
    * @param {string} id
    * @param {object} updates
+   * @param {Function} [matches] - Checks the current record before any write.
    * @returns {Promise<Memory|null>}
    */
-  async updateMemory(id, updates) {
+  async updateMemory(id, updates, matches) {
     await this.ensureInitialized();
 
     const memory = this.#state.memories.find(i => i.id === id);
-    if (!memory) {
+    if (!memory || (matches && !matches(memory))) {
       return null;
     }
 
+    return this.#updateMemory(memory, updates);
+  }
+
+  /**
+   * @param {Memory} memory - The record to update.
+   * @param {object} updates - Fields to change.
+   * @returns {Memory}
+   */
+  #updateMemory(memory, updates) {
     // Validate that each propery in the memory updates has the right shape before using it
     const validatedProperties = [
       // System fields
@@ -639,10 +654,14 @@ export class MemoryStoreImpl extends JSONFileStoreBase {
    *  soft deleted memories will be filtered from getMemories
    *
    * @param {string} id
+   * @param {Function} [matches] - Checks the current record before any write.
    * @returns {Promise<Memory|null>}
    */
-  async softDeleteMemory(id) {
-    let memory = await this.updateMemory(id, { is_deleted: true });
+  async softDeleteMemory(id, matches) {
+    let memory = await this.updateMemory(id, { is_deleted: true }, matches);
+    if (matches && !memory) {
+      return null;
+    }
     Services.obs.notifyObservers(null, MEMORY_STORE_CHANGED);
     updateMemoriesCountMetric(this.#state);
     return memory;

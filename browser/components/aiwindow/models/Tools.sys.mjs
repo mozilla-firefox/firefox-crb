@@ -22,6 +22,7 @@ import {
   manageTabsAction,
   TAB_ACTIONS,
 } from "moz-src:///browser/components/aiwindow/models/ManageTabs.sys.mjs";
+import { addMemory } from "moz-src:///browser/components/aiwindow/models/NLManageMemories.sys.mjs";
 import { PageExtractorParent } from "resource://gre/actors/PageExtractorParent.sys.mjs";
 import {
   ChatStore,
@@ -1610,43 +1611,7 @@ export async function getUserMemories(conversation) {
   return result;
 }
 
-/**
- * Saves a memory the user explicitly asked to be remembered. If the model-inferred
- * containsPersonallyIdentifiableInfo flag is true, the memory will not be saved
- *  and an error message will be returned.
- *
- * @param {object} toolParams
- * @param {string} toolParams.memorySummary
- * @param {boolean} toolParams.containsPersonallyIdentifiableInfo
- * @param {ChatConversation} conversation
- * @returns {Promise<string>}
- */
-export async function addMemory(
-  { memorySummary, containsPersonallyIdentifiableInfo },
-  conversation
-) {
-  // Until UI confirmation is implemented, we will not allow saving memories when untrusted
-  //  input is present in the conversation. This is to mitigate writes of attacker-influenced content
-  // into durable storage that is later re-injected into the user's future conversations as trusted context.
-  if (conversation.securityProperties.untrustedInput) {
-    return "Memory cannot be saved when untrusted content is present in the conversation.";
-  }
-  if (containsPersonallyIdentifiableInfo) {
-    return "Error: Failed to save memory: Memory contains personally identifiable information.";
-  }
-  const result = await lazy.MemoriesManager.saveRequestedMemory(memorySummary);
-  if (!result.ok) {
-    return `Error: Failed to save memory: ${result.reason}`;
-  }
-
-  lazy.MemoriesManager.enrichExistingMemory(
-    result.memory.id,
-    memorySummary
-  ).catch(e => lazy.console.error("[Tool] addMemory classify failed", e));
-
-  lazy.console.log("[Tool] addMemory", result.memory, "Action:", result.action);
-  return `Memory ${result.action}: "${result.memory.memory_summary}"`;
-}
+export { addMemory };
 
 /**
  * Stores a generated page. A new page gets a slug of its own and belongs to

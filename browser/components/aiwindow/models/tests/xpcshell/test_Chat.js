@@ -1702,6 +1702,36 @@ add_task(
   }
 );
 
+add_task(
+  async function test_Chat_executeToolByName_blocks_untrusted_memory_save() {
+    const conversation = new ChatConversation({
+      title: "Untrusted memory save",
+      pageUrl: new URL("https://www.firefox.com"),
+    });
+    conversation.securityProperties.setUntrustedInput();
+    conversation.securityProperties.commit();
+
+    const result = await executeToolByName(
+      "add_memory",
+      {
+        memorySummary: "Prefers green tea",
+        containsPersonallyIdentifiableInfo: false,
+      },
+      "tool-call-id",
+      conversation,
+      null,
+      "fullpage"
+    );
+
+    Assert.equal(
+      result,
+      "Memory cannot be saved when untrusted content is present in the conversation.",
+      "Chat reports that the save was blocked"
+    );
+    Assert.equal(conversation.messages.length, 0, "Chat adds no card");
+  }
+);
+
 add_task(async function test_Chat_executeToolByName_direct_run_search_reason() {
   // A run_search call that does not come from a search_the_web handoff was
   // requested by the model directly, and is recorded as such.
