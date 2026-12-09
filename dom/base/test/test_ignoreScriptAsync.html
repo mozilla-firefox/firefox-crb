@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Test Document.ignoreScriptAsync</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <link rel="stylesheet" href="/tests/SimpleTest/test.css"/>
+</head>
+<body>
+<script>
+"use strict";
+
+const SJS = "file_ignoreScriptAsync.sjs";
+window.order = [];
+
+function insertScript(doc, params) {
+  return new Promise((resolve, reject) => {
+    const script = doc.createElement("script");
+    script.src = `${SJS}?${new URLSearchParams(params)}`;
+    script.onload = resolve;
+    script.onerror = reject;
+    doc.head.append(script);
+  });
+}
+
+add_task(async function script_inserted_ignored() {
+  order = [];
+  SpecialPowers.wrap(document).ignoreScriptAsync = true;
+  const loaded = Promise.all([
+    insertScript(document, { name: "held", hold: "a" }),
+    insertScript(document, { name: "fast" }),
+  ]);
+  await fetch(`${SJS}?unblock=a&delay=500`);
+  await loaded;
+  SpecialPowers.wrap(document).ignoreScriptAsync = false;
+  isDeeply(order, ["held", "fast"], "Script-inserted scripts run in order");
+});
+
+add_task(async function script_inserted_async() {
+  order = [];
+  ok(!SpecialPowers.wrap(document).ignoreScriptAsync, "Flag was cleared");
+  await Promise.all([
+    insertScript(document, { name: "held", hold: "b" }),
+    insertScript(document, { name: "fast", release: "b" }),
+  ]);
+  isDeeply(order, ["fast", "held"], "Script-inserted scripts are async again");
+});
+
+add_task(async function parser_inserted_ignored() {
+  order = [];
+  const iframe = document.createElement("iframe");
+  document.body.append(iframe);
+  const doc = iframe.contentDocument;
+  SpecialPowers.wrap(doc).ignoreScriptAsync = true;
+  doc.open();
+  const loaded = new Promise(resolve => {
+    doc.addEventListener("DOMContentLoaded", resolve, { once: true });
+  });
+  doc.write(
+    `<script async src="${SJS}?name=held&hold=c"><\/script>` +
+      `<script async src="${SJS}?name=fast"><\/script>` +
+      `<script>parent.order.push("inline");<\/script>`
+  );
+  doc.close();
+  await fetch(`${SJS}?unblock=c`);
+  await loaded;
+  isDeeply(
+    order,
+    ["inline", "held", "fast"],
+    "Parser-inserted async scripts are deferred"
+  );
+  iframe.remove();
+});
+</script>
+</body>
+</html>
