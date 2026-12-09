@@ -989,6 +989,41 @@ class Dumper_Linux(Dumper):
             return executables.get_type(file) == executables.ELF
         return False
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.keep_debug = {}
+
+    def ProcessFileWork(self, file, arch_num, *args, **kwargs):
+        # objcopy --only-keep-debug only reads the file, like dump_syms, so they
+        # run at the same time. Its output is renamed when it's done, so that
+        # dump_syms can't find a partial <file>.dbg.
+        if self.copy_debug and arch_num == 0:
+            self.keep_debug[file] = subprocess.Popen([
+                self.objcopy,
+                "--only-keep-debug",
+                file,
+                file + ".dbg.tmp",
+            ])
+        try:
+            Dumper.ProcessFileWork(self, file, arch_num, *args, **kwargs)
+        finally:
+            # If dump_syms failed, the debug info wasn't copied.
+            if self.WaitForDebugInfo(file):
+                os.unlink(file + ".dbg")
+
+    def WaitForDebugInfo(self, file):
+        """Waits for objcopy --only-keep-debug to extract the debug info of
+        file to <file>.dbg. Returns whether it succeeded."""
+        keep_debug = self.keep_debug.pop(file, None)
+        if not keep_debug:
+            return False
+        if keep_debug.wait() == 0:
+            os.replace(file + ".dbg.tmp", file + ".dbg")
+            return True
+        if os.path.isfile(file + ".dbg.tmp"):
+            os.unlink(file + ".dbg.tmp")
+        return False
+
     def CopyExeAndDebugInfo(self, file, debug_file, guid, code_file, code_id):
         # We want to strip out the debug info, and add a
         # .gnu_debuglink section to the object, so the debugger can
@@ -998,7 +1033,7 @@ class Dumper_Linux(Dumper):
         # such cases, so we make it remove it any existing one first.
         file_dbg = file + ".dbg"
         if (
-            subprocess.call([self.objcopy, "--only-keep-debug", file, file_dbg]) == 0
+            self.WaitForDebugInfo(file)
             and subprocess.call([
                 self.objcopy,
                 "--remove-section",
