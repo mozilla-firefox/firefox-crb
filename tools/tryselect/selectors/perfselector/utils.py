@@ -29,22 +29,17 @@ class LogProcessor:
             try:
                 newline_index = buf.index("\n")
             except ValueError:
-                # No newline, wait for next call
                 self.buf += buf
                 break
 
-            # Get data up to next newline and combine with previously buffered data
             data = self.buf + buf[: newline_index + 1]
             buf = buf[newline_index + 1 :]
 
-            # Reset buffer then output line
             self.buf = ""
             if data.strip() == "":
                 continue
             self.stdout.write(data.strip("\n") + "\n")
 
-            # Check if a temporary commit was created and a Treeherder
-            # link is found with the remote revision
             match = TREEHERDER_REVISION_MATCHER.match(data)
             if match:
                 self._treeherder_revision = match.group(1)

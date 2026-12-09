@@ -2,10 +2,6 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-"""
-Module to handle Simpleperf profiling.
-"""
-
 import os
 import shutil
 import subprocess
@@ -19,12 +15,6 @@ LOG = RaptorLogger(component="raptor-simpleperf")
 
 
 class SimpleperfProfile(RaptorProfiling):
-    """
-    Handle Simpleperf profiling.
-
-    This allows us to process Simpleperf profiles in Raptor.
-    """
-
     def __init__(self, upload_dir, raptor_config, test_config):
         super().__init__(upload_dir, raptor_config, test_config)
 
@@ -66,7 +56,6 @@ class SimpleperfProfile(RaptorProfiling):
             LOG.info("symbols directory not found, skipping symbolication")
             return
 
-        # Find all perf.data files
         perf_files = list(self.dest_dir.rglob("perf.data"))
 
         if not perf_files:

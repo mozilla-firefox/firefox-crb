@@ -12,13 +12,10 @@ async function waitForH3(maxRetries, browser, url, commands, context) {
   while (attempt < maxRetries) {
     await commands.navigate(url);
 
-    // Get performance entries to check the protocol
     let protocolInfo = await commands.js.run(
       `
-      // Get all performance entries
       const entries = performance.getEntries();
 
-      // Create an array to store the results
       const protocolInfo = entries.map(entry => ({
           name: entry.name,
           protocol: entry.nextHopProtocol,
@@ -28,10 +25,8 @@ async function waitForH3(maxRetries, browser, url, commands, context) {
       `
     );
 
-    // Log the protocol information
     context.log.info("protocolInfo: " + JSON.stringify(protocolInfo));
 
-    // Check if the main document is using h3 protocol
     const normalizeUrl = url => url.replace(/\/+$/, "");
     const isH3 = protocolInfo.some(
       entry =>
@@ -41,10 +36,9 @@ async function waitForH3(maxRetries, browser, url, commands, context) {
 
     if (isH3) {
       context.log.info("Protocol h3 detected!");
-      return; // Exit the function if h3 is found
+      return;
     }
 
-    // Increment the attempt counter and retry
     attempt++;
     context.log.info(
       `Retry attempt ${attempt} - Protocol is not h3. Retrying...`
@@ -129,7 +123,6 @@ module.exports = logTest(
           const actions = driver.actions({ async: true });
           await actions.move({ origin: downloadItem }).click().perform();
 
-          // Start the test and wait for the download to complete
           let results = await waitForComplete(
             1200000,
             commands,
@@ -180,7 +173,6 @@ module.exports = logTest(
             await actions.move({ origin: uploadItem }).click().perform();
           }
 
-          // Start the test and wait for the upload to complete
           let results = await waitForComplete(
             1200000,
             commands,
@@ -231,7 +223,6 @@ module.exports = logTest(
             result = r;
             done = true;
           });
-        // Spin the event loop until done becomes true.
         Services.tm.spinEventLoopUntil(
           "requestHttpConnections",
           () => done

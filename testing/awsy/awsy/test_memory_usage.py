@@ -61,13 +61,11 @@ class TestMemoryUsage(AwsyTestCase):
 
         self._urls = urls
 
-        # Indicate that we're using tp6 in the perf data.
         self._extra_opts = ["tp6"]
 
         if self.marionette.get_pref("fission.autostart"):
             self._extra_opts.append("fission")
 
-        # Now we setup the mitm proxy with our tp6 pageset.
         tp6_pageset_manifest = os.path.join(AWSY_PATH, "tp6-pageset.manifest")
         config = {
             "playback_tool": "mitmproxy",
@@ -88,7 +86,6 @@ class TestMemoryUsage(AwsyTestCase):
         # We need to reload after the mitmproxy cert is installed
         self.marionette.restart(in_app=False, clean=False)
 
-        # Setup WebDriver capabilities that we need
         self.marionette.delete_session()
         caps = {
             "unhandledPromptBehavior": "dismiss",  # Ignore page navigation warnings
@@ -123,9 +120,6 @@ class TestMemoryUsage(AwsyTestCase):
         self.logger.info("done tearing down!")
 
     def clear_preloaded_browser(self):
-        """
-        Clears out the preloaded browser.
-        """
         self.logger.info("closing preloaded browser")
         script = """
             const { NewTabPagePreloading } = ChromeUtils.importESModule(
@@ -155,7 +149,6 @@ class TestMemoryUsage(AwsyTestCase):
         |self.testvars["results"]| and accessible to the test runner via the
         |testvars| object it passed in.
         """
-        # setup the results array
         results = [[] for _ in range(self.iterations())]
 
         def create_checkpoint(name, iteration, minimize=False):
@@ -163,8 +156,6 @@ class TestMemoryUsage(AwsyTestCase):
             self.assertIsNotNone(checkpoint, "Checkpoint was recorded")
             results[iteration].append(checkpoint)
 
-        # The first iteration gets Start and StartSettled entries before
-        # opening tabs
         create_checkpoint("Start", 0)
         self.settle()
         create_checkpoint("StartSettled", 0)
@@ -177,7 +168,6 @@ class TestMemoryUsage(AwsyTestCase):
             create_checkpoint("TabsOpenSettled", itr)
             create_checkpoint("TabsOpenForceGC", itr, minimize=True)
 
-            # Close all tabs
             self.reset_state()
 
             with self.marionette.using_context("content"):

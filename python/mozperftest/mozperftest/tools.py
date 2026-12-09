@@ -119,8 +119,6 @@ def run_change_detector(artifacts, kwargs):
                 overwrite=False,
             )
 
-            # The task names are unique, so we don't need to worry about
-            # them overwriting each other
             all_results[task] = {}
             all_results[task]["revisions-with-changes"] = list(all_changed_revisions)
             all_results[task]["metrics-with-changes"] = changed_metric_revisions

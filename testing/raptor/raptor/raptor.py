@@ -53,12 +53,9 @@ def main(args=sys.argv[1:]):
 
     LOG.info(f"received command line arguments: {args}")
 
-    # run the test named on the command line, or all tests in the test manifest
-    # with that name
     raptor_test_list = get_raptor_test_list(args, mozinfo.os)
     raptor_test_names = [raptor_test["name"] for raptor_test in raptor_test_list]
 
-    # ensure we have at least one valid test to run
     if len(raptor_test_list) == 0:
         LOG.critical(
             f"test '{args.test}' could not be found for {args.app}. "
@@ -72,7 +69,6 @@ def main(args=sys.argv[1:]):
 
     def raptor_class(*inner_args, **inner_kwargs):
         outer_kwargs = vars(args)
-        # peel off arguments that are specific to browsertime
         for key in outer_kwargs.keys():
             if key.startswith("browsertime_"):
                 inner_kwargs[key] = outer_kwargs.get(key)
@@ -165,28 +161,22 @@ def main(args=sys.argv[1:]):
 
                 LOG.critical(" ".join(f"{subject}: {msg}" for subject, msg in message))
         else:
-            # we want the job to fail when we didn't get any test results
-            # (due to test timeout/crash/etc.)
             LOG.critical(
                 "TEST-UNEXPECTED-FAIL: no raptor test results were found for "
                 f"{', '.join(raptor_test_names)}"
             )
         os.sys.exit(1)
 
-    # if we're running browsertime in the CI, we want to zip the result dir
     if args.browsertime and not args.run_local:
         result_dir = raptor.results_handler.result_dir()
         if os.path.exists(result_dir):
             is_profiling_job = True if args.gecko_profile else False
             raptor.results_handler.archive_raptor_artifacts(is_profiling_job)
 
-    # Fail on extreme regressions if any exist
     if raptor.results_handler.xtreme_regressions:
         LOG.critical(XtremeRegressionError(raptor.results_handler.xtreme_regressions))
         os.sys.exit(1)
 
-    # when running raptor locally with profiling on, use the view-gecko-profile
-    # tool to automatically load the latest profile in profiler.firefox.com
     profiling = any([
         args.gecko_profile,
         args.simpleperf,

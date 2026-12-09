@@ -11,7 +11,6 @@ source testing/performance/mobile-startup/newssite-setup.sh
 
 start_newssite_server
 
-# Run the Python script
 $PYTHON_PATH_SHELL_SCRIPT $SCRIPT_PATH "$APP" cold_view_nav_end "$TEST_URL"
 TEST_STATUS=$?
 

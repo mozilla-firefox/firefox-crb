@@ -46,7 +46,6 @@ class BrowsertimeDesktop(PerftestDesktop, Browsertime):
         ]
 
     def setup_chrome_args(self, test):
-        # Setup required chrome arguments
         chrome_args = self.desktop_chrome_args(test)
 
         # Add this argument here, it's added by mozrunner

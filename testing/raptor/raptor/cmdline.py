@@ -83,8 +83,6 @@ APP_BINARIES = {
 
 
 def default_desktop_binary(app):
-    """Return the usual install location of a non-Firefox desktop browser on
-    this platform, or None if it isn't installed there."""
     candidates = []
     if app == CHROME:
         if sys.platform == "darwin":
@@ -119,9 +117,7 @@ def default_desktop_binary(app):
 
 
 def absolute_binary_argv(argv, binary):
-    """Append `--binary <binary>` to argv when `binary` is an absolute path.
-
-    argparse keeps the last value, so this overrides any earlier spelling
+    """argparse keeps the last value, so this overrides any earlier spelling
     of the option (--binary, --bin, -b<path>, ...).
     """
     if not binary or not os.path.isabs(binary):
@@ -481,14 +477,12 @@ def create_parser(mach_interface=False):
         "a warm pageload test. Only available if `--chimera` is also provided.",
     )
 
-    # for browsertime jobs, cold page load is determined by a '--cold' cmd line argument
     add_arg(
         "--cold",
         dest="cold",
         action="store_true",
         help="Enable cold page-load for browsertime tp6",
     )
-    # Arguments for invoking browsertime.
 
     add_arg(
         "--browsertime",
@@ -664,12 +658,9 @@ def verify_options(parser, args):
     if hasattr(args, "run_local") and (not args.run_local and args.debug_mode):
         parser.error("Cannot run debug mode in CI")
 
-    # make sure that browsertime_video is set if visual metrics are requested
     if args.browsertime_visualmetrics and not args.browsertime_video:
         args.browsertime_video = True
 
-    # if running chrome android tests, make sure it's on browsertime and
-    # that the chromedriver path was provided
     if args.app == "chrome-m":
         if not args.browsertime:
             parser.error("--browsertime is required to run android chrome tests")
@@ -685,7 +676,6 @@ def verify_options(parser, args):
             parser.error(
                 "--page-cycles must either not be set, or must be equal to 2 in chimera mode"
             )
-        # Force cold pageloads with 2 page cycles
         args.cold = True
         args.page_cycles = 2
         # Create bytecode cache at the first cold load, so that the next warm load uses it.
@@ -695,12 +685,10 @@ def verify_options(parser, args):
     elif args.test_bytecode_cache:
         parser.error("--test-bytecode-cache can only be used in --chimera mode")
 
-    # if running on a desktop browser make sure the binary exists
     if args.app in DESKTOP_APPS:
         if not os.path.isfile(args.binary):
             parser.error("{binary} does not exist!".format(**ctx))
 
-    # if geckoProfile specified but running on Chrom[e|ium], not supported
     if args.gecko_profile and args.app in CHROMIUM_DISTROS:
         parser.error("Gecko profiling is not supported on Chrome/Chromium!")
 
@@ -711,21 +699,16 @@ def verify_options(parser, args):
         print("Fission disabled through browser preferences")
         args.extra_prefs.append("fission.autostart=false")
 
-    # if running on geckoview/refbrow/fenix, we need an activity and intent
     if args.app in ["geckoview", "refbrow", "fenix"]:
         if not args.activity:
-            # if we have a default activity specified in APPS above, use that
             if APPS[args.app].get("default_activity", None) is not None:
                 args.activity = APPS[args.app]["default_activity"]
             else:
-                # otherwise fail out
                 parser.error("--activity command-line argument is required!")
         if not args.intent:
-            # if we have a default intent specified in APPS above, use that
             if APPS[args.app].get("default_intent", None) is not None:
                 args.intent = APPS[args.app]["default_intent"]
             else:
-                # otherwise fail out
                 parser.error("--intent command-line argument is required!")
 
     if args.benchmark_repository:
@@ -789,10 +772,8 @@ class _PrintTests(_StopAction):
                 exists=False, disabled=False, filters=[self.filter_app], **info
             )
             if len(available_tests) == 0:
-                # none for that app; skip to next
                 continue
 
-            # print in readable format
             if _app == "firefox":
                 title = f"\nRaptor Tests Available for {APPS[_app]['long_name']}"
             else:
@@ -804,12 +785,10 @@ class _PrintTests(_StopAction):
             print(title)
             print("=" * (len(title) - 1))
 
-            # build the list of tests for this app
             test_list = {}
 
             for next_test in available_tests:
                 if next_test.get("name", None) is None:
-                    # no test name; skip it
                     continue
 
                 suite = ".".join(
@@ -831,7 +810,6 @@ class _PrintTests(_StopAction):
                             )
                         test_list[suite]["subtests"].append(subtest)
 
-            # print the list in a nice, readable format
             for key in sorted(test_list.keys()):
                 print(f"\n{key}")
                 print(f"  type: {test_list[key]['type']}")
@@ -841,7 +819,6 @@ class _PrintTests(_StopAction):
                         print(f"    {_sub}")
 
         print("\nDone.")
-        # exit Raptor
         parser.exit()
 
     def filter_app(self, tests, values, strict=True):

@@ -26,20 +26,14 @@ CHAINED_ERROR_MARKERS = (
 
 
 class UnknownScriptError(Exception):
-    """Triggered when an unknown script type is encountered."""
-
     pass
 
 
 class ScriptFailedError(Exception):
-    """Triggered when the script exits with a non-zero return code."""
-
     pass
 
 
 class ScriptTimeoutError(Exception):
-    """Triggered when the script hits the process or the output timeout."""
-
     pass
 
 
@@ -191,8 +185,6 @@ class ShellScriptRunner(Layer):
         return "no output"
 
     def line_handler_wrapper(self):
-        """This function is used to gather the perfMetrics logs."""
-
         def _line_handler(proc, line):
             # NOTE: this hack is to workaround encoding issues on windows
             # a newer version of browsertime adds a `σ` character to output
@@ -271,7 +263,6 @@ class ShellScriptRunner(Layer):
 
             if self.get_arg("output"):
                 if ON_TRY:
-                    # In CI, make an archive of the files and upload those
                     archive_folder(
                         pathlib.Path(testing_dir),
                         pathlib.Path(self.get_arg("output")),
@@ -307,8 +298,7 @@ class ShellScriptRunner(Layer):
 
         # Route each metric to a suite based on its optional `suite` tag,
         # defaulting to the test name. Grouping the submetrics and computing a
-        # suite summary value is left to the metrics layer (see ShellScriptData),
-        # keeping this layer focused on running the test and reporting raw data.
+        # suite summary is left to the metrics layer (see ShellScriptData).
         default_suite = test["name"]
         suites = {}
         for m in self.parse_metrics():

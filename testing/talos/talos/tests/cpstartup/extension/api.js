@@ -69,7 +69,6 @@ this.cpstartup = class extends ExtensionAPI {
       }
 
       case "CPStartup:BrowserChildReady": {
-        // Content has reported that it's ready to process an URL.
         if (!this.readyCallback) {
           throw new Error(
             "Content:BrowserChildReady fired without a readyCallback set"
@@ -77,11 +76,8 @@ this.cpstartup = class extends ExtensionAPI {
         }
         let tab = gBrowser.getTabForBrowser(browser);
         if (tab != this.tab) {
-          // Let's ignore the message if it's not from the tab we've just opened.
           break;
         }
-        // The child stopped the timer when it was ready to process the first URL, it's time to
-        // calculate the difference and report it.
         let delta = msg.data.time - this.startStamp;
         this.readyCallback({ tab, delta });
         break;
@@ -90,7 +86,6 @@ this.cpstartup = class extends ExtensionAPI {
   }
 
   async openTab(gBrowser, url) {
-    // Start the timer and the profiler right before the tab open on the parent side.
     TalosParentProfiler.subtestStart("cpstartup: Begin Tab Open");
     let startTime = ChromeUtils.now();
 

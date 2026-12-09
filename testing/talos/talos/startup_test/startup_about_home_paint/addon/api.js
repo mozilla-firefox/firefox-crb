@@ -101,7 +101,6 @@ this.startup_about_home_paint = class extends ExtensionAPI {
         this.checkForTelemetry();
       });
     } else {
-      // Got our measurement.
       dump("__start_report" + measurement + "__end_report\n\n");
       dump("__startTimestamp" + win.performance.now() + "__endTimestamp\n");
 

@@ -34,7 +34,6 @@ class NetworkBench(BasePythonSupport):
         self.caddy_stderr = None
         self.http_version = "h1"
         self.transfer_type = "download"
-        # loopback
         self.interface = "lo"
         self.network_type = "unthrottled"
         self.packet_loss_rate = None
@@ -289,7 +288,6 @@ class NetworkBench(BasePythonSupport):
             return False
 
     def network_type_to_bandwidth_rtt(self, network_type):
-        # Define the mapping of network types
         network_mapping = {
             "1M_400ms": {"bandwidth": "1Mbit", "rtt_ms": 400},
             "300M_40ms": {"bandwidth": "300Mbit", "rtt_ms": 40},
@@ -298,7 +296,6 @@ class NetworkBench(BasePythonSupport):
             "100M_40ms": {"bandwidth": "100Mbit", "rtt_ms": 40},
         }
 
-        # Look up the network type in the mapping
         result = network_mapping.get(network_type)
 
         if result is None:
@@ -354,7 +351,6 @@ class NetworkBench(BasePythonSupport):
     def network_type_to_temp_file(self, network_type):
         def calculate_file_size(bandwidth_mbps):
             time_seconds = 60
-            # Calculate transfer size in bits
             transfer_size_bits = bandwidth_mbps * 1e6 * time_seconds
             transfer_size_bytes = int(transfer_size_bits / 8)
             return transfer_size_bytes
@@ -370,7 +366,6 @@ class NetworkBench(BasePythonSupport):
                     dir=target_dir,
                     delete=False,
                 ) as temp_file:
-                    # Write random bytes to the file
                     temp_file.write(os.urandom(file_size_in_bytes))
                     temp_file_path = Path(temp_file.name)
                     LOG.info(f"Temporary file created in: {temp_file_path}")
@@ -436,7 +431,6 @@ class NetworkBench(BasePythonSupport):
   </body>
 </html>
     """
-        # Write the HTML content to the file
         prefix = "download_test_"
         suffix = ".html"
         with tempfile.NamedTemporaryFile(
@@ -485,13 +479,13 @@ class NetworkBench(BasePythonSupport):
             "-p",
             str(port),
             "-M",
-            "1240",  # MSS
+            "1240",
             "-l",
-            "1200",  # The length of buffer to write
+            "1200",
             "--time",
-            "30",  # The time in seconds to transmit for
+            "30",
             "--interval",
-            "10",  # Reporting interval in seconds
+            "10",
         ]
 
         client_process = Popen(
@@ -604,7 +598,6 @@ class NetworkBench(BasePythonSupport):
 
         LOG.info(f"modify_command: {cmd}")
 
-        # We know that cmd[0] is the path to nodejs.
         self.browsertime_node = Path(cmd[0])
         self.backend_server = self.start_backend_server("benchmark_backend_server.js")
         if self.backend_server:
@@ -635,7 +628,7 @@ class NetworkBench(BasePythonSupport):
                     custom_data = extras[0].get("custom_data", {})
                     if goodput_key in custom_data:
                         return custom_data[goodput_key]
-                return None  # Return None if any key or index is missing
+                return None
             except Exception:
                 return None
 

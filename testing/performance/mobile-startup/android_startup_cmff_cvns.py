@@ -82,19 +82,10 @@ TEST_LIST = [
 
 
 class AndroidStartUpUnknownTestError(Exception):
-    """
-    Test name provided is not one available to test, this is either because
-    the test is currently not being tested or a typo in the spelling
-    """
-
     pass
 
 
 class AndroidStartUpMatchingError(Exception):
-    """
-    We expected a certain number of matches but did not get them
-    """
-
     pass
 
 
@@ -115,7 +106,6 @@ class Startup_test:
         self.key_name = f"{self.product}_nightly_{self.architecture}.apk"
         results = self.run_tests()
 
-        # Cleanup
         if self.product in MOZILLA_PRODUCTS:
             self.device.uninstall_app(self.package_id)
 
@@ -231,13 +221,11 @@ class Startup_test:
             )
             if is_old_version_of_focus:
                 assert (
-                    page_start_line_count
-                    == OLD_VERSION_FOCUS_PAGE_START_LINE_COUNT  # should be 3
+                    page_start_line_count == OLD_VERSION_FOCUS_PAGE_START_LINE_COUNT
                 ), page_start_assert_msg  # Lines: about:blank, target URL, target URL.
             else:
                 assert (
-                    page_start_line_count
-                    == NEW_VERSION_FOCUS_PAGE_START_LINE_COUNT  # Should be 2
+                    page_start_line_count == NEW_VERSION_FOCUS_PAGE_START_LINE_COUNT
                 ), page_start_assert_msg  # Lines: about:blank, target URL.
             return __line_to_datetime(
                 page_start_lines[1]
@@ -274,7 +262,6 @@ class Startup_test:
                 "Unknown test provided please double check the test name and spelling"
             )
 
-        # You can't launch an app without an pkg_id/activity pair
         component_name = self.get_component_name_for_intent(intent)
         cmd = f"am start-activity -W -n {component_name} {intent} "
 
@@ -285,9 +272,6 @@ class Startup_test:
         return cmd
 
     def get_search_widget_start_cmd(self):
-        """
-        Build the search widget intent, using a hardcoded component per product.
-        """
         if self.product not in PROD_TO_SEARCH_WIDGET_INTENT:
             raise AndroidStartUpUnknownTestError(
                 f"{TEST_COLD_SEARCH_WIDGET_FF} is only supported for "
@@ -307,7 +291,7 @@ class Startup_test:
         )
         result_output = self.device.shell_output(resolve_component_args)
         stdout = result_output.splitlines()
-        if len(stdout) != STDOUT_LINE_COUNT:  # Should be 2
+        if len(stdout) != STDOUT_LINE_COUNT:
             if "No activity found" in stdout:
                 raise Exception("Please verify your apk is installed")
             raise AndroidStartUpMatchingError(f"expected 2 lines. Got: {stdout}")

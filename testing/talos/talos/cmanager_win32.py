@@ -34,7 +34,7 @@ class _PDH_COUNTER_PATH_ELEMENTS_A(Structure):
     ]
 
 
-_PDH_MORE_DATA = -2147481646  # the need more space error
+_PDH_MORE_DATA = -2147481646
 
 
 def _getExpandedCounterPaths(processName, counterName):
@@ -113,7 +113,6 @@ class WinCounterManager(CounterManager):
 
         for counter in self.registeredCounters:
             try:
-                # Add the counter path for the default process.
                 self._addCounter(
                     bytes(process_name, encoding="utf-8"), b"process", counter
                 )
@@ -156,7 +155,6 @@ class WinCounterManager(CounterManager):
             )
 
         szFullPathBuffer = LPCSTR(b"\0" * pcchbufferSize.value)
-        # Then we run to get the actual value
         if (
             pdh.PdhMakeCounterPathA(
                 pointer(pCounterPathElements),
@@ -199,12 +197,7 @@ class WinCounterManager(CounterManager):
             self.registeredCounters[bytes(counter, encoding="utf-8")] = []
 
     def _updateCounterPathsForChildProcesses(self, counter):
-        # Create a counter path for each instance of the child process that
-        # is running.  If any of these paths are not in our counter list,
-        # add them to our counter query and append them to the counter list,
-        # so that we'll begin tracking their statistics.  We don't need to
-        # worry about removing invalid paths from the list, as
-        # getCounterValue() will generate a value of 0 for those.
+        # Invalid paths are not removed, getCounterValue() gives 0 for them.
         hq = self.registeredCounters[counter][0]
         oldCounterListLength = len(self.registeredCounters[counter][1])
 
@@ -235,9 +228,6 @@ class WinCounterManager(CounterManager):
             pdh.PdhCollectQueryData(hq)
 
     def getCounterValue(self, counter):
-        # Update counter paths, to catch any new child processes that might
-        # have been launched since last call.  Then iterate through all
-        # counter paths for this counter, and return a combined value.
         counter = bytes(counter, encoding="utf-8")
         if counter not in self.registeredCounters:
             return None
@@ -258,7 +248,6 @@ class WinCounterManager(CounterManager):
             dwType = DWORD(0)
             value = _PDH_FMT_COUNTERVALUE()
 
-            # if we can't get a value, just assume a value of 0
             if (
                 pdh.PdhGetFormattedCounterValue(
                     hc, _PDH_FMT_LONG, byref(dwType), byref(value)

@@ -1,14 +1,11 @@
-# Browser function labels (for profiles from samply)
-#
 # This file is intended to be used with `profiler-edit --insert-label-frames`,
 # to create a "labeled" profile from a raw samply profile.
 #
 # See https://github.com/firefox-devtools/profiler/pull/5966 .
 #
-# This file has grown organically over the years. We add matchers whenever we
-# notice a misclassified sample. This file will need to be updated in response
-# to implementation changes, and whenever we try it on a new type of profile.
-# For example, we've mostly been using this on profiles of a content process
+# This file will need to be updated in response to implementation changes,
+# and whenever we try it on a new type of profile. For example, we've mostly
+# been using this on profiles of a content process
 # main thread running the Speedometer 3 benchmark. But you could also use it
 # to classify samples on all threads / processes, to see the pure CPU time cost
 # (rather than latency) by label.
@@ -72,7 +69,6 @@ funcPrefixTemplates = [
   "mozilla::dom::{Class}_Binding::_constructor(",
   "blink::`anonymous namespace'::v8_{Class:blink_snake}::ConstructorCallback",
   "blink::(anonymous namespace)::v8_{Class:blink_snake}::ConstructorCallback",
-  # TODO: Add WebKit
 ]
 
 [[auto_labels]]

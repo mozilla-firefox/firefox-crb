@@ -51,7 +51,6 @@ class FunctionalTestRunner:
             )
             return 1, None
 
-        # Create shared logger
         setup_logging(
             "mach-test",
             log_args,
@@ -59,7 +58,6 @@ class FunctionalTestRunner:
             {"level": "info", "verbose": True, "compact": False},
         )
 
-        # Make a custom handler to capture the perfMetrics log message
         log_processor = FunctionalTestProcessor(
             stream=sys.stdout,
             formatter=mozlog.formatters.MachFormatter(
@@ -67,7 +65,6 @@ class FunctionalTestRunner:
             ),
         )
 
-        # Setup the runner
         machtestrunner = load_class_from_path(
             "MachTestRunner",
             pathlib.Path(command_context.topsrcdir, "testing/mach_commands.py"),
@@ -82,6 +79,5 @@ class FunctionalTestRunner:
         }
         log_args["custom_handler"] = log_processor
 
-        # Run the test
         status = machtestrunner.test(command_context, what, extra_args, **log_args)
         return status, log_processor

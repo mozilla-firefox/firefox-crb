@@ -184,9 +184,6 @@ module.exports = logTest(
       ";\n" +
       BROWSER_SCRIPT;
 
-    // The page-side measurement is asynchronous (it awaits seeks and frame
-    // callbacks), so run it via executeAsyncScript, which resolves once the
-    // script invokes its injected done callback, then read back the timings.
     const result = await context.selenium.driver.executeAsyncScript(script);
     await commands.measure.stop();
     context.log.info("media seek result: " + JSON.stringify(result));

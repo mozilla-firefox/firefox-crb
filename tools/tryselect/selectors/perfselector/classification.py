@@ -166,8 +166,6 @@ def talos_test_finder(task_cmd, task_label, test):
     """
     modified_task_label = None
 
-    # Talos uses suites instead of the test names in the task commands
-    # so we need to find the correct suite to look for first
     suite_to_find = ""
     talos_json = get_talos_json()
     for suite, suite_info in talos_json["suites"].items():
@@ -175,7 +173,6 @@ def talos_test_finder(task_cmd, task_label, test):
             suite_to_find = suite
             break
         elif suite.lower() == test.lower():
-            # A full suite might have been requested
             suite_to_find = test
             break
     if not suite_to_find:
@@ -629,7 +626,6 @@ class ClassificationProvider:
             },
             "Graphics, & Media Playback": {
                 "query": {
-                    # XXX This might not be an exhaustive list for talos atm
                     Suites.TALOS.value: ["'talos 'svgr | 'bcv | 'webgl"],
                     Suites.RAPTOR.value: ["'browsertime 'youtube-playback"],
                 },

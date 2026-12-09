@@ -2,8 +2,6 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-# class to process, format, and report raptor test results
-# read from the browsertime output
 import builtins
 import json
 import os
@@ -38,8 +36,6 @@ NON_FIREFOX_BROWSERS_MOBILE = ("chrome-m", "cstm-car-m")
 
 
 class PerftestResultsHandler(metaclass=ABCMeta):
-    """Abstract base class to handle perftest results"""
-
     def __init__(
         self,
         gecko_profile=False,
@@ -93,9 +89,6 @@ class PerftestResultsHandler(metaclass=ABCMeta):
     def build_extra_options(self, modifiers=None):
         extra_options = []
 
-        # If modifiers is None, then we default to
-        # checking all known fields. Otherwise, we only check
-        # the modifiers that were given to us.
         if modifiers is None:
             if self.conditioned_profile:
                 # Don't add an option/tag for the base test case
@@ -140,19 +133,16 @@ class PerftestResultsHandler(metaclass=ABCMeta):
         return extra_options
 
     def _clean_up_browser_options(self, extra_options):
-        """Remove certain firefox specific options from different browsers"""
         if self.app.lower() in NON_FIREFOX_BROWSERS + NON_FIREFOX_BROWSERS_MOBILE:
             for opts in NON_FIREFOX_OPTS:
                 if opts in extra_options:
                     extra_options.remove(opts)
 
     def add_browser_meta(self, browser_name, browser_version):
-        # sets the browser metadata for the perfherder data
         self.browser_name = browser_name
         self.browser_version = browser_version
 
     def add_image(self, screenshot, test_name, page_cycle):
-        # add to results
         LOG.info("received screenshot")
         self.images.append({
             "screenshot": screenshot,
@@ -206,7 +196,6 @@ class PerftestResultsHandler(metaclass=ABCMeta):
         self.existing_results = directory
 
     def _get_expected_perfherder(self, output):
-        # if results exists, determine if any test is of type 'scenario'
         is_scenario = False
         if output.summarized_results or output.summarized_supporting_data:
             data = output.summarized_supporting_data
@@ -218,7 +207,6 @@ class PerftestResultsHandler(metaclass=ABCMeta):
                     is_scenario = True
                     break
         if is_scenario:
-            # skip perfherder check when a scenario test-type is run
             return None
         return 1
 
@@ -257,7 +245,6 @@ class PerftestResultsHandler(metaclass=ABCMeta):
         return True
 
     def _detect_xtreme_regressions(self, output, output_perfdata):
-        """Detect any extreme regressions here."""
         platform = test_platform_from_label(os.environ.get("RAPTOR_TASK_LABEL", ""))
         repository = (
             os.environ.get("GECKO_HEAD_REPOSITORY", "").rstrip("/").rsplit("/", 1)[-1]
@@ -292,8 +279,6 @@ class PerftestResultsHandler(metaclass=ABCMeta):
 
 
 class RaptorResultsHandler(PerftestResultsHandler):
-    """Process Raptor results"""
-
     def add(self, new_result_json):
         LOG.info("received results in RaptorResultsHandler.add")
         new_result_json.setdefault("extra_options", []).extend(
@@ -311,7 +296,6 @@ class RaptorResultsHandler(PerftestResultsHandler):
         self.results.append(new_result_json)
 
     def summarize_and_output(self, test_config, tests, test_names):
-        # summarize the result data, write to file and output PERFHERDER_DATA
         LOG.info("summarizing raptor test results")
         output = RaptorOutput(
             self.results,
@@ -326,7 +310,6 @@ class RaptorResultsHandler(PerftestResultsHandler):
         output.combine_browser_cycles()
         output.summarize_screenshots(self.images)
 
-        # only dump out supporting data (i.e. power) if actual Raptor test completed
         out_sup_perfdata = 0
         sup_success = True
         if self.supporting_data is not None and len(self.results) != 0:
@@ -347,8 +330,6 @@ class RaptorResultsHandler(PerftestResultsHandler):
 
 
 class BrowsertimeResultsHandler(PerftestResultsHandler):
-    """Process Browsertime results"""
-
     def __init__(self, config, root_results_dir=None):
         super().__init__(**config)
         self._root_results_dir = root_results_dir
@@ -369,26 +350,12 @@ class BrowsertimeResultsHandler(PerftestResultsHandler):
     def _determine_target_subfolders(
         self, result_file, is_profiling_job, has_video_files
     ):
-        """
-        Determine the target subfolders for a given result file.
-        Args:
-            result_file (Path): The path object for the result file.
-            is_profiling_job (bool): Indicator if the job is a profiling job.
-            has_video_files (bool): Indicator if there are any video recordings present in the results folder,
-            so we can determine if we should group json and mp4 files in the same archive
-
-        Returns:
-            list: A list of target subfolders for the result file.
-        """
-        # Move results files if running a profiling job
         if is_profiling_job:
             return [self.browsertime_results_folders["profiler"]]
 
-        # Move extra-profiler-run data to separate folder
         if "profiling" in result_file.parts:
             return [self.browsertime_results_folders["profiler"]]
 
-        # Check for video files
         if result_file.suffix == ".mp4":
             return (
                 [self.browsertime_results_folders["videos_original"]]
@@ -396,7 +363,6 @@ class BrowsertimeResultsHandler(PerftestResultsHandler):
                 else [self.browsertime_results_folders["videos_annotated"]]
             )
 
-        # JSON files get mapped to multiple folders
         if result_file.suffix == ".json":
             target_subfolders = [
                 self.browsertime_results_folders["browsertime_results"]
@@ -408,24 +374,16 @@ class BrowsertimeResultsHandler(PerftestResultsHandler):
                 ])
             return target_subfolders
 
-        # Default folder for unexpected files
         return [self.browsertime_results_folders["results_extra"]]
 
     def _cleanup_archive_folders(self, folders_list):
-        """
-        Removes the specified results folders after archiving is complete.
-        """
         for folder in folders_list:
             LOG.info(f"Removing {folder}")
             shutil.rmtree(folder)
 
     def _archive_results_folder(self, folder_to_archive):
-        """
-        Archives the specified folder into a tar.gz file.
-        """
         full_archive_path = folder_to_archive.with_suffix(".tgz")
 
-        # Delete previous archives when running locally
         if full_archive_path.is_file():
             full_archive_path.unlink(missing_ok=True)
 
@@ -434,14 +392,6 @@ class BrowsertimeResultsHandler(PerftestResultsHandler):
             tar.add(folder_to_archive, arcname=folder_to_archive.name)
 
     def _setup_artifact_folders(self, subfolders, root_path):
-        """
-        Sets up and returns artifact folders based on the provided subfolders and root path.
-        Args:
-            subfolders (List[str]): A list of subfolder names to be set up under the root path.
-            root_path (Path): The root directory under which the artifact subfolders will be created.
-        Returns:
-            Dict[str, Path]: A dictionary mapping each subfolder name to its corresponding Path object.
-        """
         artifact_folders = {}
         for subfolder in subfolders:
             destination_folder = root_path / subfolder
@@ -450,28 +400,17 @@ class BrowsertimeResultsHandler(PerftestResultsHandler):
         return artifact_folders
 
     def _copy_artifact_to_folders(self, artifact_file, dest_folders_list):
-        """
-        Copies the specified artifact file to multiple destination folders.
-        """
         for dest_folder in dest_folders_list:
             dest_folder.mkdir(exist_ok=True, parents=True)
             shutil.copy(artifact_file, dest_folder)
 
     def _split_artifact_files(self, artifact_path, artifact_folders, is_profiling_job):
-        """
-        Distributes artifact files from the given artifact path into the appropriate target subfolders.
-        Args:
-            artifact_path (Union[str, Path]): The root path where artifact files are located.
-            artifact_folders (Dict[str, Union[str, Path]]): A dictionary mapping target subfolder names
-            is_profiling_job (bool): A flag indicating whether the current job is a profiling job.
-        """
         # Need to check if every glob result is a file,
         # since we can end up with empty folders that contain periods
         # that get mistaken for files
         # (such as 'InteractiveRunner.html' for speedometer tests)
         all_artifact_files = [f for f in artifact_path.glob("**/*.*") if f.is_file()]
 
-        # Check for any mp4 files in the list of unique file extensions
         has_video_files = ".mp4" in set(f.suffix for f in all_artifact_files)
 
         for artifact in all_artifact_files:
@@ -485,12 +424,6 @@ class BrowsertimeResultsHandler(PerftestResultsHandler):
             self._copy_artifact_to_folders(artifact, destination_folders)
 
     def _archive_artifact_folders(self, artifact_folders_list):
-        """
-        Archives all non-empty artifact folders from the given list.
-        Args:
-            artifact_folders_list (List[Union[str, Path]]):
-                A list of artifact folder paths to be checked and archived.
-        """
         for folder in artifact_folders_list:
             if self._folder_contains_files(folder):
                 self._archive_results_folder(folder)
@@ -499,16 +432,10 @@ class BrowsertimeResultsHandler(PerftestResultsHandler):
         return os.listdir(artifact_folder)
 
     def archive_raptor_artifacts(self, is_profiling_job):
-        """
-        Description: Archives browsertime artifacts based on specific criteria.
-        Args:
-        - is_profiling_job (bool): Indicator if a job is running with the gecko_profile flag set to True
-        """
         test_artifact_path = Path(self.result_dir())
         destination_root_path = test_artifact_path.parent
         temp_artifact_path = destination_root_path / self.browsertime_temp_folder
 
-        # Cleanup any temp folders remaining from previous runs, when running locally
         if temp_artifact_path.is_dir():
             self._cleanup_archive_folders([temp_artifact_path])
 
@@ -554,9 +481,7 @@ class BrowsertimeResultsHandler(PerftestResultsHandler):
         pass
 
     def build_tags(self, test={}):
-        """Use to build the tags option for our perfherder data.
-
-        This should only contain items that will only be shown within
+        """This should only contain items that will only be shown within
         the tags section and excluded from the extra options.
         """
         tags = []
@@ -703,7 +628,6 @@ class BrowsertimeResultsHandler(PerftestResultsHandler):
            }
         """
         LOG.info("parsing results from browsertime json")
-        # bt to raptor names
         conversion = (
             ("fnbpaint", "firstPaint"),
             ("fcp", ["paintTiming", "first-contentful-paint"]),
@@ -713,9 +637,6 @@ class BrowsertimeResultsHandler(PerftestResultsHandler):
         )
 
         def _get_raptor_val(mdict, mname, retval=False):
-            # gets the measurement requested, returns the value
-            # if one was found, or retval if it couldn't be found
-            #
             # mname: either a path to follow (as a list) to get to
             #        a requested field value, or a string to check
             #        if mdict contains it. i.e.
@@ -750,11 +671,10 @@ class BrowsertimeResultsHandler(PerftestResultsHandler):
                     "Missing results for all cold browser cycles."
                 )
         elif load_existing:
-            pass  # Use whatever is there.
+            pass
         elif len(raw_btresults) != int(page_cycles):
             raise MissingResultsError("Missing results for at least 1 warm page-cycle.")
 
-        # now parse out the values
         page_counter = 0
         last_result = False
         for i, raw_result in enumerate(raw_btresults):
@@ -836,11 +756,9 @@ class BrowsertimeResultsHandler(PerftestResultsHandler):
                                         return True
                                     return False
 
-                                # Ignore any non-numerical results
                                 if _ignore_metric(v) and _ignore_metric(*v):
                                     continue
 
-                                # Clean up the name if requested
                                 filtered_k = k
                                 for name_filter in subtest_name_filters.split(","):
                                     filtered_k = filtered_k.replace(name_filter, "")
@@ -922,28 +840,6 @@ class BrowsertimeResultsHandler(PerftestResultsHandler):
                 result_data["files"][filetype][idx] = str(pathlib.Path(*parts[:]))
 
     def summarize_and_output(self, test_config, tests, test_names):
-        """
-        Retrieve, process, and output the browsertime test results (pageload, benchmark,
-        power and custom data).
-
-        The Raptor framework either ran a single test - or - an entire suite of tests.
-        Regardless, every test will have its own 'browsertime.json' results file, located
-        in a sub-folder named after the Raptor test name, i.e.:
-
-        browsertime-results/
-            amazon
-                browsertime.json
-            facebook
-                browsertime.json
-            google
-                browsertime.json
-            youtube
-                browsertime.json
-
-        For each test URL that was measured, find the resulting 'browsertime.json' file, and pull
-        out the values that we care about.
-        """
-        # summarize the browsertime result data, write to file and output PERFHERDER_DATA
         LOG.info("retrieving browsertime test results")
 
         # video_jobs is populated with video files produced by browsertime, we
@@ -969,13 +865,10 @@ class BrowsertimeResultsHandler(PerftestResultsHandler):
                     raw_btresults = json.load(f)
             except Exception as e:
                 LOG.error(f"Exception reading {bt_res_json}")
-                # XXX this should be replaced by a traceback call
                 LOG.error(f"Exception: {type(e).__name__} {e}")
                 raise
 
-            # Split the chimera results into cold and warm results (also used in CI)
             def split_browsertime_results(result_json_path, raw_btresults):
-                # First result is cold, second is warm
                 cold_data = raw_btresults[0]
                 warm_data = raw_btresults[1]
 
@@ -1010,12 +903,9 @@ class BrowsertimeResultsHandler(PerftestResultsHandler):
                         json.dump(raw_btresults, f)
                 except Exception as e:
                     LOG.error(f"Exception reading {bt_res_json}")
-                    # XXX this should be replaced by a traceback call
                     LOG.error(f"Exception: {type(e).__name__} {e}")
                     raise
 
-                # If extra profiler run is enabled, split its browsertime.json
-                # file to cold and warm json files as well.
                 bt_profiling_res_json = os.path.join(
                     self.result_dir_for_test_profiling(test), "browsertime.json"
                 )
@@ -1096,7 +986,6 @@ class BrowsertimeResultsHandler(PerftestResultsHandler):
             ):
 
                 def _new_standard_result(new_result, subtest_unit="ms"):
-                    # add additional info not from the browsertime json
                     for field in (
                         "name",
                         "unit",
@@ -1123,12 +1012,10 @@ class BrowsertimeResultsHandler(PerftestResultsHandler):
                     new_result["extra_options"] = self.build_extra_options()
                     new_result.setdefault("tags", []).extend(self.build_tags(test=test))
 
-                    # Split the chimera
                     if self.chimera and "run=2" in new_result["url"][0]:
                         new_result["extra_options"].remove("cold")
                         new_result["extra_options"].append("warm")
 
-                    # Add the support class to the result
                     new_result["support_class"] = test.get("support_class", None)
                     new_result["simpleperf"] = test.get("simpleperf", False)
                     new_result["etw-profile"] = test.get("etw_profile", False)
@@ -1204,7 +1091,6 @@ class BrowsertimeResultsHandler(PerftestResultsHandler):
                             if item["name"] == test["name"] and not _is_supporting_data(
                                 item
                             ):
-                                # add page cycle custom measurements to the existing results
                                 for measurement in new_result["measurements"].items():
                                     self.results[i]["measurements"][
                                         measurement[0]
@@ -1213,7 +1099,6 @@ class BrowsertimeResultsHandler(PerftestResultsHandler):
                         else:
                             self.results.append(_new_benchmark_result(new_result))
 
-        # now have all results gathered from all browsertime test URLs; format them for output
         output = BrowsertimeOutput(
             self.results,
             self.supporting_data,

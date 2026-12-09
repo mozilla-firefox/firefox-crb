@@ -85,7 +85,6 @@ class SupportMeasurements {
       ).trim();
 
       if (!processTimeInfo) {
-        // Sometimes a processID returns empty info
         continue;
       }
 
@@ -137,7 +136,6 @@ class SupportMeasurements {
         }
       }
 
-      // Convert to ms
       totalTime = totalTime * 1000;
     }
 

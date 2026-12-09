@@ -8,10 +8,6 @@ from base_python_support import BasePythonSupport
 
 class MotionMarkSupport(BasePythonSupport):
     def handle_result(self, bt_result, raw_result, **kwargs):
-        """Parse a result for the required results.
-
-        See base_python_support.py for what's expected from this method.
-        """
         suite_name = raw_result["extras"][0]["mm_res"]["suite_name"]
         score_tracker = {
             subtest: []
@@ -56,10 +52,6 @@ class MotionMarkSupport(BasePythonSupport):
         return subtest
 
     def summarize_test(self, test, suite, **kwargs):
-        """Summarize the measurements found in the test as a suite with subtests.
-
-        See base_python_support.py for what's expected from this method.
-        """
         suite["type"] = "benchmark"
         if suite["subtests"] == {}:
             suite["subtests"] = []

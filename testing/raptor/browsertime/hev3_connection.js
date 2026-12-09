@@ -77,7 +77,6 @@ async function readNavInfo(commands) {
 async function navigateAndWaitForResponse(commands, context, url) {
   await commands.js.run(`window.location.href = ${JSON.stringify(url)};`);
 
-  // Poll for the response to start.
   const polls = Math.ceil(RESPONSE_WAIT_MS / RESPONSE_POLL_MS);
   for (let i = 0; i < polls; i++) {
     await commands.wait.byTime(RESPONSE_POLL_MS);

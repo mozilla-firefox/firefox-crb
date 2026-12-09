@@ -106,15 +106,12 @@ class RaptorTestCommand:
             default_value = action.default
 
             if "MOZ_FETCHES_DIR" in str(value):
-                # Skip CI-specific options
                 continue
             if arg in {"t", "test"}:
                 # Don't add the test argument, it's added
                 # by setup_test
                 continue
             if value == default_value:
-                # Skip any options that are the same
-                # as the default
                 continue
 
             if isinstance(value, bool):
@@ -174,15 +171,12 @@ class TalosTestCommand:
             default_value = action.default
 
             if "MOZ_FETCHES_DIR" in str(value):
-                # Skip CI-specific options
                 continue
             if arg == "suite":
                 # Don't add the test argument, it's added
                 # by setup_test
                 continue
             if value == default_value:
-                # Skip any options that are the same
-                # as the default
                 continue
 
             if isinstance(value, bool):
@@ -278,11 +272,8 @@ class MozPerftestTestCommand:
                 default_value = action.default
 
                 if "MOZ_FETCHES_DIR" in str(value):
-                    # Skip CI-specific options
                     continue
                 if value == default_value:
-                    # Skip any options that are the same
-                    # as the default
                     continue
 
                 if isinstance(value, bool):
@@ -309,8 +300,6 @@ class MozPerftestTestCommand:
 
 
 class AlertTestRunner(Layer):
-    """Runs the tests of a Perfherder alert summary."""
-
     name = "alert"
     activated = True
 
@@ -508,7 +497,6 @@ class AlertTestRunner(Layer):
         ):
             ensure_android_device(verbose=self.get_arg("verbose", False))
 
-        # Run the tests
         failed_commands = []
         for (test, platform), cmds in framework_commands.items():
             if "android" in platform:
@@ -528,7 +516,6 @@ class AlertTestRunner(Layer):
                         "test": test,
                     })
 
-        # Output results in a more readable manner
         for test, perfherder_data in self.perfherder_data.items():
             self.info(f"\nResults for {test}:")
 
@@ -537,8 +524,6 @@ class AlertTestRunner(Layer):
 
             self.info("")
 
-        # Output a message stating that a command failed, and provide
-        # the command so users can re-run outside of this tool
         for failed_command in failed_commands:
             self.warning(
                 f"Failed to run command for {failed_command['test']}: "

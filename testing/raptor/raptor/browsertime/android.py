@@ -141,7 +141,6 @@ class BrowsertimeAndroid(PerftestAndroid, Browsertime):
                 )
                 activity = "mozilla.telemetry.glean.debug.GleanDebugActivity"
 
-            # Storage mode is set by setup_adb_device() based on root + debuggable
             # Default to "app" for back-compat with paths that skip setup.
             storage_mode = self.android_storage_mode or "app"
             args_list.extend([
@@ -179,7 +178,6 @@ class BrowsertimeAndroid(PerftestAndroid, Browsertime):
                     self.config["intent"],
                 ])
 
-                # Change glean ping names in all cases on Fenix
                 args_list.extend([
                     "--firefox.android.intentArgument=--es",
                     "--firefox.android.intentArgument=startNext",
@@ -231,7 +229,6 @@ class BrowsertimeAndroid(PerftestAndroid, Browsertime):
         super().build_browser_profile()
 
         if self.config["app"] in FIREFOX_ANDROID_APPS:
-            # Merge in the Android profile.
             path = os.path.join(self.profile_data_dir, "raptor-android")
             LOG.info(f"Merging profile: {path}")
             self.profile.merge(path)
@@ -297,7 +294,6 @@ class BrowsertimeAndroid(PerftestAndroid, Browsertime):
         self.setup_adb_device()
 
         if self.config["app"] in CHROME_ANDROID_APPS:
-            # Make sure that chrome is enabled on the device
             self.device.shell_output("pm enable com.android.chrome")
 
         return super().run_tests(tests)

@@ -9,20 +9,13 @@ if mozinfo.os == "linux":
     from talos.cmanager_linux import LinuxCounterManager as DefaultCounterManager
 elif mozinfo.os == "win":
     from talos.cmanager_win32 import WinCounterManager as DefaultCounterManager
-else:  # mac
+else:
     from talos.cmanager_mac import MacCounterManager as DefaultCounterManager
 
 
 class CounterManagement:
     def __init__(self, process_name, counters, resolution):
-        """
-        Public interface to manage counters.
-
-        On creation, create a thread to collect counters. Call :meth:`start`
-        to start collecting counters with that thread.
-
-        Be sure to call :meth:`stop` to stop the thread.
-        """
+        """Be sure to call :meth:`stop` to stop the thread."""
         assert counters
         self._raw_counters = counters
         self._process_name = process_name
@@ -38,7 +31,6 @@ class CounterManagement:
             self._process_name, self._process, self._raw_counters
         )
         while not self._stop.wait(self._resolution):
-            # Get the output from all the possible counters
             for count_type in self._raw_counters:
                 val = manager.getCounterValue(count_type)
                 if val:
@@ -46,8 +38,6 @@ class CounterManagement:
 
     def start(self, process):
         """
-        start the counter management thread.
-
         :param process: a psutil.Process instance representing the browser
                         process.
         """

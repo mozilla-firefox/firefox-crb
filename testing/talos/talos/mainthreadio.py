@@ -73,8 +73,6 @@ def parse(logfilename, data):
                     if entries[INDEX_FILENAME].startswith(LEAKED_SYMLINK_PREFIX):
                         continue
 
-                    # We'll key each entry on (stage, event source,
-                    # filename, operation)
                     key_tuple = (
                         STAGE_STRINGS[stage],
                         entries[INDEX_EVENT_SOURCE],
@@ -106,7 +104,6 @@ def parse(logfilename, data):
 
 
 def write_output(outfilename, data):
-    # Write the data out so that we can track it
     try:
         with open(outfilename, "w") as outfile:
             outfile.write("[\n")
@@ -155,13 +152,11 @@ def main(argv):
     if not write_output(argv[2], data):
         return 1
 
-    # search for unknown filenames
     errors = wl.check(data, TUPLE_FILENAME_INDEX, TUPLE_EVENT_SOURCE_INDEX)
     if errors:
         strs = wl.get_error_strings(errors)
         wl.print_errors(strs)
 
-    # search for duration > allowlist.DEFAULT_DURATION
     errors = wl.checkDuration(data, TUPLE_FILENAME_INDEX, "Duration")
     if errors:
         strs = wl.get_error_strings(errors)

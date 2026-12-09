@@ -11,7 +11,6 @@ if AWSY_PATH not in sys.path:
 
 from awsy.awsy_test_case import AwsyTestCase
 
-# A description of each checkpoint and the root path to it.
 CHECKPOINTS = [
     {
         "name": "After tabs open [+30s, forced GC]",
@@ -21,7 +20,6 @@ CHECKPOINTS = [
     },
 ]
 
-# A description of each perfherder suite and the path to its values.
 PERF_SUITES = [
     {"name": "Base Content Resident Unique Memory", "node": "resident-unique"},
     {"name": "Base Content Heap Unclassified", "node": "explicit/heap-unclassified"},
@@ -52,11 +50,8 @@ class TestMemoryUsage(AwsyTestCase):
         AwsyTestCase.setUp(self)
         self.logger.info("setting up!")
 
-        # Override AwsyTestCase value, this is always going to be 1 iteration.
         self._iterations = 1
 
-        # Override "entities" from our configuration.
-        #
         # We aim to load a number of about:blank pages exactly matching the
         # number of content processes we can have. After this we should no
         # longer have a preallocated content process (although to be sure we
@@ -84,12 +79,6 @@ class TestMemoryUsage(AwsyTestCase):
         self.logger.info("done tearing down!")
 
     def set_preallocated_process_enabled_state(self, enabled):
-        """Sets the pref that controls whether we have a preallocated content
-        process to the given value.
-
-        This will cause the preallocated process to be destroyed or created
-        as appropriate.
-        """
         if enabled:
             self.logger.info("re-enabling preallocated process")
         else:
@@ -104,7 +93,6 @@ class TestMemoryUsage(AwsyTestCase):
         |self.testvars["results"]| and accessible to the test runner via the
         |testvars| object it passed in.
         """
-        # setup the results array
         results = [[] for _ in range(self.iterations())]
 
         def create_checkpoint(name, iteration, minimize=False):

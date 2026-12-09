@@ -50,7 +50,6 @@ module.exports = logTest(
         await commands.js.runAndWait(`
           return new Promise(resolve => {
             let tries = 0;
-            // 300 * 100ms = 30 seconds
             const maxTries = 300;
             const waitForJetStreamUIReady = () => {
               const status = document.getElementById("status");

@@ -14,6 +14,5 @@ async def settled2(session, options):
         except asyncio.TimeoutError:
             retries += 1
 
-    # we just settle here for 5 minutes
     await asyncio.sleep(options.get("sleep", 5 * 60))
     return {}

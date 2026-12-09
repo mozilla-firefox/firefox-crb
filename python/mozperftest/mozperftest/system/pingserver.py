@@ -18,15 +18,12 @@ HERE = os.path.dirname(__file__)
 
 
 class PingServer(Layer):
-    """Runs the edgeping layer"""
-
     name = "pingserver"
     activated = False
 
     arguments = {}
 
     def setup(self):
-        # Install edgeping and requests
         deps = ["edgeping==0.1", "requests==2.9.1"]
         for dep in deps:
             install_package(self.mach_cmd.virtualenv_manager, dep)

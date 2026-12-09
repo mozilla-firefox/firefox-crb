@@ -1,5 +1,3 @@
-"""Utility functions for Raptor"""
-
 # This Source Code Form is subject to the terms of the Mozilla Public
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
@@ -72,11 +70,6 @@ def flatten(data, parent_dir, sep="/"):
             "dict3/key4": [value4],
             ...
         }
-
-    :param Iterable data : json data.
-    :param tuple parent_dir: json fields.
-
-    :return dict: {subtest: [values]}
     """
     result = {}
 
@@ -148,7 +141,6 @@ def transform_subtest(str_to_transform, subtest_name):
 
 
 def view_gecko_profile_from_raptor():
-    # automatically load the latest raptor gecko-profile archive in profiler.firefox.com
     LOG_GECKO = RaptorLogger(component="raptor-view-gecko-profile")
 
     profile_zip_path = os.environ.get("RAPTOR_LATEST_PROFILE", None)
@@ -164,7 +156,6 @@ def view_gecko_profile_from_raptor():
 
 
 def write_yml_file(yml_file, yml_data):
-    # write provided data to specified local yaml file
     LOG.info(f"writing {yml_data} to {yml_file}")
 
     try:

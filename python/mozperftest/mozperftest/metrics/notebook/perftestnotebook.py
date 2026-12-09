@@ -59,7 +59,6 @@ class PerftestNotebook:
         with upload_file_path.open("w") as f:
             f.write(html)
 
-        # set up local server. Iodide will fetch data from localhost:5000/data
         class DataRequestHandler(BaseHTTPRequestHandler):
             def do_GET(self):
                 if self.path == "/data":

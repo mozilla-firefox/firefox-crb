@@ -17,37 +17,17 @@ ON_TRY = "MOZ_AUTOMATION" in os.environ
 
 
 def save_file(file_content, path, extension="md"):
-    """
-    Saves data into a file.
-
-    :param str path: Location and name of the file being saved
-        (without an extension).
-    :param str file_content: Content to write into the file.
-    :param str extension: Extension to save the file as.
-    """
     new_file = pathlib.Path(f"{str(path)}.{extension}")
     with new_file.open("wb") as f:
         f.write(file_content.encode("utf-8"))
 
 
 def read_file(path, stringify=False):
-    """
-    Opens a file and returns its contents.
-
-    :param str path: Path to the file.
-    :return list: List containing the lines in the file.
-    """
     with path.open(encoding="utf-8") as f:
         return f.read() if stringify else f.readlines()
 
 
 def read_yaml(yaml_path):
-    """
-    Opens a YAML file and returns the contents.
-
-    :param str yaml_path: Path to the YAML to open.
-    :return dict: Dictionary containing the YAML content.
-    """
     contents = {}
     try:
         with yaml_path.open(encoding="utf-8") as f:
@@ -59,16 +39,6 @@ def read_yaml(yaml_path):
 
 
 def are_dirs_equal(dir_1, dir_2):
-    """
-    Compare two directories to see if they are equal. Files in each
-    directory are assumed to be equal if their names and contents
-    are equal.
-
-    :param dir_1: First directory path
-    :param dir_2: Second directory path
-    :return: True if the directory trees are the same and False otherwise.
-    """
-
     dirs_cmp = filecmp.dircmp(str(dir_1.resolve()), str(dir_2.resolve()))
     if dirs_cmp.left_only or dirs_cmp.right_only or dirs_cmp.funny_files:
         logger.log("Some files are missing or are funny.")
@@ -87,8 +57,6 @@ def are_dirs_equal(dir_1, dir_2):
     if mismatch or errors:
         logger.log(f"Found mismatches: {mismatch}")
 
-        # The root for where to save the diff will be different based on
-        # whether we are running in CI or not
         os_root = pathlib.Path.cwd().anchor
         diff_root = pathlib.Path(os_root, "builds", "worker")
         if not ON_TRY:
@@ -109,9 +77,6 @@ def are_dirs_equal(dir_1, dir_2):
                 ):
                     logger.log(line)
 
-                # Here we want to add to diff.txt in a patch format, we use
-                # the basedir to make the file names/paths relative and this is
-                # different in CI vs local runs.
                 basedir = pathlib.Path(
                     os_root, "builds", "worker", "checkouts", "gecko"
                 )
@@ -148,8 +113,5 @@ def are_dirs_equal(dir_1, dir_2):
 
 
 def get_changed_files(top_dir):
-    """
-    Returns the changed files found with duplicates removed.
-    """
     repo = get_repository_object(top_dir)
     return list(set(repo.get_changed_files() + repo.get_outgoing_files()))

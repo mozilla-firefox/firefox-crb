@@ -27,8 +27,6 @@ RUNNING_TESTS = "RUNNING_TESTS" in os.environ.keys()
 HERE = Path(__file__).parent
 SRC_ROOT = Path(HERE, "..", "..", "..").resolve()
 
-
-# XXX need to make that for all systems flavors
 if "SHELL" not in os.environ:
     os.environ["SHELL"] = "/bin/bash"
 
@@ -116,7 +114,6 @@ def run_tests(mach_cmd, kwargs, client_args):
     """
     on_try = kwargs.pop("on_try", False)
 
-    # trying to get the arguments from the task params
     if on_try:
         try_options = json.loads(os.environ["PERFTEST_OPTIONS"])
         print("Loading options from $PERFTEST_OPTIONS")
@@ -133,9 +130,6 @@ def run_tests(mach_cmd, kwargs, client_args):
     verbose = kwargs.get("verbose", False)
     log_level = logging.DEBUG if verbose else logging.INFO
 
-    # If we run through mach, we just  want to set the level
-    # of the existing termminal handler.
-    # Otherwise, we're adding it.
     if mach_cmd.log_manager.terminal_handler is not None:
         mach_cmd.log_manager.terminal_handler.level = log_level
     else:
@@ -156,14 +150,11 @@ def run_tests(mach_cmd, kwargs, client_args):
         for test in tests:
             script = ScriptInfo(test)
 
-            # update the arguments with options found in the script, if any
             args = script.update_args(**client_args)
-            # XXX this should be the default pool for update_args
             for key, value in kwargs.items():
                 if key not in args:
                     args[key] = value
 
-            # update the hooks, or use a copy of the general one
             script_hooks_file = args.pop("hooks", hooks_file)
             script_hooks = Hooks(mach_cmd, script_hooks_file)
 
@@ -229,7 +220,6 @@ def run_tools(mach_cmd, kwargs):
 
     _save_params(kwargs, artifacts)
 
-    # Run the requested tool
     from mozperftest.tools import TOOL_RUNNERS
 
     tool = kwargs.pop("tool")
@@ -239,7 +229,6 @@ def run_tools(mach_cmd, kwargs):
 
 
 def main(argv=sys.argv[1:]):
-    """Used when the runner is directly called from the shell"""
     flavor = "desktop-browser"
     if "--flavor" in argv:
         flavor = argv[argv.index("--flavor") + 1]

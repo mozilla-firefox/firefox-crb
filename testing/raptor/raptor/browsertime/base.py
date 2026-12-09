@@ -29,15 +29,11 @@ LOG = RaptorLogger(component="raptor-browsertime")
 
 DEFAULT_CHROMEVERSION = "77"
 BROWSERTIME_PAGELOAD_OUTPUT_TIMEOUT = 120  # 2 minutes
-BROWSERTIME_BENCHMARK_OUTPUT_TIMEOUT = (
-    None  # Disable output timeout for benchmark tests
-)
+BROWSERTIME_BENCHMARK_OUTPUT_TIMEOUT = None
 BROWSERTIME_MAX_ATTEMPTS = 3
 
 
 class Browsertime(Perftest, metaclass=ABCMeta):
-    """Abstract base class for Browsertime"""
-
     @property
     @abstractmethod
     def browsertime_args(self):
@@ -76,10 +72,8 @@ class Browsertime(Perftest, metaclass=ABCMeta):
         LOG.info(f"cwd: '{os.getcwd()}'")
         self.config["browsertime"] = True
 
-        # Setup browsertime-specific settings for result parsing
         self.results_handler.browsertime_visualmetrics = self.browsertime_visualmetrics
 
-        # For debugging.
         for k in (
             "browsertime_node",
             "browsertime_browsertimejs",
@@ -131,7 +125,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
             LOG.critical(f"Exception {e} while removing mozprofile delimiters")
 
     def set_browser_test_prefs(self, raw_prefs):
-        # add test specific preferences
         LOG.info("setting test-specific Firefox preferences")
 
         self.profile.set_preferences(raw_prefs)
@@ -163,7 +156,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
         super().run_test_setup(test)
 
         if test.get("type") == "benchmark" or test.get("benchmark_webserver", False):
-            # benchmark-type tests require the benchmark test to be served out
             self.benchmark = Benchmark(self.config, test, debug_mode=self.debug_mode)
             test["test_url"] = test["test_url"].replace("<host>", self.benchmark.host)
             test["test_url"] = test["test_url"].replace("<port>", self.benchmark.port)
@@ -171,7 +163,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
         if test.get("playback") is not None and self.playback is None:
             self.start_playback(test)
 
-        # TODO: geckodriver/chromedriver from tasks.
         self.driver_paths = []
         if self.browsertime_geckodriver:
             self.driver_paths.extend([
@@ -220,12 +211,10 @@ class Browsertime(Perftest, metaclass=ABCMeta):
     def run_test_teardown(self, test):
         super().run_test_teardown(test)
 
-        # If we were using a playback tool, stop it
         if self.playback is not None:
             self.playback.stop()
             self.playback = None
 
-        # Stop the benchmark server if we're running a benchmark test
         if self.benchmark:
             self.benchmark.stop_http_server()
             self.benchmark = None
@@ -244,11 +233,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
         super().clean_up()
 
     def _expose_browser_profiler(self, extra_profiler_run, test):
-        """Use this method to check if we will use an exposed gecko profiler via browsertime.
-        The exposed browser profiler let's us control the start/stop during tests.
-        At the moment we would only want this for the Firefox or Chrome* applications and for
-        any test with the `expose_browser_profiler` field set true (e.g. benchmark tests).
-        """
         return (
             (self.config["gecko_profile"] or extra_profiler_run)
             and test.get("expose_browser_profiler")
@@ -283,8 +267,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
         elif (
             test.get("name", "") == "browsertime"
         ):  # Custom scripts are treated as pageload tests for now
-            # Check for either a script or a url from the
-            # --browsertime-arg options
             browsertime_script = None
             for option in self.browsertime_user_args:
                 arg, val = option.split("=", 1)
@@ -297,7 +279,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
                     "`--browsertime-arg url=https://www.sitespeed.io`"
                 )
 
-            # Make it simple to use our builtin test scripts
             if browsertime_script == "pageload":
                 browsertime_script = os.path.join(
                     browsertime_path, "browsertime_pageload.js"
@@ -320,7 +301,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
 
         page_cycle_delay = "1000"
         if self.config["live_sites"]:
-            # Wait a bit longer when we run live site tests
             page_cycle_delay = "5000"
 
         page_cycles = (
@@ -369,9 +349,7 @@ class Browsertime(Perftest, metaclass=ABCMeta):
             str(test.get("page_complete_wait_time", "5000")),
             "--browsertime.url",
             test["test_url"],
-            # Raptor's `post startup delay` is settle time after the browser has started
             "--browsertime.post_startup_delay",
-            # If we are on the extra profiler run, limit the startup delay to 1 second.
             (
                 str(min(self.post_startup_delay, 1000))
                 if extra_profiler_run
@@ -379,7 +357,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
             ),
             "--iterations",
             str(browser_cycles),
-            # running browsertime test in chimera mode
             "--browsertime.chimera",
             "true" if self.config["chimera"] else "false",
             "--browsertime.test_bytecode_cache",
@@ -449,7 +426,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
                 test.get("secondary_url"),
             ])
 
-        # These options can have multiple entries in a browsertime command
         MULTI_OPTS = [
             "--firefox.android.intentArgument",
             "--firefox.args",
@@ -458,9 +434,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
             "--chrome.traceCategory",
         ]
 
-        # In this code block we check if any priority 2 argument is in conflict with a priority
-        # 3 arg if so we overwrite the value with the priority 2 argument, and otherwise we
-        # simply add the priority 2 arg
         if test.get("browsertime_args", None):
             split_args = test.get("browsertime_args").strip().split()
             for split_arg in split_args:
@@ -471,7 +444,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
                         f"Expecting a --flag, or a --option=value pairing. Found: {split_arg}"
                     )
                 if pairing[0] in browsertime_options and pairing[0] not in MULTI_OPTS:
-                    # If it's not a flag, then overwrite the existing value
                     if len(pairing) > 1:
                         ind = browsertime_options.index(pairing[0])
                         browsertime_options[ind + 1] = pairing[1]
@@ -515,7 +487,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
 
         browsertime_options.extend(["--firefox.env", "MOZ_REMOTE_SETTINGS_DEVTOOLS=1"])
 
-        # Parse the test commands (if any) from the test manifest
         cmds = evaluate_list_from_string(test.get("test_cmds", "[]"))
         parsed_cmds = [":::".join([str(i) for i in item]) for item in cmds if item]
         browsertime_options.extend(["--browsertime.commands", ";;;".join(parsed_cmds)])
@@ -579,8 +550,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
                 test, priority1_options, browsertime_options
             )
 
-        # Add any user-specified flags here, let them override anything
-        # with no restrictions
         for user_arg in self.browsertime_user_args:
             arg, val = user_arg.split("=", 1)
             if val.startswith("-"):
@@ -588,8 +557,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
             else:
                 priority1_options.extend([f"--{arg}", val])
 
-        # In this code block we check if any priority 1 arguments are in conflict with a
-        # priority 2/3/4 argument
         for index, argument in list(enumerate(priority1_options)):
             if argument in MULTI_OPTS:
                 browsertime_options.extend([argument, priority1_options[index + 1]])
@@ -611,7 +578,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
             else:
                 continue
 
-        # Finalize the `browsertime_options` before starting pageload tests
         if test.get("type") == "pageload":
             self._finalize_pageload_test_setup(
                 browsertime_options=browsertime_options, test=test
@@ -631,9 +597,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
         return cmd
 
     def _compose_gecko_profiler_cmds(self, test, priority1_options):
-        """Modify the command line options for running the gecko profiler
-        in the Firefox application"""
-
         LOG.info("Composing Gecko Profiler commands")
         self._init_gecko_profiling(test)
         priority1_options.append("--firefox.geckoProfiler")
@@ -661,7 +624,7 @@ class Browsertime(Perftest, metaclass=ABCMeta):
             (
                 "gecko_profile_entries",
                 "--firefox.geckoProfilerParams.bufferSize",
-                str(128 * 1024 * 1024),  # 1GiB
+                str(128 * 1024 * 1024),
             ),
         ):
             # 0 is a valid value. The setting may be present but set to None.
@@ -677,9 +640,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
                 priority1_options.extend([browsertime_option, str(value)])
 
     def _compose_chrome_trace_cmds(self, test, priority1_options, browsertime_options):
-        """Modify the command line options for running a Trace on chrom* applications
-        as defined by the TRACE_APPS variable"""
-
         LOG.info("Composing Chrome Trace commands")
         self._init_chrome_trace(test)
 
@@ -687,7 +647,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
         if self._expose_browser_profiler(self.config.get("extra_profiler_run"), test):
             priority1_options.extend(["--chrome.timelineRecordingType", "custom"])
 
-        # current categories to capture, we can modify this as needed in the future
         # reference:
         # https://source.chromium.org/chromium/chromium/src/+/main:third_party/devtools-frontend/src/front_end/panels/timeline/TimelineController.ts;l=80-94;drc=6c0298a8ce155553c84b312a701298141bfc1330
         # https://github.com/sitespeedio/browsertime/blob/28bd484d31f51412b6e5e132f81749f65949b47c/lib/chrome/settings/traceCategories.js#L4
@@ -706,7 +665,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
             # already specified the desired options So we can skip to
             # enabling screenshots before returning
             for cat in trace_categories:
-                # add each tracing event we want to capture with browsertime
                 priority1_options.extend(["--chrome.traceCategory", cat])
         priority1_options.extend(["--chrome.enableTraceScreenshots"])
 
@@ -727,7 +685,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
         login_required = self.is_live_login_site(test.get("name"))
         browsertime_options.extend(["--browsertime.loginRequired", str(login_required)])
 
-        # Turn off verbose if login logic is required and we are running on CI
         if (
             login_required
             and self.config.get("verbose", False)
@@ -746,13 +703,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
 
     @staticmethod
     def is_live_login_site(test_name):
-        """This function checks the login field of a live-site in the pageload_sites.json
-
-        After reading in the json file, perform a brute force search for the matching test name
-        and return the login field boolean
-        """
-
-        # That pathing is different on CI vs locally for the pageload_sites.json file
         if os.environ.get("MOZ_AUTOMATION"):
             PAGELOAD_SITES = os.path.join(
                 os.getcwd(), "tests/raptor/browsertime/pageload_sites.json"
@@ -797,7 +747,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
         if self.browsertime_video:
             bt_timeout += 30
 
-        # Visual metrics processing takes another extra 30 seconds
         if self.browsertime_visualmetrics:
             bt_timeout += 30
 
@@ -828,14 +777,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
 
     @staticmethod
     def _kill_browsertime_process(msg):
-        """This method determines if a browsertime process should be killed.
-
-        Examine the error message from the line handler to determine what to do by returning
-        a boolean.
-
-        In the future, we can extend this method to consider other scenarios.
-        """
-
         # If we encounter an `xpath` & `double click` related error
         # message, it is due to a failure in the 2FA checks during the
         # login logic since not all websites have 2FA
@@ -1066,7 +1007,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
             except Exception:
                 pass
 
-        # Start ETW profiling if enabled before browsertime starts
         etw_started = False
         if self.config.get("etw_profile") and self.etw_profiler:
             try:
@@ -1165,7 +1105,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
                 output_timeout = int(test.get("output_timeout"))
                 proc_timeout = max(proc_timeout, output_timeout)
 
-            # Double the timeouts on live sites and when running with Fenix
             if self.config["live_sites"] or self.config["app"] in ("fenix",):
                 # Since output_timeout is None for benchmark tests we should
                 # not perform any operations on it.
@@ -1248,9 +1187,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
                     LOG.info("Browsertime process completed successfully")
                     break
 
-            # We've run the main browsertime process, now we need to run the
-            # browsertime one more time if the profiler wasn't enabled already
-            # in the previous run and user wants this extra run.
             if (
                 self.config.get("extra_profiler_run")
                 and not self.config["gecko_profile"]
@@ -1322,7 +1258,6 @@ class Browsertime(Perftest, metaclass=ABCMeta):
                     perf_started = False
 
             if is_local and profile_to_view and profile_to_view.exists():
-                # Enable profile viewing (view_gecko_profile_from_raptor())
                 os.environ["RAPTOR_LATEST_PROFILE"] = str(profile_to_view)
 
             # Serve profile before propagating the exception

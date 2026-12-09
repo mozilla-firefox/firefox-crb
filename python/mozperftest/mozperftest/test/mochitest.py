@@ -23,14 +23,10 @@ from mozperftest.utils import (
 
 
 class MissingMochitestInformation(Exception):
-    """Raised when information needed to run a mochitest is missing."""
-
     pass
 
 
 class MochitestTestFailure(Exception):
-    """Raised when a mochitest test returns a non-zero exit code."""
-
     pass
 
 
@@ -56,8 +52,6 @@ class MochitestData:
 
 
 class _Mochitest(Layer):
-    """Runs a mochitest test through `mach test` locally, and directly with mochitest in CI."""
-
     name = "mochitest"
     activated = True
 
@@ -114,7 +108,6 @@ class _Mochitest(Layer):
 
     def setup(self):
         if ON_TRY:
-            # Install marionette requirements
             install_requirements_file(
                 self.mach_cmd.virtualenv_manager,
                 str(
@@ -127,7 +120,6 @@ class _Mochitest(Layer):
             )
 
     def _enable_gecko_profiling(self):
-        """Setup gecko profiling if requested."""
         gecko_profile_args = []
 
         gecko_profile_features = os.getenv(
@@ -156,7 +148,6 @@ class _Mochitest(Layer):
                 output_dir_path = str(Path(self.get_arg("output")).resolve())
                 gecko_profile_args.append(f"--setenv=MOZ_UPLOAD_DIR={output_dir_path}")
             else:
-                # Setup where the profile gets saved to so it doesn't get deleted
                 profile_path = os.getenv("MOZ_PROFILER_SHUTDOWN")
                 if not profile_path:
                     output_dir = Path(self.get_arg("output"))
@@ -170,14 +161,12 @@ class _Mochitest(Layer):
         return gecko_profile_args
 
     def _parse_extra_args(self):
-        """Sets up the extra-args from the user for passing to mochitest."""
         parsed_extra_args = []
         for arg in self.get_arg("extra-args"):
             parsed_extra_args.append(f"--{arg}")
         return parsed_extra_args
 
     def _parse_browser_prefs(self, metadata):
-        """Sets up browser prefs from metadata for passing to mochitest."""
         mochitest_prefs = []
         browser_prefs = metadata.get_options("browser_prefs")
         for key, value in browser_prefs.items():
@@ -185,7 +174,6 @@ class _Mochitest(Layer):
         return mochitest_prefs
 
     def _setup_mochitest_android_args(self, metadata):
-        """Sets up all the arguments needed to run mochitest android tests."""
         app = metadata.binary
         activity = self.get_arg("android-activity")
         if (app + ".") in activity:
@@ -218,7 +206,6 @@ class _Mochitest(Layer):
         return mochitest_android_args
 
     def _get_mochitest_args(self, metadata):
-        """Handles setup for all mochitest-specific arguments."""
         mochitest_args = []
 
         mochitest_args.extend(self._enable_gecko_profiling())
@@ -231,7 +218,6 @@ class _Mochitest(Layer):
         return mochitest_args
 
     def remote_run(self, test, metadata):
-        """Run tests in CI."""
         import runtests
         import runtestsremote
         from manifestparser import TestManifest
@@ -259,8 +245,6 @@ class _Mochitest(Layer):
                 subsuite = parsed_test.get("subsuite", None)
                 break
 
-        # Use the mochitest argument parser to parse the extra argument
-        # options, and produce an `args` object that has all the defaults
         parser = MochitestArgumentParser()
         args = parser.parse_args(self._get_mochitest_args(metadata))
 
@@ -357,14 +341,11 @@ class _Mochitest(Layer):
 
 
 class PerfMochitest(_Mochitest):
-    """A mochitest that collects the `perfMetrics` from stdout"""
-
     @staticmethod
     def _get_log_processor():
         return LogProcessor(PERF_METRICS_MATCHER)
 
     def _extract_payload_from_log(self, log_processor, metadata):
-        """Parse metrics found"""
         for metrics_line in log_processor.match:
             self.payloads_from_log.append(
                 json.loads(metrics_line.split("|")[-1].strip())
@@ -407,24 +388,13 @@ class PerfMochitest(_Mochitest):
 
 
 class EvalMochitest(_Mochitest):
-    """A mochitest that collects the `evalDataPayload` from stdout"""
-
     @staticmethod
     def _get_log_processor():
         return LogProcessor(EVAL_DATA_MATCHER)
 
     def _extract_payload_from_log(self, log_processor, metadata):
-        """Parse the eval data payload from the log."""
         for eval_line in log_processor.match:
             self.payloads_from_log.append(
-                # Take:
-                #   "evalDataPayload | { ... }"
-                # Partition into:
-                #   ('evalDataPayload ', '|', " { ... }")
-                # Then extract the payload:
-                #   "{ ... }"
-                # And finally load it as JSON
-                #   { ... }
                 json.loads(eval_line.partition("|")[2].strip())
             )
 

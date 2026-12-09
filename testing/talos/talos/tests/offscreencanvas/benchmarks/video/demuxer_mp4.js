@@ -6,7 +6,6 @@
  * https://www.w3.org/copyright/software-license-2023/
  */
 
-// Wraps an MP4Box File as a WritableStream underlying sink.
 class MP4FileSink {
   #setStatus = null;
   #file = null;
@@ -22,11 +21,9 @@ class MP4FileSink {
     const buffer = new ArrayBuffer(chunk.byteLength);
     new Uint8Array(buffer).set(chunk);
 
-    // Inform MP4Box where in the file this chunk is from.
     buffer.fileStart = this.#offset;
     this.#offset += buffer.byteLength;
 
-    // Append chunk.
     this.#setStatus("fetch", (this.#offset / (1024 ** 2)).toFixed(1) + " MiB");
     this.#file.appendBuffer(buffer);
   }
@@ -50,13 +47,11 @@ class MP4Demuxer {
     this.#onChunk = onChunk;
     this.#setStatus = setStatus;
 
-    // Configure an MP4Box File for demuxing.
     this.#file = MP4Box.createFile();
     this.#file.onError = error => setStatus("demux", error);
     this.#file.onReady = this.#onReady.bind(this);
     this.#file.onSamples = this.#onSamples.bind(this);
 
-    // Fetch the file and pipe the data through.
     const fileSink = new MP4FileSink(this.#file, setStatus);
     fetch(uri).then(response => {
       // highWaterMark should be large enough for smooth streaming, but lower is
@@ -84,7 +79,6 @@ class MP4Demuxer {
     this.#setStatus("demux", "Ready");
     const track = info.videoTracks[0];
 
-    // Generate and emit an appropriate VideoDecoderConfig.
     this.#onConfig({
       // Browser doesn't support parsing full vp8 codec (eg: `vp08.00.41.08`),
       // they only support `vp8`.
@@ -94,13 +88,11 @@ class MP4Demuxer {
       description: this.#description(track),
     });
 
-    // Start demuxing.
     this.#file.setExtractionOptions(track.id);
     this.#file.start();
   }
 
   #onSamples(track_id, ref, samples) {
-    // Generate and emit an EncodedVideoChunk for each demuxed sample.
     for (const sample of samples) {
       this.#onChunk(new EncodedVideoChunk({
         type: sample.is_sync ? "key" : "delta",

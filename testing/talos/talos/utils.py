@@ -2,8 +2,6 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-"""Utility functions for Talos"""
-
 import os
 import platform
 import re
@@ -19,7 +17,6 @@ try:
 except ModuleNotFoundError:
     LOG = stdout
 
-# directory of this file for use with interpolate()
 here = os.path.dirname(os.path.realpath(__file__))
 
 
@@ -56,8 +53,6 @@ class TalosCrash(Exception):
 
 def interpolate(template, **kwargs):
     """
-    Use string.Template to substitute variables in a string.
-
     The placeholder ${talos} is always defined and will be replaced by the
     folder containing this file (global variable 'here').
 
@@ -68,15 +63,11 @@ def interpolate(template, **kwargs):
 
 
 def findall(string, token):
-    """find all occurrences in a string"""
     return [m.start() for m in re.finditer(re.escape(token), string)]
 
 
 def tokenize(string, start, end):
-    """
-    tokenize a string by start + end tokens,
-    returns parts and position of last token
-    """
+    """Returns parts and position of last token"""
     assert end not in start, f"End token '{end}' is contained in start token '{start}'"
     assert start not in end, f"Start token '{start}' is contained in end token '{end}'"
     _start = findall(string, start)
@@ -99,8 +90,6 @@ def tokenize(string, start, end):
 
 
 def urlsplit(url, default_scheme="file"):
-    """front-end to urlparse.urlsplit"""
-
     if "://" not in url:
         url = f"{default_scheme}://{url}"
 
@@ -109,12 +98,10 @@ def urlsplit(url, default_scheme="file"):
         # https://bugzilla.mozilla.org/show_bug.cgi?id=793875
         return ["file", "", url[len("file://") :], "", ""]
 
-    # split the URL and return a list
     return [i for i in urllib.parse.urlsplit(url)]
 
 
 def parse_pref(value):
-    """parse a preference value from a string"""
     from mozprofile.prefs import Preferences
 
     return Preferences.cast(value)
@@ -143,13 +130,11 @@ def GenerateBrowserCommandLine(
         # for pageloader the profiling info was mirrored already in an env var; so here just
         # need to setup profiling info for startup / non-pageloader tests
         if url is not None:
-            # for non-pageloader/non-manifest tests the profiling info is added to the test url
             if url.find("?") != -1:
                 url += "&" + urllib.parse.urlencode(profiling_info)
             else:
                 url += "?" + urllib.parse.urlencode(profiling_info)
 
-    # if there's a url i.e. startup test / non-manifest test, add it to the cmd line args
     if url is not None:
         command_args.extend(url.split(" "))
 

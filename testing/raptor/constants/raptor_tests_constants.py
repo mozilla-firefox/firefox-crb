@@ -6,7 +6,6 @@
 # if the alert_on is set but measure is not specified,
 # then we will use the list below
 
-# main ytp tests - HFR
 HFR = [
     "AV11080p60fps@0.25X_%_dropped_frames",
     "AV11080p60fps@0.25X_decoded_frames",
@@ -227,7 +226,6 @@ HFR = [
 ]
 
 
-# sfr tests
 SFR_AV1 = [
     "AV11080p30fps@0.25X_%_dropped_frames",
     "AV11080p30fps@0.25X_decoded_frames",
@@ -562,7 +560,6 @@ SFR_VP9 = [
 ]
 
 
-# widevine tests
 WIDEVINE_HFR = [
     "H2641080p60fps@0.25X_%_dropped_frames",
     "H2641080p60fps@0.25X_decoded_frames",

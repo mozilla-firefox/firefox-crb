@@ -4,27 +4,11 @@
 
 
 class MismatchedRowLengthsException(Exception):
-    """
-    This exception is thrown when there is a mismatch between the number of items in a row,
-    and the number of headers defined.
-    """
-
     pass
 
 
 class TableBuilder:
-    """
-    Helper class for building tables.
-    """
-
     def __init__(self, title, widths, header_rows, headers, indent=0):
-        """
-        :param title: str - Title of the table
-        :param widths: list of int - Widths of each column of the table
-        :param header_rows: int - Number of header rows
-        :param headers: 2D list of str - Headers
-        :param indent: int - Number of spaces to indent table
-        """
         if not isinstance(title, str):
             raise TypeError("TableBuilder attribute title must be a string.")
         if not isinstance(widths, list) or not isinstance(widths[0], int):

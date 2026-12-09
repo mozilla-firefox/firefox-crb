@@ -10,8 +10,6 @@ from mozperftest.metrics.utils import is_number
 
 
 class Notebook(Layer):
-    """Post standardized data to iodide and run analysis."""
-
     name = "notebook"
     activated = False
 
@@ -69,7 +67,6 @@ class Notebook(Layer):
                     raise Exception(f"{dirpath} does not exist.")
                 if not dirpath.is_dir():
                     raise Exception(f"{dirpath} is not a directory")
-                # TODO: Handle more than just JSON data.
                 for jsonfile in dirpath.rglob("*.json"):
                     metadata.add_result({
                         "results": str(jsonfile.resolve()),

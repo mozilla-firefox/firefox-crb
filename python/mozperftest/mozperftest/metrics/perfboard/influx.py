@@ -12,8 +12,6 @@ from mozperftest.utils import get_tc_secret, install_package
 
 
 class Influx(Layer):
-    """Sends the metrics to an InfluxDB server"""
-
     name = "perfboard"
     activated = False
     arguments = COMMON_ARGS
@@ -118,7 +116,6 @@ class Influx(Layer):
         date = when.isoformat()
         metrics = self.get_arg("metrics")
 
-        # Get filtered metrics
         results = filtered_metrics(
             metadata,
             self.get_arg("output"),

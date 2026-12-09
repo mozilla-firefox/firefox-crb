@@ -79,18 +79,7 @@ CONFIG_SCHEMA = {
 
 
 class Verifier:
-    """
-    Verifier is used for validating the perfdocs folders/tree. The generator
-    makes use of this class to obtain a validated set of descriptions that can
-    be used to build up a document.
-    """
-
     def __init__(self, workspace_dir, taskgraph=None):
-        """
-        Initialize the Verifier.
-
-        :param str workspace_dir: Path to the top-level checkout directory.
-        """
         self.workspace_dir = workspace_dir
         self.metrics_info = {}
         self._gatherer = Gatherer(workspace_dir, taskgraph)
@@ -99,12 +88,10 @@ class Verifier:
     def _is_yaml_test_match(
         self, target_test_name, test_name, suite="", global_descriptions={}
     ):
-        """Determine if a target name (from a YAML) matches with a test."""
         tb = os.path.basename(target_test_name)
         tb = re.sub(r"\..*", "", tb)
         test_name = re.sub(r"\..*", "", test_name)
         if test_name == tb:
-            # Found an exact match for the test_name
             return True
         if test_name in tb:
             # Found a 'fuzzy' match for the test_name
@@ -115,20 +102,11 @@ class Verifier:
     def _validate_desc_yaml_direction(
         self, suite, framework_info, yaml_content, global_descriptions
     ):
-        """Validate the descriptions in the YAML.
-
-        This validation ensures that all tests defined in the YAML exist in the test
-        harness. Failures here suggest that there's a typo in the YAML or that
-        a test was removed.
-        """
         ytests = yaml_content["suites"][suite]
         global_descriptions[suite] = []
         if not ytests.get("tests"):
-            # It's possible a suite entry has no tests
             return True
 
-        # Suite found - now check if any tests in YAML
-        # definitions don't exist
         ytests = ytests["tests"]
         for test_name in ytests:
             foundtest = False
@@ -148,13 +126,6 @@ class Verifier:
     def _validate_desc_harness_direction(
         self, suite, test_list, yaml_content, global_descriptions, rel_yml_path
     ):
-        """Validate that the tests have a description in the YAML.
-
-        This stage of validation ensures that all the tests have some
-        form of description, or that global descriptions are available.
-        Failures here suggest a new test was added, or the config.yml
-        file was changed.
-        """
         # If only a description is provided for the suite, assume
         # that this is a suite-wide description and don't check for
         # it's tests
@@ -173,19 +144,15 @@ class Verifier:
                 stests.get(tb, None) is not None
                 or stests.get(test_name, None) is not None
             ):
-                # Test description exists, continue with the next test
                 tests_found += 1
                 continue
             test_to_manifest[test_name] = manifest_path
             missing_tests.append(test_name)
 
-        # Check if global test descriptions exist (i.e.
-        # ones that cover all of tp6) for the missing tests
         new_mtests = []
         for mt in missing_tests:
             found = False
             for test_name in global_descriptions[suite]:
-                # Global test exists for this missing test
                 if mt.startswith(test_name):
                     found = True
                     break
@@ -196,8 +163,6 @@ class Verifier:
                 new_mtests.append(mt)
 
         if new_mtests:
-            # Output an error for each manifest with a missing
-            # test description
             for test_name in new_mtests:
                 logger.warning(
                     f"Could not find a test description for {test_name}. Add one "
@@ -207,11 +172,6 @@ class Verifier:
                 )
 
     def _match_metrics(self, target_metric_name, target_metric_info, measured_metrics):
-        """Find all metrics that match the given information.
-
-        It either checks for the metric through a direct equality check, and if
-        a regex matcher was provided, we will use that afterwards.
-        """
         verified_metrics = []
 
         metric_names = target_metric_info["aliases"] + [target_metric_name]
@@ -227,7 +187,6 @@ class Verifier:
                 matcher = re.compile(target_metric_info.get("matcher"))
                 self._compiled_matchers[target_metric_name] = matcher
 
-            # Search the measured metrics
             for measured_metric in measured_metrics:
                 if matcher.search(measured_metric):
                     verified_metrics.append(measured_metric)
@@ -237,12 +196,6 @@ class Verifier:
     def _validate_metrics_yaml_direction(
         self, suite, framework_info, yaml_content, global_metrics
     ):
-        """Validate the metric descriptions in the YAML.
-
-        This direction (`yaml_direction`) checks that the YAML definitions exist in
-        the test harness as real metrics. Failures here suggest that a metric
-        changed name, is missing an alias, is misnamed, duplicated, or was removed.
-        """
         for global_metric_name, global_metric_info in global_metrics["global"].items():
             for test, test_info in framework_info["test_list"][suite].items():
                 verified_metrics = self._match_metrics(
@@ -273,8 +226,6 @@ class Verifier:
     def _validate_metrics_harness_direction(
         self, suite, test_list, yaml_content, global_metrics, rel_yml_path
     ):
-        """Validate that metrics in the harness are documented."""
-        # Gather all the metrics being measured
         all_measured_metrics = {}
         for test_name, test_info in test_list.items():
             metrics = test_info.get("metrics", [])
@@ -282,12 +233,10 @@ class Verifier:
                 all_measured_metrics.setdefault(metric, []).append(test_name)
 
         if len(all_measured_metrics) == 0:
-            # There are no metrics measured by this suite
             return
 
         for metric, tests in all_measured_metrics.items():
             if metric not in global_metrics["verified"]:
-                # Log a warning in all files that have this metric
                 for test in tests:
                     logger.warning(
                         f"Missing description for the metric `{metric}` in test "
@@ -311,9 +260,6 @@ class Verifier:
             2. Check that all tests/suites found in the manifests exist in the YAML.
                 - For missing tests, check if a global description for them exists.
 
-        As the validation is completed, errors are output into the validation log
-        for any issues that are found.
-
         The same is done for the metrics field expect it also has regex matching,
         and the definitions cannot be duplicated in a single harness. We make use
         of two `*verified` fields to simplify the two stages/directions, and checking
@@ -324,8 +270,6 @@ class Verifier:
         """
         yaml_content = framework_info["yml_content"]
 
-        # Check for any bad test/suite names in the yaml config file
-        # TODO: Combine global settings into a single dictionary
         global_descriptions = {}
         global_metrics = {
             "global": yaml_content.get("metrics", {}),
@@ -333,7 +277,6 @@ class Verifier:
             "yaml-verified": [],
         }
         for suite, ytests in yaml_content["suites"].items():
-            # Find the suite, then check against the tests within it
             if framework_info["test_list"].get(suite, None) is None:
                 logger.warning(
                     f"Could not find an existing suite for {suite} - bad suite name?",
@@ -341,12 +284,10 @@ class Verifier:
                 )
                 continue
 
-            # Validate descriptions
             self._validate_desc_yaml_direction(
                 suite, framework_info, yaml_content, global_descriptions
             )
 
-            # Validate metrics
             self._validate_metrics_yaml_direction(
                 suite, framework_info, yaml_content, global_metrics
             )
@@ -364,7 +305,6 @@ class Verifier:
                     framework_info["yml_path"],
                 )
 
-        # Check for duplicate metrics/aliases in the verified metrics
         unique_metrics = set()
         warned = set()
         for metric in global_metrics["yaml-verified"]:
@@ -377,7 +317,6 @@ class Verifier:
                 )
                 warned.add(metric)
 
-        # Check for duplicate metrics in the global level
         unique_metrics = set()
         warned = set()
         for metric, metric_info in global_metrics["global"].items():
@@ -393,11 +332,9 @@ class Verifier:
                     warned.add(alias)
                 warned.add(metric)
 
-        # Check for any missing tests/suites
         rel_yml_path = os.path.relpath(framework_info["yml_path"], self.workspace_dir)
         for suite, test_list in framework_info["test_list"].items():
             if not yaml_content["suites"].get(suite):
-                # Description doesn't exist for the suite
                 logger.warning(
                     f"Missing suite description for {suite}. Add one to the "
                     f"perfdocs YAML config: {rel_yml_path}",
@@ -429,15 +366,9 @@ class Verifier:
         Validate that the YAML file has all the fields that are
         required and parse the descriptions into strings in case
         some are give as relative file paths.
-
-        :param str yaml_path: Path to the YAML to validate.
-        :return bool: True/False => Passed/Failed Validation
         """
 
         def _get_description(desc):
-            """
-            Recompute the description in case it's a file.
-            """
             desc_path = pathlib.Path(self.workspace_dir, desc)
 
             try:
@@ -454,8 +385,6 @@ class Verifier:
                 desc = sinfo["description"]
                 sinfo["description"] = _get_description(desc)
 
-                # It's possible that the suite has no tests and
-                # only a description. If they exist, then parse them.
                 if "tests" in sinfo:
                     for test, desc in sinfo["tests"].items():
                         sinfo["tests"][test] = _get_description(desc)
@@ -473,17 +402,8 @@ class Verifier:
         return valid
 
     def validate_rst_content(self, rst_path, expected_str):
-        """
-        Validate that a given RST has the expected string in it
-        so that the generated documentation can be inserted there.
-
-        :param str rst_path: Path to the RST file.
-        :return bool: True/False => Passed/Failed Validation
-        """
         rst_content = read_file(rst_path)
 
-        # Check for a {documentation} entry in some line,
-        # if we can't find one, then the validation fails.
         valid = False
         docs_match = re.compile(f".*{expected_str}.*")
         for line in rst_content:
@@ -499,23 +419,13 @@ class Verifier:
         return valid
 
     def _check_framework_descriptions(self, item):
-        """
-        Helper method for validating descriptions
-        """
         framework_info = self._gatherer.get_test_list(item)
         self.validate_descriptions(framework_info)
 
     def validate_tree(self):
-        """
-        Validate the `perfdocs` directory that was found. Issues are logged
-        as PerfDocLogger warnings, and an exception is raised if no valid
-        directory is found.
-        """
         found_good = 0
 
-        # For each framework, check their files and validate descriptions
         for matched in self._gatherer.perfdocs_tree:
-            # Get the paths to the YAML and RST for this framework
             matched_yml = pathlib.Path(matched["path"], matched["yml"])
             matched_rst = pathlib.Path(matched["path"], matched["rst"])
 
@@ -541,7 +451,6 @@ class Verifier:
                         "{metrics_documentation}",
                     )
 
-            # Log independently the errors found for the matched files
             for file_format, valid in _valid_files.items():
                 if not valid:
                     logger.log(f"File validation error: {file_format}")

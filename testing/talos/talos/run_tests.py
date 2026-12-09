@@ -23,7 +23,6 @@ from talos.results import TalosResults
 from talos.ttest import TTest
 from talos.utils import TalosError, TalosRegression
 
-# directory of this file
 here = os.path.dirname(os.path.realpath(__file__))
 LOG = get_proxy_logger()
 
@@ -39,8 +38,6 @@ def useBaseTestDefaults(base, tests):
 
 
 def set_tp_preferences(test, browser_config):
-    # sanity check pageloader values
-    # mandatory options: tpmanifest, tpcycles
     if test["tpcycles"] not in range(1, 1000):
         raise TalosError("pageloader cycles must be int 1 to 1,000")
     if "tpmanifest" not in test:
@@ -73,7 +70,6 @@ def set_tp_preferences(test, browser_config):
         _pref_name = f"talos.{key}"
         if key in test:
             test["preferences"][_pref_name] = test.get(key)
-        # current test doesn't use this setting, remove it from our prefs
         elif _pref_name in test["preferences"]:
             del test["preferences"][_pref_name]
 
@@ -82,13 +78,11 @@ def set_tp_preferences(test, browser_config):
         _pref_name = f"talos.{key}"
         if value:
             test["preferences"][_pref_name] = value
-        # current test doesn't use this setting, remove it from our prefs
         elif _pref_name in test["preferences"]:
             del test["preferences"][_pref_name]
 
 
 def setup_webserver(webserver):
-    """Set up a new web server with wptserve."""
     LOG.info(f"starting webserver on {webserver!r}")
 
     host, port = webserver.split(":")
@@ -98,9 +92,7 @@ def setup_webserver(webserver):
 
 
 def skip_test(test_instance_dict, config):
-    # Determines if a test should be skipped, and returns
-    # a message with a reason why or None if it doesn't need
-    # to be skipped
+    # Returns the reason to skip the test, or None
     if not test_instance_dict.get("pine", True) and config.get(
         "project", ""
     ).startswith("pine"):
@@ -109,8 +101,6 @@ def skip_test(test_instance_dict, config):
 
 
 def run_tests(config, browser_config):
-    """Runs the talos tests on the given configuration and generates a report."""
-    # get the test data
     tests = config["tests"]
     tests = useBaseTestDefaults(config.get("basetest", {}), tests)
     paths = ["profile_path", "tpmanifest", "extensions", "setup", "cleanup"]
@@ -122,7 +112,6 @@ def run_tests(config, browser_config):
             test["is_first_test"] = True
         # Check for profile_path, tpmanifest and interpolate based on Talos
         # root https://bugzilla.mozilla.org/show_bug.cgi?id=727711
-        # Build command line from config
         for path in paths:
             if test.get(path):
                 if path == "extensions":
@@ -136,8 +125,6 @@ def run_tests(config, browser_config):
             )
             test["preferences"]["talos.tpmanifest"] = test["tpmanifest"]
 
-        # if using firstNonBlankPaint, set test preference for it
-        # so that the browser pref will be turned on (in ffsetup)
         if test.get("fnbpaint", False):
             LOG.info("Test is using firstNonBlankPaint, browser pref will be turned on")
             test["preferences"]["dom.performance.time_to_non_blank_paint.enabled"] = (
@@ -155,7 +142,6 @@ def run_tests(config, browser_config):
     else:
         browser_config["extra_args"] = []
 
-    # Pass subtests filter argument via a preference
     if browser_config["subtests"]:
         browser_config["preferences"]["talos.subtests"] = browser_config["subtests"]
 
@@ -171,11 +157,8 @@ function FindProxyForURL(url, host) {{
   return 'DIRECT';
 }}""".format(browser_config["webserver"])
 
-    # If --code-coverage files are expected, set flag in browser config so ffsetup knows
-    # that it needs to delete any ccov files resulting from browser initialization
-    # NOTE: This is only supported in production; local setup of ccov folders and
-    # data collection not supported yet, so if attempting to run with --code-coverage
-    # flag locally, that is not supported yet
+    # ffsetup deletes the ccov files resulting from browser initialization.
+    # Only supported in production: local setup of ccov folders is not supported.
     if config.get("code_coverage", False):
         if browser_config["develop"]:
             raise TalosError(
@@ -184,10 +167,8 @@ function FindProxyForURL(url, host) {{
         else:
             browser_config["code_coverage"] = True
 
-    # set defaults
     testdate = config.get("testdate", "")
 
-    # get the process name from the path to the browser
     if not browser_config["process"]:
         browser_config["process"] = os.path.basename(browser_config["browser_path"])
 
@@ -201,7 +182,6 @@ function FindProxyForURL(url, host) {{
         browser_config["bcontroller_config"]
     )
 
-    # normalize browser path to work across platforms
     browser_config["browser_path"] = os.path.normpath(browser_config["browser_path"])
 
     binary = browser_config["browser_path"]
@@ -220,7 +200,6 @@ function FindProxyForURL(url, host) {{
             browser_config["repository"] = "develop"
             browser_config["sourcestamp"] = "develop"
 
-    # get test date in seconds since epoch
     if testdate:
         date = int(time.mktime(time.strptime(testdate, "%a, %d %b %Y %H:%M:%S GMT")))
     else:
@@ -228,16 +207,13 @@ function FindProxyForURL(url, host) {{
     LOG.debug(f"using testdate: {date}")
     LOG.debug(f"actual date: {int(time.time())}")
 
-    # results container
     talos_results = TalosResults()
 
-    # results links
     if not browser_config["develop"] and not config["gecko_profile"]:
         results_urls = dict(
             output_urls=["local.json"],
         )
     else:
-        # local mode, output to files
         results_urls = dict(output_urls=[os.path.abspath("local.json")])
 
     httpd = setup_webserver(browser_config["webserver"])
@@ -250,11 +226,9 @@ function FindProxyForURL(url, host) {{
     if config["gecko_profile"]:
         talos_results.add_extra_option("gecko-profile")
 
-    # differentiate fission vs non-fission results in perfherder
     if browser_config.get("fission", True):
         talos_results.add_extra_option("fission")
 
-    # differentiate webrender from non-webrender results
     if browser_config["preferences"].get("gfx.webrender.software", False):
         talos_results.add_extra_option("webrender-sw")
     else:
@@ -263,7 +237,6 @@ function FindProxyForURL(url, host) {{
 
     testname = None
 
-    # run the tests
     timer = utils.Timer()
     LOG.suite_start(tests=[test["name"] for test in tests])
     try:
@@ -271,7 +244,6 @@ function FindProxyForURL(url, host) {{
             testname = test["name"]
             LOG.test_start(testname)
 
-            # Skip test if necessary
             skip_reason = skip_test(test, config)
             if skip_reason is not None and skip_reason != "":
                 LOG.info(f"Skipping {testname}, reason: {skip_reason}")
@@ -283,7 +255,6 @@ function FindProxyForURL(url, host) {{
                 continue
 
             if not test.get("url"):
-                # set browser prefs for pageloader test settings (doesn't use cmd line args / url)
                 test["url"] = None
                 set_tp_preferences(test, browser_config)
 
@@ -301,7 +272,6 @@ function FindProxyForURL(url, host) {{
             # legacy: tests that report several event values in a single iteration
             # (--firstPaint/--userReady with a testeventmap); no current test does this
             if test.get("firstpaint", False) or test.get("userready", None):
-                # we need a 'testeventmap' to tell us which tests each event should map to
                 multi_value_result = None
                 separate_results_list = []
 
@@ -311,19 +281,16 @@ function FindProxyForURL(url, host) {{
                         f"Need 'testeventmap' in test.py for {test.get('name')}"
                     )
 
-                # run the test
                 multi_value_result = mytest.runTest(browser_config, test)
                 if multi_value_result is None:
                     raise TalosError(
                         f"Abort: no results returned for {test.get('name')}"
                     )
 
-                # parse out the multi-value results, and 'fake it' to appear like separate tests
                 separate_results_list = convert_to_separate_test_results(
                     multi_value_result, test_event_map
                 )
 
-                # store the separate test results
                 for test_result in separate_results_list:
                     talos_results.add(test_result)
 
@@ -331,14 +298,11 @@ function FindProxyForURL(url, host) {{
             # we want the results in perfherder to only be the actual difference between those
             # and store the base and reference test replicates in results.json for upload
             elif test.get("base_vs_ref", False):
-                # run the test, results will be reported for each page like two tests in the suite
                 base_and_reference_results = mytest.runTest(
                     browser_config, test, utility_path=utility_path
                 )
-                # now compare each test, and create a new test object for the comparison
                 talos_results.add(make_comparison_result(base_and_reference_results))
             else:
-                # just expecting regular test - one result value per iteration
                 talos_results.add(
                     mytest.runTest(browser_config, test, utility_path=utility_path)
                 )
@@ -359,7 +323,6 @@ function FindProxyForURL(url, host) {{
         LOG.test_end(
             testname, status="ERROR", message=str(exc), stack=traceback.format_exc()
         )
-        # indicate a failure to buildbot, turn the job red
         return 2
     finally:
         LOG.suite_end()
@@ -368,7 +331,6 @@ function FindProxyForURL(url, host) {{
     LOG.info(f"Completed test suite ({timer.elapsed()})")
 
     if talos_results.has_results():
-        # output results
         if results_urls and not browser_config["no_upload_results"]:
             talos_results.output(results_urls)
             if browser_config["develop"] or config["gecko_profile"]:
@@ -376,8 +338,6 @@ function FindProxyForURL(url, host) {{
                     f"Thanks for running Talos locally. Results are in {results_urls['output_urls']}"
                 )
 
-        # when running talos locally with gecko profiling on, use the view-gecko-profile
-        # tool to automatically load the latest gecko profile in profiler.firefox.com
         if config["gecko_profile"] and browser_config["develop"]:
             if os.environ.get("DISABLE_PROFILE_LAUNCH", "0") == "1":
                 LOG.info(
@@ -389,8 +349,6 @@ function FindProxyForURL(url, host) {{
         LOG.error("No tests ran")
         return 2
 
-    # we will stop running tests on a failed test, or we will return 0 for
-    # green
     return 0
 
 
@@ -429,20 +387,14 @@ def make_comparison_result(base_and_reference_results):
     [16.705, ...], "value": 16.705, "unit": "ms"}], "extraOptions": ["e10s"], "name":
     "bloom_basic", "alertThreshold": 5.0}]}
     """
-    # create a new results object for the comparison result; keep replicates from both pages
     comparison_result = copy.deepcopy(base_and_reference_results)
 
-    # remove original results from our copy as they will be replaced by one comparison result
     comparison_result.results[0].results = []
     comp_results = comparison_result.results[0].results
 
-    # zero-based count of how many base vs reftest sets we have
     subtest_index = 0
 
-    # each set of two results is actually a base test followed by the
-    # reference test; we want to go through each set of base vs reference
     for x in range(0, len(base_and_reference_results.results[0].results), 2):
-        # separate the 'base' and 'reference' result run values
         results = base_and_reference_results.results[0].results
         base_result_runs = results[x]["runs"]
         ref_result_runs = results[x + 1]["runs"]
@@ -451,7 +403,6 @@ def make_comparison_result(base_and_reference_results):
         # values; for this result use the base test page name for the subtest/test name
         sub_test_name = base_and_reference_results.results[0].results[x]["page"]
 
-        # populate our new comparison result with 'base' and 'ref' replicates
         comp_results.append({
             "index": 0,
             "runs": [],
@@ -460,7 +411,6 @@ def make_comparison_result(base_and_reference_results):
             "ref_runs": ref_result_runs,
         })
 
-        # now step thru each result, compare 'base' vs 'ref', and store the difference in 'runs'
         _index = 0
         for next_ref in comp_results[subtest_index]["ref_runs"]:
             diff = abs(next_ref - comp_results[subtest_index]["base_runs"][_index])
@@ -468,7 +418,6 @@ def make_comparison_result(base_and_reference_results):
             comp_results[subtest_index]["runs"].append(float(round(diff, 3)))
             _index += 1
 
-        # increment our base vs reference subtest index
         subtest_index += 1
 
     return comparison_result
@@ -497,16 +446,12 @@ def convert_to_separate_test_results(multi_value_result, test_event_map):
     list_of_separate_tests = []
 
     for next_test in test_event_map:
-        # copy the original test result that has multiple values per iteration
         separate_test = copy.deepcopy(multi_value_result)
-        # set the name of the new 'faked' test
         separate_test.test_config["name"] = next_test["name"]
-        # set the run values for the new test
         for x in separate_test.results:
             for item in x.results:
                 all_runs = item["runs"]
                 item["runs"] = all_runs[next_test["label"]]
-        # add it to our list of results to return
         list_of_separate_tests.append(separate_test)
 
     return list_of_separate_tests

@@ -21,8 +21,6 @@ POTENTIAL_DMGS = {
 
 
 class MacosDevice(Layer):
-    """Runs on macOS to mount DMGs if we see one."""
-
     name = "macos"
     activated = platform.system() == "Darwin"
 
@@ -52,7 +50,6 @@ class MacosDevice(Layer):
         if not Path(dmg).exists():
             raise FileNotFoundError(dmg)
 
-        # mounting the DMG with hdiutil
         cmd = f"hdiutil attach -nobrowse -mountpoint {str(mount)} {dmg}"
         try:
             self._run_process(cmd.split())
@@ -62,7 +59,6 @@ class MacosDevice(Layer):
                 shutil.rmtree(str(mount))
             raise
 
-        # browse the mounted volume, to look for the app.
         found = False
         try:
             for f in os.listdir(str(mount)):
@@ -100,17 +96,14 @@ class MacosDevice(Layer):
             if not dmg_file.exists():
                 raise FileNotFoundError(str(dmg_file))
 
-            # let's unpack the DMG in place...
             target = dmg_file.parent / dmg_file.name.split(".")[0]
             self._tmp_dirs.append(target)
             self.extract_app(dmg_file, target)
 
-            # ... find a specific file or directory if needed ...
             path = target / path_in_dmg
             if not path.exists():
                 raise FileNotFoundError(str(path))
 
-            # ... and swap the browsertime argument
             self.info(f"Using {path} for {option}")
             self.env.set_arg(option, str(path))
             metadata.binary = str(path)

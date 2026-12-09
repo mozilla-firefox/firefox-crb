@@ -29,8 +29,6 @@ PERFHERDER_SCHEMA = pathlib.Path(
 
 
 class Perfherder(Layer):
-    """Output data in the perfherder format."""
-
     name = "perfherder"
     activated = False
 
@@ -52,23 +50,13 @@ class Perfherder(Layer):
     })
 
     def run(self, metadata):
-        """Processes the metadata results into a perfherder-formatted data blob.
-
-        If the `--perfherder` flag isn't provided, then the
-        results won't be processed into a perfherder-data blob.
-
-        XXX If needed, make a way to do flavor-specific processing
-        """
         prefix = self.get_arg("prefix")
         output = self.get_arg("output")
 
-        # XXX Make an argument for exclusions from metrics
-        # (or go directly to regex's for metrics)
         exclusions = None
         if not self.get_arg("stats"):
             exclusions = ["statistics."]
 
-        # Get filtered metrics
         transformer = self.get_arg("transformer")
         metrics = self.get_arg("metrics")
         if not metrics:
@@ -99,8 +87,6 @@ class Perfherder(Layer):
         if metadata.binary_version:
             app_info["version"] = metadata.binary_version
 
-        # converting the metrics list into a mapping where
-        # keys are the metrics name
         if metrics is not None:
             metrics = dict([(m["name"], m) for m in metrics])
         else:
@@ -109,13 +95,9 @@ class Perfherder(Layer):
         all_perfherder_data = None
         for name, res in results.items():
             settings = dict(fullsettings[name])
-            # updating the settings with values provided in metrics, if any
             if name in metrics:
                 settings.update(metrics[name])
 
-            # XXX Instead of just passing replicates here, we should build
-            # up a partial perfherder data blob (with options) and subtest
-            # overall values.
             subtests = []
             for r in res:
                 subtest = {}
@@ -149,14 +131,12 @@ class Perfherder(Layer):
                 all_perfherder_data["suites"].extend(perfherder_data["suites"])
 
         if prefix:
-            # If a prefix was given, store it in the perfherder data as well
             all_perfherder_data["prefix"] = prefix
 
         timestamp = self.get_arg("timestamp")
         if timestamp is not None:
             all_perfherder_data["pushTimestamp"] = timestamp
 
-        # Validate the final perfherder data blob
         with pathlib.Path(metadata._mach_cmd.topsrcdir, PERFHERDER_SCHEMA).open() as f:
             schema = json.load(f)
         jsonschema.validate(all_perfherder_data, schema)
@@ -203,15 +183,9 @@ class Perfherder(Layer):
         metrics_info=None,
         transformer=None,
     ):
-        """Build a PerfHerder data blob from the given subtests.
-
-        NOTE: This is a WIP, see the many TODOs across this file.
-
-        Given a dictionary of subtests, and the values. Build up a
-        perfherder data blob. Note that the naming convention for
-        these arguments is different then the rest of the scripts
-        to make it easier to see where they are going to in the perfherder
-        data.
+        """Note that the naming convention for these arguments is different
+        than the rest of the scripts to make it easier to see where they are
+        going to in the perfherder data.
 
         For the `should_alert` field, if should_alert is True but `subtest_should_alert`
         is empty, then all subtests along with the suite will generate alerts.
@@ -219,45 +193,17 @@ class Perfherder(Layer):
         only those will alert and nothing else (including the suite). If the
         suite value should alert, then set `suiteshould_alert` to True.
 
-        :param subtests list: A list of dicts with the name, replicates,
-            and result of each subtest.
-            XXX TODO items for subtests:
-                (1) Allow it to contain replicates and individual settings
-                    for each of the subtests.
-                (2) The mean of the replicates will be taken for now,
-                    but it should be made more flexible in some way.
-                (3) We need some way to handle making multiple suites.
-        :param name str: Name to give to the suite.
-        :param test_type str: The type of test that was run.
-        :param extra_options list: A list of extra options to store.
-        :param should_alert bool: Whether all values in the suite should
-            generate alerts or not.
         :param subtest_should_alert list: A list of subtests to alert on. If this
             is not empty, then it will disable the suite-level alerts.
         :param suiteshould_alert bool: Used if `subtest_should_alert` is not
             empty, and if True, then the suite-level value will generate
             alerts.
-        :param framework dict: Information about the framework that
-            is being tested.
-        :param application dict: Information about the application that
-            is being tested. Must include name, and optionally a version.
-        :param alert_threshold float: The change in percentage this
-            metric must undergo to to generate an alert.
         :param alert_severity str: The severity of the alerts produced by this
             suite (`critical`, `subcritical`, or `normal`). Left out of the blob
             when None, which makes Perfherder fall back to `normal`.
-        :param lower_is_better bool: If True, then lower values are better
-            than higher ones.
-        :param unit str: The unit of the data.
         :param summary float: The summary value to use in the perfherder
             data blob, if the transformer has no summary. By default, no
             summary value is set.
-        :param metrics_info dict: Contains a mapping of metric names to the
-            options that are used on the metric.
-        :param transformer str: The name of a predefined transformer, a module
-            path to a transform, or a path to the file containing the transformer.
-
-        :return dict: The PerfHerder data blob.
         """
         if extra_options is None:
             extra_options = []
@@ -270,12 +216,10 @@ class Perfherder(Layer):
         if metrics_info is None:
             metrics_info = {}
 
-        # Use the transform to produce a suite value
         const = Constant()
         tfm_cls = None
         transformer_obj = None
         if transformer and transformer in const.predefined_transformers:
-            # A pre-built transformer name was given
             tfm_cls = const.predefined_transformers[transformer]
             transformer_obj = tfm_cls()
         elif transformer is not None:
@@ -320,7 +264,6 @@ class Perfherder(Layer):
                 self.warning(f"No replicates found for {measurement}, skipping")
                 continue
 
-            # Gather extra settings specified from within a metric specification
             subtest_alert_threshold = alert_threshold
             subtest_alert_severity = alert_severity
             subtest_lower_is_better = lower_is_better

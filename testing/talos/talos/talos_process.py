@@ -21,10 +21,6 @@ LOG = get_proxy_logger()
 
 
 class ProcessContext:
-    """
-    Store useful results of the browser execution.
-    """
-
     def __init__(self, is_launcher=False):
         self.output = None
         self.process = None
@@ -111,15 +107,12 @@ def run_browser(
     **kwargs,
 ):
     """
-    Run the browser using the given `command`.
-
     After the browser prints __endTimestamp, we give it 20
     seconds (wait_for_quit_timeout) to quit and kill it if it's still alive at that point.
 
     Note that this method ensure that the process is killed at
     the end. If this is not possible, an exception will be raised.
 
-    :param command: the command (as a string list) to run the browser
     :param minidump_dir: a path where to extract minidumps in case the
                          browser hang. This have to be the same value
                          used in `mozcrash.check_for_crashes`.
@@ -128,8 +121,6 @@ def run_browser(
     :param on_started: a callback that can be used to do things just after
                        the browser has been started. The callback must takes
                        an argument, which is the psutil.Process instance
-    :param kwargs: additional keyword arguments for the :class:`subprocess.Popen`
-                   instance
 
     Returns a ProcessContext instance, with available output and pid used.
     """
@@ -170,12 +161,10 @@ def run_browser(
         if on_started:
             on_started(context.process)
 
-        # read output until the browser terminates or the timeout is hit
         for line in proc.stdout:
             reader(line)
             if timed_out:
                 LOG.info("Timeout waiting for test completion; killing browser...")
-                # try to extract the minidump stack if the browser hangs
                 dump_screen_on_failure(utility_path)
                 kill_and_get_minidump(context, minidump_dir)
                 raise TalosError("timeout")

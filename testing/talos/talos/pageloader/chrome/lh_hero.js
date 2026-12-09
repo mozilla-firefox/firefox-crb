@@ -15,7 +15,6 @@ function _contentHeroHandler(isload) {
         obs.disconnect();
       });
     }
-    // we want the element 100% visible on the viewport
     var options = { root: null, rootMargin: "0px", threshold: [1] };
     try {
       obs = new content.window.IntersectionObserver(callback, options);

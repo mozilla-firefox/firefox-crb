@@ -2,10 +2,6 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-"""
-Module to handle chrom* profiling.
-"""
-
 import json
 import os
 import zipfile
@@ -20,20 +16,11 @@ from raptor_profiling import RaptorProfiling, _profile_archive_paths
 
 
 class ChromeTrace(RaptorProfiling):
-    """
-    Handle Tracing for chrom* applications.
-
-    This allows us to collect Chrome profiling data and to zip results into one file.
-    """
-
     def __init__(self, upload_dir, raptor_config, test_config):
         super().__init__(upload_dir, raptor_config, test_config)
 
-        # define the key in the results json for traces
         self.profile_entry_string = "timeline"
 
-        # Make sure no archive already exists in the location where
-        # we plan to output our profiler archive
         self.profile_arcname = Path(
             self.upload_dir, "profile_{}.zip".format(self.test_config["name"])
         )
@@ -117,16 +104,8 @@ class ChromeTrace(RaptorProfiling):
                     )
                     raise
 
-        # save the latest chrome trace archive to an env var, so later on
-        # it can be viewed automatically via the view-gecko-profile tool.
-        # since we are using the firefox profiler to view the trace, it
-        # is convenient to just use the same env var.
-        os.environ["RAPTOR_LATEST_PROFILE"] = str(
-            self.profile_arcname
-        )  # convert posixpath object to string for environment
+        # Saved so view-gecko-profile can open the trace in the Firefox profiler.
+        os.environ["RAPTOR_LATEST_PROFILE"] = str(self.profile_arcname)
 
     def clean(self):
-        """
-        Clean up temp folders created with the instance creation.
-        """
         super().clean()

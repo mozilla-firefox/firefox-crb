@@ -273,7 +273,6 @@ function logTest(name, test) {
       let powerData = await gatherWindowsPowerUsage(testTimes);
 
       if (powerData?.length) {
-        // Move the profile to the appropriate location in the browsertime results folder
         await moveToBrowsertimeResultsPath(
           profileFilename,
           profilePath,

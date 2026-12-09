@@ -15,7 +15,6 @@ from .utils import get_ci_revision, get_framework_id, signature_key
 DEFAULT_DAYS = 7
 DEFAULT_PUSH_LIMIT = None
 
-# Minimum number of new values a suite or subtest needs to be compared
 NEW_MIN_NUMS = 2
 
 LOG = logging.getLogger(__name__)
@@ -148,7 +147,6 @@ class XtremeRegression:
         self.expected_changes = load_expected_changes()
         self.client = PerfherderClient(repository=repository)
 
-        # Set by detect.
         self._start_date = None
         self._end_date = None
         self._signatures = {}
@@ -404,7 +402,6 @@ class XtremeRegression:
             history[suite_key] = (values, suite_signature["id"])
 
             if subtests:
-                # Only pick subtest data that has the same job IDs as the suite
                 for summary in self._get_summaries(
                     parent_signature_id=suite_signature["id"]
                 ):

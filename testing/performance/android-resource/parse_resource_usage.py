@@ -14,7 +14,6 @@ def make_differential_metrics(
 ):
     metrics = []
 
-    # Setup memory differentials
     metrics.extend([
         {
             "name": f"{mem_type}-{category}-{differential_name}",
@@ -40,7 +39,6 @@ def make_differential_metrics(
         for mem_type, mem_info in mem_measures.items()
     ])
 
-    # Setup cpuTime differentials
     metrics.extend([
         {
             "name": f"cpuTime-{category}-{differential_name}",
@@ -72,7 +70,6 @@ def get_chrome_process_category(process, binary):
 
 
 def get_fenix_process_category(process, binary):
-    # In the future, we'll also need to catch media procs
     if "tab" in process:
         return "tab"
     elif "utility" in process:
@@ -149,7 +146,6 @@ def parse_cpu_usage(cpu_file, binary):
     with cpu_file.open() as f:
         cpu_info = f.readlines()
 
-    # Gather all the final cpu times for the processes
     final_times = {}
     for line in cpu_info:
         if not line.strip():
@@ -169,7 +165,6 @@ def parse_cpu_usage(cpu_file, binary):
 
         final_times[name] = vals[-2]
 
-    # Convert the final times to milliseconds
     cpu_times = {"tab": 0, "gpu": 0, "main": 0, "crashhelper": 0}
     for name, time in final_times.items():
         # adb shell ps -o time+= gives us MIN:SEC.HUNDREDTHS.

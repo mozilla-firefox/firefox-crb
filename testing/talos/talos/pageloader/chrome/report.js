@@ -6,7 +6,6 @@
 // prefix, or for one page / pdfpaint pages, everything up to the last "/"
 function findCommonPrefixLength(strs) {
   if (strs.every(str => str.includes("/pdfs/"))) {
-    // In all cases for pdfpaint PDFs, return the full file name
     return strs[0].lastIndexOf("/") + 1;
   }
 
@@ -49,7 +48,6 @@ function findCommonPrefixLength(strs) {
   return len;
 }
 
-// Constructor
 function Report() {
   this.timeVals = {};
   this.totalCCTime = 0;

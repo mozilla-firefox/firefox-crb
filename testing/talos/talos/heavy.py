@@ -2,10 +2,6 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-"""
-Downloads Heavy profiles from TaskCluster.
-"""
-
 import datetime
 import functools
 import os
@@ -106,7 +102,6 @@ def download_profile(name, profiles_dir=None):
     if os.path.exists(target):
         age = profile_age(target, last_modified)
         if age < 7:
-            # profile is not older than a week, we're good
             LOG.info(f"Local copy of {name!r} is fresh enough")
             LOG.info(f"{age} days old")
             return target

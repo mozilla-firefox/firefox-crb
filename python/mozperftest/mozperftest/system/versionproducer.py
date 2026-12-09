@@ -7,8 +7,6 @@ from mozperftest.system.binarysetup import get_app_setup
 
 
 class VersionProducer(Layer):
-    """Determines the version of a given application."""
-
     name = "version-producer"
     activated = True
     arguments = {}

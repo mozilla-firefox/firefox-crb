@@ -82,7 +82,6 @@ class XPerfAttribute(metaclass=ABCMeta):
     # is indexed by this key.
     SUB_ATTRIBUTES = "XPerfAttribute.SUB_ATTRIBUTES"
 
-    # Other constants:
     NON_PERSISTENT = False
     PERSISTENT = True
 
@@ -157,7 +156,6 @@ class XPerfAttribute(metaclass=ABCMeta):
         self.remove_event(evt)
 
         if self.evtlist:
-            # Propagate the whiteboard from the current event to the next
             self.evtlist[0].set_whiteboard(evt.get_whiteboard())
         else:
             self.do_process()
@@ -224,7 +222,6 @@ class XPerfInterval(XPerfAttribute):
         super().on_event_matched(evt)
 
     def process(self):
-        # Propagate the process call to our sub-attributes
         for a in self.attrs_during_interval:
             a.process()
 
@@ -545,16 +542,13 @@ class EventSequence(EventExpression):
                 f'Unexpected event "{evt}" is not a member of this event sequence'
             )
 
-        # Move the event from events queue to seen_events
         if unseen_events:
             self.events.popleft()
             self.seen_events.append(evt)
 
         if self.events:
-            # Transfer attr data to the next event that will run
             self.events[0].set_whiteboard(evt.get_whiteboard())
         else:
-            # Or else we have run all of our events; notify the attribute
             self.attr.on_event_matched(self)
 
     def set_whiteboard(self, data):
@@ -650,8 +644,6 @@ class ClassicEvent(XPerfEvent):
 
 
 class SessionStoreWindowRestored(ClassicEvent):
-    """The Firefox session store window restored event"""
-
     def __init__(self):
         super().__init__(EVENT_ID_FIREFOX_WINDOW_RESTORED)
 
@@ -687,7 +679,6 @@ class ProcessStart(XPerfEvent):
 
             current += c
 
-        # Capture the final token
         if current:
             result.append(current)
 
@@ -1042,7 +1033,6 @@ class XPerfFile:
                     state = XPERF_CSV_END_HEADER_SEEN
                     continue
 
-                # Map field names to indices
                 self.sess.add_field_mapping(
                     row[0], {v: k + 1 for k, v in enumerate(row[1:])}
                 )
@@ -1058,7 +1048,6 @@ class XPerfFile:
         for row in self.data:
             self.sess.match_events(row)
             if self.sess.is_empty():
-                # No more attrs to look for, we might as well quit
                 return
 
 

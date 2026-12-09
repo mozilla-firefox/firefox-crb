@@ -153,11 +153,9 @@ class XtalosOptions(argparse.ArgumentParser):
         self.set_defaults(**defaults)
 
     def verifyOptions(self, options):
-        # override options from config file
         if options.configFile:
             options_from_config(options.__dict__, options.configFile)
 
-        # ensure xperf path exists
         options.xperf_path = os.path.abspath(options.xperf_path)
         if not os.path.exists(options.xperf_path):
             print(f"ERROR: xperf_path '{options.xperf_path}' does not exist")

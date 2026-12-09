@@ -36,7 +36,6 @@ class PerftestETL:
         self.prefix = prefix
         self.logger = logger
 
-        # Gather the available transformers
         tfms_dict = self.const.predefined_transformers
 
         # XXX NOTEBOOK_PLUGIN functionality is broken at the moment.
@@ -46,9 +45,7 @@ class PerftestETL:
         if plugin_path:
             raise Exception("NOTEBOOK_PLUGIN is currently broken.")
 
-        # Initialize the requested transformer
         if custom_transform:
-            # try to load it directly, and fallback to registry
             try:
                 tfm_cls = get_transformer(custom_transform)
             except ImportError:
@@ -83,16 +80,12 @@ class PerftestETL:
         """
         files = []
         if isinstance(file_grouping, list):
-            # A list of files was provided
             files = file_grouping
         elif isinstance(file_grouping, dict):
-            # A dictionary of settings from an artifact_downloader instance
-            # was provided here
             raise Exception(
                 "Artifact downloader tooling is disabled for the time being."
             )
         elif isinstance(file_grouping, str):
-            # Assume a path to files was given
             filepath = file_grouping
             newf = [f.resolve().as_posix() for f in pathlib.Path(filepath).rglob("*")]
             files = newf
@@ -117,8 +110,6 @@ class PerftestETL:
         return files
 
     def parse_output(self):
-        # XXX Fix up this function, it should only return a directory for output
-        # not a directory or a file. Or remove it completely, it's not very useful.
         prefix = "" if "prefix" not in self.config else self.config["prefix"]
         filepath = f"{prefix}std-output.json"
 
@@ -144,7 +135,6 @@ class PerftestETL:
                     "Artifact downloader tooling is disabled for the time being."
                 )
             else:
-                # Transform the data
                 self.transformer.files = files
                 trfm_data = self.transformer.process(name, **kwargs)
 
@@ -155,7 +145,6 @@ class PerftestETL:
 
         self.fmt_data = fmt_data
 
-        # Write formatted data output to filepath
         output_data_filepath = self.parse_output()
 
         print(f"Writing results to {output_data_filepath}")

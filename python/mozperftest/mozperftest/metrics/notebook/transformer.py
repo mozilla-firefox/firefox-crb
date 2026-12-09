@@ -18,8 +18,6 @@ from mozperftest.utils import load_class
 
 
 class Transformer:
-    """Runs a custom transformer over a list of files."""
-
     def __init__(self, files=None, custom_transformer=None, logger=None, prefix=None):
         """Initialize the transformer with files.
 
@@ -65,31 +63,17 @@ class Transformer:
         return self._custom_transformer
 
     def open_data(self, file):
-        """Opens a file of data.
-
-        If it's not a JSON file, then the data
-        will be opened as a text file.
-
-        :param str file: Path to the data file.
-        :return: Data contained in the file.
-        """
         with open(file) as f:
             if file.endswith(".json"):
                 return json.load(f)
             return f.readlines()
 
     def process(self, name, **kwargs):
-        """Process all the known data into a merged, and standardized data format.
-
-        :param str name: Name of the merged data.
-        :return dict: Merged data.
-        """
         trfmdata = []
 
         for file in self.files:
             data = {}
 
-            # Open data
             try:
                 if hasattr(self._custom_transformer, "open_data"):
                     data = self._custom_transformer.open_data(file)
@@ -101,7 +85,6 @@ class Transformer:
                 )
                 self.logger.warning(f"{e.__class__.__name__} {e}", self.prefix)
 
-            # Transform data
             try:
                 data = self._custom_transformer.transform(data, **kwargs)
                 if not isinstance(data, list):
@@ -130,8 +113,6 @@ class Transformer:
 
 
 class SimplePerfherderTransformer:
-    """Transforms perfherder data into the standardized data format."""
-
     entry_number = 0
 
     def transform(self, data):
@@ -167,7 +148,6 @@ def get_transformer(path, ret_members=False):
     if not file.exists():
         raise NotebookInvalidPathError(f"The path {path} does not exist.")
 
-    # Importing a source file directly
     spec = importlib.util.spec_from_file_location(name=file.name, location=path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

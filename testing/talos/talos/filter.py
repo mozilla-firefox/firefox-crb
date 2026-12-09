@@ -25,26 +25,15 @@ _FILTERS = {}
 
 class Filter:
     def __init__(self, func, *args, **kwargs):
-        """
-        Takes a filter function, and save args and kwargs that
-        should be used when the filter is used.
-        """
         self.func = func
         self.args = args
         self.kwargs = kwargs
 
     def apply(self, data):
-        """
-        Apply the filter on the data, and return the new data
-        """
         return self.func(data, *self.args, **self.kwargs)
 
 
 def define_filter(func):
-    """
-    decorator to attach the prepare method.
-    """
-
     def prepare(*args, **kwargs):
         return (Filter(func, *args, **kwargs),)
 
@@ -53,10 +42,6 @@ def define_filter(func):
 
 
 def register_filter(func):
-    """
-    all filters defined in this module
-    should be registered
-    """
     _FILTERS[func.__name__] = func
     return func
 
@@ -91,9 +76,6 @@ def parse(string_):
     return [func, digits]
 
 
-# filters that return a scalar
-
-
 @register_filter
 @define_filter
 def mean(series):
@@ -111,10 +93,8 @@ def median(series):
     """
     series = sorted(series)
     if len(series) % 2:
-        # odd
         return series[int(len(series) / 2)]
     else:
-        # even
         middle = int(len(series) / 2)  # the higher of the middle 2, actually
         return 0.5 * (series[middle - 1] + series[middle])
 
@@ -122,10 +102,6 @@ def median(series):
 @register_filter
 @define_filter
 def variance(series):
-    """
-    variance: http://en.wikipedia.org/wiki/Variance
-    """
-
     _mean = mean(series)
     variance = sum([(i - _mean) ** 2 for i in series]) / float(len(series))
     return variance
@@ -134,9 +110,6 @@ def variance(series):
 @register_filter
 @define_filter
 def stddev(series):
-    """
-    standard deviation: http://en.wikipedia.org/wiki/Standard_deviation
-    """
     return variance(series) ** 0.5
 
 
@@ -178,17 +151,10 @@ def geometric_mean(series):
     return math.exp(total / len(series)) - 1
 
 
-# filters that return a list
-
-
 @register_filter
 @define_filter
 def ignore_first(series, number=1):
-    """
-    ignore first datapoint
-    """
     if len(series) <= number:
-        # don't modify short series
         return series
     return series[number:]
 
@@ -196,13 +162,9 @@ def ignore_first(series, number=1):
 @register_filter
 @define_filter
 def ignore(series, function):
-    """
-    ignore the first value of a list given by function
-    """
     if len(series) <= 1:
-        # don't modify short series
         return series
-    series = series[:]  # do not mutate the original series
+    series = series[:]
     value = function(series)
     series.remove(value)
     return series
@@ -211,18 +173,12 @@ def ignore(series, function):
 @register_filter
 @define_filter
 def ignore_max(series):
-    """
-    ignore maximum data point
-    """
     return ignore(series, max)
 
 
 @register_filter
 @define_filter
 def ignore_min(series):
-    """
-    ignore minimum data point
-    """
     return ignore(series, min)
 
 

@@ -67,8 +67,6 @@ POST_DELAY_DEFAULT = 30000
 
 
 class Perftest(metaclass=ABCMeta):
-    """Abstract base class for perftests that execute via browsertime."""
-
     def __init__(
         self,
         app,
@@ -219,7 +217,6 @@ class Perftest(metaclass=ABCMeta):
         self.device = None
         self.runtime_error = None
         self.profile_class = profile_class or app
-        # Use the `chromium` profile class for custom-car
         if app in ["custom-car"]:
             self.profile_class = "chromium"
         self.conditioned_profile_dir = None
@@ -236,13 +233,9 @@ class Perftest(metaclass=ABCMeta):
         self.debug_mode = debug_mode if self.run_local else False
 
         if post_startup_delay is None:
-            # For the post startup delay, we want to max it to 1s when using the
-            # conditioned profiles.
             if self.config.get("conditioned_profile"):
                 self.post_startup_delay = POST_DELAY_CONDPROF
-            elif (
-                self.debug_mode
-            ):  # if running debug-mode reduce the pause after browser startup
+            elif self.debug_mode:
                 self.post_startup_delay = POST_DELAY_DEBUG
             else:
                 self.post_startup_delay = POST_DELAY_DEFAULT
@@ -254,7 +247,6 @@ class Perftest(metaclass=ABCMeta):
                 LOG.info("Mobile non-conditioned profile")
                 self.post_startup_delay = POST_DELAY_MOBILE
         else:
-            # User supplied a custom post_startup_delay value
             self.post_startup_delay = post_startup_delay
 
         LOG.info(f"Post startup delay set to {self.post_startup_delay} ms")
@@ -264,7 +256,6 @@ class Perftest(metaclass=ABCMeta):
         # platform-specific code
         self.build_browser_profile()
 
-        # Crashes counter
         self.crashes = 0
 
     def _get_temp_dir(self):
@@ -282,7 +273,6 @@ class Perftest(metaclass=ABCMeta):
 
     @property
     def conditioned_profile_copy(self):
-        """Returns a copy of the original conditioned profile that was created."""
         condprof_copy = os.path.join(self._get_temp_dir(), "profile")
         shutil.copytree(
             self.conditioned_profile_dir,
@@ -328,7 +318,6 @@ class Perftest(metaclass=ABCMeta):
         )
 
         if self.config.get("is_release_build", False):
-            # Enable non-local connections for building the conditioned profile
             self.enable_non_local_connections()
 
         if scenario == "settled-youtube":
@@ -362,21 +351,15 @@ class Perftest(metaclass=ABCMeta):
         from condprof.util import get_current_platform
 
         if self.conditioned_profile_dir:
-            # We already have a directory, so provide a copy that
-            # will get deleted after it's done with
             return self.conditioned_profile_copy
 
-        # Build the conditioned profile before the test
         if not self.config.get("conditioned_profile").startswith("artifact:"):
             return self.build_conditioned_profile()
 
-        # create a temp file to help ensure uniqueness
         temp_download_dir = self._get_temp_dir()
         LOG.info(
             f"Making temp_download_dir from inside get_conditioned_profile {temp_download_dir}"
         )
-        # call condprof's client API to yield our platform-specific
-        # conditioned-profile binary
         if isinstance(self, PerftestAndroid):
             android_app = self.config["binary"].split("org.mozilla.")[-1]
             device_name = self.config.get("device_name")
@@ -412,12 +395,10 @@ class Perftest(metaclass=ABCMeta):
                 temp_download_dir, platform, profile_scenario, repo=alternate_repo
             )
         except Exception:
-            # any other error is a showstopper
             LOG.critical("Could not get the conditioned profile")
             traceback.print_exc()
             raise
 
-        # now get the full directory path to our fetched conditioned profile
         self.conditioned_profile_dir = os.path.join(
             temp_download_dir, cond_prof_target_dir
         )
@@ -438,14 +419,12 @@ class Perftest(metaclass=ABCMeta):
             if self.config.get("conditioned_profile") is None:
                 self.profile = create_profile(self.profile_class)
             else:
-                # use mozprofile to create a profile for us, from our conditioned profile's path
                 self.profile = create_profile(
                     self.profile_class, profile=self.get_conditioned_profile()
                 )
         else:
             self.profile = None
             return
-        # Merge extra profile data from testing/profiles
         with open(os.path.join(self.profile_data_dir, "profiles.json")) as fh:
             base_profiles = json.load(fh)["raptor"]
 
@@ -459,14 +438,11 @@ class Perftest(metaclass=ABCMeta):
 
         self.install_extra_extensions()
 
-        # share the profile dir with the config
         self.config["local_profile_dir"] = self.profile.profile
         LOG.info(f"Local browser profile: {self.profile.profile}")
 
     def install_extra_extensions(self):
-        """Install webextensions requested via --install-extension into the profile.
-
-        Each entry may be an AMO addon GUID/slug, a direct .xpi URL, or a local
+        """Each entry may be an AMO addon GUID/slug, a direct .xpi URL, or a local
         .xpi path. A single entry may also be a comma-separated list of these, which
         is how `mach try perf` forwards them through the PERF_FLAGS environment.
         """
@@ -537,7 +513,6 @@ class Perftest(metaclass=ABCMeta):
     def run_test_setup(self, test):
         LOG.info(f"starting test: {test['name']}")
 
-        # if 'alert_on' was provided in the test manifest, add to our config for results/output
         self.config["subtest_alert_on"] = test.get("alert_on")
 
         if test.get("playback") is not None and self.playback is None:
@@ -560,7 +535,6 @@ class Perftest(metaclass=ABCMeta):
             })
 
     def playback_chrome_args(self):
-        """Chrome cmd-line args pointing the browser at the playback server."""
         if self.playback.playback_mode == "direct":
             resolver_rules = (
                 f"MAP *:80 {self.playback.host}:{self.playback.http_port},"
@@ -598,7 +572,6 @@ class Perftest(metaclass=ABCMeta):
                 try:
                     self.run_test(test, timeout=int(test.get("page_timeout")))
                 except RuntimeError as e:
-                    # Check for crashes before showing the timeout error.
                     self.check_for_crashes()
                     if self.crashes == 0:
                         LOG.critical(e)
@@ -631,14 +604,9 @@ class Perftest(metaclass=ABCMeta):
             self.config, tests, self._test_names
         )
 
-        # Gecko profiling symbolication
-        # We enable the gecko profiler either when the profiler is enabled with
-        # gecko_profile flag form the command line or when an extra profiler-enabled
-        # run is added with extra_profiler_run flag.
         if self.config["gecko_profile"] or self.config.get("extra_profiler_run"):
             if self.config["app"] in GECKO_PROFILER_APPS:
                 self.gecko_profiler.symbolicate()
-                # clean up the temp gecko profiling folders
                 LOG.info("cleaning up after gecko profiling")
                 self.gecko_profiler.clean()
             elif self.config["app"] in TRACE_APPS:
@@ -669,7 +637,6 @@ class Perftest(metaclass=ABCMeta):
                 shutil.rmtree(mitmproxy_dir, ignore_errors=True)
 
     def clean_up(self):
-        # Cleanup all of our temporary directories
         for dir_to_rm in self._dirs_to_remove:
             if not os.path.exists(dir_to_rm):
                 continue
@@ -686,7 +653,6 @@ class Perftest(metaclass=ABCMeta):
         ):
             artifact_dir = pathlib.Path(self.artifact_dir)
             for filetype in ("*.png", "*.jpg"):
-                # Limit the number of images uploaded to the last 5 in path order
                 for file in sorted(artifact_dir.rglob(filetype))[:-5]:
                     try:
                         file.unlink()
@@ -709,7 +675,6 @@ class Perftest(metaclass=ABCMeta):
             userjsfile.writelines(prefs)
 
     def start_playback(self, test):
-        # creating the playback tool
         manifests_subdir = test.get("playback_manifests_dir", "playback")
         playback_dir = os.path.join(here, "tooltool-manifests", manifests_subdir)
 
@@ -734,7 +699,6 @@ class Perftest(metaclass=ABCMeta):
         self.clean_up_mitmproxy()
         self.playback = get_playback(self.config)
 
-        # let's start it!
         self.playback.start()
 
     def _get_source_path_mappings(self):
@@ -754,7 +718,6 @@ class Perftest(metaclass=ABCMeta):
 
     def _init_etw_profiling(self, test):
         LOG.info("initializing ETW profiler")
-        # Only enable on Windows
         if mozinfo.os != "win":
             LOG.warning("ETW profiling is only supported on Windows")
             return
@@ -824,20 +787,11 @@ class Perftest(metaclass=ABCMeta):
 
 
 class PerftestAndroid(Perftest):
-    """Mixin class for Android-specific Perftest subclasses."""
-
     def setup_chrome_args(self, test):
-        """Sets up chrome/chromium cmd-line arguments.
-
-        Needs to be "implemented" here to deal with Python 2
-        unittest failures.
-        """
         raise NotImplementedError
 
     def get_browser_meta(self):
-        """Returns the browser name and version in a tuple (name, version).
-
-        For Firefox apps, uses mozversion on the installerpath attribute. For
+        """For Firefox apps, uses mozversion on the installerpath attribute. For
         Chrome apps, reads versionName from `dumpsys package` on the device.
         """
         browser_name = None
@@ -926,7 +880,6 @@ class PerftestAndroid(Perftest):
         super().build_browser_profile()
 
         if self.config["app"] in FIREFOX_ANDROID_APPS:
-            # Merge in the Android profile.
             path = os.path.join(self.profile_data_dir, "raptor-android")
             LOG.info(f"Merging profile: {path}")
             self.profile.merge(path)
@@ -943,7 +896,6 @@ class PerftestAndroid(Perftest):
         self.device.shell(f"am set-debug-app --persistent {self.config['binary']}")
 
     def copy_profile_to_device(self):
-        """Copy the profile to the device, and update permissions of all files."""
         if not self.device.is_app_installed(self.config["binary"]):
             raise Exception(f"{self.config['binary']} is not installed")
 
@@ -976,17 +928,10 @@ class PerftestAndroid(Perftest):
 
 
 class PerftestDesktop(Perftest):
-    """Mixin class for Desktop-specific Perftest subclasses"""
-
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
     def setup_chrome_args(self, test):
-        """Sets up chrome/chromium cmd-line arguments.
-
-        Needs to be "implemented" here to deal with Python 2
-        unittest failures.
-        """
         raise NotImplementedError
 
     def desktop_chrome_args(self, test):
@@ -1011,9 +956,7 @@ class PerftestDesktop(Perftest):
         return chrome_args
 
     def get_browser_meta(self):
-        """Returns the browser name and version in a tuple (name, version).
-
-        On desktop, we use mozversion but a fallback method also exists
+        """On desktop, we use mozversion but a fallback method also exists
         for non-firefox browsers, where mozversion is known to fail. The
         methods are OS-specific, with windows being the outlier.
         """
@@ -1031,7 +974,6 @@ class PerftestDesktop(Perftest):
             )
             LOG.info("Attempting to get version through fallback method...")
 
-            # Fall-back method to get browser version on desktop
             try:
                 if "mac" in self.config["platform"]:
                     import plistlib

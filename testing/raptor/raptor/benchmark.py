@@ -20,8 +20,6 @@ here = pathlib.Path(__file__).parent.resolve()
 
 
 class Benchmark:
-    """utility class for running benchmarks in raptor"""
-
     def __init__(self, config, test, debug_mode=False):
         self.config = config
         self.test = test
@@ -49,7 +47,6 @@ class Benchmark:
         LOG.info("bench_dir contains:")
         LOG.info(list(self.bench_dir.iterdir()))
 
-        # now have the benchmark source ready, go ahead and serve it up!
         self.start_http_server()
 
     def start_http_server(self):
@@ -196,7 +193,6 @@ class Benchmark:
 
     def _verify_benchmark_revision(self, benchmark_revision, external_repo_path):
         try:
-            # Check if the given revision is valid
             subprocess.check_call(
                 ["git", "rev-parse", "--verify", f"{benchmark_revision}^{{commit}}"],
                 cwd=external_repo_path,
@@ -212,7 +208,6 @@ class Benchmark:
         default_branch = self.test.get("repository_branch", None)
         if default_branch is None:
             try:
-                # Get the default branch name, and check it if's been updated
                 default_branch = (
                     subprocess
                     .check_output(
@@ -251,7 +246,6 @@ class Benchmark:
         subprocess.check_call(["git", "pull"], cwd=external_repo_path)
 
     def _setup_git_benchmarks(self, mozbuild_path, benchmark_dest, run_local=True):
-        """Setup a benchmark from a github repository."""
         benchmark_repository = self.test["repository"]
         benchmark_revision = self.test["repository_revision"]
 
@@ -260,7 +254,6 @@ class Benchmark:
         # root of the repository.
         benchmark_repo_path = self.test.get("repository_path", "")
 
-        # Get the performance-tests cache (if it exists), otherwise create a temp folder
         if mozbuild_path is None:
             mozbuild_path = tempfile.mkdtemp()
 
@@ -298,7 +291,6 @@ class Benchmark:
                 self._full_clone(benchmark_repository, external_repo_path)
                 LOG.info("Full clone successful")
         else:
-            # Make sure that the repo origin wasn't changed
             url = (
                 subprocess
                 .check_output(
@@ -372,10 +364,7 @@ class Benchmark:
         )
 
     def _setup_in_tree_benchmarks(self, topsrc_path, benchmark_dest, run_local=True):
-        """Setup a benchmakr that is found in-tree.
-
-        The in-tree benchmarks are kept because PGO uses them (bug 1804578).
-        """
+        """The in-tree benchmarks are kept because PGO uses them (bug 1804578)."""
         benchmark_dest = self._get_benchmark_folder(benchmark_dest, run_local)
         if not run_local:
             # If the test didn't specify a repo and we're in CI
@@ -395,11 +384,6 @@ class Benchmark:
         mozbuild_path,
         run_local=True,
     ):
-        """Make sure benchmarks are linked to the proper location in the objdir.
-
-        Benchmarks can either live in-tree or in an external repository. In the latter
-        case also clone/update the repository if necessary.
-        """
         # bench_dir is the root where benchmarks are fetched, cloned or linked
         # when running locally it comes from obj_path via mozharness/mach
         if self.config.get("obj_path", None) is not None:
@@ -414,15 +398,12 @@ class Benchmark:
         )
 
         if fetched_bench_dir is not None:
-            # Setup benchmarks that a fetch task already downloaded for us
             bench_dir = fetched_bench_dir
         elif self.test.get("repository", None) is not None:
-            # Setup benchmarks that are found on Github
             bench_dir = self._setup_git_benchmarks(
                 mozbuild_path, bench_dir, run_local=run_local
             )
         else:
-            # Setup the benchmarks that are available in-tree
             bench_dir = self._setup_in_tree_benchmarks(
                 topsrc_path, bench_dir, run_local=run_local
             )

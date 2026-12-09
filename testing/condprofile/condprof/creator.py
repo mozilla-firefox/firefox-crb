@@ -64,8 +64,6 @@ class ProfileCreator:
         self.customization_data = get_customization(customization)
         self.tmp_dir = None
 
-        # Make a temporary directory for the logs if an
-        # archive dir is not provided
         if not self.archive:
             if os.environ.get("MOZ_UPLOAD_DIR"):
                 self.tmp_dir = os.path.join(
@@ -159,7 +157,6 @@ class ProfileCreator:
         else:
             options = {}
 
-        # Adding general options
         options["platform"] = self.env.target_platform
 
         if not self.force_new:
@@ -167,7 +164,6 @@ class ProfileCreator:
                 custom_name = customization_data["name"]
                 get_profile(profile, self.env.target_platform, scenario, custom_name)
             except ProfileNotFoundError:
-                # XXX we'll use a fresh profile for now
                 fresh_profile(profile, customization_data)
         else:
             fresh_profile(profile, customization_data)
@@ -214,7 +210,6 @@ class ProfileCreator:
                     obfuscate_file(logfile)
         self.env.collect_profile()
 
-        # writing metadata
         metadata.write(
             name=self.scenario,
             customization=self.customization_data["name"],

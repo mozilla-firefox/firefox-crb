@@ -47,9 +47,6 @@ def start(
 
 
 def start_from_config(config_file=None, debug=False, **kwargs):
-    """start from a JSON config file"""
-
-    # required options and associated error messages
     required = {
         "xperf_path": "xperf_path not given",
         "xperf_providers": "No xperf providers given",
@@ -62,34 +59,27 @@ def start_from_config(config_file=None, debug=False, **kwargs):
             kwargs[key] = None
 
     if config_file:
-        # override options from JSON config file
         kwargs = xtalos.options_from_config(kwargs, config_file)
 
-    # ensure the required options are given
     for key, msg in required.items():
         if not kwargs.get(key):
             raise xtalos.XTalosError(msg)
 
-    # ensure path to xperf actually exists
     if not os.path.exists(kwargs["xperf_path"]):
         raise xtalos.XTalosError(
             f"ERROR: xperf_path '{kwargs['xperf_path']}' does not exist"
         )
 
-    # make calling arguments
     args = dict([(key, kwargs[key]) for key in required.keys()])
     args["debug"] = debug
 
-    # call start
     start(**args)
 
 
 def main(args=sys.argv[1:]):
-    # parse command line options
     parser = xtalos.XtalosOptions()
     args = parser.parse_args(args)
 
-    # start xperf
     try:
         start_from_config(
             config_file=args.configFile,

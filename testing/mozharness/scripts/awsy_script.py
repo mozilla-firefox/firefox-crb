@@ -12,7 +12,6 @@ import os
 import re
 import sys
 
-# load modules from parent dir
 sys.path.insert(1, os.path.dirname(sys.path[0]))
 
 import mozharness
@@ -146,9 +145,6 @@ class AWSY(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
         self.register_virtualenv_module("awsy", self.awsy_path)
 
     def run_tests(self, args=None, **kw):
-        """
-        AWSY test should be implemented here
-        """
         dirs = self.abs_dirs
         env = {}
         error_summary_file = os.path.join(
@@ -161,7 +157,6 @@ class AWSY(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
             "bin": self.binary_path,
         }
 
-        # Check if this is a DMD build and if so enable it.
         dmd_enabled = False
         dmd_py_lib_dir = os.path.dirname(self.binary_path)
         if mozinfo.os == "mac":
@@ -175,7 +170,6 @@ class AWSY(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
             dmd_enabled = True
             runtime_testvars["dmd"] = True
 
-            # Allow the child process to import dmd.py
             python_path = os.environ.get("PYTHONPATH")
 
             if python_path:

@@ -60,13 +60,11 @@ const html = `
 
       const BLOB_SIZE = 8 * 1024 * 1024;
 
-      // Function to generate a Blob of specified size
       function generateBlob(sizeInBytes) {
         const array = new Uint8Array(sizeInBytes).fill(0);
         return new Blob([array], { type: 'application/octet-stream' });
       }
 
-      // Function to upload the entire Blob
       async function uploadBlob(blob) {
         const formData = new FormData();
         formData.append('blob', blob);
@@ -107,7 +105,6 @@ const html = `
           const actualEndTime = performance.now();
           const totalTimeSeconds = (actualEndTime - startTime) / 1000;
 
-          // Calculate goodput in Mbps
           const goodputMbps = (totalBytesUploaded * 8) / (totalTimeSeconds * 1_000_000);
           set_status("upload_status", "success goodput:" + goodputMbps);
         } catch (error) {
@@ -153,7 +150,7 @@ const server = http.createServer((req, res) => {
     req.url === "/downloadTest" &&
     req.method.toLowerCase() === "get"
   ) {
-    const contentLength = 32 * 1024 * 1024; // 32 MB
+    const contentLength = 32 * 1024 * 1024;
     res.writeHead(200, {
       "Content-Type": "application/octet-stream",
       "Content-Length": contentLength,
@@ -162,9 +159,9 @@ const server = http.createServer((req, res) => {
       Pragma: "no-cache",
     });
 
-    const chunkSize = 1024 * 1024; // 1MB chunks
+    const chunkSize = 1024 * 1024;
     for (let i = 0; i < contentLength / chunkSize; i++) {
-      const chunk = Buffer.alloc(chunkSize, "0"); // Fill the chunk with zeros
+      const chunk = Buffer.alloc(chunkSize, "0");
       res.write(chunk);
     }
     res.end();

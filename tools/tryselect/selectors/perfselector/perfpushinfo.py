@@ -4,8 +4,6 @@
 
 
 class PerfPushInfo:
-    """Used to store, and pass information about the perf try pushes."""
-
     def __init__(
         self,
         base_revision=None,

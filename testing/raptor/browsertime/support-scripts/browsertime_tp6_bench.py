@@ -62,7 +62,6 @@ class TP6BenchSupport(BasePythonSupport):
     def handle_result(self, bt_result, raw_result, last_result=False, **kwargs):
         measurements = {"totalTime": []}
 
-        # Find new results to add
         for res in raw_result["extras"]:
             if "pageload-benchmark" in res:
                 total_time = int(

@@ -18,7 +18,6 @@ module.exports = logTest(
     await commands.navigate("about:blank");
     await commands.wait.byTime(1000);
 
-    // Load the throttling script
     let throttler_script = null;
     let throttlerScriptPath = path.join(
       `${path.resolve(__dirname)}`,
@@ -33,7 +32,6 @@ module.exports = logTest(
       );
     }
 
-    // Create a throttler and configure the network
     let usage = `
     let networkThrottler = new NetworkThrottler();
     let throttleData = {

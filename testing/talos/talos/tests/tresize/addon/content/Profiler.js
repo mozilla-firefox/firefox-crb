@@ -10,10 +10,6 @@
 //  - The copies have diverged (only the pageloader copy has finishTestAsync).
 //  - Please make sure your changes apply cleanly to all use cases.
 
-// Finer grained profiler control
-//
-// Use this object to start and stop the profiler around a test and to add
-// markers for the relevant parts of our tests.
 var Profiler;
 
 (function () {
@@ -27,14 +23,12 @@ var Profiler;
   // will be ignored.
   var enabled = false;
 
-  // The subtest name that beginTest() was called with.
   var currentTest = "";
 
   // Start time of the current subtest. It will be used to create a duration
   // marker at the end of the subtest.
   var profilerSubtestStartTime;
 
-  // Profiling settings.
   var profiler_interval,
     profiler_entries,
     profiler_featuresArray,
@@ -48,7 +42,6 @@ var Profiler;
     (typeof dumpLog == "undefined" ? dump : dumpLog)(ex + "\n");
   }
 
-  // Parses an url query string into a JS object.
   function searchToObject(locationSearch) {
     var pairs = locationSearch.substring(1).split("&");
     var result = {};
@@ -127,12 +120,6 @@ var Profiler;
       }
     },
 
-    /**
-     * Set a marker indicating the start of the subtest.
-     *
-     * It will also set the `profilerSubtestStartTime` to be used later by
-     * `subtestEnd`.
-     */
     subtestStart: function Profiler__subtestStart(name, explicit) {
       profilerSubtestStartTime = ChromeUtils.now();
       if (_profiler) {
@@ -144,13 +131,6 @@ var Profiler;
       }
     },
 
-    /**
-     * Set a marker indicating the duration of the subtest.
-     *
-     * This will take the `profilerSubtestStartTime` that was set by
-     * `subtestStart` and will create a duration marker by setting the `endTime`
-     * to the current time.
-     */
     subtestEnd: function Profiler__subtestEnd(name, explicit) {
       if (_profiler) {
         ChromeUtils.addProfilerMarker(

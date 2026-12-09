@@ -15,12 +15,10 @@
  * talos-debug.js: Bug 849558
  */
 window.talosDebug = {
-  // Optional config properties
   disabled: false,
   ignore: -1, // Number of items to ignore at the beginning of the set. -1 for auto-detect.
-  displayData: false, // If true, will also display all the data points.
-  fixed: 2, // default floating point digits for display.
-  // End of config
+  displayData: false,
+  fixed: 2,
 
   sum(values) {
     return values.reduce(function (a, b) {
@@ -44,10 +42,9 @@ window.talosDebug = {
       return 999999;
     }
     if (len % 2) {
-      // We have a middle number
       return sorted[(len - 1) / 2];
     }
-    return (sorted[len / 2] + sorted[len / 2 - 1]) / 2; // Average value of the two middle items.
+    return (sorted[len / 2] + sorted[len / 2 - 1]) / 2;
   },
 
   stddev(values, avg) {
@@ -91,14 +88,12 @@ window.talosDebug = {
 
     var stableFrom = -1;
     var overallAverage = d.median(values);
-    // var overallStd = d.stddev(values, overallAverage);
     for (var winWidth = MIN_WIDTH; winWidth < MAX_WIDTH + 1; winWidth++) {
       var prevStd = windowStd(0, winWidth);
       for (var i = 1; i < values.length - winWidth - 3; i++) {
         var w0 = windowStd(i + 0, winWidth);
         var w1 = windowStd(i + 1, winWidth);
         var w2 = windowStd(i + 2, winWidth);
-        // var currWindow = values.slice(i, i + winWidth);
         if (w0 >= prevStd && !(w1 < w0 && w2 < w1)) {
           if (i > stableFrom) {
             stableFrom = i;
@@ -112,7 +107,6 @@ window.talosDebug = {
     function withinPercentage(base, value, percentage) {
       return Math.abs(base - value) < (base * percentage) / 100;
     }
-    // Now go backwards as long as stddev decreases or doesn't increase by more than 200/len percent.
     var baseStd = d.stddev(values.slice(stableFrom), overallAverage);
     var len = values.length;
     while (true) {
@@ -209,7 +203,6 @@ window.talosDebug = {
   },
 };
 
-// Enable testing outside of talos by providing an alternative report function.
 if (typeof tpRecordTime === "undefined") {
   tpRecordTime = window.talosDebug.tpRecordTime;
 }

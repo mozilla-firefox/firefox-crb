@@ -40,8 +40,6 @@ class NodeException(Exception):
 
 
 class BrowsertimeRunner(NodeRunner):
-    """Runs a browsertime test."""
-
     name = "browsertime"
     activated = True
     user_exception = True
@@ -96,14 +94,11 @@ class BrowsertimeRunner(NodeRunner):
 
     @property
     def artifact_cache_path(self):
-        """Downloaded artifacts will be kept here."""
         # The convention is $MOZBUILD_STATE_PATH/cache/$FEATURE.
         return Path(self._mach_context.state_dir, "cache", "browsertime")
 
     @property
     def browsertime_src_root(self):
-        """Root location of browsertime source code and config"""
-
         if ON_TRY:
             moz_fetches_dir = os.environ.get("MOZ_FETCHES_DIR")
             res = Path(moz_fetches_dir, "browsertime")
@@ -113,7 +108,6 @@ class BrowsertimeRunner(NodeRunner):
 
     @property
     def state_path(self):
-        """Unpacked artifacts will be kept here."""
         # The convention is $MOZBUILD_STATE_PATH/$FEATURE.
         res = Path(self._mach_context.state_dir, "browsertime")
         os.makedirs(str(res), exist_ok=True)
@@ -166,11 +160,9 @@ class BrowsertimeRunner(NodeRunner):
             return self._get_browsertime_package().get("_from")
 
     def _should_install(self):
-        # If browsertime doesn't exist, install it
         if not self.visualmetrics_py.exists() or not self.browsertime_js.exists():
             return True
 
-        # Browsertime exists, check if it's outdated
         with Path(self.browsertime_src_root, "package.json").open() as new:
             new_pkg = json.load(new)
 
@@ -179,8 +171,6 @@ class BrowsertimeRunner(NodeRunner):
         )
 
     def setup(self):
-        """Install browsertime and visualmetrics.py prerequisites and the Node.js package."""
-
         node = self.get_arg("node")
         if node is not None:
             os.environ["NODEJS"] = node
@@ -188,26 +178,18 @@ class BrowsertimeRunner(NodeRunner):
         super().setup()
         install_url = self.get_arg("install-url")
 
-        # installing Python deps on the fly
         visualmetrics = self.get_arg("visualmetrics", False)
 
         if visualmetrics:
-            # installing Python deps on the fly
             for dep in get_dependencies():
                 install_package(self.virtualenv_manager, dep, ignore_failure=True)
 
-        # check if the browsertime package has been deployed correctly
-        # for this we check that browsertime.js and the visual metrics
-        # module are present, and that the installed version matches
-        # package.json
         if not self._should_install() and not self.get_arg("clobber"):
             return
 
-        # preparing ~/.mozbuild/browsertime
         for file in ("package.json", "package-lock.json"):
             src = self.browsertime_src_root / file
             target = self.state_path / file
-            # Overwrite the existing files
             shutil.copyfile(str(src), str(target))
         package_json_path = self.state_path / "package.json"
 
@@ -236,7 +218,6 @@ class BrowsertimeRunner(NodeRunner):
         self._setup_node_packages(package_json_path)
 
     def _setup_node_packages(self, package_json_path):
-        # Install the browsertime Node.js requirements.
         from mozbuild.nodeutil import check_node_executables_valid, package_setup
 
         if not check_node_executables_valid():
@@ -272,11 +253,9 @@ class BrowsertimeRunner(NodeRunner):
         # difficult to interpret type errors.
         extra_args = []
 
-        # Default to Firefox.  Override with `-b ...` or `--browser=...`.
         if not matches(args, "-b", "--browser"):
             extra_args.extend(("-b", "firefox"))
 
-        # Default to not collect HAR.  Override with `--skipHar=false`.
         if not matches(args, "--har", "--skipHar", "--gzipHar"):
             extra_args.append("--skipHar")
 
@@ -358,13 +337,11 @@ class BrowsertimeRunner(NodeRunner):
 
         cycles = self.get_arg("cycles", 1)
         for cycle in range(1, cycles + 1):
-            # Build an output directory
             output = self.get_arg("output")
             if output is None:
                 output = pathlib.Path(self.topsrcdir, "artifacts")
             result_dir = get_output_dir(output, f"browsertime-results-{cycle}")
 
-            # Run the test cycle
             metadata.run_hook(
                 "before_cycle", metadata, self.env, cycle, self._test_script
             )
@@ -402,7 +379,6 @@ class BrowsertimeRunner(NodeRunner):
         if self.get_arg("verbose"):
             args += ["-vvv"]
 
-        # if the visualmetrics layer is activated, we want to feed it
         visualmetrics = self.get_arg("visualmetrics", False)
         if visualmetrics:
             args += ["--video", "true"]
@@ -426,7 +402,6 @@ class BrowsertimeRunner(NodeRunner):
                     continue
                 name, value = option
 
-                # Check if we have a login site
                 if name == "browsertime.login" and value:
                     is_login_site = True
 
@@ -436,7 +411,6 @@ class BrowsertimeRunner(NodeRunner):
         if self.get_arg("android"):
             args.extend(self._android_args(metadata))
 
-        # Remove any possible verbose option if we are on Try and using logins
         if is_login_site and ON_TRY:
             self.info("Turning off verbose mode for login-logic")
             self.info(

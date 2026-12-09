@@ -14,14 +14,6 @@ export class TalosTabSwitchParent extends JSWindowActorParent {
     return undefined;
   }
 
-  /**
-   * Returns a Promise that resolves when browser-delayed-startup-finished
-   * fires for a given window
-   *
-   * @param win
-   *        The window that we're waiting for the notification for.
-   * @returns Promise
-   */
   waitForDelayedStartup(win) {
     return new Promise(resolve => {
       const topic = "browser-delayed-startup-finished";
@@ -34,17 +26,6 @@ export class TalosTabSwitchParent extends JSWindowActorParent {
     });
   }
 
-  /**
-   * For some <xul:tabbrowser>, loads a collection of URLs as new tabs
-   * in that browser.
-   *
-   * @param gBrowser (<xul:tabbrowser>)
-   *        The <xul:tabbrowser> in which to load the new tabs.
-   * @param urls (Array)
-   *        An array of URL strings to be loaded as new tabs.
-   * @returns Promise
-   *        Resolves once all tabs have finished loading.
-   */
   loadTabs(gBrowser, urls) {
     return new Promise(resolve => {
       gBrowser.loadTabs(urls, {
@@ -86,11 +67,6 @@ export class TalosTabSwitchParent extends JSWindowActorParent {
     });
   }
 
-  /**
-   * For some <xul:tab> in a browser window, have that window switch
-   * to that tab. Returns a Promise that resolves ones the tab content
-   * has been presented to the user.
-   */
   async switchToTab(tab) {
     let browser = tab.linkedBrowser;
     let gBrowser = tab.documentGlobal.gBrowser;
@@ -100,10 +76,7 @@ export class TalosTabSwitchParent extends JSWindowActorParent {
     // We need to wait for the TabSwitchDone event to make sure
     // that the async tab switcher has shut itself down.
     let switchDone = this.waitForTabSwitchDone(browser);
-    // Set up our promise that will wait for the content to be
-    // presented.
     let finishPromise = this.waitForContentPresented(browser);
-    // Finally, do the tab switch.
     gBrowser.selectedTab = tab;
 
     await switchDone;
@@ -112,17 +85,6 @@ export class TalosTabSwitchParent extends JSWindowActorParent {
     return finish - start;
   }
 
-  /**
-   * For some <xul:browser>, find the <xul:tabbrowser> associated with it,
-   * and wait until that tabbrowser has finished a tab switch. This function
-   * assumes a tab switch has started, or is about to start.
-   *
-   * @param browser (<xul:browser>)
-   *        The browser whose tabbrowser we expect to be involved in a tab
-   *        switch.
-   * @returns Promise
-   *        Resolves once the TabSwitchDone event is fired.
-   */
   waitForTabSwitchDone(browser) {
     return new Promise(resolve => {
       let gBrowser = browser.documentGlobal.gBrowser;
@@ -137,16 +99,7 @@ export class TalosTabSwitchParent extends JSWindowActorParent {
   }
 
   /**
-   * For some <xul:browser>, returns a Promise that resolves once its
-   * content has been presented to the user.
-   *
-   * @param browser (<xul:browser>)
-   *        The browser we expect to be presented.
-   *
-   * @returns Promise
-   *        Resolves once the content has been presented. Resolves to
-   *        the ChromeUtils.now() timestamp (ms) at which the presentation
-   *        occurred.
+   * Resolves to the ChromeUtils.now() timestamp (ms) at which the content was presented.
    */
   waitForContentPresented(browser) {
     return new Promise(resolve => {
@@ -165,31 +118,11 @@ export class TalosTabSwitchParent extends JSWindowActorParent {
     });
   }
 
-  /**
-   * Do a garbage collect in the parent, and then a garbage
-   * collection in the content process that the actor is
-   * running in.
-   *
-   * @returns Promise
-   *        Resolves once garbage collection has been completed in the
-   *        parent, and the content process for the actor.
-   */
   forceGC(win) {
     win.windowUtils.garbageCollect();
     return this.sendQuery("GarbageCollect");
   }
 
-  /**
-   * Given some host window, open a new window, browser its initial tab to
-   * about:blank, then load up our set of testing URLs. Once they've all finished
-   * loading, switch through each tab, recording their tab switch times. Finally,
-   * report the results.
-   *
-   * @param window
-   *        A host window. Primarily, we just use this for the OpenBrowserWindow
-   *        function defined in that window.
-   * @returns Promise
-   */
   async test(window) {
     if (!window.gMultiProcessBrowser) {
       dump(

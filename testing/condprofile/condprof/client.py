@@ -52,8 +52,6 @@ class RetriesError(Exception):
 
 
 def _check_service(url):
-    """Sanity check to see if we can reach the service root url."""
-
     def _check():
         exists, _ = check_exists(url, all_types=True)
         if not exists:
@@ -66,7 +64,6 @@ def _check_service(url):
 
 
 def _check_profile(profile_dir):
-    """Checks for prefs we need to remove or set."""
     to_remove = ("gfx.blacklist.", "marionette.")
 
     def _keep_pref(name, value):
@@ -87,7 +84,6 @@ def _check_profile(profile_dir):
             # the Raptor web extension, which has been removed).
             cleaned_prefs["extensions.startupScanScopes"] = 1
 
-            # adding a marker so we know it's a conditioned profile
             cleaned_prefs["profile.conditioned"] = True
 
         with open(js_file, "w") as f:
@@ -112,7 +108,6 @@ def _retries(callable, onerror=None, retries=RETRIES):
             time.sleep(pause)
             pause *= 1.5
 
-    # If we reach that point, it means all attempts failed
     if _retry_count >= RETRIES:
         logger.error("All attempt failed")
     else:
@@ -138,7 +133,6 @@ def get_profile(
     provided (default) will grab the latest profile.
     """
 
-    # XXX assert values
     if version:
         version = f"-v{version}"
     else:
@@ -169,7 +163,6 @@ def get_profile(
     if not download_cache:
         download_dir = tempfile.mkdtemp()
     else:
-        # using a cache dir in the user home dir
         download_dir = os.path.expanduser(CONDPROF_CACHE)
         if not os.path.exists(download_dir):
             os.makedirs(download_dir)
@@ -222,7 +215,6 @@ def get_profile(
     try:
         return _retries(_get_profile, onerror, retries)
     except RetriesError:
-        # look for older profile 2 days previously
         filename = ARTIFACT_NAME % params
         url = TC_LINK_BY_DATE % params + filename
         try:

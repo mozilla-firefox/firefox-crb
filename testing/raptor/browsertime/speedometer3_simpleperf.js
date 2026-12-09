@@ -39,12 +39,10 @@ module.exports = logTest(
       "Perf-Dashboard",
     ];
 
-    // Browser cycle count determines which suite to run
     const suiteCount = context.index - 1;
     const suite = suites[suiteCount];
     const url = `${context.options.browsertime.url}&suite=${suite}&iterationCount=${iteration_count}`;
 
-    // Post startup delay
     context.log.info(
       "Waiting for %d ms (post_startup_delay)",
       post_startup_delay
@@ -52,7 +50,6 @@ module.exports = logTest(
     await commands.wait.byTime(post_startup_delay);
 
     await logTask(context, `Suite: ${suite}`, async function () {
-      // Wait page_cycle_delay
       await commands.navigate("about:blank");
       context.log.info(
         "Waiting for %d ms (page_cycle_delay)",
@@ -75,7 +72,6 @@ module.exports = logTest(
         `${suite.toLowerCase()}`
       );
 
-      // Start benchmark. Run the sp3 test suite iteration_count iterations
       await commands.measure.start(url);
 
       context.log.info(
@@ -83,7 +79,6 @@ module.exports = logTest(
       );
       await commands.js.runAndWait(`this.benchmarkClient.start();`);
 
-      // Wait for iterations of test suite to finish. Error if timeout exceeded
       let data_exists = false;
       let starttime = await commands.js.run(`return performance.now();`);
       while (
@@ -117,7 +112,6 @@ module.exports = logTest(
         return false;
       }
 
-      // Output results
       let internal_data = await commands.js.run(
         `return this.benchmarkClient._measuredValuesList;`
       );

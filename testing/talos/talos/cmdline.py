@@ -39,7 +39,7 @@ class _ListTests(_StopAction):
             print(name)
             print("-" * len(name))
             print(description)
-            print()  # Appends a single blank line to the end
+            print()
         parser.exit()
 
 

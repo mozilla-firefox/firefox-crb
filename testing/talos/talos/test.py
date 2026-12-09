@@ -6,16 +6,10 @@ import os
 
 from talos import filter
 
-"""
-test definitions for Talos
-"""
-
-_TESTS = {}  # internal dict of Talos test classes
+_TESTS = {}
 
 
 def register_test():
-    """Decorator to register Talos test classes"""
-
     def wrapper(klass):
         assert issubclass(klass, Test)
         assert klass.name() not in _TESTS
@@ -27,16 +21,13 @@ def register_test():
 
 
 def test_dict():
-    """Return the dict of the registered test classes"""
     return _TESTS
 
 
 class Test:
-    """abstract base class for a Talos test case"""
-
     __test__ = False  # not pytest
 
-    cycles = None  # number of cycles
+    cycles = None
     keys = []
     desktop = True
     filters = filter.ignore_first.prepare(1) + filter.median.prepare()
@@ -70,9 +61,6 @@ class Test:
         self.__dict__.update(kw)
 
     def items(self):
-        """
-        returns a list of 2-tuples
-        """
         retval = [("name", self.name())]
         for key in self.keys:
             value = getattr(self, key, None)
@@ -81,7 +69,6 @@ class Test:
         return retval
 
     def __str__(self):
-        """string form appropriate for YAML output"""
         items = self.items()
 
         key, value = items.pop(0)
@@ -91,12 +78,9 @@ class Test:
         return "\n".join(lines)
 
 
-# ts-style startup tests (ts_paint, sessionrestore, etc)
 # Unless a test overrides filters, the result is the median of the cycles
 # after the first one is dropped.
 class TsBase(Test):
-    """abstract base class for ts-style tests"""
-
     keys = [
         "url",
         "url_timestamp",
@@ -301,8 +285,6 @@ class sessionrestore_many_windows(sessionrestore):
     profile_path = "${talos}/startup_test/sessionrestore/profile-manywindows"
 
 
-# pageloader tests(tp5, etc)
-
 # Each page value is the test's filters applied to its replicates (usually
 # ignore_first + median). The suite value is computed in
 # Output.construct_results (geometric mean of the page values unless a
@@ -310,11 +292,9 @@ class sessionrestore_many_windows(sessionrestore):
 
 
 class PageloaderTest(Test):
-    """abstract base class for a Talos Pageloader test"""
-
     extensions = ["${talos}/pageloader"]
-    tpmanifest = None  # test manifest
-    tpcycles = 1  # number of time to run each page
+    tpmanifest = None
+    tpcycles = 1
     cycles = None
     timeout = None
 
@@ -1146,8 +1126,6 @@ class basic_compositor_video(PageloaderTest):
 
 
 class dromaeo(PageloaderTest):
-    """abstract base class for dramaeo tests"""
-
     filters = filter.dromaeo.prepare()
     lower_is_better = False
     alert_threshold = 5.0
@@ -1359,19 +1337,16 @@ class WebkitBenchmark(PageloaderTest):
 
 @register_test()
 class stylebench(WebkitBenchmark):
-    # StyleBench benchmark used by many browser vendors (from webkit)
     tpmanifest = "${talos}/tests/stylebench/stylebench.manifest"
 
 
 @register_test()
 class motionmark_animometer(WebkitBenchmark):
-    # MotionMark benchmark used by many browser vendors (from webkit)
     tpmanifest = "${talos}/tests/motionmark/animometer.manifest"
 
 
 @register_test()
 class motionmark_webgl(WebkitBenchmark):
-    # MotionMark benchmark used by many browser vendors (from webkit)
     tpmanifest = "${talos}/tests/motionmark/webgl.manifest"
     unit = "fps"
     timeout = 600
@@ -1379,7 +1354,6 @@ class motionmark_webgl(WebkitBenchmark):
 
 @register_test()
 class ARES6(WebkitBenchmark):
-    # ARES-6 benchmark used by many browser vendors (from webkit)
     tpmanifest = "${talos}/tests/ares6/ares6.manifest"
     tppagecycles = 1
     lower_is_better = True
@@ -1387,13 +1361,11 @@ class ARES6(WebkitBenchmark):
 
 @register_test()
 class motionmark_htmlsuite(WebkitBenchmark):
-    # MotionMark benchmark used by many browser vendors (from webkit)
     tpmanifest = "${talos}/tests/motionmark/htmlsuite.manifest"
 
 
 @register_test()
 class JetStream(WebkitBenchmark):
-    # JetStream benchmark used by many browser vendors (from webkit)
     tpmanifest = "${talos}/tests/jetstream/jetstream.manifest"
     tppagecycles = 1
 

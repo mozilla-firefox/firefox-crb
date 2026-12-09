@@ -2,8 +2,6 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-"""output formats for Talos"""
-
 import simplejson as json
 from mozlog import get_proxy_logger
 
@@ -13,8 +11,6 @@ LOG = get_proxy_logger()
 
 
 class Output:
-    """abstract base class for Talos output"""
-
     @classmethod
     def check(cls, urls):
         """check to ensure that the urls are valid"""
@@ -41,7 +37,6 @@ class Output:
         }
 
         for test in self.results.results:
-            # serialize test results
             tsresult = None
             if not test.using_xperf:
                 subtests = []
@@ -56,7 +51,6 @@ class Output:
                 vals = []
                 replicates = {}
 
-                # TODO: counters!!!! we don't have any, but they suffer the same
                 for result in test.results:
                     # XXX this will not work for manifests which list
                     # the same page name twice. It also ignores cycles
@@ -76,7 +70,6 @@ class Output:
 
                 tresults = [tsresult] if tsresult else test.results
 
-                # Merge results for the same page when using cycle > 1
                 merged_results = {}
                 for result in tresults:
                     results = []
@@ -87,7 +80,6 @@ class Output:
                         else:
                             merged_results[page] = r
                             results.append(r)
-                    # override the list of page results for each run
                     result.results = results
 
                 for result in tresults:
@@ -98,7 +90,6 @@ class Output:
                     subtest_index = 0
                     for val, page in filtered_results:
                         if page == "NULL":
-                            # no real subtests
                             page = test.name()
                         subtest = {
                             "name": page,
@@ -134,10 +125,8 @@ class Output:
                         if test.test_config.get("unit"):
                             subtest["unit"] = test.test_config["unit"]
 
-                # if there is only one subtest, carry alerting setting from the suite
                 if len(subtests) == 1:
                     subtests[0]["shouldAlert"] = suite["shouldAlert"]
-                # if there is more than one subtest, calculate a summary result
                 elif len(subtests) > 1:
                     suite["value"] = self.construct_results(vals, testname=test.name())
                 if test.test_config.get("lower_is_better") is not None:
@@ -145,7 +134,6 @@ class Output:
                 if test.test_config.get("alert_threshold") is not None:
                     suite["alertThreshold"] = test.test_config["alert_threshold"]
 
-            # counters results_aux data
             counter_subtests = []
             for cd in test.all_counter_results:
                 for name, vals in cd.items():
@@ -169,7 +157,6 @@ class Output:
                     if test.using_xperf:
                         if len(vals) > 0:
                             subtest["value"] = vals[0]
-                    # calculate mean value
                     elif len(vals) > 0:
                         varray = [float(v) for v in vals]
                         subtest["value"] = filter.mean(varray)
@@ -183,12 +170,6 @@ class Output:
         return test_results
 
     def output(self, results, results_url):
-        """output to the a file if results_url starts with file://
-        - results : json instance
-        - results_url : file:// URL
-        """
-
-        # parse the results url
         results_url_split = utils.urlsplit(results_url)
         results_scheme, results_server, results_path, _, _ = results_url_split
 
@@ -229,13 +210,11 @@ class Output:
 
     @classmethod
     def shortName(cls, name):
-        """short name for counters"""
         names = {"% Processor Time": "%cpu", "XRes": "xres"}
         return names.get(name, name)
 
     @classmethod
     def isMemoryMetric(cls, resultName):
-        """returns if the result is a memory metric"""
         memory_metric = ["xres"]  # measured in bytes
         return bool([i for i in memory_metric if i in resultName])
 

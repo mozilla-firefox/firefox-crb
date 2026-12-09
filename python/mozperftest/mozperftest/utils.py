@@ -50,9 +50,6 @@ DESKTOP_APPS = FIREFOX_DESKTOP_APPS + CHROME_DESKTOP_APPS
 
 
 class NoPerfMetricsError(Exception):
-    """Raised when perfMetrics were not found, or were not output
-    during a test run."""
-
     def __init__(self, flavor):
         super().__init__(
             f"No perftest results were found in the {flavor} test. Results must be "
@@ -61,9 +58,6 @@ class NoPerfMetricsError(Exception):
 
 
 class NoEvalDataError(Exception):
-    """Raised when evalDataPayload was not found, or were not output
-    during a test run."""
-
     def __init__(self, flavor):
         super().__init__(
             f"No eval data was found in the {flavor} test. Results must be "
@@ -87,15 +81,12 @@ class LogProcessor:
             try:
                 newline_index = buf.index("\n")
             except ValueError:
-                # No newline, wait for next call
                 self.buf += buf
                 break
 
-            # Get data up to next newline and combine with previously buffered data
             data = self.buf + buf[: newline_index + 1]
             buf = buf[newline_index + 1 :]
 
-            # Reset buffer then output line
             self.buf = ""
             if data.strip() == "":
                 continue
@@ -186,8 +177,6 @@ def host_platform():
 
 
 class MachLogger:
-    """Wrapper around the mach logger to make logging simpler."""
-
     def __init__(self, mach_cmd):
         self._logger = mach_cmd.log
 
@@ -241,11 +230,9 @@ def install_package(virtualenv_manager, package, ignore_failure=False):
 
     req = install_req_from_line(package)
     req.check_if_exists(use_user_site=False)
-    # already installed, check if it's in our venv
     if req.satisfied_by is not None:
         site_packages = os.path.abspath(req.satisfied_by.location)
         if site_packages.startswith(venv_site_lib):
-            # already installed in this venv, we can skip
             return True
     with silence():
         try:
@@ -387,11 +374,6 @@ def build_test_list(tests):
 
 
 def download_file(url, target, retry_sleep=RETRY_SLEEP, attempts=3):
-    """Downloads a file, given an URL in the target path.
-
-    The function will attempt several times on failures.
-    """
-
     def _download_file(url, target):
         req = requests.get(url, stream=True, timeout=30)
         target_dir = target.parent.resolve()
@@ -441,25 +423,17 @@ def convert_day(day):
             curr = curr - timedelta(1)
         day = curr.strftime("%Y.%m.%d")
     else:
-        # verify that the user provided string is in the expected format
-        # if it can't parse it, it'll raise a value error
         datetime.strptime(day, "%Y.%m.%d")
 
     return day
 
 
 def get_revision_namespace_url(route, day="yesterday"):
-    """Builds a URL to obtain all the namespaces of a given build route for a single day."""
     day = convert_day(day)
     return f"""{MULTI_REVISION_ROOT}/{route}.{day}.revision"""
 
 
 def get_multi_tasks_url(route, revision, day="yesterday"):
-    """Builds a URL to obtain all the tasks of a given build route for a single day.
-
-    If previous is true, then we get builds from the previous day,
-    otherwise, we look at the current day.
-    """
     day = convert_day(day)
     return f"""{MULTI_TASK_ROOT}/{route}.{day}.revision.{revision}"""
 
@@ -523,7 +497,6 @@ def load_class_from_path(klass_name, path):
     if not file.exists():
         raise ImportError(f"The class path {path} does not exist.")
 
-    # Importing a source file directly
     spec = importlib.util.spec_from_file_location(name=file.name, location=path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -540,13 +513,11 @@ def load_class_from_path(klass_name, path):
 
 
 def run_script(cmd, cmd_args=None, verbose=False, display=False, label=None):
-    """Used to run a command in a subprocess."""
     if isinstance(cmd, str):
         cmd = shlex.split(cmd)
     try:
         joiner = shlex.join
     except AttributeError:
-        # Python < 3.8
         joiner = subprocess.list2cmdline
 
     if label is None:
@@ -585,7 +556,6 @@ def run_python_script(
     display=False,
     label=None,
 ):
-    """Used to run a Python script in isolation."""
     if label is None:
         label = module
     cmd = [virtualenv_manager.python_path, "-m", module]
@@ -666,7 +636,6 @@ def get_pretty_app_name(app):
 
 
 def archive_folder(folder_to_archive, output_path, archive_name=None):
-    """Archives the specified folder into a tar.gz file."""
     if not archive_name:
         archive_name = folder_to_archive.name
 
@@ -786,12 +755,10 @@ def get_adb_device_or_emu(verbose=False):
 
 
 def _android_sdk_root():
-    """Return the fetched Android SDK root, or None if it is not set."""
     return os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME")
 
 
 def _prepend_to_path(directory):
-    """Prepend an existing directory to the PATH environment variable, once."""
     if not os.path.isdir(directory):
         return
     entries = os.environ.get("PATH", "").split(os.pathsep)

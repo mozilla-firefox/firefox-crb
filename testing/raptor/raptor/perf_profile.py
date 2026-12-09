@@ -23,9 +23,6 @@ PERF_TERM_TIMEOUT = 60
 
 
 class PerfProfile(RaptorProfiling):
-    """Collect system-wide perf traces and convert them to
-    Firefox Profiler JSON profiles using Samply."""
-
     def __init__(
         self, upload_dir, raptor_config, test_config, source_path_mappings=None
     ):
@@ -162,7 +159,6 @@ class PerfProfile(RaptorProfiling):
         if self.local:
             self._pkill_process("perf")
             subprocess.run(["sudo", "-v"], check=False)
-            # Build perf record command with system-wide profiling
             cmd = [
                 "sudo",
                 "-n",  # Run non-interactively without password prompt
@@ -172,8 +168,8 @@ class PerfProfile(RaptorProfiling):
                 "-g",  # Record call graphs (stack traces)
                 "-k",  # Use monotonic clock, same clock as marker file and jitdump timestamps
                 "mono",
-                "-F",  # Sampling frequency
-                str(SAMPLING_FREQUENCY),  # Hz
+                "-F",
+                str(SAMPLING_FREQUENCY),
                 "-o",
                 str(self.perf_data_path),
             ]
@@ -259,7 +255,6 @@ class PerfProfile(RaptorProfiling):
             LOG.error(f"Symbolication failed. {self.perf_data_path} does not exist.")
             return
 
-        # Convert perf.data to a symbolicated Firefox Profiler JSON profile using Samply
         # Output to temp directory first, move to upload directory if successful
         temp_profile = self.temp_dir / self.profile.name
         cmd = [

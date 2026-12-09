@@ -85,7 +85,6 @@ def run_awsy(command_context, tests, binary=None, **kwargs):
         os.makedirs(runtime_testvars["resultsDir"])
 
     runtime_testvars_path = os.path.join(awsy_tests_dir, "runtime-testvars.json")
-    # If '--testvars' was not specified use the same defaults as CI.
     if not kwargs["testvars"]:
         testvars_file = "base-testvars.json" if kwargs["base"] else "tp6-testvars.json"
         kwargs["testvars"] = [os.path.join(awsy_source_dir, "conf", testvars_file)]
@@ -95,12 +94,10 @@ def run_awsy(command_context, tests, binary=None, **kwargs):
     runtime_testvars_file.write(json.dumps(runtime_testvars, indent=2))
     runtime_testvars_file.close()
 
-    # If '--preferences' was not specified supply our default set.
     if not kwargs["prefs_files"]:
         prefs_file = "base-prefs.json" if kwargs["base"] else "tp6-prefs.json"
         kwargs["prefs_files"] = [os.path.join(awsy_source_dir, "conf", prefs_file)]
 
-    # Setup DMD env vars if necessary.
     if kwargs["dmd"]:
         bin_dir = os.path.dirname(binary)
 
@@ -122,7 +119,6 @@ def run_awsy(command_context, tests, binary=None, **kwargs):
             #   Name.app/Contents/Resources/dmd.py
             bin_dir = os.path.join(bin_dir, "../Resources/")
 
-        # Also add the bin dir to the python path so we can use dmd.py
         if bin_dir not in sys.path:
             sys.path.append(bin_dir)
 

@@ -1,7 +1,6 @@
 # This Source Code Form is subject to the terms of the Mozilla Public
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
-"""Drives an android device."""
 
 import contextlib
 import logging
@@ -33,7 +32,6 @@ class AndroidDevice:
     ):
         self.app_name = app_name
 
-        # XXX make that an option
         if "fenix" in app_name:
             self.activity = "org.mozilla.fenix.IntentReceiverActivity"
         else:
@@ -94,7 +92,6 @@ class AndroidDevice:
         device = self.device
         self.profile = profile
 
-        # checking that the app is installed
         if not device.is_app_installed(self.app_name):
             raise Exception(f"{self.app_name} is not installed")
 
@@ -170,7 +167,6 @@ class AndroidDevice:
                     "storage dir may fail on Android 11+."
                 )
 
-        # creating the profile on the device
         logger.info("Creating the profile on the device")
 
         remote_profile = posixpath.join(self.remote_test_root, "profile")
@@ -202,7 +198,6 @@ class AndroidDevice:
         self.profile = profile
         self.remote_profile = remote_profile
 
-        # creating the yml file
         yml_data = {
             "args": ["-marionette", "-profile", self.remote_profile],
             "prefs": DEFAULT_PREFS,
@@ -279,7 +274,6 @@ class AndroidDevice:
             logger.warning("Could not remove forward port")
 
 
-# XXX redundant, remove
 @contextlib.contextmanager
 def device(
     app_name, marionette_port=2828, verbose=True, remote_test_root="/sdcard/test_root/"
@@ -334,7 +328,6 @@ class AndroidEnv(BaseEnv):
         try:
             logcat = self.device.get_logcat()
             if logcat:
-                # local path, not using posixpath
                 logfile = os.path.join(self.archive, "logcat.log")
                 logger.info(f"Writing logcat at {logfile}")
                 with open(logfile, "wb") as f:
@@ -350,7 +343,6 @@ class AndroidEnv(BaseEnv):
         yield
 
     def get_browser_args(self, headless, prefs=None):
-        # XXX merge with DesktopEnv.get_browser_args
         options = ["--allow-downgrade"]
         if headless:
             options.append("-headless")

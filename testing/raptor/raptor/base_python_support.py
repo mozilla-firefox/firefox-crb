@@ -36,56 +36,24 @@ class BasePythonSupport:
 
     def save_data(self, raw_result, bt_result):
         """
-        This function is used to save the bt_result, raw_result that way we can reference
-        and use this data across the different BasePythonSupport classes. Each of the
-        elements in self.raw_result is an individual page_cycle. Each of the values within
-        a metric in one of those page_cycles is a separate browser iteration.
-
-        :param dict raw_result: all non-browsertime parts of the test, should
-            include things like the android version, ttfb, and cpu usage
-        :param dict bt_result: browsertime results/version info from the test
-
-        return: None
+        Each of the elements in self.raw_result is an individual page_cycle. Each of
+        the values within a metric in one of those page_cycles is a separate browser
+        iteration.
         """
         self.raw_result += [raw_result]
         self.bt_result += [bt_result]
 
     def setup_test(self, test, args):
-        """Used to setup the test.
-
-        The `test` arg is the test itself with all of its current settings.
-        It can be modified as needed to add additional information to the
-        test that will run.
-
-        The `args` arg contain all the user-specified args, or the default
-        settings for them. These can be useful for changing the behaviour
-        based on the app, or if we're running locally.
-
-        No return is expected. The `test` argument can be changed directly.
-        """
+        """The `test` argument can be changed directly; no return is expected."""
         self.power_test = args.power_test
         self.app = args.app
 
     def modify_command(self, cmd, test):
-        """Used to modify the Browsertime command before running the test.
-
-        The `cmd` arg holds the current browsertime command to run. It can
-        be changed directly to change how browsertime runs.
-
-        The `test` arg is the test itself with all of its current settings.
-        It can be modified as needed to add additional information to the
-        test that will run.
-        """
+        """The `cmd` and `test` arguments can be changed directly."""
         pass
 
     def modify_env(self, env, test):
-        """Used to modify the environment of the Browsertime process.
-
-        The `env` arg holds the environment variables browsertime will run
-        with. It can be changed directly.
-
-        The `test` arg is the test itself with all of its current settings.
-        """
+        """The `env` and `test` arguments can be changed directly."""
         pass
 
     def handle_result(self, bt_result, raw_result, last_result=False, **kwargs):
@@ -178,7 +146,6 @@ class BasePythonSupport:
         lower_is_better=None,
         should_alert=True,
     ):
-        """Produce a standard subtest entry with the given parameters."""
         return {
             "unit": unit or test.get("unit", "ms"),
             "alertThreshold": float(test.get("alert_threshold", 2.0)),
@@ -209,28 +176,12 @@ class BasePythonSupport:
         )
 
     def _gather_browser_cycles(self, test, results):
-        """Searches, and returns the browser-cycle results for a test.
-
-        :param dict test: The test for search for.
-        :param list results: The results to search through (pairings of raw_result,
-            and bt_result).
-        :return list: A list containing a tuple pairing for the raw_result, and
-            bt_result.
-        """
         for raw_result, bt_result in results:
             if bt_result["name"] == test["name"]:
                 return [(raw_result, bt_result)]
         raise Exception(f"Unable to find the test {test['name']} in the saved results")
 
     def _gather_page_cycles(self, test, results):
-        """Searches, and returns the page-cycle results for a test.
-
-        :param dict test: The test for search for.
-        :param list results: The results to search through (pairings of raw_result,
-            and bt_result).
-        :return list: A list containing all tuple pairings for the raw_result, and
-            bt_result across page-cycles.
-        """
         page_cycle_results = []
 
         found_first = False
@@ -248,12 +199,6 @@ class BasePythonSupport:
         return page_cycle_results
 
     def _gather_power_usage_measurements(self, raw_result):
-        """Gathers all possible power usage measurements from a result.
-
-        :param dict raw_result: The results of the test.
-
-        :return dict: A dict containing the measurements found.
-        """
         default_power_settings = {"unit": "uWh", "lower_is_better": True}
         power_usage_measurements = {}
 
@@ -304,16 +249,9 @@ class BasePythonSupport:
         return power_usage_measurements
 
     def _gather_cputime_measurements(self, raw_result):
-        """Gathers all possible cpuTime measurements from a result.
-
-        :param dict raw_result: The results of the test.
-
-        :return dict: A dict containing the measurements found.
-        """
         default_cputime_settings = {"unit": "ms", "lower_is_better": True}
         cpuTime_measurements = {}
 
-        # Gather support cpuTime measurements (e.g. benchmarks)
         for res in raw_result["extras"]:
             for metric, vals in res.items():
                 if metric != "cpuTime":
@@ -334,12 +272,6 @@ class BasePythonSupport:
         return cpuTime_measurements
 
     def _gather_wallclock_measurements(self, raw_result):
-        """Gathers the wallclock measurements from a result.
-
-        :param dict raw_result: The results of the test.
-
-        :return dict: A dict containing the measurements found.
-        """
         wallclock_measurements = {}
         for res in raw_result["extras"]:
             for metric, vals in res.items():
@@ -351,12 +283,6 @@ class BasePythonSupport:
         return wallclock_measurements
 
     def _gather_perfstats_measurements(self, raw_result):
-        """Gathers the PerfStats measurements from a result.
-
-        :param dict raw_result: The results of the test.
-
-        :return dict: A dict containing the perfstats data found.
-        """
         perfstats_measurements = {}
         for res in raw_result["extras"]:
             for metric, vals in res.items():
@@ -370,13 +296,6 @@ class BasePythonSupport:
         return perfstats_measurements
 
     def _gather_additional_measurements(self, raw_result, bt_result):
-        """Gathers all possible measurements from a result.
-
-        :param dict raw_result: The results of the test.
-        :param dict bt_result: Information about the test.
-
-        :return dict: A dict containing the measurements found.
-        """
         measurements = {}
 
         measurements.update(self._gather_power_usage_measurements(raw_result))
@@ -394,9 +313,6 @@ class BasePythonSupport:
         By default, this method will attempt to gather all possible additional
         metrics. Use the `exclude` argument to exclude metrics.
 
-        :param dict test: The test to gather measurements from.
-        :param dict suite: The suite to add parsed measurements to.
-        :param list exclude: A list of metrics not to parse.
         :param str cycle_type: The type of cycle to gather measurements from. Can
             either be "browser-cycle" or "page-cycle". By default, all cycles
             will be parsed into a single metric. Used when parsing information
@@ -423,7 +339,6 @@ class BasePythonSupport:
                         measurement_info["replicates"]
                     )
 
-        # Add any requested additional metrics
         for measurement, measurement_info in all_measurements.items():
             if measurement in exclude:
                 continue
@@ -460,5 +375,4 @@ class BasePythonSupport:
         return True
 
     def clean_up(self):
-        """Perform cleanup operations to release resources."""
         pass

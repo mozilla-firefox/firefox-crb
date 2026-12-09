@@ -96,7 +96,6 @@ class FFSetup:
         if self.test_config.get("extensions"):
             extensions.extend(self.test_config["extensions"])
 
-        # downloading a profile instead of using the empty one
         if self.test_config["profile"] is not None:
             path = heavy.download_profile(self.test_config["profile"])
             self.test_config["profile_path"] = path
@@ -105,12 +104,6 @@ class FFSetup:
         LOG.info(f"Cloning profile located at {profile_path}")
 
         def _feedback(directory, content):
-            # Called by shutil.copytree on each visited directory.
-            # Used here to display info.
-            #
-            # Returns the items that should be ignored by
-            # shutil.copytree when copying the tree, so always returns
-            # an empty list.
             sub = directory.split(profile_path)[-1].lstrip("/")
             if sub:
                 LOG.info(f"=> {sub}")
@@ -120,7 +113,6 @@ class FFSetup:
             profile_path, self.profile_dir, ignore=_feedback, restore=False
         )
 
-        # build pref interpolation context
         webserver = self.browser_config["webserver"]
         if "://" not in webserver:
             webserver = "http://" + webserver
@@ -129,7 +121,6 @@ class FFSetup:
             "webserver": webserver,
         }
 
-        # merge base profiles
         with open(os.path.join(self.profile_data_dir, "profiles.json")) as fh:
             base_profiles = json.load(fh)["talos"]
 
@@ -138,7 +129,6 @@ class FFSetup:
             LOG.info(f"Merging profile: {path}")
             profile.merge(path, interpolation=interpolation)
 
-        # set test preferences
         preferences = self.browser_config.get("preferences", {}).copy()
         if self.test_config.get("preferences"):
             test_prefs = dict([
@@ -153,12 +143,10 @@ class FFSetup:
                 preferences[name] = value
         profile.set_preferences(preferences)
 
-        # installing addons
         LOG.info("Installing Add-ons:")
         LOG.info(extensions)
         profile.addons.install(extensions)
 
-        # installing webextensions
         webextensions_to_install = []
         webextensions_folder = self.test_config.get("webextensions_folder", None)
         if isinstance(webextensions_folder, str):
@@ -234,7 +222,6 @@ class FFSetup:
     def collect_or_clean_ccov(self, clean=False):
         # NOTE: Currently only supported when running in production
         if not self.browser_config.get("develop", False):
-            # first see if we an find any ccov files at the ccov output dirs
             if clean:
                 LOG.info("Cleaning ccov files before starting the talos test")
             else:
@@ -248,10 +235,8 @@ class FFSetup:
 
             for _ccov_env in [gcov_prefix, js_ccov_dir]:
                 if _ccov_env is not None:
-                    # ccov output dir env vars exist; now search for gcda files to remove
                     _ccov_path = os.path.abspath(_ccov_env)
                     if os.path.exists(_ccov_path):
-                        # now walk through and look for gcda files
                         LOG.info(f"Recursive search for gcda files in: {_ccov_path}")
                         for root, dirs, files in os.walk(_ccov_path):
                             for next_file in files:
@@ -266,9 +251,7 @@ class FFSetup:
                             f"The ccov env var path doesn't exist: {str(_ccov_path)}"
                         )
 
-            # now  clean or collect gcda files accordingly
             if clean:
-                # remove ccov data
                 LOG.info(
                     f"Found {len(_gcda_files_found)} gcda files to clean. Deleting..."
                 )
@@ -280,7 +263,6 @@ class FFSetup:
                         LOG.info(e)
                 LOG.info("Finished cleaning ccov gcda files")
             else:
-                # copy gcda files to archive folder to be collected later
                 gcda_archive_top = os.path.join(
                     gcov_prefix, gcda_archive_folder_name, self.test_config["name"]
                 )
@@ -305,7 +287,6 @@ class FFSetup:
                     )
                     gcda_archive_dest = os.path.dirname(gcda_archive_file)
 
-                    # create archive folder, mirroring structure
                     if not os.path.exists(gcda_archive_dest):
                         try:
                             os.makedirs(gcda_archive_dest)
@@ -313,7 +294,6 @@ class FFSetup:
                             LOG.critical(
                                 f"Unable to make archive folder {gcda_archive_dest}"
                             )
-                    # now copy the file there
                     try:
                         shutil.copy(_gcda, gcda_archive_dest)
                     except Exception as e:
@@ -338,7 +318,6 @@ class FFSetup:
         self._init_gecko_profile()
         LOG.info("Browser initialized.")
         LOG.info(f"Fission enabled: {self.browser_config.get('fission', True)}")
-        # remove ccov files before actual tests start
         if self.browser_config.get("code_coverage", False):
             # if the Firefox build was instrumented for ccov, initializing the browser
             # will have caused ccov to output some gcda files; in order to have valid

@@ -72,8 +72,6 @@ async function talosStart() {
     });
   }
 
-  // Wwe've got the default window, it is time for pageloader to take over.
-  // Open pageloader.xhtml in a new window and then close the default window.
   let chromeURL = "chrome://pageloader/content/pageloader.xhtml";
 
   let args = {};

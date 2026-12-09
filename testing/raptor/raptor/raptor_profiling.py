@@ -2,10 +2,6 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-"""
-Superclass to handle profiling in Raptor-Browsertime.
-"""
-
 import gzip
 import json
 import os
@@ -24,9 +20,7 @@ import tempfile
 
 
 def _profile_archive_path(test_config, profile_info, suffix=None):
-    """Build the in-archive path of a profile.
-
-    suffix states the archived profile's own compression, e.g. ".json" for a
+    """suffix states the archived profile's own compression, e.g. ".json" for a
     profile that was symbolicated into plain JSON. When it is None the
     extension of the collected profile is kept as-is.
     """
@@ -80,10 +74,6 @@ def _profile_archive_paths(test_config, profiles, suffixes=None):
 
 
 class RaptorProfiling:
-    """
-    Superclass for handling profiling for Firefox and Chrome applications.
-    """
-
     def __init__(
         self, upload_dir, raptor_config, test_config, source_path_mappings=None
     ):
@@ -98,13 +88,10 @@ class RaptorProfiling:
         self.test_config = test_config
         self.source_path_mappings = source_path_mappings
         self.profile = None
-        # Create a temporary directory into which the tests can put
-        # their profiles. These files will be assembled into one big
-        # zip file later on, which is put into the MOZ_UPLOAD_DIR.
+        # The profiles put here are assembled into one zip file in MOZ_UPLOAD_DIR.
         self.temp_profile_dir = tempfile.mkdtemp()
 
     def _open_profile_file(self, profile_path):
-        """Open a profile file given a path and return the contents."""
         if profile_path.endswith(".gz"):
             with gzip.open(profile_path, "r") as profile_file:
                 profile = json.load(profile_file)
@@ -114,15 +101,7 @@ class RaptorProfiling:
         return profile
 
     def collect_profiles(self):
-        """Collect and return all profile files"""
-
         def __get_test_type():
-            """Returns the type of test that was run.
-
-            For benchmark/scenario tests, we return those specific types,
-            but for pageloads we return cold or warm depending on the --cold
-            flag or the test's cold setting.
-            """
             if self.test_config.get("type", "pageload") not in (
                 "benchmark",
                 "scenario",
@@ -136,8 +115,6 @@ class RaptorProfiling:
         if self.raptor_config.get("browsertime"):
             topdir = self.raptor_config.get("browsertime_result_dir")
 
-            # Get the browsertime.json file along with the cold/warm splits
-            # if they exist from a chimera test
             results = {"main": None, "cold": None, "warm": None}
             profiling_dir = os.path.join(topdir, "profiling")
             result_dir = profiling_dir if self._is_extra_profiler_run else topdir
@@ -189,9 +166,6 @@ class RaptorProfiling:
                     ("warm", results["warm"]),
                 ])
             else:
-                # When we don't run in chimera mode, it means that we
-                # either ran a benchmark, scenario test or separate
-                # warm/cold pageload tests.
                 profile_locations.append((
                     __get_test_type(),
                     results["main"],
@@ -228,8 +202,6 @@ class RaptorProfiling:
         return res
 
     def post_process_profiles(self):
-        """Process profiles with profiler-edit and return the processed profile paths."""
-
         def _edit_profile(
             input_profile=None,
             output_profile=None,
@@ -379,7 +351,6 @@ class RaptorProfiling:
         )
 
     def archive(self, profiles):
-        """Archive profile file(s) into a zip file."""
         if not profiles:
             raise ValueError("No profile(s) to archive")
 
@@ -406,6 +377,5 @@ class RaptorProfiling:
         return archive_path
 
     def clean(self):
-        """Clean up temp profile directory created during initialization."""
         if self.temp_profile_dir and Path(self.temp_profile_dir).exists():
             mozfile.remove(self.temp_profile_dir)

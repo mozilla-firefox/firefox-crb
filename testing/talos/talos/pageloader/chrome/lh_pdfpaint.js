@@ -5,7 +5,6 @@
 // OptionKind.API in pdf.js web/app_options.js.
 const PDFJS_API_OPTIONS = 0x04;
 
-// Render the PDF named by the placeholder's `file` parameter.
 async function _pdfPaint() {
   const win = content.wrappedJSObject;
   const {
@@ -14,7 +13,6 @@ async function _pdfPaint() {
     pdfjsLib,
   } = win;
 
-  // Release the placeholder's worker connections.
   await app.close();
 
   const file = new content.URLSearchParams(content.location.search).get("file");

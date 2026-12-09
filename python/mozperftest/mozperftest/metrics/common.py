@@ -51,12 +51,6 @@ COMMON_ARGS = {
 
 
 class MetricsStorage:
-    """Holds data that is commonly used across all metrics layers.
-
-    An instance of this class represents data for a given and output
-    path and prefix.
-    """
-
     def __init__(self, output_path, prefix, logger):
         self.prefix = prefix
         self.output_path = output_path
@@ -72,9 +66,7 @@ class MetricsStorage:
         if isinstance(results, dict):
             return [results]
         res = []
-        # XXX we need to embrace pathlib everywhere.
         if isinstance(results, (str, Path)):
-            # Expecting a single path or a directory
             p = Path(results)
             if not p.exists():
                 self.logger.warning(f"Given path does not exist: {results}")
@@ -84,7 +76,6 @@ class MetricsStorage:
             else:
                 res.append(p.as_posix())
         if isinstance(results, list):
-            # Expecting a list of paths
             for path in results:
                 res.extend(self._parse_results(path))
         return res
@@ -95,19 +86,14 @@ class MetricsStorage:
         `results` is a list of intermediate result dicts. The `results`
         entry of each one is a path, or a list of paths, to files or
         directories that are scanned to build a list of files.
-
-        :param results list: The intermediate results to process.
         """
-        # Parse the results into files (for now) and the settings
         self.results = defaultdict(lambda: defaultdict(list))
         self.settings = defaultdict(dict)
         for res in results:
-            # Ensure that the results are valid before continuing
             validate_intermediate_results(res)
 
             name = res["name"]
             if isinstance(res["results"], dict):
-                # XXX Implement subtest based parsing
                 raise NotImplementedError(
                     "Subtest-based processing is not implemented yet"
                 )
@@ -122,7 +108,6 @@ class MetricsStorage:
                     continue
                 suite_settings[key] = val
 
-            # Check the transform definitions
             currtrfm = self.results[name]["transformer"]
             if not currtrfm:
                 self.results[name]["transformer"] = res.get(
@@ -134,7 +119,6 @@ class MetricsStorage:
                     f"{[currtrfm, res['transformer']]}"
                 )
 
-            # Get the transform options if available
             self.results[name]["options"] = res.get("transformer-options", {})
 
         if not self.results:
@@ -148,13 +132,6 @@ class MetricsStorage:
         The transformer dictates how the data will be parsed, by default it uses
         a JSON transformer that flattens the dictionary while merging all the
         common metrics together.
-
-        :param group_name str: The name for this results group.
-        :param transformer str: The name of a predefined transformer, a
-            module path, or a file path. Defaults to the transformer of
-            each result.
-        :return dict: Standardized notebook data with containing the
-            requested metrics.
         """
         if self.stddata:
             return self.stddata
@@ -195,11 +172,8 @@ class MetricsStorage:
         so that the data is still filtered (instead of skipped) and per-metric
         processing continues to run in the metrics layers.
 
-        :param group_name str: The name for this results group.
-        :param transformer str: The name of the transformer to use when
-            parsing the data. Must match the one used elsewhere as the
-            standardized data is cached on first use.
-        :return list: The unique metric names, in order of appearance.
+        The transformer must match the one used elsewhere, as the
+        standardized data is cached on first use.
         """
         results = self.get_standardized_data(
             group_name=group_name, transformer=transformer
@@ -221,22 +195,11 @@ class MetricsStorage:
         simplify_names=False,
         simplify_exclude=["statistics"],
     ):
-        """Filters the metrics to only those that were requested by `metrics`.
-
-        If metrics is Falsey (None, empty list, etc.) then no metrics
+        """If metrics is Falsey (None, empty list, etc.) then no metrics
         will be filtered. The entries in metrics are pattern matched with
         the subtests in the standardized data (not a regular expression).
         For example, if "firstPaint" is in metrics, then all subtests which
         contain this string in their name will be kept.
-
-        :param metrics list: List of metrics to keep.
-        :param exclude list: List of string matchers to exclude from the metrics
-            gathered/reported.
-        :param split_by str: The name of a metric to use to split up data by.
-        :param simplify_exclude list: List of string matchers to exclude
-            from the naming simplification process.
-        :return dict: Standardized notebook data containing the
-            requested metrics.
         """
         results = self.get_standardized_data(
             group_name=group_name, transformer=transformer
@@ -249,7 +212,6 @@ class MetricsStorage:
         if not simplify_exclude:
             simplify_exclude = []
 
-        # Get the field to split the results by (if any)
         if split_by is not None:
             splitting_entry = None
             for data_type, data_info in results.items():
@@ -262,7 +224,6 @@ class MetricsStorage:
                 for c, entry in enumerate(splitting_entry["data"]):
                     split_by[entry["value"]].append(c)
 
-        # Filter metrics
         filtered = {}
         for data_type, data_info in results.items():
             newresults = []
@@ -276,7 +237,6 @@ class MetricsStorage:
                     newresults.append(res)
             filtered[data_type] = newresults
 
-        # Simplify the filtered metric names
         if simplify_names:
 
             def _simplify(name):
@@ -292,7 +252,6 @@ class MetricsStorage:
             total_iterations = sum([len(inds) for _, inds in split_by.items()])
             for data_type in filtered:
                 if not filtered[data_type]:
-                    # Ignore empty data types
                     continue
 
                 newresults = []
@@ -300,7 +259,6 @@ class MetricsStorage:
                 for split, indices in split_by.items():
                     for res in filtered[data_type]:
                         if len(res["data"]) != total_iterations:
-                            # Skip data that cannot be split
                             continue
                         splitres = {key: val for key, val in res.items()}
                         splitres["subtest"] += " " + split
@@ -336,12 +294,6 @@ _metrics = {}
 
 
 def _get_storage(metadata, path, prefix):
-    """Returns the cached MetricsStorage for a path/prefix, creating it once.
-
-    We cache an instance of MetricsStorage per metrics/storage combination so
-    the (potentially expensive) standardized data is only computed once and
-    shared across callers.
-    """
     key = path, prefix
     if key not in _metrics:
         storage = _metrics[key] = MetricsStorage(path, prefix, metadata)
@@ -354,7 +306,6 @@ def _get_storage(metadata, path, prefix):
 def get_available_metrics(
     metadata, path, prefix, group_name="firefox", transformer=None
 ):
-    """Returns the names of every metric found in the metadata's data."""
     storage = _get_storage(metadata, path, prefix)
     return storage.get_available_metrics(group_name=group_name, transformer=transformer)
 
@@ -372,11 +323,6 @@ def filtered_metrics(
     simplify_names=False,
     simplify_exclude=["statistics"],
 ):
-    """Returns standardized data extracted from the metadata instance.
-
-    We're caching an instance of MetricsStorage per metrics/storage
-    combination and compute the data only once when this function is called.
-    """
     storage = _get_storage(metadata, path, prefix)
 
     results = storage.filtered_metrics(

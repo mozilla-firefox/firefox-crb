@@ -44,7 +44,6 @@
     }
   }
 
-  // Walk accessible tree of the given identifier to ensure tree creation
   function ensureAccessibleTreeForId(aID) {
     var node = content.document.getElementById(aID);
     if (!node) {

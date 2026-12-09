@@ -37,7 +37,6 @@ class Builder:
         logger.info(f"max_urls: {self.max_urls}")
         self.bookmark_frequency = options.get("bookmark_frequency", BOOKMARK_FREQUENCY)
 
-        # Syncing is disabled for all platforms
         self.syncing = False
         if self.syncing:
             self.username, self.password = get_credentials()
@@ -77,7 +76,6 @@ class Builder:
     async def sync(self, session, metadata):
         if not self.syncing:
             return
-        # now that we've visited all pages, we want to upload to FXSync
         logger.info("Syncing profile to FxSync")
         logger.info(f"Username is {self.username}, password is {self.password}")
         script_res = await execute_async_script(
@@ -121,7 +119,6 @@ class Builder:
             if current == self.max_urls - 1:
                 break
 
-            # switch to the next tab
             try:
                 await asyncio.wait_for(tabs.switch(), 5)
             except CallErrors:

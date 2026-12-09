@@ -49,12 +49,10 @@ def get_parser():
     parser=get_perftest_parser,
 )
 def run_perftest(command_context, **kwargs):
-    # original parser that brought us there
     original_parser = get_parser()
 
     from mozperftest.script import ParseError, ScriptInfo, ScriptType
 
-    # Refer people to the --help command if they are lost
     if not kwargs["tests"] or kwargs["tests"] == ["help"]:
         print("No test selected!\n")
         print("See `./mach perftest --help` for more info\n")
@@ -64,8 +62,6 @@ def run_perftest(command_context, **kwargs):
         print("\nSorry no support yet for multiple local perftest")
         return
 
-    # if the script is xpcshell, we can force the flavor here
-    # XXX on multi-selection,  what happens if we have several flavors?
     try:
         script_info = ScriptInfo(kwargs["tests"][0])
     except ParseError as e:
@@ -136,11 +132,6 @@ def _run_tests(command_context, **kwargs):
     venv = command_context.virtualenv_manager
     verbose = kwargs.get("verbose", False)
 
-    # running pytest with coverage
-    # coverage is done in three steps:
-    # 1/ coverage erase => erase any previous coverage data
-    # 2/ coverage run pytest ... => run the tests and collect info
-    # 3/ coverage report => generate the report
     tests_dir = Path(HERE, "tests").resolve()
 
     tests = kwargs.get("tests", [])
@@ -167,8 +158,6 @@ def _run_tests(command_context, **kwargs):
     if kwargs.get("verbose"):
         options += "v"
 
-    # If we run mozperftest with the --raptor argument,
-    # then only run the raptor unit tests
     if kwargs.get("raptor"):
         run_coverage_check = True
         tests = str(Path(command_context.topsrcdir, "testing", "raptor", "test"))

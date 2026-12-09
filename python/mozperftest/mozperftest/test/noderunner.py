@@ -23,16 +23,14 @@ class NodeRunner(Layer):
         self.node_path = os.path.abspath(find_node_executable()[0])
 
     def setup(self):
-        """Verify that Node.js is installed."""
         self.verify_node_install()
 
     def node(self, args, line_handler=None):
-        """Invoke node with the given arguments."""
         return self.run_process(
             [self.node_path] + args,
             append_env=self.append_env(),
             pass_thru=False,
-            ensure_exit_code=False,  # Don't throw on non-zero exit code.
+            ensure_exit_code=False,
             cwd=mozpath.join(self.topsrcdir),
             line_handler=line_handler,
         )
@@ -60,7 +58,6 @@ class NodeRunner(Layer):
         }
 
     def verify_node_install(self):
-        # check if Node is installed
         from mozbuild.nodeutil import check_node_executables_valid
 
         with silence():

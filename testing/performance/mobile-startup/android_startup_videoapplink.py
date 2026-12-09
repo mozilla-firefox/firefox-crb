@@ -12,7 +12,6 @@ import time
 
 from mozperftest.utils import ON_TRY
 
-# Add the python packages installed by mozperftest
 sys.path.insert(0, os.environ["PYTHON_PACKAGES"])
 
 import cv2
@@ -54,7 +53,7 @@ SUPPORTED_DEVICES = {"Pixel 6": "p6", "SM-S921B": "s24"}
 CRITICAL_METRICS = {("newssite_applink_startup", "SM-A55")}
 VALID_IMAGES_DIR = "testing/performance/mobile-startup/expected_startup_screenshots"
 ERROR_THRESHOLD = 8  # This is the lower bound for the high pass filter to remove noise
-MAX_STARTUP_TIME = 25000  # 25000ms = 25 seconds
+MAX_STARTUP_TIME = 25000
 PROD_CHRM = "chrome-m"
 PROD_FENIX = "fenix"
 
@@ -71,8 +70,6 @@ def get_device_type(device_model):
 
 
 class InvalidLastFrame(Exception):
-    """If thrown, the difference in images is too high, we suspect a faulty run"""
-
     pass
 
 
@@ -146,9 +143,7 @@ class ImageAnalzer:
             self.device.shell("pm clear com.google.android.apps.security.securityhub")
         time.sleep(3)
         self.skip_onboarding()
-        self.device.enable_notifications(
-            self.package_name
-        )  # enabling notifications for android
+        self.device.enable_notifications(self.package_name)
         if self.test != "homeview_startup":
             self.create_background_tabs()
         # End the session the way a user does, by going to the home screen,
@@ -193,7 +188,6 @@ class ImageAnalzer:
         )
 
     def skip_onboarding(self):
-        # Skip onboarding for chrome and fenix
         if self.browser == PROD_CHRM:
             self.device.shell_output(
                 'echo "chrome --no-default-browser-check --no-first-run '
@@ -230,7 +224,6 @@ class ImageAnalzer:
             video_location,
         ])
 
-        # Start Profilers if enabled.
         self.profiler.start()
 
         if self.test == "cold_view_nav_end":
@@ -238,7 +231,6 @@ class ImageAnalzer:
         elif self.test in ["mobile_restore", "homeview_startup"]:
             self.open_browser_with_view_intent()
 
-        # Stop Profilers if enabled.
         self.profiler.stop(os.environ["TESTING_DIR"], run)
 
         self.process_cpu_info(run)
@@ -327,7 +319,6 @@ class ImageAnalzer:
         return video_timestamp
 
     def load_page_to_test_startup(self):
-        # Navigate to the page we want to use for testing startup
         self.device.shell(self.nav_start_command + self.test_url)
         time.sleep(5)
 
@@ -379,7 +370,6 @@ class ImageAnalzer:
         self.cpu_data["total"]["time"] += [total_time_seconds]
 
     def alert_severity(self):
-        """Severity of the alerts produced by this test's main metric."""
         if self.browser != PROD_FENIX:
             return "normal"
         for metric, model in CRITICAL_METRICS:
@@ -427,9 +417,6 @@ class ImageAnalzer:
 
 
 def get_profiler_combinations():
-    """Returns a list of profiler combinations based on which one are enabled.
-    If multiple profilers are enabled, returns each profile,then all enabled profilers together
-    """
     enabled = [name for name, cls in PROFILERS.items() if cls.is_enabled()]
 
     if len(enabled) > 1:
