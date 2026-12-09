@@ -380,6 +380,8 @@ def add_extra_options(config, tests):
             mozharness["tooltool-downloads"] = "internal"
 
         extra_options = mozharness.setdefault("extra-options", [])
+        if "--no-run-tests" in extra_options:
+            test.setdefault("attributes", {})["no-run-tests"] = True
 
         # Adding device name if we're on android
         test_platform = test["test-platform"]
@@ -541,6 +543,10 @@ def setup_task_env(config, tasks):
 @task_transforms.add
 def setup_internal_artifacts(config, tasks):
     for task in tasks:
+        # The run-tests action creates this directory.
+        if task["attributes"].pop("no-run-tests", False):
+            yield task
+            continue
         if (
             task["worker"]["os"] == "linux-bitbar"
             or task["worker"]["os"] == "linux-lambda"

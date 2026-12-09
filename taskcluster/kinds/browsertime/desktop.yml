@@ -1500,3 +1500,17 @@ browsertime-hev3-connection:
             default: []
     tier: 3
     treeherder-symbol: Btime(hev3conn)
+
+browsertime-setup-smoke:
+    description: Raptor (browsertime) setup smoke test
+    raptor:
+        apps: [firefox]
+        subtests: [[speedometer2, setup]]
+    max-run-time: 1200
+    run-on-projects: []
+    tier: 2
+    treeherder-symbol: Btime(setup)
+    mozharness:
+        extra-options:
+            - --add-action=verify-setup
+            - --no-run-tests
