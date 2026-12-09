@@ -131,6 +131,50 @@ add_task(async function () {
   is(await data, rawJSON, "Original JSON contents should have been saved.");
 });
 
+add_task(async function testCookieCache() {
+  // Create a cookie that will be valid for the given JSON Document
+  const cv = Services.cookies.add(
+    "example.com",
+    "/",
+    "cookieKey",
+    "cookieValue",
+    false,
+    false,
+    false,
+    Date.now() + 24000 * 60 * 60,
+    {},
+    Ci.nsICookie.SAMESITE_LAX,
+    Ci.nsICookie.SCHEME_HTTPS
+  );
+  Assert.equal(cv.result, Ci.nsICookieValidation.eOK);
+
+  const JSON_FILE = "cookies-json.sjs";
+  const JSON_URL = URL_ROOT_COM + JSON_FILE;
+  const tab = await addJsonViewTab(JSON_URL);
+
+  const randomValue = await SpecialPowers.spawn(
+    tab.linkedBrowser,
+    [],
+    () => JSON.parse(content.wrappedJSObject.JSONView.json.textContent).random
+  );
+
+  await selectJsonViewContentTab("rawdata");
+  info("Switched to Raw Data tab.");
+  await clickJsonNode(prettifyButton);
+  info("Clicked Pretty Print button.");
+  const data = awaitSavedFileContents(JSON_FILE + ".json", "json");
+  await clickJsonNode(saveButton);
+  info("Clicked Save button.");
+  is(
+    await data,
+    `{
+  "cookieHeaderValue": "cookieKey=cookieValue",
+  "random": "${randomValue}"
+}`,
+    "Prettified JSON contents should have been saved."
+  );
+});
+
 add_task(async function () {
   info("Test 2 save JSON started");
 
