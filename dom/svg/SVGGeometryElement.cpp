@@ -11,6 +11,7 @@
 #include "SVGGeometryProperty.h"
 #include "SVGPathElement.h"
 #include "SVGRectElement.h"
+#include "WrPathRecorder.h"
 #include "gfxPlatform.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/SVGContentUtils.h"
@@ -41,12 +42,23 @@ SVGElement::NumberAttributesInfo SVGGeometryElement::GetNumberInfo() {
   return NumberAttributesInfo(&mPathLength, &sNumberInfo, 1);
 }
 
+SVGGeometryElement::~SVGGeometryElement() = default;
+
+void SVGGeometryElement::ClearAnyCachedPath() {
+  mCachedPath = nullptr;
+  mCachedWrPath = nullptr;
+}
+
+void SVGGeometryElement::SetCachedWrPath(WrCachedPath* aPath) const {
+  mCachedWrPath = aPath;
+}
+
 void SVGGeometryElement::AfterSetAttr(int32_t aNamespaceID, nsAtom* aName,
                                       const nsAttrValue* aValue,
                                       const nsAttrValue* aOldValue,
                                       nsIPrincipal* aSubjectPrincipal,
                                       bool aNotify) {
-  if (mCachedPath && aNamespaceID == kNameSpaceID_None &&
+  if ((mCachedPath || mCachedWrPath) && aNamespaceID == kNameSpaceID_None &&
       AttributeDefinesGeometry(aName)) {
     ClearAnyCachedPath();
   }

@@ -893,19 +893,25 @@ WebRenderCommandsResult SVGGeometryFrame::CreateWebRenderCommands(
   wr::LayoutRect pathRect{};
   Maybe<wr::SpaceAndClipChainHelper> pathClipHelper;
   if (usePath) {
-    RefPtr<WrPathRecorder> recorder = MakeRefPtr<WrPathRecorder>();
-    RefPtr<Path> unused = element->BuildPath(recorder);
-    unused = recorder->Finish();
-    recorder->Transform(Matrix::Scaling(cssToDev.scale, cssToDev.scale)
-                            .PostTranslate(offset.x, offset.y));
-    if (recorder->IsEmptyOrNonFinite()) {
+    const gfx::Point pathOffset(offset.x, offset.y);
+    RefPtr<WrCachedPath> path = element->GetCachedWrPath();
+    if (!path || !path->Matches(cssToDev.scale, pathOffset)) {
+      RefPtr<WrPathRecorder> recorder = MakeRefPtr<WrPathRecorder>();
+      RefPtr<Path> unused = element->BuildPath(recorder);
+      unused = recorder->Finish();
+      recorder->Transform(Matrix::Scaling(cssToDev.scale, cssToDev.scale)
+                              .PostTranslate(offset.x, offset.y));
+      path = recorder->TakeCachedPath(cssToDev.scale, pathOffset);
+      element->SetCachedWrPath(path);
+    }
+    if (path->IsEmptyOrNonFinite()) {
       return Ok();
     }
-    pathRect = recorder->ClipRect();
-    wr::WrClipId clipId = recorder->DefineClip(
-        aBuilder, style->mFillRule == StyleFillRule::Nonzero
-                      ? wr::FillRule::Nonzero
-                      : wr::FillRule::Evenodd);
+    pathRect = path->ClipRect();
+    wr::WrClipId clipId =
+        path->DefineClip(aBuilder, style->mFillRule == StyleFillRule::Nonzero
+                                       ? wr::FillRule::Nonzero
+                                       : wr::FillRule::Evenodd);
     wr::WrClipChainId chain = aBuilder.DefineClipChain(
         {&clipId, 1}, aBuilder.CurrentClipChainIdIfNotRoot());
     pathClipHelper.emplace(aBuilder, chain);

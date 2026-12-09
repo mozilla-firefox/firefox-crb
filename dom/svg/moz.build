@@ -267,6 +267,7 @@ LOCAL_INCLUDES += [
     "/dom/xml",
     "/layout/base",
     "/layout/generic",
+    "/layout/painting",
     "/layout/style",
     "/layout/svg",
 ]
