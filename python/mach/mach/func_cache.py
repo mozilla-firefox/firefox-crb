@@ -20,7 +20,9 @@ _topsrcdir = Path(__file__).resolve().parent.parent.parent.parent
 _cache_dir = Path(get_state_dir()) / "mach_func_cache"
 _debug = "MACH_FUNC_CACHE_DEBUG" in os.environ
 _INPUTS_FILENAME = "_dynamic_inputs.json"
-_HASHES_FILENAME = "_file_hashes.json"
+_HASHES_FILENAME = (
+    f"_file_hashes.{hashlib.sha256(str(_topsrcdir).encode()).hexdigest()[:16]}.json"
+)
 _COMPILED_SUFFIXES = (".pyc", ".pyd", ".pyo")
 # A file modified this close to the last scan is read again, because a second edit
 # in the same mtime tick leaves its size, mtime and inode unchanged. See
@@ -246,11 +248,7 @@ def _hash_inputs(
 def _prune_cache_dir(cache_dir, max_entries):
     """Remove the oldest entries beyond max_entries, based on mtime."""
     entries = sorted(
-        (
-            p
-            for p in cache_dir.iterdir()
-            if p.name not in (_INPUTS_FILENAME, _HASHES_FILENAME)
-        ),
+        (p for p in cache_dir.iterdir() if not p.name.startswith("_")),
         key=lambda p: p.stat().st_mtime,
         reverse=True,
     )
