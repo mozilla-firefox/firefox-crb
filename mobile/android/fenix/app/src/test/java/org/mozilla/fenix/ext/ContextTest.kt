@@ -189,4 +189,34 @@ class ContextTest {
 
         assertFalse(testContext.isToolbarAtBottom())
     }
+
+    @Test
+    fun `GIVEN no tab groups were closed WHEN getting the tabs and tab groups closed message THEN the tabs closed message is returned`() {
+        assertEquals("Tabs closed: 3", testContext.tabsAndTabGroupsClosedUndoMessage(tabCount = 3, tabGroupCount = 0))
+        assertEquals("Tab closed", testContext.tabsAndTabGroupsClosedUndoMessage(tabCount = 1, tabGroupCount = 0))
+    }
+
+    @Test
+    fun `GIVEN only tab groups were closed WHEN getting the tabs and tab groups closed message THEN the tab groups closed message is returned`() {
+        assertEquals(
+            "1 tab group closed and saved",
+            testContext.tabsAndTabGroupsClosedUndoMessage(tabCount = 0, tabGroupCount = 1),
+        )
+        assertEquals(
+            "2 tab groups closed and saved",
+            testContext.tabsAndTabGroupsClosedUndoMessage(tabCount = 0, tabGroupCount = 2),
+        )
+    }
+
+    @Test
+    fun `GIVEN tabs and tab groups were closed WHEN getting the tabs and tab groups closed message THEN the tabs closed message is on the first line and the tab groups closed message is on the second line`() {
+        assertEquals(
+            "Tab closed\n1 tab group closed and saved",
+            testContext.tabsAndTabGroupsClosedUndoMessage(tabCount = 1, tabGroupCount = 1),
+        )
+        assertEquals(
+            "Tabs closed: 3\n2 tab groups closed and saved",
+            testContext.tabsAndTabGroupsClosedUndoMessage(tabCount = 3, tabGroupCount = 2),
+        )
+    }
 }
