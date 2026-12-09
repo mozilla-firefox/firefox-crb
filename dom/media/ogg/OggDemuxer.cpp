@@ -1400,7 +1400,7 @@ RefPtr<MediaRawData> OggTrackDemuxer::NextSample() {
   // We adjust the start time of the sample to account for the potential ogg
   // chaining.
   data->mTime += totalDuration;
-  if (!data->mTime.IsValid()) {
+  if (!data->mTime.IsFinite()) {
     return nullptr;
   }
   TimeUnit mediaStartTime = mParent->mStartTime.valueOr(TimeUnit::Zero());

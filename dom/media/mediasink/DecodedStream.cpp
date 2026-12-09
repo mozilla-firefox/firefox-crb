@@ -1177,7 +1177,7 @@ TimeUnit DecodedStream::GetEndTime(TrackType aType) const {
   if (aType == TrackInfo::kAudioTrack && mInfo.HasAudio() && mData) {
     auto t = mStartTime.ref() +
              media::TimeUnit(mData->mAudioFramesWritten, mInfo.mAudio.mRate);
-    if (t.IsValid()) {
+    if (t.IsFinite()) {
       return t;
     }
   } else if (aType == TrackInfo::kVideoTrack && mData) {

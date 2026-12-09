@@ -2118,15 +2118,14 @@ void TrackBuffersManager::ProcessFrames(TrackBuffer& aSamples,
       decodeTimestamp = timestampOffset + sampleTimecode;
     }
 
-    if (!intervalStart.IsValid() || !intervalEnd.IsValid() ||
-        !decodeTimestamp.IsValid()) {
+    // TimeUnit arithmetic saturates to infinity on overflow.
+    if (!intervalStart.IsFinite() || !intervalEnd.IsFinite() ||
+        !decodeTimestamp.IsFinite()) {
       SAMPLE_DEBUG(
-          "Skipping sample with invalid timestamp after applying offset "
-          "(intervalStart valid: {}, intervalEnd valid: {}, decodeTimestamp "
-          "valid: {})",
-          intervalStart.IsValid() ? "yes" : "no",
-          intervalEnd.IsValid() ? "yes" : "no",
-          decodeTimestamp.IsValid() ? "yes" : "no");
+          "Skipping sample with timestamp out of range after applying offset "
+          "(intervalStart: {}, intervalEnd: {}, decodeTimestamp: {})",
+          intervalStart.ToString().get(), intervalEnd.ToString().get(),
+          decodeTimestamp.ToString().get());
       continue;
     }
 
@@ -2728,7 +2727,7 @@ uint32_t TrackBuffersManager::RemoveFrames(const TimeIntervals& aIntervals,
       }
       MOZ_ASSERT(startTime > sample->mTime);
       sample->mDuration = startTime - sample->mTime;
-      MOZ_DIAGNOSTIC_ASSERT(sample->mDuration.IsValid());
+      MOZ_DIAGNOSTIC_ASSERT(sample->mDuration.IsFinite());
       MSE_DEBUGV(
           "partial overwrite of frame [{},{}] with [{},{}] trim to "
           "[{},{}]",

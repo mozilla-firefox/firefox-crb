@@ -77,7 +77,7 @@ class MediaQueue : private nsRefPtrDeque<T> {
     if (mOffset != media::TimeUnit::Zero()) {
       const auto prev = aItem->mTime, prevEndTime = aItem->GetEndTime();
       aItem->mTime += mOffset;
-      if (!aItem->mTime.IsValid()) {
+      if (!aItem->mTime.IsFinite()) {
         NS_WARNING("Reverting timestamp adjustment due to sample overflow!");
         aItem->mTime = prev;
       } else {
@@ -240,7 +240,7 @@ class MediaQueue : private nsRefPtrDeque<T> {
   }
 
   bool SetOffset(const media::TimeUnit& aOffset) {
-    if (!aOffset.IsValid()) {
+    if (!aOffset.IsFinite()) {
       QLOG("Invalid offset!");
       return false;
     }

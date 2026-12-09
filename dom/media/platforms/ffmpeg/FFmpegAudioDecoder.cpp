@@ -359,7 +359,7 @@ MediaResult FFmpegAudioDecoder<LIBAV_VER>::PostProcessOutput(
   }
 
   media::TimeUnit newpts = pts + duration;
-  if (!newpts.IsValid()) {
+  if (!newpts.IsFinite()) {
     FFMPEG_LOG("New pts isn't valid ({} + {})", pts.ToSeconds(),
                duration.ToSeconds());
     return MediaResult(

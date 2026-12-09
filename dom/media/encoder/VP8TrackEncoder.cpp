@@ -442,7 +442,7 @@ Result<RefPtr<EncodedFrame>, nsresult> VP8TrackEncoder::ExtractEncodedData() {
   }
 
   media::TimeUnit duration = totalDuration - mExtractedDurationUs;
-  if (!duration.IsValid()) {
+  if (!duration.IsFinite()) {
     NS_ERROR("Duration overflow");
     return Err(NS_ERROR_DOM_MEDIA_OVERFLOW_ERR);
   }
@@ -588,7 +588,7 @@ nsresult VP8TrackEncoder::Encode(VideoSegment* aSegment) {
           media::TimeUnit(mExtractedDuration.value(), mTrackRate);
       media::TimeUnit skippedDuration = totalDuration - mExtractedDurationUs;
       mExtractedDurationUs = totalDuration;
-      if (!skippedDuration.IsValid()) {
+      if (!skippedDuration.IsFinite()) {
         NS_ERROR("skipped duration overflow");
         return NS_ERROR_DOM_MEDIA_OVERFLOW_ERR;
       }
