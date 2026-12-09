@@ -12,18 +12,13 @@
 //
 // We reproduce the wedged writer by suspending the writer channel from its
 // listener's onStartRequest (once the cache output stream is being opened) and
-// cancelling it while still suspended (never resuming, modelling the annotation
-// callback that never fires).  We then issue a second no-cache request for the
-// same URL and assert that it completes instead of hanging.
+// cancelling it while still suspended (never resuming, modelling a resume that
+// never comes).  We then issue a second no-cache request for the same URL and
+// assert that it completes instead of hanging.
 //
 // End-to-end coverage note: this drives the real nsHttpChannel cache-wait path
 // (RECHECK_AFTER_WRITE_FINISHED -> AwaitingCacheCallbacks).  The consumer is
-// released by the writer-lock bypass / cache-wait backstop fixes.  Exercising
-// the writer-side structural fix through its *specific* trigger (the ETP
-// annotation suspend, mSuspendAfterExamineResponse) additionally requires the
-// URL-classifier test-tracker setup plus
-// privacy.trackingprotection.defer_annotation.enabled=true; see the block
-// comment at the end for how to extend this test to that path.
+// released by the writer-lock bypass / cache-wait backstop fixes.
 
 "use strict";
 
@@ -166,23 +161,3 @@ function run_test() {
 
   run_next_test();
 }
-
-// To exercise the writer-side structural fix (nsHttpChannel::CancelInternal
-// undoing the tracking-annotation suspend) through its exact trigger rather
-// than a generic channel.suspend():
-//
-//   1. Set prefs:
-//        privacy.trackingprotection.enabled = true
-//        privacy.trackingprotection.annotate_channels = true
-//        privacy.trackingprotection.defer_annotation.enabled = true
-//   2. Register the served host on the URL classifier's tracking-annotation
-//      table (UrlClassifierTestUtils.addTestTrackers() and load it in a
-//      third-party context so NS_ShouldClassifyChannel(ETP) is true).
-//   3. Drive the request so it becomes a cache writer, is suspended by
-//      MaybeSuspendAfterExamineResponse() while annotation is pending, and is
-//      cancelled before the annotation callback resolves.
-//   4. Assert a second same-URL no-cache request completes (does not hang).
-//
-// That path is intentionally left out of the runnable test above because the
-// classifier setup is substantially more involved; the scenario above already
-// provides end-to-end regression coverage of the wedged-writer hang.

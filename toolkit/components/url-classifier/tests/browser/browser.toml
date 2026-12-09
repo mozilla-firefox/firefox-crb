@@ -18,10 +18,6 @@ support-files = [
 
 ["browser_consentmanager_annotation.js"]
 
-["browser_defer_annotation_pref.js"]
-
-["browser_defer_annotation_suspend_resume.js"]
-
 ["browser_emailtracking_telemetry.js"]
 
 ["browser_first_party_not_classified.js"]

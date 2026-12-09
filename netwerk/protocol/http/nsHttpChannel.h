@@ -347,14 +347,6 @@ class nsHttpChannel final : public HttpBaseChannel,
   // storage-permission granted. Public to be accible from AntiTrackingUtils.
   bool StorageAccessReloadedChannel();
 
-  // Tells the channel to suspend after examining the response
-  void PrimeSuspendAfterExamineResponse();
-  // Cancel the suspension request, or resume if the suspension started
-  void CancelSuspendOrResumeAfterExamineResponse();
-  // Suspend if we called PrimeSuspendAfterExamineResponse
-  // and not CancelSuspendOrResumeAfterExamineResponse
-  void MaybeSuspendAfterExamineResponse();
-
  private:
   // We might synchronously or asynchronously call BeginConnect,
   // which includes DNS prefetch and speculative connection, according to
@@ -917,19 +909,6 @@ class nsHttpChannel final : public HttpBaseChannel,
   // Written on the main thread under mCacheWaitLock; OnCacheEntryCheck reads
   // it under the lock, main-thread readers need no lock.
   bool mCacheWaitTimedOut{false};
-  // Tri-state to track whether anti-tracking classification happened
-  // and has completed or not.
-  // Nothing: No anti-tracking classification
-  // Some(true): classification ongoing
-  // Some(false): classification done
-  Maybe<Atomic<bool>> mSuspendAfterExamineResponse;
-  // Set while a Suspend() taken by MaybeSuspendAfterExamineResponse() is
-  // outstanding, i.e. not yet undone by
-  // CancelSuspendOrResumeAfterExamineResponse(). Guards the compensating
-  // Resume() so it fires at most once per real Suspend(), even though
-  // CancelSuspendOrResumeAfterExamineResponse() can now be reached both from
-  // the classification callback and from CancelInternal.
-  Atomic<bool> mSuspendedForExamineResponse{false};
   bool mWritingToCache = false;
   bool mWaitingForProxy = false;
   bool mStaleRevalidation = false;

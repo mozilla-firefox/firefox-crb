@@ -1158,27 +1158,8 @@ static bool ShouldAnnotateChannel(nsIChannel* aChannel) {
 /* static */
 nsresult AntiTrackingChannelClassifierUtils::CheckChannelBeforeBeginConnect(
     nsIChannel* aChannel, std::function<void()>&& aCallback) {
-  bool performAnnotations =
-      ShouldAnnotateChannel(aChannel) &&
-      !StaticPrefs::privacy_trackingprotection_defer_annotation_enabled();
-  return CheckChannelHelper(aChannel, std::move(aCallback), performAnnotations,
-                            true);
-}
-
-/* static */
-nsresult AntiTrackingChannelClassifierUtils::CheckChannelBeforeProcessResponse(
-    nsIChannel* aChannel, std::function<void()>&& aCallback) {
-  if (StaticPrefs::privacy_trackingprotection_defer_annotation_enabled() &&
-      ShouldAnnotateChannel(aChannel)) {
-    return CheckChannelHelper(aChannel, std::move(aCallback), true, false);
-  }
-
-  // The caller is expecting the callback to be called if we return success,
-  // so we call it here, maintaining that invariant of CheckChannelHelper up.
-  if (aCallback) {
-    aCallback();
-  }
-  return NS_OK;
+  return CheckChannelHelper(aChannel, std::move(aCallback),
+                            ShouldAnnotateChannel(aChannel), true);
 }
 
 }  // namespace net
