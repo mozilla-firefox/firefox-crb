@@ -100,7 +100,7 @@ class MozillaAccountMenuItemProvider(
         if (target != MenuTarget.CustomizeMenu && target != MenuTarget.Preview) {
             scope.launch {
                 syncStore.stateFlow
-                    .distinctUntilChangedBy { it.account to it.accountState }
+                    .distinctUntilChangedBy { it.account to it.restoredIdentity }
                     .collectLatest { state ->
                         updateMenuItem(state)
                     }
@@ -112,7 +112,7 @@ class MozillaAccountMenuItemProvider(
         val items = mutableItems ?: return
         items.value = listOf(state.toMenuItem())
 
-        if (state.accountState == AuthenticationProblem) {
+        if (state.accountState == AuthenticationProblem || state.restoredIdentity != null) {
             return
         }
 
@@ -134,11 +134,15 @@ class MozillaAccountMenuItemProvider(
                 ),
         )
 
+    private val SyncState.needsAccountAttention: Boolean
+        get() = accountState == AuthenticationProblem || restoredIdentity != null
+
     private val SyncState.defaultIcon: MenuItemIcon
         get() =
-            when (accountState) {
-                AuthenticationProblem -> warningIcon
-                else -> MenuItemIconRes(iconsR.drawable.mozac_ic_avatar_circle_24)
+            if (needsAccountAttention) {
+                warningIcon
+            } else {
+                MenuItemIconRes(iconsR.drawable.mozac_ic_avatar_circle_24)
             }
 
     override fun handles(event: MenuEvent) =
@@ -175,7 +179,12 @@ private val SyncState.title: Text
     get() =
         when (accountState) {
             NotAuthenticated,
-            Unknown -> Text.Resource(R.string.browser_menu_sign_in)
+            Unknown ->
+                if (restoredIdentity != null) {
+                    Text.Resource(R.string.browser_menu_sign_back_in_to_sync)
+                } else {
+                    Text.Resource(R.string.browser_menu_sign_in)
+                }
 
             AuthenticationProblem ->
                 account?.displayName?.let(Text::String)
@@ -193,10 +202,18 @@ private val SyncState.summary: MenuItemSummary
         when (accountState) {
             NotAuthenticated,
             Unknown ->
-                MenuItemSummary(
-                    text = Text.Resource(R.string.browser_menu_sign_in_caption_3),
-                    maxLines = 2,
-                )
+                if (restoredIdentity != null) {
+                    MenuItemSummary(
+                        text = Text.Resource(R.string.browser_menu_syncing_paused_caption),
+                        state = MenuItemState.WARNING,
+                        maxLines = 2,
+                    )
+                } else {
+                    MenuItemSummary(
+                        text = Text.Resource(R.string.browser_menu_sign_in_caption_3),
+                        maxLines = 2,
+                    )
+                }
 
             AuthenticationProblem ->
                 MenuItemSummary(
