@@ -26,3 +26,10 @@ smartwindow-guest-tou-title = { -smart-window-brand-name } Terms of Use
 smartwindow-guest-unavailable-title = { -smart-window-brand-name } is temporarily unavailable
 smartwindow-guest-unavailable-body = Please try again later or <a data-l10n-name="sign_in">sign in</a> to use { -smart-window-brand-name }.
 smartwindow-guest-unavailable-ok = OK
+
+## Refreshed Smart Window about:welcome screen, shown after the Classic
+## onboarding and import screens
+
+smartwindow-onboarding-ai-terms-title = AI on your terms
+smartwindow-onboarding-ai-terms-body = { -smart-window-brand-name } is AI that’s built into { -brand-short-name }, so you can get more done as you browse. If you choose, it can learn from your browsing and chats for a more tailored experience. Your data is never used to train AI models.
+smartwindow-onboarding-ai-terms-agreement = Agree to the <a data-l10n-name="terms_of_use">Terms of Use</a> and <a data-l10n-name="privacy_notice">Privacy Notice</a>, and { -smart-window-brand-name } is all yours.

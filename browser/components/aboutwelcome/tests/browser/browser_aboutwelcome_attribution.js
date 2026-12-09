@@ -258,3 +258,148 @@ add_task(async function test_smart_window_attribution() {
     sandbox.restore();
   });
 });
+
+/**
+ * Returns which Smart Window screens the campaign would show, for the current
+ * value of the refresh pref.
+ *
+ * @param {object[]} screens
+ * @returns {Promise<string[]>}
+ */
+async function getShownSmartWindowScreens(screens) {
+  const { TargetingContext } = ChromeUtils.importESModule(
+    "resource://messaging-system/targeting/Targeting.sys.mjs"
+  );
+  const context = new TargetingContext({ isSmartWindowOnboarding: true });
+  const shown = [];
+  for (const screen of screens.filter(s =>
+    s.id.startsWith("AW_SMART_WINDOW")
+  )) {
+    if (await context.evalWithDefault(screen.targeting)) {
+      shown.push(screen.id);
+    }
+  }
+  return shown;
+}
+
+add_task(async function test_smart_window_default_screen() {
+  const { screens } = AboutWelcomeDefaults.getDefaults();
+  const screen = screens.find(s => s.id === "AW_SMART_WINDOW");
+  Assert.ok(screen, "Found the Smart Window onboarding screen");
+  Assert.deepEqual(
+    await getShownSmartWindowScreens(screens),
+    ["AW_SMART_WINDOW"],
+    "The default screen is shown when the refresh pref is off"
+  );
+
+  const termsText = screen.content.below_button_content?.find(
+    item => item.text?.string_id === "smartwindow-onboarding-terms"
+  );
+  Assert.deepEqual(
+    termsText?.link_keys,
+    ["terms_of_use", "privacy_notice"],
+    "The Terms of Use and Privacy Notice are linked below the button"
+  );
+  Assert.equal(
+    screen.content.primary_button.label.string_id,
+    "smartwindow-onboarding-agree-button"
+  );
+  Assert.ok(
+    screen.content.primary_button.action.data.actions.some(
+      a => a.type === "FXA_AIWINDOW_SIGNIN_FLOW"
+    ),
+    "Agreeing opens Smart Window"
+  );
+  Assert.equal(
+    screen.content.secondary_button.label.string_id,
+    "smartwindow-onboarding-skip-to-classic-button"
+  );
+  Assert.ok(
+    !JSON.stringify(screen.content.secondary_button.action).includes(
+      "FXA_AIWINDOW_SIGNIN_FLOW"
+    ),
+    "Skipping stays in a Classic window"
+  );
+});
+
+add_task(async function test_smart_window_refresh_screen() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.aboutwelcome.smartWindowRefresh.enabled", true]],
+  });
+  const { screens } = AboutWelcomeDefaults.getDefaults();
+  Assert.deepEqual(
+    await getShownSmartWindowScreens(screens),
+    ["AW_SMART_WINDOW_REFRESH"],
+    "Only the refreshed screen is shown when the refresh pref is on"
+  );
+
+  const ids = screens.map(s => s.id);
+  Assert.greater(
+    ids.indexOf("AW_SMART_WINDOW_REFRESH"),
+    ids.indexOf("AW_IMPORT_SETTINGS_EMBEDDED"),
+    "The refreshed screen comes after the Classic onboarding and import screens"
+  );
+  const { content } = screens.find(s => s.id === "AW_SMART_WINDOW_REFRESH");
+  Assert.equal(
+    content.title.string_id,
+    "smartwindow-onboarding-ai-terms-title"
+  );
+  Assert.ok(!content.tiles, "The refreshed screen has no checkboxes");
+  Assert.deepEqual(
+    content.above_button_content[0].link_keys,
+    ["terms_of_use", "privacy_notice"],
+    "The Terms of Use and Privacy Notice are linked"
+  );
+  await SpecialPowers.popPrefEnv();
+});
+
+add_task(async function test_smart_window_default_screen_terms_link() {
+  const screen = AboutWelcomeDefaults.getDefaults().screens.find(
+    s => s.id === "AW_SMART_WINDOW"
+  );
+  // Show the screen without the campaign attribution it targets.
+  delete screen.targeting;
+  const browser = await openAboutWelcome(JSON.stringify([screen]));
+  const termsLinkSelector = ".legal-paragraph a[data-l10n-name='terms_of_use']";
+
+  await SpecialPowers.spawn(browser, [termsLinkSelector], async selector => {
+    const link = await ContentTaskUtils.waitForCondition(
+      () => content.document.querySelector(selector)?.textContent,
+      "The Terms of Use link is translated"
+    ).then(() => content.document.querySelector(selector));
+    const buttons = content.document.querySelector(".action-buttons");
+    Assert.ok(
+      buttons.compareDocumentPosition(link) &
+        content.Node.DOCUMENT_POSITION_FOLLOWING,
+      "The Terms of Use text is below the button"
+    );
+  });
+
+  // Stubbed only once the screen has rendered, since rendering it needs the
+  // actor's answers.
+  const aboutWelcomeActor = await getAboutWelcomeParent(browser);
+  const sandbox = sinon.createSandbox();
+  sandbox.stub(aboutWelcomeActor, "onContentMessage");
+  await SpecialPowers.spawn(browser, [termsLinkSelector], selector => {
+    content.document.querySelector(selector).click();
+  });
+
+  await TestUtils.waitForCondition(
+    () =>
+      aboutWelcomeActor.onContentMessage.calledWithMatch(
+        "AWPage:SPECIAL_ACTION",
+        sinon.match({
+          type: "OPEN_URL",
+          data: sinon.match({
+            args: sinon.match(
+              /^https:\/\/www\.mozilla\.org\/about\/legal\/terms\/smart-window\//
+            ),
+          }),
+        })
+      ),
+    "The Terms of Use link opens the Smart Window terms"
+  );
+  sandbox.restore();
+  await popPrefs();
+  await popPrefs();
+});
