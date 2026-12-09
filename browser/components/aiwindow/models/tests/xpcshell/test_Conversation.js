@@ -79,6 +79,37 @@ add_task(function test_addToolMessage_carries_tool_linkage() {
   Assert.equal(wire[0].name, "search");
 });
 
+add_task(function test_tool_call_message_keeps_text_and_reasoning() {
+  let c = new Conversation();
+  let tool_calls = [
+    { id: "tc-1", type: "function", function: { name: "f", arguments: "{}" } },
+  ];
+  c.addAssistantMessage(
+    { text: "Looking.", reasoning_content: "Thinking." },
+    { tool_calls }
+  );
+  Assert.deepEqual(c.getMessagesInChatCompletionsFormat(), [
+    {
+      role: "assistant",
+      content: "Looking.",
+      tool_calls,
+      reasoning_content: "Thinking.",
+    },
+  ]);
+});
+
+add_task(async function test_receiveResponse_collects_reasoning() {
+  let c = new Conversation();
+  async function* stream() {
+    yield { reasoning: "Think" };
+    yield { reasoning: "ing.", text: "Hi" };
+  }
+  let { fullReasoningText, fullResponseText } =
+    await c.receiveResponse(stream());
+  Assert.equal(fullReasoningText, "Thinking.");
+  Assert.equal(fullResponseText, "Hi");
+});
+
 add_task(function test_retryMessage_truncates_and_bumps_floor() {
   const c = new Conversation();
   c.addUserMessage("u1");
