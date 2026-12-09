@@ -136,11 +136,13 @@ sealed class SearchEngineSource {
  *   AwesomeBar.
  * @property showTrendingSearches Whether the setting for showing trending searches is enabled or disabled.
  * @property showRecentSearches Whether the setting for showing recent searches is enabled or disabled.
+ * @property showShortcutsSuggestions Whether the setting for showing shortcuts suggestions is enabled or disabled.
  * @property showQrButton Whether or not to show the QR button.
  * @property tabId The ID of the current tab.
  * @property pastedText The text pasted from the long press toolbar menu.
  * @property searchAccessPoint The source of the performed search.
  * @property clipboardHasUrl Indicates if the clipboard contains an URL.
+ * @property searchStartedFromWebsite Whether or not the search started from a tab showing a website.
  */
 data class SearchFragmentState(
     val query: String,
@@ -172,11 +174,13 @@ data class SearchFragmentState(
     val showFlightsSuggestions: Boolean,
     val showTrendingSearches: Boolean,
     val showRecentSearches: Boolean,
+    val showShortcutsSuggestions: Boolean,
     val showQrButton: Boolean,
     val tabId: String?,
     val pastedText: String? = null,
     val searchAccessPoint: MetricsUtils.Source,
     val clipboardHasUrl: Boolean = false,
+    val searchStartedFromWebsite: Boolean = false,
 ) : State {
     /** Static functionality of [SearchFragmentState]. */
     companion object {
@@ -212,6 +216,7 @@ data class SearchFragmentState(
                 showFlightsSuggestions = false,
                 showTrendingSearches = false,
                 showRecentSearches = false,
+                showShortcutsSuggestions = false,
                 showQrButton = false,
                 tabId = null,
                 pastedText = null,
@@ -220,6 +225,10 @@ data class SearchFragmentState(
             )
     }
 }
+
+/** Whether shortcuts suggestions should be shown. They are only shown when the search is started from a website. */
+val SearchFragmentState.shouldShowShortcutsSuggestions: Boolean
+    get() = showShortcutsSuggestions && searchStartedFromWebsite
 
 /** Creates the initial state for the search fragment. */
 fun createInitialSearchFragmentState(
@@ -293,6 +302,7 @@ fun createInitialSearchFragmentState(
                         ?.trendingUrl != null,
             ),
         showRecentSearches = settings.shouldShowRecentSearchSuggestions,
+        showShortcutsSuggestions = settings.shouldShowShortcutSuggestions,
         showQrButton = !isAndroidAutomotiveAvailable,
         tabId = tabId,
         pastedText = pastedText,
@@ -319,12 +329,14 @@ sealed class SearchFragmentAction : Action {
      * @property isUserSelected Whether or not the search engine was selected by the user.
      * @property inPrivateMode Whether or not the search is started in private browsing mode.
      * @property searchStartedForCurrentUrl Whether or not the search started with editing the current URL.
+     * @property searchStartedFromWebsite Whether or not the search started from a tab showing a website.
      */
     data class SearchStarted(
         val selectedSearchEngine: SearchEngine?,
         val isUserSelected: Boolean,
         val inPrivateMode: Boolean,
         val searchStartedForCurrentUrl: Boolean,
+        val searchStartedFromWebsite: Boolean = false,
     ) : SearchFragmentAction()
 
     /**
@@ -465,6 +477,7 @@ private fun searchStateReducer(state: SearchFragmentState, action: SearchFragmen
                         isTrendingSuggestionSupported = action.engine.trendingUrl != null,
                     ),
                 showRecentSearches = action.settings.shouldShowRecentSearchSuggestions,
+                showShortcutsSuggestions = action.settings.shouldShowShortcutSuggestions,
             )
         is SearchFragmentAction.SearchShortcutEngineSelected ->
             state.copy(
@@ -496,6 +509,7 @@ private fun searchStateReducer(state: SearchFragmentState, action: SearchFragmen
                         isTrendingSuggestionSupported = action.engine.trendingUrl != null,
                     ),
                 showRecentSearches = action.settings.shouldShowRecentSearchSuggestions,
+                showShortcutsSuggestions = action.settings.shouldShowShortcutSuggestions,
             )
         is SearchFragmentAction.SearchHistoryEngineSelected ->
             state.copy(
@@ -518,6 +532,7 @@ private fun searchStateReducer(state: SearchFragmentState, action: SearchFragmen
                 showFlightsSuggestions = false,
                 showTrendingSearches = false,
                 showRecentSearches = false,
+                showShortcutsSuggestions = false,
             )
         is SearchFragmentAction.SearchBookmarksEngineSelected ->
             state.copy(
@@ -540,6 +555,7 @@ private fun searchStateReducer(state: SearchFragmentState, action: SearchFragmen
                 showFlightsSuggestions = false,
                 showTrendingSearches = false,
                 showRecentSearches = false,
+                showShortcutsSuggestions = false,
             )
         is SearchFragmentAction.SearchTabsEngineSelected ->
             state.copy(
@@ -562,6 +578,7 @@ private fun searchStateReducer(state: SearchFragmentState, action: SearchFragmen
                 showFlightsSuggestions = false,
                 showTrendingSearches = false,
                 showRecentSearches = false,
+                showShortcutsSuggestions = false,
             )
         is SearchFragmentAction.UpdateQuery -> state.copy(query = action.query)
         is SearchFragmentAction.AllowSearchSuggestionsInPrivateModePrompt ->
@@ -597,7 +614,10 @@ private fun searchStateReducer(state: SearchFragmentState, action: SearchFragmen
         }
 
         is SearchFragmentAction.SearchStarted -> {
-            state.copy(searchStartedForCurrentUrl = action.searchStartedForCurrentUrl)
+            state.copy(
+                searchStartedForCurrentUrl = action.searchStartedForCurrentUrl,
+                searchStartedFromWebsite = action.searchStartedFromWebsite,
+            )
         }
 
         is SearchFragmentAction.SuggestionHidden -> {

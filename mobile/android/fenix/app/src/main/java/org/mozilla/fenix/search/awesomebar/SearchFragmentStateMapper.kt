@@ -6,6 +6,7 @@ package org.mozilla.fenix.search.awesomebar
 
 import org.mozilla.fenix.search.SearchFragmentState
 import org.mozilla.fenix.search.awesomebar.SearchSuggestionsProvidersBuilder.SearchProviderState
+import org.mozilla.fenix.search.shouldShowShortcutsSuggestions
 
 /** Map [SearchFragmentState] to [SearchProviderState] as a subset of properties only specific to search. */
 fun SearchFragmentState.toSearchProviderState() =
@@ -27,5 +28,6 @@ fun SearchFragmentState.toSearchProviderState() =
         showFlightsSuggestions = showFlightsSuggestions,
         showTrendingSearches = showTrendingSearches,
         showRecentSearches = showRecentSearches,
+        showShortcutsSuggestions = shouldShowShortcutsSuggestions,
         searchEngineSource = searchEngineSource,
     )

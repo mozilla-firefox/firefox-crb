@@ -118,7 +118,7 @@ class FenixSearchMiddlewareTest {
     private val settings: Settings = mockk(relaxed = true)
     private val browserActionsCaptor = CaptureActionsMiddleware<BrowserState, BrowserAction>()
     private val searchActionsCaptor = CaptureActionsMiddleware<SearchFragmentState, SearchFragmentAction>()
-    private val appStore: AppStore = mockk(relaxed = true)
+    private val appStore: AppStore = mockk(relaxed = true) { every { state } returns AppState() }
     private var browserStore =
         BrowserStore(
             initialState = BrowserState(search = fakeSearchEnginesState()),
@@ -427,6 +427,66 @@ class FenixSearchMiddlewareTest {
 
         searchActionsCaptor.assertLastAction(SearchSuggestionsVisibilityUpdated::class) {
             assertTrue(it.visible)
+        }
+    }
+
+    @Test
+    fun `GIVEN only shortcuts suggestions are enabled WHEN search starts from a website THEN show new search suggestions`() {
+        every { settings.shouldShowShortcutSuggestions } returns true
+
+        val store = startSearchFrom(createTab("https://mozilla.com"))
+
+        assertTrue(store.state.searchStartedFromWebsite)
+        searchActionsCaptor.assertLastAction(SearchSuggestionsVisibilityUpdated::class) {
+            assertTrue(it.visible)
+        }
+    }
+
+    @Test
+    fun `GIVEN only shortcuts suggestions are enabled WHEN search starts from a website without a prefilled URL THEN don't show search suggestions`() {
+        every { settings.shouldShowShortcutSuggestions } returns true
+
+        val store = startSearchFrom(createTab("https://mozilla.com"), searchStartedForCurrentUrl = false)
+
+        assertTrue(store.state.searchStartedFromWebsite)
+        searchActionsCaptor.assertLastAction(SearchSuggestionsVisibilityUpdated::class) {
+            assertFalse(it.visible)
+        }
+    }
+
+    @Test
+    fun `GIVEN only shortcuts suggestions are enabled WHEN search starts from an internal page THEN don't show search suggestions`() {
+        every { settings.shouldShowShortcutSuggestions } returns true
+
+        val store = startSearchFrom(createTab("about:home"))
+
+        assertFalse(store.state.searchStartedFromWebsite)
+        searchActionsCaptor.assertLastAction(SearchSuggestionsVisibilityUpdated::class) {
+            assertFalse(it.visible)
+        }
+    }
+
+    @Test
+    fun `GIVEN only shortcuts suggestions are enabled WHEN search starts from a search results page THEN don't show search suggestions`() {
+        every { settings.shouldShowShortcutSuggestions } returns true
+
+        val store = startSearchFrom(createTab("https://www.google.com/search?q=firefox", searchTerms = "firefox"))
+
+        assertFalse(store.state.searchStartedFromWebsite)
+        searchActionsCaptor.assertLastAction(SearchSuggestionsVisibilityUpdated::class) {
+            assertFalse(it.visible)
+        }
+    }
+
+    @Test
+    fun `GIVEN only shortcuts suggestions are enabled WHEN search starts from the homepage THEN don't show search suggestions`() {
+        every { settings.shouldShowShortcutSuggestions } returns true
+
+        val store = startSearchFrom(sourceTab = null)
+
+        assertFalse(store.state.searchStartedFromWebsite)
+        searchActionsCaptor.assertLastAction(SearchSuggestionsVisibilityUpdated::class) {
+            assertFalse(it.visible)
         }
     }
 
@@ -1069,6 +1129,33 @@ class FenixSearchMiddlewareTest {
             showQrButton = true,
             tabId = tabId,
         )
+
+    /**
+     * Starts a search from [sourceTab] the way the application does: through the [AppStore], then the search store.
+     *
+     * @param sourceTab The tab the search is started from, or `null` when started from the homepage.
+     * @param searchStartedForCurrentUrl Whether the search started with editing the prefilled current URL.
+     */
+    private fun startSearchFrom(
+        sourceTab: TabSessionState?,
+        searchStartedForCurrentUrl: Boolean = true,
+    ): SearchFragmentStore {
+        val appStore = AppStore()
+        appStore.dispatch(AppAction.SearchAction.SearchStarted(tabId = sourceTab?.id))
+        val browserStore = sourceTab?.let { buildBrowserStore(it) } ?: buildBrowserStore()
+        val (_, store) = buildMiddlewareAndAddToSearchStore(appStore = appStore, browserStore = browserStore)
+
+        store.dispatch(
+            SearchStarted(
+                fakeSearchEnginesState().selectedOrDefaultSearchEngine,
+                isUserSelected = false,
+                inPrivateMode = false,
+                searchStartedForCurrentUrl = searchStartedForCurrentUrl,
+            )
+        )
+
+        return store
+    }
 
     private fun buildBrowserStore(vararg tabs: TabSessionState) =
         BrowserStore(

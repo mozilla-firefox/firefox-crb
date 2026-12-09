@@ -149,7 +149,7 @@ class FenixSearchMiddleware(
             }
 
             is SearchStarted -> {
-                next(action)
+                next(action.copy(searchStartedFromWebsite = isSearchStartedFromWebsite()))
 
                 engine.speculativeCreateSession(action.inPrivateMode)
                 suggestionsProvidersBuilder = buildSearchSuggestionsProvider(store)
@@ -283,16 +283,19 @@ class FenixSearchMiddleware(
         } ?: store.state.defaultEngine?.let { handleSearchShortcutEngineSelected(store, it) }
     }
 
+    /** Whether trending searches, recent searches or shortcuts should be shown before the user types anything. */
+    private fun shouldShowZeroStateSuggestions(state: SearchFragmentState) =
+        with(state) {
+            (showTrendingSearches || showRecentSearches || shouldShowShortcutsSuggestions) &&
+                (searchStartedForCurrentUrl || settings.enableHomepageTrendingRecentSearch)
+        }
+
     /** Check if new search suggestions should be shown based on the current search query. */
     private fun maybeShowSearchSuggestions(
         store: Store<SearchFragmentState, SearchFragmentAction>,
         query: String,
     ) {
-        val shouldShowTrendingSearches =
-            store.state.run {
-                (showTrendingSearches || showRecentSearches) &&
-                    (searchStartedForCurrentUrl || settings.enableHomepageTrendingRecentSearch)
-            }
+        val shouldShowZeroStateSuggestions = shouldShowZeroStateSuggestions(store.state)
         val shouldShowSearchSuggestions =
             with(store.state) {
                 !isCurrentUrl(query, currentTabData?.url) && query.isNotBlank()
@@ -302,7 +305,7 @@ class FenixSearchMiddleware(
                 query.isBlank() &&
                 appStore.state.searchState.sourceTabId?.let { browserStore.state.findTab(it) } != null
         val shouldShowSuggestions =
-            shouldShowTrendingSearches || shouldShowSearchSuggestions || shouldShowCurrentWebsiteDetails
+            shouldShowZeroStateSuggestions || shouldShowSearchSuggestions || shouldShowCurrentWebsiteDetails
 
         store.dispatch(SearchSuggestionsVisibilityUpdated(shouldShowSuggestions))
 
@@ -632,6 +635,12 @@ class FenixSearchMiddleware(
 
     private val sessionSearchWasStartedFor
         get() = browserStore.state.findTab(appStore.state.searchState.sourceTabId ?: "")
+
+    /** Whether the search was started from a tab showing a website, and not an internal page or search results. */
+    private fun isSearchStartedFromWebsite() =
+        sessionSearchWasStartedFor?.content?.let {
+            URLStringUtils.isHttpOrHttps(it.url) && it.searchTerms.isBlank()
+        } == true
 
     private companion object {
         // Suggestions whose edit text is a browser-owned URL.
