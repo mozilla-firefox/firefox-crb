@@ -102,7 +102,7 @@ function toKeywordList(translated, id) {
  */
 function loadKeywordsByCommand() {
   const ids = [...AGENT_COMMAND_ITEMS.keys()];
-  const l10n = new Localization(["preview/aiWindow.ftl"], true);
+  const l10n = new Localization(["browser/aiWindow.ftl"], true);
   const translatedKeywords = l10n.formatValuesSync(
     ids.map(id => ({ id: AGENT_COMMAND_ITEMS.get(id).keywordsL10nId }))
   );

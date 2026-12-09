@@ -1661,7 +1661,7 @@ async function promiseSmartbarSuggestionsClose(browser) {
 
 /**
  * Switches the app locale to a mock locale that copies the en-US
- * preview/aiWindow.ftl, with the /watch command keywords replaced. Keywords
+ * browser/aiWindow.ftl, with the /watch command keywords replaced. Keywords
  * are cached per locale, so use a different locale for each keyword list.
  *
  * @param {string} locale - Mock app locale, e.g. "fr"
@@ -1670,7 +1670,7 @@ async function promiseSmartbarSuggestionsClose(browser) {
  */
 async function setLocalizedWatchKeywords(locale, keywords) {
   const response = await fetch(
-    "resource://app/localization/en-US/preview/aiWindow.ftl"
+    "resource://app/localization/en-US/browser/aiWindow.ftl"
   );
   const source = (await response.text()).replace(
     /^smartbar-command-watch-keywords = .*$/m,
@@ -1683,7 +1683,7 @@ async function setLocalizedWatchKeywords(locale, keywords) {
       "app",
       [locale],
       "/localization/{locale}/",
-      [{ path: `/localization/${locale}/preview/aiWindow.ftl`, source }]
+      [{ path: `/localization/${locale}/browser/aiWindow.ftl`, source }]
     ),
   ]);
   const { availableLocales, requestedLocales } = Services.locale;

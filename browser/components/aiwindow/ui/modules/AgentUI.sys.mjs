@@ -27,6 +27,7 @@
 
 import {
   AGENT_COMMANDS,
+  getAgentCommandKeyword,
   parseAgentCommand,
 } from "chrome://browser/content/aiwindow/modules/AgentCommands.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
@@ -55,7 +56,7 @@ const lazy = XPCOMUtils.declareLazy({
       logModule: "AgentUI",
       maxLogLevelPref: "browser.smartwindow.agentUI.logLevel",
     }),
-  l10n: () => new Localization(["preview/aiWindow.ftl"], true),
+  l10n: () => new Localization(["browser/aiWindow.ftl"], true),
 });
 
 /**
@@ -211,7 +212,8 @@ export class AgentUI {
       // display in full page mode.
       if (!isFullPage) {
         const message = conversation.addAssistantWithL10nMessage(
-          "smartwindow-agent-monitor-page-not-watchable"
+          "smartwindow-tasks-chat-page-not-watchable",
+          { command: `/${getAgentCommandKeyword("watch")}` }
         );
         this.#reportMonitorOutcome(
           message,
@@ -227,7 +229,7 @@ export class AgentUI {
     const activeCount = monitors.filter(monitor => monitor.enabled).length;
     if (activeCount >= lazy.TOTAL_NUM_MONITORS) {
       const message = conversation.addAssistantWithL10nMessage(
-        "smartwindow-agent-monitor-limit-reached",
+        "smartwindow-tasks-chat-limit-reached",
         { count: lazy.TOTAL_NUM_MONITORS },
         { l10nName: "tasks", href: TASKS_PAGE_URL }
       );
@@ -241,7 +243,7 @@ export class AgentUI {
 
     conversation.addAssistantMessage(
       "text",
-      lazy.l10n.formatValueSync("smartwindow-agent-monitor-setup")
+      lazy.l10n.formatValueSync("smartwindow-tasks-chat-setup")
     );
     conversation.addUIToolToCurrentMessage(`monitor-${crypto.randomUUID()}`, {
       uiType: AGENT_UI_TYPES.MONITOR_ITEM,
@@ -290,7 +292,7 @@ export class AgentUI {
 
     const monitorName =
       args.pageTitle ||
-      lazy.l10n.formatValueSync("smartwindow-agent-monitor-default-name");
+      lazy.l10n.formatValueSync("smartwindow-tasks-chat-default-name");
     const watchUrlTitles = await lazy.MonitorUIUtils.resolveWatchUrlTitles(
       args.watchUrls
     );
@@ -357,7 +359,7 @@ export class AgentUI {
    */
   static async #handleCancelMonitor({ message, conversation }) {
     message.toolUIDraft = null;
-    this.#setMessageL10n(message, "smartwindow-agent-monitor-canceled");
+    this.#setMessageL10n(message, "smartwindow-tasks-chat-canceled");
     this.#reportMonitorOutcome(
       message,
       conversation,
@@ -474,8 +476,8 @@ export class AgentUI {
     const agent = message?.toolUIData?.properties?.agent ?? {};
     const monitorName =
       agent.monitorName ||
-      lazy.l10n.formatValueSync("smartwindow-agent-monitor-default-name");
-    this.#setMessageL10n(message, "smartwindow-agent-monitor-deleted", {
+      lazy.l10n.formatValueSync("smartwindow-tasks-chat-default-name");
+    this.#setMessageL10n(message, "smartwindow-tasks-chat-deleted", {
       monitorName,
     });
     this.#recordWatchTask(message, {
@@ -1006,7 +1008,7 @@ export class AgentUI {
     switch (schedule?.frequency) {
       case "weekly":
         return {
-          l10nId: "smartwindow-agent-monitor-watching-weekly",
+          l10nId: "smartwindow-tasks-chat-watching-weekly",
           args: {
             scheduleTime: schedule.time,
             weekday: Number(schedule.weekday),
@@ -1015,7 +1017,7 @@ export class AgentUI {
       case "daily":
       default:
         return {
-          l10nId: "smartwindow-agent-monitor-watching-daily",
+          l10nId: "smartwindow-tasks-chat-watching-daily",
           args: { scheduleTime: schedule?.time },
         };
     }
