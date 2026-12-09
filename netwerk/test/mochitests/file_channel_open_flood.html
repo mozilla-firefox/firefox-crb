@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<script>
+"use strict";
+(async () => {
+  const n = Number(new URLSearchParams(location.search).get("n"));
+  const url = "file_channel_open_flood.sjs?cache";
+  await (await fetch(url, { cache: "force-cache" })).text();
+  let failed = 0;
+  await Promise.all(
+    Array.from({ length: n }, () =>
+      fetch(url, { cache: "force-cache" }).then(r => r.arrayBuffer(), () => failed++)
+    )
+  );
+  parent.postMessage({ type: "flood-done", failed }, "*");
+})();
+</script>

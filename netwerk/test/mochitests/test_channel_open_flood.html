@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Bug 1037984 - A burst of requests in one process does not stall another page's requests</title>
+<link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css" />
+<script src="/tests/SimpleTest/SimpleTest.js"></script>
+<script>
+"use strict";
+
+// A cross-site frame, in its own content process, fetches one cached URL
+// FLOOD_COUNT times at once. Meanwhile this page fetches a tiny URL at a fixed
+// interval. If the parent process queues every one of the frame's channel
+// opens on its main thread, this page's fetches wait behind them, for a large
+// fraction of the whole flood.
+
+const FLOOD_COUNT = 5000;
+const PROBE_INTERVAL_MS = 50;
+const FRAME_URL =
+  "https://example.com/tests/netwerk/test/mochitests/file_channel_open_flood.html";
+
+SimpleTest.requestLongerTimeout(4);
+
+function median(values) {
+  const s = [...values].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+add_task(async function test_probe_latency_during_flood() {
+  // SimpleTest wraps this window's timers; use a helper window's instead.
+  const timerFrame = document.createElement("iframe");
+  document.body.append(timerFrame);
+  const timers = timerFrame.contentWindow;
+
+  let seq = 0;
+  const probe = async () => {
+    const start = performance.now();
+    await (
+      await fetch(`file_channel_open_flood.sjs?probe-${seq++}`, { cache: "no-store" })
+    ).text();
+    return { start, ms: performance.now() - start };
+  };
+
+  const frame = document.createElement("iframe");
+  frame.src = `${FRAME_URL}?n=${FLOOD_COUNT}`;
+  const done = new Promise(resolve =>
+    window.addEventListener("message", function onMessage(e) {
+      if (e.source == frame.contentWindow && e.data.type == "flood-done") {
+        window.removeEventListener("message", onMessage);
+        resolve(e.data);
+      }
+    })
+  );
+
+  const probes = [];
+  const pending = [];
+  const t0 = performance.now();
+  document.body.append(frame);
+  const timer = timers.setInterval(
+    () => pending.push(probe().then(p => probes.push(p))),
+    PROBE_INTERVAL_MS
+  );
+  const report = await done;
+  const t1 = performance.now();
+  timers.clearInterval(timer);
+  await Promise.all(pending);
+  frame.remove();
+  timerFrame.remove();
+
+  const floodMs = t1 - t0;
+  const during = probes.filter(p => p.start < t1).map(p => p.ms);
+  const probeMedianMs = median(during);
+  info(
+    `flood ${floodMs.toFixed(0)} ms, ${during.length} probes, median ` +
+      `${probeMedianMs.toFixed(1)} ms, max ${Math.max(...during).toFixed(1)} ms`
+  );
+
+  is(report.failed, 0, "Every flood fetch loaded");
+  ok(during.length >= 5, `Enough probes ran during the flood: ${during.length}`);
+  ok(
+    probeMedianMs < floodMs * 0.1,
+    `Probe fetches do not wait behind the other process's flood: median ` +
+      `${probeMedianMs.toFixed(1)} ms, flood ${floodMs.toFixed(0)} ms`
+  );
+});
+</script>

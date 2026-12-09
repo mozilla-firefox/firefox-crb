@@ -130,6 +130,13 @@ skip-if = [
   "http3",
 ]
 
+["test_channel_open_flood.html"]
+skip-if = ["!fission"] # needs the flood frame in its own process
+support-files = [
+  "file_channel_open_flood.html",
+  "file_channel_open_flood.sjs",
+]
+
 ["test_documentcookies_maxage.html"]
 # Bug 1617611: Fix all the tests broken by "cookies SameSite=lax by default"
 skip-if = [
