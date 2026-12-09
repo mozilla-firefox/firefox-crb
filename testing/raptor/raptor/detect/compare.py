@@ -11,6 +11,8 @@ from logger.logger import RaptorLogger
 
 from .base_detect_mode import (
     COMPARED,
+    DETECT_MIN_DELTA_PERCENTAGE,
+    DETECT_WARMUP_CYCLES,
     DETECTOR_NAME,
     INCONCLUSIVE,
     NO_CHANGE,
@@ -173,6 +175,8 @@ def compare_and_report(
             {
                 "detector": DETECTOR_NAME,
                 "mode": mode.name,
+                "warmup_cycles": DETECT_WARMUP_CYCLES,
+                "min_delta_percentage": DETECT_MIN_DELTA_PERCENTAGE,
                 "base": base_build,
                 "new": new_build,
                 "summary": summarize(comparisons),

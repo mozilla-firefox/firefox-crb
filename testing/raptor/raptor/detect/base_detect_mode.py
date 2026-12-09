@@ -29,9 +29,18 @@ BROWSER_CYCLES = "browser cycles"
 MIN_SAMPLES = 8
 
 # How many browser cycles the tests that restart the browser run at least on
-# each build in a detect mode. A change of a few percent only gets detected
-# reliably with this many of them.
-DETECT_BROWSER_CYCLES = 20
+# each build in a detect mode, the DETECT_WARMUP_CYCLES included. A change of a
+# few percent only gets detected reliably with this many of them.
+DETECT_BROWSER_CYCLES = 25
+
+# How many of the first browser cycles of each build are left out of the
+# comparison. The machine settles while the first build runs them, so that
+# build would otherwise be measured in another state than the one after it.
+DETECT_WARMUP_CYCLES = 10
+
+# The smallest difference between the medians of the two builds that is
+# reported as a change, in percent of the median of the base build.
+DETECT_MIN_DELTA_PERCENTAGE = 2.0
 
 # How many measurements of a test have to regress for the run to fail. A test
 # sets another number with `detect_min_regressions` in its manifest.
@@ -229,6 +238,12 @@ class DetectMode:
             if None in groups:
                 compared = REPLICATES
                 groups = [base_replicates, new_replicates]
+            elif not all(groups):
+                return {
+                    "status": SKIPPED,
+                    "reason": "no browser cycles left after the "
+                    f"{DETECT_WARMUP_CYCLES} warm-up ones",
+                }
 
             comparison = detector.detect_changes(
                 groups=groups, lower_is_better=lower_is_better
@@ -250,6 +265,13 @@ class DetectMode:
                     result["direction"] = INCONCLUSIVE
                 if not result.get("base_median"):
                     result["delta_percentage"] = None
+                delta = result["delta_percentage"]
+                if (
+                    comparison.changed
+                    and delta is not None
+                    and abs(delta) < DETECT_MIN_DELTA_PERCENTAGE
+                ):
+                    result["direction"] = NO_CHANGE
                 return result
 
         base_value, new_value = base.get("value"), new.get("value")
@@ -270,7 +292,8 @@ class DetectMode:
         })
 
     def _summarize_browser_cycles(self, replicates, browser_cycles):
-        """Returns the median of the replicates of each browser cycle.
+        """Returns the median of the replicates of each browser cycle, without
+        the DETECT_WARMUP_CYCLES first ones.
 
         The replicates of a browser cycle come from the same browser session, so
         they are not independent samples of a build: they spread far more than the
@@ -291,7 +314,7 @@ class DetectMode:
         size = len(replicates) // browser_cycles
         return [
             statistics.median(replicates[start : start + size])
-            for start in range(0, len(replicates), size)
+            for start in range(DETECT_WARMUP_CYCLES * size, len(replicates), size)
         ]
 
     def find_failures(self, comparisons, min_regressions=None):
