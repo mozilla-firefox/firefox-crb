@@ -113,26 +113,28 @@ confirm() {
     esac
 }
 
-# Runs a package manager subcommand ($1 $2) that installs software, once.
-# With --yes it is auto-approved; otherwise the package manager shows what it
-# is going to install and asks for approval. Returns its exit status.
+# Runs a package manager subcommand ($1 $2) that installs software, once,
+# without asking: the user approved the plan already. Returns its exit status.
 pkg_try_install() {
     local _mgr="$1" _subcmd="$2"
     shift 2
-    if [ "$ASSUME_YES" = true ]; then
-        run_sudo "$_mgr" "$_subcmd" -y "$@"
-    else
-        run_sudo "$_mgr" "$_subcmd" "$@"
-    fi
+    run_sudo "$_mgr" "$_subcmd" -y "$@"
 }
 
-# Like pkg_try_install, but exits on failure. With --yes it is retried first;
-# otherwise a declined install is not asked again.
+# Like pkg_try_install, but retried, and exits on failure.
 pkg_install() {
-    if [ "$ASSUME_YES" = true ]; then
-        retry pkg_try_install "$@"
-    else
-        pkg_try_install "$@" || error "$1 $2 did not complete (declined or failed)"
+    retry pkg_try_install "$@"
+}
+
+# Prints one step of the plan shown before asking for approval.
+plan_step() {
+    printf "  - %s\n" "$*"
+}
+
+# Prints the step installing the language pack, if one may be installed.
+plan_l10n_step() {
+    if [ "$DETECTED_LOCALE" != "en-US" ]; then
+        plan_step "Install its language pack for $DETECTED_LOCALE, if there is one"
     fi
 }
 
@@ -499,13 +501,26 @@ apt_install_packages() {
     fi
 }
 
+plan_apt() {
+    if apt_use_modern_keyring; then
+        plan_step "Remove other Mozilla APT sources (packages.mozilla.org) and the legacy key /etc/apt/trusted.gpg.d/packages.mozilla.org.gpg, if any"
+        plan_step "Add Mozilla's signing key to /etc/apt/keyrings/packages.mozilla.org.asc, if missing"
+    else
+        plan_step "Add Mozilla's signing key to apt's trusted keys (apt-key)"
+    fi
+    if [ "$(apt_source_format)" = "deb822" ] && apt_use_modern_keyring; then
+        plan_step "Add Mozilla's APT repository to /etc/apt/sources.list.d/mozilla.sources"
+    else
+        plan_step "Add Mozilla's APT repository to /etc/apt/sources.list.d/mozilla.list"
+    fi
+    plan_step "Prefer packages from Mozilla's repository over the distribution's, in /etc/apt/preferences.d/mozilla"
+    plan_step "Update apt's package lists, then install the $(channel_to_package) package and its dependencies with apt-get"
+    plan_l10n_step
+}
+
 install_apt() {
     info "Installing Firefox ($CHANNEL) via apt..."
     need_cmd apt-get
-    # apt doesn't always ask (no extra dependencies, APT::Get::Assume-Yes),
-    # so ask once here, before anything on the system changes.
-    confirm "Add Mozilla's APT repository and install Firefox ($CHANNEL) from it?" || \
-        error "Installation declined"
     export DEBIAN_FRONTEND=noninteractive
     local _repo_url="https://packages.mozilla.org/apt"
     local _key_url="https://packages.mozilla.org/apt/repo-signing-key.gpg"
@@ -582,6 +597,19 @@ rpm_install_packages() {
     fi
 }
 
+plan_rpm() {
+    local _pkg_manager
+    _pkg_manager="$(rpm_detect_pkg_manager)"
+    if [ "$_pkg_manager" = "zypper" ]; then
+        plan_step "Add Mozilla's RPM repository to zypper as mozilla-firefox, if missing, and import its signing key"
+        plan_step "Install the $(channel_to_package) package and its dependencies with zypper, replacing files of conflicting packages (e.g. the distribution's MozillaFirefox)"
+    else
+        plan_step "Add Mozilla's RPM repository in /etc/yum.repos.d/mozilla-firefox.repo, if missing"
+        plan_step "Import Mozilla's signing key and install the $(channel_to_package) package and its dependencies with $_pkg_manager"
+    fi
+    plan_l10n_step
+}
+
 install_rpm() {
     local _pkg_manager _pkg _repo_url _gpg_key _l10n_pkg
     _pkg_manager="$(rpm_detect_pkg_manager)"
@@ -644,6 +672,16 @@ flatpak_install_or_update() {
     fi
 }
 
+plan_flatpak() {
+    local _branch
+    _branch="$(channel_to_flatpak_branch)"
+    plan_step "Add the flathub flatpak remote (system-wide), if missing"
+    if [ -n "$_branch" ]; then
+        plan_step "Add the flathub-beta flatpak remote (system-wide), if missing"
+    fi
+    plan_step "Install or update org.mozilla.firefox${_branch:+//$_branch} (system-wide) and the runtimes it needs"
+}
+
 install_flatpak() {
     info "Installing Firefox ($CHANNEL) via flatpak..."
     need_cmd flatpak
@@ -654,12 +692,17 @@ install_flatpak() {
     ok "Firefox ($CHANNEL, $ARCH, $DETECTED_LOCALE) installed via flatpak"
 }
 
+plan_snap() {
+    local _channel
+    _channel="$(channel_to_snap_channel)"
+    plan_step "Install or refresh the firefox snap from channel $_channel"
+}
+
 install_snap() {
     info "Installing Firefox ($CHANNEL) via snap..."
     need_cmd snap
     local _channel
     _channel="$(channel_to_snap_channel)"
-    confirm "Install the Firefox snap from channel $_channel?" || error "Installation declined"
     if snap list firefox >/dev/null 2>&1; then
         retry run_sudo snap refresh firefox --channel="$_channel"
     else
@@ -776,6 +819,14 @@ tarball_install_to() {
     run_sudo ln -sf "$_install_dir/firefox" "/usr/local/bin/${_pkg_bin}"
 }
 
+plan_tarball() {
+    local _pkg_bin
+    _pkg_bin="$(channel_to_package)"
+    plan_step "Download Firefox ($CHANNEL, $DETECTED_LOCALE) from download.mozilla.org"
+    plan_step "Install it to /opt/${_pkg_bin}, replacing what is there"
+    plan_step "Link /usr/local/bin/${_pkg_bin} to it"
+}
+
 install_tarball() {
     info "Installing Firefox ($CHANNEL) via tarball..."
     need_cmd tar
@@ -785,8 +836,6 @@ install_tarball() {
     trap "rm -rf '$_tmpdir'" EXIT
     _pkg_bin="$(channel_to_package)"
     _install_dir="/opt/${_pkg_bin}"
-    confirm "Download Firefox ($CHANNEL, $DETECTED_LOCALE) and install it to $_install_dir?" || \
-        error "Installation declined"
     info "Downloading Firefox ($CHANNEL)..."
     tarball_download_and_extract "$(tarball_build_url)" "$_tmpdir"
     tarball_install_to "$_tmpdir" "$_install_dir" "$_pkg_bin"
@@ -817,7 +866,20 @@ detect_best_method() {
     info "Selected install method: $INSTALL_METHOD"
 }
 
+# Prints what installing Firefox will change on the system.
+print_plan() {
+    local _plan
+    _plan="$("plan_$INSTALL_METHOD")"
+    info "To install Firefox ($CHANNEL, $ARCH, $DETECTED_LOCALE) via $INSTALL_METHOD, this script will:"
+    printf "%s\n" "$_plan"
+    if [ "$(id -u)" -ne 0 ]; then
+        info "Commands that change the system run with sudo."
+    fi
+}
+
 install_firefox() {
+    print_plan
+    confirm "Proceed?" || error "Installation declined"
     if [ "$VERBOSE" = true ]; then set -x; fi
     case "$INSTALL_METHOD" in
         apt)     install_apt ;;
