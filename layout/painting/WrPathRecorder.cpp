@@ -127,7 +127,7 @@ wr::LayoutRect WrPathRecorder::MakeRelativeToClipRect(
 }
 
 already_AddRefed<WrCachedPath> WrPathRecorder::TakeCachedPath(
-    float aScale, const gfx::Point& aOffset) {
+    const gfx::Matrix& aTransform) {
   MOZ_ASSERT(!mInSubPath, "Finish() must be called first");
   wr::WrPath* path = nullptr;
   wr::LayoutRect rect{};
@@ -138,7 +138,7 @@ already_AddRefed<WrCachedPath> WrPathRecorder::TakeCachedPath(
                        mPoints.Elements(), mPoints.Length(), aabb);
   }
   Reset(gfx::FillRule::FILL_WINDING);
-  return do_AddRef(new WrCachedPath(path, rect, aScale, aOffset));
+  return do_AddRef(new WrCachedPath(path, rect, aTransform));
 }
 
 WrCachedPath::~WrCachedPath() {

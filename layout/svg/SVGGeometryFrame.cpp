@@ -893,15 +893,15 @@ WebRenderCommandsResult SVGGeometryFrame::CreateWebRenderCommands(
   wr::LayoutRect pathRect{};
   Maybe<wr::SpaceAndClipChainHelper> pathClipHelper;
   if (usePath) {
-    const gfx::Point pathOffset(offset.x, offset.y);
+    const Matrix toDevice = Matrix::Scaling(cssToDev.scale, cssToDev.scale)
+                                .PostTranslate(offset.x, offset.y);
     RefPtr<WrCachedPath> path = element->GetCachedWrPath();
-    if (!path || !path->Matches(cssToDev.scale, pathOffset)) {
+    if (!path || !path->Matches(toDevice)) {
       RefPtr<WrPathRecorder> recorder = MakeRefPtr<WrPathRecorder>();
       RefPtr<Path> unused = element->BuildPath(recorder);
       unused = recorder->Finish();
-      recorder->Transform(Matrix::Scaling(cssToDev.scale, cssToDev.scale)
-                              .PostTranslate(offset.x, offset.y));
-      path = recorder->TakeCachedPath(cssToDev.scale, pathOffset);
+      recorder->Transform(toDevice);
+      path = recorder->TakeCachedPath(toDevice);
       element->SetCachedWrPath(path);
     }
     if (path->IsEmptyOrNonFinite()) {

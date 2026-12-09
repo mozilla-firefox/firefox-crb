@@ -19,14 +19,14 @@ class DisplayListBuilder;
 }
 
 // A path recorded by a WrPathRecorder, kept so that later display lists can
-// push it again without rebuilding it. It is only valid for the scale and the
-// offset that it was recorded with.
+// push it again without rebuilding it. It is only valid for the transform that
+// was applied to the recorded path.
 class WrCachedPath final {
  public:
   NS_INLINE_DECL_REFCOUNTING(WrCachedPath)
 
-  bool Matches(float aScale, const gfx::Point& aOffset) const {
-    return mScale == aScale && mOffset == aOffset;
+  bool Matches(const gfx::Matrix& aTransform) const {
+    return mTransform.ExactlyEquals(aTransform);
   }
 
   // Whether the recorded path has no point or a non-finite point.
@@ -42,15 +42,14 @@ class WrCachedPath final {
   friend class WrPathRecorder;
 
   // aPath is null if the recorded path is empty or not finite.
-  WrCachedPath(wr::WrPath* aPath, const wr::LayoutRect& aClipRect, float aScale,
-               const gfx::Point& aOffset)
-      : mPath(aPath), mClipRect(aClipRect), mScale(aScale), mOffset(aOffset) {}
+  WrCachedPath(wr::WrPath* aPath, const wr::LayoutRect& aClipRect,
+               const gfx::Matrix& aTransform)
+      : mPath(aPath), mClipRect(aClipRect), mTransform(aTransform) {}
   ~WrCachedPath();
 
   wr::WrPath* mPath;
   wr::LayoutRect mClipRect;
-  float mScale;
-  gfx::Point mOffset;
+  gfx::Matrix mTransform;
 };
 
 // Records the commands of a path, to define a WebRender path clip with them.
@@ -97,11 +96,11 @@ class WrPathRecorder final : public gfx::PathBuilder {
   wr::WrClipId DefineClip(wr::DisplayListBuilder& aBuilder,
                           wr::FillRule aFillRule);
 
-  // Moves the recorded path into a WrCachedPath, after the transform for
-  // aScale and aOffset was applied. Makes the points relative to the clip
-  // rect's origin like DefineClip.
-  already_AddRefed<WrCachedPath> TakeCachedPath(float aScale,
-                                                const gfx::Point& aOffset);
+  // Moves the recorded path into a WrCachedPath. aTransform is the transform
+  // that was applied to the recorded path, if any. Makes the points relative
+  // to the clip rect's origin like DefineClip.
+  already_AddRefed<WrCachedPath> TakeCachedPath(
+      const gfx::Matrix& aTransform = gfx::Matrix());
 
  private:
   // Makes the points relative to the clip rect's origin and returns the
