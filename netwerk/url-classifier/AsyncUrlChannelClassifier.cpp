@@ -24,6 +24,8 @@
 #include "mozilla/net/UrlClassifierFeatureResult.h"
 #include "nsContentUtils.h"
 #include "nsIChannel.h"
+#include "nsICookieJarSettings.h"
+#include "nsICookieService.h"
 #include "nsIHttpChannel.h"
 #include "nsIUrlClassifierExceptionList.h"
 #include "nsNetCID.h"
@@ -1124,11 +1126,25 @@ nsresult AntiTrackingChannelClassifierUtils::CheckChannelHelper(
       r, NS_DISPATCH_NORMAL);
 }
 
-// The annotation can't be deferred when the top-level URI comes from an
+// With BEHAVIOR_REJECT_TRACKER, the tracking annotation decides whether
+// unpartitioned cookies are attached to the request, and whether a service
+// worker intercepts a navigation or worker script load, so it can't be
+// deferred. Neither can it be when the top-level URI comes from an
 // about:blank document that may be gone by the time of the response.
 static bool ShouldDeferAnnotation(nsIChannel* aChannel) {
-  return StaticPrefs::privacy_trackingprotection_defer_annotation_enabled() &&
-         !UrlClassifierCommon::TopWindowURIDependsOnAboutBlank(aChannel);
+  if (!StaticPrefs::privacy_trackingprotection_defer_annotation_enabled()) {
+    return false;
+  }
+
+  if (UrlClassifierCommon::TopWindowURIDependsOnAboutBlank(aChannel)) {
+    return false;
+  }
+
+  nsCOMPtr<nsILoadInfo> loadInfo = aChannel->LoadInfo();
+  nsCOMPtr<nsICookieJarSettings> cookieJarSettings;
+  (void)loadInfo->GetCookieJarSettings(getter_AddRefs(cookieJarSettings));
+  return !cookieJarSettings || cookieJarSettings->GetCookieBehavior() !=
+                                   nsICookieService::BEHAVIOR_REJECT_TRACKER;
 }
 
 /* static */
