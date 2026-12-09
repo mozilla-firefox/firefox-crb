@@ -1523,11 +1523,23 @@ class SearchSuggestionsProvidersBuilderTest {
     @Test
     fun `GIVEN should show shortcuts suggestions WHEN configuring providers THEN add the top sites suggestion provider`() {
         every { components.settings } returns mockk(relaxed = true)
+        every { browsingModeManager.mode } returns BrowsingMode.Normal
         val state = getSearchProviderState(showShortcutsSuggestions = true)
 
         val result = builder.getProvidersToAdd(state)
 
         assertEquals(1, result.filterIsInstance<TopSitesSuggestionProvider>().size)
+    }
+
+    @Test
+    fun `GIVEN private browsing mode WHEN configuring providers THEN don't add the top sites suggestion provider`() {
+        every { components.settings } returns mockk(relaxed = true)
+        every { browsingModeManager.mode } returns BrowsingMode.Private
+        val state = getSearchProviderState(showShortcutsSuggestions = true)
+
+        val result = builder.getProvidersToAdd(state)
+
+        assertEquals(0, result.filterIsInstance<TopSitesSuggestionProvider>().size)
     }
 
     @Test

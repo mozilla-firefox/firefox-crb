@@ -455,6 +455,19 @@ class FenixSearchMiddlewareTest {
     }
 
     @Test
+    fun `GIVEN only shortcuts suggestions are enabled and private browsing mode WHEN search starts from a website THEN don't show search suggestions`() {
+        every { browsingModeManager.mode } returns BrowsingMode.Private
+        every { settings.shouldShowShortcutSuggestions } returns true
+
+        val store = startSearchFrom(createTab("https://mozilla.com", private = true))
+
+        assertTrue(store.state.searchStartedFromWebsite)
+        searchActionsCaptor.assertLastAction(SearchSuggestionsVisibilityUpdated::class) {
+            assertFalse(it.visible)
+        }
+    }
+
+    @Test
     fun `GIVEN only shortcuts suggestions are enabled WHEN search starts from an internal page THEN don't show search suggestions`() {
         every { settings.shouldShowShortcutSuggestions } returns true
 
