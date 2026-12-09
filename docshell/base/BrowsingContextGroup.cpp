@@ -397,8 +397,14 @@ void BrowsingContextGroup::Destroy() {
   mHosts.Clear();
   mSubscribers.Clear();
 
+  // A group can be destroyed and later released while a new group with the
+  // same ID has been registered. Only remove the entry if it is still ours.
   if (sBrowsingContextGroups) {
-    sBrowsingContextGroups->Remove(Id());
+    auto entry = sBrowsingContextGroups->Lookup(Id());
+    if (entry && entry.Data() == this) {
+      RefPtr<BrowsingContextGroup> self = std::move(entry.Data());
+      entry.Remove();
+    }
   }
 }
 
