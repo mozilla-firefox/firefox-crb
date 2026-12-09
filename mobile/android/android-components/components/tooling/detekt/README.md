@@ -24,7 +24,8 @@ Section `mozilla-rules`:
 
 Section `acorn-detekt-rules`:
 
-  - `HardcodedPaddingUsage` - check for usage of Acorn spacing tokens for padding in Kotlin files.
+  - `HardcodedPaddingUsage` - check for usage of Acorn spacing tokens for padding, `Spacer` sizes and
+    `Arrangement.spacedBy` in Kotlin files.
 
 ## License
 
