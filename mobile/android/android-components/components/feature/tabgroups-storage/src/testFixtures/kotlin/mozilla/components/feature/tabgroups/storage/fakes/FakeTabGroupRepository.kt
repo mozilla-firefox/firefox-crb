@@ -147,10 +147,22 @@ class FakeTabGroupRepository(
 
     override suspend fun deleteTabGroupAssignmentById(tabId: String) {
         deleteTabGroupAssignmentById.invoke(tabId)
+        removeAssignments(tabIds = setOf(tabId))
     }
 
     override suspend fun deleteTabGroupAssignmentsById(tabIds: List<String>) {
         deleteTabGroupAssignmentsById.invoke(tabIds)
+        removeAssignments(tabIds = tabIds.toSet())
+    }
+
+    private suspend fun removeAssignments(tabIds: Set<String>) {
+        tabGroupDataFlow.emit(
+            tabGroupDataFlow.value.copy(
+                tabGroups =
+                    tabGroupDataFlow.value.tabGroups.map { group -> group.copy(tabIds = group.tabIds - tabIds) },
+                tabGroupAssignments = tabGroupDataFlow.value.tabGroupAssignments - tabIds,
+            )
+        )
     }
 
     override suspend fun deleteAllTabGroupAssignmentsForGroup(tabGroupId: String) {
