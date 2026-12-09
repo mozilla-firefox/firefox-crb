@@ -150,6 +150,91 @@
       }))
   }, 'generateCertificate() with invalid type for expires should reject with TypeError');
 
+  const MS_PER_DAY = 24 * 60 * 60 * 1000;
+  const DEFAULT_EXPIRES = 30 * MS_PER_DAY;
+  const MAX_EXPIRES = 365 * MS_PER_DAY;
+
+  /*
+   *  4.9. generateCertificate(), step 2:
+   *    Let expires be a value of 2592000000 (30*24*60*60*1000)
+   */
+  promise_test(t => {
+    const start = Date.now();
+    return RTCPeerConnection.generateCertificate({
+      name: 'ECDSA',
+      namedCurve: 'P-256'
+    }).then(cert => {
+      assert_approx_equals(cert.expires, start + DEFAULT_EXPIRES, 1000);
+    })
+  }, 'generateCertificate() without expires parameter should expire in 30 days');
+
+  /*
+   *  4.9. generateCertificate(), step 3.4:
+   *    If expires is greater than 31536000000, set expires to 31536000000.
+   *    A user agent MAY further cap the value of expires.
+   */
+  promise_test(t => {
+    return RTCPeerConnection.generateCertificate({
+      name: 'ECDSA',
+      namedCurve: 'P-256',
+      expires: MAX_EXPIRES + MS_PER_DAY
+    }).then(cert => {
+      assert_less_than_equal(cert.expires, Date.now() + MAX_EXPIRES);
+    })
+  }, 'generateCertificate() with expires parameter over 365 days should be clamped');
+
+  /*
+   *  4.9.1. RTCCertificateExpiration Dictionary
+   *    dictionary RTCCertificateExpiration {
+   *      [EnforceRange] unsigned long long expires;
+   *    };
+   */
+  [2 ** 64, Infinity].forEach(expires => {
+    promise_test(t => {
+      return promise_rejects_js(t, TypeError,
+        RTCPeerConnection.generateCertificate({
+          name: 'ECDSA',
+          namedCurve: 'P-256',
+          expires
+        }))
+    }, `generateCertificate() with expires parameter ${expires} should reject with TypeError`);
+  });
+
+  /*
+   *  4.9. generateCertificate(), steps 4-5:
+   *    Let normalizedKeygenAlgorithm be the result of normalizing an algorithm
+   *    with an operation name of generateKey [...]
+   *    If the above normalization step fails with an error, return a promise
+   *    that is rejected with error.
+   */
+  promise_test(t => {
+    return promise_rejects_js(t, TypeError,
+      RTCPeerConnection.generateCertificate({
+        name: 'ECDSA'
+      }))
+  }, 'generateCertificate() with ECDSA parameters missing namedCurve should reject with TypeError');
+
+  promise_test(t => {
+    return promise_rejects_js(t, TypeError,
+      RTCPeerConnection.generateCertificate('ECDSA'))
+  }, 'generateCertificate() with ECDSA string algorithm should reject with TypeError');
+
+  /*
+   *  4.9. generateCertificate(), step 6:
+   *    In particular, normalizedKeygenAlgorithm MUST be an asymmetric algorithm
+   *    that can be used to produce a signature used to authenticate DTLS
+   *    connections.
+   */
+  [
+    { name: 'HMAC', hash: 'SHA-256' },
+    { name: 'AES-GCM', length: 128 }
+  ].forEach(keygenAlgorithm => {
+    promise_test(t =>
+      promise_rejects_dom(t, 'NotSupportedError',
+        RTCPeerConnection.generateCertificate(keygenAlgorithm)),
+      `generateCertificate() with symmetric ${keygenAlgorithm.name} algorithm should reject with NotSupportedError`);
+  });
+
   promise_test(t => {
     return RTCPeerConnection.generateCertificate({
       name: 'ECDSA',
