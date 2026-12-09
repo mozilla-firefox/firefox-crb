@@ -8731,17 +8731,19 @@ def needCx(returnType, arguments, extendedAttributes, considerTypes, static=Fals
             typeNeedsCx(returnType, True) or any(typeNeedsCx(a.type) for a in arguments)
         )
         or "implicitJSContext" in extendedAttributes
+        or "implicitJSObject" in extendedAttributes
     )
 
 
 def needScopeObject(
     returnType, arguments, extendedAttributes, isWrapperCached, considerTypes, isMember
 ):
-    """
+    """Whether the native call needs the unwrapped receiver.
+
     isMember should be true if we're dealing with an attribute
     annotated as [StoreInSlot].
     """
-    return (
+    return "implicitJSObject" in extendedAttributes or (
         considerTypes
         and not isWrapperCached
         and (

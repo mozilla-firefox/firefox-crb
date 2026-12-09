@@ -42,14 +42,16 @@ class StructuredCloneBlob final : public nsIMemoryReporter {
       const nsACString& aAnonymizedName, JS::Handle<JS::Value> aValue,
       JS::Handle<JSObject*> aTargetGlobal, ErrorResult& aRv);
 
-  void Deserialize(JSContext* aCx, JS::Handle<JSObject*> aTargetScope,
-                   bool aKeepData, JS::MutableHandle<JS::Value> aResult,
-                   ErrorResult& aRv);
+  void Deserialize(JSContext* aCx, JS::Handle<JSObject*> aReflector,
+                   JS::Handle<JSObject*> aTargetScope, bool aKeepData,
+                   JS::MutableHandle<JS::Value> aResult, ErrorResult& aRv);
 
   uint64_t DataSize() {
     return mHolder.isSome() && mHolder->HasData() ? mHolder->BufferData().Size()
                                                   : 0;
   }
+
+  size_t AssociatedBufferBytes() const { return mAssociatedBufferBytes; }
 
   nsISupports* GetParentObject() const { return nullptr; }
   JSObject* GetWrapper() const { return nullptr; }
@@ -78,6 +80,7 @@ class StructuredCloneBlob final : public nsIMemoryReporter {
   nsCString mName;
   nsCString mAnonymizedName;
   Maybe<Holder> mHolder;
+  size_t mAssociatedBufferBytes = 0;
 
   static already_AddRefed<StructuredCloneBlob> Create() {
     RefPtr<StructuredCloneBlob> holder = new StructuredCloneBlob();
@@ -85,6 +88,10 @@ class StructuredCloneBlob final : public nsIMemoryReporter {
     return holder.forget();
   }
 };
+
+inline size_t BindingJSObjectMallocBytes(StructuredCloneBlob* aBlob) {
+  return aBlob->AssociatedBufferBytes();
+}
 
 }  // namespace dom
 }  // namespace mozilla

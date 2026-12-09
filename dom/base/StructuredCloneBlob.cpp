@@ -4,11 +4,13 @@
 
 #include "mozilla/dom/StructuredCloneBlob.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <new>
 #include <utility>
 
+#include "js/MemoryFunctions.h"
 #include "js/StructuredClone.h"
 #include "js/Value.h"
 #include "js/Wrapper.h"
@@ -20,6 +22,7 @@
 #include "mozilla/dom/BlobImpl.h"
 #include "mozilla/dom/StructuredCloneHolderBinding.h"
 #include "mozilla/dom/StructuredCloneTags.h"
+#include "mozilla/mozalloc.h"
 #include "nsPrintfCString.h"
 #include "xpcpublic.h"
 
@@ -88,6 +91,7 @@ already_AddRefed<StructuredCloneBlob> StructuredCloneBlob::Constructor(
 }
 
 void StructuredCloneBlob::Deserialize(JSContext* aCx,
+                                      JS::Handle<JSObject*> aReflector,
                                       JS::Handle<JSObject*> aTargetScope,
                                       bool aKeepData,
                                       JS::MutableHandle<JS::Value> aResult,
@@ -115,6 +119,9 @@ void StructuredCloneBlob::Deserialize(JSContext* aCx,
   }
 
   if (!aKeepData) {
+    JS::RemoveAssociatedMemory(aReflector,
+                               std::exchange(mAssociatedBufferBytes, 0),
+                               JS::MemoryUse::DOMBinding);
     mHolder.reset();
   }
 
@@ -230,6 +237,11 @@ bool StructuredCloneBlob::Holder::WriteStructuredClone(
 bool StructuredCloneBlob::WrapObject(JSContext* aCx,
                                      JS::Handle<JSObject*> aGivenProto,
                                      JS::MutableHandle<JSObject*> aResult) {
+  MOZ_ASSERT(mHolder.isSome());
+  // Query the allocation size without marking it as reported to DMD.
+  // Fall back to the serialized size when allocator sizing is unavailable.
+  mAssociatedBufferBytes = std::max(
+      size_t(DataSize()), mHolder->SizeOfExcludingThis(moz_malloc_size_of));
   return StructuredCloneHolder_Binding::Wrap(aCx, this, aGivenProto, aResult);
 }
 

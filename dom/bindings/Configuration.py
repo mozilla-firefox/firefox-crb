@@ -929,6 +929,8 @@ class Descriptor(DescriptorProvider):
         else:
             self.implicitJSContext = desc.get("implicitJSContext", [])
         assert isinstance(self.implicitJSContext, list)
+        self.implicitJSObject = desc.get("implicitJSObject", [])
+        assert isinstance(self.implicitJSObject, list)
 
         self._binaryNames = {}
 
@@ -1043,6 +1045,10 @@ class Descriptor(DescriptorProvider):
         attrs = []
         if name in self.implicitJSContext:
             attrs.append("implicitJSContext")
+        if name in self.implicitJSObject:
+            assert member.isMethod() and not member.isStatic()
+            assert not self.interface.isJSImplemented()
+            attrs.append("implicitJSObject")
         if member.isMethod():
             if self.interface.isAsyncIteratorInterface() and name == "next":
                 attrs.append("implicitJSContext")
