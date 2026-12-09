@@ -15,6 +15,10 @@ internal interface HideableListItems {
     /** Index in the list of [CustomizeMenuItemKey.HIDDEN_TITLE]. */
     val hiddenTitleIndex: Int
 
+    /** Whether there is nothing to list yet, not even hidden items. */
+    val isEmpty: Boolean
+        get() = hiddenTitleIndex == 1 && hiddenKeys.isEmpty()
+
     /** Whether the list item with [key] is shown, above [CustomizeMenuItemKey.HIDDEN_TITLE]. */
     fun isShownKey(key: Any): Boolean
 
