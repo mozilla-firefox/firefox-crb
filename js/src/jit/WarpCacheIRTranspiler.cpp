@@ -215,6 +215,7 @@ class MOZ_RAII WarpCacheIRTranspiler : public WarpBuilderShared {
 
   // Returns either MConstant or MNurseryIndex. See WarpObjectField.
   MInstruction* objectStubField(uint32_t offset);
+  MInstruction* weakObjectStubField(uint32_t offset);
 
   const JSClass* classForGuardClassKind(GuardClassKind kind);
 
@@ -402,6 +403,20 @@ MInstruction* WarpCacheIRTranspiler::objectStubField(uint32_t offset) {
   }
 
   auto* ins = MConstant::NewObject(alloc(), field.toObject());
+  add(ins);
+  return ins;
+}
+
+MInstruction* WarpCacheIRTranspiler::weakObjectStubField(uint32_t offset) {
+  WarpObjectField field = WarpObjectField::fromData(readStubWord(offset));
+
+  if (field.isNurseryIndex()) {
+    auto* ins = MNurseryObject::New(alloc(), field.toNurseryIndex());
+    add(ins);
+    return ins;
+  }
+
+  auto* ins = MConstant::NewWeakObject(alloc(), field.toObject());
   add(ins);
   return ins;
 }

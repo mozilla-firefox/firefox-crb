@@ -1253,6 +1253,12 @@ MConstant* MConstant::NewObject(TempAllocator& alloc, JSObject* v) {
   return new (alloc) MConstant(v);
 }
 
+MConstant* MConstant::NewWeakObject(TempAllocator& alloc, JSObject* v) {
+  MConstant* mConstant = new (alloc) MConstant(v);
+  mConstant->setWeak();
+  return mConstant;
+}
+
 MConstant* MConstant::NewShape(TempAllocator& alloc, Shape* s) {
   return new (alloc) MConstant(s);
 }
