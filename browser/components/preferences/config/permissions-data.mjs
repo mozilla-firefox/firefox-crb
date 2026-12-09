@@ -838,3 +838,20 @@ SettingGroupManager.registerGroups({
     ],
   },
 });
+
+document.addEventListener(
+  "paneshown",
+  (/** @type {PaneShownEvent} */ event) => {
+    if (
+      event.detail.category == "panePermissionsData" &&
+      event.detail.subcategory == "notifications"
+    ) {
+      if (lazy.notificationsSectionEnabled) {
+        window.gotoPref("paneNotifications");
+        return;
+      }
+      window.gSubDialog.abortDialogs();
+      showPermissionExceptions({ permissionType: "desktop-notification" });
+    }
+  }
+);
