@@ -36,6 +36,7 @@
 #include "nsRect.h"
 #include "nsCocoaUtils.h"
 #include "nsCocoaWindow.h"
+#include "nsContentUtils.h"
 #include "nsCoord.h"
 #include "nsObjCExceptions.h"
 #include "nsWhitespaceTokenizer.h"
@@ -984,13 +985,33 @@ static bool ProvidesTitle(const Accessible* aAccessible, nsString& aName) {
     return nil;
   }
 
-  // Rename the Meta and Alt keys to the labels printed on Apple keyboards.
+  // Rename the Meta, Alt, and Enter keys to the localized labels printed on
+  // Apple keyboards.
   nsAutoString platformShortcut;
   auto processAndAppendKey = [&](const nsAString& aKey) {
     if (aKey.LowerCaseEqualsLiteral("meta")) {
-      platformShortcut.AppendLiteral("Command");
+      nsAutoString commandStr;
+      Accessible::TranslateString("a11y-key-command"_ns, commandStr);
+      if (commandStr.IsEmpty()) {
+        commandStr.AssignLiteral(u"Command");
+      }
+      platformShortcut.Append(commandStr);
     } else if (aKey.LowerCaseEqualsLiteral("alt")) {
-      platformShortcut.AppendLiteral("Option");
+      nsAutoString optionStr;
+      Accessible::TranslateString("a11y-key-option"_ns, optionStr);
+      if (optionStr.IsEmpty()) {
+        optionStr.AssignLiteral(u"Option");
+      }
+      platformShortcut.Append(optionStr);
+    } else if (aKey.LowerCaseEqualsLiteral("enter")) {
+      nsAutoString returnStr;
+      if (NS_FAILED(nsContentUtils::FormatFluentString(
+              dom::FluentResourceFile::TOOLKIT_KEYS, "keyboard-key-return"_ns,
+              {}, returnStr)) ||
+          returnStr.IsEmpty()) {
+        returnStr.AssignLiteral(u"Return");
+      }
+      platformShortcut.Append(returnStr);
     } else {
       platformShortcut.Append(aKey);
     }
