@@ -155,65 +155,100 @@
     <ID>ForbiddenSuppress:WorkManagerSyncManager.kt$WorkManagerSyncWorker$@Suppress("LongMethod", "CyclomaticComplexMethod")</ID>
     <ID>HardcodedPaddingUsage:AcornColorGrid.kt$(all = 12.dp)</ID>
     <ID>HardcodedPaddingUsage:AcornColorGrid.kt$(all = 8.dp)</ID>
+    <ID>HardcodedPaddingUsage:AcornColorGrid.kt$height(16.dp)</ID>
+    <ID>HardcodedPaddingUsage:AcornColorGrid.kt$height(4.dp)</ID>
+    <ID>HardcodedPaddingUsage:AcornColorGrid.kt$spacedBy(12.dp)</ID>
+    <ID>HardcodedPaddingUsage:AcornColorGrid.kt$spacedBy(CONTAINER_GUTTER.dp)</ID>
+    <ID>HardcodedPaddingUsage:AcornColorGrid.kt$width(16.dp)</ID>
     <ID>HardcodedPaddingUsage:AcornElevation.kt$(all = 12.dp)</ID>
     <ID>HardcodedPaddingUsage:AcornElevation.kt$(horizontal = 16.dp, vertical = 4.dp)</ID>
+    <ID>HardcodedPaddingUsage:AcornElevation.kt$spacedBy(space = 16.dp)</ID>
     <ID>HardcodedPaddingUsage:AcornShapes.kt$(16.dp)</ID>
     <ID>HardcodedPaddingUsage:AcornShapes.kt$(vertical = 8.dp)</ID>
+    <ID>HardcodedPaddingUsage:AcornShapes.kt$width(16.dp)</ID>
     <ID>HardcodedPaddingUsage:AcornTypography.kt$(all = 8.dp)</ID>
     <ID>HardcodedPaddingUsage:AcornTypography.kt$(bottom = 8.dp)</ID>
+    <ID>HardcodedPaddingUsage:AcornTypography.kt$height(4.dp)</ID>
+    <ID>HardcodedPaddingUsage:AcornTypography.kt$size(8.dp)</ID>
+    <ID>HardcodedPaddingUsage:AddressSaveDialogContent.kt$height(20.dp)</ID>
+    <ID>HardcodedPaddingUsage:AddressSaveDialogContent.kt$spacedBy(4.dp)</ID>
+    <ID>HardcodedPaddingUsage:AddressSaveDialogContent.kt$width(12.dp)</ID>
+    <ID>HardcodedPaddingUsage:AddressSaveDialogContent.kt$width(8.dp)</ID>
     <ID>HardcodedPaddingUsage:AnimatedPillButton.kt$(horizontal = 4.dp)</ID>
     <ID>HardcodedPaddingUsage:AnimatedPillButton.kt$(horizontal = 8.dp)</ID>
+    <ID>HardcodedPaddingUsage:AnimatedPillButton.kt$width(4.dp)</ID>
     <ID>HardcodedPaddingUsage:AnimationLayer.kt$(16.dp)</ID>
     <ID>HardcodedPaddingUsage:BadgedIcon.kt$(16.dp)</ID>
+    <ID>HardcodedPaddingUsage:BadgedIcon.kt$spacedBy(16.dp)</ID>
     <ID>HardcodedPaddingUsage:BannerScreen.kt$(horizontal = 16.dp)</ID>
     <ID>HardcodedPaddingUsage:BannerScreen.kt$(vertical = 16.dp)</ID>
+    <ID>HardcodedPaddingUsage:BannerScreen.kt$spacedBy(16.dp)</ID>
     <ID>HardcodedPaddingUsage:BrowserEditToolbar.kt$(all = 8.dp)</ID>
     <ID>HardcodedPaddingUsage:Button.kt$(16.dp)</ID>
+    <ID>HardcodedPaddingUsage:Button.kt$spacedBy(16.dp)</ID>
     <ID>HardcodedPaddingUsage:ButtonsScreen.kt$(horizontal = 16.dp)</ID>
     <ID>HardcodedPaddingUsage:ButtonsScreen.kt$(vertical = 16.dp)</ID>
+    <ID>HardcodedPaddingUsage:ButtonsScreen.kt$spacedBy(16.dp)</ID>
     <ID>HardcodedPaddingUsage:CFRPopupContent.kt$( end = if (showDismissButton) 24.dp else 16.dp // 8.dp extra padding to the "X" icon )</ID>
     <ID>HardcodedPaddingUsage:CFRPopupContent.kt$( start = 16.dp, top = 16.dp + if (indicatorDirection == CFRPopup.IndicatorDirection.UP) { CFRPopup.DEFAULT_INDICATOR_HEIGHT.dp } else { 0.dp }, end = 16.dp, bottom = 16.dp + if (indicatorDirection == CFRPopup.IndicatorDirection.DOWN) { CFRPopup.DEFAULT_INDICATOR_HEIGHT.dp } else { 0.dp }, )</ID>
     <ID>HardcodedPaddingUsage:CFRPopupContent.kt$(end = 6.dp)</ID>
     <ID>HardcodedPaddingUsage:CFRPopupContent.kt$(top = if (indicatorDirection == CFRPopup.IndicatorDirection.UP) 9.dp else 0.dp)</ID>
+    <ID>HardcodedPaddingUsage:CFRPopupContent.kt$height(8.dp)</ID>
+    <ID>HardcodedPaddingUsage:CFRTooltip.kt$size(8.dp)</ID>
     <ID>HardcodedPaddingUsage:CheckmarkBadge.kt$(8.dp)</ID>
     <ID>HardcodedPaddingUsage:ColorsScreen.kt$(16.dp)</ID>
     <ID>HardcodedPaddingUsage:ColorsScreen.kt$(horizontal = 16.dp)</ID>
     <ID>HardcodedPaddingUsage:ColorsScreen.kt$(vertical = 16.dp)</ID>
+    <ID>HardcodedPaddingUsage:ColorsScreen.kt$spacedBy(16.dp)</ID>
+    <ID>HardcodedPaddingUsage:ColorsScreen.kt$spacedBy(8.dp)</ID>
     <ID>HardcodedPaddingUsage:ComponentListScreen.kt$(all = 16.dp)</ID>
     <ID>HardcodedPaddingUsage:ContentTooLongError.kt$(end = 8.dp)</ID>
     <ID>HardcodedPaddingUsage:DownloadError.kt$(end = 8.dp)</ID>
     <ID>HardcodedPaddingUsage:DownloadProgress.kt$(8.dp)</ID>
+    <ID>HardcodedPaddingUsage:DropdownMenu.kt$size(24.dp)</ID>
     <ID>HardcodedPaddingUsage:EmailMaskPrompt.kt$(horizontal = 12.dp)</ID>
     <ID>HardcodedPaddingUsage:EmailMaskPrompt.kt$(horizontal = 12.dp, vertical = 8.dp)</ID>
     <ID>HardcodedPaddingUsage:EmailMaskPrompt.kt$(horizontal = 16.dp)</ID>
+    <ID>HardcodedPaddingUsage:EmailMaskPrompt.kt$size(8.dp)</ID>
     <ID>HardcodedPaddingUsage:FlightSuggestion.kt$( bottom = 4.dp, top = if (airlineName == null) 8.dp else 4.dp, )</ID>
     <ID>HardcodedPaddingUsage:FlightSuggestion.kt$(end = 16.dp)</ID>
     <ID>HardcodedPaddingUsage:FlightSuggestion.kt$(horizontal = 8.dp)</ID>
     <ID>HardcodedPaddingUsage:FloatingActionButton.kt$(16.dp)</ID>
+    <ID>HardcodedPaddingUsage:FloatingActionButton.kt$width(12.dp)</ID>
     <ID>HardcodedPaddingUsage:FontSizeSlider.kt$(16.dp)</ID>
     <ID>HardcodedPaddingUsage:FontSizeSlider.kt$(6.dp)</ID>
     <ID>HardcodedPaddingUsage:FontSizeSlider.kt$(start = 8.dp)</ID>
     <ID>HardcodedPaddingUsage:FontSizeSlider.kt$(vertical = 6.dp)</ID>
+    <ID>HardcodedPaddingUsage:FontSizeSlider.kt$height(12.dp)</ID>
     <ID>HardcodedPaddingUsage:FullDisplayToolbar.kt$( start = when (browserActionsStart.isEmpty()) { true -&gt; TOOLBAR_PADDING_DP.dp false -&gt; NO_TOOLBAR_PADDING_DP.dp }, top = TOOLBAR_PADDING_DP.dp, end = when (browserActionsEnd.isEmpty()) { true -&gt; TOOLBAR_PADDING_DP.dp false -&gt; NO_TOOLBAR_PADDING_DP.dp }, bottom = when (gravity) { Top -&gt; TOOLBAR_PADDING_DP Bottom -&gt; if (browserActionsEnd.isEmpty()) NO_TOOLBAR_PADDING_DP else TOOLBAR_PADDING_DP }.dp, )</ID>
     <ID>HardcodedPaddingUsage:FullDisplayToolbar.kt$( start = when (pageActionsStart.isEmpty()) { true -&gt; TOOLBAR_PADDING_DP.dp false -&gt; NO_TOOLBAR_PADDING_DP.dp }, top = NO_TOOLBAR_PADDING_DP.dp, end = when (pageActionsEnd.isEmpty()) { true -&gt; TOOLBAR_PADDING_DP.dp false -&gt; NO_TOOLBAR_PADDING_DP.dp }, bottom = NO_TOOLBAR_PADDING_DP.dp, )</ID>
     <ID>HardcodedPaddingUsage:IconButton.kt$(all = 16.dp)</ID>
+    <ID>HardcodedPaddingUsage:IconButton.kt$spacedBy(4.dp)</ID>
     <ID>HardcodedPaddingUsage:IconsScreen.kt$(horizontal = 12.dp)</ID>
     <ID>HardcodedPaddingUsage:IconsScreen.kt$(horizontal = 16.dp, vertical = 12.dp)</ID>
     <ID>HardcodedPaddingUsage:IconsScreen.kt$(horizontal = 16.dp, vertical = 8.dp)</ID>
     <ID>HardcodedPaddingUsage:IconsScreen.kt$(vertical = 8.dp)</ID>
+    <ID>HardcodedPaddingUsage:IconsScreen.kt$spacedBy(12.dp)</ID>
+    <ID>HardcodedPaddingUsage:IconsScreen.kt$spacedBy(8.dp)</ID>
     <ID>HardcodedPaddingUsage:IdentityCredentialItem.kt$(horizontal = 16.dp, vertical = 6.dp)</ID>
+    <ID>HardcodedPaddingUsage:IdentityCredentialItem.kt$size(24.dp)</ID>
     <ID>HardcodedPaddingUsage:InfoCard.kt$(all = 16.dp)</ID>
+    <ID>HardcodedPaddingUsage:InfoCard.kt$height(16.dp)</ID>
     <ID>HardcodedPaddingUsage:InfoCardContainer.kt$(16.dp)</ID>
+    <ID>HardcodedPaddingUsage:InfoCardContainer.kt$height(16.dp)</ID>
     <ID>HardcodedPaddingUsage:InfoError.kt$(end = 8.dp)</ID>
     <ID>HardcodedPaddingUsage:LinkText.kt$(16.dp)</ID>
     <ID>HardcodedPaddingUsage:LoginPickerView.kt$(horizontal = 16.dp)</ID>
     <ID>HardcodedPaddingUsage:LoginPickerView.kt$(start = 64.dp, top = 8.dp, end = 8.dp, bottom = 8.dp)</ID>
     <ID>HardcodedPaddingUsage:LoginPickerView.kt$(vertical = 48.dp)</ID>
+    <ID>HardcodedPaddingUsage:LoginPickerView.kt$width(24.dp)</ID>
     <ID>HardcodedPaddingUsage:NavigationBar.kt$(horizontal = 12.dp)</ID>
     <ID>HardcodedPaddingUsage:NovaColorsPreview.kt$(16.dp)</ID>
     <ID>HardcodedPaddingUsage:NovaColorsPreview.kt$(24.dp)</ID>
     <ID>HardcodedPaddingUsage:NovaColorsPreview.kt$(bottom = 12.dp)</ID>
     <ID>HardcodedPaddingUsage:PagerIndicator.kt$(32.dp)</ID>
+    <ID>HardcodedPaddingUsage:PagerIndicator.kt$height(16.dp)</ID>
+    <ID>HardcodedPaddingUsage:PagerIndicator.kt$height(8.dp)</ID>
     <ID>HardcodedPaddingUsage:PasswordGeneratorDialogBottomSheet.kt$(16.dp)</ID>
     <ID>HardcodedPaddingUsage:PasswordGeneratorDialogBottomSheet.kt$(4.dp)</ID>
     <ID>HardcodedPaddingUsage:PasswordGeneratorDialogBottomSheet.kt$(8.dp)</ID>
@@ -221,18 +256,29 @@
     <ID>HardcodedPaddingUsage:PasswordGeneratorDialogBottomSheet.kt$(horizontal = 12.dp, vertical = 16.dp)</ID>
     <ID>HardcodedPaddingUsage:PasswordGeneratorDialogBottomSheet.kt$(start = 40.dp, top = 0.dp, end = 12.dp, bottom = 16.dp)</ID>
     <ID>HardcodedPaddingUsage:PasswordGeneratorDialogBottomSheet.kt$(start = 40.dp, top = 8.dp, end = 12.dp, bottom = 8.dp)</ID>
+    <ID>HardcodedPaddingUsage:PasswordGeneratorDialogBottomSheet.kt$spacedBy(4.dp)</ID>
+    <ID>HardcodedPaddingUsage:PasswordGeneratorDialogBottomSheet.kt$spacedBy(4.dp, Alignment.End)</ID>
     <ID>HardcodedPaddingUsage:PasswordGeneratorPrompt.kt$(horizontal = 16.dp)</ID>
+    <ID>HardcodedPaddingUsage:PasswordGeneratorPrompt.kt$width(24.dp)</ID>
     <ID>HardcodedPaddingUsage:PopupToMenuItemsMapper.kt$(horizontal = 16.dp)</ID>
+    <ID>HardcodedPaddingUsage:PopupToMenuItemsMapper.kt$width(20.dp)</ID>
     <ID>HardcodedPaddingUsage:RadioButton.kt$(16.dp)</ID>
     <ID>HardcodedPaddingUsage:RadioButton.kt$(horizontal = 16.dp)</ID>
     <ID>HardcodedPaddingUsage:RichText.kt$(horizontal = 16.dp)</ID>
+    <ID>HardcodedPaddingUsage:RichText.kt$spacedBy(8.dp)</ID>
+    <ID>HardcodedPaddingUsage:RightClickable.kt$size(20.dp)</ID>
     <ID>HardcodedPaddingUsage:SearchBar.kt$(horizontal = 16.dp, vertical = 8.dp)</ID>
     <ID>HardcodedPaddingUsage:SearchSelector.kt$(horizontal = 4.dp)</ID>
+    <ID>HardcodedPaddingUsage:SearchSelector.kt$width(4.dp)</ID>
     <ID>HardcodedPaddingUsage:SelectAccountDialog.kt$(16.dp)</ID>
     <ID>HardcodedPaddingUsage:SelectAccountDialog.kt$(horizontal = 16.dp)</ID>
+    <ID>HardcodedPaddingUsage:SelectAccountDialog.kt$height(16.dp)</ID>
+    <ID>HardcodedPaddingUsage:SelectAccountDialog.kt$width(4.dp)</ID>
     <ID>HardcodedPaddingUsage:SelectProviderDialog.kt$(16.dp)</ID>
     <ID>HardcodedPaddingUsage:SelectProviderDialog.kt$(horizontal = 16.dp)</ID>
+    <ID>HardcodedPaddingUsage:SelectProviderDialog.kt$height(16.dp)</ID>
     <ID>HardcodedPaddingUsage:SnackbarScreen.kt$(16.dp)</ID>
+    <ID>HardcodedPaddingUsage:SnackbarScreen.kt$spacedBy(16.dp)</ID>
     <ID>HardcodedPaddingUsage:SportSuggestion.kt$(horizontal = 8.dp)</ID>
     <ID>HardcodedPaddingUsage:StockSuggestion.kt$(end = 16.dp)</ID>
     <ID>HardcodedPaddingUsage:StockSuggestion.kt$(start = 8.dp)</ID>
@@ -242,9 +288,14 @@
     <ID>HardcodedPaddingUsage:Suggestion.kt$(top = 22.dp, start = 14.dp)</ID>
     <ID>HardcodedPaddingUsage:Suggestion.kt$(top = 8.dp)</ID>
     <ID>HardcodedPaddingUsage:SummarizingContent.kt$(top = 80.dp)</ID>
+    <ID>HardcodedPaddingUsage:SummarizingContent.kt$spacedBy(10.dp)</ID>
+    <ID>HardcodedPaddingUsage:SummaryContentLoaded.kt$width(8.dp)</ID>
     <ID>HardcodedPaddingUsage:Tab.kt$(8.dp)</ID>
+    <ID>HardcodedPaddingUsage:TabCounter.kt$spacedBy(4.dp)</ID>
     <ID>HardcodedPaddingUsage:TabCounterButton.kt$(16.dp)</ID>
+    <ID>HardcodedPaddingUsage:TabCounterButton.kt$spacedBy(8.dp)</ID>
     <ID>HardcodedPaddingUsage:TextField.kt$(8.dp)</ID>
+    <ID>HardcodedPaddingUsage:TextFieldDecorations.kt$width(12.dp)</ID>
     <ID>HardcodedPaddingUsage:TrailingIconScope.kt$(8.dp)</ID>
     <ID>LongMethod:DefaultErrorStringsProvider.kt$DefaultErrorStringsProvider$override fun errorStringsFor(context: Context, errorType: ErrorType, uri: String?): ErrorStrings</ID>
     <ID>LongMethod:ExternalAppBrowserFragment.kt$ExternalAppBrowserFragment$override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View</ID>
