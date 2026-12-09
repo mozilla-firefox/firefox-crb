@@ -317,9 +317,26 @@ class ImageAnalzer:
         )
         cv2.imwrite(
             save_image_location,
-            self.get_image(compare_to_end_frame, cropped=False, bw=False),
+            self.draw_crop_region(
+                self.get_image(compare_to_end_frame, cropped=False, bw=False)
+            ),
         )
         return compare_to_end_frame
+
+    def draw_crop_region(self, frame):
+        # The border is drawn just outside the compared region so the pixels
+        # used by the comparisons stay unchanged.
+        right = int(self.width) - CROP_RIGHT - 1
+        bottom = int(self.height) - CROP_BOTTOM - 1
+        for offset in range(1, 4):
+            cv2.rectangle(
+                frame,
+                (CROP_LEFT - offset, CROP_TOP - offset),
+                (right + offset, bottom + offset),
+                (0, 0, 255),
+                1,
+            )
+        return frame
 
     def get_time_from_frame_num(self, frame_num):
         self.video.set(cv2.CAP_PROP_POS_FRAMES, frame_num)
