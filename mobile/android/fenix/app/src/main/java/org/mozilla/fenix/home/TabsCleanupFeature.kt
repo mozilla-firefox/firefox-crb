@@ -24,7 +24,6 @@ import org.mozilla.fenix.browser.browsingmode.BrowsingModeManager
 import org.mozilla.fenix.components.usecases.FenixBrowserUseCases
 import org.mozilla.fenix.ext.actualInactiveTabs
 import org.mozilla.fenix.ext.components
-import org.mozilla.fenix.ext.removeAllActiveNormalTabs
 import org.mozilla.fenix.ext.tabClosedUndoMessage
 import org.mozilla.fenix.ext.tabsClosedUndoMessage
 import org.mozilla.fenix.home.HomeScreenViewModel.Companion.ALL_ACTIVE_NORMAL_TABS
@@ -44,7 +43,8 @@ import org.mozilla.fenix.utils.getUndoDelay
  * @param navController [NavController] used for navigation.
  * @param tabsUseCases The [TabsUseCases] instance to perform tab actions.
  * @param fenixBrowserUseCases [FenixBrowserUseCases] used for adding new homepage tabs.
- * @param tabDataCoordinator [TabDataCoordinator] used to check whether the inactive tabs feature is enabled.
+ * @param tabDataCoordinator [TabDataCoordinator] used to check whether the inactive tabs feature is enabled, and for
+ *   removing tabs while accounting for tab groups.
  * @param settings [Settings] used to check the application shared preferences.
  * @param snackbarHostState The [SnackbarHostState] used to display snackbars.
  * @param viewLifecycleScope The [CoroutineScope] to use for launching coroutines.
@@ -137,11 +137,10 @@ class TabsCleanupFeature(
 
     private fun removeAllNormalTabs(): Int = browserStore.state.normalTabs.size.also { tabsUseCases.removeNormalTabs() }
 
-    private fun removeAllActiveNormalTabs(): Int =
-        tabsUseCases.removeAllActiveNormalTabs(
-            state = browserStore.state,
-            inactiveTabsEnabled = inactiveTabsEnabled,
-        )
+    private fun removeAllActiveNormalTabs(): Int {
+        val result = tabDataCoordinator.closeAllNormalTabs(includeInactiveTabs = false)
+        return result.removedTabCount
+    }
 
     private fun removeTabAndShowSnackbar(sessionId: String) {
         val tab = browserStore.state.findTab(sessionId) ?: return
