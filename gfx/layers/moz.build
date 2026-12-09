@@ -312,6 +312,7 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "android":
         "AndroidImageReader.h",
         "AndroidSurfaceControl.h",
         "AndroidSurfaceControlSubmitter.h",
+        "NativeLayerAndroid.h",
         "NativeLayerAndroidSurfaceProducer.h",
         "SurfacePoolAndroid.h",
     ]
@@ -324,6 +325,7 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "android":
         "apz/src/AndroidAPZ.cpp",
         "apz/src/AndroidFlingPhysics.cpp",
         "apz/src/AndroidVelocityTracker.cpp",
+        "NativeLayerAndroid.cpp",
         "NativeLayerAndroidSurfaceProducer.cpp",
         "SurfacePoolAndroid.cpp",
     ]
