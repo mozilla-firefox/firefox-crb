@@ -2100,33 +2100,47 @@ void TrackBuffersManager::ProcessFrames(TrackBuffer& aSamples,
     TimeUnit sampleTime = sample->mTime;
     TimeUnit sampleTimecode = sample->mTimecode;
     TimeUnit sampleDuration = sample->mDuration;
-    // Keep the timestamp, set by js, in the time base of the container.
-    TimeUnit timestampOffset =
-        mSourceBufferAttributes->GetTimestampOffset().ToBase(sample->mTime);
 
     TimeUnit intervalStart;
     TimeUnit intervalEnd;
     TimeUnit decodeTimestamp;
 
-    if (mSourceBufferAttributes->mGenerateTimestamps) {
-      intervalStart = timestampOffset;
-      intervalEnd = timestampOffset + sampleDuration;
-      decodeTimestamp = timestampOffset;
-    } else {
-      intervalStart = timestampOffset + sampleTime;
-      intervalEnd = timestampOffset + sampleTime + sampleDuration;
-      decodeTimestamp = timestampOffset + sampleTimecode;
-    }
+    const auto& attributes = *mSourceBufferAttributes;
+    // Returns false if the timestamps cannot be represented in the time base of
+    // the coded frame: they overflow, or saturate to infinity.
+    auto applyTimestampOffset = [&]() {
+      auto isFinite = [](const TimeUnit& aTime) {
+        return aTime.IsValid() && !aTime.IsInfinite();
+      };
+      // Keep the timestamp, set by js, in the time base of the container.
+      TimeUnit timestampOffset =
+          attributes.GetTimestampOffset().ToBase(sample->mTime);
+      if (!isFinite(timestampOffset)) {
+        SAMPLE_DEBUG("Skipping sample with timestampOffset out of range ({})",
+                     timestampOffset.ToString().get());
+        return false;
+      }
 
-    if (!intervalStart.IsValid() || !intervalEnd.IsValid() ||
-        !decodeTimestamp.IsValid()) {
+      const bool generateTimestamps = attributes.mGenerateTimestamps;
+      intervalStart =
+          generateTimestamps ? timestampOffset : timestampOffset + sampleTime;
+      decodeTimestamp = generateTimestamps ? timestampOffset
+                                           : timestampOffset + sampleTimecode;
+      intervalEnd = isFinite(intervalStart) ? intervalStart + sampleDuration
+                                            : TimeUnit::Invalid();
+      if (isFinite(intervalStart) && isFinite(intervalEnd) &&
+          isFinite(decodeTimestamp)) {
+        return true;
+      }
       SAMPLE_DEBUG(
-          "Skipping sample with invalid timestamp after applying offset "
-          "(intervalStart valid: {}, intervalEnd valid: {}, decodeTimestamp "
-          "valid: {})",
-          intervalStart.IsValid() ? "yes" : "no",
-          intervalEnd.IsValid() ? "yes" : "no",
-          decodeTimestamp.IsValid() ? "yes" : "no");
+          "Skipping sample with timestamp out of range after applying offset "
+          "(intervalStart: {}, intervalEnd: {}, decodeTimestamp: {})",
+          intervalStart.ToString().get(), intervalEnd.ToString().get(),
+          decodeTimestamp.ToString().get());
+      return false;
+    };
+
+    if (!applyTimestampOffset()) {
       continue;
     }
 
@@ -2149,10 +2163,19 @@ void TrackBuffersManager::ProcessFrames(TrackBuffer& aSamples,
     // is less than last decode timestamp: OR If last decode timestamp for track
     // buffer is set and the difference between decode timestamp and last decode
     // timestamp is greater than 2 times last frame duration:
-    if (needDiscontinuityCheck && trackBuffer.mLastDecodeTimestamp.isSome() &&
-        (decodeTimestamp < trackBuffer.mLastDecodeTimestamp.ref() ||
-         (decodeTimestamp - trackBuffer.mLastDecodeTimestamp.ref() >
-          trackBuffer.mLongestFrameDuration * 2))) {
+    bool discontinuity = false;
+    if (needDiscontinuityCheck && trackBuffer.mLastDecodeTimestamp.isSome()) {
+      const TimeUnit& lastDecodeTimestamp =
+          trackBuffer.mLastDecodeTimestamp.ref();
+      if (decodeTimestamp < lastDecodeTimestamp) {
+        discontinuity = true;
+      } else {
+        const TimeUnit gap = decodeTimestamp - lastDecodeTimestamp;
+        const TimeUnit maxGap = trackBuffer.mLongestFrameDuration * 2;
+        discontinuity = !gap.IsValid() || (maxGap.IsValid() && gap > maxGap);
+      }
+    }
+    if (discontinuity) {
       if (profiler_thread_is_being_profiled_for_markers()) {
         PROFILER_MARKER_UNTYPED("Discontinuity detected", MEDIA_PLAYBACK);
       }
@@ -2197,17 +2220,10 @@ void TrackBuffersManager::ProcessFrames(TrackBuffer& aSamples,
       if (appendMode == SourceBufferAppendMode::Sequence) {
         // mSourceBufferAttributes->GetTimestampOffset() was modified during
         // CheckSequenceDiscontinuity. We need to update our variables.
-        timestampOffset =
-            mSourceBufferAttributes->GetTimestampOffset().ToBase(sample->mTime);
-        sampleInterval =
-            mSourceBufferAttributes->mGenerateTimestamps
-                ? TimeInterval(timestampOffset,
-                               timestampOffset + sampleDuration)
-                : TimeInterval(timestampOffset + sampleTime,
-                               timestampOffset + sampleTime + sampleDuration);
-        decodeTimestamp = mSourceBufferAttributes->mGenerateTimestamps
-                              ? timestampOffset
-                              : timestampOffset + sampleTimecode;
+        if (!applyTimestampOffset()) {
+          continue;
+        }
+        sampleInterval = TimeInterval(intervalStart, intervalEnd);
       }
       trackBuffer.mNeedRandomAccessPoint = false;
       needDiscontinuityCheck = false;
@@ -2561,7 +2577,8 @@ void TrackBuffersManager::EndFramesAtNextPresentation(TrackData& aTrackData,
       return false;
     }
     const TimeUnit step = later - earlier;
-    return step.IsValid() && step <= maxDecodeStep;
+    return step.IsValid() &&
+           (!maxDecodeStep.IsValid() || step <= maxDecodeStep);
   };
   uint32_t begin = aStart;
   while (begin > 0 && aStart - begin < kMaxReorderedFrames &&

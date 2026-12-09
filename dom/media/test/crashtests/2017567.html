@@ -39,6 +39,12 @@ const CASES = [
                      (FRAME_COUNT + 0.5) * FRAME_DURATION_TICKS / INIT_TIMESCALE,
     mediaSegmentCount: 2,
   },
+  // timestampOffset saturates to infinity in the time base of the coded
+  // frames.
+  ...["segments", "sequence"].map(mode => ({
+    mode,
+    timestampOffset: 1.01 * 2 ** 63 / INIT_TIMESCALE,
+  })),
 ];
 
 function b64(s) {
