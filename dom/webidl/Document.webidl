@@ -415,6 +415,12 @@ partial interface Document {
   [Func="Document::CallerIsSystemPrincipalOrWebCompatAddon"]
   readonly attribute boolean inAndroidPipMode;
 
+  // While set, script elements prepared in this document ignore async
+  // (including the implicit async of script-inserted scripts), as if the
+  // attribute was absent.
+  [Func="Document::CallerIsSystemPrincipalOrWebCompatAddon"]
+  attribute boolean ignoreScriptAsync;
+
   // The principal to use for the storage area of this document
   [ChromeOnly]
   readonly attribute Principal effectiveStoragePrincipal;

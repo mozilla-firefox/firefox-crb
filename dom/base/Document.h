@@ -2498,6 +2498,9 @@ class Document : public nsINode,
   /* Returns true if we're currently in Android's PiP mode. */
   bool InAndroidPipMode() const;
 
+  bool IgnoreScriptAsync() const { return mIgnoreScriptAsync; }
+  void SetIgnoreScriptAsync(bool aIgnore) { mIgnoreScriptAsync = aIgnore; }
+
   /**
    * Returns the prototype the document was created from, or null if it was not
    * created from a prototype.
@@ -5606,6 +5609,9 @@ class Document : public nsINode,
   // Whether the selection was set more recently than the last focused
   // element was focused. Used for determining focus navigation starting point.
   bool mSelectionMoreRecentThanFocus : 1;
+
+  // Set by the webcompat addon to make scripts ignore async.
+  bool mIgnoreScriptAsync : 1;
 
   // The fingerprinting protections overrides for this document. The value will
   // override the default enabled fingerprinting protections for this document.
