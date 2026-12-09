@@ -846,6 +846,18 @@ TEST(MoofParser, CompositionGapClosedWithinMoof)
   }
 }
 
+// Enables media.mp4.frame-ends-across-fragments.enabled, which is on only in
+// Nightly, for the lifetime of the object.
+class AutoEnableFrameEndsAcrossFragments {
+ public:
+  AutoEnableFrameEndsAcrossFragments() { Preferences::SetBool(kPref, true); }
+  ~AutoEnableFrameEndsAcrossFragments() { Preferences::ClearUser(kPref); }
+
+ private:
+  static constexpr const char* kPref =
+      "media.mp4.frame-ends-across-fragments.enabled";
+};
+
 // The bound is the longest duration of the moof. The file is the one of
 // CompositionGapFilledByNextMoof, except that the frame at 1024 has a duration
 // of 7680 ticks. The bound is then 7680, so in moof 1 alone that frame covers
@@ -856,6 +868,7 @@ TEST(MoofParser, CompositionGapClosedWithinMoof)
 //   with moof 2        [ I ] [ B ][ B ] [ P ]
 TEST(MoofParser, CompositionGapBoundRaisedByLongSample)
 {
+  AutoEnableFrameEndsAcrossFragments pref;
   nsTArray<uint8_t> buffer =
       ReadTestFile("test_case_1955763-long-sample-duration.mp4");
   ASSERT_FALSE(buffer.IsEmpty());
@@ -901,6 +914,7 @@ TEST(MoofParser, CompositionGapBoundRaisedByLongSample)
 //   moof 2              [blu]                [grn]
 TEST(MoofParser, SampleEndsInNextMoof)
 {
+  AutoEnableFrameEndsAcrossFragments pref;
   nsTArray<uint8_t> buffer = ReadTestFile("test_case_1955763-long-frame.mp4");
   ASSERT_FALSE(buffer.IsEmpty());
   RefPtr<ByteStream> stream =
