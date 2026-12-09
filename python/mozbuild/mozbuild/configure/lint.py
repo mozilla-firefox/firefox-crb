@@ -74,7 +74,6 @@ class LintSandbox(ConfigureSandbox):
         environ = environ or {}
         argv = argv or []
         self._wrapped = {}
-        self._has_imports = set()
         self._bool_options = []
         self._bool_func_options = []
         self.set_configs = {}
@@ -488,15 +487,6 @@ class LintSandbox(ConfigureSandbox):
 
         self._templates.add(wrapper)
         return wrapper
-
-    def imports_impl(self, _import, _from=None, _as=None):
-        wrapper = super().imports_impl(_import, _from=_from, _as=_as)
-
-        def decorator(func):
-            self._has_imports.add(func)
-            return wrapper(func)
-
-        return decorator
 
     def _prepare_function(self, func, update_globals=None):
         wrapped = super()._prepare_function(func, update_globals)
