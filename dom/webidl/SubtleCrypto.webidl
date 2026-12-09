@@ -279,6 +279,12 @@ partial interface SubtleCrypto {
   Promise<ArrayBuffer> decapsulateBits(AlgorithmIdentifier decapsulationAlgorithm,
                                        CryptoKey decapsulationKey,
                                        BufferSource ciphertext);
+
+  // The spec's two overloads, merged: unions can't be distinguishing arguments.
+  [Pref="dom.webcrypto.supports.enabled"]
+  static boolean supports(DOMString operation,
+                          AlgorithmIdentifier algorithm,
+                          optional (object or DOMString or [EnforceRange] unsigned long)? lengthOrAdditionalAlgorithm = null);
 };
 
 partial dictionary JsonWebKey {

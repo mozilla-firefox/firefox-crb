@@ -5,6 +5,7 @@
 #include "mozilla/dom/WebCryptoTask.h"
 
 #include "cryptohi.h"
+#include "js/PropertyAndElement.h"
 #include "jsapi.h"
 #include "mozilla/Utf8.h"
 #include "mozilla/dom/CryptoBuffer.h"
@@ -12,6 +13,7 @@
 #include "mozilla/dom/KeyAlgorithmProxy.h"
 #include "mozilla/dom/RootedDictionary.h"
 #include "mozilla/dom/ScriptSettings.h"
+#include "mozilla/dom/ToJSValue.h"
 #include "mozilla/dom/TypedArray.h"
 #include "mozilla/dom/WebCryptoCommon.h"
 #include "mozilla/dom/WorkerPrivate.h"
@@ -134,6 +136,15 @@ inline size_t MapHashAlgorithmNameToBlockSize(const nsString& aName) {
   return 0;
 }
 
+static bool IsValidAesKeyLength(uint32_t aLength) {
+  return aLength == 128 || aLength == 192 || aLength == 256;
+}
+
+static bool IsValidAesGcmTagLength(uint32_t aTagLength) {
+  return aTagLength == 32 || aTagLength == 64 ||
+         (aTagLength >= 96 && aTagLength <= 128 && aTagLength % 8 == 0);
+}
+
 inline nsresult GetKeyLengthForAlgorithmIfSpecified(
     JSContext* aCx, const nsString& aAlgName, const ObjectOrString& aAlgorithm,
     Maybe<size_t>& aLength) {
@@ -148,8 +159,7 @@ inline nsresult GetKeyLengthForAlgorithmIfSpecified(
       return rv;
     }
 
-    if (params.mLength != 128 && params.mLength != 192 &&
-        params.mLength != 256) {
+    if (!IsValidAesKeyLength(params.mLength)) {
       return NS_ERROR_DOM_OPERATION_ERR;
     }
 
@@ -508,9 +518,7 @@ class AesTask : public ReturnArrayBufferViewTask, public DeferredData {
       mTagLength = 128;
       if (params.mTagLength.WasPassed()) {
         mTagLength = params.mTagLength.Value();
-        if ((mTagLength > 128) ||
-            !(mTagLength == 32 || mTagLength == 64 ||
-              (mTagLength >= 96 && mTagLength % 8 == 0))) {
+        if (!IsValidAesGcmTagLength(mTagLength)) {
           mEarlyRv = NS_ERROR_DOM_OPERATION_ERR;
           return;
         }
@@ -4004,6 +4012,663 @@ static bool Supports(const nsString& aAlgName, CryptoOperation aOperation) {
   }
   MOZ_ASSERT_UNREACHABLE("Unknown CryptoOperation");
   return false;
+}
+
+enum class SupportsOperation {
+  Encrypt,
+  Decrypt,
+  Sign,
+  Verify,
+  Digest,
+  GenerateKey,
+  DeriveKey,
+  DeriveBits,
+  ImportKey,
+  ExportKey,
+  WrapKey,
+  UnwrapKey,
+  EncapsulateKey,
+  EncapsulateBits,
+  DecapsulateKey,
+  DecapsulateBits,
+  GetPublicKey,
+  Encapsulate,
+  Decapsulate,
+  GetKeyLength,
+};
+
+static Maybe<SupportsOperation> ParseSupportsOperation(
+    const nsAString& aOperation) {
+  struct Entry {
+    const char* mName;
+    SupportsOperation mOperation;
+  };
+  static const Entry kOperations[] = {
+      {"encrypt", SupportsOperation::Encrypt},
+      {"decrypt", SupportsOperation::Decrypt},
+      {"sign", SupportsOperation::Sign},
+      {"verify", SupportsOperation::Verify},
+      {"digest", SupportsOperation::Digest},
+      {"generateKey", SupportsOperation::GenerateKey},
+      {"deriveKey", SupportsOperation::DeriveKey},
+      {"deriveBits", SupportsOperation::DeriveBits},
+      {"importKey", SupportsOperation::ImportKey},
+      {"exportKey", SupportsOperation::ExportKey},
+      {"wrapKey", SupportsOperation::WrapKey},
+      {"unwrapKey", SupportsOperation::UnwrapKey},
+      {"encapsulateKey", SupportsOperation::EncapsulateKey},
+      {"encapsulateBits", SupportsOperation::EncapsulateBits},
+      {"decapsulateKey", SupportsOperation::DecapsulateKey},
+      {"decapsulateBits", SupportsOperation::DecapsulateBits},
+      {"getPublicKey", SupportsOperation::GetPublicKey},
+  };
+  for (const Entry& entry : kOperations) {
+    if (aOperation.EqualsASCII(entry.mName)) {
+      return Some(entry.mOperation);
+    }
+  }
+  return Nothing();
+}
+
+static bool IsAesAlgorithm(const nsString& aAlgName) {
+  return aAlgName.EqualsLiteral(WEBCRYPTO_ALG_AES_CBC) ||
+         aAlgName.EqualsLiteral(WEBCRYPTO_ALG_AES_CTR) ||
+         aAlgName.EqualsLiteral(WEBCRYPTO_ALG_AES_GCM) ||
+         aAlgName.EqualsLiteral(WEBCRYPTO_ALG_AES_KW);
+}
+
+static bool IsRsaAlgorithm(const nsString& aAlgName) {
+  return aAlgName.EqualsLiteral(WEBCRYPTO_ALG_RSASSA_PKCS1) ||
+         aAlgName.EqualsLiteral(WEBCRYPTO_ALG_RSA_OAEP) ||
+         aAlgName.EqualsLiteral(WEBCRYPTO_ALG_RSA_PSS);
+}
+
+static bool IsEcAlgorithm(const nsString& aAlgName) {
+  return aAlgName.EqualsLiteral(WEBCRYPTO_ALG_ECDH) ||
+         aAlgName.EqualsLiteral(WEBCRYPTO_ALG_ECDSA);
+}
+
+static bool IsRegisteredForSupports(SupportsOperation aOperation,
+                                    const nsString& aAlgName) {
+  switch (aOperation) {
+    case SupportsOperation::Encrypt:
+    case SupportsOperation::Decrypt:
+      return Supports(aAlgName, CryptoOperation::Encrypt);
+    case SupportsOperation::Sign:
+    case SupportsOperation::Verify:
+      return aAlgName.EqualsLiteral(WEBCRYPTO_ALG_HMAC) ||
+             aAlgName.EqualsLiteral(WEBCRYPTO_ALG_RSASSA_PKCS1) ||
+             aAlgName.EqualsLiteral(WEBCRYPTO_ALG_RSA_PSS) ||
+             aAlgName.EqualsLiteral(WEBCRYPTO_ALG_ECDSA) ||
+             aAlgName.EqualsLiteral(WEBCRYPTO_ALG_ED25519);
+    case SupportsOperation::Digest:
+      return MapHashAlgorithmNameToBlockSize(aAlgName) != 0;
+    case SupportsOperation::GenerateKey:
+      return IsAesAlgorithm(aAlgName) ||
+             aAlgName.EqualsLiteral(WEBCRYPTO_ALG_HMAC) ||
+             IsRsaAlgorithm(aAlgName) || IsEcAlgorithm(aAlgName) ||
+             aAlgName.EqualsLiteral(WEBCRYPTO_ALG_ED25519) ||
+             aAlgName.EqualsLiteral(WEBCRYPTO_ALG_X25519) ||
+             IsMLKEMAlgorithm(aAlgName);
+    case SupportsOperation::DeriveBits:
+      return aAlgName.EqualsLiteral(WEBCRYPTO_ALG_PBKDF2) ||
+             aAlgName.EqualsLiteral(WEBCRYPTO_ALG_HKDF) ||
+             aAlgName.EqualsLiteral(WEBCRYPTO_ALG_ECDH) ||
+             aAlgName.EqualsLiteral(WEBCRYPTO_ALG_X25519);
+    case SupportsOperation::ImportKey:
+      return IsAesAlgorithm(aAlgName) ||
+             aAlgName.EqualsLiteral(WEBCRYPTO_ALG_PBKDF2) ||
+             aAlgName.EqualsLiteral(WEBCRYPTO_ALG_HKDF) ||
+             aAlgName.EqualsLiteral(WEBCRYPTO_ALG_HMAC) ||
+             IsRsaAlgorithm(aAlgName) || IsEcAlgorithm(aAlgName) ||
+             aAlgName.EqualsLiteral(WEBCRYPTO_ALG_ED25519) ||
+             aAlgName.EqualsLiteral(WEBCRYPTO_ALG_X25519) ||
+             IsMLKEMAlgorithm(aAlgName);
+    case SupportsOperation::ExportKey:
+      return Supports(aAlgName, CryptoOperation::ExportKey);
+    case SupportsOperation::WrapKey:
+    case SupportsOperation::UnwrapKey:
+      return Supports(aAlgName, CryptoOperation::WrapKey);
+    case SupportsOperation::Encapsulate:
+    case SupportsOperation::Decapsulate:
+      return IsMLKEMAlgorithm(aAlgName);
+    case SupportsOperation::GetKeyLength:
+      return IsAesAlgorithm(aAlgName) ||
+             aAlgName.EqualsLiteral(WEBCRYPTO_ALG_HMAC) ||
+             aAlgName.EqualsLiteral(WEBCRYPTO_ALG_HKDF) ||
+             aAlgName.EqualsLiteral(WEBCRYPTO_ALG_PBKDF2);
+    case SupportsOperation::DeriveKey:
+    case SupportsOperation::EncapsulateKey:
+    case SupportsOperation::EncapsulateBits:
+    case SupportsOperation::DecapsulateKey:
+    case SupportsOperation::DecapsulateBits:
+    case SupportsOperation::GetPublicKey:
+      break;
+  }
+  MOZ_ASSERT_UNREACHABLE("Operation is not normalized");
+  return false;
+}
+
+// A string is converted as {name: aAlgorithm}.
+template <class T>
+static bool NormalizeForSupports(JSContext* aCx, T& aParams,
+                                 const ObjectOrString& aAlgorithm) {
+  ClearException ce(aCx);
+
+  JS::Rooted<JS::Value> value(aCx);
+  if (aAlgorithm.IsObject()) {
+    value.setObject(*aAlgorithm.GetAsObject());
+  } else {
+    JS::Rooted<JSObject*> obj(aCx, JS_NewPlainObject(aCx));
+    JS::Rooted<JS::Value> name(aCx);
+    if (!obj || !ToJSValue(aCx, aAlgorithm.GetAsString(), &name) ||
+        !JS_DefineProperty(aCx, obj, "name", name, JSPROP_ENUMERATE)) {
+      return false;
+    }
+    value.setObject(*obj);
+  }
+  return aParams.Init(aCx, value);
+}
+
+template <class OOS>
+static bool IsSupportedHash(JSContext* aCx, const OOS& aHash,
+                            nsString& aHashName) {
+  return NS_SUCCEEDED(GetAlgorithmName(aCx, aHash, aHashName)) &&
+         MapHashAlgorithmNameToBlockSize(aHashName) != 0;
+}
+
+static uint32_t MapNamedCurveToSecretLength(const nsString& aNamedCurve) {
+  if (aNamedCurve.EqualsLiteral(WEBCRYPTO_NAMED_CURVE_P256)) {
+    return 256;
+  }
+  if (aNamedCurve.EqualsLiteral(WEBCRYPTO_NAMED_CURVE_P384)) {
+    return 384;
+  }
+  if (aNamedCurve.EqualsLiteral(WEBCRYPTO_NAMED_CURVE_P521)) {
+    return 528;
+  }
+  return 0;
+}
+
+static bool IsSupportedNamedCurve(const nsString& aNamedCurve) {
+  nsString namedCurve;
+  return NormalizeToken(aNamedCurve, namedCurve) &&
+         MapNamedCurveToSecretLength(namedCurve) != 0;
+}
+
+static constexpr uint32_t kX25519SecretLength = 256;
+static constexpr uint32_t kMLKEMSharedKeyLength = 256;
+// RSA_MIN_MODULUS_BITS and RSA_MAX_MODULUS_BITS of freebl.
+static constexpr uint32_t kRsaMinModulusLength = 128;
+static constexpr uint32_t kRsaMaxModulusLength = 16384;
+
+static bool GetKeyLengthForSupports(JSContext* aCx, const nsString& aAlgName,
+                                    const ObjectOrString& aAlgorithm,
+                                    Nullable<uint32_t>& aLength) {
+  aLength.SetNull();
+
+  if (IsAesAlgorithm(aAlgName)) {
+    RootedDictionary<AesDerivedKeyParams> params(aCx);
+    if (!NormalizeForSupports(aCx, params, aAlgorithm) ||
+        !IsValidAesKeyLength(params.mLength)) {
+      return false;
+    }
+    aLength.SetValue(params.mLength);
+    return true;
+  }
+
+  if (aAlgName.EqualsLiteral(WEBCRYPTO_ALG_HMAC)) {
+    RootedDictionary<HmacDerivedKeyParams> params(aCx);
+    nsString hashName;
+    if (!NormalizeForSupports(aCx, params, aAlgorithm) ||
+        !IsSupportedHash(aCx, params.mHash, hashName)) {
+      return false;
+    }
+    if (!params.mLength.WasPassed()) {
+      aLength.SetValue(MapHashAlgorithmNameToBlockSize(hashName));
+      return true;
+    }
+    if (params.mLength.Value() == 0) {
+      return false;
+    }
+    aLength.SetValue(params.mLength.Value());
+    return true;
+  }
+
+  return aAlgName.EqualsLiteral(WEBCRYPTO_ALG_HKDF) ||
+         aAlgName.EqualsLiteral(WEBCRYPTO_ALG_PBKDF2);
+}
+
+static bool SupportsEncryptParams(JSContext* aCx, const nsString& aAlgName,
+                                  const ObjectOrString& aAlgorithm) {
+  if (aAlgName.EqualsLiteral(WEBCRYPTO_ALG_AES_CBC)) {
+    RootedDictionary<AesCbcParams> params(aCx);
+    CryptoBuffer iv;
+    return NormalizeForSupports(aCx, params, aAlgorithm) &&
+           iv.Assign(params.mIv) && iv.Length() == 16;
+  }
+
+  if (aAlgName.EqualsLiteral(WEBCRYPTO_ALG_AES_CTR)) {
+    RootedDictionary<AesCtrParams> params(aCx);
+    CryptoBuffer counter;
+    return NormalizeForSupports(aCx, params, aAlgorithm) &&
+           counter.Assign(params.mCounter) && counter.Length() == 16 &&
+           params.mLength != 0 && params.mLength <= 128;
+  }
+
+  if (aAlgName.EqualsLiteral(WEBCRYPTO_ALG_AES_GCM)) {
+    RootedDictionary<AesGcmParams> params(aCx);
+    return NormalizeForSupports(aCx, params, aAlgorithm) &&
+           (!params.mTagLength.WasPassed() ||
+            IsValidAesGcmTagLength(params.mTagLength.Value()));
+  }
+
+  if (aAlgName.EqualsLiteral(WEBCRYPTO_ALG_RSA_OAEP)) {
+    RootedDictionary<RsaOaepParams> params(aCx);
+    return NormalizeForSupports(aCx, params, aAlgorithm);
+  }
+
+  return false;
+}
+
+static bool SupportsSignParams(JSContext* aCx, const nsString& aAlgName,
+                               const ObjectOrString& aAlgorithm) {
+  if (aAlgName.EqualsLiteral(WEBCRYPTO_ALG_RSA_PSS)) {
+    RootedDictionary<RsaPssParams> params(aCx);
+    return NormalizeForSupports(aCx, params, aAlgorithm);
+  }
+
+  if (aAlgName.EqualsLiteral(WEBCRYPTO_ALG_ECDSA)) {
+    RootedDictionary<EcdsaParams> params(aCx);
+    nsString hashName;
+    return NormalizeForSupports(aCx, params, aAlgorithm) &&
+           IsSupportedHash(aCx, params.mHash, hashName);
+  }
+
+  return true;
+}
+
+static bool SupportsGenerateKeyParams(JSContext* aCx, const nsString& aAlgName,
+                                      const ObjectOrString& aAlgorithm) {
+  if (IsAesAlgorithm(aAlgName)) {
+    // AesKeyGenParams has no [GenerateInit].
+    RootedDictionary<AesDerivedKeyParams> params(aCx);
+    return NormalizeForSupports(aCx, params, aAlgorithm) &&
+           IsValidAesKeyLength(params.mLength);
+  }
+
+  if (aAlgName.EqualsLiteral(WEBCRYPTO_ALG_HMAC)) {
+    RootedDictionary<HmacKeyGenParams> params(aCx);
+    nsString hashName;
+    return NormalizeForSupports(aCx, params, aAlgorithm) &&
+           IsSupportedHash(aCx, params.mHash, hashName) &&
+           !(params.mLength.WasPassed() && params.mLength.Value() == 0);
+  }
+
+  if (IsRsaAlgorithm(aAlgName)) {
+    RootedDictionary<RsaHashedKeyGenParams> params(aCx);
+    nsString hashName;
+    if (!NormalizeForSupports(aCx, params, aAlgorithm) ||
+        !IsSupportedHash(aCx, params.mHash, hashName)) {
+      return false;
+    }
+
+    // The argument checks of freebl's RSA_NewKey.
+    uint32_t modulusLength = params.mModulusLength;
+    if (modulusLength < kRsaMinModulusLength ||
+        modulusLength > kRsaMaxModulusLength || modulusLength % 16 != 0) {
+      return false;
+    }
+    CryptoBuffer publicExponentBuffer;
+    unsigned long publicExponent;
+    if (!publicExponentBuffer.Assign(params.mPublicExponent) ||
+        !publicExponentBuffer.GetBigIntValue(publicExponent)) {
+      return false;
+    }
+    return publicExponent >= 3 && publicExponent % 2 == 1;
+  }
+
+  if (IsEcAlgorithm(aAlgName)) {
+    RootedDictionary<EcKeyGenParams> params(aCx);
+    return NormalizeForSupports(aCx, params, aAlgorithm) &&
+           IsSupportedNamedCurve(params.mNamedCurve);
+  }
+
+  return true;
+}
+
+static bool SupportsImportKeyParams(JSContext* aCx, const nsString& aAlgName,
+                                    const ObjectOrString& aAlgorithm) {
+  if (aAlgName.EqualsLiteral(WEBCRYPTO_ALG_HMAC)) {
+    // Gecko's HmacImportParams lacks length.
+    RootedDictionary<HmacDerivedKeyParams> params(aCx);
+    nsString hashName;
+    return NormalizeForSupports(aCx, params, aAlgorithm) &&
+           IsSupportedHash(aCx, params.mHash, hashName) &&
+           !(params.mLength.WasPassed() && params.mLength.Value() == 0);
+  }
+
+  if (IsRsaAlgorithm(aAlgName)) {
+    RootedDictionary<RsaHashedImportParams> params(aCx);
+    nsString hashName;
+    return NormalizeForSupports(aCx, params, aAlgorithm) &&
+           IsSupportedHash(aCx, params.mHash, hashName);
+  }
+
+  if (IsEcAlgorithm(aAlgName)) {
+    RootedDictionary<EcKeyImportParams> params(aCx);
+    return NormalizeForSupports(aCx, params, aAlgorithm) &&
+           params.mNamedCurve.WasPassed() &&
+           IsSupportedNamedCurve(params.mNamedCurve.Value());
+  }
+
+  return true;
+}
+
+static bool SupportsDeriveBitsParams(JSContext* aCx, const nsString& aAlgName,
+                                     const ObjectOrString& aAlgorithm,
+                                     const Nullable<uint32_t>& aLength) {
+  if (aAlgName.EqualsLiteral(WEBCRYPTO_ALG_PBKDF2)) {
+    RootedDictionary<Pbkdf2Params> params(aCx);
+    nsString hashName;
+    return NormalizeForSupports(aCx, params, aAlgorithm) &&
+           IsSupportedHash(aCx, params.mHash, hashName) && !aLength.IsNull() &&
+           aLength.Value() % 8 == 0 && params.mIterations != 0;
+  }
+
+  if (aAlgName.EqualsLiteral(WEBCRYPTO_ALG_HKDF)) {
+    RootedDictionary<HkdfParams> params(aCx);
+    nsString hashName;
+    if (!NormalizeForSupports(aCx, params, aAlgorithm) ||
+        !IsSupportedHash(aCx, params.mHash, hashName) || aLength.IsNull() ||
+        aLength.Value() % 8 != 0) {
+      return false;
+    }
+    uint32_t hashLength =
+        HASH_ResultLenByOidTag(MapHashAlgorithmNameToOID(hashName)) * 8;
+    return aLength.Value() <= 255 * hashLength;
+  }
+
+  // ECDH and X25519.
+  RootedDictionary<EcdhKeyDeriveParams> params(aCx);
+  if (!NormalizeForSupports(aCx, params, aAlgorithm)) {
+    return false;
+  }
+  const CryptoKey& publicKey = params.mPublic;
+  if (publicKey.GetKeyType() != CryptoKey::PUBLIC ||
+      !publicKey.Algorithm().mName.Equals(aAlgName)) {
+    return false;
+  }
+  if (aLength.IsNull()) {
+    return true;
+  }
+  if (aAlgName.EqualsLiteral(WEBCRYPTO_ALG_X25519)) {
+    return aLength.Value() % 8 == 0 && aLength.Value() <= kX25519SecretLength;
+  }
+  return aLength.Value() <=
+         MapNamedCurveToSecretLength(publicKey.Algorithm().mEc.mNamedCurve);
+}
+
+// https://wicg.github.io/webcrypto-modern-algos/#dfn-determine-support-from-operation-steps
+// Per step 1, also checks parameters that the steps check after needing a key.
+static bool DetermineSupport(JSContext* aCx, SupportsOperation aOperation,
+                             const nsString& aAlgName,
+                             const ObjectOrString& aAlgorithm,
+                             const Nullable<uint32_t>& aLength) {
+  switch (aOperation) {
+    case SupportsOperation::Encrypt:
+    case SupportsOperation::Decrypt:
+      return SupportsEncryptParams(aCx, aAlgName, aAlgorithm);
+    case SupportsOperation::Sign:
+    case SupportsOperation::Verify:
+      return SupportsSignParams(aCx, aAlgName, aAlgorithm);
+    case SupportsOperation::GenerateKey:
+      return SupportsGenerateKeyParams(aCx, aAlgName, aAlgorithm);
+    case SupportsOperation::ImportKey:
+      return SupportsImportKeyParams(aCx, aAlgName, aAlgorithm);
+    case SupportsOperation::DeriveBits:
+      return SupportsDeriveBitsParams(aCx, aAlgName, aAlgorithm, aLength);
+    case SupportsOperation::GetKeyLength: {
+      Nullable<uint32_t> length;
+      return GetKeyLengthForSupports(aCx, aAlgName, aAlgorithm, length);
+    }
+    case SupportsOperation::Digest:
+    case SupportsOperation::ExportKey:
+    case SupportsOperation::WrapKey:
+    case SupportsOperation::UnwrapKey:
+    case SupportsOperation::Encapsulate:
+    case SupportsOperation::Decapsulate:
+      return true;
+    case SupportsOperation::DeriveKey:
+    case SupportsOperation::EncapsulateKey:
+    case SupportsOperation::EncapsulateBits:
+    case SupportsOperation::DecapsulateKey:
+    case SupportsOperation::DecapsulateBits:
+    case SupportsOperation::GetPublicKey:
+      break;
+  }
+  MOZ_ASSERT_UNREACHABLE("Operation is not normalized");
+  return false;
+}
+
+// https://wicg.github.io/webcrypto-modern-algos/#dfn-check-support-for-algorithm
+static bool CheckSupportForAlgorithm(JSContext* aCx,
+                                     SupportsOperation aOperation,
+                                     const ObjectOrString& aAlgorithm,
+                                     const Nullable<uint32_t>& aLength) {
+  // Step 1: "If op is "encapsulateKey" or "encapsulateBits", set op to
+  // "encapsulate"."
+  if (aOperation == SupportsOperation::EncapsulateKey ||
+      aOperation == SupportsOperation::EncapsulateBits) {
+    aOperation = SupportsOperation::Encapsulate;
+  }
+
+  // Step 2: "If op is "decapsulateKey" or "decapsulateBits", set op to
+  // "decapsulate"."
+  if (aOperation == SupportsOperation::DecapsulateKey ||
+      aOperation == SupportsOperation::DecapsulateBits) {
+    aOperation = SupportsOperation::Decapsulate;
+  }
+
+  // Step 3: "If op is "getPublicKey": ..."
+  // getPublicKey() is not implemented, so no algorithm supports deriving a
+  // public key from a private key.
+  if (aOperation == SupportsOperation::GetPublicKey) {
+    return false;
+  }
+
+  // Step 4: "Let normalizedAlgorithm be the result of normalizing an
+  // algorithm, with alg set to alg and op set to op."
+  // Dictionaries are converted in DetermineSupport().
+  nsString algName;
+  if (NS_FAILED(GetAlgorithmName(aCx, aAlgorithm, algName)) ||
+      !IsRegisteredForSupports(aOperation, algName)) {
+    // Step 5: "If an error occurred:"
+    // Step 5.1: "If op is "wrapKey", return the result of checking support
+    // for an algorithm with op set to "encrypt" and alg set to alg."
+    if (aOperation == SupportsOperation::WrapKey) {
+      return CheckSupportForAlgorithm(aCx, SupportsOperation::Encrypt,
+                                      aAlgorithm, aLength);
+    }
+    // Step 5.2: "If op is "unwrapKey", return the result of checking support
+    // for an algorithm with op set to "decrypt" and alg set to alg."
+    if (aOperation == SupportsOperation::UnwrapKey) {
+      return CheckSupportForAlgorithm(aCx, SupportsOperation::Decrypt,
+                                      aAlgorithm, aLength);
+    }
+    // Step 5.3: "Otherwise, return false."
+    return false;
+  }
+
+  // Step 6: "Return the result of determining support from operation steps,
+  // with op set to op, normalizedAlgorithm set to normalizedAlgorithm, and
+  // length set to length."
+  return DetermineSupport(aCx, aOperation, algName, aAlgorithm, aLength);
+}
+
+static bool CanImportRawSecretOfLength(JSContext* aCx,
+                                       const ObjectOrString& aAlgorithm,
+                                       uint32_t aLength) {
+  nsString algName;
+  if (NS_FAILED(GetAlgorithmName(aCx, aAlgorithm, algName))) {
+    return false;
+  }
+
+  if (IsAesAlgorithm(algName)) {
+    return IsValidAesKeyLength(aLength);
+  }
+
+  if (algName.EqualsLiteral(WEBCRYPTO_ALG_HKDF) ||
+      algName.EqualsLiteral(WEBCRYPTO_ALG_PBKDF2)) {
+    return true;
+  }
+
+  if (algName.EqualsLiteral(WEBCRYPTO_ALG_HMAC)) {
+    RootedDictionary<HmacDerivedKeyParams> params(aCx);
+    if (!NormalizeForSupports(aCx, params, aAlgorithm)) {
+      return false;
+    }
+    if (!params.mLength.WasPassed()) {
+      return true;
+    }
+    uint32_t length = params.mLength.Value();
+    return length <= aLength && length > aLength - 8;
+  }
+
+  return false;
+}
+
+// https://wicg.github.io/webcrypto-modern-algos/#SubtleCrypto-method-supports
+/* static */
+bool WebCryptoTask::SupportsOperation(JSContext* aCx,
+                                      const nsAString& aOperation,
+                                      const ObjectOrString& aAlgorithm,
+                                      const Nullable<uint32_t>& aLength) {
+  // Step 1: "If operation is not one of "encrypt", "decrypt", "sign",
+  // "verify", "digest", "generateKey", "deriveKey", "deriveBits",
+  // "importKey", "exportKey", "wrapKey", "unwrapKey", "encapsulateKey",
+  // "encapsulateBits", "decapsulateKey", "decapsulateBits" or
+  // "getPublicKey", return false."
+  auto operation = ParseSupportsOperation(aOperation);
+  if (!operation) {
+    return false;
+  }
+
+  // Step 2: "Return the result of checking support for an algorithm, with op
+  // set to operation, alg set to algorithm, and length set to length."
+  return CheckSupportForAlgorithm(aCx, *operation, aAlgorithm, aLength);
+}
+
+// https://wicg.github.io/webcrypto-modern-algos/#SubtleCrypto-method-supports-additionalAlgorithm
+/* static */
+bool WebCryptoTask::SupportsOperation(
+    JSContext* aCx, const nsAString& aOperation,
+    const ObjectOrString& aAlgorithm,
+    const ObjectOrString& aAdditionalAlgorithm) {
+  // Step 1: "If operation is not one of ... return false."
+  auto operation = ParseSupportsOperation(aOperation);
+  if (!operation) {
+    return false;
+  }
+
+  const Nullable<uint32_t> noLength;
+
+  // Step 2: "If operation is "deriveKey" or "unwrapKey": If the result of
+  // checking support for an algorithm with op set to "importKey" and alg set
+  // to additionalAlgorithm is false, return false."
+  if (*operation == SupportsOperation::DeriveKey ||
+      *operation == SupportsOperation::UnwrapKey) {
+    if (!CheckSupportForAlgorithm(aCx, SupportsOperation::ImportKey,
+                                  aAdditionalAlgorithm, noLength)) {
+      return false;
+    }
+  }
+
+  // "If operation is "wrapKey": If the result of checking support for an
+  // algorithm with op set to "exportKey" and alg set to additionalAlgorithm
+  // is false, return false."
+  if (*operation == SupportsOperation::WrapKey) {
+    if (!CheckSupportForAlgorithm(aCx, SupportsOperation::ExportKey,
+                                  aAdditionalAlgorithm, noLength)) {
+      return false;
+    }
+  }
+
+  // Step 3: "If operation is "encapsulateKey" or "decapsulateKey":"
+  if (*operation == SupportsOperation::EncapsulateKey ||
+      *operation == SupportsOperation::DecapsulateKey) {
+    // Step 3.1: "Let normalizedAlgorithm be the result of normalizing an
+    // algorithm, with alg set to algorithm and op set to "get shared key
+    // length"."
+    // Step 3.2: "If an error occurred, return false."
+    nsString algName;
+    if (NS_FAILED(GetAlgorithmName(aCx, aAlgorithm, algName)) ||
+        !IsMLKEMAlgorithm(algName)) {
+      return false;
+    }
+
+    // Step 3.3: "Let sharedKeyLength be the result of performing the get
+    // shared key length algorithm specified by normalizedAlgorithm using
+    // algorithm."
+    const uint32_t sharedKeyLength = kMLKEMSharedKeyLength;
+
+    // Step 3.4: "Let normalizedAdditionalAlgorithm be the result of
+    // normalizing an algorithm, with alg set to additionalAlgorithm and op
+    // set to "importKey"."
+    // Step 3.5: "If an error occurred, return false."
+    // Step 3.6: "If the result of determining support from operation steps
+    // with op set to "importKey" and normalizedAlgorithm set to
+    // normalizedAdditionalAlgorithm, and length set to null is false, return
+    // false."
+    if (!CheckSupportForAlgorithm(aCx, SupportsOperation::ImportKey,
+                                  aAdditionalAlgorithm, noLength)) {
+      return false;
+    }
+
+    // Step 3.7: "If the import key operation specified by
+    // normalizedAdditionalAlgorithm would throw an error for every value of
+    // keyData that is a byte sequence whose length in bits is sharedKeyLength
+    // when format is "raw-secret", return false."
+    if (!CanImportRawSecretOfLength(aCx, aAdditionalAlgorithm,
+                                    sharedKeyLength)) {
+      return false;
+    }
+  }
+
+  // Step 4: "Let length be null."
+  Nullable<uint32_t> length;
+
+  // Step 5: "If operation is "deriveKey":"
+  if (*operation == SupportsOperation::DeriveKey) {
+    // Step 5.1: "If the result of checking support for an algorithm with op
+    // set to "get key length" and alg set to additionalAlgorithm is false,
+    // return false."
+    if (!CheckSupportForAlgorithm(aCx, SupportsOperation::GetKeyLength,
+                                  aAdditionalAlgorithm, noLength)) {
+      return false;
+    }
+
+    // Step 5.2: "Let normalizedAdditionalAlgorithm be the result of
+    // normalizing an algorithm, with alg set to additionalAlgorithm and op
+    // set to "get key length"."
+    // Step 5.3: "Let length be the result of performing the get key length
+    // algorithm specified by additionalAlgorithm using
+    // normalizedAdditionalAlgorithm."
+    nsString additionalAlgName;
+    if (NS_FAILED(
+            GetAlgorithmName(aCx, aAdditionalAlgorithm, additionalAlgName)) ||
+        !GetKeyLengthForSupports(aCx, additionalAlgName, aAdditionalAlgorithm,
+                                 length)) {
+      return false;
+    }
+
+    // Step 5.4: "Set operation to "deriveBits"."
+    operation = Some(SupportsOperation::DeriveBits);
+  }
+
+  // Step 6: "Return the result of checking support for an algorithm, with op
+  // set to operation, alg set to algorithm, and length set to length."
+  return CheckSupportForAlgorithm(aCx, *operation, aAlgorithm, length);
 }
 
 already_AddRefed<WebCryptoTask> WebCryptoTask::CreateExportKeyTask(

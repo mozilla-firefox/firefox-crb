@@ -14,6 +14,7 @@
 namespace mozilla::dom {
 
 class ObjectOrString;
+class ObjectOrStringOrRangeEnforcedUnsignedLong;
 class Promise;
 
 typedef ArrayBufferViewOrArrayBuffer CryptoOperationData;
@@ -120,6 +121,12 @@ class SubtleCrypto final : public nsISupports, public nsWrapperCache {
       const ObjectOrString& unwrapAlgorithm,
       const ObjectOrString& unwrappedKeyAlgorithm, bool extractable,
       const Sequence<nsString>& keyUsages, ErrorResult& aRv);
+
+  static bool Supports(
+      const GlobalObject& aGlobal, const nsAString& aOperation,
+      const ObjectOrString& aAlgorithm,
+      const Nullable<ObjectOrStringOrRangeEnforcedUnsignedLong>&
+          aLengthOrAdditionalAlgorithm);
 
  private:
   nsCOMPtr<nsIGlobalObject> mParent;
