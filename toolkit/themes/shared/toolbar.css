@@ -78,9 +78,12 @@ toolbarpaletteitem[place="toolbar"] {
 }
 
 toolbarpaletteitem[dragover="left"] {
+  /* Preserve physical dimensions */
+  /* stylelint-disable-next-line csstools/use-logical */
   border-left-color: currentColor;
 }
 
 toolbarpaletteitem[dragover="right"] {
+  /* stylelint-disable-next-line csstools/use-logical */
   border-right-color: currentColor;
 }

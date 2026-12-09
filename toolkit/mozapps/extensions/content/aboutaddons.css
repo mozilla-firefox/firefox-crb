@@ -309,7 +309,9 @@ addon-list addon-card > .addon.card {
 @media not -moz-pref("browser.nova.enabled") {
   .addon-card-message,
   .update-postponed-bar {
+    /* stylelint-disable-next-line csstools/use-logical */
     border-top-left-radius: 0;
+    /* stylelint-disable-next-line csstools/use-logical */
     border-top-right-radius: 0;
     margin: 8px calc(var(--card-padding) * -1) calc(var(--card-padding) * -1);
   }

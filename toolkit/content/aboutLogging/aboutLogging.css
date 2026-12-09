@@ -40,6 +40,7 @@
   transition:
     opacity 0.5s,
     visibility 0.5s;
+  /* stylelint-disable-next-line csstools/use-logical */
   margin-left: auto;
   &.show {
     visibility: visible;
