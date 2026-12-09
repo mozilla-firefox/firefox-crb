@@ -162,7 +162,19 @@ internal class ListenMediaSessionService : MediaSessionService() {
         return Futures.immediateVoidFuture()
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
+    /**
+     * Refuses a media button that reaches the service with nothing to read, such as one from a notification that
+     * outlived its process. Media3 then takes the foreground and ends the service, as Android requires.
+     */
+    @OptIn(UnstableApi::class)
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
+        val isMediaButton =
+            controllerInfo.connectionHints.getString(CONNECTION_HINT_KEY_CONTROLLER_INFO_TYPE) ==
+                Intent.ACTION_MEDIA_BUTTON
+        val hasNothingToRead = listenPlayer?.exoPlayer?.currentMediaItem == null
+
+        return if (isMediaButton && hasNothingToRead) null else mediaSession
+    }
 
     override fun onDestroy() {
         releasePlayback()
