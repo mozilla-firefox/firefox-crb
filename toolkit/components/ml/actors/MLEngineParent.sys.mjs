@@ -2289,6 +2289,9 @@ export class MLEngine {
             ...("finishReason" in chunk.metadata
               ? { finishReason: chunk.metadata.finishReason }
               : {}),
+            ...(chunk.metadata.reasoning
+              ? { reasoning: chunk.metadata.reasoning }
+              : {}),
           };
 
           // Be a bit defensive here in getting the metadata, as different engines may
