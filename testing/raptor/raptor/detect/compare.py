@@ -11,6 +11,7 @@ from logger.logger import RaptorLogger
 
 from .base_detect_mode import (
     COMPARED,
+    DETECT_MIN_DELTA_PERCENTAGE,
     DETECTOR_NAME,
     INCONCLUSIVE,
     NO_CHANGE,
@@ -83,6 +84,9 @@ def log_comparisons(comparisons):
             name = f"{name} {comparison['subtest']}"
 
         if comparison["status"] == COMPARED:
+            result = comparison["direction"]
+            if "reason" in comparison:
+                result += f" ({comparison['reason']})"
             rows.append((
                 name,
                 _format_number(comparison["base_median"]),
@@ -92,7 +96,7 @@ def log_comparisons(comparisons):
                 _format_number(comparison["cliffs_delta"], "+.2f"),
                 f"{comparison['base_count']}/{comparison['new_count']} "
                 f"{comparison['compared']}",
-                comparison["direction"],
+                result,
             ))
         elif comparison["status"] == VALUE_ONLY:
             rows.append((
@@ -173,6 +177,7 @@ def compare_and_report(
             {
                 "detector": DETECTOR_NAME,
                 "mode": mode.name,
+                "min_delta_percentage": DETECT_MIN_DELTA_PERCENTAGE,
                 "base": base_build,
                 "new": new_build,
                 "summary": summarize(comparisons),

@@ -148,21 +148,24 @@ def test_compare_matches_subtests():
 
 
 def test_compare_summarizes_browser_cycles():
-    # Each of the 8 browser cycles starts with a slow replicate.
+    warmup = detect.DETECT_WARMUP_CYCLES
+    cycles = warmup + 8
+    # Each of the browser cycles starts with a slow replicate, and the warm-up
+    # ones are slower than the 8 that follow them.
     base = perfherder_data([
-        subtest("per-cycle", [50 + cycle for cycle in range(8)]),
-        subtest("in-cycle", [90, 10, 11] * 8),
-        subtest("uneven", [90, 10, 11] * 8 + [10]),
+        subtest("per-cycle", [50 + cycle for cycle in range(cycles)]),
+        subtest("in-cycle", [99, 30, 31] * warmup + [90, 10, 11] * 8),
+        subtest("uneven", [90, 10, 11] * cycles + [10]),
     ])
     new = perfherder_data([
-        subtest("per-cycle", [60 + cycle for cycle in range(8)]),
-        subtest("in-cycle", [95, 12, 13] * 8),
-        subtest("uneven", [95, 12, 13] * 8 + [12]),
+        subtest("per-cycle", [60 + cycle for cycle in range(cycles)]),
+        subtest("in-cycle", [99, 32, 33] * warmup + [95, 12, 13] * 8),
+        subtest("uneven", [95, 12, 13] * cycles + [12]),
     ])
 
     comparisons = by_name(
         detect.DetectMode().compare(
-            base, new, detector=FakeDetector(), browser_cycles={"speedometer3": 8}
+            base, new, detector=FakeDetector(), browser_cycles={"speedometer3": cycles}
         )
     )
 
@@ -170,10 +173,30 @@ def test_compare_summarizes_browser_cycles():
     assert comparisons["in-cycle"]["base"] == [11] * 8
     assert comparisons["in-cycle"]["new"] == [13] * 8
     assert comparisons["per-cycle"]["compared"] == detect.BROWSER_CYCLES
-    assert comparisons["per-cycle"]["base"] == [50 + cycle for cycle in range(8)]
+    assert comparisons["per-cycle"]["base"] == [
+        50 + cycle for cycle in range(warmup, cycles)
+    ]
     # These can't be split evenly into the browser cycles.
     assert comparisons["uneven"]["compared"] == detect.REPLICATES
-    assert comparisons["uneven"]["base_count"] == 25
+    assert comparisons["uneven"]["base_count"] == 3 * cycles + 1
+
+
+@pytest.mark.parametrize(
+    "cycles, compared",
+    [(4, 4), (8, 8), (12, 8), (13, 8), (14, 9), (25, 20), (40, 35)],
+)
+def test_compare_leaves_enough_browser_cycles_after_the_warmup(cycles, compared):
+    base = perfherder_data([subtest("per-cycle", list(range(cycles)))])
+    new = perfherder_data([subtest("per-cycle", list(range(cycles)))])
+
+    comparisons = by_name(
+        detect.DetectMode().compare(
+            base, new, detector=FakeDetector(), browser_cycles={"speedometer3": cycles}
+        )
+    )
+
+    assert comparisons["per-cycle"]["base"] == list(range(cycles))[-compared:]
+    assert comparisons["per-cycle"]["new_count"] == compared
 
 
 @pytest.mark.parametrize("browser_cycles", [None, {}, {"speedometer3": 1}])
@@ -197,20 +220,21 @@ def test_compare_browser_cycles_with_mozdetect():
     # A 4% change, in replicates that spread by much more than that within
     # each of the browser cycles.
     spread = [30, -8, 4, -6, 9, -3, 7, -9, 2, -5]
+    cycles = detect.DETECT_BROWSER_CYCLES
     base_replicates = [
-        100 + cycle % 3 + offset for cycle in range(20) for offset in spread
+        100 + cycle % 3 + offset for cycle in range(cycles) for offset in spread
     ]
     base = perfherder_data([subtest("slower", base_replicates)])
     new = perfherder_data([subtest("slower", [value + 4 for value in base_replicates])])
 
     without_cycles = by_name(detect.DetectMode().compare(base, new))
     with_cycles = by_name(
-        detect.DetectMode().compare(base, new, browser_cycles={"speedometer3": 20})
+        detect.DetectMode().compare(base, new, browser_cycles={"speedometer3": cycles})
     )
 
     assert without_cycles["slower"]["direction"] == "no change"
     assert with_cycles["slower"]["direction"] == "regression"
-    assert with_cycles["slower"]["base_count"] == 20
+    assert with_cycles["slower"]["base_count"] == cycles - detect.DETECT_WARMUP_CYCLES
 
 
 def test_compare_only_matches_suites_with_same_options():
@@ -311,6 +335,36 @@ def test_compare_has_no_delta_from_a_base_of_zero():
     assert comparisons["fcp"]["delta_percentage"] == 0.0
 
 
+@pytest.mark.parametrize(
+    "delta, expected",
+    [
+        (detect.DETECT_MIN_DELTA_PERCENTAGE, "regression"),
+        (-detect.DETECT_MIN_DELTA_PERCENTAGE, "regression"),
+        (detect.DETECT_MIN_DELTA_PERCENTAGE - 0.01, detect.NO_CHANGE),
+        (0.01 - detect.DETECT_MIN_DELTA_PERCENTAGE, detect.NO_CHANGE),
+    ],
+)
+def test_compare_reports_no_change_under_the_minimum_delta(delta, expected):
+    class SmallDelta(FakeComparison):
+        def as_dict(self):
+            return {**super().as_dict(), "delta_percentage": delta}
+
+    class Detector(FakeDetector):
+        def detect_changes(self, groups=None, lower_is_better=True):
+            return SmallDelta(groups[0], groups[1], lower_is_better)
+
+    base = perfherder_data([subtest("fcp", [10] * 8)])
+    new = perfherder_data([subtest("fcp", [20] * 8)])
+
+    comparisons = by_name(detect.DetectMode().compare(base, new, detector=Detector()))
+
+    assert comparisons["fcp"]["direction"] == expected
+    assert ("reason" in comparisons["fcp"]) == (expected == detect.NO_CHANGE)
+    assert detect.DetectMode().find_failures(comparisons.values()) == (
+        {"speedometer3": ["fcp"]} if expected == "regression" else {}
+    )
+
+
 def test_compare_drops_values_that_are_not_finite_from_lists():
     class Interval(FakeComparison):
         def as_dict(self):
@@ -409,6 +463,7 @@ def test_compare_and_report(tmp_path):
     assert report["base"] == {"binary": "base"}
     assert report["new"] == {"binary": "new"}
     assert report["mode"] == "sequence"
+    assert report["min_delta_percentage"] == detect.DETECT_MIN_DELTA_PERCENTAGE
     assert report["summary"]["regression"] == 1
     assert [comparison["subtest"] for comparison in report["comparisons"]] == ["fcp"]
 
