@@ -1,0 +1,122 @@
+<!DOCTYPE HTML>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Process-wide startup tasks run once for GeckoView</title>
+  <script type="text/javascript" src="/tests/SimpleTest/SimpleTest.js"></script>
+  <script type="text/javascript" src="head.js"></script>
+  <link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css" />
+</head>
+<body>
+
+<script class="testbody" type="text/javascript">
+
+add_task(async function test_new_window_does_not_rerun_process_startup_tasks() {
+  // Bug 2094621
+  await SpecialPowers.pushPrefEnv({
+    set: [["dom.ipc.keepProcessesAlive.web", 10]],
+  });
+
+  const result = await SpecialPowers.spawnChrome([], async () => {
+    const { Blocklist, BlocklistPrivate } = ChromeUtils.importESModule(
+      "resource://gre/modules/Blocklist.sys.mjs"
+    );
+    const { RemoteSecuritySettings } = ChromeUtils.importESModule(
+      "moz-src:///security/manager/ssl/RemoteSecuritySettings.sys.mjs"
+    );
+    const { GeckoViewTabBridge } = ChromeUtils.importESModule(
+      "resource://gre/modules/GeckoViewTab.sys.mjs"
+    );
+    const { DelayedInit } = ChromeUtils.importESModule(
+      "resource://gre/modules/DelayedInit.sys.mjs"
+    );
+    const TEST_SUPPORT_EXTENSION_ID = "test-runner-support@tests.mozilla.org";
+
+    // The process-wide tasks are scheduled at startup, on the same in-order
+    // queue. Wait for everything queued so far, so a late first run is not
+    // mistaken for a repeat.
+    await new Promise(resolve =>
+      DelayedInit.schedule(resolve, null, null, 15000)
+    );
+
+    const idleStartupConsumers = Array.from(
+      Services.catMan.enumerateCategory("browser-idle-startup"),
+      entry => entry.value
+    ).sort();
+    const gfxBlocklistInitialized =
+      BlocklistPrivate.GfxBlocklistRS._initialized;
+
+    const calls = [];
+    const originalInit = RemoteSecuritySettings.init;
+    const originalLoad = Blocklist.loadBlocklistAsync;
+    RemoteSecuritySettings.init = function (...args) {
+      calls.push("RemoteSecuritySettings.init");
+      return originalInit.apply(this, args);
+    };
+    Blocklist.loadBlocklistAsync = function (...args) {
+      calls.push("Blocklist.loadBlocklistAsync");
+      return originalLoad.apply(this, args);
+    };
+
+    // geckoview.js notifies this last, after the window's own startup tasks.
+    // Windows are matched by name (their session id), as
+    // GeckoViewTabBridge.createNewTab and GeckoViewTabUtil do.
+    const idleTasksFinishedNames = new Set();
+    const newWindowIdleTasksFinished = Promise.withResolvers();
+    let newWindowName;
+    const observer = subject => {
+      idleTasksFinishedNames.add(subject.name);
+      if (idleTasksFinishedNames.has(newWindowName)) {
+        newWindowIdleTasksFinished.resolve();
+      }
+    };
+    Services.obs.addObserver(observer, "browser-idle-startup-tasks-finished");
+
+    let tabWindow;
+    try {
+      const tab = await GeckoViewTabBridge.createNewTab({
+        extensionId: TEST_SUPPORT_EXTENSION_ID,
+        createProperties: { url: "about:blank", active: true },
+      });
+      tabWindow = tab.browser.documentGlobal;
+      newWindowName = tabWindow.name;
+      if (idleTasksFinishedNames.has(newWindowName)) {
+        newWindowIdleTasksFinished.resolve();
+      }
+      await newWindowIdleTasksFinished.promise;
+    } finally {
+      Services.obs.removeObserver(
+        observer,
+        "browser-idle-startup-tasks-finished"
+      );
+      RemoteSecuritySettings.init = originalInit;
+      Blocklist.loadBlocklistAsync = originalLoad;
+      if (tabWindow) {
+        await GeckoViewTabBridge.closeTab({
+          window: tabWindow,
+          extensionId: TEST_SUPPORT_EXTENSION_ID,
+        });
+      }
+    }
+    return { calls, idleStartupConsumers, gfxBlocklistInitialized };
+  });
+
+  isDeeply(
+    result.idleStartupConsumers,
+    ["Blocklist.loadExtensionBlocklist", "RemoteSecuritySettings.init"],
+    "Process-wide startup tasks are registered"
+  );
+  ok(
+    result.gfxBlocklistInitialized,
+    "The gfx blocklist was initialized for the first window"
+  );
+  isDeeply(
+    result.calls,
+    [],
+    "Opening a GeckoView window does not call RemoteSecuritySettings.init or Blocklist.loadBlocklistAsync"
+  );
+});
+
+</script>
+</body>
+</html>
