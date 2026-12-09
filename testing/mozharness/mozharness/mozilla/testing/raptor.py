@@ -28,6 +28,7 @@ from mozharness.base.python import (
 from mozharness.base.vcs.vcsbase import MercurialScript
 from mozharness.mozilla.automation import (
     EXIT_STATUS_DICT,
+    TBPL_FAILURE,
     TBPL_RETRY,
     TBPL_SUCCESS,
     TBPL_WORST_LEVEL_TUPLE,
@@ -723,6 +724,7 @@ class Raptor(TestingMixin, MercurialScript, CodeCoverageMixin, AndroidMixin):
                 "install-chromium-distribution",
                 "install-safari-technology-preview",
                 "install",
+                "verify-setup",
                 "run-tests",
             ],
         )
@@ -1429,6 +1431,19 @@ class Raptor(TestingMixin, MercurialScript, CodeCoverageMixin, AndroidMixin):
                     self.install_android_app(str(installer_path))
             else:
                 super().install()
+
+    def verify_setup(self):
+        """Import every raptor module with the virtualenv's Python."""
+        script = os.path.join(self.raptor_path, "raptor", "verify_setup.py")
+        return_code = self.run_command(
+            [self.query_python_path(), script],
+            cwd=self.raptor_path,
+            output_timeout=600,
+        )
+        if return_code != 0:
+            self.record_status(TBPL_FAILURE, level=ERROR)
+            self.fatal(f"Raptor setup verification failed (return code {return_code})")
+        self.info("Raptor setup verified")
 
     def _artifact_perf_data(self, src, dest):
         if not os.path.isdir(os.path.dirname(dest)):
