@@ -51,6 +51,7 @@ div.sections {
 
 div.sidebar {
   flex: 0 0 max-content;
+  /* stylelint-disable-next-line csstools/use-logical */
   margin-left: 1em;
 }
 
@@ -79,11 +80,13 @@ ul.index {
 }
 
 ul.index > li {
+  /* stylelint-disable-next-line csstools/use-logical */
   padding-left: 0.5em;
 }
 
 div.opsRow {
   padding: 0.5em;
+  /* stylelint-disable-next-line csstools/use-logical */
   margin-right: 0.5em;
   margin-top: 0.5em;
   border: 1px solid var(--border-color);
@@ -100,6 +103,7 @@ div.sidebarLabel {
 }
 
 .opsRowLabel label {
+  /* stylelint-disable-next-line csstools/use-logical */
   margin-left: 1em;
   font-weight: normal;
 }
@@ -120,6 +124,7 @@ h1 {
 }
 
 h2 {
+  /* stylelint-disable-next-line csstools/use-logical */
   padding-left: 0.1em;
 }
 
@@ -293,6 +298,7 @@ a.treemapEntry {
 
 .ccgcLogProcessNameAndPaths {
   flex: auto;
+  /* stylelint-disable-next-line csstools/use-logical */
   padding-left: 2.5em;
 }
 
@@ -689,6 +695,7 @@ a.treemapEntry {
 }
 
 .nodeInspector .edgeLabel.right {
+  /* stylelint-disable-next-line csstools/use-logical */
   text-align: right;
 }
 

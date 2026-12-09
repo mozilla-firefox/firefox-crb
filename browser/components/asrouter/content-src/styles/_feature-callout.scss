@@ -1035,6 +1035,7 @@
     // reversed to an `inline-start` position. Using a logical property here
     // would mean effectively applying direction reversal twice, like a
     // double-negative.
+    /* stylelint-disable csstools/use-logical */
     top: var(--arrow-center-inset);
     right: var(--arrow-offset);
     --fc-arrow-clip-path: polygon(100% 0, 100% 100%, 98% 100%, 0 2%, 0 0);
@@ -1204,6 +1205,7 @@
     // stylelint-disable-next-line property-disallowed-list
     margin-left: calc(-1 * (var(--panel-box-shadow-margin) + var(--arrow-overlap-magnitude)));
   }
+  /* stylelint-enable csstools/use-logical */
 
   /* Smart window feature callout custom styles */
   @at-root :root[ai-window] #{&} {
