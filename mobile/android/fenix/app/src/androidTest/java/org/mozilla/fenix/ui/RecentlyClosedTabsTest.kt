@@ -70,7 +70,6 @@ class RecentlyClosedTabsTest {
     }
 
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/2198690
-    // Couldn't enable it due to the bug I've discovered: https://bugzilla.mozilla.org/show_bug.cgi?id=2015388
     @Ignore("disabled - https://bugzilla.mozilla.org/show_bug.cgi?id=1989405")
     @Test
     fun openRecentlyClosedTabsInPrivateBrowsingTest() {

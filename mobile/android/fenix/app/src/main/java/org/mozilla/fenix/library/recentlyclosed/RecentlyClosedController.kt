@@ -18,9 +18,10 @@ import mozilla.telemetry.glean.private.NoExtras
 import org.mozilla.fenix.GleanMetrics.RecentlyClosedTabs
 import org.mozilla.fenix.R
 import org.mozilla.fenix.browser.browsingmode.BrowsingMode
-import org.mozilla.fenix.components.AppStore
+import org.mozilla.fenix.browser.browsingmode.BrowsingModeManager
 import org.mozilla.fenix.components.share.ShareSheetChooserAction
 import org.mozilla.fenix.components.share.ShareSource
+import org.mozilla.fenix.components.usecases.FenixBrowserUseCases
 import org.mozilla.fenix.components.usecases.ShareUseCases
 import org.mozilla.fenix.ext.openToBrowser
 
@@ -29,8 +30,13 @@ interface RecentlyClosedController {
     /** [TabState] to get the state of the tab. */
     fun handleOpen(tab: TabState)
 
-    /** [TabState] to get the state of the tabs. */
-    fun handleOpen(tabs: Set<TabState>)
+    /**
+     * Opens the given recently closed tabs as new tabs in the given browsing mode.
+     *
+     * @param tabs The recently closed tabs to open.
+     * @param mode The [BrowsingMode] to open the tabs in.
+     */
+    fun handleOpen(tabs: Set<TabState>, mode: BrowsingMode)
 
     fun handleDelete(tab: TabState)
 
@@ -57,28 +63,37 @@ interface RecentlyClosedController {
 
 @Suppress("TooManyFunctions")
 class DefaultRecentlyClosedController(
-    private val appStore: AppStore,
+    private val browsingModeManager: BrowsingModeManager,
     private val navController: NavController,
     private val browserStore: BrowserStore,
     private val recentlyClosedStore: RecentlyClosedFragmentStore,
     private val recentlyClosedTabsStorage: RecentlyClosedTabsStorage,
     private val tabsUseCases: TabsUseCases,
     private val shareUseCases: ShareUseCases,
+    private val fenixBrowserUseCases: FenixBrowserUseCases,
     private val lifecycleScope: CoroutineScope,
-    private val openToBrowser: (url: String) -> Unit,
 ) : RecentlyClosedController {
     override fun handleOpen(tab: TabState) {
-        openToBrowser(tab.url)
+        openInNewTab(tab.url, browsingModeManager.mode)
     }
 
-    override fun handleOpen(tabs: Set<TabState>) {
-        if (appStore.state.mode == BrowsingMode.Normal) {
-            RecentlyClosedTabs.menuOpenInNormalTab.record(NoExtras())
-        } else if (appStore.state.mode == BrowsingMode.Private) {
-            RecentlyClosedTabs.menuOpenInPrivateTab.record(NoExtras())
+    override fun handleOpen(tabs: Set<TabState>, mode: BrowsingMode) {
+        when (mode) {
+            BrowsingMode.Normal -> RecentlyClosedTabs.menuOpenInNormalTab.record(NoExtras())
+            BrowsingMode.Private -> RecentlyClosedTabs.menuOpenInPrivateTab.record(NoExtras())
         }
         recentlyClosedStore.dispatch(RecentlyClosedFragmentAction.DeselectAll)
-        tabs.forEach { handleOpen(it) }
+        tabs.forEach { openInNewTab(it.url, mode) }
+    }
+
+    private fun openInNewTab(url: String, mode: BrowsingMode) {
+        browsingModeManager.mode = mode
+        navController.openToBrowser()
+        fenixBrowserUseCases.loadUrlOrSearch(
+            searchTermOrURL = url,
+            newTab = true,
+            private = mode.isPrivate,
+        )
     }
 
     override fun handleSelect(tab: TabState) {
@@ -154,7 +169,7 @@ class DefaultRecentlyClosedController(
     override fun handleRestore(item: TabState) {
         lifecycleScope.launch {
             RecentlyClosedTabs.openTab.record(NoExtras())
-            val isPrivate = appStore.state.mode.isPrivate
+            val isPrivate = browsingModeManager.mode.isPrivate
             if (!isPrivate) {
                 tabsUseCases.restore(item, recentlyClosedTabsStorage.engineStateStorage())
                 browserStore.dispatch(RecentlyClosedAction.RemoveClosedTabAction(item))
