@@ -87,9 +87,11 @@ Maybe<GLuint> NativeLayerWaylandSurfaceHandler::NextSurfaceAsFramebuffer(
         aProofOfLock, mSize, aDRMFormat);
   }
 
-  MOZ_DIAGNOSTIC_ASSERT(mInProgressBuffer,
-                        "NativeLayerWaylandRender: Failed to obtain buffer");
   if (!mInProgressBuffer) {
+    gfxCriticalError() << "NativeLayerWaylandSurfaceHandler::"
+                          "NextSurfaceAsFramebuffer: Failed to obtain buffer";
+    wr::RenderThread::Get()->HandleWebRenderError(
+        wr::WebRenderError::NEW_SURFACE);
     return Nothing();
   }
 

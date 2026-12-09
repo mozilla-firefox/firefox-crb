@@ -656,6 +656,11 @@ void RenderCompositorNativeOGL::Bind(wr::NativeTileId aId,
   Maybe<GLuint> fbo = mCurrentlyBoundNativeLayer->NextSurfaceAsFramebuffer(
       validRect, dirtyRect, true);
 
+  if (!fbo) {
+    // TODO: handle this case somehow.
+    return;
+  }
+
   *aSurfaceHandle = *fbo;
   *aOffset = wr::DeviceIntPoint{0, 0};
 }

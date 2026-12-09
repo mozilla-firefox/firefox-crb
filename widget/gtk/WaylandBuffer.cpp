@@ -198,17 +198,23 @@ already_AddRefed<WaylandBuffer> WaylandBuffer::CreateDMABuf(
     RefPtr<DRMFormat> aFormat) {
   RefPtr<WaylandBuffer> buffer = new WaylandBuffer(aSize);
 
+  LOGWAYLAND("WaylandBuffer::CreateDMABuf() [%p] [%d x %d]", (void*)buffer,
+             aSize.width, aSize.height);
+
   buffer->mBufferSurface = DMABufSurfaceRGBA::CreateDMABufSurface(
       aGL, aSize.width, aSize.height, DMABUF_SCANOUT | DMABUF_USE_MODIFIERS,
       aFormat);
-  if (!buffer->mBufferSurface || !buffer->mBufferSurface->CreateTextures(aGL)) {
+  if (!buffer->mBufferSurface) {
+    LOGWAYLAND("  failed to create surface");
+    return nullptr;
+  }
+
+  if (!buffer->mBufferSurface->CreateTextures(aGL)) {
     LOGWAYLAND("  failed to create texture");
     return nullptr;
   }
 
-  LOGWAYLAND("WaylandBuffer::CreateDMABuf() [%p] UID %d [%d x %d]",
-             (void*)buffer, buffer->mBufferSurface->GetUID(), aSize.width,
-             aSize.height);
+  LOGWAYLAND("  created [%p]\n", buffer.get());
   return buffer.forget();
 }
 
