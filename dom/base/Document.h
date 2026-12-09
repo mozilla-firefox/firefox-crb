@@ -3470,6 +3470,7 @@ class Document : public nsINode,
   // Makes the images on this document capable of having their animation
   // active or suspended. An Image will animate as long as at least one of its
   // owning Documents needs it to animate; otherwise it can suspend.
+  bool GetImageAnimationState() const { return mAnimatingImages; }
   void SetImageAnimationState(bool);
   void PropagateMediaFeatureChangeToTrackedImages(const MediaFeatureChange&);
 

@@ -83,6 +83,13 @@ interface nsIDOMWindowUtils : nsISupports {
   attribute unsigned short imageAnimationMode;
 
   /**
+   * Whether images in this window's document may animate. Unlike
+   * imageAnimationMode, this only affects this document, so prefer it to
+   * pause animations in a hidden document.
+   */
+  attribute boolean imageAnimationState;
+
+  /**
    * Whether the charset of the window's current document has been forced by
    * the user.
    * Cannot be accessed from unprivileged context (not content-accessible)
