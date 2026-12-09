@@ -10,6 +10,7 @@
 #include "mozilla/dom/ScriptSettings.h"
 #include "mozilla/dom/speculationrules_ffi_generated.h"
 #include "nsContentUtils.h"
+#include "nsIScriptError.h"
 #include "nsIURI.h"
 
 namespace mozilla::dom {
@@ -24,7 +25,9 @@ namespace mozilla::dom {
 /* static */
 Result<UniquePtr<SpeculationRuleSet>, SpeculationRuleParseError>
 SpeculationRuleSet::Parse(const nsACString& aSource, nsIURI* aDocumentBaseUri,
-                          nsIURI* aBaseUri) {
+                          nsIURI* aBaseUri, const Document* aDocument,
+                          const SourceLocation& aLocation,
+                          bool aReportWarnings) {
   MOZ_ASSERT(aDocumentBaseUri && aBaseUri);
   nsAutoCString documentBaseUri;
   aDocumentBaseUri->GetSpec(documentBaseUri);
@@ -32,8 +35,16 @@ SpeculationRuleSet::Parse(const nsACString& aSource, nsIURI* aDocumentBaseUri,
   aBaseUri->GetSpec(baseUri);
 
   SpeculationRuleParseError parseError = SpeculationRuleParseError::None;
+  nsTArray<nsCString> warnings;
   SpeculationRuleSet* parsedRuleSet = parse_speculation_rule_set(
-      &aSource, &documentBaseUri, &baseUri, &parseError);
+      &aSource, &documentBaseUri, &baseUri, &parseError, &warnings);
+  if (aReportWarnings) {
+    for (const nsCString& warning : warnings) {
+      nsContentUtils::ReportToConsoleNonLocalized(
+          NS_ConvertUTF8toUTF16(warning), nsIScriptError::warningFlag,
+          "Speculation Rules"_ns, aDocument, aLocation);
+    }
+  }
   if (!parsedRuleSet) {
     // Steps 2 and 5.1
     return Err(parseError);

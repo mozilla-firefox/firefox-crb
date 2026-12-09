@@ -16,7 +16,8 @@ class nsIURI;
 
 namespace mozilla {
 class ErrorResult;
-}
+struct SourceLocation;
+}  // namespace mozilla
 
 namespace mozilla::dom {
 
@@ -35,7 +36,9 @@ class SpeculationRuleSet final {
   static void operator delete(void* aSpeculationRules);
 
   static Result<UniquePtr<SpeculationRuleSet>, SpeculationRuleParseError> Parse(
-      const nsACString& aSource, nsIURI* aDocumentBaseUri, nsIURI* aBaseUri);
+      const nsACString& aSource, nsIURI* aDocumentBaseUri, nsIURI* aBaseUri,
+      const Document* aDocument, const SourceLocation& aLocation,
+      bool aReportWarnings = true);
 
   static void ReportParseError(nsIGlobalObject* aGlobal,
                                SpeculationRuleParseError aError);

@@ -2045,7 +2045,11 @@ bool ScriptLoader::ProcessInlineScript(nsIScriptElement* aElement,
     nsAutoString source;
     aElement->GetScriptText(source);
     auto speculationRuleSetResult = SpeculationRuleSet::Parse(
-        NS_ConvertUTF16toUTF8(source), request->BaseURL(), request->BaseURL());
+        NS_ConvertUTF16toUTF8(source), request->BaseURL(), request->BaseURL(),
+        mDocument,
+        SourceLocation(mDocument->GetDocumentURI(),
+                       aElement->GetScriptLineNumber(),
+                       aElement->GetScriptColumnNumber().oneOriginValue()));
 
     // Like in the import map case above, we register the speculation rules here
     // instead of later in EvaluateScriptElement.
