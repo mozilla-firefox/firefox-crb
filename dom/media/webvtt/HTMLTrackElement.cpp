@@ -517,6 +517,11 @@ void HTMLTrackElement::AfterSetAttr(int32_t aNameSpaceID, nsAtom* aName,
       SetReadyState(TextTrackReadyState::FailedToLoad);
     }
   }
+  if (aNameSpaceID == kNameSpaceID_None && aName == nsGkAtoms::srclang &&
+      mTrack) {
+    // ::cue() matches the track language as the lang of the cue root.
+    mTrack->SetCuesDirty();
+  }
   return nsGenericHTMLElement::AfterSetAttr(
       aNameSpaceID, aName, aValue, aOldValue, aMaybeScriptedPrincipal, aNotify);
 }

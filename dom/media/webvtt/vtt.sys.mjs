@@ -324,8 +324,8 @@ var TAG_NAME = {
 };
 
 var TAG_ANNOTATION = {
-  v: "title",
-  lang: "lang"
+  v: { html: "title", cueNode: "voice" },
+  lang: { html: "lang", cueNode: "lang" },
 };
 
 var NEEDS_PARENT = {
@@ -399,16 +399,35 @@ function parseContent(window, input, mode) {
             NEEDS_PARENT[element.localName] === current.localName;
   }
 
+  // https://w3c.github.io/webvtt/#webvtt-start-tag-annotation-state
+  function normalizeAnnotation(annotation) {
+    return unescapeEntities(annotation || "")
+      .replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, "")
+      .replace(/[\t\n\f\r ]+/g, " ");
+  }
+
   // Create an element for this tag.
   function createElement(type, annotation) {
-    let tagName = TAG_NAME[type];
-    if (!tagName) {
+    if (!Object.hasOwn(TAG_NAME, type)) {
       return null;
     }
-    let element = window.document.createElement(tagName);
-    let name = TAG_ANNOTATION[type];
+    if (mode == PARSE_CONTENT_MODE.NORMAL_CUE) {
+      return createCueNode(type, annotation);
+    }
+    let element = window.document.createElement(TAG_NAME[type]);
+    let name = TAG_ANNOTATION[type]?.html;
     if (name) {
-      element[name] = annotation ? annotation.trim() : "";
+      element[name] = normalizeAnnotation(annotation);
+    }
+    return element;
+  }
+
+  // The nodes that ::cue() matches: https://w3c.github.io/webvtt/#the-cue-pseudo-element
+  function createCueNode(type, annotation) {
+    let element = window.document.createElement(type, { pseudo: "::cue" });
+    let name = TAG_ANNOTATION[type]?.cueNode;
+    if (name) {
+      element.setAttribute(name, normalizeAnnotation(annotation));
     }
     return element;
   }
@@ -476,7 +495,7 @@ function parseContent(window, input, mode) {
 
         // If the closing tag is <ruby> and we're at an <rt>, move back up to
         // the <ruby>'s parent node.
-        } else if (endTag == "ruby" && current.nodeName == "RT") {
+        } else if (endTag == "ruby" && current.localName == "rt") {
           tagStack.pop();
           current = current.parentNode.parentNode;
         }
@@ -509,7 +528,7 @@ function parseContent(window, input, mode) {
       }
       // Set the class list (as a list of classes, separated by space).
       if (m[2]) {
-        node.className = m[2].substr(1).replace('.', ' ');
+        node.className = m[2].split(".").filter(c => c).join(" ");
       }
       // Append the node to the current node, and enter the scope of the new
       // node.
@@ -565,6 +584,11 @@ class CueStyleBox extends StyleBoxBase {
     // The root list of WebVTT Node Objects, which ::cue matches.
     // https://www.w3.org/TR/webvtt1/#list-of-webvtt-node-objects
     this.div = window.document.createElement("div", {pseudo: "::cue"});
+    if (cue.id) {
+      this.div.id = cue.id;
+    }
+    // An empty lang keeps :lang() from taking the language of the page.
+    this.div.lang = cue.track?.language ?? "";
     this.div.appendChild(
       parseContent(window, cue.text, PARSE_CONTENT_MODE.NORMAL_CUE));
 

@@ -6,9 +6,9 @@
 const VIDEO_WIDTH = 320;
 const VIDEO_HEIGHT = 180;
 
-function createVideo() {
+function createVideo(src = "seek.webm") {
   const video = document.createElement("video");
-  video.src = "seek.webm";
+  video.src = src;
   video.width = VIDEO_WIDTH;
   video.height = VIDEO_HEIGHT;
   document.body.appendChild(video);
@@ -17,8 +17,8 @@ function createVideo() {
 
 // Shows the cues on the video and returns their cue box elements once all of
 // them are displayed.
-async function showCues(video, cues) {
-  const track = video.addTextTrack("subtitles", "cues", "en");
+async function showCues(video, cues, language = "en") {
+  const track = video.addTextTrack("subtitles", "cues", language);
   for (const cue of cues) {
     track.addCue(cue);
   }
