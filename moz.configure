@@ -659,6 +659,7 @@ imply_option("--build-backends", build_backend)
     "--disable-compile-environment",
     "--enable-project",
     "--enable-application",
+    moz_automation,
 )
 def build_backend_defaults(
     host,
@@ -667,6 +668,7 @@ def build_backend_defaults(
     compile_environment,
     project,
     application,
+    moz_automation,
 ):
     if application:
         project = application[0]
@@ -677,6 +679,8 @@ def build_backend_defaults(
         all_backends = ["FasterMake+RecursiveMake"]
     else:
         all_backends = ["RecursiveMake", "FasterMake"]
+    if moz_automation:
+        return tuple(all_backends)
     if (
         host.os == "WINNT"
         and target.os == "WINNT"
