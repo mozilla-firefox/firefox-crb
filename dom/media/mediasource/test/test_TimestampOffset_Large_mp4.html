@@ -1,0 +1,52 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <title>MSE: timestampOffset past the range of int64 microseconds</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <script type="text/javascript" src="mediasource.js"></script>
+  <link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css" />
+</head>
+<body>
+<pre id="test">
+<script class="testbody" type="text/javascript">
+
+SimpleTest.waitForExplicitFinish();
+
+// Past 2^63 us, but within the range of the time base of the audio.
+const SEGMENTS_OFFSET = 1e13;
+const SEQUENCE_OFFSET = 2e13;
+// A double in seconds has a resolution of a few ms at these magnitudes.
+const EPSILON = 0.01;
+
+runWithMSE(async (ms) => {
+  await once(ms, "sourceopen");
+  const sb = ms.addSourceBuffer("audio/mp4");
+  await fetchAndLoad(sb, "bipbop/bipbop_audio", ["init"], ".mp4");
+
+  sb.timestampOffset = SEGMENTS_OFFSET;
+  await fetchAndLoad(sb, "bipbop/bipbop_audio", range(1, 2), ".m4s");
+  is(sb.buffered.length, 1, "Coded frames buffered in segments mode");
+  if (sb.buffered.length === 1) {
+    isfuzzy(sb.buffered.start(0), SEGMENTS_OFFSET, EPSILON,
+            "Coded frames at timestampOffset in segments mode");
+  }
+
+  sb.mode = "sequence";
+  sb.timestampOffset = SEQUENCE_OFFSET;
+  await fetchAndLoad(sb, "bipbop/bipbop_audio", range(1, 2), ".m4s");
+  is(sb.buffered.length, 2, "Coded frames buffered in sequence mode");
+  if (sb.buffered.length === 2) {
+    isfuzzy(sb.buffered.start(1), SEQUENCE_OFFSET, EPSILON,
+            "Coded frames at timestampOffset in sequence mode");
+  }
+  // The first coded frame of the segment is at 0.
+  isfuzzy(sb.timestampOffset, SEQUENCE_OFFSET, EPSILON,
+          "timestampOffset after the append in sequence mode");
+
+  SimpleTest.finish();
+});
+
+</script>
+</pre>
+</body>
+</html>

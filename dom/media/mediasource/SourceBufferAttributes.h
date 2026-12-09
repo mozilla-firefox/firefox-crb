@@ -8,6 +8,7 @@
 #include "TimeUnits.h"
 #include "mozilla/DefineEnum.h"
 #include "mozilla/Maybe.h"
+#include "mozilla/Variant.h"
 #include "mozilla/dom/SourceBufferBinding.h"
 
 namespace mozilla {
@@ -26,7 +27,8 @@ class SourceBufferAttributes {
         mAppendWindowStart(0),
         mAppendWindowEnd(PositiveInfinity<double>()),
         mAppendMode(dom::SourceBufferAppendMode::Segments),
-        mApparentTimestampOffset(0),
+        mTimestampOffset(media::TimeUnit::Zero()),
+        mGroupEndTimestamp(media::TimeUnit::Zero()),
         mAppendState(AppendState::WAITING_FOR_SEGMENT) {}
 
   SourceBufferAttributes(const SourceBufferAttributes& aOther) = default;
@@ -43,18 +45,28 @@ class SourceBufferAttributes {
 
   void SetAppendWindowEnd(double aWindowEnd) { mAppendWindowEnd = aWindowEnd; }
 
-  double GetApparentTimestampOffset() const { return mApparentTimestampOffset; }
+  // A timestamp set by script stays in seconds until it is converted to the
+  // time base of the coded frames, so that it is not limited to the range of
+  // another time base.
+  using Timestamp = Variant<media::TimeUnit, double>;
 
-  void SetApparentTimestampOffset(double aTimestampOffset) {
-    mApparentTimestampOffset = aTimestampOffset;
-    mTimestampOffset = media::TimeUnit::FromSeconds(aTimestampOffset);
+  double GetApparentTimestampOffset() const {
+    return InSeconds(mTimestampOffset);
   }
 
-  media::TimeUnit GetTimestampOffset() const { return mTimestampOffset; }
+  void SetApparentTimestampOffset(double aTimestampOffset) {
+    mTimestampOffset = AsVariant(aTimestampOffset);
+  }
+
+  const Timestamp& GetTimestampOffset() const { return mTimestampOffset; }
+
+  // Returns timestampOffset in the time base of aBaseOf.
+  media::TimeUnit GetTimestampOffset(const media::TimeUnit& aBaseOf) const {
+    return InBaseOf(mTimestampOffset, aBaseOf);
+  }
 
   void SetTimestampOffset(const media::TimeUnit& aTimestampOffset) {
-    mTimestampOffset = aTimestampOffset;
-    mApparentTimestampOffset = aTimestampOffset.ToSeconds();
+    mTimestampOffset = AsVariant(aTimestampOffset);
   }
 
   dom::SourceBufferAppendMode GetAppendMode() const { return mAppendMode; }
@@ -63,12 +75,17 @@ class SourceBufferAttributes {
     mAppendMode = aAppendMode;
   }
 
-  void SetGroupStartTimestamp(const media::TimeUnit& aGroupStartTimestamp) {
+  void SetGroupStartTimestamp(const Timestamp& aGroupStartTimestamp) {
     mGroupStartTimestamp = Some(aGroupStartTimestamp);
   }
 
-  media::TimeUnit GetGroupStartTimestamp() const {
-    return mGroupStartTimestamp.ref();
+  double GetApparentGroupStartTimestamp() const {
+    return InSeconds(mGroupStartTimestamp.ref());
+  }
+
+  // Returns the group start timestamp in the time base of aBaseOf.
+  media::TimeUnit GetGroupStartTimestamp(const media::TimeUnit& aBaseOf) const {
+    return InBaseOf(mGroupStartTimestamp.ref(), aBaseOf);
   }
 
   bool HaveGroupStartTimestamp() const { return mGroupStartTimestamp.isSome(); }
@@ -79,10 +96,18 @@ class SourceBufferAttributes {
     mGroupStartTimestamp = Some(mGroupEndTimestamp);
   }
 
-  media::TimeUnit GetGroupEndTimestamp() const { return mGroupEndTimestamp; }
+  const Timestamp& GetGroupEndTimestamp() const { return mGroupEndTimestamp; }
+
+  double GetApparentGroupEndTimestamp() const {
+    return InSeconds(mGroupEndTimestamp);
+  }
 
   void SetGroupEndTimestamp(const media::TimeUnit& aGroupEndTimestamp) {
-    mGroupEndTimestamp = aGroupEndTimestamp;
+    mGroupEndTimestamp = AsVariant(aGroupEndTimestamp);
+  }
+
+  void SetGroupEndTimestampToGroupStart() {
+    mGroupEndTimestamp = mGroupStartTimestamp.ref();
   }
 
   AppendState GetAppendState() const { return mAppendState; }
@@ -97,13 +122,27 @@ class SourceBufferAttributes {
       default;
 
  private:
+  static double InSeconds(const Timestamp& aTimestamp) {
+    return aTimestamp.match(
+        [](const media::TimeUnit& aTime) { return aTime.ToSeconds(); },
+        [](double aSeconds) { return aSeconds; });
+  }
+
+  static media::TimeUnit InBaseOf(const Timestamp& aTimestamp,
+                                  const media::TimeUnit& aBaseOf) {
+    return aTimestamp.match(
+        [&](const media::TimeUnit& aTime) { return aTime.ToBase(aBaseOf); },
+        [&](double aSeconds) {
+          return media::TimeUnit::FromSecondsWithBaseOf(aSeconds, aBaseOf);
+        });
+  }
+
   double mAppendWindowStart;
   double mAppendWindowEnd;
   dom::SourceBufferAppendMode mAppendMode;
-  double mApparentTimestampOffset;
-  media::TimeUnit mTimestampOffset;
-  Maybe<media::TimeUnit> mGroupStartTimestamp;
-  media::TimeUnit mGroupEndTimestamp;
+  Timestamp mTimestampOffset;
+  Maybe<Timestamp> mGroupStartTimestamp;
+  Timestamp mGroupEndTimestamp;
   // The current append state as per
   // https://w3c.github.io/media-source/#sourcebuffer-append-state
   AppendState mAppendState;

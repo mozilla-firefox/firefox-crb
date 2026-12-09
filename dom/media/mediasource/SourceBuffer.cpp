@@ -559,10 +559,11 @@ void SourceBuffer::AbortUpdating() {
 void SourceBuffer::CheckEndTime() {
   MOZ_ASSERT(NS_IsMainThread());
   // Check if we need to update mMediaSource duration
-  TimeUnit endTime = mCurrentAttributes.GetGroupEndTimestamp();
   double duration = mMediaSource->Duration();
-  if (!std::isnan(duration) && endTime.ToSeconds() > duration) {
-    mMediaSource->SetDuration(endTime);
+  if (!std::isnan(duration) &&
+      mCurrentAttributes.GetApparentGroupEndTimestamp() > duration) {
+    mCurrentAttributes.GetGroupEndTimestamp().match(
+        [&](const auto& aEndTime) { mMediaSource->SetDuration(aEndTime); });
   }
 }
 

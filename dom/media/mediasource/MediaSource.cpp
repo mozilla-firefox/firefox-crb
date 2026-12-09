@@ -282,6 +282,12 @@ void MediaSource::SetDuration(const media::TimeUnit& aDuration) {
   mDecoder->SetMediaSourceDuration(aDuration);
 }
 
+void MediaSource::SetDuration(double aDuration) {
+  MOZ_ASSERT(NS_IsMainThread());
+  MSE_API("SetDuration(aDuration={:f})", aDuration);
+  mDecoder->SetMediaSourceDuration(aDuration);
+}
+
 already_AddRefed<SourceBuffer> MediaSource::AddSourceBuffer(
     const nsAString& aType, ErrorResult& aRv) {
   MOZ_ASSERT(NS_IsMainThread());

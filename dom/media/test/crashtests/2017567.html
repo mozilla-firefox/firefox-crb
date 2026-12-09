@@ -45,6 +45,22 @@ const CASES = [
     mode,
     timestampOffset: 1.01 * 2 ** 63 / INIT_TIMESCALE,
   })),
+  // timestampOffset - presentationTime does not fit in microseconds, but fits
+  // in the time base of the coded frames.
+  {
+    mode: "sequence",
+    timestampOffset: -0.99 * MAX_SECONDS_IN_MICROSECONDS,
+    timescale: 1000,
+    presentationTime: 0.02 * MAX_SECONDS_IN_MICROSECONDS,
+  },
+  // timestampOffset - presentationTime does not fit in the time base of the
+  // coded frames either.
+  {
+    mode: "sequence",
+    timestampOffset: -0.99 * MAX_SECONDS_IN_MICROSECONDS,
+    timescale: 1e6,
+    presentationTime: 0.99 * MAX_SECONDS_IN_MICROSECONDS,
+  },
 ];
 
 function b64(s) {
