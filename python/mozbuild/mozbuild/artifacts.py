@@ -745,6 +745,7 @@ class LinuxArtifactJob(ArtifactJob):
         "{product}/plugin-container",
         "{product}/updater",
         "{product}/gfxtest",
+        "{product}/llvm-symbolizer",
         "{product}/**/*.so",
         # Preserve signatures when present.
         "{product}/**/*.sig",
