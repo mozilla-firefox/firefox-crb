@@ -6,6 +6,8 @@
 
 #include <inttypes.h>
 
+#include <algorithm>
+
 #include "AsyncPanZoomController.h"
 #include "GestureEventListener.h"
 #include "InputBlockState.h"
@@ -101,6 +103,65 @@ APZEventResult InputQueue::ReceiveInputEvent(
           break;
       }
       return result;
+    }
+  }
+}
+
+static bool IsTargetedAction(QueuedInput& aInput) {
+  const InputData& input = *aInput.Input();
+  switch (input.mInputType) {
+    case MOUSE_INPUT: {
+      MouseInput::MouseType type = input.AsMouseInput().mType;
+      return type == MouseInput::MOUSE_DOWN || type == MouseInput::MOUSE_UP;
+    }
+    case KEYBOARD_INPUT:
+      return true;
+    case MULTITOUCH_INPUT:
+      return input.AsMultiTouchInput().mType ==
+             MultiTouchInput::MULTITOUCH_START;
+    default:
+      return false;
+  }
+}
+
+static bool ShouldWaitPastContentResponseTimeout(CancelableBlockState* aBlock) {
+  return StaticPrefs::apz_content_response_wait_indefinitely() &&
+         StaticPrefs::apz_content_response_timeout() != 0 &&
+         (aBlock->AsDragBlock() || aBlock->AsWheelBlock() ||
+          aBlock->AsPanGestureBlock()) &&
+         !aBlock->HasContentResponded() && !aBlock->IsDropped() &&
+         !aBlock->IsContentResponseTimerExpired();
+}
+
+void InputQueue::MaybeDropStalledBlocks() {
+  for (auto it = mQueuedInputs.begin(), end = mQueuedInputs.end(); it != end;
+       ++it) {
+    CancelableBlockState* block = (*it)->Block()->AsCancelableBlock();
+    if (!block || !block->IsWaitingPastTimeout() || block->IsDropped() ||
+        block->HasContentResponded()) {
+      continue;
+    }
+    bool prefOn = StaticPrefs::apz_content_response_wait_indefinitely();
+    bool hasLaterTargetedAction = false;
+    for (auto later = it + 1; prefOn && later != end && !hasLaterTargetedAction;
+         ++later) {
+      if ((*later)->Block() != block && IsTargetedAction(**later)) {
+        hasLaterTargetedAction = true;
+      }
+    }
+    if (prefOn && !hasLaterTargetedAction) {
+      continue;
+    }
+    INPQ_LOG("releasing block %p id %" PRIu64
+             " that is still waiting for a content response\n",
+             block, block->GetBlockId());
+    block->TimeoutContentResponse();
+    block->SetConfirmedTargetApzc(
+        block->GetTargetApzc(),
+        InputBlockState::TargetConfirmationState::eTimedOut,
+        InputQueueIterator(it, end), false);
+    if (prefOn) {
+      block->Drop();
     }
   }
 }
@@ -849,9 +910,9 @@ void InputQueue::ScheduleMainThreadTimeout(
     const RefPtr<AsyncPanZoomController>& aTarget,
     CancelableBlockState* aBlock) {
   INPQ_LOG("scheduling main thread timeout for target %p\n", aTarget.get());
-  RefPtr<Runnable> timeoutTask = NewRunnableMethod<uint64_t>(
+  RefPtr<Runnable> timeoutTask = NewRunnableMethod<uint64_t, bool>(
       "layers::InputQueue::MainThreadTimeout", this,
-      &InputQueue::MainThreadTimeout, aBlock->GetBlockId());
+      &InputQueue::MainThreadTimeout, aBlock->GetBlockId(), false);
   int32_t timeout = StaticPrefs::apz_content_response_timeout();
   if (timeout == 0) {
     // If the timeout is zero, treat it as a request to ignore any main
@@ -922,7 +983,7 @@ InputBlockState* InputQueue::FindBlockForId(
   return block;
 }
 
-void InputQueue::MainThreadTimeout(uint64_t aInputBlockId) {
+void InputQueue::MainThreadTimeout(uint64_t aInputBlockId, bool aHardLimit) {
   // It's possible that this function gets called after the controller thread
   // was discarded during shutdown.
   if (!APZThreadUtils::IsControllerThreadAlive()) {
@@ -936,6 +997,21 @@ void InputQueue::MainThreadTimeout(uint64_t aInputBlockId) {
   InputBlockState* inputBlock = FindBlockForId(aInputBlockId, &firstInput);
   if (inputBlock && inputBlock->AsCancelableBlock()) {
     CancelableBlockState* block = inputBlock->AsCancelableBlock();
+    if (!aHardLimit && ShouldWaitPastContentResponseTimeout(block)) {
+      INPQ_LOG("block %p keeps waiting past the content response timeout\n",
+               block);
+      block->SetWaitingPastTimeout();
+      int32_t remaining =
+          std::max(0, StaticPrefs::apz_content_response_hard_timeout_ms() -
+                          StaticPrefs::apz_content_response_timeout());
+      block->GetTargetApzc()->PostDelayedTask(
+          NewRunnableMethod<uint64_t, bool>(
+              "layers::InputQueue::MainThreadTimeout", this,
+              &InputQueue::MainThreadTimeout, aInputBlockId, true),
+          remaining);
+      ProcessQueue();
+      return;
+    }
     // time out the touch-listener response and also confirm the existing
     // target apzc in the case where the main thread doesn't get back to us
     // fast enough.
@@ -1001,7 +1077,11 @@ void InputQueue::ContentReceivedInputBlock(uint64_t aInputBlockId,
            aInputBlockId, aPreventDefault);
   bool success = false;
   InputBlockState* inputBlock = FindBlockForId(aInputBlockId, nullptr);
-  if (inputBlock && inputBlock->AsCancelableBlock()) {
+  if (inputBlock && inputBlock->AsCancelableBlock() &&
+      inputBlock->AsCancelableBlock()->IsDropped()) {
+    INPQ_LOG("discarding content response for dropped block=%" PRIu64 "\n",
+             aInputBlockId);
+  } else if (inputBlock && inputBlock->AsCancelableBlock()) {
     CancelableBlockState* block = inputBlock->AsCancelableBlock();
     success = block->SetContentResponse(aPreventDefault);
   } else if (inputBlock) {
@@ -1141,6 +1221,8 @@ static APZHandledResult GetHandledResultFor(
 
 bool InputQueue::ProcessQueue() {
   APZThreadUtils::AssertOnControllerThread();
+
+  MaybeDropStalledBlocks();
 
   while (!mQueuedInputs.IsEmpty()) {
     InputBlockState* curBlock = mQueuedInputs[0]->Block();

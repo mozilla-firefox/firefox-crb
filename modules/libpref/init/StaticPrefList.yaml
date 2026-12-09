@@ -508,6 +508,26 @@
   value: 400
   mirror: always
 
+# If true, a drag, wheel or pan block that is waiting for a content response
+# is not released when apz.content_response_timeout expires. It keeps waiting
+# until the response arrives, unless a later targeted input event (mouse
+# down/up, keyboard or touch start) is queued behind it, in which case the
+# block is dropped and any later response for it is ignored.
+- name: apz.content_response_wait_indefinitely
+  type: RelaxedAtomicBool
+  value: false
+  mirror: always
+
+# Upper bound in milliseconds on how long a block may wait for a content
+# response when apz.content_response_wait_indefinitely is set. Without it, a
+# hung content process would leave the block holding the queue forever, while
+# every later wheel or pan event piled up behind it and the queue (and the cost
+# of scanning it) grew without bound.
+- name: apz.content_response_hard_timeout_ms
+  type: RelaxedAtomicInt32
+  value: 60000
+  mirror: always
+
 - name: apz.danger_zone_x
   type: RelaxedAtomicInt32
   value: 50

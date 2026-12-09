@@ -2,7 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+#include <memory>
+
 #include "APZCBasicTester.h"
+#include "APZCTreeManagerTester.h"
 #include "APZTestCommon.h"
 #include "InputUtils.h"
 
@@ -83,4 +86,240 @@ TEST_F(APZCBasicTester, HorizontalDeltaInterferesWithVerticalScrolling) {
   EXPECT_EQ(ParentLayerPoint(0, 10),
             apzc->GetCurrentAsyncScrollOffset(
                 AsyncPanZoomController::eForEventHandling));
+}
+
+class APZCInputQueueTesterMock : public APZCTreeManagerTester {
+ public:
+  APZCInputQueueTesterMock() { CreateMockHitTester(); }
+
+ protected:
+  void SetUp() override {
+    APZCTreeManagerTester::SetUp();
+    CreateSimpleScrollingLayer();
+    registration =
+        std::make_unique<ScopedLayerTreeRegistration>(LayersId{0}, mcc);
+    UpdateHitTestingTree();
+    apzc = ApzcOf(root);
+  }
+
+  void TearDown() override {
+    registration = nullptr;
+    APZCTreeManagerTester::TearDown();
+  }
+
+  APZEventResult WheelWithListener(const ScreenIntPoint& aPoint) {
+    QueueMockHitResult(START_SCROLL_ID, DispatchToContent());
+    return Wheel(manager, aPoint, ScreenPoint(0, 10), mcc->Time());
+  }
+
+  APZEventResult PanStartWithListener(const ScreenIntPoint& aPoint) {
+    QueueMockHitResult(START_SCROLL_ID, DispatchToContent());
+    return PanGesture(PanGestureInput::PANGESTURE_START, manager, aPoint,
+                      ScreenPoint(0, 10), mcc->Time());
+  }
+
+  void ConfirmAndRespond(const APZEventResult& aResult, bool aPreventDefault) {
+    manager->SetTargetAPZC(aResult.mInputBlockId, {aResult.mTargetGuid});
+    manager->ContentReceivedInputBlock(aResult.mInputBlockId, aPreventDefault);
+  }
+
+  float ScrollY() { return apzc->GetFrameMetrics().GetVisualScrollOffset().y; }
+
+  static gfx::CompositorHitTestInfo DispatchToContent() {
+    return gfx::CompositorHitTestInfo{
+        gfx::CompositorHitTestFlags::eVisibleToHitTest,
+        gfx::CompositorHitTestFlags::eApzAwareListeners};
+  }
+
+  std::unique_ptr<ScopedLayerTreeRegistration> registration;
+  RefPtr<TestAsyncPanZoomController> apzc;
+};
+
+TEST_F(APZCInputQueueTesterMock, ResponseBeforeTimeout) {
+  SCOPED_GFX_PREF_BOOL("apz.content_response_wait_indefinitely", true);
+  SCOPED_GFX_PREF_INT("apz.content_response_timeout", 100);
+
+  APZEventResult result = WheelWithListener(ScreenIntPoint(50, 50));
+  EXPECT_EQ(ScrollY(), 0);
+  mcc->AdvanceByMillis(50);
+  ConfirmAndRespond(result, /*aPreventDefault=*/false);
+  EXPECT_GT(ScrollY(), 0);
+}
+
+TEST_F(APZCInputQueueTesterMock, WheelKeepsWaitingPastTimeout) {
+  SCOPED_GFX_PREF_BOOL("apz.content_response_wait_indefinitely", true);
+  SCOPED_GFX_PREF_INT("apz.content_response_timeout", 100);
+
+  APZEventResult result = WheelWithListener(ScreenIntPoint(50, 50));
+  mcc->AdvanceByMillis(500);
+  EXPECT_EQ(ScrollY(), 0);
+
+  ConfirmAndRespond(result, /*aPreventDefault=*/false);
+  EXPECT_GT(ScrollY(), 0);
+}
+
+TEST_F(APZCInputQueueTesterMock, WheelPreventDefaultAfterTimeout) {
+  SCOPED_GFX_PREF_BOOL("apz.content_response_wait_indefinitely", true);
+  SCOPED_GFX_PREF_INT("apz.content_response_timeout", 100);
+
+  APZEventResult result = WheelWithListener(ScreenIntPoint(50, 50));
+  mcc->AdvanceByMillis(500);
+  ConfirmAndRespond(result, /*aPreventDefault=*/true);
+  EXPECT_EQ(ScrollY(), 0);
+}
+
+TEST_F(APZCInputQueueTesterMock, PanKeepsWaitingPastTimeout) {
+  SCOPED_GFX_PREF_BOOL("apz.content_response_wait_indefinitely", true);
+  SCOPED_GFX_PREF_INT("apz.content_response_timeout", 100);
+
+  APZEventResult result = PanStartWithListener(ScreenIntPoint(50, 50));
+  mcc->AdvanceByMillis(500);
+  EXPECT_EQ(ScrollY(), 0);
+
+  ConfirmAndRespond(result, /*aPreventDefault=*/false);
+  EXPECT_GT(ScrollY(), 0);
+}
+
+TEST_F(APZCInputQueueTesterMock, MouseDownDropsStalledWheelBlock) {
+  SCOPED_GFX_PREF_BOOL("apz.content_response_wait_indefinitely", true);
+  SCOPED_GFX_PREF_INT("apz.content_response_timeout", 100);
+
+  APZEventResult wheel = WheelWithListener(ScreenIntPoint(50, 50));
+  mcc->AdvanceByMillis(500);
+  EXPECT_EQ(ScrollY(), 0);
+
+  QueueMockHitResult(START_SCROLL_ID);
+  APZEventResult down = MouseDown(manager, ScreenIntPoint(50, 50), mcc->Time());
+  EXPECT_NE(down.mInputBlockId, wheel.mInputBlockId);
+
+  // The response for the dropped block must be discarded.
+  ConfirmAndRespond(wheel, /*aPreventDefault=*/false);
+  EXPECT_EQ(ScrollY(), 0);
+}
+
+TEST_F(APZCInputQueueTesterMock, MouseDownBeforeTimeoutDropsAtTimeout) {
+  SCOPED_GFX_PREF_BOOL("apz.content_response_wait_indefinitely", true);
+  SCOPED_GFX_PREF_INT("apz.content_response_timeout", 100);
+
+  APZEventResult wheel = WheelWithListener(ScreenIntPoint(50, 50));
+  mcc->AdvanceByMillis(10);
+  QueueMockHitResult(START_SCROLL_ID);
+  MouseDown(manager, ScreenIntPoint(50, 50), mcc->Time());
+  EXPECT_EQ(ScrollY(), 0);
+
+  mcc->AdvanceByMillis(500);
+  ConfirmAndRespond(wheel, /*aPreventDefault=*/false);
+  EXPECT_EQ(ScrollY(), 0);
+}
+
+TEST_F(APZCInputQueueTesterMock, TouchStartDropsStalledWheelBlock) {
+  SCOPED_GFX_PREF_BOOL("apz.content_response_wait_indefinitely", true);
+  SCOPED_GFX_PREF_INT("apz.content_response_timeout", 100);
+
+  APZEventResult wheel = WheelWithListener(ScreenIntPoint(50, 50));
+  mcc->AdvanceByMillis(500);
+
+  QueueMockHitResult(START_SCROLL_ID);
+  TouchDown(manager, ScreenIntPoint(50, 50), mcc->Time());
+
+  ConfirmAndRespond(wheel, /*aPreventDefault=*/false);
+  EXPECT_EQ(ScrollY(), 0);
+}
+
+TEST_F(APZCInputQueueTesterMock, NonTargetedEventDoesNotDropStalledWheelBlock) {
+  SCOPED_GFX_PREF_BOOL("apz.content_response_wait_indefinitely", true);
+  SCOPED_GFX_PREF_INT("apz.content_response_timeout", 100);
+
+  APZEventResult wheel = WheelWithListener(ScreenIntPoint(50, 50));
+  mcc->AdvanceByMillis(500);
+
+  PanStartWithListener(ScreenIntPoint(50, 50));
+  EXPECT_EQ(ScrollY(), 0);
+
+  ConfirmAndRespond(wheel, /*aPreventDefault=*/false);
+  EXPECT_GT(ScrollY(), 0);
+}
+
+TEST_F(APZCInputQueueTesterMock, PrefDisabledTimesOutAsBefore) {
+  SCOPED_GFX_PREF_BOOL("apz.content_response_wait_indefinitely", false);
+  SCOPED_GFX_PREF_INT("apz.content_response_timeout", 100);
+
+  WheelWithListener(ScreenIntPoint(50, 50));
+  EXPECT_EQ(ScrollY(), 0);
+  mcc->AdvanceByMillis(500);
+  EXPECT_GT(ScrollY(), 0);
+}
+
+TEST_F(APZCInputQueueTesterMock, TouchBlockStillTimesOut) {
+  SCOPED_GFX_PREF_BOOL("apz.content_response_wait_indefinitely", true);
+  SCOPED_GFX_PREF_INT("apz.content_response_timeout", 100);
+
+  QueueMockHitResult(START_SCROLL_ID, DispatchToContent());
+  TouchDown(manager, ScreenIntPoint(50, 100), mcc->Time());
+  mcc->AdvanceByMillis(10);
+  QueueMockHitResult(START_SCROLL_ID, DispatchToContent());
+  TouchMove(manager, ScreenIntPoint(50, 50), mcc->Time());
+  EXPECT_EQ(ScrollY(), 0);
+
+  mcc->AdvanceByMillis(500);
+  EXPECT_GT(ScrollY(), 0);
+}
+
+TEST_F(APZCInputQueueTesterMock, HardTimeoutReleasesStalledWheelBlock) {
+  SCOPED_GFX_PREF_BOOL("apz.content_response_wait_indefinitely", true);
+  SCOPED_GFX_PREF_INT("apz.content_response_timeout", 100);
+  SCOPED_GFX_PREF_INT("apz.content_response_hard_timeout_ms", 2000);
+
+  WheelWithListener(ScreenIntPoint(50, 50));
+  mcc->AdvanceByMillis(1000);
+  EXPECT_EQ(ScrollY(), 0);
+  mcc->AdvanceByMillis(900);
+  EXPECT_EQ(ScrollY(), 0);
+
+  mcc->AdvanceByMillis(200);
+  EXPECT_GT(ScrollY(), 0);
+}
+
+TEST_F(APZCInputQueueTesterMock, HardTimeoutDiscardsLateResponse) {
+  SCOPED_GFX_PREF_BOOL("apz.content_response_wait_indefinitely", true);
+  SCOPED_GFX_PREF_INT("apz.content_response_timeout", 100);
+  SCOPED_GFX_PREF_INT("apz.content_response_hard_timeout_ms", 2000);
+
+  APZEventResult wheel = WheelWithListener(ScreenIntPoint(50, 50));
+  mcc->AdvanceByMillis(2100);
+  float scrolled = ScrollY();
+  EXPECT_GT(scrolled, 0);
+
+  ConfirmAndRespond(wheel, /*aPreventDefault=*/true);
+  EXPECT_EQ(ScrollY(), scrolled);
+}
+
+TEST_F(APZCInputQueueTesterMock, PrefDisabledWhileStalledReleasesBlock) {
+  SCOPED_GFX_PREF_INT("apz.content_response_timeout", 100);
+  {
+    SCOPED_GFX_PREF_BOOL("apz.content_response_wait_indefinitely", true);
+    WheelWithListener(ScreenIntPoint(50, 50));
+    mcc->AdvanceByMillis(500);
+    EXPECT_EQ(ScrollY(), 0);
+  }
+
+  SCOPED_GFX_PREF_BOOL("apz.content_response_wait_indefinitely", false);
+  QueueMockHitResult(START_SCROLL_ID);
+  Wheel(manager, ScreenIntPoint(50, 50), ScreenPoint(0, 10), mcc->Time());
+  EXPECT_GT(ScrollY(), 0);
+}
+
+TEST_F(APZCInputQueueTesterMock, MouseDownDropsStalledPanBlock) {
+  SCOPED_GFX_PREF_BOOL("apz.content_response_wait_indefinitely", true);
+  SCOPED_GFX_PREF_INT("apz.content_response_timeout", 100);
+
+  APZEventResult pan = PanStartWithListener(ScreenIntPoint(50, 50));
+  mcc->AdvanceByMillis(500);
+  EXPECT_EQ(ScrollY(), 0);
+
+  QueueMockHitResult(START_SCROLL_ID);
+  MouseDown(manager, ScreenIntPoint(50, 50), mcc->Time());
+
+  ConfirmAndRespond(pan, /*aPreventDefault=*/false);
+  EXPECT_EQ(ScrollY(), 0);
 }
