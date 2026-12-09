@@ -238,6 +238,13 @@ class alignas(16) Instance {
   // store buffer entries.
   const void* addressOfLastBufferedWholeCell_;
 
+#ifdef ENABLE_WASM_JSPI
+  // State for allocating empty ContObjects inline from JIT code: a tenured
+  // empty ContObject to copy the header from, and the list of nursery ones.
+  HeapPtr<JSObject*> contTemplate_;
+  void* nurseryContList_ = nullptr;
+#endif
+
   // Pointer to a per-module builtin stub that will request tier-up for the
   // wasm function that calls it.
   void* requestTierUpStub_ = nullptr;
@@ -348,6 +355,14 @@ class alignas(16) Instance {
   static constexpr size_t offsetOfAddressOfLastBufferedWholeCell() {
     return offsetof(Instance, addressOfLastBufferedWholeCell_);
   }
+#ifdef ENABLE_WASM_JSPI
+  static constexpr size_t offsetOfContTemplate() {
+    return offsetof(Instance, contTemplate_);
+  }
+  static constexpr size_t offsetOfNurseryContList() {
+    return offsetof(Instance, nurseryContList_);
+  }
+#endif
   static constexpr size_t offsetOfAddressOfNeedsMarkingBarrier() {
     return offsetof(Instance, addressOfNeedsMarkingBarrier_);
   }
@@ -658,7 +673,7 @@ class alignas(16) Instance {
 #ifdef ENABLE_WASM_JSPI
   static void* contNew(Instance* instance, void* funcRef, void* baseFrameStub,
                        uint32_t paramsAreaBytes, gc::AllocSite* allocSite);
-  static void* contNewEmpty(Instance* instance);
+  static void* contNewEmpty(Instance* instance, gc::AllocSite* allocSite);
   static void contUnwind(Instance* instance, wasm::Handlers* handlers);
 #endif
   static int32_t refTest(Instance* instance, void* refPtr,

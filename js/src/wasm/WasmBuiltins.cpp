@@ -414,8 +414,8 @@ constexpr SymbolicAddressSignature SASigContNewEmpty = {
     _RoN,
     _FailOnNullPtr,
     _ThrowReported,
-    1,
-    {_PTR, _END}};
+    2,
+    {_PTR, _PTR, _END}};
 constexpr SymbolicAddressSignature SASigContUnwind = {
     SymbolicAddress::ContUnwind,
     _VOID,
@@ -1785,7 +1785,7 @@ void* wasm::AddressOf(SymbolicAddress imm, ABIFunctionType* abiType) {
       MOZ_ASSERT(*abiType == ToABIType(SASigContNew));
       return FuncCast(Instance::contNew, *abiType);
     case SymbolicAddress::ContNewEmpty:
-      *abiType = Args_General1;
+      *abiType = Args_General2;
       MOZ_ASSERT(*abiType == ToABIType(SASigContNewEmpty));
       return FuncCast(Instance::contNewEmpty, *abiType);
     case SymbolicAddress::ContUnwind:
