@@ -12,12 +12,14 @@ const { showStreamSharingMenu, webrtcUI } = ChromeUtils.importESModule(
   "resource:///modules/webrtcUI.sys.mjs"
 );
 
-XPCOMUtils.defineLazyServiceGetter(
-  this,
-  "gScreenManager",
-  "@mozilla.org/gfx/screenmanager;1",
-  Ci.nsIScreenManager
-);
+const lazy = XPCOMUtils.declareLazy({
+  BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
+  NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
+  ScreenManager: {
+    service: "@mozilla.org/gfx/screenmanager;1",
+    iid: Ci.nsIScreenManager,
+  },
+});
 
 /**
  * Public function called by webrtcUI to update the indicator
@@ -59,6 +61,8 @@ const WebRTCIndicator = {
     this.updatingIndicatorState = false;
     this.loaded = false;
     this.isClosingInternally = false;
+    this.isDismissed = false;
+    this.wasSharingDisplay = false;
 
     this.statusBar = null;
     this.statusBarMenus = new Set();
@@ -71,6 +75,9 @@ const WebRTCIndicator = {
     this.hideGlobalIndicator =
       Services.prefs.getBoolPref("privacy.webrtc.hideGlobalIndicator", false) ||
       Services.appinfo.isWayland;
+
+    this.revamp = lazy.NimbusFeatures.screenSharing.getVariable("enabled");
+    this.updateWindowAttr("revamp", this.revamp);
 
     if (this.hideGlobalIndicator) {
       this.setVisibility(false);
@@ -134,7 +141,18 @@ const WebRTCIndicator = {
       }
     }
 
-    if (!this.showGlobalMuteToggles && !webrtcUI.showScreenSharingIndicator) {
+    let sharingScreen = showScreenSharingIndicator.startsWith("Screen");
+    let sharingWindow = showScreenSharingIndicator.startsWith("Window");
+    let sharingDisplay = sharingScreen || sharingWindow;
+    if (sharingDisplay && !this.wasSharingDisplay) {
+      this.isDismissed = false;
+    }
+    this.wasSharingDisplay = sharingDisplay;
+
+    let shouldShow = this.revamp
+      ? sharingDisplay && !this.isDismissed
+      : this.showGlobalMuteToggles || !!webrtcUI.showScreenSharingIndicator;
+    if (!shouldShow) {
       this.setVisibility(false);
     } else if (!this.hideGlobalIndicator) {
       this.setVisibility(true);
@@ -145,14 +163,12 @@ const WebRTCIndicator = {
       this.updateWindowAttr("sharingaudio", showMicrophoneIndicator);
     }
 
-    let sharingScreen = showScreenSharingIndicator.startsWith("Screen");
     this.updateWindowAttr("sharingscreen", sharingScreen);
 
     let sharingTab = showScreenSharingIndicator.startsWith("Browser");
 
     // We special-case sharing a window, because we want to have a slightly
     // different UI if we're sharing a browser window.
-    let sharingWindow = showScreenSharingIndicator.startsWith("Window");
     this.updateWindowAttr("sharingwindow", sharingWindow);
 
     let sharingBrowserWindow = false;
@@ -197,6 +213,51 @@ const WebRTCIndicator = {
     }
     displayShare.setAttribute("aria-labelledby", labelledBy);
 
+    this.resizeAndPosition(sharingScreen);
+
+    if (this.revamp) {
+      this.updateRevampMessage(sharingScreen);
+    }
+
+    this.updatingIndicatorState = false;
+  },
+
+  getDisplayStream(sharingScreen) {
+    return webrtcUI
+      .getActiveStreams(
+        false /* camera */,
+        false /* microphone */,
+        sharingScreen /* screen */,
+        false /* tab */,
+        !sharingScreen /* window */
+      )
+      .at(-1);
+  },
+
+  async updateRevampMessage(sharingScreen) {
+    let displayStream = this.getDisplayStream(sharingScreen);
+    if (!displayStream) {
+      return;
+    }
+    let origin = webrtcUI.getHostOrExtensionName(null, displayStream.uri);
+    let message = document.getElementById("revamp-message");
+    document.l10n.setAttributes(
+      message,
+      sharingScreen
+        ? "webrtc-indicator-revamp-sharing-screen"
+        : "webrtc-indicator-revamp-sharing-window",
+      { origin }
+    );
+
+    await customElements.whenDefined("moz-message-bar");
+    await document.l10n.translateElements([message]);
+    await document.getElementById("revamp-indicator").updateComplete;
+    this.updatingIndicatorState = true;
+    this.resizeAndPosition(sharingScreen);
+    this.updatingIndicatorState = false;
+  },
+
+  resizeAndPosition(sharingScreen) {
     if (window.windowState != window.STATE_MINIMIZED) {
       // Resize and ensure the window position is correct
       // (sizeToContent messes with our position).
@@ -220,11 +281,13 @@ const WebRTCIndicator = {
       this.ensureOnScreen();
 
       if (!this.positionCustomized) {
-        this.centerOnLatestBrowser();
+        if (this.revamp) {
+          this.placeOverSharedDisplay(sharingScreen);
+        } else {
+          this.centerOnLatestBrowser();
+        }
       }
     }
-
-    this.updatingIndicatorState = false;
   },
 
   /**
@@ -280,6 +343,67 @@ const WebRTCIndicator = {
     );
   },
 
+  placeOverSharedDisplay(sharingScreen) {
+    const INSET = 16;
+    let { width, height } = window.windowUtils.getBoundsWithoutFlushing(
+      document.documentElement
+    );
+
+    let displayStream = this.getDisplayStream(sharingScreen);
+    let rawIds = new Set(displayStream?.devices.map(d => d.rawId));
+    let sharedWindow = sharingScreen
+      ? null
+      : lazy.BrowserWindowTracker.orderedWindows.find(win => {
+          try {
+            return rawIds.has(win.windowUtils.webrtcRawDeviceId);
+          } catch (e) {
+            return false;
+          }
+        });
+    // We can't tell which display a shared screen is, so use the one with the
+    // browser that's sharing it.
+    let anchorWindow =
+      sharedWindow ?? displayStream?.browser?.documentGlobal ?? window;
+    let area = this.getAvailScreenRect(anchorWindow);
+
+    let x, y;
+    if (sharedWindow) {
+      x = sharedWindow.screenX + sharedWindow.outerWidth - width / 2;
+      y = sharedWindow.screenY + sharedWindow.outerHeight - height / 2;
+    } else {
+      x = area.right - width - INSET;
+      y = area.bottom - height - INSET;
+    }
+
+    window.moveTo(
+      Math.max(area.left, Math.min(x, area.right - width)),
+      Math.max(area.top, Math.min(y, area.bottom - height))
+    );
+  },
+
+  getAvailScreenRect(win) {
+    // screenForRect expects desktop pixels.
+    let cssToDesktop = win.devicePixelRatio / win.desktopToDeviceScale;
+    let screen = lazy.ScreenManager.screenForRect(
+      win.screenX * cssToDesktop,
+      win.screenY * cssToDesktop,
+      win.outerWidth * cssToDesktop,
+      win.outerHeight * cssToDesktop
+    );
+    let scaleFactor = screen.contentsScaleFactor / screen.defaultCSSScaleFactor;
+    let left = {};
+    let top = {};
+    let width = {};
+    let height = {};
+    screen.GetAvailRectDisplayPix(left, top, width, height);
+    return {
+      left: left.value * scaleFactor,
+      top: top.value * scaleFactor,
+      right: (left.value + width.value) * scaleFactor,
+      bottom: (top.value + height.value) * scaleFactor,
+    };
+  },
+
   handleEvent(event) {
     switch (event.type) {
       case "load": {
@@ -329,6 +453,12 @@ const WebRTCIndicator = {
         this.onClose(event);
         break;
       }
+      case "message-bar:user-dismissed": {
+        event.preventDefault();
+        this.isDismissed = true;
+        this.setVisibility(false);
+        break;
+      }
     }
   },
 
@@ -346,6 +476,7 @@ const WebRTCIndicator = {
     window.addEventListener("click", this);
     window.addEventListener("change", this);
     window.addEventListener("sizemodechange", this);
+    window.addEventListener("message-bar:user-dismissed", this);
 
     // There are two ways that the dialog can close - either via the
     // .close() window method, or via the OS. We handle both of those
@@ -431,7 +562,8 @@ const WebRTCIndicator = {
 
   onClick(event) {
     switch (event.target.id) {
-      case "stop-sharing": {
+      case "stop-sharing":
+      case "revamp-stop-sharing": {
         let activeStreams = webrtcUI.getActiveStreams(
           false /* camera */,
           false /* microphone */,
