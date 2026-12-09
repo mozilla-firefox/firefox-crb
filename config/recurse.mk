@@ -66,6 +66,20 @@ export NO_RECURSE_MAKELEVEL=$(word $(MAKELEVEL),2 3 4 5 6 7 8 9 10 11 12 13 14 1
 endif
 endif
 
+ifdef COMPILE_ENVIRONMENT
+ifneq (,$(filter recurse_compile,$(MAKECMDGOALS)))
+dist_include_depfiles = $(PYTHON3) -m mozbuild.action.dist_include_depfiles
+ifeq (,$(wildcard $(MDDEPDIR)))
+$(shell mkdir -p $(MDDEPDIR))
+endif
+$(file >$(MDDEPDIR)/compile-dirs,$(sort $(patsubst %/,%,$(dir $(compile_targets)))))
+export MOZ_DIST_INCLUDE_UNCHANGED_MAKELEVEL := $(if $(shell $(dist_include_depfiles) check --state-dir $(MDDEPDIR) --include-dir $(ABS_DIST)/include --dirs-file $(MDDEPDIR)/compile-dirs),$(NO_RECURSE_MAKELEVEL))
+
+recurse_compile:
+	$(if $(RECURSE_BASE_DIR),,$(dist_include_depfiles) commit --state-dir $(MDDEPDIR))
+endif
+endif
+
 RECURSE = $(if $(RECURSE_TRACE_ONLY),@echo $2/$1,$(call SUBMAKE,$1,$2))
 
 # Use the $(*_dirs) variables available in root.mk

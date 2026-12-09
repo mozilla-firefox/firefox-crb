@@ -7,6 +7,8 @@ subsuite = "mozbuild"
 
 ["action/test_check_elfhack.py"]
 
+["action/test_dist_include_depfiles.py"]
+
 ["action/test_fat_aar.py"]
 
 ["action/test_generate_archive_symbols.py"]
