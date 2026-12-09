@@ -79,7 +79,7 @@ macosx64-enterprise/debug:
         enable-build-signing: true
         enable-full-crashsymbols: true
     treeherder:
-        platform: osx-cross-enterprise/debug
+        platform: osx-cross/debug
         symbol: Bent
         tier:
             by-project:
@@ -88,6 +88,8 @@ macosx64-enterprise/debug:
                 default: 2
     worker:
         max-run-time: 5400
+        env:
+            PERFHERDER_EXTRA_OPTIONS: enterprise
     mozconfig:
         variant: debug-enterprise
     run:
@@ -147,7 +149,7 @@ macosx64-aarch64-enterprise/debug:
         enable-build-signing: true
         enable-full-crashsymbols: true
     treeherder:
-        platform: osx-cross-aarch64-enterprise/debug
+        platform: osx-cross-aarch64/debug
         symbol: Bent
         tier:
             by-project:
@@ -156,6 +158,8 @@ macosx64-aarch64-enterprise/debug:
                 default: 2
     worker:
         max-run-time: 5400
+        env:
+            PERFHERDER_EXTRA_OPTIONS: enterprise
     mozconfig:
         variant: debug-enterprise
         platform: macosx64-aarch64
@@ -216,7 +220,7 @@ macosx64-aarch64-enterprise/opt:
         enable-build-signing: true
         enable-full-crashsymbols: true
     treeherder:
-        platform: osx-cross-aarch64-enterprise/opt
+        platform: osx-cross-aarch64/opt
         symbol: Bent
         tier:
             by-project:
@@ -225,6 +229,8 @@ macosx64-aarch64-enterprise/opt:
                 default: 2
     worker:
         max-run-time: 7200
+        env:
+            PERFHERDER_EXTRA_OPTIONS: enterprise
     mozconfig:
         variant: opt-enterprise
         platform: macosx64-aarch64
@@ -312,7 +318,7 @@ macosx64-enterprise/opt:
         enable-build-signing: true
         enable-full-crashsymbols: true
     treeherder:
-        platform: osx-cross-enterprise/opt
+        platform: osx-cross/opt
         symbol: Bent
         tier:
             by-project:
@@ -321,6 +327,8 @@ macosx64-enterprise/opt:
                 default: 2
     worker:
         max-run-time: 7200
+        env:
+            PERFHERDER_EXTRA_OPTIONS: enterprise
     mozconfig:
         variant: opt-enterprise
     run:

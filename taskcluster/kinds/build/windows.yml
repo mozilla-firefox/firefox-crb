@@ -223,7 +223,7 @@ win64-enterprise/debug:
         enable-build-signing: true
         enable-full-crashsymbols: true
     treeherder:
-        platform: windows2012-64-enterprise/debug
+        platform: windows2012-64/debug
         symbol: Bent
         tier:
             by-project:
@@ -232,6 +232,8 @@ win64-enterprise/debug:
                 default: 2
     worker:
         max-run-time: 7200
+        env:
+            PERFHERDER_EXTRA_OPTIONS: enterprise
     mozconfig:
         variant: debug-enterprise
         platform: win64
@@ -478,7 +480,7 @@ win64-enterprise/opt:
         enable-build-signing: true
         enable-full-crashsymbols: true
     treeherder:
-        platform: windows2012-64-enterprise/opt
+        platform: windows2012-64/opt
         symbol: Bent
         tier:
             by-project:
@@ -487,6 +489,8 @@ win64-enterprise/opt:
                 default: 2
     worker:
         max-run-time: 7200
+        env:
+            PERFHERDER_EXTRA_OPTIONS: enterprise
     mozconfig:
         variant: opt-enterprise
         platform: win64
@@ -1598,7 +1602,7 @@ win64-aarch64-enterprise/debug:
     attributes:
         enable-full-crashsymbols: true
     treeherder:
-        platform: windows2012-aarch64-enterprise/debug
+        platform: windows2012-aarch64/debug
         symbol: Bent
         tier:
             by-project:
@@ -1607,6 +1611,8 @@ win64-aarch64-enterprise/debug:
                 default: 2
     worker:
         max-run-time: 7200
+        env:
+            PERFHERDER_EXTRA_OPTIONS: enterprise
     mozconfig:
         variant: debug-enterprise
         platform: win64-aarch64
@@ -1709,7 +1715,7 @@ win64-aarch64-enterprise/opt:
         enable-build-signing: true
         enable-full-crashsymbols: true
     treeherder:
-        platform: windows2012-aarch64-enterprise/opt
+        platform: windows2012-aarch64/opt
         symbol: Bent
         tier:
             by-project:
@@ -1718,6 +1724,8 @@ win64-aarch64-enterprise/opt:
                 default: 2
     worker:
         max-run-time: 7200
+        env:
+            PERFHERDER_EXTRA_OPTIONS: enterprise
     mozconfig:
         variant: opt-enterprise
         platform: win64-aarch64

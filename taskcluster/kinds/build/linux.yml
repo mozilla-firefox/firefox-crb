@@ -61,7 +61,7 @@ linux64-enterprise/opt:
         enable-build-signing: true
         enable-full-crashsymbols: true
     treeherder:
-        platform: linux64-enterprise/opt
+        platform: linux64/opt
         symbol: Bent
         tier:
             by-project:
@@ -71,6 +71,7 @@ linux64-enterprise/opt:
     worker:
         max-run-time: 7200
         env:
+            PERFHERDER_EXTRA_OPTIONS: enterprise
             # bug 1690154 - enable full symbols on all branches, but only
             # upload them on the official set. In conjunction with
             # `enable-full-crashsymbols`.
@@ -509,7 +510,7 @@ linux64-enterprise/debug:
     attributes:
         enable-full-crashsymbols: true
     treeherder:
-        platform: linux64-enterprise/debug
+        platform: linux64/debug
         symbol: Bent
         tier:
             by-project:
@@ -519,6 +520,7 @@ linux64-enterprise/debug:
     worker:
         max-run-time: 5400
         env:
+            PERFHERDER_EXTRA_OPTIONS: enterprise
             # bug 1690154 - enable full symbols on all branches, but only
             # upload them on the official set. In conjunction with
             # `enable-full-crashsymbols`.
@@ -1804,7 +1806,7 @@ linux64-aarch64-enterprise/opt:
         enable-build-signing: true
         enable-full-crashsymbols: true
     treeherder:
-        platform: linux64-aarch64-enterprise/opt
+        platform: linux64-aarch64/opt
         symbol: Bent
         tier:
             by-project:
@@ -1813,6 +1815,8 @@ linux64-aarch64-enterprise/opt:
                 default: 2
     worker:
         max-run-time: 7200
+        env:
+            PERFHERDER_EXTRA_OPTIONS: enterprise
     mozconfig:
         variant: opt-enterprise
         platform: linux64-aarch64
@@ -1895,7 +1899,7 @@ linux64-aarch64-enterprise/debug:
     attributes:
         enable-full-crashsymbols: true
     treeherder:
-        platform: linux64-aarch64-enterprise/debug
+        platform: linux64-aarch64/debug
         symbol: Bent
         tier:
             by-project:
@@ -1904,6 +1908,8 @@ linux64-aarch64-enterprise/debug:
                 default: 2
     worker:
         max-run-time: 7200
+        env:
+            PERFHERDER_EXTRA_OPTIONS: enterprise
     mozconfig:
         variant: debug-enterprise
         platform: linux64-aarch64

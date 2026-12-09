@@ -8,6 +8,7 @@ Transform the signing task into an actual task description.
 from mozilla_taskgraph.util.attributes import copy_attributes_from_dependent_job
 from taskgraph.transforms.base import TransformSequence
 from taskgraph.util.dependencies import get_primary_dependency
+from taskgraph.util.schema import resolve_keyed_by
 
 from gecko_taskgraph.util.signed_artifacts import (
     generate_specifications_of_artifacts_to_sign,
@@ -41,6 +42,12 @@ def add_signed_routes(config, jobs):
 def define_upstream_artifacts(config, jobs):
     for job in jobs:
         dep_job = get_primary_dependency(config, job)
+        resolve_keyed_by(
+            job,
+            "treeherder.symbol",
+            job["label"],
+            **{"build-platform": dep_job.attributes.get("build_platform")},
+        )
 
         job.setdefault("attributes", {}).update(
             copy_attributes_from_dependent_job(dep_job)
