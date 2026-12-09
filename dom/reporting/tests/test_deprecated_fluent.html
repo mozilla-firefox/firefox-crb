@@ -82,6 +82,41 @@ add_task(async function test_report_with_parameters() {
   iframe.remove();
 });
 
+add_task(async function test_report_from_operation_list() {
+  const cases = [
+    {
+      id: "SyncXMLHttpRequestDeprecated",
+      message:
+        "Synchronous XMLHttpRequest on the main thread is deprecated because of its detrimental effects to the end user’s experience. For more help https://xhr.spec.whatwg.org/#sync-warning",
+      trigger: win => {
+        const xhr = new win.XMLHttpRequest();
+        xhr.open("GET", "empty.html", false);
+      },
+    },
+    {
+      id: "InitMouseEvent",
+      message:
+        "initMouseEvent() is deprecated. Use the MouseEvent() constructor instead.",
+      trigger: win => {
+        win.document.createEvent("MouseEvent").initMouseEvent("click");
+      },
+    },
+  ];
+  const iframe = await loadIframe();
+  const win = iframe.contentWindow;
+  const obs = new win.ReportingObserver(() => {});
+  obs.observe();
+  for (const { id, message, trigger } of cases) {
+    trigger(win);
+    const reports = obs.takeRecords();
+    is(reports.length, 1, `${id}: one report queued`);
+    is(reports[0]?.body.id, id, `${id}: report.body.id matches`);
+    is(reports[0]?.body.message, message, `${id}: report message matches`);
+  }
+  obs.disconnect();
+  iframe.remove();
+});
+
 add_task(async function test_worker_report() {
   const expected =
     "IDBObjectStore.mozGetAll() is deprecated. Use IDBObjectStore.getAll() instead.";
