@@ -580,3 +580,48 @@ add_task(
     PermissionTestUtils.remove(sessionOrigin, "cookie");
   }
 );
+
+add_task(async function sanitizeWithBlockExceptionWhenCookiesNotCleared() {
+  info(
+    "Test that a persist-data-on-shutdown BLOCK origin is cleared when sanitizeOnShutdown is true but cookies and site data are not cleared by default"
+  );
+
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["browser.sanitizer.loglevel", "All"],
+      ["privacy.sanitize.sanitizeOnShutdown", true],
+      ["privacy.clearOnShutdown_v2.cookiesAndStorage", false],
+      ["privacy.clearOnShutdown_v2.cache", false],
+      ["privacy.clearOnShutdown_v2.browsingHistoryAndDownloads", true],
+    ],
+  });
+
+  // Clean up before start
+  await new Promise(resolve => {
+    Services.clearData.deleteData(Ci.nsIClearDataService.CLEAR_ALL, resolve);
+  });
+
+  let originBlock = "https://mozilla.org";
+  let originOther = "https://example123.com";
+  PermissionTestUtils.add(
+    originBlock,
+    "persist-data-on-shutdown",
+    Services.perms.DENY_ACTION
+  );
+
+  SiteDataTestUtils.addToCookies({ origin: originBlock });
+  SiteDataTestUtils.addToCookies({ origin: originOther });
+
+  await Sanitizer.runSanitizeOnShutdown();
+
+  ok(
+    !SiteDataTestUtils.hasCookies(originBlock),
+    "We should not have cookies for " + originBlock
+  );
+  ok(
+    SiteDataTestUtils.hasCookies(originOther),
+    "We should still have cookies for " + originOther
+  );
+
+  PermissionTestUtils.remove(originBlock, "persist-data-on-shutdown");
+});

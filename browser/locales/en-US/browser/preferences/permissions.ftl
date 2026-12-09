@@ -32,6 +32,14 @@ permissions-add =
     .label = Add
     .accesskey = A
 
+permissions-keep-button =
+    .label = Keep
+    .accesskey = K
+
+permissions-clear-button =
+    .label = Clear
+    .accesskey = C
+
 permissions-button-off =
     .label = Turn Off
     .accesskey = O
@@ -83,6 +91,14 @@ permissions-capabilities-listitem-block =
     .value = Block
 permissions-capabilities-listitem-allow-session =
     .value = Allow for Session
+# Status displayed in the exception list when the site's data is kept
+# when the browser closes
+permissions-capabilities-listitem-keep =
+    .value = Keep
+# Status displayed in the exception list when the site's data is cleared
+# when the browser closes
+permissions-capabilities-listitem-clear =
+    .value = Clear
 
 permissions-capabilities-listitem-off =
     .value = Off
@@ -106,14 +122,14 @@ permissions-exceptions-manage-etp-desc = You can specify which websites have Enh
 permissions-exceptions-cookie-window2 =
     .title = Exceptions - Cookies and Site Data
     .style = { permissions-window2.style }
-permissions-exceptions-cookie-desc = You can specify which websites are always or never allowed to use cookies and site data.  Type the exact address of the site you want to manage and then click Block, Allow for Session, or Allow.
+permissions-exceptions-cookie-desc2 = You can specify which websites are always or never allowed to use cookies and site data. Type the exact address of the site you want to manage and then click Block or Allow.
 
 ## Exceptions - Clear on Shutdown
 
-permissions-exceptions-shutdown-clearing-window =
-    .title = Exceptions - Clear History on Shutdown
+permissions-exceptions-shutdown-clearing-window2 =
+    .title = Exceptions - Clear Site Data on Shutdown
     .style = { permissions-window2.style }
-permissions-exceptions-shutdown-clearing-desc = You can specify which websites will keep their data when { -brand-short-name } clears history on close. Type the exact address of the site you want to manage and then click Allow.
+permissions-exceptions-shutdown-clearing-desc3 = You can specify which websites will keep or clear their data when { -brand-short-name } closes. Type the exact address of the site you want to manage and then click Keep to keep its data or Clear to always clear it.
 
 ## Exceptions - HTTPS-Only Mode
 
