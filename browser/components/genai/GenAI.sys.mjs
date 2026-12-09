@@ -1396,7 +1396,11 @@ export const GenAI = {
       const mouseoverCounter = lazy.shortcutMouseoverCount;
       const maxMouseoverCount = 2;
 
-      if (mouseoverCounter >= maxMouseoverCount || isCalloutOpen()) {
+      if (
+        lazy.highlightToSearchFeatureGate ||
+        mouseoverCounter >= maxMouseoverCount ||
+        isCalloutOpen()
+      ) {
         return;
       }
 
