@@ -136,6 +136,75 @@ class VCSFileInfo:
 rootRegex = re.compile(r"^\S+?:/+(?:[^\s/]*@)?(\S+)$")
 
 
+# Static initializers, as created by clang and gcc have symbols that start
+# with "_GLOBAL_sub". MSVC creates `dynamic initializer for '...'` symbols.
+STATIC_INITIALIZER_MARKERS = ("_GLOBAL__sub_", "`dynamic initializer for '")
+
+
+def count_static_initializers(text, end):
+    """Counts the FUNC records of text[:end] which are static initializers."""
+    lines = set()
+    for marker in STATIC_INITIALIZER_MARKERS:
+        i = text.find(marker, 0, end)
+        while i != -1:
+            start = text.rfind("\n", 0, i) + 1
+            if text.startswith("FUNC ", start):
+                lines.add(start)
+            i = text.find(marker, i + len(marker), end)
+    return len(lines)
+
+
+PROCESSED_RECORDS = ("FILE ", "INFO CODE_ID ")
+
+
+def find_records(text, end):
+    """Returns the sorted offsets of the lines of text[:end] starting with one
+    of PROCESSED_RECORDS. text starts at the beginning of a line."""
+    starts = []
+    for record in PROCESSED_RECORDS:
+        if text.startswith(record, 0, end):
+            starts.append(0)
+        i = text.find("\n" + record, 0, end)
+        while i != -1:
+            starts.append(i + 1)
+            i = text.find("\n" + record, i + 1, end)
+    return sorted(starts)
+
+
+class SymbolsCopier:
+    """Copies src to dst in big chunks, except the lines starting with one of
+    PROCESSED_RECORDS, which are yielded for the caller to write. Counts the
+    static initializers in ctors when count_ctors is set."""
+
+    READ_SIZE = 1024 * 1024
+
+    def __init__(self, src, dst, count_ctors):
+        self.src = src
+        self.dst = dst
+        self.count_ctors = count_ctors
+        self.ctors = 0
+
+    def __iter__(self):
+        text = ""
+        while True:
+            chunk = self.src.read(self.READ_SIZE)
+            text += chunk
+            end = text.rfind("\n") + 1 if chunk else len(text)
+            if self.count_ctors:
+                self.ctors += count_static_initializers(text, end)
+            pos = 0
+            for start in find_records(text, end):
+                line_end = text.find("\n", start, end)
+                line_end = end if line_end == -1 else line_end + 1
+                self.dst.write(text[pos:start])
+                yield text[start:line_end]
+                pos = line_end
+            self.dst.write(text[pos:end])
+            if not chunk:
+                return
+            text = text[end:]
+
+
 def read_output(*args):
     (stdout, _) = subprocess.Popen(
         args=args, universal_newlines=True, stdout=subprocess.PIPE
@@ -671,7 +740,8 @@ class Dumper:
                 f = open(full_path, "w")
                 f.write(module_line)
                 # now process the rest of the output
-                for line in proc.stdout:
+                symbols = SymbolsCopier(proc.stdout, f, count_ctors)
+                for line in symbols:
                     if line.startswith("FILE"):
                         # FILE index filename
                         (x, index, filename) = line.rstrip().split(None, 2)
@@ -733,19 +803,7 @@ class Dumper:
                         if len(bits) == 4:
                             code_id, code_file = bits[2:]
                         f.write(line)
-                    else:
-                        if count_ctors and line.startswith("FUNC "):
-                            # Static initializers, as created by clang and gcc
-                            # have symbols that start with "_GLOBAL_sub"
-                            if "_GLOBAL__sub_" in line:
-                                ctors += 1
-                            # MSVC creates `dynamic initializer for '...'`
-                            # symbols.
-                            elif "`dynamic initializer for '" in line:
-                                ctors += 1
-
-                        # pass through all other lines unchanged
-                        f.write(line)
+                ctors = symbols.ctors
                 f.close()
                 retcode = proc.wait()
                 if retcode != 0:
