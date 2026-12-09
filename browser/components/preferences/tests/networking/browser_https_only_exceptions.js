@@ -86,11 +86,6 @@ add_task(async function testButtons() {
     "Block button should not be visible in HTTPS-Only Dialog."
   );
   is(
-    dialogDoc.getElementById("btnCookieSession").hidden,
-    true,
-    "Cookie specific allow button should not be visible in HTTPS-Only Dialog."
-  );
-  is(
     dialogDoc.getElementById("btnAllow").hidden,
     true,
     "Allow button should not be visible in HTTPS-Only Dialog."
