@@ -15,7 +15,8 @@ namespace mozilla {
 
 template <typename ReturnVal>
 void GTestBenchInternal(const char* aSuite, const char* aName,
-                        const std::function<ReturnVal()>& aTest) {
+                        const std::function<ReturnVal()>& aTest,
+                        unsigned aIterationMultiplier) {
 #if defined(DEBUG) || defined(MOZ_ASAN)
   // Run the test to make sure that it doesn't fail but don't log
   // any measurements since it's not an optimized build.
@@ -28,6 +29,12 @@ void GTestBenchInternal(const char* aSuite, const char* aName,
   if (!getenv("MOZ_GTEST_NUM_ITERATIONS") ||
       (iterations = atoi(getenv("MOZ_GTEST_NUM_ITERATIONS"))) == 0)
     iterations = MOZ_GTEST_NUM_ITERATIONS;
+
+  // Guard against a zero multiplier, which would leave us with nothing to
+  // report at all.
+  if (aIterationMultiplier > 1) {
+    iterations *= aIterationMultiplier;
+  }
 
   for (int i = 0; i < iterations; i++) {
     mozilla::TimeStamp start = TimeStamp::Now();
@@ -68,13 +75,15 @@ void GTestBenchInternal(const char* aSuite, const char* aName,
 }
 
 void GTestBench(const char* aSuite, const char* aName,
-                const std::function<void()>& aTest) {
-  GTestBenchInternal<void>(aSuite, aName, aTest);
+                const std::function<void()>& aTest,
+                unsigned aIterationMultiplier) {
+  GTestBenchInternal<void>(aSuite, aName, aTest, aIterationMultiplier);
 }
 
 void GTestBench(const char* aSuite, const char* aName,
-                const std::function<bool()>& aTest) {
-  GTestBenchInternal<bool>(aSuite, aName, aTest);
+                const std::function<bool()>& aTest,
+                unsigned aIterationMultiplier) {
+  GTestBenchInternal<bool>(aSuite, aName, aTest, aIterationMultiplier);
 }
 
 }  // namespace mozilla
