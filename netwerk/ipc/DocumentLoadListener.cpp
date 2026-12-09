@@ -15,6 +15,7 @@
 #include "mozilla/ExtensionPolicyService.h"
 #include "mozilla/LoadInfo.h"
 #include "mozilla/NullPrincipal.h"
+#include "mozilla/ProfilerMarkers.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/ResultVariant.h"
 #include "mozilla/ScopeExit.h"
@@ -1303,6 +1304,9 @@ auto DocumentLoadListener::Open(nsDocShellLoadState* aLoadState,
   mLoadStateInternalLoadFlags = aLoadState->InternalLoadFlags();
   mLoadStateLoadType = aLoadState->LoadType();
   mLoadStatePageSwapFired = aLoadState->PageSwapFired();
+#ifdef ANDROID
+  mAppLinkLaunchType = aLoadState->GetAppLinkLaunchType();
+#endif
   mSrcdocData = aLoadState->SrcdocData();
   mBaseURI = aLoadState->BaseURI();
   mOriginalUriString = aLoadState->GetOriginalURIString();
@@ -2689,6 +2693,19 @@ void DocumentLoadListener::TriggerRedirectToRealChannel(
            ? int64_t((*aDestinationProcess)->ChildID())
            : int64_t(-1)));
   MOZ_ASSERT(aDestinationBrowsingContext);
+
+#ifdef ANDROID
+  if (mAppLinkLaunchType) {
+    if (nsCOMPtr<nsIIdentChannel> identChannel = do_QueryInterface(mChannel)) {
+      aDestinationBrowsingContext->SetAndroidAppLinkLaunchType(
+          identChannel->ChannelId(), mAppLinkLaunchType);
+      PROFILER_MARKER_FMT("AppLink Store", NETWORK, {},
+                          "appLinkLaunchType {} channelId {} bc {}",
+                          mAppLinkLaunchType, identChannel->ChannelId(),
+                          aDestinationBrowsingContext->Id());
+    }
+  }
+#endif
 
   // This initiates replacing the current DocumentChannel with a
   // protocol specific 'real' channel, maybe in a different process than
