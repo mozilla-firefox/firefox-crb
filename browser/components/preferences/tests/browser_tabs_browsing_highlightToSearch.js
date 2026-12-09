@@ -166,7 +166,9 @@ add_task(async function test_ask_chatbot_toggle() {
   );
   Assert.equal(ask.label, "Ask ChatGPT", "Names the chosen provider");
 
-  await SpecialPowers.pushPrefEnv({ set: [[PROVIDER_PREF, ""]] });
+  await SpecialPowers.pushPrefEnv({
+    set: [[PROVIDER_PREF, "https://unknown.example"]],
+  });
   await TestUtils.waitForCondition(
     () => ask.label == "Ask AI",
     "Wait for the generic label"
@@ -174,7 +176,7 @@ add_task(async function test_ask_chatbot_toggle() {
   Assert.equal(
     ask.label,
     "Ask AI",
-    "Falls back to a generic name once no provider is chosen"
+    "Falls back to a generic name for a provider that isn't recognized"
   );
   await SpecialPowers.popPrefEnv();
 
@@ -187,6 +189,7 @@ add_task(async function test_menu_never_on_without_an_action() {
   await SpecialPowers.pushPrefEnv({
     set: [
       [FEATURE_GATE_PREF, true],
+      [PROVIDER_PREF, "https://chatgpt.com"],
       [ENABLED_PREF, true],
       [SHORTCUTS_PREF, true],
       [SEARCH_ENABLED_PREF, true],
@@ -273,6 +276,48 @@ add_task(async function test_menu_never_on_without_an_action() {
     ],
     "Each click is recorded, and the menu turning itself off is recorded after the click that caused it"
   );
+
+  await BrowserTestUtils.removeTab(tab);
+  await SpecialPowers.popPrefEnv();
+});
+
+add_task(async function test_ask_chatbot_hidden_without_provider() {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      [FEATURE_GATE_PREF, true],
+      [PROVIDER_PREF, ""],
+      [SHORTCUTS_PREF, true],
+    ],
+  });
+  let { tab, control } = await openPaneWithSetting();
+  let doc = tab.linkedBrowser.contentDocument;
+  await TestUtils.waitForCondition(
+    () => BrowserTestUtils.isVisible(control),
+    "Wait for the menu setting to be shown"
+  );
+  await TestUtils.waitForCondition(
+    () => doc.getElementById(ASK_SETTING_ID),
+    "Wait for the ask setting to render"
+  );
+  let ask = doc.getElementById(ASK_SETTING_ID);
+  await TestUtils.waitForCondition(
+    () => BrowserTestUtils.isHidden(ask),
+    "Wait for the ask setting to be hidden"
+  );
+  is_element_hidden(ask, "No AI action to offer until a provider is chosen");
+
+  await SpecialPowers.pushPrefEnv({
+    set: [[PROVIDER_PREF, "https://chatgpt.com"]],
+  });
+  await TestUtils.waitForCondition(
+    () => BrowserTestUtils.isVisible(doc.getElementById(ASK_SETTING_ID)),
+    "Wait for the ask setting to be shown"
+  );
+  is_element_visible(
+    doc.getElementById(ASK_SETTING_ID),
+    "AI action is offered once a provider is chosen"
+  );
+  await SpecialPowers.popPrefEnv();
 
   await BrowserTestUtils.removeTab(tab);
   await SpecialPowers.popPrefEnv();
