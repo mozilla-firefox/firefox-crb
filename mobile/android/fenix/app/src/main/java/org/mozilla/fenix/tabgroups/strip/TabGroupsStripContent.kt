@@ -50,6 +50,7 @@ import mozilla.components.compose.base.modifier.horizontalFadingEdge
 import mozilla.components.compose.base.theme.ThemedValue
 import mozilla.components.compose.base.theme.ThemedValueProvider
 import mozilla.components.compose.browser.toolbar.browserChromebarHorizontalPadding
+import mozilla.components.concept.engine.utils.ABOUT_HOME_URL
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R
 import org.mozilla.fenix.tabgroups.TabGroupsTestTag
@@ -304,7 +305,16 @@ private fun TabFaviconCircle(
                     .then(focusedBorder),
             contentAlignment = Alignment.Center,
         ) {
-            Favicon(url = tab.url, size = FirefoxTheme.layout.size.static300, shape = CircleShape)
+            if (tab.url == ABOUT_HOME_URL) {
+                Favicon(
+                    imageResource = R.drawable.ic_firefox,
+                    size = FirefoxTheme.layout.size.static300,
+                    modifier = Modifier.testTag(TabGroupsTestTag.TAB_GROUPS_STRIP_TAB_APP_ICON),
+                    shape = CircleShape,
+                )
+            } else {
+                Favicon(url = tab.url, size = FirefoxTheme.layout.size.static300, shape = CircleShape)
+            }
         }
     }
 }
