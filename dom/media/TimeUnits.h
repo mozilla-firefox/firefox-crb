@@ -326,10 +326,16 @@ class TimeIntervals : public IntervalSet<TimeUnit> {
   TimeIntervals ToMicrosecondResolution() const {
     TimeIntervals output;
 
+    // A timestamp that does not fit in microseconds is kept as is: at that
+    // magnitude, a double in seconds is coarser than a microsecond anyway.
+    auto reduce = [](const TimeUnit& aTime) {
+      TimeUnit inMicroseconds = aTime.ToBase(USECS_PER_S);
+      return inMicroseconds.IsValid() ? inMicroseconds : aTime;
+    };
     for (const auto& interval : mIntervals) {
-      TimeInterval reducedPrecision{interval.mStart.ToBase(USECS_PER_S),
-                                    interval.mEnd.ToBase(USECS_PER_S),
-                                    interval.mFuzz.ToBase(USECS_PER_S)};
+      TimeInterval reducedPrecision{reduce(interval.mStart),
+                                    reduce(interval.mEnd),
+                                    reduce(interval.mFuzz)};
       output += reducedPrecision;
     }
     return output;
