@@ -665,3 +665,93 @@ add_task(async function test_policy_duplicate_excluded() {
   BrowserTestUtils.removeTab(tab);
   Services.perms.removeAll();
 });
+
+add_task(async function test_block_new_requests_checkbox() {
+  let { tab, win } = await openNotificationsPane();
+  let checkbox = await settingControlRenders(
+    "blockNewNotificationRequests",
+    win
+  );
+  let input = () => checkbox.controlEl;
+
+  ok(!input().checked, "Unchecked while new requests are not blocked");
+  ok(!input().disabled, "Enabled when the pref is not locked");
+
+  input().click();
+  is(
+    Services.prefs.getIntPref(DEFAULT_PERMISSION_PREF),
+    Services.perms.DENY_ACTION,
+    "Checking blocks new requests"
+  );
+
+  Services.prefs.setIntPref(
+    DEFAULT_PERMISSION_PREF,
+    Services.perms.UNKNOWN_ACTION
+  );
+  await TestUtils.waitForCondition(() => !input().checked);
+  ok(true, "Checkbox follows the pref");
+
+  Services.prefs.clearUserPref(DEFAULT_PERMISSION_PREF);
+  BrowserTestUtils.removeTab(tab);
+});
+
+add_task(async function test_block_new_requests_locked() {
+  Services.prefs.lockPref(DEFAULT_PERMISSION_PREF);
+  let { tab, win } = await openNotificationsPane();
+  let checkbox = await settingControlRenders(
+    "blockNewNotificationRequests",
+    win
+  );
+  ok(checkbox.controlEl.disabled, "Checkbox is disabled while pref is locked");
+  Assert.strictEqual(
+    checkbox.querySelector(
+      "[data-l10n-id='notifications-block-new-requests-locked']"
+    )?.hidden,
+    false,
+    "The explanation is shown"
+  );
+  ok(
+    checkbox.querySelector(
+      "[data-l10n-id='permissions-site-notification-disable-desc']"
+    )?.hidden,
+    "The usual helper text is hidden"
+  );
+
+  BrowserTestUtils.removeTab(tab);
+  Services.prefs.unlockPref(DEFAULT_PERMISSION_PREF);
+});
+
+add_task(async function test_policy_locked_row() {
+  let origin = "https://policy.example.com";
+  PermissionTestUtils.add(
+    origin,
+    NOTIFICATION_PERMISSION,
+    Services.perms.DENY_ACTION,
+    Services.perms.EXPIRE_POLICY,
+    0
+  );
+  addPermission("https://beta.example.com", Services.perms.ALLOW_ACTION);
+  let { tab, win, control } = await openNotificationsPane();
+
+  ok(getSelect(control, origin).disabled, "Policy row dropdown is disabled");
+  ok(
+    getRemoveButton(control, origin).disabled,
+    "Policy row Remove is disabled"
+  );
+  is(
+    win.document.l10n.getAttributes(getRow(control, origin)).id,
+    "notifications-site-locked",
+    "Policy row explains why"
+  );
+  let others = getRows(control).filter(
+    row => row.getAttribute("value") != origin
+  );
+  ok(others.length, "There are other rows");
+  ok(
+    others.every(row => !row.querySelector("moz-select").disabled),
+    "Other rows stay enabled"
+  );
+
+  BrowserTestUtils.removeTab(tab);
+  Services.perms.removeAll();
+});
