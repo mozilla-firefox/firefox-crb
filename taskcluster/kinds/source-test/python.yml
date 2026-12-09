@@ -517,6 +517,7 @@ mozbuild:
     when:
         files-changed:
             - '**/moz.configure'
+            - 'browser/installer/linux/script/build-install-script.py'
             - 'build/moz.configure/**'
             - 'build/test/python/test_gradle_jvmargs.py'
             - 'build/test/python/test_gradle_user_home_seed.py'

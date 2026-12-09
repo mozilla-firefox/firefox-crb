@@ -30,6 +30,7 @@ task-defaults:
     optimization:
         skip-unless-changed:
             - browser/installer/linux/mach_commands.py
+            - browser/installer/linux/script/build-install-script.py
             - browser/installer/linux/script/install-firefox.sh
             - taskcluster/docker/el-base/Dockerfile
             - taskcluster/docker/el-raw/Dockerfile

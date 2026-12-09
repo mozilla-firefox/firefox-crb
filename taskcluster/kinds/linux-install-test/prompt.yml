@@ -14,6 +14,15 @@ task-defaults:
         command: >-
             {pre-install} &&
             python3 browser/installer/linux/script/install-firefox-test-prompt.py --install-method {method}
+            --script $MOZ_FETCHES_DIR/install-firefox.sh
+    # The published script, which build-install-script.py adds the desktop
+    # entry to.
+    dependencies:
+        source-artifact: source-artifact-linux64
+    fetches:
+        source-artifact:
+            - artifact: install-firefox.sh
+              extract: false
     treeherder:
         platform: linux64/opt
         symbol: inst-{method}({distro}-x64-prompt)
