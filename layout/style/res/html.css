@@ -897,6 +897,19 @@ video > .caption-box:-moz-native-anonymous {
   background: rgba(0, 0, 0, 0.8);
 }
 
+/**
+ * The WebVTT Internal Node Objects are element-backed ::cue pseudo-elements,
+ * so they also take the HTML rules for their elements. These rules set the
+ * values of the spec that differ: bold for b, and the cue background for rt.
+ * https://w3c.github.io/webvtt/#applying-css-properties
+ */
+::cue(b) {
+  font-weight: bold;
+}
+::cue(rt) {
+  background: rgba(0, 0, 0, 0.8);
+}
+
 /* <dialog> element styles */
 
 dialog {

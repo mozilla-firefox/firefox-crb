@@ -386,6 +386,11 @@ skip-if = [
 ["test_css_supports_variables.html"]
 
 ["test_cue_restrictions.html"]
+support-files = [
+  "!/dom/media/test/seek.webm",
+  "!/dom/media/webvtt/test/mochitest/cue_layout_helpers.js",
+  "!/dom/media/webvtt/test/mochitest/manifest.js",
+]
 
 ["test_custom_content_inheritance.html"]
 

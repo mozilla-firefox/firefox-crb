@@ -58,6 +58,8 @@ class TextTrackCue final : public DOMEventTargetHelper {
       return;
     }
 
+    // ::cue() matches the identifier as the ID of the cue root.
+    mReset = true;
     mId = aId;
   }
 
