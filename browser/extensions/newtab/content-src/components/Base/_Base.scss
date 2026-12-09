@@ -262,8 +262,10 @@ main.newtab-main {
 // (browser_ext_themes_ntp_colors{,_perwindow}.js) select on .nova-outer-wrapper.
 .nova-outer-wrapper {
   color: var(--newtab-text-primary-color);
+  --nova-outer-wrapper-padding-block-start: var(--space-xlarge);
+
   min-height: 100vh;
-  padding-block-start: var(--space-xlarge);
+  padding-block-start: var(--nova-outer-wrapper-padding-block-start);
 
   // The attribution is positioned against #root, so the page needs clear space
   // at the bottom for it. Classic gets that from .outer-wrapper's all-round
