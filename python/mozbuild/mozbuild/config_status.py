@@ -12,7 +12,7 @@ import sys
 import time
 from argparse import ArgumentParser
 from itertools import chain
-from multiprocessing import Pool, get_start_method
+from multiprocessing import get_context
 from time import process_time
 
 from mach.logging import LoggingManager
@@ -54,7 +54,7 @@ class BackendPool:
     def __init__(self, definitions, *, processes=None):
         definitions = list(definitions)
         BackendPool._init_worker(definitions)
-        self.pool = Pool(
+        self.pool = get_context("fork").Pool(
             initializer=BackendPool._init_worker,
             initargs=(definitions,),
             processes=processes,
@@ -195,7 +195,7 @@ def config_status(
     # `definitions` objects are unfortunately not picklable, which is a
     # requirement for "spawn" method. It's fine under "fork" method. This
     # basically excludes Windows from our optimization, we can live with it.
-    if len(selected_backends) > 1 and get_start_method() == "fork":
+    if len(selected_backends) > 1 and sys.platform != "win32":
         # See https://github.com/python/cpython/commit/39889864c09741909da4ec489459d0197ea8f1fc
         # For why we cap the process count. There's also an overhead to setup
         # new processes, and not that many backends anyway.
