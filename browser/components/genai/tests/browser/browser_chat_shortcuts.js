@@ -341,6 +341,64 @@ add_task(async function test_selection_menu_position_stays_in_page() {
 });
 
 /**
+ * Check that the menu is not visible while it is outside the page area, before
+ * it is moved back in.
+ */
+add_task(async function test_selection_menu_hidden_until_positioned() {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ...MORE_ACTIONS_PREFS,
+      ["browser.highlightToSearch.featureGate", true],
+    ],
+  });
+  await BrowserTestUtils.withNewTab(EDGE_PAGE, async browser => {
+    const panel = document.getElementById("selection-shortcut-action-panel");
+    browser.style.marginInline = "300px";
+    await TestUtils.waitForCondition(
+      () => browser.getBoundingClientRect().left >= 300,
+      "The page area is narrower than the window, as with a sidebar"
+    );
+    const browserLeft = browser.screenX;
+    const browserRight = browserLeft + browser.getBoundingClientRect().width;
+    let atShown;
+    panel.addEventListener(
+      "popupshown",
+      () => {
+        const rect = panel.getOuterScreenRect();
+        atShown = {
+          outside: rect.x < browserLeft || rect.right > browserRight,
+          opacity: getComputedStyle(panel).opacity,
+          positioning: panel.hasAttribute("positioning"),
+        };
+      },
+      { once: true }
+    );
+    await selectNodeAndMouseUp(browser, { id: "right" });
+    await TestUtils.waitForCondition(
+      () => atShown && !panel.hasAttribute("positioning"),
+      "Menu opened and finished positioning"
+    );
+    ok(atShown.outside, "The menu first opened outside the page area");
+    ok(atShown.positioning, "The menu was marked as positioning while outside");
+    // Linux without CSD transparency forces panels to opacity 1 !important.
+    if (
+      !window.matchMedia(
+        "(-moz-platform: linux) and (not (-moz-gtk-csd-transparency-available))"
+      ).matches
+    ) {
+      is(atShown.opacity, "0", "The menu was transparent while outside");
+      await TestUtils.waitForCondition(
+        () => getComputedStyle(panel).opacity == "1",
+        "The menu is visible afterwards"
+      );
+    }
+    await hideSelectionMenu(panel);
+    ok(!panel.hasAttribute("positioning"), "Hiding clears the attribute");
+  });
+  await SpecialPowers.popPrefEnv();
+});
+
+/**
  * Check that a selection with no room beneath it gets the menu above it.
  */
 add_task(async function test_selection_menu_position_above_when_no_room() {

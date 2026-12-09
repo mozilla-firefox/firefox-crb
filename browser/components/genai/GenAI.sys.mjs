@@ -1567,6 +1567,7 @@ export const GenAI = {
           const fitsBelow =
             screenYBase + menuHeight <= browser.screenY + viewportHeight;
           const fitsAbove = selectionTop - menuHeight >= browser.screenY;
+          keepPanelInBrowser(shortcutPanel, browser);
           shortcutPanel.openPopupAtScreenRect(
             fitsBelow ? "after_start" : "before_start",
             screenX,
@@ -1575,7 +1576,6 @@ export const GenAI = {
             0,
             false
           );
-          keepPanelInBrowser(shortcutPanel, browser);
           break;
         }
 
@@ -2618,13 +2618,18 @@ function updateIgnoredSites() {
 
 /**
  * Once the panel is showing, move it back into the page area if its width put
- * it over a sidebar or past the window edge.
+ * it over a sidebar or past the window edge. Call before opening the panel: it
+ * stays transparent until that move is done, so it is never seen outside.
  *
  * @param {XULPopupElement} panel
  * @param {MozBrowser} browser
  */
 function keepPanelInBrowser(panel, browser) {
   const abort = new AbortController();
+  // An already open panel won't fire popupshown again to clear this.
+  if (panel.state == "closed") {
+    panel.setAttribute("positioning", "");
+  }
   panel.addEventListener(
     "popupshown",
     () => {
@@ -2635,10 +2640,18 @@ function keepPanelInBrowser(panel, browser) {
       if (x != outer.x) {
         panel.moveTo(x, outer.y);
       }
+      panel.removeAttribute("positioning");
     },
     { once: true, signal: abort.signal }
   );
-  panel.addEventListener("popuphidden", () => abort.abort(), { once: true });
+  panel.addEventListener(
+    "popuphidden",
+    () => {
+      abort.abort();
+      panel.removeAttribute("positioning");
+    },
+    { once: true }
+  );
 }
 
 /**
