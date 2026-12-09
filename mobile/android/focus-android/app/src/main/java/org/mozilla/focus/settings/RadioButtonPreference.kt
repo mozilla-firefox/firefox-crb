@@ -4,7 +4,6 @@
 
 package org.mozilla.focus.settings
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.AttributeSet
@@ -12,7 +11,6 @@ import android.widget.RadioButton
 import android.widget.TextView
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.edit
-import androidx.core.content.res.TypedArrayUtils.getAttr
 import androidx.core.content.withStyledAttributes
 import androidx.core.text.HtmlCompat
 import androidx.core.view.isVisible
@@ -49,7 +47,6 @@ fun Iterable<GroupableRadioButton>.uncheckAll() {
 }
 
 /** A custom [Preference] that displays a radio button. */
-@SuppressLint("RestrictedApi")
 open class RadioButtonPreference
 @JvmOverloads
 constructor(
@@ -75,11 +72,7 @@ constructor(
         context.withStyledAttributes(
             attrs,
             R.styleable.RadioButtonPreference,
-            getAttr(
-                context,
-                preferenceR.attr.preferenceStyle,
-                android.R.attr.preferenceStyle,
-            ),
+            preferenceR.attr.preferenceStyle,
             0,
         ) {
             defaultValue =
