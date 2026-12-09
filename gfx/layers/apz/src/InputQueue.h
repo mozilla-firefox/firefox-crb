@@ -259,13 +259,16 @@ class InputQueue {
                                   InputQueueIterator* aOutFirstInput);
   void ScheduleMainThreadTimeout(const RefPtr<AsyncPanZoomController>& aTarget,
                                  CancelableBlockState* aBlock);
-  void MainThreadTimeout(uint64_t aInputBlockId);
+  void MainThreadTimeout(uint64_t aInputBlockId, bool aHardLimit = false);
   void MaybeLongTapTimeout(uint64_t aInputBlockId);
 
   // Returns true if there's one more queued event we need to process as a
   // result of switching the active block back to the original touch block from
   // the touch block for long-tap.
   bool ProcessQueue();
+  // Drops blocks that have waited past the content response timeout without a
+  // response, once a targeted input event has been queued behind them.
+  void MaybeDropStalledBlocks();
   bool CanDiscardBlock(InputBlockState* aBlock);
   void UpdateActiveApzc(const RefPtr<AsyncPanZoomController>& aNewActive);
 

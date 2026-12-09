@@ -203,6 +203,20 @@ class CancelableBlockState : public InputBlockState {
 
   bool ShouldDropEvents() const override;
 
+  /**
+   * Record that the content response timeout expired while this block was
+   * still waiting for a content response that it keeps waiting for.
+   */
+  void SetWaitingPastTimeout() { mWaitingPastTimeout = true; }
+  bool IsWaitingPastTimeout() const { return mWaitingPastTimeout; }
+
+  /**
+   * Mark this block as dropped: its events are discarded and any content
+   * response that arrives later is ignored.
+   */
+  virtual void Drop() { mDropped = true; }
+  bool IsDropped() const { return mDropped; }
+
   bool HasStateBeenReset() const { return mHasStateBeenReset; };
   void ResetState() { mHasStateBeenReset = true; }
 
@@ -216,6 +230,8 @@ class CancelableBlockState : public InputBlockState {
   bool mContentResponded;
   bool mContentResponseTimerExpired;
   bool mHasStateBeenReset;
+  bool mWaitingPastTimeout = false;
+  bool mDropped = false;
 };
 
 // This class is for a gesture that may be used for browser's gesture such as
@@ -266,6 +282,8 @@ class WheelBlockState : public CancelableBlockState {
                               bool aForScrollbarDrag) override;
 
   WheelBlockState* AsWheelBlock() override { return this; }
+
+  void Drop() override;
 
   /**
    * Determine whether this wheel block is accepting new events.
@@ -359,6 +377,8 @@ class DragBlockState : public CancelableBlockState {
 
   DragBlockState* AsDragBlock() override { return this; }
 
+  void Drop() override;
+
   void SetInitialThumbPos(OuterCSSCoord aThumbPos);
   void SetDragMetrics(const AsyncDragMetrics& aDragMetrics,
                       const CSSRect& aScrollableRect);
@@ -393,6 +413,7 @@ class PanGestureBlockState : public BrowserGesturableBlockState {
   PanGestureBlockState* AsPanGestureBlock() override { return this; }
 
   bool TimeoutContentResponse() override;
+  void Drop() override;
 
   /**
    * @return Whether or not overscrolling is prevented for this block.

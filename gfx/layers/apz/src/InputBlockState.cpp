@@ -200,7 +200,7 @@ CancelableBlockState::CancelableBlockState(
       mHasStateBeenReset(false) {}
 
 bool CancelableBlockState::SetContentResponse(bool aPreventDefault) {
-  if (mContentResponded) {
+  if (mContentResponded || mDropped) {
     return false;
   }
   TBS_LOG("%p got content response %d with timer expired %d\n", this,
@@ -240,7 +240,8 @@ bool CancelableBlockState::IsReadyForHandling() const {
 }
 
 bool CancelableBlockState::ShouldDropEvents() const {
-  return InputBlockState::ShouldDropEvents() || IsDefaultPrevented();
+  return InputBlockState::ShouldDropEvents() || mDropped ||
+         IsDefaultPrevented();
 }
 
 BrowserGesturableBlockState::BrowserGesturableBlockState(
@@ -277,6 +278,11 @@ DragBlockState::DragBlockState(
 bool DragBlockState::HasReceivedMouseUp() { return mReceivedMouseUp; }
 
 void DragBlockState::MarkMouseUpReceived() { mReceivedMouseUp = true; }
+
+void DragBlockState::Drop() {
+  CancelableBlockState::Drop();
+  mReceivedMouseUp = true;
+}
 
 void DragBlockState::SetInitialThumbPos(OuterCSSCoord aThumbPos) {
   mInitialThumbPos = aThumbPos;
@@ -539,6 +545,11 @@ bool WheelBlockState::AllowScrollHandoff() const {
   return !IsTargetConfirmed() || !InTransaction();
 }
 
+void WheelBlockState::Drop() {
+  CancelableBlockState::Drop();
+  EndTransaction();
+}
+
 void WheelBlockState::EndTransaction() {
   TBS_LOG("%p ending wheel transaction\n", this);
   mTransactionEnded = true;
@@ -617,6 +628,11 @@ bool PanGestureBlockState::TimeoutContentResponse() {
   // the response forever.
   mWaitingForBrowserGestureResponse = false;
   return CancelableBlockState::TimeoutContentResponse();
+}
+
+void PanGestureBlockState::Drop() {
+  CancelableBlockState::Drop();
+  mInterrupted = true;
 }
 
 bool PanGestureBlockState::AllowScrollHandoff() const { return false; }
