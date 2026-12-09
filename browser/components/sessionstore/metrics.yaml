@@ -628,6 +628,22 @@ session_restore:
     data_sensitivity:
       - technical
 
+  closed_window_kept_at_quit:
+    type: counter
+    description: >
+      Counts the quits where only private windows were open, so that Session
+      Restore saved the most recently closed regular window as an open window.
+      That window then opens at the next startup. Not recorded on macOS.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=1833007
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=1833007
+    notification_emails:
+      - session-restore-telemetry-alerts@mozilla.com
+    expires: never
+    data_sensitivity:
+      - technical
+
   corrupt_file:
     type: labeled_counter
     description: >

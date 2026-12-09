@@ -80,3 +80,49 @@ class TestSessionStoreDisabled(SessionStoreTestCase):
         self.wait_for_windows(
             self.test_windows, "Non private browsing windows should have been restored"
         )
+
+
+class TestSessionStoreQuitWithOnlyPrivateWindow(SessionStoreTestCase):
+    """
+    Bug 1833007 - Quit while only a private window is open, after the last
+    regular window closed. Outside macOS, the closed regular window should
+    open at the next startup.
+    """
+
+    def setUp(self):
+        super().setUp(
+            include_private=False,
+            startup_page=3,
+            test_windows=set([
+                (inline("lorem"), inline("ipsum")),
+            ]),
+        )
+
+    def test_quit_with_only_private_window(self):
+        self.wait_for_windows(
+            self.all_windows, "Not all requested windows have been opened"
+        )
+        regular_window = self.marionette.current_chrome_window_handle
+        private_window = self.open_window(private=True)
+        self.marionette.switch_to_window(regular_window)
+        self.marionette.close_chrome_window()
+        self.marionette.switch_to_window(private_window)
+
+        self.marionette.quit()
+        self.marionette.start_session()
+        self.marionette.set_context("chrome")
+
+        if self.marionette.session_capabilities["platformName"] == "mac":
+            # macOS does not move closed windows back to the open windows.
+            self.assertEqual(len(self.marionette.chrome_window_handles), 1)
+            urls = self.get_urls_for_window(
+                self.marionette.current_chrome_window_handle
+            )
+            self.assertFalse(
+                set(urls) & {url for window in self.test_windows for url in window},
+                msg="The closed window should not open on macOS",
+            )
+        else:
+            self.wait_for_windows(
+                self.test_windows, "The closed regular window should open"
+            )

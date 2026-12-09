@@ -553,6 +553,9 @@ class _SessionStore {
   // last regular window closed while a private window stayed open.
   #restoreFullLastWindow = false;
 
+  // whether closedWindowKeptAtQuit counted this quit
+  #countedQuitWithPrivateWindows = false;
+
   // whether we should restore last session on the next launch
   // of a regular Firefox window. This scenario is triggered
   // when a user closes all regular Firefox windows but the session is not over
@@ -5914,7 +5917,9 @@ class _SessionStore {
       }
       total.push(this.#windows[ix]);
       ids.push(ix);
-      if (!this.#windows[ix].isPopup) {
+      // Private windows are not saved, so they do not keep a closed window
+      // from moving back to the open windows.
+      if (!this.#windows[ix].isPopup && !this.#windows[ix].isPrivate) {
         nonPopupCount++;
       }
     }
@@ -5948,6 +5953,14 @@ class _SessionStore {
         do {
           total.unshift(lastClosedWindowsCopy.shift());
         } while (total[0].isPopup && lastClosedWindowsCopy.length);
+
+        if (
+          !this.#countedQuitWithPrivateWindows &&
+          total.some(winData => winData.isPrivate)
+        ) {
+          this.#countedQuitWithPrivateWindows = true;
+          Glean.sessionRestore.closedWindowKeptAtQuit.add(1);
+        }
       }
     }
 
