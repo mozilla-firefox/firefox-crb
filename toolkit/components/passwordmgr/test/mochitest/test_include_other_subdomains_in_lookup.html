@@ -40,13 +40,6 @@
     [`https://new.${domainname}`, `https://new.${domainname}`, null, "example-user", "new-example-password", "uname", "pword"],
   ];
 
-  // calculates a date representation as used in the autocomplete menu to
-  // distinguish duplicate logins
-  function getDateString() {
-    const dateAndTimeFormatter = new Services.intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-    return dateAndTimeFormatter.format(new Date());
-  }
-
   add_setup(async () => {
     listenForUnexpectedPopupShown();
   });
@@ -159,8 +152,7 @@
 
     // The logins are added "today" and since they are duplicates, the date that they were last
     // changed will be appended.
-    const dateString = getDateString();
-    const username = `example-user (${dateString})`;
+    const username = await getLoginLabelWithDate("example-user", Date.now());
 
     form.uname.focus();
     const autocompleteItems = await popupByArrowDown();
