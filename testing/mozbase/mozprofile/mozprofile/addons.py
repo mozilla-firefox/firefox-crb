@@ -6,6 +6,7 @@ import binascii
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -24,6 +25,13 @@ module_logger = getLogger(__name__)
 
 class AddonFormatError(Exception):
     """Exception for not well-formed add-on manifest files"""
+
+
+def _load_manifest_json(text):
+    # //-comments are allowed in manifest.json.
+    return json.loads(
+        re.sub(r'("(?:\\.|[^"\\])*")|//[^\n]*', lambda m: m.group(1) or "", text)
+    )
 
 
 class AddonManager:
@@ -259,7 +267,7 @@ class AddonManager:
                     elif "manifest.json" in filenames:
                         is_webext = True
                         manifest = compressed_file.read("manifest.json").decode()
-                        manifest = json.loads(manifest)
+                        manifest = _load_manifest_json(manifest)
                     else:
                         raise KeyError("No manifest")
             elif os.path.isdir(addon_path):
@@ -279,7 +287,7 @@ class AddonManager:
                         elif "manifest.json" in filenames:
                             is_webext = True
                             manifest = compressed_file.read("manifest.json").decode()
-                            manifest = json.loads(manifest)
+                            manifest = _load_manifest_json(manifest)
                         else:
                             raise KeyError("No manifest")
                 # Otherwise, treat is an already unpacked XPI.
@@ -289,7 +297,7 @@ class AddonManager:
                             manifest = f.read()
                     except OSError:
                         with open(os.path.join(addon_path, "manifest.json")) as f:
-                            manifest = json.loads(f.read())
+                            manifest = _load_manifest_json(f.read())
                             is_webext = True
             else:
                 raise OSError(

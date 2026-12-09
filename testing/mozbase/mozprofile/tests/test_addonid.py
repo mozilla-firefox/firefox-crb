@@ -153,5 +153,21 @@ def test_addonID_xpi():
     assert addon["id"] == "test-empty@quality.mozilla.org"
 
 
+def test_addonID_webext_manifest_comments(tmpdir):
+    path = tmpdir.mkdtemp().strpath
+    with open(os.path.join(path, "manifest.json"), "w") as fh:
+        fh.write(
+            """{
+  // whole-line comment
+  "name": "a // not a comment \\" still a string",
+  "version": "1.0", // trailing comment
+  "browser_specific_settings": {"gecko": {"id": "commented@mozilla.org"}}
+}"""
+        )
+    addon = addons.AddonManager("profile").addon_details(path)
+    assert addon["id"] == "commented@mozilla.org"
+    assert addon["name"] == 'a // not a comment " still a string'
+
+
 if __name__ == "__main__":
     mozunit.main()
