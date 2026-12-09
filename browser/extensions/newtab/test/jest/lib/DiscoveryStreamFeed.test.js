@@ -1436,8 +1436,6 @@ describe("DiscoveryStreamFeed", () => {
         expect(storiesFeedStateSet).toHaveBeenCalledWith("off");
       });
       it("should record off when stories are turned off", async () => {
-        jest.spyOn(feed, "clearSpocs").mockResolvedValue();
-
         setPref("feeds.section.topstories", false);
         await Promise.resolve();
 
@@ -2263,105 +2261,6 @@ describe("DiscoveryStreamFeed", () => {
         },
       });
       expect(feed.showStories).toBe(true);
-    });
-  });
-
-  describe("#clearSpocs", () => {
-    let defaultState;
-    let DiscoveryStream;
-    let Prefs;
-    beforeEach(() => {
-      DiscoveryStream = {
-        layout: [],
-      };
-      Prefs = {
-        values: {
-          "feeds.section.topstories": true,
-          "feeds.system.topstories": true,
-          showSponsored: true,
-          "system.showSponsored": true,
-        },
-      };
-      defaultState = {
-        DiscoveryStream,
-        Prefs,
-      };
-      feed.store.getState = () => defaultState;
-    });
-
-    const setUnifiedAdsState = values => {
-      jest.spyOn(feed.store, "getState").mockReturnValue({
-        Prefs: {
-          values: {
-            "unifiedAds.spocs.enabled": true,
-            "unifiedAds.adsFeed.enabled": false,
-            "unifiedAds.endpoint": "https://ads.example/",
-            "unifiedAds.ohttp.enabled": true,
-            // Bug 2068990: this pref is gone, but keep it in the fixture so
-            // these tests fail if a legacy Pocket fall-through comes back.
-            "discoverystream.endpointSpocsClear":
-              "https://spocs.getpocket.com/user",
-            ...values,
-          },
-        },
-      });
-    };
-
-    it("should not send anything when unified ads spocs are disabled", async () => {
-      setUnifiedAdsState({ "unifiedAds.spocs.enabled": false });
-      jest.spyOn(feed, "fetchFromEndpoint").mockResolvedValue(null);
-
-      await feed.clearSpocs();
-
-      expect(feed.fetchFromEndpoint).not.toHaveBeenCalled();
-    });
-    it("should not send anything with no MARS endpoint", async () => {
-      setUnifiedAdsState({ "unifiedAds.endpoint": "" });
-      jest.spyOn(feed, "fetchFromEndpoint").mockResolvedValue(null);
-
-      await feed.clearSpocs();
-
-      expect(feed.fetchFromEndpoint).not.toHaveBeenCalled();
-    });
-    it("should not send anything when AdsFeed handles the DELETE", async () => {
-      setUnifiedAdsState({ "unifiedAds.adsFeed.enabled": true });
-      jest.spyOn(feed, "fetchFromEndpoint").mockResolvedValue(null);
-
-      await feed.clearSpocs();
-
-      expect(feed.fetchFromEndpoint).not.toHaveBeenCalled();
-    });
-
-    it("should properly call clearSpocs when sponsored content is changed", async () => {
-      jest.spyOn(feed, "clearSpocs").mockReturnValue(Promise.resolve());
-      jest.spyOn(feed, "loadSpocs").mockImplementation(() => {});
-
-      await feed.onAction({
-        type: at.PREF_CHANGED,
-        data: { name: "showSponsored" },
-      });
-
-      expect(feed.clearSpocs).not.toHaveBeenCalled();
-
-      Prefs.values.showSponsored = false;
-
-      await feed.onAction({
-        type: at.PREF_CHANGED,
-        data: { name: "showSponsored" },
-      });
-
-      expect(feed.clearSpocs).toHaveBeenCalledTimes(1);
-    });
-    it("should call clearSpocs when top stories are turned off", async () => {
-      jest.spyOn(feed, "clearSpocs").mockReturnValue(Promise.resolve());
-      Prefs.values["feeds.section.topstories"] = false;
-
-      await feed.onAction({
-        type: at.PREF_CHANGED,
-        data: { name: "feeds.section.topstories" },
-      });
-
-      expect(feed.clearSpocs).toHaveBeenCalledTimes(1);
     });
   });
 

@@ -90,26 +90,6 @@ export class AdsFeed {
     );
   }
 
-  async deleteUserAdsData() {
-    const state = this.store.getState();
-    const endpointBaseUrl = state.Prefs.values[PREF_UNIFIED_ADS_ENDPOINT];
-
-    if (!endpointBaseUrl) {
-      return;
-    }
-
-    const endpoint = `${endpointBaseUrl}v1/delete_user`;
-    const body = {
-      context_id: await lazy.ContextId.request(),
-    };
-
-    await this.fetch(endpoint, {
-      method: "DELETE",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-  }
-
   isAdsFeedEnabled() {
     // Check if AdsFeed is enabled
     return this.store.getState().Prefs.values[PREF_UNIFIED_ADS_ADSFEED_ENABLED];
@@ -154,9 +134,6 @@ export class AdsFeed {
 
       return adsFeedEnabled;
     }
-
-    // If the AdsFeed is enabled but no placements are enabled, delete user ads data
-    this.deleteUserAdsData();
 
     return false;
   }
@@ -607,7 +584,6 @@ export class AdsFeed {
         if (this.isEnabled()) {
           await this.getAdsData(false);
         } else {
-          await this.deleteUserAdsData();
           await this.resetAdsFeed();
         }
         break;
@@ -622,7 +598,6 @@ export class AdsFeed {
         if (action.data.value) {
           await this.getAdsData(false);
         } else {
-          await this.deleteUserAdsData();
           await this.resetAdsFeed();
         }
 
