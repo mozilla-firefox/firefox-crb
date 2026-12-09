@@ -7,6 +7,7 @@
  */
 
 import { prefs } from "../utils/prefs";
+import { createLocation } from "../utils/location";
 
 export function initialTabState({
   urls = [],
@@ -37,14 +38,14 @@ export function initialTabState({
     // This is transient data, specific to the current document and at this precise time.
     //
     // Array<Source objects>
-    openedSources: [],
+    openedSourceLocations: [],
   };
 }
 
 function update(state = initialTabState(), action) {
   switch (action.type) {
     case "ADD_TAB":
-      return updateTabsWithNewActiveSource(state, [action.source], true);
+      return updateTabsWithNewActiveSource(state, [action.location], true);
 
     case "MOVE_TAB":
       return moveTabInList(state, action.url, action.tabIndex);
@@ -53,25 +54,31 @@ function update(state = initialTabState(), action) {
       return moveTabInListBySourceId(state, action.sourceId, action.tabIndex);
 
     case "CLOSE_TABS_FOR_SOURCES":
-      return closeTabsForSources(state, action.sources, true);
+      return closeTabsForSources(state, action.locations, true);
 
     case "ADD_ORIGINAL_SOURCES": {
+      const locations = action.originalSources.map(source =>
+        createLocation({ source })
+      );
       return updateTabsWithNewActiveSource(
         state,
-        action.originalSources,
+        locations,
         false
       );
     }
 
     case "INSERT_SOURCE_ACTORS": {
-      const sources = action.sourceActors.map(
-        sourceActor => sourceActor.sourceObject
+      const locations = action.sourceActors.map(
+        sourceActor => createLocation({
+                source: sourceActor.sourceObject,
+                sourceActor,
+              })
       );
-      return updateTabsWithNewActiveSource(state, sources, false);
+      return updateTabsWithNewActiveSource(state, locations, false);
     }
 
     case "REMOVE_SOURCES": {
-      return closeTabsForSources(state, action.sources, false);
+      return closeTabsForSources(state, action.locations, false);
     }
 
     case "REMOVE_PRETTY_PRINTED_SOURCE": {
@@ -117,17 +124,18 @@ function removePrettyPrintedSource(state, source) {
  *        will be restored.
  * @return {object} Modified state object
  */
-function updateTabsWithNewActiveSource(state, sources, forceAdding = false) {
-  let { urls, openedSources, prettyPrintedURLs, prettyPrintedDisabledURLs } =
+function updateTabsWithNewActiveSource(state, locations, forceAdding = false) {
+  let { urls, openedSourceLocations, prettyPrintedURLs, prettyPrintedDisabledURLs } =
     state;
-  for (let source of sources) {
+  for (let location of locations) {
     // When we are adding a pretty printed source, we don't add a new tab.
     // We  only ensure the tab for the minimized/generated source is opened.
     //
     // We then rely on `prettyPrintedURLs` to pick the right source in the editor.
-    if (source.isPrettyPrinted) {
-      source = source.generatedSource;
-
+    let { source } = location;
+    if (location.source.isPrettyPrinted) {
+      source = location.source.generatedSource;
+      location = createLocation({ ...location,source });
       // Also ensure bookeeping that the source has been pretty printed.
       if (state.prettyPrintedURLs == prettyPrintedURLs) {
         prettyPrintedURLs = new Set(prettyPrintedURLs);
@@ -143,15 +151,15 @@ function updateTabsWithNewActiveSource(state, sources, forceAdding = false) {
     // Otherwise, when we are simply registering a new active source (forceAdding=false),
     // we only want to show a tab if the source is in the persisted state.urls list.
     if (
-      openedSources.includes(source) ||
+      openedSourceLocations.includes(location) ||
       (!forceAdding && (!url || !urls.includes(url)))
     ) {
       continue;
     }
 
     // If we are pass that point in the for loop, we are opening a tab for the current source
-    if (openedSources === state.openedSources) {
-      openedSources = [...openedSources];
+    if (openedSourceLocations === state.openedSourceLocations) {
+      openedSourceLocations = [...openedSourceLocations];
     }
 
     let index = -1;
@@ -170,7 +178,7 @@ function updateTabsWithNewActiveSource(state, sources, forceAdding = false) {
         const indexInUrls = urls.indexOf(url);
         for (let i = indexInUrls - 1; i >= 0; i--) {
           const previousSourceUrl = urls[i];
-          index = openedSources.findIndex(s => s.url === previousSourceUrl);
+          index = openedSourceLocations.findIndex(l => l.source.url === previousSourceUrl);
           if (index != -1) {
             break;
           }
@@ -180,16 +188,16 @@ function updateTabsWithNewActiveSource(state, sources, forceAdding = false) {
 
     if (index == -1) {
       // Newly opened tabs are always added first.
-      openedSources.unshift(source);
+      openedSourceLocations.unshift(location);
     } else {
       // Otherwise add the source at the expected location.
       // i.e. right after the source already opened which is before the currently added source in the persistent list of URLs (state.urls)
-      openedSources.splice(index + 1, 0, source);
+      openedSourceLocations.splice(index + 1, 0, location);
     }
   }
 
   if (
-    openedSources != state.openedSources ||
+    openedSourceLocations != state.openedSourceLocations ||
     urls != state.urls ||
     prettyPrintedURLs != state.prettyPrintedURLs ||
     prettyPrintedDisabledURLs != state.prettyPrintedDisabledURLs
@@ -197,7 +205,7 @@ function updateTabsWithNewActiveSource(state, sources, forceAdding = false) {
     return {
       ...state,
       urls,
-      openedSources,
+      openedSourceLocations,
       prettyPrintedURLs,
       prettyPrintedDisabledURLs,
     };
@@ -205,21 +213,21 @@ function updateTabsWithNewActiveSource(state, sources, forceAdding = false) {
   return state;
 }
 
-function closeTabsForSources(state, sources, permanent = false) {
-  if (!sources.length) {
+function closeTabsForSources(state, locations, permanent = false) {
+  if (!locations.length) {
     return state;
   }
   // Pretty printed source have their tab refering to the minimized source
-  const tabSources = sources.map(s =>
-    s.isPrettyPrinted ? s.generatedSource : s
+  const tabSources = locations.map(l =>
+    l.source.isPrettyPrinted ? l.source.generatedSource : l.source
   );
 
-  const newOpenedSources = state.openedSources.filter(source => {
-    return !tabSources.includes(source);
+  const newOpenedSources = state.openedSourceLocations.filter(location => {
+    return !tabSources.includes(location);
   });
 
   // Bails out if no tab has changed
-  if (newOpenedSources.length == state.openedSources.length) {
+  if (newOpenedSources.length == state.openedSourceLocations.length) {
     return state;
   }
 
@@ -238,18 +246,18 @@ function closeTabsForSources(state, sources, permanent = false) {
       prettyPrintedURLs.delete(url);
     }
   }
-  return { ...state, urls, prettyPrintedURLs, openedSources: newOpenedSources };
+  return { ...state, urls, prettyPrintedURLs, openedSourceLocations: newOpenedSources };
 }
 
 function moveTabInList(state, url, newIndex) {
-  const currentIndex = state.openedSources.findIndex(
+  const currentIndex = state.openedSourceLocations.findIndex(
     source => source.url == url
   );
   return moveTab(state, currentIndex, newIndex);
 }
 
 function moveTabInListBySourceId(state, sourceId, newIndex) {
-  const currentIndex = state.openedSources.findIndex(
+  const currentIndex = state.openedSourceLocations.findIndex(
     source => source.id == sourceId
   );
   return moveTab(state, currentIndex, newIndex);
@@ -261,14 +269,14 @@ function moveTab(state, currentIndex, newIndex) {
     return state;
   }
 
-  const { openedSources } = state;
-  const source = openedSources[currentIndex];
+  const { openedSourceLocations } = state;
+  const source = openedSourceLocations[currentIndex];
 
-  const newOpenedSources = Array.from(openedSources);
+  const newOpenedSourceLocations = Array.from(openedSourceLocations);
   // Remove the tab from its current location
-  newOpenedSources.splice(currentIndex, 1);
+  newOpenedSourceLocations.splice(currentIndex, 1);
   // And add it to the new one
-  newOpenedSources.splice(newIndex, 0, source);
+  newOpenedSourceLocations.splice(newIndex, 0, source);
 
   // If the tabs relates to a source with a URL, also move it in the list of URLs
   let newUrls = state.urls;
@@ -279,7 +287,7 @@ function moveTab(state, currentIndex, newIndex) {
     // Lookup for the previous tab with a URL in order to move the tab
     // just after that one in the list of all URLs.
     for (let i = newIndex; i >= 0; i--) {
-      const previousTabUrl = newOpenedSources[i].url;
+      const previousTabUrl = newOpenedSourceLocations[i].url;
       if (previousTabUrl) {
         newUrlIndex = state.urls.indexOf(previousTabUrl);
         break;
@@ -294,7 +302,7 @@ function moveTab(state, currentIndex, newIndex) {
     }
   }
 
-  return { ...state, urls: newUrls, openedSources: newOpenedSources };
+  return { ...state, urls: newUrls, openedSourceLocations: newOpenedSourceLocations };
 }
 
 export default update;

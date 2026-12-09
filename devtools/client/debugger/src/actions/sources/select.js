@@ -300,7 +300,7 @@ export function selectLocation(
 
     const previousSelectedSource = getSelectedSource(getState());
     if (!tabExists(getState(), source)) {
-      dispatch(addTab(source));
+      dispatch(addTab(location));
     }
     dispatch(
       setSelectedLocation(
