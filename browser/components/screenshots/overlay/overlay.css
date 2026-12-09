@@ -232,6 +232,7 @@
 }
 
 #left-background {
+  /* stylelint-disable-next-line csstools/use-logical */
   left: 0;
 }
 
@@ -272,6 +273,7 @@
 .mover-target.direction-topLeft {
   cursor: nwse-resize;
   height: 60px;
+  /* stylelint-disable-next-line csstools/use-logical */
   left: -30px;
   top: -30px;
   width: 60px;
@@ -289,6 +291,7 @@
 .mover-target.direction-topRight {
   cursor: nesw-resize;
   height: 60px;
+  /* stylelint-disable-next-line csstools/use-logical */
   right: -30px;
   top: -30px;
   width: 60px;
@@ -297,6 +300,7 @@
 .mover-target.direction-left {
   cursor: ew-resize;
   height: 100%;
+  /* stylelint-disable-next-line csstools/use-logical */
   left: -30px;
   top: 0;
   width: 60px;
@@ -306,6 +310,7 @@
 .mover-target.direction-right {
   cursor: ew-resize;
   height: 100%;
+  /* stylelint-disable-next-line csstools/use-logical */
   right: -30px;
   top: 0;
   width: 60px;
@@ -316,6 +321,7 @@
   bottom: -30px;
   cursor: nesw-resize;
   height: 60px;
+  /* stylelint-disable-next-line csstools/use-logical */
   left: -30px;
   width: 60px;
 }
@@ -333,6 +339,7 @@
   bottom: -30px;
   cursor: nwse-resize;
   height: 60px;
+  /* stylelint-disable-next-line csstools/use-logical */
   right: -30px;
   width: 60px;
 }
