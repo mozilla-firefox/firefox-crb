@@ -119,3 +119,44 @@ button {
 #logging {
   font-size: medium;
 }
+
+/** SSL tokens cache **/
+
+.ssltokens-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5em 1em;
+  margin-bottom: 0.5em;
+  font-size: medium;
+}
+
+.ssltokens-summary progress {
+  width: 150px;
+}
+
+#ssltokens td {
+  vertical-align: top;
+}
+
+.ssltokens-key {
+  overflow-wrap: anywhere;
+}
+
+.ssltokens-token-count-multiple {
+  font-weight: 700;
+}
+
+.ssltokens-icon {
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+  margin-inline-end: 0.25em;
+  -moz-context-properties: fill, stroke;
+  fill: currentColor;
+  stroke: currentColor;
+}
+
+#ssltokens summary {
+  cursor: pointer;
+}
