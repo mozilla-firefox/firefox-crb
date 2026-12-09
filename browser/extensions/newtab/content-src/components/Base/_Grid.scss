@@ -410,6 +410,18 @@
   grid-row: 1 / span 2;
 }
 
+// The leading and trailing row pairs shrink only against a definite height,
+// and equally, so the content stays centered once it runs out of room.
+.nova-enabled.container.logo-in-content:not(.top-sites-only) {
+  grid-template-rows:
+    repeat(2, minmax(0, var(--row-height)))
+    auto auto auto
+    repeat(2, minmax(0, var(--row-height)));
+  align-content: start;
+  // stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens
+  height: calc(100vh - var(--nova-outer-wrapper-padding-block-start) - var(--nova-outer-wrapper-padding-block-end));
+}
+
 .nova-enabled.logo-in-content .content {
   grid-row: 3 / span 2;
 }
