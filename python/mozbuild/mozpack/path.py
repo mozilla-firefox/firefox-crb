@@ -49,6 +49,16 @@ def strip_extended_length_prefix(path):
 def relpath(path, start):
     path = normsep(path)
     start = normsep(start)
+    if (
+        isinstance(path, str)
+        and isinstance(start, str)
+        and (start[1:3] == ":/" if sys.platform == "win32" else start[:1] == "/")
+        and path.startswith(start)
+        and path[len(start) : len(start) + 1] == "/"
+        and posixpath.normpath(path) == path
+        and posixpath.normpath(start) == start
+    ):
+        return path[len(start) + 1 :]
     if sys.platform == "win32":
         # os.path.relpath can't handle relative paths between UNC and non-UNC
         # paths, so strip an extended-length prefix if present (bug 1581248)
