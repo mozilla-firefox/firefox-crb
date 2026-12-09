@@ -65,20 +65,32 @@ static void GTestBenchInternal(const char* aSuite, const char* aName,
   }
   replicatesStr += "]";
 
-  // median is at index floor(i/2) if number of replicates is odd,
-  // (i/2-1) if even
+  // Find the median duration.
   std::sort(durations.begin(), durations.end());
-  int medianIndex = (iterations / 2) + ((iterations % 2 == 0) ? (-1) : 0);
+  float median;
+  if (durations.size() == 0) {
+    median = 0.0f;
+  } else if (durations.size() % 2 == 0) {
+    // The median is the average of the two middle items.  The -1 converts
+    // to a 0-based index.
+    size_t middle_index = durations.size() / 2 - 1;
+    median =
+        float(durations[middle_index] + durations[middle_index + 1]) / 2.0f;
+  } else {
+    // -1 isn't needed here since the division will round down.
+    size_t middle_index = durations.size() / 2;
+    median = float(durations[middle_index]);
+  }
 
   // Print the result for each test. Let perfherder aggregate for us
   printf(
       "PERFHERDER_DATA: {\"framework\": {\"name\": \"%s\"}, "
       "\"suites\": [{\"name\": \"%s\", \"subtests\": "
-      "[{\"name\": \"%s\", \"value\": %i, \"replicates\": %s, "
+      "[{\"name\": \"%s\", \"value\": %.1f, \"replicates\": %s, "
       "\"lowerIsBetter\": true, \"shouldAlert\": %s}]"
       "}]}\n",
-      MOZ_GTEST_BENCH_FRAMEWORK, aSuite, aName, durations[medianIndex],
-      replicatesStr.c_str(), shouldAlert ? "true" : "false");
+      MOZ_GTEST_BENCH_FRAMEWORK, aSuite, aName, median, replicatesStr.c_str(),
+      shouldAlert ? "true" : "false");
 #endif
 }
 
