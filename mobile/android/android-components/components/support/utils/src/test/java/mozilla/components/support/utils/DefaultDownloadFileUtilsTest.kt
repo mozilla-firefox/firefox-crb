@@ -7,11 +7,15 @@ package mozilla.components.support.utils
 import android.annotation.SuppressLint
 import android.app.DownloadManager.ACTION_VIEW_DOWNLOADS
 import android.content.ContentResolver
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.database.Cursor
+import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Bundle
 import android.os.Environment
+import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
@@ -29,6 +33,7 @@ import mozilla.components.support.test.robolectric.testContext
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.mockito.ArgumentCaptor
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.spy
@@ -46,6 +51,8 @@ class DefaultDownloadFileUtilsTest {
 
     private val rootPath: String
         get() = folder.root.path
+
+    private val existingUri = "content://media/external_primary/downloads/1".toUri()
 
     val defaultDownloadFileUtils: DefaultDownloadFileUtils =
         DefaultDownloadFileUtils(
@@ -141,11 +148,11 @@ class DefaultDownloadFileUtilsTest {
 
         assertEquals("test", spyUtils.uniqueFileName(rootPath, "test"))
 
-        doReturn(true).`when`(spyUtils).fileExists(rootPath, "test")
+        doReturn(existingUri).`when`(spyUtils).findDownloadFileUri("test", rootPath, true)
         assertEquals("test(1)", spyUtils.uniqueFileName(rootPath, "test"))
 
-        doReturn(true).`when`(spyUtils).fileExists(rootPath, "test")
-        doReturn(true).`when`(spyUtils).fileExists(rootPath, "test(1)")
+        doReturn(existingUri).`when`(spyUtils).findDownloadFileUri("test", rootPath, true)
+        doReturn(existingUri).`when`(spyUtils).findDownloadFileUri("test(1)", rootPath, true)
         assertEquals("test(2)", spyUtils.uniqueFileName(rootPath, "test"))
     }
 
@@ -153,12 +160,12 @@ class DefaultDownloadFileUtilsTest {
     fun uniqueFilename() {
         val spyUtils = spy(defaultDownloadFileUtils)
 
-        doReturn(true).`when`(spyUtils).fileExists(rootPath, "test.zip")
+        doReturn(existingUri).`when`(spyUtils).findDownloadFileUri("test.zip", rootPath, true)
 
         assertEquals("test(1).zip", spyUtils.uniqueFileName(rootPath, "test.zip"))
 
-        doReturn(true).`when`(spyUtils).fileExists(rootPath, "test.zip")
-        doReturn(true).`when`(spyUtils).fileExists(rootPath, "test(1).zip")
+        doReturn(existingUri).`when`(spyUtils).findDownloadFileUri("test.zip", rootPath, true)
+        doReturn(existingUri).`when`(spyUtils).findDownloadFileUri("test(1).zip", rootPath, true)
 
         assertEquals("test(2).zip", spyUtils.uniqueFileName(rootPath, "test.zip"))
     }
@@ -176,7 +183,7 @@ class DefaultDownloadFileUtilsTest {
             ),
         )
 
-        doReturn(true).`when`(spyUtils).fileExists(rootPath, "test.zip")
+        doReturn(existingUri).`when`(spyUtils).findDownloadFileUri("test.zip", rootPath, true)
         assertEquals(
             "test(1).zip",
             spyUtils.guessFileName(
@@ -186,8 +193,8 @@ class DefaultDownloadFileUtilsTest {
             ),
         )
 
-        doReturn(true).`when`(spyUtils).fileExists(rootPath, "test.zip")
-        doReturn(true).`when`(spyUtils).fileExists(rootPath, "test(1).zip")
+        doReturn(existingUri).`when`(spyUtils).findDownloadFileUri("test.zip", rootPath, true)
+        doReturn(existingUri).`when`(spyUtils).findDownloadFileUri("test(1).zip", rootPath, true)
         assertEquals(
             "test(2).zip",
             spyUtils.guessFileName(
@@ -687,6 +694,50 @@ class DefaultDownloadFileUtilsTest {
     }
 
     @Test
+    fun `Given default directory and a pending MediaStore entry When uniqueFileName is called Then it skips the pending entry's name`() {
+        val context = mock<Context>()
+        val contentResolver = mock<ContentResolver>()
+        doReturn(contentResolver).`when`(context).contentResolver
+        val downloadsPath = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).path
+        val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val pendingCursor = MatrixCursor(arrayOf(MediaStore.Downloads._ID)).apply { addRow(arrayOf(1L)) }
+        val queryArgsCaptor = ArgumentCaptor.forClass(Bundle::class.java)
+
+        doReturn(pendingCursor, null)
+            .`when`(contentResolver)
+            .query(eq(collection), any(), queryArgsCaptor.capture(), any())
+
+        val fileUtils = DefaultDownloadFileUtils(context) { downloadsPath }
+
+        assertEquals("test(1).zip", fileUtils.uniqueFileName(downloadsPath, "test.zip"))
+        assertEquals(
+            MediaStore.MATCH_INCLUDE,
+            queryArgsCaptor.allValues.first().getInt(MediaStore.QUERY_ARG_MATCH_PENDING),
+        )
+    }
+
+    @Test
+    fun `Given default directory and a pending MediaStore entry When deleteMediaFile is called Then it deletes the pending entry`() {
+        val context = mock<Context>()
+        val contentResolver = mock<ContentResolver>()
+        doReturn(contentResolver).`when`(context).contentResolver
+        doReturn(testContext.packageManager).`when`(context).packageManager
+        val downloadsPath = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).path
+        val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val pendingCursor = MatrixCursor(arrayOf(MediaStore.Downloads._ID)).apply { addRow(arrayOf(7L)) }
+
+        doReturn(pendingCursor).`when`(contentResolver).query(eq(collection), any(), any<Bundle>(), any())
+        doReturn(1).`when`(contentResolver).delete(any(), any(), any())
+
+        val fileUtils = DefaultDownloadFileUtils(context) { downloadsPath }
+
+        val result = fileUtils.deleteMediaFile(contentResolver, "partial.zip", downloadsPath)
+
+        assertTrue(result)
+        verify(contentResolver).delete(ContentUris.withAppendedId(collection, 7L), null, null)
+    }
+
+    @Test
     fun `Given default directory and no Downloads entry When findDownloadFileUri is called Then it returns file Uri`() {
         val tempFile =
             File(
@@ -816,7 +867,7 @@ class DefaultDownloadFileUtilsTest {
         val directoryPath = "content://some/path"
         val contentUri = "content://some/path/file".toUri()
 
-        doReturn(contentUri).`when`(spyUtils).findDownloadFileUri(fileName, directoryPath)
+        doReturn(contentUri).`when`(spyUtils).findDownloadFileUri(fileName, directoryPath, true)
         doThrow(IllegalStateException("Failed to delete")).`when`(spyUtils).deleteMediaStoreEntry(any(), any())
 
         val result =
