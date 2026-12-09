@@ -1,0 +1,7 @@
+[DEFAULT]
+support-files = [
+  "head.js",
+]
+
+["test_FOGIPCLimit.js"]
+["test_FOGIPCTransportLimit.js"]
