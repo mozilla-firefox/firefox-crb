@@ -57,27 +57,28 @@ class FakeTabGroupRepository(
     }
 
     override suspend fun closeTabGroup(tabGroupId: String) {
-        tabGroupDataFlow.emit(
-            tabGroupDataFlow.value.copy(
-                tabGroups =
-                    tabGroupDataFlow.value.tabGroups.map { group ->
-                        if (group.id == tabGroupId) {
-                            group.copy(closed = true, lastModified = dateTimeProvider.currentTimeMillis())
-                        } else {
-                            group
-                        }
-                    }
-            )
-        )
+        updateTabGroupsCloseState(tabGroupIds = setOf(tabGroupId), closed = true)
     }
 
     override suspend fun openTabGroup(tabGroupId: String) {
+        updateTabGroupsCloseState(tabGroupIds = setOf(tabGroupId), closed = false)
+    }
+
+    override suspend fun closeTabGroups(tabGroupIds: List<String>) {
+        updateTabGroupsCloseState(tabGroupIds = tabGroupIds.toSet(), closed = true)
+    }
+
+    override suspend fun openTabGroups(tabGroupIds: List<String>) {
+        updateTabGroupsCloseState(tabGroupIds = tabGroupIds.toSet(), closed = false)
+    }
+
+    private suspend fun updateTabGroupsCloseState(tabGroupIds: Set<String>, closed: Boolean) {
         tabGroupDataFlow.emit(
             tabGroupDataFlow.value.copy(
                 tabGroups =
                     tabGroupDataFlow.value.tabGroups.map { group ->
-                        if (group.id == tabGroupId) {
-                            group.copy(closed = false, lastModified = dateTimeProvider.currentTimeMillis())
+                        if (group.id in tabGroupIds) {
+                            group.copy(closed = closed, lastModified = dateTimeProvider.currentTimeMillis())
                         } else {
                             group
                         }
