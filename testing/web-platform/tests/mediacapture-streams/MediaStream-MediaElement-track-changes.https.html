@@ -1,0 +1,151 @@
+<!doctype html>
+<title>Changing the track set of a MediaStream assigned to a video element</title>
+<link rel="help" href="https://w3c.github.io/mediacapture-main/#mediastreams-in-media-elements">
+<link rel="help" href="https://github.com/w3c/mediacapture-main/issues/453">
+<video id="vid" muted></video>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/resources/testdriver.js></script>
+<script src=/resources/testdriver-vendor.js></script>
+<script src=permission-helper.js></script>
+<script>
+'use strict';
+
+const loadEvents = ["abort", "emptied", "loadstart", "loadedmetadata", "loadeddata"];
+
+function recordEvents(t, element, names) {
+  const events = [];
+  const record = e => events.push(e.type);
+  for (const name of names) {
+    element.addEventListener(name, record);
+  }
+  t.add_cleanup(() => {
+    for (const name of names) {
+      element.removeEventListener(name, record);
+    }
+  });
+  return events;
+}
+
+function eventOrTimeout(t, target, name, ms = 5000) {
+  return Promise.race([
+    new Promise(r => target.addEventListener(name, r, {once: true})),
+    new Promise((r, reject) => t.step_timeout(() =>
+      reject(new Error(`No ${name} event within ${ms}ms`)), ms))
+  ]);
+}
+
+function canvasTrack(t, width, height) {
+  const canvas = Object.assign(document.createElement("canvas"), {width, height});
+  const ctx = canvas.getContext("2d");
+  const draw = () => ctx.fillRect(0, 0, width, height);
+  draw();
+  const interval = setInterval(draw, 50);
+  const [track] = canvas.captureStream().getVideoTracks();
+  t.add_cleanup(() => {
+    clearInterval(interval);
+    track.stop();
+  });
+  return track;
+}
+
+async function audioStream(t) {
+  await setMediaPermission("granted", ["microphone"]);
+  const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+  t.add_cleanup(() => {
+    vid.srcObject = null;
+    stream.getTracks().forEach(track => track.stop());
+  });
+  return stream;
+}
+
+async function settle(t) {
+  await new Promise(r => t.step_timeout(r, 200));
+}
+
+function assertNoLoad(events, readyStateAtLeast = vid.HAVE_METADATA) {
+  assert_array_equals(events.filter(type => loadEvents.includes(type)), [],
+    "No events from the load algorithm or resource fetch algorithm");
+  assert_greater_than_equal(vid.readyState, readyStateAtLeast, "readyState");
+  assert_false(vid.ended, "not ended");
+  assert_false(vid.paused, "not paused");
+}
+
+promise_test(async t => {
+  const stream = await audioStream(t);
+  vid.srcObject = stream;
+  await vid.play();
+  assert_equals(vid.videoWidth, 0, "videoWidth of audio-only stream");
+  assert_equals(vid.videoHeight, 0, "videoHeight of audio-only stream");
+
+  const events = recordEvents(t, vid, loadEvents);
+  stream.addTrack(canvasTrack(t, 160, 120));
+  await eventOrTimeout(t, vid, "resize");
+  assert_equals(vid.videoWidth, 160, "videoWidth");
+  assert_equals(vid.videoHeight, 120, "videoHeight");
+  await settle(t);
+  assertNoLoad(events);
+}, "Adding a video track to an audio-only MediaStream fires resize without reloading");
+
+promise_test(async t => {
+  const stream = await audioStream(t);
+  const track = canvasTrack(t, 160, 120);
+  stream.addTrack(track);
+  vid.srcObject = stream;
+  await eventOrTimeout(t, vid, "resize");
+  assert_equals(vid.videoWidth, 160, "videoWidth");
+  assert_equals(vid.videoHeight, 120, "videoHeight");
+  await vid.play();
+
+  const events = recordEvents(t, vid, loadEvents);
+  stream.removeTrack(track);
+  await settle(t);
+  assertNoLoad(events);
+}, "Removing the video track from a MediaStream doesn't reload");
+
+promise_test(async t => {
+  const stream = await audioStream(t);
+  vid.srcObject = stream;
+  await vid.play();
+
+  const events = recordEvents(t, vid, loadEvents);
+  const track = canvasTrack(t, 160, 120);
+  stream.addTrack(track);
+  await eventOrTimeout(t, vid, "resize");
+  assert_equals(vid.videoWidth, 160, "videoWidth");
+  assert_equals(vid.videoHeight, 120, "videoHeight");
+  stream.removeTrack(track);
+  await settle(t);
+  stream.addTrack(track);
+  // Browsers differ on the size after removal:
+  // https://github.com/w3c/mediacapture-main/issues/1078
+  if (vid.videoWidth != 160 || vid.videoHeight != 120) {
+    await eventOrTimeout(t, vid, "resize");
+  }
+  assert_equals(vid.videoWidth, 160, "videoWidth after re-adding");
+  assert_equals(vid.videoHeight, 120, "videoHeight after re-adding");
+  await settle(t);
+  assertNoLoad(events);
+}, "Re-adding the same video track to a MediaStream doesn't reload");
+
+promise_test(async t => {
+  const stream = await audioStream(t);
+  vid.srcObject = stream;
+  await vid.play();
+
+  const events = recordEvents(t, vid, loadEvents);
+  const track = canvasTrack(t, 160, 120);
+  stream.addTrack(track);
+  await eventOrTimeout(t, vid, "resize");
+  assert_equals(vid.videoWidth, 160, "videoWidth");
+  assert_equals(vid.videoHeight, 120, "videoHeight");
+  stream.removeTrack(track);
+  await settle(t);
+  stream.addTrack(canvasTrack(t, 320, 240));
+  await eventOrTimeout(t, vid, "resize");
+  assert_equals(vid.videoWidth, 320, "videoWidth after adding a larger track");
+  assert_equals(vid.videoHeight, 240, "videoHeight after adding a larger track");
+  await settle(t);
+  assertNoLoad(events);
+}, "Adding a video track of a different size to a MediaStream fires resize without reloading");
+</script>
