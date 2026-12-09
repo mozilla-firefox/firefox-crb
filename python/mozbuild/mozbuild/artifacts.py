@@ -44,6 +44,7 @@ import stat
 import subprocess
 import tarfile
 import tempfile
+import threading
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
@@ -80,6 +81,9 @@ NUM_PUSHHEADS_TO_QUERY_PER_PARENT = 50
 NUM_REVISIONS_TO_QUERY = 500
 
 MAX_CACHED_TASKS = 400  # Number of pushheads to cache Task Cluster task data for.
+
+# Number of (tree, pushhead) candidates to look up in the index concurrently.
+MAX_CONCURRENT_ARTIFACT_FINDS = 8
 
 # Downloaded artifacts are cached, and a subset of their contents extracted for
 # easy installation.  This is most noticeable on Mac OS X: since mounting and
@@ -1111,19 +1115,22 @@ def cachedmethod(cachefunc):
     saves results in a (possibly shared) cache.
     """
 
+    lock = threading.Lock()
+
     def decorator(method):
         def wrapper(self, *args, **kwargs):
             mapping = cachefunc(self)
             if mapping is None:
                 return method(self, *args, **kwargs)
             key = (method.__name__, args, tuple(sorted(kwargs.items())))
-            try:
-                value = mapping[key]
-                return value
-            except KeyError:
-                pass
+            with lock:
+                try:
+                    return mapping[key]
+                except KeyError:
+                    pass
             result = method(self, *args, **kwargs)
-            mapping[key] = result
+            with lock:
+                mapping[key] = result
             return result
 
         return functools.update_wrapper(wrapper, method)
@@ -1958,26 +1965,53 @@ https://firefox-source-docs.mozilla.org/contributing/vcs/mercurial_bundles.html
         install from each.
         """
 
-        urls = None
+        candidates = (
+            (tree, hg_hash) for trees, hg_hash in hg_pushheads for tree in trees
+        )
+        pending = collections.deque()
         count = 0
-        # with blocks handle handle persistence.
-        with self._task_cache as task_cache:
-            for trees, hg_hash in hg_pushheads:
-                for tree in trees:
-                    count += 1
-                    self.log(
-                        logging.DEBUG,
-                        "artifact",
-                        {"hg_hash": hg_hash, "tree": tree},
-                        # XXXgijs this log is now correct (these are git revs);
-                        # Updating the variable naming is bug 1993477.
-                        "Trying to find artifacts for git revision {hg_hash} on tree {tree}.",
-                    )
-                    urls = self.find_pushhead_artifacts(
-                        task_cache, self._job, tree, hg_hash
-                    )
-                    if urls:
+
+        def submit_next():
+            nonlocal count
+            candidate = next(candidates, None)
+            if candidate is None:
+                return False
+            tree, hg_hash = candidate
+            count += 1
+            self.log(
+                logging.DEBUG,
+                "artifact",
+                {"hg_hash": hg_hash, "tree": tree},
+                # XXXgijs this log is now correct (these are git revs);
+                # Updating the variable naming is bug 1993477.
+                "Trying to find artifacts for git revision {hg_hash} on tree {tree}.",
+            )
+            pending.append(
+                executor.submit(
+                    self.find_pushhead_artifacts, task_cache, self._job, tree, hg_hash
+                )
+            )
+            return True
+
+        # Look candidates up concurrently, but consume the results in order so
+        # that the most recent pushhead with artifacts wins. The executor is
+        # exited before the task cache, which persists it.
+        with self._task_cache as task_cache, ThreadPoolExecutor(
+            max_workers=MAX_CONCURRENT_ARTIFACT_FINDS
+        ) as executor:
+            try:
+                while len(pending) < MAX_CONCURRENT_ARTIFACT_FINDS and submit_next():
+                    pass
+                while pending:
+                    if urls := _future_result(pending.popleft()):
+                        for future in pending:
+                            future.cancel()
                         return self.install_from_urls(urls, distdir)
+                    submit_next()
+            except BaseException:
+                for future in pending:
+                    future.cancel()
+                raise
 
         self.log(
             logging.ERROR,
