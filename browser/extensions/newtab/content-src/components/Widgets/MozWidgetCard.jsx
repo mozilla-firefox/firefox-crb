@@ -31,6 +31,7 @@ let aboutRequestSeq = 0;
 const USER_ACTION_TYPES = {
   ...WIDGET_USER_ACTIONS,
   ABOUT: "about",
+  INTERACT: "interact",
 };
 
 // The skeleton shapes appear this long after the cover goes up, which has to
@@ -191,6 +192,27 @@ export function MozWidgetCard({
       card.removeEventListener("widget-ready", onReady);
     };
   }, []);
+
+  // Clicks and keys inside the frame never reach this document, so focus
+  // entering the frame is the only sign that the widget was used.
+  const interactRecorded = useRef(false);
+  useEffect(() => {
+    const card = widgetRef.current;
+    if (!card) {
+      return undefined;
+    }
+    const onFocusIn = event => {
+      if (interactRecorded.current || event.target !== card.frame) {
+        return;
+      }
+      interactRecorded.current = true;
+      recordUserAction(USER_ACTION_TYPES.INTERACT, {
+        source: WIDGET_SOURCES.IFRAME,
+      });
+    };
+    card.addEventListener("focusin", onFocusIn);
+    return () => card.removeEventListener("focusin", onFocusIn);
+  }, [recordUserAction]);
 
   const handleChangeSize = useCallback(
     newSize => {

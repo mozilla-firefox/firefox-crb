@@ -475,6 +475,29 @@ describe("<MozWidgetCard>", () => {
     });
   });
 
+  it("records interact once when focus moves into the frame", () => {
+    const { card, dispatch, menu } = renderCard();
+    const frame = document.createElement("iframe");
+    card.append(frame);
+    Object.defineProperty(card, "frame", { value: frame });
+
+    fireEvent.focusIn(menu);
+    expect(findUserEvent(dispatch, "interact")).toBeUndefined();
+
+    fireEvent.focusIn(frame);
+    fireEvent.focusIn(frame);
+    const events = dispatch.mock.calls.filter(
+      ([action]) =>
+        action.type === at.WIDGETS_USER_EVENT &&
+        action.data.user_action === "interact"
+    );
+    expect(events).toHaveLength(1);
+    expect(events[0][0].data).toMatchObject({
+      widget_name: "extension_widget",
+      widget_source: "iframe",
+    });
+  });
+
   it("draws the card at its display size", () => {
     const { card } = renderCard({}, {}, undefined, "medium", "large");
     expect(card).toHaveAttribute("size", "large");
