@@ -166,6 +166,7 @@ class FenixSearchMiddleware(
             is SearchFragmentAction.SearchSourceTabUpdated -> {
                 next(action)
 
+                updateSearchProviders(store)
                 maybeShowSearchSuggestions(store, store.state.query)
             }
 
@@ -283,16 +284,20 @@ class FenixSearchMiddleware(
         } ?: store.state.defaultEngine?.let { handleSearchShortcutEngineSelected(store, it) }
     }
 
+    /** Whether trending or recent searches should be shown before the user types anything. */
+    private fun shouldShowTrendingOrRecentSearches(state: SearchFragmentState) =
+        with(state) {
+            (showTrendingSearches || showRecentSearches) &&
+                (searchStartedForCurrentUrl || settings.enableHomepageTrendingRecentSearch)
+        }
+
     /** Check if new search suggestions should be shown based on the current search query. */
     private fun maybeShowSearchSuggestions(
         store: Store<SearchFragmentState, SearchFragmentAction>,
         query: String,
     ) {
-        val shouldShowTrendingSearches =
-            store.state.run {
-                (showTrendingSearches || showRecentSearches) &&
-                    (searchStartedForCurrentUrl || settings.enableHomepageTrendingRecentSearch)
-            }
+        val shouldShowTrendingOrRecentSearches = shouldShowTrendingOrRecentSearches(store.state)
+        val shouldShowShortcutsSuggestions = store.state.shouldShowShortcutsSuggestions
         val shouldShowSearchSuggestions =
             with(store.state) {
                 !isCurrentUrl(query, currentTabData?.url) && query.isNotBlank()
@@ -302,7 +307,10 @@ class FenixSearchMiddleware(
                 query.isBlank() &&
                 appStore.state.searchState.sourceTabId?.let { browserStore.state.findTab(it) } != null
         val shouldShowSuggestions =
-            shouldShowTrendingSearches || shouldShowSearchSuggestions || shouldShowCurrentWebsiteDetails
+            shouldShowTrendingOrRecentSearches ||
+                shouldShowShortcutsSuggestions ||
+                shouldShowSearchSuggestions ||
+                shouldShowCurrentWebsiteDetails
 
         store.dispatch(SearchSuggestionsVisibilityUpdated(shouldShowSuggestions))
 

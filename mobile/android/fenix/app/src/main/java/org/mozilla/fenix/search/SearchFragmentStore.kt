@@ -136,6 +136,7 @@ sealed class SearchEngineSource {
  *   AwesomeBar.
  * @property showTrendingSearches Whether the setting for showing trending searches is enabled or disabled.
  * @property showRecentSearches Whether the setting for showing recent searches is enabled or disabled.
+ * @property showShortcutsSuggestions Whether the setting for showing shortcuts suggestions is enabled or disabled.
  * @property showQrButton Whether or not to show the QR button.
  * @property tabId The ID of the current tab.
  * @property pastedText The text pasted from the long press toolbar menu.
@@ -172,6 +173,7 @@ data class SearchFragmentState(
     val showFlightsSuggestions: Boolean,
     val showTrendingSearches: Boolean,
     val showRecentSearches: Boolean,
+    val showShortcutsSuggestions: Boolean,
     val showQrButton: Boolean,
     val tabId: String?,
     val pastedText: String? = null,
@@ -212,6 +214,7 @@ data class SearchFragmentState(
                 showFlightsSuggestions = false,
                 showTrendingSearches = false,
                 showRecentSearches = false,
+                showShortcutsSuggestions = false,
                 showQrButton = false,
                 tabId = null,
                 pastedText = null,
@@ -220,6 +223,13 @@ data class SearchFragmentState(
             )
     }
 }
+
+/**
+ * Whether shortcuts suggestions should be shown. They are only shown when the search is started from a website, either
+ * by editing its prefilled URL or, in addressbar focus mode, from its tab.
+ */
+val SearchFragmentState.shouldShowShortcutsSuggestions: Boolean
+    get() = showShortcutsSuggestions && (searchStartedForCurrentUrl || currentTabData != null)
 
 /** Creates the initial state for the search fragment. */
 fun createInitialSearchFragmentState(
@@ -293,6 +303,7 @@ fun createInitialSearchFragmentState(
                         ?.trendingUrl != null,
             ),
         showRecentSearches = settings.shouldShowRecentSearchSuggestions,
+        showShortcutsSuggestions = settings.shouldShowShortcutSuggestions,
         showQrButton = !isAndroidAutomotiveAvailable,
         tabId = tabId,
         pastedText = pastedText,
@@ -465,6 +476,7 @@ private fun searchStateReducer(state: SearchFragmentState, action: SearchFragmen
                         isTrendingSuggestionSupported = action.engine.trendingUrl != null,
                     ),
                 showRecentSearches = action.settings.shouldShowRecentSearchSuggestions,
+                showShortcutsSuggestions = action.settings.shouldShowShortcutSuggestions,
             )
         is SearchFragmentAction.SearchShortcutEngineSelected ->
             state.copy(
@@ -496,6 +508,7 @@ private fun searchStateReducer(state: SearchFragmentState, action: SearchFragmen
                         isTrendingSuggestionSupported = action.engine.trendingUrl != null,
                     ),
                 showRecentSearches = action.settings.shouldShowRecentSearchSuggestions,
+                showShortcutsSuggestions = action.settings.shouldShowShortcutSuggestions,
             )
         is SearchFragmentAction.SearchHistoryEngineSelected ->
             state.copy(
@@ -518,6 +531,7 @@ private fun searchStateReducer(state: SearchFragmentState, action: SearchFragmen
                 showFlightsSuggestions = false,
                 showTrendingSearches = false,
                 showRecentSearches = false,
+                showShortcutsSuggestions = false,
             )
         is SearchFragmentAction.SearchBookmarksEngineSelected ->
             state.copy(
@@ -540,6 +554,7 @@ private fun searchStateReducer(state: SearchFragmentState, action: SearchFragmen
                 showFlightsSuggestions = false,
                 showTrendingSearches = false,
                 showRecentSearches = false,
+                showShortcutsSuggestions = false,
             )
         is SearchFragmentAction.SearchTabsEngineSelected ->
             state.copy(
@@ -562,6 +577,7 @@ private fun searchStateReducer(state: SearchFragmentState, action: SearchFragmen
                 showFlightsSuggestions = false,
                 showTrendingSearches = false,
                 showRecentSearches = false,
+                showShortcutsSuggestions = false,
             )
         is SearchFragmentAction.UpdateQuery -> state.copy(query = action.query)
         is SearchFragmentAction.AllowSearchSuggestionsInPrivateModePrompt ->
