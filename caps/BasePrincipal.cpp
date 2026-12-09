@@ -779,6 +779,13 @@ BasePrincipal::IsL10nAllowed(nsIURI* aURI, bool* aRes) {
     return NS_OK;
   }
 
+  // ai: documents render AITab content with components localized through
+  // Fluent.
+  if (uri->SchemeIs("ai")) {
+    *aRes = true;
+    return NS_OK;
+  }
+
   bool hasFlags;
 
   // Allow access to uris that cannot be loaded by web content.
