@@ -1,0 +1,34 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+---
+task-defaults:
+    run-on-projects: ["trunk"]
+    platform: linux64/opt
+    worker-type: t-linux-docker-amd
+    worker:
+        docker-image: {in-tree: static-analysis-build}
+        max-run-time: 600
+    treeherder:
+        kind: other
+        tier: 2
+    run:
+        using: run-task
+        cwd: '{checkout}'
+    when:
+        files-changed:
+            - 'build/build-clang/**'
+            - 'build/sanitizers/**'
+            - 'taskcluster/kinds/source-test/tsan.yml'
+
+signal-handler-sync-in-ignored-lib:
+    description: >-
+        Check that the TSan runtime keeps the semaphore synchronization of a
+        signal handler that runs inside an interceptor called from an ignored library
+    treeherder:
+        symbol: tsan(sig-ignlib)
+    run:
+        command: bash build/sanitizers/tests/tsan_signal_handler_sync_in_ignored_lib.sh
+    fetches:
+        toolchain:
+            - linux64-clang

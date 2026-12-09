@@ -208,6 +208,7 @@ treeherder:
         'WR': 'WebRender standalone'
         'Wgpu': 'WebGPU standalone'
         'cpp': 'C/C++ checks'
+        'tsan': 'TSan runtime checks'
         'pedantic': 'pedantic checks'
         'legal': 'Licensing and legal checks'
         'text': 'Check on texts'
