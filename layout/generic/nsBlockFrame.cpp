@@ -8859,7 +8859,7 @@ static void DisplayLine(nsDisplayListBuilder* aBuilder,
   }
 
   if (aTextOverflow && aLineInLine) {
-    aTextOverflow->ProcessLine(collection, aLine.get(),
+    aTextOverflow->ProcessLine(aBuilder, collection, aLine.get(),
                                aLineNumberForTextOverflow);
   }
 
