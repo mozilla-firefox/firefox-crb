@@ -8,6 +8,7 @@ import {
   AI_CONTROL_DEFAULT,
   AI_CONTROL_TRANSLATIONS,
 } from "chrome://browser/content/preferences/settings/aiFeatures.mjs";
+import { webContentLocales } from "moz-src:///intl/locale/webContentLocales.mjs";
 
 const {
   LangPackMatcher, // preferences.js
@@ -639,33 +640,19 @@ Preferences.addSetting({
   get(_, { acceptLanguages }) {
     let re = /\s*(?:,|$)\s*/;
     let _acceptLanguages = acceptLanguages.value.split(re);
-    let availableLanguages = [];
-    let localeCodes = [];
-    let localeValues = [];
-    let bundle = Services.strings.createBundle(
-      "resource://gre/res/language.properties"
-    );
-
-    for (let currString of bundle.getSimpleEnumeration()) {
-      let property = currString.key.split(".");
-      if (property[1] == "accept") {
-        localeCodes.push(property[0]);
-        localeValues.push(currString.value);
-      }
-    }
 
     let localeNames = Services.intl.getLocaleDisplayNames(
       undefined,
-      localeCodes
+      webContentLocales
     );
 
-    for (let i in localeCodes) {
+    let availableLanguages = [];
+    for (let i in webContentLocales) {
+      let localeCode = webContentLocales[i];
       let isVisible =
-        localeValues[i] == "true" &&
-        (!_acceptLanguages.includes(localeCodes[i]) ||
-          !_acceptLanguages[localeCodes[i]]);
+        !_acceptLanguages.includes(localeCode) || !_acceptLanguages[localeCode];
       let locale = {
-        code: localeCodes[i],
+        code: localeCode,
         displayName: localeNames[i],
         isVisible,
       };
