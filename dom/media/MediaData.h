@@ -387,9 +387,13 @@ class MediaData {
 
   media::TimeUnit GetEndTimecode() const { return mTimecode + mDuration; }
 
+  // TimeUnit arithmetic saturates to infinity on overflow.
   bool HasValidTime() const {
-    return mTime.IsValid() && mTimecode.IsValid() && mDuration.IsValid() &&
-           GetEndTime().IsValid() && GetEndTimecode().IsValid();
+    auto isFinite = [](const media::TimeUnit& aTime) {
+      return aTime.IsValid() && !aTime.IsInfinite();
+    };
+    return isFinite(mTime) && isFinite(mTimecode) && isFinite(mDuration) &&
+           isFinite(GetEndTime()) && isFinite(GetEndTimecode());
   }
 
   template <typename ReturnType>

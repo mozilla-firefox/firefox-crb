@@ -247,7 +247,18 @@ TimeUnit TimeUnit::operator%(const TimeUnit& aOther) const {
   return TimeUnit::FromSeconds(fmod(a, b), mBase);
 }
 
+TimeUnit TimeUnit::TicksOrInfinity(const CheckedInt64& aTicks, int64_t aBase,
+                                   bool aPositive) {
+  if (aTicks.isValid()) {
+    return TimeUnit(aTicks, aBase);
+  }
+  return aPositive ? FromInfinity() : FromNegativeInfinity();
+}
+
 TimeUnit TimeUnit::operator+(const TimeUnit& aOther) const {
+  if (!IsValid() || !aOther.IsValid()) {
+    return TimeUnit::Invalid();
+  }
   if (IsInfinite() || aOther.IsInfinite()) {
     // When adding at least one infinite value, the result is either
     // +/-Inf, or NaN. So do the calculation in floating point for
@@ -256,7 +267,8 @@ TimeUnit TimeUnit::operator+(const TimeUnit& aOther) const {
     return std::isnan(result) ? TimeUnit::Invalid() : FromSeconds(result);
   }
   if (aOther.mBase == mBase) {
-    return TimeUnit(mTicks + aOther.mTicks, mBase);
+    // Only operands of the same sign can overflow.
+    return TicksOrInfinity(mTicks + aOther.mTicks, mBase, IsPositive());
   }
   if (aOther.IsZero()) {
     return *this;
@@ -278,6 +290,9 @@ TimeUnit TimeUnit::operator+(const TimeUnit& aOther) const {
 }
 
 TimeUnit TimeUnit::operator-(const TimeUnit& aOther) const {
+  if (!IsValid() || !aOther.IsValid()) {
+    return TimeUnit::Invalid();
+  }
   if (IsInfinite() || aOther.IsInfinite()) {
     // When subtracting at least one infinite value, the result is either
     // +/-Inf, or NaN. So do the calculation in floating point for
@@ -286,7 +301,8 @@ TimeUnit TimeUnit::operator-(const TimeUnit& aOther) const {
     return std::isnan(result) ? TimeUnit::Invalid() : FromSeconds(result);
   }
   if (aOther.mBase == mBase) {
-    return TimeUnit(mTicks - aOther.mTicks, mBase);
+    // Only operands of opposite signs can overflow.
+    return TicksOrInfinity(mTicks - aOther.mTicks, mBase, IsPositive());
   }
   if (aOther.IsZero()) {
     return *this;
@@ -308,18 +324,10 @@ TimeUnit TimeUnit::operator-(const TimeUnit& aOther) const {
   return TimeUnit::FromSeconds(a - b, mBase);
 }
 TimeUnit& TimeUnit::operator+=(const TimeUnit& aOther) {
-  if (aOther.mBase == mBase) {
-    mTicks += aOther.mTicks;
-    return *this;
-  }
   *this = *this + aOther;
   return *this;
 }
 TimeUnit& TimeUnit::operator-=(const TimeUnit& aOther) {
-  if (aOther.mBase == mBase) {
-    mTicks -= aOther.mTicks;
-    return *this;
-  }
   *this = *this - aOther;
   return *this;
 }

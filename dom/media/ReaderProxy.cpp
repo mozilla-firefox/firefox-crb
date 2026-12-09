@@ -97,8 +97,8 @@ RefPtr<ReaderProxy::VideoDataPromise> ReaderProxy::RequestVideoData(
                   NS_ERROR_DOM_MEDIA_OVERFLOW_ERR, __func__);
             }
             const auto endTime = aVideo->GetEndTime();
-            if (!endTime.IsValid()) {
-              LOG("Rejecting video sample at {} with an invalid end time",
+            if (!endTime.IsValid() || endTime.IsInfinite()) {
+              LOG("Rejecting video sample at {} with an out of range end time",
                   aVideo->mTime.ToString().get());
               return VideoDataPromise::CreateAndReject(
                   NS_ERROR_DOM_MEDIA_OVERFLOW_ERR, __func__);

@@ -154,7 +154,17 @@ class TimeUnit final {
     // See bug 853398 for the reason to block double multiplier.
     // If required, use MultDouble below and with caution.
     static_assert(std::is_integral_v<T>, "Must be an integral type");
-    return TimeUnit(mTicks * aVal, mBase);
+    if (!IsValid()) {
+      return Invalid();
+    }
+    const bool positive = IsPositive() == (aVal > 0);
+    if (IsInfinite()) {
+      if (aVal == 0) {
+        return Invalid();
+      }
+      return positive ? FromInfinity() : FromNegativeInfinity();
+    }
+    return TicksOrInfinity(mTicks * aVal, mBase, positive);
   }
   TimeUnit MultDouble(double aVal) const;
   friend TimeUnit operator/(const TimeUnit& aUnit, int64_t aVal) {
@@ -268,6 +278,10 @@ class TimeUnit final {
  private:
 #endif
   int64_t ToCommonUnit(int64_t aRatio) const;
+  // Returns aTicks in aBase, or the infinity of the sign of the exact result,
+  // positive if aPositive, if computing aTicks overflowed.
+  static TimeUnit TicksOrInfinity(const CheckedInt64& aTicks, int64_t aBase,
+                                  bool aPositive);
   // Reduce a TimeUnit to the smallest possible ticks and base. This is useful
   // to comparison with big time values that can otherwise overflow.
   TimeUnit Reduced() const;
