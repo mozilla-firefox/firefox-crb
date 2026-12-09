@@ -18,8 +18,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import mozilla.components.browser.state.action.BrowserAction
 import mozilla.components.browser.state.action.ContentAction
 import mozilla.components.browser.state.action.CustomTabListAction
+import mozilla.components.browser.state.action.EngineAction
 import mozilla.components.browser.state.action.LastAccessAction
 import mozilla.components.browser.state.action.ListenToPageAction
 import mozilla.components.browser.state.action.MediaSessionAction
@@ -30,10 +32,15 @@ import mozilla.components.browser.state.state.createCustomTab
 import mozilla.components.browser.state.state.createTab
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.concept.engine.mediasession.MediaSession
+import mozilla.components.concept.engine.utils.ABOUT_HOME_URL
+import mozilla.components.feature.search.SearchUseCases
 import mozilla.components.feature.session.SessionUseCases
+import mozilla.components.feature.session.middleware.undo.UndoMiddleware
 import mozilla.components.feature.tabdata.coordinator.data.Tab
 import mozilla.components.feature.tabdata.coordinator.repository.TabRepository
 import mozilla.components.feature.tabs.TabsUseCases
+import mozilla.components.lib.state.Middleware
+import mozilla.components.lib.state.Store
 import org.junit.Test
 import org.mozilla.fenix.components.AppStore
 import org.mozilla.fenix.components.appstate.AppState
@@ -359,22 +366,76 @@ class DefaultTabRepositoryTest {
         assertNull(browserStore.state.selectedTabId)
     }
 
+    @Test
+    fun `GIVEN homepage as a new tab is enabled WHEN a fallback tab is added THEN an unselected homepage tab is opened`() =
+        runTest {
+            val browserStore =
+                createBrowserStore(
+                    tabIds = listOf("1"),
+                    selectedTabId = "1",
+                    middleware = listOf(IgnoreEngineActionsMiddleware()),
+                )
+
+            val tabId = createRepository(browserStore, isHomepageAsNewTabEnabled = true).addFallbackTab()
+
+            assertEquals(
+                expected = ABOUT_HOME_URL,
+                actual = browserStore.state.tabs.single { it.id == tabId }.content.url,
+            )
+            assertEquals(expected = "1", actual = browserStore.state.selectedTabId)
+        }
+
+    @Test
+    fun `GIVEN homepage as a new tab is disabled WHEN a fallback tab is added THEN no tab is opened`() = runTest {
+        val browserStore = createBrowserStore(tabIds = listOf("1"))
+
+        val tabId = createRepository(browserStore, isHomepageAsNewTabEnabled = false).addFallbackTab()
+
+        assertNull(tabId)
+        assertEquals(expected = listOf("1"), actual = browserStore.state.tabs.map { it.id })
+    }
+
+    @Test
+    fun `WHEN removed tabs are undone THEN the removed tabs are restored`() = runTest {
+        val browserStore =
+            createBrowserStore(
+                tabIds = listOf("1", "2", "3"),
+                middleware = listOf(UndoMiddleware(clearAfterMillis = 60000, mainScope = this, waitScope = this)),
+            )
+        val repository = createRepository(browserStore)
+        repository.removeTabs(tabIds = listOf("1", "2"))
+
+        repository.undoRemovedTabs()
+        runCurrent()
+
+        assertEquals(expected = setOf("1", "2", "3"), actual = browserStore.state.tabs.mapTo(mutableSetOf()) { it.id })
+    }
+
     private fun expiredTime(): Long = System.currentTimeMillis() - maxActiveTime - TimeUnit.DAYS.toMillis(1)
 
     private fun mediaSessionState(playbackState: MediaSession.PlaybackState): MediaSessionState =
-        MediaSessionState(controller = mockk(), playbackState = playbackState)
+        MediaSessionState(controller = NoOpMediaController, playbackState = playbackState)
 
-    private fun createBrowserStore(tabIds: List<String>, selectedTabId: String? = null): BrowserStore =
+    private fun createBrowserStore(
+        tabIds: List<String>,
+        selectedTabId: String? = null,
+        middleware: List<Middleware<BrowserState, BrowserAction>> = emptyList(),
+    ): BrowserStore =
         BrowserStore(
             initialState =
                 BrowserState(
                     tabs = tabIds.map { createTab(url = "$URL/$it", id = it) },
                     selectedTabId = selectedTabId,
-                )
+                ),
+            middleware = middleware,
         )
 
-    private fun createRepository(browserStore: BrowserStore): DefaultTabRepository {
+    private fun createRepository(
+        browserStore: BrowserStore,
+        isHomepageAsNewTabEnabled: Boolean = false,
+    ): DefaultTabRepository {
         val tabsUseCases = TabsUseCases(store = browserStore)
+        val sessionUseCases = SessionUseCases(store = browserStore)
         return DefaultTabRepository(
             browserStore = browserStore,
             tabsUseCases = tabsUseCases,
@@ -383,12 +444,52 @@ class DefaultTabRepositoryTest {
                     appStore = AppStore(AppState()),
                     browserStore = browserStore,
                     tabsUseCases = tabsUseCases,
-                    loadUrlUseCase = SessionUseCases(browserStore).loadUrl,
-                    searchUseCases = mockk(relaxed = true),
+                    loadUrlUseCase = sessionUseCases.loadUrl,
+                    searchUseCases =
+                        SearchUseCases(
+                            store = browserStore,
+                            tabsUseCases = tabsUseCases,
+                            sessionUseCases = sessionUseCases,
+                        ),
                     homepageTitle = "",
                     profiler = null,
                 ),
+            isHomepageAsNewTabEnabled = { isHomepageAsNewTabEnabled },
         )
+    }
+
+    /** Consumes the [EngineAction]s dispatched when a tab starts loading, which need an engine to be processed. */
+    private class IgnoreEngineActionsMiddleware : Middleware<BrowserState, BrowserAction> {
+        override fun invoke(
+            store: Store<BrowserState, BrowserAction>,
+            next: (BrowserAction) -> Unit,
+            action: BrowserAction,
+        ) {
+            if (action !is EngineAction) next(action)
+        }
+    }
+
+    /** A [MediaSession.Controller] which does nothing, as the tests only read the playback state. */
+    private object NoOpMediaController : MediaSession.Controller {
+        override fun pause() = Unit
+
+        override fun stop() = Unit
+
+        override fun play() = Unit
+
+        override fun seekTo(time: Double, fast: Boolean) = Unit
+
+        override fun seekForward() = Unit
+
+        override fun seekBackward() = Unit
+
+        override fun nextTrack() = Unit
+
+        override fun previousTrack() = Unit
+
+        override fun skipAd() = Unit
+
+        override fun muteAudio(mute: Boolean) = Unit
     }
 
     private fun TestScope.observeTabFlow(initialState: BrowserState): List<TabRepository.Data> =
