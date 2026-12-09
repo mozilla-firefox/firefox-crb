@@ -21,7 +21,10 @@ import androidx.navigation.NavOptions
 import androidx.navigation.fragment.findNavController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mozilla.components.browser.state.selector.selectedTab
@@ -209,6 +212,16 @@ class BrowserFragment : BaseBrowserFragment(), UserInteractionHandler, SystemIns
         // The strip is only on screen while the selected tab is in an open group, so the flag alone must not
         // take the gesture away.
         if (!settings.isTabStripEnabled && settings.isSwipeToolbarToSwitchTabsEnabled) {
+            val closeGroupTabIds =
+                components.core.tabGroupRepository.tabGroupDataFlow
+                    .map { data ->
+                        data.tabGroups.filter { it.closed }.flatMapTo(mutableSetOf()) { it.tabIds }
+                    }
+                    .stateIn(
+                        scope = viewLifecycleOwner.lifecycleScope,
+                        started = SharingStarted.Eagerly,
+                        initialValue = emptySet(),
+                    )
             binding.gestureLayout.addGestureListener(
                 ToolbarHorizontalGesturesHandler(
                     activity = requireActivity(),
@@ -225,6 +238,7 @@ class BrowserFragment : BaseBrowserFragment(), UserInteractionHandler, SystemIns
                                 trigger = BrowserThumbnailsFacts.CaptureAttemptedTriggers.SWIPE_TO_SWITCH_TABS
                             )
                     },
+                    closeGroupTabIds = { closeGroupTabIds.value },
                 )
             )
         }

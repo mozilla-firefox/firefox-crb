@@ -61,7 +61,10 @@ import androidx.navigation.fragment.navArgs
 import java.lang.ref.WeakReference
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.compose.base.modifier.thenConditional
@@ -647,6 +650,17 @@ class HomeFragment : Fragment(), UserInteractionHandler, OnLongPressedListener {
         val contentLayout = homepageComposeView ?: return
         val tabPreview = homeTabPreview ?: return
 
+        val closeGroupTabIds =
+            requireComponents.core.tabGroupRepository.tabGroupDataFlow
+                .map { data ->
+                    data.tabGroups.filter { it.closed }.flatMapTo(mutableSetOf()) { it.tabIds }
+                }
+                .stateIn(
+                    scope = viewLifecycleOwner.lifecycleScope,
+                    started = SharingStarted.Eagerly,
+                    initialValue = emptySet(),
+                )
+
         HomeSwipeIntegration(
                 activity = requireActivity(),
                 store = requireComponents.core.store,
@@ -657,6 +671,7 @@ class HomeFragment : Fragment(), UserInteractionHandler, OnLongPressedListener {
                 navBarLayoutRect = { navbarBoundsInRoot.toScreenRect(contentLayout) },
                 toolbarLayoutRect = { toolbarBoundsInRoot.toScreenRect(contentLayout) },
                 tabPreview = tabPreview,
+                closeGroupTabIds = { closeGroupTabIds.value },
             )
             .initializeSwipeUI()
     }
