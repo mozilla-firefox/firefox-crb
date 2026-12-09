@@ -2156,6 +2156,20 @@ class TestEmitterBasic(unittest.TestCase):
         self.assertIsInstance(lib, RustLibrary)
         self.assertEqual(lib.features, ["musthave", "cantlivewithout"])
         self.assertFalse(lib.no_lto)
+        self.assertFalse(lib.no_default_features)
+
+    def test_rust_library_no_default_features(self):
+        """Test that a RustLibrary default features opt out is emitted."""
+        reader = self.reader(
+            "rust-library-no-default-features",
+            extra_substs=dict(RUST_TARGET="i686-pc-windows-msvc"),
+        )
+        objs = self.read_topsrcdir(reader)
+
+        self.assertEqual(len(objs), 5)
+        lib = objs[3]
+        self.assertIsInstance(lib, RustLibrary)
+        self.assertTrue(lib.no_default_features)
 
     def test_rust_library_no_lto(self):
         """Test that a RustLibrary LTO opt out is correctly emitted."""

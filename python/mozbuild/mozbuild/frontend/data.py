@@ -778,6 +778,7 @@ class BaseRustLibrary:
         "cargo_profile_suffix",
         "cargo_crate_type",
         "no_lto",
+        "no_default_features",
     )
 
     def init(
@@ -792,11 +793,13 @@ class BaseRustLibrary:
         cargo_profile_suffix,
         cargo_crate_type,
         no_lto,
+        no_default_features,
     ):
         self.is_gkrust = is_gkrust
         self.cargo_profile_suffix = cargo_profile_suffix
         self.cargo_crate_type = cargo_crate_type
         self.no_lto = no_lto
+        self.no_default_features = no_default_features
         self.cargo_file = cargo_file
         self.crate_type = crate_type
         # We need to adjust our naming here because cargo replaces '-' in
@@ -856,6 +859,7 @@ class RustLibrary(BaseRustLibrary, StaticLibrary):
         cargo_crate_type="",
         no_lto=False,
         link_into=None,
+        no_default_features=False,
     ):
         StaticLibrary.__init__(
             self,
@@ -878,6 +882,7 @@ class RustLibrary(BaseRustLibrary, StaticLibrary):
             cargo_profile_suffix,
             cargo_crate_type,
             no_lto,
+            no_default_features,
         )
 
 
@@ -1073,6 +1078,7 @@ class HostRustLibrary(BaseRustLibrary, HostLibrary):
         cargo_profile_suffix="",
         cargo_crate_type="",
         no_lto=False,
+        no_default_features=False,
     ):
         HostLibrary.__init__(self, context, basename)
         BaseRustLibrary.init(
@@ -1087,6 +1093,7 @@ class HostRustLibrary(BaseRustLibrary, HostLibrary):
             cargo_profile_suffix,
             cargo_crate_type,
             no_lto,
+            no_default_features,
         )
 
 

@@ -645,6 +645,7 @@ class TreeMetadataEmitter(LoggingMixin):
         cargo_profile_suffix="",
         cargo_crate_type="",
         no_lto=False,
+        no_default_features=False,
         cls=RustLibrary,
     ):
         # We need to note any Rust library for linking purposes.
@@ -708,6 +709,7 @@ class TreeMetadataEmitter(LoggingMixin):
             cargo_profile_suffix=cargo_profile_suffix,
             cargo_crate_type=cargo_crate_type,
             no_lto=no_lto,
+            no_default_features=no_default_features,
             **static_args,
         )
 
@@ -826,7 +828,15 @@ class TreeMetadataEmitter(LoggingMixin):
 
             is_rust_library = context.get("IS_RUST_LIBRARY")
             if is_rust_library:
-                lib = self._rust_library(context, host_libname, {}, cls=HostRustLibrary)
+                lib = self._rust_library(
+                    context,
+                    host_libname,
+                    {},
+                    no_default_features=bool(
+                        context.get("HOST_RUST_LIBRARY_NO_DEFAULT_FEATURES")
+                    ),
+                    cls=HostRustLibrary,
+                )
             elif context.get("FORCE_SHARED_LIB"):
                 lib = HostSharedLibrary(context, host_libname)
             else:
@@ -1034,6 +1044,9 @@ class TreeMetadataEmitter(LoggingMixin):
                             "RUST_LIBRARY_CARGO_CRATE_TYPE", ""
                         ),
                         no_lto=bool(context.get("RUST_LIBRARY_NO_LTO")),
+                        no_default_features=bool(
+                            context.get("RUST_LIBRARY_NO_DEFAULT_FEATURES")
+                        ),
                     )
                 else:
                     lib = StaticLibrary(context, libname, **static_args)

@@ -164,6 +164,7 @@ class CargoCommand:
     ``rustflags`` and ``rustc_flags`` hold the edge's own additions to
     ``RUSTFLAGS`` and to the flags after ``--``. ``lto`` is whether a library
     uses link time optimization in a build that enables it for Rust libraries.
+    ``no_default_features`` builds without the crate's default Cargo features.
     ``outputs`` are the library or program files Cargo leaves in its target
     directory, relative to the object directory. ``inputs`` are built files the
     edge reads, relative to the object directory.
@@ -179,6 +180,7 @@ class CargoCommand:
     cargo_profile_suffix: str = ""
     cargo_crate_type: str = ""
     lto: bool = True
+    no_default_features: bool = False
     computed_cflags: tuple = ()
     computed_cxxflags: tuple = ()
     computed_host_cflags: tuple = ()
@@ -649,11 +651,16 @@ def compose_env(
     return env
 
 
-def features_arg(features, workspace_hack=True):
+def features_arg(features, workspace_hack=True, no_default_features=False):
     features = list(features)
     if workspace_hack:
         features.append("mozilla-central-workspace-hack")
-    return ["--features", ",".join(features)] if features else []
+    args = []
+    if no_default_features:
+        args.append("--no-default-features")
+    if features:
+        args += ["--features", ",".join(features)]
+    return args
 
 
 def compose_cargo_build_edge_argv(
@@ -678,7 +685,7 @@ def compose_cargo_build_edge_argv(
         # Don't stop at the first failure. We want to list all failures together.
         argv.append("--no-fail-fast")
         argv.extend(_subcommand_args(cmd))
-        argv.extend(features_arg(cmd.features, workspace_hack))
+        argv.extend(features_arg(cmd.features, workspace_hack, cmd.no_default_features))
         argv.extend(build_flags)
         argv.extend(extra)
         return argv
@@ -701,7 +708,7 @@ def compose_cargo_build_edge_argv(
         argv += ["--crate-type", cmd.cargo_crate_type]
 
     argv.extend(_target_args(cmd, substs))
-    argv.extend(features_arg(cmd.features))
+    argv.extend(features_arg(cmd.features, no_default_features=cmd.no_default_features))
 
     if cmd.kind in ("library", "program"):
         argv.append("--")
@@ -744,6 +751,8 @@ def compose_mach_cargo_argv(
         else:
             argv.extend(_subcommand_args(cmd))
         argv.extend(_target_args(cmd, substs))
-        argv.extend(features_arg(cmd.features))
+        argv.extend(
+            features_arg(cmd.features, no_default_features=cmd.no_default_features)
+        )
 
     return argv

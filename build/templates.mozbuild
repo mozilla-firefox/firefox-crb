@@ -110,6 +110,7 @@ def RustLibrary(
     cargo_profile_suffix=None,
     cargo_crate_type=None,
     lto=True,
+    no_default_features=False,
 ):
     """Template for Rust libraries."""
     Library(name)
@@ -135,6 +136,9 @@ def RustLibrary(
 
     if not lto:
         RUST_LIBRARY_NO_LTO = True
+
+    if no_default_features:
+        RUST_LIBRARY_NO_DEFAULT_FEATURES = True
 
 
 @template
@@ -213,7 +217,7 @@ def HostLibrary(name):
 
 
 @template
-def HostRustLibrary(name, features=None):
+def HostRustLibrary(name, features=None, no_default_features=False):
     """Template for host Rust libraries."""
     HostLibrary(name)
 
@@ -223,6 +227,9 @@ def HostRustLibrary(name, features=None):
 
     if features:
         HOST_RUST_LIBRARY_FEATURES = features
+
+    if no_default_features:
+        HOST_RUST_LIBRARY_NO_DEFAULT_FEATURES = True
 
 
 @template

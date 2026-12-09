@@ -317,6 +317,7 @@ class CommonBackend(BuildBackend):
             cargo_profile_suffix=profile_suffix,
             cargo_crate_type=lib.cargo_crate_type,
             lto=not lib.no_lto,
+            no_default_features=lib.no_default_features,
             working_directory=mozpath.normsep(lib.objdir),
             **self._rust_computed_flags(lib.relobjdir),
         )

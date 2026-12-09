@@ -1557,6 +1557,17 @@ VARIABLES = {
         HostRustLibrary template instead.
         """,
     ),
+    "HOST_RUST_LIBRARY_NO_DEFAULT_FEATURES": (
+        bool,
+        bool,
+        """Whether to build this host library without its default Cargo features.
+
+        Only the features in ``HOST_RUST_LIBRARY_FEATURES`` are activated.
+
+        This variable should not be used directly; you should be using the
+        HostRustLibrary template instead.
+        """,
+    ),
     "RUST_LIBRARY_CARGO_PROFILE_SUFFIX": (
         str,
         str,
@@ -1591,6 +1602,17 @@ VARIABLES = {
 
         Set this when a build that enables link time optimization for Rust
         libraries must not apply it to this one.
+
+        This variable should not be used directly; you should be using the
+        RustLibrary template instead.
+        """,
+    ),
+    "RUST_LIBRARY_NO_DEFAULT_FEATURES": (
+        bool,
+        bool,
+        """Whether to build this library without its default Cargo features.
+
+        Only the features in ``RUST_LIBRARY_FEATURES`` are activated.
 
         This variable should not be used directly; you should be using the
         RustLibrary template instead.
