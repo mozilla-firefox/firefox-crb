@@ -2601,36 +2601,14 @@
               "type": "array",
               "description": "An extra block of configurable content below the title/subtitle but above the main buttons. Can be placed above the 'tiles' by setting 'tiles_container.position' to 'after_supporting_content'.",
               "items": {
-                "type": "object",
-                "description": "Extends 'logo'.",
-                "properties": {
-                  "type": {
-                    "type": "string",
-                    "description": "The type of content.",
-                    "enum": [
-                      "image",
-                      "text"
-                    ]
-                  },
-                  "text": {
-                    "description": "The paragraph text.",
-                    "$ref": "chrome://browser/content/asrouter/schemas/MessagingExperiment.schema.json#/$defs/MultiStageProtonScreen/$defs/text"
-                  },
-                  "link_keys": {
-                    "type": "array",
-                    "description": "A list of the link keys that exist in screen.content. The value of that key must be an object with an 'action' property and the 'string_id' in the 'text' object must refer to a Fluent string that contains an anchor element with `data-l10n-name='LINK_KEY_NAME'`.",
-                    "items": {
-                      "type": "string"
-                    }
-                  },
-                  "font_styles": {
-                    "type": "string",
-                    "description": "Optional paragraph style.",
-                    "enum": [
-                      "legal"
-                    ]
-                  }
-                }
+                "$ref": "chrome://browser/content/asrouter/schemas/MessagingExperiment.schema.json#/$defs/MultiStageProtonScreen/$defs/supportingContent"
+              }
+            },
+            "below_button_content": {
+              "type": "array",
+              "description": "Like 'above_button_content', but displayed right after the main buttons, e.g. for legal text that applies to the primary button.",
+              "items": {
+                "$ref": "chrome://browser/content/asrouter/schemas/MessagingExperiment.schema.json#/$defs/MultiStageProtonScreen/$defs/supportingContent"
               }
             },
             "steps_indicator": {
@@ -3129,6 +3107,38 @@
         }
       },
       "$defs": {
+        "supportingContent": {
+          "type": "object",
+          "description": "Extends 'logo'.",
+          "properties": {
+            "type": {
+              "type": "string",
+              "description": "The type of content.",
+              "enum": [
+                "image",
+                "text"
+              ]
+            },
+            "text": {
+              "description": "The paragraph text.",
+              "$ref": "chrome://browser/content/asrouter/schemas/MessagingExperiment.schema.json#/$defs/MultiStageProtonScreen/$defs/text"
+            },
+            "link_keys": {
+              "type": "array",
+              "description": "A list of the link keys that exist in screen.content. The value of that key must be an object with an 'action' property and the 'string_id' in the 'text' object must refer to a Fluent string that contains an anchor element with `data-l10n-name='LINK_KEY_NAME'`.",
+              "items": {
+                "type": "string"
+              }
+            },
+            "font_styles": {
+              "type": "string",
+              "description": "Optional paragraph style.",
+              "enum": [
+                "legal"
+              ]
+            }
+          }
+        },
         "localizableThing": {
           "description": "Text that can be a raw string or have a Fluent string_id.",
           "oneOf": [

@@ -1450,6 +1450,50 @@ describe("MultiStageAboutWelcomeProton module", () => {
       sandbox.restore();
     });
 
+    it("should render below_button_content after the tiles and buttons", () => {
+      const SCREEN_PROPS = {
+        content: {
+          tiles: {
+            type: "multiselect",
+            data: [
+              {
+                id: "checkbox-1",
+                type: "checkbox",
+                defaultValue: false,
+                label: { raw: "Checkbox 1" },
+              },
+            ],
+          },
+          primary_button: { label: "Primary" },
+          below_button_content: [
+            {
+              type: "text",
+              text: { string_id: "test-string-id" },
+              font_styles: "legal",
+              link_keys: ["terms_of_use"],
+            },
+          ],
+        },
+        setScreenMultiSelects: sandbox.stub(),
+        setActiveMultiSelect: sandbox.stub(),
+      };
+
+      const wrapper = mount(<MultiStageProtonScreen {...SCREEN_PROPS} />);
+      const legal = wrapper.find(".legal-paragraph").getDOMNode();
+      const buttons = wrapper.find(".action-buttons").getDOMNode();
+      const tiles = wrapper.find(".multi-select-container").getDOMNode();
+      assert.ok(
+        buttons.compareDocumentPosition(legal) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+        "The content follows the buttons"
+      );
+      assert.ok(
+        tiles.compareDocumentPosition(buttons) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+        "The buttons follow the tiles"
+      );
+    });
+
     it("should not have no-rdm property when property is not in message content", () => {
       const SCREEN_PROPS = {
         content: {

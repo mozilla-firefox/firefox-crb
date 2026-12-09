@@ -2306,6 +2306,9 @@ pref("browser.aboutwelcome.experimentsGate.skipSplashIfLoaded", true);
 // Minimum and maximum time (ms) to display the experiment-loading splash screen.
 pref("browser.aboutwelcome.experimentsGate.minDisplayMs", 3000);
 pref("browser.aboutwelcome.experimentsGate.maxDisplayMs", 8000);
+// Whether users from the Smart Window marketing campaign see the refreshed
+// Smart Window screen after the Classic onboarding and import screens.
+pref("browser.aboutwelcome.smartWindowRefresh.enabled", false);
 
 // Global Nova redesign enabled pref
 pref("browser.nova.enabled", true, locked);

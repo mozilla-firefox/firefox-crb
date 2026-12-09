@@ -683,7 +683,12 @@ smartwindow-existing-user-fx-tou-go-back = Go back
 
 smartwindow-onboarding-title = Make { -smart-window-brand-name } your go-to
 smartwindow-onboarding-subtitle = Summarize, compare, and ask questions without missing a beat.
-smartwindow-onboarding-primary-button = Continue
+smartwindow-onboarding-terms = By continuing, you agree to the { -smart-window-brand-name } <a data-l10n-name="terms_of_use">Terms of Use</a> and acknowledge the <a data-l10n-name="privacy_notice">Privacy Notice</a>.
+smartwindow-onboarding-agree-button = Agree and continue to { -smart-window-brand-name }
+smartwindow-onboarding-skip-to-classic-button = Skip and go to Classic
+smartwindow-onboarding-ai-terms-title = AI on your terms
+smartwindow-onboarding-ai-terms-body = { -smart-window-brand-name } is AI that’s built into { -brand-short-name }, so you can get more done as you browse. If you choose, it can learn from your browsing and chats for a more tailored experience. Your data is never used to train AI models.
+smartwindow-onboarding-ai-terms-agreement = Agree to the <a data-l10n-name="terms_of_use">Terms of Use</a> and <a data-l10n-name="privacy_notice">Privacy Notice</a>, and { -smart-window-brand-name } is all yours.
 # Kit is referring to the Firefox mascot
 smartwindow-onboarding-image-alt =
   .aria-label = { -brand-product-name } mascot (Kit) with star props

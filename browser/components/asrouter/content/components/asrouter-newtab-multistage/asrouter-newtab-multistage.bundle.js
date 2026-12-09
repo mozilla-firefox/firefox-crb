@@ -5453,7 +5453,7 @@ class ProtonScreen extends (external_React_default()).PureComponent {
     }) : null) : null, content.video_container ? /*#__PURE__*/external_React_default().createElement(OnboardingVideo, {
       content: content.video_container,
       handleAction: this.props.handleAction
-    }) : null, this.renderLanguageSwitcher(), content?.tiles_container?.position !== "after_supporting_content" ? /*#__PURE__*/external_React_default().createElement(ContentTiles, this.props) : null, content.above_button_content ? this.renderOrderedContent(content.above_button_content) : null, this.renderActionButtons("after_supporting_content", content), content?.tiles_container?.position === "after_supporting_content" ? /*#__PURE__*/external_React_default().createElement(ContentTiles, this.props) : null, !hideStepsIndicator && aboveButtonStepsIndicator ? this.renderStepsIndicator() : null, this.renderActionButtons("end", content),
+    }) : null, this.renderLanguageSwitcher(), content?.tiles_container?.position !== "after_supporting_content" ? /*#__PURE__*/external_React_default().createElement(ContentTiles, this.props) : null, content.above_button_content ? this.renderOrderedContent(content.above_button_content) : null, this.renderActionButtons("after_supporting_content", content), content?.tiles_container?.position === "after_supporting_content" ? /*#__PURE__*/external_React_default().createElement(ContentTiles, this.props) : null, !hideStepsIndicator && aboveButtonStepsIndicator ? this.renderStepsIndicator() : null, this.renderActionButtons("end", content), content.below_button_content ? this.renderOrderedContent(content.below_button_content) : null,
     /* Fullscreen dot-style step indicator should sit inside the
     main inner content to share its padding, which will be
     configurable with Bug 1956042 */
@@ -6108,6 +6108,24 @@ const tilePropType = prop_types_default().oneOfType([prop_types_default().exact(
   link_keys: prop_types_default().arrayOf((prop_types_default()).string),
   ...sharedContentTilesProps
 })]);
+
+// A paragraph or image displayed near the main buttons.
+const supportingContentPropTypes = prop_types_default().shape({
+  // The type of content.
+  type: prop_types_default().oneOf(["text", "image"]),
+  // The paragraph text. Can be either a localizableThing that can be
+  // combined with 'link_key's to attach actions to the
+  // `<a data-l10n-name='...'>` or an array of either raw strings or a
+  // localizableThing with 'href'/'link_key'/neither.
+  text: textPropTypes,
+  // A list of the link keys that exist in screen.content. The value of
+  // that key must be an object with an 'action' property and the
+  // 'string_id' in the 'text' object must refer to a Fluent string that
+  // contains an anchor element with `data-l10n-name='LINK_KEY_NAME'`.
+  link_keys: prop_types_default().arrayOf((prop_types_default()).string),
+  // Optional paragraph style.
+  font_styles: prop_types_default().oneOf(["legal"])
+});
 const screenContentShape = {
   // The layout position of the screen.
   position: prop_types_default().oneOf(["center", "center-large", "split", "callout", "card-stack"]),
@@ -6401,22 +6419,10 @@ const screenContentShape = {
   // An extra block of configurable content below the title/subtitle but above
   // the main buttons. Can be placed above the 'tiles' by setting
   // 'tiles_container.position' to 'after_supporting_content'.
-  above_button_content: prop_types_default().arrayOf(prop_types_default().shape({
-    // The type of content.
-    type: prop_types_default().oneOf(["text", "image"]),
-    // The paragraph text. Can be either a localizableThing that can be
-    // combined with 'link_key's to attach actions to the
-    // `<a data-l10n-name='...'>` or an array of either raw strings or a
-    // localizableThing with 'href'/'link_key'/neither.
-    text: textPropTypes,
-    // A list of the link keys that exist in screen.content. The value of
-    // that key must be an object with an 'action' property and the
-    // 'string_id' in the 'text' object must refer to a Fluent string that
-    // contains an anchor element with `data-l10n-name='LINK_KEY_NAME'`.
-    link_keys: prop_types_default().arrayOf((prop_types_default()).string),
-    // Optional paragraph style.
-    font_styles: prop_types_default().oneOf(["legal"])
-  })),
+  above_button_content: prop_types_default().arrayOf(supportingContentPropTypes),
+  // Like 'above_button_content', but displayed right after the main buttons,
+  // e.g. for legal text that applies to the primary button.
+  below_button_content: prop_types_default().arrayOf(supportingContentPropTypes),
   // Optionally used to override the aria attributes or tooltip of the steps
   // indicator. Not recommended.
   steps_indicator: prop_types_default().exact({
