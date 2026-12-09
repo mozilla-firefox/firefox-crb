@@ -59,6 +59,8 @@
 #include "mozilla/dom/HTMLOptionElement.h"
 #include "mozilla/dom/NodeInfo.h"
 #include "mozilla/dom/ScrollTimeline.h"
+#include "mozilla/dom/SnapEvent.h"
+#include "mozilla/dom/SnapEventBinding.h"
 #include "mozilla/intl/BidiEmbeddingLevel.h"
 #include "mozilla/layers/APZCCallbackHelper.h"
 #include "mozilla/layers/APZPublicUtils.h"
@@ -170,6 +172,12 @@ class ScrollEvent : public Runnable {
 };
 
 class ScrollEndEvent : public ScrollEvent {
+ public:
+  NS_DECL_NSIRUNNABLE
+  using ScrollEvent::ScrollEvent;
+};
+
+class ScrollSnapChangeEvent : public ScrollEvent {
  public:
   NS_DECL_NSIRUNNABLE
   using ScrollEvent::ScrollEvent;
@@ -5596,6 +5604,39 @@ RefPtr<nsINode> ScrollContainerFrame::ScrollEventTargetNode(
   return mContent.get();
 }
 
+void ScrollContainerFrame::PostScrollSnapChangeEvent() {
+  if (!StaticPrefs::layout_css_scroll_snap_snap_event_enabled()) {
+    return;
+  }
+
+  auto* ps = PresShell();
+  if (mScrollSnapChangeEventGeneration == ps->GetScrollEventGeneration()) {
+    return;
+  }
+
+  RefPtr event = MakeRefPtr<ScrollSnapChangeEvent>(
+      ScrollEventTargetNode(RootTargetsDocument::Yes));
+  mScrollSnapChangeEventGeneration = ps->PostScrollEvent(event);
+}
+
+void ScrollContainerFrame::FireScrollSnapChangeEvent() {
+  RefPtr<nsPresContext> presContext = PresContext();
+  nsEventStatus status = nsEventStatus_eIgnore;
+  RefPtr<nsINode> target = ScrollEventTargetNode(RootTargetsDocument::Yes);
+
+  dom::SnapEventInit init{};
+  init.mBubbles = mIsRoot;
+  init.mCancelable = false;
+
+  init.mSnapTargetBlock = mScrollSnapChangeTargetBlock;
+  init.mSnapTargetInline = mScrollSnapChangeTargetInline;
+
+  RefPtr<dom::SnapEvent> event =
+      dom::SnapEvent::Constructor(target, u"scrollsnapchange"_ns, init);
+  EventDispatcher::DispatchDOMEvent(target, nullptr, event, presContext,
+                                    &status);
+}
+
 void ScrollContainerFrame::ReloadChildFrames() {
   mScrolledFrame = nullptr;
   mHScrollbarBox = nullptr;
@@ -6108,6 +6149,21 @@ MOZ_CAN_RUN_SCRIPT_BOUNDARY NS_IMETHODIMP ScrollEvent::Run() {
   event.mFlags.mBubbles = !mTarget->IsElement();
   EventDispatcher::Dispatch(MOZ_KnownLive(mTarget), pc, &event, nullptr,
                             &status);
+  return NS_OK;
+}
+
+MOZ_CAN_RUN_SCRIPT_BOUNDARY NS_IMETHODIMP ScrollSnapChangeEvent::Run() {
+  ScrollContainerFrame* sf = nullptr;
+  if (mTarget->IsDocument()) {
+    if (PresShell* ps = mTarget->AsDocument()->GetPresShell()) {
+      sf = ps->GetRootScrollContainerFrame();
+    }
+  } else {
+    sf = nsLayoutUtils::FindScrollContainerFrameFor(mTarget->AsContent());
+  }
+  if (sf) {
+    sf->FireScrollSnapChangeEvent();
+  }
   return NS_OK;
 }
 
