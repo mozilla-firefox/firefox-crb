@@ -2906,6 +2906,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-setup-smoke-mobile-fenix**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -3053,6 +3058,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-setup-smoke-firefox-speedometer2**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -3114,6 +3124,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-setup-smoke-firefox-speedometer2**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -3127,6 +3142,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-release
   - mozilla-beta
 * - **browsertime-benchmark-safari-speedometer2**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-setup-smoke-firefox-speedometer2**
   - ❌
   - ❌
   - ❌
@@ -3171,6 +3191,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
 * - **browsertime-benchmark-firefox-speedometer2**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-setup-smoke-firefox-speedometer2**
   - ❌
   - ❌
   - ❌
@@ -3245,6 +3270,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-setup-smoke-mobile-fenix**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -3392,6 +3422,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-setup-smoke-firefox-speedometer2**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -3453,6 +3488,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-setup-smoke-firefox-speedometer2**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -3466,6 +3506,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-release
   - mozilla-beta
 * - **browsertime-benchmark-safari-speedometer2**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-setup-smoke-firefox-speedometer2**
   - ❌
   - ❌
   - ❌
@@ -3510,6 +3555,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
 * - **browsertime-benchmark-firefox-speedometer2**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-setup-smoke-firefox-speedometer2**
   - ❌
   - ❌
   - ❌
