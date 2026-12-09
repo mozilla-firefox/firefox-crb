@@ -453,6 +453,13 @@ void nsAnimationManager::UpdateAnimations(
   ServoCSSAnimationBuilder builder(aComputedStyle);
 
   DoUpdateAnimations(target, *aComputedStyle->StyleUIReset(), builder);
+
+  // Terminating animations for `display: none` comes after the update above
+  // since a running display animation keeps the element rendered.
+  if (AnimationUtils::ShouldTerminateAnimationsForDisplayNone(
+          *mPresContext, aElement, aPseudoRequest, *aComputedStyle)) {
+    StopAnimationsForElement(aElement, aPseudoRequest);
+  }
 }
 
 void nsAnimationManager::RemoveNamedTimelineAnimation(
