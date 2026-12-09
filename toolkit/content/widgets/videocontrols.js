@@ -2960,6 +2960,118 @@ this.VideoControlsImplWidget = class {
   }
 };
 
+this.NoControlsPictureInPictureToggleUtils = {
+  markup: `<button id="pictureInPictureToggle" class="pip-wrapper" position="left" hidden="true">
+              <div class="pip-small clickable"></div>
+              <div class="pip-expanded clickable">
+                <span class="pip-icon-label clickable">
+                  <span class="pip-icon"></span>
+                  <span class="pip-label" data-l10n-id="videocontrols-picture-in-picture-toggle-label2"></span>
+                </span>
+                <div class="pip-explainer clickable" data-l10n-id="videocontrols-picture-in-picture-explainer3"></div>
+              </div>
+              <div class="pip-icon"></div>
+            </button>`,
+
+  connectL10n(widget) {
+    widget.l10n = new widget.window.DOMLocalization([
+      "branding/brand.ftl",
+      "toolkit/global/videocontrols.ftl",
+    ]);
+    widget.l10n.connectRoot(widget.shadowRoot);
+    widget.l10n.translateRoots();
+  },
+
+  initPictureInPictureToggle() {
+    this.reflowedDimensions = {
+      // Set the dimensions to intrinsic <video> dimensions before the first
+      // update.
+      videoHeight: 150,
+      videoWidth: 300,
+      videocontrolsWidth: 0,
+    };
+    this.pictureInPictureToggle = this.shadowRoot.getElementById(
+      "pictureInPictureToggle"
+    );
+
+    // Default the Picture-in-Picture toggle button to being hidden. We might unhide it
+    // later if we determine that this video is qualified to show it.
+    this.pictureInPictureToggle.hidden = true;
+
+    if (this.video.readyState >= this.video.HAVE_METADATA) {
+      // According to the spec[1], at the HAVE_METADATA (or later) state, we know
+      // the video duration and dimensions, which means we can calculate whether or
+      // not to show the Picture-in-Picture toggle now.
+      //
+      // [1]: https://www.w3.org/TR/html50/embedded-content-0.html#dom-media-have_metadata
+      this.updatePictureInPictureToggleDisplay();
+    }
+
+    this.video.addEventListener("emptied", this);
+    this.video.addEventListener("loadedmetadata", this);
+    this.video.addEventListener("durationchange", this);
+    this.videocontrols.addEventListener("resizevideocontrols", this);
+  },
+
+  terminatePictureInPictureToggle() {
+    this.video.removeEventListener("emptied", this);
+    this.video.removeEventListener("loadedmetadata", this);
+    this.video.removeEventListener("durationchange", this);
+    this.videocontrols.removeEventListener("resizevideocontrols", this);
+  },
+
+  /**
+   * @returns {boolean} true if the event was handled.
+   */
+  handlePictureInPictureToggleEvent(event) {
+    switch (event.type) {
+      case "resizevideocontrols": {
+        this.updateReflowedDimensions();
+        this.updatePictureInPictureToggleDisplay();
+        return true;
+      }
+      case "durationchange":
+      // Intentional fall-through
+      case "emptied":
+      // Intentional fall-through
+      case "loadedmetadata": {
+        this.updatePictureInPictureToggleDisplay();
+        return true;
+      }
+    }
+    return false;
+  },
+
+  updatePictureInPictureToggleDisplay() {
+    if (
+      this.prefs[
+        "media.videocontrols.picture-in-picture.video-toggle.enabled"
+      ] &&
+      this.prefs["media.videocontrols.picture-in-picture.enabled"] &&
+      VideoControlsWidget.shouldShowPictureInPictureToggle(
+        this.prefs,
+        this.video,
+        this.reflowedDimensions
+      )
+    ) {
+      this.pictureInPictureToggle.hidden = false;
+      VideoControlsWidget.setupToggle(
+        this.prefs,
+        this.pictureInPictureToggle,
+        this.reflowedDimensions
+      );
+    } else {
+      this.pictureInPictureToggle.hidden = true;
+    }
+  },
+
+  updateReflowedDimensions() {
+    this.reflowedDimensions.videoHeight = this.video.clientHeight;
+    this.reflowedDimensions.videoWidth = this.video.clientWidth;
+    this.reflowedDimensions.videocontrolsWidth = this.videocontrols.clientWidth;
+  },
+};
+
 this.NoControlsMobileImplWidget = class {
   constructor(shadowRoot) {
     this.shadowRoot = shadowRoot;
@@ -3186,8 +3298,11 @@ this.NoControlsDesktopImplWidget = class {
 
     this.shadowRoot.firstElementChild.setAttribute("localedir", direction);
 
-    this.Utils = {
+    this.Utils = Object.assign({}, NoControlsPictureInPictureToggleUtils, {
       handleEvent(event) {
+        if (this.handlePictureInPictureToggleEvent(event)) {
+          return;
+        }
         switch (event.type) {
           case "fullscreenchange": {
             if (this.document.fullscreenElement) {
@@ -3197,39 +3312,6 @@ this.NoControlsDesktopImplWidget = class {
             }
             break;
           }
-          case "resizevideocontrols": {
-            this.updateReflowedDimensions();
-            this.updatePictureInPictureToggleDisplay();
-            break;
-          }
-          case "durationchange":
-          // Intentional fall-through
-          case "emptied":
-          // Intentional fall-through
-          case "loadedmetadata": {
-            this.updatePictureInPictureToggleDisplay();
-            break;
-          }
-        }
-      },
-
-      updatePictureInPictureToggleDisplay() {
-        if (
-          this.pipToggleEnabled &&
-          VideoControlsWidget.shouldShowPictureInPictureToggle(
-            this.prefs,
-            this.video,
-            this.reflowedDimensions
-          )
-        ) {
-          this.pictureInPictureToggle.hidden = false;
-          VideoControlsWidget.setupToggle(
-            this.prefs,
-            this.pictureInPictureToggle,
-            this.reflowedDimensions
-          );
-        } else {
-          this.pictureInPictureToggle.hidden = true;
         }
       },
 
@@ -3242,35 +3324,15 @@ this.NoControlsDesktopImplWidget = class {
         this.window = this.document.defaultView;
         this.shadowRoot = shadowRoot;
 
-        this.pictureInPictureToggle = this.shadowRoot.getElementById(
-          "pictureInPictureToggle"
-        );
-
         if (this.document.fullscreenElement) {
           this.videocontrols.setAttribute("inDOMFullscreen", true);
         }
 
-        // Default the Picture-in-Picture toggle button to being hidden. We might unhide it
-        // later if we determine that this video is qualified to show it.
-        this.pictureInPictureToggle.hidden = true;
-
-        if (this.video.readyState >= this.video.HAVE_METADATA) {
-          // According to the spec[1], at the HAVE_METADATA (or later) state, we know
-          // the video duration and dimensions, which means we can calculate whether or
-          // not to show the Picture-in-Picture toggle now.
-          //
-          // [1]: https://www.w3.org/TR/html50/embedded-content-0.html#dom-media-have_metadata
-          this.updatePictureInPictureToggleDisplay();
-        }
+        this.initPictureInPictureToggle();
 
         this.document.addEventListener("fullscreenchange", this, {
           capture: true,
         });
-
-        this.video.addEventListener("emptied", this);
-        this.video.addEventListener("loadedmetadata", this);
-        this.video.addEventListener("durationchange", this);
-        this.videocontrols.addEventListener("resizevideocontrols", this);
       },
 
       terminate() {
@@ -3278,35 +3340,9 @@ this.NoControlsDesktopImplWidget = class {
           capture: true,
         });
 
-        this.video.removeEventListener("emptied", this);
-        this.video.removeEventListener("loadedmetadata", this);
-        this.video.removeEventListener("durationchange", this);
-        this.videocontrols.removeEventListener("resizevideocontrols", this);
+        this.terminatePictureInPictureToggle();
       },
-
-      updateReflowedDimensions() {
-        this.reflowedDimensions.videoHeight = this.video.clientHeight;
-        this.reflowedDimensions.videoWidth = this.video.clientWidth;
-        this.reflowedDimensions.videocontrolsWidth =
-          this.videocontrols.clientWidth;
-      },
-
-      reflowedDimensions: {
-        // Set the dimensions to intrinsic <video> dimensions before the first
-        // update.
-        videoHeight: 150,
-        videoWidth: 300,
-        videocontrolsWidth: 0,
-      },
-
-      get pipToggleEnabled() {
-        return (
-          this.prefs[
-            "media.videocontrols.picture-in-picture.video-toggle.enabled"
-          ] && this.prefs["media.videocontrols.picture-in-picture.enabled"]
-        );
-      },
-    };
+    });
     this.Utils.init(this.shadowRoot, this.prefs);
   }
 
@@ -3331,27 +3367,12 @@ this.NoControlsDesktopImplWidget = class {
 
         <div id="controlsContainer" class="controlsContainer" role="none">
           <div class="controlsOverlay stackItem">
-            <button id="pictureInPictureToggle" class="pip-wrapper" position="left" hidden="true">
-              <div class="pip-small clickable"></div>
-              <div class="pip-expanded clickable">
-                <span class="pip-icon-label clickable">
-                  <span class="pip-icon"></span>
-                  <span class="pip-label" data-l10n-id="videocontrols-picture-in-picture-toggle-label2"></span>
-                </span>
-                <div class="pip-explainer clickable" data-l10n-id="videocontrols-picture-in-picture-explainer3"></div>
-              </div>
-              <div class="pip-icon"></div>
-            </button>
+            ${NoControlsPictureInPictureToggleUtils.markup}
           </div>
         </div>
       </div>`
     );
     this.shadowRoot.importNodeAndAppendChildAt(this.shadowRoot, template, true);
-    this.l10n = new this.window.DOMLocalization([
-      "branding/brand.ftl",
-      "toolkit/global/videocontrols.ftl",
-    ]);
-    this.l10n.connectRoot(this.shadowRoot);
-    this.l10n.translateRoots();
+    NoControlsPictureInPictureToggleUtils.connectL10n(this);
   }
 };
