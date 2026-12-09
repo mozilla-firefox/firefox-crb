@@ -289,6 +289,12 @@ class ContentClassifierService final : public nsIAsyncShutdownBlocker,
   ContentClassifierResult ClassifyForAnnotate(
       const ContentClassifierRequest& aRequest);
 
+  // Returns whether classifying aRequest in aMode could cancel (Cancel) or
+  // annotate (Annotate) the channel, i.e. whether any active engine for that
+  // mode accepts the request and has a blocking or annotation effect.
+  bool MayClassify(const ContentClassifierRequest& aRequest,
+                   ClassifyMode aMode);
+
   [[nodiscard]] net::ChannelBlockDecision MaybeCancelChannel(
       nsIChannel* aChannel, const ContentClassifierResult& aResult);
   void MaybeAnnotateChannel(nsIChannel* aChannel,

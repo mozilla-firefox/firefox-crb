@@ -984,8 +984,20 @@ nsresult AntiTrackingChannelClassifierUtils::CheckChannelHelper(
   }
 
   Maybe<ContentClassifierRequest> contentClassifierRequest;
+  bool classifyForCancel = false;
+  bool classifyForAnnotate = false;
   if (contentClassifier) {
     contentClassifierRequest.emplace(aChannel);
+    classifyForCancel = aPerformBlocking &&
+                        contentClassifier->MayClassify(
+                            *contentClassifierRequest, ClassifyMode::Cancel);
+    classifyForAnnotate = aPerformAnnotations && contentClassifier->MayClassify(
+                                                     *contentClassifierRequest,
+                                                     ClassifyMode::Annotate);
+    if (!classifyForCancel && !classifyForAnnotate) {
+      contentClassifier = nullptr;
+      contentClassifierRequest.reset();
+    }
   }
 
   if (!task && !contentClassifier) {
@@ -1032,8 +1044,8 @@ nsresult AntiTrackingChannelClassifierUtils::CheckChannelHelper(
 
   nsCOMPtr<nsIRunnable> r = NS_NewRunnableFunction(
       "AntiTrackingChannelClassifierUtils::CheckChannelHelper",
-      [aPerformAnnotations, aPerformBlocking, task, workerClassifier,
-       eventPriority, outerStartTime,
+      [classifyForCancel, classifyForAnnotate, aPerformBlocking, task,
+       workerClassifier, eventPriority, outerStartTime,
        contentClassifierRequest = std::move(contentClassifierRequest),
        contentClassifier, callbackFromFeature = std::move(callbackFromFeature),
        channel = nsCOMPtr<nsIChannel>(aChannel)]() mutable -> void {
@@ -1053,11 +1065,11 @@ nsresult AntiTrackingChannelClassifierUtils::CheckChannelHelper(
 
         if (contentClassifier && contentClassifier->IsInitialized() &&
             contentClassifierRequest.isSome()) {
-          if (aPerformBlocking) {
+          if (classifyForCancel) {
             cancelResult =
                 contentClassifier->ClassifyForCancel(*contentClassifierRequest);
           }
-          if (aPerformAnnotations) {
+          if (classifyForAnnotate) {
             annotateResult = contentClassifier->ClassifyForAnnotate(
                 *contentClassifierRequest);
           }

@@ -922,6 +922,37 @@ ContentClassifierResult ContentClassifierService::ClassifyForCancel(
   return result;
 }
 
+bool ContentClassifierService::MayClassify(
+    const ContentClassifierRequest& aRequest, ClassifyMode aMode) {
+  if (!aRequest.Valid()) {
+    return false;
+  }
+
+  MutexAutoLock lock(mLock);
+  if (mInitPhase != InitPhase::InitSucceeded) {
+    return false;
+  }
+
+  const bool annotate = aMode == ClassifyMode::Annotate;
+  const nsTArray<RefPtr<ContentClassifierEngine>>& engines =
+      annotate
+          ? (aRequest.PrivateBrowsing() ? mAnnotateEnginesPBM
+                                        : mAnnotateEngines)
+          : (aRequest.PrivateBrowsing() ? mCancelEnginesPBM : mCancelEngines);
+  for (const auto& engine : engines) {
+    const ContentClassifierFeature& feature = engine->Feature();
+    if (annotate ? feature.mLoadedState == 0
+                 : feature.mBlockingErrorCode == NS_OK) {
+      continue;
+    }
+    if (feature.mRequestFilter && !feature.mRequestFilter(aRequest, aMode)) {
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
+
 void ContentClassifierService::MaybeAnnotateChannel(
     nsIChannel* aChannel, const ContentClassifierResult& aResult) {
   NS_ENSURE_TRUE_VOID(aChannel);
