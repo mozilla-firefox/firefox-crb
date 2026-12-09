@@ -40,3 +40,20 @@ promise_test(async t => {
   assert_not_equals(swSubscription.endpoint, windowSubscription.endpoint,
     "Service worker subscription should be different from window subscription.");
 }, "Using window.pushManager when there is a service worker with scope NOT equal to /");
+
+promise_test(async t => {
+  const iframe = document.createElement("iframe");
+  document.body.append(iframe);
+  assert_true(!!iframe.contentWindow.pushManager,
+    "pushManager should be available on about:blank iframe");
+  let error;
+  try {
+    await iframe.contentWindow.pushManager.subscribe();
+  } catch (e) {
+    error = e;
+  }
+  assert_equals(error?.name, "NotAllowedError",
+    "subscribe() should throw a NotAllowedError on about:blank iframe pushManager.");
+  assert_equals(await iframe.contentWindow.pushManager.getSubscription(), null,
+    "pushManager.getSubscription() should resolve with null on about:blank iframe pushManager");
+}, "window.pushManager is accessible on about:blank iframe, but subscribing isn't allowed");
