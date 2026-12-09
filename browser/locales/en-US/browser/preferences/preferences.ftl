@@ -175,6 +175,10 @@ extension-controlled-enable-2 = To re-enable this extension visit <a data-l10n-n
 # is being controlled by an extension.
 extension-controlling-password-saving-noicon = <strong>{ $name }</strong> controls this setting.
 
+# This string is shown to notify the user that their notifications permission
+# is being controlled by an extension.
+extension-controlling-web-notifications-noicon = <strong>{ $name }</strong> controls this setting.
+
 # This string is shown to notify the user that Container Tabs
 # are being enabled by an extension.
 extension-controlling-privacy-containers-noicon = <strong>{ $name }</strong> requires Container Tabs.
