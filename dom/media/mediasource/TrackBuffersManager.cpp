@@ -2100,33 +2100,42 @@ void TrackBuffersManager::ProcessFrames(TrackBuffer& aSamples,
     TimeUnit sampleTime = sample->mTime;
     TimeUnit sampleTimecode = sample->mTimecode;
     TimeUnit sampleDuration = sample->mDuration;
-    // Keep the timestamp, set by js, in the time base of the container.
-    TimeUnit timestampOffset =
-        mSourceBufferAttributes->GetTimestampOffset().ToBase(sample->mTime);
 
     TimeUnit intervalStart;
     TimeUnit intervalEnd;
     TimeUnit decodeTimestamp;
 
-    if (mSourceBufferAttributes->mGenerateTimestamps) {
-      intervalStart = timestampOffset;
-      intervalEnd = timestampOffset + sampleDuration;
-      decodeTimestamp = timestampOffset;
-    } else {
-      intervalStart = timestampOffset + sampleTime;
-      intervalEnd = timestampOffset + sampleTime + sampleDuration;
-      decodeTimestamp = timestampOffset + sampleTimecode;
-    }
-
-    if (!intervalStart.IsValid() || !intervalEnd.IsValid() ||
-        !decodeTimestamp.IsValid()) {
+    const auto& attributes = *mSourceBufferAttributes;
+    // Returns false if the timestamps cannot be represented in the time base of
+    // the coded frame: the conversion of timestampOffset overflows, or the
+    // timestamps saturate to infinity.
+    auto applyTimestampOffset = [&]() {
+      auto isFinite = [](const TimeUnit& aTime) {
+        return aTime.IsValid() && !aTime.IsInfinite();
+      };
+      // Keep the timestamp, set by js, in the time base of the container.
+      TimeUnit timestampOffset =
+          attributes.GetTimestampOffset().ToBase(sample->mTime);
+      const bool generateTimestamps = attributes.mGenerateTimestamps;
+      intervalStart =
+          generateTimestamps ? timestampOffset : timestampOffset + sampleTime;
+      decodeTimestamp = generateTimestamps ? timestampOffset
+                                           : timestampOffset + sampleTimecode;
+      intervalEnd = intervalStart + sampleDuration;
+      if (isFinite(intervalStart) && isFinite(intervalEnd) &&
+          isFinite(decodeTimestamp)) {
+        return true;
+      }
       SAMPLE_DEBUG(
-          "Skipping sample with invalid timestamp after applying offset "
-          "(intervalStart valid: {}, intervalEnd valid: {}, decodeTimestamp "
-          "valid: {})",
-          intervalStart.IsValid() ? "yes" : "no",
-          intervalEnd.IsValid() ? "yes" : "no",
-          decodeTimestamp.IsValid() ? "yes" : "no");
+          "Skipping sample with timestamp out of range after applying offset "
+          "(timestampOffset: {}, intervalStart: {}, intervalEnd: {}, "
+          "decodeTimestamp: {})",
+          timestampOffset.ToString().get(), intervalStart.ToString().get(),
+          intervalEnd.ToString().get(), decodeTimestamp.ToString().get());
+      return false;
+    };
+
+    if (!applyTimestampOffset()) {
       continue;
     }
 
@@ -2197,17 +2206,10 @@ void TrackBuffersManager::ProcessFrames(TrackBuffer& aSamples,
       if (appendMode == SourceBufferAppendMode::Sequence) {
         // mSourceBufferAttributes->GetTimestampOffset() was modified during
         // CheckSequenceDiscontinuity. We need to update our variables.
-        timestampOffset =
-            mSourceBufferAttributes->GetTimestampOffset().ToBase(sample->mTime);
-        sampleInterval =
-            mSourceBufferAttributes->mGenerateTimestamps
-                ? TimeInterval(timestampOffset,
-                               timestampOffset + sampleDuration)
-                : TimeInterval(timestampOffset + sampleTime,
-                               timestampOffset + sampleTime + sampleDuration);
-        decodeTimestamp = mSourceBufferAttributes->mGenerateTimestamps
-                              ? timestampOffset
-                              : timestampOffset + sampleTimecode;
+        if (!applyTimestampOffset()) {
+          continue;
+        }
+        sampleInterval = TimeInterval(intervalStart, intervalEnd);
       }
       trackBuffer.mNeedRandomAccessPoint = false;
       needDiscontinuityCheck = false;
