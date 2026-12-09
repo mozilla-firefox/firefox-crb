@@ -31,6 +31,7 @@ let aboutRequestSeq = 0;
 const USER_ACTION_TYPES = {
   ...WIDGET_USER_ACTIONS,
   ABOUT: "about",
+  FRAME_FOCUS: "frame_focus",
 };
 
 // The skeleton shapes appear this long after the cover goes up, which has to
@@ -191,6 +192,39 @@ export function MozWidgetCard({
       card.removeEventListener("widget-ready", onReady);
     };
   }, []);
+
+  // Clicks and keys inside the frame never reach this document, and moving
+  // focus into an out-of-process frame fires no focus event on the frame
+  // element, only blur on this window. The frame is the active element by the
+  // next task, including when it is reached with Tab.
+  const frameFocusRecorded = useRef(false);
+  useEffect(() => {
+    const card = widgetRef.current;
+    if (!card) {
+      return undefined;
+    }
+    let timer;
+    const onBlur = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (
+          frameFocusRecorded.current ||
+          document.activeElement !== card.frame
+        ) {
+          return;
+        }
+        frameFocusRecorded.current = true;
+        recordUserAction(USER_ACTION_TYPES.FRAME_FOCUS, {
+          source: WIDGET_SOURCES.WIDGET,
+        });
+      });
+    };
+    window.addEventListener("blur", onBlur);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [recordUserAction]);
 
   const handleChangeSize = useCallback(
     newSize => {

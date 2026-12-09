@@ -1573,12 +1573,14 @@ newtab:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2079330
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2083870
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2083872
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2103086
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2010597
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2085959
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2079330
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2083870
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2083872
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2103086
     data_sensitivity:
       - interaction
     notification_emails:
@@ -1599,6 +1601,9 @@ newtab:
           timer_set, timer_play, timer_pause, change_location, detect_location).
           add_to_home and remove_from_home pin a widget to the Home space or
           move it back to the Widgets space, without turning it on or off.
+          frame_focus means focus first moved into a framed widget's document
+          during the New Tab visit, by click or keyboard. It does not tell
+          whether the user did anything inside the widget.
         type: string
       action_value:
         description: >

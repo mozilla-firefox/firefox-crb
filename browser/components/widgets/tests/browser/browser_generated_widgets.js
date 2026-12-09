@@ -1154,6 +1154,68 @@ add_task(async function test_an_installed_widget_loads_on_new_tab() {
   BrowserTestUtils.removeTab(tab);
 });
 
+async function openNewTabWithWidgetFrame(src) {
+  let tab = await openNewTab();
+  let frame = await TestUtils.waitForCondition(
+    () =>
+      tab.linkedBrowser.browsingContext
+        .getAllBrowsingContextsInSubtree()
+        .find(context => context.currentWindowGlobal?.documentURI?.spec == src),
+    "Waiting for the widget frame"
+  );
+  return { tab, frame };
+}
+
+function waitForFrameFocus() {
+  return TestUtils.waitForCondition(
+    () =>
+      Glean.newtab.widgetsUserEvent
+        .testGetValue()
+        ?.find(event => event.extra.user_action == "frame_focus"),
+    "Waiting for frame_focus"
+  );
+}
+
+add_task(async function test_focusing_a_widget_frame_records_frame_focus() {
+  let id = await installGeneratedWidget({ name: "Focused" });
+  let widget = WidgetManager.getWidgetByID(id);
+  widget.enabled = true;
+
+  Services.fog.testResetFOG();
+  let { tab, frame } = await openNewTabWithWidgetFrame(widget.src);
+  await BrowserTestUtils.synthesizeMouseAtCenter("body", {}, frame);
+  let event = await waitForFrameFocus();
+  Assert.equal(event.extra.widget_name, "generated", "widget_name");
+  Assert.equal(event.extra.widget_source, "widget", "widget_source");
+  BrowserTestUtils.removeTab(tab);
+
+  Services.fog.testResetFOG();
+  ({ tab } = await openNewTabWithWidgetFrame(widget.src));
+  // The card's menu button comes just before its frame in tab order.
+  await SpecialPowers.spawn(tab.linkedBrowser, [id], widgetId =>
+    content.document
+      .querySelector(`moz-widget[widget-id="${widgetId}"]`)
+      .shadowRoot.querySelector("#menu-button")
+      .focus()
+  );
+  EventUtils.synthesizeKey("KEY_Tab");
+  await TestUtils.waitForCondition(
+    () =>
+      SpecialPowers.spawn(
+        tab.linkedBrowser,
+        [id],
+        widgetId =>
+          !!content.document.activeElement?.matches(
+            `moz-widget[widget-id="${widgetId}"] > iframe`
+          )
+      ),
+    "Tab reaches the widget frame"
+  );
+  event = await waitForFrameFocus();
+  Assert.equal(event.extra.widget_source, "widget", "Tabbing in records it");
+  BrowserTestUtils.removeTab(tab);
+});
+
 add_task(async function test_an_uninstalled_widget_leaves_new_tab() {
   let removed = await installGeneratedWidget({ name: "Removed" });
   let kept = await installGeneratedWidget({ name: "Kept" });

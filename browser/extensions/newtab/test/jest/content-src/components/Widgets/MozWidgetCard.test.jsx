@@ -475,6 +475,66 @@ describe("<MozWidgetCard>", () => {
     });
   });
 
+  describe("frame_focus", () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    function frameFocusEvents(dispatch) {
+      return dispatch.mock.calls.filter(
+        ([action]) =>
+          action.type === at.WIDGETS_USER_EVENT &&
+          action.data.user_action === "frame_focus"
+      );
+    }
+
+    function renderWithFrame() {
+      const rendered = renderCard();
+      const frame = document.createElement("iframe");
+      rendered.card.append(frame);
+      Object.defineProperty(rendered.card, "frame", { value: frame });
+      return { ...rendered, frame };
+    }
+
+    function blurWindow() {
+      act(() => {
+        fireEvent.blur(window);
+        jest.advanceTimersByTime(0);
+      });
+    }
+
+    it("records once when the window blurs into the frame", () => {
+      const { dispatch, frame } = renderWithFrame();
+      frame.focus();
+      blurWindow();
+      blurWindow();
+
+      const events = frameFocusEvents(dispatch);
+      expect(events).toHaveLength(1);
+      expect(events[0][0].data).toMatchObject({
+        widget_name: "extension_widget",
+        widget_source: "widget",
+      });
+    });
+
+    it("waits a task for the frame to become active", () => {
+      const { dispatch, frame } = renderWithFrame();
+      act(() => {
+        fireEvent.blur(window);
+        frame.focus();
+        jest.advanceTimersByTime(0);
+      });
+
+      expect(frameFocusEvents(dispatch)).toHaveLength(1);
+    });
+
+    it("records nothing when the window blurs elsewhere", () => {
+      const { dispatch } = renderWithFrame();
+      blurWindow();
+
+      expect(frameFocusEvents(dispatch)).toHaveLength(0);
+    });
+  });
+
   it("draws the card at its display size", () => {
     const { card } = renderCard({}, {}, undefined, "medium", "large");
     expect(card).toHaveAttribute("size", "large");
