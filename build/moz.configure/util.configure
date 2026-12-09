@@ -318,6 +318,53 @@ def run_compiler_check(check):
     return namespace(path=path, cmd=cmd, retcode=retcode, stdout=stdout, stderr=stderr)
 
 
+@imports("os")
+def compiler_check_key(check):
+    return (
+        tuple(check.command),
+        tuple(check.flags),
+        check.source,
+        check.suffix,
+        tuple(sorted(os.environ.items())),
+    )
+
+
+def links_with_gold(check):
+    return "-c" not in check.flags and "-fuse-ld=gold" in check.command + check.flags
+
+
+@imports(_from="__builtin__", _import="Exception")
+@imports(_from="concurrent.futures", _import="ThreadPoolExecutor")
+def run_compiler_checks(check, others):
+    checks = [check]
+    keys = {compiler_check_key(check)}
+    gold = links_with_gold(check)
+    prefetches = []
+    for other, values in others:
+        try:
+            prepared = other.prepare(*values)
+        except Exception:
+            continue
+        key = None if prepared.cached else compiler_check_key(prepared)
+        if key is None or key in keys or key in other.prefetched:
+            continue
+        if links_with_gold(prepared):
+            if gold:
+                continue
+            gold = True
+        keys.add(key)
+        checks.append(prepared)
+        prefetches.append((other, key))
+    if not prefetches:
+        return run_compiler_check(check)
+    with ThreadPoolExecutor() as executor:
+        futures = [executor.submit(run_compiler_check, c) for c in checks]
+    for (other, key), future in zip(prefetches, futures[1:]):
+        if future.exception() is None:
+            other.prefetched[key] = future.result()
+    return futures[0].result()
+
+
 @imports(_from="mozbuild.configure.util", _import="LineIO")
 @imports(_from="mozshellutil", _import="quote")
 def finish_compiler_check(configure_cache, check, result, onerror=None):
