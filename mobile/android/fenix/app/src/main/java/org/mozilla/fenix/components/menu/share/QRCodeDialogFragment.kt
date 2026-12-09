@@ -104,8 +104,10 @@ fun QRCodeDisplayScreen(
     onDownloadClick: () -> Unit,
     onClose: () -> Unit,
 ) {
+    val space = FirefoxTheme.layout.space
+
     Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
+        modifier = Modifier.fillMaxSize().padding(space.static200),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         TopAppBar(
@@ -113,7 +115,7 @@ fun QRCodeDisplayScreen(
                 Text(
                     style = FirefoxTheme.typography.headline5,
                     text = stringResource(R.string.qr_code_display_title),
-                    modifier = Modifier.padding(8.dp).weight(1f),
+                    modifier = Modifier.padding(space.static100).weight(1f),
                 )
             },
             navigationIcon = {
@@ -129,7 +131,7 @@ fun QRCodeDisplayScreen(
             },
         )
         Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = space.static200),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -137,13 +139,13 @@ fun QRCodeDisplayScreen(
                 text = stringResource(R.string.qr_code_display_share_nearby),
                 style = FirefoxTheme.typography.headline6,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(bottom = 8.dp, start = 48.dp, end = 48.dp),
+                modifier = Modifier.padding(bottom = space.static100, start = space.static600, end = space.static600),
             )
             Text(
                 text = stringResource(R.string.qr_code_display_instructions),
                 style = FirefoxTheme.typography.body2,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 32.dp, start = 48.dp, end = 48.dp),
+                modifier = Modifier.padding(bottom = space.static400, start = space.static600, end = space.static600),
             )
             AndroidView(
                 factory = { context ->
@@ -164,7 +166,9 @@ fun QRCodeDisplayScreen(
                 text = stringResource(R.string.qr_code_display_download),
                 color = MaterialTheme.colorScheme.primary,
                 style = FirefoxTheme.typography.button,
-                modifier = Modifier.clickable { onDownloadClick() }.padding(top = 40.dp, start = 48.dp, end = 48.dp),
+                modifier =
+                    Modifier.clickable { onDownloadClick() }
+                        .padding(top = space.static500, start = space.static600, end = space.static600),
             )
         }
     }
