@@ -5,6 +5,7 @@ support-files = [
   "array_json.json",
   "array_json.json^headers^",
   "breadcrumb.json",
+  "cookies-json.sjs",
   "csp_json.json",
   "csp_json.json^headers^",
   "doc_with_json_in_iframe.html",

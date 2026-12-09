@@ -7,5 +7,10 @@ function handleRequest(request, response) {
   const cookieHeaderValue = request.hasHeader("Cookie")
     ? request.getHeader("Cookie")
     : "";
-  response.write(JSON.stringify({ cookieHeaderValue }));
+  // we need to build a random value that will always be the same length because we
+  // do check download.currentBytes in browser_downloads_jsonview.js
+  const random = Math.floor(Math.random() * 100000)
+    .toString()
+    .padStart(5, "0");
+  response.write(JSON.stringify({ cookieHeaderValue, random }));
 }
