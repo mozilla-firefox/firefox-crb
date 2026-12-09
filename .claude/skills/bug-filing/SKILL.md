@@ -68,7 +68,7 @@ created under their own account with a chance to review and adjust.
    Attaching a file to an existing bug is the one post you make yourself, and
    only once the user approves it (see below).
 
-   Run the helper script with each Bugzilla
+   Run the helper script with `run_in_background: true`, passing each Bugzilla
    `enter_bug.cgi` field as a `field=value` argument; it URL-encodes the values and
    opens the form in the browser (cross-platform, so Linux, macOS, and Windows all work):
    ```
@@ -89,18 +89,30 @@ created under their own account with a chance to review and adjust.
      bug. Use `see_also` otherwise, and for an external bug tracker URL, which
      the other fields don't take.
 
-   The script opens the form and prints a one-line confirmation. **Never paste the
-   URL into your reply**: a prefilled form carries the whole description
-   percent-encoded in its query string, which puts the URL past the length at which
-   a terminal stops linkifying it, so the reader gets an unclickable wall of `%20`.
+   The script opens the form, prints a one-line confirmation, and waits for the
+   user to submit it. You are notified when it exits; don't poll its output.
+
+   **Never paste the URL into your reply**: a prefilled form carries the whole
+   description percent-encoded in its query string, which puts the URL past the
+   length at which a terminal stops linkifying it, so the reader gets an
+   unclickable wall of `%20`.
    It also costs you: those characters stay resident in your context and are re-sent
    with every later request in the session. Report the summary and the component
    instead - and don't compress the description to shorten the URL, which nobody
    was meant to read.
 
    Tell the user they can edit the form before submitting it, or ask you for
-   changes; for changes, run the script again with the revised draft. Once they
-   submit the form, they provide the bug number.
+   changes; for changes, stop the waiting script and run it again with the
+   revised draft.
+
+5. **Report the bug number.** When the user submits, Bugzilla redirects their
+   browser to a local server the script started, which prints
+   `Filed bug <id>: <url>`, sends the browser on to the bug, and exits. Take the
+   bug number from that line. The script can't learn the number when the browser
+   runs on another host (over SSH, or on Linux without a display): it then
+   prints `Not waiting for the bug to be filed` and exits straight away. Ask the
+   user for the bug number in that case, if it times out (exit status 2, after
+   an hour), or if they say they filed it before the script reported it.
 
 ## Attaching a file to an existing bug
 
