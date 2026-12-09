@@ -216,6 +216,9 @@ class TimeUnit final {
   template <class RoundingPolicy = TruncatePolicy>
   TimeUnit ToBase(int64_t aTargetBase, double& aOutError) const {
     aOutError = 0.0;
+    if (aTargetBase == mBase) {
+      return *this;
+    }
     if (mTicks.value() == INT64_MAX || mTicks.value() == INT64_MIN) {
       // -ve or +ve infinity
       return TimeUnit(mTicks, aTargetBase);
@@ -224,14 +227,20 @@ class TimeUnit final {
     if (ticks.isValid()) {
       imaxdiv_t rv = imaxdiv(ticks.value(), mBase);
       if (!rv.rem) {
+        if (rv.quot == INT64_MIN || rv.quot == INT64_MAX) {
+          aOutError = 1.0;
+          return TimeUnit::Invalid();
+        }
         return TimeUnit(rv.quot, aTargetBase);
       }
     }
     double approx = static_cast<double>(mTicks.value()) *
                     static_cast<double>(aTargetBase) /
                     static_cast<double>(mBase);
-    if (approx < static_cast<double>(INT64_MIN) ||
-        approx > static_cast<double>(INT64_MAX)) {
+    // INT64_MIN and INT64_MAX ticks represent infinities, and INT64_MAX
+    // converts to 2^63 as a double.
+    if (approx <= static_cast<double>(INT64_MIN) ||
+        approx >= static_cast<double>(INT64_MAX)) {
       aOutError = 1.0;
       return TimeUnit::Invalid();
     }
