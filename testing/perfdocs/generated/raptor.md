@@ -3613,7 +3613,7 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-release
   - mozilla-beta
 * - **browsertime-benchmark-speedometer3-mobile-fenix**
-  - ✅
+  - ❌
   - ❌
   - ❌
   - ❌
@@ -3635,7 +3635,7 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-release
   - mozilla-beta
 * - **browsertime-benchmark-speedometer3-mobile-chrome-m**
-  - ✅
+  - ❌
   - ❌
   - ❌
   - ❌
@@ -3645,7 +3645,7 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
 * - **browsertime-benchmark-speedometer3-mobile-fenix**
-  - ✅
+  - ❌
   - ❌
   - ❌
   - ❌
@@ -3667,7 +3667,7 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-release
   - mozilla-beta
 * - **browsertime-benchmark-speedometer3-mobile-fenix**
-  - ✅
+  - ❌
   - ❌
   - ❌
   - ❌
@@ -3689,7 +3689,7 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-release
   - mozilla-beta
 * - **browsertime-benchmark-speedometer3-mobile-chrome-m**
-  - ✅
+  - ❌
   - ❌
   - ❌
   - ❌
@@ -3699,7 +3699,7 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
 * - **browsertime-benchmark-speedometer3-mobile-fenix**
-  - ✅
+  - ❌
   - ❌
   - ❌
   - ❌
@@ -4180,7 +4180,7 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-release
   - mozilla-beta
 * - **browsertime-benchmark-speedometer3-mobile-fenix**
-  - ✅
+  - ❌
   - ❌
   - ❌
   - ❌
@@ -4202,7 +4202,7 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-release
   - mozilla-beta
 * - **browsertime-benchmark-speedometer3-mobile-chrome-m**
-  - ✅
+  - ❌
   - ❌
   - ❌
   - ❌
@@ -4212,7 +4212,7 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
 * - **browsertime-benchmark-speedometer3-mobile-fenix**
-  - ✅
+  - ❌
   - ❌
   - ❌
   - ❌
@@ -4234,7 +4234,7 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-release
   - mozilla-beta
 * - **browsertime-benchmark-speedometer3-mobile-fenix**
-  - ✅
+  - ❌
   - ❌
   - ❌
   - ❌
@@ -4256,7 +4256,7 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-release
   - mozilla-beta
 * - **browsertime-benchmark-speedometer3-mobile-chrome-m**
-  - ✅
+  - ❌
   - ❌
   - ❌
   - ❌
@@ -4266,7 +4266,7 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
 * - **browsertime-benchmark-speedometer3-mobile-fenix**
-  - ✅
+  - ❌
   - ❌
   - ❌
   - ❌
