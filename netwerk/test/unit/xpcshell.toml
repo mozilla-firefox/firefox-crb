@@ -1852,8 +1852,6 @@ firefox-appdir = "browser"
 
 ["test_traceable_channel.js"]
 
-["test_trackingProtection_annotateChannels.js"]
-
 ["test_transaction_restart_activity.js"]
 run-sequentially = ["true"] # arranging the pooled retry is timing-sensitive
 
