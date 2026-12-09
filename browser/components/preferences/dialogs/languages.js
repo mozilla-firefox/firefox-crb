@@ -4,6 +4,11 @@
 
 /* import-globals-from /toolkit/content/preferencesBindings.js */
 
+const { webContentLocales } = ChromeUtils.importESModule(
+  "moz-src:///intl/locale/webContentLocales.mjs",
+  { global: "current" }
+);
+
 Preferences.addAll([
   { id: "intl.accept_languages", type: "string" },
   { id: "pref.browser.language.disable_button.up", type: "bool" },
@@ -61,43 +66,24 @@ var gLanguagesDialog = {
   },
 
   async _loadAvailableLanguages() {
-    // This is a parser for: resource://gre/res/language.properties
-    // The file is formatted like so:
-    // ab[-cd].accept=true|false
-    //  ab = language
-    //  cd = region
-    var bundleAccepted = document.getElementById("bundleAccepted");
-
     function LocaleInfo(aLocaleName, aLocaleCode, aIsVisible) {
       this.name = aLocaleName;
       this.code = aLocaleCode;
       this.isVisible = aIsVisible;
     }
 
-    // 1) Read the available languages out of language.properties
-
-    let localeCodes = [];
-    let localeValues = [];
-    for (let currString of bundleAccepted.strings) {
-      var property = currString.key.split("."); // ab[-cd].accept
-      if (property[1] == "accept") {
-        localeCodes.push(property[0]);
-        localeValues.push(currString.value);
-      }
-    }
-
     let localeNames = Services.intl.getLocaleDisplayNames(
       undefined,
-      localeCodes
+      webContentLocales
     );
 
-    for (let i in localeCodes) {
+    for (let i in webContentLocales) {
+      let localeCode = webContentLocales[i].toLowerCase();
       let isVisible =
-        localeValues[i] == "true" &&
-        (!(localeCodes[i] in this._acceptLanguages) ||
-          !this._acceptLanguages[localeCodes[i]]);
+        !(localeCode in this._acceptLanguages) ||
+        !this._acceptLanguages[localeCode];
 
-      let li = new LocaleInfo(localeNames[i], localeCodes[i], isVisible);
+      let li = new LocaleInfo(localeNames[i], localeCode, isVisible);
       this._availableLanguagesList.push(li);
     }
 
