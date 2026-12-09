@@ -58,7 +58,7 @@ class Tabs extends PureComponent {
       selectedSource: PropTypes.object,
       blackBoxRanges: PropTypes.object.isRequired,
       startPanelCollapsed: PropTypes.bool.isRequired,
-      openedSources: PropTypes.array.isRequired,
+      openedSourceLocations: PropTypes.array.isRequired,
       togglePaneCollapse: PropTypes.func.isRequired,
     };
   }
@@ -66,7 +66,7 @@ class Tabs extends PureComponent {
   componentDidUpdate(prevProps) {
     if (
       this.props.selectedSource !== prevProps.selectedSource ||
-      this.props.openedSources !== prevProps.openedSources
+      this.props.openedSourceLocations !== prevProps.openedSourceLocations
     ) {
       this.updateHiddenTabs();
     }
@@ -102,7 +102,7 @@ class Tabs extends PureComponent {
     const { selectedSource, moveTab } = this.props;
     const sourceTabEls = this.refs.sourceTabs.children;
     const hiddenSources = getHiddenTabsSources(
-      this.props.openedSources,
+      this.props.openedSourceLocations,
       sourceTabEls
     );
 
@@ -206,8 +206,8 @@ class Tabs extends PureComponent {
   };
 
   renderTabs() {
-    const { openedSources } = this.props;
-    if (!openedSources.length) {
+    const { openedSourceLocations } = this.props;
+    if (!openedSourceLocations.length) {
       return null;
     }
     return div(
@@ -215,14 +215,14 @@ class Tabs extends PureComponent {
         className: "source-tabs",
         ref: "sourceTabs",
       },
-      openedSources.map((source, index) => {
+      openedSourceLocations.map((location, index) => {
         return React.createElement(Tab, {
           onDragStart: this.onTabDragStart,
           onDragOver: this.onTabDragOver,
           onDragEnd: this.onTabDragEnd,
-          key: source.id,
+          key: location.source.id,
           index,
-          source,
+          location,
         });
       })
     );
@@ -291,7 +291,7 @@ class Tabs extends PureComponent {
 const mapStateToProps = state => {
   return {
     selectedSource: getSelectedSource(state),
-    openedSources: getOpenedSources(state),
+    openedSourceLocations: getOpenedSources(state),
     blackBoxRanges: getBlackBoxRanges(state),
     isPaused: getIsPaused(state, getCurrentThread(state)),
   };

@@ -30,35 +30,35 @@ import { copyToTheClipboard } from "../../utils/clipboard";
  * @param {object} source
  *        Source object of the related Tab.
  */
-export function showTabContextMenu(event, source) {
+export function showTabContextMenu(event, location) {
   return async ({ dispatch, getState }) => {
     const state = getState();
     const selectedLocation = getSelectedLocation(state);
 
-    const isBlackBoxed = isSourceBlackBoxed(state, source);
+    const isBlackBoxed = isSourceBlackBoxed(state, location.source);
     const isSourceOnIgnoreList =
       isSourceMapIgnoreListEnabled(state) &&
-      isSourceOnSourceMapIgnoreList(state, source);
-    const isSourcePrettyPrinted = isPrettyPrinted(state, source);
+      isSourceOnSourceMapIgnoreList(state, location.source);
+    const isSourcePrettyPrinted = isPrettyPrinted(state, location.source);
 
-    const openedSources = getOpenedSources(state);
-    const otherSources = openedSources.filter(s => s != source);
-    const sourceIndex = openedSources.indexOf(source);
-    const sourcesForTabsAfter = openedSources.slice(sourceIndex + 1);
+    const openedSourceLocations = getOpenedSources(state);
+    const otherSourceLocations = openedSourceLocations.filter(l => l != location);
+    const locationIndex = openedSourceLocations.indexOf(location);
+    const sourcesForTabsAfter = openedSourceLocations.slice(locationIndex + 1);
 
     const tabMenuItems = getTabMenuItems();
     const items = [
       {
         item: {
           ...tabMenuItems.closeTab,
-          click: () => dispatch(closeTabForSource(source)),
+          click: () => dispatch(closeTabForSource(location)),
         },
       },
       {
         item: {
           ...tabMenuItems.closeOtherTabs,
-          disabled: otherSources.length === 0,
-          click: () => dispatch(closeTabsForSources(otherSources)),
+          disabled: otherSourceLocations.length === 0,
+          click: () => dispatch(closeTabsForSources(otherSourceLocations)),
         },
       },
       {
@@ -73,7 +73,7 @@ export function showTabContextMenu(event, source) {
       {
         item: {
           ...tabMenuItems.closeAllTabs,
-          click: () => dispatch(closeTabsForSources(openedSources)),
+          click: () => dispatch(closeTabsForSources(openedSourceLocations)),
         },
       },
       { item: { type: "separator" } },
@@ -85,7 +85,7 @@ export function showTabContextMenu(event, source) {
           //
           // Note that when opening the debugger, you may have tabs opened from a previous session,
           // but no selected location.
-          disabled: selectedLocation?.source.id !== source.id,
+          disabled: selectedLocation?.source.id !== location.source.id,
           click: () => {
             dispatch(copyToClipboard(selectedLocation));
           },
@@ -94,16 +94,16 @@ export function showTabContextMenu(event, source) {
       {
         item: {
           ...tabMenuItems.copySourceUri2,
-          disabled: !source.url,
-          click: () => copyToTheClipboard(getRawSourceURL(source.url)),
+          disabled: !location.source.url,
+          click: () => copyToTheClipboard(getRawSourceURL(location.source.url)),
         },
       },
       {
         item: {
           ...tabMenuItems.showSource,
           // Source Tree only shows sources with URL
-          disabled: !source.url,
-          click: () => dispatch(showSource(source.id)),
+          disabled: !location.source.url,
+          click: () => dispatch(showSource(location.source.id)),
         },
       },
       {
@@ -112,15 +112,15 @@ export function showTabContextMenu(event, source) {
           l10nID: isBlackBoxed
             ? "debugger-tab-unignore-source"
             : "debugger-ignore-source",
-          disabled: isSourceOnIgnoreList || !shouldBlackbox(source),
-          click: () => dispatch(toggleBlackBox(source)),
+          disabled: isSourceOnIgnoreList || !shouldBlackbox(location.source),
+          click: () => dispatch(toggleBlackBox(location.source)),
         },
       },
       {
         item: {
           ...tabMenuItems.prettyPrint,
           disabled: isSourcePrettyPrinted,
-          click: () => dispatch(prettyPrintAndSelectSource(source)),
+          click: () => dispatch(prettyPrintAndSelectSource(location.source)),
         },
       },
     ];

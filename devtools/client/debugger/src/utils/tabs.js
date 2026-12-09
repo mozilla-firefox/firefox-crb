@@ -12,7 +12,7 @@
  * @returns Array
  */
 
-export function getHiddenTabsSources(openedSources, sourceTabEls) {
+export function getHiddenTabsSources(openedSourceLocations, sourceTabEls) {
   sourceTabEls = Array.from(sourceTabEls);
   function getTopOffset() {
     const topOffsets = sourceTabEls.map(t => t.getBoundingClientRect().top);
@@ -27,10 +27,10 @@ export function getHiddenTabsSources(openedSources, sourceTabEls) {
   }
 
   const hiddenSources = [];
-  for (let i = 0; i < openedSources.length; i++) {
+  for (let i = 0; i < openedSourceLocations.length; i++) {
     const element = sourceTabEls[i];
     if (element && hasTopOffset(element)) {
-      hiddenSources.push(openedSources[i]);
+      hiddenSources.push(openedSourceLocations[i]);
     }
   }
   return hiddenSources;
