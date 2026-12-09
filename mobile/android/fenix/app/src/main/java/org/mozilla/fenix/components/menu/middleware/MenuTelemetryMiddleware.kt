@@ -25,6 +25,13 @@ import org.mozilla.fenix.components.menu.store.MenuAction
  */
 @Suppress("CyclomaticComplexMethod", "LongMethod", "CognitiveComplexMethod")
 class MenuTelemetryMiddleware<S : State, A : Action>(private val accessPoint: MenuAccessPoint) : Middleware<S, A> {
+    private val customizeMenuBannerSource: String
+        get() =
+            when (accessPoint) {
+                MenuAccessPoint.Home -> "home_menu_banner"
+                else -> "browser_menu_banner"
+            }
+
     override fun invoke(
         store: Store<S, A>,
         next: (A) -> Unit,
@@ -159,12 +166,16 @@ class MenuTelemetryMiddleware<S : State, A : Action>(private val accessPoint: Me
             MenuAction.DefaultBrowserMenuBannerDismissed ->
                 Events.browserMenuAction.record(Events.BrowserMenuActionExtra(item = "dismiss_menu_banner"))
 
-            MenuAction.CustomizeMenuBannerShown -> CustomizeMenu.bannerShown.record(NoExtras())
+            MenuAction.CustomizeMenuBannerShown ->
+                CustomizeMenu.bannerShown.record(CustomizeMenu.BannerShownExtra(source = customizeMenuBannerSource))
 
             MenuAction.CustomizeMenuBannerClicked ->
-                CustomizeMenu.launched.record(CustomizeMenu.LaunchedExtra(source = "menu_banner"))
+                CustomizeMenu.launched.record(CustomizeMenu.LaunchedExtra(source = customizeMenuBannerSource))
 
-            MenuAction.CustomizeMenuBannerDismissed -> CustomizeMenu.bannerDismissed.record(NoExtras())
+            MenuAction.CustomizeMenuBannerDismissed ->
+                CustomizeMenu.bannerDismissed.record(
+                    CustomizeMenu.BannerDismissedExtra(source = customizeMenuBannerSource)
+                )
 
             MenuAction.CustomizeReaderView -> ReaderMode.appearance.record(NoExtras())
 
