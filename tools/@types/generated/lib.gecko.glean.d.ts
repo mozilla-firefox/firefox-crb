@@ -1404,6 +1404,7 @@ interface GleanImpl {
     corruptFile: Record<"false"|"true", GleanCounter>;
     emptySessionWrite: GleanEventWithExtras<{ closed_windows?: string|number, is_final_write?: string|boolean, prev_size_bytes?: string|number, prev_tabs?: string|number, prev_windows?: string|number, run_state?: string, size_bytes?: string|number, windows?: string|number }>;
     fileSizeBytes: GleanMemoryDistribution;
+    lastWindowReopened: GleanEventWithExtras<{ private_window_open?: string|boolean, restored?: string }>;
     manualRestoreDurationUntilEagerTabsRestored: GleanTimingDistribution;
     newTabOnRestoreEnabled: GleanBoolean;
     numberOfEagerTabsRestored: GleanCustomDistribution;
