@@ -1808,6 +1808,18 @@ notifications-site-remove-button =
     .title = Remove
     .aria-label = Remove { $site }
 
+# Description of a website row whose notification setting is controlled by an
+# enterprise policy, so its dropdown and Remove button are disabled.
+# Variables:
+#   $site (string) - Host of the website, e.g. "example.com".
+notifications-site-locked =
+    .label = { $site }
+    .description = Managed by your organization.
+
+# Shown under the "Block new requests" checkbox when an enterprise policy
+# controls it, so the checkbox is disabled.
+notifications-block-new-requests-locked = This setting is managed by your organization.
+
 ## Options of the dropdown on each row of the website notifications list.
 ## If notifications can also be delivered while the browser is closed, the
 ## options are "Always", "When { -brand-short-name } is open" and "Never".
