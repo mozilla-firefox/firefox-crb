@@ -330,6 +330,13 @@ add_task(async function test_cookie_allow_session() {
     ),
     Ci.nsICookiePermission.ACCESS_SESSION
   );
+  equal(
+    PermissionTestUtils.testPermission(
+      URI("https://allowsession.example.com"),
+      "persist-data-on-shutdown"
+    ),
+    Ci.nsIPermissionManager.DENY_ACTION
+  );
 });
 
 // This again seems out of place, but AutoLaunchProtocolsFromOrigins

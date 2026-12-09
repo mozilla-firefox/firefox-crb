@@ -233,7 +233,6 @@ add_task(async function testGetAvailableStates() {
 
   Assert.deepEqual(SitePermissions.getAvailableStates("cookie"), [
     SitePermissions.ALLOW,
-    SitePermissions.ALLOW_COOKIES_FOR_SESSION,
     SitePermissions.BLOCK,
   ]);
 
