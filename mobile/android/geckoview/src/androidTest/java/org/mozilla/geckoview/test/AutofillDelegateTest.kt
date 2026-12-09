@@ -202,6 +202,39 @@ class AutofillDelegateTest : BaseSessionTest() {
         )
     }
 
+    @Test
+    fun creditCardFields() {
+        mainSession.loadTestPath(CC_FORM_HTML_PATH)
+
+        val expectedFields =
+            mapOf(
+                "form1" to setOf("name", "number", "expMonth", "expYear"),
+                "form2" to setOf("name", "number", "exp"),
+                "form3" to setOf("name", "number", "expMonth", "expYear", "csc"),
+            )
+        val registeredFields = mutableMapOf<String, Set<String>>()
+
+        sessionRule.waitUntilCalled(
+            object : Autofill.Delegate, GeckoSession.ProgressDelegate, ShouldContinue {
+                @AssertCalled(count = -1)
+                override fun onNodeAdd(session: GeckoSession, node: Autofill.Node, data: Autofill.NodeData) {
+                    val formId = node.getAttribute("id") ?: return
+                    registeredFields[formId] = node.children.mapNotNull { it.getAttribute("id") }.toSet()
+                }
+
+                @AssertCalled(count = 1)
+                override fun onPageStop(session: GeckoSession, success: Boolean) {
+                    assertThat("Card fixture loaded successfully", success, equalTo(true))
+                }
+
+                // wait till we have seen all the expected fields
+                override fun shouldContinue(): Boolean = !registeredFields.keys.containsAll(expectedFields.keys)
+            }
+        )
+
+        assertThat("Credit card fields do not match expected fields", registeredFields.toMap(), equalTo(expectedFields))
+    }
+
     @Ignore("https://bugzilla.mozilla.org/show_bug.cgi?id=1988041")
     @Test
     fun autofill() {

@@ -405,10 +405,19 @@ export class GeckoViewAutoFillChild extends GeckoViewActorChild {
    * @param aDoc Document to scan.
    */
   scanDocument(aDoc) {
-    // Add forms first; only check forms with password inputs.
-    const inputs = aDoc.querySelectorAll("input[type=password]");
+    const inputs = aDoc.querySelectorAll(
+      'input[type="password"], input[autocomplete]'
+    );
     let inputAdded = false;
     for (let i = 0; i < inputs.length; i++) {
+      // pick input types of password type or autocomplete fields starting with "cc-"
+      const isAutofillField =
+        inputs[i].type === "password" ||
+        inputs[i].getAutocompleteInfo()?.fieldName?.startsWith("cc-");
+      if (!isAutofillField) {
+        continue;
+      }
+
       if (inputs[i].form) {
         // Let addElement coalesce multiple calls for the same form.
         this.addElement(lazy.FormLikeFactory.createFromForm(inputs[i].form));
