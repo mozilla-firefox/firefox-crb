@@ -1664,13 +1664,13 @@ history-clear-on-close-option =
     .label = Clear history when { -brand-short-name } closes
     .accesskey = r
 
-history-clear-on-close-settings =
+history-clear-on-close-settings2 =
     .label = Settings…
-    .accesskey = t
+    .accesskey = i
 
-history-shutdown-exceptions =
-    .label = Manage Exceptions
-    .accesskey = x
+history-shutdown-exceptions2 =
+    .label = Manage per-site clearing
+    .description = Choose sites to keep or clear when you close the browser.
 
 history-header2 =
     .heading = History
@@ -1705,8 +1705,8 @@ sitedata-delete-on-close-private-browsing4 =
     .heading = History won’t be saved.
     .message = { -brand-short-name } clears cookies and site data from your session when you close the browser.
 
-sitedata-clear2 =
-    .label = Clear browsing data
+sitedata-clear3 =
+    .label = Clear browsing data now
     .accesskey = l
 
 sitedata-cookies-exceptions =
@@ -1721,10 +1721,19 @@ sitedata-settings3 =
     .label = Clear data for specific sites
     .accesskey = s
 
-sitedata-cookies-exceptions3 =
-    .label = Manage exceptions
+sitedata-cookies-exceptions4 =
+    .label = Manage cookies and site data permissions
     .accesskey = x
-    .description = Choose how specific sites handle cookies and site data.
+    .description = Allow or block cookies for specific sites
+
+sitedata-clear-on-close-settings =
+    .label = Settings…
+    .accesskey = t
+
+sitedata-shutdown-exceptions =
+    .label = Manage per-site clearing
+    .description = Choose sites to keep or clear when you close the browser.
+    .accesskey = g
 
 ## Privacy Section - Content Blocking
 

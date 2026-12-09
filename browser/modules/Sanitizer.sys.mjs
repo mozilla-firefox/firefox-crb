@@ -1277,10 +1277,10 @@ async function sanitizeOnShutdown(progress) {
     Services.prefs.savePrefFile(null);
   }
 
-  if (!Sanitizer.shouldSanitizeOnShutdown) {
-    // In case the user has not activated sanitizeOnShutdown but has explicitely set exceptions
-    // to always clear particular origins, we clear those here
-
+  // Cookies and site data are not cleared on shutdown by default, either
+  // because sanitizeOnShutdown is off or because cookiesAndStorage is not
+  // selected. Still clear the origins the user explicitly asked to clear.
+  if (!isSiteDataClearedOnShutdownByDefault()) {
     progress.advancement = "session-permission";
 
     let exceptions = 0;
@@ -1448,6 +1448,16 @@ function isShutdownExceptionApplicable(
     return false;
   }
   return exceptionPartitionSites.has(baseDomain);
+}
+
+function isSiteDataClearedOnShutdownByDefault() {
+  return (
+    Sanitizer.shouldSanitizeOnShutdown &&
+    Services.prefs.getBoolPref(
+      Sanitizer.PREF_SHUTDOWN_BRANCH + "cookiesAndStorage",
+      false
+    )
+  );
 }
 
 function isCookieSession(principal) {
