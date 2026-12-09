@@ -1983,8 +1983,21 @@ already_AddRefed<gfx::SourceSurface> CanvasTranslator::ImportSharedSnapshot(
     return nullptr;
   }
 
+  // For a surface with a keyed mutex, BeginRead acquires the mutex for the
+  // producer until EndRead. The import acquires the same mutex to read the
+  // texture, so it would time out while the producer holds it. The producer
+  // released the mutex when it finished writing the snapshot, so the import
+  // can safely acquire it on its own.
+  const bool importLocks =
+      aSnapshot.mDescriptor &&
+      aSnapshot.mDescriptor->type() ==
+          SurfaceDescriptor::TSurfaceDescriptorD3D10 &&
+      aSnapshot.mDescriptor->get_SurfaceDescriptorD3D10().hasKeyedMutex();
+
   RefPtr<gfx::SourceSurface> resolved;
-  aSnapshot.mSharedSurface->BeginRead();
+  if (!importLocks) {
+    aSnapshot.mSharedSurface->BeginRead();
+  }
   if (aSnapshot.mDescriptor) {
     if (aDT) {
       resolved =
@@ -1997,7 +2010,9 @@ already_AddRefed<gfx::SourceSurface> CanvasTranslator::ImportSharedSnapshot(
           nullptr, *aSnapshot.mDescriptor, aSize, aFormat);
     }
   }
-  aSnapshot.mSharedSurface->EndRead();
+  if (!importLocks) {
+    aSnapshot.mSharedSurface->EndRead();
+  }
   // Return the surface to the source context after releasing read access.
   // This also applies when a shared surface was captured without a descriptor.
   if (aSnapshot.mWebgl) {
