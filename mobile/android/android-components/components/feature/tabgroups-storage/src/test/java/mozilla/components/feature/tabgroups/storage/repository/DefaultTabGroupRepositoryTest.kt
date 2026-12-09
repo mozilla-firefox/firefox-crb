@@ -192,6 +192,92 @@ class DefaultTabGroupRepositoryTest {
         }
 
     @Test
+    fun `WHEN a user closes multiple tab groups THEN mark only those groups as closed in the database and update their timestamps`() =
+        runTest {
+            val tabGroups =
+                List(size = 3) {
+                    TabGroup(
+                        title = "title",
+                        theme = "theme",
+                        lastModified = 0L,
+                        closed = false,
+                        tabIds = emptyList(),
+                    )
+                }
+            val expectedTimestamp = 7L
+            timeStamp = expectedTimestamp
+            val expectedTabGroups =
+                listOf(
+                    tabGroups[0].copy(closed = true, lastModified = expectedTimestamp),
+                    tabGroups[1].copy(closed = true, lastModified = expectedTimestamp),
+                    tabGroups[2],
+                )
+            initializeDatabase(initialTabGroups = tabGroups)
+
+            repository.closeTabGroups(tabGroupIds = listOf(tabGroups[0].id, tabGroups[1].id))
+
+            advanceUntilIdle()
+
+            assertEquals(
+                expectedTabGroups.sortedBy { it.id },
+                repository.tabGroupDataFlow.first().tabGroups.sortedBy { it.id },
+            )
+        }
+
+    @Test
+    fun `WHEN a user opens multiple tab groups THEN mark only those groups as open in the database and update their timestamps`() =
+        runTest {
+            val tabGroups =
+                List(size = 3) {
+                    TabGroup(
+                        title = "title",
+                        theme = "theme",
+                        lastModified = 0L,
+                        closed = true,
+                        tabIds = emptyList(),
+                    )
+                }
+            val expectedTimestamp = 7L
+            timeStamp = expectedTimestamp
+            val expectedTabGroups =
+                listOf(
+                    tabGroups[0].copy(closed = false, lastModified = expectedTimestamp),
+                    tabGroups[1],
+                    tabGroups[2].copy(closed = false, lastModified = expectedTimestamp),
+                )
+            initializeDatabase(initialTabGroups = tabGroups)
+
+            repository.openTabGroups(tabGroupIds = listOf(tabGroups[0].id, tabGroups[2].id))
+
+            advanceUntilIdle()
+
+            assertEquals(
+                expectedTabGroups.sortedBy { it.id },
+                repository.tabGroupDataFlow.first().tabGroups.sortedBy { it.id },
+            )
+        }
+
+    @Test
+    fun `WHEN a user closes an empty list of tab groups THEN no tab groups are changed`() = runTest {
+        val tabGroup =
+            TabGroup(
+                title = "title",
+                theme = "theme",
+                lastModified = 0L,
+                closed = false,
+                tabIds = emptyList(),
+            )
+        timeStamp = 7L
+        initializeDatabase(initialTabGroups = listOf(tabGroup))
+
+        repository.closeTabGroups(tabGroupIds = emptyList())
+
+        advanceUntilIdle()
+
+        assertEquals(listOf(tabGroup), repository.tabGroupDataFlow.first().tabGroups)
+    }
+
+    @Test
     fun `WHEN a user closes all tab groups THEN mark all group as closed in the database and updated the affected groups' timestamps`() =
         runTest {
             val openTabGroups =
