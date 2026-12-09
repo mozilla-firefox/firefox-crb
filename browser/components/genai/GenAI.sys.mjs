@@ -417,14 +417,21 @@ export const GenAI = {
    * @returns {bool} can show
    */
   get canShowChatEntrypoint() {
-    return this.canOfferChatbot && lazy.chatProvider != "";
+    return this.canOfferChatbot && this.hasEngagedWithAI;
+  },
+
+  /**
+   * @returns {bool} whether the user has chosen a chatbot provider
+   */
+  get hasEngagedWithAI() {
+    return lazy.chatProvider != "";
   },
 
   /**
    * @returns {bool} can show
    */
   get canShowAIAction() {
-    return this.canOfferChatbot && lazy.chatShortcuts;
+    return this.canShowChatEntrypoint && lazy.chatShortcuts;
   },
 
   /**
@@ -1112,7 +1119,7 @@ export const GenAI = {
 
     const renderMoreActions = () => {
       // The chatbot row is absent, not unchecked, while the chatbot is blocked.
-      aiToggle.hidden = !this.canOfferChatbot;
+      aiToggle.hidden = !this.canShowChatEntrypoint;
       const providerName = this.chatProviders.get(lazy.chatProvider)?.name;
       document.l10n.setAttributes(
         aiToggle,

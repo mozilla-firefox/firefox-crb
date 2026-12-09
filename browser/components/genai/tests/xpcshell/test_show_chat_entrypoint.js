@@ -193,6 +193,41 @@ add_task(async function test_show_selection_menu() {
 });
 
 /**
+ * Check that the AI action needs a chat provider
+ */
+add_task(async function test_ai_action_requires_provider() {
+  Services.prefs.setBoolPref("sidebar.revamp", false);
+  Services.prefs.setBoolPref("browser.ml.chat.enabled", true);
+  Services.prefs.setBoolPref("browser.ml.chat.shortcuts", true);
+  Services.prefs.setBoolPref("browser.highlightToSearch.enabled", true);
+  Services.prefs.setStringPref("browser.ml.chat.provider", "");
+
+  Services.prefs.setBoolPref("browser.highlightToSearch.featureGate", false);
+  Assert.ok(!GenAI.hasEngagedWithAI, "Not engaged by default");
+  Assert.ok(!GenAI.canShowAIAction, "Gate off hides the AI action");
+
+  Services.prefs.setBoolPref("browser.highlightToSearch.featureGate", true);
+  Assert.ok(!GenAI.canShowAIAction, "Gate on hides the AI action");
+  Assert.ok(GenAI.canShowSelectionMenu, "Menu still shows for Search and Copy");
+
+  Services.prefs.setStringPref(
+    "browser.ml.chat.provider",
+    "http://mochi.test:8888"
+  );
+  Assert.ok(GenAI.hasEngagedWithAI, "Choosing a provider is engagement");
+  Assert.ok(GenAI.canShowAIAction, "Provider shows the AI action");
+
+  Services.prefs.setBoolPref("browser.ml.chat.shortcuts", false);
+  Assert.ok(!GenAI.canShowAIAction, "Chat shortcuts off still hides it");
+
+  Services.prefs.setBoolPref("browser.ml.chat.shortcuts", true);
+  Services.prefs.setStringPref("browser.ml.chat.provider", "");
+  Assert.ok(!GenAI.canShowAIAction, "Clearing the provider hides it again");
+
+  Services.prefs.clearUserPref("browser.highlightToSearch.featureGate");
+});
+
+/**
  * Check the contexts that refuse gen-AI surfaces entirely
  */
 add_task(async function test_supported_context() {
