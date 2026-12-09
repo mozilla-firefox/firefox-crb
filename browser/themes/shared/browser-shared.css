@@ -786,6 +786,24 @@ body {
     padding-inline: var(--space-xxsmall);
   }
 
+  /* Nova merges the bookmarks toolbar background into the toolbar above it, so
+   * centred items look too low. Top-align them instead. */
+  @media -moz-pref("browser.nova.enabled") {
+    align-items: flex-start;
+
+    > #personal-bookmarks,
+    > #personal-toolbar-empty {
+      align-self: flex-start;
+    }
+
+    /* Compact density with horizontal tabs is 27px tall. */
+    @media not -moz-pref("sidebar.verticalTabs") {
+      :root[uidensity="compact"] &:not([collapsed]) {
+        height: 27px;
+      }
+    }
+  }
+
   /* Vertical sliding animation */
 
   overflow: clip;

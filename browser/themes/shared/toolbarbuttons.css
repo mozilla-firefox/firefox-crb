@@ -29,7 +29,10 @@
   }
   &:where([uidensity="compact"]) {
     --toolbarbutton-padding-inner: var(--toolbarbutton-padding-inner-compact);
-    --bookmark-block-padding: 1px;
+
+    @media not -moz-pref("browser.nova.enabled") {
+      --bookmark-block-padding: 1px;
+    }
   }
   &:where([mini-window]) {
     --toolbarbutton-padding-inner: var(--toolbarbutton-padding-inner-compact);
@@ -497,6 +500,16 @@ toolbarbutton.bookmark-item:not(.subviewbutton) {
   margin: 2px;
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- Remove after Bug 2088614 lands */
   padding: var(--bookmark-block-padding) 4px;
+
+  @media -moz-pref("browser.nova.enabled") {
+    margin-block: 0 4px;
+
+    @media not -moz-pref("sidebar.verticalTabs") {
+      :root[uidensity="compact"] & {
+        margin-block-end: 3px;
+      }
+    }
+  }
 }
 
 #PersonalToolbar {

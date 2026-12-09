@@ -59,6 +59,13 @@
   }
   &[uidensity="compact"] {
     --urlbar-background-overhang-open: 0px;
+
+    /* Nova with horizontal tabs: trim the nav bar from 36px to 34px by taking
+       a pixel off each side of the 28px urlbar. */
+    @media -moz-pref("browser.nova.enabled") and (not -moz-pref("sidebar.verticalTabs")) {
+      /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- urlbar variables will be tokenized, see bug 2017983 */
+      --urlbar-container-padding-block: 3px;
+    }
   }
   &[uidensity="touch"] {
     --urlbar-container-padding-block: 5px;
