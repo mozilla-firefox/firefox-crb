@@ -8,6 +8,7 @@
  * @import { PipelineOptions } from "chrome://global/content/ml/EngineProcess.sys.mjs"
  */
 
+import { AccessService } from "moz-src:///browser/components/aiwindow/models/AccessService.sys.mjs";
 import { AuthProvider } from "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs";
 import { createEngine } from "chrome://global/content/ml/EngineProcess.sys.mjs";
 import { MLTelemetry } from "chrome://global/content/ml/MLTelemetry.sys.mjs";
@@ -346,11 +347,14 @@ export class openAIEngine {
   async _runWithAuth(content) {
     const { signal, ...engineContent } = content;
     try {
-      return await this.engineInstance.run(engineContent, {
+      const result = await this.engineInstance.run(engineContent, {
         signal,
         flowId: this.#runFlowId,
       });
+      AccessService.reportSuccess(this.#serviceType);
+      return result;
     } catch (ex) {
+      AccessService.reportError(ex, this.#serviceType);
       // Skip the token retry flow on device or with a custom endpoint,
       // as the retry logic only applies to AuthProvider tokens.
       const rejection = openAIEngine.#getAuthRejection(ex);
@@ -375,11 +379,14 @@ export class openAIEngine {
       const updatedContent = { ...engineContent, token: newToken };
 
       try {
-        return await this.engineInstance.run(updatedContent, {
+        const result = await this.engineInstance.run(updatedContent, {
           signal,
           flowId: this.#runFlowId,
         });
+        AccessService.reportSuccess(this.#serviceType);
+        return result;
       } catch (retryEx) {
+        AccessService.reportError(retryEx, this.#serviceType);
         const retryRejection = openAIEngine.#getAuthRejection(retryEx);
         if (signal?.aborted || !retryRejection) {
           throw retryEx;
@@ -451,7 +458,9 @@ export class openAIEngine {
         }),
         signal
       );
+      AccessService.reportSuccess(this.#serviceType);
     } catch (ex) {
+      AccessService.reportError(ex, this.#serviceType);
       // Skip the token retry flow on device or with a custom endpoint,
       // as the retry logic only applies to AuthProvider tokens.
       const rejection = openAIEngine.#getAuthRejection(ex);
@@ -482,7 +491,9 @@ export class openAIEngine {
           }),
           signal
         );
+        AccessService.reportSuccess(this.#serviceType);
       } catch (retryEx) {
+        AccessService.reportError(retryEx, this.#serviceType);
         const retryRejection = openAIEngine.#getAuthRejection(retryEx);
         if (!retryRejection) {
           throw retryEx;

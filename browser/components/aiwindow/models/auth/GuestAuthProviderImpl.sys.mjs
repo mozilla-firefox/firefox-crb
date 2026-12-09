@@ -5,6 +5,7 @@
  */
 
 import { AuthProviderImpl } from "moz-src:///browser/components/aiwindow/models/auth/AuthProviderImpl.sys.mjs";
+import { MLPAErrors } from "moz-src:///browser/components/aiwindow/models/MLPAErrors.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const PREF_TOKEN = "browser.smartwindow.auth.guest.token";
@@ -13,14 +14,13 @@ const VERIFY_PATH = "/verify/v1/guest";
 const SUCCESS_PATH = "/verify/v1/guest/success";
 const REFRESH_PATH = "/verify/v1/guest/refresh";
 
-const MLPA_ERROR_GUEST_CAP_REACHED = 12;
-const MLPA_ERROR_GUESTS_DISABLED = 15;
-
 const REFRESH_REFRESHED = "refreshed";
 const REFRESH_REJECTED = "rejected";
 const REFRESH_TRANSIENT = "transient";
 
 const lazy = XPCOMUtils.declareLazy({
+  AccessService:
+    "moz-src:///browser/components/aiwindow/models/AccessService.sys.mjs",
   AuthProvider:
     "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs",
   openAIEngine:
@@ -62,8 +62,8 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
 
     if (
       ((status === 401 || status === 404) &&
-        error === MLPA_ERROR_GUESTS_DISABLED) ||
-      (status === 403 && error === MLPA_ERROR_GUEST_CAP_REACHED)
+        error === MLPAErrors.GUESTS_DISABLED) ||
+      (status === 403 && error === MLPAErrors.GUEST_CAP_REACHED)
     ) {
       this.#fallBack("token_rejected");
       return false;
@@ -134,11 +134,15 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
     if (!response.ok) {
       console.error(`Guest token refresh failed: ${response.status}`);
       const errorCode = await GuestAuthProviderImpl.#parseErrorCode(response);
+      lazy.AccessService.reportError({
+        status: response.status,
+        error: errorCode,
+      });
       if (
         response.status === 401 ||
         (response.status === 403 &&
-          errorCode === MLPA_ERROR_GUEST_CAP_REACHED) ||
-        (response.status === 404 && errorCode === MLPA_ERROR_GUESTS_DISABLED)
+          errorCode === MLPAErrors.GUEST_CAP_REACHED) ||
+        (response.status === 404 && errorCode === MLPAErrors.GUESTS_DISABLED)
       ) {
         return REFRESH_REJECTED;
       }
@@ -184,6 +188,10 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
   }
 
   async isSignedIn() {
+    return this.signedIn;
+  }
+
+  get signedIn() {
     return !!lazy.token;
   }
 
@@ -222,11 +230,12 @@ export class GuestAuthProviderImpl extends AuthProviderImpl {
       headers: { Accept: "application/json" },
     });
     if (!response.ok) {
-      if (
-        response.status === 404 &&
-        (await GuestAuthProviderImpl.#parseErrorCode(response)) ===
-          MLPA_ERROR_GUESTS_DISABLED
-      ) {
+      const errorCode = await GuestAuthProviderImpl.#parseErrorCode(response);
+      lazy.AccessService.reportError({
+        status: response.status,
+        error: errorCode,
+      });
+      if (response.status === 404 && errorCode === MLPAErrors.GUESTS_DISABLED) {
         this.#fallBack("other");
       }
       throw new Error(`Guest token request failed: ${response.status}`);

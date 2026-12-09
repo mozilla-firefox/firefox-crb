@@ -13,6 +13,8 @@ const PREF_TOU_CONSENT_TIME = "browser.smartwindow.tos.consentTime";
 const lazy = XPCOMUtils.declareLazy({
   hasAIWindowToUConsent: {
     pref: PREF_TOU_CONSENT_TIME,
+    onUpdate: () =>
+      AuthProvider.dispatchEvent(new Event("AuthProvider:ToUConsentChanged")),
   },
   log: () =>
     console.createInstance({
@@ -27,6 +29,9 @@ const lazy = XPCOMUtils.declareLazy({
  *
  * @fires AuthProviderSingleton#"AuthProvider:Logout"
  *  When the user signs out of their account.
+ * @fires AuthProviderSingleton#"AuthProvider:ToUConsentChanged"
+ *  When the Terms of Use consent is recorded or cleared, once hasToUConsent
+ *  has been read.
  * @fires AuthProviderSingleton#"AuthProvider:ImplChanged"
  *  When an impl is set. detail: { providerName }
  * @fires AuthProviderSingleton#"AuthProvider:ImplSwitched"
@@ -142,6 +147,16 @@ class AuthProviderSingleton extends EventTarget {
   }
 
   /**
+   * Whether the user is signed in, from state known without waiting. False
+   * until a backend has been chosen.
+   *
+   * @returns {boolean}
+   */
+  get signedIn() {
+    return !!this.#selector.currentImpl?.signedIn;
+  }
+
+  /**
    * Runs the sign-in flow, recording a signin_flow_started /
    * signin_flow_completed pair around it.
    *
@@ -186,7 +201,7 @@ class AuthProviderSingleton extends EventTarget {
    * @param {boolean} signedIn Whether the user is signed in to their account
    * @returns {string} One of signed_out, no_consent, both, or none
    */
-  #denialReason(signedIn) {
+  getDenialReason(signedIn) {
     if (this.hasToUConsent) {
       return signedIn ? "none" : "signed_out";
     }
@@ -227,7 +242,7 @@ class AuthProviderSingleton extends EventTarget {
     const signedIn = await this.isSignedIn();
 
     const didSignIn = await this.runSignInFlow(browser, {
-      reason: this.#denialReason(signedIn),
+      reason: this.getDenialReason(signedIn),
     });
     if (!didSignIn) {
       lazy.log.error("User did not sign in successfully.");
