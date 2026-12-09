@@ -656,3 +656,16 @@ browsertime-nav-bench-m-a11y:
             # Bug 2011884 - annotate the videos.
             - --browsertime-arg=videoParams.convert=true
             - --browsertime-arg=videoParams.addTimer=true
+
+browsertime-setup-smoke-mobile:
+    description: Raptor (browsertime) setup smoke test on Android
+    raptor:
+        apps: [fenix]
+    max-run-time: 1200
+    tier: 2
+    treeherder-symbol: Btime(setup)
+    mozharness:
+        extra-options:
+            - --test=speedometer2
+            - --add-action=verify-setup
+            - --no-run-tests
