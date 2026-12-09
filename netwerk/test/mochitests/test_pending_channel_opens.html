@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Channels waiting for the parent to catch up still load</title>
+<link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css" />
+<script src="/tests/SimpleTest/SimpleTest.js"></script>
+<script>
+"use strict";
+
+// With network.http.max_pending_channel_opens_per_process, a content process
+// holds back the channels it opens while the parent has not started opening
+// the earlier ones. With a limit of 1 and no burst, nearly every channel below
+// waits in the content process first.
+
+const URL = "file_pending_channel_opens.sjs";
+
+add_setup(async function () {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["network.http.max_pending_channel_opens_per_process", 1],
+      ["network.http.max_pending_channel_opens_per_process.burst", 0],
+    ],
+  });
+});
+
+add_task(async function test_all_load() {
+  const count = 200;
+  const bodies = await Promise.all(
+    Array.from({ length: count }, (_, i) =>
+      fetch(`${URL}?load-${i}`).then(r => r.text())
+    )
+  );
+  is(
+    bodies.filter((body, i) => body == `load-${i}`).length,
+    count,
+    "Every fetch got its own response"
+  );
+});
+
+add_task(async function test_abort_waiting() {
+  const controller = new AbortController();
+  const aborted = Array.from({ length: 50 }, (_, i) =>
+    fetch(`${URL}?abort-${i}`, { signal: controller.signal }).then(
+      () => "loaded",
+      e => e.name
+    )
+  );
+  controller.abort();
+  const results = await Promise.all(aborted);
+  is(
+    results.filter(r => r == "AbortError").length,
+    results.length,
+    "Every aborted fetch failed with an AbortError"
+  );
+  is(
+    await (await fetch(`${URL}?after-abort`)).text(),
+    "after-abort",
+    "A fetch after the aborted ones loads"
+  );
+});
+
+add_task(async function test_sync_xhr() {
+  const waiting = Array.from({ length: 50 }, (_, i) =>
+    fetch(`${URL}?before-sync-${i}`).then(r => r.text())
+  );
+  const xhr = new XMLHttpRequest();
+  xhr.open("GET", `${URL}?sync`, false);
+  xhr.send();
+  is(xhr.responseText, "sync", "A sync XHR behind waiting channels loads");
+  const bodies = await Promise.all(waiting);
+  is(
+    bodies.filter((body, i) => body == `before-sync-${i}`).length,
+    bodies.length,
+    "The fetches opened before the sync XHR load"
+  );
+});
+
+add_task(async function test_load_event_waits() {
+  // The load event of a document must wait for the channels it holds back.
+  const count = 50;
+  const images = Array.from(
+    { length: count },
+    (_, i) => `<img src="${URL}?image-${i}">`
+  ).join("");
+  const frame = document.createElement("iframe");
+  const loaded = new Promise(resolve => {
+    frame.onload = resolve;
+  });
+  frame.srcdoc = `<!DOCTYPE html><body>${images}</body>`;
+  document.body.append(frame);
+  await loaded;
+  const complete = Array.from(frame.contentDocument.images).filter(
+    img => img.complete && img.naturalWidth > 0
+  );
+  is(complete.length, count, "All the images loaded before the load event");
+  frame.remove();
+});
+</script>

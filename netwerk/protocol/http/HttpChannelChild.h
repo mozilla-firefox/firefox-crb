@@ -5,6 +5,7 @@
 #ifndef mozilla_net_HttpChannelChild_h
 #define mozilla_net_HttpChannelChild_h
 
+#include "mozilla/LinkedList.h"
 #include "mozilla/Mutex.h"
 #include "mozilla/StaticPrefsBase.h"
 #include "mozilla/extensions/StreamFilterParent.h"
@@ -40,17 +41,19 @@ namespace mozilla::net {
 
 class HttpBackgroundChannelChild;
 
-class HttpChannelChild final : public PHttpChannelChild,
-                               public HttpBaseChannel,
-                               public HttpAsyncAborter<HttpChannelChild>,
-                               public nsICacheInfoChannel,
-                               public nsIProxiedChannel,
-                               public nsIAsyncVerifyRedirectCallback,
-                               public nsIChildChannel,
-                               public nsIHttpChannelChild,
-                               public nsIMultiPartChannel,
-                               public nsIThreadRetargetableRequest,
-                               public NeckoTargetHolder {
+class HttpChannelChild final
+    : public PHttpChannelChild,
+      public HttpBaseChannel,
+      public HttpAsyncAborter<HttpChannelChild>,
+      public nsICacheInfoChannel,
+      public nsIProxiedChannel,
+      public nsIAsyncVerifyRedirectCallback,
+      public nsIChildChannel,
+      public nsIHttpChannelChild,
+      public nsIMultiPartChannel,
+      public nsIThreadRetargetableRequest,
+      public NeckoTargetHolder,
+      public LinkedListElement<RefPtr<HttpChannelChild>> {
   virtual ~HttpChannelChild();
 
  public:
@@ -147,6 +150,7 @@ class HttpChannelChild final : public PHttpChannelChild,
  protected:
   mozilla::ipc::IPCResult RecvOnStartRequestSent() override;
   mozilla::ipc::IPCResult RecvFailedAsyncOpen(const nsresult& status) override;
+  mozilla::ipc::IPCResult RecvAsyncOpenStarted() override;
   mozilla::ipc::IPCResult RecvRedirect1Begin(
       const uint32_t& registrarId, nsIURI* newOriginalURI,
       const uint32_t& newLoadFlags, const uint32_t& redirectFlags,
@@ -225,6 +229,10 @@ class HttpChannelChild final : public PHttpChannelChild,
   already_AddRefed<nsIEventTarget> GetODATarget();
 
   [[nodiscard]] nsresult ContinueAsyncOpen();
+  // Called when the parent has started opening the channel, or never will.
+  void StopWaitingForParentToOpen();
+  // Sends channels that ContinueAsyncOpen queued, as far as the limit allows.
+  static void SendQueuedAsyncOpens();
   void ProcessOnStartRequest(const nsHttpResponseHead& aResponseHead,
                              const bool& aUseResponseHead,
                              const nsHttpHeaderArray& aRequestHeaders,
@@ -432,6 +440,13 @@ class HttpChannelChild final : public PHttpChannelChild,
   // But we have to make sure we only do this once - otherwise we could
   // get stuck in a loop.
   uint8_t mAlreadyReleased : 1;
+
+  // True if ContinueAsyncOpen queued this channel instead of sending it.
+  uint8_t mAsyncOpenQueued : 1;
+
+  // True from sending this channel to the parent until the parent has started
+  // opening it, see ContinueAsyncOpen.
+  uint8_t mWaitingForParentToOpen : 1;
 
   // JavaScript stack captured during AsyncOpen for LNA console logging
   mozilla::UniquePtr<char[]> mCallStack;

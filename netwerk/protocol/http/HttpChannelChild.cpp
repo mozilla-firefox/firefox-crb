@@ -5,6 +5,7 @@
 // HttpLog.h should generally be included first
 #include "mozilla/net/HttpChannelChild.h"
 
+#include <algorithm>
 #include <functional>
 
 #include "AltDataOutputStreamChild.h"
@@ -14,9 +15,11 @@
 #include "NetworkMarker.h"
 #include "SerializedLoadContext.h"
 #include "mozilla/BasePrincipal.h"
+#include "mozilla/ClearOnShutdown.h"
 #include "mozilla/PerfStats.h"
 #include "mozilla/ScopeExit.h"
 #include "mozilla/StaticPrefs_network.h"
+#include "mozilla/StaticPtr.h"
 #include "mozilla/StoragePrincipalHelper.h"
 #include "mozilla/dom/BrowserChild.h"
 #include "mozilla/dom/ContentChild.h"
@@ -69,6 +72,48 @@ using namespace mozilla::ipc;
 
 namespace mozilla::net {
 
+// The parent opens the HTTP channels of every content process on its main
+// thread. So that a page opening requests in a loop cannot queue up an
+// unbounded number of them there, which would delay all the other pages'
+// requests too, a process only sends a few more channels than the parent has
+// started opening (sPendingParentOpens). The other channels wait in
+// sQueuedAsyncOpens, in order. Main thread only.
+static uint32_t sPendingParentOpens = 0;
+static StaticAutoPtr<AutoCleanLinkedList<RefPtr<HttpChannelChild>>>
+    sQueuedAsyncOpens;
+
+// How many channels the process may still send beyond the limit in a burst,
+// and when that was last computed.
+static double sBurstOpens = 0;
+static TimeStamp sBurstOpensTime;
+static constexpr double kBurstOpensPerSecond = 100;
+
+// Whether a channel may be sent to the parent now, see sPendingParentOpens.
+static bool CanSendAsyncOpen() {
+  MOZ_ASSERT(NS_IsMainThread());
+  uint32_t limit =
+      StaticPrefs::network_http_max_pending_channel_opens_per_process();
+  if (!limit || sPendingParentOpens < limit) {
+    return true;
+  }
+
+  double maxBurst =
+      StaticPrefs::network_http_max_pending_channel_opens_per_process_burst();
+  TimeStamp now = TimeStamp::Now();
+  sBurstOpens =
+      sBurstOpensTime.IsNull()
+          ? maxBurst
+          : std::min(maxBurst,
+                     sBurstOpens + kBurstOpensPerSecond *
+                                       (now - sBurstOpensTime).ToSeconds());
+  sBurstOpensTime = now;
+  if (sBurstOpens < 1) {
+    return false;
+  }
+  sBurstOpens -= 1;
+  return true;
+}
+
 //-----------------------------------------------------------------------------
 // HttpChannelChild
 //-----------------------------------------------------------------------------
@@ -87,7 +132,9 @@ HttpChannelChild::HttpChannelChild()
       mSuspendForWaitCompleteRedirectSetup(false),
       mRecvOnStartRequestSentCalled(false),
       mSuspendedByWaitingForCookies(false),
-      mAlreadyReleased(false) {
+      mAlreadyReleased(false),
+      mAsyncOpenQueued(false),
+      mWaitingForParentToOpen(false) {
   LOG(("Creating HttpChannelChild @%p\n", this));
 
   mChannelCreationTime = PR_Now();
@@ -1448,9 +1495,44 @@ void HttpChannelChild::ProcessOnStatus(const nsresult& aStatus) {
       }));
 }
 
+mozilla::ipc::IPCResult HttpChannelChild::RecvAsyncOpenStarted() {
+  LOG(("HttpChannelChild::RecvAsyncOpenStarted [this=%p]\n", this));
+  StopWaitingForParentToOpen();
+  SendQueuedAsyncOpens();
+  return IPC_OK();
+}
+
+void HttpChannelChild::StopWaitingForParentToOpen() {
+  MOZ_ASSERT(NS_IsMainThread());
+  if (!mWaitingForParentToOpen) {
+    return;
+  }
+  mWaitingForParentToOpen = false;
+  MOZ_ASSERT(sPendingParentOpens > 0);
+  --sPendingParentOpens;
+}
+
+// static
+void HttpChannelChild::SendQueuedAsyncOpens() {
+  MOZ_ASSERT(NS_IsMainThread());
+  if (!sQueuedAsyncOpens) {
+    return;
+  }
+  while (!sQueuedAsyncOpens->isEmpty() && CanSendAsyncOpen()) {
+    RefPtr<HttpChannelChild> channel = sQueuedAsyncOpens->popFirst();
+    nsresult rv = gNeckoChild ? channel->ContinueAsyncOpen() : NS_ERROR_FAILURE;
+    if (NS_FAILED(rv)) {
+      // AsyncOpen has returned, so report the failure to the listener.
+      (void)channel->AsyncAbort(rv);
+    }
+  }
+}
+
 mozilla::ipc::IPCResult HttpChannelChild::RecvFailedAsyncOpen(
     const nsresult& aStatus) {
   LOG(("HttpChannelChild::RecvFailedAsyncOpen [this=%p]\n", this));
+  StopWaitingForParentToOpen();
+  SendQueuedAsyncOpens();
   mEventQ->RunOrEnqueue(std::make_unique<NeckoTargetChannelFunctionEvent>(
       this, [self = UnsafePtr<HttpChannelChild>(this), aStatus]() {
         self->FailedAsyncOpen(aStatus);
@@ -2354,6 +2436,11 @@ HttpChannelChild::Cancel(nsresult aStatus) {
                             !LoadOnStopRequestCalled())) {
       (void)AsyncAbort(mStatus);
     }
+
+    // Never send a queued channel to the parent, see ContinueAsyncOpen.
+    if (isInList()) {
+      remove();
+    }
   }
   return NS_OK;
 }
@@ -2667,9 +2754,29 @@ nsresult HttpChannelChild::ContinueAsyncOpen() {
   // Defensively ensure the process is marked as untrusted.
   ContentChild::MaybeBecomeUntrusted();
 
-  // add ourselves to the load group.
-  if (mLoadGroup) {
-    mLoadGroup->AddRequest(this, nullptr);
+  if (mAsyncOpenQueued) {
+    // We were added to the load group before being queued.
+    mAsyncOpenQueued = false;
+  } else {
+    // add ourselves to the load group.
+    if (mLoadGroup) {
+      mLoadGroup->AddRequest(this, nullptr);
+    }
+
+    // Wait until the parent has caught up, if needed (see
+    // sPendingParentOpens). SendQueuedAsyncOpens continues from here then.
+    if ((sQueuedAsyncOpens && !sQueuedAsyncOpens->isEmpty()) ||
+        !CanSendAsyncOpen()) {
+      if (!sQueuedAsyncOpens) {
+        sQueuedAsyncOpens = new AutoCleanLinkedList<RefPtr<HttpChannelChild>>();
+        ClearOnShutdown(&sQueuedAsyncOpens);
+      }
+      LOG(("  queued, %" PRIu32 " opens pending in the parent",
+           sPendingParentOpens));
+      mAsyncOpenQueued = true;
+      sQueuedAsyncOpens->insertBack(this);
+      return NS_OK;
+    }
   }
 
   HttpChannelOpenArgs openArgs;
@@ -2776,6 +2883,11 @@ nsresult HttpChannelChild::ContinueAsyncOpen() {
   if (!gNeckoChild->SendPHttpChannelConstructor(
           this, browserChild, IPC::SerializedLoadContext(this), openArgs)) {
     return NS_ERROR_FAILURE;
+  }
+
+  if (StaticPrefs::network_http_max_pending_channel_opens_per_process()) {
+    mWaitingForParentToOpen = true;
+    ++sPendingParentOpens;
   }
 
   {
@@ -3583,6 +3695,13 @@ void HttpChannelChild::ProcessDetachStreamFilters() {
 
 void HttpChannelChild::ActorDestroy(ActorDestroyReason aWhy) {
   MOZ_ASSERT(NS_IsMainThread());
+
+  if (mWaitingForParentToOpen) {
+    StopWaitingForParentToOpen();
+    // Don't open other channels from within the IPC actor teardown.
+    (void)NS_DispatchToMainThread(NS_NewRunnableFunction(
+        "HttpChannelChild::SendQueuedAsyncOpens", &SendQueuedAsyncOpens));
+  }
 
 #ifdef MOZ_DIAGNOSTIC_ASSERT_ENABLED
   mActorDestroyReason.emplace(aWhy);

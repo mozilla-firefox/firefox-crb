@@ -15693,6 +15693,28 @@
 #endif
   mirror: always
 
+# The most HTTP channels a content process may have sent to the parent process
+# that the parent has not started opening yet. Further channels wait in the
+# content process until the parent catches up, so that a page opening requests
+# in a loop cannot fill the parent main thread's queue, which every process
+# shares. 0 means no limit.
+- name: network.http.max_pending_channel_opens_per_process
+  type: uint32_t
+#ifdef NIGHTLY_BUILD
+  value: 16
+#else
+  value: 0
+#endif
+  mirror: always
+
+# How many channels a content process may send beyond the limit above in a
+# burst, such as the preloads of a large page. Used up by sending them, it
+# comes back at 100 channels per second.
+- name: network.http.max_pending_channel_opens_per_process.burst
+  type: uint32_t
+  value: 256
+  mirror: always
+
 # Treat all Unicode labels as confusable/unsafe so that they show up
 # as Punycode in the UI.
 - name: network.IDN_show_punycode

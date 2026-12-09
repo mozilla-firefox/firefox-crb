@@ -190,6 +190,9 @@ skip-if = [
 ["test_pdf.html"]
 support-files = ["file_pdfjs_test.pdf", "file_pdfjs_test.pdf^headers^"]
 
+["test_pending_channel_opens.html"]
+support-files = ["file_pending_channel_opens.sjs"]
+
 ["test_prefetch_cache.html"]
 
 ["test_prefetch_cache_no_headers.html"]

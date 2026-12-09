@@ -78,6 +78,10 @@ child:
   // AsyncOpen of nsHttpChannel on the parent.
   async FailedAsyncOpen(nsresult status);
 
+  // Tells the child that the parent has started opening the channel, so that
+  // the child can send more channels, see HttpChannelChild::ContinueAsyncOpen.
+  async AsyncOpenStarted();
+
   // OnStartRequest is sent over PHttpBackgroundChannel. However, sometimes we
   // need to wait for cookies to be sent over PCookieService. Cookie service IPC
   // is sent just before the background thread OnStartRequest, which is racy.

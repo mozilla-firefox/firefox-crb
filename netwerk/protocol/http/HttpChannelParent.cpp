@@ -385,6 +385,12 @@ void HttpChannelParent::InvokeAsyncOpen(nsresult rv) {
   rv = mChannel->AsyncOpen(mParentListener);
   if (NS_FAILED(rv)) {
     AsyncOpenFailed(rv);
+    return;
+  }
+
+  // Lets the child send its next channels, see HttpChannelChild.
+  if (!mIPCClosed) {
+    (void)SendAsyncOpenStarted();
   }
 }
 
@@ -407,6 +413,11 @@ void HttpChannelParent::InvokeEarlyHintPreloader(
   if (NS_FAILED(rv)) {
     ehr->DeleteEntry(cpId, aEarlyHintPreloaderId);
     AsyncOpenFailed(NS_ERROR_FAILURE);
+    return;
+  }
+
+  if (!mIPCClosed) {
+    (void)SendAsyncOpenStarted();
   }
 }
 
