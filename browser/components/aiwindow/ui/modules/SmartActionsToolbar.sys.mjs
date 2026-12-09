@@ -5,14 +5,27 @@
  */
 
 /**
- * Toolbar of actions for the http(s) page shown in a Smart Window. A button
- * asks the model for suggestions, which reads the page.
+ * Toolbar of actions for the http(s) page shown in a Smart Window. Smart
+ * Window features that fit the page come first, from what the browser already
+ * knows about it, so nothing leaves the device until a click. A button asks
+ * the model for suggestions, which reads the page.
  */
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
-import { ACTION_TYPES } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsTypes.sys.mjs";
+import {
+  ACTION_TYPES,
+  jumpAction,
+  smartPageSuggestion,
+  suggestionTypes,
+  watchSuggestion,
+} from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsTypes.sys.mjs";
+import {
+  KINDS,
+  pageInfo,
+} from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsKinds.sys.mjs";
 
 /**
+ * @import { PageInfo } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsKinds.sys.mjs"
  * @import { Suggestion } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs"
  * @import { ToolbarAction } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsTypes.sys.mjs"
  */
@@ -26,12 +39,16 @@ const TOOLBAR_ID = "smart-actions-toolbar";
  */
 
 const lazy = XPCOMUtils.declareLazy({
+  AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
   AIWindow:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
   generateConversationStartersSidebar:
     "moz-src:///browser/components/aiwindow/models/ConversationSuggestions.sys.mjs",
   generateFromPrompt:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
+  MonitorPanel:
+    "moz-src:///browser/components/aiwindow/ui/modules/MonitorPanel.sys.mjs",
+  SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
   console: () =>
     console.createInstance({
       logModule: "SmartActionsToolbar",
@@ -86,6 +103,173 @@ const runningActions = new WeakSet();
 
 /**
  * @param {ChromeWindow} win
+ * @param {PageInfo} info
+ * @returns {?ToolbarAction} Opens the monitor create form on a page that
+ *   changes over time.
+ */
+function watchAction(win, info) {
+  if (!ACTION_TYPES.watch.available(win)) {
+    return null;
+  }
+  const [l10nId, conditionId, l10nArgs] = KINDS[info.kind]?.watch?.(info) || [];
+  return (
+    l10nId && {
+      ...watchSuggestion(win),
+      l10nId,
+      l10nArgs,
+      run: async () =>
+        lazy.MonitorPanel.showCreateForm(win, {
+          condition: await win.document.l10n.formatValue(conditionId, l10nArgs),
+        }),
+    }
+  );
+}
+
+/**
+ * @param {MozBrowser} browser - A browser whose page now declares more.
+ */
+function redrawWindow(browser) {
+  SmartActionsToolbar.update(browser.documentGlobal);
+}
+
+/**
+ * @param {ChromeWindow} win
+ * @param {string} kind
+ * @returns {MozBrowser[]} The window's browsers showing a page of that kind.
+ */
+function sameKindBrowsers(win, kind) {
+  return win.gBrowser.tabs
+    .filter(
+      tab =>
+        !tab.closing && pageInfo(tab.linkedBrowser, redrawWindow).kind == kind
+    )
+    .map(tab => tab.linkedBrowser);
+}
+
+/**
+ * @param {MozBrowser[]} browsers
+ * @returns {string[]} Their pages, for a Smart Page.
+ */
+function contextUrls(browsers) {
+  return lazy.AITab.selectContextUrls(
+    browsers.map(browser => browser.currentURI.spec)
+  );
+}
+
+/**
+ * @param {nsIURI} uri
+ * @returns {string} Its site, like amazon.com for www.amazon.com.
+ */
+function siteName(uri) {
+  try {
+    return Services.eTLD.getBaseDomain(uri);
+  } catch {
+    return uri.host;
+  }
+}
+
+/**
+ * @param {ChromeWindow} win
+ * @param {PageInfo} info
+ * @returns {?ToolbarAction} Makes a Smart Page comparing this page with the
+ *   others of its kind open in the window, naming the one other by its brand,
+ *   the first word of its name or its site, whichever first tells them apart,
+ *   or from this page alone.
+ */
+function smartPageAction(win, info) {
+  const kind = KINDS[info.kind];
+  if (!ACTION_TYPES.smart_page.available() || !kind?.compare) {
+    return null;
+  }
+  const browsers = sameKindBrowsers(win, info.kind);
+  const count = contextUrls(browsers).length;
+  if (count >= 2) {
+    const others = browsers.filter(
+      browser => browser != win.gBrowser.selectedBrowser
+    );
+    const other = count == 2 && others.length == 1 && others[0];
+    const otherInfo = other && pageInfo(other, redrawWindow);
+    let name = otherInfo?.brand != info.brand && otherInfo?.brand;
+    if (!name && otherInfo?.line != info.line) {
+      name = otherInfo.line;
+    }
+    // The site comes from the address, so it's named even with nothing
+    // declared, like on a store's page.
+    const site = other && siteName(other.currentURI);
+    if (!name && site != siteName(win.gBrowser.currentURI)) {
+      name = site;
+    }
+    return {
+      ...smartPageSuggestion(win),
+      ...(name
+        ? { l10nId: "smart-actions-compare-with", l10nArgs: { name } }
+        : { l10nId: "smart-actions-compare", l10nArgs: { count } }),
+      // The tabs can change while the button shows the same count.
+      run: () =>
+        lazy.AIWindow.createAITab(
+          win,
+          contextUrls(sameKindBrowsers(win, info.kind)),
+          "toolbar"
+        ),
+    };
+  }
+  return (
+    kind.smartPage && { ...smartPageSuggestion(win), l10nId: kind.smartPage }
+  );
+}
+
+/**
+ * @param {ChromeWindow} win
+ * @returns {?ToolbarAction} Goes back to the search results this tab came
+ *   from, when they are further back than the Back button goes.
+ */
+function backToResultsAction(win) {
+  const browser = win.gBrowser.selectedBrowser;
+  const history = browser.browsingContext.sessionHistory;
+  const isResults = index =>
+    !!lazy.SearchService.parseSubmissionURL(
+      history.getEntryAtIndex(index).URI.spec
+    )?.terms;
+  if (history.index >= 1 && isResults(history.index - 1)) {
+    return null;
+  }
+  for (let index = history.index - 2; index >= 0; index--) {
+    if (isResults(index)) {
+      return {
+        l10nId: "smart-actions-back-to-results",
+        iconSrc: "chrome://browser/skin/back.svg",
+        run: () => {
+          browser.gotoIndex(index);
+          browser.focus();
+        },
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * @param {ChromeWindow} win
+ * @returns {ToolbarAction[]} Actions from what the browser knows about the
+ *   page and the window, so they show right away and send nothing until
+ *   clicked: going back to a search, the Smart Window features that fit, and
+ *   jumping to the steps of a recipe or how-to.
+ */
+function localActions(win) {
+  const info = pageInfo(win.gBrowser.selectedBrowser, redrawWindow);
+  return [
+    backToResultsAction(win),
+    smartPageAction(win, info),
+    watchAction(win, info),
+    info.steps && {
+      ...jumpAction(win, undefined, info.steps),
+      l10nId: KINDS[info.kind].jump,
+    },
+  ].filter(Boolean);
+}
+
+/**
+ * @param {ChromeWindow} win
  * @returns {boolean} Whether the toolbar can show in this window, so whether
  *   it needs to follow navigation. Consent is checked per page instead, since
  *   granting it doesn't call update.
@@ -124,7 +308,7 @@ async function requestSuggestions(win, signal) {
     ? await lazy.generateFromPrompt(
         win,
         lazy.prompt,
-        Object.keys(ACTION_TYPES),
+        suggestionTypes(win, localActions(win)),
         lazy.actionCount,
         signal
       )
@@ -190,13 +374,20 @@ async function suggest(win, state, delayMs = 0) {
 /**
  * @param {ChromeWindow} win
  * @param {object} state
+ * @param {ToolbarAction[]} local - The toolbar's local actions, which the
+ *   suggestions don't repeat.
  * @returns {ToolbarAction[]} The suggestions for the page, or the button
  *   asking for them, which stays in place while they load and asks again
  *   after a failure or an answer without any.
  */
-function suggestionActions(win, state) {
+function suggestionActions(win, state, local) {
+  const types = suggestionTypes(win, local);
+  const jumps = new Set(local.map(action => action.detail).filter(Boolean));
   const request = state.requests.get(state.page);
-  const suggestions = request?.suggestions;
+  const suggestions = request?.suggestions?.filter(
+    ({ type, detail }) =>
+      types.includes(type) && !(type == "jump" && jumps.has(detail?.trim()))
+  );
   if (suggestions?.length) {
     // Built for the page shown now, so the title has had time to load.
     return suggestions.map(({ type, label, detail }) =>
@@ -276,12 +467,16 @@ function render(win, actions) {
   toolbar.hidden = !actions.length;
 
   const buttons = [...toolbar.children];
+  const keyOf = action => action.l10nId ?? action.label;
+  const focused = buttons.find(button => button.contains(doc.activeElement));
+  const focusedKey = focused && keyOf(focused.smartAction);
   actions.forEach((action, index) => {
     const button = buttons[index] ?? toolbar.appendChild(createButton(doc));
     button.smartAction = action;
     button.iconSrc = action.iconSrc;
+    button.ariaHasPopup = action.popup ?? null;
     if (action.l10nId) {
-      doc.l10n.setAttributes(button, action.l10nId);
+      doc.l10n.setAttributes(button, action.l10nId, action.l10nArgs);
     } else {
       button.removeAttribute("data-l10n-id");
       button.label = action.label;
@@ -295,6 +490,31 @@ function render(win, actions) {
   removed.forEach(button => button.remove());
   if (hadFocus) {
     (toolbar.lastElementChild ?? win.gBrowser.selectedBrowser).focus();
+  } else if (focused && keyOf(focused.smartAction) != focusedKey) {
+    // An action showing up before the focused one, like one from metadata
+    // read late, moves it to the next button, and the focus follows it.
+    [...toolbar.children]
+      .find(button => keyOf(button.smartAction) == focusedKey)
+      ?.focus();
+  }
+}
+
+/**
+ * @param {ChromeWindow} win
+ * @param {object} state
+ * @param {boolean} follow
+ */
+function followNavigation(win, state, follow) {
+  state.listening = follow;
+  const { gBrowser } = win;
+  if (follow) {
+    gBrowser.addProgressListener(state.progressListener);
+    gBrowser.addTabsProgressListener(state.tabsProgressListener);
+    gBrowser.tabContainer.addEventListener("TabClose", state.onTabClose);
+  } else {
+    gBrowser.removeProgressListener(state.progressListener);
+    gBrowser.removeTabsProgressListener(state.tabsProgressListener);
+    gBrowser.tabContainer.removeEventListener("TabClose", state.onTabClose);
   }
 }
 
@@ -303,6 +523,15 @@ export const SmartActionsToolbar = {
    * @param {ChromeWindow} win
    */
   init(win) {
+    // Other tabs decide whether to compare open pages.
+    const updateIfComparing = () => {
+      if (
+        KINDS[pageInfo(win.gBrowser.selectedBrowser, redrawWindow).kind]
+          ?.compare
+      ) {
+        this.update(win);
+      }
+    };
     windowStates.set(win, {
       controller: null,
       listening: false,
@@ -310,6 +539,17 @@ export const SmartActionsToolbar = {
       page: null,
       // Tabbrowser also sends onLocationChange on tab switches.
       progressListener: { onLocationChange: () => this.update(win) },
+      tabsProgressListener: {
+        onLocationChange: (browser, webProgress) => {
+          if (
+            webProgress.isTopLevel &&
+            browser != win.gBrowser.selectedBrowser
+          ) {
+            updateIfComparing();
+          }
+        },
+      },
+      onTabClose: updateIfComparing,
       /**
        * The last request for suggestions for each page, oldest first.
        *
@@ -331,7 +571,7 @@ export const SmartActionsToolbar = {
     }
     state.controller?.abort();
     if (state.listening) {
-      win.gBrowser.removeProgressListener(state.progressListener);
+      followNavigation(win, state, false);
     }
     windowStates.delete(win);
   },
@@ -359,12 +599,7 @@ export const SmartActionsToolbar = {
     }
     const listen = isActive(win);
     if (listen !== state.listening) {
-      state.listening = listen;
-      if (listen) {
-        win.gBrowser.addProgressListener(state.progressListener);
-      } else {
-        win.gBrowser.removeProgressListener(state.progressListener);
-      }
+      followNavigation(win, state, listen);
     }
     const page = listen ? contextKey(win) : null;
     if (page !== state.page) {
@@ -386,6 +621,8 @@ export const SmartActionsToolbar = {
       }
       return;
     }
-    render(win, suggestionActions(win, state).slice(0, lazy.actionCount));
+    const local = localActions(win);
+    const suggested = suggestionActions(win, state, local);
+    render(win, [...local, ...suggested.slice(0, lazy.actionCount)]);
   },
 };
