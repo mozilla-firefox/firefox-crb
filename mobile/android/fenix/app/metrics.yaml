@@ -11197,14 +11197,17 @@ customize_menu:
     type: event
     description: |
       The user started customizing the browser menu by tapping "Customize menu", either in the popup shown after long
-      pressing the browser menu or the home menu, in the customization settings, or in the promotional menu banner.
+      pressing the browser menu or the home menu, in the customization settings, or in the promotional banner of the browser or home
+      menu.
     extra_keys:
       source:
         type: string
         description: |
           Where the user tapped "Customize menu". One of: `menu` (the popup shown after long pressing the browser
           menu), `home_menu` (the popup shown after long pressing the home menu), `settings` (the customization
-          settings), or `menu_banner` (the promotional banner in the browser menu).
+          settings), `browser_menu_banner` (the promotional banner in the
+          browser menu), or `home_menu_banner` (the promotional banner in the home menu). Older versions reported
+          the banner in the browser menuas `menu_banner`.
     bugs:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2086548
       - https://bugzilla.mozilla.org/show_bug.cgi?id=2092105

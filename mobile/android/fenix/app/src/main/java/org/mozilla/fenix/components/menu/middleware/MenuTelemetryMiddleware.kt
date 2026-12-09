@@ -162,7 +162,15 @@ class MenuTelemetryMiddleware<S : State, A : Action>(private val accessPoint: Me
             MenuAction.CustomizeMenuBannerShown -> CustomizeMenu.bannerShown.record(NoExtras())
 
             MenuAction.CustomizeMenuBannerClicked ->
-                CustomizeMenu.launched.record(CustomizeMenu.LaunchedExtra(source = "menu_banner"))
+                CustomizeMenu.launched.record(
+                    CustomizeMenu.LaunchedExtra(
+                        source =
+                            when (accessPoint) {
+                                MenuAccessPoint.Home -> "home_menu_banner"
+                                else -> "browser_menu_banner"
+                            }
+                    )
+                )
 
             MenuAction.CustomizeMenuBannerDismissed -> CustomizeMenu.bannerDismissed.record(NoExtras())
 
