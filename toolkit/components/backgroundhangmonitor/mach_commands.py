@@ -98,13 +98,7 @@ def _run_gcloud_login():
 )
 @CommandArgument(
     "--output-tag",
-    default="main",
-    help="Tag in the output filename, hangs_<tag>_<date>.json (default: main).",
-)
-@CommandArgument(
-    "--thread-filter",
-    default="Gecko",
-    help="Which thread's hangs to process (default: Gecko, e.g. Gecko_Child).",
+    help="Aggregate only the partition for this tag (e.g. main or child). Defaults to all.",
 )
 @CommandArgument(
     "--login",
@@ -126,7 +120,6 @@ def bhr_aggregate(
     sample_size,
     billing_project,
     output_tag,
-    thread_filter,
     login,
     client_metrics,
 ):
@@ -174,10 +167,7 @@ def bhr_aggregate(
         billing_project=billing_project,
         output_dir=output_dir,
         output_tag=output_tag,
-        config_overrides={
-            "thread_filter": thread_filter,
-            "client_metrics": client_metrics,
-        },
+        config_overrides={"client_metrics": client_metrics},
     )
     return 0
 

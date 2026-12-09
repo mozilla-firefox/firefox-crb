@@ -22,15 +22,18 @@ from profile_processor import (  # noqa: E402
 )
 
 
-def _make_processor():
-    return ProfileProcessor({
-        "use_minimal_sample_table": False,
-        "post_sample_size": 1.0,
-        "stack_acceptance_threshold": 0.0,
-        "print_debug_info": False,
-        "uuid": "test-uuid",
-        "split_threads_in_out_file": False,
-    })
+def _make_processor(**kwargs):
+    return ProfileProcessor(
+        {
+            "use_minimal_sample_table": False,
+            "post_sample_size": 1.0,
+            "stack_acceptance_threshold": 0.0,
+            "print_debug_info": False,
+            "uuid": "test-uuid",
+            "split_threads_in_out_file": False,
+        },
+        **kwargs,
+    )
 
 
 def _hang(
@@ -42,9 +45,7 @@ def _hang(
     annotations=(("UserInteracting", "true"),),
 ):
     # ingest expects (stack, runnable_name, thread, build_date, annotations,
-    # platform, hang_ms, hang_count). At least one annotation is required —
-    # the annotationsTable raises if it's still empty when process_thread
-    # tries to serialize it. Real BHR data always has annotations.
+    # platform, hang_ms, hang_count).
     #
     # Frames are (func, lib, inline_depth); tests that don't care about
     # inlining pass plain (func, lib) pairs and get depth 0.
@@ -123,6 +124,13 @@ def test_gecko_child_thread_gets_tab_process_type():
     p.ingest([_hang([("f", "xul")], thread="Gecko_Child")], {"20260101": 1.0})
     profile = p.process_into_profile()
     assert profile["threads"][0]["processType"] == "tab"
+
+
+def test_partition_process_type_overrides_the_thread_name():
+    p = _make_processor(process_type="gpu")
+    p.ingest([_hang([("f", "xul")], thread="Gecko_Child")], {"20260101": 1.0})
+    profile = p.process_into_profile()
+    assert profile["threads"][0]["processType"] == "gpu"
 
 
 def test_zero_duration_hangs_are_filtered_out():
