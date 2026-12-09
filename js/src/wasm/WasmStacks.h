@@ -553,6 +553,23 @@ class ContStackArena {
   void purge();
 };
 
+// A list of ContObjects that JIT code can append to inline.
+struct NurseryContList {
+  ContObject** begin = nullptr;
+  uint32_t length = 0;
+  uint32_t capacity = 0;
+
+  static constexpr size_t offsetOfBegin() {
+    return offsetof(NurseryContList, begin);
+  }
+  static constexpr size_t offsetOfLength() {
+    return offsetof(NurseryContList, length);
+  }
+  static constexpr size_t offsetOfCapacity() {
+    return offsetof(NurseryContList, capacity);
+  }
+};
+
 // An allocator for ContStack. It supports efficient:
 //   1. Allocation and deallocation
 //   2. Iteration over all allocated stacks
@@ -579,7 +596,8 @@ class ContStackAllocator {
   ContStackArenaVector arenas_;
   // The ContObjects allocated in the nursery. Their finalizer does not run if
   // they die there, so sweepAfterMinorGC frees the stacks they own instead.
-  Vector<ContObject*, 0, SystemAllocPolicy> nurseryConts_;
+  // JIT code appends to this inline while length < capacity.
+  NurseryContList nurseryConts_;
   // The stacks of ContObjects that died in the last minor GC, freed after it.
   Vector<UniqueContStack, 0, SystemAllocPolicy> deadNurseryStacks_;
   // Whether we've been initialized or not.
@@ -593,6 +611,7 @@ class ContStackAllocator {
 
  public:
   ContStackAllocator() = default;
+  ~ContStackAllocator() { js_free(nurseryConts_.begin); }
 
   const ContStackSize& stackSize() const { return stackSize_; }
   uint32_t arenaCapacity() const { return arenaCapacity_; }
@@ -621,9 +640,11 @@ class ContStackAllocator {
   // Free empty arenas. If !shrinking, keep one empty arena cached.
   void purge(bool shrinking);
 
-  [[nodiscard]] bool addNurseryCont(ContObject* cont) {
-    return nurseryConts_.append(cont);
-  }
+  // Track a nursery-allocated ContObject in nurseryConts_, growing the list if
+  // needed. JIT code only appends when there is room, and calls into the VM
+  // otherwise.
+  [[nodiscard]] bool addNurseryCont(ContObject* cont);
+  NurseryContList* addressOfNurseryConts() { return &nurseryConts_; }
   // Take the stacks owned by ContObjects that died in this minor GC.
   void sweepAfterMinorGC(JSContext* cx, Nursery& nursery);
   // Free the stacks taken by sweepAfterMinorGC, once the minor GC is over.
@@ -656,7 +677,7 @@ class ContObject : public NativeObject {
                             const Code* creatorCode,
                             gc::AllocSite* site = nullptr);
   // Create a continuation that is empty and cannot be resumed.
-  static ContObject* createEmpty(JSContext* cx);
+  static ContObject* createEmpty(JSContext* cx, gc::AllocSite* site = nullptr);
 
   // Terminate the Debugger.Frames on cont's stack and free it, if any.
   static void releaseResumeBase(JSContext* cx, ContObject& cont);
