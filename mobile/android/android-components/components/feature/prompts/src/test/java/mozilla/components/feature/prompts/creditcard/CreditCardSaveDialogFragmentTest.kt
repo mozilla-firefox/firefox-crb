@@ -350,6 +350,41 @@ class CreditCardSaveDialogFragmentTest {
         }
     }
 
+    @Test
+    fun `WHEN the card is checked more than once THEN the save prompt shown fact is emitted once`() {
+        val feature = TestPromptFeature()
+        val scenario = launchSecurityCodeFragment(feature, isSecurityCodeSaveEnabled = true)
+
+        CollectionProcessor.withFactCollection { facts ->
+            scenario.onFragment {
+                it.onCardChecked(CreditCardValidationDelegate.Result.CanBeCreated)
+                it.onCardChecked(CreditCardValidationDelegate.Result.CanBeUpdated(mock()))
+            }
+
+            val fact = facts.single()
+            assertEquals(CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_SAVE_PROMPT_SHOWN, fact.item)
+            assertEquals(
+                CreditCardAutofillDialogFacts.CardStatus.NEW_CARD,
+                fact.metadata?.get(CreditCardAutofillDialogFacts.MetadataKeys.CARD_STATUS),
+            )
+        }
+    }
+
+    @Test
+    fun `GIVEN the save prompt shown fact was emitted WHEN the fragment is recreated THEN it is not emitted again`() {
+        val feature = TestPromptFeature()
+        val scenario = launchSecurityCodeFragment(feature, isSecurityCodeSaveEnabled = true)
+        scenario.onFragment { it.onCardChecked(CreditCardValidationDelegate.Result.CanBeCreated) }
+
+        scenario.recreate()
+
+        CollectionProcessor.withFactCollection { facts ->
+            scenario.onFragment { it.onCardChecked(CreditCardValidationDelegate.Result.CanBeCreated) }
+
+            assertTrue(facts.isEmpty())
+        }
+    }
+
     private fun launchSecurityCodeFragment(
         feature: TestPromptFeature,
         isSecurityCodeSaveEnabled: Boolean,
