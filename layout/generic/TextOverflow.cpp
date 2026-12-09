@@ -80,23 +80,23 @@ static bool IsInlineAxisOverflowVisible(nsBlockFrame& aFrame) {
   return overflow == StyleOverflow::Visible;
 }
 
-static void ClipMarker(const nsRect& aContentArea, const nsRect& aMarkerRect,
-                       DisplayListClipState::AutoSaveRestore& aClipState) {
+static Maybe<nsRect> ClipMarker(const nsRect& aContentArea,
+                                const nsRect& aMarkerRect) {
   nscoord rightOverflow = aMarkerRect.XMost() - aContentArea.XMost();
   nsRect markerRect = aMarkerRect;
   if (rightOverflow > 0) {
     // Marker overflows on the right side (content width < marker width).
     markerRect.width -= rightOverflow;
-    aClipState.ClipContentDescendants(markerRect);
-  } else {
-    nscoord leftOverflow = aContentArea.x - aMarkerRect.x;
-    if (leftOverflow > 0) {
-      // Marker overflows on the left side
-      markerRect.width -= leftOverflow;
-      markerRect.x += leftOverflow;
-      aClipState.ClipContentDescendants(markerRect);
-    }
+    return Some(markerRect);
   }
+  nscoord leftOverflow = aContentArea.x - aMarkerRect.x;
+  if (leftOverflow > 0) {
+    // Marker overflows on the left side
+    markerRect.width -= leftOverflow;
+    markerRect.x += leftOverflow;
+    return Some(markerRect);
+  }
+  return Nothing();
 }
 
 static void InflateIStart(WritingMode aWM, LogicalRect* aRect, nscoord aDelta) {
@@ -162,9 +162,6 @@ class nsDisplayTextOverflowMarker final : public nsPaintedDisplayItem {
 
   void Paint(nsDisplayListBuilder* aBuilder, gfxContext* aCtx) override;
 
-  void PaintTextToContext(gfxContext* aCtx, imgDrawingParams& aImgParams,
-                          const nsPoint& aOffsetFromRect);
-
   WebRenderCommandsResult CreateWebRenderCommands(
       mozilla::wr::DisplayListBuilder& aBuilder,
       mozilla::wr::IpcResourceUpdateQueue& aResources,
@@ -180,63 +177,87 @@ class nsDisplayTextOverflowMarker final : public nsPaintedDisplayItem {
   RefPtr<gfxTextRun> mTextRun;  // precached textrun, if available
 };
 
-static void PaintTextShadowCallback(
-    gfxContext* aCtx, mozilla::image::imgDrawingParams& aImgParams,
-    const nsPoint& aShadowOffset, const nscolor& aShadowColor, void* aData) {
-  reinterpret_cast<nsDisplayTextOverflowMarker*>(aData)->PaintTextToContext(
-      aCtx, aImgParams, aShadowOffset);
-}
+namespace {
+struct MarkerPaintData {
+  nsIFrame* mFrame;
+  const nsRect& mRect;
+  nscoord mAscent;
+  const nsAtom* mString;
+  gfxTextRun* mTextRun;
+};
+}  // namespace
 
-void nsDisplayTextOverflowMarker::Paint(nsDisplayListBuilder* aBuilder,
-                                        gfxContext* aCtx) {
-  nscolor foregroundColor =
-      nsLayoutUtils::GetTextColor(mFrame, &nsStyleText::mWebkitTextFillColor);
-  imgDrawingParams imgParams(aBuilder->GetImageDecodeFlags());
-
-  // Paint the text-shadows for the overflow marker
-  nsLayoutUtils::PaintTextShadow(mFrame, aCtx, imgParams, mRect,
-                                 GetPaintRect(aBuilder, aCtx), foregroundColor,
-                                 PaintTextShadowCallback, (void*)this);
-  aCtx->SetColor(gfx::sRGBColor::FromABGR(foregroundColor));
-  PaintTextToContext(aCtx, imgParams, nsPoint(0, 0));
-}
-
-void nsDisplayTextOverflowMarker::PaintTextToContext(
-    gfxContext* aCtx, imgDrawingParams& aImgParams,
-    const nsPoint& aOffsetFromRect) {
-  WritingMode wm = mFrame->GetWritingMode();
-  nsPoint pt(mRect.x, mRect.y);
+static void PaintMarkerText(gfxContext* aCtx, const MarkerPaintData& aData,
+                            image::imgDrawingParams& aImgParams,
+                            const nsPoint& aOffsetFromRect) {
+  nsIFrame* frame = aData.mFrame;
+  WritingMode wm = frame->GetWritingMode();
+  nsPoint pt(aData.mRect.x, aData.mRect.y);
   if (wm.IsVertical()) {
     if (wm.IsVerticalLR()) {
-      pt.x = NSToCoordFloor(
-          nsLayoutUtils::GetMaybeSnappedBaselineX(mFrame, aCtx, pt.x, mAscent));
+      pt.x = NSToCoordFloor(nsLayoutUtils::GetMaybeSnappedBaselineX(
+          frame, aCtx, pt.x, aData.mAscent));
     } else {
       pt.x = NSToCoordFloor(nsLayoutUtils::GetMaybeSnappedBaselineX(
-          mFrame, aCtx, pt.x + mRect.width, -mAscent));
+          frame, aCtx, pt.x + aData.mRect.width, -aData.mAscent));
     }
   } else {
-    pt.y = NSToCoordFloor(
-        nsLayoutUtils::GetMaybeSnappedBaselineY(mFrame, aCtx, pt.y, mAscent));
+    pt.y = NSToCoordFloor(nsLayoutUtils::GetMaybeSnappedBaselineY(
+        frame, aCtx, pt.y, aData.mAscent));
   }
   pt += aOffsetFromRect;
 
-  if (mTextRun) {
+  if (aData.mTextRun) {
     gfx::Point gfxPt(pt.x, pt.y);
-    auto* paletteValueSet = mFrame->PresContext()->GetFontPaletteValueSet();
-    mTextRun->Draw(gfxTextRun::Range(mTextRun), gfxPt,
-                   gfxTextRun::DrawParams(aCtx, paletteValueSet), aImgParams);
+    auto* paletteValueSet = frame->PresContext()->GetFontPaletteValueSet();
+    aData.mTextRun->Draw(gfxTextRun::Range(aData.mTextRun), gfxPt,
+                         gfxTextRun::DrawParams(aCtx, paletteValueSet),
+                         aImgParams);
     return;
   }
 
-  if (!mString) [[unlikely]] {
+  if (!aData.mString) [[unlikely]] {
     // Text-run allocation might've failed, in which case well...
     return;
   }
 
   RefPtr<nsFontMetrics> fm =
-      nsLayoutUtils::GetInflatedFontMetricsForFrame(mFrame);
-  nsDependentAtomString str16(mString.get());
-  nsLayoutUtils::DrawString(mFrame, *fm, aCtx, str16.get(), str16.Length(), pt);
+      nsLayoutUtils::GetInflatedFontMetricsForFrame(frame);
+  nsDependentAtomString str16(aData.mString);
+  nsLayoutUtils::DrawString(frame, *fm, aCtx, str16.get(), str16.Length(), pt);
+}
+
+static void PaintTextShadowCallback(gfxContext* aCtx,
+                                    image::imgDrawingParams& aImgParams,
+                                    const nsPoint& aShadowOffset,
+                                    const nscolor& aShadowColor, void* aData) {
+  PaintMarkerText(aCtx, *static_cast<const MarkerPaintData*>(aData), aImgParams,
+                  aShadowOffset);
+}
+
+/* static */
+void TextOverflow::PaintMarker(gfxContext& aCtx, nsIFrame* aBlock,
+                               const nsRect& aRect, nscoord aAscent,
+                               const nsAtom* aString, gfxTextRun* aTextRun,
+                               const nsRect& aDirtyRect, uint32_t aImageFlags) {
+  nscolor foregroundColor =
+      nsLayoutUtils::GetTextColor(aBlock, &nsStyleText::mWebkitTextFillColor);
+  image::imgDrawingParams imgParams(aImageFlags);
+  const MarkerPaintData data{aBlock, aRect, aAscent, aString, aTextRun};
+
+  // Paint the text-shadows for the overflow marker
+  nsLayoutUtils::PaintTextShadow(aBlock, &aCtx, imgParams, aRect, aDirtyRect,
+                                 foregroundColor, PaintTextShadowCallback,
+                                 const_cast<MarkerPaintData*>(&data));
+  aCtx.SetColor(gfx::sRGBColor::FromABGR(foregroundColor));
+  PaintMarkerText(&aCtx, data, imgParams, nsPoint(0, 0));
+}
+
+void nsDisplayTextOverflowMarker::Paint(nsDisplayListBuilder* aBuilder,
+                                        gfxContext* aCtx) {
+  TextOverflow::PaintMarker(*aCtx, mFrame, mRect, mAscent, mString.get(),
+                            mTextRun.get(), GetPaintRect(aBuilder, aCtx),
+                            aBuilder->GetImageDecodeFlags());
 }
 
 WebRenderCommandsResult nsDisplayTextOverflowMarker::CreateWebRenderCommands(
@@ -268,12 +289,10 @@ WebRenderCommandsResult nsDisplayTextOverflowMarker::CreateWebRenderCommands(
   return Ok();
 }
 
-TextOverflow::TextOverflow(nsDisplayListBuilder* aBuilder,
-                           nsBlockFrame* aBlockFrame)
+TextOverflow::TextOverflow(nsBlockFrame* aBlockFrame)
     : mContentArea(aBlockFrame->GetWritingMode(),
                    aBlockFrame->GetContentRectRelativeToSelf(),
                    aBlockFrame->GetSize()),
-      mBuilder(aBuilder),
       mBlock(aBlockFrame),
       mScrollContainerFrame(
           nsLayoutUtils::GetScrollContainerFrameFor(aBlockFrame)),
@@ -333,8 +352,16 @@ UniquePtr<TextOverflow> TextOverflow::WillProcessLines(
     nsDisplayListBuilder* aBuilder, nsBlockFrame* aBlockFrame) {
   // Ignore text-overflow and -webkit-line-clamp for event and frame visibility
   // processing.
-  if (aBuilder->IsForEventDelivery() || aBuilder->IsForFrameVisibility() ||
-      !CanHaveOverflowMarkers(aBlockFrame)) {
+  if (aBuilder->IsForEventDelivery() || aBuilder->IsForFrameVisibility()) {
+    return nullptr;
+  }
+  return WillProcessLines(aBlockFrame);
+}
+
+/* static */
+UniquePtr<TextOverflow> TextOverflow::WillProcessLines(
+    nsBlockFrame* aBlockFrame) {
+  if (!CanHaveOverflowMarkers(aBlockFrame)) {
     return nullptr;
   }
   ScrollContainerFrame* scrollContainerFrame =
@@ -343,7 +370,7 @@ UniquePtr<TextOverflow> TextOverflow::WillProcessLines(
     // If the APZ is actively scrolling this, don't bother with markers.
     return nullptr;
   }
-  return UniquePtr<TextOverflow>(new TextOverflow(aBuilder, aBlockFrame));
+  return UniquePtr<TextOverflow>(new TextOverflow(aBlockFrame));
 }
 
 void TextOverflow::ExamineFrameSubtree(nsIFrame* aFrame,
@@ -675,11 +702,26 @@ LogicalRect TextOverflow::ExamineLineFrames(nsLineBox* aLine,
   return nonSnappedContentArea;
 }
 
-void TextOverflow::ProcessLine(const nsDisplayListSet& aLists, nsLineBox* aLine,
+void TextOverflow::ProcessLine(nsDisplayListBuilder* aBuilder,
+                               const nsDisplayListSet& aLists, nsLineBox* aLine,
                                uint32_t aLineNumber) {
+  Maybe<LineResult> result = AnalyzeLine(aLine, aLineNumber);
+  if (!result) {
+    return;
+  }
+  // Clip and remove display items as needed at the final marker edges.
+  nsDisplayList* lists[] = {aLists.Content(), aLists.PositionedDescendants()};
+  for (auto& list : lists) {
+    PruneDisplayListContents(aBuilder, list, *result);
+  }
+  AppendMarkerItems(aBuilder, *result);
+}
+
+auto TextOverflow::AnalyzeLine(nsLineBox* aLine, uint32_t aLineNumber)
+    -> Maybe<LineResult> {
   if (mIStart.mTextOverflowStyle->IsClip() &&
       mIEnd.mTextOverflowStyle->IsClip() && !aLine->HasLineClampEllipsis()) {
-    return;
+    return Nothing();
   }
 
   mIStart.Reset();
@@ -695,14 +737,14 @@ void TextOverflow::ProcessLine(const nsDisplayListSet& aLists, nsLineBox* aLine,
   }
   mIEnd.mActive = !mIEnd.IsIEndSuppressed();
 
-  FrameHashtable framesToHide(64);
+  Maybe<LineResult> result(std::in_place, LogicalRect(mBlockWM));
   AlignmentEdges alignmentEdges;
   const LogicalRect contentArea =
-      ExamineLineFrames(aLine, &framesToHide, &alignmentEdges);
+      ExamineLineFrames(aLine, &result->mFramesToHide, &alignmentEdges);
   bool needIStart = mIStart.IsNeeded();
   bool needIEnd = mIEnd.IsNeeded();
   if (!needIStart && !needIEnd) {
-    return;
+    return Nothing();
   }
   NS_ASSERTION(!mIStart.IsIStartSuppressed() || !needIStart,
                "left marker when not needed");
@@ -744,57 +786,68 @@ void TextOverflow::ProcessLine(const nsDisplayListSet& aLists, nsLineBox* aLine,
     }
   }
 
-  // Clip and remove display items as needed at the final marker edges.
-  nsDisplayList* lists[] = {aLists.Content(), aLists.PositionedDescendants()};
-  for (auto& list : lists) {
-    PruneDisplayListContents(list, framesToHide, insideMarkersArea);
-  }
+  result->mInsideMarkersArea = insideMarkersArea;
+  result->mClipIStart = mIStart.IsNeeded();
+  result->mClipIEnd = mIEnd.IsNeeded();
   CreateMarkers(aLine, needIStart, needIEnd, insideMarkersArea, contentArea,
-                aLineNumber);
+                aLineNumber, *result);
   if (prevIEnd) {
     // Restore previous mIEnd since we've painted the block ellipsis and may
     // need the text-overflow marker for subsequent lines.
     mIEnd = prevIEnd.extract();
   }
+  return result;
 }
 
-void TextOverflow::PruneDisplayListContents(
-    nsDisplayList* aList, const FrameHashtable& aFramesToHide,
-    const LogicalRect& aInsideMarkersArea) {
+bool TextOverflow::IsHidden(const LineResult& aResult, nsIFrame* aFrame) const {
+  return IsFrameDescendantOfAny(aFrame, aResult.mFramesToHide, mBlock);
+}
+
+bool TextOverflow::IsInBlock(nsIFrame* aFrame) const {
+  return GetSelfOrNearestBlock(aFrame) == mBlock;
+}
+
+void TextOverflow::GetTextVisEdges(const LineResult& aResult, nsIFrame* aFrame,
+                                   nscoord* aVisIStartEdge,
+                                   nscoord* aVisIEndEdge) const {
+  LogicalRect rect = GetLogicalScrollableOverflowRectRelativeToBlock(aFrame);
+  const LogicalRect& area = aResult.mInsideMarkersArea;
+  if (aResult.mClipIStart) {
+    nscoord istart = area.IStart(mBlockWM) - rect.IStart(mBlockWM);
+    if (istart > 0) {
+      *(mBlockWM.IsBidiLTR() ? aVisIStartEdge : aVisIEndEdge) = istart;
+    }
+  }
+  if (aResult.mClipIEnd) {
+    nscoord iend = rect.IEnd(mBlockWM) - area.IEnd(mBlockWM);
+    if (iend > 0) {
+      *(mBlockWM.IsBidiLTR() ? aVisIEndEdge : aVisIStartEdge) = iend;
+    }
+  }
+}
+
+void TextOverflow::PruneDisplayListContents(nsDisplayListBuilder* aBuilder,
+                                            nsDisplayList* aList,
+                                            const LineResult& aResult) {
   for (nsDisplayItem* item : aList->TakeItems()) {
     nsIFrame* itemFrame = item->Frame();
-    if (IsFrameDescendantOfAny(itemFrame, aFramesToHide, mBlock)) {
-      item->Destroy(mBuilder);
+    if (IsHidden(aResult, itemFrame)) {
+      item->Destroy(aBuilder);
       continue;
     }
 
     nsDisplayList* wrapper = item->GetSameCoordinateSystemChildren();
     if (wrapper) {
-      if (!itemFrame || GetSelfOrNearestBlock(itemFrame) == mBlock) {
-        PruneDisplayListContents(wrapper, aFramesToHide, aInsideMarkersArea);
+      if (!itemFrame || IsInBlock(itemFrame)) {
+        PruneDisplayListContents(aBuilder, wrapper, aResult);
       }
     }
 
     nsDisplayText* textItem =
         itemFrame ? nsDisplayText::CheckCast(item) : nullptr;
-    if (textItem && GetSelfOrNearestBlock(itemFrame) == mBlock) {
-      LogicalRect rect =
-          GetLogicalScrollableOverflowRectRelativeToBlock(itemFrame);
-      if (mIStart.IsNeeded()) {
-        nscoord istart =
-            aInsideMarkersArea.IStart(mBlockWM) - rect.IStart(mBlockWM);
-        if (istart > 0) {
-          (mBlockWM.IsBidiLTR() ? textItem->VisIStartEdge()
-                                : textItem->VisIEndEdge()) = istart;
-        }
-      }
-      if (mIEnd.IsNeeded()) {
-        nscoord iend = rect.IEnd(mBlockWM) - aInsideMarkersArea.IEnd(mBlockWM);
-        if (iend > 0) {
-          (mBlockWM.IsBidiLTR() ? textItem->VisIEndEdge()
-                                : textItem->VisIStartEdge()) = iend;
-        }
-      }
+    if (textItem && IsInBlock(itemFrame)) {
+      GetTextVisEdges(aResult, itemFrame, &textItem->VisIStartEdge(),
+                      &textItem->VisIEndEdge());
     }
 
     aList->AppendToTop(item);
@@ -896,45 +949,49 @@ void TextOverflow::CreateMarkers(const nsLineBox* aLine, bool aCreateIStart,
                                  bool aCreateIEnd,
                                  const LogicalRect& aInsideMarkersArea,
                                  const LogicalRect& aContentArea,
-                                 uint32_t aLineNumber) {
+                                 uint32_t aLineNumber, LineResult& aResult) {
   if (!mBlock->IsVisibleForPainting()) {
     return;
   }
 
-  if (aCreateIStart) {
-    DisplayListClipState::AutoSaveRestore clipState(mBuilder);
+  const nsRect contentArea = aContentArea.GetPhysicalRect(mBlockWM, mBlockSize);
+  auto addMarker = [&](const LogicalRect& aMarkerRect, const Marker& aMarker,
+                       uint32_t aIndex) {
+    LineMarker& marker = *aResult.mMarkers.AppendElement();
+    marker.mRect = aMarkerRect.GetPhysicalRect(mBlockWM, mBlockSize);
+    marker.mClip = ClipMarker(contentArea, marker.mRect);
+    marker.mAscent = aLine->GetLogicalAscent();
+    marker.mString = aMarker.String();
+    marker.mTextRun = aMarker.IsEllipsis() ? GetEllipsisTextRun() : nullptr;
+    marker.mIndex = aIndex;
+  };
 
+  if (aCreateIStart) {
     LogicalRect markerLogicalRect(
         mBlockWM, aInsideMarkersArea.IStart(mBlockWM) - mIStart.mIntrinsicISize,
         aLine->BStart(), mIStart.mIntrinsicISize, aLine->BSize());
-    nsPoint offset = mBuilder->ToReferenceFrame(mBlock);
-    nsRect markerRect =
-        markerLogicalRect.GetPhysicalRect(mBlockWM, mBlockSize) + offset;
-    ClipMarker(aContentArea.GetPhysicalRect(mBlockWM, mBlockSize) + offset,
-               markerRect, clipState);
-
-    mMarkerList.AppendNewToTopWithIndex<nsDisplayTextOverflowMarker>(
-        mBuilder, mBlock, /* aIndex = */ (aLineNumber << 1) + 0, markerRect,
-        aLine->GetLogicalAscent(), mIStart.String(),
-        mIStart.IsEllipsis() ? GetEllipsisTextRun() : nullptr);
+    addMarker(markerLogicalRect, mIStart, (aLineNumber << 1) + 0);
   }
 
   if (aCreateIEnd) {
-    DisplayListClipState::AutoSaveRestore clipState(mBuilder);
-
     LogicalRect markerLogicalRect(mBlockWM, aInsideMarkersArea.IEnd(mBlockWM),
                                   aLine->BStart(), mIEnd.mIntrinsicISize,
                                   aLine->BSize());
-    nsPoint offset = mBuilder->ToReferenceFrame(mBlock);
-    nsRect markerRect =
-        markerLogicalRect.GetPhysicalRect(mBlockWM, mBlockSize) + offset;
-    ClipMarker(aContentArea.GetPhysicalRect(mBlockWM, mBlockSize) + offset,
-               markerRect, clipState);
+    addMarker(markerLogicalRect, mIEnd, (aLineNumber << 1) + 1);
+  }
+}
 
+void TextOverflow::AppendMarkerItems(nsDisplayListBuilder* aBuilder,
+                                     const LineResult& aResult) {
+  const nsPoint offset = aBuilder->ToReferenceFrame(mBlock);
+  for (const LineMarker& marker : aResult.mMarkers) {
+    DisplayListClipState::AutoSaveRestore clipState(aBuilder);
+    if (marker.mClip) {
+      clipState.ClipContentDescendants(*marker.mClip + offset);
+    }
     mMarkerList.AppendNewToTopWithIndex<nsDisplayTextOverflowMarker>(
-        mBuilder, mBlock, /* aIndex = */ (aLineNumber << 1) + 1, markerRect,
-        aLine->GetLogicalAscent(), mIEnd.String(),
-        mIEnd.IsEllipsis() ? GetEllipsisTextRun() : nullptr);
+        aBuilder, mBlock, marker.mIndex, marker.mRect + offset, marker.mAscent,
+        marker.mString, marker.mTextRun);
   }
 }
 
