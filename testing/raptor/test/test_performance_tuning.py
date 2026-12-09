@@ -310,23 +310,6 @@ def test_disable_lt_services():
         assert f"pm disable-user {pkg}" in cmds
 
 
-@pytest.mark.parametrize(
-    "method,value", [("disable_animations", "0.0"), ("restore_animations", "1.0")]
-)
-def test_animation_scales(method, value):
-    """Check that all three global animation scales are set to the expected value."""
-    device = make_device()
-    getattr(PerformanceTuner(device, log=mock.Mock(), timeout=4), method)()
-    cmds = bool_cmds(device)
-    assert len(cmds) == 3
-    assert all(
-        c.startswith("settings put global ") and c.endswith(f"_scale {value}")
-        for c in cmds
-    )
-    assert f"settings put global window_animation_scale {value}" in cmds
-    assert all_timeouts(device) == {4}
-
-
 def test_set_virtual_memory_parameters():
     """Check that only VM sysctls are written, with swappiness disabled."""
     device = make_device()

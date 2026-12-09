@@ -46,7 +46,6 @@ class FrameworkGatherer:
         self._test_list = {}
         self._descriptions = {}
         self._manifest_path = ""
-        self._manifest = None
         self.script_infos = {}
         self._task_list = {}
         self._task_match_pattern = re.compile(r"([\w\W]*/[pgo|opt]*)-([\w\W]*)")

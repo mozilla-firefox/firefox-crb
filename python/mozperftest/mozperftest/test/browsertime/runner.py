@@ -95,12 +95,6 @@ class BrowsertimeRunner(NodeRunner):
         self.get_binary_path = mach_cmd.get_binary_path
 
     @property
-    def artifact_cache_path(self):
-        """Downloaded artifacts will be kept here."""
-        # The convention is $MOZBUILD_STATE_PATH/cache/$FEATURE.
-        return Path(self._mach_context.state_dir, "cache", "browsertime")
-
-    @property
     def browsertime_src_root(self):
         """Root location of browsertime source code and config"""
 

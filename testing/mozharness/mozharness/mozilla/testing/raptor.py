@@ -788,9 +788,6 @@ class Raptor(TestingMixin, MercurialScript, CodeCoverageMixin, AndroidMixin):
                 self.app_name = self.binary_path
 
         self.installer_url = self.config.get("installer_url")
-        self.raptor_json_url = self.config.get("raptor_json_url")
-        self.raptor_json = self.config.get("raptor_json")
-        self.raptor_json_config = self.config.get("raptor_json_config")
         self.repo_path = self.config.get("repo_path")
         self.obj_path = self.config.get("obj_path")
         self.mozbuild_path = self.config.get("mozbuild_path")

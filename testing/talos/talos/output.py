@@ -228,18 +228,6 @@ class Output:
         raise NotImplementedError("Abstract base class")
 
     @classmethod
-    def shortName(cls, name):
-        """short name for counters"""
-        names = {"% Processor Time": "%cpu", "XRes": "xres"}
-        return names.get(name, name)
-
-    @classmethod
-    def isMemoryMetric(cls, resultName):
-        """returns if the result is a memory metric"""
-        memory_metric = ["xres"]  # measured in bytes
-        return bool([i for i in memory_metric if i in resultName])
-
-    @classmethod
     def JS_Metric(cls, val_list):
         """kraken benchmark score: sum of the subtest values"""
         results = [i for i, j in val_list]

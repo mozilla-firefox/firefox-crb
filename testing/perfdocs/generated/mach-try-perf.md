@@ -449,9 +449,6 @@ class BasePerfComparator:
         :param extra_args list: A list of extra arguments to pass to the try tasks.
         """
 
-    def teardown_new_revision(self):
-        """Teardown the new run/revision setup."""
-
     def teardown(self):
         """Teardown for failures.
 

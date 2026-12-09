@@ -599,10 +599,6 @@ class ScriptInfo(defaultdict):
     def __missing__(self, key):
         return "N/A"
 
-    @classmethod
-    def detect_type(cls, path):
-        return cls(path).script_type
-
     def update_args(self, **args):
         """Updates arguments with options from the script."""
         from mozperftest.utils import simple_platform

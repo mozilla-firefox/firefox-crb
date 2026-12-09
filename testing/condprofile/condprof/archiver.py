@@ -3,25 +3,12 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 """Helper to create tarballs."""
 
-import copy
 import glob
 import tarfile
 from pathlib import Path
 
 from condprof import progress
 from condprof.util import TASK_CLUSTER
-
-
-def _tarinfo2mem(tar, tarinfo):
-    metadata = copy.copy(tarinfo)
-    try:
-        data = tar.extractfile(tarinfo)
-        if data is not None:
-            data = data.read()
-    except Exception:
-        data = None
-
-    return metadata, data
 
 
 class Archiver:
@@ -82,10 +69,3 @@ class Archiver:
                         bar.show(bar.last_progress + 1)
 
         return archive
-
-    def _read_tar(self, filename):
-        files = {}
-        with tarfile.open(filename, "r:gz") as tar:
-            for tarinfo in tar:
-                files[tarinfo.name] = _tarinfo2mem(tar, tarinfo)
-        return files
