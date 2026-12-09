@@ -134,12 +134,20 @@ class DefaultDownloadFileUtils(
         }
     }
 
-    override fun findDownloadFileUri(fileName: String?, directoryPath: String): Uri? {
+    override fun findDownloadFileUri(fileName: String?, directoryPath: String): Uri? =
+        findDownloadFileUri(fileName, directoryPath, includePending = false)
+
+    /**
+     * Same as [findDownloadFileUri], but [includePending] also matches MediaStore entries still marked as IS_PENDING,
+     * like the partial file of an interrupted download.
+     */
+    @VisibleForTesting
+    internal fun findDownloadFileUri(fileName: String?, directoryPath: String, includePending: Boolean): Uri? {
         if (fileName == null) return null
 
         return try {
             if (directoryPath.isDefaultDownloadDirectory()) {
-                findInDefaultDownloadDirectory(fileName, directoryPath)
+                findInDefaultDownloadDirectory(fileName, directoryPath, includePending)
             } else {
                 findFileInSafDirectory(directoryPath, fileName)
             }
@@ -215,7 +223,7 @@ class DefaultDownloadFileUtils(
         var currentFileName = createFileName(baseFileName, fileExtension)
         var copyVersionNumber = 1
 
-        while (fileExists(directoryPath, currentFileName)) {
+        while (findDownloadFileUri(currentFileName, directoryPath, includePending = true) != null) {
             currentFileName = createFileName(baseFileName, copyVersionNumber++, fileExtension)
         }
 
@@ -227,7 +235,7 @@ class DefaultDownloadFileUtils(
         fileName: String?,
         directoryPath: String,
     ): Boolean {
-        val fileUri = findDownloadFileUri(fileName, directoryPath) ?: return false
+        val fileUri = findDownloadFileUri(fileName, directoryPath, includePending = true) ?: return false
 
         return try {
             if (DocumentsContract.isDocumentUri(context, fileUri)) {
@@ -378,11 +386,16 @@ class DefaultDownloadFileUtils(
     }
 
     @VisibleForTesting
-    internal fun findInDefaultDownloadDirectory(fileName: String, directoryPath: String): Uri? {
+    internal fun findInDefaultDownloadDirectory(
+        fileName: String,
+        directoryPath: String,
+        includePending: Boolean = false,
+    ): Uri? {
         val mediaStoreUri =
             context.contentResolver.findFileInMediaStore(
                 collection = downloadsCollectionUri,
                 fileName = fileName,
+                includePending = includePending,
             )
 
         if (mediaStoreUri == null) {
