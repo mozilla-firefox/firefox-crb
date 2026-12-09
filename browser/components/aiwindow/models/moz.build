@@ -29,6 +29,7 @@ MOZ_SRC_FILES += [
     "IntentClassifier.sys.mjs",
     "ManageTabs.sys.mjs",
     "Message.sys.mjs",
+    "NLManageMemories.sys.mjs",
     "openAIEngine.sys.mjs",
     "PreferencesNavMap.sys.mjs",
     "PromptLoader.sys.mjs",
