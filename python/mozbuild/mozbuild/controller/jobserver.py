@@ -11,6 +11,11 @@ only recipe lines that Make treats as recursive reach the jobserver, so Make 4.4
 and later get a named pipe, which every child can open. The standard library
 cannot create a named semaphore on Windows, so `_semaphore` calls
 `CreateSemaphoreW` through `ctypes`.
+
+With `MOZ_SHARED_JOBSERVER` set, the builds that share a mozbuild state
+directory draw their tokens from one `SharedPool`. Each build still has its own
+jobserver, which starts empty, and a thread moves tokens between it and the
+pool.
 """
 
 import os
@@ -19,10 +24,17 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import uuid
 from contextlib import ExitStack, contextmanager
+from types import SimpleNamespace
+
+from mach.util import get_state_dir
+from mozfile import json
 
 from ..base import split_job_flags
+from ..util import cpu_count
 
 
 def make_version(make):
@@ -38,7 +50,7 @@ def make_version(make):
 
 
 @contextmanager
-def _semaphore(jobs):
+def _semaphore(jobs, tokens):
     import ctypes
     from ctypes import wintypes
 
@@ -51,31 +63,42 @@ def _semaphore(jobs):
         wintypes.LPCWSTR,
     )
     kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel32.ReleaseSemaphore.argtypes = (
+        wintypes.HANDLE,
+        wintypes.LONG,
+        ctypes.c_void_p,
+    )
+    kernel32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    kernel32.WaitForSingleObject.restype = wintypes.DWORD
     name = f"gmake_semaphore_{os.getpid()}_{uuid.uuid4().hex}"
-    handle = kernel32.CreateSemaphoreW(None, jobs - 1, jobs - 1, name)
+    handle = kernel32.CreateSemaphoreW(None, tokens, jobs - 1, name)
     if not handle:
         raise ctypes.WinError(ctypes.get_last_error())
     try:
-        yield name
+        yield SimpleNamespace(
+            auth=name,
+            take=lambda: kernel32.WaitForSingleObject(handle, 0) == 0,
+            put=lambda: kernel32.ReleaseSemaphore(handle, 1, None),
+        )
     finally:
         kernel32.CloseHandle(handle)
 
 
 @contextmanager
-def _pipe(jobs):
+def _pipe(jobs, tokens):
     read, write = os.pipe()
     try:
-        os.write(write, b"+" * (jobs - 1))
+        os.write(write, b"+" * tokens)
         os.set_inheritable(read, True)
         os.set_inheritable(write, True)
-        yield f"{read},{write}"
+        yield SimpleNamespace(auth=f"{read},{write}")
     finally:
         os.close(read)
         os.close(write)
 
 
 @contextmanager
-def _fifo(jobs):
+def _fifo(jobs, tokens):
     tmpdir = tempfile.mkdtemp(prefix="jobserver")
     path = os.path.join(tmpdir, "fifo")
     try:
@@ -87,10 +110,207 @@ def _fifo(jobs):
             stack.callback(os.close, read)
             write = os.open(path, os.O_WRONLY | os.O_NONBLOCK)
             stack.callback(os.close, write)
-            os.write(write, b"+" * (jobs - 1))
-            yield f"fifo:{path}"
+            os.write(write, b"+" * tokens)
+
+            def take():
+                try:
+                    return bool(os.read(read, 1))
+                except BlockingIOError:
+                    return False
+
+            yield SimpleNamespace(
+                auth=f"fifo:{path}", take=take, put=lambda: os.write(write, b"+")
+            )
     finally:
         shutil.rmtree(tmpdir)
+
+
+def _try_lock(fd):
+    if sys.platform == "win32":
+        import msvcrt
+
+        os.lseek(fd, 0, os.SEEK_SET)
+        try:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        except OSError:
+            return False
+        return True
+    import fcntl
+
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    return True
+
+
+def _unlock(fd):
+    if sys.platform == "win32":
+        import msvcrt
+
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+
+        fcntl.flock(fd, fcntl.LOCK_UN)
+
+
+class SharedPool:
+    """Job tokens shared by the builds that use the same directory.
+
+    `ledger.json` records how many tokens each build holds. Each build locks its
+    own file in `holders` for as long as it runs. The operating system drops
+    that lock when the process exits, so the next ledger update returns the
+    tokens of a build that died.
+    """
+
+    def __init__(self, path, size):
+        self.path = path
+        self.size = size
+        self.id = f"{os.getpid()}-{uuid.uuid4().hex}"
+        self._holders = os.path.join(path, "holders")
+        self._fd = None
+
+    def __enter__(self):
+        os.makedirs(self._holders, exist_ok=True)
+        with self._ledger():
+            self._fd = os.open(
+                os.path.join(self._holders, self.id), os.O_RDWR | os.O_CREAT, 0o600
+            )
+            if not _try_lock(self._fd):
+                os.close(self._fd)
+                raise OSError(f"could not lock jobserver holder {self.id}")
+        return self
+
+    def __exit__(self, *exc_info):
+        with self._ledger() as held:
+            held.pop(self.id, None)
+            _unlock(self._fd)
+            os.close(self._fd)
+            os.remove(os.path.join(self._holders, self.id))
+
+    def acquire(self):
+        with self._ledger() as held:
+            if sum(held.values()) >= self.size:
+                return False
+            held[self.id] = held.get(self.id, 0) + 1
+            return True
+
+    def release(self):
+        with self._ledger() as held:
+            if held.get(self.id, 0) > 1:
+                held[self.id] -= 1
+            else:
+                held.pop(self.id, None)
+
+    def holdings(self):
+        with self._ledger() as held:
+            return dict(held)
+
+    def _alive(self, holder):
+        if holder == self.id:
+            return True
+        path = os.path.join(self._holders, holder)
+        try:
+            fd = os.open(path, os.O_RDWR)
+        except FileNotFoundError:
+            return False
+        try:
+            if not _try_lock(fd):
+                return True
+            _unlock(fd)
+        finally:
+            os.close(fd)
+        os.remove(path)
+        return False
+
+    @contextmanager
+    def _ledger(self):
+        fd = os.open(
+            os.path.join(self.path, "ledger.lock"), os.O_RDWR | os.O_CREAT, 0o600
+        )
+        try:
+            while not _try_lock(fd):
+                time.sleep(0.005)
+            try:
+                ledger = os.path.join(self.path, "ledger.json")
+                try:
+                    with open(ledger, encoding="utf-8") as fh:
+                        held = json.load(fh)
+                except (FileNotFoundError, ValueError):
+                    held = {}
+                alive = {h for h in os.listdir(self._holders) if self._alive(h)}
+                held = {h: n for h, n in held.items() if h in alive}
+                yield held
+                with open(ledger, "w", encoding="utf-8") as fh:
+                    json.dump(held, fh)
+            finally:
+                _unlock(fd)
+        finally:
+            os.close(fd)
+
+
+class _Broker:
+    """Moves tokens between a build's jobserver and a `SharedPool`.
+
+    A token that a build's jobserver still holds after `IDLE_STEPS` steps goes
+    back to the pool, and the broker then waits `COOLDOWN_STEPS` steps before
+    taking another.
+    """
+
+    IDLE_STEPS = 2
+    COOLDOWN_STEPS = 25
+
+    def __init__(self, tokens, pool, limit):
+        self.tokens = tokens
+        self.pool = pool
+        self.limit = limit
+        self.held = 0
+        self.idle = 0
+        self.cooldown = 0
+
+    def step(self):
+        if self.tokens.take():
+            self.idle += 1
+            if self.idle < self.IDLE_STEPS:
+                self.tokens.put()
+                return
+            self.idle = 0
+            self.held -= 1
+            self.pool.release()
+            self.cooldown = self.COOLDOWN_STEPS
+            return
+        self.idle = 0
+        if self.cooldown:
+            self.cooldown -= 1
+        elif self.held < self.limit and self.pool.acquire():
+            self.tokens.put()
+            self.held += 1
+
+
+@contextmanager
+def _brokered(tokens, pool, limit, interval=0.02):
+    broker = _Broker(tokens, pool, limit)
+    stop = threading.Event()
+
+    def run():
+        while not stop.wait(interval):
+            broker.step()
+
+    thread = threading.Thread(target=run, name="jobserver", daemon=True)
+    thread.start()
+    try:
+        yield broker
+    finally:
+        stop.set()
+        thread.join()
+
+
+def shared_pool_path():
+    if os.environ.get("MOZ_SHARED_JOBSERVER") in (None, "", "0"):
+        return None
+    return os.path.join(get_state_dir(), "jobserver")
 
 
 def _server(version):
@@ -115,9 +335,18 @@ def jobserver(jobs, make=None):
     flags.append(f"-j{jobs}")
     with ExitStack() as stack:
         if jobs >= 2 and (not make or version >= (4, 2)):
+            server = _server(version)
+            pool = None
+            if server is not _pipe and (path := shared_pool_path()):
+                try:
+                    pool = stack.enter_context(SharedPool(path, cpu_count() - 1))
+                except OSError:
+                    pass
             try:
-                auth = stack.enter_context(_server(version)(jobs))
-                flags.append(f"--jobserver-auth={auth}")
+                tokens = stack.enter_context(server(jobs, 0 if pool else jobs - 1))
+                if pool:
+                    stack.enter_context(_brokered(tokens, pool, jobs - 1))
+                flags.append(f"--jobserver-auth={tokens.auth}")
             except OSError:
                 pass
         yield " ".join(flags) + sep + assignments
