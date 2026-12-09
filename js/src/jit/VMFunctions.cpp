@@ -1468,6 +1468,16 @@ void AssertValidObjectPtr(JSContext* cx, JSObject* obj) {
 #endif
 }
 
+void AssertValidOrNullObjectPtr(JSContext* cx, JSObject* obj) {
+  AutoUnsafeCallWithABI unsafe;
+#ifdef DEBUG
+  if (!obj) {
+    return;  // obj was a weak pointer whose target disappeared.
+  }
+#endif
+  AssertValidObjectPtr(cx, obj);
+}
+
 void AssertValidStringPtr(JSContext* cx, JSString* str) {
   AutoUnsafeCallWithABI unsafe;
 #ifdef DEBUG

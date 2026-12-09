@@ -8803,7 +8803,11 @@ void CodeGenerator::emitAssertGCThingResult(Register input,
     switch (type) {
       case MIRType::Object: {
         using Fn = void (*)(JSContext* cx, JSObject* obj);
-        masm.callWithABI<Fn, AssertValidObjectPtr>();
+        if (mir->isConstant() && mir->toConstant()->isWeak()) {
+          masm.callWithABI<Fn, AssertValidOrNullObjectPtr>();
+        } else {
+          masm.callWithABI<Fn, AssertValidObjectPtr>();
+        }
         break;
       }
       case MIRType::String: {

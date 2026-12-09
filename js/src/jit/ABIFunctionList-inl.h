@@ -127,6 +127,7 @@ namespace jit {
   _(js::jit::AssertSetObjectHash)                                              \
   _(js::jit::AssertValidBigIntPtr)                                             \
   _(js::jit::AssertValidObjectPtr)                                             \
+  _(js::jit::AssertValidOrNullObjectPtr)                                       \
   _(js::jit::AssertValidStringPtr)                                             \
   _(js::jit::AssertValidSymbolPtr)                                             \
   _(js::jit::AssertValidValue)                                                 \
