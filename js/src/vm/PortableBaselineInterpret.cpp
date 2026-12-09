@@ -2119,9 +2119,12 @@ uint64_t ICInterpretOps(uint64_t arg0, uint64_t arg1, ICStub* stub,
             FAIL_IC();
           }
         }
-        aobj->setDenseInitializedLength(initLength + 1);
+        // Initialize the new element before increasing the initialized
+        // length so that concurrent marking cannot observe an uninitialized
+        // element.
+        aobj->ensureDenseInitializedLength(initLength, 1);
+        aobj->setDenseElement(initLength, rhs);
         aobj->setLengthToInitializedLength();
-        aobj->initDenseElement(initLength, rhs);
         retValue = Int32Value(initLength + 1).asRawBits();
         PREDICT_RETURN();
         DISPATCH_CACHEOP();
