@@ -647,6 +647,27 @@ impl<'le> fmt::Debug for GeckoElement<'le> {
 }
 
 impl<'le> GeckoElement<'le> {
+    /// Whether this is the root of a WebVTT cue, the cue element with no cue
+    /// ancestor. The cue background box sits between the root and its nodes.
+    fn is_cue_root(&self) -> bool {
+        let is_cue =
+            |e: &Self| matches!(e.implemented_pseudo_element(), Some(PseudoElement::Cue(..)));
+        if !is_cue(self) {
+            return false;
+        }
+        let mut current = self.parent_element();
+        while let Some(parent) = current {
+            if !parent.in_native_anonymous_subtree() {
+                return true;
+            }
+            if is_cue(&parent) {
+                return false;
+            }
+            current = parent.parent_element();
+        }
+        true
+    }
+
     /// Gets the raw `ElementDataWrapper` for the element.
     #[inline(always)]
     pub fn get_data(&self) -> Option<&ElementDataWrapper> {
@@ -1049,8 +1070,10 @@ impl<'le> TElement for GeckoElement<'le> {
     }
 
     fn inheritance_parent(&self) -> Option<Self> {
+        // The WebVTT cue root inherits from the media element, and the cue
+        // nodes inside it from their parent node.
         if let Some(pseudo) = self.implemented_pseudo_element()
-            && !pseudo.is_element_backed()
+            && (!pseudo.is_element_backed() || self.is_cue_root())
         {
             return self.pseudo_element_originating_element();
         }
@@ -2049,7 +2072,7 @@ impl<'le> ::selectors::Element for GeckoElement<'le> {
     fn match_pseudo_element(
         &self,
         pseudo_selector: &PseudoElement,
-        _context: &mut MatchingContext<Self::Impl>,
+        context: &mut MatchingContext<Self::Impl>,
     ) -> bool {
         // TODO(emilio): I believe we could assert we are a pseudo-element and
         // match the proper pseudo-element, given how we rulehash the stuff
@@ -2058,6 +2081,19 @@ impl<'le> ::selectors::Element for GeckoElement<'le> {
             Some(pseudo) => pseudo,
             None => return false,
         };
+
+        // https://w3c.github.io/webvtt/#the-cue-pseudo-element
+        if let PseudoElement::Cue(..) = pseudo {
+            let PseudoElement::Cue(ref argument) = *pseudo_selector else {
+                return false;
+            };
+            return match argument.0 {
+                Some(ref list) => context.nest(|context| {
+                    selectors::matching::matches_selector_list(list, *self, context)
+                }),
+                None => self.is_cue_root(),
+            };
+        }
 
         pseudo.matches(pseudo_selector, self)
     }
@@ -2132,7 +2168,7 @@ impl<'le> ::selectors::Element for GeckoElement<'le> {
 
     #[inline]
     fn ignores_nth_child_selectors(&self) -> bool {
-        self.is_root_of_native_anonymous_subtree()
+        self.is_root_of_native_anonymous_subtree() || self.is_cue_root()
     }
 
     fn add_element_unique_hashes(&self, filter: &mut BloomFilter) -> bool {
