@@ -352,7 +352,10 @@ export class Conversation {
         bodyOrContent.tool_calls
       ) {
         msg.tool_calls = bodyOrContent.tool_calls;
-        msg.content = "";
+        msg.content = bodyOrContent.text ?? "";
+        if (bodyOrContent.reasoning_content) {
+          msg.reasoning_content = bodyOrContent.reasoning_content;
+        }
       }
 
       if (msg.role === "tool") {
@@ -397,7 +400,7 @@ export class Conversation {
    *
    * @param {AsyncIterable} stream
    * @param {Message} currentMessage
-   * @returns {Promise<{pendingToolCalls, fullResponseText, usage, finishReason, currentMessage}>}
+   * @returns {Promise<{pendingToolCalls, fullResponseText, fullReasoningText, usage, finishReason, currentMessage}>}
    *   `finishReason` is the stream's final `finish_reason`, or null if none
    *   arrived.
    */
@@ -405,6 +408,7 @@ export class Conversation {
     const parserState = createParserState();
     let pendingToolCalls = null;
     let fullResponseText = "";
+    let fullReasoningText = "";
     let usage = null;
     let finishReason = null;
 
@@ -413,6 +417,9 @@ export class Conversation {
       if (chunk.text) {
         fullResponseText += chunk.text;
         this.handleChunk(chunk.text, currentMessage, parserState);
+      }
+      if (chunk.reasoning) {
+        fullReasoningText += chunk.reasoning;
       }
       if (chunk?.toolCalls?.length) {
         pendingToolCalls = chunk.toolCalls;
@@ -431,6 +438,7 @@ export class Conversation {
     return {
       pendingToolCalls,
       fullResponseText,
+      fullReasoningText,
       usage,
       finishReason,
       currentMessage,
