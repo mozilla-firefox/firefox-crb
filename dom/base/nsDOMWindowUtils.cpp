@@ -387,6 +387,27 @@ nsDOMWindowUtils::SetImageAnimationMode(uint16_t aMode) {
 }
 
 NS_IMETHODIMP
+nsDOMWindowUtils::GetImageAnimationState(bool* aAnimating) {
+  NS_ENSURE_ARG_POINTER(aAnimating);
+  Document* doc = GetDocument();
+  if (!doc) {
+    return NS_ERROR_NOT_AVAILABLE;
+  }
+  *aAnimating = doc->GetImageAnimationState();
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+nsDOMWindowUtils::SetImageAnimationState(bool aAnimating) {
+  Document* doc = GetDocument();
+  if (!doc) {
+    return NS_ERROR_NOT_AVAILABLE;
+  }
+  doc->SetImageAnimationState(aAnimating);
+  return NS_OK;
+}
+
+NS_IMETHODIMP
 nsDOMWindowUtils::GetDocCharsetIsForced(bool* aIsForced) {
   *aIsForced = false;
 
