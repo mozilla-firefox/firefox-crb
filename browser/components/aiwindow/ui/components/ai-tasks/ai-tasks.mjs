@@ -44,16 +44,6 @@ const MONITOR_ACTIONS = {
   REQUEST_OPEN_URL: "RequestOpenUrl",
 };
 
-const WEEKDAYS = [
-  { value: 0, ftlId: "ai-tasks-alert-weekday-sunday" },
-  { value: 1, ftlId: "ai-tasks-alert-weekday-monday" },
-  { value: 2, ftlId: "ai-tasks-alert-weekday-tuesday" },
-  { value: 3, ftlId: "ai-tasks-alert-weekday-wednesday" },
-  { value: 4, ftlId: "ai-tasks-alert-weekday-thursday" },
-  { value: 5, ftlId: "ai-tasks-alert-weekday-friday" },
-  { value: 6, ftlId: "ai-tasks-alert-weekday-saturday" },
-];
-
 /**
  * AI Tasks component for displaying and managing tasks.
  *
@@ -573,7 +563,6 @@ export class AITasks extends MozLitElement {
               <monitors-display
                 .monitors=${this.monitors}
                 .scheduleTypes=${this._constants.SCHEDULE_TYPES}
-                .weekdays=${WEEKDAYS}
                 .canResume=${!this.isMaxMonitorsReached}
                 .activeLimit=${this._constants.TOTAL_NUM_MONITORS}
               ></monitors-display>

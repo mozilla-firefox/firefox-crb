@@ -25,6 +25,12 @@ import "chrome://browser/content/aiwindow/components/monitor-status-chip.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/smartwindow-chip.mjs";
 import { monitorErrorL10nId } from "chrome://browser/content/aiwindow/components/monitor-error-copy.mjs";
+import {
+  getCheckedAtFormat,
+  getTimeOptions,
+  getWeekdaysInLocaleOrder,
+  nextTimeOption,
+} from "chrome://browser/content/aiwindow/components/monitor-schedule.mjs";
 
 // What a finished check can say about the condition. A run that failed reports
 // neither met nor not-met: it never got to compare anything.
@@ -72,28 +78,6 @@ const SUGGESTING_ICON = "chrome://global/skin/icons/loading.svg";
 // How many of the drafts "Write it for me" wrote are sent along with a retry
 const MAX_PREVIOUS_DRAFTS = 3;
 
-// Check times offered by the create card in 30-minute increments
-const TIME_OPTIONS = Array.from({ length: 48 }, (_, i) => {
-  const hour24 = Math.floor(i / 2);
-  const minute = i % 2 ? 30 : 0;
-
-  // Create a date object with the specific time for localization
-  const timeDate = new Date();
-  timeDate.setHours(hour24, minute, 0, 0);
-
-  // Use toLocaleTimeString for locale-appropriate formatting
-  const label = timeDate.toLocaleTimeString(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  });
-
-  return {
-    value: `${String(hour24).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
-    label,
-  };
-});
-
 /**
  * Swaps a saved 'scheduleTime' ("HH:MM", with 'weekday' for weekly tasks) for
  * the 'time' timestamp DATETIME needs. It is built at render time so the time
@@ -120,37 +104,6 @@ export function resolveScheduleTime(args) {
   }
   return { ...rest, time: time.getTime() };
 }
-
-/**
- * Rounds the user's local time up to the nearest TIME_OPTIONS slot, giving the
- * time input a more useful default than always starting at 9:00. Seconds are
- * ignored, so 2:00:10 PM still yields 2:00 PM while 2:01 PM yields 2:30 PM.
- *
- * @param {Date} [now] - The time to round up from
- * @returns {string} An "HH:MM" value matching one of TIME_OPTIONS
- */
-function nextTimeOption(now = new Date()) {
-  const minutesSinceMidnight = now.getHours() * 60 + now.getMinutes();
-  const slot = Math.ceil(minutesSinceMidnight / 30);
-
-  // Wrap past the final 11:30 PM option back to midnight.
-  if (slot >= TIME_OPTIONS.length) {
-    return TIME_OPTIONS[0].value;
-  }
-
-  return TIME_OPTIONS[slot].value;
-}
-
-// Indexed by the weekday values used by the scheduler (0 = Sunday)
-const WEEKDAYS = [
-  { value: 0, ftlId: "ai-tasks-alert-weekday-sunday" },
-  { value: 1, ftlId: "ai-tasks-alert-weekday-monday" },
-  { value: 2, ftlId: "ai-tasks-alert-weekday-tuesday" },
-  { value: 3, ftlId: "ai-tasks-alert-weekday-wednesday" },
-  { value: 4, ftlId: "ai-tasks-alert-weekday-thursday" },
-  { value: 5, ftlId: "ai-tasks-alert-weekday-friday" },
-  { value: 6, ftlId: "ai-tasks-alert-weekday-saturday" },
-];
 
 /**
  * A single monitor card:
@@ -575,8 +528,10 @@ export class AgentMonitorItem extends MozLitElement {
     if (schedule) {
       this.checkFrequency = schedule.frequency ?? this.checkFrequency;
       this.scheduleTime = schedule.time ?? this.scheduleTime;
-      this.scheduleWeekday = schedule.weekday
-        ? Number(schedule.weekday)
+      // Chat cards store the weekday as a number, so 0 (Sunday) is valid.
+      const weekday = parseInt(schedule.weekday, 10);
+      this.scheduleWeekday = Number.isInteger(weekday)
+        ? weekday
         : this.scheduleWeekday;
     }
   }
@@ -1091,27 +1046,11 @@ export class AgentMonitorItem extends MozLitElement {
       return null;
     }
 
-    // Format the timestamp
-    const date = new Date(item.checkedAt);
-    const displayTime =
-      date.toLocaleDateString(undefined, {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      }) +
-      " - " +
-      date.toLocaleTimeString(undefined, {
-        hour: "numeric",
-        minute: "2-digit",
-        hour12: true,
-      });
-
     // A failed run has no comparison to report, so the badge says so and the
     // note explains the failure. resultExplanation holds the raw error message
     // for a failed run, so it is deliberately not shown to the user.
     if (item.status === "error") {
       return {
-        when: displayTime,
         resultState: RESULT_STATES.COULD_NOT_CHECK,
         note: "",
         noteL10nId: monitorErrorL10nId(item.errorCode),
@@ -1123,7 +1062,6 @@ export class AgentMonitorItem extends MozLitElement {
     // Handle conditionMet cases
     if (item.conditionMet) {
       return {
-        when: displayTime,
         resultState: RESULT_STATES.MET,
         note: item.resultExplanation || "",
         status: item.status,
@@ -1133,7 +1071,6 @@ export class AgentMonitorItem extends MozLitElement {
 
     // Handle condition not met
     return {
-      when: displayTime,
       resultState: RESULT_STATES.NOT_MET,
       note: item.resultExplanation || "",
       noteL10nId: item.resultExplanation
@@ -1149,6 +1086,7 @@ export class AgentMonitorItem extends MozLitElement {
     if (!historyItems.length) {
       return nothing;
     }
+    const checkedAtFormat = getCheckedAtFormat();
 
     return html`
       <div
@@ -1163,9 +1101,10 @@ export class AgentMonitorItem extends MozLitElement {
           if (!normalizedItem) {
             return nothing;
           }
+          const when = checkedAtFormat.format(new Date(item.checkedAt));
 
           return html`<div class="history-item">
-            <span class="when">${normalizedItem.when}</span>
+            <span class="when">${when}</span>
             <span
               class="condition-badge ${normalizedItem.resultState}"
               data-l10n-id=${RESULT_BADGE_L10N_IDS[normalizedItem.resultState]}
@@ -1264,7 +1203,7 @@ export class AgentMonitorItem extends MozLitElement {
         .value=${this.scheduleTime}
         @change=${this.#onScheduleTimeChange}
       >
-        ${TIME_OPTIONS.map(
+        ${getTimeOptions().map(
           opt =>
             html`<moz-option
               value=${opt.value}
@@ -1313,7 +1252,7 @@ export class AgentMonitorItem extends MozLitElement {
                   value=${this.scheduleWeekday}
                   @change=${this.#onWeekdayChange}
                 >
-                  ${WEEKDAYS.map(
+                  ${getWeekdaysInLocaleOrder().map(
                     day =>
                       html`<moz-option
                         value=${day.value}
