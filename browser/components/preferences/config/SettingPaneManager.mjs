@@ -19,6 +19,20 @@ export function friendlyPrefCategoryNameToInternalName(categoryName) {
   );
 }
 
+export function isNotificationsPaneEnabled() {
+  return (
+    Services.prefs.getBoolPref(
+      "browser.preferences.notifications-section.enabled",
+      false
+    ) &&
+    (Services.prefs.getBoolPref("browser.settings-redesign.enabled", false) ||
+      Services.prefs.getBoolPref(
+        "browser.settings-redesign.permissionsData.enabled",
+        false
+      ))
+  );
+}
+
 export const SettingPaneManager = {
   /** @type {Map<string, SettingPaneFullConfig>} */
   _data: new Map(),

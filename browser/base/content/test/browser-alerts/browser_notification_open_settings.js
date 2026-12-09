@@ -75,6 +75,30 @@ add_task(
   }
 );
 
+add_task(async function test_settingsOpen_observer_notifications_page() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.preferences.notifications-section.enabled", true]],
+  });
+  await BrowserTestUtils.withNewTab(
+    { gBrowser, url: "about:robots" },
+    async function dummyTabTask() {
+      let tabPromise = BrowserTestUtils.waitForNewTab(
+        gBrowser,
+        "about:preferences#notifications"
+      );
+      let principal =
+        Services.scriptSecurityManager.createContentPrincipalFromOrigin(
+          "https://example.com"
+        );
+      Services.obs.notifyObservers(principal, "notifications-open-settings");
+      let tab = await tabPromise;
+      ok(tab, "The Notifications page opened");
+      BrowserTestUtils.removeTab(tab);
+    }
+  );
+  await SpecialPowers.popPrefEnv();
+});
+
 add_task(async function test_settingsOpen_button() {
   info("Adding notification permission");
   await addNotificationPermission(notificationURL);

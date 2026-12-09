@@ -40,6 +40,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   MigrationUtils:
     "moz-src:///browser/components/migration/MigrationUtils.sys.mjs",
   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
+  isNotificationsPaneEnabled:
+    "chrome://browser/content/preferences/config/SettingPaneManager.mjs",
   OnboardingMessageProvider:
     "resource:///modules/asrouter/OnboardingMessageProvider.sys.mjs",
   PageDataService:
@@ -216,7 +218,11 @@ BrowserGlue.prototype = {
   observe: async function BG_observe(subject, topic, data) {
     switch (topic) {
       case "notifications-open-settings":
-        this._openPreferences("privacy-permissions").catch(console.error);
+        this._openPreferences(
+          lazy.isNotificationsPaneEnabled()
+            ? "notifications"
+            : "privacy-permissions"
+        ).catch(console.error);
         break;
       case "notifications-disable-when-closed":
         lazy.PushNotificationHelper.setEnabled(false);
