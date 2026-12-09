@@ -9371,6 +9371,10 @@ bool FunctionCompiler::emitCallBuiltinModuleFunc() {
     return false;
   }
 
+  if (inDeadCode()) {
+    return true;
+  }
+
   return callBuiltinModuleFunc(*builtinModuleFunc, params);
 }
 
