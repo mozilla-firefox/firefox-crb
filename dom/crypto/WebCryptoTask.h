@@ -149,6 +149,13 @@ class WebCryptoTask : public CancelableRunnable {
       const ObjectOrString& aUnwrappedKeyAlgorithm, bool aExtractable,
       const Sequence<nsString>& aKeyUsages);
 
+  static bool SupportsOperation(JSContext* aCx, const nsAString& aOperation,
+                                const ObjectOrString& aAlgorithm,
+                                const Nullable<uint32_t>& aLength);
+  static bool SupportsOperation(JSContext* aCx, const nsAString& aOperation,
+                                const ObjectOrString& aAlgorithm,
+                                const ObjectOrString& aAdditionalAlgorithm);
+
  protected:
   RefPtr<Promise> mResultPromise;
   nsresult mEarlyRv;

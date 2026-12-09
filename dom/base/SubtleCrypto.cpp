@@ -6,6 +6,7 @@
 
 #include "mozilla/dom/Promise.h"
 #include "mozilla/dom/SubtleCryptoBinding.h"
+#include "mozilla/dom/ToJSValue.h"
 #include "mozilla/dom/WebCryptoTask.h"
 
 namespace mozilla::dom {
@@ -149,6 +150,44 @@ already_AddRefed<Promise> SubtleCrypto::UnwrapKey(
   SUBTLECRYPTO_METHOD_BODY(UnwrapKey, aRv, mParent, cx, format, wrappedKey,
                            unwrappingKey, unwrapAlgorithm,
                            unwrappedKeyAlgorithm, extractable, keyUsages)
+}
+
+/* static */
+bool SubtleCrypto::Supports(
+    const GlobalObject& aGlobal, const nsAString& aOperation,
+    const ObjectOrString& aAlgorithm,
+    const Nullable<ObjectOrStringOrRangeEnforcedUnsignedLong>&
+        aLengthOrAdditionalAlgorithm) {
+  JSContext* cx = aGlobal.Context();
+
+  if (aLengthOrAdditionalAlgorithm.IsNull()) {
+    return WebCryptoTask::SupportsOperation(cx, aOperation, aAlgorithm,
+                                            Nullable<uint32_t>());
+  }
+
+  const ObjectOrStringOrRangeEnforcedUnsignedLong& lengthOrAlgorithm =
+      aLengthOrAdditionalAlgorithm.Value();
+  if (lengthOrAlgorithm.IsRangeEnforcedUnsignedLong()) {
+    return WebCryptoTask::SupportsOperation(
+        cx, aOperation, aAlgorithm,
+        Nullable<uint32_t>(lengthOrAlgorithm.GetAsRangeEnforcedUnsignedLong()));
+  }
+
+  JS::Rooted<JS::Value> value(cx);
+  if (lengthOrAlgorithm.IsObject()) {
+    value.setObject(*lengthOrAlgorithm.GetAsObject());
+  } else if (!ToJSValue(cx, lengthOrAlgorithm.GetAsString(), &value)) {
+    JS_ClearPendingException(cx);
+    return false;
+  }
+
+  ObjectOrString additionalAlgorithm;
+  if (!additionalAlgorithm.Init(cx, value)) {
+    JS_ClearPendingException(cx);
+    return false;
+  }
+  return WebCryptoTask::SupportsOperation(cx, aOperation, aAlgorithm,
+                                          additionalAlgorithm);
 }
 
 }  // namespace mozilla::dom
