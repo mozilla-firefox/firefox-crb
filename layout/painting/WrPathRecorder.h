@@ -79,7 +79,8 @@ class WrPathRecorder final : public gfx::PathBuilder {
 
   // Applies aTransform to the recorded path and moves it into a CachedWrPath.
   // Makes the points relative to the clip rect's origin like DefineClip.
-  already_AddRefed<CachedWrPath> TakeCachedPath(const gfx::Matrix& aTransform);
+  already_AddRefed<CachedWrPath> TakeCachedPath(
+      const gfx::Matrix& aTransform = gfx::Matrix());
 
  private:
   // ClipRect(), inflated by aOutset on top of the anti-aliasing.
