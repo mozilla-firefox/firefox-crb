@@ -53,11 +53,11 @@ const HTTP_LOGIN_HTTPS_EXAMPLE_ORG_U1_P1 = authLogin({
   origin: ORIGIN_HTTPS_EXAMPLE_ORG,
 });
 
-ChromeUtils.defineLazyGetter(this, "_stringBundle", function () {
-  return Services.strings.createBundle(
-    "chrome://passwordmgr/locale/passwordmgr.properties"
-  );
-});
+ChromeUtils.defineLazyGetter(
+  this,
+  "l10n",
+  () => new Localization(["toolkit/passwordmgr/passwordmgr.ftl"], true)
+);
 
 /**
  * Prepare data for the following tests.
@@ -321,7 +321,9 @@ function checkLoginItems(actualItems, expectedDetails) {
 
     let expectedLabel = expectedDetail.login.username;
     if (!expectedLabel) {
-      expectedLabel += _stringBundle.GetStringFromName("noUsername");
+      expectedLabel += l10n.formatValueSync(
+        "password-manager-no-username-placeholder"
+      );
     }
     if (expectedDetail.time) {
       expectedLabel +=
