@@ -78,6 +78,10 @@ class ContentClassifierRequest {
   bool IsNonRecommendedAddon() const { return mIsNonRecommendedAddon; }
   bool IsPassiveContent() const { return mPassiveContent; }
   bool AddonMayLoad() const { return mAddonMayLoad; }
+  bool IsDocument() const {
+    return mRequestType.EqualsLiteral("document") ||
+           mRequestType.EqualsLiteral("subdocument");
+  }
 
   explicit ContentClassifierRequest(nsIChannel* aChannel);
 
