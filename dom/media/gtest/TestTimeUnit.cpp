@@ -312,6 +312,49 @@ TEST(TimeUnit, ConversionOutOfRange)
   EXPECT_EQ(nearLimit.ToBase(base).ToTicksAtRate(base), INT64_MAX - 1);
 }
 
+TEST(TimeUnit, ArithmeticOverflow)
+{
+  const int64_t base = 48000;
+  const TimeUnit max(TimeUnit::MaxTicks(), base);
+  const TimeUnit min(-TimeUnit::MaxTicks(), base);
+  const TimeUnit one(1, base);
+
+  EXPECT_TRUE((max + max).IsPosInf());
+  EXPECT_TRUE((min + min).IsNegInf());
+  EXPECT_TRUE((max - min).IsPosInf());
+  EXPECT_TRUE((min - max).IsNegInf());
+  EXPECT_TRUE((max * 2).IsPosInf());
+  EXPECT_TRUE((max * -2).IsNegInf());
+  EXPECT_TRUE((min * 2).IsNegInf());
+  EXPECT_TRUE((min * -2).IsPosInf());
+  EXPECT_EQ(max - max, TimeUnit::Zero(base));
+
+  TimeUnit sum = max;
+  sum += max;
+  EXPECT_TRUE(sum.IsPosInf());
+  TimeUnit difference = min;
+  difference -= max;
+  EXPECT_TRUE(difference.IsNegInf());
+
+  const TimeUnit inf = TimeUnit::FromInfinity();
+  EXPECT_TRUE((inf * 3).IsPosInf());
+  EXPECT_TRUE((inf * -3).IsNegInf());
+  EXPECT_FALSE((inf * 0).IsValid());
+  EXPECT_FALSE((inf - inf).IsValid());
+
+  const TimeUnit invalid = TimeUnit::Invalid();
+  EXPECT_FALSE((invalid + one).IsValid());
+  EXPECT_FALSE((one + invalid).IsValid());
+  EXPECT_FALSE((invalid - one).IsValid());
+  EXPECT_FALSE((one - invalid).IsValid());
+  EXPECT_FALSE((invalid * 2).IsValid());
+
+  EXPECT_TRUE(max.IsFinite());
+  EXPECT_FALSE((max + one).IsFinite());
+  EXPECT_FALSE(inf.IsFinite());
+  EXPECT_FALSE(invalid.IsFinite());
+}
+
 TEST(TimeUnit, MinimumRoundingError)
 {
   TimeUnit a(448, 48000);  // ≈9333 us
