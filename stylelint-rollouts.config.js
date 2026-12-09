@@ -154,7 +154,6 @@ module.exports = [
       "browser/themes/shared/preferences/applications.css",
       "browser/themes/shared/preferences/dialog.css",
       "browser/themes/shared/preferences/fxaPairDevice.css",
-      "browser/themes/shared/preferences/preferences.css",
       "browser/themes/shared/preferences/siteDataSettings.css",
       "browser/themes/shared/search/searchbar.css",
       "browser/themes/shared/tabbrowser/content-area.css",

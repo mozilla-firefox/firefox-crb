@@ -66,17 +66,21 @@
   inset-block-start: 0;
   /* Bug 2026689 Negative margin is used here to hide the borders of setting-controls on scroll
      as well as the shadow to the left of the searchbar */
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   margin-inline-start: -4px;
   /* 4px of additional width to account for the -4px of margin defined above */
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   width: calc(100% + 4px);
   /* z-index = 2 so that the search-tooltips don't appear when the user scrolls
      up after searching. */
   z-index: 2;
   background-color: var(--background-color-canvas);
   padding-block: var(--page-space-block-start) var(--search-container-padding);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   padding-inline: var(--focus-outline-offset);
   /* Ensure focus indicators on elements below the search container
      aren't obscured. */
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   margin-block-end: var(--search-container-margin);
 
   display: flex;
@@ -104,6 +108,7 @@
 .pane-container {
   /* A workaround to keep the container always float on the `top: 0` (Bug 1377009) */
   display: block;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   width: min(100%, 600px);
   min-width: min-content;
   /* Used to prevent cutting off the borders of the setting-controls */
@@ -190,8 +195,9 @@ radio {
 }
 
 .accessory-button {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- no matching size token */
   min-width: 150px;
-  margin: 4px 0;
+  margin: var(--space-xsmall) 0;
 }
 
 .spotlight {
@@ -226,7 +232,7 @@ radio {
   /* 64px for the kit image + border. This may be slightly too large due to
    * pixel-snapping. Defining it helps avoid layout changes once the kit
    * image is loaded. */
-  min-height: calc(64px + 2 * var(--border-width));
+  min-height: calc(var(--size-image-large) + 2 * var(--border-width));
 }
 
 @media not -moz-pref("browser.migrate.preferences-entrypoint.enabled") {
@@ -236,12 +242,12 @@ radio {
 }
 
 .extension-controlled {
-  margin-block: 18px;
+  margin-block: var(--space-large);
 }
 
 .extension-controlled-icon {
   height: var(--icon-size-medium);
-  margin: 2px 0 6px;
+  margin: var(--space-xxsmall) 0 var(--space-small);
   vertical-align: middle;
   width: var(--icon-size-medium);
   -moz-context-properties: fill;
@@ -259,21 +265,21 @@ radio {
 }
 
 .extension-controlled-icon.close-icon {
-  height: 30px;
-  width: 30px;
-  margin-inline: 5px 8px;
+  height: var(--icon-size-xlarge);
+  width: var(--icon-size-xlarge);
+  margin-inline: var(--space-xsmall) var(--space-small);
 }
 
 #getStarted {
-  font-size: 90%;
+  font-size: var(--font-size-small);
 }
 
 #colors {
-  margin-inline-start: 5px;
+  margin-inline-start: var(--space-xsmall);
 }
 
 #useDocumentColors {
-  margin: 4px 0;
+  margin: var(--space-xsmall) 0;
 }
 
 #activeLanguages > richlistitem {
@@ -291,6 +297,7 @@ radio {
 
   moz-box-item label[slot="actions"],
   .actionsMenu {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     width: clamp(140px, 50cqi, 270px);
   }
 
@@ -304,6 +311,7 @@ radio {
 
 #defaultEngineNormal,
 #defaultPrivateEngine {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   max-width: var(--search-engine-name-max-width);
 }
 
@@ -314,7 +322,7 @@ radio {
 /** SRD Search Pane END **/
 
 #tabsElement {
-  margin-inline-end: 4px; /* add the 4px end-margin of other elements */
+  margin-inline-end: var(--space-xsmall); /* add the 4px end-margin of other elements */
 }
 
 .text-link {
@@ -328,6 +336,7 @@ radio {
 html|label[disabled] {
   /* This matches XUL checkbox.css - but for HTML labels for HTML inputs we
    * need to do this ourselves. */
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   opacity: 0.4;
 }
 
@@ -407,7 +416,7 @@ html|dialog,
 }
 
 .dialogFrame {
-  margin: 10px;
+  margin: var(--space-medium);
   flex: 1;
   /* Default dialog dimensions */
   min-width: 66ch;
@@ -427,6 +436,7 @@ html|dialog,
 }
 
 #defaultFont {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   flex: 1 25ch;
 }
 
@@ -459,6 +469,7 @@ html|dialog,
 
 #syncNow,
 #syncing {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- no matching size tokens */
   min-width: 150px;
 }
 
@@ -478,9 +489,9 @@ html|dialog,
 
 .sync-engines-list checkbox .checkbox-icon {
   display: flex;
-  margin-inline: 2px 8px;
-  width: 16px;
-  height: 16px;
+  margin-inline: var(--space-xxsmall) var(--space-small);
+  width: var(--size-item-small);
+  height: var(--size-item-small);
   -moz-context-properties: fill;
   fill: currentColor;
   align-self: center;
@@ -488,7 +499,8 @@ html|dialog,
 
 .sync-engines-list checkbox {
   min-width: max-content;
-  max-width: calc(50vw - 10px);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- using a space token instead of a size token */
+  max-width: calc(50vw - var(--space-medium));
 }
 
 .sync-engines-list .checkbox-label-box {
@@ -498,7 +510,7 @@ html|dialog,
 .sync-engines-list {
   column-count: 3;
   column-fill: balance;
-  margin-block-end: 10px;
+  margin-block-end: var(--space-medium);
 }
 
 .sync-engines-list > div {
@@ -557,18 +569,23 @@ html|dialog,
 
 .search-tooltip {
   max-width: 10em;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- using --font-size-root would set this in px, affecting zoom */
   font-size: 1rem;
   position: absolute;
   padding: 0 0.7em;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   background-color: #ffe900;
-  color: #000;
+  color: black;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   border: 1px solid #d7b600;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- position the tooltip above the thing it points to */
   margin-block-start: -18px;
-  opacity: 0.85;
+  opacity: var(--opacity-deemphasized);
   z-index: 1;
 }
 
 .search-tooltip:hover {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   opacity: 0.1;
 }
 
@@ -576,8 +593,10 @@ html|dialog,
   position: absolute;
   content: "";
   border: 7px solid transparent;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- no suitable background/border color token */
   border-block-start-color: #d7b600;
   inset-block-start: 100%;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- used for the tooltip caret */
   inset-inline-start: calc(50% - 7px);
   forced-color-adjust: none;
 }
@@ -586,8 +605,10 @@ html|dialog,
   position: absolute;
   content: "";
   border: 6px solid transparent;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- no suitable background/border color token */
   border-block-start-color: #ffe900;
   inset-block-start: 100%;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- used for the tooltip caret */
   inset-inline-start: calc(50% - 6px);
   forced-color-adjust: none;
 }
@@ -622,8 +643,10 @@ html|dialog,
 menulist[indicator="true"] > menupopup menuitem:not([image]) > .menu-icon {
   display: flex;
   min-width: auto; /* Override the min-width defined in menu.css */
-  margin-inline-end: 6px;
+  margin-inline-end: var(--space-small);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- no matching icon size tokens */
   width: 8px;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   height: 10px;
 }
 
@@ -640,14 +663,15 @@ menulist[indicator="true"] > menupopup menuitem[indicator="true"]:not([image]) >
 }
 
 #no-results-message > label {
-  margin: 2px 0;
+  margin: var(--space-xxsmall) 0;
 }
 
 /* Proxy port input */
 
 .proxy-port-input {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   width: calc(5ch + 18px); /* 5 chars + (8px padding + 1px border) on both sides */
-  margin-inline-start: 4px;
+  margin-inline-start: var(--space-xsmall);
 }
 
 #primaryBrowserLocale {
@@ -664,7 +688,7 @@ menulist[indicator="true"] > menupopup menuitem[indicator="true"]:not([image]) >
 #availableLocales,
 #activeLanguages,
 #selectedLocales {
-  margin-inline-end: 4px;
+  margin-inline-end: var(--space-xsmall);
 }
 
 #activeLanguages,
@@ -674,11 +698,11 @@ menulist[indicator="true"] > menupopup menuitem[indicator="true"]:not([image]) >
 }
 
 #selectedLocales > richlistitem {
-  padding-inline-start: 13px;
+  padding-inline-start: var(--space-medium);
 }
 
 #warning-message {
-  margin-block-start: 8px;
+  margin-block-start: var(--space-small);
 }
 
 .action-button {
@@ -694,7 +718,7 @@ menulist[indicator="true"] > menupopup menuitem[indicator="true"]:not([image]) >
 
 /* Menulist styles */
 .label-item {
-  font-size: 0.8em;
+  font-size: var(--font-size-small);
 }
 
 richlistitem .text-link {
@@ -718,7 +742,7 @@ richlistitem .text-link:hover {
 
 #proxy-grid > .thin {
   grid-column: span 2;
-  height: 20px;
+  height: var(--size-item-medium);
 }
 
 #pane-experimental-featureGates > .featureGate:not(.visually-hidden) ~ .featureGate:not(.visually-hidden) {
@@ -746,7 +770,7 @@ richlistitem .text-link:hover {
   flex: 1;
 
   &::part(image) {
-    width: 54px;
+    width: var(--size-image-medium);
     box-shadow: var(--card-box-shadow);
     margin-block-start: var(--space-medium);
     border: var(--border-width) solid var(--border-color);
@@ -888,7 +912,9 @@ setting-group[groupid="aiFeatures"] {
   > img {
     position: fixed;
     position-anchor: --ai-controls-description;
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- anchor positioning is unaccounted for by the rule */
     inset-block-end: anchor(end);
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     inset-inline-end: anchor(end);
     margin-inline-end: var(--space-large);
   }
@@ -920,6 +946,7 @@ setting-group[groupid="aiStatesDescription"] {
 
 /* Platform-specific tweaks & overrides */
 
+/* stylelint-disable stylelint-plugin-mozilla/use-design-tokens -- platform-specific overrieds */
 @media (-moz-platform: macos) {
   tabpanels {
     padding: 20px 7px 7px;
@@ -961,6 +988,7 @@ setting-group[groupid="aiStatesDescription"] {
     appearance: none;
   }
 }
+/* stylelint-enable stylelint-plugin-mozilla/use-design-tokens */
 
 .section-heading,
 .section-description {
@@ -1004,6 +1032,7 @@ setting-pane[onsearchpane] {
     radial-gradient(151.822% 149.985% at 50% -42.53%, rgba(174, 73, 236, 1), rgba(33, 3, 64, 1));
   background-repeat: no-repeat;
   background-position: center;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- no matching or close size tokens */
   height: 128px;
 }
 
@@ -1044,6 +1073,7 @@ setting-pane[onsearchpane] {
   container-type: inline-size;
 
   moz-select {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     inline-size: var(--notifications-state-column-width);
   }
 }
@@ -1052,6 +1082,7 @@ setting-pane[onsearchpane] {
    heading, which is slotted, has to be weighted on its own. */
 #notification-sites-list moz-box-item[slot="header"] [slot="actions"] {
   font-weight: var(--font-weight-heading);
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   inline-size: var(--notifications-state-column-width);
   /* Makes room for the gap and the Remove button, so the heading starts where
      the dropdowns do. */
