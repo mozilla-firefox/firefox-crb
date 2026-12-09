@@ -336,6 +336,9 @@ class VendorManifest(MozbuildObject):
             )
             return
 
+        # Files a stage couldn't remove from their moz.build file, which a later
+        # stage may put back
+        self.files_not_removed = set()
         for index in indexes:
             message = stage_commit_message(self.manifest, index, revision)
             if len(self.stages) > 1:
@@ -388,9 +391,21 @@ class VendorManifest(MozbuildObject):
         moz_build_error = None
         if self.should_perform_step("update-moz-build"):
             self.logInfo({}, "Updating moz.build files")
+            if index < len(self.stages) - 1:
+                files_not_removed, files_to_retry = self.files_not_removed, ()
+            else:
+                # The ones earlier stages, in this run or in the runs before it,
+                # couldn't remove
+                files_not_removed = None
+                files_to_retry = sorted(self.files_not_removed | changed_before[1])
             try:
                 self.update_moz_build(
-                    vendor_dir, yaml_dir, add_to_exports, changed_before
+                    vendor_dir,
+                    yaml_dir,
+                    add_to_exports,
+                    changed_before,
+                    files_not_removed,
+                    files_to_retry,
                 )
             except MozBuildUpdateError as e:
                 # The stage's files are in place, so still record the revision
@@ -908,11 +923,23 @@ class VendorManifest(MozbuildObject):
                 assert False, "Unknown action supplied (how did this pass validation?)"
 
     def update_moz_build(
-        self, vendoring_dir, moz_yaml_dir, add_to_exports, changed_before=None
+        self,
+        vendoring_dir,
+        moz_yaml_dir,
+        add_to_exports,
+        changed_before=None,
+        files_not_removed=None,
+        files_to_retry=(),
     ):
         """Add and remove the vendored files in moz.build files. If
         changed_before, the (added, removed) files from changed_files() before
-        the stage ran, is given, only the stage's own changes count."""
+        the stage ran, is given, only the stage's own changes count.
+
+        A later stage can put back a file an earlier one removed, such as a source
+        that only a local patch adds. So if files_not_removed, a set, is given, the
+        files that can't be removed from their moz.build file are added to it
+        instead of being reported. files_to_retry are files that earlier stages
+        removed, which are removed now if they are still gone and still listed."""
         if vendoring_dir == moz_yaml_dir:
             vendoring_dir = moz_yaml_dir = None
 
@@ -972,6 +999,14 @@ class VendorManifest(MozbuildObject):
             else:
                 unlisted_files_by_name.setdefault(os.path.basename(f), f)
                 self.logInfo({"f": f}, not_listed_message)
+        files_to_remove += [
+            f
+            for f in files_to_retry
+            if f.endswith(tracked_suffixes)
+            and f not in files_removed
+            and not os.path.exists(f)
+            and moz_build_mentions_file(f, moz_yaml_dir, vendoring_dir)
+        ]
 
         should_abort = False
         for f in files_added:
@@ -1010,6 +1045,15 @@ class VendorManifest(MozbuildObject):
             except MozBuildFileNotListedException:
                 self.logInfo({"f": f}, not_listed_message)
             except MozBuildRewriteException:
+                if files_not_removed is not None:
+                    files_not_removed.add(f)
+                    self.logInfo(
+                        {"f": f},
+                        "Could not remove {f} from the appropriate moz.build file "
+                        + "yet, which is an error if it is still gone after the "
+                        + "last stage",
+                    )
+                    continue
                 self.log(
                     logging.ERROR,
                     "vendor",
