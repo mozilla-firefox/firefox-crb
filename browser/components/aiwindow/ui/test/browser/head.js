@@ -1428,7 +1428,7 @@ async function setupConversationWithToolUI(aichatBrowser, toolUIData) {
         convId: "test-conv",
         messageId: data.messageId,
         appliedMemories: [],
-        isLastChunk: true,
+        isFinalChunk: true,
         toolUIData: data.toolUIData,
       },
     ];
