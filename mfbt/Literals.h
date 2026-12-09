@@ -34,4 +34,12 @@ constexpr double operator""_percent(long double aPercent) {
   return double(aPercent) / 100;
 }
 
+constexpr size_t operator""_000(unsigned long long aNum) {
+  return size_t(aNum * 1000);
+}
+
+constexpr size_t operator""_000_000(unsigned long long aNum) {
+  return size_t(aNum * 1000000);
+}
+
 #endif /* ! mozilla_Literals_h */
