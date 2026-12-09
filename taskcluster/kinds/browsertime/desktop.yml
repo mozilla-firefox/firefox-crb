@@ -1500,3 +1500,20 @@ browsertime-hev3-connection:
             default: []
     tier: 3
     treeherder-symbol: Btime(hev3conn)
+
+browsertime-setup-smoke:
+    description: Raptor (browsertime) setup smoke test
+    raptor:
+        apps: [firefox]
+        # Any valid test, it is only used to configure the setup. Desktop
+        # raptor tests must use subtests (see split_raptor_subtests). Not
+        # speedometer3, which adds profiling and power settings.
+        subtests: [[speedometer2, setup]]
+    max-run-time: 1200
+    run-on-projects: []
+    tier: 2
+    treeherder-symbol: Btime(setup)
+    mozharness:
+        extra-options:
+            - --add-action=verify-setup
+            - --no-run-tests
