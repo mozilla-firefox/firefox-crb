@@ -20,6 +20,11 @@ export class ExtensionMessage extends MozLitElement {
     isDisablingExtension: { type: Boolean, state: true },
   };
 
+  static queries = {
+    controlledMessageBar: ".extension-controlled-message-bar",
+    reenableMessageBar: ".reenable-extensions-message-bar",
+  };
+
   constructor() {
     super();
 
