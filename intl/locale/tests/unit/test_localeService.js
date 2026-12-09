@@ -252,45 +252,69 @@ add_test(function test_locale_service_glue() {
 
   localeService.availableLocales = ["en-US"];
   localeService.requestedLocales = ["en-US"];
-  Assert.equal(localeService.acceptLanguages, "en-US, en");
+  Assert.deepEqual(localeService.acceptLanguages, ["en-US", "en"]);
   Assert.equal(localeService.ellipsis, "…");
   Assert.equal(localeService.alwaysAppendAccesskeys, false);
   Assert.equal(localeService.insertSeparatorBeforeAccesskeys, true);
 
   localeService.availableLocales = ["ca-valencia", "en-US"];
   localeService.requestedLocales = ["ca-valencia"];
-  Assert.equal(localeService.acceptLanguages, "ca-valencia, ca, en-US, en");
+  Assert.deepEqual(localeService.acceptLanguages, [
+    "ca-valencia",
+    "ca",
+    "en-US",
+    "en",
+  ]);
 
   localeService.availableLocales = ["hi-IN", "en-US"];
   localeService.requestedLocales = ["hi-IN"];
-  Assert.equal(localeService.acceptLanguages, "hi-IN, hi, en-US, en");
+  Assert.deepEqual(localeService.acceptLanguages, [
+    "hi-IN",
+    "hi",
+    "en-US",
+    "en",
+  ]);
 
   localeService.availableLocales = ["ja-JP-mac", "en-US"];
   localeService.requestedLocales = ["ja-JP-mac"];
-  Assert.equal(localeService.acceptLanguages, "ja, en-US, en");
+  Assert.deepEqual(localeService.acceptLanguages, ["ja", "en-US", "en"]);
   Assert.equal(localeService.ellipsis, "...");
   Assert.equal(localeService.alwaysAppendAccesskeys, true);
   Assert.equal(localeService.insertSeparatorBeforeAccesskeys, false);
 
   localeService.availableLocales = ["zh-CN", "en-US"];
   localeService.requestedLocales = ["zh-CN"];
-  Assert.equal(
-    localeService.acceptLanguages,
-    "zh-CN, zh, zh-TW, zh-HK, en-US, en"
-  );
+  Assert.deepEqual(localeService.acceptLanguages, [
+    "zh-CN",
+    "zh",
+    "zh-TW",
+    "zh-HK",
+    "en-US",
+    "en",
+  ]);
   Assert.equal(localeService.ellipsis, "…");
   Assert.equal(localeService.alwaysAppendAccesskeys, false);
   Assert.equal(localeService.insertSeparatorBeforeAccesskeys, false);
 
   localeService.availableLocales = ["zh-TW", "en-US"];
   localeService.requestedLocales = ["zh-TW"];
-  Assert.equal(localeService.acceptLanguages, "zh-TW, zh, en-US, en");
+  Assert.deepEqual(localeService.acceptLanguages, [
+    "zh-TW",
+    "zh",
+    "en-US",
+    "en",
+  ]);
   Assert.equal(localeService.ellipsis, "…");
   Assert.equal(localeService.alwaysAppendAccesskeys, true);
   Assert.equal(localeService.insertSeparatorBeforeAccesskeys, true);
 
+  Services.prefs.setCharPref("intl.accept_languages", "tlh, zbl");
+  Assert.deepEqual(localeService.acceptLanguages, ["tlh", "zbl"]);
+
   if (origAcceptLanguages) {
     Services.prefs.setCharPref("intl.accept_languages", origAcceptLanguages);
+  } else {
+    Services.prefs.clearUserPref("intl.accept_languages");
   }
   localeService.availableLocales = origAvLocales;
 

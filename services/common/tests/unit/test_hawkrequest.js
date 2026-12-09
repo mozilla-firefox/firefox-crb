@@ -154,7 +154,7 @@ add_task(async function test_hawk_authenticated_request() {
   Assert.equal(request.response.body, "yay");
 
   Services.prefs.clearUserPref("intl.accept_languages");
-  let pref = Services.locale.acceptLanguages;
+  let pref = Services.locale.acceptLanguages[0];
   Assert.notEqual(acceptLanguage, pref);
 
   await promiseStopServer(server);

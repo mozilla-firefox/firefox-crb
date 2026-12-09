@@ -2355,11 +2355,9 @@ export class TranslationsParent extends JSWindowActorParent {
    */
   static getWebContentLanguages() {
     if (!TranslationsParent.#webContentLanguages) {
-      const values = Services.locale.acceptLanguages.split(/\s*,\s*/g);
-
       TranslationsParent.#webContentLanguages = new Set();
 
-      for (const locale of values) {
+      for (const locale of Services.locale.acceptLanguages) {
         try {
           // Wrap this in a try statement since users can manually edit this pref.
           TranslationsParent.#webContentLanguages.add(
