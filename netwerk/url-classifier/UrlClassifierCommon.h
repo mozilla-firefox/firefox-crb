@@ -51,6 +51,11 @@ class UrlClassifierCommon final {
 
   static nsresult GetTopWindowURI(nsIChannel* aChannel, nsIURI** aURI);
 
+  // Whether GetTopWindowURI of the top-level load aChannel falls back to the
+  // principal of the current about:blank top-level document, which is replaced
+  // once the load commits or switches processes.
+  static bool TopWindowURIDependsOnAboutBlank(nsIChannel* aChannel);
+
   // Like GetTopWindowURI, but for channels without a top-level window, such as
   // worker requests, falls back to the URI of the SharedWorker or
   // ServiceWorker client, then to the URI of the loading principal. Sets

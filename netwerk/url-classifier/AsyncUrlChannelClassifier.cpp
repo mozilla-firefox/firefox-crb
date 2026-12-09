@@ -1124,10 +1124,17 @@ nsresult AntiTrackingChannelClassifierUtils::CheckChannelHelper(
       r, NS_DISPATCH_NORMAL);
 }
 
+// The annotation can't be deferred when the top-level URI comes from an
+// about:blank document that may be gone by the time of the response.
+static bool ShouldDeferAnnotation(nsIChannel* aChannel) {
+  return StaticPrefs::privacy_trackingprotection_defer_annotation_enabled() &&
+         !UrlClassifierCommon::TopWindowURIDependsOnAboutBlank(aChannel);
+}
+
 /* static */
 nsresult AntiTrackingChannelClassifierUtils::CheckChannelBeforeBeginConnect(
     nsIChannel* aChannel, std::function<void()>&& aCallback) {
-  if (StaticPrefs::privacy_trackingprotection_defer_annotation_enabled()) {
+  if (ShouldDeferAnnotation(aChannel)) {
     return CheckChannelHelper(aChannel, std::move(aCallback), false, true);
   }
   return CheckChannelHelper(aChannel, std::move(aCallback), true, true);
@@ -1136,7 +1143,7 @@ nsresult AntiTrackingChannelClassifierUtils::CheckChannelBeforeBeginConnect(
 /* static */
 nsresult AntiTrackingChannelClassifierUtils::CheckChannelBeforeProcessResponse(
     nsIChannel* aChannel, std::function<void()>&& aCallback) {
-  if (StaticPrefs::privacy_trackingprotection_defer_annotation_enabled()) {
+  if (ShouldDeferAnnotation(aChannel)) {
     return CheckChannelHelper(aChannel, std::move(aCallback), true, false);
   }
 
