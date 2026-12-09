@@ -34,10 +34,10 @@ import org.junit.runner.RunWith
 import org.mozilla.fenix.GleanMetrics.RecentlyClosedTabs
 import org.mozilla.fenix.R
 import org.mozilla.fenix.browser.browsingmode.BrowsingMode
-import org.mozilla.fenix.components.AppStore
-import org.mozilla.fenix.components.appstate.AppState
+import org.mozilla.fenix.browser.browsingmode.fakes.FakeBrowsingModeManager
 import org.mozilla.fenix.components.share.ShareSheetChooserAction
 import org.mozilla.fenix.components.share.ShareSource
+import org.mozilla.fenix.components.usecases.FenixBrowserUseCases
 import org.mozilla.fenix.components.usecases.ShareUseCases
 import org.mozilla.fenix.ext.directionsEq
 import org.mozilla.fenix.ext.optionsEq
@@ -47,7 +47,12 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class DefaultRecentlyClosedControllerTest {
     private val navController: NavController = mockk(relaxed = true)
+    private val fenixBrowserUseCases: FenixBrowserUseCases = mockk(relaxed = true)
     private var currentMode: BrowsingMode = BrowsingMode.Normal
+    private var isPrivateAccessVerified = true
+    private var verifyPrivateAccessCount = 0
+
+    private lateinit var browsingModeManager: FakeBrowsingModeManager
 
     private val captureActionsMiddleware = CaptureActionsMiddleware<BrowserState, BrowserAction>()
     private val browserStore: BrowserStore = BrowserStore(middleware = listOf(captureActionsMiddleware))
@@ -64,53 +69,67 @@ class DefaultRecentlyClosedControllerTest {
 
     @Test
     fun handleOpen() {
-        val item: TabState = mockk(relaxed = true)
+        val item = createFakeTab()
+        currentMode = BrowsingMode.Private
 
-        var tabUrl: String? = null
+        createController().handleOpen(item)
 
-        val controller =
-            createController(
-                openToBrowser = { url ->
-                    tabUrl = url
-                }
-            )
-
-        controller.handleOpen(item)
-        assertEquals(item.url, tabUrl)
+        assertEquals(BrowsingMode.Private, browsingModeManager.mode)
+        verify { navController.navigate(R.id.browserFragment) }
+        verify { fenixBrowserUseCases.loadUrlOrSearch(searchTermOrURL = item.url, newTab = true, private = true) }
     }
 
     @Test
-    fun `open multiple tabs`() {
+    fun `GIVEN normal browsing mode WHEN tabs are opened in private tabs THEN open them in private mode`() {
         val tabs = createFakeTabList(2)
-
-        val tabUrls = mutableListOf<String>()
-
         currentMode = BrowsingMode.Normal
-        var controller = createController(openToBrowser = { url -> tabUrls.add(url) })
-        assertNull(RecentlyClosedTabs.menuOpenInNormalTab.testGetValue())
 
-        controller.handleOpen(tabs.toSet())
+        createController().handleOpen(tabs.toSet(), BrowsingMode.Private)
 
-        assertEquals(2, tabUrls.size)
-        assertEquals(tabs[0].url, tabUrls[0])
-        assertEquals(tabs[1].url, tabUrls[1])
-        assertNotNull(RecentlyClosedTabs.menuOpenInNormalTab.testGetValue())
-        assertNull(RecentlyClosedTabs.menuOpenInNormalTab.testGetValue()!!.last().extra)
-
-        tabUrls.clear()
-
-        currentMode = BrowsingMode.Private
-        controller = createController(openToBrowser = { url -> tabUrls.add(url) })
-        assertNull(RecentlyClosedTabs.menuOpenInPrivateTab.testGetValue())
-
-        controller.handleOpen(tabs.toSet())
-
-        assertEquals(2, tabUrls.size)
-        assertEquals(tabs[0].url, tabUrls[0])
-        assertEquals(tabs[1].url, tabUrls[1])
-        assertNotNull(RecentlyClosedTabs.menuOpenInPrivateTab.testGetValue())
+        assertEquals(BrowsingMode.Private, browsingModeManager.mode)
+        verify(exactly = 1) { navController.navigate(R.id.browserFragment) }
+        tabs.forEach { tab ->
+            verify { fenixBrowserUseCases.loadUrlOrSearch(searchTermOrURL = tab.url, newTab = true, private = true) }
+        }
+        verify { recentlyClosedStore.dispatch(RecentlyClosedFragmentAction.DeselectAll) }
+        assertEquals(1, verifyPrivateAccessCount)
         assertEquals(1, RecentlyClosedTabs.menuOpenInPrivateTab.testGetValue()!!.size)
         assertNull(RecentlyClosedTabs.menuOpenInPrivateTab.testGetValue()!!.single().extra)
+        assertNull(RecentlyClosedTabs.menuOpenInNormalTab.testGetValue())
+    }
+
+    @Test
+    fun `GIVEN private browsing mode WHEN tabs are opened in new tabs THEN open them in normal mode`() {
+        val tabs = createFakeTabList(2)
+        currentMode = BrowsingMode.Private
+
+        createController().handleOpen(tabs.toSet(), BrowsingMode.Normal)
+
+        assertEquals(BrowsingMode.Normal, browsingModeManager.mode)
+        tabs.forEach { tab ->
+            verify { fenixBrowserUseCases.loadUrlOrSearch(searchTermOrURL = tab.url, newTab = true, private = false) }
+        }
+        verify { recentlyClosedStore.dispatch(RecentlyClosedFragmentAction.DeselectAll) }
+        assertEquals(0, verifyPrivateAccessCount)
+        assertEquals(1, RecentlyClosedTabs.menuOpenInNormalTab.testGetValue()!!.size)
+        assertNull(RecentlyClosedTabs.menuOpenInNormalTab.testGetValue()!!.single().extra)
+        assertNull(RecentlyClosedTabs.menuOpenInPrivateTab.testGetValue())
+    }
+
+    @Test
+    fun `GIVEN private access is not verified WHEN tabs are opened in private tabs THEN do not open them`() {
+        val tabs = createFakeTabList(2)
+        currentMode = BrowsingMode.Normal
+        isPrivateAccessVerified = false
+
+        createController().handleOpen(tabs.toSet(), BrowsingMode.Private)
+
+        assertEquals(1, verifyPrivateAccessCount)
+        assertEquals(BrowsingMode.Normal, browsingModeManager.mode)
+        verify(exactly = 0) { navController.navigate(R.id.browserFragment) }
+        verify(exactly = 0) { fenixBrowserUseCases.loadUrlOrSearch(any(), any(), any()) }
+        verify(exactly = 0) { recentlyClosedStore.dispatch(RecentlyClosedFragmentAction.DeselectAll) }
+        assertNull(RecentlyClosedTabs.menuOpenInPrivateTab.testGetValue())
     }
 
     @Test
@@ -303,16 +322,9 @@ class DefaultRecentlyClosedControllerTest {
     @Test
     fun `GIVEN private browsing mode WHEN handleRestore is called THEN handleOpen is invoked with private mode`() =
         runTest {
-            val item: TabState = mockk(relaxed = true)
-            var capturedUrl: String? = null
+            val item = createFakeTab()
             currentMode = BrowsingMode.Private
-            val controller =
-                createController(
-                    scope = this,
-                    openToBrowser = { url ->
-                        capturedUrl = url
-                    },
-                )
+            val controller = createController(scope = this)
 
             assertNull(RecentlyClosedTabs.openTab.testGetValue())
 
@@ -320,7 +332,8 @@ class DefaultRecentlyClosedControllerTest {
 
             testScheduler.advanceUntilIdle()
 
-            assertEquals(item.url, capturedUrl)
+            assertEquals(BrowsingMode.Private, browsingModeManager.mode)
+            verify { fenixBrowserUseCases.loadUrlOrSearch(searchTermOrURL = item.url, newTab = true, private = true) }
         }
 
     @Test
@@ -394,21 +407,22 @@ class DefaultRecentlyClosedControllerTest {
         assertEquals(1, RecentlyClosedTabs.menuClose.testGetValue()!!.size)
     }
 
-    private fun createController(
-        scope: CoroutineScope = CoroutineScope(Dispatchers.IO),
-        openToBrowser: (String) -> Unit = { _ -> },
-    ): RecentlyClosedController {
-        val appStore = AppStore(initialState = AppState(mode = currentMode))
+    private fun createController(scope: CoroutineScope = CoroutineScope(Dispatchers.IO)): RecentlyClosedController {
+        browsingModeManager = FakeBrowsingModeManager(currentMode)
         return DefaultRecentlyClosedController(
-            appStore = appStore,
+            browsingModeManager = browsingModeManager,
             navController = navController,
             browserStore = browserStore,
             recentlyClosedStore = recentlyClosedStore,
             recentlyClosedTabsStorage = RecentlyClosedTabsStorage(testContext, mockk(), mockk()),
             tabsUseCases = tabsUseCases,
             shareUseCases = shareUseCases,
+            fenixBrowserUseCases = fenixBrowserUseCases,
+            verifyPrivateAccess = { onVerified ->
+                verifyPrivateAccessCount++
+                if (isPrivateAccessVerified) onVerified()
+            },
             lifecycleScope = scope,
-            openToBrowser = openToBrowser,
         )
     }
 
