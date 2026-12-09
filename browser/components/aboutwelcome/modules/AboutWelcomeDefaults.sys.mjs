@@ -37,6 +37,11 @@ export const PIN_CHECKBOX_TARGETING = `doesAppNeedPin && !${WIN_OS_PIN_PROMPT_EN
 export const SET_DEFAULT_CHECKBOX_TARGETING = `!${SET_DEFAULT_OS_PROMPT_ENABLED} && (unhandledCampaignAction != 'SET_DEFAULT_BROWSER') && (unhandledCampaignAction != 'PIN_AND_DEFAULT') && 'browser.shell.checkDefaultBrowser'|preferenceValue && !isDefaultBrowser`;
 export const EASY_SETUP_TARGETING = `${PIN_CHECKBOX_TARGETING} || ((!doesAppNeedPin || ${WIN_OS_PIN_PROMPT_ENABLED}) && ${SET_DEFAULT_CHECKBOX_TARGETING})`;
 
+const SMART_WINDOW_BACKDROP =
+  "url('chrome://activity-stream/content/data/content/assets/backdrop-adaptive.svg') no-repeat center / cover";
+const SMART_WINDOW_REFRESH_TARGETING =
+  "'browser.aboutwelcome.smartWindowRefresh.enabled'|preferenceValue";
+
 // Message to be updated based on finalized MR designs
 const MR_ABOUT_WELCOME_DEFAULT = {
   id: "MR_WELCOME_DEFAULT",
@@ -257,7 +262,7 @@ const MR_ABOUT_WELCOME_DEFAULT = {
     },
     {
       id: "AW_SMART_WINDOW",
-      targeting: "isSmartWindowOnboarding",
+      targeting: `isSmartWindowOnboarding && !${SMART_WINDOW_REFRESH_TARGETING}`,
       force_hide_steps_indicator: true,
       content: {
         fullscreen: true,
@@ -266,8 +271,7 @@ const MR_ABOUT_WELCOME_DEFAULT = {
         image_alt_text: {
           string_id: "smartwindow-onboarding-image-alt",
         },
-        background:
-          "url('chrome://activity-stream/content/data/content/assets/mr-kit-smart-window.svg') var(--mr-secondary-position) no-repeat",
+        background: `url('chrome://activity-stream/content/data/content/assets/mr-kit-smart-window.svg') var(--mr-secondary-position) no-repeat, ${SMART_WINDOW_BACKDROP}`,
         progress_bar: true,
         hide_secondary_section: "responsive",
         logo: {},
@@ -319,9 +323,37 @@ const MR_ABOUT_WELCOME_DEFAULT = {
             },
           ],
         },
+        below_button_content: [
+          {
+            type: "text",
+            text: {
+              string_id: "smartwindow-onboarding-terms",
+            },
+            font_styles: "legal",
+            link_keys: ["terms_of_use", "privacy_notice"],
+          },
+        ],
+        terms_of_use: {
+          action: {
+            type: "OPEN_URL",
+            data: {
+              args: "https://www.mozilla.org/about/legal/terms/smart-window/",
+              where: "tab",
+            },
+          },
+        },
+        privacy_notice: {
+          action: {
+            type: "OPEN_URL",
+            data: {
+              args: "https://www.mozilla.org/privacy/smart-window/",
+              where: "tab",
+            },
+          },
+        },
         primary_button: {
           label: {
-            string_id: "smartwindow-onboarding-primary-button",
+            string_id: "smartwindow-onboarding-agree-button",
           },
           action: {
             type: "MULTI_ACTION",
@@ -345,24 +377,14 @@ const MR_ABOUT_WELCOME_DEFAULT = {
         },
         secondary_button: {
           label: {
-            string_id: "mr2022-onboarding-secondary-skip-button-label",
+            string_id: "smartwindow-onboarding-skip-to-classic-button",
           },
           action: {
-            type: "MULTI_ACTION",
+            type: "OPEN_ABOUT_PAGE",
             navigate: true,
             data: {
-              actions: [
-                {
-                  type: "OPEN_ABOUT_PAGE",
-                  data: {
-                    args: "newtab",
-                    where: "current",
-                  },
-                },
-                {
-                  type: "FXA_AIWINDOW_SIGNIN_FLOW",
-                },
-              ],
+              args: "newtab",
+              where: "current",
             },
           },
           has_arrow_icon: true,
@@ -622,6 +644,91 @@ const MR_ABOUT_WELCOME_DEFAULT = {
             targeting: "!isFxASignedIn",
           },
         ],
+      },
+    },
+    {
+      id: "AW_SMART_WINDOW_REFRESH",
+      targeting: `isSmartWindowOnboarding && ${SMART_WINDOW_REFRESH_TARGETING}`,
+      force_hide_steps_indicator: true,
+      content: {
+        fullscreen: true,
+        position: "center-large",
+        background: `url('chrome://activity-stream/content/data/content/assets/kit-walk-screen.svg') no-repeat right 24px bottom 24px / 436px auto, ${SMART_WINDOW_BACKDROP}`,
+        logo: {
+          imageURL: "chrome://browser/content/aiwindow/assets/smart-window.svg",
+          height: "64px",
+          width: "64px",
+        },
+        title: {
+          string_id: "smartwindow-onboarding-ai-terms-title",
+        },
+        subtitle: {
+          string_id: "smartwindow-onboarding-ai-terms-body",
+        },
+        above_button_content: [
+          {
+            type: "text",
+            text: {
+              string_id: "smartwindow-onboarding-ai-terms-agreement",
+            },
+            link_keys: ["terms_of_use", "privacy_notice"],
+          },
+        ],
+        terms_of_use: {
+          action: {
+            type: "OPEN_URL",
+            data: {
+              args: "https://www.mozilla.org/about/legal/terms/smart-window/",
+              where: "tab",
+            },
+          },
+        },
+        privacy_notice: {
+          action: {
+            type: "OPEN_URL",
+            data: {
+              args: "https://www.mozilla.org/privacy/smart-window/",
+              where: "tab",
+            },
+          },
+        },
+        primary_button: {
+          label: {
+            string_id: "smartwindow-onboarding-agree-button",
+          },
+          action: {
+            type: "MULTI_ACTION",
+            navigate: true,
+            data: {
+              actions: [
+                {
+                  type: "OPEN_ABOUT_PAGE",
+                  data: {
+                    args: "newtab",
+                    where: "current",
+                  },
+                },
+                {
+                  type: "FXA_AIWINDOW_SIGNIN_FLOW",
+                },
+              ],
+            },
+          },
+        },
+        secondary_button: {
+          label: {
+            string_id: "smartwindow-onboarding-skip-to-classic-button",
+          },
+          action: {
+            type: "OPEN_ABOUT_PAGE",
+            navigate: true,
+            data: {
+              args: "newtab",
+              where: "current",
+            },
+          },
+          has_arrow_icon: true,
+        },
       },
     },
     {
