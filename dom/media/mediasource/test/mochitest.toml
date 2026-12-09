@@ -358,6 +358,8 @@ skip-if = [
 
 ["test_Threshold_mp4.html"]
 
+["test_TimestampOffset_Large_mp4.html"]
+
 ["test_TimestampOffset_mp4.html"]
 
 ["test_WMFUnmatchedAudioDataTime.html"]

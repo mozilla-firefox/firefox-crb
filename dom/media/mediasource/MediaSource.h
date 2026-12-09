@@ -137,6 +137,7 @@ class MediaSource final : public DOMEventTargetHelper,
 
   // SetDuration with no checks.
   void SetDuration(const media::TimeUnit& aDuration);
+  void SetDuration(double aDuration);
 
   typedef MozPromise<bool, MediaResult, /* IsExclusive = */ true>
       ActiveCompletionPromise;

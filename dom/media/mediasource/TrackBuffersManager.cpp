@@ -310,7 +310,7 @@ void TrackBuffersManager::ResetParserState(
   // 6. If the mode attribute equals "sequence", then set the group start
   // timestamp to the group end timestamp
   if (aAttributes.GetAppendMode() == SourceBufferAppendMode::Sequence) {
-    aAttributes.SetGroupStartTimestamp(aAttributes.GetGroupEndTimestamp());
+    aAttributes.RestartGroupStartTimestamp();
   }
   // 8. Set append state to WAITING_FOR_SEGMENT.
   aAttributes.SetAppendState(AppendState::WAITING_FOR_SEGMENT);
@@ -1955,10 +1955,19 @@ void TrackBuffersManager::CheckSequenceDiscontinuity(
   if (mSourceBufferAttributes->GetAppendMode() ==
           SourceBufferAppendMode::Sequence &&
       mSourceBufferAttributes->HaveGroupStartTimestamp()) {
-    mSourceBufferAttributes->SetTimestampOffset(
-        mSourceBufferAttributes->GetGroupStartTimestamp() - aPresentationTime);
-    mSourceBufferAttributes->SetGroupEndTimestamp(
-        mSourceBufferAttributes->GetGroupStartTimestamp());
+    // Subtract in the time base of the coded frames, in which ProcessFrames
+    // applies timestampOffset.
+    const TimeUnit groupStartTimestamp =
+        mSourceBufferAttributes->GetGroupStartTimestamp(aPresentationTime);
+    const TimeUnit timestampOffset = groupStartTimestamp - aPresentationTime;
+    if (timestampOffset.IsValid() && !timestampOffset.IsInfinite()) {
+      mSourceBufferAttributes->SetTimestampOffset(timestampOffset);
+    } else {
+      mSourceBufferAttributes->SetApparentTimestampOffset(
+          mSourceBufferAttributes->GetApparentGroupStartTimestamp() -
+          aPresentationTime.ToSeconds());
+    }
+    mSourceBufferAttributes->SetGroupEndTimestampToGroupStart();
     mVideoTracks.mNeedRandomAccessPoint = true;
     mAudioTracks.mNeedRandomAccessPoint = true;
     mSourceBufferAttributes->ResetGroupStartTimestamp();
@@ -1991,7 +2000,7 @@ void TrackBuffersManager::ProcessFrames(TrackBuffer& aSamples,
   // Let presentation timestamp be a double precision floating point
   // representation of the coded frame's presentation timestamp in seconds.
   TimeUnit presentationTimestamp = mSourceBufferAttributes->mGenerateTimestamps
-                                       ? TimeUnit::Zero()
+                                       ? TimeUnit::Zero(aSamples[0]->mTime)
                                        : aSamples[0]->mTime;
 
   // 3. If mode equals "sequence" and group start timestamp is set, then run the
@@ -2114,8 +2123,7 @@ void TrackBuffersManager::ProcessFrames(TrackBuffer& aSamples,
         return aTime.IsValid() && !aTime.IsInfinite();
       };
       // Keep the timestamp, set by js, in the time base of the container.
-      TimeUnit timestampOffset =
-          attributes.GetTimestampOffset().ToBase(sample->mTime);
+      TimeUnit timestampOffset = attributes.GetTimestampOffset(sample->mTime);
       const bool generateTimestamps = attributes.mGenerateTimestamps;
       intervalStart =
           generateTimestamps ? timestampOffset : timestampOffset + sampleTime;
@@ -2177,8 +2185,7 @@ void TrackBuffersManager::ProcessFrames(TrackBuffer& aSamples,
       // 1b. If mode equals "sequence":
       if (appendMode == SourceBufferAppendMode::Sequence) {
         // Set group start timestamp equal to the group end timestamp.
-        mSourceBufferAttributes->SetGroupStartTimestamp(
-            mSourceBufferAttributes->GetGroupEndTimestamp());
+        mSourceBufferAttributes->RestartGroupStartTimestamp();
       }
       for (auto& track : GetTracksList()) {
         // 2. Unset the last decode timestamp on all track buffers.
@@ -2195,8 +2202,9 @@ void TrackBuffersManager::ProcessFrames(TrackBuffer& aSamples,
       // 3. If mode equals "sequence" and group start timestamp is set, then run
       // the following steps:
       TimeUnit presentationTimestamp =
-          mSourceBufferAttributes->mGenerateTimestamps ? TimeUnit()
-                                                       : sampleTime;
+          mSourceBufferAttributes->mGenerateTimestamps
+              ? TimeUnit::Zero(sampleTime)
+              : sampleTime;
       CheckSequenceDiscontinuity(presentationTimestamp);
 
       if (!sample->mKeyframe) {
@@ -2353,7 +2361,13 @@ void TrackBuffersManager::ProcessFrames(TrackBuffer& aSamples,
     }
     // 20. If frame end timestamp is greater than group end timestamp, then set
     // group end timestamp equal to frame end timestamp.
-    if (sampleInterval.mEnd > mSourceBufferAttributes->GetGroupEndTimestamp()) {
+    if (mSourceBufferAttributes->GetGroupEndTimestamp().match(
+            [&](const TimeUnit& aGroupEnd) {
+              return sampleInterval.mEnd > aGroupEnd;
+            },
+            [&](double aGroupEnd) {
+              return sampleInterval.mEnd.ToSeconds() > aGroupEnd;
+            })) {
       mSourceBufferAttributes->SetGroupEndTimestamp(sampleInterval.mEnd);
     }
     // 21. If generate timestamps flag equals true, then set timestampOffset
