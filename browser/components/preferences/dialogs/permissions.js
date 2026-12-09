@@ -34,7 +34,7 @@ const permissionExceptionsL10n = {
   },
   cookie: {
     window: "permissions-exceptions-cookie-window2",
-    description: "permissions-exceptions-cookie-desc",
+    description: "permissions-exceptions-cookie-desc2",
   },
   popup: {
     window: "permissions-exceptions-popup-window3",
@@ -57,8 +57,12 @@ const permissionExceptionsL10n = {
     description: "ip-protection-exclusions-desc",
   },
   "persist-data-on-shutdown": {
-    window: "permissions-exceptions-shutdown-clearing-window",
-    description: "permissions-exceptions-shutdown-clearing-desc",
+    window: "permissions-exceptions-shutdown-clearing-window2",
+    description: "permissions-exceptions-shutdown-clearing-desc3",
+    allowButton: "permissions-keep",
+    blockButton: "permissions-clear",
+    allowListItem: "permissions-capabilities-listitem-keep",
+    blockListItem: "permissions-capabilities-listitem-clear",
   },
 };
 
@@ -93,7 +97,9 @@ var gPermissionManager = {
    * @param {string} params.prefilledHost The value which the URL field should initially contain
    * @param {boolean} params.blockVisible Display the "Block" button in the dialog
    * @param {boolean} params.sessionVisible Display the "Allow for Session" button in the dialog (Only for Cookie & HTTPS-Only permissions)
+   * @param {boolean} params.blockDisabled Show the "Block" button greyed out
    * @param {boolean} params.allowVisible Display the "Allow" button in the dialog
+   * @param {boolean} params.allowDisabled Show the "Allow" button greyed out
    * @param {boolean} params.disableETPVisible Display the "Add Exception" button in the dialog (Only for ETP permissions)
    * @param {boolean} params.addVisible Display the "Add" button in the dialog (Only for ipp-vpn permissions)
    * @param {boolean} params.hideStatusColumn Hide the "Status" column in the dialog
@@ -142,8 +148,17 @@ var gPermissionManager = {
     this._urlField.hidden = !urlFieldVisible;
 
     this._forcedHTTP = params.forcedHTTP;
+    this._blockDisabled = !!params.blockDisabled;
+    this._allowDisabled = !!params.allowDisabled;
 
     await document.l10n.translateElements([permissionsText]);
+
+    if (l10n.allowButton) {
+      document.l10n.setAttributes(this._btnAllow, l10n.allowButton);
+    }
+    if (l10n.blockButton) {
+      document.l10n.setAttributes(this._btnBlock, l10n.blockButton);
+    }
 
     document.getElementById("btnDisableETP").hidden = !params.disableETPVisible;
     document.getElementById("btnBlock").hidden = !params.blockVisible;
@@ -333,11 +348,12 @@ var gPermissionManager = {
       return this._getHttpsOnlyCapabilityL10nId(capability);
     }
 
+    let l10n = permissionExceptionsL10n[this._type];
     switch (capability) {
       case Ci.nsIPermissionManager.ALLOW_ACTION:
-        return "permissions-capabilities-listitem-allow";
+        return l10n?.allowListItem || "permissions-capabilities-listitem-allow";
       case Ci.nsIPermissionManager.DENY_ACTION:
-        return "permissions-capabilities-listitem-block";
+        return l10n?.blockListItem || "permissions-capabilities-listitem-block";
       case Ci.nsICookiePermission.ACCESS_SESSION:
         return "permissions-capabilities-listitem-allow-session";
       default:
@@ -611,10 +627,10 @@ var gPermissionManager = {
 
   onHostKeyPress(event) {
     if (event.keyCode == KeyEvent.DOM_VK_RETURN) {
-      if (!document.getElementById("btnAllow").hidden) {
-        document.getElementById("btnAllow").click();
-      } else if (!document.getElementById("btnBlock").hidden) {
-        document.getElementById("btnBlock").click();
+      if (!this._btnAllow.hidden && !this._allowDisabled) {
+        this._btnAllow.click();
+      } else if (!this._btnBlock.hidden && !this._blockDisabled) {
+        this._btnBlock.click();
       } else if (!document.getElementById("btnHttpsOnlyOff").hidden) {
         document.getElementById("btnHttpsOnlyOff").click();
       } else if (!document.getElementById("btnDisableETP").hidden) {
@@ -632,10 +648,12 @@ var gPermissionManager = {
       this._btnHttpsOnlyOff.hidden || !siteField.value;
     this._btnHttpsOnlyOffTmp.disabled =
       this._btnHttpsOnlyOffTmp.hidden || !siteField.value;
-    this._btnBlock.disabled = this._btnBlock.hidden || !siteField.value;
+    this._btnBlock.disabled =
+      this._btnBlock.hidden || this._blockDisabled || !siteField.value;
     this._btnDisableETP.disabled =
       this._btnDisableETP.hidden || !siteField.value;
-    this._btnAllow.disabled = this._btnAllow.hidden || !siteField.value;
+    this._btnAllow.disabled =
+      this._btnAllow.hidden || this._allowDisabled || !siteField.value;
     this._btnAdd.disabled = this._btnAdd.hidden || !siteField.value;
   },
 
