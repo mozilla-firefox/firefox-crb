@@ -657,7 +657,7 @@ class alignas(16) Instance {
                            uint32_t numElements, uint32_t elementSize);
 #ifdef ENABLE_WASM_JSPI
   static void* contNew(Instance* instance, void* funcRef, void* baseFrameStub,
-                       uint32_t paramsAreaBytes);
+                       uint32_t paramsAreaBytes, gc::AllocSite* allocSite);
   static void* contNewEmpty(Instance* instance);
   static void contUnwind(Instance* instance, wasm::Handlers* handlers);
 #endif
