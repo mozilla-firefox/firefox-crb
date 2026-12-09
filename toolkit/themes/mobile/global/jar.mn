@@ -12,6 +12,6 @@
    skin/classic/global/aboutSupport.css
    skin/classic/global/icons/edit-copy.svg                  (../../shared/icons/edit-copy.svg)
    skin/classic/global/icons/arrow-counterclockwise-16.svg  (../../shared/icons/arrow-counterclockwise-16.svg)
-   skin/classic/global/icons/plus.svg                       (../../shared/icons/plus.svg)
-   skin/classic/global/icons/warning-fill-12.svg            (../../shared/icons/warning-fill-12.svg)
+   skin/classic/global/icons/arrow-down-12.svg              (../../shared/icons/arrow-down-12.svg)
+   skin/classic/global/icons/arrow-up-12.svg                (../../shared/icons/arrow-up-12.svg)
 #  picture-in-picture, for the caption overlay in the player window:

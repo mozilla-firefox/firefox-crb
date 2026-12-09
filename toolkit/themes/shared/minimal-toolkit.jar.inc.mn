@@ -37,3 +37,7 @@ toolkit.jar:
   skin/classic/global/illustrations/error-malformed-url.svg (../../shared/illustrations/error-malformed-url.svg)
 # used by moz-message-bar (type="warning") in about:neterror
   skin/classic/global/icons/warning.svg                     (../../shared/icons/warning.svg)
+
+# design tokens, used by reusable components such as moz-button
+  skin/classic/global/design-system/tokens-brand.css       (../../shared/design-system/dist/tokens-brand.css)
+  skin/classic/global/design-system/tokens-shared.css      (../../shared/design-system/dist/tokens-shared.css)
