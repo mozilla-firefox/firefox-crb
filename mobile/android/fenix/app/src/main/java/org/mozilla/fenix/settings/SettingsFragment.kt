@@ -38,6 +38,8 @@ import java.lang.ref.WeakReference
 import kotlin.system.exitProcess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import mozilla.components.browser.state.state.selectedOrDefaultSearchEngine
 import mozilla.components.concept.engine.Engine
@@ -48,6 +50,7 @@ import mozilla.components.concept.sync.Profile
 import mozilla.components.feature.addons.ui.AddonFilePicker
 import mozilla.components.feature.ipprotection.store.IPProtectionStore
 import mozilla.components.feature.ipprotection.store.state.isEligible
+import mozilla.components.lib.state.ext.flow
 import mozilla.components.service.fxrelay.eligibility.Eligible
 import mozilla.components.support.base.feature.ViewBoundFeatureWrapper
 import mozilla.components.support.ktx.android.view.showKeyboard
@@ -153,6 +156,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFragment 
                 fragment = this,
                 scope = lifecycleScope,
                 accountManager = requireComponents.backgroundServices.accountManager,
+                syncStore = requireComponents.backgroundServices.syncStore,
                 httpClient = requireComponents.core.client,
             )
 
@@ -236,6 +240,8 @@ class SettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFragment 
             }
         }
 
+        observeSyncState()
+
         snackbarBinding.set(
             feature =
                 SnackbarBinding(
@@ -318,6 +324,24 @@ class SettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFragment 
     override fun onDestroyView() {
         super.onDestroyView()
         accountUiView.cancel()
+    }
+
+    private fun observeSyncState() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                components.backgroundServices.syncStore
+                    .flow()
+                    .distinctUntilChangedBy { it.accountState }
+                    .drop(1) // initial state is already handled by update()
+                    .collect {
+                        val currentContext = context ?: return@collect
+                        accountUiView.updateAccountUIState(
+                            currentContext,
+                            components.backgroundServices.accountManager.accountProfile(),
+                        )
+                    }
+            }
+        }
     }
 
     private fun update(
