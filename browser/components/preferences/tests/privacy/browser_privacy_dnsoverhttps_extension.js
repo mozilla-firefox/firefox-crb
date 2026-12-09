@@ -43,7 +43,9 @@ function loadDoHExtension() {
 }
 
 function getMessageBar(control) {
-  return control.querySelector(".extension-controlled-message-bar");
+  return control
+    .querySelector("extension-message")
+    ?.shadowRoot?.querySelector(".extension-controlled-message-bar");
 }
 
 add_task(async function testExtensionControlledDoH() {
@@ -65,7 +67,7 @@ add_task(async function testExtensionControlledDoH() {
   await extension.awaitMessage("set");
 
   await BrowserTestUtils.waitForMutationCondition(
-    radioControl,
+    radioControl.querySelector("extension-message").shadowRoot,
     { childList: true, subtree: true },
     () => !!getMessageBar(radioControl)
   );
@@ -102,14 +104,16 @@ add_task(async function testExtensionControlledDoH() {
     );
   }
   is(
-    win.document.querySelectorAll(".extension-controlled-message-bar").length,
+    [...win.document.querySelectorAll("extension-message")].filter(el =>
+      el.shadowRoot?.querySelector(".extension-controlled-message-bar")
+    ).length,
     1,
     "Only one extension message bar is shown"
   );
 
   await extension.unload();
   await BrowserTestUtils.waitForMutationCondition(
-    radioControl,
+    radioControl.querySelector("extension-message").shadowRoot,
     { childList: true, subtree: true },
     () => !getMessageBar(radioControl)
   );
