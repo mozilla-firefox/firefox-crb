@@ -410,6 +410,41 @@
   grid-row: 1 / span 2;
 }
 
+// The leading and trailing row pairs shrink only against a definite height,
+// and equally, so the content stays centered once it runs out of room.
+.nova-enabled.container.logo-in-content:not(.top-sites-only) {
+  grid-template-rows:
+    repeat(2, minmax(0, var(--row-height)))
+    auto auto auto
+    repeat(2, minmax(0, var(--row-height)))
+    1fr;
+  align-content: start;
+  // Runs over .nova-outer-wrapper's padding-block-end, which the credit below
+  // fills itself.
+  // stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens
+  height: calc(100vh - var(--nova-outer-wrapper-padding-block-start));
+  // stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens
+  margin-block-end: calc(-1 * var(--nova-outer-wrapper-padding-block-end));
+
+  // In the last row, so the credit follows the content once it overflows
+  // rather than staying pinned to #root's bottom edge over the cards. Sized
+  // like the padding-block-end strip it used to sit in, with the row gaps above
+  // it taken back.
+  .wallpaper-attribution {
+    position: static;
+    grid-row: 8;
+    grid-column: 1 / -1;
+    align-self: end;
+    justify-self: start;
+    align-content: end;
+    // stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens
+    block-size: var(--nova-outer-wrapper-padding-block-end);
+    padding-block-end: var(--space-large);
+    // stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens
+    margin-block-start: calc(-3 * var(--space-medium));
+  }
+}
+
 .nova-enabled.logo-in-content .content {
   grid-row: 3 / span 2;
 }
