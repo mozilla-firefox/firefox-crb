@@ -58,6 +58,7 @@ import mozilla.components.compose.draggable.ItemInteractionHandler
 import mozilla.components.concept.base.crash.Breadcrumb
 import mozilla.components.feature.accounts.push.CloseTabsUseCases
 import mozilla.components.feature.downloads.ui.DownloadCancelDialogFragment
+import mozilla.components.feature.tabdata.coordinator.data.TabCloseResult
 import mozilla.components.feature.tabdata.coordinator.data.TabsSnapshot
 import mozilla.components.lib.state.helpers.StoreProvider.Companion.storeProvider
 import mozilla.components.support.base.feature.ViewBoundFeatureWrapper
@@ -77,6 +78,7 @@ import org.mozilla.fenix.ext.hideToolbar
 import org.mozilla.fenix.ext.registerForActivityResult
 import org.mozilla.fenix.ext.requireComponents
 import org.mozilla.fenix.ext.runIfFragmentIsAttached
+import org.mozilla.fenix.ext.tabsAndTabGroupsClosedUndoMessage
 import org.mozilla.fenix.ext.tabsClosedUndoMessage
 import org.mozilla.fenix.home.HomeScreenViewModel
 import org.mozilla.fenix.navigation.DefaultNavControllerProvider
@@ -243,6 +245,7 @@ class TabManagementFragment : Fragment() {
                 showUndoSnackbarForInactiveTab = ::showUndoSnackbarForInactiveTab,
                 showUndoSnackbarForSyncedTab = ::showUndoSnackbarForSyncedTab,
                 showUndoSnackbarForMultipleTabs = ::showUndoSnackbarForMultipleTabs,
+                showUndoSnackbarForTabClose = ::showUndoSnackbarForTabClose,
                 showCancelledDownloadWarning = ::showCancelledDownloadWarning,
                 showBookmarkSnackbar = ::showBookmarkSnackbar,
             )
@@ -933,6 +936,30 @@ class TabManagementFragment : Fragment() {
                     }
                 },
             )
+        }
+    }
+
+    private fun showUndoSnackbarForTabClose(result: TabCloseResult) {
+        context?.let { context ->
+            val requireComponents = context.components
+
+            lifecycleScope.launch {
+                snackbarHostState.displaySnackbar(
+                    message =
+                        context.tabsAndTabGroupsClosedUndoMessage(
+                            tabCount = result.removedTabCount,
+                            tabGroupCount = result.closedTabGroupIds.size,
+                        ),
+                    actionLabel = getString(R.string.snackbar_deleted_undo),
+                    timeout = requireComponents.settings.getSnackbarTimeout(hasAction = true),
+                    onActionPerformed = {
+                        requireComponents.tabDataCoordinator.undoTabClose(result)
+                        runIfFragmentIsAttached {
+                            tabsTrayStore.dispatch(TabsTrayAction.PageSelected(Page.NormalTabs))
+                        }
+                    },
+                )
+            }
         }
     }
 
