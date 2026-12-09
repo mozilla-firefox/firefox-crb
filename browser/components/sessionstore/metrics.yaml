@@ -599,6 +599,35 @@ session_restore:
     data_sensitivity:
       - technical
 
+  last_window_reopened:
+    type: event
+    description: >
+      Recorded when the user opens a regular window after the last regular
+      window closed, and Session Restore reopens that closed window into the
+      new window. Not recorded when no closed window is available.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=1833007
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=1833007
+    notification_emails:
+      - session-restore-telemetry-alerts@mozilla.com
+    expires: never
+    extra_keys:
+      private_window_open:
+        description: >
+          Whether a private window stayed open when the last regular window
+          closed. If false, no browser windows stayed open.
+        type: boolean
+      restored:
+        description: >
+          What was reopened, one of "all_tabs", "pinned_tabs" (on macOS when
+          no private window stayed open, or if the user does not restore the
+          previous session at startup) or "nothing" (only pinned tabs are
+          reopened and the window had none)
+        type: string
+    data_sensitivity:
+      - technical
+
   corrupt_file:
     type: labeled_counter
     description: >
