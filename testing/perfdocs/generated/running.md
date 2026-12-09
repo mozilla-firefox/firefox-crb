@@ -19,6 +19,14 @@ If you know what test you want to run, you can use its path explicitly:
 $ ./mach perftest perftest_script.js
 ```
 
+The path can be absolute or relative to the current directory, so you do not
+have to run `mach` from the root of the source checkout:
+
+```
+$ cd testing/performance
+$ ../../mach perftest perftest_youtube_link.js
+```
+
 `mach perftest` comes with numerous options, and the test script should provide
 decent defaults, so you don't need to adjust them. If you need to tweak some
 options, you can use `./mach perftest --help` to learn about them.
