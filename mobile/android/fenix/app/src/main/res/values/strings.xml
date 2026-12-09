@@ -2323,6 +2323,11 @@
     <string name="snackbar_tab_closed">Tab closed</string>
     <!-- Text shown in snackbar when user closes multiple inactive tabs. %1$s will be replaced with the number of tabs closed. -->
     <string name="snackbar_num_tabs_closed">Tabs closed: %1$s</string>
+    <!-- Text shown in snackbar when user closes tab groups, for example by selecting them and choosing “Close”, or with “Close all tabs”. Closed tab groups are saved and can be reopened. When tabs are closed at the same time, this is shown on a second line, below the text for the closed tabs (snackbar_tab_closed or snackbar_num_tabs_closed). %d is the number of tab groups closed. -->
+    <plurals name="snackbar_tab_groups_closed">
+        <item quantity="one">%d tab group closed and saved</item>
+        <item quantity="other">%d tab groups closed and saved</item>
+    </plurals>
     <!-- Text shown in snackbar when user bookmarks a list of tabs. %s is the name of the folder the bookmark was saved into. -->
     <string name="snackbar_message_bookmarks_saved_in_2">Bookmarks saved in “%s”</string>
     <!-- Text shown in snackbar when user adds a site to shortcuts -->
