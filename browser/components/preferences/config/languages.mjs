@@ -629,18 +629,22 @@ Preferences.addSetting({
   id: "acceptLanguages",
   pref: "intl.accept_languages",
   get(prefVal, _, setting) {
-    return setting.pref.defaultValue != prefVal
-      ? prefVal.toLowerCase()
-      : Services.locale.acceptLanguages.toLowerCase();
+    if (setting.pref.defaultValue != prefVal) {
+      const prefLanguages = [];
+      for (const lang of prefVal.split(/\s*,\s*/)) {
+        try {
+          prefLanguages.push(new Intl.Locale(lang).toString());
+        } catch {}
+      }
+      return prefLanguages;
+    }
+    return Services.locale.acceptLanguages;
   },
 });
 Preferences.addSetting({
   id: "availableLanguages",
   deps: ["acceptLanguages"],
   get(_, { acceptLanguages }) {
-    let re = /\s*(?:,|$)\s*/;
-    let _acceptLanguages = acceptLanguages.value.split(re);
-
     let localeNames = Services.intl.getLocaleDisplayNames(
       undefined,
       webContentLocales
@@ -650,7 +654,8 @@ Preferences.addSetting({
     for (let i in webContentLocales) {
       let localeCode = webContentLocales[i];
       let isVisible =
-        !_acceptLanguages.includes(localeCode) || !_acceptLanguages[localeCode];
+        !acceptLanguages.value.includes(localeCode) ||
+        !acceptLanguages.value[localeCode];
       let locale = {
         code: localeCode,
         displayName: localeNames[i],
@@ -667,32 +672,24 @@ Preferences.addSetting({
   id: "websiteLanguageWrapper",
   deps: ["acceptLanguages"],
   onUserReorder(event, deps) {
-    let re = /\s*(?:,|$)\s*/;
-    let languages = /**@type {string} */ (deps.acceptLanguages.value)
-      .split(re)
-      .filter(lang => lang);
-    languages = /** @type {MozBoxGroup} */ (event.target).reorderArrayFromEvent(
-      languages,
+    deps.acceptLanguages.value = /** @type {MozBoxGroup} */ (
+      event.target
+    ).reorderArrayFromEvent(
+      /** @type {string[]} */ (deps.acceptLanguages.value),
       event
     );
-    deps.acceptLanguages.value = languages.join(",");
   },
   getControlConfig(config, deps) {
-    let languagePref = deps.acceptLanguages.value;
-    let localeCodes = languagePref
-      .toLowerCase()
-      .split(/\s*,\s*/)
-      .filter(code => code.length);
+    let localeCodes = /** @type {string[]} */ (deps.acceptLanguages.value);
     let localeDisplayNames = Services.intl.getLocaleDisplayNames(
       undefined,
       localeCodes
     );
-    /** @type {SettingOptionConfig[]} */
-    let availableLanguages = [];
+    config.options = [/** @type {SettingOptionConfig[]} */ (config.options)[0]];
     for (let i = 0; i < localeCodes.length; i++) {
       let displayName = localeDisplayNames[i];
       let localeCode = localeCodes[i];
-      availableLanguages.push({
+      config.options.push({
         l10nId: "languages-code-format",
         l10nArgs: {
           locale: displayName,
@@ -718,7 +715,6 @@ Preferences.addSetting({
         ],
       });
     }
-    config.options = [config.options[0], ...availableLanguages];
     return config;
   },
   onUserClick(e, deps) {
@@ -726,12 +722,9 @@ Preferences.addSetting({
     let action = e.target.getAttribute("action");
     if (code && action) {
       if (action === "remove") {
-        let re = /\s*(?:,|$)\s*/;
-        let acceptedLanguages = deps.acceptLanguages.value.split(re);
-        let filteredLanguages = acceptedLanguages.filter(
-          acceptedCode => acceptedCode !== code
-        );
-        deps.acceptLanguages.value = filteredLanguages.join(",");
+        deps.acceptLanguages.value = /** @type {string[]} */ (
+          deps.acceptLanguages.value
+        ).filter(acceptedCode => acceptedCode !== code);
         let closestBoxItem = e.target.closest("moz-box-item");
         closestBoxItem.nextElementSibling
           ? closestBoxItem.nextElementSibling.focus()
@@ -750,16 +743,11 @@ Preferences.addSetting({
       return;
     }
 
-    let re = /\s*(?:,|$)\s*/;
-    let currentLanguages = deps.acceptLanguages.value.split(re);
+    let currentLanguages = /** @type {string[]} */ (deps.acceptLanguages.value);
     let isAlreadyAccepted = currentLanguages.includes(selectedLanguage);
-
-    if (isAlreadyAccepted) {
-      return;
+    if (!isAlreadyAccepted) {
+      deps.acceptLanguages.value = [selectedLanguage, ...currentLanguages];
     }
-
-    currentLanguages.unshift(selectedLanguage);
-    deps.acceptLanguages.value = currentLanguages.join(",");
   },
 });
 
@@ -769,13 +757,12 @@ Preferences.addSetting(
     deps: ["availableLanguages", "acceptLanguages"],
     inputValue: "-1",
     getControlConfig(config, deps) {
-      let re = /\s*(?:,|$)\s*/;
       let availableLanguages =
         /** @type {{ locale: string, code: string, displayName: string, isVisible: boolean }[]} */
         deps.availableLanguages.value;
 
       let acceptLanguages = new Set(
-        /** @type {string} */ (deps.acceptLanguages.value).split(re)
+        /** @type {string[]} */ (deps.acceptLanguages.value)
       );
 
       let sortedOptions = availableLanguages.map(locale => ({
@@ -803,7 +790,9 @@ Preferences.addSetting(
     get(_, deps) {
       if (
         !this.inputValue ||
-        deps.acceptLanguages.value.split(",").includes(this.inputValue)
+        /** @type {string[]} */ (deps.acceptLanguages.value).includes(
+          this.inputValue
+        )
       ) {
         this.inputValue = "-1";
       }

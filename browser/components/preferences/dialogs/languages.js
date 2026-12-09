@@ -22,7 +22,7 @@ Preferences.addSetting({
   get(prefVal, _, setting) {
     return setting.pref.defaultValue != prefVal
       ? prefVal
-      : Services.locale.acceptLanguages;
+      : Services.locale.acceptLanguages.join(",");
   },
 });
 
@@ -156,7 +156,7 @@ var gLanguagesDialog = {
       this.onLanguageSelect();
       return;
     }
-    var languages = preference.value.toLowerCase().split(/\s*,\s*/);
+    var languages = preference.value.split(/\s*,\s*/);
     for (var i = 0; i < languages.length; ++i) {
       var listitem = document.createXULElement("richlistitem");
       var label = document.createXULElement("label");
@@ -243,7 +243,7 @@ var gLanguagesDialog = {
   addLanguage() {
     var selectedID = this._availableLanguages.selectedItem.id;
     var preference = Preferences.getSetting("acceptLanguages");
-    var arrayOfPrefs = preference.value.toLowerCase().split(/\s*,\s*/);
+    var arrayOfPrefs = preference.value.split(/\s*,\s*/);
     for (var i = 0; i < arrayOfPrefs.length; ++i) {
       if (arrayOfPrefs[i] == selectedID) {
         return;

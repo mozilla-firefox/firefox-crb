@@ -70,27 +70,20 @@ fn open_read_fast_fail(path: &Path) -> io::Result<File> {
 /// the langs implies the q value. q-values decrease by 0.1 for each subsequent language,
 /// with a minimum value of 0.1.
 ///
-/// Ex: passing: "en, ja"
+/// Ex: passing: ["en", "ja"]
 ///     returns: "en,ja;q=0.9"
 ///
-///     passing: "en, ja, fr_CA"
-///     returns: "en,ja;q=0.9,fr_CA;q=0.8"
+///     passing: ["en", "ja", "fr-CA"]
+///     returns: "en,ja;q=0.9,fr-CA;q=0.8"
 pub extern "C" fn rust_prepare_accept_languages(
-    i_accept_languages: &nsACString,
+    i_accept_languages: &ThinVec<nsCString>,
     o_accept_languages: &mut nsACString,
 ) -> nsresult {
     if i_accept_languages.is_empty() {
         return NS_OK;
     }
 
-    let make_tokens = || {
-        i_accept_languages
-            .split(|c| *c == b',')
-            .map(trim_token)
-            .filter(|token| !token.is_empty())
-    };
-
-    for (count_n, i_token) in make_tokens().enumerate() {
+    for (count_n, i_token) in i_accept_languages.iter().enumerate() {
         // delimiter if not first item
         if count_n != 0 {
             o_accept_languages.append(",");
