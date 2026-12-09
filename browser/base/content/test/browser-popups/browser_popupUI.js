@@ -66,10 +66,10 @@ add_task(async function titlebar_buttons_visibility() {
   ];
   const windowFeaturesValues = [
     // Opens a popup
-    ["width=300,height=100", BUTTONS_NEVER_VISIBLE],
-    ["toolbar", BUTTONS_NEVER_VISIBLE],
-    ["menubar", BUTTONS_NEVER_VISIBLE],
-    ["menubar,toolbar", BUTTONS_NEVER_VISIBLE],
+    ["width=300,height=100", BUTTONS_MAY_VISIBLE],
+    ["toolbar", BUTTONS_MAY_VISIBLE],
+    ["menubar", BUTTONS_MAY_VISIBLE],
+    ["menubar,toolbar", BUTTONS_MAY_VISIBLE],
 
     // Opens a new window
     ["", BUTTONS_MAY_VISIBLE],

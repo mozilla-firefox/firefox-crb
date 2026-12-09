@@ -462,8 +462,8 @@ body {
     }
   }
 
-  @media -moz-pref("sidebar.verticalTabs") and (not (display-mode: picture-in-picture)) {
-    :root:not([taskbartab]) &:is([type="pre-tabs"], [type="post-tabs"]) {
+  @media -moz-pref("sidebar.verticalTabs") {
+    :root:not([taskbartab], [popup-window]) &:is([type="pre-tabs"], [type="post-tabs"]) {
       display: none;
     }
   }
