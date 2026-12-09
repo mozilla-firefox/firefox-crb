@@ -18,6 +18,41 @@ namespace wr {
 class DisplayListBuilder;
 }
 
+// A path recorded by a WrPathRecorder, kept so that later display lists can
+// push it again without rebuilding it. It is only valid for the scale and the
+// offset that it was recorded with.
+class WrCachedPath final {
+ public:
+  NS_INLINE_DECL_REFCOUNTING(WrCachedPath)
+
+  bool Matches(float aScale, const gfx::Point& aOffset) const {
+    return mScale == aScale && mOffset == aOffset;
+  }
+
+  // Whether the recorded path has no point or a non-finite point.
+  bool IsEmptyOrNonFinite() const { return !mPath; }
+
+  // See WrPathRecorder::ClipRect. Only valid if !IsEmptyOrNonFinite().
+  const wr::LayoutRect& ClipRect() const { return mClipRect; }
+
+  wr::WrClipId DefineClip(wr::DisplayListBuilder& aBuilder,
+                          wr::FillRule aFillRule) const;
+
+ private:
+  friend class WrPathRecorder;
+
+  // aPath is null if the recorded path is empty or not finite.
+  WrCachedPath(wr::WrPath* aPath, const wr::LayoutRect& aClipRect, float aScale,
+               const gfx::Point& aOffset)
+      : mPath(aPath), mClipRect(aClipRect), mScale(aScale), mOffset(aOffset) {}
+  ~WrCachedPath();
+
+  wr::WrPath* mPath;
+  wr::LayoutRect mClipRect;
+  float mScale;
+  gfx::Point mOffset;
+};
+
 // Records the commands of a path, to define a WebRender path clip with them.
 class WrPathRecorder final : public gfx::PathBuilder {
  public:
@@ -62,7 +97,17 @@ class WrPathRecorder final : public gfx::PathBuilder {
   wr::WrClipId DefineClip(wr::DisplayListBuilder& aBuilder,
                           wr::FillRule aFillRule);
 
+  // Moves the recorded path into a WrCachedPath, after the transform for
+  // aScale and aOffset was applied. Makes the points relative to the clip
+  // rect's origin like DefineClip.
+  already_AddRefed<WrCachedPath> TakeCachedPath(float aScale,
+                                                const gfx::Point& aOffset);
+
  private:
+  // Makes the points relative to the clip rect's origin and returns the
+  // bounds of the points in that space.
+  wr::LayoutRect MakeRelativeToClipRect(const wr::LayoutRect& aClipRect);
+
   void BeginSubPath(const gfx::Point& aPoint);
   // Drawing after a Close() resumes from the closed sub-path's first point.
   void EnsureSubPath();

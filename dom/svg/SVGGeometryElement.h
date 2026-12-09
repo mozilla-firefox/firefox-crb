@@ -14,6 +14,7 @@
 namespace mozilla {
 
 class SVGMarkerFrame;
+class WrCachedPath;
 
 struct SVGMark {
   enum class Type {
@@ -72,7 +73,14 @@ class SVGGeometryElement : public SVGGeometryElementBase {
    * Causes this element to discard any Path object that GetOrBuildPath may
    * have cached.
    */
-  void ClearAnyCachedPath() final { mCachedPath = nullptr; }
+  void ClearAnyCachedPath() final;
+
+  /**
+   * The path recorded for WebRender by the last display list that drew this
+   * element, if any. ClearAnyCachedPath discards it with the Moz2D path.
+   */
+  WrCachedPath* GetCachedWrPath() const { return mCachedWrPath; }
+  void SetCachedWrPath(WrCachedPath* aPath) const;
 
   virtual bool AttributeDefinesGeometry(const nsAtom* aName);
 
@@ -291,6 +299,8 @@ class SVGGeometryElement : public SVGGeometryElementBase {
   gfx::Matrix LocalTransform() const;
 
  protected:
+  ~SVGGeometryElement();
+
   // SVGElement method
   NumberAttributesInfo GetNumberInfo() override;
 
@@ -301,6 +311,7 @@ class SVGGeometryElement : public SVGGeometryElementBase {
   static NumberInfo sNumberInfo;
   SVGAnimatedNumber mPathLength;
   mutable RefPtr<Path> mCachedPath;
+  mutable RefPtr<WrCachedPath> mCachedWrPath;
 
  private:
   already_AddRefed<Path> GetOrBuildPathForHitTest();

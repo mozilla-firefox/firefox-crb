@@ -111,16 +111,48 @@ wr::WrClipId WrPathRecorder::DefineClip(wr::DisplayListBuilder& aBuilder,
   }
 
   const wr::LayoutRect rect = ClipRect();
-  const gfx::Point origin(rect.min.x, rect.min.y);
+  const wr::LayoutRect aabb = MakeRelativeToClipRect(rect);
+  return aBuilder.DefinePathClip(mCommands, mPoints, aabb, rect, aFillRule);
+}
+
+wr::LayoutRect WrPathRecorder::MakeRelativeToClipRect(
+    const wr::LayoutRect& aClipRect) {
+  const gfx::Point origin(aClipRect.min.x, aClipRect.min.y);
   for (auto& point : mPoints) {
     point.x -= origin.x;
     point.y -= origin.y;
   }
-  const wr::LayoutRect aabb{
-      wr::LayoutPoint{mMin.x - origin.x, mMin.y - origin.y},
-      wr::LayoutPoint{mMax.x - origin.x, mMax.y - origin.y}};
+  return wr::LayoutRect{wr::LayoutPoint{mMin.x - origin.x, mMin.y - origin.y},
+                        wr::LayoutPoint{mMax.x - origin.x, mMax.y - origin.y}};
+}
 
-  return aBuilder.DefinePathClip(mCommands, mPoints, aabb, rect, aFillRule);
+already_AddRefed<WrCachedPath> WrPathRecorder::TakeCachedPath(
+    float aScale, const gfx::Point& aOffset) {
+  MOZ_ASSERT(!mInSubPath, "Finish() must be called first");
+  wr::WrPath* path = nullptr;
+  wr::LayoutRect rect{};
+  if (!IsEmptyOrNonFinite()) {
+    rect = ClipRect();
+    const wr::LayoutRect aabb = MakeRelativeToClipRect(rect);
+    path = wr_path_new(mCommands.Elements(), mCommands.Length(),
+                       mPoints.Elements(), mPoints.Length(), aabb);
+  }
+  Reset(gfx::FillRule::FILL_WINDING);
+  return do_AddRef(new WrCachedPath(path, rect, aScale, aOffset));
+}
+
+WrCachedPath::~WrCachedPath() {
+  if (mPath) {
+    wr_path_delete(mPath);
+  }
+}
+
+wr::WrClipId WrCachedPath::DefineClip(wr::DisplayListBuilder& aBuilder,
+                                      wr::FillRule aFillRule) const {
+  if (!mPath) {
+    return aBuilder.DefineRectClip(Nothing(), wr::LayoutRect{});
+  }
+  return aBuilder.DefineSharedPathClip(*mPath, mClipRect, aFillRule);
 }
 
 void WrPathRecorder::BeginSubPath(const gfx::Point& aPoint) {
