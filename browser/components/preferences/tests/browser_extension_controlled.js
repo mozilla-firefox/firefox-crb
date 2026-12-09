@@ -11,37 +11,11 @@ const PERMISSIONS_URL =
   "chrome://browser/content/preferences/dialogs/sitePermissions.xhtml";
 let sitePermissionsDialog;
 
-function waitForMessageChange(
-  element,
-  cb,
-  opts = { attributes: true, attributeFilter: ["hidden"] }
-) {
-  return waitForMutation(element, opts, cb);
-}
-
-function getElement(id, doc = gBrowser.contentDocument) {
-  return doc.getElementById(id);
-}
-
-function waitForMessageHidden(messageId, doc) {
-  return waitForMessageChange(
-    getElement(messageId, doc),
-    target => target.hidden
-  );
-}
-
-function waitForMessageShown(messageId, doc) {
-  return waitForMessageChange(
-    getElement(messageId, doc),
-    target => !target.hidden
-  );
-}
-
-function waitForEnableMessage(messageId, doc) {
-  return waitForMessageChange(
-    getElement(messageId, doc),
-    target => target.classList.contains("extension-controlled-disabled"),
-    { attributeFilter: ["class"], attributes: true }
+function waitForMessageCondition(message, condition) {
+  return BrowserTestUtils.waitForMutationCondition(
+    message.shadowRoot,
+    { childList: true, subtree: true },
+    condition
   );
 }
 
@@ -60,12 +34,6 @@ async function openNotificationsPermissionDialog() {
 
 function getExtensionMessage(control) {
   return control.querySelector("extension-message");
-}
-
-async function reEnableExtension(addon, labelId) {
-  let controlledMessageShown = waitForMessageShown(labelId);
-  await addon.enable();
-  await controlledMessageShown;
 }
 
 // Bug 2084341 - reenable this test when we add support for extensioncontrolled
@@ -87,20 +55,17 @@ add_task(async function testExtensionControlledWebNotificationsPermission() {
   await openNotificationsPermissionDialog();
 
   let doc = sitePermissionsDialog.document;
-  let extensionControlledContent = doc.getElementById(
-    "browserNotificationsPermissionExtensionContent"
-  );
+  await doc.defaultView.customElements.whenDefined("extension-message");
+  let message = doc.getElementById("notificationsExtensionMessage");
+  let checkbox = doc.getElementById("permissionsDisableCheckbox");
 
-  // Test that extension content is initially hidden.
-  ok(
-    extensionControlledContent.hidden,
-    "Extension content is initially hidden"
-  );
+  ok(!message.controlledMessageBar, "Extension message is initially empty");
+  ok(!checkbox.disabled, "The disable checkbox is initially enabled");
 
   // Install an extension that will disable web notifications permission.
-  let messageShown = waitForMessageShown(
-    "browserNotificationsPermissionExtensionContent",
-    doc
+  let messageShown = waitForMessageCondition(
+    message,
+    () => message.controlledMessageBar
   );
   let extension = ExtensionTestUtils.loadExtension({
     manifest,
@@ -114,46 +79,44 @@ add_task(async function testExtensionControlledWebNotificationsPermission() {
   await extension.awaitMessage("load-extension");
   await messageShown;
 
-  let controlledDesc = extensionControlledContent.querySelector("description");
-  Assert.deepEqual(
-    doc.l10n.getAttributes(controlledDesc),
-    {
-      id: "extension-controlling-web-notifications",
-      args: {
-        name: "TestExtension",
-      },
-    },
+  let controlledBar = message.controlledMessageBar;
+  ok(BrowserTestUtils.isVisible(controlledBar), "The message is visible");
+  is(
+    controlledBar.messageL10nId,
+    "extension-controlling-web-notifications-noicon",
     "The user is notified that an extension is controlling the web notifications permission"
   );
-  is(
-    extensionControlledContent.hidden,
-    false,
-    "The extension controlled row is not hidden"
+  Assert.deepEqual(
+    controlledBar.messageL10nArgs,
+    { name: "TestExtension" },
+    "The message names the controlling extension"
   );
+  ok(checkbox.disabled, "The disable checkbox is disabled while controlled");
 
   // Disable the extension.
-  doc.getElementById("disableNotificationsPermissionExtension").click();
+  controlledBar.actionsSlot.assignedElements()[0].click();
 
   // Verify the user is notified how to enable the extension.
-  await waitForEnableMessage(extensionControlledContent.id, doc);
+  await waitForMessageCondition(message, () => message.reenableMessageBar);
+  await message.reenableMessageBar.updateComplete;
+  ok(
+    BrowserTestUtils.isVisible(message.reenableMessageBar),
+    "The enable message is visible"
+  );
   is(
-    doc.l10n.getAttributes(controlledDesc.querySelector("label")).id,
-    "extension-controlled-enable",
+    message.reenableMessageBar
+      .querySelector("[slot='message']")
+      .getAttribute("data-l10n-id"),
+    "extension-controlled-enable-2",
     "The user is notified of how to enable the extension again"
   );
+  ok(!message.controlledMessageBar, "The controlled message is gone");
+  ok(!checkbox.disabled, "The disable checkbox is enabled again");
 
   // Verify the enable message can be dismissed.
-  let hidden = waitForMessageHidden(extensionControlledContent.id, doc);
-  let dismissButton = controlledDesc.querySelector("image:last-of-type");
-  dismissButton.click();
-  await hidden;
-
-  // Verify that the extension controlled content in hidden again.
-  is(
-    extensionControlledContent.hidden,
-    true,
-    "The extension controlled row is now hidden"
-  );
+  message.reenableMessageBar.closeButton.click();
+  await waitForMessageCondition(message, () => !message.reenableMessageBar);
+  ok(!message.reenableMessageBar, "The enable message was dismissed");
 
   // Close the site permissions dialog and wait for it to finish closing
   let dialogClosed = BrowserTestUtils.waitForEvent(
