@@ -110,13 +110,40 @@ class CustomizeMenuBannerMenuItemProviderTest {
     }
 
     @Test
-    fun `GIVEN a menu other than the one of a browser tab WHEN providing the item THEN offer nothing nor count a view`() {
-        listOf(MenuTarget.Preview, MenuTarget.Home, MenuTarget.CustomTab("id")).forEach { target ->
+    fun `GIVEN a menu other than the one of a browser tab or of the home screen WHEN providing the item THEN offer nothing nor count a view`() {
+        listOf(MenuTarget.Preview, MenuTarget.CustomTab("id")).forEach { target ->
             assertFalse(createProvider(target = target).isOffered)
         }
         assertEquals(0, viewCount)
         assertEquals(0, shownEvents)
         assertTrue(decisions.isEmpty())
+    }
+
+    @Test
+    fun `GIVEN an eligible banner WHEN opening the home menu THEN offer it, count a view and report it shown`() {
+        assertTrue(createProvider(target = MenuTarget.Home).isOffered)
+
+        assertEquals(1, viewCount)
+        assertEquals(1, shownEvents)
+    }
+
+    @Test
+    fun `GIVEN an eligible banner WHEN opening home and browser menus THEN share the views limit between them`() {
+        repeat(MAX_CUSTOMIZE_MENU_BANNER_VIEWS) { index ->
+            val target = if (index % 2 == 0) MenuTarget.Home else MenuTarget.BrowserTab
+            assertTrue(createProvider(target = target).isOffered)
+        }
+
+        assertFalse(createProvider(target = MenuTarget.Home).isOffered)
+        assertFalse(createProvider(target = MenuTarget.BrowserTab).isOffered)
+        assertEquals(MAX_CUSTOMIZE_MENU_BANNER_VIEWS, viewCount)
+    }
+
+    @Test
+    fun `GIVEN the banner was dismissed in the browser menu WHEN opening the home menu THEN don't offer it`() {
+        createProvider().onEvent(MenuAction.CustomizeMenuBannerDismissed, menu)
+
+        assertFalse(createProvider(target = MenuTarget.Home).isOffered)
     }
 
     @Test
@@ -153,7 +180,7 @@ class CustomizeMenuBannerMenuItemProviderTest {
     }
 
     @Test
-    fun `GIVEN an eligible banner WHEN opening menus THEN count the first 3 views and hide it on the 4th`() {
+    fun `GIVEN an eligible banner WHEN opening menus THEN count the first 5 views and hide it on the 6th`() {
         repeat(MAX_CUSTOMIZE_MENU_BANNER_VIEWS) { assertTrue(open(defaultMenuInfo)) }
 
         assertFalse(open(defaultMenuInfo))
