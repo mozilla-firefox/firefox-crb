@@ -144,7 +144,7 @@
 #sidebar-splitter {
   -moz-user-focus: normal;
   border-inline: none;
-  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- Make space for 'medium'/3px outline to show */
+  /* Make space for 'medium'/3px outline to show */
   margin-block-end: 1.5px;
 
   &:focus-visible {
@@ -157,11 +157,9 @@
 }
 
 #sidebar-launcher-splitter {
-  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- --splitter-width is a local pixel value */
   margin-inline: calc(-1 * var(--splitter-width)) 0;
 
   #sidebar-container[sidebar-positionend] + & {
-    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- --splitter-width is a local pixel value */
     margin-inline: 0 calc(-1 * var(--splitter-width));
   }
 
