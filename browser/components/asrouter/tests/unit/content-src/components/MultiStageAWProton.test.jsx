@@ -1722,6 +1722,118 @@ describe("MultiStageAboutWelcomeProton module", () => {
       );
     });
 
+    describe("below_button_content", () => {
+      const BELOW_BUTTON_CONTENT = [
+        {
+          type: "text",
+          text: { string_id: "test-string-id" },
+          font_styles: "legal",
+          link_keys: ["terms_of_use"],
+        },
+      ];
+
+      it("should render below_button_content after the action buttons by default", async () => {
+        const SCREEN_PROPS = {
+          content: {
+            title: "Test title",
+            primary_button: { label: "Get started" },
+            tiles: {
+              type: "multiselect",
+              data: [{ id: "checkbox-1", label: "Checkbox 1" }],
+            },
+            below_button_content: BELOW_BUTTON_CONTENT,
+          },
+          setScreenMultiSelects: sinon.stub(),
+          setActiveMultiSelect: sinon.stub(),
+        };
+
+        const wrapper = mount(<MultiStageProtonScreen {...SCREEN_PROPS} />);
+        assert.ok(wrapper.exists());
+
+        const actionButtonsEl = wrapper.find(".action-buttons");
+        assert.isTrue(actionButtonsEl.exists(), "Action buttons render");
+        assert.isTrue(
+          actionButtonsEl
+            .getDOMNode()
+            .previousElementSibling.classList.contains("content-tile"),
+          "Content tile comes before the action buttons"
+        );
+
+        const nextEl = actionButtonsEl.getDOMNode().nextElementSibling;
+        assert.isTrue(
+          nextEl.classList.contains("legal-paragraph"),
+          "Next element after action buttons should be the legal paragraph"
+        );
+      });
+
+      it("should render below_button_content after the action buttons when they follow the subtitle", async () => {
+        const SCREEN_PROPS = {
+          content: {
+            title: "Test title",
+            subtitle: "Test subtitle",
+            action_buttons_position: "after_subtitle",
+            primary_button: { label: "Get started" },
+            below_button_content: BELOW_BUTTON_CONTENT,
+          },
+        };
+
+        const wrapper = mount(<MultiStageProtonScreen {...SCREEN_PROPS} />);
+        assert.ok(wrapper.exists());
+
+        const actionButtonsEl = wrapper.find(".welcome-text .action-buttons");
+        assert.isTrue(
+          actionButtonsEl.exists(),
+          "Action buttons render in the welcome text"
+        );
+        const nextEl = actionButtonsEl.getDOMNode().nextElementSibling;
+        assert.isTrue(
+          nextEl.classList.contains("legal-paragraph"),
+          "Next element after action buttons should be the legal paragraph"
+        );
+      });
+
+      it("should render below_button_content after the action buttons when they follow supporting content", async () => {
+        const SCREEN_PROPS = {
+          content: {
+            title: "Test title",
+            action_buttons_position: "after_supporting_content",
+            above_button_content: [
+              {
+                type: "text",
+                text: { string_id: "test-above-string-id" },
+              },
+            ],
+            primary_button: { label: "Get started" },
+            tiles_container: { position: "after_supporting_content" },
+            tiles: {
+              type: "multiselect",
+              data: [{ id: "checkbox-1", label: "Checkbox 1" }],
+            },
+            below_button_content: BELOW_BUTTON_CONTENT,
+          },
+          setScreenMultiSelects: sinon.stub(),
+          setActiveMultiSelect: sinon.stub(),
+        };
+
+        const wrapper = mount(<MultiStageProtonScreen {...SCREEN_PROPS} />);
+        assert.ok(wrapper.exists());
+
+        const legalParagraphEl = wrapper.find(".legal-paragraph");
+        assert.isTrue(legalParagraphEl.exists(), "Legal paragraph renders");
+
+        const previousEl = legalParagraphEl.getDOMNode().previousElementSibling;
+        assert.isTrue(
+          previousEl.classList.contains("action-buttons"),
+          "Element before the legal paragraph should be action buttons"
+        );
+        const afterEl = legalParagraphEl.getDOMNode().nextElementSibling;
+        assert.isTrue(
+          afterEl.classList.contains("content-tile"),
+          "Next element after the legal paragraph should be content tile"
+        );
+      });
+    });
+
     it("should render tiles before 'above_button_content' by default", async () => {
       const SCREEN_PROPS = {
         content: {

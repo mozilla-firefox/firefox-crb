@@ -1118,19 +1118,24 @@ export class ProtonScreen extends React.PureComponent {
 
   renderActionButtons(position, content) {
     return this.getActionButtonsPosition(content) === position ? (
-      <ProtonScreenActionButtons
-        content={content}
-        isRtamo={this.props.isRtamo}
-        installedAddons={this.props.installedAddons}
-        addonId={this.props.addonId}
-        addonName={this.props.addonName}
-        addonType={this.props.addonType}
-        handleAction={this.props.handleAction}
-        activeMultiSelect={this.props.activeMultiSelect}
-        activeSingleSelectSelections={this.props.activeSingleSelectSelections}
-        textInputs={this.props.textInputs}
-        pinnedSites={this.props.pinnedSites}
-      />
+      <React.Fragment>
+        <ProtonScreenActionButtons
+          content={content}
+          isRtamo={this.props.isRtamo}
+          installedAddons={this.props.installedAddons}
+          addonId={this.props.addonId}
+          addonName={this.props.addonName}
+          addonType={this.props.addonType}
+          handleAction={this.props.handleAction}
+          activeMultiSelect={this.props.activeMultiSelect}
+          activeSingleSelectSelections={this.props.activeSingleSelectSelections}
+          textInputs={this.props.textInputs}
+          pinnedSites={this.props.pinnedSites}
+        />
+        {content.below_button_content
+          ? this.renderOrderedContent(content.below_button_content)
+          : null}
+      </React.Fragment>
     ) : null;
   }
 
@@ -2149,6 +2154,23 @@ const tilePropType = PropTypes.oneOfType([
   }),
 ]);
 
+// A paragraph or image displayed near the main buttons.
+const supportingContentPropTypes = PropTypes.shape({
+  // The type of content.
+  type: PropTypes.oneOf(["text", "image"]),
+  // The paragraph text. Can be either a localizableThing that can be
+  // combined with 'link_key's to attach actions to the
+  // `<a data-l10n-name='...'>` or an array of either raw strings or a
+  // localizableThing with 'href'/'link_key'/neither.
+  text: textPropTypes,
+  // A list of the link keys that exist in screen.content. The value of
+  // that key must be an object with an 'action' property and the
+  // 'string_id' in the 'text' object must refer to a Fluent string that
+  // contains an anchor element with `data-l10n-name='LINK_KEY_NAME'`.
+  link_keys: PropTypes.arrayOf(PropTypes.string),
+  // Optional paragraph style.
+  font_styles: PropTypes.oneOf(["legal"]),
+});
 export const screenContentShape = {
   // The layout position of the screen.
   position: PropTypes.oneOf([
@@ -2469,24 +2491,10 @@ export const screenContentShape = {
   // An extra block of configurable content below the title/subtitle but above
   // the main buttons. Can be placed above the 'tiles' by setting
   // 'tiles_container.position' to 'after_supporting_content'.
-  above_button_content: PropTypes.arrayOf(
-    PropTypes.shape({
-      // The type of content.
-      type: PropTypes.oneOf(["text", "image"]),
-      // The paragraph text. Can be either a localizableThing that can be
-      // combined with 'link_key's to attach actions to the
-      // `<a data-l10n-name='...'>` or an array of either raw strings or a
-      // localizableThing with 'href'/'link_key'/neither.
-      text: textPropTypes,
-      // A list of the link keys that exist in screen.content. The value of
-      // that key must be an object with an 'action' property and the
-      // 'string_id' in the 'text' object must refer to a Fluent string that
-      // contains an anchor element with `data-l10n-name='LINK_KEY_NAME'`.
-      link_keys: PropTypes.arrayOf(PropTypes.string),
-      // Optional paragraph style.
-      font_styles: PropTypes.oneOf(["legal"]),
-    })
-  ),
+  above_button_content: PropTypes.arrayOf(supportingContentPropTypes),
+  // Like 'above_button_content', but displayed right after the main buttons,
+  // e.g. for legal text that applies to the primary button.
+  below_button_content: PropTypes.arrayOf(supportingContentPropTypes),
   // Optionally used to override the aria attributes or tooltip of the steps
   // indicator. Not recommended.
   steps_indicator: PropTypes.exact({
