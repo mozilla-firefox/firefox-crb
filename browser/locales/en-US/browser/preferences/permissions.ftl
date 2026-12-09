@@ -20,10 +20,6 @@ permissions-disable-etp =
     .label = Add Exception
     .accesskey = E
 
-permissions-session =
-    .label = Allow for Session
-    .accesskey = S
-
 permissions-allow =
     .label = Allow
     .accesskey = A

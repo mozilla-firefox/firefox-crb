@@ -94,10 +94,6 @@ add_task(async function checkCookiePermissions() {
 
   let dialog = await _checkAndOpenCookiesDialog(doc);
   _checkCookiesDialog(dialog, buttonIds);
-  ok(
-    dialog.document.getElementById("btnCookieSession").hidden,
-    "The Allow for Session button should be hidden"
-  );
 
   let tests = [
     {

@@ -914,11 +914,7 @@ let gPermissions = {
     },
 
     cookie: {
-      states: [
-        SitePermissions.ALLOW,
-        SitePermissions.ALLOW_COOKIES_FOR_SESSION,
-        SitePermissions.BLOCK,
-      ],
+      states: [SitePermissions.ALLOW, SitePermissions.BLOCK],
       getDefault() {
         if (
           Services.cookies.getCookieBehavior(false) ==
