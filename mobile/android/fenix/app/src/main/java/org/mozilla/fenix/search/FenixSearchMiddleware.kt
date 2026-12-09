@@ -286,7 +286,9 @@ class FenixSearchMiddleware(
     /** Whether trending searches, recent searches or shortcuts should be shown before the user types anything. */
     private fun shouldShowZeroStateSuggestions(state: SearchFragmentState) =
         with(state) {
-            (showTrendingSearches || showRecentSearches || showShortcutsSuggestions) &&
+            (showTrendingSearches ||
+                showRecentSearches ||
+                (!browsingModeManager.mode.isPrivate && showShortcutsSuggestions)) &&
                 (searchStartedForCurrentUrl || settings.enableHomepageTrendingRecentSearch)
         }
 

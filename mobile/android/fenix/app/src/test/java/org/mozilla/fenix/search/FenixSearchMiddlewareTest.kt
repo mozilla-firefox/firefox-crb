@@ -471,6 +471,27 @@ class FenixSearchMiddlewareTest {
     }
 
     @Test
+    fun `GIVEN only shortcuts suggestions are enabled and private browsing mode WHEN search starts for the current webpage THEN don't show search suggestions`() {
+        every { browsingModeManager.mode } returns BrowsingMode.Private
+        val (_, store) = buildMiddlewareAndAddToSearchStore()
+        every { settings.shouldShowShortcutSuggestions } returns true
+        val defaultSearchEngine = fakeSearchEnginesState().selectedOrDefaultSearchEngine
+
+        store.dispatch(
+            SearchStarted(
+                defaultSearchEngine,
+                isUserSelected = false,
+                inPrivateMode = true,
+                searchStartedForCurrentUrl = true,
+            )
+        )
+
+        searchActionsCaptor.assertLastAction(SearchSuggestionsVisibilityUpdated::class) {
+            assertFalse(it.visible)
+        }
+    }
+
+    @Test
     fun `GIVEN browsing mode is private and suggestions in private mode not allowed WHEN the query is empty THEN don't show the private suggestions banner`() {
         val (_, store) = buildMiddlewareAndAddToSearchStore()
         every { settings.showSearchSuggestionsInPrivateOnboardingFinished } returns false

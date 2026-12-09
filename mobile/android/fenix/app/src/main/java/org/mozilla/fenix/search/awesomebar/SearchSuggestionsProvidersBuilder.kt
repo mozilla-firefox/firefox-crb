@@ -291,7 +291,7 @@ class SearchSuggestionsProvidersBuilder(
 
         providersToAdd.add(requireNotNull(searchEngineSuggestionProvider))
 
-        if (state.showShortcutsSuggestions) {
+        if (!browsingModeManager.mode.isPrivate && state.showShortcutsSuggestions) {
             providersToAdd.add(defaultTopSitesSuggestionProvider)
         }
 
