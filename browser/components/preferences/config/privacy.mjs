@@ -699,6 +699,21 @@ SettingGroupManager.registerGroups({
         supportPage: "sitedata-learn-more",
       },
       {
+        id: "cookieExceptions",
+        l10nId: "sitedata-cookies-exceptions4",
+        control: "moz-box-button",
+        controlAttrs: {
+          "search-l10n-ids": `
+                permissions-address,
+                permissions-block.label,
+                permissions-allow.label,
+                permissions-remove.label,
+                permissions-remove-all.label,
+                permissions-exceptions-cookie-desc2
+              `,
+        },
+      },
+      {
         id: "manageDataSettingsGroup",
         control: "moz-box-group",
         controlAttrs: {
@@ -707,7 +722,7 @@ SettingGroupManager.registerGroups({
         items: [
           {
             id: "clearSiteDataButton",
-            l10nId: "sitedata-clear2",
+            l10nId: "sitedata-clear3",
             control: "moz-box-button",
             iconSrc: "chrome://browser/skin/flame.svg",
             controlAttrs: {
@@ -732,26 +747,56 @@ SettingGroupManager.registerGroups({
               `,
             },
           },
-          {
-            id: "cookieExceptions",
-            l10nId: "sitedata-cookies-exceptions3",
-            control: "moz-box-button",
-            controlAttrs: {
-              "search-l10n-ids": `
-                permissions-address,
-                permissions-block.label,
-                permissions-allow.label,
-                permissions-remove.label,
-                permissions-remove-all.label,
-                permissions-exceptions-cookie-desc
-              `,
-            },
-          },
         ],
       },
       {
         id: "deleteOnClose",
         l10nId: "sitedata-delete-on-close2",
+        items: [
+          {
+            id: "clearOnCloseGroup",
+            control: "moz-box-group",
+            controlAttrs: {
+              type: "default",
+            },
+            items: [
+              {
+                id: "clearDataSettings",
+                l10nId: "sitedata-clear-on-close-settings",
+                control: "moz-box-button",
+                controlAttrs: {
+                  "search-l10n-ids": `
+                        clear-data-settings-label,
+                        history-section-label,
+                        item-history-and-downloads2.label,
+                        item-cookies.label,
+                        item-active-logins.label,
+                        item-cache.label,
+                        item-form-search-history.label,
+                        data-section-label,
+                        item-site-settings.label,
+                        item-offline-apps.label
+                      `,
+                },
+              },
+              {
+                id: "shutdownClearingExceptions",
+                l10nId: "sitedata-shutdown-exceptions",
+                control: "moz-box-button",
+                controlAttrs: {
+                  "search-l10n-ids": `
+                        permissions-address,
+                        permissions-keep.label,
+                        permissions-clear.label,
+                        permissions-remove.label,
+                        permissions-remove-all.label,
+                        permissions-exceptions-shutdown-clearing-desc3
+                      `,
+                },
+              },
+            ],
+          },
+        ],
       },
     ],
   },
@@ -815,8 +860,7 @@ SettingGroupManager.registerGroups({
             history-private-browsing-permanent.label,
             history-remember-browser-option.label,
             history-remember-search-option.label,
-            history-clear-on-close-option.label,
-            history-clear-on-close-settings.label
+            history-clear-on-close-option.label
           `,
         },
       },
@@ -843,44 +887,21 @@ SettingGroupManager.registerGroups({
         l10nId: "history-clear-on-close-option",
         items: [
           {
-            id: "clearOnCloseGroup",
+            id: "historyClearOnCloseGroup",
             control: "moz-box-group",
             controlAttrs: {
               type: "default",
             },
             items: [
               {
-                id: "clearDataSettings",
-                l10nId: "history-clear-on-close-settings",
+                id: "historyClearDataSettings",
+                l10nId: "history-clear-on-close-settings2",
                 control: "moz-box-button",
-                controlAttrs: {
-                  "search-l10n-ids": `
-                        clear-data-settings-label,
-                        history-section-label,
-                        item-history-and-downloads2.label,
-                        item-cookies.label,
-                        item-active-logins.label,
-                        item-cache.label,
-                        item-form-search-history.label,
-                        data-section-label,
-                        item-site-settings.label,
-                        item-offline-apps.label
-                      `,
-                },
               },
               {
-                id: "shutdownClearingExceptions",
-                l10nId: "history-shutdown-exceptions",
+                id: "historyShutdownClearingExceptions",
+                l10nId: "history-shutdown-exceptions2",
                 control: "moz-box-button",
-                controlAttrs: {
-                  "search-l10n-ids": `
-                        permissions-address,
-                        permissions-allow.label,
-                        permissions-remove.label,
-                        permissions-remove-all.label,
-                        permissions-exceptions-shutdown-clearing-desc
-                      `,
-                },
               },
             ],
           },
@@ -2937,7 +2958,7 @@ Preferences.addSetting({
       {},
       {
         blockVisible: true,
-        sessionVisible: true,
+        sessionVisible: false,
         allowVisible: true,
         prefilledHost: "",
         permissionType: "cookie",
@@ -3259,46 +3280,80 @@ function clearOnShutdownInactive({ alwaysClear, privateBrowsingAutoStart }) {
   return !alwaysClear.value || privateBrowsingAutoStart.value;
 }
 
+function openClearOnShutdownSettings() {
+  gSubDialog.open(
+    "chrome://browser/content/sanitize_v2.xhtml",
+    {
+      features: "resizable=no",
+    },
+    {
+      mode: "clearOnShutdown",
+    }
+  );
+}
+
+function openShutdownClearingExceptions() {
+  let clearsSiteDataByDefault =
+    Services.prefs.getBoolPref("privacy.sanitize.sanitizeOnShutdown", false) &&
+    Services.prefs.getBoolPref(
+      "privacy.clearOnShutdown_v2.cookiesAndStorage",
+      false
+    );
+  gSubDialog.open(
+    "chrome://browser/content/preferences/dialogs/permissions.xhtml",
+    {},
+    {
+      blockVisible: true,
+      blockDisabled: clearsSiteDataByDefault,
+      sessionVisible: false,
+      allowVisible: true,
+      allowDisabled: !clearsSiteDataByDefault,
+      prefilledHost: "",
+      permissionType: "persist-data-on-shutdown",
+    }
+  );
+}
+
 Preferences.addSetting({
   id: "clearDataSettings",
-  deps: ["historyMode", "alwaysClear", "privateBrowsingAutoStart"],
-  visible({ historyMode }) {
-    return historyMode.value == "custom";
-  },
+  deps: ["alwaysClear", "privateBrowsingAutoStart"],
   disabled: clearOnShutdownInactive,
-  onUserClick() {
-    gSubDialog.open(
-      "chrome://browser/content/sanitize_v2.xhtml",
-      {
-        features: "resizable=no",
-      },
-      {
-        mode: "clearOnShutdown",
-      }
-    );
-  },
+  onUserClick: openClearOnShutdownSettings,
 });
 
 Preferences.addSetting({
   id: "shutdownClearingExceptions",
+  deps: ["alwaysClear", "privateBrowsingAutoStart"],
+  disabled({ privateBrowsingAutoStart }) {
+    return privateBrowsingAutoStart.value;
+  },
+  onUserClick: openShutdownClearingExceptions,
+});
+
+Preferences.addSetting({
+  id: "historyClearOnCloseGroup",
+});
+
+Preferences.addSetting({
+  id: "historyClearDataSettings",
   deps: ["historyMode", "alwaysClear", "privateBrowsingAutoStart"],
   visible({ historyMode }) {
     return historyMode.value == "custom";
   },
   disabled: clearOnShutdownInactive,
-  onUserClick() {
-    gSubDialog.open(
-      "chrome://browser/content/preferences/dialogs/permissions.xhtml",
-      {},
-      {
-        blockVisible: false,
-        sessionVisible: false,
-        allowVisible: true,
-        prefilledHost: "",
-        permissionType: "persist-data-on-shutdown",
-      }
-    );
+  onUserClick: openClearOnShutdownSettings,
+});
+
+Preferences.addSetting({
+  id: "historyShutdownClearingExceptions",
+  deps: ["historyMode", "privateBrowsingAutoStart"],
+  visible({ historyMode }) {
+    return historyMode.value == "custom";
   },
+  disabled({ privateBrowsingAutoStart }) {
+    return privateBrowsingAutoStart.value;
+  },
+  onUserClick: openShutdownClearingExceptions,
 });
 
 Preferences.addSetting({
