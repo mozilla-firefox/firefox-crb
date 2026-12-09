@@ -53,6 +53,7 @@ class ToolbarHorizontalGesturesHandler(
     private val selectTabUseCase: TabsUseCases.SelectTabUseCase,
     private val onSwipeStarted: () -> Unit,
     private val onTabSwitched: (TabSessionState) -> Unit = {},
+    private val closeGroupTabIds: () -> Set<String>,
 ) : SwipeGestureListener {
 
     private enum class GestureDirection {
@@ -177,9 +178,10 @@ class ToolbarHorizontalGesturesHandler(
     private fun getDestination(): Destination {
         val isLtr = activity.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_LTR
         val currentTab = store.state.selectedTab ?: return Destination.None
+        val closeIds = closeGroupTabIds()
         val tabs =
             store.state.getNormalOrPrivateTabs(currentTab.content.private).filter {
-                it.isActive(maxActiveTime)
+                (it.id !in closeIds) && it.isActive(maxActiveTime)
             }
 
         val currentIndex = tabs.indexOfFirst { it.id == currentTab.id }

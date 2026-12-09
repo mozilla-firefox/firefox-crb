@@ -36,6 +36,7 @@ import org.mozilla.fenix.components.toolbar.gestures.ToolbarHorizontalGesturesHa
  * @param toolbarLayoutRect Supplies the toolbar's current bounds in screen coordinates, or null if it has not been laid
  *   out yet.
  * @param tabPreview The [TabPreview] used to display the adjacent tab while swiping.
+ * @param closeGroupTabIds Gives the set of tab IDs that are in closed tab groups.
  */
 class HomeSwipeIntegration(
     private val activity: Activity,
@@ -47,6 +48,7 @@ class HomeSwipeIntegration(
     private val navBarLayoutRect: () -> Rect?,
     private val toolbarLayoutRect: () -> Rect?,
     private val tabPreview: TabPreview,
+    private val closeGroupTabIds: () -> Set<String>,
 ) {
 
     /**
@@ -71,6 +73,7 @@ class HomeSwipeIntegration(
                         navController.navigate(R.id.browserFragment)
                     }
                 },
+                closeGroupTabIds = closeGroupTabIds,
             )
         )
     }
