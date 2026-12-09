@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyItemScope
@@ -44,7 +45,7 @@ import mozilla.components.compose.menu.ui.utils.DRAGGED_GROUP_ALPHA
  * @param row What to show.
  * @param position Position in the list of the row.
  * @param dragState State of dragging the items of the screen.
- * @param itemSpacing Space above each row of the list.
+ * @param itemSpacing Space above each row of the list, but for the rows of sub-items, which have static100.
  * @param actions What the rows do for accessibility services, when an expandable item is expanded or collapsed, and
  *   when the user long presses a drag handle.
  * @param isHighlighted Whether to highlight the row, as the one the open actions sheet acts on.
@@ -85,7 +86,12 @@ internal fun LazyItemScope.EditMenuItemRow(
                     itemSpacing = itemSpacing,
                 )
             is EditMenuItemsRow.SubItemsEnd ->
-                RowFrame(isSubItem = false, dragState = dragState, dragKey = null, modifier = Modifier) {
+                RowFrame(
+                    isSubItem = false,
+                    dragState = dragState,
+                    dragKey = null,
+                    modifier = Modifier.padding(top = itemSpacing),
+                ) {
                     SubItemsDivider()
                 }
         }
@@ -112,22 +118,17 @@ private fun ItemRow(
         isSubItem = row.parentId != null,
         dragState = dragState,
         dragKey = dragKey,
-        modifier = Modifier.alpha(if (isDragged) DRAGGED_GROUP_ALPHA else 1f).padding(top = itemSpacing),
+        modifier =
+            Modifier.alpha(if (isDragged) DRAGGED_GROUP_ALPHA else 1f)
+                .padding(top = if (row.parentId != null) AcornTheme.layout.space.static100 else itemSpacing),
         semantics = Modifier.editMenuItemSemantics(row, item, actions),
         isHighlighted = isHighlighted,
         isHidden = row.isHidden,
         onDragHandleLongPress = { actions.onShowActions(row.item.id) },
     ) {
-        CustomizedGroupTheme(
-            containerColor =
-                when {
-                    row.isHidden -> Color.Transparent
-                    isHighlighted -> MaterialTheme.colorScheme.surfaceContainerSelected
-                    else -> null
-                }
-        ) {
+        CustomizedGroupTheme(containerColor = rowContainerColor(row.isHidden, isHighlighted)) {
             if (item is ExpandableMenuItem) {
-                ExpandableItemPill(row, item, actions.onExpansionToggle, dragState, pillModifier)
+                ExpandableItemPill(row, item, actions.onExpansionToggle, dragState, itemSpacing, pillModifier)
             } else {
                 ItemPill(item, pillModifier)
             }
@@ -136,15 +137,27 @@ private fun ItemRow(
 }
 
 @Composable
+private fun rowContainerColor(isHidden: Boolean, isHighlighted: Boolean): Color? =
+    when {
+        isHidden -> Color.Transparent
+        isHighlighted -> MaterialTheme.colorScheme.surfaceContainerSelected
+        else -> null
+    }
+
+@Composable
 private fun ExpandableItemPill(
     row: EditMenuItemsRow.Item,
     item: ExpandableMenuItem,
     onExpansionToggle: (itemId: String) -> Unit,
     dragState: CustomizeMenuDragState<*>,
+    itemSpacing: Dp,
     modifier: Modifier,
 ) {
     Column {
-        if (row.isExpanded) SubItemsDivider()
+        if (row.isExpanded) {
+            SubItemsDivider()
+            Spacer(Modifier.height(itemSpacing))
+        }
         ExpandableMenuItemHeader(
             title = item.title,
             isExpanded = row.isExpanded,
@@ -245,8 +258,5 @@ private fun RowFrame(
 
 @Composable
 private fun SubItemsDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(vertical = AcornTheme.layout.space.static100),
-        color = MaterialTheme.colorScheme.outlineVariant,
-    )
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
