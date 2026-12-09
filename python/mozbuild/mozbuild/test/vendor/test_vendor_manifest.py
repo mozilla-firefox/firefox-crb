@@ -29,6 +29,8 @@ from mozbuild.vendor.rewrite_mozbuild import (
     MozBuildFileNotListedException,
     MozBuildRewriteException,
     add_file_to_moz_build_file,
+    moz_build_mentions_file,
+    remove_file_from_moz_build_file,
 )
 from mozbuild.vendor.vendor_manifest import (
     MozBuildUpdateError,
@@ -519,6 +521,46 @@ def test_update_moz_build_moved_files(
         } in errors
     else:
         assert errors == []
+
+
+@pytest.mark.parametrize(
+    "removed",
+    [
+        pytest.param("include/compat/msvc/stdatomic.h", id="same-name-elsewhere"),
+        pytest.param("src/a.c", id="name-inside-another-name"),
+    ],
+)
+def test_update_moz_build_unlisted_file_with_similar_name_removed(
+    tmp_path, monkeypatch, removed
+):
+    """A removed file is unlisted even when another listed file has the same
+    name or a name that contains it, so the vendor must neither edit moz.build
+    nor exit with an error."""
+    (tmp_path / ".arcconfig").touch()
+    mozbuild = tmp_path / "media" / "libfoo" / "moz.build"
+    mozbuild.parent.mkdir(parents=True)
+    contents = (
+        "SOURCES += [\n"
+        "    '../../third_party/foo/src/data.c',\n"
+        "]\n"
+        "if CONFIG['CC_TYPE'] == 'gcc':\n"
+        "    EXPORTS.foo += ['../../third_party/foo/include/compat/gcc/stdatomic.h']\n"
+    )
+    mozbuild.write_text(contents)
+    monkeypatch.chdir(tmp_path)
+
+    vm = VendorManifest.__new__(VendorManifest)
+    vm.log = mock.Mock()
+    vm.logInfo = mock.Mock()
+    vm.repository = mock.Mock()
+    vm.repository.get_changed_files.side_effect = lambda diff_filter, mode: (
+        [f"third_party/foo/{removed}"] if diff_filter == "D" else []
+    )
+
+    vm.update_moz_build("third_party/foo", "media/libfoo", False)
+
+    assert mozbuild.read_text() == contents
+    assert [c for c in vm.log.call_args_list if c.args[0] == logging.ERROR] == []
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="requires git")
@@ -1017,6 +1059,67 @@ def test_add_file_listed_in_an_included_mozbuild_file(
         with pytest.raises(MozBuildRewriteException) as error:
             add_file_to_moz_build_file("lib/src/a.c")
         assert not isinstance(error.value, MozBuildFileAlreadyListedException)
+
+    assert (lib / "moz.build").read_text() == moz_build
+    for name, contents in other_files.items():
+        assert (lib / name).read_text() == contents
+
+
+@pytest.mark.parametrize(
+    "moz_build,other_files,mentioned",
+    [
+        pytest.param(
+            'include("sources.mozbuild")\n\nUNIFIED_SOURCES += lib_sources\n',
+            {"sources.mozbuild": "lib_sources = [\n    'src/a.c',\n]\n"},
+            True,
+            id="listed-in-an-included-file",
+        ),
+        pytest.param(
+            'include("sources.mozbuild")\n\nUNIFIED_SOURCES += lib_sources\n',
+            {
+                "sources.mozbuild": 'include("more.mozbuild")\nlib_sources = more\n',
+                "more.mozbuild": 'more = [\n    "src/a.c",\n]\n',
+            },
+            True,
+            id="listed-in-a-file-an-included-file-includes",
+        ),
+        pytest.param(
+            "UNIFIED_SOURCES += lib_sources\n",
+            {"sources.mozbuild": "lib_sources = [\n    'src/a.c',\n]\n"},
+            False,
+            id="file-beside-it-not-included",
+        ),
+        pytest.param(
+            'include("sources.mozbuild")\n\nUNIFIED_SOURCES += lib_sources\n',
+            {"sources.mozbuild": "lib_sources = []\n# 'src/a.c',\n"},
+            False,
+            id="only-in-a-comment",
+        ),
+    ],
+)
+def test_remove_file_listed_in_an_included_mozbuild_file(
+    tmp_path, monkeypatch, moz_build, other_files, mentioned
+):
+    """A file a moz.build file lists in a file it includes can't be removed there, so
+    removing it must fail rather than leave the entry behind. A file only in a comment,
+    or in a file the moz.build doesn't include, isn't listed, so there is nothing to
+    remove."""
+    (tmp_path / ".arcconfig").touch()
+    lib = tmp_path / "lib"
+    (lib / "src").mkdir(parents=True)
+    (lib / "moz.build").write_text(moz_build)
+    for name, contents in other_files.items():
+        (lib / name).write_text(contents)
+    monkeypatch.chdir(tmp_path)
+
+    assert moz_build_mentions_file("lib/src/a.c") == mentioned
+    if mentioned:
+        with pytest.raises(MozBuildRewriteException, match="Could not remove") as error:
+            remove_file_from_moz_build_file("lib/src/a.c")
+        assert not isinstance(error.value, MozBuildFileNotListedException)
+    else:
+        with pytest.raises(MozBuildFileNotListedException):
+            remove_file_from_moz_build_file("lib/src/a.c")
 
     assert (lib / "moz.build").read_text() == moz_build
     for name, contents in other_files.items():
