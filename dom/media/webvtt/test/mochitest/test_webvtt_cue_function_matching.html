@@ -1,0 +1,326 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <meta charset='utf-8'>
+  <title>WebVTT : the ::cue() pseudo-element with a selector argument, matching</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <script src="manifest.js"></script>
+  <script src="cue_layout_helpers.js"></script>
+  <script src="cue_function_helpers.js"></script>
+  <link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css"/>
+  <style id="rules"></style>
+</head>
+<body>
+<script class="testbody" type="text/javascript">
+/**
+ * https://w3c.github.io/webvtt/#the-cue-pseudo-element
+ * ::cue(selector) matches the WebVTT Internal Node Objects of the cues of the
+ * media element, and the root list of WebVTT Node Objects, by their WebVTT
+ * names, their classes, the voice attribute, and the cue identifier as the ID
+ * of the root. Only some properties apply.
+ */
+add_task(async function testCueFunctionSelectors() {
+  setRules(`
+    video::cue(b) {
+      color: ${COLOR_A};
+      display: block;
+    }
+    ::cue(.foo) {
+      color: ${COLOR_B};
+    }
+    ::cue(v[voice="x"]) {
+      color: ${COLOR_C};
+    }
+    ::cue(#cueid) {
+      opacity: ${OPACITY};
+      background-color: ${COLOR_A};
+    }
+    ::cue([lang="en"]) {
+      font-style: italic;
+    }
+    div::cue(i) {
+      color: ${COLOR_A};
+    }
+  `);
+  const video = createVideo();
+  const cue = new VTTCue(0, 10,
+    "<b>bold</b> <c.foo>class</c> <v x>voice</v> <i>italic</i> plain");
+  cue.id = "cueid";
+  const [cueBox] = await showCues(video, [cue]);
+  const node = nodeOf(cueBox);
+
+  is(computedStyle(node("b")).color, COLOR_A, "::cue(b) matches the b node");
+  is(computedStyle(cueBox).color, DEFAULT_COLOR,
+     "::cue(b) does not match the cue root");
+  is(computedStyle(node("b")).fontWeight, "700",
+     "the b node takes the user agent bold style");
+  is(computedStyle(node("c")).color, COLOR_B, "::cue(.foo) matches classes");
+  is(computedStyle(node("v")).color, COLOR_C,
+     "::cue(v[voice=x]) matches the voice attribute");
+  is(computedStyle(node("i")).color, DEFAULT_COLOR,
+     "div::cue(i) does not match the nodes of a video");
+  is(computedStyle(cueBox).opacity, OPACITY, "::cue(#cueid) matches the cue root");
+  is(computedStyle(cueBox).fontStyle, "italic",
+     "the cue root has the language of the track as its lang attribute");
+  is(computedStyle(cueBox.firstElementChild).backgroundColor, COLOR_A,
+     "the background of ::cue(#cueid) goes to the cue background box");
+  is(computedStyle(node("b")).display, "inline",
+     "display does not apply to ::cue(b) from content");
+  removeNodeAndSource(video);
+});
+
+/**
+ * https://w3c.github.io/webvtt/#the-cue-pseudo-element
+ * Sibling nodes with the same name match by their own annotation and classes.
+ */
+add_task(async function testSiblingNodesWithDifferentAnnotations() {
+  setRules(`
+    ::cue(v[voice="Esme"]) {
+      color: ${COLOR_A};
+    }
+    ::cue(c.loud) {
+      color: ${COLOR_B};
+    }
+  `);
+  const video = createVideo();
+  const [cueBox] = await showCues(video, [
+    new VTTCue(0, 10, "<v Esme>e</v><v Mary>m</v><c.loud>l</c><c.quiet>q</c>"),
+  ]);
+  const [esme, mary] = nodesOf(cueBox).filter(e => e.localName == "v");
+  const [loud, quiet] = nodesOf(cueBox).filter(e => e.localName == "c");
+  is(computedStyle(esme).color, COLOR_A, "::cue(v[voice=Esme]) matches Esme");
+  is(computedStyle(mary).color, DEFAULT_COLOR, "::cue(v[voice=Esme]) does not match Mary");
+  is(computedStyle(loud).color, COLOR_B, "::cue(c.loud) matches the loud c node");
+  is(computedStyle(quiet).color, DEFAULT_COLOR, "::cue(c.loud) does not match the quiet c node");
+  removeNodeAndSource(video);
+});
+
+/**
+ * Child-indexed selectors match the internal nodes among their siblings, and
+ * never the cue root, as for the roots of native anonymous content.
+ */
+add_task(async function testChildIndexedSelectors() {
+  setRules(`
+    ::cue(:first-child), ::cue(:nth-child(1)), ::cue(:only-child) {
+      outline-style: dotted;
+    }
+    ::cue(b:first-child) {
+      color: ${COLOR_A};
+    }
+    ::cue(i:last-child) {
+      color: ${COLOR_B};
+    }
+  `);
+  const video = createVideo();
+  const [cueBox] = await showCues(video, [new VTTCue(0, 10, "<b>a</b> <i>b</i>")]);
+  const node = nodeOf(cueBox);
+  is(computedStyle(cueBox).outlineStyle, "none",
+     "child-indexed selectors do not match the cue root");
+  is(computedStyle(node("b")).color, COLOR_A, "::cue(b:first-child) matches b");
+  is(computedStyle(node("i")).color, COLOR_B, "::cue(i:last-child) matches i");
+  removeNodeAndSource(video);
+});
+
+/**
+ * https://w3c.github.io/webvtt/#the-cue-pseudo-element
+ * Class selectors match the classes of the internal nodes, and attribute
+ * selectors match the voice of voice objects and the lang of language objects.
+ */
+add_task(async function testInternalNodeAttributes() {
+  setRules(`
+    ::cue(.a) {
+      color: ${COLOR_A};
+    }
+    ::cue(v[voice]) {
+      opacity: ${OPACITY};
+    }
+    ::cue(lang[lang]) {
+      text-shadow: ${COLOR_A} 1px 1px;
+    }
+  `);
+  const video = createVideo();
+  const cue =
+    new VTTCue(0, 10, "<c.a>c</c> <v.a x>v</v> <lang.a en>en</lang> <b.a>b</b>");
+  const [cueBox] = await showCues(video, [cue]);
+  const node = nodeOf(cueBox);
+
+  for (const name of ["c", "v", "lang", "b"]) {
+    is(computedStyle(node(name)).color, COLOR_A,
+       `::cue(.a) matches the ${name} node`);
+  }
+  is(computedStyle(node("v")).opacity, OPACITY, "::cue(v[voice]) matches the voice");
+  is(computedStyle(node("lang")).textShadow, `${COLOR_A} 1px 1px 0px`,
+     "::cue(lang[lang]) matches the language");
+  removeNodeAndSource(video);
+});
+
+/**
+ * https://w3c.github.io/webvtt/#the-cue-pseudo-element
+ * The argument is a list of compound selectors. WebVTT does not define the
+ * specificity of ::cue(); it counts as one pseudo-element whatever its
+ * argument, and what comes before it counts as usual.
+ */
+add_task(async function testSelectorListAndSpecificity() {
+  setRules(`
+    ::cue(i, u) {
+      color: ${COLOR_A};
+    }
+    ::cue(b.x.y) {
+      text-shadow: ${COLOR_A} 1px 1px;
+    }
+    ::cue(b) {
+      text-shadow: ${COLOR_B} 1px 1px;
+    }
+    ::cue(#cueid, b.x.y) {
+      opacity: ${OPACITY};
+    }
+    ::cue(b) {
+      opacity: ${OTHER_OPACITY};
+    }
+    video::cue(b) {
+      outline-style: dotted;
+    }
+    ::cue(b.x.y) {
+      outline-style: dashed;
+    }
+  `);
+  const video = createVideo();
+  const [cueBox] = await showCues(video, [
+    new VTTCue(0, 10, "<i>i</i> <u>u</u> <c>c</c> <b.x.y>b</b>"),
+  ]);
+  const node = nodeOf(cueBox);
+
+  is(computedStyle(node("i")).color, COLOR_A, "::cue(i, u) matches i");
+  is(computedStyle(node("u")).color, COLOR_A, "::cue(i, u) matches u");
+  is(computedStyle(node("c")).color, DEFAULT_COLOR,
+     "::cue(i, u) does not match c");
+  is(computedStyle(node("b")).textShadow, `${COLOR_B} 1px 1px 0px`,
+     "the argument of ::cue() does not add specificity, so a later rule wins");
+  is(computedStyle(node("b")).opacity, OTHER_OPACITY,
+     "a ::cue() list does not add the specificity of its items");
+  is(computedStyle(node("b")).outlineStyle, "dotted",
+     "the type selector before ::cue() adds specificity");
+  removeNodeAndSource(video);
+});
+
+/**
+ * https://w3c.github.io/webvtt/#the-cue-pseudo-element
+ * Logical combinations in the argument match the cue nodes.
+ */
+add_task(async function testLogicalCombinations() {
+  setRules(`
+    ::cue(:is(b, i)) {
+      color: ${COLOR_A};
+    }
+    ::cue(:where(.foo)) {
+      opacity: ${OPACITY};
+    }
+  `);
+  const video = createVideo();
+  const [cueBox] = await showCues(video, [
+    new VTTCue(0, 10, "<b>b</b> <i>i</i> <u>u</u> <c.foo>c</c>"),
+  ]);
+  const node = nodeOf(cueBox);
+
+  is(computedStyle(node("b")).color, COLOR_A, "::cue(:is(b, i)) matches b");
+  is(computedStyle(node("i")).color, COLOR_A, "::cue(:is(b, i)) matches i");
+  is(computedStyle(node("u")).color, DEFAULT_COLOR,
+     "::cue(:is(b, i)) does not match u");
+  is(computedStyle(node("c")).opacity, OPACITY, "::cue(:where(.foo)) matches c");
+  removeNodeAndSource(video);
+});
+
+/**
+ * https://drafts.csswg.org/css-nesting/#nest-selector
+ * & is not allowed in the argument of ::cue() yet, so a nested rule that uses
+ * it is dropped.
+ * TODO(bug 2088742): Check the nested rule when & is supported.
+ */
+add_task(async function testNestingSelector() {
+  setRules(`
+    video {
+      ::cue(&) {
+        color: ${COLOR_A};
+      }
+      &::cue(b) {
+        opacity: ${OPACITY};
+      }
+    }
+  `);
+  const video = createVideo();
+  const [cueBox] = await showCues(video, [new VTTCue(0, 10, "<b>b</b>")]);
+  const node = nodeOf(cueBox);
+
+  is(computedStyle(node("b")).color, DEFAULT_COLOR,
+     "::cue(&) does not match");
+  is(computedStyle(cueBox).color, DEFAULT_COLOR,
+     "::cue(&) does not match the cue root");
+  is(computedStyle(node("b")).opacity, OPACITY,
+     "a nested ::cue(b) rule matches the b node");
+  removeNodeAndSource(video);
+});
+
+/**
+ * https://w3c.github.io/webvtt/#the-cue-pseudo-element
+ * ::cue() matches the WebVTT node objects of displayed cues only, and not
+ * elements that look like them.
+ */
+add_task(async function testOtherElementsDoNotMatch() {
+  setRules(`
+    ::cue(b), ::cue(|b), ::cue(.foo), ::cue(c) {
+      color: ${COLOR_A};
+    }
+  `);
+  const video = createVideo();
+  await showCues(video, [new VTTCue(0, 10, "<b>b</b>")]);
+  const htmlB = document.createElement("b");
+  htmlB.className = "foo";
+  const nullB = document.createElementNS(null, "b");
+  // The pseudo option is chrome-only, so content gets a plain element.
+  const contentCueNode = document.createElement("b", { pseudo: "::cue" });
+  const fragment = new VTTCue(0, 10, "<b>b</b> <c.foo>c</c>").getCueAsHTML();
+  const [fragmentB, fragmentC] = fragment.children;
+  is(fragmentB.localName, "b", "getCueAsHTML makes a b element");
+  is(fragmentC.localName, "span", "getCueAsHTML makes a span for c");
+  const container = document.createElement("div");
+  container.append(htmlB, nullB, contentCueNode, fragment);
+  document.body.appendChild(container);
+
+  for (const [element, name] of [
+    [htmlB, "an HTML b element"],
+    [nullB, "a content b element in the null namespace"],
+    [contentCueNode, "a content b element created with the pseudo option"],
+    [fragmentB, "the b element of getCueAsHTML"],
+    [fragmentC, "the c element of getCueAsHTML"],
+  ]) {
+    is(getComputedStyle(element).color, getComputedStyle(container).color,
+       `::cue() rules do not match ${name}`);
+  }
+  is(getComputedStyle(nullB).fontWeight, "400",
+     "the user agent ::cue(b) rule does not make a content b element bold");
+  container.remove();
+  removeNodeAndSource(video);
+});
+
+/**
+ * https://w3c.github.io/webvtt/#webvtt-cue-text-parsing-rules
+ * Unknown start tags are ignored, also those named like the properties of
+ * Object.prototype.
+ */
+add_task(async function testObjectPrototypeTagNames() {
+  setRules("");
+  const video = createVideo();
+  const [cueBox] = await showCues(video, [
+    new VTTCue(0, 10,
+      "<toString>a</toString><constructor>b</constructor><__proto__>c</__proto__>"),
+  ]);
+  is(cueBox.textContent, "abc", "the text inside unknown tags is displayed");
+  is(backgroundBoxOf(cueBox).children.length, 0, "unknown tags make no cue nodes");
+  is(new VTTCue(0, 10, "<toString>a</toString>").getCueAsHTML().textContent,
+     "a", "getCueAsHTML ignores unknown tags");
+  removeNodeAndSource(video);
+});
+
+</script>
+</body>
+</html>

@@ -1,0 +1,242 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <meta charset='utf-8'>
+  <title>WebVTT : the ::cue() pseudo-element with a selector argument, cue nodes</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <script src="manifest.js"></script>
+  <script src="cue_layout_helpers.js"></script>
+  <script src="cue_function_helpers.js"></script>
+  <link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css"/>
+  <style id="rules"></style>
+</head>
+<body>
+<script class="testbody" type="text/javascript">
+/**
+ * https://w3c.github.io/webvtt/#the-cue-pseudo-element
+ * A WebVTT Language Object matches :lang() by its language, and its lang
+ * attribute holds that language. The cue root takes the language of the track.
+ */
+add_task(async function testLanguageObjects() {
+  setRules(`
+    ::cue(:lang(ja)) {
+      color: ${COLOR_A};
+    }
+    ::cue(lang[lang="ja"]) {
+      text-shadow: ${COLOR_A} 1px 1px;
+    }
+    ::cue([lang="en"]) {
+      opacity: ${OPACITY};
+    }
+    ::cue(b:lang(en)) {
+      color: ${COLOR_B};
+    }
+  `);
+  const video = createVideo();
+  const [cueBox] = await showCues(video, [
+    new VTTCue(0, 10, "<lang ja>ja</lang> <lang de>de</lang> <b>en</b>"),
+  ]);
+  const node = nodeOf(cueBox);
+  const [ja, de] = nodesOf(cueBox).filter(e => e.localName == "lang");
+
+  is(computedStyle(ja).color, COLOR_A,
+     "::cue(:lang(ja)) matches the ja language object");
+  is(computedStyle(de).color, DEFAULT_COLOR,
+     "::cue(:lang(ja)) does not match another language object");
+  is(computedStyle(ja).textShadow, `${COLOR_A} 1px 1px 0px`,
+     "::cue([lang=ja]) matches the lang attribute");
+  is(computedStyle(cueBox).opacity, OPACITY,
+     "the cue root takes the language of the track");
+  is(computedStyle(node("b")).color, COLOR_B,
+     "the nodes outside language objects take the language of the track");
+  removeNodeAndSource(video);
+});
+
+/**
+ * https://w3c.github.io/webvtt/#webvtt-cue-text-parsing-rules
+ * The annotation of a start tag has its leading and trailing ASCII whitespace
+ * stripped and its runs of ASCII whitespace collapsed to one space. The class
+ * names of a start tag are separated by full stops.
+ */
+add_task(async function testAnnotationsAndClasses() {
+  setRules(`
+    ::cue(v[voice="Big Voice"]) {
+      color: ${COLOR_A};
+    }
+    ::cue(lang[lang="en-US"]) {
+      color: ${COLOR_B};
+    }
+    ::cue(.c) {
+      text-shadow: ${COLOR_A} 1px 1px;
+    }
+    ::cue(.b.a) {
+      opacity: ${OPACITY};
+    }
+    ::cue(.d.e) {
+      outline-style: dotted;
+    }
+  `);
+  const video = createVideo();
+  const text =
+    "<v \t Big \t\n Voice  >voice</v> <lang  en-US >en</lang> <c.a.b.c>c</c>" +
+    " <c.d..e>e</c>";
+  const [cueBox] = await showCues(video, [new VTTCue(0, 10, text)]);
+  const node = nodeOf(cueBox);
+
+  is(node("v").getAttribute("voice"), "Big Voice",
+     "the voice annotation is stripped and collapsed");
+  is(computedStyle(node("v")).color, COLOR_A,
+     "::cue(v[voice]) matches the collapsed voice");
+  is(node("lang").getAttribute("lang"), "en-US",
+     "the language annotation is stripped");
+  is(computedStyle(node("lang")).color, COLOR_B,
+     "::cue(lang[lang]) matches the stripped language");
+  is(node("c").className, "a b c", "every class of the start tag is kept");
+  is(computedStyle(node("c")).textShadow, `${COLOR_A} 1px 1px 0px`,
+     "::cue(.c) matches the last class");
+  is(computedStyle(node("c")).opacity, OPACITY, "::cue(.b.a) matches the other classes");
+  const empty = nodesOf(cueBox).filter(e => e.localName == "c")[1];
+  is(empty.className, "d e", "the empty classes of a start tag are dropped");
+  is(computedStyle(empty).outlineStyle, "dotted",
+     "::cue(.d.e) matches the classes around an empty class");
+
+  const fragment = new VTTCue(0, 10, text).getCueAsHTML();
+  const [voice, language, classes, emptyClasses] = fragment.children;
+  is(voice.title, "Big Voice",
+     "getCueAsHTML strips and collapses the voice annotation");
+  is(language.lang, "en-US", "getCueAsHTML strips the language annotation");
+  is(classes.className, "a b c", "getCueAsHTML keeps every class");
+  is(emptyClasses.className, "d e", "getCueAsHTML drops the empty classes");
+  removeNodeAndSource(video);
+});
+
+/**
+ * https://w3c.github.io/webvtt/#the-cue-pseudo-element
+ * The root has a lang attribute only if its language is not empty.
+ */
+add_task(async function testRootWithoutLanguage() {
+  setRules(`
+    ::cue(:lang(en)) {
+      opacity: ${OPACITY};
+    }
+  `);
+  document.documentElement.lang = "en";
+  try {
+    const video = createVideo();
+    const [cueBox] = await showCues(video, [new VTTCue(0, 10, "<b>b</b>")], "");
+    is(cueBox.getAttribute("lang"), "",
+       "the root of a cue of a track without a language has an empty lang");
+    is(computedStyle(cueBox).opacity, DEFAULT_OPACITY,
+       "::cue(:lang(en)) does not take the language of the page for the root");
+    is(computedStyle(nodeOf(cueBox)("b")).opacity, DEFAULT_OPACITY,
+       "::cue(:lang(en)) does not take the language of the page for the nodes");
+    removeNodeAndSource(video);
+  } finally {
+    document.documentElement.removeAttribute("lang");
+  }
+});
+
+/**
+ * https://w3c.github.io/webvtt/#applying-css-properties
+ * The user agent styles of the internal nodes.
+ */
+add_task(async function testUserAgentStyles() {
+  setRules("");
+  const video = createVideo();
+  const [cueBox] = await showCues(video, [
+    new VTTCue(0, 10,
+      "<i>i</i> <u>u</u> <ruby>base<rt>text</rt></ruby> " +
+      "<lang zh><ruby>zh<rt>zh</rt></ruby></lang> " +
+      "<lang zh-TW><ruby>tw<rt>tw</rt></ruby></lang>"),
+  ]);
+  const node = nodeOf(cueBox);
+  const [rt, zhRt, twRt] = nodesOf(cueBox).filter(e => e.localName == "rt");
+
+  is(computedStyle(node("i")).fontStyle, "italic", "i is italic");
+  is(computedStyle(node("u")).textDecorationLine, "underline", "u is underlined");
+  is(computedStyle(node("ruby")).display, "ruby", "ruby is a ruby container");
+  is(computedStyle(node("ruby")).unicodeBidi, "isolate", "ruby is isolated");
+  is(computedStyle(rt).display, "ruby-text", "rt is ruby text");
+  is(computedStyle(rt).backgroundColor, "rgba(0, 0, 0, 0.8)",
+     "rt has the cue background");
+  // The HTML defaults of ruby text apply to the rt node too.
+  is(computedStyle(rt).unicodeBidi, "isolate", "rt is isolated");
+  is(computedStyle(rt).textIndent, "0px", "rt has no text indent");
+  is(computedStyle(rt).textEmphasisStyle, "none", "rt has no text emphasis");
+  is(computedStyle(rt).textWrapMode, "nowrap", "rt does not wrap");
+  const fontSizeRatio = e =>
+    parseFloat(computedStyle(e).fontSize) /
+    parseFloat(computedStyle(e.parentNode).fontSize);
+  isfuzzy(fontSizeRatio(rt), 0.5, 0.01, "rt is half the size of its ruby");
+  isfuzzy(fontSizeRatio(twRt), 0.3, 0.01,
+          "zh-TW ruby text is 30% of the size of its ruby");
+  is(computedStyle(zhRt).rubyAlign, "center", "zh ruby text is centered");
+  removeNodeAndSource(video);
+});
+
+/**
+ * https://w3c.github.io/webvtt/#webvtt-cue-text-parsing-rules
+ * A ruby end tag closes the ruby text too.
+ */
+add_task(async function testRubyEndTagInRubyText() {
+  setRules("");
+  const video = createVideo();
+  const [cueBox] = await showCues(video, [
+    new VTTCue(0, 10, "<ruby>base<rt>text</ruby> after"),
+  ]);
+  const node = nodeOf(cueBox);
+
+  is(computedStyle(node("rt")).display, "ruby-text", "rt is ruby text");
+  is(node("ruby").nextSibling.data, " after",
+     "the text after the ruby end tag follows the ruby node");
+  is(node("ruby").parentNode, cueBox.firstElementChild,
+     "the ruby node is in the cue background box");
+  removeNodeAndSource(video);
+});
+
+/**
+ * https://w3c.github.io/webvtt/#webvtt-start-tag-annotation-state
+ * Character references in the annotation of a start tag are decoded before its
+ * whitespace is stripped and collapsed.
+ */
+add_task(async function testAnnotationCharacterReferences() {
+  setRules(`
+    ::cue(v[voice="A&B"]) {
+      color: ${COLOR_A};
+    }
+    ::cue(:lang(en-US)) {
+      opacity: ${OPACITY};
+    }
+  `);
+  const video = createVideo();
+  const text = "<v A&amp;B>v</v> <lang en&#45;US>en</lang>";
+  const [cueBox] = await showCues(video, [new VTTCue(0, 10, text)]);
+  const node = nodeOf(cueBox);
+
+  is(node("v").getAttribute("voice"), "A&B", "the voice annotation is decoded");
+  is(computedStyle(node("v")).color, COLOR_A,
+     "::cue(v[voice]) matches the decoded voice");
+  is(node("lang").getAttribute("lang"), "en-US",
+     "the language annotation is decoded");
+  is(computedStyle(node("lang")).opacity, OPACITY,
+     "::cue(:lang()) matches the decoded language");
+  const [voice, language] = new VTTCue(0, 10, text).getCueAsHTML().children;
+  is(voice.title, "A&B", "getCueAsHTML decodes the voice annotation");
+  is(language.lang, "en-US", "getCueAsHTML decodes the language annotation");
+
+  // The references are decoded once, from left to right, with the HTML fix-ups
+  // of numeric references.
+  for (const [annotation, expected] of [
+    ["&#38;lt;Bob", "&lt;Bob"],
+    ["a&#0;b", "a\ufffdb"],
+    ["&#x80;", "\u20ac"],
+    ["&#xD800;&#x110000;", "\ufffd\ufffd"],
+  ]) {
+    is(new VTTCue(0, 10, `<v ${annotation}>v</v>`).getCueAsHTML().firstChild.title,
+       expected, `the voice annotation ${annotation} is decoded once`);
+  }
+  removeNodeAndSource(video);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,326 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <meta charset='utf-8'>
+  <title>WebVTT : the ::cue() pseudo-element with a selector argument, cascade and dynamic changes</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <script src="manifest.js"></script>
+  <script src="cue_layout_helpers.js"></script>
+  <script src="cue_function_helpers.js"></script>
+  <link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css"/>
+  <style id="rules"></style>
+</head>
+<body>
+<script class="testbody" type="text/javascript">
+/**
+ * https://w3c.github.io/webvtt/#the-cue-pseudo-element
+ * Plain ::cue rules and ::cue() rules that match the cue root cascade
+ * together. The more specific rule wins, and at equal specificity the later
+ * rule wins. The cue background box takes the background properties of both.
+ */
+add_task(async function testCascadeWithPlainCue() {
+  const video = createVideo();
+  const cue = new VTTCue(0, 10, "text");
+  cue.id = "cueid";
+  const [cueBox] = await showCues(video, [cue]);
+  const background = backgroundBoxOf(cueBox);
+  const cases = [
+    [`::cue(#cueid) { color: ${COLOR_A} } ::cue { color: ${COLOR_B} }`, cueBox, "color", COLOR_B,
+     "a later ::cue rule wins over ::cue(#cueid) on the cue root"],
+    [`::cue { color: ${COLOR_B} } ::cue(#cueid) { color: ${COLOR_A} }`, cueBox, "color", COLOR_A,
+     "a later ::cue(#cueid) rule wins over ::cue on the cue root"],
+    [`::cue { background-color: ${COLOR_A} } ::cue(#cueid) { background-color: ${COLOR_B} }`,
+     background, "backgroundColor", COLOR_B,
+     "a later ::cue(#cueid) rule wins over ::cue on the background box"],
+    [`::cue(#cueid) { background-color: ${COLOR_B} } ::cue { background-color: ${COLOR_A} }`,
+     background, "backgroundColor", COLOR_A,
+     "a later ::cue rule wins over ::cue(#cueid) on the background box"],
+    [`video::cue(#cueid) { background-color: ${COLOR_B} } ::cue { background-color: ${COLOR_A} }`,
+     background, "backgroundColor", COLOR_B,
+     "a more specific ::cue() rule wins over a later ::cue rule on the background box"],
+    [`video::cue { background-color: ${COLOR_A} } ::cue(#cueid) { background-color: ${COLOR_B} }`,
+     background, "backgroundColor", COLOR_A,
+     "a more specific ::cue rule wins over a later ::cue() rule on the background box"],
+    [`video::cue { color: ${COLOR_A} } ::cue(#cueid) { color: ${COLOR_B} }`, cueBox, "color", COLOR_A,
+     "video::cue wins over a later ::cue(#cueid)"],
+    [`::cue(#cueid) { color: ${COLOR_B} } video::cue { color: ${COLOR_A} }`, cueBox, "color", COLOR_A,
+     "video::cue wins over an earlier ::cue(#cueid)"],
+  ];
+  for (const [rules, box, property, expected, message] of cases) {
+    setRules(rules);
+    is(computedStyle(box)[property], expected, message);
+  }
+  removeNodeAndSource(video);
+});
+
+/**
+ * https://w3c.github.io/webvtt/#the-cue-pseudo-element
+ * Plain ::cue matches only the cue root, so the internal nodes do not take its
+ * properties that do not inherit.
+ */
+add_task(async function testPlainCueMatchesOnlyTheRoot() {
+  setRules(`
+    ::cue {
+      opacity: ${OPACITY};
+      outline-style: dotted;
+    }
+  `);
+  const video = createVideo();
+  const [cueBox] = await showCues(video, [new VTTCue(0, 10, "<b>b</b> text")]);
+  const b = nodeOf(cueBox)("b");
+  is(computedStyle(cueBox).opacity, OPACITY, "plain ::cue matches the cue root");
+  is(computedStyle(b).opacity, DEFAULT_OPACITY, "plain ::cue does not match the b node");
+  is(computedStyle(b).outlineStyle, "none",
+     "the b node does not take the outline of plain ::cue");
+  removeNodeAndSource(video);
+});
+
+/**
+ * https://w3c.github.io/webvtt/#the-cue-pseudo-element
+ * ::cue() rules follow changes to the media element and to the style sheets.
+ */
+add_task(async function testDynamicChanges() {
+  setRules(`
+    video.on::cue(b) {
+      color: ${COLOR_B};
+    }
+    video[data-on]::cue(b) {
+      opacity: ${OPACITY};
+    }
+    .x + video::cue(b) {
+      text-decoration-line: underline;
+    }
+    video:focus::cue(b) {
+      font-style: italic;
+    }
+  `);
+  const video = createVideo();
+  const [cueBox] = await showCues(video, [
+    new VTTCue(0, 10, "<b>b</b> <c.foo>c</c>"),
+  ]);
+  const node = nodeOf(cueBox);
+  const b = node("b");
+
+  video.classList.add("on");
+  is(computedStyle(b).color, COLOR_B,
+     "adding a class to the video restyles the cue nodes");
+  video.classList.remove("on");
+  is(computedStyle(b).color, DEFAULT_COLOR,
+     "removing a class from the video restyles the cue nodes");
+
+  video.setAttribute("data-on", "");
+  is(computedStyle(b).opacity, OPACITY,
+     "adding an attribute to the video restyles the cue nodes");
+  video.removeAttribute("data-on");
+  is(computedStyle(b).opacity, DEFAULT_OPACITY,
+     "removing an attribute from the video restyles the cue nodes");
+
+  const sibling = document.createElement("span");
+  video.before(sibling);
+  sibling.classList.add("x");
+  is(computedStyle(b).textDecorationLine, "underline",
+     "adding a class to the previous sibling of the video restyles the cue nodes");
+  sibling.classList.remove("x");
+  is(computedStyle(b).textDecorationLine, "none",
+     "removing a class from the previous sibling of the video restyles the cue nodes");
+  sibling.remove();
+
+  await SimpleTest.promiseFocus(window);
+  video.tabIndex = 0;
+  video.focus();
+  is(computedStyle(b).fontStyle, "italic",
+     "focusing the video restyles the cue nodes");
+  video.blur();
+  is(computedStyle(b).fontStyle, "normal",
+     "blurring the video restyles the cue nodes");
+
+  const sheet = $("rules").sheet;
+  const index = sheet.insertRule(`::cue(.foo) { color: ${COLOR_C}; }`,
+                                 sheet.cssRules.length);
+  is(computedStyle(node("c")).color, COLOR_C,
+     "inserting a ::cue() rule restyles the cue nodes");
+  sheet.deleteRule(index);
+  is(computedStyle(node("c")).color, DEFAULT_COLOR,
+     "deleting a ::cue() rule restyles the cue nodes");
+
+  const extra = document.createElement("style");
+  extra.textContent = `::cue(*) { opacity: ${OTHER_OPACITY}; }`;
+  document.head.appendChild(extra);
+  is(computedStyle(cueBox).opacity, OTHER_OPACITY,
+     "adding a style sheet with ::cue() rules restyles the cue root");
+  extra.remove();
+  is(computedStyle(cueBox).opacity, DEFAULT_OPACITY,
+     "removing a style sheet with ::cue() rules restyles the cue root");
+  removeNodeAndSource(video);
+});
+
+/**
+ * https://drafts.csswg.org/css-scoping/#shadow-cascading
+ * ::cue and ::cue() rules of a shadow tree style the cues of the media elements
+ * in that tree, and the rules of the document do not.
+ */
+add_task(async function testShadowTree() {
+  setRules(`
+    ::cue(b) {
+      color: ${COLOR_A};
+    }
+    video::cue(b) {
+      opacity: ${OPACITY};
+    }
+    ::cue {
+      text-shadow: ${COLOR_A} 1px 1px;
+    }
+  `);
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const shadow = host.attachShadow({ mode: "open" });
+  const sheet = document.createElement("style");
+  sheet.textContent = `
+    ::cue(b) {
+      outline-style: dotted;
+    }
+    ::cue {
+      text-decoration-color: ${COLOR_B};
+    }
+  `;
+  shadow.appendChild(sheet);
+  const video = createVideo();
+  shadow.appendChild(video);
+  const [cueBox] = await showCues(video, [new VTTCue(0, 10, "<b>b</b>")]);
+  const b = nodeOf(cueBox)("b");
+
+  is(computedStyle(b).outlineStyle, "dotted",
+     "::cue(b) of the shadow tree matches the b node");
+  is(computedStyle(cueBox).textDecorationColor, COLOR_B,
+     "::cue of the shadow tree matches the cue box");
+  is(computedStyle(b).color, DEFAULT_COLOR,
+     "::cue(b) of the document does not match the b node");
+  is(computedStyle(b).opacity, DEFAULT_OPACITY,
+     "video::cue(b) of the document does not match the b node");
+  is(computedStyle(cueBox).textShadow, "none",
+     "::cue of the document does not match the cue box");
+  removeNodeAndSource(video);
+  host.remove();
+});
+
+/**
+ * https://drafts.csswg.org/css-cascade-5/#cascade-layering
+ * ::cue() rules cascade by their layer before their order.
+ */
+add_task(async function testLayers() {
+  setRules(`
+    @layer low, high;
+    @layer high {
+      ::cue(b) {
+        color: ${COLOR_A};
+      }
+    }
+    @layer low {
+      ::cue(b) {
+        color: ${COLOR_B};
+        opacity: ${OPACITY};
+      }
+    }
+    ::cue(b) {
+      text-shadow: ${COLOR_A} 1px 1px;
+    }
+    @layer high {
+      ::cue(b) {
+        text-shadow: ${COLOR_B} 1px 1px;
+      }
+    }
+  `);
+  const video = createVideo();
+  const [cueBox] = await showCues(video, [new VTTCue(0, 10, "<b>b</b>")]);
+  const b = nodeOf(cueBox)("b");
+
+  is(computedStyle(b).color, COLOR_A,
+     "a ::cue() rule of a later layer wins over a later rule of an earlier one");
+  is(computedStyle(b).opacity, OPACITY, "a ::cue() rule in a layer applies");
+  is(computedStyle(b).textShadow, `${COLOR_A} 1px 1px 0px`,
+     "an unlayered ::cue() rule wins over the layered ones");
+  removeNodeAndSource(video);
+});
+
+/**
+ * https://w3c.github.io/webvtt/#the-cue-pseudo-element
+ * ::cue(#id) follows a change of the cue identifier of a displayed cue.
+ */
+add_task(async function testCueIdChange() {
+  setRules(`
+    ::cue(#first) {
+      color: ${COLOR_A};
+    }
+    ::cue(#other) {
+      opacity: ${OPACITY};
+    }
+  `);
+  const video = createVideo();
+  const cue = new VTTCue(0, 10, "text");
+  cue.id = "first";
+  const [firstBox] = await showCues(video, [cue]);
+  is(computedStyle(firstBox).color, COLOR_A,
+     "::cue(#first) matches the cue root before the identifier changes");
+  is(computedStyle(firstBox).opacity, DEFAULT_OPACITY,
+     "::cue(#other) does not match the cue root before the identifier changes");
+  cue.id = "other";
+  const chromeCue = SpecialPowers.wrap(cue);
+  await SimpleTest.promiseWaitForCondition(
+    () => chromeCue.displayState?.isConnected &&
+          chromeCue.displayState.id == "other",
+    "Wait for the cue to be displayed with its new identifier"
+  );
+  is(computedStyle(chromeCue.displayState).opacity, OPACITY,
+     "::cue(#other) matches the cue root after the identifier changes");
+  is(computedStyle(chromeCue.displayState).color, DEFAULT_COLOR,
+     "::cue(#first) does not match the cue root after the identifier changes");
+  removeNodeAndSource(video);
+});
+
+/**
+ * https://w3c.github.io/webvtt/#the-cue-pseudo-element
+ * The cue root takes the language of its track, also after the srclang of the
+ * track element changes.
+ */
+add_task(async function testTrackLanguageChange() {
+  setRules(`
+    ::cue(:lang(fr)) {
+      opacity: ${OPACITY};
+    }
+  `);
+  const video = createVideo();
+  const trackElement = document.createElement("track");
+  trackElement.kind = "subtitles";
+  trackElement.srclang = "en";
+  trackElement.src = URL.createObjectURL(
+    new Blob(["WEBVTT\n\n00:00.000 --> 00:10.000\ntext\n"], { type: "text/vtt" }));
+  video.appendChild(trackElement);
+  trackElement.track.mode = "showing";
+  await once(trackElement, "load");
+  const [cue] = trackElement.track.cues;
+  const entered = once(cue, "enter");
+  await video.play();
+  await entered;
+  video.pause();
+  const chromeCue = SpecialPowers.wrap(cue);
+  await SimpleTest.promiseWaitForCondition(
+    () => chromeCue.displayState?.isConnected,
+    "Wait for the cue to be displayed"
+  );
+  is(chromeCue.displayState.lang, "en", "the cue root takes the srclang");
+  is(computedStyle(chromeCue.displayState).opacity, DEFAULT_OPACITY,
+     "::cue(:lang(fr)) does not match before the srclang changes");
+  trackElement.srclang = "fr";
+  await SimpleTest.promiseWaitForCondition(
+    () => chromeCue.displayState?.isConnected &&
+          chromeCue.displayState.lang == "fr",
+    "Wait for the cue to be displayed with the new language"
+  );
+  is(computedStyle(chromeCue.displayState).opacity, OPACITY,
+     "::cue(:lang(fr)) matches after the srclang changes");
+  URL.revokeObjectURL(trackElement.src);
+  removeNodeAndSource(video);
+});
+</script>
+</body>
+</html>
