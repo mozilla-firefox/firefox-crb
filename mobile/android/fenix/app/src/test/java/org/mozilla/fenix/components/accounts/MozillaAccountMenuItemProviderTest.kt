@@ -35,6 +35,7 @@ import mozilla.components.service.fxa.manager.AccountState
 import mozilla.components.service.fxa.manager.AccountState.Authenticated
 import mozilla.components.service.fxa.manager.AccountState.AuthenticationProblem
 import mozilla.components.service.fxa.manager.AccountState.NotAuthenticated
+import mozilla.components.service.fxa.manager.AccountState.RestoredIdentity
 import mozilla.components.service.fxa.manager.AccountState.Unknown
 import mozilla.components.service.fxa.store.Account
 import mozilla.components.service.fxa.store.SyncState
@@ -183,6 +184,40 @@ class MozillaAccountMenuItemProviderTest {
         }
 
     @Test
+    fun `GIVEN a restored identity WHEN providing the item THEN offer signing back in and warn about it`() = runTest {
+        syncState.value = SyncState(accountState = RestoredIdentity)
+
+        val item = provider().itemsFlow.value.single() as StandardMenuItem
+
+        assertEquals(Text.Resource(R.string.browser_menu_sign_back_in_to_sync), item.title.text)
+        assertEquals(
+            MenuItemSummary(
+                text = Text.Resource(R.string.browser_menu_syncing_paused_caption),
+                state = MenuItemState.WARNING,
+                maxLines = SUMMARY_MAX_LINES,
+            ),
+            item.summary,
+        )
+        // The warning icon needs to not be tinted and so needs to be different from MenuItemIconRes.
+        assertIs<MenuItemIconDrawable>(item.icon)
+    }
+
+    @Test
+    fun `GIVEN a restored identity WHEN it has an avatar THEN keep warning about it instead`() = runTest {
+        syncState.value =
+            SyncState(
+                account = account.copy(avatar = Avatar(url = AVATAR_URL, isDefault = false)),
+                accountState = RestoredIdentity,
+            )
+        val httpClient = clientReturning(avatarBytes)
+
+        val item = provider(httpClient = httpClient).itemsFlow.value.single() as StandardMenuItem
+
+        assertIs<MenuItemIconDrawable>(item.icon)
+        verify(exactly = 0) { httpClient.fetch(any()) }
+    }
+
+    @Test
     fun `GIVEN the signed in account has an avatar WHEN it is loaded THEN show it`() = runTest {
         syncState.value =
             SyncState(
@@ -264,6 +299,18 @@ class MozillaAccountMenuItemProviderTest {
         val menu = FakeMenuHost()
 
         provider().onEvent(MenuAction.Navigate.MozillaAccount(AuthenticationProblem, MenuAccessPoint.Browser), menu)
+
+        assertEquals(
+            NavGraphDirections.actionGlobalAccountProblemFragment(entrypoint = FenixFxAEntryPoint.BrowserToolbar),
+            menu.directions,
+        )
+    }
+
+    @Test
+    fun `GIVEN a restored identity WHEN clicking the item THEN offer signing back in`() = runTest {
+        val menu = FakeMenuHost()
+
+        provider().onEvent(MenuAction.Navigate.MozillaAccount(RestoredIdentity, MenuAccessPoint.Browser), menu)
 
         assertEquals(
             NavGraphDirections.actionGlobalAccountProblemFragment(entrypoint = FenixFxAEntryPoint.BrowserToolbar),

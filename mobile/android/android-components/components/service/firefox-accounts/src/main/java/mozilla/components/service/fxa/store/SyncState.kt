@@ -18,12 +18,14 @@ import mozilla.components.service.fxa.sync.WorkManagerSyncManager
  * @property account The current Sync [Account], if any.
  * @property accountState The current [AccountState] of Sync.
  * @property constellationState The current constellation state, if any.
+ * @property restoredIdentity The recognized account identity recovered from a restore credential, if any.
  */
 data class SyncState(
     val status: SyncStatus = SyncStatus.NotInitialized,
     val account: Account? = null,
     val accountState: AccountState = AccountState.Unknown,
     val constellationState: ConstellationState? = null,
+    val restoredIdentity: RestoredIdentityInfo? = null,
 ) : State
 
 /**
@@ -56,3 +58,16 @@ data class Account(
     val avatar: Avatar?,
     val displayName: String?,
 )
+
+/**
+ * Identity information recovered from Android Credential Manager restore credentials.
+ *
+ * A restored identity indicates that Firefox recognized a previously used Firefox Account on this device, but the user
+ * has not yet authenticated through the Firefox Accounts sign-in flow.
+ *
+ * Unlike [Account], this object does not represent an authenticated or active Sync account and must not be used to
+ * determine sign-in status or Sync eligibility.
+ *
+ * @property uid The Firefox Account identifier recovered from the restore credential.
+ */
+data class RestoredIdentityInfo(val uid: String)
