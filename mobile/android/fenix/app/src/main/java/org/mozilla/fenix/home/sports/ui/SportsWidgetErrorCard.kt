@@ -50,14 +50,7 @@ fun SportsWidgetErrorCard(
             modifier = Modifier.align(Alignment.BottomEnd),
         )
 
-        Column(
-            modifier =
-                Modifier.padding(
-                    start = FirefoxTheme.layout.space.static200,
-                    end = FirefoxTheme.layout.space.static200,
-                    bottom = FirefoxTheme.layout.space.static300,
-                )
-        ) {
+        Column {
             Text(
                 text = stringResource(state.titleResId),
                 style = FirefoxTheme.typography.headline8,
