@@ -610,6 +610,71 @@ add_task(
 
 add_task(
   { skip_if: () => !AppConstants.NIGHTLY_BUILD },
+  async function test_widget_width_fixed() {
+    let panel = await openWidgetsSidebar();
+    let id = await installGeneratedWidget({ name: "Widget A" });
+    let card = () => panel.querySelector(`moz-widget[widget-id="${id}"]`);
+    await TestUtils.waitForCondition(() => card()?.frame, "Card drawn");
+    let box = SidebarController._box;
+    let list = panel.shadowRoot.querySelector(".widgets");
+    let picker = panel.shadowRoot.querySelector("#view-picker");
+    let oldWidth = box.style.width;
+    registerCleanupFunction(() => (box.style.width = oldWidth));
+    let resize = async boxWidth => {
+      let before = panel.documentGlobal.innerWidth;
+      box.style.width = boxWidth;
+      await TestUtils.waitForCondition(
+        () => panel.documentGlobal.innerWidth != before,
+        `Sidebar resized to ${boxWidth}`
+      );
+      return card().getBoundingClientRect();
+    };
+
+    let { width } = await resize("700px");
+    let cardRect = await resize("1px");
+    let pickerRect = picker.getBoundingClientRect();
+    let scrollbar = list.offsetWidth - list.clientWidth;
+    is(cardRect.width, width, "Widget keeps its width at the minimum width");
+    Assert.greaterOrEqual(
+      cardRect.left,
+      pickerRect.left - 1,
+      "Widget starts inside the view picker edges at the minimum width"
+    );
+    Assert.lessOrEqual(
+      cardRect.right + scrollbar,
+      pickerRect.right + 1,
+      "Widget ends inside the view picker edges at the minimum width"
+    );
+
+    cardRect = await resize("900px");
+    is(cardRect.width, width, "Widget keeps its width");
+    let listCenter =
+      list.getBoundingClientRect().left +
+      list.clientLeft +
+      list.clientWidth / 2;
+    Assert.less(
+      Math.abs((cardRect.left + cardRect.right) / 2 - listCenter),
+      1,
+      "Widget is centered"
+    );
+
+    card().frame.focus();
+    let actions = await TestUtils.waitForCondition(
+      () => panel.querySelector(".card-actions"),
+      "Buttons shown"
+    );
+    is(
+      actions.getBoundingClientRect().width,
+      width,
+      "Buttons are as wide as the widget"
+    );
+    box.style.width = oldWidth;
+    SidebarController.hide();
+  }
+);
+
+add_task(
+  { skip_if: () => !AppConstants.NIGHTLY_BUILD },
   async function test_enabled_widget_collapsed() {
     let { WidgetManager } = ChromeUtils.importESModule(
       "moz-src:///toolkit/components/widgets/WidgetManager.sys.mjs"
