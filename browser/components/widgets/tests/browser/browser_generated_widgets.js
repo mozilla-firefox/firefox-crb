@@ -264,6 +264,34 @@ add_task(async function test_the_model_writes_the_files() {
   cleanup((await making).path);
 });
 
+add_task(async function test_a_turn_replays_its_text_and_reasoning() {
+  let making = WidgetGenerator.generate({ prompt: PROMPT });
+  let asked = await mockEngine.captureRequest({
+    purpose: PURPOSES.WIDGET_GENERATION,
+  });
+  let written = {
+    ...simulateWriteFileResponse(FILES),
+    text: "Writing the files.",
+    reasoning: "The widget needs a manifest.",
+  };
+  asked.respond(written);
+  let replayed = await mockEngine.captureRequest({
+    purpose: PURPOSES.WIDGET_GENERATION,
+  });
+  Assert.deepEqual(
+    replayed.request.args.find(message => message.role == "assistant"),
+    {
+      role: "assistant",
+      content: "Writing the files.",
+      tool_calls: written.toolCalls,
+      reasoning_content: "The widget needs a manifest.",
+    },
+    "Turn replayed"
+  );
+  replayed.respond("Done.");
+  cleanup((await making).path);
+});
+
 add_task(async function test_the_zip_file_goes_to_the_generator_directory() {
   let path = await generate(
     { prompt: PROMPT },

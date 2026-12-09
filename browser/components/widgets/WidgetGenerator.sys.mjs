@@ -387,8 +387,8 @@ class _WidgetGenerator {
    * @param {object} options
    * @param {?string} options.token - null when the custom endpoint pref is set
    * @param {AbortSignal} [options.signal] - aborting it ends the stream
-   * @returns {Promise<{finalOutput: string, toolCalls: object[], usage: ?object}>}
-   *   the reply and its token usage
+   * @returns {Promise<{finalOutput: string, reasoning: string, toolCalls: object[], usage: ?object}>}
+   *   the reply, its reasoning and its token usage
    */
   async #runTurn(conversation, { token, signal }) {
     try {
@@ -399,10 +399,11 @@ class _WidgetGenerator {
         tools: TOOLS,
         signal,
       });
-      let { fullResponseText, pendingToolCalls, usage } =
+      let { fullResponseText, fullReasoningText, pendingToolCalls, usage } =
         await conversation.receiveResponse(stream);
       return {
         finalOutput: fullResponseText,
+        reasoning: fullReasoningText,
         toolCalls: pendingToolCalls ?? [],
         usage,
       };
@@ -470,7 +471,10 @@ class _WidgetGenerator {
           },
         };
       }
-      conversation.addAssistantMessage({}, { tool_calls: calls });
+      conversation.addAssistantMessage(
+        { text: response.finalOutput, reasoning_content: response.reasoning },
+        { tool_calls: calls }
+      );
       for (let call of calls) {
         let name = call.function?.name;
         let { reply, error, decline } = workspace.run(call);
