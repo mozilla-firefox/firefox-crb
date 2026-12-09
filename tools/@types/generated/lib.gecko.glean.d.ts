@@ -1398,6 +1398,7 @@ interface GleanImpl {
     allFilesCorrupt: Record<"false"|"true", GleanCounter>;
     autoRestoreDurationUntilEagerTabsRestored: GleanTimingDistribution;
     backupCanBeLoadedSessionFile: GleanEventWithExtras<{ can_load?: string, loadfail_reason?: string, path_key?: string }>;
+    closedWindowKeptAtQuit: GleanCounter;
     collectAllWindowsData: GleanTimingDistribution;
     collectData: GleanTimingDistribution;
     collectSessionHistory: GleanTimingDistribution;
