@@ -10201,7 +10201,6 @@ void MacroAssembler::prepareOOBStoreElement(Register object, Register index,
                                             Register elements,
                                             Register maybeTemp, Label* failure,
                                             LiveRegisterSet volatileLiveRegs) {
-  Address length(elements, ObjectElements::offsetOfLength());
   Address initLength(elements, ObjectElements::offsetOfInitializedLength());
   Address capacity(elements, ObjectElements::offsetOfCapacity());
   Address flags(elements, ObjectElements::offsetOfFlags());
@@ -10255,7 +10254,7 @@ void MacroAssembler::prepareOOBStoreElement(Register object, Register index,
   load32(initLength, temp);
 
   // If it is not `index`, mark this elements array as non-packed.
-  Label noHoles, loop, done;
+  Label noHoles, loop;
   branch32(Assembler::Equal, temp, index, &noHoles);
   or32(Imm32(ObjectElements::NON_PACKED), flags);
 
@@ -10267,25 +10266,26 @@ void MacroAssembler::prepareOOBStoreElement(Register object, Register index,
 
   bind(&noHoles);
 
-#ifdef JS_GC_CONCURRENT_MARKING
-  // Initialize the element at |index| before updating initLength so that
-  // concurrent marking cannot observe an uninitialized element. The caller
-  // will overwrite this with the value being stored.
-  storeValue(MagicValue(JS_ELEMENTS_HOLE), BaseValueIndex(elements, index));
-#endif
-
-  // The new initLength is index + 1. Update it.
-  add32(Imm32(1), temp);
-  store32(temp, initLength);
-
-  // If necessary, update length as well.
-  branch32(Assembler::Above, length, temp, &done);
-  store32(temp, length);
-  bind(&done);
-
   if (maybeTemp == InvalidReg) {
     pop(object);
   }
+}
+
+void MacroAssembler::finishOOBStoreElement(Register index, Register elements) {
+  Address length(elements, ObjectElements::offsetOfLength());
+  Address initLength(elements, ObjectElements::offsetOfInitializedLength());
+
+  // Temporarily increment |index| to compute the new initialized length.
+  add32(Imm32(1), index);
+  store32(index, initLength);
+
+  // If necessary, update length as well.
+  Label done;
+  branch32(Assembler::AboveOrEqual, length, index, &done);
+  store32(index, length);
+  bind(&done);
+
+  sub32(Imm32(1), index);
 }
 
 void MacroAssembler::toHashableNonGCThing(ValueOperand value,

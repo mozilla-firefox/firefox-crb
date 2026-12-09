@@ -16355,16 +16355,23 @@ void CodeGenerator::visitStoreElementHoleT(LStoreElementHoleT* lir) {
   Register index = ToRegister(lir->index());
   Register temp = ToRegister(lir->temp0());
 
-  auto* ool = new (alloc()) LambdaOutOfLineCode([=, this](OutOfLineCode& ool) {
-    Label bail;
-    masm.prepareOOBStoreElement(obj, index, elements, temp, &bail,
-                                liveVolatileRegs(lir));
-    bailoutFrom(&bail, lir->snapshot());
-    masm.maybeSleepForConcurrentMarkingMutatorDelays(liveVolatileRegs(lir),
-                                                     elements);
+  MIRType valueType = lir->mir()->value()->type();
+  MOZ_ASSERT(valueType != MIRType::MagicHole);
+  ConstantOrRegister val = ToConstantOrRegister(lir->value(), valueType);
 
-    // Jump to the inline path where we will store the value.
-    // We rejoin after the prebarrier, because the memory is uninitialized.
+  // This is also called when generating out-of-line code, after this function
+  // has returned, so it must capture by value.
+  auto emitStore = [=](MacroAssembler& masm) {
+    masm.storeUnboxedValue(val, valueType,
+                           BaseObjectElementIndex(elements, index));
+  };
+
+  auto* ool = new (alloc()) LambdaOutOfLineCode([=, this](OutOfLineCode& ool) {
+    // There's no pre-barrier because the memory is uninitialized.
+    Label bail;
+    masm.storeOOBElement(obj, index, elements, temp, &bail,
+                         liveVolatileRegs(lir), emitStore);
+    bailoutFrom(&bail, lir->snapshot());
     masm.jump(ool.rejoin());
   });
   addOutOfLineCode(ool, lir->mir());
@@ -16373,15 +16380,9 @@ void CodeGenerator::visitStoreElementHoleT(LStoreElementHoleT* lir) {
   masm.spectreBoundsCheck32(index, initLength, temp, ool->entry());
 
   emitPreBarrier(lir->mir(), BaseObjectElementIndex(elements, index));
+  emitStore(masm);
 
   masm.bind(ool->rejoin());
-
-  MIRType valueType = lir->mir()->value()->type();
-  MOZ_ASSERT(valueType != MIRType::MagicHole);
-
-  ConstantOrRegister val = ToConstantOrRegister(lir->value(), valueType);
-  masm.storeUnboxedValue(val, valueType,
-                         BaseObjectElementIndex(elements, index));
 
   if (ValueNeedsPostBarrier(lir->mir()->value())) {
     LiveRegisterSet regs = liveVolatileRegs(lir);
@@ -16396,16 +16397,18 @@ void CodeGenerator::visitStoreElementHoleV(LStoreElementHoleV* lir) {
   ValueOperand value = ToValue(lir->value());
   Register temp = ToRegister(lir->temp0());
 
-  auto* ool = new (alloc()) LambdaOutOfLineCode([=, this](OutOfLineCode& ool) {
-    Label bail;
-    masm.prepareOOBStoreElement(obj, index, elements, temp, &bail,
-                                liveVolatileRegs(lir));
-    bailoutFrom(&bail, lir->snapshot());
-    masm.maybeSleepForConcurrentMarkingMutatorDelays(liveVolatileRegs(lir),
-                                                     elements);
+  // This is also called when generating out-of-line code, after this function
+  // has returned, so it must capture by value.
+  auto emitStore = [=](MacroAssembler& masm) {
+    masm.storeValue(value, BaseObjectElementIndex(elements, index));
+  };
 
-    // Jump to the inline path where we will store the value.
-    // We rejoin after the prebarrier, because the memory is uninitialized.
+  auto* ool = new (alloc()) LambdaOutOfLineCode([=, this](OutOfLineCode& ool) {
+    // There's no pre-barrier because the memory is uninitialized.
+    Label bail;
+    masm.storeOOBElement(obj, index, elements, temp, &bail,
+                         liveVolatileRegs(lir), emitStore);
+    bailoutFrom(&bail, lir->snapshot());
     masm.jump(ool.rejoin());
   });
   addOutOfLineCode(ool, lir->mir());
@@ -16414,9 +16417,9 @@ void CodeGenerator::visitStoreElementHoleV(LStoreElementHoleV* lir) {
   masm.spectreBoundsCheck32(index, initLength, temp, ool->entry());
 
   emitPreBarrier(lir->mir(), BaseObjectElementIndex(elements, index));
+  emitStore(masm);
 
   masm.bind(ool->rejoin());
-  masm.storeValue(value, BaseObjectElementIndex(elements, index));
 
   if (ValueNeedsPostBarrier(lir->mir()->value())) {
     LiveRegisterSet regs = liveVolatileRegs(lir);
