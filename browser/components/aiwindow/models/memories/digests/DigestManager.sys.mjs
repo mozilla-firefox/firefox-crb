@@ -4,6 +4,7 @@
 
 /** @typedef {import("./DigestStore.sys.mjs").Digest} Digest */
 /** @typedef {import("./DigestStore.sys.mjs").DigestSchedule} DigestSchedule */
+/** @typedef {import("../../search/SearchProviders.sys.mjs").SearchResult} SearchResult */
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
@@ -13,6 +14,10 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs",
   buildConversation:
     "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
+  DIGEST_EXCLUDED_DOMAINS:
+    "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
+  DIGEST_FIRST_RUN_LOOKBACK_MS:
+    "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
   DIGEST_MEMORY_INTENTS:
     "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
   DIGEST_SCHEDULE_TYPE:
@@ -21,8 +26,8 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
   DigestStore:
     "moz-src:///browser/components/aiwindow/models/memories/digests/DigestStore.sys.mjs",
-  isValidSchedule:
-    "moz-src:///browser/components/aiwindow/models/memories/digests/DigestStore.sys.mjs",
+  ExaSearchProvider:
+    "moz-src:///browser/components/aiwindow/models/search/SearchProviders.sys.mjs",
   getConversationsById:
     "moz-src:///browser/components/aiwindow/models/memories/MemoriesChatSource.sys.mjs",
   getConversationSourceIdsFromMemory:
@@ -31,6 +36,10 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/memories/MemoriesHistorySource.sys.mjs",
   indexInferenceResultsById:
     "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
+  isUsableSearchResult:
+    "moz-src:///browser/components/aiwindow/models/search/SearchWorkflow.sys.mjs",
+  isValidSchedule:
+    "moz-src:///browser/components/aiwindow/models/memories/digests/DigestStore.sys.mjs",
   loadPrompt:
     "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
   makeJSONSchemaBlob:
@@ -46,6 +55,8 @@ const lazy = XPCOMUtils.declareLazy({
   MESSAGE_ROLE:
     "moz-src:///browser/components/aiwindow/ui/modules/ChatStore.sys.mjs",
   MODEL_FEATURES: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
+  normalizeAndTruncateText:
+    "moz-src:///browser/components/aiwindow/models/search/SearchWorkflow.sys.mjs",
   openAIEngine:
     "moz-src:///browser/components/aiwindow/models/openAIEngine.sys.mjs",
   parseAndExtractJSON:
@@ -57,11 +68,7 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs",
   Schedule:
     "moz-src:///browser/components/aiwindow/models/agents/Schedule.sys.mjs",
-  SEARCH_ENGINE_DOMAINS:
-    "moz-src:///browser/components/aiwindow/models/memories/MemoriesConstants.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
-  SKIP_ONLY_DOMAINS:
-    "moz-src:///browser/components/aiwindow/models/memories/MemoriesConstants.sys.mjs",
   console: () =>
     console.createInstance({
       logModule: "DigestManager",
@@ -79,6 +86,12 @@ const MAX_NUM_CHAT_MESSAGES_PER_DIGEST_MEMORY = 10;
 const MAX_NUM_CANDIDATE_DOMAINS_PER_DIGEST_MEMORY = 20;
 // Max number of domains saved on a digest suggestion.
 const MAX_NUM_DOMAINS_PER_DIGEST_SUGGESTION = 5;
+// Max number of search results requested per search, and kept, per digest report.
+const MAX_NUM_SEARCH_RESULTS_PER_DIGEST = 5;
+// Below this many results from a digest's domains, open web results backfill them.
+const DIGEST_BACKFILL_THRESHOLD = 3;
+// Otherwise, sample up to this many domain results and add open web results for variety.
+const MAX_NUM_DOMAIN_RESULTS_WITH_VARIETY = 3;
 
 // Digest failed LLM call retry params
 const DIGEST_SUGGESTION_MAX_ATTEMPTS = 3;
@@ -111,19 +124,6 @@ function normalizeDomain(value) {
   }
   const { hostname } = url;
   return hostname.startsWith("www.") ? hostname.slice(4) : hostname;
-}
-
-/**
- * Return whether a domain is one we already skip for memory generation, indicating
- * that it's unlikely to have useful content for digests.
- *
- * @param {string} domain - Domain from {@link normalizeDomain}.
- * @returns {boolean} If the domain should be excluded from the digest suggestion generation prompt
- */
-function isExcludedDomain(domain) {
-  return [...lazy.SEARCH_ENGINE_DOMAINS, ...lazy.SKIP_ONLY_DOMAINS].some(
-    excluded => normalizeDomain(excluded) === domain
-  );
 }
 
 /**
@@ -453,6 +453,129 @@ export const DigestManager = {
   },
 
   /**
+   * Search the web for new content for a digest's report.
+   *
+   * A digest with configured domains is searched twice:
+   * 1. On its configured domains
+   * 2. On the open web, without its domains, for variety
+   *
+   * Results are merged by {@link DigestManager._mergeDigestContent}.
+   *
+   * @param {Digest} digest
+   * @returns {Promise<SearchResult[]>} Search results, possibly empty.
+   * @throws {Error} Search provider errors, which carry `searchErrorCategory`
+   *   and `httpStatus`. With two searches, only when both fail; the domain
+   *   search's error is thrown.
+   */
+  async _fetchDigestContent(digest) {
+    const provider = new lazy.ExaSearchProvider();
+    const query = this._buildSearchQuery(digest);
+
+    // Only take sources from the last run date or the default lookback
+    // if the digest report was never generated.
+    const startPublishedDate = new Date(
+      digest.last_run_time ?? Date.now() - lazy.DIGEST_FIRST_RUN_LOOKBACK_MS
+    );
+
+    const search = async filters => {
+      const { results } = await provider.search(query, {
+        maxResults: MAX_NUM_SEARCH_RESULTS_PER_DIGEST,
+        startPublishedDate,
+        ...filters,
+      });
+
+      // Remove results with URLs that aren't valid because they can't be cited.
+      return results.filter(lazy.isUsableSearchResult).map(result => ({
+        ...result,
+        snippet: lazy.normalizeAndTruncateText(result.snippet).text,
+      }));
+    };
+
+    // If a digest does not have configured domains, run an open search only
+    if (!digest.domains.length) {
+      return search({ excludeDomains: lazy.DIGEST_EXCLUDED_DOMAINS });
+    }
+
+    // Otherwise, run both a domain-specific and open search, then merge
+    const [domainSearch, openSearch] = await Promise.allSettled([
+      search({ includeDomains: digest.domains }),
+      search({
+        excludeDomains: [...digest.domains, ...lazy.DIGEST_EXCLUDED_DOMAINS],
+      }),
+    ]);
+    if (
+      domainSearch.status === "rejected" &&
+      openSearch.status === "rejected"
+    ) {
+      throw domainSearch.reason;
+    }
+    for (const { status, reason } of [domainSearch, openSearch]) {
+      if (status === "rejected") {
+        lazy.console.warn("A digest content search failed", reason);
+      }
+    }
+
+    return this._mergeDigestContent(
+      domainSearch.value ?? [],
+      openSearch.value ?? []
+    );
+  },
+
+  /**
+   * Merge the results of a digest's domain and open web searches, domain
+   * results first.
+   *
+   * Fewer than {@link DIGEST_BACKFILL_THRESHOLD} domain results are all kept
+   * and backfilled from the open web. Otherwise up to
+   * {@link MAX_NUM_DOMAIN_RESULTS_WITH_VARIETY} are kept and the rest come
+   * from the open web. Remaining domain results fill any gap the open web
+   * search leaves.
+   *
+   * @param {SearchResult[]} domainResults - Results from the digest's domains.
+   * @param {SearchResult[]} openResults - Results from the open web.
+   * @returns {SearchResult[]} At most
+   *   {@link MAX_NUM_SEARCH_RESULTS_PER_DIGEST} results, without duplicate
+   *   URLs.
+   */
+  _mergeDigestContent(domainResults, openResults) {
+    const numDomainResults =
+      domainResults.length < DIGEST_BACKFILL_THRESHOLD
+        ? domainResults.length
+        : Math.min(domainResults.length, MAX_NUM_DOMAIN_RESULTS_WITH_VARIETY);
+    const merged = [];
+    const urls = new Set();
+    for (const result of [
+      ...domainResults.slice(0, numDomainResults),
+      ...openResults,
+      ...domainResults.slice(numDomainResults),
+    ]) {
+      if (merged.length >= MAX_NUM_SEARCH_RESULTS_PER_DIGEST) {
+        break;
+      }
+      if (!urls.has(result.url)) {
+        urls.add(result.url);
+        merged.push(result);
+      }
+    }
+    return merged;
+  },
+
+  /**
+   * Build the search query for a digest's report. The title names the topic,
+   * and the description sets the scope of what to pull for it, such as a
+   * general update or a deep dive into one part of the topic.
+   *
+   * @param {Digest} digest
+   * @returns {string}
+   */
+  _buildSearchQuery(digest) {
+    return [
+      `Recent content for a report about: ${digest.title.trim()}`,
+      `Scope of the report, which decides what content to find: ${digest.description.trim()}`,
+    ].join("\n");
+  },
+
+  /**
    * Generate digest suggestions for the strongest candidate memories.
    *
    * Candidate memories that already back a suggested digest keep it; the
@@ -669,7 +792,7 @@ export const DigestManager = {
    * domains, newest first.
    *
    * Domains come from all of the memory's pages, without "www.",
-   * deduplicated, and without {@link isExcludedDomain} domains.
+   * deduplicated, and without {@link DIGEST_EXCLUDED_DOMAINS}.
    *
    * @param {Array<object>} memories - Memory objects
    * @returns {Promise<Array<{memory: object, pages: Array<object>, domains: string[]}>>}
@@ -692,7 +815,9 @@ export const DigestManager = {
         ...new Set(
           pages
             .map(({ url }) => normalizeDomain(url))
-            .filter(domain => domain && !isExcludedDomain(domain))
+            .filter(
+              domain => domain && !lazy.DIGEST_EXCLUDED_DOMAINS.includes(domain)
+            )
         ),
       ];
       return {
