@@ -224,7 +224,8 @@ class MenuFragment : BottomSheetDialogFragment() {
         val context = requireContext()
         val haptics = LocalHapticFeedback.current
         val isMenuCustomizationAllowed = remember {
-            args.accessPoint == MenuAccessPoint.Browser && context.components.settings.isMenuCustomizationScreenEnabled
+            (args.accessPoint == MenuAccessPoint.Browser || args.accessPoint == MenuAccessPoint.Home) &&
+                context.components.settings.isMenuCustomizationScreenEnabled
         }
 
         FirefoxTheme {
@@ -288,7 +289,8 @@ class MenuFragment : BottomSheetDialogFragment() {
                     onDismiss = { showCustomizeMenuPopup = false },
                     onCustomizeMenuClick = {
                         showCustomizeMenuPopup = false
-                        CustomizeMenu.launched.record(CustomizeMenu.LaunchedExtra(source = "menu"))
+                        val source = if (args.accessPoint == MenuAccessPoint.Home) "home_menu" else "menu"
+                        CustomizeMenu.launched.record(CustomizeMenu.LaunchedExtra(source = source))
                         openCustomizeMenu()
                     },
                 )
