@@ -35,5 +35,8 @@ tasks:
         from-deps:
             group-by: single-with-filters
         treeherder:
-            symbol: BMS
+            symbol:
+                by-build-platform:
+                    .*-enterprise: BMSent
+                    default: BMS
         enable-signing-routes: false
