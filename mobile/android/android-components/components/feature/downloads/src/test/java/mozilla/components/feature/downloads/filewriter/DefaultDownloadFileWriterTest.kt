@@ -5,7 +5,10 @@
 package mozilla.components.feature.downloads.filewriter
 
 import android.content.ContentResolver
+import android.content.ContentUris
 import android.content.ContentValues
+import android.database.MatrixCursor
+import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.net.toUri
@@ -15,6 +18,7 @@ import java.io.OutputStream
 import junit.framework.TestCase.assertEquals
 import mozilla.components.browser.state.state.content.DownloadState
 import mozilla.components.support.test.any
+import mozilla.components.support.test.eq
 import mozilla.components.support.test.mock
 import mozilla.components.support.test.robolectric.testContext
 import mozilla.components.support.utils.FakeDownloadFileUtils
@@ -26,6 +30,7 @@ import org.mockito.ArgumentMatchers.anyBoolean
 import org.mockito.Mockito.doNothing
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.spy
+import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 
 @RunWith(AndroidJUnit4::class)
@@ -250,5 +255,45 @@ class DefaultDownloadFileWriterTest {
             valuesCaptor.value.getAsString(MediaStore.MediaColumns.RELATIVE_PATH),
         )
         assertEquals("safeContentType", valuesCaptor.value.getAsString(MediaStore.MediaColumns.MIME_TYPE))
+    }
+
+    @Test
+    fun `Given a download that failed while its MediaStore entry was pending When it is retried with append Then the pending entry is reused`() {
+        val resolver = mock<ContentResolver>()
+        val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val pendingUri = ContentUris.withAppendedId(collection, 42L)
+        val download =
+            DownloadState(
+                url = "https://mozilla.org/download",
+                fileName = "document.pdf",
+                contentType = "application/pdf",
+            )
+        doReturn(pendingUri).`when`(resolver).insert(any(), any())
+
+        val firstAttemptUri =
+            defaultDownloadFileWriter.handleDownloadToDefaultDirectory(
+                resolver = resolver,
+                download = download,
+                append = false,
+            )
+
+        val pendingCursor = MatrixCursor(arrayOf(MediaStore.Downloads._ID)).apply { addRow(arrayOf(42L)) }
+        val queryArgsCaptor = ArgumentCaptor.forClass(Bundle::class.java)
+        doReturn(pendingCursor).`when`(resolver).query(eq(collection), any(), queryArgsCaptor.capture(), any())
+
+        val retryUri =
+            defaultDownloadFileWriter.handleDownloadToDefaultDirectory(
+                resolver = resolver,
+                download = download,
+                append = true,
+            )
+
+        assertEquals(pendingUri, firstAttemptUri)
+        assertEquals(pendingUri, retryUri)
+        verify(resolver, times(1)).insert(any(), any())
+        assertEquals(
+            MediaStore.MATCH_INCLUDE,
+            queryArgsCaptor.value.getInt(MediaStore.QUERY_ARG_MATCH_PENDING),
+        )
     }
 }
