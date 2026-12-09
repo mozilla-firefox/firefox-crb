@@ -8669,7 +8669,11 @@ void LIRGenerator::visitConstant(MConstant* ins) {
       define(new (alloc()) LPointer(ins->toBigInt()), ins);
       break;
     case MIRType::Object:
-      define(new (alloc()) LPointer(&ins->toObject()), ins);
+      if (ins->isWeak()) {
+        define(new (alloc()) LWeakPointer(&ins->toObject()), ins);
+      } else {
+        define(new (alloc()) LPointer(&ins->toObject()), ins);
+      }
       break;
     case MIRType::Shape:
       MOZ_ASSERT(ins->isEmittedAtUses());
@@ -8683,7 +8687,11 @@ void LIRGenerator::visitConstant(MConstant* ins) {
 
 void LIRGenerator::visitConstantProto(MConstantProto* ins) {
   JSObject* obj = &ins->protoObject()->toConstant()->toObject();
-  define(new (alloc()) LPointer(obj), ins);
+  if (ins->protoObject()->toConstant()->isWeak()) {
+    define(new (alloc()) LWeakPointer(obj), ins);
+  } else {
+    define(new (alloc()) LPointer(obj), ins);
+  }
 }
 
 void LIRGenerator::visitWasmNullConstant(MWasmNullConstant* ins) {

@@ -1469,6 +1469,7 @@ class MConstant : public MNullaryInstruction {
   };
 
   Payload payload_;
+  bool weak_ = false;
 
   static_assert(sizeof(Payload) == sizeof(uint64_t),
                 "asBits must be big enough for all payload bits");
@@ -1515,6 +1516,7 @@ class MConstant : public MNullaryInstruction {
   static MConstant* NewMagic(TempAllocator& alloc, JSWhyMagic m);
   static MConstant* NewNull(TempAllocator& alloc);
   static MConstant* NewObject(TempAllocator& alloc, JSObject* v);
+  static MConstant* NewWeakObject(TempAllocator& alloc, JSObject* v);
   static MConstant* NewShape(TempAllocator& alloc, Shape* s);
   static MConstant* NewString(TempAllocator& alloc, JSString* s);
   static MConstant* NewUndefined(TempAllocator& alloc);
@@ -1621,6 +1623,9 @@ class MConstant : public MNullaryInstruction {
   // as DoubleValue and NaNs are canonicalized. Callers must be careful: not
   // all constants can be represented by js::Value (wasm supports int64).
   Value toJSValue() const;
+
+  void setWeak() { weak_ = true; }
+  bool isWeak() const { return weak_; }
 };
 
 inline HashNumber ConstantValueHash(MIRType type, uint64_t payload) {

@@ -4353,6 +4353,11 @@ void CodeGenerator::visitPointer(LPointer* lir) {
   masm.movePtr(ImmGCPtr(lir->gcptr()), ToRegister(lir->output()));
 }
 
+void CodeGenerator::visitWeakPointer(LWeakPointer* lir) {
+  masm.movePtr(ImmGCPtr(lir->gcptr(), ImmGCPtr::Weak),
+               ToRegister(lir->output()));
+}
+
 void CodeGenerator::visitDouble(LDouble* ins) {
   masm.loadConstantDouble(ins->value(), ToFloatRegister(ins->output()));
 }

@@ -179,6 +179,12 @@
   arguments:
     gcptr: const gc::Cell*
 
+- name: WeakPointer
+  doc: Constant weak pointer.
+  result_type: WordSized
+  arguments:
+    gcptr: const gc::Cell*
+
 - name: Double
   doc: |
     Constant double.
