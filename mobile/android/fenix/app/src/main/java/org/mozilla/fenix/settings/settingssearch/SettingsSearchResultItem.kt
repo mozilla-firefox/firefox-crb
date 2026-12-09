@@ -41,14 +41,11 @@ fun SettingsSearchResultItem(
     query: String,
     onClick: () -> Unit,
 ) {
+    val space = FirefoxTheme.layout.space
+
     val backgroundColor = MaterialTheme.colorScheme.secondaryContainer
     val defaultSpanStyle =
-        remember(backgroundColor) {
-            SpanStyle(
-                fontWeight = FontWeight.Bold,
-                background = backgroundColor,
-            )
-        }
+        remember(backgroundColor) { SpanStyle(fontWeight = FontWeight.Bold, background = backgroundColor) }
 
     val displayTitle =
         remember(item.title, query, defaultSpanStyle) {
@@ -99,7 +96,7 @@ fun SettingsSearchResultItem(
             Modifier.fillMaxWidth()
                 .heightIn(min = 64.dp)
                 .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = space.static200, vertical = space.static100)
     ) {
         Text(
             text = displayTitle,
@@ -115,7 +112,7 @@ fun SettingsSearchResultItem(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(space.static100))
         }
     }
 }
