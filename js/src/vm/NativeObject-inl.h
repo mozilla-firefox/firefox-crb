@@ -11,6 +11,7 @@
 
 #include <type_traits>
 
+#include "builtin/Array.h"
 #include "gc/GCEnum.h"
 #include "gc/GCProbes.h"
 #include "gc/MaybeRooted.h"
@@ -655,6 +656,18 @@ inline bool NativeObject::denseElementsMaybeInIteration() {
   return compartment()->objectMaybeInIteration(this);
 }
 
+// Initialize |propp| for an own property stored in the shape's property map.
+// Indexed properties stored there are sparse elements.
+static MOZ_ALWAYS_INLINE void SetNativePropertyOrSparseElement(
+    NativeObject* obj, jsid id, PropertyInfo prop, PropertyResult* propp) {
+  uint32_t index;
+  if (MOZ_UNLIKELY(obj->isIndexed()) && IdIsIndex(id, &index)) {
+    propp->setSparseElement(SparseElementInfo(index, prop));
+    return;
+  }
+  propp->setNativeProperty(prop);
+}
+
 /*
  * Call obj's resolve hook.
  *
@@ -713,7 +726,7 @@ static MOZ_ALWAYS_INLINE bool CallResolveOp(JSContext* cx,
 
   mozilla::Maybe<PropertyInfo> prop = obj->lookup(cx, id);
   if (prop.isSome()) {
-    propp->setNativeProperty(*prop);
+    SetNativePropertyOrSparseElement(obj, id, *prop, propp);
   } else {
     propp->setNotFound();
   }
@@ -768,7 +781,8 @@ static MOZ_ALWAYS_INLINE bool NativeLookupOwnPropertyInline(
   // NativeObject::lookup) because it's inlined.
   uint32_t index;
   if (PropMap* map = obj->shape()->lookup(cx, id, &index)) {
-    propp->setNativeProperty(map->getPropertyInfo(index));
+    SetNativePropertyOrSparseElement(obj, id, map->getPropertyInfo(index),
+                                     propp);
     return true;
   }
 
