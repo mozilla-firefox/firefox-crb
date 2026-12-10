@@ -149,6 +149,7 @@ import org.mozilla.fenix.home.sports.createSportsWidgetShareThumbnail
 import org.mozilla.fenix.home.store.HomeToolbarStoreBuilder
 import org.mozilla.fenix.home.store.HomepageState
 import org.mozilla.fenix.home.termsofuse.DefaultPrivacyNoticeBannerController
+import org.mozilla.fenix.home.toolbar.CollapseOnSearch
 import org.mozilla.fenix.home.toolbar.CollapsingTopBarState
 import org.mozilla.fenix.home.toolbar.DefaultToolbarController
 import org.mozilla.fenix.home.toolbar.FenixHomeToolbar
@@ -1132,7 +1133,6 @@ class HomeFragment : Fragment(), UserInteractionHandler, OnLongPressedListener {
     @Composable
     private fun TabStrip() {
         val isSearchActive = requireComponents.appStore.observeAsComposableState { it.searchState.isSearchActive }.value
-        if (isSearchActive) return
 
         // Tabs will not be shown as selected on the homepage when Homepage as a New Tab is not
         // enabled.
@@ -1141,48 +1141,51 @@ class HomeFragment : Fragment(), UserInteractionHandler, OnLongPressedListener {
         val isOverEdgeToEdgeWallpaper =
             requireComponents.appStore.observeAsComposableState { isOverUniversalEdgeToEdgeWallpaper(it) }.value
 
-        FirefoxTheme {
-            TabStrip(
-                isSelectDisabled = isSelectDisabled,
-                showTabCounterButton = false,
-                tabStripColors = TabStripColors.build(isOverEdgeToEdgeWallpaper = isOverEdgeToEdgeWallpaper),
-                hideWhenKeyboardShown = requireComponents.settings.shouldUseBottomTabStrip,
-                onAddTabClick = {
-                    if (requireComponents.settings.enableHomepageAsNewTab) {
-                        requireComponents.useCases.fenixBrowserUseCases.addNewHomepageTab(
-                            private = (requireActivity() as HomeActivity).browsingModeManager.mode.isPrivate
-                        )
-                    } else {
-                        findNavController()
-                            .navigate(
-                                NavGraphDirections.actionGlobalHome(
-                                    focusOnAddressBar = !requireComponents.settings.enableHomepageTrendingRecentSearch
-                                )
+        CollapseOnSearch(isSearching = isSearchActive) { isInSearchTransition ->
+            FirefoxTheme {
+                TabStrip(
+                    isSelectDisabled = isSelectDisabled,
+                    showTabCounterButton = false,
+                    tabStripColors = TabStripColors.build(isOverEdgeToEdgeWallpaper = isOverEdgeToEdgeWallpaper),
+                    hideWhenKeyboardShown = requireComponents.settings.shouldUseBottomTabStrip && !isInSearchTransition,
+                    onAddTabClick = {
+                        if (requireComponents.settings.enableHomepageAsNewTab) {
+                            requireComponents.useCases.fenixBrowserUseCases.addNewHomepageTab(
+                                private = (requireActivity() as HomeActivity).browsingModeManager.mode.isPrivate
                             )
-                    }
-                },
-                onSelectedTabClick = { url ->
-                    if (url != ABOUT_HOME_URL) {
-                        (requireActivity() as HomeActivity).openToBrowser(BrowserDirection.FromHome)
-                    }
-                },
-                onLastTabClose = { isPrivate ->
-                    handleTabStripLastTabClosed(
-                        isHomepageAsNewTabEnabled = requireComponents.settings.enableHomepageAsNewTab,
-                        isLastTabClosedPrivate = isPrivate,
-                        navigateFromId = R.id.homeFragment,
-                        appStore = requireComponents.appStore,
-                        browsingMode = browsingModeManager.mode,
-                        navController = findNavController(),
-                    ) {
+                        } else {
+                            findNavController()
+                                .navigate(
+                                    NavGraphDirections.actionGlobalHome(
+                                        focusOnAddressBar =
+                                            !requireComponents.settings.enableHomepageTrendingRecentSearch
+                                    )
+                                )
+                        }
+                    },
+                    onSelectedTabClick = { url ->
+                        if (url != ABOUT_HOME_URL) {
+                            (requireActivity() as HomeActivity).openToBrowser(BrowserDirection.FromHome)
+                        }
+                    },
+                    onLastTabClose = { isPrivate ->
+                        handleTabStripLastTabClosed(
+                            isHomepageAsNewTabEnabled = requireComponents.settings.enableHomepageAsNewTab,
+                            isLastTabClosedPrivate = isPrivate,
+                            navigateFromId = R.id.homeFragment,
+                            appStore = requireComponents.appStore,
+                            browsingMode = browsingModeManager.mode,
+                            navController = findNavController(),
+                        ) {
+                            showUndoSnackbar(requireContext().tabClosedUndoMessage(isPrivate))
+                        }
+                    },
+                    onCloseTabClick = { isPrivate ->
                         showUndoSnackbar(requireContext().tabClosedUndoMessage(isPrivate))
-                    }
-                },
-                onCloseTabClick = { isPrivate ->
-                    showUndoSnackbar(requireContext().tabClosedUndoMessage(isPrivate))
-                },
-                onTabCounterClick = { openTabsTray() },
-            )
+                    },
+                    onTabCounterClick = { openTabsTray() },
+                )
+            }
         }
     }
 
