@@ -1,0 +1,101 @@
+<!-- Any copyright is dedicated to the Public Domain.
+   - http://creativecommons.org/publicdomain/zero/1.0/ -->
+<!DOCTYPE HTML>
+<html>
+<head>
+  <title>Test gamepad dual-rumble haptics</title>
+  <link rel="stylesheet" href="/tests/SimpleTest/test.css" />
+</head>
+<body>
+<script src="mock_gamepad.js"></script>
+<script class="testbody">
+let ok = window.parent.ok;
+let is = window.parent.is;
+let SimpleTest = window.parent.SimpleTest;
+let SpecialPowers = window.parent.SpecialPowers;
+
+async function pressButton(index) {
+  await GamepadService.newButtonEvent(index, 0, true, true);
+  await GamepadService.newButtonEvent(index, 0, false, false);
+}
+
+async function runTest() {
+  await SpecialPowers.pushPrefEnv({ "set": [
+                                    ["dom.gamepad.extensions.enabled", true],
+                                    ["dom.gamepad.haptic_feedback.enabled", true]] });
+  let connected = new Promise(resolve =>
+    window.addEventListener("gamepadconnected", resolve, { once: true }));
+  let index = await GamepadService.addGamepad("test gamepad", // id
+                      GamepadService.standardMapping,
+                      GamepadService.noHand,
+                      4, // buttons
+                      2, // axes
+                      1, // haptics
+                      0, // light indicators
+                      0); // touches
+
+  // The gamepad is only exposed to the page after user interaction.
+  await pressButton(index);
+  let e = await connected;
+  is(e.gamepad.hapticActuators.length, 1, "correct number of haptics");
+  ok(e.gamepad.vibrationActuator, "vibrationActuator is present");
+
+  let actuator = navigator.getGamepads()[0].vibrationActuator;
+
+  let result = await actuator.playEffect("dual-rumble", {
+    duration: 100,
+    strongMagnitude: 1.0,
+    weakMagnitude: 1.0,
+  });
+  is(result, "complete", "playEffect resolves with 'complete'");
+
+  result = await actuator.reset();
+  is(result, "complete", "reset resolves with 'complete'");
+
+  // Magnitudes outside [0.0, 1.0] are not a valid effect and must reject.
+  await actuator.playEffect("dual-rumble", { strongMagnitude: 2.0 }).then(
+    () => ok(false, "playEffect with an invalid magnitude should reject"),
+    err => is(err.name, "TypeError",
+              "playEffect with an invalid magnitude rejects with a TypeError"));
+
+  let first = actuator.playEffect("dual-rumble", { duration: 1000 });
+  let second = actuator.playEffect("dual-rumble", { duration: 10 });
+  is(await first, "preempted", "a second playEffect preempts the first");
+  is(await second, "complete", "the preempting playEffect completes");
+
+  first = actuator.playEffect("dual-rumble", { duration: 1000 });
+  let reset = actuator.reset();
+  is(await first, "preempted", "reset preempts the playing effect");
+  is(await reset, "complete", "reset completes");
+
+  let noHapticsConnected = new Promise(resolve =>
+    window.addEventListener("gamepadconnected", resolve, { once: true }));
+  let noHapticsIndex = await GamepadService.addGamepad("no haptics gamepad",
+                      GamepadService.standardMapping,
+                      GamepadService.noHand,
+                      4, // buttons
+                      2, // axes
+                      0, // haptics
+                      0, // light indicators
+                      0); // touches
+  await pressButton(noHapticsIndex);
+  let noHaptics = (await noHapticsConnected).gamepad.vibrationActuator;
+  is(noHaptics.effects.length, 0, "no effects without haptics");
+  await noHaptics.playEffect("dual-rumble", { duration: 10 }).then(
+    () => ok(false, "playEffect of an unsupported type should reject"),
+    err => is(err.name, "NotSupportedError",
+              "playEffect of an unsupported type rejects with NotSupportedError"));
+
+  await GamepadService.removeGamepad(noHapticsIndex);
+  await GamepadService.removeGamepad(index);
+}
+
+function startTest() {
+  runTest()
+    .catch(err => ok(false, `Unexpected error: ${err}`))
+    .finally(() => SimpleTest.finish());
+}
+</script>
+<iframe id="f1" src="gamepad_frame_state.html" onload="runGamepadTest(startTest)"></iframe>
+</body>
+</html>
