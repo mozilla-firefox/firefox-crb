@@ -118,6 +118,7 @@ class TreeMetadataEmitter(LoggingMixin):
         self._compile_flags = dict()
         self._compile_as_flags = dict()
         self._linkage = []
+        self._rust_tests = []
         self._static_linking_shared = set()
         self._crate_verified_local = set()
         self._crate_directories = dict()
@@ -187,6 +188,9 @@ class TreeMetadataEmitter(LoggingMixin):
 
             for o in emit_objs(objs):
                 yield o
+
+        for o in emit_objs(self._rust_tests):
+            yield o
 
         # Yield one L10nManifestContext per moz.build directory with
         # locale-aware content. Runs unconditionally (artifact builds
@@ -1832,7 +1836,7 @@ class TreeMetadataEmitter(LoggingMixin):
             rust_tests_obj = RustTests(context, rust_tests, features)
             # Add to linkage so USE_LIBS gets processed for build order.
             self._linkage.append((context, rust_tests_obj, "USE_LIBS"))
-            yield rust_tests_obj
+            self._rust_tests.append(rust_tests_obj)
 
         for obj in self._process_test_manifests(context):
             yield obj
