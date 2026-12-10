@@ -34,6 +34,14 @@ internal interface StoredTabGroupDao {
         currentTime: Long,
     )
 
+    /** Updates the closure state of the entities whose ID is contained in [ids]. */
+    @Query("UPDATE $TAB_GROUP_TABLE_NAME SET closed = :closed, lastModified = :currentTime WHERE id IN (:ids)")
+    suspend fun updateTabGroupsCloseState(
+        ids: List<String>,
+        closed: Boolean,
+        currentTime: Long,
+    )
+
     /** Marks all open tab groups as closed. */
     @Query("UPDATE $TAB_GROUP_TABLE_NAME SET closed = 1, lastModified = :currentTime WHERE closed = 0")
     suspend fun closeAllTabGroups(currentTime: Long)
