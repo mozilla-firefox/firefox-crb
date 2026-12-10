@@ -226,10 +226,10 @@ static PlainObject* NewPlainObjectWithProperties(
     key = prop.id;
     value = prop.value;
 
-    // Integer keys may need to be stored in dense elements. This is uncommon so
+    // Index keys may need to be stored in dense elements. This is uncommon so
     // just fall back to NativeDefineDataProperty.
     if constexpr (Kind == KeysKind::Unknown) {
-      if (MOZ_UNLIKELY(key.isInt())) {
+      if (MOZ_UNLIKELY(IdIsIndex(key))) {
         canCache = false;
         if (!NativeDefineDataProperty(cx, obj, key, value, JSPROP_ENUMERATE)) {
           return nullptr;
@@ -239,6 +239,7 @@ static PlainObject* NewPlainObjectWithProperties(
     }
 
     MOZ_ASSERT(key.isAtom() || key.isSymbol());
+    MOZ_ASSERT(!IdIsIndex(key));
 
     // Check for duplicate keys. In this case we must overwrite the earlier
     // property value.
