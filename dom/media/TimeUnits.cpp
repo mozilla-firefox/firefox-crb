@@ -376,7 +376,7 @@ int64_t TimeUnit::ToCommonUnit(int64_t aRatio) const {
   double approx = ticksFloating * (ratioFloating / baseFloating);
   // Clamp to a valid range. If this is clamped it's outside any usable time
   // value even in nanoseconds (thousands of years).
-  if (approx > static_cast<double>(std::numeric_limits<int64_t>::max())) {
+  if (approx >= static_cast<double>(std::numeric_limits<int64_t>::max())) {
     return std::numeric_limits<int64_t>::max();
   }
   if (approx < static_cast<double>(std::numeric_limits<int64_t>::lowest())) {
