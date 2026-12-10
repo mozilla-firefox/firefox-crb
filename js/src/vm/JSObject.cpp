@@ -671,6 +671,15 @@ bool js::TestIntegrityLevel(JSContext* cx, HandleObject obj,
     }
 
     // Steps 7-9.
+    for (SparseElementIter iter(nobj); !iter.done(); iter++) {
+      // Steps 9.c.i-ii.
+      if (iter->configurable() ||
+          (level == IntegrityLevel::Frozen && iter->isDataDescriptor() &&
+           iter->writable())) {
+        *result = false;
+        return true;
+      }
+    }
     for (ShapePropertyIter<NoGC> iter(nobj->shape()); !iter.done(); iter++) {
       // Steps 9.c.i-ii.
       if (iter->configurable() ||
