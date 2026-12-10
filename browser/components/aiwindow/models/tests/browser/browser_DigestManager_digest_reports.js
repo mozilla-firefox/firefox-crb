@@ -12,6 +12,7 @@ const { DigestStore } = ChromeUtils.importESModule(
 const {
   DIGEST_EXCLUDED_DOMAINS,
   DIGEST_FIRST_RUN_LOOKBACK_MS,
+  DIGEST_STATUS,
   DIGEST_SCHEDULE_TYPE,
 } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs"
@@ -19,13 +20,31 @@ const {
 const { MAX_SNIPPET_LENGTH } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/search/SearchWorkflow.sys.mjs"
 );
-const { MockSearchManager } = ChromeUtils.importESModule(
+const { MODEL_FEATURES } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs"
+);
+const { MockEngineManager, MockSearchManager } = ChromeUtils.importESModule(
   "resource://testing-common/AIWindowTestUtils.sys.mjs"
 );
 const { SEARCH_QUERY_APIKEY_PREF, SEARCH_QUERY_ENDPOINT_PREF } =
   ChromeUtils.importESModule(
     "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs"
   );
+const { AITab } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs"
+);
+const { AITabStore } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/ui/modules/AITabStore.sys.mjs"
+);
+const { AITAB_PAGE_TYPES } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/ui/modules/AITabPageTypes.sys.mjs"
+);
+const { ConversationStore } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/ui/modules/ConversationStore.sys.mjs"
+);
+const { UrlTokenizer } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/ui/modules/UrlTokenizer.sys.mjs"
+);
 
 const SEARCH_SNIPPET = "A snippet long enough to write a digest report from.";
 
@@ -393,5 +412,483 @@ add_task(function test_merge_digest_content() {
     DigestManager._mergeDigestContent([], []),
     [],
     "No results from either search give none"
+  );
+});
+
+const REPORT_RESULTS = Object.freeze([
+  {
+    title: "Lisbon trams return to the Alfama",
+    url: "https://news.example.com/trams",
+    snippet: "Tram 28 runs through the Alfama again after a year of repairs.",
+  },
+  {
+    title: "A new ferry to Cacilhas",
+    url: "https://boats.example.com/ferry",
+    snippet: "A faster ferry now crosses the Tagus to Cacilhas every hour.",
+  },
+]);
+
+/**
+ * Builds a surface the AI tab catalog accepts: a RankedTable with a row per
+ * href, as the digest report prompt asks for.
+ *
+ * @param {string[]} hrefs - Row links, as the model writes them.
+ * @returns {object}
+ */
+function makeReportSurface(hrefs) {
+  return {
+    components: [
+      { id: "root", component: "Page", header: "hdr", children: ["digest"] },
+      { id: "hdr", component: "Header", title: "Lisbon Tourism Digest" },
+      {
+        id: "digest",
+        component: "RankedTable",
+        columns: [
+          { key: "headline", type: "text", role: "title" },
+          { key: "summary", type: "text", role: "subtitle" },
+        ],
+        rows: { path: "/digest" },
+      },
+    ],
+    dataModel: {
+      digest: hrefs.map((href, index) => ({
+        headline: `Headline ${index}`,
+        summary: `Summary ${index}.`,
+        href,
+      })),
+    },
+  };
+}
+
+/**
+ * The token the AI tab prompt gives `url`.
+ *
+ * @param {string} url
+ * @returns {string}
+ */
+function urlToken(url) {
+  return new UrlTokenizer().formatToken(url);
+}
+
+/**
+ * Runs a task with the AI tab model mocked, then clears stored pages and
+ * digests.
+ *
+ * @param {Function} task - Called with the MockEngineManager.
+ */
+async function withDigestReportModel(task) {
+  const mockEngineManager = new MockEngineManager();
+  try {
+    await task(mockEngineManager);
+    mockEngineManager.assertAllRequestsHandled();
+  } finally {
+    await mockEngineManager.cleanupMocks();
+    await AITabStore.destroyDatabase();
+    Services.prefs.clearUserPref(
+      "browser.smartwindow.aiTabHistory.removeDatabaseOnStartup"
+    );
+    await resetStore();
+  }
+}
+
+/**
+ * Tests that a report is generated from the results and stored with its
+ * citations
+ */
+add_task(async function test_create_digest_report_aitab() {
+  await withDigestReportModel(async mockEngineManager => {
+    const digest = await DigestStore.addDigest(makeDigestPartial());
+    const urls = REPORT_RESULTS.map(({ url }) => url);
+
+    const pagePromise = DigestManager._createDigestReportAITab(
+      digest,
+      REPORT_RESULTS
+    );
+    const { request, respond } = await mockEngineManager.captureRequest({
+      purpose: MODEL_FEATURES.AITAB,
+    });
+    const prompt = JSON.stringify(request.args);
+    for (const { title, snippet } of REPORT_RESULTS) {
+      Assert.ok(prompt.includes(title), `The prompt includes "${title}"`);
+      Assert.ok(prompt.includes(snippet), `The prompt includes "${snippet}"`);
+    }
+    Assert.ok(
+      prompt.includes(digest.description),
+      "The prompt includes the digest description"
+    );
+    respond(JSON.stringify(makeReportSurface(urls.map(urlToken))));
+
+    const page = await pagePromise;
+    const stored = await AITabStore.getBySlug(page.slug);
+    Assert.equal(stored.uuid, page.uuid, "The returned page is stored");
+    Assert.equal(
+      stored.pageType,
+      AITAB_PAGE_TYPES.DIGEST,
+      "The page is a digest page"
+    );
+    Assert.deepEqual(
+      stored.components.surface.dataModel.digest.map(({ href }) => href),
+      urls,
+      "Every row keeps the URL of the source it cites"
+    );
+
+    let conversation;
+    await TestUtils.waitForCondition(async () => {
+      conversation = await ConversationStore.findConversationById(
+        page.toolConvId
+      );
+      return conversation;
+    }, "The generation conversation is stored");
+    Assert.deepEqual(
+      [...conversation.seenUrls],
+      urls,
+      "The result URLs are seen URLs"
+    );
+    Assert.deepEqual(
+      [...conversation.serpUrlsForAnonymousFetch],
+      urls,
+      "The result URLs are search results, so they can be fetched anonymously"
+    );
+    Assert.ok(
+      conversation.securityProperties.untrustedInput,
+      "The generation conversation is flagged as holding untrusted input"
+    );
+  });
+});
+
+/**
+ * Tests that a row linking anything other than a result is dropped
+ */
+add_task(async function test_create_digest_report_aitab_drops_unknown_links() {
+  await withDigestReportModel(async mockEngineManager => {
+    const digest = await DigestStore.addDigest(makeDigestPartial());
+    const [cited] = REPORT_RESULTS;
+
+    const pagePromise = DigestManager._createDigestReportAITab(
+      digest,
+      REPORT_RESULTS
+    );
+    await mockEngineManager.respondTo({
+      purpose: MODEL_FEATURES.AITAB,
+      response: JSON.stringify(
+        makeReportSurface([
+          urlToken(cited.url),
+          urlToken("https://unknown.example.com/story"),
+          "https://unknown.example.com/raw",
+        ])
+      ),
+    });
+
+    const page = await pagePromise;
+    Assert.deepEqual(
+      page.components.surface.dataModel.digest.map(({ href }) => href),
+      [cited.url],
+      "Only the row citing a result is kept"
+    );
+  });
+});
+
+/**
+ * Tests that a failed generation stores no page
+ */
+add_task(async function test_create_digest_report_aitab_error() {
+  await withDigestReportModel(async mockEngineManager => {
+    const digest = await DigestStore.addDigest(makeDigestPartial());
+    const createSpy = sinon.spy(AITabStore, "create");
+    try {
+      for (const [response, description] of [
+        [{ error: "the sources have nothing to report" }, "A model error"],
+        [
+          {
+            components: [
+              { id: "root", component: "Page", header: "hdr", children: [] },
+              { id: "hdr", component: "Banner" },
+            ],
+          },
+          "A surface that fails validation",
+        ],
+      ]) {
+        const pagePromise = DigestManager._createDigestReportAITab(
+          digest,
+          REPORT_RESULTS
+        );
+        await mockEngineManager.respondTo({
+          purpose: MODEL_FEATURES.AITAB,
+          response: JSON.stringify(response),
+        });
+        Assert.strictEqual(
+          await pagePromise,
+          null,
+          `${description} returns null`
+        );
+      }
+      Assert.ok(createSpy.notCalled, "No page is stored");
+    } finally {
+      createSpy.restore();
+    }
+  });
+});
+
+/**
+ * Runs a task with search mocked, and DigestManager._createDigestReportAITab
+ * and AITab.deletePage stubbed.
+ *
+ * @param {Function} task - Called with the MockSearchManager and the
+ *   _createDigestReportAITab and deletePage stubs.
+ */
+async function withDigestReportStub(task) {
+  await withDigestSearch(async mockSearchManager => {
+    const createReportAITab = sinon.stub(
+      DigestManager,
+      "_createDigestReportAITab"
+    );
+    const deletePage = sinon.stub(AITab, "deletePage").resolves(true);
+    try {
+      await task(mockSearchManager, createReportAITab, deletePage);
+    } finally {
+      createReportAITab.restore();
+      deletePage.restore();
+    }
+  });
+}
+
+/**
+ * Tests that an unknown digest is not searched or generated
+ */
+add_task(async function test_generate_digest_report_unknown_id() {
+  await withDigestReportStub(async (mockSearchManager, createReportAITab) => {
+    Assert.strictEqual(
+      await DigestManager.generateDigestReport("unknown"),
+      null,
+      "Returns null for an unknown id"
+    );
+    Assert.equal(mockSearchManager.requests.length, 0, "No search is sent");
+    Assert.ok(createReportAITab.notCalled, "No report is generated");
+  });
+});
+
+/**
+ * Tests that a generated report is saved on the digest, with its run times
+ */
+add_task(async function test_generate_digest_report() {
+  await withDigestReportStub(async (mockSearchManager, createReportAITab) => {
+    for (const [overrides, scheduled] of [
+      [{ status: DIGEST_STATUS.ENABLED }, true],
+      [
+        {
+          status: DIGEST_STATUS.ENABLED,
+          schedule: { type: DIGEST_SCHEDULE_TYPE.ON_DEMAND },
+        },
+        false,
+      ],
+      [{}, false],
+    ]) {
+      const digest = await DigestStore.addDigest(makeDigestPartial(overrides));
+      const page = { slug: `report-${digest.id}` };
+      createReportAITab.resetHistory();
+      createReportAITab.resolves(page);
+
+      const before = Date.now();
+      const reportPromise = DigestManager.generateDigestReport(digest.id);
+      const search = await mockSearchManager.captureRequest();
+      const searchTime = Date.now();
+      search.respond({
+        results: makeResults("news.example.com", 2, makeExaResult),
+      });
+      Assert.strictEqual(await reportPromise, page, "Returns the stored page");
+
+      Assert.ok(createReportAITab.calledOnce, "One report is generated");
+      Assert.deepEqual(
+        createReportAITab.firstCall.args,
+        [digest, makeResults("news.example.com", 2)],
+        "The report is generated for the digest from its search results"
+      );
+
+      const updated = await DigestManager.getDigestById(digest.id);
+      Assert.equal(updated.ai_tab_slug, page.slug, "The digest links the page");
+      Assert.ok(updated.unread, "The digest is unread");
+      Assert.greaterOrEqual(
+        updated.last_run_time,
+        before,
+        "last_run_time is from this run"
+      );
+      Assert.lessOrEqual(
+        updated.last_run_time,
+        searchTime,
+        "last_run_time is taken before the search"
+      );
+      Assert.equal(
+        updated.next_run_time,
+        scheduled
+          ? DigestManager.computeNextRunTime(
+              digest.schedule,
+              updated.last_run_time
+            )
+          : null,
+        scheduled
+          ? "An enabled digest with a schedule is scheduled again"
+          : `${digest.status} digest with a ${digest.schedule.type} schedule is not scheduled`
+      );
+    }
+  });
+});
+
+/**
+ * Tests that a pull without content counts as a run without a report
+ */
+add_task(async function test_generate_digest_report_empty_pull() {
+  await withDigestReportStub(async (mockSearchManager, createReportAITab) => {
+    const digest = await DigestStore.addDigest(
+      makeDigestPartial({ status: DIGEST_STATUS.ENABLED })
+    );
+
+    const before = Date.now();
+    const reportPromise = DigestManager.generateDigestReport(digest.id);
+    await answerDigestSearches(mockSearchManager, {
+      open: {
+        response: {
+          results: [
+            // eslint-disable-next-line no-script-url
+            makeExaResult("javascript:alert(1)"),
+            makeExaResult("https://stub.example.com/", "Too short"),
+          ],
+        },
+      },
+    });
+    Assert.strictEqual(await reportPromise, null, "Returns null");
+    Assert.ok(createReportAITab.notCalled, "No report is generated");
+
+    const updated = await DigestManager.getDigestById(digest.id);
+    Assert.greaterOrEqual(
+      updated.last_run_time,
+      before,
+      "The empty pull counts as a run"
+    );
+    Assert.equal(
+      updated.next_run_time,
+      DigestManager.computeNextRunTime(digest.schedule, updated.last_run_time),
+      "The digest is scheduled for its next run"
+    );
+    Assert.ok(!updated.unread, "The digest is still read");
+    Assert.strictEqual(updated.ai_tab_slug, null, "No page is linked");
+  });
+});
+
+/**
+ * Tests that a failed generation leaves the digest unchanged
+ */
+add_task(async function test_generate_digest_report_generation_failure() {
+  await withDigestReportStub(async (mockSearchManager, createReportAITab) => {
+    const digest = await DigestStore.addDigest(
+      makeDigestPartial({ status: DIGEST_STATUS.ENABLED })
+    );
+    createReportAITab.resolves(null);
+
+    const reportPromise = DigestManager.generateDigestReport(digest.id);
+    await answerDigestSearches(mockSearchManager, {
+      open: {
+        response: {
+          results: makeResults("news.example.com", 2, makeExaResult),
+        },
+      },
+    });
+    Assert.strictEqual(await reportPromise, null, "Returns null");
+    Assert.ok(createReportAITab.calledOnce, "A report was attempted");
+    Assert.deepEqual(
+      await DigestManager.getDigestById(digest.id),
+      digest,
+      "The digest is unchanged"
+    );
+  });
+});
+
+/**
+ * Tests that a failed search rejects and leaves the digest unchanged
+ */
+add_task(async function test_generate_digest_report_search_error() {
+  await withDigestReportStub(async (mockSearchManager, createReportAITab) => {
+    const isHttpError = error =>
+      error.searchErrorCategory === "http_error" && error.httpStatus === 503;
+
+    for (const [overrides, responses] of [
+      [{}, { open: { response: "Unavailable", status: 503 } }],
+      [
+        { domains: ["news.example.com"] },
+        {
+          domain: { response: "Unavailable", status: 503 },
+          open: { response: "Server error", status: 500 },
+        },
+      ],
+    ]) {
+      const digest = await DigestStore.addDigest(makeDigestPartial(overrides));
+      const reportPromise = DigestManager.generateDigestReport(digest.id);
+      await answerDigestSearches(mockSearchManager, responses);
+      await Assert.rejects(
+        reportPromise,
+        isHttpError,
+        "Rejects with the search error"
+      );
+      Assert.deepEqual(
+        await DigestManager.getDigestById(digest.id),
+        digest,
+        "The digest is unchanged"
+      );
+    }
+    Assert.ok(createReportAITab.notCalled, "No report is generated");
+  });
+});
+
+/**
+ * Tests that a second run searches from the first, links its own page and
+ * deletes the first run's page
+ */
+add_task(async function test_generate_digest_report_second_run() {
+  await withDigestReportStub(
+    async (mockSearchManager, createReportAITab, deletePage) => {
+      const digest = await DigestStore.addDigest(
+        makeDigestPartial({ status: DIGEST_STATUS.ENABLED })
+      );
+      const results = makeResults("news.example.com", 2, makeExaResult);
+      const run = async slug => {
+        createReportAITab.resolves({ slug });
+        const reportPromise = DigestManager.generateDigestReport(digest.id);
+        const { open: body } = await answerDigestSearches(mockSearchManager, {
+          open: { response: { results } },
+        });
+        await reportPromise;
+        return body;
+      };
+
+      await run("first-report");
+      Assert.ok(deletePage.notCalled, "A first run has no page to delete");
+      const { last_run_time: firstRunTime } = await DigestManager.getDigestById(
+        digest.id
+      );
+
+      const body = await run("second-report");
+      Assert.equal(
+        body.startPublishedDate,
+        new Date(firstRunTime).toISOString(),
+        "The second run searches from the first run"
+      );
+      Assert.equal(
+        (await DigestManager.getDigestById(digest.id)).ai_tab_slug,
+        "second-report",
+        "The digest links the second run's page"
+      );
+      Assert.deepEqual(
+        deletePage.args,
+        [["first-report"]],
+        "The first run's page is deleted"
+      );
+
+      deletePage.rejects(new Error("Could not delete"));
+      await run("third-report");
+      Assert.equal(
+        (await DigestManager.getDigestById(digest.id)).ai_tab_slug,
+        "third-report",
+        "A failed deletion still links the new page"
+      );
+    }
   );
 });
