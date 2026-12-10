@@ -1019,9 +1019,9 @@ option(
 )
 
 
-@depends("--with-compiler-wrapper", ccache)
+@depends("--with-compiler-wrapper")
 @imports(_from="mozshellutil", _import="split", _as="shell_split")
-def compiler_wrapper(wrapper, ccache):
+def custom_compiler_wrapper(wrapper):
     if wrapper:
         raw_wrapper = wrapper[0]
         wrapper = shell_split(raw_wrapper)
@@ -1033,14 +1033,14 @@ def compiler_wrapper(wrapper, ccache):
                 raw_wrapper,
             )
         wrapper[0] = wrapper_program
-
-    if ccache:
-        if wrapper:
-            return tuple([ccache] + wrapper)
-        else:
-            return (ccache,)
-    elif wrapper:
         return tuple(wrapper)
+
+
+@depends(custom_compiler_wrapper, ccache)
+def compiler_wrapper(wrapper, ccache):
+    if ccache:
+        return (ccache,) + (wrapper or ())
+    return wrapper
 
 
 set_config("COMPILER_WRAPPER", compiler_wrapper)
@@ -1530,6 +1530,7 @@ def compiler(
         compiler,
         provided_compiler,
         compiler_wrapper,
+        custom_compiler_wrapper,
         host_or_target,
         sysroot,
         macos_target,
@@ -1549,6 +1550,7 @@ def compiler(
         compiler,
         provided_compiler,
         compiler_wrapper,
+        custom_compiler_wrapper,
         host_or_target,
         sysroot,
         macos_target,
@@ -1568,6 +1570,7 @@ def compiler(
         compiler_cache_environment
 
         wrapper = list(compiler_wrapper or ())
+        probe_wrapper = list(custom_compiler_wrapper or ())
         flags = []
         if sysroot.path:
             if host_or_target.kernel == "Darwin":
@@ -1579,6 +1582,7 @@ def compiler(
                 flags.extend(("--sysroot", sysroot.path))
         if provided_compiler:
             wrapper.extend(provided_compiler.wrapper)
+            probe_wrapper.extend(provided_compiler.wrapper)
             flags.extend(provided_compiler.flags)
 
         info = check_compiler(
@@ -1587,7 +1591,7 @@ def compiler(
             language,
             host_or_target,
             android_version,
-            wrapper=wrapper,
+            wrapper=probe_wrapper,
         )
 
         if host_or_target.os == "OSX" and macos_target:
@@ -1622,7 +1626,7 @@ def compiler(
                     language,
                     host_or_target,
                     android_version,
-                    wrapper=wrapper,
+                    wrapper=probe_wrapper,
                 )
         except FatalCheckError:
             pass
@@ -1737,6 +1741,7 @@ def compiler(
 
         return namespace(
             wrapper=wrapper,
+            probe_wrapper=probe_wrapper,
             compiler=compiler,
             flags=flags,
             type=info.type,
@@ -1852,6 +1857,40 @@ host_cxx_compiler = compiler(
     other_compiler=cxx_compiler,
     other_c_compiler=c_compiler,
 )
+
+
+# The other compiler checks bypass the compiler cache. Compile once through
+# it so that a broken cache fails configure. The paths are fixed so that the
+# cache can hit.
+@depends(c_compiler, extra_toolchain_flags, build_environment, when=ccache)
+@checking("whether the C compiler works with the compiler cache")
+@imports("os")
+@imports(_from="__builtin__", _import="open")
+@imports(_from="__builtin__", _import="FileNotFoundError")
+def c_compiler_works_with_compiler_cache(c_compiler, extra_toolchain_flags, build_env):
+    source = os.path.join(build_env.topobjdir, "conftest_compiler_cache.c")
+    obj = os.path.join(build_env.topobjdir, "conftest_compiler_cache.o")
+    with open(source, "w") as fh:
+        fh.write("void foo() {}\n")
+    try:
+        check_cmd_output(
+            *c_compiler.wrapper,
+            c_compiler.compiler,
+            *c_compiler.flags,
+            source,
+            "-c",
+            "-o",
+            obj,
+            *extra_toolchain_flags,
+        )
+    finally:
+        for path in (source, obj):
+            try:
+                os.remove(path)
+            except FileNotFoundError:
+                pass
+    return True
+
 
 # Generic compiler-based conditions.
 building_with_gcc = depends(c_compiler)(lambda info: info.type == "gcc")
@@ -1984,7 +2023,7 @@ def select_linker_tmpl(host_or_target):
 
         # Check the kind of linker
         version_check = ["-Wl,--version"]
-        cmd_base = c_compiler.wrapper + [c_compiler.compiler] + c_compiler.flags
+        cmd_base = c_compiler.probe_wrapper + [c_compiler.compiler] + c_compiler.flags
 
         def try_linker(linker):
             # Generate the compiler flag
@@ -3760,7 +3799,7 @@ def ar_supports_response_files(c_compiler, extra_toolchain_flags, ar, ar_config)
                 c_compiler.language,
                 "void foo() {}",
                 ["-c", "-o", obj_path] + extra_toolchain_flags,
-                wrapper=c_compiler.wrapper,
+                wrapper=c_compiler.probe_wrapper,
                 onerror=lambda: None,
             )
             is not None
