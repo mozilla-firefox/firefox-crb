@@ -1061,6 +1061,9 @@ option(
 )
 
 
+set_config("MOZ_AS_MILESTONE", depends_if("--as-milestone")(lambda v: v[0]))
+
+
 # set RELEASE_OR_BETA and NIGHTLY_BUILD variables depending on the cycle we're in
 # The logic works like this:
 # - if we have "a1" in GRE_MILESTONE, we're building Nightly (define NIGHTLY_BUILD)

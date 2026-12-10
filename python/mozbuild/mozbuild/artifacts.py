@@ -604,6 +604,9 @@ class ArtifactJob:
 
         if "esr" in version_display or "esr" in source_repo:
             return self.job_configuration.esr_candidate_trees
+        elif buildconfig.substs.get("MOZ_AS_MILESTONE"):
+            # --as-milestone only works on Nightly, and changes the version.
+            return self.job_configuration.nightly_candidate_trees
         elif re.search(r"a\d+$", version_display):
             return self.job_configuration.nightly_candidate_trees
         elif re.search(r"b\d+$", version_display):
