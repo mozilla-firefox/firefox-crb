@@ -20,7 +20,8 @@ interface GamepadServiceTest
                                     unsigned long numAxes,
                                     unsigned long numHaptics,
                                     unsigned long numLightIndicator,
-                                    unsigned long numTouchEvents);
+                                    unsigned long numTouchEvents,
+                                    optional sequence<GamepadHapticEffectType> supportedHapticEffects = []);
 
   [NewObject]
   Promise<unsigned long> removeGamepad(unsigned long index);

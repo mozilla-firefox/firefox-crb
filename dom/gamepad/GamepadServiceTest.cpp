@@ -102,11 +102,18 @@ void GamepadServiceTest::DestroyPBackgroundActor() {
 already_AddRefed<Promise> GamepadServiceTest::AddGamepad(
     const nsAString& aID, GamepadMappingType aMapping, GamepadHand aHand,
     uint32_t aNumButtons, uint32_t aNumAxes, uint32_t aNumHaptics,
-    uint32_t aNumLightIndicator, uint32_t aNumTouchEvents, ErrorResult& aRv) {
+    uint32_t aNumLightIndicator, uint32_t aNumTouchEvents,
+    const Sequence<GamepadHapticEffectType>& aSupportedHapticEffects,
+    ErrorResult& aRv) {
   if (aNumButtons > kMaxButtons || aNumAxes > kMaxAxes ||
       aNumHaptics > kMaxHaptics || aNumLightIndicator > kMaxLightIndicator ||
       aNumTouchEvents > kMaxTouchEvents) {
     aRv.ThrowNotSupportedError("exceeded maximum hardware dimensions");
+    return nullptr;
+  }
+
+  if (!aNumHaptics && !aSupportedHapticEffects.IsEmpty()) {
+    aRv.ThrowTypeError("supportedHapticEffects requires numHaptics > 0");
     return nullptr;
   }
 
@@ -119,11 +126,19 @@ already_AddRefed<Promise> GamepadServiceTest::AddGamepad(
   // assertion
   GamepadHandle gamepadHandle{1, GamepadHandleKind::GamepadPlatformManager};
 
-  // A test gamepad with a haptic actuator supports dual-rumble.
-  uint32_t supportedHapticEffects =
-      aNumHaptics
-          ? GamepadHapticEffectTypeBit(GamepadHapticEffectType::Dual_rumble)
-          : 0;
+  // A test gamepad with a haptic actuator supports dual-rumble by default;
+  // callers may instead specify exactly which effect types to advertise.
+  uint32_t supportedHapticEffects = 0;
+  if (aSupportedHapticEffects.IsEmpty()) {
+    if (aNumHaptics) {
+      supportedHapticEffects =
+          GamepadHapticEffectTypeBit(GamepadHapticEffectType::Dual_rumble);
+    }
+  } else {
+    for (GamepadHapticEffectType type : aSupportedHapticEffects) {
+      supportedHapticEffects |= GamepadHapticEffectTypeBit(type);
+    }
+  }
   GamepadAdded a(nsString(aID), aMapping, aHand, aNumButtons, aNumAxes,
                  aNumHaptics, supportedHapticEffects, aNumLightIndicator,
                  aNumTouchEvents);

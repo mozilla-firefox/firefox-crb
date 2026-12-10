@@ -1,0 +1,33 @@
+<!doctype html>
+<title>navigator.getGamepads() reflects a connected virtual gamepad</title>
+<link rel="help" href="https://w3c.github.io/gamepad/#navigator-interface-extension">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/gamepad-helpers.js"></script>
+<script>
+'use strict';
+
+promise_test(async t => {
+  assert_equals(navigator.getGamepads().length, 0,
+      'no gamepads should be exposed before connecting one');
+
+  const service = gamepadTestService();
+  const {gamepad, remove} = await addVirtualGamepad(t, service);
+
+  const gamepads = navigator.getGamepads();
+  assert_equals(gamepads.length, gamepad.index + 1);
+  assert_equals(gamepads[gamepad.index], gamepad,
+      'getGamepads() should expose the same Gamepad object as the connected event');
+
+  const eventWatcher = new EventWatcher(t, window, 'gamepaddisconnected');
+  const disconnected = eventWatcher.wait_for('gamepaddisconnected');
+  await remove();
+  await disconnected;
+  // Per spec the gamepad is removed from [[gamepads]] after
+  // gamepaddisconnected is dispatched, in the same task, so a continuation of
+  // the event's promise still sees it.  Wait for the next task.
+  await new Promise(resolve => t.step_timeout(resolve, 0));
+  assert_equals(navigator.getGamepads().length, 0,
+      'no gamepads should be exposed after disconnecting');
+}, 'navigator.getGamepads() reflects connect/disconnect of a virtual gamepad');
+</script>

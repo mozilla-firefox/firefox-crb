@@ -1,0 +1,93 @@
+<!doctype html>
+<title>GamepadHapticActuator trigger-rumble playEffect (virtual gamepad)</title>
+<link rel="help" href="https://w3c.github.io/gamepad/#dom-gamepadhapticactuator-playeffect">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/gamepad-helpers.js"></script>
+<script>
+'use strict';
+
+promise_test(async t => {
+  const service = gamepadTestService();
+  const {gamepad} = await addVirtualGamepad(t, service, {
+    numHaptics: 1,
+    supportedHapticEffects: ['dual-rumble', 'trigger-rumble'],
+  });
+  const actuator = gamepad.vibrationActuator;
+
+  const result = await actuator.playEffect('trigger-rumble', {
+    duration: 100,
+    leftTrigger: 1.0,
+    rightTrigger: 1.0,
+  });
+  assert_equals(result, 'complete', 'playEffect() resolves with "complete"');
+}, 'playEffect("trigger-rumble") resolves with "complete" when supported');
+
+promise_test(async t => {
+  const service = gamepadTestService();
+  const {gamepad} = await addVirtualGamepad(t, service, {
+    numHaptics: 1,
+    supportedHapticEffects: ['dual-rumble', 'trigger-rumble'],
+  });
+  assert_array_equals(gamepad.vibrationActuator.effects,
+      ['dual-rumble', 'trigger-rumble'],
+      'supportedHapticEffects can advertise more than one effect type');
+}, 'A virtual gamepad can advertise both dual-rumble and trigger-rumble');
+
+promise_test(async t => {
+  const service = gamepadTestService();
+  // Defaults to dual-rumble only, so trigger-rumble is unsupported here.
+  const {gamepad} = await addVirtualGamepad(t, service, {numHaptics: 1});
+  const actuator = gamepad.vibrationActuator;
+
+  await promise_rejects_dom(t, 'NotSupportedError',
+      actuator.playEffect('trigger-rumble', {duration: 100}),
+      'the actuator does not support trigger-rumble');
+}, 'playEffect("trigger-rumble") rejects with NotSupportedError when unsupported');
+
+promise_test(async t => {
+  const service = gamepadTestService();
+  const {gamepad} = await addVirtualGamepad(t, service, {
+    numHaptics: 1,
+    supportedHapticEffects: ['dual-rumble', 'trigger-rumble'],
+  });
+  const actuator = gamepad.vibrationActuator;
+
+  await promise_rejects_js(t, TypeError,
+      actuator.playEffect('trigger-rumble', {duration: 100, leftTrigger: 1.5}),
+      'leftTrigger above 1.0 is not a valid trigger-rumble effect');
+  await promise_rejects_js(t, TypeError,
+      actuator.playEffect('trigger-rumble', {duration: 100, rightTrigger: -0.1}),
+      'rightTrigger below 0.0 is not a valid trigger-rumble effect');
+}, 'playEffect("trigger-rumble") rejects out-of-range trigger magnitudes');
+
+promise_test(async t => {
+  const service = gamepadTestService();
+  const {gamepad} = await addVirtualGamepad(t, service, {numHaptics: 1});
+  const actuator = gamepad.vibrationActuator;
+
+  const result = await actuator.playEffect('dual-rumble',
+      {duration: 100, leftTrigger: 2.0, rightTrigger: -1.0});
+  assert_equals(result, 'complete',
+      'trigger magnitudes are not part of a valid dual-rumble effect');
+
+  // Validating the effect comes before checking that the type is supported.
+  await promise_rejects_js(t, TypeError,
+      actuator.playEffect('trigger-rumble', {duration: 100, leftTrigger: 2.0}),
+      'an invalid effect rejects with TypeError even if its type is unsupported');
+}, 'Trigger magnitudes are only validated for trigger-rumble');
+
+promise_test(async t => {
+  const service = gamepadTestService();
+  const {gamepad} = await addVirtualGamepad(t, service, {
+    numHaptics: 1,
+    supportedHapticEffects: ['trigger-rumble'],
+  });
+  const actuator = gamepad.vibrationActuator;
+
+  assert_array_equals(actuator.effects, ['trigger-rumble']);
+  await promise_rejects_dom(t, 'NotSupportedError',
+      actuator.playEffect('dual-rumble', {duration: 100}),
+      'the actuator does not support dual-rumble');
+}, 'playEffect("dual-rumble") rejects with NotSupportedError when unsupported');
+</script>

@@ -1,0 +1,25 @@
+<!doctype html>
+<title>Gamepad connect/disconnect events (virtual gamepad)</title>
+<link rel="help" href="https://w3c.github.io/gamepad/#the-gamepadconnected-event">
+<link rel="help" href="https://w3c.github.io/gamepad/#the-gamepaddisconnected-event">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/gamepad-helpers.js"></script>
+<script>
+'use strict';
+
+promise_test(async t => {
+  const service = gamepadTestService();
+  const {gamepad, remove} = await addVirtualGamepad(t, service);
+  assert_class_string(gamepad, 'Gamepad');
+
+  const eventWatcher = new EventWatcher(t, window, 'gamepaddisconnected');
+  const disconnected = eventWatcher.wait_for('gamepaddisconnected');
+  await remove();
+  const event = await disconnected;
+
+  assert_class_string(event, 'GamepadEvent');
+  assert_equals(event.gamepad.index, gamepad.index,
+      'the disconnected event should report the same gamepad index');
+}, 'gamepadconnected/gamepaddisconnected report the connecting/disconnecting gamepad');
+</script>

@@ -74,6 +74,13 @@ mozilla::ipc::IPCResult GamepadTestChannelParent::RecvGamepadTestEvent(
   // GamepadAdded is special because it will be deferred if monitoring hasn't
   // started. Everything else won't be deferred and will fail if monitoring
   // isn't running
+  //
+  // Monitoring only starts once some window has registered a
+  // gamepadconnected/gamepaddisconnected listener (see
+  // nsGlobalWindowInner::EnableGamepadUpdates). If nothing ever registers
+  // one, a deferred GamepadAdded is never processed and its promise never
+  // resolves. Callers of GamepadServiceTest.addGamepad() must add such a
+  // listener before awaiting the promise addGamepad() returns.
   if (body.type() == GamepadChangeEventBody::TGamepadAdded) {
     if (GamepadMonitoringState::GetSingleton().IsMonitoring()) {
       AddGamepadToPlatformService(aID, body.get_GamepadAdded());

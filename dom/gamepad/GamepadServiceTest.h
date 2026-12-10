@@ -7,8 +7,10 @@
 
 #include "mozilla/DOMEventTargetHelper.h"
 #include "mozilla/WeakPtr.h"
+#include "mozilla/dom/BindingDeclarations.h"
 #include "mozilla/dom/GamepadBinding.h"
 #include "mozilla/dom/GamepadHandle.h"
+#include "mozilla/dom/GamepadHapticActuatorBinding.h"
 #include "mozilla/dom/TypedArray.h"
 
 namespace mozilla::dom {
@@ -41,7 +43,9 @@ class GamepadServiceTest final : public DOMEventTargetHelper,
   already_AddRefed<Promise> AddGamepad(
       const nsAString& aID, GamepadMappingType aMapping, GamepadHand aHand,
       uint32_t aNumButtons, uint32_t aNumAxes, uint32_t aNumHaptics,
-      uint32_t aNumLightIndicator, uint32_t aNumTouchEvents, ErrorResult& aRv);
+      uint32_t aNumLightIndicator, uint32_t aNumTouchEvents,
+      const Sequence<GamepadHapticEffectType>& aSupportedHapticEffects,
+      ErrorResult& aRv);
 
   already_AddRefed<Promise> RemoveGamepad(uint32_t aHandleSlot,
                                           ErrorResult& aRv);
