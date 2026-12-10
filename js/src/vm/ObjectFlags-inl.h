@@ -15,18 +15,13 @@
 
 namespace js {
 
-MOZ_ALWAYS_INLINE ObjectFlags
-GetObjectFlagsForNewProperty(const JSClass* clasp, ObjectFlags flags, jsid id,
-                             PropertyFlags propFlags, JSContext* cx) {
-  uint32_t index;
-  if (IdIsIndex(id, &index)) {
-    flags.setFlag(ObjectFlag::Indexed);
-  } else if (id.isSymbol() && id.toSymbol()->isInterestingSymbol()) {
-    flags.setFlag(ObjectFlag::HasInterestingSymbol);
-  }
-
-  if ((!propFlags.isDataProperty() || !propFlags.writable()) &&
-      !id.isAtom(cx->names().proto_)) {
+// Returns the object flags that are based on the property flags of a new or
+// changed property. |isProtoKey| must be true if the property key is
+// |__proto__|.
+MOZ_ALWAYS_INLINE ObjectFlags GetObjectFlagsForPropertyFlags(
+    const JSClass* clasp, ObjectFlags flags, PropertyFlags propFlags,
+    bool isProtoKey) {
+  if ((!propFlags.isDataProperty() || !propFlags.writable()) && !isProtoKey) {
     flags.setFlag(ObjectFlag::HasNonWritableOrAccessorPropExclProto);
   }
 
@@ -56,6 +51,28 @@ GetObjectFlagsForNewProperty(const JSClass* clasp, ObjectFlags flags, jsid id,
   }
 
   return flags;
+}
+
+MOZ_ALWAYS_INLINE ObjectFlags
+GetObjectFlagsForNewProperty(const JSClass* clasp, ObjectFlags flags, jsid id,
+                             PropertyFlags propFlags, JSContext* cx) {
+  uint32_t index;
+  if (IdIsIndex(id, &index)) {
+    flags.setFlag(ObjectFlag::Indexed);
+  } else if (id.isSymbol() && id.toSymbol()->isInterestingSymbol()) {
+    flags.setFlag(ObjectFlag::HasInterestingSymbol);
+  }
+
+  return GetObjectFlagsForPropertyFlags(clasp, flags, propFlags,
+                                        id.isAtom(cx->names().proto_));
+}
+
+// Like GetObjectFlagsForNewProperty, but for a new or changed sparse element.
+MOZ_ALWAYS_INLINE ObjectFlags GetObjectFlagsForSparseElement(
+    const JSClass* clasp, ObjectFlags flags, PropertyFlags propFlags) {
+  flags.setFlag(ObjectFlag::Indexed);
+  return GetObjectFlagsForPropertyFlags(clasp, flags, propFlags,
+                                        /* isProtoKey = */ false);
 }
 
 // When reusing another shape's PropMap, we need to copy the object flags that
