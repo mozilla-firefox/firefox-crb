@@ -87,11 +87,11 @@ object TabDrawerSelectors : SelectorContainer {
             description = "Empty normal tabs list placeholder",
         )
 
-    // "Tabs closed: N" base Compose snackbar; its message isn't on the UIAutomator text tree, so read it on Compose.
+    // "N tabs closed" base Compose snackbar; its message isn't on the UIAutomator text tree, so read it on Compose.
     fun TABS_CLOSED_SNACKBAR(count: Int = 2) =
         Selector(
             strategy = SelectorStrategy.COMPOSE_BY_TEXT,
-            value = getStringResource(R.string.snackbar_num_tabs_closed, count.toString()),
+            value = getPluralStringResource(R.plurals.snackbar_num_tabs_closed_2, count, count),
             description = "Tabs closed snackbar for $count tabs",
         )
 
