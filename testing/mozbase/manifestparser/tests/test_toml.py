@@ -5,6 +5,7 @@
 # You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import os
+import sys
 
 import mozunit
 import pytest
@@ -16,6 +17,7 @@ from manifestparser.toml import (
     _toml_parser,
     add_skip_if,
     alphabetize_toml_str,
+    parse_toml_str,
     replace_tbd_skip_if,
 )
 from tomlkit.toml_document import TOMLDocument
@@ -279,6 +281,25 @@ def toml_parser():
     _toml_parser.cache_clear()
     yield
     _toml_parser.cache_clear()
+
+
+def test_parse_toml_str_tomli(toml_parser, monkeypatch):
+    import tomli
+
+    monkeypatch.setitem(sys.modules, "rtoml", None)
+    monkeypatch.setitem(sys.modules, "tomllib", None)
+    assert _toml_parser() == (tomli.loads, tomli.TOMLDecodeError)
+    assert parse_toml_str('a = "b"') == (None, {"a": "b"})
+
+
+def test_parse_toml_str_error_tomli(toml_parser, monkeypatch):
+    import tomli
+
+    monkeypatch.setitem(sys.modules, "rtoml", None)
+    monkeypatch.setitem(sys.modules, "tomllib", None)
+    with pytest.raises(tomli.TOMLDecodeError) as e:
+        tomli.loads("a = ")
+    assert parse_toml_str("a = ") == (str(e.value), None)
 
 
 def test_parse_toml_str_parser_cached(toml_parser):
