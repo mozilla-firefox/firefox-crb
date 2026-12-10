@@ -102,6 +102,11 @@ enum class GamepadId : uint32_t {
   kVendor2836Product0001 = 0x28360001,
 };
 
+// Raw button indices of the Xbox Bluetooth layout that XboxSeriesXRemapper
+// maps to Back and Meta.
+constexpr uint32_t kXboxBluetoothBackButton = 10;
+constexpr uint32_t kXboxBluetoothHomeButton = 12;
+
 // Follow the canonical ordering recommendation for the "Standard Gamepad"
 // from https://www.w3.org/TR/gamepad/#remapping.
 enum CanonicalButtonIndex {
