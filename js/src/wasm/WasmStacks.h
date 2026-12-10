@@ -398,6 +398,12 @@ class ContStack {
   }
   const SwitchTarget* resumeTarget() const { return resumeTarget_; }
 
+  // For resume_throw on a suspended chain: point the resume target at the
+  // landing pad of the innermost catch for `exn` in the chain, freeing the
+  // stacks inside the catch's one, and set `exn` pending on its instance.
+  // Returns false if nothing in the chain catches it.
+  bool redirectResumeToCatch(JSContext* cx, Handle<WasmExceptionObject*> exn);
+
   ContStack* resumeTargetStack() const {
     if (!resumeTarget_) {
       return nullptr;
@@ -790,7 +796,6 @@ void EmitFinishContBind(jit::MacroAssembler& masm, jit::Register inputCont,
 //
 // The resume params are written at the unboundParamsArea returned by
 // EmitPrepareResume before this is called, so EmitResume does not touch them.
-//
 // Clobbers scratch1, scratch2, scratch3, and cont.
 void EmitResume(jit::MacroAssembler& masm, jit::Register instance,
                 jit::Register cont, uint32_t handlersParamsAreaBase,

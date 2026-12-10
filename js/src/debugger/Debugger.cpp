@@ -2635,7 +2635,8 @@ static bool ContStackChainHasAddress(wasm::ContStack* resumeBase,
 }
 
 /* static */
-void DebugAPI::onLeaveWasmCont(JSContext* cx, wasm::ContStack* resumeBase) {
+void DebugAPI::onDiscardWasmContFrames(
+    JSContext* cx, mozilla::FunctionRef<bool(uintptr_t)> isDiscarded) {
   JS::GCContext* gcx = cx->gcContext();
   size_t terminatedFrames = 0;
   JSRuntime* rt = cx->runtime();
@@ -2653,7 +2654,7 @@ void DebugAPI::onLeaveWasmCont(JSContext* cx, wasm::ContStack* resumeBase) {
         continue;
       }
       uintptr_t addr = reinterpret_cast<uintptr_t>(fp.asWasmDebugFrame());
-      if (!ContStackChainHasAddress(resumeBase, addr)) {
+      if (!isDiscarded(addr)) {
         continue;
       }
       Debugger::terminateDebuggerFrame(gcx, dbg, frameObj, fp, &iter, nullptr);
@@ -2678,10 +2679,14 @@ void DebugAPI::onLeaveWasmCont(JSContext* cx, wasm::ContStack* resumeBase) {
   // dropped the entry too (an entry keeps its WasmInstanceObject alive through
   // WasmInstanceScope). Nothing terminated means nothing to purge.
   if (terminatedFrames > 0) {
-    DebugEnvironments::onDiscardWasmCont(rt, [&](uintptr_t addr) {
-      return ContStackChainHasAddress(resumeBase, addr);
-    });
+    DebugEnvironments::onDiscardWasmCont(rt, isDiscarded);
   }
+}
+/* static */
+void DebugAPI::onLeaveWasmCont(JSContext* cx, wasm::ContStack* resumeBase) {
+  onDiscardWasmContFrames(cx, [&](uintptr_t addr) {
+    return ContStackChainHasAddress(resumeBase, addr);
+  });
 }
 #endif  // ENABLE_WASM_JSPI
 

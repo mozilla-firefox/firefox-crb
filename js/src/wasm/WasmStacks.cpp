@@ -79,8 +79,8 @@ namespace js::wasm {
 // Integration in WasmPI.h.
 //
 // Implemented: `cont.new`, `resume` (with `on` suspend handlers), `suspend`,
-//              `cont.bind`.
-// Not implemented: `switch`, `resume_throw`, `resume_throw_ref`.
+//              `cont.bind`, `resume_throw`, `resume_throw_ref`.
+// Not implemented: `switch`.
 //
 // ## Overview
 //
@@ -911,6 +911,82 @@ void ContStack::traceSuspended(JSTracer* trc, JSObject* src) {
   }
 }
 
+bool ContStack::redirectResumeToCatch(JSContext* cx,
+                                      Handle<WasmExceptionObject*> exn) {
+  MOZ_RELEASE_ASSERT(canResume() && !isInitial());
+  MOZ_RELEASE_ASSERT(!handlers_);
+  // Once redirected, the resume target is a landing pad, which has no stack
+  // map, so nothing may trace the chain until it is switched to.
+  JS::AutoAssertNoGC nogc(cx);
+
+  // Find the innermost catch, walking the suspended chain from the resume
+  // target's stack out to this resume base, as traceSuspended does.
+  WasmFrameIter iter(
+      resumeTarget_->instance,
+      static_cast<FrameWithInstances*>(resumeTarget_->framePointer),
+      resumeTarget_->resumePC);
+  MOZ_RELEASE_ASSERT(!iter.done() && iter.currentFrameStackSwitched());
+  const TryNote* tryNote = nullptr;
+  const CodeBlock* codeBlock = nullptr;
+  while (true) {
+    MOZ_RELEASE_ASSERT(!iter.done());
+    // A frame that made a return call as a regular call has semantically
+    // returned, so it can't catch (as in HandleExceptionWasm).
+    if (!iter.currentFrameIsReturnCallFallback()) {
+      tryNote = FindNonDelegateTryNote(
+          iter.instance()->code(), iter.resumePCinCurrentFrame(), &codeBlock);
+      if (tryNote) {
+        break;
+      }
+    }
+    if (iter.frame()->wasmCaller() == baseFrame()) {
+      return false;
+    }
+    ++iter;
+  }
+
+  // The frames above the catch are abandoned: those on the stacks inside the
+  // catch's one, and those on the catch's stack below its landing pad SP.
+  ContStack* catchStack = iter.contStack();
+  uint8_t* fp = reinterpret_cast<uint8_t*>(iter.frame());
+  uintptr_t landingSP = uintptr_t(fp - tryNote->landingPadFramePushed());
+  ContStack* innerStack = resumeTargetStack();
+  DebugAPI::onDiscardWasmContFrames(cx, [&](uintptr_t addr) {
+    if (catchStack->hasStackAddress(addr)) {
+      return addr < landingSP;
+    }
+    for (ContStack* s = innerStack; s != catchStack; s = s->handlers()->self) {
+      if (s->hasStackAddress(addr)) {
+        return true;
+      }
+    }
+    return false;
+  });
+
+  // Free the stacks inside the catch's one, which is then resumed through the
+  // return target of the Handlers it resumed them with.
+  SwitchTarget* target = resumeTarget_;
+  if (resumeTargetStack() != catchStack) {
+    Handlers* handlers = resumeTargetStack()->handlers();
+    while (handlers->self != catchStack) {
+      Handlers* outer = handlers->self->handlers();
+      ContStack::unwind(handlers);
+      handlers = outer;
+    }
+    ContStack::unwind(handlers);
+    target = &handlers->returnTarget;
+    MOZ_RELEASE_ASSERT(target->stack == &catchStack->stackTarget());
+  }
+
+  target->framePointer = fp;
+  target->stackPointer = reinterpret_cast<void*>(landingSP);
+  target->resumePC = codeBlock->base() + tryNote->landingPadEntryPoint();
+  target->instance = iter.instance();
+  resumeTarget_ = target;
+  iter.instance()->setPendingException(exn);
+  return true;
+}
+
 void ContStack::updateSuspendedForMovingGC(Nursery& nursery) {
   MOZ_RELEASE_ASSERT(canResume());
 
@@ -1537,7 +1613,20 @@ void EmitSwitchStack(MacroAssembler& masm, Register switchTarget,
                scratch2);
   EmitEnterStackTarget(masm, scratch1, scratch2, scratch3);
 
-  // Switch the FP/SP/PC to the switch target.
+  // Switch the FP/SP/PC to the switch target. The switch target may be below
+  // the new SP, where a signal handler can overwrite it, so read it before
+  // switching SP.
+  Register newFP = scratch3;
+  Register resumePC = scratch2;
+  masm.loadPtr(
+      Address(switchTarget, offsetof(wasm::SwitchTarget, framePointer)), newFP);
+  masm.loadPtr(Address(switchTarget, offsetof(wasm::SwitchTarget, resumePC)),
+               resumePC);
+#  ifdef JS_HW_SHADOW_STACK
+  masm.loadPtr(
+      Address(switchTarget, offsetof(wasm::SwitchTarget, shadowStackPointer)),
+      scratch1);
+#  endif
   masm.loadStackPtr(
       Address(switchTarget, offsetof(wasm::SwitchTarget, stackPointer)));
 #  ifdef JS_CODEGEN_ARM64
@@ -1554,21 +1643,14 @@ void EmitSwitchStack(MacroAssembler& masm, Register switchTarget,
 
 #  ifdef JS_HW_SHADOW_STACK
   // Switch SSP to the switch target when shadow stack is enabled.
-  masm.loadPtr(
-      Address(switchTarget, offsetof(wasm::SwitchTarget, shadowStackPointer)),
-      scratch1);
   masm.switchToShadowStackPtr(scratch1);
 #  endif
-  masm.loadPtr(
-      Address(switchTarget, offsetof(wasm::SwitchTarget, framePointer)),
-      FramePointer);
-  masm.loadPtr(Address(switchTarget, offsetof(wasm::SwitchTarget, resumePC)),
-               scratch1);
+  masm.movePtr(newFP, FramePointer);
 
   // As a hardening measure, clobber all registers before we jump.
-  ClobberWasmRegsForLongJmp(masm, scratch1);
+  ClobberWasmRegsForLongJmp(masm, resumePC);
 
-  masm.jump(scratch1);
+  masm.jump(resumePC);
 }
 
 void EmitClearSwitchTarget(MacroAssembler& masm, Register switchTarget) {
@@ -1890,6 +1972,7 @@ void EmitSuspend(jit::MacroAssembler& masm, jit::Register instance,
   MOZ_ASSERT(*suspendFramePushed == masm.framePushed());
 
   masm.wasmTrapInstruction();
+
   masm.bindIndirectTarget(&resumeLabel, TargetKind::Jump);
   *suspendCodeOffset = *resumeLabel.target();
   masm.addCodeLabel(resumeLabel);

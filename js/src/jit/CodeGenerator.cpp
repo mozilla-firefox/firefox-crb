@@ -11076,6 +11076,19 @@ void CodeGenerator::visitWasmSuspend(LWasmSuspend* lir) {
   uint32_t suspendResultsAreaBase =
       lir->mir()->suspendResultsArea()->toWasmStackResultArea()->base();
 
+  MWasmSuspend* mir = lir->mir();
+
+  // If this suspend is in a wasm try code block, initialise a wasm::TryNote so
+  // a resume_throw raising at the suspension point routes to the enclosing
+  // catch.
+  bool inTry = mir->hasTryNote();
+  if (inTry) {
+    size_t tryNoteIndex = mir->tryNoteIndex().value();
+    wasm::TryNoteVector& tryNotes = masm.tryNotes();
+    wasm::TryNote& tryNote = tryNotes[tryNoteIndex];
+    tryNote.setTryBodyBegin(masm.currentOffset());
+  }
+
   CodeOffset suspendedCodeOffset;
   uint32_t suspendedFramePushed;
   wasm::EmitSuspend(masm, instance, suspendedCont, handler, scratch1, scratch2,
@@ -11089,6 +11102,23 @@ void CodeGenerator::visitWasmSuspend(LWasmSuspend* lir) {
   markSafepointAt(suspendedCodeOffset.offset(), lir);
   lir->safepoint()->setFramePushedAtStackMapBase(suspendedFramePushed);
   lir->safepoint()->setWasmSafepointKind(WasmSafepointKind::StackSwitch);
+
+  if (inTry) {
+    size_t tryNoteIndex = mir->tryNoteIndex().value();
+    wasm::TryNoteVector& tryNotes = masm.tryNotes();
+    wasm::TryNote& tryNote = tryNotes[tryNoteIndex];
+    if (!masm.oom()) {
+      tryNote.setTryBodyEnd(masm.currentOffset());
+    }
+
+    // This instruction must be the last instruction in the block. No other
+    // instructions may be inserted.
+    LBlock* block = lir->block();
+    MOZ_RELEASE_ASSERT(*block->rbegin() == lir);
+  }
+
+  // Jump to the fallthrough block (the normal resume continuation).
+  jumpToBlock(mir->fallthroughBlock());
 }
 
 void CodeGenerator::visitWasmPrepareResume(LWasmPrepareResume* lir) {

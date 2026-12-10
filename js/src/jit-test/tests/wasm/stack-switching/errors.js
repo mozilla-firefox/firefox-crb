@@ -175,28 +175,6 @@
   assertErrorMessage(() => run(), WebAssembly.RuntimeError, /unreachable/);
 }
 
-// Suspend inside try block is NYI
-{
-  let { run } = wasmEvalText(`(module
-    (type $ft (func))
-    (type $ct (cont $ft))
-    (tag $tag)
-    (func $f (type $ft)
-      try
-        suspend $tag
-      catch_all
-      end
-    )
-    (elem declare func $f)
-    (func (export "run")
-      ref.func $f
-      cont.new $ct
-      resume $ct
-    )
-  )`).exports;
-  assertErrorMessage(() => run(), WebAssembly.RuntimeError, /unimplemented/);
-}
-
 // cont.new/resume with cont type having params or results works
 {
   let { run } = wasmEvalText(`(module

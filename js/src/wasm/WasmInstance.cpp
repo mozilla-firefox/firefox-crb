@@ -22,6 +22,7 @@
 
 #include "builtin/Math.h"
 #include "builtin/String.h"
+#include "debugger/DebugAPI.h"
 #include "gc/Barrier.h"
 #include "gc/Marking.h"
 #include "jit/AtomicOperations.h"
@@ -1895,6 +1896,57 @@ static bool ArrayCopyFromElem(JSContext* cx, Handle<WasmArrayObject*> arrayObj,
                                        wasm::Handlers* handlers) {
   MOZ_ASSERT(SASigContUnwind.failureMode == FailureMode::Infallible);
   ContStack::unwind(handlers);
+}
+
+/* static */ int32_t Instance::contThrow(Instance* instance, void* contPtr,
+                                         void* exnPtr) {
+  MOZ_ASSERT(SASigContThrow.failureMode == FailureMode::FailOnNegI32);
+  JSContext* cx = instance->cx();
+
+  AnyRef contRef = AnyRef::fromCompiledCode(contPtr);
+  if (contRef.isNull()) {
+    ReportTrapError(cx, JSMSG_WASM_DEREF_NULL);
+    return -1;
+  }
+  Rooted<ContObject*> contObj(cx, &contRef.toJSObject().as<ContObject>());
+  ContStack* base = contObj->resumeBase();
+  if (!base || !base->canResume()) {
+    ReportTrapError(cx, JSMSG_WASM_DEREF_NULL);
+    return -1;
+  }
+
+  RootedValue exnVal(cx, AnyRef::fromCompiledCode(exnPtr).toJSValue());
+  if (!base->isInitial()) {
+    // Suspended cont: resume it straight at the landing pad of the catch for
+    // the exception, if any. Otherwise nothing in it catches the exception, so
+    // free it and raise on the resumer.
+    Rooted<WasmExceptionObject*> exn(cx);
+    if (exnVal.isObject() && exnVal.toObject().is<WasmExceptionObject>()) {
+      exn = &exnVal.toObject().as<WasmExceptionObject>();
+    } else {
+      exn = WasmExceptionObject::wrapJSValue(cx, exnVal);
+      if (!exn) {
+        return -1;
+      }
+    }
+    if (base->redirectResumeToCatch(cx, exn)) {
+      return 0;
+    }
+    UniqueContStack stack = contObj->takeResumeBase();
+    DebugAPI::onLeaveWasmCont(cx, stack.get());
+    ContStack::freeSuspended(std::move(stack));
+    cx->setPendingException(exnVal, nullptr);
+    return -1;
+  }
+
+  // Initial cont (never resumed): no live frames, hence no handlers, so
+  // raising at the suspension point is equivalent to freeing the unstarted
+  // stack and raising on the resumer. The exception is rooted above, as
+  // dropping the stack may run GC.
+  UniqueContStack stack = contObj->takeResumeBase();
+  MOZ_RELEASE_ASSERT(stack);
+  cx->setPendingException(exnVal, nullptr);
+  return -1;
 }
 
 #endif  // ENABLE_WASM_JSPI

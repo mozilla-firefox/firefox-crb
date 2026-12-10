@@ -690,6 +690,7 @@ class alignas(16) Instance {
                        uint32_t paramsAreaBytes, gc::AllocSite* allocSite);
   static void* contNewEmpty(Instance* instance, gc::AllocSite* allocSite);
   static void contUnwind(Instance* instance, wasm::Handlers* handlers);
+  static int32_t contThrow(Instance* instance, void* cont, void* exn);
 #endif
   static int32_t refTest(Instance* instance, void* refPtr,
                          const wasm::TypeDef* typeDef);

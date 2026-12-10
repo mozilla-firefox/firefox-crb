@@ -184,20 +184,22 @@ bool AliasAnalysis::analyze() {
       // "The last instruction is a control instruction"
       MOZ_ASSERT(block->hasLastIns());
       // "The only control instructions that can have a non-empty alias set
-      //  are MWasmCallCatchable, MWasmReturnCall, and MWasmResume".
+      //  are MWasmCallCatchable, MWasmReturnCall, MWasmResume, and
+      //  MWasmSuspend".
       // Note, this isn't a requirement that is intrinsic to MIR.  In
       // principle, any control instruction can have a non-empty alias set,
       // and that should be correctly handled by this routine.  The assertion
       // merely reflects the current state of usage of MIR, in which
-      // MWasmCallCatchable, MWasmReturnCall, and MWasmResume are the only
-      // control instructions we generate that have non-empty alias sets.
+      // MWasmCallCatchable, MWasmReturnCall, MWasmResume, and MWasmSuspend
+      // are the only control instructions we generate that have non-empty
+      // alias sets.
       // See bug 1837686.
 #ifdef DEBUG
       MControlInstruction* lastIns = block->lastIns();
       bool isWasmCallOrResume =
           lastIns->isWasmCallCatchable() || lastIns->isWasmReturnCall();
 #  ifdef ENABLE_WASM_JSPI
-      if (lastIns->isWasmResume()) {
+      if (lastIns->isWasmResume() || lastIns->isWasmSuspend()) {
         isWasmCallOrResume = true;
       }
 #  endif
