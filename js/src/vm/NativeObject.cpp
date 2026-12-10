@@ -12,6 +12,7 @@
 #include "jit/JitRuntime.h"
 #include "js/friend/ErrorMessages.h"  // js::GetErrorMessage, JSMSG_*
 #include "js/friend/StackLimits.h"    // js::AutoCheckRecursionLimit
+#include "js/Prefs.h"
 #include "js/Printer.h"               // js::GenericPrinter
 #include "js/Value.h"
 #include "vm/EqualityOperations.h"  // js::SameValue
@@ -591,6 +592,10 @@ bool NativeObject::willBeSparseElements(uint32_t requiredCapacity,
 /* static */
 bool NativeObject::maybeDensifySparseElements(JSContext* cx,
                                               Handle<NativeObject*> obj) {
+  if (MOZ_UNLIKELY(JS::Prefs::sparse_elements_stress())) {
+    return true;
+  }
+
   /*
    * Wait until after the object goes into dictionary mode, which must happen
    * when sparsely packing any array with more than MIN_SPARSE_INDEX elements
@@ -1399,8 +1404,19 @@ static MOZ_ALWAYS_INLINE bool AddOrChangeProperty(
   // integer key with default property attributes and are either adding a new
   // property or changing a dense element.
   PropertyFlags flags = ComputePropertyFlags(desc);
-  if (id.isInt() && flags == PropertyFlags::defaultDataPropFlags &&
-      (AddOrChange == IsAddOrChange::Add || existing->isDenseElement())) {
+  bool useDenseElement =
+      id.isInt() && flags == PropertyFlags::defaultDataPropFlags &&
+      (AddOrChange == IsAddOrChange::Add || existing->isDenseElement());
+  if constexpr (AddOrChange == IsAddOrChange::Add) {
+    // In stress mode, only use dense elements for appending to arrays. Array
+    // literals and various builtins rely on this for creating packed arrays.
+    if (MOZ_UNLIKELY(JS::Prefs::sparse_elements_stress()) && useDenseElement &&
+        (!obj->is<ArrayObject>() ||
+         uint32_t(id.toInt()) != obj->getDenseInitializedLength())) {
+      useDenseElement = false;
+    }
+  }
+  if (useDenseElement) {
     MOZ_ASSERT(!desc.isAccessorDescriptor());
     MOZ_ASSERT(!obj->is<TypedArrayObject>());
     uint32_t index = id.toInt();
