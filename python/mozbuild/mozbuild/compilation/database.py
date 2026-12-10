@@ -103,6 +103,7 @@ class CompileDBBackend(CommonBackend):
                 db_line.append(f"-x{self.HEADER_LANGUAGES[suffix]}")
 
         db = []
+        expanded_args = {}
 
         for (directory, filename, unified), cmd in self._db.items():
             env = self._envs[directory]
@@ -117,6 +118,10 @@ class CompileDBBackend(CommonBackend):
             variables.update(self._local_flags[directory])
             c = []
             for a in cmd:
+                if (words := expanded_args.get((directory, a))) is not None:
+                    c.extend(words)
+                    continue
+                start = len(c)
                 accum = ""
                 for word in expand_variables(a, variables).split():
                     # We can't just split() the output of expand_variables since
@@ -137,6 +142,7 @@ class CompileDBBackend(CommonBackend):
                         accum = word
                     else:
                         c.append(word)
+                expanded_args[(directory, a)] = c[start:]
             # Tell clangd to keep parsing to the end of a file, regardless of
             # how many errors are encountered. (Unified builds mean that we
             # encounter a lot of errors parsing some files.)
