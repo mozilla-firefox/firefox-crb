@@ -357,16 +357,23 @@ class ArtifactJob:
             and filename.endswith(self._symbols_archive_suffix)
         ):
             return False
-        dest_path = mozpath.join(upload_dir, self._get_orig_basename(filename))
-        ensureParentDir(dest_path)
-        with build_marker("ArtifactUpload", dest_path, log=self.log):
-            shutil.copy2(filename, dest_path)
-        self.log(
-            logging.INFO,
-            "artifact",
-            {"src": filename, "dest": dest_path},
-            "Copied symbols archive from {src} to {dest} for direct upload",
-        )
+        # Multi-locale builds upload the en-US files to UPLOAD_PATH, a
+        # subdirectory of UPLOAD_DIR, so a full build has symbols in both.
+        upload_dirs = {
+            os.path.abspath(d)
+            for d in (upload_dir, os.environ.get("UPLOAD_PATH") or upload_dir)
+        }
+        for d in sorted(upload_dirs):
+            dest_path = mozpath.join(d, self._get_orig_basename(filename))
+            ensureParentDir(dest_path)
+            with build_marker("ArtifactUpload", dest_path, log=self.log):
+                shutil.copy2(filename, dest_path)
+            self.log(
+                logging.INFO,
+                "artifact",
+                {"src": filename, "dest": dest_path},
+                "Copied symbols archive from {src} to {dest} for direct upload",
+            )
         return True
 
     def process_package_artifact(self, filename, processed_filename):
