@@ -17,17 +17,34 @@ import mozilla.components.lib.state.helpers.StoreProvider.Companion.fragmentStor
 import org.mozilla.fenix.e2e.SystemInsetsPaddedFragment
 import org.mozilla.fenix.ext.hideToolbar
 import org.mozilla.fenix.ext.requireComponents
+import org.mozilla.fenix.home.intent.FIREFOX_LABS_ACTION_DISABLE
+import org.mozilla.fenix.home.intent.FIREFOX_LABS_ACTION_ENABLE
 import org.mozilla.fenix.settings.SupportUtils
 import org.mozilla.fenix.settings.labs.middleware.LabsMiddleware
 import org.mozilla.fenix.settings.labs.middleware.LabsTelemetryMiddleware
 import org.mozilla.fenix.settings.labs.store.LabsAction
+import org.mozilla.fenix.settings.labs.store.LabsDeepLinkRequest
 import org.mozilla.fenix.settings.labs.store.LabsState
 import org.mozilla.fenix.settings.labs.store.LabsStore
 import org.mozilla.fenix.settings.labs.ui.FirefoxLabsScreen
 import org.mozilla.fenix.theme.FirefoxTheme
 
+private const val KEY_DEEP_LINK_REQUEST_CONSUMED = "deep_link_request_consumed"
+
 /** Fragment for displaying the Firefox Labs screen. */
 class FirefoxLabsFragment : Fragment(), SystemInsetsPaddedFragment {
+
+    private var deepLinkRequestConsumed = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        deepLinkRequestConsumed = savedInstanceState?.getBoolean(KEY_DEEP_LINK_REQUEST_CONSUMED) ?: false
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_DEEP_LINK_REQUEST_CONSUMED, deepLinkRequestConsumed)
+    }
 
     override fun onResume() {
         super.onResume()
@@ -37,7 +54,7 @@ class FirefoxLabsFragment : Fragment(), SystemInsetsPaddedFragment {
     private val labsStore by
         fragmentStore(initialState = LabsState.INITIAL) {
             LabsStore(
-                initialState = it,
+                initialState = it.copy(pendingRequest = it.pendingRequest ?: consumeDeepLinkRequest()),
                 middleware =
                     listOf(
                         LabsMiddleware(
@@ -81,6 +98,19 @@ class FirefoxLabsFragment : Fragment(), SystemInsetsPaddedFragment {
                 nimbusApi = requireComponents.nimbus.sdk,
             )
         )
+    }
+
+    /** Returns the deep link request from the arguments the first time it is called, and null afterwards. */
+    private fun consumeDeepLinkRequest(): LabsDeepLinkRequest? {
+        if (deepLinkRequestConsumed) return null
+        deepLinkRequestConsumed = true
+        val args = arguments?.let { FirefoxLabsFragmentArgs.fromBundle(it) } ?: return null
+        val slug = args.slug ?: return null
+        return when (args.labAction) {
+            FIREFOX_LABS_ACTION_ENABLE -> LabsDeepLinkRequest(slug = slug, enable = true)
+            FIREFOX_LABS_ACTION_DISABLE -> LabsDeepLinkRequest(slug = slug, enable = false)
+            else -> null
+        }
     }
 
     private fun openFeedbackLink(url: String) {

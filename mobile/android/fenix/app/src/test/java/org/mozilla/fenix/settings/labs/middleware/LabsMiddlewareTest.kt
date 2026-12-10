@@ -12,6 +12,7 @@ import mozilla.components.support.test.middleware.CaptureActionsMiddleware
 import mozilla.components.support.test.robolectric.testContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -21,8 +22,10 @@ import org.mozilla.experiments.nimbus.internal.FirefoxLabsMetadata
 import org.mozilla.experiments.nimbus.internal.FirefoxLabsUnenrollStatus
 import org.mozilla.fenix.settings.labs.LabsItem
 import org.mozilla.fenix.settings.labs.fake.FakeNimbusApi
+import org.mozilla.fenix.settings.labs.store.DeepLinkOutcome
 import org.mozilla.fenix.settings.labs.store.DialogState
 import org.mozilla.fenix.settings.labs.store.LabsAction
+import org.mozilla.fenix.settings.labs.store.LabsDeepLinkRequest
 import org.mozilla.fenix.settings.labs.store.LabsState
 import org.mozilla.fenix.settings.labs.store.LabsStore
 import org.mozilla.fenix.utils.Settings
@@ -543,6 +546,178 @@ class LabsMiddlewareTest {
             store.dispatch(LabsAction.ShareFeedbackClicked(item))
 
             assertEquals(listOf("https://connect.mozilla.org/"), openedFeedbackUrls)
+        }
+
+    private fun metadataFor(slug: String, enrolled: Boolean, requiresRestart: Boolean = false) =
+        firefoxLabsMetadata(
+            slug = slug,
+            titleStringId = RESOURCE_NAME_TITLE,
+            descriptionStringId = RESOURCE_NAME_DESCRIPTION,
+            enrolled = enrolled,
+            requiresRestart = requiresRestart,
+        )
+
+    @Test
+    fun `GIVEN a request to enable an available not enrolled lab WHEN InitAction is dispatched THEN the confirm dialog is shown and the request is resolved as dialog_shown`() =
+        runTest(UnconfinedTestDispatcher()) {
+            labs = listOf(metadataFor("lab-1", enrolled = false))
+            val captureMiddleware = CaptureActionsMiddleware<LabsState, LabsAction>()
+            val store =
+                createStore(
+                    initialState = LabsState.INITIAL.copy(pendingRequest = LabsDeepLinkRequest("lab-1", true)),
+                    captureMiddleware = captureMiddleware,
+                    scope = backgroundScope,
+                )
+
+            val dialog = store.state.dialogState as DialogState.ConfirmLabsItem
+            assertEquals("lab-1", dialog.item.slug)
+            assertTrue(dialog.enable)
+            assertNull(store.state.pendingRequest)
+            captureMiddleware.assertLastAction(LabsAction.DeepLinkRequestResolved::class) {
+                assertEquals(DeepLinkOutcome.DIALOG_SHOWN, it.outcome)
+            }
+            assertEquals(emptyList<String>(), enrolledSlugs)
+        }
+
+    @Test
+    fun `GIVEN a request to enable an already enrolled lab WHEN InitAction is dispatched THEN no dialog is shown and the request is resolved as already_in_state`() =
+        runTest(UnconfinedTestDispatcher()) {
+            labs = listOf(metadataFor("lab-1", enrolled = true))
+            val captureMiddleware = CaptureActionsMiddleware<LabsState, LabsAction>()
+            val store =
+                createStore(
+                    initialState = LabsState.INITIAL.copy(pendingRequest = LabsDeepLinkRequest("lab-1", true)),
+                    captureMiddleware = captureMiddleware,
+                    scope = backgroundScope,
+                )
+
+            assertEquals(DialogState.Closed, store.state.dialogState)
+            assertNull(store.state.pendingRequest)
+            captureMiddleware.assertNotDispatched(LabsAction.ShowConfirmLabsItemDialog::class)
+            captureMiddleware.assertLastAction(LabsAction.DeepLinkRequestResolved::class) {
+                assertEquals(DeepLinkOutcome.ALREADY_IN_STATE, it.outcome)
+            }
+        }
+
+    @Test
+    fun `GIVEN a request for an unknown slug WHEN InitAction is dispatched THEN no dialog is shown the request is resolved as unavailable and Nimbus is not asked to enroll`() =
+        runTest(UnconfinedTestDispatcher()) {
+            labs = listOf(metadataFor("lab-1", enrolled = false))
+            val captureMiddleware = CaptureActionsMiddleware<LabsState, LabsAction>()
+            val store =
+                createStore(
+                    initialState = LabsState.INITIAL.copy(pendingRequest = LabsDeepLinkRequest("unknown", true)),
+                    captureMiddleware = captureMiddleware,
+                    scope = backgroundScope,
+                )
+
+            assertEquals(DialogState.Closed, store.state.dialogState)
+            captureMiddleware.assertLastAction(LabsAction.DeepLinkRequestResolved::class) {
+                assertEquals(DeepLinkOutcome.UNAVAILABLE, it.outcome)
+            }
+            assertEquals(emptyList<String>(), enrolledSlugs)
+            assertEquals(emptyList<String>(), unenrolledSlugs)
+        }
+
+    @Test
+    fun `GIVEN a pending request WHEN the Nimbus fetch fails THEN the request is resolved as fetch_failed`() =
+        runTest(UnconfinedTestDispatcher()) {
+            labsThrows = true
+            val captureMiddleware = CaptureActionsMiddleware<LabsState, LabsAction>()
+            val store =
+                createStore(
+                    initialState = LabsState.INITIAL.copy(pendingRequest = LabsDeepLinkRequest("lab-1", true)),
+                    captureMiddleware = captureMiddleware,
+                    scope = backgroundScope,
+                )
+
+            assertNull(store.state.pendingRequest)
+            assertEquals(DialogState.Closed, store.state.dialogState)
+            captureMiddleware.assertLastAction(LabsAction.DeepLinkRequestResolved::class) {
+                assertEquals(DeepLinkOutcome.FETCH_FAILED, it.outcome)
+            }
+        }
+
+    @Test
+    fun `GIVEN no pending request WHEN InitAction is dispatched THEN no deep link request is resolved`() =
+        runTest(UnconfinedTestDispatcher()) {
+            labs = listOf(metadataFor("lab-1", enrolled = false))
+            val captureMiddleware = CaptureActionsMiddleware<LabsState, LabsAction>()
+            createStore(captureMiddleware = captureMiddleware, scope = backgroundScope)
+
+            captureMiddleware.assertNotDispatched(LabsAction.DeepLinkRequestResolved::class)
+        }
+
+    @Test
+    fun `GIVEN the confirm dialog is shown for a request WHEN the user confirms THEN the lab is enrolled in Nimbus`() =
+        runTest(UnconfinedTestDispatcher()) {
+            labs = listOf(metadataFor("lab-1", enrolled = false))
+            val store =
+                createStore(
+                    initialState = LabsState.INITIAL.copy(pendingRequest = LabsDeepLinkRequest("lab-1", true)),
+                    scope = backgroundScope,
+                )
+            val dialog = store.state.dialogState as DialogState.ConfirmLabsItem
+
+            store.dispatch(LabsAction.SetLabsItemEnrolled(slug = dialog.item.slug, enrolled = dialog.enable))
+
+            assertEquals(listOf("lab-1"), enrolledSlugs)
+            assertEquals(DialogState.Closed, store.state.dialogState)
+            assertEquals(0, onRestartCount)
+        }
+
+    @Test
+    fun `GIVEN the lab was enrolled after the confirm dialog opened WHEN the user confirms enabling it THEN Nimbus is not asked to enroll again and the lab stays enrolled`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val item = labsItem(slug = "lab-1", enrolled = true)
+            val store =
+                createStore(
+                    initialState = stateWith(item, DialogState.ConfirmLabsItem(item.copy(enrolled = false), true)),
+                    scope = backgroundScope,
+                )
+            store.dispatch(LabsAction.UpdateLabsItems(listOf(item)))
+
+            store.dispatch(LabsAction.SetLabsItemEnrolled(slug = "lab-1", enrolled = true))
+
+            assertEquals(emptyList<String>(), enrolledSlugs)
+            assertEquals(emptyList<String>(), unenrolledSlugs)
+            assertTrue(store.state.labsItems.single().enrolled)
+            assertEquals(DialogState.Closed, store.state.dialogState)
+        }
+
+    @Test
+    fun `GIVEN the lab became unavailable after the confirm dialog opened WHEN the user confirms THEN Nimbus is not asked to enroll`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val item = labsItem(slug = "lab-1", enrolled = false)
+            val store =
+                createStore(
+                    initialState = stateWith(item, DialogState.ConfirmLabsItem(item, true)),
+                    scope = backgroundScope,
+                )
+            store.dispatch(LabsAction.UpdateLabsItems(listOf(item.copy(available = false))))
+
+            store.dispatch(LabsAction.SetLabsItemEnrolled(slug = "lab-1", enrolled = true))
+
+            assertEquals(emptyList<String>(), enrolledSlugs)
+            assertFalse(store.state.labsItems.single().enrolled)
+            assertEquals(DialogState.Closed, store.state.dialogState)
+        }
+
+    @Test
+    fun `GIVEN the confirm dialog is shown for a disable request WHEN the user confirms THEN the lab is unenrolled in Nimbus`() =
+        runTest(UnconfinedTestDispatcher()) {
+            labs = listOf(metadataFor("lab-1", enrolled = true))
+            val store =
+                createStore(
+                    initialState = LabsState.INITIAL.copy(pendingRequest = LabsDeepLinkRequest("lab-1", false)),
+                    scope = backgroundScope,
+                )
+            val dialog = store.state.dialogState as DialogState.ConfirmLabsItem
+
+            store.dispatch(LabsAction.SetLabsItemEnrolled(slug = dialog.item.slug, enrolled = dialog.enable))
+
+            assertEquals(listOf("lab-1"), unenrolledSlugs)
+            assertEquals(emptyList<String>(), enrolledSlugs)
         }
 
     private fun createStore(

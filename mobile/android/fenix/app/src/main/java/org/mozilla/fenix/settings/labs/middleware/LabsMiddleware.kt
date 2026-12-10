@@ -20,7 +20,9 @@ import org.mozilla.fenix.settings.labs.LabsItem
 import org.mozilla.fenix.settings.labs.nimbus.EnrollmentResult
 import org.mozilla.fenix.settings.labs.nimbus.toEnrollmentResult
 import org.mozilla.fenix.settings.labs.nimbus.toLabsItem
+import org.mozilla.fenix.settings.labs.store.DeepLinkOutcome
 import org.mozilla.fenix.settings.labs.store.LabsAction
+import org.mozilla.fenix.settings.labs.store.LabsDeepLinkRequest
 import org.mozilla.fenix.settings.labs.store.LabsState
 import org.mozilla.fenix.utils.Settings
 
@@ -62,10 +64,18 @@ class LabsMiddleware(
                     itemsChanged = store.state.labsItems.filter { it.enrolled }.map { it.slug },
                 )
             is LabsAction.ToggleLabsItem ->
-                toggleLabsItem(
+                updateEnrollment(
                     store = store,
                     item = action.item,
+                    enrolled = !action.item.enrolled,
                 )
+            is LabsAction.SetLabsItemEnrolled -> {
+                // Check the current state rather than the dialog's snapshot, which may be stale.
+                val item = store.state.labsItems.firstOrNull { it.slug == action.slug }
+                if (item != null && item.available && item.enrolled != action.enrolled) {
+                    updateEnrollment(store = store, item = item, enrolled = action.enrolled)
+                }
+            }
             is LabsAction.ShareFeedbackClicked -> {
                 action.item.feedbackUrl?.let(onOpenFeedback)
             }
@@ -76,15 +86,53 @@ class LabsMiddleware(
     }
 
     private fun initialize(store: Store<LabsState, LabsAction>) = scope.launch {
-        val items = fetchLabs(store = store) ?: return@launch
+        val request = store.state.pendingRequest
+        val items = fetchLabs(store = store)
+        if (items == null) {
+            request?.let { resolveRequest(store, it, DeepLinkOutcome.FETCH_FAILED) }
+            return@launch
+        }
         store.dispatch(LabsAction.UpdateLabsItems(items))
+        request?.let { handleDeepLinkRequest(store = store, request = it, items = items) }
     }
 
-    private fun toggleLabsItem(
+    /**
+     * Resolves a deep link [request] against the fetched [items]. Nimbus does not check targeting when enrolling, so
+     * the request is only honoured for a Lab that is currently available, and the user must confirm it.
+     */
+    private fun handleDeepLinkRequest(
+        store: Store<LabsState, LabsAction>,
+        request: LabsDeepLinkRequest,
+        items: List<LabsItem>,
+    ) {
+        val item = items.firstOrNull { it.slug == request.slug }
+        val outcome =
+            when {
+                item == null || !item.available -> {
+                    logger.info("Ignoring deep link request for unavailable Firefox Lab '${request.slug}'")
+                    DeepLinkOutcome.UNAVAILABLE
+                }
+                item.enrolled == request.enable -> DeepLinkOutcome.ALREADY_IN_STATE
+                else -> {
+                    store.dispatch(LabsAction.ShowConfirmLabsItemDialog(item = item, enable = request.enable))
+                    DeepLinkOutcome.DIALOG_SHOWN
+                }
+            }
+        resolveRequest(store, request, outcome)
+    }
+
+    private fun resolveRequest(
+        store: Store<LabsState, LabsAction>,
+        request: LabsDeepLinkRequest,
+        outcome: DeepLinkOutcome,
+    ) = store.dispatch(LabsAction.DeepLinkRequestResolved(request = request, outcome = outcome))
+
+    private fun updateEnrollment(
         store: Store<LabsState, LabsAction>,
         item: LabsItem,
+        enrolled: Boolean,
     ) = scope.launch {
-        when (setItemEnrolled(store = store, slug = item.slug, enrolled = !item.enrolled)) {
+        when (setItemEnrolled(store = store, slug = item.slug, enrolled = enrolled)) {
             EnrollmentResult.Success ->
                 if (item.requiresRestart) {
                     store.dispatch(LabsAction.RestartApplication)

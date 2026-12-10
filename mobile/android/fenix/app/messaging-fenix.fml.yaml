@@ -92,7 +92,14 @@ import:
               OPEN_SETTINGS_AI_CONTROLS: ://settings_ai_controls
               OPEN_SETTINGS_DELETE_BROWSING_DATA: ://settings_delete_browsing_data
               OPEN_SETTINGS_FIREFOX_LABS: ://firefox_labs
-              # Requires a `slug` action-param naming the Firefox Labs rollout.
+              # ENABLE_FIREFOX_LAB and DISABLE_FIREFOX_LAB need a `slug` action-param naming a Firefox Labs rollout
+              # (isFirefoxLabsOptIn, a single branch, and title and description string ids shipped in the app). They
+              # open Firefox Labs and ask the user to confirm; a Lab the user isn't offered is ignored. Target with:
+              #   'my-lab' in available_firefox_labs: the Lab is currently offered to the user.
+              #   'my-lab' in active_experiments: the user has the Lab turned on.
+              #   'my-lab' in enrollments: the user has turned the Lab on at some point, even if now off.
+              # To test: adb shell am start -a android.intent.action.VIEW \
+              #   -d "fenix-nightly://firefox_labs?action=enable\&slug=my-lab"
               ENABLE_FIREFOX_LAB: ://firefox_labs?action=enable
               DISABLE_FIREFOX_LAB: ://firefox_labs?action=disable
               OPEN_SETTINGS_LOGINS: ://settings_logins

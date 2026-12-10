@@ -4,12 +4,15 @@
 
 package org.mozilla.fenix.settings.labs.middleware
 
+import androidx.annotation.VisibleForTesting
 import mozilla.components.lib.state.Middleware
 import mozilla.components.lib.state.Store
 import org.mozilla.fenix.GleanMetrics.FirefoxLabs
 import org.mozilla.fenix.settings.labs.store.DialogState
 import org.mozilla.fenix.settings.labs.store.LabsAction
 import org.mozilla.fenix.settings.labs.store.LabsState
+
+@VisibleForTesting internal const val UNKNOWN_SLUG_ID = "unknown"
 
 /** Middleware that records Firefox Labs telemetry for the [LabsAction]s dispatched to the Labs store. */
 class LabsTelemetryMiddleware : Middleware<LabsState, LabsAction> {
@@ -27,6 +30,16 @@ class LabsTelemetryMiddleware : Middleware<LabsState, LabsAction> {
                 recordInitialLabsFetch(action)
             }
             is LabsAction.FetchFailed -> FirefoxLabs.fetchFailed.record()
+            is LabsAction.DeepLinkRequestResolved ->
+                FirefoxLabs.deeplinkRequest.record(
+                    FirefoxLabs.DeeplinkRequestExtra(
+                        slugId =
+                            action.request.slug.takeIf { slug -> store.state.labsItems.any { it.slug == slug } }
+                                ?: UNKNOWN_SLUG_ID,
+                        action = if (action.request.enable) "enable" else "disable",
+                        outcome = action.outcome.telemetryName,
+                    )
+                )
             is LabsAction.ToggleCompleted ->
                 FirefoxLabs.toggleButtonPressed.record(
                     FirefoxLabs.ToggleButtonPressedExtra(

@@ -4311,6 +4311,14 @@
     <string name="firefox_labs_feature_enable_dialog_message">To turn on this feature, restart %s.</string>
     <!-- The description text that is displayed in the confirmation dialog on the Firefox Labs screen for toggling "off" experimental features. %s is the name of the app (for example "Firefox Nightly") -->
     <string name="firefox_labs_feature_disable_dialog_message">To turn off this feature, restart %s.</string>
+    <!-- The title of the confirmation dialog on the Firefox Labs screen shown when a link asks to turn "on" an experimental feature. %1$s is the name of the feature. -->
+    <string name="firefox_labs_confirm_enable_dialog_title">Turn on %1$s?</string>
+    <!-- The title of the confirmation dialog on the Firefox Labs screen shown when a link asks to turn "off" an experimental feature. %1$s is the name of the feature. -->
+    <string name="firefox_labs_confirm_disable_dialog_title">Turn off %1$s?</string>
+    <!-- The text of the positive button on the Firefox Labs confirmation dialog for turning "on" an experimental feature that does not require a restart. -->
+    <string name="firefox_labs_confirm_enable_dialog_button">Turn on</string>
+    <!-- The text of the positive button on the Firefox Labs confirmation dialog for turning "off" an experimental feature that does not require a restart. -->
+    <string name="firefox_labs_confirm_disable_dialog_button">Turn off</string>
     <!-- Helper text shown beneath a Firefox Labs item when it is blocked from being turned on. -->
     <string name="firefox_labs_feature_conflict">Feature isn’t available to try.</string>
     <!-- Text displayed on the Firefox Labs screen when there are no Labs experimental features present. -->

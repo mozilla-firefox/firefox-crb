@@ -6280,6 +6280,39 @@ firefox_labs:
     notification_emails:
       - android-probes@mozilla.com
     expires: never
+  deeplink_request:
+    type: event
+    description: |
+      A deep link asked to turn a Firefox Labs item on or off and the request was
+      resolved against the available Labs. The user must still confirm in a dialog,
+      which is recorded by toggle_button_pressed.
+    extra_keys:
+      slug_id:
+        type: string
+        description: |
+          The Nimbus slug identifying the Labs item the link requested,
+          e.g., "homepage-as-new-tab". This is defined in the experimenter
+          setup and is not unique on a user basis. Recorded as "unknown" when
+          the slug does not match a Labs item offered to the user, since any
+          app can send the link.
+      action:
+        type: string
+        description: |
+          The requested action, either "enable" or "disable".
+      outcome:
+        type: string
+        description: |
+          How the request was resolved. One of: "dialog_shown", "already_in_state",
+          "unavailable" (the Lab was not found or not available), or "fetch_failed".
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2089828
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2089828
+    data_sensitivity:
+      - interaction
+    notification_emails:
+      - android-probes@mozilla.com
+    expires: never
   share_feedback_opened:
     type: event
     description: |

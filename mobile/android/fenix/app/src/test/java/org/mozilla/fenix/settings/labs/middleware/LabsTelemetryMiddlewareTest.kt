@@ -13,8 +13,10 @@ import org.junit.runner.RunWith
 import org.mozilla.fenix.GleanMetrics.FirefoxLabs
 import org.mozilla.fenix.helpers.FenixGleanTestRule
 import org.mozilla.fenix.settings.labs.LabsItem
+import org.mozilla.fenix.settings.labs.store.DeepLinkOutcome
 import org.mozilla.fenix.settings.labs.store.DialogState
 import org.mozilla.fenix.settings.labs.store.LabsAction
+import org.mozilla.fenix.settings.labs.store.LabsDeepLinkRequest
 import org.mozilla.fenix.settings.labs.store.LabsState
 import org.mozilla.fenix.settings.labs.store.LabsStore
 import org.robolectric.RobolectricTestRunner
@@ -191,5 +193,49 @@ class LabsTelemetryMiddlewareTest {
 
         val extra = FirefoxLabs.shareFeedbackOpened.testGetValue()!!.single().extra
         assertEquals("homepage-as-new-tab", extra?.get("slug_id"))
+    }
+
+    @Test
+    fun `GIVEN the requested slug is a known Lab WHEN DeepLinkRequestResolved is dispatched THEN deeplink_request is recorded with the slug action and outcome`() {
+        val store = buildStore(initialState = stateWithDialog(homepageItem(), DialogState.Closed))
+
+        store.dispatch(
+            LabsAction.DeepLinkRequestResolved(
+                request = LabsDeepLinkRequest(slug = "homepage-as-new-tab", enable = false),
+                outcome = DeepLinkOutcome.ALREADY_IN_STATE,
+            )
+        )
+
+        val extra = FirefoxLabs.deeplinkRequest.testGetValue()!!.single().extra
+        assertEquals("homepage-as-new-tab", extra?.get("slug_id"))
+        assertEquals("disable", extra?.get("action"))
+        assertEquals("already_in_state", extra?.get("outcome"))
+    }
+
+    @Test
+    fun `GIVEN the requested slug is not a known Lab WHEN DeepLinkRequestResolved is dispatched THEN deeplink_request is recorded with an unknown slug`() {
+        val store = buildStore(initialState = stateWithDialog(homepageItem(), DialogState.Closed))
+
+        store.dispatch(
+            LabsAction.DeepLinkRequestResolved(
+                request = LabsDeepLinkRequest(slug = "made-up-by-another-app", enable = true),
+                outcome = DeepLinkOutcome.UNAVAILABLE,
+            )
+        )
+
+        val extra = FirefoxLabs.deeplinkRequest.testGetValue()!!.single().extra
+        assertEquals(UNKNOWN_SLUG_ID, extra?.get("slug_id"))
+        assertEquals("enable", extra?.get("action"))
+        assertEquals("unavailable", extra?.get("outcome"))
+    }
+
+    @Test
+    fun `GIVEN the confirm dialog is open WHEN CloseDialog is dispatched THEN toggled_dialog is not recorded`() {
+        val item = homepageItem()
+        val store = buildStore(initialState = stateWithDialog(item, DialogState.ConfirmLabsItem(item, true)))
+
+        store.dispatch(LabsAction.CloseDialog)
+
+        assertNull(FirefoxLabs.toggledDialog.testGetValue())
     }
 }
