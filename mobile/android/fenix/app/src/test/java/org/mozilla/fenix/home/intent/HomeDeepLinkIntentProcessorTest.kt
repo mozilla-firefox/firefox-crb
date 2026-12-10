@@ -9,6 +9,8 @@ import android.content.Intent
 import android.provider.Settings as AndroidSettings
 import androidx.core.net.toUri
 import androidx.navigation.NavController
+import androidx.navigation.NavDirections
+import androidx.navigation.NavOptions
 import io.mockk.Called
 import io.mockk.Runs
 import io.mockk.every
@@ -33,6 +35,7 @@ import org.mozilla.fenix.BuildConfig.DEEP_LINK_SCHEME
 import org.mozilla.fenix.GleanMetrics.TrackingProtection
 import org.mozilla.fenix.HomeActivity
 import org.mozilla.fenix.NavGraphDirections
+import org.mozilla.fenix.R
 import org.mozilla.fenix.browser.browsingmode.BrowsingMode
 import org.mozilla.fenix.components.accounts.FenixFxAEntryPoint
 import org.mozilla.fenix.components.share.ShareSource
@@ -464,6 +467,108 @@ class HomeDeepLinkIntentProcessorTest {
             PRIVACY_REPORT_NOTIFICATION_TELEMETRY_SOURCE,
             TrackingProtection.privacyReportTapped.testGetValue()?.last()?.extra?.get("source"),
         )
+    }
+
+    @Test
+    fun `GIVEN a firefox_labs deep link without params WHEN processed THEN open Firefox Labs`() {
+        assertTrue(processorHome.process(testIntent("firefox_labs"), navController, out, settings))
+
+        verify { activity wasNot Called }
+        verify { navController.navigate(NavGraphDirections.actionGlobalFirefoxLabsFragment()) }
+        verify { out wasNot Called }
+    }
+
+    @Test
+    fun `GIVEN a firefox_labs enable deep link with a slug WHEN processed THEN open Firefox Labs with the request`() {
+        assertTrue(
+            processorHome.process(testIntent("firefox_labs?action=enable&slug=my-lab_1"), navController, out, settings)
+        )
+
+        verify { activity wasNot Called }
+        verify {
+            navController.navigate(
+                NavGraphDirections.actionGlobalFirefoxLabsFragment(slug = "my-lab_1", labAction = "enable")
+            )
+        }
+        verify { out wasNot Called }
+    }
+
+    @Test
+    fun `GIVEN a firefox_labs disable deep link with a slug WHEN processed THEN open Firefox Labs with the request`() {
+        assertTrue(
+            processorHome.process(testIntent("firefox_labs?action=disable&slug=my-lab"), navController, out, settings)
+        )
+
+        verify {
+            navController.navigate(
+                NavGraphDirections.actionGlobalFirefoxLabsFragment(slug = "my-lab", labAction = "disable")
+            )
+        }
+    }
+
+    @Test
+    fun `GIVEN a firefox_labs deep link with an unknown action WHEN processed THEN open Firefox Labs without a request`() {
+        assertTrue(
+            processorHome.process(testIntent("firefox_labs?action=toggle&slug=my-lab"), navController, out, settings)
+        )
+
+        verify { navController.navigate(NavGraphDirections.actionGlobalFirefoxLabsFragment()) }
+    }
+
+    @Test
+    fun `GIVEN a firefox_labs deep link with an invalid slug WHEN processed THEN open Firefox Labs without a request`() {
+        assertTrue(
+            processorHome.process(
+                testIntent("firefox_labs?action=enable&slug=bad%20slug%2F..%2F"),
+                navController,
+                out,
+                settings,
+            )
+        )
+
+        verify { navController.navigate(NavGraphDirections.actionGlobalFirefoxLabsFragment()) }
+    }
+
+    @Test
+    fun `GIVEN a firefox_labs deep link with a slug longer than 128 characters WHEN processed THEN open Firefox Labs without a request`() {
+        assertTrue(
+            processorHome.process(
+                testIntent("firefox_labs?action=enable&slug=${"a".repeat(129)}"),
+                navController,
+                out,
+                settings,
+            )
+        )
+
+        verify { navController.navigate(NavGraphDirections.actionGlobalFirefoxLabsFragment()) }
+    }
+
+    @Test
+    fun `GIVEN Firefox Labs is already shown WHEN a firefox_labs deep link with a request is processed THEN the current Firefox Labs screen is replaced`() {
+        every { navController.currentDestination } returns mockk { every { id } returns R.id.firefoxLabsFragment }
+
+        assertTrue(
+            processorHome.process(testIntent("firefox_labs?action=enable&slug=my-lab"), navController, out, settings)
+        )
+
+        val navOptions = slot<NavOptions>()
+        verify {
+            navController.navigate(
+                NavGraphDirections.actionGlobalFirefoxLabsFragment(slug = "my-lab", labAction = "enable"),
+                capture(navOptions),
+            )
+        }
+        assertEquals(R.id.firefoxLabsFragment, navOptions.captured.popUpToId)
+        assertTrue(navOptions.captured.isPopUpToInclusive())
+    }
+
+    @Test
+    fun `GIVEN Firefox Labs is already shown WHEN a firefox_labs deep link without a request is processed THEN do not navigate`() {
+        every { navController.currentDestination } returns mockk { every { id } returns R.id.firefoxLabsFragment }
+
+        assertTrue(processorHome.process(testIntent("firefox_labs"), navController, out, settings))
+
+        verify(exactly = 0) { navController.navigate(any<NavDirections>()) }
     }
 
     private fun testIntent(uri: String) = Intent("", "$DEEP_LINK_SCHEME://$uri".toUri())

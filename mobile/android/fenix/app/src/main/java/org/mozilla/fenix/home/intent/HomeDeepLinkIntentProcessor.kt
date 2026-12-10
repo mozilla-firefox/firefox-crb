@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.annotation.VisibleForTesting
 import androidx.navigation.NavController
+import androidx.navigation.NavOptions
 import mozilla.components.concept.engine.EngineSession
 import mozilla.components.concept.engine.prompt.ShareData
 import mozilla.components.support.base.log.logger.Logger
@@ -21,6 +22,7 @@ import org.mozilla.fenix.GleanMetrics.TrackingProtection
 import org.mozilla.fenix.GlobalDirections
 import org.mozilla.fenix.HomeActivity
 import org.mozilla.fenix.NavGraphDirections
+import org.mozilla.fenix.R
 import org.mozilla.fenix.browser.browsingmode.BrowsingMode
 import org.mozilla.fenix.components.share.ShareSource
 import org.mozilla.fenix.components.usecases.ShareUseCases
@@ -35,6 +37,10 @@ private const val EXTRA_TAB_TRAY_ANIMATION = "EXTRA_TAB_TRAY_ANIMATION"
 
 @VisibleForTesting internal const val HOME_DEEPLINK_TELEMETRY_SOURCE = "deeplink"
 @VisibleForTesting internal const val PRIVACY_REPORT_NOTIFICATION_TELEMETRY_SOURCE = "privacy_report_notification"
+
+internal const val FIREFOX_LABS_ACTION_ENABLE = "enable"
+internal const val FIREFOX_LABS_ACTION_DISABLE = "disable"
+private val FIREFOX_LABS_SLUG_REGEX = Regex("^[A-Za-z0-9_-]{1,128}$")
 
 /** Deep links in the form of `fenix://host` open different parts of the app. */
 class HomeDeepLinkIntentProcessor(
@@ -153,6 +159,7 @@ class HomeDeepLinkIntentProcessor(
                 return
             }
             "share_sheet" -> showShareSheet(deepLink, navController)
+            "firefox_labs" -> showFirefoxLabs(deepLink, navController)
             "protections_dashboard" ->
                 TrackingProtection.privacyReportTapped.record(
                     TrackingProtection.PrivacyReportTappedExtra(HOME_DEEPLINK_TELEMETRY_SOURCE)
@@ -173,6 +180,33 @@ class HomeDeepLinkIntentProcessor(
                 } ?: Settings.ACTION_APP_NOTIFICATION_SETTINGS
             putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
         }
+
+    private fun showFirefoxLabs(deepLink: Uri, navController: NavController) {
+        val labAction =
+            deepLink.getQueryParameter("action")?.takeIf {
+                it == FIREFOX_LABS_ACTION_ENABLE || it == FIREFOX_LABS_ACTION_DISABLE
+            }
+        val slug = deepLink.getQueryParameter("slug")?.takeIf { FIREFOX_LABS_SLUG_REGEX.matches(it) }
+
+        val onFirefoxLabs = navController.alreadyOnDestination(R.id.firefoxLabsFragment)
+
+        if (labAction == null || slug == null) {
+            if (!onFirefoxLabs) {
+                navController.navigate(NavGraphDirections.actionGlobalFirefoxLabsFragment())
+            }
+            return
+        }
+
+        val directions = NavGraphDirections.actionGlobalFirefoxLabsFragment(slug = slug, labAction = labAction)
+        if (onFirefoxLabs) {
+            navController.navigate(
+                directions,
+                NavOptions.Builder().setPopUpTo(R.id.firefoxLabsFragment, inclusive = true).build(),
+            )
+        } else {
+            navController.navigate(directions)
+        }
+    }
 
     private fun showShareSheet(deepLink: Uri, navController: NavController) {
         val url = deepLink.getQueryParameter("url")
