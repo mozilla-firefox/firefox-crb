@@ -216,7 +216,9 @@ BrowserGlue.prototype = {
   observe: async function BG_observe(subject, topic, data) {
     switch (topic) {
       case "notifications-open-settings":
-        this._openPreferences("privacy-permissions").catch(console.error);
+        this._openPreferences("panePermissionsData-notifications").catch(
+          console.error
+        );
         break;
       case "notifications-disable-when-closed":
         lazy.PushNotificationHelper.setEnabled(false);
