@@ -917,7 +917,6 @@ void ReportingHeader::RemoveOriginsForTTL() {
         TimeDuration diff = now - group.mCreationTime;
         if (diff.ToSeconds() > group.mTTL) {
           groupIter.Remove();
-          return;
         }
       }
     }
