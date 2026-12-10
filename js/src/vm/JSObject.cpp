@@ -2972,6 +2972,9 @@ void JSObject::traceChildren(JSTracer* trc) {
         nobj->elements_ =
             reinterpret_cast<ObjectElements*>(buffer)->elements() + numShifted;
       }
+      if (nobj->hasSparseElementsMap()) {
+        nobj->traceSparseElementsMap(trc);
+      }
     }
 
     const uint32_t nslots = nobj->slotSpan();
