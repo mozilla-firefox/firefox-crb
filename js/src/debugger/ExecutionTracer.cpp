@@ -8,6 +8,7 @@
 #include "mozilla/FloatingPoint.h"  // IsPositiveZero
 #include "mozilla/Printf.h"         // SprintfBuf
 
+#include "builtin/Array.h"      // IdIsIndex
 #include "builtin/BigInt.h"     // BigIntObject
 #include "builtin/MapObject.h"  // MapObject, SetObject
 #include "builtin/Symbol.h"     // SymbolObject
@@ -689,7 +690,7 @@ bool ValueSummaries::writeShapeSummary(JSContext* cx,
 
     uint32_t numProps = 0;
     for (ShapePropertyIter<NoGC> iter(shape); !iter.done(); iter++) {
-      if (iter->isCustomDataProperty()) {
+      if (iter->isCustomDataProperty() || IdIsIndex(iter->key())) {
         continue;
       }
       numProps += 1;
@@ -701,7 +702,7 @@ bool ValueSummaries::writeShapeSummary(JSContext* cx,
 
     uint32_t countWritten = 0;
     for (ShapePropertyIter<NoGC> iter(shape); !iter.done(); iter++) {
-      if (iter->isCustomDataProperty()) {
+      if (iter->isCustomDataProperty() || IdIsIndex(iter->key())) {
         continue;
       }
       PropertyKey key = iter->key();
@@ -1056,7 +1057,7 @@ bool ValueSummaries::writeGenericOrWrappedPrimitiveObjectSummary(
 
   uint32_t numProps = 0;
   for (ShapePropertyIter<NoGC> iter(shape); !iter.done(); iter++) {
-    if (iter->isCustomDataProperty()) {
+    if (iter->isCustomDataProperty() || IdIsIndex(iter->key())) {
       continue;
     }
     numProps += 1;
@@ -1067,7 +1068,7 @@ bool ValueSummaries::writeGenericOrWrappedPrimitiveObjectSummary(
     size_t countWritten = 0;
     for (ShapePropertyIter<CanGC> iter(cx, nobj->shape()); !iter.done();
          iter++) {
-      if (iter->isCustomDataProperty()) {
+      if (iter->isCustomDataProperty() || IdIsIndex(iter->key())) {
         continue;
       }
 
