@@ -13,6 +13,7 @@ from manifestparser.toml import (
     DEFAULT_SECTION,
     Carry,
     Mode,
+    _toml_parser,
     add_skip_if,
     alphabetize_toml_str,
     replace_tbd_skip_if,
@@ -271,6 +272,17 @@ def test_platform_match_for_carryover(
     """
     assert test_index == carry.test_index()  # help maintain order
     assert carry.is_carryover(e_condition, condition) == expected
+
+
+@pytest.fixture
+def toml_parser():
+    _toml_parser.cache_clear()
+    yield
+    _toml_parser.cache_clear()
+
+
+def test_parse_toml_str_parser_cached(toml_parser):
+    assert _toml_parser() is _toml_parser()
 
 
 if __name__ == "__main__":
