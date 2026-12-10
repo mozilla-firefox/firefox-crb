@@ -632,8 +632,8 @@ add_task(async function test_edit_updates_widget_in_place() {
   );
   is(
     WebExtensionPolicy.getByID(id).extension.manifest.description,
-    EDITED_PROMPT,
-    "Edited prompt stored"
+    JSON.parse(WIDGET_FILES["manifest.json"]).description,
+    "Rewritten prompt stored"
   );
   SidebarController.hide();
 });
