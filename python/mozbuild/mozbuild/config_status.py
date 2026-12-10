@@ -69,7 +69,7 @@ class BackendPool:
         #    others.
         async_tasks = self.pool.map_async(BackendPool._run_worker, backends[1:])
         BackendPool._run_worker(backends[0])
-        async_tasks.wait()
+        return dict(zip(backends[1:], async_tasks.get()))
 
     @staticmethod
     def _init_worker(state):
@@ -77,7 +77,8 @@ class BackendPool:
 
     @staticmethod
     def _run_worker(backend):
-        return backend.consume(BackendPool.per_process_definitions)
+        backend.consume(BackendPool.per_process_definitions)
+        return backend.summary()
 
 
 def _cpu_time():
@@ -203,6 +204,7 @@ def config_status(
     ):
         definitions = list(definitions)
 
+    summaries = {}
     # `definitions` objects are unfortunately not picklable, which is a
     # requirement for "spawn" method. It's fine under "fork" method. This
     # basically excludes Windows from our optimization, we can live with it.
@@ -212,7 +214,7 @@ def config_status(
         # new processes, and not that many backends anyway.
         processes = min(len(selected_backends) - 1, 4)
         pool = BackendPool(definitions, processes=processes)
-        pool.run(selected_backends)
+        summaries = pool.run(selected_backends)
     else:
         for backend in selected_backends:
             backend.consume(definitions)
@@ -222,9 +224,12 @@ def config_status(
 
     execution_time = 0.0
     for obj in chain((reader, emitter), selected_backends):
-        summary = obj.summary()
-        print(summary, file=sys.stderr)
-        execution_time += summary.execution_time
+        if obj in summaries:
+            print(summaries[obj], file=sys.stderr)
+        else:
+            summary = obj.summary()
+            print(summary, file=sys.stderr)
+            execution_time += summary.execution_time
         if hasattr(obj, "gyp_summary"):
             summary = obj.gyp_summary()
             print(summary, file=sys.stderr)
