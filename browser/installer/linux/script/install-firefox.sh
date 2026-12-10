@@ -747,7 +747,7 @@ tarball_product_name() {
         release)    echo "firefox-latest-ssl" ;;
         beta)       echo "firefox-beta-latest-ssl" ;;
         devedition) echo "firefox-devedition-latest-ssl" ;;
-        nightly)    echo "firefox-nightly-latest-ssl" ;;
+        nightly)    echo "firefox-nightly-latest-l10n-ssl" ;;
         esr)        echo "firefox-esr-latest-ssl" ;;
         *)          error "Unsupported channel: $CHANNEL" ;;
     esac
@@ -783,7 +783,10 @@ tarball_key_url() {
             echo "$_final_url" | sed 's|\(/pub/firefox/releases/[^/]*\)/.*|\1/KEY|'
             ;;
         */pub/firefox/nightly/*)
-            echo "${_final_url%/*}/KEY"
+            # The *-mozilla-central-l10n directories have no KEY of their own:
+            # their builds are signed with the key of the en-US directory.
+            local _dir="${_final_url%/*}"
+            echo "${_dir%-l10n}/KEY"
             ;;
     esac
     # Unknown path: return empty; caller will skip GPG verification with a warning.

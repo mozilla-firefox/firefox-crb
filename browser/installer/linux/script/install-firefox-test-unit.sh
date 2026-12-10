@@ -876,7 +876,7 @@ testTarballProductNameDevedition() {
 
 testTarballProductNameNightly() {
     CHANNEL=nightly
-    assertEquals "tarball nightly" "firefox-nightly-latest-ssl" "$(tarball_product_name)"
+    assertEquals "tarball nightly" "firefox-nightly-latest-l10n-ssl" "$(tarball_product_name)"
 }
 
 testTarballProductNameEsr() {
@@ -958,6 +958,13 @@ testTarballKeyUrlNightly() {
         "https://archive.mozilla.org/pub/firefox/nightly/2025/06/2025-06-22-09-50-02-mozilla-central/firefox-139.0a1.en-US.linux-x86_64.tar.bz2")"
     assertEquals "nightly key URL" \
         "https://archive.mozilla.org/pub/firefox/nightly/2025/06/2025-06-22-09-50-02-mozilla-central/KEY" "$result"
+}
+
+testTarballKeyUrlNightlyL10n() {
+    result="$(tarball_key_url \
+        "https://download-installer.cdn.mozilla.net/pub/firefox/nightly/latest-mozilla-central-l10n/firefox-164.0a1.fr.linux-x86_64.tar.xz")"
+    assertEquals "nightly l10n key URL" \
+        "https://download-installer.cdn.mozilla.net/pub/firefox/nightly/latest-mozilla-central/KEY" "$result"
 }
 
 testTarballKeyUrlUnknown() {
