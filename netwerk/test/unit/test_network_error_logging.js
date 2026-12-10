@@ -57,13 +57,17 @@ function makeURL(host, params = {}) {
   return `http://${host}:${port}/?${query}`;
 }
 
-async function load(url, { topLevel, userContextId } = {}) {
+async function load(url, { topLevel, userContextId, isPrivate } = {}) {
   let chan = NetUtil.newChannel({
     uri: url,
     loadUsingSystemPrincipal: true,
   }).QueryInterface(Ci.nsIHttpChannel);
   if (userContextId) {
     chan.loadInfo.originAttributes = { userContextId };
+  }
+  if (isPrivate) {
+    chan.loadInfo.originAttributes = { privateBrowsingId: 1 };
+    chan.QueryInterface(Ci.nsIPrivateBrowsingChannel).setPrivate(true);
   }
   if (topLevel) {
     let cjs = Cc["@mozilla.org/cookieJarSettings;1"].createInstance(
@@ -111,6 +115,94 @@ add_task(async function test_report() {
   equal(report.body.status_code, 200);
 });
 
+add_task(async function test_success_report() {
+  let nel = new NetworkErrorLogging();
+  await registerPolicy(nel, "example.com");
+
+  let report = await reportFor(nel, makeURL("example.com", { status: 201 }));
+  ok(report, "A 201 response generates a report");
+  equal(report.group, "group");
+  equal(report.body.type, "ok", "201 is a successful request");
+  equal(report.body.phase, "application");
+  equal(report.body.status_code, 201);
+  equal(report.body.method, "GET");
+  equal(report.body.server_ip, "127.0.0.1");
+});
+
+add_task(async function test_max_age_zero_removes_policy() {
+  let nel = new NetworkErrorLogging();
+  await registerPolicy(nel, "example.com");
+  ok(await reportFor(nel, makeURL("example.com")), "Policy is registered");
+
+  await registerPolicy(nel, "example.com", { max_age: 0 });
+  ok(
+    !(await reportFor(nel, makeURL("example.com"))),
+    "max_age: 0 removes the policy"
+  );
+});
+
+add_task(async function test_failure_sampling_rate() {
+  let nel = new NetworkErrorLogging();
+  await registerPolicy(nel, "example.com", {
+    success_fraction: 0.0,
+    failure_fraction: 1.0,
+  });
+  ok(
+    !(await reportFor(nel, makeURL("example.com"))),
+    "Successful requests use the successful sampling rate"
+  );
+  let report = await reportFor(nel, makeURL("example.com", { status: 404 }));
+  ok(report, "Failed requests use the failure sampling rate");
+  equal(report.body.type, "http.error");
+  equal(report.body.status_code, 404);
+  equal(report.body.sampling_fraction, 1.0);
+
+  await registerPolicy(nel, "example.com", {
+    success_fraction: 1.0,
+    failure_fraction: 0.0,
+  });
+  ok(
+    !(await reportFor(nel, makeURL("example.com", { status: 500 }))),
+    "A failure_fraction of 0 disables failure reports"
+  );
+});
+
+add_task(async function test_invalid_policies() {
+  let nel = new NetworkErrorLogging();
+  for (let header of [
+    "not json",
+    "[]",
+    JSON.stringify({ report_to: "group" }),
+    JSON.stringify({ report_to: "group", max_age: "1000" }),
+    JSON.stringify({ max_age: 1000 }),
+    policyHeader({ success_fraction: 2 }),
+    policyHeader({ failure_fraction: 2 }),
+    policyHeader({ failure_fraction: "1" }),
+  ]) {
+    let chan = await load(makeURL("example.com", { nel: header }));
+    nel.registerPolicy(chan);
+    ok(
+      !(await reportFor(nel, makeURL("example.com"))),
+      `Invalid policy ${header} is ignored`
+    );
+  }
+});
+
+add_task(async function test_subdomains_flag() {
+  let nel = new NetworkErrorLogging();
+  await registerPolicy(nel, "example.com");
+  ok(
+    !(await reportFor(nel, makeURL("sub.example.com"))),
+    "A policy without include_subdomains does not apply to subdomains"
+  );
+
+  await registerPolicy(nel, "example.com", { include_subdomains: true });
+  ok(
+    !(await reportFor(nel, makeURL("sub.example.com"))),
+    "include_subdomains policies only report DNS failures for subdomains"
+  );
+});
+
 add_task(async function test_network_partition_key() {
   let nel = new NetworkErrorLogging();
   let siteA = { topLevel: "https://a.test/" };
@@ -125,6 +217,17 @@ add_task(async function test_network_partition_key() {
   ok(
     !(await reportFor(nel, makeURL("example.com"), { userContextId: 1 })),
     "The policy is not used from another container"
+  );
+
+  await registerPolicy(nel, "example.com", {}, siteB);
+  await registerPolicy(nel, "example.com", { max_age: 0 }, siteB);
+  ok(
+    await reportFor(nel, makeURL("example.com"), siteA),
+    "Clearing a policy in another partition keeps this one"
+  );
+  ok(
+    !(await reportFor(nel, makeURL("example.com"), siteB)),
+    "Clearing a policy removes it from its partition"
   );
 });
 
@@ -174,4 +277,16 @@ add_task(async function test_clear_data() {
 
   Services.obs.notifyObservers(null, "reporting:purge-all");
   ok(!(await reportFor(nel, makeURL("example.com"))), "purge-all");
+});
+
+add_task(async function test_private_browsing() {
+  let nel = new NetworkErrorLogging();
+  let chan = await load(makeURL("example.com", { nel: policyHeader() }), {
+    isPrivate: true,
+  });
+  nel.registerPolicy(chan);
+  ok(
+    !(await reportFor(nel, makeURL("example.com"), { isPrivate: true })),
+    "Policies are not stored in private browsing"
+  );
 });

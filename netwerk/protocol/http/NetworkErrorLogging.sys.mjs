@@ -2,46 +2,38 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-function policyExpired(policy) {
-  let currentDate = new Date();
-  return (currentDate - policy.creation) / 1_000 > policy.nel.max_age;
+// https://w3c.github.io/network-error-logging/#stale
+const STALE_POLICY_AGE_SECONDS = 172800;
+
+function safeGet(aGetter, aDefault) {
+  try {
+    return aGetter() ?? aDefault;
+  } catch (e) {
+    return aDefault;
+  }
 }
 
-function errorType(aChannel) {
-  // TODO: we have to map a lot more error codes
-  switch (aChannel.status) {
-    case Cr.NS_ERROR_UNKNOWN_HOST:
-      // TODO: if there is no connectivity, return "dns.unreachable"
-      return "dns.name_not_resolved";
-    case Cr.NS_ERROR_REDIRECT_LOOP:
-      return "http.response.redirect_loop";
-    case Cr.NS_BINDING_REDIRECTED:
-      return "ok";
-    case Cr.NS_ERROR_NET_TIMEOUT:
-      return "tcp.timed_out";
-    case Cr.NS_ERROR_NET_RESET:
-      return "tcp.reset";
-    case Cr.NS_ERROR_CONNECTION_REFUSED:
-      return "tcp.refused";
-    default:
-      break;
-  }
+function responseStatus(aChannel) {
+  return safeGet(() => aChannel.responseStatus, 0);
+}
 
-  if (
-    aChannel.status == Cr.NS_OK &&
-    (aChannel.responseStatus / 100 == 2 || aChannel.responseStatus == 304)
-  ) {
-    return "ok";
-  }
+function remoteAddress(aChannel) {
+  return safeGet(
+    () => aChannel.QueryInterface(Ci.nsIHttpChannelInternal).remoteAddress,
+    ""
+  );
+}
 
+// https://w3c.github.io/network-error-logging/#dfn-succeed
+function requestSucceeded(aChannel) {
   if (
-    aChannel.status == Cr.NS_OK &&
-    aChannel.responseStatus >= 400 &&
-    aChannel.responseStatus <= 599
+    aChannel.status != Cr.NS_OK &&
+    aChannel.status != Cr.NS_BINDING_REDIRECTED
   ) {
-    return "http.error";
+    return false;
   }
-  return "unknown" + aChannel.status;
+  let status = responseStatus(aChannel);
+  return status > 0 && status < 400;
 }
 
 function channelPhase(aChannel) {
@@ -83,9 +75,53 @@ function channelPhase(aChannel) {
   }
 }
 
+function errorType(aChannel) {
+  // TODO: we have to map a lot more error codes
+  switch (aChannel.status) {
+    case Cr.NS_ERROR_UNKNOWN_HOST:
+      // TODO: if there is no connectivity, return "dns.unreachable"
+      return "dns.name_not_resolved";
+    case Cr.NS_ERROR_REDIRECT_LOOP:
+      return "http.response.redirect_loop";
+    case Cr.NS_ERROR_NET_TIMEOUT:
+      return "tcp.timed_out";
+    case Cr.NS_ERROR_NET_RESET:
+      return "tcp.reset";
+    case Cr.NS_ERROR_CONNECTION_REFUSED:
+      return "tcp.refused";
+    default:
+      break;
+  }
+
+  if (requestSucceeded(aChannel)) {
+    return "ok";
+  }
+  if (responseStatus(aChannel) >= 400) {
+    return "http.error";
+  }
+  return "unknown";
+}
+
+// Parses a header as a JSON Field Value (draft-reschke-http-jfv) and returns
+// the first member, or null on error.
+function parseFirstJFVMember(aHeader) {
+  try {
+    let list = JSON.parse(`[${aHeader}]`);
+    let item = list[0];
+    if (item && typeof item == "object" && !Array.isArray(item)) {
+      return item;
+    }
+  } catch (e) {}
+  return null;
+}
+
+function isValidFraction(aValue) {
+  return typeof aValue == "number" && aValue >= 0 && aValue <= 1;
+}
+
 /**
  * Implements the W3C Network Error Logging (NEL) specification
- * (https://www.w3.org/TR/network-error-logging/).
+ * (https://w3c.github.io/network-error-logging/).
  */
 export class NetworkErrorLogging {
   constructor() {
@@ -95,8 +131,7 @@ export class NetworkErrorLogging {
     Services.obs.addObserver(this, "xpcom-shutdown");
   }
 
-  // Policy cache
-  // https://www.w3.org/TR/2023/WD-network-error-logging-20231005/#policy-cache
+  // https://w3c.github.io/network-error-logging/#policy-cache
   // Keyed by the origin followed by the origin attributes suffix of the
   // network partition key.
   policyCache = new Map();
@@ -171,7 +206,7 @@ export class NetworkErrorLogging {
     return aPrincipal.originNoSuffix + aKey;
   }
 
-  // https://www.w3.org/TR/2023/WD-network-error-logging-20231005/#process-policy-headers
+  // https://w3c.github.io/network-error-logging/#process-policy-headers
   registerPolicy(aChannel) {
     let { principal, originAttributes, key } =
       NetworkErrorLogging.requestOriginAndKey(aChannel);
@@ -182,151 +217,127 @@ export class NetworkErrorLogging {
       return;
     }
 
+    // Reporting endpoints are never stored for private browsing, so a policy
+    // would be unusable there.
+    if (originAttributes.privateBrowsingId) {
+      return;
+    }
+
     // 4. Let header be the value of the response header whose name is NEL.
-    // 5. Let list be the result of executing the algorithm defined in Section 4 of [HTTP-JFV] on header. If that algorithm results in an error, or if list is empty, abort these steps.
-    let list = [];
+    let headers = [];
     aChannel.getOriginalResponseHeader("NEL", {
       QueryInterface: ChromeUtils.generateQI(["nsIHttpHeaderVisitor"]),
       visitHeader: (aHeader, aValue) => {
-        list.push(aValue);
-        // We only care about the first one so we could exit early
-        // We could throw early, but that makes the errors show up in stderr.
-        // The performance impact of not throwing is minimal.
-        // throw new Error(Cr.NS_ERROR_ABORT);
+        headers.push(aValue);
       },
     });
 
     // 1.2 response does not contain a response header whose name is NEL.
-    if (!list.length) {
+    if (!headers.length) {
       return;
     }
 
     // 2. Let origin be request's origin.
-    // 3. Let key be the result of calling determine the network partition key, given request.
+    // 3. Let key be the result of calling determine the network partition key.
     let cacheKey = NetworkErrorLogging.cacheKey(key, principal);
 
+    // 5. Let list be the result of executing the algorithm defined in Section
+    //    4 of [HTTP-JFV] on header. If that algorithm results in an error, or
+    //    if list is empty, abort these steps.
     // 6. Let item be the first element of list.
-    let item = JSON.parse(list[0]);
-
-    // 7. If item has no member named max_age, or that member's value is not a number, abort these steps.
-    if (!item.max_age || !Number.isInteger(item.max_age)) {
+    let item = parseFirstJFVMember(headers.join(","));
+    if (!item) {
       return;
     }
 
-    // 8. If the value of item's max_age member is 0, then remove any NEL policy from the policy cache whose origin is origin, and skip the remaining steps.
-    if (!item.max_age) {
+    // 7. If item has no member named max_age, or that member's value is not a
+    //    number, abort these steps.
+    if (
+      typeof item.max_age != "number" ||
+      !Number.isFinite(item.max_age) ||
+      item.max_age < 0
+    ) {
+      return;
+    }
+
+    // 8. If the value of item's max_age member is 0, then remove any NEL
+    //    policy from the policy cache whose origin is origin, and skip the
+    //    remaining steps.
+    if (item.max_age == 0) {
       this.policyCache.delete(cacheKey);
       return;
     }
 
-    // 9. If item has no member named report_to, or that member's value is not a string, abort these steps.
-    if (!item.report_to || typeof item.report_to != "string") {
+    // 9. If item has no member named report_to, or that member's value is not
+    //    a string, abort these steps.
+    if (typeof item.report_to != "string" || !item.report_to) {
       return;
     }
 
-    // 10. If item has a member named success_fraction, whose value is not a number in the range 0.0 to 1.0, inclusive, abort these steps.
-    if (
-      item.success_fraction &&
-      (typeof item.success_fraction != "number" ||
-        item.success_fraction < 0 ||
-        item.success_fraction > 1)
-    ) {
+    // 10. If item has a member named success_fraction, whose value is not a
+    //     number in the range 0.0 to 1.0, inclusive, abort these steps.
+    if ("success_fraction" in item && !isValidFraction(item.success_fraction)) {
       return;
     }
 
-    // 11. If item has a member named failure_fraction, whose value is not a number in the range 0.0 to 1.0, inclusive, abort these steps.
-    if (
-      item.failure_fraction &&
-      (typeof item.failure_fraction != "number" ||
-        item.failure_fraction < 0 ||
-        item.success_fraction > 1)
-    ) {
+    // 11. If item has a member named failure_fraction, whose value is not a
+    //     number in the range 0.0 to 1.0, inclusive, abort these steps.
+    if ("failure_fraction" in item && !isValidFraction(item.failure_fraction)) {
       return;
     }
 
-    // 12. If item has a member named request_headers, whose value is not a list, or if any element of that list is not a string, abort these steps.
-    if (
-      item.request_headers &&
-      !Array.isArray(
-        item.request_headers ||
-          !item.request_headers.every(e => typeof e == "string")
-      )
-    ) {
+    // 12. Let policy be a new NEL policy whose properties are set as follows:
+    let ipAddress = remoteAddress(aChannel);
+    if (!ipAddress) {
       return;
     }
 
-    // 13. If item has a member named response_headers, whose value is not a list, or if any element of that list is not a string, abort these steps.
-    if (
-      item.response_headers &&
-      !Array.isArray(
-        item.response_headers ||
-          !item.response_headers.every(e => typeof e == "string")
-      )
-    ) {
-      return;
-    }
+    let policy = {
+      ip_address: ipAddress,
+      origin: principal.originNoSuffix,
+      host: principal.host,
+      originAttributes,
+      subdomains: item.include_subdomains === true,
+      group: item.report_to,
+      ttl: item.max_age,
+      creation: Date.now(),
+      successful_sampling_rate: item.success_fraction ?? 0.0,
+      failure_sampling_rate: item.failure_fraction ?? 1.0,
+    };
 
-    // 14. Let policy be a new NEL policy whose properties are set as follows:
-    let policy = {};
-
-    // received IP address
-    // XXX: What should we do when using a proxy?
-    try {
-      policy.ip_address = aChannel.QueryInterface(
-        Ci.nsIHttpChannelInternal
-      ).remoteAddress;
-    } catch (e) {
-      return;
-    }
-
-    // origin
-    policy.origin = principal.originNoSuffix;
-    policy.host = principal.host;
-    policy.originAttributes = originAttributes;
-
-    if (item.include_subdomains) {
-      policy.subdomains = true;
-    }
-
-    policy.request_headers = item.request_headers;
-    policy.response_headers = item.response_headers;
-    policy.ttl = item.max_age;
-    policy.creation = new Date();
-    policy.successful_sampling_rate = item.success_fraction || 0.0;
-    policy.failure_sampling_rate = item.failure_fraction || 1.0;
-
-    policy.nel = item;
-
-    // 15. If there is already an entry in the policy cache for (key, origin), replace it with policy; otherwise, insert policy into the policy cache for (key, origin).
+    // 13. If there is already an entry in the policy cache for (key, origin),
+    //     replace it with policy; otherwise, insert policy into the policy
+    //     cache for (key, origin).
     this.policyCache.set(cacheKey, policy);
   }
 
-  // https://www.w3.org/TR/2023/WD-network-error-logging-20231005/#choose-a-policy-for-a-request
-  choosePolicyForRequest(aPrincipal, aKey) {
-    // 1. Let origin be request's origin.
-    // 2. Let key be the result of calling determine the network partition key, given request.
-    let principal = aPrincipal;
+  // https://w3c.github.io/network-error-logging/#expired
+  static policyExpired(aPolicy) {
+    return (Date.now() - aPolicy.creation) / 1_000 > aPolicy.ttl;
+  }
 
+  // https://w3c.github.io/network-error-logging/#choose-a-policy-for-a-request
+  choosePolicyForRequest(aPrincipal, aKey) {
     // 3. If there is an entry in the policy cache for (key, origin):
-    let cacheKey = NetworkErrorLogging.cacheKey(aKey, principal);
+    let cacheKey = NetworkErrorLogging.cacheKey(aKey, aPrincipal);
     let policy = this.policyCache.get(cacheKey);
-    //   3.1. Let policy be that entry.
-    if (policy) {
-      // 3.2. If policy is not expired, return it.
-      if (!policyExpired(policy)) {
-        return { policy, cacheKey };
-      }
+    // 3.2. If policy is not expired, return it.
+    if (policy && !NetworkErrorLogging.policyExpired(policy)) {
+      return { policy, cacheKey };
     }
 
     // 4. For each parent origin that is a superdomain match of origin:
-    // 4.1. If there is an entry in the policy cache for (key, parent origin):
-    //    4.1.1. Let policy be that entry.
-    //    4.1.2. If policy is not expired, and its subdomains flag is include, return it.
-    while (principal.nextSubDomainPrincipal) {
-      principal = principal.nextSubDomainPrincipal;
+    let principal = aPrincipal;
+    while ((principal = principal.nextSubDomainPrincipal)) {
       cacheKey = NetworkErrorLogging.cacheKey(aKey, principal);
       policy = this.policyCache.get(cacheKey);
-      if (policy && !policyExpired(policy)) {
+      // 4.1.2. If policy is not expired, and its subdomains flag is include,
+      //        return it.
+      if (
+        policy &&
+        policy.subdomains &&
+        !NetworkErrorLogging.policyExpired(policy)
+      ) {
         return { policy, cacheKey };
       }
     }
@@ -335,107 +346,99 @@ export class NetworkErrorLogging {
     return {};
   }
 
-  // https://www.w3.org/TR/2023/WD-network-error-logging-20231005/#generate-a-network-error-report
+  // https://w3c.github.io/network-error-logging/#generate-a-network-error-report
   generateNELReport(aChannel) {
+    // A request must not result in a network request when offline.
+    if (Services.io.offline) {
+      return null;
+    }
+
     let { principal, key } = NetworkErrorLogging.requestOriginAndKey(aChannel);
 
-    // 1. If the result of executing the "Is origin potentially trustworthy?" algorithm on request's origin is not Potentially Trustworthy, return null.
+    // 1. If the result of executing the "Is origin potentially trustworthy?"
+    //    algorithm on request's origin is not Potentially Trustworthy, return
+    //    null.
     if (!principal.isOriginPotentiallyTrustworthy) {
       return null;
     }
-    // 2. Let origin be request's origin.
-    let origin = principal.originNoSuffix;
 
-    // 3. Let policy be the result of executing 5.1 Choose a policy for a request on request. If policy is no policy, return null.
+    // 3. Let policy be the result of executing 5.1 Choose a policy for a
+    //    request on request. If policy is no policy, return null.
     let { policy, cacheKey } = this.choosePolicyForRequest(principal, key);
     if (!policy) {
       return null;
     }
 
-    // 4. Determine the active sampling rate for this request:
-    let samplingRate = 0.0;
-    if (
-      aChannel.status == Cr.NS_OK &&
-      aChannel.responseStatus >= 200 &&
-      aChannel.responseStatus <= 299
-    ) {
-      // If request succeeded, let sampling rate be policy's successful sampling rate.
-      samplingRate = policy.successful_sampling_rate || 0.0;
-    } else {
-      // If request failed, let sampling rate be policy's failure sampling rate.
-      samplingRate = policy.successful_sampling_rate || 1.0;
-    }
+    // 4. Determine the active sampling rate for this request.
+    let succeeded = requestSucceeded(aChannel);
+    let samplingRate = succeeded
+      ? policy.successful_sampling_rate
+      : policy.failure_sampling_rate;
 
-    // 5. Decide whether or not to report on this request. Let roll be a random number between 0.0 and 1.0, inclusive. If roll ≥ sampling rate, return null.
+    // 5. Decide whether or not to report on this request.
     if (Math.random() >= samplingRate) {
       return null;
     }
 
-    // 6. Let report body be a new ECMAScript object with the following properties:
-
-    let phase = channelPhase(aChannel);
+    // 6. Let report body be a new ECMAScript object with the following
+    //    properties:
+    let type = errorType(aChannel); // TODO
+    let phase =
+      succeeded || type == "http.error"
+        ? "application"
+        : channelPhase(aChannel);
     let report_body = {
       sampling_fraction: samplingRate,
       elapsed_time: 1, // TODO
       phase,
-      type: errorType(aChannel), // TODO
+      type,
     };
 
-    // 7. If report body's phase property is not dns, append the following properties to report body:
+    // 7. If report body's phase property is not dns, append the following
+    //    properties to report body: server_ip, protocol.
     if (phase != "dns") {
-      // XXX: should we actually report server_ip?
-      // It could be used to detect the presence of a PiHole.
-      report_body.server_ip = aChannel.QueryInterface(
-        Ci.nsIHttpChannelInternal
-      ).remoteAddress;
-      report_body.protocol = aChannel.protocolVersion;
+      report_body.server_ip = remoteAddress(aChannel);
+      report_body.protocol = safeGet(() => aChannel.protocolVersion, "");
     }
 
-    // 8. If report body's phase property is not dns or connection, append the following properties to report body:
-    // referrer?
-    // method
-    // request_headers?
-    // response_headers?
-    // status_code
+    // 8. If report body's phase property is not dns or connection, append the
+    //    following properties to report body: method, status_code.
     if (phase != "dns" && phase != "connection") {
       report_body.method = aChannel.requestMethod;
-      report_body.status_code = aChannel.responseStatus;
+      report_body.status_code = responseStatus(aChannel);
     }
 
-    // 9. If origin is not equal to policy's origin, policy's subdomains flag is include, and report body's phase property is not dns, return null.
+    // 9. If origin is not equal to policy's origin, policy's subdomains flag
+    //    is include, and report body's phase property is not dns, return null.
     if (
-      origin != policy.origin &&
+      principal.originNoSuffix != policy.origin &&
       policy.subdomains &&
-      report_body.phase != "dns"
+      phase != "dns"
     ) {
       return null;
     }
 
-    // 10. If report body's phase property is not dns, and report body's server_ip property is non-empty and not equal to policy's received IP address:
-    if (phase != "dns" && report_body.server_ip != policy.ip_address) {
-      // 10.1 Set report body's phase to dns.
+    // 10. If report body's phase property is not dns, and report body's
+    //     server_ip property is non-empty and not equal to policy's received
+    //     IP address:
+    if (
+      phase != "dns" &&
+      report_body.server_ip &&
+      report_body.server_ip != policy.ip_address
+    ) {
       report_body.phase = "dns";
-      // 10.2 Set report body's type to dns.address_changed.
       report_body.type = "dns.address_changed";
-      // 10.3 Clear report body's request_headers, response_headers, status_code, and elapsed_time properties.
-      delete report_body.request_headers;
-      delete report_body.response_headers;
       delete report_body.status_code;
       delete report_body.elapsed_time;
+      delete report_body.method;
     }
 
     // 11. If policy is stale, then delete policy from the policy cache.
-    let currentDate = new Date();
-    if ((currentDate - policy.creation) / 1_000 > 172800) {
-      // Delete the policy.
+    if ((Date.now() - policy.creation) / 1_000 > STALE_POLICY_AGE_SECONDS) {
       this.policyCache.delete(cacheKey);
-
-      // XXX: should we exit here, or continue submit the report?
     }
 
-    // 12. Return report body and policy.
-
-    // https://www.w3.org/TR/2023/WD-network-error-logging-20231005/#deliver-a-network-report
+    // https://w3c.github.io/network-error-logging/#deliver-a-network-report
     // 1. Let url be request's URL.
     // 2. Clear url's fragment.
     let uriMutator = aChannel.URI.mutate().setRef("");
@@ -449,16 +452,13 @@ export class NetworkErrorLogging {
     }
     let url = uriMutator.finalize().spec;
 
-    // 4. Generate a network report given these parameters:
-    // nsINetworkErrorReport
-    let retObj = {
+    // 4. Generate a network report. nsHttpChannel queues it for delivery
+    //    through ReportDeliver.
+    return {
       body: JSON.stringify(report_body),
-      group: policy.nel.report_to,
+      group: policy.group,
       url,
     };
-
-    // nsHttpChannel will call ReportDeliver::Fetch
-    return retObj;
   }
 
   QueryInterface = ChromeUtils.generateQI([
