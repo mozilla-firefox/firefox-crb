@@ -1,0 +1,19 @@
+[package]
+name = "zipwriter"
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+rust-version.workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+crc32fast = "1"
+flate2 = "1"
+moz_task = { path = "../../../xpcom/rust/moz_task" }
+nserror = { path = "../../../xpcom/rust/nserror" }
+nsstring = { path = "../../../xpcom/rust/nsstring" }
+xpcom = { path = "../../../xpcom/rust/xpcom" }
+zipwriter_format = { path = "format" }

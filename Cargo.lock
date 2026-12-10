@@ -3114,6 +3114,7 @@ dependencies = [
  "wpf-gpu-raster",
  "xdg_alerts",
  "xpcom",
+ "zipwriter",
  "zlib-rs",
 ]
 
@@ -10057,6 +10058,26 @@ dependencies = [
  "indexmap",
  "memchr",
  "thiserror 2.0.12",
+]
+
+[[package]]
+name = "zipwriter"
+version = "0.1.0"
+dependencies = [
+ "crc32fast",
+ "flate2",
+ "moz_task",
+ "nserror",
+ "nsstring",
+ "xpcom",
+ "zipwriter_format",
+]
+
+[[package]]
+name = "zipwriter_format"
+version = "0.1.0"
+dependencies = [
+ "zip",
 ]
 
 [[package]]

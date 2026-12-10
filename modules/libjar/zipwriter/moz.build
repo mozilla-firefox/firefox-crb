@@ -16,6 +16,7 @@ UNIFIED_SOURCES += [
     "nsZipHeader.cpp",
     "nsZipWriter.cpp",
     "StreamFunctions.cpp",
+    "ZipWriterModule.cpp",
 ]
 
 XPCOM_MANIFESTS += [
@@ -30,4 +31,5 @@ SOURCE_HEADERS += [
     "nsZipHeader.h",
     "nsZipWriter.h",
     "StreamFunctions.h",
+    "ZipWriterModule.h",
 ]
