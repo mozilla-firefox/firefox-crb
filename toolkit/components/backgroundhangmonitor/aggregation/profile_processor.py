@@ -54,9 +54,6 @@ class UniqueKeyedTable:
         return self.items
 
     def inner_struct_of_arrays(self, items):
-        if len(items) == 0:
-            raise Exception("Need at least one item in array for this to work.")
-
         result = {}
         num_keys = len(self.key_names)
         for i in range(0, num_keys):
@@ -96,7 +93,7 @@ def get_default_lib(name):
     }
 
 
-def get_default_thread(name, minimal_sample_table):
+def get_default_thread(name, minimal_sample_table, process_type=None):
     strings_table = UniqueKeyedTable(lambda str: str)
     libs = UniqueKeyedTable(get_default_lib)
     func_table = UniqueKeyedTable(
@@ -161,7 +158,7 @@ def get_default_thread(name, minimal_sample_table):
         "pruneStackCache": prune_stack_cache,
         "sampleTable": sample_table,
         "stringArray": strings_table,
-        "processType": "tab" if name == "Gecko_Child" else "default",
+        "processType": process_type or ("tab" if name == "Gecko_Child" else "default"),
         "dates": UniqueKeyedTable(
             lambda date: ({
                 "date": date,
@@ -193,11 +190,13 @@ def merge_number_dicts(a, b):
 
 
 class ProfileProcessor:
-    def __init__(self, config):
+    def __init__(self, config, *, process_type=None):
         self.config = config
 
         def default_thread_closure(name):
-            return get_default_thread(name, config["use_minimal_sample_table"])
+            return get_default_thread(
+                name, config["use_minimal_sample_table"], process_type
+            )
 
         self.thread_table = UniqueKeyedTable(default_thread_closure)
         self.usage_hours_by_date = {}
