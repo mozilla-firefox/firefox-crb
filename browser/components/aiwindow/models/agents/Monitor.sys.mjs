@@ -48,6 +48,17 @@ let pageSettleDelayMs = PAGE_SETTLE_DELAY_MS;
 export function setPageSettleDelayForTesting(delayMs) {
   pageSettleDelayMs = delayMs;
 }
+// Load timeout for the one retry of a page that timed out. With the settle
+// delay, the retry gets 50s instead of the first attempt's 25s.
+export const RETRY_PAGE_LOAD_TIMEOUT_MS = 40 * 1000;
+let retryPageLoadTimeoutMs = RETRY_PAGE_LOAD_TIMEOUT_MS;
+
+/**
+ * @param {number} timeoutMs
+ */
+export function setRetryPageLoadTimeoutForTesting(timeoutMs) {
+  retryPageLoadTimeoutMs = timeoutMs;
+}
 // Cap on enabled monitors; paused monitors are not counted.
 export const TOTAL_NUM_MONITORS = 15;
 export const TOTAL_NUM_URLS_IN_MONITOR = 5;
@@ -84,6 +95,7 @@ export const MONITOR_ERROR_CODES = Object.freeze({
   MAX_GUESTS: "max_guests_reached",
   AUTH: "auth_error",
   CONTENT_EXTRACTION: "content_extraction_error",
+  PAGE_TIMEOUT: "page_timeout",
   CANCELED: "canceled",
   INTERRUPTED: "interrupted",
   MODEL: "model_error",
@@ -1014,25 +1026,59 @@ export function monitorErrorCode(error, timedOut = false) {
   return categorizeError(error);
 }
 
-async function extractMonitorPageContent(
-  urls,
-  conversation,
-  { signal = null } = {}
-) {
+async function readMonitorPages(urls, conversation, { signal, loadTimeoutMs }) {
   throwIfAborted(signal);
   const results = await withAbortSignal(
     lazy.GetPageContent.getPageContent(
-      { url_list: urls, signal, settleDelayMs: pageSettleDelayMs },
+      {
+        url_list: urls,
+        signal,
+        settleDelayMs: pageSettleDelayMs,
+        loadTimeoutMs,
+      },
       conversation
     ),
     signal
   );
   throwIfAborted(signal);
+  return results;
+}
+
+async function extractMonitorPageContent(
+  urls,
+  conversation,
+  { signal = null } = {}
+) {
+  const results = await readMonitorPages(urls, conversation, { signal });
+
+  // A page that loads slowly at times often makes it on a second, longer try.
+  const timedOutIndexes = results.flatMap((result, index) =>
+    result.timedOut ? [index] : []
+  );
+  if (timedOutIndexes.length) {
+    lazy.log.info(
+      `Retrying ${timedOutIndexes.length} watched page(s) that timed out.`
+    );
+    const retried = await readMonitorPages(
+      timedOutIndexes.map(index => urls[index]),
+      conversation,
+      { signal, loadTimeoutMs: retryPageLoadTimeoutMs }
+    );
+    timedOutIndexes.forEach((resultIndex, retryIndex) => {
+      results[resultIndex] = retried[retryIndex];
+    });
+  }
 
   // Partial failures still give the model something to check, but when no
   // page could be read (or, defensively, there were no pages at all) the run
   // must fail rather than report "not met".
   if (!results.some(result => result.ok)) {
+    if (results.length && results.every(result => result.timedOut)) {
+      throw new MonitorRunError(
+        MONITOR_ERROR_CODES.PAGE_TIMEOUT,
+        "None of the watched pages loaded in time, so this check did not run."
+      );
+    }
     throw new MonitorRunError(
       MONITOR_ERROR_CODES.CONTENT_EXTRACTION,
       "None of the watched pages could be read, so this check did not run."
