@@ -28,6 +28,7 @@
 #include "gc/Nursery-inl.h"
 #include "vm/JSObject-inl.h"
 #include "vm/NativeObject-inl.h"
+#include "vm/ObjectFlags-inl.h"
 #include "vm/Shape-inl.h"
 
 using namespace js;
@@ -700,6 +701,36 @@ class MOZ_RAII AutoSparseElementsImpl {
 #endif
 };
 
+// Sparse elements won't be stored in the shape's property map, so the object
+// flags that are based on property flags must be set explicitly for them. This
+// must happen after the Watchtower hooks, because these check isIndexed() to
+// detect the first sparse element.
+static bool SetObjectFlagsForSparseElement(JSContext* cx,
+                                           Handle<NativeObject*> obj,
+                                           PropertyFlags flags) {
+  ObjectFlags objectFlags = GetObjectFlagsForSparseElement(
+      obj->getClass(), obj->shape()->objectFlags(), flags);
+  return JSObject::setFlags(cx, obj, objectFlags);
+}
+
+static void AssertSparseElementObjectFlags(NativeObject* obj) {
+#ifdef DEBUG
+  // Check the object flags for the first MaxCount sparse elements to not slow
+  // down debug builds too much.
+  static constexpr size_t MaxCount = 8;
+
+  ObjectFlags objectFlags = obj->shape()->objectFlags();
+  size_t count = 0;
+  for (SparseElementIter iter(obj); !iter.done(); iter++) {
+    MOZ_ASSERT(GetObjectFlagsForSparseElement(obj->getClass(), objectFlags,
+                                              iter->flags()) == objectFlags);
+    if (++count >= MaxCount) {
+      break;
+    }
+  }
+#endif
+}
+
 /* static */
 bool NativeObject::addSparseElement(JSContext* cx, Handle<NativeObject*> obj,
                                     HandleId id, PropertyFlags flags,
@@ -709,14 +740,22 @@ bool NativeObject::addSparseElement(JSContext* cx, Handle<NativeObject*> obj,
 
   if (flags.isCustomDataProperty()) {
     MOZ_ASSERT(value.isUndefined());
-    return addCustomDataProperty(cx, obj, id, flags);
+    if (!addCustomDataProperty(cx, obj, id, flags)) {
+      return false;
+    }
+  } else {
+    uint32_t slot;
+    if (!addProperty(cx, obj, id, flags, &slot)) {
+      return false;
+    }
+    obj->initSlot(slot, value);
   }
 
-  uint32_t slot;
-  if (!addProperty(cx, obj, id, flags, &slot)) {
+  if (!SetObjectFlagsForSparseElement(cx, obj, flags)) {
     return false;
   }
-  obj->initSlot(slot, value);
+
+  AssertSparseElementObjectFlags(obj);
   return true;
 }
 
@@ -730,14 +769,22 @@ bool NativeObject::changeSparseElement(JSContext* cx,
 
   if (flags.isCustomDataProperty()) {
     MOZ_ASSERT(value.isUndefined());
-    return changeCustomDataPropAttributes(cx, obj, id, flags);
+    if (!changeCustomDataPropAttributes(cx, obj, id, flags)) {
+      return false;
+    }
+  } else {
+    uint32_t slot;
+    if (!changeProperty(cx, obj, id, flags, &slot)) {
+      return false;
+    }
+    obj->setSlot(slot, value);
   }
 
-  uint32_t slot;
-  if (!changeProperty(cx, obj, id, flags, &slot)) {
+  if (!SetObjectFlagsForSparseElement(cx, obj, flags)) {
     return false;
   }
-  obj->setSlot(slot, value);
+
+  AssertSparseElementObjectFlags(obj);
   return true;
 }
 
@@ -759,6 +806,7 @@ mozilla::Maybe<SparseElementInfo> NativeObject::lookupSparseElementPure(
   if (!map) {
     return mozilla::Nothing();
   }
+  MOZ_ASSERT(isIndexed());
   return mozilla::Some(SparseElementInfo(index, map->getPropertyInfo(mapIndex)));
 }
 
