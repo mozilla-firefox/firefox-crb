@@ -3,30 +3,16 @@
 
 "use strict";
 
-let win;
-let tab;
-
-add_setup(async function () {
-  ({ win, tab } = await openToolbarWindow());
-});
-
 describe("Smart actions toolbar", () => {
-  const mock = useMockEngine();
+  const page = useToolbarWindow();
   let pageUrl;
   let request;
   let button;
 
   beforeEach(async () => {
     pageUrl = newPageUrl();
-    await loadInTab(tab, pageUrl);
-    ({ request, button } = await respondWithStarter(win, mock.engine));
-  });
-
-  afterEach(() => {
-    AIWindowUI.closeSidebar(win);
-    for (const added of win.gBrowser.tabs.filter(t => t != tab)) {
-      BrowserTestUtils.removeTab(added, { skipSessionStore: true });
-    }
+    await loadInTab(page.tab, pageUrl);
+    ({ request, button } = await respondWithStarter(page));
   });
 
   const sandbox = useSandbox();
@@ -39,24 +25,28 @@ describe("Smart actions toolbar", () => {
   });
 
   it("starts a new sidebar chat about the page", async () => {
+    // A tab of its own, so the chat goes away with it.
+    const chatTab = await page.openTab(pageUrl);
     const openSidebar = sandbox.spy(AIWindowUI, "openSidebar");
     Services.fog.testResetFOG();
 
     button.click();
-    Assert.ok(button.disabled, "The button is disabled while the chat starts");
-    const { request: chatRequest } = await mock.engine.captureRequest({
+    button.click();
+    const { request: chatRequest } = await page.engine.captureRequest({
       purpose: "chat",
     });
 
     Assert.ok(
-      openSidebar.calledOnceWithExactly(win),
-      "The sidebar opens on a new chat"
+      openSidebar.calledOnceWithExactly(page.win),
+      "The sidebar opens on a new chat once, however often it's clicked"
     );
     Assert.ok(
       JSON.stringify(chatRequest).includes(STARTER),
       "The chat asks the starter"
     );
-    const sidebarBrowser = win.document.getElementById(AIWindowUI.BROWSER_ID);
+    const sidebarBrowser = page.win.document.getElementById(
+      AIWindowUI.BROWSER_ID
+    );
     const userMessage = getChatConversation(sidebarBrowser).messages.find(
       message => message.role === MESSAGE_ROLE.USER
     );
@@ -66,24 +56,18 @@ describe("Smart actions toolbar", () => {
       "The chat is about the page"
     );
     Assert.deepEqual(userMessage.content.contextMentions, [
-      { type: "currentTab", url: pageUrl, label: tab.label },
+      { type: "currentTab", url: pageUrl, label: chatTab.label },
     ]);
     Assert.equal(
       Glean.smartWindow.chatSubmit.testGetValue()?.at(-1)?.extra.submit_type,
       "toolbar",
       "The chat is recorded as submitted from the toolbar"
     );
-    await waitForAttribute(
-      button,
-      "disabled",
-      () => !button.disabled,
-      "Waiting for the button to be enabled again"
-    );
   });
 
   it("follows tab switches", async () => {
-    await BrowserTestUtils.openNewForegroundTab(win.gBrowser, OTHER_URL);
-    const other = await mock.engine.captureRequest({
+    await page.openTab(OTHER_URL);
+    const other = await page.engine.captureRequest({
       purpose: STARTER_PURPOSE,
     });
     Assert.ok(
@@ -92,58 +76,83 @@ describe("Smart actions toolbar", () => {
     );
     other.respond("Other starter");
     await waitForToolbar(
-      win,
-      () => toolbarLabels(win)[0] === "Other starter",
+      page.win,
+      () => suggestionLabels(page.win)[0] === "Other starter",
       "Waiting for the new tab's starter"
     );
 
-    await BrowserTestUtils.switchTab(win.gBrowser, tab);
-    const { request: back } = await respondWithStarter(win, mock.engine);
+    await BrowserTestUtils.switchTab(page.win.gBrowser, page.tab);
+    const { request: back } = await respondWithStarter(page);
     Assert.ok(
       JSON.stringify(back).includes(pageUrl),
       "Switching back requests the first tab's page"
     );
     Assert.deepEqual(
-      toolbarLabels(win),
+      suggestionLabels(page.win),
       [STARTER],
       "Shows the first tab's starter again"
     );
   });
 
+  describe("with a prompt", () => {
+    // Unlike the starters, a prompt's request fails when the model does, and
+    // answers after it was aborted.
+    usePrefs([[PROMPT_PREF, "Suggest for {url}"]]);
+
+    it("cancels the request for a page it leaves", async () => {
+      const stale = await page.engine.captureRequest({ purpose: "chat" });
+
+      await loadInTab(page.tab, OTHER_URL);
+
+      Assert.throws(
+        () => stale.respond(JSON.stringify({ actions: [] })),
+        /Could not find a request/,
+        "The model request was canceled"
+      );
+      const { respond } = await page.engine.captureRequest({ purpose: "chat" });
+      respond(JSON.stringify({ actions: [] }));
+      await waitForToolbar(
+        page.win,
+        () => !isToolbarShown(page.win),
+        "Waiting for the toolbar to hide"
+      );
+    });
+  });
+
   it("hides when there are no starters", async () => {
-    await loadInTab(tab, OTHER_URL);
-    const { respond } = await mock.engine.captureRequest({
+    await loadInTab(page.tab, OTHER_URL);
+    const { respond } = await page.engine.captureRequest({
       purpose: STARTER_PURPOSE,
     });
     Assert.ok(
-      win.document.querySelector(
+      page.win.document.querySelector(
         `#${TOOLBAR_ID} [data-l10n-id="smart-actions-loading"]`
       ),
       "Shows the loading text"
     );
     respond("");
     await waitForToolbar(
-      win,
-      () => !isToolbarShown(win),
+      page.win,
+      () => !isToolbarShown(page.win),
       "Waiting for the toolbar to hide"
     );
   });
 
   it("ignores starters for a page it has left", async () => {
-    await loadInTab(tab, OTHER_URL);
-    const stale = await mock.engine.captureRequest({
+    await loadInTab(page.tab, OTHER_URL);
+    const stale = await page.engine.captureRequest({
       purpose: STARTER_PURPOSE,
     });
     Assert.ok(
       JSON.stringify(stale.request).includes(OTHER_URL),
       "The first request is for the page being left"
     );
-    await loadInTab(tab, pageUrl);
+    await loadInTab(page.tab, pageUrl);
     stale.respond("Stale starter");
 
-    await respondWithStarter(win, mock.engine);
+    await respondWithStarter(page);
     Assert.deepEqual(
-      toolbarLabels(win),
+      suggestionLabels(page.win),
       [STARTER],
       "Only the current page's starter shows"
     );
