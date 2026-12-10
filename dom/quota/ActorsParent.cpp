@@ -4140,6 +4140,17 @@ QuotaManager::GetOrCreateTemporaryOriginDirectory(
   return std::move(directory);
 }
 
+Result<nsCOMPtr<nsIFile>, nsresult> QuotaManager::GetOrCreateOriginDirectory(
+    const OriginMetadata& aOriginMetadata) {
+  AssertIsOnIOThread();
+
+  if (aOriginMetadata.mPersistenceType == PERSISTENCE_TYPE_PERSISTENT) {
+    QM_TRY_RETURN(GetOriginDirectory(aOriginMetadata));
+  }
+
+  QM_TRY_RETURN(GetOrCreateTemporaryOriginDirectory(aOriginMetadata));
+}
+
 Result<Ok, nsresult> QuotaManager::EnsureTemporaryOriginDirectoryCreated(
     const OriginMetadata& aOriginMetadata) {
   QM_TRY_RETURN(GetOrCreateTemporaryOriginDirectory(aOriginMetadata)
@@ -8121,6 +8132,18 @@ QuotaManager::EnsureTemporaryClientIsInitialized(
   QM_TRY_UNWRAP(bool created, EnsureDirectory(*directory));
 
   return std::pair(std::move(directory), created);
+}
+
+Result<std::pair<nsCOMPtr<nsIFile>, bool>, nsresult>
+QuotaManager::EnsureClientIsInitialized(const ClientMetadata& aClientMetadata) {
+  AssertIsOnIOThread();
+
+  if (aClientMetadata.mPersistenceType == PERSISTENCE_TYPE_PERSISTENT) {
+    QM_TRY_RETURN(EnsurePersistentClientIsInitialized(aClientMetadata));
+  }
+
+  QM_TRY_RETURN(EnsureTemporaryClientIsInitialized(
+      aClientMetadata, /* aCreateIfNonExistent */ true));
 }
 
 RefPtr<BoolPromise> QuotaManager::InitializeTemporaryStorage() {

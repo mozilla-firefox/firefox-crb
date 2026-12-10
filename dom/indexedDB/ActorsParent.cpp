@@ -15991,17 +15991,8 @@ nsresult OpenDatabaseOp::DoDatabaseWork() {
   QuotaManager* const quotaManager = QuotaManager::Get();
   MOZ_ASSERT(quotaManager);
 
-  QM_TRY_INSPECT(
-      const auto& dbDirectory,
-      ([persistenceType, &quotaManager,
-        this]() -> mozilla::Result<nsCOMPtr<nsIFile>, nsresult> {
-        if (persistenceType == PERSISTENCE_TYPE_PERSISTENT) {
-          QM_TRY_RETURN(quotaManager->GetOriginDirectory(mOriginMetadata));
-        }
-
-        QM_TRY_RETURN(
-            quotaManager->GetOrCreateTemporaryOriginDirectory(mOriginMetadata));
-      }()));
+  QM_TRY_INSPECT(const auto& dbDirectory,
+                 quotaManager->GetOrCreateOriginDirectory(mOriginMetadata));
 
   QM_TRY(MOZ_TO_RESULT(
       dbDirectory->Append(NS_LITERAL_STRING_FROM_CSTRING(IDB_DIRECTORY_NAME))));
@@ -17605,16 +17596,8 @@ nsresult GetDatabasesOp::DoDatabaseWork() {
   }
 
   // XXX Is this really needed ?
-  QM_TRY(([&quotaManager,
-           this]() -> mozilla::Result<nsCOMPtr<nsIFile>, nsresult> {
-    if (mPersistenceType == PERSISTENCE_TYPE_PERSISTENT) {
-      QM_TRY_RETURN(quotaManager->GetOriginDirectory(mOriginMetadata));
-    }
-
-    QM_TRY_RETURN(
-        quotaManager->GetOrCreateTemporaryOriginDirectory(mOriginMetadata));
-  }()
-                          .map([](const auto& res) { return Ok{}; })));
+  QM_TRY(quotaManager->GetOrCreateOriginDirectory(mOriginMetadata)
+             .map([](const auto& res) { return Ok{}; }));
 
   {
     QM_TRY_INSPECT(const bool& exists,
@@ -17625,20 +17608,11 @@ nsresult GetDatabasesOp::DoDatabaseWork() {
     }
   }
 
-  QM_TRY_INSPECT(
-      const auto& clientDirectory,
-      ([&quotaManager, this]()
-           -> mozilla::Result<std::pair<nsCOMPtr<nsIFile>, bool>, nsresult> {
-        if (mPersistenceType == PERSISTENCE_TYPE_PERSISTENT) {
-          QM_TRY_RETURN(quotaManager->EnsurePersistentClientIsInitialized(
-              ClientMetadata{mOriginMetadata, Client::IDB}));
-        }
-
-        QM_TRY_RETURN(quotaManager->EnsureTemporaryClientIsInitialized(
-            ClientMetadata{mOriginMetadata, Client::IDB},
-            /* aCreateIfNonExistent */ true));
-      }()
-                  .map([](const auto& res) { return res.first; })));
+  QM_TRY_INSPECT(const auto& clientDirectory,
+                 quotaManager
+                     ->EnsureClientIsInitialized(
+                         ClientMetadata{mOriginMetadata, Client::IDB})
+                     .map([](const auto& res) { return res.first; }));
 
   QM_TRY_INSPECT(
       (const auto& [subdirsToProcess, databaseFilenames]),
