@@ -94,8 +94,8 @@ const API_FILES = {
   }),
 };
 
-function widgetJSON({ name = NAME, prompt = PROMPT, ...extra } = {}) {
-  return JSON.stringify({ name, prompt, ...extra });
+function manifestJSON({ name = NAME, prompt = PROMPT, ...extra } = {}) {
+  return JSON.stringify({ name, description: prompt, ...extra });
 }
 
 async function stage(files) {
@@ -107,7 +107,7 @@ async function stage(files) {
 }
 
 function writePackage({ files = FILES, ...widget } = {}) {
-  return stage({ ...files, "widget.json": widgetJSON(widget) });
+  return stage({ ...files, "manifest.json": manifestJSON(widget) });
 }
 
 async function install(widget) {
@@ -678,7 +678,7 @@ add_task(async function test_invalid_store_entries_are_dropped() {
       ),
     });
     for (let badId of withPackage) {
-      await writeZip(badId, { ...FILES, "widget.json": widgetJSON() });
+      await writeZip(badId, { ...FILES, "manifest.json": manifestJSON() });
     }
   });
   Assert.equal(
@@ -718,16 +718,16 @@ add_task(async function test_the_name_and_prompt_come_from_the_store() {
   let id = await install();
   for (let [label, files] of [
     [
-      "Rewritten widget.json",
+      "Rewritten manifest.json",
       {
         ...FILES,
-        "widget.json": widgetJSON({
+        "manifest.json": manifestJSON({
           name: "Rewritten widget",
           prompt: "A rewritten widget",
         }),
       },
     ],
-    ["No widget.json", FILES],
+    ["No manifest.json", FILES],
   ]) {
     await restart(() => writeZip(id, files));
     let { extension } = WebExtensionPolicy.getByID(id) ?? {};
@@ -899,8 +899,7 @@ add_task(async function test_package_limits_at_rest() {
   await restart(() =>
     writeZip(id, {
       ...FILES,
-      "widget.json": widgetJSON({ permissions: ["tabs"] }),
-      "manifest.json": JSON.stringify({ permissions: ["tabs"] }),
+      "manifest.json": manifestJSON({ permissions: ["tabs"] }),
     })
   );
   let policy = WebExtensionPolicy.getByID(id);
@@ -920,16 +919,22 @@ add_task(async function test_install_checks_the_package() {
   AddonManager.addAddonListener(listener);
   try {
     for (let [label, files, error] of [
-      ["No widget.json", FILES, /NS_ERROR_FILE_NOT_FOUND/],
+      ["No manifest.json", FILES, /NS_ERROR_FILE_NOT_FOUND/],
       [
         "No name",
-        { ...FILES, "widget.json": JSON.stringify({ prompt: PROMPT }) },
-        /invalid widget\.json/,
+        {
+          ...FILES,
+          "manifest.json": JSON.stringify({ description: PROMPT }),
+        },
+        /invalid manifest\.json/,
       ],
       [
-        "Prompt not a string",
-        { ...FILES, "widget.json": JSON.stringify({ name: NAME, prompt: 1 }) },
-        /invalid widget\.json/,
+        "Description not a string",
+        {
+          ...FILES,
+          "manifest.json": JSON.stringify({ name: NAME, description: 1 }),
+        },
+        /invalid manifest\.json/,
       ],
     ]) {
       await Assert.rejects(
@@ -1037,7 +1042,7 @@ async function outsidePackage() {
   );
   registerCleanupFunction(() => IOUtils.remove(path, { ignoreAbsent: true }));
   let file = ExtensionTestCommon.generateZipFile(
-    { ...FILES, "widget.json": widgetJSON() },
+    { ...FILES, "manifest.json": manifestJSON() },
     "generated-widget.zip"
   );
   await IOUtils.move(file.path, path);
