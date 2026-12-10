@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import mozilla.components.service.fxa.manager.FxaAccountManager
 import org.mozilla.fenix.R
 import org.mozilla.fenix.databinding.FragmentSignOutBinding
+import org.mozilla.fenix.ext.awaitReady
 import org.mozilla.fenix.ext.requireComponents
 import org.mozilla.fenix.ext.runIfFragmentIsAttached
 import org.mozilla.fenix.theme.FirefoxTheme
@@ -94,9 +95,11 @@ class SignOutFragment : AppCompatDialogFragment() {
     }
 
     private fun signOut() {
+        val backgroundServices = requireComponents.backgroundServices
         lifecycleScope
             .launch {
-                requireComponents.backgroundServices.accountAbnormalities.userRequestedLogout()
+                backgroundServices.accountManagerAvailableQueue.awaitReady()
+                backgroundServices.accountAbnormalities.userRequestedLogout()
                 accountManager.logout()
             }
             .invokeOnCompletion {
