@@ -145,6 +145,13 @@ interface TestFunctions {
   boolean staticAndNonStaticOverload();
   static boolean staticAndNonStaticOverload(optional unsigned long foo);
 
+  static DOMString unionOverload(optional long? arg = null);
+  static DOMString unionOverload((object or DOMString) arg);
+  static DOMString nullableUnionOverload(DOMString arg);
+  static DOMString nullableUnionOverload((object or long)? arg);
+  static DOMString booleanOrLongOverload(DOMString arg);
+  static DOMString booleanOrLongOverload((long or boolean) arg);
+
   [ChromeOnly, NewObject]
   static TestChromeOnlyInterface createTestChromeOnlyInterface();
 };

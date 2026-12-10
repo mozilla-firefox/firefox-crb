@@ -1,0 +1,45 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Test for overload resolution with a union distinguishing argument</title>
+  <script src="/tests/SimpleTest/SimpleTest.js"></script>
+  <link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css"/>
+</head>
+<body>
+<script>
+  /* global TestFunctions */
+
+  add_task(async function push_pref() {
+    await SpecialPowers.pushPrefEnv({set: [["dom.expose_test_interfaces", true]]});
+  });
+
+  add_task(function testUnionAgainstNullableNumeric() {
+    is(TestFunctions.unionOverload(), "long:null", "no argument");
+    is(TestFunctions.unionOverload(undefined), "long:null", "undefined");
+    is(TestFunctions.unionOverload(null), "long:null", "null");
+    is(TestFunctions.unionOverload(5), "long:5", "number");
+    is(TestFunctions.unionOverload("abc"), "string:abc", "string");
+    is(TestFunctions.unionOverload(true), "string:true", "boolean");
+    is(TestFunctions.unionOverload(5n), "string:5", "BigInt");
+    is(TestFunctions.unionOverload({}), "object", "object");
+  });
+
+  add_task(function testNullableUnion() {
+    is(TestFunctions.nullableUnionOverload(null), "null", "null");
+    is(TestFunctions.nullableUnionOverload(undefined), "null", "undefined");
+    is(TestFunctions.nullableUnionOverload(5), "long:5", "number");
+    is(TestFunctions.nullableUnionOverload({}), "object", "object");
+    is(TestFunctions.nullableUnionOverload("abc"), "string:abc", "string");
+    is(TestFunctions.nullableUnionOverload(true), "string:true", "boolean");
+  });
+
+  add_task(function testBooleanOrLongUnion() {
+    is(TestFunctions.booleanOrLongOverload(true), "boolean:true", "boolean");
+    is(TestFunctions.booleanOrLongOverload(5), "long:5", "number");
+    is(TestFunctions.booleanOrLongOverload("abc"), "string:abc", "string");
+    is(TestFunctions.booleanOrLongOverload(null), "string:null", "null");
+  });
+</script>
+</body>
+</html>

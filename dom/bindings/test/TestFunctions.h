@@ -118,6 +118,21 @@ class TestFunctions : public NonRefcountedDOMObject {
     return true;
   }
 
+  static void UnionOverload(GlobalObject& aGlobal,
+                            const Nullable<int32_t>& aArg, nsAString& aRetVal);
+  static void UnionOverload(GlobalObject& aGlobal, const ObjectOrString& aArg,
+                            nsAString& aRetVal);
+  static void NullableUnionOverload(GlobalObject& aGlobal,
+                                    const nsAString& aArg, nsAString& aRetVal);
+  static void NullableUnionOverload(GlobalObject& aGlobal,
+                                    const Nullable<ObjectOrLong>& aArg,
+                                    nsAString& aRetVal);
+  static void BooleanOrLongOverload(GlobalObject& aGlobal,
+                                    const nsAString& aArg, nsAString& aRetVal);
+  static void BooleanOrLongOverload(GlobalObject& aGlobal,
+                                    const LongOrBoolean& aArg,
+                                    nsAString& aRetVal);
+
   static already_AddRefed<TestChromeOnlyInterface>
   CreateTestChromeOnlyInterface(GlobalObject& aGlobal);
 

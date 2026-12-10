@@ -9,6 +9,7 @@
 #include "mozilla/dom/BindingUtils.h"
 #include "mozilla/dom/Document.h"
 #include "mozilla/dom/TestFunctionsBinding.h"
+#include "mozilla/dom/UnionTypes.h"
 #include "mozilla/dom/WindowBinding.h"
 #include "mozilla/dom/WrapperCachedNonISupportsTestInterface.h"
 #include "nsComponentManagerUtils.h"
@@ -304,6 +305,75 @@ TestFunctions::WrapperCachedNonISupportsObject() {
         new WrapperCachedNonISupportsTestInterface();
   }
   return mWrapperCachedNonISupportsTestInterface;
+}
+
+/* static */
+void TestFunctions::UnionOverload(GlobalObject& aGlobal,
+                                  const Nullable<int32_t>& aArg,
+                                  nsAString& aRetVal) {
+  if (aArg.IsNull()) {
+    aRetVal.AssignLiteral("long:null");
+    return;
+  }
+  aRetVal.AssignLiteral("long:");
+  aRetVal.AppendInt(aArg.Value());
+}
+
+/* static */
+void TestFunctions::UnionOverload(GlobalObject& aGlobal,
+                                  const ObjectOrString& aArg,
+                                  nsAString& aRetVal) {
+  if (aArg.IsObject()) {
+    aRetVal.AssignLiteral("object");
+    return;
+  }
+  aRetVal.AssignLiteral("string:");
+  aRetVal.Append(aArg.GetAsString());
+}
+
+/* static */
+void TestFunctions::NullableUnionOverload(GlobalObject& aGlobal,
+                                          const nsAString& aArg,
+                                          nsAString& aRetVal) {
+  aRetVal.AssignLiteral("string:");
+  aRetVal.Append(aArg);
+}
+
+/* static */
+void TestFunctions::NullableUnionOverload(GlobalObject& aGlobal,
+                                          const Nullable<ObjectOrLong>& aArg,
+                                          nsAString& aRetVal) {
+  if (aArg.IsNull()) {
+    aRetVal.AssignLiteral("null");
+    return;
+  }
+  if (aArg.Value().IsObject()) {
+    aRetVal.AssignLiteral("object");
+    return;
+  }
+  aRetVal.AssignLiteral("long:");
+  aRetVal.AppendInt(aArg.Value().GetAsLong());
+}
+
+/* static */
+void TestFunctions::BooleanOrLongOverload(GlobalObject& aGlobal,
+                                          const nsAString& aArg,
+                                          nsAString& aRetVal) {
+  aRetVal.AssignLiteral("string:");
+  aRetVal.Append(aArg);
+}
+
+/* static */
+void TestFunctions::BooleanOrLongOverload(GlobalObject& aGlobal,
+                                          const LongOrBoolean& aArg,
+                                          nsAString& aRetVal) {
+  if (aArg.IsBoolean()) {
+    aRetVal.AssignLiteral(aArg.GetAsBoolean() ? "boolean:true"
+                                              : "boolean:false");
+    return;
+  }
+  aRetVal.AssignLiteral("long:");
+  aRetVal.AppendInt(aArg.GetAsLong());
 }
 
 /* static */
