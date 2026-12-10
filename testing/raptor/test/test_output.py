@@ -555,6 +555,24 @@ def test_parse_youtube_playback(mock_log):
     ]
 
 
+def test_parse_youtube_playback_logs_subtest_alerting_once_per_subtest(mock_log):
+    cycle = [
+        {"PlaybackPerf.H264.1080p30@1X": {"droppedFrames": 2, "decodedFrames": 100}}
+    ]
+    test = bench({"youtube-playback-h264": [cycle, cycle, cycle]})
+    out = make_output(subtest_alert_on=["H264.1080p30@1X_dropped_frames"])
+    out.parseYoutubePlaybackPerformanceOutput(test)
+    alert_logs = [
+        c.args[0]
+        for c in mock_log.info.call_args_list
+        if "turning on subtest alerting" in c.args[0]
+    ]
+    assert alert_logs == [
+        "turning on subtest alerting for measurement type: "
+        "H264.1080p30@1X_dropped_frames"
+    ]
+
+
 def test_parse_youtube_playback_no_measurements():
     """Check that the YouTube parser raises when no playback measurements exist."""
     with pytest.raises(Exception, match="No measurements found"):
@@ -915,6 +933,25 @@ def test_browsertime_summarize_pageload():
     assert subs["cpuTime"]["unit"] == "ms"
     assert subs["powerUsage"]["unit"] == "uWh"
     assert subs["loadtime"]["unit"] == "ms"
+
+
+def test_browsertime_summarize_logs_subtest_alerting_once_across_page_cycles(
+    mock_log,
+):
+    tests = [bt_test(measurements={"fcp": [v], "loadtime": [v]}) for v in (1, 2, 3)]
+    out = make_output(BrowsertimeOutput, results=tests, subtest_alert_on=["fcp"])
+    out.summarize(["browsertime-tp6"])
+    alert_logs = [
+        c.args[0]
+        for c in mock_log.info.call_args_list
+        if "subtest alerting" in c.args[0]
+    ]
+    assert alert_logs == [
+        "turning on subtest alerting for measurement type: fcp",
+        "turning off subtest alerting for measurement type: loadtime",
+    ]
+    subs = {s["name"]: s for s in out.summarized_results["suites"][0]["subtests"]}
+    assert subs["fcp"]["replicates"] == [1, 2, 3]
 
 
 def test_browsertime_summarize_alt_method_failure_is_ignored(monkeypatch):

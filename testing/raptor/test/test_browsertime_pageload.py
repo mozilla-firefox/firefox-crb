@@ -201,5 +201,31 @@ def test_visual_metrics_dropped_with_skipped_cycle():
     assert bt_result["measurements"]["SpeedIndex"] == [10, 12]
 
 
+def test_summarize_test_logs_subtest_alerting_once_across_page_cycles():
+    support = _support()
+    support.subtest_alert_on = ["fcp"]
+    suite = {"subtests": {}, "extraOptions": ["warm"]}
+    support.add_additional_metrics = mock.Mock()
+    with mock.patch("browsertime_pageload.LOG") as log:
+        for value in (100, 110, 120):
+            support.summarize_test(
+                {
+                    "subtest_lower_is_better": True,
+                    "alert_threshold": 2.0,
+                    "subtest_unit": "ms",
+                    "measurements": {"fcp": [value], "loadtime": [value * 2]},
+                },
+                suite,
+            )
+    assert [c.args[0] for c in log.info.call_args_list] == [
+        "turning on subtest alerting for measurement type: fcp",
+        "turning off subtest alerting for measurement type: loadtime",
+    ]
+    assert suite["subtests"]["fcp"]["replicates"] == [100, 110, 120]
+    assert suite["subtests"]["fcp"]["shouldAlert"] is True
+    assert suite["subtests"]["loadtime"]["replicates"] == [200, 220, 240]
+    assert suite["subtests"]["loadtime"]["shouldAlert"] is False
+
+
 if __name__ == "__main__":
     mozunit.main()

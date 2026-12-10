@@ -860,14 +860,13 @@ class PerftestOutput(metaclass=ABCMeta):
                     "lowerIsBetter": lower_is_better,
                     "replicates": [],
                 }
-
-            _subtests[name]["replicates"].append(value)
-            if self.subtest_alert_on is not None:
-                if name in self.subtest_alert_on:
+                if self.subtest_alert_on is not None and name in self.subtest_alert_on:
                     LOG.info(
                         f"turning on subtest alerting for measurement type: {name}"
                     )
                     _subtests[name]["shouldAlert"] = True
+
+            _subtests[name]["replicates"].append(value)
 
         failed_tests = []
         for pagecycle in data:
@@ -1947,13 +1946,14 @@ class BrowsertimeOutput(PerftestOutput):
                     "parsing will need to be added for this specific test."
                 )
                 for measurement_name, replicates in test["measurements"].items():
-                    new_subtest = _process_measurements(measurement_name, replicates)
-                    if measurement_name not in suite["subtests"]:
-                        suite["subtests"][measurement_name] = new_subtest
-                    else:
+                    if measurement_name in suite["subtests"]:
                         suite["subtests"][measurement_name]["replicates"].extend(
-                            new_subtest["replicates"]
+                            replicates
                         )
+                        continue
+                    suite["subtests"][measurement_name] = _process_measurements(
+                        measurement_name, replicates
+                    )
 
             elif "benchmark" in test["type"]:
                 subtests = None

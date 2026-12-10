@@ -116,14 +116,13 @@ class BenchmarkSupport(PageloadSupport):
                     "lowerIsBetter": lower_is_better,
                     "replicates": [],
                 }
-
-            _subtests[name]["replicates"].append(value)
-            if self.subtest_alert_on is not None:
-                if name in self.subtest_alert_on:
+                if self.subtest_alert_on is not None and name in self.subtest_alert_on:
                     LOG.info(
                         f"turning on subtest alerting for measurement type: {name}"
                     )
                     _subtests[name]["shouldAlert"] = True
+
+            _subtests[name]["replicates"].append(value)
 
         for pagecycle in data:
             for _sub, _value in pagecycle[0].items():

@@ -259,15 +259,12 @@ class PageloadSupport(BasePythonSupport):
 
     def summarize_test(self, test, suite, **kwargs):
         for measurement_name, replicates in test["measurements"].items():
-            new_subtest = self._process_measurements(
+            if measurement_name in suite["subtests"]:
+                suite["subtests"][measurement_name]["replicates"].extend(replicates)
+                continue
+            suite["subtests"][measurement_name] = self._process_measurements(
                 suite, test, measurement_name, replicates
             )
-            if measurement_name not in suite["subtests"]:
-                suite["subtests"][measurement_name] = new_subtest
-            else:
-                suite["subtests"][measurement_name]["replicates"].extend(
-                    new_subtest["replicates"]
-                )
 
         # Handle chimeras here, by default the add_additional_metrics
         # parses for all the results together regardless of cold/warm
