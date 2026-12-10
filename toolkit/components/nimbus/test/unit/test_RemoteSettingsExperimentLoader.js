@@ -359,7 +359,7 @@ add_task(async function testUpdateIfAiPrefChanges() {
     }
   );
 
-  const { cleanup, manager } = await NimbusTestUtils.setupTest({
+  const { cleanup, loader, manager } = await NimbusTestUtils.setupTest({
     experiments: [experiment, rollout],
     migrationState: NimbusTestUtils.migrationState.LATEST,
   });
@@ -376,7 +376,7 @@ add_task(async function testUpdateIfAiPrefChanges() {
     const updatedPromise = promiseEnrollmentsUpdated();
     Services.prefs.setStringPref(AI_FEATURES_ENABLED_PREF, BLOCKED);
     await updatedPromise;
-    await ExperimentAPI._rsLoader.finishedUpdating();
+    await loader.withUpdateLock(() => {});
 
     const experimentEnrollment = manager.store.get(experiment.slug);
     Assert.ok(!experimentEnrollment.active, "Experiment no longer active");
@@ -392,7 +392,7 @@ add_task(async function testUpdateIfAiPrefChanges() {
     const updatedPromise = promiseEnrollmentsUpdated();
     Services.prefs.setStringPref(AI_FEATURES_ENABLED_PREF, AVAILABLE);
     await updatedPromise;
-    await ExperimentAPI._rsLoader.finishedUpdating();
+    await loader.withUpdateLock(() => {});
 
     const experimentEnrollment = manager.store.get(experiment.slug);
     Assert.ok(!experimentEnrollment.active, "Experiment is not active");

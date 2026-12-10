@@ -224,6 +224,8 @@ export const ExperimentAPI = new (class {
     ChromeUtils.defineLazyGetter(this, "_remoteSettingsClient", function () {
       return lazy.RemoteSettings(lazy.COLLECTION_ID);
     });
+
+    this.#computeEnabled();
   }
 
   /**
@@ -777,7 +779,6 @@ export const ExperimentAPI = new (class {
     if (!this.studiesEnabled && !this.rolloutsEnabled) {
       return;
     }
-    await this._rsLoader.finishedUpdating();
     await this._rsLoader.updateRecipes(trigger, {
       onlyFeatureIds: new Set(featureIds),
     });
@@ -814,6 +815,14 @@ export const ExperimentAPI = new (class {
     const timestamps = this.#firstStartupTimestamps;
     this.#firstStartupTimestamps = null;
     return timestamps;
+  }
+
+  async finishedFirstUpdateIfEnabled() {
+    if (!this.enabled) {
+      return;
+    }
+
+    await this._rsLoader.finishedFirstUpdateIfEnabled();
   }
 })();
 

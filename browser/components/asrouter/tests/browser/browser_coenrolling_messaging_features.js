@@ -33,8 +33,8 @@ add_task(async function testCoenrollingMessagingFeatures() {
   const sandbox = sinon.createSandbox();
   await ASRouter.waitForInitialized;
   await ASRouter._updateMessageProviders();
-  await ExperimentAPI._rsLoader.finishedUpdating();
   await ExperimentAPI.ready();
+  await ExperimentAPI.finishedFirstUpdateIfEnabled();
 
   Assert.strictEqual(
     ExperimentAPI.manager.store.getAllActiveExperiments().length,
@@ -275,8 +275,8 @@ add_task(async function testNonCoenrollingMessagingFeatures() {
   const sandbox = sinon.createSandbox();
   await ASRouter.waitForInitialized;
   await ASRouter._updateMessageProviders();
-  await ExperimentAPI._rsLoader.finishedUpdating();
   await ExperimentAPI.ready();
+  await ExperimentAPI.finishedFirstUpdateIfEnabled();
 
   Assert.strictEqual(
     ExperimentAPI.manager.store.getAllActiveExperiments().length,
