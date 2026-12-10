@@ -193,30 +193,169 @@ describe("Before first run completes", () => {
     });
 
     it("shows first run in a new Smart Window", async () => {
+      const hasAccess = sinon.stub(AuthProvider, "hasAccess").resolves(false);
       const newWindowPromise = BrowserTestUtils.waitForNewWindow({
         url: FIRSTRUN_URL,
       });
 
-      await AIWindow.launchWindow(gBrowser.selectedBrowser, true);
-      const newWindow = await newWindowPromise;
+      let newWindow;
+      try {
+        await AIWindow.launchWindow(gBrowser.selectedBrowser, true);
+        newWindow = await newWindowPromise;
 
-      Assert.equal(
-        newWindow.gBrowser.selectedBrowser.currentURI.spec,
-        FIRSTRUN_URL,
-        "launchWindow with openNewWindow=true should load firstrun.html when firstrun not completed"
+        Assert.equal(
+          newWindow.gBrowser.selectedBrowser.currentURI.spec,
+          FIRSTRUN_URL,
+          "launchWindow with openNewWindow=true should load firstrun.html when firstrun not completed"
+        );
+        Assert.equal(
+          newWindow.gBrowser.tabs.length,
+          1,
+          "First run loads in the new window's existing tab"
+        );
+        await waitForAttribute(
+          newWindow.document.documentElement,
+          "ai-window",
+          () => newWindow.document.documentElement.hasAttribute("ai-window"),
+          "Wait for the new window to become a Smart Window"
+        );
+        Assert.ok(
+          newWindow.document.documentElement.hasAttribute("ai-window"),
+          "New window should be in AI Window mode"
+        );
+      } finally {
+        hasAccess.restore();
+        if (newWindow) {
+          await BrowserTestUtils.closeWindow(newWindow);
+        }
+      }
+    });
+  });
+
+  describe("launching a new window without access", () => {
+    let sb;
+    let hasAccess;
+    let maybeSignIn;
+    let newWindow;
+
+    beforeEach(() => {
+      sb = sinon.createSandbox();
+      hasAccess = sb.stub(AuthProvider, "hasAccess").resolves(false);
+      maybeSignIn = sb.stub(AuthProvider, "maybeSignIn");
+    });
+
+    afterEach(async () => {
+      sb.restore();
+      if (newWindow && !newWindow.closed) {
+        await BrowserTestUtils.closeWindow(newWindow);
+      }
+      newWindow = null;
+    });
+
+    it("closes the new window when the user declines", async () => {
+      // Hold the sign-in result until the new window is ready, so the window
+      // isn't closed while waitForNewWindow is still waiting for activation.
+      const signIn = Promise.withResolvers();
+      maybeSignIn.returns(signIn.promise);
+      const newWindowPromise = BrowserTestUtils.waitForNewWindow();
+
+      const launchPromise = AIWindow.launchWindow(
+        gBrowser.selectedBrowser,
+        true,
+        "menu"
       );
-      await waitForAttribute(
-        newWindow.document.documentElement,
-        "ai-window",
-        () => newWindow.document.documentElement.hasAttribute("ai-window"),
-        "Wait for the new window to become a Smart Window"
+      newWindow = await newWindowPromise;
+      signIn.resolve(false);
+      const launched = await launchPromise;
+
+      Assert.ok(hasAccess.called, "Access was checked");
+      Assert.ok(maybeSignIn.calledOnce, "Sign-in was attempted");
+      Assert.ok(!launched, "launchWindow resolves to false");
+      await TestUtils.waitForCondition(
+        () => newWindow.closed,
+        "The new window is closed"
+      );
+      Assert.ok(!window.closed, "The opener window stays open");
+    });
+
+    it("closes the new window when the user declines the ToU modal", async () => {
+      const { ToUSpotlight } = ChromeUtils.importESModule(
+        "moz-src:///browser/components/aiwindow/ui/modules/ToUSpotlight.sys.mjs"
+      );
+      maybeSignIn.callsFake(browser => ToUSpotlight.show(browser));
+      const newWindowPromise = BrowserTestUtils.waitForNewWindow();
+      const dialogPromise = BrowserTestUtils.promiseAlertDialog(
+        null,
+        "chrome://browser/content/spotlight.html",
+        {
+          isSubDialog: true,
+          callback: async dialogWin => {
+            newWindow = await newWindowPromise;
+            await TestUtils.waitForCondition(
+              () => dialogWin.document.querySelector("button.secondary"),
+              "The decline button is ready"
+            );
+            dialogWin.document.querySelector("button.secondary").click();
+          },
+        }
       );
       Assert.ok(
-        newWindow.document.documentElement.hasAttribute("ai-window"),
-        "New window should be in AI Window mode"
+        !(await AIWindow.launchWindow(gBrowser.selectedBrowser, true, "menu")),
+        "Launch resolves to false"
+      );
+      await dialogPromise;
+      await TestUtils.waitForCondition(
+        () => newWindow.closed,
+        "The declined window closes"
+      );
+    });
+
+    it("keeps the window after cancellation when a tab was added", async () => {
+      const signIn = Promise.withResolvers();
+      maybeSignIn.returns(signIn.promise);
+      const newWindowPromise = BrowserTestUtils.waitForNewWindow();
+      const launchPromise = AIWindow.launchWindow(
+        gBrowser.selectedBrowser,
+        true,
+        "menu"
+      );
+      newWindow = await newWindowPromise;
+      await TestUtils.waitForCondition(
+        () => maybeSignIn.calledOnce,
+        "Sign-in has started"
+      );
+      await BrowserTestUtils.openNewForegroundTab(
+        newWindow.gBrowser,
+        "https://example.com/"
       );
 
-      await BrowserTestUtils.closeWindow(newWindow);
+      signIn.resolve(false);
+      Assert.ok(!(await launchPromise), "Launch resolves to false");
+      Assert.ok(!newWindow.closed, "The user's window stays open");
+      Assert.equal(
+        newWindow.gBrowser.selectedBrowser.currentURI.spec,
+        "https://example.com/",
+        "The user's page is preserved"
+      );
+    });
+
+    it("keeps the new window classic when sign-in throws", async () => {
+      maybeSignIn.rejects(new Error("sign-in failed"));
+      const newWindowPromise = BrowserTestUtils.waitForNewWindow();
+
+      const launched = await AIWindow.launchWindow(
+        gBrowser.selectedBrowser,
+        true,
+        "menu"
+      );
+      newWindow = await newWindowPromise;
+
+      Assert.ok(!launched, "launchWindow resolves to false");
+      Assert.ok(!newWindow.closed, "The new window stays open");
+      Assert.ok(
+        !newWindow.document.documentElement.hasAttribute("ai-window"),
+        "The new window stays classic"
+      );
     });
   });
 
