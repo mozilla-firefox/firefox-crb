@@ -7,6 +7,7 @@
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   CreditCard: "resource://gre/modules/CreditCard.sys.mjs",
+  CreditCardRecord: "resource://gre/modules/shared/CreditCardRecord.sys.mjs",
   FormAutofill: "resource://autofill/FormAutofill.sys.mjs",
   FormAutofillUtils: "resource://gre/modules/shared/FormAutofillUtils.sys.mjs",
 });
@@ -108,11 +109,6 @@ class EditAutofillForm {
 
 export class EditCreditCard extends EditAutofillForm {
   /**
-   * The longest label the form accepts, in code points.
-   */
-  static MAX_LABEL_LENGTH = 25;
-
-  /**
    * @param {HTMLElement[]} elements
    * @param {object} record with a decrypted cc-number
    * @param {object} addresses in an object with guid keys for the billing address picker.
@@ -187,10 +183,7 @@ export class EditCreditCard extends EditAutofillForm {
    */
   get hasInvalidLabel() {
     const label = this._elements.label;
-    return (
-      !!label &&
-      Array.from(label.value.trim()).length > EditCreditCard.MAX_LABEL_LENGTH
-    );
+    return !!label && lazy.CreditCardRecord.isLabelTooLong(label.value);
   }
 
   /**
@@ -216,7 +209,7 @@ export class EditCreditCard extends EditAutofillForm {
     }
     if (invalid) {
       document.l10n.setAttributes(labelError, "autofill-card-label-too-long", {
-        max: EditCreditCard.MAX_LABEL_LENGTH,
+        max: lazy.CreditCardRecord.MAX_LABEL_LENGTH,
       });
     } else {
       labelError.removeAttribute("data-l10n-id");
