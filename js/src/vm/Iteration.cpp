@@ -1071,6 +1071,12 @@ static bool CanStoreInIteratorCache(JSObject* obj) {
       return false;
     }
 
+    // Sparse elements can be added or removed without changing the shape of an
+    // object that's already indexed.
+    if (obj->as<NativeObject>().isIndexed()) {
+      return false;
+    }
+
     obj = obj->staticPrototype();
   } while (obj);
 
