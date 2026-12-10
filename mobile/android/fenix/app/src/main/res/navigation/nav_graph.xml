@@ -1299,7 +1299,13 @@
     <fragment
         android:id="@+id/saveLoginSettingFragment"
         android:name="org.mozilla.fenix.settings.logins.fragment.SavedLoginsSettingFragment"
-        android:label="SaveLoginSettingFragment" />
+        android:label="SaveLoginSettingFragment">
+        <argument
+            android:name="preference_to_scroll_to"
+            android:defaultValue="@null"
+            app:argType="string"
+            app:nullable="true" />
+    </fragment>
     <fragment
         android:id="@+id/webExtensionActionPopupFragment"
         android:name="org.mozilla.fenix.addons.WebExtensionActionPopupFragment"
@@ -1493,6 +1499,11 @@
         <fragment
             android:id="@+id/defaultEngineFragment"
             android:name="org.mozilla.fenix.settings.search.DefaultSearchEngineFragment">
+            <argument
+                android:name="preference_to_scroll_to"
+                android:defaultValue="@null"
+                app:argType="string"
+                app:nullable="true" />
             <action
                 android:id="@+id/action_defaultEngineFragment_to_saveSearchEngineFragment"
                 app:destination="@+id/saveSearchEngineFragment" />

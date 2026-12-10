@@ -15,6 +15,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.spyk
 import io.mockk.verify
+import io.mockk.verifyOrder
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +28,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mozilla.fenix.R
 
 @RunWith(AndroidJUnit4::class)
 class SettingsSearchMiddlewareTest {
@@ -109,6 +111,26 @@ class SettingsSearchMiddlewareTest {
 
             coVerify { recentSearchesRepository.addRecentSearchItem(testItem) }
             verify { navController.navigate(testItem.preferenceFileInformation.fragmentId, any()) }
+            verify(exactly = 0) { navController.navigate(any<Int>()) }
+        }
+
+    @Test
+    fun `GIVEN a result item inside a nested navigation graph WHEN it is clicked THEN the graph is entered before navigating to its screen`() =
+        runTest(testDispatcher) {
+            val testItem =
+                testList.first().copy(
+                    preferenceKey = "pref_key_add_search_engine",
+                    preferenceFileInformation = PreferenceFileInformation.DefaultSearchEnginePreferences,
+                )
+            val store = SettingsSearchStore(middleware = listOf(buildMiddleware()))
+
+            store.dispatch(SettingsSearchAction.ResultItemClicked(testItem))
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            verifyOrder {
+                navController.navigate(R.id.search_engine_graph)
+                navController.navigate(R.id.defaultEngineFragment, any())
+            }
         }
 
     @Test
