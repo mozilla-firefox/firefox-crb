@@ -6,6 +6,8 @@ support-files = [
   "reporting_headers.sjs",
 ]
 
+["browser_cleanupExpiredGroups.js"]
+
 ["browser_clearReportingHeader.js"]
 
 ["browser_deprecated_fluent_spoof_english.js"]
