@@ -3772,3 +3772,37 @@ add_task(async function check_isFullScreen() {
     sandbox.restore();
   }
 });
+
+add_task(async function check_isActiveWindow_trigger_context() {
+  const sandbox = sinon.createSandbox();
+  const handleMessageRequestStub = sandbox
+    .stub(ASRouter, "handleMessageRequest")
+    .resolves([]);
+  const backgroundWin = await BrowserTestUtils.openNewBrowserWindow();
+  await SimpleTest.promiseFocus(window);
+
+  try {
+    await ASRouter.sendTriggerMessage(
+      { browser: gBrowser.selectedBrowser, id: "testTrigger" },
+      true
+    );
+    Assert.strictEqual(
+      handleMessageRequestStub.lastCall.args[0].triggerContext.isActiveWindow,
+      true,
+      "isActiveWindow should be true for a trigger from the focused window"
+    );
+
+    await ASRouter.sendTriggerMessage(
+      { browser: backgroundWin.gBrowser.selectedBrowser, id: "testTrigger" },
+      true
+    );
+    Assert.strictEqual(
+      handleMessageRequestStub.lastCall.args[0].triggerContext.isActiveWindow,
+      false,
+      "isActiveWindow should be false for a trigger from a background window"
+    );
+  } finally {
+    sandbox.restore();
+    await BrowserTestUtils.closeWindow(backgroundWin);
+  }
+});

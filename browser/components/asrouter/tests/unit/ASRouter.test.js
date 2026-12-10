@@ -2164,6 +2164,7 @@ describe("ASRouter", () => {
       assert.strictEqual(trigger.context.isAIWindow, false);
       assert.strictEqual(trigger.context.browserIsSelected, true);
       assert.strictEqual(trigger.context.onThirdPartyPage, true);
+      assert.strictEqual(trigger.context.isActiveWindow, false);
       assert.deepEqual(
         ASRouterTargeting.findMatchingMessage.firstCall.args[0].trigger,
         {
@@ -2172,6 +2173,7 @@ describe("ASRouter", () => {
           context: {
             isAIWindow: false,
             browserIsSelected: true,
+            isActiveWindow: false,
             onThirdPartyPage: true,
           },
         }

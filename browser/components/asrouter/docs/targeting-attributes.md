@@ -1177,6 +1177,18 @@ will be selected and will record exposure, but because there is no browser
 window, most message templates (e.g. `feature_callout` or `spotlight`) will not
 be able to actually render, leading to a spurious exposure event.
 
+### `isActiveWindow`
+
+A context property included for all triggers that have a browser, indicating
+whether the window the trigger came from is the currently active (focused)
+window. This can be false if the trigger happened in a background window.
+
+#### Definition
+
+```ts
+declare const isActiveWindow: boolean;
+```
+
 ### `hasActiveAIWindow`
 
 Whether any currently open window is an active Smart Window. Unlike
