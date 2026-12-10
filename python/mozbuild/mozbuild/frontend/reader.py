@@ -157,10 +157,10 @@ class MozbuildSandbox(Sandbox):
     evaluation.
     """
 
-    def __init__(self, context, metadata={}, finder=default_finder):
+    def __init__(self, context, metadata={}, finder=default_finder, code_cache=None):
         assert isinstance(context, Context)
 
-        Sandbox.__init__(self, context, finder=finder)
+        Sandbox.__init__(self, context, finder=finder, code_cache=code_cache)
 
         self._log = logging.getLogger(__name__)
 
@@ -831,13 +831,14 @@ class BuildReader:
     each sandbox evaluation. Its return value is ignored.
     """
 
-    def __init__(self, config, finder=default_finder):
+    def __init__(self, config, finder=default_finder, code_cache=None):
         self.config = config
 
         self._log = logging.getLogger(__name__)
         self._read_files = {}
         self._execution_stack = []
         self.finder = finder
+        self._code_cache = code_cache
 
         # Finder patterns to ignore when searching for moz.build files.
         # Keep this logic in sync with `all_mozbuild_paths`
@@ -1213,7 +1214,12 @@ class BuildReader:
             config.topobjdir = topobjdir
 
         context = Context(VARIABLES, config, self.finder)
-        sandbox = MozbuildSandbox(context, metadata=metadata, finder=self.finder)
+        sandbox = MozbuildSandbox(
+            context,
+            metadata=metadata,
+            finder=self.finder,
+            code_cache=self._code_cache,
+        )
         sandbox.exec_file(path)
         hook = config.substs.get("MOZ_BUILD_HOOK")
         if hook:
