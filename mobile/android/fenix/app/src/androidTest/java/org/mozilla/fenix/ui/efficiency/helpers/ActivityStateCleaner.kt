@@ -8,6 +8,8 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.UiDevice
 import org.mozilla.fenix.ui.efficiency.logging.TestLogging
 
@@ -17,15 +19,32 @@ object ActivityStateCleaner {
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val device by lazy { UiDevice.getInstance(instrumentation) }
+    private val lifecycleMonitor by lazy { ActivityLifecycleMonitorRegistry.getInstance() }
+
+    // Every stage an activity can be in while still alive. Finishing only the activity handed in is not
+    // enough for a custom-tab test: it launches an ExternalAppBrowserActivity in its own task over the
+    // HomeActivity, and as that task finishes closing Android resumes the HomeActivity again --- after
+    // this cleaner has already run. A resumed HomeActivity with homepage-as-new-tab guarantees at least
+    // one tab, so it re-adds an about:home tab right after AppDataCleaner empties the list, and the
+    // afterCleanup isolation boundary then samples tabs=1. Finishing all of the app's activities (so none
+    // is left resumed to re-create a tab) is what keeps the tab clear that follows from being undone.
+    private val LIVE_STAGES =
+        listOf(
+            Stage.PRE_ON_CREATE,
+            Stage.CREATED,
+            Stage.STARTED,
+            Stage.RESUMED,
+            Stage.PAUSED,
+            Stage.STOPPED,
+            Stage.RESTARTED,
+        )
 
     fun restore(activity: Activity, testId: String) {
         val taskId = activity.taskId
         val startedAt = SystemClock.elapsedRealtime()
-        instrumentation.runOnMainSync {
-            activity.finishAndRemoveTask()
-        }
-        val verified = waitUntilRemoved(activity, taskId)
+        val noLiveActivities = finishAllActivitiesUntilNoneRemain()
         val taskPresentAfter = taskPresent(taskId)
+        val verified = noLiveActivities && !taskPresentAfter
 
         val taskRemovalRequested = activity.isFinishing || activity.isDestroyed
         try {
@@ -40,26 +59,63 @@ object ActivityStateCleaner {
                         "activityDestroyed" to activity.isDestroyed,
                         "taskPresentAfter" to taskPresentAfter,
                         "verified" to verified,
+                        "remainingActivities" to liveActivities().size,
                         "elapsedMs" to SystemClock.elapsedRealtime() - startedAt,
                     ),
                 )
         } catch (_: Throwable) {}
         check(verified) {
-            "HomeActivity cleanup did not complete after $testId: " +
+            "Activity cleanup did not complete after $testId: " +
                 "taskId=$taskId, requested=$taskRemovalRequested, " +
-                "destroyed=${activity.isDestroyed}, taskPresent=$taskPresentAfter"
+                "destroyed=${activity.isDestroyed}, taskPresent=$taskPresentAfter, " +
+                "remaining=${liveActivities().size}"
         }
     }
 
-    private fun waitUntilRemoved(activity: Activity, taskId: Int): Boolean {
+    /**
+     * Finish every live activity of the app and wait until none remain.
+     *
+     * A single pass is not enough: finishing the activity on top can bring another forward (a HomeActivity behind a
+     * closing custom-tab task), so each iteration re-reads the live set and finishes whatever is there. The process
+     * launches no activity on its own once all are finishing, so this converges.
+     */
+    private fun finishAllActivitiesUntilNoneRemain(): Boolean {
         val deadline = SystemClock.elapsedRealtime() + REMOVAL_TIMEOUT_MS
         while (SystemClock.elapsedRealtime() < deadline) {
+            if (liveActivities().isEmpty()) return true
+            instrumentation.runOnMainSync {
+                lifecycleLiveActivities().forEach {
+                    try {
+                        it.finishAndRemoveTask()
+                    } catch (_: Throwable) {}
+                }
+            }
             device.waitForIdle()
-            if (activity.isDestroyed && !taskPresent(taskId)) return true
             SystemClock.sleep(POLL_INTERVAL_MS)
         }
-        return activity.isDestroyed && !taskPresent(taskId)
+        return liveActivities().isEmpty()
     }
+
+    private fun liveActivities(): List<Activity> {
+        val activities = mutableListOf<Activity>()
+        instrumentation.runOnMainSync { activities += lifecycleLiveActivities() }
+        return activities
+    }
+
+    /**
+     * Class names of every live (not-destroyed) app activity, read on the main thread.
+     *
+     * Shared with the `activityState` [StateContributor] so the isolation oracle and this cleaner read the same thing
+     * rather than drifting apart. No app activity should be alive at either isolation boundary: `afterSetup` is sampled
+     * before the test launches its activity, and `afterCleanup` runs once [restore] has finished every activity.
+     */
+    fun liveActivityNames(): List<String> = liveActivities().map { it.javaClass.name }
+
+    // getActivitiesInStage must be read on the main thread; callers wrap this in runOnMainSync.
+    private fun lifecycleLiveActivities(): List<Activity> =
+        LIVE_STAGES.flatMap { stage -> lifecycleMonitor.getActivitiesInStage(stage) }
+            .filterNot { it.isDestroyed }
+            .distinct()
 
     // No public API to read this device state from a test.
     @SuppressLint("DiscouragedApi")
