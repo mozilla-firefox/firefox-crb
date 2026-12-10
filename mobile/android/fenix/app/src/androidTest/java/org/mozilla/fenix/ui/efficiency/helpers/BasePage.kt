@@ -174,7 +174,20 @@ abstract class BasePage(protected val composeRule: AndroidComposeTestRule<HomeAc
         var path: NavigationPath? = null
         var activeEdge: NavigationEdge? = null
         var activeStepIndex: Int? = null
-        var activeReadinessProfile: PageReadinessProfile? = null
+        var activeStep: NavigationStep? = null
+        var activeCheckpoint: NavigationCheckpoint? = null
+        var failurePhase = "identity_check"
+        var failure = Failure.ACTION_FAILED
+
+        fun verifyCheckpoint(checkpoint: NavigationCheckpoint, phase: String) {
+            failurePhase = phase
+            activeCheckpoint = checkpoint
+            if (!navigationGraph.verifyCheckpoint(checkpoint)) {
+                failure = Failure.NOT_ARRIVED
+                assertionFailure("Failed to verify ${checkpoint.profile} readiness for ${checkpoint.state.page}")
+            }
+            activeCheckpoint = null
+        }
 
         try {
             if (!forceNavigation && mozIsOnPageNow()) {
@@ -188,6 +201,7 @@ abstract class BasePage(protected val composeRule: AndroidComposeTestRule<HomeAc
             }
 
             fromPage = PageStateTracker.currentPageName
+            failurePhase = "planning"
             Log.i("PageNavigation", "Trying to find path from '$fromPage' to '$pageName'")
 
             path =
@@ -211,6 +225,8 @@ abstract class BasePage(protected val composeRule: AndroidComposeTestRule<HomeAc
                                         mapOf(
                                             "page" to pageName,
                                             "from" to fromPage,
+                                            "screen" to fromPage,
+                                            "failurePhase" to failurePhase,
                                             "navigationOptions" to navigationOptions,
                                             "navigationFacts" to PageStateTracker.currentFacts.map { it.name }.sorted(),
                                         ),
@@ -228,21 +244,18 @@ abstract class BasePage(protected val composeRule: AndroidComposeTestRule<HomeAc
             val readinessCheckpoints = selectedPath.readinessCheckpoints(navigationOptions)
 
             if (selectedPath.edges.isNotEmpty() && fromPage != PageStateTracker.ENTRY) {
-                val checkpoint = readinessCheckpoints.first()
-                activeReadinessProfile = checkpoint.profile
-                if (!navigationGraph.verifyCheckpoint(checkpoint)) {
-                    assertionFailure("Failed to verify $activeReadinessProfile readiness for $fromPage")
-                }
-                activeReadinessProfile = null
+                verifyCheckpoint(readinessCheckpoints.first(), "source_readiness")
             }
 
             selectedPath.edges.forEachIndexed { edgeIndex, edge ->
                 activeEdge = edge
                 executingNavigationEdge = edge
-                activeReadinessProfile = null
+                failurePhase = "edge_effect"
                 edge.effects.forEach(NavigationOperations::apply)
                 edge.steps.forEachIndexed { index, navigationStep ->
+                    failurePhase = "edge_step"
                     activeStepIndex = index
+                    activeStep = navigationStep
                     executingNavigationStep = index
                     when (navigationStep) {
                         is NavigationStep.Click -> mozClick(navigationStep.selector, navigationActionWait)
@@ -268,15 +281,11 @@ abstract class BasePage(protected val composeRule: AndroidComposeTestRule<HomeAc
                 }
 
                 activeStepIndex = null
+                activeStep = null
                 executingNavigationStep = null
                 val pageIndex = edgeIndex + 1
-                val checkpoint = readinessCheckpoints[pageIndex]
-                activeReadinessProfile = checkpoint.profile
-                if (!navigationGraph.verifyCheckpoint(checkpoint)) {
-                    assertionFailure("Failed to verify $activeReadinessProfile readiness for ${edge.to}")
-                }
+                verifyCheckpoint(readinessCheckpoints[pageIndex], "arrival_readiness")
                 PageStateTracker.arrive(selectedPath.states[pageIndex])
-                activeReadinessProfile = null
             }
             executingNavigationEdge = null
             step.ok(
@@ -294,21 +303,31 @@ abstract class BasePage(protected val composeRule: AndroidComposeTestRule<HomeAc
             )
             return this
         } catch (t: Throwable) {
+            val activeStepKind = activeStep?.javaClass?.simpleName
+            val phaseDetail =
+                activeCheckpoint?.let { ": ${it.state.page} (${it.profile})" }
+                    ?: activeStepKind?.let { ": $it" }.orEmpty()
             step.fail(
-                "Navigation to '$pageName' failed: ${t.message ?: "exception"}",
+                "Navigation to '$pageName' failed: ${t.message ?: "exception"} [$failurePhase$phaseDetail]",
                 cause = t,
                 facts =
                     facts(
                         "navigate",
-                        failure = Failure.ACTION_FAILED,
+                        failure = failure,
                         extra =
                             mapOf(
                                 "page" to pageName,
                                 "from" to fromPage,
+                                "screen" to PageStateTracker.currentPageName,
                                 "path" to path?.edges.orEmpty().map { it.id },
                                 "edge" to activeEdge?.id,
                                 "edgeStepIndex" to activeStepIndex,
-                                "readinessProfile" to activeReadinessProfile?.name,
+                                "failurePhase" to failurePhase,
+                                "navigationEdge" to activeEdge?.id,
+                                "navigationStepIndex" to activeStepIndex,
+                                "navigationStepKind" to activeStepKind,
+                                "checkpointPage" to activeCheckpoint?.state?.page,
+                                "readinessProfile" to activeCheckpoint?.profile?.name,
                             ),
                     ),
             )

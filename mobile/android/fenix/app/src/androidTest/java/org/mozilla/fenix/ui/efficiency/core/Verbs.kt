@@ -621,7 +621,9 @@ fun VerbHost.pageReady(
     val profile = context.profile.name.lowercase()
     val label = "${context.page}_$profile"
     val cmd = cmd("page_readiness", label, "Checking '$label'...")
+    val observedBlockers = mutableMapOf<Selector, String>()
     fun evaluate(): ReadinessObservation {
+        observedBlockers.clear()
         var lastRetryableProblem: Pair<Selector, LookupProblem>? = null
         val evaluation =
             contract.evaluate(context) { selector ->
@@ -634,6 +636,10 @@ fun VerbHost.pageReady(
                     )
                 observation.problem(selector)?.let { problem ->
                     lastRetryableProblem = selector to problem
+                }
+                if (observation.matched == null) {
+                    val summary = observation.summary()
+                    observedBlockers[selector] = if (summary == "predicate_false") "display_check_failed" else summary
                 }
                 observation.matched != null
             }
@@ -651,7 +657,37 @@ fun VerbHost.pageReady(
             recover = { _, _ -> dismissOverlays() },
         )
     val evaluation = wait.lastObservation.evaluation
-    if (!evaluation.satisfied && (policy is WaitPolicy.Poll || wait.terminal)) {
+    val readinessFailed = !evaluation.satisfied && (policy is WaitPolicy.Poll || wait.terminal)
+    val blockers =
+        if (readinessFailed) {
+            evaluation.unmetSelectors.take(4).mapNotNull { selector ->
+                observedBlockers[selector]?.let { selector.description.take(80) to it }
+            }
+        } else {
+            emptyList()
+        }
+    val observationSummary = wait.lastObservation.summary()
+    val readinessFacts =
+        mapOf(
+            "page" to context.page,
+            "readinessProfile" to context.profile.name,
+            "navigationFacts" to context.navigationState.facts.map { it.name }.sorted(),
+            "incomingRoute" to context.incomingEdge?.id,
+            "outgoingRoute" to context.outgoingEdge?.id,
+            "isWaypoint" to context.isWaypoint,
+            "isDestination" to context.isDestination,
+            "appliedRules" to evaluation.appliedRules,
+            "skippedRules" to evaluation.skippedRules,
+            "missingSelectors" to evaluation.missingSelectors,
+            "predicateFailures" to evaluation.predicateFailures,
+            "readinessBlockers" to
+                blockers
+                    .takeIf { it.isNotEmpty() }
+                    ?.map { (selector, observation) ->
+                        mapOf("selector" to selector, "observation" to observation)
+                    },
+        ) + wait.facts(policy, observationSummary)
+    if (readinessFailed) {
         wait.lastObservation.retryableProblem?.let { (selector, problem) ->
             failLookup(
                 cmd,
@@ -660,7 +696,7 @@ fun VerbHost.pageReady(
                 "present",
                 dumpOnFailure = false,
                 problem,
-                wait.facts(policy, wait.lastObservation.summary()),
+                readinessFacts,
             )
         }
     }
@@ -672,27 +708,17 @@ fun VerbHost.pageReady(
             !evaluation.hasContract -> Failure.EMPTY_READINESS_CONTRACT
             else -> Failure.NOT_ARRIVED
         }
+    val blockerSummary = blockers.joinToString { (selector, observation) -> "$selector ($observation)" }
+    val message =
+        when {
+            evaluation.satisfied -> "'$label' ready"
+            readinessFailed -> "'$label' not ready: ${blockerSummary.ifEmpty { observationSummary }}"
+            else -> "'$label' not ready"
+        }
     cmd.done(
         evaluation.satisfied,
-        if (evaluation.satisfied) "'$label' ready" else "'$label' not ready",
-        verbFacts(
-            verb = "page_readiness",
-            failure = failure,
-            extra =
-                mapOf(
-                    "page" to context.page,
-                    "readinessProfile" to context.profile.name,
-                    "navigationFacts" to context.navigationState.facts.map { it.name }.sorted(),
-                    "incomingRoute" to context.incomingEdge?.id,
-                    "outgoingRoute" to context.outgoingEdge?.id,
-                    "isWaypoint" to context.isWaypoint,
-                    "isDestination" to context.isDestination,
-                    "appliedRules" to evaluation.appliedRules,
-                    "skippedRules" to evaluation.skippedRules,
-                    "missingSelectors" to evaluation.missingSelectors,
-                    "predicateFailures" to evaluation.predicateFailures,
-                ) + wait.facts(policy, wait.lastObservation.summary()),
-        ),
+        message,
+        verbFacts(verb = "page_readiness", failure = failure, extra = readinessFacts),
     )
     return evaluation
 }
@@ -826,9 +852,9 @@ private data class ReadinessObservation(
     fun summary(): String =
         when {
             evaluation.satisfied -> "ready"
+            evaluation.predicateFailures.isNotEmpty() -> "readiness_predicate_failed"
             !evaluation.hasContract -> "empty_contract"
             retryableProblem != null -> retryableProblem.second.observation
-            evaluation.predicateFailures.isNotEmpty() -> "readiness_predicate_failed"
             else -> "missing_selectors"
         }
 }

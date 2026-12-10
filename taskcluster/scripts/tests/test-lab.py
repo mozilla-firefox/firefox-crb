@@ -39,6 +39,7 @@ class Worker(Enum):
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 TOPSRCDIR = os.path.join(SCRIPT_DIR, "../../..")
 ANDROID_TEST = os.path.join(TOPSRCDIR, "mobile/android/test_infra")
+FENIX_TAE_JOURNEYS_CONFIG = "fenix/arm-tae-tests.yml"
 
 
 def setup_logging():
@@ -174,6 +175,7 @@ def process_results(
     test_type: str = "instrumentation",
     artifact_type: str = None,
     efficiency_report: bool = False,
+    flank_exit_code: int | None = None,
 ) -> None:
     """Process and parse test results.
 
@@ -213,16 +215,19 @@ def process_results(
             run_command([copy_artifacts_script, artifact_type])
 
         if efficiency_report:
-            run_command(
-                [
-                    sys.executable,
-                    os.path.join(SCRIPT_DIR, "generate-efficiency-report.py"),
-                    "--results",
-                    Worker.RESULTS_DIR.value,
-                    "--fetch",
-                ],
-                "flank.log",
-            )
+            command = [
+                sys.executable,
+                os.path.join(SCRIPT_DIR, "generate-efficiency-report.py"),
+                "--results",
+                Worker.RESULTS_DIR.value,
+                "--fetch",
+            ]
+            if (
+                flank_config == FENIX_TAE_JOURNEYS_CONFIG
+                and flank_exit_code is not None
+            ):
+                command.extend(["--flank-exit-code", str(flank_exit_code)])
+            run_command(command, "flank.log")
 
     if test_type == "robo":
         run_command([copy_artifacts_script, "crash_log"])
@@ -300,6 +305,7 @@ def main():
         test_type=instrumentation_type,
         artifact_type=args.artifact_type,
         efficiency_report=args.efficiency_report and exit_code != 0,
+        flank_exit_code=exit_code,
     )
 
     sys.exit(exit_code)

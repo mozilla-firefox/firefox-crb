@@ -10,7 +10,7 @@ data class RedactedProviderEvent(
 )
 
 object ProviderEvidencePolicy {
-    const val VERSION = 3
+    const val VERSION = 4
 
     private val envelopeFields =
         setOf(
@@ -102,15 +102,18 @@ object ProviderEvidencePolicy {
                     "retryable",
                     "navigationEdge",
                     "navigationStepIndex",
+                    "navigationStepKind",
                     "navigationFacts",
                     "incomingRoute",
                     "outgoingRoute",
+                    "checkpointPage",
                     "readinessProfile",
                     "isWaypoint",
                     "isDestination",
                     "appliedRules",
                     "skippedRules",
                     "missingSelectors",
+                    "readinessBlockers",
                 ),
             "dump" to setOf("layer"),
             "dumpNode" to setOf("layer"),
