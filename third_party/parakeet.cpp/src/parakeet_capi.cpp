@@ -7,6 +7,7 @@
 #include "ced_tagger.hpp" // pk::CedTagger
 #include "sound_stream.hpp" // pk::SoundStream
 #include "mel.hpp"        // pk::MelFrontend
+#include "ggml_graph.hpp" // pk::BackendUse
 #include "sas_merge.hpp"  // pk::merge_asr_diarization, pk::group_speaker_words
 #include "diar_pcm_stream.hpp" // pk::DiarPcmStream
 #include "scene_stream.hpp" // pk::SceneStream
@@ -53,6 +54,8 @@
 // `model`, diarization models (Sortformer) use `diar`, CED sound-event
 // taggers use `tagger`.
 struct parakeet_ctx {
+    // First, so it is destroyed last, after the model's device buffers.
+    pk::BackendUse backend_use;
     std::unique_ptr<pk::Model> model;
     std::unique_ptr<pk::DiarizationModel> diar;
     std::unique_ptr<pk::CedTagger> tagger;
@@ -234,11 +237,14 @@ extern "C" size_t parakeet_capi_weights_bytes(const parakeet_ctx* ctx) {
 extern "C" parakeet_ctx* parakeet_capi_load_fd(int fd) {
     if (fd < 0) return nullptr;
     try {
-        std::unique_ptr<pk::Model> model = pk::Model::load_fd(fd);
-        if (!model) return nullptr;
+        // Created before loading, so its BackendUse covers the load too.
         auto* ctx = new (std::nothrow) parakeet_ctx();
         if (!ctx) return nullptr;
-        ctx->model = std::move(model);
+        ctx->model = pk::Model::load_fd(fd);
+        if (!ctx->model) {
+            delete ctx;
+            return nullptr;
+        }
         return ctx;
     } catch (...) {
         return nullptr;
