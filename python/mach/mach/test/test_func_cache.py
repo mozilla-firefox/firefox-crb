@@ -55,11 +55,23 @@ def test_resolve_inputs_shared_walk(topsrcdir):
     expected = set()
     for pattern in patterns:
         expected.update(
-            p
+            p.relative_to(topsrcdir).as_posix()
             for p in topsrcdir.glob(pattern)
             if p.is_file() and not p.name.endswith((".pyc", ".pyd", ".pyo"))
         )
     assert func_cache._resolve_inputs(patterns) == sorted(expected)
+
+
+def test_resolve_inputs_normalized(topsrcdir):
+    assert func_cache._resolve_inputs([
+        "./a/b/c",
+        "e/../a/x.gradle",
+        "./e/**/*.gradle",
+    ]) == [
+        "a/b/c/settings.gradle.kts",
+        "a/x.gradle",
+        "e/w.gradle",
+    ]
 
 
 def test_hash_inputs_unchanged(topsrcdir, tmp_path, opened):
@@ -89,7 +101,7 @@ def test_hash_inputs_unchanged(topsrcdir, tmp_path, opened):
 
 def test_hash_inputs_deleted(topsrcdir, tmp_path):
     hashes_file = tmp_path / "cache" / "_file_hashes.json"
-    deleted = os.path.join("e", "w.gradle")
+    deleted = "e/w.gradle"
     first = func_cache._hash_inputs(["a", "e"], hashes_file=hashes_file)
     with open(hashes_file) as f:
         assert deleted in json.load(f)["files"]
