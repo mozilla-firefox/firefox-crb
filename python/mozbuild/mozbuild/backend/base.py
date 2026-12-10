@@ -309,26 +309,29 @@ class BuildBackend(LoggingMixin):
         else:
             self._unchanged_count += 1
 
+    def _substitution_paths(self, obj):
+        srcdir = mozpath.dirname(obj.input_path)
+        return {
+            "top_srcdir": obj.topsrcdir,
+            "topobjdir": obj.topobjdir,
+            "srcdir": srcdir,
+            "srcdir_rel": mozpath.relpath(srcdir, mozpath.dirname(obj.output_path)),
+            "relativesrcdir": mozpath.relpath(srcdir, obj.topsrcdir) or ".",
+            "DEPTH": mozpath.relpath(obj.topobjdir, mozpath.dirname(obj.output_path))
+            or ".",
+        }
+
     @contextmanager
     def _get_preprocessor(self, obj):
         """Returns a preprocessor with a few predefined values depending on
         the given BaseConfigSubstitution(-like) object, and all the substs
         in the current environment."""
         pp = Preprocessor()
-        srcdir = mozpath.dirname(obj.input_path)
         pp.context.update({
             k: " ".join(v) if isinstance(v, list) else v
             for k, v in obj.config.substs.items()
         })
-        pp.context.update(
-            top_srcdir=obj.topsrcdir,
-            topobjdir=obj.topobjdir,
-            srcdir=srcdir,
-            srcdir_rel=mozpath.relpath(srcdir, mozpath.dirname(obj.output_path)),
-            relativesrcdir=mozpath.relpath(srcdir, obj.topsrcdir) or ".",
-            DEPTH=mozpath.relpath(obj.topobjdir, mozpath.dirname(obj.output_path))
-            or ".",
-        )
+        pp.context.update(self._substitution_paths(obj))
         pp.do_filter("attemptSubstitution")
         pp.setMarker(None)
         with self._write_file(obj.output_path) as fh:
