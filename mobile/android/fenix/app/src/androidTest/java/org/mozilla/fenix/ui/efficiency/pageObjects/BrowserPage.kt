@@ -445,12 +445,38 @@ class BrowserPage(composeRule: AndroidComposeTestRule<HomeActivityIntentTestRule
         return this
     }
 
-    fun continueToHttpSite(): BrowserPage {
-        // The HTTPS-Only error page renders its buttons only once the HTTP->HTTPS upgrade has failed,
-        // which lands after navigateToPage() has already returned on engineView. mozClick does a single
-        // non-polling lookup, so wait for the button to render first, otherwise the click races it.
+    /**
+     * Tap "Continue to HTTP Site" on the HTTPS-Only interstitial until it dismisses, reloading [url] between tries. The
+     * interstitial's buttons paint only after the HTTPS upgrade fails, which lands after navigateToPage returns, so
+     * wait for the button first. The tap goes through the UiObject2 backend
+     * ([BrowserPageSelectors.PAGE_CONTENT_TAP_TARGET]) because a GeckoView tap can report UiObject.click() == false
+     * while the page's handlers are still being wired (the "Failed to click UiObject" flake); the Continue button going
+     * away is the signal that the HTTP page committed.
+     */
+    fun continueToHttpSite(url: String, attempts: Int = 3): BrowserPage {
         verifyPageContent(HTTPS_ERROR_CONTINUE)
-        return clickPageContent(HTTPS_ERROR_CONTINUE)
+        return driveUntil(
+            verb = "continue_to_http_site",
+            selector = BrowserPageSelectors.PAGE_CONTENT(HTTPS_ERROR_CONTINUE),
+            attempts = attempts,
+            want = false,
+            settle = { navigateToPage(url, forceNavigation = true) },
+            step = {
+                mozClickIfPresent(
+                    BrowserPageSelectors.PAGE_CONTENT_TAP_TARGET(HTTPS_ERROR_CONTINUE),
+                    timeout = waitingTime,
+                )
+            },
+        )
+    }
+
+    /**
+     * Assert the HTTPS-Only interstitial does not (re)appear — the HTTP page loaded directly, so the session's
+     * "Continue to HTTP Site" exception still applies.
+     */
+    fun verifyHttpsOnlyInterstitialAbsent(): BrowserPage {
+        mozVerifyElementStaysAbsent(BrowserPageSelectors.PAGE_CONTENT(HTTPS_ERROR_CONTINUE), timeout = waitingTime)
+        return this
     }
 
     fun verifyOpenLinkInAppPrompt(appName: String): BrowserPage {
