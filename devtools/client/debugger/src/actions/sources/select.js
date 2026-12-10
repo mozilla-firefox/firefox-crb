@@ -268,7 +268,8 @@ export function selectLocation(
     const lastSelectedTraceIndex = getSelectedTraceIndex(getState());
 
     let sourceActor = location.sourceActor;
-    if (!sourceActor) {
+    // For html sources, we don't need to select the source actor of the inline script.
+    if (!sourceActor && !source.isHTML) {
       sourceActor = getFirstSourceActorForGeneratedSource(
         getState(),
         source.id
@@ -289,7 +290,7 @@ export function selectLocation(
     location = newLocation;
     source = location.source;
     sourceActor = location.sourceActor;
-    if (!sourceActor) {
+    if (!sourceActor && !source.isHTML) {
       sourceActor = getFirstSourceActorForGeneratedSource(
         getState(),
         source.id
