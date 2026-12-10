@@ -51,6 +51,14 @@ class FakeDownloadFileUtils(
         { directoryPath, fileName ->
             File(directoryPath, fileName ?: "").exists()
         },
+    private val pendingFileExists:
+        (
+            directoryPath: String,
+            fileName: String?,
+        ) -> Boolean =
+        { _, _ ->
+            false
+        },
     private val uniqueFileName:
         (
             directoryPath: String,
@@ -157,8 +165,10 @@ class FakeDownloadFileUtils(
     override fun fileExists(
         directoryPath: String,
         fileName: String?,
+        includePending: Boolean,
     ): Boolean {
-        return fileExists.invoke(directoryPath, fileName)
+        return fileExists.invoke(directoryPath, fileName) ||
+            (includePending && pendingFileExists.invoke(directoryPath, fileName))
     }
 
     override fun uniqueFileName(

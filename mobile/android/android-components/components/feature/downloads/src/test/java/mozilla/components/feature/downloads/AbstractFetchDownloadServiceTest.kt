@@ -1819,6 +1819,48 @@ class AbstractFetchDownloadServiceTest {
         }
 
     @Test
+    fun `performDownload - restart from beginning deletes a pending partial file`() =
+        runTest(testDispatcher) {
+            var deleteMediaFileCalled = false
+            val downloadFileWriter = FakeDownloadFileWriter(executeBlock = true)
+            val service =
+                createService(
+                    browserStore,
+                    backgroundScope,
+                    testScheduler,
+                    downloadFileUtils =
+                        FakeDownloadFileUtils(
+                            fileExists = { _, _ -> false },
+                            pendingFileExists = { _, _ -> true },
+                            deleteMediaFile = { _, _, _ ->
+                                deleteMediaFileCalled = true
+                                true
+                            },
+                        ),
+                    downloadFileWriter = downloadFileWriter,
+                )
+            val response =
+                Response(
+                    "https://example.com/file.txt",
+                    200,
+                    MutableHeaders(),
+                    Response.Body(mock()),
+                )
+            val download = DownloadState("https://example.com/file.txt", "file.txt", contentLength = 1000)
+            val downloadJob = DownloadJobState(currentBytesCopied = 100, state = download, status = DOWNLOADING)
+
+            doReturn(response).`when`(client).fetch(any())
+            doReturn(ERROR_IN_STREAM_CLOSED).`when`(service).copyInChunks(any(), any(), any(), anyBoolean())
+
+            service.performDownload(downloadJob)
+
+            assertTrue(deleteMediaFileCalled)
+            assertEquals(false, downloadFileWriter.lastAppend)
+            assertEquals(0L, downloadJob.currentBytesCopied)
+            assertEquals(DOWNLOADING, service.getDownloadJobStatus(downloadJob))
+        }
+
+    @Test
     fun `performDownload - fail when partial file deletion fails before restart`() =
         runTest(testDispatcher) {
             var deleteMediaFileCalled = false

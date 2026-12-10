@@ -97,8 +97,10 @@ interface DownloadFileUtils {
      *
      * @param directoryPath The path or content URI of the directory.
      * @param fileName The name of the file to check.
+     * @param includePending Whether to also match MediaStore entries still marked as IS_PENDING, like the partial file
+     *   of an interrupted download.
      */
-    fun fileExists(directoryPath: String, fileName: String?): Boolean
+    fun fileExists(directoryPath: String, fileName: String?, includePending: Boolean = false): Boolean
 
     /**
      * Generates a unique file name for a given directory to avoid overwriting existing files. This function handles

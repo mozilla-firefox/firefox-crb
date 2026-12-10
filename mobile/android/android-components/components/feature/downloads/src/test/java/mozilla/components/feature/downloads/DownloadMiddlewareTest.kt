@@ -244,6 +244,57 @@ class DownloadMiddlewareTest {
         }
 
     @Test
+    fun `Given a failed download whose partial file is pending and deleteFileFromStorage is true, When RemoveDownloadAction is dispatched, Then the pending file MUST be deleted`() =
+        runTest(dispatcher) {
+            val applicationContext: Context = mock()
+            val contentResolver: ContentResolver = mock()
+            doReturn(contentResolver).`when`(applicationContext).contentResolver
+            val downloadStorage: DownloadStorage = mock()
+            val downloadFileUtils: DownloadFileUtils =
+                spy<DownloadFileUtils>(
+                    FakeDownloadFileUtils(
+                        fileExists = { _, _ -> false },
+                        pendingFileExists = { _, _ -> true },
+                    )
+                )
+            val downloadMiddleware =
+                DownloadMiddleware(
+                    applicationContext = applicationContext,
+                    downloadServiceClass = AbstractFetchDownloadService::class.java,
+                    downloadFileUtils = downloadFileUtils,
+                    downloadStorage = downloadStorage,
+                    coroutineContext = dispatcher,
+                    deleteFileFromStorage = { true },
+                )
+            val store =
+                BrowserStore(
+                    initialState = BrowserState(),
+                    middleware = listOf(downloadMiddleware),
+                )
+            val download =
+                DownloadState(
+                    id = "1",
+                    url = "https://example.com/partial.zip",
+                    fileName = "partial.zip",
+                    status = DownloadState.Status.FAILED,
+                )
+
+            store.dispatch(DownloadAction.AddDownloadAction(download))
+            dispatcher.scheduler.advanceUntilIdle()
+
+            store.dispatch(DownloadAction.RemoveDownloadAction(download.id))
+            dispatcher.scheduler.advanceUntilIdle()
+
+            verify(downloadStorage).remove(download)
+            verify(downloadFileUtils)
+                .deleteMediaFile(
+                    eq(contentResolver),
+                    eq("partial.zip"),
+                    eq(download.directoryPath),
+                )
+        }
+
+    @Test
     fun `Given a download in the storage and deleteFileFromStorage is false, When RemoveDownloadAction is dispatched, Then it MUST be removed from the storage and the file deleted`() =
         runTest(dispatcher) {
             val applicationContext: Context = mock()

@@ -945,6 +945,7 @@ abstract class AbstractFetchDownloadService : Service() {
             downloadFileUtils.fileExists(
                 directoryPath = currentDownloadJobState.state.directoryPath,
                 fileName = currentDownloadJobState.state.fileName,
+                includePending = true,
             )
         if (partialFileExists) {
             val deleted =
