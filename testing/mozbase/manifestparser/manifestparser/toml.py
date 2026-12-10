@@ -61,7 +61,7 @@ _toml_parser = None
 
 def parse_toml_str(contents):
     """
-    Parse TOML contents using rtoml (fastest), tomllib, or toml
+    Parse TOML contents using rtoml (fastest), tomllib, tomli, or toml
     """
     global _toml_parser  # noqa: PLW0603
     if _toml_parser is None:
@@ -75,8 +75,12 @@ def parse_toml_str(contents):
                 from tomllib import TOMLDecodeError
                 from tomllib import loads as TOMLloads
             except ImportError:
-                from toml import TomlDecodeError as TOMLDecodeError
-                from toml import loads as TOMLloads
+                try:
+                    from tomli import TOMLDecodeError
+                    from tomli import loads as TOMLloads
+                except ImportError:
+                    from toml import TomlDecodeError as TOMLDecodeError
+                    from toml import loads as TOMLloads
         _toml_parser = TOMLloads, TOMLDecodeError
     TOMLloads, TOMLDecodeError = _toml_parser
 
