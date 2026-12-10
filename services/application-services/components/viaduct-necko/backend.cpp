@@ -343,6 +343,13 @@ ViaductResponseListener::OnStartRequest(nsIRequest* aRequest) {
   MOZ_LOG(gViaductLogger, LogLevel::Debug,
           ("TRACE: ========== OnStartRequest called =========="));
 
+  // `OnStartRequest` is called if the request is cancelled.  Check for that and
+  // return early so that OnStopRequest handles the error.
+  nsresult status;
+  if (NS_SUCCEEDED(aRequest->GetStatus(&status)) && NS_FAILED(status)) {
+    return NS_OK;
+  }
+
   nsCOMPtr<nsIHttpChannel> httpChannel = do_QueryInterface(aRequest);
   if (!httpChannel) {
     HandleError(NS_ERROR_FAILURE, "Request is not an HTTP channel");
