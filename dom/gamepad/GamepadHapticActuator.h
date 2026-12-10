@@ -51,6 +51,9 @@ class GamepadHapticActuator : public nsISupports, public nsWrapperCache {
   // reports haptic capability after the gamepad was added.
   void SetSupportedEffects(uint32_t aSupportedEffects);
 
+  // Run the steps for the document's visibility state becoming "hidden".
+  void HandleVisibilityHidden();
+
  private:
   virtual ~GamepadHapticActuator();
 
