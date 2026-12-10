@@ -1037,6 +1037,16 @@ class Settings(
         )
 
     /**
+     * The slugs of the Firefox Labs that were offered to the user at the last successful refresh, so that they are
+     * known at startup before Nimbus has been queried.
+     */
+    var firefoxLabsAvailableSlugs: Set<String> by
+        stringSetPreference(
+            appContext.getPreferenceKey(R.string.pref_key_firefox_labs_available_slugs),
+            default = emptySet(),
+        )
+
+    /**
      * Indicates the last time when the user was interacting with the [BrowserFragment], This is useful to determine if
      * the user has to start on the [HomeFragment] or it should go directly to the [BrowserFragment].
      *

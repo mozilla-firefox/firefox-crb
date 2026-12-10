@@ -14,6 +14,7 @@ import mozilla.components.service.nimbus.messaging.JexlAttributeProvider
 import mozilla.components.support.base.ext.areNotificationsEnabledSafe
 import mozilla.components.support.base.ext.isNotificationChannelEnabled
 import mozilla.components.support.utils.Browsers
+import org.json.JSONArray
 import org.json.JSONObject
 import org.mozilla.fenix.components.metrics.UtmParams.Companion.UTM_CAMPAIGN
 import org.mozilla.fenix.components.metrics.UtmParams.Companion.UTM_CONTENT
@@ -97,6 +98,7 @@ object CustomAttributeProvider : JexlAttributeProvider {
                 "is_fxa_signed_in" to settings.signedInFxaAccount,
                 "fxa_connected_devices" to
                     (context.components.backgroundServices.syncStore.state.constellationState?.otherDevices?.size ?: 0),
+                "available_firefox_labs" to JSONArray(context.components.nimbus.firefoxLabsAvailability.availableSlugs),
             )
         )
     }
