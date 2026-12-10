@@ -24,6 +24,8 @@
 #include "mozilla/dom/GamepadRemapping.h"
 #include "mozilla/ipc/BackgroundParent.h"
 #include "nsITimer.h"
+#include "nsPrintfCString.h"
+#include "nsString.h"
 #include "nsTArray.h"
 #include "nsThreadUtils.h"
 #include "nsWindowsHelpers.h"
@@ -50,6 +52,7 @@ namespace WGI = ABI::Windows::Gaming::Input;
 using ABI::Windows::Foundation::GetActivationFactory;
 using ABI::Windows::Foundation::Collections::IVectorView;
 using Microsoft::WRL::ComPtr;
+using Microsoft::WRL::Wrappers::HString;
 using Microsoft::WRL::Wrappers::HStringReference;
 #endif
 
@@ -540,6 +543,10 @@ class WindowsGamepadService {
   bool ScanForWGIDevices();
   // Mark an already-known WGI gamepad present, matching by COM identity.
   bool HaveWGIGamepad(WGI::IGamepad* aGamepad);
+  ComPtr<WGI::IRawGameController> GetWGIRawController(WGI::IGamepad* aGamepad);
+  // "vvvv-pppp-name", matching the raw input id format; "xinput" if the
+  // hardware ids are unavailable.
+  nsCString GetWGIGamepadId(WGI::IRawGameController* aRawController);
   void PollWGI();
   void PollWGIGuideButton(GamepadPlatformService* aService);
   void CheckWGIChanges(GamepadPlatformService* aService, Gamepad& aGamepad,
@@ -592,6 +599,7 @@ class WindowsGamepadService {
 
 #ifdef MOZ_GAMEPAD_HAS_WGI
   ComPtr<WGI::IGamepadStatics> mGamepadStatics;
+  ComPtr<WGI::IRawGameControllerStatics> mRawGameControllerStatics;
 #endif
 
   nsCOMPtr<nsITimer> mDirectInputTimer;
@@ -714,6 +722,49 @@ void WindowsGamepadService::InitializeWGI() {
   GetActivationFactory(
       HStringReference(RuntimeClass_Windows_Gaming_Input_Gamepad).Get(),
       &mGamepadStatics);
+  GetActivationFactory(
+      HStringReference(RuntimeClass_Windows_Gaming_Input_RawGameController)
+          .Get(),
+      &mRawGameControllerStatics);
+}
+
+ComPtr<WGI::IRawGameController> WindowsGamepadService::GetWGIRawController(
+    WGI::IGamepad* aGamepad) {
+  ComPtr<WGI::IRawGameController> rawController;
+  ComPtr<WGI::IGameController> gameController;
+  if (mRawGameControllerStatics &&
+      SUCCEEDED(aGamepad->QueryInterface(IID_PPV_ARGS(&gameController)))) {
+    mRawGameControllerStatics->FromGameController(gameController.Get(),
+                                                  &rawController);
+  }
+  return rawController;
+}
+
+nsCString WindowsGamepadService::GetWGIGamepadId(
+    WGI::IRawGameController* aRawController) {
+  UINT16 vendorId = 0;
+  UINT16 productId = 0;
+  if (!aRawController ||
+      FAILED(aRawController->get_HardwareVendorId(&vendorId)) ||
+      FAILED(aRawController->get_HardwareProductId(&productId))) {
+    return "xinput"_ns;
+  }
+
+  nsAutoCString name;
+  ComPtr<WGI::IRawGameController2> rawController2;
+  HString displayName;
+  if (SUCCEEDED(
+          aRawController->QueryInterface(IID_PPV_ARGS(&rawController2))) &&
+      SUCCEEDED(rawController2->get_DisplayName(displayName.GetAddressOf()))) {
+    UINT32 length = 0;
+    const wchar_t* buffer = displayName.GetRawBuffer(&length);
+    CopyUTF16toUTF8(Span(reinterpret_cast<const char16_t*>(buffer), length),
+                    name);
+  }
+  if (name.IsEmpty()) {
+    name.AssignLiteral("Unknown Gamepad");
+  }
+  return nsPrintfCString("%04x-%04x-%s", vendorId, productId, name.get());
 }
 
 bool WindowsGamepadService::HaveWGIGamepad(WGI::IGamepad* aGamepad) {
@@ -770,10 +821,13 @@ bool WindowsGamepadService::ScanForWGIDevices() {
 
     // WGI exposes the Standard Gamepad layout directly, with a single
     // dual-rumble haptic actuator.
+    ComPtr<WGI::IRawGameController> rawController =
+        GetWGIRawController(wgiGamepad.Get());
     Gamepad gamepad(kStandardGamepadAxes, kStandardGamepadButtons, kWGIGamepad);
     gamepad.wgiGamepad = std::move(wgiGamepad);
     gamepad.gamepadHandle = service->AddGamepad(
-        "xinput", GamepadMappingType::Standard, GamepadHand::_empty,
+        GetWGIGamepadId(rawController.Get()).get(),
+        GamepadMappingType::Standard, GamepadHand::_empty,
         kStandardGamepadButtons, kStandardGamepadAxes, 0,
         GamepadHapticEffectTypeBit(GamepadHapticEffectType::Dual_rumble), 0, 0);
     mGamepads.AppendElement(std::move(gamepad));
