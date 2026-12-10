@@ -544,6 +544,49 @@ class LinuxToolchainTest(BaseToolchainTest):
             environ={"CC": "gcc", "CXX": "g++"},
         )
 
+    def test_ccache(self):
+        ccache = {"wrapper": [mozpath.abspath("/usr/bin/ccache")]}
+        compilers = {mozpath.abspath(k): v for k, v in self.PATHS.items()}
+        wrapped = []
+
+        def invoke_ccache(stdin, args):
+            if tuple(args) == ("--version",):
+                return 0, "ccache version 4.10\n", ""
+            wrapped.append(list(args))
+            return compilers[args[0]](stdin, args[1:])
+
+        paths = dict(self.PATHS, **{"/usr/bin/ccache": invoke_ccache})
+        args = ["--with-ccache=ccache"]
+        environ = {"CC": "gcc", "CXX": "g++"}
+        self.do_toolchain_test(
+            paths,
+            {
+                "c_compiler": self.DEFAULT_GCC_RESULT + ccache,
+                "cxx_compiler": self.DEFAULT_GXX_RESULT + ccache,
+            },
+            args=args,
+            environ=environ,
+        )
+        self.assertEqual(wrapped, [])
+
+        sandbox = self.toolchain_sandbox(paths, environ, args)
+        self.assertTrue(
+            sandbox._value_for(sandbox["c_compiler_works_with_compiler_cache"])
+        )
+        topobjdir = sandbox._value_for(sandbox["build_environment"]).topobjdir
+        self.assertEqual(
+            wrapped,
+            [
+                [
+                    mozpath.abspath("/usr/bin/gcc"),
+                    os.path.join(topobjdir, "conftest_compiler_cache.c"),
+                    "-c",
+                    "-o",
+                    os.path.join(topobjdir, "conftest_compiler_cache.o"),
+                ]
+            ],
+        )
+
     def test_unsupported_gcc(self):
         self.do_toolchain_test(
             self.PATHS,
