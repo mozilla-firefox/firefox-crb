@@ -44,6 +44,7 @@ import mozilla.components.feature.session.SessionUseCases
 import mozilla.components.feature.tab.settings.fakes.FakeTabSettingsRepository
 import mozilla.components.feature.tabdata.coordinator.DefaultTabDataCoordinator
 import mozilla.components.feature.tabdata.coordinator.TabDataCoordinator
+import mozilla.components.feature.tabdata.coordinator.data.TabCloseResult
 import mozilla.components.feature.tabdata.coordinator.fakes.FakeTabDataCoordinator
 import mozilla.components.feature.tabgroups.storage.data.TabGroup as StoredTabGroup
 import mozilla.components.feature.tabgroups.storage.data.TabGroupData
@@ -81,7 +82,6 @@ import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.ext.maxActiveTime
 import org.mozilla.fenix.helpers.FenixGleanTestRule
 import org.mozilla.fenix.home.HomeScreenViewModel.Companion.ALL_ACTIVE_NORMAL_TABS
-import org.mozilla.fenix.home.HomeScreenViewModel.Companion.ALL_NORMAL_TABS
 import org.mozilla.fenix.home.HomeScreenViewModel.Companion.ALL_PRIVATE_TABS
 import org.mozilla.fenix.tabstray.data.TabGroupTheme
 import org.mozilla.fenix.tabstray.data.TabsTrayItem
@@ -714,15 +714,11 @@ class DefaultTabManagerControllerTest {
                     }
             }
 
-        var undoSnackbarIsPrivate: Boolean? = null
         var undoSnackbarTabCount: Int? = null
         val controller =
             spyk(
                 createController(
-                    showUndoSnackbarForMultipleTabs = { isPrivate, count ->
-                        undoSnackbarIsPrivate = isPrivate
-                        undoSnackbarTabCount = count
-                    }
+                    showUndoSnackbarForTabClose = { result -> undoSnackbarTabCount = result.removedTabCount }
                 )
             )
 
@@ -732,7 +728,6 @@ class DefaultTabManagerControllerTest {
 
         verify(exactly = 0) { controller.dismissTabManagerAndNavigateHome(any()) }
 
-        assertEquals(false, undoSnackbarIsPrivate)
         assertEquals(2, undoSnackbarTabCount)
     }
 
@@ -782,8 +777,98 @@ class DefaultTabManagerControllerTest {
     }
 
     @Test
-    fun `WHEN deleteMultipleTabs is called to close some normal tabs THEN that it uses tabsUseCases#removeTabs and shows an undo snackbar`() {
-        var undoSnackbarIsPrivate: Boolean? = null
+    fun `GIVEN a tab and a tab group are selected WHEN the selected tabs are closed THEN the tab is removed and the group is closed, not deleted, without removing its tabs`() {
+        val tabToClose = createTab(id = "1", url = "https://mozilla.org")
+        val remainingTab = createTab(id = "2", url = "https://mozilla.org")
+        val groupedTab = createTab(id = "3", url = "https://mozilla.org")
+        val tabGroup =
+            TabsTrayItem.TabGroup(
+                id = "group1",
+                title = "Group",
+                theme = TabGroupTheme.default,
+                tabs = mutableListOf(TabsTrayItem.Tab(groupedTab)),
+            )
+
+        browserStore =
+            BrowserStore(BrowserState(tabs = listOf(tabToClose, remainingTab, groupedTab), selectedTabId = "2"))
+
+        val tabsTrayStore =
+            TabsTrayStore(
+                initialState =
+                    TabsTrayState(
+                        selectedTabId = "2",
+                        mode =
+                            // Selecting a tab group also selects its tabs.
+                            TabsTrayState.Mode.Select(
+                                selectedTabs = setOf(TabsTrayItem.Tab(tabToClose), TabsTrayItem.Tab(groupedTab)),
+                                selectedTabGroups = setOf(tabGroup),
+                            ),
+                        normalTabsState =
+                            TabsTrayState.NormalTabsState(
+                                items = listOf(TabsTrayItem.Tab(tabToClose), TabsTrayItem.Tab(remainingTab), tabGroup)
+                            ),
+                        tabGroupState = TabsTrayState.TabGroupState(groups = listOf(tabGroup)),
+                        privateBrowsing = TabsTrayState.PrivateBrowsingState(tabs = emptyList()),
+                        inactiveTabs = TabsTrayState.InactiveTabsState(tabs = emptyList()),
+                    )
+            )
+
+        var tabCloseResult: TabCloseResult? = null
+        val tabDataCoordinator = createTabDataCoordinator(tabGroups = listOf(tabGroup))
+        val controller =
+            createController(
+                tabsTrayStore = tabsTrayStore,
+                tabDataCoordinator = tabDataCoordinator,
+                showUndoSnackbarForTabClose = { tabCloseResult = it },
+            )
+
+        controller.handleDeleteSelectedTabsClicked()
+        testDispatcher.scheduler.runCurrent()
+
+        assertEquals(listOf("2", "3"), browserStore.state.tabs.map { it.id })
+        assertEquals(1, tabCloseResult?.removedTabCount)
+        assertEquals(listOf("group1"), tabCloseResult?.closedTabGroupIds)
+        val storedTabGroup = tabDataCoordinator.tabsSnapshot.value?.tabGroups?.single()
+        assertEquals("group1", storedTabGroup?.id)
+        assertTrue(storedTabGroup?.closed == true)
+    }
+
+    @Test
+    fun `GIVEN homepage as new tab is enabled and a tab group is open WHEN close all normal tabs is clicked THEN the ungrouped active tabs are removed, the inactive tabs are kept, and the group is closed without removing its tabs`() {
+        val settings = Settings(testContext).apply { enableHomepageAsNewTab = true }
+        val tab = createTab(id = "1", url = "https://mozilla.org")
+        val groupedTab = createTab(id = "2", url = "https://mozilla.org")
+        val inactiveTab = createTab(id = "3", url = "https://mozilla.org", lastAccess = 0L, createdAt = 0L)
+        val tabGroup =
+            TabsTrayItem.TabGroup(
+                id = "group1",
+                title = "Group",
+                theme = TabGroupTheme.default,
+                tabs = mutableListOf(TabsTrayItem.Tab(groupedTab)),
+            )
+
+        browserStore = BrowserStore(BrowserState(tabs = listOf(tab, groupedTab, inactiveTab)))
+
+        var tabCloseResult: TabCloseResult? = null
+        var navigatedHomeSessionId: String? = null
+        val controller =
+            createController(
+                settings = settings,
+                tabDataCoordinator = createTabDataCoordinator(tabGroups = listOf(tabGroup)),
+                navigateToHomeAndDeleteSession = { navigatedHomeSessionId = it },
+                showUndoSnackbarForTabClose = { tabCloseResult = it },
+            )
+
+        controller.onCloseAllTabsClicked(private = false)
+
+        assertNull(navigatedHomeSessionId)
+        assertEquals(listOf("2", "3"), browserStore.state.tabs.map { it.id })
+        assertEquals(1, tabCloseResult?.removedTabCount)
+        assertEquals(listOf("group1"), tabCloseResult?.closedTabGroupIds)
+    }
+
+    @Test
+    fun `WHEN deleteMultipleTabs is called to close some normal tabs THEN it removes the tabs and shows an undo snackbar`() {
         var undoSnackbarTabCount: Int? = null
 
         val normalTab1 = createTab(id = "24", url = "https://mozilla.org", private = false)
@@ -797,10 +882,7 @@ class DefaultTabManagerControllerTest {
         val controller =
             spyk(
                 createController(
-                    showUndoSnackbarForMultipleTabs = { isPrivate, count ->
-                        undoSnackbarIsPrivate = isPrivate
-                        undoSnackbarTabCount = count
-                    }
+                    showUndoSnackbarForTabClose = { result -> undoSnackbarTabCount = result.removedTabCount }
                 )
             )
 
@@ -822,15 +904,13 @@ class DefaultTabManagerControllerTest {
 
         controller.deleteMultipleTabs(listOf(TabsTrayItem.Tab(tab = normalTab1)))
 
-        verify { tabsUseCases.removeTabs(listOf("24"), emptySet()) }
+        assertEquals(listOf("25"), browserStore.state.tabs.map { it.id })
         verify(exactly = 0) { controller.dismissTabManagerAndNavigateHome(any()) }
-        assertEquals(false, undoSnackbarIsPrivate)
         assertEquals(1, undoSnackbarTabCount)
     }
 
     @Test
-    fun `GIVEN homepage as new tab is enabled WHEN deleteMultipleTabs is called to close some normal tabs THEN that it uses tabsUseCases#removeTabs and shows an undo snackbar`() {
-        var undoSnackbarIsPrivate: Boolean? = null
+    fun `GIVEN homepage as new tab is enabled WHEN deleteMultipleTabs is called to close some normal tabs THEN it removes the tabs and shows an undo snackbar`() {
         var undoSnackbarTabCount: Int? = null
 
         val normalTab1 = createTab(id = "24", url = "https://mozilla.org", private = false)
@@ -844,10 +924,7 @@ class DefaultTabManagerControllerTest {
         val controller =
             spyk(
                 createController(
-                    showUndoSnackbarForMultipleTabs = { isPrivate, count ->
-                        undoSnackbarIsPrivate = isPrivate
-                        undoSnackbarTabCount = count
-                    }
+                    showUndoSnackbarForTabClose = { result -> undoSnackbarTabCount = result.removedTabCount }
                 )
             )
 
@@ -869,9 +946,8 @@ class DefaultTabManagerControllerTest {
 
         controller.deleteMultipleTabs(listOf(TabsTrayItem.Tab(tab = normalTab1)))
 
-        verify { tabsUseCases.removeTabs(listOf("24"), emptySet()) }
+        assertEquals(listOf("25"), browserStore.state.tabs.map { it.id })
         verify(exactly = 0) { controller.dismissTabManagerAndNavigateHome(any()) }
-        assertEquals(false, undoSnackbarIsPrivate)
         assertEquals(1, undoSnackbarTabCount)
     }
 
@@ -1017,15 +1093,11 @@ class DefaultTabManagerControllerTest {
                     }
             }
 
-        var undoSnackbarIsPrivate: Boolean? = null
         var undoSnackbarTabCount: Int? = null
         val controller =
             spyk(
                 createController(
-                    showUndoSnackbarForMultipleTabs = { isPrivate, count ->
-                        undoSnackbarIsPrivate = isPrivate
-                        undoSnackbarTabCount = count
-                    }
+                    showUndoSnackbarForTabClose = { result -> undoSnackbarTabCount = result.removedTabCount }
                 )
             )
 
@@ -1034,7 +1106,6 @@ class DefaultTabManagerControllerTest {
         verify(exactly = 0) { controller.dismissTabManagerAndNavigateHome(any()) }
         assertEquals(listOf("inactiveId"), browserStore.state.tabs.map { it.id })
 
-        assertEquals(false, undoSnackbarIsPrivate)
         assertEquals(2, undoSnackbarTabCount)
     }
 
@@ -1168,17 +1239,13 @@ class DefaultTabManagerControllerTest {
                     }
             }
 
-        var undoSnackbarIsPrivate: Boolean? = null
         var undoSnackbarTabCount: Int? = null
 
         val controller =
             spyk(
                 createController(
                     tabDataCoordinator = createTabDataCoordinator(tabGroups = listOf(tabGroup)),
-                    showUndoSnackbarForMultipleTabs = { isPrivate, count ->
-                        undoSnackbarIsPrivate = isPrivate
-                        undoSnackbarTabCount = count
-                    },
+                    showUndoSnackbarForTabClose = { result -> undoSnackbarTabCount = result.removedTabCount },
                 )
             )
 
@@ -1187,7 +1254,6 @@ class DefaultTabManagerControllerTest {
         verify(exactly = 0) { controller.dismissTabManagerAndNavigateHome(any()) }
         assertEquals(listOf("grouped1", "grouped2", "inactive1"), browserStore.state.tabs.map { it.id })
 
-        assertEquals(false, undoSnackbarIsPrivate)
         assertEquals(0, undoSnackbarTabCount)
     }
 
@@ -1463,16 +1529,12 @@ class DefaultTabManagerControllerTest {
                 tabGroupState = TabsTrayState.TabGroupState(groups = emptyList()),
             )
 
-        var undoSnackbarIsPrivate: Boolean? = null
         var undoSnackbarTabCount: Int? = null
 
         val controller =
             spyk(
                 createController(
-                    showUndoSnackbarForMultipleTabs = { isPrivate, count ->
-                        undoSnackbarIsPrivate = isPrivate
-                        undoSnackbarTabCount = count
-                    }
+                    showUndoSnackbarForTabClose = { result -> undoSnackbarTabCount = result.removedTabCount }
                 )
             )
 
@@ -1481,7 +1543,6 @@ class DefaultTabManagerControllerTest {
         assertTrue(browserStore.state.tabs.isEmpty())
 
         verify(exactly = 0) { controller.dismissTabManagerAndNavigateHome(any()) }
-        assertEquals(false, undoSnackbarIsPrivate)
         assertEquals(2, undoSnackbarTabCount)
     }
 
@@ -1545,17 +1606,13 @@ class DefaultTabManagerControllerTest {
                 normalTabsState = TabsTrayState.NormalTabsState(items = listOf(openTabGroup)),
             )
 
-        var undoSnackbarIsPrivate: Boolean? = null
         var undoSnackbarTabCount: Int? = null
 
         val controller =
             spyk(
                 createController(
                     tabDataCoordinator = createTabDataCoordinator(tabGroups = listOf(openTabGroup)),
-                    showUndoSnackbarForMultipleTabs = { isPrivate, count ->
-                        undoSnackbarIsPrivate = isPrivate
-                        undoSnackbarTabCount = count
-                    },
+                    showUndoSnackbarForTabClose = { result -> undoSnackbarTabCount = result.removedTabCount },
                 )
             )
 
@@ -1563,8 +1620,7 @@ class DefaultTabManagerControllerTest {
 
         assertEquals(listOf("grouped1", "grouped2"), browserStore.state.tabs.map { it.id })
 
-        verify(exactly = 0) { controller.dismissTabManagerAndNavigateHome(ALL_NORMAL_TABS) }
-        assertEquals(false, undoSnackbarIsPrivate)
+        verify(exactly = 0) { controller.dismissTabManagerAndNavigateHome(ALL_ACTIVE_NORMAL_TABS) }
         assertEquals(0, undoSnackbarTabCount)
     }
 
@@ -1629,25 +1685,20 @@ class DefaultTabManagerControllerTest {
                 inactiveTabs = TabsTrayState.InactiveTabsState(tabs = emptyList()),
             )
 
-        var undoSnackbarIsPrivate: Boolean? = null
         var undoSnackbarTabCount: Int? = null
 
         val controller =
             spyk(
                 createController(
                     tabDataCoordinator = createTabDataCoordinator(tabGroups = listOf(closedTabGroup)),
-                    showUndoSnackbarForMultipleTabs = { isPrivate, count ->
-                        undoSnackbarIsPrivate = isPrivate
-                        undoSnackbarTabCount = count
-                    },
+                    showUndoSnackbarForTabClose = { result -> undoSnackbarTabCount = result.removedTabCount },
                 )
             )
 
         controller.deleteMultipleTabs(listOf(visibleTabItem))
 
         assertEquals(listOf("closedTabForTabGroup"), browserStore.state.tabs.map { it.id })
-        verify(exactly = 0) { controller.dismissTabManagerAndNavigateHome(ALL_NORMAL_TABS) }
-        assertEquals(false, undoSnackbarIsPrivate)
+        verify(exactly = 0) { controller.dismissTabManagerAndNavigateHome(ALL_ACTIVE_NORMAL_TABS) }
         assertEquals(1, undoSnackbarTabCount)
     }
 
@@ -1677,24 +1728,20 @@ class DefaultTabManagerControllerTest {
                 inactiveTabs = TabsTrayState.InactiveTabsState(tabs = emptyList()),
             )
 
-        var undoSnackbarIsPrivate: Boolean? = null
         var undoSnackbarTabCount: Int? = null
         val controller =
             spyk(
                 createController(
-                    showUndoSnackbarForMultipleTabs = { isPrivate, count ->
-                        undoSnackbarIsPrivate = isPrivate
-                        undoSnackbarTabCount = count
-                    }
+                    showUndoSnackbarForTabClose = { result -> undoSnackbarTabCount = result.removedTabCount }
                 )
             )
 
         controller.deleteMultipleTabs(itemsToDelete)
 
-        verify { tabsUseCases.removeTabs(ids = itemsToDelete.map { it.id }, excludedFallbackTabIds = emptySet()) }
+        assertEquals(listOf("focused"), browserStore.state.tabs.map { it.id })
+        assertEquals("focused", browserStore.state.selectedTabId)
 
         verify(exactly = 0) { controller.dismissTabManagerAndNavigateHome(any()) }
-        assertEquals(false, undoSnackbarIsPrivate)
         assertEquals(2, undoSnackbarTabCount)
     }
 
@@ -1733,31 +1780,25 @@ class DefaultTabManagerControllerTest {
                 tabGroupState = TabsTrayState.TabGroupState(groups = emptyList()),
             )
 
-        var undoSnackbarIsPrivate: Boolean? = null
         var undoSnackbarTabCount: Int? = null
         val controller =
             spyk(
                 createController(
-                    showUndoSnackbarForMultipleTabs = { isPrivate, count ->
-                        undoSnackbarIsPrivate = isPrivate
-                        undoSnackbarTabCount = count
-                    }
+                    showUndoSnackbarForTabClose = { result -> undoSnackbarTabCount = result.removedTabCount }
                 )
             )
 
         controller.deleteMultipleTabs(tabs = itemsToDelete)
 
-        verify {
-            tabsUseCases.removeTabs(ids = itemsToDelete.map { it.id }, excludedFallbackTabIds = setOf("inactive_safe"))
-        }
+        assertEquals(listOf("normal_safe", "inactive_safe"), browserStore.state.tabs.map { it.id })
+        assertEquals("normal_safe", browserStore.state.selectedTabId)
 
         verify(exactly = 0) { controller.dismissTabManagerAndNavigateHome(any()) }
-        assertEquals(false, undoSnackbarIsPrivate)
         assertEquals(2, undoSnackbarTabCount)
     }
 
     @Test
-    fun `GIVEN an unselected visible tab and a closed group WHEN deleteMultipleTabs includes the focused tab THEN it removes the tab and omits the closed group from excludedFallbackTabIds`() {
+    fun `GIVEN an unselected visible tab and a closed group WHEN deleteMultipleTabs includes the focused tab THEN it removes the tab and selects the visible tab`() {
         val focusedTabToDelete = createTab(id = "focused_tab_to_delete", url = "https://mozilla.org", private = false)
         val unselectedVisibleTab =
             createTab(id = "unselected_visible_tab", url = "https://mozilla.com", private = false)
@@ -1793,24 +1834,21 @@ class DefaultTabManagerControllerTest {
                 inactiveTabs = TabsTrayState.InactiveTabsState(tabs = emptyList()),
             )
 
-        var undoSnackbarIsPrivate: Boolean? = null
         var undoSnackbarTabCount: Int? = null
         val controller =
             spyk(
                 createController(
-                    showUndoSnackbarForMultipleTabs = { isPrivate, count ->
-                        undoSnackbarIsPrivate = isPrivate
-                        undoSnackbarTabCount = count
-                    }
+                    tabDataCoordinator = createTabDataCoordinator(tabGroups = listOf(closedTabGroup)),
+                    showUndoSnackbarForTabClose = { result -> undoSnackbarTabCount = result.removedTabCount },
                 )
             )
 
         controller.deleteMultipleTabs(tabs = itemsToDelete)
 
-        verify { tabsUseCases.removeTabs(ids = listOf("focused_tab_to_delete"), excludedFallbackTabIds = emptySet()) }
+        assertEquals(listOf("unselected_visible_tab", "tab_in_closed_group"), browserStore.state.tabs.map { it.id })
+        assertEquals("unselected_visible_tab", browserStore.state.selectedTabId)
 
         verify(exactly = 0) { controller.dismissTabManagerAndNavigateHome(any()) }
-        assertEquals(false, undoSnackbarIsPrivate)
         assertEquals(1, undoSnackbarTabCount)
     }
 
@@ -1859,16 +1897,12 @@ class DefaultTabManagerControllerTest {
                 tabGroupState = TabsTrayState.TabGroupState(groups = emptyList()),
             )
 
-        var undoSnackbarIsPrivate: Boolean? = null
         var undoSnackbarTabCount: Int? = null
 
         val controller =
             spyk(
                 createController(
-                    showUndoSnackbarForMultipleTabs = { isPrivate, count ->
-                        undoSnackbarIsPrivate = isPrivate
-                        undoSnackbarTabCount = count
-                    }
+                    showUndoSnackbarForTabClose = { result -> undoSnackbarTabCount = result.removedTabCount }
                 )
             )
 
@@ -1878,7 +1912,6 @@ class DefaultTabManagerControllerTest {
 
         verify(exactly = 0) { controller.dismissTabManagerAndNavigateHome(ALL_ACTIVE_NORMAL_TABS) }
 
-        assertEquals(false, undoSnackbarIsPrivate)
         assertEquals(2, undoSnackbarTabCount)
     }
 
@@ -1971,17 +2004,13 @@ class DefaultTabManagerControllerTest {
                 privateBrowsing = TabsTrayState.PrivateBrowsingState(tabs = emptyList()),
             )
 
-        var undoSnackbarIsPrivate: Boolean? = null
         var undoSnackbarTabCount: Int? = null
 
         val controller =
             spyk(
                 createController(
                     tabDataCoordinator = createTabDataCoordinator(tabGroups = listOf(closedTabGroup)),
-                    showUndoSnackbarForMultipleTabs = { isPrivate, count ->
-                        undoSnackbarIsPrivate = isPrivate
-                        undoSnackbarTabCount = count
-                    },
+                    showUndoSnackbarForTabClose = { result -> undoSnackbarTabCount = result.removedTabCount },
                 )
             )
 
@@ -1991,7 +2020,6 @@ class DefaultTabManagerControllerTest {
 
         verify(exactly = 0) { controller.dismissTabManagerAndNavigateHome(ALL_ACTIVE_NORMAL_TABS) }
 
-        assertEquals(false, undoSnackbarIsPrivate)
         assertEquals(1, undoSnackbarTabCount)
     }
 
@@ -3036,23 +3064,18 @@ class DefaultTabManagerControllerTest {
                 )
             )
 
-        var undoSnackbarIsPrivate: Boolean? = null
         var undoSnackbarTabCount: Int? = null
         val controller =
             spyk(
                 createController(
-                    showUndoSnackbarForMultipleTabs = { isPrivate, count ->
-                        undoSnackbarIsPrivate = isPrivate
-                        undoSnackbarTabCount = count
-                    }
+                    showUndoSnackbarForTabClose = { result -> undoSnackbarTabCount = result.removedTabCount }
                 )
             )
         controller.onCloseAllTabsClicked(private = false)
 
-        verify { tabsUseCases.removeNormalTabs() }
+        assertEquals(listOf("2"), browserStore.state.tabs.map { it.id })
         verify(exactly = 0) { controller.dismissTabManagerAndNavigateHome(any()) }
 
-        assertEquals(false, undoSnackbarIsPrivate)
         assertEquals(1, undoSnackbarTabCount)
     }
 
@@ -3103,24 +3126,19 @@ class DefaultTabManagerControllerTest {
                 )
             )
 
-        var undoSnackbarIsPrivate: Boolean? = null
         var undoSnackbarTabCount: Int? = null
         val controller =
             spyk(
                 createController(
-                    showUndoSnackbarForMultipleTabs = { isPrivate, count ->
-                        undoSnackbarIsPrivate = isPrivate
-                        undoSnackbarTabCount = count
-                    }
+                    showUndoSnackbarForTabClose = { result -> undoSnackbarTabCount = result.removedTabCount }
                 )
             )
         controller.onCloseAllTabsClicked(private = false)
 
-        verify { tabsUseCases.removeNormalTabs() }
+        assertEquals(listOf("1"), browserStore.state.tabs.map { it.id })
 
         verify(exactly = 0) { controller.dismissTabManagerAndNavigateHome(any()) }
 
-        assertEquals(false, undoSnackbarIsPrivate)
         assertEquals(1, undoSnackbarTabCount)
     }
 
@@ -3330,19 +3348,22 @@ class DefaultTabManagerControllerTest {
             }
 
     private fun createController(
+        tabsTrayStore: TabsTrayStore = trayStore,
+        settings: Settings = this.settings,
         tabDataCoordinator: TabDataCoordinator = createTabDataCoordinator(),
         navigateToHomeAndDeleteSession: (String) -> Unit = {},
         showUndoSnackbarForTab: (Boolean) -> Unit = { _ -> },
         showUndoSnackbarForInactiveTab: (Int) -> Unit = { _ -> },
         showUndoSnackbarForSyncedTab: (CloseTabsUseCases.UndoableOperation) -> Unit = { _ -> },
         showUndoSnackbarForMultipleTabs: (Boolean, Int) -> Unit = { _, _ -> },
+        showUndoSnackbarForTabClose: (TabCloseResult) -> Unit = { _ -> },
         showCancelledDownloadWarning: (Int, String?, String?) -> Unit = { _, _, _ -> },
         showBookmarkSnackbar: (Int, String?) -> Unit = { _, _ -> },
     ): DefaultTabManagerController {
         return DefaultTabManagerController(
             accountManager = accountManager,
             appStore = appStore,
-            tabsTrayStore = trayStore,
+            tabsTrayStore = tabsTrayStore,
             browserStore = browserStore,
             tabDataCoordinator = tabDataCoordinator,
             settings = settings,
@@ -3361,6 +3382,7 @@ class DefaultTabManagerControllerTest {
             showUndoSnackbarForInactiveTab = showUndoSnackbarForInactiveTab,
             showUndoSnackbarForSyncedTab = showUndoSnackbarForSyncedTab,
             showUndoSnackbarForMultipleTabs = showUndoSnackbarForMultipleTabs,
+            showUndoSnackbarForTabClose = showUndoSnackbarForTabClose,
             showCancelledDownloadWarning = showCancelledDownloadWarning,
             showBookmarkSnackbar = showBookmarkSnackbar,
         )
