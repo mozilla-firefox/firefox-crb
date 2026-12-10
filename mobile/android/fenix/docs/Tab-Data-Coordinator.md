@@ -21,6 +21,8 @@ Anything requiring more complex tab data modeling should still read directly fro
 | Open tab group | A tab group that is not closed. |
 | Ungroup |  Delete the tab group and restore the tabs to an ungrouped state. Tabs remain open. |
 | Delete group and tabs | Delete the tab group *and* close all of its tabs. |
+| Close tabs and tab groups | Close tabs and tab groups together, such as with "Close all tabs" or closing a multi-selection that includes tab groups. Ungrouped tabs are removed, and the affected tab groups are closed, keeping their tabs open. The whole operation can be undone. In Fenix, "Close all tabs" keeps inactive tabs open. |
+| Fallback tab | A tab opened and selected when the selected tab is hidden in a closed tab group and no other tab can be selected. |
 
 ## Data flow
 
@@ -29,17 +31,17 @@ Anything requiring more complex tab data modeling should still read directly fro
 ```{mermaid}
 flowchart LR
     BS["BrowserStore"] --> TR["DefaultTabRepository (Fenix)"]
-    TR -* "tabFlow" --> C["DefaultTabDataCoordinator"]
-    TGR["TabGroupRepository"] -* "tabGroupDataFlow" --> C
-    TSR["TabSettingsRepository"] -* "settingsSnapshot" --> C
-    C -* "StateFlow of TabsSnapshot" --> UI["Consumers"]
-    C -* "StateFlow of TabSettings" --> UI
-    UI -* "suspend write APIs" --> C
-    C -* "moveTabs / removeTabs" --> TR
-    TR -* "TabsUseCases" --> BS
-    C -* "group writes" --> TGR
-    UI -* "setTabGroupsEnabled / setInactiveTabsEnabled" --> C
-    C -* "settings writes" --> TSR
+    TR -- "tabFlow" --> C["DefaultTabDataCoordinator"]
+    TGR["TabGroupRepository"] -- "tabGroupDataFlow" --> C
+    TSR["TabSettingsRepository"] -- "settingsSnapshot" --> C
+    C -- "StateFlow of TabsSnapshot" --> UI["Consumers"]
+    C -- "StateFlow of TabSettings" --> UI
+    UI -- "write APIs" --> C
+    C -- "moveTabs / removeTabs / addFallbackTab / undoRemovedTabs" --> TR
+    TR -- "TabsUseCases" --> BS
+    C -- "group writes" --> TGR
+    UI -- "setTabGroupsEnabled / setInactiveTabsEnabled" --> C
+    C -- "settings writes" --> TSR
 ```
 
 ## Emitted data
@@ -96,23 +98,24 @@ Toggling a setting through `setTabGroupsEnabled` / `setInactiveTabsEnabled` upda
 ### Semantics and edge cases
 
 * Private tabs are never grouped.
-* When the tab groups feature is disabled, `tabGroups` and `openTabGroups` are empty and no tab has a `tabGroupId`, even if assignments are stored.
+* When the tab groups feature is disabled, `tabGroups` and `openTabGroups` are empty and no tab has a `tabGroupId`, even if assignments are stored. The stored tab group data is kept, so the groups come back if the feature is enabled again, unless their tabs are closed in the meantime (see [Closed tabs lose their tab group data](#rules-the-coordinator-enforces)).
 * When the inactive tabs feature is disabled, `inactiveTabs` is empty and inactivity is ignored when computing `browsableNormalTabs`.
 * `TabGroup.theme` is carried through as the raw stored string. Mapping it onto a UI theme is the consumer's responsibility.
 
 ### Query helpers
 
-[TabsSnapshotQueries.kt](https://searchfox.org/firefox-main/source/mobile/android/android-components/components/feature/tabdata-coordinator/src/main/java/mozilla/components/feature/tabdata/coordinator/data/TabsSnapshotQueries.kt) provides extension functions for common lookups, such as `findTab`, `findTabGroup`, `tabsInTabGroup` and `tabIdsInTabGroup`. Prefer these over filtering the snapshot by hand. Group membership helpers work from the open tabs, so they never return tabs that have already been closed.
+[TabsSnapshotQueries.kt](https://searchfox.org/firefox-main/source/mobile/android/android-components/components/feature/tabdata-coordinator/src/main/java/mozilla/components/feature/tabdata/coordinator/data/TabsSnapshotQueries.kt) provides extension functions for common lookups, such as `findTab`, `findTabGroup`, `tabsInTabGroup`, `tabIdsInTabGroup` and `groupedTabIds`. Prefer these over filtering the snapshot by hand. Group membership helpers work from the open tabs, so they never return tabs that have already been closed.
 
 ## Writing tab data
 
-The coordinator exposes `suspend` write APIs for operations that touch more than one source.
+The coordinator exposes write APIs for operations that touch more than one source. Most are `suspend` functions; the APIs for closing tabs and tab groups are not, so that callers get the result right away, for example to show an undo snackbar.
 
 | Category | APIs |
 | :--- | :--- |
 | Create / update | `createTabGroup`, `updateTabGroup` |
 | Membership | `addTabsToTabGroup`, `mergeTabGroupIntoTab`, `mergeTabGroups`, `removeTabFromTabGroup` |
-| Group lifecycle | `openTabGroup`, `closeTabGroup`, `ungroupTabGroup`, `ungroupTabGroups`, `deleteTabGroupAndTabs` |
+| Group lifecycle | `openTabGroup`, `openTabGroups`, `closeTabGroup`, `closeTabGroups`, `ungroupTabGroup`, `ungroupTabGroups`, `deleteTabGroupAndTabs` |
+| Close tabs and tab groups | `closeAllNormalTabs`, `closeTabsAndTabGroups`, `undoTabClose` |
 | Ordering | `reorderItem` |
 | Settings | `setTabGroupsEnabled`, `setInactiveTabsEnabled` |
 
@@ -124,6 +127,10 @@ See the KDoc on [TabDataCoordinator](https://searchfox.org/firefox-main/source/m
 * **A group's tabs are kept next to each other.** Every membership and ordering operation moves tabs in the tab source so the group's tabs stay together, provided the group ID is passed in. `reorderItem` moves a group as a unit.
 * **A group is always opened with at least one tab.** When spawning a tab group without any initial tabs from the user, a new tab is always created in tandem, which is automatically added to the new group.
 * **A group is never left without tabs.** `removeTabFromTabGroup` won't close a group's last tab. When deleting the last tab in a tab group, invoke `deleteTabGroupAndTabs` instead.
+* **Closing tabs and tab groups keeps grouped tabs open.** `closeAllNormalTabs` only removes ungrouped tabs, and closes the open tab groups rather than their tabs. It can also keep inactive tabs open. `closeTabsAndTabGroups` removes the tabs it's given and closes the given tab groups without removing their tabs. Leave a closed group's tabs out of the tabs to remove, as selecting a group in the tab manager also selects its tabs, and removed tabs lose their tab group data.
+* **Closed tabs lose their tab group data.** When `closeAllNormalTabs` or `closeTabsAndTabGroups` removes a tab that has a stored tab group assignment, the assignment is deleted. Any tab group left without tabs is deleted, rather than closed and kept empty. This mostly applies when the tab groups feature is disabled: grouped tabs then look ungrouped, so closing all tabs removes them and deletes their groups, which are gone if the feature is enabled again.
+* **Grouped and inactive tabs are never selected as a fallback.** When closing tabs and tab groups, grouped and inactive tabs are excluded from the next selected tab. If the selected tab ends up hidden in a closed group, the nearest tab that is neither grouped, inactive, nor removed is selected. If there is none, a fallback tab is opened, if the tab source provides one.
+* **Undo only restores what the close changed.** `undoTabClose` takes the `TabCloseResult` returned by `closeAllNormalTabs` or `closeTabsAndTabGroups`. It restores the removed tabs only if any were removed, so an earlier, unrelated removal is not restored. It also reopens the closed groups, removes the fallback tab, and reselects the previously selected tab if it is still open. Deleted tab group assignments and deleted tab groups are not restored, so tabs restored after the tab groups feature was disabled come back ungrouped.
 
 :::{important}
 Do not bypass the coordinator when the operation involves tab groups. Moving or deleting grouped tabs through `TabsUseCases`, or writing to `TabGroupRepository` directly, can break the rules above. Operations that only touch a single source and cannot affect grouping, such as selecting a tab, can still use the existing use cases.
@@ -150,9 +157,11 @@ Consumers must not call `initialize()` more than once. It is not idempotent: eac
 The component deliberately does not depend on `browser-state` or `feature-tabs`. Instead, the embedding app supplies an implementation of `TabRepository` that:
 
 * maps its own tab representation onto the coordinator's `Tab` model, leaving `Tab.tabGroupId` null (group membership is assigned by the coordinator), and
-* applies the tab moves and removals the coordinator requests.
+* applies the tab moves and removals the coordinator requests,
+* opens a fallback tab when asked, or returns null to keep the current selection, and
+* restores the most recently removed tabs when closing tabs and tab groups is undone.
 
-Fenix's implementation is `DefaultTabRepository`, which is backed by `BrowserStore` and `TabsUseCases`.
+Fenix's implementation is `DefaultTabRepository`, which is backed by `BrowserStore` and `TabsUseCases`. It only opens a fallback homepage tab when homepage as a new tab is enabled.
 
 Tab groups are read from, and written to, `TabGroupRepository` in `feature-tabgroups-storage` directly.
 
@@ -233,12 +242,18 @@ For data APIs, feel empowered to add any reasonable tab data operation that requ
 ### Testing
 
 * Coordinator tests live in `DefaultTabDataCoordinatorTest` and use `FakeTabRepository`.
-* For consumers, build a real `DefaultTabDataCoordinator` with test sources and call `initialize()`, as `TabStorageMiddlewareTest` does:
+* For consumers, build a real `DefaultTabDataCoordinator` with test sources and call `initialize()`, as `TabStorageMiddlewareTest` does. Assert on the outcome, such as the tabs left in the `BrowserStore`, rather than on which coordinator APIs were called:
 
 ```kotlin
 val tabDataCoordinator =
     DefaultTabDataCoordinator(
-        tabRepository = DefaultTabRepository(browserStore = browserStore, tabsUseCases = TabsUseCases(store = browserStore)),
+        tabRepository =
+            DefaultTabRepository(
+                browserStore = browserStore,
+                tabsUseCases = TabsUseCases(store = browserStore),
+                fenixBrowserUseCases = fenixBrowserUseCases,
+                isHomepageAsNewTabEnabled = { false },
+            ),
         tabGroupRepository = tabGroupRepository,
         tabSettingsRepository =
             FakeTabSettingsRepository(
@@ -252,6 +267,8 @@ tabDataCoordinator.initialize()
 ```
 
 `FakeTabSettingsRepository` is published as a test fixture by `feature-tab-settings`; pull it in with `testImplementation testFixtures(project(':components:feature-tab-settings'))`.
+
+* A real coordinator maps every tab in the `BrowserStore`, so it fails in the background on mocked `TabSessionState`s that only stub a few fields. Use `createTab` for tabs in the store, or `FakeTabDataCoordinator` for tests that don't use the coordinator.
 
 * Run the component's unit tests with:
 
