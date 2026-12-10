@@ -9,19 +9,17 @@ import androidx.lifecycle.ViewModel
 /** [ViewModel] that shares data on the sessions to delete between various fragments. */
 class HomeScreenViewModel : ViewModel() {
     /**
-     * The session ID or a session code specified by [ALL_NORMAL_TABS] or [ALL_PRIVATE_TABS] to queue the sessions to
-     * delete once the home screen is resumed.
+     * The session ID or a session code specified by [ALL_ACTIVE_UNGROUPED_NORMAL_TABS] or [ALL_PRIVATE_TABS] to queue
+     * the sessions to delete once the home screen is resumed.
      */
     var sessionToDelete: String? = null
 
     /** Contains constants used by [sessionToDelete]. */
     companion object {
-        /** Session code to use in [sessionToDelete] to specify all normal tabs should be deleted. */
-        const val ALL_NORMAL_TABS = "all_normal"
-
         /**
          * Session code to use in [sessionToDelete] to specify all active normal tabs which are not in a tab group
-         * should be deleted.
+         * should be deleted, such as with “Close all tabs”, leaving inactive tabs open. Open tab groups are closed,
+         * leaving their tabs open.
          */
         const val ALL_ACTIVE_UNGROUPED_NORMAL_TABS = "all_active_ungrouped_normal"
 
