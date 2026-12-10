@@ -822,8 +822,52 @@ class _SessionStore {
           // out so they can be restored, and save any open groups so they are
           // available to the user.
           if (ss.sessionType == ss.DEFER_SESSION) {
-            let [iniState, remainingState] =
-              this.#prepDataForDeferredRestore(state);
+            let iniState, remainingState;
+            try {
+              [iniState, remainingState] =
+                this.#prepDataForDeferredRestore(state);
+            } catch (deferredRestoreError) {
+              // Prep has failed, note the error, and attempt
+              decision.initError = deferredRestoreError.name;
+              remainingState = state;
+              iniState = {
+                windows: [],
+                selectedWindow: 1,
+                savedGroups: [],
+              };
+              this.#log.error(
+                "Deferred session prep failed",
+                deferredRestoreError
+              );
+
+              // Clone and clean up iniState.savedGroups
+              try {
+                if (Array.isArray(state.savedGroups)) {
+                  iniState.savedGroups = Cu.cloneInto(state.savedGroups, {});
+                  this.#clearStaleSavedGroupFlags(
+                    iniState.savedGroups,
+                    state.windows
+                  );
+                } else if (state.savedGroups != null) {
+                  this.#log.warn(
+                    "Deferred session: saved groups is not an array",
+                    typeof state.savedGroups
+                  );
+                }
+              } catch (cloneGroupsError) {
+                decision.initError = cloneGroupsError.name;
+                this.#log.error(
+                  "Deferred session: cloning saved groups failed",
+                  cloneGroupsError
+                );
+                this.#clearStaleSavedGroupFlags(
+                  state.savedGroups,
+                  state.windows
+                );
+                iniState.savedGroups = state.savedGroups;
+              }
+            }
+
             // iniState carries windows with pinned tabs to open or closed tabs
             // and groups to carry over, and/or saved groups to preserve.
             if (iniState.windows.length || iniState.savedGroups.length) {
@@ -838,16 +882,16 @@ class _SessionStore {
             // both cases flagged removeAfterRestore so an explicit restore
             // later doesn't duplicate them. So a window here does not imply
             // anything will be opened.
-            if (iniState.windows.some(win => win.tabs.length)) {
+            if (iniState.windows.some(win => win.tabs?.length)) {
               decision.action = "pinned_only";
             } else if (iniState.windows.length || iniState.savedGroups.length) {
               decision.action = "deferred_only";
             }
             this.#log.debug(
-              `initSession deferred restore with ${iniState.windows.length} initial windows, ${remainingState.windows.length} remaining windows`
+              `initSession deferred restore with ${iniState.windows.length} initial windows, ${remainingState?.windows?.length ?? 0} remaining windows`
             );
 
-            if (remainingState.windows.length) {
+            if (remainingState?.windows?.length) {
               LastSession.setState(remainingState);
             }
             Glean.browserEngagement.sessionrestoreInterstitial.deferred_restore.add(
@@ -7820,6 +7864,24 @@ class _SessionStore {
       return aURL == aWinData[0].tabs[0].entries[0].url;
     }
     return false;
+  }
+
+  /**
+   * Remove removeAfterRestore from saved groups that no open tab in the
+   * given windows belongs to.
+   *
+   * @param {SavedTabGroupStateData[]} savedGroups
+   * @param {WindowStateData[]} windows
+   */
+  #clearStaleSavedGroupFlags(savedGroups, windows) {
+    for (let group of savedGroups) {
+      let groupIsOpen = windows?.some(win =>
+        win.tabs?.some(tab => tab.groupId == group?.id)
+      );
+      if (!groupIsOpen) {
+        delete group?.removeAfterRestore;
+      }
+    }
   }
 
   /**
