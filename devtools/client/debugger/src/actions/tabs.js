@@ -9,11 +9,12 @@
 import { selectSource } from "./sources/index";
 
 import { getSelectedLocation, getOpenedSources } from "../selectors/index";
+import { createLocation } from "../../utils/location";
 
-export function addTab(source) {
+export function addTab(location) {
   return {
     type: "ADD_TAB",
-    source,
+    location,
   };
 }
 
@@ -33,23 +34,23 @@ export function moveTabBySourceId(sourceId, tabIndex) {
   };
 }
 
-export function closeTabForSource(source) {
+export function closeTabForSource(location) {
   return ({ dispatch }) => {
-    dispatch(closeTabsForSources([source]));
+    dispatch(closeTabsForSources([location]));
   };
 }
 
-export function closeTabsForSources(sources) {
+export function closeTabsForSources(locations) {
   return ({ dispatch, getState }) => {
-    if (!sources.length) {
+    if (!locations.length) {
       return;
     }
 
     // If we are removing the tabs for the selected location,
     // we need to select another source
-    const newSourceToSelect = getNewSourceToSelect(getState(), sources);
+    const newSourceToSelect = getNewSourceToSelect(getState(), locations);
 
-    dispatch({ type: "CLOSE_TABS_FOR_SOURCES", sources });
+    dispatch({ type: "CLOSE_TABS_FOR_SOURCES", locations });
 
     dispatch(selectSource(newSourceToSelect));
   };
@@ -60,12 +61,12 @@ export function closeTabsForSources(sources) {
  *
  * @param {object} state
  *        Redux state object.
- * @param {Array<Source>} closedSources
- *        Ordered list of sources which should be closed.
+ * @param {Array<Location>} closedLocations
+ *        Ordered list of locations which should be closed.
  *        Should be a consecutive list of tabs matching the order of tabs reducer.
  */
-function getNewSourceToSelect(state, closedSources) {
-  const selectedLocation = getSelectedLocation(state);
+function getNewSourceToSelect(state, closedLocations) {
+  let selectedLocation = getSelectedLocation(state);
   // Do not try to select any source if none was selected before
   if (!selectedLocation) {
     return null;
@@ -75,32 +76,35 @@ function getNewSourceToSelect(state, closedSources) {
   // When a source is pretty printed, the tab always refer to its minimized/generated source
   if (selectedSource.isPrettyPrinted) {
     selectedSource = selectedSource.generatedSource;
+      selectedLocation = createLocation({
+      ...selectedLocation,
+      source: selectedSource,
+    });
   }
-
   // Keep selecting the same source if we aren't removing the currently selected source
-  if (!closedSources.includes(selectedSource)) {
-    return selectedSource;
+  if (!closedLocations.includes(selectedLocation)) {
+    return selectedLocation.source;
   }
-  const openedSources = getOpenedSources(state);
-  const selectedSourceIndex = openedSources.indexOf(selectedSource);
+  const openedSourceLocations = getOpenedSources(state);
+  const selectedLocationIndex = openedSourceLocations.indexOf(selectedLocation);
 
   // Find the first source **after** the currently selected one, which will still be open and select it
   for (
-    let index = selectedSourceIndex + 1;
-    index < openedSources.length;
+    let index = selectedLocationIndex + 1;
+    index < openedSourceLocations.length;
     index++
   ) {
-    const source = openedSources[index];
-    if (!closedSources.includes(source)) {
-      return source;
+    const location = openedSourceLocations[index];
+    if (!closedLocations.includes(location)) {
+      return location;
     }
   }
 
   // Otherwise find the last source **before** the currently selected one.
-  for (let index = selectedSourceIndex - 1; index >= 0; index--) {
-    const source = openedSources[index];
-    if (!closedSources.includes(source)) {
-      return source;
+  for (let index = selectedLocationIndex - 1; index >= 0; index--) {
+    const location = openedSourceLocations[index];
+    if (!closedLocations.includes(location)) {
+      return location.source;
     }
   }
 
