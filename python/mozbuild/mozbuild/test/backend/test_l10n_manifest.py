@@ -10,6 +10,7 @@ import mozpack.path as mozpath
 from mozunit import main
 
 from mozbuild.action.l10n_stage import stage_locale
+from mozbuild.backend import get_backend_class
 from mozbuild.backend.recursivemake import RecursiveMakeBackend
 from mozbuild.test.backend.common import BackendTester
 
@@ -59,6 +60,19 @@ class TestL10nManifestBackendIntegration(BackendTester):
         backend.consume(objs)
 
         self.assertIn("l10n-manifest.json", backend._backend_output_files)
+
+    def test_manifest_dry_run(self):
+        hybrid = get_backend_class("FasterMake+RecursiveMake")
+        env = self._consume("l10n-manifest-roots", hybrid)
+        manifest_path = mozpath.join(env.topobjdir, "l10n-manifest.json")
+        os.remove(manifest_path)
+
+        env, objs = self._emit("l10n-manifest-roots", env=env)
+        backend = hybrid(env)
+        backend.dry_run = True
+        backend.consume(objs)
+
+        self.assertFalse(os.path.exists(manifest_path))
 
     def test_manifest_roots_keep_localized_fluent_outside_the_roots(self):
         env, manifest_path = self._roots_manifest("l10n-manifest-roots")
