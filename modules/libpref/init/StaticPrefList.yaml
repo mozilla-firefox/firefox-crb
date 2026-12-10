@@ -3437,6 +3437,15 @@
   value: true
   mirror: always
 
+# macOS only: read Xbox One/Series controllers through the GameController
+# framework instead of IOKit HID, whose support for them is incomplete and
+# varies with the macOS version and controller firmware; GameController gives
+# a normalized profile. Read on the gamepad monitor thread.
+- name: dom.gamepad.macos_use_game_controller
+  type: bool
+  value: true
+  mirror: once
+
 - name: dom.gamepad.non_standard_events.enabled
   type: bool
   value: @IS_NOT_RELEASE_OR_BETA@
