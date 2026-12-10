@@ -25,6 +25,7 @@
 #include "mozilla/ContentBlockingAllowList.h"
 #include "mozilla/EnumeratedRange.h"
 #include "mozilla/IdentityCredentialRequestManager.h"
+#include "mozilla/ProfilerMarkers.h"
 #include "mozilla/ScopeExit.h"
 #include "mozilla/ServoCSSParser.h"
 #include "mozilla/ServoStyleSet.h"
@@ -289,6 +290,10 @@ void WindowGlobalParent::Init() {
     }
   }
 
+#ifdef ANDROID
+  ClaimAndroidAppLinkLaunchType();
+#endif
+
   // A fresh document on a reused BC id must not inherit the previous
   // document's AudioSession override. BFCache restore reuses the WGP so
   // Init() does not run on restore — only new document loads trigger this
@@ -308,6 +313,21 @@ void WindowGlobalParent::Init() {
     mOriginCounter->UpdateSiteOriginsFrom(this, /* aIncrease = */ true);
   }
 }
+
+#ifdef ANDROID
+void WindowGlobalParent::ClaimAndroidAppLinkLaunchType() {
+  nsCOMPtr<nsIIdentChannel> identChannel = do_QueryInterface(mDocumentChannel);
+  if (identChannel && BrowsingContext()->IsTopContent()) {
+    if (uint32_t type = BrowsingContext()->GetAndroidAppLinkLaunchType(
+            identChannel->ChannelId())) {
+      mAndroidAppLinkLaunchType = type;
+      PROFILER_MARKER_FMT("AppLink Claim", NETWORK, {},
+                          "appLinkLaunchType {} channelId {} innerWindowId {}",
+                          type, identChannel->ChannelId(), InnerWindowId());
+    }
+  }
+}
+#endif
 
 void WindowGlobalParent::OriginCounter::UpdateSiteOriginsFrom(
     WindowGlobalParent* aParent, bool aIncrease) {
@@ -919,6 +939,9 @@ mozilla::ipc::IPCResult WindowGlobalParent::RecvUpdateChannels(
   mFailedChannel = failedChannel;
   mDocumentHistoryLoadId =
       HistoryLoadIdFromHandles(aDocumentHandle, aFailedHandle);
+#ifdef ANDROID
+  ClaimAndroidAppLinkLaunchType();
+#endif
 
   return IPC_OK();
 }

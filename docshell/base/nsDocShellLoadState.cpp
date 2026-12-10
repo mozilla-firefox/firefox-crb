@@ -388,6 +388,7 @@ nsDocShellLoadState::nsDocShellLoadState(const nsDocShellLoadState& aOther)
       mForceMediaDocument(aOther.mForceMediaDocument),
       mHttpsUpgradeTelemetry(aOther.mHttpsUpgradeTelemetry),
       mNavigationAPIState(aOther.mNavigationAPIState),
+      mAppLinkLaunchType(aOther.mAppLinkLaunchType),
       mIsInitialAboutBlankHandlingProhibited(
           aOther.mIsInitialAboutBlankHandlingProhibited) {
   MOZ_DIAGNOSTIC_ASSERT(
