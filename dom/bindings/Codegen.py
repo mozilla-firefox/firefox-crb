@@ -10108,15 +10108,31 @@ class CGMethodCall(CGThing):
             def distinguishingType(signature):
                 return distinguishingArgument(signature).type
 
+            def includesType(type, predicate):
+                if type.isUnion():
+                    return any(predicate(t) for t in type.unroll().flatMemberTypes)
+                return predicate(type)
+
             for sig in possibleSignatures:
                 # We should not have "any" args at distinguishingIndex,
                 # since we have multiple possible signatures remaining,
                 # but "any" is never distinguishable from anything else.
                 assert not distinguishingType(sig).isAny()
-                # We can't handle unions at the distinguishing index.
-                if distinguishingType(sig).isUnion():
+                type = distinguishingType(sig)
+                if type.isUnion() and (
+                    type.unroll().hasNullableType
+                    or not all(
+                        t.isObject()
+                        or t.isString()
+                        or t.isEnum()
+                        or t.isNumeric()
+                        or t.isBoolean()
+                        for t in type.unroll().flatMemberTypes
+                    )
+                ):
                     raise TypeError(
-                        "No support for unions as distinguishing "
+                        "No support for unions with members other than object, "
+                        "string, enum, numeric or boolean as distinguishing "
                         "arguments yet: %s" % distinguishingArgument(sig).location
                     )
                 # We don't support variadics as the distinguishingArgument yet.
@@ -10219,21 +10235,29 @@ class CGMethodCall(CGThing):
                 null/undefined values will just fall through into our
                 unconditional conversion.
                 """
+                if type.isUnion():
+                    return all(
+                        hasConditionalConversion(t)
+                        for t in type.unroll().flatMemberTypes
+                    )
                 if type.isString() or type.isEnum():
                     return False
                 if type.isBoolean():
-                    distinguishingTypes = (
-                        distinguishingType(s) for s in possibleSignatures
-                    )
                     return any(
-                        t.isString() or t.isEnum() or t.isNumeric()
-                        for t in distinguishingTypes
+                        includesType(
+                            distinguishingType(s),
+                            lambda t: t.isString() or t.isEnum() or t.isNumeric(),
+                        )
+                        for s in possibleSignatures
                     )
                 if type.isNumeric():
-                    distinguishingTypes = (
-                        distinguishingType(s) for s in possibleSignatures
+                    return any(
+                        includesType(
+                            distinguishingType(s),
+                            lambda t: t.isString() or t.isEnum(),
+                        )
+                        for s in possibleSignatures
                     )
-                    return any(t.isString() or t.isEnum() for t in distinguishingTypes)
                 return True
 
             def needsNullOrUndefinedCase(type):
@@ -10314,7 +10338,7 @@ class CGMethodCall(CGThing):
                 s
                 for s in possibleSignatures
                 if (
-                    distinguishingType(s).isObject()
+                    includesType(distinguishingType(s), lambda t: t.isObject())
                     or distinguishingType(s).isNonCallbackInterface()
                 )
             ]
@@ -10380,15 +10404,15 @@ class CGMethodCall(CGThing):
                 return None
 
             stringSignature = findUniqueSignature(
-                lambda s: (
-                    distinguishingType(s).isString() or distinguishingType(s).isEnum()
+                lambda s: includesType(
+                    distinguishingType(s), lambda t: t.isString() or t.isEnum()
                 )
             )
             numericSignature = findUniqueSignature(
-                lambda s: distinguishingType(s).isNumeric()
+                lambda s: includesType(distinguishingType(s), lambda t: t.isNumeric())
             )
             booleanSignature = findUniqueSignature(
-                lambda s: distinguishingType(s).isBoolean()
+                lambda s: includesType(distinguishingType(s), lambda t: t.isBoolean())
             )
 
             if stringSignature or numericSignature:
@@ -10407,9 +10431,12 @@ class CGMethodCall(CGThing):
                     sigCode = CGIfWrapper(sigCode, condition % distinguishingArg)
                 caseBody.append(sigCode)
 
-            if booleanSignature:
+            if booleanSignature and not (
+                booleanSignature is stringSignature
+                or (booleanSignature is numericSignature and not stringSignature)
+            ):
                 addCase(booleanSignature, booleanCondition)
-            if numericSignature:
+            if numericSignature and numericSignature is not stringSignature:
                 addCase(numericSignature, numericCondition)
             if stringSignature:
                 addCase(stringSignature, None)

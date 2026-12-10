@@ -307,6 +307,78 @@ TestFunctions::WrapperCachedNonISupportsObject() {
 }
 
 /* static */
+void TestFunctions::UnionOverload(GlobalObject& aGlobal,
+                                  const Nullable<int32_t>& aArg,
+                                  nsAString& aRetVal) {
+  if (aArg.IsNull()) {
+    aRetVal.AssignLiteral("long:null");
+    return;
+  }
+  aRetVal.AssignLiteral("long:");
+  aRetVal.AppendInt(aArg.Value());
+}
+
+/* static */
+void TestFunctions::UnionOverload(GlobalObject& aGlobal,
+                                  const ObjectOrString& aArg,
+                                  nsAString& aRetVal) {
+  if (aArg.IsObject()) {
+    aRetVal.AssignLiteral("object");
+    return;
+  }
+  aRetVal.AssignLiteral("string:");
+  aRetVal.Append(aArg.GetAsString());
+}
+
+/* static */
+void TestFunctions::NullableUnionOverload(GlobalObject& aGlobal,
+                                          const nsAString& aArg,
+                                          nsAString& aRetVal) {
+  aRetVal.AssignLiteral("string:");
+  aRetVal.Append(aArg);
+}
+
+/* static */
+void TestFunctions::NullableUnionOverload(GlobalObject& aGlobal,
+                                          const Nullable<ObjectOrLong>& aArg,
+                                          nsAString& aRetVal) {
+  if (aArg.IsNull()) {
+    aRetVal.AssignLiteral("null");
+    return;
+  }
+  if (aArg.Value().IsObject()) {
+    aRetVal.AssignLiteral("object");
+    return;
+  }
+  aRetVal.AssignLiteral("long:");
+  aRetVal.AppendInt(aArg.Value().GetAsLong());
+}
+
+/* static */
+void TestFunctions::BooleanOrLongOverload(GlobalObject& aGlobal,
+                                          const nsAString& aArg,
+                                          nsAString& aRetVal) {
+  aRetVal.AssignLiteral("string:");
+  aRetVal.Append(aArg);
+}
+
+/* static */
+void TestFunctions::BooleanOrLongOverload(GlobalObject& aGlobal,
+                                          const LongOrBoolean& aArg,
+                                          nsAString& aRetVal) {
+  if (aArg.IsBoolean()) {
+    if (aArg.GetAsBoolean()) {
+      aRetVal.AssignLiteral("boolean:true");
+    } else {
+      aRetVal.AssignLiteral("boolean:false");
+    }
+    return;
+  }
+  aRetVal.AssignLiteral("long:");
+  aRetVal.AppendInt(aArg.GetAsLong());
+}
+
+/* static */
 already_AddRefed<TestChromeOnlyInterface>
 TestFunctions::CreateTestChromeOnlyInterface(GlobalObject& aGlobal) {
   return MakeRefPtr<TestChromeOnlyInterface>(aGlobal.GetAsSupports()).forget();
