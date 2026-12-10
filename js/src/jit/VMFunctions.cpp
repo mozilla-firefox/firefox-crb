@@ -1985,12 +1985,8 @@ static MOZ_ALWAYS_INLINE bool ValueToAtomOrSymbolPure(JSContext* cx,
       return false;
     }
 
-    // Watch out for integer ids because they may be stored in dense elements.
-    static_assert(PropertyKey::IntMin == 0);
-    static_assert(NativeObject::MAX_DENSE_ELEMENTS_COUNT < PropertyKey::IntMax,
-                  "All dense elements must have integer jsids");
-    uint32_t index;
-    if (MOZ_UNLIKELY(atom->isIndex(&index) && index <= PropertyKey::IntMax)) {
+    // Watch out for index ids because they may be stored in the elements.
+    if (MOZ_UNLIKELY(atom->isIndex())) {
       return false;
     }
 
