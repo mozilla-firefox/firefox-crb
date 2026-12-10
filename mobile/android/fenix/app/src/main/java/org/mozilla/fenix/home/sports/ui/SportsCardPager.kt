@@ -10,7 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -139,9 +139,11 @@ fun SportsCardPager(
     )
     val showIndicator = pages.size > 1
 
-    Column(modifier = modifier.sportsCardPagerContainer(showIndicator = showIndicator)) {
-        header(pages.getOrNull(pagerState.currentPage))
-
+    SportsCard(
+        header = { header(pages.getOrNull(pagerState.currentPage)) },
+        modifier = modifier.semantics { isTraversalGroup = true },
+        contentPadding = PaddingValues(top = FirefoxTheme.layout.space.static150),
+    ) {
         Box(
             modifier =
                 Modifier.fillMaxWidth()
@@ -164,7 +166,10 @@ fun SportsCardPager(
                 pagerState = pagerState,
                 activeColor = MaterialTheme.colorScheme.onSurface,
                 inactiveColor = MaterialTheme.colorScheme.surfaceTint,
-                modifier = Modifier.align(Alignment.CenterHorizontally).clearAndSetSemantics {},
+                modifier =
+                    Modifier.align(Alignment.CenterHorizontally)
+                        .padding(bottom = FirefoxTheme.layout.space.static200)
+                        .clearAndSetSemantics {},
             )
         }
     }
@@ -349,17 +354,6 @@ private fun edgeDotScale(distance: Float): Float =
     }
 
 @Composable
-private fun Modifier.sportsCardPagerContainer(showIndicator: Boolean): Modifier =
-    this.semantics { isTraversalGroup = true }
-        .background(color = MaterialTheme.colorScheme.surfaceBright, shape = MaterialTheme.shapes.large)
-        .padding(
-            start = FirefoxTheme.layout.space.static100,
-            end = FirefoxTheme.layout.space.static100,
-            top = FirefoxTheme.layout.space.static100,
-        )
-        .thenConditional(Modifier.padding(bottom = FirefoxTheme.layout.space.static200)) { showIndicator }
-
-@Composable
 private fun SportsCardPagerContent(
     pagerState: PagerState,
     pages: List<SportsPage>,
@@ -367,9 +361,18 @@ private fun SportsCardPagerContent(
     HorizontalPager(
         state = pagerState,
         verticalAlignment = Alignment.Top,
-        modifier = Modifier.fillMaxWidth().padding(top = FirefoxTheme.layout.space.static200).clipToBounds(),
+        modifier = Modifier.fillMaxWidth().clipToBounds(),
     ) { page ->
-        pages[page].content(page + 1, pages.size)
+        Box(
+            modifier =
+                Modifier.padding(start = FirefoxTheme.layout.space.static200).thenConditional(
+                    Modifier.padding(end = FirefoxTheme.layout.space.static200)
+                ) {
+                    pages[page].type == SportsCardType.MATCH
+                }
+        ) {
+            pages[page].content(page + 1, pages.size)
+        }
     }
 }
 
