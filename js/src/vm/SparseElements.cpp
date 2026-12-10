@@ -90,15 +90,27 @@ void SparseElements::clear() {
     preBarrier(iter.get().value().value_);
   }
   map_.clearAndCompact();
+  densifyCheckCount_ = 0;
+}
+
+size_t SparseElements::sizeOfIncludingThis(JS::Zone* zone) {
+  return gc::GetAllocSize(zone, this) + SizeOfOwnedAllocs(map_, nullptr);
+}
+
+/* static */
+PropertyFlags SparseElements::flagsForFreezeOrSeal(PropertyFlags flags,
+                                                   IntegrityLevel level) {
+  flags.clearFlag(PropertyFlag::Configurable);
+  if (level == IntegrityLevel::Frozen && flags.isDataDescriptor()) {
+    flags.clearFlag(PropertyFlag::Writable);
+  }
+  return flags;
 }
 
 void SparseElements::freezeOrSeal(IntegrityLevel level) {
   for (Map::ModIterator iter = map_.modIter(); !iter.done(); iter.next()) {
     PropertyFlags& flags = iter.get().value().flags_;
-    flags.clearFlag(PropertyFlag::Configurable);
-    if (level == IntegrityLevel::Frozen && flags.isDataDescriptor()) {
-      flags.clearFlag(PropertyFlag::Writable);
-    }
+    flags = flagsForFreezeOrSeal(flags, level);
   }
 }
 

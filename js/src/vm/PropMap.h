@@ -1047,13 +1047,6 @@ class DictionaryPropMap final : public PropMap {
                              uint32_t* mapLength, PropMapTable* table,
                              PropMapTable::Ptr& ptr);
 
-  // Turn all sparse elements into dense elements. The caller is responsible
-  // for checking all sparse elements are plain data properties and must
-  // generate a new shape for the object.
-  static void densifyElements(JSContext* cx,
-                              MutableHandle<DictionaryPropMap*> map,
-                              uint32_t* mapLength, NativeObject* obj);
-
   // Freeze or seal all properties in this map. Returns the new object flags.
   // The caller is responsible for generating a new shape for the object.
   void freezeOrSealProperties(JSContext* cx, IntegrityLevel level,

@@ -47,28 +47,18 @@ template <class ObjectSubclass>
   return true;
 }
 
-MOZ_ALWAYS_INLINE PropMap* NativeShape::lookupWithSparseElements(
-    JSContext* cx, PropertyKey key, uint32_t* index) {
-  uint32_t len = propMapLength();
-  return len > 0 ? propMap_->lookup(cx, len, key, index) : nullptr;
-}
-
-MOZ_ALWAYS_INLINE PropMap* NativeShape::lookupPureWithSparseElements(
-    PropertyKey key, uint32_t* index) {
-  uint32_t len = propMapLength();
-  return len > 0 ? propMap_->lookupPure(len, key, index) : nullptr;
-}
-
 MOZ_ALWAYS_INLINE PropMap* NativeShape::lookup(JSContext* cx, PropertyKey key,
                                                uint32_t* index) {
-  PropMap* map = lookupWithSparseElements(cx, key, index);
+  uint32_t len = propMapLength();
+  PropMap* map = len > 0 ? propMap_->lookup(cx, len, key, index) : nullptr;
   MOZ_ASSERT_IF(map, !IdIsIndex(key));
   return map;
 }
 
 MOZ_ALWAYS_INLINE PropMap* NativeShape::lookupPure(PropertyKey key,
                                                    uint32_t* index) {
-  PropMap* map = lookupPureWithSparseElements(key, index);
+  uint32_t len = propMapLength();
+  PropMap* map = len > 0 ? propMap_->lookupPure(len, key, index) : nullptr;
   MOZ_ASSERT_IF(map, !IdIsIndex(key));
   return map;
 }

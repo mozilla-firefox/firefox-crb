@@ -1380,6 +1380,8 @@ class NativeObject : public JSObject {
   static bool ensureSparseElementsMap(JSContext* cx, Handle<NativeObject*> obj);
   static bool allocateSparseElementsTrailer(JSContext* cx,
                                             Handle<NativeObject*> obj);
+  static bool freezeOrSealPropMap(JSContext* cx, Handle<NativeObject*> obj,
+                                  IntegrityLevel level);
 
 #ifdef DEBUG
   void assertValidSparseElementsMap() const;
@@ -1525,18 +1527,18 @@ class NativeObject : public JSObject {
   // Get or set the value of a sparse element that's a data property.
   Value getSparseElement(SparseElementInfo elem) const {
     MOZ_ASSERT(elem.isDataProperty());
-    return getSlot(elem.propMapInfo().slot());
+    return sparseElementsMap()->lookup(elem.index())->value();
   }
   void setSparseElement(SparseElementInfo elem, const Value& value) {
     MOZ_ASSERT(elem.isDataProperty());
-    setSlot(elem.propMapInfo().slot(), value);
     sparseElementsMap()->setValue(this, elem.index(), value);
   }
 
   // Returns the GetterSetter for a sparse element that's an accessor property.
   GetterSetter* getSparseElementGetterSetter(SparseElementInfo elem) const {
     MOZ_ASSERT(elem.isAccessorProperty());
-    return getGetterSetter(elem.propMapInfo().slot());
+    const Value& v = sparseElementsMap()->lookup(elem.index())->value();
+    return v.toGCThing()->as<GetterSetter>();
   }
 
   [[nodiscard]] bool setUniqueId(JSRuntime* runtime, uint64_t uid);
@@ -2145,33 +2147,27 @@ class NativeObject : public JSObject {
 //     if (iter->isDataProperty() && iter->enumerable()) { .. }
 //   }
 class MOZ_RAII SparseElementIter {
-  // Sparse elements are currently stored in the shape's property map.
-  ShapePropertyIter<NoGC> shapeIter_;
-  uint32_t index_ = 0;
-  bool done_;
-
-  void settle();
+  mozilla::Maybe<SparseElements::Iter> iter_;
 
  public:
-  explicit SparseElementIter(const NativeObject* obj)
-      : shapeIter_(obj->shape(), IncludeSparseElements()),
-        done_(!obj->isIndexed()) {
-    if (!done_) {
-      settle();
+  explicit SparseElementIter(const NativeObject* obj) {
+    if (obj->isIndexed() && obj->hasSparseElementsMap()) {
+      if (SparseElements* map = obj->sparseElementsMap()) {
+        iter_.emplace(map->iter());
+      }
     }
   }
 
-  bool done() const { return done_; }
+  bool done() const { return iter_.isNothing() || iter_->done(); }
 
   void operator++(int) {
     MOZ_ASSERT(!done());
-    shapeIter_++;
-    settle();
+    iter_->next();
   }
 
   SparseElementInfo get() const {
     MOZ_ASSERT(!done());
-    return SparseElementInfo(index_, *shapeIter_);
+    return SparseElementInfo(iter_->get().key(), iter_->get().value().flags());
   }
 
   SparseElementInfo operator*() const { return get(); }
