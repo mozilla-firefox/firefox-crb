@@ -36,6 +36,13 @@ MOZ_ALWAYS_INLINE bool IdIsIndex(jsid id, uint32_t* indexp) {
   return atom->isIndex(indexp);
 }
 
+MOZ_ALWAYS_INLINE bool IdIsIndex(jsid id) {
+  if (id.isInt()) {
+    return true;
+  }
+  return id.isAtom() && id.toAtom()->isIndex();
+}
+
 // The methods below only create dense boxed arrays.
 
 // Create a dense array with no capacity allocated, length set to 0, in the

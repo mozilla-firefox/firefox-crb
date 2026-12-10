@@ -68,8 +68,8 @@ static bool ReshapeForShadowedProp(JSContext* cx, Handle<NativeObject*> obj,
 
   MOZ_ASSERT(obj->isUsedAsPrototype());
 
-  // Lookups on integer ids cannot be cached through prototypes.
-  if (id.isInt()) {
+  // Lookups on index ids cannot be cached through prototypes.
+  if (IdIsIndex(id)) {
     return true;
   }
 
@@ -175,7 +175,7 @@ bool Watchtower::watchPropertyAddSlow(JSContext* cx, Handle<NativeObject*> obj,
     if (!ReshapeForShadowedProp(cx, obj, id)) {
       return false;
     }
-    if (!id.isInt()) {
+    if (!IdIsIndex(id)) {
       InvalidateMegamorphicCache(cx, obj);
     }
 
@@ -663,7 +663,7 @@ bool Watchtower::watchPropertyRemoveSlow(JSContext* cx,
                                          bool* wasTrackedObjectFuseProp) {
   MOZ_ASSERT(watchesPropertyRemove(obj));
 
-  if (obj->isUsedAsPrototype() && !id.isInt()) {
+  if (obj->isUsedAsPrototype() && !IdIsIndex(id)) {
     InvalidateMegamorphicCache(cx, obj);
   }
 
@@ -709,7 +709,7 @@ bool Watchtower::watchPropertyFlagsChangeSlow(JSContext* cx,
   MOZ_ASSERT(obj->lookupPure(id).ref() == propInfo);
   MOZ_ASSERT(propInfo.flags() != newFlags);
 
-  if (obj->isUsedAsPrototype() && !id.isInt()) {
+  if (obj->isUsedAsPrototype() && !IdIsIndex(id)) {
     InvalidateMegamorphicCache(cx, obj);
   }
 
@@ -748,7 +748,7 @@ void Watchtower::watchPropertyValueChangeSlow(
   // property and vice versa.
 
   // This is a no-op for indexed properties (sparse elements).
-  if (id.isInt()) {
+  if (IdIsIndex(id)) {
     return;
   }
 
