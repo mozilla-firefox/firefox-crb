@@ -1,0 +1,23 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <script>
+    const target = window.opener || window.parent;
+    window.addEventListener('message', async (event) => {
+      const { action, url } = event.data;
+      if (action !== 'fetch') {
+        return;
+      }
+      try {
+        await fetch(url, {mode: "no-cors"});
+      } catch (err) {
+        // Network errors are expected for some fetches.
+      }
+      target.postMessage({action: 'done'}, '*');
+    });
+    target.postMessage({action: 'ready'}, '*');
+  </script>
+</head>
+<body>
+</body>
+</html>

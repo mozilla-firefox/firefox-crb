@@ -1,0 +1,93 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <title>
+    Test that Reporting and NEL configuration is keyed by network partition
+  </title>
+  <meta name="timeout" content="long">
+  <script src='/resources/testharness.js'></script>
+  <script src='/resources/testharnessreport.js'></script>
+  <script src='/network-error-logging/support/nel.sub.js'></script>
+</head>
+<body>
+  <script>
+    // NEL policies and Report-To clients are keyed by (network partition key,
+    // origin). A top-level document on another site has a different network
+    // partition key, so configuration it receives must not affect this one.
+
+    function openHelperWindow(subdomain) {
+      const url = `https://${_monitoredDomain(subdomain)}:${location.port}` +
+        "/_mozilla/network-error-logging/support/fetch-helper.html";
+      return new Promise((resolve, reject) => {
+        const handler = event => {
+          if (event.data.action === 'ready') {
+            window.removeEventListener('message', handler);
+            resolve(win);
+          }
+        };
+        window.addEventListener('message', handler);
+        const win = window.open(url);
+        if (!win) {
+          reject("window.open failed");
+        }
+      });
+    }
+
+    function fetchFrom(win, url) {
+      return new Promise(resolve => {
+        const handler = event => {
+          if (event.source === win && event.data.action === 'done') {
+            window.removeEventListener('message', handler);
+            resolve();
+          }
+        };
+        window.addEventListener('message', handler);
+        win.postMessage({action: 'fetch', url}, '*');
+      });
+    }
+
+    const dnsFailureReport = {
+      url: getSanitizedURLForResourceWithNoPolicy('nonexistent'),
+      type: "network-error",
+      body: {
+        phase: "dns",
+        type: "dns.name_not_resolved",
+      },
+    };
+
+    nel_test(async t => {
+      await fetchResourceWithIncludeSubdomainsPolicy();
+      assert_true(await reportExists({
+        url: getURLForResourceWithIncludeSubdomainsPolicy(),
+        type: "network-error",
+      }), "The include_subdomains policy was registered");
+
+      // Register and then clear the configuration for the same origin from a
+      // top-level document on a different site.
+      const win = await openHelperWindow("www1");
+      t.add_cleanup(() => win.close());
+      await fetchFrom(win, getURLForResourceWithIncludeSubdomainsPolicy());
+      await fetchFrom(win, getURLForClearingConfiguration());
+
+      await fetchResourceWithNoPolicy('nonexistent').catch(() => {});
+      assert_true(await reportExists(dnsFailureReport),
+        "Clearing the configuration in another network partition must not " +
+        "remove this partition's configuration");
+    }, "Configuration cleared in another network partition is kept");
+
+    nel_test(async t => {
+      await fetchResourceWithIncludeSubdomainsPolicy();
+      assert_true(await reportExists({
+        url: getURLForResourceWithIncludeSubdomainsPolicy(),
+        type: "network-error",
+      }), "The include_subdomains policy was registered");
+
+      await fetch(getURLForClearingConfiguration(), {mode: "no-cors"});
+
+      await fetchResourceWithNoPolicy('nonexistent').catch(() => {});
+      assert_false(await reportExists(dnsFailureReport, false, 3),
+        "Clearing the configuration in this network partition removes it");
+    }, "Configuration cleared in the same network partition is removed");
+  </script>
+</body>
+</html>
