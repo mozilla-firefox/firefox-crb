@@ -49,7 +49,7 @@ class BaseCompileChecks(unittest.TestCase):
         base_dir = os.path.join(topsrcdir, "build", "moz.configure")
 
         mock_compiler_defs = textwrap.dedent(
-            """\
+            f"""\
             moz_automation = dependable(False)
             @depends(when=True)
             def extra_toolchain_flags():
@@ -67,14 +67,14 @@ class BaseCompileChecks(unittest.TestCase):
                 class ConfigureCache(dict):
                     pass
 
-                cache_data = {}
+                cache_data = {{}}
 
                 cache = ConfigureCache(cache_data)
                 cache.version_checked_compilers = set()
 
                 return cache
 
-            include('%s/compilers-util.configure')
+            include('{mozpath.normsep(base_dir)}/compilers-util.configure')
 
             @template
             def wrap_compiler(compiler):
@@ -88,6 +88,7 @@ class BaseCompileChecks(unittest.TestCase):
                     type='gcc',
                     compiler=os.path.abspath('/usr/bin/mockcc'),
                     wrapper=[],
+                    probe_wrapper=[],
                     language='C',
                 )
 
@@ -99,6 +100,7 @@ class BaseCompileChecks(unittest.TestCase):
                     type='gcc',
                     compiler=os.path.abspath('/usr/bin/mockcc'),
                     wrapper=[],
+                    probe_wrapper=[],
                     language='C',
                 )
 
@@ -110,6 +112,7 @@ class BaseCompileChecks(unittest.TestCase):
                     type='gcc',
                     compiler=os.path.abspath('/usr/bin/mockcc'),
                     wrapper=[],
+                    probe_wrapper=[],
                     language='C++',
                 )
 
@@ -121,10 +124,10 @@ class BaseCompileChecks(unittest.TestCase):
                     type='gcc',
                     compiler=os.path.abspath('/usr/bin/mockcc'),
                     wrapper=[],
+                    probe_wrapper=[],
                     language='C++',
                 )
         """
-            % mozpath.normsep(base_dir)
         )
 
         config = {}
