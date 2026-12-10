@@ -2296,8 +2296,7 @@ bool HasNativeElementPure(JSContext* cx, NativeObject* obj, int32_t index,
   }
 
   PropertyKey key = PropertyKey::Int(index);
-  uint32_t unused;
-  if (obj->shape()->lookup(cx, key, &unused)) {
+  if (obj->isIndexed() && obj->lookupSparseElementPure(key).isSome()) {
     vp[0].setBoolean(true);
     return true;
   }
