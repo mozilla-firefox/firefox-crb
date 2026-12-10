@@ -26,8 +26,8 @@ DIR = os.path.dirname(SUPPORT)
 
 # Strings to use in generated files:
 SUP = "/css/filter-effects/support"
-CROSS_SITE = "http://{{hosts[alt][]}}:{{ports[http][0]}}"
-SAME_SITE = "http://{{hosts[][www]}}:{{ports[http][0]}}"
+CROSS_SITE = "{{location[scheme]}}://{{hosts[alt][]}}:{{location[port]}}"
+SAME_SITE = "{{location[scheme]}}://{{hosts[][www]}}:{{location[port]}}"
 SPEC = "https://drafts.csswg.org/filter-effects-1/#clickjacking-attack"
 REF = "/css/reference/ref-filled-green-100px-square.xht"
 INSTRUCTIONS = "<p>Test passes if there is a filled green square and <strong>no red</strong>.</p>"
@@ -46,7 +46,7 @@ SUPPORT_FILES = {
 # Support files that themselves have nested iframes:
 NESTED = {
     "filtered-iframe-nested-maroon.sub.html": ("maroon", CROSS_SITE),
-    "filtered-iframe-nested-green.sub.html": ("green", "http://{{hosts[][]}}:{{ports[http][0]}}"),
+    "filtered-iframe-nested-green.sub.html": ("green", "{{location[scheme]}}://{{hosts[][]}}:{{location[port]}}"),
 }
 
 # SVG filter definitions:
