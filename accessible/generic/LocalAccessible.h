@@ -795,7 +795,7 @@ class LocalAccessible : public nsISupports, public Accessible {
    */
   void NativeDescription(nsString& aDescription) const;
 
-  uint64_t ExplicitState() const;
+  virtual uint64_t ExplicitState() const override;
 
   /**
    * Return object attributes provided by native markup. It doesn't take into
@@ -856,9 +856,9 @@ class LocalAccessible : public nsISupports, public Accessible {
     eRelocated = 1 << 7,         // accessible was moved in tree
     eNoKidsFromDOM = 1 << 8,     // accessible doesn't allow children from DOM
     eHasTextKids = 1 << 9,       // accessible have a text leaf in children
-    eOldFrameHasValidTransformStyle =
-        1 << 10,  // frame prior to most recent style change both has transform
-                  // styling and supports transforms
+    eOldFrameHasValidTransformStyle = 1
+        << 10,  // frame prior to most recent style change both has transform
+                // styling and supports transforms
 
     eLastStateFlag = eOldFrameHasValidTransformStyle
   };
