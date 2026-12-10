@@ -3,7 +3,10 @@
   "$id": "file:///InfoBar.schema.json",
   "title": "InfoBar",
   "description": "A template with an image, test and buttons.",
-  "allOf": [{ "$ref": "file:///FxMSCommon.schema.json#/$defs/Message" }],
+  "allOf": [
+    { "$ref": "file:///FxMSCommon.schema.json#/$defs/Message" },
+    { "$ref": "file:///FxMSCommon.schema.json#/$defs/TriggerRequired" }
+  ],
   "type": "object",
   "properties": {
     "content": {
@@ -260,7 +263,7 @@
     }
   },
   "additionalProperties": true,
-  "required": ["targeting", "trigger"],
+  "required": ["targeting"],
   "$defs": {
     "plainText": {
       "description": "Plain text (no HTML allowed)",

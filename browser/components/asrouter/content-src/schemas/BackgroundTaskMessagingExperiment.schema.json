@@ -29,6 +29,9 @@
       "allOf": [
         {
           "$ref": "chrome://browser/content/asrouter/schemas/BackgroundTaskMessagingExperiment.schema.json#/$defs/Message"
+        },
+        {
+          "$ref": "chrome://browser/content/asrouter/schemas/BackgroundTaskMessagingExperiment.schema.json#/$defs/TriggerRequired"
         }
       ],
       "type": "object",
@@ -158,8 +161,7 @@
       "required": [
         "content",
         "targeting",
-        "template",
-        "trigger"
+        "template"
       ],
       "additionalProperties": true
     },
@@ -247,6 +249,30 @@
         "provider": {
           "description": "An identifier for the provider of this message, such as \"cfr\" or \"preview\".",
           "type": "string"
+        },
+        "profileScope": {
+          "description": "Limits the message across the profiles in a profile group. With \"single\", the message only shows in one profile of the group. \"shared\" currently has no effect.",
+          "type": "string",
+          "enum": [
+            "single",
+            "shared"
+          ]
+        },
+        "campaign": {
+          "description": "An identifier shared by related messages. Blocking a message blocks every message with the same campaign.",
+          "type": "string"
+        },
+        "weight": {
+          "description": "The relative weight used to randomly order messages with the same priority. Defaults to 100.",
+          "type": "number"
+        },
+        "skip_in_tests": {
+          "description": "If set, the message is not shown in automated tests. The value is the reason it is skipped.",
+          "type": "string"
+        },
+        "recordReach": {
+          "description": "Record reach events for this Nimbus experiment message when one of its triggers fires.",
+          "type": "boolean"
         }
       },
       "additionalProperties": true,
@@ -291,7 +317,54 @@
       "properties": {
         "id": {
           "type": "string",
-          "description": "A string identifying the trigger action"
+          "description": "A string identifying the trigger action",
+          "enum": [
+            "activityAfterIdle",
+            "backgroundTask",
+            "bookmarkAdded",
+            "captivePortalLogin",
+            "contentBlocking",
+            "deeplinkedToWindowsSettingsUI",
+            "defaultBrowserCheck",
+            "elementClicked",
+            "featureCalloutCheck",
+            "feedbackThumbClick",
+            "formAutofill",
+            "frequentVisits",
+            "ipProtectionBandwidthReset",
+            "ipProtectionPanelClosed",
+            "ipProtectionReady",
+            "lastWindowClose",
+            "menuOpened",
+            "messagesLoaded",
+            "momentsUpdate",
+            "newSavedLogin",
+            "newtabFeatureCalloutCheck",
+            "newtabMessageCheck",
+            "nimbusUpdate",
+            "nthTabClosed",
+            "nthTabOpened",
+            "onSearch",
+            "openArticleURL",
+            "openBookmarkedURL",
+            "openURL",
+            "pageActionInUrlbar",
+            "pdfJsFeatureCalloutCheck",
+            "preferenceObserver",
+            "privateWindowBasicsLinkClick",
+            "selectableProfileCreated",
+            "selectableProfilesUpdated",
+            "sidebarToolOpened",
+            "smartWindowNewTab",
+            "splitViewUsed",
+            "tabGroupCollapsed",
+            "tabGroupCreated",
+            "tabGroupSaved",
+            "tabSwitch",
+            "toolbarBadgeUpdate",
+            "userBookmarkFolderActivity",
+            "visitBookmarkedURL"
+          ]
         },
         "params": {
           "type": "array",
@@ -306,10 +379,39 @@
               }
             ]
           }
+        },
+        "patterns": {
+          "type": "array",
+          "description": "List of Match pattern compatible strings to match against",
+          "items": {
+            "type": "string"
+          }
+        },
+        "regexPatterns": {
+          "type": "array",
+          "description": "List of regular expression patterns to match against URLs",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
         "id"
+      ]
+    },
+    "TriggerRequired": {
+      "description": "Requires a message to have either `trigger` or `triggers`.",
+      "anyOf": [
+        {
+          "required": [
+            "trigger"
+          ]
+        },
+        {
+          "required": [
+            "triggers"
+          ]
+        }
       ]
     },
     "TemplatedMessage": {

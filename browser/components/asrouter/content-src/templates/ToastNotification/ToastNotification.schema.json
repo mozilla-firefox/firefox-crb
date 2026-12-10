@@ -3,7 +3,10 @@
   "$id": "file:///ToastNotification.schema.json",
   "title": "ToastNotification",
   "description": "A template for toast notifications displayed by the Alert service.",
-  "allOf": [{ "$ref": "file:///FxMSCommon.schema.json#/$defs/Message" }],
+  "allOf": [
+    { "$ref": "file:///FxMSCommon.schema.json#/$defs/Message" },
+    { "$ref": "file:///FxMSCommon.schema.json#/$defs/TriggerRequired" }
+  ],
   "type": "object",
   "properties": {
     "content": {
@@ -118,6 +121,6 @@
       "const": "toast_notification"
     }
   },
-  "required": ["content", "targeting", "template", "trigger"],
+  "required": ["content", "targeting", "template"],
   "additionalProperties": true
 }

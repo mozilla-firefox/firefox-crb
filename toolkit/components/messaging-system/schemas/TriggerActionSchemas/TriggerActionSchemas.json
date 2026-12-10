@@ -676,6 +676,177 @@
           "additionalProperties": false,
           "required": ["id"],
           "description": "Fired after the Nimbus experiment enrollment listener finishes loading messages from the messaging-experiments provider. Used for messages that should be processed immediately upon experiment enrollment, such as moments page messages."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "enum": ["newtabFeatureCalloutCheck"]
+            }
+          },
+          "additionalProperties": false,
+          "required": ["id"],
+          "description": "Used to display Feature Callouts on about:newtab. Can only be used for Feature Callouts."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "enum": ["splitViewUsed"]
+            },
+            "context": {
+              "type": "object",
+              "properties": {
+                "splitViewCreateCount": {
+                  "type": "integer",
+                  "description": "The number of distinct Split Views the user has created"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false,
+          "required": ["id"],
+          "description": "Happens after a configurable delay of continuous Split View use."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "enum": ["lastWindowClose"]
+            }
+          },
+          "additionalProperties": false,
+          "required": ["id"],
+          "description": "Happens when the user closes the last open browser window. Only supported by the spotlight template."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "enum": ["menuOpened"]
+            },
+            "context": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "enum": ["app_menu", "pxi_menu"],
+                  "description": "The menu that was opened"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false,
+          "required": ["id"],
+          "description": "Happens when the user opens the app menu or the Firefox Accounts toolbar menu. Used for menu messages."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "enum": ["newtabMessageCheck"]
+            }
+          },
+          "additionalProperties": false,
+          "required": ["id"],
+          "description": "Happens when about:newtab or about:home becomes visible. Used for newtab messages."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "enum": ["momentsUpdate"]
+            }
+          },
+          "additionalProperties": false,
+          "required": ["id"],
+          "description": "Requested for moments page messages at startup and every 5 minutes. Deprecated, use nimbusUpdate instead."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "enum": ["toolbarBadgeUpdate"]
+            }
+          },
+          "additionalProperties": false,
+          "required": ["id"],
+          "description": "Requested for toolbar badge messages when the toolbar badge hub initializes."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "enum": ["selectableProfileCreated"]
+            }
+          },
+          "additionalProperties": false,
+          "required": ["id"],
+          "description": "Happens when the user finishes creating a new profile and the about:newprofile tab closes."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "enum": ["backgroundTask"]
+            },
+            "context": {
+              "type": "object",
+              "properties": {
+                "defaultProfile": {
+                  "type": "object",
+                  "description": "Snapshot of targeting attributes from the default browsing profile"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false,
+          "required": ["id"],
+          "description": "Happens when a background task enables the Firefox Messaging System."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "enum": ["feedbackThumbClick"]
+            },
+            "params": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": ["thumbs-up", "thumbs-down"]
+              },
+              "description": "The feedback buttons that should trigger this message"
+            }
+          },
+          "additionalProperties": false,
+          "required": ["id"],
+          "description": "Requested for spotlight messages when the user clicks a Smart Window feedback thumbs up or thumbs down button."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "enum": ["privateWindowBasicsLinkClick"]
+            }
+          },
+          "additionalProperties": false,
+          "required": ["id"],
+          "description": "Happens when the user clicks the private window basics link on about:privatebrowsing."
         }
       ]
     }
