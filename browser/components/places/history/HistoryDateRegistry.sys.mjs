@@ -29,6 +29,15 @@ export class HistoryDateContainer extends HistoryContainerBase {
   #startDateTimestamp;
   /** @type {number} */
   #endDateTimestamp;
+  /** @type {string} */
+  relativePeriod;
+
+  static RELATIVE_PERIOD = Object.freeze({
+    TODAY: "today",
+    YESTERDAY: "yesterday",
+    THIS_MONTH: "this-month",
+    PREV_MONTH: "previous-month",
+  });
 
   /**
    * Construct a new date container.
@@ -38,11 +47,13 @@ export class HistoryDateContainer extends HistoryContainerBase {
    * construction has no effect.
    *
    * @param {DatePeriod} datePeriod
+   * @param {string} relativePeriod
    */
-  constructor(datePeriod) {
+  constructor(datePeriod, relativePeriod) {
     super();
     this.#startDateTimestamp = datePeriod.startDate.getTime();
     this.#endDateTimestamp = datePeriod.endDate.getTime();
+    this.relativePeriod = relativePeriod;
   }
 
   get datePeriod() {
@@ -54,6 +65,20 @@ export class HistoryDateContainer extends HistoryContainerBase {
 
   get startDate() {
     return new Date(this.#startDateTimestamp);
+  }
+
+  key() {
+    return `${this.#startDateTimestamp}:${this.#endDateTimestamp}`;
+  }
+
+  /**
+   * Ensure we're using the updated relative period, as the previous discovery
+   * may have taken place on a different day.
+   *
+   * @param {HistoryDateContainer} newContainer
+   */
+  adoptContainer(newContainer) {
+    this.relativePeriod = newContainer.relativePeriod;
   }
 
   async fetchHistory() {
@@ -104,43 +129,42 @@ export class HistoryDateContainer extends HistoryContainerBase {
  * @augments {HistoryContainerRegistry<HistoryDateContainer>}
  */
 export class HistoryDateRegistry extends HistoryContainerRegistry {
-  /**
-   * Construct a new registry, creating a new container for each of the date
-   * periods given.
-   *
-   * @private
-   * @param {DatePeriod[]} datePeriods
-   */
-  constructor(datePeriods) {
-    super(datePeriods.map(period => new HistoryDateContainer(period)));
+  static get now() {
+    return new Date();
   }
 
   /**
    * Create the date groups we expect to show in the UI. Filter groups based on
    * whether they currently have any history visits.
    *
-   * @param {object} [options]
-   * @param {Date} [options.now] The date used to determine the current day.
-   * @returns {Promise<HistoryDateRegistry>}
+   * @returns {Promise<HistoryDateContainer[]>}
    */
-  static async create({ now = new Date() } = {}) {
+  async discover() {
+    const now = HistoryDateRegistry.now;
     const oldestDate = await HistoryDateRegistry.#getOldestDateInHistory();
     if (oldestDate === null) {
-      return new HistoryDateRegistry([]);
+      return [];
     }
 
     const today = HistoryDateRegistry.#getDayPeriod(now);
     const yesterday = HistoryDateRegistry.#getDayPeriod(now, -1);
     const candidatePeriods = [
-      today,
-      yesterday,
+      {
+        period: today,
+        relative: HistoryDateContainer.RELATIVE_PERIOD.TODAY,
+      },
+      {
+        period: yesterday,
+        relative: HistoryDateContainer.RELATIVE_PERIOD.YESTERDAY,
+      },
       ...HistoryDateRegistry.#getDaysThisMonth(today.startDate, oldestDate),
       ...HistoryDateRegistry.#getPreviousMonths(today.startDate, oldestDate),
     ];
     const datePeriods =
       await HistoryDateRegistry.#getDatePeriodsWithVisits(candidatePeriods);
-
-    return new HistoryDateRegistry(datePeriods);
+    return datePeriods.map(
+      ({ period, relative }) => new HistoryDateContainer(period, relative)
+    );
   }
 
   /**
@@ -169,19 +193,19 @@ export class HistoryDateRegistry extends HistoryContainerRegistry {
    * Filter through the given list of date periods, keeping those with at least
    * one visit in history.
    *
-   * @param {DatePeriod[]} datePeriods
-   * @returns {Promise<DatePeriod[]>}
+   * @param {{ period: DatePeriod; relative: string; }[]} datePeriods
+   * @returns {Promise<{ period: DatePeriod; relative: string; }[]>}
    */
   static async #getDatePeriodsWithVisits(datePeriods) {
     // Construct a list of params to bind to the SQL query, i.e. a list of:
     // { startDate: Date; endDate: Date; index: number; }
-    const paramsList = datePeriods.map(({ startDate, endDate }, index) => {
-      return {
+    const paramsList = datePeriods.map(
+      ({ period: { startDate, endDate } }, index) => ({
         startDate: lazy.PlacesUtils.toPRTime(startDate),
         endDate: lazy.PlacesUtils.toPRTime(endDate),
         index,
-      };
-    });
+      })
+    );
     if (!paramsList.length) {
       return datePeriods;
     }
@@ -231,7 +255,7 @@ export class HistoryDateRegistry extends HistoryContainerRegistry {
    *
    * @param {Date} today
    * @param {Date} oldestDate
-   * @returns {DatePeriod[]}
+   * @returns {{ period: DatePeriod; relative: string; }[]}
    */
   static #getDaysThisMonth(today, oldestDate) {
     const startOfCurrentMonth = new Date(
@@ -243,7 +267,10 @@ export class HistoryDateRegistry extends HistoryContainerRegistry {
     let endDate = HistoryDateRegistry.#getDayPeriod(today, -1).startDate;
     while (endDate > startOfCurrentMonth && endDate > oldestDate) {
       const period = HistoryDateRegistry.#getDayPeriod(endDate, -1);
-      datePeriods.push(period);
+      datePeriods.push({
+        period,
+        relative: HistoryDateContainer.RELATIVE_PERIOD.THIS_MONTH,
+      });
       endDate = period.startDate;
     }
     return datePeriods;
@@ -258,7 +285,7 @@ export class HistoryDateRegistry extends HistoryContainerRegistry {
    *
    * @param {Date} today
    * @param {Date} oldestDate
-   * @returns {DatePeriod[]}
+   * @returns {{ period: DatePeriod; relative: string; }[]}
    */
   static #getPreviousMonths(today, oldestDate) {
     const startOfCurrentMonth = new Date(
@@ -280,7 +307,10 @@ export class HistoryDateRegistry extends HistoryContainerRegistry {
         previousDay.getMonth(),
         1
       );
-      datePeriods.push({ startDate, endDate });
+      datePeriods.push({
+        period: { startDate, endDate },
+        relative: HistoryDateContainer.RELATIVE_PERIOD.PREV_MONTH,
+      });
       endDate = startDate;
     }
     return datePeriods;
