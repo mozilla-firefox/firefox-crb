@@ -20,6 +20,8 @@ const ZIP_CDS_HEADER_SIZE = 46;
 const ZIP_METHOD_STORE = 0;
 const ZIP_METHOD_DEFLATE = 8;
 const ZIP_EXTENDED_TIMESTAMP_SIZE = 9;
+// Local headers of entries of unknown size keep room for a ZIP64 extra field.
+const ZIP_RESERVED_ZIP64_SIZE = 20;
 
 const PR_USEC_PER_MSEC = 1000;
 const PR_USEC_PER_SEC = 1000000;

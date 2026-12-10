@@ -105,6 +105,9 @@ function run_test() {
         ZIP_EXTENDED_TIMESTAMP_SIZE * 2 +
         entry.length * 2 +
         TESTS[i].size;
+      if (method == "stream") {
+        size += ZIP_RESERVED_ZIP64_SIZE;
+      }
     }
   }
   do_test_pending();

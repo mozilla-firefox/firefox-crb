@@ -60,6 +60,7 @@ function run_test() {
     tmpFile.fileSize,
     DATA.length +
       ZIP_FILE_HEADER_SIZE +
+      ZIP_RESERVED_ZIP64_SIZE +
       ZIP_CDS_HEADER_SIZE +
       ZIP_EXTENDED_TIMESTAMP_SIZE * 2 +
       FILENAME.length * 2 +

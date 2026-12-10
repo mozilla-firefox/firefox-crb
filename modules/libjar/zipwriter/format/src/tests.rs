@@ -103,6 +103,29 @@ impl Archive {
         self.headers.push(header);
     }
 
+    /// Same as `add`, but for an entry whose size isn't known until its data
+    /// has been written.
+    fn add_reserved(&mut self, name: &str, data: &[u8], size: u64, crc: u32) {
+        let offset = self.file.len;
+        let attrs = zip_attrs(PERMISSIONS_FILE, ATTRS_FILE);
+        let mut header = Header::new(name.as_bytes(), MOD_TIME, attrs, offset).unwrap();
+        header.reserve_zip64 = true;
+        self.file.seek(SeekFrom::Start(offset)).unwrap();
+        header.write_file_header(&mut self.file).unwrap();
+        let reserved_len = header.file_header_len();
+
+        header.crc = crc;
+        header.usize = size;
+        header.csize = size;
+        header.use_reserved_zip64().unwrap();
+        assert_eq!(header.file_header_len(), reserved_len);
+        self.file.seek(SeekFrom::Start(offset)).unwrap();
+        header.write_file_header(&mut self.file).unwrap();
+        self.file.write_all(data).unwrap();
+        self.file.len = offset + reserved_len + size;
+        self.headers.push(header);
+    }
+
     fn finish(&mut self, comment: &[u8]) {
         let cd_offset = self.file.len;
         self.file.seek(SeekFrom::Start(cd_offset)).unwrap();
@@ -251,11 +274,50 @@ fn load_corrupt_local_header() {
 }
 
 #[test]
+fn reserved_zip64_room() {
+    let big = 5 * (1 << 30);
+    let mut archive = Archive::default();
+    archive.add_reserved("small.txt", b"hello", 5, HELLO_CRC);
+    archive.add_reserved("big.bin", &[], big, 0);
+    archive.add("after.txt", b"hello", 5, HELLO_CRC);
+    archive.finish(b"");
+    assert!(archive.headers[0].reserve_zip64);
+    assert!(!archive.headers[0].local_zip64);
+    assert!(!archive.headers[1].reserve_zip64);
+    assert!(archive.headers[1].local_zip64);
+
+    let (_, mut headers) = archive.read_back();
+    headers[0].load_local_extra(&mut archive.file).unwrap();
+    assert!(!headers[0].local_zip64, "Unused room is left as padding");
+    assert_eq!(
+        headers[0].file_header_len(),
+        archive.headers[0].file_header_len()
+    );
+    headers[1].load_local_extra(&mut archive.file).unwrap();
+    assert!(headers[1].local_zip64);
+    assert_eq!(headers[1].usize, big);
+
+    let mut zip = zip::ZipArchive::new(archive.file).unwrap();
+    assert_eq!(zip.len(), 3);
+    for index in [0, 2] {
+        let mut data = String::new();
+        zip.by_index(index)
+            .unwrap()
+            .read_to_string(&mut data)
+            .unwrap();
+        assert_eq!(data, "hello");
+    }
+    assert_eq!(zip.by_index_raw(1).unwrap().size(), big);
+}
+
+#[test]
 fn large_sizes_without_room() {
     let attrs = zip_attrs(PERMISSIONS_FILE, ATTRS_FILE);
     let mut header = Header::new(b"big.bin", MOD_TIME, attrs, 0).unwrap();
     header.usize = FOUR_GIB;
     header.csize = FOUR_GIB;
+    let error = header.use_reserved_zip64().unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::FileTooLarge);
     let error = header.write_file_header(&mut Vec::<u8>::new()).unwrap_err();
     assert_eq!(
         error.kind(),

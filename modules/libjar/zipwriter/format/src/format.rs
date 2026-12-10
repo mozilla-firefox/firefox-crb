@@ -156,6 +156,9 @@ pub struct Header {
     pub local_extra: Option<Vec<u8>>,
     /// Whether the local header carries a ZIP64 extra field.
     pub local_zip64: bool,
+    /// Whether the local header holds a padding block in place of a ZIP64
+    /// extra field, for entries whose size isn't known upfront.
+    pub reserve_zip64: bool,
     pub crc: u32,
     pub csize: u64,
     pub usize: u64,
@@ -189,6 +192,7 @@ impl Header {
             local_extra: Some(extra.clone()),
             extra,
             local_zip64: false,
+            reserve_zip64: false,
             crc: 0,
             csize: 0,
             usize: 0,
@@ -253,8 +257,22 @@ impl Header {
         }
     }
 
+    /// Turns the reserved padding into a ZIP64 extra field once the sizes are
+    /// known to need one, without changing the length of the local header.
+    pub fn use_reserved_zip64(&mut self) -> io::Result<()> {
+        if self.sizes_need_zip64() && !self.local_zip64 {
+            if !self.reserve_zip64 {
+                return Err(io::Error::from(io::ErrorKind::FileTooLarge));
+            }
+            self.reserve_zip64 = false;
+            self.local_zip64 = true;
+        }
+        Ok(())
+    }
+
     fn local_extra_len(&self) -> u64 {
-        let zip64 = if self.local_zip64 {
+        debug_assert!(!(self.local_zip64 && self.reserve_zip64));
+        let zip64 = if self.local_zip64 || self.reserve_zip64 {
             ZIP64_LOCAL_EXTRA_SIZE
         } else {
             0
@@ -299,6 +317,10 @@ impl Header {
             put16(&mut buf, (ZIP64_LOCAL_EXTRA_SIZE - 4) as u16);
             put64(&mut buf, self.usize);
             put64(&mut buf, self.csize);
+        } else if self.reserve_zip64 {
+            put16(&mut buf, PADDING_TAG);
+            put16(&mut buf, (ZIP64_LOCAL_EXTRA_SIZE - 4) as u16);
+            buf.resize(buf.len() + ZIP64_LOCAL_EXTRA_SIZE - 4, 0);
         }
         buf.extend_from_slice(local_extra);
         out.write_all(&buf)
@@ -402,6 +424,7 @@ impl Header {
             extra: Vec::new(),
             local_extra: None,
             local_zip64: false,
+            reserve_zip64: false,
             version_made: get16(&buf, 4),
             version_needed: get16(&buf, 6),
             flags: get16(&buf, 8),

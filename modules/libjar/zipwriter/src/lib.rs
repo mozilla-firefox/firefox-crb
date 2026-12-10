@@ -19,7 +19,7 @@
 
 mod time;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::ffi::c_void;
 use std::fs::{File, OpenOptions};
@@ -38,7 +38,7 @@ use xpcom::interfaces::{
     nsIChannel, nsIFile, nsIFileInputStream, nsIInputStream, nsIInputStreamPump, nsIRequest,
     nsIRequestObserver, nsIStreamListener, nsISupports, nsIZipEntry,
 };
-use xpcom::{getter_addrefs, xpcom, xpcom_method, RefPtr};
+use xpcom::{getter_addrefs, xpcom, xpcom_method, RefPtr, XpCom};
 
 use zipwriter_format::copy::{copy_within, BUFFER_SIZE};
 use zipwriter_format::format::{
@@ -140,6 +140,14 @@ fn file_info(file: &nsIFile) -> Result<FileInfo, nsresult> {
         permissions,
         size: size.max(0) as u64,
     })
+}
+
+fn content_length(channel: &nsIChannel) -> Option<u64> {
+    let mut length: i64 = -1;
+    unsafe { channel.GetContentLength(&mut length) }
+        .to_result()
+        .ok()?;
+    u64::try_from(length).ok()
 }
 
 fn read_stream(stream: &nsIInputStream, buf: &mut [u8]) -> Result<usize, nsresult> {
@@ -473,7 +481,7 @@ impl State {
         mod_time: i64,
         compression: i32,
         permissions: u32,
-        size_hint: u64,
+        size_hint: Option<u64>,
     ) -> Result<PendingEntry, nsresult> {
         let mut header = Header::new(
             name,
@@ -490,9 +498,12 @@ impl State {
             header.method = METHOD_STORE;
             None
         };
-        // Reserving room for the 64-bit sizes upfront avoids having to move
-        // the entry data once it is complete.
-        header.local_zip64 = size_needs_zip64(size_hint);
+        // Room for the 64-bit sizes has to be set aside upfront, as the local
+        // header can't grow without moving the entry data.
+        match size_hint {
+            Some(size) => header.local_zip64 = size_needs_zip64(size),
+            None => header.reserve_zip64 = true,
+        }
 
         let offset = self.cds_offset;
         let written = self.out().and_then(|out| {
@@ -551,20 +562,11 @@ impl State {
         header.crc = pending.hasher.clone().finalize();
         header.usize = pending.usize;
         header.csize = pending.csize;
+        header.use_reserved_zip64().map_err(io_error)?;
 
-        let grow_header = header.sizes_need_zip64() && !header.local_zip64;
-        let data_start = header.offset + header.file_header_len();
-        if grow_header {
-            header.local_zip64 = true;
-        }
-        let new_data_start = header.offset + header.file_header_len();
-        let end = new_data_start + header.csize;
+        let end = header.offset + header.file_header_len() + header.csize;
         let header = &*header;
         self.io(|out| {
-            out.flush()?;
-            if grow_header {
-                copy_within(out.get_mut(), data_start, new_data_start, header.csize)?;
-            }
             out.seek(SeekFrom::Start(header.offset))?;
             header.write_file_header(out)?;
             out.seek(SeekFrom::Start(end)).map(|_| ())
@@ -763,18 +765,52 @@ impl ZipEntry {
     }
 }
 
+/// The details of an entry from the background queue, used to write its local
+/// header once its data starts arriving.
+struct NewEntry {
+    name: Vec<u8>,
+    mod_time: i64,
+    compression: i32,
+    permissions: u32,
+    size_hint: Option<u64>,
+}
+
 /// Receives the data of an entry added from the background queue.
 #[xpcom(implement(nsIStreamListener), nonatomic)]
 struct ZipDataStream {
     writer: RefPtr<ZipWriter>,
+    entry: NewEntry,
     pending: RefCell<Option<PendingEntry>>,
+    start_error: Cell<Option<nsresult>>,
     buf: RefCell<Vec<u8>>,
 }
 
 #[allow(non_snake_case)]
 impl ZipDataStream {
-    unsafe fn OnStartRequest(&self, _request: *const nsIRequest) -> nsresult {
-        NS_OK
+    unsafe fn OnStartRequest(&self, request: *const nsIRequest) -> nsresult {
+        // Channels only know their length once they have been opened.
+        let size_hint = self.entry.size_hint.or_else(|| {
+            let channel = request.as_ref()?.query_interface::<nsIChannel>()?;
+            content_length(&channel)
+        });
+        let entry = &self.entry;
+        let started = self.writer.state.borrow_mut().begin_entry(
+            &entry.name,
+            entry.mod_time,
+            entry.compression,
+            entry.permissions,
+            size_hint,
+        );
+        match started {
+            Ok(pending) => {
+                *self.pending.borrow_mut() = Some(pending);
+                NS_OK
+            }
+            Err(rv) => {
+                self.start_error.set(Some(rv));
+                rv
+            }
+        }
     }
 
     unsafe fn OnDataAvailable(
@@ -812,7 +848,13 @@ impl ZipDataStream {
 
     unsafe fn OnStopRequest(&self, _request: *const nsIRequest, status: nsresult) -> nsresult {
         let Some(pending) = self.pending.borrow_mut().take() else {
-            return NS_ERROR_NOT_INITIALIZED;
+            let rv = self.start_error.get().unwrap_or(if status.failed() {
+                status
+            } else {
+                NS_ERROR_UNEXPECTED
+            });
+            self.writer.entry_failed(rv);
+            return rv;
         };
         self.writer
             .entry_complete(pending, status.to_result())
@@ -945,7 +987,7 @@ impl ZipWriter {
             info.mod_time,
             compression,
             info.permissions,
-            info.size,
+            Some(info.size),
             |buf| loop {
                 match input.read(buf) {
                     Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
@@ -984,7 +1026,7 @@ impl ZipWriter {
             mod_time,
             compression,
             PERMISSIONS_FILE,
-            0,
+            content_length(channel),
             |buf| read_stream(&stream, buf),
         );
         let closed = unsafe { stream.Close() }.to_result();
@@ -1018,7 +1060,7 @@ impl ZipWriter {
             mod_time,
             compression,
             PERMISSIONS_FILE,
-            0,
+            None,
             |buf| read_stream(stream, buf),
         )
     }
@@ -1031,7 +1073,7 @@ impl ZipWriter {
         mod_time: i64,
         compression: i32,
         permissions: u32,
-        size_hint: u64,
+        size_hint: Option<u64>,
         mut read: impl FnMut(&mut [u8]) -> Result<usize, nsresult>,
     ) -> Result<(), nsresult> {
         let mut pending = {
@@ -1140,6 +1182,13 @@ impl ZipWriter {
         result
     }
 
+    /// Called when an entry from the queue couldn't be started.
+    fn entry_failed(&self, rv: nsresult) {
+        if self.state.borrow().in_queue {
+            self.finish_queue(rv);
+        }
+    }
+
     /// Starts processing on the next item in the queue.
     fn begin_processing_next_item(&self) {
         loop {
@@ -1228,7 +1277,7 @@ impl ZipWriter {
     /// Starts adding an entry from the queue. Returns whether the addition
     /// completed synchronously.
     fn begin_processing_addition(&self, item: &mut QueueItem) -> Result<bool, nsresult> {
-        let mut size_hint = 0;
+        let mut size_hint = None;
         if let Some(file) = item.file.clone() {
             let info = file_info(&file)?;
             item.mod_time = info.mod_time;
@@ -1239,7 +1288,7 @@ impl ZipWriter {
                         .ok_or(NS_ERROR_FAILURE)?;
                 unsafe { stream.Init(&*file, -1, -1, 0) }.to_result()?;
                 item.stream = Some(RefPtr::new(stream.coerce::<nsIInputStream>()));
-                size_hint = info.size;
+                size_hint = Some(info.size);
             }
         }
 
@@ -1252,16 +1301,17 @@ impl ZipWriter {
             return Ok(true);
         }
 
-        let pending = self.state.borrow_mut().begin_entry(
-            &item.zip_entry,
-            item.mod_time,
-            item.compression,
-            item.permissions,
-            size_hint,
-        )?;
         let listener = ZipDataStream::allocate(InitZipDataStream {
             writer: RefPtr::new(self),
-            pending: RefCell::new(Some(pending)),
+            entry: NewEntry {
+                name: std::mem::take(&mut item.zip_entry),
+                mod_time: item.mod_time,
+                compression: item.compression,
+                permissions: item.permissions,
+                size_hint,
+            },
+            pending: RefCell::new(None),
+            start_error: Cell::new(None),
             buf: RefCell::new(Vec::new()),
         });
 

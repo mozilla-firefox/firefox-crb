@@ -2,6 +2,10 @@
  * http://creativecommons.org/publicdomain/zero/1.0/
  */
 
+const { NetUtil } = ChromeUtils.importESModule(
+  "resource://gre/modules/NetUtil.sys.mjs"
+);
+
 // More entries than fit in the classic end of central directory record.
 add_task(async function test_many_entries() {
   const COUNT = 0x10000 + 5;
@@ -40,4 +44,58 @@ add_task(async function test_many_entries() {
   ({ eocd } = await readCentralDirectory());
   Assert.ok(!eocd.zip64);
   Assert.equal(eocd.count, 1);
+});
+
+// Entries of unknown size keep room for a ZIP64 extra field so that their data
+// never has to move, which entries of known size don't need.
+add_task(async function test_reserved_zip64_room() {
+  let source = do_get_file(DATA_DIR + "test.txt");
+  let newChannel = () =>
+    NetUtil.newChannel({
+      uri: ioSvc.newFileURI(source),
+      loadUsingSystemPrincipal: true,
+    });
+  const NONE = Ci.nsIZipWriter.COMPRESSION_NONE;
+
+  zipW.open(tmpFile, PR_RDWR | PR_CREATE_FILE | PR_TRUNCATE);
+  zipW.addEntryFile("file.txt", NONE, source, false);
+  zipW.addEntryChannel(
+    "channel.txt",
+    time * PR_USEC_PER_MSEC,
+    NONE,
+    newChannel(),
+    false
+  );
+  zipW.addEntryChannel(
+    "queued_channel.txt",
+    time * PR_USEC_PER_MSEC,
+    NONE,
+    newChannel(),
+    true
+  );
+  addString("stream.txt", "hello");
+  addString("queued_stream.txt", "hello", true);
+  await processQueue();
+  zipW.close();
+
+  let reserved = new Set(["stream.txt", "queued_stream.txt"]);
+  let { entries } = await readCentralDirectory();
+  Assert.equal(entries.length, 5);
+  for (let entry of entries) {
+    let local = await readLocalHeader(entry.offset);
+    Assert.ok(!local.zip64, entry.name);
+    Assert.equal(local.versionNeeded, 20, entry.name);
+    Assert.equal(
+      local.dataOffset -
+        entry.offset -
+        ZIP_FILE_HEADER_SIZE -
+        entry.name.length,
+      ZIP_EXTENDED_TIMESTAMP_SIZE +
+        (reserved.has(entry.name) ? ZIP_RESERVED_ZIP64_SIZE : 0),
+      `Local extra field of ${entry.name}`
+    );
+  }
+  Assert.equal(readEntry("stream.txt"), "hello");
+  Assert.equal(readEntry("queued_stream.txt"), "hello");
+  Assert.equal(readEntry("queued_channel.txt").length, source.fileSize);
 });
