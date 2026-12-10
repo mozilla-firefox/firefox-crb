@@ -52,7 +52,6 @@ class BackendPool:
     per_process_definitions = None
 
     def __init__(self, definitions, *, processes=None):
-        definitions = list(definitions)
         BackendPool._init_worker(definitions)
         self.pool = Pool(
             initializer=BackendPool._init_worker,
