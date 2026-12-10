@@ -11,9 +11,10 @@
 
 #include "mozilla/dom/GamepadRemapping.h"
 
-#include <unordered_map>
+#include <array>
 #include <vector>
 
+#include "mozilla/Span.h"
 #include "mozilla/dom/GamepadPlatformService.h"
 
 namespace mozilla::dom {
@@ -49,6 +50,24 @@ void FetchDpadFromAxis(GamepadHandle aHandle, double dir) {
   service->NewButtonEvent(aHandle, BUTTON_INDEX_DPAD_RIGHT, right);
   service->NewButtonEvent(aHandle, BUTTON_INDEX_DPAD_DOWN, down);
   service->NewButtonEvent(aHandle, BUTTON_INDEX_DPAD_LEFT, left);
+}
+
+// One entry of a remapper's button table: the raw button index reported by the
+// device, and the standard gamepad button index it maps to.
+struct ButtonRemapEntry {
+  uint32_t mFrom;
+  uint32_t mTo;
+};
+
+// Buttons a remapper doesn't list keep their own index.
+static uint32_t RemapButtonIndex(Span<const ButtonRemapEntry> aMapping,
+                                 uint32_t aButton) {
+  for (const ButtonRemapEntry& entry : aMapping) {
+    if (entry.mFrom == aButton) {
+      return entry.mTo;
+    }
+  }
+  return aButton;
 }
 
 class DefaultRemapper final : public GamepadRemapper {
@@ -177,7 +196,7 @@ class ADT1Remapper final : public GamepadRemapper {
       return;
     }
 
-    const std::unordered_map<uint32_t, uint32_t> buttonMapping = {
+    static constexpr ButtonRemapEntry buttonMapping[] = {
         {3, BUTTON_INDEX_TERTIARY},
         {4, BUTTON_INDEX_QUATERNARY},
         {6, BUTTON_INDEX_LEFT_SHOULDER},
@@ -186,12 +205,8 @@ class ADT1Remapper final : public GamepadRemapper {
         {13, BUTTON_INDEX_LEFT_THUMBSTICK},
         {14, BUTTON_INDEX_RIGHT_THUMBSTICK}};
 
-    auto find = buttonMapping.find(aButton);
-    if (find != buttonMapping.end()) {
-      service->NewButtonEvent(aHandle, find->second, aPressed);
-    } else {
-      service->NewButtonEvent(aHandle, aButton, aPressed);
-    }
+    service->NewButtonEvent(aHandle, RemapButtonIndex(buttonMapping, aButton),
+                            aPressed);
   }
 };
 
@@ -251,17 +266,13 @@ class TwoAxesEightKeysRemapper final : public GamepadRemapper {
       return;
     }
 
-    const std::unordered_map<uint32_t, uint32_t> buttonMapping = {
+    static constexpr ButtonRemapEntry buttonMapping[] = {
         {0, BUTTON_INDEX_QUATERNARY},
         {2, BUTTON_INDEX_PRIMARY},
         {3, BUTTON_INDEX_TERTIARY}};
 
-    auto find = buttonMapping.find(aButton);
-    if (find != buttonMapping.end()) {
-      service->NewButtonEvent(aHandle, find->second, aPressed);
-    } else {
-      service->NewButtonEvent(aHandle, aButton, aPressed);
-    }
+    service->NewButtonEvent(aHandle, RemapButtonIndex(buttonMapping, aButton),
+                            aPressed);
   }
 };
 
@@ -594,7 +605,7 @@ class Dualshock4Remapper final : public GamepadRemapper {
       return;
     }
 
-    constexpr std::array<uint32_t, 14> buttonMapping = {
+    static constexpr std::array<uint32_t, 14> buttonMapping = {
         BUTTON_INDEX_TERTIARY,
         BUTTON_INDEX_PRIMARY,
         BUTTON_INDEX_SECONDARY,
@@ -805,20 +816,21 @@ class DualSenseRemapper final : public GamepadRemapper {
       return;
     }
 
-    const std::vector<uint32_t> buttonMapping = {BUTTON_INDEX_TERTIARY,
-                                                 BUTTON_INDEX_PRIMARY,
-                                                 BUTTON_INDEX_SECONDARY,
-                                                 BUTTON_INDEX_QUATERNARY,
-                                                 BUTTON_INDEX_LEFT_SHOULDER,
-                                                 BUTTON_INDEX_RIGHT_SHOULDER,
-                                                 BUTTON_INDEX_LEFT_TRIGGER,
-                                                 BUTTON_INDEX_RIGHT_TRIGGER,
-                                                 BUTTON_INDEX_BACK_SELECT,
-                                                 BUTTON_INDEX_START,
-                                                 BUTTON_INDEX_LEFT_THUMBSTICK,
-                                                 BUTTON_INDEX_RIGHT_THUMBSTICK,
-                                                 BUTTON_INDEX_META,
-                                                 DUALSENSE_BUTTON_TOUCHPAD};
+    static constexpr std::array<uint32_t, 14> buttonMapping = {
+        BUTTON_INDEX_TERTIARY,
+        BUTTON_INDEX_PRIMARY,
+        BUTTON_INDEX_SECONDARY,
+        BUTTON_INDEX_QUATERNARY,
+        BUTTON_INDEX_LEFT_SHOULDER,
+        BUTTON_INDEX_RIGHT_SHOULDER,
+        BUTTON_INDEX_LEFT_TRIGGER,
+        BUTTON_INDEX_RIGHT_TRIGGER,
+        BUTTON_INDEX_BACK_SELECT,
+        BUTTON_INDEX_START,
+        BUTTON_INDEX_LEFT_THUMBSTICK,
+        BUTTON_INDEX_RIGHT_THUMBSTICK,
+        BUTTON_INDEX_META,
+        DUALSENSE_BUTTON_TOUCHPAD};
 
     if (buttonMapping.size() <= aButton) {
       NS_WARNING(nsPrintfCString(
@@ -912,19 +924,15 @@ class Xbox360Remapper final : public GamepadRemapper {
       return;
     }
 
-    const std::unordered_map<uint32_t, uint32_t> buttonMapping = {
+    static constexpr ButtonRemapEntry buttonMapping[] = {
         {6, BUTTON_INDEX_LEFT_THUMBSTICK}, {7, BUTTON_INDEX_RIGHT_THUMBSTICK},
         {8, BUTTON_INDEX_START},           {9, BUTTON_INDEX_BACK_SELECT},
         {10, BUTTON_INDEX_META},           {11, BUTTON_INDEX_DPAD_UP},
         {12, BUTTON_INDEX_DPAD_DOWN},      {13, BUTTON_INDEX_DPAD_LEFT},
         {14, BUTTON_INDEX_DPAD_RIGHT}};
 
-    auto find = buttonMapping.find(aButton);
-    if (find != buttonMapping.end()) {
-      service->NewButtonEvent(aHandle, find->second, aPressed);
-    } else {
-      service->NewButtonEvent(aHandle, aButton, aPressed);
-    }
+    service->NewButtonEvent(aHandle, RemapButtonIndex(buttonMapping, aButton),
+                            aPressed);
   }
 };
 
@@ -997,19 +1005,15 @@ class XboxOneSRemapper final : public GamepadRemapper {
       return;
     }
 
-    const std::unordered_map<uint32_t, uint32_t> buttonMapping = {
+    static constexpr ButtonRemapEntry buttonMapping[] = {
         {6, BUTTON_INDEX_BACK_SELECT},
         {7, BUTTON_INDEX_START},
         {8, BUTTON_INDEX_LEFT_THUMBSTICK},
         {9, BUTTON_INDEX_RIGHT_THUMBSTICK},
         {10, BUTTON_INDEX_META}};
 
-    auto find = buttonMapping.find(aButton);
-    if (find != buttonMapping.end()) {
-      service->NewButtonEvent(aHandle, find->second, aPressed);
-    } else {
-      service->NewButtonEvent(aHandle, aButton, aPressed);
-    }
+    service->NewButtonEvent(aHandle, RemapButtonIndex(buttonMapping, aButton),
+                            aPressed);
   }
 };
 
@@ -1086,7 +1090,7 @@ class XboxOneS2016FirmwareRemapper final : public GamepadRemapper {
     // update in 2019 that changed which field is populated with the meta button
     // state. In order to cover the old and new cases, we have to check both
     // fields of {12, 15} buttons.
-    const std::unordered_map<uint32_t, uint32_t> buttonMapping = {
+    static constexpr ButtonRemapEntry buttonMapping[] = {
         {0, BUTTON_INDEX_PRIMARY},
         {1, BUTTON_INDEX_SECONDARY},
         {3, BUTTON_INDEX_TERTIARY},
@@ -1100,12 +1104,8 @@ class XboxOneS2016FirmwareRemapper final : public GamepadRemapper {
         {15, BUTTON_INDEX_META},
         {16, BUTTON_INDEX_BACK_SELECT}};
 
-    auto find = buttonMapping.find(aButton);
-    if (find != buttonMapping.end()) {
-      service->NewButtonEvent(aHandle, find->second, aPressed);
-    } else {
-      service->NewButtonEvent(aHandle, aButton, aPressed);
-    }
+    service->NewButtonEvent(aHandle, RemapButtonIndex(buttonMapping, aButton),
+                            aPressed);
   }
 };
 
@@ -1182,7 +1182,7 @@ class XboxOneRemapper final : public GamepadRemapper {
     // and without an avilable device to help verify it.
     // It is according to `MapperXboxOneBluetooth()` in
     // https://cs.chromium.org/chromium/src/device/gamepad/gamepad_standard_mappings_mac.mm
-    const std::unordered_map<uint32_t, uint32_t> buttonMapping = {
+    static constexpr ButtonRemapEntry buttonMapping[] = {
         {0, BUTTON_INDEX_PRIMARY},
         {1, BUTTON_INDEX_SECONDARY},
         {3, BUTTON_INDEX_TERTIARY},
@@ -1195,12 +1195,8 @@ class XboxOneRemapper final : public GamepadRemapper {
         {30, BUTTON_INDEX_META},
         {31, BUTTON_INDEX_BACK_SELECT}};
 
-    auto find = buttonMapping.find(aButton);
-    if (find != buttonMapping.end()) {
-      service->NewButtonEvent(aHandle, find->second, aPressed);
-    } else {
-      service->NewButtonEvent(aHandle, aButton, aPressed);
-    }
+    service->NewButtonEvent(aHandle, RemapButtonIndex(buttonMapping, aButton),
+                            aPressed);
   }
 };
 
@@ -1275,7 +1271,7 @@ class XboxSeriesXRemapper final : public GamepadRemapper {
       return;
     }
 
-    const std::unordered_map<uint32_t, uint32_t> buttonMapping = {
+    static constexpr ButtonRemapEntry buttonMapping[] = {
         {0, BUTTON_INDEX_PRIMARY},
         {1, BUTTON_INDEX_SECONDARY},
         {3, BUTTON_INDEX_TERTIARY},
@@ -1288,12 +1284,8 @@ class XboxSeriesXRemapper final : public GamepadRemapper {
         {13, BUTTON_INDEX_LEFT_THUMBSTICK},
         {14, BUTTON_INDEX_RIGHT_THUMBSTICK}};
 
-    auto find = buttonMapping.find(aButton);
-    if (find != buttonMapping.end()) {
-      service->NewButtonEvent(aHandle, find->second, aPressed);
-    } else {
-      service->NewButtonEvent(aHandle, aButton, aPressed);
-    }
+    service->NewButtonEvent(aHandle, RemapButtonIndex(buttonMapping, aButton),
+                            aPressed);
   }
 };
 
@@ -1358,17 +1350,13 @@ class LogitechDInputRemapper final : public GamepadRemapper {
       return;
     }
 
-    const std::unordered_map<uint32_t, uint32_t> buttonMapping = {
+    static constexpr ButtonRemapEntry buttonMapping[] = {
         {0, BUTTON_INDEX_TERTIARY},
         {1, BUTTON_INDEX_PRIMARY},
         {2, BUTTON_INDEX_SECONDARY}};
 
-    auto find = buttonMapping.find(aButton);
-    if (find != buttonMapping.end()) {
-      service->NewButtonEvent(aHandle, find->second, aPressed);
-    } else {
-      service->NewButtonEvent(aHandle, aButton, aPressed);
-    }
+    service->NewButtonEvent(aHandle, RemapButtonIndex(buttonMapping, aButton),
+                            aPressed);
   }
 };
 
@@ -1525,7 +1513,7 @@ class NvShieldRemapper final : public GamepadRemapper {
       return;
     }
 
-    const std::unordered_map<uint32_t, uint32_t> buttonMapping = {
+    static constexpr ButtonRemapEntry buttonMapping[] = {
         {2, BUTTON_INDEX_META},
         {3, BUTTON_INDEX_TERTIARY},
         {4, BUTTON_INDEX_QUATERNARY},
@@ -1537,12 +1525,8 @@ class NvShieldRemapper final : public GamepadRemapper {
         {13, BUTTON_INDEX_LEFT_THUMBSTICK},
         {14, BUTTON_INDEX_RIGHT_THUMBSTICK}};
 
-    auto find = buttonMapping.find(aButton);
-    if (find != buttonMapping.end()) {
-      service->NewButtonEvent(aHandle, find->second, aPressed);
-    } else {
-      service->NewButtonEvent(aHandle, aButton, aPressed);
-    }
+    service->NewButtonEvent(aHandle, RemapButtonIndex(buttonMapping, aButton),
+                            aPressed);
   }
 
  private:
@@ -1623,7 +1607,7 @@ class NvShield2017Remapper final : public GamepadRemapper {
       return;
     }
 
-    const std::unordered_map<uint32_t, uint32_t> buttonMapping = {
+    static constexpr ButtonRemapEntry buttonMapping[] = {
         {2, BUTTON_INDEX_META},
         {3, BUTTON_INDEX_TERTIARY},
         {4, BUTTON_INDEX_QUATERNARY},
@@ -1635,12 +1619,8 @@ class NvShield2017Remapper final : public GamepadRemapper {
         {13, BUTTON_INDEX_LEFT_THUMBSTICK},
         {14, BUTTON_INDEX_RIGHT_THUMBSTICK}};
 
-    auto find = buttonMapping.find(aButton);
-    if (find != buttonMapping.end()) {
-      service->NewButtonEvent(aHandle, find->second, aPressed);
-    } else {
-      service->NewButtonEvent(aHandle, aButton, aPressed);
-    }
+    service->NewButtonEvent(aHandle, RemapButtonIndex(buttonMapping, aButton),
+                            aPressed);
   }
 
  private:
@@ -1706,18 +1686,14 @@ class IBuffaloRemapper final : public GamepadRemapper {
       return;
     }
 
-    const std::unordered_map<uint32_t, uint32_t> buttonMapping = {
+    static constexpr ButtonRemapEntry buttonMapping[] = {
         {0, BUTTON_INDEX_SECONDARY},     {1, BUTTON_INDEX_PRIMARY},
         {2, BUTTON_INDEX_QUATERNARY},    {3, BUTTON_INDEX_TERTIARY},
         {5, BUTTON_INDEX_RIGHT_TRIGGER}, {6, BUTTON_INDEX_BACK_SELECT},
         {7, BUTTON_INDEX_START}};
 
-    auto find = buttonMapping.find(aButton);
-    if (find != buttonMapping.end()) {
-      service->NewButtonEvent(aHandle, find->second, aPressed);
-    } else {
-      service->NewButtonEvent(aHandle, aButton, aPressed);
-    }
+    service->NewButtonEvent(aHandle, RemapButtonIndex(buttonMapping, aButton),
+                            aPressed);
   }
 };
 
@@ -1787,7 +1763,7 @@ class XSkillsRemapper final : public GamepadRemapper {
       return;
     }
 
-    const std::unordered_map<uint32_t, uint32_t> buttonMapping = {
+    static constexpr ButtonRemapEntry buttonMapping[] = {
         {0, BUTTON_INDEX_PRIMARY},     // A
         {1, BUTTON_INDEX_TERTIARY},    // B
         {2, BUTTON_INDEX_SECONDARY},   // X
@@ -1801,12 +1777,8 @@ class XSkillsRemapper final : public GamepadRemapper {
         {10, BUTTON_INDEX_DPAD_DOWN},
         {11, BUTTON_INDEX_DPAD_UP}};
 
-    auto find = buttonMapping.find(aButton);
-    if (find != buttonMapping.end()) {
-      service->NewButtonEvent(aHandle, find->second, aPressed);
-    } else {
-      service->NewButtonEvent(aHandle, aButton, aPressed);
-    }
+    service->NewButtonEvent(aHandle, RemapButtonIndex(buttonMapping, aButton),
+                            aPressed);
   }
 
  private:
@@ -1963,7 +1935,7 @@ class StadiaControllerOldFirmwareRemapper final : public GamepadRemapper {
       return;
     }
 
-    const std::unordered_map<uint32_t, uint32_t> buttonMapping = {
+    static constexpr ButtonRemapEntry buttonMapping[] = {
         {3, BUTTON_INDEX_TERTIARY},
         {4, BUTTON_INDEX_QUATERNARY},
         {6, BUTTON_INDEX_LEFT_SHOULDER},
@@ -1976,12 +1948,8 @@ class StadiaControllerOldFirmwareRemapper final : public GamepadRemapper {
         {16, ANALOG_GAMEPAD_BUTTON_EXTRA},
         {17, ANALOG_GAMEPAD_BUTTON_EXTRA2}};
 
-    auto find = buttonMapping.find(aButton);
-    if (find != buttonMapping.end()) {
-      service->NewButtonEvent(aHandle, find->second, aPressed);
-    } else {
-      service->NewButtonEvent(aHandle, aButton, aPressed);
-    }
+    service->NewButtonEvent(aHandle, RemapButtonIndex(buttonMapping, aButton),
+                            aPressed);
   }
 
  private:
@@ -2063,19 +2031,15 @@ class RazerServalRemapper final : public GamepadRemapper {
       return;
     }
 
-    const std::unordered_map<uint32_t, uint32_t> buttonMapping = {
+    static constexpr ButtonRemapEntry buttonMapping[] = {
         {3, BUTTON_INDEX_TERTIARY},         {4, BUTTON_INDEX_QUATERNARY},
         {6, BUTTON_INDEX_LEFT_SHOULDER},    {7, BUTTON_INDEX_RIGHT_SHOULDER},
         {10, BUTTON_INDEX_BACK_SELECT},     {11, BUTTON_INDEX_START},
         {12, BUTTON_INDEX_START},           {13, BUTTON_INDEX_LEFT_THUMBSTICK},
         {14, BUTTON_INDEX_RIGHT_THUMBSTICK}};
 
-    auto find = buttonMapping.find(aButton);
-    if (find != buttonMapping.end()) {
-      service->NewButtonEvent(aHandle, find->second, aPressed);
-    } else {
-      service->NewButtonEvent(aHandle, aButton, aPressed);
-    }
+    service->NewButtonEvent(aHandle, RemapButtonIndex(buttonMapping, aButton),
+                            aPressed);
   }
 };
 
@@ -2148,18 +2112,14 @@ class MogaProRemapper final : public GamepadRemapper {
       return;
     }
 
-    const std::unordered_map<uint32_t, uint32_t> buttonMapping = {
+    static constexpr ButtonRemapEntry buttonMapping[] = {
         {3, BUTTON_INDEX_TERTIARY},         {4, BUTTON_INDEX_QUATERNARY},
         {6, BUTTON_INDEX_LEFT_SHOULDER},    {7, BUTTON_INDEX_RIGHT_SHOULDER},
         {11, BUTTON_INDEX_START},           {13, BUTTON_INDEX_LEFT_THUMBSTICK},
         {14, BUTTON_INDEX_RIGHT_THUMBSTICK}};
 
-    auto find = buttonMapping.find(aButton);
-    if (find != buttonMapping.end()) {
-      service->NewButtonEvent(aHandle, find->second, aPressed);
-    } else {
-      service->NewButtonEvent(aHandle, aButton, aPressed);
-    }
+    service->NewButtonEvent(aHandle, RemapButtonIndex(buttonMapping, aButton),
+                            aPressed);
   }
 };
 
@@ -2234,7 +2194,7 @@ class OnLiveWirelessRemapper final : public GamepadRemapper {
       return;
     }
 
-    const std::unordered_map<uint32_t, uint32_t> buttonMapping = {
+    static constexpr ButtonRemapEntry buttonMapping[] = {
         {3, BUTTON_INDEX_TERTIARY},
         {4, BUTTON_INDEX_QUATERNARY},
         {6, BUTTON_INDEX_LEFT_SHOULDER},
@@ -2243,12 +2203,8 @@ class OnLiveWirelessRemapper final : public GamepadRemapper {
         {13, BUTTON_INDEX_LEFT_THUMBSTICK},
         {14, BUTTON_INDEX_RIGHT_THUMBSTICK}};
 
-    auto find = buttonMapping.find(aButton);
-    if (find != buttonMapping.end()) {
-      service->NewButtonEvent(aHandle, find->second, aPressed);
-    } else {
-      service->NewButtonEvent(aHandle, aButton, aPressed);
-    }
+    service->NewButtonEvent(aHandle, RemapButtonIndex(buttonMapping, aButton),
+                            aPressed);
   }
 };
 
@@ -2318,19 +2274,15 @@ class OUYARemapper final : public GamepadRemapper {
       return;
     }
 
-    const std::unordered_map<uint32_t, uint32_t> buttonMapping = {
+    static constexpr ButtonRemapEntry buttonMapping[] = {
         {1, BUTTON_INDEX_TERTIARY},         {2, BUTTON_INDEX_QUATERNARY},
         {3, BUTTON_INDEX_SECONDARY},        {6, BUTTON_INDEX_LEFT_THUMBSTICK},
         {7, BUTTON_INDEX_RIGHT_THUMBSTICK}, {8, BUTTON_INDEX_DPAD_UP},
         {9, BUTTON_INDEX_DPAD_DOWN},        {10, BUTTON_INDEX_DPAD_LEFT},
         {11, BUTTON_INDEX_DPAD_RIGHT},      {15, BUTTON_INDEX_META}};
 
-    auto find = buttonMapping.find(aButton);
-    if (find != buttonMapping.end()) {
-      service->NewButtonEvent(aHandle, find->second, aPressed);
-    } else {
-      service->NewButtonEvent(aHandle, aButton, aPressed);
-    }
+    service->NewButtonEvent(aHandle, RemapButtonIndex(buttonMapping, aButton),
+                            aPressed);
   }
 };
 
@@ -2407,7 +2359,7 @@ class AmazonLunaRemapper final : public GamepadRemapper {
       return;
     }
 
-    const std::unordered_map<uint32_t, uint32_t> buttonMapping = {
+    static constexpr ButtonRemapEntry buttonMapping[] = {
         {0, BUTTON_INDEX_META},
         {1, BUTTON_INDEX_PRIMARY},
         {2, BUTTON_INDEX_SECONDARY},
@@ -2420,12 +2372,8 @@ class AmazonLunaRemapper final : public GamepadRemapper {
         {9, BUTTON_INDEX_RIGHT_THUMBSTICK},
         {10, BUTTON_INDEX_BACK_SELECT}};
 
-    auto find = buttonMapping.find(aButton);
-    if (find != buttonMapping.end()) {
-      service->NewButtonEvent(aHandle, find->second, aPressed);
-    } else {
-      service->NewButtonEvent(aHandle, aButton, aPressed);
-    }
+    service->NewButtonEvent(aHandle, RemapButtonIndex(buttonMapping, aButton),
+                            aPressed);
   }
 };
 #endif
