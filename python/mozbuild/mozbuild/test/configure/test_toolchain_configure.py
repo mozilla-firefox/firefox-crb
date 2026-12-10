@@ -545,6 +545,25 @@ class LinuxToolchainTest(BaseToolchainTest):
             environ={"CC": "gcc", "CXX": "g++"},
         )
 
+    def test_ccache(self):
+        ccache = {"wrapper": [mozpath.abspath("/usr/bin/ccache")]}
+        self.do_toolchain_test(
+            dict(
+                self.PATHS,
+                **{
+                    "/usr/bin/ccache": gen_invoke_compiler_cache(
+                        "ccache version 4.10\n"
+                    )
+                },
+            ),
+            {
+                "c_compiler": self.DEFAULT_GCC_RESULT + ccache,
+                "cxx_compiler": self.DEFAULT_GXX_RESULT + ccache,
+            },
+            args=["--with-ccache=ccache"],
+            environ={"CC": "gcc", "CXX": "g++"},
+        )
+
     def test_unsupported_gcc(self):
         self.do_toolchain_test(
             self.PATHS,
