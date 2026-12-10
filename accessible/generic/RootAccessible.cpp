@@ -24,6 +24,8 @@
 #include "mozilla/dom/EventTarget.h"
 #include "mozilla/dom/ScriptSettings.h"
 #include "mozilla/dom/VisualViewport.h"
+#include "mozilla/dom/XULButtonElement.h"
+#include "mozilla/dom/XULMenuParentElement.h"
 #include "nsAccUtils.h"
 #include "nsAccessibilityService.h"
 #include "nsCoreUtils.h"
@@ -510,6 +512,25 @@ Relation RootAccessible::RelationByType(RelationType aType) const {
 ////////////////////////////////////////////////////////////////////////////////
 // Protected members
 
+static void FocusActiveMenuItem(LocalAccessible* aPopup) {
+  auto* popup = dom::XULMenuParentElement::FromNodeOrNull(aPopup->GetContent());
+  if (!popup) {
+    return;
+  }
+  dom::XULButtonElement* activeChild = popup->GetActiveMenuChild();
+  if (!activeChild) {
+    return;
+  }
+  if (LocalAccessible* item = aPopup->Document()->GetAccessible(activeChild)) {
+    FocusMgr()->ActiveItemChanged(item);
+#ifdef A11Y_LOG
+    if (logging::IsEnabled(logging::eFocus)) {
+      logging::ActiveItemChangeCausedBy("popupshown", item);
+    }
+#endif
+  }
+}
+
 void RootAccessible::HandlePopupShownEvent(LocalAccessible* aAccessible) {
   roles::Role role = aAccessible->Role();
 
@@ -517,6 +538,7 @@ void RootAccessible::HandlePopupShownEvent(LocalAccessible* aAccessible) {
     // Don't fire menupopup events for combobox and autocomplete lists.
     nsEventShell::FireEvent(nsIAccessibleEvent::EVENT_MENUPOPUP_START,
                             aAccessible);
+    FocusActiveMenuItem(aAccessible);
     return;
   }
 
@@ -549,6 +571,8 @@ void RootAccessible::HandlePopupShownEvent(LocalAccessible* aAccessible) {
         }
 #endif
       }
+    } else {
+      FocusActiveMenuItem(aAccessible);
     }
   }
 }
