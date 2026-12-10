@@ -2344,7 +2344,9 @@ nsresult nsHttpChannel::CallOnStartRequest() {
 
   if (StaticPrefs::network_http_network_error_logging_enabled() &&
       mResponseHead && mResponseHead->HasHeader(nsHttp::NEL) &&
-      LoadUsedNetwork()) {
+      LoadUsedNetwork() &&
+      !nsContentUtils::ShouldResistFingerprinting(
+          this, RFPTarget::NetworkConnection)) {
     // If the policy gets cleared, but this response is still in the cache,
     // we probably don't want to reinstall the policy when the entry is
     // reloaded. That means it's important to only call RegisterPolicy when
@@ -4809,6 +4811,13 @@ bool nsHttpChannel::ShouldBypassProcessNotModified() {
 
 void nsHttpChannel::MaybeGenerateNELReport() {
   if (!StaticPrefs::network_http_network_error_logging_enabled()) {
+    return;
+  }
+
+  // NEL reports describe the user's network.
+  if (nsContentUtils::ShouldResistFingerprinting(
+          this, RFPTarget::NetworkConnection)) {
+    mReportedNEL = true;
     return;
   }
 

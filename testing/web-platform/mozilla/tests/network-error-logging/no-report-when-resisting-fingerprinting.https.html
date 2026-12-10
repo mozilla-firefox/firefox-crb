@@ -1,0 +1,27 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <title>
+    Test that no NEL reports are sent when resisting fingerprinting
+  </title>
+  <script src='/resources/testharness.js'></script>
+  <script src='/resources/testharnessreport.js'></script>
+  <script src='/network-error-logging/support/nel.sub.js'></script>
+</head>
+<body>
+  <script>
+    promise_test(async t => {
+      await obtainNELLock();
+      t.add_cleanup(releaseNELLock);
+      await clearReportingAndNELConfigurations();
+
+      await fetchResourceWithBasicPolicy();
+      await fetchResourceWithBasicPolicy();
+      assert_false(await reportExists({
+        url: getURLForResourceWithBasicPolicy(),
+        type: "network-error",
+      }, false, 3), "No NEL report was sent");
+    }, "No NEL policies or reports when resisting fingerprinting");
+  </script>
+</body>
+</html>
