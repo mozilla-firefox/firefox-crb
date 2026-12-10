@@ -897,7 +897,8 @@ void MacroAssembler::branchTestNeedsMarkingBarrier(Condition cond,
     Label copySet, mismatch, ok;
     branchPtr(NotEqual, contextField(JSContext::offsetOfZone()),
               ImmWord(uintptr_t(zone)), &mismatch);
-    branchTest32(NonZero, needsBarrierAddr, Imm32(0x1), &copySet);
+    const uint32_t incrementalFlag = uint32_t(Zone::Incremental);
+    branchTest32(NonZero, needsBarrierAddr, Imm32(incrementalFlag), &copySet);
     branchTest32(Zero, zoneAddr, Imm32(0x1), &ok);
     jump(&mismatch);
     bind(&copySet);
