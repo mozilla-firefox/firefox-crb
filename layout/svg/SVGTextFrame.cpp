@@ -3367,6 +3367,9 @@ WebRenderCommandsResult SVGTextFrame::CheckWebRenderSupport(
     if (!style->mFill.kind.IsNone() && !style->mFill.kind.IsColor()) {
       return Err("text fill is not a plain color");
     }
+    if (style->HasStroke() && !style->mStroke.kind.IsColor()) {
+      return Err("text stroke is not a plain color");
+    }
     bool paintSVGGlyphs;
     if (ShouldRenderAsPath(frame, outerContextPaint, paintSVGGlyphs)) {
       // ShouldRenderAsPath rejects translucent fills because Skia would
