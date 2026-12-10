@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>A document that is still loading when a navigation starts never fires its load event</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/browsing-the-web.html#navigate">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/common/utils.js"></script>
+<script src="resources/pending-navigation-helpers.js"></script>
+<script>
+promise_test(async t => {
+  const parserBlockingResponse = createDeferredResponse(t, "script");
+  const win = await openTestPage(t, parserBlockingResponse);
+
+  const originalDocument = win.document;
+  win.scriptExecuted = false;
+  const events = [];
+  win.addEventListener("load", () => events.push("load"));
+  win.addEventListener("pagehide", () => events.push("pagehide"));
+
+  // inflight-script-during-pending-navigation.py creates a test page containing <script>
+  // whose onload/onerror does `postMessage`, which we store. This test expects to see none,
+  // because we eventually https://html.spec.whatwg.org/#abort-a-parser when the navigable
+  // https://html.spec.whatwg.org/#beginning-navigation
+  const parserScriptEvents = [];
+  const parserScriptListener = event => {
+    if (event.source === win &&
+        ["parser-script-load", "parser-script-error"].includes(event.data)) {
+      parserScriptEvents.push(event.data);
+    }
+  };
+  window.addEventListener("message", parserScriptListener);
+  t.add_cleanup(() => window.removeEventListener("message", parserScriptListener));
+
+  assert_equals(originalDocument.readyState, "loading",
+    "Document should still be loading, blocked by parser-blocking script");
+  const navigationRequest = createDeferredResponse(t, "navigation");
+  win.location.href = navigationRequest.url;
+  await navigationRequest.waitUntilReceived();
+  assert_equals(win.document, originalDocument, "The navigation has not committed");
+  assert_equals(originalDocument.readyState, "complete",
+    "Starting the navigation aborts the document's parser");
+  // https://html.spec.whatwg.org/#the-end sets readiness to "complete" in the same task that
+  // fires load, so "complete" without load means the parser was aborted.
+  assert_array_equals(events, [], "The aborted document completed without firing its load event");
+
+  await parserBlockingResponse.respond();
+
+  const scriptExecuted = win.scriptExecuted;
+  assert_equals(win.document, originalDocument, "The navigation has not committed");
+
+  const navigated = waitForMessage(t, win, "navigated");
+  await navigationRequest.respond();
+  await navigated;
+  assert_equals(win.document.body.textContent, "Navigated", "The navigation completes");
+
+  assert_false(scriptExecuted, "The aborted parser does not run the script it was blocked on");
+  assert_array_equals(parserScriptEvents, [],
+    "The script the aborted parser was blocked on fires neither load nor error");
+  assert_array_equals(events, ["pagehide"],
+    "The aborted document is replaced without having fired its load event");
+}, "Starting a navigation aborts a loading document's parser and load event before the new document commits");
+</script>
