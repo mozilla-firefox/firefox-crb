@@ -512,3 +512,76 @@ add_task(async function test_expand_while_loading() {
     });
   });
 });
+
+add_task(async function test_row_detail_renders_under_label() {
+  await withTestPage(async browser => {
+    await setProps(browser, {
+      label: "Searched the web",
+      summary: "Looked something up.",
+      rows: [
+        {
+          label: "Searched the web",
+          detailL10nId: "action-log-query-detail",
+          detailL10nArgs: { query: "best pizza in NYC" },
+          items: [],
+        },
+      ],
+      isExpanded: true,
+    });
+
+    await SpecialPowers.spawn(browser, [], async () => {
+      const el = content.document.getElementById("test-action-result");
+      const shadow = el.shadowRoot;
+
+      const detail = shadow.querySelector(".action-result-expanded-row-detail");
+      Assert.ok(detail, "Detail line should render when detailL10nId is set");
+      Assert.equal(
+        detail.getAttribute("data-l10n-id"),
+        "action-log-query-detail",
+        "Detail should have the correct data-l10n-id"
+      );
+      Assert.equal(
+        detail.getAttribute("data-l10n-args"),
+        '{"query":"best pizza in NYC"}',
+        "Detail should have the correct data-l10n-args"
+      );
+
+      const label = shadow.querySelector(".action-result-expanded-row-label");
+      Assert.equal(
+        label.parentElement,
+        detail.parentElement,
+        "Label and detail should share the same text container"
+      );
+      Assert.equal(
+        label.nextElementSibling,
+        detail,
+        "Detail should be placed directly after the label"
+      );
+    });
+  });
+});
+
+add_task(async function test_row_detail_omitted_without_l10n_id() {
+  await withTestPage(async browser => {
+    await setProps(browser, {
+      label: "Closed tabs",
+      summary: "I closed any open tabs.",
+      rows: [{ label: "Closed tabs", items: [] }],
+      isExpanded: true,
+    });
+
+    await SpecialPowers.spawn(browser, [], async () => {
+      const el = content.document.getElementById("test-action-result");
+      const shadow = el.shadowRoot;
+
+      Assert.ok(
+        shadow.querySelector(".action-result-expanded-row-label"),
+        "Row label should still render"
+      );
+      Assert.ok(
+        !shadow.querySelector(".action-result-expanded-row-detail"),
+        "No detail line should render without detailL10nId"
+      );
+    });
+  });
+});
