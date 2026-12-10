@@ -1264,8 +1264,7 @@ update:
           - unknown_stage
       category:
         description: >
-          The name of the status error code, as defined in updatererrors.h or
-          UpdateService.sys.mjs.
+          The name of the status error code, as defined in updatererrors.h.
         labels:
           - MAR_ERROR_EMPTY_ACTION_LIST
           - LOADSOURCE_ERROR_WRONG_SIZE

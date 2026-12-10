@@ -13,7 +13,7 @@
  * recorded on the startup (non-staged) path.
  */
 
-const { AUSTLMY, STATUS_ERROR_CODE_NAMES } = ChromeUtils.importESModule(
+const { AUSTLMY } = ChromeUtils.importESModule(
   "resource://gre/modules/UpdateTelemetry.sys.mjs"
 );
 
@@ -189,20 +189,6 @@ add_task(function testStatusErrorCodeNames() {
       Glean.update.statusErrorCode.get("unknown_stage", name).testGetValue(),
       1,
       `error code ${code} should be recorded as ${name}`
-    );
-  }
-});
-
-add_task(function testStatusErrorCodeNamesAreLabels() {
-  for (const [code, name] of STATUS_ERROR_CODE_NAMES) {
-    Services.fog.testResetFOG();
-    AUSTLMY.pingStatusErrorCode("UnknownStage", code);
-    Assert.equal(
-      Glean.update.statusErrorCode
-        .get("unknown_stage", "__other__")
-        .testGetValue(),
-      null,
-      `${name} should be a label of update.status_error_code`
     );
   }
 });

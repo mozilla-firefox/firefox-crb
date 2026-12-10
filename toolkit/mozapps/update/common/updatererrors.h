@@ -9,9 +9,10 @@
 
 // Error codes that are no longer used should not be used again unless they
 // aren't used in client code (e.g. UpdateService.sys.mjs, updates.js, etc.).
-// When adding an error code, also add it to STATUS_ERROR_CODE_NAMES in
-// UpdateTelemetry.sys.mjs and to the labels of update.status_error_code in
-// metrics.yaml.
+// When changing error codes, update the labels of update.status_error_code in
+// metrics.yaml and regenerate UpdaterErrors.sys.mjs by running:
+//   ./mach python toolkit/mozapps/update/gen_updater_errors.py
+// The build fails if either is out of date.
 
 #define MAR_ERROR_EMPTY_ACTION_LIST 1
 #define LOADSOURCE_ERROR_WRONG_SIZE 2
@@ -114,6 +115,12 @@
 #define UPDATE_STATUS_UNCHANGED 79
 
 // Error codes 80 through 99 are reserved for UpdateService.sys.mjs
+#define ERR_UPDATER_CRASHED 89
+#define ERR_OLDER_VERSION_OR_SAME_BUILD 90
+#define ERR_UPDATE_STATE_NONE 91
+#define ERR_CHANNEL_CHANGE 92
+#define INVALID_UPDATER_STATE_CODE 98
+#define INVALID_UPDATER_STATUS_CODE 99
 
 // The following error codes are only used by updater.exe
 // when a fallback key exists for tests.
