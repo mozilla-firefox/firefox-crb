@@ -1193,6 +1193,17 @@ bool js::CopyDataProperties(JSContext* cx, HandleObject target,
       Handle<NativeObject*> nfrom = from.as<NativeObject>();
       if (nextKey.isInt() && nfrom->containsDenseElement(nextKey.toInt())) {
         propValue.set(nfrom->getDenseElement(nextKey.toInt()));
+      } else if (IdIsIndex(nextKey)) {
+        mozilla::Maybe<SparseElementInfo> elem =
+            nfrom->lookupSparseElementPure(nextKey);
+        if (elem.isNothing() || !elem->enumerable()) {
+          continue;
+        }
+        if (elem->isDataProperty()) {
+          propValue = nfrom->getSparseElement(*elem);
+        } else if (!GetProperty(cx, from, from, nextKey, &propValue)) {
+          return false;
+        }
       } else {
         mozilla::Maybe<PropertyInfo> prop = nfrom->lookup(cx, nextKey);
         if (prop.isNothing() || !prop->enumerable()) {
@@ -1223,7 +1234,7 @@ bool js::CopyDataProperties(JSContext* cx, HandleObject target,
     }
 
     // Step 4.c.ii.2.
-    if (nativeTarget && !nextKey.isInt() &&
+    if (nativeTarget && !IdIsIndex(nextKey) &&
         (!keysMayCollide || !nativeTarget->contains(cx, nextKey))) {
       if (!AddDataPropertyToNativeObjectNoHooks(cx, nativeTarget, nextKey,
                                                 propValue)) {
@@ -1943,6 +1954,16 @@ static bool EnumerableOwnProperties(JSContext* cx, const JS::CallArgs& args) {
       Handle<NativeObject*> nobj = obj.as<NativeObject>();
       if (id.isInt() && nobj->containsDenseElement(id.toInt())) {
         value.set(nobj->getDenseElement(id.toInt()));
+      } else if (IdIsIndex(id)) {
+        Maybe<SparseElementInfo> elem = nobj->lookupSparseElementPure(id);
+        if (elem.isNothing() || !elem->enumerable()) {
+          continue;
+        }
+        if (elem->isDataProperty()) {
+          value = nobj->getSparseElement(*elem);
+        } else if (!GetProperty(cx, obj, obj, id, &value)) {
+          return false;
+        }
       } else {
         Maybe<PropertyInfo> prop = nobj->lookup(cx, id);
         if (prop.isNothing() || !prop->enumerable()) {
