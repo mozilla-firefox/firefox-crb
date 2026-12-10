@@ -23,6 +23,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -453,6 +454,7 @@ private fun MiddleSearchBar(
     isReplacedByOverlay: Boolean,
     onClick: () -> Unit,
 ) {
+    ReportSearchBarColorScheme(transitionState)
     SearchBar(
         modifier =
             Modifier.onPlaced { pinState.onPlaced(it.positionInParent().y.roundToInt(), it.size.height) }
@@ -477,6 +479,7 @@ private fun BoxScope.MiddleSearchBarOverlay(
     transitionState: MiddleSearchTransitionState?,
     onClick: () -> Unit,
 ) {
+    ReportSearchBarColorScheme(transitionState)
     Box(modifier = Modifier.matchParentSize().clipToBounds()) {
         SearchBar(
             modifier =
@@ -487,6 +490,13 @@ private fun BoxScope.MiddleSearchBarOverlay(
             onClick = onClick,
         )
     }
+}
+
+/** Reports the colors of the middle search bar to [transitionState], for the address bar to draw a copy of it. */
+@Composable
+private fun ReportSearchBarColorScheme(transitionState: MiddleSearchTransitionState?) {
+    val colorScheme = MaterialTheme.colorScheme
+    SideEffect { transitionState?.searchBarColorScheme = colorScheme }
 }
 
 /**

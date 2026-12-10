@@ -23,6 +23,7 @@ import mozilla.components.compose.browser.toolbar.store.BrowserToolbarInteractio
 import mozilla.components.compose.browser.toolbar.store.ToolbarGravity
 import mozilla.components.compose.browser.toolbar.store.ToolbarGravity.Bottom
 import mozilla.components.compose.browser.toolbar.store.ToolbarGravity.Top
+import mozilla.components.compose.browser.toolbar.ui.UrlBoxAppearance
 import mozilla.components.ui.icons.R as iconsR
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -145,6 +146,26 @@ class BrowserEditToolbarTest {
         progress = 1f
 
         assertEquals(displayHeight + 8.dp, toolbarBounds().height)
+    }
+
+    @Test
+    fun `GIVEN a taller URL box appearance WHEN shown THEN the toolbar keeps its own height`() {
+        var urlBoxAppearance by mutableStateOf<UrlBoxAppearance?>(null)
+        composeTestRule.setContent {
+            Box(modifier = Modifier.testTag(TOOLBAR)) {
+                BrowserEditToolbar(
+                    query = "",
+                    hint = "Search",
+                    urlBoxAppearance = urlBoxAppearance,
+                    onInteraction = {},
+                )
+            }
+        }
+        val defaultHeight = toolbarBounds().height
+
+        urlBoxAppearance = UrlBoxAppearance(height = { 56.dp })
+
+        assertEquals(defaultHeight, toolbarBounds().height)
     }
 
     private fun browserAction() =

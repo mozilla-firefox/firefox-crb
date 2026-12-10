@@ -5,13 +5,11 @@
 package mozilla.components.compose.browser.toolbar
 
 import androidx.appcompat.content.res.AppCompatResources
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -33,7 +31,6 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewLightDark
-import androidx.compose.ui.unit.dp
 import mozilla.components.compose.base.theme.AcornTheme
 import mozilla.components.compose.base.theme.acornPrivateColorScheme
 import mozilla.components.compose.base.theme.privateColorPalette
@@ -50,11 +47,15 @@ import mozilla.components.compose.browser.toolbar.store.ToolbarGravity.Bottom
 import mozilla.components.compose.browser.toolbar.store.ToolbarGravity.Top
 import mozilla.components.compose.browser.toolbar.ui.BrowserActionsColorScheme
 import mozilla.components.compose.browser.toolbar.ui.BrowserToolbarQuery
+import mozilla.components.compose.browser.toolbar.ui.BrowserToolbarUrlBoxHeight
 import mozilla.components.compose.browser.toolbar.ui.InlineAutocompleteTextField
+import mozilla.components.compose.browser.toolbar.ui.UrlBoxAppearance
 import mozilla.components.compose.browser.toolbar.ui.collapseBrowserActions
 import mozilla.components.compose.browser.toolbar.ui.displayUrlBoxPadding
 import mozilla.components.compose.browser.toolbar.ui.editUrlBoxPadding
 import mozilla.components.compose.browser.toolbar.ui.transitionPadding
+import mozilla.components.compose.browser.toolbar.ui.urlBox
+import mozilla.components.compose.browser.toolbar.ui.urlBoxText
 import mozilla.components.concept.toolbar.AutocompleteResult
 import mozilla.components.ui.icons.R as iconsR
 
@@ -80,6 +81,8 @@ import mozilla.components.ui.icons.R as iconsR
  *   [browserActionsEnd].
  * @param transitionProgress Progress of the transition from the display toolbar, from 0 (laid out like the display
  *   toolbar) to 1 (fully transitioned).
+ * @param urlBoxAppearance Height of the URL box and opacity of its text, for callers animating them. Defaults to
+ *   [BrowserToolbarUrlBoxHeight] and fully opaque text.
  * @param onUrlEdit Will be called when the URL value changes. An updated text value comes as a parameter of the
  *   callback.
  * @param onUrlCommitted Will be called when the user has finished editing and wants to initiate loading the entered
@@ -103,6 +106,7 @@ fun BrowserEditToolbar(
     browserActionsEnd: List<Action> = emptyList(),
     browserActionsColor: Color? = null,
     transitionProgress: () -> Float = { 1f },
+    urlBoxAppearance: UrlBoxAppearance? = null,
     onUrlEdit: (BrowserToolbarQuery) -> Unit = {},
     onUrlCommitted: (String) -> Unit = {},
     onInteraction: (BrowserToolbarEvent) -> Unit,
@@ -121,6 +125,7 @@ fun BrowserEditToolbar(
                 browserActionsEnd = browserActionsEnd,
                 browserActionsColor = browserActionsColor,
                 transitionProgress = transitionProgress,
+                urlBoxAppearance = urlBoxAppearance,
             ) {
                 ActionContainer(
                     actions = editActionsStart,
@@ -133,7 +138,7 @@ fun BrowserEditToolbar(
                     suggestion = suggestion,
                     showQueryAsPreselected = isQueryPrefilled,
                     usePrivateModeQueries = usePrivateModeQueries,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).urlBoxText(urlBoxAppearance),
                     onUrlEdit = onUrlEdit,
                     onUrlCommitted = onUrlCommitted,
                 )
@@ -172,6 +177,7 @@ fun BrowserEditToolbar(
  * @param browserActionsEnd Browser actions shown after the URL box of the display toolbar.
  * @param browserActionsColor Optional `onSurface` color override applied to the browser actions.
  * @param transitionProgress Progress of the transition, from 0 (laid out like the display toolbar) to 1.
+ * @param urlBoxAppearance Height of the URL box, or null for [BrowserToolbarUrlBoxHeight].
  * @param urlBoxContent Content of the URL box.
  */
 @Composable
@@ -181,6 +187,7 @@ private fun TransitionFromDisplayToolbar(
     browserActionsEnd: List<Action>,
     browserActionsColor: Color?,
     transitionProgress: () -> Float,
+    urlBoxAppearance: UrlBoxAppearance?,
     urlBoxContent: @Composable RowScope.() -> Unit,
 ) {
     val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
@@ -207,9 +214,8 @@ private fun TransitionFromDisplayToolbar(
             modifier =
                 Modifier.weight(1f)
                     .transitionPadding(from = displayUrlBoxPadding, to = editUrlBoxPadding(), transitionProgress)
-                    .height(48.dp)
-                    .clip(shape = CircleShape)
-                    .background(color = MaterialTheme.colorScheme.surfaceContainerHighest),
+                    .urlBox(urlBoxAppearance, color = MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .clip(shape = CircleShape),
             verticalAlignment = Alignment.CenterVertically,
             content = urlBoxContent,
         )

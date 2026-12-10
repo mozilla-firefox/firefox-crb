@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -59,6 +60,7 @@ import mozilla.components.compose.browser.toolbar.store.ToolbarGravity
 import mozilla.components.compose.browser.toolbar.store.ToolbarGravity.Bottom
 import mozilla.components.compose.browser.toolbar.store.ToolbarGravity.Top
 import mozilla.components.compose.browser.toolbar.ui.BrowserToolbarQuery
+import mozilla.components.compose.browser.toolbar.ui.UrlBoxAppearance
 import mozilla.components.compose.browser.toolbar.utils.rememberSearchTransitionProgress
 import mozilla.components.lib.state.ext.observeAsComposableState
 import mozilla.components.support.ktx.util.UrlStringUtils
@@ -277,16 +279,20 @@ internal class HomeToolbarComposable(
                 // transition, during which the address bar would show over the homepage in its display mode. With the
                 // middle search bar, it is therefore removed right away instead.
                 if (isAddressBarShown) {
-                    AddressBarToolbar(wallpaperTextColor, isMiddleSearchEnabled)
+                    AddressBarToolbar(wallpaperTextColor, searchProgress, isMiddleSearchEnabled)
                 }
             }
         }
     }
 
     @Composable
-    private fun AddressBarToolbar(wallpaperTextColor: Color?, isMiddleSearchEnabled: Boolean) {
+    private fun AddressBarToolbar(
+        wallpaperTextColor: Color?,
+        searchProgress: State<Float>,
+        isMiddleSearchEnabled: Boolean,
+    ) {
         if (isMiddleSearchEnabled) {
-            MiddleSearchAddressBar(wallpaperTextColor)
+            MiddleSearchAddressBar(wallpaperTextColor, searchProgress)
         } else {
             BrowserToolbar(store = toolbarStore, browserActionsColor = wallpaperTextColor, showDivider = false)
         }
@@ -315,21 +321,45 @@ internal class HomeToolbarComposable(
     }
 
     /**
-     * The address bar moving from and back to the middle search bar.
+     * The address bar moving from and back to the middle search bar, crossfading from a copy of it as it moves.
      *
      * @param wallpaperTextColor Color of the browser actions over the wallpaper, if any.
+     * @param searchProgress Progress of the transition into search.
      */
     @Composable
-    private fun MiddleSearchAddressBar(wallpaperTextColor: Color?) {
+    private fun MiddleSearchAddressBar(wallpaperTextColor: Color?, searchProgress: State<Float>) {
+        val density = LocalDensity.current
+        val urlBoxHeight = { middleSearchTransitionState.urlBoxHeight(searchProgress.value, density) }
+        val urlBoxAppearance =
+            remember(density) {
+                UrlBoxAppearance(
+                    height = urlBoxHeight,
+                    // The hint of the address bar is drawn by MiddleSearchBarHint while it moves from the middle search
+                    // bar's.
+                    textAlpha = { if (middleSearchBarCopyAlpha(searchProgress.value) > 0f) 0f else 1f },
+                )
+            }
+
         // The address bar moves over the homepage, which shows around its URL box. The search background is drawn
         // behind it once search started.
         MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(surface = Color.Transparent)) {
-            BrowserToolbar(
-                store = toolbarStore,
-                browserActionsColor = wallpaperTextColor,
-                showDivider = false,
-                animateSearchTransition = false,
-            )
+            Box {
+                BrowserToolbar(
+                    store = toolbarStore,
+                    browserActionsColor = wallpaperTextColor,
+                    showDivider = false,
+                    animateSearchTransition = false,
+                    urlBoxAppearance = urlBoxAppearance,
+                )
+
+                MiddleSearchBarCopy(
+                    state = middleSearchTransitionState,
+                    progress = { searchProgress.value },
+                    urlBoxHeight = urlBoxHeight,
+                )
+
+                MiddleSearchBarHint(state = middleSearchTransitionState, progress = { searchProgress.value })
+            }
         }
     }
 

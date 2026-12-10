@@ -4,20 +4,68 @@
 
 package mozilla.components.compose.browser.toolbar.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.offset
 import kotlin.math.roundToInt
 import mozilla.components.compose.base.theme.AcornTheme
+
+/** Default height of the URL box of the display and edit toolbars. */
+val BrowserToolbarUrlBoxHeight = 48.dp
+
+/**
+ * Appearance of the URL box of the display and edit toolbars, read while drawing, for callers animating it.
+ *
+ * @property height Height the background of the URL box is drawn with, centered on it. The URL box keeps its own size
+ *   so that the toolbar and the content around it don't move.
+ * @property textAlpha Opacity of the text of the URL box, like its hint, for callers drawing it themselves meanwhile.
+ */
+class UrlBoxAppearance(
+    val height: () -> Dp,
+    val textAlpha: () -> Float = { 1f },
+)
+
+/** Applies the opacity of the text of the URL box per [appearance], if any. */
+internal fun Modifier.urlBoxText(appearance: UrlBoxAppearance?): Modifier =
+    if (appearance == null) this else graphicsLayer { alpha = appearance.textAlpha() }
+
+/**
+ * Sizes the URL box to [BrowserToolbarUrlBoxHeight] and draws its background with [color], with the height of
+ * [appearance] if any.
+ */
+internal fun Modifier.urlBox(appearance: UrlBoxAppearance?, color: Color): Modifier =
+    if (appearance == null) {
+        height(BrowserToolbarUrlBoxHeight).background(color = color, shape = CircleShape)
+    } else {
+        height(BrowserToolbarUrlBoxHeight).drawBehind {
+            val height = appearance.height().toPx()
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(x = 0f, y = (size.height - height) / 2),
+                size = Size(width = size.width, height = height),
+                cornerRadius = CornerRadius(height / 2),
+            )
+        }
+    }
 
 /** Padding around the URL box of the edit toolbar. */
 @Composable internal fun editUrlBoxPadding() = PaddingValues(all = AcornTheme.layout.space.static100)

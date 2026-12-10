@@ -36,6 +36,8 @@ import mozilla.components.compose.browser.toolbar.store.Mode
 import mozilla.components.compose.browser.toolbar.store.ToolbarGravity.Bottom
 import mozilla.components.compose.browser.toolbar.store.ToolbarGravity.Top
 import mozilla.components.compose.browser.toolbar.ui.BrowserToolbarQuery
+import mozilla.components.compose.browser.toolbar.ui.BrowserToolbarUrlBoxHeight
+import mozilla.components.compose.browser.toolbar.ui.UrlBoxAppearance
 import mozilla.components.compose.browser.toolbar.utils.rememberSearchTransitionProgress
 import mozilla.components.lib.state.ext.observeAsComposableState
 
@@ -56,6 +58,8 @@ import mozilla.components.lib.state.ext.observeAsComposableState
  * @param animateSearchTransition Whether the URL box widens from the display layout into the edit layout when entering
  *   edit mode, and back when leaving it. When `false`, the toolbar keeps the edit layout in both modes, for callers
  *   animating the toolbar themselves.
+ * @param urlBoxAppearance Height of the URL box and opacity of its text, for callers animating them. Defaults to
+ *   [BrowserToolbarUrlBoxHeight] and fully opaque text.
  */
 @Composable
 fun BrowserToolbar(
@@ -65,6 +69,7 @@ fun BrowserToolbar(
     browserActionsColor: Color? = null,
     showDivider: Boolean = true,
     animateSearchTransition: Boolean = true,
+    urlBoxAppearance: UrlBoxAppearance? = null,
 ) {
     val uiState by store.observeAsComposableState { it }
     val backgroundColor = MaterialTheme.colorScheme.surface
@@ -93,6 +98,7 @@ fun BrowserToolbar(
             browserActionsEnd = uiState.displayState.browserActionsEnd,
             browserActionsColor = browserActionsColor,
             transitionProgress = { searchTransitionProgress.value },
+            urlBoxAppearance = urlBoxAppearance,
             onUrlCommitted = { text -> store.dispatch(CommitUrl(text)) },
             onUrlEdit = { store.dispatch(SearchQueryUpdated(it)) },
             onInteraction = { store.dispatch(it) },
@@ -115,6 +121,7 @@ fun BrowserToolbar(
                     useMinimalBottomToolbarWhenEnteringText = useMinimalBottomToolbarWhenEnteringText,
                     showDivider = showDivider,
                     searchTransitionProgress = { searchTransitionProgress.value },
+                    urlBoxAppearance = urlBoxAppearance,
                 )
             }
 

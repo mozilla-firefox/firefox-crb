@@ -17,12 +17,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R
@@ -32,16 +35,26 @@ private val searchBarShape: Shape
     @Composable get() = MaterialTheme.shapes.extraLarge
 private val IconBoxSize = 48.dp
 
+/** Distance from the start of the [SearchBar] to its hint. */
+internal val searchBarHintStart: Dp
+    @Composable get() = FirefoxTheme.layout.space.static50 * 2 + IconBoxSize
+
+/** Style of the hint of the [SearchBar], once colored. */
+internal val searchBarHintStyle: TextStyle
+    @Composable get() = FirefoxTheme.typography.body1
+
 /**
  * Search bar.
  *
  * @param modifier [Modifier] for the content.
- * @param onClick Invoked when the user clicks on the search bar text.
+ * @param onClick Invoked when the user clicks on the search bar text, or null if it can't be clicked.
+ * @param isHintShown Whether the hint is shown, or only keeps its place.
  */
 @Composable
 internal fun SearchBar(
     modifier: Modifier = Modifier,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
+    isHintShown: Boolean = true,
 ) {
     Row(
         modifier =
@@ -49,7 +62,7 @@ internal fun SearchBar(
                 .width(FirefoxTheme.layout.size.containerMaxWidth)
                 .clip(shape = searchBarShape)
                 .background(color = MaterialTheme.colorScheme.surfaceBright)
-                .clickable { onClick() }
+                .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
                 .padding(all = FirefoxTheme.layout.space.static50),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -67,10 +80,13 @@ internal fun SearchBar(
         Text(
             text = stringResource(R.string.search_hint),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = FirefoxTheme.layout.space.static50).weight(1f),
+            modifier =
+                Modifier.padding(horizontal = FirefoxTheme.layout.space.static50)
+                    .weight(1f)
+                    .alpha(if (isHintShown) 1f else 0f),
             overflow = TextOverflow.Ellipsis,
             maxLines = 1,
-            style = FirefoxTheme.typography.body1,
+            style = searchBarHintStyle,
         )
     }
 }
