@@ -8,6 +8,7 @@ import logging
 import os
 import re
 import sys
+import threading
 import types
 from contextlib import contextmanager
 from functools import cache, cached_property, wraps
@@ -366,6 +367,7 @@ class ConfigureSandbox(dict):
         self._seen = set()
         # Store the @imports added to a given function.
         self._imports = {}
+        self._imports_lock = threading.RLock()
 
         self._options = {}
         # Store raw option (as per command line or environment) for each Option
@@ -968,8 +970,9 @@ class ConfigureSandbox(dict):
         return decorator
 
     def _apply_imports(self, func, glob):
-        for _from, _import, _as in self._imports.pop(func, ()):
+        for _from, _import, _as in self._imports.get(func, ()):
             self._get_one_import(_from, _import, _as, glob)
+        self._imports.pop(func, None)
 
     def _handle_wrapped_import(self, _from, _import, _as, glob):
         """Given the name of a module, "import" a mocked package into the glob
@@ -1275,7 +1278,9 @@ class ConfigureSandbox(dict):
         @self.wraps(new_func)
         def wrapped(*args, **kwargs):
             if func in self._imports:
-                self._apply_imports(func, glob)
+                with self._imports_lock:
+                    if func in self._imports:
+                        self._apply_imports(func, glob)
             return new_func(*args, **kwargs)
 
         self._prepared_functions.add(wrapped)
