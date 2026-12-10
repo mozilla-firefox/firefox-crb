@@ -17,6 +17,7 @@ class PropertyResult {
     NativeProperty,
     NonNativeProperty,
     DenseElement,
+    SparseElement,
     TypedArrayElement,
   };
   enum class IgnoreProtoChain : uint8_t {
@@ -29,6 +30,8 @@ class PropertyResult {
     PropertyInfo propInfo_;
     // Set if kind is DenseElement.
     uint32_t denseIndex_;
+    // Set if kind is SparseElement.
+    SparseElementInfo sparseElement_;
     // Set if kind is TypedArrayElement.
     size_t typedArrayIndex_;
   };
@@ -57,6 +60,7 @@ class PropertyResult {
   bool isFound() const { return kind_ != Kind::NotFound; }
   bool isNonNativeProperty() const { return kind_ == Kind::NonNativeProperty; }
   bool isDenseElement() const { return kind_ == Kind::DenseElement; }
+  bool isSparseElement() const { return kind_ == Kind::SparseElement; }
   bool isTypedArrayElement() const { return kind_ == Kind::TypedArrayElement; }
   bool isNativeProperty() const { return kind_ == Kind::NativeProperty; }
 
@@ -68,6 +72,11 @@ class PropertyResult {
   uint32_t denseElementIndex() const {
     MOZ_ASSERT(isDenseElement());
     return denseIndex_;
+  }
+
+  SparseElementInfo sparseElement() const {
+    MOZ_ASSERT(isSparseElement());
+    return sparseElement_;
   }
 
   size_t typedArrayElementIndex() const {
@@ -87,6 +96,11 @@ class PropertyResult {
   void setDenseElement(uint32_t index) {
     kind_ = Kind::DenseElement;
     denseIndex_ = index;
+  }
+
+  void setSparseElement(SparseElementInfo info) {
+    kind_ = Kind::SparseElement;
+    sparseElement_ = info;
   }
 
   void setTypedArrayElement(size_t index) {
