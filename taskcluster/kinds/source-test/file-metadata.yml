@@ -46,20 +46,13 @@ test-info-xorigin:
     run-on-projects: ['mozilla-central']
     fetches:
         toolchain:
-            - linux64-clang
-            - linux64-clang-tidy
-            - linux64-rust
-            - linux64-cbindgen
-            - linux64-nasm
             - linux64-node
-            - linux64-pkgconf
-            - sysroot-x86_64-linux-gnu
-            - sysroot-wasm32-wasi
     run:
         using: run-task
         cwd: '{checkout}'
         command: >-
             source taskcluster/scripts/misc/source-test-common.sh &&
+            ./mach configure --disable-compile-environment &&
             ./mach test-info report --show-tests --show-summary --filter-keys=fail-if,fails-if,random-if,skip-if --filter-values='(?<!!)xorigin' --output-file /builds/worker/artifacts/test-info-xorigin.json
 
 test-info-disabled-by-os:
@@ -76,20 +69,13 @@ test-info-disabled-by-os:
     run-on-projects: ['mozilla-central']
     fetches:
         toolchain:
-            - linux64-clang
-            - linux64-clang-tidy
-            - linux64-rust
-            - linux64-cbindgen
-            - linux64-nasm
             - linux64-node
-            - linux64-pkgconf
-            - sysroot-x86_64-linux-gnu
-            - sysroot-wasm32-wasi
     run:
         using: run-task
         cwd: '{checkout}'
         command: >-
             source taskcluster/scripts/misc/source-test-common.sh &&
+            ./mach configure --disable-compile-environment &&
             ./mach test-info report --show-tests --show-summary --filter-keys=fail-if,fails-if,random-if,skip-if --filter-values='(?<!!)(android|android_version|Android|AndroidVersion|geckoview|emulator|device)' --output-file /builds/worker/artifacts/test-info-disabled-on-android.json &&
             ./mach test-info report --show-tests --show-summary --filter-keys=fail-if,fails-if,random-if,skip-if --filter-values='(?<!!)(linux|Linux)' --output-file /builds/worker/artifacts/test-info-disabled-on-linux.json &&
             ./mach test-info report --show-tests --show-summary --filter-keys=fail-if,fails-if,random-if,skip-if --filter-values='(?<!!)(osx|OSX|mac)' --output-file /builds/worker/artifacts/test-info-disabled-on-mac.json &&
@@ -109,21 +95,14 @@ test-info-all:
     run-on-projects: ['mozilla-central']
     fetches:
         toolchain:
-            - linux64-clang
-            - linux64-clang-tidy
-            - linux64-rust
-            - linux64-cbindgen
-            - linux64-nasm
             - linux64-node
-            - linux64-pkgconf
-            - sysroot-x86_64-linux-gnu
-            - sysroot-wasm32-wasi
     use-python: "3.11"
     run:
         using: run-task
         cwd: '{checkout}'
         command: >-
             source taskcluster/scripts/misc/source-test-common.sh &&
+            ./mach configure --disable-compile-environment &&
             ./mach test-info testrun-report --output-file /builds/worker/artifacts/test-run-info.json &&
             ./mach test-info report --show-tests --show-summary --show-testruns --verbose --output-file /builds/worker/artifacts/test-info-all-tests.json --config-matrix-output-file /builds/worker/artifacts/test-info-testrun-matrix.json --runcounts-input-file /builds/worker/artifacts/test-run-info.json &&
             ./mach test-info report --show-annotations --output-file /builds/worker/artifacts/test-info-manifest-conditions.json
