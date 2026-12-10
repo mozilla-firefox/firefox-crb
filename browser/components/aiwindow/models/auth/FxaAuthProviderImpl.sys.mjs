@@ -81,10 +81,6 @@ export class FxaAuthProviderImpl extends AuthProviderImpl {
   async signIn(browser) {
     return lazy.SpecialMessageActions.fxaSignInFlow(
       {
-        autoClose: Services.prefs.getBoolPref(
-          "browser.smartwindow.firstrun.hasCompleted",
-          false
-        ),
         entrypoint: "smartwindow",
         extraParams: {
           service: "smartwindow",
