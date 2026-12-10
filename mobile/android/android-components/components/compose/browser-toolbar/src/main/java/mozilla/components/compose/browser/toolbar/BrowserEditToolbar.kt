@@ -7,21 +7,27 @@ package mozilla.components.compose.browser.toolbar
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -42,8 +48,13 @@ import mozilla.components.compose.browser.toolbar.store.BrowserToolbarInteractio
 import mozilla.components.compose.browser.toolbar.store.ToolbarGravity
 import mozilla.components.compose.browser.toolbar.store.ToolbarGravity.Bottom
 import mozilla.components.compose.browser.toolbar.store.ToolbarGravity.Top
+import mozilla.components.compose.browser.toolbar.ui.BrowserActionsColorScheme
 import mozilla.components.compose.browser.toolbar.ui.BrowserToolbarQuery
 import mozilla.components.compose.browser.toolbar.ui.InlineAutocompleteTextField
+import mozilla.components.compose.browser.toolbar.ui.collapseBrowserActions
+import mozilla.components.compose.browser.toolbar.ui.displayUrlBoxPadding
+import mozilla.components.compose.browser.toolbar.ui.editUrlBoxPadding
+import mozilla.components.compose.browser.toolbar.ui.transitionPadding
 import mozilla.components.concept.toolbar.AutocompleteResult
 import mozilla.components.ui.icons.R as iconsR
 
@@ -61,6 +72,14 @@ import mozilla.components.ui.icons.R as iconsR
  * @param showDivider Whether to show the divider on the edge of the toolbar facing the webpage.
  * @param editActionsStart List of [Action]s to be displayed at the start of the URL of the edit toolbar.
  * @param editActionsEnd List of [Action]s to be displayed at the end of the URL of the edit toolbar.
+ * @param browserActionsStart Browser actions shown before the URL box of the display toolbar, which collapse while
+ *   transitioning from it.
+ * @param browserActionsEnd Browser actions shown after the URL box of the display toolbar, which collapse while
+ *   transitioning from it.
+ * @param browserActionsColor Optional `onSurface` color override applied to [browserActionsStart] and
+ *   [browserActionsEnd].
+ * @param transitionProgress Progress of the transition from the display toolbar, from 0 (laid out like the display
+ *   toolbar) to 1 (fully transitioned).
  * @param onUrlEdit Will be called when the URL value changes. An updated text value comes as a parameter of the
  *   callback.
  * @param onUrlCommitted Will be called when the user has finished editing and wants to initiate loading the entered
@@ -80,6 +99,10 @@ fun BrowserEditToolbar(
     showDivider: Boolean = true,
     editActionsStart: List<Action> = emptyList(),
     editActionsEnd: List<Action> = emptyList(),
+    browserActionsStart: List<Action> = emptyList(),
+    browserActionsEnd: List<Action> = emptyList(),
+    browserActionsColor: Color? = null,
+    transitionProgress: () -> Float = { 1f },
     onUrlEdit: (BrowserToolbarQuery) -> Unit = {},
     onUrlCommitted: (String) -> Unit = {},
     onInteraction: (BrowserToolbarEvent) -> Unit,
@@ -92,14 +115,12 @@ fun BrowserEditToolbar(
                     testTagsAsResourceId = true
                 }
         ) {
-            Row(
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .padding(all = 8.dp)
-                        .height(48.dp)
-                        .clip(shape = CircleShape)
-                        .background(color = MaterialTheme.colorScheme.surfaceContainerHighest),
-                verticalAlignment = Alignment.CenterVertically,
+            TransitionFromDisplayToolbar(
+                gravity = gravity,
+                browserActionsStart = browserActionsStart,
+                browserActionsEnd = browserActionsEnd,
+                browserActionsColor = browserActionsColor,
+                transitionProgress = transitionProgress,
             ) {
                 ActionContainer(
                     actions = editActionsStart,
@@ -139,6 +160,85 @@ fun BrowserEditToolbar(
                 )
             }
         }
+    }
+}
+
+/**
+ * Lays out the URL box of the edit toolbar, transitioning it from the bounds of the URL box of the display toolbar
+ * while collapsing the browser actions around it.
+ *
+ * @param gravity [ToolbarGravity] for where the toolbar is being placed on the screen.
+ * @param browserActionsStart Browser actions shown before the URL box of the display toolbar.
+ * @param browserActionsEnd Browser actions shown after the URL box of the display toolbar.
+ * @param browserActionsColor Optional `onSurface` color override applied to the browser actions.
+ * @param transitionProgress Progress of the transition, from 0 (laid out like the display toolbar) to 1.
+ * @param urlBoxContent Content of the URL box.
+ */
+@Composable
+private fun TransitionFromDisplayToolbar(
+    gravity: ToolbarGravity,
+    browserActionsStart: List<Action>,
+    browserActionsEnd: List<Action>,
+    browserActionsColor: Color?,
+    transitionProgress: () -> Float,
+    urlBoxContent: @Composable RowScope.() -> Unit,
+) {
+    val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
+    val displayHorizontalPadding = PaddingValues(horizontal = windowSizeClass.browserChromebarHorizontalPadding())
+    val displayUrlBoxPadding =
+        displayUrlBoxPadding(
+            gravity = gravity,
+            hasBrowserActionsStart = browserActionsStart.isNotEmpty(),
+            hasBrowserActionsEnd = browserActionsEnd.isNotEmpty(),
+        )
+    val isTransitionRunning by remember(transitionProgress) { derivedStateOf { transitionProgress() < 1f } }
+
+    Row(
+        modifier =
+            Modifier.fillMaxWidth()
+                .transitionPadding(from = displayHorizontalPadding, to = PaddingValues(), transitionProgress),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (isTransitionRunning) {
+            CollapsingBrowserActions(browserActionsStart, browserActionsColor, isAtStart = true, transitionProgress)
+        }
+
+        Row(
+            modifier =
+                Modifier.weight(1f)
+                    .transitionPadding(from = displayUrlBoxPadding, to = editUrlBoxPadding(), transitionProgress)
+                    .height(48.dp)
+                    .clip(shape = CircleShape)
+                    .background(color = MaterialTheme.colorScheme.surfaceContainerHighest),
+            verticalAlignment = Alignment.CenterVertically,
+            content = urlBoxContent,
+        )
+
+        if (isTransitionRunning) {
+            CollapsingBrowserActions(browserActionsEnd, browserActionsColor, isAtStart = false, transitionProgress)
+        }
+    }
+}
+
+/**
+ * The browser actions of the display toolbar, sliding out of the toolbar edge and fading out as the URL box widens into
+ * the edit toolbar. They are only shown during the transition, so they don't react to interactions.
+ */
+@Composable
+private fun CollapsingBrowserActions(
+    actions: List<Action>,
+    color: Color?,
+    isAtStart: Boolean,
+    transitionProgress: () -> Float,
+) {
+    if (actions.isEmpty()) return
+
+    BrowserActionsColorScheme(color) {
+        ActionContainer(
+            actions = actions,
+            onInteraction = {},
+            modifier = Modifier.clearAndSetSemantics {}.collapseBrowserActions(isAtStart, transitionProgress),
+        )
     }
 }
 
