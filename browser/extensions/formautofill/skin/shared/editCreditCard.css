@@ -36,4 +36,14 @@
   moz-select {
     width: 100%;
   }
+
+  .field-error {
+    color: var(--text-color-error);
+    font-size: var(--font-size-small);
+    margin-block-start: var(--space-xsmall);
+
+    &:empty {
+      display: none;
+    }
+  }
 }
