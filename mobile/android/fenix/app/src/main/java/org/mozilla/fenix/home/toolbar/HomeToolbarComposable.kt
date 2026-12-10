@@ -9,6 +9,7 @@ import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.tween
@@ -21,15 +22,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.zIndex
 import androidx.navigation.NavController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -38,6 +49,7 @@ import mozilla.components.browser.state.action.AwesomeBarAction
 import mozilla.components.browser.state.ext.getUrl
 import mozilla.components.browser.state.selector.findTab
 import mozilla.components.browser.state.store.BrowserStore
+import mozilla.components.compose.base.modifier.thenConditional
 import mozilla.components.compose.base.utils.BackInvokedHandler
 import mozilla.components.compose.browser.toolbar.BrowserToolbar
 import mozilla.components.compose.browser.toolbar.store.BrowserEditToolbarAction.SearchQueryUpdated
@@ -82,6 +94,8 @@ import org.mozilla.fenix.wallpapers.WallpaperTheme
  * @param searchSuggestionsContent [Composable] as the search suggestions content to be displayed together with this
  *   toolbar.
  * @param navigationBarContent [Composable] content for the navigation bar.
+ * @param middleSearchTransitionState [MiddleSearchTransitionState] shared with the homepage middle search bar, which
+ *   the address bar moves from and back to when search starts and ends.
  * @param onSearchSuggestionsMeasured Invoked with the height of the search suggestions, in pixels, every time they are
  *   measured.
  */
@@ -99,6 +113,7 @@ internal class HomeToolbarComposable(
     private val tabStripContent: @Composable () -> Unit,
     private val searchSuggestionsContent: @Composable (Modifier) -> Unit,
     private val navigationBarContent: (@Composable () -> Unit)?,
+    private val middleSearchTransitionState: MiddleSearchTransitionState = MiddleSearchTransitionState(),
     private val onSearchSuggestionsMeasured: (Int) -> Unit = {},
 ) : FenixHomeToolbar {
     init {
@@ -180,12 +195,13 @@ internal class HomeToolbarComposable(
                 SearchSuggestions(searchProgress)
             }
 
-            TopDividerColumn(showDivider = isTabStripAtBottom, modifier = Modifier.fillMaxWidth()) {
+            // Drawn over the search suggestions, which the address bar moves over from the middle search bar.
+            TopDividerColumn(showDivider = isTabStripAtBottom, modifier = Modifier.fillMaxWidth().zIndex(1f)) {
                 if (shouldShowTabStrip) {
                     tabStripContent()
                 }
 
-                AddressBar(wallpaperTextColor = wallpaperTextColor)
+                AddressBar(wallpaperTextColor = wallpaperTextColor, searchProgress = searchProgress)
 
                 if (shouldUseBottomToolbar) {
                     navigationBarContent?.invoke()
@@ -225,42 +241,111 @@ internal class HomeToolbarComposable(
     }
 
     @Composable
-    private fun ColumnScope.AddressBar(wallpaperTextColor: Color?) {
+    private fun ColumnScope.AddressBar(wallpaperTextColor: Color?, searchProgress: State<Float>) {
         val isSearchActive = appStore.observeAsComposableState { it.searchState.isSearchActive }.value
         val isMiddleSearchEnabled = settings.isHomepageMiddleSearchEnabled
         val isEditMode = toolbarStore.observeAsComposableState { it.isEditMode() }.value
-        val isAddressBarShown = !isMiddleSearchEnabled || (isSearchActive && isEditMode)
+        val isAddressBarMoving by remember {
+            derivedStateOf { isMiddleSearchEnabled && searchProgress.value > 0f }
+        }
+        val isAddressBarShown = !isMiddleSearchEnabled || (isSearchActive && isEditMode) || isAddressBarMoving
+        var restPosition by remember { mutableStateOf<Offset?>(null) }
 
-        Box {
+        SideEffect { middleSearchTransitionState.isAddressBarShown = isMiddleSearchEnabled && isAddressBarShown }
+
+        Box(modifier = Modifier.onPlaced { restPosition = it.positionInRoot() }) {
             if (isMiddleSearchEnabled) {
-                BrowserSimpleToolbar(toolbarStore, appStore)
+                PushedSimpleToolbar(restPosition = { restPosition }, searchProgress = searchProgress)
             }
 
             this@AddressBar.AnimatedVisibility(
                 visible = isAddressBarShown,
-                enter =
-                    fadeIn(
-                        animationSpec =
-                            tween(
-                                durationMillis = 250,
-                                easing = Easing { fraction -> fraction * fraction },
-                            )
-                    ),
+                enter = addressBarEnterTransition(isMiddleSearchEnabled),
                 exit = addressBarExitTransition(isMiddleSearchEnabled),
+                modifier =
+                    Modifier.thenConditional(
+                        Modifier.moveFromMiddleSearchBar(
+                            state = middleSearchTransitionState,
+                            restPosition = { restPosition },
+                            progress = { searchProgress.value },
+                        )
+                    ) {
+                        isMiddleSearchEnabled
+                    },
             ) {
                 // AnimatedVisibility keeps its content for a frame or more after being hidden, even without an exit
                 // transition, during which the address bar would show over the homepage in its display mode. With the
                 // middle search bar, it is therefore removed right away instead.
                 if (isAddressBarShown) {
-                    BrowserToolbar(
-                        store = toolbarStore,
-                        browserActionsColor = wallpaperTextColor,
-                        showDivider = false,
-                    )
+                    AddressBarToolbar(wallpaperTextColor, isMiddleSearchEnabled)
                 }
             }
         }
     }
+
+    @Composable
+    private fun AddressBarToolbar(wallpaperTextColor: Color?, isMiddleSearchEnabled: Boolean) {
+        if (isMiddleSearchEnabled) {
+            MiddleSearchAddressBar(wallpaperTextColor)
+        } else {
+            BrowserToolbar(store = toolbarStore, browserActionsColor = wallpaperTextColor, showDivider = false)
+        }
+    }
+
+    /**
+     * The toolbar shown above the homepage with the middle search bar, pushed up and out of view by the address bar as
+     * it moves up from the middle search bar.
+     *
+     * @param restPosition Position of the address bar in the root of the homepage, without the transition.
+     * @param searchProgress Progress of the transition into search.
+     */
+    @Composable
+    private fun PushedSimpleToolbar(restPosition: () -> Offset?, searchProgress: State<Float>) {
+        Box(
+            modifier =
+                Modifier.clipToBounds()
+                    .pushedByMiddleSearchBar(
+                        state = middleSearchTransitionState,
+                        restPosition = restPosition,
+                        progress = { searchProgress.value },
+                    )
+        ) {
+            BrowserSimpleToolbar(toolbarStore, appStore)
+        }
+    }
+
+    /**
+     * The address bar moving from and back to the middle search bar.
+     *
+     * @param wallpaperTextColor Color of the browser actions over the wallpaper, if any.
+     */
+    @Composable
+    private fun MiddleSearchAddressBar(wallpaperTextColor: Color?) {
+        // The address bar moves over the homepage, which shows around its URL box. The search background is drawn
+        // behind it once search started.
+        MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(surface = Color.Transparent)) {
+            BrowserToolbar(
+                store = toolbarStore,
+                browserActionsColor = wallpaperTextColor,
+                showDivider = false,
+                animateSearchTransition = false,
+            )
+        }
+    }
+
+    // With the middle search bar, the address bar moves from it rather than fading in.
+    private fun addressBarEnterTransition(isMiddleSearchEnabled: Boolean): EnterTransition =
+        if (isMiddleSearchEnabled) {
+            EnterTransition.None
+        } else {
+            fadeIn(
+                animationSpec =
+                    tween(
+                        durationMillis = 250,
+                        easing = Easing { fraction -> fraction * fraction },
+                    )
+            )
+        }
 
     // With the middle search bar, the address bar is hidden right away when the search ends, rather than fading out
     // over the homepage.

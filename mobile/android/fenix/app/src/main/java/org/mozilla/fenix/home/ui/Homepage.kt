@@ -33,8 +33,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
@@ -106,6 +109,7 @@ import org.mozilla.fenix.home.store.NimbusMessageState
 import org.mozilla.fenix.home.store.RecentSyncedTabSectionState
 import org.mozilla.fenix.home.termsofuse.PrivacyNoticeBanner
 import org.mozilla.fenix.home.termsofuse.PrivacyNoticeBannerInteractor
+import org.mozilla.fenix.home.toolbar.MiddleSearchTransitionState
 import org.mozilla.fenix.home.topsites.AddShortcutEntryPoint
 import org.mozilla.fenix.home.topsites.AddShortcutSource
 import org.mozilla.fenix.home.topsites.TopSiteColors
@@ -139,6 +143,8 @@ private const val POPULAR_SITES_TO_SHOW = 8
  * @param modifier [Modifier] to be applied to the layout.
  * @param contentFadeLength Distance over which the scrollable content fades out at its top and bottom edges, or null
  *   for no fade. Once the middle search bar is pinned, the top fade starts below it.
+ * @param middleSearchTransitionState [MiddleSearchTransitionState] shared with the toolbar, whose address bar moves
+ *   from and back to the middle search bar when search starts and ends.
  */
 @Suppress("LongMethod", "CyclomaticComplexMethod", "CognitiveComplexMethod")
 @Composable
@@ -150,6 +156,7 @@ internal fun Homepage(
     onTopSitesItemBound: () -> Unit,
     modifier: Modifier = Modifier,
     contentFadeLength: Dp? = null,
+    middleSearchTransitionState: MiddleSearchTransitionState? = null,
 ) {
     val browsingModeChanged = interactor::onPrivateModeButtonClicked
     var shortcutsDialogState by remember { mutableStateOf<DialogState>(DialogState.Closed) }
@@ -159,8 +166,9 @@ internal fun Homepage(
             derivedStateOf { middleSearchPinState.isOverlaid(fadeLengthPx) }
         }
 
-    LaunchedEffect(state.middleSearchState.isShown) {
-        if (!state.middleSearchState.isShown) {
+    // While search is active, the middle search bar keeps its place, hidden, so the homepage doesn't shift as it fades.
+    LaunchedEffect(state.middleSearchState.searchBarEnabled) {
+        if (!state.middleSearchState.searchBarEnabled) {
             middleSearchPinState.reset()
         }
     }
@@ -218,16 +226,17 @@ internal fun Homepage(
                                     Modifier.thenConditional(
                                             Modifier.padding(vertical = FirefoxTheme.layout.space.static50)
                                         ) {
-                                            middleSearchState.isShown
+                                            middleSearchState.searchBarEnabled
                                         }
                                         .size(40.dp),
                             )
 
-                            if (middleSearchState.isShown) {
+                            if (middleSearchState.searchBarEnabled) {
                                 Spacer(Modifier.height(FirefoxTheme.layout.space.static400))
 
                                 MiddleSearchBar(
                                     pinState = middleSearchPinState,
+                                    transitionState = middleSearchTransitionState,
                                     isReplacedByOverlay = isSearchBarOverlaid,
                                     onClick = interactor::onNavigateSearch,
                                 )
@@ -243,9 +252,10 @@ internal fun Homepage(
                         is HomepageState.Normal -> {
                             val context = LocalContext.current
 
-                            if (middleSearchState.isShown) {
+                            if (middleSearchState.searchBarEnabled) {
                                 MiddleSearchBar(
                                     pinState = middleSearchPinState,
+                                    transitionState = middleSearchTransitionState,
                                     isReplacedByOverlay = isSearchBarOverlaid,
                                     onClick = interactor::onNavigateSearch,
                                 )
@@ -420,6 +430,7 @@ internal fun Homepage(
         if (state.firstFrameDrawn && state.middleSearchState.isShown && isSearchBarOverlaid) {
             MiddleSearchBarOverlay(
                 pinState = middleSearchPinState,
+                transitionState = middleSearchTransitionState,
                 onClick = interactor::onNavigateSearch,
             )
         }
@@ -430,6 +441,7 @@ internal fun Homepage(
  * The middle [SearchBar] laid out in the scrollable homepage content, which reports its position to [pinState].
  *
  * @param pinState [MiddleSearchPinState] of the middle search bar.
+ * @param transitionState [MiddleSearchTransitionState] to report the position of the search bar to.
  * @param isReplacedByOverlay Whether [MiddleSearchBarOverlay] is drawn in its place, in which case this one is
  *   invisible and hidden from accessibility services.
  * @param onClick Invoked when the user clicks on the search bar.
@@ -437,6 +449,7 @@ internal fun Homepage(
 @Composable
 private fun MiddleSearchBar(
     pinState: MiddleSearchPinState,
+    transitionState: MiddleSearchTransitionState?,
     isReplacedByOverlay: Boolean,
     onClick: () -> Unit,
 ) {
@@ -444,7 +457,8 @@ private fun MiddleSearchBar(
         modifier =
             Modifier.onPlaced { pinState.onPlaced(it.positionInParent().y.roundToInt(), it.size.height) }
                 .thenConditional(Modifier.alpha(0f).clearAndSetSemantics {}) { isReplacedByOverlay }
-                .padding(horizontal = horizontalMargin),
+                .padding(horizontal = horizontalMargin)
+                .thenConditional(Modifier.middleSearchBarTransition(transitionState)) { !isReplacedByOverlay },
         onClick = onClick,
     )
 }
@@ -454,11 +468,13 @@ private fun MiddleSearchBar(
  * [MiddleSearchBar] until it is pinned to the top.
  *
  * @param pinState [MiddleSearchPinState] of the middle search bar.
+ * @param transitionState [MiddleSearchTransitionState] to report the position of the search bar to.
  * @param onClick Invoked when the user clicks on the search bar.
  */
 @Composable
 private fun BoxScope.MiddleSearchBarOverlay(
     pinState: MiddleSearchPinState,
+    transitionState: MiddleSearchTransitionState?,
     onClick: () -> Unit,
 ) {
     Box(modifier = Modifier.matchParentSize().clipToBounds()) {
@@ -466,11 +482,24 @@ private fun BoxScope.MiddleSearchBarOverlay(
             modifier =
                 Modifier.align(Alignment.TopCenter)
                     .offset { IntOffset(x = 0, y = pinState.overlayOffset) }
-                    .padding(horizontal = horizontalMargin),
+                    .padding(horizontal = horizontalMargin)
+                    .middleSearchBarTransition(transitionState),
             onClick = onClick,
         )
     }
 }
+
+/**
+ * Reports the position of the middle search bar to [transitionState], and hides it while the address bar is shown in
+ * its place.
+ */
+private fun Modifier.middleSearchBarTransition(transitionState: MiddleSearchTransitionState?): Modifier =
+    if (transitionState == null) {
+        this
+    } else {
+        onGloballyPositioned { transitionState.searchBarBounds = it.boundsInRoot() }
+            .graphicsLayer { alpha = if (transitionState.isAddressBarShown) 0f else 1f }
+    }
 
 @Composable
 private fun MaybeAddSetupChecklist(

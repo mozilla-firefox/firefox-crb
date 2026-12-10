@@ -347,6 +347,19 @@ class BrowserToolbarMiddlewareTest {
     }
 
     @Test
+    fun `GIVEN voice search is enabled AND the middle search bar is enabled WHEN initializing the toolbar THEN no voice search button is shown and the full search hint is used`() {
+        every { testContext.components.settings.showVoiceSearchInDisplayToolbar } returns true
+        every { testContext.components.settings.shouldShowVoiceSearch } returns true
+        every { testContext.components.settings.isHomepageMiddleSearchEnabled } returns true
+        registerSpeechRecognizer()
+
+        val (_, toolbarStore) = buildMiddlewareAndAddToStore()
+
+        assertTrue(toolbarStore.state.displayState.pageActionsEnd.isEmpty())
+        assertEquals(R.string.search_hint, toolbarStore.state.displayState.pageOrigin.hint)
+    }
+
+    @Test
     fun `GIVEN voice search is enabled AND speech recognition is unavailable WHEN initializing the toolbar THEN no voice search button is shown`() {
         every { testContext.components.settings.showVoiceSearchInDisplayToolbar } returns true
         every { testContext.components.settings.shouldShowVoiceSearch } returns true
