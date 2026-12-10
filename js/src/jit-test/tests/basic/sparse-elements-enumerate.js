@@ -129,3 +129,36 @@ function testSparsified() {
   assertEq(Object.isFrozen(obj), false);
 }
 testSparsified();
+
+function testIteratorCache() {
+  function keys(o) {
+    var res = [];
+    for (var k in o) {
+      res.push(k);
+    }
+    return res.join();
+  }
+  var o = {a: 1};
+  o[100000] = 1;
+  for (var i = 0; i < 10; i++) {
+    assertEq(keys(o), "100000,a");
+    assertEq(Object.keys(o).join(), "100000,a");
+  }
+  o[200000] = 2;
+  assertEq(keys(o), "100000,200000,a");
+  assertEq(Object.keys(o).join(), "100000,200000,a");
+  delete o[100000];
+  assertEq(keys(o), "200000,a");
+  assertEq(Object.keys(o).join(), "200000,a");
+
+  var proto = {p: 1};
+  proto[100000] = 1;
+  var child = Object.create(proto);
+  child.c = 1;
+  for (var i = 0; i < 10; i++) {
+    assertEq(keys(child), "c,100000,p");
+  }
+  proto[200000] = 2;
+  assertEq(keys(child), "c,100000,200000,p");
+}
+testIteratorCache();
