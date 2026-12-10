@@ -1033,6 +1033,11 @@ bool NativeObject::densifySparseElements(JSContext* cx,
   uint32_t mapLength = obj->shape()->propMapLength();
 
   DictionaryPropMap::densifyElements(cx, &map, &mapLength, obj);
+  if (obj->hasSparseElementsMap()) {
+    if (SparseElements* sparse = obj->sparseElementsMap()) {
+      sparse->clear();
+    }
+  }
 
   // All indexed properties on the object are now dense. Clear the indexed
   // flag so that we will not start using sparse indexes again if we need
@@ -1045,6 +1050,15 @@ bool NativeObject::densifySparseElements(JSContext* cx,
   obj->maybeFreeDictionaryPropSlots(cx, map, mapLength);
 
   return true;
+}
+
+static void FreezeOrSealSparseElements(NativeObject* obj,
+                                       IntegrityLevel level) {
+  if (obj->hasSparseElementsMap()) {
+    if (SparseElements* sparse = obj->sparseElementsMap()) {
+      sparse->freezeOrSeal(level);
+    }
+  }
 }
 
 // static
@@ -1072,6 +1086,7 @@ bool NativeObject::freezeOrSealProperties(JSContext* cx,
     DictionaryPropMap* map = obj->dictionaryShape()->propMap();
     map->freezeOrSealProperties(cx, level, clasp, mapLength, &objectFlags);
     obj->dictionaryShape()->updateNewShape(objectFlags, map, mapLength);
+    FreezeOrSealSparseElements(obj, level);
     return true;
   }
 
@@ -1090,6 +1105,7 @@ bool NativeObject::freezeOrSealProperties(JSContext* cx,
   MOZ_ASSERT(obj->sharedShape()->slotSpan() == newShape->slotSpan());
 
   obj->setShape(newShape);
+  FreezeOrSealSparseElements(obj, level);
   return true;
 }
 

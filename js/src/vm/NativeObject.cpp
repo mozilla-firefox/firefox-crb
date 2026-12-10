@@ -704,18 +704,32 @@ class MOZ_RAII AutoSparseElementsImpl {
 #endif
 };
 
-// Placeholder stored in the sparse elements map trailer word until the map is
-// implemented.
-static void* const SparseElementsMapPlaceholder =
-    reinterpret_cast<void*>(uintptr_t(0x5ba25e00));
-
 /* static */
 bool NativeObject::ensureSparseElementsMap(JSContext* cx,
                                            Handle<NativeObject*> obj) {
-  if (obj->hasSparseElementsMap()) {
+  if (!obj->hasSparseElementsMap()) {
+    if (!allocateSparseElementsTrailer(cx, obj)) {
+      return false;
+    }
+  } else if (obj->sparseElementsMap()) {
     return true;
   }
 
+  // Allocate the map after the trailer so that the map is reachable from the
+  // object if we GC.
+  SparseElements* map = SparseElements::create(cx, obj);
+  if (!map) {
+    return false;
+  }
+  obj->getElementsHeader()->setSparseMap(map);
+
+  obj->assertValidSparseElementsMap();
+  return true;
+}
+
+/* static */
+bool NativeObject::allocateSparseElementsTrailer(JSContext* cx,
+                                                 Handle<NativeObject*> obj) {
   MOZ_ASSERT(obj->canHaveNonEmptyElements());
 
   ObjectElements* header = obj->getElementsHeader();
@@ -749,22 +763,52 @@ bool NativeObject::ensureSparseElementsMap(JSContext* cx,
   header = ObjectElements::fromElements(newElements);
   header->flags &= ~ObjectElements::FIXED;
   header->flags |= ObjectElements::HAS_SPARSE_MAP;
-  header->setSparseMap(SparseElementsMapPlaceholder);
+  header->setSparseMap(nullptr);
 
   gc::MemoryReleaseFence(obj->zone());
   obj->elements_ = newElements;
-
-  obj->assertValidSparseElementsMap();
   return true;
 }
 
 #ifdef DEBUG
+static void AssertSparseElementMatches(const NativeObject* obj,
+                                       SparseElementInfo elem,
+                                       const SparseElements::Entry* entry) {
+  MOZ_ASSERT(entry);
+  MOZ_ASSERT(entry->flags() == elem.flags());
+  Value expected = elem.isCustomDataProperty()
+                       ? UndefinedValue()
+                       : obj->getSlot(elem.propMapInfo().slot());
+  MOZ_ASSERT(entry->value().asRawBits() == expected.asRawBits());
+}
+
 void NativeObject::assertValidSparseElementsMap() const {
   if (!hasSparseElementsMap()) {
     return;
   }
   MOZ_ASSERT(hasDynamicElements());
-  MOZ_ASSERT(getElementsHeader()->sparseMap() == SparseElementsMapPlaceholder);
+
+  SparseElements* map = sparseElementsMap();
+  if (!map) {
+    // We failed to allocate the map after allocating the trailer word.
+    MOZ_ASSERT(SparseElementIter(this).done());
+    return;
+  }
+  MOZ_ASSERT(gc::IsBufferAllocInZone(map, zone()));
+  MOZ_ASSERT_IF(!isIndexed(), map->count() == 0);
+
+  // Compare the map with the shape's property map. Only do this for small maps
+  // to avoid quadratic behavior.
+  static constexpr size_t MaxCount = 32;
+  if (map->count() > MaxCount) {
+    return;
+  }
+  size_t count = 0;
+  for (SparseElementIter iter(this); !iter.done(); iter++) {
+    AssertSparseElementMatches(this, *iter, map->lookup(iter->index()));
+    count++;
+  }
+  MOZ_ASSERT(count == map->count());
 }
 #endif
 
@@ -809,14 +853,22 @@ bool NativeObject::addSparseElement(JSContext* cx, Handle<NativeObject*> obj,
     return false;
   }
 
+  uint32_t index;
+  MOZ_ALWAYS_TRUE(IdIsIndex(id, &index));
+  if (!obj->sparseElementsMap()->add(cx, obj, index, flags, value)) {
+    return false;
+  }
+
   if (flags.isCustomDataProperty()) {
     MOZ_ASSERT(value.isUndefined());
     if (!addCustomDataProperty(cx, obj, id, flags)) {
+      obj->sparseElementsMap()->remove(index);
       return false;
     }
   } else {
     uint32_t slot;
     if (!addProperty(cx, obj, id, flags, &slot)) {
+      obj->sparseElementsMap()->remove(index);
       return false;
     }
     obj->initSlot(slot, value);
@@ -826,6 +878,7 @@ bool NativeObject::addSparseElement(JSContext* cx, Handle<NativeObject*> obj,
     return false;
   }
 
+  obj->assertValidSparseElementsMap();
   AssertSparseElementObjectFlags(obj);
   return true;
 }
@@ -852,10 +905,15 @@ bool NativeObject::changeSparseElement(JSContext* cx,
     obj->setSlot(slot, value);
   }
 
+  uint32_t index;
+  MOZ_ALWAYS_TRUE(IdIsIndex(id, &index));
+  obj->sparseElementsMap()->change(obj, index, flags, value);
+
   if (!SetObjectFlagsForSparseElement(cx, obj, flags)) {
     return false;
   }
 
+  obj->assertValidSparseElementsMap();
   AssertSparseElementObjectFlags(obj);
   return true;
 }
@@ -867,7 +925,16 @@ bool NativeObject::removeSparseElement(JSContext* cx,
   MOZ_ASSERT(obj->lookupSparseElementPure(id).isSome());
   AutoSparseElementsImpl sparseImpl(cx);
   obj->assertValidSparseElementsMap();
-  return removeProperty(cx, obj, id);
+
+  if (!removeProperty(cx, obj, id)) {
+    return false;
+  }
+
+  uint32_t index;
+  MOZ_ALWAYS_TRUE(IdIsIndex(id, &index));
+  obj->sparseElementsMap()->remove(index);
+  obj->assertValidSparseElementsMap();
+  return true;
 }
 
 mozilla::Maybe<SparseElementInfo> NativeObject::lookupSparseElementPure(
@@ -877,12 +944,31 @@ mozilla::Maybe<SparseElementInfo> NativeObject::lookupSparseElementPure(
   uint32_t mapIndex;
   PropMap* map = shape()->lookupPureWithSparseElements(id, &mapIndex);
   if (!map) {
+    MOZ_ASSERT_IF(hasSparseElementsMap() && sparseElementsMap(),
+                  !sparseElementsMap()->lookup(index));
     return mozilla::Nothing();
   }
   MOZ_ASSERT(isIndexed());
   MOZ_ASSERT(hasSparseElementsMap());
-  assertValidSparseElementsMap();
-  return mozilla::Some(SparseElementInfo(index, map->getPropertyInfo(mapIndex)));
+  SparseElementInfo elem(index, map->getPropertyInfo(mapIndex));
+#ifdef DEBUG
+  AssertSparseElementMatches(this, elem, sparseElementsMap()->lookup(index));
+#endif
+  return mozilla::Some(elem);
+}
+
+void NativeObject::traceSparseElementsMap(JSTracer* trc) {
+  ObjectElements* header = getElementsHeader();
+  MOZ_ASSERT(header->hasSparseMap());
+  SparseElements* map = header->sparseMap();
+  if (!map) {
+    return;
+  }
+  TraceBufferEdge(trc, &map, "sparse elements map");
+  if (map != header->sparseMap()) {
+    header->setSparseMap(map);
+  }
+  map->trace(trc, this);
 }
 
 void SparseElementIter::settle() {
@@ -1178,7 +1264,7 @@ bool NativeObject::growElementsNoWatchtowerCheck(JSContext* cx,
 
   // The sparse elements map is stored after the elements.
   uint32_t numTrailer = getElementsHeader()->numTrailerWords();
-  void* sparseMap = numTrailer ? getElementsHeader()->sparseMap() : nullptr;
+  SparseElements* sparseMap = numTrailer ? getElementsHeader()->sparseMap() : nullptr;
 
   uint32_t newAllocated = 0;
   if (is<ArrayObject>() && !as<ArrayObject>().lengthIsWritable()) {
@@ -1300,7 +1386,7 @@ void NativeObject::shrinkElements(JSContext* cx, uint32_t reqCapacity) {
 
   // The sparse elements map is stored after the elements.
   uint32_t numTrailer = getElementsHeader()->numTrailerWords();
-  void* sparseMap = numTrailer ? getElementsHeader()->sparseMap() : nullptr;
+  SparseElements* sparseMap = numTrailer ? getElementsHeader()->sparseMap() : nullptr;
 
   uint32_t newAllocated = 0;
   MOZ_ALWAYS_TRUE(goodElementsAllocationAmount(
@@ -1360,7 +1446,7 @@ void NativeObject::shrinkCapacityToInitializedLength(JSContext* cx) {
   }
 
   bool hasSparseMap = header->hasSparseMap();
-  void* sparseMap = hasSparseMap ? header->sparseMap() : nullptr;
+  SparseElements* sparseMap = hasSparseMap ? header->sparseMap() : nullptr;
 
   shrinkElements(cx, len);
 

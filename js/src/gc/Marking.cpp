@@ -1613,9 +1613,14 @@ bool GCMarker::processMainThreadBuffer(MainThreadBuffer& buffer,
     }
 
     const JSClass* clasp = obj->getClass();
-    MOZ_ASSERT(clasp->hasTrace());
     AutoSetTracingSource asts(tracer(), obj);
-    clasp->doTrace(tracer(), obj);
+    if (clasp->hasTrace()) {
+      clasp->doTrace(tracer(), obj);
+    }
+    if (obj->is<NativeObject>() &&
+        obj->as<NativeObject>().hasSparseElementsMap()) {
+      obj->as<NativeObject>().traceSparseElementsMap(tracer());
+    }
 
     budget.step();
     if (budget.isOverBudget()) {
@@ -1913,6 +1918,26 @@ scan_obj: {
 
   if (!clasp->isNativeObject()) {
     return true;
+  }
+
+  // Trace the sparse elements map before reserving stack space below, because
+  // this can push entries on the mark stack.
+  if (MOZ_UNLIKELY(obj->as<NativeObject>().hasSparseElementsMap())) {
+#ifdef JS_GC_CONCURRENT_MARKING
+    if constexpr (hasOption(MarkingOptions::ConcurrentMarking)) {
+      // The sparse elements map must be traced on the main thread. Objects
+      // with a trace hook have already been added to the buffer.
+      if (!clasp->hasTrace() &&
+          MOZ_UNLIKELY(!marker->addToMainThreadBuffer(obj, budget))) {
+        marker->delayMarkingChildrenOnOOM(obj);
+        return true;
+      }
+    } else
+#endif
+    {
+      AutoSetTracingSource asts(this, obj);
+      obj->as<NativeObject>().traceSparseElementsMap(this);
+    }
   }
 
   // Ensure stack headroom for three ranges (fixed slots, dynamic slots and
