@@ -15,6 +15,7 @@
 #include "mozilla/Services.h"
 #include "mozilla/StaticPrefs_dom.h"
 #include "mozilla/StaticPtr.h"
+#include "mozilla/StoragePrincipalHelper.h"
 #include "mozilla/dom/ReportingBinding.h"
 #include "mozilla/dom/ScriptSettings.h"
 #include "mozilla/dom/SimpleGlobalObject.h"
@@ -170,14 +171,8 @@ void ReportingHeader::ReportingFromChannel(nsIHttpChannel* aChannel) {
     return;
   }
 
-  nsIScriptSecurityManager* ssm = nsContentUtils::GetSecurityManager();
-  if (NS_WARN_IF(!ssm)) {
-    return;
-  }
-
-  nsCOMPtr<nsIPrincipal> principal;
-  rv = ssm->GetChannelURIPrincipal(aChannel, getter_AddRefs(principal));
-  if (NS_WARN_IF(NS_FAILED(rv)) || !principal) {
+  nsCOMPtr<nsIPrincipal> principal = GetNetworkPartitionedPrincipal(aChannel);
+  if (NS_WARN_IF(!principal)) {
     return;
   }
 
@@ -227,6 +222,26 @@ void ReportingHeader::ReportingFromChannel(nsIHttpChannel* aChannel) {
   mOrigins.InsertOrUpdate(origin, std::move(client));
 
   MaybeCreateCleanupTimer();
+}
+
+/* static */
+already_AddRefed<nsIPrincipal> ReportingHeader::GetNetworkPartitionedPrincipal(
+    nsIChannel* aChannel) {
+  nsCOMPtr<nsIURI> uri;
+  nsresult rv = NS_GetFinalChannelURI(aChannel, getter_AddRefs(uri));
+  if (NS_WARN_IF(NS_FAILED(rv))) {
+    return nullptr;
+  }
+
+  OriginAttributes attrs;
+  if (!StoragePrincipalHelper::GetOriginAttributesForNetworkState(aChannel,
+                                                                  attrs)) {
+    return nullptr;
+  }
+
+  nsCOMPtr<nsIPrincipal> principal =
+      BasePrincipal::CreateContentPrincipal(uri, attrs);
+  return principal.forget();
 }
 
 /* static */
@@ -621,8 +636,32 @@ void ReportingHeader::GetEndpointForReport(
 void ReportingHeader::GetEndpointForReport(const nsACString& aGroupName,
                                            nsIPrincipal* aPrincipal,
                                            nsACString& aEndpointURI) {
-  return GetEndpointForReportIncludeSubdomains(
-      aGroupName, aPrincipal, /* includeSubdomains */ false, aEndpointURI);
+  nsCOMPtr<nsIPrincipal> principal = WithTopLevelPartitionKey(aPrincipal);
+  GetEndpointForReportIncludeSubdomains(
+      aGroupName, principal, /* includeSubdomains */ false, aEndpointURI);
+  if (aEndpointURI.IsEmpty() && principal != aPrincipal) {
+    GetEndpointForReportIncludeSubdomains(
+        aGroupName, aPrincipal, /* includeSubdomains */ false, aEndpointURI);
+  }
+}
+
+/* static */
+already_AddRefed<nsIPrincipal> ReportingHeader::WithTopLevelPartitionKey(
+    nsIPrincipal* aPrincipal) {
+  nsCOMPtr<nsIPrincipal> principal = aPrincipal;
+  auto* basePrincipal = BasePrincipal::Cast(aPrincipal);
+  if (!basePrincipal->IsContentPrincipal() ||
+      !basePrincipal->OriginAttributesRef().mPartitionKey.IsEmpty()) {
+    return principal.forget();
+  }
+
+  nsCOMPtr<nsIURI> uri;
+  if (NS_SUCCEEDED(basePrincipal->GetURI(getter_AddRefs(uri))) && uri) {
+    OriginAttributes attrs = basePrincipal->OriginAttributesRef();
+    attrs.SetPartitionKey(uri, false);
+    principal = BasePrincipal::CreateContentPrincipal(uri, attrs);
+  }
+  return principal.forget();
 }
 /* static */
 void ReportingHeader::GetEndpointForReportIncludeSubdomains(
@@ -737,8 +776,9 @@ void ReportingHeader::RemoveEndpoint(const nsACString& aGroupName,
     return;
   }
 
+  nsCOMPtr<nsIPrincipal> principal = WithTopLevelPartitionKey(aPrincipal);
   nsAutoCString origin;
-  rv = aPrincipal->GetOrigin(origin);
+  rv = principal->GetOrigin(origin);
   if (NS_WARN_IF(NS_FAILED(rv))) {
     return;
   }
@@ -816,8 +856,23 @@ void ReportingHeader::RemoveOriginsFromHost(const nsAString& aHost) {
 
     bool hasRootDomain = false;
     rv = tldService->HasRootDomain(originHost, host, &hasRootDomain);
-    if (NS_WARN_IF(NS_FAILED(rv)) || !hasRootDomain) {
-      continue;
+    if (NS_FAILED(rv) || !hasRootDomain) {
+      nsAutoString partitionSite;
+      const nsString& partitionKey =
+          principal->OriginAttributesRef().mPartitionKey;
+      nsAutoString scheme;
+      int32_t port;
+      bool foreign;
+      if (partitionKey.IsEmpty() ||
+          !OriginAttributes::ParsePartitionKey(partitionKey, scheme,
+                                               partitionSite, port, foreign)) {
+        continue;
+      }
+      rv = tldService->HasRootDomain(NS_ConvertUTF16toUTF8(partitionSite), host,
+                                     &hasRootDomain);
+      if (NS_FAILED(rv) || !hasRootDomain) {
+        continue;
+      }
     }
 
     iter.Remove();
@@ -899,7 +954,26 @@ bool ReportingHeader::HasReportingHeaderForOrigin(const nsACString& aOrigin) {
     return false;
   }
 
-  return gReporting->mOrigins.Contains(aOrigin);
+  if (gReporting->mOrigins.Contains(aOrigin)) {
+    return true;
+  }
+
+  // Also match clients stored under any network partition key.
+  for (const auto& key : gReporting->mOrigins.Keys()) {
+    OriginAttributes attrs;
+    nsAutoCString originNoSuffix;
+    if (!attrs.PopulateFromOrigin(key, originNoSuffix)) {
+      continue;
+    }
+    attrs.mPartitionKey.Truncate();
+    nsAutoCString suffix;
+    attrs.CreateSuffix(suffix);
+    originNoSuffix.Append(suffix);
+    if (aOrigin.Equals(originNoSuffix)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 NS_IMETHODIMP

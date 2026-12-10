@@ -4831,13 +4831,10 @@ void nsHttpChannel::MaybeGenerateNELReport() {
     return;
   }
 
-  nsCOMPtr<nsIScriptSecurityManager> ssm = nsContentUtils::GetSecurityManager();
-  if (!ssm) {
-    return;
-  }
-
-  nsCOMPtr<nsIPrincipal> channelPrincipal;
-  ssm->GetChannelResultPrincipal(this, getter_AddRefs(channelPrincipal));
+  // Endpoints are keyed by the same (network partition key, origin) as the
+  // NEL policy that produced this report.
+  nsCOMPtr<nsIPrincipal> channelPrincipal =
+      ReportingHeader::GetNetworkPartitionedPrincipal(this);
   if (!channelPrincipal) {
     return;
   }
