@@ -717,25 +717,37 @@ bool ProxiedConnection::Process() {
   return !mApplicationFailed && !mCompositorFailed;
 }
 
-// Handle the aftermath of a connection failure: schedule a graceful quit if
-// the compositor is gone, or log and discard the failure if the compositor is
-// still alive.
+// Tell whether a compositor still listens on aDisplayPath.
 //
-// Waits out sFailureTimeout first to give Process() time to flush any pending
-// wl_display.error from mToApplicationQueue to GTK before acting. Once the
-// timeout expires, uses stat() on the compositor display path to distinguish:
-//   - Socket file gone: compositor crashed or session ended (both unlink the
-//     socket, so the two cases are indistinguishable). Calls
-//     CompositorUnavailable() to schedule a graceful quit.
-//   - Socket file still present: compositor is alive but closed this
-//     connection for an unknown reason — possibly after sending
-//     wl_display.error (in which case WlLogHandler will crash Firefox), but
-//     possibly silently (e.g. a still-attached object warning). In either
-//     case we log the failure and remove the connection; no telemetry or
-//     crash is generated here.
+// Returns false only on ENOENT or ECONNREFUSED; any other failure counts as
+// listening. A socket file alone proves nothing: cosmic-comp exits without
+// removing it. Non-blocking, so a full backlog can't stall the proxy thread.
+static bool IsCompositorListening(const char* aDisplayPath) {
+  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+  if (fd < 0) {
+    return true;
+  }
+  struct sockaddr_un addr = {};
+  addr.sun_family = AF_UNIX;
+  strncpy(addr.sun_path, aDisplayPath, sizeof(addr.sun_path) - 1);
+  bool listening = true;
+  if (connect(fd, (const struct sockaddr*)&addr, sizeof(addr)) < 0) {
+    listening = errno != ECONNREFUSED && errno != ENOENT;
+  }
+  close(fd);
+  return listening;
+}
+
+// Handle a failed connection once sFailureTimeout has passed, which gives
+// Process() time to flush a pending wl_display.error to GTK.
 //
-// Returns false while still within the grace period (caller should retry),
-// true once the failure has been handled (caller should remove the connection).
+// If nothing listens on the compositor socket, schedule a graceful quit.
+// Otherwise the compositor dropped us: report it through
+// CompositorSilentDisconnect(); removing the connection then makes GDK's next
+// read fail, which crashes Firefox.
+//
+// Returns false within the grace period (caller retries), true once handled
+// (caller removes the connection).
 bool ProxiedConnection::ProcessFailure() {
   if (mCompositorFailed) {
     double time = (double)(clock() - mFailureTime);
@@ -743,8 +755,7 @@ bool ProxiedConnection::ProcessFailure() {
       return false;
     }
 
-    struct stat buffer;
-    if (stat(mWaylandDisplay, &buffer) < 0) {
+    if (!IsCompositorListening(mWaylandDisplay)) {
       Print(
           "ProxiedConnection(): compositor unavailable, scheduling graceful "
           "quit.\n");
