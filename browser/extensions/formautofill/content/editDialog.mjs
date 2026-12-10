@@ -265,6 +265,13 @@ export class EditCreditCardDialog extends AutofillEditDialog {
     }
   }
 
+  updateSaveButtonState() {
+    super.updateSaveButtonState();
+    if (this._elements.fieldContainer.hasInvalidLabel) {
+      this._elements.save.disabled = true;
+    }
+  }
+
   async handleSubmit() {
     let creditCard = this._elements.fieldContainer.buildFormObject();
     if (!this._elements.fieldContainer.validateForm()) {
