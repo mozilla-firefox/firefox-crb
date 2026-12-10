@@ -13,9 +13,12 @@ const {
   div,
   span,
   h3,
+  p,
 } = require("resource://devtools/client/shared/vendor/react-dom-factories.js");
-const LearnMoreLink = createFactory(
-  require("resource://devtools/client/accessibility/components/LearnMoreLink.js")
+const FluentReact = require("resource://devtools/client/shared/vendor/fluent-react.js");
+const Localized = createFactory(FluentReact.Localized);
+const MDNLink = createFactory(
+  require("resource://devtools/client/shared/components/MdnLink.js")
 );
 
 const {
@@ -107,7 +110,7 @@ class ColorContrastAccessibilityClass extends Component {
             className: "accessibility-color-contrast-error",
             role: "presentation",
           },
-          L10N.getStr("accessibility.contrast.error")
+          L10N.getStr("accessibility-contrast-error")
         )
       );
 
@@ -146,14 +149,17 @@ class ColorContrastAccessibilityClass extends Component {
     }
 
     if (isLargeText) {
+      const { value: largeText, attributes } = L10N.getMessage(
+        "accessibility-contrast-large-text"
+      );
       children.push(
         span(
           {
             className: "accessibility-color-contrast-large-text",
             role: "presentation",
-            title: L10N.getStr("accessibility.contrast.large.title"),
+            title: attributes.title,
           },
-          L10N.getStr("accessibility.contrast.large.text")
+          largeText
         )
       );
     }
@@ -183,13 +189,13 @@ class ContrastAnnotationClass extends Component {
   render() {
     const { score } = this.props;
 
-    return LearnMoreLink({
-      className: "accessibility-check-annotation",
-      href: A11Y_CONTRAST_LEARN_MORE_LINK,
-      learnMoreStringKey: "accessibility.learnMore",
-      l10n: L10N,
-      messageStringKey: `accessibility.contrast.annotation.${score}`,
-    });
+    return Localized(
+      {
+        id: `accessibility-contrast-annotation-${score.toLowerCase()}`,
+        a: MDNLink({ url: A11Y_CONTRAST_LEARN_MORE_LINK }),
+      },
+      p({ className: "accessibility-check-annotation" })
+    );
   }
 }
 
@@ -215,7 +221,7 @@ class ColorContrastCheck extends Component {
         {
           className: "accessibility-check-header",
         },
-        L10N.getStr("accessibility.contrast.header")
+        L10N.getStr("accessibility-contrast-header")
       ),
       ColorContrastAccessibility(this.props),
       !error && ContrastAnnotation(this.props)
