@@ -91,6 +91,10 @@ import:
               OPEN_SETTINGS_ADDON_MANAGER: ://settings_addon_manager
               OPEN_SETTINGS_AI_CONTROLS: ://settings_ai_controls
               OPEN_SETTINGS_DELETE_BROWSING_DATA: ://settings_delete_browsing_data
+              OPEN_SETTINGS_FIREFOX_LABS: ://firefox_labs
+              # Requires a `slug` action-param naming the Firefox Labs rollout.
+              ENABLE_FIREFOX_LAB: ://firefox_labs?action=enable
+              DISABLE_FIREFOX_LAB: ://firefox_labs?action=disable
               OPEN_SETTINGS_LOGINS: ://settings_logins
               OPEN_SETTINGS_NOTIFICATIONS: ://settings_notifications
               OPEN_SETTINGS_MARKETING_NOTIFICATIONS: ://settings_marketing_notifications
