@@ -19,8 +19,13 @@ subject:<subject distinguished name specification>
 [tamperSpki:]
 [signature:{sha256WithRSAEncryption,sha1WithRSAEncryption,
             md5WithRSAEncryption,ecdsaWithSHA256,ecdsaWithSHA384,
-            ecdsaWithSHA512,mldsa44,mldsa65,mldsa87}]
+            ecdsaWithSHA512,mldsa44,mldsa65,mldsa87,mtcProof,unsigned}]
 [serialNumber:<integer in the interval [1, 127]>]
+[mtcLogEntry:<log number>:<index>]
+[mtcSubtree:<start>-<end>]
+[mtcCosignature:<cosigner ID>,<key specification>[,<option>,...]]
+[...]
+[mtcProofOptions:[unsorted,tamperInclusionProof,trailingData]]
 [extension:<extension name:<extension-specific data>>]
 [...]
 
@@ -40,6 +45,8 @@ TLSFeature:[<TLSFeature>,...]
 embeddedSCTList:[<key specification>:<YYYYMMDD>[:<leaf index>],...]
 delegationUsage:
 qcStatements:[<statement OID[:info OID]>,...]
+subjectKeyIdentifier:<"tai:"trust anchor ID|hex string>
+mtcCertificationAuthority:<signature algorithm>[,<minSerial>,<maxSerial>]
 
 Where:
   [] indicates an optional field or component of a field
@@ -84,6 +91,20 @@ feature value (see rfc7633 for more information).
 
 If a serial number is not explicitly specified, it is automatically
 generated based on the contents of the certificate.
+
+A distinguished name specification of the form 'tai:<trust anchor ID>'
+(e.g. 'tai:32473.1') results in the distinguished name representing that
+trust anchor ID (see draft-ietf-tls-trust-anchor-ids).
+
+The 'unsigned' signature type results in an unsigned certificate (see
+RFC 9925).
+
+The 'mtcProof' signature type results in a Merkle Tree Certificate (see
+draft-ietf-plants-merkle-tree-certs and pymtc.py). The issuer must be of
+the form 'tai:<CA ID>'. mtcLogEntry is required and determines the
+serial number. The subtree defaults to [index, index + 1). Each
+mtcCosignature adds a subtree cosignature (see pymtc.Cosignature for
+the available options); the key must be an ML-DSA key.
 """
 
 import base64
@@ -96,6 +117,7 @@ from struct import pack
 
 import pyct
 import pykey
+import pymtc
 from pyasn1.codec.der import decoder, encoder
 from pyasn1.type import constraint, tag, univ, useful
 from pyasn1_modules import rfc5280, rfc8017
@@ -255,6 +277,8 @@ def stringToDN(string, tag=None):
     for the issuer and subject fields for more details. Takes an
     optional implicit tag in cases where the Name needs to be tagged
     differently."""
+    if string.startswith("tai:"):
+        return pymtc.trustAnchorIDToName(string[len("tai:") :], tag)
     if string and "/" not in string:
         string = f"/CN={string}"
     rdns = rfc5280.RDNSequence()
@@ -343,6 +367,10 @@ def stringToAlgorithmIdentifiers(string):
         algorithm = pykey.mlDsa65
     elif string == "mldsa87":
         algorithm = pykey.mlDsa87
+    elif string == "mtcProof":
+        algorithm = pymtc.id_alg_mtcProof
+    elif string == "unsigned":
+        algorithm = pymtc.id_alg_unsigned
     else:
         raise UnknownAlgorithmTypeError(string)
     algorithmIdentifier["algorithm"] = algorithm
@@ -400,6 +428,10 @@ class Certificate:
         self.issuerKey = pykey.keyFromSpecification("default")
         self.tamperSpki = False
         self.serialNumber = None
+        self.mtcLogEntry = None
+        self.mtcSubtree = None
+        self.mtcCosignatures = []
+        self.mtcProofOptions = []
         self.decodeParams(paramStream)
         # If a serial number wasn't specified, generate one based on
         # the certificate contents.
@@ -475,6 +507,17 @@ class Certificate:
             if serialNumber < 1 or serialNumber > 127:
                 raise InvalidSerialNumber(value)
             self.serialNumber = serialBytesToString([serialNumber])
+        elif param == "mtcLogEntry":
+            (logNumber, index) = [int(v) for v in value.split(":")]
+            self.mtcLogEntry = (logNumber, index)
+            self.serialNumber = encoder.encode(univ.Integer((logNumber << 48) | index))
+        elif param == "mtcSubtree":
+            (start, end) = [int(v) for v in value.split("-")]
+            self.mtcSubtree = (start, end)
+        elif param == "mtcCosignature":
+            self.mtcCosignatures.append(pymtc.Cosignature(value))
+        elif param == "mtcProofOptions":
+            self.mtcProofOptions = [o for o in value.split(",") if o]
         else:
             raise UnknownParameterTypeError(param)
 
@@ -526,6 +569,10 @@ class Certificate:
             self.addDelegationUsage(critical)
         elif extensionType == "qcStatements":
             self.addQCStatements(value, critical)
+        elif extensionType == "subjectKeyIdentifier":
+            self.addSubjectKeyIdentifier(value, critical)
+        elif extensionType == "mtcCertificationAuthority":
+            self.addMTCCertificationAuthority(value, critical)
         else:
             raise UnknownExtensionTypeError(extensionType)
 
@@ -773,6 +820,48 @@ class Certificate:
             univ.ObjectIdentifier("1.3.6.1.5.5.7.1.3"), sequence, critical
         )
 
+    def addSubjectKeyIdentifier(self, value, critical):
+        if value.startswith("tai:"):
+            keyIdentifier = pymtc.trustAnchorIDToBinary(value[len("tai:") :])
+        else:
+            keyIdentifier = bytes.fromhex(value)
+        self.addExtension(
+            rfc5280.id_ce_subjectKeyIdentifier,
+            rfc5280.SubjectKeyIdentifier(keyIdentifier),
+            critical,
+        )
+
+    def addMTCCertificationAuthority(self, value, critical):
+        parts = value.split(",")
+        (algorithmIdentifier, _) = stringToAlgorithmIdentifiers(parts[0])
+        minSerial = pymtc.MTC_MIN_SERIAL
+        maxSerial = pymtc.MTC_MAX_SERIAL
+        if len(parts) > 1:
+            (minSerial, maxSerial) = (int(parts[1]), int(parts[2]))
+        sequence = univ.Sequence()
+        sequence.setComponentByPosition(0, algorithmIdentifier)
+        sequence.setComponentByPosition(1, univ.Integer(minSerial))
+        sequence.setComponentByPosition(2, univ.Integer(maxSerial))
+        self.addExtension(
+            pymtc.id_pe_mtcCertificationAuthority_SHA256, sequence, critical
+        )
+
+    def getMTCProof(self, tbsDER):
+        if not self.issuer.startswith("tai:"):
+            raise pymtc.InvalidMTCSpecification(f"issuer {self.issuer}")
+        if not self.mtcLogEntry:
+            raise pymtc.InvalidMTCSpecification("missing mtcLogEntry")
+        (logNumber, index) = self.mtcLogEntry
+        proof = pymtc.MTCProof(
+            self.issuer[len("tai:") :],
+            logNumber,
+            index,
+            self.mtcSubtree,
+            self.mtcCosignatures,
+            self.mtcProofOptions,
+        )
+        return pykey.byteStringToHexifiedBitString(proof.encode(tbsDER))
+
     def getVersion(self):
         return rfc5280.Version(self.versionValue).subtype(
             explicitTag=tag.Tag(tag.tagClassContext, tag.tagFormatSimple, 0)
@@ -838,7 +927,12 @@ class Certificate:
         certificate["tbsCertificate"] = tbsCertificate
         certificate["signatureAlgorithm"] = signatureOID
         tbsDER = encoder.encode(tbsCertificate)
-        certificate["signature"] = self.issuerKey.sign(tbsDER, hashAlgorithm)
+        if self.signature == "mtcProof":
+            certificate["signature"] = self.getMTCProof(tbsDER)
+        elif self.signature == "unsigned":
+            certificate["signature"] = univ.BitString(())
+        else:
+            certificate["signature"] = self.issuerKey.sign(tbsDER, hashAlgorithm)
         return encoder.encode(certificate)
 
     def toPEM(self):

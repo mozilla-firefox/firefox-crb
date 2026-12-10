@@ -31,6 +31,8 @@ secp521r1: an ECC key on the curve secp521r1
 mldsa44: an ML-DSA-44 key
 mldsa65: an ML-DSA-65 key
 mldsa87: an ML-DSA-87 key
+mldsa44:<label>, mldsa65:<label>, mldsa87:<label>: an ML-DSA key of the
+    given parameter set, distinct for each label
 """
 
 import base64
@@ -965,34 +967,29 @@ class MLDSAKey:
     certificate signed by one of these keys does change the
     signature."""
 
-    # These seeds are arbitrary. They are the SHA-256 hashes of the
-    # corresponding key specifications.
-    mldsa44Seed = "5819dabdbff9b71586dabcaf20ec6ecfd66b0d1242fc327574071b320651014c"
-    mldsa65Seed = "d7a4bfd7b8e930a2d9fcea5b3a44ba23e3fffe57fd5e13a4a7fbf06730c64c8e"
-    mldsa87Seed = "7d2c69db079773fbe5b90b2431e36299c4e1bb5ac5664913f49eb24932d35ccd"
-
     def __init__(self, specification):
         try:
             from cryptography.hazmat.primitives.asymmetric import mldsa
         except ImportError:
             raise UnavailableMLDSAImplementationError(specification)
 
-        if specification == "mldsa44":
-            seed = self.mldsa44Seed
+        parameterSet = specification.split(":")[0]
+        if parameterSet == "mldsa44":
             self.keyOID = mlDsa44
             keyType = mldsa.MLDSA44PrivateKey
-        elif specification == "mldsa65":
-            seed = self.mldsa65Seed
+        elif parameterSet == "mldsa65":
             self.keyOID = mlDsa65
             keyType = mldsa.MLDSA65PrivateKey
-        elif specification == "mldsa87":
-            seed = self.mldsa87Seed
+        elif parameterSet == "mldsa87":
             self.keyOID = mlDsa87
             keyType = mldsa.MLDSA87PrivateKey
         else:
             raise UnknownKeySpecificationError(specification)
 
-        self.key = keyType.from_seed_bytes(binascii.unhexlify(seed))
+        # The seed is arbitrary. It is the SHA-256 hash of the key
+        # specification.
+        seed = hashlib.sha256(specification.encode()).digest()
+        self.key = keyType.from_seed_bytes(seed)
 
     def toDER(self):
         """Returns this key as a PKCS #8 private key info. The private
@@ -1028,6 +1025,12 @@ class MLDSAKey:
         )
         return spki
 
+    def signRaw(self, data):
+        """Returns the bytes of a signature by this key over the
+        specified data, using the pure variant of ML-DSA with an empty
+        context string."""
+        return self.key.sign(data)
+
     def sign(self, data, _hashAlgorithm):
         """Returns a hexified bit string representing a
         signature by this key over the specified data.
@@ -1035,7 +1038,7 @@ class MLDSAKey:
         # ML-DSA doesn't hash its input separately, so the hash algorithm is
         # unused. RFC 9881 signatures use the pure variant of ML-DSA
         # with an empty context string.
-        return byteStringToHexifiedBitString(self.key.sign(data))
+        return byteStringToHexifiedBitString(self.signRaw(data))
 
 
 def keyFromSpecification(specification):
