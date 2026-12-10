@@ -3964,6 +3964,9 @@ pref("browser.ipProtection.features.autoStart", false);
 pref("browser.ipProtection.autoStartEnabled", false);
 pref("browser.ipProtection.autoStartPrivateEnabled", false);
 pref("browser.ipProtection.autoRestoreEnabled", false);
+// Prefs to track the user's interactions with the autostart prompt in the VPN panel
+pref("browser.ipProtection.autoStartPromptAccepted", false);
+pref("browser.ipProtection.autoStartPromptDismissed", false);
 // Pref to track whether the user has turned IP protection on
 pref("browser.ipProtection.userEnabled", false);
 // Pref to track the number of times the user has enabled IP protection (max 3)
