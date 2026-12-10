@@ -3008,7 +3008,7 @@ class CallEntry extends Entry {
 FunctionEntry = class FunctionEntry extends CallEntry {
   static parseSchema(root, schema, path) {
     // When not in DEBUG mode, we just need to know *if* this returns.
-    /** @type {boolean|object} */
+    /** @type {boolean|{ type: Type, optional: boolean, name: string }} */
     let returns = !!schema.returns;
     if (DEBUG && "returns" in schema) {
       returns = {
