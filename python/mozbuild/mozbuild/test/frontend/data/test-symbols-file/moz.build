@@ -10,3 +10,4 @@ def SharedLibrary(name):
 
 SharedLibrary("foo")
 SYMBOLS_FILE = "foo.symbols"
+DEFINES["FOO"] = True
