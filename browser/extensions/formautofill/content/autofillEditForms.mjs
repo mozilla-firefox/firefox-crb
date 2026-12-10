@@ -108,6 +108,11 @@ class EditAutofillForm {
 
 export class EditCreditCard extends EditAutofillForm {
   /**
+   * The longest label the form accepts, in code points.
+   */
+  static MAX_LABEL_LENGTH = 25;
+
+  /**
    * @param {HTMLElement[]} elements
    * @param {object} record with a decrypted cc-number
    * @param {object} addresses in an object with guid keys for the billing address picker.
@@ -126,12 +131,16 @@ export class EditCreditCard extends EditAutofillForm {
       securityCode: this._elements.form.querySelector("#cc-csc"),
       securityCodeContainer:
         this._elements.form.querySelector("#cc-csc-container"),
+      label: this._elements.form.querySelector("#cc-label"),
+      labelContainer: this._elements.form.querySelector("#cc-label-container"),
+      labelError: this._elements.form.querySelector("#cc-label-error"),
       billingAddress: this._elements.form.querySelector("#billingAddressGUID"),
       billingAddressRow:
         this._elements.form.querySelector(".billingAddressRow"),
     });
 
     this.#setupSecurityCodeField();
+    this.#setupLabelField();
     this.attachEventListeners();
     this.loadRecord(record, addresses);
   }
@@ -158,6 +167,66 @@ export class EditCreditCard extends EditAutofillForm {
       securityCode.inputEl.maxLength = 4;
     });
     this.#updateSecurityCodeLabel();
+  }
+
+  /**
+   * The label field is only offered while labels are available. Take it
+   * out of the form otherwise, so that saving leaves a stored label alone.
+   */
+  #setupLabelField() {
+    if (!lazy.FormAutofill.isCreditCardLabelAvailable) {
+      this._elements.labelContainer.remove();
+      this._elements.label = null;
+    }
+  }
+
+  /**
+   * Whether the label is too long to save.
+   *
+   * @returns {boolean}
+   */
+  get hasInvalidLabel() {
+    const label = this._elements.label;
+    return (
+      !!label &&
+      Array.from(label.value.trim()).length > EditCreditCard.MAX_LABEL_LENGTH
+    );
+  }
+
+  /**
+   * Show the label field's error while the label is too long, and clear
+   * it otherwise.
+   */
+  updateLabelValidity() {
+    const invalid = this.hasInvalidLabel;
+    const { label, labelError } = this._elements;
+    if (!label) {
+      return;
+    }
+    label.toggleAttribute("invalid", invalid);
+    // The inner input is not there until the field has rendered.
+    label.updateComplete.then(() => {
+      label.inputEl.ariaInvalid = this.hasInvalidLabel ? "true" : null;
+    });
+    if (label.inputEl) {
+      label.inputEl.ariaInvalid = invalid ? "true" : null;
+    }
+    if (invalid == labelError.hasAttribute("data-l10n-id")) {
+      return;
+    }
+    if (invalid) {
+      document.l10n.setAttributes(labelError, "autofill-card-label-too-long", {
+        max: EditCreditCard.MAX_LABEL_LENGTH,
+      });
+    } else {
+      labelError.removeAttribute("data-l10n-id");
+      labelError.textContent = "";
+    }
+    // The dialog is sized to its content, which changes once the error text
+    // is in.
+    document.l10n
+      .translateElements([labelError])
+      .then(() => window.resizeDialog?.());
   }
 
   /**
@@ -197,6 +266,7 @@ export class EditCreditCard extends EditAutofillForm {
       // elements have finished updating.
       this.#applySelectValues(record);
       this.#updateSecurityCodeLabel();
+      this.updateLabelValidity();
     }
   }
 
@@ -334,6 +404,9 @@ export class EditCreditCard extends EditAutofillForm {
     if (event.target == this._elements.ccNumber) {
       this.#updateSecurityCodeLabel();
     }
+    if (event.target == this._elements.label) {
+      this.updateLabelValidity();
+    }
   }
 
   /**
@@ -382,7 +455,8 @@ export class EditCreditCard extends EditAutofillForm {
       firstInvalidField.inputEl.reportValidity();
       return false;
     }
-    return true;
+    this.updateLabelValidity();
+    return !this.hasInvalidLabel;
   }
 
   updateCustomValidity(field) {
