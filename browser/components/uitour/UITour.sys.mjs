@@ -526,7 +526,8 @@ export var UITour = {
         lazy.AIWindow.launchWindow(
           browser,
           false,
-          data.entrypoint ? `bedrock-${data.entrypoint}` : "bedrock"
+          data.entrypoint ? `bedrock-${data.entrypoint}` : "bedrock",
+          { where: "current" }
         ).then(success => {
           if (!success) {
             lazy.log.warn(
