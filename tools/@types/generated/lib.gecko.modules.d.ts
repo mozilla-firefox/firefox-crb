@@ -1546,6 +1546,7 @@ export interface Modules {
   "resource://testing-common/GeolocationTestUtils.sys.mjs": typeof import("resource://testing-common/GeolocationTestUtils.sys.mjs"),
   "resource://testing-common/HandlerServiceTestUtils.sys.mjs": typeof import("resource://testing-common/HandlerServiceTestUtils.sys.mjs"),
   "resource://testing-common/ImageTestUtils.sys.mjs": typeof import("resource://testing-common/ImageTestUtils.sys.mjs"),
+  "resource://testing-common/IntegrationTestUtils.sys.mjs": typeof import("resource://testing-common/IntegrationTestUtils.sys.mjs"),
   "resource://testing-common/JSObjectsTestUtils.sys.mjs": typeof import("resource://testing-common/JSObjectsTestUtils.sys.mjs"),
   "resource://testing-common/LangPackMatcherTestUtils.sys.mjs": typeof import("resource://testing-common/LangPackMatcherTestUtils.sys.mjs"),
   "resource://testing-common/LoginTestUtils.sys.mjs": typeof import("resource://testing-common/LoginTestUtils.sys.mjs"),
