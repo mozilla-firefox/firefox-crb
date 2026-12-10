@@ -502,7 +502,9 @@ export var ExtensionStorage = {
    * @returns {object}
    */
   deserializeForContext(context, items) {
-    let result = new context.cloneScope.Object();
+    let result = new /** @type {Sandbox|Window} */ (
+      context.cloneScope
+    ).Object();
     for (let [key, value] of Object.entries(items)) {
       if (
         value &&
