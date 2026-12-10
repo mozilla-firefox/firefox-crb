@@ -127,3 +127,51 @@ add_task(async function test_network_partition_key() {
     "The policy is not used from another container"
   );
 });
+
+add_task(async function test_clear_data() {
+  let nel = new NetworkErrorLogging();
+
+  await registerPolicy(nel, "example.com");
+  await registerPolicy(nel, "sub.example.com");
+  Services.obs.notifyObservers(null, "reporting:purge-host", "example.com");
+  ok(!(await reportFor(nel, makeURL("example.com"))), "purge-host");
+  ok(
+    !(await reportFor(nel, makeURL("sub.example.com"))),
+    "purge-host clears subdomains"
+  );
+
+  await registerPolicy(
+    nel,
+    "sub.example.com",
+    {},
+    {
+      topLevel: "https://other.test/",
+    }
+  );
+  Services.obs.notifyObservers(null, "reporting:purge-host", "other.test");
+  ok(
+    !(await reportFor(nel, makeURL("sub.example.com"), {
+      topLevel: "https://other.test/",
+    })),
+    "purge-host clears policies partitioned under the host"
+  );
+
+  await registerPolicy(nel, "example.com");
+  await registerPolicy(nel, "example.com", {}, { userContextId: 2 });
+  Services.obs.notifyObservers(
+    null,
+    "clear-origin-attributes-data",
+    JSON.stringify({ userContextId: 2 })
+  );
+  ok(
+    !(await reportFor(nel, makeURL("example.com"), { userContextId: 2 })),
+    "clear-origin-attributes-data clears matching policies"
+  );
+  ok(
+    await reportFor(nel, makeURL("example.com")),
+    "clear-origin-attributes-data keeps other policies"
+  );
+
+  Services.obs.notifyObservers(null, "reporting:purge-all");
+  ok(!(await reportFor(nel, makeURL("example.com"))), "purge-all");
+});
