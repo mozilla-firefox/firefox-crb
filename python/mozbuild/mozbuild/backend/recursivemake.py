@@ -131,6 +131,24 @@ COMPILE_TARGETS_PER_FLAGS = {
     WasmFlags: ("pre-compile", "target", "target-objects"),
 }
 
+_MAKEFILE_HEADER = (
+    "# THIS FILE WAS AUTOMATICALLY GENERATED. DO NOT MODIFY BY HAND.\n",
+    "DEPTH := @DEPTH@\n",
+    "topobjdir := @topobjdir@\n",
+    "topsrcdir := @top_srcdir@\n",
+    "srcdir := @srcdir@\n",
+    "srcdir_rel := @srcdir_rel@\n",
+    "relativesrcdir := @relativesrcdir@\n",
+    "include $(DEPTH)/config/autoconf.mk\n",
+)
+
+_MAKEFILE_FOOTER = (
+    # Empty line to avoid failures when last line in Makefile.in ends
+    # with a backslash.
+    "\n",
+    "include $(topsrcdir)/config/recurse.mk\n",
+)
+
 
 def make_quote(s):
     return s.replace("#", r"\#").replace("$", "$$")
@@ -2374,24 +2392,22 @@ class RecursiveMakeBackend(MakeBackend):
         When the stub argument is True, no source file is used, and a stub
         makefile with the default header and footer only is created.
         """
-        with self._get_preprocessor(obj) as pp:
-            pp.handleLine(
-                "# THIS FILE WAS AUTOMATICALLY GENERATED. DO NOT MODIFY BY HAND.\n"
+        if stub:
+            paths = self._substitution_paths(obj)
+            content = re.sub(
+                r"@(\w+)@",
+                lambda m: paths.get(m.group(1), m.group(0)),
+                "".join(_MAKEFILE_HEADER + _MAKEFILE_FOOTER),
             )
-            pp.handleLine("DEPTH := @DEPTH@\n")
-            pp.handleLine("topobjdir := @topobjdir@\n")
-            pp.handleLine("topsrcdir := @top_srcdir@\n")
-            pp.handleLine("srcdir := @srcdir@\n")
-            pp.handleLine("srcdir_rel := @srcdir_rel@\n")
-            pp.handleLine("relativesrcdir := @relativesrcdir@\n")
-            pp.handleLine("include $(DEPTH)/config/autoconf.mk\n")
-            if not stub:
+            with self._write_file(obj.output_path) as fh:
+                fh.write(content)
+        else:
+            with self._get_preprocessor(obj) as pp:
+                for line in _MAKEFILE_HEADER:
+                    pp.handleLine(line)
                 pp.do_include(obj.input_path)
-            # Empty line to avoid failures when last line in Makefile.in ends
-            # with a backslash.
-            pp.handleLine("\n")
-            pp.handleLine("include $(topsrcdir)/config/recurse.mk\n")
-        if not stub:
+                for line in _MAKEFILE_FOOTER:
+                    pp.handleLine(line)
             # Adding the Makefile.in here has the desired side-effect
             # that if the Makefile.in disappears, this will force
             # moz.build traversal. This means that when we remove empty
