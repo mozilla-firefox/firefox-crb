@@ -33,14 +33,14 @@ use xpcom::interfaces::{nsIObserverService, nsISupports};
 mod backend_android;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod backend_macos;
-#[cfg(all(target_os = "windows", not(target_arch = "aarch64")))]
+#[cfg(target_os = "windows")]
 mod backend_windows;
 
 #[cfg(target_os = "android")]
 use crate::backend_android::Backend;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 use crate::backend_macos::Backend;
-#[cfg(all(target_os = "windows", not(target_arch = "aarch64")))]
+#[cfg(target_os = "windows")]
 use crate::backend_windows::Backend;
 
 extern "C" {

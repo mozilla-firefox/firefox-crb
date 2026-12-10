@@ -135,7 +135,7 @@ gecko-trace = { path = "../../../components/gecko-trace" }
 sitecategories = { path = "../../../components/sitecategories" }
 gkrust-uniffi-components = { path = "../../../components/uniffi-bindgen-gecko-js/components/", features = ["xpcom", "mozbuild"] }
 
-[target.'cfg(any(target_os = "android", target_os = "macos", target_os = "ios", all(target_os = "windows", not(target_arch = "aarch64"))))'.dependencies]
+[target.'cfg(any(target_os = "android", target_os = "macos", target_os = "ios", target_os = "windows"))'.dependencies]
 osclientcerts = { path = "../../../../security/manager/ssl/osclientcerts" }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
