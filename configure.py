@@ -287,6 +287,7 @@ def config_status(config, execute=True):
                     """
                 if __name__ == '__main__':
                     import gc
+                    gc.disable()
                     from mozbuild.config_status import config_status
                     args = dict([(name, globals()[name]) for name in __all__])
                     config_status(**args)
@@ -375,6 +376,7 @@ def _activate_build_virtualenv():
 
 
 if __name__ == "__main__":
+    gc.disable()
     ret = main(sys.argv)
     gc.freeze()
     sys.exit(ret)
