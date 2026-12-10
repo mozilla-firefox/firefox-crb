@@ -7,6 +7,14 @@ subsuite = "try"
 
 ["test_chooser.py"]
 
+["test_cost_reference.py"]
+
+["test_cost_report.py"]
+
+["test_costs.py"]
+
+["test_disk_costs.py"]
+
 ["test_fuzzy.py"]
 
 ["test_mozharness_integration.py"]

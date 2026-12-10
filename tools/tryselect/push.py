@@ -167,7 +167,9 @@ def check_test_verify_paths(labels, env):
         sys.exit(1)
 
 
-def generate_try_task_config(method, labels, params=None, routes=None):
+def generate_try_task_config(
+    method, labels, params=None, routes=None, *, check_push_size=True
+):
     params = params or {}
 
     # The user has explicitly requested a set of jobs, so run them all
@@ -199,7 +201,11 @@ def generate_try_task_config(method, labels, params=None, routes=None):
         num_tasks = sum(rebuild.get(label, 1) for label in labels)
     else:
         num_tasks = len(labels) * rebuild
-    if "priority" not in try_config and num_tasks > LARGE_PUSH_THRESHOLD:
+    if (
+        check_push_size
+        and "priority" not in try_config
+        and num_tasks > LARGE_PUSH_THRESHOLD
+    ):
         print(LARGE_PUSH_WARNING.format(num_tasks))
         while True:
             answer = input("Would you like to proceed anyway? [Y/n]: ").lower()

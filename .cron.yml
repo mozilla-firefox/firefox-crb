@@ -527,6 +527,16 @@ jobs:
       when:
           - {hour: 3, minute: 0}
 
+    - name: try-cost-reference
+      job:
+          type: decision-task
+          treeherder-symbol: TryCost
+          target-tasks-method: try-cost-reference
+      run-on-projects:
+          - mozilla-central
+      when:
+          - {hour: 7, minute: 30}
+
     - name: run-missing-tests
       job:
           type: trigger-action

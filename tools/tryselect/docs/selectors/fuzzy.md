@@ -83,6 +83,47 @@ convenience feature for the case where you are only selecting a single task. Thi
 turned off as soon as you *lock in* a selection with `Right-Click`, `Tab` or `Ctrl-A`.
 :::
 
+## Listing VM costs
+
+Use `--list-costs` to print a VM breakdown for a selection without submitting it to Try.
+
+```sh
+./mach try fuzzy --list-costs -q '^build-linux64/opt$'
+```
+
+The preview generates a final Try taskgraph locally, including automatically
+scheduled checks. It checks Taskcluster for reusable tasks and counts one run
+per new task. Generating this graph loads test manifest timings and checks
+current Taskcluster indexes, so it can take longer than selecting tasks.
+Estimated VM counts are split evenly across each pool's configured VM sizes.
+Cloud rates are seven-day public Spot averages across regions.
+Verified MDC1 hardware pools show an hourly rate
+per device from the published fleet cost model for the current UTC year.
+Hardware rates appear as TBD when the device type or rate is unavailable.
+Tasks with undetermined VM types or unknown cloud hourly rates appear separately.
+
+Add `--with-estimate y` to show the best effort cost estimate followed by a row
+for each task expected to run. Use `--with-estimate` to
+choose whether to show the breakdown after the estimates print, or use
+`--with-estimate n` for the summary alone. In non-interactive runs, the bare
+flag prints the summary alone. Put any test paths before a bare
+`--with-estimate`. Mach matches exact task labels and worker pools against the
+[weekly Firefox CI duration reference](https://safxciinspectordata.blob.core.windows.net/reference-data/task-durations/latest.json).
+The reference is built from completed Try and Autoland runs in the
+[public Firefox CI worker-data artifacts](https://github.com/mozilla-platform-ops/relops-ci-inspector#task-duration-reference).
+Mach sums historical runtimes across tasks and shows how many tasks have
+runtime data. It reports cloud compute and hardware time separately. Pools
+with unclassified infrastructure contribute to undetermined worker time.
+Mach multiplies
+the historical average task runtime by the hardware rate or the mean hourly
+rate of the pool's configured cloud VM sizes. A task with missing runtime or rate data
+has an unknown cost and is excluded from the total. The preview reports
+how many new tasks it could price.
+
+```sh
+./mach try fuzzy --list-costs --with-estimate y -q '^build-linux64/opt$'
+```
+
 ## Writing Queries
 
 Queries are built from a series of terms, each separated by a space. Terms are logically joined by
@@ -402,3 +443,30 @@ man fzf
 ```
 
 [fzf]: https://github.com/junegunn/fzf
+
+### Try cost reference during the Taskcluster rollout
+
+Mach uses the current Azure Blob reference by default. To test the Taskcluster
+reference, set `MACH_TRY_COST_REFERENCE=taskcluster` for a command or export it
+for the shell. Set the variable to `azure` or unset it to return to the
+Azure reference.
+
+```sh
+MACH_TRY_COST_REFERENCE=taskcluster ./mach cost estimate -q '^build-linux64/opt$'
+MACH_TRY_COST_REFERENCE=taskcluster ./mach cost report REVISION --details
+```
+
+The daily mozilla-central job publishes public artifacts with Firefox CI's
+default one-year expiration. Estimates use Spot prices from the most recent
+seven UTC days, recent disk prices, and 30 days of available completed-task
+history. Reports use the price and worker-pool snapshots for the UTC date the
+run started. Dates before the first Taskcluster publication require the Azure
+reference. Wait for seven daily publications before comparing full seven-day
+averages.
+
+A Try test can select the publisher task with
+`./mach try fuzzy --full -q '^source-test-file-metadata-try-cost-reference$'`.
+Set `MACH_TRY_COST_TASKCLUSTER_INDEX` to
+`gecko.v2.try.revision.FULL_TRY_REVISION.source.try-cost-reference` to read
+that publication with the Taskcluster switch. The Try artifacts expire after
+28 days.

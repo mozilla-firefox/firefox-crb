@@ -4,10 +4,17 @@
 
 
 import sys
+from argparse import SUPPRESS
+from copy import deepcopy
 from pathlib import PurePath
 
 from ..cli import BaseTryParser
-from ..push import check_working_directory, generate_try_task_config, push_to_try
+from ..push import (
+    check_working_directory,
+    generate_try_task_config,
+    push_to_try,
+    task_labels_from_try_config,
+)
 from ..tasks import filter_tasks_by_paths, filter_tasks_by_worker_type, generate_tasks
 from ..util.fzf import (
     FZF_NOT_FOUND,
@@ -21,6 +28,7 @@ from ..util.fzf import (
 
 class FuzzyParser(BaseTryParser):
     name = "fuzzy"
+    cost_preview = False
     arguments = [
         [
             ["-q", "--query"],
@@ -94,6 +102,56 @@ class FuzzyParser(BaseTryParser):
             },
         ],
         [
+            ["--list-costs"],
+            {
+                "action": "store_true",
+                "help": "Show VM types and hourly rates for tasks expected to run "
+                "after reuse, without submitting to Try.",
+            },
+        ],
+        [
+            ["--show-estimates"],
+            {
+                "action": "store_true",
+                "help": "Show estimated cost and time before a Try push, with choices to "
+                "review or apply optimization, see task estimates, continue, or exit.",
+            },
+        ],
+        [
+            ["--optimize-cost"],
+            {
+                "nargs": "?",
+                "action": "append",
+                "const": "standard",
+                "metavar": "tier1-only",
+                "help": "Suggest test drops outside default Autoland coverage and "
+                "estimate their savings. Use tier1-only "
+                "to keep only Tier 1 jobs and their required dependencies.",
+            },
+        ],
+        [
+            ["-y", "--yes"],
+            {
+                "action": "store_true",
+                "help": "Push without the cost menu. With --show-estimates, keep the "
+                "original selection. With --optimize-cost, apply the suggested drops.",
+            },
+        ],
+        [
+            ["--accept-optimization"],
+            {"action": "store_true", "help": SUPPRESS},
+        ],
+        [
+            ["--with-estimate"],
+            {
+                "nargs": "?",
+                "const": True,
+                "choices": ("y", "n"),
+                "help": "With --list-costs, show a best effort cost estimate "
+                "with (y) or without (n) a task breakdown. With no value, ask after the summary.",
+            },
+        ],
+        [
             ["--show-chunk-numbers"],
             {
                 "action": "store_true",
@@ -125,6 +183,78 @@ class FuzzyParser(BaseTryParser):
         "worker-overrides",
     ]
 
+    def validate(self, args):
+        optimization = getattr(args, "optimize_cost", None)
+        if getattr(args, "accept_optimization", False) and not optimization:
+            self.error("--accept-optimization requires --optimize-cost")
+        if getattr(args, "yes", False) and not (args.show_estimates or optimization):
+            self.error("-y/--yes requires --show-estimates or --optimize-cost")
+        if args.list_costs and optimization and not self.cost_preview:
+            self.error("--optimize-cost cannot be combined with --list-costs")
+        if optimization:
+            modes = []
+            paths = []
+            for value in optimization:
+                if value == "agentic":
+                    self.error("--optimize-cost agentic is deferred to Phase 2")
+                if value in ("standard", "tier1-only"):
+                    modes.append(value)
+                else:
+                    paths.append(value)
+            args.paths = paths + args.paths
+            args.optimize_cost = modes or ["standard"]
+        if not args.list_costs and args.with_estimate is not None:
+            self.error("--with-estimate requires --list-costs")
+        super().validate(args)
+
+
+class CostEstimateParser(FuzzyParser):
+    name = "cost estimate"
+    cost_preview = True
+    common_groups = ["task", "preset"]
+    arguments = [
+        (flags, options)
+        for flags, options in FuzzyParser.arguments
+        if flags[0]
+        not in (
+            "--list-costs",
+            "--with-estimate",
+            "--show-estimates",
+            "-y",
+            "--accept-optimization",
+        )
+    ]
+
+    def __init__(self):
+        super().__init__()
+        self.set_defaults(list_costs=True)
+        output = self.add_mutually_exclusive_group()
+        output.add_argument(
+            "--with-estimate",
+            nargs="?",
+            const="y",
+            default=SUPPRESS,
+            choices=("y", "n"),
+            help="Show the estimate with (y) or without (n) per-task details. "
+            "Defaults to y, including when the flag is given without a value.",
+        )
+        output.add_argument(
+            "--details",
+            dest="with_estimate",
+            action="store_const",
+            const="y",
+            default=SUPPRESS,
+            help="Show the per-task cost breakdown",
+        )
+        output.add_argument(
+            "--rates-only",
+            dest="with_estimate",
+            action="store_const",
+            const=None,
+            default=SUPPRESS,
+            help="List VM and device hourly rates for the selection",
+        )
+
 
 def run(
     metrics,
@@ -148,8 +278,35 @@ def run(
     push_to_vcs=False,
     show_chunk_numbers=False,
     new_test_config=False,
+    list_costs=False,
+    with_estimate=None,
+    allow_cost_prompt=False,
+    optimize_cost=False,
+    show_estimates=False,
+    yes=False,
+    accept_optimization=False,
     **kwargs,
 ):
+    push = not (stage_changes or dry_run or write_task_config or list_costs)
+    before_push = (show_estimates or optimize_cost) and not list_costs
+    automatic = yes or accept_optimization
+    if show_estimates and not push:
+        print("--show-estimates requires a Try push.", file=sys.stderr)
+        return 1
+    if optimize_cost and list_costs and with_estimate is None:
+        print("--rates-only cannot be combined with --optimize-cost.", file=sys.stderr)
+        return 1
+    if before_push and not push:
+        print("--optimize-cost requires a Try push.", file=sys.stderr)
+        return 1
+    if before_push and not (allow_cost_prompt or automatic):
+        flag = "--show-estimates" if show_estimates else "--optimize-cost"
+        print(
+            f"{flag} requires an interactive Try push. Use --yes to continue automatically.",
+            file=sys.stderr,
+        )
+        return 1
+
     metrics.mach_try.fzf_bootstrap_duration.start()
     from gecko_taskgraph.target_tasks import filter_by_uncommon_try_tasks
 
@@ -160,7 +317,6 @@ def run(
         print(FZF_NOT_FOUND)
         return 1
 
-    push = not stage_changes and not dry_run and not write_task_config
     check_working_directory(push)
 
     target_tasks_method = None
@@ -281,11 +437,54 @@ def run(
     if args:
         msg = "{} {}".format(msg, "&".join(args))
 
+    modes = (
+        (optimize_cost,)
+        if isinstance(optimize_cost, (str, bool))
+        else optimize_cost or ()
+    )
+    if before_push:
+        from ..costs import show_costs
+
+        preview_config = generate_try_task_config(
+            "fuzzy", selected, params=deepcopy(try_config_params), check_push_size=False
+        )
+        if show_costs(
+            parameters,
+            preview_config,
+            "n",
+            before_push=True,
+            show_estimates=show_estimates,
+            continue_after_estimate=show_estimates and automatic and not optimize_cost,
+            accept_optimization=automatic and bool(optimize_cost),
+            tier1_only="tier1-only" in modes,
+        ):
+            return 1
+        selected = task_labels_from_try_config(preview_config)
+
     metrics.mach_try.task_config_generation_duration.start()
     try_task_config = generate_try_task_config(
-        "fuzzy", selected, params=try_config_params
+        "fuzzy", selected, params=try_config_params, check_push_size=not list_costs
     )
     metrics.mach_try.task_config_generation_duration.stop()
+
+    if list_costs:
+        from ..costs import show_costs
+
+        if optimize_cost:
+            return show_costs(
+                parameters,
+                try_task_config,
+                with_estimate,
+                allow_cost_prompt=allow_cost_prompt,
+                optimize=True,
+                tier1_only="tier1-only" in modes,
+            )
+        return show_costs(
+            parameters,
+            try_task_config,
+            with_estimate,
+            allow_cost_prompt=allow_cost_prompt,
+        )
 
     return push_to_try(
         "fuzzy",

@@ -6,17 +6,82 @@ import functools
 import os
 import re
 import sys
+import tarfile
 from collections.abc import Mapping
+from contextlib import ExitStack
+from tempfile import SpooledTemporaryFile
 from urllib.parse import quote, urlencode, urlunparse
 
 import requests
 import requests_unixsocket
+from taskgraph.util import docker as taskgraph_docker
 from taskgraph.util import json
+from taskgraph.util.archive import TarInfo
+from taskgraph.util.vcs import get_repository
 from taskgraph.util.yaml import load_yaml
 
 from .. import GECKO
 
 IMAGE_DIR = os.path.join(GECKO, "taskcluster", "docker")
+
+
+@functools.cache
+def _executable_source_files(topsrcdir):
+    repo = get_repository(topsrcdir)
+    if repo.tool == "git":
+        result = repo.run("ls-files", "--stage", "-z", errors="surrogateescape")
+        return {
+            path
+            for row in result.split("\0")
+            if row.startswith("100755 ")
+            for metadata, path in [row.split("\t", 1)]
+            if metadata.endswith(" 0")
+        }
+    result = repo.run("files", "-T", r"{flags}\t{path}\0")
+    return {row[2:] for row in result.split("\0") if row.startswith("x\t")}
+
+
+def generate_context_hash(topsrcdir, context_path, args):
+    if sys.platform != "win32":
+        return taskgraph_docker.generate_context_hash(topsrcdir, context_path, args)
+
+    executable = _executable_source_files(topsrcdir)
+    bundled_executables = {"run-task/run-task", "run-task/fetch-content"}
+    context_path = context_path.replace("\\", "/")
+    writer = taskgraph_docker.HashingWriter(taskgraph_docker.VoidWriter())
+    # Windows paths and stat modes differ from the Linux decision task's archive.
+    with SpooledTemporaryFile(max_size=8 * 1024 * 1024) as native, ExitStack() as stack:
+        taskgraph_docker.stream_context_tar(topsrcdir, context_path, native, args)
+        native.seek(0)
+        source = stack.enter_context(tarfile.open(fileobj=native, mode="r:"))
+        target = stack.enter_context(
+            tarfile.open(name="", mode="w", fileobj=writer, format=tarfile.GNU_FORMAT)
+        )
+        entries = {entry.name.replace("\\", "/"): entry for entry in source}
+        for name, entry in sorted(entries.items()):
+            if (
+                name in taskgraph_docker.RUN_TASK_FILES
+                and name not in bundled_executables
+            ):
+                relative = os.path.relpath(
+                    taskgraph_docker.RUN_TASK_FILES[name], topsrcdir
+                ).replace("\\", "/")
+            elif name.startswith("topsrcdir/"):
+                relative = name[len("topsrcdir/") :]
+            else:
+                relative = f"{context_path}/{name}"
+
+            info = TarInfo(name)
+            info.mode = 0o644
+            if name != "Dockerfile" and (
+                relative in executable or name in bundled_executables
+            ):
+                info.mode = 0o755
+            info.size = entry.size
+            info.mtime = entry.mtime
+            with source.extractfile(entry) as contents:
+                target.addfile(info, contents)
+    return writer.hexdigest()
 
 
 def docker_url(path, **kwargs):
@@ -174,8 +239,8 @@ def parse_volumes(image):
     path = image_path(image)
 
     with open(os.path.join(path, "Dockerfile"), "rb") as fh:
-        for line in fh:
-            line = line.strip()
+        for raw_line in fh:
+            line = raw_line.strip()
             # We assume VOLUME definitions don't use ARGS.
             if not line.startswith(b"VOLUME "):
                 continue

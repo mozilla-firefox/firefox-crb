@@ -12,10 +12,11 @@ import mozpack.path as mozpath
 import taskgraph
 from taskgraph.transforms.base import TransformSequence
 from taskgraph.util import json
-from taskgraph.util.docker import create_context_tar, generate_context_hash
+from taskgraph.util.docker import create_context_tar
 from taskgraph.util.schema import Schema
 
 from gecko_taskgraph.util.docker import (
+    generate_context_hash,
     image_path,
 )
 

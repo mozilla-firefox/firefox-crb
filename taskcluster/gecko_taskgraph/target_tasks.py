@@ -1993,6 +1993,11 @@ def target_tasks_weekly_test_info(full_task_graph, parameters, graph_config):
     return ["source-test-file-metadata-test-info-all"]
 
 
+@register_target_task("try-cost-reference")
+def target_tasks_try_cost_reference(full_task_graph, parameters, graph_config):
+    return ["source-test-file-metadata-try-cost-reference"]
+
+
 @register_target_task("test-info-timings-periodic")
 def target_tasks_test_info_timings_periodic(full_task_graph, parameters, graph_config):
     return [

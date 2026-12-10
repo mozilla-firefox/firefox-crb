@@ -9,7 +9,7 @@ import importlib
 import os
 import sys
 
-from mach.decorators import Command, SubCommand
+from mach.decorators import Command, CommandArgument, SubCommand
 from mach.util import get_state_dir
 
 from tryselect import TRYSELECT_METRICS_PATH
@@ -31,6 +31,12 @@ class get_parser:
     def __call__(self):
         mod = importlib.import_module(f"tryselect.selectors.{self.selector}")
         return getattr(mod, f"{self.selector.capitalize()}Parser")()
+
+
+def cost_estimate_parser():
+    from tryselect.selectors.fuzzy import CostEstimateParser
+
+    return CostEstimateParser()
 
 
 def generic_parser():
@@ -96,7 +102,7 @@ def fuzzy_preset_for_perf(parser, name, preset):
 
 
 def handle_presets(
-    command_context, preset_action=None, save=None, preset=None, **kwargs
+    command_context, subcommand, preset_action=None, save=None, preset=None, **kwargs
 ):
     """Handle preset related arguments.
 
@@ -116,7 +122,6 @@ def handle_presets(
         sys.exit()
 
     parser = command_context._mach_context.handler.parser
-    subcommand = command_context._mach_context.handler.subcommand
     if "preset" not in parser.common_groups:
         return kwargs
 
@@ -189,15 +194,22 @@ def handle_try_params(command_context, **kwargs):
     return kwargs
 
 
-def run(command_context, **kwargs):
-    kwargs = handle_presets(command_context, **kwargs)
+def run(command_context, *, cost_preview=False, **kwargs):
+    subcommand = (
+        "fuzzy" if cost_preview else command_context._mach_context.handler.subcommand
+    )
+    kwargs = handle_presets(command_context, subcommand, **kwargs)
+
+    if cost_preview:
+        kwargs["list_costs"] = True
+        kwargs.setdefault("with_estimate", "y")
 
     if command_context._mach_context.handler.parser.task_configs:
         kwargs = handle_try_params(command_context, **kwargs)
 
-    mod = importlib.import_module(
-        f"tryselect.selectors.{command_context._mach_context.handler.subcommand}"
-    )
+    mod = importlib.import_module(f"tryselect.selectors.{subcommand}")
+    if subcommand == "fuzzy":
+        kwargs["allow_cost_prompt"] = command_context._mach_context.is_interactive
     result = mod.run(**kwargs, metrics=command_context.metrics)
 
     # NOTE: Selectors have a mixed return pattern (legacy design):
@@ -441,6 +453,121 @@ def try_empty(command_context, **kwargs):
     """
     init(command_context)
     return run(command_context, **kwargs)
+
+
+@Command(
+    "cost",
+    category="ci",
+    description="Estimate, optimize, and report Firefox Try costs",
+)
+def cost(command_context):
+    """Estimate, optimize, and report Firefox Try costs.
+
+    Preview a Try selection without pushing.
+      ./mach cost estimate -q '^build-linux64/opt$'
+      Checks Taskcluster for reusable dependencies. Shows estimated cost,
+      total worker time, elapsed time after task scheduling, and a per-task
+      breakdown for the work still needed. Elapsed time uses historical runtime
+      and available queue wait along the longest dependency chain. Disk
+      capacity uses the current worker configuration and public disk rates.
+
+    Review estimates before a Try push.
+      ./mach try fuzzy --show-estimates -q 'linux2404-64/opt mochitest-media'
+      Shows estimated cost and time, then offers choices to review
+      optimization, push the original selection, see per-task estimates,
+      exit, or apply the suggested drops and push. Add --yes to push the
+      original selection after showing the estimate.
+
+    Find tests you could drop before pushing.
+      ./mach cost estimate --optimize-cost -q 'linux2404-64/opt mochitest-media'
+      Suggests Tier 2 and Tier 3 tests outside default Autoland coverage.
+      Shows estimated savings including dependencies that would no longer be
+      needed. Review the list against your change. This preview does not push.
+      Add --optimize-cost to an interactive mach try fuzzy push to choose
+      whether to apply the suggested drops, keep the full selection, see why
+      tests would be dropped, or exit. Add --yes to apply the proposed drops
+      and submit the Try push without this menu.
+      Use --optimize-cost tier1-only to keep Tier 1 jobs and their required
+      dependencies, even when the original selection includes Autoland jobs.
+
+    Report the cost of an existing Try push.
+      ./mach cost report <try-revision>
+      Accepts a full or abbreviated Try revision or a quoted Treeherder Try
+      jobs URL for a push up to 28 days old in UTC. Some tasks can expire
+      sooner. The summary shows estimated cost, pricing coverage, and
+      scheduled runs, actual runs, and reruns. It groups worker time and
+      estimated cost by run status and task type.
+
+    Add --details to see which providers, worker pools, and runs drove the cost.
+      ./mach cost report <try-revision> --details
+      Cost by provider shows how many runs could be priced and their subtotal.
+      Individual runs are grouped by status and show the task name, run number,
+      worker pool, provider, region, VM type or hardware device, measured
+      runtime, and estimated cost where available. Cancel and retrigger action
+      tasks are grouped separately when present.
+      Cloud costs use daily public Spot and disk rates for the run date.
+      Disk capacity is estimated from the current worker configuration and
+      task runtime. Hardware costs use device rates. Unpriced runs show
+      "Not determined" and signing shows "Signing cost TBD".
+
+    Run ./mach cost <subcommand> --help for command options.
+    """
+    print(
+        "Use mach cost estimate to preview a selection "
+        "or mach cost report to analyze an existing push."
+    )
+    print("See mach cost help for examples and available commands.")
+    return 0
+
+
+@SubCommand(
+    "cost",
+    "estimate",
+    description="Estimate the cost of a local Try task selection",
+    parser=cost_estimate_parser,
+    virtualenv_name="try",
+    metrics_path=TRYSELECT_METRICS_PATH,
+)
+def cost_estimate(command_context, **kwargs):
+    init(command_context)
+    return run(command_context, cost_preview=True, **kwargs)
+
+
+_COST_REPORT_DETAILS_HELP = (
+    "Add provider subtotals and pricing coverage, grouped task actions, and "
+    "per-run rows by status with run number, worker pool, provider, region, "
+    "VM type or hardware device, measured runtime, and estimated cost."
+)
+
+
+@SubCommand(
+    "cost",
+    "report",
+    description="Report the estimated cost of an existing Try push from public data",
+    virtualenv_name="try",
+)
+@CommandArgument(
+    "revision", help="Try revision or Treeherder Try jobs URL up to 28 days old in UTC"
+)
+@CommandArgument("--details", action="store_true", help=_COST_REPORT_DETAILS_HELP)
+def cost_report(command_context, revision, details=False):
+    from tryselect.cost_report import run
+
+    return run(revision, details=details)
+
+
+@SubCommand(
+    "try",
+    "cost",
+    description="Report the estimated cost of an existing Try push from public data",
+    virtualenv_name="try",
+)
+@CommandArgument(
+    "revision", help="Try revision or Treeherder Try jobs URL up to 28 days old in UTC"
+)
+@CommandArgument("--details", action="store_true", help=_COST_REPORT_DETAILS_HELP)
+def try_cost(command_context, revision, details=False):
+    return cost_report(command_context, revision, details=details)
 
 
 @SubCommand(

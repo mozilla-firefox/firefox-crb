@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "source": "Release SRE: Cost Tracking - MDC1 CI Costs, page 1",
+  "model": "195-NUC fleet model",
+  "basis": "Annual fleet allocation divided by device count and calendar hours in the UTC year",
+  "usd_per_device_hour": {
+    "2026": {
+      "NUC": "0.176046715841",
+      "Moonshot": "0.064708166372",
+      "Mac Mini": "0.285260970866"
+    },
+    "2027": {
+      "NUC": "0.176046715841",
+      "Moonshot": "0.064708166372",
+      "Mac Mini": "0.285260970866"
+    },
+    "2028": {
+      "NUC": "0.165647914623",
+      "Moonshot": "0.061242302021",
+      "Mac Mini": "0.256182549759"
+    },
+    "2029": {
+      "NUC": "0.166101744526",
+      "Moonshot": "0.061410089150",
+      "Mac Mini": "0.256884419758"
+    }
+  }
+}

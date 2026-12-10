@@ -273,3 +273,20 @@ test-info-worker-data-periodic:
         command: >-
             source taskcluster/scripts/misc/source-test-common.sh &&
             ./mach test-info worker-data --output-dir /builds/worker/artifacts/
+
+try-cost-reference:
+    description: Publish public Firefox CI cost reference data
+    treeherder:
+        symbol: TryCost
+        tier: 2
+    index:
+        product: source
+        job-name: try-cost-reference
+        rank: build_date
+    worker:
+        max-run-time: 3600
+    run-on-projects: []
+    run:
+        using: run-task
+        cwd: '{checkout}'
+        command: PYTHONPATH=tools python3 -m tryselect.publish_cost_reference /builds/worker/artifacts
