@@ -5045,7 +5045,7 @@ class QuotaClient final : public mozilla::dom::quota::Client {
 
   void OnOriginClearCompleted(const OriginMetadata& aOriginMetadata) override;
 
-  void OnRepositoryClearCompleted(PersistenceType aPersistenceType) override;
+  void OnPrivateRepositoryClearCompleted() override;
 
   void ReleaseIOThreadObjects() override;
 
@@ -13065,11 +13065,11 @@ void QuotaClient::OnOriginClearCompleted(
   }
 }
 
-void QuotaClient::OnRepositoryClearCompleted(PersistenceType aPersistenceType) {
+void QuotaClient::OnPrivateRepositoryClearCompleted() {
   AssertIsOnIOThread();
 
   if (IndexedDatabaseManager* mgr = IndexedDatabaseManager::Get()) {
-    mgr->InvalidateFileManagers(aPersistenceType);
+    mgr->InvalidateFileManagers(PERSISTENCE_TYPE_PRIVATE);
   }
 }
 
