@@ -34,6 +34,11 @@ async function pairWalk(win, { selectors, states, surfaceSelector }) {
     AccentColor: { text: ["AccentColorText"], border: ["AccentColorText"] },
     Mark: { text: ["MarkText"], border: ["MarkText"] },
   };
+  const FOREGROUNDS = [
+    ...new Set(
+      Object.values(PAIRS).flatMap(({ text, border }) => [...text, ...border])
+    ),
+  ];
   const frames = () =>
     new Promise(r =>
       win.requestAnimationFrame(() => win.requestAnimationFrame(r))
@@ -222,7 +227,7 @@ async function pairWalk(win, { selectors, states, surfaceSelector }) {
     },
     subjects: [],
   };
-  if (!out.regime.prefersContrast && !out.regime.forcedColorsActive) {
+  if (!out.regime.prefersContrast && !out.regime.forcedColors) {
     out.warning =
       "neither prefers-contrast nor forced colors: only a background authored as a system color can be judged";
   }
@@ -306,7 +311,11 @@ async function pairWalk(win, { selectors, states, surfaceSelector }) {
               continue;
             }
             const surface = surfaceOf(el);
-            if (surface.a < 1 || !keywordsFor(surface.rgb).length) {
+            // Under forced colors a fixed background survives only through forced-color-adjust: none, or in chrome's requested state where no rule reduced it to a system color, so a system foreground on it is half a pair.
+            const surfaceIsSystem = !!keywordsFor(surface.rgb).length;
+            const halfPair =
+              surface.a == 1 && !surfaceIsSystem && out.regime.forcedColors;
+            if (!halfPair && (surface.a < 1 || !surfaceIsSystem)) {
               if (!skipped.has(surface.el)) {
                 skipped.add(surface.el);
                 entry.notJudged.push({
@@ -362,6 +371,23 @@ async function pairWalk(win, { selectors, states, surfaceSelector }) {
                 continue;
               }
               entry.checked++;
+              if (halfPair) {
+                const equals = FOREGROUNDS.filter(n => sys[n] == p.rgb);
+                if (p.a == 1 && equals.length) {
+                  entry.findings.push({
+                    element: describe(el),
+                    prop,
+                    value,
+                    equals,
+                    problem:
+                      "a system foreground on a background that is not a system color",
+                    surface: nameOf(surface),
+                    surfaceValue: surface.value,
+                    surfaceKeywords: [],
+                  });
+                }
+                continue;
+              }
               const was = authoredValue && parse(authoredValue);
               if (kind == "border" && was && was.a == 0) {
                 entry.findings.push({
