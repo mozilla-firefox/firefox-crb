@@ -28,10 +28,30 @@
 #include "nsThreadUtils.h"
 #include "nsWindowsHelpers.h"
 
+// Windows.Gaming.Input (WinRT) drives Xbox-class controllers on clang-cl
+// builds. The WinRT headers are not available under MinGW, which keeps using
+// the classic XInput path (and never advertises trigger-rumble).
+#ifndef __MINGW32__
+#  define MOZ_GAMEPAD_HAS_WGI 1
+// clang-format off
+#  include <windows.gaming.input.h>
+#  include <wrl.h>
+// clang-format on
+#  include "mozilla/mscom/Utils.h"
+#endif
+
 namespace {
 
 using namespace mozilla;
 using namespace mozilla::dom;
+
+#ifdef MOZ_GAMEPAD_HAS_WGI
+namespace WGI = ABI::Windows::Gaming::Input;
+using ABI::Windows::Foundation::GetActivationFactory;
+using ABI::Windows::Foundation::Collections::IVectorView;
+using Microsoft::WRL::ComPtr;
+using Microsoft::WRL::Wrappers::HStringReference;
+#endif
 
 // USB HID usage tables, page 1, 0x30 = X
 const uint32_t kAxisMinimumUsageNumber = 0x30;
@@ -60,6 +80,11 @@ const uint32_t kDevicesChangedStableDelay = 200;
 // so we need to poll it periodically.
 // 4ms, or 250 Hz, is consistent with Chrome's gamepad implementation.
 const uint32_t kWindowsGamepadPollInterval = 4;
+
+// The Guide button is read from XInput, whose XInputGetState is comparatively
+// expensive; poll it only every Nth input tick (~32ms at 250Hz), which is well
+// within acceptable latency for that button.
+const uint32_t kGuidePollInterval = 8;
 
 const UINT kRawInputError = (UINT)-1;
 
@@ -103,7 +128,37 @@ const struct {
                     {XINPUT_GAMEPAD_Y, 3}};
 const size_t kNumMappings = std::size(kXIButtonMap);
 
-enum GamepadType { kNoGamepad = 0, kRawInputGamepad, kXInputGamepad };
+#ifdef MOZ_GAMEPAD_HAS_WGI
+// Maps Windows.Gaming.Input digital buttons to Standard Gamepad button indices.
+// The triggers (indices 6 and 7) and the Guide button (index 16) are not part
+// of this table; they are handled separately.
+const struct {
+  WGI::GamepadButtons mask;
+  int mapped;
+} kWGIButtonMap[] = {
+    {WGI::GamepadButtons_A, 0},
+    {WGI::GamepadButtons_B, 1},
+    {WGI::GamepadButtons_X, 2},
+    {WGI::GamepadButtons_Y, 3},
+    {WGI::GamepadButtons_LeftShoulder, 4},
+    {WGI::GamepadButtons_RightShoulder, 5},
+    {WGI::GamepadButtons_View, 8},
+    {WGI::GamepadButtons_Menu, 9},
+    {WGI::GamepadButtons_LeftThumbstick, 10},
+    {WGI::GamepadButtons_RightThumbstick, 11},
+    {WGI::GamepadButtons_DPadUp, 12},
+    {WGI::GamepadButtons_DPadDown, 13},
+    {WGI::GamepadButtons_DPadLeft, 14},
+    {WGI::GamepadButtons_DPadRight, 15},
+};
+#endif
+
+enum GamepadType {
+  kNoGamepad = 0,
+  kRawInputGamepad,
+  kXInputGamepad,
+  kWGIGamepad
+};
 
 class WindowsGamepadService;
 // This pointer holds a windows gamepad backend service,
@@ -152,16 +207,27 @@ class Gamepad {
 
   RefPtr<GamepadRemapper> remapper;
 
-  // Haptics (XInput only). mHapticTimer drives the optional startDelay phase
-  // followed by the effect duration; mActiveHapticToken is the deferred-result
-  // token of the playing effect (kNoHapticToken for a legacy pulse()).
+  // Haptics. mHapticTimer drives the optional startDelay phase followed by the
+  // effect duration; mActiveHapticToken is the deferred-result token of the
+  // playing effect (kNoHapticToken for a legacy pulse()). Magnitudes are stored
+  // normalized to [0, 1] and converted to the backend's units when applied.
   nsCOMPtr<nsITimer> mHapticTimer;
   uint64_t mActiveHapticToken = 0;
   bool mHasActiveHaptic = false;
   bool mHapticMotorsOn = false;
-  WORD mHapticLeftMotor = 0;
-  WORD mHapticRightMotor = 0;
+  double mHapticStrong = 0.0;
+  double mHapticWeak = 0.0;
   uint32_t mHapticDurationMs = 0;
+
+#ifdef MOZ_GAMEPAD_HAS_WGI
+  // Windows.Gaming.Input device (kWGIGamepad only) and its last-seen reading,
+  // used to diff input state between polls. The Guide button is not part of a
+  // WGI reading, so it is polled from XInput (see PollWGIGuideButton) and
+  // its last state tracked separately.
+  ComPtr<WGI::IGamepad> wgiGamepad;
+  WGI::GamepadReading wgiLastReading = {};
+  bool wgiLastGuide = false;
+#endif
 
   // Used during rescan to find devices that were disconnected.
   bool present;
@@ -466,12 +532,50 @@ class WindowsGamepadService {
   void PollXInput();
   void CheckXInputChanges(Gamepad& gamepad, XINPUT_STATE& state);
 
+#ifdef MOZ_GAMEPAD_HAS_WGI
+  // Activate the Windows.Gaming.Input statics. Runs on gMonitorThread.
+  void InitializeWGI();
+  // Enumerate currently-connected WGI gamepads, adding any new ones. Returns
+  // true if at least one WGI gamepad is present (so polling should continue).
+  bool ScanForWGIDevices();
+  // Mark an already-known WGI gamepad present, matching by COM identity.
+  bool HaveWGIGamepad(WGI::IGamepad* aGamepad);
+  void PollWGI();
+  void PollWGIGuideButton(GamepadPlatformService* aService);
+  void CheckWGIChanges(GamepadPlatformService* aService, Gamepad& aGamepad,
+                       const WGI::GamepadReading& aReading);
+  // The Guide/Nexus button is absent from WGI readings; read it from XInput.
+  // Refresh the cache of which XInput slots hold a connected controller.
+  // Querying a disconnected slot with XInputGetState is expensive, so this is
+  // done only on device changes rather than every poll.
+  void RefreshXInputConnectedSlots();
+
+  // Cached XInput slot connectivity for the Guide-button probe, and a poll
+  // counter used to throttle that probe (see kGuidePollInterval).
+  bool mXInputSlotConnected[XUSER_MAX_COUNT] = {};
+  uint32_t mPollCount = 0;
+#endif
+
+  // Apply aGamepad's stored haptic magnitudes to its motors (or zero them when
+  // aOn is false), routing to WGI or XInput depending on the gamepad's type.
+  void ApplyHapticMotors(const Gamepad& aGamepad, bool aOn);
+
   // Get information about a raw input gamepad.
   bool GetRawGamepad(HANDLE handle);
   void Cleanup();
 
   // Haptics helpers, all run on gMonitorThread.
-  Gamepad* GetXInputGamepad(GamepadHandle aGamepadHandle);
+  Gamepad* GetHapticGamepad(GamepadHandle aGamepadHandle);
+
+  // Whether Xbox-class controllers go through Windows.Gaming.Input rather than
+  // XInput, which is the fallback when WGI isn't available at runtime.
+  bool UsingWGI() const {
+#ifdef MOZ_GAMEPAD_HAS_WGI
+    return !!mGamepadStatics;
+#else
+    return false;
+#endif
+  }
   void ArmHapticTimer(Gamepad& aGamepad, uint32_t aDelayMs);
   void OnHapticTimer(GamepadHandle aGamepadHandle, uint64_t aToken);
   void StopMotors(const Gamepad& aGamepad);
@@ -485,6 +589,10 @@ class WindowsGamepadService {
   HIDLoader mHID;
   nsAutoHandle mHidHandle;
   XInputLoader mXInput;
+
+#ifdef MOZ_GAMEPAD_HAS_WGI
+  ComPtr<WGI::IGamepadStatics> mGamepadStatics;
+#endif
 
   nsCOMPtr<nsITimer> mDirectInputTimer;
   nsCOMPtr<nsITimer> mXInputTimer;
@@ -520,7 +628,13 @@ void WindowsGamepadService::XInputMessageLoopOnceCallback(nsITimer* aTimer,
                                                           void* aService) {
   MOZ_ASSERT(aService);
   WindowsGamepadService* self = static_cast<WindowsGamepadService*>(aService);
-  self->PollXInput();
+  if (self->UsingWGI()) {
+#ifdef MOZ_GAMEPAD_HAS_WGI
+    self->PollWGI();
+#endif
+  } else {
+    self->PollXInput();
+  }
   if (self->mIsXInputMonitoring) {
     aTimer->Cancel();
     aTimer->InitWithNamedFuncCallback(
@@ -590,6 +704,201 @@ bool WindowsGamepadService::ScanForXInputDevices() {
   return found;
 }
 
+#ifdef MOZ_GAMEPAD_HAS_WGI
+void WindowsGamepadService::InitializeWGI() {
+  if (mGamepadStatics) {
+    return;
+  }
+  // mscom::ProcessRuntime puts gMonitorThread in the implicit MTA.
+  MOZ_ASSERT(mozilla::mscom::IsCurrentThreadMTA());
+  GetActivationFactory(
+      HStringReference(RuntimeClass_Windows_Gaming_Input_Gamepad).Get(),
+      &mGamepadStatics);
+}
+
+bool WindowsGamepadService::HaveWGIGamepad(WGI::IGamepad* aGamepad) {
+  ComPtr<WGI::IGamepad> incoming = aGamepad;
+  ComPtr<IUnknown> incomingId;
+  incoming.As(&incomingId);
+  for (Gamepad& gamepad : mGamepads) {
+    if (gamepad.type != kWGIGamepad || !gamepad.wgiGamepad) {
+      continue;
+    }
+    ComPtr<IUnknown> knownId;
+    gamepad.wgiGamepad.As(&knownId);
+    if (knownId.Get() == incomingId.Get()) {
+      gamepad.present = true;
+      return true;
+    }
+  }
+  return false;
+}
+
+bool WindowsGamepadService::ScanForWGIDevices() {
+  RefPtr<GamepadPlatformService> service =
+      GamepadPlatformService::GetParentService();
+  if (!service || !mGamepadStatics) {
+    return false;
+  }
+
+  ComPtr<IVectorView<WGI::Gamepad*>> gamepads;
+  if (FAILED(mGamepadStatics->get_Gamepads(&gamepads)) || !gamepads) {
+    // No information; keep the WGI gamepads we already have rather than letting
+    // ScanForDevices() remove them.
+    bool found = false;
+    for (Gamepad& gamepad : mGamepads) {
+      if (gamepad.type == kWGIGamepad) {
+        gamepad.present = true;
+        found = true;
+      }
+    }
+    return found;
+  }
+
+  unsigned int count = 0;
+  gamepads->get_Size(&count);
+  bool found = false;
+  for (unsigned int i = 0; i < count; i++) {
+    ComPtr<WGI::IGamepad> wgiGamepad;
+    if (FAILED(gamepads->GetAt(i, &wgiGamepad)) || !wgiGamepad) {
+      continue;
+    }
+    found = true;
+    if (HaveWGIGamepad(wgiGamepad.Get())) {
+      continue;
+    }
+
+    // WGI exposes the Standard Gamepad layout directly, with a single
+    // dual-rumble haptic actuator.
+    Gamepad gamepad(kStandardGamepadAxes, kStandardGamepadButtons, kWGIGamepad);
+    gamepad.wgiGamepad = std::move(wgiGamepad);
+    gamepad.gamepadHandle = service->AddGamepad(
+        "xinput", GamepadMappingType::Standard, GamepadHand::_empty,
+        kStandardGamepadButtons, kStandardGamepadAxes, 0,
+        GamepadHapticEffectTypeBit(GamepadHapticEffectType::Dual_rumble), 0, 0);
+    mGamepads.AppendElement(std::move(gamepad));
+  }
+  return found;
+}
+
+void WindowsGamepadService::RefreshXInputConnectedSlots() {
+  for (DWORD i = 0; i < XUSER_MAX_COUNT; i++) {
+    XINPUT_STATE state = {};
+    mXInputSlotConnected[i] =
+        mXInput.mXInputGetState &&
+        mXInput.mXInputGetState(i, &state) == ERROR_SUCCESS;
+  }
+}
+
+void WindowsGamepadService::PollWGI() {
+  RefPtr<GamepadPlatformService> service =
+      GamepadPlatformService::GetParentService();
+  if (!service) {
+    return;
+  }
+
+  for (Gamepad& gamepad : mGamepads) {
+    if (gamepad.type != kWGIGamepad || !gamepad.wgiGamepad) {
+      continue;
+    }
+
+    WGI::GamepadReading reading;
+    if (SUCCEEDED(gamepad.wgiGamepad->GetCurrentReading(&reading)) &&
+        reading.Timestamp != gamepad.wgiLastReading.Timestamp) {
+      CheckWGIChanges(service, gamepad, reading);
+    }
+  }
+
+  // XInput is costly, so only probe the Guide button every
+  // kGuidePollInterval-th tick.
+  if (++mPollCount % kGuidePollInterval == 0) {
+    PollWGIGuideButton(service);
+  }
+}
+
+// The Guide button is not part of a WGI reading.  Following Chromium, read it
+// from XInput and assign it to the first WGI gamepad only.
+void WindowsGamepadService::PollWGIGuideButton(
+    GamepadPlatformService* aService) {
+  Gamepad* first = nullptr;
+  for (Gamepad& gamepad : mGamepads) {
+    if (gamepad.type == kWGIGamepad) {
+      first = &gamepad;
+      break;
+    }
+  }
+  if (!first || !mXInput.mXInputGetState) {
+    return;
+  }
+
+  // Only probe slots known to be connected: XInputGetState on an empty slot is
+  // expensive (see RefreshXInputConnectedSlots).
+  bool meta = false;
+  for (DWORD i = 0; i < XUSER_MAX_COUNT && !meta; i++) {
+    XINPUT_STATE state = {};
+    meta = mXInputSlotConnected[i] &&
+           mXInput.mXInputGetState(i, &state) == ERROR_SUCCESS &&
+           (state.Gamepad.wButtons & XINPUT_GAMEPAD_Guide);
+  }
+  if (meta != first->wgiLastGuide) {
+    aService->NewButtonEvent(first->gamepadHandle, BUTTON_INDEX_META, meta);
+    first->wgiLastGuide = meta;
+  }
+}
+
+void WindowsGamepadService::CheckWGIChanges(
+    GamepadPlatformService* aService, Gamepad& aGamepad,
+    const WGI::GamepadReading& aReading) {
+  const WGI::GamepadReading& last = aGamepad.wgiLastReading;
+
+  // Digital buttons.
+  for (const auto& map : kWGIButtonMap) {
+    const bool pressed =
+        (aReading.Buttons & map.mask) != WGI::GamepadButtons_None;
+    const bool wasPressed =
+        (last.Buttons & map.mask) != WGI::GamepadButtons_None;
+    if (pressed != wasPressed) {
+      aService->NewButtonEvent(aGamepad.gamepadHandle, map.mapped, pressed);
+    }
+  }
+
+  // Triggers, reported as analog buttons 6 and 7. Match the XInput path's
+  // pressed threshold.
+  const double kTriggerThreshold = XINPUT_GAMEPAD_TRIGGER_THRESHOLD / 255.0;
+  if (aReading.LeftTrigger != last.LeftTrigger) {
+    aService->NewButtonEvent(aGamepad.gamepadHandle, kButtonLeftTrigger,
+                             aReading.LeftTrigger >= kTriggerThreshold,
+                             aReading.LeftTrigger);
+  }
+  if (aReading.RightTrigger != last.RightTrigger) {
+    aService->NewButtonEvent(aGamepad.gamepadHandle, kButtonRightTrigger,
+                             aReading.RightTrigger >= kTriggerThreshold,
+                             aReading.RightTrigger);
+  }
+
+  // Thumbsticks. WGI uses +up/+right but the Standard Gamepad uses
+  // +down/+right, so the Y axes are inverted.
+  if (aReading.LeftThumbstickX != last.LeftThumbstickX) {
+    aService->NewAxisMoveEvent(aGamepad.gamepadHandle, kLeftStickXAxis,
+                               aReading.LeftThumbstickX);
+  }
+  if (aReading.LeftThumbstickY != last.LeftThumbstickY) {
+    aService->NewAxisMoveEvent(aGamepad.gamepadHandle, kLeftStickYAxis,
+                               -aReading.LeftThumbstickY);
+  }
+  if (aReading.RightThumbstickX != last.RightThumbstickX) {
+    aService->NewAxisMoveEvent(aGamepad.gamepadHandle, kRightStickXAxis,
+                               aReading.RightThumbstickX);
+  }
+  if (aReading.RightThumbstickY != last.RightThumbstickY) {
+    aService->NewAxisMoveEvent(aGamepad.gamepadHandle, kRightStickYAxis,
+                               -aReading.RightThumbstickY);
+  }
+
+  aGamepad.wgiLastReading = aReading;
+}
+#endif  // MOZ_GAMEPAD_HAS_WGI
+
 void WindowsGamepadService::ScanForDevices() {
   RefPtr<GamepadPlatformService> service =
       GamepadPlatformService::GetParentService();
@@ -604,7 +913,23 @@ void WindowsGamepadService::ScanForDevices() {
   if (mHID) {
     ScanForRawInputDevices();
   }
-  if (mXInput) {
+  if (UsingWGI()) {
+#ifdef MOZ_GAMEPAD_HAS_WGI
+    // Xbox-class controllers are handled through Windows.Gaming.Input. Refresh
+    // the XInput slot cache used by the (throttled) Guide-button probe here,
+    // rather than on every poll.
+    RefreshXInputConnectedSlots();
+    mXInputTimer->Cancel();
+    if (ScanForWGIDevices()) {
+      mIsXInputMonitoring = true;
+      mXInputTimer->InitWithNamedFuncCallback(
+          XInputMessageLoopOnceCallback, this, kWindowsGamepadPollInterval,
+          nsITimer::TYPE_ONE_SHOT, "GamepadPollTimer"_ns);
+    } else {
+      mIsXInputMonitoring = false;
+    }
+#endif
+  } else if (mXInput) {
     mXInputTimer->Cancel();
     if (ScanForXInputDevices()) {
       mIsXInputMonitoring = true;
@@ -1167,9 +1492,9 @@ void WindowsGamepadService::SetLightIndicatorColor(
   WriteOutputReport(report);
 }
 
-Gamepad* WindowsGamepadService::GetXInputGamepad(GamepadHandle aGamepadHandle) {
+Gamepad* WindowsGamepadService::GetHapticGamepad(GamepadHandle aGamepadHandle) {
   for (auto& gamepad : mGamepads) {
-    if (gamepad.type == kXInputGamepad &&
+    if ((gamepad.type == kXInputGamepad || gamepad.type == kWGIGamepad) &&
         gamepad.gamepadHandle == aGamepadHandle) {
       return &gamepad;
     }
@@ -1177,12 +1502,31 @@ Gamepad* WindowsGamepadService::GetXInputGamepad(GamepadHandle aGamepadHandle) {
   return nullptr;
 }
 
-void WindowsGamepadService::StopMotors(const Gamepad& aGamepad) {
-  if (!mXInput.mXInputSetState) {
+void WindowsGamepadService::ApplyHapticMotors(const Gamepad& aGamepad,
+                                              bool aOn) {
+  const double strong = aOn ? aGamepad.mHapticStrong : 0.0;
+  const double weak = aOn ? aGamepad.mHapticWeak : 0.0;
+#ifdef MOZ_GAMEPAD_HAS_WGI
+  if (aGamepad.type == kWGIGamepad) {
+    if (aGamepad.wgiGamepad) {
+      WGI::GamepadVibration vibration = {};
+      vibration.LeftMotor = strong;
+      vibration.RightMotor = weak;
+      aGamepad.wgiGamepad->put_Vibration(vibration);
+    }
     return;
   }
-  XINPUT_VIBRATION vibration = {};
-  mXInput.mXInputSetState(aGamepad.userIndex, &vibration);
+#endif
+  if (mXInput.mXInputSetState) {
+    XINPUT_VIBRATION vibration = {};
+    vibration.wLeftMotorSpeed = static_cast<WORD>(strong * 0xffff);
+    vibration.wRightMotorSpeed = static_cast<WORD>(weak * 0xffff);
+    mXInput.mXInputSetState(aGamepad.userIndex, &vibration);
+  }
+}
+
+void WindowsGamepadService::StopMotors(const Gamepad& aGamepad) {
+  ApplyHapticMotors(aGamepad, false);
 }
 
 void WindowsGamepadService::CancelActiveHaptic(Gamepad& aGamepad,
@@ -1223,7 +1567,7 @@ void WindowsGamepadService::ArmHapticTimer(Gamepad& aGamepad,
 void WindowsGamepadService::OnHapticTimer(GamepadHandle aGamepadHandle,
                                           uint64_t aToken) {
   MOZ_ASSERT(NS_GetCurrentThread() == gMonitorThread);
-  Gamepad* gamepad = GetXInputGamepad(aGamepadHandle);
+  Gamepad* gamepad = GetHapticGamepad(aGamepadHandle);
   if (!gamepad || !gamepad->mHasActiveHaptic ||
       gamepad->mActiveHapticToken != aToken) {
     return;
@@ -1231,12 +1575,7 @@ void WindowsGamepadService::OnHapticTimer(GamepadHandle aGamepadHandle,
 
   if (!gamepad->mHapticMotorsOn) {
     // The startDelay has elapsed: run the motors for the effect's duration.
-    if (mXInput.mXInputSetState) {
-      XINPUT_VIBRATION vibration = {};
-      vibration.wLeftMotorSpeed = gamepad->mHapticLeftMotor;
-      vibration.wRightMotorSpeed = gamepad->mHapticRightMotor;
-      mXInput.mXInputSetState(gamepad->userIndex, &vibration);
-    }
+    ApplyHapticMotors(*gamepad, true);
     gamepad->mHapticMotorsOn = true;
     ArmHapticTimer(*gamepad, gamepad->mHapticDurationMs);
     return;
@@ -1264,8 +1603,18 @@ void WindowsGamepadService::PlayHapticEffect(
       GamepadPlatformService::GetParentService();
 
   // A standard gamepad exposes a single haptic actuator, at index 0.
-  Gamepad* found = GetXInputGamepad(aGamepadHandle);
-  if (!found || aHapticIndex != 0 || !mXInput.mXInputSetState) {
+  Gamepad* found = GetHapticGamepad(aGamepadHandle);
+  bool canRumble = found && aHapticIndex == 0;
+  if (canRumble) {
+#ifdef MOZ_GAMEPAD_HAS_WGI
+    canRumble = found->type == kWGIGamepad
+                    ? (found->wgiGamepad != nullptr)
+                    : (mXInput.mXInputSetState != nullptr);
+#else
+    canRumble = mXInput.mXInputSetState != nullptr;
+#endif
+  }
+  if (!canRumble) {
     if (service) {
       service->ResolveHapticPromise(aToken, GamepadHapticsResult::Complete);
     }
@@ -1276,10 +1625,8 @@ void WindowsGamepadService::PlayHapticEffect(
   // A new effect preempts any effect currently playing on this actuator.
   CancelActiveHaptic(gamepad, GamepadHapticsResult::Preempted);
 
-  gamepad.mHapticLeftMotor =
-      static_cast<WORD>(ClampHapticMagnitude(aStrongMagnitude) * 0xffff);
-  gamepad.mHapticRightMotor =
-      static_cast<WORD>(ClampHapticMagnitude(aWeakMagnitude) * 0xffff);
+  gamepad.mHapticStrong = ClampHapticMagnitude(aStrongMagnitude);
+  gamepad.mHapticWeak = ClampHapticMagnitude(aWeakMagnitude);
   gamepad.mHapticDurationMs = static_cast<uint32_t>(
       std::min<uint64_t>(aDuration, kMaxHapticDurationMs));
   const uint32_t startDelayMs = static_cast<uint32_t>(
@@ -1292,10 +1639,7 @@ void WindowsGamepadService::PlayHapticEffect(
     gamepad.mHapticMotorsOn = false;
     ArmHapticTimer(gamepad, startDelayMs);
   } else {
-    XINPUT_VIBRATION vibration = {};
-    vibration.wLeftMotorSpeed = gamepad.mHapticLeftMotor;
-    vibration.wRightMotorSpeed = gamepad.mHapticRightMotor;
-    mXInput.mXInputSetState(gamepad.userIndex, &vibration);
+    ApplyHapticMotors(gamepad, true);
     gamepad.mHapticMotorsOn = true;
     ArmHapticTimer(gamepad, gamepad.mHapticDurationMs);
   }
@@ -1307,7 +1651,7 @@ void WindowsGamepadService::StopHapticEffect(GamepadHandle aGamepadHandle,
   RefPtr<GamepadPlatformService> service =
       GamepadPlatformService::GetParentService();
 
-  Gamepad* found = GetXInputGamepad(aGamepadHandle);
+  Gamepad* found = GetHapticGamepad(aGamepadHandle);
   if (found) {
     CancelActiveHaptic(*found, GamepadHapticsResult::Preempted);
   }
@@ -1357,7 +1701,12 @@ size_t WindowsGamepadService::WriteOutputReport(
   return writeSuccess ? bytesWritten : 0;
 }
 
-void WindowsGamepadService::Startup() { ScanForDevices(); }
+void WindowsGamepadService::Startup() {
+#ifdef MOZ_GAMEPAD_HAS_WGI
+  InitializeWGI();
+#endif
+  ScanForDevices();
+}
 
 void WindowsGamepadService::Shutdown() { Cleanup(); }
 
