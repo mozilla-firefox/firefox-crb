@@ -706,7 +706,9 @@ bool Watchtower::watchPropertyFlagsChangeSlow(JSContext* cx,
                                               PropertyInfo propInfo,
                                               PropertyFlags newFlags) {
   MOZ_ASSERT(watchesPropertyFlagsChange(obj));
-  MOZ_ASSERT(obj->lookupPure(id).ref() == propInfo);
+  MOZ_ASSERT_IF(!IdIsIndex(id), obj->lookupPure(id).ref() == propInfo);
+  MOZ_ASSERT_IF(IdIsIndex(id),
+                obj->lookupSparseElementPure(id)->propMapInfo() == propInfo);
   MOZ_ASSERT(propInfo.flags() != newFlags);
 
   if (obj->isUsedAsPrototype() && !IdIsIndex(id)) {

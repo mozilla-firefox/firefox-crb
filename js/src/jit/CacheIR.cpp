@@ -2460,8 +2460,13 @@ static void AssertArgumentsCustomDataProp(ArgumentsObject* obj,
   // The property must still be a custom data property if it has been resolved.
   // If this assertion fails, we're probably missing a call to mark this
   // property overridden.
-  Maybe<PropertyInfo> prop = obj->lookupPure(key);
-  MOZ_ASSERT_IF(prop, prop->isCustomDataProperty());
+  if (IdIsIndex(key)) {
+    Maybe<SparseElementInfo> elem = obj->lookupSparseElementPure(key);
+    MOZ_ASSERT_IF(elem, elem->isCustomDataProperty());
+  } else {
+    Maybe<PropertyInfo> prop = obj->lookupPure(key);
+    MOZ_ASSERT_IF(prop, prop->isCustomDataProperty());
+  }
 #endif
 }
 
