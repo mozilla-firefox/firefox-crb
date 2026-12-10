@@ -23,9 +23,9 @@ in-window day that has an artifact but no stored entry; only newly seen days are
 re-read.
 
 A day in a published series is `null`, not 0, when we do not know what happened:
-either that day has no artifact, or the day was truncated to its top-N and this
-signature fell below the cut. 0 is reserved for days we can positively say the
-signature did not hang, which is only when the day kept every signature it saw.
+either that day has no artifact, its sample rate is zero, or the day was
+truncated to its top-N and this signature fell below the cut. 0 is reserved
+for days that kept every signature they saw and did not record this signature.
 The distinction matters downstream: a zero drawn on a chart asserts the hang did
 not occur, when often it just was not big enough that day to be retained.
 """
@@ -238,7 +238,10 @@ def series_value(days, date, key, per_day_top_n, field):
 
 def build_published(state, dates, top_count):
     """Derive the slim top-M published artifact from the per-day state."""
-    days = state["days"]
+    sample_rates = state.get("sampleRates", {})
+    days = {
+        date: day for date, day in state["days"].items() if sample_rates.get(date) != 0
+    }
     per_day_top_n = state.get("perDayTopN")
     total_sketches = state.get("totalSketches", {})
 
@@ -305,6 +308,7 @@ def build_published(state, dates, top_count):
         "windowEndDate": dates[-1],
         "topCount": top_count,
         "dates": dates,
+        "sampleRates": [sample_rates.get(date) for date in dates],
         "signatures": signatures,
     }
     if total_users is not None:
@@ -358,7 +362,9 @@ def build_timeseries(
     A day already summarized in state is normally left alone. `refill_dates`
     recomputes the listed days from their artifacts instead, which is how a
     backfilled or re-run day reaches the roll-up: without it the state keeps
-    whatever the original run produced.
+    whatever the original run produced. Known sampling rates are kept per day
+    in state and published parallel to dates. A legacy day can have data and
+    an unknown rate. A day with rate zero has no observations.
     """
     artifacts = available_artifacts(input_dir, output_tag)
     if not artifacts:
@@ -376,11 +382,13 @@ def build_timeseries(
     state = load_state(state_path)
     days = state["days"]
     total_sketches = state.setdefault("totalSketches", {})
+    sample_rates = state.setdefault("sampleRates", {})
 
     for date in list(days):
         if date not in in_window:
             del days[date]
             total_sketches.pop(date, None)
+            sample_rates.pop(date, None)
 
     refill = set(refill_dates)
     for date in dates:
@@ -391,6 +399,11 @@ def build_timeseries(
         with open(artifacts[date], encoding="utf-8") as profile_file:
             profile = json.load(profile_file)
         days[date], day_total_sketch = aggregate_day(profile, per_day_top_n)
+        sample_rate = profile.get("sampleRate")
+        if sample_rate is not None:
+            sample_rates[date] = sample_rate
+        else:
+            sample_rates.pop(date, None)
         if day_total_sketch is not None:
             total_sketches[date] = day_total_sketch
         else:
