@@ -377,25 +377,22 @@ bool PropertyEnumerator::enumerateNativeProperties(JSContext* cx) {
         firstElemIndex = props_.length();
       }
 
-      // Converting indices above PropertyKey::IntMax to atoms can GC, so
-      // enumerate them after the loop.
-      Vector<std::pair<uint32_t, bool>, 0, TempAllocPolicy> largeIndices(cx);
+      // Sort the indices before converting them to property keys. Converting
+      // indices above PropertyKey::IntMax to atoms can GC, so this also
+      // ensures we don't do that while iterating over the sparse elements.
+      Vector<std::pair<uint32_t, bool>, 0, TempAllocPolicy> indices(cx);
       for (SparseElementIter iter(pobj); !iter.done(); iter++) {
-        uint32_t index = iter->index();
-        if (MOZ_UNLIKELY(index > PropertyKey::IntMax)) {
-          if (!largeIndices.emplaceBack(index, iter->enumerable())) {
-            return false;
-          }
-          continue;
-        }
-        if (!enumerate<CheckForDuplicates>(cx, PropertyKey::Int(index),
-                                           iter->enumerable())) {
+        if (!indices.emplaceBack(iter->index(), iter->enumerable())) {
           return false;
         }
       }
+      std::sort(indices.begin(), indices.end(),
+                [](const auto& a, const auto& b) { return a.first < b.first; });
       RootedId id(cx);
-      for (auto [index, enumerable] : largeIndices) {
-        if (!IndexToId(cx, index, &id)) {
+      for (auto [index, enumerable] : indices) {
+        if (MOZ_LIKELY(index <= PropertyKey::IntMax)) {
+          id = PropertyKey::Int(index);
+        } else if (!IndexToId(cx, index, &id)) {
           return false;
         }
         if (!enumerate<CheckForDuplicates>(cx, id, enumerable)) {
@@ -403,19 +400,23 @@ bool PropertyEnumerator::enumerateNativeProperties(JSContext* cx) {
         }
       }
 
+      // If the dense elements didn't have holes, the sparse element indices
+      // are larger than the dense element indices so the keys are already
+      // sorted. Else we have to merge them with the dense elements.
       MOZ_ASSERT(firstElemIndex <= props_.length());
+      if (hasHoles) {
+        jsid* ids = props_.begin() + firstElemIndex;
+        size_t n = props_.length() - firstElemIndex;
 
-      jsid* ids = props_.begin() + firstElemIndex;
-      size_t n = props_.length() - firstElemIndex;
+        RootedIdVector tmp(cx);
+        if (!tmp.resize(n)) {
+          return false;
+        }
+        PodCopy(tmp.begin(), ids, n);
 
-      RootedIdVector tmp(cx);
-      if (!tmp.resize(n)) {
-        return false;
-      }
-      PodCopy(tmp.begin(), ids, n);
-
-      if (!MergeSort(ids, n, tmp.begin(), SortComparatorIntegerIds)) {
-        return false;
+        if (!MergeSort(ids, n, tmp.begin(), SortComparatorIntegerIds)) {
+          return false;
+        }
       }
     }
 
