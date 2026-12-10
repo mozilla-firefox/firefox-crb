@@ -3,8 +3,8 @@
 
 "use strict";
 
-const { sinon } = ChromeUtils.importESModule(
-  "resource://testing-common/Sinon.sys.mjs"
+const { IntegrationTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/IntegrationTestUtils.sys.mjs"
 );
 
 /**
@@ -67,53 +67,49 @@ add_task(async function test_translate_page_menuitem_uses_generic_label() {
 });
 
 /**
- * This test case verifies that the translate-page context menu item stays
- * hidden when the menu opens before the page's language has been identified,
- * and is shown on the next open once it has been.
+ * This test case ensures that Translate Page stays hidden if the menu opens
+ * before language detection finishes, and appears when the menu is reopened.
  */
 add_task(
   async function test_translate_page_menuitem_hidden_before_language_detected() {
-    const { cleanup, runInPage } = await loadTestPage({
+    using detectLanguageController = IntegrationTestUtils.controlNextAsyncCall(
+      PageLanguageDetector,
+      "detectLanguage",
+      (_, [text]) => text.includes("Don Quijote")
+    );
+
+    const { cleanup, runInPage, tab } = await loadTestPage({
       page: SPANISH_PAGE_URL,
       languagePairs: LANGUAGE_PAIRS,
     });
 
-    const actor = TranslationsParent.getTranslationsActor(
-      gBrowser.selectedBrowser
-    );
-    await actor.getLangTags();
-    const { languageState } = actor;
+    await detectLanguageController.waitForCapture();
 
-    const prototype = Object.getPrototypeOf(languageState);
-    const { get: getDetectedLanguages } = Object.getOwnPropertyDescriptor(
-      prototype,
-      "detectedLanguages"
-    );
+    info("Open the context menu while page language detection is pending.");
+    await FullPageTranslationsTestUtils.openContextMenu(runInPage);
 
-    const sandbox = sinon.createSandbox();
-    try {
-      sandbox.replaceGetter(prototype, "detectedLanguages", function () {
-        return this === languageState ? null : getDetectedLanguages.call(this);
-      });
+    const contextMenu = document.getElementById("contentAreaContextMenu");
+    const translatePageItem = document.getElementById("context-translate-page");
 
-      await FullPageTranslationsTestUtils.assertContextMenuTranslatePageItem(
-        runInPage,
-        { expectMenuItemVisible: false },
-        "The translate-page context menu item should be hidden when the " +
-          "page's language has not been identified yet."
-      );
-    } finally {
-      sandbox.restore();
-    }
+    assertVisibility({ hidden: { translatePageItem } });
+
+    info("Finish page language detection while the context menu is open.");
+    await detectLanguageController.releaseToCaller();
+
+    // Wait for the actor to process the detector's result.
+    const langTags = await TranslationsParent.getTranslationsActor(
+      tab.linkedBrowser
+    ).getLangTags();
+
+    Assert.equal(langTags?.docLangTag, "es", "The page language is Spanish.");
+    Assert.equal(contextMenu.state, "open", "The context menu is still open.");
+    assertVisibility({ hidden: { translatePageItem } });
 
     await FullPageTranslationsTestUtils.assertContextMenuTranslatePageItem(
       runInPage,
-      {
-        expectMenuItemVisible: true,
-        expectedTargetLanguage: "en",
-      },
-      "The translate-page context menu item should display the target " +
-        "language once the page's language has been identified."
+      { expectMenuItemVisible: true, expectedTargetLanguage: "en" },
+      "The translate-page context menu item should show the target language " +
+        "when the menu is reopened after detection."
     );
 
     await cleanup();
