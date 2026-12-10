@@ -9,6 +9,7 @@
 
 #include "mozilla/dom/GamepadBinding.h"
 #include "mozilla/dom/GamepadButton.h"
+#include "mozilla/dom/GamepadEventTypes.h"
 #include "mozilla/dom/GamepadHandle.h"
 #include "mozilla/dom/GamepadHapticActuator.h"
 #include "mozilla/dom/GamepadLightIndicator.h"
@@ -44,7 +45,8 @@ class Gamepad final : public nsISupports, public nsWrapperCache {
           GamepadHandle aHandle, GamepadMappingType aMapping, GamepadHand aHand,
           uint32_t aNumButtons, uint32_t aNumAxes, uint32_t aNumHaptics,
           uint32_t aSupportedHapticEffects, uint32_t aNumLightIndicator,
-          uint32_t aNumTouchEvents);
+          uint32_t aNumTouchEvents,
+          const nsTArray<GamepadButtonTypeOverride>& aButtonTypeOverrides);
 
   NS_DECL_CYCLE_COLLECTING_ISUPPORTS_FINAL
   NS_DECL_CYCLE_COLLECTION_WRAPPERCACHE_CLASS(Gamepad)
@@ -156,6 +158,8 @@ class Gamepad final : public nsISupports, public nsWrapperCache {
 
   // Current state of buttons, axes.
   nsTArray<RefPtr<GamepadButton>> mButtons;
+  // Kept so Clone() creates its buttons with the same types.
+  const nsTArray<GamepadButtonTypeOverride> mButtonTypeOverrides;
   nsTArray<double> mAxes;
   DOMHighResTimeStamp mTimestamp;
   RefPtr<GamepadPose> mPose;

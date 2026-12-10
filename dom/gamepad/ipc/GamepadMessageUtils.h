@@ -37,6 +37,12 @@ struct ParamTraits<mozilla::dom::GamepadMappingType>
     : public mozilla::dom::WebIDLEnumSerializer<
           mozilla::dom::GamepadMappingType> {};
 
+// https://github.com/w3c/gamepad/pull/196
+template <>
+struct ParamTraits<mozilla::dom::GamepadButtonType>
+    : public mozilla::dom::WebIDLEnumSerializer<
+          mozilla::dom::GamepadButtonType> {};
+
 template <>
 struct ParamTraits<mozilla::dom::GamepadHand>
     : public mozilla::dom::WebIDLEnumSerializer<mozilla::dom::GamepadHand> {};

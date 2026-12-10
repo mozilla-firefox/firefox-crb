@@ -11,6 +11,7 @@
 #include "mozilla/dom/GamepadBinding.h"
 #include "mozilla/dom/GamepadHandle.h"
 #include "mozilla/dom/GamepadHapticActuatorBinding.h"
+#include "mozilla/dom/GamepadServiceTestBinding.h"
 #include "mozilla/dom/TypedArray.h"
 
 namespace mozilla::dom {
@@ -45,7 +46,7 @@ class GamepadServiceTest final : public DOMEventTargetHelper,
       uint32_t aNumButtons, uint32_t aNumAxes, uint32_t aNumHaptics,
       uint32_t aNumLightIndicator, uint32_t aNumTouchEvents,
       const Sequence<GamepadHapticEffectType>& aSupportedHapticEffects,
-      ErrorResult& aRv);
+      const Sequence<GamepadTestButtonType>& aButtonTypes, ErrorResult& aRv);
 
   already_AddRefed<Promise> RemoveGamepad(uint32_t aHandleSlot,
                                           ErrorResult& aRv);

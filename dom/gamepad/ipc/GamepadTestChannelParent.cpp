@@ -44,7 +44,8 @@ void GamepadTestChannelParent::AddGamepadToPlatformService(
   GamepadHandle handle = service->AddGamepad(
       gamepadID.get(), static_cast<GamepadMappingType>(a.mapping()), a.hand(),
       a.num_buttons(), a.num_axes(), a.num_haptics(),
-      a.supported_haptic_effects(), a.num_lights(), a.num_touches());
+      a.supported_haptic_effects(), a.num_lights(), a.num_touches(),
+      a.button_type_overrides());
 
   (void)SendReplyGamepadHandle(aPromiseId, handle);
 }
@@ -82,6 +83,15 @@ mozilla::ipc::IPCResult GamepadTestChannelParent::RecvGamepadTestEvent(
   // resolves. Callers of GamepadServiceTest.addGamepad() must add such a
   // listener before awaiting the promise addGamepad() returns.
   if (body.type() == GamepadChangeEventBody::TGamepadAdded) {
+    const GamepadAdded& added = body.get_GamepadAdded();
+    if (added.button_type_overrides().Length() > added.num_buttons()) {
+      return IPC_FAIL(this, "Too many button type overrides");
+    }
+    for (const GamepadButtonTypeOverride& o : added.button_type_overrides()) {
+      if (o.button() >= added.num_buttons()) {
+        return IPC_FAIL(this, "Button type override out of range");
+      }
+    }
     if (GamepadMonitoringState::GetSingleton().IsMonitoring()) {
       AddGamepadToPlatformService(aID, body.get_GamepadAdded());
     } else {

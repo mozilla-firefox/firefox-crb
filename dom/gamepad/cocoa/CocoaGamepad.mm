@@ -611,10 +611,13 @@ void DarwinGamepadService::DeviceAdded(IOHIDDeviceRef device,
          productName);
   }
 
+  nsTArray<GamepadButtonTypeOverride> buttonTypeOverrides;
+  remapper->GetButtonTypeOverrides(buttonTypeOverrides);
   GamepadHandle handle = service->AddGamepad(
       buffer, remapper->GetMappingType(), mozilla::dom::GamepadHand::_empty,
       remapper->GetButtonCount(), remapper->GetAxisCount(), 0, supportedEffects,
-      remapper->GetLightIndicatorCount(), remapper->GetTouchEventCount());
+      remapper->GetLightIndicatorCount(), remapper->GetTouchEventCount(),
+      buttonTypeOverrides);
 
   // Track every gamepad so the play path and RefreshHapticControllerNames can
   // recover its name. Re-check the registry under the lock after AddGamepad: a

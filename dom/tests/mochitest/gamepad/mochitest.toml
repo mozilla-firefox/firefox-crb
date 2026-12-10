@@ -15,6 +15,12 @@ support-files = ["test_check_timestamp_iframe.html"]
 ["test_gamepad.html"]
 support-files = ["test_gamepad_iframe.html"]
 
+["test_gamepad_button_type.html"]
+support-files = ["test_gamepad_button_type_iframe.html"]
+
+["test_gamepad_button_type_disabled.html"]
+support-files = ["test_gamepad_button_type_iframe.html"]
+
 ["test_gamepad_connect_events.html"]
 support-files = ["test_gamepad_connect_events_iframe.html"]
 

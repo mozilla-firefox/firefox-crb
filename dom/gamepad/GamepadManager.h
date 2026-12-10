@@ -24,6 +24,7 @@ namespace dom {
 
 class EventTarget;
 class Gamepad;
+class GamepadButtonTypeOverride;
 class GamepadChangeEvent;
 class GamepadEventChannelChild;
 
@@ -46,11 +47,12 @@ class GamepadManager final : public nsIObserver {
   void RemoveListener(nsGlobalWindowInner* aWindow);
 
   // Add a gamepad to the list of known gamepads.
-  void AddGamepad(GamepadHandle aHandle, const nsAString& aID,
-                  GamepadMappingType aMapping, GamepadHand aHand,
-                  uint32_t aNumButtons, uint32_t aNumAxes, uint32_t aNumHaptics,
-                  uint32_t aSupportedHapticEffects, uint32_t aNumLightIndicator,
-                  uint32_t aNumTouchEvents);
+  void AddGamepad(
+      GamepadHandle aHandle, const nsAString& aID, GamepadMappingType aMapping,
+      GamepadHand aHand, uint32_t aNumButtons, uint32_t aNumAxes,
+      uint32_t aNumHaptics, uint32_t aSupportedHapticEffects,
+      uint32_t aNumLightIndicator, uint32_t aNumTouchEvents,
+      const nsTArray<GamepadButtonTypeOverride>& aButtonTypeOverrides);
 
   // Remove the gamepad at |aIndex| from the list of known gamepads.
   void RemoveGamepad(GamepadHandle aHandle);

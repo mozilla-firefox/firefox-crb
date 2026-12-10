@@ -6,6 +6,7 @@
 #define mozilla_dom_GamepadRemapping_h_
 
 #include "mozilla/dom/GamepadBinding.h"
+#include "mozilla/dom/GamepadEventTypes.h"
 #include "mozilla/dom/GamepadLightIndicator.h"
 #include "mozilla/dom/GamepadPoseState.h"
 #include "mozilla/dom/GamepadTouchState.h"
@@ -166,6 +167,10 @@ class GamepadRemapper {
   virtual uint32_t GetLightIndicatorCount() const { return 0; }
   virtual void GetLightIndicators(
       nsTArray<GamepadLightIndicatorType>& aTypes) const {}
+  // Appends each button whose type isn't the default for its index (see
+  // Gamepad::Gamepad()), e.g. the DualShock4/DualSense trackpad click.
+  virtual void GetButtonTypeOverrides(
+      nsTArray<GamepadButtonTypeOverride>& aOverrides) const {}
   virtual uint32_t GetTouchEventCount() const { return 0; }
   virtual void GetLightColorReport(uint8_t aRed, uint8_t aGreen, uint8_t aBlue,
                                    std::vector<uint8_t>& aReport) const {}

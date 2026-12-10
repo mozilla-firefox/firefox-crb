@@ -126,7 +126,8 @@ GamepadHandle GamepadPlatformService::AddGamepad(
     const char* aID, GamepadMappingType aMapping, GamepadHand aHand,
     uint32_t aNumButtons, uint32_t aNumAxes, uint32_t aHaptics,
     uint32_t aSupportedHapticEffects, uint32_t aNumLightIndicator,
-    uint32_t aNumTouchEvents) {
+    uint32_t aNumTouchEvents,
+    const nsTArray<GamepadButtonTypeOverride>& aButtonTypeOverrides) {
   // This method is called by monitor thread populated in
   // platform-dependent backends
   MOZ_ASSERT(XRE_IsParentProcess());
@@ -134,7 +135,8 @@ GamepadHandle GamepadPlatformService::AddGamepad(
 
   GamepadAdded a(NS_ConvertUTF8toUTF16(nsDependentCString(aID)), aMapping,
                  aHand, aNumButtons, aNumAxes, aHaptics,
-                 aSupportedHapticEffects, aNumLightIndicator, aNumTouchEvents);
+                 aSupportedHapticEffects, aNumLightIndicator, aNumTouchEvents,
+                 aButtonTypeOverrides);
 
   GamepadHandle gamepadHandle;
   {

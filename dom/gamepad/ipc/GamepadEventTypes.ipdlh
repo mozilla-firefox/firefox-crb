@@ -9,10 +9,18 @@ using mozilla::dom::GamepadTouchState from "mozilla/dom/GamepadTouchState.h";
 using mozilla::dom::GamepadLightIndicatorType from "mozilla/dom/GamepadLightIndicatorBinding.h";
 using mozilla::dom::GamepadMappingType from "mozilla/dom/GamepadBinding.h";
 using mozilla::dom::GamepadHand from "mozilla/dom/GamepadBinding.h";
+using mozilla::dom::GamepadButtonType from "mozilla/dom/GamepadBinding.h";
 using mozilla::dom::GamepadHandle from "mozilla/dom/GamepadHandle.h";
 
 namespace mozilla {
 namespace dom {
+
+// A button whose GamepadButtonType isn't the default for its index; see
+// https://github.com/w3c/gamepad/pull/196
+struct GamepadButtonTypeOverride {
+  uint32_t button;
+  GamepadButtonType type;
+};
 
 struct GamepadAdded {
   nsString id;
@@ -26,6 +34,7 @@ struct GamepadAdded {
   uint32_t supported_haptic_effects;
   uint32_t num_lights;
   uint32_t num_touches;
+  GamepadButtonTypeOverride[] button_type_overrides;
 };
 
 struct GamepadRemoved {};

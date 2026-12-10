@@ -2,6 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+// https://github.com/w3c/gamepad/pull/196
+dictionary GamepadTestButtonType {
+  required unsigned long button;
+  required GamepadButtonType type;
+};
+
 [Pref="dom.gamepad.test.enabled",
  Exposed=Window]
 interface GamepadServiceTest
@@ -21,7 +27,8 @@ interface GamepadServiceTest
                                     unsigned long numHaptics,
                                     unsigned long numLightIndicator,
                                     unsigned long numTouchEvents,
-                                    optional sequence<GamepadHapticEffectType> supportedHapticEffects = []);
+                                    optional sequence<GamepadHapticEffectType> supportedHapticEffects = [],
+                                    optional sequence<GamepadTestButtonType> buttonTypes = []);
 
   [NewObject]
   Promise<unsigned long> removeGamepad(unsigned long index);

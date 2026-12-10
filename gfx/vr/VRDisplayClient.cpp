@@ -470,10 +470,15 @@ void VRDisplayClient::FireGamepadEvents() {
     // axis count. So, we need to check if they are more than zero.
     if ((lastState.controllerName[0] == '\0' || !existing) &&
         (state.numButtons > 0 || state.numAxes > 0)) {
-      dom::GamepadAdded info(NS_ConvertUTF8toUTF16(state.controllerName.data()),
-                             dom::GamepadMappingType::_empty, state.hand,
-                             state.numButtons, state.numAxes, state.numHaptics,
-                             0, 0, 0);
+      // Fill the fields individually: GCC 11 warns (-Wstringop-overread) when
+      // the constructor copies an empty button_type_overrides array.
+      dom::GamepadAdded info;
+      info.id() = NS_ConvertUTF8toUTF16(state.controllerName.data());
+      info.mapping() = dom::GamepadMappingType::_empty;
+      info.hand() = state.hand;
+      info.num_buttons() = state.numButtons;
+      info.num_axes() = state.numAxes;
+      info.num_haptics() = state.numHaptics;
       dom::GamepadChangeEventBody body(info);
       dom::GamepadChangeEvent event(gamepadHandle, body);
       gamepadManager->Update(event);

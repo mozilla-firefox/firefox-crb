@@ -1375,12 +1375,14 @@ bool WindowsGamepadService::GetRawGamepad(HANDLE handle) {
   }
 
   gamepad.remapper = remapper.forget();
+  nsTArray<GamepadButtonTypeOverride> buttonTypeOverrides;
+  gamepad.remapper->GetButtonTypeOverrides(buttonTypeOverrides);
   // TODO: Bug 680289, implement gamepad haptics for Windows.
   gamepad.gamepadHandle = service->AddGamepad(
       gamepad_id, gamepad.remapper->GetMappingType(), GamepadHand::_empty,
       gamepad.remapper->GetButtonCount(), gamepad.remapper->GetAxisCount(), 0,
       0, gamepad.remapper->GetLightIndicatorCount(),
-      gamepad.remapper->GetTouchEventCount());
+      gamepad.remapper->GetTouchEventCount(), buttonTypeOverrides);
   GLOG(("GetRawGamepad: '%s' added handle=%08x", gamepad_id,
         gamepad.gamepadHandle.Hash()));
 

@@ -347,7 +347,9 @@ void LinuxGamepadService::AddDevice(struct udev_device* dev) {
   }
 
   // NOTE: This almost always true, so we basically never use the remapping
-  // code.
+  // code.  The kernel DualShock4/DualSense drivers take this path, and report
+  // the touchpad click on a separate touchpad input device, so there's no
+  // trackpad button to classify here.
   if (gamepad->isStandardGamepad) {
     gamepad->handle = service->AddGamepad(
         gamepad->idstring, GamepadMappingType::Standard, GamepadHand::_empty,
@@ -360,11 +362,13 @@ void LinuxGamepadService::AddDevice(struct udev_device* dev) {
     remapper->SetAxisCount(numAxes);
     remapper->SetButtonCount(numButtons);
 
+    nsTArray<GamepadButtonTypeOverride> buttonTypeOverrides;
+    remapper->GetButtonTypeOverrides(buttonTypeOverrides);
     gamepad->handle = service->AddGamepad(
         gamepad->idstring, remapper->GetMappingType(), GamepadHand::_empty,
         remapper->GetButtonCount(), remapper->GetAxisCount(), 0,
         supportedHapticEffects, remapper->GetLightIndicatorCount(),
-        remapper->GetTouchEventCount());
+        remapper->GetTouchEventCount(), buttonTypeOverrides);
     gamepad->remapper = remapper.forget();
   }
   // TODO: Bug 1523355, implement gamepad lighindicator and touch for Linux.

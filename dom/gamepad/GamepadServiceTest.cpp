@@ -104,7 +104,7 @@ already_AddRefed<Promise> GamepadServiceTest::AddGamepad(
     uint32_t aNumButtons, uint32_t aNumAxes, uint32_t aNumHaptics,
     uint32_t aNumLightIndicator, uint32_t aNumTouchEvents,
     const Sequence<GamepadHapticEffectType>& aSupportedHapticEffects,
-    ErrorResult& aRv) {
+    const Sequence<GamepadTestButtonType>& aButtonTypes, ErrorResult& aRv) {
   if (aNumButtons > kMaxButtons || aNumAxes > kMaxAxes ||
       aNumHaptics > kMaxHaptics || aNumLightIndicator > kMaxLightIndicator ||
       aNumTouchEvents > kMaxTouchEvents) {
@@ -115,6 +115,17 @@ already_AddRefed<Promise> GamepadServiceTest::AddGamepad(
   if (!aNumHaptics && !aSupportedHapticEffects.IsEmpty()) {
     aRv.ThrowTypeError("supportedHapticEffects requires numHaptics > 0");
     return nullptr;
+  }
+
+  if (aButtonTypes.Length() > aNumButtons) {
+    aRv.ThrowTypeError("more buttonTypes than buttons");
+    return nullptr;
+  }
+  for (const GamepadTestButtonType& buttonType : aButtonTypes) {
+    if (buttonType.mButton >= aNumButtons) {
+      aRv.ThrowTypeError("buttonTypes button index out of range");
+      return nullptr;
+    }
   }
 
   if (mShuttingDown) {
@@ -139,9 +150,14 @@ already_AddRefed<Promise> GamepadServiceTest::AddGamepad(
       supportedHapticEffects |= GamepadHapticEffectTypeBit(type);
     }
   }
+  nsTArray<GamepadButtonTypeOverride> buttonTypeOverrides;
+  for (const GamepadTestButtonType& buttonType : aButtonTypes) {
+    buttonTypeOverrides.AppendElement(
+        GamepadButtonTypeOverride(buttonType.mButton, buttonType.mType));
+  }
   GamepadAdded a(nsString(aID), aMapping, aHand, aNumButtons, aNumAxes,
                  aNumHaptics, supportedHapticEffects, aNumLightIndicator,
-                 aNumTouchEvents);
+                 aNumTouchEvents, buttonTypeOverrides);
   GamepadChangeEventBody body(a);
   GamepadChangeEvent e(gamepadHandle, body);
 

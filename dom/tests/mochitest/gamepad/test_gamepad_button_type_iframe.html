@@ -1,0 +1,84 @@
+<!-- Any copyright is dedicated to the Public Domain.
+   - http://creativecommons.org/publicdomain/zero/1.0/ -->
+<!DOCTYPE HTML>
+<html>
+<head>
+  <title>Test GamepadButton.type</title>
+  <link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css" />
+</head>
+<body>
+<script type="text/javascript" src="mock_gamepad.js"></script>
+<script class="testbody" type="text/javascript">
+
+let ok = window.parent.ok;
+let is = window.parent.is;
+let SimpleTest = window.parent.SimpleTest;
+
+// 17 Standard Gamepad buttons (0-16), plus button 17 (overridden to
+// "trackpad", mimicking a DualShock4/DualSense touchpad click) and button
+// 18 (no override, mimicking an uncatalogued extra button).
+const NUM_BUTTONS = 19;
+const BUTTON_TYPES = [{ button: 17, type: "trackpad" }];
+
+runGamepadTest(main);
+
+async function addGamepad(mapping) {
+  const connected = new Promise(resolve =>
+    window.addEventListener("gamepadconnected", resolve, { once: true }));
+  const index = await GamepadService.addGamepad("test gamepad", mapping,
+                                                GamepadService.noHand,
+                                                NUM_BUTTONS, 2, 0, 0, 0, [],
+                                                BUTTON_TYPES);
+  await GamepadService.newButtonEvent(index, 0, true, true);
+  const e = await connected;
+  return { index, gamepad: navigator.getGamepads()[e.gamepad.index] };
+}
+
+async function testStandardMapping() {
+  const { index, gamepad } = await addGamepad(GamepadService.standardMapping);
+  is(gamepad.buttons[0].type, "standard",
+     "a Standard Gamepad button of a standard-mapped gamepad is standard");
+  is(gamepad.buttons[16].type, "standard",
+     "the last Standard Gamepad button (index 16) is standard");
+  is(gamepad.buttons[17].type, "trackpad",
+     "a button with a type override reflects it");
+  is(gamepad.buttons[18].type, "non-standard",
+     "an extra button with no override is non-standard");
+  await GamepadService.removeGamepad(index);
+}
+
+async function testNoMapping() {
+  const { index, gamepad } = await addGamepad(GamepadService.noMapping);
+  is(gamepad.buttons[0].type, "non-standard",
+     "buttons of a gamepad without the standard mapping are non-standard");
+  is(gamepad.buttons[16].type, "non-standard",
+     "index 16 is non-standard without the standard mapping");
+  is(gamepad.buttons[17].type, "trackpad",
+     "a type override applies without the standard mapping");
+  await GamepadService.removeGamepad(index);
+}
+
+async function testDisabled() {
+  const { index, gamepad } = await addGamepad(GamepadService.standardMapping);
+  ok(!("type" in gamepad.buttons[0]),
+     "GamepadButton.type is not exposed when its pref is off");
+  await GamepadService.removeGamepad(index);
+}
+
+async function main() {
+  try {
+    if (location.search == "?disabled") {
+      await testDisabled();
+    } else {
+      await testStandardMapping();
+      await testNoMapping();
+    }
+  } catch (e) {
+    ok(false, "unexpected exception: " + e);
+  }
+  SimpleTest.finish();
+}
+
+</script>
+</body>
+</html>

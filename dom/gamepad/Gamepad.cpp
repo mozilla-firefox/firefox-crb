@@ -35,11 +35,13 @@ void Gamepad::UpdateTimestamp() {
   }
 }
 
-Gamepad::Gamepad(nsIGlobalObject* aParent, const nsAString& aID, int32_t aIndex,
-                 GamepadHandle aHandle, GamepadMappingType aMapping,
-                 GamepadHand aHand, uint32_t aNumButtons, uint32_t aNumAxes,
-                 uint32_t aNumHaptics, uint32_t aSupportedHapticEffects,
-                 uint32_t aNumLightIndicator, uint32_t aNumTouchEvents)
+Gamepad::Gamepad(
+    nsIGlobalObject* aParent, const nsAString& aID, int32_t aIndex,
+    GamepadHandle aHandle, GamepadMappingType aMapping, GamepadHand aHand,
+    uint32_t aNumButtons, uint32_t aNumAxes, uint32_t aNumHaptics,
+    uint32_t aSupportedHapticEffects, uint32_t aNumLightIndicator,
+    uint32_t aNumTouchEvents,
+    const nsTArray<GamepadButtonTypeOverride>& aButtonTypeOverrides)
     : mParent(aParent),
       mID(aID),
       mIndex(aIndex),
@@ -49,18 +51,24 @@ Gamepad::Gamepad(nsIGlobalObject* aParent, const nsAString& aID, int32_t aIndex,
       mHand(aHand),
       mConnected(true),
       mButtons(aNumButtons),
+      mButtonTypeOverrides(aButtonTypeOverrides.Clone()),
       mAxes(aNumAxes),
       mTimestamp(0),
       mSupportedHapticEffects(aSupportedHapticEffects) {
   for (unsigned i = 0; i < aNumButtons; i++) {
     // https://github.com/w3c/gamepad/pull/196
     // Only the Standard Gamepad buttons of a gamepad with the standard
-    // mapping are "standard".  Known extra buttons (e.g. the
-    // DualShock4/DualSense trackpad click) aren't classified yet.
-    const GamepadButtonType type =
+    // mapping are "standard", unless the backend says otherwise (e.g. the
+    // DualShock4/DualSense trackpad click).
+    GamepadButtonType type =
         aMapping == GamepadMappingType::Standard && i < kStandardGamepadButtons
             ? GamepadButtonType::Standard
             : GamepadButtonType::Non_standard;
+    for (const auto& buttonOverride : aButtonTypeOverrides) {
+      if (buttonOverride.button() == i) {
+        type = buttonOverride.type();
+      }
+    }
     mButtons.InsertElementAt(i, new GamepadButton(mParent, type));
   }
   mAxes.InsertElementsAt(0, aNumAxes, 0.0f);
@@ -231,7 +239,7 @@ already_AddRefed<Gamepad> Gamepad::Clone(nsIGlobalObject* aParent) {
   RefPtr<Gamepad> out = new Gamepad(
       aParent, mID, mIndex, mHandle, mMapping, mHand, mButtons.Length(),
       mAxes.Length(), mHapticActuators.Length(), mSupportedHapticEffects,
-      mLightIndicators.Length(), mTouchEvents.Length());
+      mLightIndicators.Length(), mTouchEvents.Length(), mButtonTypeOverrides);
   out->SyncState(this);
   return out.forget();
 }
