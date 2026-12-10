@@ -29,6 +29,7 @@ export const MONITOR_ERROR_L10N_IDS = Object.freeze({
   max_guests_reached: "ai-tasks-alert-history-error-capacity",
   auth_error: "ai-tasks-alert-history-error-auth",
   content_extraction_error: "ai-tasks-alert-history-error-content-extraction",
+  page_timeout: "ai-tasks-alert-history-error-timeout",
   canceled: "ai-tasks-alert-history-error-canceled",
   interrupted: "ai-tasks-alert-history-error-interrupted",
   model_error: "ai-tasks-alert-history-error-model",

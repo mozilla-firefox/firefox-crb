@@ -1205,22 +1205,26 @@ export class GetPageContent {
    * feed this to a model must not let a failure reach it as page text.
    * `accessDenied` is set on a failure that the conversation's security
    * properties refused, as opposed to a page that could not be read.
+   * `timedOut` is set on a failure where the page did not load in time, which
+   * a caller may choose to retry.
    *
    * @param {object} toolParams
    * @param {string[]} toolParams.url_list
    * @param {AbortSignal} [toolParams.signal] - Cancels in-flight extractions
    *   (and tears down any headless browser) when it aborts.
    * @param {number} [toolParams.settleDelayMs] - Extra wait for headless loads.
+   * @param {number} [toolParams.loadTimeoutMs] - How long a headless load
+   *   may take, in place of the default.
    * @param {boolean} [toolParams.includeMetadata] - Adds the `metadata` each
    *   page declares about itself to its result, for the caller to pick from
    *   and format. It is bounded for safety, not sized for a prompt, and is
    *   missing when the read failed.
    * @param {ChatConversation} conversation
    * @returns {Promise<Array<{url: ?string, ok: boolean, content: string,
-   *   accessDenied?: true, metadata?: StructuredMetadata}>>}
+   *   accessDenied?: true, timedOut?: true, metadata?: StructuredMetadata}>>}
    */
   static async getPageContent(
-    { url_list, signal, settleDelayMs, includeMetadata = false },
+    { url_list, signal, settleDelayMs, loadTimeoutMs, includeMetadata = false },
     conversation
   ) {
     // Sanitize the inputs from the language model:
@@ -1266,6 +1270,7 @@ export class GetPageContent {
               conversation,
               signal,
               settleDelayMs,
+              loadTimeoutMs,
               includeMetadata
             );
           ChromeUtils.addProfilerMarker(
@@ -1293,6 +1298,7 @@ export class GetPageContent {
             return {
               url,
               ok: false,
+              timedOut: true,
               content: `The page at ${url_list[index]} did not finish loading in time, so its content is unavailable. Do not retry it.`,
             };
           }
@@ -1391,6 +1397,7 @@ export class GetPageContent {
    * @param {AbortSignal} [signal] - Cancels the extraction (and tears down any
    *   headless browser) when it aborts.
    * @param {number} [settleDelayMs] - Extra wait for headless loads.
+   * @param {number} [loadTimeoutMs] - How long a headless load may take.
    * @param {boolean} [includeMetadata]
    *
    * @returns {Promise<{ok: boolean, content: string, accessDenied?: true,
@@ -1403,6 +1410,7 @@ export class GetPageContent {
     conversation,
     signal,
     settleDelayMs,
+    loadTimeoutMs,
     includeMetadata
   ) {
     if (signal?.aborted) {
@@ -1465,6 +1473,7 @@ export class GetPageContent {
             ),
           anonymousFetch: true,
           settleDelayMs,
+          loadTimeoutMs,
           signal,
         });
       }
@@ -1490,6 +1499,7 @@ export class GetPageContent {
           traceId
         ),
       settleDelayMs,
+      loadTimeoutMs,
       signal,
     });
   }
