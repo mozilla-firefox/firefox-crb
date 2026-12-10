@@ -20,7 +20,10 @@ _topsrcdir = Path(__file__).resolve().parent.parent.parent.parent
 _cache_dir = Path(get_state_dir()) / "mach_func_cache"
 _debug = "MACH_FUNC_CACHE_DEBUG" in os.environ
 _INPUTS_FILENAME = "_dynamic_inputs.json"
-_HASHES_FILENAME = "_file_hashes.json"
+_HASHES_FILENAME = (
+    f"_file_hashes.{hashlib.sha256(str(_topsrcdir).encode()).hexdigest()[:16]}.json"
+)
+_MAX_HASHES_FILES = 8
 _COMPILED_SUFFIXES = (".pyc", ".pyd", ".pyo")
 # A file modified this close to the last scan is read again, because a second edit
 # in the same mtime tick leaves its size, mtime and inode unchanged. See
@@ -221,13 +224,19 @@ def _hash_inputs(
         h.update(rel.encode())
         h.update(digest.encode())
 
-    if hashes_file is not None and (
-        stale
-        or files.keys() != saved.keys()
-        or listings.changed
-        or listings.listings.keys() != saved_dirs.keys()
-    ):
-        _save_file_hashes(hashes_file, files, listings.listings, scan_ns)
+    if hashes_file is not None:
+        if (
+            stale
+            or files.keys() != saved.keys()
+            or listings.changed
+            or listings.listings.keys() != saved_dirs.keys()
+        ):
+            _save_file_hashes(hashes_file, files, listings.listings, scan_ns)
+        else:
+            try:
+                os.utime(hashes_file)
+            except OSError:
+                pass
 
     if env_vars:
         for var in sorted(env_vars):
@@ -244,18 +253,25 @@ def _hash_inputs(
 
 
 def _prune_cache_dir(cache_dir, max_entries):
-    """Remove the oldest entries beyond max_entries, based on mtime."""
-    entries = sorted(
-        (
-            p
-            for p in cache_dir.iterdir()
-            if p.name not in (_INPUTS_FILENAME, _HASHES_FILENAME)
-        ),
-        key=lambda p: p.stat().st_mtime,
-        reverse=True,
+    """Remove the oldest entries beyond max_entries, and the oldest hashes
+    files beyond _MAX_HASHES_FILES, based on mtime."""
+    (cache_dir / "_file_hashes.json").unlink(missing_ok=True)
+    _remove_oldest(
+        (p for p in cache_dir.iterdir() if not p.name.startswith("_")), max_entries
     )
-    while len(entries) > max_entries:
-        entries.pop().unlink()
+    _remove_oldest(cache_dir.glob("_file_hashes.*.json"), _MAX_HASHES_FILES)
+
+
+def _remove_oldest(paths, keep):
+    mtimes = []
+    for p in paths:
+        try:
+            mtimes.append((p.stat().st_mtime, p))
+        except FileNotFoundError:
+            pass
+    mtimes.sort(reverse=True)
+    for _, p in mtimes[keep:]:
+        p.unlink(missing_ok=True)
 
 
 def mach_func_cache(
