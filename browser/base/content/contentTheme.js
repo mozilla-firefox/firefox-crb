@@ -11,6 +11,13 @@
     return 0.2125 * r + 0.7154 * g + 0.0721 * b <= 110;
   }
 
+  // Whether the theme's ntp_background is dark, or null when it has none.
+  let ntpBackgroundIsDark = null;
+
+  function _defaultBrightText() {
+    return ntpBackgroundIsDark ?? prefersDarkQuery.matches;
+  }
+
   const inContentVariableMap = [
     [
       "--newtab-background-color",
@@ -18,9 +25,11 @@
         lwtProperty: "ntp_background",
         processColor(rgbaChannels) {
           if (!rgbaChannels) {
+            ntpBackgroundIsDark = null;
             return null;
           }
           const { r, g, b } = rgbaChannels;
+          ntpBackgroundIsDark = _isTextColorDark(r, g, b);
           // Drop alpha channel
           return `rgb(${r}, ${g}, ${b})`;
         },
@@ -43,11 +52,14 @@
       {
         lwtProperty: "ntp_text",
         processColor(rgbaChannels, element) {
-          element.toggleAttribute("lwt-newtab", !!rgbaChannels);
+          element.toggleAttribute(
+            "lwt-newtab",
+            !!rgbaChannels || ntpBackgroundIsDark !== null
+          );
           if (!rgbaChannels) {
             element.toggleAttribute(
               "lwt-newtab-brighttext",
-              prefersDarkQuery.matches
+              _defaultBrightText()
             );
             return null;
           }
