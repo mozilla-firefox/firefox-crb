@@ -33,7 +33,7 @@ const {
 
 loader.lazyRequireGetter(
   this,
-  "getNodeDisplayName",
+  ["getNodeDisplayName", "isViewTransitionSnapshotContainingBlockNode"],
   "resource://devtools/server/actors/inspector/utils.js",
   true
 );
@@ -90,6 +90,44 @@ function getTimingMultiplier(animation) {
   );
 }
 
+function getNodeForAnimation(animation, walker) {
+  if (!isAnimationOnPseudoElement(animation)) {
+    return animation.effect.target;
+  }
+
+  const originatingElem = animation.effect.target;
+  // force a reflow as the animation might be created right after the pseudo element
+  // is added.
+  originatingElem.offsetWidth;
+  const treeWalker = walker.getDocumentWalker(originatingElem);
+
+  // When the animated node is a pseudo-element, we need to walk the children
+  // of the target node and look for it.
+  for (
+    let next = treeWalker.firstChild();
+    next;
+    // Use `nextNode` (and not `nextSibling`) as we might need to traverse the whole
+    // children tree to find nested elements (e.g. `::view-transition-group(root)`).
+    next = treeWalker.nextNode()
+  ) {
+    if (!next.implementedPseudoElement) {
+      continue;
+    }
+
+    if (animation.effect.pseudoElement === getNodeDisplayName(next)) {
+      return next;
+    }
+  }
+
+  console.warn(`Pseudo element ${animation.effect.pseudoElement} is not found`);
+
+  return null;
+}
+
+function isAnimationOnPseudoElement(animation) {
+  return animation.effect.pseudoElement;
+}
+
 /**
  * The AnimationActor provides information about a given animation: its
  * startTime, currentTime, current state, etc.
@@ -115,7 +153,7 @@ class AnimationActor extends Actor {
     this.animation = animation;
     // getting the node might need to traverse the DOM, let's only do this once, when
     // the Actor gets created
-    this.node = this.getNode();
+    this.node = getNodeForAnimation(this.animation, this.walker);
 
     // Listen to animation mutations on the node to alert the front when the
     // current animation changes.
@@ -149,40 +187,7 @@ class AnimationActor extends Actor {
   }
 
   get isPseudoElement() {
-    return !!this.animation.effect.pseudoElement;
-  }
-
-  getNode() {
-    if (!this.isPseudoElement) {
-      return this.animation.effect.target;
-    }
-
-    const originatingElem = this.animation.effect.target;
-    const treeWalker = this.walker.getDocumentWalker(originatingElem);
-
-    // When the animated node is a pseudo-element, we need to walk the children
-    // of the target node and look for it.
-    for (
-      let next = treeWalker.firstChild();
-      next;
-      // Use `nextNode` (and not `nextSibling`) as we might need to traverse the whole
-      // children tree to find nested elements (e.g. `::view-transition-group(root)`).
-      next = treeWalker.nextNode()
-    ) {
-      if (!next.implementedPseudoElement) {
-        continue;
-      }
-
-      if (this.animation.effect.pseudoElement === getNodeDisplayName(next)) {
-        return next;
-      }
-    }
-
-    console.warn(
-      `Pseudo element ${this.animation.effect.pseudoElement} is not found`
-    );
-
-    return null;
+    return isAnimationOnPseudoElement(this.animation);
   }
 
   get document() {
@@ -656,10 +661,15 @@ exports.AnimationsActor = class AnimationsActor extends Actor {
     this.onWillNavigate = this.onWillNavigate.bind(this);
     this.onNavigate = this.onNavigate.bind(this);
     this.onAnimationMutation = this.onAnimationMutation.bind(this);
+    this.onAnonymousRootRemoved = this.onAnonymousRootRemoved.bind(this);
 
     this.allAnimationsPaused = false;
     this.targetActor.on("will-navigate", this.onWillNavigate);
     this.targetActor.on("navigate", this.onNavigate);
+    this.targetActor.chromeEventHandler.addEventListener(
+      "anonymousrootremoved",
+      this.onAnonymousRootRemoved
+    );
   }
 
   #observingViewTransition = false;
@@ -668,6 +678,10 @@ exports.AnimationsActor = class AnimationsActor extends Actor {
     super.destroy();
     this.targetActor.off("will-navigate", this.onWillNavigate);
     this.targetActor.off("navigate", this.onNavigate);
+    this.targetActor.chromeEventHandler.removeEventListener(
+      "anonymousrootremoved",
+      this.onAnonymousRootRemoved
+    );
 
     this.stopAnimationsUpdates();
     this.targetActor = this.observer = this.actors = this.walker = null;
@@ -789,9 +803,16 @@ exports.AnimationsActor = class AnimationsActor extends Actor {
         // actually removed from the node (e.g. css class removed) or when they
         // are finished and don't have forwards animation-fill-mode.
         // In the latter case, we don't send an event, because the corresponding
-        // animation can still be seeked/resumed, so we want the client to keep
-        // its reference to the AnimationActor.
-        if (animation.playState !== "idle") {
+        // animation can still be seeked/resumed (unless the animation is on removed
+        // pseudo element), so we want the client to keep its reference to the AnimationActor.
+        if (
+          animation.playState !== "idle" &&
+          !(
+            animation.playState === "finished" &&
+            isAnimationOnPseudoElement(animation) &&
+            !getNodeForAnimation(animation, this.walker)
+          )
+        ) {
           continue;
         }
 
@@ -863,6 +884,39 @@ exports.AnimationsActor = class AnimationsActor extends Actor {
       Promise.all(readyPromises).then(() => {
         this.emit("mutations", eventData);
       });
+    }
+  }
+
+  /**
+   * Fires when an anonymous root is removed.
+   * This is needed because we don't get event for when script animation on pseudo
+   * elements are removed (technically, the animation still exists, even when the pseudo element
+   * is destroyed, which is why we don't get those in onAnimationMutation).
+   */
+  onAnonymousRootRemoved(event) {
+    const eventData = [];
+    const isViewTransition = isViewTransitionSnapshotContainingBlockNode(
+      event.target
+    );
+
+    // Loop through Animation actors to remove those who were for the removed element
+    for (let i = this.actors.length - 1; i >= 0; i--) {
+      const actor = this.actors[i];
+      if (
+        actor.isScriptAnimation() &&
+        (actor.node === event.target ||
+          (isViewTransition &&
+            actor.animation.effect.pseudoElement?.startsWith(
+              "::view-transition"
+            )))
+      ) {
+        eventData.push({ type: "removed", player: actor });
+        actor.onAnimationRemoved();
+        this.actors.splice(i, 1);
+      }
+    }
+    if (eventData.length) {
+      this.emit("mutations", eventData);
     }
   }
 
