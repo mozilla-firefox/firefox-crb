@@ -25,6 +25,22 @@ inline StringRef getFilename(const SourceManager &SM, SourceLocation Loc) {
   return SM.getFilename(Loc);
 }
 
+inline SmallString<1024> getAbsoluteFilename(const SourceManager &SM,
+                                             SourceLocation Loc) {
+  SmallString<1024> FileName = getFilename(SM, Loc);
+  if (!llvm::sys::path::has_root_name(FileName) &&
+      !llvm::sys::path::has_root_directory(FileName)) {
+    StringRef PhysicalName = SM.getFilename(SM.getExpansionLoc(Loc));
+    if (!PhysicalName.empty() && PhysicalName != FileName.str()) {
+      SmallString<1024> Resolved = llvm::sys::path::parent_path(PhysicalName);
+      llvm::sys::path::append(Resolved, FileName);
+      FileName = std::move(Resolved);
+    }
+  }
+  llvm::sys::fs::make_absolute(FileName);
+  return FileName;
+}
+
 template <class T>
 inline bool ASTIsInSystemHeader(const ASTContext &AC, const T &D) {
   auto &SourceManager = AC.getSourceManager();
@@ -179,8 +195,7 @@ inline bool isIgnoredPathForImplicitConversion(const Decl *Declaration) {
   Declaration = Declaration->getCanonicalDecl();
   SourceLocation Loc = Declaration->getLocation();
   const SourceManager &SM = Declaration->getASTContext().getSourceManager();
-  SmallString<1024> FileName = getFilename(SM, Loc);
-  llvm::sys::fs::make_absolute(FileName);
+  SmallString<1024> FileName = getAbsoluteFilename(SM, Loc);
   llvm::sys::path::reverse_iterator Begin = llvm::sys::path::rbegin(FileName),
                                     End = llvm::sys::path::rend(FileName);
   for (; Begin != End; ++Begin) {
@@ -199,8 +214,7 @@ inline bool isIgnoredPathForImplicitConversion(const Decl *Declaration) {
 inline bool isIgnoredPathForSprintfLiteral(const CallExpr *Call,
                                            const SourceManager &SM) {
   SourceLocation Loc = Call->getBeginLoc();
-  SmallString<1024> FileName = getFilename(SM, Loc);
-  llvm::sys::fs::make_absolute(FileName);
+  SmallString<1024> FileName = getAbsoluteFilename(SM, Loc);
   llvm::sys::path::reverse_iterator Begin = llvm::sys::path::rbegin(FileName),
                                     End = llvm::sys::path::rend(FileName);
   for (; Begin != End; ++Begin) {
@@ -366,18 +380,18 @@ inline bool isPlacementNew(const CXXNewExpr *Expression) {
   return true;
 }
 
-extern DenseMap<StringRef, bool> InThirdPartyPathCache;
+extern StringMap<bool> InThirdPartyPathCache;
 
 inline bool inThirdPartyPath(SourceLocation Loc, const SourceManager &SM) {
-  StringRef OriginalFileName = getFilename(SM, Loc);
-  auto pair = InThirdPartyPathCache.find(OriginalFileName);
+  SmallString<1024> AbsoluteFileName = getAbsoluteFilename(SM, Loc);
+  auto pair = InThirdPartyPathCache.find(AbsoluteFileName);
   if (pair != InThirdPartyPathCache.end()) {
     return pair->second;
   }
 
   SmallString<1024> FileName;
-  if (llvm::sys::fs::real_path(OriginalFileName, FileName)) {
-    llvm::sys::fs::make_absolute(FileName);
+  if (llvm::sys::fs::real_path(AbsoluteFileName, FileName)) {
+    FileName = AbsoluteFileName;
   }
 
   for (uint32_t i = 0; i < MOZ_THIRD_PARTY_PATHS_COUNT; ++i) {
@@ -401,13 +415,13 @@ inline bool inThirdPartyPath(SourceLocation Loc, const SourceManager &SM) {
 
       // We found a match!
       if (IThirdPartyB == ThirdPartyE) {
-        InThirdPartyPathCache.insert(std::make_pair(OriginalFileName, true));
+        InThirdPartyPathCache.try_emplace(AbsoluteFileName, true);
         return true;
       }
     }
   }
 
-  InThirdPartyPathCache.insert(std::make_pair(OriginalFileName, false));
+  InThirdPartyPathCache.try_emplace(AbsoluteFileName, false);
   return false;
 }
 
