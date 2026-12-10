@@ -1273,7 +1273,7 @@ bool SkeletonState::DecodeIndex(ogg_packet* aPacket) {
     }
     p = ReadVariableLengthInt(p, limit, delta);
     time += TimeUnit(delta, timeDenom);
-    if (!time.IsValid() || time > endTime || time < startTime) {
+    if (!time.IsFinite() || time > endTime || time < startTime) {
       return (mActive = false);
     }
     keyPoints->Add(offset.value(), time);
@@ -1374,7 +1374,7 @@ nsresult SkeletonState::GetDuration(const nsTArray<uint32_t>& aTracks,
   }
   NS_ASSERTION(endTime > startTime, "Duration must be positive");
   aDuration = endTime - startTime;
-  return aDuration.IsValid() ? NS_OK : NS_ERROR_FAILURE;
+  return aDuration.IsFinite() ? NS_OK : NS_ERROR_FAILURE;
 }
 
 bool SkeletonState::DecodeFisbone(ogg_packet* aPacket) {

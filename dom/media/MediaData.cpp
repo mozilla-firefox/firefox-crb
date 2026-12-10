@@ -93,7 +93,7 @@ bool AudioData::AdjustForStartTime(const media::TimeUnit& aStartTime) {
   if (mTime.IsNegative()) {
     NS_WARNING("Negative audio start time after time-adjustment!");
   }
-  return mTime.IsValid() && mOriginalTime.IsValid();
+  return mTime.IsFinite() && mOriginalTime.IsFinite();
 }
 
 bool AudioData::SetTrimWindow(const media::TimeInterval& aTrim) {
@@ -109,7 +109,7 @@ bool AudioData::SetTrimWindow(const media::TimeInterval& aTrim) {
 
   auto trimBefore = aTrim.mStart - mOriginalTime;
   auto trimAfter = aTrim.mEnd - mOriginalTime;
-  if (!trimBefore.IsValid() || !trimAfter.IsValid()) {
+  if (!trimBefore.IsFinite() || !trimAfter.IsFinite()) {
     // Overflow.
     return false;
   }
@@ -301,7 +301,7 @@ bool VideoData::AdjustForStartTime(const media::TimeUnit& aStartTime) {
   if (mTime.IsNegative()) {
     NS_WARNING("Negative video start time after time-adjustment!");
   }
-  return mTime.IsValid();
+  return mTime.IsFinite();
 }
 
 PlanarYCbCrData ConstructPlanarYCbCrData(const VideoInfo& aInfo,

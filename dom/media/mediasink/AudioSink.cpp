@@ -186,7 +186,7 @@ TimeUnit AudioSink::GetPosition() {
     NS_ASSERTION(pos >= mLastGoodPosition,
                  "AudioStream position shouldn't go backward");
     TimeUnit tmp = mStartTime + pos;
-    if (!tmp.IsValid()) {
+    if (!tmp.IsFinite()) {
       mErrored = true;
       return mStartTime + mLastGoodPosition;
     }
@@ -419,7 +419,7 @@ void AudioSink::SetPlaying(bool aPlaying) {
 TimeUnit AudioSink::GetEndTime() const {
   uint64_t written = mWritten;
   TimeUnit played = media::TimeUnit(written, mOutputRate) + mStartTime;
-  if (!played.IsValid()) {
+  if (!played.IsFinite()) {
     NS_WARNING("Int overflow calculating audio end time");
     return TimeUnit::Zero();
   }
