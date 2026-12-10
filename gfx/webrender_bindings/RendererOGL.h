@@ -118,6 +118,14 @@ class RendererOGL {
   /// This can be called on the render thread only.
   bool IsPaused();
 
+  /// Whether the renderer has shaders left to compile and draw with ahead of
+  /// time.
+  bool HasPendingShaderWarmup();
+
+  /// Runs one shader warmup step. This can be called on the render thread
+  /// only, between frames.
+  void RunShaderWarmupStep();
+
   /// This can be called on the render thread only.
   void CheckGraphicsResetStatus(gfx::DeviceResetDetectPlace aPlace,
                                 bool aForce);

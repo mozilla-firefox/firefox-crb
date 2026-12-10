@@ -414,6 +414,17 @@ bool RendererOGL::Resume() {
 
 bool RendererOGL::IsPaused() { return mCompositor->IsPaused(); }
 
+bool RendererOGL::HasPendingShaderWarmup() {
+  return wr_renderer_has_pending_shader_warmup(mRenderer);
+}
+
+void RendererOGL::RunShaderWarmupStep() {
+  if (IsPaused() || !mCompositor->MakeCurrent()) {
+    return;
+  }
+  wr_renderer_run_shader_warmup_step(mRenderer);
+}
+
 layers::SyncObjectHost* RendererOGL::GetSyncObject() const {
   return mCompositor->GetSyncObject();
 }
