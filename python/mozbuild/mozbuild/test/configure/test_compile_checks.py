@@ -21,11 +21,15 @@ class BaseCompileChecks(unittest.TestCase):
         expected_flags = expected_flags or []
 
         def mock_compiler(stdin, args):
-            if args != ["--version"]:
+            if args == ["--version"]:
+                return 0, "mockcc 1.0", ""
+            else:
+                self.output_at_compile.append(self.out.getvalue())
                 test_file = [a for a in args if not a.startswith("-")]
                 self.assertEqual(len(test_file), 1)
                 test_file = test_file[0]
                 args = [a for a in args if a.startswith("-")]
+                self.flags_at_compile.append(args)
                 self.assertIn("-c", args)
                 for flag in expected_flags:
                     self.assertIn(flag, args)
@@ -132,7 +136,9 @@ class BaseCompileChecks(unittest.TestCase):
         )
 
         config = {}
-        out = StringIO()
+        out = self.out = StringIO()
+        self.output_at_compile = []
+        self.flags_at_compile = []
         sandbox = ConfigureTestSandbox(paths, config, {}, ["/bin/configure"], out, out)
         sandbox.include_file(os.path.join(base_dir, "util.configure"))
         sandbox.include_file(os.path.join(base_dir, "checks.configure"))
@@ -252,6 +258,332 @@ class TestHeaderChecks(BaseCompileChecks):
         """
             ),
         )
+
+    def test_try_compile_lookahead(self):
+        cmd = textwrap.dedent(
+            """\
+            set_config('HAVE_FOO', try_compile(body='foo();', check_msg='for foo'))
+            set_config('HAVE_BAR', try_compile(body='bar();', check_msg='for bar'))
+        """
+        )
+        config, out, status = self.do_compile_test(cmd)
+        self.assertEqual(status, 0)
+        self.assertEqual(config, {"HAVE_FOO": True, "HAVE_BAR": True})
+        self.assertEqual(out, "checking for foo... yes\nchecking for bar... yes\n")
+        self.assert_bar_batched()
+
+    def test_try_compile_lookahead_impure_when(self):
+        cmd = textwrap.dedent(
+            """\
+            set_config('HAVE_FOO', try_compile(body='foo();', check_msg='for foo'))
+
+            @depends(when=True)
+            def noisy():
+                log.info('noisy')
+                return True
+
+            set_config(
+                'HAVE_BAR', try_compile(body='bar();', check_msg='for bar', when=noisy)
+            )
+        """
+        )
+        config, out, status = self.do_compile_test(cmd)
+        self.assertEqual(status, 0)
+        self.assertEqual(config, {"HAVE_FOO": True, "HAVE_BAR": True})
+        self.assertEqual(
+            out, "checking for foo... yes\nnoisy\nchecking for bar... yes\n"
+        )
+        self.assert_bar_waits("noisy\n")
+
+    def test_try_compile_lookahead_cached(self):
+        cmd = textwrap.dedent(
+            """\
+            set_config('HAVE_FOO', try_compile(body='foo();', check_msg='for foo'))
+
+            @depends(when=True)
+            def noisy():
+                log.info('noisy')
+                return True
+
+            set_config(
+                'HAVE_BAR', try_compile(body='bar();', check_msg='for bar', when=noisy)
+            )
+            set_config(
+                'HAVE_FOO_AGAIN',
+                try_compile(body='foo();', check_msg='for foo again', when=noisy),
+            )
+            set_config(
+                'HAVE_BAZ',
+                try_compile(
+                    body='baz();',
+                    flags=['-funknown-flag'],
+                    check_msg='for baz',
+                    when=noisy,
+                ),
+            )
+        """
+        )
+        config, out, status = self.do_compile_test(cmd)
+        self.assertEqual(status, 0)
+        self.assertEqual(
+            config, {"HAVE_FOO": True, "HAVE_BAR": True, "HAVE_FOO_AGAIN": True}
+        )
+        self.assertEqual(
+            out,
+            "checking for foo... yes\nnoisy\nchecking for bar... yes\n"
+            "checking for foo again... yes\nchecking for baz... no\n",
+        )
+        self.assertEqual(
+            self.output_at_compile,
+            ["checking for foo... "]
+            + ["checking for foo... yes\nnoisy\nchecking for bar... "] * 2,
+        )
+
+    def test_try_compile_lookahead_duplicate(self):
+        cmd = textwrap.dedent(
+            """\
+            set_config(
+                'HAVE_FOO',
+                try_compile(
+                    body='foo();',
+                    flags=['-funknown-flag'],
+                    check_msg='for foo',
+                    onerror=lambda: '',
+                ),
+            )
+            set_config(
+                'HAVE_FOO_AGAIN',
+                try_compile(
+                    body='foo();', flags=['-funknown-flag'], check_msg='for foo again'
+                ),
+            )
+        """
+        )
+        config, out, status = self.do_compile_test(cmd)
+        self.assertEqual(status, 0)
+        self.assertEqual(config, {"HAVE_FOO": True, "HAVE_FOO_AGAIN": True})
+        self.assertEqual(self.output_at_compile, ["checking for foo... "])
+
+    def test_try_compile_lookahead_stale(self):
+        cmd = textwrap.dedent(
+            """\
+            @depends(when=True)
+            def shared():
+                return []
+
+            set_config('HAVE_FOO', try_compile(body='foo();', check_msg='for foo'))
+
+            @depends(shared)
+            def writer(shared):
+                shared.append('-DREADY')
+
+            @depends(shared)
+            def bar_flags(shared):
+                return list(shared)
+
+            set_config(
+                'HAVE_BAR', try_compile(body='bar();', flags=bar_flags, check_msg='for bar')
+            )
+        """
+        )
+        config, out, status = self.do_compile_test(cmd)
+        self.assertEqual(status, 0)
+        self.assertEqual(config, {"HAVE_FOO": True, "HAVE_BAR": True})
+        self.assertEqual(
+            self.output_at_compile,
+            ["checking for foo... "] * 2
+            + ["checking for foo... yes\nchecking for bar... "],
+        )
+        self.assertEqual(self.flags_at_compile, [["-c"], ["-c"], ["-DREADY", "-c"]])
+
+    def test_try_compile_lookahead_prepare_error(self):
+        cmd = textwrap.dedent(
+            """\
+            set_config('HAVE_FOO', try_compile(body='foo();', check_msg='for foo'))
+
+            @depends(when=True)
+            def bar_header():
+                return 42
+
+            c_compiler.try_run(header=bar_header, check_msg='for bar')
+        """
+        )
+        with self.assertRaises(TypeError):
+            self.do_compile_test(cmd)
+        self.assertEqual(
+            self.out.getvalue(), "checking for foo... yes\nchecking for bar... "
+        )
+        self.assertEqual(self.output_at_compile, ["checking for foo... "])
+
+    def test_try_compile_lookahead_dependent(self):
+        cmd = textwrap.dedent(
+            """\
+            have_foo = try_compile(body='foo();', check_msg='for foo')
+            set_config('HAVE_FOO', have_foo)
+            set_config(
+                'HAVE_BAR',
+                try_compile(body='bar();', check_msg='for bar', when=have_foo),
+            )
+        """
+        )
+        config, out, status = self.do_compile_test(cmd)
+        self.assertEqual(status, 0)
+        self.assertEqual(config, {"HAVE_FOO": True, "HAVE_BAR": True})
+        self.assert_bar_waits()
+
+    def do_lookahead_test(self, between, bar_args):
+        cmd = (
+            "set_config('HAVE_FOO', try_compile(body='foo();', check_msg='for foo'))\n"
+            + textwrap.dedent(between)
+            + "set_config('HAVE_BAR', try_compile(body='bar();', check_msg='for bar', "
+            + bar_args
+            + "))\n"
+        )
+        return self.do_compile_test(cmd)
+
+    def assert_bar_batched(self):
+        self.assertEqual(self.output_at_compile, ["checking for foo... "] * 2)
+
+    def assert_bar_waits(self, between=""):
+        self.assertEqual(
+            self.output_at_compile,
+            [
+                "checking for foo... ",
+                f"checking for foo... yes\n{between}checking for bar... ",
+            ],
+        )
+
+    def test_try_compile_lookahead_callable_object(self):
+        config, out, status = self.do_lookahead_test(
+            """\
+            @depends(when=True)
+            @imports(_from='functools', _import='partial')
+            def callback():
+                return partial(log.info, 'callback')
+
+            @depends(callback)
+            def bar_when(callback):
+                callback()
+                return True
+            """,
+            "when=bar_when",
+        )
+        self.assertEqual(status, 0)
+        self.assertEqual(config, {"HAVE_FOO": True, "HAVE_BAR": True})
+        self.assert_bar_waits("callback\n")
+
+    def test_try_compile_lookahead_environment(self):
+        config, out, status = self.do_lookahead_test(
+            """\
+            @depends(when=True)
+            @imports('os')
+            def bar_environment():
+                os.environ['BAR'] = '1'
+            """,
+            "",
+        )
+        self.assertEqual(status, 0)
+        self.assertEqual(config, {"HAVE_FOO": True, "HAVE_BAR": True})
+        self.assertEqual(
+            self.output_at_compile,
+            ["checking for foo... "] * 2
+            + ["checking for foo... yes\nchecking for bar... "],
+        )
+
+    def test_try_compile_lookahead_environment_rebatched(self):
+        cmd = textwrap.dedent(
+            """\
+            set_config('HAVE_FOO', try_compile(body='foo();', check_msg='for foo'))
+            @depends(when=True)
+            @imports('os')
+            def bar_environment():
+                os.environ['BAR'] = '1'
+            set_config('HAVE_BAR', try_compile(body='bar();', check_msg='for bar'))
+            set_config('HAVE_BAZ', try_compile(body='baz();', check_msg='for baz'))
+            """
+        )
+        config, out, status = self.do_compile_test(cmd)
+        self.assertEqual(status, 0)
+        self.assertEqual(config, {"HAVE_FOO": True, "HAVE_BAR": True, "HAVE_BAZ": True})
+        self.assertEqual(
+            self.output_at_compile,
+            ["checking for foo... "] * 3
+            + ["checking for foo... yes\nchecking for bar... "] * 2,
+        )
+
+    def test_try_compile_lookahead_onerror(self):
+        config, out, status = self.do_lookahead_test(
+            """\
+            @depends(when=True)
+            def bar_onerror():
+                log.info('onerror')
+                return lambda: None
+            """,
+            "onerror=bar_onerror",
+        )
+        self.assertEqual(status, 0)
+        self.assertEqual(config, {"HAVE_FOO": True, "HAVE_BAR": True})
+        self.assert_bar_waits("onerror\n")
+
+    def test_try_compile_lookahead_onerror_returned(self):
+        config, out, status = self.do_lookahead_test(
+            """\
+            @depends(when=True)
+            def bar_onerror():
+                return lambda: die('bar failed')
+            """,
+            "onerror=bar_onerror",
+        )
+        self.assertEqual(status, 0)
+        self.assertEqual(config, {"HAVE_FOO": True, "HAVE_BAR": True})
+        self.assert_bar_batched()
+
+    def test_try_compile_lookahead_nested_call(self):
+        config, out, status = self.do_lookahead_test(
+            """\
+            @depends(when=True)
+            def bar_when():
+                return sorted([2, 1], key=lambda v: log.info('key') or v)
+            """,
+            "when=bar_when",
+        )
+        self.assertEqual(status, 0)
+        self.assertEqual(config, {"HAVE_FOO": True, "HAVE_BAR": True})
+        self.assert_bar_waits("key\nkey\n")
+
+    def test_try_compile_lookahead_exception(self):
+        with self.assertRaises(KeyError):
+            self.do_lookahead_test(
+                """\
+                @depends(when=True)
+                def bar_when():
+                    return {}['missing']
+                """,
+                "when=bar_when",
+            )
+        self.assertEqual(self.out.getvalue(), "checking for foo... yes\n")
+
+    def test_may_link_with_gold(self):
+        cmd = textwrap.dedent(
+            """\
+            @depends(when=True)
+            def gold():
+                return [
+                    may_link_with_gold(namespace(command=['cc'], flags=flags))
+                    for flags in (
+                        ['-c'],
+                        [],
+                        ['-fuse-ld=gold'],
+                        ['-fuse-ld=lld'],
+                        ['-fuse-ld=lld', '-fuse-ld=gold'],
+                    )
+                ]
+            set_config('GOLD', gold)
+            """
+        )
+        config, out, status = self.do_compile_test(cmd)
+        self.assertEqual(status, 0)
+        self.assertEqual(config, {"GOLD": [False, True, True, False, True]})
 
     def test_check_header(self):
         expected_test_content = textwrap.dedent(
