@@ -33,6 +33,7 @@
 #include "vm/Logging.h"
 #include "vm/Realm.h"
 #include "vm/Time.h"
+#include "wasm/WasmContext.h"
 
 #include "gc/BufferAllocator-inl.h"
 #include "gc/Heap-inl.h"
@@ -2247,6 +2248,14 @@ void js::Nursery::sweep() {
   }
 
   sweepMapAndSetObjects();
+
+#ifdef ENABLE_WASM_JSPI
+  // Wasm continuations are not finalized in the nursery, so take the stacks
+  // owned by the ones that died while their cells are still readable. The
+  // stacks are freed once the minor GC is over (see GCRuntime::collectNursery).
+  runtime()->mainContextFromOwnThread()->wasm().contStacks().sweepAfterMinorGC(
+      runtime()->mainContextFromOwnThread(), *this);
+#endif
 
   sweepWeakMaps();
 
