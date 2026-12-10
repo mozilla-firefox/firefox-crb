@@ -88,7 +88,12 @@ function channelPhase(aChannel) {
  * (https://www.w3.org/TR/network-error-logging/).
  */
 export class NetworkErrorLogging {
-  constructor() {}
+  constructor() {
+    Services.obs.addObserver(this, "reporting:purge-host");
+    Services.obs.addObserver(this, "reporting:purge-all");
+    Services.obs.addObserver(this, "clear-origin-attributes-data");
+    Services.obs.addObserver(this, "xpcom-shutdown");
+  }
 
   // Policy cache
   // https://www.w3.org/TR/2023/WD-network-error-logging-20231005/#policy-cache
@@ -97,16 +102,69 @@ export class NetworkErrorLogging {
   policyCache = new Map();
   // TODO: maybe persist policies to disk?
 
+  observe(aSubject, aTopic, aData) {
+    switch (aTopic) {
+      case "reporting:purge-host":
+        // Also clears subdomains of the host, and policies partitioned under
+        // it.
+        this.removePolicies(policy => {
+          let hasRoot = host => {
+            try {
+              return !!host && Services.eTLD.hasRootDomain(host, aData);
+            } catch (e) {
+              return false;
+            }
+          };
+          let site = "";
+          try {
+            site = ChromeUtils.getBaseDomainFromPartitionKey(
+              policy.originAttributes.partitionKey
+            );
+          } catch (e) {}
+          return hasRoot(policy.host) || hasRoot(site);
+        });
+        break;
+      case "reporting:purge-all":
+        this.policyCache.clear();
+        break;
+      case "clear-origin-attributes-data": {
+        let pattern = JSON.parse(aData);
+        this.removePolicies(policy =>
+          ChromeUtils.originAttributesMatchPattern(
+            policy.originAttributes,
+            pattern
+          )
+        );
+        break;
+      }
+      case "xpcom-shutdown":
+        Services.obs.removeObserver(this, "reporting:purge-host");
+        Services.obs.removeObserver(this, "reporting:purge-all");
+        Services.obs.removeObserver(this, "clear-origin-attributes-data");
+        Services.obs.removeObserver(this, "xpcom-shutdown");
+        this.policyCache.clear();
+        break;
+    }
+  }
+
+  removePolicies(aPredicate) {
+    for (let [cacheKey, policy] of this.policyCache) {
+      if (aPredicate(policy)) {
+        this.policyCache.delete(cacheKey);
+      }
+    }
+  }
+
   // Returns the request's origin, as a principal, and the suffix of its network
   // partition key.
   // https://fetch.spec.whatwg.org/#determine-the-network-partition-key
   static requestOriginAndKey(aChannel) {
     let principal =
       Services.scriptSecurityManager.getChannelURIPrincipal(aChannel);
-    let key = ChromeUtils.originAttributesToSuffix(
-      Services.io.originAttributesForNetworkState(aChannel)
-    );
-    return { principal, key };
+    let originAttributes =
+      Services.io.originAttributesForNetworkState(aChannel);
+    let key = ChromeUtils.originAttributesToSuffix(originAttributes);
+    return { principal, originAttributes, key };
   }
 
   static cacheKey(aKey, aPrincipal) {
@@ -115,7 +173,8 @@ export class NetworkErrorLogging {
 
   // https://www.w3.org/TR/2023/WD-network-error-logging-20231005/#process-policy-headers
   registerPolicy(aChannel) {
-    let { principal, key } = NetworkErrorLogging.requestOriginAndKey(aChannel);
+    let { principal, originAttributes, key } =
+      NetworkErrorLogging.requestOriginAndKey(aChannel);
 
     // 1. Abort these steps if any of the following conditions are true:
     // 1.1 The result of executing the "Is origin potentially trustworthy?" algorithm on request's origin is not Potentially Trustworthy.
@@ -222,6 +281,8 @@ export class NetworkErrorLogging {
 
     // origin
     policy.origin = principal.originNoSuffix;
+    policy.host = principal.host;
+    policy.originAttributes = originAttributes;
 
     if (item.include_subdomains) {
       policy.subdomains = true;
@@ -400,5 +461,8 @@ export class NetworkErrorLogging {
     return retObj;
   }
 
-  QueryInterface = ChromeUtils.generateQI(["nsINetworkErrorLogging"]);
+  QueryInterface = ChromeUtils.generateQI([
+    "nsINetworkErrorLogging",
+    "nsIObserver",
+  ]);
 }
