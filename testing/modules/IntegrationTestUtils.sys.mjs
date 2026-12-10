@@ -17,12 +17,15 @@ export class IntegrationTestUtils {
   /**
    * Creates a controller for the next matching call to a promise-returning method.
    *
+   * See :doc:`Controlling asynchronous calls </testing/controlling-async-calls>`
+   * for a walkthrough and examples.
+   *
    * @template {object} Owner
    * @template {AsyncMethodName<Owner>} MethodName
    * @param {Owner} owner - The object on which to control the method.
    * @param {MethodName} methodName - The name of the method to control.
    * @param {CallPredicate<Parameters<AsyncMethod<Owner, MethodName>>>} [predicate]
-   *   Determines whether a call matches.
+   *   Determines whether a call matches. Omit to capture the next call unconditionally.
    * @returns {AsyncCallControllerFor<Owner, MethodName>} The controller for the selected method.
    */
   static controlNextAsyncCall(owner, methodName, predicate) {
