@@ -1,9 +1,8 @@
 import abc
 import os
-import stat
 from collections import deque
 from os import stat_result
-from typing import (Any, Dict, Iterable, Iterator, List, MutableMapping, Optional, Set, Text, Tuple,
+from typing import (Any, Callable, Dict, Iterable, Iterator, List, MutableMapping, Optional, Set, Text, Tuple,
                     TYPE_CHECKING)
 
 from . import jsonlib
@@ -116,10 +115,12 @@ class FileSystem:
 
     def _make_file_info(self,
                         path: Text,
-                        path_stat: os.stat_result) -> Tuple[Text, Optional[Text], bool]:
+                        get_stat: Callable[[], stat_result]) -> Tuple[Text, Optional[Text], bool]:
+        # A file whose git object id is known is compared to the manifest by
+        # that id, so it doesn't need to be stat'd for the mtime cache.
+        file_hash = self.hash_cache.get(path, None)
         mtime_cache = self.mtime_cache
-        if mtime_cache is None or mtime_cache.updated(path, path_stat):
-            file_hash = self.hash_cache.get(path, None)
+        if file_hash is not None or mtime_cache is None or mtime_cache.updated(path, get_stat()):
             return path, file_hash, True
         else:
             return path, None, False
@@ -128,15 +129,14 @@ class FileSystem:
         for path_to_update in self.paths_to_update:
             path = os.path.join(self.tests_root, path_to_update)
             if os.path.isfile(path):
-                path_stat = os.stat(path)
-                yield self._make_file_info(path_to_update, path_stat)
+                yield self._make_file_info(path_to_update, lambda: os.stat(path))
             elif os.path.isdir(path):
                 for dirpath, dirnames, filenames in self.path_filter(
                         walk(path.encode("utf8"))):
-                    for filename, path_stat in filenames:
+                    for filename, entry in filenames:
                         path = os.path.join(path_to_update,
                                             os.path.join(dirpath, filename).decode("utf8"))
-                        yield self._make_file_info(path, path_stat)
+                        yield self._make_file_info(path, entry.stat)
 
     def dump_caches(self) -> None:
         for cache in [self.mtime_cache, self.ignore_cache]:
@@ -270,25 +270,22 @@ class GitIgnoreCache(CacheFile, GitIgnoreCacheType):
         return len(self.data)
 
 
-def walk(root: bytes) -> Iterable[Tuple[bytes, List[Tuple[bytes, stat_result]], List[Tuple[bytes, stat_result]]]]:
+def walk(root: bytes) -> Iterable[Tuple[bytes, List[Tuple[bytes, "os.DirEntry[bytes]"]], List[Tuple[bytes, "os.DirEntry[bytes]"]]]]:
     """Re-implementation of os.walk. Returns an iterator over
     (dirpath, dirnames, filenames), with some semantic differences
     to os.walk.
 
     This has a similar interface to os.walk, with the important difference
     that instead of lists of filenames and directory names, it yields
-    lists of tuples of the form [(name, stat)] where stat is the result of
-    os.stat for the file. That allows reusing the same stat data in the
-    caller. It also always returns the dirpath relative to the root, with
-    the root iself being returned as the empty string.
+    lists of tuples of the form [(name, entry)] where entry is the
+    os.DirEntry for the file, whose stat() the caller can use when it needs
+    it. It also always returns the dirpath relative to the root, with
+    the root iself being returned as the empty string. Entries that
+    can't be stat'd, such as broken symlinks, are skipped.
 
     Unlike os.walk the implementation is not recursive."""
 
-    get_stat = os.stat
-    is_dir = stat.S_ISDIR
-    is_link = stat.S_ISLNK
     join = os.path.join
-    listdir = os.listdir
     relpath = os.path.relpath
 
     root = os.path.abspath(root)
@@ -297,26 +294,25 @@ def walk(root: bytes) -> Iterable[Tuple[bytes, List[Tuple[bytes, stat_result]], 
     while stack:
         dir_path, rel_path = stack.popleft()
         try:
-            # Note that listdir and error are globals in this module due
-            # to earlier import-*.
-            names = listdir(dir_path)
+            with os.scandir(dir_path) as it:
+                entries = list(it)
         except OSError:
             continue
 
         dirs, non_dirs = [], []
-        for name in names:
-            path = join(dir_path, name)
+        for entry in entries:
             try:
-                path_stat = get_stat(path)
+                if entry.is_symlink():
+                    entry.stat()
+                is_dir = entry.is_dir()
             except OSError:
                 continue
-            if is_dir(path_stat.st_mode):
-                dirs.append((name, path_stat))
+            if is_dir:
+                dirs.append((entry.name, entry))
             else:
-                non_dirs.append((name, path_stat))
+                non_dirs.append((entry.name, entry))
 
         yield rel_path, dirs, non_dirs
-        for name, path_stat in dirs:
+        for name, entry in dirs:
             new_path = join(dir_path, name)
-            if not is_link(path_stat.st_mode):
-                stack.append((new_path, relpath(new_path, root)))
+            stack.append((new_path, relpath(new_path, root)))
