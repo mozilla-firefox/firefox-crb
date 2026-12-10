@@ -1293,7 +1293,8 @@ NS_IMETHODIMP ContentParent::ValidatePrincipalXPCOM(nsIPrincipal* aPrincipal,
 already_AddRefed<RemoteBrowser> ContentParent::CreateBrowser(
     const TabContext& aContext, Element* aFrameElement,
     const RemoteType& aRemoteType, BrowsingContext* aBrowsingContext,
-    ContentParent* aOpenerContentParent) {
+    ContentParent* aOpenerContentParent, nsresult* aLaunchResult) {
+  *aLaunchResult = NS_OK;
   AUTO_PROFILER_LABEL("ContentParent::CreateBrowser", OTHER);
 
   MOZ_DIAGNOSTIC_ASSERT(
@@ -1337,6 +1338,7 @@ already_AddRefed<RemoteBrowser> ContentParent::CreateBrowser(
         /* aPreferUsed */ false,
         /* aBrowserId */ aBrowsingContext->BrowserId());
     if (!constructorSender) {
+      *aLaunchResult = NS_ERROR_FAILURE;
       return nullptr;
     }
   }
