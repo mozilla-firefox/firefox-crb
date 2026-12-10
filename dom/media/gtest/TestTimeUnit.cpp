@@ -293,6 +293,25 @@ TEST(TimeUnit, BaseConversion)
   }
 }
 
+TEST(TimeUnit, ConversionOutOfRange)
+{
+  // 2^57 ticks at 15625 Hz are 2^63 us, which int64 cannot represent.
+  const int64_t ticks = int64_t(1) << 57;
+  const int64_t base = 15625;
+  static_assert(USECS_PER_S / base == 64);
+
+  TimeUnit positive(ticks, base);
+  EXPECT_FALSE(positive.ToBase(USECS_PER_S).IsValid());
+  EXPECT_EQ(positive.ToMicroseconds(), INT64_MAX);
+
+  TimeUnit negative(-ticks, base);
+  EXPECT_FALSE(negative.ToBase(USECS_PER_S).IsValid());
+
+  EXPECT_FALSE(TimeUnit(INT64_MIN / 2, 1).ToBase(2).IsValid());
+  TimeUnit nearLimit(INT64_MAX - 1, base);
+  EXPECT_EQ(nearLimit.ToBase(base).ToTicksAtRate(base), INT64_MAX - 1);
+}
+
 TEST(TimeUnit, MinimumRoundingError)
 {
   TimeUnit a(448, 48000);  // ≈9333 us
