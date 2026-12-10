@@ -20,6 +20,7 @@ here = os.path.abspath(os.path.dirname(__file__))
 sys.path.insert(1, os.path.dirname(here))
 
 
+import mozinfo
 from mozfile import load_source
 from mozharness.base.errors import BaseErrorList
 from mozharness.base.log import INFO, WARNING
@@ -1297,6 +1298,13 @@ class DesktopUnittest(TestingMixin, MercurialScript, MozbaseMixin, CodeCoverageM
             if not self._run_category_suites(category):
                 break
 
+    def _is_windows_aarch64(self):
+        mozinfo.find_and_update_from_json(self.query_abs_dirs()["abs_test_install_dir"])
+        return (
+            mozinfo.info.get("os") == "win"
+            and mozinfo.info.get("processor") == "aarch64"
+        )
+
     def get_timeout_for_category(self, suite_category):
         if suite_category == "cppunittest":
             return 2500
@@ -1453,6 +1461,8 @@ class DesktopUnittest(TestingMixin, MercurialScript, MozbaseMixin, CodeCoverageM
                     final_cmd.extend(per_test_args)
 
                     # Run xpcshell self-tests only in chunk 1, and never in per-test runs.
+                    # Skip them on Windows AArch64, where xpcshell crashes don't
+                    # produce minidumps, so the crash self-tests fail.
                     if "--self-test" in final_cmd and (
                         self.verify_enabled
                         or self.per_test_coverage
@@ -1460,6 +1470,7 @@ class DesktopUnittest(TestingMixin, MercurialScript, MozbaseMixin, CodeCoverageM
                             self.config.get("this_chunk")
                             and int(self.config["this_chunk"]) != 1
                         )
+                        or self._is_windows_aarch64()
                     ):
                         final_cmd.remove("--self-test")
 

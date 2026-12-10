@@ -28,6 +28,16 @@ from runxpcshelltests import XPCShellTests
 TEST_PASS_STRING = "TEST-PASS"
 TEST_FAIL_STRING = "TEST-UNEXPECTED-FAIL"
 
+
+def crash_reporter_produces_minidumps():
+    # On Windows AArch64, xpcshell crashes don't produce a minidump, so the
+    # harness can't log PROCESS-CRASH. Debug builds also print
+    # "SetUnhandledExceptionFilter hook failed; crash reporter is vulnerable."
+    return mozinfo.info.get("crashreporter") and not (
+        mozinfo.isWin and mozinfo.info.get("processor") == "aarch64"
+    )
+
+
 SIMPLE_PASSING_TEST = "function run_test() { Assert.ok(true); }"
 SIMPLE_FAILING_TEST = "function run_test() { Assert.ok(false); }"
 SIMPLE_PREFCHECK_TEST = """
@@ -1262,7 +1272,7 @@ add_test({
         self.assertEqual(0, self.x.passCount)
         self.assertEqual(1, self.x.failCount)
         self.assertGroupStatus("ERROR")
-        if mozinfo.info.get("crashreporter"):
+        if crash_reporter_produces_minidumps():
             self.assertInLog("\nPROCESS-CRASH")
 
     def testCrashOnceWithRetry(self):
@@ -1277,7 +1287,7 @@ add_test({
         self.assertEqual(1, self.x.passCount)
         self.assertEqual(0, self.x.failCount)
         self.assertGroupStatus("OK")
-        if mozinfo.info.get("crashreporter"):
+        if crash_reporter_produces_minidumps():
             self.assertEqual(1, len(self.errorSummaryLines("crash")))
             self.assertInLog("INFO crashed process")
             self.assertNotInLog("\nPROCESS-CRASH")
@@ -1359,7 +1369,7 @@ add_test({
         self.assertEqual(0, self.x.passCount)
         self.assertEqual(1, self.x.failCount)
         self.assertGroupStatus("ERROR")
-        if mozinfo.info.get("crashreporter"):
+        if crash_reporter_produces_minidumps():
             self.assertEqual(2, len(self.errorSummaryLines("crash")))
             self.assertInLog("INFO crashed process")
             self.assertInLog("\nPROCESS-CRASH")
