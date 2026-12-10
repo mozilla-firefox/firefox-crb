@@ -3,7 +3,10 @@ support-files = [
   "delivering.sjs",
   "empty.html",
   "reporting_endpoints.sjs",
+  "reporting_headers.sjs",
 ]
+
+["browser_clearReportingHeader.js"]
 
 ["browser_deprecated_fluent_spoof_english.js"]
 support-files = [
