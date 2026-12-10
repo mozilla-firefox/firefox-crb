@@ -160,6 +160,23 @@ fun Context.tabsClosedUndoMessage(count: Int): String =
     }
 
 /**
+ * Returns the message to be shown when tabs and tab groups are closed together. When both tabs and tab groups were
+ * closed, the closed tabs are described on the first line and the closed tab groups on the second line.
+ *
+ * @param tabCount The number of tabs that were closed.
+ * @param tabGroupCount The number of tab groups that were closed.
+ */
+fun Context.tabsAndTabGroupsClosedUndoMessage(tabCount: Int, tabGroupCount: Int): String {
+    val tabsClosedMessage = tabsClosedUndoMessage(count = tabCount)
+    if (tabGroupCount == 0) return tabsClosedMessage
+
+    val tabGroupsClosedMessage =
+        resources.getQuantityString(R.plurals.snackbar_tab_groups_closed, tabGroupCount, tabGroupCount)
+
+    return if (tabCount == 0) tabGroupsClosedMessage else "$tabsClosedMessage\n$tabGroupsClosedMessage"
+}
+
+/**
  * Helper function used to determine whether the app's total *window* size is at least that of a tablet. This relies on
  * the window size check from [AcornWindowSize]. To determine whether the device's *physical* size is at least the size
  * of a tablet, use [Context.isLargeScreenSize] instead.
