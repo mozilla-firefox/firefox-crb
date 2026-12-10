@@ -61,6 +61,8 @@ extern crate static_prefs;
 extern crate storage;
 extern crate webrender_bindings;
 extern crate xpcom;
+#[cfg(feature = "zipwriter")]
+extern crate zipwriter;
 
 extern crate audio_thread_priority;
 

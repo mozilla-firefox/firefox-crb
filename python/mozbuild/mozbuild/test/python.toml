@@ -161,6 +161,8 @@ subsuite = "mozbuild"
 
 ["test_generate_sbom.py"]
 
+["test_gkrust_features.py"]
+
 ["test_legacy_test.py"]
 
 ["test_license_collection.py"]
