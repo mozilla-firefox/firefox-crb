@@ -762,6 +762,7 @@ void RenderThread::SetClearColor(wr::WindowId aWindowId, wr::ColorF aColor) {
   MOZ_ASSERT(it != mRenderers.end());
   if (it != mRenderers.end()) {
     wr_renderer_set_clear_color(it->second->GetRenderer(), aColor);
+    it->second->SetClearColor(aColor);
   }
 }
 
