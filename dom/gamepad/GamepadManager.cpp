@@ -563,9 +563,18 @@ bool GamepadManager::SetGamepadByEvent(const GamepadChangeEvent& aEvent,
   bool firstTime = false;
 
   GamepadHandle handle = aEvent.handle();
+  const GamepadChangeEventBody& body = aEvent.body();
 
   if (aWindow) {
     if (!AxisMoveIsFirstIntent(aWindow, handle, aEvent)) {
+      return false;
+    }
+    // Only button and axis input is a gamepad user gesture, so a change in
+    // haptic effects must not expose the gamepad to a window that hasn't seen
+    // it yet.  The window gets the current effects when it clones the gamepad.
+    if (body.type() ==
+            GamepadChangeEventBody::TGamepadHapticEffectsInformation &&
+        !WindowHasSeenGamepad(aWindow, handle)) {
       return false;
     }
     firstTime = !MaybeWindowHasSeenGamepad(aWindow, handle);
@@ -573,7 +582,6 @@ bool GamepadManager::SetGamepadByEvent(const GamepadChangeEvent& aEvent,
 
   RefPtr<Gamepad> gamepad =
       aWindow ? aWindow->GetGamepad(handle) : GetGamepad(handle);
-  const GamepadChangeEventBody& body = aEvent.body();
 
   if (gamepad) {
     switch (body.type()) {
@@ -596,6 +604,12 @@ bool GamepadManager::SetGamepadByEvent(const GamepadChangeEvent& aEvent,
         const GamepadLightIndicatorTypeInformation& a =
             body.get_GamepadLightIndicatorTypeInformation();
         gamepad->SetLightIndicatorType(a.light(), a.type());
+        break;
+      }
+      case GamepadChangeEventBody::TGamepadHapticEffectsInformation: {
+        gamepad->SetSupportedHapticEffects(
+            body.get_GamepadHapticEffectsInformation()
+                .supported_haptic_effects());
         break;
       }
       case GamepadChangeEventBody::TGamepadTouchInformation: {
