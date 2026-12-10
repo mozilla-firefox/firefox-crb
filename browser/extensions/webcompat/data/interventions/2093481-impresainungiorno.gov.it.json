@@ -1,0 +1,22 @@
+{
+  "label": "impresainungiorno.gov.it",
+  "bugs": {
+    "2093481": {
+      "issue": "redirect-loop",
+      "matches": [
+        "*://www.impresainungiorno.gov.it/login*",
+        "*://www.impresainungiorno.gov.it/*/login*"
+      ]
+    }
+  },
+  "interventions": [
+    {
+      "platforms": ["all"],
+      "content_scripts": {
+        "js": [
+          "bug2093481-impresainungiorno.gov.it-prevent-login-reload-loop.js"
+        ]
+      }
+    }
+  ]
+}
