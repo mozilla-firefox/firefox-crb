@@ -47,6 +47,8 @@ support-files = [
 
 ["browser_contentSearchUI_default.js"]
 
+["browser_contentSearchUI_nonHandoff_buttonRadius.js"]
+
 ["browser_contextSearchTabPosition.js"]
 
 ["browser_contextmenu.js"]

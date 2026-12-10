@@ -391,7 +391,10 @@
     background: url("chrome://browser/skin/forward.svg") no-repeat center center;
     background-size: 16px 16px;
     border: 0;
-    border-radius: 0 var(--border-radius-medium) var(--border-radius-medium) 0;
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+    border-start-end-radius: var(--content-search-handoff-ui-border-radius);
+    border-end-end-radius: var(--content-search-handoff-ui-border-radius);
     -moz-context-properties: fill;
     fill: var(--newtab-text-secondary-color);
     height: 100%;
@@ -408,7 +411,6 @@
     outline: 0;
     box-shadow: 0 0 0 2px var(--newtab-primary-action-background-dimmed);
     border: 1px solid var(--newtab-primary-action-background);
-    border-radius: 0 var(--border-radius-medium) var(--border-radius-medium) 0;
   }
   .search-button:active {
     background-color: var(--newtab-element-hover-color);
