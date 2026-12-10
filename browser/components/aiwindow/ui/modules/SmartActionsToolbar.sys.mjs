@@ -5,7 +5,8 @@
  */
 
 /**
- * Toolbar of actions for the http(s) page shown in a Smart Window.
+ * Toolbar of actions for the http(s) page shown in a Smart Window. A button
+ * asks the model for suggestions, which reads the page.
  */
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
@@ -21,6 +22,7 @@ const TOOLBAR_ID = "smart-actions-toolbar";
 /**
  * @typedef {object} SuggestionRequest
  * @property {Suggestion[]} [suggestions] - Absent when the request failed.
+ * @property {string} [error] - Why the request failed.
  */
 
 const lazy = XPCOMUtils.declareLazy({
@@ -36,6 +38,8 @@ const lazy = XPCOMUtils.declareLazy({
       maxLogLevelPref: "browser.smartwindow.actionsToolbar.logLevel",
     }),
   actionCount: { pref: "browser.smartwindow.actionsToolbar.actionCount" },
+  // Instead of waiting for a click, which sends each new page to the model.
+  autoSuggest: { pref: "browser.smartwindow.actionsToolbar.autoSuggest" },
   enabled: {
     pref: "browser.smartwindow.actionsToolbar.enabled",
     onUpdate: () => SmartActionsToolbar.updateAll(),
@@ -48,9 +52,13 @@ const lazy = XPCOMUtils.declareLazy({
     pref: "browser.smartwindow.actionsToolbar.prompt",
     onUpdate: forgetSuggestions,
   },
-  // How long a new page stays before asking, so pages left right away don't
-  // ask.
+  // How long a new page stays before asking on its own, so pages left right
+  // away don't ask.
   refreshDelayMs: { pref: "browser.smartwindow.actionsToolbar.refreshDelayMs" },
+  // How many pages a window keeps suggestions for.
+  suggestionCache: {
+    pref: "browser.smartwindow.actionsToolbar.suggestionCache",
+  },
 });
 
 /** @type {WeakMap<ChromeWindow, object>} */
@@ -62,8 +70,8 @@ const windowStates = new WeakMap();
 function forgetSuggestions() {
   for (const win of ChromeUtils.nondeterministicGetWeakMapKeys(windowStates)) {
     const state = windowStates.get(win);
-    state.request = null;
-    // So update treats the page as new and asks again.
+    state.requests.clear();
+    // So update treats the page as new and asks again if it would.
     state.page = null;
   }
   SmartActionsToolbar.updateAll();
@@ -164,29 +172,57 @@ async function suggest(win, state, delayMs = 0) {
     if (!signal.aborted) {
       lazy.console.error("Failed to suggest smart actions:", error);
     }
+    request.error = String(error);
   }
   if (signal.aborted) {
     return;
   }
   state.loadingPage = null;
-  state.request = request;
+  // Kept after a failure too, so the button offers to ask again.
+  state.requests.delete(page);
+  state.requests.set(page, request);
+  if (state.requests.size > lazy.suggestionCache) {
+    state.requests.delete(state.requests.keys().next().value);
+  }
   SmartActionsToolbar.update(win);
 }
 
 /**
  * @param {ChromeWindow} win
  * @param {object} state
- * @returns {?ToolbarAction[]} The suggestions for the page, or null while they
- *   load.
+ * @returns {ToolbarAction[]} The suggestions for the page, or the button
+ *   asking for them, which stays in place while they load and asks again
+ *   after a failure or an answer without any.
  */
 function suggestionActions(win, state) {
-  if (state.loadingPage == state.page) {
-    return null;
+  const request = state.requests.get(state.page);
+  const suggestions = request?.suggestions;
+  if (suggestions?.length) {
+    // Built for the page shown now, so the title has had time to load.
+    return suggestions.map(({ type, label, detail }) =>
+      ACTION_TYPES[type].build(win, label, detail?.trim() || label)
+    );
   }
-  // Built for the page shown now, so the title has had time to load.
-  return (state.request?.suggestions ?? []).map(({ type, label, detail }) =>
-    ACTION_TYPES[type].build(win, label, detail?.trim() || label)
-  );
+  const loading = state.loadingPage == state.page;
+  let l10nId = "smart-actions-suggest";
+  if (loading) {
+    l10nId = "smart-actions-suggest-loading";
+  } else if (request?.error) {
+    l10nId = "smart-actions-suggest-error";
+  } else if (suggestions) {
+    l10nId = "smart-actions-suggest-empty";
+  }
+  return [
+    {
+      l10nId,
+      iconSrc: "chrome://browser/skin/smart-window-simplified.svg",
+      run: () => {
+        if (!loading) {
+          suggest(win, state);
+        }
+      },
+    },
+  ];
 }
 
 /**
@@ -214,10 +250,12 @@ function createButton(doc) {
 }
 
 /**
- * Updates the buttons in place, so a redraw keeps the focus and the labels.
+ * Updates the buttons in place, so a redraw keeps the focus and the labels,
+ * and the button in the same place, like the first suggestion after asking
+ * for them, stays focused.
  *
  * @param {ChromeWindow} win
- * @param {?ToolbarAction[]} actions - null while loading.
+ * @param {ToolbarAction[]} actions
  */
 function render(win, actions) {
   const doc = win.document;
@@ -235,26 +273,22 @@ function render(win, actions) {
     doc.l10n.setAttributes(toolbar, "smart-actions-toolbar");
     doc.getElementById("nav-bar").after(toolbar);
   }
-
-  if (!actions) {
-    const loading = doc.createElement("span");
-    loading.className = "smart-actions-loading";
-    doc.l10n.setAttributes(loading, "smart-actions-loading");
-    toolbar.replaceChildren(loading);
-    toolbar.hidden = false;
-    return;
-  }
   toolbar.hidden = !actions.length;
 
-  toolbar.querySelector(".smart-actions-loading")?.remove();
   const buttons = [...toolbar.children];
   actions.forEach((action, index) => {
     const button = buttons[index] ?? toolbar.appendChild(createButton(doc));
     button.smartAction = action;
     button.iconSrc = action.iconSrc;
-    button.label = action.label;
-    // The whole label, when it doesn't fit.
-    button.setAttribute("tooltiptext", action.label);
+    if (action.l10nId) {
+      doc.l10n.setAttributes(button, action.l10nId);
+    } else {
+      button.removeAttribute("data-l10n-id");
+      button.label = action.label;
+      // The whole label, when it doesn't fit. An attribute, so that Fluent
+      // replaces it when the button gets a Fluent label.
+      button.setAttribute("tooltiptext", action.label);
+    }
   });
   const removed = buttons.slice(actions.length);
   const hadFocus = removed.some(button => button.contains(doc.activeElement));
@@ -276,13 +310,12 @@ export const SmartActionsToolbar = {
       page: null,
       // Tabbrowser also sends onLocationChange on tab switches.
       progressListener: { onLocationChange: () => this.update(win) },
-      // TODO: Bug 2092109 - proper cache including titles to reuse actions
       /**
-       * The last request for suggestions for the page.
+       * The last request for suggestions for each page, oldest first.
        *
-       * @type {?SuggestionRequest}
+       * @type {Map<string, SuggestionRequest>}
        */
-      request: null,
+      requests: new Map(),
       loadingPage: null,
     });
     this.update(win);
@@ -338,8 +371,7 @@ export const SmartActionsToolbar = {
       state.page = page;
       state.controller?.abort();
       state.loadingPage = null;
-      state.request = null;
-      if (page) {
+      if (page && lazy.autoSuggest && !state.requests.get(page)?.suggestions) {
         suggest(win, state, lazy.refreshDelayMs);
         return;
       }
@@ -354,6 +386,6 @@ export const SmartActionsToolbar = {
       }
       return;
     }
-    render(win, suggestionActions(win, state)?.slice(0, lazy.actionCount));
+    render(win, suggestionActions(win, state).slice(0, lazy.actionCount));
   },
 };
