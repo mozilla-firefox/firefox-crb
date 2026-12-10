@@ -140,6 +140,7 @@ abstract class AbstractFetchDownloadService : Service() {
         var lastNotificationUpdate: Long = 0L,
         var dateTimeProvider: DateTimeProvider = DefaultDateTimeProvider(),
         var createdTime: Long = dateTimeProvider.currentTimeMillis(),
+        var mayHavePartialFile: Boolean = false,
     ) {
         internal fun canUpdateNotification(): Boolean {
             return isUnderNotificationUpdateLimit() && !notifiedStopped
@@ -328,6 +329,7 @@ abstract class AbstractFetchDownloadService : Service() {
                 state = download.copy(status = actualStatus, notificationId = foregroundServiceId),
                 foregroundServiceId = foregroundServiceId,
                 status = actualStatus,
+                mayHavePartialFile = download.status != INITIATED,
             )
 
         store.dispatch(DownloadAction.UpdateDownloadAction(downloadJobState.state))
@@ -945,6 +947,7 @@ abstract class AbstractFetchDownloadService : Service() {
             downloadFileUtils.fileExists(
                 directoryPath = currentDownloadJobState.state.directoryPath,
                 fileName = currentDownloadJobState.state.fileName,
+                includePending = true,
             )
         if (partialFileExists) {
             val deleted =
@@ -978,12 +981,36 @@ abstract class AbstractFetchDownloadService : Service() {
         )
     }
 
+    /**
+     * Deletes the pending file left by a previous attempt of this download, so that restarting from zero reuses its
+     * file name instead of colliding with it. Brand new downloads are skipped, as a pending file with the same name
+     * then belongs to another download.
+     */
+    private fun deleteOwnPendingFileIfPresent(currentDownloadJobState: DownloadJobState) {
+        if (!currentDownloadJobState.mayHavePartialFile) return
+
+        val deleted =
+            downloadFileUtils.deletePendingFile(
+                contentResolver = context.contentResolver,
+                fileName = currentDownloadJobState.state.fileName,
+                directoryPath = currentDownloadJobState.state.directoryPath,
+            )
+        if (deleted) {
+            logger.debug("Deleted pending file before restarting ${currentDownloadJobState.state.id} from zero")
+        }
+    }
+
     private fun writeResponseBody(
         currentDownloadJobState: DownloadJobState,
         response: Response,
         append: Boolean,
         usesHttpClient: Boolean,
     ) {
+        if (!append) {
+            deleteOwnPendingFileIfPresent(currentDownloadJobState)
+        }
+        currentDownloadJobState.mayHavePartialFile = true
+
         response.body.useStream { inStream ->
             var copyInChunkStatus: CopyInChuckStatus? = null
             val newDownloadState =
@@ -998,7 +1025,10 @@ abstract class AbstractFetchDownloadService : Service() {
                 download = newDownloadState,
                 append = append,
                 shouldUseScopedStorage = shouldUseScopedStorage(),
-                onUpdateState = ::updateDownloadState,
+                onUpdateState = { updatedDownload ->
+                    currentDownloadJobState.state = updatedDownload
+                    updateDownloadState(updatedDownload)
+                },
                 block = { outStream ->
                     copyInChunkStatus =
                         copyInChunks(
