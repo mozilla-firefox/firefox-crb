@@ -3,6 +3,10 @@
 
 "use strict";
 
+const { IntegrationTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/IntegrationTestUtils.sys.mjs"
+);
+
 useFilePrefs(MEMORIES_OFF_PREFS);
 
 describe("sidebar conversation starter prompts", () => {
@@ -163,9 +167,7 @@ describe("sidebar conversation starter prompts", () => {
 
   describe("with starter loads held open", () => {
     let aiWindow = null;
-    let loads = [];
-    let releaseGeneration = null;
-    let olderLoad, newerLoad;
+    let firstStarterLoad, secondStarterLoad;
 
     afterEach(async () => {
       if (aiWindow) {
@@ -180,13 +182,8 @@ describe("sidebar conversation starter prompts", () => {
     const sandbox = useSandbox();
 
     afterEach(async () => {
-      for (const load of loads) {
-        load.release.resolve();
-      }
-      releaseGeneration?.resolve();
-      await Promise.allSettled([olderLoad, newerLoad]);
-      releaseGeneration = olderLoad = newerLoad = null;
-      loads = [];
+      await Promise.allSettled([firstStarterLoad, secondStarterLoad]);
+      firstStarterLoad = secondStarterLoad = null;
     });
 
     it("should cancel the latest starter load after an older load finishes", async () => {
@@ -200,51 +197,39 @@ describe("sidebar conversation starter prompts", () => {
         smartWindow.win.document.getElementById("ai-window-browser");
       aiWindow = sidebarBrowser.contentDocument.querySelector("ai-window");
       const tab = smartWindow.win.gBrowser.selectedTab;
-      loads = Array.from({ length: 3 }, () => ({
-        entered: Promise.withResolvers(),
-        release: Promise.withResolvers(),
-      }));
-      const generationStarted = Promise.withResolvers();
-      releaseGeneration = Promise.withResolvers();
-      const formatValues = aiWindow.ownerDocument.l10n.formatValues.bind(
-        aiWindow.ownerDocument.l10n
-      );
-      const loadSystemPrompt = aiWindow.conversation.loadSystemPrompt.bind(
-        aiWindow.conversation
-      );
-      let loadIndex = 0;
 
-      sandbox
-        .stub(aiWindow.ownerDocument.l10n, "formatValues")
-        .callsFake(async (...args) => {
-          const load = loads[loadIndex++];
-          const values = await formatValues(...args);
-          load.entered.resolve();
-          await load.release.promise;
-          return values;
-        });
-      sandbox
-        .stub(aiWindow.conversation, "loadSystemPrompt")
-        .callsFake(async (...args) => {
-          generationStarted.resolve();
-          await releaseGeneration.promise;
-          return loadSystemPrompt(...args);
-        });
+      const l10n = aiWindow.ownerDocument.l10n;
+
+      using firstFormatValuesController =
+        IntegrationTestUtils.controlNextAsyncCall(l10n, "formatValues");
 
       aiWindow.conversation.transientStarterUrl = null;
-      olderLoad = aiWindow.loadStarterPrompts(true, tab);
-      await loads[0].entered.promise;
+      firstStarterLoad = aiWindow.loadStarterPrompts(true, tab);
+      await firstFormatValuesController.runCapturedCall();
+
+      using secondFormatValuesController =
+        IntegrationTestUtils.controlNextAsyncCall(l10n, "formatValues");
 
       aiWindow.conversation.transientStarterUrl = null;
-      newerLoad = aiWindow.loadStarterPrompts(true, tab);
-      await loads[1].entered.promise;
+      secondStarterLoad = aiWindow.loadStarterPrompts(true, tab);
+      await secondFormatValuesController.waitForCapture();
 
-      loads[0].release.resolve();
-      await olderLoad;
+      const formatValuesSpy = sandbox.spy(l10n, "formatValues");
+      await secondFormatValuesController.runCapturedCall();
+
+      firstFormatValuesController.releaseToCaller();
+      await firstStarterLoad;
+
+      using loadSystemPromptController =
+        IntegrationTestUtils.controlNextAsyncCall(
+          aiWindow.conversation,
+          "loadSystemPrompt"
+        );
 
       await typeInSmartbar(sidebarBrowser, "Hello world");
       await submitSmartbar(sidebarBrowser);
-      await generationStarted.promise;
+      await loadSystemPromptController.waitForCapture();
+
       Assert.equal(
         aiWindow.conversationMessageCount,
         0,
@@ -252,18 +237,19 @@ describe("sidebar conversation starter prompts", () => {
       );
 
       Assert.ok(aiWindow.isGenerating, "Chat generation is in progress");
-      loads[2].release.resolve();
+
       aiWindow.conversation.transientStarterUrl = null;
       await aiWindow.loadStarterPrompts(true, tab);
-      Assert.equal(
-        loadIndex,
-        2,
+
+      Assert.ok(
+        formatValuesSpy.notCalled,
         "No new starter load begins while chat initialization is in progress"
       );
 
-      loads[1].release.resolve();
-      await newerLoad;
+      secondFormatValuesController.releaseToCaller();
+      await secondStarterLoad;
       await aiWindow.updateComplete;
+
       Assert.ok(
         !aiWindow.showStarters,
         "The latest starter load should remain canceled after chat submission"
@@ -274,7 +260,7 @@ describe("sidebar conversation starter prompts", () => {
         "Canceled starter prompts should not reappear before messages arrive"
       );
 
-      releaseGeneration.resolve();
+      loadSystemPromptController.releaseToCaller();
       await mock.engine.respondTo({
         purpose: "chat",
         response: "Hi",
