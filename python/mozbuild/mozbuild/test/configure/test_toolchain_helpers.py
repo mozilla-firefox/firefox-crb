@@ -345,18 +345,28 @@ class CompilerResult(ReadOnlyNamespace):
     """
 
     def __init__(
-        self, wrapper=None, compiler="", version="", type="", language="", flags=None
+        self,
+        wrapper=None,
+        compiler="",
+        version="",
+        type="",
+        language="",
+        flags=None,
+        probe_wrapper=None,
     ):
         if flags is None:
             flags = []
         if wrapper is None:
             wrapper = []
+        if probe_wrapper is None:
+            probe_wrapper = list(wrapper)
         super().__init__(
             flags=flags,
             version=version,
             type=type,
             compiler=mozpath.abspath(compiler),
             wrapper=wrapper,
+            probe_wrapper=probe_wrapper,
             language=language,
         )
 
@@ -382,6 +392,7 @@ class TestCompilerResult(unittest.TestCase):
             result.__dict__,
             {
                 "wrapper": [],
+                "probe_wrapper": [],
                 "compiler": mozpath.abspath(""),
                 "version": "",
                 "type": "",
@@ -401,6 +412,7 @@ class TestCompilerResult(unittest.TestCase):
             result.__dict__,
             {
                 "wrapper": [],
+                "probe_wrapper": [],
                 "compiler": mozpath.abspath("/usr/bin/gcc"),
                 "version": "4.2.1",
                 "type": "gcc",
@@ -414,6 +426,7 @@ class TestCompilerResult(unittest.TestCase):
             result2.__dict__,
             {
                 "wrapper": [],
+                "probe_wrapper": [],
                 "compiler": mozpath.abspath("/usr/bin/gcc"),
                 "version": "4.2.1",
                 "type": "gcc",
@@ -433,6 +446,7 @@ class TestCompilerResult(unittest.TestCase):
             result3.__dict__,
             {
                 "wrapper": [],
+                "probe_wrapper": [],
                 "compiler": mozpath.abspath("/usr/bin/gcc-4.7"),
                 "version": "4.7.3",
                 "type": "gcc",
