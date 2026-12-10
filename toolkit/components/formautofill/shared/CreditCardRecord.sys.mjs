@@ -125,6 +125,7 @@ export class CreditCardRecord {
     this.#normalizeCCExpirationDateFields(creditCard);
     this.#normalizeCCTypeFields(creditCard);
     this.#normalizeCCSecurityCodeFields(creditCard);
+    this.#normalizeCCLabelFields(creditCard);
   }
 
   static #normalizeCCNameFields(creditCard) {
@@ -184,5 +185,13 @@ export class CreditCardRecord {
     } else {
       delete creditCard["cc-csc"];
     }
+  }
+
+  static #normalizeCCLabelFields(creditCard) {
+    if (!("cc-label" in creditCard)) {
+      return;
+    }
+    // An empty value is kept: an update reads it as clearing the label.
+    creditCard["cc-label"] = String(creditCard["cc-label"] ?? "").trim();
   }
 }
