@@ -534,8 +534,7 @@ class BaseResourceMonitor:
         self.poll_interval = poll_interval
 
         if self._to_parent_path:
-            self.start_timestamp = time.time()
-            self.start_time = time.monotonic()
+            self._set_time_origin()
             return
 
         if psutil is None:
@@ -569,8 +568,7 @@ class BaseResourceMonitor:
         self._virt_len = len(virt)
         self._swap_type = type(swap)
         self._swap_len = len(swap)
-        self.start_timestamp = time.time()
-        self.start_time = time.monotonic()
+        self._set_time_origin()
 
         self._pipe, child_pipe = multiprocessing.Pipe(True)
 
@@ -582,6 +580,10 @@ class BaseResourceMonitor:
         if self._running:
             self._pipe.send(("terminate",))
             self._process.join()
+
+    def _set_time_origin(self):
+        self.start_timestamp = time.time()
+        self.start_time = time.monotonic()
 
     def convert_to_monotonic_time(self, timestamp):
         return timestamp - self.start_timestamp + self.start_time
@@ -612,7 +614,7 @@ class BaseResourceMonitor:
                 warnings.warn(f"failed to open {self._to_parent_path}: {e}")
                 return
             self._running = True
-            self.start_time = time.monotonic()
+            self._set_time_origin()
             BaseResourceMonitor.instance = self
             atexit.register(self._atexit_stop)
             return
@@ -622,7 +624,7 @@ class BaseResourceMonitor:
 
         self._process.start()
         self._running = True
-        self.start_time = time.monotonic()
+        self._set_time_origin()
         BaseResourceMonitor.instance = self
         self._schedule_drain_timer()
 
