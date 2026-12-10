@@ -12,10 +12,8 @@ XPIDL_MODULE = "zipwriter"
 
 UNIFIED_SOURCES += [
     "nsDeflateConverter.cpp",
-    "nsZipDataStream.cpp",
-    "nsZipHeader.cpp",
-    "nsZipWriter.cpp",
     "StreamFunctions.cpp",
+    "ZipWriterModule.cpp",
 ]
 
 XPCOM_MANIFESTS += [
@@ -26,8 +24,6 @@ FINAL_LIBRARY = "xul"
 
 SOURCE_HEADERS += [
     "nsDeflateConverter.h",
-    "nsZipDataStream.h",
-    "nsZipHeader.h",
-    "nsZipWriter.h",
     "StreamFunctions.h",
+    "ZipWriterModule.h",
 ]
