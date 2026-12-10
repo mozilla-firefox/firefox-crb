@@ -2588,6 +2588,9 @@ assertErrorMessage(() => wasmEvalText(`(module
 
 // Test whether array data pointers are correctly tracked in stack maps.
 {
+  // Nursery allocation is disabled while pre-barriers are being verified.
+  unsetgczeal("VerifierPre");
+
   const { newArray, test } = wasmEvalText(`(module
     (type $a (array i32))
     (import "" "gc" (func $gc))
