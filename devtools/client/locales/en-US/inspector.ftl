@@ -22,6 +22,40 @@ colorpicker-tooltip-hue-slider-title = Hue
 # A title text for the alpha slider in the color picker tooltip.
 colorpicker-tooltip-alpha-slider-title = Opacity
 
+## Color contrast section of the color picker tooltip, displaying the contrast
+## ratio of the text color against its background.
+
+colorpicker-tooltip-contrast-label = Contrast:
+
+# Label of the contrast ratio, used when the criteria used to evaluate it is the
+# one for large text.
+# Variables:
+#   $largeText (String) - The text of colorpicker-tooltip-contrast-large-text, displayed as a tag.
+colorpicker-tooltip-contrast-label-large-text = Contrast { $largeText }:
+
+# This is lowercase because it’s displayed as a tag.
+colorpicker-tooltip-contrast-large-text = large text
+    .title = Text is 14 point and bold or larger, or 18 point or larger.
+
+# Displayed instead of the contrast ratio when it can’t be calculated, because
+# the text color is transparent.
+colorpicker-tooltip-contrast-error = Unable to calculate
+    .title = Pick a color that is not transparent.
+
+# Link to the documentation about color contrast.
+colorpicker-tooltip-contrast-learn-more = Learn more
+
+## Tooltips of the contrast ratio, describing how it rates against the Web
+## Content Accessibility Guidelines (WCAG).
+## Variables:
+##   $backgroundColor (String) - The background color the contrast ratio is calculated against (e.g. "rgba(255,255,255,1)").
+
+colorpicker-tooltip-contrast-aa = Meets WCAG AA standards for accessible text. Calculated against background: { $backgroundColor }
+colorpicker-tooltip-contrast-aaa = Meets WCAG AAA standards for accessible text. Calculated against background: { $backgroundColor }
+colorpicker-tooltip-contrast-fail = Does not meet WCAG standards for accessible text. Calculated against background: { $backgroundColor }
+
+##
+
 # A text for the toggle for the element-specific pseudo-classes panel.
 inspector-element-specific-pseudo-classes-heading = Element-specific pseudo-classes
 
