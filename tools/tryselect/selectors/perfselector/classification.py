@@ -75,10 +75,6 @@ certain platforms and applications such as chrome and safari
 """
 
 
-def check_for_android(android=False, **kwargs):
-    return android
-
-
 def check_for_chrome(chrome=False, **kwargs):
     return chrome
 

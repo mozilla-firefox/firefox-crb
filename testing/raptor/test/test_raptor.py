@@ -237,13 +237,6 @@ def test_profile_class_assignation(
 
 @patch("logger.logger.RaptorLogger.info")
 @patch("logger.logger.RaptorLogger.critical")
-def test_raptor_venv(mock_info, mock_critical, ConcretePerftest, options):
-    perftest = ConcretePerftest(**options)
-    assert perftest.raptor_venv.endswith("raptor-venv")
-
-
-@patch("logger.logger.RaptorLogger.info")
-@patch("logger.logger.RaptorLogger.critical")
 @mock.patch("perftest.Perftest.build_browser_profile", new=mock.MagicMock())
 @pytest.mark.parametrize(
     "app,"

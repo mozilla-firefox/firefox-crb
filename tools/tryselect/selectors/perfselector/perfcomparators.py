@@ -81,10 +81,6 @@ class BasePerfComparator:
         """
         pass
 
-    def teardown_new_revision(self):
-        """Teardown the new run/revision setup."""
-        pass
-
     def teardown(self):
         """Teardown for failures.
 

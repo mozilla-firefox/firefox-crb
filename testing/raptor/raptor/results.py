@@ -180,36 +180,6 @@ class PerftestResultsHandler(metaclass=ABCMeta):
 
         self.page_timeout_list.append(timeout_details)
 
-    def add_supporting_data(self, supporting_data):
-        """Supporting data is additional data gathered outside of the regular
-        Raptor test run (i.e. power data). Will arrive in a dict in the format of:
-
-        supporting_data = {'type': 'data-type',
-                           'test': 'raptor-test-ran-when-data-was-gathered',
-                           'unit': 'unit that the values are in',
-                           'values': {
-                               'name': value,
-                               'nameN': valueN}}
-
-        More specifically, power data will look like this:
-
-        supporting_data = {'type': 'power',
-                           'test': 'raptor-speedometer-geckoview',
-                           'unit': 'mAh',
-                           'values': {
-                               'cpu': cpu,
-                               'wifi': wifi,
-                               'screen': screen,
-                               'proportional': proportional}}
-        """
-        LOG.info(
-            "RaptorResultsHandler.add_supporting_data received "
-            f"{supporting_data['type']} data"
-        )
-        if self.supporting_data is None:
-            self.supporting_data = []
-        self.supporting_data.append(supporting_data)
-
     def use_existing_results(self, directory):
         self.existing_results = directory
 

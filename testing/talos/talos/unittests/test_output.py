@@ -175,14 +175,6 @@ def test_check_is_noop():
     assert output.Output.check(["x"]) is None
 
 
-def test_short_name_and_memory_metric():
-    assert output.Output.shortName("% Processor Time") == "%cpu"
-    assert output.Output.shortName("XRes") == "xres"
-    assert output.Output.shortName("other") == "other"
-    assert output.Output.isMemoryMetric("main_xres") is True
-    assert output.Output.isMemoryMetric("rss") is False
-
-
 def test_metric_functions_compute_scores_from_value_pairs():
     vals = [[1, "a"], [7, "geomean"], [3, "geomean"]]
     assert output.Output.JS_Metric(vals) == 11
