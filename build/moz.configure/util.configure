@@ -18,15 +18,11 @@ def configure_error(message):
     raise ConfigureError(message)
 
 
-# A wrapper to obtain a process' output and return code.
-# Returns a tuple (retcode, stdout, stderr).
 @imports("os")
 @imports("subprocess")
-@imports(_from="mozshellutil", _import="quote")
 @imports(_from="mozbuild.util", _import="system_encoding")
 @imports(_from="mozbuild.util", _import="sanitize_shell_env")
-def get_cmd_output(*args, **kwargs):
-    log.debug("Executing: `%s`", quote(*args))
+def run_cmd(*args, **kwargs):
     env = kwargs.get("env") or os.environ
     if env:
         kwargs["env"] = sanitize_shell_env(env)
@@ -46,31 +42,43 @@ def get_cmd_output(*args, **kwargs):
     return proc.wait(), stdout, stderr
 
 
+# A wrapper to obtain a process' output and return code.
+# Returns a tuple (retcode, stdout, stderr).
+@imports(_from="mozshellutil", _import="quote")
+def get_cmd_output(*args, **kwargs):
+    log.debug("Executing: `%s`", quote(*args))
+    return run_cmd(*args, **kwargs)
+
+
+@imports(_from="mozbuild.configure.util", _import="LineIO")
+@imports(_from="mozshellutil", _import="quote")
+def report_cmd_output(args, retcode, stdout, stderr, onerror=None):
+    if retcode == 0:
+        with LineIO(lambda l: log.debug("| %s", l)) as o:
+            o.write(stderr)
+        return stdout
+
+    log.debug("The command returned non-zero exit status %d.", retcode)
+    for out, desc in ((stdout, "output"), (stderr, "error output")):
+        if out:
+            log.debug("Its %s was:", desc)
+            with LineIO(lambda l: log.debug("| %s", l)) as o:
+                o.write(out)
+    if onerror:
+        return onerror()
+    die(f"Command `{quote(*args)}` failed with exit status {retcode}.")
+
+
 # A wrapper to obtain a process' output that returns the output generated
 # by running the given command if it exits normally, and streams that
 # output to log.debug and calls die or the given error callback if it
 # does not.
-@imports(_from="mozbuild.configure.util", _import="LineIO")
-@imports(_from="mozshellutil", _import="quote")
 def check_cmd_output(*args, **kwargs):
     onerror = kwargs.pop("onerror", None)
 
     with log.queue_debug():
         retcode, stdout, stderr = get_cmd_output(*args, **kwargs)
-        if retcode == 0:
-            with LineIO(lambda l: log.debug("| %s", l)) as o:
-                o.write(stderr)
-            return stdout
-
-        log.debug("The command returned non-zero exit status %d.", retcode)
-        for out, desc in ((stdout, "output"), (stderr, "error output")):
-            if out:
-                log.debug("Its %s was:", desc)
-                with LineIO(lambda l: log.debug("| %s", l)) as o:
-                    o.write(out)
-        if onerror:
-            return onerror()
-        die("Command `%s` failed with exit status %d." % (quote(*args), retcode))
+        return report_cmd_output(args, retcode, stdout, stderr, onerror)
 
 
 @imports("os")
@@ -242,11 +250,9 @@ def find_program(file, paths=None, allow_spaces=False):
     return which_normalize(file, path=paths, exts=exts)
 
 
-@imports(_from="mozbuild.configure.util", _import="LineIO")
-@imports(_from="__builtin__", _import="open")
 @imports(_import="subprocess")
-def try_invoke_compiler(
-    configure_cache, compiler, language, source, flags=None, onerror=None, wrapper=[]
+def prepare_compiler_check(
+    configure_cache, compiler, language, source, flags=None, wrapper=[]
 ):
     compiler_path = compiler[0]
     compiler = wrapper + compiler
@@ -275,11 +281,12 @@ def try_invoke_compiler(
 
     flags = flags or []
 
+    key = None
     if use_cache:
         key = " ".join(compiler) + language + source + (" ".join(flags) or "")
 
         if key in configure_cache[compiler_path]:
-            return configure_cache[compiler_path][key]
+            return namespace(cached=True, value=configure_cache[compiler_path][key])
 
     if not isinstance(flags, (list, tuple)):
         die("Flags provided to try_compile must be a list of strings, not %r", flags)
@@ -289,22 +296,64 @@ def try_invoke_compiler(
         "C++": ".cpp",
     }[language]
 
-    with create_temporary_file(suffix=suffix) as path:
-        bsource = source.encode("ascii", "replace")
+    return namespace(
+        cached=False,
+        compiler_path=compiler_path,
+        key=key,
+        command=compiler,
+        flags=list(flags),
+        source=source,
+        suffix=suffix,
+    )
 
-        log.debug("Creating `%s` with content:", path)
-        with LineIO(lambda l: log.debug("| %s", l)) as out:
-            out.write(bsource)
 
+@imports(_from="__builtin__", _import="open")
+@imports(_from="__builtin__", _import="OSError")
+def run_compiler_check(check):
+    with create_temporary_file(suffix=check.suffix) as path:
         with open(path, "w") as fd:
-            fd.write(source)
+            fd.write(check.source)
 
-        cmd = compiler + [path] + list(flags)
-        kwargs = {"onerror": onerror}
-        val = check_cmd_output(*cmd, **kwargs)
-        if use_cache:
-            configure_cache[compiler_path][key] = val
-        return val
+        cmd = check.command + [path] + check.flags
+        try:
+            retcode, stdout, stderr = run_cmd(*cmd)
+        except OSError as e:
+            return namespace(path=path, cmd=cmd, error=e)
+    return namespace(
+        path=path, cmd=cmd, error=None, retcode=retcode, stdout=stdout, stderr=stderr
+    )
+
+
+@imports(_from="mozbuild.configure.util", _import="LineIO")
+@imports(_from="mozshellutil", _import="quote")
+def finish_compiler_check(configure_cache, check, result, onerror=None):
+    if check.cached:
+        return check.value
+
+    log.debug("Creating `%s` with content:", result.path)
+    with LineIO(lambda l: log.debug("| %s", l)) as out:
+        out.write(check.source.encode("ascii", "replace"))
+
+    with log.queue_debug():
+        log.debug("Executing: `%s`", quote(*result.cmd))
+        if result.error:
+            raise result.error
+        val = report_cmd_output(
+            result.cmd, result.retcode, result.stdout, result.stderr, onerror
+        )
+    if check.key is not None:
+        configure_cache[check.compiler_path][check.key] = val
+    return val
+
+
+def try_invoke_compiler(
+    configure_cache, compiler, language, source, flags=None, onerror=None, wrapper=[]
+):
+    check = prepare_compiler_check(
+        configure_cache, compiler, language, source, flags, wrapper
+    )
+    result = None if check.cached else run_compiler_check(check)
+    return finish_compiler_check(configure_cache, check, result, onerror)
 
 
 def unique_list(l):
