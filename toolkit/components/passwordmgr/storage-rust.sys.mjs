@@ -717,6 +717,9 @@ export class LoginManagerRustStorage {
 
       this.#initStep = InitStep.INITIALIZING_COMPONENTS;
       const startedAt = ChromeUtils.now();
+      // Make PSM initialize NSS first. This throws if NSS cannot be
+      // initialized, whereas the Rust components would abort.
+      Cc["@mozilla.org/psm;1"].getService(Ci.nsINSSComponent);
       await initRustComponents(profilePath);
       const componentsReadyAt = ChromeUtils.now();
 

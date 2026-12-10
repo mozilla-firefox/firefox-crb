@@ -167,6 +167,9 @@ export class RustAutofillStore {
       // to open share one connection instead of each starting their own.
       this._storePromise = (async () => {
         // The store's key lives in NSS, which has to know the profile first.
+        // Make PSM initialize NSS first. This throws if NSS cannot be
+        // initialized, whereas the Rust components would abort.
+        Cc["@mozilla.org/psm;1"].getService(Ci.nsINSSComponent);
         await lazy.initialize(PathUtils.profileDir);
         return lazy.createAutofillStoreWithNssKeymanager(
           PathUtils.join(PathUtils.profileDir, AUTOFILL_STORE_FILE_NAME),
