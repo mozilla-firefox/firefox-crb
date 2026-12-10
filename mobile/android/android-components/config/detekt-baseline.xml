@@ -142,7 +142,6 @@
     <ID>HardcodedPaddingUsage:BadgedIcon.kt$(16.dp)</ID>
     <ID>HardcodedPaddingUsage:BannerScreen.kt$(horizontal = 16.dp)</ID>
     <ID>HardcodedPaddingUsage:BannerScreen.kt$(vertical = 16.dp)</ID>
-    <ID>HardcodedPaddingUsage:BrowserEditToolbar.kt$(all = 8.dp)</ID>
     <ID>HardcodedPaddingUsage:Button.kt$(16.dp)</ID>
     <ID>HardcodedPaddingUsage:ButtonsScreen.kt$(horizontal = 16.dp)</ID>
     <ID>HardcodedPaddingUsage:ButtonsScreen.kt$(vertical = 16.dp)</ID>
@@ -167,7 +166,6 @@
     <ID>HardcodedPaddingUsage:FontSizeSlider.kt$(6.dp)</ID>
     <ID>HardcodedPaddingUsage:FontSizeSlider.kt$(start = 8.dp)</ID>
     <ID>HardcodedPaddingUsage:FontSizeSlider.kt$(vertical = 6.dp)</ID>
-    <ID>HardcodedPaddingUsage:FullDisplayToolbar.kt$( start = when (browserActionsStart.isEmpty()) { true -&gt; TOOLBAR_PADDING_DP.dp false -&gt; NO_TOOLBAR_PADDING_DP.dp }, top = TOOLBAR_PADDING_DP.dp, end = when (browserActionsEnd.isEmpty()) { true -&gt; TOOLBAR_PADDING_DP.dp false -&gt; NO_TOOLBAR_PADDING_DP.dp }, bottom = when (gravity) { Top -&gt; TOOLBAR_PADDING_DP Bottom -&gt; if (browserActionsEnd.isEmpty()) NO_TOOLBAR_PADDING_DP else TOOLBAR_PADDING_DP }.dp, )</ID>
     <ID>HardcodedPaddingUsage:FullDisplayToolbar.kt$( start = when (pageActionsStart.isEmpty()) { true -&gt; TOOLBAR_PADDING_DP.dp false -&gt; NO_TOOLBAR_PADDING_DP.dp }, top = NO_TOOLBAR_PADDING_DP.dp, end = when (pageActionsEnd.isEmpty()) { true -&gt; TOOLBAR_PADDING_DP.dp false -&gt; NO_TOOLBAR_PADDING_DP.dp }, bottom = NO_TOOLBAR_PADDING_DP.dp, )</ID>
     <ID>HardcodedPaddingUsage:IconButton.kt$(all = 16.dp)</ID>
     <ID>HardcodedPaddingUsage:IconsScreen.kt$(horizontal = 12.dp)</ID>

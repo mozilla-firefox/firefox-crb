@@ -53,6 +53,8 @@ import mozilla.components.support.base.log.logger.Logger
  *   [MDN docs](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/browserAction).
  * @param onInteraction Callback for handling [BrowserToolbarEvent]s on user interactions.
  * @param showDivider Whether to show the divider on the edge of the toolbar facing the webpage.
+ * @param searchTransitionProgress Progress of the transition out of the edit toolbar, from 1 (laid out like the edit
+ *   toolbar) to 0 (laid out like the display toolbar).
  */
 @Composable
 @Suppress("LongMethod")
@@ -70,6 +72,7 @@ fun BrowserDisplayToolbar(
     onInteraction: (BrowserToolbarEvent) -> Unit,
     useMinimalBottomToolbarWhenEnteringText: Boolean = false,
     showDivider: Boolean = true,
+    searchTransitionProgress: () -> Float = { 0f },
 ) {
     LaunchedEffect(useMinimalBottomToolbarWhenEnteringText) {
         if (useMinimalBottomToolbarWhenEnteringText) {
@@ -91,6 +94,7 @@ fun BrowserDisplayToolbar(
         outlineColor = outlineColor,
         showDivider = showDivider,
         browserActionsColor = browserActionsColor,
+        searchTransitionProgress = searchTransitionProgress,
         browserActionsStartModifier = Modifier,
         pageActionsStartModifier = Modifier,
         originModifier = Modifier,

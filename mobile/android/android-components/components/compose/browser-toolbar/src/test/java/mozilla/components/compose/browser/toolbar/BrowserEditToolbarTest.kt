@@ -13,11 +13,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import mozilla.components.compose.browser.toolbar.concept.Action.ActionButtonRes
 import mozilla.components.compose.browser.toolbar.concept.BrowserToolbarTestTags.ADDRESSBAR_EDIT_MODE_HORIZONTAL_DIVIDER
+import mozilla.components.compose.browser.toolbar.concept.BrowserToolbarTestTags.ADDRESSBAR_SEARCH_BOX
+import mozilla.components.compose.browser.toolbar.store.BrowserToolbarInteraction.BrowserToolbarEvent
 import mozilla.components.compose.browser.toolbar.store.ToolbarGravity
 import mozilla.components.compose.browser.toolbar.store.ToolbarGravity.Bottom
 import mozilla.components.compose.browser.toolbar.store.ToolbarGravity.Top
+import mozilla.components.ui.icons.R as iconsR
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -86,6 +94,67 @@ class BrowserEditToolbarTest {
             assertEquals(toolbarBoundsWithDivider, toolbarBounds())
         }
     }
+
+    @Test
+    fun `GIVEN browser actions WHEN transitioning from the display toolbar THEN the URL box widens to the full toolbar width`() {
+        var progress by mutableStateOf(0f)
+        var hasBrowserActions by mutableStateOf(true)
+        composeTestRule.setContent {
+            Box(modifier = Modifier.testTag(TOOLBAR)) {
+                BrowserEditToolbar(
+                    query = "",
+                    hint = "Search",
+                    browserActionsStart = if (hasBrowserActions) listOf(browserAction()) else emptyList(),
+                    browserActionsEnd =
+                        if (hasBrowserActions) listOf(browserAction(), browserAction()) else emptyList(),
+                    transitionProgress = { progress },
+                    onInteraction = {},
+                )
+            }
+        }
+
+        val displayWidth = searchBoxBounds().width
+        progress = 0.5f
+        val halfwayWidth = searchBoxBounds().width
+        progress = 1f
+        val editWidth = searchBoxBounds().width
+
+        hasBrowserActions = false
+
+        assertTrue(displayWidth < halfwayWidth)
+        assertTrue(halfwayWidth < editWidth)
+        assertEquals(searchBoxBounds().width, editWidth)
+    }
+
+    @Test
+    fun `GIVEN a bottom toolbar without end browser actions WHEN transitioning from the display toolbar THEN the toolbar grows to the edit toolbar height`() {
+        var progress by mutableStateOf(0f)
+        composeTestRule.setContent {
+            Box(modifier = Modifier.testTag(TOOLBAR)) {
+                BrowserEditToolbar(
+                    query = "",
+                    hint = "Search",
+                    gravity = Bottom,
+                    transitionProgress = { progress },
+                    onInteraction = {},
+                )
+            }
+        }
+
+        val displayHeight = toolbarBounds().height
+        progress = 1f
+
+        assertEquals(displayHeight + 8.dp, toolbarBounds().height)
+    }
+
+    private fun browserAction() =
+        ActionButtonRes(
+            drawableResId = iconsR.drawable.mozac_ic_tab_tray_24,
+            contentDescription = android.R.string.untitled,
+            onClick = object : BrowserToolbarEvent {},
+        )
+
+    private fun searchBoxBounds() = composeTestRule.onNodeWithTag(ADDRESSBAR_SEARCH_BOX).getUnclippedBoundsInRoot()
 
     private fun setToolbar() {
         composeTestRule.setContent {

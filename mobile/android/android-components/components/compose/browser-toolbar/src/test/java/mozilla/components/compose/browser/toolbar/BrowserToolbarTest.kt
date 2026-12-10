@@ -4,14 +4,25 @@
 
 package mozilla.components.compose.browser.toolbar
 
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.width
+import mozilla.components.compose.browser.toolbar.concept.Action.ActionButtonRes
 import mozilla.components.compose.browser.toolbar.concept.BrowserToolbarTestTags.ADDRESSBAR_EDIT_MODE
 import mozilla.components.compose.browser.toolbar.concept.BrowserToolbarTestTags.ADDRESSBAR_EDIT_MODE_HORIZONTAL_DIVIDER
 import mozilla.components.compose.browser.toolbar.concept.BrowserToolbarTestTags.ADDRESSBAR_HORIZONTAL_DIVIDER
+import mozilla.components.compose.browser.toolbar.concept.BrowserToolbarTestTags.ADDRESSBAR_URL_BOX
 import mozilla.components.compose.browser.toolbar.store.BrowserToolbarAction.EnterEditMode
 import mozilla.components.compose.browser.toolbar.store.BrowserToolbarAction.ExitEditMode
+import mozilla.components.compose.browser.toolbar.store.BrowserToolbarInteraction.BrowserToolbarEvent
+import mozilla.components.compose.browser.toolbar.store.BrowserToolbarState
 import mozilla.components.compose.browser.toolbar.store.BrowserToolbarStore
+import mozilla.components.compose.browser.toolbar.store.DisplayState
+import mozilla.components.compose.browser.toolbar.store.Mode
+import mozilla.components.compose.browser.toolbar.utils.SEARCH_TRANSITION_FALLBACK_DURATION_MILLIS
+import mozilla.components.ui.icons.R as iconsR
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,4 +64,36 @@ class BrowserToolbarTest {
         composeTestRule.onNodeWithTag(ADDRESSBAR_EDIT_MODE).assertDoesNotExist()
         composeTestRule.onNodeWithTag(ADDRESSBAR_HORIZONTAL_DIVIDER).assertDoesNotExist()
     }
+
+    @Test
+    fun `GIVEN browser actions WHEN edit mode ends THEN the URL box shrinks back to its display width`() {
+        val action =
+            ActionButtonRes(
+                drawableResId = iconsR.drawable.mozac_ic_tab_tray_24,
+                contentDescription = android.R.string.untitled,
+                onClick = object : BrowserToolbarEvent {},
+            )
+        val store =
+            BrowserToolbarStore(
+                BrowserToolbarState(
+                    mode = Mode.EDIT,
+                    displayState = DisplayState(browserActionsEnd = listOf(action, action)),
+                )
+            )
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.setContent {
+            BrowserToolbar(store = store)
+        }
+        composeTestRule.mainClock.advanceTimeByFrame()
+
+        store.dispatch(ExitEditMode)
+        composeTestRule.mainClock.advanceTimeBy(SEARCH_TRANSITION_FALLBACK_DURATION_MILLIS / 2L)
+        val halfwayWidth = urlBoxWidth()
+        composeTestRule.mainClock.advanceTimeBy(SEARCH_TRANSITION_FALLBACK_DURATION_MILLIS.toLong())
+        val displayWidth = urlBoxWidth()
+
+        assertTrue("$halfwayWidth > $displayWidth", halfwayWidth > displayWidth)
+    }
+
+    private fun urlBoxWidth() = composeTestRule.onNodeWithTag(ADDRESSBAR_URL_BOX).getUnclippedBoundsInRoot().width
 }
