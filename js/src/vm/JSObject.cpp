@@ -2776,8 +2776,10 @@ js::gc::AllocKind JSObject::allocKindForTenure(
       const NativeObject& nobj = as<NativeObject>();
       MOZ_ASSERT(nobj.numFixedSlots() == 0);
 
-      /* Use minimal size object if we are just going to copy the pointer. */
-      if (!nursery.isInside(nobj.getUnshiftedElementsHeader())) {
+      /* Use minimal size object if we are just going to copy the pointer. Objects
+       * with a sparse elements map always have dynamic elements. */
+      if (!nursery.isInside(nobj.getUnshiftedElementsHeader()) ||
+          nobj.hasSparseElementsMap()) {
         return gc::AllocKind::OBJECT0;
       }
 

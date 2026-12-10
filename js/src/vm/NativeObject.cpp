@@ -191,6 +191,9 @@ void ForEachObjectElementsFlag(uint16_t flags, KnownF known, UnknownF unknown) {
       case ObjectElements::Flags::MAYBE_IN_ITERATION:
         known("MAYBE_IN_ITERATION");
         break;
+      case ObjectElements::Flags::HAS_SPARSE_MAP:
+        known("HAS_SPARSE_MAP");
+        break;
       default:
         unknown(i);
         break;
@@ -701,6 +704,70 @@ class MOZ_RAII AutoSparseElementsImpl {
 #endif
 };
 
+// Placeholder stored in the sparse elements map trailer word until the map is
+// implemented.
+static void* const SparseElementsMapPlaceholder =
+    reinterpret_cast<void*>(uintptr_t(0x5ba25e00));
+
+/* static */
+bool NativeObject::ensureSparseElementsMap(JSContext* cx,
+                                           Handle<NativeObject*> obj) {
+  if (obj->hasSparseElementsMap()) {
+    return true;
+  }
+
+  MOZ_ASSERT(obj->canHaveNonEmptyElements());
+
+  ObjectElements* header = obj->getElementsHeader();
+  uint32_t numShifted = header->numShiftedElements();
+  uint32_t initLen = header->initializedLength;
+  uint32_t oldAllocated = header->numAllocatedElements();
+  uint32_t newAllocated = oldAllocated + 1;
+
+  HeapSlot* oldHeaderSlots =
+      reinterpret_cast<HeapSlot*>(obj->getUnshiftedElementsHeader());
+  HeapSlot* newHeaderSlots;
+  if (obj->hasDynamicElements()) {
+    newHeaderSlots = ReallocateCellBuffer<HeapSlot>(cx, obj, oldHeaderSlots,
+                                                    oldAllocated, newAllocated);
+    if (!newHeaderSlots) {
+      return false;
+    }
+  } else {
+    // Objects with a sparse elements map always have dynamic elements, so
+    // allocate a new buffer for empty or fixed elements.
+    newHeaderSlots = AllocateCellBuffer<HeapSlot>(cx, obj, newAllocated);
+    if (!newHeaderSlots) {
+      return false;
+    }
+    PodCopy(newHeaderSlots, oldHeaderSlots,
+            ObjectElements::VALUES_PER_HEADER + numShifted + initLen);
+  }
+
+  ObjectElements* newHeader = reinterpret_cast<ObjectElements*>(newHeaderSlots);
+  HeapSlot* newElements = newHeader->elements() + numShifted;
+  header = ObjectElements::fromElements(newElements);
+  header->flags &= ~ObjectElements::FIXED;
+  header->flags |= ObjectElements::HAS_SPARSE_MAP;
+  header->setSparseMap(SparseElementsMapPlaceholder);
+
+  gc::MemoryReleaseFence(obj->zone());
+  obj->elements_ = newElements;
+
+  obj->assertValidSparseElementsMap();
+  return true;
+}
+
+#ifdef DEBUG
+void NativeObject::assertValidSparseElementsMap() const {
+  if (!hasSparseElementsMap()) {
+    return;
+  }
+  MOZ_ASSERT(hasDynamicElements());
+  MOZ_ASSERT(getElementsHeader()->sparseMap() == SparseElementsMapPlaceholder);
+}
+#endif
+
 // Sparse elements won't be stored in the shape's property map, so the object
 // flags that are based on property flags must be set explicitly for them. This
 // must happen after the Watchtower hooks, because these check isIndexed() to
@@ -738,6 +805,10 @@ bool NativeObject::addSparseElement(JSContext* cx, Handle<NativeObject*> obj,
   MOZ_ASSERT(IdIsIndex(id));
   AutoSparseElementsImpl sparseImpl(cx);
 
+  if (!ensureSparseElementsMap(cx, obj)) {
+    return false;
+  }
+
   if (flags.isCustomDataProperty()) {
     MOZ_ASSERT(value.isUndefined());
     if (!addCustomDataProperty(cx, obj, id, flags)) {
@@ -766,6 +837,7 @@ bool NativeObject::changeSparseElement(JSContext* cx,
   MOZ_ASSERT(IdIsIndex(id));
   MOZ_ASSERT(obj->lookupSparseElementPure(id).isSome());
   AutoSparseElementsImpl sparseImpl(cx);
+  obj->assertValidSparseElementsMap();
 
   if (flags.isCustomDataProperty()) {
     MOZ_ASSERT(value.isUndefined());
@@ -794,6 +866,7 @@ bool NativeObject::removeSparseElement(JSContext* cx,
   MOZ_ASSERT(IdIsIndex(id));
   MOZ_ASSERT(obj->lookupSparseElementPure(id).isSome());
   AutoSparseElementsImpl sparseImpl(cx);
+  obj->assertValidSparseElementsMap();
   return removeProperty(cx, obj, id);
 }
 
@@ -807,6 +880,8 @@ mozilla::Maybe<SparseElementInfo> NativeObject::lookupSparseElementPure(
     return mozilla::Nothing();
   }
   MOZ_ASSERT(isIndexed());
+  MOZ_ASSERT(hasSparseElementsMap());
+  assertValidSparseElementsMap();
   return mozilla::Some(SparseElementInfo(index, map->getPropertyInfo(mapIndex)));
 }
 
@@ -1087,10 +1162,11 @@ bool NativeObject::growElementsNoWatchtowerCheck(JSContext* cx,
     // update `numShifted` accordingly.
     numShifted = getElementsHeader()->numShiftedElements();
 
-    // If |reqCapacity + numShifted| overflows, we just move all shifted
+    // If |reqCapacity + numShifted + 1| overflows, we just move all shifted
     // elements to avoid the problem.
     CheckedInt<uint32_t> checkedReqCapacity(reqCapacity);
     checkedReqCapacity += numShifted;
+    checkedReqCapacity += 1;
     if (MOZ_UNLIKELY(!checkedReqCapacity.isValid())) {
       moveShiftedElements();
       numShifted = 0;
@@ -1099,6 +1175,10 @@ bool NativeObject::growElementsNoWatchtowerCheck(JSContext* cx,
 
   uint32_t oldCapacity = getDenseCapacity();
   MOZ_ASSERT(oldCapacity < reqCapacity);
+
+  // The sparse elements map is stored after the elements.
+  uint32_t numTrailer = getElementsHeader()->numTrailerWords();
+  void* sparseMap = numTrailer ? getElementsHeader()->sparseMap() : nullptr;
 
   uint32_t newAllocated = 0;
   if (is<ArrayObject>() && !as<ArrayObject>().lengthIsWritable()) {
@@ -1111,22 +1191,24 @@ bool NativeObject::growElementsNoWatchtowerCheck(JSContext* cx,
 
     // Then, add the header and shifted elements sizes to the new capacity
     // to get the overall amount to allocate.
-    newAllocated = reqCapacity + numShifted + ObjectElements::VALUES_PER_HEADER;
+    newAllocated = reqCapacity + numShifted + numTrailer +
+                   ObjectElements::VALUES_PER_HEADER;
   } else {
     // For arrays with writable length, and all non-Array objects, call
     // `NativeObject::goodElementsAllocationAmount()` to determine the
     // amount to allocate from the the requested capacity and existing length.
     uint32_t length = is<ArrayObject>() ? as<ArrayObject>().length() : 0;
-    if (!goodElementsAllocationAmount(cx, reqCapacity + numShifted, length,
-                                      &newAllocated)) {
+    if (!goodElementsAllocationAmount(cx, reqCapacity + numShifted + numTrailer,
+                                      length, &newAllocated)) {
       return false;
     }
   }
 
   // newAllocated now contains the size of the buffer we need to allocate;
-  // subtract off the header and shifted elements size to get the new capacity
-  uint32_t newCapacity =
-      newAllocated - ObjectElements::VALUES_PER_HEADER - numShifted;
+  // subtract off the header, shifted elements and trailer size to get the new
+  // capacity
+  uint32_t newCapacity = newAllocated - ObjectElements::VALUES_PER_HEADER -
+                         numShifted - numTrailer;
   // If the new capacity isn't strictly greater than the old capacity, then this
   // method shouldn't have been called; if the new capacity doesn't satisfy
   // what was requested, then one of the calculations above must have been
@@ -1151,7 +1233,8 @@ bool NativeObject::growElementsNoWatchtowerCheck(JSContext* cx,
     MOZ_ASSERT(oldCapacity <= MAX_DENSE_ELEMENTS_COUNT);
     // Then, add the header and shifted elements sizes to get the overall size
     // of the existing buffer
-    oldAllocated = oldCapacity + ObjectElements::VALUES_PER_HEADER + numShifted;
+    oldAllocated =
+        oldCapacity + ObjectElements::VALUES_PER_HEADER + numShifted + numTrailer;
 
     // Finally, try to resize the buffer.
     newHeaderSlots = ReallocateCellBuffer<HeapSlot>(cx, this, oldHeaderSlots,
@@ -1164,6 +1247,7 @@ bool NativeObject::growElementsNoWatchtowerCheck(JSContext* cx,
     // If the object has fixed elements, then we always need to allocate a new
     // buffer, because if we've reached this code, then the requested capacity
     // is greater than the existing inline space available within the object
+    MOZ_ASSERT(numTrailer == 0);
     newHeaderSlots = AllocateCellBuffer<HeapSlot>(cx, this, newAllocated);
     if (!newHeaderSlots) {
       return false;  // Leave elements at its old size.
@@ -1181,6 +1265,9 @@ bool NativeObject::growElementsNoWatchtowerCheck(JSContext* cx,
   // this object now has dynamic elements.
   ObjectElements::fromElements(newElements)->flags &= ~ObjectElements::FIXED;
   ObjectElements::fromElements(newElements)->capacity = newCapacity;
+  if (numTrailer) {
+    ObjectElements::fromElements(newElements)->setSparseMap(sparseMap);
+  }
 
   // Poison the uninitialized portion of the new elements buffer.
   Debug_SetSlotRangeToCrashOnTouch(newElements + initlen,
@@ -1211,20 +1298,24 @@ void NativeObject::shrinkElements(JSContext* cx, uint32_t reqCapacity) {
   uint32_t oldCapacity = getDenseCapacity();
   MOZ_ASSERT(reqCapacity < oldCapacity);
 
+  // The sparse elements map is stored after the elements.
+  uint32_t numTrailer = getElementsHeader()->numTrailerWords();
+  void* sparseMap = numTrailer ? getElementsHeader()->sparseMap() : nullptr;
+
   uint32_t newAllocated = 0;
-  MOZ_ALWAYS_TRUE(goodElementsAllocationAmount(cx, reqCapacity + numShifted, 0,
-                                               &newAllocated));
+  MOZ_ALWAYS_TRUE(goodElementsAllocationAmount(
+      cx, reqCapacity + numShifted + numTrailer, 0, &newAllocated));
   MOZ_ASSERT(oldCapacity <= MAX_DENSE_ELEMENTS_COUNT);
 
   uint32_t oldAllocated =
-      oldCapacity + ObjectElements::VALUES_PER_HEADER + numShifted;
+      oldCapacity + ObjectElements::VALUES_PER_HEADER + numShifted + numTrailer;
   if (newAllocated == oldAllocated) {
     return;  // Leave elements at its old size.
   }
 
-  MOZ_ASSERT(newAllocated > ObjectElements::VALUES_PER_HEADER);
-  uint32_t newCapacity =
-      newAllocated - ObjectElements::VALUES_PER_HEADER - numShifted;
+  MOZ_ASSERT(newAllocated > ObjectElements::VALUES_PER_HEADER + numTrailer);
+  uint32_t newCapacity = newAllocated - ObjectElements::VALUES_PER_HEADER -
+                         numShifted - numTrailer;
   MOZ_ASSERT(newCapacity <= MAX_DENSE_ELEMENTS_COUNT);
 
   HeapSlot* oldHeaderSlots =
@@ -1239,6 +1330,9 @@ void NativeObject::shrinkElements(JSContext* cx, uint32_t reqCapacity) {
   ObjectElements* newHeader = reinterpret_cast<ObjectElements*>(newHeaderSlots);
   HeapSlot* newElements = newHeader->elements() + numShifted;
   ObjectElements::fromElements(newElements)->capacity = newCapacity;
+  if (numTrailer) {
+    ObjectElements::fromElements(newElements)->setSparseMap(sparseMap);
+  }
 
   gc::MemoryReleaseFence(zone());
   elements_ = newElements;
@@ -1265,9 +1359,15 @@ void NativeObject::shrinkCapacityToInitializedLength(JSContext* cx) {
     return;
   }
 
+  bool hasSparseMap = header->hasSparseMap();
+  void* sparseMap = hasSparseMap ? header->sparseMap() : nullptr;
+
   shrinkElements(cx, len);
 
   getElementsHeader()->capacity = len;
+  if (hasSparseMap) {
+    getElementsHeader()->setSparseMap(sparseMap);
+  }
 }
 
 /* static */
