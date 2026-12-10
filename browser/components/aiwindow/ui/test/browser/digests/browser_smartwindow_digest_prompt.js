@@ -205,7 +205,7 @@ describe("smartwindow-digest-prompt", () => {
     }));
     const win = tab.linkedBrowser.contentWindow;
     const button = digestEl.querySelector(".sw-prompt-button");
-    const label = button.shadowRoot.querySelector("label");
+    const title = digestEl.querySelector(".sw-digest-prompt-title");
 
     Assert.equal(
       win.getComputedStyle(button).whiteSpace,
@@ -213,7 +213,7 @@ describe("smartwindow-digest-prompt", () => {
       "The title should stay on one line"
     );
     Assert.equal(
-      win.getComputedStyle(label).textOverflow,
+      win.getComputedStyle(title).textOverflow,
       "ellipsis",
       "An overflowing title should end in an ellipsis"
     );
@@ -620,6 +620,18 @@ describe("smartwindow-digest-prompt", () => {
 
     it("should delete an enabled digest once confirmed", async () => {
       const digest = await storeDigest({ enabled: true });
+      DigestActivity.markEnabled(digest.id);
+      const recentlyEnabledIds = () =>
+        JSON.parse(
+          Services.prefs.getStringPref(
+            "browser.smartwindow.memories.digests.recentlyEnabledIds",
+            "[]"
+          )
+        );
+      Assert.ok(
+        recentlyEnabledIds().includes(digest.id),
+        "The digest is in the recently enabled IDs"
+      );
       ({ tab, el, digestEl } = await renderDigestPrompt(digest));
       await chooseMenuItem(tab, digestEl, "delete");
 
@@ -646,6 +658,10 @@ describe("smartwindow-digest-prompt", () => {
         (await DigestManager.getDigestById(digest.id)).status,
         DIGEST_STATUS.DISABLED,
         "The digest is turned off"
+      );
+      Assert.ok(
+        !recentlyEnabledIds().includes(digest.id),
+        "The digest is removed from the recently enabled IDs"
       );
     });
 
