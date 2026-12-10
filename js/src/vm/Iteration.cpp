@@ -431,11 +431,6 @@ bool PropertyEnumerator::enumerateNativeProperties(JSContext* cx) {
         continue;
       }
 
-      uint32_t dummy;
-      if (isIndexed && IdIsIndex(id, &dummy)) {
-        continue;
-      }
-
       PropertyIndex index = iter->isDataProperty() && iter->writable()
                                 ? PropertyIndex::ForSlot(pobj, iter->slot())
                                 : PropertyIndex::Invalid();
