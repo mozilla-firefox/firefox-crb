@@ -13,6 +13,7 @@
 //! [local file header n]
 //! [file data n]
 //! [central directory]
+//! [zip64 end of central directory record and locator, when needed]
 //! [end of central directory record]
 //! ```
 
@@ -41,8 +42,8 @@ use xpcom::{getter_addrefs, xpcom, xpcom_method, RefPtr};
 
 use zipwriter_format::copy::{copy_within, BUFFER_SIZE};
 use zipwriter_format::format::{
-    self, is_valid_alignment, zip_attrs, Header, ModTime, ATTRS_DIRECTORY, ATTRS_FILE,
-    MAX_ENTRIES, MAX_SIZE, METHOD_DEFLATE, METHOD_STORE, PERMISSIONS_DIR, PERMISSIONS_FILE,
+    self, is_valid_alignment, size_needs_zip64, zip_attrs, Header, ModTime, ATTRS_DIRECTORY,
+    ATTRS_FILE, METHOD_DEFLATE, METHOD_STORE, PERMISSIONS_DIR, PERMISSIONS_FILE,
 };
 
 /// How much data a queued removal moves from each event.
@@ -114,6 +115,7 @@ struct FileInfo {
     is_directory: bool,
     mod_time: i64,
     permissions: u32,
+    size: u64,
 }
 
 fn file_info(file: &nsIFile) -> Result<FileInfo, nsresult> {
@@ -123,15 +125,20 @@ fn file_info(file: &nsIFile) -> Result<FileInfo, nsresult> {
     let mut is_directory = false;
     let mut mod_time = 0;
     let mut permissions = 0;
+    let mut size = 0;
     unsafe {
         file.IsDirectory(&mut is_directory).to_result()?;
         file.GetLastModifiedTime(&mut mod_time).to_result()?;
         file.GetPermissions(&mut permissions).to_result()?;
+        if !is_directory {
+            file.GetFileSize(&mut size).to_result()?;
+        }
     }
     Ok(FileInfo {
         is_directory,
         mod_time: mod_time * USEC_PER_MSEC,
         permissions,
+        size: size.max(0) as u64,
     })
 }
 
@@ -286,15 +293,6 @@ impl State {
         self.check_idle()?;
         if self.entry_hash.contains_key(name) {
             return Err(NS_ERROR_FILE_ALREADY_EXISTS);
-        }
-        Ok(())
-    }
-
-    /// Refuses a new entry ending at `end` that the archive couldn't record,
-    /// rather than letting its offsets or sizes wrap around.
-    fn check_room(&self, end: u64) -> Result<(), nsresult> {
-        if self.headers.len() as u64 >= MAX_ENTRIES || end > MAX_SIZE {
-            return Err(NS_ERROR_FILE_TOO_BIG);
         }
         Ok(())
     }
@@ -475,6 +473,7 @@ impl State {
         mod_time: i64,
         compression: i32,
         permissions: u32,
+        size_hint: u64,
     ) -> Result<PendingEntry, nsresult> {
         let mut header = Header::new(
             name,
@@ -483,7 +482,6 @@ impl State {
             self.cds_offset,
         )
         .map_err(io_error)?;
-        self.check_room(self.cds_offset + header.file_header_len())?;
         let compress = if compression > 0 {
             header.method = METHOD_DEFLATE;
             let level = Compression::new(compression.min(9) as u32);
@@ -492,6 +490,9 @@ impl State {
             header.method = METHOD_STORE;
             None
         };
+        // Reserving room for the 64-bit sizes upfront avoids having to move
+        // the entry data once it is complete.
+        header.local_zip64 = size_needs_zip64(size_hint);
 
         let offset = self.cds_offset;
         let written = self.out().and_then(|out| {
@@ -551,14 +552,19 @@ impl State {
         header.usize = pending.usize;
         header.csize = pending.csize;
 
-        let end = header.offset + header.file_header_len() + header.csize;
-        if header.usize > MAX_SIZE {
-            return Err(NS_ERROR_FILE_TOO_BIG);
+        let grow_header = header.sizes_need_zip64() && !header.local_zip64;
+        let data_start = header.offset + header.file_header_len();
+        if grow_header {
+            header.local_zip64 = true;
         }
-        self.check_room(end)?;
+        let new_data_start = header.offset + header.file_header_len();
+        let end = new_data_start + header.csize;
         let header = &*header;
         self.io(|out| {
             out.flush()?;
+            if grow_header {
+                copy_within(out.get_mut(), data_start, new_data_start, header.csize)?;
+            }
             out.seek(SeekFrom::Start(header.offset))?;
             header.write_file_header(out)?;
             out.seek(SeekFrom::Start(end)).map(|_| ())
@@ -587,7 +593,6 @@ impl State {
         if self.entry_hash.contains_key(&name) {
             return Err(NS_ERROR_FILE_ALREADY_EXISTS);
         }
-        self.check_room(self.cds_offset + header.file_header_len())?;
 
         let offset = self.cds_offset;
         self.io(|out| {
@@ -662,6 +667,11 @@ impl State {
             self.io(|out| out.flush())?;
             let out = self.out()?;
             header.load_local_extra(out.get_mut()).map_err(io_error)?;
+            // Other tools may leave the 64-bit sizes to a data descriptor,
+            // which a rewritten local header couldn't represent.
+            if header.sizes_need_zip64() && !header.local_zip64 {
+                continue;
+            }
             let old_len = header.file_header_len();
             if header.pad_extra_field(align).is_err() {
                 continue;
@@ -935,6 +945,7 @@ impl ZipWriter {
             info.mod_time,
             compression,
             info.permissions,
+            info.size,
             |buf| loop {
                 match input.read(buf) {
                     Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
@@ -973,6 +984,7 @@ impl ZipWriter {
             mod_time,
             compression,
             PERMISSIONS_FILE,
+            0,
             |buf| read_stream(&stream, buf),
         );
         let closed = unsafe { stream.Close() }.to_result();
@@ -1006,6 +1018,7 @@ impl ZipWriter {
             mod_time,
             compression,
             PERMISSIONS_FILE,
+            0,
             |buf| read_stream(stream, buf),
         )
     }
@@ -1018,12 +1031,14 @@ impl ZipWriter {
         mod_time: i64,
         compression: i32,
         permissions: u32,
+        size_hint: u64,
         mut read: impl FnMut(&mut [u8]) -> Result<usize, nsresult>,
     ) -> Result<(), nsresult> {
         let mut pending = {
             let mut state = self.state.borrow_mut();
             state.check_new_entry(zip_entry)?;
-            let pending = state.begin_entry(zip_entry, mod_time, compression, permissions)?;
+            let pending =
+                state.begin_entry(zip_entry, mod_time, compression, permissions, size_hint)?;
             state.busy = true;
             pending
         };
@@ -1213,6 +1228,7 @@ impl ZipWriter {
     /// Starts adding an entry from the queue. Returns whether the addition
     /// completed synchronously.
     fn begin_processing_addition(&self, item: &mut QueueItem) -> Result<bool, nsresult> {
+        let mut size_hint = 0;
         if let Some(file) = item.file.clone() {
             let info = file_info(&file)?;
             item.mod_time = info.mod_time;
@@ -1223,6 +1239,7 @@ impl ZipWriter {
                         .ok_or(NS_ERROR_FAILURE)?;
                 unsafe { stream.Init(&*file, -1, -1, 0) }.to_result()?;
                 item.stream = Some(RefPtr::new(stream.coerce::<nsIInputStream>()));
+                size_hint = info.size;
             }
         }
 
@@ -1240,6 +1257,7 @@ impl ZipWriter {
             item.mod_time,
             item.compression,
             item.permissions,
+            size_hint,
         )?;
         let listener = ZipDataStream::allocate(InitZipDataStream {
             writer: RefPtr::new(self),
