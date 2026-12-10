@@ -283,13 +283,13 @@ class VpnMenuItemProviderTest {
     }
 
     @Test
-    fun `GIVEN the data limit was reached WHEN building the menu item THEN the item is disabled`() = runTest {
+    fun `GIVEN the data limit was reached WHEN building the menu item THEN the item is not enabled`() = runTest {
         val provider = provider(eligibleStore(Authorized.DataLimitReached))
 
         assertEquals(
             expectedItem(
                 badgeTextRes = R.string.ip_protection_menu_paused,
-                state = MenuItemState.DISABLED,
+                enabled = false,
             ),
             provider.itemsFlow.value.single(),
         )
@@ -333,12 +333,14 @@ class VpnMenuItemProviderTest {
         badgeState: MenuItemState = MenuItemState.DEFAULT,
         role: Role = Switch,
         state: MenuItemState = MenuItemState.DEFAULT,
+        enabled: Boolean = true,
     ) =
         StandardMenuItem(
             title = MenuItemTitle(Text.Resource(R.string.ip_protection_toggle_label)),
             icon = MenuItemIconRes(iconsR.drawable.mozac_ic_globe_24),
             role = role,
             state = state,
+            enabled = enabled,
             onClickEvent = MenuAction.IPProtectionToggle,
             badge = MenuItemBadge(text = Text.Resource(badgeTextRes), state = badgeState),
             actionButton =

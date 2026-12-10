@@ -72,6 +72,7 @@ import mozilla.components.ui.icons.R as iconsR
  * @param trailingIcon An optional icon to show at the end of the menu item, as a hint of what clicking it does.
  * @param state The state of this menu item.
  * @param isAccessibilityFocusTarget Whether moveAccessibilityFocusToTarget can give this item the accessibility focus.
+ * @param enabled Whether this menu item can be clicked. When false, it is announced as disabled by screen readers.
  */
 @Composable
 internal fun MenuListItem(
@@ -91,6 +92,7 @@ internal fun MenuListItem(
     @DrawableRes trailingIcon: Int? = null,
     state: MenuItemState = DEFAULT,
     isAccessibilityFocusTarget: Boolean = false,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier =
@@ -133,6 +135,7 @@ internal fun MenuListItem(
                         onClickEvent = onClickEvent,
                         onLongClickEvent = null,
                         onInteraction = onInteraction,
+                        enabled = enabled,
                     )
                     .padding(
                         horizontal = AcornTheme.layout.space.dynamic200,
