@@ -646,11 +646,7 @@ bool NativeObject::maybeDensifySparseElements(JSContext* cx,
   uint32_t numDenseElements = 0;
   uint32_t newInitializedLength = 0;
 
-  for (ShapePropertyIter<NoGC> iter(obj->shape()); !iter.done(); iter++) {
-    uint32_t index;
-    if (!IdIsIndex(iter->key(), &index)) {
-      continue;
-    }
+  for (SparseElementIter iter(obj); !iter.done(); iter++) {
     if (iter->flags() != PropertyFlags::defaultDataPropFlags) {
       // For simplicity, only densify the object if all indexed properties can
       // be converted to dense elements.
@@ -658,7 +654,7 @@ bool NativeObject::maybeDensifySparseElements(JSContext* cx,
     }
     MOZ_ASSERT(iter->isDataProperty());
     numDenseElements++;
-    newInitializedLength = std::max(newInitializedLength, index + 1);
+    newInitializedLength = std::max(newInitializedLength, iter->index() + 1);
   }
 
   if (numDenseElements * SPARSE_DENSITY_RATIO < newInitializedLength) {
@@ -739,6 +735,15 @@ mozilla::Maybe<SparseElementInfo> NativeObject::lookupSparseElementPure(
     return mozilla::Nothing();
   }
   return mozilla::Some(SparseElementInfo(index, *prop));
+}
+
+void SparseElementIter::settle() {
+  for (; !shapeIter_.done(); shapeIter_++) {
+    if (IdIsIndex(shapeIter_->key(), &index_)) {
+      return;
+    }
+  }
+  done_ = true;
 }
 
 void NativeObject::moveShiftedElements() {
@@ -3167,7 +3172,18 @@ void NativeObject::assertHasNoNonWritableOrAccessorPropExclProto() const {
 
     count++;
     if (count > MaxCount) {
-      return;
+      break;
+    }
+  }
+
+  count = 0;
+  for (SparseElementIter iter(this); !iter.done(); iter++) {
+    MOZ_ASSERT(iter->isDataProperty());
+    MOZ_ASSERT(iter->writable());
+
+    count++;
+    if (count > MaxCount) {
+      break;
     }
   }
 }
