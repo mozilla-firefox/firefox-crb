@@ -26,6 +26,7 @@ class BaseCompileChecks(unittest.TestCase):
                 self.assertEqual(len(test_file), 1)
                 test_file = test_file[0]
                 args = [a for a in args if a.startswith("-")]
+                self.assertEqual(len(args), len(set(args)))
                 self.assertIn("-c", args)
                 for flag in expected_flags:
                     self.assertIn(flag, args)
@@ -39,7 +40,13 @@ class BaseCompileChecks(unittest.TestCase):
 
         return mock_compiler
 
-    def do_compile_test(self, command, expected_test_content=None, expected_flags=None):
+    def do_compile_test(
+        self,
+        command,
+        expected_test_content=None,
+        expected_flags=None,
+        compiler_type="gcc",
+    ):
         paths = {
             os.path.abspath("/usr/bin/mockcc"): self.get_mock_compiler(
                 expected_test_content=expected_test_content,
@@ -86,7 +93,7 @@ class BaseCompileChecks(unittest.TestCase):
             def c_compiler():
                 return namespace(
                     flags=[],
-                    type='gcc',
+                    type='{compiler_type}',
                     compiler=os.path.abspath('/usr/bin/mockcc'),
                     wrapper=[],
                     probe_wrapper=[],
@@ -98,7 +105,7 @@ class BaseCompileChecks(unittest.TestCase):
             def host_c_compiler():
                 return namespace(
                     flags=[],
-                    type='gcc',
+                    type='{compiler_type}',
                     compiler=os.path.abspath('/usr/bin/mockcc'),
                     wrapper=[],
                     probe_wrapper=[],
@@ -110,7 +117,7 @@ class BaseCompileChecks(unittest.TestCase):
             def cxx_compiler():
                 return namespace(
                     flags=[],
-                    type='gcc',
+                    type='{compiler_type}',
                     compiler=os.path.abspath('/usr/bin/mockcc'),
                     wrapper=[],
                     probe_wrapper=[],
@@ -122,7 +129,7 @@ class BaseCompileChecks(unittest.TestCase):
             def host_cxx_compiler():
                 return namespace(
                     flags=[],
-                    type='gcc',
+                    type='{compiler_type}',
                     compiler=os.path.abspath('/usr/bin/mockcc'),
                     wrapper=[],
                     probe_wrapper=[],
@@ -447,6 +454,14 @@ class TestWarningChecks(BaseCompileChecks):
             """
                 ),
             )
+
+    def test_check_and_add_warning_clang(self):
+        cmd = "check_and_add_warning('-Wfoo')\n" + self.get_warnings()
+        config, out, status = self.do_compile_test(cmd, compiler_type="clang")
+        self.assertEqual(status, 0)
+        self.assertEqual(
+            config, {"_WARNINGS_CFLAGS": ["-Wfoo"], "_WARNINGS_CXXFLAGS": ["-Wfoo"]}
+        )
 
     def test_check_and_add_warning_one(self):
         cmd = (
