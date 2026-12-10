@@ -53,7 +53,15 @@ Gamepad::Gamepad(nsIGlobalObject* aParent, const nsAString& aID, int32_t aIndex,
       mTimestamp(0),
       mSupportedHapticEffects(aSupportedHapticEffects) {
   for (unsigned i = 0; i < aNumButtons; i++) {
-    mButtons.InsertElementAt(i, new GamepadButton(mParent));
+    // https://github.com/w3c/gamepad/pull/196
+    // Only the Standard Gamepad buttons of a gamepad with the standard
+    // mapping are "standard".  Known extra buttons (e.g. the
+    // DualShock4/DualSense trackpad click) aren't classified yet.
+    const GamepadButtonType type =
+        aMapping == GamepadMappingType::Standard && i < kStandardGamepadButtons
+            ? GamepadButtonType::Standard
+            : GamepadButtonType::Non_standard;
+    mButtons.InsertElementAt(i, new GamepadButton(mParent, type));
   }
   mAxes.InsertElementsAt(0, aNumAxes, 0.0f);
   mPose = new GamepadPose(aParent);

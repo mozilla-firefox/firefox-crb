@@ -3419,6 +3419,12 @@
   value: true
   mirror: always
 
+# Is the GamepadButton.type attribute enabled?
+- name: dom.gamepad.button_type.enabled
+  type: bool
+  value: false
+  mirror: always
+
 # Is LightIndicator API enabled in Gamepad Extension API?
 - name: dom.gamepad.extensions.lightindicator
   type: bool
