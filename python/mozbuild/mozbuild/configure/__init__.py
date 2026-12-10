@@ -3,6 +3,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import builtins
+import dis
 import inspect
 import logging
 import os
@@ -10,6 +11,7 @@ import re
 import sys
 import threading
 import types
+from collections.abc import Iterator
 from contextlib import contextmanager
 from functools import cache, cached_property, wraps
 
@@ -32,6 +34,81 @@ from mozbuild.util import (
 
 # TRACE logging level, below (thus more verbose than) DEBUG
 TRACE = 5
+_UNRESOLVED = object()
+_MUTATING_METHODS = {
+    "add",
+    "append",
+    "clear",
+    "difference_update",
+    "discard",
+    "extend",
+    "insert",
+    "intersection_update",
+    "pop",
+    "popitem",
+    "remove",
+    "reverse",
+    "setdefault",
+    "sort",
+    "symmetric_difference_update",
+    "update",
+}
+
+
+def _holds_stateful(value, seen, allow_callables=False):
+    if (callable(value) and not allow_callables) or isinstance(value, Iterator):
+        return True
+    if isinstance(value, ReadOnlyNamespace):
+        items = vars(value).values()
+    elif isinstance(value, dict):
+        items = value.values()
+    elif isinstance(value, (list, tuple, set, frozenset)):
+        items = value
+    else:
+        return False
+    if id(value) in seen:
+        return True
+    seen.add(id(value))
+    stateful = any(_holds_stateful(v, seen, allow_callables) for v in items)
+    seen.remove(id(value))
+    return stateful
+
+
+def _is_returned_function(instructions):
+    for i in instructions:
+        if i.opname == "RETURN_VALUE":
+            return True
+        if i.opname not in ("MAKE_FUNCTION", "SET_FUNCTION_ATTRIBUTE") and not (
+            i.opname == "LOAD_CONST" and isinstance(i.argval, str)
+        ):
+            return False
+    return False
+
+
+def _is_pure_code(code, pure_globals):
+    instructions = list(dis.get_instructions(code))
+    nested = []
+    for n, i in enumerate(instructions):
+        if i.opname == "LOAD_CONST" and isinstance(i.argval, types.CodeType):
+            if not _is_returned_function(instructions[n + 1 :]):
+                nested.append(i.argval)
+        elif i.opname.startswith("INPLACE_") or (
+            i.opname == "BINARY_OP" and i.argrepr.endswith("=")
+        ):
+            return False
+        elif i.opname in ("LOAD_GLOBAL", "LOAD_NAME"):
+            if i.argval not in pure_globals:
+                return False
+        elif i.opname.startswith(("STORE_", "DELETE_")):
+            if i.opname in ("STORE_DEREF", "DELETE_DEREF"):
+                if i.argval not in code.co_cellvars:
+                    return False
+            elif not i.opname.startswith(("STORE_FAST", "DELETE_FAST")):
+                return False
+        elif i.opname in ("LOAD_ATTR", "LOAD_METHOD"):
+            if i.argval in _MUTATING_METHODS or i.argval.startswith("__"):
+                return False
+    return all(_is_pure_code(c, pure_globals) for c in nested)
 
 
 class ConfigureError(Exception):
@@ -365,7 +442,18 @@ class ConfigureSandbox(dict):
         # Associate SandboxDependsFunctions to DependsFunctions.
         self._depends = {}
         self._depends_values = {}
+        self._pure_depends = set()
+        self._pure_cache = {}
+        self._peek_failed = set()
+        self._peek_values = None
         self._has_imports = set()
+        self._pure_globals = (set(self.BUILTINS) - {"getattr"}) | {"namespace", "os"}
+        self._lookahead = []
+        self._lookahead_api = ReadOnlyNamespace(
+            register=self._lookahead_register,
+            pure=self._lookahead_pure,
+            ready=self._lookahead_ready,
+        )
         self._seen = set()
         # Store the @imports added to a given function.
         self._imports = {}
@@ -635,10 +723,98 @@ class ConfigureSandbox(dict):
             return self._depends_values[obj]
         except KeyError:
             pass
+        if self._peek_values is not None:
+            if obj not in self._peek_values:
+                self._peek_values[obj] = type(obj).result.__wrapped__(obj)
+            return self._peek_values[obj]
         value = obj.result()
         self._logger.log(TRACE, "%r = %r", obj, value)
         self._depends_values[obj] = value
         return value
+
+    def _peek(self, obj):
+        if isinstance(obj, SandboxDependsFunction):
+            obj = self._depends[obj]
+        if isinstance(obj, Option):
+            return self._resolved_options.get(obj, _UNRESOLVED)
+        try:
+            return self._depends_values[obj]
+        except KeyError:
+            pass
+        if obj in self._peek_values:
+            return self._peek_values[obj]
+        if obj in self._peek_failed or not self._is_pure(obj):
+            return _UNRESOLVED
+        if obj.when:
+            when = self._peek(obj.when)
+            if when is _UNRESOLVED:
+                return _UNRESOLVED
+        values = []
+        if not obj.when or when:
+            for d in obj.dependencies:
+                if (value := self._peek(d)) is _UNRESOLVED:
+                    return _UNRESOLVED
+                values.append(value)
+        try:
+            if _holds_stateful(values, set()):
+                return _UNRESOLVED
+            return self._value_for_depends(obj)
+        except Exception:
+            self._peek_failed.add(obj)
+            return _UNRESOLVED
+
+    def _is_pure(self, obj):
+        if (
+            isinstance(obj, (TrivialDependsFunction, CombinedDependsFunction))
+            or not inspect.isroutine(obj._func)
+            or obj in self._pure_depends
+        ):
+            return True
+        if (pure := self._pure_cache.get(obj)) is None:
+            func = obj._func
+            if func in self._has_imports:
+                pure = False
+            else:
+                if func in self._prepared_functions:
+                    func = func.__wrapped__
+                pure = not any(
+                    _holds_stateful(cell.cell_contents, set())
+                    for cell in func.__closure__ or ()
+                ) and _is_pure_code(func.__code__, self._pure_globals)
+            self._pure_cache[obj] = pure
+        return pure
+
+    def _lookahead_register(self, func, data):
+        self._lookahead.append((self._depends[func], data))
+
+    def _lookahead_pure(self, func):
+        self._pure_depends.add(self._depends[func])
+
+    def _lookahead_ready(self, data):
+        ready = []
+        pending = []
+        self._peek_values = {}
+        try:
+            for obj, other in self._lookahead:
+                if other is data or obj in self._depends_values:
+                    continue
+                if obj.when:
+                    when = self._peek(obj.when)
+                    if when is _UNRESOLVED:
+                        pending.append((obj, other))
+                        continue
+                    if not when:
+                        continue
+                pending.append((obj, other))
+                values = [self._peek(d) for d in obj.dependencies]
+                if not any(v is _UNRESOLVED for v in values) and not _holds_stateful(
+                    values, set(), allow_callables=True
+                ):
+                    ready.append((other, values))
+        finally:
+            self._peek_values = None
+        self._lookahead = pending
+        return ready
 
     @cache
     def _value_for_option(self, option):
@@ -1253,6 +1429,7 @@ class ConfigureSandbox(dict):
             os=self.OS,
             log=self.log_impl,
             namespace=ReadOnlyNamespace,
+            lookahead=self._lookahead_api,
         )
         if update_globals:
             update_globals(glob)
@@ -1291,4 +1468,6 @@ class ConfigureSandbox(dict):
             return new_func(*args, **kwargs)
 
         self._prepared_functions.add(wrapped)
+        if func in self._has_imports:
+            self._has_imports.add(wrapped)
         return wrapped
