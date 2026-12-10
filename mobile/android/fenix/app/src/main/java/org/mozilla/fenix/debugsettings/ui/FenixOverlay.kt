@@ -263,6 +263,10 @@ private fun FenixOverlayPreview() {
 
             override suspend fun openTabGroup(tabGroupId: String) {}
 
+            override suspend fun closeTabGroups(tabGroupIds: List<String>) {}
+
+            override suspend fun openTabGroups(tabGroupIds: List<String>) {}
+
             override suspend fun closeAllTabGroups() {}
 
             override suspend fun deleteTabGroupById(tabGroupId: String) {}
