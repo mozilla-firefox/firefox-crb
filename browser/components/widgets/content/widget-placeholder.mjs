@@ -32,6 +32,7 @@ const ERROR_L10N_IDS = new Map([
   [GENERATION_ERRORS.UNCLEAR, "widget-generation-error-unsupported"],
   [GENERATION_ERRORS.POLICY, "widget-generation-error-policy"],
   [CREATION_ERRORS.INSTALL, "widget-generation-error-service"],
+  [CREATION_ERRORS.READ, "widget-generation-error-service"],
 ]);
 
 CSS.registerProperty({
