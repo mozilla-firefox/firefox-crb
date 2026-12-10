@@ -107,7 +107,6 @@ class FuzzyParser(BaseTryParser):
     task_configs = [
         "artifact",
         "chemspill-prio",
-        "disable-pgo",
         "do-not-optimize",
         "env",
         "existing-tasks",

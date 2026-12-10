@@ -12,7 +12,6 @@ class EmptyParser(BaseTryParser):
     task_configs = [
         "artifact",
         "chemspill-prio",
-        "disable-pgo",
         "env",
         "extensions",
         "gecko-profile",

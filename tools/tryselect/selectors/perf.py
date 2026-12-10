@@ -105,7 +105,6 @@ class PerfParser(CompareParser):
     task_configs = [
         "artifact",
         "build-car",
-        "disable-pgo",
         "env",
         "extensions",
         "gecko-profile",

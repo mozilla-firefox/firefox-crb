@@ -34,7 +34,6 @@ release_enable_emefree: false
 target_tasks_method: try_tasks
 try_mode: try_task_config
 try_task_config:
-  disable-pgo: true
   env:
     TRY_SELECTOR: "fuzzy"
   tasks:

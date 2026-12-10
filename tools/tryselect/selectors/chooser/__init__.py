@@ -37,7 +37,6 @@ class ChooserParser(BaseTryParser):
     task_configs = [
         "artifact",
         "chemspill-prio",
-        "disable-pgo",
         "env",
         "existing-tasks",
         "extensions",
@@ -131,7 +130,7 @@ def run(
         print("no tasks selected")
         return
 
-    resolve_artifact_state(try_task_config, config.use_artifact, use_artifact)
+    resolve_artifact_state(try_task_config, use_artifact)
 
     msg = f"Try Chooser Enhanced ({len(selected)} tasks selected)"
     return push_to_try(
@@ -162,19 +161,11 @@ def resolve_large_push_context(try_task_config):
     return rebuild_multiplier, priority_preset
 
 
-def resolve_artifact_state(try_task_config, initial_use_artifact, use_artifact):
+def resolve_artifact_state(try_task_config, use_artifact):
     if use_artifact:
         try_task_config["use-artifact-builds"] = True
-        try_task_config["disable-pgo"] = True
-        return
-
-    try_task_config.pop("use-artifact-builds", None)
-    # --artifact (task_config.Artifact) sets disable-pgo as a consequence
-    # of enabling artifact builds. If we entered the chooser with artifact
-    # on and the user toggled it off, clear disable-pgo too. An explicit
-    # --disable-pgo run leaves initial_use_artifact=False and is preserved.
-    if initial_use_artifact:
-        try_task_config.pop("disable-pgo", None)
+    else:
+        try_task_config.pop("use-artifact-builds", None)
 
 
 def create_and_run_application(tg, queue: multiprocessing.Queue, config=None):

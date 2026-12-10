@@ -344,46 +344,17 @@ def test_try_chooser_pernosco_ignores_artifact_form_field(
 
 
 @pytest.mark.parametrize(
-    "initial,final,starting_config,expected",
+    "starting_config,use_artifact,expected",
     [
-        # Fresh chooser, user leaves artifact off.
-        (False, False, {}, {}),
-        # Fresh chooser, user checks artifact.
-        (
-            False,
-            True,
-            {},
-            {"use-artifact-builds": True, "disable-pgo": True},
-        ),
-        # Launched with --artifact, user keeps it on.
-        (
-            True,
-            True,
-            {"use-artifact-builds": True, "disable-pgo": True},
-            {"use-artifact-builds": True, "disable-pgo": True},
-        ),
-        # Launched with --artifact, user toggles off: both keys cleared.
-        (
-            True,
-            False,
-            {"use-artifact-builds": True, "disable-pgo": True},
-            {},
-        ),
-        # Launched with --disable-pgo (no --artifact), user left artifact off:
-        # disable-pgo is preserved.
-        (False, False, {"disable-pgo": True}, {"disable-pgo": True}),
-        # Launched with --disable-pgo, user turned artifact on.
-        (
-            False,
-            True,
-            {"disable-pgo": True},
-            {"use-artifact-builds": True, "disable-pgo": True},
-        ),
+        ({}, False, {}),
+        ({}, True, {"use-artifact-builds": True}),
+        ({"use-artifact-builds": True}, True, {"use-artifact-builds": True}),
+        ({"use-artifact-builds": True}, False, {}),
     ],
 )
-def test_resolve_artifact_state(initial, final, starting_config, expected):
+def test_resolve_artifact_state(starting_config, use_artifact, expected):
     cfg = dict(starting_config)
-    resolve_artifact_state(cfg, initial, final)
+    resolve_artifact_state(cfg, use_artifact)
     assert cfg == expected
 
 

@@ -72,7 +72,6 @@ class CoverageParser(BaseTryParser):
         "env",
         "rebuild",
         "chemspill-prio",
-        "disable-pgo",
         "pushdate",
         "worker-overrides",
     ]

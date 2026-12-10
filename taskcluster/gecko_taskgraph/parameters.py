@@ -30,7 +30,6 @@ class TasksRegex(Schema, kw_only=True):
 class TryTaskConfig(Schema, kw_only=True):
     tasks: Optional[list[str]] = None
     browsertime: Optional[bool] = None
-    disable_pgo: Optional[bool] = None
     env: Optional[dict[str, str]] = None
     gecko_profile: Optional[bool] = None
     gecko_profile_interval: Optional[float] = None

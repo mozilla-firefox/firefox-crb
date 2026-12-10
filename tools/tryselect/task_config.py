@@ -215,7 +215,7 @@ class Artifact(TryConfig):
 
     def try_config(self, artifact, no_artifact, **kwargs):
         if artifact:
-            return {"use-artifact-builds": True, "disable-pgo": True}
+            return {"use-artifact-builds": True}
 
         if no_artifact:
             return
@@ -227,7 +227,7 @@ class Artifact(TryConfig):
 
         if self.is_artifact_build():
             print("Artifact builds enabled, pass --no-artifact to disable")
-            return {"use-artifact-builds": True, "disable-pgo": True}
+            return {"use-artifact-builds": True}
 
         if self.is_non_compiled_patch():
             while True:
@@ -243,7 +243,7 @@ class Artifact(TryConfig):
                     break
                 answer = answer.lower()
                 if answer in ("", "y", "yes"):
-                    return {"use-artifact-builds": True, "disable-pgo": True}
+                    return {"use-artifact-builds": True}
                 if answer in ("n", "no"):
                     break
                 print(f"Invalid answer: '{answer}'")
@@ -879,24 +879,6 @@ class GeckoProfile(TryConfig):
             return {key: value for key, value in cfg.items() if value is not None}
 
 
-class DisablePgo(TryConfig):
-    arguments = [
-        [
-            ["--disable-pgo"],
-            {
-                "action": "store_true",
-                "help": "Don't run PGO builds",
-            },
-        ],
-    ]
-
-    def try_config(self, disable_pgo, **kwargs):
-        if disable_pgo:
-            return {
-                "disable-pgo": True,
-            }
-
-
 class NewConfig(TryConfig):
     arguments = [
         [
@@ -1104,7 +1086,6 @@ all_task_configs = {
     "artifact": Artifact,
     "build-car": BuildCar,
     "chemspill-prio": ChemspillPrio,
-    "disable-pgo": DisablePgo,
     "do-not-optimize": DoNotOptimize,
     "env": Environment,
     "existing-tasks": ExistingTasks,

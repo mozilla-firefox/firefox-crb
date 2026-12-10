@@ -107,7 +107,6 @@ task configuration arguments:
   --artifact            Force artifact builds where possible.
   --no-artifact         Disable artifact builds even if being used locally.
   --build-car           Force rebuild of custom-car toolchains instead of reusing mozilla-central artifacts.
-  --disable-pgo         Don't run PGO builds
   --env ENV             Set an environment variable, of the form FOO=BAR. Can be passed in multiple times.
   --record              Get a screen recording of the tests where possible.
   --profiler            Enable the profiler by setting MOZ_PROFILER_STARTUP=1.

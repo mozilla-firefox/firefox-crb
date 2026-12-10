@@ -36,7 +36,6 @@ class AutoParser(BaseTryParser):
         "artifact",
         "env",
         "chemspill-prio",
-        "disable-pgo",
         "pushdate",
         "worker-overrides",
     ]

@@ -265,9 +265,8 @@ def use_artifact(config, jobs):
 def use_profile_data(config, jobs):
     for job in jobs:
         use_pgo = job.pop("use-pgo", False)
-        disable_pgo = config.params["try_task_config"].get("disable-pgo", False)
         artifact_build = job["attributes"].get("artifact-build")
-        if not use_pgo or disable_pgo or artifact_build:
+        if not use_pgo or artifact_build:
             yield job
             continue
 

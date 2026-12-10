@@ -31,7 +31,7 @@ TASK_CONFIG_TESTS = {
         (["--no-artifact"], None),
         (
             ["--artifact"],
-            {"try_task_config": {"use-artifact-builds": True, "disable-pgo": True}},
+            {"try_task_config": {"use-artifact-builds": True}},
         ),
     ],
     "chemspill-prio": [
@@ -280,12 +280,12 @@ def test_pushdate():
         (
             ["foo.js", "bar/baz.ts", "qux.toml"],
             "y",
-            {"try_task_config": {"use-artifact-builds": True, "disable-pgo": True}},
+            {"try_task_config": {"use-artifact-builds": True}},
         ),
         (
             ["foo.jsx", "bar.mjs", "baz.cjs", "qux.tsx", "quux.json"],
             "",
-            {"try_task_config": {"use-artifact-builds": True, "disable-pgo": True}},
+            {"try_task_config": {"use-artifact-builds": True}},
         ),
         (
             [
@@ -300,7 +300,7 @@ def test_pushdate():
                 "browser/test.png^headers^",
             ],
             "y",
-            {"try_task_config": {"use-artifact-builds": True, "disable-pgo": True}},
+            {"try_task_config": {"use-artifact-builds": True}},
         ),
         (["foo.js", "bar/baz.ts", "qux.toml"], "n", None),
         ([], "y", None),
@@ -340,9 +340,7 @@ def test_artifact_non_compiled_patch_prompt_reprompts_on_invalid_answer(mocker):
     args = parser.parse_args([])
 
     params = cfg.get_parameters(**vars(args))
-    assert params == {
-        "try_task_config": {"use-artifact-builds": True, "disable-pgo": True}
-    }
+    assert params == {"try_task_config": {"use-artifact-builds": True}}
     assert mock_prompt.call_count == 2
 
 
@@ -392,9 +390,7 @@ def test_artifact_configured_build_skips_prompt(mocker):
     args = parser.parse_args([])
 
     params = cfg.get_parameters(**vars(args))
-    assert params == {
-        "try_task_config": {"use-artifact-builds": True, "disable-pgo": True}
-    }
+    assert params == {"try_task_config": {"use-artifact-builds": True}}
     mock_prompt.assert_not_called()
 
 
@@ -408,9 +404,7 @@ def test_artifact_explicit_flag_skips_prompt(mocker):
     args = parser.parse_args(["--artifact"])
 
     params = cfg.get_parameters(**vars(args))
-    assert params == {
-        "try_task_config": {"use-artifact-builds": True, "disable-pgo": True}
-    }
+    assert params == {"try_task_config": {"use-artifact-builds": True}}
     mock_prompt.assert_not_called()
 
 
