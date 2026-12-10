@@ -39,6 +39,7 @@ const FILES = {
   "manifest.json": JSON.stringify({
     manifest_version: 3,
     name: "Test weather",
+    description: PROMPT,
   }),
   "widget.html": `<!doctype html>
 <script type="module" src="widget.js"></script>`,
@@ -443,7 +444,7 @@ add_task(async function test_a_path_outside_the_package_is_rejected() {
   respond("Done.");
   Assert.deepEqual(
     [...readZip(await making).keys()].sort(),
-    ["lib/units.js", "widget.html", "widget.js", "widget.json"],
+    ["lib/units.js", "manifest.json", "widget.html", "widget.js"],
     "Packaged files"
   );
 });
@@ -1091,6 +1092,22 @@ add_task(async function test_an_incomplete_widget_fails_validation() {
       /no name/,
       "Blank name",
     ],
+    [
+      { ...FILES, "manifest.json": JSON.stringify({ name: "Test weather" }) },
+      /no description/,
+      "No description",
+    ],
+    [
+      {
+        ...FILES,
+        "manifest.json": JSON.stringify({
+          name: "Test weather",
+          description: "x".repeat(2001),
+        }),
+      },
+      /description is longer/,
+      "Long description",
+    ],
     [unwritten, /page/, "Page not written"],
   ]) {
     await Assert.rejects(
@@ -1126,14 +1143,17 @@ add_task(async function test_a_long_prompt_is_rejected() {
 add_task(async function test_a_long_name_is_packaged() {
   let files = {
     ...FILES,
-    "manifest.json": JSON.stringify({ name: "x".repeat(76) }),
+    "manifest.json": JSON.stringify({
+      name: "x".repeat(76),
+      description: PROMPT,
+    }),
   };
   let path = await generate(
     { prompt: PROMPT },
     simulateWriteFileResponse(files),
     "Done."
   );
-  let { name } = JSON.parse(readZip(path).get("widget.json"));
+  let { name } = JSON.parse(readZip(path).get("manifest.json"));
   Assert.equal(name.length, 76, "Long name");
 });
 
