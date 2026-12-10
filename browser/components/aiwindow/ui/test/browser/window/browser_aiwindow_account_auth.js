@@ -294,6 +294,95 @@ describe("AuthProvider.promptSignIn", () => {
   });
 });
 
+describe("AIWindow.launchWindow with touAccepted", () => {
+  usePrefs([
+    ["browser.smartwindow.enabled", true],
+    [PREF_CONSENT_TIME, 0],
+  ]);
+  const sb = useSandbox();
+
+  it("records consent before attempting sign-in", async () => {
+    let consentAtSignIn;
+    sb.stub(AuthProvider, "maybeSignIn").callsFake(async () => {
+      consentAtSignIn = AuthProvider.hasToUConsent;
+      return false;
+    });
+
+    Assert.ok(!AuthProvider.hasToUConsent, "No consent before launching");
+    await AIWindow.launchWindow(gBrowser.selectedBrowser, false, "callout", {
+      touAccepted: true,
+    });
+
+    Assert.ok(
+      consentAtSignIn,
+      "Consent is recorded before sign-in is attempted"
+    );
+    Assert.ok(AuthProvider.hasToUConsent, "Consent is still recorded");
+  });
+
+  for (const [label, options] of [
+    ["omitted", undefined],
+    ["false", { touAccepted: false }],
+  ]) {
+    it(`records no consent when touAccepted is ${label}`, async () => {
+      let consentAtSignIn;
+      sb.stub(AuthProvider, "maybeSignIn").callsFake(async () => {
+        consentAtSignIn = AuthProvider.hasToUConsent;
+        return false;
+      });
+
+      await AIWindow.launchWindow(
+        gBrowser.selectedBrowser,
+        false,
+        "callout",
+        options
+      );
+
+      Assert.ok(!consentAtSignIn, `No consent when touAccepted is ${label}`);
+      Assert.ok(!AuthProvider.hasToUConsent, "No consent is recorded");
+    });
+  }
+
+  it("records no consent when Smart Window is blocked", async () => {
+    sb.stub(AIWindow, "isBlocked").get(() => true);
+    const maybeSignIn = sb.stub(AuthProvider, "maybeSignIn").resolves(true);
+
+    Assert.ok(
+      !(await AIWindow.launchWindow(
+        gBrowser.selectedBrowser,
+        false,
+        "callout",
+        {
+          touAccepted: true,
+        }
+      )),
+      "launchWindow resolves to false"
+    );
+    Assert.ok(maybeSignIn.notCalled, "Sign-in is not attempted");
+    Assert.ok(!AuthProvider.hasToUConsent, "No consent is recorded");
+  });
+
+  it("keeps the accepted consent after a sign-in error", async () => {
+    sb.stub(AuthProvider, "maybeSignIn").rejects(new Error("sign-in failed"));
+
+    Assert.ok(
+      !(await AIWindow.launchWindow(
+        gBrowser.selectedBrowser,
+        false,
+        "callout",
+        {
+          touAccepted: true,
+        }
+      )),
+      "launchWindow resolves to false when sign-in throws"
+    );
+    Assert.ok(
+      AuthProvider.hasToUConsent,
+      "The accepted consent is kept after a sign-in failure"
+    );
+  });
+});
+
 /**
  * Sets up the sign-in flow so AuthProvider.runSignInFlow can be driven to any
  * of its outcomes.
