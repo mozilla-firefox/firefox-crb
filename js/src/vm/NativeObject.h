@@ -2091,6 +2091,51 @@ class NativeObject : public JSObject {
   static size_t offsetOfSlots() { return offsetof(NativeObject, slots_); }
 };
 
+// Iterator for the sparse elements of a native object. The iteration order is
+// unspecified. The object's properties must not be modified during iteration.
+//
+//   for (SparseElementIter iter(nobj); !iter.done(); iter++) {
+//     uint32_t index = iter->index();
+//     if (iter->isDataProperty() && iter->enumerable()) { .. }
+//   }
+class MOZ_RAII SparseElementIter {
+  // Sparse elements are currently stored in the shape's property map.
+  ShapePropertyIter<NoGC> shapeIter_;
+  uint32_t index_ = 0;
+  bool done_;
+
+  void settle();
+
+ public:
+  explicit SparseElementIter(const NativeObject* obj)
+      : shapeIter_(obj->shape()), done_(!obj->isIndexed()) {
+    if (!done_) {
+      settle();
+    }
+  }
+
+  bool done() const { return done_; }
+
+  void operator++(int) {
+    MOZ_ASSERT(!done());
+    shapeIter_++;
+    settle();
+  }
+
+  SparseElementInfo get() const {
+    MOZ_ASSERT(!done());
+    return SparseElementInfo(index_, *shapeIter_);
+  }
+
+  SparseElementInfo operator*() const { return get(); }
+
+  struct FakePtr {
+    SparseElementInfo val_;
+    const SparseElementInfo* operator->() const { return &val_; }
+  };
+  FakePtr operator->() const { return {get()}; }
+};
+
 inline void NativeObject::privatePreWriteBarrier(HeapSlot* pprivate) {
   JS::shadow::Zone* shadowZone = this->shadowZoneFromAnyThread();
   if (shadowZone->needsMarkingBarrier() && pprivate->get().toPrivate() &&

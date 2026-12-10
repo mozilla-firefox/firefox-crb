@@ -696,12 +696,9 @@ static bool TryFastDeleteElementsForNewLength(JSContext* cx,
 
     // First add all sparse indexes we want to remove to a vector and check for
     // non-configurable elements.
-    JS::RootedVector<PropertyKey> keys(cx);
-    for (ShapePropertyIter<NoGC> iter(arr->shape()); !iter.done(); iter++) {
-      uint32_t index;
-      if (!IdIsIndex(iter->key(), &index)) {
-        continue;
-      }
+    Vector<uint32_t, 0, TempAllocPolicy> indices(cx);
+    for (SparseElementIter iter(arr); !iter.done(); iter++) {
+      uint32_t index = iter->index();
       if (index < newLen) {
         continue;
       }
@@ -710,7 +707,7 @@ static bool TryFastDeleteElementsForNewLength(JSContext* cx,
         *success = false;
         return true;
       }
-      if (!keys.append(iter->key())) {
+      if (!indices.append(index)) {
         return false;
       }
     }
@@ -720,8 +717,10 @@ static bool TryFastDeleteElementsForNewLength(JSContext* cx,
     // elements.
     //
     // The rest of this function must be infallible (other than OOM).
-    for (size_t i = 0, len = keys.length(); i < len; i++) {
-      if (!NativeObject::removeSparseElement(cx, arr, keys[i])) {
+    RootedId id(cx);
+    for (uint32_t index : indices) {
+      if (!IndexToId(cx, index, &id) ||
+          !NativeObject::removeSparseElement(cx, arr, id)) {
         MOZ_ASSERT(cx->isThrowingOutOfMemory());
         return false;
       }
@@ -3941,27 +3940,19 @@ static bool GetIndexedPropertiesInRange(JSContext* cx, HandleObject obj,
     }
 
     // Append sparse elements.
-    if (nativeObj->isIndexed()) {
-      ShapePropertyIter<NoGC> iter(nativeObj->shape());
-      for (; !iter.done(); iter++) {
-        jsid id = iter->key();
-        uint32_t i;
-        if (!IdIsIndex(id, &i)) {
-          continue;
-        }
+    for (SparseElementIter iter(nativeObj); !iter.done(); iter++) {
+      uint32_t i = iter->index();
+      if (!(begin <= i && i < end)) {
+        continue;
+      }
 
-        if (!(begin <= i && i < end)) {
-          continue;
-        }
+      // Watch out for getters, they can add new properties.
+      if (!iter->isDataProperty()) {
+        return true;
+      }
 
-        // Watch out for getters, they can add new properties.
-        if (!iter->isDataProperty()) {
-          return true;
-        }
-
-        if (!indexes.append(i)) {
-          return false;
-        }
+      if (!indexes.append(i)) {
+        return false;
       }
     }
   } while ((pobj = pobj->staticPrototype()));
