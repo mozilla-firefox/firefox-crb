@@ -554,7 +554,7 @@ class BrowsingContextModule extends RootBiDiModule {
 
     const rect = await this.messageHandler.handleCommand({
       moduleName: "browsingContext",
-      commandName: "_getScreenshotRect",
+      commandName: "_getScreenshotParameters",
       destination: {
         type: lazy.WindowGlobalMessageHandler.type,
         id: context.id,
@@ -573,13 +573,12 @@ class BrowsingContextModule extends RootBiDiModule {
     }
 
     const canvas = await lazy.capture.canvas(
-      context.topChromeWindow,
       context,
       rect.x,
       rect.y,
       rect.width,
       rect.height,
-      { maxHeight, maxWidth }
+      { devicePixelRatio: rect.devicePixelRatio, maxHeight, maxWidth }
     );
 
     return {
