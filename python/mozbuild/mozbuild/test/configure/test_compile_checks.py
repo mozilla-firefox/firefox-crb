@@ -2,6 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import errno
 import os
 import textwrap
 import unittest
@@ -206,6 +207,31 @@ class TestHeaderChecks(BaseCompileChecks):
                 "HAVE_ANOTHERFN": True,
             },
         )
+
+    def test_try_compile_missing_compiler(self):
+        cmd = textwrap.dedent(
+            """\
+            @depends(when=True)
+            @imports("os")
+            @imports(_from="__builtin__", _import="OSError")
+            def missing_compiler():
+                try:
+                    try_invoke_compiler(
+                        None,
+                        [os.path.abspath("/usr/bin/missingcc")],
+                        "C",
+                        "int main() {}",
+                        ["-c"],
+                    )
+                except OSError as e:
+                    return e.errno
+            set_config("ERRNO", missing_compiler)
+        """
+        )
+        config, out, status = self.do_compile_test(cmd)
+        self.assertEqual(status, 0)
+        self.assertEqual(config, {"ERRNO": errno.ENOENT})
+        self.assertRegex(out, r"\ADEBUG: Executing: `\S*missingcc \S+\.c -c`\n\Z")
 
     def test_try_compile_msg(self):
         cmd = textwrap.dedent(
