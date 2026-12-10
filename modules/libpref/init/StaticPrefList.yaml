@@ -10048,6 +10048,15 @@
   mirror: always
   set_spidermonkey_pref: startup
 
+# Testing mode that stores more elements as sparse elements instead of dense
+# elements.
+- name: javascript.options.sparse_elements_stress
+  type: bool
+  value: false
+  mirror: always
+  set_spidermonkey_pref: startup
+  fuzzing_safe: false
+
 # No-op pref for testing the SpiderMonkey pref system.
 - name: javascript.options.tests.uint32-pref
   type: uint32_t
