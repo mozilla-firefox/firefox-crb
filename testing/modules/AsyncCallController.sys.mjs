@@ -68,7 +68,83 @@ const stubTargetsByMethodName = new Map();
  */
 
 /**
- * Controls whether a single async method call runs and what its caller receives.
+ * Controls one call to a promise-returning method so that tests can exercise
+ * behavior that depends on when the method runs and when its caller receives
+ * the outcome.
+ *
+ * Invariants
+ *
+ * 1. One Capture
+ *
+ *      Each controller must capture at most one call. If the predicate for
+ *      a call returns true while the controller is still waiting, the
+ *      controller must capture that call. Calls that do not match must
+ *      run without waiting.
+ *
+ *      While the controller is waiting, a predicate that throws or returns
+ *      a non-boolean must stop the controller from waiting for a match.
+ *      The controller must report the same failure to the caller and the test.
+ *
+ * 2. Exclusive Ownership
+ *
+ *      Controllers waiting for calls to methods of the same name must have
+ *      distinct targets. Neither target may be in the other target's
+ *      prototype chain.
+ *
+ * 3. Capture Before Execution
+ *
+ *      The method must still be waiting to run at capture.
+ *      waitForCapture() must report capture without starting the method.
+ *
+ *      The caller's promise must stay pending until the controller releases,
+ *      rejects, or cancels the call.
+ *
+ *      A successful call to rejectCallerPromise() before capture must reject
+ *      the caller's promise when the matching call is captured.
+ *
+ * 4. One Branch
+ *
+ *      The first valid choice to run or reject must take effect synchronously.
+ *      Once the controller commits to a branch, operations on the other
+ *      branch must throw. A second rejectCallerPromise() must throw and
+ *      preserve the first rejection reason.
+ *
+ *      The test may invoke runCapturedCall() or rejectCallerPromise() before
+ *      capture to commit the controller to a branch.
+ *      releaseToCaller() must throw before capture.
+ *
+ * 5. One Execution
+ *
+ *      On the run branch, the captured call must run at most once with its
+ *      receiver and arguments. On the reject branch, the method must
+ *      never run for the captured call.
+ *
+ * 6. Independent Delivery
+ *
+ *      On the run branch, the test must be able to observe the captured
+ *      call's outcome while the caller's promise is pending.
+ *
+ *      releaseToCaller() must return the caller's promise and deliver
+ *      the captured call's outcome. rejectCallerPromise() must reject the
+ *      caller's promise with the supplied or default reason.
+ *
+ * 7. Cleanup Preserves the Decision
+ *
+ *      If the controller is still waiting for a match, restore() must abort
+ *      the test's capture and result waits with AbortError.
+ *
+ *      After capture, restore() must deliver the outcome if the test chose
+ *      to run the method, or preserve the rejection if the test chose to
+ *      reject the call.
+ *
+ *      If the test made neither choice, restore() must reject the caller's
+ *      promise with AbortError without running the method.
+ *
+ *      The controller must not allow a canceled call to run or change its
+ *      rejection reason.
+ *
+ *      restore() must preserve a predicate failure already reported by
+ *      the controller and be safe to repeat.
  *
  * @template {string} MethodName
  * @template {unknown[]} MethodArgs
