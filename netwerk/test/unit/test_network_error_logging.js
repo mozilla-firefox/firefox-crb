@@ -1,0 +1,129 @@
+/* Any copyright is dedicated to the Public Domain.
+ * http://creativecommons.org/publicdomain/zero/1.0/ */
+
+"use strict";
+
+// Unit tests for the NEL policy cache and report generation.
+
+const { HttpServer } = ChromeUtils.importESModule(
+  "resource://testing-common/httpd.sys.mjs"
+);
+const { NetworkErrorLogging } = ChromeUtils.importESModule(
+  "resource://gre/modules/NetworkErrorLogging.sys.mjs"
+);
+
+let httpServer;
+let port;
+
+function handler(metadata, response) {
+  let params = new URLSearchParams(metadata.queryString);
+  response.setStatusLine(
+    metadata.httpVersion,
+    parseInt(params.get("status") || "200"),
+    "Status"
+  );
+  if (params.has("nel")) {
+    response.setHeader("NEL", params.get("nel"), false);
+  }
+  response.setHeader("Cache-Control", "no-store", false);
+  response.write("ok");
+}
+
+add_setup(function () {
+  Services.prefs.setCharPref(
+    "network.dns.localDomains",
+    "example.com,sub.example.com"
+  );
+  Services.prefs.setCharPref(
+    "dom.securecontext.allowlist",
+    "example.com,sub.example.com"
+  );
+  httpServer = new HttpServer();
+  httpServer.registerPathHandler("/", handler);
+  httpServer.start(-1);
+  port = httpServer.identity.primaryPort;
+  httpServer.identity.add("http", "example.com", port);
+  httpServer.identity.add("http", "sub.example.com", port);
+
+  registerCleanupFunction(async () => {
+    Services.prefs.clearUserPref("network.dns.localDomains");
+    Services.prefs.clearUserPref("dom.securecontext.allowlist");
+    await httpServer.stop();
+  });
+});
+
+function makeURL(host, params = {}) {
+  let query = new URLSearchParams(params).toString();
+  return `http://${host}:${port}/?${query}`;
+}
+
+async function load(url, { topLevel, userContextId } = {}) {
+  let chan = NetUtil.newChannel({
+    uri: url,
+    loadUsingSystemPrincipal: true,
+  }).QueryInterface(Ci.nsIHttpChannel);
+  if (userContextId) {
+    chan.loadInfo.originAttributes = { userContextId };
+  }
+  if (topLevel) {
+    let cjs = Cc["@mozilla.org/cookieJarSettings;1"].createInstance(
+      Ci.nsICookieJarSettings
+    );
+    cjs.initWithURI(Services.io.newURI(topLevel), false);
+    chan.loadInfo.cookieJarSettings = cjs;
+  }
+  await new Promise(resolve => {
+    chan.asyncOpen(new ChannelListener(resolve, null, CL_ALLOW_UNKNOWN_CL));
+  });
+  return chan;
+}
+
+function policyHeader(extra = {}) {
+  return JSON.stringify({
+    report_to: "group",
+    max_age: 1000,
+    success_fraction: 1.0,
+    ...extra,
+  });
+}
+
+async function registerPolicy(nel, host, extra, options) {
+  let chan = await load(makeURL(host, { nel: policyHeader(extra) }), options);
+  nel.registerPolicy(chan);
+  return chan;
+}
+
+async function reportFor(nel, url, options) {
+  let chan = await load(url, options);
+  let report = nel.generateNELReport(chan);
+  return report && { ...report, body: JSON.parse(report.body) };
+}
+
+add_task(async function test_report() {
+  let nel = new NetworkErrorLogging();
+  await registerPolicy(nel, "example.com");
+
+  let report = await reportFor(nel, makeURL("example.com"));
+  ok(report, "A request covered by a policy generates a report");
+  equal(report.group, "group");
+  equal(report.body.type, "ok");
+  equal(report.body.phase, "application");
+  equal(report.body.status_code, 200);
+});
+
+add_task(async function test_network_partition_key() {
+  let nel = new NetworkErrorLogging();
+  let siteA = { topLevel: "https://a.test/" };
+  let siteB = { topLevel: "https://b.test/" };
+
+  await registerPolicy(nel, "example.com", {}, siteA);
+  ok(await reportFor(nel, makeURL("example.com"), siteA), "Same partition");
+  ok(
+    !(await reportFor(nel, makeURL("example.com"), siteB)),
+    "The policy is not used from another network partition"
+  );
+  ok(
+    !(await reportFor(nel, makeURL("example.com"), { userContextId: 1 })),
+    "The policy is not used from another container"
+  );
+});
