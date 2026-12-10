@@ -446,11 +446,20 @@ class BrowserPage(composeRule: AndroidComposeTestRule<HomeActivityIntentTestRule
     }
 
     fun continueToHttpSite(): BrowserPage {
-        // The HTTPS-Only error page renders its buttons only once the HTTP->HTTPS upgrade has failed,
-        // which lands after navigateToPage() has already returned on engineView. mozClick does a single
-        // non-polling lookup, so wait for the button to render first, otherwise the click races it.
+        // Tap via the UiObject2 backend (see PAGE_CONTENT_TAP_TARGET); the Continue button going away is the signal
+        // the plain-HTTP page committed.
         verifyPageContent(HTTPS_ERROR_CONTINUE)
-        return clickPageContent(HTTPS_ERROR_CONTINUE)
+        mozClick(BrowserPageSelectors.PAGE_CONTENT_TAP_TARGET(HTTPS_ERROR_CONTINUE), WaitPolicy.Poll(waitingTime))
+        mozWaitUntilAbsent(BrowserPageSelectors.PAGE_CONTENT(HTTPS_ERROR_CONTINUE), timeout = waitingTime)
+        return this
+    }
+
+    /** Assert the HTTPS-Only interstitial does not reappear, i.e. the session's HTTP exception still applies. */
+    fun verifyHttpsOnlyInterstitialAbsent(): BrowserPage {
+        // Full waitingTime: a regressed exception repaints the interstitial only after the HTTPS upgrade fails, which
+        // can land well after navigateToPage returns and slip past a short window.
+        mozVerifyElementStaysAbsent(BrowserPageSelectors.PAGE_CONTENT(HTTPS_ERROR_CONTINUE), timeout = waitingTime)
+        return this
     }
 
     fun verifyOpenLinkInAppPrompt(appName: String): BrowserPage {
