@@ -2108,7 +2108,8 @@ class MOZ_RAII SparseElementIter {
 
  public:
   explicit SparseElementIter(const NativeObject* obj)
-      : shapeIter_(obj->shape()), done_(!obj->isIndexed()) {
+      : shapeIter_(obj->shape(), IncludeSparseElements()),
+        done_(!obj->isIndexed()) {
     if (!done_) {
       settle();
     }
