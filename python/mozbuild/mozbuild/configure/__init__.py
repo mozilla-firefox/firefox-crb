@@ -364,6 +364,8 @@ class ConfigureSandbox(dict):
         self._templates = set()
         # Associate SandboxDependsFunctions to DependsFunctions.
         self._depends = {}
+        self._depends_values = {}
+        self._has_imports = set()
         self._seen = set()
         # Store the @imports added to a given function.
         self._imports = {}
@@ -628,10 +630,14 @@ class ConfigureSandbox(dict):
 
         assert False
 
-    @cache
     def _value_for_depends(self, obj):
+        try:
+            return self._depends_values[obj]
+        except KeyError:
+            pass
         value = obj.result()
         self._logger.log(TRACE, "%r = %r", obj, value)
+        self._depends_values[obj] = value
         return value
 
     @cache
@@ -963,6 +969,7 @@ class ConfigureSandbox(dict):
             # For the imports to apply in the order they appear in the
             # .configure file, we accumulate them in reverse order and apply
             # them later.
+            self._has_imports.add(func)
             imports = self._imports.setdefault(func, [])
             imports.insert(0, (_from, _import, _as))
             return func
