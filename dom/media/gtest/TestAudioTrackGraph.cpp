@@ -6,7 +6,9 @@
 #include "DeviceInputTrack.h"
 #include "MediaTrackGraphImpl.h"
 #include "StaticComponents.h"
+#include "VideoSegment.h"
 #include "VideoUtils.h"
+#include "YUVBufferGenerator.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest-printers.h"
 #include "gtest/gtest.h"
@@ -4825,6 +4827,105 @@ TEST(TestAudioTrackGraph, MessageAtomicity)
   // reference, and before the next test might ForceSetCubebContext() to
   // destroy our cubeb.
   (void)WaitFor(destroyPromise).unwrap()[0];
+}
+
+namespace {
+// Resolves with the force-black flag of each frame in the first segment it is
+// handed, which is the replay of what its source track has buffered.
+class ReplayListener : public DirectMediaTrackListener {
+ public:
+  using FlagsPromise = MozPromise<CopyableTArray<bool>, bool, true>;
+
+  RefPtr<FlagsPromise> Replayed() { return mReplayed.Ensure(__func__); }
+
+  void NotifyRealtimeTrackData(MediaTrackGraph*, TrackTime,
+                               const MediaSegment& aMedia) override {
+    CopyableTArray<bool> forceBlack;
+    for (VideoSegment::ConstChunkIterator it(
+             static_cast<const VideoSegment&>(aMedia));
+         !it.IsEnded(); it.Next()) {
+      forceBlack.AppendElement(it->mFrame.GetForceBlack());
+    }
+    mReplayed.ResolveIfExists(std::move(forceBlack), __func__);
+  }
+
+ private:
+  MozPromiseHolder<FlagsPromise> mReplayed;
+};
+}  // namespace
+
+// Checks that a direct listener added to a track disabled in aMode is replayed
+// the frame buffered before it, blacked only in SILENCE_BLACK.
+static void TestDirectListenerReplay(DisabledTrackMode aMode) {
+  MockCubeb* cubeb = new MockCubeb();
+  CubebUtils::ForceSetCubebContext(cubeb->AsCubebContext());
+
+  MediaTrackGraph* graph = MediaTrackGraphImpl::GetInstance(
+      MediaTrackGraph::SYSTEM_THREAD_DRIVER, /*Window ID*/ 1,
+      CubebUtils::PreferredSampleRate(/* aShouldResistFingerprinting */ false),
+      /*OutputDeviceID*/ nullptr, AbstractThread::MainThread());
+
+  // Any size will do, only the frames' force-black flags are checked.
+  const gfx::IntSize kFrameSize(64, 48);
+  YUVBufferGenerator generator;
+  generator.Init(kFrameSize);
+
+  const auto listener = MakeRefPtr<ReplayListener>();
+  const RefPtr<ReplayListener::FlagsPromise> replayed = listener->Replayed();
+
+  RefPtr<SourceMediaTrack> dummySource;
+  RefPtr<SourceMediaTrack> source;
+  RefPtr<ProcessedMediaTrack> forwarded;
+  RefPtr<MediaInputPort> port;
+  DispatchFunction([&] {
+    // An audio output runs the graph on a MockCubeb stream, whose destruction
+    // tells when the graph has shut down.
+    dummySource = graph->CreateSourceTrack(MediaSegment::AUDIO);
+    dummySource->AddAudioOutput(reinterpret_cast<void*>(1),
+                                graph->PrimaryOutputDeviceID(), 0);
+
+    // A disabled MediaStreamTrack disables its ForwardedInputTrack, not the
+    // SourceMediaTrack it forwards a direct listener to.
+    source = graph->CreateSourceTrack(MediaSegment::VIDEO);
+    forwarded = graph->CreateForwardedInputTrack(MediaSegment::VIDEO);
+    port = forwarded->AllocateInputPort(source);
+    forwarded->SetDisabledTrackMode(aMode);
+
+    // Appended before the listener is added, so it only reaches the listener
+    // through the replay.
+    VideoSegment segment;
+    segment.AppendFrame(generator.GenerateI420Image(), generator.GetSize(),
+                        PRINCIPAL_HANDLE_NONE, /* aForceBlack */ false,
+                        TimeStamp::Now());
+    source->AppendData(&segment);
+
+    forwarded->AddDirectListener(listener);
+  });
+
+  WaitFor(cubeb->StreamInitEvent());
+  const CopyableTArray<bool> forceBlack = WaitFor(replayed).unwrap();
+  EXPECT_FALSE(forceBlack.IsEmpty()) << "The buffered frame is replayed";
+  const bool expectForceBlack = aMode == DisabledTrackMode::SILENCE_BLACK;
+  for (const bool frameForceBlack : forceBlack) {
+    EXPECT_EQ(frameForceBlack, expectForceBlack);
+  }
+
+  DispatchFunction([&] {
+    forwarded->RemoveDirectListener(listener);
+    port->Destroy();
+    forwarded->Destroy();
+    source->Destroy();
+    dummySource->Destroy();
+  });
+  WaitFor(cubeb->StreamDestroyEvent());
+}
+
+TEST_WithTailDispatch(TestAudioTrackGraph, DirectListenerReplayIsBlack) {
+  TestDirectListenerReplay(DisabledTrackMode::SILENCE_BLACK);
+}
+
+TEST_WithTailDispatch(TestAudioTrackGraph, DirectListenerReplayIsNotFrozen) {
+  TestDirectListenerReplay(DisabledTrackMode::SILENCE_FREEZE);
 }
 
 #undef InvokeAsync
