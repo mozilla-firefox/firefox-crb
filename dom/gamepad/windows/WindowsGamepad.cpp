@@ -19,6 +19,7 @@
 // clang-format on
 
 #include "Gamepad.h"
+#include "mozilla/Logging.h"
 #include "mozilla/dom/GamepadMonitoring.h"
 #include "mozilla/dom/GamepadPlatformService.h"
 #include "mozilla/dom/GamepadRemapping.h"
@@ -46,6 +47,10 @@ namespace {
 
 using namespace mozilla;
 using namespace mozilla::dom;
+
+// Enable with MOZ_LOG="WindowsGamepad:4".
+static mozilla::LazyLogModule gWindowsGamepadLog("WindowsGamepad");
+#define GLOG(args) MOZ_LOG(gWindowsGamepadLog, mozilla::LogLevel::Debug, args)
 
 #ifdef MOZ_GAMEPAD_HAS_WGI
 namespace WGI = ABI::Windows::Gaming::Input;
@@ -268,15 +273,21 @@ class XInputLoader {
     for (size_t i = 0; i < kNumDLLs; ++i) {
       module = LoadLibraryW(dlls[i]);
       if (module) {
+        GLOG(("XInputLoader: loaded %ls", dlls[i]));
         mXInputEnable = reinterpret_cast<XInputEnable_func>(
             GetProcAddress(module, "XInputEnable"));
         // Checking if `XInputGetStateEx` is available. If not,
         // we will fallback to use `XInputGetState`.
         mXInputGetState = reinterpret_cast<decltype(XInputGetState)*>(
             GetProcAddress(module, kXInputGetStateExOrdinal));
-        if (!mXInputGetState) {
+        if (mXInputGetState) {
+          GLOG(("XInputLoader: using XInputGetStateEx (ordinal 100)"));
+        } else {
           mXInputGetState = reinterpret_cast<decltype(XInputGetState)*>(
               GetProcAddress(module, "XInputGetState"));
+          GLOG(
+              ("XInputLoader: XInputGetStateEx unavailable, using "
+               "XInputGetState"));
         }
         MOZ_ASSERT(mXInputGetState &&
                    "XInputGetState must be linked successfully.");
@@ -285,12 +296,17 @@ class XInputLoader {
         // input still works, so this is not gated in operator bool.
         mXInputSetState = reinterpret_cast<decltype(XInputSetState)*>(
             GetProcAddress(module, "XInputSetState"));
+        GLOG(("XInputLoader: XInputSetState %s",
+              mXInputSetState ? "available" : "NOT available (no haptics)"));
 
         if (mXInputEnable) {
           mXInputEnable(TRUE);
         }
         break;
       }
+    }
+    if (!module) {
+      GLOG(("XInputLoader: failed to load any XInput DLL"));
     }
   }
 
@@ -693,14 +709,21 @@ bool WindowsGamepadService::ScanForXInputDevices() {
   for (unsigned int i = 0; i < XUSER_MAX_COUNT; i++) {
     XINPUT_STATE state = {};
 
-    if (!mXInput.mXInputGetState ||
-        mXInput.mXInputGetState(i, &state) != ERROR_SUCCESS) {
+    if (!mXInput.mXInputGetState) {
+      GLOG(("ScanForXInputDevices: slot %u: no XInputGetState", i));
+      continue;
+    }
+    DWORD result = mXInput.mXInputGetState(i, &state);
+    GLOG(("ScanForXInputDevices: slot %u: XInputGetState result=0x%lx%s", i,
+          result, result == ERROR_SUCCESS ? " (connected)" : ""));
+    if (result != ERROR_SUCCESS) {
       continue;
     }
 
     found = true;
     // See if this device is already present in our list.
     if (HaveXInputGamepad(i)) {
+      GLOG(("ScanForXInputDevices: slot %u: already tracked", i));
       continue;
     }
 
@@ -716,6 +739,8 @@ bool WindowsGamepadService::ScanForXInputDevices() {
             ? GamepadHapticEffectTypeBit(GamepadHapticEffectType::Dual_rumble)
             : 0,
         0, 0);
+    GLOG(("ScanForXInputDevices: slot %u: added XInput gamepad handle=%08x", i,
+          gamepad.gamepadHandle.Hash()));
     mGamepads.AppendElement(std::move(gamepad));
   }
 
@@ -729,13 +754,18 @@ void WindowsGamepadService::InitializeWGI() {
   }
   // mscom::ProcessRuntime puts gMonitorThread in the implicit MTA.
   MOZ_ASSERT(mozilla::mscom::IsCurrentThreadMTA());
-  GetActivationFactory(
+  HRESULT hr = GetActivationFactory(
       HStringReference(RuntimeClass_Windows_Gaming_Input_Gamepad).Get(),
       &mGamepadStatics);
-  GetActivationFactory(
+  GLOG(("InitializeWGI: IGamepadStatics %s (hr=0x%lx)",
+        SUCCEEDED(hr) && mGamepadStatics ? "OK" : "FAILED", (unsigned long)hr));
+  hr = GetActivationFactory(
       HStringReference(RuntimeClass_Windows_Gaming_Input_RawGameController)
           .Get(),
       &mRawGameControllerStatics);
+  GLOG(("InitializeWGI: IRawGameControllerStatics %s (hr=0x%lx)",
+        SUCCEEDED(hr) && mRawGameControllerStatics ? "OK" : "FAILED",
+        (unsigned long)hr));
 }
 
 ComPtr<WGI::IRawGameController> WindowsGamepadService::GetWGIRawController(
@@ -759,10 +789,14 @@ WindowsGamepadService::WGIGamepadInfo WindowsGamepadService::GetWGIGamepadInfo(
   if (!aRawController ||
       FAILED(aRawController->get_HardwareVendorId(&vendorId)) ||
       FAILED(aRawController->get_HardwareProductId(&productId))) {
+    GLOG(("GetWGIGamepadInfo: failed to read VID/PID"));
     return info;
   }
 
-  if (GamepadHasTriggerRumble(vendorId, productId)) {
+  const bool hasTrigger = GamepadHasTriggerRumble(vendorId, productId);
+  GLOG(("GetWGIGamepadInfo: vid=0x%04x pid=0x%04x trigger-rumble=%s",
+        (unsigned)vendorId, (unsigned)productId, hasTrigger ? "yes" : "no"));
+  if (hasTrigger) {
     info.mSupportedEffects |=
         GamepadHapticEffectTypeBit(GamepadHapticEffectType::Trigger_rumble);
   }
@@ -807,11 +841,16 @@ bool WindowsGamepadService::ScanForWGIDevices() {
   RefPtr<GamepadPlatformService> service =
       GamepadPlatformService::GetParentService();
   if (!service || !mGamepadStatics) {
+    GLOG(("ScanForWGIDevices: skipped (service=%s statics=%s)",
+          service ? "ok" : "null", mGamepadStatics ? "ok" : "null"));
     return false;
   }
 
   ComPtr<IVectorView<WGI::Gamepad*>> gamepads;
-  if (FAILED(mGamepadStatics->get_Gamepads(&gamepads)) || !gamepads) {
+  HRESULT hr = mGamepadStatics->get_Gamepads(&gamepads);
+  if (FAILED(hr) || !gamepads) {
+    GLOG(("ScanForWGIDevices: get_Gamepads failed (hr=0x%lx)",
+          (unsigned long)hr));
     // No information; keep the WGI gamepads we already have rather than letting
     // ScanForDevices() remove them.
     bool found = false;
@@ -826,14 +865,17 @@ bool WindowsGamepadService::ScanForWGIDevices() {
 
   unsigned int count = 0;
   gamepads->get_Size(&count);
+  GLOG(("ScanForWGIDevices: WGI reports %u gamepad(s)", count));
   bool found = false;
   for (unsigned int i = 0; i < count; i++) {
     ComPtr<WGI::IGamepad> wgiGamepad;
     if (FAILED(gamepads->GetAt(i, &wgiGamepad)) || !wgiGamepad) {
+      GLOG(("ScanForWGIDevices: GetAt(%u) failed", i));
       continue;
     }
     found = true;
     if (HaveWGIGamepad(wgiGamepad.Get())) {
+      GLOG(("ScanForWGIDevices: gamepad[%u] already tracked", i));
       continue;
     }
 
@@ -848,6 +890,11 @@ bool WindowsGamepadService::ScanForWGIDevices() {
         info.mId.get(), GamepadMappingType::Standard, GamepadHand::_empty,
         kStandardGamepadButtons, kStandardGamepadAxes, 0,
         info.mSupportedEffects, 0, 0);
+    GLOG(
+        ("ScanForWGIDevices: added WGI gamepad[%u] handle=%08x id=%s "
+         "supportedEffects=0x%x",
+         i, gamepad.gamepadHandle.Hash(), info.mId.get(),
+         info.mSupportedEffects));
     mGamepads.AppendElement(std::move(gamepad));
   }
   return found;
@@ -972,6 +1019,8 @@ void WindowsGamepadService::CheckWGIChanges(
 #endif  // MOZ_GAMEPAD_HAS_WGI
 
 void WindowsGamepadService::ScanForDevices() {
+  GLOG(("ScanForDevices: start (currently tracking %u gamepad(s))",
+        (unsigned)mGamepads.Length()));
   RefPtr<GamepadPlatformService> service =
       GamepadPlatformService::GetParentService();
   if (!service) {
@@ -984,6 +1033,8 @@ void WindowsGamepadService::ScanForDevices() {
 
   if (mHID) {
     ScanForRawInputDevices();
+  } else {
+    GLOG(("ScanForDevices: HID not available, skipping raw-input scan"));
   }
   if (UsingWGI()) {
 #ifdef MOZ_GAMEPAD_HAS_WGI
@@ -993,34 +1044,44 @@ void WindowsGamepadService::ScanForDevices() {
     RefreshXInputConnectedSlots();
     mXInputTimer->Cancel();
     if (ScanForWGIDevices()) {
+      GLOG(("ScanForDevices: WGI gamepad(s) found, polling started"));
       mIsXInputMonitoring = true;
       mXInputTimer->InitWithNamedFuncCallback(
           XInputMessageLoopOnceCallback, this, kWindowsGamepadPollInterval,
           nsITimer::TYPE_ONE_SHOT, "GamepadPollTimer"_ns);
     } else {
+      GLOG(("ScanForDevices: no WGI gamepads found"));
       mIsXInputMonitoring = false;
     }
 #endif
   } else if (mXInput) {
     mXInputTimer->Cancel();
     if (ScanForXInputDevices()) {
+      GLOG(("ScanForDevices: XInput gamepad(s) found, polling started"));
       mIsXInputMonitoring = true;
       mXInputTimer->InitWithNamedFuncCallback(
           XInputMessageLoopOnceCallback, this, kWindowsGamepadPollInterval,
           nsITimer::TYPE_ONE_SHOT, "XInputMessageLoopOnceCallback"_ns);
     } else {
+      GLOG(("ScanForDevices: no XInput gamepads found"));
       mIsXInputMonitoring = false;
     }
+  } else {
+    GLOG(("ScanForDevices: XInput not available"));
   }
 
   // Look for devices that are no longer present and remove them.
   for (int i = mGamepads.Length() - 1; i >= 0; i--) {
     if (!mGamepads[i].present) {
+      GLOG(("ScanForDevices: removing disconnected gamepad handle=%08x",
+            mGamepads[i].gamepadHandle.Hash()));
       CancelActiveHaptic(mGamepads[i], GamepadHapticsResult::Preempted);
       service->RemoveGamepad(mGamepads[i].gamepadHandle);
       mGamepads.RemoveElementAt(i);
     }
   }
+  GLOG(("ScanForDevices: done, now tracking %u gamepad(s)",
+        (unsigned)mGamepads.Length()));
 }
 
 void WindowsGamepadService::PollXInput() {
@@ -1147,10 +1208,16 @@ bool WindowsGamepadService::GetRawGamepad(HANDLE handle) {
   UINT size = rdi.cbSize = sizeof(RID_DEVICE_INFO);
   if (GetRawInputDeviceInfo(handle, RIDI_DEVICEINFO, &rdi, &size) ==
       kRawInputError) {
+    GLOG(("GetRawGamepad: handle=%p: RIDI_DEVICEINFO failed", handle));
     return false;
   }
   // Ensure that this is a device we care about
   if (!SupportedUsage(rdi.hid.usUsagePage, rdi.hid.usUsage)) {
+    GLOG(
+        ("GetRawGamepad: handle=%p: unsupported usagePage=0x%x usage=0x%x "
+         "(vid=0x%04lx pid=0x%04lx)",
+         handle, (unsigned)rdi.hid.usUsagePage, (unsigned)rdi.hid.usUsage,
+         rdi.hid.dwVendorId, rdi.hid.dwProductId));
     return false;
   }
 
@@ -1171,6 +1238,10 @@ bool WindowsGamepadService::GetRawGamepad(HANDLE handle) {
   // device names containing "IG_" are XInput controllers. Ignore those
   // devices since we'll handle them with XInput.
   if (wcsstr(devname.Elements(), L"IG_")) {
+    GLOG(
+        ("GetRawGamepad: handle=%p: vid=0x%04lx pid=0x%04lx skipped "
+         "(XInput/IG_ device)",
+         handle, rdi.hid.dwVendorId, rdi.hid.dwProductId));
     return false;
   }
 
@@ -1208,8 +1279,15 @@ bool WindowsGamepadService::GetRawGamepad(HANDLE handle) {
   _snprintf_s(gamepad_id, _TRUNCATE, "%04x-%04x-%s", rdi.hid.dwVendorId,
               rdi.hid.dwProductId, gamepad_name.Elements());
 
+  GLOG(
+      ("GetRawGamepad: handle=%p adding raw-input device '%s' "
+       "usagePage=0x%x usage=0x%x",
+       handle, gamepad_id, (unsigned)rdi.hid.usUsagePage,
+       (unsigned)rdi.hid.usUsage));
+
   nsTArray<uint8_t> preparsedbytes;
   if (!GetPreparsedData(handle, preparsedbytes)) {
+    GLOG(("GetRawGamepad: GetPreparsedData failed for '%s'", gamepad_id));
     return false;
   }
 
@@ -1217,6 +1295,7 @@ bool WindowsGamepadService::GetRawGamepad(HANDLE handle) {
       reinterpret_cast<PHIDP_PREPARSED_DATA>(preparsedbytes.Elements());
   HIDP_CAPS caps;
   if (mHID.mHidP_GetCaps(parsed, &caps) != HIDP_STATUS_SUCCESS) {
+    GLOG(("GetRawGamepad: HidP_GetCaps failed for '%s'", gamepad_id));
     return false;
   }
 
@@ -1226,6 +1305,7 @@ bool WindowsGamepadService::GetRawGamepad(HANDLE handle) {
   buttonCaps.SetLength(count);
   if (mHID.mHidP_GetButtonCaps(HidP_Input, buttonCaps.Elements(), &count,
                                parsed) != HIDP_STATUS_SUCCESS) {
+    GLOG(("GetRawGamepad: HidP_GetButtonCaps failed for '%s'", gamepad_id));
     return false;
   }
   // Buttons are indexed by usage, and some devices skip usages, so size the
@@ -1247,6 +1327,7 @@ bool WindowsGamepadService::GetRawGamepad(HANDLE handle) {
   axisCaps.SetLength(count);
   if (mHID.mHidP_GetValueCaps(HidP_Input, axisCaps.Elements(), &count,
                               parsed) != HIDP_STATUS_SUCCESS) {
+    GLOG(("GetRawGamepad: HidP_GetValueCaps failed for '%s'", gamepad_id));
     return false;
   }
 
@@ -1274,6 +1355,9 @@ bool WindowsGamepadService::GetRawGamepad(HANDLE handle) {
       numAxes = std::max(numAxes, axisIndex + 1);
     }
   }
+  GLOG(("GetRawGamepad: '%s' remapper=%s buttons=%u axes=%zu mappingType=%d",
+        gamepad_id, defaultRemapper ? "default" : "custom", numButtons, numAxes,
+        static_cast<int>(remapper->GetMappingType())));
 
   // Not already present, add it.
 
@@ -1295,6 +1379,8 @@ bool WindowsGamepadService::GetRawGamepad(HANDLE handle) {
       gamepad.remapper->GetButtonCount(), gamepad.remapper->GetAxisCount(), 0,
       0, gamepad.remapper->GetLightIndicatorCount(),
       gamepad.remapper->GetTouchEventCount());
+  GLOG(("GetRawGamepad: '%s' added handle=%08x", gamepad_id,
+        gamepad.gamepadHandle.Hash()));
 
   nsTArray<GamepadLightIndicatorType> lightTypes;
   gamepad.remapper->GetLightIndicators(lightTypes);
@@ -1806,6 +1892,7 @@ void WindowsGamepadService::Cleanup() {
 }
 
 void WindowsGamepadService::DevicesChanged(bool aIsStablizing) {
+  GLOG(("DevicesChanged: stabilizing=%s", aIsStablizing ? "yes" : "no"));
   if (aIsStablizing) {
     mDeviceChangeTimer->Cancel();
     mDeviceChangeTimer->InitWithNamedFuncCallback(
