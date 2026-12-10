@@ -4194,6 +4194,62 @@ static bool GetObjectFuseState(JSContext* cx, unsigned argc, Value* vp) {
   return true;
 }
 
+static bool SparsifyElements(JSContext* cx, unsigned argc, Value* vp) {
+  CallArgs args = CallArgsFromVp(argc, vp);
+
+  if (!args.get(0).isObject() || (!args[0].toObject().is<PlainObject>() &&
+                                  !args[0].toObject().is<ArrayObject>())) {
+    JS_ReportErrorASCII(cx, "Argument must be a plain object or array");
+    return false;
+  }
+  Rooted<NativeObject*> obj(cx, &args[0].toObject().as<NativeObject>());
+
+  bool alternate = false;
+  if (args.hasDefined(1)) {
+    JSString* str = args[1].isString() ? args[1].toString() : nullptr;
+    JSLinearString* linear = str ? str->ensureLinear(cx) : nullptr;
+    if (str && !linear) {
+      return false;
+    }
+    if (linear && StringEqualsLiteral(linear, "alternate")) {
+      alternate = true;
+    } else if (!linear || !StringEqualsLiteral(linear, "all")) {
+      JS_ReportErrorASCII(cx, "Mode must be \"all\" or \"alternate\"");
+      return false;
+    }
+  }
+
+  if (!obj->isExtensible()) {
+    JS_ReportErrorASCII(cx, "Object must be extensible");
+    return false;
+  }
+
+  RootedId id(cx);
+  RootedValue value(cx);
+  for (uint32_t i = 0; i < obj->getDenseInitializedLength(); i++) {
+    if ((alternate && i % 2 == 0) || !obj->containsDenseElement(i)) {
+      continue;
+    }
+    id = PropertyKey::Int(i);
+    value = obj->getDenseElement(i);
+    uint32_t slot;
+    if (!NativeObject::addProperty(cx, obj, id,
+                                   PropertyFlags::defaultDataPropFlags,
+                                   &slot)) {
+      return false;
+    }
+    obj->initSlot(slot, value);
+    obj->removeDenseElementForSparseIndex(i);
+  }
+
+  if (!alternate && obj->getDenseInitializedLength() > 0) {
+    obj->setDenseInitializedLength(0);
+  }
+
+  args.rval().setUndefined();
+  return true;
+}
+
 static bool GetWatchtowerLog(JSContext* cx, unsigned argc, Value* vp) {
   CallArgs args = CallArgsFromVp(argc, vp);
 
@@ -10655,6 +10711,12 @@ static const JSFunctionSpecWithHelp TestingFunctions[] = {
     JS_FN_HELP("getObjectFuseState", GetObjectFuseState, 1, 0,
 "getObjectFuseState(object)",
 "  Returns a new object that contains information about the ObjectFuse of 'object'."),
+
+    JS_FN_HELP("sparsifyElements", SparsifyElements, 2, 0,
+"sparsifyElements(obj[, mode])",
+"  Move dense elements of the plain object or array 'obj' to sparse elements.\n"
+"  If mode is \"all\" (the default) all elements are moved. If mode is\n"
+"  \"alternate\" only elements at odd indices are moved."),
 
     JS_FN_HELP("getWatchtowerLog", GetWatchtowerLog, 0, 0,
 "getWatchtowerLog()",
