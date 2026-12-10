@@ -365,7 +365,8 @@ class ToolbarButtons {
           lazy.AIWindow.launchWindow(
             win.gBrowser.selectedBrowser,
             false,
-            "switch"
+            "switch",
+            { where: "tab" }
           );
           break;
       }
