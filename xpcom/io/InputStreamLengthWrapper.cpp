@@ -148,11 +148,33 @@ InputStreamLengthWrapper::Read(char* aBuffer, uint32_t aCount,
   return mInputStream->Read(aBuffer, aCount, aReadCount);
 }
 
+namespace {
+
+struct MOZ_STACK_CLASS ReadSegmentsState {
+  nsIInputStream* mThisStream;
+  nsWriteSegmentFun mWriter;
+  void* mClosure;
+};
+
+nsresult ReadSegmentsCallback(nsIInputStream* aInputStream, void* aClosure,
+                              const char* aFromRawSegment, uint32_t aToOffset,
+                              uint32_t aCount, uint32_t* aWriteCount) {
+  auto* state = static_cast<ReadSegmentsState*>(aClosure);
+  return state->mWriter(state->mThisStream, state->mClosure, aFromRawSegment,
+                        aToOffset, aCount, aWriteCount);
+}
+
+}  // namespace
+
 NS_IMETHODIMP
 InputStreamLengthWrapper::ReadSegments(nsWriteSegmentFun aWriter,
                                        void* aClosure, uint32_t aCount,
                                        uint32_t* aResult) {
-  return NS_ERROR_NOT_IMPLEMENTED;
+  NS_ENSURE_STATE(mInputStream);
+  ReadSegmentsState state{static_cast<nsIAsyncInputStream*>(this), aWriter,
+                          aClosure};
+  return mInputStream->ReadSegments(ReadSegmentsCallback, &state, aCount,
+                                    aResult);
 }
 
 NS_IMETHODIMP
