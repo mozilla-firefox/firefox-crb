@@ -66,6 +66,11 @@ stage-mach: make-stage-dir
 stage-jstests: make-stage-dir
 	$(MAKE) -C $(DEPTH)/js/src/tests stage-package
 
+jsreftest-manifests:
+	$(MAKE) -C $(DEPTH)/js/src/tests jsreftest-manifests
+
+package-tests-jsreftest: jsreftest-manifests
+
 ifdef OBJCOPY
 ifneq ($(OBJCOPY), :) # see build/autoconf/toolchain.m4:102 for why this is necessary
 ifdef PKG_STRIP
@@ -144,6 +149,7 @@ stage-extensions: make-stage-dir
   stage-all \
   stage-config \
   stage-jstests \
+  jsreftest-manifests \
   test-packages-manifest \
   check \
   $(NULL)
