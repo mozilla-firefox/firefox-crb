@@ -222,6 +222,7 @@ export const WEATHER_OPTIN_REGIONS = [
   "PL", // Poland
   "PT", // Portugal
   "RO", // Romania
+  "RS", // Serbia
   "SG", // Singapore
   "SK", // Slovakia
   "SI", // Slovenia

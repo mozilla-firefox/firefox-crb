@@ -2049,7 +2049,7 @@ pref("browser.newtabpage.activity-stream.images.smart", true);
 pref("browser.newtabpage.activity-stream.weather.locationSearchEnabled", true);
 
 // List of regions that get weather by default.
-pref("browser.newtabpage.activity-stream.discoverystream.region-weather-config", "AT,BE,BG,CA,CH,CY,CZ,DE,DK,EE,ES,FI,FR,GB,GL,GR,HK,HR,HU,IE,IQ,IS,IT,LI,LT,LV,MT,NL,NO,PL,PT,RO,RU,SE,SG,SI,SK,US");
+pref("browser.newtabpage.activity-stream.discoverystream.region-weather-config", "AL,AR,AT,AU,BA,BE,BG,BR,CA,CH,CL,CN,CO,CY,CZ,DE,DK,EC,EE,EG,ES,FI,FR,GB,GL,GR,HK,HR,HU,ID,IE,IM,IN,IQ,IS,IT,JP,LI,LT,LU,LV,MT,MX,MY,NL,NO,NZ,PH,PL,PT,RO,RS,RU,SE,SG,SI,SK,TH,TW,US,VN,ZA");
 
 // Regions with no widgets at all. Everywhere else the container is available
 // and on, and each widget's own prefs decide what appears. Blank means no
