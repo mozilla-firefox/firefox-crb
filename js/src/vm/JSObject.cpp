@@ -1361,6 +1361,14 @@ static inline bool NativeGetPureInline(NativeObject* pobj, jsid id,
     size_t idx = prop.typedArrayElementIndex();
     return pobj->as<TypedArrayObject>().getElement<NoGC>(cx, idx, vp);
   }
+  if (prop.isSparseElement()) {
+    SparseElementInfo elem = prop.sparseElement();
+    if (!elem.isDataProperty()) {
+      return false;
+    }
+    *vp = pobj->getSparseElement(elem);
+    return true;
+  }
 
   // Fail if we have a custom getter.
   PropertyInfo propInfo = prop.propertyInfo();
