@@ -680,9 +680,8 @@ bool NativeObject::densifySparseElements(JSContext* cx,
 
   SparseElements* map = obj->sparseElementsMap();
   for (SparseElements::Iter iter = map->iter(); !iter.done(); iter.next()) {
-    MOZ_ASSERT(iter.get().value().flags() ==
-               PropertyFlags::defaultDataPropFlags);
-    obj->setDenseElement(iter.get().key(), iter.get().value().value());
+    MOZ_ASSERT(iter.get().flags == PropertyFlags::defaultDataPropFlags);
+    obj->setDenseElement(iter.get().index, iter.get().value);
   }
   map->clear();
 
@@ -693,24 +692,10 @@ bool NativeObject::densifySparseElements(JSContext* cx,
 /* static */
 bool NativeObject::ensureSparseElementsMap(JSContext* cx,
                                            Handle<NativeObject*> obj) {
-  if (!obj->hasSparseElementsMap()) {
-    if (!allocateSparseElementsTrailer(cx, obj)) {
-      return false;
-    }
-  } else if (obj->sparseElementsMap()) {
+  if (obj->hasSparseElementsMap()) {
     return true;
   }
-
-  // Allocate the map after the trailer so that the map is reachable from the
-  // object if we GC.
-  SparseElements* map = SparseElements::create(cx, obj);
-  if (!map) {
-    return false;
-  }
-  obj->getElementsHeader()->setSparseMap(map);
-
-  obj->assertValidSparseElementsMap();
-  return true;
+  return allocateSparseElementsTrailer(cx, obj);
 }
 
 /* static */
@@ -765,7 +750,7 @@ void NativeObject::assertValidSparseElementsMap() const {
 
   SparseElements* map = sparseElementsMap();
   if (!map) {
-    // We failed to allocate the map after allocating the trailer word.
+    // The map is allocated when the first sparse element is added.
     return;
   }
   MOZ_ASSERT(gc::IsBufferAllocInZone(map, zone()));
@@ -824,7 +809,7 @@ bool NativeObject::addSparseElement(JSContext* cx, Handle<NativeObject*> obj,
     return false;
   }
 
-  if (!obj->sparseElementsMap()->add(cx, obj, index, flags, value)) {
+  if (!SparseElements::add(cx, obj, index, flags, value)) {
     return false;
   }
 
@@ -844,7 +829,7 @@ bool NativeObject::changeSparseElement(JSContext* cx,
 
   const SparseElements::Entry* entry = obj->sparseElementsMap()->lookup(index);
   MOZ_ASSERT(entry);
-  PropertyFlags oldFlags = entry->flags();
+  PropertyFlags oldFlags = entry->flags;
   if (oldFlags != flags) {
     if (!Watchtower::watchSparseElementFlagsChange(cx, obj, id, oldFlags,
                                                    flags)) {
@@ -894,7 +879,7 @@ mozilla::Maybe<SparseElementInfo> NativeObject::lookupSparseElementPure(
   if (!entry) {
     return mozilla::Nothing();
   }
-  return mozilla::Some(SparseElementInfo(index, entry->flags()));
+  return mozilla::Some(SparseElementInfo(index, entry->flags));
 }
 
 void NativeObject::traceSparseElementsMap(JSTracer* trc) {
@@ -908,7 +893,7 @@ void NativeObject::traceSparseElementsMap(JSTracer* trc) {
   if (map != header->sparseMap()) {
     header->setSparseMap(map);
   }
-  map->trace(trc, this);
+  map->traceEntries(trc);
 }
 
 void NativeObject::moveShiftedElements() {

@@ -380,14 +380,18 @@ bool PropertyEnumerator::enumerateNativeProperties(JSContext* cx) {
       // Sort the indices before converting them to property keys. Converting
       // indices above PropertyKey::IntMax to atoms can GC, so this also
       // ensures we don't do that while iterating over the sparse elements.
-      Vector<std::pair<uint32_t, bool>, 0, TempAllocPolicy> indices(cx);
+      Vector<std::pair<uint32_t, bool>, 16, TempAllocPolicy> indices(cx);
       for (SparseElementIter iter(pobj); !iter.done(); iter++) {
         if (!indices.emplaceBack(iter->index(), iter->enumerable())) {
           return false;
         }
       }
-      std::sort(indices.begin(), indices.end(),
-                [](const auto& a, const auto& b) { return a.first < b.first; });
+      auto compare = [](const auto& a, const auto& b) {
+        return a.first < b.first;
+      };
+      if (!std::is_sorted(indices.begin(), indices.end(), compare)) {
+        std::sort(indices.begin(), indices.end(), compare);
+      }
       RootedId id(cx);
       for (auto [index, enumerable] : indices) {
         if (MOZ_LIKELY(index <= PropertyKey::IntMax)) {

@@ -1527,7 +1527,7 @@ class NativeObject : public JSObject {
   // Get or set the value of a sparse element that's a data property.
   Value getSparseElement(SparseElementInfo elem) const {
     MOZ_ASSERT(elem.isDataProperty());
-    return sparseElementsMap()->lookup(elem.index())->value();
+    return sparseElementsMap()->lookup(elem.index())->value;
   }
   void setSparseElement(SparseElementInfo elem, const Value& value) {
     MOZ_ASSERT(elem.isDataProperty());
@@ -1537,7 +1537,7 @@ class NativeObject : public JSObject {
   // Returns the GetterSetter for a sparse element that's an accessor property.
   GetterSetter* getSparseElementGetterSetter(SparseElementInfo elem) const {
     MOZ_ASSERT(elem.isAccessorProperty());
-    const Value& v = sparseElementsMap()->lookup(elem.index())->value();
+    const Value& v = sparseElementsMap()->lookup(elem.index())->value;
     return v.toGCThing()->as<GetterSetter>();
   }
 
@@ -2167,7 +2167,7 @@ class MOZ_RAII SparseElementIter {
 
   SparseElementInfo get() const {
     MOZ_ASSERT(!done());
-    return SparseElementInfo(iter_->get().key(), iter_->get().value().flags());
+    return SparseElementInfo(iter_->get().index, iter_->get().flags);
   }
 
   SparseElementInfo operator*() const { return get(); }
