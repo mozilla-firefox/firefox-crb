@@ -593,6 +593,13 @@ class BrowsertimeResultsHandler(PerftestResultsHandler):
         LOG.info(test)
         if test.get("interactive", False):
             tags.append("interactive")
+        if (
+            self.gecko_profile
+            or self.etw_profile
+            or self.samply_profile
+            or self.perf_profile
+        ):
+            tags.append("profiling")
         return tags
 
     def parse_browsertime_json(
