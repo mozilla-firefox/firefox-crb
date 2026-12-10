@@ -697,8 +697,8 @@ export const AIWindow = {
    *
    * @param {string} trigger - The reason the Smart Window was opened: switch,
    *   menu, new_window, open_browser, undo_close, keyboard_shortcut, settings,
-   *   bedrock, asrouter, or other. Messaging surfaces may supply their own
-   *   value instead of asrouter
+   *   bedrock, asrouter, or other. Messaging surfaces append their own
+   *   value as asrouter-<source>
    * @param {ChromeWindow} [win] - The window that was opened. Omit when it is
    *   not available yet, in which case the tab count is reported as 0
    */
@@ -721,7 +721,7 @@ export const AIWindow = {
    *
    * @param {string} trigger - The entry point requesting the launch: switch,
    *   menu, keyboard_shortcut, startup, settings, bedrock, asrouter, or other.
-   *   Messaging surfaces may supply their own value instead of asrouter
+   *   Messaging surfaces append their own value as asrouter-<source>
    * @param {boolean} openNewWindow - Whether a new window will be opened
    */
   recordLaunchCommandTelemetry(trigger, openNewWindow) {
@@ -927,13 +927,16 @@ export const AIWindow = {
    *   hasn't been completed. "tab" opens it in a new foreground tab, keeping
    *   the current page. "current" loads it in the current tab. Only applies
    *   when switching the current window.
+   * @param {boolean} [options.touAccepted] - Whether the entry point already
+   *   showed the Terms of Use and the user accepted them by choosing to
+   *   launch. Records consent so the Terms of Use modal is skipped.
    * @returns {Promise<boolean>} Whether Smart Window was launched
    */
   async launchWindow(
     browser,
     openNewWindow = false,
     trigger = "other",
-    { where = "tab" } = {}
+    { where = "tab", touAccepted = false } = {}
   ) {
     try {
       // Early return when Smart Window is blocked from AI Control
@@ -951,6 +954,10 @@ export const AIWindow = {
 
       if (!browser && !openNewWindow) {
         return false;
+      }
+
+      if (touAccepted === true) {
+        lazy.AuthProvider.recordToUConsent(trigger);
       }
 
       if (!openNewWindow) {
