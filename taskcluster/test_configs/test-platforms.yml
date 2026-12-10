@@ -350,16 +350,19 @@ windows11-64-25h2-mingwclang/opt:
 # windows11-64-aarch64
 windows11-aarch64-25h2-shippable/opt:
     build-platform: win64-aarch64-shippable/opt
+    build-signing-label: build-signing-win64-aarch64-shippable/opt
     test-sets:
         - windows-aarch64-tests
 
 windows11-aarch64-25h2/opt:
     build-platform: win64-aarch64/opt
+    build-signing-label: build-signing-win64-aarch64/opt
     test-sets:
         - windows-aarch64-tests
 
 windows11-aarch64-25h2/debug:
     build-platform: win64-aarch64/debug
+    build-signing-label: build-signing-win64-aarch64/debug
     test-sets:
         - windows-aarch64-tests
 

@@ -168,6 +168,12 @@ xpcshell:
                     - win32-fix-stacks
                     - win32-samply
                     - profiler-node-tools
+                win.*aarch64.*:
+                    - win64-aarch64-node
+                    - win64-aarch64-minidump-stackwalk
+                    - win64-aarch64-fix-stacks
+                    - win64-aarch64-samply
+                    - profiler-node-tools
                 android-em-14.*:
                     - android34-system-image-x86_64-linux
                     - android34-avd-x86_64-linux

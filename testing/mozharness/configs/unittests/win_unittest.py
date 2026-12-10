@@ -127,7 +127,6 @@ config = {
         },
         "xpcshell": {
             "options": [
-                "--self-test",
                 "--symbols-path=%(symbols_path)s",
                 "--log-errorsummary=%(error_summary_file)s",
                 "--utility-path=tests/bin",
