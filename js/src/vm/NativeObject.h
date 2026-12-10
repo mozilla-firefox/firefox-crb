@@ -1329,6 +1329,21 @@ class NativeObject : public JSObject {
   static bool freezeOrSealProperties(JSContext* cx, Handle<NativeObject*> obj,
                                      IntegrityLevel level);
 
+  // Sparse elements are indexed properties that aren't stored in the dense
+  // elements. For these functions |id| must be an index. |value| is the
+  // property's value for data properties, a PrivateGCThingValue storing the
+  // GetterSetter for accessor properties, and undefined for custom data
+  // properties.
+  static bool addSparseElement(JSContext* cx, Handle<NativeObject*> obj,
+                               HandleId id, PropertyFlags flags,
+                               HandleValue value);
+  static bool changeSparseElement(JSContext* cx, Handle<NativeObject*> obj,
+                                  HandleId id, PropertyFlags flags,
+                                  HandleValue value);
+  static bool removeSparseElement(JSContext* cx, Handle<NativeObject*> obj,
+                                  HandleId id);
+  mozilla::Maybe<SparseElementInfo> lookupSparseElementPure(jsid id);
+
   // Return true if this object has been converted from shared-immutable
   // shapes to object-owned dictionary shapes.
   bool inDictionaryMode() const { return shape()->isDictionary(); }
@@ -1915,11 +1930,12 @@ class NativeObject : public JSObject {
                             uint32_t newElementsHint);
 
   /*
-   * After adding a sparse index to obj, see if it should be converted to use
-   * dense elements.
+   * After adding or changing the sparse element |addedIndex|, see if obj
+   * should be converted to use dense elements.
    */
   static bool maybeDensifySparseElements(JSContext* cx,
-                                         Handle<NativeObject*> obj);
+                                         Handle<NativeObject*> obj,
+                                         uint32_t addedIndex);
   static bool densifySparseElements(JSContext* cx, Handle<NativeObject*> obj,
                                     uint32_t newInitializedLength);
 
