@@ -205,6 +205,7 @@ js_source_paths:
     - testing/mochitest/tests/SimpleTest/SimpleTest.js
     - testing/mochitest/tests/SimpleTest/EventUtils.js
     - testing/modules/Assert.sys.mjs
+    - testing/modules/IntegrationTestUtils.sys.mjs
     - testing/modules/TestUtils.sys.mjs
     - toolkit/actors
     - toolkit/components/extensions
