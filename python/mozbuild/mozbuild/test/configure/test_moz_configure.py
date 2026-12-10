@@ -210,6 +210,19 @@ class TestMozConfigure(BaseConfigureTest):
         )
         self.assertIsNone(sandbox._value_for(sandbox["wine"]))
 
+    def test_build_backend_defaults(self):
+        def build_backend_defaults(env):
+            sandbox = self.get_sandbox({}, {}, [], env)
+            return sandbox._value_for(sandbox["build_backend_defaults"])
+
+        self.assertEqual(
+            build_backend_defaults({}), ("RecursiveMake", "FasterMake", "Clangd")
+        )
+        self.assertEqual(
+            build_backend_defaults({"MOZ_AUTOMATION": "1"}),
+            ("RecursiveMake", "FasterMake"),
+        )
+
 
 class TestConfVars(BaseConfigureTest):
     def test_loading(self):
