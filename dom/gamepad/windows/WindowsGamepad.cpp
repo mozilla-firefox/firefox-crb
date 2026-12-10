@@ -220,6 +220,9 @@ class Gamepad {
   bool mHapticMotorsOn = false;
   double mHapticStrong = 0.0;
   double mHapticWeak = 0.0;
+  // Trigger-rumble magnitudes; only applied by the WGI backend.
+  double mHapticLeftTrigger = 0.0;
+  double mHapticRightTrigger = 0.0;
   uint32_t mHapticDurationMs = 0;
 
 #ifdef MOZ_GAMEPAD_HAS_WGI
@@ -516,6 +519,7 @@ class WindowsGamepadService {
                               const uint8_t& aBlue);
   void PlayHapticEffect(GamepadHandle aGamepadHandle, uint32_t aHapticIndex,
                         double aStrongMagnitude, double aWeakMagnitude,
+                        double aLeftTrigger, double aRightTrigger,
                         uint64_t aDuration, uint64_t aStartDelay,
                         uint64_t aToken);
   void StopHapticEffect(GamepadHandle aGamepadHandle, uint64_t aToken);
@@ -544,9 +548,15 @@ class WindowsGamepadService {
   // Mark an already-known WGI gamepad present, matching by COM identity.
   bool HaveWGIGamepad(WGI::IGamepad* aGamepad);
   ComPtr<WGI::IRawGameController> GetWGIRawController(WGI::IGamepad* aGamepad);
-  // "vvvv-pppp-name", matching the raw input id format; "xinput" if the
-  // hardware ids are unavailable.
-  nsCString GetWGIGamepadId(WGI::IRawGameController* aRawController);
+  struct WGIGamepadInfo {
+    // "vvvv-pppp-name", matching the raw input id format; "xinput" if the
+    // hardware ids are unavailable.
+    nsCString mId;
+    // Bitmask of GamepadHapticEffectType values the controller supports:
+    // dual-rumble always, plus trigger-rumble for Xbox One/Series controllers.
+    uint32_t mSupportedEffects;
+  };
+  WGIGamepadInfo GetWGIGamepadInfo(WGI::IRawGameController* aRawController);
   void PollWGI();
   void PollWGIGuideButton(GamepadPlatformService* aService);
   void CheckWGIChanges(GamepadPlatformService* aService, Gamepad& aGamepad,
@@ -740,14 +750,21 @@ ComPtr<WGI::IRawGameController> WindowsGamepadService::GetWGIRawController(
   return rawController;
 }
 
-nsCString WindowsGamepadService::GetWGIGamepadId(
+WindowsGamepadService::WGIGamepadInfo WindowsGamepadService::GetWGIGamepadInfo(
     WGI::IRawGameController* aRawController) {
+  WGIGamepadInfo info{"xinput"_ns, GamepadHapticEffectTypeBit(
+                                       GamepadHapticEffectType::Dual_rumble)};
   UINT16 vendorId = 0;
   UINT16 productId = 0;
   if (!aRawController ||
       FAILED(aRawController->get_HardwareVendorId(&vendorId)) ||
       FAILED(aRawController->get_HardwareProductId(&productId))) {
-    return "xinput"_ns;
+    return info;
+  }
+
+  if (GamepadHasTriggerRumble(vendorId, productId)) {
+    info.mSupportedEffects |=
+        GamepadHapticEffectTypeBit(GamepadHapticEffectType::Trigger_rumble);
   }
 
   nsAutoCString name;
@@ -764,7 +781,8 @@ nsCString WindowsGamepadService::GetWGIGamepadId(
   if (name.IsEmpty()) {
     name.AssignLiteral("Unknown Gamepad");
   }
-  return nsPrintfCString("%04x-%04x-%s", vendorId, productId, name.get());
+  info.mId = nsPrintfCString("%04x-%04x-%s", vendorId, productId, name.get());
+  return info;
 }
 
 bool WindowsGamepadService::HaveWGIGamepad(WGI::IGamepad* aGamepad) {
@@ -819,17 +837,17 @@ bool WindowsGamepadService::ScanForWGIDevices() {
       continue;
     }
 
-    // WGI exposes the Standard Gamepad layout directly, with a single
-    // dual-rumble haptic actuator.
-    ComPtr<WGI::IRawGameController> rawController =
-        GetWGIRawController(wgiGamepad.Get());
+    // WGI exposes the Standard Gamepad layout directly, with a single haptic
+    // actuator that supports dual-rumble (and trigger-rumble on Xbox
+    // One/Series controllers).
+    const WGIGamepadInfo info =
+        GetWGIGamepadInfo(GetWGIRawController(wgiGamepad.Get()).Get());
     Gamepad gamepad(kStandardGamepadAxes, kStandardGamepadButtons, kWGIGamepad);
     gamepad.wgiGamepad = std::move(wgiGamepad);
     gamepad.gamepadHandle = service->AddGamepad(
-        GetWGIGamepadId(rawController.Get()).get(),
-        GamepadMappingType::Standard, GamepadHand::_empty,
+        info.mId.get(), GamepadMappingType::Standard, GamepadHand::_empty,
         kStandardGamepadButtons, kStandardGamepadAxes, 0,
-        GamepadHapticEffectTypeBit(GamepadHapticEffectType::Dual_rumble), 0, 0);
+        info.mSupportedEffects, 0, 0);
     mGamepads.AppendElement(std::move(gamepad));
   }
   return found;
@@ -1566,6 +1584,8 @@ void WindowsGamepadService::ApplyHapticMotors(const Gamepad& aGamepad,
       WGI::GamepadVibration vibration = {};
       vibration.LeftMotor = strong;
       vibration.RightMotor = weak;
+      vibration.LeftTrigger = aOn ? aGamepad.mHapticLeftTrigger : 0.0;
+      vibration.RightTrigger = aOn ? aGamepad.mHapticRightTrigger : 0.0;
       aGamepad.wgiGamepad->put_Vibration(vibration);
     }
     return;
@@ -1650,8 +1670,9 @@ void WindowsGamepadService::OnHapticTimer(GamepadHandle aGamepadHandle,
 
 void WindowsGamepadService::PlayHapticEffect(
     GamepadHandle aGamepadHandle, uint32_t aHapticIndex,
-    double aStrongMagnitude, double aWeakMagnitude, uint64_t aDuration,
-    uint64_t aStartDelay, uint64_t aToken) {
+    double aStrongMagnitude, double aWeakMagnitude, double aLeftTrigger,
+    double aRightTrigger, uint64_t aDuration, uint64_t aStartDelay,
+    uint64_t aToken) {
   MOZ_ASSERT(NS_GetCurrentThread() == gMonitorThread);
   RefPtr<GamepadPlatformService> service =
       GamepadPlatformService::GetParentService();
@@ -1681,6 +1702,8 @@ void WindowsGamepadService::PlayHapticEffect(
 
   gamepad.mHapticStrong = ClampHapticMagnitude(aStrongMagnitude);
   gamepad.mHapticWeak = ClampHapticMagnitude(aWeakMagnitude);
+  gamepad.mHapticLeftTrigger = ClampHapticMagnitude(aLeftTrigger);
+  gamepad.mHapticRightTrigger = ClampHapticMagnitude(aRightTrigger);
   gamepad.mHapticDurationMs = static_cast<uint32_t>(
       std::min<uint64_t>(aDuration, kMaxHapticDurationMs));
   const uint32_t startDelayMs = static_cast<uint32_t>(
@@ -1951,12 +1974,14 @@ static void ResolveHapticTokenComplete(uint64_t aToken) {
 // The handle and index are only used to look up the target device on the
 // monitor thread; they never index memory, so they are untainted here. They
 // must be untainted before capture because Tainted<> cannot be copied into a
-// lambda. Only dual-rumble is supported, so aEffectType is ignored.
+// lambda.  Trigger magnitudes only apply to trigger-rumble, so they are zeroed
+// for dual-rumble (the XInput path ignores them).
 void PlayGamepadHapticEffect(const Tainted<GamepadHandle>& aHandle,
                              const Tainted<uint32_t>& aHapticIndex,
-                             GamepadHapticEffectType, uint64_t aDuration,
-                             uint64_t aStartDelay, double aStrongMagnitude,
-                             double aWeakMagnitude, double, double,
+                             GamepadHapticEffectType aEffectType,
+                             uint64_t aDuration, uint64_t aStartDelay,
+                             double aStrongMagnitude, double aWeakMagnitude,
+                             double aLeftTrigger, double aRightTrigger,
                              uint64_t aToken) {
   if (!gMonitorThread) {
     ResolveHapticTokenComplete(aToken);
@@ -1967,19 +1992,23 @@ void PlayGamepadHapticEffect(const Tainted<GamepadHandle>& aHandle,
   const uint32_t hapticIndex = MOZ_NO_VALIDATE(
       aHapticIndex,
       "Only used for a device-list lookup on the monitor thread.");
+  if (aEffectType != GamepadHapticEffectType::Trigger_rumble) {
+    aLeftTrigger = 0.0;
+    aRightTrigger = 0.0;
+  }
   gMonitorThread->Dispatch(
-      NS_NewRunnableFunction("PlayGamepadHapticEffect",
-                             [handle, hapticIndex, aDuration, aStartDelay,
-                              aStrongMagnitude, aWeakMagnitude, aToken]() {
-                               if (gService) {
-                                 gService->PlayHapticEffect(
-                                     handle, hapticIndex, aStrongMagnitude,
-                                     aWeakMagnitude, aDuration, aStartDelay,
-                                     aToken);
-                               } else {
-                                 ResolveHapticTokenComplete(aToken);
-                               }
-                             }),
+      NS_NewRunnableFunction(
+          "PlayGamepadHapticEffect",
+          [handle, hapticIndex, aDuration, aStartDelay, aStrongMagnitude,
+           aWeakMagnitude, aLeftTrigger, aRightTrigger, aToken]() {
+            if (gService) {
+              gService->PlayHapticEffect(
+                  handle, hapticIndex, aStrongMagnitude, aWeakMagnitude,
+                  aLeftTrigger, aRightTrigger, aDuration, aStartDelay, aToken);
+            } else {
+              ResolveHapticTokenComplete(aToken);
+            }
+          }),
       NS_DISPATCH_NORMAL);
 }
 

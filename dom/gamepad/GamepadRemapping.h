@@ -56,8 +56,16 @@ enum class GamepadId : uint32_t {
   kMicrosoftProductXboxAdaptive = 0x045e0b0a,
   // Microsoft Xbox Adaptive Wireless
   kMicrosoftProductXboxAdaptiveWireless = 0x045e0b0c,
+  // Microsoft Xbox One S USB
+  kMicrosoftProductXboxOneSUsb = 0x045e0b06,
+  // Microsoft Xbox Series X USB
+  kMicrosoftProductXboxSeriesXUsb = 0x045e0b12,
   // Microsoft Xbox Series X Wireless
   kMicrosoftProductXboxSeriesXWireless = 0x045e0b13,
+  // Microsoft Xbox One S Wireless (2021 FW)
+  kMicrosoftProductXboxOneSWireless2021 = 0x045e0b20,
+  // Microsoft Xbox One Elite 2 Wireless (2021 FW)
+  kMicrosoftProductXboxOneElite2Wireless2021 = 0x045e0b22,
   // Switch Joy-Con L
   kNintendoProduct2006 = 0x057e2006,
   // Switch Joy-Con R
@@ -188,6 +196,12 @@ struct GamepadRemappingData {
 already_AddRefed<GamepadRemapper> GetGamepadRemapper(const uint16_t aVendorId,
                                                      const uint16_t aProductId,
                                                      bool& aUsingDefault);
+
+// Whether the identified controller has impulse-trigger motors (LT/RT), i.e.
+// supports the "trigger-rumble" haptic effect. True for the Xbox One / Series
+// family; false otherwise (e.g. Xbox 360, which lacks trigger motors).
+bool GamepadHasTriggerRumble(const uint16_t aVendorId,
+                             const uint16_t aProductId);
 
 }  // namespace mozilla::dom
 
