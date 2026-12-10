@@ -2488,17 +2488,15 @@ bool js::GetSparseElementHelper(JSContext* cx, Handle<NativeObject*> obj,
   MOZ_ASSERT(PropertyKey::fitsInInt(int_id));
   RootedId id(cx, PropertyKey::Int(int_id));
 
-  uint32_t index;
-  PropMap* map = obj->shape()->lookup(cx, id, &index);
-  if (!map) {
+  mozilla::Maybe<SparseElementInfo> elem = obj->lookupSparseElementPure(id);
+  if (elem.isNothing()) {
     // Property not found, return directly.
     result.setUndefined();
     return true;
   }
 
-  PropertyInfo prop = map->getPropertyInfo(index);
   RootedValue receiver(cx, ObjectValue(*obj));
-  return GetExistingProperty<CanGC>(cx, receiver, obj, id, prop, result);
+  return GetExistingSparseElement<CanGC>(cx, receiver, obj, id, *elem, result);
 }
 
 /**
