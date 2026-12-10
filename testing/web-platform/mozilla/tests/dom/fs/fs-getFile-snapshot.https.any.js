@@ -18,8 +18,8 @@ function readWithFileReader(file) {
   });
 }
 
-async function assert_unreadable(t, file, name = 'NotReadableError') {
-  await promise_rejects_dom(t, name, readWithFileReader(file));
+async function assert_unreadable(t, file) {
+  await promise_rejects_dom(t, 'NotReadableError', readWithFileReader(file));
   await promise_rejects_dom(t, 'AbortError', file.text());
 }
 
@@ -88,8 +88,32 @@ directory_test(async (t, root) => {
 
   await root.removeEntry('e.txt');
 
-  await assert_unreadable(t, snapshot, 'NotFoundError');
+  await assert_unreadable(t, snapshot);
 }, 'Removing the entry makes earlier snapshots unreadable');
+
+directory_test(async (t, root) => {
+  const handle = await createFileWithContents('e2.txt', 'original', root);
+  const snapshot = await handle.getFile();
+
+  await root.removeEntry('e2.txt');
+  await createFileWithContents('e2.txt', 'new', root);
+
+  assert_equals(await (await handle.getFile()).text(), 'new',
+                'The handle refers to the file now at its path');
+  await assert_unreadable(t, snapshot);
+}, 'Removing the entry and recreating it makes earlier snapshots unreadable');
+
+directory_test(async (t, root) => {
+  const dir = await createDirectory('dir', root);
+  const handle = await createFileWithContents('e3.txt', 'original', dir);
+  const snapshot = await handle.getFile();
+
+  await root.removeEntry('dir', {recursive: true});
+  await createFileWithContents(
+      'e3.txt', 'new', await createDirectory('dir', root));
+
+  await assert_unreadable(t, snapshot);
+}, 'Removing a directory makes earlier snapshots of its files unreadable');
 
 directory_test(async (t, root) => {
   if (typeof FileSystemSyncAccessHandle === 'undefined') return;
