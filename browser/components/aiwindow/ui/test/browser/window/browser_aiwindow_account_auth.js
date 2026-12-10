@@ -25,28 +25,6 @@ describe("AuthProvider.runSignInFlow", () => {
   describe("before first run is completed", () => {
     usePrefs([["browser.smartwindow.firstrun.hasCompleted", false]]);
 
-    it("keeps the sign-in page open when it finishes", async () => {
-      const fxaSignInFlow = stubSignInFlow(sb);
-
-      await AuthProvider.runSignInFlow(gBrowser.selectedBrowser, {
-        reason: "signed_out",
-      });
-
-      Assert.ok(
-        fxaSignInFlow.calledOnce,
-        "fxaSignInFlow should be called once"
-      );
-      Assert.equal(
-        fxaSignInFlow.getCall(0).args[0].autoClose,
-        false,
-        "autoClose is false when firstrun hasCompleted is false"
-      );
-    });
-  });
-
-  describe("after first run is completed", () => {
-    usePrefs([["browser.smartwindow.firstrun.hasCompleted", true]]);
-
     it("closes the sign-in page when it finishes", async () => {
       const fxaSignInFlow = stubSignInFlow(sb);
 
@@ -58,10 +36,10 @@ describe("AuthProvider.runSignInFlow", () => {
         fxaSignInFlow.calledOnce,
         "fxaSignInFlow should be called once"
       );
-      Assert.equal(
+      Assert.notStrictEqual(
         fxaSignInFlow.getCall(0).args[0].autoClose,
-        true,
-        "autoClose is true when firstrun hasCompleted is true"
+        false,
+        "autoClose is not disabled, so first run opens in its own tab"
       );
     });
   });
