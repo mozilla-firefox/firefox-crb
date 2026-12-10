@@ -173,6 +173,7 @@
 }
 
 .desc-message-box {
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-medium);
   padding: var(--space-medium) var(--space-large);
@@ -243,6 +244,27 @@
   }
 
   > .toolbarbutton-text {
+    display: none;
+  }
+}
+
+.credit-card-capture-label-container {
+  flex-basis: 100%;
+  padding-block-start: var(--space-medium);
+  border-block-start: var(--border-width) solid var(--border-color);
+}
+
+.credit-card-capture-label {
+  width: 100%;
+}
+
+.credit-card-capture-label-error {
+  display: block;
+  margin-block-start: var(--space-xsmall);
+  color: var(--text-color-error);
+  font-size: var(--font-size-small);
+
+  &:empty {
     display: none;
   }
 }

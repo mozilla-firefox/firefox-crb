@@ -18,6 +18,7 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   CreditCard: "resource://gre/modules/CreditCard.sys.mjs",
+  CreditCardRecord: "resource://gre/modules/shared/CreditCardRecord.sys.mjs",
   formAutofillStorage: "resource://autofill/FormAutofillStorage.sys.mjs",
   FormAutofillPreferences:
     "resource://autofill/FormAutofillPreferences.sys.mjs",
@@ -919,8 +920,38 @@ export class CreditCardSaveDoorhanger extends AutofillDoorhanger {
     },
   };
 
+  /**
+   * What the label field holds. Kept here because the content is rebuilt each
+   * time the panel opens.
+   *
+   * @type {string}
+   */
+  #label = "";
+
   constructor(browser, oldRecord, newRecord, flowId) {
     super(browser, oldRecord, newRecord, flowId);
+    this.#label = this.oldRecord["cc-label"] ?? "";
+  }
+
+  /**
+   * Whether the doorhanger has a field for the card's label, which users see
+   * as its nickname.
+   *
+   * @returns {boolean}
+   */
+  get offersLabel() {
+    return FormAutofill.isCreditCardLabelAvailable;
+  }
+
+  /**
+   * Whether the label in the field is too long to save.
+   *
+   * @returns {boolean}
+   */
+  get hasInvalidLabel() {
+    return (
+      this.offersLabel && lazy.CreditCardRecord.isLabelTooLong(this.#label)
+    );
   }
 
   /**
@@ -1164,6 +1195,70 @@ export class CreditCardSaveDoorhanger extends AutofillDoorhanger {
     this.content.appendChild(toggle);
   }
 
+  appendLabelField() {
+    const field = this.doc.createElement("moz-input-text");
+    field.className = "credit-card-capture-label";
+    this.doc.l10n.setAttributes(
+      field,
+      this.oldRecord["cc-label"]
+        ? "credit-card-doorhanger-edit-label"
+        : "credit-card-doorhanger-add-label"
+    );
+    field.value = this.#label;
+    field.addEventListener("input", () => {
+      this.#label = field.value;
+      this.updateLabelValidity();
+    });
+
+    const error = this.doc.createElement("span");
+    error.className = "credit-card-capture-label-error";
+    error.setAttribute("role", "alert");
+
+    const container = this.doc.createElement("div");
+    container.className = "credit-card-capture-label-container";
+    container.append(field, error);
+    this.content.querySelector(".desc-message-box").appendChild(container);
+    this.updateLabelValidity();
+  }
+
+  /**
+   * Show the label field's error and disable the main button while the label
+   * is too long, and undo both otherwise.
+   */
+  updateLabelValidity() {
+    const field = this.content?.querySelector(".credit-card-capture-label");
+    if (!field) {
+      return;
+    }
+    const invalid = this.hasInvalidLabel;
+    field.toggleAttribute("invalid", invalid);
+    // The inner input is not there until the field has rendered.
+    field.updateComplete?.then(() => {
+      field.inputEl.ariaInvalid = this.hasInvalidLabel ? "true" : null;
+    });
+
+    const error = this.content.querySelector(
+      ".credit-card-capture-label-error"
+    );
+    if (invalid) {
+      this.doc.l10n.setAttributes(error, "autofill-card-label-too-long", {
+        max: lazy.CreditCardRecord.MAX_LABEL_LENGTH,
+      });
+    } else {
+      error.removeAttribute("data-l10n-id");
+      error.textContent = "";
+    }
+
+    const notification = this.chromeWin.PopupNotifications.getNotification(
+      this.ui.id,
+      this.browser
+    );
+    if (notification?.mainAction) {
+      notification.mainAction.disabled = invalid;
+    }
+    this.panel?.toggleAttribute("mainactiondisabled", invalid);
+  }
+
   onSecurityCodeToggled() {
     this.updateDescription(
       this.content.querySelector(".payments-doorhanger-message")
@@ -1218,6 +1313,10 @@ export class CreditCardSaveDoorhanger extends AutofillDoorhanger {
 
     this.appendDescription();
 
+    if (this.offersLabel) {
+      this.appendLabelField();
+    }
+
     // Only offered while saving security codes is on. Once it's off, only
     // Settings turns it back on. A null securityCodeToggleSource means this
     // doorhanger has no toggle.
@@ -1249,13 +1348,17 @@ export class CreditCardSaveDoorhanger extends AutofillDoorhanger {
 
   // The record to be saved by this doorhanger. The security code is left out
   // when the user turns saving security codes off, so that an update keeps the
+  // stored one. The label is whatever the field holds, so emptying it clears a
+  // stored one; without the field it is left out and an update keeps the
   // stored one.
   recordToSave() {
-    if (FormAutofill.isAutofillCreditCardCVVEnabled) {
-      return this.newRecord;
-    }
     const record = { ...this.newRecord };
-    delete record["cc-csc"];
+    if (!FormAutofill.isAutofillCreditCardCVVEnabled) {
+      delete record["cc-csc"];
+    }
+    if (this.offersLabel) {
+      record["cc-label"] = this.#label.trim();
+    }
     return record;
   }
 }
@@ -2005,7 +2108,11 @@ const SAVE_PROMPT_CONFIG = {
     saveDoorhanger: CreditCardSaveDoorhanger,
     updateDoorhanger: CreditCardUpdateDoorhanger,
     securityCodeUpdateDoorhanger: CreditCardSecurityCodeUpdateDoorhanger,
-    ftls: ["toolkit/formautofill/formAutofill.ftl"],
+    ftls: [
+      "toolkit/formautofill/formAutofill.ftl",
+      "locales-preview/formAutofillCardLabel.ftl",
+      "preview/creditCardLabel.ftl",
+    ],
     requiresAuth: true,
     confirmationHint: {
       created: "confirmation-hint-payment-method-saved",
