@@ -319,10 +319,10 @@ def check_and_add_flags(
         if check:
 
             @depends(c, dependable(flags))
-            def flags(c, flags):
+            def check_flags(c, flags):
                 # Don't error out just because clang complains about other things.
                 if c.type in ("clang", "clang-cl"):
-                    flags += ["-Wno-error=unused-command-line-argument"]
+                    flags = flags + ["-Wno-error=unused-command-line-argument"]
 
                 return flags
 
@@ -343,7 +343,7 @@ def check_and_add_flags(
                 tool = "compiler"
 
             result = runner(
-                flags=flags,
+                flags=check_flags,
                 when=result,
                 check_msg="whether the %s %s supports %s" % (lang, tool, flag),
             )
