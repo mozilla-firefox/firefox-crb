@@ -554,6 +554,10 @@ class nsDisplayListBuilder {
    */
   bool IsBuildingCaret() const { return mBuildCaret; }
 
+  // Whether aFrame is the AccessibleCaret, which is skipped when not building
+  // the caret.
+  static bool IsAccessibleCaretFrame(const nsIFrame* aFrame);
+
   bool IsRetainingDisplayList() const { return mRetainingDisplayList; }
 
   bool IsPartialUpdate() const { return mPartialUpdate; }
@@ -1467,6 +1471,17 @@ class nsDisplayListBuilder {
                                              const nsRect& aVisibleRect,
                                              const nsRect& aDirtyRect,
                                              nsRect* aOutDirtyRect);
+
+    // ComputeVisibleRectForFrame without a display list builder.
+    // aCanUseFixedPosDisplayPort is whether a fixed-position frame in the
+    // root displayport may use the viewport (or the displayport) as its dirty
+    // rect; if it does, aOutFixedPosRect is set to that rect.
+    static nsRect ComputeVisibleRectForFrame(nsIFrame* aFrame,
+                                             const nsRect& aVisibleRect,
+                                             const nsRect& aDirtyRect,
+                                             bool aCanUseFixedPosDisplayPort,
+                                             nsRect* aOutDirtyRect,
+                                             Maybe<nsRect>* aOutFixedPosRect);
 
     nsRect GetVisibleRectForFrame(nsDisplayListBuilder* aBuilder,
                                   nsIFrame* aFrame, nsRect* aDirtyRect) {

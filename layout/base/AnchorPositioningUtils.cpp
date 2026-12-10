@@ -1121,28 +1121,30 @@ bool AnchorPositioningUtils::FitsInContainingBlock(
   return aPositioned->GetMarginRectRelativeToSelf().Size() <= checkSize;
 }
 
-nsIFrame* AnchorPositioningUtils::GetAnchorThatFrameScrollsWith(
-    nsIFrame* aFrame, nsDisplayListBuilder* aBuilder,
-    bool aSkipAsserts /* = false */) {
-#ifdef DEBUG
-  if (!aSkipAsserts) {
-    MOZ_ASSERT(!aBuilder || aBuilder->IsPaintingToWindow());
-    MOZ_ASSERT_IF(!aBuilder, aFrame->PresContext()->LayoutPhaseCount(
-                                 nsLayoutPhase::DisplayListBuilding) == 0);
-  }
-#endif
+namespace {
+struct ScrollCompensatingAnchor {
+  // Null if the default anchor wasn't found.
+  nsIFrame* mAnchor;
+  PhysicalAxes mAxes;
+};
+}  // namespace
 
+// The default anchor of aFrame and the axes in which aFrame compensates for its
+// scroll, if aFrame compensates for scroll and its default anchor was looked
+// up.
+static Maybe<ScrollCompensatingAnchor> GetScrollCompensatingAnchor(
+    nsIFrame* aFrame) {
   if (!StaticPrefs::apz_async_scroll_css_anchor_pos_AtStartup()) {
-    return nullptr;
+    return Nothing();
   }
   PhysicalAxes axes = aFrame->GetAnchorPosCompensatingForScroll();
   if (axes.isEmpty()) {
-    return nullptr;
+    return Nothing();
   }
 
   const auto* pos = aFrame->StylePosition();
   if (!pos->mPositionAnchor.value.IsIdent()) {
-    return nullptr;
+    return Nothing();
   }
 
   const nsAtom* defaultAnchorName =
@@ -1156,10 +1158,36 @@ nsIFrame* AnchorPositioningUtils::GetAnchorThatFrameScrollsWith(
   // happen. For now we just detect it and reject it.
   if (anchor && !nsLayoutUtils::IsProperAncestorFrameConsideringContinuations(
                     aFrame->GetParent(), anchor)) {
-    return nullptr;
+    return Nothing();
   }
+  return Some(ScrollCompensatingAnchor{anchor, axes});
+}
+
+nsIFrame* AnchorPositioningUtils::GetAnchorThatFrameScrollsWith(
+    nsIFrame* aFrame, nsDisplayListBuilder* aBuilder,
+    bool aSkipAsserts /* = false */) {
+#ifdef DEBUG
+  if (!aSkipAsserts) {
+    MOZ_ASSERT(!aBuilder || aBuilder->IsPaintingToWindow());
+    MOZ_ASSERT_IF(!aBuilder, aFrame->PresContext()->LayoutPhaseCount(
+                                 nsLayoutPhase::DisplayListBuilding) == 0);
+  }
+#endif
   if (!aBuilder) {
-    return anchor;
+    const Maybe<ScrollCompensatingAnchor> anchor =
+        GetScrollCompensatingAnchor(aFrame);
+    return anchor ? anchor->mAnchor : nullptr;
+  }
+  return GetAnchorThatFrameScrollsWith(
+      aFrame, aBuilder->AsyncScrollsWithAnchorHashmap());
+}
+
+nsIFrame* AnchorPositioningUtils::GetAnchorThatFrameScrollsWith(
+    nsIFrame* aFrame, AsyncScrollsWithAnchorCache& aCache) {
+  const Maybe<ScrollCompensatingAnchor> anchor =
+      GetScrollCompensatingAnchor(aFrame);
+  if (!anchor) {
+    return nullptr;
   }
   // TODO for now ShouldAsyncScrollWithAnchor will return false if we are
   // compensating in only one axis and there is a scroll frame between the
@@ -1167,9 +1195,9 @@ nsIFrame* AnchorPositioningUtils::GetAnchorThatFrameScrollsWith(
   // axis so that we don't async scroll in the wrong axis because ASRs/APZ only
   // support scrolling in both axes. This is not fully spec compliant, bug
   // 1988034 tracks this.
-  return DisplayPortUtils::ShouldAsyncScrollWithAnchor(aFrame, anchor, aBuilder,
-                                                       axes)
-             ? anchor
+  return DisplayPortUtils::ShouldAsyncScrollWithAnchor(aFrame, anchor->mAnchor,
+                                                       aCache, anchor->mAxes)
+             ? anchor->mAnchor
              : nullptr;
 }
 
