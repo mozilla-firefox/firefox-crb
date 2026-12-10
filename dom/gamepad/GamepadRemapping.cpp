@@ -1270,9 +1270,9 @@ class XboxSeriesXRemapper final : public GamepadRemapper {
         {4, BUTTON_INDEX_QUATERNARY},
         {6, BUTTON_INDEX_LEFT_SHOULDER},
         {7, BUTTON_INDEX_RIGHT_SHOULDER},
-        {10, BUTTON_INDEX_BACK_SELECT},
+        {kXboxBluetoothBackButton, BUTTON_INDEX_BACK_SELECT},
         {11, BUTTON_INDEX_START},
-        {12, BUTTON_INDEX_META},
+        {kXboxBluetoothHomeButton, BUTTON_INDEX_META},
         {13, BUTTON_INDEX_LEFT_THUMBSTICK},
         {14, BUTTON_INDEX_RIGHT_THUMBSTICK}};
 
@@ -2424,6 +2424,8 @@ already_AddRefed<GamepadRemapper> GetGamepadRemapper(const uint16_t aVendorId,
   const std::vector<GamepadRemappingData> remappingRules = {
 #ifdef XP_MACOSX
       {GamepadId::kAmazonProductLuna, new AmazonLunaRemapper()},
+#elif defined(XP_WIN)
+      {GamepadId::kAmazonProductLuna, new XboxSeriesXRemapper()},
 #endif
       {GamepadId::kAsusTekProduct4500, new ADT1Remapper()},
       {GamepadId::kDragonRiseProduct0011, new TwoAxesEightKeysRemapper()},
