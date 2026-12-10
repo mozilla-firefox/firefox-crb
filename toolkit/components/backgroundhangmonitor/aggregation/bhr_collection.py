@@ -606,6 +606,12 @@ def process_hangs(ping, config, partitions):
             if not isinstance(frame, list) or len(frame) == 2
         ]
         annotations = h.get("annotations") or []
+        remote_type = h.get("remoteType")
+        if isinstance(remote_type, str) and remote_type:
+            annotations = [
+                *annotations,
+                ("RemoteType", remote_type.partition("=")[0]),
+            ]
         row = (
             stack,
             h["duration"],

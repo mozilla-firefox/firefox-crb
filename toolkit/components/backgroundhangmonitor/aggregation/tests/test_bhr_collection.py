@@ -1228,8 +1228,8 @@ def test_aggregate_child_sampling_and_rollup(
         "stack": [{"frame": "1000", "module": 0}],
     }
     hangs = [
-        child,
-        child,
+        dict(child, remoteType="webIsolated=https://example.org"),
+        dict(child, remoteType="extension"),
         child,
         dict(child, process="gpu"),
         dict(child, thread="Gecko", process="default"),
@@ -1277,9 +1277,23 @@ def test_aggregate_child_sampling_and_rollup(
     assert profile["sampleRate"] == cutoff / 10000
     thread = profile["threads"][0]
     assert thread["processType"] == "tab"
-    assert thread["dates"][0]["sampleHangCount"] == [3], (
+    assert thread["dates"][0]["sampleHangCount"] == [1, 1, 1], (
         "Only the ping below the cutoff keeps child hangs, and not the GPU one"
     )
+    strings = thread["stringArray"]
+    annotations = thread["annotationsTable"]
+
+    def remote_type(index):
+        if index is None:
+            return None
+        return strings[annotations["name"][index]], strings[annotations["value"][index]]
+
+    assert set(map(remote_type, thread["sampleTable"]["annotations"])) == {
+        None,
+        ("RemoteType", "extension"),
+        ("RemoteType", "webIsolated"),
+    }
+    assert "example.org" not in child_json, "A site must not reach the artifact"
 
     series = bhr_timeseries.build_timeseries(tmp_path, tmp_path, output_tag="content")
     assert len(series["signatures"]) == 1
