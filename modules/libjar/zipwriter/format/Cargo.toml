@@ -1,0 +1,9 @@
+[package]
+name = "zipwriter_format"
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+rust-version.workspace = true
+
+[dev-dependencies]
+zip = { version = "2.1.2", default-features = false }

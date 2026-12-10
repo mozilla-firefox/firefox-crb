@@ -48,6 +48,9 @@ RUST_TEST_FEATURES.append("crashreporter/mock")
 RUST_TEST_FEATURES.append("crashping/gecko_tests")
 RUST_TEST_FEATURES.append("firefox-on-glean/gecko_tests")
 
+if CONFIG["MOZ_ZIPWRITER"]:
+    RUST_TESTS += ["zipwriter_format"]
+
 # Code coverage builds link a bunch of Gecko bindings code from the style
 # crate, which is not used by our tests but would cause link errors.
 #
