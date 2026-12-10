@@ -303,8 +303,11 @@ export class RemoteSettingsExperimentLoader {
 
       this.#shutdownBlocker = async () => {
         this.#abortController.abort();
-        await this.finishedUpdating();
-        this.disable();
+        // Acquire the update lock and disable the loader while we hold it.
+        //
+        // We intentionally do *not* use withUpdateLock here because it throws
+        // during shutdown.
+        await locks.request(this.LOCK_ID, () => this.disable());
       };
 
       lazy.AsyncShutdown.appShutdownConfirmed.addBlocker(
@@ -401,10 +404,13 @@ export class RemoteSettingsExperimentLoader {
    * lock `RemoteSettingsExperimentLoader.LOCK_ID` in order to pause updates.
    *
    * @param {string} trigger
-   *                 The name of the event that triggered the update.
+   * The name of the event that triggered the update.
+   *
    * @param {object} options
-   *                 Additional options. See `#updateImpl` docs for available
-   *                 options.
+   * Additional options. See `#updateImpl` docs for available options.
+   *
+   * @returns {Promise<boolean>}
+   * Whether or not the update was completed successfully.
    */
   async updateRecipes(trigger, options) {
     // Prevent an update from starting if we're shutting down as it might not
@@ -417,7 +423,7 @@ export class RemoteSettingsExperimentLoader {
         Ci.nsIAppStartup.SHUTDOWN_PHASE_APPSHUTDOWNCONFIRMED
       )
     ) {
-      return;
+      return false;
     }
 
     this._updating = true;
@@ -429,8 +435,12 @@ export class RemoteSettingsExperimentLoader {
       this._updatingDeferred = Promise.withResolvers();
     }
 
+    let didUpdate = false;
+
     try {
-      await this.withUpdateLock(() => this.#updateImpl(trigger, options));
+      didUpdate = await this.withUpdateLock(() =>
+        this.#updateImpl(trigger, options)
+      );
     } catch (e) {
       let error;
       if (DOMException.isInstance(e)) {
@@ -457,35 +467,58 @@ export class RemoteSettingsExperimentLoader {
 
       throw e;
     } finally {
-      this._hasUpdatedOnce = true;
+      this._hasUpdatedOnce ||= didUpdate;
       this._updating = false;
       this._updatingDeferred.resolve();
     }
 
     Services.prefs.setBoolPref("nimbus.firstUpdateComplete", true);
     this.recordIsReady();
+
+    return didUpdate;
   }
 
   /**
    * Get all recipes from Remote Settings and update enrollments.
    *
    * @param {string} trigger
-   *                 The name of the event that triggered the update.
+   * The name of the event that triggered the update.
+   *
    * @param {object} options
+   *
    * @param {boolean} options.forceSync
-   *                  Force a Remote Settings client to sync records before
-   *                  updating. Otherwise locally cached records will be used.
+   * Force a Remote Settings client to sync records before updating.
+   * Otherwise locally cached records will be used unless the Remote Settings
+   * client determines it should update during this request.
+   *
    * @param {Set<string> | undefined} options.onlyFeatureIds
    * Only consider experiments that contain one of the given feature IDs when
    * updating.
    *
    * Existing enrollments will only be affected if their feature IDs
    * are in this set.
+   *
+   * @returns {boolean} Whether or not the update occured.
    */
   async #updateImpl(
     trigger,
     { forceSync = false, onlyFeatureIds = undefined } = {}
   ) {
+    if (
+      !this._enabled ||
+      Services.startup.isInOrBeyondShutdownPhase(
+        Ci.nsIAppStartup.SHUTDOWN_PHASE_APPSHUTDOWNCONFIRMED
+      )
+    ) {
+      // The RemoteSettingsExperimentLoader was disabled between when we called
+      // updateRecipes() and when we acquired the update lock. We are probably
+      // in shutdown. Regardless, the update should be aborted.
+      //
+      // Otherwise, if we haven't been disabled yet but we *are* in shutdown, we should
+      // also abort this update.
+      return false;
+    }
+
     lazy.log.debug(`Updating recipes with trigger "${trigger ?? ""}"`);
 
     this.manager._clearOptIns(this.SOURCE, { onlyFeatureIds });
@@ -600,6 +633,8 @@ export class RemoteSettingsExperimentLoader {
       // Submit targeting context ping after all enrollment status events should be generated
       GleanPings.nimbusTargetingContext.submit();
     }
+
+    return true;
   }
 
   /**

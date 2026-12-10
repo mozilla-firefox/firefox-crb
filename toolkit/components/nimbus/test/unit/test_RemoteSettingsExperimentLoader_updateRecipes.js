@@ -3763,3 +3763,49 @@ add_task(async function testFinishedUpdatingResolvesAfterException() {
 
   await cleanup();
 });
+
+add_task(async function testUpdatesQueued() {
+  const { sandbox, loader, manager, cleanup } =
+    await NimbusTestUtils.setupTest();
+
+  const blocker = Promise.withResolvers();
+
+  void loader.withUpdateLock(() => blocker.promise);
+
+  sandbox.spy(loader, "withUpdateLock");
+
+  // _clearOptIns will only be called during an update.
+  sandbox.spy(manager, "_clearOptIns");
+
+  // Queue multiple updates while the lock is held.
+  const updatePromises = Promise.all([
+    loader.updateRecipes("test"),
+    loader.updateRecipes("test"),
+    loader.updateRecipes("test"),
+  ]);
+
+  Assert.equal(
+    loader.withUpdateLock.callCount,
+    1,
+    "Concurrent updates are aborted"
+  );
+  Assert.equal(manager._clearOptIns.callCount, 0);
+
+  // Release the update lock and let the pending updates proceed.
+  blocker.resolve();
+
+  const results = await updatePromises;
+
+  Assert.deepEqual(
+    manager._clearOptIns.callCount,
+    1,
+    "Only one update ocurred"
+  );
+  Assert.deepEqual(
+    [true, false, false],
+    results,
+    "Only the first update succeeds"
+  );
+
+  await cleanup();
+});
