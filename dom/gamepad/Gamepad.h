@@ -40,10 +40,11 @@ const int kRightStickYAxis = 3;
 
 class Gamepad final : public nsISupports, public nsWrapperCache {
  public:
-  Gamepad(nsISupports* aParent, const nsAString& aID, int32_t aIndex,
+  Gamepad(nsIGlobalObject* aParent, const nsAString& aID, int32_t aIndex,
           GamepadHandle aHandle, GamepadMappingType aMapping, GamepadHand aHand,
           uint32_t aNumButtons, uint32_t aNumAxes, uint32_t aNumHaptics,
-          uint32_t aNumLightIndicator, uint32_t aNumTouchEvents);
+          uint32_t aSupportedHapticEffects, uint32_t aNumLightIndicator,
+          uint32_t aNumTouchEvents);
 
   NS_DECL_CYCLE_COLLECTING_ISUPPORTS_FINAL
   NS_DECL_CYCLE_COLLECTION_WRAPPERCACHE_CLASS(Gamepad)
@@ -63,9 +64,9 @@ class Gamepad final : public nsISupports, public nsWrapperCache {
 
   // Return a new Gamepad containing the same data as this object,
   // parented to aParent.
-  already_AddRefed<Gamepad> Clone(nsISupports* aParent);
+  already_AddRefed<Gamepad> Clone(nsIGlobalObject* aParent);
 
-  nsISupports* GetParentObject() const { return mParent; }
+  nsIGlobalObject* GetParentObject() const { return mParent; }
 
   virtual JSObject* WrapObject(JSContext* aCx,
                                JS::Handle<JSObject*> aGivenProto) override;
@@ -105,6 +106,12 @@ class Gamepad final : public nsISupports, public nsWrapperCache {
 
   GamepadPose* GetPose() const { return mPose; }
 
+  // https://w3c.github.io/gamepad/#dom-gamepad-vibrationactuator
+  // Always non-null; the same object as mHapticActuators[0] when that exists.
+  GamepadHapticActuator* VibrationActuator() const {
+    return mVibrationActuator;
+  }
+
   void GetHapticActuators(
       nsTArray<RefPtr<GamepadHapticActuator>>& aHapticActuators) const {
     aHapticActuators = mHapticActuators.Clone();
@@ -126,7 +133,9 @@ class Gamepad final : public nsISupports, public nsWrapperCache {
   void UpdateTimestamp();
 
  protected:
-  nsCOMPtr<nsISupports> mParent;
+  // Null for the parentless gamepads GamepadManager keeps as the authoritative
+  // device state; only the per-window clones it hands to content have a global.
+  nsCOMPtr<nsIGlobalObject> mParent;
   nsString mID;
   int32_t mIndex;
   // the gamepad hash key in GamepadManager
@@ -144,7 +153,10 @@ class Gamepad final : public nsISupports, public nsWrapperCache {
   nsTArray<double> mAxes;
   DOMHighResTimeStamp mTimestamp;
   RefPtr<GamepadPose> mPose;
+  RefPtr<GamepadHapticActuator> mVibrationActuator;
   nsTArray<RefPtr<GamepadHapticActuator>> mHapticActuators;
+  // GamepadHapticEffectTypeBit bitmask supported by mVibrationActuator.
+  uint32_t mSupportedHapticEffects;
   nsTArray<RefPtr<GamepadLightIndicator>> mLightIndicators;
   nsTArray<RefPtr<GamepadTouch>> mTouchEvents;
   nsTHashMap<nsUint32HashKey, uint32_t> mTouchIdHash;
