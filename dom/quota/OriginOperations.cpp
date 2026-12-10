@@ -1681,13 +1681,12 @@ Result<UsageInfo, nsresult> OriginUsageHelper::GetUsageForOriginEntries(
             Client* const client = aQuotaManager.GetClient(clientType);
             MOZ_ASSERT(client);
 
-            QM_TRY_INSPECT(const auto& usageInfo,
-                           aInitialized ? client->GetUsageForOrigin(
-                                              aPersistenceType, aOriginMetadata,
-                                              GetIsCanceledFlag())
-                                        : client->InitOrigin(
-                                              aPersistenceType, aOriginMetadata,
-                                              GetIsCanceledFlag()));
+            QM_TRY_INSPECT(
+                const auto& usageInfo,
+                aInitialized
+                    ? client->GetUsageForOrigin(aOriginMetadata,
+                                                GetIsCanceledFlag())
+                    : client->InitOrigin(aOriginMetadata, GetIsCanceledFlag()));
             return oldUsageInfo + usageInfo;
           }
 
