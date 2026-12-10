@@ -56,22 +56,29 @@ def sort_paths(paths):
     return sorted(paths, key=sort_paths_keyfn)
 
 
+_toml_parser = None
+
+
 def parse_toml_str(contents):
     """
     Parse TOML contents using rtoml (fastest), tomllib, or toml
     """
-    try:
-        import rtoml
-
-        TOMLDecodeError = ValueError  # rtoml raises ValueError on parse errors
-        TOMLloads = rtoml.loads
-    except ImportError:
+    global _toml_parser
+    if _toml_parser is None:
         try:
-            from tomllib import TOMLDecodeError
-            from tomllib import loads as TOMLloads
+            import rtoml
+
+            TOMLDecodeError = ValueError  # rtoml raises ValueError on parse errors
+            TOMLloads = rtoml.loads
         except ImportError:
-            from toml import TomlDecodeError as TOMLDecodeError
-            from toml import loads as TOMLloads
+            try:
+                from tomllib import TOMLDecodeError
+                from tomllib import loads as TOMLloads
+            except ImportError:
+                from toml import TomlDecodeError as TOMLDecodeError
+                from toml import loads as TOMLloads
+        _toml_parser = TOMLloads, TOMLDecodeError
+    TOMLloads, TOMLDecodeError = _toml_parser
 
     error = None
     manifest = None
