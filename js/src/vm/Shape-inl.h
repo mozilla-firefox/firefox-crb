@@ -91,6 +91,9 @@ static inline JS::PropertyAttributes GetPropertyAttributes(
   if (prop.isDenseElement()) {
     return obj->as<NativeObject>().getElementsHeader()->elementAttributes();
   }
+  if (prop.isSparseElement()) {
+    return prop.sparseElement().propAttributes();
+  }
   if (prop.isTypedArrayElement()) {
     if (obj->is<ImmutableTypedArrayObject>()) {
       return {JS::PropertyAttribute::Enumerable};
