@@ -27,6 +27,7 @@
 #include "vm/JSAtomUtils.h"  // ZoneHasRef
 #include "vm/JSObject.h"
 #include "vm/Shape.h"
+#include "vm/SparseElements.h"
 #include "vm/StringType.h"
 
 namespace js {
@@ -441,13 +442,13 @@ class ObjectElements {
 
   // The sparse elements map is stored in the trailer word at index |capacity|.
   // Code that changes the capacity must preserve it.
-  void* sparseMap() const {
+  SparseElements* sparseMap() const {
     MOZ_ASSERT(hasSparseMap());
-    return *reinterpret_cast<void* const*>(elements() + capacity);
+    return *reinterpret_cast<SparseElements* const*>(elements() + capacity);
   }
-  void setSparseMap(void* map) {
+  void setSparseMap(SparseElements* map) {
     MOZ_ASSERT(hasSparseMap());
-    *reinterpret_cast<void**>(elements() + capacity) = map;
+    *reinterpret_cast<SparseElements**>(elements() + capacity) = map;
   }
 
   bool hasNonwritableArrayLength() const {
@@ -1369,10 +1370,16 @@ class NativeObject : public JSObject {
   bool hasSparseElementsMap() const {
     return getElementsHeader()->hasSparseMap();
   }
+  SparseElements* sparseElementsMap() const {
+    return getElementsHeader()->sparseMap();
+  }
+  void traceSparseElementsMap(JSTracer* trc);
 
  private:
   // Ensure the elements have a trailer word for the sparse elements map.
   static bool ensureSparseElementsMap(JSContext* cx, Handle<NativeObject*> obj);
+  static bool allocateSparseElementsTrailer(JSContext* cx,
+                                            Handle<NativeObject*> obj);
 
 #ifdef DEBUG
   void assertValidSparseElementsMap() const;
@@ -1523,6 +1530,7 @@ class NativeObject : public JSObject {
   void setSparseElement(SparseElementInfo elem, const Value& value) {
     MOZ_ASSERT(elem.isDataProperty());
     setSlot(elem.propMapInfo().slot(), value);
+    sparseElementsMap()->setValue(this, elem.index(), value);
   }
 
   // Returns the GetterSetter for a sparse element that's an accessor property.
