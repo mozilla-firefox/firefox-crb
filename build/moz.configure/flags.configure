@@ -59,7 +59,7 @@ def link_libstdcxx_statically(
                     int main() { std::cout << 1;}
                 """,
                 ["-o", bin_path] + extra_toolchain_flags,
-                wrapper=cxx_compiler.wrapper,
+                wrapper=cxx_compiler.probe_wrapper,
                 onerror=lambda: None,
             )
             is not None
@@ -141,7 +141,7 @@ def linker_supports_icf(
                 ["-o", bin_path, "-Wl,--icf=safe", "-ffunction-sections"]
                 + (["-faddrsig"] if add_addrsig_flag else [])
                 + extra_toolchain_flags,
-                wrapper=c_compiler.wrapper,
+                wrapper=c_compiler.probe_wrapper,
                 onerror=lambda: None,
             )
             is not None
@@ -414,7 +414,7 @@ def expand_libs_list_style(c_compiler, link, linker_flags, extra_flags):
                 c_compiler.language,
                 "int main() {}",
                 ["-c", "-o", objname],
-                wrapper=c_compiler.wrapper,
+                wrapper=c_compiler.probe_wrapper,
                 onerror=lambda: None,
             )
             is None
