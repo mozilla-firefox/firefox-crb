@@ -84,6 +84,8 @@ const uint32_t kSimAxesLengthCap = kBrakeUsage - kAxisMinimumUsageNumber + 1;
 // Therefore, we wait a bit after receiving one before looking for
 // device changes.
 const uint32_t kDevicesChangedStableDelay = 200;
+// Delay before rescanning for WGI gamepads after startup; see Startup().
+const uint32_t kWGIStartupRescanDelay = 1000;
 // Both DirectInput and XInput are polling-driven here,
 // so we need to poll it periodically.
 // 4ms, or 250 Hz, is consistent with Chrome's gamepad implementation.
@@ -1869,6 +1871,17 @@ void WindowsGamepadService::Startup() {
   InitializeWGI();
 #endif
   ScanForDevices();
+#ifdef MOZ_GAMEPAD_HAS_WGI
+  // WGI completes its initial device discovery asynchronously; get_Gamepads()
+  // may return an empty list even when a controller is already connected.
+  // Schedule a follow-up scan to catch controllers that WGI discovers after
+  // our initial ScanForDevices() call.
+  if (mGamepadStatics) {
+    mDeviceChangeTimer->InitWithNamedFuncCallback(
+        DevicesChangeCallback, this, kWGIStartupRescanDelay,
+        nsITimer::TYPE_ONE_SHOT, "DevicesChangeCallback"_ns);
+  }
+#endif
 }
 
 void WindowsGamepadService::Shutdown() { Cleanup(); }
