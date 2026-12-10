@@ -7,6 +7,7 @@
  *
  * Ref: https://www.kernel.org/doc/html/latest/input/gamepad.html
  */
+#include <fcntl.h>
 #include <glib.h>
 #include <linux/input.h>
 #include <stdint.h>
@@ -23,8 +24,12 @@
 #include "mozilla/UdevLib.h"
 #include "mozilla/UniquePtr.h"
 #include "mozilla/dom/GamepadHandle.h"
+#include "mozilla/dom/GamepadMonitoring.h"
 #include "mozilla/dom/GamepadPlatformService.h"
 #include "mozilla/dom/GamepadRemapping.h"
+#include "nsCOMPtr.h"
+#include "nsITimer.h"
+#include "nsThreadUtils.h"
 #include "nscore.h"
 
 #define BITS_PER_LONG ((sizeof(unsigned long)) * 8)
@@ -51,6 +56,9 @@ static inline double ScaleAxis(const input_absinfo& info, int value) {
          1.0;
 }
 
+static_assert(kMaxHapticDurationMs <= UINT16_MAX,
+              "the evdev ff_replay length and delay fields are 16-bit");
+
 // TODO: should find a USB identifier for each device so we can
 // provide something that persists across connect/disconnect cycles.
 struct Gamepad {
@@ -63,6 +71,24 @@ struct Gamepad {
   uint8_t key_map[KEY_CNT] = {0};
   uint8_t abs_map[ABS_CNT] = {0};
   std::unordered_map<uint16_t, input_absinfo> abs_info;
+
+  // Force-feedback (FF_RUMBLE) state. ff_fd is a writable fd to the event node,
+  // open only when the device supports rumble. ff_effect_id is the id of the
+  // currently uploaded effect, or -1 when none. active_haptic_token is the
+  // deferred-result token of the playing effect (kNoHapticToken for a legacy
+  // pulse()).
+  int ff_fd = -1;
+  int16_t ff_effect_id = -1;
+  bool has_active_haptic = false;
+  uint64_t active_haptic_token = 0;
+  nsCOMPtr<nsITimer> haptic_timer;
+
+  ~Gamepad() {
+    // Closing the fd makes the kernel drop any uploaded effect.
+    if (ff_fd >= 0) {
+      close(ff_fd);
+    }
+  }
 };
 
 // evdev admits key/abs codes up to KEY_MAX/ABS_MAX inclusive, so the maps must
@@ -91,7 +117,21 @@ class LinuxGamepadService {
   void Startup();
   void Shutdown();
 
+  void PlayHapticEffect(GamepadHandle aHandle, uint32_t aHapticIndex,
+                        double aStrongMagnitude, double aWeakMagnitude,
+                        uint64_t aDuration, uint64_t aStartDelay,
+                        uint64_t aToken);
+  void StopHapticEffect(GamepadHandle aHandle, uint64_t aToken);
+
  private:
+  Gamepad* FindGamepad(GamepadHandle aHandle);
+  // Stop the playing effect and remove it from the device.
+  void RemoveEffect(Gamepad& aGamepad);
+  // Stop the playing effect and resolve its promise with aResult.
+  void CancelActiveHaptic(Gamepad& aGamepad, GamepadHapticsResult aResult);
+  // Timer callback: the effect's startDelay+duration elapsed.
+  void OnHapticComplete(GamepadHandle aHandle, uint64_t aToken);
+
   void AddDevice(struct udev_device* dev);
   void RemoveDevice(struct udev_device* dev);
   void ScanForDevices();
@@ -292,12 +332,26 @@ void LinuxGamepadService::AddDevice(struct udev_device* dev) {
     NS_WARNING("Gamepad with zero buttons detected?");
   }
 
+  // Report dual-rumble when the device supports FF_RUMBLE and its event node
+  // can be opened writable (force feedback requires write access).
+  uint32_t supportedHapticEffects = 0;
+  unsigned long ffBits[BITS_TO_LONGS(FF_CNT)] = {0};
+  if (ioctl(fd, EVIOCGBIT(EV_FF, sizeof(ffBits)), ffBits) >= 0 &&
+      TestBit(ffBits, FF_RUMBLE)) {
+    int ffFd = open(devpath, O_RDWR | O_CLOEXEC);
+    if (ffFd >= 0) {
+      gamepad->ff_fd = ffFd;
+      supportedHapticEffects =
+          GamepadHapticEffectTypeBit(GamepadHapticEffectType::Dual_rumble);
+    }
+  }
+
   // NOTE: This almost always true, so we basically never use the remapping
   // code.
   if (gamepad->isStandardGamepad) {
     gamepad->handle = service->AddGamepad(
         gamepad->idstring, GamepadMappingType::Standard, GamepadHand::_empty,
-        numButtons, numAxes, 0, 0, 0, 0);
+        numButtons, numAxes, 0, supportedHapticEffects, 0, 0);
   } else {
     bool defaultRemapper = false;
     RefPtr<GamepadRemapper> remapper =
@@ -308,11 +362,11 @@ void LinuxGamepadService::AddDevice(struct udev_device* dev) {
 
     gamepad->handle = service->AddGamepad(
         gamepad->idstring, remapper->GetMappingType(), GamepadHand::_empty,
-        remapper->GetButtonCount(), remapper->GetAxisCount(), 0, 0,
-        remapper->GetLightIndicatorCount(), remapper->GetTouchEventCount());
+        remapper->GetButtonCount(), remapper->GetAxisCount(), 0,
+        supportedHapticEffects, remapper->GetLightIndicatorCount(),
+        remapper->GetTouchEventCount());
     gamepad->remapper = remapper.forget();
   }
-  // TODO: Bug 680289, implement gamepad haptics for Linux.
   // TODO: Bug 1523355, implement gamepad lighindicator and touch for Linux.
 
   gamepad->source_id =
@@ -340,6 +394,7 @@ void LinuxGamepadService::RemoveDevice(struct udev_device* dev) {
       auto gamepad = std::move(mGamepads[i]);
       mGamepads.RemoveElementAt(i);
 
+      CancelActiveHaptic(*gamepad, GamepadHapticsResult::Preempted);
       g_source_remove(gamepad->source_id);
       service->RemoveGamepad(gamepad->handle);
 
@@ -575,6 +630,156 @@ gboolean LinuxGamepadService::OnUdevMonitor(GIOChannel* source,
   return TRUE;
 }
 
+Gamepad* LinuxGamepadService::FindGamepad(GamepadHandle aHandle) {
+  for (auto& gamepad : mGamepads) {
+    if (gamepad->handle == aHandle) {
+      return gamepad.get();
+    }
+  }
+  return nullptr;
+}
+
+void LinuxGamepadService::RemoveEffect(Gamepad& aGamepad) {
+  if (aGamepad.ff_fd < 0 || aGamepad.ff_effect_id < 0) {
+    return;
+  }
+  struct input_event stop{};
+  stop.type = EV_FF;
+  stop.code = aGamepad.ff_effect_id;
+  stop.value = 0;
+  if (write(aGamepad.ff_fd, &stop, sizeof(stop)) < 0) {
+    // Best-effort stop; the effect is removed below regardless.
+  }
+  ioctl(aGamepad.ff_fd, EVIOCRMFF, aGamepad.ff_effect_id);
+  aGamepad.ff_effect_id = -1;
+}
+
+void LinuxGamepadService::CancelActiveHaptic(Gamepad& aGamepad,
+                                             GamepadHapticsResult aResult) {
+  if (!aGamepad.has_active_haptic) {
+    return;
+  }
+  if (aGamepad.haptic_timer) {
+    aGamepad.haptic_timer->Cancel();
+    aGamepad.haptic_timer = nullptr;
+  }
+  RemoveEffect(aGamepad);
+  aGamepad.has_active_haptic = false;
+
+  RefPtr<GamepadPlatformService> service =
+      GamepadPlatformService::GetParentService();
+  if (service) {
+    service->ResolveHapticPromise(aGamepad.active_haptic_token, aResult);
+  }
+}
+
+void LinuxGamepadService::OnHapticComplete(GamepadHandle aHandle,
+                                           uint64_t aToken) {
+  mozilla::AssertIsOnMainThread();
+  Gamepad* gamepad = FindGamepad(aHandle);
+  if (!gamepad || !gamepad->has_active_haptic ||
+      gamepad->active_haptic_token != aToken) {
+    return;
+  }
+  RemoveEffect(*gamepad);
+  gamepad->has_active_haptic = false;
+  gamepad->haptic_timer = nullptr;
+
+  RefPtr<GamepadPlatformService> service =
+      GamepadPlatformService::GetParentService();
+  if (service) {
+    service->ResolveHapticPromise(aToken, GamepadHapticsResult::Complete);
+  }
+}
+
+void LinuxGamepadService::PlayHapticEffect(
+    GamepadHandle aHandle, uint32_t aHapticIndex, double aStrongMagnitude,
+    double aWeakMagnitude, uint64_t aDuration, uint64_t aStartDelay,
+    uint64_t aToken) {
+  mozilla::AssertIsOnMainThread();
+  RefPtr<GamepadPlatformService> service =
+      GamepadPlatformService::GetParentService();
+
+  // A standard gamepad exposes a single haptic actuator, at index 0.
+  Gamepad* gamepad = FindGamepad(aHandle);
+  if (!gamepad || gamepad->ff_fd < 0 || aHapticIndex != 0) {
+    if (service) {
+      service->ResolveHapticPromise(aToken, GamepadHapticsResult::Complete);
+    }
+    return;
+  }
+
+  // A new effect preempts any effect currently playing on this actuator.
+  CancelActiveHaptic(*gamepad, GamepadHapticsResult::Preempted);
+
+  const uint32_t durationMs =
+      std::min<uint64_t>(aDuration, kMaxHapticDurationMs);
+  const uint32_t startDelayMs =
+      std::min<uint64_t>(aStartDelay, kMaxHapticDurationMs);
+
+  // A zero replay.length plays until stopped, so a zero-duration effect only
+  // waits out its start delay.
+  if (durationMs > 0) {
+    struct ff_effect effect{};
+    effect.type = FF_RUMBLE;
+    effect.id = -1;  // kernel assigns an id on upload
+    effect.u.rumble.strong_magnitude =
+        static_cast<uint16_t>(ClampHapticMagnitude(aStrongMagnitude) * 0xffff);
+    effect.u.rumble.weak_magnitude =
+        static_cast<uint16_t>(ClampHapticMagnitude(aWeakMagnitude) * 0xffff);
+    effect.replay.length = static_cast<uint16_t>(durationMs);
+    effect.replay.delay = static_cast<uint16_t>(startDelayMs);
+
+    if (ioctl(gamepad->ff_fd, EVIOCSFF, &effect) < 0) {
+      if (service) {
+        service->ResolveHapticPromise(aToken, GamepadHapticsResult::Complete);
+      }
+      return;
+    }
+    gamepad->ff_effect_id = effect.id;
+
+    struct input_event play{};
+    play.type = EV_FF;
+    play.code = effect.id;
+    play.value = 1;
+    if (write(gamepad->ff_fd, &play, sizeof(play)) < 0) {
+      // Best-effort; the completion timer below still resolves the promise.
+    }
+  }
+
+  gamepad->active_haptic_token = aToken;
+  gamepad->has_active_haptic = true;
+
+  // The kernel plays for replay.delay + replay.length, but evdev emits no
+  // completion event, so resolve the promise and remove the effect on a timer.
+  const GamepadHandle handle = gamepad->handle;
+  NS_NewTimerWithCallback(
+      getter_AddRefs(gamepad->haptic_timer),
+      [handle, aToken](nsITimer*) {
+        mozilla::AssertIsOnMainThread();
+        if (gService) {
+          gService->OnHapticComplete(handle, aToken);
+        }
+      },
+      startDelayMs + durationMs, nsITimer::TYPE_ONE_SHOT, "GamepadHaptic"_ns);
+}
+
+void LinuxGamepadService::StopHapticEffect(GamepadHandle aHandle,
+                                           uint64_t aToken) {
+  mozilla::AssertIsOnMainThread();
+  RefPtr<GamepadPlatformService> service =
+      GamepadPlatformService::GetParentService();
+
+  Gamepad* gamepad = FindGamepad(aHandle);
+  if (gamepad) {
+    CancelActiveHaptic(*gamepad, GamepadHapticsResult::Preempted);
+  }
+  // Resolve reset()'s own promise.
+  if (service) {
+    service->ResolveHapticPromise(aToken, GamepadHapticsResult::Complete);
+  }
+}
+
 }  // namespace
 
 namespace mozilla::dom {
@@ -612,13 +817,7 @@ void SetGamepadLightIndicatorColor(const Tainted<GamepadHandle>& aGamepadHandle,
   NS_WARNING("Linux doesn't support gamepad light indicator.");
 }
 
-// TODO: Bug 2048366 - these are stubs (identical to the other backends' stubs);
-// real evdev FF_RUMBLE haptics land in a follow-up. Until then, resolve the
-// promise as complete so callers don't hang.
-void PlayGamepadHapticEffect(const Tainted<GamepadHandle>&,
-                             const Tainted<uint32_t>&, GamepadHapticEffectType,
-                             uint64_t, uint64_t, double, double,
-                             uint64_t aToken) {
+static void ResolveHapticTokenComplete(uint64_t aToken) {
   RefPtr<GamepadPlatformService> svc =
       GamepadPlatformService::GetParentService();
   if (svc) {
@@ -626,13 +825,46 @@ void PlayGamepadHapticEffect(const Tainted<GamepadHandle>&,
   }
 }
 
-void StopGamepadHapticEffect(const Tainted<GamepadHandle>&,
+// The handle and index are only used to look up the target device on the main
+// thread; they never index memory, so they are untainted here. They must be
+// untainted before capture because Tainted<> cannot be copied into a lambda.
+// Only dual-rumble is supported, so aEffectType is ignored.
+void PlayGamepadHapticEffect(const Tainted<GamepadHandle>& aHandle,
+                             const Tainted<uint32_t>& aHapticIndex,
+                             GamepadHapticEffectType, uint64_t aDuration,
+                             uint64_t aStartDelay, double aStrongMagnitude,
+                             double aWeakMagnitude, uint64_t aToken) {
+  const GamepadHandle handle = MOZ_NO_VALIDATE(
+      aHandle, "Only used for a device-list lookup on the main thread.");
+  const uint32_t hapticIndex = MOZ_NO_VALIDATE(
+      aHapticIndex, "Only used for a device-list lookup on the main thread.");
+  NS_DispatchToMainThread(NS_NewRunnableFunction(
+      "PlayGamepadHapticEffect", [handle, hapticIndex, aDuration, aStartDelay,
+                                  aStrongMagnitude, aWeakMagnitude, aToken] {
+        AssertIsOnMainThread();
+        if (gService) {
+          gService->PlayHapticEffect(handle, hapticIndex, aStrongMagnitude,
+                                     aWeakMagnitude, aDuration, aStartDelay,
+                                     aToken);
+        } else {
+          ResolveHapticTokenComplete(aToken);
+        }
+      }));
+}
+
+void StopGamepadHapticEffect(const Tainted<GamepadHandle>& aHandle,
                              const Tainted<uint32_t>&, uint64_t aToken) {
-  RefPtr<GamepadPlatformService> svc =
-      GamepadPlatformService::GetParentService();
-  if (svc) {
-    svc->ResolveHapticPromise(aToken, GamepadHapticsResult::Complete);
-  }
+  const GamepadHandle handle = MOZ_NO_VALIDATE(
+      aHandle, "Only used for a device-list lookup on the main thread.");
+  NS_DispatchToMainThread(
+      NS_NewRunnableFunction("StopGamepadHapticEffect", [handle, aToken] {
+        AssertIsOnMainThread();
+        if (gService) {
+          gService->StopHapticEffect(handle, aToken);
+        } else {
+          ResolveHapticTokenComplete(aToken);
+        }
+      }));
 }
 
 }  // namespace mozilla::dom
