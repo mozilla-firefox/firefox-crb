@@ -888,6 +888,11 @@ void js::gc::TenuringTracer::traceObject(JSObject* obj) {
   }
 
   NativeObject* nobj = &obj->as<NativeObject>();
+  if (nobj->hasSparseElementsMap()) {
+    AutoSetSourceHeap setHeap(*this, obj);
+    nobj->traceSparseElementsMap(this);
+  }
+
   if (!nobj->hasEmptyElements()) {
     HeapSlotArray elements = nobj->getDenseElements();
     Value* elems = elements.begin()->unbarrieredAddress();
