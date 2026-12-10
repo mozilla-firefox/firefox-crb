@@ -1521,6 +1521,8 @@ run-if = [
 
 ["test_network_connectivity_service_idle_startup.js"]
 
+["test_network_error_logging.js"]
+
 ["test_network_id_match.js"]
 
 ["test_network_interfaces.js"]
