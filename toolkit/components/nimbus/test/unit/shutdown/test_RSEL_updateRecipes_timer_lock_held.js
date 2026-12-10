@@ -19,7 +19,15 @@ add_task(async function test() {
 
   // Acquire the update lock and never release it. The timer should never be
   // able to enter #updateImpl.
-  loader.withUpdateLock(() => new Promise(() => {}));
+  //
+  // Release the lock when we receive the `quit-application` topic, otherwise
+  // the `RemoteSettingsExperimentLoader` will never be able to acquire the lock
+  // in its shutdown blocker and disable itself. This chain of events will cause
+  // `advanceShutdownPhase()` to block forever and the test to fail.
+  //
+  // In practice we don't have hold the update lock for unbounded periods of
+  // time. This test is sort of artificial at this point.
+  loader.withUpdateLock(() => TestUtils.topicObserved("quit-application"));
 
   Services.prefs.setBoolPref("nimbus.firstUpdateComplete", false);
   sandbox.spy(loader, "_partitionRecipes");
