@@ -921,7 +921,7 @@ add_task(
       () => panel.composer?.widget?.id == id,
       "Composer edits the widget"
     );
-    is(panel.composer.value, "Widget A", "Stored prompt");
+    is(panel.composer.value, "", "Empty prompt");
 
     SidebarController.hide();
   }

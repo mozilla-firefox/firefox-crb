@@ -499,7 +499,7 @@ export class SidebarWidgetStudio extends SidebarPage {
     await this.updateComplete;
     let { composer } = this;
     if (!draft) {
-      composer.value = this.#promptOf(widget);
+      composer.value = "";
       composer.edited = false;
     }
     composer.focus();
@@ -507,11 +507,6 @@ export class SidebarWidgetStudio extends SidebarPage {
 
   #removeEditedWidget() {
     this.editing = null;
-  }
-
-  #promptOf(widget) {
-    let manifest = WebExtensionPolicy.getByID(widget.id)?.extension?.manifest;
-    return manifest?.description ?? "";
   }
 
   async #editPrompt(event) {
@@ -533,7 +528,7 @@ export class SidebarWidgetStudio extends SidebarPage {
     if (composer) {
       if (!draft) {
         composer.value = placeholder.prompt;
-        composer.edited = !widget;
+        composer.edited = true;
       }
       composer.focus();
     }
