@@ -119,8 +119,14 @@ already_AddRefed<Promise> GamepadServiceTest::AddGamepad(
   // assertion
   GamepadHandle gamepadHandle{1, GamepadHandleKind::GamepadPlatformManager};
 
+  // A test gamepad with a haptic actuator supports dual-rumble.
+  uint32_t supportedHapticEffects =
+      aNumHaptics
+          ? GamepadHapticEffectTypeBit(GamepadHapticEffectType::Dual_rumble)
+          : 0;
   GamepadAdded a(nsString(aID), aMapping, aHand, aNumButtons, aNumAxes,
-                 aNumHaptics, aNumLightIndicator, aNumTouchEvents);
+                 aNumHaptics, supportedHapticEffects, aNumLightIndicator,
+                 aNumTouchEvents);
   GamepadChangeEventBody body(a);
   GamepadChangeEvent e(gamepadHandle, body);
 

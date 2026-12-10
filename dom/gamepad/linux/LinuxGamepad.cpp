@@ -295,9 +295,9 @@ void LinuxGamepadService::AddDevice(struct udev_device* dev) {
   // NOTE: This almost always true, so we basically never use the remapping
   // code.
   if (gamepad->isStandardGamepad) {
-    gamepad->handle =
-        service->AddGamepad(gamepad->idstring, GamepadMappingType::Standard,
-                            GamepadHand::_empty, numButtons, numAxes, 0, 0, 0);
+    gamepad->handle = service->AddGamepad(
+        gamepad->idstring, GamepadMappingType::Standard, GamepadHand::_empty,
+        numButtons, numAxes, 0, 0, 0, 0);
   } else {
     bool defaultRemapper = false;
     RefPtr<GamepadRemapper> remapper =
@@ -308,7 +308,7 @@ void LinuxGamepadService::AddDevice(struct udev_device* dev) {
 
     gamepad->handle = service->AddGamepad(
         gamepad->idstring, remapper->GetMappingType(), GamepadHand::_empty,
-        remapper->GetButtonCount(), remapper->GetAxisCount(), 0,
+        remapper->GetButtonCount(), remapper->GetAxisCount(), 0, 0,
         remapper->GetLightIndicatorCount(), remapper->GetTouchEventCount());
     gamepad->remapper = remapper.forget();
   }
@@ -610,6 +610,29 @@ void SetGamepadLightIndicatorColor(const Tainted<GamepadHandle>& aGamepadHandle,
                                    const uint8_t& aBlue) {
   // TODO: Bug 1523355.
   NS_WARNING("Linux doesn't support gamepad light indicator.");
+}
+
+// TODO: Bug 2048366 - these are stubs (identical to the other backends' stubs);
+// real evdev FF_RUMBLE haptics land in a follow-up. Until then, resolve the
+// promise as complete so callers don't hang.
+void PlayGamepadHapticEffect(const Tainted<GamepadHandle>&,
+                             const Tainted<uint32_t>&, GamepadHapticEffectType,
+                             uint64_t, uint64_t, double, double,
+                             uint64_t aToken) {
+  RefPtr<GamepadPlatformService> svc =
+      GamepadPlatformService::GetParentService();
+  if (svc) {
+    svc->ResolveHapticPromise(aToken, GamepadHapticsResult::Complete);
+  }
+}
+
+void StopGamepadHapticEffect(const Tainted<GamepadHandle>&,
+                             const Tainted<uint32_t>&, uint64_t aToken) {
+  RefPtr<GamepadPlatformService> svc =
+      GamepadPlatformService::GetParentService();
+  if (svc) {
+    svc->ResolveHapticPromise(aToken, GamepadHapticsResult::Complete);
+  }
 }
 
 }  // namespace mozilla::dom

@@ -4,6 +4,7 @@
 
 #include "mozilla/dom/GamepadPlatformService.h"
 
+#include "mozilla/Maybe.h"
 #include "mozilla/Mutex.h"
 #include "mozilla/StaticMutex.h"
 #include "mozilla/dom/GamepadEventChannelParent.h"
@@ -81,7 +82,9 @@ void GamepadMonitoringState::Set(bool aIsMonitoring) {
 
 GamepadPlatformService::GamepadPlatformService()
     : mMutex("mozilla::dom::GamepadPlatformService"),
-      mNextGamepadHandleValue(1) {}
+      mNextGamepadHandleValue(1),
+      // Start at 1 so 0 is available as a "no token" sentinel.
+      mNextHapticToken(1) {}
 
 GamepadPlatformService::~GamepadPlatformService() { Cleanup(); }
 
@@ -122,15 +125,16 @@ void GamepadPlatformService::NotifyGamepadChange(GamepadHandle aHandle,
 GamepadHandle GamepadPlatformService::AddGamepad(
     const char* aID, GamepadMappingType aMapping, GamepadHand aHand,
     uint32_t aNumButtons, uint32_t aNumAxes, uint32_t aHaptics,
-    uint32_t aNumLightIndicator, uint32_t aNumTouchEvents) {
+    uint32_t aSupportedHapticEffects, uint32_t aNumLightIndicator,
+    uint32_t aNumTouchEvents) {
   // This method is called by monitor thread populated in
   // platform-dependent backends
   MOZ_ASSERT(XRE_IsParentProcess());
   MOZ_ASSERT(!NS_IsMainThread());
 
   GamepadAdded a(NS_ConvertUTF8toUTF16(nsDependentCString(aID)), aMapping,
-                 aHand, aNumButtons, aNumAxes, aHaptics, aNumLightIndicator,
-                 aNumTouchEvents);
+                 aHand, aNumButtons, aNumAxes, aHaptics,
+                 aSupportedHapticEffects, aNumLightIndicator, aNumTouchEvents);
 
   GamepadHandle gamepadHandle;
   {
@@ -255,6 +259,37 @@ void GamepadPlatformService::ResetGamepadIndexes() {
   mNextGamepadHandleValue = 1;
 }
 
+uint64_t GamepadPlatformService::RegisterHapticPromise(
+    GamepadEventChannelParent* aParent, uint32_t aPromiseID) {
+  MutexAutoLock autoLock(mMutex);
+  uint64_t token = mNextHapticToken++;
+  if (!token) {
+    // mNextHapticToken wrapped around; 0 is reserved as a sentinel.
+    token = mNextHapticToken++;
+  }
+  mHapticPromises.InsertOrUpdate(token, HapticPromiseInfo{aParent, aPromiseID});
+  return token;
+}
+
+void GamepadPlatformService::ResolveHapticPromise(
+    uint64_t aToken, GamepadHapticsResult aResult) {
+  Maybe<HapticPromiseInfo> promise;
+  {
+    MutexAutoLock autoLock(mMutex);
+    promise = mHapticPromises.Extract(aToken);
+  }
+  if (!promise) {
+    return;
+  }
+  promise->mParent->DispatchHapticsResult(promise->mPromiseID, aResult);
+}
+
+void GamepadPlatformService::ClearHapticPromisesForParent(
+    GamepadEventChannelParent* aParent) {
+  mHapticPromises.RemoveIf(
+      [aParent](const auto& aIter) { return aIter.Data().mParent == aParent; });
+}
+
 void GamepadPlatformService::AddChannelParent(
     GamepadEventChannelParent* aParent) {
   // mChannelParents can only be modified once GamepadEventChannelParent
@@ -291,9 +326,9 @@ void GamepadPlatformService::RemoveChannelParent(
   AssertIsOnBackgroundThread();
   MOZ_ASSERT(aParent);
 
-  // We use mutex here to prevent race condition with monitor thread
   {
     MutexAutoLock autoLock(mMutex);
+    ClearHapticPromisesForParent(aParent);
     MOZ_ASSERT(mChannelParents.Contains(aParent));
     mChannelParents.RemoveElement(aParent);
     if (!mChannelParents.IsEmpty()) {
