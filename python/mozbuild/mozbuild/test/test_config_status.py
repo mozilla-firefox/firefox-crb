@@ -3,12 +3,31 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import gc
+import sys
 import unittest
 from unittest import mock
 
 from mozunit import main
 
-from mozbuild.config_status import _freeze_gc_survivors
+from mozbuild.config_status import BackendPool, _freeze_gc_survivors
+
+
+class FailingBackend:
+    def consume(self, definitions):
+        raise Exception("Backend failure")
+
+
+class PassingBackend:
+    def consume(self, definitions):
+        pass
+
+
+@unittest.skipIf(sys.platform == "win32", "BackendPool needs fork")
+class TestBackendPool(unittest.TestCase):
+    def test_backend_failure_in_worker(self):
+        pool = BackendPool([], processes=1)
+        with self.assertRaisesRegex(Exception, "Backend failure"):
+            pool.run([PassingBackend(), FailingBackend()])
 
 
 class TestFreezeGCSurvivors(unittest.TestCase):
