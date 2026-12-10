@@ -4347,15 +4347,11 @@ void ScrollContainerFrame::BuildDisplayList(nsDisplayListBuilder* aBuilder,
   // We want to call SetContainsNonMinimalDisplayPort if
   // mWillBuildScrollableLayer is true for any reason other than having a
   // minimal display port.
-  if (mWillBuildScrollableLayer && aBuilder->IsPaintingToWindow()) {
-    // Since mWillBuildScrollableLayer = HasDisplayPort || mZoomableByAPZ we can
-    // simplify this check to avoid getting the display port again.
-    if (mZoomableByAPZ ||
-        !GetContent()->GetProperty(nsGkAtoms::MinimalDisplayPort)) {
-      MOZ_ASSERT(DisplayPortUtils::HasNonMinimalDisplayPort(GetContent()) ||
-                 mZoomableByAPZ);
-      aBuilder->SetContainsNonMinimalDisplayPort();
-    }
+  if (aBuilder->IsPaintingToWindow() &&
+      BuildsLayerWithNonMinimalDisplayPort()) {
+    MOZ_ASSERT(DisplayPortUtils::HasNonMinimalDisplayPort(GetContent()) ||
+               mZoomableByAPZ);
+    aBuilder->SetContainsNonMinimalDisplayPort();
   }
 
   if (couldBuildLayer & StyleVisibility()->IsVisible()) {
@@ -4602,6 +4598,116 @@ bool ScrollContainerFrame::DecideScrollableLayerEnsureDisplayport(
   return mWillBuildScrollableLayer;
 }
 
+nsRect ScrollContainerFrame::ComputeDisplayPortBase(const nsRect& aVisibleRect,
+                                                    bool aHasDisplayPort) {
+  nsRect displayportBase = aVisibleRect;
+  nsPresContext* pc = PresContext();
+
+  bool isChromeRootDoc =
+      !pc->Document()->IsContentDocument() && !pc->GetParentPresContext();
+
+  if (mIsRoot && (pc->IsRootContentDocumentCrossProcess() || isChromeRootDoc)) {
+    displayportBase = nsRect(
+        nsPoint(0, 0), nsLayoutUtils::CalculateCompositionSizeForFrame(this));
+  } else {
+    // Make the displayport base equal to the visible rect restricted to
+    // the scrollport and the root composition bounds, relative to the
+    // scrollport.
+    displayportBase = aVisibleRect.Intersect(mScrollPort);
+
+    mozilla::layers::ScrollableLayerGuid::ViewID viewID =
+        mozilla::layers::ScrollableLayerGuid::NULL_SCROLL_ID;
+    if (MOZ_LOG_TEST(sDisplayportLog, LogLevel::Verbose)) {
+      nsLayoutUtils::FindIDFor(GetContent(), &viewID);
+      MOZ_LOG(sDisplayportLog, LogLevel::Verbose,
+              ("Scroll id %" PRIu64 " has visible rect %s, scroll port %s\n",
+               viewID, ToString(aVisibleRect).c_str(),
+               ToString(mScrollPort).c_str()));
+    }
+
+    // Only restrict to the root displayport bounds if necessary,
+    // as the required coordinate transformation is expensive.
+    // And don't call RestrictToRootDisplayPort if we would be trying to
+    // restrict to our own display port, which doesn't make sense (ie if we
+    // are a root scroll frame in a process root prescontext).
+    if (aHasDisplayPort && (!mIsRoot || pc->GetParentPresContext()) &&
+        !DisplayPortUtils::WillUseEmptyDisplayPortMargins(GetContent())) {
+      displayportBase = RestrictToRootDisplayPort(displayportBase);
+      MOZ_LOG(sDisplayportLog, LogLevel::Verbose,
+              ("Scroll id %" PRIu64 " has restricted base %s\n", viewID,
+               ToString(displayportBase).c_str()));
+    }
+    displayportBase -= mScrollPort.TopLeft();
+  }
+
+  return displayportBase;
+}
+
+Maybe<nsRect> ScrollContainerFrame::UpdateDisplayPortForPainting(
+    const nsRect& aVisibleRect, bool aSetBase, bool aActivateAll) {
+  nsIContent* content = GetContent();
+  bool hasDisplayPort = DisplayPortUtils::HasDisplayPort(content);
+  // For hit testing purposes with fission we want to create a
+  // minimal display port for every scroll frame that could be active. (We only
+  // do this when aSetBase is true because we only want to do this the first
+  // time this function is called for the same scroll frame.)
+  if (aSetBase && !hasDisplayPort && aActivateAll &&
+      nsLayoutUtils::AsyncPanZoomEnabled(this) && WantAsyncScroll()) {
+    DisplayPortUtils::SetMinimalDisplayPortDuringPainting(content, PresShell());
+    hasDisplayPort = true;
+  }
+
+  if (aSetBase) {
+    DisplayPortUtils::SetDisplayPortBase(
+        content, ComputeDisplayPortBase(aVisibleRect, hasDisplayPort));
+  }
+
+  // If we don't have aSetBase == true then should have already
+  // been called with aSetBase == true which should have set a
+  // displayport base.
+  MOZ_ASSERT(content->GetProperty(nsGkAtoms::DisplayPortBase));
+  nsRect displayPort;
+  if (!DisplayPortUtils::GetDisplayPort(
+          content, &displayPort,
+          DisplayPortOptions().With(DisplayportRelativeTo::ScrollFrame))) {
+    return Nothing();
+  }
+  return Some(displayPort);
+}
+
+nsRect ScrollContainerFrame::DecideScrollableLayerForPainting(
+    const nsRect& aVisibleRect, bool aSetBase, bool aInViewTransitionCapture,
+    bool* aOutHasDisplayPort) {
+  if (aOutHasDisplayPort) {
+    *aOutHasDisplayPort = false;
+  }
+  if (aInViewTransitionCapture) {
+    mWillBuildScrollableLayer = false;
+    return aVisibleRect;
+  }
+  const Maybe<nsRect> displayPort = UpdateDisplayPortForPainting(
+      aVisibleRect, aSetBase, ShouldActivateAllScrollFrames(nullptr, this));
+  mWillBuildScrollableLayer = displayPort.isSome() || mZoomableByAPZ;
+  if (displayPort) {
+    if (aOutHasDisplayPort) {
+      *aOutHasDisplayPort = true;
+    }
+    return *displayPort;
+  }
+  if (mIsRoot) {
+    return aVisibleRect.RemoveResolution(PresShell()->GetResolution());
+  }
+  return aVisibleRect;
+}
+
+bool ScrollContainerFrame::BuildsLayerWithNonMinimalDisplayPort() const {
+  // Since mWillBuildScrollableLayer = HasDisplayPort || mZoomableByAPZ we can
+  // simplify this check to avoid getting the display port again.
+  return mWillBuildScrollableLayer &&
+         (mZoomableByAPZ ||
+          !GetContent()->GetProperty(nsGkAtoms::MinimalDisplayPort));
+}
+
 bool ScrollContainerFrame::DecideScrollableLayer(
     nsDisplayListBuilder* aBuilder, nsRect* aVisibleRect, nsRect* aDirtyRect,
     bool aSetBase, bool* aDirtyRectHasBeenOverriden) {
@@ -4616,75 +4722,12 @@ bool ScrollContainerFrame::DecideScrollableLayer(
     return false;
   }
 
-  nsIContent* content = GetContent();
-  bool hasDisplayPort = DisplayPortUtils::HasDisplayPort(content);
-  // For hit testing purposes with fission we want to create a
-  // minimal display port for every scroll frame that could be active. (We only
-  // do this when aSetBase is true because we only want to do this the first
-  // time this function is called for the same scroll frame.)
-  if (aSetBase && !hasDisplayPort && aBuilder->IsPaintingToWindow() &&
-      ShouldActivateAllScrollFrames(aBuilder, this) &&
-      nsLayoutUtils::AsyncPanZoomEnabled(this) && WantAsyncScroll()) {
-    DisplayPortUtils::SetMinimalDisplayPortDuringPainting(content, PresShell());
-    hasDisplayPort = true;
-  }
-
+  bool hasDisplayPort = DisplayPortUtils::HasDisplayPort(GetContent());
   if (aBuilder->IsPaintingToWindow()) {
-    if (aSetBase) {
-      nsRect displayportBase = *aVisibleRect;
-      nsPresContext* pc = PresContext();
-
-      bool isChromeRootDoc =
-          !pc->Document()->IsContentDocument() && !pc->GetParentPresContext();
-
-      if (mIsRoot &&
-          (pc->IsRootContentDocumentCrossProcess() || isChromeRootDoc)) {
-        displayportBase =
-            nsRect(nsPoint(0, 0),
-                   nsLayoutUtils::CalculateCompositionSizeForFrame(this));
-      } else {
-        // Make the displayport base equal to the visible rect restricted to
-        // the scrollport and the root composition bounds, relative to the
-        // scrollport.
-        displayportBase = aVisibleRect->Intersect(mScrollPort);
-
-        mozilla::layers::ScrollableLayerGuid::ViewID viewID =
-            mozilla::layers::ScrollableLayerGuid::NULL_SCROLL_ID;
-        if (MOZ_LOG_TEST(sDisplayportLog, LogLevel::Verbose)) {
-          nsLayoutUtils::FindIDFor(GetContent(), &viewID);
-          MOZ_LOG(
-              sDisplayportLog, LogLevel::Verbose,
-              ("Scroll id %" PRIu64 " has visible rect %s, scroll port %s\n",
-               viewID, ToString(*aVisibleRect).c_str(),
-               ToString(mScrollPort).c_str()));
-        }
-
-        // Only restrict to the root displayport bounds if necessary,
-        // as the required coordinate transformation is expensive.
-        // And don't call RestrictToRootDisplayPort if we would be trying to
-        // restrict to our own display port, which doesn't make sense (ie if we
-        // are a root scroll frame in a process root prescontext).
-        if (hasDisplayPort && (!mIsRoot || pc->GetParentPresContext()) &&
-            !DisplayPortUtils::WillUseEmptyDisplayPortMargins(content)) {
-          displayportBase = RestrictToRootDisplayPort(displayportBase);
-          MOZ_LOG(sDisplayportLog, LogLevel::Verbose,
-                  ("Scroll id %" PRIu64 " has restricted base %s\n", viewID,
-                   ToString(displayportBase).c_str()));
-        }
-        displayportBase -= mScrollPort.TopLeft();
-      }
-
-      DisplayPortUtils::SetDisplayPortBase(GetContent(), displayportBase);
-    }
-
-    // If we don't have aSetBase == true then should have already
-    // been called with aSetBase == true which should have set a
-    // displayport base.
-    MOZ_ASSERT(content->GetProperty(nsGkAtoms::DisplayPortBase));
-    nsRect displayPort;
-    hasDisplayPort = DisplayPortUtils::GetDisplayPort(
-        content, &displayPort,
-        DisplayPortOptions().With(DisplayportRelativeTo::ScrollFrame));
+    const Maybe<nsRect> paintedDisplayPort = UpdateDisplayPortForPainting(
+        *aVisibleRect, aSetBase, ShouldActivateAllScrollFrames(aBuilder, this));
+    hasDisplayPort = paintedDisplayPort.isSome();
+    const nsRect displayPort = paintedDisplayPort.valueOr(nsRect());
 
     auto OverrideDirtyRect = [&](const nsRect& aRect) {
       *aDirtyRect = aRect;
