@@ -2,6 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import gc
 import itertools
 import json
 import logging
@@ -285,9 +286,11 @@ def config_status(config, execute=True):
                 textwrap.dedent(
                     """
                 if __name__ == '__main__':
+                    import gc
                     from mozbuild.config_status import config_status
                     args = dict([(name, globals()[name]) for name in __all__])
                     config_status(**args)
+                    gc.freeze()
             """
                 )
             )
@@ -372,4 +375,6 @@ def _activate_build_virtualenv():
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    ret = main(sys.argv)
+    gc.freeze()
+    sys.exit(ret)
