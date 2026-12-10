@@ -597,10 +597,9 @@ add_task(async function test_edit_updates_widget_in_place() {
   widget.enabled = false;
 
   await editWidget(panel, id);
-  is(panel.composer.value, STORED_PROMPT, "Stored prompt");
+  is(panel.composer.value, "", "Empty prompt");
   is(composerChip(panel)?.label, "Widget A", "Chip names the widget");
 
-  EventUtils.synthesizeKey("a", { accelKey: true }, panel.documentGlobal);
   EventUtils.sendString(EDITED_PROMPT, panel.documentGlobal);
   let failing = await submitPrompt(panel);
   Assert.deepEqual(
@@ -617,6 +616,7 @@ add_task(async function test_edit_updates_widget_in_place() {
   clickPlaceholderButton(placeholder, "widget-placeholder-edit-button");
   await waitForComposerFocus(panel);
   is(composerChip(panel)?.label, "Widget A", "Chip restored");
+  is(panel.composer.value, EDITED_PROMPT, "Typed change restored");
 
   let submitted = await submitPrompt(panel);
   is(createSpy.lastCall.args[0].widgetId, id, "Retry updates the widget");
@@ -648,6 +648,7 @@ add_task(async function test_removing_chip_creates_widget() {
   await editWidget(panel, id);
   await removeComposerChip(panel);
 
+  await typePrompt(panel);
   let submitted = await submitPrompt(panel);
   is(createSpy.lastCall.args[0].widgetId, null, "No widget to update");
   ok(cardFor(panel, id), "Card shown while creating");
@@ -657,7 +658,7 @@ add_task(async function test_removing_chip_creates_widget() {
   SidebarController.hide();
 });
 
-add_task(async function test_edit_replaces_filled_prompt() {
+add_task(async function test_edit_after_removing_chip() {
   registerCleanupFunction(clearOrderPrefs);
   let panel = await openWidgetsSidebar();
   let plants = await installGeneratedWidget({
@@ -672,11 +673,7 @@ add_task(async function test_edit_replaces_filled_prompt() {
   await removeComposerChip(panel);
 
   await editWidget(panel, books);
-  is(
-    panel.composer.value,
-    "Make a book reading log with a star rating.",
-    "Second widget's prompt"
-  );
+  is(panel.composer.value, "", "Empty prompt");
   is(
     composerChip(panel)?.label,
     "Book reading log",
@@ -685,7 +682,7 @@ add_task(async function test_edit_replaces_filled_prompt() {
   SidebarController.hide();
 });
 
-add_task(async function test_edit_replaces_canceled_edit_prompt() {
+add_task(async function test_edit_keeps_canceled_edit_prompt() {
   registerCleanupFunction(clearOrderPrefs);
   let panel = await openWidgetsSidebar();
   let plants = await installGeneratedWidget({
@@ -697,6 +694,7 @@ add_task(async function test_edit_replaces_canceled_edit_prompt() {
     prompt: "Make a book reading log with a star rating.",
   });
   await editWidget(panel, plants);
+  EventUtils.sendString(EDITED_PROMPT, panel.documentGlobal);
   let { run } = await submitPrompt(panel);
   let { placeholder } = panel;
   await placeholder.updateComplete;
@@ -704,14 +702,12 @@ add_task(async function test_edit_replaces_canceled_edit_prompt() {
   await Assert.rejects(run, error => error.name == "AbortError", "Run aborted");
   await waitForComposerFocus(panel);
   is(composerChip(panel)?.label, "Plant watering schedule", "Chip restored");
+  is(panel.composer.value, EDITED_PROMPT, "Typed change restored");
   await removeComposerChip(panel);
 
   await editWidget(panel, books);
-  is(
-    panel.composer.value,
-    "Make a book reading log with a star rating.",
-    "Second widget's prompt"
-  );
+  is(panel.composer.value, EDITED_PROMPT, "Draft kept");
+  is(composerChip(panel)?.label, "Book reading log", "Chip names the widget");
   SidebarController.hide();
 });
 
