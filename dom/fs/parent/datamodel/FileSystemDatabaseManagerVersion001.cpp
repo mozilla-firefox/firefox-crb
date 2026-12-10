@@ -808,6 +808,11 @@ Result<bool, QMResult> FileSystemDatabaseManagerVersion001::RemoveDirectoryImpl(
                  FindFilesWithoutDeprecatedLocksUnderEntry(entryId));
 
   const nsTArray<FileId>& descendants = unlockedFileInfo.first;
+  for (const auto& fileId : descendants) {
+    mDataManager->InvalidateSnapshots(fileId,
+                                      NS_ERROR_DOM_FILE_NOT_READABLE_ERR);
+  }
+
   // We remove the files which have no open WritableFileStream child actors.
   // The files left behind get removed at the end of the child actor lifecycle.
   nsTArray<FileId> failedRemovals;
@@ -911,6 +916,13 @@ Result<bool, QMResult> FileSystemDatabaseManagerVersion001::RemoveFile(
                  FindFilesWithoutDeprecatedLocksUnderEntry(entryId));
 
   const nsTArray<FileId>& diskItems = unlockedFileInfo.first;
+  // A new file at the same path may get the same FileId and must not be
+  // readable through the Files returned for this one.
+  for (const auto& fileId : diskItems) {
+    mDataManager->InvalidateSnapshots(fileId,
+                                      NS_ERROR_DOM_FILE_NOT_READABLE_ERR);
+  }
+
   nsTArray<FileId> failedRemovals;
   QM_TRY_UNWRAP(DebugOnly<Usage> removedUsage,
                 mFileManager->RemoveFiles(diskItems, failedRemovals));
