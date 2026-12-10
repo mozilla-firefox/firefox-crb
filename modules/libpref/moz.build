@@ -85,6 +85,7 @@ pref_groups = [
     "threads",
     "timer",
     "toolkit",
+    "touchpad",
     "ui",
     "urlclassifier",
     "view_source",
