@@ -722,6 +722,8 @@ class ReaderViewFeatureTest {
                     .put("readerable", true)
                     .put("baseUrl", "moz-extension://")
                     .put("activeUrl", "http://mozilla.org/article")
+                    .put("documentMarker", "marker-1")
+                    .put("hasRendered", false)
             messageHandler.value.onPortMessage(readerStateMessage, port)
 
             captureActionsMiddleware.assertFirstAction(ReaderAction.UpdateReaderableAction::class) { action ->
@@ -795,13 +797,40 @@ class ReaderViewFeatureTest {
                     .put("readerable", true)
                     .put("baseUrl", "moz-extension://")
                     .put("activeUrl", "http://mozilla.org/article")
+                    .put("documentMarker", "marker-1")
+                    .put("hasRendered", false)
             messageHandler.value.onPortMessage(readerStateMessage, port)
-            verify(port, times(2)).postMessage(message.capture())
+            messageHandler.value.onPortMessage(readerStateMessage, port)
+
+            messageHandler.value.onPortConnected(port)
+            messageHandler.value.onPortMessage(readerStateMessage, port)
+
+            store.dispatch(ReaderAction.UpdateReaderConnectRequiredAction(tab.id, true))
+            testDispatcher.scheduler.advanceUntilIdle()
+            verify(controller, times(2))
+                .registerContentMessageHandler(
+                    eq(engineSession),
+                    messageHandler.capture(),
+                    eq(READER_VIEW_ACTIVE_CONTENT_PORT),
+                )
+            messageHandler.value.onPortMessage(readerStateMessage, port)
+
+            readerStateMessage.put("documentMarker", "marker-2").put("hasRendered", true)
+            messageHandler.value.onPortMessage(readerStateMessage, port)
+
+            readerStateMessage.put("documentMarker", "marker-3").put("hasRendered", false)
+            messageHandler.value.onPortMessage(readerStateMessage, port)
+
+            verify(port, times(4)).postMessage(message.capture())
             assertEquals(
-                ReaderViewFeature.ACTION_CHECK_READER_STATE,
-                message.allValues[0][ReaderViewFeature.ACTION_MESSAGE_KEY],
+                listOf(
+                    ReaderViewFeature.ACTION_CHECK_READER_STATE,
+                    ReaderViewFeature.ACTION_SHOW,
+                    ReaderViewFeature.ACTION_CHECK_READER_STATE,
+                    ReaderViewFeature.ACTION_SHOW,
+                ),
+                message.allValues.map { it[ReaderViewFeature.ACTION_MESSAGE_KEY] },
             )
-            assertEquals(ReaderViewFeature.ACTION_SHOW, message.allValues[1][ReaderViewFeature.ACTION_MESSAGE_KEY])
         }
 
     private fun prepareFeatureForTest(

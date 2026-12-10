@@ -345,6 +345,8 @@ function getPreparedDocument(id, url) {
 }
 
 let readerView = new ReaderView();
+const documentMarker = crypto.randomUUID();
+let hasRendered = false;
 connectNativePort();
 prepareBody();
 
@@ -387,6 +389,7 @@ function connectNativePort() {
               }
             }
             readerView.show(doc, articleUrl, options);
+            hasRendered = true;
           } catch (e) {
             // eslint-disable-next-line no-console
             console.log(e);
@@ -416,6 +419,8 @@ function connectNativePort() {
           baseUrl,
           activeUrl: articleUrl,
           readerable: true,
+          documentMarker,
+          hasRendered,
         });
         break;
       default:
