@@ -208,6 +208,14 @@ static void AssertValidCustomDataProp(NativeObject* obj, PropertyFlags flags) {
   MOZ_ASSERT(obj->is<ArrayObject>() || obj->is<ArgumentsObject>());
 }
 
+bool js::IsSparseElementKey(PropertyKey key) { return IdIsIndex(key); }
+
+static void AssertValidPropMapKey(JSContext* cx, jsid id) {
+  // Sparse elements are currently stored in the shape's property map. Only the
+  // sparse elements implementation can add, change or remove index keys.
+  MOZ_ASSERT_IF(IdIsIndex(id), cx->inSparseElementsImpl > 0);
+}
+
 /* static */
 bool NativeObject::addCustomDataProperty(JSContext* cx,
                                          Handle<NativeObject*> obj, HandleId id,
@@ -215,6 +223,7 @@ bool NativeObject::addCustomDataProperty(JSContext* cx,
   MOZ_ASSERT(!id.isVoid());
   MOZ_ASSERT(!id.isPrivateName());
   MOZ_ASSERT(!obj->containsPure(id));
+  AssertValidPropMapKey(cx, id);
 
   AutoCheckShapeConsistency check(obj);
   AssertValidCustomDataProp(obj, flags);
@@ -332,6 +341,7 @@ bool NativeObject::addProperty(JSContext* cx, Handle<NativeObject*> obj,
                                HandleId id, PropertyFlags flags,
                                uint32_t* slot) {
   AutoCheckShapeConsistency check(obj);
+  AssertValidPropMapKey(cx, id);
   MOZ_ASSERT(!flags.isCustomDataProperty(),
              "Use addCustomDataProperty for custom data properties");
 
@@ -452,6 +462,7 @@ bool NativeObject::addPropertyInReservedSlot(JSContext* cx,
                                              HandleId id, uint32_t slot,
                                              PropertyFlags flags) {
   AutoCheckShapeConsistency check(obj);
+  AssertValidPropMapKey(cx, id);
   MOZ_ASSERT(!flags.isCustomDataProperty(),
              "Use addCustomDataProperty for custom data properties");
 
@@ -536,6 +547,7 @@ bool NativeObject::changeProperty(JSContext* cx, Handle<NativeObject*> obj,
 
   AutoCheckShapeConsistency check(obj);
   AssertValidArrayIndex(obj, id);
+  AssertValidPropMapKey(cx, id);
   MOZ_ASSERT(!flags.isCustomDataProperty(),
              "Use changeCustomDataPropAttributes for custom data properties");
 
@@ -705,6 +717,7 @@ bool NativeObject::changeCustomDataPropAttributes(JSContext* cx,
 
   AutoCheckShapeConsistency check(obj);
   AssertValidArrayIndex(obj, id);
+  AssertValidPropMapKey(cx, id);
   AssertValidCustomDataProp(obj, flags);
 
   Rooted<PropMap*> map(cx, obj->shape()->propMap());
@@ -855,6 +868,7 @@ void NativeObject::setShapeAndRemoveLastSlot(JSContext* cx,
 bool NativeObject::removeProperty(JSContext* cx, Handle<NativeObject*> obj,
                                   HandleId id) {
   AutoCheckShapeConsistency check(obj);
+  AssertValidPropMapKey(cx, id);
 
   Rooted<PropMap*> map(cx, obj->shape()->propMap());
   uint32_t mapLength = obj->shape()->propMapLength();
