@@ -1,10 +1,18 @@
 [DEFAULT]
-support-files = ["head.js"]
+support-files = [
+  "head.js",
+  "file_applink_coop.html",
+  "file_applink_coop.html^headers^",
+  "file_applink_page.html",
+  "file_applink_redirect.sjs",
+]
 run-if = [
   "os == 'android'",
 ]
 
 ["test_extensions_late_startup.html"]
+
+["test_geckoview_applink_pageload.html"]
 
 ["test_geckoview_brokensitereporter.html"]
 

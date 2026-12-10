@@ -6320,22 +6320,30 @@ static void QueryFirstDailyLoad(const nsACString& aDomain,
 #ifdef ANDROID
 void ContentParent::RecordAndroidAppLinkTelemetry(
     mozilla::performance::pageload_event::PageloadEventData* aPageloadData,
-    const TimeStamp& aNavStartTime, CanonicalBrowsingContext* cbc) {
+    const TimeStamp& aNavStartTime, uint32_t aAppLinkLaunchType) {
   MOZ_ASSERT(aPageloadData);
-  MOZ_ASSERT(cbc);
-  uint32_t appLinkLaunchType = cbc->GetAndroidAppLinkLaunchType();
-  if (appLinkLaunchType == 0 /* Unknown applink type */) {
+  if (aAppLinkLaunchType == 0 /* Unknown applink type */) {
     return;
   }
-  // Clear so only the first page load in this context is attributed as an app
-  // link launch; subsequent navigations should not inherit it.
-  cbc->SetAndroidAppLinkLaunchType(0);
 
-  aPageloadData->set_androidAppLinkLaunchType(appLinkLaunchType);
+  aPageloadData->set_androidAppLinkLaunchType(aAppLinkLaunchType);
+
+  static constexpr const char* kLaunchTypeNames[] = {"unknown", "cold", "warm",
+                                                     "hot"};
+  PROFILER_MARKER_FMT(
+      "AppLink Pageload", NETWORK,
+      MarkerOptions(aNavStartTime.IsNull()
+                        ? MarkerTiming::InstantNow()
+                        : MarkerTiming::IntervalUntilNowFrom(aNavStartTime)),
+      "Navigation start to pageload event for {} app link (type {})",
+      aAppLinkLaunchType < std::size(kLaunchTypeNames)
+          ? kLaunchTypeNames[aAppLinkLaunchType]
+          : "unknown",
+      aAppLinkLaunchType);
 
   //  ProcessStart to navigationStart is only meaningful for cold applink
   //  launches
-  if (appLinkLaunchType != 1 /* Cold applink */) {
+  if (aAppLinkLaunchType != 1 /* Cold applink */) {
     return;
   }
 
@@ -6359,7 +6367,7 @@ void ContentParent::RecordAndroidAppLinkTelemetry(
                         "ContentParent::RecordAndroidAppLinkTelemetry - Parent "
                         "Process Start To "
                         "Navigation Start for appLinkLaunchType {}",
-                        appLinkLaunchType);
+                        aAppLinkLaunchType);
   }
 }
 #endif
@@ -6368,7 +6376,8 @@ mozilla::ipc::IPCResult ContentParent::RecvRecordPageLoadEvent(
     mozilla::performance::pageload_event::PageloadEventData&&
         aPageloadEventData,
     const TimeStamp& aNavigationStartTime,
-    const MaybeDiscarded<BrowsingContext>& aBrowsingContext) {
+    const MaybeDiscarded<BrowsingContext>& aBrowsingContext,
+    const MaybeDiscarded<WindowContext>& aWindowContext) {
 #ifndef MOZ_GECKOVIEW_HISTORY
   aPageloadEventData.set_isActiveClient(
       mozilla::performance::pageload_event::IsActiveClient());
@@ -6380,13 +6389,13 @@ mozilla::ipc::IPCResult ContentParent::RecvRecordPageLoadEvent(
 #endif
 
 #ifdef ANDROID
-  if (!aBrowsingContext.IsNullOrDiscarded()) {
-    RefPtr<CanonicalBrowsingContext> cbc = aBrowsingContext.get_canonical();
-    if (cbc->IsOwnedByProcess(ChildID())) {
-      RecordAndroidAppLinkTelemetry(&aPageloadEventData, aNavigationStartTime,
-                                    cbc);
-    }
+  WindowContext* wc = aWindowContext.GetMaybeDiscarded();
+  uint32_t appLinkLaunchType = 0;
+  if (wc && wc->Canonical()->GetContentParent() == this) {
+    appLinkLaunchType = wc->Canonical()->AndroidAppLinkLaunchType();
   }
+  RecordAndroidAppLinkTelemetry(&aPageloadEventData, aNavigationStartTime,
+                                appLinkLaunchType);
 
   // Set the process isolation category based on the remote type for Android.
   using namespace mozilla::performance::pageload_event;

@@ -1,0 +1,230 @@
+<!DOCTYPE HTML>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>The app link launch type is reported only for the document it loaded</title>
+  <script type="text/javascript" src="/tests/SimpleTest/SimpleTest.js"></script>
+  <link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css" />
+</head>
+<body>
+
+<script class="testbody" type="text/javascript">
+"use strict";
+
+const BASE = new URL(".", location.href).href;
+const PAGE = BASE + "file_applink_page.html";
+const COOP_PAGE = BASE + "file_applink_coop.html";
+const REDIRECT = BASE + "file_applink_redirect.sjs";
+
+const APP_LINK_COLD = 1;
+const APP_LINK_WARM = 2;
+const APP_LINK_HOT = 3;
+
+const channel = new BroadcastChannel("applink");
+let gBrowserId;
+let gStep = 0;
+
+function uniqueUrl(base, params = {}) {
+  const url = new URL(base);
+  url.searchParams.set("step", ++gStep);
+  for (const [key, value] of Object.entries(params)) {
+    url.searchParams.set(key, value);
+  }
+  return url.href;
+}
+
+function waitForPage(url) {
+  return new Promise(resolve => {
+    channel.addEventListener("message", function listener({ data }) {
+      if (data === url) {
+        channel.removeEventListener("message", listener);
+        resolve();
+      }
+    });
+  });
+}
+
+// Drives the load through GeckoView's own LoadUri handler, as the embedder
+// does for an app link.
+async function geckoViewLoad(url, appLinkLaunchType) {
+  await SpecialPowers.spawnChrome(
+    [gBrowserId, url, appLinkLaunchType],
+    (browserId, uri, launchType) => {
+      for (const win of Services.wm.getEnumerator("navigator:geckoview")) {
+        if (win.browser?.browserId === browserId) {
+          win.moduleManager._modules
+            .get("GeckoViewNavigation")
+            ._impl.onEvent("GeckoView:LoadUri", {
+              uri,
+              flags: 0,
+              appLinkLaunchType: launchType,
+            });
+          return;
+        }
+      }
+      throw new Error("Popup session not found");
+    }
+  );
+}
+
+async function appLinkLoad(url, launchType, expectedUrl = url) {
+  const loaded = waitForPage(expectedUrl);
+  await geckoViewLoad(url, launchType);
+  await loaded;
+}
+
+async function plainLoad(url) {
+  const loaded = waitForPage(url);
+  await geckoViewLoad(url, 0);
+  await loaded;
+}
+
+// The pageload ping is submitted every ten events, which takes them out of the
+// store, so keep what each submission takes.
+async function resetTelemetry() {
+  await SpecialPowers.spawnChrome([], async function () {
+    await Services.fog.testFlushAllChildren();
+    Services.fog.testResetFOG();
+    const win = this.browsingContext.topChromeWindow;
+    const submitted = (win.applinkTestSubmittedEvents = []);
+    const keep = () =>
+      win.GleanPings.pageload.testBeforeNextSubmit(() => {
+        submitted.push(...(win.Glean.perf.pageLoad.testGetValue() ?? []));
+        Promise.resolve().then(keep);
+      });
+    keep();
+  });
+}
+
+async function launchTypesOfReportedLoads(count) {
+  let launchTypes;
+  await SimpleTest.promiseWaitForCondition(async () => {
+    launchTypes = await SpecialPowers.spawnChrome([], async function () {
+      await Services.fog.testFlushAllChildren();
+      const win = this.browsingContext.topChromeWindow;
+      return [
+        ...win.applinkTestSubmittedEvents,
+        ...(win.Glean.perf.pageLoad.testGetValue() ?? []),
+      ].map(e => e.extra.android_app_link_launch_type ?? null);
+    });
+    return launchTypes.length >= count;
+  }, `Waiting for ${count} pageload event(s)`);
+  is(launchTypes.length, count, "Only the expected documents were reported");
+  return launchTypes;
+}
+
+add_setup(async function () {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["dom.pageload_event.testing.always_send_normal", true],
+      // Pageload events are sent when the document goes away, so keep it out
+      // of the bfcache.
+      ["browser.sessionhistory.max_total_viewers", 0],
+      ["dom.disable_open_during_load", false],
+      ["dom.allow_scripts_to_close_windows", true],
+    ],
+  });
+
+  const start = uniqueUrl(PAGE);
+  const loaded = waitForPage(start);
+  window.open(start);
+  await loaded;
+
+  gBrowserId = await SpecialPowers.spawnChrome([start], url => {
+    for (const win of Services.wm.getEnumerator("navigator:geckoview")) {
+      if (win.browser?.currentURI.spec === url) {
+        return win.browser.browserId;
+      }
+    }
+    throw new Error("Popup session not found");
+  });
+
+  SimpleTest.registerCleanupFunction(() =>
+    SpecialPowers.spawnChrome([gBrowserId], function (browserId) {
+      delete this.browsingContext.topChromeWindow.applinkTestSubmittedEvents;
+      for (const win of Services.wm.getEnumerator("navigator:geckoview")) {
+        if (win.browser?.browserId === browserId) {
+          win.browser.browsingContext.window?.close();
+        }
+      }
+    })
+  );
+});
+
+// Each task starts on a document from the previous one, reported without a
+// launch type when it goes away, and ends on one that is not reported yet.
+
+add_task(async function test_link_click_after_landing() {
+  await resetTelemetry();
+  const next = uniqueUrl(PAGE);
+  await appLinkLoad(uniqueUrl(PAGE, { click: next }), APP_LINK_COLD, next);
+  await plainLoad(uniqueUrl(PAGE));
+
+  isDeeply(
+    await launchTypesOfReportedLoads(3),
+    [null, String(APP_LINK_COLD), null],
+    "Only the app link landing page carries the launch type"
+  );
+});
+
+add_task(async function test_redirect() {
+  await resetTelemetry();
+  const step = uniqueUrl(PAGE).split("?")[1];
+  await appLinkLoad(`${REDIRECT}?${step}`, APP_LINK_WARM, `${PAGE}?${step}`);
+  await plainLoad(uniqueUrl(PAGE));
+
+  isDeeply(
+    await launchTypesOfReportedLoads(2),
+    [null, String(APP_LINK_WARM)],
+    "The launch type follows the load through a redirect"
+  );
+});
+
+add_task(async function test_browsing_context_swap() {
+  await resetTelemetry();
+  await appLinkLoad(uniqueUrl(COOP_PAGE), APP_LINK_HOT);
+  await plainLoad(uniqueUrl(PAGE));
+
+  isDeeply(
+    await launchTypesOfReportedLoads(2),
+    [null, String(APP_LINK_HOT)],
+    "The launch type follows the load into a new browsing context"
+  );
+});
+
+add_task(async function test_reload() {
+  await resetTelemetry();
+  const landing = uniqueUrl(PAGE);
+  await appLinkLoad(landing, APP_LINK_COLD);
+
+  const reloaded = waitForPage(landing);
+  await SpecialPowers.spawnChrome([gBrowserId], browserId => {
+    BrowsingContext.getCurrentTopByBrowserId(browserId).reload(0);
+  });
+  await reloaded;
+  await plainLoad(uniqueUrl(PAGE));
+
+  isDeeply(
+    await launchTypesOfReportedLoads(3),
+    [null, String(APP_LINK_COLD), null],
+    "A reload of the landing page is not an app link load"
+  );
+});
+
+// A beforeunload listener on the current document makes the parent hand the
+// load to the content process, which sends the load state back.
+add_task(async function test_load_started_in_content() {
+  await plainLoad(uniqueUrl(PAGE, { beforeunload: 1 }));
+  await resetTelemetry();
+  await appLinkLoad(uniqueUrl(PAGE), APP_LINK_COLD);
+  await plainLoad(uniqueUrl(PAGE));
+
+  isDeeply(
+    await launchTypesOfReportedLoads(2),
+    [null, String(APP_LINK_COLD)],
+    "The launch type survives a load started in the content process"
+  );
+});
+</script>
+</body>
+</html>
