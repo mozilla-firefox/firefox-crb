@@ -4,6 +4,7 @@
 
 # This modules provides functionality for dealing with code completion.
 
+import json
 import os
 from collections import defaultdict
 
@@ -157,11 +158,11 @@ class CompileDBBackend(CommonBackend):
                 "file": mozpath.join(directory, filename),
             })
 
-        import json
-
         outputfile = self._outputfile_path()
         with self._write_file(outputfile) as jsonout:
-            json.dump(db, jsonout, indent=0)
+            # json.dump never uses the C encoder, only json.dumps does.
+            # Encoding the entries one by one keeps one entry per line.
+            jsonout.write("[\n%s\n]" % ",\n".join(map(json.dumps, db)))
 
     def _outputfile_path(self):
         # Output the database (a JSON file) to objdir/compile_commands.json
