@@ -557,6 +557,7 @@ private fun EmptyState(modifier: Modifier = Modifier) {
             text = stringResource(id = R.string.download_empty_message_2),
             color = MaterialTheme.colorScheme.onSurface,
             style = FirefoxTheme.typography.headline6,
+            textAlign = TextAlign.Center,
         )
 
         Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static100))
@@ -565,6 +566,7 @@ private fun EmptyState(modifier: Modifier = Modifier) {
             text = stringResource(id = R.string.download_empty_description),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = FirefoxTheme.typography.body2,
+            textAlign = TextAlign.Center,
         )
     }
 }
