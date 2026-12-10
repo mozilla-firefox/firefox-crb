@@ -956,7 +956,7 @@ features:
 
   browser-first:
     no-lint: [MISSING_CONTACTS]
-    description: Feature to enable browser-first handling for YouTube.
+    description: Feature to enable browser-first handling for video sharing sites.
     variables:
       enabled:
         description: If true, the feature is enabled.
