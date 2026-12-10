@@ -21,9 +21,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -44,6 +47,7 @@ import mozilla.components.compose.browser.toolbar.store.ToolbarGravity
 import mozilla.components.compose.browser.toolbar.store.ToolbarGravity.Bottom
 import mozilla.components.compose.browser.toolbar.store.ToolbarGravity.Top
 import mozilla.components.compose.browser.toolbar.ui.BrowserToolbarQuery
+import mozilla.components.compose.browser.toolbar.utils.rememberSearchTransitionProgress
 import mozilla.components.lib.state.ext.observeAsComposableState
 import mozilla.components.support.ktx.util.UrlStringUtils
 import org.mozilla.fenix.R
@@ -78,6 +82,8 @@ import org.mozilla.fenix.wallpapers.WallpaperTheme
  * @param searchSuggestionsContent [Composable] as the search suggestions content to be displayed together with this
  *   toolbar.
  * @param navigationBarContent [Composable] content for the navigation bar.
+ * @param onSearchSuggestionsMeasured Invoked with the height of the search suggestions, in pixels, every time they are
+ *   measured.
  */
 @Suppress("LongParameterList")
 internal class HomeToolbarComposable(
@@ -93,6 +99,7 @@ internal class HomeToolbarComposable(
     private val tabStripContent: @Composable () -> Unit,
     private val searchSuggestionsContent: @Composable (Modifier) -> Unit,
     private val navigationBarContent: (@Composable () -> Unit)?,
+    private val onSearchSuggestionsMeasured: (Int) -> Unit = {},
 ) : FenixHomeToolbar {
     init {
         // Reset the toolbar visibility & position whenever coming back to the home screen
@@ -160,6 +167,7 @@ internal class HomeToolbarComposable(
         val isSearchActive = appStore.observeAsComposableState { it.searchState.isSearchActive }.value
         val isTabStripAtBottom =
             remember { shouldUseBottomToolbar && settings.shouldShowTabStripAtBottom } && !isSearchActive
+        val searchProgress = rememberSearchProgress()
 
         Column(
             modifier =
@@ -169,7 +177,7 @@ internal class HomeToolbarComposable(
                 }
         ) {
             if (shouldUseBottomToolbar) {
-                searchSuggestionsContent(Modifier.weight(1f))
+                SearchSuggestions(searchProgress)
             }
 
             TopDividerColumn(showDivider = isTabStripAtBottom, modifier = Modifier.fillMaxWidth()) {
@@ -185,8 +193,34 @@ internal class HomeToolbarComposable(
             }
 
             if (!shouldUseBottomToolbar) {
-                searchSuggestionsContent(Modifier.weight(1f))
+                SearchSuggestions(searchProgress)
             }
+        }
+    }
+
+    /** Progress of the transition into search, following the keyboard, from 0 (not searching) to 1 (searching). */
+    @Composable
+    private fun rememberSearchProgress(): State<Float> {
+        val isSearchActive = appStore.observeAsComposableState { it.searchState.isSearchActive }.value
+        val isEditMode = toolbarStore.observeAsComposableState { it.isEditMode() }.value
+        return rememberSearchTransitionProgress(isSearching = isSearchActive && isEditMode)
+    }
+
+    /** The search suggestions, fading in as search starts. */
+    @Composable
+    private fun ColumnScope.SearchSuggestions(searchProgress: State<Float>) {
+        // The search suggestions keep the modifier they are first given, so the fade is applied around them.
+        Box(
+            modifier =
+                Modifier.weight(1f, fill = false)
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        onSearchSuggestionsMeasured(placeable.height)
+                        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                    }
+                    .graphicsLayer { alpha = searchProgress.value }
+        ) {
+            searchSuggestionsContent(Modifier)
         }
     }
 
