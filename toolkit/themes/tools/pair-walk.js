@@ -33,6 +33,9 @@ async function pairWalk(win, { selectors, states, surfaceSelector }) {
     Highlight: { text: ["HighlightText"], border: ["HighlightText"] },
     AccentColor: { text: ["AccentColorText"], border: ["AccentColorText"] },
     Mark: { text: ["MarkText"], border: ["MarkText"] },
+    // The design system's forced-colors buttons invert their pair on hover and when primary.
+    SelectedItemText: { text: ["SelectedItem"], border: ["SelectedItem"] },
+    ButtonText: { text: ["ButtonFace"], border: ["ButtonFace"] },
   };
   const FOREGROUNDS = [
     ...new Set(
@@ -254,6 +257,7 @@ async function pairWalk(win, { selectors, states, surfaceSelector }) {
       }
       const sys = sysColors(subject);
       const keywordsFor = rgb => Object.keys(PAIRS).filter(k => sys[k] == rgb);
+      const blackIsSystem = Object.values(sys).includes("0,0,0");
       const allowedKind = (kind, surface) => {
         const kws = keywordsFor(surface.rgb);
         const names = [...new Set(kws.flatMap(k => PAIRS[k][kind]))];
@@ -319,39 +323,44 @@ async function pairWalk(win, { selectors, states, surfaceSelector }) {
             }
             const cs = win.getComputedStyle(el);
             const checks = [];
-            const authored = out.regime.forcedColorsActive
-              ? authoredBorders(el)
-              : null;
+            const borderSides = ["top", "right", "bottom", "left"].filter(
+              side =>
+                parseFloat(cs.getPropertyValue(`border-${side}-width`)) > 0 &&
+                !["none", "hidden"].includes(
+                  cs.getPropertyValue(`border-${side}-style`)
+                )
+            );
+            const authored =
+              out.regime.forcedColorsActive && borderSides.length
+                ? authoredBorders(el)
+                : null;
             const text = textOf(el, cs);
             if (text) {
               checks.push(["-webkit-text-fill-color", text.color, "text"]);
             }
             const svg = el.namespaceURI == "http://www.w3.org/2000/svg";
             // -moz-context-properties does not read back from getComputedStyle, so any image counts as using fill.
+            // list-style-image inherits, and only a XUL image paints it.
             const image =
               el.localName == "img" ||
-              cs.backgroundImage != "none" ||
-              cs.listStyleImage != "none";
-            if ((svg || image) && parse(cs.fill)) {
+              el.localName == "image" ||
+              cs.backgroundImage != "none";
+            const fill = parse(cs.fill);
+            // No rule set the fill when it is the initial black and no system color is black.
+            const initialFill = fill?.rgb == "0,0,0" && !blackIsSystem;
+            if ((svg || image) && fill && !initialFill) {
               checks.push(["fill", cs.fill, "text"]);
             }
             if (svg && parse(cs.stroke)) {
               checks.push(["stroke", cs.stroke, "text"]);
             }
-            for (const side of ["top", "right", "bottom", "left"]) {
-              if (
-                parseFloat(cs.getPropertyValue(`border-${side}-width`)) > 0 &&
-                !["none", "hidden"].includes(
-                  cs.getPropertyValue(`border-${side}-style`)
-                )
-              ) {
-                checks.push([
-                  `border-${side}-color`,
-                  cs.getPropertyValue(`border-${side}-color`),
-                  "border",
-                  authored && authored[side],
-                ]);
-              }
+            for (const side of borderSides) {
+              checks.push([
+                `border-${side}-color`,
+                cs.getPropertyValue(`border-${side}-color`),
+                "border",
+                authored && authored[side],
+              ]);
             }
             if (cs.outlineStyle != "none" && parseFloat(cs.outlineWidth) > 0) {
               checks.push(["outline-color", cs.outlineColor, "border"]);
@@ -379,20 +388,6 @@ async function pairWalk(win, { selectors, states, surfaceSelector }) {
                 }
                 continue;
               }
-              const was = authoredValue && parse(authoredValue);
-              if (kind == "border" && was && was.a == 0) {
-                entry.findings.push({
-                  element: describe(el),
-                  prop,
-                  value,
-                  authored: authoredValue,
-                  problem:
-                    "transparent as authored, painted under forced colors (a spacer border reverts to the element color)",
-                  surface: nameOf(surface),
-                  surfaceKeywords: keywordsFor(surface.rgb),
-                });
-                continue;
-              }
               if (kind == "border" && p.a == 1 && p.rgb == surface.rgb) {
                 entry.invisibleBorders.push({
                   element: describe(el),
@@ -406,10 +401,26 @@ async function pairWalk(win, { selectors, states, surfaceSelector }) {
               if (p.a == 1 && allowed.rgbs.has(p.rgb)) {
                 continue;
               }
+              // Outside forced colors an opaque color that is no system color is the design's own, chosen with the color scheme, and AccentColor stands in for it in the native theme.
+              if (
+                !out.regime.forcedColors &&
+                p.a == 1 &&
+                ((p.rgb == sys.AccentColor && p.rgb != surface.rgb) ||
+                  !Object.values(sys).includes(p.rgb))
+              ) {
+                continue;
+              }
+              const was = authoredValue && parse(authoredValue);
+              const spacer = kind == "border" && was && was.a == 0;
               entry.findings.push({
                 element: describe(el),
                 prop,
                 value,
+                ...(spacer && {
+                  authored: authoredValue,
+                  problem:
+                    "transparent as authored, painted under forced colors (a spacer border reverts to the element color)",
+                }),
                 equals: Object.keys(sys).filter(
                   n => sys[n] == p.rgb && p.a == 1
                 ),
