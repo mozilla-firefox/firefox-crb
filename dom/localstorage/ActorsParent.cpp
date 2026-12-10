@@ -8956,13 +8956,11 @@ void QuotaClient::OnOriginClearCompleted(
     const OriginMetadata& aOriginMetadata) {
   AssertIsOnIOThread();
 
-  if (aOriginMetadata.mIsPrivate) {
-    auto ioThreadData = IOThreadData();
-    if (auto entry =
-            ioThreadData->mCipherKeyManagers.Lookup(aOriginMetadata.mOrigin)) {
-      entry.Data()->Invalidate();
-      entry.Remove();
-    }
+  auto ioThreadData = IOThreadData();
+  if (auto entry =
+          ioThreadData->mCipherKeyManagers.Lookup(aOriginMetadata.mOrigin)) {
+    entry.Data()->Invalidate();
+    entry.Remove();
   }
 }
 
