@@ -20778,6 +20778,28 @@
   rust: true
 
 #---------------------------------------------------------------------------
+# Prefs starting with "touchpad."
+#---------------------------------------------------------------------------
+
+# Auto-dir for touchpad pan gestures, handled by APZ: if the dominant direction
+# of a pan is perpendicular to the only scrollable direction of the target, the
+# pan scrolls the target in that direction. This works like
+# |mousewheel.autodir.enabled| and |mousewheel.autodir.honourroot|, but is
+# controlled by separate prefs so that, should the touchpad behavior cause a
+# regression, users can turn it off without also changing mouse wheel
+# auto-dir. These are read off the main thread by APZ, hence the atomic type.
+- name: touchpad.autodir.enabled
+  type: RelaxedAtomicBool
+  value: false
+  mirror: always
+
+# See |mousewheel.autodir.honourroot| for the meaning of "honour root".
+- name: touchpad.autodir.honourroot
+  type: RelaxedAtomicBool
+  value: false
+  mirror: always
+
+#---------------------------------------------------------------------------
 # Prefs starting with "ui."
 #---------------------------------------------------------------------------
 
