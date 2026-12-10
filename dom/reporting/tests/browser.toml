@@ -14,6 +14,8 @@ support-files = [
   "worker_deprecated_fluent.js",
 ]
 
+["browser_partitionedReportingHeader.js"]
+
 ["browser_purgeHost.js"]
 
 ["browser_reportGeneration.js"]
