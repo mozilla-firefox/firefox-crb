@@ -30,6 +30,7 @@
   & .toolbarbutton-icon {
     width: 16px;
     height: 16px;
+    display: inline-block;
     -moz-context-properties: fill;
     fill: currentColor;
     color: var(--theme-icon-color);
