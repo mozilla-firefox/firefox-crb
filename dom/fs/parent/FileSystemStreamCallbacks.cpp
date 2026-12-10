@@ -41,7 +41,7 @@ void FileSystemStreamCallbacks::BeforeRemoteWrite() {
   // started after this observes it. A read already in progress keeps going
   // and may return torn data, see SnapshotInputStream.
   if (mSnapshotGroup) {
-    mSnapshotGroup->Invalidate(NS_ERROR_DOM_FILE_NOT_READABLE_ERR);
+    mSnapshotGroup->Invalidate();
   }
 }
 

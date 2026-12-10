@@ -177,7 +177,7 @@ class FileSystemDataManager
   void RegisterSnapshot(const FileId& aFileId, RefPtr<SnapshotState> aState);
 
   // For a file that stops being the main file of its entry.
-  void InvalidateSnapshots(const FileId& aFileId, nsresult aStatus);
+  void InvalidateSnapshots(const FileId& aFileId);
 
   FileMode GetMode(bool aKeepData) const;
 

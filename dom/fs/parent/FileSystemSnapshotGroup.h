@@ -28,10 +28,7 @@ class SnapshotState final {
 
   nsresult Status() const { return mStatus; }
 
-  void Invalidate(nsresult aStatus) {
-    MOZ_ASSERT(NS_FAILED(aStatus));
-    mStatus = aStatus;
-  }
+  void Invalidate() { mStatus = NS_ERROR_DOM_FILE_NOT_READABLE_ERR; }
 
   // True once only the registry of the data manager holds a reference.
   bool IsUnused() const { return mRefCnt == 1; }
@@ -55,7 +52,7 @@ class SnapshotGroup final {
 
   void Add(RefPtr<SnapshotState> aState);
 
-  void Invalidate(nsresult aStatus);
+  void Invalidate();
 
   bool IsEmpty();
 

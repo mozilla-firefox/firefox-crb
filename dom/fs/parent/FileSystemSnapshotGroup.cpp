@@ -17,10 +17,10 @@ void SnapshotGroup::Add(RefPtr<SnapshotState> aState) {
   mStates.AppendElement(std::move(aState));
 }
 
-void SnapshotGroup::Invalidate(nsresult aStatus) {
+void SnapshotGroup::Invalidate() {
   MutexAutoLock lock(mMutex);
   for (const auto& state : mStates) {
-    state->Invalidate(aStatus);
+    state->Invalidate();
   }
   mStates.Clear();
 }

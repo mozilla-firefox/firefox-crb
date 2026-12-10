@@ -36,7 +36,7 @@ TEST(TestSnapshotInputStream, CloneReflectsStateWhenMade)
   nsCOMPtr<nsIInputStream> before;
   ASSERT_NSEQ(NS_OK, cloneable->Clone(getter_AddRefs(before)));
 
-  state->Invalidate(NS_ERROR_DOM_FILE_NOT_READABLE_ERR);
+  state->Invalidate();
 
   nsCOMPtr<nsIInputStream> after;
   ASSERT_NSEQ(NS_OK, cloneable->Clone(getter_AddRefs(after)));
@@ -93,7 +93,7 @@ TEST_F(TestFileSystemSnapshot, GroupInvalidateFlipsRegisteredStates) {
   ASSERT_NO_FATAL_FAILURE(GetOrCreateSnapshotGroup(mainFileId, group));
   ASSERT_TRUE(group);
 
-  group->Invalidate(NS_ERROR_DOM_FILE_NOT_READABLE_ERR);
+  group->Invalidate();
   ASSERT_NSEQ(NS_ERROR_DOM_FILE_NOT_READABLE_ERR, first->Status());
   ASSERT_NSEQ(NS_ERROR_DOM_FILE_NOT_READABLE_ERR, second->Status());
 
@@ -102,7 +102,7 @@ TEST_F(TestFileSystemSnapshot, GroupInvalidateFlipsRegisteredStates) {
   ASSERT_NO_FATAL_FAILURE(RegisterSnapshot(mainFileId, third));
   ASSERT_NSEQ(NS_OK, third->Status());
 
-  group->Invalidate(NS_ERROR_DOM_FILE_NOT_READABLE_ERR);
+  group->Invalidate();
   ASSERT_NSEQ(NS_ERROR_DOM_FILE_NOT_READABLE_ERR, third->Status());
 }
 
@@ -120,7 +120,7 @@ TEST_F(TestFileSystemSnapshot, GroupSurvivesExclusiveLock) {
   ASSERT_NO_FATAL_FAILURE(RegisterSnapshot(mainFileId, state));
   ASSERT_NSEQ(NS_OK, state->Status());
 
-  group->Invalidate(NS_ERROR_DOM_FILE_NOT_READABLE_ERR);
+  group->Invalidate();
   ASSERT_NSEQ(NS_ERROR_DOM_FILE_NOT_READABLE_ERR, state->Status());
 
   ASSERT_NO_FATAL_FAILURE(UnlockExclusive(entryId));
@@ -199,7 +199,7 @@ TEST_F(TestFileSystemSnapshot, InvalidationIsPerMainFile) {
 
   RefPtr<SnapshotGroup> group;
   ASSERT_NO_FATAL_FAILURE(GetOrCreateSnapshotGroup(tempFileId, group));
-  group->Invalidate(NS_ERROR_DOM_FILE_NOT_READABLE_ERR);
+  group->Invalidate();
 
   ASSERT_NSEQ(NS_ERROR_DOM_FILE_NOT_READABLE_ERR, state->Status());
   ASSERT_NSEQ(NS_OK, oldState->Status());

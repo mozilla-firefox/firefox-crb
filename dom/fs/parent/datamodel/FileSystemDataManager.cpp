@@ -602,8 +602,7 @@ bool FileSystemDataManager::UnlockShared(const EntryId& aEntryId,
   if (!aAbort) {
     if (auto oldFileId = mDatabaseManager->GetFileId(aEntryId);
         oldFileId.isOk()) {
-      InvalidateSnapshots(oldFileId.inspect(),
-                          NS_ERROR_DOM_FILE_NOT_READABLE_ERR);
+      InvalidateSnapshots(oldFileId.inspect());
     }
   }
 
@@ -628,15 +627,14 @@ void FileSystemDataManager::RegisterSnapshot(const FileId& aFileId,
   GetOrCreateSnapshotGroup(aFileId)->Add(std::move(aState));
 }
 
-void FileSystemDataManager::InvalidateSnapshots(const FileId& aFileId,
-                                                nsresult aStatus) {
+void FileSystemDataManager::InvalidateSnapshots(const FileId& aFileId) {
   auto entry = mSnapshots.Lookup(aFileId.Value());
   if (!entry) {
     return;
   }
 
   LOG_VERBOSE(("Invalidating snapshots"));
-  entry.Data()->Invalidate(aStatus);
+  entry.Data()->Invalidate();
 
   entry.Remove();
 }
