@@ -810,6 +810,25 @@ class ScrollContainerFrame : public nsContainerFrame,
   }
 
   /**
+   * DecideScrollableLayer for a paint without a display list builder. Returns
+   * aVisibleRect adjusted the way DecideScrollableLayer adjusts its visible
+   * rect: the display port if there is one, and without the resolution for a
+   * root scroll frame without one. aOutHasDisplayPort, if not null, is set to
+   * whether there is a display port.
+   */
+  nsRect DecideScrollableLayerForPainting(const nsRect& aVisibleRect,
+                                          bool aSetBase,
+                                          bool aInViewTransitionCapture,
+                                          bool* aOutHasDisplayPort = nullptr);
+
+  /**
+   * Whether this scroll frame builds a scrollable layer for a reason other
+   * than a minimal display port (when BuildDisplayList calls
+   * SetContainsNonMinimalDisplayPort).
+   */
+  bool BuildsLayerWithNonMinimalDisplayPort() const;
+
+  /**
    * Like DecideScrollableLayer but skips computing dirty/visible rects and
    * setting the base rect. In addition, this always ensures a display port is
    * set if this scroll frame could async scroll. DecideScrollableLayer only
@@ -1357,6 +1376,25 @@ class ScrollContainerFrame : public nsContainerFrame,
   void RemoveObservers();
 
  private:
+  /**
+   * The displayport base that DecideScrollableLayer stores when painting to
+   * a window, for the visible rect aVisibleRect (relative to this frame).
+   * aHasDisplayPort is whether this scroll frame has a displayport. The
+   * result is relative to the scroll port.
+   */
+  nsRect ComputeDisplayPortBase(const nsRect& aVisibleRect,
+                                bool aHasDisplayPort);
+
+  /**
+   * The display port part of DecideScrollableLayer when painting to a window:
+   * gives the scroll frame a minimal display port if all scroll frames are
+   * activated (aActivateAll) and it could be async scrolled, stores the
+   * display port base for aVisibleRect if aSetBase, and returns the display
+   * port relative to the scroll frame, if any.
+   */
+  Maybe<nsRect> UpdateDisplayPortForPainting(const nsRect& aVisibleRect,
+                                             bool aSetBase, bool aActivateAll);
+
   static StyleDirection GetScrolledFrameDir(const nsIFrame*,
                                             bool aForTextInput);
 
