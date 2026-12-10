@@ -6,27 +6,142 @@
 describe("Smart actions toolbar", () => {
   const page = useToolbarWindow();
   let pageUrl;
-  let request;
-  let button;
 
   beforeEach(async () => {
     pageUrl = newPageUrl();
     await loadInTab(page.tab, pageUrl);
-    ({ request, button } = await respondWithStarter(page));
   });
 
   const sandbox = useSandbox();
 
-  it("requests starters for the current page", () => {
+  it("asks for suggestions when clicked, in place", async () => {
+    await SimpleTest.promiseFocus(page.win);
+    const button = await waitForSuggestButton(page.win);
+    button.focus();
+    button.click();
+
+    const loading = await waitForSuggestButton(
+      page.win,
+      "smart-actions-suggest-loading"
+    );
+    Assert.equal(
+      page.win.document.activeElement,
+      loading,
+      "The loading button keeps the focus"
+    );
+    const { request, respond } = await page.engine.captureRequest({
+      purpose: STARTER_PURPOSE,
+    });
     Assert.ok(
       JSON.stringify(request).includes(pageUrl),
       "The model request names the current page"
     );
+    respond(STARTER);
+    await waitForToolbar(
+      page.win,
+      () => suggestionLabels(page.win).includes(STARTER),
+      "Waiting for the starter"
+    );
+    Assert.equal(
+      page.win.document.activeElement.label,
+      STARTER,
+      "The first suggestion takes the focus"
+    );
+    Assert.ok(
+      !isSuggestButtonShown(page.win),
+      "The suggestions replace the button"
+    );
+  });
+
+  describe("when set to ask on its own", () => {
+    usePrefs([[AUTO_SUGGEST_PREF, true]]);
+
+    it("asks for suggestions on a new page", async () => {
+      await loadInTab(page.tab, newPageUrl());
+
+      await waitForSuggestButton(page.win, "smart-actions-suggest-loading");
+      const { respond } = await page.engine.captureRequest({
+        purpose: STARTER_PURPOSE,
+      });
+      respond(STARTER);
+      await waitForToolbar(
+        page.win,
+        () => suggestionLabels(page.win).includes(STARTER),
+        "Waiting for the starter without a click"
+      );
+    });
+
+    it("asks for a new tab's page and shows a page's again on switching back", async () => {
+      await loadInTab(page.tab, newPageUrl());
+      const first = await page.engine.captureRequest({
+        purpose: STARTER_PURPOSE,
+      });
+      first.respond(STARTER);
+      await waitForToolbar(
+        page.win,
+        () => suggestionLabels(page.win).includes(STARTER),
+        "Waiting for the first page's starter"
+      );
+      await page.openTab(newPageUrl());
+      const other = await page.engine.captureRequest({
+        purpose: STARTER_PURPOSE,
+      });
+      other.respond("Other starter");
+      await waitForToolbar(
+        page.win,
+        () => suggestionLabels(page.win).includes("Other starter"),
+        "Waiting for the new tab's starter"
+      );
+
+      await BrowserTestUtils.switchTab(page.win.gBrowser, page.tab);
+
+      Assert.deepEqual(
+        suggestionLabels(page.win),
+        [STARTER],
+        "Shows the first page's starter again"
+      );
+    });
+
+    it("asks again when the prompt changes", async () => {
+      await respondWithStarter(page);
+
+      await SpecialPowers.pushPrefEnv({
+        set: [[PROMPT_PREF, "Suggest for {url}"]],
+      });
+
+      try {
+        const { respond } = await page.engine.captureRequest({
+          purpose: "chat",
+        });
+        respond(
+          JSON.stringify({ actions: [{ type: "chat", label: "Again" }] })
+        );
+        await waitForToolbar(
+          page.win,
+          () => suggestionLabels(page.win).includes("Again"),
+          "Waiting for the new prompt's suggestion without a click"
+        );
+      } finally {
+        await SpecialPowers.popPrefEnv();
+      }
+      // Going back to the starters asks again, so answer that before the next
+      // test's mock engine can get the request.
+      const { respond } = await page.engine.captureRequest({
+        purpose: STARTER_PURPOSE,
+      });
+      respond(STARTER);
+      await waitForToolbar(
+        page.win,
+        () => suggestionLabels(page.win).includes(STARTER),
+        "Waiting for the starter after the prompt is cleared"
+      );
+    });
   });
 
   it("starts a new sidebar chat about the page", async () => {
     // A tab of its own, so the chat goes away with it.
     const chatTab = await page.openTab(pageUrl);
+    const { button } = await respondWithStarter(page);
     const openSidebar = sandbox.spy(AIWindowUI, "openSidebar");
     Services.fog.testResetFOG();
 
@@ -65,32 +180,16 @@ describe("Smart actions toolbar", () => {
     );
   });
 
-  it("follows tab switches", async () => {
+  it("keeps a page's suggestions when switching back to it", async () => {
+    await respondWithStarter(page);
     await page.openTab(OTHER_URL);
-    const other = await page.engine.captureRequest({
-      purpose: STARTER_PURPOSE,
-    });
-    Assert.ok(
-      JSON.stringify(other.request).includes(OTHER_URL),
-      "The new tab's page is requested"
-    );
-    other.respond("Other starter");
-    await waitForToolbar(
-      page.win,
-      () => suggestionLabels(page.win)[0] === "Other starter",
-      "Waiting for the new tab's starter"
-    );
+    await waitForSuggestButton(page.win);
 
     await BrowserTestUtils.switchTab(page.win.gBrowser, page.tab);
-    const { request: back } = await respondWithStarter(page);
-    Assert.ok(
-      JSON.stringify(back).includes(pageUrl),
-      "Switching back requests the first tab's page"
-    );
-    Assert.deepEqual(
-      suggestionLabels(page.win),
-      [STARTER],
-      "Shows the first tab's starter again"
+    await waitForToolbar(
+      page.win,
+      () => suggestionLabels(page.win).includes(STARTER),
+      "Waiting for the first tab's starter without asking again"
     );
   });
 
@@ -99,7 +198,27 @@ describe("Smart actions toolbar", () => {
     // answers after it was aborted.
     usePrefs([[PROMPT_PREF, "Suggest for {url}"]]);
 
+    it("offers to ask again after a failure", async () => {
+      (await waitForSuggestButton(page.win)).click();
+      const { reject } = await page.engine.captureRequest({ purpose: "chat" });
+      reject(new Error("The model is unavailable"));
+      const retry = await waitForSuggestButton(
+        page.win,
+        "smart-actions-suggest-error"
+      );
+
+      retry.click();
+      const { respond } = await page.engine.captureRequest({ purpose: "chat" });
+      respond(JSON.stringify({ actions: [{ type: "chat", label: STARTER }] }));
+      await waitForToolbar(
+        page.win,
+        () => suggestionLabels(page.win).includes(STARTER),
+        "Waiting for the suggestion after asking again"
+      );
+    });
+
     it("cancels the request for a page it leaves", async () => {
+      (await waitForSuggestButton(page.win)).click();
       const stale = await page.engine.captureRequest({ purpose: "chat" });
 
       await loadInTab(page.tab, OTHER_URL);
@@ -109,52 +228,18 @@ describe("Smart actions toolbar", () => {
         /Could not find a request/,
         "The model request was canceled"
       );
-      const { respond } = await page.engine.captureRequest({ purpose: "chat" });
-      respond(JSON.stringify({ actions: [] }));
-      await waitForToolbar(
-        page.win,
-        () => !isToolbarShown(page.win),
-        "Waiting for the toolbar to hide"
-      );
+      await waitForSuggestButton(page.win);
     });
   });
 
-  it("hides when there are no starters", async () => {
-    await loadInTab(page.tab, OTHER_URL);
+  it("says when there are no suggestions, in place", async () => {
+    (await waitForSuggestButton(page.win)).click();
     const { respond } = await page.engine.captureRequest({
       purpose: STARTER_PURPOSE,
     });
-    Assert.ok(
-      page.win.document.querySelector(
-        `#${TOOLBAR_ID} [data-l10n-id="smart-actions-loading"]`
-      ),
-      "Shows the loading text"
-    );
+
     respond("");
-    await waitForToolbar(
-      page.win,
-      () => !isToolbarShown(page.win),
-      "Waiting for the toolbar to hide"
-    );
-  });
 
-  it("ignores starters for a page it has left", async () => {
-    await loadInTab(page.tab, OTHER_URL);
-    const stale = await page.engine.captureRequest({
-      purpose: STARTER_PURPOSE,
-    });
-    Assert.ok(
-      JSON.stringify(stale.request).includes(OTHER_URL),
-      "The first request is for the page being left"
-    );
-    await loadInTab(page.tab, pageUrl);
-    stale.respond("Stale starter");
-
-    await respondWithStarter(page);
-    Assert.deepEqual(
-      suggestionLabels(page.win),
-      [STARTER],
-      "Only the current page's starter shows"
-    );
+    await waitForSuggestButton(page.win, "smart-actions-suggest-empty");
   });
 });

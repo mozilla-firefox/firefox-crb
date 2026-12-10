@@ -11,6 +11,7 @@ Services.scriptloader.loadSubScript(
 
 const TOOLBAR_PREF = "browser.smartwindow.actionsToolbar.enabled";
 const PROMPT_PREF = "browser.smartwindow.actionsToolbar.prompt";
+const AUTO_SUGGEST_PREF = "browser.smartwindow.actionsToolbar.autoSuggest";
 const CONSENT_PREF = "browser.smartwindow.tos.consentTime";
 const TOOLBAR_ID = "smart-actions-toolbar";
 const PAGE_URL = "https://example.com/";
@@ -20,6 +21,8 @@ const STARTER_PURPOSE = "convo-starters-sidebar";
 
 useFilePrefs([
   [TOOLBAR_PREF, true],
+  // Tests ask with a click, except the one for asking on its own.
+  [AUTO_SUGGEST_PREF, false],
   ["browser.smartwindow.actionsToolbar.actionCount", 3],
   [CONSENT_PREF, 1],
   [PROMPT_PREF, ""],
@@ -71,12 +74,31 @@ function isToolbarShown(win) {
 }
 
 /**
- * Answers the toolbar's starter request and waits for the starter button.
+ * @param {ChromeWindow} win
+ * @param {string} [l10nId] - Which state of the button to wait for.
+ * @returns {Promise<MozButton>} The button asking for suggestions, once shown.
+ */
+function waitForSuggestButton(win, l10nId = "smart-actions-suggest") {
+  return waitForToolbar(
+    win,
+    () => {
+      const button = win.document.querySelector(
+        `#${TOOLBAR_ID} moz-button[data-l10n-id="${l10nId}"]`
+      );
+      return isToolbarShown(win) && button;
+    },
+    `Waiting for the ${l10nId} button`
+  );
+}
+
+/**
+ * Asks for suggestions, answers the starter request and waits for the starter.
  *
  * @param {AIWindowTestPage} page
  * @returns {Promise<{request: object, button: MozButton}>}
  */
 async function respondWithStarter({ win, engine }) {
+  (await waitForSuggestButton(win)).click();
   const { request, respond } = await engine.captureRequest({
     purpose: STARTER_PURPOSE,
   });
@@ -104,10 +126,43 @@ function waitForToolbar(win, condition, msg) {
 
 /**
  * @param {ChromeWindow} win
- * @returns {MozButton[]} The buttons showing a suggestion.
+ * @returns {boolean} Whether the button asking for suggestions shows, which
+ *   it does until the answer replaces it.
+ */
+function isSuggestButtonShown(win) {
+  return !!win.document.querySelector(
+    `#${TOOLBAR_ID} [data-l10n-id^="smart-actions-suggest"]`
+  );
+}
+
+/**
+ * Asks for suggestions with the prompt pref.
+ *
+ * @param {AIWindowTestPage} page
+ * @returns {Promise<{content: string, respond: Function}>} The prompt the
+ *   chat model got, and a function answering it.
+ */
+async function askForSuggestions({ win, engine }) {
+  (await waitForSuggestButton(win)).click();
+  const { request, respond } = await engine.captureRequest({
+    purpose: "chat",
+  });
+  const { content } = request.args.findLast(message => message.role === "user");
+  return { content, respond };
+}
+
+/**
+ * @param {ChromeWindow} win
+ * @returns {MozButton[]} The buttons showing a suggestion. A button that
+ *   Fluent labels can still hold the last suggestion's label until Fluent
+ *   translates it, so it doesn't count.
  */
 function suggestionButtons(win) {
-  return [...win.document.querySelectorAll(`#${TOOLBAR_ID} moz-button`)];
+  return [
+    ...win.document.querySelectorAll(
+      `#${TOOLBAR_ID} moz-button:not([data-l10n-id])`
+    ),
+  ];
 }
 
 function suggestionLabels(win) {
