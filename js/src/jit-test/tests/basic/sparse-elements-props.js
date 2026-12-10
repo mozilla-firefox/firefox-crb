@@ -126,3 +126,72 @@ for (var i = 0; i < 20; i++) {
   testMapped(1, 2);
   assertEq(testUnmapped(1, 2), "10,2");
 }
+
+// Index keys above INT32_MAX.
+function testLargeIndices() {
+  var keys = ["2147483648", "3000000000", "4294967294"];
+  var obj = {};
+  for (var k of keys) {
+    obj[k] = k;
+  }
+  assertEq(Object.keys(obj).join(), keys.join());
+  Object.defineProperty(obj, keys[1], {get() { return 1; }, configurable: true});
+  assertEq(obj[keys[1]], 1);
+  Object.defineProperty(obj, keys[1], {value: 2});
+  assertEq(obj[keys[1]], 2);
+  delete obj[keys[0]];
+  assertEq(keys[0] in obj, false);
+  assertEq(Object.keys(obj).join(), keys.slice(1).join());
+
+  var arr = [];
+  arr[4294967294] = 1;
+  assertEq(arr.length, 4294967295);
+  arr.length = 10;
+  assertEq(4294967294 in arr, false);
+}
+testLargeIndices();
+
+// Densifying sparse elements.
+function testDensify() {
+  var obj = {};
+  for (var i = 2000; i >= 0; i--) {
+    obj[i] = i;
+  }
+  for (var i = 0; i <= 2000; i++) {
+    assertEq(obj[i], i);
+  }
+  assertEq(Object.keys(obj).length, 2001);
+
+  var arr = [];
+  for (var i = 1500; i >= 0; i--) {
+    arr[i] = i;
+  }
+  assertEq(arr.length, 1501);
+  assertEq(arr.join().length > 0, true);
+  arr.length = 3;
+  assertEq(arr.join(), "0,1,2");
+}
+testDensify();
+
+// Redefining accessors keeps or replaces the GetterSetter.
+function testAccessorRedefine() {
+  var obj = {};
+  var g1 = () => 1, g2 = () => 2, s = v => {};
+  Object.defineProperty(obj, 5000, {get: g1, set: s, configurable: true});
+  Object.defineProperty(obj, 5000, {get: g1, set: s});
+  assertEq(obj[5000], 1);
+  Object.defineProperty(obj, 5000, {get: g2});
+  assertEq(obj[5000], 2);
+  assertEq(Object.getOwnPropertyDescriptor(obj, 5000).set, s);
+
+  // Dense element redefined as accessor and back.
+  var arr = [1, 2, 3];
+  Object.defineProperty(arr, 1, {get: g1, configurable: true});
+  assertEq(arr[1], 1);
+  assertEq(arr.join(), "1,1,3");
+  Object.defineProperty(arr, 1, {value: 5, writable: true, enumerable: true});
+  assertEq(arr.join(), "1,5,3");
+  delete arr[1];
+  assertEq(1 in arr, false);
+}
+testAccessorRedefine();

@@ -4232,13 +4232,11 @@ static bool SparsifyElements(JSContext* cx, unsigned argc, Value* vp) {
     }
     id = PropertyKey::Int(i);
     value = obj->getDenseElement(i);
-    uint32_t slot;
-    if (!NativeObject::addProperty(cx, obj, id,
-                                   PropertyFlags::defaultDataPropFlags,
-                                   &slot)) {
+    if (!NativeObject::addSparseElement(cx, obj, id,
+                                        PropertyFlags::defaultDataPropFlags,
+                                        value)) {
       return false;
     }
-    obj->initSlot(slot, value);
     obj->removeDenseElementForSparseIndex(i);
   }
 

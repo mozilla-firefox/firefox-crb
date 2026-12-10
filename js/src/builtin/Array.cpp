@@ -721,8 +721,7 @@ static bool TryFastDeleteElementsForNewLength(JSContext* cx,
     //
     // The rest of this function must be infallible (other than OOM).
     for (size_t i = 0, len = keys.length(); i < len; i++) {
-      MOZ_ASSERT(arr->containsPure(keys[i]), "must still be a sparse element");
-      if (!NativeObject::removeProperty(cx, arr, keys[i])) {
+      if (!NativeObject::removeSparseElement(cx, arr, keys[i])) {
         MOZ_ASSERT(cx->isThrowingOutOfMemory());
         return false;
       }
