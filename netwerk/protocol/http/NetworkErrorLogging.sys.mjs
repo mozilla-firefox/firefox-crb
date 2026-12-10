@@ -5,6 +5,38 @@
 // https://w3c.github.io/network-error-logging/#stale
 const STALE_POLICY_AGE_SECONDS = 172800;
 
+// Network errors that generate reports, with the predefined type they are
+// reported as. The types are deliberately coarse, so that reports don't reveal
+// more about the user's network (TLS interception, middleboxes, firewalls)
+// than the server or the DNS operator can observe. Other errors, including
+// requests blocked or cancelled by the client, don't generate reports.
+const REPORTED_ERROR_TYPES = new Map([
+  [Cr.NS_ERROR_UNKNOWN_HOST, "dns.name_not_resolved"],
+  [Cr.NS_ERROR_NET_TIMEOUT, "tcp.failed"],
+  [Cr.NS_ERROR_NET_TIMEOUT_EXTERNAL, "tcp.failed"],
+  [Cr.NS_ERROR_CONNECTION_REFUSED, "tcp.failed"],
+  [Cr.NS_ERROR_NET_RESET, "tcp.failed"],
+  [Cr.NS_ERROR_NET_INTERRUPT, "tcp.failed"],
+  [Cr.NS_ERROR_NET_INADEQUATE_SECURITY, "tls.failed"],
+  [Cr.NS_ERROR_NET_PARTIAL_TRANSFER, "http.failed"],
+  [Cr.NS_ERROR_NET_EMPTY_RESPONSE, "http.failed"],
+  [Cr.NS_ERROR_CORRUPTED_CONTENT, "http.failed"],
+  [Cr.NS_ERROR_INVALID_CONTENT_ENCODING, "http.failed"],
+  [Cr.NS_ERROR_NET_HTTP3_PROTOCOL_ERROR, "http.failed"],
+  [Cr.NS_ERROR_REDIRECT_LOOP, "http.response.redirect_loop"],
+]);
+
+function isTLSError(aStatus) {
+  try {
+    Cc["@mozilla.org/nss_errors_service;1"]
+      .getService(Ci.nsINSSErrorsService)
+      .getErrorClass(aStatus);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 function safeGet(aGetter, aDefault) {
   try {
     return aGetter() ?? aDefault;
@@ -36,70 +68,57 @@ function requestSucceeded(aChannel) {
   return status > 0 && status < 400;
 }
 
-function channelPhase(aChannel) {
-  const NS_NET_STATUS_RESOLVING_HOST = 0x4b0003;
-  const NS_NET_STATUS_RESOLVED_HOST = 0x4b000b;
-  const NS_NET_STATUS_CONNECTING_TO = 0x4b0007;
-  const NS_NET_STATUS_CONNECTED_TO = 0x4b0004;
-  const NS_NET_STATUS_TLS_HANDSHAKE_STARTING = 0x4b000c;
-  const NS_NET_STATUS_TLS_HANDSHAKE_ENDED = 0x4b000d;
-  const NS_NET_STATUS_SENDING_TO = 0x4b0005;
-  const NS_NET_STATUS_WAITING_FOR = 0x4b000a;
-  const NS_NET_STATUS_RECEIVING_FROM = 0x4b0006;
-  const NS_NET_STATUS_READING = 0x4b0008;
-  const NS_NET_STATUS_WRITING = 0x4b0009;
-
-  let lastStatus = aChannel.QueryInterface(
-    Ci.nsIHttpChannelInternal
-  ).lastTransportStatus;
-
-  switch (lastStatus) {
-    case NS_NET_STATUS_RESOLVING_HOST:
-    case NS_NET_STATUS_RESOLVED_HOST:
-      return "dns";
-    case NS_NET_STATUS_CONNECTING_TO:
-    case NS_NET_STATUS_CONNECTED_TO: // TODO: is this right?
-      return "connection";
-    case NS_NET_STATUS_TLS_HANDSHAKE_STARTING:
-    case NS_NET_STATUS_TLS_HANDSHAKE_ENDED:
-      return "connection";
-    case NS_NET_STATUS_SENDING_TO:
-    case NS_NET_STATUS_WAITING_FOR:
-    case NS_NET_STATUS_RECEIVING_FROM:
-    case NS_NET_STATUS_READING:
-    case NS_NET_STATUS_WRITING:
-      return "application";
-    default:
-      // XXX(valentin): we default to DNS, but we should never get here.
-      return "dns";
+// https://w3c.github.io/network-error-logging/#predefined-network-error-types
+// Returns null for failures that must not be reported. Exported for tests.
+export function failureType(aChannel) {
+  // Without connectivity, failures say nothing about the server.
+  if (!Services.io.connectivity) {
+    return null;
   }
+  let type = REPORTED_ERROR_TYPES.get(aChannel.status);
+  if (type) {
+    return type;
+  }
+  if (
+    aChannel.status == Cr.NS_OK ||
+    aChannel.status == Cr.NS_BINDING_REDIRECTED
+  ) {
+    // The server responded with a 4xx or 5xx status code.
+    return responseStatus(aChannel) ? "http.error" : null;
+  }
+  if (isTLSError(aChannel.status)) {
+    return "tls.failed";
+  }
+  return null;
 }
 
-function errorType(aChannel) {
-  // TODO: we have to map a lot more error codes
-  switch (aChannel.status) {
-    case Cr.NS_ERROR_UNKNOWN_HOST:
-      // TODO: if there is no connectivity, return "dns.unreachable"
-      return "dns.name_not_resolved";
-    case Cr.NS_ERROR_REDIRECT_LOOP:
-      return "http.response.redirect_loop";
-    case Cr.NS_ERROR_NET_TIMEOUT:
-      return "tcp.timed_out";
-    case Cr.NS_ERROR_NET_RESET:
-      return "tcp.reset";
-    case Cr.NS_ERROR_CONNECTION_REFUSED:
-      return "tcp.refused";
-    default:
-      break;
+function typePhase(aType) {
+  if (aType.startsWith("dns.")) {
+    return "dns";
   }
+  if (aType.startsWith("tcp.") || aType.startsWith("tls.")) {
+    return "connection";
+  }
+  return "application";
+}
 
-  if (requestSucceeded(aChannel)) {
-    return "ok";
+function isProxied(aChannel) {
+  let proxyInfo = safeGet(
+    () => aChannel.QueryInterface(Ci.nsIProxiedChannel).proxyInfo,
+    null
+  );
+  return !!proxyInfo && proxyInfo.type != "direct";
+}
+
+// Milliseconds between the start of the fetch and its completion.
+function elapsedTime(aChannel) {
+  let timed = safeGet(() => aChannel.QueryInterface(Ci.nsITimedChannel), null);
+  let start = safeGet(() => timed?.asyncOpenTime, 0);
+  if (!start) {
+    return 0;
   }
-  if (responseStatus(aChannel) >= 400) {
-    return "http.error";
-  }
-  return "unknown";
+  let end = safeGet(() => timed.responseEndTime, 0) || Date.now() * 1000;
+  return Math.max(0, Math.round((end - start) / 1000));
 }
 
 // Parses a header as a JSON Field Value (draft-reschke-http-jfv) and returns
@@ -133,9 +152,8 @@ export class NetworkErrorLogging {
 
   // https://w3c.github.io/network-error-logging/#policy-cache
   // Keyed by the origin followed by the origin attributes suffix of the
-  // network partition key.
+  // network partition key. Policies are only kept in memory.
   policyCache = new Map();
-  // TODO: maybe persist policies to disk?
 
   observe(aSubject, aTopic, aData) {
     switch (aTopic) {
@@ -369,8 +387,21 @@ export class NetworkErrorLogging {
       return null;
     }
 
-    // 4. Determine the active sampling rate for this request.
     let succeeded = requestSucceeded(aChannel);
+    let type = succeeded ? "ok" : failureType(aChannel);
+    if (!type) {
+      return null;
+    }
+    let phase = succeeded ? "application" : typePhase(type);
+
+    // With a proxy, the client can't tell whether a failure after DNS
+    // resolution was caused by the server or by the proxy.
+    let proxied = isProxied(aChannel);
+    if (proxied && !succeeded && phase != "dns") {
+      return null;
+    }
+
+    // 4. Determine the active sampling rate for this request.
     let samplingRate = succeeded
       ? policy.successful_sampling_rate
       : policy.failure_sampling_rate;
@@ -382,28 +413,29 @@ export class NetworkErrorLogging {
 
     // 6. Let report body be a new ECMAScript object with the following
     //    properties:
-    let type = errorType(aChannel); // TODO
-    let phase =
-      succeeded || type == "http.error"
-        ? "application"
-        : channelPhase(aChannel);
     let report_body = {
       sampling_fraction: samplingRate,
-      elapsed_time: 1, // TODO
+      elapsed_time: elapsedTime(aChannel),
       phase,
       type,
     };
 
     // 7. If report body's phase property is not dns, append the following
     //    properties to report body: server_ip, protocol.
+    // The address the client connected to reflects the user's view of DNS and
+    // their network (resolver, proxy, sinkhole), so it is never reported.
     if (phase != "dns") {
-      report_body.server_ip = remoteAddress(aChannel);
+      report_body.server_ip = "";
       report_body.protocol = safeGet(() => aChannel.protocolVersion, "");
     }
 
     // 8. If report body's phase property is not dns or connection, append the
-    //    following properties to report body: method, status_code.
+    //    following properties to report body: referrer, method, status_code.
     if (phase != "dns" && phase != "connection") {
+      report_body.referrer = safeGet(
+        () => aChannel.referrerInfo?.computedReferrerSpec,
+        ""
+      );
       report_body.method = aChannel.requestMethod;
       report_body.status_code = responseStatus(aChannel);
     }
@@ -421,16 +453,15 @@ export class NetworkErrorLogging {
     // 10. If report body's phase property is not dns, and report body's
     //     server_ip property is non-empty and not equal to policy's received
     //     IP address:
-    if (
-      phase != "dns" &&
-      report_body.server_ip &&
-      report_body.server_ip != policy.ip_address
-    ) {
+    // The address is not reported, but is still compared.
+    let serverIp = remoteAddress(aChannel);
+    if (phase != "dns" && serverIp && serverIp != policy.ip_address) {
       report_body.phase = "dns";
       report_body.type = "dns.address_changed";
       delete report_body.status_code;
       delete report_body.elapsed_time;
       delete report_body.method;
+      delete report_body.referrer;
     }
 
     // 11. If policy is stale, then delete policy from the policy cache.
