@@ -100,13 +100,10 @@ static MOZ_ALWAYS_INLINE JSLinearString* IdToString(
     return Int32ToStringWithHeap<CanGC>(cx, id.toInt(), heap);
   }
 
-  RootedValue idv(cx, IdToValue(id));
-  JSString* str = ToStringSlow<CanGC>(cx, idv);
-  if (!str) {
-    return nullptr;
-  }
-
-  return str->ensureLinear(cx);
+  MOZ_ASSERT(id.isSymbol());
+  JS_ReportErrorNumberASCII(cx, GetErrorMessage, nullptr,
+                            JSMSG_SYMBOL_TO_STRING);
+  return nullptr;
 }
 
 inline Handle<PropertyName*> TypeName(JSType type, const JSAtomState& names) {
