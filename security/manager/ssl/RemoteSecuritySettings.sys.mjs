@@ -236,7 +236,6 @@ const updateCertBlocklist = async function ({
 };
 
 export var RemoteSecuritySettings = {
-  _initialized: false,
   OneCRLBlocklistClient: null,
   IntermediatePreloadsClient: null,
   CRLiteFiltersClient: null,
@@ -248,12 +247,6 @@ export var RemoteSecuritySettings = {
    * @returns {object} instantiated clients for security remote settings.
    */
   init() {
-    // Avoid repeated initialization (work-around for bug 1730026).
-    if (this._initialized) {
-      return this;
-    }
-    this._initialized = true;
-
     this.OneCRLBlocklistClient = RemoteSettings("onecrl", {
       bucketName: SECURITY_STATE_BUCKET,
       signerName: SECURITY_STATE_SIGNER,

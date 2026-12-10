@@ -2,3 +2,10 @@
 category app-startup GeckoViewStartup @mozilla.org/geckoview/startup;1 process=main
 category content-process-ready-for-script GeckoViewStartup @mozilla.org/geckoview/startup;1 process=content
 category profile-after-change GeckoViewStartup @mozilla.org/geckoview/startup;1 process=main
+
+# Process-wide tasks, run from profile-after-change.
+category browser-idle-startup moz-src:///security/manager/ssl/RemoteSecuritySettings.sys.mjs RemoteSecuritySettings.init
+category browser-idle-startup resource://gre/modules/Blocklist.sys.mjs Blocklist.loadExtensionBlocklist
+
+# Tasks that need the first GeckoView window, run from browser-delayed-startup-finished.
+category browser-first-window-ready resource://gre/modules/Blocklist.sys.mjs Blocklist.loadBlocklistAsync
