@@ -17,9 +17,11 @@ enum class PrincipalPrivacy : uint8_t { Private, NonPrivate };
 
 /**
  * We pass the principal through the MediaTrackGraph by wrapping it in a thread
- * safe nsMainThreadPtrHandle, since it cannot be used directly off the main
- * thread. We can compare two PrincipalHandles to each other on any thread, but
- * they can only be created and converted back to nsIPrincipal* on main thread.
+ * safe nsMainThreadPtrHandle. The holder is non-strict, so a handle can be
+ * used on any thread, and still releases the principal on the main thread.
+ * Whether an nsIPrincipal method may be called off the main thread is up to
+ * that method. Off the main thread, the nsIPrincipal a handle gives out stays
+ * alive only as long as some handle to it does.
  *
  * Each handle constructed from a principal has a unique generation id, and
  * handles are equal only if they share it. Two handles for the same principal
@@ -34,7 +36,8 @@ struct PrincipalHandle {
   explicit PrincipalHandle(std::nullptr_t) {}
   explicit PrincipalHandle(nsIPrincipal* aPrincipal)
       : mPrincipal(new nsMainThreadPtrHolder<nsIPrincipal>(
-            "PrincipalHandle::mPrincipal", aPrincipal)),
+            "PrincipalHandle::mPrincipal", aPrincipal,
+            /* aStrict = */ false)),
         mGenerationId(sNextGenerationId++) {}
 
   bool operator==(const PrincipalHandle& aOther) const {
@@ -59,7 +62,6 @@ struct PrincipalHandle {
 
 inline nsIPrincipal* GetPrincipalFromHandle(
     const PrincipalHandle& aPrincipalHandle) {
-  MOZ_ASSERT(NS_IsMainThread());
   return aPrincipalHandle.mPrincipal.get();
 }
 
