@@ -709,12 +709,33 @@ class JarWriter:
         self._contents = new_contents
 
 
+def _deflate_chunk(data, compress_level, zdict, finish):
+    """
+    Deflate ``data`` as a piece of a raw deflate stream. ``zdict`` is the
+    data that precedes it in the stream, which back references may point
+    into. The stream ends after this piece when ``finish`` is set, and
+    otherwise stays byte aligned so that the next piece can be appended.
+    """
+    kwargs = {"zdict": zdict} if zdict else {}
+    compressor = zlib.compressobj(compress_level, zlib.DEFLATED, -MAX_WBITS, **kwargs)
+    return compressor.compress(data) + compressor.flush(
+        zlib.Z_FINISH if finish else zlib.Z_SYNC_FLUSH
+    )
+
+
 class Deflater:
     """
     File-like interface to zlib compression. The data is actually not
     compressed unless the compressed form is smaller than the uncompressed
     data.
+
+    Data larger than ``CHUNK_SIZE`` is deflated in independent chunks, each
+    primed with the end of the previous one, so that the chunks can be
+    compressed in parallel (see ``start_compression``). The output doesn't
+    depend on whether they are.
     """
+
+    CHUNK_SIZE = 4 * 1024 * 1024
 
     def __init__(self, compress=True, compress_level=9):
         """
@@ -726,48 +747,64 @@ class Deflater:
             compress = JAR_DEFLATED
         elif compress is False:
             compress = JAR_STORED
+        assert compress in (JAR_DEFLATED, JAR_STORED)
         self.compress = compress
-        if compress == JAR_DEFLATED:
-            self._deflater = zlib.compressobj(compress_level, zlib.DEFLATED, -MAX_WBITS)
-            self._deflated = BytesIO()
-        else:
-            assert compress == JAR_STORED
-            self._deflater = None
+        self._compress_level = compress_level
+        self._pending_chunks = None
+        self._deflated = None
         self.crc32 = 0
 
     def write(self, data):
         """
         Append a buffer to the Deflater.
         """
+        if self._pending_chunks is not None or self._deflated is not None:
+            raise JarWriterError("Can't write after flush")
         if isinstance(data, memoryview):
             data = data.tobytes()
         if isinstance(data, str):
             data = data.encode()
         self._data.write(data)
-
-        if self.compress:
-            if self._deflater:
-                self._deflated.write(self._deflater.compress(data))
-            else:
-                raise JarWriterError("Can't write after flush")
-
         self.crc32 = zlib.crc32(data, self.crc32) & 0xFFFFFFFF
+
+    def _chunks(self):
+        data = memoryview(self._data.getvalue())
+        for start in range(0, max(len(data), 1), self.CHUNK_SIZE):
+            end = start + self.CHUNK_SIZE
+            yield (
+                data[start:end],
+                self._compress_level,
+                data[max(0, start - (1 << MAX_WBITS)) : start],
+                end >= len(data),
+            )
+
+    def start_compression(self, executor):
+        """
+        Start compressing the data written so far on the given
+        ``concurrent.futures.Executor``. Nothing can be written afterwards.
+        """
+        if self.compress and self._pending_chunks is None:
+            self._pending_chunks = [
+                executor.submit(_deflate_chunk, *chunk) for chunk in self._chunks()
+            ]
 
     def close(self):
         """
         Close the Deflater.
         """
         self._data.close()
-        if self.compress:
-            self._deflated.close()
 
     def _flush(self):
         """
-        Flush the underlying zlib compression object.
+        Finish compressing the data written to the Deflater.
         """
-        if self.compress and self._deflater:
-            self._deflated.write(self._deflater.flush())
-            self._deflater = None
+        if self.compress and self._deflated is None:
+            if self._pending_chunks is None:
+                chunks = [_deflate_chunk(*chunk) for chunk in self._chunks()]
+            else:
+                chunks = [f.result() for f in self._pending_chunks]
+                self._pending_chunks = None
+            self._deflated = b"".join(chunks)
 
     @property
     def compressed(self):
@@ -786,7 +823,7 @@ class Deflater:
         """
         if self.compress:
             self._flush()
-            return self._deflated.tell()
+            return len(self._deflated)
         return self.uncompressed_size
 
     @property
@@ -817,7 +854,7 @@ class Deflater:
         uncompressed data otherwise.
         """
         if self.compressed:
-            return self._deflated.getvalue()
+            return self._deflated
         return self._data.getvalue()
 
 
