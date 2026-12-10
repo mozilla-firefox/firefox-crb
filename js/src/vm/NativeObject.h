@@ -1462,6 +1462,22 @@ class NativeObject : public JSObject {
     return UndefinedValue();
   }
 
+  // Get or set the value of a sparse element that's a data property.
+  Value getSparseElement(SparseElementInfo elem) const {
+    MOZ_ASSERT(elem.isDataProperty());
+    return getSlot(elem.propMapInfo().slot());
+  }
+  void setSparseElement(SparseElementInfo elem, const Value& value) {
+    MOZ_ASSERT(elem.isDataProperty());
+    setSlot(elem.propMapInfo().slot(), value);
+  }
+
+  // Returns the GetterSetter for a sparse element that's an accessor property.
+  GetterSetter* getSparseElementGetterSetter(SparseElementInfo elem) const {
+    MOZ_ASSERT(elem.isAccessorProperty());
+    return getGetterSetter(elem.propMapInfo().slot());
+  }
+
   [[nodiscard]] bool setUniqueId(JSRuntime* runtime, uint64_t uid);
   inline bool hasUniqueId() const { return getSlotsHeader()->hasUniqueId(); }
   inline uint64_t uniqueId() const { return getSlotsHeader()->uniqueId(); }
