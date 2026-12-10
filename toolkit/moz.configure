@@ -1731,7 +1731,7 @@ with only_when("--enable-compile-environment"):
                     + ["-pie", "-o", path]
                     + extra_toolchain_flags
                     + linker_ldflags,
-                    wrapper=c_compiler.wrapper,
+                    wrapper=c_compiler.probe_wrapper,
                     onerror=lambda: None,
                 )
                 is not None
