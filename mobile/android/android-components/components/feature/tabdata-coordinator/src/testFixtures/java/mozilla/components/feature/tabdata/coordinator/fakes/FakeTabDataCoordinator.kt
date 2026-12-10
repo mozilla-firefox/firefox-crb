@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import mozilla.components.feature.tab.settings.data.TabSettings
 import mozilla.components.feature.tabdata.coordinator.TabDataCoordinator
+import mozilla.components.feature.tabdata.coordinator.data.TabCloseResult
 import mozilla.components.feature.tabdata.coordinator.data.TabsSnapshot
 
 /**
@@ -24,6 +25,9 @@ import mozilla.components.feature.tabdata.coordinator.data.TabsSnapshot
  * @property addNewTabToGroupIds The group IDs passed to [addNewTabToTabGroup], in call order.
  * @property openedTabGroupIds The group IDs passed to [openTabGroup] and [openTabGroups], in call order.
  * @property closedTabGroupIds The group IDs passed to [closeTabGroup] and [closeTabGroups], in call order.
+ * @property closeAllNormalTabsCalls The `includeInactiveTabs` values passed to [closeAllNormalTabs], in call order.
+ * @property closeTabsAndTabGroupsCalls The tab IDs and group IDs passed to [closeTabsAndTabGroups], in call order.
+ * @property undoneTabCloseResults The results passed to [undoTabClose], in call order.
  */
 class FakeTabDataCoordinator(
     initialTabsSnapshot: TabsSnapshot? = null,
@@ -42,6 +46,12 @@ class FakeTabDataCoordinator(
     val openedTabGroupIds = mutableListOf<String>()
 
     val closedTabGroupIds = mutableListOf<String>()
+
+    val closeAllNormalTabsCalls = mutableListOf<Boolean>()
+
+    val closeTabsAndTabGroupsCalls = mutableListOf<Pair<List<String>, List<String>>>()
+
+    val undoneTabCloseResults = mutableListOf<TabCloseResult>()
 
     override fun initialize() = Unit
 
@@ -92,6 +102,20 @@ class FakeTabDataCoordinator(
     override suspend fun closeTabGroups(tabGroupIds: List<String>) {
         closedTabGroupIds.addAll(tabGroupIds)
         updateTabGroupClosedState(tabGroupIds = tabGroupIds.toSet(), closed = true)
+    }
+
+    override fun closeAllNormalTabs(includeInactiveTabs: Boolean): TabCloseResult {
+        closeAllNormalTabsCalls.add(includeInactiveTabs)
+        return TabCloseResult()
+    }
+
+    override fun closeTabsAndTabGroups(tabIds: List<String>, tabGroupIds: List<String>): TabCloseResult {
+        closeTabsAndTabGroupsCalls.add(tabIds to tabGroupIds)
+        return TabCloseResult()
+    }
+
+    override fun undoTabClose(result: TabCloseResult) {
+        undoneTabCloseResults.add(result)
     }
 
     override suspend fun removeTabFromTabGroup(tabGroupId: String, tabId: String) = Unit
