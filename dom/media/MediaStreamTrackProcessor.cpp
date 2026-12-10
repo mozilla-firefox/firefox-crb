@@ -31,6 +31,7 @@
 #include "mozilla/dom/WorkerRef.h"
 #include "nsIGlobalObject.h"
 #include "nsIPrincipal.h"
+#include "nsITimer.h"
 #include "nsThreadUtils.h"
 
 namespace mozilla::dom {
@@ -119,9 +120,15 @@ class MediaStreamTrackProcessorConsumer final
 // where video data arrives. Owns [[queue]], since the track fills it off the
 // worker thread, where a VideoFrame cannot be built. TakeFrame builds one when
 // a read takes the frame.
+//
+// A frame arrives, for handleNewFrame, at its presentation time. A captured
+// media element sends frames ahead of theirs, which are held until then, as
+// the compositor holds them for a VideoOutput, so that script sees neither a
+// frame before the element shows it nor one withdrawn before it was due.
 class MediaStreamTrackProcessorListener final
     : public DirectMediaTrackListener {
-  // A frame in [[queue]]: what the worker needs to build a VideoFrame.
+  // A frame in [[queue]], or waiting for its presentation time: what the
+  // worker needs to build a VideoFrame.
   struct QueuedFrame {
     RefPtr<layers::Image> mImage;
     gfx::IntSize mIntrinsicSize;
@@ -133,9 +140,11 @@ class MediaStreamTrackProcessorListener final
 
  public:
   MediaStreamTrackProcessorListener(MediaStreamTrackProcessor* aProcessor,
-                                    uint16_t aMaxBufferSize)
+                                    uint16_t aMaxBufferSize,
+                                    nsISerialEventTarget* aTimerQueue)
       : mWorkerThread(GetCurrentSerialEventTarget()),
         mProcessor(aProcessor),
+        mTimerQueue(aTimerQueue),
         mMaxBufferSize(aMaxBufferSize),
         mMutex("MediaStreamTrackProcessorListener::mMutex") {
     MOZ_ASSERT(aProcessor);
@@ -164,13 +173,25 @@ class MediaStreamTrackProcessorListener final
   void Disconnect() {
     mWorkerThread.AssertOnCurrentThread();
     mProcessor = nullptr;
+    // Queued behind any RunTimer that might still arm mTimer. This fails only
+    // at shutdown, which cancels the timer anyway.
+    (void)mTimerQueue.Dispatch(NS_NewRunnableFunction(
+        "MediaStreamTrackProcessorListener::Disconnect", [self = RefPtr(this)] {
+          self->mTimerQueue.AssertOnCurrentThread();
+          if (self->mTimer) {
+            self->mTimer->Cancel();
+            self->mTimer = nullptr;
+          }
+        }));
     // Released outside mMutex, which QueueFrame takes under
     // SourceMediaTrack::mMutex.
     nsTArray<QueuedFrame> queue;
+    nsTArray<QueuedFrame> pending;
     {
       MutexAutoLock lock(mMutex);
       mDisconnected = true;
       queue = std::move(mQueue);
+      pending = std::move(mPending);
     }
   }
 
@@ -188,7 +209,12 @@ class MediaStreamTrackProcessorListener final
       Maybe<QueuedFrame> frame;
       TimeStamp epoch;
       {
+        // Released outside mMutex.
+        nsTArray<QueuedFrame> dropped;
         MutexAutoLock lock(mMutex);
+        // Frames that came due before this read was answered arrived before
+        // it, whether or not the timer has moved them yet.
+        QueueDueFrames(TimeStamp::Now(), &dropped);
         *aDiscardedFrames += std::exchange(mNewDiscardedFrames, 0);
         *aTotalFrames += std::exchange(mNewTotalFrames, 0);
         if (mQueue.IsEmpty()) {
@@ -217,10 +243,11 @@ class MediaStreamTrackProcessorListener final
   ~MediaStreamTrackProcessorListener() = default;
 
   // Called under SourceMediaTrack::mMutex on whichever thread appended to the
-  // track, so this must not block or re-enter the graph. Frames reach [[queue]]
-  // here rather than on the worker, so that a worker that is not running tasks
-  // cannot make them pile up past [[maxBufferSize]].
+  // track, so this must not block or re-enter the graph. Frames already due
+  // reach [[queue]] here rather than on the worker, so that a worker that is
+  // not running tasks cannot make them pile up past [[maxBufferSize]].
   void QueueFrame(TrackRate aRate, const VideoChunk& aChunk) {
+    const TimeStamp now = TimeStamp::Now();
     // "No video" for the chunk's duration is not a frame, and neither is the
     // bookkeeping for a late start of the track, which has no timestamp, as in
     // SourceMediaTrack::AddDirectListenerImpl.
@@ -237,28 +264,63 @@ class MediaStreamTrackProcessorListener final
               : Nothing(),
           aChunk.mFrame.GetForceBlack(), aChunk.GetPrincipalHandle()});
     }
-    if (!frame) {
-      return;
-    }
 
     // Released outside mMutex.
     nsTArray<QueuedFrame> dropped;
-    bool dispatch;
+    bool dispatchRead = false;
+    bool armTimer = false;
     {
       MutexAutoLock lock(mMutex);
       if (mDisconnected) {
         return;
       }
-      HandleNewFrame(std::move(*frame), &dropped);
-      dispatch = !mReadScheduled;
-      mReadScheduled = true;
+      // The pending frames that are due go first, as they are older.
+      bool queued = QueueDueFrames(now, &dropped);
+      // A timestamp moving backwards withdraws the frames sent ahead of it, as
+      // DecodedStream::ResetVideo does on pause and seek, and VideoOutput drops
+      // them too. Those that were due by now were not withdrawn. The others
+      // never arrived, so they are not counted. The marker is a null chunk, so
+      // this does not depend on the chunk being a frame.
+      if (!aChunk.mTimeStamp.IsNull()) {
+        if (!mLastTimeStamp.IsNull() && aChunk.mTimeStamp < mLastTimeStamp) {
+          dropped.AppendElements(std::move(mPending));
+        }
+        mLastTimeStamp = aChunk.mTimeStamp;
+      }
+      if (frame) {
+        if (frame->mTimeStamp <= now) {
+          MOZ_ASSERT(mPending.IsEmpty(),
+                     "The pending frames are older, so they were due too");
+          HandleNewFrame(std::move(*frame), &dropped);
+          queued = true;
+        } else {
+          mPending.AppendElement(std::move(*frame));
+          // mTimer is armed for the oldest pending frame, so only a new oldest
+          // one needs it rearmed.
+          armTimer = mPending.Length() == 1;
+        }
+      }
+      if (queued && !mReadScheduled) {
+        mReadScheduled = true;
+        dispatchRead = true;
+      }
     }
 
-    if (!dispatch) {
-      return;
+    if (dispatchRead) {
+      DispatchMaybeReadFrame();
     }
-    // This fails if the worker has gone away since the check above, leaving
-    // nothing to read the frames.
+    if (armTimer) {
+      // This fails only at shutdown, leaving the frame pending until a read
+      // takes it in.
+      (void)mTimerQueue.Dispatch(NS_NewRunnableFunction(
+          __func__, [self = RefPtr(this)] { self->RunTimer(); }));
+    }
+  }
+
+  // Step 4 of handleNewFrame, for frames that reached [[queue]] off the worker.
+  void DispatchMaybeReadFrame() {
+    // This fails if the worker has gone away, leaving nothing to read the
+    // frames.
     (void)mWorkerThread.Dispatch(
         NS_NewRunnableFunction(__func__,
                                [self = RefPtr(this)]()
@@ -292,7 +354,70 @@ class MediaStreamTrackProcessorListener final
     mQueue.AppendElement(std::move(aFrame));
   }
 
-  // Worker thread, from a task QueueFrame dispatched.
+  // HandleNewFrame for each pending frame whose presentation time is no later
+  // than aNow, oldest first. Returns whether any frame reached [[queue]].
+  bool QueueDueFrames(const TimeStamp& aNow, nsTArray<QueuedFrame>* aDropped)
+      MOZ_REQUIRES(mMutex) {
+    // Frames arrive in presentation order, as a timestamp moving backwards
+    // clears mPending, so the due ones are at its front.
+    size_t due = 0;
+    while (due < mPending.Length() && mPending[due].mTimeStamp <= aNow) {
+      HandleNewFrame(std::move(mPending[due]), aDropped);
+      ++due;
+    }
+    mPending.RemoveElementsAt(0, due);
+    return due > 0;
+  }
+
+  // mTimerQueue, from a task QueueFrame dispatched or from mTimer. Moves the
+  // frames that have come due into [[queue]] whatever the worker is doing, so
+  // that a worker that is not running tasks cannot make them pile up past
+  // [[maxBufferSize]], then arms mTimer for the oldest frame still pending.
+  void RunTimer() {
+    mTimerQueue.AssertOnCurrentThread();
+    TimeStamp nextDue;
+    bool dispatchRead = false;
+    {
+      // Released outside mMutex.
+      nsTArray<QueuedFrame> dropped;
+      MutexAutoLock lock(mMutex);
+      if (mDisconnected) {
+        return;
+      }
+      if (QueueDueFrames(TimeStamp::Now(), &dropped) && !mReadScheduled) {
+        mReadScheduled = true;
+        dispatchRead = true;
+      }
+      if (!mPending.IsEmpty()) {
+        nextDue = mPending[0].mTimeStamp;
+      }
+    }
+    if (dispatchRead) {
+      DispatchMaybeReadFrame();
+    }
+    if (nextDue.IsNull() || nextDue == mTimerDue) {
+      return;
+    }
+    if (mTimer) {
+      mTimer->Cancel();
+    }
+    // A timer that cannot be created leaves the frame pending until the next
+    // one arrives or a read takes it in.
+    mTimer = NS_NewTimerWithCallback(
+                 [self = RefPtr(this)](nsITimer*) {
+                   self->mTimerQueue.AssertOnCurrentThread();
+                   self->mTimerDue = TimeStamp();
+                   self->RunTimer();
+                 },
+                 std::max(nextDue - TimeStamp::Now(), TimeDuration()),
+                 nsITimer::TYPE_ONE_SHOT,
+                 "MediaStreamTrackProcessorListener::mTimer"_ns,
+                 mTimerQueue.GetEventTarget())
+                 .unwrapOr(nullptr);
+    mTimerDue = mTimer ? nextDue : TimeStamp();
+  }
+
+  // Worker thread, from a task QueueFrame or RunTimer dispatched.
   MOZ_CAN_RUN_SCRIPT void RunMaybeReadFrame() {
     mWorkerThread.AssertOnCurrentThread();
     {
@@ -304,7 +429,6 @@ class MediaStreamTrackProcessorListener final
     if (!mProcessor) {
       return;
     }
-    // Step 4 of handleNewFrame for any frame that reached [[queue]].
     const RefPtr<MediaStreamTrackProcessor> processor = mProcessor;
     processor->MaybeReadFrame();
   }
@@ -380,10 +504,14 @@ class MediaStreamTrackProcessorListener final
   const EventTargetCapability<nsISerialEventTarget> mWorkerThread;
   // Cleared by Disconnect() before the processor goes.
   MediaStreamTrackProcessor* mProcessor MOZ_GUARDED_BY(mWorkerThread);
+  // Where pending frames are moved into [[queue]] as they come due.
+  const EventTargetCapability<nsISerialEventTarget> mTimerQueue;
   const uint16_t mMaxBufferSize;
   Mutex mMutex;
   // [[queue]], oldest frame first.
   nsTArray<QueuedFrame> mQueue MOZ_GUARDED_BY(mMutex);
+  // Frames that have yet to reach their presentation time, oldest first.
+  nsTArray<QueuedFrame> mPending MOZ_GUARDED_BY(mMutex);
   // Whether a maybeReadFrame task is already on its way to the worker.
   bool mReadScheduled MOZ_GUARDED_BY(mMutex) = false;
   // Whether Disconnect() has run. Set on the worker, read by QueueFrame.
@@ -393,8 +521,15 @@ class MediaStreamTrackProcessorListener final
   uint64_t mNewTotalFrames MOZ_GUARDED_BY(mMutex) = 0;
   // The first frame's wall clock time, which is presentation time 0.
   TimeStamp mEpoch MOZ_GUARDED_BY(mMutex);
+  // The most recent chunk's wall clock time, to spot one moving backwards.
+  TimeStamp mLastTimeStamp MOZ_GUARDED_BY(mMutex);
   // Reused for every frame that has to be blacked.
   RefPtr<layers::Image> mBlackImage MOZ_GUARDED_BY(mWorkerThread);
+  // Runs RunTimer at mTimerDue, the presentation time of the oldest pending
+  // frame, which is null once it has fired. Cleared from Disconnect(), which
+  // breaks the cycle through its callback.
+  nsCOMPtr<nsITimer> mTimer MOZ_GUARDED_BY(mTimerQueue);
+  TimeStamp mTimerDue MOZ_GUARDED_BY(mTimerQueue);
 };
 
 NS_IMPL_CYCLE_COLLECTION_WRAPPERCACHE_CLASS(MediaStreamTrackProcessor)
@@ -542,7 +677,14 @@ void MediaStreamTrackProcessor::Init(JSContext* aCx, ErrorResult& aRv) {
 
   // Steps 5-12 do not cover connecting to the track; that is left to the UA,
   // as is disconnecting in processorClose step 2.
-  mListener = new MediaStreamTrackProcessorListener(this, mMaxBufferSize);
+  nsCOMPtr<nsISerialEventTarget> timerQueue;
+  if (NS_FAILED(NS_CreateBackgroundTaskQueue("MediaStreamTrackProcessor",
+                                             getter_AddRefs(timerQueue)))) {
+    aRv.ThrowInvalidStateError("Failed to create a task queue");
+    return;
+  }
+  mListener =
+      new MediaStreamTrackProcessorListener(this, mMaxBufferSize, timerQueue);
   mConsumer = std::make_unique<MediaStreamTrackProcessorConsumer>(this);
   mTrack->AddConsumer(mConsumer.get());
   mTrack->AddDirectListener(mListener);
