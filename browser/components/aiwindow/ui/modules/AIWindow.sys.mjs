@@ -971,9 +971,19 @@ export const AIWindow = {
       const newWin = await windowPromise;
 
       if (!isAuthorized) {
-        return this._authorizeAndToggleWindow(newWin, trigger, {
-          where: "current",
-        });
+        const authorizedNewWin = await this._authorizeAndToggleWindow(
+          newWin,
+          trigger,
+          { where: "current" }
+        );
+        if (
+          !authorizedNewWin &&
+          !newWin.closed &&
+          newWin.gBrowser.tabs.length === 1
+        ) {
+          newWin.close();
+        }
+        return authorizedNewWin;
       }
 
       // The new window already has the ai-window attribute; toggleAIWindow
