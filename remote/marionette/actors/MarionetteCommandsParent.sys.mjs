@@ -376,7 +376,7 @@ export class MarionetteCommandsParent extends JSWindowActorParent {
     }
 
     const rect = await this.sendQuery(
-      "MarionetteCommandsParent:getScreenshotRect",
+      "MarionetteCommandsParent:_getScreenshotParameters",
       {
         elem: webEl,
         full,
@@ -397,13 +397,12 @@ export class MarionetteCommandsParent extends JSWindowActorParent {
       : this.browsingContext.top;
 
     let canvas = await lazy.capture.canvas(
-      browsingContext.topChromeWindow,
       browsingContext,
       rect.x,
       rect.y,
       rect.width,
       rect.height,
-      { readback }
+      { devicePixelRatio: rect.devicePixelRatio, readback }
     );
 
     switch (format) {
