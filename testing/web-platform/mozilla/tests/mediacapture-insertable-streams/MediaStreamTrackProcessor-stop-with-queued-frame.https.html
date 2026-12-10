@@ -1,0 +1,59 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>MediaStreamTrackProcessor hands out no frame once its track is stopped</title>
+<link rel="help" href="https://w3c.github.io/mediacapture-transform/#processor-handling-interaction-with-track">
+<link rel="help" href="https://w3c.github.io/mediacapture-transform/#dom-mediastreamtrackprocessor-readable">
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/mediacapture-extensions/support/transfer-helper.js></script>
+<script>
+"use strict";
+
+// stop() ends the track at once, while the read below has only queued the task
+// that would answer it from the frame already in the queue.
+const WORKER_SCRIPT = TRACK_WORKER_SCRIPT + `
+  handlers.readAfterStop = async () => {
+    const processor = new MediaStreamTrackProcessor({track: self.track});
+    const reader = processor.readable.getReader();
+    // With no read pending, the first frame to arrive stays queued.
+    while (processor.totalFrames == 0) {
+      await new Promise(r => setTimeout(r, 0));
+    }
+
+    const pendingRead = reader.read();
+    self.track.stop();
+
+    const {value, done} = await pendingRead;
+    value?.close();
+    return done;
+  };
+
+  handlers.readableAfterClose = async () => {
+    const processor = new MediaStreamTrackProcessor({track: self.track});
+    self.track.stop();
+    // Lets the close that stop() queued run before readable is first used.
+    await new Promise(r => setTimeout(r, 0));
+    const {value, done} = await processor.readable.getReader().read();
+    value?.close();
+    return done;
+  };
+`;
+
+promise_test(async t => {
+  const worker = await createWorker(t, WORKER_SCRIPT);
+  const track = await getTrack(t, "video");
+  await callWorker(worker, {type: "receive", track}, [track]);
+  assert_true(await callWorker(worker, {type: "readAfterStop"}),
+              "the read pending at stop() settles as done");
+}, "A read pending when the track is stopped gets no queued frame");
+
+// readable is created with the processor rather than on first use, so that the
+// close when the track ends has a stream to close.
+promise_test(async t => {
+  const worker = await createWorker(t, WORKER_SCRIPT);
+  const track = await getTrack(t, "video");
+  await callWorker(worker, {type: "receive", track}, [track]);
+  assert_true(await callWorker(worker, {type: "readableAfterClose"}),
+              "a readable first used after the processor closed is done");
+}, "A readable first used after the track is stopped is closed");
+</script>

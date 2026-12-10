@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>MediaStreamTrackProcessor closes when its track ends before attaching to the graph</title>
+<link rel="help" href="https://w3c.github.io/mediacapture-transform/#processorclose">
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/mediacapture-extensions/support/transfer-helper.js></script>
+<script>
+"use strict";
+
+// A clone is given its graph track asynchronously, so a clone stopped in the
+// task that created it never had one. The processor's graph listener is never
+// registered in that case and cannot report the end, which has to come from
+// the track itself instead.
+const WORKER_SCRIPT = TRACK_WORKER_SCRIPT + `
+  handlers.readStoppedClone = async () => {
+    // Everything up to the first await is one task, so the worker cannot have
+    // processed the clone's graph track notification in between.
+    const clone = self.track.clone();
+    const reader =
+      new MediaStreamTrackProcessor({track: clone}).readable.getReader();
+    const pendingRead = reader.read();
+    clone.stop();
+
+    const {done} = await pendingRead;
+    await reader.closed;
+    return done;
+  };
+`;
+
+promise_test(async t => {
+  const worker = await createWorker(t, WORKER_SCRIPT);
+  const track = await getTrack(t, "video");
+  await callWorker(worker, {type: "receive", track}, [track]);
+  assert_true(await callWorker(worker, {type: "readStoppedClone"}),
+              "the pending read settles once the track has ended");
+}, "A processor whose track ends before it attaches to the graph still closes");
+</script>

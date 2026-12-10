@@ -1,0 +1,63 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>MediaStreamTrackProcessor closes when its track's source ends</title>
+<link rel="help" href="https://w3c.github.io/mediacapture-transform/#processor-handling-interaction-with-track">
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/common/media.js></script>
+<script src=/mediacapture-extensions/support/transfer-helper.js></script>
+<script>
+"use strict";
+
+const READER_WORKER_SCRIPT = TRACK_WORKER_SCRIPT + `
+  handlers.open = () => {
+    self.reader =
+      new MediaStreamTrackProcessor({track: self.track}).readable.getReader();
+  };
+  handlers.read = async () => {
+    const {value, done} = await self.reader.read();
+    if (done) {
+      throw new Error("Stream ended before a frame was produced");
+    }
+    value.close();
+  };
+  handlers.readUntilDone = async () => {
+    for (;;) {
+      const {value, done} = await self.reader.read();
+      if (done) {
+        return;
+      }
+      value.close();
+    }
+  };
+`;
+
+promise_test(async t => {
+  const worker = await createWorker(t, READER_WORKER_SCRIPT);
+  const video = document.createElement("video");
+  video.muted = true;
+  video.loop = true;
+  video.src = getVideoURI("/media/2x2-green");
+  document.body.appendChild(video);
+  t.add_cleanup(() => {
+    video.src = "";
+    video.remove();
+  });
+  await video.play();
+
+  const [track] = video.mozCaptureStream().getVideoTracks();
+  await callWorker(worker, {type: "receive", track}, [track]);
+  await callWorker(worker, {type: "open"});
+  await callWorker(worker, {type: "read"});
+
+  // A new load ends the tracks mozCaptureStream() handed out through their
+  // source, so the worker's track ends from the main thread rather than
+  // through a stop() in the worker.
+  const readsDone = callWorker(worker, {type: "readUntilDone"});
+  video.src = getVideoURI("/media/2x2-green") + "?switched";
+  await readsDone;
+
+  const {readyState} = await callWorker(worker, {type: "state"});
+  assert_equals(readyState, "ended", "the worker's track has ended");
+}, "A processor closes when its track's source ends while a read is pending");
+</script>

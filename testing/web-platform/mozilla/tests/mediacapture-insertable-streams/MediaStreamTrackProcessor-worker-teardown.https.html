@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>A worker holding a MediaStreamTrackProcessor is torn down without crashing or leaking</title>
+<link rel="help" href="https://w3c.github.io/mediacapture-transform/#track-processor">
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/mediacapture-extensions/support/transfer-helper.js></script>
+<script>
+"use strict";
+
+// The worker constructs a processor for a transferred track and never reads
+// from it, so the processor is still open when the worker is terminated.
+const WORKER_SCRIPT = TRACK_WORKER_SCRIPT + `
+  handlers.open = () => {
+    self.processor = new MediaStreamTrackProcessor({track: self.track});
+    return self.track.readyState;
+  };
+`;
+
+// Long enough that the graph is running and the track is producing when the
+// worker goes away, rather than the two racing at startup.
+const LIVE_MS = 500;
+
+// Cleanup terminates the worker while its track is still live. The assertion
+// only checks the setup; the teardown fails this through assertions, crashes
+// or leaks.
+promise_test(async t => {
+  const worker = await createWorker(t, WORKER_SCRIPT);
+  const track = await getTrack(t, "video");
+  await callWorker(worker, {type: "receive", track}, [track]);
+  const readyState = await callWorker(worker, {type: "open"});
+  assert_equals(readyState, "live", "the worker received a live track");
+  await new Promise(resolve => t.step_timeout(resolve, LIVE_MS));
+}, "Terminating a worker holding a processor for a live transferred track");
+</script>

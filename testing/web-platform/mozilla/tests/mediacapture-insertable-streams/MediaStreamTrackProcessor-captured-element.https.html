@@ -1,0 +1,247 @@
+<!doctype html>
+<meta charset=utf-8>
+<meta name="timeout" content="long">
+<title>MediaStreamTrackProcessor delivers a captured media element's frames as the element presents them</title>
+<link rel="help" href="https://w3c.github.io/mediacapture-transform/#handlenewframe">
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/common/media.js></script>
+<script src=/mediacapture-extensions/support/transfer-helper.js></script>
+<script>
+"use strict";
+
+// A captured media element sends its frames to the track ahead of their
+// presentation time, by however far its decoder runs ahead.
+
+// Notes when a frame is read, on a clock shared with the window, and its
+// timestamp in ms, which dueTime() maps to that clock.
+const FRAME_WORKER_SCRIPT = TRACK_WORKER_SCRIPT + `
+  function describe(frame) {
+    const description = {
+      width: frame.displayWidth,
+      time: performance.timeOrigin + performance.now(),
+      mediaTime: frame.timestamp / 1000,
+    };
+    frame.close();
+    return description;
+  }
+`;
+
+// Reads every frame as it arrives.
+const WORKER_SCRIPT = FRAME_WORKER_SCRIPT + `
+  handlers.open = () => {
+    const reader =
+      new MediaStreamTrackProcessor({track: self.track}).readable.getReader();
+    self.frames = [];
+    (async () => {
+      while (true) {
+        const {value, done} = await reader.read();
+        if (done) {
+          return;
+        }
+        self.frames.push(describe(value));
+      }
+    })();
+  };
+  handlers.waitForWidth = async ({width}) => {
+    while (!self.frames.some(f => f.width == width)) {
+      await new Promise(r => setTimeout(r, 0));
+    }
+  };
+  handlers.frames = () => self.frames;
+`;
+
+// Reads only when asked, so that [[queue]] holds a frame between reads.
+const READ_ON_DEMAND_WORKER_SCRIPT = FRAME_WORKER_SCRIPT + `
+  async function read() {
+    const {value, done} = await self.reader.read();
+    return done ? null : describe(value);
+  }
+  handlers.open = () => {
+    self.reader = new MediaStreamTrackProcessor({track: self.track})
+                      .readable.getReader();
+  };
+  handlers.read = read;
+  // Issues a read before occupying the event loop, so that the task answering
+  // it is queued ahead of any queued while frames come due during the block.
+  // The next read is issued as soon as the first is answered, ahead of those
+  // tasks too.
+  handlers.readThenBlock = async ({ms, nextMs}) => {
+    const first = read();
+    const deadline = performance.now() + ms;
+    while (performance.now() < deadline) {}
+    const taken = await first;
+    const next = await Promise.race(
+        [read(), new Promise(r => setTimeout(() => r(null), nextMs))]);
+    return {taken, next};
+  };
+`;
+
+// 400x300 for its first second or so, then 200x150.
+const VIDEO = "/media/400x300-red-resize-200x150-green";
+const NEW_WIDTH = 200;
+
+// How far a frame's arrival may stray from when the element presents it.
+// Covers timer and task latency. A software decoder runs ahead by
+// media.video-queue.default-size frames, 10, about 170 ms at this video's 60
+// frames a second, so a frame that is not held until it is due strays well
+// past this.
+const TOLERANCE_MS = 60;
+
+// Long enough for a frame that is due to reach both the element and the
+// worker.
+const SETTLE_MS = 300;
+
+// Longer than the decoder runs ahead, so that a withdrawn frame would have come
+// due by then.
+const AFTER_PAUSE_MS = 500;
+
+// How long past the end of the media the worker stays busy. Well over
+// TOLERANCE_MS, so that a frame due by the end is told apart from one due after
+// the worker is free again.
+const AFTER_END_MS = 500;
+
+async function capture(t, worker) {
+  const video = document.createElement("video");
+  video.muted = true;
+  video.src = getVideoURI(VIDEO);
+  document.body.appendChild(video);
+  t.add_cleanup(() => {
+    video.src = "";
+    video.remove();
+  });
+  // The element's presentation times, with the media time of each frame, on
+  // the same clock as the worker's.
+  const presented = [];
+  const onFrame = (now, metadata) => {
+    presented.push({
+      width: metadata.width,
+      mediaTime: metadata.mediaTime * 1000,
+      time: performance.timeOrigin + metadata.presentationTime,
+    });
+    video.requestVideoFrameCallback(onFrame);
+  };
+  video.requestVideoFrameCallback(onFrame);
+  await video.play();
+
+  const [track] = video.mozCaptureStream().getVideoTracks();
+  await callWorker(worker, {type: "receive", track}, [track]);
+  await callWorker(worker, {type: "open"});
+  return {video, presented};
+}
+
+// When the frame of an entry was due, on the clock shared with the worker.
+// Entries are the element's presentations or the frames the worker read, each
+// with when it happened and the frame's media time. The least delayed entry
+// pins media time to the clock most closely. An element's media time restarts
+// on a seek back, which only makes a later entry's offset larger.
+function dueTime(entries, entry) {
+  const offset = Math.min(...entries.map(e => e.time - e.mediaTime));
+  return offset + entry.mediaTime;
+}
+
+promise_test(async t => {
+  const worker = await createWorker(t, WORKER_SCRIPT);
+  const {presented} = await capture(t, worker);
+  await callWorker(worker, {type: "waitForWidth", width: NEW_WIDTH});
+  await new Promise(r => t.step_timeout(r, SETTLE_MS));
+
+  const firstPresented = presented.find(p => p.width == NEW_WIDTH);
+  assert_not_equals(firstPresented, undefined,
+                    "the element presented the resized frames");
+
+  const frames = await callWorker(worker, {type: "frames"});
+  const firstRead = frames.find(f => f.width == NEW_WIDTH);
+  assert_greater_than_equal(firstRead.time,
+                            dueTime(presented, firstPresented) - TOLERANCE_MS,
+                            "the first resized frame arrives when it is due");
+}, "A captured media element's frames do not arrive before it presents them");
+
+// Pausing stops the element presenting in the same step as it withdraws the
+// frames sent ahead, so the last frame it presents bounds the last that may
+// arrive. Comparing when the frames were due rather than when they were read
+// tells a withdrawn frame apart from one due before the pause and read late.
+promise_test(async t => {
+  const worker = await createWorker(t, WORKER_SCRIPT);
+  const {video, presented} = await capture(t, worker);
+  await callWorker(worker, {type: "waitForWidth", width: NEW_WIDTH});
+  // The element reports a presentation from a later main thread task.
+  while (!presented.some(p => p.width == NEW_WIDTH)) {
+    await new Promise(r => t.step_timeout(r, 0));
+  }
+
+  // Seeking back to where the frames are 400x300 tells the frames the pause
+  // withdrew apart from any the seek delivers.
+  video.pause();
+  video.currentTime = 0;
+  await new Promise(r => video.addEventListener("seeked", r, {once: true}));
+  await new Promise(r => t.step_timeout(r, AFTER_PAUSE_MS));
+
+  const lastPresented = presented.findLast(p => p.width == NEW_WIDTH);
+  assert_not_equals(lastPresented, undefined,
+                    "the element presented the resized frames");
+  const frames = await callWorker(worker, {type: "frames"});
+  const lastRead = frames.findLast(f => f.width == NEW_WIDTH);
+  assert_less_than_equal(dueTime(frames, lastRead),
+                         dueTime(presented, lastPresented) + TOLERANCE_MS,
+                         "no resized frame due after the last one the element " +
+                         "presented arrives");
+}, "The frames a captured media element withdraws on pause and seek never arrive");
+
+// At the end of the media nothing is sent after the frames sent ahead of it, so
+// only the processor itself can tell when they are due. Comparing when the last
+// frame read was due rather than when it was read tells the last frame apart
+// from an earlier one read late.
+promise_test(async t => {
+  const worker = await createWorker(t, WORKER_SCRIPT);
+  const {video, presented} = await capture(t, worker);
+  if (!video.ended) {
+    await new Promise(r => video.addEventListener("ended", r, {once: true}));
+  }
+  await new Promise(r => t.step_timeout(r, SETTLE_MS));
+
+  const lastPresented = presented.at(-1);
+  const frames = await callWorker(worker, {type: "frames"});
+  const lastRead = frames.at(-1);
+  assert_greater_than_equal(dueTime(frames, lastRead),
+                            dueTime(presented, lastPresented) - TOLERANCE_MS,
+                            "the frames up to the end of the media arrive");
+}, "The last frames of a captured media element arrive when they are due");
+
+// A read answered after the worker was busy while frames came due takes the
+// most recent of them, as they arrived before it was answered. At the end of
+// the media nothing is sent after the frames sent ahead of it to move them into
+// [[queue]] earlier.
+promise_test(async t => {
+  const worker = await createWorker(t, READ_ON_DEMAND_WORKER_SCRIPT);
+  const {video, presented} = await capture(t, worker);
+  // The second read waits for a frame to come due, so it is read on time and
+  // pins the timestamps to the clock.
+  const frames = [await callWorker(worker, {type: "read"}),
+                  await callWorker(worker, {type: "read"})];
+
+  const remainingMs = (video.duration - video.currentTime) * 1000;
+  const {taken, next} = await callWorker(worker, {
+    type: "readThenBlock",
+    ms: remainingMs + AFTER_END_MS,
+    nextMs: SETTLE_MS,
+  });
+  assert_not_equals(taken, null, "the read issued before the block settles " +
+                    "with a frame");
+  // Every frame was due before the read was answered, so it takes the last.
+  frames.push(taken);
+  assert_greater_than_equal(dueTime(frames, taken),
+                            dueTime(presented, presented.at(-1)) - TOLERANCE_MS,
+                            "the read answered after the end of the media " +
+                            "takes the last frame");
+  // Normally there is no frame left once the media has ended. One that was due
+  // before the first read was answered is one that read should have taken.
+  if (next) {
+    frames.push(next);
+    assert_greater_than_equal(dueTime(frames, next),
+                              taken.time - TOLERANCE_MS,
+                              "no frame read later was due before the read " +
+                              "ahead of it was answered");
+  }
+}, "A read answered after frames came due takes the most recent of them");
+</script>
