@@ -679,11 +679,33 @@ bool NativeObject::maybeDensifySparseElements(JSContext* cx,
   return NativeObject::densifySparseElements(cx, obj, newInitializedLength);
 }
 
+// RAII class for the sparse elements implementation. In debug builds this is
+// used to assert index keys are only added to the shape's property map by this
+// code.
+class MOZ_RAII AutoSparseElementsImpl {
+#ifdef DEBUG
+  JSContext* cx_;
+
+ public:
+  explicit AutoSparseElementsImpl(JSContext* cx) : cx_(cx) {
+    cx->inSparseElementsImpl++;
+  }
+  ~AutoSparseElementsImpl() {
+    MOZ_ASSERT(cx_->inSparseElementsImpl > 0);
+    cx_->inSparseElementsImpl--;
+  }
+#else
+ public:
+  explicit AutoSparseElementsImpl(JSContext* cx) {}
+#endif
+};
+
 /* static */
 bool NativeObject::addSparseElement(JSContext* cx, Handle<NativeObject*> obj,
                                     HandleId id, PropertyFlags flags,
                                     HandleValue value) {
   MOZ_ASSERT(IdIsIndex(id));
+  AutoSparseElementsImpl sparseImpl(cx);
 
   if (flags.isCustomDataProperty()) {
     MOZ_ASSERT(value.isUndefined());
@@ -704,6 +726,7 @@ bool NativeObject::changeSparseElement(JSContext* cx,
                                        PropertyFlags flags, HandleValue value) {
   MOZ_ASSERT(IdIsIndex(id));
   MOZ_ASSERT(obj->lookupSparseElementPure(id).isSome());
+  AutoSparseElementsImpl sparseImpl(cx);
 
   if (flags.isCustomDataProperty()) {
     MOZ_ASSERT(value.isUndefined());
@@ -723,6 +746,7 @@ bool NativeObject::removeSparseElement(JSContext* cx,
                                        Handle<NativeObject*> obj, HandleId id) {
   MOZ_ASSERT(IdIsIndex(id));
   MOZ_ASSERT(obj->lookupSparseElementPure(id).isSome());
+  AutoSparseElementsImpl sparseImpl(cx);
   return removeProperty(cx, obj, id);
 }
 
@@ -730,11 +754,12 @@ mozilla::Maybe<SparseElementInfo> NativeObject::lookupSparseElementPure(
     jsid id) {
   uint32_t index;
   MOZ_ALWAYS_TRUE(IdIsIndex(id, &index));
-  mozilla::Maybe<PropertyInfo> prop = lookupPure(id);
-  if (prop.isNothing()) {
+  uint32_t mapIndex;
+  PropMap* map = shape()->lookupPureWithSparseElements(id, &mapIndex);
+  if (!map) {
     return mozilla::Nothing();
   }
-  return mozilla::Some(SparseElementInfo(index, *prop));
+  return mozilla::Some(SparseElementInfo(index, map->getPropertyInfo(mapIndex)));
 }
 
 void SparseElementIter::settle() {
