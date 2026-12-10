@@ -20,6 +20,16 @@ EXTRA_COMPONENTS += [
     "nsUpdateService.manifest",
 ]
 
+GeneratedFile(
+    "updater_errors.stamp",
+    script="gen_updater_errors.py",
+    inputs=["common/updatererrors.h", "metrics.yaml", "UpdaterErrors.sys.mjs"],
+)
+
+MOZ_SRC_FILES += [
+    "UpdaterErrors.sys.mjs",
+]
+
 EXTRA_JS_MODULES += [
     "AppUpdater.sys.mjs",
     "UpdateListener.sys.mjs",
