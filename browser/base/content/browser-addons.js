@@ -1875,7 +1875,7 @@ var BrowserAddonUI = {
     // If the prompt is being used for ML model removal, use a body message
     let body = null;
     if (addon.type === "mlmodel") {
-      body = await lazy.l10n.formatValue("addon-mlmodel-removal-body");
+      body = await lazy.l10n.formatValue("addon-mlmodel-removal-body2");
     }
 
     let checkboxState = { value: false };

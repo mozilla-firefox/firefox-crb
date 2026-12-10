@@ -360,7 +360,7 @@
     <!-- Title for the block AI enhancements confirmation dialog -->
     <string name="ai_controls_block_dialog_title">Block AI enhancements?</string>
     <!-- Body text for the block AI enhancements confirmation dialog. %1$s is the name of the app (for example "Firefox"). -->
-    <string name="ai_controls_block_dialog_body">You won’t see new or current AI enhancements in %1$s, or pop-ups about them. Afterwards, you can unblock anything you want to keep using.\n\nBlocking also affects extensions that use AI provided by %1$s.</string>
+    <string name="ai_controls_block_dialog_body_2">You won’t see new or current AI enhancements in %1$s, or pop-ups about them. Afterwards, you can unblock anything you want to keep using.</string>
     <!-- Label shown above the list of features that will be blocked in the block AI dialog -->
     <string name="ai_controls_block_dialog_what_will_be_blocked">What will be blocked:</string>
     <!-- Cancel button text in the block AI enhancements confirmation dialog -->

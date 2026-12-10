@@ -304,7 +304,7 @@ private fun BlockAIDialog(
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 val appName = stringResource(R.string.app_name)
-                val bodyText = stringResource(R.string.ai_controls_block_dialog_body, appName, appName)
+                val bodyText = stringResource(R.string.ai_controls_block_dialog_body_2, appName)
                 val whatBlocked = stringResource(R.string.ai_controls_block_dialog_what_will_be_blocked)
 
                 Text(

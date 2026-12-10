@@ -2336,7 +2336,6 @@ preferences-ai-controls-block-confirmation-tab-group-suggestions = Tab group sug
 preferences-ai-controls-block-confirmation-key-points = Key points in link previews
 preferences-ai-controls-block-confirmation-sidebar-chatbot = Chatbot providers in sidebar
 preferences-ai-controls-block-confirmation-speech-recognition = Speech recognition
-preferences-ai-controls-block-confirmation-features-after = Blocking also affects extensions that use AI provided by { -brand-short-name }.
 
 preferences-ai-controls-block-confirmation-cancel =
     .label = Cancel

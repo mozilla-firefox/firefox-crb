@@ -17,7 +17,7 @@ export class MLModelListIntro extends MozLitElement {
         rel="stylesheet"
       />
       <header>
-        <p data-l10n-id="mlmodel-description">
+        <p data-l10n-id="mlmodel-description2">
           <a
             data-l10n-name="learn-more"
             is="moz-support-link"

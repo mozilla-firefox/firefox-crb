@@ -241,9 +241,6 @@ class BlockAiConfirmationDialog extends MozLitElement {
             ></li>`
           : nothing}
       </ul>
-      <p
-        data-l10n-id="preferences-ai-controls-block-confirmation-features-after"
-      ></p>
       <a is="moz-support-link" support-page="firefox-ai-controls"></a>
     `;
   }
