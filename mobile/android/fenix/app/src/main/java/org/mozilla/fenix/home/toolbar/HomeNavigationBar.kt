@@ -48,17 +48,17 @@ class HomeNavigationBar(
                 }
             }
         val hasBottomStrip = remember { settings.shouldShowTabStripAtBottom || settings.shouldShowTabGroupsStrip }
-        val isKeyboardVisible =
-            if (hideWhenKeyboardShown) {
-                val keyboardState by keyboardAsState()
-                keyboardState == KeyboardState.Opened
-            } else {
-                false
-            }
+        val keyboardState by keyboardAsState()
 
         val isPrivateMode = browsingModeManager.mode.isPrivate
 
-        if (uiState.displayState.navigationActions.isNotEmpty() && !isKeyboardVisible) {
+        if (uiState.displayState.navigationActions.isEmpty()) return
+
+        CollapseOnSearch(isSearching = uiState.isEditMode()) { isInSearchTransition ->
+            if (hideWhenKeyboardShown && !isInSearchTransition && keyboardState == KeyboardState.Opened) {
+                return@CollapseOnSearch
+            }
+
             FirefoxTheme {
                 val colors = MaterialTheme.colorScheme
                 MaterialTheme(
