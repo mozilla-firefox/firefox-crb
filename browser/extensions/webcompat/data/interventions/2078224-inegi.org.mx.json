@@ -1,0 +1,22 @@
+{
+  "label": "inegi.org.mx",
+  "bugs": {
+    "2078224": {
+      "issue": "broken-map",
+      "matches": ["*://www.inegi.org.mx/app/mapa/denue/*"]
+    }
+  },
+  "interventions": [
+    {
+      "platforms": ["all"],
+      "replace_string_in_request": [
+        {
+          "find": "<script async src=\"/lib/jquery/jquery-1\\.11\\.2\\.min\\.js\">",
+          "replace": "<script src=\"/lib/jquery/jquery-1.11.2.min.js\">",
+          "types": ["main_frame"],
+          "urls": ["*://www.inegi.org.mx/app/mapa/denue/*"]
+        }
+      ]
+    }
+  ]
+}
