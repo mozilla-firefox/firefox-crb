@@ -9,6 +9,7 @@ import android.content.res.Configuration;
 import android.graphics.Matrix;
 import android.graphics.RectF;
 import android.media.AudioManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -846,6 +847,23 @@ import org.mozilla.gecko.util.ThreadUtils;
     }
 
     return true;
+  }
+
+  @Override
+  public boolean deleteSurroundingText(final int beforeLength, final int afterLength) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+      // Before Android 11, BaseInputConnection doesn't check whether the selection is valid.
+      final Editable editable = getEditable();
+      if (editable == null) {
+        return false;
+      }
+      final int startSelection = Selection.getSelectionStart(editable);
+      final int endSelection = Selection.getSelectionEnd(editable);
+      if (startSelection < 0 || endSelection < 0) {
+        return false;
+      }
+    }
+    return super.deleteSurroundingText(beforeLength, afterLength);
   }
 
   @Override // SessionTextInput.EditableListener
