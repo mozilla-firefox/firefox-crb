@@ -516,8 +516,11 @@ static bool SerializeJSONObject(JSContext* cx, HandleObject obj,
                                             &prop)) {
         return false;
       }
-      MOZ_ASSERT(prop.isNativeProperty() &&
-                 prop.propertyInfo().isDataDescriptor());
+      MOZ_ASSERT_IF(prop.isNativeProperty(),
+                    prop.propertyInfo().isDataDescriptor());
+      MOZ_ASSERT_IF(prop.isSparseElement(),
+                    prop.sparseElement().isDataDescriptor());
+      MOZ_ASSERT(prop.isNativeProperty() || prop.isSparseElement());
     }
 #endif  // DEBUG
     objValue = ObjectValue(*obj);
