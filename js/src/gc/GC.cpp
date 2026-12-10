@@ -311,7 +311,9 @@ constexpr uint32_t gc::slotsToAllocKindBytes[] = {
     /*  4 */ sizeof(JSObject_Slots4), sizeof(JSObject_Slots6), sizeof(JSObject_Slots6), sizeof(JSObject_Slots8),
     /*  8 */ sizeof(JSObject_Slots8), sizeof(JSObject_Slots12), sizeof(JSObject_Slots12), sizeof(JSObject_Slots12),
     /* 12 */ sizeof(JSObject_Slots12), sizeof(JSObject_Slots16), sizeof(JSObject_Slots16), sizeof(JSObject_Slots16),
-    /* 16 */ sizeof(JSObject_Slots16)
+    /* 16 */ sizeof(JSObject_Slots16), sizeof(JSObject_Slots24), sizeof(JSObject_Slots24), sizeof(JSObject_Slots24),
+    /* 20 */ sizeof(JSObject_Slots24), sizeof(JSObject_Slots24), sizeof(JSObject_Slots24), sizeof(JSObject_Slots24),
+    /* 24 */ sizeof(JSObject_Slots24)
     // clang-format on
 };
 

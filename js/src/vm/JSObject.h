@@ -599,10 +599,10 @@ class JSObject
   // Maximum size in bytes of a JSObject.
 #ifdef JS_64BIT
   static constexpr size_t MAX_BYTE_SIZE =
-      3 * sizeof(void*) + 16 * sizeof(JS::Value);
+      3 * sizeof(void*) + 24 * sizeof(JS::Value);
 #else
   static constexpr size_t MAX_BYTE_SIZE =
-      4 * sizeof(void*) + 16 * sizeof(JS::Value);
+      4 * sizeof(void*) + 24 * sizeof(JS::Value);
 #endif
 
   JSObject(const JSObject& other) = delete;
@@ -777,6 +777,10 @@ struct JSObject_Slots12 : JSObject {
 struct JSObject_Slots16 : JSObject {
   void* data[2];
   js::Value fslots[16];
+};
+struct JSObject_Slots24 : JSObject {
+  void* data[2];
+  js::Value fslots[24];
 };
 
 /* static */

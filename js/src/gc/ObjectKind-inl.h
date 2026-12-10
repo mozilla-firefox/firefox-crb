@@ -22,7 +22,9 @@ inline constexpr AllocKind slotsToThingKind[] = {
     /*  4 */ AllocKind::OBJECT4,  AllocKind::OBJECT6,  AllocKind::OBJECT6,  AllocKind::OBJECT8,
     /*  8 */ AllocKind::OBJECT8,  AllocKind::OBJECT12, AllocKind::OBJECT12, AllocKind::OBJECT12,
     /* 12 */ AllocKind::OBJECT12, AllocKind::OBJECT16, AllocKind::OBJECT16, AllocKind::OBJECT16,
-    /* 16 */ AllocKind::OBJECT16
+    /* 16 */ AllocKind::OBJECT16, AllocKind::OBJECT24, AllocKind::OBJECT24, AllocKind::OBJECT24,
+    /* 20 */ AllocKind::OBJECT24, AllocKind::OBJECT24, AllocKind::OBJECT24, AllocKind::OBJECT24,
+    /* 24 */ AllocKind::OBJECT24
     // clang-format on
 };
 
@@ -33,7 +35,7 @@ static constexpr uint32_t MaxGCObjectFixedSlots = std::size(slotsToThingKind);
 /* Get the best kind to use when making an object with the given slot count. */
 static constexpr AllocKind GetGCObjectKind(size_t numSlots) {
   if (numSlots >= std::size(slotsToThingKind)) {
-    return AllocKind::OBJECT16;
+    return AllocKind::OBJECT24;
   }
   return slotsToThingKind[numSlots];
 }
@@ -126,6 +128,10 @@ static constexpr size_t GetGCKindSlots(AllocKind thingKind) {
     case AllocKind::OBJECT16_FOREGROUND:
     case AllocKind::OBJECT16_BACKGROUND:
       return 16;
+    case AllocKind::OBJECT24:
+    case AllocKind::OBJECT24_FOREGROUND:
+    case AllocKind::OBJECT24_BACKGROUND:
+      return 24;
     default:
       MOZ_CRASH("Bad object alloc kind");
   }

@@ -763,7 +763,11 @@ static constexpr AllocKinds UpdatePhaseTwo{AllocKind::FUNCTION,
                                            AllocKind::ARRAYBUFFER16,
                                            AllocKind::OBJECT16,
                                            AllocKind::OBJECT16_FOREGROUND,
-                                           AllocKind::OBJECT16_BACKGROUND};
+                                           AllocKind::OBJECT16_BACKGROUND,
+                                           AllocKind::ARRAYBUFFER24,
+                                           AllocKind::OBJECT24,
+                                           AllocKind::OBJECT24_FOREGROUND,
+                                           AllocKind::OBJECT24_BACKGROUND};
 
 void GCRuntime::updateAllCellPointers(MovingTracer* trc, Zone* zone) {
   updateCellPointers(zone, UpdatePhaseOne);

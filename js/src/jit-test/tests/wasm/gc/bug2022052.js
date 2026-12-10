@@ -8,6 +8,8 @@ const mod = new WebAssembly.Module(wasmTextToBinary(`(module
     (field i64) (field i64) (field i64) (field i64) (field i64)
     (field i64) (field i64) (field i64) (field i64) (field i64)
     (field i64) (field i64) (field i64) (field i64) (field i64)
+    (field i64) (field i64) (field i64) (field i64) (field i64)
+    (field i64) (field i64) (field i64) (field i64) (field i64)
   ))
   (global (ref null $s) (struct.new_default $s))
 )`));

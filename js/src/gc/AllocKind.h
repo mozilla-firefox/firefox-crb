@@ -83,7 +83,11 @@ namespace gc {
     D(ARRAYBUFFER16,       Object,       JSObject,              JSObject_Slots16,      Background, true,   true) \
     D(OBJECT16,            Object,       JSObject,              JSObject_Slots16,      None,       true,   true) \
     D(OBJECT16_FOREGROUND, Object,       JSObject,              JSObject_Slots16,      Foreground, true,   true) \
-    D(OBJECT16_BACKGROUND, Object,       JSObject,              JSObject_Slots16,      Background, true,   true)
+    D(OBJECT16_BACKGROUND, Object,       JSObject,              JSObject_Slots16,      Background, true,   true) \
+    D(ARRAYBUFFER24,       Object,       JSObject,              JSObject_Slots24,      Background, true,   true) \
+    D(OBJECT24,            Object,       JSObject,              JSObject_Slots24,      None,       true,   true) \
+    D(OBJECT24_FOREGROUND, Object,       JSObject,              JSObject_Slots24,      Foreground, true,   true) \
+    D(OBJECT24_BACKGROUND, Object,       JSObject,              JSObject_Slots24,      Background, true,   true)
 
 #define FOR_EACH_NONOBJECT_NONNURSERY_ALLOCKIND(D) \
  /* AllocKind              TraceKind     TypeName               SizedType              Finalize    Nursery Compact */ \

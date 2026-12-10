@@ -67,18 +67,21 @@ struct EmptyObjectSlots : public ObjectSlots {
       : ObjectSlots(0, dictionarySlotSpan, NoUniqueIdInSharedEmptySlots) {}
 };
 
-static constexpr EmptyObjectSlots emptyObjectSlotsHeaders[17] = {
+static constexpr EmptyObjectSlots emptyObjectSlotsHeaders[25] = {
     EmptyObjectSlots(0),  EmptyObjectSlots(1),  EmptyObjectSlots(2),
     EmptyObjectSlots(3),  EmptyObjectSlots(4),  EmptyObjectSlots(5),
     EmptyObjectSlots(6),  EmptyObjectSlots(7),  EmptyObjectSlots(8),
     EmptyObjectSlots(9),  EmptyObjectSlots(10), EmptyObjectSlots(11),
     EmptyObjectSlots(12), EmptyObjectSlots(13), EmptyObjectSlots(14),
-    EmptyObjectSlots(15), EmptyObjectSlots(16)};
+    EmptyObjectSlots(15), EmptyObjectSlots(16), EmptyObjectSlots(17),
+    EmptyObjectSlots(18), EmptyObjectSlots(19), EmptyObjectSlots(20),
+    EmptyObjectSlots(21), EmptyObjectSlots(22), EmptyObjectSlots(23),
+    EmptyObjectSlots(24)};
 
 static_assert(std::size(emptyObjectSlotsHeaders) ==
               NativeObject::MAX_FIXED_SLOTS + 1);
 
-MOZ_RUNINIT HeapSlot* const js::emptyObjectSlotsForDictionaryObject[17] = {
+MOZ_RUNINIT HeapSlot* const js::emptyObjectSlotsForDictionaryObject[25] = {
     emptyObjectSlotsHeaders[0].slots(),  emptyObjectSlotsHeaders[1].slots(),
     emptyObjectSlotsHeaders[2].slots(),  emptyObjectSlotsHeaders[3].slots(),
     emptyObjectSlotsHeaders[4].slots(),  emptyObjectSlotsHeaders[5].slots(),
@@ -87,7 +90,11 @@ MOZ_RUNINIT HeapSlot* const js::emptyObjectSlotsForDictionaryObject[17] = {
     emptyObjectSlotsHeaders[10].slots(), emptyObjectSlotsHeaders[11].slots(),
     emptyObjectSlotsHeaders[12].slots(), emptyObjectSlotsHeaders[13].slots(),
     emptyObjectSlotsHeaders[14].slots(), emptyObjectSlotsHeaders[15].slots(),
-    emptyObjectSlotsHeaders[16].slots()};
+    emptyObjectSlotsHeaders[16].slots(), emptyObjectSlotsHeaders[17].slots(),
+    emptyObjectSlotsHeaders[18].slots(), emptyObjectSlotsHeaders[19].slots(),
+    emptyObjectSlotsHeaders[20].slots(), emptyObjectSlotsHeaders[21].slots(),
+    emptyObjectSlotsHeaders[22].slots(), emptyObjectSlotsHeaders[23].slots(),
+    emptyObjectSlotsHeaders[24].slots()};
 
 static_assert(std::size(emptyObjectSlotsForDictionaryObject) ==
               NativeObject::MAX_FIXED_SLOTS + 1);

@@ -4,10 +4,10 @@
 
 const byteLengths = [
   // Byte lengths applicable for inline storage
-  0, 1, 4, 16, 32, 64, 96,
+  0, 1, 4, 16, 32, 64, 96, 128, 160,
 
   // Too large for inline storage
-  128, 1024,
+  192, 1024,
 ];
 
 // Most values in |byteLengths| are powers-of-two. Add +1/-1 to test for

@@ -2228,7 +2228,11 @@ static constexpr js::gc::AllocKind GetArrayBufferGCObjectKind(size_t numSlots) {
   if (numSlots <= 12) {
     return js::gc::AllocKind::ARRAYBUFFER12;
   }
-  return js::gc::AllocKind::ARRAYBUFFER16;
+  if (numSlots <= 16) {
+    return js::gc::AllocKind::ARRAYBUFFER16;
+  }
+  static_assert(NativeObject::MAX_FIXED_SLOTS == 24);
+  return js::gc::AllocKind::ARRAYBUFFER24;
 }
 
 template <class ArrayBufferType>
@@ -2238,7 +2242,8 @@ static ArrayBufferType* NewArrayBufferObject(JSContext* cx, HandleObject proto_,
              allocKind == gc::AllocKind::ARRAYBUFFER6 ||
              allocKind == gc::AllocKind::ARRAYBUFFER8 ||
              allocKind == gc::AllocKind::ARRAYBUFFER12 ||
-             allocKind == gc::AllocKind::ARRAYBUFFER16);
+             allocKind == gc::AllocKind::ARRAYBUFFER16 ||
+             allocKind == gc::AllocKind::ARRAYBUFFER24);
 
   static_assert(std::is_same_v<ArrayBufferType, FixedLengthArrayBufferObject> ||
                 std::is_same_v<ArrayBufferType, ResizableArrayBufferObject> ||

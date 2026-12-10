@@ -71,6 +71,7 @@ enum class PlainObjectSlotsKind {
   Slots8,
   Slots12,
   Slots16,
+  Slots24,
   Limit
 };
 
@@ -91,6 +92,8 @@ static PlainObjectSlotsKind PlainObjectSlotsKindFromAllocKind(
       return PlainObjectSlotsKind::Slots12;
     case gc::AllocKind::OBJECT16:
       return PlainObjectSlotsKind::Slots16;
+    case gc::AllocKind::OBJECT24:
+      return PlainObjectSlotsKind::Slots24;
     default:
       break;
   }

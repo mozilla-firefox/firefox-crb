@@ -95,9 +95,9 @@ namespace js::wasm {
 const size_t WasmStructObject_Size_ASSUMED = 16;
 
 #ifdef JS_64BIT
-const size_t WasmStructObject_MaxInlineBytes_ASSUMED = 136;
+const size_t WasmStructObject_MaxInlineBytes_ASSUMED = 200;
 #else
-const size_t WasmStructObject_MaxInlineBytes_ASSUMED = 128;
+const size_t WasmStructObject_MaxInlineBytes_ASSUMED = 192;
 #endif
 
 //=========================================================================
@@ -178,7 +178,7 @@ class BitVector {
  private:
   // This controls how many chunks we are prepared to look back in order to
   // find an allocation.  See comments at its use points below.
-  static const uint32_t LookbackLimit = 24;
+  static const uint32_t LookbackLimit = 32;
   // See comment on ::addMoreChunks.
   static_assert(LookbackLimit > (2 * 3));
   // For the same reason, the LookbackLimit needs to cover an area at least as

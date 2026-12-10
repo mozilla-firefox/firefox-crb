@@ -26,11 +26,27 @@ const wat = `
       (field (mut i64))
       (field (mut i64))
       (field (mut i64))
+      (field (mut i64))
+      (field (mut i64))
+      (field (mut i64))
+      (field (mut i64))
+      (field (mut i64))
+      (field (mut i64))
+      (field (mut i64))
+      (field (mut i64))
       (field (mut eqref)))))
 
   (func $main
-    (struct.set $S 18
+    (struct.set $S 26
       (struct.new $S
+        (i64.const 0)
+        (i64.const 0)
+        (i64.const 0)
+        (i64.const 0)
+        (i64.const 0)
+        (i64.const 0)
+        (i64.const 0)
+        (i64.const 0)
         (i64.const 0)
         (i64.const 0)
         (i64.const 0)
@@ -87,6 +103,13 @@ wasmEvalText(`
       (field (mut i64))
       (field (mut i64))
       (field (mut i64))
+      (field (mut i64))
+      (field (mut i64))
+      (field (mut i64))
+      (field (mut i64))
+      (field (mut i64))
+      (field (mut i64))
+      (field (mut i64))
       (field (mut i64)))))
   
   (func $main
@@ -96,6 +119,13 @@ wasmEvalText(`
     (; create an outline object and acquire multiple views to it ;)
     (struct.new $outline
           (i64.const 0xFF)
+          (i64.const 0)
+          (i64.const 0)
+          (i64.const 0)
+          (i64.const 0)
+          (i64.const 0)
+          (i64.const 0)
+          (i64.const 0)
           (i64.const 0)
           (i64.const 0)
           (i64.const 0)

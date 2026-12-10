@@ -629,6 +629,8 @@ assertErrorMessage(() => new WebAssembly.Module(bad),
                       (field i64) (field i64) (field i64) (field i64)
                       (field i64) (field i64) (field i64) (field i64)
                       (field i64) (field i64) (field i64) (field i64)
+                      (field i64) (field i64) (field i64) (field i64)
+                      (field i64) (field i64) (field i64) (field i64)
                       ;; Out-of-line storage (or maybe it starts earlier, but
                       ;; definitely not after this point).
                       (field $OOLnonref (mut i64)) (field $OOLref (mut eqref)))
@@ -640,6 +642,8 @@ assertErrorMessage(() => new WebAssembly.Module(bad),
            (i64.const 3)    (i64.const 4)   (i64.const 5)   (i64.const 6)
            (i64.const 7)    (i64.const 8)   (i64.const 9)   (i64.const 10)
            (i64.const 11)   (i64.const 12)  (i64.const 13)  (i64.const 14)
+           (i64.const 15)   (i64.const 16)  (i64.const 17)  (i64.const 18)
+           (i64.const 19)   (i64.const 20)  (i64.const 21)  (i64.const 22)
            (i64.const 4321) (ref.null $meh))
        )
        ;; Write to an OOL field, then an IL field, then to an OOL field, so
@@ -649,17 +653,17 @@ assertErrorMessage(() => new WebAssembly.Module(bad),
        (func (export "threeSetsNonReffy") (param eqref)
          (local (ref $hasOOL))
          (local.set 1 (ref.as_non_null (ref.cast (ref null $hasOOL) (local.get 0))))
-         (struct.set $hasOOL 16 (local.get 1) (i64.const 1337)) ;; set $OOLnonref
+         (struct.set $hasOOL 24 (local.get 1) (i64.const 1337)) ;; set $OOLnonref
          (struct.set $hasOOL 2  (local.get 1) (i64.const 7331)) ;; set $ILnonref
-         (struct.set $hasOOL 16 (local.get 1) (i64.const 9009)) ;; set $OOLnonref
+         (struct.set $hasOOL 24 (local.get 1) (i64.const 9009)) ;; set $OOLnonref
        )
        ;; and the same for ref fields.
        (func (export "threeSetsReffy") (param eqref)
          (local (ref $hasOOL))
          (local.set 1 (ref.as_non_null (ref.cast (ref null $hasOOL) (local.get 0))))
-         (struct.set $hasOOL 17 (local.get 1) (ref.null $meh)) ;; set $OOLref
+         (struct.set $hasOOL 25 (local.get 1) (ref.null $meh)) ;; set $OOLref
          (struct.set $hasOOL 3  (local.get 1) (ref.null $meh)) ;; set $ILref
-         (struct.set $hasOOL 17 (local.get 1) (ref.null $meh)) ;; set $OOLref
+         (struct.set $hasOOL 25 (local.get 1) (ref.null $meh)) ;; set $OOLref
        )
      )`;
     let exports = wasmEvalText(txt).exports;

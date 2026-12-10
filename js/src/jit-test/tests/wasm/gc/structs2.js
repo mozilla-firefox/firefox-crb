@@ -13,11 +13,13 @@
     let txt =
     `(module
         (type $hasOOL (struct
-                      ;; In-line storage; 16 fields that preserve 16-alignment
+                      ;; In-line storage; 24 fields that preserve 16-alignment
                       (field i64) (field i64) (field i64) (field i64) ;; 32
                       (field i64) (field i64) (field i64) (field i64) ;; 64
                       (field i64) (field i64) (field i64) (field i64) ;; 96
                       (field i64) (field i64) (field i64) (field i64) ;; 128
+                      (field i64) (field i64) (field i64) (field i64) ;; 160
+                      (field i64) (field i64) (field i64) (field i64) ;; 192
                       ;; Out-of-line storage (or maybe it starts earlier, but
                       ;; definitely not after this point).  16 bytes on the
                       ;; basis that StructLayout::close will round the requested
@@ -44,6 +46,10 @@
                       (local.get $filler) (local.get $filler)
                       (local.get $filler) (local.get $filler)
                       (local.get $filler) (local.get $filler)
+                      (local.get $filler) (local.get $filler)
+                      (local.get $filler) (local.get $filler)
+                      (local.get $filler) (local.get $filler)
+                      (local.get $filler) (local.get $filler)
                       (local.get $interesting) (local.get $interesting)
                       (local.get $interesting) (local.get $interesting)
                       (local.get $interesting) (local.get $interesting)
@@ -61,7 +67,7 @@
     // writes are too large, but those will only be visible if we're running
     // on ASan or Valgrind.  In any case, add a fake data dependency below, so
     // that the construction of the object can't (so easily) be optimised away.
-    assertEq(wasmGcReadField(obj8, 0) + BigInt(wasmGcReadField(obj8, 31)), 0x12ACn); // == 0x1234 + 0x78
+    assertEq(wasmGcReadField(obj8, 0) + BigInt(wasmGcReadField(obj8, 39)), 0x12ACn); // == 0x1234 + 0x78
 }
 
 // And exactly the same, except for 16 bit fields.
@@ -74,12 +80,18 @@
                       (field i64) (field i64) (field i64) (field i64) ;; 64
                       (field i64) (field i64) (field i64) (field i64) ;; 96
                       (field i64) (field i64) (field i64) (field i64) ;; 128
+                      (field i64) (field i64) (field i64) (field i64) ;; 160
+                      (field i64) (field i64) (field i64) (field i64) ;; 192
                       (field i16) (field i16) (field i16) (field i16)
                       (field i16) (field i16) (field i16) (field i16))
         )
         (func (export "build16")
               (param $filler i64) (param $interesting i32) (result eqref)
           (struct.new $hasOOL
+                      (local.get $filler) (local.get $filler)
+                      (local.get $filler) (local.get $filler)
+                      (local.get $filler) (local.get $filler)
+                      (local.get $filler) (local.get $filler)
                       (local.get $filler) (local.get $filler)
                       (local.get $filler) (local.get $filler)
                       (local.get $filler) (local.get $filler)
@@ -97,7 +109,7 @@
      )`;
     let exports = wasmEvalText(txt).exports;
     let obj16 = exports.build16(0x4321n, 0x7865);
-    assertEq(wasmGcReadField(obj16, 0) + BigInt(wasmGcReadField(obj16, 23)), 0xBB86n); // == 0x4321 + 0x7865
+    assertEq(wasmGcReadField(obj16, 0) + BigInt(wasmGcReadField(obj16, 31)), 0xBB86n); // == 0x4321 + 0x7865
 }
 
 // Test that 8-bit field writes do not overwrite adjacent fields.

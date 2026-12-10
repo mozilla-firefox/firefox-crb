@@ -126,9 +126,10 @@ BitVector::Result BitVector::allocate(uint32_t size, uint32_t firstChunk,
   MOZ_ASSERT(lastChunkPlus1 <= chunks_.length());
 
   // We don't want to re-scan the entire vector every search; that's
-  // expensive (quadratic).  Instead just re-scan the last 24 chunks and
-  // accept that we'll miss out on the opportunity to use alignment holes
-  // more than 192 bytes back from the current "fill point" for the struct.
+  // expensive (quadratic).  Instead just re-scan the last LookbackLimit
+  // chunks and accept that we'll miss out on the opportunity to use alignment
+  // holes more than LookbackLimit * 8 bytes back from the current "fill point"
+  // for the struct.
   if (lastChunkPlus1 - firstChunk > LookbackLimit) {
     firstChunk = lastChunkPlus1 - LookbackLimit;
   }

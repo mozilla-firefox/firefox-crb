@@ -35,7 +35,7 @@ inline size_t NumNativeObjectFixedSlots(Shape* shape) {
 struct Object {
   shadow::Shape* shape;
 
-  static constexpr size_t MAX_FIXED_SLOTS = 16;
+  static constexpr size_t MAX_FIXED_SLOTS = 24;
 };
 
 /**

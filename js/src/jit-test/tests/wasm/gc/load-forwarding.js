@@ -47,7 +47,7 @@ function forEachAliasPair(f) {
 // data pointer, which is expected to be loaded only once.
 const layouts = [
   { pad: "", padArgs: "", f: 0, dataLoads: 0 },
-  { pad: "(field i32)".repeat(40), padArgs: "(i32.const 0)".repeat(40), f: 40,
+  { pad: "(field i32)".repeat(60), padArgs: "(i32.const 0)".repeat(60), f: 60,
     dataLoads: 1 },
 ];
 
@@ -178,7 +178,7 @@ forEachAliasPair((A, B) => {
 // inline field must not be merged with a load of the OOL field, and a store to
 // the inline field must not be forwarded to a load of the OOL field.
 {
-  const n = 20;
+  const n = 30;
   let funcs = "";
   for (let k = 1; k < n; k++) {
     funcs += `

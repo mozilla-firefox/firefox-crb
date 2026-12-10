@@ -26,11 +26,11 @@ gcparam("minNurseryBytes", 4 * 1024 * 1024);
 gcparam("maxNurseryBytes", 4 * 1024 * 1024);
 gcparam("semispaceNurseryEnabled", 0);
 
-// Array: 80 i16 elements -> storageBytes = 168 bytes (8 header + 160 data).
-// This is OOL (exceeds WasmArrayObject_MaxInlineBytes ~96-112) but within
+// Array: 112 i16 elements -> storageBytes = 232 bytes (8 header + 224 data).
+// This is OOL (exceeds WasmArrayObject_MaxInlineBytes, 176 on 64-bit) but within
 // MaxNurseryTrailerSize (256), so buffer is nursery-allocated.
 // Value: 0x100 (non-Latin1) forces char16_t string (no deflation to Latin1).
-var ARRAY_ELEMS = 80;
+var ARRAY_ELEMS = 112;
 // Substring length 10: fits JSThinInlineString for char16_t (max ~12 chars).
 // The inline path allocates the cell first (can GC), then PodCopy from source.
 var STR_LEN = 10;
