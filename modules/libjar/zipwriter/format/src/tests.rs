@@ -17,12 +17,21 @@ const MOD_TIME: ModTime = ModTime {
 };
 
 /// An in-memory file where only the pages that have been written to take up
-/// space, so that entries can be laid out without storing their data.
+/// space, so that archives larger than 4 GiB can be laid out cheaply.
 #[derive(Default)]
 struct SparseFile {
     pages: HashMap<u64, Vec<u8>>,
     len: u64,
     pos: u64,
+}
+
+impl SparseFile {
+    fn contents(&mut self) -> Vec<u8> {
+        let mut data = Vec::new();
+        self.seek(SeekFrom::Start(0)).unwrap();
+        self.read_to_end(&mut data).unwrap();
+        data
+    }
 }
 
 impl Read for SparseFile {
@@ -86,6 +95,7 @@ impl Archive {
         header.crc = crc;
         header.usize = size;
         header.csize = size;
+        header.local_zip64 = header.sizes_need_zip64();
         self.file.seek(SeekFrom::Start(offset)).unwrap();
         header.write_file_header(&mut self.file).unwrap();
         self.file.write_all(data).unwrap();
@@ -117,17 +127,27 @@ impl Archive {
     }
 }
 
+fn contains(haystack: &[u8], needle: u32) -> bool {
+    haystack
+        .windows(4)
+        .any(|window| window == needle.to_le_bytes())
+}
+
 #[test]
 fn classic_archive() {
     let mut archive = Archive::default();
     archive.add("hello.txt", b"hello", 5, HELLO_CRC);
     archive.finish(b"comment");
+    let contents = archive.file.contents();
+    assert!(!contains(&contents, 0x06064b50), "No ZIP64 record");
+    assert!(!contains(&contents, 0x07064b50), "No ZIP64 locator");
 
     let (directory, headers) = archive.read_back();
     assert_eq!(directory.entries, 1);
     assert_eq!(directory.comment, b"comment");
     assert_eq!(headers[0].name, b"hello.txt");
     assert_eq!(headers[0].extended_mod_time(), Some(MOD_TIME.unix_seconds));
+    assert!(headers[0].extra_field(0x0001).is_none());
 
     let mut zip = zip::ZipArchive::new(archive.file).unwrap();
     let mut data = String::new();
@@ -136,41 +156,85 @@ fn classic_archive() {
 }
 
 #[test]
-fn classic_limits() {
-    let too_large = |result: io::Result<u64>| {
-        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::FileTooLarge);
-    };
-    let attrs = zip_attrs(PERMISSIONS_FILE, ATTRS_FILE);
-    let mut header = Header::new(b"big.bin", MOD_TIME, attrs, MAX_SIZE).unwrap();
-    header.usize = MAX_SIZE;
-    header.csize = MAX_SIZE;
-    header.write_file_header(&mut io::sink()).unwrap();
-    header.write_cds_header(&mut io::sink()).unwrap();
-    for (usize, csize, offset) in [
-        (FOUR_GIB - 1, 0, 0),
-        (0, FOUR_GIB - 1, 0),
-        (0, 0, FOUR_GIB - 1),
-    ] {
-        header.usize = usize;
-        header.csize = csize;
-        header.offset = offset;
-        too_large(header.write_cds_header(&mut io::sink()));
-    }
+fn entries_past_4gib() {
+    let big = 5 * (1 << 30);
+    let mut archive = Archive::default();
+    archive.add("big.bin", &[], big, 0);
+    archive.add("after.txt", b"hello", 5, HELLO_CRC);
+    archive.finish(b"comment");
+    let after = archive.headers[1].offset;
+    assert!(after > FOUR_GIB);
 
-    write_end_of_directory(&mut io::sink(), MAX_ENTRIES, MAX_SIZE, MAX_SIZE, b"").unwrap();
-    for (count, cd_offset, cd_size) in [
-        (MAX_ENTRIES + 1, 0, 0),
-        (0, MAX_SIZE + 1, 0),
-        (0, 0, MAX_SIZE + 1),
-    ] {
-        too_large(write_end_of_directory(
-            &mut io::sink(),
-            count,
-            cd_offset,
-            cd_size,
-            b"",
-        ));
+    let (directory, headers) = archive.read_back();
+    assert_eq!(directory.entries, 2);
+    assert_eq!(
+        directory.cds_offset,
+        after + archive.headers[1].file_header_len() + 5
+    );
+    assert_eq!(directory.comment, b"comment");
+    assert_eq!(headers[0].offset, 0);
+    assert_eq!(headers[0].usize, big);
+    assert_eq!(headers[0].csize, big);
+    assert_eq!(headers[1].offset, after);
+    assert_eq!(headers[1].usize, 5);
+    assert!(
+        headers[1].extra_field(0x0001).is_none(),
+        "ZIP64 field is stripped"
+    );
+
+    // An independent implementation must agree.
+    let mut zip = zip::ZipArchive::new(archive.file).unwrap();
+    assert_eq!(zip.len(), 2);
+    let entry = zip.by_index_raw(0).unwrap();
+    assert_eq!(entry.name(), "big.bin");
+    assert_eq!(entry.size(), big);
+    assert_eq!(entry.compressed_size(), big);
+    assert_eq!(entry.header_start(), 0);
+    drop(entry);
+    let mut entry = zip.by_index(1).unwrap();
+    assert_eq!(entry.name(), "after.txt");
+    assert_eq!(entry.header_start(), after);
+    let mut data = String::new();
+    entry.read_to_string(&mut data).unwrap();
+    assert_eq!(data, "hello");
+}
+
+#[test]
+fn many_entries() {
+    const COUNT: usize = 0x10005;
+    let mut archive = Archive::default();
+    for i in 0..COUNT {
+        archive.add(&format!("d{i}/"), &[], 0, 0);
     }
+    archive.finish(b"");
+
+    let (directory, headers) = archive.read_back();
+    assert_eq!(directory.entries, COUNT as u64);
+    assert_eq!(headers.len(), COUNT);
+    assert_eq!(
+        headers[COUNT - 1].name,
+        format!("d{}/", COUNT - 1).as_bytes()
+    );
+
+    let zip = zip::ZipArchive::new(archive.file).unwrap();
+    assert_eq!(zip.len(), COUNT);
+}
+
+#[test]
+fn load_local_zip64_extra() {
+    let mut archive = Archive::default();
+    archive.add("big.bin", &[], FOUR_GIB, 0);
+    archive.finish(b"");
+    let written_extra = archive.headers[0].local_extra.clone();
+    let written_len = archive.headers[0].file_header_len();
+    let (_, mut headers) = archive.read_back();
+    let header = &mut headers[0];
+    assert!(header.local_extra.is_none());
+
+    header.load_local_extra(&mut archive.file).unwrap();
+    assert!(header.local_zip64);
+    assert_eq!(header.local_extra, written_extra);
+    assert_eq!(header.file_header_len(), written_len);
 }
 
 #[test]
@@ -184,6 +248,107 @@ fn load_corrupt_local_header() {
     let (_, mut headers) = archive.read_back();
     let error = headers[0].load_local_extra(&mut archive.file).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+}
+
+#[test]
+fn large_sizes_without_room() {
+    let attrs = zip_attrs(PERMISSIONS_FILE, ATTRS_FILE);
+    let mut header = Header::new(b"big.bin", MOD_TIME, attrs, 0).unwrap();
+    header.usize = FOUR_GIB;
+    header.csize = FOUR_GIB;
+    let error = header.write_file_header(&mut Vec::<u8>::new()).unwrap_err();
+    assert_eq!(
+        error.kind(),
+        io::ErrorKind::InvalidInput,
+        "Sizes never wrap"
+    );
+}
+
+/// Builds an archive that needs ZIP64 end of central directory records, and
+/// returns it with the offsets of its ZIP64 record and locator.
+fn zip64_archive() -> (Archive, u64, u64) {
+    let mut archive = Archive::default();
+    archive.add("big.bin", &[], FOUR_GIB, 0);
+    archive.add("after.txt", b"hello", 5, HELLO_CRC);
+    archive.finish(b"");
+    let locator = archive.file.len - 22 - 20;
+    (archive, locator - 56, locator)
+}
+
+fn read_directory_error(archive: &mut Archive) -> io::ErrorKind {
+    let size = archive.file.len;
+    read_directory(&mut archive.file, size)
+        .err()
+        .unwrap()
+        .kind()
+}
+
+#[test]
+fn zip64_record_past_locator() {
+    let (mut archive, _, locator) = zip64_archive();
+    archive.file.seek(SeekFrom::Start(locator + 8)).unwrap();
+    archive.file.write_all(&locator.to_le_bytes()).unwrap();
+    assert_eq!(
+        read_directory_error(&mut archive),
+        io::ErrorKind::InvalidData
+    );
+}
+
+#[test]
+fn zip64_directory_past_record() {
+    let (mut archive, record, _) = zip64_archive();
+    archive.file.seek(SeekFrom::Start(record + 48)).unwrap();
+    archive
+        .file
+        .write_all(&(i64::MAX as u64).to_le_bytes())
+        .unwrap();
+    assert_eq!(
+        read_directory_error(&mut archive),
+        io::ErrorKind::InvalidData
+    );
+}
+
+#[test]
+fn zip64_too_many_entries() {
+    let (mut archive, record, _) = zip64_archive();
+    archive.file.seek(SeekFrom::Start(record + 32)).unwrap();
+    archive.file.write_all(&u64::MAX.to_le_bytes()).unwrap();
+    assert_eq!(
+        read_directory_error(&mut archive),
+        io::ErrorKind::InvalidData
+    );
+}
+
+#[test]
+fn classic_directory_past_end() {
+    let mut archive = Archive::default();
+    archive.add("hello.txt", b"hello", 5, HELLO_CRC);
+    archive.finish(b"");
+    let eocd = archive.file.len - 22;
+    archive.file.seek(SeekFrom::Start(eocd + 16)).unwrap();
+    archive
+        .file
+        .write_all(&0xfff0_0000u32.to_le_bytes())
+        .unwrap();
+    assert_eq!(
+        read_directory_error(&mut archive),
+        io::ErrorKind::InvalidData
+    );
+}
+
+// A classic archive can end with bytes that look like a ZIP64 locator.
+#[test]
+fn classic_archive_with_locator_signature() {
+    let mut archive = Archive::default();
+    archive.add("hello.txt", b"hello", 5, HELLO_CRC);
+    let mut comment = 0x07064b50u32.to_le_bytes().to_vec();
+    comment.resize(20, 0xff);
+    archive.headers[0].comment = comment.clone();
+    archive.finish(b"");
+
+    let (directory, headers) = archive.read_back();
+    assert_eq!(directory.entries, 1);
+    assert_eq!(headers[0].comment, comment);
 }
 
 #[test]

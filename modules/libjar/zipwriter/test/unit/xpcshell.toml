@@ -44,9 +44,6 @@ head = "head_zipwriter.js head_archive.js"
 
 ["test_bug717061.js"]
 
-["test_classic_limits.js"]
-head = "head_zipwriter.js head_archive.js"
-
 ["test_createempty.js"]
 
 ["test_deflatedata.js"]
@@ -70,6 +67,26 @@ run-if = ["os == 'linux'"]
 ["test_writeonly.js"]
 head = "head_zipwriter.js head_archive.js"
 skip-if = ["os == 'win'"]
+
+["test_zip64.js"]
+head = "head_zipwriter.js head_archive.js"
+
+["test_zip64_large_entries.js"]
+head = "head_zipwriter.js head_archive.js"
+# Relies on sparse files to avoid writing several GiB to disk.
+skip-if = [
+  "os == 'win'",
+  "os == 'android'",
+]
+requesttimeoutfactor = 4
+
+["test_zip64_offsets.js"]
+head = "head_zipwriter.js head_archive.js"
+# Relies on sparse files to avoid writing several GiB to disk.
+skip-if = [
+  "os == 'win'",
+  "os == 'android'",
+]
 
 ["test_zipcomment.js"]
 
