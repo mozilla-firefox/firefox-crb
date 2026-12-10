@@ -1324,14 +1324,20 @@ static bool ChangeProperty(JSContext* cx, Handle<NativeObject*> obj,
 
   // If we're redefining a getter/setter property but the getter and setter
   // objects are still the same, use the existing GetterSetter.
+  GetterSetter* current = nullptr;
   if (existing->isNativeProperty()) {
     PropertyInfo prop = existing->propertyInfo();
     if (prop.isAccessorProperty()) {
-      GetterSetter* current = obj->getGetterSetter(prop);
-      if (current->getter() == getter && current->setter() == setter) {
-        gs = current;
-      }
+      current = obj->getGetterSetter(prop);
     }
+  } else if (existing->isSparseElement()) {
+    SparseElementInfo elem = existing->sparseElement();
+    if (elem.isAccessorProperty()) {
+      current = obj->getSparseElementGetterSetter(elem);
+    }
+  }
+  if (current && current->getter() == getter && current->setter() == setter) {
+    gs = current;
   }
 
   if (!gs) {
@@ -1352,6 +1358,14 @@ static bool ChangeProperty(JSContext* cx, Handle<NativeObject*> obj,
     Watchtower::watchPropertyValueChange<AllowGC::CanGC>(
         cx, obj, id, value, existing->propertyInfo());
     obj->setSlot(*slotOut, value);
+    return true;
+  }
+
+  if (existing->isSparseElement()) {
+    if (!NativeObject::changeProperty(cx, obj, id, flags, slotOut)) {
+      return false;
+    }
+    obj->setSlot(*slotOut, PrivateGCThingValue(gs));
     return true;
   }
 
@@ -1396,7 +1410,8 @@ static MOZ_ALWAYS_INLINE bool AddOrChangeProperty(
   } else {
     static_assert(AddOrChange == IsAddOrChange::Change);
     MOZ_ASSERT(existing);
-    MOZ_ASSERT(existing->isNativeProperty() || existing->isDenseElement());
+    MOZ_ASSERT(existing->isNativeProperty() || existing->isSparseElement() ||
+               existing->isDenseElement());
   }
 #endif
 
@@ -1471,6 +1486,11 @@ static MOZ_ALWAYS_INLINE bool AddOrChangeProperty(
         Watchtower::watchPropertyValueChange<AllowGC::CanGC>(
             cx, obj, id, desc.value(), existing->propertyInfo());
         obj->setSlot(slot, desc.value());
+      } else if (existing->isSparseElement()) {
+        if (!NativeObject::changeProperty(cx, obj, id, flags, &slot)) {
+          return false;
+        }
+        obj->setSlot(slot, desc.value());
       } else {
         if (!NativeObject::addProperty(cx, obj, id, flags, &slot)) {
           return false;
@@ -1544,6 +1564,9 @@ static bool IsAccessorDescriptor(const PropertyResult& prop) {
   if (prop.isNativeProperty()) {
     return prop.propertyInfo().isAccessorProperty();
   }
+  if (prop.isSparseElement()) {
+    return prop.sparseElement().isAccessorProperty();
+  }
 
   MOZ_ASSERT(prop.isDenseElement() || prop.isTypedArrayElement());
   return false;
@@ -1551,6 +1574,15 @@ static bool IsAccessorDescriptor(const PropertyResult& prop) {
 
 static bool IsDataDescriptor(const PropertyResult& prop) {
   return !IsAccessorDescriptor(prop);
+}
+
+static GetterSetter* GetExistingGetterSetter(NativeObject* obj,
+                                             const PropertyResult& prop) {
+  MOZ_ASSERT(IsAccessorDescriptor(prop));
+  if (prop.isSparseElement()) {
+    return obj->getSparseElementGetterSetter(prop.sparseElement());
+  }
+  return obj->getGetterSetter(prop.propertyInfo());
 }
 
 static bool GetCustomDataProperty(JSContext* cx, HandleObject obj, HandleId id,
@@ -1566,6 +1598,15 @@ static bool GetExistingDataProperty(JSContext* cx, Handle<NativeObject*> obj,
   if (prop.isTypedArrayElement()) {
     size_t idx = prop.typedArrayElementIndex();
     return obj->as<TypedArrayObject>().getElement<CanGC>(cx, idx, vp);
+  }
+  if (prop.isSparseElement()) {
+    SparseElementInfo elem = prop.sparseElement();
+    if (elem.isDataProperty()) {
+      vp.set(obj->getSparseElement(elem));
+      return true;
+    }
+    MOZ_RELEASE_ASSERT(elem.isCustomDataProperty());
+    return GetCustomDataProperty(cx, obj, id, vp);
   }
 
   PropertyInfo propInfo = prop.propertyInfo();
@@ -1622,17 +1663,18 @@ static bool DefinePropertyIsRedundant(JSContext* cx, Handle<NativeObject*> obj,
     if (prop.isNativeProperty() && prop.propertyInfo().isCustomDataProperty()) {
       return true;
     }
+    if (prop.isSparseElement() && prop.sparseElement().isCustomDataProperty()) {
+      return true;
+    }
   } else if (desc.isAccessorDescriptor()) {
-    if (!prop.isNativeProperty()) {
+    if (!IsAccessorDescriptor(prop)) {
       return true;
     }
-    PropertyInfo propInfo = prop.propertyInfo();
-    if (desc.hasGetter() && (!propInfo.isAccessorProperty() ||
-                             desc.getter() != obj->getGetter(propInfo))) {
+    GetterSetter* gs = GetExistingGetterSetter(obj, prop);
+    if (desc.hasGetter() && desc.getter() != gs->getter()) {
       return true;
     }
-    if (desc.hasSetter() && (!propInfo.isAccessorProperty() ||
-                             desc.setter() != obj->getSetter(propInfo))) {
+    if (desc.hasSetter() && desc.setter() != gs->setter()) {
       return true;
     }
   }
@@ -1852,15 +1894,13 @@ bool js::NativeDefineProperty(JSContext* cx, Handle<NativeObject*> obj,
   } else if (desc.isAccessorDescriptor()) {
     // Fill in desc.[[Get]] and desc.[[Set]] from shape.
     if (IsAccessorDescriptor(prop)) {
-      PropertyInfo propInfo = prop.propertyInfo();
-      MOZ_ASSERT(propInfo.isAccessorProperty());
       MOZ_ASSERT(desc.isAccessorDescriptor());
-
+      GetterSetter* gs = GetExistingGetterSetter(obj, prop);
       if (!desc.hasGetter()) {
-        desc.setGetter(obj->getGetter(propInfo));
+        desc.setGetter(gs->getter());
       }
       if (!desc.hasSetter()) {
-        desc.setSetter(obj->getSetter(propInfo));
+        desc.setSetter(gs->setter());
       }
     } else {
       if (!desc.hasGetter()) {
@@ -1887,9 +1927,9 @@ bool js::NativeDefineProperty(JSContext* cx, Handle<NativeObject*> obj,
       desc.setValue(currentValue);
       desc.setWritable(attrs.writable());
     } else {
-      PropertyInfo propInfo = prop.propertyInfo();
-      desc.setGetter(obj->getGetter(propInfo));
-      desc.setSetter(obj->getSetter(propInfo));
+      GetterSetter* gs = GetExistingGetterSetter(obj, prop);
+      desc.setGetter(gs->getter());
+      desc.setSetter(gs->setter());
     }
   }
   desc.assertComplete();
@@ -2142,11 +2182,10 @@ bool js::NativeGetOwnPropertyDescriptor(
     return true;
   }
 
-  if (prop.isNativeProperty() && prop.propertyInfo().isAccessorProperty()) {
-    PropertyInfo propInfo = prop.propertyInfo();
+  if (IsAccessorDescriptor(prop)) {
+    GetterSetter* gs = GetExistingGetterSetter(obj, prop);
     desc.set(mozilla::Some(PropertyDescriptor::Accessor(
-        obj->getGetter(propInfo), obj->getSetter(propInfo),
-        propInfo.propAttributes())));
+        gs->getter(), gs->setter(), GetPropertyAttributes(obj, prop))));
     return true;
   }
 
@@ -2223,6 +2262,39 @@ static MOZ_ALWAYS_INLINE bool GetExistingProperty(
     return false;
   } else {
     return CallGetter(cx, obj, receiver, id, prop, vp);
+  }
+}
+
+template <AllowGC allowGC>
+static MOZ_ALWAYS_INLINE bool GetExistingSparseElement(
+    JSContext* cx, typename MaybeRooted<Value, allowGC>::HandleType receiver,
+    typename MaybeRooted<NativeObject*, allowGC>::HandleType obj,
+    typename MaybeRooted<jsid, allowGC>::HandleType id, SparseElementInfo elem,
+    typename MaybeRooted<Value, allowGC>::MutableHandleType vp) {
+  if (elem.isDataProperty()) {
+    vp.set(obj->getSparseElement(elem));
+    return true;
+  }
+
+  vp.setUndefined();
+
+  JSObject* getter = nullptr;
+  if (elem.isAccessorProperty()) {
+    getter = obj->getSparseElementGetterSetter(elem)->getter();
+    if (!getter) {
+      return true;
+    }
+  }
+
+  if constexpr (!allowGC) {
+    return false;
+  } else {
+    if (!getter) {
+      MOZ_ASSERT(elem.isCustomDataProperty());
+      return GetCustomDataProperty(cx, obj, id, vp);
+    }
+    RootedValue getterValue(cx, ObjectValue(*getter));
+    return js::CallGetter(cx, receiver, getterValue, vp);
   }
 }
 
@@ -2363,6 +2435,10 @@ static MOZ_ALWAYS_INLINE bool NativeGetPropertyInline(
         size_t idx = prop.typedArrayElementIndex();
         auto* tarr = &pobj->template as<TypedArrayObject>();
         return tarr->template getElement<allowGC>(cx, idx, vp);
+      }
+      if (prop.isSparseElement()) {
+        return GetExistingSparseElement<allowGC>(cx, receiver, pobj, id,
+                                                 prop.sparseElement(), vp);
       }
 
       return GetExistingProperty<allowGC>(cx, receiver, pobj, id,
@@ -2683,6 +2759,25 @@ static bool SetDenseElement(JSContext* cx, Handle<NativeObject*> obj,
  * It is necessary to pass both id and prop because prop could be an implicit
  * dense or typed array element (i.e. not actually a pointer to a Shape).
  */
+// Steps 4-7 of OrdinarySetWithOwnDescriptor for accessor properties.
+static bool CallExistingSetter(JSContext* cx, JSObject* setterObject,
+                               HandleValue v, HandleValue receiver,
+                               ObjectOpResult& result) {
+  // Step 5.
+  if (!setterObject) {
+    return result.fail(JSMSG_GETTER_ONLY);
+  }
+
+  // Step 6.
+  RootedValue setter(cx, ObjectValue(*setterObject));
+  if (!js::CallSetter(cx, receiver, setter, v)) {
+    return false;
+  }
+
+  // Step 7.
+  return result.succeed();
+}
+
 static bool SetExistingProperty(JSContext* cx, HandleId id, HandleValue v,
                                 HandleValue receiver,
                                 Handle<NativeObject*> pobj,
@@ -2735,6 +2830,33 @@ static bool SetExistingProperty(JSContext* cx, HandleId id, HandleValue v,
     return SetPropertyByDefining(cx, id, v, receiver, result);
   }
 
+  // Steps 2-7 for sparse elements.
+  if (prop.isSparseElement()) {
+    SparseElementInfo elem = prop.sparseElement();
+    if (elem.isDataDescriptor()) {
+      // Step 2.a.
+      if (!elem.writable()) {
+        return result.fail(JSMSG_READ_ONLY);
+      }
+
+      // Pure optimization for the common case.
+      if (receiver.isObject() && pobj == &receiver.toObject()) {
+        if (elem.isCustomDataProperty()) {
+          return SetCustomDataProperty(cx, pobj, id, v, result);
+        }
+        pobj->setSparseElement(elem, v);
+        return result.succeed();
+      }
+
+      // Steps 2.b-e.
+      return SetPropertyByDefining(cx, id, v, receiver, result);
+    }
+
+    // Steps 3-7.
+    JSObject* setter = pobj->getSparseElementGetterSetter(elem)->setter();
+    return CallExistingSetter(cx, setter, v, receiver, result);
+  }
+
   // Step 2 for all other properties.
   PropertyInfo propInfo = prop.propertyInfo();
   if (propInfo.isDataDescriptor()) {
@@ -2761,22 +2883,9 @@ static bool SetExistingProperty(JSContext* cx, HandleId id, HandleValue v,
   // Step 3.
   MOZ_ASSERT(propInfo.isAccessorProperty());
 
-  // Step 4.
-  JSObject* setterObject = pobj->getSetter(propInfo);
-
-  // Step 5.
-  if (!setterObject) {
-    return result.fail(JSMSG_GETTER_ONLY);
-  }
-
-  // Step 6.
-  RootedValue setter(cx, ObjectValue(*setterObject));
-  if (!js::CallSetter(cx, receiver, setter, v)) {
-    return false;
-  }
-
-  // Step 7.
-  return result.succeed();
+  // Steps 4-7.
+  return CallExistingSetter(cx, pobj->getSetter(propInfo), v, receiver,
+                            result);
 }
 
 /**

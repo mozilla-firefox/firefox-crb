@@ -177,6 +177,38 @@ using CompactPropertyInfo = PropertyInfoBase<uint16_t>;
 static_assert(sizeof(PropertyInfo) == sizeof(uint32_t));
 static_assert(sizeof(CompactPropertyInfo) == sizeof(uint16_t));
 
+// Information about a sparse element: an indexed property that's not stored in
+// the dense elements.
+class SparseElementInfo {
+  // Sparse elements are currently stored in the shape's property map.
+  PropertyInfo propInfo_;
+  uint32_t index_;
+
+ public:
+  SparseElementInfo(uint32_t index, PropertyInfo propInfo)
+      : propInfo_(propInfo), index_(index) {}
+
+  uint32_t index() const { return index_; }
+  PropertyFlags flags() const { return propInfo_.flags(); }
+
+  bool isDataProperty() const { return propInfo_.isDataProperty(); }
+  bool isCustomDataProperty() const {
+    return propInfo_.isCustomDataProperty();
+  }
+  bool isDataDescriptor() const { return propInfo_.isDataDescriptor(); }
+  bool isAccessorProperty() const { return propInfo_.isAccessorProperty(); }
+  bool writable() const { return propInfo_.writable(); }
+  bool enumerable() const { return propInfo_.enumerable(); }
+  bool configurable() const { return propInfo_.configurable(); }
+
+  JS::PropertyAttributes propAttributes() const {
+    return propInfo_.propAttributes();
+  }
+
+  // The PropertyInfo of the property map entry storing this element.
+  PropertyInfo propMapInfo() const { return propInfo_; }
+};
+
 class PropertyInfoWithKey : public PropertyInfo {
   PropertyKey key_;
 
