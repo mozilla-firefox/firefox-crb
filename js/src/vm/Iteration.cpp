@@ -41,6 +41,7 @@
 #include "vm/Watchtower.h"
 
 #include "gc/StoreBuffer-inl.h"
+#include "vm/JSAtomUtils-inl.h"
 #include "vm/NativeObject-inl.h"
 #include "vm/PlainObject-inl.h"  // js::PlainObject::createWithTemplate
 #include "vm/Shape-inl.h"        // js::GetPropertyAttributes
@@ -376,13 +377,29 @@ bool PropertyEnumerator::enumerateNativeProperties(JSContext* cx) {
         firstElemIndex = props_.length();
       }
 
-      for (ShapePropertyIter<NoGC> iter(pobj->shape()); !iter.done(); iter++) {
-        jsid id = iter->key();
-        uint32_t dummy;
-        if (IdIsIndex(id, &dummy)) {
-          if (!enumerate<CheckForDuplicates>(cx, id, iter->enumerable())) {
+      // Converting indices above PropertyKey::IntMax to atoms can GC, so
+      // enumerate them after the loop.
+      Vector<std::pair<uint32_t, bool>, 0, TempAllocPolicy> largeIndices(cx);
+      for (SparseElementIter iter(pobj); !iter.done(); iter++) {
+        uint32_t index = iter->index();
+        if (MOZ_UNLIKELY(index > PropertyKey::IntMax)) {
+          if (!largeIndices.emplaceBack(index, iter->enumerable())) {
             return false;
           }
+          continue;
+        }
+        if (!enumerate<CheckForDuplicates>(cx, PropertyKey::Int(index),
+                                           iter->enumerable())) {
+          return false;
+        }
+      }
+      RootedId id(cx);
+      for (auto [index, enumerable] : largeIndices) {
+        if (!IndexToId(cx, index, &id)) {
+          return false;
+        }
+        if (!enumerate<CheckForDuplicates>(cx, id, enumerable)) {
+          return false;
         }
       }
 
@@ -601,6 +618,14 @@ static void AssertNoEnumerableProperties(NativeObject* obj) {
 
   size_t count = 0;
   for (ShapePropertyIter<NoGC> iter(obj->shape()); !iter.done(); iter++) {
+    MOZ_ASSERT(!iter->enumerable());
+    if (++count > MaxPropsToCheck) {
+      break;
+    }
+  }
+
+  count = 0;
+  for (SparseElementIter iter(obj); !iter.done(); iter++) {
     MOZ_ASSERT(!iter->enumerable());
     if (++count > MaxPropsToCheck) {
       break;

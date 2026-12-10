@@ -4062,7 +4062,8 @@ AttachDecision HasPropIRGenerator::tryAttachSmallObjectVariableKey(
     return AttachDecision::NoAction;
   }
 
-  if (!obj->as<NativeObject>().hasEmptyElements()) {
+  if (!obj->as<NativeObject>().hasEmptyElements() ||
+      obj->as<NativeObject>().isIndexed()) {
     return AttachDecision::NoAction;
   }
 
