@@ -698,3 +698,26 @@ add_task(async function test_creditCardFillDisabled() {
     true
   );
 });
+
+add_task(function test_isLabelTooLong() {
+  const { CreditCardRecord } = ChromeUtils.importESModule(
+    "resource://gre/modules/shared/CreditCardRecord.sys.mjs"
+  );
+  const max = CreditCardRecord.MAX_LABEL_LENGTH;
+  const cases = [
+    ["", false],
+    [undefined, false],
+    ["x".repeat(max), false],
+    ["x".repeat(max + 1), true],
+    [`  ${"x".repeat(max)}  `, false],
+    ["\u{1F600}".repeat(max), false],
+    ["\u{1F600}".repeat(max + 1), true],
+  ];
+  for (const [label, expected] of cases) {
+    Assert.equal(
+      CreditCardRecord.isLabelTooLong(label),
+      expected,
+      `A label of ${Array.from(label ?? "").length} characters`
+    );
+  }
+});

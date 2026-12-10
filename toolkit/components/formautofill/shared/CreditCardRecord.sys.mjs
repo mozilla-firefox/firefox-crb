@@ -26,6 +26,24 @@ export class CreditCardRecord {
   static SECRET_FIELDS = Object.freeze(["cc-number", "cc-csc"]);
 
   /**
+   * The longest label the UI lets a user give a card, in code points. Storage
+   * does not enforce it.
+   */
+  static MAX_LABEL_LENGTH = 25;
+
+  /**
+   * Whether a label is longer than the UI accepts, once trimmed.
+   *
+   * @param {string} label
+   * @returns {boolean}
+   */
+  static isLabelTooLong(label) {
+    return (
+      Array.from(String(label ?? "").trim()).length > this.MAX_LABEL_LENGTH
+    );
+  }
+
+  /**
    * Whether a record keeps the ciphertext of this field.
    *
    * @param {string} field
