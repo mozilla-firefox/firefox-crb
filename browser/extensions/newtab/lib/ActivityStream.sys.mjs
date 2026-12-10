@@ -468,12 +468,13 @@ function showSectionLayout({ geo, locale }) {
  * @returns {boolean}
  */
 /**
- * @backward-compat { version 158 }
+ * @backward-compat { version 164 }
  * Mirrors the widget market prefs in firefox.js. A train-hopped newtab on an
  * older host has none of them, and a missing list means no restriction, which
  * would make every widget available and on everywhere. Used only when the pref
- * does not exist, so firefox.js and about:config still win. Remove once 158
- * reaches Release, and keep in sync with firefox.js until then.
+ * does not exist, so firefox.js and about:config still win. The privacy entries
+ * are new in 164; the others can go once 158 reaches Release. Keep in sync with
+ * firefox.js until then.
  */
 export const MARKET_PREF_FALLBACKS = new Map(
   Object.entries({
@@ -488,6 +489,8 @@ export const MARKET_PREF_FALLBACKS = new Map(
     "widgets.pictureOfTheDay.region-block": "DE,FR,PL,US",
     "widgets.system.crossword.locale-config": "en-CA,en-GB,en-US",
     "widgets.system.crossword.region-block": "PL",
+    "widgets.system.privacy.region-block": "PL",
+    "widgets.privacy.region-block": "AT,AU,BE,CA,CH,DE,ES,FR,GB,IE,IN,IT,NZ,PL,US",
   }).map(([name, value]) => [ACTIVITY_STREAM_PREF_BRANCH + name, value])
 );
 
@@ -1941,8 +1944,8 @@ export const PREFS_CONFIG = new Map([
     "widgets.privacy.enabled",
     {
       title: "Enables the privacy widget",
-      // Off everywhere. To release organically: add locale-config to firefox.js, switch to marketGate.
-      getValue: () => !marketGateEnabled(),
+      // pref is dynamic
+      getValue: marketGate("widgets.privacy.enabled"),
       allowSetFromContent: { type: "boolean" },
     },
   ],
@@ -2055,9 +2058,9 @@ export const PREFS_CONFIG = new Map([
   [
     "widgets.system.privacy.enabled",
     {
-      title: "Enables the privacy widget experiment in Nimbus",
-      // Off everywhere. To release organically: add locale-config to firefox.js, switch to marketGate.
-      value: false,
+      title: "Makes the privacy widget available",
+      // pref is dynamic
+      getValue: marketGate("widgets.system.privacy.enabled"),
       allowSetFromContent: { type: "boolean" },
     },
   ],
