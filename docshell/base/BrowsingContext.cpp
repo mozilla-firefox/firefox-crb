@@ -2482,7 +2482,6 @@ nsresult BrowsingContext::LoadURI(nsDocShellLoadState* aLoadState,
 
 #ifdef ANDROID
       uint32_t appLinkLaunchType = aLoadState->GetAppLinkLaunchType();
-      Canonical()->SetAndroidAppLinkLaunchType(appLinkLaunchType);
 
       // Record timing for cold app link launches
       constexpr uint32_t APPLINK_COLD = 1;
