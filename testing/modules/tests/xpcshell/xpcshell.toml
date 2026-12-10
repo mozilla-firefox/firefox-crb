@@ -3,6 +3,8 @@ head = ""
 
 ["test_assert.js"]
 
+["test_controlNextAsyncCall.js"]
+
 ["test_mochia.js"]
 
 ["test_mockRegistrar.js"]
