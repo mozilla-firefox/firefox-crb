@@ -13,7 +13,7 @@
  * @param {object} options
  * @param {string[]|null} options.selectors Subject selectors (">>>" pierces a shadow root), or null to use globalThis.pairWalkSubjects.
  * @param {string[]} options.states "default" or pseudo-class strings such as ":hover:active".
- * @param {string|null} options.surfaceSelector The surface behind the subject when a positioned sibling paints it.
+ * @param {string|null} options.surfaceSelector Elements that paint behind their siblings. Climbing from a child to its parent, a painting sibling that matches is the surface; failing that, the first match outside the subject stands in once the walk leaves the subject, preferring the match beside the subject's nearest ancestor.
  */
 async function pairWalk(win, { selectors, states, surfaceSelector }) {
   const PAIRS = {
@@ -121,13 +121,43 @@ async function pairWalk(win, { selectors, states, surfaceSelector }) {
         [win.document]
       );
   let subject = null,
-    surfaceEl = null;
+    surfaceEl = null,
+    surfaces = new Set();
   const canvasRgb = new Map();
+  const within = (n, root) => {
+    for (; n; n = parentOf(n)) {
+      if (n == root) {
+        return true;
+      }
+    }
+    return false;
+  };
+  const childrenOf = n => {
+    if (n.shadowRoot) {
+      return [...n.shadowRoot.children];
+    }
+    if (n.localName == "slot" && n.assignedElements().length) {
+      return n.assignedElements();
+    }
+    return [...n.children];
+  };
   const surfaceOf = el => {
-    for (let n = el; n && n.nodeType == 1; n = parentOf(n)) {
+    for (let c = null, n = el; n && n.nodeType == 1; c = n, n = parentOf(n)) {
+      for (const s of c ? childrenOf(n) : []) {
+        if (s != c && surfaces.has(s)) {
+          const bg = win.getComputedStyle(s).backgroundColor;
+          const p = parse(bg);
+          if (p && p.a > 0) {
+            return { el: s, value: bg, ...p };
+          }
+        }
+      }
       if (surfaceEl && n == parentOf(subject)) {
         const bg = win.getComputedStyle(surfaceEl).backgroundColor;
-        return { el: surfaceEl, value: bg, ...parse(bg) };
+        const p = parse(bg);
+        if (p && p.a > 0) {
+          return { el: surfaceEl, value: bg, ...p };
+        }
       }
       const bg = win.getComputedStyle(n).backgroundColor;
       const p = parse(bg);
@@ -177,9 +207,7 @@ async function pairWalk(win, { selectors, states, surfaceSelector }) {
   };
   const walk = function* (el) {
     yield el;
-    for (const c of el.shadowRoot
-      ? [...el.shadowRoot.children, ...el.children]
-      : el.children) {
+    for (const c of childrenOf(el)) {
       yield* walk(c);
     }
   };
@@ -209,8 +237,8 @@ async function pairWalk(win, { selectors, states, surfaceSelector }) {
         : "globalThis.pairWalkSubjects is empty");
   }
   if (surfaceSelector) {
-    surfaceEl = queryAll(surfaceSelector)[0];
-    if (!surfaceEl) {
+    surfaces = new Set(queryAll(surfaceSelector));
+    if (!surfaces.size) {
       out.error = "no surface: " + surfaceSelector;
     }
   }
@@ -219,6 +247,15 @@ async function pairWalk(win, { selectors, states, surfaceSelector }) {
   );
   try {
     for (subject of out.error ? [] : subjects) {
+      const outside = [...surfaces].filter(s => !within(s, subject));
+      surfaceEl = outside[0] || null;
+      for (let a = parentOf(subject); a; a = parentOf(a)) {
+        const beside = outside.find(s => parentOf(s) == a);
+        if (beside) {
+          surfaceEl = beside;
+          break;
+        }
+      }
       const sys = sysColors(subject);
       const keywordsFor = rgb => Object.keys(PAIRS).filter(k => sys[k] == rgb);
       const allowedKind = (kind, surface) => {
