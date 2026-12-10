@@ -157,8 +157,12 @@ COMPILE_FETCHES = {"windows-rs"}
 # build of one of them downloads the binaries of that same job.
 ARTIFACT_VARIANT_JOBS = {
     "android-aarch64-lite-opt",
+    "android-aarch64-nightlyasrelease-opt",
     "android-arm-lite-opt",
     "android-x86_64-lite-opt",
+    "linux64-nightlyasrelease-opt",
+    "macosx64-aarch64-nightlyasrelease-opt",
+    "win64-nightlyasrelease-opt",
 }
 
 
