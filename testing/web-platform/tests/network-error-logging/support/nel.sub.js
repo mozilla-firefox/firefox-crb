@@ -18,20 +18,20 @@ function releaseNELLock() {
 function nel_test(callback, name, properties) {
   promise_test(async t => {
     await obtainNELLock();
+    t.add_cleanup(releaseNELLock);
     await assertNELIsImplemented();
     await clearReportingAndNELConfigurations();
     await callback(t);
-    await releaseNELLock();
   }, name, properties);
 }
 
 function nel_iframe_test(callback, name, properties) {
   promise_test(async t => {
     await obtainNELLock();
+    t.add_cleanup(releaseNELLock);
     await assertNELIsImplemented();
     await clearReportingAndNELConfigurationsInIframe();
     await callback(t);
-    await releaseNELLock();
   }, name, properties);
 }
 
