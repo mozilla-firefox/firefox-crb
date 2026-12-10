@@ -143,7 +143,7 @@ GamepadHandle GamepadPlatformService::AddGamepad(
     MutexAutoLock autoLock(mMutex);
     gamepadHandle = GamepadHandle{mNextGamepadHandleValue++,
                                   GamepadHandleKind::GamepadPlatformManager};
-    mGamepadAdded.emplace(gamepadHandle, a);
+    mAddedGamepads.AppendElement(AddedGamepad{gamepadHandle, a});
     NotifyGamepadChange<GamepadAdded>(gamepadHandle, a);
   }
   return gamepadHandle;
@@ -158,7 +158,7 @@ void GamepadPlatformService::RemoveGamepad(GamepadHandle aHandle) {
   {
     MutexAutoLock autoLock(mMutex);
     NotifyGamepadChange<GamepadRemoved>(aHandle, a);
-    mGamepadAdded.erase(aHandle);
+    mAddedGamepads.RemoveElement(aHandle);
   }
 }
 
@@ -241,12 +241,14 @@ void GamepadPlatformService::SetGamepadHapticEffects(
   MutexAutoLock autoLock(mMutex);
   // Keep the stored GamepadAdded in sync so channels that connect later are
   // told about the effects too. Bail out if nothing changed.
-  auto it = mGamepadAdded.find(aHandle);
-  if (it == mGamepadAdded.end() ||
-      it->second.supported_haptic_effects() == aSupportedHapticEffects) {
+  size_t index = mAddedGamepads.IndexOf(aHandle);
+  if (index == mAddedGamepads.NoIndex ||
+      mAddedGamepads[index].mInfo.supported_haptic_effects() ==
+          aSupportedHapticEffects) {
     return;
   }
-  it->second.supported_haptic_effects() = aSupportedHapticEffects;
+  mAddedGamepads[index].mInfo.supported_haptic_effects() =
+      aSupportedHapticEffects;
   for (uint32_t i = 0; i < mChannelParents.Length(); ++i) {
     mChannelParents[i]->DispatchUpdateEvent(e);
   }
@@ -332,9 +334,9 @@ void GamepadPlatformService::AddChannelParent(
     // For a new GamepadEventChannel, we have to send the exising GamepadAdded
     // to it to make it can have the same amount of gamepads with others.
     if (mChannelParents.Length() > 1) {
-      for (const auto& evt : mGamepadAdded) {
-        GamepadChangeEventBody body(evt.second);
-        GamepadChangeEvent e(evt.first, body);
+      for (const AddedGamepad& added : mAddedGamepads) {
+        GamepadChangeEventBody body(added.mInfo);
+        GamepadChangeEvent e(added.mHandle, body);
         aParent->DispatchUpdateEvent(e);
       }
     }
@@ -386,7 +388,7 @@ void GamepadPlatformService::MaybeShutdown() {
     MutexAutoLock autoLock(mMutex);
     isChannelParentEmpty = mChannelParents.IsEmpty();
     if (isChannelParentEmpty) {
-      mGamepadAdded.clear();
+      mAddedGamepads.Clear();
     }
   }
   if (isChannelParentEmpty) {

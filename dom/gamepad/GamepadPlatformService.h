@@ -5,8 +5,6 @@
 #ifndef mozilla_dom_GamepadPlatformService_h_
 #define mozilla_dom_GamepadPlatformService_h_
 
-#include <map>
-
 #include "mozilla/Mutex.h"
 #include "mozilla/StaticPtr.h"
 #include "mozilla/Vector.h"
@@ -151,8 +149,8 @@ class GamepadPlatformService final {
     MutexAutoLock autoLock(mMutex);
     nsTArray<GamepadAdded> gamepads;
 
-    for (const auto& elem : mGamepadAdded) {
-      gamepads.AppendElement(elem.second);
+    for (const AddedGamepad& added : mAddedGamepads) {
+      gamepads.AppendElement(added.mInfo);
     }
     return gamepads;
   }
@@ -174,6 +172,15 @@ class GamepadPlatformService final {
     uint32_t mPromiseID;
   };
 
+  struct AddedGamepad {
+    GamepadHandle mHandle;
+    GamepadAdded mInfo;
+
+    bool operator==(const GamepadHandle& aHandle) const {
+      return mHandle == aHandle;
+    }
+  };
+
   Mutex mMutex;
 
   uint32_t mNextGamepadHandleValue MOZ_GUARDED_BY(mMutex);
@@ -182,7 +189,10 @@ class GamepadPlatformService final {
   nsTArray<RefPtr<GamepadEventChannelParent>> mChannelParents
       MOZ_GUARDED_BY(mMutex);
 
-  std::map<GamepadHandle, GamepadAdded> mGamepadAdded MOZ_GUARDED_BY(mMutex);
+  // Kept in the order the gamepads were added: that order is replayed to
+  // channels that connect later and returned by GetAllGamePads(), and it
+  // decides the gamepad indexes each content process hands out.
+  nsTArray<AddedGamepad> mAddedGamepads MOZ_GUARDED_BY(mMutex);
   nsTHashMap<uint64_t, HapticPromiseInfo> mHapticPromises
       MOZ_GUARDED_BY(mMutex);
 };
