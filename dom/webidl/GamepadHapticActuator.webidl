@@ -11,8 +11,8 @@ enum GamepadHapticActuatorType {
 };
 
 enum GamepadHapticEffectType {
-  // TODO(bug 2049436): add "trigger-rumble" once a backend supports it.
-  "dual-rumble"
+  "dual-rumble",
+  "trigger-rumble"
 };
 
 enum GamepadHapticsResult {
@@ -25,8 +25,8 @@ dictionary GamepadEffectParameters {
   unsigned long long startDelay = 0;
   double strongMagnitude = 0.0;
   double weakMagnitude = 0.0;
-  // TODO(bug 2049436): the spec also defines leftTrigger and rightTrigger for
-  // "trigger-rumble".
+  double leftTrigger = 0.0;
+  double rightTrigger = 0.0;
 };
 
 [Pref="dom.gamepad.haptic_actuators.enabled",
