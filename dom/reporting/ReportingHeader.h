@@ -106,6 +106,11 @@ class ReportingHeader final : public nsIObserver,
                              const nsACString& aEndpointURL,
                              nsIPrincipal* aPrincipal);
 
+  // Returns the principal of aChannel's URI with the origin attributes of its
+  // network partition key. Reporting clients are keyed by its origin.
+  static already_AddRefed<nsIPrincipal> GetNetworkPartitionedPrincipal(
+      nsIChannel* aChannel);
+
   // ChromeOnly-WebIDL methods
 
   static bool HasReportingHeaderForOrigin(const nsACString& aOrigin);
@@ -158,6 +163,12 @@ class ReportingHeader final : public nsIObserver,
 
   static void GetEndpointForReportInternal(const ReportingHeader::Group& aGrup,
                                            nsACString& aEndpointURI);
+
+  // Clients are keyed by the network partition key of the response that set
+  // them. Principals without one are assumed to be top-level documents, whose
+  // partition key is their own site.
+  static already_AddRefed<nsIPrincipal> WithTopLevelPartitionKey(
+      nsIPrincipal* aPrincipal);
 
   nsClassHashtable<nsCStringHashKey, Client> mOrigins;
 
