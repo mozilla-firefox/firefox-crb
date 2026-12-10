@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.text.InputType
+import android.text.Selection
 import android.text.SpannableString
 import android.view.KeyEvent
 import android.view.View
@@ -831,6 +832,32 @@ class TextInputDelegateTest : BaseSessionTest() {
         assertTextAndSelectionAt("Can delete text after", ic, "foo", 3)
         deleteSurroundingText(ic, 0, 0)
         assertTextAndSelectionAt("Can delete empty text", ic, "foo", 3)
+    }
+
+    @WithDisplay(width = 512, height = 512)
+    // Child process updates require having a display.
+    @Test
+    fun inputConnection_deleteSurroundingTextWithoutSelection() {
+        setupContent("")
+
+        val ic = mainSession.textInput.onCreateInputConnection(EditorInfo())!!
+
+        commitText(ic, "foo", 1)
+        assertTextAndSelectionAt("Set initial text and selection", ic, "foo", 3)
+
+        ic.beginBatchEdit()
+        val editable = (ic as BaseInputConnection).editable
+        Selection.removeSelection(editable)
+        assertThat("Selection start should be -1", Selection.getSelectionStart(editable), equalTo(-1))
+        assertThat("Selection end should be -1", Selection.getSelectionEnd(editable), equalTo(-1))
+        assertThat(
+            "deleteSurroundingText should fail without selection",
+            ic.deleteSurroundingText(1, 1),
+            equalTo(false),
+        )
+        ic.endBatchEdit()
+
+        assertText("Text should not be changed", ic, "foo")
     }
 
     // Test setComposingText
