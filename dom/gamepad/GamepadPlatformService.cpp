@@ -226,6 +226,30 @@ void GamepadPlatformService::NewLightIndicatorTypeEvent(
   NotifyGamepadChange<GamepadLightIndicatorTypeInformation>(aHandle, a);
 }
 
+void GamepadPlatformService::SetGamepadHapticEffects(
+    GamepadHandle aHandle, uint32_t aSupportedHapticEffects) {
+  MOZ_ASSERT(XRE_IsParentProcess());
+  // Unlike the other update hooks, this may be called on the main thread (the
+  // macOS GameController connect notification fires there), so it does not
+  // assert against it. DispatchUpdateEvent is thread-safe.
+  GamepadHapticEffectsInformation a(aSupportedHapticEffects);
+  GamepadChangeEventBody body(a);
+  GamepadChangeEvent e(aHandle, body);
+
+  MutexAutoLock autoLock(mMutex);
+  // Keep the stored GamepadAdded in sync so channels that connect later are
+  // told about the effects too. Bail out if nothing changed.
+  auto it = mGamepadAdded.find(aHandle);
+  if (it == mGamepadAdded.end() ||
+      it->second.supported_haptic_effects() == aSupportedHapticEffects) {
+    return;
+  }
+  it->second.supported_haptic_effects() = aSupportedHapticEffects;
+  for (uint32_t i = 0; i < mChannelParents.Length(); ++i) {
+    mChannelParents[i]->DispatchUpdateEvent(e);
+  }
+}
+
 void GamepadPlatformService::NewPoseEvent(GamepadHandle aHandle,
                                           const GamepadPoseState& aState) {
   // This method is called by monitor thread populated in
