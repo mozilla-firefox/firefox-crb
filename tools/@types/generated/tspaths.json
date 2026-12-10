@@ -7522,6 +7522,9 @@
       "resource://testing-common/ImageTestUtils.sys.mjs": [
         "../../../testing/modules/ImageTestUtils.sys.mjs"
       ],
+      "resource://testing-common/IntegrationTestUtils.sys.mjs": [
+        "../../../testing/modules/IntegrationTestUtils.sys.mjs"
+      ],
       "resource://testing-common/JSObjectsTestUtils.sys.mjs": [
         "../../../devtools/shared/tests/objects/JSObjectsTestUtils.sys.mjs"
       ],
