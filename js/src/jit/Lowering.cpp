@@ -9237,6 +9237,16 @@ void LIRGenerator::visitWasmNewStructObject(MWasmNewStructObject* ins) {
   assignWasmSafepoint(lir);
 }
 
+#ifdef ENABLE_WASM_JSPI
+void LIRGenerator::visitWasmNewEmptyCont(MWasmNewEmptyCont* ins) {
+  auto* lir = new (alloc())
+      LWasmNewEmptyCont(useFixed(ins->instance(), InstanceReg),
+                        useRegister(ins->allocSite()), temp(), temp());
+  define(lir, ins);
+  assignWasmSafepoint(lir);
+}
+#endif
+
 void LIRGenerator::visitWasmNewArrayObject(MWasmNewArrayObject* ins) {
   LWasmNewArrayObject* lir = new (alloc())
       LWasmNewArrayObject(useFixed(ins->instance(), InstanceReg),

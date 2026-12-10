@@ -1,4 +1,4 @@
-// |jit-test| skip-if: !wasmStackSwitchingEnabled() || !hasFunction.oomAtAllocation
+// |jit-test| skip-if: !wasmStackSwitchingEnabled() || !hasFunction.oomAtAllocation; --no-ggc
 
 // A cont.bind that fails with OOM must leave the input continuation's params
 // unchanged.
