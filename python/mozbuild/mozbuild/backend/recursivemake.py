@@ -1269,6 +1269,8 @@ class RecursiveMakeBackend(MakeBackend):
                 obj.topobjdir = bf.environment.topobjdir
                 obj.config = bf.environment
                 self._create_makefile(obj, stub=stub)
+                if stub:
+                    continue
                 with open(obj.output_path, encoding="utf-8") as fh:
                     topobjdir = self.environment.topobjdir
                     content = fh.read()
