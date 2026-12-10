@@ -208,25 +208,31 @@ class GeneratedWidgetPackage {
   }
 
   /**
-   * Reads the widget's name and prompt from the package's widget.json.
+   * Reads the widget's name and prompt from the name and description in the
+   * package's manifest.json.
    *
-   * @throws {Error} when widget.json can not be read, or its name or prompt is
-   *   not a string
+   * @throws {Error} when manifest.json can not be read, or its name or
+   *   description is not a string
    */
   async readWidget() {
-    let widget;
+    let manifest;
     try {
-      widget = await new lazy.ExtensionData(this.resourceURI).readJSON(
-        "widget.json"
+      manifest = await new lazy.ExtensionData(this.resourceURI).readJSON(
+        "manifest.json"
       );
     } finally {
       this.flushJarCache();
     }
-    if (typeof widget?.name !== "string" || typeof widget.prompt !== "string") {
-      throw new Error(`Generated widget ${this.id} has an invalid widget.json`);
+    if (
+      typeof manifest?.name !== "string" ||
+      typeof manifest.description !== "string"
+    ) {
+      throw new Error(
+        `Generated widget ${this.id} has an invalid manifest.json`
+      );
     }
-    this.name = widget.name;
-    this.prompt = widget.prompt;
+    this.name = manifest.name;
+    this.prompt = manifest.description;
   }
 
   toJSON() {
