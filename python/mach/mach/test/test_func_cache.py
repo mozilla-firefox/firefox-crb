@@ -44,6 +44,34 @@ def opened(monkeypatch):
     return calls
 
 
+@pytest.fixture
+def scanned(monkeypatch):
+    calls = []
+    real_scandir = os.scandir
+
+    def recording_scandir(path):
+        calls.append(str(path))
+        return real_scandir(path)
+
+    monkeypatch.setattr(func_cache.os, "scandir", recording_scandir)
+    return calls
+
+
+OLD_NS = 1_000_000_000_000_000_000
+NEWER_NS = OLD_NS + 1_000_000_000
+
+
+def age(topsrcdir, ns=OLD_NS):
+    for path in [topsrcdir, *topsrcdir.rglob("*")]:
+        os.utime(path, ns=(ns, ns))
+
+
+def resolve_cached(hashes_file):
+    func_cache._hash_inputs(["a/**/*.gradle", "e"], hashes_file=hashes_file)
+    with open(hashes_file) as f:
+        return sorted(json.load(f)["files"])
+
+
 def test_resolve_inputs_shared_walk(topsrcdir):
     patterns = [
         "a/**/*.gradle",
@@ -59,15 +87,52 @@ def test_resolve_inputs_shared_walk(topsrcdir):
             for p in topsrcdir.glob(pattern)
             if p.is_file() and not p.name.endswith((".pyc", ".pyd", ".pyo"))
         )
-    assert func_cache._resolve_inputs(patterns) == sorted(expected)
+    listings = func_cache._DirectoryListings({}, 0)
+    assert func_cache._resolve_inputs(patterns, listings) == sorted(expected)
+
+
+def test_resolve_inputs_cached(topsrcdir, tmp_path, scanned):
+    hashes_file = tmp_path / "cache" / "_file_hashes.json"
+    age(topsrcdir)
+    first = resolve_cached(hashes_file)
+    assert first == ["a/b/.hidden/z.gradle", "a/b/y.gradle", "a/x.gradle", "e/w.gradle"]
+
+    scanned.clear()
+    assert resolve_cached(hashes_file) == first
+    assert scanned == []
+
+
+def test_resolve_inputs_cached_added(topsrcdir, tmp_path, scanned):
+    hashes_file = tmp_path / "cache" / "_file_hashes.json"
+    age(topsrcdir)
+    first = resolve_cached(hashes_file)
+
+    (topsrcdir / "a" / "b" / "c" / "new.gradle").write_text("new")
+    age(topsrcdir / "a" / "b" / "c", NEWER_NS)
+    scanned.clear()
+    assert resolve_cached(hashes_file) == sorted([*first, "a/b/c/new.gradle"])
+    assert scanned != []
+
+
+def test_resolve_inputs_cached_removed_dir(topsrcdir, tmp_path):
+    hashes_file = tmp_path / "cache" / "_file_hashes.json"
+    age(topsrcdir)
+    first = resolve_cached(hashes_file)
+
+    hidden = topsrcdir / "a" / "b" / ".hidden"
+    (hidden / "z.gradle").unlink()
+    hidden.rmdir()
+    os.utime(topsrcdir / "a" / "b", ns=(NEWER_NS, NEWER_NS))
+    assert resolve_cached(hashes_file) == [
+        f for f in first if f != "a/b/.hidden/z.gradle"
+    ]
 
 
 def test_resolve_inputs_normalized(topsrcdir):
-    assert func_cache._resolve_inputs([
-        "./a/b/c",
-        "e/../a/x.gradle",
-        "./e/**/*.gradle",
-    ]) == [
+    listings = func_cache._DirectoryListings({}, 0)
+    assert func_cache._resolve_inputs(
+        ["./a/b/c", "e/../a/x.gradle", "./e/**/*.gradle"], listings
+    ) == [
         "a/b/c/settings.gradle.kts",
         "a/x.gradle",
         "e/w.gradle",
