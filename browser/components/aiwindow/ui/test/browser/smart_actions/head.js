@@ -28,18 +28,31 @@ useFilePrefs([
 ]);
 
 /**
- * Opens a Smart Window, closed after the file's tests.
+ * Shares one Smart Window among the tests of the enclosing `describe`, opened
+ * before the file's tests with its model requests mocked, and gives each test
+ * a mock engine. The tests load pages in the window's first tab and open
+ * others with `page.openTab`. After each test, its menus and sidebar close.
  *
- * @returns {Promise<{win: ChromeWindow, tab: MozTabbrowserTab}>}
+ * @returns {AIWindowTestPage & {tab: ?MozTabbrowserTab}} The running test's
+ *   page, whose `tab` is the one the tests load pages in.
  */
-async function openToolbarWindow() {
-  const win = await withMockedEngines(async () => {
-    const opened = await BrowserTestUtils.openNewBrowserWindow();
-    AIWindow.toggleAIWindow(opened, true);
-    return opened;
+function useToolbarWindow() {
+  const page = new AIWindowTestPage(useMockEngine());
+  page.tab = null;
+
+  add_setup(async () => {
+    page.win = await withMockedEngines(openSharedAIWindow);
+    page.tab = page.win.gBrowser.selectedTab;
   });
-  registerCleanupFunction(() => BrowserTestUtils.closeWindow(win));
-  return { win, tab: win.gBrowser.selectedTab };
+
+  afterEach(async () => {
+    await closeOpenPopups(page.win);
+    if (AIWindowUI.isSidebarOpen(page.win)) {
+      AIWindowUI.closeSidebar(page.win);
+    }
+  });
+
+  return page;
 }
 
 let pageCount = 0;
@@ -60,34 +73,25 @@ function isToolbarShown(win) {
 /**
  * Answers the toolbar's starter request and waits for the starter button.
  *
- * @param {ChromeWindow} win
- * @param {MockEngineManager} mockEngine
+ * @param {AIWindowTestPage} page
  * @returns {Promise<{request: object, button: MozButton}>}
  */
-async function respondWithStarter(win, mockEngine) {
-  const { request, respond } = await mockEngine.captureRequest({
+async function respondWithStarter({ win, engine }) {
+  const { request, respond } = await engine.captureRequest({
     purpose: STARTER_PURPOSE,
   });
   respond(STARTER);
   const button = await waitForToolbar(
     win,
-    () => {
-      const found = win.document.querySelector(`#${TOOLBAR_ID} moz-button`);
-      return (
-        isToolbarShown(win) &&
-        found?.label === STARTER &&
-        !found.disabled &&
-        found
-      );
-    },
+    () => suggestionButtons(win).find(candidate => candidate.label === STARTER),
     "Waiting for the starter to render"
   );
   return { request, button };
 }
 
 /**
- * Waits for the toolbar's buttons or visibility to change until `condition`
- * holds. The toolbar must already be in the window.
+ * Waits for the toolbar to change until `condition` holds. The toolbar must
+ * already be in the window.
  *
  * @param {ChromeWindow} win
  * @param {Function} condition
@@ -95,23 +99,19 @@ async function respondWithStarter(win, mockEngine) {
  * @returns {Promise<any>} The value `condition` returned.
  */
 function waitForToolbar(win, condition, msg) {
-  return BrowserTestUtils.waitForMutationCondition(
-    win.document.getElementById(TOOLBAR_ID),
-    {
-      attributes: true,
-      attributeFilter: ["hidden", "label", "disabled"],
-      childList: true,
-      subtree: true,
-    },
-    condition,
-    { msg }
-  );
+  return waitForChange(win.document.getElementById(TOOLBAR_ID), condition, msg);
 }
 
-function toolbarLabels(win) {
-  return [...win.document.querySelectorAll(`#${TOOLBAR_ID} moz-button`)].map(
-    button => button.label
-  );
+/**
+ * @param {ChromeWindow} win
+ * @returns {MozButton[]} The buttons showing a suggestion.
+ */
+function suggestionButtons(win) {
+  return [...win.document.querySelectorAll(`#${TOOLBAR_ID} moz-button`)];
+}
+
+function suggestionLabels(win) {
+  return suggestionButtons(win).map(button => button.label);
 }
 
 function loadInTab(tab, uriString) {
