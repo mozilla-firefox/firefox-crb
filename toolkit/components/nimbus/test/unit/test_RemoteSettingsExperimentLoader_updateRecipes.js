@@ -3786,8 +3786,8 @@ add_task(async function testUpdatesQueued() {
 
   Assert.equal(
     loader.withUpdateLock.callCount,
-    1,
-    "Concurrent updates are aborted"
+    3,
+    "Concurrent updates are queued"
   );
   Assert.equal(manager._clearOptIns.callCount, 0);
 
@@ -3796,16 +3796,8 @@ add_task(async function testUpdatesQueued() {
 
   const results = await updatePromises;
 
-  Assert.deepEqual(
-    manager._clearOptIns.callCount,
-    1,
-    "Only one update ocurred"
-  );
-  Assert.deepEqual(
-    [true, false, false],
-    results,
-    "Only the first update succeeds"
-  );
+  Assert.deepEqual(manager._clearOptIns.callCount, 3, "All updates ocurred");
+  Assert.deepEqual([true, true, true], results, "All updates succeeded");
 
   await cleanup();
 });

@@ -225,8 +225,6 @@ export class RemoteSettingsExperimentLoader {
 
     // Has the timer been set?
     this._enabled = false;
-    // Are we in the middle of updating recipes already?
-    this._updating = false;
     // Have we updated recipes at least once?
     this._hasUpdatedOnce = false;
     // deferred promise object that resolves after recipes are updated
@@ -336,7 +334,6 @@ export class RemoteSettingsExperimentLoader {
 
     lazy.timerManager.unregisterTimer(TIMER_NAME);
     this._enabled = false;
-    this._updating = false;
     this._hasUpdatedOnce = false;
     this._updatingDeferred = Promise.withResolvers();
   }
@@ -417,7 +414,6 @@ export class RemoteSettingsExperimentLoader {
     // complete in time and could result in partial state written to the
     // database or inconsistency between pref state and database state.
     if (
-      this._updating ||
       !this._enabled ||
       Services.startup.isInOrBeyondShutdownPhase(
         Ci.nsIAppStartup.SHUTDOWN_PHASE_APPSHUTDOWNCONFIRMED
@@ -425,8 +421,6 @@ export class RemoteSettingsExperimentLoader {
     ) {
       return false;
     }
-
-    this._updating = true;
 
     // If recipes have been updated once, replace the deferred with a new one so
     // that finishedUpdating() will not immediately resolve until we finish this
@@ -468,7 +462,6 @@ export class RemoteSettingsExperimentLoader {
       throw e;
     } finally {
       this._hasUpdatedOnce ||= didUpdate;
-      this._updating = false;
       this._updatingDeferred.resolve();
     }
 
