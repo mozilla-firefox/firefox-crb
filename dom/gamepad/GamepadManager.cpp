@@ -685,23 +685,18 @@ already_AddRefed<Promise> GamepadManager::VibrateHaptic(
   return promise.forget();
 }
 
-void GamepadManager::StopHaptics() {
+void GamepadManager::StopHaptics(GamepadHandle aHandle) {
   if (!StaticPrefs::dom_gamepad_haptic_feedback_enabled()) {
     return;
   }
 
-  for (const auto& entry : mGamepads) {
-    const GamepadHandle handle = entry.GetWeak()->GetHandle();
-    if (handle.GetKind() == GamepadHandleKind::VR) {
-      if (gfx::VRManagerChild::IsCreated()) {
-        gfx::VRManagerChild* vm = gfx::VRManagerChild::Get();
-        vm->SendStopVibrateHaptic(handle);
-      }
-    } else {
-      if (mChannelChild) {
-        mChannelChild->SendStopVibrateHaptic(handle);
-      }
+  if (aHandle.GetKind() == GamepadHandleKind::VR) {
+    if (gfx::VRManagerChild::IsCreated()) {
+      gfx::VRManagerChild* vm = gfx::VRManagerChild::Get();
+      vm->SendStopVibrateHaptic(aHandle);
     }
+  } else if (mChannelChild) {
+    mChannelChild->SendStopVibrateHaptic(aHandle);
   }
 }
 
