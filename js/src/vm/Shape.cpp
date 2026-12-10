@@ -24,6 +24,7 @@
 #include "vm/JSContext-inl.h"
 #include "vm/JSObject-inl.h"
 #include "vm/NativeObject-inl.h"
+#include "vm/ObjectFlags-inl.h"
 #include "vm/Shape-inl.h"
 
 using namespace js;
@@ -208,12 +209,9 @@ static void AssertValidCustomDataProp(NativeObject* obj, PropertyFlags flags) {
   MOZ_ASSERT(obj->is<ArrayObject>() || obj->is<ArgumentsObject>());
 }
 
-bool js::IsSparseElementKey(PropertyKey key) { return IdIsIndex(key); }
-
 static void AssertValidPropMapKey(JSContext* cx, jsid id) {
-  // Sparse elements are currently stored in the shape's property map. Only the
-  // sparse elements implementation can add, change or remove index keys.
-  MOZ_ASSERT_IF(IdIsIndex(id), cx->inSparseElementsImpl > 0);
+  // Index keys are stored as sparse elements instead of in the property map.
+  MOZ_ASSERT(!IdIsIndex(id));
 }
 
 /* static */
@@ -1008,69 +1006,9 @@ bool NativeObject::removeProperty(JSContext* cx, Handle<NativeObject*> obj,
 }
 
 /* static */
-bool NativeObject::densifySparseElements(JSContext* cx,
-                                         Handle<NativeObject*> obj,
-                                         uint32_t newInitializedLength) {
-  AutoCheckShapeConsistency check(obj);
-  MOZ_ASSERT(obj->inDictionaryMode());
-  MOZ_ASSERT(newInitializedLength <= obj->getDenseCapacity());
-
-  // First generate a new dictionary shape so that the elements, shape and map
-  // can then be updated infallibly.
-  if (!NativeObject::generateNewDictionaryShape(cx, obj)) {
-    return false;
-  }
-
-  obj->ensureDenseInitializedLength(newInitializedLength, 0);
-
-  if (obj->compartment()->objectMaybeInIteration(obj)) {
-    // Mark the densified elements as maybe-in-iteration. See also the comment
-    // in GetIterator.
-    obj->markDenseElementsMaybeInIteration();
-  }
-
-  Rooted<DictionaryPropMap*> map(cx, obj->shape()->propMap()->asDictionary());
-  uint32_t mapLength = obj->shape()->propMapLength();
-
-  DictionaryPropMap::densifyElements(cx, &map, &mapLength, obj);
-  if (obj->hasSparseElementsMap()) {
-    if (SparseElements* sparse = obj->sparseElementsMap()) {
-      sparse->clear();
-    }
-  }
-
-  // All indexed properties on the object are now dense. Clear the indexed
-  // flag so that we will not start using sparse indexes again if we need
-  // to grow the object.
-  ObjectFlags objectFlags = obj->shape()->objectFlags();
-  objectFlags.clearFlag(ObjectFlag::Indexed);
-
-  obj->dictionaryShape()->updateNewShape(objectFlags, map, mapLength);
-
-  obj->maybeFreeDictionaryPropSlots(cx, map, mapLength);
-
-  return true;
-}
-
-static void FreezeOrSealSparseElements(NativeObject* obj,
+bool NativeObject::freezeOrSealPropMap(JSContext* cx,
+                                       Handle<NativeObject*> obj,
                                        IntegrityLevel level) {
-  if (obj->hasSparseElementsMap()) {
-    if (SparseElements* sparse = obj->sparseElementsMap()) {
-      sparse->freezeOrSeal(level);
-    }
-  }
-}
-
-// static
-bool NativeObject::freezeOrSealProperties(JSContext* cx,
-                                          Handle<NativeObject*> obj,
-                                          IntegrityLevel level) {
-  AutoCheckShapeConsistency check(obj);
-
-  if (!Watchtower::watchFreezeOrSeal(cx, obj, level)) {
-    return false;
-  }
-
   uint32_t mapLength = obj->shape()->propMapLength();
   MOZ_ASSERT(mapLength > 0);
 
@@ -1086,7 +1024,6 @@ bool NativeObject::freezeOrSealProperties(JSContext* cx,
     DictionaryPropMap* map = obj->dictionaryShape()->propMap();
     map->freezeOrSealProperties(cx, level, clasp, mapLength, &objectFlags);
     obj->dictionaryShape()->updateNewShape(objectFlags, map, mapLength);
-    FreezeOrSealSparseElements(obj, level);
     return true;
   }
 
@@ -1105,7 +1042,48 @@ bool NativeObject::freezeOrSealProperties(JSContext* cx,
   MOZ_ASSERT(obj->sharedShape()->slotSpan() == newShape->slotSpan());
 
   obj->setShape(newShape);
-  FreezeOrSealSparseElements(obj, level);
+  return true;
+}
+
+// static
+bool NativeObject::freezeOrSealProperties(JSContext* cx,
+                                          Handle<NativeObject*> obj,
+                                          IntegrityLevel level) {
+  AutoCheckShapeConsistency check(obj);
+
+  if (!Watchtower::watchFreezeOrSeal(cx, obj, level)) {
+    return false;
+  }
+
+  // Set the object flags for the new flags of the sparse elements first. The
+  // sparse elements are updated infallibly at the end.
+  bool hasSparseElements;
+  {
+    SparseElementIter iter(obj);
+    hasSparseElements = !iter.done();
+  }
+  if (hasSparseElements) {
+    const JSClass* clasp = obj->getClass();
+    ObjectFlags objectFlags = obj->shape()->objectFlags();
+    for (SparseElementIter iter(obj); !iter.done(); iter++) {
+      PropertyFlags flags =
+          SparseElements::flagsForFreezeOrSeal(iter->flags(), level);
+      objectFlags = GetObjectFlagsForSparseElement(clasp, objectFlags, flags);
+    }
+    if (!JSObject::setFlags(cx, obj, objectFlags)) {
+      return false;
+    }
+  }
+
+  if (obj->shape()->propMapLength() > 0) {
+    if (!freezeOrSealPropMap(cx, obj, level)) {
+      return false;
+    }
+  }
+
+  if (hasSparseElements) {
+    obj->sparseElementsMap()->freezeOrSeal(level);
+  }
   return true;
 }
 

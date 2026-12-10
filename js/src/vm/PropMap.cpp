@@ -641,54 +641,6 @@ void DictionaryPropMap::removeProperty(JSContext* cx,
   maybeCompact(cx, map, mapLength);
 }
 
-// static
-void DictionaryPropMap::densifyElements(JSContext* cx,
-                                        MutableHandle<DictionaryPropMap*> map,
-                                        uint32_t* mapLength,
-                                        NativeObject* obj) {
-  MOZ_ASSERT(map);
-  MOZ_ASSERT(*mapLength > 0);
-
-  JS::AutoCheckCannotGC nogc;
-  PropMapTable* table = map->asLinked()->maybeTable(nogc);
-
-  DictionaryPropMap* currentMap = map;
-  uint32_t currentLen = *mapLength;
-  do {
-    for (uint32_t i = 0; i < currentLen; i++) {
-      PropertyKey key = currentMap->getKey(i);
-      uint32_t index;
-      if (!IdIsIndex(key, &index)) {
-        continue;
-      }
-
-      // The caller must have checked all sparse elements are plain data
-      // properties.
-      PropertyInfo prop = currentMap->getPropertyInfo(i);
-      MOZ_ASSERT(prop.flags() == PropertyFlags::defaultDataPropFlags);
-
-      uint32_t slot = prop.slot();
-      Value value = obj->getSlot(slot);
-      obj->setDenseElement(index, value);
-      obj->freeDictionarySlot(slot);
-
-      if (table) {
-        PropMapTable::Ptr p = table->lookupRaw(key);
-        MOZ_ASSERT(p);
-        table->remove(p);
-      }
-
-      currentMap->clearProperty(i);
-      map->incHoleCount();
-    }
-    currentMap = currentMap->previous();
-    currentLen = PropMap::Capacity;
-  } while (currentMap);
-
-  skipTrailingHoles(map, mapLength);
-  maybeCompact(cx, map, mapLength);
-}
-
 void DictionaryPropMap::maybeCompact(JSContext* cx,
                                      MutableHandle<DictionaryPropMap*> map,
                                      uint32_t* mapLength) {

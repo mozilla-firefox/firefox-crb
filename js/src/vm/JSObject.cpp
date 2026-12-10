@@ -522,7 +522,7 @@ bool js::SetIntegrityLevel(JSContext* cx, HandleObject obj,
     // creating shared property maps if possible, whereas the slower/generic
     // implementation below ends up converting non-empty objects to dictionary
     // mode.
-    if (nobj->shape()->propMapLength() > 0) {
+    if (nobj->shape()->propMapLength() > 0 || nobj->isIndexed()) {
       if (!NativeObject::freezeOrSealProperties(cx, nobj, level)) {
         return false;
       }
@@ -2836,6 +2836,11 @@ void JSObject::addSizeOfExcludingThis(mozilla::MallocSizeOf mallocSizeOf,
     void* allocatedElements = as<NativeObject>().getUnshiftedElementsHeader();
     info->objectsGCBufferElementsNormal +=
         gc::GetAllocSize(zone(), allocatedElements);
+    if (as<NativeObject>().hasSparseElementsMap()) {
+      if (SparseElements* map = as<NativeObject>().sparseElementsMap()) {
+        info->objectsGCBufferElementsNormal += map->sizeOfIncludingThis(zone());
+      }
+    }
   }
 
   // Other things may be measured in the future if DMD indicates it is

@@ -656,16 +656,19 @@ inline bool NativeObject::denseElementsMaybeInIteration() {
   return compartment()->objectMaybeInIteration(this);
 }
 
-// Initialize |propp| for an own property stored in the shape's property map.
-// Indexed properties stored there are sparse elements.
-static MOZ_ALWAYS_INLINE void SetNativePropertyOrSparseElement(
-    NativeObject* obj, jsid id, PropertyInfo prop, PropertyResult* propp) {
-  uint32_t index;
-  if (MOZ_UNLIKELY(obj->isIndexed()) && IdIsIndex(id, &index)) {
-    propp->setSparseElement(SparseElementInfo(index, prop));
-    return;
+// If |id| is an index and |obj| has a sparse element for it, initialize |propp|
+// and return true.
+static MOZ_ALWAYS_INLINE bool LookupOwnSparseElement(NativeObject* obj, jsid id,
+                                                     PropertyResult* propp) {
+  if (MOZ_LIKELY(!obj->isIndexed()) || !IdIsIndex(id)) {
+    return false;
   }
-  propp->setNativeProperty(prop);
+  mozilla::Maybe<SparseElementInfo> elem = obj->lookupSparseElementPure(id);
+  if (elem.isNothing()) {
+    return false;
+  }
+  propp->setSparseElement(*elem);
+  return true;
 }
 
 /*
@@ -724,10 +727,12 @@ static MOZ_ALWAYS_INLINE bool CallResolveOp(JSContext* cx,
 
   MOZ_ASSERT(!obj->is<TypedArrayObject>());
 
-  uint32_t index;
-  if (PropMap* map = obj->shape()->lookupWithSparseElements(cx, id, &index)) {
-    SetNativePropertyOrSparseElement(obj, id, map->getPropertyInfo(index),
-                                     propp);
+  if (LookupOwnSparseElement(obj, id, propp)) {
+    return true;
+  }
+
+  if (mozilla::Maybe<PropertyInfo> prop = obj->lookup(cx, id)) {
+    propp->setNativeProperty(*prop);
   } else {
     propp->setNotFound();
   }
@@ -778,12 +783,15 @@ static MOZ_ALWAYS_INLINE bool NativeLookupOwnPropertyInline(
 
   MOZ_ASSERT(cx->compartment() == obj->compartment());
 
+  if (LookupOwnSparseElement(obj, id, propp)) {
+    return true;
+  }
+
   // Check for a native property. Call Shape::lookup directly (instead of
   // NativeObject::lookup) because it's inlined.
   uint32_t index;
-  if (PropMap* map = obj->shape()->lookupWithSparseElements(cx, id, &index)) {
-    SetNativePropertyOrSparseElement(obj, id, map->getPropertyInfo(index),
-                                     propp);
+  if (PropMap* map = obj->shape()->lookup(cx, id, &index)) {
+    propp->setNativeProperty(map->getPropertyInfo(index));
     return true;
   }
 
