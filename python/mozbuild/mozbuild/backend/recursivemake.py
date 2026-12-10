@@ -6,7 +6,7 @@ import logging
 import os
 import re
 from collections import defaultdict, namedtuple
-from functools import reduce
+from functools import cache, reduce
 from itertools import chain
 from operator import itemgetter
 from textwrap import dedent
@@ -134,6 +134,14 @@ COMPILE_TARGETS_PER_FLAGS = {
 
 def make_quote(s):
     return s.replace("#", r"\#").replace("$", "$$")
+
+
+@cache
+def _make_shell_quote(s):
+    return make_quote(shell_quote(s))
+
+
+_cached_shell_quote = cache(shell_quote)
 
 
 class BackendMakeFile:
@@ -1375,7 +1383,7 @@ class RecursiveMakeBackend(MakeBackend):
         """Output the DEFINES rules to the given backend file."""
         defines = list(obj.get_defines())
         if defines:
-            defines = " ".join(shell_quote(d) for d in defines)
+            defines = " ".join(_cached_shell_quote(d) for d in defines)
             backend_file.write_once("%s += %s\n" % (which, defines))
 
     def _process_installation_target(self, obj, backend_file):
@@ -1762,10 +1770,8 @@ class RecursiveMakeBackend(MakeBackend):
 
     def _process_computed_flags(self, computed_flags, backend_file):
         for var, flags in computed_flags.get_flags():
-            backend_file.write(
-                "COMPUTED_%s += %s\n"
-                % (var, " ".join(make_quote(shell_quote(f)) for f in flags))
-            )
+            quoted = " ".join(_make_shell_quote(f) for f in flags)
+            backend_file.write(f"COMPUTED_{var} += {quoted}\n")
 
     def _process_non_default_target(self, libdef, target_name, backend_file):
         backend_file.write(f"{libdef.output_category}:: {target_name}\n")
