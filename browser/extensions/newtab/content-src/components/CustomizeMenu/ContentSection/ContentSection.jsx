@@ -43,59 +43,24 @@ export class ContentSection extends React.PureComponent {
       })
     );
 
-    // Dispatch unified widget telemetry for widget toggles.
-    // Map the event source from the customize panel to the widget name
-    // for the unified telemetry event.
-    let widgetName;
-    switch (eventSource) {
-      case "WEATHER":
-        widgetName = "weather";
-        break;
-      case "WIDGET_LISTS":
-        widgetName = "lists";
-        break;
-      case "WIDGET_TIMER":
-        widgetName = "focus_timer";
-        break;
-      case "WIDGET_CLOCKS":
-        widgetName = "clocks";
-        break;
-      case "WIDGET_PRIVACY":
-        widgetName = "privacy";
-        break;
-      case "WIDGET_CROSSWORD":
-        widgetName = "crossword";
-        break;
-      case "WIDGET_RECENT_SEARCHES":
-        widgetName = "recent_searches";
-        break;
-      case "WIDGET_PICTURE_OF_THE_DAY":
-        widgetName = "picture_of_the_day";
-        break;
-    }
-
-    if (widgetName) {
+    // Weather is the only widget toggle here; the widgets panel records its own.
+    if (eventSource === "WEATHER") {
       const { widgetsMaximized, widgetsMayBeMaximized } =
         this.props.enabledWidgets;
 
       let widgetSize;
-      if (widgetName === "weather") {
-        if (
-          this.props.mayHaveWeatherForecast &&
-          this.props.weatherDisplay === "detailed"
-        ) {
-          widgetSize =
-            widgetsMayBeMaximized && !widgetsMaximized ? "medium" : "large";
-        } else {
-          widgetSize = "small";
-        }
-      } else {
+      if (
+        this.props.mayHaveWeatherForecast &&
+        this.props.weatherDisplay === "detailed"
+      ) {
         widgetSize =
           widgetsMayBeMaximized && !widgetsMaximized ? "medium" : "large";
+      } else {
+        widgetSize = "small";
       }
 
       const data = {
-        widget_name: widgetName,
+        widget_name: "weather",
         widget_source: "customize_panel",
         enabled: eventValue,
         widget_size: widgetSize,
@@ -111,7 +76,7 @@ export class ContentSection extends React.PureComponent {
   }
 
   onPreferenceSelect(e) {
-    // eventSource: WALLPAPERS | WEATHER | TOP_SITES | TOP_STORIES | WIDGET_LISTS | WIDGET_TIMER
+    // eventSource: WALLPAPERS | WEATHER | TOP_SITES | WIDGETS_SYSTEM | TOP_STORIES | INFERRED_PERSONALIZATION
     const { preference, eventSource } = e.target.dataset;
     let value;
     if (e.target.nodeName === "MOZ-SELECT") {
