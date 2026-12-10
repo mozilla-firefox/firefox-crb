@@ -2156,6 +2156,310 @@ class TestConfigure(unittest.TestCase):
                 },
             )
 
+    def get_lookahead_ready(self, source, evaluated=""):
+        with self.moz_configure(
+            textwrap.dedent(
+                """\
+                @template
+                def register(func, data):
+                    lookahead.register(func, data)
+
+                @template
+                def pure(func):
+                    lookahead.pure(func)
+
+                """
+            )
+            + textwrap.dedent(evaluated)
+            + textwrap.dedent(
+                """\
+                @depends(when=True)
+                def ready():
+                    return lookahead.ready(None)
+
+                set_config('READY', ready)
+
+                """
+            )
+            + textwrap.dedent(source)
+        ):
+            return self.get_config()["READY"]
+
+    def assert_lookahead_waits(self, source, evaluated=""):
+        self.assertEqual(self.get_lookahead_ready(source, evaluated), [])
+
+    def test_lookahead_ready(self):
+        ready = self.get_lookahead_ready(
+            """\
+            @depends(when=True)
+            def a():
+                return ['a']
+
+            @depends(a)
+            def check(a):
+                return a
+
+            register(check, 'check')
+            """
+        )
+        self.assertEqual(ready, [("check", [["a"]])])
+
+    def test_lookahead_when(self):
+        ready = self.get_lookahead_ready(
+            """\
+            @depends(when=True)
+            def enabled():
+                return True
+
+            @depends(when=enabled)
+            def check():
+                return True
+
+            register(check, 'check')
+            """
+        )
+        self.assertEqual(ready, [("check", [])])
+
+    def test_lookahead_when_false(self):
+        self.assert_lookahead_waits(
+            """\
+            @depends(when=True)
+            def enabled():
+                return False
+
+            @depends(when=enabled)
+            def check():
+                return True
+
+            register(check, 'check')
+            """
+        )
+
+    def test_lookahead_evaluated(self):
+        self.assert_lookahead_waits(
+            "",
+            """\
+            @depends(when=True)
+            def check():
+                return True
+
+            register(check, 'check')
+            """,
+        )
+
+    def test_lookahead_imports(self):
+        self.assert_lookahead_waits(
+            """\
+            @depends(when=True)
+            @imports('os')
+            def a():
+                return True
+
+            @depends(a)
+            def check(a):
+                return a
+
+            register(check, 'check')
+            """
+        )
+
+    def test_lookahead_pure(self):
+        ready = self.get_lookahead_ready(
+            """\
+            @depends(when=True)
+            @imports('os')
+            def a():
+                return True
+
+            pure(a)
+
+            @depends(a)
+            def check(a):
+                return a
+
+            register(check, 'check')
+            """
+        )
+        self.assertEqual(ready, [("check", [True])])
+
+    def test_lookahead_mutation(self):
+        self.assert_lookahead_waits(
+            """\
+            @depends(when=True)
+            def shared():
+                return []
+
+            @depends(shared)
+            def a(shared):
+                shared.append('a')
+                return True
+
+            @depends(a)
+            def check(a):
+                return a
+
+            register(check, 'check')
+            """
+        )
+
+    def test_lookahead_inplace(self):
+        self.assert_lookahead_waits(
+            """\
+            @depends(when=True)
+            def shared():
+                return []
+
+            @depends(shared)
+            def a(shared):
+                shared += ['a']
+                return shared
+
+            @depends(a)
+            def check(a):
+                return a
+
+            register(check, 'check')
+            """
+        )
+
+    def test_lookahead_dunder(self):
+        self.assert_lookahead_waits(
+            """\
+            @depends(when=True)
+            def shared():
+                return ['']
+
+            @depends(shared)
+            def a(shared):
+                shared.__setitem__(0, 'a')
+                return True
+
+            @depends(a)
+            def check(a):
+                return a
+
+            register(check, 'check')
+            """
+        )
+
+    def test_lookahead_callable_argument(self):
+        self.assert_lookahead_waits(
+            """\
+            @depends(when=True)
+            def callback():
+                return lambda: None
+
+            @depends(callback)
+            def a(callback):
+                return True
+
+            @depends(a)
+            def check(a):
+                return a
+
+            register(check, 'check')
+            """
+        )
+
+    def test_lookahead_callable_value(self):
+        ready = self.get_lookahead_ready(
+            """\
+            @depends(when=True)
+            def callback():
+                return lambda: None
+
+            @depends(callback)
+            def check(callback):
+                return True
+
+            register(check, 'check')
+            """
+        )
+        self.assertEqual(
+            [(data, len(values)) for data, values in ready], [("check", 1)]
+        )
+
+    def test_lookahead_closure_callable(self):
+        self.assert_lookahead_waits(
+            """\
+            @template
+            def a_template():
+                hooks = namespace(note=lambda: None)
+
+                @depends(when=True)
+                def a():
+                    hooks.note()
+                    return True
+
+                return a
+
+            a = a_template()
+
+            @depends(a)
+            def check(a):
+                return a
+
+            register(check, 'check')
+            """
+        )
+
+    def test_lookahead_iterator(self):
+        self.assert_lookahead_waits(
+            """\
+            @depends(when=True)
+            def a():
+                return reversed(['a'])
+
+            @depends(a)
+            def b(a):
+                return list(a)
+
+            @depends(b)
+            def check(b):
+                return b
+
+            register(check, 'check')
+            """
+        )
+
+    def test_lookahead_iterator_evaluated(self):
+        self.assert_lookahead_waits(
+            """\
+            @depends(a)
+            def check(a):
+                return a
+
+            register(check, 'check')
+            """,
+            """\
+            @depends(when=True)
+            def a():
+                return reversed(['a'])
+
+            """,
+        )
+
+    def test_lookahead_cyclic(self):
+        self.assert_lookahead_waits(
+            """\
+            @depends(when=True)
+            def a():
+                value = []
+                value.append(value)
+                return value
+
+            @depends(a)
+            def b(a):
+                return bool(a)
+
+            @depends(b)
+            def check(b):
+                return b
+
+            register(check, 'check')
+            """
+        )
+
 
 if __name__ == "__main__":
     main()
