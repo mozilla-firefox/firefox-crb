@@ -1143,8 +1143,10 @@ size_t js::gc::TenuringTracer::moveElements(NativeObject* dst,
 
   void* unshiftedHeader = src->getUnshiftedElementsHeader();
 
-  /* Unlike other objects, Arrays can have fixed elements. */
-  if (src->is<ArrayObject>() && nslots <= GetGCKindSlots(dstKind)) {
+  /* Unlike other objects, Arrays can have fixed elements. Objects with a sparse
+   * elements map always have dynamic elements. */
+  if (src->is<ArrayObject>() && !srcHeader->hasSparseMap() &&
+      nslots <= GetGCKindSlots(dstKind)) {
     dst->as<NativeObject>().setFixedElements();
     js_memcpy(dst->getElementsHeader(), unshiftedHeader, allocSize);
     dst->elements_ += numShifted;
