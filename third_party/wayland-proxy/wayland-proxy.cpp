@@ -717,22 +717,48 @@ bool ProxiedConnection::Process() {
   return !mApplicationFailed && !mCompositorFailed;
 }
 
+// Tell whether a compositor still accepts connections on aDisplayPath.
+//
+// Returns false only when nothing listens there: the socket file is missing
+// (ENOENT) or no process has it open for listening (ECONNREFUSED). Some
+// compositors, such as cosmic-comp, exit without removing the file, so the
+// file alone does not mean the compositor is alive.
+//
+// A live compositor sees a client that connects and leaves at once. The
+// socket is non-blocking, so a full listen backlog (EAGAIN) cannot stall the
+// proxy thread; that and any other error count as listening, which keeps the
+// caller on the path it took before this check existed.
+static bool IsCompositorListening(const char* aDisplayPath) {
+  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+  if (fd < 0) {
+    return true;
+  }
+  struct sockaddr_un addr = {};
+  addr.sun_family = AF_UNIX;
+  strncpy(addr.sun_path, aDisplayPath, sizeof(addr.sun_path) - 1);
+  bool listening = true;
+  if (connect(fd, (const struct sockaddr*)&addr, sizeof(addr)) < 0) {
+    listening = errno != ECONNREFUSED && errno != ENOENT;
+  }
+  close(fd);
+  return listening;
+}
+
 // Handle the aftermath of a connection failure: schedule a graceful quit if
 // the compositor is gone, or log and discard the failure if the compositor is
 // still alive.
 //
 // Waits out sFailureTimeout first to give Process() time to flush any pending
 // wl_display.error from mToApplicationQueue to GTK before acting. Once the
-// timeout expires, uses stat() on the compositor display path to distinguish:
-//   - Socket file gone: compositor crashed or session ended (both unlink the
-//     socket, so the two cases are indistinguishable). Calls
-//     CompositorUnavailable() to schedule a graceful quit.
-//   - Socket file still present: compositor is alive but closed this
-//     connection for an unknown reason — possibly after sending
-//     wl_display.error (in which case WlLogHandler will crash Firefox), but
-//     possibly silently (e.g. a still-attached object warning). In either
-//     case we log the failure and remove the connection; no telemetry or
-//     crash is generated here.
+// timeout expires, probes the compositor display socket to distinguish:
+//   - Nothing listening: compositor crashed or session ended (the two cases
+//     are indistinguishable). Calls CompositorUnavailable() to schedule a
+//     graceful quit.
+//   - Still listening: compositor is alive but closed this connection for an
+//     unknown reason, possibly after sending wl_display.error (in which case
+//     WlLogHandler will crash Firefox), possibly silently (e.g. a
+//     still-attached object warning). In either case we log the failure and
+//     remove the connection; no telemetry or crash is generated here.
 //
 // Returns false while still within the grace period (caller should retry),
 // true once the failure has been handled (caller should remove the connection).
@@ -743,8 +769,7 @@ bool ProxiedConnection::ProcessFailure() {
       return false;
     }
 
-    struct stat buffer;
-    if (stat(mWaylandDisplay, &buffer) < 0) {
+    if (!IsCompositorListening(mWaylandDisplay)) {
       Print(
           "ProxiedConnection(): compositor unavailable, scheduling graceful "
           "quit.\n");
