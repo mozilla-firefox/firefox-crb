@@ -526,14 +526,13 @@ testSingleArgument(events.shift(), reader => {
   assertEq(reader.readUint8(), JSVAL_TYPE_OBJECT);
   assertEq(reader.readUint8(), OBJECT_KIND_GENERIC_OBJECT);
 
+  // Sparse elements aren't included in the shape summary.
   let shape = trace[0].shapeSummaries[reader.readUint32()];
-  assertEq(shape.length, 3);
+  assertEq(shape.length, 2);
   assertEq(shape[0], "Object");
   assertEq(shape[1], "Symbol(foo)");
-  assertEq(shape[2], "42000");
 
-  assertEq(reader.readUint32(), 2); // length == 2
-  assertEq(reader.readUint8(), JSVAL_TYPE_INT32 | inlinedInt32Flags(0));
+  assertEq(reader.readUint32(), 1); // length == 1
   assertEq(reader.readUint8(), JSVAL_TYPE_INT32 | inlinedInt32Flags(0));
 });
 
