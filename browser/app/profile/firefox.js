@@ -2617,6 +2617,7 @@ pref("browser.smartwindow.conversationHistory.logLevel", "Error");
 pref("browser.smartwindow.conversationStore.logLevel", "Error");
 pref("browser.smartwindow.monitorAgent.logLevel", "Error");
 pref("browser.smartwindow.monitorStore.logLevel", "Error");
+pref("browser.smartwindow.research.logLevel", "Error");
 pref("browser.smartwindow.smartbarMentions.logLevel", "Error");
 pref("browser.smartwindow.smartformfill.logLevel", "Error");
 pref("browser.smartwindow.tabManagement.logLevel", "Error");
