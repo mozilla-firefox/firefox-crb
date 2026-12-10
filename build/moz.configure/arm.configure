@@ -214,7 +214,7 @@ def arm_target(configure_cache, compiler, all_arm_flags):
         compiler.language,
         source,
         ["-E"] + all_arm_flags,
-        wrapper=compiler.wrapper,
+        wrapper=compiler.probe_wrapper,
     )
     # Metadata emitted by preprocessors such as GCC with LANG=ja_JP.utf-8 may
     # have non-ASCII characters. Treat the output as bytearray.
