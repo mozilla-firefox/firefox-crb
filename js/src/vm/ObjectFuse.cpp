@@ -4,6 +4,7 @@
 
 #include "vm/ObjectFuse.h"
 
+#include "builtin/Array.h"
 #include "gc/Barrier.h"
 #include "gc/StableCellHasher.h"
 #include "jit/InvalidationScriptSet.h"
@@ -87,6 +88,9 @@ bool ObjectFuse::markPropertyConstant(PropertyInfo prop) {
   setPropertyState(prop, PropertyState::Constant);
   return true;
 }
+
+/* static */
+bool ObjectFuse::tracksPropertyKey(PropertyKey key) { return !IdIsIndex(key); }
 
 bool ObjectFuse::tryOptimizeConstantProperty(PropertyKey key,
                                              PropertyInfo prop) {

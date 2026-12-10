@@ -173,7 +173,7 @@ class ObjectFuse {
  public:
   // Returns whether properties with the given property key are tracked. We
   // currently don't track indexed properties.
-  static bool tracksPropertyKey(PropertyKey key) { return !key.isInt(); }
+  static bool tracksPropertyKey(PropertyKey key);
 
   uint32_t generationMaybeInvalid() const {
     return generation_.valueMaybeInvalid();
