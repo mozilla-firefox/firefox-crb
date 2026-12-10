@@ -773,19 +773,19 @@ static bool DefineMappedIndex(JSContext* cx, Handle<MappedArgumentsObject*> obj,
     return false;
   }
 
-  MOZ_ASSERT(prop.isNativeProperty());
+  MOZ_ASSERT(prop.isSparseElement());
 
-  PropertyInfo propInfo = prop.propertyInfo();
-  MOZ_ASSERT(propInfo.writable());
-  MOZ_ASSERT(propInfo.isCustomDataProperty());
+  SparseElementInfo elem = prop.sparseElement();
+  MOZ_ASSERT(elem.writable());
+  MOZ_ASSERT(elem.isCustomDataProperty());
 
   // Change the property's attributes by implementing the relevant parts of
   // ValidateAndApplyPropertyDescriptor (ES2021 draft, 10.1.6.3), in particular
   // steps 4 and 9.
 
   // Determine whether the property should be configurable and/or enumerable.
-  bool configurable = propInfo.configurable();
-  bool enumerable = propInfo.enumerable();
+  bool configurable = elem.configurable();
+  bool enumerable = elem.enumerable();
   if (configurable) {
     if (desc.hasConfigurable()) {
       configurable = desc.configurable();
@@ -801,7 +801,7 @@ static bool DefineMappedIndex(JSContext* cx, Handle<MappedArgumentsObject*> obj,
     }
   }
 
-  PropertyFlags flags = propInfo.flags();
+  PropertyFlags flags = elem.flags();
   flags.setFlag(PropertyFlag::Configurable, configurable);
   flags.setFlag(PropertyFlag::Enumerable, enumerable);
   if (!NativeObject::changeCustomDataPropAttributes(cx, obj, id, flags)) {
