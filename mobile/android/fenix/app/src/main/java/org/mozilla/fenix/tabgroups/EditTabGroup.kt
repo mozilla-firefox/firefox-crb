@@ -53,16 +53,23 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CollectionInfo
+import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collectionInfo
+import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.compose.ui.unit.dp
+import kotlin.math.ceil
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import mozilla.components.compose.base.BottomSheetHandle
@@ -181,6 +188,8 @@ private fun TabGroupColorPicker(theme: TabGroupTheme, onTabGroupThemeChange: (Ta
     var selectedTheme by remember {
         mutableStateOf(theme.name)
     }
+    val colorLabel = stringResource(R.string.create_tab_group_color_label)
+    val rowCount = ceil(TabGroupTheme.entries.size / COLOR_PICKER_MAX_ITEMS_PER_ROW.toFloat()).toInt()
 
     Surface(
         shape = formFieldShape,
@@ -188,7 +197,11 @@ private fun TabGroupColorPicker(theme: TabGroupTheme, onTabGroupThemeChange: (Ta
         modifier = Modifier.fillMaxWidth().padding(horizontal = FirefoxTheme.layout.space.dynamic200),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = FirefoxTheme.layout.space.static200),
+            modifier =
+                Modifier.fillMaxWidth().padding(vertical = FirefoxTheme.layout.space.static200).semantics {
+                    contentDescription = colorLabel
+                    collectionInfo = CollectionInfo(rowCount = rowCount, columnCount = COLOR_PICKER_MAX_ITEMS_PER_ROW)
+                },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(space = FirefoxTheme.layout.space.static200),
         ) {
@@ -285,10 +298,20 @@ private fun TabGroupColorPickerItem(
                 )
                 .semantics(mergeDescendants = true) {
                     contentDescription = contentLabel
-                    role = Role.Button
+                    role = Role.RadioButton
+                    toggleableState = ToggleableState(selected)
+                    collectionItemInfo = theme.colorPickerItemInfo()
                 }
     )
 }
+
+private fun TabGroupTheme.colorPickerItemInfo() =
+    CollectionItemInfo(
+        rowIndex = ordinal / COLOR_PICKER_MAX_ITEMS_PER_ROW,
+        rowSpan = 1,
+        columnIndex = ordinal % COLOR_PICKER_MAX_ITEMS_PER_ROW,
+        columnSpan = 1,
+    )
 
 @Composable
 private fun TabGroupNameTextField(
