@@ -887,6 +887,9 @@ static bool InitializePropertiesFromCompatibleNativeObject(
   MOZ_ASSERT(!src->inDictionaryMode());
   MOZ_ASSERT(!dst->inDictionaryMode());
 
+  // Sparse elements aren't copied below.
+  MOZ_ASSERT(!src->isIndexed());
+
   if (!dst->ensureElements(cx, src->getDenseInitializedLength())) {
     return false;
   }
