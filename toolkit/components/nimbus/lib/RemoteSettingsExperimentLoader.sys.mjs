@@ -212,6 +212,21 @@ export class RemoteSettingsExperimentLoader {
    */
   #abortController;
 
+  /**
+   * Whether the updater has updated at least once since it was last enabled.
+   *
+   * Disabling the loader will reset this property to `false`.
+   */
+  #hasUpdatedOnce;
+
+  /**
+   * A deferred whose promise will resolve upon completion of the first update.
+   *
+   * Disabling the loader will reset this property with a new deferred.
+   * @type {PromiseWithResolvers<void>}
+   */
+  #firstUpdateCompleted;
+
   get LOCK_ID() {
     return "remote-settings-experiment-loader:update";
   }
@@ -225,10 +240,10 @@ export class RemoteSettingsExperimentLoader {
 
     // Has the timer been set?
     this._enabled = false;
-    // Have we updated recipes at least once?
-    this._hasUpdatedOnce = false;
-    // deferred promise object that resolves after recipes are updated
-    this._updatingDeferred = Promise.withResolvers();
+
+    // Have we updated at least once?
+    this.#hasUpdatedOnce = false;
+    this.#firstUpdateCompleted = Promise.withResolvers();
 
     this.#abortController = new AbortController();
 
@@ -334,8 +349,8 @@ export class RemoteSettingsExperimentLoader {
 
     lazy.timerManager.unregisterTimer(TIMER_NAME);
     this._enabled = false;
-    this._hasUpdatedOnce = false;
-    this._updatingDeferred = Promise.withResolvers();
+    this.#hasUpdatedOnce = false;
+    this.#firstUpdateCompleted = Promise.withResolvers();
   }
 
   /**
@@ -422,13 +437,6 @@ export class RemoteSettingsExperimentLoader {
       return false;
     }
 
-    // If recipes have been updated once, replace the deferred with a new one so
-    // that finishedUpdating() will not immediately resolve until we finish this
-    // update.
-    if (this._hasUpdatedOnce) {
-      this._updatingDeferred = Promise.withResolvers();
-    }
-
     let didUpdate = false;
 
     try {
@@ -461,8 +469,8 @@ export class RemoteSettingsExperimentLoader {
 
       throw e;
     } finally {
-      this._hasUpdatedOnce ||= didUpdate;
-      this._updatingDeferred.resolve();
+      this.#hasUpdatedOnce = didUpdate;
+      this.#firstUpdateCompleted.resolve();
     }
 
     Services.prefs.setBoolPref("nimbus.firstUpdateComplete", true);
@@ -1059,19 +1067,17 @@ export class RemoteSettingsExperimentLoader {
   }
 
   /**
-   * Resolves when the RemoteSettingsExperimentLoader has updated at least once
-   * and is not in the middle of an update.
+   * Return a promise that resolves when RemoteSettingsExperimentLoader has
+   * updated at least once or is disabled.
    *
-   * If Nimbus is disabled or the RemoteSettingsExperimentLoader has been
-   * disabled (i.e., during shutdown), then this will always resolve
-   * immediately.
+   * @returns {Promise<void>}
    */
-  finishedUpdating() {
-    if (!lazy.ExperimentAPI.enabled || !this._enabled) {
+  finishedFirstUpdateIfEnabled() {
+    if (!this._enabled) {
       return Promise.resolve();
     }
 
-    return this._updatingDeferred.promise;
+    return this.#firstUpdateCompleted.promise;
   }
 
   /**
@@ -1168,6 +1174,10 @@ export class RemoteSettingsExperimentLoader {
     ) {
       throw new ShutdownStartedError();
     }
+  }
+
+  get hasUpdatedOnce() {
+    return this.#hasUpdatedOnce;
   }
 }
 

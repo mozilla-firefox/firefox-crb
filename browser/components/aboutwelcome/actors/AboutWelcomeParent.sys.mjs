@@ -117,10 +117,9 @@ async function waitForNimbusForAboutWelcome() {
       const initPromise = (async () => {
         try {
           await lazy.ExperimentAPI.init();
-          lazy.log.debug(
-            "AboutWelcomeParent: ExperimentAPI.init() resolved, waiting for RS loader"
-          );
-          await lazy.ExperimentAPI._rsLoader.finishedUpdating();
+          lazy.log.debug("AboutWelcomeParent: ExperimentAPI.init() resolved, waiting for RS loader");
+          await lazy.ExperimentAPI.finishedFirstUpdateIfEnabled();
+
           return "ready";
         } catch (e) {
           lazy.log.error(

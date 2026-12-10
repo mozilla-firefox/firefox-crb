@@ -1230,7 +1230,6 @@ add_task(async function test_getAvailableOptIns() {
   const { loader, manager, cleanup } = await setupTest({
     experiments: recipes,
   });
-  await loader.finishedUpdating();
 
   const slugs = await manager
     .getAvailableOptIns()

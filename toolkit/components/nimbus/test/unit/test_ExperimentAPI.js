@@ -6,6 +6,9 @@ const { FirstStartup } = ChromeUtils.importESModule(
 const { NimbusTelemetry } = ChromeUtils.importESModule(
   "resource://nimbus/lib/Telemetry.sys.mjs"
 );
+const { RemoteSettingsExperimentLoader } = ChromeUtils.importESModule(
+  "resource://nimbus/lib/RemoteSettingsExperimentLoader.sys.mjs"
+);
 const { TestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/TestUtils.sys.mjs"
 );
@@ -913,3 +916,52 @@ add_task(
     );
   }
 );
+
+// `ExperimentAPI.init()` is now called by multiple consumers. If a second
+// caller arrives while the first is still doing init work, the second caller's
+// `await init()` shouldn't resolve until the first caller's work has
+// actually completed. See Bug 2042553
+add_task(async function testMultipleInit() {
+  const { sandbox, loader, cleanup } = await NimbusTestUtils.setupTest({
+    init: false,
+  });
+
+  // Prevent RemoteSettingsExperimentLoader.enable() from progressing so that we
+  // can queue multiple ExperimentAPI.init() calls and guarantee that the first
+  // won't finish while we're queuing the second.
+  const blocker = Promise.withResolvers();
+  sandbox.stub(loader, "enable").callsFake(async (...args) => {
+    await blocker.promise;
+    return RemoteSettingsExperimentLoader.prototype.enable.call(loader, ...args);
+  });
+
+  // Queue both init() calls and capture the loader state at resolution time.
+  const initPromises = [
+    ExperimentAPI.init().then(wasFirstInit => [wasFirstInit, loader.hasUpdatedOnce]),
+    ExperimentAPI.init().then(wasFirstInit => [wasFirstInit, loader.hasUpdatedOnce]),
+  ];
+
+  // Both promises are in flight. Let the inititializaion finish.
+  blocker.resolve();
+
+  const initResults = await Promise.all(initPromises);
+  Assert.deepEqual(
+    initResults[0],
+    [true, true],
+    "First call to init() resolved after completing full initialization"
+  );
+
+  Assert.deepEqual(
+    initResults[1],
+    [false, true],
+    "Second call to init() resolved after completing full initialization"
+  );
+
+  Assert.deepEqual(
+    await ExperimentAPI.init(),
+    false,
+    "Subsequent init() calls resolve to false becuase initialization is complete"
+  );
+
+  await cleanup();
+});

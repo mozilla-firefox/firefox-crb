@@ -2331,8 +2331,6 @@ async function doEnrollmentStatusOptOutTest(
     () => ExperimentAPI.init()
   );
 
-  await ExperimentAPI._rsLoader.finishedUpdating();
-
   await NimbusTestUtils.cleanupManager(expectedEnrollments);
   await cleanup();
 }
@@ -3741,10 +3739,9 @@ add_task(async function testFinishedUpdatingResolvesAfterException() {
   // This will only progress to the first await.
   const updatePromise = loader.updateRecipes("test");
   // This promise should resolve after updatePromise rejects.
-  const finishedUpdatingPromise = loader.finishedUpdating();
 
   await Assert.rejects(updatePromise, /uh oh/);
-  await finishedUpdatingPromise;
+  await loader.withUpdateLock(() => {});
 
   Assert.ok(!loader._updating, "No longer updating");
 

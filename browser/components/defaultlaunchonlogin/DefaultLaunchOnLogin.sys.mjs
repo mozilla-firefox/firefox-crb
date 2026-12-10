@@ -117,6 +117,6 @@ export var DefaultLaunchOnLogin = {
    */
   async waitForNimbusReady() {
     await lazy.ExperimentAPI.init();
-    await lazy.ExperimentAPI._rsLoader.finishedUpdating();
+    await lazy.ExperimentAPI.finishedFirstUpdateOrDisabled();
   },
 };
