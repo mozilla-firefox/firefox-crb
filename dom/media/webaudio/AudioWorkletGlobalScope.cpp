@@ -212,7 +212,9 @@ uint64_t AudioWorkletGlobalScope::CurrentFrame() const {
 }
 
 double AudioWorkletGlobalScope::CurrentTime() const {
-  return static_cast<double>(CurrentFrame()) / SampleRate();
+  return nsRFPService::ReduceTimePrecisionAsSecs(
+      static_cast<double>(CurrentFrame()) / SampleRate(), 0,
+      GetRTPCallerType());
 }
 
 float AudioWorkletGlobalScope::SampleRate() const {
