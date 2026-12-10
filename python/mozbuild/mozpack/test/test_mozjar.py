@@ -3,8 +3,12 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import os
+import random
 import unittest
+import zlib
+from concurrent.futures import ThreadPoolExecutor
 from io import StringIO
+from unittest import mock
 
 import mozunit
 
@@ -135,6 +139,33 @@ class TestDeflater(unittest.TestCase):
         self.assertEqual(deflater.compressed_size, deflater.uncompressed_size)
         self.assertEqual(deflater.compressed_data, b"")
         self.assertEqual(deflater.crc32, 0)
+
+    @mock.patch.object(Deflater, "CHUNK_SIZE", 1000)
+    def test_deflater_chunks(self):
+        rng = random.Random(0)
+        data = bytes(rng.choice(b"abcdefgh") for _ in range(3500))
+        serial = Deflater(True)
+        serial.write(self.wrap(data))
+        parallel = Deflater(True)
+        parallel.write(self.wrap(data))
+        with ThreadPoolExecutor() as executor:
+            parallel.start_compression(executor)
+            self.assertRaises(JarWriterError, parallel.write, b"abc")
+        self.assertTrue(parallel.compressed)
+        self.assertEqual(parallel.compressed_data, serial.compressed_data)
+        self.assertEqual(
+            zlib.decompress(parallel.compressed_data, -zlib.MAX_WBITS), data
+        )
+        self.assertEqual(parallel.crc32, zlib.crc32(data))
+
+    def test_deflater_single_chunk(self):
+        data = b"aaaaaaaaaaaaanopqrstuvwxyz"
+        deflater = Deflater(True)
+        deflater.write(self.wrap(data))
+        compressor = zlib.compressobj(9, zlib.DEFLATED, -zlib.MAX_WBITS)
+        self.assertEqual(
+            deflater.compressed_data, compressor.compress(data) + compressor.flush()
+        )
 
 
 class TestDeflaterMemoryView(TestDeflater):
