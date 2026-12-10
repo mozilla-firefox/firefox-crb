@@ -306,6 +306,67 @@ describe("Smart Form Fill tab selector", () => {
     await closeAutocomplete(browser);
   });
 
+  it("keeps the source editor open when tab titles change", async () => {
+    await openForm(win);
+
+    const { browser, popup, row } = await openAutocomplete(
+      win,
+      "#email",
+      mockEngineManager,
+      { selectedSourceUrl: SOURCE_URL }
+    );
+    const { dialogManager, dialogWindow, tabSelector } = await openTabSelector(
+      win,
+      browser,
+      row
+    );
+    const [dialog] = dialogManager._dialogs;
+    await toggleTab(tabSelector, SOURCE_URL);
+    await toggleTab(tabSelector, OTHER_SOURCE_URL);
+
+    const formTab = win.gBrowser.getTabForBrowser(browser);
+    const formTitle = "Form title with a notification";
+    const sourceTitle = "Updated source title";
+    const titlesChanged = BrowserTestUtils.waitForEvent(
+      NonPrivateTabs,
+      "TabChange",
+      false,
+      event =>
+        event.detail.sourceEvents.includes("TabAttrModified") &&
+        event.detail.windowIds.includes(win.windowGlobalChild.innerWindowId) &&
+        formTab.label === formTitle &&
+        otherTab.label === sourceTitle
+    );
+    await Promise.all([
+      SpecialPowers.spawn(browser, [formTitle], title => {
+        content.document.title = title;
+      }),
+      SpecialPowers.spawn(otherTab.linkedBrowser, [sourceTitle], title => {
+        content.document.title = title;
+      }),
+    ]);
+    await titlesChanged;
+
+    Assert.equal(
+      dialogManager._dialogs[0],
+      dialog,
+      "Title updates should leave the source editor open"
+    );
+    const restoredRow = await activateDialogButtonAndWaitForAutocomplete(
+      dialogManager,
+      popup,
+      tabSelector,
+      "ai-smart-form-fill-accept-tab-select-button",
+      dialogWindow
+    );
+    Assert.deepEqual(
+      getSourceLabels(restoredRow),
+      [sourceTitle],
+      "The reopened row should show the saved source with its updated title"
+    );
+    await closeAutocomplete(browser);
+  });
+
   it("enforces the five-tab selection limit", async () => {
     const otherURLs = [OTHER_SOURCE_URL];
     for (let index = 1; index < MAX_SELECTED_TABS; index++) {

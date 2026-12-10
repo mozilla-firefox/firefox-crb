@@ -328,6 +328,41 @@ export class SmartFormFillController {
   }
 
   /**
+   * Refreshes titles without changing the IDs used by the source picker.
+   *
+   * @returns {boolean | null} Whether titles were updated, or null if the
+   *   source URLs changed.
+   */
+  syncTabTitles() {
+    if (!this.#tabList) {
+      return false;
+    }
+
+    const tabs = lazy.getTabList(lazy.maxTabs);
+    if (tabs.length !== this.#tabList.length) {
+      return null;
+    }
+
+    // Match tabs with the same URL in their list order.
+    const cachedTabsByUrl = Map.groupBy(this.#tabList, tab => tab.url);
+    const titleUpdates = [];
+    for (const { url, title } of tabs.toReversed()) {
+      const tab = cachedTabsByUrl.get(url)?.pop();
+      if (!tab) {
+        return null;
+      }
+      if (tab.title !== title) {
+        titleUpdates.push({ tab, title });
+      }
+    }
+
+    for (const { tab, title } of titleUpdates) {
+      tab.title = title;
+    }
+    return titleUpdates.length > 0;
+  }
+
+  /**
    * Gets the current open-tab data.
    *
    * @returns {Array<TabData>}
