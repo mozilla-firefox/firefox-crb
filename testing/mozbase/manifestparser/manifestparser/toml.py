@@ -2,6 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this file,
 # You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import functools
 import os
 import re
 
@@ -56,22 +57,29 @@ def sort_paths(paths):
     return sorted(paths, key=sort_paths_keyfn)
 
 
+@functools.cache
+def _toml_parser():
+    try:
+        import rtoml
+
+        # rtoml raises ValueError on parse errors
+        return rtoml.loads, ValueError
+    except ImportError:
+        pass
+    try:
+        from tomllib import TOMLDecodeError
+        from tomllib import loads as TOMLloads
+    except ImportError:
+        from toml import TomlDecodeError as TOMLDecodeError
+        from toml import loads as TOMLloads
+    return TOMLloads, TOMLDecodeError
+
+
 def parse_toml_str(contents):
     """
     Parse TOML contents using rtoml (fastest), tomllib, or toml
     """
-    try:
-        import rtoml
-
-        TOMLDecodeError = ValueError  # rtoml raises ValueError on parse errors
-        TOMLloads = rtoml.loads
-    except ImportError:
-        try:
-            from tomllib import TOMLDecodeError
-            from tomllib import loads as TOMLloads
-        except ImportError:
-            from toml import TomlDecodeError as TOMLDecodeError
-            from toml import loads as TOMLloads
+    TOMLloads, TOMLDecodeError = _toml_parser()
 
     error = None
     manifest = None
