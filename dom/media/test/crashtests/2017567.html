@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html class="reftest-wait">
+<head><meta charset="utf-8"></head>
+<body>
+<script>
+// AAC fMP4 segments from 2014870.html. Each case rewrites the mdhd timescale
+// and the tfdt baseMediaDecodeTime.
+const INIT = "AAAAGGZ0eXBpc281AAAAAWRhc2hpc281AAAAOmZyZWVJc29NZWRpYSBGaWxlIFByb2R1Y2VkIHdpdGggR1BBQyAwLjUuMS1ERVYtcmV2NTI5NAAAAqltb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAAAAAABAAABAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAOG12ZXgAAAAQbWVoZAAAAAAAAAf7AAAAIHRyZXgAAAAAAAAAAQAAAAEAAAQAAAAAAAAAAAAAAAGcdHJhawAAAFx0a2hkAAAADwAAAADQBbUZAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAABAQAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAABOG1kaWEAAAAgbWRoZAAAAAAAAAAAAAAAAAAArEQAAAAAVcQAAAAAAC1oZGxyAAAAAAAAAABzb3VuAAAAAAAAAAAAAAAAU291bmRIYW5kbGVyAAAAAONtaW5mAAAAEHNtaGQAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAKdzdGJsAAAAW3N0c2QAAAAAAAAAAQAAAEttcDRhAAAAAAAAAAEAAAAAAAAAAAACABAAAAAArEQAAAAAACdlc2RzAAAAAAMZAAEABBFAFQAAAAAB9AAAAOPDBQISCAYBAgAAABBzdHRzAAAAAAAAAAAAAAAQc3RzYwAAAAAAAAAAAAAAFHN0c3oAAAAAAAAAAAAAAAAAAAAQc3RjbwAAAAAAAAAAAAAAYXVkdGEAAABZbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAsaWxzdAAAACSpdG9vAAAAHGRhdGEAAAABAAAAAExhdmY1NS44LjEwMA==";
+const MEDIA = "AAAAhG1vb2YAAAAQbWZoZAAAAAAAAAABAAAAbHRyYWYAAAAUdGZoZAACACAAAAABAgAAAAAAABR0ZmR0AQAAAHpm70UG8gAAAAAAPHRydW4AAAIBAAAACgAAAIgAAACTAAAAaQAAAHAAAAByAAAAbAAAAHQAAABxAAAAbwAAAG4AAAB1AAAEiW1kYXTeBAAAbGliZmFhYyAxLjI4AAACpCsTUHAkCRhkCgqjM8fEuXJLLkqJEiOB9Pp9Pp9Pp9Pp9Ppu+m76fT6BOmQnTIT/yRUf/67WzmSiRaGBgb5cYuMUUUUUUUURRRREIooiGrVq1GrVqGrVANWqAatWoGrVqBqgBqgBqgBqgBq1AaoAatQGrVAGrUBq1AatUAatQHABEhUJ5hkKhII3CqmG83vv1/f/f4641d3NLF1dRKkH0+n0+nnz/Tz8/o8888888889P3rf/WPfirHnma9bXra9c2vWa9czXrGucxr1yGtNI1iUkZzAJESYJzAmSBQACYEwgAmAKgWACJwBDhUIqFIphkKhII3UVplV3m99+v7/7/XHGtXdySJdRJW+A5tnNzbOdf6u27btp5555555555e+bv1F66uiedW/e372/fdv33b99zfvub73L76bxv3gve4Lt4CiheoAoQXASAEAAUUuAuAuAuUBUHAAQYVCEhSQYZCYSCIyCM1XVTe6re8579f3/z9+uNcS7u5KaqZqr5ljn5+17Xtf9Pa9/f3vPPPPPPPPPT9LX/ip/udGl4a9bXra9czzzw165mvWNc5DXrDXrmGvWDNMBOYGMCYJgE6AAFAmEQEwBUJgFgOAPgVCaIiDIVCOG95VZVVm988+/9/9vrzrWtS7tJLxJU3NDX09PT09PT09PTR+l/pf6f1f1w/Sv9DH0b0P6xf1i9kXs2GzZF7NkTZsGzYGzQGzYBcsijewARiqEQF7FASAEABYC4RAJgFgAL8AQoVCGiSGgZCoSEISELQCJSrpVVW87558f9P9vv51rV3cuSVdEvFjjx4+j6Po+j6Po+jL6MvoxRRRRRY9DX+5T6uEwRRFFEWrUiiIRRENWqBq1QNWqA1ag1QqEIVVKwqCCoQVCAIJigKACAEAAqBILgFQOABEBUJCFISBkLhIQ2UKVdZm/HPj/j/f4861qakuXKl7XKqWPpr169evXr9L0pvSm9Kb0qKKKMPSR+YR59kxKig1FBtmxs2RbNkWzZE2bImzZEbI2GzYDZsBs2AjsRJCIL8AEbASAAKBYAIhYLgARAicAESFQnoGQqEijNSVRVZW99+P+P8/jrWr1LlxeXMWlaD5cePyy8cvyy5YssWWLLFliy46WZf2ufb2TBxiKKIooiiiiEURDVq1GrVU1aoINUKjVqqGrVUQhBUIVqIGkAIICsAoABUIARACoFgXEAkDgESFQnoGQqEhDYYKpmZvv1/r/t9+tavUmkay1SardwfT6fTz8/Pz8/PzT9E/RP0T9E/S3XK/+BH3YyPo2Po2P5Rfywnwwn8v5D+Uh/KwfytYZU1hhmkMMwYZpBMCMwREgtIAAkFgJ2AWCYFwACfARIVCegZCoSKISCMQqiqrN779f3/2+uuL1elyRmrrNVKWPl8vl8vls+Xy+Wyf5T/KfZPsn2XuLN3/Hn684o5p1TzzzzqnnnE8843795PPOpW+++hv33ub95Q33Cm+5QF6EC4LgYCi4YgACgXCAAVAoC4CoHA";
+
+// Byte offsets from the start of a version 0 mdhd box and of a version 1
+// tfdt box (ISO/IEC 14496-12).
+const MDHD_V0_TIMESCALE_OFFSET = 20;
+const TFDT_V1_BASE_MEDIA_DECODE_TIME_OFFSET = 12;
+
+// mdhd timescale of INIT, and trun sample_count and trex
+// default_sample_duration of MEDIA: ten AAC frames.
+const INIT_TIMESCALE = 44100;
+const FRAME_COUNT = 10;
+const FRAME_DURATION_TICKS = 1024;
+
+// The range of int64 microseconds, in seconds.
+const MAX_SECONDS_IN_MICROSECONDS = 2 ** 63 / 1e6;
+
+const CASES = [
+  // timestampOffset + presentationTime does not fit in microseconds.
+  {
+    mode: "segments",
+    timestampOffset: 0.99 * MAX_SECONDS_IN_MICROSECONDS,
+    presentationTime: 0.02 * MAX_SECONDS_IN_MICROSECONDS,
+  },
+  // The coded frames from the first append end half a frame before 2^63 us.
+  // Appending them again triggers a discontinuity, which is resolved through
+  // [[group start timestamp]] being set to the [[group end timestamp]]. The
+  // first coded frame from the second append ends half a frame after 2^63 us.
+  {
+    mode: "sequence",
+    timestampOffset: MAX_SECONDS_IN_MICROSECONDS -
+                     (FRAME_COUNT + 0.5) * FRAME_DURATION_TICKS / INIT_TIMESCALE,
+    mediaSegmentCount: 2,
+  },
+];
+
+function b64(s) {
+  var r = atob(s), a = new Uint8Array(r.length);
+  for (var i = 0; i < r.length; i++) a[i] = r.charCodeAt(i);
+  return a;
+}
+
+function boxOffset(bytes, type) {
+  for (var i = 4; i + 4 <= bytes.length; i++) {
+    if (String.fromCharCode(...bytes.subarray(i, i + 4)) === type) {
+      return i - 4;
+    }
+  }
+  throw new Error("no " + type + " box");
+}
+
+function initSegment(timescale) {
+  var bytes = b64(INIT);
+  new DataView(bytes.buffer).setUint32(
+      boxOffset(bytes, "mdhd") + MDHD_V0_TIMESCALE_OFFSET, timescale);
+  return bytes;
+}
+
+function mediaSegment(baseMediaDecodeTime) {
+  var bytes = b64(MEDIA);
+  new DataView(bytes.buffer).setBigUint64(
+      boxOffset(bytes, "tfdt") + TFDT_V1_BASE_MEDIA_DECODE_TIME_OFFSET,
+      baseMediaDecodeTime);
+  return bytes;
+}
+
+function waitFor(target, events) {
+  return new Promise(function(resolve) {
+    events.forEach(function(e) { target.addEventListener(e, resolve, {once:true}); });
+  });
+}
+
+async function append({ mode, timestampOffset, timescale = INIT_TIMESCALE,
+                        presentationTime = 0, mediaSegmentCount = 1 }) {
+  var el = document.createElement('video');
+  document.body.appendChild(el);
+  var ms = new MediaSource();
+  el.src = URL.createObjectURL(ms);
+  await waitFor(ms, ['sourceopen']);
+
+  var sb = ms.addSourceBuffer('audio/mp4; codecs="mp4a.40.2"');
+  sb.appendBuffer(initSegment(timescale));
+  await waitFor(sb, ['updateend', 'error']);
+
+  sb.mode = mode;
+  sb.timestampOffset = timestampOffset;
+  for (var i = 0; i < mediaSegmentCount; i++) {
+    sb.appendBuffer(mediaSegment(
+        BigInt(Math.round(presentationTime)) * BigInt(timescale)));
+    await waitFor(sb, ['updateend', 'error']);
+    sb.buffered;
+  }
+  el.remove();
+}
+
+(async function() {
+  for (var c of CASES) {
+    await append(c);
+  }
+  document.documentElement.removeAttribute("class");
+})();
+</script>
+</body>
+</html>
