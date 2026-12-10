@@ -10,7 +10,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -51,6 +53,9 @@ import mozilla.components.lib.state.ext.observeAsComposableState
  * @param browserActionsColor Optional `onSurface` color override applied only to the display toolbar's browser actions
  *   (outside the URL bounding box), leaving page actions unchanged.
  * @param showDivider Whether to show the divider on the edge of the toolbar facing the webpage.
+ * @param animateSearchTransition Whether the URL box widens from the display layout into the edit layout when entering
+ *   edit mode, and back when leaving it. When `false`, the toolbar keeps the edit layout in both modes, for callers
+ *   animating the toolbar themselves.
  */
 @Composable
 fun BrowserToolbar(
@@ -59,11 +64,12 @@ fun BrowserToolbar(
     useMinimalBottomToolbarWhenEnteringText: Boolean = false,
     browserActionsColor: Color? = null,
     showDivider: Boolean = true,
+    animateSearchTransition: Boolean = true,
 ) {
     val uiState by store.observeAsComposableState { it }
     val backgroundColor = MaterialTheme.colorScheme.surface
     val outlineColor = DividerDefaults.color
-    val searchTransitionProgress = rememberSearchTransitionProgress(isSearching = uiState.isEditMode())
+    val searchTransitionProgress = searchTransitionProgress(animateSearchTransition, uiState.isEditMode())
 
     if (uiState.isEditMode()) {
         BrowserEditToolbar(
@@ -238,3 +244,13 @@ private fun BrowserToolbarPreview_DisplayMode() {
         BrowserToolbar(store = store)
     }
 }
+
+private val EDIT_LAYOUT_PROGRESS = mutableFloatStateOf(1f)
+
+@Composable
+private fun searchTransitionProgress(isAnimated: Boolean, isEditMode: Boolean): State<Float> =
+    if (isAnimated) {
+        rememberSearchTransitionProgress(isSearching = isEditMode)
+    } else {
+        EDIT_LAYOUT_PROGRESS
+    }
