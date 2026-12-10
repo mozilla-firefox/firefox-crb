@@ -4,6 +4,7 @@
 
 package mozilla.components.feature.tabdata.coordinator
 
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,10 +21,13 @@ import kotlinx.coroutines.withContext
 import mozilla.components.feature.tab.settings.data.TabSettings
 import mozilla.components.feature.tab.settings.repository.TabSettingsRepository
 import mozilla.components.feature.tabdata.coordinator.data.Tab
+import mozilla.components.feature.tabdata.coordinator.data.TabCloseResult
 import mozilla.components.feature.tabdata.coordinator.data.TabGroup
 import mozilla.components.feature.tabdata.coordinator.data.TabsSnapshot
+import mozilla.components.feature.tabdata.coordinator.data.findTab
 import mozilla.components.feature.tabdata.coordinator.data.findTabGroup
 import mozilla.components.feature.tabdata.coordinator.data.firstTabIdInTabGroup
+import mozilla.components.feature.tabdata.coordinator.data.groupedTabIds
 import mozilla.components.feature.tabdata.coordinator.data.lastTabIdInTabGroup
 import mozilla.components.feature.tabdata.coordinator.data.tabIdsInTabGroup
 import mozilla.components.feature.tabdata.coordinator.repository.TabRepository
@@ -205,6 +209,44 @@ interface TabDataCoordinator {
     suspend fun closeTabGroups(tabGroupIds: List<String>)
 
     /**
+     * Removes the normal tabs that are not assigned to a tab group, and closes all of the open tab groups, leaving
+     * their tabs open. Grouped and inactive tabs are excluded from being selected after the removal.
+     *
+     * If the selected tab belongs to a group, a new tab is added and selected, if possible.
+     *
+     * When the tab groups feature is disabled, grouped tabs are removed like any other tab. Their tab group assignments
+     * are deleted, along with any tab group left without tabs, and neither is restored by [undoTabClose].
+     *
+     * @param includeInactiveTabs Whether ungrouped inactive tabs are also removed.
+     * @return The [TabCloseResult] needed to undo the operation with [undoTabClose].
+     */
+    fun closeAllNormalTabs(includeInactiveTabs: Boolean): TabCloseResult
+
+    /**
+     * Removes the normal tabs with [tabIds], and closes the open groups among [tabGroupIds], leaving their tabs open.
+     * Grouped and inactive tabs are excluded from being selected after the removal.
+     *
+     * If the selected tab belongs to a closed group, the nearest normal tab that is neither grouped, inactive, nor
+     * removed is selected instead. When there is no such tab, a new tab is added and selected, if possible.
+     *
+     * The tab group assignments of the removed tabs are deleted, along with any tab group left without tabs, and
+     * neither is restored by [undoTabClose].
+     *
+     * @param tabIds The IDs of the normal tabs to remove.
+     * @param tabGroupIds The IDs of the groups to close.
+     * @return The [TabCloseResult] needed to undo the operation with [undoTabClose].
+     */
+    fun closeTabsAndTabGroups(tabIds: List<String>, tabGroupIds: List<String>): TabCloseResult
+
+    /**
+     * Undoes closing tabs and tab groups by restoring the removed tabs, reopening the closed groups, removing the added
+     * tab, and restoring the selected tab.
+     *
+     * @param result The [TabCloseResult] returned by [closeAllNormalTabs] or [closeTabsAndTabGroups].
+     */
+    fun undoTabClose(result: TabCloseResult)
+
+    /**
      * Closes [tabId] if the group with [tabGroupId] has other tabs. A group is never left without tabs, so closing the
      * last tab of a group is a no-op; delete the group instead.
      *
@@ -242,6 +284,7 @@ interface TabDataCoordinator {
  * @param dispatcher [CoroutineDispatcher] the tab data transformation is performed on.
  * @param dateTimeProvider [DateTimeProvider] used to stamp tab group updates.
  */
+@Suppress("TooManyFunctions")
 class DefaultTabDataCoordinator(
     private val tabRepository: TabRepository,
     private val tabGroupRepository: TabGroupRepository,
@@ -410,6 +453,47 @@ class DefaultTabDataCoordinator(
         tabGroupRepository.closeTabGroups(tabGroupIds = tabGroupIds)
     }
 
+    override fun closeAllNormalTabs(includeInactiveTabs: Boolean): TabCloseResult {
+        val snapshot =
+            tabsSnapshot.value ?: return TabCloseResult().also { logger.warn("closeAllNormalTabs: No tab data.") }
+        val groupedTabIds = snapshot.groupedTabIds()
+        val keptTabIds = if (includeInactiveTabs) groupedTabIds else groupedTabIds + snapshot.inactiveTabIds()
+
+        return removeTabsAndCloseTabGroups(
+            snapshot = snapshot,
+            tabIdsToRemove = snapshot.normalTabs.map { it.id }.filterNot { it in keptTabIds },
+            tabGroupIdsToClose = snapshot.openTabGroups.mapTo(mutableSetOf()) { it.id },
+        )
+    }
+
+    override fun closeTabsAndTabGroups(tabIds: List<String>, tabGroupIds: List<String>): TabCloseResult {
+        val snapshot =
+            tabsSnapshot.value ?: return TabCloseResult().also { logger.warn("closeTabsAndTabGroups: No tab data.") }
+
+        return removeTabsAndCloseTabGroups(
+            snapshot = snapshot,
+            tabIdsToRemove = tabIds,
+            tabGroupIdsToClose = tabGroupIds.toSet(),
+        )
+    }
+
+    override fun undoTabClose(result: TabCloseResult) {
+        if (result.removedTabCount > 0) {
+            tabRepository.undoRemovedTabs()
+        }
+
+        if (result.closedTabGroupIds.isNotEmpty()) {
+            scope.launch { openTabGroups(tabGroupIds = result.closedTabGroupIds) }
+        }
+
+        result.addedTabId?.let { tabRepository.removeTabs(tabIds = listOf(it)) }
+
+        // A removed tab is reselected when it's restored, so only reselect a tab which is still open.
+        result.previousSelectedTabId
+            ?.takeIf { tabsSnapshot.value?.findTab(id = it) != null }
+            ?.let { tabRepository.selectTab(tabId = it) }
+    }
+
     override suspend fun removeTabFromTabGroup(tabGroupId: String, tabId: String) {
         val groupedTabIds = tabsSnapshot.value?.tabIdsInTabGroup(tabGroupId = tabGroupId) ?: emptyList()
 
@@ -451,6 +535,91 @@ class DefaultTabDataCoordinator(
         }
 
         tabRepository.moveTabs(tabIds = sourceTabIds, targetTabId = targetTabId, placeAfter = placeAfter)
+    }
+
+    /**
+     * Removes [tabIdsToRemove] and closes the open groups among [tabGroupIdsToClose]. The removed tabs' group
+     * assignments are deleted, and groups whose tabs are all removed are deleted instead of closed. If the selected tab
+     * is hidden in a closed group, the nearest normal tab that is neither grouped, inactive, nor removed is selected,
+     * otherwise a new tab is added and selected, if possible.
+     */
+    private fun removeTabsAndCloseTabGroups(
+        snapshot: TabsSnapshot,
+        tabIdsToRemove: List<String>,
+        tabGroupIdsToClose: Set<String>,
+    ): TabCloseResult {
+        val previousSelectedTabId = snapshot.selectedTab?.id
+        val unselectableTabIds = snapshot.groupedTabIds() + snapshot.inactiveTabIds()
+        // Found before the removal, while the stored data still has the tabs being removed.
+        val removedTabIds = tabIdsToRemove.toSet()
+        val assignedRemovedTabIds = findAssignedTabIds(tabIds = removedTabIds)
+        val emptiedTabGroupIds = findTabGroupIdsEmptiedBy(removedTabIds = removedTabIds)
+
+        if (tabIdsToRemove.isNotEmpty()) {
+            tabRepository.removeTabs(tabIds = tabIdsToRemove, excludedFallbackTabIds = unselectableTabIds)
+        }
+
+        if (assignedRemovedTabIds.isNotEmpty() || emptiedTabGroupIds.isNotEmpty()) {
+            scope.launch {
+                if (assignedRemovedTabIds.isNotEmpty()) {
+                    tabGroupRepository.deleteTabGroupAssignmentsById(tabIds = assignedRemovedTabIds)
+                }
+                if (emptiedTabGroupIds.isNotEmpty()) {
+                    tabGroupRepository.deleteTabGroupsById(ids = emptiedTabGroupIds)
+                }
+            }
+        }
+
+        val closingTabGroups =
+            snapshot.openTabGroups.filter { it.id in tabGroupIdsToClose && it.id !in emptiedTabGroupIds }
+        val closingTabGroupIds = closingTabGroups.map { it.id }
+        if (closingTabGroupIds.isNotEmpty()) {
+            scope.launch { closeTabGroups(tabGroupIds = closingTabGroupIds) }
+        }
+
+        val hiddenTabIds = closingTabGroups.flatMapTo(mutableSetOf()) { it.tabIds }
+        var addedTabId: String? = null
+
+        if (previousSelectedTabId != null && previousSelectedTabId in hiddenTabIds) {
+            val excludedTabIds = unselectableTabIds + tabIdsToRemove
+            val fallbackTabId =
+                snapshot.findNearbyNormalTabId(tabId = previousSelectedTabId, excludedTabIds = excludedTabIds)
+                    ?: tabRepository.addFallbackTab().also { addedTabId = it }
+
+            fallbackTabId?.let { tabRepository.selectTab(tabId = it) }
+        }
+
+        return TabCloseResult(
+            removedTabCount = tabIdsToRemove.size,
+            closedTabGroupIds = closingTabGroupIds,
+            previousSelectedTabId = previousSelectedTabId,
+            addedTabId = addedTabId,
+        )
+    }
+
+    /**
+     * Finds the IDs among [tabIds] which have a stored tab group assignment. The stored data is used, rather than
+     * [tabsSnapshot], so that assignments are found even when the tab groups feature is disabled.
+     */
+    private fun findAssignedTabIds(tabIds: Set<String>): List<String> {
+        val assignments = combinedDataFlow.value?.tabGroupAssignments ?: return emptyList()
+        return tabIds.filter { it in assignments }
+    }
+
+    /**
+     * Finds the IDs of the stored tab groups whose open tabs are all in [removedTabIds]. The stored data is used,
+     * rather than [tabsSnapshot], so that groups are found even when the tab groups feature is disabled.
+     */
+    private fun findTabGroupIdsEmptiedBy(removedTabIds: Set<String>): List<String> {
+        val data = combinedDataFlow.value ?: return emptyList()
+        val openTabIds = data.tabs.mapTo(mutableSetOf()) { it.id }
+
+        return data.tabGroups
+            .filter { group ->
+                val groupTabIds = group.tabIds.filter { it in openTabIds }
+                groupTabIds.isNotEmpty() && removedTabIds.containsAll(groupTabIds)
+            }
+            .map { it.id }
     }
 
     /**
@@ -582,4 +751,18 @@ class DefaultTabDataCoordinator(
 private fun StoredTabGroup.confirmedTabGroupAssignments(tabList: List<Tab>): List<String> {
     val groupDatabaseAssignments = tabIds.toHashSet()
     return tabList.filter { it.id in groupDatabaseAssignments }.map { it.id }
+}
+
+private fun TabsSnapshot.inactiveTabIds(): Set<String> = inactiveTabs.mapTo(mutableSetOf()) { it.id }
+
+/** Finds the ID of the normal tab nearest to [tabId] which isn't in [excludedTabIds]. */
+private fun TabsSnapshot.findNearbyNormalTabId(tabId: String, excludedTabIds: Set<String>): String? {
+    val index = normalTabs.indexOfFirst { it.id == tabId }
+
+    return normalTabs
+        .withIndex()
+        .filter { (_, tab) -> tab.id !in excludedTabIds }
+        .minByOrNull { (candidateIndex, _) -> abs(candidateIndex - index) }
+        ?.value
+        ?.id
 }
