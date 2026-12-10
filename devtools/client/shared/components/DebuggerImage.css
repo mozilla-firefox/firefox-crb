@@ -178,6 +178,10 @@ html[dir="rtl"] .dbg-img.dbg-img-more-tabs {
   -moz-context-properties: fill, stroke;
 }
 
+.dbg-img.dbg-img-import {
+  mask-image: url(chrome://devtools/skin/images/import.svg);
+}
+
 .dbg-img.dbg-img-removeAll {
   mask-image: url(chrome://devtools/skin/images/clear.svg);
 }
