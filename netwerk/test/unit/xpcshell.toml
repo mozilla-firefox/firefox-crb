@@ -2162,6 +2162,12 @@ skip-if = [
   "os == 'win' && os_version == '11.26200' && arch == 'x86_64' && msix", # Bug 1807931
 ]
 
+["test_webtransport_socks_proxy.js"]
+skip-if = [
+  "os == 'android'", # http3server is reached via 10.0.2.2, not localDomains
+  "os == 'win' && msix", # Bug 1807931
+]
+
 ["test_webtransport_stop_sending.js"]
 skip-if = [
   "os == 'android'",

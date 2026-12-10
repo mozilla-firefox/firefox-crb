@@ -8254,7 +8254,16 @@ nsresult nsHttpChannel::BeginConnect() {
       NS_ENSURE_SUCCESS(rv, rv);
       nsIWebTransport::HTTPVersion httpVersion;
       (void)wtconSettings->GetHttpVersion(&httpVersion);
-      if (httpVersion == nsIWebTransport::HTTPVersion::h2) {
+      bool useHttp2 = httpVersion == nsIWebTransport::HTTPVersion::h2;
+      // HTTP/3 may be unusable for this channel, e.g. through a SOCKS proxy.
+      if (!useHttp2 && !Http3Allowed()) {
+        if (!StaticPrefs::network_webtransport_http2_enabled()) {
+          LOG(("nsHttpChannel %p WebTransport can't use HTTP/3", this));
+          return NS_ERROR_NOT_AVAILABLE;
+        }
+        useHttp2 = true;
+      }
+      if (useHttp2) {
         connInfo =
             new nsHttpConnectionInfo(host, port, "h2"_ns, mUsername, proxyInfo,
                                      originAttributes, isHttps, false, true);
