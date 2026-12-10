@@ -14,8 +14,16 @@
 #include "mozilla/dom/GamepadBinding.h"
 #include "mozilla/dom/GamepadEventTypes.h"
 #include "mozilla/dom/GamepadHandle.h"
+#include "mozilla/dom/GamepadHapticActuatorBinding.h"
+#include "nsTHashMap.h"
 
 namespace mozilla::dom {
+
+// Bit flag for a GamepadHapticEffectType within a supported-effects bitmask
+// (see AddGamepad's aSupportedHapticEffects).
+constexpr uint32_t GamepadHapticEffectTypeBit(GamepadHapticEffectType aType) {
+  return 1u << static_cast<uint32_t>(aType);
+}
 
 class GamepadEventChannelParent;
 enum class GamepadLightIndicatorType : uint8_t;
@@ -72,6 +80,7 @@ class GamepadPlatformService final {
   GamepadHandle AddGamepad(const char* aID, GamepadMappingType aMapping,
                            GamepadHand aHand, uint32_t aNumButtons,
                            uint32_t aNumAxes, uint32_t aNumHaptics,
+                           uint32_t aSupportedHapticEffects,
                            uint32_t aNumLightIndicator,
                            uint32_t aNumTouchEvents) MOZ_EXCLUDES(mMutex);
   // Remove the gamepad at |aHandle| from the list of known gamepads.
@@ -126,6 +135,11 @@ class GamepadPlatformService final {
 
   void MaybeShutdown() MOZ_EXCLUDES(mMutex);
 
+  uint64_t RegisterHapticPromise(GamepadEventChannelParent* aParent,
+                                 uint32_t aPromiseID) MOZ_EXCLUDES(mMutex);
+  void ResolveHapticPromise(uint64_t aToken, GamepadHapticsResult aResult)
+      MOZ_EXCLUDES(mMutex);
+
   nsTArray<GamepadAdded> GetAllGamePads() MOZ_EXCLUDES(mMutex) {
     MutexAutoLock autoLock(mMutex);
     nsTArray<GamepadAdded> gamepads;
@@ -145,19 +159,25 @@ class GamepadPlatformService final {
 
   void Cleanup() MOZ_EXCLUDES(mMutex);
 
-  // This mutex protects mNextGamepadHandleValue, mChannelParents, and
-  // mGamepadAdded from race condition between background and monitor thread
+  void ClearHapticPromisesForParent(GamepadEventChannelParent* aParent)
+      MOZ_REQUIRES(mMutex);
+
+  struct HapticPromiseInfo {
+    RefPtr<GamepadEventChannelParent> mParent;
+    uint32_t mPromiseID;
+  };
+
   Mutex mMutex;
 
   uint32_t mNextGamepadHandleValue MOZ_GUARDED_BY(mMutex);
+  uint64_t mNextHapticToken MOZ_GUARDED_BY(mMutex);
 
-  // mChannelParents stores all the GamepadEventChannelParent instances
-  // which may be accessed by both background thread and monitor thread
-  // simultaneously
   nsTArray<RefPtr<GamepadEventChannelParent>> mChannelParents
       MOZ_GUARDED_BY(mMutex);
 
   std::map<GamepadHandle, GamepadAdded> mGamepadAdded MOZ_GUARDED_BY(mMutex);
+  nsTHashMap<uint64_t, HapticPromiseInfo> mHapticPromises
+      MOZ_GUARDED_BY(mMutex);
 };
 
 }  // namespace mozilla::dom
