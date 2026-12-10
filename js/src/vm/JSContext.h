@@ -617,6 +617,10 @@ struct JS_PUBLIC_API JSContext : public JS::RootingContext,
 
 #ifdef DEBUG
   js::ContextData<uint32_t> liveArraySortDataInstances;
+
+  // Non-zero if we're in the sparse elements implementation. Only this code is
+  // allowed to add index keys to the shape's property map.
+  js::ContextData<uint32_t> inSparseElementsImpl;
 #endif
 
 #ifdef JS_SIMULATOR

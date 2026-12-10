@@ -65,7 +65,7 @@ inline void NativeObject::setDenseElementHole(uint32_t index) {
 }
 
 inline void NativeObject::removeDenseElementForSparseIndex(uint32_t index) {
-  MOZ_ASSERT(containsPure(PropertyKey::Int(index)));
+  MOZ_ASSERT(lookupSparseElementPure(PropertyKey::Int(index)).isSome());
   if (containsDenseElement(index)) {
     setDenseElementHole(index);
   }
@@ -724,9 +724,10 @@ static MOZ_ALWAYS_INLINE bool CallResolveOp(JSContext* cx,
 
   MOZ_ASSERT(!obj->is<TypedArrayObject>());
 
-  mozilla::Maybe<PropertyInfo> prop = obj->lookup(cx, id);
-  if (prop.isSome()) {
-    SetNativePropertyOrSparseElement(obj, id, *prop, propp);
+  uint32_t index;
+  if (PropMap* map = obj->shape()->lookupWithSparseElements(cx, id, &index)) {
+    SetNativePropertyOrSparseElement(obj, id, map->getPropertyInfo(index),
+                                     propp);
   } else {
     propp->setNotFound();
   }
@@ -780,7 +781,7 @@ static MOZ_ALWAYS_INLINE bool NativeLookupOwnPropertyInline(
   // Check for a native property. Call Shape::lookup directly (instead of
   // NativeObject::lookup) because it's inlined.
   uint32_t index;
-  if (PropMap* map = obj->shape()->lookup(cx, id, &index)) {
+  if (PropMap* map = obj->shape()->lookupWithSparseElements(cx, id, &index)) {
     SetNativePropertyOrSparseElement(obj, id, map->getPropertyInfo(index),
                                      propp);
     return true;
@@ -920,7 +921,7 @@ inline bool IsPackedArray(JSObject* obj) {
 MOZ_ALWAYS_INLINE bool AddDataPropertyToNativeObjectNoHooks(
     JSContext* cx, Handle<NativeObject*> obj, HandleId id, HandleValue v,
     uint32_t* resultSlot = nullptr) {
-  MOZ_ASSERT(!id.isInt());
+  MOZ_ASSERT(!IdIsIndex(id));
 
   uint32_t slot;
   if (!resultSlot) {

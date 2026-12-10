@@ -175,6 +175,11 @@ static SharedShape* CreateEnvironmentShapeForModuleExports(
   RootedId id(cx);
   uint32_t slotIndex = numSlots;
 
+  // XXX: Export names can be indices (e.g. "0" for Wasm exports). These are
+  // stored as named bindings with an index key in the environment's property
+  // map, but index keys must not be stored in property maps because they're
+  // sparse elements. This needs to be fixed before sparse elements are moved
+  // out of the property map.
   auto addProperty = [&](JSAtom* name) {
     id = AtomToId(name);
     return SharedPropMap::addPropertyWithKnownSlot(

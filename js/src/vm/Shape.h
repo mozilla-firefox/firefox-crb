@@ -523,9 +523,19 @@ class NativeShape : public Shape {
     return propMap()->getPropertyInfoWithKey(index);
   }
 
+  // Look up a property. Sparse elements are not stored in the shape so these
+  // must not find index keys.
   MOZ_ALWAYS_INLINE PropMap* lookup(JSContext* cx, PropertyKey key,
                                     uint32_t* index);
   MOZ_ALWAYS_INLINE PropMap* lookupPure(PropertyKey key, uint32_t* index);
+
+  // Like lookup and lookupPure, but these can also find sparse elements. These
+  // must only be used by the sparse elements implementation.
+  MOZ_ALWAYS_INLINE PropMap* lookupWithSparseElements(JSContext* cx,
+                                                      PropertyKey key,
+                                                      uint32_t* index);
+  MOZ_ALWAYS_INLINE PropMap* lookupPureWithSparseElements(PropertyKey key,
+                                                          uint32_t* index);
 
   uint32_t numFixedSlots() const {
     return numFixedSlotsFromImmutableFlags(immutableFlags);
@@ -820,6 +830,10 @@ inline const WasmGCShape& js::Shape::asWasmGC() const {
   return *static_cast<const WasmGCShape*>(this);
 }
 
+bool IsSparseElementKey(PropertyKey key);
+
+struct IncludeSparseElements {};
+
 // Iterator for iterating over a shape's properties. It can be used like this:
 //
 //   for (ShapePropertyIter<NoGC> iter(nobj->shape()); !iter.done(); iter++) {
@@ -829,44 +843,17 @@ inline const WasmGCShape& js::Shape::asWasmGC() const {
 //
 // Properties are iterated in reverse order (i.e., iteration starts at the most
 // recently added property).
+//
+// Sparse elements are currently stored in the shape's property map, but they're
+// skipped by this iterator. Use SparseElementIter to iterate over them.
 template <AllowGC allowGC>
 class MOZ_RAII ShapePropertyIter {
   typename MaybeRooted<PropMap*, allowGC>::RootType map_;
   uint32_t mapLength_;
   const bool isDictionary_;
+  const bool skipSparseElements_;
 
- protected:
-  ShapePropertyIter(JSContext* cx, NativeShape* shape, bool isDictionary)
-      : map_(cx, shape->propMap()),
-        mapLength_(shape->propMapLength()),
-        isDictionary_(isDictionary) {
-    static_assert(allowGC == CanGC);
-    MOZ_ASSERT(shape->isDictionary() == isDictionary);
-    MOZ_ASSERT(shape->isNative());
-  }
-  ShapePropertyIter(NativeShape* shape, bool isDictionary)
-      : map_(nullptr, shape->propMap()),
-        mapLength_(shape->propMapLength()),
-        isDictionary_(isDictionary) {
-    static_assert(allowGC == NoGC);
-    MOZ_ASSERT(shape->isDictionary() == isDictionary);
-    MOZ_ASSERT(shape->isNative());
-  }
-
- public:
-  ShapePropertyIter(JSContext* cx, NativeShape* shape)
-      : ShapePropertyIter(cx, shape, shape->isDictionary()) {}
-
-  explicit ShapePropertyIter(NativeShape* shape)
-      : ShapePropertyIter(shape, shape->isDictionary()) {}
-
-  // Deleted constructors: use SharedShapePropertyIter instead.
-  ShapePropertyIter(JSContext* cx, SharedShape* shape) = delete;
-  explicit ShapePropertyIter(SharedShape* shape) = delete;
-
-  bool done() const { return mapLength_ == 0; }
-
-  void operator++(int) {
+  void advance() {
     do {
       MOZ_ASSERT(!done());
       if (mapLength_ > 1) {
@@ -883,6 +870,64 @@ class MOZ_RAII ShapePropertyIter {
       // Dictionary maps can have "holes" for removed properties, so keep going
       // until we find a non-hole slot.
     } while (MOZ_UNLIKELY(isDictionary_ && !map_->hasKey(mapLength_ - 1)));
+  }
+
+  void settle() {
+    if (MOZ_UNLIKELY(skipSparseElements_)) {
+      while (!done() && IsSparseElementKey(get().key())) {
+        advance();
+      }
+    }
+  }
+
+ protected:
+  ShapePropertyIter(JSContext* cx, NativeShape* shape, bool isDictionary)
+      : map_(cx, shape->propMap()),
+        mapLength_(shape->propMapLength()),
+        isDictionary_(isDictionary),
+        skipSparseElements_(shape->hasObjectFlag(ObjectFlag::Indexed)) {
+    static_assert(allowGC == CanGC);
+    MOZ_ASSERT(shape->isDictionary() == isDictionary);
+    MOZ_ASSERT(shape->isNative());
+    settle();
+  }
+  ShapePropertyIter(NativeShape* shape, bool isDictionary,
+                    bool skipSparseElements)
+      : map_(nullptr, shape->propMap()),
+        mapLength_(shape->propMapLength()),
+        isDictionary_(isDictionary),
+        skipSparseElements_(skipSparseElements) {
+    static_assert(allowGC == NoGC);
+    MOZ_ASSERT(shape->isDictionary() == isDictionary);
+    MOZ_ASSERT(shape->isNative());
+    settle();
+  }
+  ShapePropertyIter(NativeShape* shape, bool isDictionary)
+      : ShapePropertyIter(shape, isDictionary,
+                          shape->hasObjectFlag(ObjectFlag::Indexed)) {}
+
+ public:
+  ShapePropertyIter(JSContext* cx, NativeShape* shape)
+      : ShapePropertyIter(cx, shape, shape->isDictionary()) {}
+
+  explicit ShapePropertyIter(NativeShape* shape)
+      : ShapePropertyIter(shape, shape->isDictionary()) {}
+
+  // Iterate over all properties, including sparse elements. Must only be used
+  // by the sparse elements implementation.
+  ShapePropertyIter(NativeShape* shape, IncludeSparseElements)
+      : ShapePropertyIter(shape, shape->isDictionary(),
+                          /* skipSparseElements = */ false) {}
+
+  // Deleted constructors: use SharedShapePropertyIter instead.
+  ShapePropertyIter(JSContext* cx, SharedShape* shape) = delete;
+  explicit ShapePropertyIter(SharedShape* shape) = delete;
+
+  bool done() const { return mapLength_ == 0; }
+
+  void operator++(int) {
+    advance();
+    settle();
   }
 
   PropertyInfoWithKey get() const {
