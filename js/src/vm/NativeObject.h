@@ -240,6 +240,11 @@ class ObjectElements {
     // SuppressDeletedProperty. This is used by fast paths for various Array
     // builtins. See also NativeObject::denseElementsMaybeInIteration.
     MAYBE_IN_ITERATION = 0x100,
+
+    // The elements are followed by a trailer word storing a pointer to the
+    // sparse elements map. Objects with this flag always have dynamic
+    // elements.
+    HAS_SPARSE_MAP = 0x200,
   };
 
   // The flags word stores both the flags and the number of shifted elements.
@@ -424,8 +429,25 @@ class ObjectElements {
     return numShifted;
   }
 
+  bool hasSparseMap() const { return flags & HAS_SPARSE_MAP; }
+
+  // Number of words allocated after the elements.
+  uint32_t numTrailerWords() const { return hasSparseMap() ? 1 : 0; }
+
   uint32_t numAllocatedElements() const {
-    return VALUES_PER_HEADER + capacity + numShiftedElements();
+    return VALUES_PER_HEADER + capacity + numShiftedElements() +
+           numTrailerWords();
+  }
+
+  // The sparse elements map is stored in the trailer word at index |capacity|.
+  // Code that changes the capacity must preserve it.
+  void* sparseMap() const {
+    MOZ_ASSERT(hasSparseMap());
+    return *reinterpret_cast<void* const*>(elements() + capacity);
+  }
+  void setSparseMap(void* map) {
+    MOZ_ASSERT(hasSparseMap());
+    *reinterpret_cast<void**>(elements() + capacity) = map;
   }
 
   bool hasNonwritableArrayLength() const {
@@ -1343,6 +1365,22 @@ class NativeObject : public JSObject {
   static bool removeSparseElement(JSContext* cx, Handle<NativeObject*> obj,
                                   HandleId id);
   mozilla::Maybe<SparseElementInfo> lookupSparseElementPure(jsid id);
+
+  bool hasSparseElementsMap() const {
+    return getElementsHeader()->hasSparseMap();
+  }
+
+ private:
+  // Ensure the elements have a trailer word for the sparse elements map.
+  static bool ensureSparseElementsMap(JSContext* cx, Handle<NativeObject*> obj);
+
+#ifdef DEBUG
+  void assertValidSparseElementsMap() const;
+#else
+  void assertValidSparseElementsMap() const {}
+#endif
+
+ public:
 
   // Return true if this object has been converted from shared-immutable
   // shapes to object-owned dictionary shapes.
