@@ -10,7 +10,10 @@
 #endif
 // clang-format off
 #include <windows.h>
+#include <cfgmgr32.h>
 #include <hidsdi.h>
+#include <initguid.h>
+#include <devpkey.h>
 #include <stdio.h>
 #include <xinput.h>
 // clang-format on
@@ -276,6 +279,52 @@ double NormalizeSwitchAxis(uint16_t value) {
                             (kSwitchStickMax - kSwitchStickMin) -
                         1.0;
   return std::clamp(scaled, -1.0, 1.0);
+}
+
+// HidD_GetProductString fails for Bluetooth LE HID devices.  Their name is
+// the FriendlyName of the Bluetooth LE device node, two levels above the HID
+// device: HID device -> HID over GATT service -> Bluetooth LE device.  The HID
+// and GATT service nodes normally have no FriendlyName, so this returns the
+// nearest one at most two levels up, truncated to fit aName.
+bool GetAncestorFriendlyName(const wchar_t* aInterfacePath,
+                             wchar_t (&aName)[128]) {
+  wchar_t instanceId[MAX_DEVICE_ID_LEN];
+  ULONG size = sizeof(instanceId);
+  DEVPROPTYPE type;
+  if (CM_Get_Device_Interface_PropertyW(
+          aInterfacePath, &DEVPKEY_Device_InstanceId, &type,
+          reinterpret_cast<PBYTE>(instanceId), &size, 0) != CR_SUCCESS) {
+    return false;
+  }
+  DEVINST devInst;
+  if (CM_Locate_DevNodeW(&devInst, instanceId, CM_LOCATE_DEVNODE_NORMAL) !=
+      CR_SUCCESS) {
+    return false;
+  }
+  for (int depth = 0; depth < 3; depth++) {
+    size = 0;
+    if (CM_Get_DevNode_PropertyW(devInst, &DEVPKEY_Device_FriendlyName, &type,
+                                 nullptr, &size, 0) == CR_BUFFER_SMALL &&
+        size > sizeof(wchar_t)) {
+      nsTArray<wchar_t> friendlyName;
+      friendlyName.SetLength(size / sizeof(wchar_t));
+      if (CM_Get_DevNode_PropertyW(
+              devInst, &DEVPKEY_Device_FriendlyName, &type,
+              reinterpret_cast<PBYTE>(friendlyName.Elements()), &size,
+              0) != CR_SUCCESS ||
+          type != DEVPROP_TYPE_STRING) {
+        return false;
+      }
+      wcsncpy_s(aName, std::size(aName), friendlyName.Elements(), _TRUNCATE);
+      return true;
+    }
+    DEVINST parent;
+    if (CM_Get_Parent(&parent, devInst, 0) != CR_SUCCESS) {
+      return false;
+    }
+    devInst = parent;
+  }
+  return false;
 }
 
 /*
@@ -741,14 +790,16 @@ bool WindowsGamepadService::GetRawGamepad(HANDLE handle) {
   mHidHandle.own(CreateFile(devname.Elements(), GENERIC_READ | GENERIC_WRITE,
                             FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
                             OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr));
-  if (mHidHandle != INVALID_HANDLE_VALUE) {
-    if (mHID.mHidD_GetProductString(mHidHandle, &name, size)) {
-      int bytes = WideCharToMultiByte(CP_UTF8, 0, name, -1, nullptr, 0, nullptr,
-                                      nullptr);
-      gamepad_name.SetLength(bytes);
-      WideCharToMultiByte(CP_UTF8, 0, name, -1, gamepad_name.Elements(), bytes,
-                          nullptr, nullptr);
-    }
+  const bool haveName =
+      (mHidHandle != INVALID_HANDLE_VALUE &&
+       mHID.mHidD_GetProductString(mHidHandle, &name, size) && name[0]) ||
+      GetAncestorFriendlyName(devname.Elements(), name);
+  if (haveName) {
+    int bytes =
+        WideCharToMultiByte(CP_UTF8, 0, name, -1, nullptr, 0, nullptr, nullptr);
+    gamepad_name.SetLength(bytes);
+    WideCharToMultiByte(CP_UTF8, 0, name, -1, gamepad_name.Elements(), bytes,
+                        nullptr, nullptr);
   }
   if (gamepad_name.Length() == 0 || !gamepad_name[0]) {
     const char kUnknown[] = "Unknown Gamepad";
