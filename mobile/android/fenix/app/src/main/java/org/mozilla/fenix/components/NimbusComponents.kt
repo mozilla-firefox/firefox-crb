@@ -25,6 +25,7 @@ import org.mozilla.fenix.experiments.createNimbus
 import org.mozilla.fenix.experiments.prefhandling.NimbusGeckoPrefHandler
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.messaging.CustomAttributeProvider
+import org.mozilla.fenix.settings.labs.nimbus.FirefoxLabsAvailabilityCache
 
 /** Component group for access to Nimbus and other Nimbus services. */
 class NimbusComponents(
@@ -98,6 +99,11 @@ class NimbusComponents(
             messagingStorage = messagingStorage,
             deepLinkScheme = BuildConfig.DEEP_LINK_SCHEME,
         )
+    }
+
+    /** Cache of the slugs of the Firefox Labs currently offered to the user, for use in messaging targeting. */
+    val firefoxLabsAvailability: FirefoxLabsAvailabilityCache by lazy {
+        FirefoxLabsAvailabilityCache(nimbusApi = sdk, settings = context.components.settings)
     }
 
     /**

@@ -670,6 +670,7 @@ open class FenixApplication : Application(), Provider, ThemeProvider, LegacyTabS
     private fun queueNimbusFetchInForeground(queue: RunWhenReadyQueue) =
         runOnVisualCompleteness(queue) {
             components.nimbus.geckoPrefHandler.start()
+            components.nimbus.firefoxLabsAvailability.start()
             applicationScope.launch(ioDispatcher) {
                 components.nimbus.sdk.maybeFetchExperiments(settings = components.settings)
                 components.nimbus.geckoPrefHandler.getPreferenceStateFromGecko().await()
