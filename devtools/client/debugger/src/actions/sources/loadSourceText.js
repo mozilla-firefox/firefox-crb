@@ -309,7 +309,7 @@ export function loadSourceText(source, sourceActor) {
     if (!source) {
       return null;
     }
-    if (source.isHTML) {
+    if (source.isHTML && !sourceActor) {
       return dispatch(loadHtmlSourceText(source));
     }
     if (source.isOriginal) {
