@@ -47,8 +47,8 @@ add_UITour_task(async function test_showFirefoxAccountsForAIWindow() {
 
   Assert.deepEqual(
     launchStub.firstCall.args.slice(1),
-    [false, "bedrock"],
-    "launchWindow should be called with the bedrock trigger"
+    [false, "bedrock", { where: "current" }],
+    "launchWindow should be called with the bedrock trigger and the current tab"
   );
 
   launchStub.restore();
@@ -74,7 +74,7 @@ add_UITour_task(
 
     Assert.deepEqual(
       launchStub.firstCall.args.slice(1),
-      [false, "bedrock-custom_entrypoint"],
+      [false, "bedrock-custom_entrypoint", { where: "current" }],
       "launchWindow should be called with the bedrock-prefixed entrypoint as trigger"
     );
 
