@@ -106,6 +106,7 @@ Reference material
 
 - [Assert module](../assert.md)
 - [TestUtils module](../testutils.md)
+- [IntegrationTestUtils module](../integrationtestutils.md)
 - [BrowserTestUtils module](browsertestutils.md)
 - [SimpleTest utilities](../simpletest.md)
 - [EventUtils utilities](../eventutils.md)
@@ -118,6 +119,7 @@ browsertestutils
 writing
 ../assert
 ../testutils
+../integrationtestutils
 ../simpletest
 ../eventutils
 ```
