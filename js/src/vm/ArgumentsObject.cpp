@@ -660,7 +660,12 @@ static bool ResolveArgumentsProperty(JSContext* cx,
              id.isAtom(cx->names().callee));
   MOZ_ASSERT(flags.isCustomDataProperty());
 
-  if (!NativeObject::addCustomDataProperty(cx, obj, id, flags)) {
+  if (id.isInt()) {
+    if (!NativeObject::addSparseElement(cx, obj, id, flags,
+                                        UndefinedHandleValue)) {
+      return false;
+    }
+  } else if (!NativeObject::addCustomDataProperty(cx, obj, id, flags)) {
     return false;
   }
 
@@ -804,7 +809,8 @@ static bool DefineMappedIndex(JSContext* cx, Handle<MappedArgumentsObject*> obj,
   PropertyFlags flags = elem.flags();
   flags.setFlag(PropertyFlag::Configurable, configurable);
   flags.setFlag(PropertyFlag::Enumerable, enumerable);
-  if (!NativeObject::changeCustomDataPropAttributes(cx, obj, id, flags)) {
+  if (!NativeObject::changeSparseElement(cx, obj, id, flags,
+                                         UndefinedHandleValue)) {
     return false;
   }
 
