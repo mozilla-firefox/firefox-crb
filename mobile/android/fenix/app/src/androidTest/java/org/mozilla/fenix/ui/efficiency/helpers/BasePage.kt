@@ -459,14 +459,42 @@ abstract class BasePage(protected val composeRule: AndroidComposeTestRule<HomeAc
 
     private fun ensureReachable(selector: Selector) {
         val dir = selector.scrollDirection ?: return
-        Log.i("Preconditions", "'${selector.description}' requires scroll. Swiping $dir to bring into view.")
+        val how = if (selector.bidirectional) "$dir then ${dir.opposite()}" else "$dir"
+        Log.i("Preconditions", "'${selector.description}' requires scroll. Swiping $how to bring into view.")
         reportAround(
             "precondition_scroll",
-            "Bringing '${selector.description}' into view (swipe ${dir.name.lowercase()})",
+            "Bringing '${selector.description}' into view (swipe ${how.lowercase()})",
         ) {
             // IMPORTANT: do not allow nested preconditions during swipe-to lookup
-            mozSwipeTo(selector, direction = dir, maxSwipes = 10)
+            if (selector.bidirectional) {
+                swipeEitherDirection(selector, primary = dir, maxSwipes = 10)
+            } else {
+                mozSwipeTo(selector, direction = dir, maxSwipes = 10)
+            }
         }
+    }
+
+    /**
+     * Bring [selector]'s element into view when it may be either above or below the current position: swipe [primary]
+     * up to [maxSwipes] times, then the opposite direction up to twice that (to cross back past the start). A miss on
+     * the first leg just reverses direction; throws only when both legs are exhausted. Selected by
+     * [Selector.bidirectional].
+     */
+    private fun swipeEitherDirection(selector: Selector, primary: SwipeDirection, maxSwipes: Int) {
+        val opposite = primary.opposite()
+        for ((direction, swipes) in listOf(primary to maxSwipes, opposite to maxSwipes * 2)) {
+            repeat(swipes) {
+                if (mozIsElementPresent(selector)) return
+                Gestures.onScreen(direction)
+                SystemClock.sleep(500)
+            }
+        }
+        if (mozIsElementPresent(selector)) return
+        dumpFailure("swipe_either_direction failed: ${selector.description}")
+        throw AssertionError(
+            "'${selector.description}' not found swiping $primary or $opposite " +
+                "(${selector.strategy} -> ${selector.value})"
+        )
     }
 
     /**
@@ -508,12 +536,17 @@ abstract class BasePage(protected val composeRule: AndroidComposeTestRule<HomeAc
 
     // --- Verbs: is it there? -----------------------------------------------------
 
-    fun mozVerify(selector: Selector, timeout: Long = 5_000, interval: Long = 500) =
+    fun mozVerify(
+        selector: Selector,
+        timeout: Long = 5_000,
+        interval: Long = 500,
+        applyPreconditions: Boolean = false,
+    ) =
         require(
             verb = "verify",
             selector = selector,
             policy = WaitPolicy.Poll(timeout, interval),
-            applyPreconditions = false,
+            applyPreconditions = applyPreconditions,
             predicate = { ElementState.probe(it, ElementState.Trait.DISPLAYED) },
         )
 
