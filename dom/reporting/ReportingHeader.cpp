@@ -212,9 +212,14 @@ void ReportingHeader::ReportingFromChannel(nsIHttpChannel* aChannel) {
   } else if (NS_SUCCEEDED(
                  aChannel->GetResponseHeader("Report-To"_ns, header))) {
     client = ParseReportToHeader(aChannel, uri, header);
+  } else {
+    // None of the headers were present.
+    return;
   }
 
   if (!client) {
+    mOrigins.Remove(origin);
+    MaybeCancelCleanupTimer();
     return;
   }
 
@@ -424,7 +429,6 @@ ReportingHeader::ParseReportToHeader(nsIHttpChannel* aChannel, nsIURI* aURI,
     uint32_t endpointsLength;
     if (!JS::GetArrayLength(cx, endpoints, &endpointsLength) ||
         endpointsLength == 0) {
-      // TODO: should this clear the endpoint instead?
       LogToConsoleIncompleteItem(aChannel, aURI, groupName);
       continue;
     }
