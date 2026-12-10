@@ -18921,7 +18921,7 @@ use.counter.worker.service:
     send_in_pings:
       - use-counters
 
-# Total of 60 'deprecated operations (page)' use counters.
+# Total of 61 'deprecated operations (page)' use counters.
 use.counter.deprecated_ops.page:
   components:
     type: counter
@@ -19841,6 +19841,23 @@ use.counter.deprecated_ops.page:
     send_in_pings:
       - use-counters
 
+  gamepad_haptic_actuator_pulse:
+    type: counter
+    description: >
+      Whether a page used GamepadHapticActuatorPulse.
+      Compare against `use.counter.top_level_content_documents_destroyed`
+      to calculate the rate.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=1852098
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=1852098
+    notification_emails:
+      - dom-core@mozilla.com
+      - emilio@mozilla.com
+    expires: never
+    send_in_pings:
+      - use-counters
+
   idbobject_store_moz_get_all:
     type: counter
     description: >
@@ -19943,7 +19960,7 @@ use.counter.deprecated_ops.page:
     send_in_pings:
       - use-counters
 
-# Total of 60 'deprecated operations (document)' use counters.
+# Total of 61 'deprecated operations (document)' use counters.
 use.counter.deprecated_ops.doc:
   components:
     type: counter
@@ -20850,6 +20867,23 @@ use.counter.deprecated_ops.doc:
     type: counter
     description: >
       Whether a document used MozunlockorientationDeprecated.
+      Compare against `use.counter.content_documents_destroyed`
+      to calculate the rate.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=1852098
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=1852098
+    notification_emails:
+      - dom-core@mozilla.com
+      - emilio@mozilla.com
+    expires: never
+    send_in_pings:
+      - use-counters
+
+  gamepad_haptic_actuator_pulse:
+    type: counter
+    description: >
+      Whether a document used GamepadHapticActuatorPulse.
       Compare against `use.counter.content_documents_destroyed`
       to calculate the rate.
     bugs:

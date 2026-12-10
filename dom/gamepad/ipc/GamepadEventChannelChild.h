@@ -6,6 +6,7 @@
 
 #include "mozilla/dom/PGamepadEventChannelChild.h"
 #include "nsRefPtrHashtable.h"
+#include "nsTHashMap.h"
 
 #ifndef mozilla_dom_GamepadEventChannelChild_h_
 #  define mozilla_dom_GamepadEventChannelChild_h_
@@ -21,7 +22,14 @@ class GamepadEventChannelChild final : public PGamepadEventChannelChild {
   mozilla::ipc::IPCResult RecvGamepadUpdate(
       const GamepadChangeEvent& aGamepadEvent);
   mozilla::ipc::IPCResult RecvReplyGamepadPromise(const uint32_t& aPromiseID);
+  mozilla::ipc::IPCResult RecvReplyGamepadHapticsResult(
+      const uint32_t& aPromiseID, const GamepadHapticsResult& aResult);
   void AddPromise(const uint32_t& aID, dom::Promise* aPromise);
+  // aResultIfDestroyed settles the promise if the actor goes away before the
+  // parent replies.
+  void AddHapticsPromise(uint32_t aID, dom::Promise* aPromise,
+                         GamepadHapticsResult aResultIfDestroyed);
+  void ActorDestroy(ActorDestroyReason aWhy) override;
 
   GamepadEventChannelChild(const GamepadEventChannelChild&) = delete;
   GamepadEventChannelChild(GamepadEventChannelChild&&) = delete;
@@ -33,6 +41,11 @@ class GamepadEventChannelChild final : public PGamepadEventChannelChild {
   ~GamepadEventChannelChild() = default;
 
   nsRefPtrHashtable<nsUint32HashKey, dom::Promise> mPromiseList;
+  struct HapticsPromise {
+    RefPtr<dom::Promise> mPromise;
+    GamepadHapticsResult mResultIfDestroyed;
+  };
+  nsTHashMap<nsUint32HashKey, HapticsPromise> mHapticsPromises;
 };
 
 }  // namespace mozilla::dom
