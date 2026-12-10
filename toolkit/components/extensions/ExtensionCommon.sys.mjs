@@ -476,6 +476,14 @@ class ExtensionAPIPersistent extends ExtensionAPI {
 }
 
 /**
+ * The plain object a worker context uses as its clone scope.
+ *
+ * @typedef {object} WorkerCloneScope
+ * @property {PromiseConstructor} Promise
+ * @property {new (message?: string) => Error} Error
+ */
+
+/**
  * This class contains the information we have about an individual
  * extension.  It is never instantiated directly, instead subclasses
  * for each type of process extend this class and add members that are
@@ -632,7 +640,7 @@ export class BaseContext {
     throw new Error(`Not implemented for ${this.envType}`);
   }
 
-  /** @type {object} */
+  /** @type {Sandbox|Window|WorkerCloneScope} */
   get cloneScope() {
     throw new Error("Not implemented");
   }

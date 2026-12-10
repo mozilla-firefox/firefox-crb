@@ -887,6 +887,29 @@ const manifestTypes = new Map([
 ]);
 
 /**
+ * The bootstrap data the add-ons manager passes to an extension's startup,
+ * plus the properties tests add.
+ *
+ * @typedef {object} AddonData
+ * @property {string} id
+ * @property {string} version
+ * @property {string} type
+ * @property {nsIURI} resourceURI
+ * @property {number} signedState
+ * @property {boolean} temporarilyInstalled
+ * @property {boolean} builtIn
+ * @property {boolean} isSystem
+ * @property {boolean} isPrivileged
+ * @property {boolean} locationHidden
+ * @property {?{ states: string[], validNotAfter: number, validNotBefore: number }} recommendationState
+ * @property {number} blocklistState
+ * @property {object} [startupData]
+ * @property {nsIFile} [cleanupFile]
+ * @property {boolean} [TEST_NO_ADDON_MANAGER]
+ * @property {boolean} [TEST_NO_DELAYED_STARTUP]
+ */
+
+/**
  * Represents the data contained in an extension, contained either
  * in a directory or a zip file, which may or may not be installed.
  * This class implements the functionality of the Extension class,
@@ -904,7 +927,7 @@ export class ExtensionData {
   /**
    * TODO: move to the Extension class, bug 1871094.
    *
-   * @type {object}
+   * @type {AddonData}
    */
   addonData;
   /** @type {nsIURI} */
