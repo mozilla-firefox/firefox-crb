@@ -16,6 +16,7 @@
 // clang-format on
 
 #include "Gamepad.h"
+#include "mozilla/dom/GamepadMonitoring.h"
 #include "mozilla/dom/GamepadPlatformService.h"
 #include "mozilla/dom/GamepadRemapping.h"
 #include "mozilla/ipc/BackgroundParent.h"
@@ -139,6 +140,17 @@ class Gamepad {
 
   RefPtr<GamepadRemapper> remapper;
 
+  // Haptics (XInput only). mHapticTimer drives the optional startDelay phase
+  // followed by the effect duration; mActiveHapticToken is the deferred-result
+  // token of the playing effect (kNoHapticToken for a legacy pulse()).
+  nsCOMPtr<nsITimer> mHapticTimer;
+  uint64_t mActiveHapticToken = 0;
+  bool mHasActiveHaptic = false;
+  bool mHapticMotorsOn = false;
+  WORD mHapticLeftMotor = 0;
+  WORD mHapticRightMotor = 0;
+  uint32_t mHapticDurationMs = 0;
+
   // Used during rescan to find devices that were disconnected.
   bool present;
 
@@ -159,7 +171,10 @@ using XInputEnable_func = void(WINAPI*)(BOOL);
 class XInputLoader {
  public:
   XInputLoader()
-      : module(nullptr), mXInputGetState(nullptr), mXInputEnable(nullptr) {
+      : module(nullptr),
+        mXInputGetState(nullptr),
+        mXInputSetState(nullptr),
+        mXInputEnable(nullptr) {
     // xinput1_4.dll exists on Windows 8
     // xinput9_1_0.dll exists on Windows 7 and Vista
     // xinput1_3.dll shipped with the DirectX SDK
@@ -182,6 +197,11 @@ class XInputLoader {
         MOZ_ASSERT(mXInputGetState &&
                    "XInputGetState must be linked successfully.");
 
+        // Used for haptics. If it fails to load, rumble is simply unavailable;
+        // input still works, so this is not gated in operator bool.
+        mXInputSetState = reinterpret_cast<decltype(XInputSetState)*>(
+            GetProcAddress(module, "XInputSetState"));
+
         if (mXInputEnable) {
           mXInputEnable(TRUE);
         }
@@ -193,6 +213,7 @@ class XInputLoader {
   ~XInputLoader() {
     mXInputEnable = nullptr;
     mXInputGetState = nullptr;
+    mXInputSetState = nullptr;
 
     if (module) {
       FreeLibrary(module);
@@ -203,6 +224,7 @@ class XInputLoader {
 
   HMODULE module;
   decltype(XInputGetState)* mXInputGetState;
+  decltype(XInputSetState)* mXInputSetState;
   XInputEnable_func mXInputEnable;
 };
 
@@ -365,6 +387,11 @@ class WindowsGamepadService {
                               const Tainted<uint32_t>& aLightColorIndex,
                               const uint8_t& aRed, const uint8_t& aGreen,
                               const uint8_t& aBlue);
+  void PlayHapticEffect(GamepadHandle aGamepadHandle, uint32_t aHapticIndex,
+                        double aStrongMagnitude, double aWeakMagnitude,
+                        uint64_t aDuration, uint64_t aStartDelay,
+                        uint64_t aToken);
+  void StopHapticEffect(GamepadHandle aGamepadHandle, uint64_t aToken);
   size_t WriteOutputReport(const std::vector<uint8_t>& aReport);
   static void XInputMessageLoopOnceCallback(nsITimer* aTimer, void* aClosure);
   static void DevicesChangeCallback(nsITimer* aTimer, void* aService);
@@ -384,6 +411,15 @@ class WindowsGamepadService {
   // Get information about a raw input gamepad.
   bool GetRawGamepad(HANDLE handle);
   void Cleanup();
+
+  // Haptics helpers, all run on gMonitorThread.
+  Gamepad* GetXInputGamepad(GamepadHandle aGamepadHandle);
+  void ArmHapticTimer(Gamepad& aGamepad, uint32_t aDelayMs);
+  void OnHapticTimer(GamepadHandle aGamepadHandle, uint64_t aToken);
+  void StopMotors(const Gamepad& aGamepad);
+  // Cancel the playing effect, zero the motors, and resolve its promise with
+  // aResult.
+  void CancelActiveHaptic(Gamepad& aGamepad, GamepadHapticsResult aResult);
 
   // List of connected devices.
   nsTArray<Gamepad> mGamepads;
@@ -485,8 +521,11 @@ bool WindowsGamepadService::ScanForXInputDevices() {
     gamepad.state = state;
     gamepad.gamepadHandle = service->AddGamepad(
         "xinput", GamepadMappingType::Standard, GamepadHand::_empty,
-        kStandardGamepadButtons, kStandardGamepadAxes, 0, 0, 0,
-        0);  // TODO: Bug 680289, implement gamepad haptics for Windows.
+        kStandardGamepadButtons, kStandardGamepadAxes, 0,
+        mXInput.mXInputSetState
+            ? GamepadHapticEffectTypeBit(GamepadHapticEffectType::Dual_rumble)
+            : 0,
+        0, 0);
     mGamepads.AppendElement(std::move(gamepad));
   }
 
@@ -522,6 +561,7 @@ void WindowsGamepadService::ScanForDevices() {
   // Look for devices that are no longer present and remove them.
   for (int i = mGamepads.Length() - 1; i >= 0; i--) {
     if (!mGamepads[i].present) {
+      CancelActiveHaptic(mGamepads[i], GamepadHapticsResult::Preempted);
       service->RemoveGamepad(mGamepads[i].gamepadHandle);
       mGamepads.RemoveElementAt(i);
     }
@@ -1027,6 +1067,156 @@ void WindowsGamepadService::SetLightIndicatorColor(
   WriteOutputReport(report);
 }
 
+Gamepad* WindowsGamepadService::GetXInputGamepad(GamepadHandle aGamepadHandle) {
+  for (auto& gamepad : mGamepads) {
+    if (gamepad.type == kXInputGamepad &&
+        gamepad.gamepadHandle == aGamepadHandle) {
+      return &gamepad;
+    }
+  }
+  return nullptr;
+}
+
+void WindowsGamepadService::StopMotors(const Gamepad& aGamepad) {
+  if (!mXInput.mXInputSetState) {
+    return;
+  }
+  XINPUT_VIBRATION vibration = {};
+  mXInput.mXInputSetState(aGamepad.userIndex, &vibration);
+}
+
+void WindowsGamepadService::CancelActiveHaptic(Gamepad& aGamepad,
+                                               GamepadHapticsResult aResult) {
+  if (!aGamepad.mHasActiveHaptic) {
+    return;
+  }
+  if (aGamepad.mHapticTimer) {
+    aGamepad.mHapticTimer->Cancel();
+    aGamepad.mHapticTimer = nullptr;
+  }
+  StopMotors(aGamepad);
+  aGamepad.mHasActiveHaptic = false;
+  aGamepad.mHapticMotorsOn = false;
+
+  RefPtr<GamepadPlatformService> service =
+      GamepadPlatformService::GetParentService();
+  if (service) {
+    service->ResolveHapticPromise(aGamepad.mActiveHapticToken, aResult);
+  }
+}
+
+void WindowsGamepadService::ArmHapticTimer(Gamepad& aGamepad,
+                                           uint32_t aDelayMs) {
+  if (aGamepad.mHapticTimer) {
+    aGamepad.mHapticTimer->Cancel();
+  }
+  const GamepadHandle handle = aGamepad.gamepadHandle;
+  const uint64_t token = aGamepad.mActiveHapticToken;
+  NS_NewTimerWithCallback(
+      getter_AddRefs(aGamepad.mHapticTimer),
+      [self = this, handle, token](nsITimer*) {
+        self->OnHapticTimer(handle, token);
+      },
+      aDelayMs, nsITimer::TYPE_ONE_SHOT, "GamepadHapticTimer"_ns);
+}
+
+void WindowsGamepadService::OnHapticTimer(GamepadHandle aGamepadHandle,
+                                          uint64_t aToken) {
+  MOZ_ASSERT(NS_GetCurrentThread() == gMonitorThread);
+  Gamepad* gamepad = GetXInputGamepad(aGamepadHandle);
+  if (!gamepad || !gamepad->mHasActiveHaptic ||
+      gamepad->mActiveHapticToken != aToken) {
+    return;
+  }
+
+  if (!gamepad->mHapticMotorsOn) {
+    // The startDelay has elapsed: run the motors for the effect's duration.
+    if (mXInput.mXInputSetState) {
+      XINPUT_VIBRATION vibration = {};
+      vibration.wLeftMotorSpeed = gamepad->mHapticLeftMotor;
+      vibration.wRightMotorSpeed = gamepad->mHapticRightMotor;
+      mXInput.mXInputSetState(gamepad->userIndex, &vibration);
+    }
+    gamepad->mHapticMotorsOn = true;
+    ArmHapticTimer(*gamepad, gamepad->mHapticDurationMs);
+    return;
+  }
+
+  // The effect's duration has elapsed: stop the motors and resolve "complete".
+  StopMotors(*gamepad);
+  gamepad->mHasActiveHaptic = false;
+  gamepad->mHapticMotorsOn = false;
+  gamepad->mHapticTimer = nullptr;
+
+  RefPtr<GamepadPlatformService> service =
+      GamepadPlatformService::GetParentService();
+  if (service) {
+    service->ResolveHapticPromise(aToken, GamepadHapticsResult::Complete);
+  }
+}
+
+void WindowsGamepadService::PlayHapticEffect(
+    GamepadHandle aGamepadHandle, uint32_t aHapticIndex,
+    double aStrongMagnitude, double aWeakMagnitude, uint64_t aDuration,
+    uint64_t aStartDelay, uint64_t aToken) {
+  MOZ_ASSERT(NS_GetCurrentThread() == gMonitorThread);
+  RefPtr<GamepadPlatformService> service =
+      GamepadPlatformService::GetParentService();
+
+  // A standard gamepad exposes a single haptic actuator, at index 0.
+  Gamepad* found = GetXInputGamepad(aGamepadHandle);
+  if (!found || aHapticIndex != 0 || !mXInput.mXInputSetState) {
+    if (service) {
+      service->ResolveHapticPromise(aToken, GamepadHapticsResult::Complete);
+    }
+    return;
+  }
+  Gamepad& gamepad = *found;
+
+  // A new effect preempts any effect currently playing on this actuator.
+  CancelActiveHaptic(gamepad, GamepadHapticsResult::Preempted);
+
+  gamepad.mHapticLeftMotor =
+      static_cast<WORD>(ClampHapticMagnitude(aStrongMagnitude) * 0xffff);
+  gamepad.mHapticRightMotor =
+      static_cast<WORD>(ClampHapticMagnitude(aWeakMagnitude) * 0xffff);
+  gamepad.mHapticDurationMs = static_cast<uint32_t>(
+      std::min<uint64_t>(aDuration, kMaxHapticDurationMs));
+  const uint32_t startDelayMs = static_cast<uint32_t>(
+      std::min<uint64_t>(aStartDelay, kMaxHapticDurationMs));
+
+  gamepad.mActiveHapticToken = aToken;
+  gamepad.mHasActiveHaptic = true;
+
+  if (startDelayMs > 0) {
+    gamepad.mHapticMotorsOn = false;
+    ArmHapticTimer(gamepad, startDelayMs);
+  } else {
+    XINPUT_VIBRATION vibration = {};
+    vibration.wLeftMotorSpeed = gamepad.mHapticLeftMotor;
+    vibration.wRightMotorSpeed = gamepad.mHapticRightMotor;
+    mXInput.mXInputSetState(gamepad.userIndex, &vibration);
+    gamepad.mHapticMotorsOn = true;
+    ArmHapticTimer(gamepad, gamepad.mHapticDurationMs);
+  }
+}
+
+void WindowsGamepadService::StopHapticEffect(GamepadHandle aGamepadHandle,
+                                             uint64_t aToken) {
+  MOZ_ASSERT(NS_GetCurrentThread() == gMonitorThread);
+  RefPtr<GamepadPlatformService> service =
+      GamepadPlatformService::GetParentService();
+
+  Gamepad* found = GetXInputGamepad(aGamepadHandle);
+  if (found) {
+    CancelActiveHaptic(*found, GamepadHapticsResult::Preempted);
+  }
+  // Resolve reset()'s own promise.
+  if (service) {
+    service->ResolveHapticPromise(aToken, GamepadHapticsResult::Complete);
+  }
+}
+
 size_t WindowsGamepadService::WriteOutputReport(
     const std::vector<uint8_t>& aReport) {
   DCHECK(static_cast<const void*>(aReport.data()));
@@ -1083,6 +1273,9 @@ void WindowsGamepadService::Cleanup() {
     mDeviceChangeTimer->Cancel();
   }
 
+  for (Gamepad& gamepad : mGamepads) {
+    CancelActiveHaptic(gamepad, GamepadHapticsResult::Preempted);
+  }
   mGamepads.Clear();
 }
 
@@ -1244,10 +1437,7 @@ void SetGamepadLightIndicatorColor(const Tainted<GamepadHandle>& aGamepadHandle,
                                    aGreen, aBlue);
 }
 
-void PlayGamepadHapticEffect(const Tainted<GamepadHandle>&,
-                             const Tainted<uint32_t>&, GamepadHapticEffectType,
-                             uint64_t, uint64_t, double, double,
-                             uint64_t aToken) {
+static void ResolveHapticTokenComplete(uint64_t aToken) {
   RefPtr<GamepadPlatformService> svc =
       GamepadPlatformService::GetParentService();
   if (svc) {
@@ -1255,13 +1445,58 @@ void PlayGamepadHapticEffect(const Tainted<GamepadHandle>&,
   }
 }
 
-void StopGamepadHapticEffect(const Tainted<GamepadHandle>&,
-                             const Tainted<uint32_t>&, uint64_t aToken) {
-  RefPtr<GamepadPlatformService> svc =
-      GamepadPlatformService::GetParentService();
-  if (svc) {
-    svc->ResolveHapticPromise(aToken, GamepadHapticsResult::Complete);
+// The handle and index are only used to look up the target device on the
+// monitor thread; they never index memory, so they are untainted here. They
+// must be untainted before capture because Tainted<> cannot be copied into a
+// lambda. Only dual-rumble is supported, so aEffectType is ignored.
+void PlayGamepadHapticEffect(const Tainted<GamepadHandle>& aHandle,
+                             const Tainted<uint32_t>& aHapticIndex,
+                             GamepadHapticEffectType, uint64_t aDuration,
+                             uint64_t aStartDelay, double aStrongMagnitude,
+                             double aWeakMagnitude, uint64_t aToken) {
+  if (!gMonitorThread) {
+    ResolveHapticTokenComplete(aToken);
+    return;
   }
+  const GamepadHandle handle = MOZ_NO_VALIDATE(
+      aHandle, "Only used for a device-list lookup on the monitor thread.");
+  const uint32_t hapticIndex = MOZ_NO_VALIDATE(
+      aHapticIndex,
+      "Only used for a device-list lookup on the monitor thread.");
+  gMonitorThread->Dispatch(
+      NS_NewRunnableFunction("PlayGamepadHapticEffect",
+                             [handle, hapticIndex, aDuration, aStartDelay,
+                              aStrongMagnitude, aWeakMagnitude, aToken]() {
+                               if (gService) {
+                                 gService->PlayHapticEffect(
+                                     handle, hapticIndex, aStrongMagnitude,
+                                     aWeakMagnitude, aDuration, aStartDelay,
+                                     aToken);
+                               } else {
+                                 ResolveHapticTokenComplete(aToken);
+                               }
+                             }),
+      NS_DISPATCH_NORMAL);
+}
+
+void StopGamepadHapticEffect(const Tainted<GamepadHandle>& aHandle,
+                             const Tainted<uint32_t>&, uint64_t aToken) {
+  if (!gMonitorThread) {
+    ResolveHapticTokenComplete(aToken);
+    return;
+  }
+  const GamepadHandle handle = MOZ_NO_VALIDATE(
+      aHandle, "Only used for a device-list lookup on the monitor thread.");
+  gMonitorThread->Dispatch(
+      NS_NewRunnableFunction("StopGamepadHapticEffect",
+                             [handle, aToken]() {
+                               if (gService) {
+                                 gService->StopHapticEffect(handle, aToken);
+                               } else {
+                                 ResolveHapticTokenComplete(aToken);
+                               }
+                             }),
+      NS_DISPATCH_NORMAL);
 }
 
 }  // namespace mozilla::dom
