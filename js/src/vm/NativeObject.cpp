@@ -591,7 +591,8 @@ bool NativeObject::willBeSparseElements(uint32_t requiredCapacity,
 
 /* static */
 bool NativeObject::maybeDensifySparseElements(JSContext* cx,
-                                              Handle<NativeObject*> obj) {
+                                              Handle<NativeObject*> obj,
+                                              uint32_t addedIndex) {
   if (MOZ_UNLIKELY(JS::Prefs::sparse_elements_stress())) {
     return true;
   }
@@ -602,6 +603,25 @@ bool NativeObject::maybeDensifySparseElements(JSContext* cx,
    * (see PropertyTree::MAX_HEIGHT).
    */
   if (!obj->inDictionaryMode()) {
+    return true;
+  }
+
+  /*
+   * Only try to densify sparse elements if the element we just added/changed
+   * is in the last slot. This avoids a perf cliff in pathological cases: below
+   * we densify if the slot span is a power-of-two, but if we get slots from
+   * the free list, the slot span will stay the same until the free list is
+   * empty. This means we'd get quadratic behavior by trying to densify for
+   * each sparse element we add. See bug 1782487.
+   */
+  if (addedIndex > PropertyKey::IntMax) {
+    return true;
+  }
+  mozilla::Maybe<SparseElementInfo> elem =
+      obj->lookupSparseElementPure(PropertyKey::Int(addedIndex));
+  MOZ_ASSERT(elem.isSome());
+  PropertyInfo propInfo = elem->propMapInfo();
+  if (!propInfo.hasSlot() || propInfo.slot() != obj->slotSpan() - 1) {
     return true;
   }
 
@@ -661,6 +681,64 @@ bool NativeObject::maybeDensifySparseElements(JSContext* cx,
   }
 
   return NativeObject::densifySparseElements(cx, obj, newInitializedLength);
+}
+
+/* static */
+bool NativeObject::addSparseElement(JSContext* cx, Handle<NativeObject*> obj,
+                                    HandleId id, PropertyFlags flags,
+                                    HandleValue value) {
+  MOZ_ASSERT(IdIsIndex(id));
+
+  if (flags.isCustomDataProperty()) {
+    MOZ_ASSERT(value.isUndefined());
+    return addCustomDataProperty(cx, obj, id, flags);
+  }
+
+  uint32_t slot;
+  if (!addProperty(cx, obj, id, flags, &slot)) {
+    return false;
+  }
+  obj->initSlot(slot, value);
+  return true;
+}
+
+/* static */
+bool NativeObject::changeSparseElement(JSContext* cx,
+                                       Handle<NativeObject*> obj, HandleId id,
+                                       PropertyFlags flags, HandleValue value) {
+  MOZ_ASSERT(IdIsIndex(id));
+  MOZ_ASSERT(obj->lookupSparseElementPure(id).isSome());
+
+  if (flags.isCustomDataProperty()) {
+    MOZ_ASSERT(value.isUndefined());
+    return changeCustomDataPropAttributes(cx, obj, id, flags);
+  }
+
+  uint32_t slot;
+  if (!changeProperty(cx, obj, id, flags, &slot)) {
+    return false;
+  }
+  obj->setSlot(slot, value);
+  return true;
+}
+
+/* static */
+bool NativeObject::removeSparseElement(JSContext* cx,
+                                       Handle<NativeObject*> obj, HandleId id) {
+  MOZ_ASSERT(IdIsIndex(id));
+  MOZ_ASSERT(obj->lookupSparseElementPure(id).isSome());
+  return removeProperty(cx, obj, id);
+}
+
+mozilla::Maybe<SparseElementInfo> NativeObject::lookupSparseElementPure(
+    jsid id) {
+  uint32_t index;
+  MOZ_ALWAYS_TRUE(IdIsIndex(id, &index));
+  mozilla::Maybe<PropertyInfo> prop = lookupPure(id);
+  if (prop.isNothing()) {
+    return mozilla::Nothing();
+  }
+  return mozilla::Some(SparseElementInfo(index, *prop));
 }
 
 void NativeObject::moveShiftedElements() {
@@ -1256,7 +1334,11 @@ static MOZ_ALWAYS_INLINE bool CallAddPropertyHook(JSContext* cx,
   JSAddPropertyOp addProperty = obj->getClass()->getAddProperty();
   if (MOZ_UNLIKELY(addProperty)) {
     if (!CallJSAddPropertyOp(cx, addProperty, obj, id, value)) {
-      NativeObject::removeProperty(cx, obj, id);
+      if (IdIsIndex(id)) {
+        NativeObject::removeSparseElement(cx, obj, id);
+      } else {
+        NativeObject::removeProperty(cx, obj, id);
+      }
       return false;
     }
   }
@@ -1324,20 +1406,13 @@ static bool ChangeProperty(JSContext* cx, Handle<NativeObject*> obj,
 
   // If we're redefining a getter/setter property but the getter and setter
   // objects are still the same, use the existing GetterSetter.
-  GetterSetter* current = nullptr;
-  if (existing->isNativeProperty()) {
-    PropertyInfo prop = existing->propertyInfo();
-    if (prop.isAccessorProperty()) {
-      current = obj->getGetterSetter(prop);
+  MOZ_ASSERT(existing->isNativeProperty());
+  PropertyInfo prop = existing->propertyInfo();
+  if (prop.isAccessorProperty()) {
+    GetterSetter* current = obj->getGetterSetter(prop);
+    if (current->getter() == getter && current->setter() == setter) {
+      gs = current;
     }
-  } else if (existing->isSparseElement()) {
-    SparseElementInfo elem = existing->sparseElement();
-    if (elem.isAccessorProperty()) {
-      current = obj->getSparseElementGetterSetter(elem);
-    }
-  }
-  if (current && current->getter() == getter && current->setter() == setter) {
-    gs = current;
   }
 
   if (!gs) {
@@ -1350,29 +1425,13 @@ static bool ChangeProperty(JSContext* cx, Handle<NativeObject*> obj,
     }
   }
 
-  if (existing->isNativeProperty()) {
-    Rooted<Value> value(cx, PrivateGCThingValue(gs));
-    if (!NativeObject::changeProperty(cx, obj, id, flags, slotOut)) {
-      return false;
-    }
-    Watchtower::watchPropertyValueChange<AllowGC::CanGC>(
-        cx, obj, id, value, existing->propertyInfo());
-    obj->setSlot(*slotOut, value);
-    return true;
-  }
-
-  if (existing->isSparseElement()) {
-    if (!NativeObject::changeProperty(cx, obj, id, flags, slotOut)) {
-      return false;
-    }
-    obj->setSlot(*slotOut, PrivateGCThingValue(gs));
-    return true;
-  }
-
-  if (!NativeObject::addProperty(cx, obj, id, flags, slotOut)) {
+  Rooted<Value> value(cx, PrivateGCThingValue(gs));
+  if (!NativeObject::changeProperty(cx, obj, id, flags, slotOut)) {
     return false;
   }
-  obj->initSlot(*slotOut, PrivateGCThingValue(gs));
+  Watchtower::watchPropertyValueChange<AllowGC::CanGC>(cx, obj, id, value,
+                                                       prop);
+  obj->setSlot(*slotOut, value);
   return true;
 }
 
@@ -1396,6 +1455,73 @@ static PropertyFlags ComputePropertyFlags(const PropertyDescriptor& desc) {
 // Whether we're adding a new property or changing an existing property (this
 // can be either a property stored in the shape tree or a dense element).
 enum class IsAddOrChange { Add, Change };
+
+// Add or change a sparse element. If we're changing a property, |existing| is
+// either a sparse element or a dense element that's being converted to a
+// sparse element.
+template <IsAddOrChange AddOrChange>
+static bool AddOrChangeSparseElement(JSContext* cx, Handle<NativeObject*> obj,
+                                     HandleId id, uint32_t index,
+                                     PropertyFlags flags,
+                                     Handle<PropertyDescriptor> desc,
+                                     PropertyResult* existing) {
+  Rooted<Value> value(cx);
+  if (desc.isAccessorDescriptor()) {
+    // If we're redefining a getter/setter property but the getter and setter
+    // objects are still the same, use the existing GetterSetter.
+    Rooted<GetterSetter*> gs(cx);
+    if constexpr (AddOrChange == IsAddOrChange::Change) {
+      if (existing->isSparseElement() &&
+          existing->sparseElement().isAccessorProperty()) {
+        GetterSetter* current =
+            obj->getSparseElementGetterSetter(existing->sparseElement());
+        if (current->getter() == desc.getter() &&
+            current->setter() == desc.setter()) {
+          gs = current;
+        }
+      }
+    }
+    if (!gs) {
+      gs = GetterSetter::create(cx, obj, desc.getter(), desc.setter());
+      if (!gs) {
+        return false;
+      }
+      if (!CheckForNonFunctionGetterSetter(cx, gs, obj)) {
+        return false;
+      }
+    }
+    value = PrivateGCThingValue(gs);
+  } else {
+    value = desc.value();
+  }
+
+  if (AddOrChange == IsAddOrChange::Change && existing->isSparseElement()) {
+    if (!NativeObject::changeSparseElement(cx, obj, id, flags, value)) {
+      return false;
+    }
+  } else {
+    // Clear the existing dense element after adding the sparse element.
+    if (!NativeObject::addSparseElement(cx, obj, id, flags, value)) {
+      return false;
+    }
+    if constexpr (AddOrChange == IsAddOrChange::Change) {
+      MOZ_ASSERT(existing->isDenseElement());
+      obj->removeDenseElementForSparseIndex(index);
+    }
+  }
+
+  if constexpr (AddOrChange == IsAddOrChange::Add) {
+    if (!CallAddPropertyHook(cx, obj, id,
+                             desc.isDataDescriptor() ? desc.value()
+                                                     : UndefinedHandleValue)) {
+      return false;
+    }
+  }
+
+  // Investigate converting the object to dense indexes. This is fallible so we
+  // do this after the add-property hook.
+  return NativeObject::maybeDensifySparseElements(cx, obj, index);
+}
 
 template <IsAddOrChange AddOrChange>
 static MOZ_ALWAYS_INLINE bool AddOrChangeProperty(
@@ -1450,6 +1576,12 @@ static MOZ_ALWAYS_INLINE bool AddOrChangeProperty(
     }
   }
 
+  uint32_t index;
+  if (IdIsIndex(id, &index)) {
+    return AddOrChangeSparseElement<AddOrChange>(cx, obj, id, index, flags,
+                                                 desc, existing);
+  }
+
   uint32_t slot;
   if constexpr (AddOrChange == IsAddOrChange::Add) {
     if (desc.isAccessorDescriptor()) {
@@ -1479,37 +1611,17 @@ static MOZ_ALWAYS_INLINE bool AddOrChangeProperty(
         return false;
       }
     } else {
-      if (existing->isNativeProperty()) {
-        if (!NativeObject::changeProperty(cx, obj, id, flags, &slot)) {
-          return false;
-        }
-        Watchtower::watchPropertyValueChange<AllowGC::CanGC>(
-            cx, obj, id, desc.value(), existing->propertyInfo());
-        obj->setSlot(slot, desc.value());
-      } else if (existing->isSparseElement()) {
-        if (!NativeObject::changeProperty(cx, obj, id, flags, &slot)) {
-          return false;
-        }
-        obj->setSlot(slot, desc.value());
-      } else {
-        if (!NativeObject::addProperty(cx, obj, id, flags, &slot)) {
-          return false;
-        }
-        obj->initSlot(slot, desc.value());
+      MOZ_ASSERT(existing->isNativeProperty());
+      if (!NativeObject::changeProperty(cx, obj, id, flags, &slot)) {
+        return false;
       }
+      Watchtower::watchPropertyValueChange<AllowGC::CanGC>(
+          cx, obj, id, desc.value(), existing->propertyInfo());
+      obj->setSlot(slot, desc.value());
     }
   }
 
   MOZ_ASSERT(slot < obj->slotSpan());
-
-  // Clear any existing dense index after adding a sparse indexed property.
-  if (id.isInt()) {
-    if constexpr (AddOrChange == IsAddOrChange::Add) {
-      MOZ_ASSERT(!obj->containsDenseElement(id.toInt()));
-    } else {
-      obj->removeDenseElementForSparseIndex(id.toInt());
-    }
-  }
 
   if constexpr (AddOrChange == IsAddOrChange::Add) {
     if (desc.isDataDescriptor()) {
@@ -1523,31 +1635,16 @@ static MOZ_ALWAYS_INLINE bool AddOrChangeProperty(
     }
   }
 
-  // Investigate converting the object to dense indexes. This is fallible so we
-  // do this after the add-property hook.
-  //
-  // Only try to densify sparse elements if the property we just added/changed
-  // is in the last slot. This avoids a perf cliff in pathological cases: in
-  // maybeDensifySparseElements we densify if the slot span is a power-of-two,
-  // but if we get slots from the free list, the slot span will stay the same
-  // until the free list is empty. This means we'd get quadratic behavior by
-  // trying to densify for each sparse element we add. See bug 1782487.
-  if (id.isInt() && slot == obj->slotSpan() - 1) {
-    if (!NativeObject::maybeDensifySparseElements(cx, obj)) {
-      return false;
-    }
-  }
-
   return true;
 }
 
 // Versions of AddOrChangeProperty optimized for adding a plain data property.
-// This function doesn't handle integer ids as we may have to store them in
+// This function doesn't handle index ids as we may have to store them in
 // dense elements.
 static MOZ_ALWAYS_INLINE bool AddDataProperty(JSContext* cx,
                                               Handle<NativeObject*> obj,
                                               HandleId id, HandleValue v) {
-  MOZ_ASSERT(!id.isInt());
+  MOZ_ASSERT(!IdIsIndex(id));
 
   uint32_t slot;
   if (!NativeObject::addProperty(cx, obj, id,
@@ -2049,7 +2146,7 @@ static bool DefineNonexistentProperty(JSContext* cx, Handle<NativeObject*> obj,
     return result.fail(JSMSG_CANT_DEFINE_PROP_OBJECT_NOT_EXTENSIBLE);
   }
 
-  if (id.isInt()) {
+  if (IdIsIndex(id)) {
     // This might be a dense element. Use AddOrChangeProperty as it knows
     // how to deal with that.
     Rooted<PropertyDescriptor> desc(
@@ -2084,14 +2181,13 @@ bool js::AddOrUpdateSparseElementHelper(JSContext* cx,
   // First decide if this is an add or an update. Because the IC guards have
   // already ensured this exists exterior to the dense array range, and the
   // prototype checks have ensured there are no indexes on the prototype, we
-  // can use the shape lineage to find the element if it exists:
-  uint32_t index;
-  PropMap* map = obj->shape()->lookup(cx, id, &index);
+  // only have to look for an existing sparse element:
+  mozilla::Maybe<SparseElementInfo> elem = obj->lookupSparseElementPure(id);
 
   // If we didn't find the property, we're on the add path: delegate to
   // AddOrChangeProperty. This will add either a sparse element or a dense
   // element.
-  if (map == nullptr) {
+  if (elem.isNothing()) {
     Rooted<PropertyDescriptor> desc(
         cx, PropertyDescriptor::Data(v, {JS::PropertyAttribute::Configurable,
                                          JS::PropertyAttribute::Enumerable,
@@ -2100,10 +2196,8 @@ bool js::AddOrUpdateSparseElementHelper(JSContext* cx,
   }
 
   // At this point we're updating a property: See SetExistingProperty.
-  PropertyInfo prop = map->getPropertyInfo(index);
-  if (prop.isDataProperty() && prop.writable()) {
-    Watchtower::watchPropertyValueChange<AllowGC::CanGC>(cx, obj, id, v, prop);
-    obj->setSlot(prop.slot(), v);
+  if (elem->isDataProperty() && elem->writable()) {
+    obj->setSparseElement(*elem, v);
     return true;
   }
 
@@ -3040,6 +3134,10 @@ bool js::NativeDeleteProperty(JSContext* cx, Handle<NativeObject*> obj,
   // Step 3.
   if (prop.isDenseElement()) {
     obj->setDenseElementHole(prop.denseElementIndex());
+  } else if (prop.isSparseElement()) {
+    if (!NativeObject::removeSparseElement(cx, obj, id)) {
+      return false;
+    }
   } else {
     if (!NativeObject::removeProperty(cx, obj, id)) {
       return false;
