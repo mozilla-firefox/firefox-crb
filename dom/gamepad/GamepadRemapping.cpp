@@ -2486,4 +2486,33 @@ already_AddRefed<GamepadRemapper> GetGamepadRemapper(const uint16_t aVendorId,
   return do_AddRef(defaultRemapper.get());
 }
 
+bool GamepadHasTriggerRumble(const uint16_t aVendorId,
+                             const uint16_t aProductId) {
+  // Xbox One / Series controllers expose impulse-trigger motors; matches the
+  // trigger-rumble set in Chromium's GamepadIdList. Xbox 360 controllers are
+  // deliberately excluded (no trigger motors).
+  static constexpr GamepadId kTriggerRumbleIds[] = {
+      GamepadId::kMicrosoftProductXbox2013,
+      GamepadId::kMicrosoftProductXbox2015,
+      GamepadId::kMicrosoftProductXboxOneS,
+      GamepadId::kMicrosoftProductXboxOneSWireless,
+      GamepadId::kMicrosoftProductXboxOneSWireless2016,
+      GamepadId::kMicrosoftProductXboxOneElite,
+      GamepadId::kMicrosoftProductXboxOneElite2,
+      GamepadId::kMicrosoftProductXboxOneElite2Wireless,
+      GamepadId::kMicrosoftProductXboxOneElite2Wireless2021,
+      GamepadId::kMicrosoftProductXboxOneSUsb,
+      GamepadId::kMicrosoftProductXboxOneSWireless2021,
+      GamepadId::kMicrosoftProductXboxSeriesXUsb,
+      GamepadId::kMicrosoftProductXboxSeriesXWireless,
+  };
+  const GamepadId id = static_cast<GamepadId>((aVendorId << 16) | aProductId);
+  for (const GamepadId triggerId : kTriggerRumbleIds) {
+    if (id == triggerId) {
+      return true;
+    }
+  }
+  return false;
+}
+
 }  // namespace mozilla::dom
