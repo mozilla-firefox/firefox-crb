@@ -92,17 +92,34 @@ export class NetworkErrorLogging {
 
   // Policy cache
   // https://www.w3.org/TR/2023/WD-network-error-logging-20231005/#policy-cache
-  policyCache = {};
+  // Keyed by the origin followed by the origin attributes suffix of the
+  // network partition key.
+  policyCache = new Map();
   // TODO: maybe persist policies to disk?
+
+  // Returns the request's origin, as a principal, and the suffix of its network
+  // partition key.
+  // https://fetch.spec.whatwg.org/#determine-the-network-partition-key
+  static requestOriginAndKey(aChannel) {
+    let principal =
+      Services.scriptSecurityManager.getChannelURIPrincipal(aChannel);
+    let key = ChromeUtils.originAttributesToSuffix(
+      Services.io.originAttributesForNetworkState(aChannel)
+    );
+    return { principal, key };
+  }
+
+  static cacheKey(aKey, aPrincipal) {
+    return aPrincipal.originNoSuffix + aKey;
+  }
 
   // https://www.w3.org/TR/2023/WD-network-error-logging-20231005/#process-policy-headers
   registerPolicy(aChannel) {
+    let { principal, key } = NetworkErrorLogging.requestOriginAndKey(aChannel);
+
     // 1. Abort these steps if any of the following conditions are true:
     // 1.1 The result of executing the "Is origin potentially trustworthy?" algorithm on request's origin is not Potentially Trustworthy.
-    if (
-      !Services.scriptSecurityManager.getChannelResultPrincipal(aChannel)
-        .isOriginPotentiallyTrustworthy
-    ) {
+    if (!principal.isOriginPotentiallyTrustworthy) {
       return;
     }
 
@@ -126,11 +143,8 @@ export class NetworkErrorLogging {
     }
 
     // 2. Let origin be request's origin.
-    let origin =
-      Services.scriptSecurityManager.getChannelResultPrincipal(aChannel).origin;
-
     // 3. Let key be the result of calling determine the network partition key, given request.
-    let key = Services.io.originAttributesForNetworkState(aChannel);
+    let cacheKey = NetworkErrorLogging.cacheKey(key, principal);
 
     // 6. Let item be the first element of list.
     let item = JSON.parse(list[0]);
@@ -142,7 +156,7 @@ export class NetworkErrorLogging {
 
     // 8. If the value of item's max_age member is 0, then remove any NEL policy from the policy cache whose origin is origin, and skip the remaining steps.
     if (!item.max_age) {
-      delete this.policyCache[String([key, origin])];
+      this.policyCache.delete(cacheKey);
       return;
     }
 
@@ -207,7 +221,7 @@ export class NetworkErrorLogging {
     }
 
     // origin
-    policy.origin = origin;
+    policy.origin = principal.originNoSuffix;
 
     if (item.include_subdomains) {
       policy.subdomains = true;
@@ -223,25 +237,23 @@ export class NetworkErrorLogging {
     policy.nel = item;
 
     // 15. If there is already an entry in the policy cache for (key, origin), replace it with policy; otherwise, insert policy into the policy cache for (key, origin).
-    this.policyCache[String([key, origin])] = policy;
+    this.policyCache.set(cacheKey, policy);
   }
 
   // https://www.w3.org/TR/2023/WD-network-error-logging-20231005/#choose-a-policy-for-a-request
-  choosePolicyForRequest(aChannel) {
+  choosePolicyForRequest(aPrincipal, aKey) {
     // 1. Let origin be request's origin.
-    let principal =
-      Services.scriptSecurityManager.getChannelResultPrincipal(aChannel);
-    let origin = principal.origin;
     // 2. Let key be the result of calling determine the network partition key, given request.
-    let key = Services.io.originAttributesForNetworkState(aChannel);
+    let principal = aPrincipal;
 
     // 3. If there is an entry in the policy cache for (key, origin):
-    let policy = this.policyCache[String([key, origin])];
+    let cacheKey = NetworkErrorLogging.cacheKey(aKey, principal);
+    let policy = this.policyCache.get(cacheKey);
     //   3.1. Let policy be that entry.
     if (policy) {
       // 3.2. If policy is not expired, return it.
       if (!policyExpired(policy)) {
-        return { policy, key, origin };
+        return { policy, cacheKey };
       }
     }
 
@@ -251,10 +263,10 @@ export class NetworkErrorLogging {
     //    4.1.2. If policy is not expired, and its subdomains flag is include, return it.
     while (principal.nextSubDomainPrincipal) {
       principal = principal.nextSubDomainPrincipal;
-      origin = principal.origin;
-      policy = this.policyCache[String([key, origin])];
+      cacheKey = NetworkErrorLogging.cacheKey(aKey, principal);
+      policy = this.policyCache.get(cacheKey);
       if (policy && !policyExpired(policy)) {
-        return { policy, key, origin };
+        return { policy, cacheKey };
       }
     }
 
@@ -264,23 +276,17 @@ export class NetworkErrorLogging {
 
   // https://www.w3.org/TR/2023/WD-network-error-logging-20231005/#generate-a-network-error-report
   generateNELReport(aChannel) {
+    let { principal, key } = NetworkErrorLogging.requestOriginAndKey(aChannel);
+
     // 1. If the result of executing the "Is origin potentially trustworthy?" algorithm on request's origin is not Potentially Trustworthy, return null.
-    if (
-      !Services.scriptSecurityManager.getChannelResultPrincipal(aChannel)
-        .isOriginPotentiallyTrustworthy
-    ) {
+    if (!principal.isOriginPotentiallyTrustworthy) {
       return null;
     }
     // 2. Let origin be request's origin.
-    let origin =
-      Services.scriptSecurityManager.getChannelResultPrincipal(aChannel).origin;
+    let origin = principal.originNoSuffix;
 
     // 3. Let policy be the result of executing 5.1 Choose a policy for a request on request. If policy is no policy, return null.
-    let {
-      policy,
-      key,
-      origin: policyOrigin,
-    } = this.choosePolicyForRequest(aChannel);
+    let { policy, cacheKey } = this.choosePolicyForRequest(principal, key);
     if (!policy) {
       return null;
     }
@@ -337,7 +343,7 @@ export class NetworkErrorLogging {
 
     // 9. If origin is not equal to policy's origin, policy's subdomains flag is include, and report body's phase property is not dns, return null.
     if (
-      origin != policyOrigin &&
+      origin != policy.origin &&
       policy.subdomains &&
       report_body.phase != "dns"
     ) {
@@ -361,7 +367,7 @@ export class NetworkErrorLogging {
     let currentDate = new Date();
     if ((currentDate - policy.creation) / 1_000 > 172800) {
       // Delete the policy.
-      delete this.policyCache[String([key, policyOrigin])];
+      this.policyCache.delete(cacheKey);
 
       // XXX: should we exit here, or continue submit the report?
     }
