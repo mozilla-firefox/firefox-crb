@@ -586,6 +586,45 @@ add_task(async function test_an_update_keeps_the_origin_and_data() {
   await GeneratedWidgetsProvider.uninstall(id);
 });
 
+add_task(async function test_read_files_returns_the_package_files() {
+  let files = { ...FILES, "lib/a b.js": "export let value = 1;" };
+  let id = await install({ files });
+  Assert.deepEqual(
+    Object.fromEntries(await GeneratedWidgetsProvider.readFiles(id)),
+    { ...files, "manifest.json": manifestJSON() },
+    "Package files"
+  );
+  await GeneratedWidgetsProvider.uninstall(id);
+});
+
+add_task(async function test_read_files_replaces_a_widget_json() {
+  let id = await install();
+  await restart(() =>
+    writeZip(id, { ...FILES, "widget.json": JSON.stringify({ name: NAME }) })
+  );
+  Assert.deepEqual(
+    Object.fromEntries(await GeneratedWidgetsProvider.readFiles(id)),
+    {
+      ...FILES,
+      "manifest.json": JSON.stringify(
+        { manifest_version: 3, name: NAME, description: PROMPT },
+        null,
+        2
+      ),
+    },
+    "Stored name and prompt"
+  );
+  await GeneratedWidgetsProvider.uninstall(id);
+});
+
+add_task(async function test_read_files_needs_an_installed_widget() {
+  await Assert.rejects(
+    GeneratedWidgetsProvider.readFiles(`unknown${ID_SUFFIX}`),
+    /is not installed/,
+    "Unknown widget"
+  );
+});
+
 add_task(async function test_a_failed_update_restores_the_widget() {
   let id = await install();
   let digest = await IOUtils.computeHexDigest(zipPath(id), "sha256");
