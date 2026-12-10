@@ -2,7 +2,28 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+
+/** @import { AsyncCallControllerFor, AsyncMethodName } from "resource://testing-common/AsyncCallController.sys.mjs" */
+
+const lazy = XPCOMUtils.declareLazy({
+  controlNextAsyncCall: "resource://testing-common/AsyncCallController.sys.mjs",
+});
+
 /**
  * Test utilities for exercising integrations with production code.
  */
-export class IntegrationTestUtils {}
+export class IntegrationTestUtils {
+  /**
+   * Creates a controller for the next call to a promise-returning method.
+   *
+   * @template {object} Owner
+   * @template {AsyncMethodName<Owner>} MethodName
+   * @param {Owner} owner - The object on which to control the method.
+   * @param {MethodName} methodName - The name of the method to control.
+   * @returns {AsyncCallControllerFor<Owner, MethodName>} The controller for the selected method.
+   */
+  static controlNextAsyncCall(owner, methodName) {
+    return lazy.controlNextAsyncCall(owner, methodName);
+  }
+}
