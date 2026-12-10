@@ -54,6 +54,16 @@ class Watchtower {
       PropertyInfo propInfo);
   static bool watchFreezeOrSealSlow(JSContext* cx, Handle<NativeObject*> obj,
                                     IntegrityLevel level);
+  static bool watchSparseElementAddSlow(JSContext* cx,
+                                        Handle<NativeObject*> obj, HandleId id);
+  static bool watchSparseElementRemoveSlow(JSContext* cx,
+                                           Handle<NativeObject*> obj,
+                                           HandleId id);
+  static bool watchSparseElementFlagsChangeSlow(JSContext* cx,
+                                                Handle<NativeObject*> obj,
+                                                HandleId id,
+                                                PropertyFlags oldFlags,
+                                                PropertyFlags newFlags);
   static bool watchProtoChangeSlow(JSContext* cx, HandleObject obj);
   static bool watchesFirstDenseElementAddSlow(NativeObject* obj);
   static void watchFirstDenseElementAddSlow(JSContext* cx, NativeObject* obj);
@@ -151,6 +161,33 @@ class Watchtower {
     }
     watchPropertyValueChangeSlow<allowGC>(cx, obj, id, value, propInfo);
   }
+  // Hooks for sparse elements. |id| must be an index.
+  static bool watchSparseElementAdd(JSContext* cx, Handle<NativeObject*> obj,
+                                    HandleId id) {
+    if (MOZ_LIKELY(!watchesPropertyAdd(obj))) {
+      return true;
+    }
+    return watchSparseElementAddSlow(cx, obj, id);
+  }
+  static bool watchSparseElementRemove(JSContext* cx,
+                                       Handle<NativeObject*> obj,
+                                       HandleId id) {
+    if (MOZ_LIKELY(!watchesPropertyRemove(obj))) {
+      return true;
+    }
+    return watchSparseElementRemoveSlow(cx, obj, id);
+  }
+  static bool watchSparseElementFlagsChange(JSContext* cx,
+                                            Handle<NativeObject*> obj,
+                                            HandleId id,
+                                            PropertyFlags oldFlags,
+                                            PropertyFlags newFlags) {
+    if (MOZ_LIKELY(!watchesPropertyFlagsChange(obj))) {
+      return true;
+    }
+    return watchSparseElementFlagsChangeSlow(cx, obj, id, oldFlags, newFlags);
+  }
+
   static bool watchFreezeOrSeal(JSContext* cx, Handle<NativeObject*> obj,
                                 IntegrityLevel level) {
     if (MOZ_LIKELY(!watchesFreezeOrSeal(obj))) {

@@ -1164,7 +1164,6 @@ JSContext::JSContext(JSRuntime* runtime, const JS::ContextOptions& options)
 #endif
 #ifdef DEBUG
       liveArraySortDataInstances(this, 0),
-      inSparseElementsImpl(this, 0),
 #endif
 #ifdef JS_SIMULATOR
       simulator_(this, nullptr),
@@ -1255,7 +1254,6 @@ JSContext::~JSContext() {
 
   // Ensure we didn't leak memory for the ArraySortData vector.
   MOZ_ASSERT(liveArraySortDataInstances == 0);
-  MOZ_ASSERT(inSparseElementsImpl == 0);
 
   if (dtoaState) {
     DestroyDtoaState(dtoaState);

@@ -691,6 +691,73 @@ bool Watchtower::watchPropertyRemoveSlow(JSContext* cx,
 }
 
 // static
+bool Watchtower::watchSparseElementAddSlow(JSContext* cx,
+                                           Handle<NativeObject*> obj,
+                                           HandleId id) {
+  MOZ_ASSERT(watchesPropertyAdd(obj));
+  MOZ_ASSERT(IdIsIndex(id));
+
+  if (MOZ_UNLIKELY(obj->hasRealmFuseProperty()) && !obj->isIndexed()) {
+    MaybePopHasNoIndexedPropsFuses(cx, obj);
+  }
+
+  if (MOZ_UNLIKELY(obj->useWatchtowerTestingLog())) {
+    RootedValue val(cx, IdToValue(id));
+    if (!AddToWatchtowerLog(cx, "add-prop", obj, val)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+// static
+bool Watchtower::watchSparseElementRemoveSlow(JSContext* cx,
+                                              Handle<NativeObject*> obj,
+                                              HandleId id) {
+  MOZ_ASSERT(watchesPropertyRemove(obj));
+  MOZ_ASSERT(IdIsIndex(id));
+
+  if (obj->isGenerationCountedGlobal()) {
+    obj->as<GlobalObject>().bumpGenerationCount();
+  }
+
+  if (MOZ_UNLIKELY(obj->useWatchtowerTestingLog())) {
+    RootedValue val(cx, IdToValue(id));
+    if (!AddToWatchtowerLog(cx, "remove-prop", obj, val)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+// static
+bool Watchtower::watchSparseElementFlagsChangeSlow(JSContext* cx,
+                                                   Handle<NativeObject*> obj,
+                                                   HandleId id,
+                                                   PropertyFlags oldFlags,
+                                                   PropertyFlags newFlags) {
+  MOZ_ASSERT(watchesPropertyFlagsChange(obj));
+  MOZ_ASSERT(IdIsIndex(id));
+  MOZ_ASSERT(oldFlags != newFlags);
+
+  if (obj->isGenerationCountedGlobal() &&
+      oldFlags.isAccessorProperty() != newFlags.isAccessorProperty()) {
+    obj->as<GlobalObject>().bumpGenerationCount();
+  }
+
+  if (MOZ_UNLIKELY(obj->useWatchtowerTestingLog())) {
+    RootedValue val(cx, IdToValue(id));
+    if (!AddToWatchtowerLog(cx, "change-prop-flags", obj, val)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+// static
 void Watchtower::finishPropertyRemove(JSContext* cx, NativeObject* obj,
                                       PropertyInfo propInfo) {
   MOZ_ASSERT(obj->hasObjectFuse());
@@ -706,9 +773,8 @@ bool Watchtower::watchPropertyFlagsChangeSlow(JSContext* cx,
                                               PropertyInfo propInfo,
                                               PropertyFlags newFlags) {
   MOZ_ASSERT(watchesPropertyFlagsChange(obj));
-  MOZ_ASSERT_IF(!IdIsIndex(id), obj->lookupPure(id).ref() == propInfo);
-  MOZ_ASSERT_IF(IdIsIndex(id),
-                obj->lookupSparseElementPure(id)->propMapInfo() == propInfo);
+  MOZ_ASSERT(!IdIsIndex(id));
+  MOZ_ASSERT(obj->lookupPure(id).ref() == propInfo);
   MOZ_ASSERT(propInfo.flags() != newFlags);
 
   if (obj->isUsedAsPrototype() && !IdIsIndex(id)) {

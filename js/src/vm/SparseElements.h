@@ -51,6 +51,10 @@ class SparseElements {
       HashMap<uint32_t, Entry, DefaultHasher<uint32_t>, BufferAllocPolicy>;
   Map map_;
 
+  // The number of elements when we last checked whether the elements can be
+  // densified. See shouldTryDensify.
+  uint32_t densifyCheckCount_ = 0;
+
   static void preBarrier(const Value& v);
   static void postBarrier(NativeObject* owner, const Value& v);
 
@@ -76,6 +80,24 @@ class SparseElements {
   void remove(uint32_t index);
   void clear();
   void freezeOrSeal(IntegrityLevel level);
+  static PropertyFlags flagsForFreezeOrSeal(PropertyFlags flags,
+                                            IntegrityLevel level);
+
+  // Returns true if the caller should check whether the elements can be
+  // converted to dense elements. To avoid quadratic behavior this returns
+  // true only if the number of elements at least doubled since the previous
+  // check.
+  bool shouldTryDensify() {
+    static constexpr uint32_t MinCount = 8;
+    uint32_t count = map_.count();
+    if (count < MinCount || count < 2 * densifyCheckCount_) {
+      return false;
+    }
+    densifyCheckCount_ = count;
+    return true;
+  }
+
+  size_t sizeOfIncludingThis(JS::Zone* zone);
 
   using Iter = Map::Iterator;
   Iter iter() const { return map_.iter(); }

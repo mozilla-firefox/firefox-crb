@@ -601,40 +601,10 @@ bool NativeObject::maybeDensifySparseElements(JSContext* cx,
     return true;
   }
 
-  /*
-   * Wait until after the object goes into dictionary mode, which must happen
-   * when sparsely packing any array with more than MIN_SPARSE_INDEX elements
-   * (see PropertyTree::MAX_HEIGHT).
-   */
-  if (!obj->inDictionaryMode()) {
-    return true;
-  }
+  MOZ_ASSERT(obj->isIndexed());
+  MOZ_ASSERT(obj->sparseElementsMap()->lookup(addedIndex));
 
-  /*
-   * Only try to densify sparse elements if the element we just added/changed
-   * is in the last slot. This avoids a perf cliff in pathological cases: below
-   * we densify if the slot span is a power-of-two, but if we get slots from
-   * the free list, the slot span will stay the same until the free list is
-   * empty. This means we'd get quadratic behavior by trying to densify for
-   * each sparse element we add. See bug 1782487.
-   */
-  if (addedIndex > PropertyKey::IntMax) {
-    return true;
-  }
-  mozilla::Maybe<SparseElementInfo> elem =
-      obj->lookupSparseElementPure(PropertyKey::Int(addedIndex));
-  MOZ_ASSERT(elem.isSome());
-  PropertyInfo propInfo = elem->propMapInfo();
-  if (!propInfo.hasSlot() || propInfo.slot() != obj->slotSpan() - 1) {
-    return true;
-  }
-
-  /*
-   * Only measure the number of indexed properties every log(n) times when
-   * populating the object.
-   */
-  uint32_t slotSpan = obj->slotSpan();
-  if (slotSpan != RoundUpPow2(slotSpan)) {
+  if (!obj->sparseElementsMap()->shouldTryDensify()) {
     return true;
   }
 
@@ -683,26 +653,42 @@ bool NativeObject::maybeDensifySparseElements(JSContext* cx,
   return NativeObject::densifySparseElements(cx, obj, newInitializedLength);
 }
 
-// RAII class for the sparse elements implementation. In debug builds this is
-// used to assert index keys are only added to the shape's property map by this
-// code.
-class MOZ_RAII AutoSparseElementsImpl {
-#ifdef DEBUG
-  JSContext* cx_;
+/* static */
+bool NativeObject::densifySparseElements(JSContext* cx,
+                                         Handle<NativeObject*> obj,
+                                         uint32_t newInitializedLength) {
+  MOZ_ASSERT(newInitializedLength <= obj->getDenseCapacity());
 
- public:
-  explicit AutoSparseElementsImpl(JSContext* cx) : cx_(cx) {
-    cx->inSparseElementsImpl++;
+  // All indexed properties on the object will be dense. Clear the indexed
+  // flag so that we will not start using sparse indexes again if we need to
+  // grow the object. Do this first so that the elements can then be updated
+  // infallibly.
+  ObjectFlags objectFlags = obj->shape()->objectFlags();
+  objectFlags.clearFlag(ObjectFlag::Indexed);
+  if (!Shape::replaceShape(cx, obj, objectFlags, obj->shape()->proto(),
+                           obj->numFixedSlots())) {
+    return false;
   }
-  ~AutoSparseElementsImpl() {
-    MOZ_ASSERT(cx_->inSparseElementsImpl > 0);
-    cx_->inSparseElementsImpl--;
+
+  obj->ensureDenseInitializedLength(newInitializedLength, 0);
+
+  if (obj->compartment()->objectMaybeInIteration(obj)) {
+    // Mark the densified elements as maybe-in-iteration. See also the comment
+    // in GetIterator.
+    obj->markDenseElementsMaybeInIteration();
   }
-#else
- public:
-  explicit AutoSparseElementsImpl(JSContext* cx) {}
-#endif
-};
+
+  SparseElements* map = obj->sparseElementsMap();
+  for (SparseElements::Iter iter = map->iter(); !iter.done(); iter.next()) {
+    MOZ_ASSERT(iter.get().value().flags() ==
+               PropertyFlags::defaultDataPropFlags);
+    obj->setDenseElement(iter.get().key(), iter.get().value().value());
+  }
+  map->clear();
+
+  obj->assertValidSparseElementsMap();
+  return true;
+}
 
 /* static */
 bool NativeObject::ensureSparseElementsMap(JSContext* cx,
@@ -771,17 +757,6 @@ bool NativeObject::allocateSparseElementsTrailer(JSContext* cx,
 }
 
 #ifdef DEBUG
-static void AssertSparseElementMatches(const NativeObject* obj,
-                                       SparseElementInfo elem,
-                                       const SparseElements::Entry* entry) {
-  MOZ_ASSERT(entry);
-  MOZ_ASSERT(entry->flags() == elem.flags());
-  Value expected = elem.isCustomDataProperty()
-                       ? UndefinedValue()
-                       : obj->getSlot(elem.propMapInfo().slot());
-  MOZ_ASSERT(entry->value().asRawBits() == expected.asRawBits());
-}
-
 void NativeObject::assertValidSparseElementsMap() const {
   if (!hasSparseElementsMap()) {
     return;
@@ -791,24 +766,10 @@ void NativeObject::assertValidSparseElementsMap() const {
   SparseElements* map = sparseElementsMap();
   if (!map) {
     // We failed to allocate the map after allocating the trailer word.
-    MOZ_ASSERT(SparseElementIter(this).done());
     return;
   }
   MOZ_ASSERT(gc::IsBufferAllocInZone(map, zone()));
   MOZ_ASSERT_IF(!isIndexed(), map->count() == 0);
-
-  // Compare the map with the shape's property map. Only do this for small maps
-  // to avoid quadratic behavior.
-  static constexpr size_t MaxCount = 32;
-  if (map->count() > MaxCount) {
-    return;
-  }
-  size_t count = 0;
-  for (SparseElementIter iter(this); !iter.done(); iter++) {
-    AssertSparseElementMatches(this, *iter, map->lookup(iter->index()));
-    count++;
-  }
-  MOZ_ASSERT(count == map->count());
 }
 #endif
 
@@ -846,35 +807,24 @@ static void AssertSparseElementObjectFlags(NativeObject* obj) {
 bool NativeObject::addSparseElement(JSContext* cx, Handle<NativeObject*> obj,
                                     HandleId id, PropertyFlags flags,
                                     HandleValue value) {
-  MOZ_ASSERT(IdIsIndex(id));
-  AutoSparseElementsImpl sparseImpl(cx);
+  uint32_t index;
+  MOZ_ALWAYS_TRUE(IdIsIndex(id, &index));
+  MOZ_ASSERT(obj->lookupSparseElementPure(id).isNothing());
+  MOZ_ASSERT_IF(flags.isCustomDataProperty(), value.isUndefined());
+
+  if (!Watchtower::watchSparseElementAdd(cx, obj, id)) {
+    return false;
+  }
 
   if (!ensureSparseElementsMap(cx, obj)) {
     return false;
   }
 
-  uint32_t index;
-  MOZ_ALWAYS_TRUE(IdIsIndex(id, &index));
-  if (!obj->sparseElementsMap()->add(cx, obj, index, flags, value)) {
+  if (!SetObjectFlagsForSparseElement(cx, obj, flags)) {
     return false;
   }
 
-  if (flags.isCustomDataProperty()) {
-    MOZ_ASSERT(value.isUndefined());
-    if (!addCustomDataProperty(cx, obj, id, flags)) {
-      obj->sparseElementsMap()->remove(index);
-      return false;
-    }
-  } else {
-    uint32_t slot;
-    if (!addProperty(cx, obj, id, flags, &slot)) {
-      obj->sparseElementsMap()->remove(index);
-      return false;
-    }
-    obj->initSlot(slot, value);
-  }
-
-  if (!SetObjectFlagsForSparseElement(cx, obj, flags)) {
+  if (!obj->sparseElementsMap()->add(cx, obj, index, flags, value)) {
     return false;
   }
 
@@ -887,31 +837,25 @@ bool NativeObject::addSparseElement(JSContext* cx, Handle<NativeObject*> obj,
 bool NativeObject::changeSparseElement(JSContext* cx,
                                        Handle<NativeObject*> obj, HandleId id,
                                        PropertyFlags flags, HandleValue value) {
-  MOZ_ASSERT(IdIsIndex(id));
-  MOZ_ASSERT(obj->lookupSparseElementPure(id).isSome());
-  AutoSparseElementsImpl sparseImpl(cx);
-  obj->assertValidSparseElementsMap();
-
-  if (flags.isCustomDataProperty()) {
-    MOZ_ASSERT(value.isUndefined());
-    if (!changeCustomDataPropAttributes(cx, obj, id, flags)) {
-      return false;
-    }
-  } else {
-    uint32_t slot;
-    if (!changeProperty(cx, obj, id, flags, &slot)) {
-      return false;
-    }
-    obj->setSlot(slot, value);
-  }
-
   uint32_t index;
   MOZ_ALWAYS_TRUE(IdIsIndex(id, &index));
-  obj->sparseElementsMap()->change(obj, index, flags, value);
+  MOZ_ASSERT_IF(flags.isCustomDataProperty(), value.isUndefined());
+  obj->assertValidSparseElementsMap();
 
-  if (!SetObjectFlagsForSparseElement(cx, obj, flags)) {
-    return false;
+  const SparseElements::Entry* entry = obj->sparseElementsMap()->lookup(index);
+  MOZ_ASSERT(entry);
+  PropertyFlags oldFlags = entry->flags();
+  if (oldFlags != flags) {
+    if (!Watchtower::watchSparseElementFlagsChange(cx, obj, id, oldFlags,
+                                                   flags)) {
+      return false;
+    }
+    if (!SetObjectFlagsForSparseElement(cx, obj, flags)) {
+      return false;
+    }
   }
+
+  obj->sparseElementsMap()->change(obj, index, flags, value);
 
   obj->assertValidSparseElementsMap();
   AssertSparseElementObjectFlags(obj);
@@ -921,17 +865,15 @@ bool NativeObject::changeSparseElement(JSContext* cx,
 /* static */
 bool NativeObject::removeSparseElement(JSContext* cx,
                                        Handle<NativeObject*> obj, HandleId id) {
-  MOZ_ASSERT(IdIsIndex(id));
+  uint32_t index;
+  MOZ_ALWAYS_TRUE(IdIsIndex(id, &index));
   MOZ_ASSERT(obj->lookupSparseElementPure(id).isSome());
-  AutoSparseElementsImpl sparseImpl(cx);
   obj->assertValidSparseElementsMap();
 
-  if (!removeProperty(cx, obj, id)) {
+  if (!Watchtower::watchSparseElementRemove(cx, obj, id)) {
     return false;
   }
 
-  uint32_t index;
-  MOZ_ALWAYS_TRUE(IdIsIndex(id, &index));
   obj->sparseElementsMap()->remove(index);
   obj->assertValidSparseElementsMap();
   return true;
@@ -941,20 +883,18 @@ mozilla::Maybe<SparseElementInfo> NativeObject::lookupSparseElementPure(
     jsid id) {
   uint32_t index;
   MOZ_ALWAYS_TRUE(IdIsIndex(id, &index));
-  uint32_t mapIndex;
-  PropMap* map = shape()->lookupPureWithSparseElements(id, &mapIndex);
-  if (!map) {
-    MOZ_ASSERT_IF(hasSparseElementsMap() && sparseElementsMap(),
-                  !sparseElementsMap()->lookup(index));
+  if (!isIndexed() || !hasSparseElementsMap()) {
     return mozilla::Nothing();
   }
-  MOZ_ASSERT(isIndexed());
-  MOZ_ASSERT(hasSparseElementsMap());
-  SparseElementInfo elem(index, map->getPropertyInfo(mapIndex));
-#ifdef DEBUG
-  AssertSparseElementMatches(this, elem, sparseElementsMap()->lookup(index));
-#endif
-  return mozilla::Some(elem);
+  SparseElements* map = sparseElementsMap();
+  if (!map) {
+    return mozilla::Nothing();
+  }
+  const SparseElements::Entry* entry = map->lookup(index);
+  if (!entry) {
+    return mozilla::Nothing();
+  }
+  return mozilla::Some(SparseElementInfo(index, entry->flags()));
 }
 
 void NativeObject::traceSparseElementsMap(JSTracer* trc) {
@@ -969,15 +909,6 @@ void NativeObject::traceSparseElementsMap(JSTracer* trc) {
     header->setSparseMap(map);
   }
   map->trace(trc, this);
-}
-
-void SparseElementIter::settle() {
-  for (; !shapeIter_.done(); shapeIter_++) {
-    if (IdIsIndex(shapeIter_->key(), &index_)) {
-      return;
-    }
-  }
-  done_ = true;
 }
 
 void NativeObject::moveShiftedElements() {
