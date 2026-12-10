@@ -48,6 +48,7 @@ export const SYSTEM_COLORS = [
   "-moz-headerbarinactive",
   "-moz-headerbarinactivetext",
   "-moz-headerbartext",
+  "-moz-sidebar",
 ];
 
 /**
