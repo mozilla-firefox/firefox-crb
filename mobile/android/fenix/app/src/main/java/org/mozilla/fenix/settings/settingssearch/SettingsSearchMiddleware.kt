@@ -73,14 +73,15 @@ class SettingsSearchMiddleware(
                         putString("preference_to_scroll_to", searchItem.preferenceKey)
                         putBoolean("search_in_progress", true)
                     }
-                val fragmentId = searchItem.preferenceFileInformation.fragmentId
+                val preferenceFileInformation = searchItem.preferenceFileInformation
                 if (recentSettingsSearchesRepository != null) {
                     scope.launch(dispatcher) {
                         recentSettingsSearchesRepository.addRecentSearchItem(searchItem)
                     }
                 }
                 scope.launch {
-                    navController.navigate(fragmentId, bundle)
+                    preferenceFileInformation.navigationGraphId?.let { navController.navigate(it) }
+                    navController.navigate(preferenceFileInformation.fragmentId, bundle)
                 }
                 next(action)
             }
