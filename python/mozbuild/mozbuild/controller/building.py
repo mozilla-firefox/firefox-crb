@@ -1948,7 +1948,6 @@ class BuildDriver(MozbuildObject):
         line_handler = line_handler or on_line
 
         append_env = dict(append_env or {})
-        sccache = None
 
         # Back when client.mk was used, `mk_add_options "export ..."` lines
         # from the mozconfig would spill into the configure environment, so
@@ -1958,8 +1957,6 @@ class BuildDriver(MozbuildObject):
                 k, eq, v = line[len("export ") :].partition("=")
                 if eq == "=":
                     append_env[k] = v
-            elif line.startswith("MOZBUILD_MANAGE_SCCACHE_DAEMON="):
-                sccache = line.partition("=")[2]
 
         build_site = CommandSiteManager.from_environment(
             self.topsrcdir,
@@ -1981,52 +1978,21 @@ class BuildDriver(MozbuildObject):
         env = os.environ.copy()
         env.update(append_env)
 
-        def run_sccache(*args, extra_env=None):
-            result = subprocess.run(
-                [sccache, *args],
-                env={**env, **(extra_env or {})},
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                check=False,
-            )
-            for line in result.stdout.splitlines():
-                line_handler(line)
-
-        upload_path = os.environ.get("UPLOAD_PATH")
-        # In automation, configure's compiler checks would otherwise implicitly
-        # start an sccache server without logging, leaving nothing to debug
-        # failures to start it. client.mk starts its own server for the build.
-        if sccache and upload_path:
-            mkdir(upload_path)
-            run_sccache(
-                "--start-server",
-                extra_env={
-                    "SCCACHE_LOG": "sccache=debug",
-                    "SCCACHE_ERROR_LOG": mozpath.join(upload_path, "sccache.log"),
-                    "SCCACHE_LOG_MILLIS": "true",
-                },
-            )
-
-        try:
-            with subprocess.Popen(
-                command,
-                cwd=self.topobjdir,
-                env=env,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                universal_newlines=True,
-            ) as process:
-                for line in process.stdout:
-                    line_handler(line.rstrip())
-                status = process.wait()
-        finally:
-            if sccache and upload_path:
-                run_sccache("--stop-server")
+        with subprocess.Popen(
+            command,
+            cwd=self.topobjdir,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            universal_newlines=True,
+        ) as process:
+            for line in process.stdout:
+                line_handler(line.rstrip())
+            status = process.wait()
         if buildstatus_messages:
             line_handler("BUILDSTATUS TIER_FINISH configure")
         # config.log is written in the objdir, which automation doesn't upload.
-        if upload_path:
+        if upload_path := os.environ.get("UPLOAD_PATH"):
             try:
                 mkdir(upload_path)
                 shutil.copy2(
