@@ -32,7 +32,8 @@ class GamepadEventChannelParent final : public PGamepadEventChannelParent {
       const Tainted<uint32_t>& aHapticIndex,
       const GamepadHapticEffectType& aEffectType, const uint64_t& aDuration,
       const uint64_t& aStartDelay, const double& aStrongMagnitude,
-      const double& aWeakMagnitude, const uint32_t& aPromiseID);
+      const double& aWeakMagnitude, const double& aLeftTrigger,
+      const double& aRightTrigger, const uint32_t& aPromiseID);
   mozilla::ipc::IPCResult RecvResetHaptic(const Tainted<GamepadHandle>& aHandle,
                                           const Tainted<uint32_t>& aHapticIndex,
                                           const uint32_t& aPromiseID);
