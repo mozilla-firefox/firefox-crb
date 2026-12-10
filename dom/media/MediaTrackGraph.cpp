@@ -3104,7 +3104,14 @@ void SourceMediaTrack::AddDirectListenerImpl(
        "{}",
        fmt::ptr(GraphImpl()), fmt::ptr(listener.get()), videoFrames,
        bufferedData.GetDuration()));
-  listener->NotifyRealtimeTrackData(Graph(), 0, bufferedData);
+  // Freezing the replay would leave the listener without the frame to freeze
+  // on, so only a black disabled state applies to it.
+  if (listener->mDisabledBlackCount > 0) {
+    listener->NotifyRealtimeTrackDataAndApplyTrackDisabling(Graph(), 0,
+                                                            bufferedData);
+  } else {
+    listener->NotifyRealtimeTrackData(Graph(), 0, bufferedData);
+  }
 }
 
 void SourceMediaTrack::RemoveDirectListenerImpl(
