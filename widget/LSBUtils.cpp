@@ -15,6 +15,7 @@
 #include "mozilla/FileUtils.h"
 #include "mozilla/Result.h"
 #include "mozilla/ResultVariant.h"
+#include "mozilla/StaticMutex.h"
 #include "mozilla/ipc/LaunchError.h"
 
 namespace mozilla::widget::lsb {
@@ -91,8 +92,11 @@ bool GetOSRelease(nsACString& aDistributor, nsACString& aDescription,
   return seen_id && seen_pretty_name && seen_version_id;
 }
 
-bool GetLSBRelease(nsACString& aDistributor, nsACString& aDescription,
-                   nsACString& aRelease, nsACString& aCodename) {
+// Reads the release data from os-release, or from lsb_release if os-release
+// lacks ID, PRETTY_NAME or a version. Uncached: GetLSBRelease is the entry
+// point.
+static bool ReadLSBRelease(nsACString& aDistributor, nsACString& aDescription,
+                           nsACString& aRelease, nsACString& aCodename) {
   // Nowadays, /etc/os-release is more likely to be available than
   // /usr/bin/lsb_release. Relying on the former also avoids forking.
   if (GetOSRelease(aDistributor, aDescription, aRelease, aCodename)) {
@@ -145,6 +149,60 @@ bool GetLSBRelease(nsACString& aDistributor, nsACString& aDescription,
   aDescription.Assign(desc);
   aRelease.Assign(release);
   aCodename.Assign(codename);
+  return true;
+}
+
+namespace {
+
+// The result of the first ReadLSBRelease call in this process.
+//
+// std::string rather than nsCString: the cache is never freed (see sCache),
+// and a never-freed nsCString would show up as a leak in the bloat log.
+struct CachedLSBRelease {
+  bool mFound = false;
+  std::string mDistributor;
+  std::string mDescription;
+  std::string mRelease;
+  std::string mCodename;
+};
+
+}  // namespace
+
+static StaticMutex sCacheMutex;
+// Never freed. The crash reporter asks for the release before XPCOM is up,
+// so there is no shutdown hook that would see every caller.
+static CachedLSBRelease* sCache MOZ_GUARDED_BY(sCacheMutex) = nullptr;
+
+static void AssignFromStd(nsACString& aDest, const std::string& aSource) {
+  aDest.Assign(aSource.data(), aSource.size());
+}
+
+bool GetLSBRelease(nsACString& aDistributor, nsACString& aDescription,
+                   nsACString& aRelease, nsACString& aCodename) {
+  // Several startup paths ask for this, on the main thread and on background
+  // threads. Without the cache, a system whose os-release has no version runs
+  // lsb_release once per caller. Holding the lock while the first caller
+  // reads makes a concurrent caller wait for that result instead of starting
+  // its own lsb_release.
+  StaticMutexAutoLock lock(sCacheMutex);
+  if (!sCache) {
+    nsAutoCString distributor, description, release, codename;
+    auto* cache = new CachedLSBRelease();
+    cache->mFound =
+        ReadLSBRelease(distributor, description, release, codename);
+    cache->mDistributor.assign(distributor.get(), distributor.Length());
+    cache->mDescription.assign(description.get(), description.Length());
+    cache->mRelease.assign(release.get(), release.Length());
+    cache->mCodename.assign(codename.get(), codename.Length());
+    sCache = cache;
+  }
+  if (!sCache->mFound) {
+    return false;
+  }
+  AssignFromStd(aDistributor, sCache->mDistributor);
+  AssignFromStd(aDescription, sCache->mDescription);
+  AssignFromStd(aRelease, sCache->mRelease);
+  AssignFromStd(aCodename, sCache->mCodename);
   return true;
 }
 
