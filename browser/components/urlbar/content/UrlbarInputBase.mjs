@@ -3307,34 +3307,90 @@ ${
   }
 
   #openPopover() {
-    if (this.panel.matches(":popover-open")) {
-      return;
-    }
+    // A collapse already in flight only has to be called off: the clip
+    // transitions back out from wherever it got to, so there is no run to
+    // restart and no starting value to pin.
+    this.removeAttribute("popover-closing");
 
-    this.panel.showPopover();
+    if (!this.panel.matches(":popover-open")) {
+      this.panel.showPopover();
+    }
   }
 
-  #closePopover() {
+  /**
+   * Collapses the view, then takes it out of the top layer once it has
+   * finished. Hiding the popover does that removal in the same task
+   * (Document::HidePopover), and `overlay`, whose transition is what defers
+   * it, isn't implemented, so hiding first would leave the theme's exit
+   * nothing to paint.
+   */
+  async #closePopover() {
     if (!this.panel.matches(":popover-open")) {
+      this.removeAttribute("popover-open");
       return;
     }
+
+    if (this.hasAttribute("popover-closing")) {
+      // Already collapsing.
+      return;
+    }
+
+    this.toggleAttribute("popover-closing");
+
+    // Find the closing clip-path transition.
+    let transitions = this.panel
+      .getAnimations()
+      .filter(
+        animation =>
+          /** @type {CSSTransition} */ (animation).transitionProperty ==
+          "clip-path"
+      );
+    if (!transitions.length) {
+      this.#finishClosingPopover();
+      return;
+    }
+
+    try {
+      await Promise.all(transitions.map(transition => transition.finished));
+      this.#finishClosingPopover();
+    } catch (ex) {
+      // Transition was canceled (e.g., we got reopened)
+    }
+  }
+
+  #finishClosingPopover() {
+    if (!this.hasAttribute("popover-closing")) {
+      // Reopened while this collapse was running, so the view is staying and
+      // the transition has already turned back around.
+      return;
+    }
+
+    this.removeAttribute("popover-closing");
+    this.removeAttribute("popover-open");
 
     this.panel.hidePopover();
   }
 
   /**
    * Keeps the view's popover in the top layer, and the `popover-open`
-   * attribute set, for as long as the view is open. `popover-open` says the
-   * sheet the background paints is bigger than the input.
+   * attribute set, for as long as the view is open and for as long as it
+   * takes to collapse afterwards.
+   *
+   * `:popover-open` is the platform's state on the view: it's true while the
+   * view is in the top layer, and we read it to know whether the view is a
+   * popover right now. `popover-open` is our attribute on the input, meaning
+   * the background is painting the joint sheet that's bigger than the input.
+   * It exists because the rules that need it style the view's siblings, which
+   * a selector on the view can't reach, and because it has to stay set for the
+   * whole collapse while the input keeps its open geometry.
    */
   updatePopover() {
-    let popoverOpen = this.#popoverAllowed && this.view.isOpen;
-    if (popoverOpen) {
+    if (this.#popoverAllowed && this.view.isOpen) {
       this.#openPopover();
+      this.toggleAttribute("popover-open", true);
     } else {
       this.#closePopover();
     }
-    this.toggleAttribute("popover-open", popoverOpen);
   }
 
   /**
