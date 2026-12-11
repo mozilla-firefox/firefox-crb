@@ -102,7 +102,7 @@ async function setupLabsTest(recipes) {
   // Initialize Nimbus and wait for the RemoteSettingsExperimentLoader to finish
   // updating (with no recipes).
   await ExperimentAPI.ready();
-  await ExperimentAPI._rsLoader.finishedUpdating();
+  await ExperimentAPI.finishedFirstUpdateIfEnabled();
 
   // Inject some recipes into the Remote Settings client and call
   // updateRecipes() so that we have available opt-ins.
