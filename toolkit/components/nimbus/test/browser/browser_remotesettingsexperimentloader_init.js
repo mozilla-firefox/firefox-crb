@@ -10,8 +10,6 @@ const { NimbusTelemetry } = ChromeUtils.importESModule(
 add_task(async function test_double_feature_enrollment() {
   const sandbox = sinon.createSandbox();
   sandbox.stub(NimbusTelemetry, "recordEnrollmentFailure");
-  await ExperimentAPI.ready();
-  await ExperimentAPI.finishedFirstUpdateIfEnabled();
 
   Assert.strictEqual(
     ExperimentAPI.manager.store.getAllActiveExperiments().length,

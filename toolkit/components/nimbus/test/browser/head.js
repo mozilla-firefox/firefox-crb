@@ -14,27 +14,109 @@ const { sinon } = ChromeUtils.importESModule(
 
 NimbusTestUtils.init(this);
 
-async function resetRemoteSettingsCollections({
+function promiseUpdateSuccessful() {
+  return TestUtils.topicObserved("nimbus:enrollments-updated");
+}
+
+/**
+ * Update the databases for the Nimbus RemoteSettings clients.
+ *
+ * @param {object} options
+ *
+ * @param {object[]|undefined} options.experiments
+ * The recipes to insert into the experiments collection.
+ *
+ * If `undefined`, the collection will be left unchanged.
+ *
+ * @param {object[]|undefined} options.secureExperiments
+ * The recipes to insert into the secure experiments collection.
+ *
+ * If `undefined`, the collection will be left unchanged.
+ *
+ * @param {boolean} options.emit
+ * If true, sync events will be emitted for each updated collection.
+ *
+ * @param {boolean} options.wait
+ * If true, the completion of the update will be awaited.
+ *
+ * Requires `emit` to be true.
+ *
+ * @returns {Promise<void>}
+ */
+async function updateRemoteSettingsCollections({
   experiments,
   secureExperiments,
+  emit = false,
+  wait = false,
 } = {}) {
-  await ExperimentAPI._rsLoader.remoteSettingsClients.experiments.db.importChanges(
-    {},
-    Date.now(),
-    experiments ?? [],
-    { clear: true }
-  );
+  if (wait) {
+    if (!emit) {
+      throw new Error("wait requires emit");
+    }
 
-  await ExperimentAPI._rsLoader.remoteSettingsClients.secureExperiments.db.importChanges(
-    {},
-    Date.now(),
-    secureExperiments ?? [],
-    { clear: true }
-  );
+    if (!ExperimentAPI._rsLoader.shouldUpdateOnSync) {
+      throw new Error(
+        "Promise will never resolve: RS sync does not trigger update"
+      );
+    }
+  }
+
+  if (typeof experiments !== "undefined") {
+    await ExperimentAPI._rsLoader.remoteSettingsClients.experiments.db.importChanges(
+      {},
+      Date.now(),
+      experiments,
+      { clear: true }
+    );
+
+    if (emit) {
+      const promise = wait ? promiseUpdateSuccessful() : null;
+      ExperimentAPI._rsLoader.remoteSettingsClients.experiments.emit("sync");
+      if (promise) {
+        await promise;
+      }
+    }
+  }
+
+  if (typeof secureExperiments !== "undefined") {
+    await ExperimentAPI._rsLoader.remoteSettingsClients.secureExperiments.db.importChanges(
+      {},
+      Date.now(),
+      secureExperiments,
+      { clear: true }
+    );
+
+    if (emit) {
+      const promise = wait ? promiseUpdateSuccessful() : null;
+      ExperimentAPI._rsLoader.remoteSettingsClients.secureExperiments.emit(
+        "sync"
+      );
+      if (promise) {
+        await promise;
+      }
+    }
+  }
+}
+
+/**
+ * Reset the contents of the Nimbus Remote Settings collections.
+ *
+ * @returns {Promise<void>}
+ */
+function resetRemoteSettingsCollections() {
+  return updateRemoteSettingsCollections({
+    experiments: [],
+    secureExperiments: [],
+  });
 }
 
 add_setup(async function () {
+  info("await ExperimentAPI.ready()");
   await ExperimentAPI.ready();
+  info("await ExperimentAPI.finishedFirstUpdateIfEnabled()");
+  await ExperimentAPI.finishedFirstUpdateIfEnabled();
+
+  info("await resetRemoteSettingsCollections()");
   await resetRemoteSettingsCollections();
 
   const sandbox = sinon.createSandbox();
@@ -64,6 +146,8 @@ add_setup(async function () {
       await NimbusTestUtils.assert.storeIsEmpty();
       await resetRemoteSettingsCollections();
       sandbox.restore();
+
+      await SpecialPowers.popPrefEnv();
     });
   });
 });

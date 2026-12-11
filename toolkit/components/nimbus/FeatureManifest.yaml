@@ -5247,6 +5247,20 @@ nimbusTelemetry:
     uri: resource://nimbus/schemas/NimbusTelemetryFeature.schema.json
     path: toolkit/components/nimbus/schemas/NimbusTelemetryFeature.schema.json
 
+nimbusExperimentLoader:
+  description: Configuration for the RemoteSettingsExperimentLoader.
+  owner: project-nimbus@mozilla.com
+  hasExposure: false
+  applications:
+    - firefox-desktop
+    - firefox-desktop-background-task
+  variables:
+    updateOnSync:
+      description: >
+        If true, Nimbus will queue updates when Remote Settings collections are
+        updated in addition to its periodic update timer.
+      type: boolean
+
 httpsFirst:
   description: >-
     Prefs for HTTPS-First, which upgrades all top-level page loads to HTTPS and
