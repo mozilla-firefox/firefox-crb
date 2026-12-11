@@ -96,3 +96,25 @@ background_notification_helper:
     notification_emails:
       - desktop-integrations@mozilla.com
     expires: never
+
+  quit_without_session:
+    type: labeled_counter
+    description: >
+      Number of --receive-push-messages runs that quit without opening a
+      window, labelled with the state of the previous session: closed cleanly,
+      crashed, or not known yet because the crash check hadn't finished. Only
+      `previous_clean` runs are marked as closed cleanly, and only when
+      `browser.sessionstore.markCleanAfterReceivePushMessages` is true.
+    labels:
+      - previous_clean
+      - previous_crashed
+      - not_ready
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2099305
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2099305
+    data_sensitivity:
+      - technical
+    notification_emails:
+      - desktop-integrations@mozilla.com
+    expires: 170
