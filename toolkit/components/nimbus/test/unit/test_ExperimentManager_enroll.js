@@ -1227,10 +1227,9 @@ add_task(async function test_getAvailableOptIns() {
       requiresRestart: false,
     }),
   ];
-  const { loader, manager, cleanup } = await setupTest({
+  const { manager, cleanup } = await setupTest({
     experiments: recipes,
   });
-  await loader.finishedUpdating();
 
   const slugs = await manager
     .getAvailableOptIns()
