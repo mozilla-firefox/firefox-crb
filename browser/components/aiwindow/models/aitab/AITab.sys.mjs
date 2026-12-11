@@ -6,6 +6,7 @@
 /** @import { Conversation } from "moz-src:///browser/components/aiwindow/models/Conversation.sys.mjs" */
 /** @import { A2UISurface, ValidationEnv } from "moz-src:///browser/components/aiwindow/models/aitab/AITabValidation.sys.mjs" */
 /** @import { AITabSource } from "moz-src:///browser/components/aiwindow/models/aitab/AITabSources.sys.mjs" */
+/** @import { AITabRow } from "moz-src:///browser/components/aiwindow/ui/modules/AITabStore.sys.mjs" */
 
 import { isSmartPageURL } from "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
@@ -30,6 +31,7 @@ import {
 const lazy = XPCOMUtils.declareLazy({
   A2UI: "moz-src:///browser/components/aiwindow/ui/modules/A2UI.sys.mjs",
   AIStorage: "moz-src:///toolkit/components/ai/AIStorage.sys.mjs",
+  aiSchemeEnabled: { pref: "browser.smartwindow.aitab.ai-scheme.enabled" },
   AIWindow:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
   AITabStore:
@@ -87,6 +89,13 @@ const AITAB_VIEWER_BASE = "about:smartpage?page=";
 
 const HISTORY_LIMIT_ERROR = "No more modifications are supported";
 
+const AITAB_CONTENT_TYPE = "application/vnd.mozilla.aitab+json";
+
+const SAVE_FAILED_RESULT = Object.freeze({
+  error: "the page could not be saved",
+  code: "save_failed",
+});
+
 /**
  * How a surface came to be: what was asked for, and what it was built from.
  *
@@ -126,7 +135,10 @@ const HISTORY_LIMIT_ERROR = "No more modifications are supported";
  * `deniedUrls` lists the requested URLs that the conversation's security
  * properties refused to read, so the page was built without them.
  *
- * @typedef {{metadata: AITabMetadata, surface: A2UISurface, deniedUrls: string[]} | {error: string, code: string}} AITabResult
+ * `stored` is the row the page was saved as, present only when generateAITab
+ * was given a `slugSuggestion` and so saved the page itself.
+ *
+ * @typedef {{metadata: AITabMetadata, surface: A2UISurface, deniedUrls: string[], stored?: AITabRow} | {error: string, code: string}} AITabResult
  */
 
 /**
@@ -261,7 +273,7 @@ export class AITab {
    * Each URL's readable content is pulled via get_page_content, then an LLM
    * composes a structured A2UI surface that is validated against the packaged
    * catalog. The validated surface and its derived metadata are returned to the
-   * caller — nothing is persisted and no HTML is assembled here (rendering
+   * caller, to save with persistPage — no HTML is assembled here (rendering
    * happens in about:smartpage). If generation fails, an `error` string
    * describing the problem is returned instead.
    *
@@ -269,6 +281,12 @@ export class AITab {
    * conversation that composed that page is loaded and continued, so the model
    * edits the surface it already wrote rather than being handed it back as
    * source content. Only a page belonging to `conversation` can be revised.
+   *
+   * `slugSuggestion` reserves the new page's slug before generation starts, so
+   * the caller knows it while the page is still being generated. The page is
+   * then saved here under that slug rather than by the caller. Nothing is
+   * stored until it is saved, so if generation fails the slug never names a
+   * page.
    *
    * @param {object} options
    * @param {string[]} [options.urlList] - The URLs to include, already expanded
@@ -289,6 +307,11 @@ export class AITab {
    * @param {AbortSignal} [options.signal] - Cancels the generation. Checked at
    *   every await boundary here and in #generateStructuredSurface, and passed to
    *   the page extractions so they can be torn down early.
+   * @param {string} [options.slugSuggestion] - The slug the caller would like
+   *   for a new page. It is slugified, and moved off a slug another page
+   *   holds, so read the slug back from `onSlugReserved`.
+   * @param {function(string): void} [options.onSlugReserved] - Called with
+   *   the reserved slug before the page is generated.
    * @param {ChatConversation} conversation
    * @returns {Promise<AITabResult>} The derived metadata and validated
    *   surface, or an error description.
@@ -303,12 +326,19 @@ export class AITab {
       pageType = DEFAULT_AITAB_PAGE_TYPE,
       howInitiated = "chat",
       signal,
+      slugSuggestion,
+      onSlugReserved,
     } = {},
     conversation
   ) {
     if (!getAITabPageType(pageType)) {
       throw new Error(
         `generateAITab() called with unknown page type ${pageType}`
+      );
+    }
+    if (slugSuggestion && modifySlug) {
+      throw new Error(
+        "generateAITab() cannot reserve a slug for a modification"
       );
     }
 
@@ -336,19 +366,22 @@ export class AITab {
 
     const startTime = ChromeUtils.now();
     const stats = { charsRead: 0, charsOut: 0 };
-    const result = await AITab.#generate(
-      {
-        urls,
-        rawText,
-        slug,
-        focus,
-        modifyInstructions,
-        pageType,
-        signal,
-        stats,
-      },
-      conversation
-    );
+    const options = {
+      urls,
+      rawText,
+      slug,
+      focus,
+      modifyInstructions,
+      pageType,
+      signal,
+      stats,
+    };
+    const result = slugSuggestion
+      ? await AITab.#generateWithReservedSlug(options, conversation, {
+          slugSuggestion,
+          onSlugReserved,
+        })
+      : await AITab.#generate(options, conversation);
 
     const completeExtra = {
       is_success: !result.error,
@@ -372,6 +405,128 @@ export class AITab {
     }
 
     return result.error ? { error: result.error, code: result.code } : result;
+  }
+
+  /**
+   * Stores a generated page. A new page gets a slug of its own and belongs to
+   * `conversation`; a modification is written as the next version of the slug
+   * it revised, keeps the chat that owns it, and the versions it replaces are
+   * dropped: only one is kept for now. A page whose slug was reserved is
+   * stored under exactly that slug. When ai: storage is enabled, the page is
+   * also written as the AITab document of its ai: origin.
+   *
+   * @param {AITabResult} result - A successful result from generateAITab.
+   * @param {ChatConversation} conversation - The chat that asked for the page.
+   * @param {"create"|"edit"|"reserved"} write - Whether `result` is a new
+   *   page, revises a stored page, or is a new page under the slug reserved
+   *   as its `metadata.id`.
+   * @returns {Promise<AITabRow>} The row that was written: `uuid` identifies
+   *   this one version, `slug` the page across every version of it.
+   */
+  static async persistPage({ metadata, surface }, conversation, write) {
+    const { context, convId, pageType, toolConvId, ...pageMetadata } = metadata;
+    const page = {
+      convId: convId ?? conversation.id,
+      toolConvId,
+      slug: metadata.id,
+      pageType,
+      title: metadata.title,
+      context,
+      components: { metadata: pageMetadata, surface },
+    };
+
+    let stored;
+    if (write == "edit") {
+      stored = await lazy.AITabStore.edit(page);
+      // Nothing loads an older version yet, so keeping them would leave behind
+      // a full copy of the page once per revision. Best-effort: the version
+      // just written is already the one that resolves by slug, so a failed
+      // prune leaves a stale row rather than a broken page.
+      await lazy.AITabStore.deleteVersionsBefore(
+        stored.slug,
+        stored.version
+      ).catch(e =>
+        lazy.console.error("Could not prune old AI Tab versions", e.message)
+      );
+    } else if (write == "reserved") {
+      stored = await lazy.AITabStore.createReserved(page);
+    } else {
+      stored = await lazy.AITabStore.create(page);
+    }
+
+    if (lazy.aiSchemeEnabled) {
+      if (write != "edit") {
+        await lazy.AIStorage.clear(stored.slug).catch(e =>
+          lazy.console.error("Could not clear the ai: origin", e.message)
+        );
+      }
+
+      await lazy.AIStorage.put(
+        stored.slug,
+        "/index.aitab",
+        JSON.stringify({ title: page.title, components: page.components }),
+        AITAB_CONTENT_TYPE
+      ).catch(e =>
+        lazy.console.error("Could not store the AI Tab page", e.message)
+      );
+    }
+
+    return stored;
+  }
+
+  /**
+   * #generate for a new page whose slug is reserved before generation starts,
+   * and which is saved under it once generated.
+   *
+   * @param {object} options - As #generate takes them.
+   * @param {ChatConversation} conversation - The chat the page belongs to.
+   * @param {object} reservation
+   * @param {string} reservation.slugSuggestion - The slug the caller would
+   *   like.
+   * @param {function(string): void} [reservation.onSlugReserved] - Called
+   *   with the reserved slug before the page is generated.
+   * @returns {Promise<AITabResult>}
+   */
+  static async #generateWithReservedSlug(
+    options,
+    conversation,
+    { slugSuggestion, onSlugReserved }
+  ) {
+    // A request #generate refuses before doing any work reserves nothing.
+    if ((!options.urls.length && !options.rawText) || options.signal?.aborted) {
+      return AITab.#generate(options, conversation);
+    }
+
+    let slug;
+    try {
+      slug = await lazy.AITabStore.reserveSlug(AITab.#slugify(slugSuggestion));
+    } catch (error) {
+      lazy.console.error("Could not reserve an AI Tab slug", error);
+      return SAVE_FAILED_RESULT;
+    }
+
+    try {
+      onSlugReserved?.(slug);
+      const result = await AITab.#generate(options, conversation);
+      if (result.error) {
+        return result;
+      }
+
+      result.metadata.id = slug;
+      try {
+        const stored = await AITab.persistPage(
+          result,
+          conversation,
+          "reserved"
+        );
+        return { ...result, stored };
+      } catch (error) {
+        lazy.console.error("Could not save the AI Tab page", error);
+        return SAVE_FAILED_RESULT;
+      }
+    } finally {
+      lazy.AITabStore.releaseSlug(slug);
+    }
   }
 
   /**

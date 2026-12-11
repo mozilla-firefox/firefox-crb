@@ -1293,3 +1293,104 @@ add_task(async function test_generateAITab_digest_system_prompt_addendum() {
     }
   }
 });
+
+add_task(async function test_generateAITab_reserves_the_suggested_slug() {
+  const mockEngine = new lazy.MockEngineManager();
+  const conversation = lazy.newConversation();
+  try {
+    const { promise: reservedSlug, resolve: onSlugReserved } =
+      Promise.withResolvers();
+    const generation = lazy.AITab.generateAITab(
+      {
+        rawContent: "Lisbon trams run again.",
+        pageType: lazy.AITAB_PAGE_TYPES.DIGEST,
+        slugSuggestion: "Weekly Digest",
+        onSlugReserved,
+      },
+      conversation
+    );
+    const { respond } = await mockEngine.captureRequest({
+      purpose: lazy.MODEL_FEATURES.AITAB,
+    });
+
+    const slug = await reservedSlug;
+    Assert.equal(slug, "weekly-digest", "The suggestion is slugified");
+    Assert.equal(
+      await lazy.AITabStore.getBySlug(slug),
+      null,
+      "Nothing is stored while the page generates"
+    );
+
+    respond(JSON.stringify(GENERATED_SURFACE));
+    const result = await generation;
+    Assert.ok(!result.error, `Generation succeeds: ${result.error}`);
+    Assert.equal(result.metadata.id, slug, "The metadata names the slug");
+    Assert.equal(result.stored.slug, slug, "The page is stored under it");
+
+    const page = await lazy.AITabStore.getBySlug(slug);
+    Assert.equal(page.convId, conversation.id, "The chat owns the page");
+    Assert.equal(page.title, "Hotels in Lisbon", "The title is the page's");
+    Assert.equal(page.pageType, lazy.AITAB_PAGE_TYPES.DIGEST);
+    Assert.deepEqual(page.components.surface, GENERATED_SURFACE);
+  } finally {
+    await mockEngine.cleanupMocks();
+    await lazy.AITabStore.destroyDatabase();
+  }
+});
+
+add_task(async function test_generateAITab_failure_releases_the_slug() {
+  const mockEngine = new lazy.MockEngineManager();
+  try {
+    let slug;
+    const generation = lazy.AITab.generateAITab(
+      {
+        rawContent: "Lisbon trams run again.",
+        slugSuggestion: "failed-page",
+        onSlugReserved: reserved => (slug = reserved),
+      },
+      lazy.newConversation()
+    );
+    await mockEngine.respondTo({
+      purpose: lazy.MODEL_FEATURES.AITAB,
+      response: "not a page",
+    });
+
+    const result = await generation;
+    Assert.equal(result.code, "invalid_json", "Generation fails");
+    Assert.equal(slug, "failed-page", "A slug was reserved");
+    Assert.equal(
+      await lazy.AITabStore.getBySlug(slug),
+      null,
+      "No page is stored under it"
+    );
+    Assert.equal(
+      await lazy.AITabStore.reserveSlug("failed-page"),
+      slug,
+      "The slug is released"
+    );
+    lazy.AITabStore.releaseSlug(slug);
+  } finally {
+    await mockEngine.cleanupMocks();
+    await lazy.AITabStore.destroyDatabase();
+  }
+});
+
+add_task(async function test_generateAITab_no_content_reserves_nothing() {
+  const onSlugReserved = sinon.spy();
+  const result = await lazy.AITab.generateAITab(
+    { slugSuggestion: "empty-page", onSlugReserved },
+    lazy.newConversation()
+  );
+  Assert.equal(result.code, "no_content", "Generation is refused");
+  Assert.ok(onSlugReserved.notCalled, "No slug is reserved");
+});
+
+add_task(async function test_generateAITab_cannot_reserve_for_a_modification() {
+  await Assert.rejects(
+    lazy.AITab.generateAITab(
+      { modifySlug: "some-page", slugSuggestion: "other-page" },
+      lazy.newConversation()
+    ),
+    /cannot reserve a slug for a modification/
+  );
+});

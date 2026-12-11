@@ -637,6 +637,97 @@ add_task(async function test_delete_versions_before_spares_other_slugs() {
   );
 });
 
+add_task(async function test_reserved_slugs_are_not_minted() {
+  const slug = await AITabStore.reserveSlug("reserved-page");
+  Assert.equal(slug, "reserved-page", "A free slug is reserved as asked");
+  Assert.equal(
+    await AITabStore.getBySlug(slug),
+    null,
+    "Reserving a slug stores nothing"
+  );
+
+  const dated = `reserved-page_${todaySlugDate()}`;
+  Assert.equal(
+    await AITabStore.reserveSlug("reserved-page"),
+    dated,
+    "A second reservation is moved off the reserved slug"
+  );
+  const created = await AITabStore.create({
+    convId: "conv-reserved-clash",
+    slug: "reserved-page",
+    title: "Reserved page",
+  });
+  Assert.equal(
+    created.slug,
+    `${dated}_1`,
+    "A create is moved off both reserved slugs"
+  );
+
+  AITabStore.releaseSlug(slug);
+  AITabStore.releaseSlug(dated);
+  await AITabStore.deleteBySlug(created.slug);
+});
+
+add_task(async function test_create_reserved_keeps_the_reserved_slug() {
+  const slug = await AITabStore.reserveSlug("weekly-digest");
+  const page = await AITabStore.createReserved({
+    convId: "conv-create-reserved",
+    slug,
+    pageType: AITAB_PAGE_TYPES.DIGEST,
+    title: "Weekly digest",
+    components: { surface: {} },
+  });
+  AITabStore.releaseSlug(slug);
+
+  Assert.equal(page.slug, slug, "The page is stored under the reserved slug");
+  Assert.equal(page.version, 1, "It is the first version");
+  Assert.deepEqual(
+    await AITabStore.getBySlug(slug),
+    page,
+    "It loads by the reserved slug"
+  );
+  Assert.equal(
+    (
+      await AITabStore.create({
+        convId: "conv-after-release",
+        slug: "weekly-digest",
+        title: "Weekly digest",
+      })
+    ).slug,
+    `weekly-digest_${todaySlugDate()}`,
+    "Once stored, the table holds the slug"
+  );
+
+  await AITabStore.deleteBySlug(slug);
+  await AITabStore.deleteBySlug(`weekly-digest_${todaySlugDate()}`);
+});
+
+add_task(async function test_create_reserved_rejects_an_unreserved_slug() {
+  await Assert.rejects(
+    AITabStore.createReserved({
+      convId: "conv-unreserved",
+      slug: "never-reserved",
+      title: "Never reserved",
+    }),
+    /unreserved slug/,
+    "Only a reserved slug can be stored as one"
+  );
+  Assert.equal(await AITabStore.getBySlug("never-reserved"), null);
+});
+
+add_task(async function test_released_slugs_can_be_minted_again() {
+  const slug = await AITabStore.reserveSlug("abandoned-page");
+  AITabStore.releaseSlug(slug);
+
+  const page = await AITabStore.create({
+    convId: "conv-released",
+    slug: "abandoned-page",
+    title: "Abandoned page",
+  });
+  Assert.equal(page.slug, slug, "A released slug is free again");
+  await AITabStore.deleteBySlug(slug);
+});
+
 /**
  * Migrates a v2 database forward for real. Every other test here runs against
  * a database created from the current schema, which already has the column, so
