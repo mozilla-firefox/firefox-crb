@@ -258,3 +258,50 @@ add_task(async function test_smart_window_attribution() {
     sandbox.restore();
   });
 });
+
+add_task(async function test_smart_window_default_screen() {
+  const { screens } = AboutWelcomeDefaults.getDefaults();
+  const screen = screens.find(s => s.id === "AW_SMART_WINDOW");
+  Assert.ok(screen, "Found the Smart Window onboarding screen");
+
+  const termsText = screen.content.below_button_content?.find(
+    item => item.text?.string_id === "smartwindow-onboarding-terms"
+  );
+  Assert.deepEqual(
+    termsText?.link_keys,
+    ["terms_of_use", "privacy_notice"],
+    "The Terms of Use and Privacy Notice are linked below the button"
+  );
+  Assert.ok(
+    screen.content.primary_button.action.data.actions.some(
+      a => a.type === "FXA_AIWINDOW_SIGNIN_FLOW"
+    ),
+    "Agreeing opens Smart Window"
+  );
+  Assert.ok(
+    !JSON.stringify(screen.content.secondary_button.action).includes(
+      "FXA_AIWINDOW_SIGNIN_FLOW"
+    ),
+    "Skipping stays in a Classic window"
+  );
+});
+
+add_task(async function test_smart_window_default_screen_rendering() {
+  const screen = AboutWelcomeDefaults.getDefaults().screens.find(
+    s => s.id === "AW_SMART_WINDOW"
+  );
+  // Show the screen without the campaign attribution it targets.
+  delete screen.targeting;
+  const browser = await openAboutWelcome(JSON.stringify([screen]));
+
+  await test_screen_content(browser, "renders the Smart Window screen", [
+    "button.primary[data-l10n-id='smartwindow-onboarding-agree-button']",
+    "button.secondary[data-l10n-id='smartwindow-onboarding-skip-to-classic-button']",
+    ".action-buttons + .legal-paragraph[data-l10n-id='smartwindow-onboarding-terms']",
+    ".legal-paragraph a[data-l10n-name='terms_of_use']",
+    ".legal-paragraph a[data-l10n-name='privacy_notice']",
+  ]);
+
+  await popPrefs();
+  await popPrefs();
+});
