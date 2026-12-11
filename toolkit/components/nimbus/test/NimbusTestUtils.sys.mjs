@@ -646,6 +646,8 @@ export const NimbusTestUtils = {
             collectionName: "nimbus-desktop-experiments (stubbed)",
             get: () => Promise.resolve([]),
             db: { getLastModified: () => Promise.resolve(0) },
+            on: () => {},
+            off: () => {},
           },
         },
 
@@ -654,6 +656,8 @@ export const NimbusTestUtils = {
             collectionName: "nimbus-secure-experiments (stubbed)",
             get: () => Promise.resolve([]),
             db: { getLastModified: () => Promise.resolve(0) },
+            on: () => {},
+            off: () => {},
           },
         },
       });
