@@ -7336,6 +7336,14 @@ nsresult nsDocShell::CreateDocumentViewer(const nsACString& aContentType,
   NS_ENSURE_SUCCESS(Embed(viewer, nullptr, false, aOpenedChannel, previousURI),
                     NS_ERROR_FAILURE);
 
+  // Background loads (e.g. most error pages) never reach EndPageLoad, so drop
+  // the timing the new document just picked up, as EndPageLoad would have.
+  nsLoadFlags openedLoadFlags = 0;
+  aOpenedChannel->GetLoadFlags(&openedLoadFlags);
+  if (openedLoadFlags & nsIRequest::LOAD_BACKGROUND) {
+    mTiming = nullptr;
+  }
+
   if (!mBrowsingContext->GetHasLoadedNonInitialDocument()) {
     MOZ_ALWAYS_SUCCEEDS(mBrowsingContext->SetHasLoadedNonInitialDocument(true));
   }
