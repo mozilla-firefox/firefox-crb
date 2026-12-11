@@ -255,7 +255,7 @@ def run_xpcshell_test(command_context, test_objects=None, **params):
             "XPCShellTests", params, log_defaults, fmt_defaults
         )
         created_logger = True
-        params["log"].add_handler(ResourceHandler(command_context))
+        params["log"].add_handler(ResourceHandler())
 
     if not params["threadCount"]:
         if sys.platform == "darwin":
