@@ -168,6 +168,23 @@ objects:
           targeting expressions. The message will not be
           shown if any of the expressions are `true`.
         default: [ ]
+      exclude-if-dismissed:
+        type: Boolean
+        description: >
+          Whether the message is no longer shown once the user has dismissed it.
+          Set to `false` for a message that may be shown again, and use
+          `exclude-if-any` with a query on the `messaging.<message-id>.dismissed`
+          event to decide when, e.g.
+          `'messaging.<message-id>.dismissed'|eventLastSeen('Days') < 7`.
+        default: true
+      exclude-if-clicked:
+        type: Boolean
+        description: >
+          Whether the message is no longer shown once the user has clicked any of
+          its actions. Set to `false` for a message with actions that don't end it,
+          and use `exclude-if-any` with a query on the
+          `messaging.<message-id>.clicked.<action-name>` event of the actions that do.
+        default: true
       message-action:
         type: Option<MessageAction>
         description: An unused `MessageAction` to avoid a faulty `nimbus-fml lint` failure.
