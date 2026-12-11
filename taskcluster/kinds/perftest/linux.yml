@@ -482,6 +482,16 @@ ml-perf-embeddings-batch-wasm:
         env:
             MOZ_ML_BACKENDS: onnx
 
+ml-perf-embeddings-batch-llama:
+    <<: *ml-perf-embeddings-batch
+    description: Run contextual embeddings batch perf tests (llama.cpp backend)
+    treeherder:
+        symbol: perftest(ml-perf-emb-batch-l)
+        tier: 2
+    worker:
+        env:
+            MOZ_ML_BACKENDS: llama.cpp
+
 speech-recognition-perf:
     fetches:
         fetch:

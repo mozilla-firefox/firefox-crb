@@ -41,6 +41,15 @@ MLPerfTestUtils.init(this);
 const BATCH_SIZE = 25;
 const SINGLE_TEXT_WORDS = { short: 16, long: 400, "very-long": 1024 };
 
+// The llama.cpp job measures the engine EmbeddingsGenerator has behind a pref.
+add_setup(async function select_the_pinned_backend() {
+  if (Services.env.get("MOZ_ML_BACKENDS") === "llama.cpp") {
+    await SpecialPowers.pushPrefEnv({
+      set: [["browser.ml.embedGen.useLlamaCpp", true]],
+    });
+  }
+});
+
 /**
  * @returns {Record<string, string[]>} One batch of texts per scenario.
  */

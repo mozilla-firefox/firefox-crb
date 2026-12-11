@@ -208,11 +208,32 @@ export interface MLPerfEngineCreationObservation {
   /** The feature ID supplied by production engine options. */
   featureId: string;
 
+  /** The created engine. */
+  engine: MLEngine<EngineFeatureIds>;
+
   /** The engine-creation start time. */
   start: number;
 
   /** The engine-creation end time. */
   end: number;
+
+  /** Time the engine's on-demand model loads took during the scenario. */
+  loadTime: number;
+}
+
+/** One model load an engine started through warmup(). */
+export interface MLPerfEngineLoadObservation {
+  /** The feature ID supplied by production engine options. */
+  featureId: string;
+
+  /** The engine that asked for the load. */
+  engine: MLEngine<EngineFeatureIds>;
+
+  /** The load completion time. */
+  end: number;
+
+  /** How long the load took, as warmup() reports it. */
+  duration: number;
 }
 
 /** Resource fields recorded from a completed engine run. */
@@ -245,6 +266,9 @@ export interface MLPerfEngineRunObservation
 
   /** The run completion time. */
   end: number;
+
+  /** Time on-demand model loads took within the run. */
+  loadTime: number;
 }
 
 /** Generation measurements recorded for an engine run. */
@@ -269,6 +293,9 @@ export interface MLPerfEngineRunDetails {
 export interface MLPerfEngineRunCapture {
   /** Engine runs completed while the controller was active. */
   engineRuns: MLPerfEngineRunObservation[];
+
+  /** On-demand model loads completed while the controller was active. */
+  engineLoads: MLPerfEngineLoadObservation[];
 
   /**
    * Restores the production engine methods.
