@@ -18,9 +18,9 @@ background_notification_helper:
       receive push messages, counted when Firefox is launched with
       --receive-push-messages.
     bugs:
-      - https://bugzilla.mozilla.org/show_bug.cgi?id=2072736
+      - https://bugzil.la/2072736
     data_reviews:
-      - https://bugzilla.mozilla.org/show_bug.cgi?id=2072736
+      - https://bugzil.la/2072736
     data_sensitivity:
       - technical
     notification_emails:
@@ -40,9 +40,9 @@ background_notification_helper:
     histogram_type: linear
     unit: push messages
     bugs:
-      - https://bugzilla.mozilla.org/show_bug.cgi?id=2072736
+      - https://bugzil.la/2072736
     data_reviews:
-      - https://bugzilla.mozilla.org/show_bug.cgi?id=2072736
+      - https://bugzil.la/2072736
     data_sensitivity:
       - technical
     notification_emails:
@@ -67,9 +67,9 @@ background_notification_helper:
     histogram_type: linear
     unit: notifications
     bugs:
-      - https://bugzilla.mozilla.org/show_bug.cgi?id=2072736
+      - https://bugzil.la/2072736
     data_reviews:
-      - https://bugzilla.mozilla.org/show_bug.cgi?id=2072736
+      - https://bugzil.la/2072736
     data_sensitivity:
       - technical
     notification_emails:
@@ -88,9 +88,9 @@ background_notification_helper:
       - enabled
       - disabled
     bugs:
-      - https://bugzilla.mozilla.org/show_bug.cgi?id=2072736
+      - https://bugzil.la/2072736
     data_reviews:
-      - https://bugzilla.mozilla.org/show_bug.cgi?id=2072736
+      - https://bugzil.la/2072736
     data_sensitivity:
       - interaction
     notification_emails:
@@ -110,9 +110,9 @@ background_notification_helper:
       - previous_crashed
       - not_ready
     bugs:
-      - https://bugzilla.mozilla.org/show_bug.cgi?id=2099305
+      - https://bugzil.la/2099305
     data_reviews:
-      - https://bugzilla.mozilla.org/show_bug.cgi?id=2099305
+      - https://bugzil.la/2099305
     data_sensitivity:
       - technical
     notification_emails:
