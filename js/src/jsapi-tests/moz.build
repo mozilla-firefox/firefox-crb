@@ -219,6 +219,9 @@ USE_LIBS += [
     "static:js",
 ]
 
+if CONFIG["JS_MINIDUMPS"]:
+    USE_LIBS += ["jsminidump"]
+
 if CONFIG["MOZ_LTO_FAT"]:
     LDFLAGS += ["-fno-lto"]
 
