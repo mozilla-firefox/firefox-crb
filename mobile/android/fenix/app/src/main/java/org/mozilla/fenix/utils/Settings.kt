@@ -3599,6 +3599,12 @@ class Settings(
             default = { FxNimbus.features.accountSyncDecouple.value().enabled },
         )
 
+    var hasDismissedSportsWidgetOnboarding by
+        booleanPreference(
+            key = appContext.getPreferenceKey(R.string.pref_key_wrexham_onboarding),
+            default = false,
+        )
+
     /**
      * Feature flag that indicates if the Trust Panel shows the certificate details of the current website, with the EU
      * trust mark for websites that present a QWAC. The flag is backed by a Nimbus flag, with an option to override it

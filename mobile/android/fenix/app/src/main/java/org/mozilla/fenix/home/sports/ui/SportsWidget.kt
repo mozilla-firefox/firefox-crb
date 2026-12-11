@@ -32,6 +32,8 @@ import org.mozilla.fenix.home.sports.isLive
 import org.mozilla.fenix.home.sports.isPast
 import org.mozilla.fenix.home.ui.horizontalMargin
 import org.mozilla.fenix.theme.FirefoxTheme
+import org.mozilla.fenix.wallpapers.LocalWallpaperState
+import org.mozilla.fenix.wallpapers.Wallpaper
 
 private const val WIDE_LAYOUT_WIDTH_FRACTION = 0.7f
 private const val FULL_WIDTH_FRACTION = 1f
@@ -50,6 +52,7 @@ private const val FULL_WIDTH_FRACTION = 1f
  * @param onRemove Invoked when "Remove widget" menu item is selected.
  * @param onFullCalendarClicked Invoked when "Full calendar" is clicked.
  * @param onShown Invoked once when the widget is shown on the homepage.
+ * @param onGetStartedClicked Invoked when "Get started" is clicked.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -64,6 +67,7 @@ fun SportsWidget(
     onRemove: () -> Unit = {},
     onFullCalendarClicked: () -> Unit = {},
     onShown: () -> Unit = {},
+    onGetStartedClicked: () -> Unit = {},
 ) {
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val widthFraction =
@@ -82,21 +86,37 @@ fun SportsWidget(
 
     SideEffect(Unit) { onShown() }
 
-    SportsCardPager(
-        pages = pages.pages,
-        header = { currentPage ->
-            SportsWidgetHeader(
-                teamName = stringResource(R.string.wrexham_afc_team_name),
-                drawableResId = R.drawable.team_badge_wrexham,
-                onMatchesAndResults = onMatchesAndResults,
-                onWallpapers = onWallpapers,
-                onShare = { onShare(currentPage?.label) },
-                onRemove = onRemove,
+    if (state.shouldShowOnboarding) {
+        val isWrexhamWallpaperSet =
+            LocalWallpaperState.current.currentWallpaper.collection.name == Wallpaper.WREXHAM_FIREFOX_COLLECTION
+        if (isWrexhamWallpaperSet) {
+            SportsOnboardingCard(
+                onGetStartedClicked = onGetStartedClicked,
+                modifier = modifier.fillMaxWidth(fraction = widthFraction).padding(horizontal = horizontalMargin),
             )
-        },
-        modifier = modifier.fillMaxWidth(fraction = widthFraction).padding(horizontal = horizontalMargin),
-        initialPage = pages.initialPage,
-    )
+        } else {
+            SportsAlternativeOnboardingCard(
+                onGetStartedClicked = onGetStartedClicked,
+                modifier = modifier.fillMaxWidth(fraction = widthFraction).padding(horizontal = horizontalMargin),
+            )
+        }
+    } else {
+        SportsCardPager(
+            pages = pages.pages,
+            header = { currentPage ->
+                SportsWidgetHeader(
+                    teamName = stringResource(R.string.wrexham_afc_team_name),
+                    drawableResId = R.drawable.team_badge_wrexham,
+                    onMatchesAndResults = onMatchesAndResults,
+                    onWallpapers = onWallpapers,
+                    onShare = { onShare(currentPage?.label) },
+                    onRemove = onRemove,
+                )
+            },
+            modifier = modifier.fillMaxWidth(fraction = widthFraction).padding(horizontal = horizontalMargin),
+            initialPage = pages.initialPage,
+        )
+    }
 }
 
 /**

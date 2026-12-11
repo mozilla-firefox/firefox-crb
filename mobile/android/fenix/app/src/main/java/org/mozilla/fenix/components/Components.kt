@@ -423,7 +423,11 @@ class Components(
         )
     }
 
-    private fun setupSportsWidgetState() = SportsWidgetState(isVisible = settings.showHomepageWrexhamWidget)
+    private fun setupSportsWidgetState() =
+        SportsWidgetState(
+            isVisible = settings.showHomepageWrexhamWidget,
+            hasDismissedOnboarding = settings.hasDismissedSportsWidgetOnboarding,
+        )
 
     private fun setupChecklistState() =
         if (settings.showSetupChecklist) {
