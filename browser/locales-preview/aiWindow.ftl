@@ -573,6 +573,27 @@ ai-clarifying-question-close =
 suggestions-bar =
     .aria-label = Suggestions bar
 
+## Page actions that start a task watching the page for changes. Each
+## -condition message fills in what the task's form watches for.
+
+suggestions-bar-watch-live =
+    .label = Watch for updates
+    .tooltiptext = Create a task that checks this story for new updates
+suggestions-bar-watch-live-condition = There’s a new update
+
+## Page actions that create a Smart Page.
+
+suggestions-bar-smart-page-recipe =
+    .label = Make a recipe { -smart-page-brand-name }
+    .tooltiptext = Create a { -smart-page-brand-name } from this recipe
+suggestions-bar-smart-page-recipe-focus = A clear version of this recipe
+
+## Page actions that move around the page.
+
+suggestions-bar-jump-recipe =
+    .label = Jump to the recipe
+    .tooltiptext = Scroll to the recipe
+
 ## One button that asks the assistant to suggest what to do next on the page,
 ## whose label changes in place: before asking, while waiting for the answer,
 ## after the request failed, and after an answer with no suggestions. Clicking
