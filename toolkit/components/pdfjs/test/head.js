@@ -527,21 +527,78 @@ function makePDFJSHandler() {
   info("Pref action: " + handlerInfo.preferredAction);
 }
 
-async function testTelemetryEventExtra(record, expected, clear = true) {
+async function resetPdfJsTelemetry() {
   await Services.fog.testFlushAllChildren();
-  const values = record.testGetValue();
-  Assert.equal(values.length, expected.length, "Should have the length");
+  Services.fog.testResetFOG();
+}
 
-  for (let i = 0; i < expected.length; i++) {
-    const value = values[i];
-    Assert.deepEqual(
-      value?.extra ?? {},
-      expected[i],
-      `Should have the right value at index ${i}`
+async function waitForTelemetryMetric(
+  metric,
+  message,
+  isRecorded = value => value != null
+) {
+  const { value } = await TestUtils.waitForCondition(async () => {
+    await Services.fog.testFlushAllChildren();
+    const value = metric.testGetValue();
+    return isRecorded(value) && { value };
+  }, message);
+  return value;
+}
+
+async function assertTelemetryMetric(metric, expected, message) {
+  Assert.strictEqual(
+    await waitForTelemetryMetric(metric, message),
+    expected,
+    message
+  );
+}
+
+async function assertTelemetryEvents(metric, expected) {
+  const events = await waitForTelemetryMetric(
+    metric,
+    `Waiting for ${expected.length} telemetry event(s)`,
+    values => (values?.length ?? 0) >= expected.length
+  );
+  Assert.deepEqual(
+    (events ?? []).map(({ extra }) => extra ?? {}),
+    expected,
+    "Should record the expected telemetry events"
+  );
+}
+
+const PDF_EDITOR_LAYERS = [
+  "annotationEditorLayer",
+  "annotationLayer",
+  "textLayer",
+  "canvasWrapper",
+];
+
+function mockPdfJsFilePicker(filename) {
+  const picker = SpecialPowers.MockFilePicker;
+  picker.init();
+  picker.setFiles([new FileUtils.File(getTestFilePath(filename))]);
+  picker.returnValue = picker.returnOK;
+  registerCleanupFunction(() => picker.cleanup());
+}
+
+async function withPdfJsTelemetryTab({ url, prefs = [], layers }, task) {
+  await SpecialPowers.pushPrefEnv({ set: prefs });
+  try {
+    await resetPdfJsTelemetry();
+    await BrowserTestUtils.withNewTab(
+      { gBrowser, url: "about:blank" },
+      async browser => {
+        if (layers) {
+          await waitForPdfJSAllLayers(browser, url, layers);
+        } else {
+          await waitForPdfJS(browser, url);
+        }
+        await task(browser);
+        await waitForPdfJSClose(browser);
+      }
     );
-  }
-  if (clear) {
-    Services.fog.testResetFOG();
+  } finally {
+    await SpecialPowers.popPrefEnv();
   }
 }
 

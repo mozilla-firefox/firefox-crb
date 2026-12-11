@@ -13,69 +13,46 @@
  * limitations under the License.
  */
 
-export class PdfJsTelemetryContent {
+export class PdfJsTelemetry {
   static onViewerIsUsed() {
     Glean.pdfjs.used.add(1);
   }
-}
 
-export class PdfJsTelemetry {
-  static #fixKeys(data) {
-    for (const [key, values] of Object.entries(data)) {
-      const newKey = key.replaceAll(/([A-Z])/g, c => `_${c.toLowerCase()}`);
-      if (newKey === key) {
-        continue;
-      }
-      data[newKey] = values;
-      delete data[key];
-    }
-    return data;
+  static #toSnakeCase(value) {
+    return value.replace(/[A-Z]/g, c => `_${c.toLowerCase()}`);
   }
 
-  static report(aData) {
-    const { type } = aData;
+  static report({ type, data, timestamp }) {
     switch (type) {
       case "pageInfo":
-        this.onTimeToView(aData.timestamp);
+        Glean.pdfjs.timeToView.accumulateSingleSample(timestamp);
         break;
       case "editing":
-        this.onEditing(aData);
+        this.onEditing(data);
         break;
       case "buttons":
+        Glean.pdfjs.buttons[this.#toSnakeCase(data.id)].add(1);
+        break;
       case "gv-buttons":
-        {
-          const id = aData.data.id.replace(
-            /([A-Z])/g,
-            c => `_${c.toLowerCase()}`
-          );
-          if (type === "buttons") {
-            this.onButtons(id);
-          } else {
-            this.onGeckoview(id);
-          }
-        }
+        this.onGeckoview(this.#toSnakeCase(data.id));
         break;
       case "comment":
-        this.onComment(aData.data);
+        this.onComment(data);
         break;
       case "commentSidebar":
-        this.onCommentSidebar(aData.data);
+        this.onCommentSidebar(data);
         break;
       case "taggedPDF":
         Glean.pdfjs.tagged.add(1);
         break;
       case "pageOrganization":
-        this.onPageOrganization(aData.data);
+        this.onPageOrganization(data);
         break;
     }
   }
 
-  static onTimeToView(ms) {
-    Glean.pdfjs.timeToView.accumulateSingleSample(ms);
-  }
-
-  static onEditing({ type, data }) {
-    if (type !== "editing" || !data) {
+  static onEditing(data) {
+    if (!data) {
       return;
     }
 
@@ -219,21 +196,6 @@ export class PdfJsTelemetry {
       case "dismiss":
         Glean.pdfjsImageAltText.dismiss.record(data);
         break;
-      case "model_download_start":
-        Glean.pdfjsImageAltText.modelDownloadStart.record(data);
-        break;
-      case "model_download_complete":
-        Glean.pdfjsImageAltText.modelDownloadComplete.record(data);
-        break;
-      case "model_download_error":
-        Glean.pdfjsImageAltText.modelDownloadError.record(data);
-        break;
-      case "model_deleted":
-        Glean.pdfjsImageAltText.modelDeleted.record(data);
-        break;
-      case "model_result":
-        Glean.pdfjsImageAltText.modelResult.record(data);
-        break;
       case "user_edit":
         Glean.pdfjsImageAltText.userEdit.record(data);
         break;
@@ -262,16 +224,17 @@ export class PdfJsTelemetry {
         Glean.pdfjsImage.added.with_no_alt_text.add(hasNoAltText);
         break;
       }
-      case "alt_text_edit":
-        Glean.pdfjsImage.altTextEdit.ask_to_edit.set(data.ask_to_edit);
-        Glean.pdfjsImage.altTextEdit.ai_generation.set(data.ai_generation);
-        break;
     }
   }
 
   static onSignature({ action, data = {} }) {
     action = action.split(".").pop();
-    data = this.#fixKeys(data);
+    data = Object.fromEntries(
+      Object.entries(data).map(([key, value]) => [
+        this.#toSnakeCase(key),
+        value,
+      ])
+    );
 
     switch (action) {
       case "clear":
@@ -297,10 +260,6 @@ export class PdfJsTelemetry {
     }
   }
 
-  static onButtons(id) {
-    Glean.pdfjs.buttons[id].add(1);
-  }
-
   static onGeckoview(id) {
     Glean.pdfjs.geckoview[id].add(1);
   }
@@ -314,7 +273,6 @@ export class PdfJsTelemetry {
   }
 
   static onPageOrganization({ action }) {
-    const label = action.replace(/([A-Z])/g, c => `_${c.toLowerCase()}`);
-    Glean.pdfjsOrganize.action[label].add(1);
+    Glean.pdfjsOrganize.action[this.#toSnakeCase(action)].add(1);
   }
 }

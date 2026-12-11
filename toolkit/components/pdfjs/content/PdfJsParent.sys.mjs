@@ -14,7 +14,6 @@
  */
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
-import { PdfJsTelemetry } from "resource://pdf.js/PdfJsTelemetry.sys.mjs";
 import { playSound } from "resource://gre/modules/FinderSound.sys.mjs";
 
 const lazy = {};
@@ -237,8 +236,6 @@ export class PdfJsParent extends JSWindowActorParent {
         return this._reportText(aMsg);
       case "PDFJS:Parent:recordExposure":
         return this._recordExposure();
-      case "PDFJS:Parent:reportTelemetry":
-        return this._reportTelemetry(aMsg);
       case "PDFJS:Parent:mlGuess":
         return this._mlGuess(aMsg);
       case "PDFJS:Parent:setPreferences":
@@ -526,29 +523,22 @@ export class PdfJsParent extends JSWindowActorParent {
   }
 
   _updatedPreference() {
-    PdfJsTelemetry.report({
-      type: "editing",
-      data: {
-        type: "stamp",
-        action: "pdfjs.image.alt_text_edit",
-        data: {
-          ask_to_edit:
-            Services.prefs.getBoolPref("pdfjs.enableAltText", false) &&
-            Services.prefs.getBoolPref(
-              "pdfjs.enableNewAltTextWhenAddingImage",
-              false
-            ),
-          ai_generation:
-            Services.prefs.getBoolPref("pdfjs.enableAltText", false) &&
-            Services.prefs.getBoolPref("pdfjs.enableGuessAltText", false) &&
-            Services.prefs.getBoolPref(
-              "pdfjs.enableAltTextModelDownload",
-              false
-            ) &&
-            Services.prefs.getBoolPref("browser.ml.enable", false),
-        },
-      },
-    });
+    const enabled = Services.prefs.getBoolPref("pdfjs.enableAltText", false);
+    const { altTextEdit } = Glean.pdfjsImage;
+    // These labeled booleans must be set in the parent process.
+    altTextEdit.ask_to_edit.set(
+      enabled &&
+        Services.prefs.getBoolPref(
+          "pdfjs.enableNewAltTextWhenAddingImage",
+          false
+        )
+    );
+    altTextEdit.ai_generation.set(
+      enabled &&
+        Services.prefs.getBoolPref("pdfjs.enableGuessAltText", false) &&
+        Services.prefs.getBoolPref("pdfjs.enableAltTextModelDownload", false) &&
+        Services.prefs.getBoolPref("browser.ml.enable", false)
+    );
   }
 
   _setPreferences({ data }) {
@@ -588,10 +578,6 @@ export class PdfJsParent extends JSWindowActorParent {
     lazy.NimbusFeatures.pdfjs.recordExposureEvent({ once: true });
   }
 
-  _reportTelemetry({ data }) {
-    PdfJsTelemetry.report(data);
-  }
-
   async _mlGuess({ data }) {
     const { service, request } = data ?? {};
     if (service !== IMAGE_TO_TEXT_TASK || !validateMLGuessRequest(request)) {
@@ -610,14 +596,7 @@ export class PdfJsParent extends JSWindowActorParent {
 
       const time = ChromeUtils.now() - now;
       const length = response?.output.length ?? 0;
-      PdfJsTelemetry.report({
-        type: "editing",
-        data: {
-          type: "stamp",
-          action: "pdfjs.image.alt_text.model_result",
-          data: { time, length },
-        },
-      });
+      Glean.pdfjsImageAltText.modelResult.record({ time, length });
       return response;
     } catch (e) {
       console.error("Failed to run AI engine", e);
@@ -631,20 +610,8 @@ export class PdfJsParent extends JSWindowActorParent {
     }
 
     if (stubAltTextInference()) {
-      PdfJsTelemetry.report({
-        type: "editing",
-        data: {
-          type: "stamp",
-          action: "pdfjs.image.alt_text.model_download_start",
-        },
-      });
-      PdfJsTelemetry.report({
-        type: "editing",
-        data: {
-          type: "stamp",
-          action: "pdfjs.image.alt_text.model_download_complete",
-        },
-      });
+      Glean.pdfjsImageAltText.modelDownloadStart.record();
+      Glean.pdfjsImageAltText.modelDownloadComplete.record();
       return true;
     }
 
@@ -654,13 +621,7 @@ export class PdfJsParent extends JSWindowActorParent {
       lazy.clearTimeout(timeoutId);
       timeoutId = null;
       if (hasDownloadStarted) {
-        PdfJsTelemetry.report({
-          type: "editing",
-          data: {
-            type: "stamp",
-            action: "pdfjs.image.alt_text.model_download_error",
-          },
-        });
+        Glean.pdfjsImageAltText.modelDownloadError.record();
       }
       if (!listenToProgress) {
         return;
@@ -690,13 +651,7 @@ export class PdfJsParent extends JSWindowActorParent {
           type === lazy.Progress.ProgressType.DOWNLOAD
         ) {
           hasDownloadStarted = true;
-          PdfJsTelemetry.report({
-            type: "editing",
-            data: {
-              type: "stamp",
-              action: "pdfjs.image.alt_text.model_download_start",
-            },
-          });
+          Glean.pdfjsImageAltText.modelDownloadStart.record();
         }
         const finished = statusText === lazy.Progress.ProgressStatusText.DONE;
         if (listenToProgress) {
@@ -716,15 +671,9 @@ export class PdfJsParent extends JSWindowActorParent {
             hasDownloadStarted &&
             type === lazy.Progress.ProgressType.DOWNLOAD
           ) {
-            PdfJsTelemetry.report({
-              type: "editing",
-              data: {
-                type: "stamp",
-                action: `pdfjs.image.alt_text.model_download_${
-                  ok ? "complete" : "error"
-                }`,
-              },
-            });
+            const { modelDownloadComplete, modelDownloadError } =
+              Glean.pdfjsImageAltText;
+            (ok ? modelDownloadComplete : modelDownloadError).record();
           }
 
           lazy.clearTimeout(timeoutId);
@@ -744,13 +693,7 @@ export class PdfJsParent extends JSWindowActorParent {
     if (service !== IMAGE_TO_TEXT_TASK) {
       return null;
     }
-    PdfJsTelemetry.report({
-      type: "editing",
-      data: {
-        type: "stamp",
-        action: "pdfjs.image.alt_text.model_deleted",
-      },
-    });
+    Glean.pdfjsImageAltText.modelDeleted.record();
     if (Cu.isInAutomation) {
       return null;
     }
