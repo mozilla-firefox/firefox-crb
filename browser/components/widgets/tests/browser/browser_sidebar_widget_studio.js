@@ -475,7 +475,7 @@ add_task(
       await GeneratedWidgetsProvider.uninstall(id);
     }
     // Widgets registered directly with WidgetManager can't be uninstalled, so
-    // this task has to run before test_enabled_widget_collapsed registers one.
+    // this task has to run before test_enabled_widget_full_card registers one.
     Assert.deepEqual(
       panel.widgets.all.map(({ id }) => id),
       [],
@@ -606,7 +606,7 @@ add_task(
     EventUtils.synthesizeMouseAtCenter(button(), { type: "mouseup" }, win);
     await TestUtils.waitForCondition(
       () => !panel.querySelector(`.card-actions[widget-id="${id}"]`),
-      "Buttons hidden once enabled"
+      "Focus leaves the moved widget"
     );
     let { WidgetManager } = ChromeUtils.importESModule(
       "moz-src:///toolkit/components/widgets/WidgetManager.sys.mjs"
@@ -729,13 +729,13 @@ add_task(
 
 add_task(
   { skip_if: () => !AppConstants.NIGHTLY_BUILD },
-  async function test_enabled_widget_collapsed() {
+  async function test_enabled_widget_full_card() {
     let { WidgetManager } = ChromeUtils.importESModule(
       "moz-src:///toolkit/components/widgets/WidgetManager.sys.mjs"
     );
-    let prefBranch = "browser.widgets.test.collapsed";
+    let prefBranch = "browser.widgets.test.full-card";
     let widget = WidgetManager.register({
-      id: "collapsed-test@widgets",
+      id: "full-card-test@widgets",
       name: "Widget A",
       src: "about:blank",
       sizes: ["medium"],
@@ -756,45 +756,54 @@ add_task(
     let header = () => card()?.querySelector(":scope > moz-widget-header");
     await TestUtils.waitForCondition(() => card()?.frame, "Card drawn");
     let frame = card().frame;
-    ok(!header(), "No header while expanded");
+    ok(!header(), "No collapsed header on the sidebar card");
 
     widget.enabled = true;
-    await TestUtils.waitForCondition(() => card().collapsed, "Collapsed");
+    await TestUtils.waitForCondition(
+      () => widgetSlotInGroup(panel, id, "homepage"),
+      "Card moved to the homepage group"
+    );
     assertMoves(0, 0, "Enabled outside the sidebar");
     await card().updateComplete;
-    ok(!frame.isConnected, "Frame removed");
-    ok(!card().frame, "No frame");
-    is(header().title, "Widget A", "Header title");
+    ok(frame.isConnected, "Frame stays connected");
+    is(card().frame, frame, "Homepage card keeps its frame");
+    is(card().collapsed, false, "Homepage card stays full");
+    ok(!header(), "No collapsed header on the homepage card");
 
-    let button = header().querySelector(".move-to-sidebar-button");
+    frame.focus();
+    let button = await TestUtils.waitForCondition(
+      () =>
+        panel.querySelector(
+          `.card-actions[widget-id="${id}"] .move-to-sidebar-button`
+        ),
+      "Move-to-sidebar button shown after focusing the frame"
+    );
     await TestUtils.waitForCondition(
       () => button.ariaLabel == "Move “Widget A” to sidebar",
       "Button named for the widget"
     );
     button.scrollIntoView();
     EventUtils.synthesizeMouseAtCenter(button, {}, panel.documentGlobal);
-    await TestUtils.waitForCondition(() => !card().collapsed, "Expanded");
+    await TestUtils.waitForCondition(
+      () => widgetSlotInGroup(panel, id, "sidebar"),
+      "Card moved to the sidebar group"
+    );
     ok(!widget.enabled, "Disabled");
     assertMoves(0, 1, "Move to sidebar button");
-    ok(!header(), "Header removed");
+    ok(!header(), "No collapsed header after moving back");
     await TestUtils.waitForCondition(
-      () =>
-        panel.ownerDocument.activeElement?.matches(".move-to-sidebar-button") ||
-        groupHeadingFocused(panel, "homepage"),
-      "Focus stays in the homepage group"
+      () => !panel.querySelector(`.card-actions[widget-id="${id}"]`),
+      "Focus leaves the moved widget"
     );
-    isnot(card().frame, frame, "New frame");
+    is(card().frame, frame, "Same frame after moving back");
     SidebarController.hide();
   }
 );
 
 async function assertCardMenuButtonName(card, name) {
-  let host = card.collapsed
-    ? card.querySelector(":scope > moz-widget-header")
-    : card;
   await TestUtils.waitForCondition(
     () =>
-      host.shadowRoot
+      card.shadowRoot
         .querySelector("#menu-button")
         ?.buttonEl?.getAttribute("aria-label") == `Open “${name}” menu`,
     "Menu button named for the widget"
@@ -839,12 +848,14 @@ add_task(
       menu,
       cardMenuItem(menu, "widget-studio-card-menu-move-to-homepage")
     );
-    await TestUtils.waitForCondition(() => card().collapsed, "Collapsed");
+    await TestUtils.waitForCondition(
+      () => widgetSlotInGroup(panel, id, "homepage"),
+      "Card moved to the homepage group"
+    );
     ok(widget.enabled, "Enabled");
     assertMoves(1, 0, "Move to homepage menu item");
     await assertCardMenuButtonName(card(), "Widget A");
 
-    await setGroupExpanded(panel, "homepage", true);
     menu = await openCardMenu(card());
     ok(
       !cardMenuItem(menu, "widget-studio-card-menu-move-to-homepage"),
@@ -854,7 +865,10 @@ add_task(
       menu,
       cardMenuItem(menu, "widget-studio-card-menu-move-to-sidebar")
     );
-    await TestUtils.waitForCondition(() => card().frame, "Expanded");
+    await TestUtils.waitForCondition(
+      () => widgetSlotInGroup(panel, id, "sidebar"),
+      "Card moved to the sidebar group"
+    );
     ok(!widget.enabled, "Disabled");
     assertMoves(1, 1, "Move to sidebar menu item");
     SidebarController.hide();
