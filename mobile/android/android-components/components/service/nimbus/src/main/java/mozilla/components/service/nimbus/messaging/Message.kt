@@ -70,8 +70,8 @@ data class Message(
      *
      * @param id identifies a message as unique.
      * @param displayCount Indicates how many times a message is displayed.
-     * @param pressed Indicates if a message has been clicked.
-     * @param dismissed Indicates if a message has been closed.
+     * @param pressed Indicates if a message was clicked before clicks were recorded in the Nimbus event store.
+     * @param dismissed Indicates if a message was closed before dismissals were recorded in the Nimbus event store.
      * @param lastTimeShown A timestamp indicating when was the last time, the message was shown.
      * @param latestBootIdentifier A unique boot identifier for when the message was last displayed (this may be a boot
      *   count or a boot id).

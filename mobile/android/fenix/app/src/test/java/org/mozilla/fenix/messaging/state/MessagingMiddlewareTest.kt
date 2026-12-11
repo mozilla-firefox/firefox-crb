@@ -109,7 +109,7 @@ class MessagingMiddlewareTest {
         testScheduler.advanceUntilIdle()
 
         assertTrue(store.state.messaging.messages.isEmpty())
-        coVerify { controller.onMessageClicked(message = message) }
+        coVerify { controller.onMessageClicked(message = message, actionName = "primary_button") }
     }
 
     @Test
@@ -125,7 +125,7 @@ class MessagingMiddlewareTest {
             store.dispatch(MessageDismissed("unknown-message-id"))
             testScheduler.advanceUntilIdle()
 
-            coVerify(exactly = 0) { controller.onMessageClicked(any()) }
+            coVerify(exactly = 0) { controller.onMessageClicked(any(), any()) }
             coVerify(exactly = 0) { controller.onMessageDismissed(any()) }
             coVerify(exactly = 0) { controller.getMessage(any()) }
         }
@@ -379,7 +379,7 @@ class MessagingMiddlewareTest {
             testScheduler.advanceUntilIdle()
 
             assertEquals(emptyMap<String, Message>(), store.state.messaging.messageToShow)
-            coVerify { controller.onMessageClicked(message) }
+            coVerify { controller.onMessageClicked(message, "primary_button") }
             coVerify(exactly = 0) { controller.getMessage(any()) }
         }
 

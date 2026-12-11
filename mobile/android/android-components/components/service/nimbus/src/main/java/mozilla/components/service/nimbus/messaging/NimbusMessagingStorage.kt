@@ -169,7 +169,8 @@ class NimbusMessagingStorage(
      * Message selection takes into account,
      * - the message's surface,
      * - how many times the message has been displayed already
-     * - whether or not the user has interacted with the message already.
+     * - whether or not the user has dismissed or clicked the message already, unless the message opts out with
+     *   [MessageData.expireOnDismiss] or [MessageData.expireOnClick].
      * - the message eligibility, via JEXL triggers (including global attributes and local trigger context).
      *
      * If more than one message for this surface is eligible to be shown, then the first one to be encountered in
@@ -189,7 +190,7 @@ class NimbusMessagingStorage(
                     it.surface == surface
                 }
                 .filter {
-                    !it.isExpired && !it.metadata.dismissed && !it.metadata.pressed
+                    !it.isExpired && !isExpiredByLegacyFlags(it)
                 }
         return createMessagingHelper(triggerContext).use {
             getNextMessage(
@@ -213,7 +214,7 @@ class NimbusMessagingStorage(
                 .filter { !excluded.contains(it.id) }
                 .firstOrNull {
                     try {
-                        isMessageEligible(it, helper)
+                        isMessageEligible(it, helper) && !isExpiredByInteraction(it, helper)
                     } catch (e: NimbusException) {
                         reportMalformedMessage(it.id)
                         false
@@ -353,6 +354,57 @@ class NimbusMessagingStorage(
         return uuid to sb.toString()
     }
 
+    /** Records the [dismissedEventId] event in the Nimbus event store for the given message. */
+    suspend fun onMessageDismissed(message: Message) = recordEvent(dismissedEventId(message.id))
+
+    /**
+     * Records the [clickedEventId] events in the Nimbus event store for the given message, both for any action and for
+     * the action named [actionName].
+     */
+    suspend fun onMessageClicked(message: Message, actionName: String) {
+        recordEvent(clickedEventId(message.id))
+        recordEvent(clickedEventId(message.id, actionName))
+    }
+
+    private suspend fun recordEvent(eventId: String) {
+        try {
+            // Awaited so that the next evaluation sees the event.
+            nimbus.events.recordEventOrThrow(eventId = eventId).await()
+        } catch (e: NimbusException) {
+            logger.error("Unable to record $eventId", e)
+        }
+    }
+
+    /**
+     * Returns true if the message was dismissed or clicked before those were recorded as Nimbus events, and is
+     * configured to expire once it has been.
+     */
+    private fun isExpiredByLegacyFlags(message: Message): Boolean =
+        (message.data.expireOnDismiss && message.metadata.dismissed) ||
+            (message.data.expireOnClick && message.metadata.pressed)
+
+    /**
+     * Returns true if the message was dismissed or clicked, and is configured to expire once it has been.
+     *
+     * Not reported as malformed if the event store can't be queried, as the message's configuration isn't at fault.
+     */
+    private fun isExpiredByInteraction(message: Message, helper: NimbusMessagingHelperInterface): Boolean {
+        val eventIds =
+            listOfNotNull(
+                dismissedEventId(message.id).takeIf { message.data.expireOnDismiss },
+                clickedEventId(message.id).takeIf { message.data.expireOnClick },
+            )
+        if (eventIds.isEmpty()) {
+            return false
+        }
+        return try {
+            helper.evalJexl(eventIds.joinToString(" || ") { hasEvent(it) })
+        } catch (e: NimbusException) {
+            logger.error("Unable to query the events of ${message.id}", e)
+            true
+        }
+    }
+
     /** Updated the provided [metadata] in the storage. */
     suspend fun updateMetadata(metadata: Message.Metadata) {
         metadataStorage.updateMetadata(metadata)
@@ -423,6 +475,22 @@ class NimbusMessagingStorage(
         return metadataStorage.addMetadata(Message.Metadata(id = id))
     }
 }
+
+/**
+ * The id of the Nimbus event recorded when the message with the given [messageId] is dismissed, which triggers can
+ * query.
+ */
+fun dismissedEventId(messageId: String) = "messaging.$messageId.dismissed"
+
+/**
+ * The id of the Nimbus event recorded when the message with the given [messageId] is clicked, which triggers can
+ * query: for any action if [actionName] is null, otherwise for the action with that name.
+ */
+fun clickedEventId(messageId: String, actionName: String? = null) =
+    "messaging.$messageId.clicked" + actionName?.let { ".$it" }.orEmpty()
+
+// The event store's longest window. Once true, this stays true for 4 years, so true results can be cached.
+private fun hasEvent(eventId: String) = "'$eventId'|eventSum('Years', 4, 0) >= 1"
 
 /** A helper method to safely destroy the message helper after use. */
 fun <R> NimbusMessagingHelperInterface.use(block: (NimbusMessagingHelperInterface) -> R) =
