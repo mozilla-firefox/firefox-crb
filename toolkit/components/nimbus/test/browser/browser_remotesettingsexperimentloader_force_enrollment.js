@@ -8,7 +8,7 @@ async function setup(experiments) {
   sandbox.spy(ExperimentAPI.manager, "forceEnroll");
   sandbox.stub(ExperimentAPI.manager, "_enroll");
 
-  await resetRemoteSettingsCollections({ experiments });
+  await updateRemoteSettingsCollections({ experiments });
 
   return async function cleanup() {
     await resetRemoteSettingsCollections();
