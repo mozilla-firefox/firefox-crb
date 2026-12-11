@@ -334,6 +334,9 @@ constexpr SymbolicAddressSignature SASigExceptionNew = {
     _ThrowReported,
     2,
     {_PTR, _RoN, _END}};
+// Always fails. The builtin thunk throws directly (see
+// EnsureBuiltinThunksInitialized), but the failure mode must stay: it makes Ion
+// emit a catchable call for a throw_ref inside a try.
 constexpr SymbolicAddressSignature SASigThrowException = {
     SymbolicAddress::ThrowException,
     _VOID,
@@ -2212,6 +2215,7 @@ bool wasm::EnsureBuiltinThunksInitialized(
   WasmMacroAssembler masm(tempAlloc);
   AutoCreatedBy acb(masm, "wasm::EnsureBuiltinThunksInitialized");
 
+  Label throwLabel;
   for (auto sym : MakeEnumeratedRange(SymbolicAddress::Limit)) {
     if (!NeedsBuiltinThunk(sym)) {
       thunks->symbolicAddressToCodeRange[sym] = UINT32_MAX;
@@ -2229,9 +2233,16 @@ bool wasm::EnsureBuiltinThunksInitialized(
     // All thunked builtins must use the wasm ABI.
     MOZ_ASSERT(ABIForBuiltin(sym) == ABIKind::Wasm);
 
+    // Throwing an exception always fails, so the thunk throws it directly.
+    Label* throwOnFailure = nullptr;
+    if (sym == SymbolicAddress::ThrowException) {
+      MOZ_ASSERT(SASigThrowException.failureMode == FailureMode::FailOnNegI32);
+      throwOnFailure = &throwLabel;
+    }
+
     CallableOffsets offsets;
     if (!GenerateBuiltinThunk(masm, abiType, NeedsDynamicSwitchToMainStack(sym),
-                              exitReason, funcPtr, &offsets)) {
+                              exitReason, funcPtr, throwOnFailure, &offsets)) {
       return false;
     }
     if (!thunks->codeRanges.emplaceBack(CodeRange::BuiltinThunk, offsets)) {
@@ -2259,12 +2270,25 @@ bool wasm::EnsureBuiltinThunksInitialized(
 
     CallableOffsets offsets;
     if (!GenerateBuiltinThunk(masm, abiType, /*dynamicSwitchToMainStack*/ true,
-                              exitReason, funcPtr, &offsets)) {
+                              exitReason, funcPtr, /*throwLabel*/ nullptr,
+                              &offsets)) {
       return false;
     }
     if (!thunks->codeRanges.emplaceBack(CodeRange::BuiltinThunk, offsets)) {
       return false;
     }
+  }
+
+  // The throw stub for the thunks that throw directly.
+  Offsets throwOffsets;
+  ABIFunctionType handleThrowAbiType;
+  void* handleThrow =
+      AddressOf(SymbolicAddress::HandleThrow, &handleThrowAbiType);
+  if (!GenerateThrowStub(masm, &throwLabel, handleThrow, &throwOffsets)) {
+    return false;
+  }
+  if (!thunks->codeRanges.emplaceBack(CodeRange::Throw, throwOffsets)) {
+    return false;
   }
 
   // Provisional lazy JitEntry stub: This is a shared stub that can be installed

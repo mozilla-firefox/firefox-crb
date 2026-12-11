@@ -240,10 +240,19 @@ class ABIResultIter {
   }
 };
 
+// If `throwLabel` is not null, the builtin returns a negative int32 when it has
+// reported an exception, and the thunk then jumps to `throwLabel` (a throw
+// stub) instead of returning.
 extern bool GenerateBuiltinThunk(jit::MacroAssembler& masm,
                                  jit::ABIFunctionType abiType,
                                  bool switchToMainStack, ExitReason exitReason,
-                                 void* funcPtr, CallableOffsets* offsets);
+                                 void* funcPtr, jit::Label* throwLabel,
+                                 CallableOffsets* offsets);
+
+// The stub calls HandleThrow through its symbolic address, or directly at
+// `handleThrow` if not null (for the process-wide builtin thunks).
+extern bool GenerateThrowStub(jit::MacroAssembler& masm, jit::Label* throwLabel,
+                              void* handleThrow, Offsets* offsets);
 
 extern bool GenerateStubs(const CodeMetadata& codeMeta,
                           const FuncImportVector& imports,

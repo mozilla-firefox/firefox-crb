@@ -774,7 +774,8 @@ void HandleException(ResumeFromException* rfe) {
   //
   // This is actually mostly fine: after we return to the Wasm throw stub, we'll
   // jump to the JIT's exception handling trampoline. However, we must keep the
-  // throw stub alive itself which is owned by the innermost instance.
+  // throw stub alive itself which is owned by the innermost instance, unless
+  // it is the throw stub of the process-wide builtin thunks.
   Rooted<WasmInstanceObject*> keepAlive(cx);
   if (activation->hasWasmExitFP() && !activation->isWasmTrapping()) {
     keepAlive = activation->wasmExitInstance()->object();

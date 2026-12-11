@@ -1928,8 +1928,8 @@ static bool ArrayCopyFromElem(JSContext* cx, Handle<WasmArrayObject*> arrayObj,
   RootedValue exnVal(cx, exception.toJSValue());
   cx->setPendingException(exnVal, nullptr);
 
-  // By always returning -1, we trigger a wasmTrap(Trap::ThrowReported),
-  // and use that to trigger the stack walking for this exception.
+  // By always returning -1, the builtin thunk jumps to its throw stub, which
+  // walks the stack for this exception.
   return -1;
 }
 

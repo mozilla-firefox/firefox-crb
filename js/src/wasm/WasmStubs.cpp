@@ -2638,7 +2638,8 @@ static MoveOperand Int64HighWord(const MoveOperand& op) {
 
 bool wasm::GenerateBuiltinThunk(MacroAssembler& masm, ABIFunctionType abiType,
                                 bool switchToMainStack, ExitReason exitReason,
-                                void* funcPtr, CallableOffsets* offsets) {
+                                void* funcPtr, Label* throwLabel,
+                                CallableOffsets* offsets) {
   AssertExpectedSP(masm);
   masm.setFramePushed(0);
 
@@ -2751,6 +2752,12 @@ bool wasm::GenerateBuiltinThunk(MacroAssembler& masm, ABIFunctionType abiType,
     masm.ma_vxfer(r0, r1, d0);
   }
 #endif
+
+  // Throw a reported exception while the exit frame is still set up, rather
+  // than returning to wasm code that would trap to throw it.
+  if (throwLabel) {
+    masm.branchTest32(Assembler::Signed, ReturnReg, ReturnReg, throwLabel);
+  }
 
   GenerateExitEpilogue(masm, exitReason, switchToMainStack,
                        ExitFrameAlignment::Static, offsets);
@@ -3349,8 +3356,8 @@ void wasm::GenerateJumpToCatchHandler(MacroAssembler& masm, Register rfe,
 }
 
 // Generate a stub that calls the C++ exception handler.
-static bool GenerateThrowStub(MacroAssembler& masm, Label* throwLabel,
-                              Offsets* offsets) {
+bool wasm::GenerateThrowStub(MacroAssembler& masm, Label* throwLabel,
+                             void* handleThrow, Offsets* offsets) {
   Register scratch1 = ABINonArgReturnReg0;
 
   AssertExpectedSP(masm);
@@ -3411,7 +3418,11 @@ static bool GenerateThrowStub(MacroAssembler& masm, Label* throwLabel,
   // It returns the address of the JIT's exception handler trampoline that we
   // should jump to. This trampoline will return to the interpreter entry or
   // jump to a catch handler.
-  masm.call(SymbolicAddress::HandleThrow);
+  if (handleThrow) {
+    masm.call(ImmPtr(handleThrow, ImmPtr::NoCheckToken()));
+  } else {
+    masm.call(SymbolicAddress::HandleThrow);
+  }
 
   // Ensure the ResumeFromException struct is on top of the stack.
   masm.freeStack(frameSize);
@@ -4001,7 +4012,8 @@ bool wasm::GenerateStubs(const CodeMetadata& codeMeta,
     return false;
   }
 
-  if (!GenerateThrowStub(masm, &throwLabel, &offsets)) {
+  if (!GenerateThrowStub(masm, &throwLabel, /*handleThrow*/ nullptr,
+                         &offsets)) {
     return false;
   }
   if (!code->codeRanges.emplaceBack(CodeRange::Throw, offsets)) {

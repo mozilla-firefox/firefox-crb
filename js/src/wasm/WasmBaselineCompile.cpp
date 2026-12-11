@@ -2409,7 +2409,7 @@ void BaseCompiler::builtinInstanceMethodCall(
 bool BaseCompiler::throwFrom(RegRef exn) {
   pushRef(exn);
 
-  // ThrowException invokes a trap, and the rest is dead code.
+  // ThrowException throws from its builtin thunk, and the rest is dead code.
   return emitInstanceCall(SASigThrowException);
 }
 
