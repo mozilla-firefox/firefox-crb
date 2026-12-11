@@ -465,6 +465,13 @@ int32_t wasm::ComponentThrowBadCase(Instance* instance, void* labelRef) {
   return -1;
 }
 
+int32_t wasm::ComponentIsJSValueNullOrUndefined(Instance* instance,
+                                                void* valueRef) {
+  MOZ_ASSERT(SASigComponentIsJSValueNullOrUndefined.failureMode ==
+             FailureMode::Infallible);
+  return AnyRef::fromCompiledCode(valueRef).toJSValue().isNullOrUndefined();
+}
+
 //////////////////////////////////////////////////////////////////////////////
 //
 // Scalar lists.

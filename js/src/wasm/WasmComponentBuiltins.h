@@ -112,6 +112,9 @@ void* ComponentNewVariantJSObject(Instance* instance, void* kindRef,
 // Throws a TypeError for a `label` that is not a case of a variant or enum.
 int32_t ComponentThrowBadCase(Instance* instance, void* labelRef);
 
+// Whether a value is null or undefined.
+int32_t ComponentIsJSValueNullOrUndefined(Instance* instance, void* valueRef);
+
 //////////////////////////////////////////////////////////////////////////////
 //
 // Scalar lists.
