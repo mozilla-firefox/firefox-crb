@@ -485,6 +485,17 @@ mscom-init:
             - '**/*.rs'
             - 'tools/lint/mscom-init.yml'
 
+raptor-fstrings:
+    description: Lint for f-strings in raptor
+    treeherder:
+        symbol: misc(raptor-fstrings)
+    run:
+        mach: lint -v -l raptor-fstrings -f treeherder -f json:/builds/worker/mozlint.json testing/raptor
+    when:
+        files-changed:
+            - 'testing/raptor/**/*.py'
+            - 'tools/lint/raptor-fstrings.yml'
+
 py-ruff-format:
     description: ruff format run over the gecko codebase
     treeherder:
