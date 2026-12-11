@@ -12,6 +12,7 @@ import mozilla.components.browser.state.engine.EngineMiddleware
 import mozilla.components.browser.state.selector.findTab
 import mozilla.components.browser.state.state.BrowserState
 import mozilla.components.browser.state.state.EngineState
+import mozilla.components.browser.state.state.PictureInPictureSource
 import mozilla.components.browser.state.state.createCustomTab
 import mozilla.components.browser.state.state.createTab
 import mozilla.components.browser.state.store.BrowserStore
@@ -29,6 +30,11 @@ import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.never
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
+
+private val sourceA =
+    object : PictureInPictureSource {
+        override val sourceName = "a"
+    }
 
 class EngineDelegateMiddlewareTest {
 
@@ -840,7 +846,7 @@ class EngineDelegateMiddlewareTest {
                 initialState = BrowserState(tabs = listOf(tab)),
             )
 
-        store.dispatch(PictureInPictureAction.RequestAction(tabId = tab.id))
+        store.dispatch(PictureInPictureAction.RequestAction(tabId = tab.id, source = sourceA))
         testScheduler.advanceUntilIdle()
 
         verify(engineSession).requestPictureInPicture()
