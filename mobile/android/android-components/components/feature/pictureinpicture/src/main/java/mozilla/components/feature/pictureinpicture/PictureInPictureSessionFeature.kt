@@ -5,7 +5,6 @@
 package mozilla.components.feature.pictureinpicture
 
 import android.app.PictureInPictureParams
-import android.util.Rational
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +15,7 @@ import mozilla.components.browser.state.state.PictureInPictureSession
 import mozilla.components.browser.state.state.PictureInPictureWindowState
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.concept.engine.EngineView
+import mozilla.components.feature.pictureinpicture.ext.pictureInPictureParams
 import mozilla.components.lib.state.ext.flowScoped
 import mozilla.components.support.base.feature.LifecycleAwareFeature
 
@@ -82,8 +82,7 @@ class PictureInPictureSessionFeature(
     /** Returns the parameters of the picture-in-picture window, fitting the video of the session if it has one. */
     fun buildPictureInPictureParams(): PictureInPictureParams {
         val videoDetails = store.state.pictureInPictureWindow.session?.videoDetails
-        val aspectRatio = videoDetails?.let { aspectRatioFor(it.videoWidth, it.videoHeight) }
-        return PictureInPictureParams.Builder().setAspectRatio(aspectRatio).build()
+        return pictureInPictureParams(videoDetails?.videoWidth, videoDetails?.videoHeight)
     }
 
     /** Takes the window down, closing its session. */
@@ -122,20 +121,5 @@ class PictureInPictureSessionFeature(
         if (hasNewVideoDetails) {
             onPictureInPictureParamsChanged(buildPictureInPictureParams())
         }
-    }
-
-    internal companion object {
-        // https://developer.android.com/reference/android/app/PictureInPictureParams.Builder#setAspectRatio(android.util.Rational)
-        private const val MAX_ASPECT_RATIO = 2.39
-
-        /**
-         * Returns the aspect ratio of a [width] by [height] video, clamped to the range Android accepts for a
-         * picture-in-picture window.
-         */
-        internal fun aspectRatioFor(width: Int, height: Int) =
-            Rational(
-                minOf(width, (height * MAX_ASPECT_RATIO).toInt()),
-                minOf(height, (width * MAX_ASPECT_RATIO).toInt()),
-            )
     }
 }
