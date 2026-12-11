@@ -6,6 +6,7 @@ package mozilla.components.feature.pictureinpicture.ext
 
 import android.app.Activity
 import android.app.PictureInPictureParams
+import android.os.Build
 import android.util.Rational
 import mozilla.components.concept.base.crash.CrashReporting
 import mozilla.components.support.base.log.logger.Logger
@@ -43,22 +44,52 @@ fun Activity.tryEnterPictureInPictureMode(
 }
 
 /**
+ * Updates the picture-in-picture parameters of the activity, keeping the current ones if the system refuses the aspect
+ * ratio with an [IllegalArgumentException], which is logged and reported instead of thrown.
+ *
+ * @param params The new parameters of the picture-in-picture window.
+ * @param crashReporter Reports the exception when the parameters are refused.
+ */
+internal fun Activity.trySetPictureInPictureParams(params: PictureInPictureParams, crashReporter: CrashReporting?) {
+    try {
+        setPictureInPictureParams(params)
+    } catch (e: IllegalArgumentException) {
+        logger.warn("Aspect ratio refused, keeping the current picture-in-picture parameters", e)
+        crashReporter?.submitCaughtException(e)
+    }
+}
+
+/**
  * Returns the parameters of a picture-in-picture window fitting a [width] by [height] video.
  *
  * @param width The width of the video, or null if unknown.
  * @param height The height of the video, or null if unknown.
+ * @param autoEnter Whether the activity enters picture-in-picture mode by itself when the user leaves it, or null to
+ *   leave it unset. Ignored before Android 12.
  */
-internal fun pictureInPictureParams(width: Int?, height: Int?): PictureInPictureParams {
+internal fun pictureInPictureParams(
+    width: Int?,
+    height: Int?,
+    autoEnter: Boolean? = null,
+): PictureInPictureParams {
     val aspectRatio = if (width != null && height != null) aspectRatioFor(width, height) else null
-    return PictureInPictureParams.Builder().setAspectRatio(aspectRatio).build()
+    val builder = PictureInPictureParams.Builder().setAspectRatio(aspectRatio)
+    if (autoEnter != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        builder.setAutoEnterEnabled(autoEnter)
+    }
+    return builder.build()
 }
 
 /**
  * Returns the aspect ratio of a [width] by [height] video, clamped to the range Android accepts for a
- * picture-in-picture window.
+ * picture-in-picture window, or null if the size is unknown.
  */
-internal fun aspectRatioFor(width: Int, height: Int) =
-    Rational(
-        minOf(width, (height * MAX_ASPECT_RATIO).toInt()),
-        minOf(height, (width * MAX_ASPECT_RATIO).toInt()),
-    )
+internal fun aspectRatioFor(width: Int, height: Int): Rational? =
+    if (width <= 0 || height <= 0) {
+        null
+    } else {
+        Rational(
+            minOf(width, (height * MAX_ASPECT_RATIO).toInt()),
+            minOf(height, (width * MAX_ASPECT_RATIO).toInt()),
+        )
+    }

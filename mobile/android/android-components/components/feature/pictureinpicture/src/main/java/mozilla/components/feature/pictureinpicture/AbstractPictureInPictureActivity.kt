@@ -4,7 +4,6 @@
 
 package mozilla.components.feature.pictureinpicture
 
-import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -17,6 +16,7 @@ import mozilla.components.concept.base.crash.CrashReporting
 import mozilla.components.concept.engine.Engine
 import mozilla.components.concept.engine.EngineView
 import mozilla.components.feature.pictureinpicture.ext.tryEnterPictureInPictureMode
+import mozilla.components.feature.pictureinpicture.ext.trySetPictureInPictureParams
 import mozilla.components.support.base.feature.ViewBoundFeatureWrapper
 import mozilla.components.support.base.log.logger.Logger
 import mozilla.components.support.utils.SwitchTabIntent
@@ -77,7 +77,7 @@ abstract class AbstractPictureInPictureActivity : AppCompatActivity() {
                 onReturnToTab = ::onReturnToTab,
                 pictureInPictureUseCases = pictureInPictureUseCases,
                 isAppInForeground = ::isAppInForeground,
-                onPictureInPictureParamsChanged = ::updatePictureInPictureParams,
+                onPictureInPictureParamsChanged = { params -> trySetPictureInPictureParams(params, crashReporter) },
             ),
             owner = this,
             view = engineView.asView(),
@@ -93,15 +93,6 @@ abstract class AbstractPictureInPictureActivity : AppCompatActivity() {
         if (!tryEnterPictureInPictureMode(params, crashReporter)) {
             logger.debug("Refused picture-in-picture mode, finishing")
             finish()
-        }
-    }
-
-    private fun updatePictureInPictureParams(params: PictureInPictureParams) {
-        try {
-            setPictureInPictureParams(params)
-        } catch (e: IllegalArgumentException) {
-            logger.warn("Aspect ratio refused, keeping the current picture-in-picture parameters", e)
-            crashReporter?.submitCaughtException(e)
         }
     }
 
