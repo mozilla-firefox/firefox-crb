@@ -12,11 +12,22 @@ import mozilla.components.concept.engine.media.PictureInPictureVideoDetails
  *
  * @property session The session cloning a video.
  * @property requestedTabId ID of the tab whose video the window is waiting on.
+ * @property requestedSource Where the pending request came from, or null if no request is pending.
  */
 data class PictureInPictureWindowState(
     val session: PictureInPictureSession? = null,
     val requestedTabId: String? = null,
+    val requestedSource: PictureInPictureSource? = null,
 )
+
+/**
+ * Where a picture-in-picture window was requested from.
+ *
+ * @property sourceName The name of the source.
+ */
+interface PictureInPictureSource {
+    val sourceName: String
+}
 
 /**
  * A session cloning the video of a tab into a picture-in-picture window.
@@ -24,9 +35,11 @@ data class PictureInPictureWindowState(
  * @property tabId ID of the tab the video comes from.
  * @property engineSession The session cloning the video.
  * @property videoDetails Details of the video.
+ * @property source Where the window was requested from.
  */
 data class PictureInPictureSession(
     val tabId: String,
     val engineSession: EngineSession,
     val videoDetails: PictureInPictureVideoDetails,
+    val source: PictureInPictureSource? = null,
 )
