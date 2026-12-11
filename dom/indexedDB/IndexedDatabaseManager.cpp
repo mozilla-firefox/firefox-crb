@@ -60,27 +60,26 @@ namespace indexedDB {
 using namespace mozilla::dom::quota;
 using namespace mozilla::ipc;
 
+// The file managers of the databases of one origin. All databases of an origin
+// currently live in the same place, so their name is enough to identify them.
+// Once an origin can have several storage buckets, a database is identified
+// by its bucket and its name.
 class FileManagerInfo {
  public:
   [[nodiscard]] SafeRefPtr<DatabaseFileManager> GetFileManager(
-      PersistenceType aPersistenceType, const nsAString& aName) const;
+      const nsAString& aName) const;
 
   [[nodiscard]] SafeRefPtr<DatabaseFileManager>
-  GetFileManagerByDatabaseFilePath(PersistenceType aPersistenceType,
-                                   const nsAString& aDatabaseFilePath) const;
+  GetFileManagerByDatabaseFilePath(const nsAString& aDatabaseFilePath) const;
 
-  const nsTArray<SafeRefPtr<DatabaseFileManager>>& GetFileManagers(
-      PersistenceType aPersistenceType) const;
+  const nsTArray<SafeRefPtr<DatabaseFileManager>>& GetFileManagers() const;
 
   void AddFileManager(SafeRefPtr<DatabaseFileManager> aFileManager);
 
   bool HasFileManagers() const {
     AssertIsOnIOThread();
 
-    return !mPersistentStorageFileManagers.IsEmpty() ||
-           !mTemporaryStorageFileManagers.IsEmpty() ||
-           !mDefaultStorageFileManagers.IsEmpty() ||
-           !mPrivateStorageFileManagers.IsEmpty();
+    return !mFileManagers.IsEmpty();
   }
 
   void InvalidateAllFileManagers() const;
@@ -91,18 +90,7 @@ class FileManagerInfo {
                                       const nsAString& aName);
 
  private:
-  nsTArray<SafeRefPtr<DatabaseFileManager>>& GetArray(
-      PersistenceType aPersistenceType);
-
-  const nsTArray<SafeRefPtr<DatabaseFileManager>>& GetImmutableArray(
-      PersistenceType aPersistenceType) const {
-    return const_cast<FileManagerInfo*>(this)->GetArray(aPersistenceType);
-  }
-
-  nsTArray<SafeRefPtr<DatabaseFileManager>> mPersistentStorageFileManagers;
-  nsTArray<SafeRefPtr<DatabaseFileManager>> mTemporaryStorageFileManagers;
-  nsTArray<SafeRefPtr<DatabaseFileManager>> mDefaultStorageFileManagers;
-  nsTArray<SafeRefPtr<DatabaseFileManager>> mPrivateStorageFileManagers;
+  nsTArray<SafeRefPtr<DatabaseFileManager>> mFileManagers;
 };
 
 }  // namespace indexedDB
@@ -549,8 +537,7 @@ void IndexedDatabaseManager::ClearBackgroundActor() {
 }
 
 SafeRefPtr<DatabaseFileManager> IndexedDatabaseManager::GetFileManager(
-    PersistenceType aPersistenceType, const nsACString& aOrigin,
-    const nsAString& aDatabaseName) {
+    const nsACString& aOrigin, const nsAString& aDatabaseName) {
   AssertIsOnIOThread();
 
   FileManagerInfo* info;
@@ -558,13 +545,12 @@ SafeRefPtr<DatabaseFileManager> IndexedDatabaseManager::GetFileManager(
     return nullptr;
   }
 
-  return info->GetFileManager(aPersistenceType, aDatabaseName);
+  return info->GetFileManager(aDatabaseName);
 }
 
 SafeRefPtr<DatabaseFileManager>
 IndexedDatabaseManager::GetFileManagerByDatabaseFilePath(
-    PersistenceType aPersistenceType, const nsACString& aOrigin,
-    const nsAString& aDatabaseFilePath) {
+    const nsACString& aOrigin, const nsAString& aDatabaseFilePath) {
   AssertIsOnIOThread();
 
   FileManagerInfo* info;
@@ -572,13 +558,11 @@ IndexedDatabaseManager::GetFileManagerByDatabaseFilePath(
     return nullptr;
   }
 
-  return info->GetFileManagerByDatabaseFilePath(aPersistenceType,
-                                                aDatabaseFilePath);
+  return info->GetFileManagerByDatabaseFilePath(aDatabaseFilePath);
 }
 
 const nsTArray<SafeRefPtr<DatabaseFileManager>>&
-IndexedDatabaseManager::GetFileManagers(PersistenceType aPersistenceType,
-                                        const nsACString& aOrigin) {
+IndexedDatabaseManager::GetFileManagers(const nsACString& aOrigin) {
   AssertIsOnIOThread();
 
   FileManagerInfo* info;
@@ -587,7 +571,7 @@ IndexedDatabaseManager::GetFileManagers(PersistenceType aPersistenceType,
     return emptyArray;
   }
 
-  return info->GetFileManagers(aPersistenceType);
+  return info->GetFileManagers();
 }
 
 void IndexedDatabaseManager::AddFileManager(
@@ -801,72 +785,56 @@ const nsCString& IndexedDatabaseManager::GetLocale() {
 }
 
 SafeRefPtr<DatabaseFileManager> FileManagerInfo::GetFileManager(
-    PersistenceType aPersistenceType, const nsAString& aName) const {
+    const nsAString& aName) const {
   AssertIsOnIOThread();
 
-  const auto& managers = GetImmutableArray(aPersistenceType);
-
-  const auto end = managers.cend();
-  const auto foundIt =
-      std::find_if(managers.cbegin(), end, DatabaseNameMatchPredicate(&aName));
+  const auto end = mFileManagers.cend();
+  const auto foundIt = std::find_if(mFileManagers.cbegin(), end,
+                                    DatabaseNameMatchPredicate(&aName));
 
   return foundIt != end ? foundIt->clonePtr() : nullptr;
 }
 
 SafeRefPtr<DatabaseFileManager>
 FileManagerInfo::GetFileManagerByDatabaseFilePath(
-    PersistenceType aPersistenceType,
     const nsAString& aDatabaseFilePath) const {
   AssertIsOnIOThread();
 
-  const auto& managers = GetImmutableArray(aPersistenceType);
-
-  const auto end = managers.cend();
+  const auto end = mFileManagers.cend();
   const auto foundIt =
-      std::find_if(managers.cbegin(), end,
+      std::find_if(mFileManagers.cbegin(), end,
                    DatabaseFilePathMatchPredicate(&aDatabaseFilePath));
 
   return foundIt != end ? foundIt->clonePtr() : nullptr;
 }
 
 const nsTArray<SafeRefPtr<DatabaseFileManager>>&
-FileManagerInfo::GetFileManagers(PersistenceType aPersistenceType) const {
+FileManagerInfo::GetFileManagers() const {
   AssertIsOnIOThread();
 
-  return GetImmutableArray(aPersistenceType);
+  return mFileManagers;
 }
 
 void FileManagerInfo::AddFileManager(
     SafeRefPtr<DatabaseFileManager> aFileManager) {
   AssertIsOnIOThread();
 
-  nsTArray<SafeRefPtr<DatabaseFileManager>>& managers =
-      GetArray(aFileManager->Type());
+  NS_ASSERTION(!mFileManagers.Contains(aFileManager),
+               "Adding more than once?!");
+  MOZ_ASSERT(std::all_of(mFileManagers.cbegin(), mFileManagers.cend(),
+                         [&aFileManager](const auto& fileManager) {
+                           return fileManager->Type() == aFileManager->Type();
+                         }),
+             "Databases of an origin are identified by their name alone");
 
-  NS_ASSERTION(!managers.Contains(aFileManager), "Adding more than once?!");
-
-  managers.AppendElement(std::move(aFileManager));
+  mFileManagers.AppendElement(std::move(aFileManager));
 }
 
 void FileManagerInfo::InvalidateAllFileManagers() const {
   AssertIsOnIOThread();
 
-  uint32_t i;
-
-  for (i = 0; i < mPersistentStorageFileManagers.Length(); i++) {
-    mPersistentStorageFileManagers[i]->Invalidate();
-  }
-
-  for (i = 0; i < mTemporaryStorageFileManagers.Length(); i++) {
-    mTemporaryStorageFileManagers[i]->Invalidate();
-  }
-
-  for (i = 0; i < mDefaultStorageFileManagers.Length(); i++) {
-    mDefaultStorageFileManagers[i]->Invalidate();
-  }
-
-  for (i = 0; i < mPrivateStorageFileManagers.Length(); i++) {
-    mPrivateStorageFileManagers[i]->Invalidate();
+  for (const auto& fileManager : mFileManagers) {
+    fileManager->Invalidate();
   }
 }
 
@@ -874,46 +842,34 @@ void FileManagerInfo::InvalidateAndRemoveFileManagers(
     PersistenceType aPersistenceType) {
   AssertIsOnIOThread();
 
-  nsTArray<SafeRefPtr<DatabaseFileManager>>& managers =
-      GetArray(aPersistenceType);
+  // Storage can be cleared for a persistence type that the databases of this
+  // origin don't use, for example when a directory left behind by an older
+  // version is removed. Those databases must stay valid.
+  mFileManagers.RemoveElementsBy([aPersistenceType](const auto& fileManager) {
+    if (fileManager->Type() != aPersistenceType) {
+      return false;
+    }
 
-  for (uint32_t i = 0; i < managers.Length(); i++) {
-    managers[i]->Invalidate();
-  }
-
-  managers.Clear();
+    fileManager->Invalidate();
+    return true;
+  });
 }
 
 void FileManagerInfo::InvalidateAndRemoveFileManager(
     PersistenceType aPersistenceType, const nsAString& aName) {
   AssertIsOnIOThread();
 
-  auto& managers = GetArray(aPersistenceType);
-  const auto end = managers.cend();
+  const auto end = mFileManagers.cend();
   const auto foundIt =
-      std::find_if(managers.cbegin(), end, DatabaseNameMatchPredicate(&aName));
+      std::find_if(mFileManagers.cbegin(), end,
+                   [aPersistenceType, &aName](const auto& fileManager) {
+                     return fileManager->Type() == aPersistenceType &&
+                            fileManager->DatabaseName() == aName;
+                   });
 
   if (foundIt != end) {
     (*foundIt)->Invalidate();
-    managers.RemoveElementAt(foundIt.GetIndex());
-  }
-}
-
-nsTArray<SafeRefPtr<DatabaseFileManager>>& FileManagerInfo::GetArray(
-    PersistenceType aPersistenceType) {
-  switch (aPersistenceType) {
-    case PERSISTENCE_TYPE_PERSISTENT:
-      return mPersistentStorageFileManagers;
-    case PERSISTENCE_TYPE_TEMPORARY:
-      return mTemporaryStorageFileManagers;
-    case PERSISTENCE_TYPE_DEFAULT:
-      return mDefaultStorageFileManagers;
-    case PERSISTENCE_TYPE_PRIVATE:
-      return mPrivateStorageFileManagers;
-
-    case PERSISTENCE_TYPE_INVALID:
-    default:
-      MOZ_CRASH("Bad storage type value!");
+    mFileManagers.RemoveElementAt(foundIt.GetIndex());
   }
 }
 
