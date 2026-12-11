@@ -224,13 +224,16 @@ BOOL WINAPI GetThreadInformation(
 #  include "EHABIStackWalk.h"
 #endif
 
-// Linux/BSD builds use LUL, which uses DWARF info to unwind stacks.
-#if defined(GP_PLAT_amd64_linux) || defined(GP_PLAT_x86_linux) ||           \
-    defined(GP_PLAT_amd64_android) || defined(GP_PLAT_x86_android) ||       \
-    defined(GP_PLAT_mips64_linux) || defined(GP_PLAT_arm64_linux) ||        \
-    defined(GP_PLAT_arm64_android) || defined(GP_PLAT_amd64_freebsd) ||     \
-    defined(GP_PLAT_arm64_freebsd) || defined(GP_PLAT_loongarch64_linux) || \
-    defined(GP_PLAT_riscv64_linux)
+// Linux/BSD builds without the framehop-based unwinder use LUL, which uses
+// DWARF info to unwind stacks. LUL reads all unwind info when the profiler
+// starts, which is slow.
+#if (defined(GP_PLAT_amd64_linux) || defined(GP_PLAT_x86_linux) ||           \
+     defined(GP_PLAT_amd64_android) || defined(GP_PLAT_x86_android) ||       \
+     defined(GP_PLAT_mips64_linux) || defined(GP_PLAT_arm64_linux) ||        \
+     defined(GP_PLAT_arm64_android) || defined(GP_PLAT_amd64_freebsd) ||     \
+     defined(GP_PLAT_arm64_freebsd) || defined(GP_PLAT_loongarch64_linux) || \
+     defined(GP_PLAT_riscv64_linux)) &&                                      \
+    !defined(MOZ_GECKO_PROFILER_UNWIND)
 #  define HAVE_NATIVE_UNWIND
 #  define USE_LUL_STACKWALK
 #  include "lul/LulMain.h"
@@ -2212,6 +2215,8 @@ static const char* const kMainThreadName = "GeckoMain";
 #  define UNWINDING_REGS_HAVE_RA_T3
 #elif defined(GP_PLAT_riscv64_linux)
 #  define UNWINDING_REGS_HAVE_RA_T0
+#elif defined(GP_PLAT_mips64_linux) || defined(GP_PLAT_mips64_android)
+#  define UNWINDING_REGS_HAVE_RA
 #endif
 
 // The registers used for stack unwinding and a few other sampling purposes.
@@ -2246,6 +2251,8 @@ class Registers {
 #elif defined(UNWINDING_REGS_HAVE_RA_T0)
   Address mRA{nullptr};  // Return address register.
   Address mT0{nullptr};  // Temp for frame pointer.
+#elif defined(UNWINDING_REGS_HAVE_RA)
+  Address mRA{nullptr};  // Return address register.
 #endif
 
 #if defined(GP_OS_linux) || defined(GP_OS_android) || defined(GP_OS_freebsd)
@@ -2777,6 +2784,14 @@ static void DoProfilerUnwind(
       MAX_NATIVE_FRAMES, reinterpret_cast<size_t>(aRegs.mPC),
       reinterpret_cast<size_t>(aRegs.mFP), reinterpret_cast<uint64_t*>(start),
       reinterpret_cast<uint64_t*>(end));
+#  elif (defined(__riscv) && __riscv_xlen == 64) || defined(__loongarch64) || \
+      defined(__mips64)
+  aUnwinder.WalkStackRiscv64LoongArch64Mips64(
+      reinterpret_cast<uintptr_t*>(aNativeStack.mPCs),
+      reinterpret_cast<uintptr_t*>(aNativeStack.mSPs), &aNativeStack.mCount,
+      MAX_NATIVE_FRAMES, reinterpret_cast<size_t>(aRegs.mPC),
+      reinterpret_cast<size_t>(aRegs.mRA), reinterpret_cast<size_t>(aRegs.mFP),
+      reinterpret_cast<uint64_t*>(start), reinterpret_cast<uint64_t*>(end));
 #  else
 #    error "MOZ_GECKO_PROFILER_UNWIND enabled on unsupported architecture"
 #  endif
@@ -3067,6 +3082,9 @@ static void DoNativeBacktrace(
 #  elif defined(USE_MOZ_STACK_WALK)
   DoMozStackWalkBacktrace(aThreadData, aRegs, aNativeStack,
                           aStackWalkControlIfSupported);
+#  elif defined(MOZ_GECKO_PROFILER_UNWIND)
+  // The framehop-based unwinder is the only one on this platform, and the
+  // caller didn't pass it in: produce no native frames.
 #  else
 #    error "Invalid configuration"
 #  endif
