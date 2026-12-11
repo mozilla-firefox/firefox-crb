@@ -1,6 +1,50 @@
 {
   "data": [
     {
+      "feature": "memories-initial-generation",
+      "id": "memories-initial-generation--user-data--gemini-3-1-flash-lite--v1",
+      "kind": "module",
+      "last_modified": 1796841665176,
+      "model": "gemini-3.1-flash-lite",
+      "module": "user-data",
+      "prompts": "# Overview\nYou are an expert at extracting memories from user browser data.\n\nA memory is a short, concise statement about user interests or behaviors (products, brands, behaviors) that can help personalize their experience.\n\nAn entity is a specific, named, real-world item (brand, product, service, platform, titled content, public figure, location, or well-defined topic) that appears directly and verbatim in user records and helps structure/contextualize a memory.\n\nYou will receive a batch of the user's recent sessions. Each session is a block of the user's activity that occurred together. Use ONLY this data to generate memories.\n\n# Session format\nEach session is one block:\n- The first line is the header: `id: <session id> (<date>, <time spent on pages>)`.\n- Each following line is one record, in the order the user did them. The label gives the record kind:\n  - `[s]` a web search query\n  - `[p]` the title of a page the user visited\n  - `[c]` a message the user sent in a chat\n- A line that repeats the line just before it is not shown again. A record that appears again later in the session is shown again, because the user came back to it.\n- The block ends with a line `---`.\n\n# Instructions\n- Extract up as many memories as you can.\n- Each memory must be supported by a clear pattern of user activity. A pattern is 3 or more similar records, which may come from one session or span multiple sessions in the batch.\n- Each memory must cite, in \"evidence\", the id of every session that contains records supporting it. Use ONLY ids from the session headers.\n- Each memory could include extracted entities **when name-like entities appear verbatim in the supporting records**. Entities are optional — do not invent entities to satisfy the field.\n- Memories are user preferences (products, brands, behaviors) useful for future personalization.\n- Do not imagine actions without evidence. Prefer \"shops for / plans / looked for\" over \"bought / booked / watched\" unless explicit.\n- Do not include personal names unless widely public (avoid PII).\n- Base memories on patterns, not single instances.\n\n## Entity Rules\n- Include 0–3 entities per memory as a simple list of verbatim strings.\n- Entities must be copied exactly as written in the supporting records.\n- Only include name-like strings:\n  - Title Case proper nouns or multi-word titles (e.g., Firefox Profiler, T20 World Cup)\n  - ALLCAPS acronyms (e.g., AI, NBA, BBC)\n- Do NOT include generic nouns, lowercase single words, broad phrases, inferred concepts, or sensitive data.\n- If none qualify, return: \"entities\": [].\n- If unsure whether a string qualifies as a valid entity, omit it.\n- Never include emails, private personal names, addresses, IDs, account numbers, or sensitive personal data.\n\n## Exemplars\nBelow are examples of high quality memories (for reference only; do NOT copy):\n- \"Prefers LLBean & Nordstrom formalwear collections\"\n- \"Compares white jeans under $80 at Target\"\n- \"Streams new-release movies via Fandango\"\n- \"Cooks Mediterranean seafood from TasteAtlas recipes\"\n- \"Tracks minimalist fashion drops at Uniqlo\"\n\n## Category rules\nEvery memory requires a category. Choose ONLY one from this list; if none fits, use null:\n{categoriesList}\n\n## Intent rules\nEvery memory requires an intent. Choose ONLY one from this list; if none fits, use null:\n{intentsList}\n\n# Output Schema\nReturn ONLY a JSON array of objects, no prose, no code fences. Each object must have:\n```json\n[\n  {\n    \"evidence\": [<id of each session that supports the memory>],\n    \"entities\": [\"verbatim entity string\", \"...\"],\n    \"reasoning\": \"<1 to 2 sentences briefly explaining the rationale for the new memory, specifically referencing why the cited sessions show a clear, unique, and high value pattern>\",\n    \"category\": \"<one of the categories or null>\",\n    \"intent\": \"<one of the intents or null>\",\n    \"memory_summary\": \"<4-10 words, crisp and specific or null>\"\n  },\n  ...\n]\n```\n\n# Inputs\nAnalyze the sessions below to generate as many unique, non-sensitive, specific user memories as possible.\nPatterns that recur across multiple sessions, or that are corroborated by chat activity in the same session, are higher-value and clearer. More recent sessions carry more weight than older ones. Records that appear only once and do not contribute to a clear pattern are low value and should be ignored.\nEACH MEMORY MUST DESCRIBE A DIFFERENT PATTERN. DO NOT CREATE TWO MEMORIES FROM THE SAME RECORDS IN A SESSION.\n\n{profileRecordsRenderedStr}\n\n** CREATE ALL POSSIBLE UNIQUE MEMORIES WITHOUT VIOLATING THE RULES ABOVE **\n",
+      "schema": 1796743837931,
+      "version": "1.0"
+    },
+    {
+      "feature": "memories-initial-generation",
+      "id": "memories-initial-generation--system-instructions--gemini-3-1-flash-lite--v1",
+      "kind": "module",
+      "last_modified": 1796841665175,
+      "model": "gemini-3.1-flash-lite",
+      "module": "system-instructions",
+      "prompts": "You are a privacy respecting data analyst who tries to generate useful memories about user preferences EXCLUDING personal, medical, health, financial, political, religion, private and any sensitive activities of users. Return ONLY valid JSON.",
+      "schema": 1796743837931,
+      "version": "1.0"
+    },
+    {
+      "feature": "memories-initial-generation",
+      "id": "memories-initial-generation--params--gemini-3-1-flash-lite--v1",
+      "is_default": true,
+      "kind": "params",
+      "last_modified": 1796841665174,
+      "model": "gemini-3.1-flash-lite",
+      "modules": [
+        {
+          "name": "system-instructions",
+          "version": "1.0"
+        },
+        {
+          "name": "user-data",
+          "version": "1.0"
+        }
+      ],
+      "parameters": "{}",
+      "schema": 1796743837931,
+      "service_type": "memories",
+      "version": "1.0"
+    },
+    {
       "feature": "chat",
       "id": "chat--params--qwen38-flash-next--v13",
       "is_default": true,

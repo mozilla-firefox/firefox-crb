@@ -74,6 +74,11 @@ add_task(function test_visits_within_gap_merge_into_one_session() {
   Assert.equal(sessions.length, 1, "all within gap → 1 session");
   const s = sessions[0];
   Assert.equal(s.visit_count, 3, "raw event count, not dedup");
+  Assert.deepEqual(
+    s.history_rows.map(row => row.title),
+    ["A", "B", "A"],
+    "history_rows keeps every row in time order, not dedup"
+  );
   Assert.deepEqual(s.history_source_ids.sort(), [1, 2], "urlHashes deduped");
   Assert.deepEqual(s.domains.sort(), ["a.com", "b.com"]);
 });
@@ -117,6 +122,7 @@ add_task(function test_history_and_chat_merge_in_time_order() {
   const s = sessions[0];
   Assert.equal(s.visit_count, 2);
   Assert.equal(s.chat_count, 1);
+  Assert.equal(s.history_rows.length, 2, "history_rows holds no chat");
   Assert.deepEqual(s.conversation_source_ids, ["c-alpha"]);
 });
 

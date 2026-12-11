@@ -304,8 +304,7 @@ async function runSessionGenerationWithMockEngine(pipelineOpts) {
           category: "Internet & Telecom",
           intent: "Research / Learn",
           memory_summary: sessionMemorySummaryFor(generationPrompts.length - 1),
-          score: 4,
-          evidence: [],
+          evidence: [0],
         },
       ])
     );
