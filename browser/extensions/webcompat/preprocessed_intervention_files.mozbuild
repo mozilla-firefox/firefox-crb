@@ -18,7 +18,6 @@ preprocessed_intervention_files = [
     "bug1774005-Sites_relying_on_window.InstallTrigger.js",
     "bug1779908-play.google.com-hide_extra_scrollbars.css",
     "bug1799968-www.samsung.com_scrolling_fix.js",
-    "bug1815733-Office_365_Outlook_locations.js",
     "bug1815836-All_international_Nintendo_domains.js",
     "bug1818818-FastClick_breakage_legacy.js",
     "bug1830307-cnn.com-fix_blank_pages_when_printing.css",
