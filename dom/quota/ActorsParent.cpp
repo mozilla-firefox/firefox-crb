@@ -9214,17 +9214,13 @@ void QuotaManager::OriginClearCompleted(
   }
 }
 
-void QuotaManager::RepositoryClearCompleted(PersistenceType aPersistenceType) {
+void QuotaManager::PrivateRepositoryClearCompleted() {
   AssertIsOnIOThread();
 
-  if (aPersistenceType == PERSISTENCE_TYPE_PERSISTENT) {
-    mInitializedOriginsInternal.Clear();
-  } else {
-    RemoveTemporaryOrigins(aPersistenceType);
-  }
+  RemoveTemporaryOrigins(PERSISTENCE_TYPE_PRIVATE);
 
   for (Client::Type type : AllClientTypes()) {
-    (*mClients)[type]->OnRepositoryClearCompleted(aPersistenceType);
+    (*mClients)[type]->OnPrivateRepositoryClearCompleted();
   }
 }
 
