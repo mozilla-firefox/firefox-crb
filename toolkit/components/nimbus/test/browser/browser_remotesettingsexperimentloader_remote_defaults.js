@@ -94,9 +94,6 @@ add_task(async function test_remote_fetch_and_ready() {
     ],
   });
 
-  await ExperimentAPI.ready();
-  await ExperimentAPI._rsLoader.finishedUpdating();
-
   const { cleanup } = await setup();
 
   // Fake being initialized so we can update recipes
