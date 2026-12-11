@@ -147,6 +147,35 @@ var PlacesOrganizer = {
     }
   },
 
+  /**
+   * Shows a bookmark item in the Library.
+   *
+   * @param {string} aGuid The guid of the item to show.
+   * @param {object} [aOptions]
+   * @param {boolean} [aOptions.openFolders] Whether a folder is opened in the
+   *        left pane, rather than being selected in its parent like any other
+   *        item. Defaults to true.
+   */
+  async revealBookmark(aGuid, { openFolders = true } = {}) {
+    let item = await PlacesUtils.bookmarks.fetch(aGuid, null, {
+      includePath: true,
+    });
+    if (!item) {
+      return;
+    }
+    // selectLeftPane looks for literal "AllBookmarks" as a "built-in"
+    let containers = ["AllBookmarks", ...item.path.map(p => p.guid)];
+    let openFolderItem =
+      openFolders && item.type == PlacesUtils.bookmarks.TYPE_FOLDER;
+    if (openFolderItem) {
+      containers.push(aGuid);
+    }
+    this.selectLeftPaneContainerByHierarchy(containers);
+    if (!openFolderItem) {
+      ContentTree.view.selectItems([aGuid], false);
+    }
+  },
+
   init: function PO_init() {
     // Register the downloads view.
     const DOWNLOADS_QUERY =
@@ -196,6 +225,9 @@ var PlacesOrganizer = {
       Glean.library.opened.history.add(1);
     } else {
       Glean.library.opened.bookmarks.add(1);
+    }
+    if (window.arguments?.[1]) {
+      this.revealBookmark(window.arguments[1]).catch(console.error);
     }
 
     // clear the back-stack

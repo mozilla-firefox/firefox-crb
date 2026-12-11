@@ -230,6 +230,8 @@ PlacesController.prototype = {
           node => !PlacesUtils.nodeIsURI(node) || node.itemId != -1
         );
       }
+      case "placesCmd_showInLibrary":
+        return true;
       default:
         return false;
     }
@@ -323,6 +325,12 @@ PlacesController.prototype = {
       }
       case "placesCmd_showInFolder":
         this.showInFolder(this._view.selectedNode.bookmarkGuid);
+        break;
+      case "placesCmd_showInLibrary":
+        window.PlacesCommandHook.showPlacesOrganizer(
+          "UnfiledBookmarks",
+          this._view.selectedNode?.bookmarkGuid
+        );
         break;
     }
   },
@@ -1471,18 +1479,9 @@ PlacesController.prototype = {
       this._view.selectItems([aBookmarkGuid], true);
     } else {
       // We're in the bookmark library/manager
-      PlacesUtils.bookmarks
-        .fetch(aBookmarkGuid, null, { includePath: true })
-        .then(b => {
-          let containers = b.path.map(obj => {
-            return obj.guid;
-          });
-          // selectLeftPane looks for literal "AllBookmarks" as a "built-in"
-          containers.splice(0, 0, "AllBookmarks");
-          PlacesOrganizer.selectLeftPaneContainerByHierarchy(containers);
-          this._view.selectItems([aBookmarkGuid], false);
-        })
-        .catch(e => console.error("showInFolder failed:", e));
+      PlacesOrganizer.revealBookmark(aBookmarkGuid, {
+        openFolders: false,
+      }).catch(e => console.error("showInFolder failed:", e));
     }
   },
 };

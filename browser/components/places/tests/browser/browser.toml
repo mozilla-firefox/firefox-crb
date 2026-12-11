@@ -190,9 +190,9 @@ https_first_disabled = true
 
 ["browser_library_new_bookmark.js"]
 
-["browser_library_openFlatContainer.js"]
-
 ["browser_library_open.js"]
+
+["browser_library_openFlatContainer.js"]
 
 ["browser_library_open_all.js"]
 
@@ -223,7 +223,9 @@ https_first_disabled = true
 ["browser_mobile_root_on_bookmark_menus.js"]
 
 ["browser_native_menu_folder_limit.js"]
-run-if = ["os == 'mac'"]
+run-if = [
+  "os == 'mac'",
+]
 
 ["browser_native_menu_query_limit.js"]
 run-if = [
@@ -270,6 +272,8 @@ run-if = [
 
 ["browser_toolbar_library_open_recent.js"]
 https_first_disabled = true
+
+["browser_toolbar_manage_bookmarks.js"]
 
 ["browser_toolbar_other_bookmarks.js"]
 

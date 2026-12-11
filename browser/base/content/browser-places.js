@@ -580,8 +580,11 @@ var PlacesCommandHook = {
    *                      options are (case sensitive):
    *                      BookmarksMenu, BookmarksToolbar, UnfiledBookmarks,
    *                      AllBookmarks, History, Downloads.
+   * @param {string} [bookmarkGuid] The guid of a bookmark item to show in the
+   *                      organizer window. If it can't be shown, `item` stays
+   *                      selected in a new window.
    */
-  showPlacesOrganizer(item) {
+  showPlacesOrganizer(item, bookmarkGuid) {
     var organizer = Services.wm.getMostRecentWindow("Places:Organizer");
     // Due to bug 528706, getMostRecentWindow can return closed windows.
     if (!organizer || organizer.closed) {
@@ -590,10 +593,17 @@ var PlacesCommandHook = {
         "chrome://browser/content/places/places.xhtml",
         "",
         "chrome,toolbar=yes,dialog=no,resizable",
-        item
+        item,
+        bookmarkGuid
       );
     } else {
-      organizer.PlacesOrganizer.selectLeftPaneContainerByHierarchy(item);
+      if (bookmarkGuid) {
+        organizer.PlacesOrganizer.revealBookmark(bookmarkGuid).catch(
+          console.error
+        );
+      } else {
+        organizer.PlacesOrganizer.selectLeftPaneContainerByHierarchy(item);
+      }
       organizer.focus();
     }
   },

@@ -38,6 +38,7 @@ document.getElementById("placesCommands").addEventListener("command", event => {
     case "placesCmd_paste":
     case "placesCmd_delete":
     case "placesCmd_showInFolder":
+    case "placesCmd_showInLibrary":
       PlacesUIUtils.doCommand(window, cmd);
       break;
   }
