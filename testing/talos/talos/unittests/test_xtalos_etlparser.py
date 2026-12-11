@@ -1,6 +1,5 @@
 import json
 import ntpath
-import os
 import runpy
 import sys
 import types
@@ -122,7 +121,7 @@ def workdir(tmp_path, monkeypatch):
         f.write("etl")
     with open("allowlist.txt", "w") as f:
         f.write("# comment\nC:\\allowed\\file.txt\n")
-    os.mkdir("app")
+    Path("app").mkdir()
     with open("app" + "\\dependentlibs.list", "w") as f:
         f.write("xul.dll\n")
     return tmp_path

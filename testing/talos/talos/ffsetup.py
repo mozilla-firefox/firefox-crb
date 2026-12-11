@@ -285,7 +285,7 @@ class FFSetup:
                 )
                 if not gcda_archive_top.exists():
                     try:
-                        os.makedirs(gcda_archive_top)
+                        gcda_archive_top.mkdir(parents=True)
                     except OSError:
                         LOG.critical(
                             f"Unable to make gcda archive folder {gcda_archive_top}"
@@ -304,7 +304,7 @@ class FFSetup:
                     # create archive folder, mirroring structure
                     if not gcda_archive_dest.exists():
                         try:
-                            os.makedirs(gcda_archive_dest)
+                            gcda_archive_dest.mkdir(parents=True)
                         except OSError:
                             LOG.critical(
                                 f"Unable to make archive folder {gcda_archive_dest}"
