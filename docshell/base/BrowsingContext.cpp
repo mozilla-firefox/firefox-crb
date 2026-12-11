@@ -1380,9 +1380,15 @@ void BrowsingContext::DeactivateDocuments(
   });
 
   PreOrderWalk([&](BrowsingContext* aContext) {
-    nsCOMPtr<nsIDocShell> shell = aContext->GetDocShell();
+    nsCOMPtr<nsDocShell> shell = nsDocShell::Cast(aContext->GetDocShell());
     if (shell) {
-      nsDocShell::Cast(shell)->ThawFreezeNonRecursive(false);
+      // Every document in this subtree has fired pagehide by now, so requests
+      // its handlers started in an ancestor's global are deferred too. The
+      // docshell, and so its load group, stays with the document while it is
+      // cached: the navigation that replaced it committed in a new
+      // BrowsingContext.
+      shell->DeferRequestsForBFCache();
+      shell->ThawFreezeNonRecursive(false);
       if (nsPresContext* pc = shell->GetPresContext()) {
         pc->EventStateManager()->ResetHoverState();
       }
