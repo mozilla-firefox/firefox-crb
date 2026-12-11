@@ -225,7 +225,7 @@ def test_etlparser_debug_uploads(workdir, capsys, monkeypatch):
     assert ("C:\\normal.txt", "11 (main)", "normal") in rows
     assert ("C:\\shutdown.txt", "11 (main)", "shutdown") not in rows
     assert ("C:\\allowed\\file.txt", "11 (main)", "startup") not in rows
-    assert sorted(os.listdir(upload_dir)) == [
+    assert sorted(p.name for p in Path(upload_dir).iterdir()) == [
         "out.csv.log",
         "out_thread_stats.csv.log",
         "test.etl.csv.log",
