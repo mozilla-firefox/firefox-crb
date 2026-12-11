@@ -33,7 +33,7 @@ const {
 
 loader.lazyRequireGetter(
   this,
-  "getNodeDisplayName",
+  ["getNodeDisplayName", "isViewTransitionSnapshotContainingBlockNode"],
   "resource://devtools/server/actors/inspector/utils.js",
   true
 );
@@ -158,6 +158,9 @@ class AnimationActor extends Actor {
     }
 
     const originatingElem = this.animation.effect.target;
+    // force a reflow as the animation might be created right after the pseudo element
+    // is added.
+    originatingElem.offsetWidth;
     const treeWalker = this.walker.getDocumentWalker(originatingElem);
 
     // When the animated node is a pseudo-element, we need to walk the children
@@ -656,10 +659,15 @@ exports.AnimationsActor = class AnimationsActor extends Actor {
     this.onWillNavigate = this.onWillNavigate.bind(this);
     this.onNavigate = this.onNavigate.bind(this);
     this.onAnimationMutation = this.onAnimationMutation.bind(this);
+    this.onAnonymousRootRemoved = this.onAnonymousRootRemoved.bind(this);
 
     this.allAnimationsPaused = false;
     this.targetActor.on("will-navigate", this.onWillNavigate);
     this.targetActor.on("navigate", this.onNavigate);
+    this.targetActor.chromeEventHandler.addEventListener(
+      "anonymousrootremoved",
+      this.onAnonymousRootRemoved
+    );
   }
 
   #observingViewTransition = false;
@@ -668,6 +676,10 @@ exports.AnimationsActor = class AnimationsActor extends Actor {
     super.destroy();
     this.targetActor.off("will-navigate", this.onWillNavigate);
     this.targetActor.off("navigate", this.onNavigate);
+    this.targetActor.chromeEventHandler.removeEventListener(
+      "anonymousrootremoved",
+      this.onAnonymousRootRemoved
+    );
 
     this.stopAnimationsUpdates();
     this.targetActor = this.observer = this.actors = this.walker = null;
@@ -863,6 +875,49 @@ exports.AnimationsActor = class AnimationsActor extends Actor {
       Promise.all(readyPromises).then(() => {
         this.emit("mutations", eventData);
       });
+    }
+  }
+
+  /**
+   * Fires when an anonymous root is removed.
+   * This is needed because we don't get event for when script animation on pseudo
+   * elements are removed (technically, the animation still exists, even when the pseudo element
+   * is destroyed, which is why we don't get those in onAnimationMutation).
+   */
+  onAnonymousRootRemoved(event) {
+    if (!this.actors) {
+      return;
+    }
+
+    const eventData = [];
+    const isViewTransition = isViewTransitionSnapshotContainingBlockNode(
+      event.target
+    );
+
+    // Loop through Animation actors to remove those who were for the removed element
+    for (let i = this.actors.length - 1; i >= 0; i--) {
+      const actor = this.actors[i];
+
+      if (
+        actor.animation.effect.target.ownerDocument !==
+          event.target.ownerDocument ||
+        !actor.isScriptAnimation()
+      ) {
+        continue;
+      }
+
+      if (
+        actor.node === event.target ||
+        (isViewTransition &&
+          actor.animation.effect.pseudoElement?.startsWith("::view-transition"))
+      ) {
+        eventData.push({ type: "removed", player: actor });
+        actor.onAnimationRemoved();
+        this.actors.splice(i, 1);
+      }
+    }
+    if (eventData.length) {
+      this.emit("mutations", eventData);
     }
   }
 
