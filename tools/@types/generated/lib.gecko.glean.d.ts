@@ -8090,6 +8090,7 @@ interface GleanImpl {
   }
 
   backgroundNotificationHelper: {
+    quitWithoutSession: Record<"not_ready"|"previous_clean"|"previous_crashed", GleanCounter>;
     toggled: Record<"disabled"|"enabled", GleanCounter>;
     wake: GleanCounter;
     wakeMessages: GleanCustomDistribution;

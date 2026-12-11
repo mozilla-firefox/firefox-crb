@@ -1213,6 +1213,15 @@ class _SessionStore {
       // doesn't detect a crash, unless the previous session crashed or we
       // can't tell yet (previousSessionCrashed is null)
       let previousSessionCrashed = lazy.SessionStartup.previousSessionCrashed;
+      let previousSession = "not_ready";
+      if (previousSessionCrashed !== null) {
+        previousSession = previousSessionCrashed
+          ? "previous_crashed"
+          : "previous_clean";
+      }
+      Glean.backgroundNotificationHelper.quitWithoutSession[
+        previousSession
+      ].add(1);
       if (
         previousSessionCrashed === false &&
         Services.prefs.getBoolPref(
