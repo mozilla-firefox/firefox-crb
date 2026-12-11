@@ -16,7 +16,10 @@ import {
   ACTION_TYPES,
   suggestionTypes,
 } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsCatalog.sys.mjs";
-import { localActions } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsLocal.sys.mjs";
+import {
+  dependsOnOtherTabs,
+  localActions,
+} from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsLocal.sys.mjs";
 
 /**
  * @import { Suggestion, SuggestionRequests } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs"
@@ -87,6 +90,19 @@ class ToolbarWindow {
     this.progressListener = {
       onLocationChange: () => SmartActionsToolbar.update(win),
     };
+    const updateIfComparing = () => {
+      if (dependsOnOtherTabs(win.gBrowser.selectedBrowser, redrawWindow)) {
+        SmartActionsToolbar.update(win);
+      }
+    };
+    this.tabsProgressListener = {
+      onLocationChange: (browser, webProgress) => {
+        if (webProgress.isTopLevel && browser != win.gBrowser.selectedBrowser) {
+          updateIfComparing();
+        }
+      },
+    };
+    this.onTabClose = updateIfComparing;
   }
 
   /** @type {?SuggestionRequests} */
@@ -112,10 +128,15 @@ class ToolbarWindow {
       return;
     }
     this.listening = follow;
+    const { gBrowser } = this.win;
     if (follow) {
-      this.win.gBrowser.addProgressListener(this.progressListener);
+      gBrowser.addProgressListener(this.progressListener);
+      gBrowser.addTabsProgressListener(this.tabsProgressListener);
+      gBrowser.tabContainer.addEventListener("TabClose", this.onTabClose);
     } else {
-      this.win.gBrowser.removeProgressListener(this.progressListener);
+      gBrowser.removeProgressListener(this.progressListener);
+      gBrowser.removeTabsProgressListener(this.tabsProgressListener);
+      gBrowser.tabContainer.removeEventListener("TabClose", this.onTabClose);
       this.#requests?.clear();
     }
   }

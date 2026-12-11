@@ -209,24 +209,176 @@ suggestions-bar =
 
 ## Page actions that start a task watching the page for changes. Each
 ## -condition message fills in what the task's form watches for.
+## Variables:
+##   $price (String) - The page's price in the user's locale, like "$129"
 
+suggestions-bar-watch-product =
+    .label = Watch this product
+    .tooltiptext = Create a task that checks this product for changes, like a lower price
+suggestions-bar-watch-product-condition = The price drops
+suggestions-bar-watch-price =
+    .label = Watch for a drop below { $price }
+    .tooltiptext = Create a task that checks this product for a lower price
+suggestions-bar-watch-price-condition = The price drops below { $price }
+suggestions-bar-watch-restock =
+    .label = Tell me when it’s back
+    .tooltiptext = Create a task that checks this product for when it’s back in stock
+suggestions-bar-watch-restock-condition = It’s back in stock
+suggestions-bar-watch-trip-price =
+    .label = Watch for a drop below { $price }
+    .tooltiptext = Create a task that checks this trip for a lower price or new dates
+suggestions-bar-watch-trip-price-condition = The price drops below { $price } or new dates open
+suggestions-bar-watch-stay =
+    .label = Watch this stay
+    .tooltiptext = Create a task that checks this place to stay for a lower price
+suggestions-bar-watch-stay-condition = The price for these dates drops
+suggestions-bar-watch-event =
+    .label = Watch this event
+    .tooltiptext = Create a task that checks this event for changes, like new dates or tickets
+suggestions-bar-watch-event-condition = The dates, tickets or place change
 suggestions-bar-watch-live =
     .label = Watch for updates
     .tooltiptext = Create a task that checks this story for new updates
 suggestions-bar-watch-live-condition = There’s a new update
+suggestions-bar-watch-profile =
+    .label = Watch for new activity
+    .tooltiptext = Create a task that checks this profile for new posts or projects
+suggestions-bar-watch-profile-condition = They post or publish something new
+# Variables:
+#   $version (String) - The app's version as its page declares it, like "2.4.1"
+suggestions-bar-watch-release =
+    .label = Watch for a version after { $version }
+    .tooltiptext = Create a task that checks this app for a new version
+# Variables:
+#   $version (String) - The app's version as its page declares it, like "2.4.1"
+suggestions-bar-watch-release-condition = A version newer than { $version } is released
 
 ## Page actions that create a Smart Page.
 
+# Variables:
+#   $count (Number) - Number of open tabs about the same kind of thing, like
+#   products or recipes, that the page compares, at least 2
+suggestions-bar-compare =
+    .label =
+        { $count ->
+           *[other] Compare { $count } similar tabs
+        }
+    .tooltiptext = Create a { -smart-page-brand-name } comparing your open tabs like this one
+# Shown with exactly one other open tab like this one.
+# Variables:
+#   $name (String) - That tab's brand as its page declares it, like "Gazelle".
+#   Otherwise the first word of the other product's name, like "Ultimate", or
+#   its site, like "amazon.com".
+suggestions-bar-compare-with =
+    .label = Compare with { $name }
+    .tooltiptext = Create a { -smart-page-brand-name } comparing this page with your { $name } tab
 suggestions-bar-smart-page-recipe =
     .label = Make a recipe { -smart-page-brand-name }
     .tooltiptext = Create a { -smart-page-brand-name } from this recipe
 suggestions-bar-smart-page-recipe-focus = A clear version of this recipe
 
-## Page actions that move around the page.
+## The one Smart Page a page's declared details make most useful. Each -focus
+## message isn't shown on the button: it's sent to the assistant as what to
+## make, and can show as the page's title.
+## Variables:
+##   $brand (String) - A product's brand
+##   $count (Number) - How many steps or stops the page lists
+##   $hours (Number) - How many hours it takes, rounded to the half hour, like
+##     1.5 or 2, or 0 when it's under an hour and a half
+##   $minutes (Number) - Minutes the recipe says it takes
+##   $org (String) - Who is hiring, like "Mozilla"
+##   $os (String) - This device's platform: macosx, win or linux
+##   $servings (Number) - How many the recipe serves
+##   $venue (String) - Where an event happens, like "Red Rocks"
+
+suggestions-bar-smart-page-cook-along =
+    .label =
+        { $hours ->
+            [0] Cook-along: ready in { $minutes } min
+           *[other] Cook-along: ready in { $hours } hours
+        }
+    .tooltiptext = Create a { -smart-page-brand-name } that walks you through cooking this, step by step
+suggestions-bar-smart-page-cook-along-focus =
+    { $minutes ->
+       *[other] A cook-along of this recipe, one step at a time with timers, ready in { $minutes } minutes
+    }
+suggestions-bar-smart-page-scale =
+    .label = Halve or double: serves { $servings }
+    .tooltiptext = Create a { -smart-page-brand-name } with this recipe for fewer or more people
+suggestions-bar-smart-page-scale-focus =
+    { $servings ->
+       *[other] This recipe’s amounts for half and double its { $servings } servings
+    }
+suggestions-bar-smart-page-step-by-step =
+    .label =
+        { $count ->
+           *[other] Step by step: { $count } steps
+        }
+    .tooltiptext = Create a { -smart-page-brand-name } with one step at a time
+suggestions-bar-smart-page-step-by-step-focus =
+    { $count ->
+       *[other] The { $count } steps, one at a time, each with what to watch out for
+    }
+suggestions-bar-smart-page-day-by-day =
+    .label =
+        { $count ->
+           *[other] Day by day: { $count } stops
+        }
+    .tooltiptext = Create a { -smart-page-brand-name } with this trip’s stops, day by day
+suggestions-bar-smart-page-day-by-day-focus =
+    { $count ->
+       *[other] The trip’s { $count } stops, day by day, with what to see at each
+    }
+suggestions-bar-smart-page-packing-list =
+    .label = Packing list for this trip
+    .tooltiptext = Create a { -smart-page-brand-name } with what to pack
+suggestions-bar-smart-page-packing-list-focus = A packing list for this trip’s activities and places
+suggestions-bar-smart-page-night-out =
+    .label = Plan your night at { $venue }
+    .tooltiptext = Create a { -smart-page-brand-name } planning this event
+suggestions-bar-smart-page-night-out-focus = A plan for the evening at { $venue }: when to arrive, food nearby and getting home
+suggestions-bar-smart-page-day-out =
+    .label = Plan your day at { $venue }
+    .tooltiptext = Create a { -smart-page-brand-name } planning this event
+suggestions-bar-smart-page-day-out-focus = A plan for the day at { $venue }: when to arrive, food nearby and getting home
+suggestions-bar-smart-page-interview =
+    .label = Interview prep for { $org }
+    .tooltiptext = Create a { -smart-page-brand-name } to prepare for this job’s interview
+suggestions-bar-smart-page-interview-focus = Interview preparation for this role at { $org }: likely questions and what to brush up on
+suggestions-bar-smart-page-setup =
+    .label =
+        { $os ->
+            [macosx] Setup steps for macOS
+            [win] Setup steps for Windows
+           *[other] Setup steps for Linux
+        }
+    .tooltiptext = Create a { -smart-page-brand-name } with setup steps for this device
+suggestions-bar-smart-page-setup-focus =
+    { $os ->
+        [macosx] Steps to install and set this up on macOS
+        [win] Steps to install and set this up on Windows
+       *[other] Steps to install and set this up on Linux
+    }
+suggestions-bar-smart-page-spec-sheet-brand =
+    .label = { $brand } spec sheet
+    .tooltiptext = Create a { -smart-page-brand-name } with this product’s specs
+suggestions-bar-smart-page-spec-sheet-brand-focus = A spec sheet for this { $brand } product, with what each spec means
+suggestions-bar-smart-page-spec-sheet =
+    .label = Spec sheet
+    .tooltiptext = Create a { -smart-page-brand-name } with this product’s specs
+suggestions-bar-smart-page-spec-sheet-focus = A spec sheet for this product, with what each spec means
+
+## Page actions that move around the page or its history.
 
 suggestions-bar-jump-recipe =
     .label = Jump to the recipe
     .tooltiptext = Scroll to the recipe
+suggestions-bar-jump-steps =
+    .label = Jump to the steps
+    .tooltiptext = Scroll to the first step
+suggestions-bar-back-to-results =
+    .label = Back to results
+    .tooltiptext = Go back to the search results this page came from
 
 ## One button that asks the assistant to suggest what to do next on the page,
 ## whose label changes in place: before asking, while waiting for the answer,
