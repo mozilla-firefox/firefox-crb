@@ -119,6 +119,16 @@ const DeliveryKind = Object.freeze({
   STUDY: "study",
 });
 
+/** @typedef {typeof DeliveryKind[keyof typeof DeliveryKind]} DeliveryKind */
+
+const UpdateResult = Object.freeze({
+  CANCELLED: "cancelled",
+  ENROLLMENTS_UNCHANGED: "enrollments-unchanged",
+  ENROLLMENTS_CHANGED: "enrollments-changed",
+});
+
+/** @typedef {typeof UpdateResult[keyof typeof UpdateResult]} UpdateResult */
+
 /**
  * @returns {DeliveryKind}
  */
@@ -199,6 +209,8 @@ export const CheckRecipeResult = {
  */
 
 export class RemoteSettingsExperimentLoader {
+  static UpdatResult = UpdateResult;
+
   /**
    * A shutdown blocker that will try to ensure that any ongoing update will
    * finish.
@@ -484,8 +496,8 @@ export class RemoteSettingsExperimentLoader {
    * @param {object} options
    * Additional options. See `#updateImpl` docs for available options.
    *
-   * @returns {Promise<boolean>}
-   * Whether or not the update was completed successfully.
+   * @returns {Promise<UpdateResult>}
+   * The result of the update.
    */
   async updateRecipes(trigger, options) {
     // Prevent an update from starting if we're shutting down as it might not
@@ -500,10 +512,11 @@ export class RemoteSettingsExperimentLoader {
       return false;
     }
 
-    let didUpdate = false;
+    /** @type {UpdateResult} */
+    let updateResult = UpdateResult.CANCELLED;
 
     try {
-      didUpdate = await this.withUpdateLock(() =>
+      updateResult = await this.withUpdateLock(() =>
         this.#updateImpl(trigger, options)
       );
     } catch (e) {
@@ -548,15 +561,22 @@ export class RemoteSettingsExperimentLoader {
       Services.prefs.setBoolPref("nimbus.firstUpdateComplete", true);
     }
 
-    if (didUpdate) {
+    if (updateResult !== UpdateResult.CANCELLED) {
       this.recordIsReady();
+
+      // We send the notificaiton for this topic *outside* the update lock in
+      // order to not hold it while we're not actively updating. Observers can
+      // re-acquire the lock if they need it.
+      if (updateResult === UpdateResult.ENROLLMENTS_CHANGED) {
+        Services.obs.notifyObservers(null, "nimbus:enrollments-updated");
+      }
     }
 
     // Intentionally we do not register a feature listener so that the update
     // behaviour does not change during an update.
     this.#toggleUpdateOnSync();
 
-    return didUpdate;
+    return updateResult;
   }
 
   /**
@@ -579,7 +599,7 @@ export class RemoteSettingsExperimentLoader {
    * Existing enrollments will only be affected if their feature IDs
    * are in this set.
    *
-   * @returns {Promise<boolean>} Whether or not the update occured.
+   * @returns {Promise<UpdateResult>}
    */
   async #updateImpl(
     trigger,
@@ -597,7 +617,7 @@ export class RemoteSettingsExperimentLoader {
       //
       // Otherwise, if we haven't been disabled yet but we *are* in shutdown, we should
       // also abort this update.
-      return false;
+      return UpdateResult.CANCELLED;
     }
 
     lazy.log.debug(`Updating recipes with trigger "${trigger ?? ""}"`);
@@ -615,6 +635,8 @@ export class RemoteSettingsExperimentLoader {
       await this.#raceShutdown(() => lazy.recordTargetingContext());
     }
 
+    let allRecipes = null;
+
     try {
       // Since this method is async, the enabled pref could change between await
       // points. We don't want to half validate experiments, so we cache this to
@@ -629,7 +651,6 @@ export class RemoteSettingsExperimentLoader {
         );
       }
 
-      let allRecipes = null;
       try {
         allRecipes = await this.getRecipesFromAllCollections({
           forceSync,
@@ -705,17 +726,14 @@ export class RemoteSettingsExperimentLoader {
         const lastUpdateTime = Math.round(Date.now() / 1000);
         Services.prefs.setIntPref(TIMER_LAST_UPDATE_PREF, lastUpdateTime);
       }
-
-      if (allRecipes !== null) {
-        // Enrollments have not changed, so we don't need to notify.
-        Services.obs.notifyObservers(null, "nimbus:enrollments-updated");
-      }
     } finally {
       // Submit targeting context ping after all enrollment status events should be generated
       GleanPings.nimbusTargetingContext.submit();
     }
 
-    return true;
+    return allRecipes !== null
+      ? UpdateResult.ENROLLMENTS_CHANGED
+      : UpdateResult.ENROLLMENTS_UNCHANGED;
   }
 
   /**

@@ -4,6 +4,10 @@
 
 "use strict";
 
+const { RemoteSettingsExperimentLoader } = ChromeUtils.importESModule(
+  "resource://nimbus/lib/RemoteSettingsExperimentLoader.sys.mjs"
+);
+
 add_task(async function test() {
   const { sandbox, loader, cleanup } = await NimbusTestUtils.setupTest();
 
@@ -16,9 +20,13 @@ add_task(async function test() {
 
   // Attempt to update recipes after shutdown has begun. The function should
   // return immediately without attempting to do any update logic.
-  const didUpdate = await loader.updateRecipes("test");
+  const updateResult = await loader.updateRecipes("test");
 
-  Assert.ok(!didUpdate, "Did not perform an update");
+  Assert.equal(
+    updateResult,
+    RemoteSettingsExperimentLoader,
+    "Did not perform an update"
+  );
   Assert.ok(loader.withUpdateLock.notCalled, "Never called withUpdateLock()");
 
   Assert.equal(
