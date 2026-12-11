@@ -112,6 +112,8 @@ export class OpenAIPipeline {
    * @param {boolean} args.isDone - Whether this is the final progress update
    * @param {string|null} [args.finishReason] - The `finish_reason` the stream
    *   ended with, or null if it never sent one. Only set on the final update.
+   * @param {number} [args.timeToFirstOutputChunk] - Milliseconds from request
+   *   dispatch to the first text or tool-call delta. Only set on the final update.
    */
   #sendProgress(args) {
     const {
@@ -123,6 +125,7 @@ export class OpenAIPipeline {
       toolCalls,
       usage,
       finishReason,
+      timeToFirstOutputChunk,
     } = args;
     port?.postMessage({
       text: content,
@@ -139,6 +142,7 @@ export class OpenAIPipeline {
         ...(toolCalls ? { toolCalls } : {}),
         ...(usage ? { usage } : {}),
         ...(isDone ? { finishReason: finishReason ?? null } : {}),
+        ...(timeToFirstOutputChunk !== undefined && { timeToFirstOutputChunk }),
       },
       type: Progress.ProgressType.INFERENCE,
       statusText: isDone
@@ -254,6 +258,7 @@ export class OpenAIPipeline {
     let finishReason = null;
     let usage = null;
     let chunkIndex = 0;
+    let timeToFirstOutputChunk;
 
     // Armed once finish_reason arrives, so a server that never closes the
     // stream cannot hold the engine open. Aborting the request interrupts the
@@ -265,6 +270,13 @@ export class OpenAIPipeline {
         const chunkTime = ChromeUtils.now();
         const choice = chunk?.choices?.[0];
         const delta = choice?.delta ?? {};
+
+        if (
+          timeToFirstOutputChunk === undefined &&
+          (delta.content || delta.tool_calls?.length)
+        ) {
+          timeToFirstOutputChunk = chunkTime - createStartTime;
+        }
 
         // Chunk 0 measures stream open to first chunk; later ones the gap.
         let chunkKind = "empty";
@@ -345,6 +357,7 @@ export class OpenAIPipeline {
       port,
       isDone: true,
       finishReason,
+      timeToFirstOutputChunk,
       ...(usage ? { usage } : {}),
     });
 

@@ -644,6 +644,11 @@ export interface ChunkResponse {
    * Null when the server closed the stream without sending one.
    */
   finishReason?: string | null;
+  /**
+   * Time in milliseconds from request dispatch to the first text or tool-call
+   * delta, reported by the OpenAI backend on the final chunk.
+   */
+  timeToFirstOutputChunk?: number;
 }
 
 export type TypedArray =
