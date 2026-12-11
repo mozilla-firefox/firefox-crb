@@ -2,6 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+/** @import { RemoteSettingsClient } from "resource://services-settings/RemoteSettingsClient.sys.mjs" */
 /** @import { RemoteSettingsSyncErrorReason } from "./Telemetry.sys.mjs" */
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
@@ -64,9 +65,6 @@ const NIMBUS_VALIDATION_PREF = "nimbus.validation.enabled";
 
 const SECURE_EXPERIMENTS_COLLECTION_ID = "nimbus-secure-experiments";
 
-const EXPERIMENTS_COLLECTION = "experiments";
-const SECURE_EXPERIMENTS_COLLECTION = "secureExperiments";
-
 const IS_MAIN_PROCESS =
   Services.appinfo.processType === Services.appinfo.PROCESS_TYPE_DEFAULT;
 
@@ -81,19 +79,26 @@ const SECURE_FEATURE_IDS = new Set([
   "newtabTrainhopAddonDeployment",
 ]);
 
-const RS_COLLECTION_OPTIONS = {
-  [EXPERIMENTS_COLLECTION]: {
+const CollectionKind = Object.freeze({
+  EXPERIMENTS: "experiments",
+  SECURE: "secureExperiments",
+});
+
+/** @typedef {typeof CollectionKind[keyof typeof CollectionKind]} CollectionKind */
+
+const RS_COLLECTION_OPTIONS = Object.freeze({
+  [CollectionKind.EXPERIMENTS]: {
     // None of these features can be present to accept an experiment from the
     // experiments collection.
     disallowedFeatureIds: SECURE_FEATURE_IDS,
   },
 
-  [SECURE_EXPERIMENTS_COLLECTION]: {
+  [CollectionKind.SECURE]: {
     // One of these features *must* be present to accept an experiment from the
     // secure experiments collection.
     requiredFeatureIds: SECURE_FEATURE_IDS,
   },
-};
+});
 
 const SCHEMAS = {
   get NimbusExperiment() {
@@ -252,21 +257,13 @@ export class RemoteSettingsExperimentLoader {
      */
     this._enabled = false;
 
-    this.remoteSettingsClients = {};
-    ChromeUtils.defineLazyGetter(
-      this.remoteSettingsClients,
-      EXPERIMENTS_COLLECTION,
-      () => {
-        return lazy.RemoteSettings(lazy.COLLECTION_ID);
-      }
-    );
-    ChromeUtils.defineLazyGetter(
-      this.remoteSettingsClients,
-      SECURE_EXPERIMENTS_COLLECTION,
-      () => {
-        return lazy.RemoteSettings(SECURE_EXPERIMENTS_COLLECTION_ID);
-      }
-    );
+    /** @type {Record<CollectionKind, RemoteSettingsClient>} */
+    this.remoteSettingsClients = XPCOMUtils.declareLazy({
+      [CollectionKind.EXPERIMENTS]: () =>
+        lazy.RemoteSettings(lazy.COLLECTION_ID),
+      [CollectionKind.SECURE]: () =>
+        lazy.RemoteSettings(SECURE_EXPERIMENTS_COLLECTION_ID),
+    });
 
     XPCOMUtils.defineLazyPreferenceGetter(
       this,
@@ -690,8 +687,8 @@ export class RemoteSettingsExperimentLoader {
         : null;
 
       for (const collectionKind of [
-        EXPERIMENTS_COLLECTION,
-        SECURE_EXPERIMENTS_COLLECTION,
+        CollectionKind.EXPERIMENTS,
+        CollectionKind.SECURE,
       ]) {
         const client = this.remoteSettingsClients[collectionKind];
         const collectionOptions = RS_COLLECTION_OPTIONS[collectionKind];
@@ -707,7 +704,7 @@ export class RemoteSettingsExperimentLoader {
         // empty, so we do not emit telemetry when that is the case.
         if (
           collection.recipes.length === 0 &&
-          collectionKind !== SECURE_EXPERIMENTS_COLLECTION
+          collectionKind !== CollectionKind.SECURE
         ) {
           lazy.NimbusTelemetry.recordRemoteSettingsSyncError(
             client.collectionName,
