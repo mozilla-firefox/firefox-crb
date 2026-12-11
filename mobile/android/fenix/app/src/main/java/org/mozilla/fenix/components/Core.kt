@@ -136,6 +136,7 @@ import org.mozilla.fenix.nimbus.BaselineFpp
 import org.mozilla.fenix.nimbus.FingerprintingProtection
 import org.mozilla.fenix.nimbus.FxNimbus
 import org.mozilla.fenix.perf.StrictModeManager
+import org.mozilla.fenix.pictureinpicture.FenixPictureInPictureSource
 import org.mozilla.fenix.pictureinpicture.PictureInPictureActivity
 import org.mozilla.fenix.settings.advanced.getSelectedLocale
 import org.mozilla.fenix.settings.downloads.DownloadLocationManager
@@ -459,7 +460,13 @@ class Core(
 
                 MediaSessionFeature(context, MediaSessionService::class.java, this).start()
                 if (context.components.settings.isPictureInPictureWindowAvailable) {
-                    PictureInPictureWindowFeature(context, this, PictureInPictureActivity::class.java).start()
+                    PictureInPictureWindowFeature(
+                            context = context,
+                            store = this,
+                            activityClass = PictureInPictureActivity::class.java,
+                            allowedSources = setOf(FenixPictureInPictureSource.AddressBar),
+                        )
+                        .start()
                 }
                 CarUxRestrictionsFeature(
                         applicationContext = context,
