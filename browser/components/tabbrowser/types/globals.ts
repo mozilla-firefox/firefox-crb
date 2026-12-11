@@ -6,6 +6,7 @@
 // every module an `@import` of its own.
 
 type TabMetricsContext = import("../TabMetrics.sys.mjs").TabMetricsContext;
+type TabGroupColor = import("../content/tabgroup.mjs").TabGroupColor;
 type TabGroupId = import("../../sessionstore/TabGroupState.sys.mjs").TabGroupId;
 type TabGroupStateData =
   import("../../sessionstore/TabGroupState.sys.mjs").TabGroupStateData;
