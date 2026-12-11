@@ -10,7 +10,6 @@
 # Target:        Python 2.5
 #
 import json
-import os
 import re
 import sys
 import urllib.parse
@@ -114,7 +113,7 @@ def download_file(url, path="", saveAs=None):
     f = urllib.request.urlopen(req)
     if path != "" and not Path(path).is_dir():
         try:
-            os.makedirs(path)
+            Path(path).mkdir(parents=True)
             print(f"INFO: directory {path} created")
         except Exception as e:
             print(f"ERROR: {str(e)}")

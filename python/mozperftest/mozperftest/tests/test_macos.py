@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-import os
 import platform
 import subprocess
 from pathlib import Path
@@ -16,7 +15,7 @@ def run_proc(*args, **kw):
     if args[0][1] == "attach":
         where = args[0][4]
         bindir = Path(where, "firefox.app", "Contents", "MacOS")
-        os.makedirs(str(bindir))
+        bindir.mkdir(parents=True)
         firefox_bin = bindir / "firefox"
         with firefox_bin.open("w") as f:
             f.write("OK")
