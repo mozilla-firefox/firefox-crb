@@ -135,6 +135,7 @@ ChromeUtils.defineLazyGetter(lazy, "gBrowserBundle", function () {
 const LATE_TASKS_IDLE_TIME_SEC = 20;
 // Time after we stop tracking startup crashes.
 const STARTUP_CRASHES_END_DELAY_MS = 30 * 1000;
+const RECEIVE_PUSH_MESSAGES_ARGUMENT = "receive-push-messages";
 
 /*
  * OS X has the concept of zero-window sessions and therefore ignores the
@@ -152,6 +153,9 @@ BrowserInitState.isLaunchOnLogin = false;
 // Whether this launch was initiated by a taskbar tab shortcut. A launch from
 // a taskbar tab shortcut will contain the "taskbar-tab" flag.
 BrowserInitState.isTaskbarTab = false;
+
+// Whether this launch was started with the "receive-push-messages" argument
+BrowserInitState.isReceivePushMessages = false;
 
 export function BrowserGlue() {
   XPCOMUtils.defineLazyServiceGetter(
@@ -335,6 +339,8 @@ BrowserGlue.prototype = {
           "os-autostart",
           false
         );
+        BrowserInitState.isReceivePushMessages =
+          subject.findFlag(RECEIVE_PUSH_MESSAGES_ARGUMENT, false) != -1;
         break;
       }
     }
@@ -550,7 +556,7 @@ BrowserGlue.prototype = {
       }
 
       // Don't display the blank window with the --receive-push-messages argument
-      if (cmdLine.findFlag("receive-push-messages", false) != -1) {
+      if (cmdLine.findFlag(RECEIVE_PUSH_MESSAGES_ARGUMENT, false) != -1) {
         return false;
       }
 

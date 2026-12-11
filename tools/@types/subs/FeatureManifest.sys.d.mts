@@ -962,6 +962,14 @@ export const FeatureManifest: {
                 };
                 description: string;
             };
+            markCleanAfterReceivePushMessages: {
+                type: string;
+                setPref: {
+                    branch: string;
+                    pref: string;
+                };
+                description: string;
+            };
         };
     };
     firefoxBridge: {

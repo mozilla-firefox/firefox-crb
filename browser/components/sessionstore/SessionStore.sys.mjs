@@ -336,6 +336,7 @@ const lazy = XPCOMUtils.declareLazy({
   AIWindow:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
   AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
+  BrowserInitState: "moz-src:///browser/components/BrowserGlue.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   DevToolsShim: "chrome://devtools-startup/content/DevToolsShim.sys.mjs",
   E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
@@ -1206,6 +1207,24 @@ class _SessionStore {
     // save all data for session resuming
     if (this.#sessionInitialized) {
       lazy.SessionSaver.run();
+    } else if (lazy.BrowserInitState.isReceivePushMessages) {
+      // With --receive-push-messages no window opens, so the session file is
+      // unchanged. Mark the final write as complete so the next startup
+      // doesn't detect a crash, unless the previous session crashed or we
+      // can't tell yet (previousSessionCrashed is null)
+      let previousSessionCrashed = lazy.SessionStartup.previousSessionCrashed;
+      if (
+        previousSessionCrashed === false &&
+        Services.prefs.getBoolPref(
+          "browser.sessionstore.markCleanAfterReceivePushMessages",
+          false
+        )
+      ) {
+        Services.obs.notifyObservers(
+          null,
+          "sessionstore-final-state-write-complete"
+        );
+      }
     }
 
     // clear out priority queue in case it's still holding refs
