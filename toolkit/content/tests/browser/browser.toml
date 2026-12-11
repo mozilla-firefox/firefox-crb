@@ -28,9 +28,6 @@ support-files = [
 ["browser_about_glean.js"]
 
 ["browser_about_logging.js"]
-skip-if = [
-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && tsan", # Bug 1804081 # Bug 1869961
-]
 support-files = ["browser_about_logging_server.sjs"]
 
 ["browser_about_networking.js"]

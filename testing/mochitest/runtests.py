@@ -2237,10 +2237,9 @@ toolbar#nav-bar {
         # defaults minus `stackwalk` and `fileioall` (both too expensive),
         # plus `ipcmessages` and `memory` so IPC and memory tracks show up.
         #
-        # The profiler is left disabled under ThreadSanitizer, where it causes
-        # too many failures, and on Android, where profiles are not yet
+        # The profiler is left disabled on Android, where profiles are not yet
         # transferred from the device to the host.
-        if not mozinfo.info["tsan"] and mozinfo.info["os"] != "android":
+        if mozinfo.info["os"] != "android":
             browserEnv.setdefault("MOZ_PROFILER_STARTUP", "1")
             browserEnv.setdefault(
                 "MOZ_PROFILER_STARTUP_FEATURES",

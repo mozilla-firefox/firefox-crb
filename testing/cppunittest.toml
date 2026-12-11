@@ -16,9 +16,6 @@ run-if = [
 ["TestAtomics"]
 
 ["TestBaseProfiler"]
-skip-if = [
-  "tsan", # Bug 1804081
-]
 
 ["TestBinarySearch"]
 

@@ -3,9 +3,6 @@ support-files = [
   "../shared-head.js",
   "head.js",
 ]
-skip-if = [
-  "tsan", # Bug 1804081 - TSan times out on pretty much all of these tests
-]
 
 ["browser_test_feature_ipcmessages.js"]
 support-files = ["simple.html"]
