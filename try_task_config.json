@@ -1,0 +1,10 @@
+{
+    "parameters": {
+        "base_rev": "98c13f22ed4f055a0e2ab9b80bc7debc1a2d9d68",
+        "enable_always_target": false,
+        "optimize_target_tasks": true,
+        "phabricator_diff": "PHID-HMBT-xyrxozm3d4377gtdku6e",
+        "target_tasks_method": "codereview"
+    },
+    "version": 2
+}
