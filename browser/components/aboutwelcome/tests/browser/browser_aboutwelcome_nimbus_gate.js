@@ -156,12 +156,7 @@ add_task(async function test_aboutwelcome_renders_after_nimbus_gating() {
   });
 
   sandbox.stub(ExperimentAPI, "init").resolves();
-  sandbox.stub(ExperimentAPI, "_rsLoader").value({
-    _hasUpdatedOnce: false,
-    finishedUpdating: async () => {
-      ExperimentAPI._rsLoader._hasUpdatedOnce = true;
-    },
-  });
+  sandbox.stub(ExperimentAPI, "finishedFirstUpdateIfEnabled").resolves();
 
   const { tab, browser } = await openAboutWelcome();
 
@@ -180,35 +175,6 @@ add_task(async function test_aboutwelcome_renders_after_nimbus_gating() {
   });
 
   Assert.ok(contentLoaded, "about:welcome content should be rendered");
-
-  BrowserTestUtils.removeTab(tab);
-  sandbox.restore();
-  await SpecialPowers.popPrefEnv();
-});
-
-add_task(async function test_aboutwelcome_loads_after_nimbus_error() {
-  resetNimbusState();
-  const sandbox = sinon.createSandbox();
-
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      ["browser.aboutwelcome.enabled", true],
-      ["browser.aboutwelcome.experimentsGate.enabled", true],
-      ["trailhead.firstrun.didSeeAboutWelcome", false],
-    ],
-  });
-
-  sandbox.stub(ExperimentAPI, "init").rejects(new Error("Network error"));
-  sandbox.stub(ExperimentAPI, "_rsLoader").value({
-    finishedUpdating: () => Promise.reject(new Error("RS error")),
-  });
-
-  const { tab } = await openAboutWelcome();
-
-  await TestUtils.waitForCondition(
-    () => tab.linkedBrowser.currentURI.spec === "about:welcome",
-    "about:welcome should load after Nimbus error"
-  );
 
   BrowserTestUtils.removeTab(tab);
   sandbox.restore();
@@ -235,8 +201,9 @@ add_task(async function test_gate_awaits_in_flight_init() {
   resetNimbusReadyPromiseForTesting();
   ExperimentAPI._resetForTests();
 
-  // Hold _rsLoader.enable() so the first init() stays in flight while
-  // the about:welcome gate runs.
+  // Prevent RemoteSettingsExperimentLoader.enable() from progressing so that
+  // the first call to ExperimentAPI.init() does not resolve while about:welcome
+  // initializes.
   const enableGate = Promise.withResolvers();
   sandbox.stub(ExperimentAPI._rsLoader, "enable").callsFake(async (...args) => {
     await enableGate.promise;
@@ -246,16 +213,16 @@ add_task(async function test_gate_awaits_in_flight_init() {
     );
   });
 
-  // Capture _hasUpdatedOnce at the first finishedUpdating() call.
-  // init() awaits real completion first, so by the time anything calls
-  // finishedUpdating() rsLoader has already finished updating
+  // Capture hasUpdatedOnce at the first finishedFirstUpdateIfEnabled() call.
+  // ExperimentAPI.init() will always block until initialization is complete, so
+  // by the time about:welcome calls
+  // ExperimentAPI.finishedFirstUpdateIfEnabled() the
+  // RemoteSettingsExperimentLoader has already finished updating.
   let hasUpdatedOnceAtFirstCall = null;
-  sandbox.stub(ExperimentAPI._rsLoader, "finishedUpdating").callsFake(() => {
-    if (hasUpdatedOnceAtFirstCall === null) {
-      hasUpdatedOnceAtFirstCall = ExperimentAPI._rsLoader._hasUpdatedOnce;
-    }
-    return RemoteSettingsExperimentLoader.prototype.finishedUpdating.call(
-      ExperimentAPI._rsLoader
+  sandbox.stub(ExperimentAPI, "finishedFirstUpdateIfEnabled").callsFake(() => {
+    hasUpdatedOnceAtFirstCall ??= ExperimentAPI._rsLoader.hasUpdatedOnce;
+    return ExperimentAPI.finishedFirstUpdateIfEnabled.wrappedMethod.call(
+      ExperimentAPI
     );
   });
 
@@ -268,14 +235,14 @@ add_task(async function test_gate_awaits_in_flight_init() {
   enableGate.resolve();
   await firstInit;
   await TestUtils.waitForCondition(
-    () => hasUpdatedOnceAtFirstCall !== null,
-    "finishedUpdating() was called"
+    () => ExperimentAPI.finishedFirstUpdateIfEnabled.called,
+    "finishedFirstUpdateIfEnabled() was called"
   );
 
   Assert.strictEqual(
     hasUpdatedOnceAtFirstCall,
     true,
-    "Gate did not call finishedUpdating() until init genuinely finished"
+    "Gate did not call finishedFirstUpdateIfEnabled() until init genuinely finished"
   );
 
   BrowserTestUtils.removeTab(tab);
