@@ -43,6 +43,9 @@ user_pref("network.trr.ddr.enabled", false);
 // override that endpoint to a local address where nothing speaks HTTP/3, and
 // the attempt only ends when the request times out.
 user_pref("network.trr.allow_default_http3_first", false);
+// The connectivity checks resolve public names with the system resolver. When
+// it stalls, a lookup still pending at shutdown leaks the DNS resolver.
+user_pref("network.connectivity-service.enabled", false);
 // disable infobar for tests
 user_pref("browser.search.removeEngineInfobar.enabled", false);
 // We do not wish to display datareporting policy notifications as it might
