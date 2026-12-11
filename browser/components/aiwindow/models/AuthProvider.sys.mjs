@@ -13,6 +13,8 @@ const PREF_TOU_CONSENT_TIME = "browser.smartwindow.tos.consentTime";
 const lazy = XPCOMUtils.declareLazy({
   hasAIWindowToUConsent: {
     pref: PREF_TOU_CONSENT_TIME,
+    onUpdate: () =>
+      AuthProvider.dispatchEvent(new Event("AuthProvider:ToUConsentChanged")),
   },
   log: () =>
     console.createInstance({
@@ -27,6 +29,9 @@ const lazy = XPCOMUtils.declareLazy({
  *
  * @fires AuthProviderSingleton#"AuthProvider:Logout"
  *  When the user signs out of their account.
+ * @fires AuthProviderSingleton#"AuthProvider:ToUConsentChanged"
+ *  When the Terms of Use consent is recorded or cleared, once hasToUConsent
+ *  has been read.
  * @fires AuthProviderSingleton#"AuthProvider:ImplChanged"
  *  When an impl is set. detail: { providerName }
  * @fires AuthProviderSingleton#"AuthProvider:ImplSwitched"
@@ -139,6 +144,16 @@ class AuthProviderSingleton extends EventTarget {
   async isSignedIn() {
     const impl = await this.#selector.getImpl();
     return impl.isSignedIn();
+  }
+
+  /**
+   * Whether the user is signed in, from state known without waiting. False
+   * until a backend has been chosen.
+   *
+   * @returns {boolean}
+   */
+  get signedIn() {
+    return !!this.#selector.currentImpl?.signedIn;
   }
 
   /**
