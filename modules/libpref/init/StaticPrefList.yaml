@@ -17295,7 +17295,7 @@
 # to disable the black-hole detector.
 - name: network.http.http3.max_pto
   type: RelaxedAtomicUint32
-  value: 0
+  value: 7
   mirror: always
   rust: true
 
