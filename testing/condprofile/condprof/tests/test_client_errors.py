@@ -187,11 +187,11 @@ def test_get_profile_onerror_cannot_remove(tmp_path, monkeypatch):
     _serve(re.compile(client.ROOT_URL + "/.*"), path.read_bytes())
     removed = []
 
-    def remove(path):
-        removed.append(path)
+    def unlink(self, missing_ok=False):
+        removed.append(str(self))
         raise OSError("locked")
 
-    monkeypatch.setattr(client.os, "remove", remove)
+    monkeypatch.setattr(client.Path, "unlink", unlink)
     with pytest.raises(client.ProfileNotFoundError):
         client.get_profile(str(tmp_path / "target"), "linux64", "settled", retries=1)
     cached = str(tmp_path / "cache" / "profile-linux64-settled-default.tgz")
