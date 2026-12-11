@@ -100,6 +100,7 @@ SAP names can be:
 > - `private-newtab-searchbar` Used when searching from the
 >   about:privatebrowsing search bar.
 > - `searchbar`
+> - `smart_actions` Used when searching from the smart actions toolbar.
 > - `smartbar` Used when searching from Smart Window.
 > - `smartwindow_assistant` Used when searching from Smart Window assistant.
 > - `system`
@@ -130,6 +131,7 @@ Possible SAPs are:
 > - `private_newtab_searchbar` Used when searching from the
 >   about:privatebrowsing search bar.
 > - `searchbar`
+> - `smart_actions` Used when searching from the smart actions toolbar.
 > - `smartbar` Used when searching from Smart Window.
 > - `smartwindow_assistant` Used when searching from Smart Window assistant.
 > - `system` Indicates a search from the command line.
