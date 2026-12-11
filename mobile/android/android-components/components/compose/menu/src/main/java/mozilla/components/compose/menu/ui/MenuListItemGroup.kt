@@ -60,6 +60,7 @@ internal fun ListMenuItemsGroup(
                         actionButton = it.actionButton,
                         trailingIcon = it.trailingIcon,
                         state = it.state,
+                        enabled = it.enabled,
                         onClickEvent = it.onClickEvent,
                         onShownEvent = it.onShownEvent,
                         onInteraction = onClick,

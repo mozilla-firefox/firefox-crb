@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -82,6 +83,16 @@ class ExpandableHeaderItemTest {
         composeTestRule.mainClock.advanceTimeBy(FEW_FRAMES_MS)
 
         assertEquals(listOf<String?>(FIRST_STATE), focusedNodes)
+    }
+
+    @Test
+    fun `GIVEN a sub-item that is not enabled WHEN the header is expanded THEN it is announced as disabled`() {
+        composeTestRule.setContent { Header(hideOnExpand = false, firstEnabled = false) }
+
+        composeTestRule.onNodeWithText(HEADER).performClick()
+        composeTestRule.mainClock.advanceTimeBy(ANIMATION_TIME_MS)
+
+        composeTestRule.onNodeWithText(FIRST).assertIsNotEnabled()
     }
 
     @Test
@@ -193,7 +204,11 @@ class ExpandableHeaderItemTest {
     }
 
     @Composable
-    private fun Header(hideOnExpand: Boolean, firstState: MenuItemState = MenuItemState.DEFAULT) {
+    private fun Header(
+        hideOnExpand: Boolean,
+        firstState: MenuItemState = MenuItemState.DEFAULT,
+        firstEnabled: Boolean = true,
+    ) {
         view = LocalView.current
         AcornTheme {
             ExpandableHeaderItem(
@@ -205,6 +220,7 @@ class ExpandableHeaderItemTest {
                             role = Role.Switch,
                             badge = MenuItemBadge(Text.String(FIRST_STATE)),
                             state = firstState,
+                            enabled = firstEnabled,
                         ),
                         StandardMenuItem(title = MenuItemTitle(Text.String(SECOND))),
                     ),

@@ -156,9 +156,9 @@ class VpnMenuItemProvider(
             state =
                 when (status) {
                     IPProtectionStatus.Enabled -> MenuItemState.ACTIVE
-                    IPProtectionStatus.DataLimitReached -> MenuItemState.DISABLED
                     else -> MenuItemState.DEFAULT
                 },
+            enabled = status != IPProtectionStatus.DataLimitReached,
         )
 
     companion object {

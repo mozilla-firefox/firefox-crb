@@ -168,14 +168,16 @@ internal fun MenuListItemIcon(
 }
 
 /**
- * Make this clickable, and long-clickable if there is a [onLongClickEvent], as long as the menu item is not disabled.
- * Without events to dispatch, or for a disabled item, this is left as it is.
+ * Make this clickable, and long-clickable if there is a [onLongClickEvent], as long as [enabled] is true and [state] is
+ * not [MenuItemState.DISABLED]. Without events to dispatch this is left as it is, and when [enabled] is false or
+ * [state] is [MenuItemState.DISABLED] it only gets the semantics of a disabled item.
  *
  * @param state The [MenuItemState] of the menu item.
  * @param role The [Role] of the menu item.
  * @param onClickEvent The [MenuEvent] to dispatch when the menu item is clicked.
  * @param onLongClickEvent The [MenuEvent] to dispatch when the menu item is long-clicked.
  * @param onInteraction The callback to invoke when the menu item is interacted with.
+ * @param enabled Whether the menu item can be clicked.
  */
 @Composable
 internal fun Modifier.menuItemClickableBehavior(
@@ -184,11 +186,13 @@ internal fun Modifier.menuItemClickableBehavior(
     onClickEvent: MenuEvent?,
     onLongClickEvent: MenuEvent?,
     onInteraction: (MenuEvent) -> Unit,
+    enabled: Boolean = true,
 ): Modifier {
     val haptic = LocalHapticFeedback.current
+    val disabled = !enabled || state == DISABLED
     return if (onLongClickEvent != null) {
         this.combinedClickable(
-            enabled = state != DISABLED,
+            enabled = !disabled,
             onClick = { onClickEvent?.let { onInteraction(it) } },
             onLongClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -196,12 +200,12 @@ internal fun Modifier.menuItemClickableBehavior(
             },
             role = role,
         )
-    } else if (onClickEvent != null && state != DISABLED) {
+    } else if (onClickEvent != null && !disabled) {
         this.clickable(
             onClick = { onInteraction(onClickEvent) },
             role = role,
         )
-    } else if (state == DISABLED) {
+    } else if (disabled) {
         this.semantics {
             disabled()
             if (onClickEvent != null) {

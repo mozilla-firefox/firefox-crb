@@ -4,6 +4,7 @@
 
 package mozilla.components.compose.menu.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -81,10 +82,11 @@ class MenuListItemTest {
     }
 
     @Test
-    fun `GIVEN a disabled item with a click event WHEN clicking it THEN dispatch nothing`() {
-        setItem(onClickEvent = Clicked, state = MenuItemState.DISABLED)
+    fun `GIVEN items disabled by state and by not being enabled WHEN clicking them THEN dispatch nothing`() {
+        setDisabledItems(role = Role.Button)
 
         composeTestRule.onNodeWithText(TITLE).assertHasNoClickAction().performClick()
+        composeTestRule.onNodeWithText(NOT_ENABLED_TITLE).assertHasNoClickAction().performClick()
 
         assertTrue(events.isEmpty())
     }
@@ -104,13 +106,15 @@ class MenuListItemTest {
     }
 
     @Test
-    fun `GIVEN a disabled switch WHEN reading it THEN announce it as a disabled switch`() {
-        setItem(onClickEvent = Clicked, role = Role.Switch, state = MenuItemState.DISABLED)
+    fun `GIVEN switches disabled by state and by not being enabled WHEN reading them THEN announce disabled switches`() {
+        setDisabledItems(role = Role.Switch)
 
-        composeTestRule
-            .onNodeWithText(TITLE)
-            .assertIsNotEnabled()
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+        listOf(TITLE, NOT_ENABLED_TITLE).forEach {
+            composeTestRule
+                .onNodeWithText(it)
+                .assertIsNotEnabled()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+        }
     }
 
     @Test
@@ -186,10 +190,36 @@ class MenuListItemTest {
         }
     }
 
+    private fun setDisabledItems(role: Role) {
+        composeTestRule.setContent {
+            AcornTheme {
+                Column {
+                    MenuListItem(
+                        title = MenuItemTitle(Text.String(TITLE)),
+                        onClickEvent = Clicked,
+                        onInteraction = { events += it },
+                        contentDescription = null,
+                        role = role,
+                        state = MenuItemState.DISABLED,
+                    )
+                    MenuListItem(
+                        title = MenuItemTitle(Text.String(NOT_ENABLED_TITLE)),
+                        onClickEvent = Clicked,
+                        onInteraction = { events += it },
+                        contentDescription = null,
+                        role = role,
+                        enabled = false,
+                    )
+                }
+            }
+        }
+    }
+
     private data object Clicked : MenuEvent
 
     private companion object {
         const val TITLE = "Item"
+        const val NOT_ENABLED_TITLE = "Not enabled item"
         const val STATE_ON = "On"
         const val STATE_OFF = "Off"
     }

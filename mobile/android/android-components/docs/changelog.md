@@ -35,6 +35,8 @@ permalink: /changelog/
   * ⚠️ **Breaking change**: Renamed `HttpURLConnectionClient` to `HttpUrlConnectionClient`, following the Kotlin naming convention for acronyms. [Bug 2099034](https://bugzilla.mozilla.org/show_bug.cgi?id=2099034)
 * **support-utils**
   * ⚠️ **Breaking change**: Renamed `URLStringUtils`, `WebURLFinder` and `CreditCardIIN` to `UrlStringUtils`, `WebUrlFinder` and `CreditCardIin`, following the Kotlin naming convention for acronyms. [Bug 2099034](https://bugzilla.mozilla.org/show_bug.cgi?id=2099034)
+* **compose-menu**
+  * 🆕 Added `StandardMenuItem.enabled`, which makes a list or expandable menu item unclickable and announced as disabled by screen readers while its colors still follow `state`; grid cells ignore it. [Bug 2088963](https://bugzilla.mozilla.org/show_bug.cgi?id=2088963)
 
 # 163.0
 * **compose-base**

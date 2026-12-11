@@ -161,6 +161,7 @@ fun ExpandableHeaderItem(
                 actionButton = item.actionButton,
                 trailingIcon = item.trailingIcon,
                 state = item.state,
+                enabled = item.enabled,
                 onClickEvent = item.onClickEvent,
                 onShownEvent = item.onShownEvent,
                 onInteraction = onInteraction,
