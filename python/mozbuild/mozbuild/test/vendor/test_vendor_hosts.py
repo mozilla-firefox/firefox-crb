@@ -51,11 +51,10 @@ def test_git_retries_while_the_host_is_unavailable(sleeps):
 def test_git_gives_up_when_the_host_stays_unavailable(sleeps):
     run = git_results(*[UNAVAILABLE] * 5)
     with mock.patch.object(host_base.subprocess, "run", run):
-        with pytest.raises(subprocess.CalledProcessError) as error:
+        with pytest.raises(host_base.UpstreamUnavailableError, match="error: 503"):
             host_base.run_git_with_retries(["git", "fetch", "https://gitlab.example/"])
 
     assert run.call_count == 5
-    assert "returned error: 503" in error.value.stderr
 
 
 def test_git_does_not_retry_what_does_not_exist(sleeps):
@@ -145,7 +144,10 @@ def test_json_gives_up_when_the_response_stays_wrong(sleeps):
     gitlab = host(GitLabHost)
     gitlab.session.get = http_responses(*[(200, ERROR_PAGE)] * 5)
 
-    with pytest.raises(ValueError, match="didn't return JSON: .*Service briefly"):
+    with pytest.raises(
+        host_base.UpstreamUnavailableError,
+        match="didn't return JSON: .*Service briefly",
+    ):
         gitlab.upstream_commit("abc123")
     assert gitlab.session.get.call_count == 5
 
@@ -168,6 +170,40 @@ def test_googlesource_json_with_its_prefix(sleeps):
 
     assert googlesource.upstream_commit("abc123") == ("abc123", "Tue Dec 08")
     sleeps.assert_not_called()
+
+
+def http_error(status):
+    response = requests.Response()
+    response.status_code = status
+    return requests.HTTPError(response=response)
+
+
+@pytest.mark.parametrize(
+    "error,unavailable",
+    [
+        (host_base.UpstreamUnavailableError("gone"), True),
+        (requests.exceptions.ConnectionError(), True),
+        (requests.exceptions.Timeout(), True),
+        (requests.exceptions.RetryError(), True),
+        (requests.exceptions.ChunkedEncodingError(), True),
+        (http_error(503), True),
+        (http_error(429), True),
+        (http_error(404), False),
+        (subprocess.CalledProcessError(128, ["git"]), False),
+        (ValueError("not JSON"), False),
+    ],
+)
+def test_is_upstream_unavailable(error, unavailable):
+    assert host_base.is_upstream_unavailable(error) == unavailable
+
+    # Also when a network error caused it
+    try:
+        try:
+            raise error
+        except Exception as e:
+            raise RuntimeError("Could not fetch the source") from e
+    except RuntimeError as wrapped:
+        assert host_base.is_upstream_unavailable(wrapped) == unavailable
 
 
 if __name__ == "__main__":

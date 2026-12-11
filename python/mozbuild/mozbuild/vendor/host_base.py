@@ -25,6 +25,36 @@ class TagNotFound(Exception):
     """No matching tag was found in the upstream repository."""
 
 
+class UpstreamUnavailableError(Exception):
+    """The upstream host failed or couldn't be reached, even after retrying, so
+    trying again later may work."""
+
+
+def is_upstream_unavailable(error):
+    """Whether error, or an error it was raised from, means the upstream host failed or
+    couldn't be reached."""
+    while error is not None:
+        if isinstance(
+            error,
+            (
+                UpstreamUnavailableError,
+                requests.exceptions.ConnectionError,
+                requests.exceptions.Timeout,
+                requests.exceptions.RetryError,
+                requests.exceptions.ChunkedEncodingError,
+            ),
+        ):
+            return True
+        if (
+            isinstance(error, requests.exceptions.HTTPError)
+            and error.response is not None
+            and (error.response.status_code == 429 or error.response.status_code >= 500)
+        ):
+            return True
+        error = error.__cause__
+    return False
+
+
 # git's errors for an upstream host that failed or couldn't be reached, rather than
 # for something that doesn't exist there
 GIT_TRANSIENT_ERROR = re.compile(
@@ -49,7 +79,8 @@ def run_git_with_retries(args, cwd=None, before_retry=None):
     """Run a git command that talks to the upstream host, such as a fetch, and retry
     it when it fails because the host briefly failed or couldn't be reached.
     before_retry, if given, is called before each retry. Raises CalledProcessError,
-    with git's output, if it still fails."""
+    with git's output, if it fails for another reason, or UpstreamUnavailableError if
+    the host is still unavailable."""
     for delay in NETWORK_RETRY_DELAYS + (None,):
         result = subprocess.run(
             args, cwd=cwd, capture_output=True, text=True, errors="replace", check=False
@@ -57,15 +88,21 @@ def run_git_with_retries(args, cwd=None, before_retry=None):
         if result.returncode == 0:
             return result
         sys.stderr.write(result.stderr)
-        if delay is None or not GIT_TRANSIENT_ERROR.search(result.stderr):
+        transient = GIT_TRANSIENT_ERROR.search(result.stderr)
+        if delay is None or not transient:
             break
         print(f"Retrying `{' '.join(args)}` in {delay} seconds.", file=sys.stderr)
         time.sleep(delay)
         if before_retry:
             before_retry()
-    raise subprocess.CalledProcessError(
+    error = subprocess.CalledProcessError(
         result.returncode, args, result.stdout, result.stderr
     )
+    if transient:
+        raise UpstreamUnavailableError(
+            f"`{' '.join(args)}` failed: {transient.group(0)}"
+        ) from error
+    raise error
 
 
 class BaseHost:
@@ -99,7 +136,7 @@ class BaseHost:
                 file=sys.stderr,
             )
             time.sleep(delay)
-        raise ValueError(
+        raise UpstreamUnavailableError(
             f"{url} didn't return JSON: {response.text[:200]!r}"
         ) from error
 
