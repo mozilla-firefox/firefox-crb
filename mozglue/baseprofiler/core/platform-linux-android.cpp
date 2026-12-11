@@ -278,11 +278,6 @@ Sampler::Sampler(PSLockRef aLock) : mMyPid(profiler_current_process_id()) {
   EHABIStackWalkInit();
 #endif
 
-  // NOTE: We don't initialize LUL here, instead initializing it in
-  // SamplerThread's constructor. This is because with the
-  // profiler_suspend_and_sample_thread entry point, we want to be able to
-  // sample without waiting for LUL to be initialized.
-
   // Request profiling signals.
   struct sigaction sa;
   sa.sa_sigaction = SigprofHandler;

@@ -30,7 +30,6 @@ sandbox
 
 The following areas still need documentation:
 
-- LUL
 - Registering Threads
 - Samples and Stack Walking
 - Triggering Gecko Profiles in Automation

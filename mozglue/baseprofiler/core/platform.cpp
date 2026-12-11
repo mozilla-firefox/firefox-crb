@@ -100,9 +100,8 @@
 #endif
 
 // We can only stackwalk without expensive initialization on platforms which
-// support FramePointerStackWalk or MozStackWalk. LUL Stackwalking requires
-// initializing LUL, and EHABIStackWalk requires initializing EHABI, both of
-// which can be expensive.
+// support FramePointerStackWalk or MozStackWalk. EHABIStackWalk requires
+// initializing EHABI, which can be expensive.
 #if defined(USE_FRAME_POINTER_STACK_WALK) || defined(USE_MOZ_STACK_WALK)
 #  define HAVE_FASTINIT_NATIVE_UNWIND
 #endif
@@ -1401,11 +1400,9 @@ static void DoNativeBacktrace(PSLockRef aLock,
                               const RegisteredThread& aRegisteredThread,
                               const Registers& aRegs,
                               NativeStack& aNativeStack) {
-  // This method determines which stackwalker is used for periodic and
-  // synchronous samples. (Backtrace samples are treated differently, see
-  // profiler_suspend_and_sample_thread() for details). The only part of the
-  // ordering that matters is that LUL must precede FRAME_POINTER, because on
-  // Linux they can both be present.
+// This method determines which stackwalker is used for periodic and
+// synchronous samples. (Backtrace samples are treated differently, see
+// profiler_suspend_and_sample_thread() for details).
 #  if defined(USE_EHABI_STACKWALK)
   DoEHABIBacktrace(aLock, aRegisteredThread, aRegs, aNativeStack);
 #  elif defined(USE_FRAME_POINTER_STACK_WALK)
@@ -1919,9 +1916,6 @@ static void PrintUsage() {
       "  *Note* This will add a significant pause when gathering data, and\n"
       "  is intended mainly for local development.\n"
       "\n"
-      "  MOZ_PROFILER_LUL_TEST\n"
-      "  If set to any value, runs LUL unit tests at startup.\n"
-      "\n"
       "  This platform %s native unwinding.\n"
       "\n",
 #if defined(HAVE_NATIVE_UNWIND)
@@ -2204,17 +2198,6 @@ void SamplerThread::Run() {
           }
         }
 
-#if defined(USE_LUL_STACKWALK)
-        // The LUL unwind object accumulates frame statistics. Periodically we
-        // should poke it to give it a chance to print those statistics.  This
-        // involves doing I/O (fprintf, __android_log_print, etc.) and so
-        // can't safely be done from the critical section inside
-        // SuspendAndSampleAndResumeThread, which is why it is done here.
-        lul::LUL* lul = CorePS::Lul(lock);
-        if (lul) {
-          lul->MaybeShowStats();
-        }
-#endif
         TimeStamp threadsSampled = TimeStamp::Now();
 
         {

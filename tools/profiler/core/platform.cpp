@@ -224,39 +224,9 @@ BOOL WINAPI GetThreadInformation(
 #  include "EHABIStackWalk.h"
 #endif
 
-// Linux/BSD builds without the framehop-based unwinder use LUL, which uses
-// DWARF info to unwind stacks. LUL reads all unwind info when the profiler
-// starts, which is slow.
-#if (defined(GP_PLAT_amd64_linux) || defined(GP_PLAT_x86_linux) ||           \
-     defined(GP_PLAT_amd64_android) || defined(GP_PLAT_x86_android) ||       \
-     defined(GP_PLAT_mips64_linux) || defined(GP_PLAT_arm64_linux) ||        \
-     defined(GP_PLAT_arm64_android) || defined(GP_PLAT_amd64_freebsd) ||     \
-     defined(GP_PLAT_arm64_freebsd) || defined(GP_PLAT_loongarch64_linux) || \
-     defined(GP_PLAT_riscv64_linux)) &&                                      \
-    !defined(MOZ_GECKO_PROFILER_UNWIND)
-#  define HAVE_NATIVE_UNWIND
-#  define USE_LUL_STACKWALK
-#  include "lul/LulMain.h"
-#  include "lul/platform-linux-lul.h"
-
-// On linux we use LUL for periodic samples and synchronous samples, but we use
-// FramePointerStackWalk for backtrace samples when MOZ_PROFILING is enabled.
-// (See the comment at the top of the file for a definition of
-// periodic/synchronous/backtrace.).
-//
-// FramePointerStackWalk can produce incomplete stacks when the current entry is
-// in a shared library without framepointers, however LUL can take a long time
-// to initialize, which is undesirable for consumers of
-// profiler_suspend_and_sample_thread like the Background Hang Reporter.
-#  if defined(MOZ_PROFILING)
-#    define USE_FRAME_POINTER_STACK_WALK
-#  endif
-#endif
-
 // We can only stackwalk without expensive initialization on platforms which
-// support FramePointerStackWalk or MozStackWalk. LUL Stackwalking requires
-// initializing LUL, and EHABIStackWalk requires initializing EHABI, both of
-// which can be expensive.
+// support FramePointerStackWalk or MozStackWalk. EHABIStackWalk requires
+// initializing EHABI, which can be expensive.
 #if defined(USE_FRAME_POINTER_STACK_WALK) || defined(USE_MOZ_STACK_WALK)
 #  define HAVE_FASTINIT_NATIVE_UNWIND
 #endif
@@ -859,10 +829,6 @@ class CorePS {
         ,
         mAsyncSignalControlThread(nullptr)
 #endif
-#ifdef USE_LUL_STACKWALK
-        ,
-        mLul(nullptr)
-#endif
   {
     MOZ_ASSERT(NS_IsMainThread(),
                "CorePS must be created from the main thread");
@@ -871,9 +837,6 @@ class CorePS {
   ~CorePS() {
 #if defined(GECKO_PROFILER_ASYNC_POSIX_SIGNAL_CONTROL)
     delete mAsyncSignalControlThread;
-#endif
-#ifdef USE_LUL_STACKWALK
-    delete sInstance->mLul;
 #endif
     delete mMaybeBandwidthCounter;
   }
@@ -896,7 +859,7 @@ class CorePS {
   static bool Exists() { return !!sInstance; }
 
   static void AddSizeOf(PSLockRef, MallocSizeOf aMallocSizeOf,
-                        size_t& aProfSize, size_t& aLulSize) {
+                        size_t& aProfSize) {
     MOZ_ASSERT(sInstance);
 
     aProfSize += aMallocSizeOf(sInstance);
@@ -917,12 +880,6 @@ class CorePS {
     // - CorePS::mRegisteredPages itself (its elements' children are
     // measured above)
     // - CorePS::mCounters (non-owning pointers, measured by their owners)
-
-#if defined(USE_LUL_STACKWALK)
-    if (lul::LUL* lulPtr = sInstance->mLul; lulPtr) {
-      aLulSize += lulPtr->SizeOfIncludingThis(aMallocSizeOf);
-    }
-#endif
   }
 
   // No PSLockRef is needed for this field because it's immutable.
@@ -1030,18 +987,6 @@ class CorePS {
     }
   }
 
-#ifdef USE_LUL_STACKWALK
-  static lul::LUL* Lul() {
-    MOZ_RELEASE_ASSERT(sInstance);
-    return sInstance->mLul;
-  }
-  static void SetLul(UniquePtr<lul::LUL> aLul) {
-    MOZ_RELEASE_ASSERT(sInstance);
-    MOZ_RELEASE_ASSERT(
-        sInstance->mLul.compareExchange(nullptr, aLul.release()));
-  }
-#endif
-
   PS_GET_AND_SET(const nsACString&, ProcessName)
   PS_GET_AND_SET(const nsACString&, ETLDplus1)
 #if !defined(XP_WIN)
@@ -1122,12 +1067,6 @@ class CorePS {
 #if defined(GECKO_PROFILER_ASYNC_POSIX_SIGNAL_CONTROL)
   // Background thread for communicating with async signal handlers
   AsyncSignalControlThread* mAsyncSignalControlThread;
-#endif
-
-#ifdef USE_LUL_STACKWALK
-  // LUL's state. Null prior to the first activation, non-null thereafter.
-  // Owned by this CorePS.
-  mozilla::Atomic<lul::LUL*> mLul;
 #endif
 
   // Process name, provided by child process initialization code.
@@ -2912,148 +2851,6 @@ static void DoEHABIBacktrace(
 }
 #endif
 
-#ifdef USE_LUL_STACKWALK
-
-static void DoLULBacktrace(
-    const ThreadRegistration::UnlockedReaderAndAtomicRWOnThread& aThreadData,
-    const Registers& aRegs, NativeStack& aNativeStack,
-    StackWalkControl* aStackWalkControlIfSupported) {
-  // WARNING: this function runs within the profiler's "critical section".
-  // WARNING: this function might be called while the profiler is inactive, and
-  //          cannot rely on ActivePS.
-
-  (void)aStackWalkControlIfSupported;  // TODO: Implement.
-
-  const mcontext_t* mc = &aRegs.mContext->uc_mcontext;
-
-  lul::UnwindRegs startRegs;
-  memset(&startRegs, 0, sizeof(startRegs));
-
-#  if defined(GP_PLAT_amd64_linux) || defined(GP_PLAT_amd64_android)
-  startRegs.xip = lul::TaggedUWord(mc->gregs[REG_RIP]);
-  startRegs.xsp = lul::TaggedUWord(mc->gregs[REG_RSP]);
-  startRegs.xbp = lul::TaggedUWord(mc->gregs[REG_RBP]);
-#  elif defined(GP_PLAT_amd64_freebsd)
-  startRegs.xip = lul::TaggedUWord(mc->mc_rip);
-  startRegs.xsp = lul::TaggedUWord(mc->mc_rsp);
-  startRegs.xbp = lul::TaggedUWord(mc->mc_rbp);
-#  elif defined(GP_PLAT_arm_linux) || defined(GP_PLAT_arm_android)
-  startRegs.r15 = lul::TaggedUWord(mc->arm_pc);
-  startRegs.r14 = lul::TaggedUWord(mc->arm_lr);
-  startRegs.r13 = lul::TaggedUWord(mc->arm_sp);
-  startRegs.r12 = lul::TaggedUWord(mc->arm_ip);
-  startRegs.r11 = lul::TaggedUWord(mc->arm_fp);
-  startRegs.r7 = lul::TaggedUWord(mc->arm_r7);
-#  elif defined(GP_PLAT_arm64_linux) || defined(GP_PLAT_arm64_android)
-  startRegs.pc = lul::TaggedUWord(mc->pc);
-  startRegs.x29 = lul::TaggedUWord(mc->regs[29]);
-  startRegs.x30 = lul::TaggedUWord(mc->regs[30]);
-  startRegs.sp = lul::TaggedUWord(mc->sp);
-#  elif defined(GP_PLAT_arm64_freebsd)
-  startRegs.pc = lul::TaggedUWord(mc->mc_gpregs.gp_elr);
-  startRegs.x29 = lul::TaggedUWord(mc->mc_gpregs.gp_x[29]);
-  startRegs.x30 = lul::TaggedUWord(mc->mc_gpregs.gp_lr);
-  startRegs.sp = lul::TaggedUWord(mc->mc_gpregs.gp_sp);
-#  elif defined(GP_PLAT_x86_linux) || defined(GP_PLAT_x86_android)
-  startRegs.xip = lul::TaggedUWord(mc->gregs[REG_EIP]);
-  startRegs.xsp = lul::TaggedUWord(mc->gregs[REG_ESP]);
-  startRegs.xbp = lul::TaggedUWord(mc->gregs[REG_EBP]);
-#  elif defined(GP_PLAT_mips64_linux)
-  startRegs.pc = lul::TaggedUWord(mc->pc);
-  startRegs.sp = lul::TaggedUWord(mc->gregs[29]);
-  startRegs.fp = lul::TaggedUWord(mc->gregs[30]);
-#  elif defined(GP_PLAT_loongarch64_linux)
-  startRegs.ra = lul::TaggedUWord(mc->__gregs[1]);
-  startRegs.sp = lul::TaggedUWord(mc->__gregs[3]);
-  startRegs.fp = lul::TaggedUWord(mc->__gregs[22]);
-  startRegs.s0 = lul::TaggedUWord(mc->__gregs[23]);
-  startRegs.pc = lul::TaggedUWord(mc->__pc);
-#  elif defined(GP_PLAT_riscv64_linux)
-  startRegs.ra = lul::TaggedUWord(mc->__gregs[1]);
-  startRegs.sp = lul::TaggedUWord(mc->__gregs[2]);
-  startRegs.fp = lul::TaggedUWord(mc->__gregs[8]);
-  startRegs.pc = lul::TaggedUWord(mc->__gregs[0]);  // REG_PC
-#  else
-#    error "Unknown plat"
-#  endif
-
-  // Copy up to N_STACK_BYTES from rsp-REDZONE upwards, but not going past the
-  // stack's registered top point.  Do some basic validity checks too.  This
-  // assumes that the TaggedUWord holding the stack pointer value is valid, but
-  // it should be, since it was constructed that way in the code just above.
-
-  // Point the StackImage directly at the target thread's stack, avoiding
-  // memcpy. This is safe because the target thread is
-  // suspended for the duration of the unwind (periodic path) or we are
-  // unwinding our own stack (synchronous path). Sanitizer tools (ASan,
-  // TSan, Valgrind) may report false positives from LUL reading the
-  // stack directly; suppress with appropriate annotations if needed.
-
-  lul::StackImage stackImg;
-
-  {
-#  if defined(GP_PLAT_amd64_linux) || defined(GP_PLAT_amd64_android) || \
-      defined(GP_PLAT_amd64_freebsd)
-    uintptr_t REDZONE_SIZE = 128;
-    uintptr_t start = startRegs.xsp.Value() - REDZONE_SIZE;
-#  elif defined(GP_PLAT_arm_linux) || defined(GP_PLAT_arm_android)
-    uintptr_t REDZONE_SIZE = 0;
-    uintptr_t start = startRegs.r13.Value() - REDZONE_SIZE;
-#  elif defined(GP_PLAT_arm64_linux) || defined(GP_PLAT_arm64_android) || \
-      defined(GP_PLAT_arm64_freebsd)
-    uintptr_t REDZONE_SIZE = 0;
-    uintptr_t start = startRegs.sp.Value() - REDZONE_SIZE;
-#  elif defined(GP_PLAT_x86_linux) || defined(GP_PLAT_x86_android)
-    uintptr_t REDZONE_SIZE = 0;
-    uintptr_t start = startRegs.xsp.Value() - REDZONE_SIZE;
-#  elif defined(GP_PLAT_mips64_linux)
-    uintptr_t REDZONE_SIZE = 0;
-    uintptr_t start = startRegs.sp.Value() - REDZONE_SIZE;
-#  elif defined(GP_PLAT_loongarch64_linux)
-    uintptr_t REDZONE_SIZE = 0;
-    uintptr_t start = startRegs.sp.Value() - REDZONE_SIZE;
-#  elif defined(GP_PLAT_riscv64_linux)
-    uintptr_t REDZONE_SIZE = 0;
-    uintptr_t start = startRegs.sp.Value() - REDZONE_SIZE;
-#  else
-#    error "Unknown plat"
-#  endif
-    uintptr_t end = reinterpret_cast<uintptr_t>(aThreadData.StackTop());
-    uintptr_t ws = sizeof(void*);
-    start &= ~(ws - 1);
-    end &= ~(ws - 1);
-    uintptr_t nToCopy = 0;
-    if (start < end) {
-      nToCopy = end - start;
-      if (nToCopy >= 1024u * 1024u) {
-        nToCopy = 0;
-      } else if (nToCopy > lul::N_STACK_BYTES) {
-        nToCopy = lul::N_STACK_BYTES;
-      }
-    }
-    MOZ_ASSERT(nToCopy <= lul::N_STACK_BYTES);
-    stackImg.mLen = nToCopy;
-    stackImg.mStartAvma = start;
-    stackImg.mContents = reinterpret_cast<uint8_t*>(start);
-  }
-
-  size_t framePointerFramesAcquired = 0;
-  lul::LUL* lul = CorePS::Lul();
-  MOZ_RELEASE_ASSERT(lul);
-  lul->Unwind(reinterpret_cast<uintptr_t*>(aNativeStack.mPCs),
-              reinterpret_cast<uintptr_t*>(aNativeStack.mSPs),
-              &aNativeStack.mCount, &framePointerFramesAcquired,
-              MAX_NATIVE_FRAMES, &startRegs, &stackImg);
-
-  // Update stats in the LUL stats object.  Unfortunately this requires
-  // three global memory operations.
-  lul->mStats.mContext += 1;
-  lul->mStats.mCFI += aNativeStack.mCount - 1 - framePointerFramesAcquired;
-  lul->mStats.mFP += framePointerFramesAcquired;
-}
-
-#endif
-
 #ifdef HAVE_NATIVE_UNWIND
 static void DoNativeBacktrace(
     const ThreadRegistration::UnlockedReaderAndAtomicRWOnThread& aThreadData,
@@ -3061,19 +2858,14 @@ static void DoNativeBacktrace(
     NativeStack& aNativeStack, StackWalkControl* aStackWalkControlIfSupported) {
   // This method determines which stackwalker is used for periodic and
   // synchronous samples. (Backtrace samples are treated differently, see
-  // profiler_suspend_and_sample_thread() for details). The only part of the
-  // ordering that matters is that LUL must precede FRAME_POINTER, because on
-  // Linux they can both be present.
+  // profiler_suspend_and_sample_thread() for details).
 #  if defined(MOZ_GECKO_PROFILER_UNWIND)
   if (aUnwinder) {
     DoProfilerUnwind(*aUnwinder, aThreadData, aRegs, aNativeStack);
     return;
   }
 #  endif
-#  if defined(USE_LUL_STACKWALK)
-  DoLULBacktrace(aThreadData, aRegs, aNativeStack,
-                 aStackWalkControlIfSupported);
-#  elif defined(USE_EHABI_STACKWALK)
+#  if defined(USE_EHABI_STACKWALK)
   DoEHABIBacktrace(aThreadData, aRegs, aNativeStack,
                    aStackWalkControlIfSupported);
 #  elif defined(USE_FRAME_POINTER_STACK_WALK)
@@ -4415,9 +4207,6 @@ static void PrintUsage() {
       "  *Note* This will add a significant pause when gathering data, and\n"
       "  is intended mainly for local development.\n"
       "\n"
-      "  MOZ_PROFILER_LUL_TEST\n"
-      "  If set to any value, runs LUL unit tests at startup.\n"
-      "\n"
       "  This platform %s native unwinding.\n"
       "\n",
 #if defined(HAVE_NATIVE_UNWIND)
@@ -5420,17 +5209,6 @@ void SamplerThread::Run() {
           }
         }
 
-#if defined(USE_LUL_STACKWALK)
-        // The LUL unwind object accumulates frame statistics. Periodically we
-        // should poke it to give it a chance to print those statistics.  This
-        // involves doing I/O (fprintf, __android_log_print, etc.) and so
-        // can't safely be done from the critical section inside
-        // SuspendAndSampleAndResumeThread, which is why it is done here.
-        lul::LUL* lul = CorePS::Lul();
-        if (lul) {
-          lul->MaybeShowStats();
-        }
-#endif
         TimeStamp threadsSampled = TimeStamp::Now();
 
         {
@@ -5862,13 +5640,12 @@ NS_IMETHODIMP GeckoProfilerReporter::CollectReports(
   MOZ_RELEASE_ASSERT(NS_IsMainThread());
 
   size_t profSize = 0;
-  size_t lulSize = 0;
 
   {
     PSAutoLock lock;
 
     if (CorePS::Exists()) {
-      CorePS::AddSizeOf(lock, GeckoProfilerMallocSizeOf, profSize, lulSize);
+      CorePS::AddSizeOf(lock, GeckoProfilerMallocSizeOf, profSize);
     }
 
     if (ActivePS::Exists(lock)) {
@@ -5876,16 +5653,9 @@ NS_IMETHODIMP GeckoProfilerReporter::CollectReports(
     }
   }
 
-  MOZ_COLLECT_REPORT(
-      "explicit/profiler/profiler-state", KIND_HEAP, UNITS_BYTES, profSize,
-      "Memory used by the Gecko Profiler's global state (excluding memory used "
-      "by LUL).");
-
-#if defined(USE_LUL_STACKWALK)
-  MOZ_COLLECT_REPORT(
-      "explicit/profiler/lul", KIND_HEAP, UNITS_BYTES, lulSize,
-      "Memory used by LUL, a stack unwinder used by the Gecko Profiler.");
-#endif
+  MOZ_COLLECT_REPORT("explicit/profiler/profiler-state", KIND_HEAP, UNITS_BYTES,
+                     profSize,
+                     "Memory used by the Gecko Profiler's global state.");
 
   return NS_OK;
 }
@@ -6389,12 +6159,6 @@ void profiler_init(void* aStackTop) {
       GeckoJavaSampler::Init();
     }
 #endif
-
-    // (Linux-only) We could create CorePS::mLul and read unwind info into it
-    // at this point. That would match the lifetime implied by destruction of
-    // it in profiler_shutdown() just below. However, that gives a big delay on
-    // startup, even if no profiling is actually to be done. So, instead, it is
-    // created on demand at the first call to PlatformStart().
 
     const char* startupEnv = getenv("MOZ_PROFILER_STARTUP");
     if (!startupEnv || startupEnv[0] == '\0' ||
