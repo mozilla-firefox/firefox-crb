@@ -276,7 +276,7 @@ def main(argv=sys.argv[1:]):
         mozconfig=MozconfigLoader.AUTODETECT,
     )
     config.topdir = config.topsrcdir
-    config.cwd = os.getcwd()
+    config.cwd = str(Path.cwd())
     config.state_dir = get_state_dir()
 
     # This monkey patch forces mozbuild to reuse
