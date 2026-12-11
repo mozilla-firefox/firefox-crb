@@ -422,6 +422,7 @@ def configure(
     category="post-build",
     description="Show a profile of the build in the Firefox Profiler.",
     virtualenv_name="build",
+    no_resource_usage=True,
 )
 @CommandArgument(
     "--address",

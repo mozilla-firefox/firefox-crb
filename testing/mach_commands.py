@@ -8,16 +8,15 @@ import logging
 import os
 import subprocess
 import sys
-from contextlib import contextmanager
 from datetime import date, timedelta
 from urllib.parse import urlparse
 
 import requests
 from mach.decorators import Command, CommandArgument, SubCommand
+from mach.resource_usage import set_profile_path
 from mozbuild.base import BuildEnvironmentNotFoundException, MozbuildObject
 from mozbuild.base import MachCommandConditions as conditions
 from mozbuild.nodeutil import find_node_executable
-from mozbuild.util import construct_log_filename
 from mozsystemmonitor.resourcemonitor import SystemResourceMonitor
 
 UNKNOWN_TEST = """
@@ -45,31 +44,9 @@ The following test suites and aliases are supported: {}
 """.strip()
 
 
-@contextmanager
-def resource_monitor_profile(command_context, output_dir=None, command_name="test"):
-    monitor = SystemResourceMonitor(poll_interval=0.1)
-    monitor.start()
-
-    try:
-        yield monitor
-    finally:
-        monitor.stop(upload_dir=output_dir)
-        if not monitor.forwarding:
-            if output_dir:
-                profile_path = os.path.join(output_dir, "profile_resource-usage.json")
-            else:
-                log_subdir = os.path.join("logs", command_name)
-                command_context._ensure_state_subdir_exists(log_subdir)
-                profile_path = command_context._get_state_filename(
-                    construct_log_filename("profile"), subdir=log_subdir
-                )
-
-            with open(profile_path, "w", encoding="utf-8", newline="\n") as fh:
-                to_write = json.dumps(monitor.as_profile(), separators=(",", ":"))
-                fh.write(to_write)
-            print(f"Resource usage profile saved to: {profile_path}")
-            if not output_dir:
-                print("View it with: ./mach resource-usage")
+def save_profile_in(output_dir):
+    if output_dir:
+        set_profile_path(os.path.join(output_dir, "profile_resource-usage.json"))
 
 
 def get_test_parser():
@@ -510,7 +487,7 @@ def test(command_context, what, extra_args, **log_args):
         if isinstance(handler, StreamHandler):
             handler.formatter.inner.summary_on_shutdown = True
 
-    log.add_handler(ResourceHandler(command_context))
+    log.add_handler(ResourceHandler())
 
     if log_args.get("custom_handler", None) is not None:
         log.add_handler(log_args.get("custom_handler"))
@@ -820,9 +797,7 @@ def test_info(command_context):
 class TestInfoNodeRunner(MozbuildObject):
     """Run TestInfo node tests."""
 
-    def run_node_cmd(
-        self, monitor, harness="xpcshell", days=1, revision=None, output_dir=None
-    ):
+    def run_node_cmd(self, harness="xpcshell", days=1, revision=None, output_dir=None):
         """Run the TestInfo node command."""
 
         self.test_timings_dir = os.path.join(self.topsrcdir, "testing", "timings")
@@ -867,7 +842,7 @@ class TestInfoNodeRunner(MozbuildObject):
 
                 # Add as instant event marker to profile (skip empty lines)
                 if line:
-                    monitor.record_event(line)
+                    SystemResourceMonitor.record_event(line)
 
             process.wait()
             return process.returncode
@@ -898,31 +873,29 @@ class TestInfoNodeRunner(MozbuildObject):
 )
 @CommandArgument("--output-dir", help="Path to report file.")
 def test_info_xpcshell_timings(command_context, days, output_dir, revision=None):
-    with resource_monitor_profile(command_context, output_dir) as monitor:
-        # node fetch-test-data.js --harness xpcshell --days 1
-        runner = TestInfoNodeRunner.from_environment(
-            cwd=os.getcwd(), detect_virtualenv_mozinfo=False
-        )
+    save_profile_in(output_dir)
+    # node fetch-test-data.js --harness xpcshell --days 1
+    runner = TestInfoNodeRunner.from_environment(
+        cwd=os.getcwd(), detect_virtualenv_mozinfo=False
+    )
 
-        # Handle 'current' special value to use current build's revision
-        if revision == "current":
-            rev = os.environ.get("MOZ_SOURCE_CHANGESET", "")
-            repo = os.environ.get("MOZ_SOURCE_REPO", "")
+    # Handle 'current' special value to use current build's revision
+    if revision == "current":
+        rev = os.environ.get("MOZ_SOURCE_CHANGESET", "")
+        repo = os.environ.get("MOZ_SOURCE_REPO", "")
 
-            if rev and repo:
-                # Extract project name from repository URL
-                # e.g., https://hg.mozilla.org/try -> try
-                # e.g., https://hg.mozilla.org/mozilla-central -> mozilla-central
-                parsed_url = urlparse(repo)
-                project = os.path.basename(parsed_url.path)
-                revision = f"{project}:{rev}"
-        elif revision and ":" not in revision:
-            # Bare revision ID without project prefix - assume it's a try push
-            revision = f"try:{revision}"
+        if rev and repo:
+            # Extract project name from repository URL
+            # e.g., https://hg.mozilla.org/try -> try
+            # e.g., https://hg.mozilla.org/mozilla-central -> mozilla-central
+            parsed_url = urlparse(repo)
+            project = os.path.basename(parsed_url.path)
+            revision = f"{project}:{rev}"
+    elif revision and ":" not in revision:
+        # Bare revision ID without project prefix - assume it's a try push
+        revision = f"try:{revision}"
 
-        runner.run_node_cmd(
-            monitor, days=days, revision=revision, output_dir=output_dir
-        )
+    runner.run_node_cmd(days=days, revision=revision, output_dir=output_dir)
 
 
 @SubCommand(
@@ -942,32 +915,31 @@ def test_info_xpcshell_timings(command_context, days, output_dir, revision=None)
 )
 @CommandArgument("--output-dir", help="Path to report file.")
 def test_info_mochitest_timings(command_context, days, output_dir, revision=None):
-    with resource_monitor_profile(command_context, output_dir) as monitor:
-        runner = TestInfoNodeRunner.from_environment(
-            cwd=os.getcwd(), detect_virtualenv_mozinfo=False
-        )
+    save_profile_in(output_dir)
+    runner = TestInfoNodeRunner.from_environment(
+        cwd=os.getcwd(), detect_virtualenv_mozinfo=False
+    )
 
-        # Handle 'current' special value to use current build's revision
-        if revision == "current":
-            rev = os.environ.get("MOZ_SOURCE_CHANGESET", "")
-            repo = os.environ.get("MOZ_SOURCE_REPO", "")
+    # Handle 'current' special value to use current build's revision
+    if revision == "current":
+        rev = os.environ.get("MOZ_SOURCE_CHANGESET", "")
+        repo = os.environ.get("MOZ_SOURCE_REPO", "")
 
-            if rev and repo:
-                # Extract project name from repository URL
-                parsed_url = urlparse(repo)
-                project = os.path.basename(parsed_url.path)
-                revision = f"{project}:{rev}"
-        elif revision and ":" not in revision:
-            # Bare revision ID without project prefix - assume it's a try push
-            revision = f"try:{revision}"
+        if rev and repo:
+            # Extract project name from repository URL
+            parsed_url = urlparse(repo)
+            project = os.path.basename(parsed_url.path)
+            revision = f"{project}:{rev}"
+    elif revision and ":" not in revision:
+        # Bare revision ID without project prefix - assume it's a try push
+        revision = f"try:{revision}"
 
-        runner.run_node_cmd(
-            monitor,
-            harness="mochitest",
-            days=days,
-            revision=revision,
-            output_dir=output_dir,
-        )
+    runner.run_node_cmd(
+        harness="mochitest",
+        days=days,
+        revision=revision,
+        output_dir=output_dir,
+    )
 
 
 @SubCommand(
@@ -1498,38 +1470,38 @@ def platform_diff(
 )
 @CommandArgument("--output-dir", help="Path to output directory.")
 def test_info_manifest_timings(command_context, output_dir):
-    with resource_monitor_profile(command_context, output_dir) as monitor:
-        runtimes_dir = os.path.join(command_context.topsrcdir, "testing", "runtimes")
-        script_path = os.path.join(runtimes_dir, "fetch-manifest-data.js")
+    save_profile_in(output_dir)
+    runtimes_dir = os.path.join(command_context.topsrcdir, "testing", "runtimes")
+    script_path = os.path.join(runtimes_dir, "fetch-manifest-data.js")
 
-        node_binary, _ = find_node_executable()
-        cmd = [node_binary, script_path]
+    node_binary, _ = find_node_executable()
+    cmd = [node_binary, script_path]
 
-        if output_dir:
-            cmd.extend(["--output-dir", os.path.abspath(output_dir)])
+    if output_dir:
+        cmd.extend(["--output-dir", os.path.abspath(output_dir)])
 
-        print(f"Running: {' '.join(cmd)}")
-        print(f"Working directory: {runtimes_dir}")
+    print(f"Running: {' '.join(cmd)}")
+    print(f"Working directory: {runtimes_dir}")
 
-        process = subprocess.Popen(
-            cmd,
-            cwd=runtimes_dir,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            bufsize=1,
-        )
+    process = subprocess.Popen(
+        cmd,
+        cwd=runtimes_dir,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
 
-        for line_ in process.stdout:
-            line = line_.rstrip()
-            print(line)
+    for line_ in process.stdout:
+        line = line_.rstrip()
+        print(line)
 
-            if line:
-                monitor.record_event(line)
+        if line:
+            SystemResourceMonitor.record_event(line)
 
-        return_code = process.wait()
-        if return_code != 0:
-            raise subprocess.CalledProcessError(return_code, cmd)
+    return_code = process.wait()
+    if return_code != 0:
+        raise subprocess.CalledProcessError(return_code, cmd)
 
 
 @SubCommand(
@@ -1539,35 +1511,35 @@ def test_info_manifest_timings(command_context, output_dir):
 )
 @CommandArgument("--output-dir", help="Path to output directory.")
 def test_info_worker_data(command_context, output_dir):
-    with resource_monitor_profile(command_context, output_dir) as monitor:
-        workers_dir = os.path.join(command_context.topsrcdir, "testing", "workers")
-        script_path = os.path.join(workers_dir, "fetch-worker-data.js")
+    save_profile_in(output_dir)
+    workers_dir = os.path.join(command_context.topsrcdir, "testing", "workers")
+    script_path = os.path.join(workers_dir, "fetch-worker-data.js")
 
-        node_binary, _ = find_node_executable()
-        cmd = [node_binary, script_path]
+    node_binary, _ = find_node_executable()
+    cmd = [node_binary, script_path]
 
-        if output_dir:
-            cmd.extend(["--output-dir", os.path.abspath(output_dir)])
+    if output_dir:
+        cmd.extend(["--output-dir", os.path.abspath(output_dir)])
 
-        print(f"Running: {' '.join(cmd)}")
-        print(f"Working directory: {workers_dir}")
+    print(f"Running: {' '.join(cmd)}")
+    print(f"Working directory: {workers_dir}")
 
-        process = subprocess.Popen(
-            cmd,
-            cwd=workers_dir,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            bufsize=1,
-        )
+    process = subprocess.Popen(
+        cmd,
+        cwd=workers_dir,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
 
-        for line_ in process.stdout:
-            line = line_.rstrip()
-            print(line)
+    for line_ in process.stdout:
+        line = line_.rstrip()
+        print(line)
 
-            if line:
-                monitor.record_event(line)
+        if line:
+            SystemResourceMonitor.record_event(line)
 
-        return_code = process.wait()
-        if return_code != 0:
-            raise subprocess.CalledProcessError(return_code, cmd)
+    return_code = process.wait()
+    if return_code != 0:
+        raise subprocess.CalledProcessError(return_code, cmd)

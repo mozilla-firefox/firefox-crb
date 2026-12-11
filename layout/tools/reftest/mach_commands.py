@@ -278,7 +278,7 @@ def _run_reftest(command_context, **kwargs):
         for handler in log.handlers:
             if isinstance(handler, StreamHandler):
                 handler.formatter.inner = ReftestFormatter()
-        log.add_handler(ResourceHandler(command_context))
+        log.add_handler(ResourceHandler())
 
     reftest = command_context._spawn(ReftestRunner)
     # Unstructured logging must be enabled prior to calling
