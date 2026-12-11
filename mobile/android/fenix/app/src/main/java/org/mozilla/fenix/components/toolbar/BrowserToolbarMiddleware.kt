@@ -165,6 +165,7 @@ import org.mozilla.fenix.ext.canGoBackInHistoryOrToStories
 import org.mozilla.fenix.ext.nav
 import org.mozilla.fenix.ext.navigateSafe
 import org.mozilla.fenix.nimbus.FxNimbus
+import org.mozilla.fenix.pictureinpicture.FenixPictureInPictureSource
 import org.mozilla.fenix.settings.ShortcutType
 import org.mozilla.fenix.summarization.SummarizationNavigator
 import org.mozilla.fenix.summarization.onboarding.SummarizationFeatureDiscoveryConfiguration
@@ -590,7 +591,7 @@ class BrowserToolbarMiddleware(
                     pictureInPictureUseCases.closeWindow()
                 } else {
                     Pip.iconTapped.record(NoExtras())
-                    pictureInPictureUseCases.request()
+                    pictureInPictureUseCases.request(FenixPictureInPictureSource.AddressBar)
                 }
                 next(action)
             }
