@@ -46,6 +46,9 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  *   {success: false, error: string}} AITabPageLookupResponse
  */
 
+const DELETE_DIALOG_URL =
+  "chrome://browser/content/aiwindow/aitab-delete-dialog.html";
+
 const SMART_PAGE_ICON_URL =
   "chrome://browser/content/aiwindow/assets/smart-page-16.svg";
 
@@ -397,10 +400,40 @@ export class AITabParent extends JSWindowActorParent {
   }
 
   /**
-   * Deletes the generated page this tab shows, along with the conversation
-   * that produced it and its history entries. See AITab.deletePage.
+   * Asks the user to confirm deleting the page.
    *
-   * @returns {Promise<object>}
+   * The dialog is tab-modal browser UI rather than part of the page, so the
+   * page's zoom level does not scale it.
+   *
+   * @returns {Promise<boolean>} Whether the user chose to delete. False when
+   *   the tab is closing or a confirmation is already showing.
+   */
+  async #confirmDelete() {
+    const browser = this.browsingContext.top.embedderElement;
+    if (!browser) {
+      return false;
+    }
+    const dialogArguments = { confirmed: false };
+    const { closedPromise, dialog } = browser.documentGlobal.gBrowser
+      .getTabDialogBox(browser)
+      .open(
+        DELETE_DIALOG_URL,
+        { features: "resizable=no", allowDuplicateDialogs: false },
+        dialogArguments
+      );
+    if (!dialog) {
+      return false;
+    }
+    await closedPromise;
+    return dialogArguments.confirmed;
+  }
+
+  /**
+   * Asks the user to confirm, then deletes the generated page this tab shows,
+   * along with the conversation that produced it and its history entries. See
+   * AITab.deletePage.
+   *
+   * @returns {Promise<object>} `cancelled` is set when the user kept the page.
    */
   async #handleDeletePage() {
     const currentPage = this.#currentPage;
@@ -410,6 +443,10 @@ export class AITabParent extends JSWindowActorParent {
     const { pageName, url } = currentPage;
 
     try {
+      if (!(await this.#confirmDelete())) {
+        return { success: true, cancelled: true };
+      }
+
       // Deleting something already gone is not an error, but the tab still
       // gets sent home: a second tab open on the same page would otherwise be
       // stranded on the unavailable state with nowhere to go.
