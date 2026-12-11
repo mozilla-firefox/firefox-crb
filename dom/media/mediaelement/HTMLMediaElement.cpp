@@ -64,6 +64,7 @@
 #include "mozilla/SchedulerGroup.h"
 #include "mozilla/ScopeExit.h"
 #include "mozilla/Sprintf.h"
+#include "mozilla/StaticPrefs_docshell.h"
 #include "mozilla/StaticPrefs_dom.h"
 #include "mozilla/StaticPrefs_media.h"
 #include "mozilla/dom/AncestorIterator.h"
@@ -7654,8 +7655,11 @@ void HTMLMediaElement::NotifyOwnerDocumentActivityChanged() {
       !OwnerDoc()->IsActive() || ShouldBeSuspendedByInactiveDocShell();
   SuspendOrResumeElement(shouldSuspend);
 
-  // If the owning document has become inactive we should shutdown the CDM.
-  if (!OwnerDoc()->IsCurrentActiveDocument() && mMediaKeys) {
+  // If the owning document has become inactive we should shutdown the CDM,
+  // unless EME content is allowed in BFCache (in which case the CDM will be
+  // shut down when the inner window is destroyed on BFCache eviction).
+  if (!StaticPrefs::docshell_shistory_bfcache_allow_eme_content() &&
+      !OwnerDoc()->IsCurrentActiveDocument() && mMediaKeys) {
     // We don't shutdown MediaKeys here because it also listens for document
     // activity and will take care of shutting down itself.
     DDUNLINKCHILD(mMediaKeys.get());
