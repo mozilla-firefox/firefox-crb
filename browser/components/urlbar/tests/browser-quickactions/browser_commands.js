@@ -28,7 +28,7 @@ async function setupLabsTest() {
     ],
   });
   await ExperimentAPI.ready();
-  await ExperimentAPI._rsLoader.finishedUpdating();
+  await ExperimentAPI.finishedFirstUpdateIfEnabled();
 
   const recipes = [
     NimbusTestUtils.factories.recipe("nimbus-qa-1", {
