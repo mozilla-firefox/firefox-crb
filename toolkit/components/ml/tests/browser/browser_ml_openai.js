@@ -619,6 +619,18 @@ add_task(async function test_openai_tool_call_turn_reports_usage() {
       "The tool round's finish_reason reaches the caller"
     );
 
+    Assert.ok(
+      chunks
+        .slice(0, -1)
+        .every(chunk => chunk.timeToFirstOutputChunk === undefined),
+      "Intermediate chunks omit the request timing"
+    );
+    Assert.greaterOrEqual(
+      chunks.at(-1)?.timeToFirstOutputChunk,
+      0,
+      "The final chunk reports first-output timing for the tool-only stream"
+    );
+
     const usage = chunks.findLast(chunk => chunk.usage)?.usage;
     Assert.ok(
       usage,
