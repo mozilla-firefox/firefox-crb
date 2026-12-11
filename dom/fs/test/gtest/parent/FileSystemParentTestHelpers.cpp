@@ -89,8 +89,7 @@ void WriteDataToFile(const quota::OriginMetadata& aOriginMetadata,
 
   TEST_TRY_UNWRAP(nsCOMPtr<nsIOutputStream> fileStream,
                   quota::CreateFileOutputStream(
-                      quota::PERSISTENCE_TYPE_DEFAULT, aOriginMetadata,
-                      quota::Client::FILESYSTEM, fileObj));
+                      aOriginMetadata, quota::Client::FILESYSTEM, fileObj));
 
   auto finallyClose = MakeScopeExit(
       [&fileStream]() { ASSERT_NSEQ(NS_OK, fileStream->Close()); });

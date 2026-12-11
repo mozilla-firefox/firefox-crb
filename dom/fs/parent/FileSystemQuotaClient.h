@@ -29,17 +29,14 @@ class FileSystemQuotaClient : public quota::Client {
   Type GetType() override;
 
   Result<quota::UsageInfo, nsresult> InitOrigin(
-      quota::PersistenceType aPersistenceType,
       const quota::OriginMetadata& aOriginMetadata,
       const AtomicBool& aCanceled) override;
 
   nsresult InitOriginWithoutTracking(
-      quota::PersistenceType aPersistenceType,
       const quota::OriginMetadata& aOriginMetadata,
       const AtomicBool& aCanceled) override;
 
   Result<quota::UsageInfo, nsresult> GetUsageForOrigin(
-      quota::PersistenceType aPersistenceType,
       const quota::OriginMetadata& aOriginMetadata,
       const AtomicBool& aCanceled) override;
 
