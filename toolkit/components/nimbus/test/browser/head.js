@@ -14,23 +14,56 @@ const { sinon } = ChromeUtils.importESModule(
 
 NimbusTestUtils.init(this);
 
-async function resetRemoteSettingsCollections({
+/**
+ * Update the databases for the Nimbus RemoteSettings clients.
+ *
+ * @param {object} options
+ *
+ * @param {object[]|undefined} options.experiments
+ * The recipes to insert into the experiments collection.
+ *
+ * If `undefined`, the collection will be left unchanged.
+ *
+ * @param {object[]|undefined} options.secureExperiments
+ * The recipes to insert into the secure experiments collection.
+ *
+ * If `undefined`, the collection will be left unchanged.
+ *
+ * @returns {Promise<void>}
+ */
+async function updateRemoteSettingsCollections({
   experiments,
   secureExperiments,
 } = {}) {
-  await ExperimentAPI._rsLoader.remoteSettingsClients.experiments.db.importChanges(
-    {},
-    Date.now(),
-    experiments ?? [],
-    { clear: true }
-  );
+  if (typeof experiments !== "undefined") {
+    await ExperimentAPI._rsLoader.remoteSettingsClients.experiments.db.importChanges(
+      {},
+      Date.now(),
+      experiments,
+      { clear: true }
+    );
+  }
 
-  await ExperimentAPI._rsLoader.remoteSettingsClients.secureExperiments.db.importChanges(
-    {},
-    Date.now(),
-    secureExperiments ?? [],
-    { clear: true }
-  );
+  if (typeof secureExperiments !== "undefined") {
+    await ExperimentAPI._rsLoader.remoteSettingsClients.secureExperiments.db.importChanges(
+      {},
+      Date.now(),
+      secureExperiments,
+      { clear: true }
+    );
+  }
+}
+
+/**
+ * Reset the contents of the Nimbus Remote Settings collections.
+ *
+ * @returns {Promise<void>}
+ */
+function resetRemoteSettingsCollections() {
+  return updateRemoteSettingsCollections({
+    experiments: [],
+    secureExperiments: [],
+  });
 }
 
 add_setup(async function () {
