@@ -801,3 +801,286 @@ TEST_F(APZCDPITester, AutoScroll_DPITest) {
   // Get the offset due to the autoscroll
   EXPECT_NE(apzc->GetFrameMetrics().GetVisualScrollOffset(), CSSPoint(0, 0));
 }
+
+class APZCPanAutoDirTester : public APZCPanningTester {
+ protected:
+  enum class ScrollableDirection { Horizontal, Vertical };
+
+  // Sets up a 100x100 frame that scrolls only in |aDirection|, scrolled to
+  // |aScrollOffset| along that direction.
+  void SetUpFrame(ScrollableDirection aDirection, float aScrollOffset = 0) {
+    const bool scrollsHorizontally =
+        aDirection == ScrollableDirection::Horizontal;
+    FrameMetrics metrics = apzc->GetFrameMetrics();
+    metrics.SetCompositionBounds(ParentLayerRect(0, 0, 100, 100));
+    metrics.SetScrollableRect(scrollsHorizontally ? CSSRect(0, 0, 1000, 100)
+                                                  : CSSRect(0, 0, 100, 1000));
+    CSSPoint offset = scrollsHorizontally ? CSSPoint(aScrollOffset, 0)
+                                          : CSSPoint(0, aScrollOffset);
+    metrics.SetLayoutScrollOffset(offset);
+    metrics.SetVisualScrollOffset(offset);
+    metrics.SetIsRootContent(true);
+    apzc->SetFrameMetrics(metrics);
+  }
+
+  CSSPoint ScrollOffset() const {
+    return apzc->GetFrameMetrics().GetVisualScrollOffset();
+  }
+
+  void Pan(PanGestureInput::PanGestureType aType, float aX, float aY) {
+    PanGesture(aType, apzc, ScreenIntPoint(50, 50), ScreenPoint(aX, aY),
+               mcc->Time());
+    mcc->AdvanceByMillis(5);
+  }
+};
+
+TEST_F(APZCPanAutoDirTester, VerticalPanScrollsHorizontalFrame) {
+  SCOPED_GFX_PREF_BOOL("apz.autodir.enabled", true);
+  SetUpFrame(ScrollableDirection::Horizontal);
+
+  Pan(PanGestureInput::PANGESTURE_START, 0, 10);
+  Pan(PanGestureInput::PANGESTURE_PAN, 0, 10);
+  Pan(PanGestureInput::PANGESTURE_END, 0, 0);
+
+  EXPECT_NEAR(ScrollOffset().x, 20, 0.01);
+  EXPECT_EQ(ScrollOffset().y, 0);
+}
+
+TEST_F(APZCPanAutoDirTester, HorizontalPanScrollsVerticalFrame) {
+  SCOPED_GFX_PREF_BOOL("apz.autodir.enabled", true);
+  SetUpFrame(ScrollableDirection::Vertical);
+
+  Pan(PanGestureInput::PANGESTURE_START, 10, 0);
+  Pan(PanGestureInput::PANGESTURE_PAN, 10, 0);
+  Pan(PanGestureInput::PANGESTURE_END, 0, 0);
+
+  EXPECT_NEAR(ScrollOffset().y, 20, 0.01);
+  EXPECT_EQ(ScrollOffset().x, 0);
+}
+
+TEST_F(APZCPanAutoDirTester, DisabledByDefault) {
+  SetUpFrame(ScrollableDirection::Horizontal);
+
+  Pan(PanGestureInput::PANGESTURE_START, 0, 10);
+  Pan(PanGestureInput::PANGESTURE_PAN, 0, 10);
+  Pan(PanGestureInput::PANGESTURE_END, 0, 0);
+
+  EXPECT_EQ(ScrollOffset(), CSSPoint());
+}
+
+TEST_F(APZCPanAutoDirTester, NotForcedByScrollMetadata) {
+  SetUpFrame(ScrollableDirection::Horizontal);
+  apzc->GetScrollMetadata().SetForceMousewheelAutodir(true);
+
+  Pan(PanGestureInput::PANGESTURE_START, 0, 10);
+  Pan(PanGestureInput::PANGESTURE_PAN, 0, 10);
+  Pan(PanGestureInput::PANGESTURE_END, 0, 0);
+
+  EXPECT_EQ(ScrollOffset(), CSSPoint());
+}
+
+TEST_F(APZCPanAutoDirTester, FrameScrollingInBothDirectionsIsUnaffected) {
+  SCOPED_GFX_PREF_BOOL("apz.autodir.enabled", true);
+  FrameMetrics metrics = apzc->GetFrameMetrics();
+  metrics.SetCompositionBounds(ParentLayerRect(0, 0, 100, 100));
+  metrics.SetScrollableRect(CSSRect(0, 0, 1000, 1000));
+  metrics.SetIsRootContent(true);
+  apzc->SetFrameMetrics(metrics);
+
+  Pan(PanGestureInput::PANGESTURE_START, 0, 10);
+  Pan(PanGestureInput::PANGESTURE_PAN, 0, 10);
+  Pan(PanGestureInput::PANGESTURE_END, 0, 0);
+
+  EXPECT_EQ(ScrollOffset().x, 0);
+  EXPECT_NEAR(ScrollOffset().y, 20, 0.01);
+}
+
+TEST_F(APZCPanAutoDirTester, NonDominantPanIsNotRedirected) {
+  SCOPED_GFX_PREF_BOOL("apz.autodir.enabled", true);
+  SetUpFrame(ScrollableDirection::Horizontal);
+
+  // A 45 degree pan is not within the axis lock angle of either axis, so
+  // neither direction dominates.
+  Pan(PanGestureInput::PANGESTURE_START, 10, 10);
+  Pan(PanGestureInput::PANGESTURE_PAN, 10, 10);
+  Pan(PanGestureInput::PANGESTURE_END, 0, 0);
+
+  EXPECT_NEAR(ScrollOffset().x, 20, 0.01);
+  EXPECT_EQ(ScrollOffset().y, 0);
+}
+
+TEST_F(APZCPanAutoDirTester, RedirectionIsLatchedForTheGesture) {
+  SCOPED_GFX_PREF_BOOL("apz.autodir.enabled", true);
+  SetUpFrame(ScrollableDirection::Horizontal);
+
+  Pan(PanGestureInput::PANGESTURE_START, 0, 10);
+  // Now a horizontal pan, which would scroll the frame without autodir.
+  Pan(PanGestureInput::PANGESTURE_PAN, 10, 0);
+  Pan(PanGestureInput::PANGESTURE_END, 0, 0);
+
+  EXPECT_NEAR(ScrollOffset().x, 10, 0.01);
+}
+
+TEST_F(APZCPanAutoDirTester, NoRedirectionIsLatchedForTheGesture) {
+  SCOPED_GFX_PREF_BOOL("apz.autodir.enabled", true);
+  SetUpFrame(ScrollableDirection::Horizontal);
+
+  Pan(PanGestureInput::PANGESTURE_START, 10, 0);
+  // Now a vertical pan, which autodir would redirect if it had not already
+  // been decided that this gesture is along the scrollable direction.
+  Pan(PanGestureInput::PANGESTURE_PAN, 0, 10);
+  Pan(PanGestureInput::PANGESTURE_END, 0, 0);
+
+  EXPECT_NEAR(ScrollOffset().x, 10, 0.01);
+}
+
+TEST_F(APZCPanAutoDirTester, RedirectionAtScrollEdgeStillLatches) {
+  SCOPED_GFX_PREF_BOOL("apz.overscroll.enabled", false);
+  SCOPED_GFX_PREF_BOOL("apz.autodir.enabled", true);
+  SetUpFrame(ScrollableDirection::Horizontal);
+
+  // Pans leftwards at the left edge, so nothing can scroll.
+  Pan(PanGestureInput::PANGESTURE_START, 0, -10);
+  EXPECT_EQ(ScrollOffset(), CSSPoint());
+
+  // The gesture is still redirected afterwards, rather than being treated as
+  // a vertical pan on a frame that cannot scroll vertically.
+  Pan(PanGestureInput::PANGESTURE_PAN, 0, 10);
+  Pan(PanGestureInput::PANGESTURE_PAN, 10, 0);
+  Pan(PanGestureInput::PANGESTURE_END, 0, 0);
+
+  EXPECT_NEAR(ScrollOffset().x, 10, 0.01);
+  EXPECT_EQ(ScrollOffset().y, 0);
+}
+
+TEST_F(APZCPanAutoDirTester, DecisionIsRedeterminedWhenOnPanBeginIsReentered) {
+  SCOPED_GFX_PREF_BOOL("apz.autodir.enabled", true);
+  SetUpFrame(ScrollableDirection::Horizontal);
+  apzc->GetScrollMetadata().SetOverscrollBehavior(
+      OverscrollBehaviorInfo::FromStyleConstants(
+          StyleOverscrollBehavior::None, StyleOverscrollBehavior::None));
+
+  // Pans leftwards at the left edge, so nothing can scroll and the state drops
+  // back to NOTHING. The pan is along the scrollable direction, so it is not
+  // redirected.
+  Pan(PanGestureInput::PANGESTURE_START, -10, 0);
+  EXPECT_EQ(ScrollOffset(), CSSPoint());
+
+  // This event re-enters OnPanBegin(), which decides again: the vertical pan
+  // is now redirected.
+  Pan(PanGestureInput::PANGESTURE_PAN, 0, 10);
+  EXPECT_NEAR(ScrollOffset().x, 10, 0.01);
+
+  // The new decision is latched from here on.
+  Pan(PanGestureInput::PANGESTURE_PAN, 0, 10);
+  Pan(PanGestureInput::PANGESTURE_PAN, 10, 0);
+  Pan(PanGestureInput::PANGESTURE_END, 0, 0);
+  EXPECT_NEAR(ScrollOffset().x, 20, 0.01);
+  EXPECT_EQ(ScrollOffset().y, 0);
+}
+
+TEST_F(APZCPanAutoDirTester, RedirectionLastsUntilMomentumEnd) {
+  SCOPED_GFX_PREF_BOOL("apz.autodir.enabled", true);
+  SetUpFrame(ScrollableDirection::Horizontal);
+
+  Pan(PanGestureInput::PANGESTURE_START, 0, 10);
+  Pan(PanGestureInput::PANGESTURE_PAN, 0, 10);
+  Pan(PanGestureInput::PANGESTURE_END, 0, 0);
+  float scrollAfterPan = ScrollOffset().x;
+  EXPECT_NEAR(scrollAfterPan, 20, 0.01);
+
+  Pan(PanGestureInput::PANGESTURE_MOMENTUMSTART, 0, 5);
+  Pan(PanGestureInput::PANGESTURE_MOMENTUMPAN, 0, 5);
+  Pan(PanGestureInput::PANGESTURE_MOMENTUMEND, 0, 5);
+  EXPECT_NEAR(ScrollOffset().x, scrollAfterPan + 15, 0.01);
+  EXPECT_EQ(ScrollOffset().y, 0);
+}
+
+TEST_F(APZCPanAutoDirTester, RedirectionEndsWithMomentum) {
+  SCOPED_GFX_PREF_BOOL("apz.autodir.enabled", true);
+  SetUpFrame(ScrollableDirection::Horizontal);
+
+  Pan(PanGestureInput::PANGESTURE_START, 0, 10);
+  Pan(PanGestureInput::PANGESTURE_END, 0, 0);
+  Pan(PanGestureInput::PANGESTURE_MOMENTUMSTART, 0, 5);
+  Pan(PanGestureInput::PANGESTURE_MOMENTUMEND, 0, 0);
+  float scrollAfterMomentum = ScrollOffset().x;
+
+  // A new gesture is decided afresh: this one is along the scrollable
+  // direction, and is applied as is.
+  Pan(PanGestureInput::PANGESTURE_START, 10, 0);
+  Pan(PanGestureInput::PANGESTURE_END, 0, 0);
+  EXPECT_NEAR(ScrollOffset().x, scrollAfterMomentum + 10, 0.01);
+}
+
+TEST_F(APZCPanAutoDirTester, RightToLeftHonouringRoot) {
+  SCOPED_GFX_PREF_BOOL("apz.autodir.enabled", true);
+  SCOPED_GFX_PREF_BOOL("apz.autodir.honourroot", true);
+  SetUpFrame(ScrollableDirection::Horizontal, /*aScrollOffset=*/500);
+  // The frame itself is left-to-right, only the root is right-to-left.
+  apzc->GetScrollMetadata().SetIsAutoDirRootContentRTL(true);
+
+  Pan(PanGestureInput::PANGESTURE_START, 0, 10);
+  Pan(PanGestureInput::PANGESTURE_PAN, 0, 10);
+  Pan(PanGestureInput::PANGESTURE_END, 0, 0);
+
+  EXPECT_NEAR(ScrollOffset().x, 480, 0.01);
+}
+
+TEST_F(APZCPanAutoDirTester, LeftToRightFrameNotHonouringRoot) {
+  SCOPED_GFX_PREF_BOOL("apz.autodir.enabled", true);
+  SetUpFrame(ScrollableDirection::Horizontal, /*aScrollOffset=*/500);
+  apzc->GetScrollMetadata().SetIsAutoDirRootContentRTL(true);
+
+  Pan(PanGestureInput::PANGESTURE_START, 0, 10);
+  Pan(PanGestureInput::PANGESTURE_PAN, 0, 10);
+  Pan(PanGestureInput::PANGESTURE_END, 0, 0);
+
+  EXPECT_NEAR(ScrollOffset().x, 520, 0.01);
+}
+
+class APZCPanAutoDirNestedTester : public APZCTreeManagerTester {
+ protected:
+  APZCPanAutoDirNestedTester() { CreateMockHitTester(); }
+
+  // A vertically scrollable root containing a child that only scrolls
+  // horizontally.
+  void CreateTree() {
+    const char* treeShape = "x(x)";
+    LayerIntRect layerVisibleRect[] = {LayerIntRect(0, 0, 100, 100),
+                                       LayerIntRect(0, 0, 100, 100)};
+    CreateScrollData(treeShape, layerVisibleRect);
+    SetScrollableFrameMetrics(root, START_SCROLL_ID, CSSRect(0, 0, 100, 1000));
+    SetScrollableFrameMetrics(layers[1], START_SCROLL_ID + 1,
+                              CSSRect(0, 0, 1000, 100));
+    SetScrollHandoff(layers[1], root);
+    registration =
+        std::make_unique<ScopedLayerTreeRegistration>(LayersId{0}, mcc);
+    UpdateHitTestingTree();
+    rootApzc = ApzcOf(root);
+    childApzc = ApzcOf(layers[1]);
+  }
+
+  void Pan(PanGestureInput::PanGestureType aType, float aX, float aY) {
+    QueueMockHitResult(START_SCROLL_ID + 1);
+    PanGesture(aType, manager, ScreenIntPoint(50, 50), ScreenPoint(aX, aY),
+               mcc->Time());
+    mcc->AdvanceByMillis(5);
+  }
+
+  UniquePtr<ScopedLayerTreeRegistration> registration;
+  RefPtr<TestAsyncPanZoomController> rootApzc;
+  RefPtr<TestAsyncPanZoomController> childApzc;
+};
+
+TEST_F(APZCPanAutoDirNestedTester, VerticalPanOverHorizontalChildScrollsChild) {
+  SCOPED_GFX_PREF_BOOL("apz.autodir.enabled", true);
+  CreateTree();
+
+  Pan(PanGestureInput::PANGESTURE_START, 0, 10);
+  Pan(PanGestureInput::PANGESTURE_PAN, 0, 10);
+  Pan(PanGestureInput::PANGESTURE_END, 0, 0);
+
+  EXPECT_NEAR(childApzc->GetFrameMetrics().GetVisualScrollOffset().x, 20, 0.01);
+  EXPECT_EQ(rootApzc->GetFrameMetrics().GetVisualScrollOffset(), CSSPoint());
+}

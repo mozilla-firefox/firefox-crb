@@ -2424,6 +2424,17 @@ bool AsyncPanZoomController::CanScroll(const InputData& aEvent) const {
     }
     return CanScrollWithWheel(delta);
   }
+  if (PANGESTURE_INPUT == aEvent.mInputType &&
+      StaticPrefs::apz_autodir_enabled()) {
+    const bool scrollsHorizontally = CanScroll(ScrollDirection::eHorizontal);
+    if (scrollsHorizontally != CanScroll(ScrollDirection::eVertical)) {
+      const PanGestureInput& panInput = aEvent.AsPanGestureInput();
+      return CanScroll(RedirectForAutoDirIfDominant(
+          delta, panInput.mPanDisplacement, panInput, scrollsHorizontally,
+          StaticPrefs::apz_autodir_honourroot(),
+          /* aAlreadyRedirecting = */ false));
+    }
+  }
   return CanScroll(delta);
 }
 
@@ -2854,7 +2865,13 @@ nsEventStatus AsyncPanZoomController::OnPanBegin(
   StartTouch(aEvent.mLocalPanStartPoint, aEvent.mTimeStamp);
   mPanGestureEventBuffer.clear();
 
-  if (!UsingStatefulAxisLock()) {
+  const bool autoDirApplies = BeginPanAutoDir();
+
+  // An axis lock chosen from the raw displacement would lock out the axis that
+  // autodir redirects the pan to, so for autodir pans leave the axes unlocked
+  // here. HandlePanningUpdate() can still lock them, using the redirected
+  // displacements.
+  if (!UsingStatefulAxisLock() || autoDirApplies) {
     SetState(PANNING);
   } else {
     HandlePanning(aEvent.mLocalPanDisplacement);
@@ -2865,9 +2882,13 @@ nsEventStatus AsyncPanZoomController::OnPanBegin(
   // as a result of this state change. In such cases, we should not post a
   // TransformBegin and TransformEnd until there is some scroll offset change or
   // an animation occurs.
-  bool couldScroll = CanScrollOrOverscroll(ViewAs<ParentLayerPixel>(
+  const ParentLayerPoint panDisplacement = ViewAs<ParentLayerPixel>(
       aEvent.mPanDisplacement,
-      PixelCastJustification::ScreenIsParentLayerForRoot));
+      PixelCastJustification::ScreenIsParentLayerForRoot);
+  bool couldScroll = CanScrollOrOverscroll(
+      autoDirApplies ? PeekAutoDirDisplacement(panDisplacement,
+                                               aEvent.mPanDisplacement, aEvent)
+                     : panDisplacement);
 
 #ifdef DEBUG
   CSSPoint scrollOffsetBefore;
@@ -2976,7 +2997,151 @@ AsyncPanZoomController::GetDisplacementsForPanGesture(
     }
   }
 
+  AdjustPanDisplacementsForAutoDir(logicalPanDisplacement,
+                                   physicalPanDisplacement);
+
   return {logicalPanDisplacement, physicalPanDisplacement};
+}
+
+bool AsyncPanZoomController::BeginPanAutoDir() {
+  RecursiveMutexAutoLock lock(mRecursiveMutex);
+  mPanAutoDirState = PanAutoDirState::Disabled;
+  mPanAutoDirHonoursRoot = false;
+  mPanAutoDirDisplacement = ScreenPoint();
+
+  if (!StaticPrefs::apz_autodir_enabled()) {
+    return false;
+  }
+
+  // Autodir only applies to a frame that scrolls in exactly one direction.
+  // TODO: verify this still makes sense when single-axis scroll containers
+  // are implemented.
+  if (mX.CanScroll() == mY.CanScroll()) {
+    return false;
+  }
+  mPanAutoDirState = PanAutoDirState::Undecided;
+  mPanAutoDirHonoursRoot = StaticPrefs::apz_autodir_honourroot();
+  return true;
+}
+
+enum class AutoDirAxis { Scrollable, Other, Neither };
+
+// Which axis |aVector| is close to, relative to the one direction in which the
+// frame scrolls.
+static AutoDirAxis ClassifyAutoDirVector(const ParentLayerPoint& aVector,
+                                         bool aScrollsHorizontally) {
+  const float lockAngle = StaticPrefs::apz_axis_lock_lock_angle();
+  const bool closeToHorizontal = apz::IsCloseToHorizontal(aVector, lockAngle);
+  const bool closeToVertical = apz::IsCloseToVertical(aVector, lockAngle);
+  if (aScrollsHorizontally ? closeToVertical : closeToHorizontal) {
+    return AutoDirAxis::Other;
+  }
+  if (aScrollsHorizontally ? closeToHorizontal : closeToVertical) {
+    return AutoDirAxis::Scrollable;
+  }
+  return AutoDirAxis::Neither;
+}
+
+template <typename Point>
+static Point RedirectForAutoDir(const Point& aDisplacement,
+                                bool aScrollsHorizontally, float aSign) {
+  return aScrollsHorizontally ? Point(aSign * aDisplacement.y, 0.0f)
+                              : Point(0.0f, aSign * aDisplacement.x);
+}
+
+ParentLayerPoint AsyncPanZoomController::PeekAutoDirDisplacement(
+    const ParentLayerPoint& aLogicalDisplacement,
+    const ScreenPoint& aPhysicalDisplacement,
+    const PanGestureInput& aPanGestureEvent) {
+  bool scrollsHorizontally;
+  bool honoursRoot;
+  bool redirecting;
+  ScreenPoint accumulated;
+  {
+    RecursiveMutexAutoLock lock(mRecursiveMutex);
+    MOZ_ASSERT(mPanAutoDirState != PanAutoDirState::Disabled &&
+                   mPanAutoDirState != PanAutoDirState::NotRedirecting,
+               "Invalid mPanAutoDirState.");
+    scrollsHorizontally = mX.CanScroll();
+    if (scrollsHorizontally == mY.CanScroll()) {
+      return aLogicalDisplacement;
+    }
+    honoursRoot = mPanAutoDirHonoursRoot;
+    redirecting = mPanAutoDirState == PanAutoDirState::Redirecting;
+    accumulated = mPanAutoDirDisplacement + aPhysicalDisplacement;
+  }
+
+  return RedirectForAutoDirIfDominant(aLogicalDisplacement, accumulated,
+                                      aPanGestureEvent, scrollsHorizontally,
+                                      honoursRoot, redirecting);
+}
+
+ParentLayerPoint AsyncPanZoomController::RedirectForAutoDirIfDominant(
+    const ParentLayerPoint& aLogicalDisplacement,
+    const ScreenPoint& aAccumulatedDisplacement,
+    const PanGestureInput& aPanGestureEvent, bool aScrollsHorizontally,
+    bool aHonoursRoot, bool aAlreadyRedirecting) const {
+  if (!aAlreadyRedirecting) {
+    const ParentLayerPoint vector = ToParentLayerCoordinates(
+        aAccumulatedDisplacement, aPanGestureEvent.mPanStartPoint);
+    if (ClassifyAutoDirVector(vector, aScrollsHorizontally) !=
+        AutoDirAxis::Other) {
+      return aLogicalDisplacement;
+    }
+  }
+  const float sign =
+      IsContentOfHonouredTargetRightToLeft(aHonoursRoot) ? -1 : 1;
+  return RedirectForAutoDir(aLogicalDisplacement, aScrollsHorizontally, sign);
+}
+
+void AsyncPanZoomController::AdjustPanDisplacementsForAutoDir(
+    ParentLayerPoint& aLogicalDisplacement,
+    ScreenPoint& aPhysicalDisplacement) {
+  bool scrollsHorizontally;
+  bool honoursRoot;
+  bool undecided;
+  ScreenPoint accumulated;
+  {
+    RecursiveMutexAutoLock lock(mRecursiveMutex);
+    if (mPanAutoDirState == PanAutoDirState::Disabled ||
+        mPanAutoDirState == PanAutoDirState::NotRedirecting) {
+      return;
+    }
+    scrollsHorizontally = mX.CanScroll();
+    if (scrollsHorizontally == mY.CanScroll()) {
+      return;
+    }
+    honoursRoot = mPanAutoDirHonoursRoot;
+    undecided = mPanAutoDirState == PanAutoDirState::Undecided;
+    if (undecided) {
+      mPanAutoDirDisplacement += aPhysicalDisplacement;
+      accumulated = mPanAutoDirDisplacement;
+    }
+  }
+
+  // The transform lookup may acquire the APZ tree lock, so it must happen
+  // outside mRecursiveMutex to respect the lock ordering.
+  if (undecided) {
+    const ParentLayerPoint vector =
+        ToParentLayerCoordinates(accumulated, mStartTouch);
+    const AutoDirAxis axis = ClassifyAutoDirVector(vector, scrollsHorizontally);
+    if (axis != AutoDirAxis::Other) {
+      if (axis == AutoDirAxis::Scrollable) {
+        RecursiveMutexAutoLock lock(mRecursiveMutex);
+        mPanAutoDirState = PanAutoDirState::NotRedirecting;
+      }
+      return;
+    }
+    RecursiveMutexAutoLock lock(mRecursiveMutex);
+    mPanAutoDirState = PanAutoDirState::Redirecting;
+  }
+
+  const bool isRTL = IsContentOfHonouredTargetRightToLeft(honoursRoot);
+  const float sign = isRTL ? -1.0f : 1.0f;
+  aLogicalDisplacement =
+      RedirectForAutoDir(aLogicalDisplacement, scrollsHorizontally, sign);
+  aPhysicalDisplacement =
+      RedirectForAutoDir(aPhysicalDisplacement, scrollsHorizontally, sign);
 }
 
 CSSPoint AsyncPanZoomController::ToCSSPixels(ParentLayerPoint value) const {
@@ -3061,6 +3226,12 @@ nsEventStatus AsyncPanZoomController::OnPan(
   for (const PanGestureDisplacement& entry : mPanGestureEventBuffer) {
     recentPanDisplacement += entry.mDisplacement;
   }
+  // TODO(2104097) Modify this call site to pass aEvent.mPanStartPoint
+  // information:
+  //
+  //  const ParentLayerPoint vector =
+  //      ToParentLayerCoordinates(accumulated,
+  //      aPanGestureEvent.mPanStartPoint);
   HandlePanningUpdate(recentPanDisplacement);
 
   MOZ_ASSERT(GetCurrentPanGestureBlock());
@@ -3711,6 +3882,9 @@ void AsyncPanZoomController::HandlePanningUpdate(
   if ((GetAxisLockMode() == AxisLockMode::STICKY ||
        GetAxisLockMode() == AxisLockMode::BREAKABLE) &&
       !mPanDirRestricted) {
+    // TODO(2104097): Modify this to take `vector` as a function parameter.
+    // Using `mStartTouch` here is inappropriate when this function is called
+    // for panning gestures.
     ParentLayerPoint vector =
         ToParentLayerCoordinates(aPanDistance, mStartTouch);
 
@@ -4413,6 +4587,11 @@ void AsyncPanZoomController::TrackTouch(const MultiTouchInput& aEvent) {
   ScreenPoint panVector = ViewAs<ScreenPixel>(
       extPoint - refPoint, PixelCastJustification::ExternalIsScreen);
 
+  // TODO(2104097) Modify this call site to pass aEvent.mStarTouch
+  // information:
+  //
+  //  const ParentLayerPoint vector =
+  //      ToParentLayerCoordinates(panVector, aEvent.mStartTouch);
   HandlePanningUpdate(panVector);
 
   ParentLayerPoint prevTouchPoint(mX.GetPos(), mY.GetPos());
