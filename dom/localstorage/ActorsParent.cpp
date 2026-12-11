@@ -2770,7 +2770,7 @@ class QuotaClient final : public mozilla::dom::quota::Client {
 
   void OnOriginClearCompleted(const OriginMetadata& aOriginMetadata) override;
 
-  void OnRepositoryClearCompleted(PersistenceType aPersistenceType) override;
+  void OnPrivateRepositoryClearCompleted() override;
 
   void ReleaseIOThreadObjects() override;
 
@@ -8973,7 +8973,7 @@ void QuotaClient::OnOriginClearCompleted(
     const OriginMetadata& aOriginMetadata) {
   AssertIsOnIOThread();
 
-  if (aOriginMetadata.mPersistenceType == PERSISTENCE_TYPE_PRIVATE) {
+  if (aOriginMetadata.mIsPrivate) {
     auto ioThreadData = IOThreadData();
     if (auto entry =
             ioThreadData->mCipherKeyManagers.Lookup(aOriginMetadata.mOrigin)) {
@@ -8983,16 +8983,14 @@ void QuotaClient::OnOriginClearCompleted(
   }
 }
 
-void QuotaClient::OnRepositoryClearCompleted(PersistenceType aPersistenceType) {
+void QuotaClient::OnPrivateRepositoryClearCompleted() {
   AssertIsOnIOThread();
 
-  if (aPersistenceType == PERSISTENCE_TYPE_PRIVATE) {
-    auto ioThreadData = IOThreadData();
-    for (auto& entry : ioThreadData->mCipherKeyManagers) {
-      entry.GetData()->Invalidate();
-    }
-    ioThreadData->mCipherKeyManagers.Clear();
+  auto ioThreadData = IOThreadData();
+  for (auto& entry : ioThreadData->mCipherKeyManagers) {
+    entry.GetData()->Invalidate();
   }
+  ioThreadData->mCipherKeyManagers.Clear();
 }
 
 void QuotaClient::ReleaseIOThreadObjects() {
