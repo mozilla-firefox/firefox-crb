@@ -58,6 +58,10 @@ export class SmartFormFillTabSelector {
    */
   #pickedTabsByFormId = new Map();
 
+  get isOpen() {
+    return !!this.#dialog;
+  }
+
   /**
    * @param {string} formId
    * @param {Array<SelectedTab>} suggestedTabs Tabs the model found relevant.
