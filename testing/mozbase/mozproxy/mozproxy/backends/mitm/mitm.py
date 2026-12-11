@@ -7,7 +7,9 @@ import platform
 import signal
 import socket
 import sys
+import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import mozinfo
@@ -39,6 +41,10 @@ DIRECT_PLAYBACK_VERSIONS = ("11.0.0", "12.2.1")
 # the macOS default soft limit of 256 open files is exhausted by a single
 # page. mitmdump inherits the limit from us, so raise it before spawning.
 MITMPROXY_NOFILE_LIMIT = 10240
+
+# Enough for every recording of the largest manifest (awsy-tp6) at once, while
+# capping the tooltool processes if a much larger manifest is added.
+TOOLTOOL_PARALLEL_DOWNLOADS = 35
 
 # maximal wait for mitmproxy to write its CA certificate
 MITMPROXY_CERT_TIMEOUT = 60
@@ -271,14 +277,46 @@ class Mitmproxy(Playback):
         # we use one pageset for all platforms
         LOG.info("downloading mitmproxy pageset")
 
-        tooltool_download(manifest_path, self.config["run_local"], self.mozproxy_dir)
-
         with open(manifest_path) as manifest_file:
             manifest = json.load(manifest_file)
-            for file in manifest:
-                zip_path = str(Path(self.mozproxy_dir, file["filename"]))
-                LOG.info(f"Adding {zip_path} to recording list")
-                self.playback_files.append(RecordingFile(zip_path))
+
+        if len(manifest) > 1:
+            self.download_manifest_entries(manifest)
+        else:
+            tooltool_download(
+                manifest_path, self.config["run_local"], self.mozproxy_dir
+            )
+
+        for file in manifest:
+            zip_path = str(Path(self.mozproxy_dir, file["filename"]))
+            LOG.info(f"Adding {zip_path} to recording list")
+            self.playback_files.append(RecordingFile(zip_path))
+
+    def download_manifest_entries(self, manifest):
+        """Download each manifest entry with its own tooltool call, in parallel.
+
+        tooltool fetches the files of one manifest one after the other.
+        """
+        with tempfile.TemporaryDirectory() as manifest_dir:
+            manifest_paths = []
+            for index, entry in enumerate(manifest):
+                path = Path(manifest_dir, f"{index}.manifest")
+                path.write_text(json.dumps([entry]))
+                manifest_paths.append(str(path))
+
+            workers = min(len(manifest_paths), TOOLTOOL_PARALLEL_DOWNLOADS)
+            with ThreadPoolExecutor(max_workers=workers) as executor:
+                futures = [
+                    executor.submit(
+                        tooltool_download,
+                        path,
+                        self.config["run_local"],
+                        self.mozproxy_dir,
+                    )
+                    for path in manifest_paths
+                ]
+                for future in futures:
+                    future.result()
 
     def download_playback_files(self):
         # Detect type of file from playback_files and download accordingly
