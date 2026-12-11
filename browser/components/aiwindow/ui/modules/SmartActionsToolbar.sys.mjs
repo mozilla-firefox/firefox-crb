@@ -410,20 +410,7 @@ function createButton(doc) {
  */
 function render(win, actions) {
   const doc = win.document;
-  let toolbar = doc.getElementById(TOOLBAR_ID);
-  if (!toolbar) {
-    // TODO: Bug 2092110 - proper toolbar instead of inserting it
-    win.windowUtils.loadSheetUsingURIString(
-      "chrome://browser/content/aiwindow/smart-actions-toolbar.css",
-      Ci.nsIDOMWindowUtils.AUTHOR_SHEET
-    );
-    toolbar = doc.createXULElement("toolbar");
-    toolbar.id = TOOLBAR_ID;
-    toolbar.className = "browser-toolbar";
-    toolbar.setAttribute("fullscreentoolbar", "true");
-    doc.l10n.setAttributes(toolbar, "suggestions-bar");
-    doc.getElementById("nav-bar").after(toolbar);
-  }
+  const toolbar = doc.getElementById(TOOLBAR_ID);
   toolbar.hidden = !actions.length;
 
   const buttons = [...toolbar.querySelectorAll(":scope > moz-button")];
@@ -536,12 +523,10 @@ export const SmartActionsToolbar = {
     }
     if (!page) {
       const toolbar = win.document.getElementById(TOOLBAR_ID);
-      if (toolbar?.contains(win.document.activeElement)) {
+      if (toolbar.contains(win.document.activeElement)) {
         browser.focus();
       }
-      if (toolbar) {
-        toolbar.hidden = true;
-      }
+      toolbar.hidden = true;
       return;
     }
     const local = shownLocalActions(browser);
@@ -575,13 +560,13 @@ export const SmartActionsToolbar = {
     return {
       page: state?.page,
       pageInfo: pageInfo(win.gBrowser.selectedBrowser, redrawWindow),
-      actions: [
-        ...(toolbar?.querySelectorAll(":scope > moz-button") ?? []),
-      ].map(button => ({
-        source: button.smartAction.source,
-        type: button.smartAction.suggestion?.type ?? button.smartAction.type,
-        label: button.label,
-      })),
+      actions: [...toolbar.querySelectorAll(":scope > moz-button")].map(
+        button => ({
+          source: button.smartAction.source,
+          type: button.smartAction.suggestion?.type ?? button.smartAction.type,
+          label: button.label,
+        })
+      ),
       // A prompt's answer has the suggestions.
       request: request && {
         ...request,
