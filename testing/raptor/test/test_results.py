@@ -1067,7 +1067,7 @@ def test_summarize_and_output_chimera_profiler_split(bt_handler, mock_bt_output)
         )
         is True
     )
-    assert sorted(os.listdir(profiling_dir)) == [
+    assert sorted(p.name for p in Path(profiling_dir).iterdir()) == [
         "browsertime.json",
         "cold-browsertime.json",
         "warm-browsertime.json",
