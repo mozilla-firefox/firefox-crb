@@ -397,6 +397,54 @@ suggestions-bar-suggest-empty =
     .label = No suggestions for this page
     .tooltiptext = Ask { -smart-window-brand-name } again
 
+## Experimental items at the top of the toolbar menu for the Suggestions Bar,
+## the row of suggested actions under the address bar, for trying out its
+## suggestions and sharing what the assistant answered. They show only while
+## its experimental features are on, and the first ones, which say where an
+## action came from and copy it, only when the menu opens on one of the bar’s
+## buttons.
+
+# Shown on an action the browser offers from what it already knows about the
+# page, without sending the page anywhere.
+suggestions-bar-menu-from-local =
+    .label = Found on this device
+# Shown on an action the assistant suggested after reading the page.
+suggestions-bar-menu-from-model =
+    .label = Suggested by { -smart-window-brand-name }
+suggestions-bar-menu-copy-action =
+    .label = Copy action details
+    .accesskey = i
+suggestions-bar-menu-auto-suggest =
+    .label = Suggest on every page
+    .accesskey = n
+suggestions-bar-menu-local-actions =
+    .label = Show actions found on this device
+    .accesskey = h
+# A submenu for trying other prompts for the assistant. It also has a
+# checkbox for each part of the prompt that can be left out, labeled with the
+# part’s name as the prompt writes it, like {page_text}, so those labels aren’t
+# translated.
+suggestions-bar-menu-prompt =
+    .label = Prompt
+    .accesskey = t
+# Conversation starters are the suggested questions in the assistant sidebar.
+suggestions-bar-menu-starters =
+    .label = Use conversation starters instead
+suggestions-bar-menu-edit-prompt =
+    .label = Edit prompt…
+suggestions-bar-menu-suggest-again =
+    .label = Suggest again
+    .accesskey = a
+suggestions-bar-menu-copy-details =
+    .label = Copy debugging details
+    .accesskey = d
+
+## Dialog for editing the prompt from the Suggestions Bar’s items in the
+## toolbar menu.
+
+suggestions-bar-edit-prompt-title = Edit prompt
+suggestions-bar-edit-prompt-text = The prompt { -smart-window-brand-name } sends to suggest actions. Leave it empty to go back to the default prompt.
+
 ## Smart Window digest starter dismiss button
 ## Shown on hover over a digest starter pill. Turns off the digest and
 ## removes its pill from the starter row.
