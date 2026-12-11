@@ -4,7 +4,6 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import json
-import os
 import shutil
 import sys
 import tempfile
@@ -71,7 +70,7 @@ def _get_command(command=mozperftest.mach_commands.run_perftest):
 
     class context:
         topdir = config.topobjdir
-        cwd = os.getcwd()
+        cwd = str(Path.cwd())
         settings = {}
         log_manager = mock.Mock()
         state_dir = tempfile.mkdtemp()
@@ -106,7 +105,7 @@ def _get_tools_command(tool="side-by-side"):
 
     class context:
         topdir = config.topobjdir
-        cwd = os.getcwd()
+        cwd = str(Path.cwd())
         settings = {}
         log_manager = mock.Mock()
         state_dir = tempfile.mkdtemp()
