@@ -552,14 +552,11 @@ LexerResult nsGIFDecoder2::DoDecode(SourceBufferIterator& aIterator,
 
 LexerTransition<nsGIFDecoder2::State> nsGIFDecoder2::ReadGIFHeader(
     const char* aData) {
-  // We retrieve the version here but because many GIF encoders set header
-  // fields incorrectly, we barely use it; features which should only appear in
-  // GIF89a are always accepted.
-  if (strncmp(aData, "GIF87a", GIF_HEADER_LEN) == 0) {
-    mGIFStruct.version = 87;
-  } else if (strncmp(aData, "GIF89a", GIF_HEADER_LEN) == 0) {
-    mGIFStruct.version = 89;
-  } else {
+  // Many GIF encoders set header fields incorrectly, so we don't treat GIF87a
+  // and GIF89a files differently; features which should only appear in GIF89a
+  // are always accepted.
+  if (strncmp(aData, "GIF87a", GIF_HEADER_LEN) != 0 &&
+      strncmp(aData, "GIF89a", GIF_HEADER_LEN) != 0) {
     return Transition::TerminateFailure();
   }
 
@@ -825,14 +822,10 @@ LexerTransition<nsGIFDecoder2::State> nsGIFDecoder2::FinishImageDescriptor(
       LittleEndian::readUint16(aData + 4), LittleEndian::readUint16(aData + 6));
 
   if (!mGIFStruct.images_decoded) {
-    // Work around GIF files where
-    //   * at least one of the logical screen dimensions is smaller than the
-    //     same dimension in the first image, or
-    //   * GIF87a files where the first image's dimensions do not match the
-    //     logical screen dimensions.
+    // Work around GIF files where at least one of the logical screen
+    // dimensions is smaller than the same dimension in the first image.
     if (mGIFStruct.screen_height < frameRect.Height() ||
-        mGIFStruct.screen_width < frameRect.Width() ||
-        mGIFStruct.version == 87) {
+        mGIFStruct.screen_width < frameRect.Width()) {
       mGIFStruct.screen_height = frameRect.Height();
       mGIFStruct.screen_width = frameRect.Width();
       frameRect.MoveTo(0, 0);

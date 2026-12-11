@@ -45,7 +45,6 @@ typedef struct gif_struct {
                                         // for this image in a multi-image GIF
 
   // Global (multi-image) state
-  int version;           // Either 89 for GIF89 or 87 for GIF87
   int32_t screen_width;  // Logical screen width & height
   int32_t screen_height;
   uint8_t global_colormap_depth;   // Depth of global colormap array
