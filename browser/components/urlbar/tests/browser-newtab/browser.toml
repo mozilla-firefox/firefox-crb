@@ -37,6 +37,8 @@ support-files = ["../browser/slow-page.sjs"]
 
 ["browser_pickResult.js"]
 
+["browser_popoverMotion.js"]
+
 ["browser_placeholder.js"]
 
 ["browser_recentSearches.js"]
