@@ -37,6 +37,9 @@ export const PIN_CHECKBOX_TARGETING = `doesAppNeedPin && !${WIN_OS_PIN_PROMPT_EN
 export const SET_DEFAULT_CHECKBOX_TARGETING = `!${SET_DEFAULT_OS_PROMPT_ENABLED} && (unhandledCampaignAction != 'SET_DEFAULT_BROWSER') && (unhandledCampaignAction != 'PIN_AND_DEFAULT') && 'browser.shell.checkDefaultBrowser'|preferenceValue && !isDefaultBrowser`;
 export const EASY_SETUP_TARGETING = `${PIN_CHECKBOX_TARGETING} || ((!doesAppNeedPin || ${WIN_OS_PIN_PROMPT_ENABLED}) && ${SET_DEFAULT_CHECKBOX_TARGETING})`;
 
+const SMART_WINDOW_BACKDROP =
+  "url('chrome://activity-stream/content/data/content/assets/backdrop-adaptive.svg') no-repeat center / cover";
+
 // Message to be updated based on finalized MR designs
 const MR_ABOUT_WELCOME_DEFAULT = {
   id: "MR_WELCOME_DEFAULT",
@@ -266,8 +269,7 @@ const MR_ABOUT_WELCOME_DEFAULT = {
         image_alt_text: {
           string_id: "smartwindow-onboarding-image-alt",
         },
-        background:
-          "url('chrome://activity-stream/content/data/content/assets/mr-kit-smart-window.svg') var(--mr-secondary-position) no-repeat",
+        background: `url('chrome://activity-stream/content/data/content/assets/mr-kit-smart-window.svg') var(--mr-secondary-position) no-repeat, ${SMART_WINDOW_BACKDROP}`,
         progress_bar: true,
         hide_secondary_section: "responsive",
         logo: {},
