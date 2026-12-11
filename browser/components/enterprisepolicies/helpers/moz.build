@@ -10,3 +10,7 @@ EXTRA_JS_MODULES.policies += [
     "ProxyPolicies.sys.mjs",
     "WebsiteFilter.sys.mjs",
 ]
+
+MOZ_SRC_FILES += [
+    "SafeSearch.sys.mjs",
+]

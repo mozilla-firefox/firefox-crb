@@ -3998,6 +3998,50 @@
       }
     },
 
+    "SafeSearch": {
+      "type": "object",
+      "x-category": "Browsing restrictions",
+      "x-compatibility": {
+        "firefox": { "version_added": "164" },
+        "firefox_esr": { "version_added": false },
+        "firefox_enterprise": { "version_added": "164" }
+      },
+      "x-restart-required": true,
+      "description": "Enforce safe search or restricted mode on supported search engines. `Default` applies to every supported engine, unless overridden by a specific engine. Google treats `Moderate` and `Strict` the same, as it has a single safe search level.",
+      "examples": [
+        {
+          "Default": "Strict",
+          "DuckDuckGo": "Off"
+        },
+        {
+          "Google": "Strict",
+          "YouTube": "Moderate"
+        }
+      ],
+      "properties": {
+        "Default": {
+          "type": "string",
+          "enum": ["Off", "Moderate", "Strict"]
+        },
+        "Google": {
+          "type": "string",
+          "enum": ["Off", "Moderate", "Strict"]
+        },
+        "Bing": {
+          "type": "string",
+          "enum": ["Off", "Moderate", "Strict"]
+        },
+        "DuckDuckGo": {
+          "type": "string",
+          "enum": ["Off", "Moderate", "Strict"]
+        },
+        "YouTube": {
+          "type": "string",
+          "enum": ["Off", "Moderate", "Strict"]
+        }
+      }
+    },
+
     "SanitizeOnShutdown": {
       "type": ["boolean", "object"],
       "x-category": "Local data storage",

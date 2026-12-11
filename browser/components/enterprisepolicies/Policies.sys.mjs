@@ -29,6 +29,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
   HomePage: "resource:///modules/HomePage.sys.mjs",
   ProxyPolicies: "resource:///modules/policies/ProxyPolicies.sys.mjs",
+  SafeSearch:
+    "moz-src:///browser/components/enterprisepolicies/helpers/SafeSearch.sys.mjs",
   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
   QuickSuggest: "moz-src:///browser/components/urlbar/QuickSuggest.sys.mjs",
   ContextualIdentityService:
@@ -3185,6 +3187,12 @@ export var Policies = {
           Services.locale.requestedLocales = requestedLocales;
         }
       );
+    },
+  },
+
+  SafeSearch: {
+    onBeforeAddons(manager, param) {
+      lazy.SafeSearch.init(param);
     },
   },
 
