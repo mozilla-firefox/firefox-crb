@@ -317,6 +317,8 @@ RefPtr<MediaEngineSource> MediaEngineWebRTC::CreateSource(
       return MakeRefPtr<MediaEngineWebRTCAudioCaptureSource>(aMediaDevice);
     case MediaSourceEnum::Microphone:
       return MakeRefPtr<MediaEngineWebRTCMicrophoneSource>(aMediaDevice);
+    case MediaSourceEnum::BrowserAudio:
+      return MakeRefPtr<MediaEngineWebRTCBrowserAudioSource>();
     default:
       MOZ_CRASH("Unsupported source type");
       return nullptr;

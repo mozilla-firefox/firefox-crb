@@ -2143,6 +2143,7 @@ Maybe<RTCRtpSender::VideoConfig> RTCRtpSender::GetNewVideoConfig() {
 
       case dom::MediaSourceEnum::Microphone:
       case dom::MediaSourceEnum::AudioCapture:
+      case dom::MediaSourceEnum::BrowserAudio:
         MOZ_ASSERT(false);
         break;
     }

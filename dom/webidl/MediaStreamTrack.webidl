@@ -33,7 +33,8 @@ enum MediaSourceEnum {
     "browser",
     "microphone",
     "audioCapture",
-    "other"
+    "other",
+    "browserAudio"
     // If values are added, adjust n_values in Histograms.json (2 places)
 };
 

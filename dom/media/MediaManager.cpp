@@ -1508,6 +1508,7 @@ static const char* GleanLabelForMediaSource(MediaSourceEnum aSource) {
       return "microphone";
     case MediaSourceEnum::AudioCapture:
       return "audiocapture";
+    case MediaSourceEnum::BrowserAudio:
     case MediaSourceEnum::Other:
       return "other";
   }
@@ -1808,10 +1809,14 @@ void GetUserMediaStreamTask::PrepareDOMStream() {
           window, audioCaptureSource->InputTrack(), audioCaptureSource);
       domStream->AddTrackInternal(track);
     } else {
-      const nsString& audioDeviceName = mAudioDevice->mName;
+      nsString audioDeviceName = mAudioDevice->mName;
+      if (mAudioDevice->GetMediaSource() == MediaSourceEnum::BrowserAudio) {
+        audioDeviceName = u"Tab"_ns;
+      }
       RefPtr<MediaTrack> track;
 #ifdef MOZ_WEBRTC
-      if (mAudioDevice->IsFake()) {
+      if (mAudioDevice->IsFake() ||
+          mAudioDevice->GetMediaSource() == MediaSourceEnum::BrowserAudio) {
         track = mtg->CreateSourceTrack(MediaSegment::AUDIO);
       } else {
         track = AudioProcessingTrack::Create(mtg);
@@ -2365,6 +2370,15 @@ MediaManager::MaybeRequestPermissionAndEnumerateRawDevices(
       });
 }
 
+static RefPtr<MediaDevice> MakeBrowserAudioDevice(
+    const MediaDevice& aBrowserVideoDevice) {
+  return new MediaDevice(
+      aBrowserVideoDevice.mEngine, MediaSourceEnum::BrowserAudio,
+      aBrowserVideoDevice.mRawName, aBrowserVideoDevice.mRawID,
+      aBrowserVideoDevice.mRawGroupID, MediaDevice::IsScary::Yes,
+      MediaDevice::OsPromptable::No);
+}
+
 /**
  * EnumerateRawDevices - Enumerate a list of audio & video devices that
  * satisfy passed-in constraints. List contains raw id's.
@@ -2419,6 +2433,13 @@ MediaManager::EnumerateRawDevices(EnumerationParams aParams) {
         videoBackend == fakeBackend ? "fake" : "real");
     GetMediaDevices(videoBackend, video->mInputType, chromeCaller, videos,
                     video->mForcedDeviceName.get());
+    if (aParams.AudioInputType() == MediaSourceEnum::BrowserAudio) {
+      for (const auto& device : videos) {
+        if (device->mMediaSource == MediaSourceEnum::Browser) {
+          devices->AppendElement(MakeBrowserAudioDevice(*device));
+        }
+      }
+    }
     devices->AppendElements(std::move(videos));
   }
   if (aParams.mFlags.contains(EnumerationFlag::EnumerateAudioOutputs)) {
@@ -3157,6 +3178,7 @@ RefPtr<MediaManager::StreamPromise> MediaManager::GetUserMedia(
 
     switch (audioType) {
       case MediaSourceEnum::Microphone:
+      case MediaSourceEnum::BrowserAudio:
         break;
 
       case MediaSourceEnum::AudioCapture:

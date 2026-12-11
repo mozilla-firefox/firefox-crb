@@ -627,6 +627,12 @@ already_AddRefed<Promise> MediaDevices::GetDisplayMedia(
   vc.mMediaSource.Construct().AssignASCII(
       dom::GetEnumString(MediaSourceEnum::Screen));
 
+  if (MediaManager::IsOn(aConstraints.mAudio)) {
+    auto& ac = c.mAudio.SetAsMediaTrackConstraints();
+    ac.mMediaSource.Construct().AssignASCII(
+        dom::GetEnumString(MediaSourceEnum::BrowserAudio));
+  }
+
   RefPtr<MediaDevices> self(this);
   MediaManager::Get()
       ->GetUserMedia(owner, c, aCallerType)

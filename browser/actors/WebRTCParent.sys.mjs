@@ -1170,6 +1170,7 @@ function prompt(aActor, aBrowser, aRequest) {
 
         let allowedDevices = [];
         let perms = Services.perms;
+        let pickedVideoDevice;
         if (reqVideoInput) {
           let listId = sharingScreen
             ? "webRTC-selectWindow-menulist"
@@ -1186,9 +1187,10 @@ function prompt(aActor, aBrowser, aRequest) {
               perms.ALLOW_ACTION,
               perms.EXPIRE_SESSION
             );
-            let { mediaSource, rawId } = videoInputDevices.find(
+            pickedVideoDevice = videoInputDevices.find(
               ({ deviceIndex }) => deviceIndex == videoDeviceIndex
             );
+            let { mediaSource, rawId } = pickedVideoDevice;
             aActor.activateDevicePerm(aRequest.windowID, mediaSource, rawId);
             if (!sharingScreen) {
               persistGrantOrPromptPermission(principal, "camera", remember);
@@ -1196,6 +1198,10 @@ function prompt(aActor, aBrowser, aRequest) {
           }
         }
 
+        let tabAudioDevice = findTabAudioDevice(
+          audioInputDevices,
+          pickedVideoDevice
+        );
         if (reqAudioInput === "Microphone") {
           let audioDeviceIndex = doc.getElementById(
             "webRTC-selectMicrophone-menulist"
@@ -1209,6 +1215,8 @@ function prompt(aActor, aBrowser, aRequest) {
             aActor.activateDevicePerm(aRequest.windowID, mediaSource, rawId);
             persistGrantOrPromptPermission(principal, "microphone", remember);
           }
+        } else if (tabAudioDevice) {
+          allowedDevices.push(tabAudioDevice.deviceIndex);
         } else if (reqAudioInput === "AudioCapture") {
           // Only one device possible for audio capture.
           allowedDevices.push(0);
@@ -1238,7 +1246,7 @@ function prompt(aActor, aBrowser, aRequest) {
         }
 
         const camNeeded = reqVideoInput === "Camera";
-        const micNeeded = !!reqAudioInput;
+        const micNeeded = !!reqAudioInput && !tabAudioDevice;
         const scrNeeded = reqVideoInput === "Screen";
         const havePermission = await aActor.checkOSPermission(
           camNeeded,
@@ -1547,6 +1555,16 @@ function allowedOrActiveCameraOrMicrophone(browser) {
         let types = [...map.values()];
         return types.includes("microphone") || types.includes("camera");
       })
+  );
+}
+
+function findTabAudioDevice(aAudioInputDevices, aVideoDevice) {
+  if (aVideoDevice?.mediaSource != "browser") {
+    return undefined;
+  }
+  return aAudioInputDevices.find(
+    ({ mediaSource, rawId }) =>
+      mediaSource == "browserAudio" && rawId == aVideoDevice.rawId
   );
 }
 

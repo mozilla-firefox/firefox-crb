@@ -377,6 +377,34 @@ class MediaEngineWebRTCAudioCaptureSource : public MediaEngineSource {
   virtual ~MediaEngineWebRTCAudioCaptureSource() = default;
 };
 
+class MediaEngineWebRTCBrowserAudioSource : public MediaEngineSource {
+ public:
+  nsresult Allocate(const dom::MediaTrackConstraints& aConstraints,
+                    const MediaEnginePrefs& aPrefs, uint64_t aWindowID,
+                    const char** aOutBadConstraint) override {
+    return NS_OK;
+  }
+  nsresult Deallocate() override { return NS_OK; }
+  void SetTrack(const RefPtr<MediaTrack>& aTrack,
+                const PrincipalHandle& aPrincipal) override {}
+  nsresult Start() override { return NS_OK; }
+  nsresult Stop() override { return NS_OK; }
+  nsresult Reconfigure(const dom::MediaTrackConstraints& aConstraints,
+                       const MediaEnginePrefs& aPrefs,
+                       const char** aOutBadConstraint) override {
+    return NS_OK;
+  }
+  nsresult TakePhoto(MediaEnginePhotoCallback* aCallback) override {
+    return NS_ERROR_NOT_IMPLEMENTED;
+  }
+  void GetSettings(dom::MediaTrackSettings& aOutSettings) const override {}
+  void GetCapabilities(
+      dom::MediaTrackCapabilities& aOutCapabilities) const override {}
+
+ protected:
+  virtual ~MediaEngineWebRTCBrowserAudioSource() = default;
+};
+
 }  // end namespace mozilla
 
 #endif  // MediaEngineWebRTCAudio_h

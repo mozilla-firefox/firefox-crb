@@ -28,6 +28,7 @@ bool MediaEngineSource::IsVideo(MediaSourceEnum aSource) {
       return true;
     case MediaSourceEnum::Microphone:
     case MediaSourceEnum::AudioCapture:
+    case MediaSourceEnum::BrowserAudio:
     case MediaSourceEnum::Other:
       return false;
     default:
@@ -41,6 +42,7 @@ bool MediaEngineSource::IsAudio(MediaSourceEnum aSource) {
   switch (aSource) {
     case MediaSourceEnum::Microphone:
     case MediaSourceEnum::AudioCapture:
+    case MediaSourceEnum::BrowserAudio:
       return true;
     case MediaSourceEnum::Camera:
     case MediaSourceEnum::Screen:
