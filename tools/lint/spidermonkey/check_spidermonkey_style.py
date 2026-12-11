@@ -84,7 +84,7 @@ included_inclnames_to_ignore = set([
     "mozilla/glean/JsSrcMetrics.h",  # generated in $OBJDIR"
     "mozilla/glean/bindings/MetricStandaloneTypes.h",
     "jscustomallocator.h",  # provided by embedders;  allowed to be missing
-    "linux/handler/exception_handler.h",  # Breakpad client
+    "mozilla/toolkit/crashreporter/rust_minidump_writer_linux_ffi_generated.h",  # generated in $OBJDIR
     "js-config.h",  # generated in $OBJDIR
     "fdlibm.h",  # fdlibm
     "FuzzerDefs.h",  # included without a path

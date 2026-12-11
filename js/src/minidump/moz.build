@@ -6,29 +6,14 @@ Library("jsminidump")
 
 include("../js-config.mozbuild")
 include("../js-cxxflags.mozbuild")
-include("/toolkit/crashreporter/crashreporter.mozbuild")
 
 UNIFIED_SOURCES += [
     "MinidumpHandler.cpp",
 ]
 
-USE_LIBS += [
-    "breakpad_client",
-]
-
-# Breakpad requires this if <inttypes.h> was already included, which happens
-# when the sysroot is on the include path ahead of the C++ standard library.
-DEFINES["__STDC_FORMAT_MACROS"] = True
-
 LOCAL_INCLUDES += [
     "!..",
     "..",
-]
-
-# Normally exported by toolkit/crashreporter/moz.build, which a JS-only build
-# does not process; the Breakpad client needs it.
-EXPORTS += [
-    "/toolkit/crashreporter/linux_utils.h",
 ]
 
 SOURCE_HEADERS += [
