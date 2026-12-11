@@ -643,9 +643,9 @@ struct ParamTraits<nsILoadInfo::IPAddressSpace>
 
 template <>
 struct ParamTraits<nsILoadInfo::BFCacheHandling>
-    : public ContiguousEnumSerializerInclusive<nsILoadInfo::BFCacheHandling,
-                                               nsILoadInfo::BFCacheBlock,
-                                               nsILoadInfo::BFCacheDefer> {};
+    : public ContiguousEnumSerializerInclusive<
+          nsILoadInfo::BFCacheHandling, nsILoadInfo::BFCacheBlock,
+          nsILoadInfo::BFCacheSelfManaged> {};
 
 } /* namespace IPC */
 
