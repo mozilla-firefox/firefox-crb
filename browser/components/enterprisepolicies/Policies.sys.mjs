@@ -984,10 +984,15 @@ export var Policies = {
               "cookie",
               Ci.nsICookiePermission.ACCESS_SESSION
             );
+            lazy.addPolicyPermission(
+              origin,
+              "persist-data-on-shutdown",
+              Ci.nsIPermissionManager.DENY_ACTION
+            );
           } catch (ex) {
             lazy.reportFailure(
               "Cookies",
-              `Unable to add cookie session permission - ${origin.href}`
+              `Unable to set cookie session or shutdown persistence permission - ${origin.href}`
             );
           }
         }

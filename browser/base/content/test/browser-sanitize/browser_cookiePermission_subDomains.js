@@ -18,7 +18,7 @@ add_setup(async function () {
     ],
   });
 });
-// 2 domains: www.mozilla.org (session-only) mozilla.org (allowed) - after the
+// 2 domains: www.mozilla.org (cleared on shutdown) mozilla.org (allowed) - after the
 // cleanp, mozilla.org must have data.
 add_task(async function subDomains1() {
   info("Test subdomains and custom setting");
@@ -32,8 +32,8 @@ add_task(async function subDomains1() {
   let originA = "https://www.mozilla.org";
   PermissionTestUtils.add(
     originA,
-    "cookie",
-    Ci.nsICookiePermission.ACCESS_SESSION
+    "persist-data-on-shutdown",
+    Services.perms.DENY_ACTION
   );
 
   SiteDataTestUtils.addToCookies({ origin: originA });
@@ -80,7 +80,7 @@ add_task(async function subDomains1() {
   );
 
   // Cleaning up permissions
-  PermissionTestUtils.remove(originA, "cookie");
+  PermissionTestUtils.remove(originA, "persist-data-on-shutdown");
   PermissionTestUtils.remove(originB, "persist-data-on-shutdown");
 });
 
