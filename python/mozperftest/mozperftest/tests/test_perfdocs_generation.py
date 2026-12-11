@@ -1,7 +1,6 @@
 # This Source Code Form is subject to the terms of the Mozilla Public
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
-import os
 import pathlib
 from unittest import mock
 
@@ -162,9 +161,8 @@ def test_perfdocs_generator_needed_update(logger, structured_logger, perfdocs_sa
 
         # Removed file for testing and run again
         generator._generate = False
-        files = [f for f in os.listdir(generator.perfdocs_path)]
-        for f in files:
-            os.remove(str(pathlib.Path(generator.perfdocs_path, f)))
+        for f in pathlib.Path(generator.perfdocs_path).iterdir():
+            f.unlink()
 
         generator.generate_perfdocs()
 
@@ -224,9 +222,8 @@ def test_perfdocs_generator_update_with_no_changes(structured_logger, perfdocs_s
 
         # Removed file for testing and run again
         generator._generate = False
-        files = [f for f in os.listdir(generator.perfdocs_path)]
-        for f in files:
-            os.remove(str(pathlib.Path(generator.perfdocs_path, f)))
+        for f in pathlib.Path(generator.perfdocs_path).iterdir():
+            f.unlink()
 
         generator.generate_perfdocs()
 
@@ -265,7 +262,7 @@ def test_perfdocs_generator_created_perfdocs(
     with temp_file("index.md", tempdir=templates_dir, content="{test_documentation}"):
         perfdocs_tmpdir = generator._create_perfdocs()
 
-    files = [f for f in os.listdir(perfdocs_tmpdir)]
+    files = [f.name for f in pathlib.Path(perfdocs_tmpdir).iterdir()]
     files.sort()
     expected_files = ["index.md", "mozperftest.md"]
 
@@ -369,7 +366,7 @@ def test_perfdocs_generator_save_perfdocs_pass(
     generator._save_perfdocs(perfdocs_tmpdir)
 
     expected = ["index.md", "mozperftest.md"]
-    files = [f for f in os.listdir(generator.perfdocs_path)]
+    files = [f.name for f in pathlib.Path(generator.perfdocs_path).iterdir()]
     files.sort()
 
     for i, file in enumerate(files):
