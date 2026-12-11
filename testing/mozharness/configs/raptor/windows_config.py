@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 PYTHON = sys.executable
-VENV_PATH = str(Path(os.getcwd(), "build", "venv"))
+VENV_PATH = str(Path.cwd() / "build" / "venv")
 
 PYWIN32 = "pywin32==306"
 
@@ -56,21 +56,17 @@ config = {
             "cmd": [
                 sys.executable,
                 str(
-                    Path(
-                        os.getcwd(),
-                        "mozharness",
-                        "external_tools",
-                        "mouse_and_screen_resolution.py",
-                    )
+                    Path.cwd()
+                    / "mozharness"
+                    / "external_tools"
+                    / "mouse_and_screen_resolution.py"
                 ),
                 "--configuration-file",
                 str(
-                    Path(
-                        os.getcwd(),
-                        "mozharness",
-                        "external_tools",
-                        "machine-configuration.json",
-                    )
+                    Path.cwd()
+                    / "mozharness"
+                    / "external_tools"
+                    / "machine-configuration.json"
                 ),
                 "--platform",
                 "win10-hw",

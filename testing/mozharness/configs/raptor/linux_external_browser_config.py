@@ -3,8 +3,9 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import os
+from pathlib import Path
 
-VENV_PATH = f"{os.getcwd()}/build/venv"
+VENV_PATH = f"{Path.cwd()}/build/venv"
 
 config = {
     "log_name": "raptor",
