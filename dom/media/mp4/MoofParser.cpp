@@ -91,8 +91,8 @@ bool MoofParser::RebuildFragmentedIndex(BoxContext& aContext) {
         continue;  // Skip to next box.
       }
 
+      EndSamplesAtNextComposition(moof);
       if (!mMoofs.IsEmpty()) {
-        EndSamplesAtNextComposition(moof);
         // Stitch time ranges together in the case of a (hopefully small) time
         // range gap between moofs.
         mMoofs.LastElement().FixRounding(moof);
@@ -862,37 +862,67 @@ void MoofParser::EndSamplesAtNextComposition(Moof& aNewMoof) {
       aNewMoof.mIndex.IsEmpty()) {
     return;
   }
-  // Collect up to 16 samples before the new moof in decode order, the largest
-  // H.264 and HEVC decoded picture buffer. Stop at a moof that does not start
-  // before the next one in decode time, as when data is appended again.
-  constexpr size_t kMaxReorderedSamples = 16;
+  // Moof::Moof rewrites every decode time of a moof but the first one.
+  const TimeUnit& newDecodeStart = aNewMoof.mIndex[0].mDecodeTime;
+  TimeUnit firstNewStart = aNewMoof.mIndex[0].mCompositionRange.start;
+  for (const Sample& sample : aNewMoof.mIndex) {
+    firstNewStart = std::min(firstNewStart, sample.mCompositionRange.start);
+    const TimeUnit offset = sample.mCompositionRange.start - newDecodeStart;
+    if (!offset.IsValid() || offset.IsInfinite()) {
+      continue;
+    }
+    mMaxCompositionOffset =
+        Some(std::max(mMaxCompositionOffset.valueOr(offset), offset));
+  }
+  if (mMoofs.IsEmpty() || !mMaxCompositionOffset) {
+    return;
+  }
+  // Find the earlier sample shown just before the new samples: the sample with
+  // the latest start before them. Go back one moof at a time. Stop at a moof
+  // whose samples must all start before previousShownStart: no moof further
+  // back can start later. Also stop at a moof that does not start before the
+  // next one in decode time, as when data is appended again.
   const size_t newMoofIndex = mMoofs.Length();
   struct Entry {
     Sample* mSample;
     size_t mMoofIndex;
   };
   AutoTArray<Entry, 32> entries;
-  TimeUnit nextMoofDecodeTime = aNewMoof.mIndex[0].mDecodeTime;
-  for (size_t m = mMoofs.Length();
-       m > 0 && entries.Length() < kMaxReorderedSamples; m--) {
+  TimeUnit previousShownStart = TimeUnit::FromNegativeInfinity();
+  TimeUnit nextMoofDecodeTime = newDecodeStart;
+  for (size_t m = mMoofs.Length(); m > 0; m--) {
     auto& index = mMoofs[m - 1].mIndex;
     if (index.IsEmpty() || index[0].mDecodeTime >= nextMoofDecodeTime) {
       break;
     }
     nextMoofDecodeTime = index[0].mDecodeTime;
-    for (size_t i = index.Length();
-         i > 0 && entries.Length() < kMaxReorderedSamples; i--) {
-      entries.AppendElement(Entry{&index[i - 1], m - 1});
+    const TimeUnit latestStart = nextMoofDecodeTime + *mMaxCompositionOffset;
+    if (latestStart.IsValid() && latestStart < previousShownStart) {
+      break;
+    }
+    for (size_t i = index.Length(); i > 0; i--) {
+      Sample& sample = index[i - 1];
+      entries.AppendElement(Entry{&sample, m - 1});
+      const TimeUnit& start = sample.mCompositionRange.start;
+      if (start < firstNewStart && start > previousShownStart) {
+        previousShownStart = start;
+      }
     }
   }
   for (Sample& sample : aNewMoof.mIndex) {
     entries.AppendElement(Entry{&sample, newMoofIndex});
   }
+  // Only the earlier samples next to the new samples on screen can change.
+  // Thus, leave out the earlier samples that start before previousShownStart.
   AutoTArray<PresentationFrame, 32> samplesToEnd;
   for (size_t i = 0; i < entries.Length(); i++) {
     const MP4Interval<TimeUnit>& range = entries[i].mSample->mCompositionRange;
-    samplesToEnd.AppendElement(PresentationFrame{
-        range.start, range.end, entries[i].mMoofIndex == newMoofIndex, i});
+    const bool isNew = entries[i].mMoofIndex == newMoofIndex;
+    if (!isNew && range.start < previousShownStart) {
+      continue;
+    }
+    samplesToEnd.AppendElement(
+        PresentationFrame{range.start, range.end, isNew, i});
   }
   // Moof::Moof has set the ends inside each moof.
   EndAtNextPresentationStart(
