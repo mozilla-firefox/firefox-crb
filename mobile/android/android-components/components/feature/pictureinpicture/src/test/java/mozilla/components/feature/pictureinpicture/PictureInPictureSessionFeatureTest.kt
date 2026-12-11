@@ -16,7 +16,7 @@ import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.concept.engine.EngineSession
 import mozilla.components.concept.engine.EngineView
 import mozilla.components.concept.engine.media.PictureInPictureVideoDetails
-import mozilla.components.feature.pictureinpicture.PictureInPictureSessionFeature.Companion.aspectRatioFor
+import mozilla.components.feature.pictureinpicture.ext.aspectRatioFor
 import mozilla.components.support.base.Component
 import mozilla.components.support.base.facts.Action
 import mozilla.components.support.base.facts.processor.CollectionProcessor
