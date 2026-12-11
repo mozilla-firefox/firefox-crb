@@ -12,7 +12,6 @@
  * @import { ChatConversation } from "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs"
  * @import { TraceId } from "moz-src:///toolkit/components/pageextractor/PageExtractorEvents.sys.mjs"
  * @import { StructuredMetadata } from "moz-src:///toolkit/components/pageextractor/PageExtractor.d.ts"
- * @import { AITabContext, AITabResult } from "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs"
  */
 
 import { isSmartPageURL } from "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs";
@@ -50,14 +49,11 @@ const lazy = XPCOMUtils.declareLazy({
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
-  AITabStore:
-    "moz-src:///browser/components/aiwindow/ui/modules/AITabStore.sys.mjs",
   getHeadingFont:
     "moz-src:///browser/components/aiwindow/ui/modules/AITabHeadingFont.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   MemoriesManager:
     "moz-src:///browser/components/aiwindow/models/memories/MemoriesManager.sys.mjs",
-  AIStorage: "moz-src:///toolkit/components/ai/AIStorage.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SessionStore:
     "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
@@ -74,12 +70,6 @@ const lazy = XPCOMUtils.declareLazy({
       maxLogLevelPref: "browser.smartwindow.conversation.logLevel",
     }),
 });
-
-XPCOMUtils.defineLazyPreferenceGetter(
-  lazy,
-  "aiSchemeEnabled",
-  "browser.smartwindow.aitab.ai-scheme.enabled"
-);
 
 // Important! Changing or removing this value requires a security review.
 //
@@ -1655,81 +1645,6 @@ export async function addMemory(
   return `Memory ${result.action}: "${result.memory.memory_summary}"`;
 }
 
-const AITAB_CONTENT_TYPE = "application/vnd.mozilla.aitab+json";
-
-/**
- * Stores a generated page. A new page gets a slug of its own and belongs to
- * `conversation`; a modification is written as the next version of the slug it
- * revised, keeps the chat that owns it, and the versions it replaces are
- * dropped: only one is kept for now. When ai: storage is enabled, the page
- * is also written as the AITab document of its ai: origin.
- *
- * @param {AITabResult} result - From AITab.generateAITab.
- * @param {ChatConversation} conversation - The chat that asked for the page.
- * @param {boolean} isModification - Whether `result` revises a stored page.
- * @returns {Promise<{uuid: string, convId: string, toolConvId: ?string,
- *   slug: string, version: number, pageType: number, title: string,
- *   createdAt: number, updatedAt: number, context: AITabContext,
- *   components: AITabResult, localState: ?object}>}
- *   The row that was written: `uuid` identifies this one version, `slug` the
- *   page across every version of it.
- */
-async function persistAITabPage(
-  { metadata, surface },
-  conversation,
-  isModification
-) {
-  const { context, convId, pageType, toolConvId, ...pageMetadata } = metadata;
-  const page = {
-    convId: convId ?? conversation.id,
-    toolConvId,
-    slug: metadata.id,
-    pageType,
-    title: metadata.title,
-    context,
-    components: { metadata: pageMetadata, surface },
-  };
-
-  const stored = isModification
-    ? await lazy.AITabStore.edit(page)
-    : await lazy.AITabStore.create(page);
-
-  if (isModification) {
-    // Nothing loads an older version yet, so keeping them would leave behind a
-    // full copy of the page once per revision. Best-effort: the version just
-    // written is already the one that resolves by slug, so a failed prune
-    // leaves a stale row rather than a broken page.
-    await lazy.AITabStore.deleteVersionsBefore(
-      stored.slug,
-      stored.version
-    ).catch(e =>
-      lazy.console.error("[Tool] aiTab could not prune old versions", e.message)
-    );
-  }
-
-  if (lazy.aiSchemeEnabled) {
-    if (!isModification) {
-      await lazy.AIStorage.clear(stored.slug).catch(e =>
-        lazy.console.error(
-          "[Tool] aiTab could not clear the ai: origin",
-          e.message
-        )
-      );
-    }
-
-    await lazy.AIStorage.put(
-      stored.slug,
-      "/index.aitab",
-      JSON.stringify({ title: page.title, components: page.components }),
-      AITAB_CONTENT_TYPE
-    ).catch(e =>
-      lazy.console.error("[Tool] aiTab could not store the page", e.message)
-    );
-  }
-
-  return stored;
-}
-
 /**
  * How a generate_aitab call was requested, for telemetry.
  *
@@ -1859,7 +1774,11 @@ export async function createAITab(
   // the database would leave the user with a link that resolves to nothing.
   let stored;
   try {
-    stored = await persistAITabPage(result, conversation, isModification);
+    stored = await lazy.AITab.persistPage(
+      result,
+      conversation,
+      isModification ? "edit" : "create"
+    );
   } catch (e) {
     lazy.console.error("[Tool] Failed to persist page", e.message);
     return {
