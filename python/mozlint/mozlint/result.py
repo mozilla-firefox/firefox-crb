@@ -85,8 +85,10 @@ class Issue:
     :param linter: name of the linter that flagged this error
     :param path: path to the file containing the error
     :param message: text describing the error
-    :param lineno: line number that contains the error
-    :param column: column containing the error
+    :param lineno: line number that contains the error. Omit or use 0 for issues
+                   that apply to the whole file
+    :param column: column containing the error. Omit or use None when the issue
+                   isn't tied to a specific column
     :param level: severity of the error, either 'warning' or 'error' (default 'error')
     :param hint: suggestion for fixing the error (optional)
     :param source: source code context of the error (optional)
