@@ -3,6 +3,10 @@
 
 "use strict";
 
+const { HistoryDateRegistry } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/places/history/HistoryDateRegistry.sys.mjs"
+);
+
 add_setup(async () => {
   await SpecialPowers.pushPrefEnv({
     set: [
@@ -101,6 +105,77 @@ add_task(async function test_unload_collapsed_date_container() {
 
 add_task(async function test_unload_collapsed_site_container() {
   await testUnloadCollapsedContainer("site");
+});
+
+/**
+ * Add a visit to the expanded first container and ensure rediscovery reuses it.
+ *
+ * @param {string} sortOption
+ */
+async function testUpdateExpandedContainer(sortOption) {
+  await PlacesUtils.history.clear();
+  const now = new Date(2024, 0, 2, 12);
+  const clock = sinon.stub(HistoryDateRegistry, "now").get(() => now);
+  const initialURL = "https://example.com/initial";
+  const addedURL = "https://example.com/added";
+  const initialVisitDate = new Date(now.getTime() - 1000);
+  const addedVisitDate = new Date(now.getTime() + 1000);
+
+  info("Add the initial visit.");
+  await PlacesUtils.history.insert({
+    url: initialURL,
+    visits: [{ date: initialVisitDate }],
+  });
+
+  const { component, contentWindow } = await showHistorySidebar();
+  await sortBy(component, sortOption);
+
+  const initialRow = component.controller.historyVisits[0];
+  const container = initialRow.container;
+  const card = component.cards[0];
+  await expandCard(card, contentWindow);
+
+  const list = card.querySelector("sidebar-tab-list");
+  await BrowserTestUtils.waitForMutationCondition(
+    list.shadowRoot,
+    { childList: true, subtree: true },
+    () => list.rowEls.length === 1,
+    { msg: "The expanded card has loaded and rendered its visit" }
+  );
+
+  info("Add the new visit.");
+  await PlacesUtils.history.insert({
+    url: addedURL,
+    visits: [{ date: addedVisitDate }],
+  });
+  await BrowserTestUtils.waitForMutationCondition(
+    list.shadowRoot,
+    { childList: true, subtree: true },
+    () => list.rowEls.length === 2,
+    { msg: "The expanded card has the new visit" }
+  );
+
+  Assert.deepEqual(
+    container.children.map(({ url }) => url).sort(),
+    [initialURL, addedURL].sort(),
+    "The original container now holds both visits"
+  );
+  Assert.strictEqual(
+    component.controller.historyVisits[0].container,
+    container,
+    "Rediscovery preserves the container instance"
+  );
+
+  SidebarTestUtils.closePanel(window);
+  clock.restore();
+}
+
+add_task(async function test_live_update_expanded_date_container() {
+  await testUpdateExpandedContainer("date");
+});
+
+add_task(async function test_live_update_expanded_site_container() {
+  await testUpdateExpandedContainer("site");
 });
 
 /**
