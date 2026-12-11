@@ -18,3 +18,8 @@ type TabStateData = any;
 
 // nsBrowserStatusFilter has no interface of its own to create it through.
 type BrowserStatusFilter = nsIWebProgress & nsIWebProgressListener;
+
+// What Cu.getWeakReference returns, with the type of the object it refers to.
+interface WeakReferenceTo<T> extends xpcIJSWeakReference {
+  get(): T | null;
+}
