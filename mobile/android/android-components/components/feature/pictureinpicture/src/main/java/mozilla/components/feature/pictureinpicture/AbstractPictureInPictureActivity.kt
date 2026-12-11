@@ -15,6 +15,7 @@ import mozilla.components.browser.state.selector.findCustomTab
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.concept.base.crash.CrashReporting
 import mozilla.components.concept.engine.Engine
+import mozilla.components.feature.pictureinpicture.ext.tryEnterPictureInPictureMode
 import mozilla.components.support.base.feature.ViewBoundFeatureWrapper
 import mozilla.components.support.base.log.logger.Logger
 import mozilla.components.support.utils.SwitchTabIntent
@@ -85,25 +86,10 @@ abstract class AbstractPictureInPictureActivity : AppCompatActivity() {
         if (isInPictureInPictureMode || isFinishing) {
             return
         }
-        if (!tryEnterPictureInPictureMode()) {
+        val params = pictureInPictureSessionFeature.get()?.buildPictureInPictureParams()
+        if (!tryEnterPictureInPictureMode(params, crashReporter)) {
             logger.debug("Refused picture-in-picture mode, finishing")
             finish()
-        }
-    }
-
-    private fun tryEnterPictureInPictureMode(): Boolean {
-        val params = pictureInPictureSessionFeature.get()?.buildPictureInPictureParams() ?: return false
-        return try {
-            enterPictureInPictureMode(params)
-        } catch (e: IllegalStateException) {
-            logger.warn("Entering picture-in-picture mode failed", e)
-            crashReporter?.submitCaughtException(e)
-            false
-        } catch (e: IllegalArgumentException) {
-            // https://cs.android.com/android/platform/superproject/main/+/main:frameworks/base/services/core/java/com/android/server/wm/ActivityClientController.java;drc=2567782fb32058a912e3cdf752d612ede280cc38;l=1076
-            logger.warn("Aspect ratio refused, not entering picture-in-picture mode", e)
-            crashReporter?.submitCaughtException(e)
-            false
         }
     }
 
