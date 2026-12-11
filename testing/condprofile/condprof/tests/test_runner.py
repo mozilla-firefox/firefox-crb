@@ -58,7 +58,7 @@ class TestRunner(unittest.TestCase):
         with open(profile_tgz, "rb") as f:
             PROFILE_DATA = f.read()
 
-        os.remove(profile_tgz)
+        Path(profile_tgz).unlink()
 
         responses.add(
             responses.GET,

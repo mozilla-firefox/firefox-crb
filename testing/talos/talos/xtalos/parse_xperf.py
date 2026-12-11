@@ -3,7 +3,6 @@
 # This Source Code Form is subject to the terms of the Mozilla Public
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -107,7 +106,7 @@ def stop_from_config(config_file=None, debug=False, **kwargs):
     run_session_restore_analysis(csv_filename=csv_base, debug=debug, **kwargs)
 
     if not debug:
-        os.remove(csv_base)
+        Path(csv_base).unlink()
 
 
 def main(args=sys.argv[1:]):
