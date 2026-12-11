@@ -2647,6 +2647,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "framehop-in-process"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6bc21fb176cae9d274b2243f9838dcc3d6f001f0f8df13f27dc7696998ceb00f"
+dependencies = [
+ "framehop",
+ "libc",
+ "object",
+]
+
+[[package]]
 name = "freetype"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6622,6 +6633,7 @@ dependencies = [
 name = "profiler_helper"
 version = "0.1.0"
 dependencies = [
+ "framehop-in-process",
  "memmap2",
  "object",
  "rustc-demangle",
