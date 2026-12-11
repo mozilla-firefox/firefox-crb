@@ -43,6 +43,8 @@ class _MachCommand:
         "decl_order",
         # Whether to disable automatic logging to last_log.json for the command.
         "no_auto_log",
+        # Whether to not record a resource usage profile for the command.
+        "no_resource_usage",
         # Whether to hide this command from help.
         "hidden",
     )
@@ -59,6 +61,7 @@ class _MachCommand:
         virtualenv_name=None,
         ok_if_tests_disabled=False,
         no_auto_log=False,
+        no_resource_usage=False,
         hidden=False,
     ):
         self.name = name
@@ -83,6 +86,7 @@ class _MachCommand:
         self.subcommand_handlers = {}
         self.decl_order = None
         self.no_auto_log = no_auto_log
+        self.no_resource_usage = no_resource_usage
 
     def create_instance(self, context, virtualenv_name):
         from mozbuild.base import MachCommandBase

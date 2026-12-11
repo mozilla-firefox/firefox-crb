@@ -565,6 +565,7 @@ CLOBBER_CHOICES = {"objdir", "python", "gradle", "artifacts", "mach_func_cache"}
     category="build",
     description="Clobber the tree (delete the object directory).",
     no_auto_log=True,
+    no_resource_usage=True,
 )
 @CommandArgument(
     "what",
@@ -724,7 +725,11 @@ def clobber(command_context, what, full=False):
 
 
 @Command(
-    "show-log", category="post-build", description="Display mach logs", no_auto_log=True
+    "show-log",
+    category="post-build",
+    description="Display mach logs",
+    no_auto_log=True,
+    no_resource_usage=True,
 )
 @CommandArgument(
     "log_file",
@@ -1269,7 +1274,7 @@ def gtest(
     )
     gtest_log = StructuredLogger("gtest")
     gtest_log.add_handler(StreamHandler(sys.stdout, formatter))
-    gtest_log.add_handler(ResourceHandler(command_context))
+    gtest_log.add_handler(ResourceHandler())
 
     def format_gtest_line(line, prefix=None):
         line = line.rstrip()

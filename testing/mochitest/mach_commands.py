@@ -375,7 +375,7 @@ def run_mochitest_general(
             if isinstance(handler, StreamHandler):
                 handler.formatter.inner.summary_on_shutdown = True
 
-        log.add_handler(ResourceHandler(command_context))
+        log.add_handler(ResourceHandler())
 
     force = kwargs.pop("force", False)
     driver = command_context._spawn(BuildDriver)
