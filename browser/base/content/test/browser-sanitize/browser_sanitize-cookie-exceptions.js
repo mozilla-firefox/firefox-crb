@@ -190,7 +190,7 @@ add_task(async function sanitizeWithExceptionsOnStartup() {
 
 add_task(async function sanitizeWithSessionExceptionsOnShutdown() {
   info(
-    "Test that cookies that are marked as allowed on session is cleared when sanitizeOnShutdown is false"
+    "Test that a persist-data-on-shutdown DENY origin is cleared when sanitizeOnShutdown is false"
   );
 
   await SpecialPowers.pushPrefEnv({
@@ -208,8 +208,8 @@ add_task(async function sanitizeWithSessionExceptionsOnShutdown() {
   let originAllowSession = "https://mozilla.org";
   PermissionTestUtils.add(
     originAllowSession,
-    "cookie",
-    Ci.nsICookiePermission.ACCESS_SESSION
+    "persist-data-on-shutdown",
+    Services.perms.DENY_ACTION
   );
 
   SiteDataTestUtils.addToCookies({ origin: originAllowSession });
@@ -228,7 +228,7 @@ add_task(async function sanitizeWithSessionExceptionsOnShutdown() {
 
 add_task(async function sanitizeWithManySessionExceptionsOnShutdown() {
   info(
-    "Test that lots of allowed on session exceptions are cleared when sanitizeOnShutdown is false"
+    "Test that lots of persist-data-on-shutdown DENY origins are cleared when sanitizeOnShutdown is false"
   );
 
   await SpecialPowers.pushPrefEnv({
@@ -255,8 +255,8 @@ add_task(async function sanitizeWithManySessionExceptionsOnShutdown() {
   for (const origin of origins) {
     PermissionTestUtils.add(
       origin,
-      "cookie",
-      Ci.nsICookiePermission.ACCESS_SESSION,
+      "persist-data-on-shutdown",
+      Services.perms.DENY_ACTION,
       Services.perms.EXPIRE_SESSION
     );
     SiteDataTestUtils.addToCookies({ origin });
@@ -277,12 +277,12 @@ add_task(async function sanitizeWithManySessionExceptionsOnShutdown() {
   );
 });
 
-// Bug 1767271: a cookie SESSION permission still forces clearing on shutdown
-// even when persist-data-on-shutdown ALLOW is also present. SESSION's "clear
-// on shutdown" intent is intentionally given priority.
-add_task(async function sanitizeWithSessionAndAllowExceptionsOnShutdown() {
+// Bug 2065902: clearing on shutdown moved from cookie SESSION to
+// persist-data-on-shutdown DENY. A leftover cookie SESSION permission no longer
+// overrides a persist-data-on-shutdown ALLOW.
+add_task(async function cookieSessionIgnoredWithAllowExceptionOnShutdown() {
   info(
-    "Cookie SESSION overrides persist-data-on-shutdown when sanitizeOnShutdown is true"
+    "Cookie SESSION does not override persist-data-on-shutdown ALLOW when sanitizeOnShutdown is true"
   );
 
   await SpecialPowers.pushPrefEnv({
@@ -314,62 +314,20 @@ add_task(async function sanitizeWithSessionAndAllowExceptionsOnShutdown() {
   await Sanitizer.runSanitizeOnShutdown();
 
   ok(
-    !SiteDataTestUtils.hasCookies(origin),
-    "Cookie SESSION wins; cookies cleared for " + origin
+    SiteDataTestUtils.hasCookies(origin),
+    "persist-data-on-shutdown ALLOW keeps cookies for " + origin
   );
 
   PermissionTestUtils.remove(origin, "cookie");
   PermissionTestUtils.remove(origin, "persist-data-on-shutdown");
 });
 
-add_task(async function sanitizeWithSessionAndAllowExceptionsNoShutdownPref() {
+// A persist-data-on-shutdown DENY on the principal forces clearing even when
+// an ALLOW exists on a parent base domain. The permission on the exact
+// principal is found first during the ancestor walk.
+add_task(async function childDenyWinsOverParentException() {
   info(
-    "Cookie SESSION overrides persist-data-on-shutdown when sanitizeOnShutdown is false"
-  );
-
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      ["browser.sanitizer.loglevel", "All"],
-      ["privacy.sanitize.sanitizeOnShutdown", false],
-    ],
-  });
-
-  await new Promise(resolve => {
-    Services.clearData.deleteData(Ci.nsIClearDataService.CLEAR_ALL, resolve);
-  });
-
-  let origin = "https://mozilla.org";
-  PermissionTestUtils.add(
-    origin,
-    "cookie",
-    Ci.nsICookiePermission.ACCESS_SESSION
-  );
-  PermissionTestUtils.add(
-    origin,
-    "persist-data-on-shutdown",
-    Services.perms.ALLOW_ACTION
-  );
-
-  SiteDataTestUtils.addToCookies({ origin });
-  ok(SiteDataTestUtils.hasCookies(origin), "We have cookies for " + origin);
-
-  await Sanitizer.runSanitizeOnShutdown();
-
-  ok(
-    !SiteDataTestUtils.hasCookies(origin),
-    "Cookie SESSION still wins without sanitizeOnShutdown for " + origin
-  );
-
-  PermissionTestUtils.remove(origin, "cookie");
-  PermissionTestUtils.remove(origin, "persist-data-on-shutdown");
-});
-
-// A cookie SESSION on the principal still forces clearing even when an
-// exception exists only on a parent base domain (no exception on the exact
-// principal). SESSION on the exact principal short-circuits the walk.
-add_task(async function cookieSessionWinsOverChainException() {
-  info(
-    "Cookie SESSION on principal beats a persist-data-on-shutdown exception on a parent domain"
+    "persist-data-on-shutdown DENY on principal beats an ALLOW on a parent domain"
   );
 
   await SpecialPowers.pushPrefEnv({
@@ -393,8 +351,8 @@ add_task(async function cookieSessionWinsOverChainException() {
   );
   PermissionTestUtils.add(
     child,
-    "cookie",
-    Ci.nsICookiePermission.ACCESS_SESSION
+    "persist-data-on-shutdown",
+    Services.perms.DENY_ACTION
   );
 
   SiteDataTestUtils.addToCookies({ origin: child });
@@ -404,11 +362,11 @@ add_task(async function cookieSessionWinsOverChainException() {
 
   ok(
     !SiteDataTestUtils.hasCookies(child),
-    "Child SESSION wins over parent exception; cookies cleared for " + child
+    "Child DENY wins over parent exception; cookies cleared for " + child
   );
 
   PermissionTestUtils.remove(parent, "persist-data-on-shutdown");
-  PermissionTestUtils.remove(child, "cookie");
+  PermissionTestUtils.remove(child, "persist-data-on-shutdown");
 });
 
 // An exception on a parent base domain protects subdomain data via the
@@ -538,13 +496,13 @@ add_task(async function shutdownExceptionIsPerCookieJar() {
 });
 
 // With privacy.sanitize.sanitizeOnShutdown=false, the user can still mark
-// individual sites for session-only cookies via "cookie" SESSION. Those
-// sites must be cleared on shutdown; all other sites must be preserved
+// individual sites to be cleared on shutdown via persist-data-on-shutdown DENY.
+// Those sites must be cleared on shutdown; all other sites must be preserved
 // because the user has not opted into general clear-on-shutdown.
 add_task(
   async function sessionOnlyCookiesClearedWithoutGeneralSanitizeOnShutdown() {
     info(
-      "Off-pref + SESSION on one site only clears that site, leaves others alone"
+      "Off-pref + DENY on one site only clears that site, leaves others alone"
     );
 
     await SpecialPowers.pushPrefEnv({
@@ -563,8 +521,8 @@ add_task(
 
     PermissionTestUtils.add(
       sessionOrigin,
-      "cookie",
-      Ci.nsICookiePermission.ACCESS_SESSION
+      "persist-data-on-shutdown",
+      Services.perms.DENY_ACTION
     );
 
     SiteDataTestUtils.addToCookies({ origin: sessionOrigin });
@@ -574,14 +532,14 @@ add_task(
 
     ok(
       !SiteDataTestUtils.hasCookies(sessionOrigin),
-      "SESSION-tagged origin is cleared even without general sanitizeOnShutdown"
+      "DENY origin is cleared even without general sanitizeOnShutdown"
     );
     ok(
       SiteDataTestUtils.hasCookies(preservedOrigin),
       "Untagged origin is preserved when general sanitizeOnShutdown is off"
     );
 
-    PermissionTestUtils.remove(sessionOrigin, "cookie");
+    PermissionTestUtils.remove(sessionOrigin, "persist-data-on-shutdown");
   }
 );
 
@@ -710,4 +668,49 @@ add_task(async function shutdownExceptionWithoutContainerIsolation() {
     "persist-data-on-shutdown"
   );
   await SpecialPowers.popPrefEnv();
+});
+
+add_task(async function sanitizeWithBlockExceptionWhenCookiesNotCleared() {
+  info(
+    "Test that a persist-data-on-shutdown BLOCK origin is cleared when sanitizeOnShutdown is true but cookies and site data are not cleared by default"
+  );
+
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["browser.sanitizer.loglevel", "All"],
+      ["privacy.sanitize.sanitizeOnShutdown", true],
+      ["privacy.clearOnShutdown_v2.cookiesAndStorage", false],
+      ["privacy.clearOnShutdown_v2.cache", false],
+      ["privacy.clearOnShutdown_v2.browsingHistoryAndDownloads", true],
+    ],
+  });
+
+  // Clean up before start
+  await new Promise(resolve => {
+    Services.clearData.deleteData(Ci.nsIClearDataService.CLEAR_ALL, resolve);
+  });
+
+  let originBlock = "https://mozilla.org";
+  let originOther = "https://example123.com";
+  PermissionTestUtils.add(
+    originBlock,
+    "persist-data-on-shutdown",
+    Services.perms.DENY_ACTION
+  );
+
+  SiteDataTestUtils.addToCookies({ origin: originBlock });
+  SiteDataTestUtils.addToCookies({ origin: originOther });
+
+  await Sanitizer.runSanitizeOnShutdown();
+
+  ok(
+    !SiteDataTestUtils.hasCookies(originBlock),
+    "We should not have cookies for " + originBlock
+  );
+  ok(
+    SiteDataTestUtils.hasCookies(originOther),
+    "We should still have cookies for " + originOther
+  );
+
+  PermissionTestUtils.remove(originBlock, "persist-data-on-shutdown");
 });

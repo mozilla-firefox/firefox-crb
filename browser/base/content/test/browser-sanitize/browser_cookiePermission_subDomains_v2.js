@@ -15,7 +15,7 @@ add_setup(async function () {
     ],
   });
 });
-// 2 domains: www.mozilla.org (session-only) mozilla.org (allowed) - after the
+// 2 domains: www.mozilla.org (cleared on shutdown) mozilla.org (allowed) - after the
 // cleanp, mozilla.org must have data.
 add_task(async function subDomains1() {
   info("Test subdomains and custom setting");
@@ -29,8 +29,8 @@ add_task(async function subDomains1() {
   let originA = "https://www.mozilla.org";
   PermissionTestUtils.add(
     originA,
-    "cookie",
-    Ci.nsICookiePermission.ACCESS_SESSION
+    "persist-data-on-shutdown",
+    Services.perms.DENY_ACTION
   );
 
   SiteDataTestUtils.addToCookies({ origin: originA });
@@ -86,7 +86,7 @@ add_task(async function subDomains1() {
   );
 
   // Cleaning up permissions
-  PermissionTestUtils.remove(originA, "cookie");
+  PermissionTestUtils.remove(originA, "persist-data-on-shutdown");
   PermissionTestUtils.remove(originB, "cookie");
   PermissionTestUtils.remove(originB, "persist-data-on-shutdown");
 });
@@ -296,4 +296,57 @@ add_task(async function subDomains4() {
 
   // Cleaning up permissions
   PermissionTestUtils.remove(originA, "persist-data-on-shutdown");
+});
+
+// clear on shutdown, 2 domains (sub.mozilla.org, mozilla.org). mozilla.org has a
+// persist-data-on-shutdown DENY and sub.mozilla.org an ALLOW. The more specific
+// ALLOW wins for sub.mozilla.org, while mozilla.org is cleared.
+add_task(async function subDomainAllowOverridesParentDeny() {
+  info(
+    "Test a subdomain ALLOW overriding a parent persist-data-on-shutdown DENY"
+  );
+
+  await new Promise(resolve => {
+    Services.clearData.deleteData(Ci.nsIClearDataService.CLEAR_ALL, resolve);
+  });
+
+  let originA = "https://sub.mozilla.org";
+  PermissionTestUtils.add(
+    originA,
+    "persist-data-on-shutdown",
+    Services.perms.ALLOW_ACTION
+  );
+  SiteDataTestUtils.addToCookies({ origin: originA });
+  await SiteDataTestUtils.addToIndexedDB(originA);
+
+  let originB = "https://mozilla.org";
+  PermissionTestUtils.add(
+    originB,
+    "persist-data-on-shutdown",
+    Services.perms.DENY_ACTION
+  );
+  SiteDataTestUtils.addToCookies({ origin: originB });
+  await SiteDataTestUtils.addToIndexedDB(originB);
+
+  ok(SiteDataTestUtils.hasCookies(originA), "We have cookies for " + originA);
+  ok(SiteDataTestUtils.hasCookies(originB), "We have cookies for " + originB);
+
+  await Sanitizer.runSanitizeOnShutdown();
+
+  ok(SiteDataTestUtils.hasCookies(originA), "We have cookies for " + originA);
+  ok(
+    await SiteDataTestUtils.hasIndexedDB(originA),
+    "We have IDB for " + originA
+  );
+  ok(
+    !SiteDataTestUtils.hasCookies(originB),
+    "We should not have cookies for " + originB
+  );
+  ok(
+    !(await SiteDataTestUtils.hasIndexedDB(originB)),
+    "We should not have IDB for " + originB
+  );
+
+  PermissionTestUtils.remove(originA, "persist-data-on-shutdown");
+  PermissionTestUtils.remove(originB, "persist-data-on-shutdown");
 });
