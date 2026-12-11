@@ -6,6 +6,7 @@
 // every module an `@import` of its own.
 
 type TabMetricsContext = import("../TabMetrics.sys.mjs").TabMetricsContext;
+type TabGroupColor = import("../content/tabgroup.mjs").TabGroupColor;
 type TabGroupId = import("../../sessionstore/TabGroupState.sys.mjs").TabGroupId;
 type TabGroupStateData =
   import("../../sessionstore/TabGroupState.sys.mjs").TabGroupStateData;
@@ -17,3 +18,14 @@ type TabStateData = any;
 
 // nsBrowserStatusFilter has no interface of its own to create it through.
 type BrowserStatusFilter = nsIWebProgress & nsIWebProgressListener;
+
+// addEventListener as dom/webidl/EventTarget.webidl declares it, with the
+// fourth `wantsUntrusted` argument that the DOM typelib lacks.
+interface GeckoEventTarget {
+  addEventListener(
+    type: string,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: boolean | AddEventListenerOptions,
+    wantsUntrusted?: boolean | null
+  ): void;
+}
