@@ -3,9 +3,12 @@
 # file, # You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import os
+import re
 import shutil
 import subprocess
+import sys
 import tempfile
+import time
 import urllib
 
 import mozfile
@@ -19,6 +22,49 @@ class HttpError(Exception):
 
 class TagNotFound(Exception):
     """No matching tag was found in the upstream repository."""
+
+
+# git's errors for an upstream host that failed or couldn't be reached, rather than
+# for something that doesn't exist there
+GIT_TRANSIENT_ERROR = re.compile(
+    r"The requested URL returned error: (429|5\d\d)"
+    r"|Could not resolve host"
+    r"|Failed to connect"
+    r"|Connection (timed out|reset|refused)"
+    r"|Operation timed out"
+    r"|RPC failed"
+    r"|early EOF"
+    r"|the remote end hung up unexpectedly"
+    r"|unexpected disconnect"
+    r"|TLS connection was non-properly terminated"
+    r"|SSL_ERROR_SYSCALL",
+    re.IGNORECASE,
+)
+# Seconds to wait before each retry, like the backoff of BaseHost's HTTP retries
+NETWORK_RETRY_DELAYS = (2, 4, 8, 16)
+
+
+def run_git_with_retries(args, cwd=None, before_retry=None):
+    """Run a git command that talks to the upstream host, such as a fetch, and retry
+    it when it fails because the host briefly failed or couldn't be reached.
+    before_retry, if given, is called before each retry. Raises CalledProcessError,
+    with git's output, if it still fails."""
+    for delay in NETWORK_RETRY_DELAYS + (None,):
+        result = subprocess.run(
+            args, cwd=cwd, capture_output=True, text=True, errors="replace", check=False
+        )
+        if result.returncode == 0:
+            return result
+        sys.stderr.write(result.stderr)
+        if delay is None or not GIT_TRANSIENT_ERROR.search(result.stderr):
+            break
+        print(f"Retrying `{' '.join(args)}` in {delay} seconds.", file=sys.stderr)
+        time.sleep(delay)
+        if before_retry:
+            before_retry()
+    raise subprocess.CalledProcessError(
+        result.returncode, args, result.stdout, result.stderr
+    )
 
 
 class BaseHost:
@@ -56,7 +102,7 @@ class BaseHost:
             # history, trees or file contents. HEAD is fetched too because git
             # fails a fetch whose only refspec matches nothing, and a repo without
             # tags should raise TagNotFound below.
-            subprocess.check_call(
+            run_git_with_retries(
                 ["git"]
                 + fetch_config
                 + [
