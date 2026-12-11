@@ -234,7 +234,7 @@ def setup_prerequisites(command_context):
         # TODO: assert type, verify sha256 (and size?).
 
         if fetch.get("unpack", True):
-            cwd = os.getcwd()
+            cwd = Path.cwd()
             try:
                 mkdir(state_path(command_context))
                 os.chdir(state_path(command_context))
