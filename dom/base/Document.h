@@ -4816,7 +4816,7 @@ class Document : public nsINode,
 
   void SendToConsole(nsCOMArray<nsISecurityConsoleMessage>& aMessages);
 
-  bool ContainsEMEContent();
+  bool EMEContentBlocksBFCache() const;
   bool ContainsMSEContent();
 
   /**

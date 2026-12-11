@@ -8646,7 +8646,10 @@ void Document::SetScopeObject(nsIGlobalObject* aGlobal) {
       mNodeInfoManager->GetArenaAllocator() == mDocGroup->ArenaAllocator());
 }
 
-bool Document::ContainsEMEContent() {
+bool Document::EMEContentBlocksBFCache() const {
+  if (StaticPrefs::docshell_shistory_bfcache_allow_eme_content()) {
+    return false;
+  }
   nsPIDOMWindowInner* win = GetInnerWindow();
   // Note this case is different from checking just media elements in that
   // it covers when we've created MediaKeys but not associated them with a
@@ -12822,9 +12825,7 @@ bool Document::CanSavePresentation(nsIRequest* aNewRequest,
   }
 #endif  // MOZ_WEBRTC
 
-  // Don't save presentations for documents containing EME content, so that
-  // CDMs reliably shutdown upon user navigation.
-  if (ContainsEMEContent()) {
+  if (EMEContentBlocksBFCache()) {
     aBFCacheCombo |= BFCacheStatus::CONTAINS_EME_CONTENT;
     ret = false;
   }
