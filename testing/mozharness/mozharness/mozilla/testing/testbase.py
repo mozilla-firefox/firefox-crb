@@ -244,19 +244,26 @@ class TestingMixin(
             symbols_url = self.query_prefixed_build_dir_url(
                 ".crashreporter-symbols.zip"
             )
+            url_variations = [symbols_url] if symbols_url else []
+            if symbols_url and "/build/en-US/" in symbols_url:
+                url_variations.append(symbols_url.replace("/build/en-US/", "/build/"))
 
             # Check if the URL exists. If not, use none to allow mozcrash to auto-check for symbols
-            try:
-                if symbols_url:
-                    self._urlopen(symbols_url, timeout=120)
-                    self.symbols_url = symbols_url
-            except Exception as ex:
-                self.warning(
-                    "Cannot open symbols url %s (installer url: %s): %s"
-                    % (symbols_url, self.installer_url, ex)
-                )
-                if raise_on_failure:
-                    raise
+            error = None
+            for url in url_variations:
+                try:
+                    self._urlopen(url, timeout=120)
+                    self.symbols_url = url
+                    break
+                except Exception as ex:
+                    self.warning(
+                        f"Cannot open symbols url {url} "
+                        f"(installer url: {self.installer_url}): {ex}"
+                    )
+                    error = ex
+            else:
+                if raise_on_failure and error:
+                    raise error
 
         # If no symbols URL can be determined let minidump-stackwalk query the symbols.
         # As of now this only works for Nightly and release builds.
