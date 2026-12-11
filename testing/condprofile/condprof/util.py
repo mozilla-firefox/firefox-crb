@@ -233,9 +233,8 @@ def download_file(url, target=None, mozfetches_subdir=None):
         # Add some debugging logs for the directory content
         try:
             archivedir = str(Path(target).parent)
-            logger.info(
-                f"Content in cache directory {archivedir}: {os.listdir(archivedir)}"
-            )
+            names = [p.name for p in Path(archivedir).iterdir()]
+            logger.info(f"Content in cache directory {archivedir}: {names}")
         except Exception:
             logger.info("Failed to list cache directory contents")
 
@@ -275,10 +274,9 @@ def extract_from_dmg(dmg, target):
     os.system(cmd % (mount, dmg))
     try:
         found = False
-        for f in os.listdir(mount):
-            if not f.endswith(".app"):
+        for app in Path(mount).iterdir():
+            if not app.name.endswith(".app"):
                 continue
-            app = str(Path(mount, f))
             shutil.copytree(app, target)
             found = True
             break

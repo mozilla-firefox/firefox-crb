@@ -78,7 +78,7 @@ class AwsyTestCase(MarionetteTestCase):
             "dmd-*.json.gz",
         ):
             for f in glob.glob(str(Path(self._resultsDir, patt))):
-                os.unlink(f)
+                Path(f).unlink()
 
         # Optional testvars.
         self._pages_to_load = self.testvars.get("entities", 0)
@@ -123,8 +123,7 @@ class AwsyTestCase(MarionetteTestCase):
 
             # copy it to moz upload dir if set
             if "MOZ_UPLOAD_DIR" in os.environ:
-                for name in os.listdir(self._resultsDir):
-                    file = Path(self._resultsDir, name)
+                for file in Path(self._resultsDir).iterdir():
                     if file.is_file():
                         shutil.copy2(file, os.environ["MOZ_UPLOAD_DIR"])
 
@@ -136,7 +135,7 @@ class AwsyTestCase(MarionetteTestCase):
 
         # Move DMD files from temp dir to resultsDir.
         tmpdir = tempfile.gettempdir()
-        tmp_files = os.listdir(tmpdir)
+        tmp_files = [p.name for p in Path(tmpdir).iterdir()]
         for name in fnmatch.filter(tmp_files, "dmd-*.json.gz"):
             f = str(Path(tmpdir, name))
             # We don't fix stacks on Windows, even though we could, due to the
@@ -150,7 +149,7 @@ class AwsyTestCase(MarionetteTestCase):
         # Also attempt to cleanup the unified memory reports.
         for f in fnmatch.filter(tmp_files, "unified-memory-report-*.json.gz"):
             try:
-                os.remove(f)
+                Path(f).unlink()
             except OSError:
                 self.logger.info(f"Unable to remove {f}")
 
@@ -263,12 +262,17 @@ class AwsyTestCase(MarionetteTestCase):
             prefix = f"incomplete-unified-memory-report-{checkpointName}-{iteration}-*"
             max_wait = 240
             elapsed = 0
-            while fnmatch.filter(os.listdir(tmpdir), prefix) and elapsed < max_wait:
+            while (
+                fnmatch.filter([p.name for p in Path(tmpdir).iterdir()], prefix)
+                and elapsed < max_wait
+            ):
                 self.logger.info("Waiting for memory report to finish")
                 time.sleep(1)
                 elapsed += 1
 
-            incomplete = fnmatch.filter(os.listdir(tmpdir), prefix)
+            incomplete = fnmatch.filter(
+                [p.name for p in Path(tmpdir).iterdir()], prefix
+            )
             if incomplete:
                 # The memory reports never finished.
                 self.logger.error("Incomplete memory reports leftover.")

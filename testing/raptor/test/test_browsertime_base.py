@@ -50,7 +50,7 @@ class FlagBrowsertime(FakeBrowsertime):
 class FakeProfile:
     def __init__(self, path, content=""):
         self.profile = str(path)
-        os.makedirs(self.profile, exist_ok=True)
+        Path(self.profile).mkdir(parents=True, exist_ok=True)
         self.userjs = str(Path(self.profile, "user.js"))
         with open(self.userjs, "w") as fh:
             fh.write(content)

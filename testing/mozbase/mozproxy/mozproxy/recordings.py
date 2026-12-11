@@ -67,28 +67,27 @@ class RecordingFile:
 
         LOG.info("Convert zip recording to new format")
 
-        for tmp_file in os.listdir(self._tempdir):
+        for tmp_file in (p.name for p in self._tempdir.iterdir()):
             if tmp_file.endswith(".mp"):
                 LOG.info("Renaming %s to dump.mp file" % tmp_file)
-                os.rename(self._get_temp_path(tmp_file), self._get_temp_path("dump.mp"))
+                Path(self._get_temp_path(tmp_file)).rename(
+                    self._get_temp_path("dump.mp")
+                )
             elif tmp_file.endswith(".json"):
                 if tmp_file.startswith("mitm_netlocs_"):
                     LOG.info("Renaming %s to netlocs.json file" % tmp_file)
-                    os.rename(
-                        self._get_temp_path(f"{Path(tmp_file).stem}.json"),
-                        self._get_temp_path("netlocs.json"),
+                    Path(self._get_temp_path(f"{Path(tmp_file).stem}.json")).rename(
+                        self._get_temp_path("netlocs.json")
                     )
                 else:
                     LOG.info("Renaming %s to metadata.json file" % tmp_file)
-                    os.rename(
-                        self._get_temp_path(f"{Path(tmp_file).stem}.json"),
-                        self._get_temp_path("metadata.json"),
+                    Path(self._get_temp_path(f"{Path(tmp_file).stem}.json")).rename(
+                        self._get_temp_path("metadata.json")
                     )
             elif tmp_file.endswith(".png"):
                 LOG.info("Renaming %s to screenshot.png file" % tmp_file)
-                os.rename(
-                    self._get_temp_path(f"{Path(tmp_file).stem}.png"),
-                    self._get_temp_path("screenshot.png"),
+                Path(self._get_temp_path(f"{Path(tmp_file).stem}.png")).rename(
+                    self._get_temp_path("screenshot.png")
                 )
 
     def _get_temp_path(self, file_name):

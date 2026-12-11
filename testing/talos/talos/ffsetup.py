@@ -159,9 +159,9 @@ class FFSetup:
         webextensions_folder = self.test_config.get("webextensions_folder", None)
         if isinstance(webextensions_folder, str):
             folder = utils.interpolate(webextensions_folder)
-            for file in os.listdir(folder):
-                if file.endswith(".xpi"):
-                    webextensions_to_install.append(str(Path(folder, file)))
+            for file in Path(folder).iterdir():
+                if file.name.endswith(".xpi"):
+                    webextensions_to_install.append(str(file))
 
         webextensions = self.test_config.get("webextensions", None)
         if isinstance(webextensions, str):
@@ -285,7 +285,7 @@ class FFSetup:
                 )
                 if not gcda_archive_top.exists():
                     try:
-                        os.makedirs(gcda_archive_top)
+                        gcda_archive_top.mkdir(parents=True)
                     except OSError:
                         LOG.critical(
                             f"Unable to make gcda archive folder {gcda_archive_top}"
@@ -304,7 +304,7 @@ class FFSetup:
                     # create archive folder, mirroring structure
                     if not gcda_archive_dest.exists():
                         try:
-                            os.makedirs(gcda_archive_dest)
+                            gcda_archive_dest.mkdir(parents=True)
                         except OSError:
                             LOG.critical(
                                 f"Unable to make archive folder {gcda_archive_dest}"

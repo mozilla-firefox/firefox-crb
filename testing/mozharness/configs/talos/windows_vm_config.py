@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 PYTHON = sys.executable
-VENV_PATH = str(Path(os.getcwd(), "build/venv"))
+VENV_PATH = str(Path.cwd() / "build/venv")
 
 config = {
     "log_name": "talos",

@@ -3,7 +3,6 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import json
-import os
 import re
 import shutil
 import tarfile
@@ -161,7 +160,7 @@ def test_get_profile_bad_archive_falls_back_to_older(tmp_path, tarball):
     )
     assert (target / "prefs.js").exists()
     cache = tmp_path / "cache"
-    assert os.listdir(cache) == ["profile-linux64-settled-default.tgz"]
+    assert [p.name for p in cache.iterdir()] == ["profile-linux64-settled-default.tgz"]
 
 
 @responses.activate
@@ -188,11 +187,11 @@ def test_get_profile_onerror_cannot_remove(tmp_path, monkeypatch):
     _serve(re.compile(client.ROOT_URL + "/.*"), path.read_bytes())
     removed = []
 
-    def remove(path):
-        removed.append(path)
+    def unlink(self, missing_ok=False):
+        removed.append(str(self))
         raise OSError("locked")
 
-    monkeypatch.setattr(client.os, "remove", remove)
+    monkeypatch.setattr(client.Path, "unlink", unlink)
     with pytest.raises(client.ProfileNotFoundError):
         client.get_profile(str(tmp_path / "target"), "linux64", "settled", retries=1)
     cached = str(tmp_path / "cache" / "profile-linux64-settled-default.tgz")

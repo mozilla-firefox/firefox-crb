@@ -344,7 +344,7 @@ def test_build_test_list_on_try_mapping():
         packaged.parent.mkdir(parents=True)
         packaged.touch()
 
-        cwd = os.getcwd()
+        cwd = Path.cwd()
         os.chdir(tmp)
         try:
             with mock.patch("mozperftest.utils.ON_TRY", True):

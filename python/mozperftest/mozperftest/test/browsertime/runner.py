@@ -116,7 +116,7 @@ class BrowsertimeRunner(NodeRunner):
         """Unpacked artifacts will be kept here."""
         # The convention is $MOZBUILD_STATE_PATH/$FEATURE.
         res = Path(self._mach_context.state_dir, "browsertime")
-        os.makedirs(str(res), exist_ok=True)
+        res.mkdir(parents=True, exist_ok=True)
         return res
 
     @property

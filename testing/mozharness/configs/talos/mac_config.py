@@ -6,7 +6,7 @@ import os
 import sys
 from pathlib import Path
 
-VENV_PATH = f"{os.getcwd()}/build/venv"
+VENV_PATH = f"{Path.cwd()}/build/venv"
 
 config = {
     "log_name": "talos",
@@ -28,12 +28,10 @@ config = {
             "cmd": [
                 sys.executable,
                 str(
-                    Path(
-                        os.getcwd(),
-                        "mozharness",
-                        "external_tools",
-                        "macosx_resolution_refreshrate.py",
-                    )
+                    Path.cwd()
+                    / "mozharness"
+                    / "external_tools"
+                    / "macosx_resolution_refreshrate.py"
                 ),
                 "--check=refresh-rate",
             ],
@@ -46,12 +44,10 @@ config = {
             "cmd": [
                 sys.executable,
                 str(
-                    Path(
-                        os.getcwd(),
-                        "mozharness",
-                        "external_tools",
-                        "macosx_resolution_refreshrate.py",
-                    )
+                    Path.cwd()
+                    / "mozharness"
+                    / "external_tools"
+                    / "macosx_resolution_refreshrate.py"
                 ),
                 "--check=resolution",
             ],

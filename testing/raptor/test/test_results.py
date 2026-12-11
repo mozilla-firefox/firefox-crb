@@ -3,7 +3,6 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import json
-import os
 import sys
 import tarfile
 from pathlib import Path
@@ -113,7 +112,7 @@ def mock_bt_output(monkeypatch):
 
 def write_bt_json(handler, test, data):
     test_dir = handler.result_dir_for_test(test)
-    os.makedirs(test_dir, exist_ok=True)
+    Path(test_dir).mkdir(parents=True, exist_ok=True)
     path = str(Path(test_dir, "browsertime.json"))
     with open(path, "w") as f:
         json.dump(data, f)
@@ -418,7 +417,7 @@ def test_result_dirs_for_test(tmp_path, bt_handler):
         Path(handler.result_dir(), "amazon")
     )
 
-    os.makedirs(handler.result_dir_for_test(test))
+    Path(handler.result_dir_for_test(test)).mkdir(parents=True)
     profiling = handler.result_dir_for_test_profiling(test)
     assert profiling == str(Path(handler.result_dir(), "amazon", "profiling"))
     assert Path(profiling).is_dir()
@@ -1067,7 +1066,7 @@ def test_summarize_and_output_chimera_profiler_split(bt_handler, mock_bt_output)
         )
         is True
     )
-    assert sorted(os.listdir(profiling_dir)) == [
+    assert sorted(p.name for p in Path(profiling_dir).iterdir()) == [
         "browsertime.json",
         "cold-browsertime.json",
         "warm-browsertime.json",

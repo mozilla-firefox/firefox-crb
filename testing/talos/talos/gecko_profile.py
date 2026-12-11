@@ -139,11 +139,11 @@ class GeckoProfile:
         ) as arc:
             # Collect all individual profiles that the test
             # has put into gecko_profile_dir.
-            for index, profile_filename in enumerate(os.listdir(gecko_profile_dir)):
-                testname = profile_filename
+            for index, profile in enumerate(Path(gecko_profile_dir).iterdir()):
+                testname = profile.name
                 if testname.endswith(".profile"):
                     testname = testname[0:-8]
-                profile_path = str(Path(gecko_profile_dir, profile_filename))
+                profile_path = str(profile)
                 archived_path = self._save_gecko_profile(
                     cycle, profile_path, str(Path(sym_dir, f"{index}.json"))
                 )

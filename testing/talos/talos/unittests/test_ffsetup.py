@@ -335,7 +335,7 @@ def test_init_gecko_profile_creates_profile_and_updates_env(
 
 
 def test_clean_removes_tmp_dir_and_gecko_profile(setup):
-    os.makedirs(setup.profile_dir)
+    Path(setup.profile_dir).mkdir(parents=True)
     setup.gecko_profile = mock.Mock()
 
     setup.clean()
@@ -426,7 +426,7 @@ def test_ccov_collect_logs_errors(setup, tmp_path, log):
     make_ccov_tree(gcov)
 
     with mock.patch.dict(os.environ, {"GCOV_PREFIX": str(gcov)}):
-        with mock.patch.object(ffsetup.os, "makedirs", side_effect=OSError):
+        with mock.patch.object(ffsetup.Path, "mkdir", side_effect=OSError):
             with mock.patch.object(ffsetup.shutil, "copy", side_effect=OSError):
                 setup.collect_or_clean_ccov()
 

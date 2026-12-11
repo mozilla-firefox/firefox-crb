@@ -3,17 +3,16 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import json
-import os
 from pathlib import Path
 
 HERE = Path(__file__).parent
 
 
 def get_customizations():
-    for f in os.listdir(HERE):
-        if not f.endswith("json"):
+    for f in HERE.iterdir():
+        if not f.name.endswith("json"):
             continue
-        yield str(HERE / f)
+        yield str(f)
 
 
 def find_customization(path_or_name):

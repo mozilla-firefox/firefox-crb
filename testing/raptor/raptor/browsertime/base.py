@@ -61,7 +61,8 @@ class Browsertime(Perftest, metaclass=ABCMeta):
         def klass(**config):
             root_results_dir = str(
                 pathlib.Path(
-                    os.environ.get("MOZ_UPLOAD_DIR", os.getcwd()), "browsertime-results"
+                    os.environ.get("MOZ_UPLOAD_DIR", pathlib.Path.cwd()),
+                    "browsertime-results",
                 )
             )
             return BrowsertimeResultsHandler(config, root_results_dir=root_results_dir)
@@ -78,7 +79,7 @@ class Browsertime(Perftest, metaclass=ABCMeta):
             results_handler_class=klass,
             **kwargs,
         )
-        LOG.info(f"cwd: '{os.getcwd()}'")
+        LOG.info(f"cwd: '{pathlib.Path.cwd()}'")
         self.config["browsertime"] = True
 
         # Setup browsertime-specific settings for result parsing
@@ -108,7 +109,7 @@ class Browsertime(Perftest, metaclass=ABCMeta):
                 if not self.browsertime_video and k == "browsertime_ffmpeg":
                     continue
                 LOG.info(f"{k}: {getattr(self, k)}")
-                LOG.info(f"{k}: {os.stat(getattr(self, k))}")
+                LOG.info(f"{k}: {pathlib.Path(getattr(self, k)).stat()}")
             except Exception as e:
                 LOG.info(f"{k}: {e}")
 
@@ -913,11 +914,11 @@ class Browsertime(Perftest, metaclass=ABCMeta):
 
         # That pathing is different on CI vs locally for the pageload_sites.json file
         if os.environ.get("MOZ_AUTOMATION"):
-            PAGELOAD_SITES = pathlib.Path(
-                os.getcwd(), "tests/raptor/browsertime/pageload_sites.json"
+            PAGELOAD_SITES = (
+                pathlib.Path.cwd() / "tests/raptor/browsertime/pageload_sites.json"
             )
         else:
-            base_dir = pathlib.Path(os.getcwd()).parent.parent
+            base_dir = pathlib.Path.cwd().parent.parent
             pageload_subpath = "raptor/browsertime/pageload_sites.json"
             PAGELOAD_SITES = base_dir / pageload_subpath
 
@@ -1163,7 +1164,7 @@ class Browsertime(Perftest, metaclass=ABCMeta):
             output_timeout = 2147483647
 
         LOG.info(f"timeout (ms): {timeout}")
-        LOG.info(f"browsertime cwd: {os.getcwd()}")
+        LOG.info(f"browsertime cwd: {pathlib.Path.cwd()}")
         LOG.info(f"browsertime cmd: {' '.join([str(c) for c in cmd])}")
         if self.browsertime_video:
             LOG.info(f"browsertime_ffmpeg: {self.browsertime_ffmpeg}")
@@ -1206,7 +1207,7 @@ class Browsertime(Perftest, metaclass=ABCMeta):
         # append mode with a per-test header so multi-test runs aren't
         # destructive.
         browsertime_log_path = pathlib.Path(
-            os.environ.get("MOZ_UPLOAD_DIR", os.getcwd()), "browsertime.log"
+            os.environ.get("MOZ_UPLOAD_DIR", pathlib.Path.cwd()), "browsertime.log"
         )
         try:
             browsertime_log_fp = open(browsertime_log_path, "ab", buffering=0)

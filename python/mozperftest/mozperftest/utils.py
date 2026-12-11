@@ -292,7 +292,7 @@ def install_requirements_file(
         sys.path.insert(0, venv_site_packages)
 
     with silence():
-        cwd = os.getcwd()
+        cwd = Path.cwd()
         try:
             os.chdir(Path(requirements_file).parent)
             subprocess.check_call([

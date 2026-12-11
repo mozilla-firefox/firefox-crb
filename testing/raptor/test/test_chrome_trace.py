@@ -50,7 +50,7 @@ def test_browsertime_trace_collection(mock_log_info, mock_log_critical):
         profile.output_trace()
         profile.clean()
         arcname = os.environ["RAPTOR_LATEST_PROFILE"]
-        assert os.stat(arcname).st_size > 900000, "We got a ~0.9mb+ zip"
+        assert Path(arcname).stat().st_size > 900000, "We got a ~0.9mb+ zip"
     except:
         assert False, "Failed to collect Traces"
         raise

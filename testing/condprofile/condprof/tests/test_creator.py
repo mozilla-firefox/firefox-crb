@@ -5,7 +5,6 @@
 import asyncio
 import contextlib
 import json
-import os
 import tarfile
 from pathlib import Path
 
@@ -95,10 +94,10 @@ def profiles(monkeypatch):
 
     def fresh_profile(profile, customization_data):
         calls.append(("fresh_profile", customization_data["name"]))
-        os.makedirs(profile)
+        Path(profile).mkdir(parents=True)
         with open(Path(profile, "prefs.js"), "w") as f:
             f.write("")
-        os.makedirs(Path(profile, "cache2"))
+        Path(profile, "cache2").mkdir(parents=True)
         return profile
 
     monkeypatch.setattr(creator, "get_profile", get_profile)
@@ -135,7 +134,7 @@ def session():
 def _creator(tmp_path, scenario="fake", customization="default", archive=True, **kw):
     archive_dir = str(tmp_path / "archive") if archive else None
     if archive_dir:
-        os.makedirs(archive_dir, exist_ok=True)
+        Path(archive_dir).mkdir(parents=True, exist_ok=True)
     env = kw.pop("env", None) or FakeEnv(str(tmp_path / "profile"))
     changelog = Changelog(archive_dir or str(tmp_path))
     return creator.ProfileCreator(
@@ -146,7 +145,7 @@ def _creator(tmp_path, scenario="fake", customization="default", archive=True, *
 def test_tmp_dir_uses_moz_upload_dir_when_archive_disabled(tmp_path, monkeypatch):
     profile_creator = _creator(tmp_path, archive=False)
     assert Path(profile_creator.tmp_dir).is_dir()
-    os.rmdir(profile_creator.tmp_dir)
+    Path(profile_creator.tmp_dir).rmdir()
 
     monkeypatch.setenv("MOZ_UPLOAD_DIR", str(tmp_path / "upload"))
     profile_creator = _creator(tmp_path, archive=False)
@@ -298,7 +297,7 @@ def test_build_profile_reuses_existing_profile(
     tmp_path, monkeypatch, scenario, session
 ):
     def get_profile(profile, platform, scenario, custom_name):
-        os.makedirs(profile)
+        Path(profile).mkdir(parents=True)
         with open(Path(profile, METADATA_NAME), "w") as f:
             f.write(json.dumps({"created": "2026-01-01 00:00:00.000000"}))
 

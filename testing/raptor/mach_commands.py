@@ -184,7 +184,7 @@ class RaptorRunner(MozbuildObject):
                 # then we should install
                 btime_cache = Path(self.config["mozbuild_path"], "browsertime")
                 if not btime_cache.exists() or not any([
-                    "ffmpeg" in cache_dir for cache_dir in os.listdir(btime_cache)
+                    "ffmpeg" in cache_dir.name for cache_dir in btime_cache.iterdir()
                 ]):
                     return True
 
@@ -332,7 +332,7 @@ def setup_node(command_context):
         # Change directories to where node should be installed
         # before installing. Otherwise, it gets installed in the
         # top level of the repo (or the current working directory).
-        cur_dir = os.getcwd()
+        cur_dir = Path.cwd()
         os.chdir(str(cache_path))
         artifact_toolchain(
             command_context,

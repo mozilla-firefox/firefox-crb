@@ -399,7 +399,7 @@ def test_perfdocs_verifier_not_existing_suite_in_test_list(
     from mozperftest.perfdocs.verifier import Verifier
 
     verifier = Verifier(top_dir)
-    os.remove(manifest_path)
+    pathlib.Path(manifest_path).unlink()
     verifier._check_framework_descriptions(verifier._gatherer.perfdocs_tree[0])
 
     expected = (
