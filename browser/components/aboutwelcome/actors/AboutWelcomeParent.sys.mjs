@@ -120,7 +120,8 @@ async function waitForNimbusForAboutWelcome() {
           lazy.log.debug(
             "AboutWelcomeParent: ExperimentAPI.init() resolved, waiting for RS loader"
           );
-          await lazy.ExperimentAPI._rsLoader.finishedUpdating();
+          await lazy.ExperimentAPI.finishedFirstUpdateIfEnabled();
+
           return "ready";
         } catch (e) {
           lazy.log.error(
