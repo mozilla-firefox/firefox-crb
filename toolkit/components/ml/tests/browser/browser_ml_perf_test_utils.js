@@ -716,3 +716,95 @@ add_task(async function test_run_perf_scenario_observes_hwinference_engines() {
     createStub.restore();
   }
 });
+
+/**
+ * This test case ensures a model an engine loads on demand, through warmup(),
+ * is reported as engine creation and kept out of the run it happened under.
+ */
+add_task(async function test_run_perf_scenario_reports_on_demand_loads() {
+  const { TextEmbeddingEngine } = ChromeUtils.importESModule(
+    "moz-src:///toolkit/components/ml/textembedding/TextEmbeddingEngine.sys.mjs"
+  );
+  const LOAD_MS = 50;
+  let loaded = false;
+  const createStub = perfTestSinon
+    .stub(TextEmbeddingEngine, "create")
+    .callsFake(async pipelineOptions => {
+      const engine = Object.create(TextEmbeddingEngine.prototype);
+      engine.pipelineOptions = pipelineOptions;
+      return engine;
+    });
+  const warmupStub = perfTestSinon
+    .stub(TextEmbeddingEngine.prototype, "warmup")
+    .callsFake(async () => {
+      if (loaded) {
+        return null;
+      }
+      loaded = true;
+      const start = ChromeUtils.now();
+      // eslint-disable-next-line mozilla/no-arbitrary-setTimeout
+      await new Promise(resolve => setTimeout(resolve, LOAD_MS));
+      return { durationMs: ChromeUtils.now() - start };
+    });
+  const runStub = perfTestSinon
+    .stub(TextEmbeddingEngine.prototype, "run")
+    .callsFake(async function () {
+      await this.warmup();
+      return [];
+    });
+  let message;
+
+  MLPerfTestUtils.init({
+    Assert,
+    registerCleanupFunction,
+    info(value) {
+      message = value;
+    },
+  });
+
+  try {
+    await MLPerfTestUtils.runPerfScenario({
+      metricPrefix: "TEST",
+      engines: [{ featureId: "simple-text-embedder" }],
+      async scenario() {
+        loaded = false;
+        const engine = await createEngine({
+          backend: "llama.cpp",
+          featureId: "simple-text-embedder",
+          taskName: "feature-extraction",
+          modelId: "Mozilla/test-embedder",
+          modelRevision: "main",
+          modelFile: "model.gguf",
+        });
+        await engine.run({});
+        return {};
+      },
+      coldIterations: 0,
+      warmIterations: 0,
+      memoryIterations: 0,
+    });
+
+    const metrics = JSON.parse(message.replace("perfMetrics | ", ""));
+    const valueOf = name => metrics.find(metric => metric.name === name).value;
+
+    Assert.greaterOrEqual(
+      valueOf("TEST-engine-creation-time-first-use"),
+      LOAD_MS - 1,
+      "The load under the run is reported as engine creation"
+    );
+    Assert.less(
+      valueOf("TEST-engine-run-time-first-use"),
+      LOAD_MS - 1,
+      "And is not part of the run"
+    );
+    Assert.equal(
+      TextEmbeddingEngine.prototype.warmup,
+      warmupStub,
+      "Engine load observation is restored"
+    );
+  } finally {
+    runStub.restore();
+    warmupStub.restore();
+    createStub.restore();
+  }
+});
