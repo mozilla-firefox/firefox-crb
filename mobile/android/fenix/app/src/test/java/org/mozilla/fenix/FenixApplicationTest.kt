@@ -191,6 +191,7 @@ class FenixApplicationTest {
         every { settings.getHttpsOnlyMode() } returns HttpsOnlyMode.ENABLED_PRIVATE_ONLY
         every { settings.shouldEnableGlobalPrivacyControl } returns true
         every { settings.isTabStripEnabled } returns true
+        every { settings.enableHomepageSearchBar } returns true
 
         assertTrue(settings.contileContextId.isNotEmpty())
         assertNotNull(TopSites.contextId.testGetValue())
@@ -238,6 +239,7 @@ class FenixApplicationTest {
         assertEquals(true, Preferences.signedInSync.testGetValue())
         assertEquals(emptyList<String>(), Preferences.syncItems.testGetValue())
         assertEquals("fixed_top", Preferences.toolbarPositionSetting.testGetValue())
+        assertEquals("middle", Preferences.homepageSearchPosition.testGetValue())
         assertEquals("expanded", Preferences.toolbarModeSetting.testGetValue())
         assertEquals(ShortcutType.SHARE.value, Preferences.toolbarSimpleShortcut.testGetValue())
         assertEquals(ShortcutType.HOMEPAGE.value, Preferences.toolbarExpandedShortcut.testGetValue())

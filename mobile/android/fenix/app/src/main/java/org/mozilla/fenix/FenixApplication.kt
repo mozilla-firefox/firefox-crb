@@ -1162,6 +1162,9 @@ open class FenixApplication : Application(), Provider, ThemeProvider, LegacyTabS
         deviceRamApproxMegabytes() > RAM_THRESHOLD_MEGABYTES
     }
 
+    private fun getHomepageSearchPositionMetricValue(settings: Settings) =
+        if (settings.enableHomepageSearchBar) "middle" else "top"
+
     @Suppress("CyclomaticComplexMethod")
     private fun setPreferenceMetrics(
         settings: Settings,
@@ -1203,6 +1206,8 @@ open class FenixApplication : Application(), Provider, ThemeProvider, LegacyTabS
                     else -> "top"
                 }
             )
+
+            homepageSearchPosition.set(getHomepageSearchPositionMetricValue(settings))
 
             toolbarModeSetting.set(
                 when {
