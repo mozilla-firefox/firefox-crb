@@ -176,6 +176,7 @@ sidebar-bookmark-row {
   border-radius: var(--border-radius-circle);
   height: var(--sidebar-panel-list-item-height, var(--size-item-large));
   align-items: center;
+  transition: background-color var(--toolbarbutton-motion-duration-hover) var(--toolbarbutton-motion-easing);
 
   &:hover:not([selected]) {
     background-color: var(--button-background-color-ghost-hover);

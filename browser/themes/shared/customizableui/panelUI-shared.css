@@ -2014,6 +2014,7 @@ panelview .toolbarbutton-1 {
   color: var(--button-text-color-menu);
   background-color: var(--button-background-color-menu);
   fill: currentColor;
+  transition: background-color var(--toolbarbutton-motion-duration-hover) var(--toolbarbutton-motion-easing);
 
   &:focus-visible {
     outline: var(--focus-outline);
