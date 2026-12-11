@@ -138,9 +138,15 @@ def safe_extract_tar(tar, path=".", *, numeric_owner=False):
     tar.extractall(path, members=_files(tar, path), numeric_owner=numeric_owner)
 
 
+# The exit statuses with which `mach vendor` tells its callers what went wrong,
+# rather than the 1 of any other failure
+MOZBUILD_UPDATE_ERROR_EXIT_CODE = 255
+UPSTREAM_UNAVAILABLE_EXIT_CODE = 253
+
+
 class MozBuildUpdateError(Exception):
     """update_moz_build couldn't update every moz.build file. `mach vendor` exits
-    with -1 for it, to distinguish it from other failures."""
+    with MOZBUILD_UPDATE_ERROR_EXIT_CODE for it."""
 
 
 def stage_changes(added, removed, changed_before):
