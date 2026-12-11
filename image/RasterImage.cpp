@@ -343,7 +343,9 @@ LookupResult RasterImage::LookupFrame(const OrientedIntSize& aSize,
       CanDownscaleDuringDecode(aSize, aFlags) ? aSize : mSize;
   if (requestedSize.IsEmpty()) {
     // Can't decode to a surface of zero size.
-    return LookupResult(MatchType::NOT_FOUND);
+    LookupResult result(MatchType::NOT_FOUND);
+    result.SetFailedToRequestDecode();
+    return result;
   }
 
   LookupResult result =
