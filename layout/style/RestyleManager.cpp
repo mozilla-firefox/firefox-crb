@@ -3566,6 +3566,9 @@ void RestyleManager::CustomStatesWillChange(Element& aElement) {
 void RestyleManager::CustomStateChanged(Element& aElement, nsAtom* aState) {
   ServoStyleSet& styleSet = *StyleSet();
   MaybeRestyleForNthOfCustomState(styleSet, aElement, aState);
+  if (!aElement.HasStyleFlag(NodeStyleFlags::HasSnapshot)) {
+    return;
+  }
   styleSet.MaybeInvalidateRelativeSelectorCustomStateDependency(
       aElement, aState, Snapshots());
 }
