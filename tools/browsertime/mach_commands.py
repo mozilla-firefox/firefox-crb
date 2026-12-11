@@ -250,7 +250,7 @@ def setup_prerequisites(command_context):
                 # Make sure the expected path exists after extraction
                 path = Path(state_path(command_context), fetch.get("path"))
                 if not path.exists():
-                    raise Exception("Cannot find an extracted directory: %s" % path)
+                    raise Exception(f"Cannot find an extracted directory: {path}")
 
                 try:
                     # Some archives provide binaries that don't have the
@@ -266,7 +266,7 @@ def setup_prerequisites(command_context):
                             os.chmod(loc_to_change, st.st_mode | stat.S_IEXEC)
                 except Exception as e:
                     raise Exception(
-                        "Could not set executable bit in %s, error: %s" % (path, str(e))
+                        f"Could not set executable bit in {path}, error: {e}"
                     )
             finally:
                 os.chdir(cwd)
@@ -301,8 +301,8 @@ def setup_browsertime(
 
         if not re.search("/tarball/[a-f0-9]{40}$", new_upstream_url):
             raise ValueError(
-                "New upstream URL does not end with /tarball/[a-f0-9]{40}: '%s'"
-                % new_upstream_url
+                "New upstream URL does not end with /tarball/[a-f0-9]{40}: "
+                f"'{new_upstream_url}'"
             )
 
         with open(package_json_path) as f:
@@ -443,11 +443,11 @@ def activate_browsertime_virtualenv(command_context, *args, **kwargs):
 
     # installing Python deps on the fly
     for dep in (
-        "Pillow==%s" % PILLOW_VERSION,
-        "pyssim==%s" % PYSSIM_VERSION,
-        "scipy==%s" % SCIPY_VERSION,
-        "numpy==%s" % NUMPY_VERSION,
-        "opencv-python==%s" % OPENCV_VERSION,
+        f"Pillow=={PILLOW_VERSION}",
+        f"pyssim=={PYSSIM_VERSION}",
+        f"scipy=={SCIPY_VERSION}",
+        f"numpy=={NUMPY_VERSION}",
+        f"opencv-python=={OPENCV_VERSION}",
     ):
         if _need_install(command_context, dep):
             subprocess.check_call([

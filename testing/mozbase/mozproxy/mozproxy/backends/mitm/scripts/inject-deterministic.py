@@ -92,7 +92,7 @@ class AddDeterministic:
             ctx.log.info("Add unsafe")
             sources.append("'unsafe-inline'")
 
-        return "script-src {}".format(" ".join(sources))
+        return f"script-src {' '.join(sources)}"
 
     def get_new_csp_header(self, test_header, headers, updated_csp_script):
         """
@@ -106,9 +106,9 @@ class AddDeterministic:
                 if directive.startswith("script-src "):
                     directives[index] = updated_csp_script
 
-            ctx.log.info("Original Header %s \n" % headers["Content-Security-Policy"])
+            ctx.log.info(f"Original Header {headers['Content-Security-Policy']} \n")
             headers["Content-Security-Policy"] = "; ".join(directives)
-            ctx.log.info("Updated  Header %s \n" % headers["Content-Security-Policy"])
+            ctx.log.info(f"Updated  Header {headers['Content-Security-Policy']} \n")
 
         return headers
 
@@ -116,9 +116,7 @@ class AddDeterministic:
         # pylint: disable=W1633
         if "content-type" in flow.response.headers:
             if "text/html" in flow.response.headers["content-type"]:
-                ctx.log.info(
-                    "Working on {}".format(flow.response.headers["content-type"])
-                )
+                ctx.log.info(f"Working on {flow.response.headers['content-type']}")
 
                 flow.response.decode()
                 html = flow.response.text
@@ -152,7 +150,7 @@ class AddDeterministic:
                                 nonce = self.get_nonce_from_headers(
                                     test_header, flow.response.headers
                                 )
-                                ctx.log.info("nonce : %s" % nonce)
+                                ctx.log.info(f"nonce : {nonce}")
 
                                 if (
                                     self.get_csp_script_sources(

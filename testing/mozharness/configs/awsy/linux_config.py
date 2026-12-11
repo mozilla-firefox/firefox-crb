@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 PYTHON = "/usr/bin/env python"
-VENV_PATH = "%s/build/venv" % os.getcwd()
+VENV_PATH = f"{os.getcwd()}/build/venv"
 ABS_WORK_DIR = str(Path(os.getcwd(), "build"))
 BINARY_PATH = str(Path(ABS_WORK_DIR, "application", "firefox", "firefox-bin"))
 INSTALLER_PATH = str(Path(ABS_WORK_DIR, "installer.tar.xz"))

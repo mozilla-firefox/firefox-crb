@@ -32,7 +32,7 @@ def access_profiler_link(file_url, response):
             return
         time.sleep(0.1)
 
-    response[0] = "Accessing the profiler link timed out after %s seconds" % timeout
+    response[0] = f"Accessing the profiler link timed out after {timeout} seconds"
 
 
 class TestViewGeckoProfile(unittest.TestCase):
@@ -61,9 +61,9 @@ class TestViewGeckoProfile(unittest.TestCase):
             self.thread = threading.Thread(
                 target=access_profiler_link, args=(decoded_file_url, self.response)
             )
-            print("firefox_profiler_url %s" % firefox_profiler_url)
-            print("encoded_file_url %s" % encoded_file_url)
-            print("decoded_file_url %s" % decoded_file_url)
+            print(f"firefox_profiler_url {firefox_profiler_url}")
+            print(f"encoded_file_url {encoded_file_url}")
+            print(f"decoded_file_url {decoded_file_url}")
             self.thread.start()
 
         with mock.patch("webbrowser.open_new_tab", new=mocked_open_new_tab):

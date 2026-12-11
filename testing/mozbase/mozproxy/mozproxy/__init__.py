@@ -40,5 +40,5 @@ def get_playback(config):
     try:
         return get_backend(tool_name, config)
     except KeyError:
-        LOG.critical("specified playback tool is unsupported: %s" % tool_name)
+        LOG.critical(f"specified playback tool is unsupported: {tool_name}")
         return None

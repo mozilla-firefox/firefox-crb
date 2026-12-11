@@ -95,7 +95,7 @@ class AlternateServerPlayback:
         self._recordings_used = 0
         self.mitm_version = ctx.mitmproxy.version.VERSION
 
-        ctx.log.info("MitmProxy version: %s" % self.mitm_version)
+        ctx.log.info(f"MitmProxy version: {self.mitm_version}")
 
     def load(self, loader):
         loader.add_option(
@@ -133,8 +133,7 @@ class AlternateServerPlayback:
                     if not self.flowmap.get(hash)["flow"].response.content is None:
                         ctx.log.info(
                             "Duplicate recorded request found with content missing. "
-                            "Removing current request as it has no data. %s"
-                            % i.request.url
+                            f"Removing current request as it has no data. {i.request.url}"
                         )
                         continue
 
@@ -144,8 +143,7 @@ class AlternateServerPlayback:
 
             else:
                 ctx.log.info(
-                    "Recorded request %s has no response. Removing from recording list"
-                    % i.request.url
+                    f"Recorded request {i.request.url} has no response. Removing from recording list"
                 )
         ctx.master.addons.trigger("update", [])
 
@@ -154,7 +152,7 @@ class AlternateServerPlayback:
             if "," in paths[0]:
                 paths = paths[0].split(",")
             for path in paths:
-                ctx.log.info("Loading flows from %s" % path)
+                ctx.log.info(f"Loading flows from {path}")
                 if not Path(path).exists():
                     raise Exception("File does not exist!")
                 try:
@@ -164,14 +162,13 @@ class AlternateServerPlayback:
                 self.load_flows(flows)
                 proto = Path(path).parent / "metadata.json"
                 if proto.exists():
-                    ctx.log.info("Loading proto info from %s" % proto)
+                    ctx.log.info(f"Loading proto info from {proto}")
                     with open(proto) as f:
                         recording_info = json.loads(f.read())
                     if recording_info.get("http_protocol", False):
                         ctx.log.info(
-                            "Replaying file {} recorded on {}".format(
-                                path, recording_info["recording_date"]
-                            )
+                            f"Replaying file {path} recorded on "
+                            f"{recording_info['recording_date']}"
                         )
                         _PROTO.update(recording_info["http_protocol"])
                     else:

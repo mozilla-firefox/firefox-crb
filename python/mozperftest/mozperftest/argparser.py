@@ -40,7 +40,7 @@ class Options:
     general_args = {
         "--flavor": {
             "choices": FLAVORS,
-            "metavar": "{{{}}}".format(", ".join(FLAVORS)),
+            "metavar": f"{{{', '.join(FLAVORS)}}}",
             "default": "desktop-browser",
             "help": "Flavor of the test, used to pick the layers that run it. "
             "Overridden by the script type for some tests.",

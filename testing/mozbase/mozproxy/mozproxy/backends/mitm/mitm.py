@@ -508,6 +508,10 @@ class Mitmproxy(Playback):
                 "5.1.1",
                 "6.0.2",
             ]:
+                replay_files = ",".join([
+                    os.path.normpath(playback_file.recording_path)
+                    for playback_file in self.playback_files
+                ])
                 command.extend([
                     "--set",
                     "upstream_cert=false",
@@ -516,12 +520,7 @@ class Mitmproxy(Playback):
                     "--set",
                     "websocket=false",
                     "--set",
-                    "server_replay_files={}".format(
-                        ",".join([
-                            os.path.normpath(playback_file.recording_path)
-                            for playback_file in self.playback_files
-                        ])
-                    ),
+                    f"server_replay_files={replay_files}",
                     "--scripts",
                     str(mitm_folder / "scripts" / "alternate-server-replay.py"),
                 ])

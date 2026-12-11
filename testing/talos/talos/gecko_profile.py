@@ -62,7 +62,7 @@ class GeckoProfile:
         self.profile_arcname = str(
             Path(
                 self.upload_dir,
-                "profile_{}.zip".format(test_config.get("suite", test_config["name"])),
+                f"profile_{test_config.get('suite', test_config['name'])}.zip",
             )
         )
 
@@ -158,7 +158,7 @@ class GeckoProfile:
                 cycle_name = f"cycle_{cycle}.profile"
                 path_in_zip = str(
                     Path(
-                        "profile_{}".format(self.test_config["name"]),
+                        f"profile_{self.test_config['name']}",
                         testname,
                         cycle_name,
                     )

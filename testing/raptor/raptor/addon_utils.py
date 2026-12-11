@@ -8,8 +8,6 @@ from pathlib import Path
 
 import requests
 
-AMO_API_ADDON_URL = "https://addons.mozilla.org/api/v5/addons/addon/{addon_id}/"
-
 
 class AddonResolutionError(Exception):
     """Raised when an addon GUID/slug cannot be resolved to a download URL."""
@@ -29,7 +27,7 @@ def resolve_amo_addon(addon_id):
     :param addon_id str: An addon GUID (e.g. ``uBlock0@raymondhill.net``) or slug.
     :return str: The download URL of the addon's current version.
     """
-    api_url = AMO_API_ADDON_URL.format(addon_id=addon_id)
+    api_url = f"https://addons.mozilla.org/api/v5/addons/addon/{addon_id}/"
     try:
         resp = requests.get(api_url, headers={"User-Agent": "raptor"}, timeout=30)
         resp.raise_for_status()

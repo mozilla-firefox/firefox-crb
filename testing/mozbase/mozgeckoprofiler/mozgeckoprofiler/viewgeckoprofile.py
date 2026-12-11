@@ -66,11 +66,11 @@ class ViewGeckoProfile:
         )
 
         self.profiler_url = self.profiler_url + quote(file_url, safe="")
-        LOG.info("Temporarily serving the profile from: %s" % file_url)
+        LOG.info(f"Temporarily serving the profile from: {file_url}")
 
     def open_profile_in_browser(self):
         # Open the file in the user's preferred browser.
-        LOG.info("Opening the profile: %s" % self.profiler_url)
+        LOG.info(f"Opening the profile: {self.profiler_url}")
         webbrowser.open_new_tab(self.profiler_url)
 
 
@@ -91,10 +91,8 @@ def create_parser(mach_interface=False):
 
 
 def verify_options(parser, args):
-    ctx = vars(args)
-
     if not Path(args.profile_zip).is_file():
-        parser.error("{profile_zip} does not exist!".format(**ctx))
+        parser.error(f"{args.profile_zip} does not exist!")
 
 
 def parse_args(argv=None):

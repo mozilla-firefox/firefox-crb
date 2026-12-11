@@ -357,10 +357,8 @@ class Verifier:
         for global_metric_name, _ in global_metrics["global"].items():
             if global_metric_name not in global_metrics["verified"]:
                 logger.warning(
-                    (
-                        "Cannot find documented metric `{}` "
-                        "being used in the specified harness `{}`."
-                    ).format(global_metric_name, yaml_content["name"]),
+                    f"Cannot find documented metric `{global_metric_name}` "
+                    f"being used in the specified harness `{yaml_content['name']}`.",
                     framework_info["yml_path"],
                 )
 
