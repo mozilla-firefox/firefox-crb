@@ -71,7 +71,7 @@ def test_record_and_replay(*args):
 
     # Cleanup
     try:
-        os.remove(recording_file)
+        Path(recording_file).unlink()
     except Exception:
         pass
 
