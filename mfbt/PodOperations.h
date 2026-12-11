@@ -107,7 +107,7 @@ static MOZ_ALWAYS_INLINE void PodCopy(T* aDst, const T* aSrc, size_t aNElem) {
 // platforms. So we use a loop for small sizes there only.
 //
 // See Bug 1967062 for details.
-#if defined(XP_LINUX)
+#if defined(__linux__)
   if (aNElem < 128) {
     for (const T* srcend = aSrc + aNElem; aSrc < srcend; aSrc++, aDst++) {
       *aDst = *aSrc;

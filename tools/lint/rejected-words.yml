@@ -358,6 +358,23 @@ forbid-moduleloaderbase-include:
         - js/xpconnect/loader/SyncModuleLoader.h
         - js/xpconnect/loader/NonSharedGlobalSyncModuleLoaderScope.h
 
+forbid-mozconfig-macro-in-mfbt:
+    description: >-
+        Prevent usage of XP_* macro in mfbt.
+    level: error
+    include: ['mfbt']
+    type: external
+    payload: mozcheck:lint
+    setup: mozcheck:setup
+    check: rejected-words
+    check-config:
+        regex-pattern: '\bXP_(\w+)\b'
+        ignore-case: false
+    support-files:
+        - 'tools/lint/mozcheck/**'
+    extensions:
+        - h
+
 avoid-early-beta-or-earlier:
     description: >-
         EARLY_BETA_OR_EARLIER no longer exists. Use NIGHTLY_BUILD, or
