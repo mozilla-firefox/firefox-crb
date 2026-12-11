@@ -502,6 +502,9 @@ class BaseResourceMonitor:
         self._stream_file = None
         self._drain_timer = None
         self._pipe_lock = threading.Lock()
+        # Serializes writes to the streamed profile, which happen on the drain
+        # timer's thread too.
+        self._stream_lock = threading.RLock()
 
         # JSON lines file to forward records to, when a monitor in a parent
         # process accepts them.
@@ -684,9 +687,10 @@ class BaseResourceMonitor:
         self._flush_pending()
         self._read_forwarded()
 
-        if self._stream_file:
-            self._stream_file.close()
-            self._stream_file = None
+        with self._stream_lock:
+            if self._stream_file:
+                self._stream_file.close()
+                self._stream_file = None
 
         # Add event markers for files in upload directory
         if upload_dir is None:
@@ -760,33 +764,40 @@ class BaseResourceMonitor:
 
         The first line contains the meta object, then a thread object,
         then one line per marker. The file is meant to be replaced with
-        the full serialized profile on normal shutdown.
+        the full serialized profile on normal shutdown. Calling it again
+        streams to the new path instead.
         """
         if self._to_parent_path:
             return
-        self._stream_file = open(path, "w", encoding="utf-8", newline="\n")
-        meta = {"type": "meta"}
-        meta.update(self._build_meta())
-        self._stream_file.write(json.dumps(meta, separators=(",", ":")) + "\n")
-        thread = {"type": "thread"}
-        thread.update(self._build_thread())
-        thread["processName"] = meta.get("product", "mach")
-        self._stream_file.write(json.dumps(thread, separators=(",", ":")) + "\n")
+        stream_file = open(path, "w", encoding="utf-8", newline="\n")
+        with self._stream_lock:
+            if self._stream_file:
+                self._stream_file.close()
+            self._stream_file = stream_file
+            meta = {"type": "meta"}
+            meta.update(self._build_meta())
+            stream_file.write(json.dumps(meta, separators=(",", ":")) + "\n")
+            thread = {"type": "thread"}
+            thread.update(self._build_thread())
+            thread["processName"] = meta.get("product", "mach")
+            stream_file.write(json.dumps(thread, separators=(",", ":")) + "\n")
 
-        for name, start, end, data, category in self.markers:
-            markerData = (
-                data if isinstance(data, dict) else {"type": "Text", "text": str(data)}
-            )
-            self._stream_marker(name, start, end, markerData, category)
-        for event in self.events:
-            if len(event) == 3:
-                timestamp, name, data = event
-                self._stream_marker(name, timestamp, None, data)
-            else:
-                timestamp, name = event
-                self._stream_marker(
-                    name, timestamp, None, {"type": "Text", "text": name}
+            for name, start, end, data, category in list(self.markers):
+                markerData = (
+                    data
+                    if isinstance(data, dict)
+                    else {"type": "Text", "text": str(data)}
                 )
+                self._stream_marker(name, start, end, markerData, category)
+            for event in list(self.events):
+                if len(event) == 3:
+                    timestamp, name, data = event
+                    self._stream_marker(name, timestamp, None, data)
+                else:
+                    timestamp, name = event
+                    self._stream_marker(
+                        name, timestamp, None, {"type": "Text", "text": name}
+                    )
 
         self._drain_pipe()
 
@@ -979,8 +990,10 @@ class BaseResourceMonitor:
         if category != 0:
             obj["category"] = category
         line = json.dumps(obj, separators=(",", ":"))
-        self._stream_file.write(line + "\n")
-        self._stream_file.flush()
+        with self._stream_lock:
+            if self._stream_file:
+                self._stream_file.write(line + "\n")
+                self._stream_file.flush()
 
     def _parse_sccache_log(self, filepath):
         """Parse sccache.log and add profiler markers for cache hits and misses."""
@@ -1335,16 +1348,20 @@ class BaseResourceMonitor:
 
         This is a generator of SystemResourceUsage.
 
-        If no time range bounds are given, all data is returned.
+        If no time range bounds are given, all data is returned. While the
+        monitor is running, this covers the data collected so far.
         """
-        if not self._stopped or self.start_time is None:
+        if self.start_time is None or not (self._running or self._stopped):
             return
+
+        if not self._stopped:
+            self._drain_pipe()
 
         if start is None:
             start = self.start_time
 
         if end is None:
-            end = self.end_time
+            end = self.end_time if self._stopped else time.monotonic()
 
         for entry in self.measurements:
             if entry.start < start:
