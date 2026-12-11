@@ -12,6 +12,7 @@ import mozilla.components.browser.state.state.BrowserState
 import mozilla.components.browser.state.state.ContentState
 import mozilla.components.browser.state.state.EngineState
 import mozilla.components.browser.state.state.PictureInPictureSession
+import mozilla.components.browser.state.state.PictureInPictureSource
 import mozilla.components.browser.state.state.TabSessionState
 import mozilla.components.browser.state.state.createTab
 import mozilla.components.browser.state.store.BrowserStore
@@ -23,6 +24,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
+
+private val sourceA =
+    object : PictureInPictureSource {
+        override val sourceName = "a"
+    }
+
+private val sourceB =
+    object : PictureInPictureSource {
+        override val sourceName = "b"
+    }
 
 class PictureInPictureUseCasesTest {
     private val middleware = CaptureActionsMiddleware<BrowserState, BrowserAction>()
@@ -39,7 +50,7 @@ class PictureInPictureUseCasesTest {
     fun `WHEN requesting without a tab ID THEN the selected tab is requested`() {
         val useCases = PictureInPictureUseCases(createStore(selectedTabId = "selected"))
 
-        useCases.request()
+        useCases.request(sourceA)
 
         middleware.assertLastAction(PictureInPictureAction.RequestAction::class) { action ->
             assertEquals("selected", action.tabId)
@@ -50,7 +61,7 @@ class PictureInPictureUseCasesTest {
     fun `WHEN requesting with a tab ID THEN that tab is requested`() {
         val useCases = PictureInPictureUseCases(createStore(selectedTabId = "selected"))
 
-        useCases.request("other")
+        useCases.request(sourceA, "other")
 
         middleware.assertLastAction(PictureInPictureAction.RequestAction::class) { action ->
             assertEquals("other", action.tabId)
@@ -58,10 +69,21 @@ class PictureInPictureUseCasesTest {
     }
 
     @Test
+    fun `WHEN requesting with a source THEN that source is requested`() {
+        val useCases = PictureInPictureUseCases(createStore(selectedTabId = "selected"))
+
+        useCases.request(sourceB, "other")
+
+        middleware.assertLastAction(PictureInPictureAction.RequestAction::class) { action ->
+            assertEquals(sourceB, action.source)
+        }
+    }
+
+    @Test
     fun `GIVEN no tab is selected WHEN requesting without a tab ID THEN nothing is requested`() {
         val useCases = PictureInPictureUseCases(createStore(selectedTabId = null))
 
-        useCases.request()
+        useCases.request(sourceA)
 
         middleware.assertNotDispatched(PictureInPictureAction.RequestAction::class)
     }
