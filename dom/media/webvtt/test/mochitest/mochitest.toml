@@ -8,6 +8,7 @@ support-files = [
   "bad-signature.vtt",
   "basic.vtt",
   "bug883173.vtt",
+  "cue_function_helpers.js",
   "cue_layout_helpers.js",
   "long.vtt",
   "manifest.js",
@@ -59,6 +60,12 @@ skip-if = [
 ["test_trackevent.html"]
 
 ["test_vttparser.html"]
+
+["test_webvtt_cue_function_cascade.html"]
+
+["test_webvtt_cue_function_matching.html"]
+
+["test_webvtt_cue_function_nodes.html"]
 
 ["test_webvtt_cue_pseudo_element.html"]
 

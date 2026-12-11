@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html class="reftest-wait">
+<title>Reference for WebVTT rendering, default style, ruby text objects</title>
+<style>
+html { overflow:hidden }
+body { margin:0 }
+::cue(rt) { background: rgba(0,0,0,0.8); }
+</style>
+<script src="/common/reftest-wait.js"></script>
+<video width="320" height="180" autoplay>
+    <source src="/media/white.webm" type="video/webm">
+    <source src="/media/white.mp4" type="video/mp4">
+    <track src="../../support/test_ruby_text.vtt">
+    <script>
+    document.getElementsByTagName('track')[0].track.mode = 'showing';
+    waitForActiveCueAndTakeScreenshot();
+    </script>
+</video>
+</html>
