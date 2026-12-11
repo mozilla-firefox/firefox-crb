@@ -244,6 +244,17 @@ class TestingMixin(
             symbols_url = self.query_prefixed_build_dir_url(
                 ".crashreporter-symbols.zip"
             )
+            dirs = self.query_abs_dirs()
+            mozinfo_path = os.path.join(
+                dirs.get(
+                    "abs_test_install_dir", os.path.join(dirs["abs_work_dir"], "tests")
+                ),
+                "mozinfo.json",
+            )
+            if symbols_url and os.path.exists(mozinfo_path):
+                with open(mozinfo_path) as f:
+                    if json.load(f).get("artifact"):
+                        symbols_url = symbols_url.replace("/build/en-US/", "/build/")
 
             # Check if the URL exists. If not, use none to allow mozcrash to auto-check for symbols
             try:
