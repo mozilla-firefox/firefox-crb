@@ -26,11 +26,7 @@ add_task(async function testGetAllPermissionDetailsForBrowser() {
 
   SitePermissions.setForPrincipal(principal, "camera", SitePermissions.ALLOW);
 
-  SitePermissions.setForPrincipal(
-    principal,
-    "cookie",
-    SitePermissions.ALLOW_COOKIES_FOR_SESSION
-  );
+  SitePermissions.setForPrincipal(principal, "cookie", SitePermissions.BLOCK);
   SitePermissions.setForPrincipal(principal, "popup", SitePermissions.ALLOW);
   SitePermissions.setForPrincipal(
     principal,
@@ -82,7 +78,7 @@ add_task(async function testGetAllPermissionDetailsForBrowser() {
   Assert.deepEqual(cookie, {
     id: "cookie",
     label: "Set cookies",
-    state: SitePermissions.ALLOW_COOKIES_FOR_SESSION,
+    state: SitePermissions.BLOCK,
     scope: SitePermissions.SCOPE_PERSISTENT,
   });
 
