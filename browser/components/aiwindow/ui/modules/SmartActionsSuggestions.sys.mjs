@@ -149,9 +149,18 @@ const PROMPT_VALUES = {
  * @param {string[]} types - Types the model can suggest.
  * @param {number} count - How many to ask for, as {n}.
  * @param {AbortSignal} signal
+ * @param {Set<string>} skipped - Placeholders to leave empty, including can_
+ *   ones such as can_watch.
  * @returns {Promise<Suggestion[]>}
  */
-export async function generateFromPrompt(tab, prompt, types, count, signal) {
+export async function generateFromPrompt(
+  tab,
+  prompt,
+  types,
+  count,
+  signal,
+  skipped
+) {
   // Limit of each placeholder the prompt uses, if it has one.
   const used = new Map();
   const template = prompt.replace(
@@ -174,12 +183,16 @@ export async function generateFromPrompt(tab, prompt, types, count, signal) {
   const values = { n: count };
   for (const [key, read] of Object.entries(PROMPT_VALUES)) {
     if (used.has(key)) {
-      values[key] = await read(tab, used.get(key), readPage);
+      values[key] = skipped.has(key)
+        ? ""
+        : await read(tab, used.get(key), readPage);
     }
   }
   // A jump needs a section link or the page text to say where it goes.
   const allowed = types.filter(
-    type => type != "jump" || values.page_anchors || values.page_text
+    type =>
+      !skipped.has(`can_${type}`) &&
+      (type != "jump" || values.page_anchors || values.page_text)
   );
   for (const type of allowed) {
     values[`can_${type}`] = true;
