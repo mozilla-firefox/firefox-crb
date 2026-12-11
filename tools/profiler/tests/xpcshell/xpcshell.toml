@@ -72,7 +72,6 @@ skip-if = [
   "os == 'android' && release_or_beta", # Bug 1992989
   "os == 'linux' && os_version == '22.04' && arch == 'x86_64' && display == 'wayland' && opt && release_or_beta",
   "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && opt && release_or_beta",
-  "tsan",
 ]
 
 ["test_get_features.js"]
@@ -87,7 +86,6 @@ skip-if = [
   "os == 'android' && release_or_beta", # Bug 1992989
   "os == 'linux' && os_version == '22.04' && arch == 'x86_64' && display == 'wayland' && opt && release_or_beta",
   "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11' && opt && release_or_beta",
-  "tsan",
 ]
 
 ["test_pause.js"]
