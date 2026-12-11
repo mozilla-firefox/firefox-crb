@@ -29,6 +29,11 @@ enum class ResolutionUnit : uint8_t {
   Dpcm,
 };
 
+struct EXIFRational {
+  uint32_t numerator;
+  uint32_t denominator;
+};
+
 class EXIFParser {
  public:
   // aExpectExifIdCode Determines whether to expect the leading "Exif\0\0". True
@@ -56,7 +61,7 @@ class EXIFParser {
 
   void ParseIFD(ParsedEXIFData&, uint32_t aDepth = 0);
   bool ParseOrientation(uint16_t aType, uint32_t aCount, Orientation&);
-  bool ParseResolution(uint16_t aType, uint32_t aCount, Maybe<float>&);
+  bool ParseResolution(uint16_t aType, uint32_t aCount, Maybe<EXIFRational>&);
   bool ParseResolutionUnit(uint16_t aType, uint32_t aCount,
                            Maybe<ResolutionUnit>&);
   bool ParseDimension(uint16_t aType, uint32_t aCount, Maybe<uint32_t>&);
@@ -86,7 +91,7 @@ class EXIFParser {
   bool MatchUInt16(const uint16_t aValue);
   bool ReadUInt16(uint16_t& aOut);
   bool ReadUInt32(uint32_t& aOut);
-  bool ReadRational(float& aOut);
+  bool ReadRational(EXIFRational& aOut);
 
   const uint8_t* mStart;
   const uint8_t* mCurrent;

@@ -24,6 +24,7 @@
         await test_valid({width: 10, height: 20, preferredWidth: 10, preferredHeight: 40, resolutionX: 72, resolutionY: 36, resolutionUnit: 2})
         await test_valid({width: 30, height: 30, preferredWidth: 90, preferredHeight: 30, resolutionX: 24, resolutionY: 72, resolutionUnit: 2})
         await test_valid({width: 10, height: 20, preferredWidth: 20, preferredHeight: 40, resolutionX: [72 * 1000000, 2 * 1000000], resolutionY: [72 * 10000000, 2 * 10000000], resolutionUnit: 2})
+        await test_valid({width: 10, height: 20, preferredWidth: 7, preferredHeight: 20, resolutionX: [720, 7], resolutionY: 72, resolutionUnit: 2})
 
         await test_invalid({width: 10, height: 20, preferredWidth: 20, preferredHeight: 30, resolutionX: 36, resolutionY: 36, resolutionUnit: 2})
         await test_invalid({width: 10, height: 20, preferredWidth: 33, preferredHeight: 40, resolutionX: 36, resolutionY: 36, resolutionUnit: 2})
@@ -33,6 +34,9 @@
         await test_invalid({width: 30, height: 30, preferredWidth: 90, preferredHeight: 30, resolutionX: 24, resolutionUnit: 2})
         await test_invalid({width: 30, height: 30, preferredWidth: 90, preferredHeight: 30, resolutionX: 24, resolutionY: 72, resolutionUnit: 1})
         await test_invalid({width: 3, height: 3, preferredHeight: 2000000, preferredWidth: 50})
+        await test_invalid({width: 301, height: 2, preferredWidth: 151, preferredHeight: 2, resolutionX: 144, resolutionY: 72, resolutionUnit: 2})
+        await test_invalid({width: 10, height: 20, preferredWidth: 3, preferredHeight: 20, resolutionX: 216, resolutionY: 72, resolutionUnit: 2})
+        await test_invalid({width: 10, height: 10, preferredWidth: 10, preferredHeight: 3, resolutionX: 72, resolutionY: 216, resolutionUnit: 2})
     }
 
     promise_test(test)

@@ -4,6 +4,7 @@
 
 #include "EXIF.h"
 
+#include "mozilla/CheckedInt.h"
 #include "mozilla/EndianUtils.h"
 #include "mozilla/StaticPrefs_image.h"
 
@@ -46,23 +47,52 @@ uint32_t EXIFParser::TIFFHeaderStart() const {
 
 struct ParsedEXIFData {
   Orientation orientation;
-  Maybe<float> resolutionX;
-  Maybe<float> resolutionY;
+  Maybe<EXIFRational> resolutionX;
+  Maybe<EXIFRational> resolutionY;
   Maybe<uint32_t> pixelXDimension;
   Maybe<uint32_t> pixelYDimension;
   Maybe<ResolutionUnit> resolutionUnit;
 };
 
-static float ToDppx(float aResolution, ResolutionUnit aUnit) {
-  constexpr float kPointsPerInch = 72.0f;
-  constexpr float kPointsPerCm = 1.0f / 2.54f;
+static EXIFRational PointsPerUnit(ResolutionUnit aUnit) {
+  constexpr EXIFRational kPointsPerInch{72, 1};
+  constexpr EXIFRational kPointsPerCm{50, 127};
   switch (aUnit) {
     case ResolutionUnit::Dpi:
-      return aResolution / kPointsPerInch;
+      return kPointsPerInch;
     case ResolutionUnit::Dpcm:
-      return aResolution / kPointsPerCm;
+      return kPointsPerCm;
   }
   MOZ_CRASH("Unknown resolution unit?");
+}
+
+static float ToFloat(const EXIFRational& aRational) {
+  return float(aRational.numerator) / float(aRational.denominator);
+}
+
+static float ToDppx(const EXIFRational& aResolution, ResolutionUnit aUnit) {
+  return ToFloat(aResolution) / ToFloat(PointsPerUnit(aUnit));
+}
+
+// Whether aPhysicalSize at aResolution is exactly aPreferredSize.
+static bool ScalesExactlyTo(int32_t aPhysicalSize,
+                            const EXIFRational& aResolution,
+                            ResolutionUnit aUnit, uint32_t aPreferredSize) {
+  // The spec's condition is physical / dppx == preferred, where
+  //   dppx = resolution / pointsPerUnit
+  //        = (res.num / res.den) / (ppu.num / ppu.den).
+  // All four terms are non-zero, so multiply both sides by
+  // res.num * ppu.den to compare integers without dividing:
+  //   physical * res.den * ppu.num == preferred * res.num * ppu.den.
+  const EXIFRational pointsPerUnit = PointsPerUnit(aUnit);
+  const CheckedInt<uint64_t> scaled = CheckedInt<uint64_t>(aPhysicalSize) *
+                                      aResolution.denominator *
+                                      pointsPerUnit.numerator;
+  const CheckedInt<uint64_t> preferred = CheckedInt<uint64_t>(aPreferredSize) *
+                                         aResolution.numerator *
+                                         pointsPerUnit.denominator;
+  return scaled.isValid() && preferred.isValid() &&
+         scaled.value() == preferred.value();
 }
 
 static Resolution ResolutionFromParsedData(const ParsedEXIFData& aData,
@@ -71,23 +101,19 @@ static Resolution ResolutionFromParsedData(const ParsedEXIFData& aData,
     return {};
   }
 
-  Resolution resolution{ToDppx(*aData.resolutionX, *aData.resolutionUnit),
-                        ToDppx(*aData.resolutionY, *aData.resolutionUnit)};
-
   if (!aData.pixelXDimension || !aData.pixelYDimension) {
     return {};
   }
 
-  const gfx::IntSize exifSize(*aData.pixelXDimension, *aData.pixelYDimension);
-
-  gfx::IntSize scaledSize = aRealImageSize;
-  resolution.ApplyTo(scaledSize.width, scaledSize.height);
-
-  if (exifSize != scaledSize) {
+  if (!ScalesExactlyTo(aRealImageSize.width, *aData.resolutionX,
+                       *aData.resolutionUnit, *aData.pixelXDimension) ||
+      !ScalesExactlyTo(aRealImageSize.height, *aData.resolutionY,
+                       *aData.resolutionUnit, *aData.pixelYDimension)) {
     return {};
   }
 
-  return resolution;
+  return {ToDppx(*aData.resolutionX, *aData.resolutionUnit),
+          ToDppx(*aData.resolutionY, *aData.resolutionUnit)};
 }
 
 /////////////////////////////////////////////////////////////
@@ -237,7 +263,7 @@ void EXIFParser::ParseIFD(ParsedEXIFData& aData, uint32_t aDepth) {
   }
 }
 
-bool EXIFParser::ReadRational(float& aOut) {
+bool EXIFParser::ReadRational(EXIFRational& aOut) {
   // Values larger than 4 bytes (like rationals) are specified as an offset into
   // the TIFF header.
   uint32_t valueOffset;
@@ -256,20 +282,20 @@ bool EXIFParser::ReadRational(float& aOut) {
   if (denominator == 0) {
     return false;
   }
-  aOut = float(numerator) / float(denominator);
+  aOut = {numerator, denominator};
   return true;
 }
 
 bool EXIFParser::ParseResolution(uint16_t aType, uint32_t aCount,
-                                 Maybe<float>& aOut) {
+                                 Maybe<EXIFRational>& aOut) {
   if (aType != RationalType || aCount != 1) {
     return false;
   }
-  float value;
+  EXIFRational value;
   if (!ReadRational(value)) {
     return false;
   }
-  if (value == 0.0f) {
+  if (value.numerator == 0) {
     return false;
   }
   aOut = Some(value);
