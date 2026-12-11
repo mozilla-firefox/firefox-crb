@@ -43,7 +43,7 @@ const lazy = XPCOMUtils.declareLazy({
  *  name: "SmartFormFill:GetFocusedForm"
  * } |
  * {
- *  data?: undefined,
+ *  data?: { onlyWhenPopupClosed: boolean },
  *  name: "SmartFormFill:RefreshAutocomplete"
  * } |
  * {
@@ -208,7 +208,7 @@ export class SmartFormFillChild extends JSWindowActorChild {
         return this.#smartFormFillDocument.getFocusedForm();
 
       case "SmartFormFill:RefreshAutocomplete":
-        this.#refreshAutocomplete();
+        this.#refreshAutocomplete(data?.onlyWhenPopupClosed);
         return undefined;
 
       case "SmartFormFill:ShowAutocompletePopup": {
@@ -332,8 +332,11 @@ export class SmartFormFillChild extends JSWindowActorChild {
    * Refreshes autocomplete state after Smart Form Fill changes; reruns
    * the search if the popup is open, otherwise clears cached results
    * for the next open.
+   *
+   * @param {boolean} [onlyWhenPopupClosed=false] Whether to refresh only while
+   *   the popup is closed.
    */
-  #refreshAutocomplete() {
+  #refreshAutocomplete(onlyWhenPopupClosed = false) {
     const focusedElement = this.document.activeElement;
 
     if (
@@ -354,7 +357,9 @@ export class SmartFormFillChild extends JSWindowActorChild {
       return;
     }
 
-    autocompleteController.startSearch(autocompleteController.searchString);
+    if (!onlyWhenPopupClosed) {
+      autocompleteController.startSearch(autocompleteController.searchString);
+    }
   }
 
   /*

@@ -199,8 +199,28 @@ export class SmartFormFillParent extends JSWindowActorParent {
       return;
     }
 
-    this.#tabSelector.reset();
+    const tabOpenedOrClosed = event.detail.sourceEvents.some(
+      type => type === "TabOpen" || type === "TabClose"
+    );
+    if (!tabOpenedOrClosed && this.#controller) {
+      const formId = this.#tabSelector.isOpen ? null : this.#autocompleteFormId;
+      const previousSources = formId ? this.getSelectedTabSources(formId) : [];
+      if (this.#controller.syncTabTitles()) {
+        if (
+          formId &&
+          this.getSelectedTabSources(formId).some(
+            ({ label }, index) => label !== previousSources[index]?.label
+          )
+        ) {
+          this.sendAsyncMessage("SmartFormFill:RefreshAutocomplete", {
+            onlyWhenPopupClosed: true,
+          });
+        }
+        return;
+      }
+    }
 
+    this.#tabSelector.reset();
     if (this.#formReviewSession?.generationPending) {
       this.#tabsChangedDuringValueGeneration = true;
       return;
