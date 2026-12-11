@@ -1133,6 +1133,15 @@ pushNotificationHelper:
         app.backgroundNotifications.helper.enabled, which a message turns on
         and the user can turn back off. Nimbus never writes that one, so
         turning the feature off does not unenroll the client.
+    markCleanAfterReceivePushMessages:
+      type: boolean
+      setPref:
+        branch: default
+        pref: browser.sessionstore.markCleanAfterReceivePushMessages
+      description: >-
+        Whether a run that only receives push messages and opens no window
+        marks the session as cleanly closed, so the next start doesn't show
+        the crash recovery page.
 
 firefoxBridge:
   description: "Controls for Firefox Bridge extension and extension registration"
