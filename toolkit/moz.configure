@@ -319,7 +319,14 @@ set_config("MOZ_GECKO_PROFILER_PARSE_ELF", gecko_profiler_parse_elf)
 # Whether the Gecko profiler should use a Rust library to do stack unwinding.
 @depends(target)
 def gecko_profiler_unwind(target):
-    if target.os == "OSX" and target.cpu in ("aarch64", "x86_64"):
+    if target.kernel == "Linux":
+        cpus = ("aarch64", "x86_64", "riscv64", "loongarch64", "mips64")
+    elif target.os == "OSX" or target.kernel == "FreeBSD":
+        cpus = ("aarch64", "x86_64")
+    else:
+        return None
+    # framehop-in-process supports little-endian mips64 only.
+    if target.cpu in cpus and target.endianness == "little":
         return True
 
 
