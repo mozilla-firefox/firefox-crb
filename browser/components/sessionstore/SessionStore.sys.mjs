@@ -1692,6 +1692,9 @@ class _SessionStore {
         }
         this.#saveStateDelayed(win);
         break;
+      // A crash isn't an interaction with the browser, but it is still
+      // treated as one, so windows closed before it are not restored when the
+      // browser quits.
       case "oop-browser-crashed":
       case "oop-browser-buildid-mismatch":
         if (/** @type {FrameCrashedEvent} */ (aEvent).isTopFrame) {
@@ -1707,6 +1710,11 @@ class _SessionStore {
           browser.permanentKey
         ) {
           this.#resetEpoch(browser.permanentKey, browser.frameLoader);
+        }
+        // The preloaded new tab page gets a frame loader without the user
+        // interacting with the browser.
+        if (browser.getAttribute("preloadedState") == "preloaded") {
+          return;
         }
         break;
       }
@@ -5908,7 +5916,11 @@ class _SessionStore {
         // prepend the last non-popup browser window, so that if the user loads more tabs
         // at startup we don't accidentally add them to a popup window
         do {
-          total.unshift(lastClosedWindowsCopy.shift());
+          // The window object is shared with #closedWindows, so copy it
+          // rather than deleting the flag from SessionStore's own data.
+          let winData = { ...lastClosedWindowsCopy.shift() };
+          delete winData._shouldRestore;
+          total.unshift(winData);
         } while (total[0].isPopup && lastClosedWindowsCopy.length);
       }
     }
@@ -7896,7 +7908,6 @@ class _SessionStore {
    *        The given object will be modified.
    */
   keepOnlyWorthSavingTabs(aState) {
-    let closedWindowShouldRestore = null;
     for (let i = aState.windows.length - 1; i >= 0; i--) {
       let win = aState.windows[i];
       for (let j = win.tabs.length - 1; j >= 0; j--) {
@@ -7912,12 +7923,7 @@ class _SessionStore {
       // If it's the last window (and no closedWindow that will restore), keep the window state with no tabs.
       if (
         !win.tabs.length &&
-        (aState.windows.length > 1 ||
-          closedWindowShouldRestore ||
-          (closedWindowShouldRestore == null &&
-            (closedWindowShouldRestore = aState._closedWindows.some(
-              w => w._shouldRestore
-            ))))
+        (aState.windows.length > 1 || aState._closedWindows[0]?._shouldRestore)
       ) {
         aState.windows.splice(i, 1);
         if (aState.selectedWindow > i) {
@@ -8426,12 +8432,21 @@ class _SessionStore {
    * Resize this.#closedWindows to the value of the pref, except in the case
    * where we don't have any non-popup windows on Windows and Linux. Then we must
    * resize such that we have at least one non-popup window.
+   * Windows marked _shouldRestore are part of a series of windows closing to
+   * quit, so they don't count towards the limit.
    */
   #capClosedWindows() {
-    if (this.#closedWindows.length <= this.#max_windows_undo) {
+    let restoringCount = 0;
+    while (
+      restoringCount < this.#closedWindows.length &&
+      this.#closedWindows[restoringCount]._shouldRestore
+    ) {
+      restoringCount++;
+    }
+    let spliceTo = restoringCount + this.#max_windows_undo;
+    if (this.#closedWindows.length <= spliceTo) {
       return;
     }
-    let spliceTo = this.#max_windows_undo;
     if (AppConstants.platform != "macosx") {
       let normalWindowIndex = 0;
       // try to find a non-popup window in this.#closedWindows
@@ -8441,7 +8456,7 @@ class _SessionStore {
       ) {
         normalWindowIndex++;
       }
-      if (normalWindowIndex >= this.#max_windows_undo) {
+      if (normalWindowIndex >= spliceTo) {
         spliceTo = normalWindowIndex + 1;
       }
     }
@@ -8464,6 +8479,8 @@ class _SessionStore {
     for (let i = 0; i < this.#closedWindows.length; i++) {
       delete this.#closedWindows[i]._shouldRestore;
     }
+    this.#capClosedWindows();
+    this.#notifyOfClosedObjectsChange();
   }
 
   /**
