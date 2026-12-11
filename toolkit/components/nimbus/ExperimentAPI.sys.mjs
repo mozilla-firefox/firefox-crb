@@ -224,8 +224,6 @@ export const ExperimentAPI = new (class {
     ChromeUtils.defineLazyGetter(this, "_remoteSettingsClient", function () {
       return lazy.RemoteSettings(lazy.COLLECTION_ID);
     });
-
-    this.#computeEnabled();
   }
 
   /**

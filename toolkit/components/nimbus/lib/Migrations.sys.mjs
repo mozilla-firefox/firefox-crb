@@ -474,6 +474,11 @@ async function migrateFirefoxLabsEnrollments() {
     return;
   }
 
+  if (!lazy.ExperimentAPI.labsEnabled) {
+    // If labs is disabled by policy we can skip this migration.
+    return;
+  }
+
   await lazy.ExperimentAPI.finishedFirstUpdateIfEnabled();
   await lazy.ExperimentAPI._rsLoader.withUpdateLock(
     async () => {

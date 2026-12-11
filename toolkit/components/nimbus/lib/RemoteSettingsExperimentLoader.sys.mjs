@@ -234,12 +234,45 @@ export class RemoteSettingsExperimentLoader {
    */
   #firstUpdateCompleted = Promise.withResolvers();
 
+  /**
+   * A callback triggered when Remote Settings syncs one of our collections.
+   *
+   * @type {() => void | null}
+   */
+  #onRemoteSettingsSync;
+
   get LOCK_ID() {
     return "remote-settings-experiment-loader:update";
   }
 
   get SOURCE() {
     return lazy.NimbusTelemetry.EnrollmentSource.RS_LOADER;
+  }
+
+  /**
+   * Whether update on sync should be enable according to our feature value.
+   *
+   * This does not indicate whether update on sync is enabled: update-on-sync is
+   * only changed at the end of an update.
+   *
+   * @see {@link updateOnSyncEnabled}
+   *
+   * @returns {boolean}
+   */
+  get shouldUpdateOnSync() {
+    return (
+      lazy.NimbusFeatures.nimbusExperimentLoader.getVariable("updateOnSync") ??
+      false
+    );
+  }
+
+  /**
+   * Whether update-on-sync is enabled.
+   *
+   * @returns {boolean}
+   */
+  get updateOnSyncEnabled() {
+    return this.#onRemoteSettingsSync !== null;
   }
 
   constructor(manager) {
@@ -252,21 +285,11 @@ export class RemoteSettingsExperimentLoader {
      */
     this._enabled = false;
 
-    this.remoteSettingsClients = {};
-    ChromeUtils.defineLazyGetter(
-      this.remoteSettingsClients,
-      EXPERIMENTS_COLLECTION,
-      () => {
-        return lazy.RemoteSettings(lazy.COLLECTION_ID);
-      }
-    );
-    ChromeUtils.defineLazyGetter(
-      this.remoteSettingsClients,
-      SECURE_EXPERIMENTS_COLLECTION,
-      () => {
-        return lazy.RemoteSettings(SECURE_EXPERIMENTS_COLLECTION_ID);
-      }
-    );
+    this.remoteSettingsClients = XPCOMUtils.declareLazy({
+      [EXPERIMENTS_COLLECTION]: () => lazy.RemoteSettings(lazy.COLLECTION_ID),
+      [SECURE_EXPERIMENTS_COLLECTION]: () =>
+        lazy.RemoteSettings(SECURE_EXPERIMENTS_COLLECTION_ID),
+    });
 
     XPCOMUtils.defineLazyPreferenceGetter(
       this,
@@ -347,6 +370,10 @@ export class RemoteSettingsExperimentLoader {
       return;
     }
 
+    if (this.#onRemoteSettingsSync) {
+      this.#disableUpdateOnSync();
+    }
+
     lazy.AsyncShutdown.appShutdownConfirmed.removeBlocker(
       this.#shutdownBlocker
     );
@@ -356,6 +383,36 @@ export class RemoteSettingsExperimentLoader {
     this._enabled = false;
     this.#hasUpdatedOnce = false;
     this.#firstUpdateCompleted = Promise.withResolvers();
+  }
+
+  #toggleUpdateOnSync() {
+    if (this.shouldUpdateOnSync && !this.updateOnSyncEnabled) {
+      this.#onRemoteSettingsSync = () => this.updateRecipes("sync");
+      this.remoteSettingsClients[EXPERIMENTS_COLLECTION].on(
+        "sync",
+        this.#onRemoteSettingsSync
+      );
+      this.remoteSettingsClients[SECURE_EXPERIMENTS_COLLECTION].on(
+        "sync",
+        this.#onRemoteSettingsSync
+      );
+    } else if (!this.shouldUpdateOnSync && this.updateOnSyncEnabled) {
+      this.#disableUpdateOnSync();
+    }
+  }
+
+  #disableUpdateOnSync() {
+    if (this.#onRemoteSettingsSync) {
+      this.remoteSettingsClients[EXPERIMENTS_COLLECTION].off(
+        "sync",
+        this.#onRemoteSettingsSync
+      );
+      this.remoteSettingsClients[SECURE_EXPERIMENTS_COLLECTION].off(
+        "sync",
+        this.#onRemoteSettingsSync
+      );
+      this.#onRemoteSettingsSync = null;
+    }
   }
 
   /**
@@ -494,6 +551,10 @@ export class RemoteSettingsExperimentLoader {
     if (didUpdate) {
       this.recordIsReady();
     }
+
+    // Intentionally we do not register a feature listener so that the update
+    // behaviour does not change during an update.
+    this.#toggleUpdateOnSync();
 
     return didUpdate;
   }

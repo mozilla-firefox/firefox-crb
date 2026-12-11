@@ -8,7 +8,7 @@ async function setup(experiments) {
   sandbox.spy(ExperimentAPI.manager, "forceEnroll");
   sandbox.stub(ExperimentAPI.manager, "_enroll");
 
-  await resetRemoteSettingsCollections({ experiments });
+  await updateRemoteSettingsCollections({ experiments });
 
   return async function cleanup() {
     await resetRemoteSettingsCollections();
@@ -19,7 +19,6 @@ async function setup(experiments) {
 add_setup(async function () {
   await SpecialPowers.pushPrefEnv({
     set: [
-      ["messaging-system.log", "all"],
       ["datareporting.healthreport.uploadEnabled", true],
       ["app.shield.optoutstudies.enabled", true],
       ["nimbus.debug", true],

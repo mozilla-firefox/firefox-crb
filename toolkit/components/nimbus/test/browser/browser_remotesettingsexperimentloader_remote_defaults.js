@@ -51,7 +51,7 @@ const REMOTE_CONFIGURATION_BAR =
 const SYNC_DEFAULTS_PREF_BRANCH = "nimbus.syncdefaultsstore.";
 
 async function setup(configuration) {
-  await resetRemoteSettingsCollections({
+  await updateRemoteSettingsCollections({
     experiments: configuration ?? [
       REMOTE_CONFIGURATION_FOO,
       REMOTE_CONFIGURATION_BAR,
