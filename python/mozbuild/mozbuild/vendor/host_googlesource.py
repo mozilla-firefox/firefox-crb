@@ -15,18 +15,17 @@ class GoogleSourceHost(BaseHost):
             "+",
             revision + "?format=JSON",
         ])
-        req = self.session.get(url)
-        req.raise_for_status()
+        info = self.get_json(url)
+        return (info["commit"], info["committer"]["time"])
+
+    def parse_json(self, text):
         try:
-            info = req.json()
+            return super().parse_json(text)
         except ValueError:
             # As of 2017 May, googlesource sends 4 garbage characters
             # at the beginning of the json response. Work around this.
             # https://bugs.chromium.org/p/chromium/issues/detail?id=718550
-            import json
-
-            info = json.loads(req.text[4:])
-        return (info["commit"], info["committer"]["time"])
+            return super().parse_json(text[4:])
 
     def upstream_snapshot(self, revision):
         return "/".join([
