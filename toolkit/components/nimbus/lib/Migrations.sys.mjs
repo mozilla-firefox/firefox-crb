@@ -474,7 +474,7 @@ async function migrateFirefoxLabsEnrollments() {
     return;
   }
 
-  await lazy.ExperimentAPI._rsLoader.finishedUpdating();
+  await lazy.ExperimentAPI.finishedFirstUpdateIfEnabled();
   await lazy.ExperimentAPI._rsLoader.withUpdateLock(
     async () => {
       const labs = await lazy.FirefoxLabs.create();
