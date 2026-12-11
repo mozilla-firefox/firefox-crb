@@ -3795,7 +3795,11 @@ add_task(async function testUpdatesQueued() {
   const results = await updatePromises;
 
   Assert.deepEqual(manager._clearOptIns.callCount, 3, "All updates ocurred");
-  Assert.deepEqual(results, [true, true, true], "All updates succeeded");
+  Assert.deepEqual(
+    results,
+    ["enrollments-updated", "enrollments-updated", "enrollments-updated"],
+    "All updates succeeded"
+  );
 
   await cleanup();
 });
