@@ -35,7 +35,7 @@ class ChromeTrace(RaptorProfiling):
         # Make sure no archive already exists in the location where
         # we plan to output our profiler archive
         self.profile_arcname = Path(
-            self.upload_dir, "profile_{}.zip".format(self.test_config["name"])
+            self.upload_dir, f"profile_{self.test_config['name']}.zip"
         )
         LOG.info(f"Clearing archive {self.profile_arcname}")
         mozfile.remove(self.profile_arcname)
