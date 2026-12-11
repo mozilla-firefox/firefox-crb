@@ -6,13 +6,19 @@ package org.mozilla.fenix.onboarding.continuous
 
 import android.app.Activity
 import android.content.Intent
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.app.ActivityOptionsCompat
+import androidx.fragment.app.Fragment
 import androidx.test.filters.SdkSuppress
+import io.mockk.every
 import kotlin.test.assertNotNull
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -24,6 +30,7 @@ import mozilla.components.feature.ipprotection.store.IPProtectionStore
 import mozilla.components.feature.ipprotection.store.state.AccountStatus
 import mozilla.components.feature.ipprotection.store.state.EligibilityStatus
 import mozilla.components.feature.ipprotection.store.state.IPProtectionState
+import mozilla.components.support.base.feature.ViewBoundFeatureWrapper
 import mozilla.components.support.test.robolectric.testContext
 import mozilla.components.support.utils.DateTimeProvider
 import mozilla.components.support.utils.FakeDateTimeProvider
@@ -37,6 +44,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mozilla.fenix.GleanMetrics.Onboarding
 import org.mozilla.fenix.R
+import org.mozilla.fenix.components.AppStore
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.helpers.FenixGleanTestRule
 import org.mozilla.fenix.ipprotection.FakeIPProtectionPromptRepository
@@ -816,6 +824,89 @@ class ContinuousOnboardingFeatureTest {
         feature.start()
 
         assertEquals(0, fakeStageProvider.callCount)
+    }
+
+    // Dialog lifetime
+
+    @Test
+    fun `GIVEN the sync card dialog is showing WHEN dismissDialog is called THEN the dialog is removed`() {
+        settings.continuousOnboardingFeatureEnabled = true
+        settings.signedInFxaAccount = false
+        val feature =
+            ContinuousOnboardingFeature(
+                activity = activity,
+                launcher = FakeActivityResultLauncher(),
+                settings = settings,
+                telemetryRecorder = telemetryRecorder,
+                stageProvider = FakeContinuousOnboardingStageProvider(ContinuousOnboardingStage.DAY_5),
+                dateTimeProvider = dateTimeProvider,
+                navigateToSyncSignIn = {},
+                ipProtectionOnboardingConfig =
+                    IPProtectionOnboardingConfig(
+                        store = ipProtectionStore,
+                        promptRepository = ipProtectionPromptRepository,
+                        navigateToIpProtection = {},
+                    ),
+                ipProtectionMainDispatcher = testDispatcher,
+            )
+
+        feature.start()
+        assertNotNull(findDialogView())
+
+        feature.dismissDialog()
+        assertNull(findDialogView())
+
+        feature.dismissDialog()
+        assertNull(findDialogView())
+    }
+
+    @Test
+    fun `GIVEN a registered feature showing the sync card WHEN the fragment is removed THEN the dialog is removed`() {
+        val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
+        activity.setContentView(FrameLayout(activity))
+        every { testContext.components.settings } returns settings
+        every { testContext.components.appStore } returns AppStore()
+        every { testContext.components.ipProtection.store } returns ipProtectionStore
+        val past = System.currentTimeMillis() - 10L * 24 * 60 * 60 * 1000
+        settings.continuousOnboardingFeatureEnabled = true
+        settings.signedInFxaAccount = false
+        settings.onboardingCompletedTimestamp = past
+        settings.secondDayOnboardingCompletedTimestamp = past
+        settings.thirdDayOnboardingCompletedTimestamp = past
+        settings.fifthDayOnboardingCompletedTimestamp = -1L
+        settings.seventhDayOnboardingCompletedTimestamp = -1L
+
+        val binding = ViewBoundFeatureWrapper<ContinuousOnboardingFeature>()
+        val fragment = RegisteringFragment(binding, telemetryRecorder)
+        activity.supportFragmentManager.beginTransaction().add(android.R.id.content, fragment).commitNow()
+        val decorView = activity.window.decorView as ViewGroup
+        assertNotNull(decorView.findViewWithTag<ComposeView>(CONTINUOUS_ONBOARDING_DIALOG_TAG))
+
+        activity.supportFragmentManager.beginTransaction().remove(fragment).commitNow()
+
+        assertNull(decorView.findViewWithTag<ComposeView>(CONTINUOUS_ONBOARDING_DIALOG_TAG))
+    }
+
+    private fun findDialogView(): ComposeView? =
+        (activity.window.decorView as ViewGroup).findViewWithTag(CONTINUOUS_ONBOARDING_DIALOG_TAG)
+
+    class RegisteringFragment(
+        private val binding: ViewBoundFeatureWrapper<ContinuousOnboardingFeature>,
+        private val telemetryRecorder: OnboardingTelemetryRecorder,
+    ) : Fragment() {
+        override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+            FrameLayout(requireContext())
+
+        override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+            ContinuousOnboardingFeature.register(
+                fragment = this,
+                binding = binding,
+                launcher = FakeActivityResultLauncher(),
+                telemetryRecorder = telemetryRecorder,
+                navigateToSyncSignIn = {},
+                navigateToIpProtection = {},
+            )
+        }
     }
 
     class FakeActivityResultLauncher : ActivityResultLauncher<Intent>() {

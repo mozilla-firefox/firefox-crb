@@ -15,6 +15,8 @@ import androidx.annotation.VisibleForTesting
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import mozilla.components.feature.ipprotection.store.IPProtectionStore
@@ -74,6 +76,8 @@ class ContinuousOnboardingFeature(
     private val logger = Logger("ContinuousOnboardingFeature")
 
     @VisibleForTesting internal var pendingStage: ContinuousOnboardingStage = ContinuousOnboardingStage.NONE
+
+    private var dialogView: ComposeView? = null
 
     /**
      * Observes the IP Protection store, showing the IP Protection onboarding prompt once the user becomes eligible and
@@ -177,6 +181,18 @@ class ContinuousOnboardingFeature(
             return true
         }
         return false
+    }
+
+    /**
+     * Removes the continuous onboarding dialog shown by this feature, if any. Its callbacks may reference the
+     * registering fragment, so it must not outlive that fragment's view.
+     */
+    fun dismissDialog() {
+        dialogView?.let { view ->
+            logger.info("Dismissing continuous onboarding dialog.")
+            (view.parent as? ViewGroup)?.removeView(view)
+        }
+        dialogView = null
     }
 
     private fun isContinuousOnboardingDialogShowing(): Boolean {
@@ -400,6 +416,7 @@ class ContinuousOnboardingFeature(
         val removeDialogView = {
             logger.info("Removing continuous onboarding dialog.")
             decorView.removeView(composeView)
+            if (dialogView === composeView) dialogView = null
         }
 
         composeView.apply {
@@ -416,6 +433,7 @@ class ContinuousOnboardingFeature(
         }
 
         decorView.addView(composeView)
+        dialogView = composeView
     }
 
     @VisibleForTesting
@@ -438,7 +456,8 @@ class ContinuousOnboardingFeature(
 
         /**
          * Convenience method to register [ContinuousOnboardingFeature] with a [Fragment]. Upon destruction of the
-         * fragment's view, the binding will be unregistered and all references cleared.
+         * fragment's view, the binding will be unregistered, any dialog shown by the feature removed and all references
+         * cleared.
          *
          * @param fragment The [Fragment] to register with.
          * @param binding The [ViewBoundFeatureWrapper] to bind the feature to.
@@ -458,21 +477,31 @@ class ContinuousOnboardingFeature(
             val components = fragment.requireContext().components
             val settings = components.settings
 
+            val feature =
+                ContinuousOnboardingFeature(
+                    activity = fragment.requireActivity(),
+                    launcher = launcher,
+                    settings = settings,
+                    telemetryRecorder = telemetryRecorder,
+                    navigateToSyncSignIn = navigateToSyncSignIn,
+                    ipProtectionOnboardingConfig =
+                        IPProtectionOnboardingConfig(
+                            store = components.ipProtection.store,
+                            promptRepository = components.ipProtectionPromptRepository,
+                            navigateToIpProtection = navigateToIpProtection,
+                        ),
+                )
+
+            fragment.viewLifecycleOwner.lifecycle.addObserver(
+                object : DefaultLifecycleObserver {
+                    override fun onDestroy(owner: LifecycleOwner) {
+                        feature.dismissDialog()
+                    }
+                }
+            )
+
             binding.set(
-                feature =
-                    ContinuousOnboardingFeature(
-                        activity = fragment.requireActivity(),
-                        launcher = launcher,
-                        settings = settings,
-                        telemetryRecorder = telemetryRecorder,
-                        navigateToSyncSignIn = navigateToSyncSignIn,
-                        ipProtectionOnboardingConfig =
-                            IPProtectionOnboardingConfig(
-                                store = components.ipProtection.store,
-                                promptRepository = components.ipProtectionPromptRepository,
-                                navigateToIpProtection = navigateToIpProtection,
-                            ),
-                    ),
+                feature = feature,
                 owner = fragment.viewLifecycleOwner,
                 view = fragment.requireView(),
             )
