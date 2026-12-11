@@ -256,9 +256,8 @@ FileSystemAccessHandle::FinishInit() {
                        ? fs::CreateEncryptedFileRandomAccessStream(
                              originMetadata, *cipherKeyManager, fileId, file)
                        : CreateFileRandomAccessStream(
-                             originMetadata.mPersistenceType, originMetadata,
-                             quota::Client::FILESYSTEM, file, -1, -1,
-                             nsIFileRandomAccessStream::DEFER_OPEN),
+                             originMetadata, quota::Client::FILESYSTEM, file,
+                             -1, -1, nsIFileRandomAccessStream::DEFER_OPEN),
                    CreateAndRejectInitPromise);
 
                mozilla::ipc::RandomAccessStreamParams streamParams =

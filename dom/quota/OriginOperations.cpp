@@ -240,9 +240,8 @@ class OriginUsageHelper : public CancelableHelper {
 
  private:
   mozilla::Result<UsageInfo, nsresult> GetUsageForOriginEntries(
-      QuotaManager& aQuotaManager, PersistenceType aPersistenceType,
-      const OriginMetadata& aOriginMetadata, nsIFile& aDirectory,
-      bool aInitialized);
+      QuotaManager& aQuotaManager, const OriginMetadata& aOriginMetadata,
+      nsIFile& aDirectory, bool aInitialized);
 };
 
 class GetUsageOp final
@@ -1645,14 +1644,13 @@ Result<UsageInfo, nsresult> OriginUsageHelper::GetUsageForOrigin(
     initialized = aQuotaManager.IsTemporaryStorageInitializedInternal();
   }
 
-  return GetUsageForOriginEntries(aQuotaManager, aPersistenceType,
-                                  aOriginMetadata, *directory, initialized);
+  return GetUsageForOriginEntries(aQuotaManager, aOriginMetadata, *directory,
+                                  initialized);
 }
 
 Result<UsageInfo, nsresult> OriginUsageHelper::GetUsageForOriginEntries(
-    QuotaManager& aQuotaManager, PersistenceType aPersistenceType,
-    const OriginMetadata& aOriginMetadata, nsIFile& aDirectory,
-    const bool aInitialized) {
+    QuotaManager& aQuotaManager, const OriginMetadata& aOriginMetadata,
+    nsIFile& aDirectory, const bool aInitialized) {
   AssertIsOnIOThread();
 
   QM_TRY_RETURN((ReduceEachFileAtomicCancelable(
@@ -1681,13 +1679,12 @@ Result<UsageInfo, nsresult> OriginUsageHelper::GetUsageForOriginEntries(
             Client* const client = aQuotaManager.GetClient(clientType);
             MOZ_ASSERT(client);
 
-            QM_TRY_INSPECT(const auto& usageInfo,
-                           aInitialized ? client->GetUsageForOrigin(
-                                              aPersistenceType, aOriginMetadata,
-                                              GetIsCanceledFlag())
-                                        : client->InitOrigin(
-                                              aPersistenceType, aOriginMetadata,
-                                              GetIsCanceledFlag()));
+            QM_TRY_INSPECT(
+                const auto& usageInfo,
+                aInitialized
+                    ? client->GetUsageForOrigin(aOriginMetadata,
+                                                GetIsCanceledFlag())
+                    : client->InitOrigin(aOriginMetadata, GetIsCanceledFlag()));
             return oldUsageInfo + usageInfo;
           }
 

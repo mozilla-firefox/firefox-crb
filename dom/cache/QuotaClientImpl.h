@@ -30,15 +30,15 @@ class CacheQuotaClient final : public quota::Client {
   virtual Type GetType() override;
 
   virtual Result<UsageInfo, nsresult> InitOrigin(
-      PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
+      const OriginMetadata& aOriginMetadata,
       const AtomicBool& aCanceled) override;
 
   virtual nsresult InitOriginWithoutTracking(
-      PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
+      const OriginMetadata& aOriginMetadata,
       const AtomicBool& aCanceled) override;
 
   virtual Result<UsageInfo, nsresult> GetUsageForOrigin(
-      PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
+      const OriginMetadata& aOriginMetadata,
       const AtomicBool& aCanceled) override;
 
   virtual void OnOriginClearCompleted(

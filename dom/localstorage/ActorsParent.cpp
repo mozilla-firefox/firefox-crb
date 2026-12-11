@@ -2752,16 +2752,14 @@ class QuotaClient final : public mozilla::dom::quota::Client {
 
   Type GetType() override;
 
-  Result<UsageInfo, nsresult> InitOrigin(PersistenceType aPersistenceType,
-                                         const OriginMetadata& aOriginMetadata,
+  Result<UsageInfo, nsresult> InitOrigin(const OriginMetadata& aOriginMetadata,
                                          const AtomicBool& aCanceled) override;
 
-  nsresult InitOriginWithoutTracking(PersistenceType aPersistenceType,
-                                     const OriginMetadata& aOriginMetadata,
+  nsresult InitOriginWithoutTracking(const OriginMetadata& aOriginMetadata,
                                      const AtomicBool& aCanceled) override;
 
   Result<UsageInfo, nsresult> GetUsageForOrigin(
-      PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
+      const OriginMetadata& aOriginMetadata,
       const AtomicBool& aCanceled) override;
 
   nsresult AboutToClearOrigins(const PersistenceScope& aPersistenceScope,
@@ -7184,8 +7182,7 @@ nsresult PrepareDatastoreOp::DatabaseWork() {
     }
 
     const UsageInfo usageInfo = quotaManager->GetUsageForClient(
-        mOriginMetadata.mPersistenceType, mOriginMetadata,
-        mozilla::dom::quota::Client::LS);
+        mOriginMetadata, mozilla::dom::quota::Client::LS);
 
     const bool hasUsage = usageInfo.DatabaseUsage().isSome();
     MOZ_ASSERT(usageInfo.FileUsage().isNothing());
@@ -7537,8 +7534,8 @@ already_AddRefed<QuotaObject> PrepareDatastoreOp::GetQuotaObject() {
   MOZ_ASSERT(quotaManager);
 
   RefPtr<QuotaObject> quotaObject = quotaManager->GetQuotaObject(
-      mOriginMetadata.mPersistenceType, mOriginMetadata,
-      mozilla::dom::quota::Client::LS, mDatabaseFilePath, mUsage);
+      mOriginMetadata, mozilla::dom::quota::Client::LS, mDatabaseFilePath,
+      mUsage);
 
   if (!quotaObject) {
     LS_WARNING("Failed to get quota object for group (%s) and origin (%s)!",
@@ -8636,12 +8633,8 @@ mozilla::dom::quota::Client::Type QuotaClient::GetType() {
 }
 
 Result<UsageInfo, nsresult> QuotaClient::InitOrigin(
-    PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-    const AtomicBool& aCanceled) {
+    const OriginMetadata& aOriginMetadata, const AtomicBool& aCanceled) {
   AssertIsOnIOThread();
-  MOZ_ASSERT(aPersistenceType == PERSISTENCE_TYPE_DEFAULT ||
-             aPersistenceType == PERSISTENCE_TYPE_PRIVATE);
-  MOZ_ASSERT(aOriginMetadata.mPersistenceType == aPersistenceType);
 
   QuotaManager* quotaManager = QuotaManager::Get();
   MOZ_ASSERT(quotaManager);
@@ -8794,8 +8787,7 @@ Result<UsageInfo, nsresult> QuotaClient::InitOrigin(
 }
 
 nsresult QuotaClient::InitOriginWithoutTracking(
-    PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-    const AtomicBool& aCanceled) {
+    const OriginMetadata& aOriginMetadata, const AtomicBool& aCanceled) {
   AssertIsOnIOThread();
 
   // This is called when a storage/permanent/${origin}/ls directory exists. Even
@@ -8807,11 +8799,8 @@ nsresult QuotaClient::InitOriginWithoutTracking(
 }
 
 Result<UsageInfo, nsresult> QuotaClient::GetUsageForOrigin(
-    PersistenceType aPersistenceType, const OriginMetadata& aOriginMetadata,
-    const AtomicBool& aCanceled) {
+    const OriginMetadata& aOriginMetadata, const AtomicBool& aCanceled) {
   AssertIsOnIOThread();
-  MOZ_ASSERT(aPersistenceType == PERSISTENCE_TYPE_DEFAULT ||
-             aPersistenceType == PERSISTENCE_TYPE_PRIVATE);
 
   // We can't open the database at this point, since it can be already used
   // by the connection thread. Use the cached value instead.
@@ -8819,8 +8808,7 @@ Result<UsageInfo, nsresult> QuotaClient::GetUsageForOrigin(
   QuotaManager* quotaManager = QuotaManager::Get();
   MOZ_ASSERT(quotaManager);
 
-  return quotaManager->GetUsageForClient(aPersistenceType, aOriginMetadata,
-                                         Client::LS);
+  return quotaManager->GetUsageForClient(aOriginMetadata, Client::LS);
 }
 
 nsresult QuotaClient::AboutToClearOrigins(
