@@ -108,7 +108,7 @@ function searchAction(win, label) {
   return {
     label,
     iconSrc: "chrome://global/skin/icons/search-glass.svg",
-    // TODO: Bug 2092650 - proper search access point instead of the assistant
-    run: () => lazy.AIWindow.performSearch(label, win),
+    run: () =>
+      lazy.AIWindow.performSearch(label, win, null, "smartwindow_actions"),
   };
 }

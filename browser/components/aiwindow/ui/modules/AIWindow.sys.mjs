@@ -570,8 +570,15 @@ export const AIWindow = {
    * @param {?nsISearchEngine} [defaultEngine] - The default search engine, when
    *   the caller has already looked it up. Passing it means nothing is awaited
    *   before the navigation starts.
+   * @param {string} [sapSource] - Where the search came from, for telemetry, as
+   *   a key of BrowserSearchTelemetry.KNOWN_SEARCH_SOURCES.
    */
-  async performSearch(query, window, defaultEngine) {
+  async performSearch(
+    query,
+    window,
+    defaultEngine,
+    sapSource = "smartwindow_assistant"
+  ) {
     let engine = defaultEngine;
     if (!engine) {
       try {
@@ -593,7 +600,7 @@ export const AIWindow = {
       policyContainer: null,
       engine,
       searchUrlType: null,
-      sapSource: "smartwindow_assistant",
+      sapSource,
       avoidBrowserFocus: true,
     });
     await lazy.AIWindowUI.focusSidebar(window);
