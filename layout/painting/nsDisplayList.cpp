@@ -3240,6 +3240,17 @@ static void DealWithWindowsAppearanceHacks(nsIFrame* aFrame,
   }
 }
 
+static bool IsWebVTTCueRoot(const nsIFrame* aFrame) {
+  for (const nsIFrame* f = aFrame->GetParent();
+       f && f->GetContent() && f->GetContent()->IsInNativeAnonymousSubtree();
+       f = f->GetParent()) {
+    if (f->Style()->GetPseudoType() == PseudoStyleType::Cue) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /*static*/
 AppendedBackgroundType nsDisplayBackgroundImage::AppendBackgroundItemsToTop(
     nsDisplayListBuilder* aBuilder, nsIFrame* aFrame,
@@ -3274,9 +3285,11 @@ AppendedBackgroundType nsDisplayBackgroundImage::AppendBackgroundItemsToTop(
     return AppendedBackgroundType::None;
   }
 
-  // The WebVTT cue background box inherits and paints the ::cue background.
+  // The WebVTT cue background box inherits and paints the ::cue background of
+  // the cue root, the cue frame with no cue ancestor.
   // https://w3c.github.io/webvtt/#the-cue-pseudo-element
-  if (bgSC->GetPseudoType() == PseudoStyleType::Cue) {
+  if (bgSC->GetPseudoType() == PseudoStyleType::Cue &&
+      IsWebVTTCueRoot(aFrame)) {
     return AppendedBackgroundType::None;
   }
 
