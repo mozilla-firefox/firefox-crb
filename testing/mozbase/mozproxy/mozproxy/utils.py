@@ -192,7 +192,7 @@ def extract_archive(path, dest_dir, typ):
         elif suffix == ".tar":
             ifh = path.open("rb")
         else:
-            raise ValueError("unknown archive format for tar file: %s" % path)
+            raise ValueError(f"unknown archive format for tar file: {path}")
         args = ["tar", "xf", "-"]
         pipe_stdin = True
     elif typ == "zip":
@@ -201,9 +201,9 @@ def extract_archive(path, dest_dir, typ):
         args = ["unzip", "-o", str(path)]
         pipe_stdin = False
     else:
-        raise ValueError("unknown archive format: %s" % path)
+        raise ValueError(f"unknown archive format: {path}")
 
-    LOG.info("Extracting %s to %s using %r" % (path, dest_dir, args))
+    LOG.info(f"Extracting {path} to {dest_dir} using {args!r}")
     t0 = time.time()
     with ifh:
         p = Popen(args, cwd=str(dest_dir), bufsize=0, stdin=PIPE)
@@ -218,8 +218,8 @@ def extract_archive(path, dest_dir, typ):
         p.communicate()
 
     if p.returncode:
-        raise Exception("%r exited %d" % (args, p.returncode))
-    LOG.info("%s extracted in %.3fs" % (path, time.time() - t0))
+        raise Exception(f"{args!r} exited {p.returncode}")
+    LOG.info(f"{path} extracted in {time.time() - t0:.3f}s")
 
 
 def download_file_from_url(url, local_dest, extract=False):
@@ -227,15 +227,15 @@ def download_file_from_url(url, local_dest, extract=False):
     the url received would be formatted like this:
       config/tooltool-manifests/linux64/hostutils.manifest"""
     if Path(local_dest).exists():
-        LOG.info("file already exists at: %s" % local_dest)
+        LOG.info(f"file already exists at: {local_dest}")
         if not extract:
             return True
     else:
-        LOG.info("downloading: %s to %s" % (url, local_dest))
+        LOG.info(f"downloading: {url} to {local_dest}")
         try:
             retry(urlretrieve, args=(url, local_dest), attempts=3, sleeptime=5)
         except Exception:
-            LOG.error("Failed to download file: %s" % local_dest, exc_info=True)
+            LOG.error(f"Failed to download file: {local_dest}", exc_info=True)
             if Path(local_dest).exists():
                 # delete partial downloaded file
                 os.remove(local_dest)
@@ -246,7 +246,7 @@ def download_file_from_url(url, local_dest, extract=False):
 
     typ = archive_type(local_dest)
     if typ is None:
-        LOG.info("Not able to determine archive type for: %s" % local_dest)
+        LOG.info(f"Not able to determine archive type for: {local_dest}")
         return False
 
     extract_archive(local_dest, Path(local_dest).parent, typ)

@@ -247,9 +247,8 @@ def setup_perftest_browsertime_variants(config, jobs):
             yield job
             continue
 
-        job["run"]["command"] += " --browsertime-extra-options %s" % ",".join([
-            opt.strip() for opt in job.pop("perftest-btime-variants")
-        ])
+        options = ",".join(opt.strip() for opt in job.pop("perftest-btime-variants"))
+        job["run"]["command"] += f" --browsertime-extra-options {options}"
 
         yield job
 
@@ -359,7 +358,7 @@ def setup_perftest_test_date(config, jobs):
             and "--test-date" not in job["run"]["command"]
         ):
             yesterday = (date.today() - timedelta(1)).strftime("%Y.%m.%d")
-            job["run"]["command"] += " --test-date %s" % yesterday
+            job["run"]["command"] += f" --test-date {yesterday}"
         yield job
 
 

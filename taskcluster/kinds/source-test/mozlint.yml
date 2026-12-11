@@ -485,6 +485,36 @@ mscom-init:
             - '**/*.rs'
             - 'tools/lint/mscom-init.yml'
 
+perf-fstrings:
+    description: Lint for f-strings in the perf test harnesses
+    treeherder:
+        symbol: misc(perf-fstrings)
+    run:
+        mach: lint -v -l perf-fstrings -f treeherder -f json:/builds/worker/mozlint.json .
+    when:
+        files-changed:
+            - 'python/mozperftest/**/*.py'
+            - 'taskcluster/gecko_taskgraph/transforms/perftest.py'
+            - 'testing/awsy/**/*.py'
+            - 'testing/condprofile/**/*.py'
+            - 'testing/mozbase/mozgeckoprofiler/**/*.py'
+            - 'testing/mozbase/mozproxy/**/*.py'
+            - 'testing/mozharness/configs/awsy/**/*.py'
+            - 'testing/mozharness/configs/raptor/**/*.py'
+            - 'testing/mozharness/configs/talos/**/*.py'
+            - 'testing/mozharness/mozharness/mozilla/testing/raptor.py'
+            - 'testing/mozharness/mozharness/mozilla/testing/talos.py'
+            - 'testing/mozharness/scripts/awsy_script.py'
+            - 'testing/mozharness/scripts/raptor_script.py'
+            - 'testing/mozharness/scripts/talos_script.py'
+            - 'testing/performance/**/*.py'
+            - 'testing/raptor/**/*.py'
+            - 'testing/talos/**/*.py'
+            - 'tools/browsertime/**/*.py'
+            - 'tools/tryselect/selectors/perf.py'
+            - 'tools/tryselect/selectors/perfselector/**/*.py'
+            - 'tools/lint/perf-fstrings.yml'
+
 py-ruff-format:
     description: ruff format run over the gecko codebase
     treeherder:

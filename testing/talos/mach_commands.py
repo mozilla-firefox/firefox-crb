@@ -107,8 +107,9 @@ class TalosRunner(MozbuildObject):
             with open(self.config_file_path, "wb") as config_file:
                 config_file.write(json.dumps(self.config).encode("utf-8"))
         except OSError as e:
-            err_str = "Error writing to Talos Mozharness config file {0}:{1}"
-            print(err_str.format(self.config_file_path, str(e)))
+            print(
+                f"Error writing to Talos Mozharness config file {self.config_file_path}:{e}"
+            )
             raise e
 
     def run_mozharness(self):

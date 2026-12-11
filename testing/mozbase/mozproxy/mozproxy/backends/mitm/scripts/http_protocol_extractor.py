@@ -55,7 +55,7 @@ class HttpProtocolExtractor:
             self.ctx.log.info("Response is a WebSocketFlow. Bug 1559117")
         else:
             self.ctx.log.info(
-                "Response using protocol: %s" % flow.response.data.http_version
+                f"Response using protocol: {flow.response.data.http_version}"
             )
             self.request_protocol[urllib.parse.urlparse(flow.request.url).netloc] = (
                 flow.response.data.http_version.decode("utf-8")
@@ -75,7 +75,7 @@ class HttpProtocolExtractor:
         json_file_name = recording_path.parent / (
             f"{recording_path.name.split('.')[0]}.json"
         )
-        print("Saving response protocol data to %s" % json_file_name)
+        print(f"Saving response protocol data to {json_file_name}")
         with open(json_file_name, "w") as file:
             file.write(json.dumps(output_json))
 

@@ -1,0 +1,41 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+---
+perf-fstrings:
+    description: >-
+        Use f-strings instead of str.format() or % formatting on string
+        literals in the perf test harnesses. ruff only reports the cases it
+        can convert for Python 3.8, so this catches the rest. Templates that
+        are filled in later (CONSTANT.format(...)) are allowed.
+    level: error
+    include:
+        - python/mozperftest
+        - taskcluster/gecko_taskgraph/transforms/perftest.py
+        - testing/awsy
+        - testing/condprofile
+        - testing/mozbase/mozgeckoprofiler
+        - testing/mozbase/mozproxy
+        - testing/mozharness/configs/awsy
+        - testing/mozharness/configs/raptor
+        - testing/mozharness/configs/talos
+        - testing/mozharness/mozharness/mozilla/testing/raptor.py
+        - testing/mozharness/mozharness/mozilla/testing/talos.py
+        - testing/mozharness/scripts/awsy_script.py
+        - testing/mozharness/scripts/raptor_script.py
+        - testing/mozharness/scripts/talos_script.py
+        - testing/performance
+        - testing/raptor
+        - testing/talos
+        - tools/browsertime
+        - tools/tryselect/selectors/perf.py
+        - tools/tryselect/selectors/perfselector
+    type: regex
+    payload: ^\s*\)\.format\(|^[^#]*["'](\.format\(| +% +[\w(])
+    ignore-case: false
+    extensions:
+        - py
+    exclude:
+        # Bytes literals, which can't be f-strings.
+        - testing/talos/talos/cmanager_win32.py
+        - testing/talos/talos/unittests/test_cmanger_win32.py

@@ -16,7 +16,7 @@ os.environ["MOZPROXY_DIR"] = str(here / "files")
 
 def get_status_code(url, playback):
     response = requests.get(
-        url=url, proxies={"http": "http://%s:%s/" % (playback.host, playback.port)}
+        url=url, proxies={"http": f"http://{playback.host}:{playback.port}/"}
     )
     return response.status_code
 

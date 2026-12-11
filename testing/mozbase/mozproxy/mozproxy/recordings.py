@@ -19,8 +19,8 @@ class RecordingFile:
         self._base_name = Path(self._recording_zip_path).stem
         if Path(path_to_zip_file).suffix != ".zip":
             LOG.error(
-                "Wrong file type! The provided recording should be a zip file. %s"
-                % path_to_zip_file
+                "Wrong file type! The provided recording should be a zip file. "
+                f"{path_to_zip_file}"
             )
             raise Exception(
                 "Wrong file type! The provided recording should be a zip file."
@@ -56,7 +56,7 @@ class RecordingFile:
                 self._metadata = json.load(json_file)
             self.validate_recording()
             LOG.info(
-                "Loaded recoording generated on %s" % self.metadata("recording_date")
+                f"Loaded recoording generated on {self.metadata('recording_date')}"
             )
         else:
             LOG.info("Recording file does not exists!!! Generating base structure")
@@ -69,23 +69,23 @@ class RecordingFile:
 
         for tmp_file in os.listdir(self._tempdir):
             if tmp_file.endswith(".mp"):
-                LOG.info("Renaming %s to dump.mp file" % tmp_file)
+                LOG.info(f"Renaming {tmp_file} to dump.mp file")
                 os.rename(self._get_temp_path(tmp_file), self._get_temp_path("dump.mp"))
             elif tmp_file.endswith(".json"):
                 if tmp_file.startswith("mitm_netlocs_"):
-                    LOG.info("Renaming %s to netlocs.json file" % tmp_file)
+                    LOG.info(f"Renaming {tmp_file} to netlocs.json file")
                     os.rename(
                         self._get_temp_path(f"{Path(tmp_file).stem}.json"),
                         self._get_temp_path("netlocs.json"),
                     )
                 else:
-                    LOG.info("Renaming %s to metadata.json file" % tmp_file)
+                    LOG.info(f"Renaming {tmp_file} to metadata.json file")
                     os.rename(
                         self._get_temp_path(f"{Path(tmp_file).stem}.json"),
                         self._get_temp_path("metadata.json"),
                     )
             elif tmp_file.endswith(".png"):
-                LOG.info("Renaming %s to screenshot.png file" % tmp_file)
+                LOG.info(f"Renaming {tmp_file} to screenshot.png file")
                 os.rename(
                     self._get_temp_path(f"{Path(tmp_file).stem}.png"),
                     self._get_temp_path("screenshot.png"),
@@ -108,7 +108,7 @@ class RecordingFile:
             # check that all extra files specified in the recording are present
             for content_file in self._metadata["content"]:
                 if not Path(self._get_temp_path(content_file)).exists():
-                    LOG.error("File %s does not exist!!" % content_file)
+                    LOG.error(f"File {content_file} does not exist!!")
                     raise Exception("Recording file is missing!")
         else:
             LOG.info("Old file type! Not confirming content!")
@@ -136,7 +136,7 @@ class RecordingFile:
             copyfile(path, self._tempdir)
             self._metadata["content"].append(Path(path).name)
         else:
-            LOG.error("Target file %s does not exist!!" % path)
+            LOG.error(f"Target file {path} does not exist!!")
             raise Exception("File does not exist!!!")
 
     def update_metadata(self):
@@ -159,4 +159,4 @@ class RecordingFile:
             zf.write(self.recording_path, "dump.mp")
             for file in self._metadata["content"]:
                 zf.write(self._get_temp_path(file), file)
-        LOG.info("Generated new recording file at: %s" % self._recording_zip_path)
+        LOG.info(f"Generated new recording file at: {self._recording_zip_path}")

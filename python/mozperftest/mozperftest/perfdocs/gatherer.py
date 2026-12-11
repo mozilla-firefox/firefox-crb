@@ -110,12 +110,8 @@ class Gatherer:
             if all(val for val in matched.values() if type(val) is not list):
                 self._perfdocs_tree.append(matched)
 
-        logger.log(
-            "Found {} perfdocs directories in {}".format(
-                len(self._perfdocs_tree),
-                [d["path"] for d in self._perfdocs_tree],
-            )
-        )
+        paths = [d["path"] for d in self._perfdocs_tree]
+        logger.log(f"Found {len(self._perfdocs_tree)} perfdocs directories in {paths}")
 
     def get_test_list(self, sdt_entry):
         """

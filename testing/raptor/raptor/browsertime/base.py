@@ -210,8 +210,8 @@ class Browsertime(Perftest, metaclass=ABCMeta):
                 else:
                     chromedriver_version = DEFAULT_CHROMEVERSION
 
-                self.browsertime_chromedriver = self.browsertime_chromedriver.format(
-                    chromedriver_version
+                self.browsertime_chromedriver = self.browsertime_chromedriver.replace(
+                    "{}", chromedriver_version
                 )
 
                 if not pathlib.Path(self.browsertime_chromedriver).exists():

@@ -32,9 +32,7 @@ def _profile_archive_path(test_config, profile_info, suffix=None):
     """
     test_type = test_config.get("type", "pageload")
     test_run_type = (
-        "{}-{}".format(test_type, profile_info["type"])
-        if test_type == "pageload"
-        else test_type
+        f"{test_type}-{profile_info['type']}" if test_type == "pageload" else test_type
     )
     folder_name = f"{test_config['name']}-{test_run_type}"
     iteration = Path(profile_info["path"]).name.split("-")[-1]

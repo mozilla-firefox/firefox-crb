@@ -259,16 +259,12 @@ class Startup_test:
         return 60 if self.startup_cache else 5
 
     def get_start_cmd(self, test_name):
-        intent_action_prefix = "android.intent.action.{}"
         if test_name == TEST_COLD_SEARCH_WIDGET_FF:
             return self.get_search_widget_start_cmd()
         if test_name in [TEST_COLD_MAIN_FF, TEST_COLD_MAIN_RESTORE]:
-            intent = (
-                f"-a {intent_action_prefix.format('MAIN')} "
-                f"-c android.intent.category.LAUNCHER"
-            )
+            intent = "-a android.intent.action.MAIN -c android.intent.category.LAUNCHER"
         elif test_name in [TEST_COLD_VIEW_FF, TEST_COLD_VIEW_NAV_START]:
-            intent = f"-a {intent_action_prefix.format('VIEW')} -d {TEST_URI}"
+            intent = f"-a android.intent.action.VIEW -d {TEST_URI}"
         else:
             raise AndroidStartUpUnknownTestError(
                 "Unknown test provided please double check the test name and spelling"

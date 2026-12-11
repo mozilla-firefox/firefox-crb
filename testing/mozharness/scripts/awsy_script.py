@@ -180,11 +180,7 @@ class AWSY(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
             python_path = os.environ.get("PYTHONPATH")
 
             if python_path:
-                os.environ["PYTHONPATH"] = "%s%s%s" % (
-                    python_path,
-                    os.pathsep,
-                    dmd_py_lib_dir,
-                )
+                os.environ["PYTHONPATH"] = f"{python_path}{os.pathsep}{dmd_py_lib_dir}"
             else:
                 os.environ["PYTHONPATH"] = dmd_py_lib_dir
 
@@ -208,10 +204,10 @@ class AWSY(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
             test_vars_file = "tp6-testvars.json"
 
         cmd.append(f"--testvars={Path(self.awsy_path, 'conf', test_vars_file)}")
-        cmd.append("--testvars=%s" % runtime_testvars_path)
+        cmd.append(f"--testvars={runtime_testvars_path}")
         cmd.append("--log-raw=-")
-        cmd.append("--log-errorsummary=%s" % error_summary_file)
-        cmd.append("--binary=%s" % self.binary_path)
+        cmd.append(f"--log-errorsummary={error_summary_file}")
+        cmd.append(f"--binary={self.binary_path}")
         cmd.append(f"--profile={Path(dirs['abs_work_dir'], 'profile')}")
         if not self.config["e10s"]:
             cmd.append("--disable-e10s")
@@ -219,7 +215,7 @@ class AWSY(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
         cmd.append(f"--gecko-log={Path(dirs['abs_blob_upload_dir'], 'gecko.log')}")
         # TestingMixin._download_and_extract_symbols() should set
         # self.symbols_path
-        cmd.append("--symbols-path=%s" % self.symbols_path)
+        cmd.append(f"--symbols-path={self.symbols_path}")
 
         if self.config["test_about_blank"]:
             test_file = str(Path(self.awsy_libdir, "test_base_memory_usage.py"))
@@ -263,7 +259,7 @@ class AWSY(TestingMixin, MercurialScript, TooltoolMixin, CodeCoverageMixin):
         )
 
         self.log(
-            "AWSY exited with return code %s: %s" % (return_code, tbpl_status),
+            f"AWSY exited with return code {return_code}: {tbpl_status}",
             level=level,
         )
         self.record_status(tbpl_status)

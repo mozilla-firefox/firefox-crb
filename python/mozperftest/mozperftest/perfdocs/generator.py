@@ -247,11 +247,8 @@ class Generator:
         try:
             saved = shutil.copytree(str(perfdocs_tmpdir), str(self.perfdocs_path))
             if saved:
-                logger.log(
-                    "Documentation saved to {}/".format(
-                        re.sub(".*testing", "testing", str(self.perfdocs_path))
-                    )
-                )
+                saved_path = re.sub(".*testing", "testing", str(self.perfdocs_path))
+                logger.log(f"Documentation saved to {saved_path}/")
         except Exception as e:
             logger.critical(f"There was an error while saving the documentation: {e}")
 
