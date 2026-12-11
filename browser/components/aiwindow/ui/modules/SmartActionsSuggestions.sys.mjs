@@ -64,10 +64,12 @@ const SUGGESTION_SCHEMA = {
 /**
  * Readers for the placeholders a prompt can use, run in this order. Only the
  * ones the prompt uses are read. {page_text|10000} keeps that many characters,
- * {page_anchors|10} that many #ids the page links to on itself and
- * {open_tabs|5} that many tabs. A {#key}...{/key} section is dropped when that
- * value is empty. Page text goes first since it waits for the page to load, so
- * the title read after it is the loaded one.
+ * {page_anchors|10} that many #ids the page links to on itself,
+ * {page_metadata|4000} that many characters of the JSON-LD and meta tags the
+ * page declares and {open_tabs|5} that many tabs. A {#key}...{/key} section is
+ * dropped when that value is empty, like {#can_jump}, which is set only when
+ * the model can suggest jumps. Page text goes first since it waits for the
+ * page to load, so the title read after it is the loaded one.
  *
  * @type {Record<
  *   string,
@@ -92,6 +94,32 @@ const PROMPT_VALUES = {
     }
     return [...anchors].slice(0, limit).join("\n");
   },
+  page_metadata: async (tab, limit) => {
+    const metadata = await tab.linkedBrowser.browsingContext.currentWindowGlobal
+      ?.getActor("PageExtractor")
+      .getStructuredMetadata()
+      // Like a page that navigated away, which has nothing to add.
+      .catch(() => null);
+    if (!metadata) {
+      return "";
+    }
+    const lines = [];
+    let length = 0;
+    for (const entry of [
+      ...metadata.jsonLd.map(block => JSON.stringify(block)),
+      // One line each, so a value can't pass for another entry.
+      ...metadata.metaTags.map(
+        ({ name, value }) => `${name}: ${value.replace(/\s+/g, " ")}`
+      ),
+    ]) {
+      // Whole entries only, so the model never gets half of one.
+      if (length + entry.length <= (limit ?? Infinity)) {
+        lines.push(entry);
+        length += entry.length + 1;
+      }
+    }
+    return lines.join("\n");
+  },
   title: tab => lazy.sanitizeUntrustedContent(tab.label),
   url: tab => tab.linkedBrowser.currentURI.specIgnoringRef,
   open_tabs: (tab, limit) =>
@@ -105,8 +133,9 @@ const PROMPT_VALUES = {
       .map(other => `- ${lazy.sanitizeUntrustedContent(other.label)}`)
       .join("\n"),
   locale: () => Services.locale.appLocale,
-  // The local date, like the chat's.
-  date: () => lazy.getLocalIsoTime()?.slice(0, 10) ?? "",
+  // The local time, like the chat's, and its timezone, which it doesn't say.
+  time: () =>
+    `${lazy.getLocalIsoTime() ?? ""} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`.trim(),
 };
 
 /**
@@ -117,7 +146,7 @@ const PROMPT_VALUES = {
  *   even if another is selected meanwhile.
  * @param {string} prompt - The template, with placeholders PROMPT_VALUES
  *   reads.
- * @param {string[]} types - Types of suggestion the toolbar can show.
+ * @param {string[]} types - Types the model can suggest.
  * @param {number} count - How many to ask for, as {n}.
  * @param {AbortSignal} signal
  * @returns {Promise<Suggestion[]>}
@@ -148,6 +177,13 @@ export async function generateFromPrompt(tab, prompt, types, count, signal) {
       values[key] = await read(tab, used.get(key), readPage);
     }
   }
+  // A jump needs a section link or the page text to say where it goes.
+  const allowed = types.filter(
+    type => type != "jump" || values.page_anchors || values.page_text
+  );
+  for (const type of allowed) {
+    values[`can_${type}`] = true;
+  }
   signal.throwIfAborted();
   // TODO: Bug 2092649 - proper prompt feature instead of pref and chat model
   const conversation = await lazy.buildConversation(lazy.MODEL_FEATURES.CHAT);
@@ -165,7 +201,7 @@ export async function generateFromPrompt(tab, prompt, types, count, signal) {
               ...SUGGESTION_SCHEMA,
               properties: {
                 ...SUGGESTION_SCHEMA.properties,
-                type: { type: "string", enum: types },
+                type: { type: "string", enum: allowed },
               },
             },
           },
@@ -179,7 +215,7 @@ export async function generateFromPrompt(tab, prompt, types, count, signal) {
     ? actions.filter(
         action =>
           lazy.suggestionValidator.validate(action).valid &&
-          types.includes(action.type) &&
+          allowed.includes(action.type) &&
           action.label.trim()
       )
     : [];
