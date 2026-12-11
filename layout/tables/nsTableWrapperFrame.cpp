@@ -690,6 +690,11 @@ void nsTableWrapperFrame::Reflow(nsPresContext* aPresContext,
 
   // Now we know how much to reduce the block-size for the inner table to
   // account for captions. Reflow the inner table.
+  if (!CanBreakBefore(aOuterRI)) {
+    // The inner table can't push its content by reporting break-before if we
+    // can't propagate it (e.g., if we're absolutely positioned).
+    innerRI->mFlags.mIsTopOfPage = true;
+  }
   ReflowOutput innerMet(innerRI->GetWritingMode());
   ReflowChild(aPresContext, InnerTableFrame(), *innerRI, innerMet, aStatus);
   LogicalSize innerSize(wm, innerMet.ISize(wm), innerMet.BSize(wm));
