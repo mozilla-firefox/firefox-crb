@@ -143,6 +143,7 @@
 #include "mozilla/dom/BindContext.h"
 #include "mozilla/dom/BlobURLProtocolHandler.h"
 #include "mozilla/dom/BrowserChild.h"
+#include "mozilla/dom/BrowserParent.h"
 #include "mozilla/dom/BrowsingContext.h"
 #include "mozilla/dom/BrowsingContextGroup.h"
 #include "mozilla/dom/CDATASection.h"
@@ -19196,9 +19197,14 @@ static void UpdateEffectsOnBrowsingContext(BrowsingContext* aBc,
     return;
   }
   const bool isInactiveTop = aBc->IsTop() && !aBc->IsActive();
+  // Inactive browsers can still render layers (e.g. tab warming). They get
+  // effects and size updates like active ones, so they're up to date before
+  // they're selected.
+  BrowserParent* bp = BrowserParent::GetFrom(el);
+  const bool rendersLayers = bp && bp->GetRenderLayers();
   nsSubDocumentFrame* subDocFrame = do_QueryFrame(el->GetPrimaryFrame());
   rb->UpdateEffects([&] {
-    if (isInactiveTop) {
+    if (isInactiveTop && !rendersLayers) {
       // We don't use the visible rect of top browsers, so if they're inactive
       // don't waste time computing it. Note that for OOP iframes, it might seem
       // a bit wasteful to bother computing this in background tabs, but:
@@ -19258,7 +19264,7 @@ static void UpdateEffectsOnBrowsingContext(BrowsingContext* aBc,
     return EffectsInfo::VisibleWithinRect(visibleRect, rasterScale,
                                           transformToAncestorScale);
   }());
-  if (subDocFrame && (!isInactiveTop || aIncludeInactive)) {
+  if (subDocFrame && (!isInactiveTop || rendersLayers || aIncludeInactive)) {
     if (nsFrameLoader* fl = subDocFrame->FrameLoader()) {
       fl->UpdatePositionAndSize(subDocFrame);
     }
