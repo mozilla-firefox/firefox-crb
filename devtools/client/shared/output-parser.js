@@ -169,6 +169,7 @@ class OutputParser {
     options.supportsColor =
       this.#cssProperties.supportsType(name, "color") ||
       this.#cssProperties.supportsType(name, "gradient") ||
+      name === "link-parameters" ||
       // Parse colors for CSS variables declaration if the declaration value or the computed
       // value are valid colors.
       (options.isVariable &&
