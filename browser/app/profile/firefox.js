@@ -3764,6 +3764,9 @@ pref("first-startup.category-tasks-enabled", true);
   pref("app.backgroundNotifications.helper.available", false);
   pref("app.backgroundNotifications.helper.enabled", false);
   pref("app.backgroundNotifications.helper.loglevel", "Error");
+
+  // Mark the session as closed cleanly with --receive-push-messages
+  pref("browser.sessionstore.markCleanAfterReceivePushMessages", false);
 #endif
 
 // Shows 'View Image Info' item in the image context menu
