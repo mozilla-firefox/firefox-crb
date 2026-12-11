@@ -64,6 +64,17 @@ pub unsafe extern "C" fn profiler_unwind_remove_module_macho(
     unsafe { unwinder.remove_module_macho(base_ptr) };
 }
 
+/// Brings the module list up to date. See
+/// `framehop_in_process::Unwinder::refresh_modules`.
+#[cfg(all(
+    feature = "unwind",
+    any(target_os = "linux", target_os = "android", target_os = "freebsd")
+))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn profiler_unwind_refresh_modules_elf(unwinder: &InProcessUnwinder) {
+    unsafe { unwinder.refresh_modules() };
+}
+
 /// Walks with `walker`, or with a walker that is made for this walk if
 /// `walker` is null.
 #[cfg(feature = "unwind")]
@@ -135,6 +146,43 @@ pub unsafe extern "C" fn profiler_unwind_walk_stack_x86_64(
     output_count: *mut usize,
 ) {
     let regs = framehop_in_process::Regs::new(ip, sp as usize as u64, bp);
+    unsafe {
+        *output_count = walk(
+            unwinder,
+            walker,
+            &regs,
+            sp,
+            stack_base,
+            output_pc_buf,
+            output_sp_buf,
+            output_buf_len,
+        )
+    };
+}
+
+#[cfg(all(
+    feature = "unwind",
+    any(
+        target_arch = "riscv64",
+        target_arch = "loongarch64",
+        all(target_arch = "mips64", target_endian = "little")
+    )
+))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn profiler_unwind_walk_stack_riscv64_loongarch64_mips64(
+    unwinder: &'static InProcessUnwinder,
+    walker: *mut InProcessWalker<'static>,
+    pc: u64,
+    ra: u64,
+    fp: u64,
+    sp: *const u64,
+    stack_base: *const u64,
+    output_pc_buf: *mut usize,
+    output_sp_buf: *mut usize,
+    output_buf_len: usize,
+    output_count: *mut usize,
+) {
+    let regs = framehop_in_process::Regs::new(pc, ra, sp as usize as u64, fp);
     unsafe {
         *output_count = walk(
             unwinder,
