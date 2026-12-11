@@ -27,6 +27,7 @@ const msePrefs = {
 const deferrableRequests =
   SpecialPowers.getBoolPref("docshell.navigation.new_load_group") &&
   SpecialPowers.getBoolPref("docshell.shistory.bfcache.enable_deferrable_requests");
+const allowMSE = SpecialPowers.getBoolPref("docshell.shistory.bfcache.allow_mse_content");
 
 const blockBFCacheTests = [
   {
@@ -70,6 +71,7 @@ const blockBFCacheTests = [
   {
     name: "MSE",
     prefs: msePrefs,
+    allowedInBFCache: allowMSE,
     test: () => {
       const ms = new MediaSource();
       const el = document.createElement("video");
