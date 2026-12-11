@@ -27,6 +27,11 @@ newtab-widget-manage-custom-widgets-title = Custom widgets
 newtab-widget-manage-custom-widgets-button =
     .label = Manage custom widgets
 
+# Button next to the Widgets section heading on New Tab, shown whenever custom
+# widgets are available. Opens the Custom Widgets sidebar.
+newtab-widget-section-create-widget-button =
+    .label = Create a widget
+
 ## “About” dialog showing information on a custom widget.
 
 # Context menu item that opens the About dialog for a custom widget.
