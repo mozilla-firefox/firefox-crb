@@ -48,6 +48,7 @@
 
 use std::sync::{Arc, Condvar, Mutex};
 
+use gecko_profiler::gecko_profiler_label;
 use jxl::api::{JxlParallelRunner, JxlParallelRunnerFun};
 use jxl::error::{Error, Result};
 use xpcom::interfaces::nsIThreadPool;
@@ -256,6 +257,7 @@ fn run_in_parallel(pool: &nsIThreadPool, num: usize, fun: &JxlParallelRunnerFun<
         shared.increase_count();
         let helper = Helper(Arc::clone(&shared));
         let queued = moz_task::RunnableBuilder::new("JxlDecodeHelper", move || {
+            gecko_profiler_label!(Graphics, ImageDecoding);
             helper.0.drain();
         })
         .options(moz_task::DispatchOptions::default().fallible(true))

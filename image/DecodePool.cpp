@@ -159,6 +159,7 @@ class DecodingTask final : public Task {
         mTask(aTask) {}
 
   TaskResult Run() override {
+    AUTO_PROFILER_LABEL("DecodingTask::Run", GRAPHICS_ImageDecoding);
     if (MOZ_LIKELY(!DecodePool::IsShuttingDown())) {
       mTask->Run();
     }

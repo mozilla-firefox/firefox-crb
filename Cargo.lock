@@ -4193,6 +4193,7 @@ dependencies = [
 name = "jxl_decoder"
 version = "0.1.0"
 dependencies = [
+ "gecko-profiler",
  "jxl",
  "log",
  "moz_task",

@@ -11,6 +11,7 @@ edition = "2021"
 license = "MPL-2.0"
 
 [dependencies]
+gecko-profiler = { path = "../../../tools/profiler/rust-api" }
 jxl = "0.8.0"
 log = "0.4"
 moz_task = { path = "../../../xpcom/rust/moz_task" }
