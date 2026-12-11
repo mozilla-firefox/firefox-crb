@@ -286,6 +286,7 @@ ResultStatus LlamaBackend::Reinitialize(const LlamaModelOptions& aOptions,
   modelParams.check_tensors = aOptions.mCheckTensors;
   mDevice.Truncate();
   mDeviceKind = dom::HWInferenceDeviceKind::Cpu;
+  mAdapters.Clear();
 
   auto loaded = LoadOnFirstDevice(aOptions, aFp, modelParams);
   if (loaded.isErr()) {
@@ -552,6 +553,26 @@ LlamaBackend::SamplerResult LlamaBackend::InitializeSampler(
   return SamplerResult(std::move(sampler));
 }
 
+mozilla::Result<uint32_t, Error> LlamaBackend::LoadAdapter(FILE* aFp) {
+  if (!mModel) {
+    auto msg = nsFmtCString("{}: error: Model not loaded", __PRETTY_FUNCTION__);
+    LOGE("{}", msg);
+    return mozilla::Err(Error{std::move(msg)});
+  }
+
+  llama_adapter_lora* adapter =
+      mLib->llama_adapter_lora_init_from_file_handle(mModel.get(), aFp);
+  if (!adapter) {
+    auto msg = nsFmtCString("{}: failed to load the adapter for {}",
+                            __PRETTY_FUNCTION__, mModelGeneralName);
+    LOGE("{}", msg);
+    return mozilla::Err(Error{std::move(msg)});
+  }
+
+  mAdapters.AppendElement(adapter);
+  return mAdapters.Length() - 1;
+}
+
 ResultStatus LlamaBackend::Generate(
     const LlamaChatOptions& aOptions,
     std::function<ResultStatus(const LlamaChatResponse&)> aTokenCallback,
@@ -574,6 +595,19 @@ ResultStatus LlamaBackend::Generate(
                             __PRETTY_FUNCTION__);
     LOGE("{}", msg);
     return mozilla::Err(Error{std::move(msg)});
+  }
+
+  nsTArray<llama_adapter_lora*> adapters(aOptions.mAdapters.Length());
+  nsTArray<float> adapterScales(aOptions.mAdapters.Length());
+  for (const LlamaAdapterSelection& selection : aOptions.mAdapters) {
+    if (selection.mId >= mAdapters.Length()) {
+      auto msg = nsFmtCString("{}: error: no adapter with id {}",
+                              __PRETTY_FUNCTION__, selection.mId);
+      LOGE("{}", msg);
+      return mozilla::Err(Error{std::move(msg)});
+    }
+    adapters.AppendElement(mAdapters[selection.mId]);
+    adapterScales.AppendElement(selection.mScale);
   }
 
   auto samplerResult = InitializeSampler(aOptions.mSamplers, vocab);
@@ -616,6 +650,11 @@ ResultStatus LlamaBackend::Generate(
     return mozilla::Err(contextResult.unwrapErr());
   }
   LlamaContextUPtr ctx = contextResult.unwrap();
+
+  if (!adapters.IsEmpty()) {
+    mLib->llama_set_adapters_lora(ctx.get(), adapters.Elements(),
+                                  adapters.Length(), adapterScales.Elements());
+  }
 
   // Keep the last batch for the generation loop, which samples its logits.
   const size_t nBatch = mLib->llama_n_batch(ctx.get());

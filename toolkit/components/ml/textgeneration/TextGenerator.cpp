@@ -82,10 +82,10 @@ static TextGenerationOptions ResolveTextGenerationOptions(
   const uint32_t numThreadsDecoding = aOptions.mNumThreadsDecoding > 0
                                           ? aOptions.mNumThreadsDecoding
                                           : numThreads;
-  return TextGenerationOptions(numThreads, numThreadsDecoding,
-                               aOptions.mBatchSize, aOptions.mKvCacheDtype,
-                               aOptions.mFlashAttn,
-                               ToDevicePlacement(aOptions.mPlacement));
+  return TextGenerationOptions(
+      numThreads, numThreadsDecoding, aOptions.mBatchSize,
+      aOptions.mKvCacheDtype, aOptions.mFlashAttn,
+      ToDevicePlacement(aOptions.mPlacement), nsTArray<AdapterFile>());
 }
 
 static Result<mozilla::ipc::FileDescriptor, const char*> BlobToModelFd(
@@ -243,6 +243,16 @@ already_AddRefed<Promise> TextGenerator::Create(
   }
   mozilla::ipc::FileDescriptor modelFd = fd.unwrap();
   TextGenerationOptions options = ResolveTextGenerationOptions(aOptions);
+  for (const auto& adapter : aOptions.mAdapters) {
+    auto adapterFd = BlobToModelFd(aGlobal.Context(), *adapter.mFile);
+    if (adapterFd.isErr()) {
+      promise->MaybeRejectWithDataError(
+          "TextGenerator.create: adapter Blob is not file-backed");
+      return promise.forget();
+    }
+    options.adapters().AppendElement(
+        AdapterFile(adapterFd.unwrap(), adapter.mScale));
+  }
 
   TimeStamp acquireStart = TimeStamp::Now();
   RefPtr<TextGenerationParent> actor =

@@ -15,7 +15,8 @@
 
 namespace mozilla::llama {
 class LlamaBackend;
-}
+struct LlamaAdapterSelection;
+}  // namespace mozilla::llama
 
 namespace mozilla::hwinference {
 
@@ -60,6 +61,7 @@ class TextGenerationChild final : public PTextGenerationChild {
 
   // mGenerationThread only.
   RefPtr<llama::LlamaBackend> mBackend;
+  nsTArray<llama::LlamaAdapterSelection> mAdapters;
   nsCString mLoadError;
   nsTArray<ChatMessage> mHistory;
 

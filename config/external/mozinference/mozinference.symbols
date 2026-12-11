@@ -21,6 +21,8 @@ llama_model_chat_template
 llama_model_default_params
 llama_model_free
 llama_model_load_from_file_handle
+llama_adapter_lora_init_from_file_handle
+llama_set_adapters_lora
 llama_model_meta_val_str
 llama_sampler_chain_add
 llama_sampler_chain_default_params

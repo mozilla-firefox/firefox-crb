@@ -6783,6 +6783,13 @@ interface TextFormatUpdateEventInit extends EventInit {
     textFormats?: TextFormat[];
 }
 
+interface TextGenerationAdapter {
+    /** <!-- binding_to(idl, attribute, WEBIDL_TextGenerationAdapter_file) --> */
+    file: Blob;
+    /** <!-- binding_to(idl, attribute, WEBIDL_TextGenerationAdapter_scale) --> */
+    scale?: number;
+}
+
 interface TextGenerationLogitBias {
     /** <!-- binding_to(idl, attribute, WEBIDL_TextGenerationLogitBias_bias) --> */
     bias: number;
@@ -6871,6 +6878,8 @@ interface TextGenerationUsage {
 }
 
 interface TextGeneratorCreateOptions {
+    /** <!-- binding_to(idl, attribute, WEBIDL_TextGeneratorCreateOptions_adapters) --> */
+    adapters?: TextGenerationAdapter[];
     /** <!-- binding_to(idl, attribute, WEBIDL_TextGeneratorCreateOptions_batchSize) --> */
     batchSize?: number;
     /** <!-- binding_to(idl, attribute, WEBIDL_TextGeneratorCreateOptions_featureId) --> */

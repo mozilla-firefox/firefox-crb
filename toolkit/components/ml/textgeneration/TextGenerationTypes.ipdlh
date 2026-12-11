@@ -102,6 +102,12 @@ union GenerateResponse {
   GenerateError;
 };
 
+// A LoRA adapter applied to every generation, at this scale.
+struct AdapterFile {
+  FileDescriptor file;
+  float scale;
+};
+
 struct TextGenerationOptions {
   // numThreads is the prefill/batch count, numThreadsDecoding the decode one.
   uint32_t numThreads;
@@ -110,6 +116,7 @@ struct TextGenerationOptions {
   TextGenerationKVCacheDtype kvCacheDtype;
   bool flashAttn;
   DevicePlacement placement;
+  AdapterFile[] adapters;
 };
 
 }  // namespace hwinference

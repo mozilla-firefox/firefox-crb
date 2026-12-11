@@ -662,6 +662,12 @@ extern "C" {
             struct llama_model * model,
             const char * path_lora);
 
+    // Firefox: load a LoRA adapter from an open file handle
+    // The caller is responsible for closing the file handle
+    LLAMA_API struct llama_adapter_lora * llama_adapter_lora_init_from_file_handle(
+            struct llama_model * model,
+            FILE * file);
+
     // Functions to access the adapter's GGUF metadata scalar values
     // - The functions return the length of the string on success, or -1 on failure
     // - The output string is always null-terminated and cleared on failure

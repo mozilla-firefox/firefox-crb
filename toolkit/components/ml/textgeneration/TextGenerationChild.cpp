@@ -144,10 +144,12 @@ static uint32_t EffectiveMaxTokens(const GenerateRequest& aRequest) {
                   static_cast<uint32_t>(std::numeric_limits<int32_t>::max()));
 }
 
-static LlamaChatOptions ToLlamaChatOptions(const GenerateRequest& aRequest,
-                                           uint32_t aMaxTokens,
-                                           nsCString&& aFormattedPrompt) {
+static LlamaChatOptions ToLlamaChatOptions(
+    const GenerateRequest& aRequest, uint32_t aMaxTokens,
+    nsCString&& aFormattedPrompt,
+    const nsTArray<llama::LlamaAdapterSelection>& aAdapters) {
   LlamaChatOptions options;
+  options.mAdapters = aAdapters.Clone();
   options.mPrompt = std::move(aFormattedPrompt);
   options.mMaxGeneratedTokens = static_cast<int32_t>(aMaxTokens);
   options.mStopOnEndOfGenerationTokens = aRequest.stopOnEndOfGenerationTokens();
@@ -244,7 +246,8 @@ class TextGenerationChild::Generation {
 
     mGenerateStart = TimeStamp::Now();
     auto status = mChild->mBackend->Generate(
-        ToLlamaChatOptions(mRequest, mMaxTokens, std::move(prompt)),
+        ToLlamaChatOptions(mRequest, mMaxTokens, std::move(prompt),
+                           mChild->mAdapters),
         [self = RefPtr{this}](const LlamaChatResponse& aChunk) {
           return self->HandleChunk(aChunk);
         },
@@ -420,6 +423,34 @@ void TextGenerationChild::Initialize() {
       })));
 }
 
+// The caller closes the returned FILE*.
+static Result<FILE*, const char*> OpenFileDescriptor(
+    const ipc::FileDescriptor& aFd) {
+  // fdopen()/_open_osfhandle() take ownership of the handle: pass a duplicate.
+  UniqueFileHandle dupHandle =
+      DuplicateFileHandle(aFd.ClonePlatformHandle().get());
+  if (!dupHandle) {
+    return Err("TextGenerator: DuplicateFileHandle failed");
+  }
+
+#ifdef XP_WIN
+  int fd = _open_osfhandle(dupHandle.release(), _O_RDONLY);
+  if (fd == -1) {
+    return Err("TextGenerator: _open_osfhandle failed");
+  }
+  FILE* fp = fdopen(fd, "rb");
+  if (!fp) {
+    _close(fd);
+  }
+#else
+  FILE* fp = fdopen(dupHandle.release(), "r");
+#endif
+  if (!fp) {
+    return Err("TextGenerator: fdopen failed");
+  }
+  return fp;
+}
+
 LoadResult TextGenerationChild::LoadOnThread() {
   MOZ_ASSERT(mGenerationThread->IsOnCurrentThread());
   MOZ_ASSERT(!mBackend);
@@ -435,28 +466,11 @@ LoadResult TextGenerationChild::LoadOnThread() {
     return fail("TextGenerator: invalid model file descriptor");
   }
 
-  // fdopen()/_open_osfhandle() take ownership of the handle: pass a duplicate.
-  UniqueFileHandle dupHandle =
-      DuplicateFileHandle(mModel.ClonePlatformHandle().get());
-  if (!dupHandle) {
-    return fail("TextGenerator: DuplicateFileHandle failed");
+  auto opened = OpenFileDescriptor(mModel);
+  if (opened.isErr()) {
+    return fail(opened.unwrapErr());
   }
-
-#ifdef XP_WIN
-  int fd = _open_osfhandle(dupHandle.release(), _O_RDONLY);
-  if (fd == -1) {
-    return fail("TextGenerator: _open_osfhandle failed");
-  }
-  FILE* fp = fdopen(fd, "rb");
-  if (!fp) {
-    _close(fd);
-  }
-#else
-  FILE* fp = fdopen(dupHandle.release(), "r");
-#endif
-  if (!fp) {
-    return fail("TextGenerator: fdopen failed");
-  }
+  FILE* fp = opened.unwrap();
   auto closeFp = MakeScopeExit([fp] { fclose(fp); });
 
   RefPtr<llama::LlamaBackend> backend = new llama::LlamaBackend();
@@ -467,6 +481,22 @@ LoadResult TextGenerationChild::LoadOnThread() {
       mLoadError = std::move(message);
     }
     return LoadResult(LoadError(mLoadError));
+  }
+
+  for (const AdapterFile& adapter : mOptions.adapters()) {
+    auto openedAdapter = OpenFileDescriptor(adapter.file());
+    if (openedAdapter.isErr()) {
+      return fail(openedAdapter.unwrapErr());
+    }
+    FILE* adapterFp = openedAdapter.unwrap();
+    auto closeAdapterFp = MakeScopeExit([adapterFp] { fclose(adapterFp); });
+    auto id = backend->LoadAdapter(adapterFp);
+    if (id.isErr()) {
+      mLoadError = id.unwrapErr().mMessage;
+      return LoadResult(LoadError(mLoadError));
+    }
+    mAdapters.AppendElement(
+        llama::LlamaAdapterSelection{id.unwrap(), adapter.scale()});
   }
 
   mBackend = std::move(backend);

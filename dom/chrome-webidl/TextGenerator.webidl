@@ -38,6 +38,12 @@ enum TextGenerationKVCacheDtype {
   "q4_0",
 };
 
+dictionary TextGenerationAdapter {
+  /** A GGUF LoRA adapter for the model. Must be file-backed. */
+  required Blob file;
+  float scale = 1.0;
+};
+
 dictionary TextGeneratorCreateOptions {
   /** 0 resolves to the physical-core count. Values above the backend limit reject. */
   unsigned long numThreads = 0;
@@ -51,6 +57,11 @@ dictionary TextGeneratorCreateOptions {
   /** Names the feature asking, in profiler markers only. */
   UTF8String featureId = "";
   HWInferencePlacement placement = {};
+  /**
+   * Applied to every generation. A file that does not match the model crashes
+   * the inference process.
+   */
+  sequence<TextGenerationAdapter> adapters = [];
 };
 
 dictionary TextGenerationMessage {

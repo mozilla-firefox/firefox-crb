@@ -642,6 +642,14 @@ export class PipelineOptions {
   modelFile = null;
 
   /**
+   * llama.cpp LoRA adapters applied to every generation. modelId and
+   * modelRevision default to the base model's.
+   *
+   * @type {?Array<{modelId?: string, modelRevision?: string, file: string, scale?: number}>}
+   */
+  adapters = null;
+
+  /**
    * The backend to use.
    *
    * @type {?string}
@@ -867,6 +875,32 @@ export class PipelineOptions {
     }
   }
 
+  #validateAdapters(field, value) {
+    if (!Array.isArray(value)) {
+      throw new PipelineOptionsValidationError(
+        field,
+        value,
+        "Should be an array"
+      );
+    }
+    for (const adapter of value) {
+      this.#validateModelFile(field, adapter?.file);
+      if (adapter.modelId != null) {
+        this.#validateId(field, adapter.modelId);
+      }
+      if (adapter.modelRevision != null) {
+        this.#validateRevision(field, adapter.modelRevision);
+      }
+      if (adapter.scale != null && !Number.isFinite(adapter.scale)) {
+        throw new PipelineOptionsValidationError(
+          field,
+          adapter.scale,
+          "scale should be a finite number"
+        );
+      }
+    }
+  }
+
   /**
    * Updates multiple options at once.
    *
@@ -901,6 +935,7 @@ export class PipelineOptions {
       "flashAttn",
       "numThreadsDecoding",
       "modelFile",
+      "adapters",
       "backend",
       "baseURL",
       "apiKey",
@@ -997,6 +1032,10 @@ export class PipelineOptions {
         this.#validateModelFile(key, options[key]);
       }
 
+      if (key === "adapters") {
+        this.#validateAdapters(key, options[key]);
+      }
+
       if (key === "numBatch") {
         this.#validateIntegerRange(key, options[key], 1, 10000000);
       }
@@ -1051,6 +1090,7 @@ export class PipelineOptions {
       flashAttn: this.flashAttn,
       numThreadsDecoding: this.numThreadsDecoding,
       modelFile: this.modelFile,
+      adapters: this.adapters,
       backend: this.backend,
       baseURL: this.baseURL,
       apiKey: this.apiKey,

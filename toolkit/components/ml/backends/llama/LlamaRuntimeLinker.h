@@ -57,6 +57,11 @@ namespace mozilla::llama {
   X(struct llama_model_params, llama_model_default_params, (void))          \
   X(struct llama_model*, llama_model_load_from_file_handle,                 \
     (FILE * file, struct llama_model_params params))                        \
+  X(struct llama_adapter_lora*, llama_adapter_lora_init_from_file_handle,   \
+    (struct llama_model * model, FILE * file))                              \
+  X(int32_t, llama_set_adapters_lora,                                       \
+    (struct llama_context * ctx, struct llama_adapter_lora * *adapters,     \
+     size_t n_adapters, float* scales))                                     \
   X(int32_t, llama_model_meta_val_str,                                      \
     (const struct llama_model* model, const char* key, char* buf,           \
      size_t buf_size))                                                      \

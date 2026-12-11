@@ -1408,6 +1408,7 @@ add_task(async function test_ml_engine_get_status_by_engine_id() {
         flashAttn: false,
         numThreadsDecoding: null,
         modelFile: null,
+        adapters: null,
         backend: null,
         modelHub: null,
         baseURL: null,

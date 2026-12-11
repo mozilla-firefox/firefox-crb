@@ -98,9 +98,17 @@ struct LlamaSamplerConfig {
   uint32_t mSeed = LLAMA_DEFAULT_SEED;
 };
 
+struct LlamaAdapterSelection {
+  // Id returned by LlamaBackend::LoadAdapter.
+  uint32_t mId = 0;
+  float mScale = 1.0f;
+};
+
 struct LlamaChatOptions {
   // Empty selects greedy decoding.
   nsTArray<LlamaSamplerConfig> mSamplers;
+  // Empty runs the base model.
+  nsTArray<LlamaAdapterSelection> mAdapters;
   nsCString mPrompt;
   int32_t mMaxGeneratedTokens = 512;
   bool mStopOnEndOfGenerationTokens = true;
@@ -153,6 +161,10 @@ class LlamaBackend {
   // Loads the model. The context is created by Generate, sized to its
   // request.
   ResultStatus Reinitialize(const LlamaModelOptions& aOptions, FILE* aFp);
+
+  // Loads a LoRA adapter for the current model and returns its id. The model
+  // owns the adapter, so it lives until the next Reinitialize.
+  mozilla::Result<uint32_t, Error> LoadAdapter(FILE* aFp);
 
   // Converts structured chat messages into a flat prompt string.
   // Useful for models expecting a plain-text prompt.
@@ -229,6 +241,9 @@ class LlamaBackend {
 
   // Holds the model data. Initialized once & reused across generation sessions.
   LlamaModelUPtr mModel;
+
+  // Not owned: llama.cpp frees a model's adapters along with the model.
+  nsTArray<llama_adapter_lora*> mAdapters;
 
   // Threadpool used for processing single tokens, usually during decoding.
   // Initialized with the model & reused across generation sessions.

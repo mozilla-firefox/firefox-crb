@@ -33,6 +33,8 @@ using namespace mozilla::hwinference;
 namespace {
 
 constexpr char kModelFile[] = "TinyStories-656K.Q8_0.gguf";
+// Random LoRA weights for kModelFile, strong enough to change its output.
+constexpr char kAdapterFile[] = "TinyStories-656K-lora.gguf";
 
 constexpr char kGracePref[] =
     "browser.ml.hwinference.browser_idle_shutdown_grace_ms";
@@ -147,12 +149,13 @@ struct Session {
 };
 
 // One fd per generator: sending a FileDescriptor consumes its handle.
-Session CreateGenerator(const ipc::FileDescriptor& aModel) {
+Session CreateGenerator(const ipc::FileDescriptor& aModel,
+                        nsTArray<AdapterFile>&& aAdapters = {}) {
   Session session;
   session.mGenerator = TextGenerationParent::Create(
       aModel,
       TextGenerationOptions(2, 2, 512, dom::TextGenerationKVCacheDtype::F16,
-                            false, DevicePlacement()));
+                            false, DevicePlacement(), std::move(aAdapters)));
   if (!session.mGenerator) {
     printf_stderr("CreateGenerator: TextGenerationParent::Create() failed\n");
   }
@@ -322,6 +325,62 @@ TEST_F(TextGenerationTest, ZeroTokenResultCommitsHistory) {
   EXPECT_EQ(continued.get_GenerateResult().usage().promptCharacters(),
             first.get_GenerateResult().usage().promptCharacters());
   EXPECT_GT(continued.get_GenerateResult().usage().generatedTokens(), 0u);
+
+  Teardown(session);
+}
+
+// Nothing() generates without an adapter.
+nsCString GenerateStory(Maybe<float> aAdapterScale) {
+  nsTArray<AdapterFile> adapters;
+  if (aAdapterScale) {
+    adapters.AppendElement(
+        AdapterFile(OpenModelFd(kAdapterFile), *aAdapterScale));
+  }
+  Session session =
+      CreateGenerator(OpenModelFd(kModelFile), std::move(adapters));
+  EXPECT_TRUE(session.mGenerator);
+  if (!session.mGenerator) {
+    return ""_ns;
+  }
+  EXPECT_TRUE(WaitForReady(session).isNothing());
+  GenerateResponse response = Generate(session, StoryRequest());
+  EXPECT_EQ(response.type(), GenerateResponse::TGenerateResult);
+  nsCString content;
+  if (response.type() == GenerateResponse::TGenerateResult) {
+    content = response.get_GenerateResult().content();
+  }
+  Teardown(session);
+  return content;
+}
+
+TEST_F(TextGenerationTest, AdapterChangesOutput) {
+  nsCString base = GenerateStory(Nothing());
+  nsCString adapted = GenerateStory(Some(1.0f));
+  nsCString zeroScale = GenerateStory(Some(0.0f));
+
+  ASSERT_FALSE(base.IsEmpty());
+  ASSERT_FALSE(adapted.IsEmpty());
+  EXPECT_NE(adapted, base);
+#if defined(XP_MACOSX) && defined(__x86_64__)
+  // Bug 2047025: greedy decode is not byte-stable on mac x64.
+  EXPECT_FALSE(zeroScale.IsEmpty());
+#else
+  EXPECT_EQ(zeroScale, base) << "an adapter at scale 0 should be a no-op";
+#endif
+}
+
+TEST_F(TextGenerationTest, InvalidAdapterFdFailsLoad) {
+  nsTArray<AdapterFile> adapters;
+  adapters.AppendElement(AdapterFile(ipc::FileDescriptor(), 1.0f));
+  Session session =
+      CreateGenerator(OpenModelFd(kModelFile), std::move(adapters));
+  ASSERT_TRUE(session.mGenerator);
+
+  Maybe<TextGenerationParent::LoadFailure> loadError = WaitForReady(session);
+  ASSERT_TRUE(loadError.isSome());
+  EXPECT_EQ(loadError->cause,
+            TextGenerationParent::LoadFailure::Cause::Backend);
+  EXPECT_FALSE(loadError->message.IsEmpty());
 
   Teardown(session);
 }

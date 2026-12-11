@@ -437,14 +437,12 @@ export class TextGenerationEngine {
       urlTemplate: options.modelHubUrlTemplate,
     });
     const sessionId = lazy.generateUUID();
-    let modelBlob;
-    try {
-      [modelBlob] = await hub.getModelFileAsBlob({
+    /** @param {{ model: string, revision: string, file: string }} source */
+    const fetchFile = async source => {
+      const [blob] = await hub.getModelFileAsBlob({
         engineId: options.engineId,
         taskName: options.taskName,
-        model: options.modelId,
-        revision: options.modelRevision,
-        file: options.modelFile,
+        ...source,
         modelHubRootUrl: options.modelHubRootUrl,
         modelHubUrlTemplate: options.modelHubUrlTemplate,
         progressCallback: this.notificationsCallback,
@@ -452,6 +450,25 @@ export class TextGenerationEngine {
         featureId: options.featureId ?? options.engineId,
         sessionId,
       });
+      return blob;
+    };
+    let modelBlob;
+    /** @type {TextGenerationAdapter[]} */
+    const adapters = [];
+    try {
+      modelBlob = await fetchFile({
+        model: options.modelId,
+        revision: options.modelRevision,
+        file: options.modelFile,
+      });
+      for (const adapter of options.adapters ?? []) {
+        const file = await fetchFile({
+          model: adapter.modelId ?? options.modelId,
+          revision: adapter.modelRevision ?? options.modelRevision,
+          file: adapter.file,
+        });
+        adapters.push({ file, scale: adapter.scale ?? 1 });
+      }
     } catch (error) {
       this.#failedStep = lazy.MLTelemetry.failedStep(error);
       throw error;
@@ -467,6 +484,7 @@ export class TextGenerationEngine {
     }
 
     const createOptions = toCreateOptions(options);
+    createOptions.adapters = adapters;
     try {
       this.#generator = await TextGenerator.create(modelBlob, createOptions);
     } catch (error) {
