@@ -101,8 +101,8 @@ internal fun SharedPreferences.flowScopedBooleanPreference(
         owner.lifecycle.addObserver(listener)
     }
 
-    val initValue = getBoolean(key, defValue)
-    send(initValue)
+    // The listener may already have sent a newer value and closed the channel, so the initial value is dropped then.
+    trySend(getBoolean(key, defValue))
 
     awaitClose {
         // On the off-chance that we close unexpectedly, let's clean up.

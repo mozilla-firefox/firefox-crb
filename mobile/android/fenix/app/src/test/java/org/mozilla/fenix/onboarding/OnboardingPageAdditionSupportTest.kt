@@ -330,4 +330,33 @@ class OnboardingPageAdditionSupportTest {
 
         assertEquals(listOf(false, true), results)
     }
+
+    @Test
+    fun `GIVEN the preference changes before the initial value is sent WHEN collecting THEN the flow does not throw`() =
+        runTest {
+            val prefs = mockk<SharedPreferences>(relaxed = true)
+            val lifecycleOwner = TestLifecycleOwner()
+            val listenerSlot = slot<SharedPreferences.OnSharedPreferenceChangeListener>()
+            var prefWritten = false
+
+            every { prefs.registerOnSharedPreferenceChangeListener(capture(listenerSlot)) } just Runs
+            every { prefs.unregisterOnSharedPreferenceChangeListener(any()) } just Runs
+            every { prefs.getBoolean("my_key", false) } answers {
+                if (!prefWritten) {
+                    prefWritten = true
+                    listenerSlot.captured.onSharedPreferenceChanged(prefs, "my_key")
+                }
+                true
+            }
+
+            val results = mutableListOf<Boolean>()
+            launch {
+                prefs.flowScopedBooleanPreference(lifecycleOwner, testScheduler, "my_key", false).toList(results)
+            }
+
+            lifecycleOwner.onResume()
+            testScheduler.runCurrent()
+
+            assertEquals(listOf(true), results)
+        }
 }
