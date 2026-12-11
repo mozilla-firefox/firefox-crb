@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>HTMLImageElement.prototype.decode(), images with a zero width or height.</title>
+<link rel=help href="https://html.spec.whatwg.org/multipage/embedded-content.html#dom-img-decode">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+
+<script>
+"use strict";
+
+const images = [
+  ["GIF89a with a 0x0 logical screen and a 0x0 image",
+   "data:image/gif;base64,R0lGODlhAAAAAIAAAAAAAP///ywAAAAAAAAAAAACAkQBADs="],
+  ["GIF87a with a 0x0 logical screen and a 0x0 image",
+   "data:image/gif;base64,R0lGODdhAAAAAIAAAAAAAP///ywAAAAAAAAAAAACAkQBADs="],
+  ["BMP with a width of 0 and a height of 1",
+   "data:image/bmp;base64,Qk02AAAAAAAAADYAAAAoAAAAAAAAAAEAAAABABgAAAAAAAAAAAA" +
+   "AAAAAAAAAAAAAAAAAAAAA"],
+  ["BMP with a width of 1 and a height of 0",
+   "data:image/bmp;base64,Qk02AAAAAAAAADYAAAAoAAAAAQAAAAAAAAABABgAAAAAAAAAAAA" +
+   "AAAAAAAAAAAAAAAAAAAAA"],
+];
+
+for (const [description, src] of images) {
+  promise_test(t => {
+    const img = new Image();
+    img.src = src;
+    return promise_rejects_dom(t, "EncodingError", img.decode());
+  }, `${description}: decode() called right after setting src rejects.`);
+
+  promise_test(async t => {
+    const img = new Image();
+    const loaded = new Promise(resolve => {
+      img.onload = img.onerror = resolve;
+    });
+    img.src = src;
+    await loaded;
+    await promise_rejects_dom(t, "EncodingError", img.decode());
+  }, `${description}: decode() called after the image finished loading rejects.`);
+}
+</script>

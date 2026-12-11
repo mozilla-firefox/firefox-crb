@@ -687,8 +687,8 @@ bool RasterImage::SetMetadata(const ImageMetadata& aMetadata,
 
   if (aMetadata.HasSize()) {
     auto metadataSize = aMetadata.GetSize();
-    if (metadataSize.width < 0 || metadataSize.height < 0) {
-      NS_WARNING("Image has negative intrinsic size");
+    if (metadataSize.IsEmpty()) {
+      NS_WARNING("Image has empty or negative intrinsic size");
       DoError();
       return true;
     }
