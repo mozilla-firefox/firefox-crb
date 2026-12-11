@@ -46,6 +46,7 @@ GENERATED_FILES["license.html"].inputs = [
 JAR_MANIFESTS += ["jar.mn"]
 
 CONTENT_ACCESSIBLE_FILES += [
+    "dirListing/dirListing.js",
     "TopLevelVideoDocument.js",
     "widgets/datetimebox.css",
     "widgets/marquee.css",
