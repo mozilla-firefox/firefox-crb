@@ -506,6 +506,7 @@ export class ChatConversation extends Conversation {
       pendingToolCalls: result.pendingToolCalls,
       fullResponseText: result.fullResponseText,
       usage: result.usage,
+      timeToFirstOutputChunk: result.timeToFirstOutputChunk,
     };
   }
 

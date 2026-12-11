@@ -854,6 +854,41 @@ smart_window:
         unit: ms
         description: The largest gap between consecutive text updates within a model stream.
 
+  accumulated_time_to_first_chunk:
+    type: event
+    description: >
+      The sum of client-side waits for the first output chunk of each chat model
+      request in a successfully completed turn. Records only when every chat
+      model request reports timing and the turn completes on its submitting
+      surface. Retries, handoffs, and model requests made inside tools are excluded.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2073265
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2073265
+    data_sensitivity:
+      - interaction
+    notification_emails: *emails
+    expires: never
+    extra_keys:
+      location: *location
+      chat_id: *chat_id
+      message_seq: *message_seq
+      request_id: *request_id
+      model: *model
+      turn_index: *turn_index
+      context_message_count: *context_message_count
+      context_length: *context_length
+      duration:
+        type: quantity
+        unit: ms
+        description: >
+          Sum of the time from dispatch to the first text or tool-call delta
+          received from the model endpoint for each chat model request.
+      model_request_count:
+        type: quantity
+        unit: count
+        description: The number of chat model requests included in the duration.
+
   client_error:
     type: event
     description: |

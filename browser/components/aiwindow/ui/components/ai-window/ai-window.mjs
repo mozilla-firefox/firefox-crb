@@ -3099,6 +3099,14 @@ export class AIWindow extends MozLitElement {
           }),
         });
 
+        if (turnResult.accumulatedTimeToFirstChunk !== null) {
+          Glean.smartWindow.accumulatedTimeToFirstChunk.record({
+            ...turnExtras,
+            duration: Math.round(turnResult.accumulatedTimeToFirstChunk),
+            model_request_count: turnResult.modelRequestCount,
+          });
+        }
+
         if (
           replyTextGapTracking?.hasTaggedFirstReplyTextUpdate &&
           this.#replyTextGapTracking === replyTextGapTracking &&

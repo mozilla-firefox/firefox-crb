@@ -399,7 +399,7 @@ export class Conversation {
    * @param {Message} currentMessage
    * @param {(text: string, message: Message, parserState: ReturnType<typeof createParserState>) => void} [onModelTextChunk=this.handleChunk.bind(this)]
    *   The handler for raw text from each model chunk.
-   * @returns {Promise<{pendingToolCalls, fullResponseText, usage, finishReason, currentMessage}>}
+   * @returns {Promise<{pendingToolCalls, fullResponseText, usage, finishReason, currentMessage, timeToFirstOutputChunk: number | null}>}
    *   `finishReason` is the stream's final `finish_reason`, or null if none
    *   arrived.
    */
@@ -413,9 +413,11 @@ export class Conversation {
     let fullResponseText = "";
     let usage = null;
     let finishReason = null;
+    let timeToFirstOutputChunk = null;
 
     for await (const chunk of stream) {
       usage = chunk?.usage;
+      timeToFirstOutputChunk ??= chunk.timeToFirstOutputChunk ?? null;
       if (chunk.text) {
         fullResponseText += chunk.text;
         onModelTextChunk(chunk.text, currentMessage, parserState);
@@ -440,6 +442,7 @@ export class Conversation {
       usage,
       finishReason,
       currentMessage,
+      timeToFirstOutputChunk,
     };
   }
 
