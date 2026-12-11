@@ -28,6 +28,26 @@ describe("Smart actions toolbar hiding", () => {
     await waitForSuggestButton(page.win);
   });
 
+  it("hides in customize mode", async () => {
+    const { gCustomizeMode, gNavToolbox } = page.win;
+    const toolbar = page.win.document.getElementById(TOOLBAR_ID);
+    const ready = BrowserTestUtils.waitForEvent(
+      gNavToolbox,
+      "customizationready"
+    );
+    gCustomizeMode.enter();
+    await ready;
+    Assert.ok(BrowserTestUtils.isHidden(toolbar), "Hidden while customizing");
+
+    const done = BrowserTestUtils.waitForEvent(
+      gNavToolbox,
+      "aftercustomization"
+    );
+    gCustomizeMode.exit();
+    await done;
+    Assert.ok(BrowserTestUtils.isVisible(toolbar), "Shows again afterwards");
+  });
+
   it("hides on the full-page assistant", async () => {
     await loadInTab(page.tab, AIWINDOW_URL);
     Assert.ok(!isToolbarShown(page.win), "Hidden on the full-page assistant");
