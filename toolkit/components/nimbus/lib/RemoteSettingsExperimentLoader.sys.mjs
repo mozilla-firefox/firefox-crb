@@ -63,7 +63,7 @@ const RUN_INTERVAL_PREF = "app.normandy.run_interval_seconds";
 const NIMBUS_DEBUG_PREF = "nimbus.debug";
 const NIMBUS_VALIDATION_PREF = "nimbus.validation.enabled";
 
-const SECURE_EXPERIMENTS_COLLECTION_ID = "nimbus-secure-experiments";
+const SECURE_COLLECTION_ID = "nimbus-secure-experiments";
 
 const IS_MAIN_PROCESS =
   Services.appinfo.processType === Services.appinfo.PROCESS_TYPE_DEFAULT;
@@ -239,12 +239,46 @@ export class RemoteSettingsExperimentLoader {
    */
   #firstUpdateCompleted = Promise.withResolvers();
 
+  /**
+   * Callbacks triggered when Remote Settings syncs our collections.
+   *
+   * @type {Record<CollectionKind, () => Promise<void>> | null}
+   */
+  #remoteSettingsSyncHandlers = null;
+
   get LOCK_ID() {
     return "remote-settings-experiment-loader:update";
   }
 
   get SOURCE() {
     return lazy.NimbusTelemetry.EnrollmentSource.RS_LOADER;
+  }
+
+  /**
+   * Whether update on sync should be enabled according to our feature value.
+   *
+   * This does not indicate whether update on sync is enabled: update-on-sync is
+   * only changed at the end of an update.
+   *
+   * @see {@link updateOnSyncEnabled}
+   *
+   * @returns {boolean}
+   */
+  get shouldUpdateOnSync() {
+    return (
+      this._enabled &&
+      (lazy.NimbusFeatures.nimbusExperimentLoader.getVariable("updateOnSync") ??
+        false)
+    );
+  }
+
+  /**
+   * Whether update-on-sync is enabled.
+   *
+   * @returns {boolean}
+   */
+  get updateOnSyncEnabled() {
+    return this.#remoteSettingsSyncHandlers !== null;
   }
 
   constructor(manager) {
@@ -261,8 +295,7 @@ export class RemoteSettingsExperimentLoader {
     this.remoteSettingsClients = XPCOMUtils.declareLazy({
       [CollectionKind.EXPERIMENTS]: () =>
         lazy.RemoteSettings(lazy.COLLECTION_ID),
-      [CollectionKind.SECURE]: () =>
-        lazy.RemoteSettings(SECURE_EXPERIMENTS_COLLECTION_ID),
+      [CollectionKind.SECURE]: () => lazy.RemoteSettings(SECURE_COLLECTION_ID),
     });
 
     XPCOMUtils.defineLazyPreferenceGetter(
@@ -344,6 +377,10 @@ export class RemoteSettingsExperimentLoader {
       return;
     }
 
+    if (this.#remoteSettingsSyncHandlers) {
+      this.#disableUpdateOnSync();
+    }
+
     lazy.AsyncShutdown.appShutdownConfirmed.removeBlocker(
       this.#shutdownBlocker
     );
@@ -353,6 +390,54 @@ export class RemoteSettingsExperimentLoader {
     this._enabled = false;
     this.#hasUpdatedOnce = false;
     this.#firstUpdateCompleted = Promise.withResolvers();
+  }
+
+  #toggleUpdateOnSync() {
+    if (this.shouldUpdateOnSync && !this.updateOnSyncEnabled) {
+      this.#remoteSettingsSyncHandlers = {
+        [CollectionKind.EXPERIMENTS]: () =>
+          this.#handleRemoteSettingsSync(CollectionKind.EXPERIMENTS),
+        [CollectionKind.SECURE]: () =>
+          this.#handleRemoteSettingsSync(CollectionKind.SECURE),
+      };
+      this.remoteSettingsClients[CollectionKind.EXPERIMENTS].on(
+        "sync",
+        this.#remoteSettingsSyncHandlers[CollectionKind.EXPERIMENTS]
+      );
+      this.remoteSettingsClients[CollectionKind.SECURE].on(
+        "sync",
+        this.#remoteSettingsSyncHandlers[CollectionKind.SECURE]
+      );
+    } else if (!this.shouldUpdateOnSync && this.updateOnSyncEnabled) {
+      this.#disableUpdateOnSync();
+    }
+  }
+
+  #disableUpdateOnSync() {
+    if (this.#remoteSettingsSyncHandlers) {
+      this.remoteSettingsClients[CollectionKind.EXPERIMENTS].off(
+        "sync",
+        this.#remoteSettingsSyncHandlers[CollectionKind.EXPERIMENTS]
+      );
+      this.remoteSettingsClients[CollectionKind.SECURE].off(
+        "sync",
+        this.#remoteSettingsSyncHandlers[CollectionKind.SECURE]
+      );
+      this.#remoteSettingsSyncHandlers = null;
+    }
+  }
+
+  /**
+   * @param {CollectionKind} collectionKind
+   */
+  async #handleRemoteSettingsSync(collectionKind) {
+    try {
+      await this.updateRecipes(`sync:${collectionKind}`);
+    } catch (e) {
+      // We intentionally do not propagate the error upwards so as not to
+      // trigger an error in the RemoteSettingsClient.
+      lazy.log.error("Update failed after Remote Settings Sync:", e);
+    }
   }
 
   /**
@@ -486,6 +571,10 @@ export class RemoteSettingsExperimentLoader {
       // startup scenario and we won't want to enroll users in first-run
       // experiments on a subsequent update.
       Services.prefs.setBoolPref("nimbus.firstUpdateComplete", true);
+
+      // We intentionally do not register a feature listener so that the update
+      // behaviour does not change during an update.
+      this.#toggleUpdateOnSync();
     }
 
     if (didUpdate) {
