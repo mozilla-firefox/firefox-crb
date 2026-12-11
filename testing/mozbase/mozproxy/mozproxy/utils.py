@@ -238,7 +238,7 @@ def download_file_from_url(url, local_dest, extract=False):
             LOG.error("Failed to download file: %s" % local_dest, exc_info=True)
             if Path(local_dest).exists():
                 # delete partial downloaded file
-                os.remove(local_dest)
+                Path(local_dest).unlink()
             return False
 
     if not extract:
