@@ -536,6 +536,8 @@ export class SidebarWidgetStudio extends SidebarPage {
   }
 
   #create(event) {
+    this.composing = false;
+    this.editing = null;
     return this.#startCreation(event.detail);
   }
 
@@ -551,8 +553,6 @@ export class SidebarWidgetStudio extends SidebarPage {
    * @param {?string} request.widgetId - The id of the widget to update.
    */
   async #startCreation(request) {
-    this.composing = false;
-    this.editing = null;
     this.#focusNewPlaceholder = true;
     if (!request.widgetId) {
       this.view = VIEW_ALL;

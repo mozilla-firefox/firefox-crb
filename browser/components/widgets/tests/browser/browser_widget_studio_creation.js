@@ -636,6 +636,44 @@ add_task(async function test_dismiss_keeps_draft() {
   SidebarController.hide();
 });
 
+add_task(async function test_retry_keeps_draft() {
+  let panel = await openWidgetsSidebar();
+  let win = await BrowserTestUtils.openNewBrowserWindow();
+  let otherPanel = await openWidgetsSidebar(win);
+  await typePrompt(otherPanel, OTHER_PROMPT);
+
+  await SimpleTest.promiseFocus(window);
+  await typePrompt(panel);
+  let submitted = await submitPrompt(panel);
+  await failGeneration(panel, submitted);
+  await otherPanel.updateComplete;
+  let { composer, placeholder } = otherPanel;
+
+  await SimpleTest.promiseFocus(win);
+  await placeholder.updateComplete;
+  clickPlaceholderButton(placeholder, "widget-placeholder-retry-button");
+  let { reject } = await mockEngine.captureRequest({
+    purpose: PURPOSES.WIDGET_GENERATION,
+  });
+  await otherPanel.updateComplete;
+  is(otherPanel.composer, composer, "Composer kept");
+
+  await failGeneration(otherPanel, {
+    reject,
+    run: createSpy.lastCall.returnValue,
+  });
+  clickPlaceholderButton(
+    otherPanel.placeholder,
+    "widget-placeholder-dismiss-button"
+  );
+  await waitForComposerFocus(otherPanel);
+  is(otherPanel.composer.value, OTHER_PROMPT, "Draft kept");
+
+  await BrowserTestUtils.closeWindow(win);
+  await SimpleTest.promiseFocus(window);
+  SidebarController.hide();
+});
+
 add_task(async function test_edit_keeps_view() {
   await uninstallGeneratedWidgets();
   try {
