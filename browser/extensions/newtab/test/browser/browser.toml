@@ -86,6 +86,8 @@ https_first_disabled = true
 
 ["browser_open_tab_focus.js"]
 
+["browser_report_dialog_new_tab.js"]
+
 ["browser_topsites_contextMenu_options.js"]
 
 ["browser_topsites_section.js"]

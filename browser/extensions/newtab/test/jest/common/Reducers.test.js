@@ -1257,6 +1257,16 @@ describe("Reducers", () => {
         visible: true,
       });
     });
+    it("should ignore report open actions sent to the parent by a tab", () => {
+      for (const type of [at.REPORT_AD_OPEN, at.REPORT_CONTENT_OPEN]) {
+        const state = DiscoveryStream(undefined, {
+          type,
+          data: { card_type: "spoc", url: "https://sponsor.example.com" },
+          meta: { fromTarget: "port:1" },
+        });
+        expect(state.report.visible).toBe(false);
+      }
+    });
     it("should clear sponsored tile fields from a previous ad report", () => {
       let state = DiscoveryStream(undefined, {
         type: at.REPORT_AD_OPEN,

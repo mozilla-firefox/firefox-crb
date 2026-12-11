@@ -2,7 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { actionTypes as at } from "resource://newtab/common/Actions.mjs";
+import {
+  actionTypes as at,
+  actionUtils as au,
+} from "resource://newtab/common/Actions.mjs";
 import { Dedupe } from "resource:///modules/Dedupe.sys.mjs";
 
 export {
@@ -1047,6 +1050,11 @@ function DiscoveryStream(prevState = INITIAL_STATE.DiscoveryStream, action) {
         sectionPersonalization: action.data,
       };
     case at.REPORT_AD_OPEN:
+      // The report dialog belongs to the tab that opened it. The parent's
+      // state seeds new tabs, so it ignores the copies content sends it.
+      if (au.getPortIdOfSender(action)) {
+        return prevState;
+      }
       return {
         ...prevState,
         report: {
@@ -1062,6 +1070,9 @@ function DiscoveryStream(prevState = INITIAL_STATE.DiscoveryStream, action) {
         },
       };
     case at.REPORT_CONTENT_OPEN:
+      if (au.getPortIdOfSender(action)) {
+        return prevState;
+      }
       return {
         ...prevState,
         report: {
