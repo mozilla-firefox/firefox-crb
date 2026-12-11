@@ -34,7 +34,10 @@
   --disabled-background-color: ButtonShadow;
   --disabled-opacity: 0.5;
 
-  /* TODO: these need to be in sync (ish) with DateTimePickerPanel.sys.mjs */
+  /* These size values are in rem and based off of 10px so the picker could
+     scale with the user's zoom level (see bug 1310898). They should keep in
+     sync with picker dimensions in DateTimePickerPanel.sys.mjs, and the spinner
+     values with ITEM_HEIGHT and ITEM_MARGIN in spinner.js. */
   font-size: 10px;
   --font-size-default: 1.1rem;
   --spinner-width: 3rem;
