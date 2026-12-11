@@ -942,13 +942,14 @@ export class VirtualList extends MozLitElement {
         itemCount > 0 &&
         !this.getItemHeight
       ) {
-        // Divide total sub-list height by item count so the estimate includes
-        // the grid gap between items, not just the element height.
+        // Average the item height over the sub-list, leaving out the row gaps
+        // between items, which #getPlaceholderHeight adds back.
         // Skip this when getItemHeight is set: variable-height items (e.g.
         // expanded bookmark folders) would skew the average and inflate
         // placeholder heights for off-screen sublists.
         this.parentElement.itemHeightEstimate =
-          entry.contentRect.height / itemCount;
+          (entry.contentRect.height - (itemCount - 1) * this.#getRowGap()) /
+          itemCount;
       }
     });
   }
@@ -1093,14 +1094,19 @@ export class VirtualList extends MozLitElement {
     }
   }
 
+  #getRowGap() {
+    return parseFloat(getComputedStyle(this).rowGap) || 0;
+  }
+
   #getPlaceholderHeight() {
+    const gaps = Math.max(0, this.items.length - 1) * this.#getRowGap();
     if (this.getItemHeight) {
       return this.items.reduce(
         (sum, item) => sum + this.getItemHeight(item, this.itemHeightEstimate),
-        0
+        gaps
       );
     }
-    return this.items.length * this.itemHeightEstimate;
+    return this.items.length * this.itemHeightEstimate + gaps;
   }
 
   get renderItems() {
