@@ -50,6 +50,10 @@ CROP_TOP, CROP_BOTTOM, CROP_LEFT, CROP_RIGHT = (
     0,
     20,
 )
+# Chrome shows a "View site information and permissions" bubble below the
+# toolbar after an applink page load. Both browsers use the same crop so
+# their results stay comparable.
+APPLINK_CROP_TOP = 420
 SUPPORTED_DEVICES = {"Pixel 6": "p6", "SM-S921B": "s24"}
 CRITICAL_METRICS = {("newssite_applink_startup", "SM-A55")}
 VALID_IMAGES_DIR = "testing/performance/mobile-startup/expected_startup_screenshots"
@@ -88,6 +92,7 @@ class ImageAnalzer:
         self.browser = browser
         self.test = test
         self.acceptable_error = ACCEPTABLE_THRESHOLD_ERROR[test]
+        self.crop_top = APPLINK_CROP_TOP if test == "cold_view_nav_end" else CROP_TOP
         self.test_url = test_url
         self.width = 0
         self.height = 0
@@ -270,14 +275,14 @@ class ImageAnalzer:
             frame = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         if not ret:
             raise Exception("Frame not read")
-        # We crop out the top 100 pixels in each image as when we have --bug-report in the
+        # We crop out the top pixels in each image as when we have --bug-report in the
         # screen-recording command it displays a timestamp which interferes with the image comparisons
         # We crop out the bottom pixels to remove the fading in of the OS navigation
         # controls, and the chrome-m command-line-flags popup
         # We crop out the right 20 pixels to remove the scroll bar as it interferes with startup accuracy
         if cropped:
             return frame[
-                CROP_TOP : int(self.height) - CROP_BOTTOM,
+                self.crop_top : int(self.height) - CROP_BOTTOM,
                 CROP_LEFT : int(self.width) - CROP_RIGHT,
             ]
         return frame
@@ -414,7 +419,7 @@ class ImageAnalzer:
             filename += f"-{device}.png"
             validated_image = cv2.imread(str(pathlib.Path(VALID_IMAGES_DIR, filename)))
             cropped_image = validated_image[
-                CROP_TOP : int(self.height) - CROP_BOTTOM,
+                self.crop_top : int(self.height) - CROP_BOTTOM,
                 CROP_LEFT : int(self.width) - CROP_RIGHT,
             ]
             cropped_image = cv2.cvtColor(cropped_image, cv2.COLOR_BGR2GRAY)
