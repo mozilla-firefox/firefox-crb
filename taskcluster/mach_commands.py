@@ -9,12 +9,12 @@ import logging
 import os
 import pathlib
 import sys
-import tempfile
 import time
 import traceback
 from functools import partial
 
 from mach.decorators import Command, CommandArgument, SubCommand
+from mach.resource_usage import set_profile_path
 from mach.util import strtobool
 from mozsystemmonitor.resourcemonitor import SystemResourceMonitor
 
@@ -284,61 +284,43 @@ def taskgraph_decision(command_context, **options):
 
         in_automation = os.environ.get("MOZ_AUTOMATION") == "1"
         moz_upload_dir = os.environ.get("MOZ_UPLOAD_DIR")
-        monitor = None
-        forward_path = None
         if in_automation and moz_upload_dir:
-            monitor = SystemResourceMonitor(poll_interval=0.1)
-            monitor.start()
-            if not monitor.forwarding:
-                fd, forward_path = tempfile.mkstemp(
-                    prefix="taskgraph-", suffix=".jsonl"
-                )
-                os.close(fd)
-                monitor.accept_forwarded(forward_path)
+            set_profile_path(
+                os.path.join(moz_upload_dir, "profile_build_resources.json")
+            )
+        monitor = SystemResourceMonitor.instance
 
-        try:
-            # Start the bugbug query before anything else, as it takes a while to
-            # complete and blocks generating the tasks of the test kinds, which
-            # wait for its result rather than querying bugbug again.
-            with shared_bugbug_query(options) as bugbug_result_path:
-                t_params_start = time.monotonic()
-                if monitor is not None:
-                    monitor.begin_phase("parameters")
-                graph_config = load_graph_config(options.get("root") or "taskcluster")
-                register_gecko_taskgraph(graph_config)
-                # Honor the graph_config's own register hook (e.g.
-                # comm_taskgraph:register for Thunderbird) before parameters
-                # resolve. GraphConfig.register() inserts root_dir into sys.path
-                # and then calls the hook, which extends sys.path further and
-                # registers comm-specific parameters with the schema.
-                register_path = graph_config["taskgraph"].get("register")
-                if register_path and register_path != "gecko_taskgraph:register":
-                    graph_config.register()
-                parameters = get_decision_parameters(graph_config, options)
-                t_params_end = time.monotonic()
-                if monitor is not None:
-                    monitor.finish_phase("parameters")
-
-                t_taskgraph_start = time.monotonic()
-                if monitor is not None:
-                    monitor.begin_phase("taskgraph")
-                ret = taskgraph_decision(
-                    options, parameters, bugbug_result_path=bugbug_result_path
-                )
-                t_taskgraph_end = time.monotonic()
-                if monitor is not None:
-                    monitor.finish_phase("taskgraph")
-        finally:
+        # Start the bugbug query before anything else, as it takes a while to
+        # complete and blocks generating the tasks of the test kinds, which
+        # wait for its result rather than querying bugbug again.
+        with shared_bugbug_query(options) as bugbug_result_path:
+            t_params_start = time.monotonic()
             if monitor is not None:
-                monitor.stop()
-            if forward_path:
-                os.remove(forward_path)
-            if monitor is not None and not monitor.forwarding:
-                upload_dir = pathlib.Path(moz_upload_dir)
-                profile_path = upload_dir / "profile_build_resources.json"
-                with open(profile_path, "w", encoding="utf-8", newline="\n") as f:
-                    to_write = json.dumps(monitor.as_profile(), separators=(",", ":"))
-                    f.write(to_write)
+                monitor.begin_phase("parameters")
+            graph_config = load_graph_config(options.get("root") or "taskcluster")
+            register_gecko_taskgraph(graph_config)
+            # Honor the graph_config's own register hook (e.g.
+            # comm_taskgraph:register for Thunderbird) before parameters
+            # resolve. GraphConfig.register() inserts root_dir into sys.path
+            # and then calls the hook, which extends sys.path further and
+            # registers comm-specific parameters with the schema.
+            register_path = graph_config["taskgraph"].get("register")
+            if register_path and register_path != "gecko_taskgraph:register":
+                graph_config.register()
+            parameters = get_decision_parameters(graph_config, options)
+            t_params_end = time.monotonic()
+            if monitor is not None:
+                monitor.finish_phase("parameters")
+
+            t_taskgraph_start = time.monotonic()
+            if monitor is not None:
+                monitor.begin_phase("taskgraph")
+            ret = taskgraph_decision(
+                options, parameters, bugbug_result_path=bugbug_result_path
+            )
+            t_taskgraph_end = time.monotonic()
+            if monitor is not None:
+                monitor.finish_phase("taskgraph")
 
         if in_automation:
             params_time = t_params_end - t_params_start

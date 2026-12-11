@@ -3,6 +3,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import time
+from contextlib import nullcontext
 from copy import deepcopy
 from cProfile import Profile
 from pathlib import Path
@@ -116,12 +117,20 @@ class MachRegistrar:
 
         start_time = time.monotonic()
 
-        if debug_command:
-            import pdb
+        if self.command_depth == 1 and not handler.no_resource_usage:
+            from mach.resource_usage import record_resource_usage
 
-            result = pdb.runcall(fn, instance, **kwargs)
+            recording = record_resource_usage(instance, handler.name)
         else:
-            result = fn(instance, **kwargs)
+            recording = nullcontext()
+
+        with recording:
+            if debug_command:
+                import pdb
+
+                result = pdb.runcall(fn, instance, **kwargs)
+            else:
+                result = fn(instance, **kwargs)
 
         end_time = time.monotonic()
 

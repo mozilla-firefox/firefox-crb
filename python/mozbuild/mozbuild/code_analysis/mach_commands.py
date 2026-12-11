@@ -24,7 +24,6 @@ from mozversioncontrol import get_repository_object
 
 from mozbuild import build_commands
 from mozbuild.controller.clobber import Clobberer
-from mozbuild.util import construct_log_filename
 
 
 # FIXME: use itertools.batched when moving to python 3.12
@@ -308,33 +307,6 @@ def check(
     command_context.activate_virtualenv()
     command_context.log_manager.enable_unstructured()
 
-    with _recording_resource_usage(command_context):
-        return _check(
-            command_context,
-            patterns,
-            jobs,
-            verbose,
-            checks,
-            fix,
-            header_filter,
-            output,
-            format,
-            outgoing,
-        )
-
-
-def _check(
-    command_context,
-    patterns,
-    jobs,
-    verbose,
-    checks,
-    fix,
-    header_filter,
-    output,
-    format,
-    outgoing,
-):
     from mozbuild.controller.building import (
         StaticAnalysisFooter,
         StaticAnalysisOutputManager,
@@ -549,31 +521,6 @@ def _is_version_eligible(command_context, clang_paths, log_error=True):
         )
 
     return False
-
-
-@contextlib.contextmanager
-def _recording_resource_usage(command_context):
-    """Record a resource usage profile for the duration of the context, and
-    write it to the logs directory, or next to the other artifacts in CI."""
-    monitor = SystemResourceMonitor(poll_interval=0.1)
-    monitor.start()
-    try:
-        yield
-    finally:
-        monitor.stop()
-
-        if not monitor.forwarding:
-            if os.environ.get("MOZ_AUTOMATION") == "1":
-                profile_path = "/builds/worker/profile_resource-usage.json"
-            else:
-                log_subdir = os.path.join("logs", "static-analysis")
-                command_context._ensure_state_subdir_exists(log_subdir)
-                profile_path = command_context._get_state_filename(
-                    construct_log_filename("profile"), subdir=log_subdir
-                )
-
-            with open(profile_path, "w", encoding="utf-8", newline="\n") as f:
-                json.dump(monitor.as_profile(), f, separators=(",", ":"))
 
 
 @contextlib.contextmanager
