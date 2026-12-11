@@ -273,11 +273,6 @@ Sampler::Sampler(PSLockRef aLock) : mMyPid(profiler_current_process_id()) {
   mozilla::EHABIStackWalkInit();
 #endif
 
-  // NOTE: We don't initialize LUL here, instead initializing it in
-  // SamplerThread's constructor. This is because with the
-  // profiler_suspend_and_sample_thread entry point, we want to be able to
-  // sample without waiting for LUL to be initialized.
-
   // Request profiling signals.
   struct sigaction sa;
   sa.sa_sigaction = SigprofHandler;
@@ -519,34 +514,12 @@ SamplerThread::SamplerThread(PSLockRef aLock, uint32_t aActivityGeneration,
       mActivityGeneration(aActivityGeneration),
       mIntervalMicroseconds(
           std::max(1, int(floor(aIntervalMilliseconds * 1000 + 0.5)))) {
-#if defined(USE_LUL_STACKWALK)
-  lul::LUL* lul = CorePS::Lul();
-  if (!lul && ProfilerFeature::HasStackWalk(aFeatures)) {
-    CorePS::SetLul(std::make_unique<lul::LUL>(logging_sink_for_LUL));
-    // Read all the unwind info currently available.
-    lul = CorePS::Lul();
-    read_procmaps(lul);
-
-    // Switch into unwind mode. After this point, we can't add or remove any
-    // unwind info to/from this LUL instance. The only thing we can do with
-    // it is Unwind() calls.
-    lul->EnableUnwinding();
-
-    // Has a test been requested?
-    if (PR_GetEnv("MOZ_PROFILER_LUL_TEST")) {
-      int nTests = 0, nTestsPassed = 0;
-      RunLulUnitTests(&nTests, &nTestsPassed, lul);
-    }
-  }
-#endif
-
   // Start the sampling thread. It repeatedly sends a SIGPROF signal. Sending
   // the signal ourselves instead of relying on itimer provides much better
   // accuracy.
   //
-  // At least 350 KiB of stack space are needed when built with TSAN. This
-  // includes lul::N_STACK_BYTES plus whatever else is needed for the sampler
-  // thread. Set the stack size to 800 KiB to keep a safe margin above that.
+  // At least 350 KiB of stack space are needed when built with TSAN. Set the
+  // stack size to 800 KiB to keep a safe margin above that.
   pthread_attr_t attr;
   if (pthread_attr_init(&attr) != 0 ||
       pthread_attr_setstacksize(&attr, 800 * 1024) != 0 ||

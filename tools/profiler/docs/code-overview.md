@@ -192,8 +192,6 @@ markers). Otherwise fallback on Base Profiler functions.
       Public headers, may be #included from anywhere.
     - {searchfox}`baseprofiler's core <mozglue/baseprofiler/core>` -
       Main implementation code.
-    - {searchfox}`baseprofiler's lul <mozglue/baseprofiler/lul>` -
-      Special stack-walking code for Linux.
     - {searchfox}`../tests/TestBaseProfiler.cpp <mozglue/tests/TestBaseProfiler.cpp>` -
       Unit tests.
 
@@ -210,8 +208,6 @@ markers). Otherwise fallback on Base Profiler functions.
       Main implementation code.
     - {searchfox}`gecko <tools/profiler/gecko>` -
       Control from JS, and multi-process/IPC code.
-    - {searchfox}`lul <tools/profiler/lul>` -
-      Special stack-walking code for Linux.
     - {searchfox}`rust-api <tools/profiler/rust-api>`,
       {searchfox}`rust-helper <tools/profiler/rust-helper>`
     - {searchfox}`tests <tools/profiler/tests>`

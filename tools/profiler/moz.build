@@ -44,18 +44,6 @@ XPCOM_MANIFESTS += [
     "gecko/components.conf",
 ]
 
-# LUL reads all unwind info at profiler startup, which takes a long time. The
-# framehop-based unwinder replaces it where it is available.
-lul_sources = [
-    "lul/AutoObjectMapper.cpp",
-    "lul/LulCommon.cpp",
-    "lul/LulDwarf.cpp",
-    "lul/LulDwarfSummariser.cpp",
-    "lul/LulElf.cpp",
-    "lul/LulMain.cpp",
-    "lul/platform-linux-lul.cpp",
-]
-
 # Keep in sync with ProfilerPlatformMacros.h
 if CONFIG["OS_TARGET"] == "Android" and CONFIG["TARGET_CPU"] in (
     "aarch64",
@@ -67,8 +55,6 @@ if CONFIG["OS_TARGET"] == "Android" and CONFIG["TARGET_CPU"] in (
         "core/ProfilerCPUFreq-linux-android.cpp",
         "gecko/nsProfiler.cpp",
     ]
-    if not CONFIG["MOZ_GECKO_PROFILER_UNWIND"]:
-        UNIFIED_SOURCES += lul_sources
     if CONFIG["TARGET_CPU"] == "aarch64":
         SOURCES += [
             "core/PowerCounters-android.cpp",
@@ -101,8 +87,6 @@ elif CONFIG["OS_TARGET"] == "Linux" and CONFIG["TARGET_CPU"] in (
         "core/ProfilerCPUFreq-linux-android.cpp",
         "gecko/nsProfiler.cpp",
     ]
-    if not CONFIG["MOZ_GECKO_PROFILER_UNWIND"]:
-        UNIFIED_SOURCES += lul_sources
     if CONFIG["TARGET_CPU"] == "x86_64":
         UNIFIED_SOURCES += [
             "core/PowerCounters-linux.cpp",
@@ -126,8 +110,6 @@ elif CONFIG["OS_TARGET"] == "FreeBSD" and CONFIG["TARGET_CPU"] in ("aarch64", "x
     UNIFIED_SOURCES += [
         "gecko/nsProfiler.cpp",
     ]
-    if not CONFIG["MOZ_GECKO_PROFILER_UNWIND"]:
-        UNIFIED_SOURCES += lul_sources
     if not CONFIG["MOZ_CRASHREPORTER"]:
         SOURCES += [
             "/toolkit/crashreporter/google-breakpad/src/common/linux/elfutils.cc",
