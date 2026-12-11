@@ -1090,6 +1090,26 @@ projects:
     - components:ui-icons
     - components:ui-tabcounter
     - components:ui-widgets
+  components:feature-google-data-import:
+    description: Component facilitating import of user data from Google.
+    path: components/feature/google-data-import
+    publish: false
+    upstream_dependencies:
+    - components:browser-state
+    - components:concept-awesomebar
+    - components:concept-base
+    - components:concept-engine
+    - components:concept-fetch
+    - components:concept-storage
+    - components:concept-storage-bookmarks
+    - components:feature-webflow
+    - components:lib-publicsuffixlist
+    - components:lib-state
+    - components:support-base
+    - components:support-ktx
+    - components:support-utils
+    - components:support-webextensions
+    - components:tooling-lint
   components:feature-importer:
     description: A feature that handles importing bookmarks and passwords.
     path: components/feature/importer
@@ -1947,6 +1967,25 @@ projects:
     - components:support-utils
     - components:support-webextensions
     - components:tooling-lint
+  components:feature-webflow:
+    description: A feature that drives web flows through a web extension.
+    path: components/feature/webflow
+    publish: false
+    upstream_dependencies:
+    - components:browser-state
+    - components:concept-awesomebar
+    - components:concept-base
+    - components:concept-engine
+    - components:concept-fetch
+    - components:concept-storage
+    - components:concept-storage-bookmarks
+    - components:lib-publicsuffixlist
+    - components:lib-state
+    - components:support-base
+    - components:support-ktx
+    - components:support-utils
+    - components:support-webextensions
+    - components:tooling-lint
   components:feature-webnotifications:
     description: Feature component for Web Notifications.
     path: components/feature/webnotifications
@@ -2528,6 +2567,33 @@ projects:
     publish: false
     upstream_dependencies:
     - components:tooling-lint
+  components:samples-google-data-import:
+    description: A simple app demoing Google data import integration.
+    path: samples/google-data-import
+    publish: false
+    upstream_dependencies:
+    - components:browser-engine-gecko
+    - components:browser-state
+    - components:compose-base
+    - components:compose-engine
+    - components:concept-awesomebar
+    - components:concept-base
+    - components:concept-engine
+    - components:concept-fetch
+    - components:concept-storage
+    - components:concept-storage-bookmarks
+    - components:feature-webflow
+    - components:lib-publicsuffixlist
+    - components:lib-state
+    - components:service-nimbus
+    - components:support-base
+    - components:support-ktx
+    - components:support-locale
+    - components:support-utils
+    - components:support-webextensions
+    - components:tooling-lint
+    - components:ui-colors
+    - components:ui-icons
   components:samples-sync:
     description: A simple app demoing Firefox Sync (History, Bookmarks, etc) integration.
     path: samples/sync

@@ -147,6 +147,7 @@ tasks.named("detektBaseline").configure {
     dependsOn(":components:samples-browser:updateTestExtensionVersion")
     dependsOn(":components:samples-compose-browser:updateBorderifyExtensionVersion")
     dependsOn(":components:samples-compose-browser:updateTestExtensionVersion")
+    dependsOn(":components:samples-google-data-import:updateWebFlowRunnerExtensionVersion")
 }
 
 dependencies {
