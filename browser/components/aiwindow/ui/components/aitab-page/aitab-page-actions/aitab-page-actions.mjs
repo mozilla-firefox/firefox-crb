@@ -14,11 +14,11 @@ const DELETE_EVENT = "aitab-page-actions:delete";
  * Page-level controls for a generated AI Tab page: re-fetch the sources the
  * page was built from, or delete the page.
  *
- * Owns the confirmation step for delete but performs neither action itself;
- * it reports intent and the host decides what to do.
+ * Performs neither action itself; it reports intent and the host decides what
+ * to do, including asking the user to confirm a delete.
  *
- * Fires `aitab-page-actions:refresh` and, once confirmed,
- * `aitab-page-actions:delete`. Both bubble and cross shadow boundaries.
+ * Fires `aitab-page-actions:refresh` and `aitab-page-actions:delete`. Both
+ * bubble and cross shadow boundaries.
  *
  * @property {boolean} refreshing - Whether a refresh is in flight. While set,
  *   the refresh button is disabled and reports its progress.
@@ -37,10 +37,6 @@ export class AITabPageActions extends MozLitElement {
     this.editable = true;
   }
 
-  get #dialog() {
-    return this.renderRoot.querySelector("dialog");
-  }
-
   #emit(type) {
     this.dispatchEvent(
       new CustomEvent(type, { bubbles: true, composed: true })
@@ -52,40 +48,6 @@ export class AITabPageActions extends MozLitElement {
       return;
     }
     this.#emit(REFRESH_EVENT);
-  }
-
-  #onDeleteRequested() {
-    this.#dialog?.showModal();
-  }
-
-  #onConfirmDelete() {
-    this.#dialog?.close();
-    this.#emit(DELETE_EVENT);
-  }
-
-  #renderDeleteDialog() {
-    return html`
-      <dialog class="aitab-delete-dialog">
-        <div class="aitab-delete-dialog-content">
-          <h2 data-l10n-id="aitab-page-delete-dialog-title"></h2>
-          <p data-l10n-id="aitab-page-delete-dialog-message"></p>
-          <div class="aitab-delete-dialog-buttons">
-            <moz-button
-              class="aitab-delete-confirm"
-              type="destructive"
-              data-l10n-id="aitab-page-delete-dialog-confirm"
-              @click=${() => this.#onConfirmDelete()}
-            ></moz-button>
-            <moz-button
-              class="aitab-delete-cancel"
-              autofocus
-              data-l10n-id="aitab-page-delete-dialog-cancel"
-              @click=${() => this.#dialog?.close()}
-            ></moz-button>
-          </div>
-        </div>
-      </dialog>
-    `;
   }
 
   #renderRefreshButton() {
@@ -121,10 +83,9 @@ export class AITabPageActions extends MozLitElement {
           size="default"
           iconSrc="chrome://global/skin/icons/delete.svg"
           data-l10n-id="aitab-page-delete"
-          @click=${() => this.#onDeleteRequested()}
+          @click=${() => this.#emit(DELETE_EVENT)}
         ></moz-button>
       </div>
-      ${this.#renderDeleteDialog()}
     `;
   }
 }

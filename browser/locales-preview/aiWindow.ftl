@@ -449,11 +449,7 @@ aitab-page-delete =
 aitab-page-delete-dialog-title = Delete this { -smart-page-brand-name }?
 aitab-page-delete-dialog-message = This page will be permanently deleted. The sources used to create it won’t be affected.
 
-aitab-page-delete-dialog-cancel =
-    .label = Cancel
-
-aitab-page-delete-dialog-confirm =
-    .label = Delete
+aitab-page-delete-dialog-confirm-button = Delete
 
 # Credit at the bottom of a generated page.
 aitab-page-footer-brand = { -smart-window-brand-name }

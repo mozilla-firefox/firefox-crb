@@ -180,14 +180,17 @@ export class AITabPage extends MozLitElement {
   }
 
   /**
-   * Deletes this page, and with it the conversation that produced it. The
-   * page stays open showing the unavailable state rather than closing the
-   * tab, so the deletion is visible.
+   * Deletes this page, and with it the conversation that produced it, once
+   * the user confirms in the parent's prompt. The page stays open showing the
+   * unavailable state rather than closing the tab, so the deletion is visible.
    */
   async #deletePage() {
     const response = await this.#request(DELETE_PAGE_EVENT);
     if (!response?.success) {
       throw new Error(response?.error ?? "No response from the parent process");
+    }
+    if (response.cancelled) {
+      return;
     }
 
     this.page = null;

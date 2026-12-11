@@ -9,7 +9,16 @@ Services.scriptloader.loadSubScript(
   this
 );
 
+const { PromptTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/PromptTestUtils.sys.mjs"
+);
+
 const AITAB_PROMPT_VERSION = promptRecordVersion("aitab");
+
+const AITAB_DELETE_PROMPT = {
+  modalType: Services.prompt.MODAL_TYPE_TAB,
+  promptType: "confirmEx",
+};
 
 const AITAB_GENERATION_RECORDS = [
   {
@@ -287,4 +296,27 @@ async function hidePopupAndWait(menu) {
   const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
   menu.hidePopup();
   await hidden;
+}
+
+/**
+ * Asks the page's parent actor to delete the page, as the trash button does,
+ * and confirms the prompt the actor shows first.
+ *
+ * @param {MozBrowser} browser - Browser showing the page.
+ * @param {object} [data] - Message payload.
+ * @returns {Promise<object>} The actor's response.
+ */
+async function deletePageThroughActor(browser, data) {
+  const actor = browser.browsingContext.currentWindowGlobal.getActor("AITab");
+  const confirmed = PromptTestUtils.handleNextPrompt(
+    browser,
+    AITAB_DELETE_PROMPT,
+    { buttonNumClick: 0 }
+  );
+  const response = await actor.receiveMessage({
+    name: "AITab:DeletePage",
+    data,
+  });
+  await confirmed;
+  return response;
 }

@@ -397,10 +397,45 @@ export class AITabParent extends JSWindowActorParent {
   }
 
   /**
-   * Deletes the generated page this tab shows, along with the conversation
-   * that produced it and its history entries. See AITab.deletePage.
+   * Asks the user to confirm deleting the page.
    *
-   * @returns {Promise<object>}
+   * The prompt is tab-modal browser UI rather than part of the page, so the
+   * page's zoom level does not scale it.
+   *
+   * @returns {Promise<boolean>} Whether the user chose to delete.
+   */
+  async #confirmDelete() {
+    const [title, message, deleteLabel] = lazy.fluentStrings.formatValuesSync([
+      "aitab-page-delete-dialog-title",
+      "aitab-page-delete-dialog-message",
+      "aitab-page-delete-dialog-confirm-button",
+    ]);
+    const flags =
+      (Services.prompt.BUTTON_TITLE_IS_STRING * Services.prompt.BUTTON_POS_0) |
+      (Services.prompt.BUTTON_TITLE_CANCEL * Services.prompt.BUTTON_POS_1) |
+      Services.prompt.BUTTON_POS_1_DEFAULT;
+    const result = await Services.prompt.asyncConfirmEx(
+      this.browsingContext,
+      Services.prompt.MODAL_TYPE_TAB,
+      title,
+      message,
+      flags,
+      deleteLabel,
+      null,
+      null,
+      null,
+      false,
+      { useTitle: true }
+    );
+    return result.get("buttonNumClicked") === 0;
+  }
+
+  /**
+   * Asks the user to confirm, then deletes the generated page this tab shows,
+   * along with the conversation that produced it and its history entries. See
+   * AITab.deletePage.
+   *
+   * @returns {Promise<object>} `cancelled` is set when the user kept the page.
    */
   async #handleDeletePage() {
     const currentPage = this.#currentPage;
@@ -410,6 +445,10 @@ export class AITabParent extends JSWindowActorParent {
     const { pageName, url } = currentPage;
 
     try {
+      if (!(await this.#confirmDelete())) {
+        return { success: true, cancelled: true };
+      }
+
       // Deleting something already gone is not an error, but the tab still
       // gets sent home: a second tab open on the same page would otherwise be
       // stranded on the unavailable state with nowhere to go.

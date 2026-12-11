@@ -4,7 +4,7 @@
 "use strict";
 
 // Drives delete the way a reader does: click the trash button, confirm in the
-// dialog, and check that the page and its conversation are actually gone from
+// prompt, and check that the page and its conversation are actually gone from
 // both databases and that the tab is sent home. The store-level tests in
 // test_AITabDelete.js cover the SQL; this covers the wiring between the
 // component, the actor pair and the two stores.
@@ -23,6 +23,8 @@ const CONV_ID = "conv-delete-flow";
 const SLUG = "delete_flow";
 const PAGE_URL = `about:smartpage?page=${SLUG}`;
 const BYSTANDER_SLUG = "bystander_page";
+const CONFIRM = { buttonNumClick: 0 };
+const CANCEL = { buttonNumClick: 1 };
 
 useFilePrefs([[AITAB_PREF, true]]);
 
@@ -48,33 +50,26 @@ describe("AI Tab page actions", () => {
       browser = await openSeededPage(page.win);
     });
 
-    describe("from the delete dialog", () => {
-      beforeEach(() => openDeleteDialog(browser));
+    describe("from the delete prompt", () => {
+      let prompt;
+
+      beforeEach(async () => {
+        prompt = null;
+        const promptShown = PromptTestUtils.waitForPrompt(
+          browser,
+          AITAB_DELETE_PROMPT
+        );
+        await clickDeleteButton(browser);
+        prompt = await promptShown;
+      });
+
+      afterEach(() => {
+        page.win.ZoomManager.setZoomForBrowser(browser, 1);
+        page.win.gBrowser.getTabDialogBox(browser).abortAllDialogs();
+      });
 
       it("keeps the page and its conversation when cancelled", async () => {
-        await SpecialPowers.spawn(browser, [], async () => {
-          const actions = content.document
-            .querySelector("aitab-page")
-            .shadowRoot.querySelector("aitab-header")
-            .shadowRoot.querySelector("aitab-page-actions");
-
-          const cancelButton = actions.shadowRoot.querySelector(
-            ".aitab-delete-cancel"
-          );
-          Assert.ok(cancelButton, "The dialog offers a way out");
-
-          EventUtils.synthesizeMouseAtCenter(cancelButton, {}, content);
-          await ContentTaskUtils.waitForMutationCondition(
-            actions.shadowRoot,
-            {
-              childList: true,
-              subtree: true,
-              attributes: true,
-              attributeFilter: ["open"],
-            },
-            () => !actions.shadowRoot.querySelector("dialog[open]")
-          );
-        });
+        await PromptTestUtils.handlePrompt(prompt, CANCEL);
 
         Assert.ok(
           await AITabStore.getBySlug(SLUG),
@@ -89,6 +84,13 @@ describe("AI Tab page actions", () => {
           PAGE_URL,
           "Cancelling does not navigate away"
         );
+        await SpecialPowers.spawn(browser, [], () => {
+          Assert.equal(
+            content.document.querySelector("aitab-page").wrappedJSObject.status,
+            "ready",
+            "Cancelling leaves the page showing"
+          );
+        });
       });
 
       it("deletes the page and its conversation and sends the tab home when confirmed", async () => {
@@ -106,21 +108,7 @@ describe("AI Tab page actions", () => {
           AIWINDOW_URL
         );
 
-        await SpecialPowers.spawn(browser, [], async () => {
-          const actions = content.document
-            .querySelector("aitab-page")
-            .shadowRoot.querySelector("aitab-header")
-            .shadowRoot.querySelector("aitab-page-actions");
-
-          const confirmButton = actions.shadowRoot.querySelector(
-            ".aitab-delete-confirm"
-          );
-          Assert.ok(
-            confirmButton,
-            "The dialog offers a destructive confirm button"
-          );
-          EventUtils.synthesizeMouseAtCenter(confirmButton, {}, content);
-        });
+        await PromptTestUtils.handlePrompt(prompt, CONFIRM);
 
         await TestUtils.waitForCondition(
           async () => !(await AITabStore.getBySlug(SLUG)),
@@ -139,6 +127,25 @@ describe("AI Tab page actions", () => {
           "The tab is sent back to the Smart Window home page"
         );
       });
+
+      it("is not scaled by the page's zoom", async () => {
+        const chromeScale = page.win.devicePixelRatio;
+        page.win.ZoomManager.setZoomForBrowser(browser, 2);
+
+        await SpecialPowers.spawn(browser, [chromeScale], async scale => {
+          await ContentTaskUtils.waitForCondition(
+            () => content.devicePixelRatio == scale * 2,
+            "The page is zoomed in"
+          );
+        });
+        Assert.equal(
+          prompt.ui.prompt.devicePixelRatio,
+          chromeScale,
+          "The prompt keeps the browser's own scale"
+        );
+
+        await PromptTestUtils.handlePrompt(prompt, CANCEL);
+      });
     });
 
     describe("when new tabs do not focus the smartbar", () => {
@@ -150,10 +157,7 @@ describe("AI Tab page actions", () => {
           false,
           AIWINDOW_URL
         );
-        const actor =
-          browser.browsingContext.currentWindowGlobal.getActor("AITab");
-
-        await actor.receiveMessage({ name: "AITab:DeletePage" });
+        await deletePageThroughActor(browser);
         await navigated;
 
         await SpecialPowers.spawn(browser, [], async () => {
@@ -178,12 +182,7 @@ describe("AI Tab page actions", () => {
       it("removes only the deleted page from history", async () => {
         const bystanderURL = `about:smartpage?page=${BYSTANDER_SLUG}`;
         await PlacesTestUtils.addVisits([PAGE_URL, bystanderURL]);
-        const actor =
-          browser.browsingContext.currentWindowGlobal.getActor("AITab");
-
-        const result = await actor.receiveMessage({
-          name: "AITab:DeletePage",
-        });
+        const result = await deletePageThroughActor(browser);
 
         Assert.ok(result.success, "The delete reports success");
         Assert.ok(
@@ -206,12 +205,8 @@ describe("AI Tab page actions", () => {
         slug: BYSTANDER_SLUG,
         title: "Not the open page",
       });
-      const actor =
-        browser.browsingContext.currentWindowGlobal.getActor("AITab");
-
-      const result = await actor.receiveMessage({
-        name: "AITab:DeletePage",
-        data: { pageName: BYSTANDER_SLUG },
+      const result = await deletePageThroughActor(browser, {
+        pageName: BYSTANDER_SLUG,
       });
 
       Assert.ok(result.success, "The delete reports success");
@@ -281,10 +276,7 @@ describe("AI Tab page actions", () => {
         .returns(stalled);
       pageWin = await openAIWindow();
       const browser = await openSeededPage(pageWin);
-      const actor =
-        browser.browsingContext.currentWindowGlobal.getActor("AITab");
-
-      const deleting = actor.receiveMessage({ name: "AITab:DeletePage" });
+      const deleting = deletePageThroughActor(browser);
       await TestUtils.waitForCondition(
         () => conversationDelete.called,
         "The delete reaches the conversation store"
@@ -341,12 +333,11 @@ async function openSeededPage(targetWin) {
 }
 
 /**
- * Renders the page config and clicks the trash button, leaving the
- * confirmation dialog open.
+ * Renders the page config and clicks the trash button.
  *
  * @param {MozBrowser} browser
  */
-function openDeleteDialog(browser) {
+function clickDeleteButton(browser) {
   return SpecialPowers.spawn(browser, [PAGE_CONFIG], async config => {
     await content.customElements.whenDefined("aitab-page");
     const page = content.document.querySelector("aitab-page");
@@ -372,10 +363,6 @@ function openDeleteDialog(browser) {
       ".aitab-action-delete"
     );
     Assert.ok(deleteButton, "The delete button is present");
-    Assert.ok(
-      !actions.shadowRoot.querySelector("dialog[open]"),
-      "No dialog is showing before the button is clicked"
-    );
 
     // Each moz-button schedules its own first render, so awaiting the
     // parent's updateComplete is not enough: without this the button is still
@@ -388,16 +375,6 @@ function openDeleteDialog(browser) {
     );
 
     EventUtils.synthesizeMouseAtCenter(deleteButton, {}, content);
-    await ContentTaskUtils.waitForMutationCondition(
-      actions.shadowRoot,
-      {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ["open"],
-      },
-      () => actions.shadowRoot.querySelector("dialog[open]")
-    );
   });
 }
 
