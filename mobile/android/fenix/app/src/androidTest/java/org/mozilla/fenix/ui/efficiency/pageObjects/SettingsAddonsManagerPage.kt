@@ -107,15 +107,16 @@ class SettingsAddonsManagerPage(composeRule: AndroidComposeTestRule<HomeActivity
     }
 
     /**
-     * Opens the detail screen for the installed [addonTitle], toggles it off, and returns to the add-ons manager list.
-     * Mirrors the legacy openDetailedMenuForAddon + disableExtension + waitUntilSnackbarGone + goBack flow.
+     * Opens the detail screen for the installed [addonTitle], flips its enable/disable toggle, and returns to the
+     * add-ons manager list. Enabling and disabling drive the same `enable_switch`, so one helper covers both. Mirrors
+     * the legacy openDetailedMenuForAddon + enableExtension/disableExtension + waitUntilSnackbarGone + goBack flow.
      */
-    fun disableInstalledExtension(addonTitle: String): SettingsAddonsManagerPage {
-        mozVerify(SettingsAddonsManagerSelectors.INSTALLED_ADDON_ITEM(addonTitle))
+    fun toggleInstalledExtension(addonTitle: String): SettingsAddonsManagerPage {
+        mozVerify(SettingsAddonsManagerSelectors.INSTALLED_ADDON_ITEM(addonTitle), applyPreconditions = true)
         mozClick(SettingsAddonsManagerSelectors.INSTALLED_ADDON_ITEM(addonTitle))
         mozVerify(SettingsAddonsManagerSelectors.ENABLE_OR_DISABLE_EXTENSION_TOGGLE)
         mozClick(SettingsAddonsManagerSelectors.ENABLE_OR_DISABLE_EXTENSION_TOGGLE)
-        // The "extension disabled" snackbar overlays the toolbar; wait it out before navigating back,
+        // The enabled/disabled snackbar overlays the toolbar; wait it out before navigating back,
         // mirroring the legacy waitUntilSnackbarGone.
         mozWaitUntilAbsent(BrowserPageSelectors.SNACKBAR)
         mozClick(SettingsAddonsManagerSelectors.NAVIGATE_BACK_TOOLBAR_BUTTON)
