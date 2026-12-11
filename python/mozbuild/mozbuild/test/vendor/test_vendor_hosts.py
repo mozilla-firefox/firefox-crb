@@ -7,10 +7,13 @@ import subprocess
 from unittest import mock
 
 import pytest
+import requests
 from mozunit import main
 
 from mozbuild.vendor import host_base
 from mozbuild.vendor.host_git import GitHost
+from mozbuild.vendor.host_gitlab import GitLabHost
+from mozbuild.vendor.host_googlesource import GoogleSourceHost
 
 UNAVAILABLE = (
     "fatal: unable to access 'https://gitlab.example/ogg/': "
@@ -102,6 +105,69 @@ def test_git_host_clones_again_into_an_empty_directory(tmp_path, sleeps):
     assert len(attempts) == 2
     assert (workdir / "a.c").exists()
     assert not (workdir / "leftover").exists()
+
+
+def http_responses(*responses):
+    """A fake session.get returning each (status, body) in turn."""
+    results = iter(responses)
+
+    def get(url, **kwargs):
+        response = requests.Response()
+        response.status_code, body = next(results)
+        response._content = body.encode()
+        response.url = url
+        return response
+
+    return mock.Mock(side_effect=get)
+
+
+def host(cls, url="https://code.example/videolan/dav1d"):
+    return cls({"vendoring": {"url": url}})
+
+
+COMMIT = '{"id": "abc123", "committed_date": "2026-12-03T16:15:36.000+01:00"}'
+ERROR_PAGE = "<html>Service briefly unavailable</html>"
+
+
+def test_json_retries_a_response_that_is_not_json(sleeps):
+    gitlab = host(GitLabHost)
+    gitlab.session.get = http_responses((200, ERROR_PAGE), (200, COMMIT))
+
+    assert gitlab.upstream_commit("abc123") == (
+        "abc123",
+        "2026-12-03T16:15:36.000+01:00",
+    )
+    assert gitlab.session.get.call_count == 2
+    assert [c.args[0] for c in sleeps.call_args_list] == [2]
+
+
+def test_json_gives_up_when_the_response_stays_wrong(sleeps):
+    gitlab = host(GitLabHost)
+    gitlab.session.get = http_responses(*[(200, ERROR_PAGE)] * 5)
+
+    with pytest.raises(ValueError, match="didn't return JSON: .*Service briefly"):
+        gitlab.upstream_commit("abc123")
+    assert gitlab.session.get.call_count == 5
+
+
+def test_json_does_not_retry_an_http_error(sleeps):
+    gitlab = host(GitLabHost)
+    gitlab.session.get = http_responses((404, '{"message": "404 Commit Not Found"}'))
+
+    with pytest.raises(requests.HTTPError):
+        gitlab.upstream_commit("abc123")
+    sleeps.assert_not_called()
+
+
+def test_googlesource_json_with_its_prefix(sleeps):
+    googlesource = host(GoogleSourceHost, "https://chromium.googlesource.com/angle")
+    googlesource.session.get = http_responses((
+        200,
+        ')]}\'\n{"commit": "abc123", "committer": {"time": "Tue Dec 08"}}',
+    ))
+
+    assert googlesource.upstream_commit("abc123") == ("abc123", "Tue Dec 08")
+    sleeps.assert_not_called()
 
 
 if __name__ == "__main__":
