@@ -237,8 +237,6 @@ export class PdfJsParent extends JSWindowActorParent {
         return this._reportText(aMsg);
       case "PDFJS:Parent:recordExposure":
         return this._recordExposure();
-      case "PDFJS:Parent:reportTelemetry":
-        return this._reportTelemetry(aMsg);
       case "PDFJS:Parent:mlGuess":
         return this._mlGuess(aMsg);
       case "PDFJS:Parent:setPreferences":
@@ -526,29 +524,22 @@ export class PdfJsParent extends JSWindowActorParent {
   }
 
   _updatedPreference() {
-    PdfJsTelemetry.report({
-      type: "editing",
-      data: {
-        type: "stamp",
-        action: "pdfjs.image.alt_text_edit",
-        data: {
-          ask_to_edit:
-            Services.prefs.getBoolPref("pdfjs.enableAltText", false) &&
-            Services.prefs.getBoolPref(
-              "pdfjs.enableNewAltTextWhenAddingImage",
-              false
-            ),
-          ai_generation:
-            Services.prefs.getBoolPref("pdfjs.enableAltText", false) &&
-            Services.prefs.getBoolPref("pdfjs.enableGuessAltText", false) &&
-            Services.prefs.getBoolPref(
-              "pdfjs.enableAltTextModelDownload",
-              false
-            ) &&
-            Services.prefs.getBoolPref("browser.ml.enable", false),
-        },
-      },
-    });
+    const enabled = Services.prefs.getBoolPref("pdfjs.enableAltText", false);
+    const { altTextEdit } = Glean.pdfjsImage;
+    // These labeled booleans must be set in the parent process.
+    altTextEdit.ask_to_edit.set(
+      enabled &&
+        Services.prefs.getBoolPref(
+          "pdfjs.enableNewAltTextWhenAddingImage",
+          false
+        )
+    );
+    altTextEdit.ai_generation.set(
+      enabled &&
+        Services.prefs.getBoolPref("pdfjs.enableGuessAltText", false) &&
+        Services.prefs.getBoolPref("pdfjs.enableAltTextModelDownload", false) &&
+        Services.prefs.getBoolPref("browser.ml.enable", false)
+    );
   }
 
   _setPreferences({ data }) {
@@ -586,10 +577,6 @@ export class PdfJsParent extends JSWindowActorParent {
 
   _recordExposure() {
     lazy.NimbusFeatures.pdfjs.recordExposureEvent({ once: true });
-  }
-
-  _reportTelemetry({ data }) {
-    PdfJsTelemetry.report(data);
   }
 
   async _mlGuess({ data }) {

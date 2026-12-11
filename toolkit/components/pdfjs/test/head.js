@@ -527,22 +527,43 @@ function makePDFJSHandler() {
   info("Pref action: " + handlerInfo.preferredAction);
 }
 
-async function testTelemetryEventExtra(record, expected, clear = true) {
+async function resetPdfJsTelemetry() {
   await Services.fog.testFlushAllChildren();
-  const values = record.testGetValue();
-  Assert.equal(values.length, expected.length, "Should have the length");
+  Services.fog.testResetFOG();
+}
 
-  for (let i = 0; i < expected.length; i++) {
-    const value = values[i];
-    Assert.deepEqual(
-      value?.extra ?? {},
-      expected[i],
-      `Should have the right value at index ${i}`
-    );
-  }
-  if (clear) {
-    Services.fog.testResetFOG();
-  }
+async function waitForTelemetryMetric(
+  metric,
+  message,
+  isRecorded = value => value !== undefined
+) {
+  const { value } = await TestUtils.waitForCondition(async () => {
+    await Services.fog.testFlushAllChildren();
+    const recorded = metric.testGetValue();
+    return isRecorded(recorded) && { value: recorded };
+  }, message);
+  return value;
+}
+
+async function assertTelemetryMetric(metric, expected, message) {
+  Assert.equal(
+    await waitForTelemetryMetric(metric, message, value => value === expected),
+    expected,
+    message
+  );
+}
+
+async function testTelemetryEventExtra(metric, expected) {
+  const events = await waitForTelemetryMetric(
+    metric,
+    `Waiting for ${expected.length} telemetry event(s)`,
+    values => (values?.length ?? 0) >= expected.length
+  );
+  Assert.deepEqual(
+    (events ?? []).map(({ extra }) => extra ?? {}),
+    expected,
+    "Should record the expected telemetry events"
+  );
 }
 
 function waitForPreviewVisible() {

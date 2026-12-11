@@ -42,7 +42,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PdfJsFeaturesNotification:
     "resource://pdf.js/PdfJsFeaturesNotification.sys.mjs",
   PdfJsPrint: "resource://pdf.js/PdfJsPrint.sys.mjs",
-  PdfJsTelemetryContent: "resource://pdf.js/PdfJsTelemetry.sys.mjs",
+  PdfJsTelemetry: "resource://pdf.js/PdfJsTelemetry.sys.mjs",
   PdfSandbox: "resource://pdf.js/PdfSandbox.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
@@ -771,8 +771,7 @@ class ChromeActions {
   }
 
   reportTelemetry(data) {
-    const actor = getActor(this.domWindow);
-    actor?.sendAsyncMessage("PDFJS:Parent:reportTelemetry", data);
+    lazy.PdfJsTelemetry.report(data);
   }
 
   reportText(data) {
@@ -1541,7 +1540,7 @@ PdfStreamConverter.prototype = {
       aRequest.setResponseHeader("Link", "", false);
     }
 
-    lazy.PdfJsTelemetryContent.onViewerIsUsed();
+    lazy.PdfJsTelemetry.onViewerIsUsed();
 
     // The document will be loaded via the stream converter as html,
     // but since we may have come here via a download or attachment

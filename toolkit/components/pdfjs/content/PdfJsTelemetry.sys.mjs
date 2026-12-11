@@ -13,16 +13,19 @@
  * limitations under the License.
  */
 
-export class PdfJsTelemetryContent {
+export class PdfJsTelemetry {
   static onViewerIsUsed() {
     Glean.pdfjs.used.add(1);
   }
-}
 
-export class PdfJsTelemetry {
+  static #toSnakeCase(value) {
+    return value.replaceAll(/([A-Z])/g, c => `_${c.toLowerCase()}`);
+  }
+
   static #fixKeys(data) {
+    data = { ...data };
     for (const [key, values] of Object.entries(data)) {
-      const newKey = key.replaceAll(/([A-Z])/g, c => `_${c.toLowerCase()}`);
+      const newKey = this.#toSnakeCase(key);
       if (newKey === key) {
         continue;
       }
@@ -44,10 +47,7 @@ export class PdfJsTelemetry {
       case "buttons":
       case "gv-buttons":
         {
-          const id = aData.data.id.replace(
-            /([A-Z])/g,
-            c => `_${c.toLowerCase()}`
-          );
+          const id = this.#toSnakeCase(aData.data.id);
           if (type === "buttons") {
             this.onButtons(id);
           } else {
@@ -262,10 +262,6 @@ export class PdfJsTelemetry {
         Glean.pdfjsImage.added.with_no_alt_text.add(hasNoAltText);
         break;
       }
-      case "alt_text_edit":
-        Glean.pdfjsImage.altTextEdit.ask_to_edit.set(data.ask_to_edit);
-        Glean.pdfjsImage.altTextEdit.ai_generation.set(data.ai_generation);
-        break;
     }
   }
 
@@ -314,7 +310,6 @@ export class PdfJsTelemetry {
   }
 
   static onPageOrganization({ action }) {
-    const label = action.replace(/([A-Z])/g, c => `_${c.toLowerCase()}`);
-    Glean.pdfjsOrganize.action[label].add(1);
+    Glean.pdfjsOrganize.action[this.#toSnakeCase(action)].add(1);
   }
 }

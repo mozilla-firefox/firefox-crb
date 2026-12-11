@@ -12,37 +12,29 @@ const RELATIVE_DIR = "toolkit/components/pdfjs/test/";
 const TESTROOT = "https://example.com/browser/" + RELATIVE_DIR;
 
 const sandbox = sinon.createSandbox();
-registerCleanupFunction(() => {
-  sandbox.restore();
-});
-
-const original = PdfJsTelemetry.report.bind(PdfJsTelemetry);
-const { promise: telemetryPromise, resolve } = Promise.withResolvers();
-sandbox.stub(PdfJsTelemetry, "report").callsFake(aData => {
-  const { type } = aData;
-  if (type === "taggedPDF") {
-    resolve();
-  }
-  original(aData);
-});
+registerCleanupFunction(() => sandbox.restore());
 
 // Test telemetry.
 add_task(async function test_telemetry_for_tagged_pdf() {
+  const parentReport = sandbox.spy(PdfJsTelemetry, "report");
   await BrowserTestUtils.withNewTab(
     { gBrowser, url: "about:blank" },
     async function (browser) {
-      Services.fog.testResetFOG();
-
-      await Services.fog.testFlushAllChildren();
+      await resetPdfJsTelemetry();
       Assert.equal(Glean.pdfjs.tagged.testGetValue() || 0, 0);
 
       // check that PDF is opened with internal viewer
       await waitForPdfJS(browser, TESTROOT + "file_pdfjs_tagged.pdf");
 
-      await telemetryPromise;
-
-      await Services.fog.testFlushAllChildren();
-      Assert.equal(Glean.pdfjs.tagged.testGetValue(), 1);
+      await assertTelemetryMetric(
+        Glean.pdfjs.tagged,
+        1,
+        "Should count the PDF"
+      );
+      Assert.ok(
+        !parentReport.calledWithMatch({ type: "taggedPDF" }),
+        "The viewer's process records the telemetry"
+      );
 
       await waitForPdfJSClose(browser);
     }

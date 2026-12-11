@@ -1,9 +1,6 @@
 /* Any copyright is dedicated to the Public Domain.
  * http://creativecommons.org/publicdomain/zero/1.0/ */
 
-const { PdfJsTelemetry } = ChromeUtils.importESModule(
-  "resource://pdf.js/PdfJsTelemetry.sys.mjs"
-);
 const { PdfJsParent } = ChromeUtils.importESModule(
   "resource://pdf.js/PdfJsParent.sys.mjs"
 );
@@ -17,21 +14,7 @@ const TESTROOT = "https://example.com/browser/" + RELATIVE_DIR;
 const sandbox = sinon.createSandbox();
 registerCleanupFunction(() => sandbox.restore());
 
-const original = PdfJsTelemetry.report.bind(PdfJsTelemetry);
-const resolvers = new Map();
-sandbox.stub(PdfJsTelemetry, "report").callsFake(aData => {
-  if (aData.type === "pageOrganization") {
-    resolvers.get(aData.data?.action)?.resolve();
-  }
-  original(aData);
-});
 sandbox.stub(PdfJsParent.prototype, "_saveURL");
-
-function getPromise(action) {
-  const resolver = Promise.withResolvers();
-  resolvers.set(action, resolver);
-  return resolver.promise;
-}
 
 async function selectPage(browser, index) {
   await SpecialPowers.spawn(browser, [index], async function (idx) {
@@ -81,12 +64,11 @@ async function organizerAction(browser, selector) {
   await TestUtils.waitForTick();
 }
 
-async function openOrganizePdf(browser) {
+async function openOrganizePdf(browser, extraPrefs = []) {
   await SpecialPowers.pushPrefEnv({
-    set: [["pdfjs.enableSplitMerge", true]],
+    set: [["pdfjs.enableSplitMerge", true], ...extraPrefs],
   });
-  await Services.fog.testFlushAllChildren();
-  Services.fog.testResetFOG();
+  await resetPdfJsTelemetry();
   await waitForPdfJSAllLayers(
     browser,
     TESTROOT + "file_pdfjs_numbered_pages.pdf",
@@ -124,9 +106,17 @@ add_task(async function test_page_organization_telemetry() {
     async function (browser) {
       await openOrganizePdf(browser);
 
+      const waitForPagesEdited = () =>
+        BrowserTestUtils.waitForContentEvent(
+          browser,
+          "pagesedited",
+          false,
+          null,
+          true
+        );
+
       // Test export_selected: select page 0 and click the export button.
       await selectPage(browser, 0);
-      let telemetryPromise = getPromise("exportSelected");
       const saveExtractedPromise = BrowserTestUtils.waitForContentEvent(
         browser,
         "saveextractedpages",
@@ -136,104 +126,63 @@ add_task(async function test_page_organization_telemetry() {
       );
       await organizerAction(browser, "#viewsManagerStatusActionExport");
       await saveExtractedPromise;
-      await telemetryPromise;
-      await Services.fog.testFlushAllChildren();
-      Assert.equal(
-        Glean.pdfjsOrganize.action.export_selected.testGetValue(),
+      await assertTelemetryMetric(
+        Glean.pdfjsOrganize.action.export_selected,
         1,
         "export_selected counter should be 1"
       );
 
       // Test copy: Ctrl+C on the thumbnail container with page 0 selected.
       await selectPage(browser, 0);
-      telemetryPromise = getPromise("copy");
-      let pagesEditedPromise = BrowserTestUtils.waitForContentEvent(
-        browser,
-        "pagesedited",
-        false,
-        null,
-        true
-      );
+      let pagesEditedPromise = waitForPagesEdited();
       await organizerKey(browser, "c", true);
       await pagesEditedPromise;
-      await telemetryPromise;
-      await Services.fog.testFlushAllChildren();
-      Assert.equal(
-        Glean.pdfjsOrganize.action.copy.testGetValue(),
+      await assertTelemetryMetric(
+        Glean.pdfjsOrganize.action.copy,
         1,
         "copy counter should be 1"
       );
 
       // Test paste: click the paste button that appeared after copy.
       await waitForSelector(browser, ".thumbnailPasteButton");
-      telemetryPromise = getPromise("paste");
-      pagesEditedPromise = BrowserTestUtils.waitForContentEvent(
-        browser,
-        "pagesedited",
-        false,
-        null,
-        true
-      );
+      pagesEditedPromise = waitForPagesEdited();
       await organizerAction(browser, ".thumbnailPasteButton");
       await pagesEditedPromise;
-      await telemetryPromise;
-      await Services.fog.testFlushAllChildren();
-      Assert.equal(
-        Glean.pdfjsOrganize.action.paste.testGetValue(),
+      await assertTelemetryMetric(
+        Glean.pdfjsOrganize.action.paste,
         1,
         "paste counter should be 1"
       );
 
       // There are now 3 pages. Test delete: Delete key with page 0 selected.
       await selectPage(browser, 0);
-      telemetryPromise = getPromise("delete");
-      pagesEditedPromise = BrowserTestUtils.waitForContentEvent(
-        browser,
-        "pagesedited",
-        false,
-        null,
-        true
-      );
+      pagesEditedPromise = waitForPagesEdited();
       await organizerKey(browser, "Delete");
       await pagesEditedPromise;
-      await telemetryPromise;
-      await Services.fog.testFlushAllChildren();
-      Assert.equal(
-        Glean.pdfjsOrganize.action.delete.testGetValue(),
+      await assertTelemetryMetric(
+        Glean.pdfjsOrganize.action.delete,
         1,
         "delete counter should be 1"
       );
 
       // Test save: the PDF now has structural changes (paste + delete) so
       // downloadOrSave takes the page-organization save path.
-      telemetryPromise = getPromise("save");
       await SpecialPowers.spawn(browser, [], function () {
         content.wrappedJSObject.PDFViewerApplication.downloadOrSave();
       });
-      await telemetryPromise;
-      await Services.fog.testFlushAllChildren();
-      Assert.equal(
-        Glean.pdfjsOrganize.action.save.testGetValue(),
+      await assertTelemetryMetric(
+        Glean.pdfjsOrganize.action.save,
         1,
         "save counter should be 1"
       );
 
       // There are now 2 pages. Test cut: Ctrl+X with page 0 selected.
       await selectPage(browser, 0);
-      telemetryPromise = getPromise("cut");
-      pagesEditedPromise = BrowserTestUtils.waitForContentEvent(
-        browser,
-        "pagesedited",
-        false,
-        null,
-        true
-      );
+      pagesEditedPromise = waitForPagesEdited();
       await organizerKey(browser, "x", true);
       await pagesEditedPromise;
-      await telemetryPromise;
-      await Services.fog.testFlushAllChildren();
-      Assert.equal(
-        Glean.pdfjsOrganize.action.cut.testGetValue(),
+      await assertTelemetryMetric(
+        Glean.pdfjsOrganize.action.cut,
         1,
         "cut counter should be 1"
       );
@@ -250,39 +199,8 @@ add_task(async function test_page_organization_merge_telemetry() {
   await BrowserTestUtils.withNewTab(
     { gBrowser, url: "about:blank" },
     async function (browser) {
-      await SpecialPowers.pushPrefEnv({
-        set: [
-          ["pdfjs.enableMerge", true],
-          ["pdfjs.enableSplitMerge", true],
-        ],
-      });
-      await Services.fog.testFlushAllChildren();
-      Services.fog.testResetFOG();
-      await waitForPdfJSAllLayers(
-        browser,
-        TESTROOT + "file_pdfjs_numbered_pages.pdf",
-        [
-          [
-            "annotationEditorLayer",
-            "annotationLayer",
-            "textLayer",
-            "canvasWrapper",
-          ],
-          [
-            "annotationEditorLayer",
-            "annotationLayer",
-            "textLayer",
-            "canvasWrapper",
-          ],
-        ]
-      );
-      await click(browser, "#viewsManagerToggleButton");
-      await waitForSelector(
-        browser,
-        "#thumbnailsView .thumbnail input[type=checkbox]"
-      );
+      await openOrganizePdf(browser, [["pdfjs.enableMerge", true]]);
 
-      const telemetryPromise = getPromise("merge");
       await SpecialPowers.spawn(browser, [], function () {
         const obj = Cu.cloneInto(
           {
@@ -299,10 +217,8 @@ add_task(async function test_page_organization_merge_telemetry() {
           obj
         );
       });
-      await telemetryPromise;
-      await Services.fog.testFlushAllChildren();
-      Assert.equal(
-        Glean.pdfjsOrganize.action.merge.testGetValue(),
+      await assertTelemetryMetric(
+        Glean.pdfjsOrganize.action.merge,
         1,
         "merge counter should be 1"
       );

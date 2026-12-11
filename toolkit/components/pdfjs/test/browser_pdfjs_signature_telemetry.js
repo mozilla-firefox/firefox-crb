@@ -1,13 +1,6 @@
 /* Any copyright is dedicated to the Public Domain.
  * http://creativecommons.org/publicdomain/zero/1.0/ */
 
-const { PdfJsTelemetry } = ChromeUtils.importESModule(
-  "resource://pdf.js/PdfJsTelemetry.sys.mjs"
-);
-const { sinon } = ChromeUtils.importESModule(
-  "resource://testing-common/Sinon.sys.mjs"
-);
-
 const RELATIVE_DIR = "toolkit/components/pdfjs/test/";
 const TESTROOT = "https://example.com/browser/" + RELATIVE_DIR;
 
@@ -30,30 +23,6 @@ add_setup(async function () {
   });
 });
 
-const sandbox = sinon.createSandbox();
-registerCleanupFunction(() => {
-  sandbox.restore();
-});
-
-const original = PdfJsTelemetry.report.bind(PdfJsTelemetry);
-const resolvers = new Map();
-sandbox.stub(PdfJsTelemetry, "report").callsFake(aData => {
-  const { data } = aData;
-  if (!data) {
-    return;
-  }
-  const { action } = data;
-  const name = action ? action.split(".").pop() : data.type;
-  resolvers.get(name)?.resolve();
-  original(aData);
-});
-const getPromise = name => {
-  const resolver = Promise.withResolvers();
-  resolvers.set(name, resolver);
-  return resolver.promise;
-};
-let telemetryPromise;
-
 async function enableSignature(browser) {
   await SpecialPowers.pushPrefEnv({
     set: [
@@ -62,8 +31,7 @@ async function enableSignature(browser) {
     ],
   });
 
-  await Services.fog.testFlushAllChildren();
-  Services.fog.testResetFOG();
+  await resetPdfJsTelemetry();
 
   await waitForPdfJSAllLayers(browser, TESTROOT + "file_empty_test.pdf", [
     ["annotationEditorLayer", "annotationLayer", "textLayer", "canvasWrapper"],
@@ -111,26 +79,27 @@ add_task(async function test_telemetry_clear_signature() {
     async function (browser) {
       await enableSignature(browser);
 
-      telemetryPromise = getPromise("added");
       await clickOn(browser, "#editorSignatureAddSignature");
       await waitForSelector(browser, "#addSignatureDialog");
 
-      await telemetryPromise;
-      await Services.fog.testFlushAllChildren();
-      let value = Glean.pdfjs.editing.signature.testGetValue();
-      Assert.equal(value, 1, "Should have a signature added");
+      await assertTelemetryMetric(
+        Glean.pdfjs.editing.signature,
+        1,
+        "Should have a signature added"
+      );
 
       // Test the type panel.
 
       await clickOn(browser, "#addSignatureTypeInput");
       await write(browser, "Test");
 
-      telemetryPromise = getPromise("clear");
       await clickOn(browser, "#clearSignatureButton");
 
-      await Services.fog.testFlushAllChildren();
-      value = Glean.pdfjsSignature.clear.type.testGetValue();
-      Assert.equal(value, 1, "A typed signature should be cleared");
+      await assertTelemetryMetric(
+        Glean.pdfjsSignature.clear.type,
+        1,
+        "A typed signature should be cleared"
+      );
 
       // Test the draw panel.
 
@@ -138,12 +107,13 @@ add_task(async function test_telemetry_clear_signature() {
       await clickOn(browser, "#addSignatureDraw");
       await waitForSelector(browser, `#addSignatureDraw > path:not([d=""])`);
 
-      telemetryPromise = getPromise("clear");
       await clickOn(browser, "#clearSignatureButton");
 
-      await Services.fog.testFlushAllChildren();
-      value = Glean.pdfjsSignature.clear.type.testGetValue();
-      Assert.equal(value, 1, "A drawn signature should be cleared");
+      await assertTelemetryMetric(
+        Glean.pdfjsSignature.clear.draw,
+        1,
+        "A drawn signature should be cleared"
+      );
 
       // Test the image panel.
 
@@ -151,12 +121,13 @@ add_task(async function test_telemetry_clear_signature() {
       await clickOn(browser, "#addSignatureImageBrowse");
       await waitForSelector(browser, `#addSignatureImage > path:not([d=""])`);
 
-      telemetryPromise = getPromise("clear");
       await clickOn(browser, "#clearSignatureButton");
 
-      await Services.fog.testFlushAllChildren();
-      value = Glean.pdfjsSignature.clear.type.testGetValue();
-      Assert.equal(value, 1, "A drawn signature should be cleared");
+      await assertTelemetryMetric(
+        Glean.pdfjsSignature.clear.image,
+        1,
+        "An image signature should be cleared"
+      );
 
       await clickOn(browser, "#addSignatureCancelButton");
 
@@ -180,75 +151,59 @@ add_task(async function test_telemetry_create_and_delete() {
       await clickOn(browser, "#addSignatureTypeInput");
       await write(browser, "Test abc");
 
-      telemetryPromise = getPromise("created");
       await clickOn(browser, "#addSignatureAddButton");
-      await telemetryPromise;
-      await testTelemetryEventExtra(
-        Glean.pdfjsSignature.created,
-        [
-          {
-            type: "type",
-            saved: "true",
-            saved_count: "1",
-            description_changed: "false",
-          },
-        ],
-        false
-      );
+      await testTelemetryEventExtra(Glean.pdfjsSignature.created, [
+        {
+          type: "type",
+          saved: "true",
+          saved_count: "1",
+          description_changed: "false",
+        },
+      ]);
 
-      Services.fog.testResetFOG();
+      const savedSignature = {
+        has_been_saved: "true",
+        has_description: "true",
+      };
+      await testTelemetryEventExtra(Glean.pdfjsSignature.inserted, [
+        savedSignature,
+      ]);
 
-      telemetryPromise = getPromise("inserted");
       await clickOn(browser, "button.toolbarAddSignatureButton");
-      await telemetryPromise;
-      await testTelemetryEventExtra(
-        Glean.pdfjsSignature.inserted,
-        [
-          {
-            has_been_saved: "true",
-            has_description: "true",
-          },
-        ],
-        false
-      );
-
-      Services.fog.testResetFOG();
+      await testTelemetryEventExtra(Glean.pdfjsSignature.inserted, [
+        savedSignature,
+        savedSignature,
+      ]);
 
       // Test adding a drawn signature.
 
       await clickOn(browser, "#editorSignatureAddSignature");
       await waitForSelector(browser, "#addSignatureDialog");
 
+      await resetPdfJsTelemetry();
       await clickOn(browser, "#addSignatureDrawButton");
       await clickOn(browser, "#addSignatureDraw");
       await waitForSelector(browser, `#addSignatureDraw > path:not([d=""])`);
       await clickOn(browser, "#addSignatureDescription > input");
       await write(browser, "Changed description");
 
-      telemetryPromise = getPromise("created");
       await clickOn(browser, "#addSignatureAddButton");
 
-      await telemetryPromise;
-      await testTelemetryEventExtra(
-        Glean.pdfjsSignature.created,
-        [
-          {
-            type: "draw",
-            saved: "true",
-            saved_count: "2",
-            description_changed: "true",
-          },
-        ],
-        false
-      );
-
-      Services.fog.testResetFOG();
+      await testTelemetryEventExtra(Glean.pdfjsSignature.created, [
+        {
+          type: "draw",
+          saved: "true",
+          saved_count: "2",
+          description_changed: "true",
+        },
+      ]);
 
       // Test adding a signature from an image.
 
       await clickOn(browser, "#editorSignatureAddSignature");
       await waitForSelector(browser, "#addSignatureDialog");
 
+      await resetPdfJsTelemetry();
       await clickOn(browser, "#addSignatureImageButton");
       await clickOn(browser, "#addSignatureImageBrowse");
       await waitForSelector(browser, `#addSignatureImage > path:not([d=""])`);
@@ -258,41 +213,27 @@ add_task(async function test_telemetry_create_and_delete() {
       );
       await clickOn(browser, "#addSignatureSaveCheckbox");
 
-      telemetryPromise = getPromise("created");
       await clickOn(browser, "#addSignatureAddButton");
-      await telemetryPromise;
-      await testTelemetryEventExtra(
-        Glean.pdfjsSignature.created,
-        [
-          {
-            type: "image",
-            saved: "false",
-            saved_count: "2",
-            description_changed: "false",
-          },
-        ],
-        false
-      );
-
-      Services.fog.testResetFOG();
+      await testTelemetryEventExtra(Glean.pdfjsSignature.created, [
+        {
+          type: "image",
+          saved: "false",
+          saved_count: "2",
+          description_changed: "false",
+        },
+      ]);
 
       // Test deleting a saved signature.
 
-      telemetryPromise = getPromise("delete_saved");
       await clickOn(
         browser,
         ".toolbarAddSignatureButtonContainer > button.deleteButton"
       );
-      await telemetryPromise;
-      await testTelemetryEventExtra(
-        Glean.pdfjsSignature.deleteSaved,
-        [
-          {
-            saved_count: "1",
-          },
-        ],
-        false
-      );
+      await testTelemetryEventExtra(Glean.pdfjsSignature.deleteSaved, [
+        {
+          saved_count: "1",
+        },
+      ]);
 
       await waitForPdfJSClose(browser);
       await SpecialPowers.popPrefEnv();
@@ -314,24 +255,17 @@ add_task(async function test_telemetry_print() {
       await clickOn(browser, "#addSignatureAddButton");
       await waitForSelector(browser, ".signatureEditor .editDescription");
 
-      Services.fog.testResetFOG();
-      telemetryPromise = getPromise("print");
       await clickOn(browser, "#printButton");
 
       await waitForPreviewVisible();
       await closePreview();
 
-      await telemetryPromise;
-      await testTelemetryEventExtra(
-        Glean.pdfjsSignature.added,
-        [
-          {
-            has_alt_text: "1",
-            has_no_alt_text: "0",
-          },
-        ],
-        false
-      );
+      await testTelemetryEventExtra(Glean.pdfjsSignature.added, [
+        {
+          has_alt_text: "1",
+          has_no_alt_text: "0",
+        },
+      ]);
 
       await waitForPdfJSClose(browser);
       await SpecialPowers.popPrefEnv();
@@ -339,7 +273,7 @@ add_task(async function test_telemetry_print() {
   );
 });
 
-add_task(async function test_telemetry_edit_dscription() {
+add_task(async function test_telemetry_edit_description() {
   await BrowserTestUtils.withNewTab(
     { gBrowser, url: "about:blank" },
     async function (browser) {
@@ -355,26 +289,26 @@ add_task(async function test_telemetry_edit_dscription() {
       await clickOn(browser, "button.editDescription");
       await waitForSelector(browser, "#editSignatureDescriptionDialog");
 
-      Services.fog.testResetFOG();
-      telemetryPromise = getPromise("edit_description");
       await clickOn(browser, "#editSignatureCancelButton");
 
-      await telemetryPromise;
-      let value = Glean.pdfjsSignature.editDescription.unsaved.testGetValue();
-      Assert.equal(value, 1, "Should have an unsaved description");
+      await assertTelemetryMetric(
+        Glean.pdfjsSignature.editDescription.unsaved,
+        1,
+        "Should have an unsaved description"
+      );
 
       await clickOn(browser, "button.editDescription");
       await waitForSelector(browser, "#editSignatureDescriptionDialog");
       await clickOn(browser, "#editSignatureDescription");
       await write(browser, "Changed description");
 
-      Services.fog.testResetFOG();
-      telemetryPromise = getPromise("edit_description");
       await clickOn(browser, "#editSignatureUpdateButton");
 
-      await telemetryPromise;
-      value = Glean.pdfjsSignature.editDescription.saved.testGetValue();
-      Assert.equal(value, 1, "Should have a saved description");
+      await assertTelemetryMetric(
+        Glean.pdfjsSignature.editDescription.saved,
+        1,
+        "Should have a saved description"
+      );
 
       await waitForPdfJSClose(browser);
       await SpecialPowers.popPrefEnv();
