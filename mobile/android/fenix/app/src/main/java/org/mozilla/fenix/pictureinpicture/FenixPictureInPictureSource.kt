@@ -9,5 +9,8 @@ import mozilla.components.browser.state.state.PictureInPictureSource
 /** Where a picture-in-picture window request comes from. */
 enum class FenixPictureInPictureSource(override val sourceName: String) : PictureInPictureSource {
     /** The address bar button, showing the window in [PictureInPictureActivity]. */
-    AddressBar("address_bar")
+    AddressBar("address_bar"),
+
+    /** A fullscreen video the user left the browser from, showing the window over the browser. */
+    FullScreen("fullscreen"),
 }

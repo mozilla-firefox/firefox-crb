@@ -34,6 +34,10 @@
         app:popUpToInclusive="false" />
 
     <action
+        android:id="@+id/action_global_pictureInPictureFragment"
+        app:destination="@id/pictureInPictureFragment" />
+
+    <action
         android:id="@+id/action_global_tabGroupFlowFragment"
         app:destination="@id/tabGroupFlowFragment" />
 
@@ -407,6 +411,10 @@
             android:name="phoneFeature"
             app:argType="org.mozilla.fenix.settings.PhoneFeature" />
     </fragment>
+
+    <fragment
+        android:id="@+id/pictureInPictureFragment"
+        android:name="org.mozilla.fenix.pictureinpicture.PictureInPictureFragment" />
 
     <fragment
         android:id="@+id/browserFragment"
