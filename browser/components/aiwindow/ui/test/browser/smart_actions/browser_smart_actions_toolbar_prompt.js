@@ -14,6 +14,8 @@ SearchTestUtils.init(this);
 const { SearchService } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/search/SearchService.sys.mjs"
 );
+
+const SKIP_PREF = "browser.smartwindow.actionsToolbar.skipPlaceholders";
 const RECIPE_URL =
   getRootDirectory(gTestPath).replace(
     "chrome://mochitests/content",
@@ -53,6 +55,8 @@ let promptPushed = false;
 
 describe("Smart actions toolbar prompt", () => {
   const page = useToolbarWindow();
+  // Reads every part, including the page text the default leaves out.
+  usePrefs({ set: [[SKIP_PREF, ""]] });
 
   beforeEach(async () => {
     await loadInTab(page.tab, RECIPE_URL);
@@ -340,5 +344,28 @@ describe("Smart actions toolbar prompt", () => {
       "Has the local time and its timezone, and drops the empty open tabs section"
     );
     Assert.ok(getText.notCalled, "Doesn't read the page text");
+  });
+
+  describe("with the default placeholders left out", () => {
+    usePrefs({ clear: [[SKIP_PREF]] });
+
+    it("sends what the page declares but not its text or links", async () => {
+      const getText = sandbox.spy(PageExtractorParent.prototype, "getText");
+      await loadInTab(page.tab, kindUrl("recipe"));
+
+      const { content } = await capturePrompt(page, null);
+
+      Assert.ok(!content.includes("<page>"), "Leaves out the page text");
+      Assert.ok(
+        !content.includes("Section links"),
+        "Leaves out the section links"
+      );
+      Assert.ok(content.includes('"@type":"Recipe"'), "Has the metadata");
+      Assert.ok(
+        !content.includes("- jump:"),
+        "Offers no jumps without a link or text to jump to"
+      );
+      Assert.ok(getText.notCalled, "Doesn't read the page text");
+    });
   });
 });
