@@ -104,6 +104,7 @@
     --button-background-color-toolbar-hover: var(--toolbarbutton-background-color-hover);
     --button-background-color-toolbar-active: var(--toolbarbutton-background-color-active);
     --button-background-color-toolbar-disabled: var(--toolbarbutton-background-color-disabled);
+    /* nativeTheme picks up a lightweight theme's button_background_active */
     --button-background-color-toolbar-selected: var(--button-background-color-ghost-active);
     --button-badge-background-color: var(--color-accent-attention);
     --button-badge-size: 6px;

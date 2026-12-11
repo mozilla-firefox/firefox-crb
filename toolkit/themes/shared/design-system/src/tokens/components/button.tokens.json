@@ -235,7 +235,11 @@
           "value": "{toolbarbutton.background.color.disabled}"
         },
         "selected": {
-          "value": "{button.background.color.ghost.active}"
+          "comment": "nativeTheme picks up a lightweight theme's button_background_active",
+          "value": {
+            "default": "{button.background.color.ghost.active}",
+            "nativeTheme": "{toolbarbutton.background.color.active}"
+          }
         }
       }
     }
