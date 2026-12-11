@@ -208,6 +208,9 @@ add_task(async function test_offline_records_offline() {
   let creating = WidgetCreator.create({ prompt: PROMPT });
   let { reject } = await captureRequest();
   Services.io.offline = true;
+  registerCleanupFunction(() => {
+    Services.io.offline = false;
+  });
   reject(new TypeError("NetworkError when attempting to fetch resource."));
   await Assert.rejects(creating, error => error.code == "offline", "Offline");
   Services.io.offline = false;
