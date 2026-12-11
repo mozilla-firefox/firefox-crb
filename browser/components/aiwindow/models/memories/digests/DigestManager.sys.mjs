@@ -10,10 +10,14 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
   AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
+  AITAB_PAGE_TYPES:
+    "moz-src:///browser/components/aiwindow/ui/modules/AITabPageTypes.sys.mjs",
   AuthProvider:
     "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs",
   buildConversation:
     "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
+  ChatConversation:
+    "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs",
   DIGEST_EXCLUDED_DOMAINS:
     "moz-src:///browser/components/aiwindow/models/memories/digests/DigestConstants.sys.mjs",
   DIGEST_LOOKBACK_MS:
@@ -61,6 +65,8 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/openAIEngine.sys.mjs",
   parseAndExtractJSON:
     "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
+  persistAITabPage:
+    "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs",
   renderPrompt: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
   resolveUrlsForMemories:
     "moz-src:///browser/components/aiwindow/models/memories/MemoriesHistorySource.sys.mjs",
@@ -92,6 +98,8 @@ const MAX_NUM_SEARCH_RESULTS_PER_DIGEST = 10;
 const MAX_NUM_DOMAIN_RESULTS_PER_DIGEST = 6;
 // Max number of domain results from one site placed before open web results.
 const MAX_NUM_DOMAIN_RESULTS_PER_SITE = 3;
+// Max number of report pages kept per digest; older pages are deleted.
+const MAX_NUM_REPORTS_PER_DIGEST = 30;
 
 // Digest failed LLM call retry params
 const DIGEST_SUGGESTION_MAX_ATTEMPTS = 3;
@@ -628,6 +636,115 @@ export const DigestManager = {
       `Recent content for a report about: ${digest.title.trim()}`,
       `Scope of the report, which decides what content to find: ${digest.description.trim()}`,
     ].join("\n");
+  },
+
+  /**
+   * Pull new content for a digest and generate its report.
+   *
+   * A pull with no content still counts as a run, so the digest is not run
+   * again before its next scheduled time. Each report's page is added to the
+   * digest's ai_tab_slug, which keeps the
+   * {@link MAX_NUM_REPORTS_PER_DIGEST} newest; older pages are deleted.
+   *
+   * @param {string} id - Digest ID
+   * @returns {Promise<object|null>} The stored page (see persistAITabPage),
+   *   or null if no digest has that id, no content was found, or the report
+   *   could not be generated.
+   * @throws {Error} Errors from {@link DigestManager._fetchDigestContent}.
+   */
+  async generateDigestReport(id) {
+    const digest = await this.getDigestById(id);
+    if (!digest) {
+      return null;
+    }
+
+    // Taken before the search, so the next run's search covers anything
+    // published while this one ran
+    const lastRunTime = Date.now();
+    const runUpdates = {
+      last_run_time: lastRunTime,
+      next_run_time:
+        digest.status === lazy.DIGEST_STATUS.ENABLED && digest.schedule
+          ? this.computeNextRunTime(digest.schedule, lastRunTime)
+          : null,
+    };
+    const results = await this._fetchDigestContent(digest);
+    if (!results.length) {
+      lazy.console.debug(`No new content for digest report with id ${id}`);
+      await lazy.DigestStore.updateDigest(id, runUpdates);
+      return null;
+    }
+
+    const page = await this._createDigestReportAITab(digest, results);
+    if (!page) {
+      return null;
+    }
+
+    const aiTabSlugs = [
+      ...digest.ai_tab_slug,
+      { slug: page.slug, ran_at: lastRunTime },
+    ];
+    const keptAITabSlugs = aiTabSlugs.slice(-MAX_NUM_REPORTS_PER_DIGEST);
+    await lazy.DigestStore.updateDigest(id, {
+      ...runUpdates,
+      ai_tab_slug: keptAITabSlugs,
+      unread: true,
+    });
+
+    for (const { slug } of aiTabSlugs.slice(0, -keptAITabSlugs.length)) {
+      try {
+        await lazy.AITab.deletePage(slug);
+      } catch (error) {
+        lazy.console.error("Could not delete an old digest report", error);
+      }
+    }
+    return page;
+  },
+
+  /**
+   * Generate a digest report from search results and store it as an AI tab
+   * page.
+   *
+   * @param {Digest} digest
+   * @param {SearchResult[]} results - From
+   *   {@link DigestManager._fetchDigestContent}.
+   * @returns {Promise<object|null>} The stored page, or null if generation
+   *   failed.
+   */
+  async _createDigestReportAITab(digest, results) {
+    const conversation = new lazy.ChatConversation({});
+
+    // Add source content URLs to the appropriate conversation ledgers
+    const urls = results.map(result => result.url);
+    conversation.addSeenUrls(urls);
+    conversation.addSerpUrlsForAnonymousFetch(urls);
+    conversation.securityProperties.setUntrustedInput();
+    conversation.securityProperties.commit();
+
+    // Generate the AI Tab
+    // Note, the Digest page type uses the Digest system prompt instructions addendum.
+    // This does not use vanilla AI Tab prompts.
+    const result = await lazy.AITab.generateAITab(
+      {
+        rawContent: results
+          .map(({ title, url, snippet }) => `${title}\n${url}\n${snippet}`)
+          .join("\n\n"),
+        focus: digest.description,
+        pageType: lazy.AITAB_PAGE_TYPES.DIGEST,
+        howInitiated: "digest",
+      },
+      conversation
+    );
+    if (result.error) {
+      lazy.console.error(
+        "Digest report generation failed",
+        result.code,
+        result.error
+      );
+      return null;
+    }
+
+    return lazy.persistAITabPage(result, conversation, false);
   },
 
   /**
