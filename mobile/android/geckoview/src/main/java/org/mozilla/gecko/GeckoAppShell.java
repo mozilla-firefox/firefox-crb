@@ -780,11 +780,12 @@ public class GeckoAppShell {
     ensureConnectivityManager();
     try {
       final NetworkInfo info = sConnectivityManager.getActiveNetworkInfo();
-      if (info == null || !info.isConnected()) return false;
+      final boolean isUp = info != null && info.isConnected();
+      GeckoNetworkManager.getInstance().onLinkStatusQueried(getApplicationContext(), isUp);
+      return isUp;
     } catch (final SecurityException se) {
       return false;
     }
-    return true;
   }
 
   @WrapForJNI(calledFrom = "gecko")

@@ -58,7 +58,7 @@ public class GeckoNetworkManager extends BroadcastReceiver {
   // See context handling notes in handleManagerEvent, and Bug 1277333.
   private Context mContext;
 
-  public static void destroy() {
+  public static synchronized void destroy() {
     if (instance != null) {
       instance.onDestroy();
       instance = null;
@@ -81,8 +81,9 @@ public class GeckoNetworkManager extends BroadcastReceiver {
   }
 
   // Whether the current default network uses a private DNS (DNS-over-TLS) resolver. Updated from
-  // NetworkCallback#onLinkPropertiesChanged and read from the Gecko thread, hence volatile.
-  private static volatile boolean sIsPrivateDnsActive = false;
+  // NetworkCallback#onLinkPropertiesChanged and read from the Gecko thread. Null until the first
+  // update or read, so that the first update is only a change if Gecko has read a different value.
+  private static Boolean sIsPrivateDnsActive;
 
   private ConnectivityManager.NetworkCallback mNetworkCallback;
 
@@ -100,7 +101,9 @@ public class GeckoNetworkManager extends BroadcastReceiver {
     handleManagerEvent(ManagerEvent.stop);
   }
 
-  public static GeckoNetworkManager getInstance() {
+  // Synchronized because this is called from both the UI thread and the Gecko thread, which could
+  // otherwise each create an instance.
+  public static synchronized GeckoNetworkManager getInstance() {
     if (instance == null) {
       instance = new GeckoNetworkManager();
     }
@@ -179,6 +182,21 @@ public class GeckoNetworkManager extends BroadcastReceiver {
           String[].class,
           exclusionList);
     }
+  }
+
+  /**
+   * Called when Gecko queries the link status itself instead of waiting for a notification, which
+   * it does on startup. The network state at that point is what later changes are reported against.
+   *
+   * @param isUp The link status that Gecko is being given.
+   */
+  /* package */ synchronized void onLinkStatusQueried(final Context context, final boolean isUp) {
+    if (mPreviousNetworkStatus != NetworkStatus.UNKNOWN) {
+      return;
+    }
+    updateNetworkStateAndConnectionType(context);
+    sendNetworkStateToListeners(context);
+    mPreviousNetworkStatus = isUp ? NetworkStatus.UP : NetworkStatus.DOWN;
   }
 
   public void start(final Context context) {
@@ -406,7 +424,10 @@ public class GeckoNetworkManager extends BroadcastReceiver {
    * instance while the private DNS server name is being resolved).
    */
   @WrapForJNI(calledFrom = "gecko")
-  private static boolean isPrivateDnsActive() {
+  private static synchronized boolean isPrivateDnsActive() {
+    if (sIsPrivateDnsActive == null) {
+      sIsPrivateDnsActive = false;
+    }
     return sIsPrivateDnsActive;
   }
 
@@ -437,6 +458,13 @@ public class GeckoNetworkManager extends BroadcastReceiver {
       }
     }
 
+    // The first known network status is not a change. Gecko queries the initial status itself, and
+    // reporting it as a link status change would close the connections opened since startup.
+    if (mPreviousNetworkStatus == NetworkStatus.UNKNOWN) {
+      mPreviousNetworkStatus = mCurrentNetworkStatus;
+      return;
+    }
+
     // If neither network status nor network configuration changed, do nothing.
     if (mCurrentNetworkStatus == mPreviousNetworkStatus && !connectionTypeOrSubtypeChanged) {
       return;
@@ -452,6 +480,10 @@ public class GeckoNetworkManager extends BroadcastReceiver {
       status = mCurrentNetworkStatus.value;
     }
 
+    notifyStatusChanged(status);
+  }
+
+  /* package */ void notifyStatusChanged(final String status) {
     if (GeckoThread.isRunning()) {
       onStatusChanged(status);
     } else {
@@ -539,16 +571,13 @@ public class GeckoNetworkManager extends BroadcastReceiver {
    * heuristics (such as DoH autoselect) are re-evaluated.
    */
   private void updatePrivateDnsState(final boolean isActive) {
-    if (isActive == sIsPrivateDnsActive) {
-      return;
+    final Boolean wasActive;
+    synchronized (GeckoNetworkManager.class) {
+      wasActive = sIsPrivateDnsActive;
+      sIsPrivateDnsActive = isActive;
     }
-    sIsPrivateDnsActive = isActive;
-
-    if (GeckoThread.isRunning()) {
-      onStatusChanged(LINK_DATA_CHANGED);
-    } else {
-      GeckoThread.queueNativeCall(
-          GeckoNetworkManager.class, "onStatusChanged", String.class, LINK_DATA_CHANGED);
+    if (wasActive != null && wasActive != isActive) {
+      notifyStatusChanged(LINK_DATA_CHANGED);
     }
   }
 
