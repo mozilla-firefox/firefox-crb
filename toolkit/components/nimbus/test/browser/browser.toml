@@ -11,6 +11,8 @@ skip-if = [
   "appname == 'thunderbird'",
 ]
 
+["browser_RemoteSettingsExperimentLoader_updateRecipes.js"]
+
 ["browser_SharedDataMap.js"]
 
 ["browser_about_config_pref_change.js"]
