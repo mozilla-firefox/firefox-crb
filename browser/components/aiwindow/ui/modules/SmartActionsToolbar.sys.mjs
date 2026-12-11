@@ -20,9 +20,10 @@ import {
   dependsOnOtherTabs,
   localActions,
 } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsLocal.sys.mjs";
+import { pageInfo } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsPageInfo.sys.mjs";
 
 /**
- * @import { Suggestion, SuggestionRequests } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs"
+ * @import { Suggestion, SuggestionRequest, SuggestionRequests } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs"
  * @import { ToolbarAction } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsCatalog.sys.mjs"
  */
 
@@ -35,6 +36,8 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/ConversationSuggestions.sys.mjs",
   generateFromPrompt:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
+  SmartActionsMenu:
+    "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsMenu.sys.mjs",
   SuggestionRequests:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
   console: () =>
@@ -62,6 +65,12 @@ const lazy = XPCOMUtils.declareLazy({
   // How long a new page stays before asking on its own, so pages left right
   // away don't ask.
   refreshDelayMs: { pref: "browser.smartwindow.actionsToolbar.refreshDelayMs" },
+  // Off shows only the model's suggestions, which then can offer the features
+  // local actions would.
+  showLocalActions: {
+    pref: "browser.smartwindow.actionsToolbar.localActions",
+    onUpdate: forgetSuggestions,
+  },
   // Comma-separated placeholders the prompt leaves empty.
   skipPlaceholders: {
     pref: "browser.smartwindow.actionsToolbar.skipPlaceholders",
@@ -192,6 +201,15 @@ function redrawWindow(browser) {
 }
 
 /**
+ * @param {MozBrowser} browser
+ * @returns {ToolbarAction[]} The local actions for the browser's page, unless
+ *   they're turned off.
+ */
+function shownLocalActions(browser) {
+  return lazy.showLocalActions ? localActions(browser, redrawWindow) : [];
+}
+
+/**
  * @param {ChromeWindow} win
  * @returns {boolean} Whether the toolbar could show in this window. Consent
  *   is checked per page instead, since granting it doesn't call update.
@@ -231,10 +249,11 @@ function contextKey(browser) {
 /**
  * @param {MozTabbrowserTab} tab - The tab whose page to ask about.
  * @param {AbortSignal} signal
+ * @param {SuggestionRequest} request - Records what was sent and answered.
  * @returns {Promise<Suggestion[]>}
  */
-async function requestSuggestions(tab, signal) {
-  const local = localActions(tab.linkedBrowser, redrawWindow);
+async function requestSuggestions(tab, signal, request) {
+  const local = shownLocalActions(tab.linkedBrowser);
   return lazy.prompt
     ? await lazy.generateFromPrompt(
         tab,
@@ -242,7 +261,8 @@ async function requestSuggestions(tab, signal) {
         suggestionTypes(tab.documentGlobal, local),
         suggestionCount(local),
         signal,
-        new Set(lazy.skipPlaceholders.split(",").map(key => key.trim()))
+        new Set(lazy.skipPlaceholders.split(",").map(key => key.trim())),
+        request
       )
     : (
         await lazy.generateConversationStartersSidebar(
@@ -281,13 +301,20 @@ function suggest(state, tab, delayMs = 0) {
   state.requests.ask(
     contextKey(tab.linkedBrowser),
     tab,
-    signal =>
-      requestSuggestions(tab, signal).catch(error => {
+    async (signal, request) => {
+      request.settings = { skipPlaceholders: lazy.skipPlaceholders };
+      const start = ChromeUtils.now();
+      try {
+        return await requestSuggestions(tab, signal, request);
+      } catch (error) {
         if (!signal.aborted) {
           lazy.console.error("Failed to suggest smart actions:", error);
         }
         throw error;
-      }),
+      } finally {
+        request.durationMs = Math.round(ChromeUtils.now() - start);
+      }
+    },
     delayMs
   );
   SmartActionsToolbar.update(win);
@@ -314,9 +341,15 @@ function suggestionActions(state, local) {
   const loading = !!request?.loading;
   if (suggestions?.length) {
     // Built for the page shown now, so the title has had time to load.
-    return suggestions.map(({ type, label, detail }) =>
-      ACTION_TYPES[type].build(win, label, detail?.trim() || label)
-    );
+    return suggestions.map(suggestion => ({
+      ...ACTION_TYPES[suggestion.type].build(
+        win,
+        suggestion.label,
+        suggestion.detail?.trim() || suggestion.label
+      ),
+      source: "model",
+      suggestion,
+    }));
   }
   let l10nId = "suggestions-bar-suggest";
   if (loading) {
@@ -444,14 +477,19 @@ export const SmartActionsToolbar = {
   },
 
   /**
-   * Adds the toolbar's items to the toolbar menu. It has none yet. Items with
-   * a toolbarId attribute are removed when the menu opens again.
+   * Adds the toolbar's items to the toolbar menu: its experimental items,
+   * when the menu opens on the toolbar. Items with a toolbarId attribute are
+   * removed when the menu opens again.
    *
-   * @param {XULPopupElement} _popup - The toolbar menu, or another menu
+   * @param {XULPopupElement} popup - The toolbar menu, or another menu
    *   listing the toolbars.
    * @param {Element} _before - The item the toolbars' items go before.
    */
-  fillToolbarMenu(_popup, _before) {},
+  fillToolbarMenu(popup, _before) {
+    if (popup.triggerNode?.closest(`#${TOOLBAR_ID}`)) {
+      lazy.SmartActionsMenu.addExperimentalItems(popup);
+    }
+  },
 
   updateAll() {
     for (const win of ChromeUtils.nondeterministicGetWeakMapKeys(
@@ -506,8 +544,59 @@ export const SmartActionsToolbar = {
       }
       return;
     }
-    const local = localActions(browser, redrawWindow);
+    const local = shownLocalActions(browser);
     const suggested = suggestionActions(state, local);
     render(win, [...local, ...suggested.slice(0, suggestionCount(local))]);
+  },
+
+  /**
+   * Asks the model for the page's suggestions again, even while it answers.
+   *
+   * @param {ChromeWindow} win
+   */
+  suggestAgain(win) {
+    const state = windowStates.get(win);
+    if (state?.page) {
+      suggest(state, win.gBrowser.selectedTab);
+    }
+  },
+
+  /**
+   * @param {ChromeWindow} win
+   * @returns {object} What the toolbar shows for the page and why, to share
+   *   when trying out suggestions, without the page text the prompt read.
+   *   Changing the prompt or what it leaves out drops the requests, so the
+   *   request's settings and the prompt are the ones it used.
+   */
+  debugDetails(win) {
+    const state = windowStates.get(win);
+    const toolbar = win.document.getElementById(TOOLBAR_ID);
+    const request = state?.requests.get(state.page);
+    return {
+      page: state?.page,
+      pageInfo: pageInfo(win.gBrowser.selectedBrowser, redrawWindow),
+      actions: [
+        ...(toolbar?.querySelectorAll(":scope > moz-button") ?? []),
+      ].map(button => ({
+        source: button.smartAction.source,
+        type: button.smartAction.suggestion?.type ?? button.smartAction.type,
+        label: button.label,
+      })),
+      // A prompt's answer has the suggestions.
+      request: request && {
+        ...request,
+        suggestions: "answer" in request ? undefined : request.suggestions,
+      },
+      prefs: {
+        autoSuggest: lazy.autoSuggest,
+        localActions: lazy.showLocalActions,
+        actionCount: lazy.actionCount,
+        prompt: Services.prefs.prefHasUserValue(
+          "browser.smartwindow.actionsToolbar.prompt"
+        )
+          ? lazy.prompt
+          : "default",
+      },
+    };
   },
 };
