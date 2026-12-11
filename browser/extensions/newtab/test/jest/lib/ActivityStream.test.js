@@ -640,11 +640,13 @@ describe("ActivityStream", () => {
       ["clocks", false, true],
       ["pictureOfTheDay", false, true],
       ["crossword", false, true],
+      ["privacy", false, true],
       ["lists", true, false],
       ["focusTimer", true, false],
       ["clocks", true, false],
       ["pictureOfTheDay", true, false],
       ["crossword", true, false],
+      ["privacy", true, false],
     ])(
       "should make %s available on Nightly (enforceOnNightly=%s, on=%s)",
       (widget, enforce, expected) => {
@@ -672,7 +674,7 @@ describe("ActivityStream", () => {
       }
     );
   });
-  describe("privacy widget defaults", () => {
+  describe("marketGate - privacy", () => {
     const AVAILABLE_PREF = "widgets.system.privacy.enabled";
     const ENABLED_PREF = "widgets.privacy.enabled";
     beforeEach(() => {
@@ -681,22 +683,29 @@ describe("ActivityStream", () => {
         (_pref, defaultValue) => defaultValue
       );
     });
-    it("should be off everywhere by default", () => {
+    it.each(["CZ", "JP", "BR"])(
+      "should be available and on by default in %s",
+      geo => {
+        region.home = geo;
+        as._updateDynamicPrefs();
+        expect(PREFS_CONFIG.get(AVAILABLE_PREF).value).toBe(true);
+        expect(PREFS_CONFIG.get(ENABLED_PREF).value).toBe(true);
+      }
+    );
+    it.each(["US", "DE", "GB", "IN", "AU"])(
+      "should be available but off by default in %s",
+      geo => {
+        region.home = geo;
+        as._updateDynamicPrefs();
+        expect(PREFS_CONFIG.get(AVAILABLE_PREF).value).toBe(true);
+        expect(PREFS_CONFIG.get(ENABLED_PREF).value).toBe(false);
+      }
+    );
+    it("should be unavailable and off in PL", () => {
+      region.home = "PL";
       as._updateDynamicPrefs();
       expect(PREFS_CONFIG.get(AVAILABLE_PREF).value).toBe(false);
       expect(PREFS_CONFIG.get(ENABLED_PREF).value).toBe(false);
-    });
-    it("should stay unavailable and off in Nightly", () => {
-      const wasNightly = globalThis.AppConstants.NIGHTLY_BUILD;
-      globalThis.AppConstants.NIGHTLY_BUILD = true;
-      try {
-        region.home = "US";
-        as._updateDynamicPrefs();
-        expect(PREFS_CONFIG.get(AVAILABLE_PREF).value).toBe(false);
-        expect(PREFS_CONFIG.get(ENABLED_PREF).value).toBe(false);
-      } finally {
-        globalThis.AppConstants.NIGHTLY_BUILD = wasNightly;
-      }
     });
   });
   describe("marketGate - crossword", () => {
@@ -792,6 +801,7 @@ describe("ActivityStream", () => {
       "widgets.system.clocks.enabled",
       "widgets.system.pictureOfTheDay.enabled",
       "widgets.system.crossword.enabled",
+      "widgets.system.privacy.enabled",
     ];
     const USER_PREFS = [
       "widgets.enabled",
