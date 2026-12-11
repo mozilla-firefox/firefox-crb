@@ -23,6 +23,9 @@ indent_size = 2
 # Matches printWidth in .prettierrc.js
 max_line_length = 80
 
+[*.md]
+trim_trailing_whitespace = false
+
 [*.{py,py3,configure,build,mozbuild}]
 indent_style = space
 indent_size = 4
