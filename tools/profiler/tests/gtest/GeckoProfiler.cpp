@@ -5728,6 +5728,65 @@ TEST(GeckoProfiler, CaptureBacktraceIsRightSized)
   profiler_stop();
 }
 
+static uint32_t CountNativeFrames(mozilla::ProfileChunkedBuffer& aBacktrace) {
+  uint32_t count = 0;
+  aBacktrace.ReadEach([&](mozilla::ProfileBufferEntryReader& aER) {
+    auto kind = static_cast<ProfileBufferEntry::Kind>(
+        aER.ReadObject<ProfileBufferEntry::KindUnderlyingType>());
+    if (kind == ProfileBufferEntry::Kind::NativeLeafAddr) {
+      count++;
+    }
+    aER.SetRemainingBytes(0);
+  });
+  return count;
+}
+
+// Several threads capture backtraces at the same time, while the sampler
+// thread samples them, and while the native allocations feature captures the
+// backtraces of their allocations. None of this may deadlock.
+TEST(GeckoProfiler, ConcurrentBacktraces)
+{
+  const char* filters[] = {"GeckoMain", "Backtrace thread"};
+  profiler_start(
+      PROFILER_DEFAULT_ENTRIES, /* aInterval */ 0.1,
+      ProfilerFeature::StackWalk | ProfilerFeature::NativeAllocations, filters,
+      std::size(filters), 0);
+
+  constexpr int kThreadCount = 8;
+  constexpr int kBacktracesPerThread = 200;
+  Atomic<uint32_t> backtraceCount{0};
+  Atomic<uint32_t> backtracesWithNativeFrames{0};
+  std::vector<std::thread> threads;
+  for (int i = 0; i < kThreadCount; i++) {
+    threads.emplace_back([&]() {
+      char top;
+      profiler_register_thread("Backtrace thread", &top);
+      for (int j = 0; j < kBacktracesPerThread; j++) {
+        mozilla::UniquePtr<mozilla::ProfileChunkedBuffer> backtrace =
+            profiler_capture_backtrace();
+        if (backtrace) {
+          backtraceCount++;
+          if (CountNativeFrames(*backtrace) > 1) {
+            backtracesWithNativeFrames++;
+          }
+        }
+        std::vector<char> allocation(1000 * j);
+      }
+      profiler_unregister_thread();
+    });
+  }
+  for (std::thread& thread : threads) {
+    thread.join();
+  }
+  profiler_stop();
+
+  EXPECT_EQ(uint32_t(backtraceCount),
+            uint32_t(kThreadCount * kBacktracesPerThread));
+#if defined(MOZ_GECKO_PROFILER_UNWIND)
+  EXPECT_EQ(uint32_t(backtracesWithNativeFrames), uint32_t(backtraceCount));
+#endif
+}
+
 // Microbenchmarks measuring marker insertion speed while the profiler is
 // active, for single- and multi-threaded cases with tiny and large markers.
 namespace {
