@@ -47,6 +47,7 @@ describe("Smart actions toolbar menu", () => {
         "suggestions-bar-menu-prompt",
         "suggestions-bar-menu-suggest-again",
         "suggestions-bar-menu-copy-details",
+        "suggestions-bar-visibility",
       ],
       "The menu has the button's items first"
     );
@@ -186,8 +187,8 @@ describe("Smart actions toolbar menu", () => {
 
       Assert.deepEqual(
         shownItems(menu),
-        [],
-        "Has none of the experimental items"
+        ["suggestions-bar-visibility"],
+        "Has only the toolbar's submenu"
       );
     });
   });
