@@ -30,3 +30,5 @@ subsuite = "mozharness"
 ["test_mozilla_testing_errors.py"]
 
 ["test_raptor_ab.py"]
+
+["test_mozilla_testbase_download.py"]

@@ -10,6 +10,7 @@ import platform
 import ssl
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import ParseResult, urlparse
 
@@ -488,6 +489,7 @@ You can set this by specifying --test-url URL
             "Downloading packages: %s for test suite categories: %s"
             % (target_packages, suite_categories)
         )
+        archives = []
         for file_name in target_packages:
             target_dir = test_install_dir
             unpack_dirs = extract_dirs
@@ -514,8 +516,22 @@ You can set this by specifying --test-url URL
                 self.info("Extracting everything from web-platform archive")
                 unpack_dirs = None
 
-            url = self.query_build_dir_url(file_name)
-            self.download_unpack(url, target_dir, extract_dirs=unpack_dirs)
+            archives.append((
+                self.query_build_dir_url(file_name),
+                target_dir,
+                unpack_dirs,
+            ))
+
+        # Download in parallel, but extract in order: packages can share files.
+        with ThreadPoolExecutor(max_workers=max(len(archives), 1)) as executor:
+            downloads = [executor.submit(self.fetch_archive, a[0]) for a in archives]
+            for (url, target_dir, unpack_dirs), download in zip(archives, downloads):
+                self.download_unpack(
+                    url,
+                    target_dir,
+                    extract_dirs=unpack_dirs,
+                    compressed_file=download.result(),
+                )
 
     def _download_test_zip(self, extract_dirs=None):
         dirs = self.query_abs_dirs()
@@ -644,31 +660,36 @@ You can set this by specifying --test-url URL
                 self.info("Replacing url %s -> %s" % (url, new_url))
                 setattr(self, attr, new_url)
 
-        if "test_url" in self.config:
-            # A user has specified a test_url directly, any test_packages_url will
-            # be ignored.
-            if self.test_packages_url:
-                self.error(
-                    'Test data will be downloaded from "%s", the specified test '
-                    ' package data at "%s" will be ignored.'
-                    % (self.config.get("test_url"), self.test_packages_url)
-                )
+        # The installer and the test packages both go under the work dir;
+        # creating it from two threads at once fails in one of them.
+        self.mkdir_p(self.query_abs_dirs()["abs_work_dir"])
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            installer_download = executor.submit(self._download_installer)
+            if "test_url" in self.config:
+                # A user has specified a test_url directly, any test_packages_url will
+                # be ignored.
+                if self.test_packages_url:
+                    self.error(
+                        'Test data will be downloaded from "%s", the specified test '
+                        ' package data at "%s" will be ignored.'
+                        % (self.config.get("test_url"), self.test_packages_url)
+                    )
 
-            self._download_test_zip(extract_dirs)
-        else:
-            if not self.test_packages_url:
-                # The caller intends to download harness specific packages, but doesn't know
-                # where the packages manifest is located. This is the case when the
-                # test package manifest isn't set as a property, which is true
-                # for some self-serve jobs and platforms using parse_make_upload.
-                self.test_packages_url = self.query_prefixed_build_dir_url(
-                    ".test_packages.json"
-                )
+                self._download_test_zip(extract_dirs)
+            else:
+                if not self.test_packages_url:
+                    # The caller intends to download harness specific packages, but doesn't know
+                    # where the packages manifest is located. This is the case when the
+                    # test package manifest isn't set as a property, which is true
+                    # for some self-serve jobs and platforms using parse_make_upload.
+                    self.test_packages_url = self.query_prefixed_build_dir_url(
+                        ".test_packages.json"
+                    )
 
-            suite_categories = suite_categories or ["common"]
-            self._download_test_packages(suite_categories, extract_dirs)
+                suite_categories = suite_categories or ["common"]
+                self._download_test_packages(suite_categories, extract_dirs)
+            installer_download.result()
 
-        self._download_installer()
         if self.config.get("download_symbols"):
             self._download_and_extract_symbols(
                 include_gtest="gtest" in (suite_categories or [])

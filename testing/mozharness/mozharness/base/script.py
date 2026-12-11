@@ -757,8 +757,35 @@ class ScriptMixin(PlatformMixin):
             with tarfile.open(fileobj=compressed_file, mode=mode) as t:
                 _safe_extract(t, path=extract_to, member_filter=member_filter)
 
+    def fetch_archive(self, url):
+        """Download `url` into memory, retrying, and exit on failure."""
+        retry_args = dict(
+            retry_exceptions=(
+                HTTPError,
+                URLError,
+                httplib.HTTPException,
+                socket.timeout,
+                socket.error,
+                ContentLengthMismatch,
+            ),
+            sleeptime=30,
+            attempts=5,
+            error_message=f"Can't download from {url}",
+            error_level=FATAL,
+        )
+        with resource_marker("download", url):
+            return self.retry(
+                self.fetch_url_into_memory, kwargs={"url": url}, **retry_args
+            )
+
     def download_unpack(
-        self, url, extract_to=".", extract_dirs="*", verbose=False, member_filter=None
+        self,
+        url,
+        extract_to=".",
+        extract_dirs="*",
+        verbose=False,
+        member_filter=None,
+        compressed_file=None,
     ):
         """Generic method to download and extract a compressed file without writing it
         to disk first.
@@ -772,6 +799,8 @@ class ScriptMixin(PlatformMixin):
             verbose (bool, optional): whether or not extracted content should be displayed.
                                       Defaults to False.
             member_filter (callable, optional): see `deflate`. Only applies to tar files.
+            compressed_file (BytesIO, optional): contents of `url` from `fetch_archive`,
+                                                 to skip the download.
 
         """
 
@@ -840,24 +869,8 @@ class ScriptMixin(PlatformMixin):
         )
 
         # 1) Let's fetch the file
-        retry_args = dict(
-            retry_exceptions=(
-                HTTPError,
-                URLError,
-                httplib.HTTPException,
-                socket.timeout,
-                socket.error,
-                ContentLengthMismatch,
-            ),
-            sleeptime=30,
-            attempts=5,
-            error_message=f"Can't download from {url}",
-            error_level=FATAL,
-        )
-        with resource_marker("download", url):
-            compressed_file = self.retry(
-                self.fetch_url_into_memory, kwargs={"url": url}, **retry_args
-            )
+        if compressed_file is None:
+            compressed_file = self.fetch_archive(url)
 
         # 2) We're guaranteed to have download the file with error_level=FATAL
         #    Let's unpack the file
