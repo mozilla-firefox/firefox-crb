@@ -30,9 +30,15 @@ import org.mockito.Mockito.spy
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 
-private val sourceA = object : PictureInPictureSource {
-    override val sourceName = "a"
-}
+private val sourceA =
+    object : PictureInPictureSource {
+        override val sourceName = "a"
+    }
+
+private val sourceB =
+    object : PictureInPictureSource {
+        override val sourceName = "b"
+    }
 
 @RunWith(AndroidJUnit4::class)
 class PictureInPictureWindowFeatureTest {
@@ -54,6 +60,7 @@ class PictureInPictureWindowFeatureTest {
             context = context,
             store = store,
             activityClass = TestPictureInPictureActivity::class.java,
+            allowedSources = setOf(sourceA),
             mainDispatcher = testDispatcher,
         )
 
@@ -100,14 +107,23 @@ class PictureInPictureWindowFeatureTest {
         verify(context, never()).startActivity(any())
     }
 
-    private fun startAndRequest(tabId: String) {
+    @Test
+    fun `GIVEN a video is requested from a source that is not allowed WHEN its session arrives THEN the window is not started`() {
+        startAndRequest("tab", sourceB)
+
+        enter("tab")
+
+        verify(context, never()).startActivity(any())
+    }
+
+    private fun startAndRequest(tabId: String, source: PictureInPictureSource = sourceA) {
         feature.start()
-        request(tabId)
+        request(tabId, source)
         testDispatcher.scheduler.advanceUntilIdle()
     }
 
-    private fun request(tabId: String) {
-        store.dispatch(PictureInPictureAction.RequestAction(tabId, sourceA))
+    private fun request(tabId: String, source: PictureInPictureSource = sourceA) {
+        store.dispatch(PictureInPictureAction.RequestAction(tabId, source))
     }
 
     private fun enter(tabId: String) {
