@@ -789,8 +789,7 @@ export class SmartFormFillDocument {
   }
 
   /**
-   * Gets a label for the field, either by associated label,
-   * aria-labelledby, or aria-label
+   * Gets an associated label for the field, falling back to a nearby label.
    *
    * @param {SmartFormFillField} field
    *
@@ -814,7 +813,56 @@ export class SmartFormFillDocument {
       .filter(Boolean)
       .join(" ");
 
-    return label || this.#normalize(field.getAttribute("aria-label"));
+    label ||= this.#normalize(field.getAttribute("aria-label"));
+    // Some pages display a nearby <label> without associating it with the field.
+    return label || this.#getNearbyFieldLabel(field);
+  }
+
+  /**
+   * Infers a label from the preceding sibling of the field or its wrapper.
+   *
+   * @param {SmartFormFillField} field
+   * @returns {string} The normalized label text, or an empty string.
+   */
+  #getNearbyFieldLabel(field) {
+    const sibling =
+      field.previousElementSibling ??
+      field.parentElement?.previousElementSibling;
+    if (!sibling) {
+      return "";
+    }
+
+    const label =
+      sibling.localName !== "label" &&
+      sibling.firstElementChild === sibling.lastElementChild
+        ? sibling.firstElementChild
+        : sibling;
+    if (
+      label?.localName !== "label" ||
+      label.hasAttribute("for") ||
+      label.control !== null ||
+      label.getAttribute("aria-hidden") === "true"
+    ) {
+      return "";
+    }
+
+    const walker = this.#doc.createTreeWalker(
+      label,
+      NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+      node => {
+        if (node.nodeType === Node.TEXT_NODE) {
+          return NodeFilter.FILTER_ACCEPT;
+        }
+        return node.getAttribute("aria-hidden") === "true"
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_SKIP;
+      }
+    );
+    let text = "";
+    while (walker.nextNode()) {
+      text += walker.currentNode.nodeValue;
+    }
+    return this.#normalize(text);
   }
 
   /**
