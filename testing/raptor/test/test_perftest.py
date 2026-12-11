@@ -199,7 +199,7 @@ def test_conditioned_profile_copy_skips_lock(tmp_path, monkeypatch):
     inst.conditioned_profile_dir = str(src)
     copy = inst.conditioned_profile_copy
     assert copy == str(tmp_path / "tmp" / "profile")
-    assert sorted(os.listdir(copy)) == ["prefs.js"]
+    assert sorted(p.name for p in Path(copy).iterdir()) == ["prefs.js"]
     assert inst._dirs_to_remove == [str(tmp_path / "tmp")]
 
 

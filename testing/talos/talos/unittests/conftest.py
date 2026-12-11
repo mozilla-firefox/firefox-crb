@@ -14,11 +14,9 @@ __TESTS_DIR = pathlib.Path(__file__).resolve().parent.parent / "tests"
 
 
 def remove_develop_files(starting_dir=__TESTS_DIR):
-    for file_name in os.listdir(starting_dir):
-        file_path = pathlib.Path(starting_dir, file_name)
-
-        if file_name.endswith(".develop") and file_path.is_file():
-            os.remove(file_path)
+    for file_path in pathlib.Path(starting_dir).iterdir():
+        if file_path.name.endswith(".develop") and file_path.is_file():
+            file_path.unlink()
         elif file_path.is_dir():
             remove_develop_files(file_path)
 
