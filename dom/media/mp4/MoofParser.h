@@ -394,6 +394,10 @@ class MoofParser : public DecoderDoctorLifeLogger<MoofParser> {
   nsTArray<TrackEndCts> mTracksEndCts;
   const bool mIsAudio;
   uint64_t mLastDecodeTime;
+  // Largest composition time of a sample minus the decode time of the first
+  // sample of its moof, over the moofs parsed so far. A sample whose difference
+  // is not a valid finite time is not counted.
+  Maybe<media::TimeUnit> mMaxCompositionOffset;
   // Either a ParseAllTracks if in multitrack mode, or an integer representing
   // the track_id for the track being parsed. If parsing a specific track, mTrex
   // should have an id matching mTrackParseMode.as<uint32_t>(). In this case 0
