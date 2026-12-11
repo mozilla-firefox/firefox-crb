@@ -288,6 +288,13 @@ user-id = 20227
 user-login = "mstange"
 user-name = "Markus Stange"
 
+[[publisher.framehop-in-process]]
+version = "0.2.0"
+when = "2026-12-04"
+user-id = 20227
+user-login = "mstange"
+user-name = "Markus Stange"
+
 [[publisher.freetype]]
 version = "0.7.0"
 when = "2020-07-14"
