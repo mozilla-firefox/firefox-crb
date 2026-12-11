@@ -3743,10 +3743,11 @@ add_task(async function testFinishedUpdatingResolvesAfterException() {
   // This promise should resolve after updatePromise rejects.
   const finishedUpdatingPromise = loader.finishedUpdating();
 
+  // Acquiring the lock means the update has completed.
+  await loader.withUpdateLock(() => {});
+
   await Assert.rejects(updatePromise, /uh oh/);
   await finishedUpdatingPromise;
-
-  Assert.ok(!loader._updating, "No longer updating");
 
   Assert.deepEqual(
     Glean.nimbusEvents.updateError
@@ -3786,8 +3787,8 @@ add_task(async function testUpdatesQueued() {
 
   Assert.equal(
     loader.withUpdateLock.callCount,
-    1,
-    "Concurrent updates are aborted"
+    3,
+    "Concurrent updates are queued"
   );
   Assert.equal(manager._clearOptIns.callCount, 0);
 
@@ -3796,12 +3797,8 @@ add_task(async function testUpdatesQueued() {
 
   const results = await updatePromises;
 
-  Assert.equal(manager._clearOptIns.callCount, 1, "Only one update ocurred");
-  Assert.deepEqual(
-    results,
-    [true, false, false],
-    "Only the first update succeeds"
-  );
+  Assert.deepEqual(manager._clearOptIns.callCount, 3, "All updates ocurred");
+  Assert.deepEqual(results, [true, true, true], "All updates succeeded");
 
   await cleanup();
 });
