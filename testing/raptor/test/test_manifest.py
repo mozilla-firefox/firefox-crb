@@ -1,5 +1,4 @@
 import json
-import os
 import re
 import sys
 from pathlib import Path
@@ -760,7 +759,7 @@ def test_get_raptor_test_list_manifest_match(tmp_path, create_args):
     test_list = _run_test_list(tmp_path, args, available)
 
     assert [t["name"] for t in test_list] == ["one", "two"]
-    assert sorted(os.listdir(tmp_path / "json")) == [
+    assert sorted(p.name for p in (tmp_path / "json").iterdir()) == [
         "one.json",
         "two.json",
     ]
@@ -967,7 +966,7 @@ def test_get_raptor_test_list_invalid_test_last_removed(tmp_path, create_args):
     test_list = _run_test_list(tmp_path, args, [valid, invalid])
 
     assert [t["name"] for t in test_list] == ["good"]
-    assert os.listdir(tmp_path / "json") == ["good.json"]
+    assert [p.name for p in (tmp_path / "json").iterdir()] == ["good.json"]
 
 
 if __name__ == "__main__":
