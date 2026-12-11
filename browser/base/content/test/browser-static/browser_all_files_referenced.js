@@ -359,6 +359,8 @@ var allowlist = [
   {
     file: "chrome://browser/content/aiwindow/components/smartwindow-digest-delete-modal.mjs",
   },
+  // Bug 2094826: The PDF viewer will use this info bar.
+  { file: "chrome://global/content/pdf-default-info-bar.mjs" },
 ];
 
 if (AppConstants.NIGHTLY_BUILD) {
