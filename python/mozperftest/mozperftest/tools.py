@@ -2,7 +2,6 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 import json
-import os
 import shutil
 import tempfile
 from pathlib import Path
@@ -38,14 +37,10 @@ def run_side_by_side(artifacts, kwargs):
         s = SideBySide(str(tempdir))
         s.run(**kwargs)
         try:
-            for file in os.listdir(tempdir):
-                if (
-                    file.endswith(".mp4")
-                    or file.endswith(".gif")
-                    or file.endswith(".json")
-                ):
-                    print(f"Copying from {tempdir}/{file} to {artifacts}")
-                    shutil.copy(Path(tempdir, file), artifacts)
+            for file in Path(tempdir).iterdir():
+                if file.suffix in (".mp4", ".gif", ".json"):
+                    print(f"Copying from {file} to {artifacts}")
+                    shutil.copy(file, artifacts)
         finally:
             shutil.rmtree(tempdir)
 

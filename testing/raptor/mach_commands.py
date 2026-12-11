@@ -184,7 +184,7 @@ class RaptorRunner(MozbuildObject):
                 # then we should install
                 btime_cache = Path(self.config["mozbuild_path"], "browsertime")
                 if not btime_cache.exists() or not any([
-                    "ffmpeg" in cache_dir for cache_dir in os.listdir(btime_cache)
+                    "ffmpeg" in cache_dir.name for cache_dir in btime_cache.iterdir()
                 ]):
                     return True
 
