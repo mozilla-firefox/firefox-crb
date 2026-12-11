@@ -221,6 +221,13 @@ suggestions-bar-never-show =
     .label = Never Show
     .accesskey = N
 
+## Checkbox in Smart Window settings that always or never shows the
+## Suggestions Bar, the row of suggested actions under the address bar.
+
+suggestions-bar-setting =
+    .label = Show suggestions bar
+    .description = Suggest next steps for the page you’re on, under the address bar.
+
 ## Page actions that start a task watching the page for changes. Each
 ## -condition message fills in what the task's form watches for.
 ## Variables:
