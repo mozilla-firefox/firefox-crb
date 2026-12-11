@@ -299,6 +299,36 @@ describe("Single-page onboarding", () => {
       });
     });
 
+    describe("after the Smart Window about:welcome screen", () => {
+      usePrefs([
+        ["browser.smartwindow.firstrun.autoAdvanceMS", 100],
+        ["messaging-system-action.smartwindow.skipFirstRunIntro", true],
+      ]);
+
+      it("skips the welcome", async () => {
+        const tab = await useTabs().open("about:blank");
+        await launchFirstrun(tab);
+
+        await SpecialPowers.spawn(tab.linkedBrowser, [], async () => {
+          await ContentTaskUtils.waitForCondition(
+            () =>
+              content.document
+                .querySelector("smartwindow-onboarding")
+                ?.shadowRoot?.getElementById("save"),
+            "Setup is rendered"
+          );
+        });
+
+        Assert.deepEqual(
+          Glean.smartWindow.onboardingScreenImpression
+            .testGetValue()
+            .map(e => e.extra.message_id),
+          ["AI_WINDOW_SINGLE_PAGE_1_SETUP"],
+          "Only the setup impression is recorded"
+        );
+      });
+    });
+
     it("records the defaults when the welcome is skipped", async () => {
       const tab = await useTabs().open("about:blank");
       await launchFirstrun(tab);
