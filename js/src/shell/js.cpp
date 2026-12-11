@@ -12708,7 +12708,7 @@ static bool WriteSelfHostedXDRFile(JSContext* cx, JS::SelfHostedCache buffer) {
 
 int main(int argc, char** argv) {
 #ifdef JS_MINIDUMPS
-  js::minidump::InstallFromEnvironment();
+  js::minidump::Init(argc, argv);
 #endif
 
   PreInit();

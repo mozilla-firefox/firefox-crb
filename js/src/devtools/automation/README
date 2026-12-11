@@ -15,8 +15,8 @@ files in a variants/ directory (eg there is a .../variants/plain file for the
 above command).
 
 In automation on linux64, the shell and jsapi-tests are configured with
---enable-js-minidumps, which compiles in a Breakpad exception handler. When
-$JS_MINIDUMP_DIR is set, a crash writes a minidump into that directory, and
+--enable-js-minidumps, which compiles in a crash handler. When $JS_MINIDUMP_DIR
+is set, a crash writes a minidump into that directory, and
 autospider.py turns any minidumps into readable stack traces at the end of the
 run. To get the same locally, add --enable-js-minidumps to your mozconfig and
 set JS_MINIDUMP_DIR when running the tests.

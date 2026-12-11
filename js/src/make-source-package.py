@@ -195,18 +195,10 @@ rsync_filter_list = """
 
 + /toolkit/crashreporter/tools/symbolstore.py
 
-# Breakpad client and Rust minidump writer, for --enable-js-minidumps. The Rust
-# crates are needed even when that is disabled, for Cargo to resolve jsrust.
+# Rust minidump writer, for --enable-js-minidumps. These are needed even when
+# that is disabled, for Cargo to resolve jsrust.
 + /toolkit/crashreporter/CrashAnnotations.yaml
 + /toolkit/crashreporter/annotations/crash_annotations.rs.in
-+ /toolkit/crashreporter/crashreporter.mozbuild
-+ /toolkit/crashreporter/linux_utils.*
-+ /toolkit/crashreporter/breakpad-client/*
-+ /toolkit/crashreporter/breakpad-client/linux/**
-+ /toolkit/crashreporter/google-breakpad/src/common/**
-+ /toolkit/crashreporter/google-breakpad/src/google_breakpad/**
-+ /toolkit/crashreporter/google-breakpad/src/third_party/curl/**
-+ /toolkit/crashreporter/google-breakpad/src/third_party/lss/**
 + /toolkit/crashreporter/crash_helper_common/**
 + /toolkit/crashreporter/mozannotation_client/**
 + /toolkit/crashreporter/mozannotation_server/**

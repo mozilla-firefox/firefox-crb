@@ -611,7 +611,7 @@ void RunTests(int& total, int& failures, CommandOptions& options,
 
 int main(int argc, char* argv[]) {
 #ifdef JS_MINIDUMPS
-  js::minidump::InstallFromEnvironment();
+  js::minidump::Init(argc, argv);
 #endif
 
   int total = 0;

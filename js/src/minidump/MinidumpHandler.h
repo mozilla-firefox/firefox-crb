@@ -7,11 +7,12 @@
 
 namespace js::minidump {
 
-// If $JS_MINIDUMP_DIR is set, install a Breakpad exception handler that writes
-// a minidump into that directory when the process crashes, unless
-// js::NoteIntentionalCrash() was called first. Must be called before JS_Init
-// so that the engine's signal handlers chain to it.
-void InstallFromEnvironment();
+// Call first thing in main(). If the process was started as a minidump
+// dumper, writes the minidump and exits. Otherwise, if $JS_MINIDUMP_DIR is
+// set, installs signal handlers that write a minidump into that directory when
+// the process crashes, unless js::NoteIntentionalCrash() was called first.
+// Must run before JS_Init so that the engine's signal handlers chain to these.
+void Init(int argc, char** argv);
 
 }  // namespace js::minidump
 
