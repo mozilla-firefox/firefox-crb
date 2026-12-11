@@ -535,17 +535,29 @@ export class SidebarWidgetStudio extends SidebarPage {
     }
   }
 
-  async #create(event) {
+  #create(event) {
+    return this.#startCreation(event.detail);
+  }
+
+  #retry() {
+    return this.#startCreation(this.widgets.failed);
+  }
+
+  /**
+   * Creates a widget, or updates one, from a request.
+   *
+   * @param {object} request
+   * @param {string} request.prompt - The user's description of the widget.
+   * @param {?string} request.widgetId - The id of the widget to update.
+   */
+  async #startCreation(request) {
     this.composing = false;
     this.editing = null;
     this.#focusNewPlaceholder = true;
-    if (!event.detail.widgetId) {
+    if (!request.widgetId) {
       this.view = VIEW_ALL;
     }
-    this.#creation = this.widgets.create(
-      event.detail.prompt,
-      event.detail.widgetId
-    );
+    this.#creation = this.widgets.create(request.prompt, request.widgetId);
     await this.#creation;
     await this.updateComplete;
     this.#creation = null;
@@ -712,6 +724,7 @@ export class SidebarWidgetStudio extends SidebarPage {
       .prompt=${widget.prompt}
       .error=${widget.error}
       @WidgetPlaceholder:Edit=${this.#editPrompt}
+      @WidgetPlaceholder:Retry=${this.#retry}
     ></widget-placeholder>`;
   }
 
