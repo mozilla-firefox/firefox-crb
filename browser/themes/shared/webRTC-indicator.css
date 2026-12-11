@@ -245,6 +245,42 @@ xul|menu {
   margin: 5px;
 }
 
+#revamp-indicator {
+  display: none;
+}
+
+:root[revamp] {
+  max-height: none;
+
+  > body {
+    max-height: none;
+    border: none;
+    background: transparent;
+    /* Only the message drags the window, so that the message bar's buttons,
+     * which we can't style, still get clicks. */
+    -moz-window-dragging: default;
+    cursor: default;
+
+    > :not(#revamp-indicator) {
+      display: none;
+    }
+  }
+
+  #revamp-indicator {
+    display: block;
+    /* Matches the floating box in the screen sharing spec. */
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+    width: 272px;
+    box-sizing: border-box;
+  }
+
+  #revamp-message {
+    display: block;
+    -moz-window-dragging: drag;
+    cursor: move;
+  }
+}
+
 @media (-moz-platform: macos) {
   /**
    * On macOS, the ordering of the drag indicator and window controls is reversed
