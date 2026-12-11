@@ -420,9 +420,17 @@ def configure(
 @Command(
     "resource-usage",
     category="post-build",
-    description="Show a profile of the build in the Firefox Profiler.",
+    description="Show the resource usage profile of a mach command in the "
+    "Firefox Profiler.",
     virtualenv_name="build",
     no_resource_usage=True,
+)
+@CommandArgument(
+    "what",
+    nargs="?",
+    metavar="COMMAND",
+    help="Mach command to show the latest profile of, e.g. build. Defaults to "
+    "the latest profile of any command.",
 )
 @CommandArgument(
     "--address",
@@ -439,8 +447,10 @@ def configure(
     "--browser",
     help="Web browser to automatically open. See webbrowser Python module.",
 )
-@CommandArgument("--url", help="URL of a build profile to display")
-def resource_usage(command_context, address=None, port=None, browser=None, url=None):
+@CommandArgument("--url", help="URL of a profile to display")
+def resource_usage(
+    command_context, what=None, address=None, port=None, browser=None, url=None
+):
     import webbrowser
 
     from mozbuild.html_build_viewer import BuildViewerServer
@@ -452,31 +462,35 @@ def resource_usage(command_context, address=None, port=None, browser=None, url=N
     else:
         from pathlib import Path
 
-        # Find the most recent profile across all log subdirectories
         profile = None
         logs_dir = os.path.join(command_context.statedir, "logs")
 
-        if os.path.isdir(logs_dir):
-            for subdir in os.listdir(logs_dir):
-                subdir_path = os.path.join(logs_dir, subdir)
-                if not os.path.isdir(subdir_path):
-                    continue
-                latest_in_subdir = get_latest_file(subdir_path, "profile")
-                if latest_in_subdir and (
-                    not profile
-                    or Path(latest_in_subdir).stat().st_mtime
-                    > Path(profile).stat().st_mtime
-                ):
-                    profile = latest_in_subdir
+        if what:
+            subdirs = [what]
+        elif os.path.isdir(logs_dir):
+            subdirs = os.listdir(logs_dir)
+        else:
+            subdirs = []
+        for subdir in subdirs:
+            subdir_path = os.path.join(logs_dir, subdir)
+            if not os.path.isdir(subdir_path):
+                continue
+            latest_in_subdir = get_latest_file(subdir_path, "profile")
+            if latest_in_subdir and (
+                not profile
+                or Path(latest_in_subdir).stat().st_mtime
+                > Path(profile).stat().st_mtime
+            ):
+                profile = latest_in_subdir
 
         if not profile:
             command_context.log(
                 logging.WARNING,
                 "build_resources",
-                {},
-                "Build resources not available. If you have performed a "
-                "build and receive this message, the psutil Python package "
-                "likely failed to initialize properly.",
+                {"command": f" for `mach {what}`" if what else ""},
+                "No resource usage profile available{command}. If you have run "
+                "the command and receive this message, the psutil Python "
+                "package likely failed to initialize properly.",
             )
             return 1
 
