@@ -78,7 +78,7 @@ class AwsyTestCase(MarionetteTestCase):
             "dmd-*.json.gz",
         ):
             for f in glob.glob(str(Path(self._resultsDir, patt))):
-                os.unlink(f)
+                Path(f).unlink()
 
         # Optional testvars.
         self._pages_to_load = self.testvars.get("entities", 0)
@@ -149,7 +149,7 @@ class AwsyTestCase(MarionetteTestCase):
         # Also attempt to cleanup the unified memory reports.
         for f in fnmatch.filter(tmp_files, "unified-memory-report-*.json.gz"):
             try:
-                os.remove(f)
+                Path(f).unlink()
             except OSError:
                 self.logger.info(f"Unable to remove {f}")
 
