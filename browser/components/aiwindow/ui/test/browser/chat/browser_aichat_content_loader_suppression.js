@@ -44,6 +44,24 @@ describe("chat-assistant-loader", () => {
     );
   });
 
+  it("stops spinning under reduced motion", async () => {
+    await SpecialPowers.pushPrefEnv({ set: [["ui.prefersReducedMotion", 0]] });
+    onTestFinished(() => SpecialPowers.popPrefEnv());
+    Assert.equal(
+      await waitForSpinner(browser, true),
+      1,
+      "Spinner animates while the response is pending"
+    );
+
+    await SpecialPowers.pushPrefEnv({ set: [["ui.prefersReducedMotion", 1]] });
+    onTestFinished(() => SpecialPowers.popPrefEnv());
+    Assert.equal(
+      await waitForSpinner(browser, false),
+      0,
+      "Spinner stops animating with reduced motion"
+    );
+  });
+
   describe("once a tool's action log is processing", () => {
     beforeEach(async () => {
       await dispatchToChatContent(browser, [
@@ -253,5 +271,31 @@ async function getLoaderState(browser) {
           : null,
       })),
     };
+  });
+}
+
+/**
+ * Waits for the pending loader's spinner to start or stop animating.
+ *
+ * @param {MozBrowser} browser - Browser showing about:aichatcontent
+ * @param {boolean} spinning - Whether to wait for it to start or to stop
+ * @returns {Promise<number>} The spinner's animation count
+ */
+async function waitForSpinner(browser, spinning) {
+  return SpecialPowers.spawn(browser, [spinning], async expectSpinning => {
+    const loader = content.document
+      .querySelector("ai-chat-content")
+      .shadowRoot.querySelector("chat-assistant-loader");
+    await loader.wrappedJSObject.updateComplete;
+    const spinner = loader.shadowRoot.querySelector(
+      ".chat-assistant-loader__spinner"
+    );
+    if (!!spinner.getAnimations().length !== expectSpinning) {
+      await ContentTaskUtils.waitForEvent(
+        spinner,
+        expectSpinning ? "animationstart" : "animationcancel"
+      );
+    }
+    return spinner.getAnimations().length;
   });
 }
