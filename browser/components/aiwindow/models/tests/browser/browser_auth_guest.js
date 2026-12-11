@@ -245,8 +245,17 @@ add_task(async function test_signIn_fetch_guests_disabled() {
             showUnavailable.calledOnce,
             "The unavailable Spotlight is shown"
           );
+          Assert.equal(
+            Services.prefs.getStringPref(
+              "browser.smartwindow.access.lastError",
+              ""
+            ),
+            "guest_kill_switch",
+            "The kill switch is reported to AccessService"
+          );
         } finally {
           sb.restore();
+          Services.prefs.clearUserPref("browser.smartwindow.access.lastError");
         }
       }
     );

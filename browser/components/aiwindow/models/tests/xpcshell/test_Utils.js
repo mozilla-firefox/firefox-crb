@@ -496,3 +496,218 @@ add_task(async function test_runWithGenerator_ends_on_abort_while_waiting() {
     sb.restore();
   }
 });
+
+/**
+ * Starts AccessService for a signed-in user who accepted the Terms of Use, so
+ * only the limits it is told about decide its state.
+ *
+ * @param {object} sb A sinon sandbox, restored by the caller
+ * @returns {object} The AccessService module
+ */
+function startAccessService(sb) {
+  const module = ChromeUtils.importESModule(
+    "moz-src:///browser/components/aiwindow/models/AccessService.sys.mjs"
+  );
+  const { AuthProvider } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs"
+  );
+  sb.stub(AuthProvider, "signedIn").get(() => true);
+  sb.stub(AuthProvider, "getProviderName").resolves("fxa");
+  sb.stub(AuthProvider, "currentProviderName").get(() => "fxa");
+  Services.prefs.setIntPref("browser.smartwindow.tos.consentTime", 1735689600);
+  Services.prefs.setBoolPref("browser.smartwindow.enabled", true);
+  module.AccessService.init();
+  module.AccessService.reportSuccess();
+  return module;
+}
+
+/**
+ * Undoes startAccessService.
+ *
+ * @param {object} AccessService
+ */
+function stopAccessService(AccessService) {
+  AccessService.reportSuccess();
+  AccessService.uninit();
+  Services.prefs.clearUserPref("browser.smartwindow.enabled");
+  Services.prefs.clearUserPref("browser.smartwindow.tos.consentTime");
+}
+
+add_task(async function test_engine_reports_to_AccessService() {
+  const sb = sinon.createSandbox();
+  const { AccessService, AccessErrors } = startAccessService(sb);
+  try {
+    const guestPool = Object.assign(new Error("429 status code"), {
+      status: 429,
+      error: 11,
+    });
+    const fakeEngine = {
+      run: sb.stub().rejects(guestPool),
+      async *runWithGenerator() {
+        yield { text: "ok" };
+      },
+    };
+    sb.stub(openAIEngine, "_createEngine").resolves(fakeEngine);
+    const engine = await openAIEngine.build({
+      model: MODEL,
+      serviceType: SERVICE_TYPES.AI,
+      purpose: PURPOSES.CHAT,
+      flowId: null,
+      feature: MODEL_FEATURES.CHAT,
+    });
+
+    await Assert.rejects(engine.run({}), /429/);
+    Assert.equal(
+      AccessService.reason,
+      AccessErrors.GUEST_POOL_HOURLY_BUDGET,
+      "A refused request is reported"
+    );
+
+    const chunks = [];
+    for await (const chunk of engine.runWithGenerator({})) {
+      chunks.push(chunk);
+    }
+    Assert.deepEqual(chunks, [{ text: "ok" }], "The stream yields its chunks");
+    Assert.equal(
+      AccessService.reason,
+      null,
+      "A completed stream is reported as a success"
+    );
+
+    fakeEngine.run = sb.stub().resolves({ finalOutput: "ok" });
+    AccessService.reportError(guestPool);
+    await engine.run({});
+    Assert.equal(
+      AccessService.reason,
+      null,
+      "A successful request is reported"
+    );
+  } finally {
+    stopAccessService(AccessService);
+    sb.restore();
+  }
+});
+
+add_task(async function test_engine_reports_daily_budget_by_service_type() {
+  const sb = sinon.createSandbox();
+  const { AccessService, AccessErrors } = startAccessService(sb);
+  try {
+    const dailyBudget = Object.assign(new Error("429 status code"), {
+      status: 429,
+      error: 1,
+    });
+    sb.stub(openAIEngine, "_createEngine").resolves({
+      run: sb.stub().rejects(dailyBudget),
+    });
+    const build = (feature, serviceType) =>
+      openAIEngine.build({
+        model: MODEL,
+        serviceType,
+        purpose: PURPOSES.CHAT,
+        flowId: null,
+        feature,
+      });
+
+    const memories = await build(
+      MODEL_FEATURES.MEMORIES_MERGE,
+      SERVICE_TYPES.MEMORIES
+    );
+    await Assert.rejects(memories.run({}), /429/);
+    Assert.equal(
+      AccessService.reason,
+      null,
+      "The memories budget running out does not block chat"
+    );
+
+    const title = await build(
+      MODEL_FEATURES.TITLE_GENERATION,
+      SERVICE_TYPES.AI
+    );
+    await Assert.rejects(title.run({}), /429/);
+    Assert.equal(
+      AccessService.reason,
+      AccessErrors.DAILY_CHAT_BUDGET,
+      "Another feature on the ai service type shares chat's budget"
+    );
+  } finally {
+    stopAccessService(AccessService);
+    sb.restore();
+  }
+});
+
+add_task(async function test_engine_skips_reporting_without_mlpa() {
+  const sb = sinon.createSandbox();
+  const { AccessService, AccessErrors } = startAccessService(sb);
+  try {
+    const guestPool = Object.assign(new Error("429 status code"), {
+      status: 429,
+      error: 11,
+    });
+    const fakeEngine = { run: sb.stub().rejects(guestPool) };
+    sb.stub(openAIEngine, "_createEngine").resolves(fakeEngine);
+    const engine = await openAIEngine.build({
+      model: MODEL,
+      serviceType: SERVICE_TYPES.AI,
+      purpose: PURPOSES.CHAT,
+      flowId: null,
+      feature: MODEL_FEATURES.CHAT,
+      baseURL: "https://custom.example.com/v1",
+    });
+    Assert.ok(engine.isCustomEndpoint, "The engine uses a custom endpoint");
+
+    await Assert.rejects(engine.run({}), /429/);
+    Assert.equal(
+      AccessService.reason,
+      null,
+      "A custom endpoint's error does not set an MLPA limit"
+    );
+
+    AccessService.reportError(guestPool);
+    fakeEngine.run = sb.stub().resolves({ finalOutput: "ok" });
+    await engine.run({});
+    Assert.equal(
+      AccessService.reason,
+      AccessErrors.GUEST_POOL_HOURLY_BUDGET,
+      "A custom endpoint's success does not end an MLPA limit"
+    );
+  } finally {
+    stopAccessService(AccessService);
+    sb.restore();
+  }
+});
+
+add_task(async function test_engine_skips_reporting_aborted_stream() {
+  const sb = sinon.createSandbox();
+  const { AccessService, AccessErrors } = startAccessService(sb);
+  try {
+    sb.stub(openAIEngine, "_createEngine").resolves({
+      async *runWithGenerator() {
+        yield { text: "first" };
+        await new Promise(() => {});
+      },
+    });
+    const engine = await openAIEngine.build({
+      model: MODEL,
+      serviceType: SERVICE_TYPES.AI,
+      purpose: PURPOSES.CHAT,
+      flowId: null,
+      feature: MODEL_FEATURES.CHAT,
+    });
+    AccessService.reportError({ status: 429, error: 11 });
+
+    const controller = new AbortController();
+    const stream = engine.runWithGenerator({ signal: controller.signal });
+    await stream.next();
+    const pending = stream.next();
+    controller.abort();
+    Assert.ok((await pending).done, "Aborting ends the stream");
+    Assert.equal(
+      AccessService.reason,
+      AccessErrors.GUEST_POOL_HOURLY_BUDGET,
+      "A stopped stream is not reported as a success"
+    );
+  } finally {
+    stopAccessService(AccessService);
+    sb.restore();
+  }
+});
