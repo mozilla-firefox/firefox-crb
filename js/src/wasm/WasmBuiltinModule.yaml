@@ -813,6 +813,19 @@
   fail_mode: FailOnNegI32
   uses_memory: false
 
+# Variants.
+- op: ComponentThrowBadCase
+  symbolic_address:
+    name: ComponentThrowBadCase
+    type: Args_Int32_GeneralGeneral
+    needs_thunk: true
+  entry: ComponentThrowBadCase
+  export: componentThrowBadCase
+  params:
+    - 'externref'
+  fail_mode: FailOnNegI32
+  uses_memory: false
+
 # Scalar lists.
 - op: ComponentScalarListToJSTypedArray
   symbolic_address:

@@ -103,6 +103,13 @@ int32_t ComponentJSObjectSet(Instance* instance, void* objectRef, void* nameRef,
 
 //////////////////////////////////////////////////////////////////////////////
 //
+// Variants.
+
+// Throws a TypeError for a `label` that is not a case of a variant or enum.
+int32_t ComponentThrowBadCase(Instance* instance, void* labelRef);
+
+//////////////////////////////////////////////////////////////////////////////
+//
 // Scalar lists.
 
 // Copies from (ptr, length) into a JS typed array. Traps if the source list
@@ -171,6 +178,7 @@ void* ComponentStringToJSString(Instance* instance, int32_t ptr,
 enum class AdapterTrap : int32_t {
   UncaughtException,
   ImportException,
+  BadDiscriminant,
 };
 
 // Traps for the given AdapterTrap reason. Always fails.

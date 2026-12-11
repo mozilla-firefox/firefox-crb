@@ -427,6 +427,26 @@ int32_t wasm::ComponentJSObjectSet(Instance* instance, void* objectRef,
 
 //////////////////////////////////////////////////////////////////////////////
 //
+// Variants.
+
+int32_t wasm::ComponentThrowBadCase(Instance* instance, void* labelRef) {
+  MOZ_ASSERT(SASigComponentThrowBadCase.failureMode ==
+             FailureMode::FailOnNegI32);
+  JSContext* cx = instance->cx();
+  RootedString label(cx, AnyRef::fromCompiledCode(labelRef).toJSString());
+  UniqueChars chars = JS_EncodeStringToUTF8(cx, label);
+  if (!chars) {
+    MOZ_ASSERT(cx->isThrowingOutOfMemory());
+    return -1;
+  }
+
+  JS_ReportErrorNumberUTF8(cx, GetErrorMessage, nullptr,
+                           JSMSG_WASM_COMPONENT_BAD_CASE, chars.get());
+  return -1;
+}
+
+//////////////////////////////////////////////////////////////////////////////
+//
 // Scalar lists.
 
 static JSObject* NewTypedArray(JSContext* cx, Scalar::Type type,
@@ -817,6 +837,9 @@ int32_t wasm::ComponentTrap(Instance* instance, int32_t reason) {
       break;
     case AdapterTrap::ImportException:
       ReportTrapError(instance->cx(), JSMSG_WASM_COMPONENT_IMPORT_EXCEPTION);
+      break;
+    case AdapterTrap::BadDiscriminant:
+      ReportTrapError(instance->cx(), JSMSG_WASM_COMPONENT_BAD_DISCRIMINANT);
       break;
   }
   return -1;
