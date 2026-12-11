@@ -7,6 +7,9 @@ mod compact_symbol_table;
 #[cfg(feature = "parse_elf")]
 mod elf;
 
+#[cfg(feature = "unwind")]
+mod jit_unwind_info;
+
 #[cfg(feature = "parse_elf")]
 use memmap2::MmapOptions;
 #[cfg(feature = "parse_elf")]
@@ -44,6 +47,26 @@ pub unsafe extern "C" fn profiler_unwind_create_walker(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn profiler_unwind_destroy_walker(walker: *mut InProcessWalker<'static>) {
     let _ = unsafe { Box::from_raw(walker) };
+}
+
+/// Adds SpiderMonkey's JIT code range, `start..start + len`, with unwind info
+/// that describes SpiderMonkey's frame layout.
+#[cfg(feature = "unwind")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn profiler_unwind_add_jit_code_range(
+    unwinder: &InProcessUnwinder,
+    start: usize,
+    len: usize,
+) {
+    let Ok(len) = u32::try_from(len) else {
+        return;
+    };
+    let start = start as u64;
+    let _ = unwinder.add_code_range_with_eh_frame(
+        "SpiderMonkey JIT".to_string(),
+        start..start + u64::from(len),
+        jit_unwind_info::spidermonkey_jit_eh_frame(len),
+    );
 }
 
 #[cfg(all(feature = "unwind", target_os = "macos"))]
