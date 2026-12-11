@@ -9,6 +9,8 @@ support-files = [
   "test_smartwindow_option_select.mjs",
   "test_ai_action_confirmation_page.html",
   "test_ai_action_confirmation.mjs",
+  "test_ai_action_confirmation_memory_row_page.html",
+  "test_ai_action_confirmation_memory_row.mjs",
   "test_ai_action_result_page.html",
   "test_ai_action_result.mjs",
   "test_website_chip_page.html",
@@ -22,6 +24,8 @@ support-files = [
 ]
 
 ["browser_aiwindow_ai_action_confirmation.js"]
+
+["browser_aiwindow_ai_action_confirmation_memory_row.js"]
 
 ["browser_aiwindow_ai_action_result.js"]
 
