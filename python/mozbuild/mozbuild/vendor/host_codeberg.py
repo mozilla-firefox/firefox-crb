@@ -13,9 +13,7 @@ class CodebergHost(BaseHost):
         )
         codeberg_api += self.repo_url.path[1:]
         codeberg_api += "/git/commits"
-        req = self.session.get("/".join([codeberg_api, revision]))
-        req.raise_for_status()
-        info = req.json()
+        info = self.get_json("/".join([codeberg_api, revision]))
         return (info["sha"], info["created"])
 
     def upstream_snapshot(self, revision):

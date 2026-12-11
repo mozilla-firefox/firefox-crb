@@ -10,9 +10,7 @@ class GitHubHost(BaseHost):
         """Generic Github API get."""
         repo = self.repo_url.path[1:].strip("/")
         github_api = f"https://api.github.com/repos/{repo}/{path}"
-        req = self.session.get(github_api)
-        req.raise_for_status()
-        return req.json()
+        return self.get_json(github_api)
 
     def upstream_commit(self, revision):
         """Query the github api for a git commit id and timestamp."""

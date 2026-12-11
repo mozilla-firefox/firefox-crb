@@ -2,6 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, # You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import json
 import os
 import re
 import shutil
@@ -79,6 +80,31 @@ class BaseHost:
         self.session = requests.Session()
         self.session.mount("http://", adapter)
         self.session.mount("https://", adapter)
+
+    def get_json(self, url, **kwargs):
+        """GET a JSON response from the host's API. A host can briefly answer with
+        something else, such as an error page with a 200, so that is retried like the
+        session retries a 5xx."""
+        for delay in NETWORK_RETRY_DELAYS + (None,):
+            response = self.session.get(url, **kwargs)
+            response.raise_for_status()
+            try:
+                return self.parse_json(response.text)
+            except ValueError as e:
+                error = e
+            if delay is None:
+                break
+            print(
+                f"{url} didn't return JSON; retrying in {delay} seconds.",
+                file=sys.stderr,
+            )
+            time.sleep(delay)
+        raise ValueError(
+            f"{url} didn't return JSON: {response.text[:200]!r}"
+        ) from error
+
+    def parse_json(self, text):
+        return json.loads(text)
 
     def upstream_tag(self, revision):
         """Temporarily fetch the repo's tags to get the latest tag and timestamp"""
