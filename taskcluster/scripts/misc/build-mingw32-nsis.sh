@@ -17,6 +17,9 @@ case "$@" in
 */CallCPP.S)
   $(dirname $0)/i686-w64-mingw32-clang -fno-integrated-as "$@"
   ;;
+*/bzip2/decompress.c)
+  $(dirname $0)/i686-w64-mingw32-clang -ffreestanding "$@"
+  ;;
 *)
   $(dirname $0)/i686-w64-mingw32-clang "$@"
   ;;
