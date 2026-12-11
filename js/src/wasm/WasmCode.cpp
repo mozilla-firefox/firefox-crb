@@ -1088,13 +1088,29 @@ const StackMap* CodeBlock::lookupStackMap(uint8_t* pc) const {
 }
 
 const wasm::TryNote* CodeBlock::lookupTryNote(const void* pc) const {
-  size_t target = (uint8_t*)pc - base();
+  uint32_t target = (uint8_t*)pc - base();
 
-  // We find the first hit (there may be multiple) to obtain the innermost
-  // handler, which is why we cannot binary search here.
-  for (const auto& tryNote : tryNotes) {
-    if (tryNote.offsetWithinTryBody(target)) {
-      return &tryNote;
+  // Try notes do not span functions, so a pc outside of any function has
+  // none, and the search below can stop at the end of pc's function.
+  const CodeRange* range = lookupRange(pc);
+  if (!range || !range->isFunction()) {
+    return nullptr;
+  }
+
+  // Try notes are properly nested and sorted by their end (see
+  // ModuleGenerator::finishCodeBlock), so the first one containing `target` is
+  // the innermost one. Skip those ending before `target`. Those that are left
+  // and do not contain `target` begin at or after it, so stop at the end of the
+  // function.
+  const wasm::TryNote* tryNote =
+      std::lower_bound(tryNotes.begin(), tryNotes.end(), target,
+                       [](const wasm::TryNote& tryNote, uint32_t target) {
+                         return tryNote.tryBodyEnd() < target;
+                       });
+  for (; tryNote != tryNotes.end() && tryNote->tryBodyEnd() <= range->end();
+       tryNote++) {
+    if (tryNote->offsetWithinTryBody(target)) {
+      return tryNote;
     }
   }
 

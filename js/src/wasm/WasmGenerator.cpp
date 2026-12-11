@@ -951,6 +951,18 @@ bool ModuleGenerator::finishCodeBlock(CodeBlockResult* result) {
 
   // The try notes also need to be sorted to simplify lookup.
   std::sort(codeBlock_->tryNotes.begin(), codeBlock_->tryNotes.end());
+#ifdef DEBUG
+  // CodeBlock::lookupTryNote binary searches the try notes by their end, and
+  // relies on them being properly nested without touching at begin and end.
+  const TryNoteVector& tryNotes = codeBlock_->tryNotes;
+  for (size_t i = 1; i < tryNotes.length(); i++) {
+    const TryNote& prev = tryNotes[i - 1];
+    const TryNote& next = tryNotes[i];
+    MOZ_ASSERT(prev.tryBodyEnd() < next.tryBodyEnd());
+    MOZ_ASSERT(prev.tryBodyEnd() <= next.tryBodyBegin() ||
+               prev.tryBodyBegin() > next.tryBodyBegin());
+  }
+#endif
 
   // These Vectors can get large and the excess capacity can be significant,
   // so realloc them down to size.
