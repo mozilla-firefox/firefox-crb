@@ -5,8 +5,8 @@
  */
 
 /**
- * Asks a chat model what the smart actions toolbar could suggest for the page
- * shown in a Smart Window.
+ * Asks a chat model what the smart actions toolbar could suggest for a page
+ * shown in a Smart Window, and keeps each window's requests by page.
  */
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
@@ -17,6 +17,14 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  * @property {string} label - Button text.
  * @property {string} [detail] - Extra input for types that need more than
  *   the label, like a monitor condition.
+ */
+
+/**
+ * @typedef {object} SuggestionRequest
+ * @property {boolean} loading - Whether it's still waiting to be sent or for
+ *   the answer.
+ * @property {Suggestion[]} [suggestions] - The answer.
+ * @property {string} [error] - Why the request failed.
  */
 
 const lazy = XPCOMUtils.declareLazy({
@@ -35,6 +43,7 @@ const lazy = XPCOMUtils.declareLazy({
   renderPrompt: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
   sanitizeUntrustedContent:
     "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs",
+  setTimeout: "resource://gre/modules/Timer.sys.mjs",
   suggestionValidator: () => new lazy.JsonSchema.Validator(SUGGESTION_SCHEMA),
 });
 
@@ -174,4 +183,146 @@ export async function generateFromPrompt(tab, prompt, types, count, signal) {
           action.label.trim()
       )
     : [];
+}
+
+/**
+ * A window's requests for suggestions by page, kept for the pages shown last.
+ * A request already sent finishes even when another tab is selected, so its
+ * answer shows on return.
+ */
+export class SuggestionRequests {
+  /**
+   * Requests by page, the least recently shown first, with what a request
+   * still waiting for its answer needs: how to cancel it, and once sent, the
+   * tab it reads and the document it read there.
+   *
+   * @type {Map<string, {
+   *   request: SuggestionRequest,
+   *   controller: ?AbortController,
+   *   tab: MozTabbrowserTab,
+   *   windowId?: number,
+   * }>}
+   */
+  #entries = new Map();
+  #size;
+  #onSettled;
+
+  /**
+   * @param {() => number} size - How many pages to keep requests for.
+   * @param {() => void} onSettled - Called when a request settles.
+   */
+  constructor(size, onSettled) {
+    this.#size = size;
+    this.#onSettled = onSettled;
+  }
+
+  /**
+   * @param {?string} page
+   * @returns {?SuggestionRequest} The page's request, now the most recently
+   *   shown.
+   */
+  get(page) {
+    const entry = this.#entries.get(page);
+    if (!entry) {
+      return null;
+    }
+    this.#entries.delete(page);
+    this.#entries.set(page, entry);
+    return entry.request;
+  }
+
+  /**
+   * Asks for the page's suggestions, replacing what it had.
+   *
+   * @param {string} page
+   * @param {MozTabbrowserTab} tab - The tab showing the page.
+   * @param {(signal: AbortSignal, request: SuggestionRequest) =>
+   *   Promise<Suggestion[]>} ask
+   * @param {number} [delayMs] - How long to wait before sending.
+   */
+  async ask(page, tab, ask, delayMs = 0) {
+    this.delete(page);
+    /** @type {SuggestionRequest} */
+    const request = { loading: true };
+    const entry = { request, controller: new AbortController(), tab };
+    const { signal } = entry.controller;
+    this.#entries.set(page, entry);
+    while (this.#entries.size > Math.max(this.#size(), 1)) {
+      this.delete(this.#entries.keys().next().value);
+    }
+    if (delayMs) {
+      await new Promise(resolve => lazy.setTimeout(resolve, delayMs));
+      if (signal.aborted) {
+        return;
+      }
+    }
+    entry.windowId = tab.linkedBrowser.innerWindowID;
+    try {
+      request.suggestions = await ask(signal, request);
+    } catch (error) {
+      request.error = String(error);
+    }
+    if (signal.aborted) {
+      return;
+    }
+    request.loading = false;
+    entry.controller = null;
+    // A failure in a tab that closed says nothing about the page.
+    if (request.error && !tab.isConnected) {
+      this.#entries.delete(page);
+    }
+    this.#onSettled();
+  }
+
+  /**
+   * Cancels and drops the page's request.
+   *
+   * @param {?string} page
+   */
+  delete(page) {
+    this.#entries.get(page)?.controller?.abort();
+    this.#entries.delete(page);
+  }
+
+  /**
+   * Drops the requests still waiting to be sent, for pages other than this
+   * one, which were left right away.
+   *
+   * @param {?string} page
+   */
+  dropWaiting(page) {
+    for (const [other, entry] of this.#entries) {
+      if (other != page && entry.controller && entry.windowId === undefined) {
+        this.delete(other);
+      }
+    }
+  }
+
+  /**
+   * Drops the requests reading a page that their tab navigated away from or
+   * reloaded since they were sent.
+   *
+   * @returns {Set<string>} The pages it dropped requests for.
+   */
+  dropStale() {
+    const dropped = new Set();
+    for (const [page, { controller, tab, windowId }] of this.#entries) {
+      if (
+        controller &&
+        tab.isConnected &&
+        windowId !== undefined &&
+        windowId != tab.linkedBrowser.innerWindowID
+      ) {
+        this.delete(page);
+        dropped.add(page);
+      }
+    }
+    return dropped;
+  }
+
+  clear() {
+    for (const page of [...this.#entries.keys()]) {
+      this.delete(page);
+    }
+  }
 }

@@ -201,12 +201,28 @@ ai-clarifying-question-send =
 ai-clarifying-question-close =
     .title = Close questions
 
-## Smart actions toolbar
-## Suggestions for the current page, shown under the navigation toolbar.
+## Suggestions Bar
+## Suggestions for the current page, shown under the address bar.
 
-smart-actions-toolbar =
-    .aria-label = Smart actions
-smart-actions-loading = Looking at this page…
+suggestions-bar =
+    .aria-label = Suggestions bar
+
+## One button that asks the assistant to suggest what to do next on the page,
+## whose label changes in place: before asking, while waiting for the answer,
+## after the request failed, and after an answer with no suggestions. Clicking
+## it in the last two states asks again.
+
+suggestions-bar-suggest =
+    .label = Suggest next steps
+    .tooltiptext = Ask { -smart-window-brand-name } what to do next on this page
+suggestions-bar-suggest-loading =
+    .label = Finding next steps…
+suggestions-bar-suggest-error =
+    .label = Couldn’t get suggestions, try again
+    .tooltiptext = Ask { -smart-window-brand-name } again
+suggestions-bar-suggest-empty =
+    .label = No suggestions for this page
+    .tooltiptext = Ask { -smart-window-brand-name } again
 
 ## Smart Window digest starter dismiss button
 ## Shown on hover over a digest starter pill. Turns off the digest and
