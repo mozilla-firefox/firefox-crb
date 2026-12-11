@@ -9,44 +9,33 @@
  */
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+import { ACTION_TYPES } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsCatalog.sys.mjs";
+
+/**
+ * @import { Suggestion } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs"
+ * @import { ToolbarAction } from "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsCatalog.sys.mjs"
+ */
 
 const TOOLBAR_ID = "smart-actions-toolbar";
 
 /**
- * @typedef {object} Suggestion
- * @property {string} type - Key of ACTION_TYPES.
- * @property {string} label - Button text.
- * @property {string} [detail] - Extra input for types that need more than
- *   the label, like a monitor condition.
- */
-
-/**
- * @typedef {object} ToolbarAction
- * @property {string} label - Button text.
- * @property {string} iconSrc - Icon shown before the label.
- * @property {() => Promise<void>} run - Called on click. The button stays
- *   disabled until it settles.
+ * @typedef {object} SuggestionRequest
+ * @property {Suggestion[]} [suggestions] - Absent when the request failed.
  */
 
 const lazy = XPCOMUtils.declareLazy({
   AIWindow:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
-  AIWindowUI:
-    "moz-src:///browser/components/aiwindow/ui/modules/AIWindowUI.sys.mjs",
-  AuthProvider:
-    "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs",
-  buildConversation:
-    "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
   generateConversationStartersSidebar:
     "moz-src:///browser/components/aiwindow/models/ConversationSuggestions.sys.mjs",
-  makeJSONSchemaBlob:
-    "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
-  MODEL_FEATURES: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
-  parseAndExtractJSON:
-    "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
-  renderPrompt: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
-  sanitizeUntrustedContent:
-    "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs",
+  generateFromPrompt:
+    "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
+  console: () =>
+    console.createInstance({
+      logModule: "SmartActionsToolbar",
+      maxLogLevelPref: "browser.smartwindow.actionsToolbar.logLevel",
+    }),
+  // How many buttons show in all, so their labels fit.
   actionCount: { pref: "browser.smartwindow.actionsToolbar.actionCount" },
   enabled: {
     pref: "browser.smartwindow.actionsToolbar.enabled",
@@ -58,156 +47,105 @@ const lazy = XPCOMUtils.declareLazy({
   // TODO: Bug 2093449 - review the page content the default prompt includes
   prompt: {
     pref: "browser.smartwindow.actionsToolbar.prompt",
-    onUpdate: () => {
-      loadedKeys = new WeakMap();
-      SmartActionsToolbar.updateAll();
-    },
+    onUpdate: forgetSuggestions,
   },
+  // How long a new page stays before asking, so pages left right away don't
+  // ask.
   refreshDelayMs: { pref: "browser.smartwindow.actionsToolbar.refreshDelayMs" },
 });
 
-/** @type {WeakMap<ChromeWindow, object>} */
+/**
+ * The toolbar's state in one window.
+ */
+class ToolbarWindow {
+  /** @type {?AbortController} */
+  controller = null;
+  listening = false;
+  /**
+   * The page the actions are for, or null when it can't have any.
+   *
+   * @type {?string}
+   */
+  page = null;
+  // TODO: Bug 2092109 - proper cache including titles to reuse actions
+  /**
+   * The last request for suggestions for the page.
+   *
+   * @type {?SuggestionRequest}
+   */
+  request = null;
+  /** @type {?string} */
+  loadingPage = null;
+
+  /**
+   * @param {ChromeWindow} win
+   */
+  constructor(win) {
+    this.win = win;
+    // Tabbrowser also sends onLocationChange on tab switches.
+    this.progressListener = {
+      onLocationChange: () => SmartActionsToolbar.update(win),
+    };
+  }
+
+  /**
+   * @param {boolean} follow - Whether to follow navigation.
+   */
+  followNavigation(follow) {
+    if (follow === this.listening) {
+      return;
+    }
+    this.listening = follow;
+    if (follow) {
+      this.win.gBrowser.addProgressListener(this.progressListener);
+    } else {
+      this.win.gBrowser.removeProgressListener(this.progressListener);
+    }
+  }
+
+  /**
+   * Drops the page's suggestions, so update treats the page as new and asks
+   * again.
+   */
+  forget() {
+    this.request = null;
+    this.page = null;
+  }
+
+  uninit() {
+    this.controller?.abort();
+    this.followNavigation(false);
+  }
+}
+
+/** @type {WeakMap<ChromeWindow, ToolbarWindow>} */
 const windowStates = new WeakMap();
 
-// TODO: Bug 2092109 - proper cache including titles to reuse actions
 /**
- * Context key each window last loaded actions for.
- *
- * @type {WeakMap<ChromeWindow, ?string>}
+ * Drops every window's suggestions, for a change to what asking would send.
  */
-let loadedKeys = new WeakMap();
-
-/**
- * Builds the toolbar action for each type of suggestion. Types that can run
- * their label ignore the detail, so a generated detail can't make a button do
- * something other than what it says.
- *
- * @type {Record<
- *   string,
- *   (win: ChromeWindow, label: string, detail: string) => ToolbarAction
- * >}
- */
-const ACTION_TYPES = {
-  chat: chatAction,
-  jump: jumpAction,
-  search: searchAction,
-};
-
-/**
- * @param {ChromeWindow} win
- * @param {string} label - Button text, also the message sent.
- * @returns {ToolbarAction} Starts a sidebar chat about this page.
- */
-function chatAction(win, label) {
-  const url = win.gBrowser.currentURI.spec;
-  return {
-    label,
-    iconSrc: "chrome://browser/content/aiwindow/assets/ask-icon.svg",
-    run: () =>
-      lazy.AIWindowUI.submitToNewSidebarChat(win, {
-        text: label,
-        submitType: "toolbar",
-        contextMentions: [
-          { type: "currentTab", url, label: win.gBrowser.selectedTab.label },
-        ],
-        contextPageUrl: URL.parse(url),
-      }),
-  };
+function forgetSuggestions() {
+  for (const win of ChromeUtils.nondeterministicGetWeakMapKeys(windowStates)) {
+    windowStates.get(win).forget();
+  }
+  SmartActionsToolbar.updateAll();
 }
 
 /**
- * @param {ChromeWindow} win
- * @param {string} label - Button text.
- * @param {string} text - The #id of a section the page links to, or text on
- *   the page to scroll to and highlight.
- * @returns {ToolbarAction} Scrolls to that part of the page.
- */
-function jumpAction(win, label, text) {
-  const fragment = text.startsWith("#")
-    ? text
-    : `#:~:text=${encodeURIComponent(text.replace(/\s+/g, " ")).replace(/-/g, "%2D")}`;
-  return {
-    label,
-    iconSrc: "chrome://global/skin/icons/arrow-down.svg",
-    run: () => {
-      const browser = win.gBrowser.selectedBrowser;
-      browser.loadURI(
-        Services.io.newURI(win.gBrowser.currentURI.specIgnoringRef + fragment),
-        { triggeringPrincipal: browser.contentPrincipal }
-      );
-    },
-  };
-}
-
-/**
- * @param {ChromeWindow} win
- * @param {string} label - Button text, also the search terms.
- * @returns {ToolbarAction} Searches with the default engine.
- */
-function searchAction(win, label) {
-  return {
-    label,
-    iconSrc: "chrome://global/skin/icons/search-glass.svg",
-    // TODO: Bug 2092650 - proper search access point instead of the assistant
-    run: () => lazy.AIWindow.performSearch(label, win),
-  };
-}
-
-/**
- * Readers for the placeholders a prompt can use, run in this order. Only the
- * ones the prompt uses are read. {page_text|10000} keeps that many characters,
- * {page_anchors|10} that many #ids the page links to on itself and
- * {open_tabs|5} that many tabs. A {#key}...{/key} section is dropped when that
- * value is empty. Page text goes first since it waits for the page to load, so
- * the title read after it is the loaded one.
+ * What each window's buttons are running, by what they do rather than by
+ * action, since a redraw rebuilds the actions. A click doesn't start one of
+ * these again.
  *
- * @type {Record<
- *   string,
- *   (
- *     win: ChromeWindow,
- *     limit: number | undefined,
- *     readPage: (sufficientLength?: number) => Promise<?object>
- *   ) => string | number | Promise<string>
- * >}
+ * @type {WeakMap<Document, Set<string>>}
  */
-const PROMPT_VALUES = {
-  page_text: async (win, limit, readPage) =>
-    (await readPage(limit))?.text.slice(0, limit) ?? "",
-  page_anchors: async (win, limit, readPage) => {
-    const page = win.gBrowser.currentURI.specIgnoringRef;
-    const anchors = new Set();
-    for (const href of (await readPage())?.links ?? []) {
-      const url = URL.parse(href);
-      if (url?.hash.length > 1 && url.href.slice(0, -url.hash.length) == page) {
-        anchors.add(url.hash);
-      }
-    }
-    return [...anchors].slice(0, limit).join("\n");
-  },
-  title: win => lazy.sanitizeUntrustedContent(win.gBrowser.selectedTab.label),
-  url: win => win.gBrowser.currentURI.specIgnoringRef,
-  open_tabs: (win, limit) =>
-    win.gBrowser.tabs
-      .filter(tab => {
-        const uri = tab.linkedBrowser.currentURI;
-        return !tab.selected && (uri.schemeIs("http") || uri.schemeIs("https"));
-      })
-      .sort((a, b) => b.lastAccessed - a.lastAccessed)
-      .slice(0, limit)
-      .map(tab => `- ${lazy.sanitizeUntrustedContent(tab.label)}`)
-      .join("\n"),
-  n: () => lazy.actionCount,
-  locale: () => Services.locale.appLocale,
-  date: () => new Date().toISOString().slice(0, 10),
-};
+const runningActions = new WeakMap();
 
 /**
  * @param {ChromeWindow} win
- * @returns {boolean} Whether the toolbar can show in this window, so whether
- *   it needs to follow navigation. Consent is checked per page instead, since
- *   granting it doesn't call update.
+ * @returns {boolean} Whether the toolbar could show in this window. Consent
+ *   is checked per page instead, since granting it doesn't call update.
  */
-function isActive(win) {
+function canShow(win) {
   return (
     lazy.enabled &&
     lazy.AIWindow.isAIWindowEnabled() &&
@@ -217,11 +155,19 @@ function isActive(win) {
 
 /**
  * @param {ChromeWindow} win
+ * @returns {boolean} Whether the toolbar follows navigation in this window.
+ */
+function isActive(win) {
+  return canShow(win);
+}
+
+/**
+ * @param {MozBrowser} browser
  * @returns {?string} What the actions depend on, or null when the page can't
  *   have any. Fragment changes keep the same actions.
  */
-function contextKey(win) {
-  const uri = win.gBrowser.currentURI;
+function contextKey(browser) {
+  const uri = browser.currentURI;
   if (
     !lazy.AIWindow.isEnabled ||
     (!uri.schemeIs("http") && !uri.schemeIs("https"))
@@ -232,90 +178,25 @@ function contextKey(win) {
 }
 
 /**
- * @param {ChromeWindow} win
+ * @param {MozTabbrowserTab} tab - The tab whose page to ask about.
  * @param {AbortSignal} signal
  * @returns {Promise<Suggestion[]>}
  */
-async function generateFromPrompt(win, signal) {
-  // Limit of each placeholder the prompt uses, if it has one.
-  const used = new Map();
-  const template = lazy.prompt.replace(
-    /\{(#?)(\w+)(?:\|(\d+))?\}/g,
-    (_match, section, key, limit) => {
-      used.set(key, limit ? Number(limit) : used.get(key));
-      return `{${section}${key}}`;
-    }
-  );
-  let extraction;
-  const readPage = sufficientLength =>
-    (extraction ??=
-      win.gBrowser.selectedBrowser.browsingContext.currentWindowGlobal
-        ?.getActor("PageExtractor")
-        .getText({
-          sufficientLength,
-          cleanWhitespace: true,
-          removeBoilerplate: true,
-          useSimpleText: true,
-        }));
-  const values = {};
-  for (const [key, read] of Object.entries(PROMPT_VALUES)) {
-    if (used.has(key)) {
-      values[key] = await read(win, used.get(key), readPage);
-    }
-  }
-  signal.throwIfAborted();
-  // TODO: Bug 2092649 - proper prompt feature instead of pref and chat model
-  const conversation = await lazy.buildConversation(lazy.MODEL_FEATURES.CHAT);
-  conversation.addUserMessage(lazy.renderPrompt(template, values));
-  const result = await conversation.run({
-    token: await lazy.AuthProvider.getToken(),
-    signal,
-    inferenceParams: {
-      response_format: lazy.makeJSONSchemaBlob("SmartActions", {
-        type: "object",
-        properties: {
-          actions: {
-            type: "array",
-            items: {
-              type: "object",
-              properties: {
-                type: { type: "string", enum: Object.keys(ACTION_TYPES) },
-                label: { type: "string" },
-                detail: { type: "string" },
-              },
-              required: ["type", "label"],
-            },
-          },
-        },
-        required: ["actions"],
-      }),
-    },
-  });
-  const actions = lazy.parseAndExtractJSON(result, {})?.actions;
-  return Array.isArray(actions)
-    ? actions.filter(
-        action =>
-          Object.hasOwn(ACTION_TYPES, action?.type) &&
-          typeof action.label == "string" &&
-          action.label.trim()
+async function requestSuggestions(tab, signal) {
+  return lazy.prompt
+    ? await lazy.generateFromPrompt(
+        tab,
+        lazy.prompt,
+        Object.keys(ACTION_TYPES),
+        lazy.actionCount,
+        signal
       )
-    : [];
-}
-
-/**
- * @param {ChromeWindow} win
- * @param {AbortSignal} signal
- * @returns {Promise<ToolbarAction[]>}
- */
-async function suggestActions(win, signal) {
-  const suggestions = lazy.prompt
-    ? await generateFromPrompt(win, signal)
     : (
         await lazy.generateConversationStartersSidebar(
           [
             {
-              title: win.gBrowser.selectedTab.label,
-              url: win.gBrowser.currentURI.spec,
+              title: tab.label,
+              url: tab.linkedBrowser.currentURI.spec,
             },
           ],
           lazy.actionCount,
@@ -324,15 +205,93 @@ async function suggestActions(win, signal) {
           signal
         )
       ).map(({ text, type }) => ({ type, label: text }));
-  // Built after generating, so the page title has had time to load.
-  return suggestions
-    .slice(0, lazy.actionCount)
-    .map(({ type, label, detail }) =>
-      ACTION_TYPES[type](win, label, detail?.trim?.() || label)
-    );
 }
 
 /**
+ * Asks the model for the suggestions for a tab's page.
+ *
+ * @param {ToolbarWindow} state
+ * @param {MozTabbrowserTab} tab
+ * @param {number} [delayMs] - How long to wait before asking.
+ */
+async function suggest(state, tab, delayMs = 0) {
+  const { win } = state;
+  const { page } = state;
+  state.controller = new AbortController();
+  const { signal } = state.controller;
+  state.loadingPage = page;
+  SmartActionsToolbar.update(win);
+  if (delayMs) {
+    await new Promise(resolve => win.setTimeout(resolve, delayMs));
+    if (signal.aborted) {
+      return;
+    }
+  }
+  /** @type {SuggestionRequest} */
+  const request = {};
+  try {
+    request.suggestions = await requestSuggestions(tab, signal);
+  } catch (error) {
+    if (!signal.aborted) {
+      lazy.console.error("Failed to suggest smart actions:", error);
+    }
+  }
+  if (signal.aborted) {
+    return;
+  }
+  state.loadingPage = null;
+  state.request = request;
+  SmartActionsToolbar.update(win);
+}
+
+/**
+ * @param {ToolbarWindow} state
+ * @returns {?ToolbarAction[]} The suggestions for the page, or null while they
+ *   load.
+ */
+function suggestionActions(state) {
+  const { win } = state;
+  if (state.loadingPage == state.page) {
+    return null;
+  }
+  // Built for the page shown now, so the title has had time to load.
+  return (state.request?.suggestions ?? []).map(({ type, label, detail }) =>
+    ACTION_TYPES[type].build(win, label, detail?.trim() || label)
+  );
+}
+
+/**
+ * @param {Document} doc
+ * @returns {MozButton} A toolbar button running its current action.
+ */
+function createButton(doc) {
+  const button = doc.createElement("moz-button");
+  button.type = "toolbar";
+  button.size = "small";
+  // Disabling the button while its action runs would drop the focus.
+  button.addEventListener("click", async () => {
+    const action = button.smartAction;
+    const key = action.label;
+    if (!runningActions.has(doc)) {
+      runningActions.set(doc, new Set());
+    }
+    const running = runningActions.get(doc);
+    if (running.has(key)) {
+      return;
+    }
+    running.add(key);
+    try {
+      await action.run();
+    } finally {
+      running.delete(key);
+    }
+  });
+  return button;
+}
+
+/**
+ * Updates the buttons in place, so a redraw keeps the focus and the labels.
+ *
  * @param {ChromeWindow} win
  * @param {?ToolbarAction[]} actions - null while loading.
  */
@@ -354,33 +313,38 @@ function render(win, actions) {
   }
 
   if (!actions) {
-    const loading = doc.createElement("span");
-    loading.className = "smart-actions-loading";
-    doc.l10n.setAttributes(loading, "smart-actions-loading");
-    toolbar.replaceChildren(loading);
+    const buttons = [...toolbar.querySelectorAll(":scope > moz-button")];
+    if (buttons.some(button => button.contains(doc.activeElement))) {
+      win.gBrowser.selectedBrowser.focus();
+    }
+    buttons.forEach(button => button.remove());
+    if (!toolbar.querySelector(".smart-actions-loading")) {
+      const loading = doc.createElement("span");
+      loading.className = "smart-actions-loading";
+      doc.l10n.setAttributes(loading, "smart-actions-loading");
+      toolbar.append(loading);
+    }
     toolbar.hidden = false;
     return;
   }
-  toolbar.replaceChildren(
-    ...actions.map(action => {
-      const button = doc.createElement("moz-button");
-      button.type = "toolbar";
-      button.size = "small";
-      button.iconSrc = action.iconSrc;
-      button.label = action.label;
-      button.title = action.label;
-      button.addEventListener("click", async () => {
-        button.disabled = true;
-        try {
-          await action.run();
-        } finally {
-          button.disabled = false;
-        }
-      });
-      return button;
-    })
-  );
   toolbar.hidden = !actions.length;
+
+  toolbar.querySelector(".smart-actions-loading")?.remove();
+  const buttons = [...toolbar.querySelectorAll(":scope > moz-button")];
+  actions.forEach((action, index) => {
+    const button = buttons[index] ?? toolbar.appendChild(createButton(doc));
+    button.smartAction = action;
+    button.iconSrc = action.iconSrc;
+    button.label = action.label;
+    // The whole label, when it doesn't fit.
+    button.setAttribute("tooltiptext", action.label);
+  });
+  const removed = buttons.slice(actions.length);
+  const hadFocus = removed.some(button => button.contains(doc.activeElement));
+  removed.forEach(button => button.remove());
+  if (hadFocus) {
+    (buttons[actions.length - 1] ?? win.gBrowser.selectedBrowser).focus();
+  }
 }
 
 export const SmartActionsToolbar = {
@@ -388,12 +352,7 @@ export const SmartActionsToolbar = {
    * @param {ChromeWindow} win
    */
   init(win) {
-    windowStates.set(win, {
-      controller: null,
-      listening: false,
-      // Tabbrowser also sends onLocationChange on tab switches.
-      progressListener: { onLocationChange: () => this.update(win) },
-    });
+    windowStates.set(win, new ToolbarWindow(win));
     this.update(win);
   },
 
@@ -401,16 +360,19 @@ export const SmartActionsToolbar = {
    * @param {ChromeWindow} win
    */
   uninit(win) {
-    const state = windowStates.get(win);
-    if (!state) {
-      return;
-    }
-    state.controller?.abort();
-    if (state.listening) {
-      win.gBrowser.removeProgressListener(state.progressListener);
-    }
+    windowStates.get(win)?.uninit();
     windowStates.delete(win);
   },
+
+  /**
+   * Adds the toolbar's items to the toolbar menu. It has none yet. Items with
+   * a toolbarId attribute are removed when the menu opens again.
+   *
+   * @param {XULPopupElement} _popup - The toolbar menu, or another menu
+   *   listing the toolbars.
+   * @param {Element} _before - The item the toolbars' items go before.
+   */
+  fillToolbarMenu(_popup, _before) {},
 
   updateAll() {
     for (const win of ChromeUtils.nondeterministicGetWeakMapKeys(
@@ -423,8 +385,8 @@ export const SmartActionsToolbar = {
   },
 
   /**
-   * Follows navigation only while the toolbar can show. When the context key
-   * changed, hides the toolbar or loads new actions.
+   * Follows navigation only while the toolbar can show, and shows the actions
+   * for the page, or hides the toolbar when it has none.
    *
    * @param {ChromeWindow} win
    */
@@ -433,47 +395,31 @@ export const SmartActionsToolbar = {
     if (!state) {
       return;
     }
+    const tab = win.gBrowser.selectedTab;
+    const browser = tab.linkedBrowser;
     const listen = isActive(win);
-    if (listen !== state.listening) {
-      state.listening = listen;
-      if (listen) {
-        win.gBrowser.addProgressListener(state.progressListener);
-      } else {
-        win.gBrowser.removeProgressListener(state.progressListener);
+    state.followNavigation(listen);
+    const page = listen ? contextKey(browser) : null;
+    if (page !== state.page) {
+      state.page = page;
+      state.controller?.abort();
+      state.loadingPage = null;
+      state.request = null;
+      if (page) {
+        suggest(state, tab, lazy.refreshDelayMs);
+        return;
       }
     }
-    const key = listen ? contextKey(win) : null;
-    if (key === loadedKeys.get(win)) {
-      return;
-    }
-    loadedKeys.set(win, key);
-    state.controller?.abort();
-    if (!key) {
+    if (!page) {
       const toolbar = win.document.getElementById(TOOLBAR_ID);
+      if (toolbar?.contains(win.document.activeElement)) {
+        browser.focus();
+      }
       if (toolbar) {
         toolbar.hidden = true;
       }
       return;
     }
-
-    state.controller = new AbortController();
-    const { signal } = state.controller;
-    render(win, null);
-    win.setTimeout(async () => {
-      if (signal.aborted) {
-        return;
-      }
-      let actions = [];
-      try {
-        actions = await suggestActions(win, signal);
-      } catch (error) {
-        if (!signal.aborted) {
-          console.error("Failed to suggest smart actions:", error);
-        }
-      }
-      if (!signal.aborted) {
-        render(win, actions);
-      }
-    }, lazy.refreshDelayMs);
+    render(win, suggestionActions(state)?.slice(0, lazy.actionCount));
   },
 };
