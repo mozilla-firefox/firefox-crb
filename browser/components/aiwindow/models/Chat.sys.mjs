@@ -834,6 +834,7 @@ Object.assign(Chat, {
             tool_call_id: id,
             body: blockedBody,
             name: toolName,
+            blocked: blockedError,
           });
           recordToolCallEvent({
             toolName,
