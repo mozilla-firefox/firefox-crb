@@ -10,6 +10,7 @@ add_task(async function () {
       ["layout.css.alpha-color-function.enabled", true],
       ["layout.css.backdrop-filter.enabled", true],
       ["layout.css.color-mix-multi-color.enabled", true],
+      ["layout.css.link-parameters.enabled", true],
       ["layout.css.random.enabled", true],
       ["security.allow_unsafe_parent_loads", true],
     ],
@@ -43,6 +44,7 @@ async function performTest() {
   testParseLightDark(doc, parser);
   testParseAttr(doc, parser);
   testParseForCssExplainers(doc, parser);
+  testParseParam(doc, parser);
 
   host.destroy();
 }
@@ -3440,4 +3442,29 @@ function testParseForCssExplainers(doc, parser) {
     is(target.innerHTML, test.expected, test.message);
   }
   target.innerHTML = "";
+}
+
+function testParseParam(doc, parser) {
+  const TESTS = [
+    {
+      text: "param(--index: 4)",
+      expected: `param(<span class="inspector-param-name">--index</span>: 4)`,
+    },
+  ];
+
+  const target = doc.querySelector("div");
+
+  for (const test of TESTS) {
+    const frag = parser.parseCssProperty("link-parameters", test.text, {});
+
+    target.appendChild(frag);
+
+    is(
+      target.innerHTML,
+      test.expected,
+      `"link-parameters: ${test.text}" is parsed as expected`
+    );
+
+    target.innerHTML = "";
+  }
 }
