@@ -51,17 +51,25 @@ function generateDefaultTitle(message) {
  * @param {object} current_tab - Object containing current tab information
  * @param {string} [assistantResponse] - The first assistant response
  * @param {string | null} [flowId] - Flow ID for correlating with firefox_ai_runtime telemetry
+ * @param {object} [chat] - The chat being titled
+ * @param {string} [chat.model] - Model that answered the chat
+ * @param {string} [chat.modelChoiceId] - The chat's model choice
  * @returns {Promise<string>} The generated chat title
  */
 export async function generateChatTitle(
   message,
   current_tab,
   assistantResponse,
-  flowId = null
+  flowId = null,
+  { model, modelChoiceId } = {}
 ) {
   try {
     const [conversation, { prompt: rawPrompt }] = await Promise.all([
-      lazy.buildConversation(MODEL_FEATURES.TITLE_GENERATION, { flowId }),
+      lazy.buildConversation(MODEL_FEATURES.TITLE_GENERATION, {
+        flowId,
+        sourceModel: model,
+        modelChoiceIdOverride: modelChoiceId,
+      }),
       lazy.loadPrompt(MODEL_FEATURES.TITLE_GENERATION),
     ]);
 

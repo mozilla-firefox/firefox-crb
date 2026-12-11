@@ -2825,7 +2825,11 @@ export class AIWindow extends MozLitElement {
         description: this.#conversation.pageMeta?.description || "",
       },
       assistantResponse,
-      this.conversationId
+      this.conversationId,
+      {
+        model: this.#conversation.engine?.model,
+        modelChoiceId: this.#selectedModelChoiceId,
+      }
     );
     const title = await this.#conversation.titlePromise;
     delete this.#conversation.titlePromise;
