@@ -15,6 +15,7 @@ import mozilla.components.browser.state.selector.findCustomTab
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.concept.base.crash.CrashReporting
 import mozilla.components.concept.engine.Engine
+import mozilla.components.concept.engine.EngineView
 import mozilla.components.feature.pictureinpicture.ext.tryEnterPictureInPictureMode
 import mozilla.components.support.base.feature.ViewBoundFeatureWrapper
 import mozilla.components.support.base.log.logger.Logger
@@ -36,6 +37,7 @@ abstract class AbstractPictureInPictureActivity : AppCompatActivity() {
     private val logger = Logger("PictureInPictureActivity")
 
     private val pictureInPictureSessionFeature = ViewBoundFeatureWrapper<PictureInPictureSessionFeature>()
+    private var engineView: EngineView? = null
 
     /**
      * Invoked when the user expands the window, to bring the browser back on the tab the video came from. Unless the
@@ -65,6 +67,7 @@ abstract class AbstractPictureInPictureActivity : AppCompatActivity() {
             return
         }
         val engineView = engine.createView(this)
+        this.engineView = engineView
         setContentView(engineView.asView())
         pictureInPictureSessionFeature.set(
             PictureInPictureSessionFeature(
@@ -113,6 +116,12 @@ abstract class AbstractPictureInPictureActivity : AppCompatActivity() {
             }
             finish()
         }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        engineView?.release()
+        engineView = null
     }
 
     internal companion object {
