@@ -8826,7 +8826,8 @@ ScrollMetadata nsLayoutUtils::ComputeScrollMetadata(
     nsIContent* aContent, const nsIFrame* aItemFrame,
     const nsPoint& aOffsetToReferenceFrame,
     WebRenderLayerManager* aLayerManager, ViewID aScrollParentId,
-    const nsSize& aScrollPortSize, bool aIsRootContent) {
+    const nsSize& aScrollPortSize, bool aIsRootContent,
+    IncludeScrollSnapInfo aIncludeSnapInfo) {
   const nsPresContext* presContext = aForFrame->PresContext();
   int32_t auPerDevPixel = presContext->AppUnitsPerDevPixel();
 
@@ -8991,7 +8992,9 @@ ScrollMetadata nsLayoutUtils::ComputeScrollMetadata(
               aScrollFrame->GetParent()));
     }
 
-    metadata.SetSnapInfo(scrollContainerFrame->GetScrollSnapInfo());
+    if (aIncludeSnapInfo == IncludeScrollSnapInfo::Yes) {
+      metadata.SetSnapInfo(scrollContainerFrame->GetScrollSnapInfo());
+    }
     metadata.SetOverscrollBehavior(
         scrollContainerFrame->GetOverscrollBehaviorInfo());
     auto scrollStyles = scrollContainerFrame->GetScrollStyles();
@@ -9232,7 +9235,8 @@ Maybe<ScrollMetadata> nsLayoutUtils::GetRootMetadata(
     return Some(nsLayoutUtils::ComputeScrollMetadata(
         frame, rootScrollContainerFrame, content, frame,
         aBuilder->ToReferenceFrame(frame), aLayerManager,
-        ScrollableLayerGuid::NULL_SCROLL_ID, scrollPortSize, isRootContent));
+        ScrollableLayerGuid::NULL_SCROLL_ID, scrollPortSize, isRootContent,
+        IncludeScrollSnapInfo::Yes));
   }
 
   return Nothing();

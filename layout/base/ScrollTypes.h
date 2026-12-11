@@ -71,6 +71,12 @@ enum class ScrollSnapFlags : uint8_t {
 
 MOZ_MAKE_ENUM_CLASS_BITWISE_OPERATORS(ScrollSnapFlags);
 
+/**
+ * Whether ComputeScrollMetadata fills in the snap info, which walks the
+ * scrolled subtree when the scroller has scroll-snap-type.
+ */
+enum class IncludeScrollSnapInfo : bool { No, Yes };
+
 }  // namespace mozilla
 
 #endif  // mozilla_ScrollTypes_h

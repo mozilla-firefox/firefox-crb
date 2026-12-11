@@ -73,7 +73,8 @@ void WebRenderLayerScrollData::Initialize(
     } else {
       Maybe<ScrollMetadata> metadata =
           asr->ScrollFrame()->ComputeScrollMetadata(
-              aOwner.GetManager(), aItem->Frame(), aItem->ToReferenceFrame());
+              aOwner.GetManager(), aItem->Frame(), aItem->ToReferenceFrame(),
+              IncludeScrollSnapInfo::Yes);
       aOwner.GetBuilder()->AddScrollContainerFrameToNotify(asr->ScrollFrame());
       if (metadata) {
         MOZ_ASSERT(metadata->GetMetrics().GetScrollId() == scrollId);

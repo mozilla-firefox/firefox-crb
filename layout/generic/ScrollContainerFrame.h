@@ -750,7 +750,8 @@ class ScrollContainerFrame : public nsContainerFrame,
    */
   Maybe<layers::ScrollMetadata> ComputeScrollMetadata(
       layers::WebRenderLayerManager* aLayerManager, const nsIFrame* aItemFrame,
-      const nsPoint& aOffsetToReferenceFrame) const;
+      const nsPoint& aOffsetToReferenceFrame,
+      IncludeScrollSnapInfo aIncludeSnapInfo) const;
 
   /**
    * Mark the scrollbar frames for reflow.

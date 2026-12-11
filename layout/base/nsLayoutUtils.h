@@ -16,6 +16,7 @@
 #include "mozilla/Maybe.h"
 #include "mozilla/MemoryReporting.h"
 #include "mozilla/RelativeTo.h"
+#include "mozilla/ScrollTypes.h"
 #include "mozilla/Span.h"
 #include "mozilla/StaticPrefs_nglayout.h"
 #include "mozilla/SurfaceFromElementResult.h"
@@ -3003,7 +3004,8 @@ class nsLayoutUtils {
       nsIContent* aContent, const nsIFrame* aItemFrame,
       const nsPoint& aOffsetToReferenceFrame,
       mozilla::layers::WebRenderLayerManager* aLayerManager,
-      ViewID aScrollParentId, const nsSize& aScrollPortSize, bool aIsRoot);
+      ViewID aScrollParentId, const nsSize& aScrollPortSize, bool aIsRoot,
+      mozilla::IncludeScrollSnapInfo aIncludeSnapInfo);
 
   /**
    * Returns the metadata to put onto the root layer of a layer tree, if one is

@@ -596,8 +596,11 @@ Maybe<wr::WrSpatialId> ClipManager::DefineSpatialNodes(
   MOZ_ASSERT(viewId != ScrollableLayerGuid::NULL_SCROLL_ID);
 
   ScrollContainerFrame* scrollContainerFrame = aASR->ScrollFrame();
+  // Only the metrics are used here, so skip the snap info, which walks the
+  // scrolled subtree.
   Maybe<ScrollMetadata> metadata = scrollContainerFrame->ComputeScrollMetadata(
-      mManager, aItem->Frame(), aItem->ToReferenceFrame());
+      mManager, aItem->Frame(), aItem->ToReferenceFrame(),
+      IncludeScrollSnapInfo::No);
   if (!metadata) {
     MOZ_ASSERT_UNREACHABLE("Expected scroll metadata to be available!");
     return ancestorSpace;

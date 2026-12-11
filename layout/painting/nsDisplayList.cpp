@@ -6160,7 +6160,7 @@ UniquePtr<ScrollMetadata> nsDisplayScrollInfoLayer::ComputeScrollMetadata(
   ScrollMetadata metadata = nsLayoutUtils::ComputeScrollMetadata(
       mScrolledFrame, mScrollFrame, mScrollFrame->GetContent(), Frame(),
       ToReferenceFrame(), aLayerManager, mScrollParentId,
-      mScrollFrame->GetSize(), false);
+      mScrollFrame->GetSize(), false, IncludeScrollSnapInfo::Yes);
   metadata.GetMetrics().SetIsScrollInfoLayer(true);
   ScrollContainerFrame* scrollContainerFrame =
       mScrollFrame->GetScrollTargetFrame();

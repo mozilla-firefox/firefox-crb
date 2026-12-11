@@ -4756,7 +4756,8 @@ void ScrollContainerFrame::NotifyApzTransaction() {
 
 Maybe<ScrollMetadata> ScrollContainerFrame::ComputeScrollMetadata(
     WebRenderLayerManager* aLayerManager, const nsIFrame* aItemFrame,
-    const nsPoint& aOffsetToReferenceFrame) const {
+    const nsPoint& aOffsetToReferenceFrame,
+    IncludeScrollSnapInfo aIncludeSnapInfo) const {
   if (!mWillBuildScrollableLayer) {
     return Nothing();
   }
@@ -4768,7 +4769,8 @@ Maybe<ScrollMetadata> ScrollContainerFrame::ComputeScrollMetadata(
 
   return Some(nsLayoutUtils::ComputeScrollMetadata(
       mScrolledFrame, this, GetContent(), aItemFrame, aOffsetToReferenceFrame,
-      aLayerManager, mScrollParentID, mScrollPort.Size(), isRootContent));
+      aLayerManager, mScrollParentID, mScrollPort.Size(), isRootContent,
+      aIncludeSnapInfo));
 }
 
 bool ScrollContainerFrame::IsRectNearlyVisible(const nsRect& aRect) const {
