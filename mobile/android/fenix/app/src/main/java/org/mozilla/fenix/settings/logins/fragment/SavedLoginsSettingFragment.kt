@@ -5,6 +5,7 @@
 package org.mozilla.fenix.settings.logins.fragment
 
 import android.os.Bundle
+import androidx.navigation.fragment.navArgs
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import org.mozilla.fenix.GleanMetrics.Logins
@@ -15,10 +16,13 @@ import org.mozilla.fenix.ext.showToolbar
 import org.mozilla.fenix.settings.RadioButtonPreference
 import org.mozilla.fenix.settings.SharedPreferenceUpdater
 import org.mozilla.fenix.settings.requirePreference
+import org.mozilla.fenix.settings.scrollToPreferenceWithHighlight
 import org.mozilla.fenix.utils.view.addToRadioGroup
 
 /** Settings screen allowing users to choose whether newly used passwords should be remembered or not. */
 class SavedLoginsSettingFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFragment {
+    private val args by navArgs<SavedLoginsSettingFragmentArgs>()
+
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(R.xml.save_logins_preferences, rootKey)
     }
@@ -29,6 +33,8 @@ class SavedLoginsSettingFragment : PreferenceFragmentCompat(), SystemInsetsPadde
         val save = bindSave()
         val neverSave = bindNeverSave()
         addToRadioGroup(save, neverSave)
+
+        args.preferenceToScrollTo?.let { scrollToPreferenceWithHighlight(it) }
     }
 
     private fun bindSave(): RadioButtonPreference {
