@@ -3,7 +3,6 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import json
-import os
 import re
 import shutil
 import tarfile
@@ -161,7 +160,7 @@ def test_get_profile_bad_archive_falls_back_to_older(tmp_path, tarball):
     )
     assert (target / "prefs.js").exists()
     cache = tmp_path / "cache"
-    assert os.listdir(cache) == ["profile-linux64-settled-default.tgz"]
+    assert [p.name for p in cache.iterdir()] == ["profile-linux64-settled-default.tgz"]
 
 
 @responses.activate

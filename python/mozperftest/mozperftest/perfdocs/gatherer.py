@@ -1,7 +1,6 @@
 # This Source Code Form is subject to the terms of the Mozilla Public
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
-import os
 import pathlib
 
 from mozperftest.perfdocs.framework_gatherers import (
@@ -89,7 +88,7 @@ class Gatherer:
         for path in pathlib.Path(self.workspace_dir).rglob("perfdocs"):
             if any(d in str(path.resolve()) for d in exclude_dir):
                 continue
-            files = [f for f in os.listdir(path)]
+            files = [f.name for f in path.iterdir()]
 
             # Metrics are optional so it's only added to the matched if we
             # find the `metrics.md` file in the perfdocs folder
