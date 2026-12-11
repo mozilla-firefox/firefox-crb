@@ -79,7 +79,7 @@ def symbolicate_profile_json(profile_path, symbol_dir=None):
 
         if symbolicated:
             sym_size = out_path.stat().st_size
-            os.replace(out_path, final_path)
+            out_path.replace(final_path)
             LOG.info(
                 f"Successfully symbolicated {profile_path.name} -> {final_path.name}: "
                 f"{stat.st_size} bytes -> {sym_size} bytes"
@@ -89,7 +89,7 @@ def symbolicate_profile_json(profile_path, symbol_dir=None):
                 f"Gzipping {profile_path.name} unsymbolicated as {final_path.name}."
             )
             _gzip_file(profile_path, out_path)
-            os.replace(out_path, final_path)
+            out_path.replace(final_path)
         else:
             LOG.warning(f"Not replacing {profile_path.name}: symbolication failed.")
             return profile_path

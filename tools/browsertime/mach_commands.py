@@ -258,12 +258,12 @@ def setup_prerequisites(command_context):
                     for root, dirs, files in os.walk(path):
                         for edir in dirs:
                             loc_to_change = Path(root, edir)
-                            st = os.stat(loc_to_change)
-                            os.chmod(loc_to_change, st.st_mode | stat.S_IEXEC)
+                            st = loc_to_change.stat()
+                            loc_to_change.chmod(st.st_mode | stat.S_IEXEC)
                         for efile in files:
                             loc_to_change = Path(root, efile)
-                            st = os.stat(loc_to_change)
-                            os.chmod(loc_to_change, st.st_mode | stat.S_IEXEC)
+                            st = loc_to_change.stat()
+                            loc_to_change.chmod(st.st_mode | stat.S_IEXEC)
                 except Exception as e:
                     raise Exception(
                         "Could not set executable bit in %s, error: %s" % (path, str(e))

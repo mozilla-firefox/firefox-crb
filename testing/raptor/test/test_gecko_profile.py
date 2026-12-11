@@ -92,7 +92,7 @@ def test_browsertime_profiling(mock_log_info, mock_log_critical):
         profile.symbolicate()
         profile.clean()
         arcname = os.environ["RAPTOR_LATEST_PROFILE"]
-        assert os.stat(arcname).st_size > 1000000, "We got a 1mb+ zip"
+        assert Path(arcname).stat().st_size > 1000000, "We got a 1mb+ zip"
 
         with zipfile.ZipFile(arcname) as arc:
             names = arc.namelist()
