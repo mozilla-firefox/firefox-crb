@@ -225,8 +225,6 @@ export class RemoteSettingsExperimentLoader {
 
     // Has the timer been set?
     this._enabled = false;
-    // Are we in the middle of updating recipes already?
-    this._updating = false;
     // Have we attempted to update enrollments at least once?
     //
     // This will still be true if the first update fails.
@@ -338,7 +336,6 @@ export class RemoteSettingsExperimentLoader {
 
     lazy.timerManager.unregisterTimer(TIMER_NAME);
     this._enabled = false;
-    this._updating = false;
     this._hasUpdatedOnce = false;
     this._updatingDeferred = Promise.withResolvers();
   }
@@ -399,11 +396,12 @@ export class RemoteSettingsExperimentLoader {
   /**
    * Get all recipes from remote settings and update enrollments.
    *
-   * If the RemoteSettingsExperimentLoader is already updating or disabled, this
-   * function will not trigger an update.
+   * Updates will be aborted if the `RemoteSettingsExperimentLoader` is disabled
+   * or if we have already entered shutdown.
    *
-   * The actual update implementation is behind a WebLock. You can request the
-   * lock `RemoteSettingsExperimentLoader.LOCK_ID` in order to pause updates.
+   * Concurrent updates are prevented via the use of {@link withUpdateLock}.
+   * Acquiring the lock will prevent updates from running while the lock is held.
+   * Once the lock is released, the next queued update will occur.
    *
    * @param {string} trigger
    * The name of the event that triggered the update.
@@ -419,7 +417,6 @@ export class RemoteSettingsExperimentLoader {
     // complete in time and could result in partial state written to the
     // database or inconsistency between pref state and database state.
     if (
-      this._updating ||
       !this._enabled ||
       Services.startup.isInOrBeyondShutdownPhase(
         Ci.nsIAppStartup.SHUTDOWN_PHASE_APPSHUTDOWNCONFIRMED
@@ -428,14 +425,16 @@ export class RemoteSettingsExperimentLoader {
       return false;
     }
 
-    this._updating = true;
-
     // If recipes have been updated once, replace the deferred with a new one so
     // that finishedUpdating() will not immediately resolve until we finish this
     // update.
     if (this._hasUpdatedOnce) {
       this._updatingDeferred = Promise.withResolvers();
     }
+
+    // Queued updates replace `this._updatingDeferred` so we have to copy it
+    // to ensure we resolve the correct deferred upon update completion.
+    const updatingDeferred = this._updatingDeferred;
 
     let didUpdate = false;
 
@@ -470,8 +469,7 @@ export class RemoteSettingsExperimentLoader {
       throw e;
     } finally {
       this._hasUpdatedOnce = true;
-      this._updating = false;
-      this._updatingDeferred.resolve();
+      updatingDeferred.resolve();
 
       // Unconditionally mark the first update as complete, regardless whether
       // it was successful or not.
