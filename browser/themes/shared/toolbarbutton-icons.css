@@ -617,7 +617,7 @@ toolbar .toolbarbutton-1 {
     }
 
     @media not (prefers-reduced-motion) {
-      toolbar &:not([disabled]):hover:active .ipprotection-icon-layer {
+      toolbar &:not([disabled]):is(:hover:active, [animate-press]) .ipprotection-icon-layer {
         scale: var(--toolbarbutton-motion-scale);
         transition: scale var(--toolbarbutton-motion-duration-press) var(--toolbarbutton-motion-easing);
       }

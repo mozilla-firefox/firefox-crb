@@ -285,10 +285,11 @@ toolbar .toolbarbutton-1 {
     }
 
     /* Opening the click-and-hold history menu clears :active while the button
-     * is still held down. */
+     * is still held down, so it sets [animate-press] until the mouse is
+     * released. */
     @media not (prefers-reduced-motion) {
-      &:is(:hover:active, :is(#back-button, #forward-button)[open]) > .toolbarbutton-icon > .toolbarbutton-icon-image,
-      &:is(:hover:active, :is(#back-button, #forward-button)[open]) > .toolbarbutton-badge-stack > .toolbarbutton-icon > .toolbarbutton-icon-image {
+      &:is(:hover:active, [animate-press]) > .toolbarbutton-icon > .toolbarbutton-icon-image,
+      &:is(:hover:active, [animate-press]) > .toolbarbutton-badge-stack > .toolbarbutton-icon > .toolbarbutton-icon-image {
         scale: var(--toolbarbutton-motion-scale);
         transition: scale var(--toolbarbutton-motion-duration-press) var(--toolbarbutton-motion-easing);
       }

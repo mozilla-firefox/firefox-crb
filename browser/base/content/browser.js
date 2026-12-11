@@ -1011,6 +1011,16 @@ const gClickAndHoldListenersOnElement = {
     this._cancelHold(aButton);
     aButton.firstElementChild.hidden = false;
     aButton.open = true;
+
+    let controller = new AbortController();
+    let release = () => {
+      controller.abort();
+      aButton.removeAttribute("animate-press");
+    };
+    let options = { capture: true, signal: controller.signal };
+    window.addEventListener("mouseup", release, options);
+    aButton.menupopup.addEventListener("popuphidden", release, options);
+    aButton.setAttribute("animate-press", "true");
   },
 
   _mouseoutHandler(aEvent) {
