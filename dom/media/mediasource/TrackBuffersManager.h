@@ -391,6 +391,11 @@ class TrackBuffersManager final
     media::TimeUnit mNextSampleTimecode;
     // Approximation of the next sample's presentation timestamp.
     media::TimeUnit mNextSampleTime;
+    // Smallest and largest presentation time minus decode time of the video
+    // frames inserted since the last reset. Set only for ISO BMFF (MP4) video.
+    // A frame whose difference is not a valid finite time is not counted.
+    Maybe<media::TimeUnit> mMinCompositionOffset;
+    Maybe<media::TimeUnit> mMaxCompositionOffset;
 
     struct EvictionIndex {
       EvictionIndex() { Reset(); }
@@ -428,6 +433,8 @@ class TrackBuffersManager final
       mNextGetSampleIndex.reset();
       mBufferedRanges.Clear();
       mSanitizedBufferedRanges.Clear();
+      mMinCompositionOffset.reset();
+      mMaxCompositionOffset.reset();
     }
 
     void AddSizeOfResources(MediaSourceDecoder::ResourceSizes* aSizes) const;
