@@ -11174,9 +11174,10 @@ void CodeGenerator::visitWasmResume(LWasmResume* lir) {
 }
 
 void CodeGenerator::visitWasmFinishContBind(LWasmFinishContBind* lir) {
-  wasm::EmitFinishContBind(masm, ToRegister(lir->inputCont()),
-                           ToRegister(lir->outputCont()),
-                           ToRegister(lir->temp0()), lir->mir()->boundBytes());
+  wasm::EmitFinishContBind(
+      masm, ToRegister(lir->instance()), ToRegister(lir->inputCont()),
+      ToRegister(lir->outputCont()), ToRegister(lir->temp0()),
+      ToRegister(lir->temp1()), lir->mir()->boundBytes());
 }
 #endif  // ENABLE_WASM_JSPI
 

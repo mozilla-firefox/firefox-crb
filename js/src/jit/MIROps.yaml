@@ -5134,6 +5134,7 @@
 # ContStack from inputCont to outputCont.
 - name: WasmFinishContBind
   operands:
+    instance: Pointer
     inputCont: WasmAnyRef
     outputCont: WasmAnyRef
   arguments:
@@ -5141,7 +5142,7 @@
   guard: true
   type_policy: none
   generate_lir: true
-  lir_temps: 1
+  lir_temps: 2
 #endif
 
 - name: WasmSelect

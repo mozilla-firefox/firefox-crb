@@ -7640,7 +7640,8 @@ void LIRGenerator::visitWasmResume(MWasmResume* ins) {
 
 void LIRGenerator::visitWasmFinishContBind(MWasmFinishContBind* ins) {
   auto* lir = new (alloc()) LWasmFinishContBind(
-      useRegister(ins->inputCont()), useRegister(ins->outputCont()), temp());
+      useRegister(ins->instance()), useRegister(ins->inputCont()),
+      useRegister(ins->outputCont()), temp(), temp());
   add(lir, ins);
 }
 #endif  // ENABLE_WASM_JSPI

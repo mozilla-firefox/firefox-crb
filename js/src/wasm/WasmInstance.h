@@ -49,6 +49,7 @@ namespace wasm {
 
 struct CodeTailMetadata;
 struct FuncDefInstanceData;
+class ContObject;
 class FuncImport;
 struct FuncImportInstanceData;
 struct FuncExportInstanceData;
@@ -242,6 +243,11 @@ class alignas(16) Instance {
   // store buffer entries.
   const void* addressOfLastBufferedWholeCell_;
 
+#ifdef ENABLE_WASM_JSPI
+  // The address of the head of the nursery continuation list, for JIT code.
+  ContObject** nurseryContsHeadAddress_ = nullptr;
+#endif
+
   // Pointer to a per-module builtin stub that will request tier-up for the
   // wasm function that calls it.
   void* requestTierUpStub_ = nullptr;
@@ -352,6 +358,11 @@ class alignas(16) Instance {
   static constexpr size_t offsetOfAddressOfLastBufferedWholeCell() {
     return offsetof(Instance, addressOfLastBufferedWholeCell_);
   }
+#ifdef ENABLE_WASM_JSPI
+  static constexpr size_t offsetOfNurseryContsHeadAddress() {
+    return offsetof(Instance, nurseryContsHeadAddress_);
+  }
+#endif
   static constexpr size_t offsetOfAddressOfNeedsMarkingBarrier() {
     return offsetof(Instance, addressOfNeedsMarkingBarrier_);
   }
@@ -672,7 +683,7 @@ class alignas(16) Instance {
                            uint32_t numElements, uint32_t elementSize);
 #ifdef ENABLE_WASM_JSPI
   static void* contNew(Instance* instance, void* funcRef, void* baseFrameStub,
-                       uint32_t paramsAreaBytes);
+                       uint32_t paramsAreaBytes, gc::AllocSite* allocSite);
   static void* contNewEmpty(Instance* instance);
   static void contUnwind(Instance* instance, wasm::Handlers* handlers);
 #endif
