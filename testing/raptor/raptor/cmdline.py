@@ -677,7 +677,6 @@ def create_parser(mach_interface=False):
 
 
 def verify_options(parser, args):
-    ctx = vars(args)
     if args.binary is None and args.app != "chrome-m":
         args.binary = APP_BINARIES.get(args.app) or default_desktop_binary(args.app)
         if args.binary is None:
@@ -725,7 +724,7 @@ def verify_options(parser, args):
     # if running on a desktop browser make sure the binary exists
     if args.app in DESKTOP_APPS:
         if not Path(args.binary).is_file():
-            parser.error("{binary} does not exist!".format(**ctx))
+            parser.error(f"{args.binary} does not exist!")
 
     base_binary = getattr(args, "base_binary", None)
     if getattr(args, "detect_mode", None):
@@ -868,9 +867,8 @@ class _PrintTests(_StopAction):
                         subtest = next_test["name"]
                         measure = next_test.get("measure")
                         if measure is not None:
-                            subtest = "{} ({})".format(
-                                subtest, measure.replace("\n", ", ")
-                            )
+                            measure = measure.replace("\n", ", ")
+                            subtest = f"{subtest} ({measure})"
                         test_list[suite]["subtests"].append(subtest)
 
             # print the list in a nice, readable format

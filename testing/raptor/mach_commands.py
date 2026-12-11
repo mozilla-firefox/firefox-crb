@@ -250,8 +250,9 @@ class RaptorRunner(MozbuildObject):
             config_file.write(json.dumps(self.config))
             config_file.close()
         except OSError as e:
-            err_str = "Error writing to Raptor Mozharness config file {0}:{1}"
-            print(err_str.format(self.config_file_path, str(e)))
+            print(
+                f"Error writing to Raptor Mozharness config file {self.config_file_path}:{e}"
+            )
             raise e
 
     def run_mozharness(self):

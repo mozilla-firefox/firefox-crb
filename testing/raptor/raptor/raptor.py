@@ -161,9 +161,8 @@ def main(args=sys.argv[1:]):
                 ]
                 if _page.get("pending_metrics") is not None:
                     LOG.warning(
-                        "page cycle {} has pending metrics: {}".format(
-                            _page["page_cycle"], _page["pending_metrics"]
-                        )
+                        f"page cycle {_page['page_cycle']} has pending metrics: "
+                        f"{_page['pending_metrics']}"
                     )
 
                 LOG.critical(" ".join(f"{subject}: {msg}" for subject, msg in message))
