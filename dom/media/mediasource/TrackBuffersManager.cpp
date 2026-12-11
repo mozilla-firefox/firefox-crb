@@ -2535,24 +2535,44 @@ void TrackBuffersManager::InsertFrames(TrackBuffer& aSamples,
 void TrackBuffersManager::EndFramesAtNextPresentation(TrackData& aTrackData,
                                                       uint32_t aStart,
                                                       uint32_t aCount) {
+  if (&aTrackData != &mVideoTracks || !aCount) {
+    return;
+  }
   // Only ISO BMFF stores no display duration; WebM can store one per block.
   const bool isMp4 = mType.Type() == MEDIAMIMETYPE(VIDEO_MP4) ||
                      mType.Type() == MEDIAMIMETYPE(AUDIO_MP4);
-  if (!StaticPrefs::media_mp4_frame_ends_across_fragments_enabled() || !isMp4 ||
-      &aTrackData != &mVideoTracks || !aCount) {
+  if (!StaticPrefs::media_mp4_frame_ends_across_fragments_enabled() || !isMp4) {
     return;
   }
-  // Find the frames next to the aCount new frames at index aStart in decode
-  // order: up to 16 on each side, the largest H.264 and HEVC decoded picture
-  // buffer.
-  constexpr uint32_t kMaxReorderedFrames = 16;
+  TrackBuffer& data = aTrackData.GetTrackBuffer();
+  const uint32_t newEnd = aStart + aCount;
+  auto recordCompositionOffset = [&](const MediaRawData* aFrame) {
+    const TimeUnit offset = aFrame->mTime - aFrame->mTimecode;
+    if (!offset.IsValid() || offset.IsInfinite()) {
+      return;
+    }
+    aTrackData.mMinCompositionOffset = Some(
+        std::min(aTrackData.mMinCompositionOffset.valueOr(offset), offset));
+    aTrackData.mMaxCompositionOffset = Some(
+        std::max(aTrackData.mMaxCompositionOffset.valueOr(offset), offset));
+  };
+  TimeUnit firstShownFrameStartTime = data[aStart]->mTime;
+  TimeUnit lastShownFrameStartTime = data[aStart]->mTime;
+  for (uint32_t i = aStart; i < newEnd; i++) {
+    const MediaRawData* frame = data[i];
+    firstShownFrameStartTime = std::min(firstShownFrameStartTime, frame->mTime);
+    lastShownFrameStartTime = std::max(lastShownFrameStartTime, frame->mTime);
+    recordCompositionOffset(frame);
+  }
+  if (!aTrackData.mMaxCompositionOffset) {
+    return;
+  }
   // Coded frame processing step 6 runs when "decode timestamp is less than
   // last decode timestamp" or "the difference between decode timestamp and
   // last decode timestamp is greater than 2 times last frame duration":
   // https://w3c.github.io/media-source/#sourcebuffer-coded-frame-processing
   // As in ProcessFrames, the longest frame duration is used.
   const TimeUnit maxDecodeStep = aTrackData.mLongestFrameDuration * 2;
-  TrackBuffer& data = aTrackData.GetTrackBuffer();
   // Returns true if the frame at aIndex and the frame after it in decode order
   // have no discontinuity between them.
   auto isContinuous = [&](uint32_t aIndex) {
@@ -2564,22 +2584,67 @@ void TrackBuffersManager::EndFramesAtNextPresentation(TrackData& aTrackData,
     const TimeUnit step = later - earlier;
     return step.IsValid() && step <= maxDecodeStep;
   };
+  // A frame starts at its decode time plus its offset. Thus, it starts at or
+  // after its decode time plus the smallest offset, and at or before its
+  // decode time plus the largest offset.
+  const TimeUnit& minOffset = *aTrackData.mMinCompositionOffset;
+  const TimeUnit& maxOffset = *aTrackData.mMaxCompositionOffset;
+  auto startsBefore = [&](const MediaRawData* aFrame, const TimeUnit& aTime) {
+    const TimeUnit latestStart = aFrame->mTimecode + maxOffset;
+    return latestStart.IsValid() && latestStart < aTime;
+  };
+  auto startsAfter = [&](const MediaRawData* aFrame, const TimeUnit& aTime) {
+    const TimeUnit earliestStart = aFrame->mTimecode + minOffset;
+    return earliestStart.IsValid() && earliestStart > aTime;
+  };
+  // Find the old frame shown just before the new frames: the frame with the
+  // latest start before them. Go back in decode order. In a continuous run,
+  // the decode times go down. Thus, stop at a frame that must start before
+  // previousShownFrameStartTime: no frame further back can start later.
   uint32_t begin = aStart;
-  while (begin > 0 && aStart - begin < kMaxReorderedFrames &&
-         isContinuous(begin - 1)) {
+  TimeUnit previousShownFrameStartTime = TimeUnit::FromNegativeInfinity();
+  while (begin > 0 && isContinuous(begin - 1)) {
+    const MediaRawData* frame = data[begin - 1];
+    if (startsBefore(frame, previousShownFrameStartTime)) {
+      break;
+    }
     begin--;
+    if (frame->mTime < firstShownFrameStartTime &&
+        frame->mTime > previousShownFrameStartTime) {
+      previousShownFrameStartTime = frame->mTime;
+    }
   }
-  const uint32_t newEnd = aStart + aCount;
+  // Find where the new frames end: the start of the old frame shown just after
+  // them. Also go forward in decode order, because this frame comes after the
+  // new frames when a page appends earlier data later. Stop at a frame that
+  // must start after nextShownFrameStartTime: no frame further on can start
+  // earlier.
   uint32_t end = newEnd;
-  while (end < data.Length() && end - newEnd < kMaxReorderedFrames &&
-         isContinuous(end - 1)) {
+  TimeUnit nextShownFrameStartTime = TimeUnit::FromInfinity();
+  while (end < data.Length() && isContinuous(end - 1)) {
+    const MediaRawData* frame = data[end];
+    if (startsAfter(frame, nextShownFrameStartTime)) {
+      break;
+    }
     end++;
+    if (frame->mTime > lastShownFrameStartTime &&
+        frame->mTime < nextShownFrameStartTime) {
+      nextShownFrameStartTime = frame->mTime;
+    }
   }
 
+  // Only the old frames next to the new frames on screen can change. Thus,
+  // leave out the old frames that start before or after these neighbors.
   AutoTArray<PresentationFrame, 64> framesToEnd;
   for (uint32_t i = begin; i < end; i++) {
-    framesToEnd.AppendElement(PresentationFrame{
-        data[i]->mTime, data[i]->GetEndTime(), i >= aStart && i < newEnd, i});
+    const MediaRawData* frame = data[i];
+    const bool isNew = i >= aStart && i < newEnd;
+    if (!isNew && (frame->mTime < previousShownFrameStartTime ||
+                   frame->mTime > nextShownFrameStartTime)) {
+      continue;
+    }
+    framesToEnd.AppendElement(
+        PresentationFrame{frame->mTime, frame->GetEndTime(), isNew, i});
   }
 
   // Coded frame processing sets a frame's duration only when it adds the frame
