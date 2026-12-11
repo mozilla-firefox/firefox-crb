@@ -8,6 +8,7 @@ import mozilla.components.browser.state.action.PictureInPictureAction
 import mozilla.components.browser.state.selector.findTab
 import mozilla.components.browser.state.state.BrowserState
 import mozilla.components.browser.state.state.PictureInPictureSession
+import mozilla.components.browser.state.state.PictureInPictureSource
 import mozilla.components.browser.state.state.PictureInPictureWindowState
 import mozilla.components.browser.state.state.createTab
 import mozilla.components.concept.engine.EngineSession
@@ -17,6 +18,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+
+private val sourceA =
+    object : PictureInPictureSource {
+        override val sourceName = "a"
+    }
+
+private val sourceB =
+    object : PictureInPictureSource {
+        override val sourceName = "b"
+    }
 
 class PictureInPictureStateReducerTest {
     private val engineSession: EngineSession = mock()
@@ -29,24 +40,100 @@ class PictureInPictureStateReducerTest {
         val result =
             PictureInPictureStateReducer.reduce(
                 BrowserState(tabs = listOf(tab())),
-                PictureInPictureAction.RequestAction("tab"),
+                PictureInPictureAction.RequestAction("tab", sourceA),
             )
 
-        assertEquals(PictureInPictureWindowState(requestedTabId = "tab"), result.pictureInPictureWindow)
+        assertEquals(
+            PictureInPictureWindowState(requestedTabId = "tab", requestedSource = sourceA),
+            result.pictureInPictureWindow,
+        )
     }
 
     @Test
-    fun `GIVEN the window has a session WHEN RequestAction is dispatched THEN the window keeps its session and waits on the tab`() {
+    fun `GIVEN the window has a session WHEN RequestAction is dispatched THEN the session keeps its source`() {
+        val sessionA = session.copy(source = sourceA)
         val state =
             BrowserState(
                 tabs = listOf(tab()),
-                pictureInPictureWindow = PictureInPictureWindowState(session = session),
+                pictureInPictureWindow = PictureInPictureWindowState(session = sessionA),
             )
 
-        val result = PictureInPictureStateReducer.reduce(state, PictureInPictureAction.RequestAction("tab"))
+        val result =
+            PictureInPictureStateReducer.reduce(
+                state,
+                PictureInPictureAction.RequestAction("tab", sourceB),
+            )
 
         assertEquals(
-            PictureInPictureWindowState(session = session, requestedTabId = "tab"),
+            PictureInPictureWindowState(
+                session = sessionA,
+                requestedTabId = "tab",
+                requestedSource = sourceB,
+            ),
+            result.pictureInPictureWindow,
+        )
+    }
+
+    @Test
+    fun `GIVEN a pending request WHEN the tab enters THEN the session takes the source of the request`() {
+        val state =
+            BrowserState(
+                tabs = listOf(tab()),
+                pictureInPictureWindow =
+                    PictureInPictureWindowState(
+                        requestedTabId = "tab",
+                        requestedSource = sourceB,
+                    ),
+            )
+
+        val result =
+            PictureInPictureStateReducer.reduce(
+                state,
+                PictureInPictureAction.EnterAction(tabId = "tab", engineSession = engineSession),
+            )
+
+        assertEquals(sourceB, result.pictureInPictureWindow.session?.source)
+    }
+
+    @Test
+    fun `GIVEN a session WHEN a request from another source is consumed without entering THEN the session keeps its source`() {
+        val sessionA = session.copy(source = sourceA)
+        val state =
+            BrowserState(
+                tabs = listOf(tab()),
+                pictureInPictureWindow =
+                    PictureInPictureWindowState(
+                        session = sessionA,
+                        requestedTabId = "tab",
+                        requestedSource = sourceB,
+                    ),
+            )
+
+        val result = PictureInPictureStateReducer.reduce(state, PictureInPictureAction.ConsumeRequestAction("tab"))
+
+        assertEquals(PictureInPictureWindowState(session = sessionA), result.pictureInPictureWindow)
+    }
+
+    @Test
+    fun `GIVEN a pending request WHEN the session exits THEN the request is kept`() {
+        val state =
+            BrowserState(
+                tabs = listOf(tab()),
+                pictureInPictureWindow =
+                    PictureInPictureWindowState(
+                        session = session.copy(source = sourceA),
+                        requestedTabId = "other",
+                        requestedSource = sourceB,
+                    ),
+            )
+
+        val result = PictureInPictureStateReducer.reduce(state, PictureInPictureAction.ExitAction("tab"))
+
+        assertEquals(
+            PictureInPictureWindowState(
+                requestedTabId = "other",
+                requestedSource = sourceB,
+            ),
             result.pictureInPictureWindow,
         )
     }
