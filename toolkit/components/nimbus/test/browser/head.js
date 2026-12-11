@@ -133,15 +133,16 @@ add_setup(async function () {
    * so that any access to store something is implicitly validated against
    * the schema and no records have missing (or extra) properties while in tests
    */
-
-  const origAddExperiment = ExperimentAPI.manager.store.addEnrollment.bind(
-    ExperimentAPI.manager.store
-  );
   sandbox
     .stub(ExperimentAPI.manager.store, "addEnrollment")
     .callsFake((enrollment, recipe) => {
       NimbusTestUtils.validateEnrollment(enrollment);
-      return origAddExperiment(enrollment, recipe);
+
+      return ExperimentAPI.manager.store.addEnrollment.wrappedMethod.call(
+        ExperimentAPI.manager.store,
+        enrollment,
+        recipe
+      );
     });
 
   registerCleanupFunction(NimbusTestUtils.disableSignatureVerification());

@@ -621,7 +621,6 @@ export const NimbusTestUtils = {
       const manager = new lazy.ExperimentManager({
         store: store ?? NimbusTestUtils.stubs.store(),
       });
-      const addEnrollment = manager.store.addEnrollment.bind(manager.store);
 
       // We want calls to `store.addEnrollment` to implicitly validate the
       // enrollment before saving to store
@@ -629,7 +628,11 @@ export const NimbusTestUtils = {
         .stub(manager.store, "addEnrollment")
         .callsFake((enrollment, recipe) => {
           NimbusTestUtils.validateEnrollment(enrollment);
-          return addEnrollment(enrollment, recipe);
+          return manager.store.addEnrollment.wrappedMethod.call(
+            manager.store,
+            enrollment,
+            recipe
+          );
         });
 
       return manager;
