@@ -236,6 +236,8 @@ subsuite = "mozbuild"
 ["test_vendor_tools.py"]
 skip-if = ["os == 'win'"] # Windows doesn't have the same path seperator as linux, and we just don't need to run it there
 
+["vendor/test_vendor_hosts.py"]
+
 ["vendor/test_vendor_manifest.py"]
 
 ["vendor/test_vendor_node.py"]
