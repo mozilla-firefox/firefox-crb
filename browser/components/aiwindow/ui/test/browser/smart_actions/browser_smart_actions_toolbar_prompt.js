@@ -7,6 +7,13 @@ const { getLocalIsoTime } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs"
 );
 
+const { SearchTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/SearchTestUtils.sys.mjs"
+);
+SearchTestUtils.init(this);
+const { SearchService } = ChromeUtils.importESModule(
+  "moz-src:///toolkit/components/search/SearchService.sys.mjs"
+);
 const RECIPE_URL =
   getRootDirectory(gTestPath).replace(
     "chrome://mochitests/content",
@@ -145,7 +152,9 @@ describe("Smart actions toolbar prompt", () => {
     Assert.ok(
       performSearch.calledOnceWithExactly(
         "chili restaurants near me",
-        page.win
+        page.win,
+        null,
+        "smart_actions"
       ),
       "Searches for the label, not the detail"
     );
@@ -154,6 +163,46 @@ describe("Smart actions toolbar prompt", () => {
       submit.firstCall.args[1].text,
       "How spicy is this chili?",
       "Asks the label in a new chat, not the detail"
+    );
+  });
+
+  it("counts a search as the toolbar's", async () => {
+    await SearchTestUtils.installSearchExtension({
+      name: "Smart actions engine",
+      search_url: "https://example.com/",
+      search_url_get_params: "q={searchTerms}",
+    });
+    sandbox
+      .stub(SearchService, "getDefault")
+      .resolves(SearchService.getEngineByName("Smart actions engine"));
+    // In its own tab, so the shared tab stays on the recipe for the next tests.
+    const tab = await page.openTab(RECIPE_URL);
+    const { respond } = await capturePrompt(page, "Suggest for {url}");
+    respond(actionsJSON([["search", "chili recipes"]]));
+    const button = await waitForToolbar(
+      page.win,
+      () => suggestionButtons(page.win)[0],
+      "Waiting for the search"
+    );
+
+    const loaded = BrowserTestUtils.browserLoaded(
+      tab.linkedBrowser,
+      false,
+      "https://example.com/?q=chili+recipes"
+    );
+    Services.fog.testResetFOG();
+    button.click();
+    await loaded;
+
+    Assert.deepEqual(
+      Glean.sap.counts.testGetValue()?.map(event => event.extra.source),
+      ["smart_actions"],
+      "Counts the search as the toolbar's"
+    );
+    Assert.equal(
+      Glean.browserEngagementNavigation.smartActions.search.testGetValue(),
+      1,
+      "Counts the navigation as the toolbar's"
     );
   });
 
