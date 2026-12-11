@@ -10,10 +10,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -22,9 +28,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import mozilla.components.compose.base.theme.Theme
+import mozilla.components.support.test.robolectric.testContext
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mozilla.fenix.R
 import org.mozilla.fenix.tabstray.TabsTrayTestTag.BOTTOM_SHEET_COLOR_LIST
 import org.mozilla.fenix.tabstray.TabsTrayTestTag.EDIT_BOTTOM_SHEET_SAVE
 import org.mozilla.fenix.tabstray.TabsTrayTestTag.GROUP_NAME
@@ -65,6 +73,54 @@ class EditTabGroupTest {
         TabGroupTheme.entries.forEach { entry ->
             composeTestRule.onNodeWithTag("$BOTTOM_SHEET_COLOR_LIST.${entry.name}").assertIsDisplayed()
         }
+    }
+
+    @Test
+    fun `WHEN the color picker is shown THEN the colors are exposed as a labelled collection`() {
+        composeTestRule.setContent {
+            ComposableUnderTest()
+        }
+
+        val columnCount = COLOR_PICKER_MAX_ITEMS_PER_ROW
+        val rowCount = (TabGroupTheme.entries.size + columnCount - 1) / columnCount
+
+        composeTestRule
+            .onNodeWithContentDescription(testContext.getString(R.string.create_tab_group_color_label))
+            .assert(
+                SemanticsMatcher("is a $rowCount x $columnCount collection of all colors") { node ->
+                    val collectionInfo = node.config[SemanticsProperties.CollectionInfo]
+                    collectionInfo.rowCount == rowCount && collectionInfo.columnCount == columnCount
+                }
+            )
+
+        TabGroupTheme.entries.forEachIndexed { index, entry ->
+            val expectedRow = index / columnCount
+            val expectedColumn = index % columnCount
+            composeTestRule
+                .onNodeWithTag("$BOTTOM_SHEET_COLOR_LIST.${entry.name}")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assert(
+                    SemanticsMatcher("is at row $expectedRow, column $expectedColumn") { node ->
+                        val itemInfo = node.config[SemanticsProperties.CollectionItemInfo]
+                        itemInfo.rowIndex == expectedRow && itemInfo.columnIndex == expectedColumn
+                    }
+                )
+        }
+    }
+
+    @Test
+    fun `WHEN a color is clicked THEN it is checked and the previous color is unchecked`() {
+        composeTestRule.setContent {
+            ComposableUnderTest()
+        }
+
+        composeTestRule.onNodeWithTag("$BOTTOM_SHEET_COLOR_LIST.${TabGroupTheme.Yellow}").assertIsOn()
+        composeTestRule.onNodeWithTag("$BOTTOM_SHEET_COLOR_LIST.${TabGroupTheme.Green}").assertIsOff()
+
+        composeTestRule.onNodeWithTag("$BOTTOM_SHEET_COLOR_LIST.${TabGroupTheme.Green}").performClick()
+
+        composeTestRule.onNodeWithTag("$BOTTOM_SHEET_COLOR_LIST.${TabGroupTheme.Yellow}").assertIsOff()
+        composeTestRule.onNodeWithTag("$BOTTOM_SHEET_COLOR_LIST.${TabGroupTheme.Green}").assertIsOn()
     }
 
     @Test
