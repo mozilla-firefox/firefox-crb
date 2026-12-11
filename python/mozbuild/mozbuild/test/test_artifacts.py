@@ -34,9 +34,11 @@ class FakeArtifactJob(ArtifactJob):
 
 
 class TestArtifactJob(TestCase):
-    def _assert_candidate_trees(self, version_display, expected_trees):
+    def _assert_candidate_trees(self, version_display, expected_trees, **substs):
         with mock.patch.object(
-            buildconfig, "substs", {"MOZ_APP_VERSION_DISPLAY": version_display}
+            buildconfig,
+            "substs",
+            {"MOZ_APP_VERSION_DISPLAY": version_display, **substs},
         ):
             job = FakeArtifactJob()
             self.assertGreater(len(job.candidate_trees), 0)
@@ -70,6 +72,13 @@ class TestArtifactJob(TestCase):
         self._assert_candidate_trees(
             version_display="93.0.1",
             expected_trees=GeckoJobConfiguration.default_candidate_trees,
+        )
+
+    def test_candidate_trees_with_as_milestone(self):
+        self._assert_candidate_trees(
+            version_display="95.0",
+            expected_trees=GeckoJobConfiguration.nightly_candidate_trees,
+            MOZ_AS_MILESTONE="release",
         )
 
     def test_candidate_trees_with_newline_before_version(self):
