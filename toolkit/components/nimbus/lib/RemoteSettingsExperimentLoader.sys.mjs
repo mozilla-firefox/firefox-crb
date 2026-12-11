@@ -124,6 +124,32 @@ const DeliveryKind = Object.freeze({
   STUDY: "study",
 });
 
+/** @typedef {typeof DeliveryKind[keyof typeof DeliveryKind]} DeliveryKind */
+
+const UpdateResult = Object.freeze({
+  /**
+   * The update was cancelled.
+   *
+   * This is caused by the RemoteSettingsExperimentLoader being disabled or
+   * shutdown having started.
+   */
+  CANCELLED: "cancelled",
+
+  /**
+   * The update completed successfully.
+   */
+  ENROLLMENTS_UPDATED: "enrollments-updated",
+
+  /**
+   * An error ocurred during the actual update.
+   *
+   * Recipes
+   */
+  UPDATE_ERROR: "update-error",
+});
+
+/** @typedef {typeof UpdateResult[keyof typeof UpdateResult]} UpdateResult */
+
 /**
  * @returns {DeliveryKind}
  */
@@ -204,6 +230,8 @@ export const CheckRecipeResult = {
  */
 
 export class RemoteSettingsExperimentLoader {
+  static UpdateResult = UpdateResult;
+
   /**
    * A shutdown blocker that will try to ensure that any ongoing update will
    * finish.
@@ -509,10 +537,13 @@ export class RemoteSettingsExperimentLoader {
    * @param {object} options
    * Additional options. See `#updateImpl` docs for available options.
    *
-   * @returns {Promise<boolean>}
-   * Whether or not the update was completed successfully.
+   * @returns {Promise<UpdateResult>}
+   * The result of the update.
    */
   async updateRecipes(trigger, options) {
+    /** @type {UpdateResult} */
+    let updateResult = UpdateResult.CANCELLED;
+
     // Prevent an update from starting if we're shutting down as it might not
     // complete in time and could result in partial state written to the
     // database or inconsistency between pref state and database state.
@@ -522,13 +553,11 @@ export class RemoteSettingsExperimentLoader {
         Ci.nsIAppStartup.SHUTDOWN_PHASE_APPSHUTDOWNCONFIRMED
       )
     ) {
-      return false;
+      return updateResult;
     }
 
-    let didUpdate = false;
-
     try {
-      didUpdate = await this.withUpdateLock(() =>
+      updateResult = await this.withUpdateLock(() =>
         this.#updateImpl(trigger, options)
       );
     } catch (e) {
@@ -577,11 +606,18 @@ export class RemoteSettingsExperimentLoader {
       this.#toggleUpdateOnSync();
     }
 
-    if (didUpdate) {
+    if (updateResult !== UpdateResult.CANCELLED) {
       this.recordIsReady();
+
+      // We send the notification for this topic *outside* the update lock in
+      // order to not hold it while we're not actively updating. Observers can
+      // re-acquire the lock if they need it.
+      if (updateResult === UpdateResult.ENROLLMENTS_UPDATED) {
+        Services.obs.notifyObservers(null, "nimbus:enrollments-updated");
+      }
     }
 
-    return didUpdate;
+    return updateResult;
   }
 
   /**
@@ -604,7 +640,7 @@ export class RemoteSettingsExperimentLoader {
    * Existing enrollments will only be affected if their feature IDs
    * are in this set.
    *
-   * @returns {Promise<boolean>} Whether or not the update occured.
+   * @returns {Promise<UpdateResult>}
    */
   async #updateImpl(
     trigger,
@@ -622,7 +658,7 @@ export class RemoteSettingsExperimentLoader {
       //
       // Otherwise, if we haven't been disabled yet but we *are* in shutdown, we should
       // also abort this update.
-      return false;
+      return UpdateResult.CANCELLED;
     }
 
     lazy.log.debug(`Updating recipes with trigger "${trigger ?? ""}"`);
@@ -640,6 +676,8 @@ export class RemoteSettingsExperimentLoader {
       await this.#raceShutdown(() => lazy.recordTargetingContext());
     }
 
+    let allRecipes = null;
+
     try {
       // Since this method is async, the enabled pref could change between await
       // points. We don't want to half validate experiments, so we cache this to
@@ -654,7 +692,6 @@ export class RemoteSettingsExperimentLoader {
         );
       }
 
-      let allRecipes = null;
       try {
         allRecipes = await this.getRecipesFromAllCollections({
           forceSync,
@@ -730,17 +767,14 @@ export class RemoteSettingsExperimentLoader {
         const lastUpdateTime = Math.round(Date.now() / 1000);
         Services.prefs.setIntPref(TIMER_LAST_UPDATE_PREF, lastUpdateTime);
       }
-
-      if (allRecipes !== null) {
-        // Enrollments have not changed, so we don't need to notify.
-        Services.obs.notifyObservers(null, "nimbus:enrollments-updated");
-      }
     } finally {
       // Submit targeting context ping after all enrollment status events should be generated
       GleanPings.nimbusTargetingContext.submit();
     }
 
-    return true;
+    return allRecipes !== null
+      ? UpdateResult.ENROLLMENTS_UPDATED
+      : UpdateResult.UPDATE_ERROR;
   }
 
   /**
