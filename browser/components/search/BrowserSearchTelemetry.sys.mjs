@@ -71,6 +71,7 @@ class BrowserSearchTelemetryHandler {
     newtab_searchbar: "newtab-searchbar",
     private_newtab_searchbar: "private-newtab-searchbar",
     searchbar: "searchbar",
+    smart_actions: "smart_actions",
     smartbar: "smartbar",
     smartwindow_assistant: "smartwindow_assistant",
     system: "system",
