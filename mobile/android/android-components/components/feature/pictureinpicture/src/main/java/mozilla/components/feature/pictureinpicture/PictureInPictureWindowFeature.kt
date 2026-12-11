@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import mozilla.components.browser.state.state.PictureInPictureSource
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.lib.state.ext.flowScoped
 
@@ -23,12 +24,14 @@ import mozilla.components.lib.state.ext.flowScoped
  * @param context The context the window is started from.
  * @param store The store the session is handed over through.
  * @param activityClass The activity showing the window.
+ * @param allowedSources The sources whose sessions are shown in [activityClass].
  * @param mainDispatcher Dispatcher the browser state is observed on.
  */
 class PictureInPictureWindowFeature(
     private val context: Context,
     private val store: BrowserStore,
     private val activityClass: Class<out AbstractPictureInPictureActivity>,
+    private val allowedSources: Set<PictureInPictureSource>,
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
 ) {
     private var scope: CoroutineScope? = null
@@ -41,7 +44,10 @@ class PictureInPictureWindowFeature(
         scope =
             store.flowScoped(dispatcher = mainDispatcher) { flow ->
                 flow
-                    .map { state -> state.pictureInPictureWindow.session != null }
+                    .map { state ->
+                        val session = state.pictureInPictureWindow.session
+                        session != null && session.source in allowedSources
+                    }
                     .distinctUntilChanged()
                     .collect { hasSession ->
                         if (hasSession) {
