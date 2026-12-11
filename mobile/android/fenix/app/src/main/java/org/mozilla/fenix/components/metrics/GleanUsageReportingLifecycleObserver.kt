@@ -4,6 +4,7 @@
 
 package org.mozilla.fenix.components.metrics
 
+import android.os.SystemClock
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
@@ -12,7 +13,7 @@ import org.mozilla.fenix.components.metrics.GleanUsageReportingApi.UsageReason.I
 
 internal class GleanUsageReportingLifecycleObserver(
     private val gleanUsageReportingApi: GleanUsageReportingApi = GleanUsageReporting(),
-    private val currentTimeProvider: () -> Long = { System.currentTimeMillis() },
+    private val currentTimeProvider: () -> Long = SystemClock::uptimeMillis,
 ) : LifecycleEventObserver {
 
     private var durationStartMs: Long? = null
