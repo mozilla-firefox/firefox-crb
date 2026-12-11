@@ -966,10 +966,6 @@ void HappyEyeballsConnectionAttempt::HandleConnectionResult(
   mConnectionEstablisherTable.Remove(aId);
   NetAddr addr = establisher->Addr();
 
-  // A local establisher refuses synchronously in Start() and never reaches
-  // here, so this means an establisher actually attempted a connection.
-  mAllAttemptsRefusedLocal = false;
-
   LOG((
       "HappyEyeballsConnectionAttempt::HandleConnectionResult %p addr=[%s] "
       "family=[%d] id=%" PRIu64 " isUDP=%d",
@@ -1214,8 +1210,6 @@ nsresult HappyEyeballsConnectionAttempt::EstablishTCPConnection(
     if (establisher->RefusedForLocalAddress()) {
       mLocalAddrRefused = true;
       reason = NS_ERROR_CONNECTION_REFUSED;
-    } else {
-      mAllAttemptsRefusedLocal = false;
     }
     ProcessConnectionResult(
         aTarget.is<NetAddr>() ? aTarget.as<NetAddr>() : NetAddr{}, reason, aId);
@@ -1269,8 +1263,6 @@ nsresult HappyEyeballsConnectionAttempt::EstablishUDPConnection(
     if (establisher->RefusedForLocalAddress()) {
       mLocalAddrRefused = true;
       reason = NS_ERROR_CONNECTION_REFUSED;
-    } else {
-      mAllAttemptsRefusedLocal = false;
     }
     ProcessConnectionResult(aAddr, reason, aId);
   }
@@ -1443,13 +1435,14 @@ bool HappyEyeballsConnectionAttempt::ShouldRetryForLocalAddress(
   // have refused the peer before the claim raced in, leaving the attempt
   // terminally failed. This retry recovers that case.
   //
-  // Retry only when every attempt was a local-peer refusal and the attempt has
-  // since been claimed (mAllow1918 true, so a non-speculative attempt never
-  // qualifies) with a real transaction to reconnect. The fresh retry allows
-  // local addresses, so it can't refuse again or loop.
+  // Retry whenever a local peer was refused and the attempt has since been
+  // claimed (mAllow1918 true, so a non-speculative attempt never qualifies)
+  // with a real transaction to reconnect. Requiring that *every* attempt was
+  // such a refusal would exclude the common case, where the host also resolves
+  // to a routable address that is attempted for real (bug 2104185). The fresh
+  // retry allows local addresses, so it can't refuse again or loop.
   return aReason == happy_eyeballs::FailureReason::Connection &&
-         mLocalAddrRefused && mAllAttemptsRefusedLocal && mAllow1918 &&
-         RealHttpTransaction();
+         mLocalAddrRefused && mAllow1918 && RealHttpTransaction();
 }
 
 void HappyEyeballsConnectionAttempt::RetryForLocalAddress() {
