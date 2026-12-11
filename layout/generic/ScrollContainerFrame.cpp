@@ -7573,11 +7573,24 @@ Maybe<ScrollState> ScrollContainerFrame::SaveState() {
       scrollAnimationState.contains(AnimationState::MainThread) ||
       scrollAnimationState.contains(AnimationState::APZPending) ||
       scrollAnimationState.contains(AnimationState::APZRequested);
-  if (!mHasBeenScrolled && !mDidHistoryRestore && !isScrollAnimating) {
+  const bool shouldSaveScrollPosition =
+      mHasBeenScrolled || mDidHistoryRestore || isScrollAnimating;
+  const bool shouldSaveSnapTargets =
+      mScrollSnapChangeTargetBlock || mScrollSnapChangeTargetInline ||
+      mScrollSnapChangeEventGeneration ==
+          PresShell()->GetScrollEventGeneration();
+  if (!shouldSaveScrollPosition && !shouldSaveSnapTargets) {
     return Nothing();
   }
-
   ScrollState state;
+  state.mScrollSnapChangeEventGeneration = mScrollSnapChangeEventGeneration;
+  state.mScrollSnapChangeTargetBlock = mScrollSnapChangeTargetBlock;
+  state.mScrollSnapChangeTargetInline = mScrollSnapChangeTargetInline;
+  if (!shouldSaveScrollPosition) {
+    state.mHasScrollPosition = false;
+    return Some(state);
+  }
+
   bool allowScrollOriginDowngrade =
       !nsLayoutUtils::CanScrollOriginClobberApz(mLastScrollOrigin) ||
       mAllowScrollOriginDowngrade;
@@ -7624,7 +7637,7 @@ static bool GetStateKey(nsIContent* aContent, nsACString& aKey) {
 void ScrollContainerFrame::SaveState(nsILayoutHistoryState* aState) {
   MOZ_ASSERT(aState);
   Maybe<ScrollState> state = SaveState();
-  if (!state) {
+  if (!state || !state->mHasScrollPosition) {
     return;
   }
   nsAutoCString key;
@@ -7657,6 +7670,13 @@ void ScrollContainerFrame::RestoreState(nsILayoutHistoryState* aState) {
 }
 
 void ScrollContainerFrame::RestoreState(const ScrollState& aState) {
+  mScrollSnapChangeEventGeneration = aState.mScrollSnapChangeEventGeneration;
+  mScrollSnapChangeTargetBlock = aState.mScrollSnapChangeTargetBlock;
+  mScrollSnapChangeTargetInline = aState.mScrollSnapChangeTargetInline;
+  if (!aState.mHasScrollPosition) {
+    return;  // Snap-only state, see SaveState().
+  }
+
   mRestorePos = aState.mScrollPosition;
   MOZ_ASSERT(mLastScrollOrigin == ScrollOrigin::None);
   mAllowScrollOriginDowngrade = aState.mAllowScrollOriginDowngrade;
