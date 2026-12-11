@@ -1043,6 +1043,72 @@ describe("A2UI", () => {
       });
     });
 
+    describe("when there is a comparison", () => {
+      const details = {
+        title: "Compare travel options",
+        description: "Two ways to get there",
+        rows: [
+          {
+            title: "Express bus",
+            eyebrow: "Fastest",
+            image: { src: "https://example.com/bus.jpg" },
+            reference: { href: "https://example.com/bus" },
+            price: 28,
+          },
+          {
+            title: "Guided tour",
+            image: { src: "https://example.com/tour.jpg" },
+            reference: { href: "https://example.com/tour" },
+            price: 95,
+          },
+        ],
+      };
+
+      let comparison;
+      beforeEach(() => {
+        comparison = {
+          id: "options",
+          component: "Comparison",
+          columns: [{ key: "price", label: "Price", type: "currency" }],
+          rows: details.rows,
+        };
+        a2uiData.components[0].children.push(comparison.id);
+        a2uiData.components.push(comparison);
+      });
+
+      it("keeps literal rows when the title and description are omitted", () => {
+        Assert.deepEqual(new A2UI(a2uiData).toUI().children.slice(1), [
+          comparison,
+        ]);
+      });
+
+      it("resolves the title, description, and rows from the data model", () => {
+        comparison.title = { path: "/title" };
+        comparison.description = { path: "/description" };
+        comparison.rows = { path: "/rows" };
+        a2uiData.dataModel = details;
+
+        Assert.deepEqual(new A2UI(a2uiData).toUI().children.slice(1), [
+          { ...comparison, ...details },
+        ]);
+      });
+
+      it("resolves relative bindings in a repeater", () => {
+        comparison.title = { path: "title" };
+        comparison.description = { path: "description" };
+        comparison.rows = { path: "rows" };
+        a2uiData.components[0].children = {
+          componentId: comparison.id,
+          path: "/comparisons",
+        };
+        a2uiData.dataModel = { comparisons: [details] };
+
+        Assert.deepEqual(new A2UI(a2uiData).toUI().children.slice(1), [
+          { ...comparison, ...details },
+        ]);
+      });
+    });
+
     describe("when there is a cards component with items as a reference", () => {
       beforeEach(() => {
         a2uiData.components[0].children.push("picks");

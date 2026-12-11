@@ -84,6 +84,7 @@ export class A2UI {
     this.#hydrators.set("Cards", this.#hydrateCards.bind(this));
     this.#hydrators.set("Timeline", this.#hydrateTimeline.bind(this));
     this.#hydrators.set("List", this.#hydrateList.bind(this));
+    this.#hydrators.set("Comparison", this.#hydrateComparison.bind(this));
   }
 
   /**
@@ -197,6 +198,24 @@ export class A2UI {
     }
 
     component.items = this.#resolveArray(component.items, [], dataModel);
+
+    return component;
+  }
+
+  #hydrateComparison(component, dataModel = undefined) {
+    if (component.title) {
+      component.title = this.#resolveValue(component.title, "", dataModel);
+    }
+
+    if (component.description) {
+      component.description = this.#resolveValue(
+        component.description,
+        "",
+        dataModel
+      );
+    }
+
+    component.rows = this.#resolveArray(component.rows, [], dataModel);
 
     return component;
   }
