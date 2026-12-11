@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.test.StandardTestDispatcher
 import mozilla.components.browser.state.action.PictureInPictureAction
 import mozilla.components.browser.state.state.BrowserState
+import mozilla.components.browser.state.state.PictureInPictureSource
 import mozilla.components.browser.state.state.createTab
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.concept.engine.Engine
@@ -28,6 +29,11 @@ import org.mockito.Mockito.never
 import org.mockito.Mockito.spy
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
+
+private val sourceA =
+    object : PictureInPictureSource {
+        override val sourceName = "a"
+    }
 
 @RunWith(AndroidJUnit4::class)
 class PictureInPictureWindowFeatureTest {
@@ -102,7 +108,7 @@ class PictureInPictureWindowFeatureTest {
     }
 
     private fun request(tabId: String) {
-        store.dispatch(PictureInPictureAction.RequestAction(tabId))
+        store.dispatch(PictureInPictureAction.RequestAction(tabId, sourceA))
     }
 
     private fun enter(tabId: String) {
