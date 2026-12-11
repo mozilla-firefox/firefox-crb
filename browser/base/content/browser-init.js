@@ -656,6 +656,51 @@ var gBrowserInit = {
     window.addEventListener("mouseout", MousePosTracker);
     window.addEventListener("dragover", MousePosTracker);
 
+    // Clicking the anchor of an open panel or menu rolls the popup up and
+    // consumes the mousedown, so the anchor button never matches :active. Play
+    // the press animation in that case, as happens when opening the popup.
+    let lastKeyEvent = null;
+    let trackKeyEvent = event => (lastKeyEvent = event);
+    for (let type of ["keydown", "keypress", "keyup"]) {
+      window.addEventListener(type, trackKeyEvent, true);
+    }
+    window.addEventListener(
+      "popuphiding",
+      ({ target: popup }) => {
+        if (
+          !["panel", "menupopup"].includes(popup.localName) ||
+          gReduceMotion ||
+          lastKeyEvent?.eventPhase
+        ) {
+          return;
+        }
+        let anchor = popup.anchorNode;
+        let button = anchor?.closest("toolbar .toolbarbutton-1");
+        if (
+          !button ||
+          anchor.closest("panel, menupopup") ||
+          button.hasAttribute("disabled") ||
+          button.hasAttribute("animate-press") ||
+          !button.matches(":hover") ||
+          popup.matches(":hover")
+        ) {
+          return;
+        }
+        let controller = new AbortController();
+        let release = e => {
+          if (e.propertyName == "scale") {
+            controller.abort();
+            button.removeAttribute("animate-press");
+          }
+        };
+        let options = { signal: controller.signal };
+        button.addEventListener("transitionend", release, options);
+        button.addEventListener("transitioncancel", release, options);
+        button.setAttribute("animate-press", "true");
+      },
+      true
+    );
+
     // aHTMLTooltip is used for both the browser UI and in-process <browser>s.
     // Set an attribute for in-process pages such as about:preferences, so we
     // can adjust the tooltip style (e.g. follow content's preferred color
