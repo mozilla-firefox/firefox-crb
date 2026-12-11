@@ -27,6 +27,8 @@ skip-if = [
   "os == 'linux' && os_version == '22.04' && arch == 'x86_64' && display == 'wayland'", # Bug 2063469
 ]
 
+["browser_devices_get_display_media_tab_audio.js"]
+
 ["browser_devices_get_user_media.js"]
 https_first_disabled = true
 
