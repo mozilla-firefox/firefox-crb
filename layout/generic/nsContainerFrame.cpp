@@ -2453,7 +2453,9 @@ bool nsContainerFrame::CanBreakBefore(const ReflowInput& aReflowInput) const {
   if (aReflowInput.mFlags.mIsTopOfPage) {
     return false;
   }
-  if (IsAbsolutelyPositioned()) {
+  // An inner table frame's out-of-flow state lives on its table wrapper frame.
+  const nsIFrame* outerFrame = IsTableFrame() ? GetParent() : this;
+  if (outerFrame->IsAbsolutelyPositioned()) {
     return false;
   }
   if (GetPrevInFlow()) {
