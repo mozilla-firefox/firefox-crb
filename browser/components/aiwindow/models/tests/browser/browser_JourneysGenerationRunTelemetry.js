@@ -150,8 +150,7 @@ async function answerGeneration(summaries) {
         category: "Internet & Telecom",
         intent: "Research / Learn",
         memory_summary: summary,
-        score: 4,
-        evidence: [],
+        evidence: [0],
       }))
     )
   );

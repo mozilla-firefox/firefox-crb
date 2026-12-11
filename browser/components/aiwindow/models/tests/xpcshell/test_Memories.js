@@ -56,9 +56,26 @@ const SAMPLE_SESSIONS = [
     session_id: 1_700_000_000_000,
     session_start_ms: 1_700_000_000_000,
     session_end_ms: 1_700_000_500_000,
+    total_view_time_ms: 60_000,
     search_queries: ["firefox history"],
     titles: ["Internet for people, not profit — Mozilla"],
-    chats: [{ content: "tell me about firefox" }],
+    history_rows: [
+      {
+        source: "search",
+        visitDateMicros: 1_700_000_000_000_000,
+        searchQuery: "firefox history",
+      },
+      {
+        source: "history",
+        visitDateMicros: 1_700_000_200_000_000,
+        title: "Internet for people, not profit — Mozilla",
+      },
+    ],
+    chats: [
+      { content: "tell me about firefox", createdDate: 1_700_000_100_000 },
+    ],
+    history_source_ids: ["h1"],
+    conversation_source_ids: ["c1"],
   },
 ];
 
@@ -222,31 +239,15 @@ add_task(async function test_generateInitialMemoriesList_happy_path() {
     "category": "Internet & Telecom",
     "intent": "Research / Learn",
     "memory_summary": "Searches for Firefox information",
-    "score": 7,
     "entities": ["Firefox", "Mozilla"],
-    "evidence": [
-      {
-        "type": "search",
-        "value": "Google Search: firefox history"
-      },
-      {
-        "type": "domain",
-        "value": "mozilla.org"
-      }
-    ]
+    "evidence": [0]
   },
   {
     "reasoning": "User buys dog food online regularly from multiple sources.",
     "category": "Pets & Animals",
     "intent": "Buy / Acquire",
     "memory_summary": "Purchases dog food online",
-    "score": -1,
-    "evidence": [
-      {
-        "type": "domain",
-        "value": "example.com"
-      }
-    ]
+    "evidence": [0]
   }
 ]`,
         };
@@ -286,7 +287,7 @@ add_task(async function test_generateInitialMemoriesList_happy_path() {
     Assert.equal(
       Object.keys(firstMemory).length,
       18,
-      "First memory should have 18 keys (incl. derived source and source_ids)"
+      "First memory should have 18 keys (incl. source and source_ids)"
     );
 
     // Check system fields
@@ -302,13 +303,13 @@ add_task(async function test_generateInitialMemoriesList_happy_path() {
       "Sources array should have 1 entry to start with"
     );
     Assert.ok(
-      firstMemory.sources.includes("history"),
-      "First memory sources should include history"
+      firstMemory.sources.includes("session"),
+      "First memory sources should include session"
     );
     Assert.deepEqual(
       firstMemory.source_ids,
-      { history_source_ids: [], conversation_source_ids: [] },
-      "source_ids present (empty here: evidence strings don't match the session)"
+      { history_source_ids: ["h1"], conversation_source_ids: ["c1"] },
+      "source_ids should come from the cited session"
     );
     Assert.equal(
       firstMemory.sensitivity_category,
@@ -546,43 +547,21 @@ add_task(
     "reasoning": "User has recently searched for Firefox history and visited mozilla.org.",
     "intent": "Research / Learn",
     "memory_summary": "Searches for Firefox information",
-    "score": 7,
-    "evidence": [
-      {
-        "type": "search",
-        "value": "Google Search: firefox history"
-      },
-      {
-        "type": "domain",
-        "value": "mozilla.org"
-      }
-    ]
+    "evidence": [0]
   },
   {
     "reasoning": "User buys dog food online regularly from multiple sources.",
     "category": "Pets & Animals",
     "intent": "Buy / Acquire",
     "memory_summary": "Purchases dog food online",
-    "score": -1,
-    "evidence": [
-      {
-        "type": "domain",
-        "value": "example.com"
-      }
-    ]
+    "evidence": [0]
   },
   {
     "reasoning": "User visited many travel sites.",
     "category": "Travel",
     "intent": "Research / Learn",
     "memory_summary": "This memory summary is intentionally way too long and exceeds the one hundred character maximum limit set",
-    "score": 3,
-    "evidence": [
-      {
-        "type": "domain",
-        "value": "travel.example.com"
-      }
-    ]
+    "evidence": [0]
   }
 ]`,
           };
@@ -642,26 +621,14 @@ add_task(
     "category": 12345,
     "intent": "Research / Learn",
     "memory_summary": "Searches for Firefox information",
-    "score": 7,
-    "evidence": [
-      {
-        "type": "domain",
-        "value": "mozilla.org"
-      }
-    ]
+    "evidence": [0]
   },
   {
     "reasoning": "User buys dog food online regularly from multiple sources.",
     "category": "Pets & Animals",
     "intent": "Buy / Acquire",
     "memory_summary": "Purchases dog food online",
-    "score": 4,
-    "evidence": [
-      {
-        "type": "domain",
-        "value": "example.com"
-      }
-    ]
+    "evidence": [0]
   }
 ]`,
           };
@@ -1021,42 +988,68 @@ add_task(async function test_mapFilteredMemoriesToInitialList() {
 });
 
 /**
- * Tests rendering of unified session bundles into prompt text.
+ * Tests rendering of unified session bundles into prompt text: one ID block per
+ * session, labelled records in time order, and only adjacent repeats removed.
  */
 add_task(async function test_renderSessionsForPrompt() {
-  const rendered = renderSessionsForPrompt(SAMPLE_SESSIONS);
-  Assert.ok(
-    rendered.includes("# Session 1 ("),
-    "Should render a numbered, dated session header"
-  );
-  Assert.ok(rendered.includes("## Web Searches"), "Should render searches");
-  Assert.ok(rendered.includes("- firefox history"), "Should list the query");
-  Assert.ok(rendered.includes("## Website Titles"), "Should render titles");
-  Assert.ok(
-    rendered.includes("- Internet for people, not profit — Mozilla"),
-    "Should list the title"
-  );
-  Assert.ok(rendered.includes("## Chat"), "Should render chat");
-  Assert.ok(
-    rendered.includes("- tell me about firefox"),
-    "Should list the chat content"
-  );
-
-  // A session with no chat should omit the Chat section.
-  const noChat = renderSessionsForPrompt([
+  const t = 1_700_000_000_000; // 2023-11-14T22:13:20Z
+  const page = (offsetMs, title) => ({
+    source: "history",
+    visitDateMicros: (t + offsetMs) * 1000,
+    title,
+  });
+  const sessions = [
     {
-      session_start_ms: 1_700_000_000_000,
-      session_end_ms: 1_700_000_500_000,
-      search_queries: ["only a query"],
-      titles: [],
-      chats: [],
+      session_start_ms: t,
+      total_view_time_ms: 125_400,
+      history_rows: [
+        {
+          source: "search",
+          visitDateMicros: t * 1000,
+          searchQuery: "hiking boots",
+          title: "hiking boots - Google Search",
+        },
+        {
+          source: "search",
+          visitDateMicros: (t + 5_000) * 1000,
+          searchQuery: null,
+          title: "Search results",
+        },
+        page(20_000, "A"),
+        page(30_000, "A"),
+        page(40_000, "B"),
+        page(50_000, "A"),
+      ],
+      chats: [{ content: "which  boots\nare best?", createdDate: t + 10_000 }],
+      history_source_ids: ["h-secret"],
+      conversation_source_ids: ["c-secret"],
     },
-  ]);
-  Assert.ok(noChat.includes("## Web Searches"), "Should still render searches");
-  Assert.ok(
-    !noChat.includes("## Chat"),
-    "Should omit Chat section when there are no chats"
+    {
+      session_start_ms: t + STRENGTH_DAY_MS,
+      total_view_time_ms: 0,
+      history_rows: [],
+      chats: [{ content: "hello", createdDate: new Date(t + STRENGTH_DAY_MS) }],
+    },
+  ];
+
+  const rendered = renderSessionsForPrompt(sessions);
+  Assert.equal(
+    rendered,
+    [
+      "id: 0 (2023-11-14, 2m 5s)",
+      "[s] hiking boots",
+      "[c] which boots are best?",
+      "[p] A",
+      "[p] B",
+      "[p] A",
+      "---",
+      "id: 1 (2023-11-15, 0m 0s)",
+      "[c] hello",
+      "---",
+    ].join("\n"),
+    "Should render ID blocks with labelled records in time order."
   );
+  Assert.ok(!rendered.includes("secret"), "Should not render source IDs.");
 });
 
 /**
@@ -1077,8 +1070,7 @@ function makeSessionsPipelineEngine() {
     "category": "Pets & Animals",
     "intent": "Entertain / Relax",
     "memory_summary": "Likes both dogs and cats",
-    "score": 4,
-    "evidence": []
+    "evidence": [0]
   }
 ]`,
         };
@@ -1164,8 +1156,7 @@ add_task(
     "category": "Pets & Animals",
     "intent": "Entertain / Relax",
     "memory_summary": "Likes both dogs and cats",
-    "score": 4,
-    "evidence": []
+    "evidence": [0]
   }
 ]`,
             };
@@ -1220,8 +1211,7 @@ add_task(async function test_runSessionMemoryPipeline_filter_429_throws() {
     "category": "Pets & Animals",
     "intent": "Entertain / Relax",
     "memory_summary": "Likes both dogs and cats",
-    "score": 4,
-    "evidence": []
+    "evidence": [0]
   }
 ]`,
           };
@@ -1279,8 +1269,7 @@ add_task(
     "category": "Pets & Animals",
     "intent": "Entertain / Relax",
     "memory_summary": "Likes both dogs and cats",
-    "score": 4,
-    "evidence": []
+    "evidence": [0]
   }
 ]`,
             };
@@ -1326,74 +1315,118 @@ add_task(
 );
 
 /**
- * Tests that source + source_ids are derived from evidence and joined back to
- * the session bundles client-side (cross-modal -> "session", real IDs attached).
+ * Session bundles for attribution tests: sessions 0 and 1 share page "h2",
+ * session 2 holds only a chat.
  */
-add_task(async function test_generateInitialMemoriesList_source_attribution() {
-  const sb = sinon.createSandbox();
-  try {
-    const fakeEngine = {
-      run() {
-        return {
-          finalOutput: `[
+const ATTRIBUTION_SESSIONS = [
   {
-    "reasoning": "Recurring vegan interest across browse and chat.",
-    "category": "Food & Drink",
-    "intent": "Research / Learn",
-    "memory_summary": "Researches vegan meal prep",
-    "score": 4,
-    "evidence": [
-      { "type": "search", "value": "vegan recipes" },
-      { "type": "chat", "value": "vegan meal prep" }
-    ]
-  }
-]`,
-        };
-      },
-    };
-    const conversation = new Conversation({
-      feature: MODEL_FEATURES.MEMORIES_INITIAL_GENERATION_SYSTEM,
-      model: TEST_MODEL,
-      serviceType: SERVICE_TYPES.MEMORIES,
-      purpose: PURPOSES.MEMORY_GENERATION,
-      parameters: {},
-      flowId: null,
-      engine: fakeEngine,
-    });
+    ...SAMPLE_SESSIONS[0],
+    history_source_ids: ["h1", "h2"],
+    conversation_source_ids: [],
+  },
+  {
+    ...SAMPLE_SESSIONS[0],
+    history_source_ids: ["h2", "h3"],
+    conversation_source_ids: [],
+  },
+  {
+    ...SAMPLE_SESSIONS[0],
+    search_queries: [],
+    titles: [],
+    history_rows: [],
+    history_source_ids: [],
+    conversation_source_ids: ["c1"],
+  },
+];
 
-    const sessions = [
-      {
-        session_id: 1,
-        session_start_ms: 1_700_000_000_000,
-        session_end_ms: 1_700_000_500_000,
-        search_queries: ["vegan recipes"],
-        titles: [],
-        chats: [{ content: "what's a good vegan meal prep for the week?" }],
-        history_source_ids: ["h1"],
-        conversation_source_ids: ["c1"],
-      },
-    ];
+/**
+ * Runs `generateInitialMemoriesList` over {@link ATTRIBUTION_SESSIONS} with a
+ * fake engine that returns one valid memory per entry of `evidenceList`.
+ *
+ * @param {Array<*>} evidenceList  The `evidence` value (cited session IDs) of each memory
+ * @returns {Promise<Array<object>>}
+ */
+function generateWithEvidence(evidenceList) {
+  const output = evidenceList.map((evidence, i) => ({
+    reasoning: "r",
+    category: "Food & Drink",
+    intent: "Research / Learn",
+    memory_summary: `Memory ${i}`,
+    evidence,
+  }));
+  const conversation = new Conversation({
+    feature: MODEL_FEATURES.MEMORIES_INITIAL_GENERATION_SYSTEM,
+    model: TEST_MODEL,
+    serviceType: SERVICE_TYPES.MEMORIES,
+    purpose: PURPOSES.MEMORY_GENERATION,
+    parameters: {},
+    flowId: null,
+    engine: { run: () => ({ finalOutput: JSON.stringify(output) }) },
+  });
+  return generateInitialMemoriesList(conversation, {
+    sessions: ATTRIBUTION_SESSIONS,
+  });
+}
 
-    const [memory] = await generateInitialMemoriesList(conversation, {
-      sessions,
-    });
-
-    Assert.deepEqual(
-      memory.sources,
-      ["session"],
-      "Cross-modal evidence (search + chat) should derive source 'session'"
-    );
+/**
+ * Tests that cited session IDs are parsed leniently: numeric strings resolve,
+ * and non-integers and IDs outside the batch are ignored.
+ */
+add_task(async function test_generateInitialMemoriesList_parses_session_ids() {
+  const memories = await generateWithEvidence([
+    ["1"],
+    [1.5, "x", null, 1],
+    [1, 9, -1],
+  ]);
+  for (const memory of memories) {
     Assert.deepEqual(
       memory.source_ids,
-      { history_source_ids: ["h1"], conversation_source_ids: ["c1"] },
-      "source_ids should be joined back from the matching session"
+      { history_source_ids: ["h2", "h3"], conversation_source_ids: [] },
+      `${memory.memory_summary} should be attributed to session 1 only.`
     );
-    Assert.ok(
-      !("evidence" in memory),
-      "Transient evidence should be stripped before returning"
+  }
+  Assert.equal(memories.length, 3, "Should keep every attributed memory.");
+});
+
+/**
+ * Tests that a memory gets the union of its cited sessions' source IDs without
+ * duplicates, and that every generated memory is tagged "session".
+ */
+add_task(async function test_generateInitialMemoriesList_session_attribution() {
+  const [shared, chatOnly] = await generateWithEvidence([[0, 1], [2]]);
+  Assert.deepEqual(
+    shared.source_ids,
+    { history_source_ids: ["h1", "h2", "h3"], conversation_source_ids: [] },
+    "Should list a page shared by two cited sessions once."
+  );
+  Assert.deepEqual(
+    chatOnly.source_ids,
+    { history_source_ids: [], conversation_source_ids: ["c1"] },
+    "Should attribute a chat-only session's conversation IDs."
+  );
+  Assert.deepEqual(
+    chatOnly.sources,
+    ["session"],
+    "Should tag a chat-only memory as session."
+  );
+  Assert.deepEqual(
+    shared.sources,
+    ["session"],
+    "Should tag a browsing memory as session."
+  );
+});
+
+/**
+ * Tests that a memory with no valid session ID is dropped.
+ */
+add_task(async function test_generateInitialMemoriesList_drops_unattributed() {
+  for (const evidence of [[], [9], undefined]) {
+    const memories = await generateWithEvidence([evidence, [0]]);
+    Assert.deepEqual(
+      memories.map(m => m.memory_summary),
+      ["Memory 1"],
+      `Should drop the memory citing ${JSON.stringify(evidence)}.`
     );
-  } finally {
-    sb.restore();
   }
 });
 
