@@ -19,7 +19,6 @@ if CONFIG["MOZ_FOLD_LIBS"]:
 
 LOCAL_INCLUDES += [
     "!/build",
-    "../linker",
     "/ipc/chromium/src",
     "/nsprpub/lib/ds",
     "/nsprpub/lib/libc/include",

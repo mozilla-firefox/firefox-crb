@@ -154,11 +154,6 @@ else:
         "RWLock_posix.cpp",
     ]
 
-if CONFIG["MOZ_LINKER"] and CONFIG["MOZ_WIDGET_TOOLKIT"] == "android":
-    LOCAL_INCLUDES += [
-        "/mozglue/linker",
-    ]
-
 SOURCES += [
     "decimal/Decimal.cpp",
 ]

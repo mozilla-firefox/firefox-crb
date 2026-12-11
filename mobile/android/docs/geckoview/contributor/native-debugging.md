@@ -93,13 +93,10 @@ settings append target.exec-search-paths <PATH>/objdir-android-opt/dist/bin
 2. If using Android Studio visual breakpoints, set your breakpoints in
    your native code.
 3. Run the app in debug mode as usual.
-4. When debugging Fennec or geckoview_example, you will almost
-   immediately hit a breakpoint in `ElfLoader.cpp`. This is expected.
-   If you are not using Android Studio visual breakpoints, you can set
-   your breakpoints here using the lldb console that is available now
-   this breakpoint has been hit. To set a breakpoint, select the app tab
-   (if running Dual, there will also be an `<app> java` tab) from the
-   debug window, and then select the `lldb` console tab. Type the
+4. If you are not using Android Studio visual breakpoints, you can set
+   your breakpoints using the lldb console. Pause execution, select the
+   app tab (if running Dual, there will also be an `<app> java` tab) from
+   the debug window, and then select the `lldb` console tab. Type the
    following into the console:
 
 ```text
@@ -107,8 +104,8 @@ b <file>.cpp:<line number>
 ```
 
 5. Once your breakpoints have been set, click the continue execution
-   button to move beyond the `ElfLoader` breakpoint and your newly set
-   native breakpoints should be hit. Debug as usual.
+   button and your newly set native breakpoints should be hit. Debug as
+   usual.
 
 ### Attaching debuggers to content and other child processes
 

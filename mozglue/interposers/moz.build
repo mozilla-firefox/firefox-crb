@@ -29,11 +29,6 @@ if CONFIG["MOZ_SANDBOX"]:
         "pthread_atfork_interposer.cpp",
     ]
 
-if CONFIG["MOZ_LINKER"]:
-    LOCAL_INCLUDES += [
-        "/mozglue/linker",
-    ]
-
 OS_LIBS += CONFIG["DL_LIBS"]
 
 FINAL_LIBRARY = "mozglue"

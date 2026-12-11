@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <unistd.h>
 #include "dlfcn.h"
 #include "APKOpen.h"
@@ -28,7 +29,6 @@
 #include <sys/resource.h>
 #include <sys/prctl.h>
 #include "sqlite3.h"
-#include "Linker.h"
 #include "application.ini.h"
 
 #include "mozilla/arm.h"
@@ -97,13 +97,13 @@ JavaVM* sJavaVM;
 
 void abortThroughJava(const char* msg) {
   struct sigaction sigact = {};
-  if (__wrap_sigaction(SIGSEGV, nullptr, &sigact)) {
+  if (sigaction(SIGSEGV, nullptr, &sigact)) {
     return;  // sigaction call failed.
   }
 
   Dl_info info = {};
   if ((sigact.sa_flags & SA_SIGINFO) &&
-      __wrap_dladdr(reinterpret_cast<void*>(sigact.sa_sigaction), &info) &&
+      dladdr(reinterpret_cast<void*>(sigact.sa_sigaction), &info) &&
       info.dli_fname && strstr(info.dli_fname, "libxul.so")) {
     return;  // Existing signal handler is in libxul (i.e. we have crash
              // reporter).
@@ -159,8 +159,8 @@ static UniquePtr<char[]> getUnpackedLibraryName(const char* libraryName) {
 }
 
 static void* dlopenLibrary(const char* libraryName) {
-  return __wrap_dlopen(getUnpackedLibraryName(libraryName).get(),
-                       RTLD_GLOBAL | RTLD_LAZY);
+  return dlopen(getUnpackedLibraryName(libraryName).get(),
+                RTLD_GLOBAL | RTLD_LAZY);
 }
 
 static void EnsureBaseProfilerInitialized() {
@@ -384,9 +384,6 @@ Java_org_mozilla_gecko_mozglue_GeckoLoader_nativeRun(JNIEnv* jenv, jclass jc,
       return;
     }
 
-#ifdef MOZ_LINKER
-    ElfLoader::Singleton.ExpectShutdown(false);
-#endif
     gBootstrap->XRE_SetGeckoThreadEnv(jenv);
     if (!argv) {
       __android_log_print(
@@ -448,9 +445,6 @@ Java_org_mozilla_gecko_mozglue_GeckoLoader_nativeRun(JNIEnv* jenv, jclass jc,
                             result);
       }
     }
-#ifdef MOZ_LINKER
-    ElfLoader::Singleton.ExpectShutdown(true);
-#endif
   } else {
     if (argc < 2) {
       FreeArgv(argv, argc);

@@ -73,7 +73,6 @@ if not CONFIG["JS_STANDALONE"]:
 
     LOCAL_INCLUDES += [
         "/mozglue/baseprofiler/core/",
-        "/mozglue/linker",
     ]
 
     if CONFIG["OS_TARGET"] == "Android":

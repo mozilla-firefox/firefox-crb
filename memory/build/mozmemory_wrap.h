@@ -73,10 +73,10 @@
 //
 // All these functions are meant to be called with no prefix from Gecko code.
 // In most cases, this is because that's how they are available at runtime.
-// However, on Android, this relies on faulty.lib (the custom dynamic linker)
-// resolving mozglue symbols before libc symbols, which is guaranteed by the
-// way faulty.lib works (it respects the DT_NEEDED order, and libc always
-// appears after mozglue ; which we double check when building anyways)
+// However, on Android, this relies on the system dynamic linker resolving
+// mozglue symbols before libc symbols, which follows from the DT_NEEDED order
+// (libc always appears after mozglue ; which we double check when building
+// anyways)
 //
 //
 // Within libmozglue (when MOZ_MEMORY_IMPL is defined), all the functions

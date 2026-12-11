@@ -75,18 +75,6 @@ static void CloseLibHandle(LibHandleType aLibHandle) {
 #else
 #  include <dlfcn.h>
 
-#  if defined(MOZ_LINKER)
-extern "C" {
-NS_HIDDEN __typeof(dlopen) __wrap_dlopen;
-NS_HIDDEN __typeof(dlsym) __wrap_dlsym;
-NS_HIDDEN __typeof(dlclose) __wrap_dlclose;
-}
-
-#    define dlopen __wrap_dlopen
-#    define dlsym __wrap_dlsym
-#    define dlclose __wrap_dlclose
-#  endif
-
 static LibHandleResult GetLibHandle(pathstr_t aDependentLib) {
   LibHandleType libHandle = dlopen(aDependentLib, RTLD_GLOBAL | RTLD_LAZY
 #  ifdef XP_MACOSX
@@ -106,7 +94,7 @@ static NSFuncPtr GetSymbol(LibHandleType aLibHandle, const char* aSymbol) {
   return (NSFuncPtr)dlsym(aLibHandle, aSymbol);
 }
 
-#  if !defined(MOZ_LINKER) && !defined(__ANDROID__)
+#  if !defined(__ANDROID__)
 static void CloseLibHandle(LibHandleType aLibHandle) { dlclose(aLibHandle); }
 #  endif
 #endif
@@ -134,14 +122,12 @@ using ReadDependentCBResult = ::mozilla::Result<::mozilla::Ok, DLErrorType>;
 
 static ReadDependentCBResult ReadDependentCB(
     pathstr_t aDependentLib, LibLoadingStrategy aLibLoadingStrategy) {
-#if !defined(MOZ_LINKER)
   // Don't bother doing a ReadAhead if we're not in the parent process.
   // What we need from the library should already be in the system file
   // cache.
   if (aLibLoadingStrategy == LibLoadingStrategy::ReadAhead) {
     ReadAheadLib(aDependentLib);
   }
-#endif
   LibHandleType libHandle = MOZ_TRY(GetLibHandle(aDependentLib));
 
   AppendDependentLib(libHandle);
@@ -168,7 +154,7 @@ inline FILE* TS_tfopen(const char* aPath, const char* aMode) {
 }
 #endif
 
-#if !defined(MOZ_LINKER) && !defined(__ANDROID__)
+#if !defined(__ANDROID__)
 static void XPCOMGlueUnload() {
   while (sTop) {
     CloseLibHandle(sTop->libHandle);
@@ -205,7 +191,7 @@ using XPCOMGlueLoadResult =
 
 static XPCOMGlueLoadResult XPCOMGlueLoad(
     const char* aXPCOMFile, LibLoadingStrategy aLibLoadingStrategy) {
-#if defined(MOZ_LINKER) || defined(__ANDROID__)
+#if defined(__ANDROID__)
   ReadDependentCBResult readDependentCBResult =
       ReadDependentCB(aXPCOMFile, aLibLoadingStrategy);
   if (readDependentCBResult.isErr()) {

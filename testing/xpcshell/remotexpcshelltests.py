@@ -567,7 +567,6 @@ class XPCShellRemote(xpcshell.XPCShellTests):
     def buildEnvironment(self):
         self.buildCoreEnvironment()
         self.setLD_LIBRARY_PATH()
-        self.env["MOZ_LINKER_CACHE"] = self.remoteBinDir
         self.env["GRE_HOME"] = self.remoteBinDir
         self.env["XPCSHELL_TEST_PROFILE_DIR"] = self.profileDir
         self.env["HOME"] = self.profileDir

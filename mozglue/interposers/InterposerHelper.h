@@ -7,30 +7,9 @@
 
 #include <type_traits>
 
-#ifdef MOZ_LINKER
-#  include "Linker.h"
-#else
-#  include <dlfcn.h>
-#endif
+#include <dlfcn.h>
 
 #include "mozilla/Assertions.h"
-
-template <typename T>
-static inline T dlsym_wrapper(void* aHandle, const char* aName) {
-#ifdef MOZ_LINKER
-  return reinterpret_cast<T>(__wrap_dlsym(aHandle, aName));
-#else
-  return reinterpret_cast<T>(dlsym(aHandle, aName));
-#endif  // MOZ_LINKER
-}
-
-static inline void* dlopen_wrapper(const char* aPath, int flags) {
-#ifdef MOZ_LINKER
-  return __wrap_dlopen(aPath, flags);
-#else
-  return dlopen(aPath, flags);
-#endif  // MOZ_LINKER
-}
 
 template <typename T>
 static T get_real_symbol(const char* aName, T aReplacementSymbol) {
@@ -38,7 +17,7 @@ static T get_real_symbol(const char* aName, T aReplacementSymbol) {
   static_assert(std::is_function_v<std::remove_pointer_t<T>>);
 
   // Find the corresponding function in the linked libraries
-  T real_symbol = dlsym_wrapper<T>(RTLD_NEXT, aName);
+  T real_symbol = reinterpret_cast<T>(dlsym(RTLD_NEXT, aName));
 
 #if defined(ANDROID)
   if ((real_symbol == nullptr) || (real_symbol == aReplacementSymbol)) {
@@ -49,10 +28,10 @@ static T get_real_symbol(const char* aName, T aReplacementSymbol) {
     // libc.so. Note that this won't work if we're trying to interpose
     // functions that are in other libraries, but hopefully we'll never have
     // to do that.
-    void* handle = dlopen_wrapper("libc.so", RTLD_LAZY);
+    void* handle = dlopen("libc.so", RTLD_LAZY);
 
     if (handle) {
-      real_symbol = dlsym_wrapper<T>(handle, aName);
+      real_symbol = reinterpret_cast<T>(dlsym(handle, aName));
     }
   }
 #endif
