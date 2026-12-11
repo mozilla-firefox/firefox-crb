@@ -11,7 +11,7 @@ add_task(async function write_from_profile_before_change_blocker() {
     PathUtils.profileDir,
     "shutdown-write"
   );
-  const database = await SQLiteKeyValueService.getOrCreate(dir, "db");
+  const database = await KeyValueService.getOrCreate(dir, "db");
   await database.put("before", 1);
 
   // xpcshell advances profile-before-change after the test body and its
