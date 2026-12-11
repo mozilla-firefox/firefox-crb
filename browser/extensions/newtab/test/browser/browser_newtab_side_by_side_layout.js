@@ -418,7 +418,8 @@ test_newtab({
       ...layoutPrefs("side-by-side-content-lead"),
       ["browser.newtabpage.activity-stream.widgets.lists.enabled", false],
       ["browser.newtabpage.activity-stream.widgets.focusTimer.enabled", false],
-      ["browser.newtabpage.activity-stream.widgets.clocks.enabled", false]
+      ["browser.newtabpage.activity-stream.widgets.clocks.enabled", false],
+      ["browser.newtabpage.activity-stream.widgets.privacy.enabled", false]
     );
   },
 
@@ -588,7 +589,8 @@ test_newtab({
       ...layoutPrefs("side-by-side-widgets-lead"),
       ["browser.newtabpage.activity-stream.widgets.lists.enabled", false],
       ["browser.newtabpage.activity-stream.widgets.focusTimer.enabled", false],
-      ["browser.newtabpage.activity-stream.widgets.clocks.enabled", false]
+      ["browser.newtabpage.activity-stream.widgets.clocks.enabled", false],
+      ["browser.newtabpage.activity-stream.widgets.privacy.enabled", false]
     );
   },
 
