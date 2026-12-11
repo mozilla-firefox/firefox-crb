@@ -986,6 +986,8 @@ function validateIterationCount(name, value) {
  * @param {RunPerfScenarioConfig} config - The scenario configuration.
  * @param {string} config.metricPrefix - Prefix for every reported series.
  * @param {string} [config.metricSuffix=""] - Suffix for every reported series.
+ * @param {boolean} [config.tagBackend=true] - TEMPORARY, DO NOT LAND: whether
+ *   a pinned backend's tag becomes the suffix.
  * @param {RunPerfScenarioConfig["scenario"]} config.scenario - Runs one
  *   production feature interaction.
  * @param {MLPerfEngineConfig[]} [config.engines=[]] - Engines whose production
@@ -1006,6 +1008,7 @@ async function runPerfScenario(
   {
     metricPrefix,
     metricSuffix = "",
+    tagBackend = true,
     scenario,
     engines = [],
     measureFirstUse = true,
@@ -1022,7 +1025,9 @@ async function runPerfScenario(
   const backend = pinnedBackend();
   if (backend) {
     ctx.info(`MOZ_ML_BACKENDS pins the backend to ${backend}`);
-    metricSuffix = BACKEND_TAGS[backend] ?? backend.toUpperCase();
+    if (tagBackend) {
+      metricSuffix = BACKEND_TAGS[backend] ?? backend.toUpperCase();
+    }
     // Only best-onnx is swapped: llama.cpp engines carry their own options.
     if (ONNX_BACKENDS.includes(backend)) {
       engines = pinEngineBackends(engines, backend);
