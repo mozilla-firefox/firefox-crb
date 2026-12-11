@@ -640,11 +640,13 @@ describe("ActivityStream", () => {
       ["clocks", false, true],
       ["pictureOfTheDay", false, true],
       ["crossword", false, true],
+      ["privacy", false, true],
       ["lists", true, false],
       ["focusTimer", true, false],
       ["clocks", true, false],
       ["pictureOfTheDay", true, false],
       ["crossword", true, false],
+      ["privacy", true, false],
     ])(
       "should make %s available on Nightly (enforceOnNightly=%s, on=%s)",
       (widget, enforce, expected) => {
@@ -656,6 +658,10 @@ describe("ActivityStream", () => {
         services.prefs.getBoolPref
           .whenCalledWith(`${BRANCH}widgets.marketGate.enforceOnNightly`, false)
           .returns(enforce);
+        services.prefs.getStringPref
+          .whenCalledWith(`${BRANCH}widgets.privacy.region-block`)
+          .returns("US");
+        services.prefs.getPrefType.mockReturnValue(services.prefs.PREF_STRING);
         try {
           region.home = "US";
           services.locale.appLocale = "en-US";
@@ -672,32 +678,56 @@ describe("ActivityStream", () => {
       }
     );
   });
-  describe("privacy widget defaults", () => {
+  describe("marketGate - privacy", () => {
     const AVAILABLE_PREF = "widgets.system.privacy.enabled";
     const ENABLED_PREF = "widgets.privacy.enabled";
+    const BRANCH = "browser.newtabpage.activity-stream.";
     beforeEach(() => {
       services.locale.appLocale = "en-US";
-      services.prefs.getStringPref = argsStub(
-        (_pref, defaultValue) => defaultValue
-      );
+      const getStringPrefStub = argsStub((_pref, defaultValue) => defaultValue);
+      getStringPrefStub
+        .whenCalledWith(`${BRANCH}widgets.system.privacy.region-block`)
+        .returns("PL");
+      getStringPrefStub
+        .whenCalledWith(`${BRANCH}widgets.privacy.region-block`)
+        .returns("AT,AU,BE,CA,CH,DE,ES,FR,GB,IE,IN,IT,NZ,PL,US");
+      services.prefs.getStringPref = getStringPrefStub;
+      services.prefs.getPrefType.mockReturnValue(services.prefs.PREF_STRING);
     });
-    it("should be off everywhere by default", () => {
+    it.each(["CZ", "JP", "BR"])(
+      "should be available and on by default in %s",
+      geo => {
+        region.home = geo;
+        as._updateDynamicPrefs();
+        expect(PREFS_CONFIG.get(AVAILABLE_PREF).value).toBe(true);
+        expect(PREFS_CONFIG.get(ENABLED_PREF).value).toBe(true);
+      }
+    );
+    it.each(["US", "DE", "GB", "IN", "AU"])(
+      "should be available but off by default in %s",
+      geo => {
+        region.home = geo;
+        as._updateDynamicPrefs();
+        expect(PREFS_CONFIG.get(AVAILABLE_PREF).value).toBe(true);
+        expect(PREFS_CONFIG.get(ENABLED_PREF).value).toBe(false);
+      }
+    );
+    it("should be unavailable and off in PL", () => {
+      region.home = "PL";
       as._updateDynamicPrefs();
       expect(PREFS_CONFIG.get(AVAILABLE_PREF).value).toBe(false);
       expect(PREFS_CONFIG.get(ENABLED_PREF).value).toBe(false);
     });
-    it("should stay unavailable and off in Nightly", () => {
-      const wasNightly = globalThis.AppConstants.NIGHTLY_BUILD;
-      globalThis.AppConstants.NIGHTLY_BUILD = true;
-      try {
-        region.home = "US";
+    it.each(["CZ", "US"])(
+      "should stay unavailable and off in %s on a host without the prefs",
+      geo => {
+        services.prefs.getPrefType.mockReturnValue(0);
+        region.home = geo;
         as._updateDynamicPrefs();
         expect(PREFS_CONFIG.get(AVAILABLE_PREF).value).toBe(false);
         expect(PREFS_CONFIG.get(ENABLED_PREF).value).toBe(false);
-      } finally {
-        globalThis.AppConstants.NIGHTLY_BUILD = wasNightly;
       }
-    });
+    );
   });
   describe("marketGate - crossword", () => {
     const AVAILABLE_PREF = "widgets.system.crossword.enabled";
@@ -792,6 +822,7 @@ describe("ActivityStream", () => {
       "widgets.system.clocks.enabled",
       "widgets.system.pictureOfTheDay.enabled",
       "widgets.system.crossword.enabled",
+      "widgets.system.privacy.enabled",
     ];
     const USER_PREFS = [
       "widgets.enabled",
@@ -911,7 +942,9 @@ describe("ActivityStream", () => {
         ...firefoxJs.matchAll(
           /^pref\("(browser\.newtabpage\.activity-stream\.widgets\.[^"]+\.(?:region|locale)-(?:block|config))",\s*"([^"]*)"\);/gm
         ),
-      ].map(([, name, value]) => [name, value]);
+      ]
+        .map(([, name, value]) => [name, value])
+        .filter(([name]) => !name.includes(".privacy."));
       expect(prefs.length).toBeGreaterThan(0);
       for (const [name, value] of prefs) {
         expect([name, MARKET_PREF_FALLBACKS.get(name)]).toEqual([name, value]);

@@ -2086,6 +2086,11 @@ pref("browser.newtabpage.activity-stream.widgets.pictureOfTheDay.region-block", 
 pref("browser.newtabpage.activity-stream.widgets.system.crossword.locale-config", "en-CA,en-GB,en-US");
 pref("browser.newtabpage.activity-stream.widgets.system.crossword.region-block", "PL");
 
+// Privacy is available everywhere the container is except PL, and on by
+// default outside the content markets.
+pref("browser.newtabpage.activity-stream.widgets.system.privacy.region-block", "PL");
+pref("browser.newtabpage.activity-stream.widgets.privacy.region-block", "AT,AU,BE,CA,CH,DE,ES,FR,GB,IE,IN,IT,NZ,PL,US");
+
 // Promo card visibility
 pref("browser.newtabpage.activity-stream.discoverystream.promoCard.visible", true);
 

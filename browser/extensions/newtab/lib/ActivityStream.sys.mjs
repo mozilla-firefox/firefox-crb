@@ -595,6 +595,24 @@ function marketGate(prefKey) {
   };
 }
 
+/**
+ * @backward-compat { version 164 }
+ * Gates a pref like marketGate, but only on a host whose firefox.js declares its
+ * `.region-block`. A train-hopped newtab on an older host keeps `legacyValue`.
+ *
+ * @param {string} prefKey - PREFS_CONFIG key, ending in ".enabled"
+ * @param {function(): boolean} legacyValue - the default before the gate
+ * @returns {function({geo: string, locale: string}): boolean}
+ */
+function marketGateFromHost(prefKey, legacyValue) {
+  const gate = marketGate(prefKey);
+  const blockPref =
+    ACTIVITY_STREAM_PREF_BRANCH +
+    prefKey.replace(/\.enabled$/, ".region-block");
+  return args =>
+    Services.prefs.getPrefType(blockPref) ? gate(args) : legacyValue();
+}
+
 // Configure default Activity Stream prefs with a plain `value` or a `getValue`
 // that computes a value. A `value_local_dev` is used for development defaults.
 // The thematic spaces layout's shipped default, used when no Nimbus recipe
@@ -1941,8 +1959,11 @@ export const PREFS_CONFIG = new Map([
     "widgets.privacy.enabled",
     {
       title: "Enables the privacy widget",
-      // Off everywhere. To release organically: add locale-config to firefox.js, switch to marketGate.
-      getValue: () => !marketGateEnabled(),
+      // pref is dynamic
+      getValue: marketGateFromHost(
+        "widgets.privacy.enabled",
+        () => !marketGateEnabled()
+      ),
       allowSetFromContent: { type: "boolean" },
     },
   ],
@@ -2055,9 +2076,12 @@ export const PREFS_CONFIG = new Map([
   [
     "widgets.system.privacy.enabled",
     {
-      title: "Enables the privacy widget experiment in Nimbus",
-      // Off everywhere. To release organically: add locale-config to firefox.js, switch to marketGate.
-      value: false,
+      title: "Makes the privacy widget available",
+      // pref is dynamic
+      getValue: marketGateFromHost(
+        "widgets.system.privacy.enabled",
+        () => false
+      ),
       allowSetFromContent: { type: "boolean" },
     },
   ],
