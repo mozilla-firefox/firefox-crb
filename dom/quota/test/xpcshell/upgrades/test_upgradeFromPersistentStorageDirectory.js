@@ -163,6 +163,7 @@ function* testSteps() {
       persistence: "persistent",
     },
 
+    // The temporary repository is removed during the upgrade.
     {
       oldPath: "storage/temporary/1007+f+app+++system.gaiamobile.org",
     },
@@ -171,41 +172,20 @@ function* testSteps() {
       oldPath: "storage/temporary/1007+t+https+++developer.cdn.mozilla.net",
     },
 
-    // The .metadata file was intentionally appended for this origin directory
-    // to test recovery from unfinished upgrades (some metadata files can be
-    // already upgraded).
     {
       oldPath: "storage/temporary/chrome",
-      newPath: "storage/temporary/chrome",
-      metadataUpgraded: true,
-      chrome: true,
-      persistence: "temporary",
     },
 
     {
       oldPath: "storage/temporary/http+++localhost",
-      newPath: "storage/temporary/http+++localhost",
-      url: "http://localhost",
-      persistence: "temporary",
     },
 
-    // The .metadata file was intentionally removed for this origin directory
-    // to test restoring during upgrade.
     {
       oldPath: "storage/temporary/http+++localhost+81",
-      newPath: "storage/temporary/http+++localhost+81",
-      metadataRemoved: true,
-      url: "http://localhost:81",
-      persistence: "temporary",
     },
 
-    // The .metadata file was intentionally truncated for this origin directory
-    // to test restoring during upgrade.
     {
       oldPath: "storage/temporary/http+++localhost+82",
-      newPath: "storage/temporary/http+++localhost+82",
-      url: "http://localhost:82",
-      persistence: "temporary",
     },
   ];
 
@@ -297,7 +277,6 @@ function* testSteps() {
   // TODO: Remove this block once temporary storage initialization is able to
   //       ignore unknown directories.
   getRelativeFile("storage/default/invalid+++example.com").remove(false);
-  getRelativeFile("storage/temporary/invalid+++example.com").remove(false);
 
   info("Checking origin directories");
 

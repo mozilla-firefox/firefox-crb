@@ -9,7 +9,7 @@ async function testSteps() {
   const resultBeforeInstall = 0;
   const resultAfterInstall = 0;
   const resultAfterInitializeStorage = 0;
-  const resultAfterInitializeTemporaryStorage = 98304;
+  const resultAfterInitializeTemporaryStorage = 49152;
 
   function verifyResult(result, expectedResult) {
     Assert.strictEqual(result, expectedResult, "Cached usage equals");

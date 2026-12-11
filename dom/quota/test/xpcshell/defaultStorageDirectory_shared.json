@@ -57,14 +57,6 @@
               { "name": "invalid+++example.com", "dir": true },
               { "name": "foo.bar", "dir": false }
             ]
-          },
-          {
-            "name": "temporary",
-            "dir": true,
-            "entries": [
-              { "name": "invalid+++example.com", "dir": true },
-              { "name": "foo.bar", "dir": false }
-            ]
           }
         ]
       }
@@ -88,12 +80,6 @@
           },
           {
             "name": "default",
-            "dir": true,
-            "todo": "Add entry invalid+++example.com once bug 1594075 is fixed",
-            "entries": [{ "name": "foo.bar", "dir": false }]
-          },
-          {
-            "name": "temporary",
             "dir": true,
             "todo": "Add entry invalid+++example.com once bug 1594075 is fixed",
             "entries": [{ "name": "foo.bar", "dir": false }]
@@ -125,14 +111,6 @@
               { "name": "invalid+++example.com", "dir": true },
               { "name": "foo.bar", "dir": false }
             ]
-          },
-          {
-            "name": "temporary",
-            "dir": true,
-            "entries": [
-              { "name": "invalid+++example.com", "dir": true },
-              { "name": "foo.bar", "dir": false }
-            ]
           }
         ]
       }
@@ -157,12 +135,6 @@
             "dir": true,
             "todo": "Add entry invalid+++example.com once bug 1594075 is fixed",
             "entries": [{ "name": "foo.bar", "dir": false }]
-          },
-          {
-            "name": "temporary",
-            "dir": true,
-            "todo": "Add entry invalid+++example.com once bug 1594075 is fixed",
-            "entries": [{ "name": "foo.bar", "dir": false }]
           }
         ]
       }
@@ -184,12 +156,6 @@
           },
           {
             "name": "default",
-            "dir": true,
-            "todo": "Add entry invalid+++example.com once bug 1594075 is fixed",
-            "entries": [{ "name": "foo.bar", "dir": false }]
-          },
-          {
-            "name": "temporary",
             "dir": true,
             "todo": "Add entry invalid+++example.com once bug 1594075 is fixed",
             "entries": [{ "name": "foo.bar", "dir": false }]

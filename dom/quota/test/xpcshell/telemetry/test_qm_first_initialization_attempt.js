@@ -3,10 +3,6 @@
  * http://creativecommons.org/publicdomain/zero/1.0/
  */
 
-const { AppConstants } = ChromeUtils.importESModule(
-  "resource://gre/modules/AppConstants.sys.mjs"
-);
-
 const storageDirName = "storage";
 const storageFileName = "storage.sqlite";
 const indexedDBDirName = "indexedDB";
@@ -18,13 +14,13 @@ const allKeys = [
   "Storage",
   "TemporaryStorage",
   "DefaultRepository",
-  "TemporaryRepository",
   "UpgradeStorageFrom0_0To1_0",
   "UpgradeStorageFrom1_0To2_0",
   "UpgradeStorageFrom2_0To2_1",
   "UpgradeStorageFrom2_1To2_2",
   "UpgradeStorageFrom2_2To2_3",
   "UpgradeStorageFrom2_3To2_4",
+  "UpgradeStorageFrom2_4To2_5",
   "UpgradeFromIndexedDBDirectory",
   "UpgradeFromPersistentStorageDirectory",
   "PersistentRepository",
@@ -83,88 +79,37 @@ const testcases = [
       }
     },
     initFunction: initTemporaryStorage,
-    getExpectedSnapshots() {
-      const expectedSnapshotsInNightly = {
-        initFailure: {
-          Storage: {
-            false: 0,
-            true: 1,
-          },
-          TemporaryRepository: {
-            false: 1,
-            true: 0,
-          },
-          DefaultRepository: {
-            false: 1,
-            true: 0,
-          },
-          // mainKey
-          TemporaryStorage: {
-            false: 1,
-            true: 0,
-          },
+    expectedSnapshots: {
+      initFailure: {
+        Storage: {
+          false: 0,
+          true: 1,
         },
-        initFailureThenSuccess: {
-          Storage: {
-            false: 0,
-            true: 2,
-          },
-          TemporaryRepository: {
-            false: 1,
-            true: 1,
-          },
-          DefaultRepository: {
-            false: 1,
-            true: 1,
-          },
-          // mainKey
-          TemporaryStorage: {
-            false: 1,
-            true: 1,
-          },
+        DefaultRepository: {
+          false: 1,
+          true: 0,
         },
-      };
-
-      const expectedSnapshotsInOthers = {
-        initFailure: {
-          Storage: {
-            false: 0,
-            true: 1,
-          },
-          TemporaryRepository: {
-            false: 1,
-            true: 0,
-          },
-          // mainKey
-          TemporaryStorage: {
-            false: 1,
-            true: 0,
-          },
+        // mainKey
+        TemporaryStorage: {
+          false: 1,
+          true: 0,
         },
-        initFailureThenSuccess: {
-          Storage: {
-            false: 0,
-            true: 2,
-          },
-          TemporaryRepository: {
-            false: 1,
-            true: 1,
-          },
-          DefaultRepository: {
-            false: 0,
-            true: 1,
-          },
-          // mainKey
-          TemporaryStorage: {
-            false: 1,
-            true: 1,
-          },
+      },
+      initFailureThenSuccess: {
+        Storage: {
+          false: 0,
+          true: 2,
         },
-      };
-
-      return AppConstants.NIGHTLY_BUILD
-        ? expectedSnapshotsInNightly
-        : expectedSnapshotsInOthers;
+        DefaultRepository: {
+          false: 1,
+          true: 1,
+        },
+        // mainKey
+        TemporaryStorage: {
+          false: 1,
+          true: 1,
+        },
+      },
     },
   },
   {
@@ -187,10 +132,6 @@ const testcases = [
           false: 0,
           true: 1,
         },
-        TemporaryRepository: {
-          false: 0,
-          true: 1,
-        },
         // mainKey
         DefaultRepository: {
           false: 1,
@@ -206,10 +147,6 @@ const testcases = [
           false: 0,
           true: 2,
         },
-        TemporaryRepository: {
-          false: 0,
-          true: 2,
-        },
         // mainKey
         DefaultRepository: {
           false: 1,
@@ -220,104 +157,6 @@ const testcases = [
           true: 1,
         },
       },
-    },
-  },
-  {
-    mainKey: "TemporaryRepository",
-    async setup(expectedInitResult) {
-      // See the comment for "TemporaryStorage".
-      let request = init();
-      await requestFinished(request);
-
-      populateRepository("temporary");
-
-      if (!expectedInitResult) {
-        makeRepositoryUnusable("temporary");
-      }
-    },
-    initFunction: initTemporaryStorage,
-    getExpectedSnapshots() {
-      const expectedSnapshotsInNightly = {
-        initFailure: {
-          Storage: {
-            false: 0,
-            true: 1,
-          },
-          // mainKey
-          TemporaryRepository: {
-            false: 1,
-            true: 0,
-          },
-          DefaultRepository: {
-            false: 0,
-            true: 1,
-          },
-          TemporaryStorage: {
-            false: 1,
-            true: 0,
-          },
-        },
-        initFailureThenSuccess: {
-          Storage: {
-            false: 0,
-            true: 2,
-          },
-          // mainKey
-          TemporaryRepository: {
-            false: 1,
-            true: 1,
-          },
-          DefaultRepository: {
-            false: 0,
-            true: 2,
-          },
-          TemporaryStorage: {
-            false: 1,
-            true: 1,
-          },
-        },
-      };
-
-      const expectedSnapshotsInOthers = {
-        initFailure: {
-          Storage: {
-            false: 0,
-            true: 1,
-          },
-          // mainKey
-          TemporaryRepository: {
-            false: 1,
-            true: 0,
-          },
-          TemporaryStorage: {
-            false: 1,
-            true: 0,
-          },
-        },
-        initFailureThenSuccess: {
-          Storage: {
-            false: 0,
-            true: 2,
-          },
-          // mainKey
-          TemporaryRepository: {
-            false: 1,
-            true: 1,
-          },
-          DefaultRepository: {
-            false: 0,
-            true: 1,
-          },
-          TemporaryStorage: {
-            false: 1,
-            true: 1,
-          },
-        },
-      };
-
-      return AppConstants.NIGHTLY_BUILD
-        ? expectedSnapshotsInNightly
-        : expectedSnapshotsInOthers;
     },
   },
   {
@@ -366,6 +205,10 @@ const testcases = [
           true: 1,
         },
         UpgradeStorageFrom2_3To2_4: {
+          false: 0,
+          true: 1,
+        },
+        UpgradeStorageFrom2_4To2_5: {
           false: 0,
           true: 1,
         },
@@ -421,6 +264,10 @@ const testcases = [
           false: 0,
           true: 1,
         },
+        UpgradeStorageFrom2_4To2_5: {
+          false: 0,
+          true: 1,
+        },
         Storage: {
           false: 1,
           true: 1,
@@ -469,6 +316,10 @@ const testcases = [
           false: 0,
           true: 1,
         },
+        UpgradeStorageFrom2_4To2_5: {
+          false: 0,
+          true: 1,
+        },
         Storage: {
           false: 1,
           true: 1,
@@ -513,6 +364,10 @@ const testcases = [
           false: 0,
           true: 1,
         },
+        UpgradeStorageFrom2_4To2_5: {
+          false: 0,
+          true: 1,
+        },
         Storage: {
           false: 1,
           true: 1,
@@ -553,6 +408,10 @@ const testcases = [
           true: 1,
         },
         UpgradeStorageFrom2_3To2_4: {
+          false: 0,
+          true: 1,
+        },
+        UpgradeStorageFrom2_4To2_5: {
           false: 0,
           true: 1,
         },
@@ -624,6 +483,10 @@ const testcases = [
           false: 0,
           true: 1,
         },
+        UpgradeStorageFrom2_4To2_5: {
+          false: 0,
+          true: 1,
+        },
         Storage: {
           false: 1,
           true: 1,
@@ -689,6 +552,10 @@ const testcases = [
           false: 0,
           true: 1,
         },
+        UpgradeStorageFrom2_4To2_5: {
+          false: 0,
+          true: 1,
+        },
         Storage: {
           false: 1,
           true: 1,
@@ -744,10 +611,6 @@ const testcases = [
           false: 0,
           true: 1,
         },
-        TemporaryRepository: {
-          false: 0,
-          true: 1,
-        },
         DefaultRepository: {
           false: 0,
           true: 1,
@@ -768,10 +631,6 @@ const testcases = [
       },
       initFailureThenSuccess: {
         Storage: {
-          false: 0,
-          true: 2,
-        },
-        TemporaryRepository: {
           false: 0,
           true: 2,
         },
@@ -857,10 +716,6 @@ const testcases = [
           false: 0,
           true: 1,
         },
-        TemporaryRepository: {
-          false: 0,
-          true: 1,
-        },
         DefaultRepository: {
           false: 0,
           true: 1,
@@ -881,10 +736,6 @@ const testcases = [
       },
       initFailureThenSuccess: {
         Storage: {
-          false: 0,
-          true: 2,
-        },
-        TemporaryRepository: {
           false: 0,
           true: 2,
         },
@@ -983,13 +834,9 @@ async function testSteps() {
         }
       }
 
-      const expectedSnapshots = testcase.getExpectedSnapshots
-        ? testcase.getExpectedSnapshots()
-        : testcase.expectedSnapshots;
-
       const expectedSnapshot = expectedInitResult
-        ? expectedSnapshots.initFailureThenSuccess
-        : expectedSnapshots.initFailure;
+        ? testcase.expectedSnapshots.initFailureThenSuccess
+        : testcase.expectedSnapshots.initFailure;
 
       verifyMetric(mainKey, expectedSnapshot);
 

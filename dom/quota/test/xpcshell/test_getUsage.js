@@ -14,7 +14,7 @@ async function testSteps() {
     {
       origin: "http://localhost",
       persisted: false,
-      usage: 147456,
+      usage: 98304,
     },
 
     {
@@ -28,7 +28,7 @@ async function testSteps() {
     {
       origin: "chrome",
       persisted: false,
-      usage: 147456,
+      usage: 98304,
     },
 
     {
@@ -40,7 +40,7 @@ async function testSteps() {
     {
       origin: "http://localhost",
       persisted: false,
-      usage: 147456,
+      usage: 98304,
     },
 
     {

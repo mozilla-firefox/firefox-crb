@@ -108,7 +108,6 @@ function* testSteps() {
   // TODO: Remove this block once temporary storage initialization is able to
   //       ignore unknown directories.
   getRelativeFile("storage/default/invalid+++example.com").remove(false);
-  getRelativeFile("storage/temporary/invalid+++example.com").remove(false);
 
   exists = storageFile.exists();
   ok(exists, "Storage file does exist");
