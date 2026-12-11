@@ -497,6 +497,36 @@ describe("Multi-stage onboarding", () => {
   });
 
   describe("with hidden screens", () => {
+    describe("after the Smart Window about:welcome screen", () => {
+      usePrefs([
+        ["messaging-system-action.smartwindow.skipFirstRunIntro", true],
+      ]);
+
+      it("skips the intro", async () => {
+        const tab = await openFirstrunPage();
+        const doc = tab.linkedBrowser.contentDocument;
+
+        await waitForChange(
+          doc.documentElement,
+          () => doc.querySelector(".screen.AI_WINDOW_CHOOSE_MODEL"),
+          "The model choice screen is shown first"
+        );
+
+        Assert.ok(
+          !doc.querySelector(".screen.AI_WINDOW_INTRO"),
+          "The intro screen is not shown"
+        );
+        const impressionEvents =
+          Glean.smartWindow.onboardingScreenImpression.testGetValue();
+        Assert.ok(
+          !impressionEvents?.some(event =>
+            event.extra.message_id.includes("AI_WINDOW_INTRO")
+          ),
+          "No impression is recorded for the intro screen"
+        );
+      });
+    });
+
     describe("with set default hidden", () => {
       usePrefs([
         [

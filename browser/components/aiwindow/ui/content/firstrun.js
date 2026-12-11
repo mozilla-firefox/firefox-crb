@@ -31,6 +31,8 @@ const MEMORIES_BROWSING_CHECKBOX_ID = "memories-browsing";
 const SET_DEFAULT_CHECKBOX_ID = "set-default-window";
 // Screens that must always be shown during first run and cannot be hidden via
 // the hiddenOnboardingScreenIds Nimbus variable.
+// Set by the Smart Window about:welcome screen, which already welcomed the user.
+const SKIP_INTRO_PREF = "messaging-system-action.smartwindow.skipFirstRunIntro";
 const NON_REMOVABLE_SCREEN_IDS = new Set([
   "AI_WINDOW_CHOOSE_MODEL",
   "AI_WINDOW_MEMORIES",
@@ -160,6 +162,7 @@ function buildModelCards(modelData, promotedChoiceId) {
  * Reads the comma-separated screen ids that should be hidden during first run
  * onboarding from the smartWindow Nimbus feature, falling back to the
  * browser.smartwindow.firstrun.hiddenOnboardingScreenIds pref for dev testing.
+ * The intro is also hidden when the user was already welcomed on about:welcome.
  *
  * @returns {Set<string>} The set of screen ids to hide.
  */
@@ -167,12 +170,16 @@ function getHiddenOnboardingScreenIds() {
   const value =
     lazy.NimbusFeatures.smartWindow.getVariable("hiddenOnboardingScreenIds") ??
     "";
-  return new Set(
+  const ids = new Set(
     value
       .split(",")
       .map(id => id.trim())
       .filter(Boolean)
   );
+  if (Services.prefs.getBoolPref(SKIP_INTRO_PREF, false)) {
+    ids.add("AI_WINDOW_INTRO");
+  }
+  return ids;
 }
 
 function getScreens(modelData, promotedChoiceId) {
