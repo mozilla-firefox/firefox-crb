@@ -6297,6 +6297,16 @@ void CanvasRenderingContext2D::DrawImage(const CanvasImageSource& aImage,
       }
     } else {
       drawInfo = res.mDrawInfo;
+      if (drawInfo.mImgContainer &&
+          drawInfo.mImgContainer->GetType() == imgIContainer::TYPE_VECTOR) {
+        // Per spec, an image without natural dimensions uses its concrete
+        // object size, with the output bitmap as the default object size.
+        imgSize = intrinsicImgSize =
+            nsLayoutUtils::ComputeConcreteObjectSizeForImage(
+                drawInfo.mImgContainer, drawInfo.mImgContainer->GetResolution(),
+                CSSIntSize(mWidth, mHeight))
+                .ToUnknownSize();
+      }
     }
   }
 

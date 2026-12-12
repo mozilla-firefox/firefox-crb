@@ -6531,6 +6531,31 @@ CSSIntSize nsLayoutUtils::ComputeSizeForDrawingWithFallback(
   return imageSize;
 }
 
+/* static */
+CSSIntSize nsLayoutUtils::ComputeConcreteObjectSizeForImage(
+    imgIContainer* aImage, const ImageResolution& aResolution,
+    const CSSIntSize& aDefaultObjectSize) {
+  CSSIntSize imageSize;
+  AspectRatio imageRatio;
+  bool gotWidth, gotHeight;
+  ComputeSizeForDrawing(aImage, aResolution, imageSize, imageRatio, gotWidth,
+                        gotHeight);
+
+  CSSSizeOrRatio intrinsicSize;
+  intrinsicSize.mRatio = imageRatio;
+  if (gotWidth) {
+    intrinsicSize.SetWidth(CSSPixel::ToAppUnits(imageSize.width));
+  }
+  if (gotHeight) {
+    intrinsicSize.SetHeight(CSSPixel::ToAppUnits(imageSize.height));
+  }
+
+  nsSize concreteSize = nsImageRenderer::ComputeConcreteSize(
+      CSSSizeOrRatio(), intrinsicSize,
+      CSSPixel::ToAppUnits(aDefaultObjectSize));
+  return CSSPixel::FromAppUnitsRounded(concreteSize);
+}
+
 /* static */ LayerIntRect SnapRectForImage(
     const gfx::Matrix& aTransform, const gfx::MatrixScales& aScaleFactors,
     const LayoutDeviceRect& aRect) {
