@@ -47,6 +47,8 @@ run-if = [
 
 ["test_SmartWindowTelemetry.js"]
 
+["test_StarterSlots.js"]
+
 ["test_TabManagementService.js"]
 
 ["test_ToolActionLog.js"]
