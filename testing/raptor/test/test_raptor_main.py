@@ -306,7 +306,14 @@ def test_main_passes_existing_results(run_main):
 
 
 @pytest.mark.parametrize(
-    "flag", ["gecko_profile", "simpleperf", "samply_profile", "perf_profile"]
+    "flag",
+    [
+        "gecko_profile",
+        "extra_profiler_run",
+        "simpleperf",
+        "samply_profile",
+        "perf_profile",
+    ],
 )
 def test_main_launches_profile_viewer_locally(run_main, monkeypatch, flag):
     """Check that any profiler flag opens the profile viewer on local runs."""
