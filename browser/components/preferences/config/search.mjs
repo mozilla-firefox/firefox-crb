@@ -163,11 +163,36 @@ function createSearchEngineConfig({ settingId, getEngine, setEngine }) {
   };
 }
 
+/**
+ * Checks if the default engine dropdown should use the private default engine
+ * instead. In Permanent Private Browsing mode every window is private, so when
+ * a separate private engine is set, that's the one actually being used.
+ *
+ * @returns {boolean}
+ */
+function shouldUsePrivateDefault() {
+  return (
+    Services.prefs.getBoolPref("browser.privatebrowsing.autostart") &&
+    Services.prefs.getBoolPref(
+      "browser.search.separatePrivateDefault.enabled"
+    ) &&
+    Services.prefs.getBoolPref(
+      "browser.search.separatePrivateDefault.featureGate"
+    )
+  );
+}
+
 Preferences.addSetting(
   createSearchEngineConfig({
     settingId: "defaultEngineNormal",
     getEngine: async () => {
-      let engine = await lazy.SearchService.getDefault();
+      let engine;
+      if (shouldUsePrivateDefault()) {
+        engine = await lazy.SearchService.getDefaultPrivate();
+      } else {
+        engine = await lazy.SearchService.getDefault();
+      }
+
       if (!engine) {
         throw new Error("Unable to get default engine.");
       }
@@ -178,10 +203,18 @@ Preferences.addSetting(
       if (!engine) {
         throw new Error("Unable to get engine by id.");
       }
-      await lazy.SearchService.setDefault(
-        engine,
-        lazy.SearchService.CHANGE_REASON.USER
-      );
+
+      if (shouldUsePrivateDefault()) {
+        await lazy.SearchService.setDefaultPrivate(
+          engine,
+          lazy.SearchService.CHANGE_REASON.USER
+        );
+      } else {
+        await lazy.SearchService.setDefault(
+          engine,
+          lazy.SearchService.CHANGE_REASON.USER
+        );
+      }
     },
   })
 );
@@ -235,9 +268,9 @@ Preferences.addSetting({
 Preferences.addSetting({
   id: "browserSeparateDefaultEngine",
   pref: "browser.search.separatePrivateDefault.enabled",
-  deps: ["separatePrivateDefaultUI"],
-  visible: ({ separatePrivateDefaultUI }) => {
-    return separatePrivateDefaultUI.value;
+  deps: ["separatePrivateDefaultUI", "permanentPBEnabledPref"],
+  visible: ({ separatePrivateDefaultUI, permanentPBEnabledPref }) => {
+    return separatePrivateDefaultUI.value && !permanentPBEnabledPref.value;
   },
 });
 
