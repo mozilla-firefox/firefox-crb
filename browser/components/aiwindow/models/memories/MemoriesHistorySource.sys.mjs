@@ -967,6 +967,16 @@ export function getHistorySourceIdsFromMemory(memory) {
 }
 
 /**
+ * @returns {boolean} Whether history is kept, so memories’ pages can be read.
+ */
+export function isHistoryAvailable() {
+  return (
+    Services.prefs.getBoolPref("places.history.enabled") &&
+    !Services.prefs.getBoolPref("browser.privatebrowsing.autostart")
+  );
+}
+
+/**
  * Resolves the Places URL hashes referenced by memories.
  * Omits any URLs that are not found in the Places database by hash or
  * have null title/URL/last_visit_date. Also omits hash collisions.
@@ -979,18 +989,17 @@ export function getHistorySourceIdsFromMemory(memory) {
  *        Maximum cosine distance to keep. Defaults to the
  *        {@link DISTANCE_THRESHOLD_PREF} pref value.
  *        Ignored without `filterBySummary`.
- * @returns {Promise<Map<number, object>>} Places data keyed by URL hash
+ * @param {boolean} [opts.unfilteredFallback=true]
+ *        Resolve every URL when scoring can’t run, rather than return null.
+ * @returns {Promise<Map<number, object>|null>} Places data keyed by URL hash
  */
 export async function resolveUrlsForMemories(memories, opts = {}) {
   const {
     filterBySummary = false,
     distanceThreshold = getDistanceThreshold(),
+    unfilteredFallback = true,
   } = opts;
-  const historyEnabled = Services.prefs.getBoolPref("places.history.enabled");
-  const privateBrowsing = Services.prefs.getBoolPref(
-    "browser.privatebrowsing.autostart"
-  );
-  if (!historyEnabled || privateBrowsing) {
+  if (!isHistoryAvailable()) {
     return new Map();
   }
 
@@ -1012,6 +1021,9 @@ export async function resolveUrlsForMemories(memories, opts = {}) {
     // through to the unfiltered URLs rather than resolving nothing at all.
     if (filtered) {
       return filtered;
+    }
+    if (!unfilteredFallback) {
+      return null;
     }
   }
 
@@ -1088,6 +1100,18 @@ function getMemoryEmbeddingText(memory) {
 }
 
 /**
+ * @returns {Promise<boolean>} Whether URLs can be scored against memory
+ *   summaries.
+ */
+export async function canFilterUrlsBySummary() {
+  const semanticManager = lazy.getPlacesSemanticHistoryManager();
+  return (
+    semanticManager.isEnabledForSmartWindow &&
+    (await semanticManager.hasSufficientEntriesForSearching())
+  );
+}
+
+/**
  * Semantic variant of resolveUrlsForMemories: each memory's URLs are scored
  * against that memory's own embedding text, so one query runs per memory.
  *
@@ -1099,13 +1123,10 @@ function getMemoryEmbeddingText(memory) {
 async function resolveUrlsBySummarySimilarity(memories, distanceThreshold) {
   const resolved = new Map();
   try {
-    const semanticManager = lazy.getPlacesSemanticHistoryManager();
-    const canUseSemantic =
-      semanticManager.isEnabledForSmartWindow &&
-      (await semanticManager.hasSufficientEntriesForSearching());
-    if (!canUseSemantic) {
+    if (!(await canFilterUrlsBySummary())) {
       return null;
     }
+    const semanticManager = lazy.getPlacesSemanticHistoryManager();
 
     const conn = await semanticManager.getConnection();
     if (!conn) {

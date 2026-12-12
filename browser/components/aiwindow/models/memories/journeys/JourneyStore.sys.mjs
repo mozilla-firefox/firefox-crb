@@ -120,6 +120,22 @@ export class JourneyStoreImpl extends JSONFileStoreBase {
    */
   async get(memoryId) {
     await this.ensureInitialized();
+    return this.#findRecord(memoryId);
+  }
+
+  /**
+   * @param {string} memoryId - Corresponding memory ID.
+   * @returns {JourneyMetadata|null} Like get(), or null before loading.
+   */
+  getIfLoaded(memoryId) {
+    return this.#file?.dataReady ? this.#findRecord(memoryId) : null;
+  }
+
+  /**
+   * @param {string} memoryId - Corresponding memory ID.
+   * @returns {JourneyMetadata|null} Independent copy, or null if absent.
+   */
+  #findRecord(memoryId) {
     const record = this.#file.data.journeys_metadata.find(
       metadata => metadata.memory_id === memoryId
     );
