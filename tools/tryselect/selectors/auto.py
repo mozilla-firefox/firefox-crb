@@ -19,6 +19,16 @@ It relies on bugbug to select tasks, which only supports these projects: {suppor
 Use another selector instead, e.g. `mach try fuzzy`.
 """.strip()
 
+# How many of the tests bugbug considers relevant to run, from the fewest to the
+# most, with the confidence threshold each corresponds to.
+TEST_LOADS = {
+    "quick": "very_high",
+    "light": "high",
+    "normal": "medium",
+    "heavy": "low",
+    "heaviest": "very_low",
+}
+
 TRY_AUTO_PARAMETERS = {
     "bugbug_confidence_threshold": "medium",
     "filters": ["try_auto"],
@@ -49,6 +59,16 @@ class AutoParser(BaseTryParser):
                 "help": "Override the default optimization strategy. Valid values "
                 "are the experimental strategies defined at the bottom of "
                 "`taskcluster/gecko_taskgraph/optimize/__init__.py`.",
+            },
+        ],
+        [
+            ["--test-load"],
+            {
+                "default": None,
+                "choices": list(TEST_LOADS),
+                "help": "How many of the tests relevant to the push to run: "
+                "`quick` only runs those most likely to fail, `heaviest` all "
+                "those that could (default: normal).",
             },
         ],
         [
@@ -95,6 +115,7 @@ def run(
     write_task_config=False,
     closed_tree=False,
     strategy=None,
+    test_load=None,
     tasks_regex=None,
     tasks_regex_exclude=None,
     try_config_params=None,
@@ -120,6 +141,9 @@ def run(
 
     if strategy:
         params["optimize_strategies"] = strategy
+
+    if test_load:
+        params["bugbug_confidence_threshold"] = TEST_LOADS[test_load]
 
     if tasks_regex or tasks_regex_exclude:
         params.setdefault("try_task_config", {})["tasks-regex"] = {}
