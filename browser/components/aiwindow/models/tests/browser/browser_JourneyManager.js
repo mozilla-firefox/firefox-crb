@@ -2082,6 +2082,12 @@ add_task(async function dismiss_and_dismiss_until() {
       /memoryId must be a nonblank string/,
       "DismissUntil rejects a suggestion without a memory id"
     );
+    Assert.ok(JourneyManager.isStoredJourneySuppressed("forever"));
+    Assert.ok(
+      !JourneyManager.isStoredJourneySuppressed("timed"),
+      "A dismissal that ended no longer suppresses"
+    );
+    Assert.ok(!JourneyManager.isStoredJourneySuppressed("unknown"));
 
     const forever = await JourneyStore.get("forever");
     Assert.strictEqual(forever.dismissed, true, "Dismiss is stored");
@@ -2097,4 +2103,339 @@ add_task(async function dismiss_and_dismiss_until() {
   } finally {
     await JourneyStore.clear();
   }
+});
+
+async function withPageJourneys(run, { visitedPages = [] } = {}) {
+  const pages = {
+    features: makePage("Learn Firefox features"),
+    about: makePage("About Firefox"),
+    unrelatedSessionPage: makePage("Mail inbox"),
+  };
+  let memories = [];
+  try {
+    memories = await addJourneyTestMemories([
+      makeMemory("Learn about Firefox", {
+        created_at: JOURNEY_TEST_TIME,
+        pages: [...Object.values(pages), ...visitedPages],
+      }),
+      makeMemory("Sourdough baking", {
+        created_at: JOURNEY_TEST_TIME - 1000,
+      }),
+      makeMemory("Firefox without journey", {
+        created_at: JOURNEY_TEST_TIME + 1000,
+        pages: [makePage("Firefox nightly")],
+      }),
+    ]);
+    const [journeyMemory, sourdough] = memories;
+    for (const memory of [journeyMemory, sourdough]) {
+      await JourneyStore.addOrUpdateJourney({
+        memoryId: memory.id,
+        headline: `Pick up ${memory.memory_summary}`,
+        status: "Continue",
+      });
+    }
+    await run({ journeyMemory, pages });
+  } finally {
+    await JourneyStore.clear();
+    await cleanupJourneyTestMemories(memories);
+  }
+}
+
+const NO_MATCH = { candidates: [], ready: null };
+
+async function suggestWithChangeWhileResolving(urls, change) {
+  const resolved = Promise.withResolvers();
+  const attachUrls = JourneyManager._attachUrlsToMemories;
+  const attachStub = sinon
+    .stub(JourneyManager, "_attachUrlsToMemories")
+    .callsFake(async (...args) => {
+      const result = await attachUrls.apply(JourneyManager, args);
+      await resolved.promise;
+      return result;
+    });
+  try {
+    const suggestion = JourneyManager.suggestJourneyForUrls(urls);
+    await TestUtils.waitForCondition(
+      () => attachStub.calledOnce,
+      "The journey starts resolving"
+    );
+    await change();
+    resolved.resolve();
+    return await suggestion;
+  } finally {
+    attachStub.restore();
+  }
+}
+
+add_task(async function test_page_matches_journey_history() {
+  await withPageJourneys(async ({ journeyMemory, pages }) => {
+    Assert.deepEqual(
+      await JourneyManager.matchJourneysForUrls([`${pages.about.url}#reviews`]),
+      { candidates: [journeyMemory.id], ready: null },
+      "A page from a journey's history matches before its tabs are resolved"
+    );
+    Assert.deepEqual(
+      await JourneyManager.matchJourneysForUrls([
+        "https://example.com/unrelated",
+        "https://example.com/firefox-nightly",
+        "about:blank",
+      ]),
+      NO_MATCH,
+      "Pages outside every stored journey don't match"
+    );
+  });
+});
+
+add_task(async function test_page_journey_resolved_once() {
+  await withPageJourneys(async ({ journeyMemory, pages }) => {
+    const resolveSpy = sinon.spy(JourneyManager, "_attachUrlsToMemories");
+    try {
+      const suggestion = await JourneyManager.suggestJourneyForUrls([
+        pages.about.url,
+      ]);
+      Assert.equal(suggestion.memory.id, journeyMemory.id);
+      Assert.equal(suggestion.content.headline, "Pick up Learn about Firefox");
+      Assert.deepEqual(
+        suggestion.content.previewTabs.map(({ url }) => url).sort(),
+        [pages.features.url, pages.about.url].sort(),
+        "The preview tabs leave out pages unrelated to the memory"
+      );
+
+      const { ready } = await JourneyManager.matchJourneysForUrls([
+        pages.about.url,
+      ]);
+      Assert.deepEqual(ready, suggestion, "Ready on the next match");
+      Assert.equal(
+        await JourneyManager.suggestJourneyForUrls([
+          pages.unrelatedSessionPage.url,
+        ]),
+        null,
+        "An unrelated page from the same session doesn't match"
+      );
+      Assert.deepEqual(
+        await JourneyManager.matchJourneysForUrls([
+          pages.unrelatedSessionPage.url,
+        ]),
+        NO_MATCH,
+        "Once resolved, an unrelated page is no longer a candidate"
+      );
+      Assert.equal(resolveSpy.callCount, 1, "Resolved once per journey");
+    } finally {
+      resolveSpy.restore();
+    }
+  });
+});
+
+add_task(async function test_resolved_journey_matches_other_fragments() {
+  const routedPage = makePage("Learn Firefox docs", {
+    url: "https://example.com/firefox-docs#/setup",
+  });
+  await withPageJourneys(
+    async ({ journeyMemory, pages }) => {
+      await JourneyManager.suggestJourneyForUrls([pages.about.url]);
+      const { ready } = await JourneyManager.matchJourneysForUrls([
+        "https://example.com/firefox-docs#/sync",
+      ]);
+      Assert.equal(
+        ready.memory.id,
+        journeyMemory.id,
+        "Another route of a resolved page matches, though history kept one"
+      );
+    },
+    { visitedPages: [routedPage] }
+  );
+});
+
+add_task(async function test_removed_history_drops_page_journey() {
+  await withPageJourneys(async ({ journeyMemory, pages }) => {
+    await JourneyManager.suggestJourneyForUrls([pages.about.url]);
+    const elsewhere = "https://example.com/elsewhere";
+    await PlacesTestUtils.addVisits(elsewhere);
+    const removedElsewhere =
+      PlacesTestUtils.waitForNotification("page-removed");
+    await PlacesUtils.history.remove(elsewhere);
+    await removedElsewhere;
+    Assert.ok(
+      (await JourneyManager.matchJourneysForUrls([pages.about.url])).ready,
+      "Removing a page outside the journey keeps it resolved"
+    );
+
+    const removed = PlacesTestUtils.waitForNotification("page-removed");
+    await PlacesUtils.history.remove(pages.about.url);
+    await removed;
+    Assert.deepEqual(
+      await JourneyManager.matchJourneysForUrls([pages.about.url]),
+      { candidates: [journeyMemory.id], ready: null },
+      "Removing history drops the resolved journeys"
+    );
+    Assert.equal(
+      await JourneyManager.suggestJourneyForUrls([pages.about.url]),
+      null,
+      "A page removed from history no longer matches"
+    );
+  });
+});
+
+add_task(async function test_history_removed_while_resolving() {
+  await withPageJourneys(async ({ pages }) => {
+    const suggestion = await suggestWithChangeWhileResolving(
+      [pages.about.url],
+      async () => {
+        const removed = PlacesTestUtils.waitForNotification("page-removed");
+        await PlacesUtils.history.remove(pages.features.url);
+        await removed;
+      }
+    );
+    Assert.deepEqual(
+      suggestion.content.previewTabs.map(({ url }) => url),
+      [pages.about.url],
+      "A page removed while resolving isn't suggested"
+    );
+  });
+});
+
+add_task(async function test_memory_deleted_while_resolving() {
+  await withPageJourneys(async ({ journeyMemory, pages }) => {
+    Assert.equal(
+      await suggestWithChangeWhileResolving([pages.about.url], () =>
+        MemoryStore.softDeleteMemory(journeyMemory.id)
+      ),
+      null
+    );
+  });
+});
+
+add_task(async function test_page_journey_skips_excluded_and_snoozed() {
+  await withPageJourneys(async ({ journeyMemory, pages }) => {
+    Assert.equal(
+      await JourneyManager.suggestJourneyForUrls([pages.about.url], {
+        excludeIds: new Set([journeyMemory.id]),
+      }),
+      null,
+      "An excluded journey isn't suggested"
+    );
+
+    await JourneyManager.dismissUntil(
+      { memory: journeyMemory },
+      Date.now() + 60_000
+    );
+    Assert.deepEqual(
+      await JourneyManager.matchJourneysForUrls([pages.about.url]),
+      NO_MATCH,
+      "A snoozed journey no longer matches"
+    );
+  });
+});
+
+add_task(async function test_page_past_preview_tabs_matches() {
+  const visitedPages = Array.from({ length: MAX_NUM_URLS_PER_MEMORY }, (_, i) =>
+    makePage("Learn Firefox tip", {
+      url: `https://example.com/firefox-tip-${i}`,
+    })
+  );
+  const oldestPage = visitedPages.at(-1).url;
+  await withPageJourneys(
+    async ({ journeyMemory }) => {
+      const suggestion = await JourneyManager.suggestJourneyForUrls([
+        oldestPage,
+      ]);
+      Assert.equal(suggestion?.memory.id, journeyMemory.id);
+      Assert.ok(
+        !suggestion.content.previewTabs.some(({ url }) => url === oldestPage),
+        "The oldest page matches, though it's not a preview tab"
+      );
+    },
+    { visitedPages }
+  );
+});
+
+add_task(async function test_failed_page_journey_not_retried_on_every_page() {
+  await withPageJourneys(async ({ pages }) => {
+    const resolveStub = sinon
+      .stub(JourneyManager, "_attachUrlsToMemories")
+      .rejects(new Error("Embedding failed"));
+    try {
+      Assert.equal(
+        await JourneyManager.suggestJourneyForUrls([pages.about.url]),
+        null
+      );
+      Assert.deepEqual(
+        await JourneyManager.matchJourneysForUrls([pages.features.url]),
+        NO_MATCH,
+        "No placeholder for a journey that just failed"
+      );
+      await JourneyManager.suggestJourneyForUrls([pages.features.url]);
+      Assert.ok(resolveStub.calledOnce, "Not retried right away");
+    } finally {
+      resolveStub.restore();
+    }
+  });
+});
+
+add_task(async function test_refresh_journey_suggestion() {
+  await withPageJourneys(async ({ journeyMemory, pages }) => {
+    const suggestion = await JourneyManager.refreshJourneySuggestion(
+      journeyMemory.id,
+      [pages.about.url]
+    );
+    Assert.equal(suggestion.content.headline, "Pick up Learn about Firefox");
+    Assert.equal(
+      await JourneyManager.refreshJourneySuggestion(journeyMemory.id, [
+        pages.unrelatedSessionPage.url,
+      ]),
+      null,
+      "A journey can't be resumed from a page it doesn't match"
+    );
+
+    await MemoryStore.softDeleteMemory(journeyMemory.id);
+    Assert.equal(
+      await JourneyManager.refreshJourneySuggestion(journeyMemory.id, [
+        pages.about.url,
+      ]),
+      null,
+      "A deleted memory's journey can't be resumed"
+    );
+  });
+});
+
+add_task(async function test_page_journeys_need_history_index() {
+  await withPageJourneys(async ({ pages }) => {
+    const journeyPage = [pages.about.url];
+    sb.stub(semanticManager, "isEnabledForSmartWindow").value(false);
+    try {
+      Assert.deepEqual(
+        await JourneyManager.matchJourneysForUrls(journeyPage),
+        NO_MATCH,
+        "Without the history index, unrelated session pages can't be left out"
+      );
+      Assert.equal(
+        await JourneyManager.suggestJourneyForUrls(journeyPage),
+        null,
+        "No journey is suggested without the history index"
+      );
+    } finally {
+      sb.stub(semanticManager, "isEnabledForSmartWindow").value(true);
+    }
+    Assert.ok(
+      await JourneyManager.suggestJourneyForUrls(journeyPage),
+      "Pages match once the history index can filter"
+    );
+  });
+});
+
+add_task(async function test_page_journeys_need_history() {
+  await withPageJourneys(async ({ pages }) => {
+    await SpecialPowers.pushPrefEnv({
+      set: [["places.history.enabled", false]],
+    });
+    try {
+      Assert.deepEqual(
+        await JourneyManager.matchJourneysForUrls([pages.about.url]),
+        NO_MATCH,
+        "Pages don't match while history is off"
+      );
+    } finally {
+      await SpecialPowers.popPrefEnv();
+    }
+  });
 });
