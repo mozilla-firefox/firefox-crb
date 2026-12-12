@@ -2579,7 +2579,7 @@ add_task(async function test_openOrSwitchToTab_switches_when_open() {
 
   Assert.deepEqual(
     result,
-    { success: true, switched: true },
+    { success: true, switched: true, resolvedTabs: [existingTab] },
     "Should report success and switched"
   );
   Assert.equal(switchedTo, existingTab, "Should switch to the found tab");
@@ -2625,7 +2625,7 @@ add_task(
 
     Assert.deepEqual(
       result,
-      { success: true, switched: false },
+      { success: true, switched: false, resolvedTabs: [newTab] },
       "Should report success without being marked as switched"
     );
     Assert.equal(switchedTo, newTab, "Should switch to the newly-opened tab");

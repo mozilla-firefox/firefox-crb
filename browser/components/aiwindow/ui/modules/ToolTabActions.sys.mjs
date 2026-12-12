@@ -14,6 +14,8 @@ const lazy = XPCOMUtils.declareLazy({
   AIWindow:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
+  ResumeActivity:
+    "moz-src:///browser/components/aiwindow/ui/modules/ResumeActivity.sys.mjs",
   tabManagementService:
     "moz-src:///browser/components/aiwindow/ui/modules/TabManagementService.sys.mjs",
   console() {
@@ -368,7 +370,7 @@ export class ToolTabActions {
       label,
     });
 
-    return { ...result, mergedCount };
+    return { ...result, mergedCount, resolvedTabs };
   }
 
   /**
@@ -380,7 +382,7 @@ export class ToolTabActions {
    * @param {object} options
    * @param {TabSelectionData} options.tab - The single selected tab
    * @param {ChromeWindow} options.window - The browser window
-   * @returns {Promise<{success: boolean, switched: boolean}>}
+   * @returns {Promise<{success: boolean, switched: boolean, resolvedTabs?: Array<MozTabbrowserTab>}>}
    */
   static async openOrSwitchToTab({ tab, window: win }) {
     const existingTab = lazy.tabManagementService.findOpenTab({
@@ -390,7 +392,7 @@ export class ToolTabActions {
 
     if (existingTab) {
       lazy.tabManagementService.switchToTab({ tab: existingTab, window: win });
-      return { success: true, switched: true };
+      return { success: true, switched: true, resolvedTabs: [existingTab] };
     }
 
     const { openedTabs } = lazy.tabManagementService.openTabs({
@@ -403,7 +405,7 @@ export class ToolTabActions {
     }
 
     lazy.tabManagementService.switchToTab({ tab: openedTabs[0], window: win });
-    return { success: true, switched: false };
+    return { success: true, switched: false, resolvedTabs: [openedTabs[0]] };
   }
 
   /**
@@ -414,13 +416,24 @@ export class ToolTabActions {
    * @param {ChromeWindow} options.window - The browser window
    * @param {string} options.label - Tab group label, used only when grouping
    * @param {MozTabbrowserTab} [options.originTab] - See openAndGroupTabs
+   * @param {string} [options.journeyId] - Journey the tabs are resumed from
    * @returns {Promise<object|null>} Result of openOrSwitchToTab for a
    *   single tab, or of openAndGroupTabs otherwise
    */
-  static async openOrGroupTabs({ tabs = [], window: win, label, originTab }) {
-    if (tabs.length === 1) {
-      return this.openOrSwitchToTab({ tab: tabs[0], window: win });
+  static async openOrGroupTabs({
+    tabs = [],
+    window: win,
+    label,
+    originTab,
+    journeyId,
+  }) {
+    const result =
+      tabs.length === 1
+        ? await this.openOrSwitchToTab({ tab: tabs[0], window: win })
+        : await this.openAndGroupTabs({ tabs, window: win, label, originTab });
+    if (journeyId && result?.success) {
+      lazy.ResumeActivity.markTabsResumedFrom(journeyId, result.resolvedTabs);
     }
-    return this.openAndGroupTabs({ tabs, window: win, label, originTab });
+    return result;
   }
 }

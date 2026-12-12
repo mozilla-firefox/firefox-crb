@@ -2480,6 +2480,8 @@ pref("browser.smartwindow.memories.logLevel", "Warn");
 pref("browser.smartwindow.newtab.focusSmartbar", true);
 // Gates resume-activity ("pick up where you left off") starter generation.
 pref("browser.smartwindow.resumeActivity.enabled", true);
+// Offers to pick up a journey matching the page next to the sidebar.
+pref("browser.smartwindow.resumeActivity.sidebar.enabled", false);
 pref("browser.smartwindow.firstrun.autoAdvanceMS", 3000);
 pref("browser.smartwindow.firstrun.hasCompleted", false);
 pref("browser.smartwindow.firstrun.modelChoice", "");
