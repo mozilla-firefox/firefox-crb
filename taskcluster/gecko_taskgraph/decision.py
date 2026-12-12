@@ -34,7 +34,12 @@ from . import GECKO
 from .actions import render_actions_json
 from .files_changed import get_changed_files
 from .parameters import get_app_version, get_version
-from .util.backstop import ANDROID_PERFTEST_BACKSTOP_INDEX, BACKSTOP_INDEX, is_backstop
+from .util.backstop import (
+    ANDROID_PERFTEST_BACKSTOP_INDEX,
+    BACKSTOP_INDEX,
+    is_backstop,
+    is_expanded,
+)
 from .util.bugbug import (
     PUSH_SCHEDULES_ENV,
     SUPPORTED_PROJECTS,
@@ -447,6 +452,8 @@ def get_decision_parameters(graph_config, options):
     parameters["release_enable_emefree"] = False
     parameters["release_product"] = None
     parameters["test_manifest_loader"] = "default"
+    parameters["bugbug_confidence_threshold"] = "low"
+    parameters["bugbug_num_pushes"] = 1
     parameters["try_mode"] = None
     parameters["try_task_config"] = {}
 
@@ -511,6 +518,12 @@ def get_decision_parameters(graph_config, options):
 
     # Determine if this should be a backstop push.
     parameters["backstop"] = is_backstop(parameters)
+
+    # Expanded autoland pushes run the tests bugbug selects for the last 10 pushes,
+    # at a lower threshold. Backstop pushes run all the tests.
+    if project == "autoland" and is_expanded(parameters) and not parameters["backstop"]:
+        parameters["bugbug_confidence_threshold"] = "very_low"
+        parameters["bugbug_num_pushes"] = 10
 
     # For the android perf tasks, run them 50% less often
     parameters["android_perftest_backstop"] = is_backstop(
