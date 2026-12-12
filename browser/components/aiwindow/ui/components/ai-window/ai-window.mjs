@@ -1417,19 +1417,36 @@ export class AIWindow extends MozLitElement {
    */
   async loadStarterPrompts(clear, selectedTab) {
     const currentUrl = selectedTab.linkedBrowser.currentURI.spec ?? "";
+    const conversation = this.#conversation;
 
     const startersAlreadyLoading =
-      this.#conversation &&
-      !this.#conversation.messageCount &&
-      this.#conversation.transientStarterUrl === currentUrl;
+      conversation &&
+      !conversation.messageCount &&
+      conversation.transientStarterUrl === currentUrl;
     if (startersAlreadyLoading) {
       return;
     }
 
-    if (this.#conversation && !this.#conversation.messageCount) {
-      this.#conversation.transientStarterUrl = currentUrl;
+    if (conversation && !conversation.messageCount) {
+      conversation.transientStarterUrl = currentUrl;
+      conversation.transientStarters = null;
     }
 
+    try {
+      await this.#loadStarterSlots(clear, selectedTab);
+    } finally {
+      // Retry on the next tab switch or navigation if nothing rendered.
+      if (
+        conversation &&
+        !conversation.transientStarters &&
+        conversation.transientStarterUrl === currentUrl
+      ) {
+        conversation.transientStarterUrl = null;
+      }
+    }
+  }
+
+  async #loadStarterSlots(clear, selectedTab) {
     await this.#smartbarReadyPromise;
     this.#smartbarReadyPromise = null;
 
@@ -2564,11 +2581,13 @@ export class AIWindow extends MozLitElement {
     const { memory } = event.detail;
     lazy.ResumeActivity.dismissMemory(memory.id);
 
-    const remaining = this.#conversation.transientStarters.filter(
-      starter => starter.memory?.id !== memory.id
-    );
-    this.#conversation.transientStarters = remaining;
-    this.#renderStarterPrompts(remaining, true, false);
+    const keep = starter => starter.memory?.id !== memory.id;
+    // Nothing is cached while starters are still loading.
+    if (this.#conversation.transientStarters) {
+      this.#conversation.transientStarters =
+        this.#conversation.transientStarters.filter(keep);
+    }
+    this.#renderStarterPrompts(this.#starters.filter(keep), true, false);
 
     this.#recordQuickPromptDismissed();
   };
