@@ -70,6 +70,12 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/ConversationSuggestions.sys.mjs",
   DIGEST_DISMISSED:
     "moz-src:///browser/components/aiwindow/ui/modules/DigestActivity.sys.mjs",
+  fillStarterSlots:
+    "moz-src:///browser/components/aiwindow/ui/modules/StarterSlots.sys.mjs",
+  STARTER_LAYOUTS:
+    "moz-src:///browser/components/aiwindow/ui/modules/StarterSlots.sys.mjs",
+  STARTER_SOURCE:
+    "moz-src:///browser/components/aiwindow/ui/modules/StarterSlots.sys.mjs",
   JourneyManager:
     "moz-src:///browser/components/aiwindow/models/memories/journeys/JourneyManager.sys.mjs",
   MemoriesManager:
@@ -127,6 +133,7 @@ const lazy = XPCOMUtils.declareLazy({
 /**
  * @import { SmartbarAction } from "chrome://browser/content/aiwindow/components/input-cta.mjs"
  * @import { TabGroupColor } from "chrome://browser/content/tabbrowser/tabgroup.mjs"
+ * @import { StarterLayout, StarterSources } from "moz-src:///browser/components/aiwindow/ui/modules/StarterSlots.sys.mjs"
  */
 
 /**
@@ -1451,7 +1458,11 @@ export class AIWindow extends MozLitElement {
       this.#renderStarterPrompts([], false);
     }
 
-    let starters = [];
+    const layout =
+      this.mode === MODE.SIDEBAR
+        ? lazy.STARTER_LAYOUTS.sidebar
+        : lazy.STARTER_LAYOUTS.fullpage;
+    const sources = {};
     try {
       const gBrowser = window.browsingContext?.topChromeWindow.gBrowser;
       const tabCount = gBrowser?.tabs.length || 0;
@@ -1494,12 +1505,12 @@ export class AIWindow extends MozLitElement {
                 "[Prompts] Failed to generate sidebar starters:",
                 e
               );
-              return null;
+              return [];
             });
         }
       }
 
-      starters = await this.ownerDocument.l10n
+      const staticStarters = await this.ownerDocument.l10n
         .formatValues(newTabStarterIds.map(({ l10nId }) => ({ id: l10nId })))
         .then(texts =>
           texts.map((text, i) => ({ text, type: newTabStarterIds[i].type }))
@@ -1508,12 +1519,13 @@ export class AIWindow extends MozLitElement {
           lazy.log.error("[Prompts] Failed to load initial starters:", e);
           return [];
         });
+      sources[lazy.STARTER_SOURCE.STATIC] = { items: staticStarters };
 
       if (this.mode === MODE.SIDEBAR && gBrowser) {
         if (sidebarStartersPromise) {
           sidebarStarters = await sidebarStartersPromise;
 
-          if (sidebarStarters) {
+          if (sidebarStarters.length) {
             this.#sidebarStarterCache.delete(startersKey);
             if (
               this.#sidebarStarterCache.size >= MAX_SIDEBAR_STARTER_CACHE_KEYS
@@ -1531,9 +1543,7 @@ export class AIWindow extends MozLitElement {
           return;
         }
 
-        if (sidebarStarters?.length) {
-          starters = sidebarStarters;
-        }
+        sources[lazy.STARTER_SOURCE.SIDEBAR_LLM] = { items: sidebarStarters };
       }
     } catch (e) {
       lazy.log.error("[Prompts] Failed to load initial starters:", e);
@@ -1543,8 +1553,7 @@ export class AIWindow extends MozLitElement {
       this.#starterPromptsAbortController = null;
     }
     if (!abortController.signal.aborted) {
-      this.#conversation.transientStarters = starters;
-      this.#renderStarterPrompts(starters);
+      this.#renderStarterSlots(layout, sources);
     }
   }
 
@@ -1597,6 +1606,20 @@ export class AIWindow extends MozLitElement {
       clearTimeout(loadingTimer);
       this.resumeCardsLoading = false;
     }
+  }
+
+  /**
+   * Placeholders are never cached or recorded.
+   *
+   * @param {StarterLayout} layout
+   * @param {StarterSources} sources
+   */
+  #renderStarterSlots(layout, sources) {
+    const { starters, settled } = lazy.fillStarterSlots(layout, sources);
+    if (settled) {
+      this.#conversation.transientStarters = starters;
+    }
+    this.#renderStarterPrompts(starters, true, settled);
   }
 
   #hasValidHeadline({ content }) {
