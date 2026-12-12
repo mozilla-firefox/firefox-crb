@@ -16,6 +16,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import mozilla.components.concept.storage.CreditCardEntry
 import mozilla.components.feature.prompts.R
+import mozilla.components.feature.prompts.facts.CreditCardAutofillDialogFacts
+import mozilla.components.support.base.facts.processor.CollectionProcessor
 import mozilla.components.support.test.robolectric.testContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -270,5 +272,67 @@ class CreditCardEditContentTest {
         assertFalse(
             isSecurityCodeValid(securityCode = "1234", storedSecurityCode = "123", cardNumber = creditCard.number)
         )
+    }
+
+    @Test
+    fun `WHEN the values are unchanged THEN no field is edited`() {
+        val edited =
+            creditCard.editedFields(
+                number = "5555 5555 5555 4444",
+                name = " Banana Apple ",
+                expiryMonth = 5,
+                expiryYear = 2030,
+                securityCode = "123",
+            )
+
+        assertEquals(emptyList<String>(), edited)
+    }
+
+    @Test
+    fun `WHEN every value is changed THEN every field is edited`() {
+        val edited =
+            creditCard.editedFields(
+                number = "4111 1111 1111 1111",
+                name = "Firstname Lastname",
+                expiryMonth = 8,
+                expiryYear = 2031,
+                securityCode = "",
+            )
+
+        assertEquals(
+            listOf(
+                CreditCardAutofillDialogFacts.EditedField.CARD_NUMBER,
+                CreditCardAutofillDialogFacts.EditedField.NAME_ON_CARD,
+                CreditCardAutofillDialogFacts.EditedField.EXPIRY_MONTH,
+                CreditCardAutofillDialogFacts.EditedField.EXPIRY_YEAR,
+                CreditCardAutofillDialogFacts.EditedField.SECURITY_CODE,
+            ),
+            edited,
+        )
+    }
+
+    @Test
+    fun `WHEN the security code is edited and saved THEN one edited fact is emitted with only the security code changed`() {
+        composeTestRule.setContent {
+            CreditCardEditContent(creditCard = amexCard, onSave = {}, onCancel = {})
+        }
+
+        CollectionProcessor.withFactCollection { facts ->
+            securityCodeField().performTextInput("1234")
+            composeTestRule.onNodeWithText(saveButtonText).performClick()
+
+            val fact = facts.single()
+            assertEquals(CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_SAVE_PROMPT_EDITED, fact.item)
+            assertEquals(
+                mapOf(
+                    CreditCardAutofillDialogFacts.EditedField.CARD_NUMBER to false,
+                    CreditCardAutofillDialogFacts.EditedField.NAME_ON_CARD to false,
+                    CreditCardAutofillDialogFacts.EditedField.EXPIRY_MONTH to false,
+                    CreditCardAutofillDialogFacts.EditedField.EXPIRY_YEAR to false,
+                    CreditCardAutofillDialogFacts.EditedField.SECURITY_CODE to true,
+                ),
+                fact.metadata,
+            )
+        }
     }
 }
