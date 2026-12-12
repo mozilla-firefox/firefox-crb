@@ -172,15 +172,14 @@ topic.
 `bugbug_confidence_threshold`
 
 : The confidence threshold (`very_low`, `low`, `medium`, `high` or
-  `very_high`) at which the `bugbug` manifest loader, and the bugbug
-  optimization strategies selecting manifests that don't have a threshold of
-  their own, use bugbug's results.
+  `very_high`) at which the `bugbug` manifest loader and the bugbug
+  optimization strategies selecting manifests use bugbug's results.
 
 `bugbug_num_pushes`
 
 : The number of pushes, up to the current one, whose bugbug results the `bugbug`
-  manifest loader, and the bugbug optimization strategies selecting manifests
-  that don't have a threshold of their own, use.
+  manifest loader and the bugbug optimization strategies selecting manifests
+  use.
 
 ## Target Set
 
