@@ -47,6 +47,8 @@ import mozilla.components.compose.base.textfield.rememberSyncedTextFieldState
 import mozilla.components.compose.base.theme.AcornTheme
 import mozilla.components.concept.storage.CreditCardEntry
 import mozilla.components.feature.prompts.R
+import mozilla.components.feature.prompts.facts.CreditCardAutofillDialogFacts
+import mozilla.components.feature.prompts.facts.emitCreditCardSaveEditedFact
 import mozilla.components.support.utils.AMEX_SECURITY_CODE_LENGTH
 import mozilla.components.support.utils.creditCardIIN
 import mozilla.components.support.utils.ext.toCreditCardNumber
@@ -137,14 +139,13 @@ internal fun CreditCardEditContent(
                     ),
                 onCancel = onCancel,
                 onSave = {
-                    onSave(
-                        creditCard.withEdits(
-                            number = number,
-                            name = name,
-                            expiryMonth = month ?: return@EditButtonsRow,
-                            expiryYear = year ?: return@EditButtonsRow,
-                            securityCode = securityCode,
-                        )
+                    creditCard.saveEdits(
+                        number = number,
+                        name = name,
+                        expiryMonth = month ?: return@EditButtonsRow,
+                        expiryYear = year ?: return@EditButtonsRow,
+                        securityCode = securityCode,
+                        onSave = onSave,
                     )
                 },
             )
@@ -346,6 +347,49 @@ internal fun CreditCardEntry.withEdits(
         // security codes is a follow-up in bug 2092794.
         cardCvv = securityCode.ifEmpty { null },
     )
+}
+
+/** Emits the edited fact when the user changed at least one field, then invokes [onSave] with the edited card. */
+private fun CreditCardEntry.saveEdits(
+    number: String,
+    name: String,
+    expiryMonth: Int,
+    expiryYear: Int,
+    securityCode: String,
+    onSave: (CreditCardEntry) -> Unit,
+) {
+    editedFields(number, name, expiryMonth, expiryYear, securityCode)
+        .takeIf { it.isNotEmpty() }
+        ?.let(::emitCreditCardSaveEditedFact)
+    onSave(withEdits(number, name, expiryMonth, expiryYear, securityCode))
+}
+
+/**
+ * Returns the [CreditCardAutofillDialogFacts.EditedField]s whose values from the edit card sheet differ from this
+ * [CreditCardEntry].
+ */
+internal fun CreditCardEntry.editedFields(
+    number: String,
+    name: String,
+    expiryMonth: Int,
+    expiryYear: Int,
+    securityCode: String,
+): List<String> = buildList {
+    if (number.filter { it.isDigit() } != this@editedFields.number.filter { it.isDigit() }) {
+        add(CreditCardAutofillDialogFacts.EditedField.CARD_NUMBER)
+    }
+    if (name.trim() != this@editedFields.name.trim()) {
+        add(CreditCardAutofillDialogFacts.EditedField.NAME_ON_CARD)
+    }
+    if (expiryMonth != this@editedFields.expiryMonth.toIntOrNull()) {
+        add(CreditCardAutofillDialogFacts.EditedField.EXPIRY_MONTH)
+    }
+    if (expiryYear != this@editedFields.expiryYear.toIntOrNull()) {
+        add(CreditCardAutofillDialogFacts.EditedField.EXPIRY_YEAR)
+    }
+    if (securityCode != cardCvv.orEmpty()) {
+        add(CreditCardAutofillDialogFacts.EditedField.SECURITY_CODE)
+    }
 }
 
 @PreviewLightDark
