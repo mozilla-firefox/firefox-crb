@@ -15,6 +15,14 @@ To use:
 mach try auto
 ```
 
+To run more or fewer of the tests relevant to your push, use `--tests`, from
+`fewest` (only those most likely to fail, e.g. for a quick check) to `most`
+(all those that could fail):
+
+```bash
+mach try auto --tests most
+```
+
 Unlike other try selectors, tasks are not chosen locally. Rather they will be
 computed by the decision task.
 
