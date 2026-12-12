@@ -12,6 +12,7 @@ import sys
 import attr
 from mozsystemmonitor.resourcemonitor import SystemResourceMonitor
 from taskcluster.utils import fromNow
+from taskgraph import create
 from taskgraph.util.keyed_by import evaluate_keyed_by
 from taskgraph.util.verify import (
     VerificationSequence,
@@ -27,6 +28,7 @@ from gecko_taskgraph.util.attributes import (
     RELEASE_PROJECTS,
     RUN_ON_PROJECT_ALIASES,
 )
+from gecko_taskgraph.util.bugbug import PushDataUnavailable, previous_push_schedules
 from gecko_taskgraph.util.constants import TEST_KINDS
 from gecko_taskgraph.util.sparse_profiles import (
     is_path_covered_by_taskgraph_sparse_profile,
@@ -168,6 +170,32 @@ def verify_parameters_docs(parameters):
         identifiers=list(parameters_dict),
         appearing_as="inline-literal",
     )
+
+
+@verifications.add("parameters")
+def prefetch_previous_push_schedules(parameters):
+    """Fetch bugbug's replies for the pushes before the current one, if the test
+    kinds use them, so that the processes loading the kinds share them.
+
+    This isn't a verification, but the parameters are verified by the process
+    generating the graph before it loads the kinds, whatever generates it (the
+    decision task, `mach taskgraph`, the shadow schedulers...)."""
+    if (
+        create.testing
+        or parameters["test_manifest_loader"] != "bugbug"
+        or parameters["bugbug_num_pushes"] == 1
+    ):
+        return
+
+    try:
+        previous_push_schedules(
+            parameters["head_repository"],
+            parameters["project"],
+            int(parameters["pushlog_id"]),
+            parameters["bugbug_num_pushes"],
+        )
+    except PushDataUnavailable:
+        logger.exception("Failed to get bugbug's results for the previous pushes")
 
 
 @verifications.add("kinds")
