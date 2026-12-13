@@ -52,8 +52,6 @@ static Atomic<bool> sFoundAndLoadedJogfile;
 
 // static
 void RegisterRuntimeMetrics(bool aForce) {
-  MOZ_ASSERT(NS_IsMainThread());
-
   MOZ_LOG(sJOGLog, LogLevel::Debug,
           ("Determining whether there's JOG for you."));
 
@@ -141,8 +139,10 @@ void RegisterRuntimeMetrics(bool aForce) {
 
 // static
 void JOG::EnsureRuntimeMetricsRegistered(bool aForce) {
+  MOZ_ASSERT(NS_IsMainThread());
+
   auto lock = sHasTriedToLoadJogfile.Lock();
-  if (lock) {
+  if (*lock) {
     return;
   }
   RegisterRuntimeMetrics(aForce);
@@ -152,7 +152,7 @@ void JOG::EnsureRuntimeMetricsRegistered(bool aForce) {
 // static
 bool JOG::AreRuntimeMetricsComprehensive() {
   auto lock = sHasTriedToLoadJogfile.Lock();
-  return lock && sFoundAndLoadedJogfile;
+  return *lock && sFoundAndLoadedJogfile;
 }
 
 // static

@@ -595,7 +595,21 @@ void FlushAllChildData(
  * @param buf - a bincoded serialized payload that the Rust impl understands.
  */
 void FOGData(ipc::ByteBuf&& buf) {
-  JOG::EnsureRuntimeMetricsRegistered();
+  if (StaticPrefs::telemetry_fog_artifact_build()) {
+    // Register runtime metrics on the main thread before replaying the buffer.
+    if (!NS_IsMainThread()) {
+      if (NS_FAILED(NS_DispatchToMainThread(NS_NewRunnableFunction(
+              __func__, [buf = std::move(buf)]() mutable {
+                FOGData(std::move(buf));
+              })))) {
+        MOZ_LOG(sLog, LogLevel::Warning,
+                ("glean::FOGData: dropped a child buffer after main thread "
+                 "shutdown"));
+      }
+      return;
+    }
+    JOG::EnsureRuntimeMetricsRegistered();
+  }
   fog_ipc::buffer_sizes.Accumulate(buf.mLen);
   impl::fog_use_ipc_buf(buf.mData, buf.mLen);
 }
