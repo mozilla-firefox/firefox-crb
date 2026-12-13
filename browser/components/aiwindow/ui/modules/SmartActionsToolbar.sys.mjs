@@ -356,7 +356,7 @@ function suggestionCount(local) {
  */
 function suggest(state, tab, automatic = false) {
   const { win } = state;
-  state.requests.ask(
+  const asked = state.requests.ask(
     contextKey(tab.linkedBrowser),
     tab,
     async (signal, request) => {
@@ -380,6 +380,7 @@ function suggest(state, tab, automatic = false) {
     automatic ? lazy.refreshDelayMs : 0
   );
   SmartActionsToolbar.update(win);
+  return asked;
 }
 
 /**
@@ -639,6 +640,51 @@ export const SmartActionsToolbar = {
     const local = shownLocalActions(browser);
     const suggested = suggestionActions(state, local);
     render(win, [...local, ...suggested.slice(0, suggestionCount(local))]);
+  },
+
+  /**
+   * @param {ChromeWindow} win
+   * @returns {{source: "legacy" | "static" | "actions", actionCount?: number}}
+   *   Which starters the sidebar should show.
+   */
+  sidebarStarterPlan(win) {
+    if (!windowStates.has(win) || !canShow(win)) {
+      return { source: "legacy" };
+    }
+    if (lazy.visible) {
+      return { source: "static" };
+    }
+    return { source: "actions", actionCount: lazy.actionCount };
+  },
+
+  /**
+   * @param {ChromeWindow} win
+   * @param {MozTabbrowserTab} tab
+   * @returns {Promise<ToolbarAction[]>} The sidebar actions for the page once
+   *   suggestions are ready.
+   */
+  async actionsForSidebar(win, tab) {
+    const state = windowStates.get(win);
+    const browser = tab.linkedBrowser;
+    const page = contextKey(browser);
+    if (!state || !page) {
+      return [];
+    }
+    const request = state.requests.get(page);
+    if (request?.loading) {
+      await state.requests.settled(page);
+    } else if (!request?.suggestions) {
+      await suggest(state, tab, true);
+    }
+    if (contextKey(browser) != page) {
+      return [];
+    }
+    const local = shownLocalActions(browser);
+    const suggestions = state.requests.get(page)?.suggestions;
+    return [...local, ...modelActions(win, local, suggestions)].map(action => ({
+      ...action,
+      run: () => runAction(win.document, action),
+    }));
   },
 
   /**
