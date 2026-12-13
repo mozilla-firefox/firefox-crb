@@ -1,5 +1,8 @@
 . "$topsrcdir/browser/config/mozconfigs/linux64/common-opt"
 
 ac_add_options --with-branding=browser/branding/nightly
+if [ -n "$TASKCLUSTER_PGO_PROFILE_USE" ]; then
+    ac_add_options --enable-bolt
+fi
 
 . "$topsrcdir/build/mozconfig.common.override"
