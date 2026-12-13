@@ -29,6 +29,7 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  *   it. The button asking for suggestions has none.
  * @property {Suggestion} [suggestion] - What the model answered, for a model's
  *   action.
+ * @property {boolean} [disabled] - Whether the button can't be clicked.
  * @property {() => ?Promise<void>} run - Called on click, and not again until
  *   a returned promise settles.
  */
