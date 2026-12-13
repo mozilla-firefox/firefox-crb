@@ -394,6 +394,14 @@ suggestions-bar-suggest-error =
 suggestions-bar-suggest-empty =
     .label = No suggestions for this page
     .tooltiptext = Ask { -smart-window-brand-name } again
+# Clicking asks for suggestions about a potentially private page.
+suggestions-bar-suggest-sensitive =
+    .label = Waiting for you to ask about this page
+    .tooltiptext = This page might be private, so { -smart-window-brand-name } doesn’t look at it until you click
+# The button is disabled while the service asks the browser to wait.
+suggestions-bar-suggest-paused =
+    .label = Suggestions paused for now
+    .tooltiptext = { -smart-window-brand-name } will suggest next steps again soon
 
 ## Experimental items at the top of the toolbar menu for the Suggestions Bar,
 ## the row of suggested actions under the address bar, for trying out its
