@@ -82,11 +82,11 @@ async function finishCreation({ respond, run }) {
 }
 
 function clickPlaceholderButton(placeholder, l10nId) {
-  EventUtils.synthesizeMouseAtCenter(
-    placeholder.shadowRoot.querySelector(`[data-l10n-id="${l10nId}"]`),
-    {},
-    placeholder.documentGlobal
+  let button = placeholder.shadowRoot.querySelector(
+    `[data-l10n-id="${l10nId}"]`
   );
+  button.scrollIntoView();
+  EventUtils.synthesizeMouseAtCenter(button, {}, placeholder.documentGlobal);
 }
 
 async function failGeneration(panel, { reject, run }) {
