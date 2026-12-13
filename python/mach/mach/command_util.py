@@ -72,6 +72,8 @@ MACH_COMMANDS = {
         "python/mozboot/mozboot/mach_commands.py",
     ),
     "browsertime": MachCommandReference("tools/browsertime/mach_commands.py"),
+    "bolt-optimize": MachCommandReference("python/mozbuild/mozbuild/bolt_commands.py"),
+    "bolt-profile": MachCommandReference("python/mozbuild/mozbuild/bolt_commands.py"),
     "build": MachCommandReference(
         "python/mozbuild/mozbuild/build_commands.py",
     ),
