@@ -30,9 +30,24 @@ const PROMPT_PREF = "browser.smartwindow.actionsToolbar.prompt";
 const lazy = XPCOMUtils.declareLazy({
   AIWindow:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
+  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   generateFromPrompt:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
   parseSkippedPlaceholders:
+    "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
+  getGenerationBlockedUntil: () => {
+    const { getGenerationBlockedUntil, STARTER_GENERATION_BLOCKED_UNTIL_PREF } =
+      ChromeUtils.importESModule(
+        "moz-src:///browser/components/aiwindow/models/ConversationSuggestions.sys.mjs"
+      );
+    Services.prefs.addObserver(
+      STARTER_GENERATION_BLOCKED_UNTIL_PREF,
+      refreshAfterPause
+    );
+    return getGenerationBlockedUntil;
+  },
+  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  skipReason:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsSuggestions.sys.mjs",
   SmartActionsMenu:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsMenu.sys.mjs",
@@ -172,6 +187,13 @@ class ToolbarWindow {
 
 /** @type {WeakMap<ChromeWindow, ToolbarWindow>} */
 const windowStates = new WeakMap();
+let pauseTimer = null;
+
+function refreshAfterPause() {
+  lazy.clearTimeout(pauseTimer);
+  pauseTimer = null;
+  SmartActionsToolbar.updateAll();
+}
 
 /**
  * Drops every window's suggestions, for a change to what asking would send
@@ -305,6 +327,11 @@ function suggest(state, tab, automatic = false) {
     contextKey(tab.linkedBrowser),
     tab,
     async (signal, request) => {
+      request.skipped = lazy.skipReason(tab.linkedBrowser, automatic);
+      if (request.skipped) {
+        lazy.console.debug("Not asking the model:", request.skipped);
+        return [];
+      }
       const start = ChromeUtils.now();
       try {
         return await requestSuggestions(tab, signal, request);
@@ -363,12 +390,33 @@ function suggestionActions(state, local) {
     return actions;
   }
   const loading = !!request?.loading;
+  const pauseDelay = loading
+    ? 0
+    : lazy.getGenerationBlockedUntil() - Date.now();
+  if (pauseDelay > 0) {
+    if (pauseTimer === null) {
+      pauseTimer = lazy.setTimeout(
+        refreshAfterPause,
+        Math.min(pauseDelay, 0x7fffffff)
+      );
+    }
+    return [
+      {
+        l10nId: "suggestions-bar-suggest-paused",
+        iconSrc: "chrome://browser/skin/smart-window-simplified.svg",
+        disabled: true,
+        run: () => {},
+      },
+    ];
+  }
   let l10nId = "suggestions-bar-suggest";
   if (loading) {
     l10nId = "suggestions-bar-suggest-loading";
   } else if (request?.error) {
     l10nId = "suggestions-bar-suggest-error";
-  } else if (request?.suggestions) {
+  } else if (request?.skipped == "sensitive") {
+    l10nId = "suggestions-bar-suggest-sensitive";
+  } else if (request?.suggestions && !request.skipped) {
     l10nId = "suggestions-bar-suggest-empty";
   }
   return [
@@ -406,6 +454,9 @@ function focusAvailableAction(win, buttons) {
   (available ?? win.gBrowser.selectedBrowser).focus();
 }
 
+/** @type {WeakMap<Element, number>} How often each toolbar was drawn. */
+const draws = new WeakMap();
+
 /**
  * Updates the buttons in place, so a focused button keeps the focus through a
  * redraw, as when the first suggestion replaces the button asking for them.
@@ -416,6 +467,19 @@ function focusAvailableAction(win, buttons) {
 function render(win, actions) {
   const doc = win.document;
   const toolbar = doc.getElementById(TOOLBAR_ID);
+  const draw = (draws.get(toolbar) ?? 0) + 1;
+  draws.set(toolbar, draw);
+  // Creating a window's first moz-button imports its module, which runs
+  // pending promise jobs, so a newer draw can run meanwhile and wins.
+  const missing =
+    actions.length - toolbar.querySelectorAll(":scope > moz-button").length;
+  const created = Array.from({ length: Math.max(0, missing) }, () =>
+    createButton(doc)
+  );
+  if (draws.get(toolbar) != draw) {
+    return;
+  }
+  toolbar.append(...created);
   toolbar.hidden = !actions.length;
 
   const buttons = [...toolbar.querySelectorAll(":scope > moz-button")];
@@ -423,11 +487,12 @@ function render(win, actions) {
   const focused = buttons.find(button => button.contains(doc.activeElement));
   const focusedKey = focused && keyOf(focused.smartAction);
   actions.forEach((action, index) => {
-    const button = buttons[index] ?? toolbar.appendChild(createButton(doc));
+    const button = buttons[index];
     button.tabIndex = lazy.toolbarKeyNav ? -1 : 0;
     button.smartAction = action;
     button.iconSrc = action.iconSrc;
     button.ariaHasPopup = action.popup ?? null;
+    button.disabled = !!action.disabled;
     if (action.l10nId) {
       doc.l10n.setAttributes(button, action.l10nId, action.l10nArgs);
     } else {
@@ -441,7 +506,11 @@ function render(win, actions) {
   const removed = buttons.slice(actions.length);
   const hadFocus = removed.some(button => button.contains(doc.activeElement));
   removed.forEach(button => button.remove());
-  if (hadFocus) {
+  if (focused?.disabled) {
+    focusAvailableAction(win, [
+      ...toolbar.querySelectorAll(":scope > moz-button"),
+    ]);
+  } else if (hadFocus) {
     focusAvailableAction(win, buttons.slice(0, actions.length).reverse());
   } else if (focused && keyOf(focused.smartAction) != focusedKey) {
     // An action showing up before the focused one, like one from metadata
@@ -530,12 +599,21 @@ export const SmartActionsToolbar = {
       if (
         page &&
         lazy.autoSuggest &&
-        !request?.suggestions &&
+        (!request?.suggestions || request.skipped) &&
         !request?.loading
       ) {
         suggest(state, tab, true);
         return;
       }
+    } else if (
+      page &&
+      lazy.autoSuggest &&
+      state.requests.get(page)?.skipped == "rate_limited" &&
+      lazy.getGenerationBlockedUntil() <= Date.now()
+    ) {
+      // A page left waiting by a pause asks once the pause ends.
+      suggest(state, tab, true);
+      return;
     }
     if (!page) {
       const toolbar = win.document.getElementById(TOOLBAR_ID);
