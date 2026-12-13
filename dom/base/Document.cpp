@@ -12777,7 +12777,7 @@ bool Document::CanSavePresentation(nsIRequest* aNewRequest,
           aRequest->GetName(requestName);
           MOZ_LOG(gPageCacheLog, LogLevel::Verbose,
                   ("Save of %s: request %s ignored for deciding cache "
-                   "eligibility (deferred)",
+                   "eligibility (deferred or self-managed)",
                    uri.get(), requestName.get()));
         }
         return true;
