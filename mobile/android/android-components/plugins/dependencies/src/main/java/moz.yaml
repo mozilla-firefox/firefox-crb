@@ -6,7 +6,8 @@
 # Note that application-services is not really vendored here: All the
 # normal vendoring steps are skipped and a custom action is used to
 # do the version bump. This allows us to drive version bumps in updatebot
-# and leverage updatebot's bug and patch creation.
+# and leverage updatebot's bug and patch creation. The script also vendors
+# the same revision for Desktop via third_party/application-services/moz.yaml.
 #
 
 # Version of this schema
@@ -51,8 +52,7 @@ updatebot:
       - type: vendoring
         enabled: true
         frequency: every
-    try-preset: android-frontend
-    artifact-build: true
+    try-preset: appservices-vendor
 
 vendoring:
   url: https://github.com/mozilla/application-services
@@ -71,3 +71,7 @@ vendoring:
           script: '{yaml_dir}/appservices_version_bump.py'
           cwd: '.'
           args: ['{revision}']
+        - action: vcs-add-remove-files
+          path: '{topsrcdir}/toolkit/components/uniffi-bindgen-gecko-js'
+        - action: vcs-add-remove-files
+          path: '{topsrcdir}/docs/rust-components/api/js'
