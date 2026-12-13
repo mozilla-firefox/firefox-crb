@@ -352,9 +352,9 @@ FetchDriver::FetchDriver(SafeRefPtr<InternalRequest> aRequest,
 FetchDriver::~FetchDriver() {
   AssertIsOnMainThread();
 
-  // We assert this since even on failures, we should call
-  // FailWithNetworkError().
-  MOZ_ASSERT(mResponseAvailableCalled);
+  // mResponseAvailableCalled may be false if the channel was deferred
+  // for BFCache and cancelled before OnStartRequest was delivered.
+  MOZ_ASSERT(mResponseAvailableCalled || !mOnStopRequestCalled);
 }
 
 already_AddRefed<PreloaderBase> FetchDriver::FindPreload(nsIURI* aURI) {
@@ -665,6 +665,7 @@ nsresult FetchDriver::HttpFetch(
     nsCOMPtr<nsILoadInfo> loadInfo = chan->LoadInfo();
     rv = loadInfo->SetLoadingEmbedderPolicy(mRequest->GetEmbedderPolicy());
     NS_ENSURE_SUCCESS(rv, rv);
+    loadInfo->SetHandlingInBFCache(nsILoadInfo::BFCacheDefer);
   }
 
   if (mAssociatedBrowsingContextID) {
