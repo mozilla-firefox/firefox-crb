@@ -46,6 +46,10 @@ const lazy = XPCOMUtils.declareLazy({
     pref: "browser.smartwindow.actionsToolbar.enabled",
     onUpdate: () => SmartActionsToolbar.updateAll(),
   },
+  toolbarKeyNav: {
+    pref: "browser.toolbars.keyboard_navigation",
+    onUpdate: () => SmartActionsToolbar.updateAll(),
+  },
   // Template for the selected chat model, which answers with JSON actions that
   // each have a type, a label and an optional detail.
   // TODO: Bug 2093449 - review the page content the default prompt includes
@@ -371,20 +375,7 @@ function focusAvailableAction(win, buttons) {
  */
 function render(win, actions) {
   const doc = win.document;
-  let toolbar = doc.getElementById(TOOLBAR_ID);
-  if (!toolbar) {
-    // TODO: Bug 2092110 - proper toolbar instead of inserting it
-    win.windowUtils.loadSheetUsingURIString(
-      "chrome://browser/content/aiwindow/smart-actions-toolbar.css",
-      Ci.nsIDOMWindowUtils.AUTHOR_SHEET
-    );
-    toolbar = doc.createXULElement("toolbar");
-    toolbar.id = TOOLBAR_ID;
-    toolbar.className = "browser-toolbar";
-    toolbar.setAttribute("fullscreentoolbar", "true");
-    doc.l10n.setAttributes(toolbar, "suggestions-bar");
-    doc.getElementById("nav-bar").after(toolbar);
-  }
+  const toolbar = doc.getElementById(TOOLBAR_ID);
   toolbar.hidden = !actions.length;
 
   const buttons = [...toolbar.querySelectorAll(":scope > moz-button")];
@@ -393,6 +384,7 @@ function render(win, actions) {
   const focusedKey = focused && keyOf(focused.smartAction);
   actions.forEach((action, index) => {
     const button = buttons[index] ?? toolbar.appendChild(createButton(doc));
+    button.tabIndex = lazy.toolbarKeyNav ? -1 : 0;
     button.smartAction = action;
     button.iconSrc = action.iconSrc;
     button.ariaHasPopup = action.popup ?? null;
@@ -503,12 +495,10 @@ export const SmartActionsToolbar = {
     }
     if (!page) {
       const toolbar = win.document.getElementById(TOOLBAR_ID);
-      if (toolbar?.contains(win.document.activeElement)) {
+      if (toolbar.contains(win.document.activeElement)) {
         browser.focus();
       }
-      if (toolbar) {
-        toolbar.hidden = true;
-      }
+      toolbar.hidden = true;
       return;
     }
     const local = localActions(browser, redrawWindow);
