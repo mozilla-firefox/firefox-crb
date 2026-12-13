@@ -740,6 +740,7 @@ linux64-devedition/opt:
 linux64-reproduced/opt:
     description: "Linux64 Reproduced"
     use-pgo: linux64-shippable/opt
+    use-bolt-profile: gecko.v2.mozilla-central.latest.firefox.linux64-bolt-profile
     shipping-phase: build
     shipping-product: firefox
     index:
@@ -1395,6 +1396,7 @@ linux64-asan/debug:
 linux64-shippable/opt:
     description: "Linux64 Shippable"
     use-pgo: true
+    use-bolt-profile: gecko.v2.mozilla-central.latest.firefox.linux64-bolt-profile
     attributes:
         shippable: true
         enable-full-crashsymbols: true
@@ -1937,6 +1939,7 @@ linux64-aarch64-enterprise/debug:
 linux64-aarch64-shippable/opt:
     description: "Linux AArch64 (a.k.a. ARM64) Shippable"
     use-pgo: linux64-shippable/opt
+    use-bolt-profile: gecko.v2.mozilla-central.latest.firefox.linux64-aarch64-bolt-profile
     index:
         product: firefox
         job-name: linux64-aarch64-opt
