@@ -118,6 +118,18 @@ export class SidebarWidgetStudio extends SidebarPage {
     this.addEventListener("focusout", this.#onFocusOut);
   }
 
+  firstUpdated(changes) {
+    super.firstUpdated(changes);
+    // Scrolling focused elements into view ignores the sticky footer, so
+    // reserve its height, which changes with the composer.
+    new ResizeObserver(([entry]) =>
+      this.style.setProperty(
+        "--footer-block-size",
+        `${entry.borderBoxSize[0].blockSize}px`
+      )
+    ).observe(this.renderRoot.querySelector(".footer"));
+  }
+
   disconnectedCallback() {
     super.disconnectedCallback();
     this.#unmountHeaderMenu();
@@ -892,8 +904,10 @@ export class SidebarWidgetStudio extends SidebarPage {
             ${this.groupTemplate("homepage", "widget-studio-group-homepage")}`
           : nothing}
       </div>
-      ${this.placeholderTemplate()} ${this.composerTemplate()}
-      ${this.signInMessageTemplate()}`;
+      ${this.placeholderTemplate()}
+      <div class="footer">
+        ${this.composerTemplate()} ${this.signInMessageTemplate()}
+      </div>`;
   }
 }
 
