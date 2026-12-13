@@ -39,6 +39,7 @@ dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar'])
     implementation project(path: ':geckoview')
 
+    implementation libs.androidx.activity
     implementation libs.androidx.annotation
     implementation libs.androidx.appcompat
     implementation libs.androidx.constraintlayout
