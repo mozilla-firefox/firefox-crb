@@ -1,3 +1,4 @@
 . "$topsrcdir/browser/config/mozconfigs/linux64/nightly"
 
 ac_add_options --as-milestone=release
+ac_add_options --disable-bolt
