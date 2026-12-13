@@ -102,6 +102,9 @@ def Libxul(name, output_category=None):
 
     if name == "xul-real":
         SYMBOLS_FILE = "../libxul.symbols"
+        # llvm-bolt needs the static relocations to reorder functions.
+        if CONFIG["MOZ_BOLT"]:
+            LDFLAGS += ["-Wl,--emit-relocs"]
 
     # Disable full lto for xul-gtest, it takes a lot of time with no clear
     # benefit.
