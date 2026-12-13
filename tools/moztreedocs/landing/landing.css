@@ -254,6 +254,13 @@ h2 {
   cursor: pointer;
 }
 
+.kit {
+  display: block;
+  width: min(16rem, 100%);
+  height: auto;
+  margin-block-start: 2rem;
+}
+
 footer {
   padding-block: 1.5rem 3rem;
   border-block-start: 1px solid var(--border);
