@@ -4384,9 +4384,15 @@ void PresShell::UnsuppressAndInvalidate() {
   }
 
   if (mPresContext->IsRootContentDocumentCrossProcess()) {
-    // Deferred for an inbound view transition, see Document::Reveal.
-    // TODO(bug 1971055): Defer also for other navigations.
-    if (mDocument->HasPendingInboundCrossDocumentViewTransition()) {
+    if (mPresContext->IsReadyToReplaceRetainedPaintWaitingForComposite()) {
+      // Document::Reveal has already run, and NotifyDidPaintForSubtree sends
+      // ReadyToReplaceRetainedPaint once the first frame of the inbound view
+      // transition has been composited. Sending it now would replace the
+      // previous page too early. The timer is only a fallback.
+      mPresContext->EnsureReadyToReplaceRetainedPaintTimer();
+    } else if (mDocument->HasPendingInboundCrossDocumentViewTransition()) {
+      // Deferred for an inbound view transition, see Document::Reveal.
+      // TODO(bug 1971055): Defer also for other navigations.
       mPresContext->DeferReadyToReplaceRetainedPaint();
     } else {
       mPresContext->SendReadyToReplaceRetainedPaint();
