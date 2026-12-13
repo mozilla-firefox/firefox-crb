@@ -12,7 +12,10 @@ interface AccessibilitySettingChanged {
     /** Called with the new value after automatic font sizing is switched on or off. */
     fun onAutoSizeChanged(enabled: Boolean)
 
-    /** Called with the new font size factor, where 1 is 100%. */
+    /**
+     * Called with the new font size factor, where 1 is 100%, after the user changes it. Not called when automatic font
+     * sizing is switched off, which only applies the last reported factor to the engine.
+     */
     fun onFontSizeFactorChanged(factor: Float)
 
     /** Called with the new value after forced zoom is switched on or off. */
