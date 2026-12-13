@@ -284,22 +284,24 @@ static IProtocol* GetOtherInProcessActor(IProtocol* aActor) {
   }
 
   MOZ_ASSERT(current->GetSide() == aActor->GetSide(), "side changed?");
-  MOZ_ASSERT_IF(aActor->GetSide() == ParentSide,
-                current == InProcessParent::Singleton());
-  MOZ_ASSERT_IF(aActor->GetSide() == ChildSide,
-                current == InProcessChild::Singleton());
 
   // Check whether this is InProcessParent or InProcessChild, and get the other
   // side's toplevel actor.
+  IProtocol* root = nullptr;
   IProtocol* otherRoot = nullptr;
   if (aActor->GetSide() == ParentSide) {
+    root = InProcessParent::Singleton();
     otherRoot = InProcessChild::Singleton();
   } else {
+    root = InProcessChild::Singleton();
     otherRoot = InProcessParent::Singleton();
   }
-  if (NS_WARN_IF(!otherRoot)) {
+  // InProcessParent::Shutdown clears both singletons before it closes the
+  // actors, so until then a live actor has no other side to look up.
+  if (!root || !otherRoot) {
     return nullptr;
   }
+  MOZ_ASSERT(current == root, "not the in-process toplevel actor");
 
   // Look up the actor on the other side, and return it.
   IProtocol* otherActor = otherRoot->Lookup(aActor->Id());
